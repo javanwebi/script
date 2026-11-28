@@ -80,7 +80,7 @@ export const Header: React.FC = () => {
   const directSkuQueryCode = useMemo(() => normalizeSkuCodeForSearch(searchQuery), [searchQuery]);
 
   useEffect(() => {
-    if (directSkuQueryCode.length < 3 || !/\\d/.test(directSkuQueryCode)) {
+    if (directSkuQueryCode.length < 3 || !/\d/.test(directSkuQueryCode)) {
       setLiveDirectSkuMatches([]);
       return;
     }
