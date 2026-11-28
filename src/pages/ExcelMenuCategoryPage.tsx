@@ -993,7 +993,7 @@ export const ExcelMenuCategoryPage: React.FC = () => {
       if (hasCatalogImage(product, isBeltCatalogFamily(family, category))) withImage += 1;
     });
     return { inStock, withImage, supply: Math.max(0, families.length - inStock) };
-  }, [families, products]);
+  }, [families, products, category?.slug, category?.name]);
 
   const familyDimensions = useMemo(() => {
     const map = new Map<string, ReturnType<typeof extractNumericDimensions>>();
@@ -1119,7 +1119,7 @@ export const ExcelMenuCategoryPage: React.FC = () => {
     families, category?.children, familyResolvedBrands, familyDimensions, selection,
     selectedBrands.join('|'), inStockOnly, imageOnly, specKey, specValue,
     facetToken, beltStructure, beltTopWidth, lenMin, lenMax, dimMin, dimMax,
-    orderMode, search, products, sortBy,
+    orderMode, search, products, sortBy, category?.slug, category?.name,
   ]);
 
   const filteredDirectSkus = useMemo(() => {
