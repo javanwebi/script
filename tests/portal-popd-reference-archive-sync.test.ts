@@ -24,20 +24,29 @@ const engineeredFixture = () => ({
 const e869Fixture = () => ({
   totalImages: 869,
   linkedImages: 868,
-  uniqueSkusLinked: 868,
-  variantSkusLinked: 868,
+  uniqueSkusLinked: 867,
+  variantSkusLinked: 867,
+  familyImagesLinked: 1,
+  unassignedImages: 1,
   directSkusLinked: 0,
-  assignments: Array.from({ length: 869 }, (_, index) => index === 694
+  assignments: Array.from({ length: 869 }, (_, index) => index === 235
     ? {
-        targetKind: 'unassigned',
+        targetKind: 'family',
         skuCode: null,
-        url: '/storage/products/catalog/e(695).png',
+        familyCode: 'PFAM-کفی-یاتاقان-صن-GENERIC--PILLOW-BLOCK-279',
+        url: '/storage/products/catalog/e(236).png',
       }
-    : {
-        targetKind: 'variant',
-        skuCode: `SKU-${index + 1}`,
-        url: `/storage/products/catalog/e(${index + 1}).png`,
-      }),
+    : index === 694
+      ? {
+          targetKind: 'unassigned',
+          skuCode: null,
+          url: '/storage/products/catalog/e(695).png',
+        }
+      : {
+          targetKind: 'variant',
+          skuCode: `SKU-${index + 1}`,
+          url: `/storage/products/catalog/e(${index + 1}).png`,
+        }),
 });
 
 test('pinned engineered POPD archive reconciles canonical families and SKU totals', () => {
@@ -59,24 +68,27 @@ test('engineered archive refuses family, alias, or SKU count drift', () => {
   assert.throws(() => validateEngineeredPayload(invalidStats), /STATS_INVALID_validSkus/);
 });
 
-test('pinned POPD e869 mapping keeps all 869 images but links only 868 verified SKUs', () => {
+test('pinned POPD e869 mapping preserves one owner-confirmed family image and one unassigned image', () => {
   assert.deepEqual(validateE869Payload(e869Fixture()), {
     assignments: 869,
-    uniqueSkus: 868,
+    uniqueSkus: 867,
     uniqueImages: 869,
+    familyImages: 1,
     unassignedImages: 1,
   });
 });
 
-test('pillow-block override moves SKU 10042, updates the family name, and quarantines the wrong image', () => {
-  const targetCode = 'PFAM-کفی-یاتاقان-صن-GENERIC-PILLOW-BLOCK-296';
+test('pillow-block override moves SKU 10042, adopts family 236, and quarantines the wrong SKU image', () => {
+  const oldTargetCode = 'PFAM-کفی-یاتاقان-صن-GENERIC-PILLOW-BLOCK-296';
+  const targetCode = 'PFAM-کفی-یاتاقان-صن-GENERIC--PILLOW-BLOCK-279';
   const sourceCode = 'PFAM-حفاظ-و-کاور-مح-GENERIC-BEARING-SAFE-222';
   const familyImage = '/images/nonbelt-studio/pillow-block-base.jpg';
+  const image236 = '/storage/products/catalog/e(236).png';
   const image695 = '/storage/products/catalog/e(695).png';
   const engineered = {
     products: [
       {
-        code: targetCode,
+        code: oldTargetCode,
         name: 'کفی یاتاقان صنعتی',
         subcategory: 'یاتاقان و انواع محافظ یاتاقان',
         variants: ['37180', '38905', '38949', '40076', '40078', '90018'].map(code => ({ code, name: 'old name' })),
@@ -85,7 +97,7 @@ test('pillow-block override moves SKU 10042, updates the family name, and quaran
         hasCatalogueImage: true,
         galleryImages: [{ id: 'pillow-cover', url: familyImage, scope: 'family', identityVerified: true }],
         tags: ['کفی یاتاقان'],
-        technicalSpecs: [{ key: 'نوع فنی محصول', value: 'کفی یاتاقان صنعتی' }],
+        technicalSpecs: [{ key: 'نوع محصول', value: 'کفی یاتاقان صنعتی' }],
         resolvedAssignment: { submenuName: 'انواع یاتاقان', leafName: 'یاتاقان و انواع محافظ یاتاقان' },
         legacyFamilyCodes: ['FAM-10042'],
       },
@@ -100,15 +112,16 @@ test('pillow-block override moves SKU 10042, updates the family name, and quaran
         description: 'حفاظ — شامل 1 کد فنی',
       },
     ],
-    aliases: [['10042', { newFamilyCode: sourceCode }]],
+    aliases: [['10042', { newFamilyCode: sourceCode }], ['FAM-10042', { newFamilyCode: oldTargetCode }]],
   };
   const e869 = {
     totalImages: 869,
     linkedImages: 869,
     uniqueSkusLinked: 869,
     variantSkusLinked: 869,
+    familyImagesLinked: 0,
+    unassignedImages: 0,
     directSkusLinked: 0,
-    byCategorySlug: { 'excel-v2-13-2': 9 },
     assignments: Array.from({ length: 869 }, (_, index) => ({
       targetKind: 'variant',
       skuCode: index === 694 ? '10042' : index === 235 ? '32156' : `SKU-${index + 1}`,
@@ -117,44 +130,64 @@ test('pillow-block override moves SKU 10042, updates the family name, and quaran
   };
   const override = {
     schemaVersion: 1,
+    previousTargetFamilyCode: oldTargetCode,
     targetFamilyCode: targetCode,
     sourceFamilyCode: sourceCode,
     newFamilyName: 'کفی کامل یاتاقان',
     skuCodeToMove: '10042',
     skuNames: {
-      '10042': 'کفی کامل یاتاقان ۱۰×۱۶ (کد 1056/1)',
-      '37180': 'کفی کامل یاتاقان ۱۲×۱۲ (کد 1056/1)',
+      '10042': 'کفی کامل یاتاقان — 10×16',
+      '37180': 'کفی کامل یاتاقان — 12×12 — 1056/1',
+      '40078': 'کفی کامل یاتاقان — 10×10 — 1056/1',
     },
-    dimensions: { '10042': '10*16', '37180': '12*12' },
+    dimensions: { '10042': '10*16', '37180': '12*12', '40078': '10*10' },
     profile: 'PILLOW_BLOCK_BASE_PLATE_CODE_1056',
     categorySlug: 'excel-v2-13-2',
     submenuName: 'انواع یاتاقان',
-    leafName: 'کفی کامل یاتاقان',
+    leafName: 'یاتاقان و انواع محافظ یاتاقان',
     familyImageToRemove: familyImage,
-    unassignImage: { url: image695 },
-    excludedImageReference: { url: '/storage/products/catalog/e(236).png', currentSkuCode: '32156' },
+    familyImageToAssign: {
+      currentSkuCode: '32156',
+      id: 'FAM-FAM-35635-e(236).png',
+      url: image236,
+      fileName: 'e(236).png',
+      title: 'کفی کامل یاتاقان — تصویر مرجع خانواده (تصویر 236)',
+      titleEn: 'Pillow block base plate family reference',
+      partClass: 'pillow_block_base_plate',
+      scope: 'family',
+      identityVerified: true,
+      order: 0,
+    },
+    unassignImage: { skuCode: '10042', url: image695 },
   };
 
   const result = applyPillowBlockFamilyOverride(engineered, e869, override);
   const target = engineered.products.find(product => product.code === targetCode);
   const source = engineered.products.find(product => product.code === sourceCode);
   const unassigned = e869.assignments.find(assignment => assignment.url === image695);
+  const familyAssignment = e869.assignments.find(assignment => assignment.url === image236);
 
   assert.equal(result.movedSkuCode, '10042');
   assert.equal(target.name, 'کفی کامل یاتاقان');
   assert.equal(target.variants.length, 7);
   assert.ok(target.variants.some(variant => variant.code === '10042'));
-  assert.equal(target.hasCatalogueImage, false);
-  assert.deepEqual(target.images, []);
-  assert.deepEqual(target.galleryImages, []);
+  assert.equal(target.hasCatalogueImage, true);
+  assert.deepEqual(target.images, [image236]);
+  assert.equal(target.galleryImages[0].scope, 'family');
+  assert.equal(target.galleryImages[0].identityVerified, true);
   assert.ok(!source.variants.some(variant => variant.code === '10042'));
   assert.equal(engineered.aliases[0][1].newFamilyCode, targetCode);
+  assert.equal(engineered.aliases[1][1].newFamilyCode, targetCode);
   assert.equal(unassigned.targetKind, 'unassigned');
   assert.equal(unassigned.skuCode, null);
+  assert.equal(familyAssignment.targetKind, 'family');
+  assert.equal(familyAssignment.familyCode, targetCode);
+  assert.equal(familyAssignment.skuCode, null);
   assert.deepEqual(validateE869Payload(e869), {
     assignments: 869,
-    uniqueSkus: 868,
+    uniqueSkus: 867,
     uniqueImages: 869,
+    familyImages: 1,
     unassignedImages: 1,
   });
 });
