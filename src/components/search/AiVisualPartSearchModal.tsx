@@ -347,7 +347,7 @@ export const AiVisualPartSearchModal: React.FC<Props> = ({
   const workspaceResults:VisionWorkspaceResult[]=[
     ...(analysisResult?.matchedProducts||[]).map(item=>({
       id:'sku:'+item.code,code:item.code,familyCode:item.catalogProduct?.code,name:item.name,brand:item.brand,
-      image:item.imageScope === 'family' || item.imageScope === 'family-example' || item.catalogProduct?.imageScope === 'family-example' ? undefined : item.image,
+      image:item.imageScope === 'family' || item.catalogProduct?.imageScope === 'family-example' ? undefined : item.image,
       imageScope:item.imageScope || (item.catalogProduct?.imageScope==='family-example'?'family' as const:item.catalogProduct?.imageScope==='sku-verified'?'variant' as const:'none' as const),
       matchBasis:'visual' as const,
       familyName:item.catalogProduct?.categoryName,specs:item.specs,
@@ -356,7 +356,7 @@ export const AiVisualPartSearchModal: React.FC<Props> = ({
     })),
     ...(analysisResult?.similarCandidates||[]).map(item=>({
       id:'sku:'+item.code,code:item.code,familyCode:item.catalogProduct?.code,name:item.name,brand:item.brand,
-      image:item.imageScope === 'family' || item.imageScope === 'family-example' || item.catalogProduct?.imageScope === 'family-example' ? undefined : item.image,
+      image:item.imageScope === 'family' || item.catalogProduct?.imageScope === 'family-example' ? undefined : item.image,
       imageScope:item.imageScope || (item.catalogProduct?.imageScope==='family-example'?'family' as const:item.catalogProduct?.imageScope==='sku-verified'?'variant' as const:'none' as const),
       matchBasis:item.matchType==='code'?'read_code' as const:'visual' as const,
       familyName:item.catalogProduct?.categoryName,specs:item.specs,
@@ -365,7 +365,7 @@ export const AiVisualPartSearchModal: React.FC<Props> = ({
     })),
     ...[...(analysisResult?.modelSuggestions||[]),...(analysisResult?.nearestCatalogSuggestions||[])].map(item=>({
       id:item.code?'sku:'+item.code:'family:'+item.familyCode+':'+item.name,
-      code:item.code,familyCode:item.familyCode,name:item.name,brand:item.brand,image:item.imageScope === 'family' || item.imageScope === 'family-example' ? undefined : item.image,imageScope:item.imageScope,
+      code:item.code,familyCode:item.familyCode,name:item.name,brand:item.brand,image:item.imageScope === 'family' ? undefined : item.image,imageScope:item.imageScope,
       matchBasis:item.matchBasis,
       familyName:item.familyName,model:item.model,size:item.size,specs:item.specs,
       similarityScore:item.visualScore,matchLabel:item.matchBasis==='explore'?'برای بررسی؛ تأیید نشده':item.reason,
