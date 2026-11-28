@@ -118,7 +118,7 @@ export const NonBeltFamilyGrid: React.FC<NonBeltFamilyGridProps> = ({
       : 'موجودی نیازمند استعلام';
 
     return (
-      <div className="min-h-[70vh] bg-[#F8FAFC] py-4 sm:py-8" dir="rtl" data-testid="nonbelt-sku-detail">
+      <div className="min-h-[70vh] bg-[#F8FAFC] py-4 pb-[190px] sm:py-8 lg:pb-12" dir="rtl" data-testid="nonbelt-sku-detail">
         <div className="mx-auto max-w-[1180px] px-3.5 sm:px-6 space-y-4 sm:space-y-6">
           <nav aria-label="مسیر صفحه" className="flex items-center gap-1.5 text-xs text-slate-500 overflow-x-auto whitespace-nowrap">
             <Link to="/categories" className="hover:text-[#E06518]">دسته‌بندی‌ها</Link>
@@ -210,7 +210,7 @@ export const NonBeltFamilyGrid: React.FC<NonBeltFamilyGridProps> = ({
   }
 
   return (
-    <div className="min-h-[70vh] bg-[#F8FAFC] py-6 sm:py-8" dir="rtl">
+    <div className="min-h-[70vh] bg-[#F8FAFC] py-6 pb-[190px] sm:py-8 lg:pb-12" dir="rtl">
       <div className="mx-auto max-w-[1320px] px-4 sm:px-6 space-y-6">
         {/* Clean Breadcrumb */}
         <nav
