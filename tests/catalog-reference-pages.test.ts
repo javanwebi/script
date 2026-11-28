@@ -62,14 +62,17 @@ test('POPD e869 SKU images are attached by exact SKU code while family artwork s
   const media = read('src/utils/beltCatalogMedia.ts');
 
   assert.match(api, /e869_linked_catalog\.json/);
-  assert.match(api, /assignment\?\.targetKind === 'unassigned'/);
+  assert.match(api, /const isFamily = targetKind === 'family'/);
+  assert.match(api, /const isUnassigned = targetKind === 'unassigned'/);
   assert.match(api, /e869ImageBySku\.get\(variantKey\)/);
   assert.match(api, /!e869ImageUrls\.has\(normalizeCode\(row\.url\)\)/);
   assert.match(api, /e869ImageUrls\.has\(normalizeCode\(image\.url\)\)/);
   assert.match(api, /const images = e869Image \? \[e869Image\] : \[\]/);
   assert.match(api, /e869Assignments\.length !== 869/);
   assert.match(api, /unassignedE869ImageCount !== 1/);
-  assert.match(api, /e869ImageBySku\.size !== 868/);
+  assert.match(api, /e869ImageBySku\.size !== 867/);
+  assert.match(api, /e869FamilyImageByUrl\.size !== 1/);
+  assert.match(api, /e869FamilyImageByUrl\.get\(urlKey\)/);
   assert.match(api, /missingActiveE869Skus/);
   assert.match(api, /image\.scope === 'family'/);
   assert.match(api, /image\.identityVerified === true/);
