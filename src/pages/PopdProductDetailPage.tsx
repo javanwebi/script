@@ -326,17 +326,17 @@ export const ProductDetailPage: React.FC = () => {
   if (isNonBeltFamilyProduct(product, categorySlug)) {
     const searchParams = new URLSearchParams(location.search);
     const explicitSku = (searchParams.get('sku') || searchParams.get('variant') || '').trim();
-    const urlMatchedVariant =
-      explicitSku ||
-      (visibleVariants.some((v) => v.code.toLowerCase() === decodedCode.toLowerCase())
-        ? decodedCode
-        : '');
+    const pathMatchedVariant = visibleVariants.find(
+      (variant) => variant.code.toLowerCase() === decodedCode.toLowerCase(),
+    );
+    const urlMatchedVariant = explicitSku || pathMatchedVariant?.code || '';
     return (
       <NonBeltFamilyGrid
         product={product}
         categorySlug={categorySlug || ''}
         categoryTitle={categoryTitle}
         initialHighlightCode={urlMatchedVariant}
+        singleSkuMode={Boolean(pathMatchedVariant)}
       />
     );
   }
@@ -491,7 +491,7 @@ export const ProductDetailPage: React.FC = () => {
   };
 
   return (
-    <div data-testid="popd-product-detail" className="min-h-[75vh] bg-[#F8FAFC] pt-3 sm:pt-7 pb-28 lg:pb-10" dir="rtl">
+    <div data-testid="popd-product-detail" className="min-h-[75vh] bg-[#F8FAFC] pt-3 sm:pt-7 pb-[190px] sm:pb-28 lg:pb-10" dir="rtl">
       <div className="mx-auto max-w-[1320px] px-3.5 sm:px-6 space-y-4 sm:space-y-6">
         {/* MOBILE (< sm): Single-Line Native Context & Action Strip */}
         <div
@@ -1159,7 +1159,7 @@ export const ProductDetailPage: React.FC = () => {
       {/* MOBILE STICKY THUMB-ZONE ACTION BAR (< lg only) */}
       <div
         data-testid="belt-mobile-sticky-bar"
-        className="lg:hidden fixed bottom-0 inset-x-0 z-30 border-t border-slate-200/90 bg-white/95 backdrop-blur-md shadow-[0_-4px_20px_rgba(15,23,42,0.06)] px-3.5 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))]"
+        className="lg:hidden fixed inset-x-0 z-30 border-t border-slate-200/90 bg-white/95 backdrop-blur-md shadow-[0_-4px_20px_rgba(15,23,42,0.06)] px-3.5 py-2.5 pb-2.5" style={{ bottom: 'calc(88px + env(safe-area-inset-bottom))' }}
       >
         <div className="mx-auto max-w-xl flex items-center justify-between gap-3">
           <button
