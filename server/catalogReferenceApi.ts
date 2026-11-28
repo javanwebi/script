@@ -168,14 +168,16 @@ async function loadSnapshot(): Promise<Snapshot> {
   const e869Assignments = asArray<any>(e869Payload?.assignments);
   const e869ImageBySku = new Map<string, string>();
   const e869ImageUrls = new Set<string>();
+  let unassignedE869ImageCount = 0;
   for (const assignment of e869Assignments) {
     const skuCode = normalizeCode(assignment?.skuCode);
     const imageUrl = String(assignment?.url || '').trim();
     const imageNumberMatch = imageUrl.match(/^\/storage\/products\/catalog\/e\((\d+)\)\.png$/i);
     const imageNumber = imageNumberMatch ? Number(imageNumberMatch[1]) : 0;
+    const isUnassigned = assignment?.targetKind === 'unassigned';
     if (
-      assignment?.targetKind !== 'variant' ||
-      !skuCode ||
+      (!isUnassigned && (assignment?.targetKind !== 'variant' || !skuCode)) ||
+      (isUnassigned && skuCode) ||
       !Number.isInteger(imageNumber) ||
       imageNumber < 1 ||
       imageNumber > 869
@@ -183,21 +185,26 @@ async function loadSnapshot(): Promise<Snapshot> {
       throw new Error('The POPD e869 image mapping contains an invalid SKU or image URL');
     }
     const imageUrlKey = normalizeCode(imageUrl);
-    if (e869ImageBySku.has(skuCode) || e869ImageUrls.has(imageUrlKey)) {
-      throw new Error('The POPD e869 image mapping contains a duplicate SKU or image URL: ' + skuCode);
+    if (e869ImageUrls.has(imageUrlKey) || (!isUnassigned && e869ImageBySku.has(skuCode))) {
+      throw new Error('The POPD e869 image mapping contains a duplicate SKU or image URL: ' + (skuCode || imageUrl));
+    }
+    e869ImageUrls.add(imageUrlKey);
+    if (isUnassigned) {
+      unassignedE869ImageCount += 1;
+      continue;
     }
     e869ImageBySku.set(skuCode, imageUrl);
-    e869ImageUrls.add(imageUrlKey);
   }
   if (
     Number(e869Payload?.totalImages) !== 869 ||
-    Number(e869Payload?.linkedImages) !== 869 ||
-    Number(e869Payload?.uniqueSkusLinked) !== 869 ||
+    Number(e869Payload?.linkedImages) !== 868 ||
+    Number(e869Payload?.uniqueSkusLinked) !== 868 ||
     e869Assignments.length !== 869 ||
-    e869ImageBySku.size !== 869 ||
-    e869ImageUrls.size !== 869
+    e869ImageBySku.size !== 868 ||
+    e869ImageUrls.size !== 869 ||
+    unassignedE869ImageCount !== 1
   ) {
-    throw new Error('The POPD e869 linked image mapping failed its 869-image uniqueness check');
+    throw new Error('The POPD e869 linked image mapping failed its 869-image/868-SKU integrity check');
   }
 
   const fallbackCategories = APPROVED_MENU_CATEGORIES as unknown as Category[];
