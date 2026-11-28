@@ -2,7 +2,7 @@ import { ReferenceMegaMenu } from "../catalog/ReferenceMegaMenu";
 import { IndustryNavigation } from "../storefront/IndustryTools";
 import {AboutNavigation} from '../../pages/DiscoveryPages';
 import { ProductImage } from '../product/ProductImage';
-import { useDirectSkus } from '../catalog/DirectSkuProducts';
+import type { DirectSku } from '../catalog/DirectSkuProducts';
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import {
@@ -67,7 +67,6 @@ export const Header: React.FC = () => {
   const { currentUser, authLoading, logout, openAuthModal } = useAuth();
   const { itemCount } = useCart();
   const { wishlist } = useWishlist();
-  const directSkus = useDirectSkus();
 
   // Search state
   const [searchQuery, setSearchQuery] = useState('');
@@ -77,13 +76,31 @@ export const Header: React.FC = () => {
     categories: typeof CATEGORIES;
     brands: typeof BRANDS;
   }>({ products: [], categories: [], brands: [] });
-  const liveDirectSkuMatches = useMemo(() => {
-    const queryCode = normalizeSkuCodeForSearch(searchQuery);
-    if (queryCode.length < 3 || !/\d/.test(queryCode)) return [];
-    return directSkus
-      .filter(item => normalizeSkuCodeForSearch(item.skuCode).includes(queryCode))
-      .slice(0, 6);
-  }, [directSkus, searchQuery]);
+  const [liveDirectSkuMatches, setLiveDirectSkuMatches] = useState<DirectSku[]>([]);
+  const directSkuQueryCode = useMemo(() => normalizeSkuCodeForSearch(searchQuery), [searchQuery]);
+
+  useEffect(() => {
+    if (directSkuQueryCode.length < 3 || !/\\d/.test(directSkuQueryCode)) {
+      setLiveDirectSkuMatches([]);
+      return;
+    }
+    let active = true;
+    fetch('/api/catalog/direct-skus', { credentials: 'same-origin', cache: 'no-store' })
+      .then(response => response.ok ? response.json() : null)
+      .then(data => {
+        if (!active) return;
+        const items = Array.isArray(data?.items) ? data.items as DirectSku[] : [];
+        setLiveDirectSkuMatches(
+          items
+            .filter(item => item.active !== false && normalizeSkuCodeForSearch(item.skuCode).includes(directSkuQueryCode))
+            .slice(0, 6),
+        );
+      })
+      .catch(() => {
+        if (active) setLiveDirectSkuMatches([]);
+      });
+    return () => { active = false; };
+  }, [directSkuQueryCode]);
 
   // Announcements state
   const [isAnnouncementsOpen, setIsAnnouncementsOpen] = useState(false);
