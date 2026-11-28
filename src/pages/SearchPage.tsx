@@ -94,7 +94,7 @@ export const SearchPage: React.FC = () => {
   const directSkuQueryMatches = useMemo(() => {
     const q = queryParam.trim().toLowerCase();
     const queryCode = normalizeSkuCodeForSearch(queryParam);
-    const isCodeQuery = queryCode.length >= 3 && /\\d/.test(queryCode);
+    const isCodeQuery = queryCode.length >= 3 && /\d/.test(queryCode);
     if (!q) return [];
     return directSkus.filter(item => {
       if (selectedCategory !== 'all' && item.categorySlug !== selectedCategory) return false;
