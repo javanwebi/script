@@ -17,6 +17,7 @@ import type { ImageRegion } from '../../utils/imageRegion';
 import './image-region-review.css';
 
 export type RegionPreparationState = 'uploading' | 'detecting' | 'ready' | 'fallback';
+export type MobileSheetLevel = 'peek' | 'half' | 'full';
 
 export interface VisionWorkspaceResult {
   id: string;
@@ -59,6 +60,8 @@ interface Props {
   onCamera: () => void;
   onClose: () => void;
   onManufacture: () => void;
+  initialMobileSheetLevel?: MobileSheetLevel;
+  onMobileSheetLevelChange?: (level: MobileSheetLevel) => void;
 }
 
 export function ImageRegionReview({
@@ -84,15 +87,20 @@ export function ImageRegionReview({
   onCamera,
   onClose,
   onManufacture,
+  initialMobileSheetLevel = 'half',
+  onMobileSheetLevelChange,
 }: Props) {
-  type MobileSheetLevel = 'peek' | 'half' | 'full';
-  const [mobileSheetLevel, setMobileSheetLevel] = useState<MobileSheetLevel>('half');
+  const [mobileSheetLevel, setMobileSheetLevel] = useState<MobileSheetLevel>(initialMobileSheetLevel);
   const sheetPointerStart = useRef<{ pointerId: number; y: number } | null>(null);
   const sheetWasDragged = useRef(false);
 
   useEffect(() => {
     setMobileSheetLevel('half');
   }, [image]);
+
+  useEffect(() => {
+    onMobileSheetLevelChange?.(mobileSheetLevel);
+  }, [mobileSheetLevel, onMobileSheetLevelChange]);
 
   const onSheetPointerDown = (event: ReactPointerEvent<HTMLElement>) => {
     const target = event.target as HTMLElement | null;
