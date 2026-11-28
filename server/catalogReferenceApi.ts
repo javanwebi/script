@@ -167,44 +167,59 @@ async function loadSnapshot(): Promise<Snapshot> {
   const e869Payload = typeof e869Archive.payload === 'string' ? JSON.parse(e869Archive.payload) : e869Archive.payload;
   const e869Assignments = asArray<any>(e869Payload?.assignments);
   const e869ImageBySku = new Map<string, string>();
+  const e869FamilyImageByUrl = new Map<string, string>();
   const e869ImageUrls = new Set<string>();
   let unassignedE869ImageCount = 0;
   for (const assignment of e869Assignments) {
+    const targetKind = String(assignment?.targetKind || '');
     const skuCode = normalizeCode(assignment?.skuCode);
+    const familyCode = normalizeCode(assignment?.familyCode);
     const imageUrl = String(assignment?.url || '').trim();
-    const imageNumberMatch = imageUrl.match(/^\/storage\/products\/catalog\/e\((\d+)\)\.png$/i);
+    const imageNumberMatch = imageUrl.match(/^\\/storage\\/products\\/catalog\\/e\\((\\d+)\\)\\.png$/i);
     const imageNumber = imageNumberMatch ? Number(imageNumberMatch[1]) : 0;
-    const isUnassigned = assignment?.targetKind === 'unassigned';
+    const isFamily = targetKind === 'family';
+    const isUnassigned = targetKind === 'unassigned';
     if (
-      (!isUnassigned && (assignment?.targetKind !== 'variant' || !skuCode)) ||
-      (isUnassigned && skuCode) ||
+      (targetKind === 'variant' && !skuCode) ||
+      (isFamily && (skuCode || !familyCode)) ||
+      (isUnassigned && (skuCode || familyCode)) ||
+      !['variant', 'family', 'unassigned'].includes(targetKind) ||
       !Number.isInteger(imageNumber) ||
       imageNumber < 1 ||
       imageNumber > 869
     ) {
-      throw new Error('The POPD e869 image mapping contains an invalid SKU or image URL');
+      throw new Error('The POPD e869 image mapping contains an invalid SKU, family, or image URL');
     }
     const imageUrlKey = normalizeCode(imageUrl);
-    if (e869ImageUrls.has(imageUrlKey) || (!isUnassigned && e869ImageBySku.has(skuCode))) {
-      throw new Error('The POPD e869 image mapping contains a duplicate SKU or image URL: ' + (skuCode || imageUrl));
+    if (
+      e869ImageUrls.has(imageUrlKey) ||
+      (targetKind === 'variant' && e869ImageBySku.has(skuCode)) ||
+      (isFamily && e869FamilyImageByUrl.has(imageUrlKey))
+    ) {
+      throw new Error('The POPD e869 image mapping contains a duplicate owner or image URL: ' + (skuCode || familyCode || imageUrl));
     }
     e869ImageUrls.add(imageUrlKey);
-    if (isUnassigned) {
+    if (isFamily) {
+      e869FamilyImageByUrl.set(imageUrlKey, familyCode);
+    } else if (isUnassigned) {
       unassignedE869ImageCount += 1;
-      continue;
+    } else {
+      e869ImageBySku.set(skuCode, imageUrl);
     }
-    e869ImageBySku.set(skuCode, imageUrl);
   }
   if (
     Number(e869Payload?.totalImages) !== 869 ||
     Number(e869Payload?.linkedImages) !== 868 ||
-    Number(e869Payload?.uniqueSkusLinked) !== 868 ||
+    Number(e869Payload?.uniqueSkusLinked) !== 867 ||
+    Number(e869Payload?.variantSkusLinked) !== 867 ||
+    Number(e869Payload?.familyImagesLinked) !== 1 ||
     e869Assignments.length !== 869 ||
-    e869ImageBySku.size !== 868 ||
+    e869ImageBySku.size !== 867 ||
+    e869FamilyImageByUrl.size !== 1 ||
     e869ImageUrls.size !== 869 ||
     unassignedE869ImageCount !== 1
   ) {
-    throw new Error('The POPD e869 linked image mapping failed its 869-image/868-SKU integrity check');
+    throw new Error('The POPD e869 linked image mapping failed its 869-image/867-SKU/1-family-image integrity check');
   }
 
   const fallbackCategories = APPROVED_MENU_CATEGORIES as unknown as Category[];
@@ -385,21 +400,26 @@ async function loadSnapshot(): Promise<Snapshot> {
   // Legacy e869 files are exclusively SKU-owned. Older family-example audit rows
   // reused these URLs under unrelated family codes; never promote them to family artwork.
   for (const row of galleryRes.rows) {
+    const urlKey = normalizeCode(row.url);
+    const familyKey = normalizeCode(row.family_code);
+    const explicitE869FamilyOwner = e869FamilyImageByUrl.get(urlKey);
     if (
       row.scope === 'family-example' &&
       row.identity_verified === true &&
-      !e869ImageUrls.has(normalizeCode(row.url))
+      (!e869ImageUrls.has(urlKey) || explicitE869FamilyOwner === familyKey)
     ) {
       addFamilyImageOwner(row.url, row.family_code);
     }
   }
   for (const product of products) {
     for (const image of product.galleryImages || []) {
+      const urlKey = normalizeCode(image.url);
+      const explicitE869FamilyOwner = e869FamilyImageByUrl.get(urlKey);
       if (
         image.scope === 'family' &&
         image.identityVerified === true &&
         Boolean(image.url) &&
-        !isLegacyCatalogEUrl(image.url)
+        (!isLegacyCatalogEUrl(image.url) || explicitE869FamilyOwner === normalizeCode(product.code))
       ) {
         addFamilyImageOwner(image.url, product.code, normalizeCode(product.code));
       }
@@ -420,7 +440,7 @@ async function loadSnapshot(): Promise<Snapshot> {
         image.scope === 'family' &&
         image.identityVerified === true &&
         Boolean(image.url) &&
-        !isLegacyCatalogEUrl(image.url) &&
+        (!isLegacyCatalogEUrl(image.url) || e869FamilyImageByUrl.get(normalizeCode(image.url)) === canonicalCode) &&
         isUniqueFamilyImageFor(image, canonicalCode),
     );
     const seenUrls = new Set(matchedGallery.map((image) => image.url));
@@ -429,7 +449,11 @@ async function loadSnapshot(): Promise<Snapshot> {
       for (const image of items || []) {
         if (!image.url || seenUrls.has(image.url)) continue;
         if (!image.identityVerified) continue;
-        if (e869ImageUrls.has(normalizeCode(image.url))) continue;
+        const imageUrlKey = normalizeCode(image.url);
+        if (
+          e869ImageUrls.has(imageUrlKey) &&
+          e869FamilyImageByUrl.get(imageUrlKey) !== canonicalCode
+        ) continue;
         if (image.scope === 'family' && !isUniqueFamilyImageFor(image, canonicalCode)) continue;
         seenUrls.add(image.url);
         matchedGallery.push(image);
