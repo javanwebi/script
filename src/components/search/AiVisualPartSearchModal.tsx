@@ -177,7 +177,7 @@ export const AiVisualPartSearchModal: React.FC<Props> = ({
   const { currentUser, openAuthModal } = useAuth();
 
   // Wizard state: 1: Image, 2: Dimensions, 3: Application & Features, 'analyzing', 'results'
-  const [currentStep, setCurrentStep] = useState<WizardStep>(1);
+  const [currentStep, setCurrentStep] = useState<WizardStep>(initialVisionSnapshot?.currentStep || (initialVisionSnapshot?.analysisResult ? 'results' : 1));
 
   // Form states
   const [selectedImage, setSelectedImage] = useState<string | null>(
@@ -241,16 +241,16 @@ export const AiVisualPartSearchModal: React.FC<Props> = ({
     }
   }, []);
   const [mimeType, setMimeType] = useState<string>(initialVisionSnapshot?.mimeType || "image/jpeg");
-  const [length, setLength] = useState<string>("");
+  const [length, setLength] = useState<string>(initialVisionSnapshot?.length || "");
 
   // Progress reflects completed image comparisons returned by the server.
   const [analysisProgress, setAnalysisProgress] = useState(0);
   const [analysisPhaseIndex, setAnalysisPhaseIndex] = useState(0);
   const [scanCounts,setScanCounts]=useState<{compared:number;total:number;stage:string}|null>(null);
-  const [width, setWidth] = useState<string>("");
-  const [pitch, setPitch] = useState<string>("");
-  const [application, setApplication] = useState<string>("");
-  const [features, setFeatures] = useState<string>("");
+  const [width, setWidth] = useState<string>(initialVisionSnapshot?.width || "");
+  const [pitch, setPitch] = useState<string>(initialVisionSnapshot?.pitch || "");
+  const [application, setApplication] = useState<string>(initialVisionSnapshot?.application || "");
+  const [features, setFeatures] = useState<string>(initialVisionSnapshot?.features || "");
 
   // Camera stream state
   const [isUsingCamera, setIsUsingCamera] = useState<boolean>(false);
@@ -284,14 +284,16 @@ export const AiVisualPartSearchModal: React.FC<Props> = ({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const [measurements,setMeasurements]=useState<Record<string,string>>({});
+  const [measurements,setMeasurements]=useState<Record<string,string>>(initialVisionSnapshot?.measurements || {});
   // Analysis result & error
   const [analysisResult, setAnalysisResult] =
     useState<AiPartAnalysisResult | null>((initialVisionSnapshot?.analysisResult as AiPartAnalysisResult | null) || null);
   const [selectedProductId,setSelectedProductId]=useState<string | undefined>(initialVisionSnapshot?.selectedProductId);
   React.useEffect(()=>{
     if (restoringVisionSessionRef.current) {
-      restoringVisionSessionRef.current = false;
+      if (selectedImage || !initialVisionSnapshot?.localImageId) {
+        restoringVisionSessionRef.current = false;
+      }
       return;
     }
     clearVisionNavigationSnapshot();
@@ -313,14 +315,22 @@ export const AiVisualPartSearchModal: React.FC<Props> = ({
     if (!initialVisionSnapshot || selectedImage || !initialVisionSnapshot.localImageId) return;
     let cancelled = false;
     void getCustomerDeviceImage(initialVisionSnapshot.localImageId).then(async record => {
-      if (!record || cancelled) return;
+      if (cancelled) return;
+      if (!record) {
+        restoringVisionSessionRef.current = false;
+        clearVisionNavigationSnapshot();
+        return;
+      }
       const dataUrl = await customerImageBlobToDataUrl(record.blob);
       if (cancelled) return;
       restoringVisionSessionRef.current = true;
       setSelectedImage(dataUrl);
       setTemporaryImageDataUrl(dataUrl);
       setMimeType(record.blob.type || initialVisionSnapshot.mimeType || 'image/jpeg');
-    }).catch(() => undefined);
+    }).catch(() => {
+      restoringVisionSessionRef.current = false;
+      clearVisionNavigationSnapshot();
+    });
     return () => { cancelled = true; };
   }, []);
   const [customRequestDraft, setCustomRequestDraft] = useState<ManufacturingRequestDraft | null>(null);
@@ -382,6 +392,13 @@ export const AiVisualPartSearchModal: React.FC<Props> = ({
       fullImageSelected,
       analysisResult,
       selectedProductId: productId || selectedProductId,
+      currentStep,
+      length,
+      width,
+      pitch,
+      application,
+      features,
+      measurements,
     });
 
     const currentState = (location.state || {}) as { returnTo?: string };
@@ -398,8 +415,11 @@ export const AiVisualPartSearchModal: React.FC<Props> = ({
 
     const family = String(familyCode || '').trim();
     if (family && family.toLowerCase() !== skuCode.toLowerCase()) {
-      navigate('/product/' + encodeURIComponent(family), { state: { fromVision: true, familyCode: family } });
-      navigate('/product/' + encodeURIComponent(skuCode), { state: { fromVision: true, familyCode: family, skuCode } });
+      // The reference API resolves a variant code back to its owning family.
+      // A single destination keeps browser Back pointed at the restored results.
+      navigate('/product/' + encodeURIComponent(skuCode), {
+        state: { fromVision: true, familyCode: family, skuCode },
+      });
     } else if (family) {
       navigate('/product/' + encodeURIComponent(skuCode), { state: { fromVision: true, familyCode: family } });
     } else {
