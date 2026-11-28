@@ -3,7 +3,7 @@ import {CatalogResultImage} from './CatalogResultImage';
 import {AutomaticImageCrop} from './AutomaticImageCrop';
 import { loadVisionRecentSearches, recordVisionRecentSearch, type VisionRecentSearchItem } from './visionRecentHistory';
 import {apiUrl} from '../../config/apiConfig';
-import {ImageRegionReview, type RegionPreparationState, type VisionWorkspaceResult} from './ImageRegionReview';
+import {ImageRegionReview, type MobileSheetLevel, type RegionPreparationState, type VisionWorkspaceResult} from './ImageRegionReview';
 import type {ImageRegion} from '../../utils/imageRegion';
 import { buildVisionConsultationPrompt } from '../../utils/visionConsultationPrompt';
 import {measurementError} from '../../utils/partMeasurements';
@@ -289,6 +289,7 @@ export const AiVisualPartSearchModal: React.FC<Props> = ({
   const [analysisResult, setAnalysisResult] =
     useState<AiPartAnalysisResult | null>((initialVisionSnapshot?.analysisResult as AiPartAnalysisResult | null) || null);
   const [selectedProductId,setSelectedProductId]=useState<string | undefined>(initialVisionSnapshot?.selectedProductId);
+  const [mobileSheetLevel, setMobileSheetLevel] = useState<MobileSheetLevel>(initialVisionSnapshot?.mobileSheetLevel || 'half');
   React.useEffect(()=>{
     if (restoringVisionSessionRef.current) {
       if (selectedImage || !initialVisionSnapshot?.localImageId) {
@@ -399,6 +400,7 @@ export const AiVisualPartSearchModal: React.FC<Props> = ({
       application,
       features,
       measurements,
+      mobileSheetLevel,
     });
 
     const currentState = (location.state || {}) as { returnTo?: string };
@@ -1209,6 +1211,8 @@ export const AiVisualPartSearchModal: React.FC<Props> = ({
           onCamera={() => { setCameraFlowActive(true); void startCamera(); }}
           onClose={() => { stopCamera(); onClose(); }}
           onManufacture={() => { void openCustomManufacturingRequest(); }}
+          initialMobileSheetLevel={mobileSheetLevel}
+          onMobileSheetLevelChange={setMobileSheetLevel}
         />
       ) : (
         <div className={currentStep === "analyzing" ? "sp-vision-analysis-container" : "p-5 sm:p-6 text-right space-y-5"}>
