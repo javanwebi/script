@@ -4,7 +4,7 @@ import path from "node:path";
 import os from "node:os";
 import crypto from "node:crypto";
 
-const POPD_COMMIT = "632c8e4f52c829c4ec1811f32633bd2b25bf97bc";
+const POPD_COMMIT = "7ef864ad5832da7266b92f73f4e1b172ca7df44f";
 const E869_JSON_URL = `https://raw.githubusercontent.com/javanwebi/POPD/${POPD_COMMIT}/deliverables/catalog-869-audit/e869_linked_catalog.json`;
 const CATALOG_TREE_URL = "https://api.github.com/repos/javanwebi/POPD/git/trees/7069731296b73f6ba2613c89de84d6f1ace20643?recursive=1";
 const RAW_BASE = `https://raw.githubusercontent.com/javanwebi/POPD/${POPD_COMMIT}/public/storage/products/catalog`;
