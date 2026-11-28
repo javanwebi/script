@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const TARGET_ROOT = path.join(ROOT, "public/images/nonbelt-studio");
-const SOURCE_COMMIT = "e81218f2a248f1db9a72349a67e46af55c7977ee";
+const SOURCE_COMMIT = "632c8e4f52c829c4ec1811f32633bd2b25bf97bc";
 const RAW_BASE = `https://raw.githubusercontent.com/javanwebi/POPD/${SOURCE_COMMIT}/public/images/nonbelt-studio`;
 const CONCURRENCY = 4;
 const ASSETS = [
