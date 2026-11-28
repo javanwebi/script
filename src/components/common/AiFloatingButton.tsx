@@ -132,7 +132,7 @@ export const AiFloatingButton: React.FC<{ showAssistant?: boolean }> = ({ showAs
   ];
   return (
     <>
-    <div className="store-ai-quick-actions" role="group" aria-label="دسترسی سریع به راهنمای خرید و FORZA">
+    <div className="store-ai-quick-actions" role="group" aria-label="دسترسی سریع به میزکار FORZA">
       {showAssistant && (
         <button
           type="button"
