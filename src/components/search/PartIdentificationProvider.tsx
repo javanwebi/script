@@ -25,6 +25,7 @@ export function PartIdentificationProvider({children}: {children:React.ReactNode
     return () => document.body.classList.remove("sanat-identification-open");
   }, [open]);
   const openIdentification: IdentificationEntry = (mode = 'upload') => {
+    clearVisionNavigationSnapshot();
     setStartWithCamera(mode === 'camera');
     setOpen(true);
   };
