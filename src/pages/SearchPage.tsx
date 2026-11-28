@@ -3,6 +3,7 @@ import { useSearchParams, Link } from 'react-router-dom';
 import {
   searchProducts,
   searchProductsBySkuCode,
+  normalizeSkuCodeForSearch,
   subscribeCatalogChanges,
 } from '../data/mockGenerator';
 import { getManagedCategories } from '../data/categories';
@@ -92,6 +93,8 @@ export const SearchPage: React.FC = () => {
 
   const directSkuQueryMatches = useMemo(() => {
     const q = queryParam.trim().toLowerCase();
+    const queryCode = normalizeSkuCodeForSearch(queryParam);
+    const isCodeQuery = queryCode.length >= 3 && /\\d/.test(queryCode);
     if (!q) return [];
     return directSkus.filter(item => {
       if (selectedCategory !== 'all' && item.categorySlug !== selectedCategory) return false;
@@ -102,7 +105,7 @@ export const SearchPage: React.FC = () => {
         item.skuCode, item.name, item.categoryName, item.submenu,
         item.subcategory, item.brand, specText,
       ].filter(Boolean).join(' ').toLowerCase();
-      return haystack.includes(q);
+      return (isCodeQuery && normalizeSkuCodeForSearch(item.skuCode).includes(queryCode)) || haystack.includes(q);
     }).slice(0, 24);
   }, [directSkus, queryParam, selectedCategory, onlyWithImage, onlyInStock]);
 
