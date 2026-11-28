@@ -93,9 +93,13 @@ export function ImageRegionReview({
   const [mobileSheetLevel, setMobileSheetLevel] = useState<MobileSheetLevel>(initialMobileSheetLevel);
   const sheetPointerStart = useRef<{ pointerId: number; y: number } | null>(null);
   const sheetWasDragged = useRef(false);
+  const previousImageRef = useRef(image);
 
   useEffect(() => {
-    setMobileSheetLevel('half');
+    if (previousImageRef.current !== image) {
+      previousImageRef.current = image;
+      setMobileSheetLevel('half');
+    }
   }, [image]);
 
   useEffect(() => {
