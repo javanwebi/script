@@ -1,5 +1,5 @@
 import { useRef, useState, type MouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
-import { AlertCircle, CheckCircle2, LoaderCircle, Scan } from 'lucide-react';
+import { CheckCircle2, LoaderCircle, Scan } from 'lucide-react';
 import type { ImageRegion } from '../../utils/imageRegion';
 import './automatic-image-crop.css';
 
