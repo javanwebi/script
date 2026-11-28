@@ -79,7 +79,7 @@ export const Header: React.FC = () => {
   }>({ products: [], categories: [], brands: [] });
   const liveDirectSkuMatches = useMemo(() => {
     const queryCode = normalizeSkuCodeForSearch(searchQuery);
-    if (queryCode.length < 3 || !/\\d/.test(queryCode)) return [];
+    if (queryCode.length < 3 || !/\d/.test(queryCode)) return [];
     return directSkus
       .filter(item => normalizeSkuCodeForSearch(item.skuCode).includes(queryCode))
       .slice(0, 6);
