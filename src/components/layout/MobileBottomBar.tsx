@@ -6,9 +6,7 @@ import {
   LayoutGrid,
   ShoppingCart,
   UserRound,
-  Layers,
   X,
-  ChevronLeft,
   ArrowUpLeft,
   Search,
   ScanLine,
@@ -28,7 +26,7 @@ export const MobileBottomBar: React.FC<MobileBottomBarProps> = () => {
   const { itemCount } = useCart();
   const location = useLocation();
   const navigate = useNavigate();
-  const [sheet, setSheet] = useState<"categories" | "support" | null>(null);
+  const [sheet, setSheet] = useState<"categories" | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const opener = useRef<HTMLButtonElement | null>(null);
   useEffect(() => {
@@ -40,17 +38,8 @@ export const MobileBottomBar: React.FC<MobileBottomBarProps> = () => {
   }, [sheet]);
   useEffect(() => {
     const openCategories = () => setSheet("categories");
-    const openSupport = (event: Event) => {
-      const trigger = (event as CustomEvent<{ opener?: HTMLButtonElement }>).detail?.opener;
-      opener.current = trigger instanceof HTMLButtonElement ? trigger : null;
-      setSheet("support");
-    };
     window.addEventListener("open-mobile-menu", openCategories);
-    window.addEventListener("open-mobile-support", openSupport);
-    return () => {
-      window.removeEventListener("open-mobile-menu", openCategories);
-      window.removeEventListener("open-mobile-support", openSupport);
-    };
+    return () => window.removeEventListener("open-mobile-menu", openCategories);
   }, []);
   const active = (path: string) =>
     path === "/"
@@ -116,7 +105,7 @@ export const MobileBottomBar: React.FC<MobileBottomBarProps> = () => {
         </button>
       </nav>
       <dialog
-        className={sheet === "categories" ? "store-mobile-sheet is-category-explorer" : "store-mobile-sheet"}
+        className="store-mobile-sheet is-category-explorer"
         ref={dialog}
         onCancel={() => setSheet(null)}
         onClose={() => {
@@ -131,11 +120,7 @@ export const MobileBottomBar: React.FC<MobileBottomBarProps> = () => {
         <div className="store-sheet-heading">
           <div>
             <SanatPishLogo className="h-7 w-20 object-contain object-right" alt="لوگوی صنعت پیش" />
-            <h2 id="store-sheet-title">
-              {sheet === "categories"
-                ? "دسته‌بندی محصولات"
-                : "راهنمای خرید و پشتیبانی"}
-            </h2>
+            <h2 id="store-sheet-title">دسته‌بندی محصولات</h2>
           </div>
           <button
             type="button"
@@ -146,26 +131,9 @@ export const MobileBottomBar: React.FC<MobileBottomBarProps> = () => {
             <X size={22} />
           </button>
         </div>
-        {sheet === "categories" ? (
-          <div className="store-mobile-category-tree" data-testid="store-mobile-category-tree">
-            <ReferenceMegaMenu compact onNavigate={() => setSheet(null)} />
-          </div>
-        ) : (
-          <div className="store-support-links">
-            <Link to="/ai-consult">
-              مشاوره هوشمند انتخاب قطعه
-              <ChevronLeft size={17} />
-            </Link>
-
-            <Link to="/industries"><Layers size={18}/>صنایع تحت پوشش</Link><Link to="/brands"><Layers size={18}/>برندهای همکار</Link><Link to="/knowledge"><Layers size={18}/>دانشنامه</Link><Link to="/about"><Layers size={18}/>درباره صنعت پیش</Link><Link to="/contact">
-              ارتباط با کارشناسان فروش
-              <ChevronLeft size={17} />
-            </Link>
-            <a href="tel:03535254703">
-              تماس با صنعت پیش<span dir="ltr">۰۳۵–۳۵۲۵۴۷۰۳</span>
-            </a>
-          </div>
-        )}
+        <div className="store-mobile-category-tree" data-testid="store-mobile-category-tree">
+          <ReferenceMegaMenu compact onNavigate={() => setSheet(null)} />
+        </div>
       </dialog>
     </>
   );
