@@ -221,7 +221,7 @@ test('unified subcategory results preserve default, name, code, SKU-count and st
   assert.match(page, /items\.sort\(\(a, b\) =>/);
 });
 
-test('brand facets are scoped to the selected subcategory across Excel, legacy category and pulley pages', () => {
+test('brand facets are scoped to the selected subcategory across canonical Excel and pulley pages', () => {
   assert.match(page, /const selectedFamiliesForFacet = useMemo/);
   assert.match(page, /matchesSelection\(family, selection, visibleNodes\)/);
   assert.match(routes, /const brandFacetProducts = useMemo/);
@@ -234,7 +234,7 @@ test('brand facets are scoped to the selected subcategory across Excel, legacy c
 test('Excel category pages use only POPD direct SKUs while legacy all-products and search retain their direct-SKU index', () => {
   const directSkuHook = source('src/components/catalog/DirectSkuProducts.tsx');
   const belt = source('src/pages/BeltCategoryExperience.tsx');
-  const category = source('src/pages/CategoryPage.tsx');
+  const category = source('src/pages/ExcelMenuCategoryPage.tsx');
   const products = source('src/pages/ProductsPage.tsx');
   const search = source('src/pages/SearchPage.tsx');
   assert.match(directSkuHook, /useDirectSkus\(categorySlug\?: string, categoryPrefix\?: string\)/);
