@@ -345,7 +345,7 @@ export const AiVisualPartSearchModal: React.FC<Props> = ({
     })),
     ...(analysisResult?.similarCandidates||[]).map(item=>({
       id:'sku:'+item.code,code:item.code,familyCode:item.catalogProduct?.code,name:item.name,brand:item.brand,
-      image:item.image||item.catalogProduct?.image||item.catalogProduct?.images?.[0],
+      image:item.imageScope === 'family' || item.imageScope === 'family-example' || item.catalogProduct?.imageScope === 'family-example' ? undefined : item.image,
       imageScope:item.imageScope || (item.catalogProduct?.imageScope==='family-example'?'family' as const:item.catalogProduct?.imageScope==='sku-verified'?'variant' as const:'none' as const),
       matchBasis:item.matchType==='code'?'read_code' as const:'visual' as const,
       familyName:item.catalogProduct?.categoryName,specs:item.specs,
@@ -514,7 +514,7 @@ export const AiVisualPartSearchModal: React.FC<Props> = ({
       setLocalRegionEnabled(true);
       setRegionDetectionMessage(primaryRegion
         ? 'قطعه با مقایسه خودکار برش‌های تصویر و کاتالوگ پیدا شد؛ همان برش برای جست‌وجو استفاده می‌شود.'
-        : 'مرز قطعه با اطمینان کافی تأیید نشد؛ جست‌وجوی خودکار روی تصویر کامل انجام می‌شود.');
+        : 'تصویر کامل برای تطبیق با کاتالوگ بررسی می‌شود تا هیچ قطعه‌ای با برش اشتباه حذف نشود.');
     } catch (error: any) {
       if (sequence !== regionDetectionSequenceRef.current) return;
       setRegionDetectionId(null);
