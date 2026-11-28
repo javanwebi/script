@@ -726,6 +726,65 @@ function matchesDynamicProductSearch(p: Product, q: string): boolean {
   return terms.every((t) => dynamicHaystack.includes(t));
 }
 
+/** Normalize only SKU-like code input; names continue to resolve to their family. */
+export function normalizeSkuCodeForSearch(value: string): string {
+  const asciiDigits = String(value || '')
+    .replace(/[۰-۹]/g, (digit) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)))
+    .replace(/[٠-٩]/g, (digit) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit)));
+  return normalizeCatalogueText(asciiDigits).replace(/[^a-z0-9]/gi, '').toLowerCase();
+}
+
+/**
+ * Code searches resolve to the exact SKU record. A family-name or SKU-name
+ * search deliberately continues through searchProducts and opens the family.
+ */
+export function searchProductsBySkuCode(query: string, limit: number = 30): Product[] {
+  const queryCode = normalizeSkuCodeForSearch(query);
+  if (queryCode.length < 3 || !/\\d/.test(queryCode)) return [];
+
+  const matches: Product[] = [];
+  for (const family of generateMockProducts()) {
+    for (const variant of family.variants || []) {
+      if (variant.active === false) continue;
+      const variantCode = normalizeSkuCodeForSearch(variant.code);
+      if (!variantCode) continue;
+      const isExact = variantCode === queryCode;
+      const isPartialCode = queryCode.length >= 4 && variantCode.includes(queryCode);
+      if (!isExact && !isPartialCode) continue;
+
+      const skuImage = (variant.images || []).find((url) => Boolean(String(url || '').trim())) || '';
+      const skuPrice = typeof variant.price === 'number' ? variant.price : undefined;
+      const prices = variant.prices || (skuPrice !== undefined
+        ? { ...family.prices, base: skuPrice, retail: skuPrice, wholesale: skuPrice, dealer: skuPrice }
+        : family.prices);
+
+      matches.push({
+        ...family,
+        code: variant.code,
+        name: variant.name && variant.name !== variant.code ? variant.name : family.name,
+        brand: variant.brand || family.brand,
+        prices,
+        stock: variant.stock ?? 0,
+        stockKnown: variant.stockKnown === true,
+        inquiryOnly: variant.inquiryOnly ?? family.inquiryOnly,
+        technicalSpecs: variant.technicalSpecs?.length ? variant.technicalSpecs : family.technicalSpecs,
+        variants: [],
+        images: skuImage ? [skuImage] : [],
+        image: skuImage || undefined,
+        imageScope: skuImage ? 'sku-verified' : undefined,
+        hasCatalogueImage: Boolean(skuImage),
+        galleryImages: (family.galleryImages || []).filter(
+          (image) => image.scope === 'variant' && image.variantCode?.toLowerCase() === variant.code.toLowerCase(),
+        ),
+      });
+    }
+  }
+
+  return matches
+    .sort((left, right) => Number(normalizeSkuCodeForSearch(right.code) === queryCode) - Number(normalizeSkuCodeForSearch(left.code) === queryCode))
+    .slice(0, limit);
+}
+
 export function searchProducts(query: string, limit: number = 30): Product[] {
   if (!query || !query.trim()) return [];
   const q = query.trim().toLowerCase();
@@ -760,17 +819,20 @@ export function getInstantSearchResults(query: string) {
   const q = query.trim().toLowerCase();
   const allProducts = generateMockProducts();
 
-  const products = allProducts
-    .filter(
-      (p) =>
-        matchesDynamicProductSearch(p, q) ||
-        p.code.toLowerCase().includes(q) ||
-        p.code.replace(/-/g, "").toLowerCase().includes(q.replace(/-/g, "")) ||
-        p.name.toLowerCase().includes(q) ||
-        p.brand.toLowerCase().includes(q) ||
-        p.subcategory.toLowerCase().includes(q),
-    )
-    .slice(0, 6);
+  const skuCodeMatches = searchProductsBySkuCode(query, 6);
+  const products = skuCodeMatches.length > 0
+    ? skuCodeMatches
+    : allProducts
+        .filter(
+          (p) =>
+            matchesDynamicProductSearch(p, q) ||
+            p.code.toLowerCase().includes(q) ||
+            p.code.replace(/-/g, "").toLowerCase().includes(q.replace(/-/g, "")) ||
+            p.name.toLowerCase().includes(q) ||
+            p.brand.toLowerCase().includes(q) ||
+            p.subcategory.toLowerCase().includes(q),
+        )
+        .slice(0, 6);
 
   const matchedCategories = getManagedCategories().filter(
     (c) =>
