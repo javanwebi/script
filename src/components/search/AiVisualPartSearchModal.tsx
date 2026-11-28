@@ -734,9 +734,12 @@ export const AiVisualPartSearchModal: React.FC<Props> = ({
     }
   };
 
-  // Use the existing secure camera and catalog search pipeline for dock launches.
+  // Start the camera once per mounted scanner session; route and overlay entry
+  // points must never race to open two camera flows.
+  const initialCameraStartedRef = useRef(false);
   React.useEffect(() => {
-    if (!isOpen || !initialCamera) return;
+    if (!isOpen || !initialCamera || initialCameraStartedRef.current) return;
+    initialCameraStartedRef.current = true;
     setCurrentStep(1);
     setCameraFlowActive(true);
     void startCamera();
