@@ -2100,12 +2100,6 @@ export const ExcelMenuCategoryPage: React.FC = () => {
                   const family = entry.family;
                   const product = products.get(family.code);
                   const resolvedBrand = familyResolvedBrands.get(family.code) || resolveDisplayBrand(family.brand, family.name);
-                  const combinedContext = [
-                    family.name,
-                    family.submenu || '',
-                    family.leaf || '',
-                    resolvedCategory.name,
-                  ].join(' ');
                   const isBeltItem = isBeltCatalogFamily(family, resolvedCategory);
                   const previewImage = productPreviewImage(product, isBeltItem);
                   const beltMedia = isBeltItem
