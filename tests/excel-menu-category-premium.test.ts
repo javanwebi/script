@@ -71,7 +71,7 @@ test('subcategory, search, brand, image and verified-stock filters are shareable
   assert.match(page, /searchParams\.get\('image'\) === '1'/);
   assert.match(page, /next\.delete\('page'\)/);
   assert.match(page, /product\?\.stockKnown === true && product\.stock > 0 && !product\.inquiryOnly/);
-  assert.match(page, /imageOnly && !hasCatalogImage\(product\)/);
+  assert.match(page, /imageOnly && !hasCatalogImage\(product, isBeltCatalogFamily\(family, category\)\)/);
   assert.match(page, /product\?\.galleryImages/);
   assert.match(page, /variant\.images/);
 });
@@ -100,15 +100,15 @@ test('category search includes actual family codes, product technical specs and 
   assert.match(page, /variant\.technicalSpecs/);
 });
 
-test('family product cards preserve a usable image from the family gallery or SKU gallery', () => {
-  assert.match(page, /const hasCatalogImage = \(product\?: Product\)/);
-  assert.match(page, /product\.galleryImages\?\.some\(image => Boolean\(image\.url\)\)/);
-  assert.match(page, /product\.image \|\|/);
-  assert.match(page, /variant\.images\?\.some\(Boolean\)/);
-  assert.match(page, /const productPreviewImage = \(product\?: Product\)/);
-  assert.match(page, /const previewImage = productPreviewImage\(product\)/);
-  assert.match(page, /images: product\.images\?\.some\(Boolean\) \? product\.images : previewImage \? \[previewImage\] : \[\]/);
-  assert.match(page, /<ProductCard product=\{cardProduct\}/);
+test('non-belt family cards use one exact SKU image and never invent a family thumbnail', () => {
+  assert.match(page, /const exactSkuPreviewImage = \(product\?: Product\)/);
+  assert.match(page, /variant\.active !== false && variant\.images\?\.some\(Boolean\)/);
+  assert.match(page, /const verifiedFamilyPreviewImage = \(product\?: Product\)/);
+  assert.match(page, /productPreviewImage\(product, isBeltItem\)/);
+  assert.match(page, /images: cardImage \? \[cardImage\] : \[\]/);
+  assert.match(page, /galleryImages: \[\]/);
+  assert.match(page, /disableSiteFallback/);
+  assert.doesNotMatch(page, /resolveSiteFallbackByText/);
 });
 
 test('direct SKU catalogue, family product cards and inquiry-safe detail links remain connected', () => {
@@ -245,8 +245,9 @@ test('Excel category pages use only POPD direct SKUs while legacy all-products a
   assert.match(api, /category_slug like \$'\+params\.length/);
   assert.match(page, /data\?\.directSkus/);
   assert.doesNotMatch(page, /useDirectSkus\(slug\)/);
-  assert.match(routes, /useDirectSkus\(category\.slug\)/);
-  assert.match(routes, /useDirectSkus\(pulleySlug, 'excel-v2-4-'\)/);
+  assert.match(routes, /if \(\/\^excel-v2-\[0-9\]\+\-\[0-9\]\+\$\/\.test\(slug \|\| ''\)\)/);
+  assert.match(routes, /Navigate to=\{\`\/categories/);
+  assert.doesNotMatch(routes, /useDirectSkus|PulleyCatalogPage|PulleyCategoryRoute/);
   assert.match(belt, /useDirectSkus\(BELT_SLUG, 'excel-v2-1-'\)/);
   assert.match(products, /useDirectSkus\(\)/);
   assert.match(search, /useDirectSkus\(\)/);
