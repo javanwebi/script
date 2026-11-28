@@ -1,5 +1,5 @@
 import type { ImageRegion } from '../../utils/imageRegion';
-import type { RegionPreparationState } from './ImageRegionReview';
+import type { MobileSheetLevel, RegionPreparationState } from './ImageRegionReview';
 
 export interface VisionNavigationSnapshot {
   image: string | null;
@@ -16,6 +16,7 @@ export interface VisionNavigationSnapshot {
   analysisResult: unknown | null;
   selectedProductId?: string;
   currentStep?: 1 | 2 | 3 | 'analyzing' | 'results';
+  mobileSheetLevel?: MobileSheetLevel;
   length?: string;
   width?: string;
   pitch?: string;
