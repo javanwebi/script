@@ -12,7 +12,7 @@ flock -w 15 9 || { echo "DEPLOY_LOCK_BUSY"; exit 1; }
 test "$(git -C "$APP" remote get-url origin)" = https://github.com/javanwebi/script.git
 test "$(git -C "$APP" cat-file -t "$EXPECTED")" = commit
 
-POPD_CATALOG_SOURCE_COMMIT="632c8e4f52c829c4ec1811f32633bd2b25bf97bc"
+POPD_CATALOG_SOURCE_COMMIT="7ef864ad5832da7266b92f73f4e1b172ca7df44f"
 POPD_CATALOG_IMAGE_RELEASE_ID="${POPD_CATALOG_SOURCE_COMMIT}-${EXPECTED}"
 
 # Resolve the actual Nginx vhosts. Older VPS images used sites-enabled;
