@@ -15,6 +15,13 @@ export interface VisionNavigationSnapshot {
   fullImageSelected: boolean;
   analysisResult: unknown | null;
   selectedProductId?: string;
+  currentStep?: 1 | 2 | 3 | 'analyzing' | 'results';
+  length?: string;
+  width?: string;
+  pitch?: string;
+  application?: string;
+  features?: string;
+  measurements?: Record<string, string>;
 }
 
 let currentSnapshot: VisionNavigationSnapshot | null = null;
