@@ -64,6 +64,9 @@ test('the mobile scanner uses one dedicated camera route and does not reopen a s
 
 test('the image review opens at half height and keeps full-image fallback out of the error state', () => {
   assert.match(imageReview, /useState<MobileSheetLevel>\('half'\)/);
+  assert.match(visionModal, /mobileSheetLevel/);
+  assert.match(visionModal, /initialMobileSheetLevel=\{mobileSheetLevel\}/);
+  assert.match(visionModal, /onMobileSheetLevelChange=\{setMobileSheetLevel\}/);
   assert.match(imageReview, /تصویر کامل با کاتالوگ تطبیق داده می‌شود/);
   assert.match(automaticCrop, /جست‌وجو با تصویر کامل/);
   assert.match(automaticCrop, /تصویر کامل بدون برش/);
