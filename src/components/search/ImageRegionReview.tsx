@@ -86,12 +86,12 @@ export function ImageRegionReview({
   onManufacture,
 }: Props) {
   type MobileSheetLevel = 'peek' | 'half' | 'full';
-  const [mobileSheetLevel, setMobileSheetLevel] = useState<MobileSheetLevel>('peek');
+  const [mobileSheetLevel, setMobileSheetLevel] = useState<MobileSheetLevel>('half');
   const sheetPointerStart = useRef<{ pointerId: number; y: number } | null>(null);
   const sheetWasDragged = useRef(false);
 
   useEffect(() => {
-    setMobileSheetLevel('peek');
+    setMobileSheetLevel('half');
   }, [image]);
 
   const onSheetPointerDown = (event: ReactPointerEvent<HTMLElement>) => {
@@ -142,7 +142,7 @@ export function ImageRegionReview({
             ? 'جست‌وجو کامل شد؛ نتیجه قابل اتکایی پیدا نشد'
             : selectedRegion
               ? 'قطعه پیدا شد و برش خودکار برای جست‌وجو فعال است'
-              : 'برش دقیق تأیید نشد؛ جست‌وجوی تصویر کامل انجام می‌شود';
+              : 'برای جلوگیری از برش اشتباه، تصویر کامل با کاتالوگ تطبیق داده می‌شود';
 
   return (
     <section
