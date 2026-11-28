@@ -1,4 +1,4 @@
-/* The floating help action sits above the FORZA button; it is never a dock tab. */
+/* FORZA is the only floating action; the separate help launcher is retired. */
 .storefront .store-ai-quick-actions {
   position: fixed;
   inset-inline-end: 24px;
@@ -7,31 +7,13 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
+  gap: 0;
 }
 .storefront .store-ai-quick-actions > .unified-ai-launcher {
   position: static;
   inset: auto;
   margin: 0;
   min-height: 50px;
-}
-.storefront .store-ai-quick-actions > .store-help-launcher {
-  width: 48px;
-  height: 48px;
-  flex: 0 0 48px;
-  display: grid;
-  place-items: center;
-  border: 1px solid #ebba98;
-  border-radius: 50%;
-  background: #fff;
-  color: #c95210;
-  box-shadow: 0 8px 23px rgba(32,40,53,.14);
-  cursor: pointer;
-  transition: transform .2s ease, background-color .2s ease;
-}
-.storefront .store-ai-quick-actions > .store-help-launcher:hover {
-  background: #fff4eb;
-  transform: translateY(-2px);
 }
 .storefront .store-ai-quick-actions > :is(button):focus-visible {
   outline: 3px solid #e06518;
@@ -53,10 +35,8 @@
     border-radius: 50%;
   }
   .storefront .store-ai-quick-actions > .unified-ai-launcher span { display: none; }
-  .storefront .store-ai-quick-actions > .store-help-launcher { width: 46px; height: 46px; flex-basis: 46px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .storefront .store-ai-quick-actions > .store-help-launcher { transition: none; }
 }
 
 /* FORZA mobile consultation is a real half-height bottom sheet.
