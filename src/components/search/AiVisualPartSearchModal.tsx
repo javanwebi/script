@@ -417,8 +417,11 @@ export const AiVisualPartSearchModal: React.FC<Props> = ({
 
     const family = String(familyCode || '').trim();
     if (family && family.toLowerCase() !== skuCode.toLowerCase()) {
-      // The reference API resolves a variant code back to its owning family.
-      // A single destination keeps browser Back pointed at the restored results.
+      // Keep both history entries: Back from the SKU opens its family first,
+      // then Back again returns to this exact identification session.
+      navigate('/product/' + encodeURIComponent(family), {
+        state: { fromVision: true, familyCode: family },
+      });
       navigate('/product/' + encodeURIComponent(skuCode), {
         state: { fromVision: true, familyCode: family, skuCode },
       });
