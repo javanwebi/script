@@ -63,7 +63,7 @@ export function PartIdentificationPage() {
 
   const handleClose = () => {
     clearVisionNavigationSnapshot();
-    if (routeState.returnTo) navigate(-1);
+    if (routeState.returnTo) navigate(routeState.returnTo, { replace: true });
     else navigate(fullScreen ? '/ai-consult' : '/', { replace: true });
   };
 
