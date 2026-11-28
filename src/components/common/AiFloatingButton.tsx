@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
-import { ChevronUp, Instagram, MessageCircle, Phone, Send, X } from "lucide-react";
+import { ChevronUp, Instagram, LifeBuoy, MessageCircle, Phone, Send, X } from "lucide-react";
 import "./floating-quick-actions.css";
 
 const forzaWorkspaceMark = "/images/brand/forza-emblem.webp";
@@ -24,7 +24,7 @@ export const CognivoGeometricLogo: React.FC<{
   />
 );
 
-/* Keep the FORZA workspace launcher as the single floating action. */
+/* Keep FORZA's existing destination while adding direct access to the original support sheet. */
 type ContactChannel = { label: string; href: string | null; icon: React.ReactNode; className: string };
 
 const optionalSocialLink = (candidate: string | undefined, domain: string): string | null => {
@@ -132,7 +132,19 @@ export const AiFloatingButton: React.FC<{ showAssistant?: boolean }> = ({ showAs
   ];
   return (
     <>
-    <div className="store-ai-quick-actions" role="group" aria-label="دسترسی سریع به میزکار FORZA">
+    <div className="store-ai-quick-actions" role="group" aria-label="دسترسی سریع به راهنمای خرید و FORZA">
+      <button
+        type="button"
+        className="store-help-launcher"
+        onClick={(event) => window.dispatchEvent(
+          new CustomEvent("open-mobile-support", { detail: { opener: event.currentTarget } }),
+        )}
+        title="راهنمای خرید و پشتیبانی"
+        aria-label="باز کردن راهنمای خرید و پشتیبانی"
+        aria-haspopup="dialog"
+      >
+        <LifeBuoy size={23} strokeWidth={1.9} />
+      </button>
       {showAssistant && (
         <button
           type="button"
