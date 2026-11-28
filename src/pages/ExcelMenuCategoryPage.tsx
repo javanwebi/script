@@ -566,9 +566,12 @@ const isBeltCatalogFamily = (family: MenuFamily, category?: MenuCategory) =>
     [family.name, family.submenu || '', family.leaf || '', category?.name || ''].join(' '),
   );
 
+const exactSkuPreviewImage = (product?: Product) =>
+  product?.variants?.find(variant => variant.active !== false && variant.images?.some(Boolean))?.images?.find(Boolean) || '';
+
 const verifiedFamilyPreviewImage = (product?: Product) =>
   product?.images?.find(Boolean) ||
-  product?.galleryImages?.find(image => image.scope === 'family' && image.identityVerified === true)?.url ||
+  product?.galleryImages?.find(image => image.scope === 'family')?.url ||
   '';
 
 const hasCatalogImage = (product?: Product, isBeltItem = false) => {
@@ -581,10 +584,11 @@ const hasCatalogImage = (product?: Product, isBeltItem = false) => {
     });
     return Boolean(beltMedia?.primaryThumbnail);
   }
-  return Boolean(verifiedFamilyPreviewImage(product));
+  return Boolean(exactSkuPreviewImage(product));
 };
 
-const productPreviewImage = (product?: Product) => verifiedFamilyPreviewImage(product);
+const productPreviewImage = (product?: Product, isBeltItem = false) =>
+  isBeltItem ? verifiedFamilyPreviewImage(product) || exactSkuPreviewImage(product) : exactSkuPreviewImage(product);
 
 const normalizeSpecValue = (value: string) =>
   normalizeSearch(value).replace(/[×*]/g, 'x').replace(/\s+/g, '').replace(/,/g, '.');
@@ -2097,7 +2101,7 @@ export const ExcelMenuCategoryPage: React.FC = () => {
                   const product = products.get(family.code);
                   const resolvedBrand = familyResolvedBrands.get(family.code) || resolveDisplayBrand(family.brand, family.name);
                   const isBeltItem = isBeltCatalogFamily(family, resolvedCategory);
-                  const previewImage = productPreviewImage(product);
+                  const previewImage = productPreviewImage(product, isBeltItem);
                   const beltMedia = isBeltItem
                     ? getBeltFamilyMedia(family.code, previewImage || product?.image, {
                         variants: product?.variants,
@@ -2119,7 +2123,7 @@ export const ExcelMenuCategoryPage: React.FC = () => {
                     images: cardImage ? [cardImage] : [],
                     galleryImages: [],
                     hasCatalogueImage: Boolean(cardImage),
-                    imageScope: cardImage ? 'family-example' : undefined,
+                    imageScope: isBeltItem ? (cardImage ? 'family-example' : undefined) : (cardImage ? 'sku-verified' : undefined),
                   } : undefined;
 
                   const selected = isSelectedForCompare(family.code);
