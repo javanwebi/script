@@ -10,10 +10,11 @@ test("mobile scan action uses existing product identification context, not a dup
   const nav = source("src/components/layout/MobileBottomBar.tsx");
   const provider = source("src/components/search/PartIdentificationProvider.tsx");
   assert.match(nav, /className="store-scan-action"/);
-  assert.match(nav, /openIdentification\?\.\("camera"\)/);
+  assert.match(nav, /navigate\("\/identify-part\?camera=1"/);
+  assert.match(nav, /clearVisionNavigationSnapshot\(\)/);
   assert.match(provider, /startWithCamera/);
-  assert.match(provider, /initialCamera=\{startWithCamera\}/);
-  assert.match(provider, /<Studio isOpen/);
+  assert.match(provider, /initialCamera=\{initialCamera\}/);
+  assert.match(provider, /<Studio isOpen standalone fullScreen/);
 });
 
 test("camera flow captures a real frame and immediately starts private image preparation", () => {
@@ -57,19 +58,18 @@ test("mobile capsule has four destinations, a detached camera, and no support do
   assert.match(css, /border-radius: 50%/);
 });
 
-test("FORZA floating actions expose support separately and open the swipe-to-enter contact sheet", () => {
+test("FORZA contact sheet remains available while the separate floating support pop-up is removed", () => {
   const floating = source("src/components/common/AiFloatingButton.tsx");
   const layout = source("src/components/layout/Layout.tsx");
   const styles = source("src/components/common/floating-quick-actions.css");
   const bottomBar = source("src/components/layout/MobileBottomBar.tsx");
-  assert.match(floating, /className="store-help-launcher"/);
-  assert.match(floating, /open-mobile-support/);
+  assert.doesNotMatch(floating, /store-help-launcher|LifeBuoy|open-mobile-support/);
   assert.match(floating, /setSheetOpen\(true\)/);
   assert.match(floating, /dragOffsetRef\.current > 58/);
   assert.match(floating, /navigate\("\/ai-consult"\)/);
-  assert.match(bottomBar, /addEventListener\("open-mobile-support", openSupport\)/);
+  assert.doesNotMatch(bottomBar, /open-mobile-support|store-support-links/);
   assert.match(layout, /<AiFloatingButton showAssistant=/);
-  assert.match(styles, /\.storefront \.store-ai-quick-actions > \.store-help-launcher/);
+  assert.doesNotMatch(styles, /store-help-launcher/);
   assert.match(styles, /inset-block-end: calc\(106px/);
 });
 test("RTL pill items follow home, categories, cart, account, camera; active colors follow orange brand", () => {
@@ -96,7 +96,7 @@ test("dock camera moves directly from capture into automatic KIKI recognition", 
   const modal = source("src/components/search/AiVisualPartSearchModal.tsx");
   const provider = source("src/components/search/PartIdentificationProvider.tsx");
   const styles = source("src/components/search/industrial-scan.css");
-  assert.match(provider, /<Studio isOpen standalone initialCamera=\{startWithCamera\} fullScreen/);
+  assert.match(provider, /<Studio isOpen standalone fullScreen initialCamera=\{initialCamera\}/);
   assert.match(modal, /cameraFlowActive/);
   assert.match(modal, /data-testid="full-screen-camera-experience"/);
   assert.match(modal, /sanat-camera-experience__video/);
@@ -223,7 +223,10 @@ test("KIKI workspace uses catalog-guided automatic crop proof and read-only imag
   assert.match(modal, /void handleAnalyze\('quick',region,localImageId,true\)/);
   assert.match(modal, /onSelectProduct=\{\(id\)/);
   assert.match(modal, /onOpenProduct=\{\(id\)/);
-  assert.match(modal, /navigate\('\/product\/'\+encodeURIComponent\(productCode\)\)/);
+  assert.match(modal, /saveVisionNavigationSnapshot/);
+  assert.match(modal, /openVisionSku/);
+  assert.match(modal, /navigate\('\/product\/' \+ encodeURIComponent\(family\)/);
+  assert.match(modal, /navigate\('\/product\/' \+ encodeURIComponent\(skuCode\)/);
   assert.match(modal, /candidateRegions=\{queryRegions\}/);
   assert.match(modal, /handleDetectedRegionSelect/);
   assert.match(review, /<AutomaticImageCrop src=\{image\} region=\{selectedRegion\} candidateRegions=\{candidateRegions\} onSelectRegion=\{onSelectRegion\} status=\{status\} \/>/);
@@ -240,7 +243,8 @@ test("KIKI workspace uses catalog-guided automatic crop proof and read-only imag
   assert.match(crop, /forza-region-candidate-/);
   assert.match(crop, /onSelectRegion\?\.\(candidate\)/);
   assert.match(crop, /برش خودکار/);
-  assert.match(crop, /جست‌وجو به‌صورت خودکار روی تصویر کامل انجام می‌شود/);
+  assert.match(crop, /جست‌وجو با تصویر کامل/);
+  assert.match(crop, /تصویر کامل بدون برش/);
   assert.match(cropStyles, /pointer-events: none/);
   assert.match(cropStyles, /touch-action: manipulation/);
   assert.match(cropStyles, /@media \(max-width: 760px\)/);
