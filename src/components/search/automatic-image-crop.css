@@ -201,7 +201,15 @@
 
 @media (max-width: 760px) {
   .forza-auto-crop { padding: 4px; gap: 7px; }
-  .forza-auto-crop__image-stage { border-radius: 13px; }
+  .forza-auto-crop__image-stage {
+    order: 0;
+    align-items: flex-start;
+    justify-content: center;
+    padding-top: 3px;
+    border-radius: 13px;
+  }
+  .forza-auto-crop__proof { order: 1; }
+  .forza-auto-crop__frame { margin-inline: auto; }
   .forza-auto-crop__frame > img { max-height: min(49dvh, 430px); }
   .forza-auto-crop__bounds { border-width: 2px; }
   .forza-auto-crop__bounds > i { width: 11px; height: 11px; }
