@@ -175,7 +175,7 @@ async function loadSnapshot(): Promise<Snapshot> {
     const skuCode = normalizeCode(assignment?.skuCode);
     const familyCode = normalizeCode(assignment?.familyCode);
     const imageUrl = String(assignment?.url || '').trim();
-    const imageNumberMatch = imageUrl.match(/^\\/storage\\/products\\/catalog\\/e\\((\\d+)\\)\\.png$/i);
+    const imageNumberMatch = imageUrl.match(/^\/storage\/products\/catalog\/e\((\d+)\)\.png$/i);
     const imageNumber = imageNumberMatch ? Number(imageNumberMatch[1]) : 0;
     const isFamily = targetKind === 'family';
     const isUnassigned = targetKind === 'unassigned';
