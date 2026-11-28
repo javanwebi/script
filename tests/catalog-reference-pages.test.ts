@@ -174,7 +174,7 @@ test('missing verified POPD family photos are synced from the pinned source befo
   assert.ok(pkg.scripts.prebuild.includes('scripts/sync-popd-family-images.mjs'));
   assert.ok(pkg.scripts.predev.includes('scripts/sync-popd-family-images.mjs'));
   assert.ok(pkg.scripts['pretest:portal'].includes('scripts/sync-popd-family-images.mjs'));
-  assert.match(sync, /632c8e4f52c829c4ec1811f32633bd2b25bf97bc/);
+  assert.match(sync, /7ef864ad5832da7266b92f73f4e1b172ca7df44f/);
   assert.ok(sync.includes('images=${ASSETS.length}'));
   assert.match(sync, /gitBlobSha/);
   assert.match(sync, /POPD_FAMILY_IMAGE_SHA_MISMATCH/);
