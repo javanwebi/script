@@ -69,7 +69,7 @@ export function validateE869Payload(payload) {
     const targetKind = String(assignment?.targetKind || '');
     const skuCode = String(assignment?.skuCode || '').trim();
     const familyCode = String(assignment?.familyCode || '').trim();
-    const match = String(assignment?.url || '').match(/^\\/storage\\/products\\/catalog\\/e\\(([1-9]\\d{0,3})\\)\\.png$/i);
+    const match = String(assignment?.url || '').match(/^\/storage\/products\/catalog\/e\(([1-9]\d{0,3})\)\.png$/i);
     const imageNumber = match ? Number(match[1]) : 0;
     if (
       (targetKind === 'variant' && (!skuCode || skuCodes.has(skuCode))) ||
@@ -220,7 +220,7 @@ export function applyPillowBlockFamilyOverride(engineered, e869, override) {
   source.hasCatalogueImage = false;
   source.imageScope = 'sku-verified';
   source.description = String(source.description || '').replace(
-    /شامل \\d+ کد فنی/,
+    /شامل \d+ کد فنی/,
     `شامل ${source.variants.filter(variant => variant.active !== false).length} کد فنی`,
   );
 
