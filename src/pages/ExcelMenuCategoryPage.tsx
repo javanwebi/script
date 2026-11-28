@@ -2123,7 +2123,7 @@ export const ExcelMenuCategoryPage: React.FC = () => {
                     images: cardImage ? [cardImage] : [],
                     galleryImages: [],
                     hasCatalogueImage: Boolean(cardImage),
-                    imageScope: isBeltItem ? (cardImage ? 'family-example' : undefined) : (cardImage ? 'sku-verified' : undefined),
+                    imageScope: (isBeltItem ? (cardImage ? 'family-example' : undefined) : (cardImage ? 'sku-verified' : undefined)) as Product['imageScope'],
                   } : undefined;
 
                   const selected = isSelectedForCompare(family.code);
