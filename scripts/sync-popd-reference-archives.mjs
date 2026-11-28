@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
 import { assertProductionDatabaseConfig, database, closeDatabase } from '../server/db/connection.ts';
 
-export const POPD_COMMIT = '632c8e4f52c829c4ec1811f32633bd2b25bf97bc';
+export const POPD_COMMIT = '7ef864ad5832da7266b92f73f4e1b172ca7df44f';
 
 export const SOURCES = Object.freeze([
   {
