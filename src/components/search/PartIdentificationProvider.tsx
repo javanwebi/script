@@ -1,7 +1,8 @@
 import React, { createContext, lazy, Suspense, useContext, useEffect, useState } from 'react';
 import { Link, type LinkProps, useLocation, useNavigate } from 'react-router-dom';
-const Studio = lazy(() => import('./AiVisualPartSearchModal').then(m=>({default:m.AiVisualPartSearchModal})));
 import { clearVisionNavigationSnapshot } from './visionNavigationState';
+
+const Studio = lazy(() => import('./AiVisualPartSearchModal').then(m=>({default:m.AiVisualPartSearchModal})));
 type IdentificationEntry = (mode?: 'camera' | 'upload') => void;
 const IdentificationContext = createContext<IdentificationEntry | null>(null);
 const IdentificationOverlayContext = createContext(false);
@@ -56,10 +57,10 @@ export function PartIdentificationPage() {
     if (!routeState.restoreVision) clearVisionNavigationSnapshot();
     // Consume the one-shot camera flag from the URL while retaining the initial
     // prop for this mount. Browser Back must restore the review, not reopen camera.
-    if (initialCamera && searchParams.get('camera') === '1') {
+    if (initialCamera && new URLSearchParams(location.search).get('camera') === '1') {
       navigate('/identify-part', { replace: true, state: location.state });
     }
-  }, []);
+  }, [routeState.restoreVision, initialCamera, location.search, location.state, navigate]);
 
   const handleClose = () => {
     clearVisionNavigationSnapshot();
