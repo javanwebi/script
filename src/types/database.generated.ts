@@ -529,8 +529,6 @@ export type Database = {
           technical_specs: Json
           unit: string
           updated_at: string
-          vitrin_code: string | null
-          vitrin_code_aliases: Json
         }
         Insert: {
           brand?: string
@@ -561,10 +559,6 @@ export type Database = {
           technical_specs?: Json
           unit?: string
           updated_at?: string
-          vitrin_code?: string | null
-          vitrin_code_aliases?: Json
-          vitrin_code?: string | null
-          vitrin_code_aliases?: Json
         }
         Update: {
           brand?: string
@@ -937,6 +931,8 @@ export type Database = {
         Row: {
           active: boolean
           accounting_code: string | null
+          vitrin_code: string | null
+          vitrin_code_aliases: Json
           brand: string | null
           code: string
           created_at: string
@@ -955,6 +951,8 @@ export type Database = {
         Insert: {
           active?: boolean
           accounting_code?: string | null
+          vitrin_code?: string | null
+          vitrin_code_aliases?: Json
           brand?: string | null
           code: string
           created_at?: string
@@ -973,6 +971,8 @@ export type Database = {
         Update: {
           active?: boolean
           accounting_code?: string | null
+          vitrin_code?: string | null
+          vitrin_code_aliases?: Json
           brand?: string | null
           code?: string
           created_at?: string
