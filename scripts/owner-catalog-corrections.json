@@ -1,0 +1,624 @@
+{
+  "schemaVersion": 1,
+  "corrections": [
+    {
+      "familyCode": "PFAM-OWNER-IMAGE-276-UNDER-BELT-GUIDE-C",
+      "familyName": "ریل راهنما زیر تسمه c",
+      "imageNumber": 276,
+      "subcategory": "ریل راهنمای تسمه تفلونی",
+      "primaryVariantCode": "33005",
+      "variants": [
+        {
+          "code": "33005",
+          "name": "ریل راهنما زیر تسمه c",
+          "accountingCode": "33005",
+          "size": "عمق زیاد · ضخامت 1.5 میلی‌متر",
+          "unit": "شاخه",
+          "imageNumber": 276,
+          "technicalSpecs": [
+            {
+              "key": "ضخامت",
+              "value": "1.5 میلی‌متر"
+            },
+            {
+              "key": "عمق زیر تسمه",
+              "value": "زیاد"
+            }
+          ]
+        },
+        {
+          "code": "10812",
+          "name": "ریل راهنما زیر تسمه c",
+          "accountingCode": "10812",
+          "size": "عمق کم · ضخامت 1.5 میلی‌متر",
+          "unit": "شاخه",
+          "model": "GUIDE_RAIL_TEFLON_C",
+          "technicalSpecs": [
+            {
+              "key": "ضخامت",
+              "value": "1.5 میلی‌متر"
+            },
+            {
+              "key": "عمق زیر تسمه",
+              "value": "کم"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "familyCode": "PFAM-OWNER-IMAGE-283-TEFLON-GUIDE-RAIL",
+      "familyName": "گاید نگهدارنده ریل تفلونی",
+      "imageNumber": 283,
+      "subcategory": "گاید تفلونی",
+      "primaryVariantCode": "32760",
+      "variants": [
+        {
+          "code": "32760",
+          "name": "گاید نگهدارنده ریل تفلونی",
+          "accountingCode": "32760",
+          "vitrinCode": "1023",
+          "size": "ضخامت 1 · ارتفاع 12 · عرض 28 · شیار 15 میلی‌متر",
+          "imageNumber": 283,
+          "technicalSpecs": [
+            {
+              "key": "ضخامت",
+              "value": "1 میلی‌متر"
+            },
+            {
+              "key": "ارتفاع",
+              "value": "12 میلی‌متر"
+            },
+            {
+              "key": "عرض",
+              "value": "28 میلی‌متر"
+            },
+            {
+              "key": "شیار",
+              "value": "15 میلی‌متر"
+            }
+          ]
+        },
+        {
+          "code": "36873",
+          "name": "گاید نگهدارنده ریل تفلونی",
+          "accountingCode": "36873",
+          "vitrinCode": "1023/3",
+          "size": "ضخامت 2.5 · ارتفاع 20 · عرض 30 · شیار 11 میلی‌متر",
+          "technicalSpecs": [
+            {
+              "key": "ضخامت",
+              "value": "2.5 میلی‌متر"
+            },
+            {
+              "key": "ارتفاع",
+              "value": "20 میلی‌متر"
+            },
+            {
+              "key": "عرض",
+              "value": "30 میلی‌متر"
+            },
+            {
+              "key": "شیار",
+              "value": "11 میلی‌متر"
+            }
+          ]
+        },
+        {
+          "code": "44625",
+          "name": "گاید نگهدارنده ریل تفلونی",
+          "accountingCode": "44625",
+          "vitrinCode": "1023/2",
+          "size": "ضخامت 2.5 · ارتفاع 13 · عرض 40 · شیار 22 میلی‌متر",
+          "technicalSpecs": [
+            {
+              "key": "ضخامت",
+              "value": "2.5 میلی‌متر"
+            },
+            {
+              "key": "ارتفاع",
+              "value": "13 میلی‌متر"
+            },
+            {
+              "key": "عرض",
+              "value": "40 میلی‌متر"
+            },
+            {
+              "key": "شیار",
+              "value": "22 میلی‌متر"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "familyCode": "PFAM-OWNER-IMAGE-291-ALUMINUM-GUIDE-RAIL",
+      "familyName": "پروفیل آلومینیوم راهنمای تسمه c",
+      "imageNumber": 291,
+      "subcategory": "پروفیل آلومینیوم",
+      "primaryVariantCode": "38351",
+      "variants": [
+        {
+          "code": "38351",
+          "name": "پروفیل آلومینیوم راهنمای تسمه c",
+          "accountingCode": "38351",
+          "vitrinCode": "1052/34",
+          "size": "ارتفاع 46 · عرض 30 میلی‌متر · گاید فنری",
+          "imageNumber": 291,
+          "unit": "متر",
+          "technicalSpecs": [
+            {
+              "key": "نوع گاید",
+              "value": "گاید فنری"
+            },
+            {
+              "key": "عرض گاید فنری",
+              "value": "22 میلی‌متر"
+            },
+            {
+              "key": "ضخامت گاید فنری",
+              "value": "3 میلی‌متر"
+            },
+            {
+              "key": "ارتفاع",
+              "value": "46 میلی‌متر"
+            },
+            {
+              "key": "عرض",
+              "value": "30 میلی‌متر"
+            }
+          ]
+        },
+        {
+          "code": "39487",
+          "name": "پروفیل آلومینیوم راهنمای تسمه c",
+          "accountingCode": "39487",
+          "vitrinCode": "1052/35",
+          "size": "ارتفاع 35 · عرض 27 میلی‌متر",
+          "unit": "متر",
+          "model": "LINEAR_GUIDE_RAIL_EXTRUDED_MACHINED",
+          "technicalSpecs": [
+            {
+              "key": "ارتفاع",
+              "value": "35 میلی‌متر"
+            },
+            {
+              "key": "عرض",
+              "value": "27 میلی‌متر"
+            }
+          ]
+        },
+        {
+          "code": "32877",
+          "name": "پروفیل آلومینیوم راهنمای تسمه B",
+          "accountingCode": "32877",
+          "vitrinCode": "1052/1",
+          "size": "ارتفاع 46 · عرض 21 میلی‌متر · بدون گاید فنری",
+          "unit": "متر",
+          "model": "TYPE_B_RAIL_EXTRUDED_MACHINED",
+          "technicalSpecs": [
+            {
+              "key": "نوع گاید",
+              "value": "بدون گاید فنری"
+            },
+            {
+              "key": "ارتفاع",
+              "value": "46 میلی‌متر"
+            },
+            {
+              "key": "عرض",
+              "value": "21 میلی‌متر"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "familyCode": "PFAM-OWNER-IMAGE-318-GROOVED-ALUMINUM-GUIDE",
+      "familyName": "گاید شیارداری آلومینیوم",
+      "imageNumber": 318,
+      "subcategory": "پروفیل آلومینیوم",
+      "primaryVariantCode": "35510",
+      "variants": [
+        {
+          "code": "35510",
+          "name": "گاید شیارداری آلومینیوم",
+          "accountingCode": "35510",
+          "vitrinCode": "1052/33",
+          "size": "عرض 45 · طول 1800 میلی‌متر",
+          "unit": "متر",
+          "imageNumber": 318,
+          "technicalSpecs": [
+            {
+              "key": "عرض",
+              "value": "45 میلی‌متر"
+            },
+            {
+              "key": "طول",
+              "value": "1800 میلی‌متر"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "familyCode": "PFAM-OWNER-IMAGE-323-UNDER-BELT-RAIL-B",
+      "familyName": "ریل آلومینیوم زیر تسمه B",
+      "imageNumber": 323,
+      "subcategory": "ریل تیپ B",
+      "primaryVariantCode": "34411",
+      "variants": [
+        {
+          "code": "34411",
+          "name": "ریل آلومینیوم زیر تسمه B",
+          "accountingCode": "34411",
+          "vitrinCode": "1052/13",
+          "size": "جنس آلومینیوم",
+          "imageNumber": 323,
+          "technicalSpecs": [
+            {
+              "key": "جنس",
+              "value": "آلومینیوم"
+            }
+          ]
+        },
+        {
+          "code": "36431",
+          "name": "ریل آلومینیوم زیر تسمه B",
+          "accountingCode": "36431",
+          "vitrinCode": "1052/13",
+          "size": "جنس گالوانیزه · عرض 23 · ارتفاع 44 میلی‌متر",
+          "technicalSpecs": [
+            {
+              "key": "جنس",
+              "value": "گالوانیزه"
+            },
+            {
+              "key": "عرض",
+              "value": "23 میلی‌متر"
+            },
+            {
+              "key": "ارتفاع",
+              "value": "44 میلی‌متر"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "familyCode": "PFAM-OWNER-IMAGE-331-3-LOBE-INGOOP-RUBBER",
+      "familyName": "لاستیک اینگوپ 3 پره",
+      "imageNumber": 331,
+      "subcategory": "قطعات لاستیکی",
+      "primaryVariantCode": "32590",
+      "variants": [
+        {
+          "code": "32590",
+          "name": "لاستیک اینگوپ 3 پره",
+          "accountingCode": "314/1",
+          "size": "قطر 100 · شافت 20 · ضخامت 34 میلی‌متر",
+          "imageNumber": 331,
+          "technicalSpecs": [
+            {
+              "key": "قطر",
+              "value": "100 میلی‌متر"
+            },
+            {
+              "key": "شافت",
+              "value": "20 میلی‌متر"
+            },
+            {
+              "key": "ضخامت",
+              "value": "34 میلی‌متر"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "familyCode": "PFAM-OWNER-IMAGE-344-ROLLER-HOLDER-BASE",
+      "familyName": "پایه نگهدارنده رولر",
+      "imageNumber": 344,
+      "subcategory": "پایه نگهدارنده رولر",
+      "primaryVariantCode": "32142",
+      "variants": [
+        {
+          "code": "32142",
+          "name": "پایه نگهدارنده رولر",
+          "accountingCode": "32142",
+          "vitrinCode": "1033",
+          "size": "پین 12 · ارتفاع 77 · عرض 40 میلی‌متر",
+          "imageNumber": 344,
+          "technicalSpecs": [
+            {
+              "key": "پین",
+              "value": "12 میلی‌متر"
+            },
+            {
+              "key": "ارتفاع",
+              "value": "77 میلی‌متر"
+            },
+            {
+              "key": "عرض",
+              "value": "40 میلی‌متر"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "familyCode": "PFAM-OWNER-IMAGE-351-TILE-COLLECTOR-BASE",
+      "familyName": "پایه کاشی جمع کن",
+      "imageNumber": 351,
+      "subcategory": "پایه و متعلقات کاشی",
+      "primaryVariantCode": "32633",
+      "variants": [
+        {
+          "code": "32633",
+          "name": "پایه کاشی جمع کن",
+          "accountingCode": "32633",
+          "vitrinCode": "1007/1",
+          "size": "قوا دهنده 34 · ارتفاع 118 · عرض 44 میلی‌متر",
+          "imageNumber": 351,
+          "technicalSpecs": [
+            {
+              "key": "قوا دهنده",
+              "value": "34 میلی‌متر"
+            },
+            {
+              "key": "ارتفاع",
+              "value": "118 میلی‌متر"
+            },
+            {
+              "key": "عرض",
+              "value": "44 میلی‌متر"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "familyCode": "PFAM-OWNER-IMAGE-354-ADJUSTABLE-TABLE-BASE",
+      "familyName": "پایه ریگلاژی میز",
+      "imageNumber": 354,
+      "subcategory": "پایه و متعلقات میز",
+      "primaryVariantCode": "35461",
+      "variants": [
+        {
+          "code": "35461",
+          "name": "پایه ریگلاژی میز متحرک",
+          "accountingCode": "35461",
+          "vitrinCode": "1273/20",
+          "size": "متحرک · فاصله سوراخ‌ها 100 · ارتفاع 160 · پیچ 20 میلی‌متر",
+          "imageNumber": 354,
+          "technicalSpecs": [
+            {
+              "key": "نوع پایه",
+              "value": "متحرک"
+            },
+            {
+              "key": "فاصله بین دو سوراخ پایین",
+              "value": "100 میلی‌متر"
+            },
+            {
+              "key": "ارتفاع",
+              "value": "160 میلی‌متر"
+            },
+            {
+              "key": "شماره پیچ",
+              "value": "20 میلی‌متر"
+            }
+          ]
+        },
+        {
+          "code": "35274",
+          "name": "پایه ریگلاژی میز ثابت",
+          "accountingCode": "35274",
+          "vitrinCode": "1273/20",
+          "size": "ثابت · فاصله سوراخ‌ها 100 · ارتفاع 160 · پیچ 20 میلی‌متر",
+          "technicalSpecs": [
+            {
+              "key": "نوع پایه",
+              "value": "ثابت"
+            },
+            {
+              "key": "فاصله بین دو سوراخ پایین",
+              "value": "100 میلی‌متر"
+            },
+            {
+              "key": "ارتفاع",
+              "value": "160 میلی‌متر"
+            },
+            {
+              "key": "شماره پیچ",
+              "value": "20 میلی‌متر"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "familyCode": "PFAM-OWNER-IMAGE-356-KILN-ROTATING-ROLL-CUP",
+      "familyName": "کاپ رول گردان کوره",
+      "imageNumber": 356,
+      "subcategory": "قطعات رولر و کوره",
+      "primaryVariantCode": "39591",
+      "variants": [
+        {
+          "code": "39591",
+          "name": "کاپ رول گردان کوره",
+          "accountingCode": "39591",
+          "size": "ساخت طبق سفارش مشتری",
+          "imageNumber": 356,
+          "unit": "کیلوگرم",
+          "inquiryOnly": true,
+          "technicalSpecs": [
+            {
+              "key": "نحوه تأمین",
+              "value": "طبق سفارش مشتری"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "familyCode": "PFAM-OWNER-IMAGE-385-ALUMINUM-PROFILE-RAIL-END",
+      "familyName": "سر ریلی مخصوص پروفیل آلومینیوم",
+      "imageNumber": 385,
+      "subcategory": "سرریلی آلومینیومی",
+      "primaryVariantCode": "42396",
+      "variants": [
+        {
+          "code": "42396",
+          "name": "سر ریلی مخصوص پروفیل آلومینیوم",
+          "accountingCode": "42396",
+          "vitrinCode": "1054/1",
+          "size": "ضخامت 35 · عرض 20 میلی‌متر · دو بلبرینگی",
+          "imageNumber": 385,
+          "technicalSpecs": [
+            {
+              "key": "ضخامت",
+              "value": "35 میلی‌متر"
+            },
+            {
+              "key": "عرض",
+              "value": "20 میلی‌متر"
+            },
+            {
+              "key": "تعداد بلبرینگ",
+              "value": "2"
+            }
+          ]
+        },
+        {
+          "code": "39585",
+          "name": "سر ریلی مخصوص پروفیل آلومینیوم",
+          "accountingCode": "39585",
+          "vitrinCode": "1054/2",
+          "size": "ضخامت 35 · عرض 20 میلی‌متر · دو بلبرینگی",
+          "imageNumber": 359,
+          "technicalSpecs": [
+            {
+              "key": "ضخامت",
+              "value": "35 میلی‌متر"
+            },
+            {
+              "key": "عرض",
+              "value": "20 میلی‌متر"
+            },
+            {
+              "key": "تعداد بلبرینگ",
+              "value": "2"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "familyCode": "PFAM-OWNER-IMAGE-393-METAL-BUMPER",
+      "familyName": "ضربه گیر فلزی",
+      "imageNumber": 393,
+      "subcategory": "ضربه گیر فلزی",
+      "primaryVariantCode": "36276",
+      "variants": [
+        {
+          "code": "36276",
+          "name": "ضربه گیر فلزی",
+          "accountingCode": "36276",
+          "vitrinCode": "64/1",
+          "size": "آکس تا آکس 125 · پیچ 12 میلی‌متر",
+          "imageNumber": 393,
+          "technicalSpecs": [
+            {
+              "key": "آکس تا آکس",
+              "value": "125 میلی‌متر"
+            },
+            {
+              "key": "پیچ",
+              "value": "12 میلی‌متر"
+            }
+          ]
+        },
+        {
+          "code": "39121",
+          "name": "ضربه گیر فلزی",
+          "accountingCode": "39121",
+          "vitrinCode": "64/7",
+          "size": "آکس تا آکس 105 · پیچ 10 میلی‌متر",
+          "imageNumber": 397,
+          "technicalSpecs": [
+            {
+              "key": "آکس تا آکس",
+              "value": "105 میلی‌متر"
+            },
+            {
+              "key": "پیچ",
+              "value": "10 میلی‌متر"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "familyCode": "PFAM-OWNER-IMAGE-414-POLYURETHANE-WHEEL",
+      "familyName": "چرخ پلی یورتان",
+      "imageNumber": 414,
+      "subcategory": "چرخ‌های پلی‌یورتان",
+      "primaryVariantCode": "33154",
+      "variants": [
+        {
+          "code": "33154",
+          "name": "چرخ بدون بلبرینگ پلی یورتان",
+          "accountingCode": "33154",
+          "vitrinCode": "1396/1",
+          "size": "قطر 70 · قطر بلبرینگ 37 · ارتفاع 42 میلی‌متر",
+          "imageNumber": 414,
+          "technicalSpecs": [
+            {
+              "key": "نوع چرخ",
+              "value": "بدون بلبرینگ"
+            },
+            {
+              "key": "قطر",
+              "value": "70 میلی‌متر"
+            },
+            {
+              "key": "قطر بلبرینگ",
+              "value": "37 میلی‌متر"
+            },
+            {
+              "key": "ارتفاع",
+              "value": "42 میلی‌متر"
+            }
+          ]
+        },
+        {
+          "code": "34724",
+          "name": "چرخ پلی یورتان",
+          "accountingCode": "34724",
+          "vitrinCode": "1396/8",
+          "size": "قطر 100 · ضخامت 50 · جای خار 6 · شافت وسط 18 میلی‌متر",
+          "imageNumber": 417,
+          "technicalSpecs": [
+            {
+              "key": "قطر",
+              "value": "100 میلی‌متر"
+            },
+            {
+              "key": "ضخامت",
+              "value": "50 میلی‌متر"
+            },
+            {
+              "key": "تعداد جای خار",
+              "value": "6"
+            },
+            {
+              "key": "شافت وسط",
+              "value": "18 میلی‌متر"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
