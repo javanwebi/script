@@ -8,8 +8,32 @@ const E869_SOURCE_PATH = 'github/javanwebi/POPD/deliverables/catalog-869-audit/e
 const CACHE_TTL_MS = 45_000;
 
 const SKU_DISPLAY_NAME_OVERRIDES: Readonly<Record<string, string>> = Object.freeze({
+  '10042': 'کفی کامل یاتاقان',
+  '37180': 'کفی کامل یاتاقان',
+  '40078': 'کفی کامل یاتاقان',
   '33005': 'ریل راهنما زیر تسمه c',
   '10812': 'ریل راهنما زیر تسمه c',
+  '32760': 'گاید نگهدارنده ریل تفلونی',
+  '36873': 'گاید نگهدارنده ریل تفلونی',
+  '44625': 'گاید نگهدارنده ریل تفلونی',
+  '38351': 'پروفیل آلومینیوم راهنمای تسمه c',
+  '39487': 'پروفیل آلومینیوم راهنمای تسمه c',
+  '32877': 'پروفیل آلومینیوم راهنمای تسمه B',
+  '35510': 'گاید شیارداری آلومینیوم',
+  '34411': 'ریل آلومینیوم زیر تسمه B',
+  '36431': 'ریل آلومینیوم زیر تسمه B',
+  '32590': 'لاستیک اینگوپ 3 پره',
+  '32142': 'پایه نگهدارنده رولر',
+  '32633': 'پایه کاشی جمع کن',
+  '35461': 'پایه ریگلاژی میز متحرک',
+  '35274': 'پایه ریگلاژی میز ثابت',
+  '39591': 'کاپ رول گردان کوره',
+  '42396': 'سر ریلی مخصوص پروفیل آلومینیوم',
+  '39585': 'سر ریلی مخصوص پروفیل آلومینیوم',
+  '36276': 'ضربه گیر فلزی',
+  '39121': 'ضربه گیر فلزی',
+  '33154': 'چرخ بدون بلبرینگ پلی یورتان',
+  '34724': 'چرخ پلی یورتان',
 });
 const exactSkuDisplayName = (...codes: unknown[]) => {
   for (const code of codes) {
@@ -323,8 +347,9 @@ async function loadSnapshot(): Promise<Snapshot> {
   }
   const sourceSkuCount = Number(payload.stats?.sourceSkus || 0);
   const quarantinedSkuCount = Number(payload.stats?.quarantinedSkus || 0);
-  if (sourceSkuCount && skuCodes.size + quarantinedSkuCount !== sourceSkuCount) {
-    throw new Error('Engineered POPD source/quarantine totals do not reconcile');
+  const ownerAddedSkuCount = Number(payload.stats?.ownerAddedSkus || 0);
+  if (sourceSkuCount && skuCodes.size + quarantinedSkuCount !== sourceSkuCount + ownerAddedSkuCount) {
+    throw new Error('Engineered POPD source/quarantine/owner-addition totals do not reconcile');
   }
 
   const aliases = new Map<string, AliasRecord>();
@@ -523,10 +548,6 @@ async function loadSnapshot(): Promise<Snapshot> {
       ? familyImages
       : skuPreviewImage ? [skuPreviewImage] : [];
     product.variants = updatedVariants;
-    const exactFamilyDisplayName = updatedVariants.some(variant =>
-      Boolean(exactSkuDisplayName(variant.code, variant.accountingCode)),
-    ) ? 'ریل راهنما زیر تسمه c' : undefined;
-    if (exactFamilyDisplayName) product.name = exactFamilyDisplayName;
     product.images = displayImages;
     product.image = displayImages[0] || '';
     product.imageScope = displayImages.length ? (isBeltFamily ? 'family-example' : 'sku-verified') : undefined;
