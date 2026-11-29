@@ -435,11 +435,16 @@ export function applyOwnerCatalogCorrections(engineered, e869, corrections = OWN
       throw new Error('OWNER_CATALOG_FAMILY_CODE_ALREADY_EXISTS_' + familyCode);
     }
 
-    const templateEntry = requestedVariants.map(item => findVariant(item.code)).find(Boolean);
+    const templateImageAssignment = group.imageNumber ? assignmentForImage(group.imageNumber) : null;
+    const templateEntry =
+      (templateImageAssignment?.skuCode ? findVariant(templateImageAssignment.skuCode) : null) ||
+      requestedVariants.map(item => findVariant(item.code)).find(Boolean);
     if (!templateEntry) throw new Error('OWNER_CATALOG_FAMILY_TEMPLATE_NOT_FOUND_' + familyCode);
     const templateProduct = templateEntry.product;
     const templateAssignment = templateProduct.resolvedAssignment || {};
-    const categorySlug = String(group.categorySlug || categoryOf(templateProduct)).trim();
+    const categorySlug = String(
+      group.categorySlug || templateImageAssignment?.categorySlug || categoryOf(templateProduct)
+    ).trim();
     if (!categorySlug) throw new Error('OWNER_CATALOG_CATEGORY_ASSIGNMENT_MISSING_' + familyCode);
 
     const targetVariants = [];
@@ -483,7 +488,11 @@ export function applyOwnerCatalogCorrections(engineered, e869, corrections = OWN
 
       variant.code = code;
       variant.name = name;
-      variant.accountingCode = String(requested.accountingCode || code).trim();
+      if (requested.accountingCode !== undefined && requested.accountingCode !== null && String(requested.accountingCode).trim()) {
+        variant.accountingCode = String(requested.accountingCode).trim();
+      } else if (requested.ownerCreated === true) {
+        delete variant.accountingCode;
+      }
       if (requested.vitrinCode) variant.vitrinCode = String(requested.vitrinCode).trim();
       else delete variant.vitrinCode;
       if (Array.isArray(requested.vitrinCodeAliases) && requested.vitrinCodeAliases.length) {
