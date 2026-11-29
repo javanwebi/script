@@ -615,6 +615,9 @@ const toVariantSkuProduct = (
   return {
     ...product,
     code: variant.code,
+    accountingCode: variant.accountingCode || variant.code,
+    vitrinCode: variant.vitrinCode,
+    vitrinCodeAliases: variant.vitrinCodeAliases,
     name: variant.name && variant.name !== variant.code ? variant.name : family.name,
     brand: variant.brand || family.brand || product.brand,
     prices,
