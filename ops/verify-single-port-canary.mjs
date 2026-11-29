@@ -579,6 +579,7 @@ const pillowMatches = runtimePayload.products.filter(product =>
 );
 assert.equal(pillowMatches.length, 1, "OWNER_CATALOG_PILLOW_FAMILY_MISSING_FROM_RUNTIME");
 const pillow = pillowMatches[0];
+assert.equal(pillow.code, pillowFamilyCode, "OWNER_CATALOG_PILLOW_FAMILY_CODE_MISMATCH");
 assert.deepEqual(
   pillowCodes.map(code => {
     const variant = pillow.variants.find(item => String(item.code) === code);
