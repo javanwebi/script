@@ -101,7 +101,7 @@ export const SearchPage: React.FC = () => {
     ].some(value => normalizeSkuCodeForSearch(String(value || '')) === normalizedQueryCode),
   ).length;
   const hasAmbiguousExactSkuCode =
-    normalizedQueryCode.length >= 3 && /\\d/.test(normalizedQueryCode) && exactSkuCodeMatchCount > 1;
+    normalizedQueryCode.length >= 3 && /\d/.test(normalizedQueryCode) && exactSkuCodeMatchCount > 1;
 
   const directSkuQueryMatches = useMemo(() => {
     const q = queryParam.trim().toLowerCase();
