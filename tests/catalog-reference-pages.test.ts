@@ -76,7 +76,15 @@ test('POPD e869 SKU images are attached by exact SKU code while family artwork s
   assert.match(api, /missingActiveE869Skus/);
   assert.match(api, /image\.scope === 'family'/);
   assert.match(api, /image\.identityVerified === true/);
-  assert.match(api, /product\.image = familyImages\[0\] \|\| ''/);
+  assert.match(api, /const isBeltFamily = isAuditedBeltProduct\(product\)/);
+  assert.match(api, /const skuPreviewImage = updatedVariants\.find/);
+  assert.match(api, /const displayImages = isBeltFamily/);
+  assert.match(api, /product\.images = displayImages/);
+  assert.match(api, /product\.image = displayImages\[0\] \|\| ''/);
+  const card = read('src/components/product/ProductCard.tsx');
+  assert.match(card, /isPopdCatalogProduct/);
+  assert.match(card, /!rawPrimaryImage && !beltFamilyMedia\?\.primaryThumbnail/);
+  assert.match(card, /disableFallback=\{disableImageFallback\}/);
   assert.match(api, /familyImageOwnersByUrl/);
   assert.match(api, /owners\.size === 1/);
   assert.doesNotMatch(api, /galleryByVariant/);
