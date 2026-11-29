@@ -868,6 +868,12 @@ interface CatalogItem {
   stock: number;
   imageScope?: string;
   familyCode?: string;
+  imageIdentityVerified?: boolean;
+  size?: string;
+  model?: string;
+  accountingCode?: string;
+  vitrinCode?: string;
+  variantSize?: string;
 }
 
 // Load real inventory identifiers, never the synthetic legacy summary.
@@ -2051,7 +2057,7 @@ function rankByVisualFeatures(
     .sort((a, b) => retrievalDistance(a) - retrievalDistance(b))
     .slice(0, topK);
 
-  const exactVisualMatch = minDistance <= VISUAL_DUPLICATE_MAX;
+  const exactVisualMatch = distinctCandidates.some(candidate=>candidate.item.imageScope==='variant' && candidate.distance<=VISUAL_DUPLICATE_MAX);
 
   const candidates: (VisualMatch & { visualDistance: number; isVisualMatch: true; embSim?: number })[] = distinctCandidates.map(({ item, distance, embSim }) => ({
     code: item.code,
@@ -2063,8 +2069,16 @@ function rankByVisualFeatures(
     subcategory: item.subcategory,
     cataloguePage: item.page,
     image: item.image,
-    similarityScore: distance <= VISUAL_DUPLICATE_MAX
+    imageScope: item.imageScope,
+    size: item.size,
+    model: item.model,
+    variantSize: [item.size,item.model].filter(Boolean).join(' · '),
+    accountingCode: item.accountingCode,
+    vitrinCode: item.vitrinCode,
+    similarityScore: distance <= VISUAL_DUPLICATE_MAX && item.imageScope==='variant'
       ? 99
+      : distance <= VISUAL_DUPLICATE_MAX && item.imageScope==='family'
+        ? 92
       : embSim >= 0
         ? Math.max(55, Math.min(96, Math.round(
             0.65 * Math.max(55, Math.min(92, 99 - Math.min(distance, 1) * 55)) +
@@ -2072,9 +2086,11 @@ function rankByVisualFeatures(
           )))
         : Math.max(55, Math.min(92, Math.round(99 - Math.min(distance, 1) * 55))),
     matchReason:
-      distance <= VISUAL_DUPLICATE_MAX
-        ? '🎯 عکس شما عیناً همان تصویر این کالا در کاتالوگ اطلس است'
-        : 'کاندیدای برگزیده از نظر شباهت ظاهری برای راستی‌آزمایی بصری چهره‌به‌چهره با عکس شما',
+      distance <= VISUAL_DUPLICATE_MAX && item.imageScope==='variant'
+        ? 'عکس شما با تصویر اختصاصی همین SKU در کاتالوگ مطابقت دارد.'
+        : distance <= VISUAL_DUPLICATE_MAX && item.imageScope==='family'
+          ? 'تصویر مرجع خانواده محصول منطبق است؛ این تصویر برای تعیین SKU یا ابعاد مستقل نیست.'
+          : 'کاندیدای برگزیده از نظر شباهت ظاهری برای راستی‌آزمایی بصری با عکس شما',
     specs: [],
     price: item.price,
     stock: item.stock,
@@ -3742,7 +3758,8 @@ function buildCatalogSearchMatch(
 ): any {
   const distance = Number(visualCandidate?.visualDistance);
   const hasDistance = Number.isFinite(distance);
-  const exactVisual = Boolean(hasDistance && distance <= VISUAL_DUPLICATE_MAX);
+  const exactVisual = Boolean(hasDistance && distance <= VISUAL_DUPLICATE_MAX && item.imageScope==='variant');
+  const familyPhotoHit = Boolean(hasDistance && distance <= VISUAL_DUPLICATE_MAX && item.imageScope==='family');
   const exact = exactVisual || technical.exactCode;
 
   if (technical.compatibility === 0 && !exact) {
@@ -3762,7 +3779,7 @@ function buildCatalogSearchMatch(
   // Convert visual distance (0..1) into visualScore (50..99)
   let visualScore = 70;
   if (hasDistance) {
-    if (distance <= VISUAL_DUPLICATE_MAX) visualScore = 99;
+    if (distance <= VISUAL_DUPLICATE_MAX) visualScore = item.imageScope==='variant' ? 99 : 92;
     else if (distance <= 0.20) visualScore = 98;
     else if (distance <= 0.30) visualScore = 94;
     else if (distance <= 0.40) visualScore = 88;
@@ -3786,7 +3803,9 @@ function buildCatalogSearchMatch(
 
   const evidence: string[] = [];
   if (exactVisual) {
-    evidence.push('تصویر ارسالی عیناً با عکس این محصول در کاتالوگ اطلس مطابقت دارد');
+    evidence.push('تصویر ارسالی با عکس اختصاصی همین SKU در کاتالوگ اطلس مطابقت دارد');
+  } else if (familyPhotoHit) {
+    evidence.push('تصویر مرجع خانواده محصول منطبق است؛ انتخاب ابعاد و SKU باید جداگانه انجام شود');
   } else if (hasDistance && distance <= 0.30) {
     evidence.push('ظاهر هندسی، شیارها و فرم قطعه کاملاً منطبق با عکس کاتالوگ است');
   } else if (hasDistance && distance <= 0.45) {
@@ -3827,22 +3846,32 @@ function buildCatalogSearchMatch(
     similarityScore: overallScore,
     matchReason: exact ? exactReason : similarReason,
     distinction: exact
-      ? 'تطبیق مستقیم کد یا تصویر در کاتالوگ رسمی ۱۴۰۴.'
-      : 'مدل منطبق با مشخصات فنی و ظاهر یکسان در کاتالوگ اطلس.',
+      ? 'تطبیق مستقیم کد یا تصویر اختصاصی SKU در کاتالوگ.'
+      : familyPhotoHit
+        ? 'تصویر نمونه خانواده است؛ برای تعیین SKU، مدل و ابعاد را در صفحه محصول انتخاب کنید.'
+        : 'شباهت ظاهری یا فنی؛ یکسان‌بودن SKU تأیید نشده است.',
     specs: Array.isArray(item.specs) ? item.specs : [],
     isVisualMatch: hasDistance && distance <= 0.45,
     matchType,
     visualDistance: hasDistance ? distance : undefined,
     visualVerdict: isExactVerdict ? 'exact_match' : 'very_similar',
     visualVerdictFarsi: isExactVerdict
-      ? 'انطباق قطعی تصویری (عین محصول)'
-      : 'مدل منطبق با مشخصات و ظاهر یکسان',
+      ? 'انطباق قطعی تصویر اختصاصی SKU'
+      : familyPhotoHit
+        ? 'تصویر خانواده منطبق است؛ SKU دقیق مشخص نیست'
+        : 'مدل مشابه؛ کد دقیق تأیید نشده',
     visualExplanation: similarReason,
     technicalMatchScore: technical.score,
     technicalEvidence: evidence,
     forzaCode: item.forzaCode || undefined,
     cataloguePage: item.page,
     image: item.image || undefined,
+    imageScope: item.imageScope,
+    variantSize: [item.size,item.model].filter(Boolean).join(' · '),
+    size: item.size || '',
+    model: item.model || '',
+    accountingCode: item.accountingCode || '',
+    vitrinCode: item.vitrinCode || '',
     price: item.price || 0,
     stock: item.stock || 0,
   };
@@ -3888,7 +3917,7 @@ async function searchCatalogProducts(
     );
     const result = buildCatalogSearchMatch(item, visual, technical, queryClassification, itemCategory);
     const vDist = visual ? Number(visual.visualDistance) : 999;
-    const isDirectImageHit = vDist <= VISUAL_DUPLICATE_MAX;
+    const isDirectImageHit = vDist <= VISUAL_DUPLICATE_MAX && item.imageScope==='variant';
 
     // Visual rescue: If the customer image matches the catalog image closely (vDist <= 0.52),
     // do not let text classification errors reduce compatibility to zero.
@@ -3904,7 +3933,7 @@ async function searchCatalogProducts(
     const isExact = Boolean(
       technical.exactCode ||
       isDirectImageHit ||
-      (vDist <= 0.22 && technical.score >= 80 && effectiveCompatibility >= 0.70)
+      (item.imageScope==='variant' && vDist <= 0.22 && technical.score >= 80 && effectiveCompatibility >= 0.70)
     );
     return {
       item,
@@ -3922,8 +3951,8 @@ async function searchCatalogProducts(
   // Sort: When an image is provided, visual similarity (vDist) is the #1 highest priority!
   mapped.sort((a, b) => {
     // 1. Direct identical file hash duplicate first
-    const aDirect = a.vDist <= VISUAL_DUPLICATE_MAX;
-    const bDirect = b.vDist <= VISUAL_DUPLICATE_MAX;
+    const aDirect = a.vDist <= VISUAL_DUPLICATE_MAX && a.item.imageScope==='variant';
+    const bDirect = b.vDist <= VISUAL_DUPLICATE_MAX && b.item.imageScope==='variant';
     if (aDirect !== bDirect) return aDirect ? -1 : 1;
 
     if (isImageSearch) {
