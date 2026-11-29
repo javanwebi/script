@@ -436,9 +436,11 @@ export function applyOwnerCatalogCorrections(engineered, e869, corrections = OWN
     }
 
     const templateImageAssignment = group.imageNumber ? assignmentForImage(group.imageNumber) : null;
+    // The image archive's previous owner can be wrong by definition for these
+    // corrections. Derive category and family metadata from a confirmed target SKU first.
     const templateEntry =
-      (templateImageAssignment?.skuCode ? findVariant(templateImageAssignment.skuCode) : null) ||
-      requestedVariants.map(item => findVariant(item.code)).find(Boolean);
+      requestedVariants.map(item => findVariant(item.code)).find(Boolean) ||
+      (templateImageAssignment?.skuCode ? findVariant(templateImageAssignment.skuCode) : null);
     if (!templateEntry) throw new Error('OWNER_CATALOG_FAMILY_TEMPLATE_NOT_FOUND_' + familyCode);
     const templateProduct = templateEntry.product;
     const templateAssignment = templateProduct.resolvedAssignment || {};
