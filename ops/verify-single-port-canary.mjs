@@ -629,9 +629,6 @@ for (const group of ownerCorrections) {
     if (expected.size !== undefined) {
       assert.equal(variant.size, expected.size, "OWNER_CATALOG_SIZE_MISMATCH_" + expected.code);
     }
-    if (expected.inquiryOnly === true) {
-      assert.equal(variant.inquiryOnly, true, "OWNER_CATALOG_INQUIRY_ONLY_MISMATCH_" + expected.code);
-    }
     for (const spec of expected.technicalSpecs || []) {
       const actualSpec = (variant.technicalSpecs || []).find(item => item.key === spec.key);
       assert.equal(actualSpec?.value, spec.value, "OWNER_CATALOG_SPEC_MISMATCH_" + expected.code + "_" + spec.key);
@@ -652,7 +649,26 @@ for (const group of ownerCorrections) {
 }
 assert.equal(ownerSkuCount, 26, "OWNER_CATALOG_SKU_TOTAL_MISMATCH");
 
-// Every owner-provided internal/accounting/vitrin code must resolve to exactly
+// Product detail pages read the reference endpoint, not /api/runtime. Verify
+// that its three pillow-block dimensions and made-to-order inquiry flag agree.
+const pillowDetail = await json(candidate, "/api/catalog/reference/product/10042");
+assert.ok(pillowDetail.success && pillowDetail.product, "OWNER_CATALOG_PILLOW_DETAIL_API_FAILED");
+assert.equal(pillowDetail.product.name, "کفی کامل یاتاقان");
+assert.deepEqual(
+  (pillowDetail.product.variants || []).map(variant => String(variant.code)).sort(),
+  [...pillowCodes].sort(),
+  "OWNER_CATALOG_PILLOW_DETAIL_VARIANTS_MISMATCH",
+);
+assert.ok((pillowDetail.product.images || []).includes("/storage/products/catalog/e(236).png"),
+  "OWNER_CATALOG_PILLOW_DETAIL_IMAGE_MISSING");
+const madeToOrderDetail = await json(candidate, "/api/catalog/reference/product/39591");
+assert.ok(madeToOrderDetail.success && madeToOrderDetail.product,
+  "OWNER_CATALOG_MADE_TO_ORDER_DETAIL_API_FAILED");
+const madeToOrderVariant = (madeToOrderDetail.product.variants || [])
+  .find(variant => String(variant.code) === "39591");
+assert.equal(madeToOrderVariant?.inquiryOnly, true, "OWNER_CATALOG_MADE_TO_ORDER_INQUIRY_ONLY_MISMATCH");
+
+ // Every owner-provided internal/accounting/vitrin code must resolve to exactly
 // the expected SKU set. The shared vitrin code 1273/20 intentionally maps to
 // both fixed and movable table-base variants.
 const expectedPublicCodeToSkus = new Map();
