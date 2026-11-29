@@ -188,8 +188,19 @@ export function applyPillowBlockFamilyOverride(engineered, e869, override) {
   for (const variant of target.variants) {
     const variantCode = String(variant.code);
     variant.name = String(override.newFamilyName || variant.name || '').trim();
-    if (override.dimensions?.[variantCode]) variant.size = override.dimensions[variantCode];
+    if (override.dimensions?.[variantCode]) {
+      variant.size = String(override.dimensions[variantCode]).replace(/\*/g, '×');
+    }
     variant.accountingCode = String(variant.code);
+    const pillowModel = ({ '10042': 'تلاویز', '37180': 'تلویز', '40078': 'تلاویز' })[variantCode];
+    if (pillowModel) {
+      variant.model = pillowModel;
+      const existingSpecs = Array.isArray(variant.technicalSpecs) ? variant.technicalSpecs : [];
+      variant.technicalSpecs = [
+        ...existingSpecs.filter(spec => String(spec?.key || '') !== 'مدل'),
+        { key: 'مدل', value: pillowModel },
+      ];
+    }
     const skuVitrinCode = String(
       override.skuVitrinCodes?.[variantCode] || (variantCode === skuCode ? vitrinCode : ''),
     ).trim();
@@ -306,6 +317,17 @@ export function applyPillowBlockFamilyOverride(engineered, e869, override) {
   skuImage.matchReasons = ['identityMismatch:visual-product-type'];
   skuImage.noteFa = 'تصویر با کفی کامل یاتاقان تطابق بصری ندارد؛ تا دریافت تصویر دقیق بدون انتساب نگه داشته شود.';
 
+  const previousImageOwner = String(familyImageAssignment.skuCode || '');
+  if (previousImageOwner && previousImageOwner !== skuCode) {
+    for (const product of engineered.products) {
+      for (const variant of product.variants || []) {
+        if (String(variant.code) === previousImageOwner) {
+          variant.images = (variant.images || []).filter(url => String(url) !== familyImageUrl);
+        }
+      }
+      product.galleryImages = (product.galleryImages || []).filter(image => String(image.url) !== familyImageUrl);
+    }
+  }
   familyImageAssignment.targetKind = 'variant';
   familyImageAssignment.skuCode = skuCode;
   familyImageAssignment.skuName = override.newFamilyName;
