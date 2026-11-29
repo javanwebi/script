@@ -4858,8 +4858,8 @@ app.post('/api/ai/analyze-part', async (req, res) => {
             detectedProfile:'مدل و ابعاد تنها با تصویر تأیید نمی‌شوند',visualAnalysis:result.summary,
             confidence:0,exactVisualMatch:false,verifiedCandidateCount:photoMatches.length,
             catalogAvailability:photoMatches.length
-              ? {status:'similar_in_catalog',statusFarsiTitle:'تصاویر مرتبط کاتالوگ',statusFarsiMessage:'تطبیق تصویری اولیه است؛ قبل از سفارش مشخصات فنی را بررسی کنید.'}
-              : {status:'custom_order_available',statusFarsiTitle:'تطبیق قابل تأیید پیدا نشد',statusFarsiMessage:'این نتیجه به معنای نبودن کالا نیست؛ اطلاعات یا عکس بیشتری لازم است.'}
+              ? {status:'similar_in_catalog',statusFarsiTitle:'تصاویر مرتبط تأییدشده',statusFarsiMessage:'این تطبیق فقط از میان دو تصویر مهندسی‌تأییدشده فعلی است؛ قبل از سفارش ابعاد و کد را انتخاب و بررسی کنید.'}
+              : {status:'custom_order_available',statusFarsiTitle:'تطبیق در تصاویر تأییدشده پیدا نشد',statusFarsiMessage:'فعلاً فقط تصاویر 236 و 276 بررسی می‌شوند؛ این نتیجه به معنی نبود قطعه در کل کاتالوگ نیست. سایر تصاویر تا تکمیل اطلاعات مهندسی غیرفعال‌اند.'}
           },
           matchedProducts:[],similarCandidates,rejectedCandidates:[],
           catalogImageMatches:photoMatches,
@@ -4966,7 +4966,7 @@ app.post('/api/ai/analyze-part', async (req, res) => {
     // (works offline too - no API key needed)
     let visualCandidateResult: VisualCandidateResult = { candidates: [], exactVisualMatch: false, bestDistance: 999, rankedCombined: [], rankedCol: [], rankedRaw: [], rankedEmb: [] };
     if (normalizedImage) {
-      visualCandidateResult = await getVisualCandidateResult(normalizedImage.buffer, undefined, false);
+      visualCandidateResult = await getVisualCandidateResult(normalizedImage.buffer, undefined, false,14,VISION_CATALOG_ITEMS);
     }
 
     const visualMatches = visualCandidateResult.candidates;
@@ -8137,7 +8137,7 @@ async function start() {
     inventoryCodes.clear();for(const product of products)for(const variant of product.variants || [])inventoryCodes.add(variant.code);
   }
   refreshRecognitionCatalog();
-  console.log(`[Server] Loaded ${CATALOG_ITEMS.length} real inventory SKUs for recognition.`);
+  console.log(`[Server] Loaded ${CATALOG_ITEMS.length} full-catalog SKUs; FORZA image identification is limited to ${VISION_CATALOG_ITEMS.length} owner-approved SKUs across two photos.`);
   if(databaseEnabled()){
     void buildImageFeatureIndex();
     void buildImageEmbeddingIndex();
@@ -8292,5 +8292,5 @@ start().catch(error=>{
 setTimeout(()=>{
  const origin=String(process.env.VISION_IMAGE_PUBLIC_ORIGIN || process.env.APP_URL || '').replace(/\/$/,'');
  if(localVisionEnabled || !origin.startsWith('https://'))return;
- warmCatalogVisualIndex(buildCatalogImageCorpus(recognitionProducts(),loadCatalogOverridesDb().updatedAt),createVisionImagePublisher(IMAGE_AI_DIR,origin));
+ warmCatalogVisualIndex(buildApprovedForzaVisionCatalog(recognitionProducts(),loadCatalogOverridesDb().updatedAt).images,createVisionImagePublisher(IMAGE_AI_DIR,origin));
 },10000).unref();
