@@ -262,7 +262,7 @@
       "primaryVariantCode": "1052/13",
       "variants": [
         {
-          "code": "1052/13",
+          "code": "36431",
           "name": "ریل آلومینیوم زیر تسمه B",
           "accountingCode": "1052/13",
           "size": "جنس گالوانیزه · عرض 23 · ارتفاع 44 میلی‌متر",
@@ -280,12 +280,12 @@
               "key": "ارتفاع",
               "value": "44 میلی‌متر"
             }
-          ],
-          "ownerCreated": true
+          ]
         },
         {
-          "code": "OWNER-323-ALUMINUM",
+          "code": "34411",
           "name": "ریل آلومینیوم زیر تسمه B",
+          "accountingCode": "34411",
           "size": "جنس آلومینیوم",
           "unit": "شاخه",
           "technicalSpecs": [
@@ -293,8 +293,7 @@
               "key": "جنس",
               "value": "آلومینیوم"
             }
-          ],
-          "ownerCreated": true
+          ]
         }
       ],
       "categorySlug": "excel-v2-6-1",
@@ -309,7 +308,7 @@
       "primaryVariantCode": "314/1",
       "variants": [
         {
-          "code": "314/1",
+          "code": "32590",
           "name": "لاستیک اینگوپ 3 پره",
           "accountingCode": "314/1",
           "size": "قطر 100 · شافت 20 · ضخامت 34 میلی‌متر",
@@ -328,8 +327,7 @@
               "key": "ضخامت",
               "value": "34 میلی‌متر"
             }
-          ],
-          "ownerCreated": true
+          ]
         }
       ],
       "categorySlug": "excel-v2-7-1",
