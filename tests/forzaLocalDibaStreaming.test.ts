@@ -37,7 +37,7 @@ test('Diba PCM helper preserves already-16 kHz microphone buffers',()=>{
  assert.notEqual(output,input,'caller buffers must not be mutated or retained');
 });
 
-test('the Persian Diba browser recognizer is loaded from the same origin, never a third-party model host',()=>{
+test('the Persian Diba browser recognizer stays same-origin without gating Gisoo deployment',()=>{
  const local=readFileSync('src/utils/forzaLocalSpeech.ts','utf8');
  const server=readFileSync('server.ts','utf8');
  const docker=readFileSync('ops/Dockerfile.forza-stt-runtime','utf8');
@@ -65,10 +65,10 @@ test('the Persian Diba browser recognizer is loaded from the same origin, never 
  assert.match(workflow,/vosk-browser@0\.0\.8/);
  assert.match(workflow,/cp node_modules\/vosk-browser\/dist\/vosk\.js public\/forza-runtime\/stt\/vosk\.js/);
  assert.match(workflow,/test -s dist\/forza-runtime\/stt\/vosk\.js/);
- assert.match(canary,/DIBA_BROWSER_MODEL_HTTP_/);
- assert.match(canary,/DIBA_BROWSER_MODEL_CONTENT_LENGTH_MISSING/);
- assert.match(canary,/DIBA_BROWSER_VOSK_SCRIPT_HTTP_/);
- assert.match(canary,/DIBA_BROWSER_VOSK_SCRIPT_CONTENT_LENGTH_MISSING/);
+ // The local browser STT feature remains packaged and same-origin, but
+ // its readiness is not a release gate for Gisoo/Qwen realtime conversations.
+ assert.doesNotMatch(canary,/DIBA_BROWSER_MODEL_HTTP_|DIBA_BROWSER_MODEL_CONTENT_LENGTH_MISSING|DIBA_BROWSER_VOSK_SCRIPT_HTTP_|DIBA_BROWSER_VOSK_SCRIPT_CONTENT_LENGTH_MISSING/);
+ assert.match(canary,/FORZA_QWEN_GISOO_REALTIME_CANARY_OK/);
 });
 
 test('local Diba streams partial and final hypotheses and falls back to browser recognition on model errors',()=>{
