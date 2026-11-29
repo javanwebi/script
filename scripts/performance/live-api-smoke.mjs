@@ -1,6 +1,8 @@
 const base = process.env.PUBLIC_APP_URL || 'https://sanatpish.com';
 const limitMs = Number(process.env.API_LATENCY_TARGET_MS || 2000);
 const catalogLimitMs = Number(process.env.CATALOG_LATENCY_TARGET_MS || 6000);
+const expectedFamilyCount = Number(process.env.EXPECTED_CATALOG_FAMILIES || 1391);
+const expectedSkuCount = Number(process.env.EXPECTED_CATALOG_SKUS || 10438);
 const paths = ['/api/health', '/api/portal', '/api/runtime?includeProducts=0', '/api/runtime'];
 const samples = [];
 for (const path of paths) {
@@ -32,7 +34,7 @@ for (const path of paths) {
             : 0;
           audit = 'catalog=' + familyCount + ' families/' + skuCount + ' SKUs/' + (Array.isArray(categories) ? categories.length : 0) + ' categories';
           if (payload.success !== true || payload.database !== true) error = 'runtime is not database-backed';
-          else if (familyCount !== 1383 || skuCount !== 10435 || !Array.isArray(categories) || categories.length === 0) {
+          else if (familyCount !== expectedFamilyCount || skuCount !== expectedSkuCount || !Array.isArray(categories) || categories.length === 0) {
             error = 'catalog payload mismatch: ' + audit;
           }
         }
@@ -58,7 +60,8 @@ const markdown = [
   '| --- | ---: | ---: | ---: | ---: | --- |',
   ...samples.map(x => '| ' + x.path + ' | ' + x.round + ' | ' + x.status + ' | ' + x.ms + ' | ' + x.limitMs + ' | ' + (x.error || (x.ms > x.limitMs ? 'SLOW' : 'OK')) + ' |'),
   '',
-  'Targets: ' + limitMs + 'ms for lean/auth endpoints and ' + catalogLimitMs + 'ms for the full catalogue response. Sample size: two requests per endpoint.',
+  'Targets: ' + limitMs + 'ms for lean/auth endpoints and ' + catalogLimitMs + 'ms for the full catalogue response. ' +
+  'Catalog baseline: ' + expectedFamilyCount + ' families/' + expectedSkuCount + ' SKUs. Sample size: two requests per endpoint.',
   '',
 ].join('\n');
 if (process.env.GITHUB_STEP_SUMMARY) {
