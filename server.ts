@@ -584,7 +584,7 @@ app.get('/api/health', async (req, res) => {
 // Catalog Source Endpoint: real warehouse inventory and explicitly scoped photo links.
 function getFormattedCatalogProducts() {
   refreshRecognitionCatalog();
-  return CATALOG_ITEMS.map((item) => {
+  return VISION_CATALOG_ITEMS.map((item) => {
     const imgUrl = item.image || '';
     return {
       ...item,
@@ -872,6 +872,8 @@ interface CatalogItem {
 
 // Load real inventory identifiers, never the synthetic legacy summary.
 let CATALOG_ITEMS: CatalogItem[] = [];
+let VISION_PRODUCTS: Product[] = [];
+let VISION_CATALOG_ITEMS: CatalogItem[] = [];
 
 const inventoryCodes=new Set<string>();
 function recognitionProducts() {
@@ -887,7 +889,14 @@ function recognitionProducts() {
   });
 }
 function refreshRecognitionCatalog() {
-  CATALOG_ITEMS = recognitionCatalog(recognitionProducts(),inventoryCodes);
+  const products=recognitionProducts();
+  CATALOG_ITEMS = recognitionCatalog(products,inventoryCodes);
+  const approved=buildApprovedForzaVisionCatalog(products,loadCatalogOverridesDb().updatedAt);
+  VISION_PRODUCTS=approved.products;
+  const approvedCodes=new Set(VISION_PRODUCTS.flatMap(product=>(product.variants || []).map(variant=>variant.code)));
+  VISION_CATALOG_ITEMS=filterApprovedForzaVisionCatalogItems(
+    recognitionCatalog(VISION_PRODUCTS,approvedCodes)
+  );
 }
 if(!databaseEnabled())refreshRecognitionCatalog();
 
@@ -947,8 +956,7 @@ async function embedCatalogImages(buffers:Buffer[],publishImage:ImagePublisher):
 }
 async function currentVisionCatalog(){
  if(localVisionEnabled && databaseEnabled())return readPopdVisionCatalog();
- const products=recognitionProducts();
- return {products,images:buildCatalogImageCorpus(products,loadCatalogOverridesDb().updatedAt)};
+ return buildApprovedForzaVisionCatalog(recognitionProducts(),loadCatalogOverridesDb().updatedAt);
 }
 function retryVisionWarmup(publishImage:ImagePublisher,delay=65000){
  setTimeout(()=>void currentVisionCatalog().then(({images})=>warmCatalogVisualIndex(images,publishImage))
@@ -1946,15 +1954,16 @@ function dualFeatureDistance(q: DualFeatures, f: DualFeatures): number {
 function rankByVisualFeatures(
   queryDualList: DualFeatures[],
   queryEmbs: (number[] | null)[] = [],
-  topK = 14
+  topK = 14,
+  catalogItems: CatalogItem[] = CATALOG_ITEMS
 ): VisualCandidateResult {
-  if (!visualIndexReady || IMAGE_FEATURE_INDEX.size === 0 || !CATALOG_ITEMS || CATALOG_ITEMS.length === 0) {
+  if (!visualIndexReady || IMAGE_FEATURE_INDEX.size === 0 || !catalogItems || catalogItems.length === 0) {
     return { candidates: [], exactVisualMatch: false, bestDistance: 999, rankedCombined: [], rankedCol: [], rankedRaw: [], rankedEmb: [] };
   }
 
   const hasEmb = embIndexReady && IMAGE_EMB_INDEX.size > 0 && queryEmbs.some(e => Array.isArray(e) && e.length === 1024);
   let minDistance = 999;
-  const scored = CATALOG_ITEMS.map(item => {
+  const scored = catalogItems.map(item => {
     const f = getCatalogImageFeatures(item.image, item.code);
     let dist = 999;
     let rawDist = 999;
@@ -2101,9 +2110,10 @@ async function getVisualCandidateResult(
   queryBuffer: Buffer,
   boundingBox?: NormBox,
   includeDeepEmbeddings = true,
-  topK = 14
+  topK = 14,
+  catalogItems: CatalogItem[] = CATALOG_ITEMS
 ): Promise<VisualCandidateResult> {
-  if (!visualIndexReady || IMAGE_FEATURE_INDEX.size === 0 || !CATALOG_ITEMS || CATALOG_ITEMS.length === 0) {
+  if (!visualIndexReady || IMAGE_FEATURE_INDEX.size === 0 || !catalogItems || catalogItems.length === 0) {
     return { candidates: [], exactVisualMatch: false, bestDistance: 999, rankedCombined: [], rankedCol: [], rankedRaw: [], rankedEmb: [] };
   }
   const dualList: DualFeatures[] = [];
@@ -2140,7 +2150,7 @@ async function getVisualCandidateResult(
       console.log('[Visual Retrieval] Jina query embedding failed (hash-only):', err?.message?.slice(0, 80));
     }
   }
-  return rankByVisualFeatures(dualList, queryEmbs, topK);
+  return rankByVisualFeatures(dualList, queryEmbs, topK, catalogItems);
 }
 
 // Normalize any image input (data-URL, raw base64, or remote http URL) into
@@ -2388,9 +2398,9 @@ const MONTAGE_CELL_PX = 130;
 const MONTAGE_POOL_MAX = 128;
 const MONTAGE_PICKS_MAX = 8;
 
-function catalogItemByCodeRef(code: string): CatalogItem | null {
+function catalogItemByCodeRef(code: string, catalogItems: CatalogItem[] = CATALOG_ITEMS): CatalogItem | null {
   const needle = code.trim().toLowerCase();
-  for (const item of CATALOG_ITEMS) {
+  for (const item of catalogItems) {
     if ((item.code || '').trim().toLowerCase() === needle) return item;
   }
   return null;
@@ -3841,14 +3851,16 @@ function buildCatalogSearchMatch(
 async function searchCatalogProducts(
   imageBuffer: Buffer,
   recognition: any,
-  prompt: string
+  prompt: string,
+  catalogItems: CatalogItem[] = CATALOG_ITEMS
 ): Promise<{ matchedProducts: any[]; similarCandidates: any[]; exactVisualMatch: boolean; visualCandidateCount: number }> {
-  // 1. Visual feature distance across ALL catalog items
+  // Only the supplied catalog pool participates in image and technical ranking.
   const visualResult = await getVisualCandidateResult(
     imageBuffer,
     undefined,
     false,
-    Math.max(120, CATALOG_ITEMS.length)
+    Math.max(1, catalogItems.length),
+    catalogItems
   );
   const visualByCode = new Map<string, any>();
   for (const candidate of visualResult.candidates || []) {
@@ -3861,7 +3873,7 @@ async function searchCatalogProducts(
   const declaredDimensions = parseDeclaredDimensions(prompt);
 
   // 2. Score and rank all real inventory items in CATALOG_ITEMS
-  const mapped = CATALOG_ITEMS.map((item) => {
+  const mapped = catalogItems.map((item) => {
     const codeKey = String(item.code || '').trim().toLowerCase();
     const visual = visualByCode.get(codeKey);
     const itemCategory = classifyCatalogItem(item);
