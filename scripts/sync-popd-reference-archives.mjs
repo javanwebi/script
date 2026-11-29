@@ -712,10 +712,13 @@ export async function syncPinnedPopdReferenceArchives() {
     fetchPinnedOverride(PILLOW_BLOCK_OVERRIDE_SOURCE),
   ]);
   const appliedOverride = applyPillowBlockFamilyOverride(records[0].payload, records[1].payload, override);
+  const appliedOwnerCorrections = applyOwnerCatalogCorrections(records[0].payload, records[1].payload);
   for (const record of records) {
     record.raw = JSON.stringify(record.payload);
     record.sha256 = createHash('sha256').update(record.raw, 'utf8').digest('hex');
-    record.validation = SOURCES.find(source => source.sourcePath === record.sourcePath).validate(record.payload);
+    record.validation = record.sourcePath === SOURCES[0].sourcePath
+      ? validateEngineeredPayload(record.payload, { allowOwnerCorrections: true })
+      : validateE869Payload(record.payload);
   }
   const pool = database();
   const client = await pool.connect();
@@ -745,7 +748,9 @@ export async function syncPinnedPopdReferenceArchives() {
       if (!verified.rows.length || verified.rows[0].sha256 !== record.sha256) {
         throw new Error('POPD_ARCHIVE_NOT_CURRENT_AFTER_SYNC_' + record.sourcePath);
       }
-      record.validation = SOURCES.find(source => source.sourcePath === record.sourcePath).validate(verified.rows[0].payload);
+      record.validation = record.sourcePath === SOURCES[0].sourcePath
+        ? validateEngineeredPayload(verified.rows[0].payload, { allowOwnerCorrections: true })
+        : validateE869Payload(verified.rows[0].payload);
     }
     await client.query('commit');
     console.log(
@@ -759,9 +764,10 @@ export async function syncPinnedPopdReferenceArchives() {
       'e869FamilyImages=' + records[1].validation.familyImages,
       'e869Unassigned=' + records[1].validation.unassignedImages,
       'catalogOverride=' + JSON.stringify(appliedOverride),
+      'ownerCorrections=' + JSON.stringify(appliedOwnerCorrections),
       'target=' + JSON.stringify(target),
     );
-    return { inserted, target, records: records.map(({ sourcePath, sha256, validation }) => ({ sourcePath, sha256, validation })) };
+    return { inserted, target, appliedOverride, appliedOwnerCorrections, records: records.map(({ sourcePath, sha256, validation }) => ({ sourcePath, sha256, validation })) };
   } catch (error) {
     await client.query('rollback');
     throw error;
