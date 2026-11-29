@@ -205,7 +205,7 @@ test("private FORZA config is preserved without requiring AvalAI or GLM for real
   assert.ok(one.includes('if [[ -f "$APP/.env.forza-voice" ]]'));
   assert.ok(one.includes('PRIVATE_FORZA_CONFIG_MOUNT_OK'));
   assert.doesNotMatch(one, /FORZA_VOICE_PROVIDER_NOT_AVALAI|AVALAI_API_KEY_NOT_EFFECTIVE|AVALAI_CANARY_CONFIG_OK/);
-  assert.match(one, /verify-single-port-canary\\.mjs/);
+  assert.ok(one.includes("ops/verify-single-port-canary.mjs"));
   assert.match(file("ops/verify-single-port-canary.mjs"), /FORZA_REALTIME_PROVIDER_NOT_GISOO_QWEN/);
 });
 
