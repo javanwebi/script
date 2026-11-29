@@ -352,6 +352,293 @@ export function applyPillowBlockFamilyOverride(engineered, e869, override) {
   };
 }
 
+
+function imageNumberOf(assignment) {
+  const match = String(assignment?.url || '').match(/\/e\(([1-9]\d{0,3})\)\.png$/i);
+  return match ? Number(match[1]) : 0;
+}
+
+function clearE869Assignment(assignment, reason) {
+  assignment.targetKind = 'unassigned';
+  assignment.skuCode = null;
+  assignment.skuName = null;
+  assignment.familyCode = null;
+  assignment.familyName = null;
+  assignment.categorySlug = null;
+  assignment.scope = null;
+  assignment.identityVerified = false;
+  assignment.score = 0;
+  assignment.matchReasons = ['owner-reassigned-image', reason];
+  assignment.noteFa = 'تصویر برای انتساب دقیق به SKU تأییدشده دیگری منتقل شد.';
+}
+
+function refreshE869Counts(e869) {
+  const assignments = Array.isArray(e869.assignments) ? e869.assignments : [];
+  const variantAssignments = assignments.filter(item => item.targetKind === 'variant');
+  const familyAssignments = assignments.filter(item => item.targetKind === 'family');
+  const unassignedAssignments = assignments.filter(item => item.targetKind === 'unassigned');
+  const countBy = key => Object.fromEntries(
+    [...assignments.reduce((counts, assignment) => {
+      const value = String(assignment[key] || '').trim();
+      if (value) counts.set(value, (counts.get(value) || 0) + 1);
+      return counts;
+    }, new Map())].sort((left, right) => left[0].localeCompare(right[0])),
+  );
+  e869.linkedImages = variantAssignments.length + familyAssignments.length;
+  e869.uniqueSkusLinked = new Set(variantAssignments.map(item => String(item.skuCode))).size;
+  e869.variantSkusLinked = e869.uniqueSkusLinked;
+  e869.familyImagesLinked = familyAssignments.length;
+  e869.unassignedImages = unassignedAssignments.length;
+  e869.directSkusLinked = 0;
+  e869.uniqueFamiliesTouched = new Set(assignments.map(item => String(item.familyCode || '')).filter(Boolean)).size;
+  e869.byCategorySlug = countBy('categorySlug');
+  e869.byPartClass = countBy('partClass');
+}
+
+export function applyOwnerCatalogCorrections(engineered, e869, corrections = OWNER_CATALOG_CORRECTIONS) {
+  if (!engineered || !Array.isArray(engineered.products) || !e869 || !Array.isArray(e869.assignments)) {
+    throw new Error('OWNER_CATALOG_CORRECTIONS_PAYLOAD_INVALID');
+  }
+  if (!Array.isArray(corrections) || !corrections.length) {
+    throw new Error('OWNER_CATALOG_CORRECTIONS_EMPTY');
+  }
+
+  const findVariant = code => {
+    const normalized = String(code || '').trim();
+    const matches = [];
+    for (const product of engineered.products) {
+      for (const variant of product.variants || []) {
+        if (String(variant.code || '').trim() === normalized) matches.push({ product, variant });
+      }
+    }
+    if (matches.length > 1) throw new Error('OWNER_CATALOG_SKU_DUPLICATE_SOURCE_' + normalized);
+    return matches[0] || null;
+  };
+  const assignmentForImage = imageNumber =>
+    e869.assignments.find(item => imageNumberOf(item) === Number(imageNumber));
+  const categoryOf = product =>
+    String(product?.resolvedAssignment?.categorySlug || product?.categorySlug || '').trim();
+
+  let addedSkus = 0;
+  let movedSkus = 0;
+  let linkedImages = 0;
+  const createdFamilyCodes = [];
+  const correctedSkuCodes = new Set();
+
+  for (const group of corrections) {
+    const familyCode = String(group?.familyCode || '').trim();
+    const familyName = String(group?.familyName || '').trim();
+    const requestedVariants = Array.isArray(group?.variants) ? group.variants : [];
+    if (!familyCode || !familyName || !requestedVariants.length) {
+      throw new Error('OWNER_CATALOG_FAMILY_CORRECTION_INVALID');
+    }
+    if (engineered.products.some(product => String(product.code) === familyCode)) {
+      throw new Error('OWNER_CATALOG_FAMILY_CODE_ALREADY_EXISTS_' + familyCode);
+    }
+
+    const templateEntry = requestedVariants.map(item => findVariant(item.code)).find(Boolean);
+    if (!templateEntry) throw new Error('OWNER_CATALOG_FAMILY_TEMPLATE_NOT_FOUND_' + familyCode);
+    const templateProduct = templateEntry.product;
+    const templateAssignment = templateProduct.resolvedAssignment || {};
+    const categorySlug = String(group.categorySlug || categoryOf(templateProduct)).trim();
+    if (!categorySlug) throw new Error('OWNER_CATALOG_CATEGORY_ASSIGNMENT_MISSING_' + familyCode);
+
+    const targetVariants = [];
+    for (const requested of requestedVariants) {
+      const code = String(requested?.code || '').trim();
+      const name = String(requested?.name || familyName).trim();
+      if (!code || correctedSkuCodes.has(code)) {
+        throw new Error('OWNER_CATALOG_SKU_CORRECTION_DUPLICATE_' + code);
+      }
+      correctedSkuCodes.add(code);
+
+      const sourceEntry = findVariant(code);
+      let variant;
+      if (sourceEntry) {
+        variant = structuredClone(sourceEntry.variant);
+        sourceEntry.product.variants = sourceEntry.product.variants.filter(
+          item => String(item.code || '').trim() !== code,
+        );
+        movedSkus += 1;
+      } else {
+        variant = {
+          code,
+          name,
+          size: '',
+          model: undefined,
+          brand: templateProduct.brand || undefined,
+          unit: requested.unit || templateProduct.unit || 'عدد',
+          price: 0,
+          prices: { base: 0, retail: 0, wholesale: 0, dealer: 0 },
+          inquiryOnly: true,
+          stock: 0,
+          stockKnown: false,
+          active: true,
+          images: [],
+          technicalSpecs: [],
+        };
+        addedSkus += 1;
+      }
+
+      variant.code = code;
+      variant.name = name;
+      variant.accountingCode = String(requested.accountingCode || code).trim();
+      if (requested.vitrinCode) variant.vitrinCode = String(requested.vitrinCode).trim();
+      else delete variant.vitrinCode;
+      if (Array.isArray(requested.vitrinCodeAliases) && requested.vitrinCodeAliases.length) {
+        variant.vitrinCodeAliases = requested.vitrinCodeAliases.map(value => String(value).trim()).filter(Boolean);
+      } else {
+        delete variant.vitrinCodeAliases;
+      }
+      if (requested.size !== undefined) variant.size = String(requested.size);
+      if (requested.model) variant.model = String(requested.model);
+      if (requested.unit) variant.unit = String(requested.unit);
+      else if (!variant.unit) variant.unit = templateProduct.unit || 'عدد';
+      if (requested.inquiryOnly !== undefined) variant.inquiryOnly = requested.inquiryOnly === true;
+      if (requested.active !== undefined) variant.active = requested.active !== false;
+      else variant.active = true;
+      if (requested.description) variant.description = String(requested.description);
+
+      const existingSpecs = Array.isArray(variant.technicalSpecs) ? variant.technicalSpecs : [];
+      const requestedSpecs = Array.isArray(requested.technicalSpecs) ? requested.technicalSpecs : [];
+      const overrides = new Map(requestedSpecs.map(spec => [String(spec.key || '').trim(), String(spec.value || '').trim()]));
+      const mergedSpecs = existingSpecs.filter(spec => {
+        const key = String(spec?.key || '').trim();
+        return key && !overrides.has(key) && !/^(کد ویترین|کد حسابداری)$/i.test(key);
+      });
+      for (const [key, value] of overrides) {
+        if (key && value) mergedSpecs.push({ key, value });
+      }
+      variant.technicalSpecs = mergedSpecs;
+
+      const previousImages = Array.isArray(variant.images) ? variant.images : [];
+      if (requested.imageNumber) {
+        const imageUrl = '/storage/products/catalog/e(' + Number(requested.imageNumber) + ').png';
+        variant.images = [imageUrl];
+      } else {
+        variant.images = previousImages;
+      }
+      targetVariants.push(variant);
+
+      const alias = engineered.aliases?.find(entry =>
+        Array.isArray(entry) && String(entry[0] || '').trim() === code
+      );
+      if (alias && alias[1] && typeof alias[1] === 'object') {
+        alias[1].newFamilyCode = familyCode;
+      }
+
+      const currentAssignments = e869.assignments.filter(item =>
+        item.targetKind === 'variant' && String(item.skuCode || '').trim() === code
+      );
+      if (requested.imageNumber) {
+        for (const oldAssignment of currentAssignments) {
+          clearE869Assignment(oldAssignment, 'sku-image-replaced-by-owner');
+        }
+        const targetImageAssignment = assignmentForImage(requested.imageNumber);
+        if (!targetImageAssignment) {
+          throw new Error('OWNER_CATALOG_IMAGE_NOT_FOUND_E' + requested.imageNumber);
+        }
+        if (targetImageAssignment.targetKind === 'variant' && targetImageAssignment.skuCode) {
+          const oldOwner = findVariant(targetImageAssignment.skuCode);
+          if (oldOwner) {
+            oldOwner.variant.images = (oldOwner.variant.images || []).filter(
+              url => String(url) !== String(targetImageAssignment.url),
+            );
+            oldOwner.product.galleryImages = (oldOwner.product.galleryImages || []).filter(
+              image => String(image.url) !== String(targetImageAssignment.url),
+            );
+          }
+        }
+        clearE869Assignment(targetImageAssignment, 'sku-image-owner-corrected');
+        targetImageAssignment.targetKind = 'variant';
+        targetImageAssignment.skuCode = code;
+        targetImageAssignment.skuName = name;
+        targetImageAssignment.familyCode = familyCode;
+        targetImageAssignment.familyName = familyName;
+        targetImageAssignment.categorySlug = categorySlug;
+        targetImageAssignment.scope = 'variant';
+        targetImageAssignment.identityVerified = true;
+        targetImageAssignment.score = 1;
+        targetImageAssignment.matchReasons = ['owner-confirmed-sku-image'];
+        targetImageAssignment.partClass = String(requested.partClass || group.partClass || 'owner_confirmed_industrial_component');
+        targetImageAssignment.titleFa = name;
+        targetImageAssignment.titleEn = String(group.nameEn || '');
+        targetImageAssignment.noteFa = 'تصویر SKU طبق شماره تصویر تأییدشده مالک: e(' + Number(requested.imageNumber) + ').png';
+        targetImageAssignment.googleRef = 'Owner-confirmed industrial SKU image';
+        linkedImages += 1;
+      } else {
+        for (const existingAssignment of currentAssignments) {
+          existingAssignment.familyCode = familyCode;
+          existingAssignment.familyName = familyName;
+          existingAssignment.categorySlug = categorySlug;
+          existingAssignment.skuName = name;
+        }
+      }
+    }
+
+    const primaryVariant = targetVariants.find(variant =>
+      String(variant.code) === String(group.primaryVariantCode || ''),
+    ) || targetVariants.find(variant => Array.isArray(variant.images) && variant.images.length) || targetVariants[0];
+    const primaryImage = primaryVariant?.images?.[0] || '';
+    const targetProduct = {
+      ...structuredClone(templateProduct),
+      code: familyCode,
+      name: familyName,
+      variants: targetVariants,
+      categorySlug,
+      categoryName: templateProduct.categoryName,
+      submenu: group.submenu || templateProduct.submenu,
+      subcategory: group.subcategory || templateProduct.subcategory,
+      unit: group.unit || templateProduct.unit || 'عدد',
+      description: group.description || (familyName + '؛ انتخاب مدل بر اساس ابعاد و مشخصات فنی هر SKU.'),
+      technicalSpecs: Array.isArray(group.technicalSpecs) ? group.technicalSpecs : [],
+      tags: [...new Set([familyName, group.subcategory || templateProduct.subcategory].filter(Boolean))],
+      images: primaryImage ? [primaryImage] : [],
+      image: primaryImage || '',
+      imageScope: primaryImage ? 'sku-verified' : undefined,
+      hasCatalogueImage: Boolean(primaryImage),
+      galleryImages: [],
+      legacyFamilyCodes: [],
+      resolvedAssignment: {
+        ...templateAssignment,
+        categorySlug,
+        submenuName: group.submenu || templateAssignment.submenuName || templateProduct.submenu,
+        leafName: group.subcategory || templateAssignment.leafName || templateProduct.subcategory,
+        method: 'owner-confirmed-catalog-correction',
+      },
+    };
+    engineered.products.push(targetProduct);
+    createdFamilyCodes.push(familyCode);
+  }
+
+  for (const product of engineered.products) {
+    if (!Array.isArray(product.variants)) continue;
+    product.description = String(product.description || '').replace(
+      /شامل \d+ کد فنی/,
+      'شامل ' + product.variants.filter(variant => variant.active !== false).length + ' کد فنی',
+    );
+  }
+
+  engineered.ownerCorrectionsVersion = 1;
+  engineered.stats = engineered.stats || {};
+  engineered.stats.ownerAddedSkus = addedSkus;
+  engineered.stats.ownerAddedFamilies = engineered.products.length - 492;
+  engineered.stats.validSkus = 10308 + addedSkus;
+  refreshE869Counts(e869);
+
+  return {
+    createdFamilyCount: createdFamilyCodes.length,
+    createdFamilyCodes,
+    movedSkus,
+    addedSkus,
+    linkedImages,
+    totalFamilies: engineered.products.length,
+    totalSkus: engineered.stats.validSkus,
+    e869VariantLinks: e869.uniqueSkusLinked,
+    e869UnassignedImages: e869.unassignedImages,
+  };
+}
+
 async function fetchPinnedOverride(source) {
   const response = await fetch(source.url, { signal: AbortSignal.timeout(30000) });
   if (!response.ok) throw new Error('POPD_OVERRIDE_HTTP_' + response.status + '_' + source.path);
