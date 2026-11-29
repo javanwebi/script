@@ -552,7 +552,8 @@ for MIGRATION in \
   "$STAGE/supabase/adopted/migrations/20261110010000_custom_part_requests.sql" \
   "$STAGE/supabase/adopted/migrations/20261116010000_catalog_identity_specs_compat.sql" \
   "$STAGE/supabase/adopted/migrations/20261128140000_guest_quote_warehouse_workflow.sql" \
-  "$STAGE/supabase/adopted/migrations/20261129140000_catalog_variant_public_codes.sql"; do
+  "$STAGE/supabase/adopted/migrations/20261129140000_catalog_variant_public_codes.sql" \
+  "$STAGE/supabase/adopted/migrations/20261129150000_site_access_gate.sql"; do
   test -s "$MIGRATION" || { echo "REQUIRED_MIGRATION_MISSING=$MIGRATION"; exit 1; }
   docker exec -i "$OLD" node --import tsx --input-type=module -e '
     import {readFileSync} from "node:fs";
@@ -629,6 +630,17 @@ with open(env_path,"w",encoding="utf-8") as env_out, open(args_path,"wb") as arg
    env_out.write(entry+"\n")
 print("LIVE_ENV_CAPTURE_OK multiline="+str(multiline))
 ' "$ENV_FILE" "$MULTILINE_ENV_FILE" "$APP/.local-vision-enabled" "$APP/.env.local-vision"
+# Preserve a stable server-only secret across subsequent releases.
+python3 - "$ENV_FILE" <<'PYSITESECRET'
+import sys,secrets
+p=sys.argv[1]
+with open(p) as f: rows=f.read().splitlines()
+values=dict(x.split('=',1) for x in rows if '=' in x)
+if len(values.get('SITE_ACCESS_SESSION_SECRET','').strip())<32 and len(values.get('PORTAL_SESSION_SECRET','').strip())<32:
+ rows=[x for x in rows if not x.startswith('SITE_ACCESS_SESSION_SECRET=')]
+ rows.append('SITE_ACCESS_SESSION_SECRET='+secrets.token_hex(48))
+ with open(p,'w') as f:f.write('\n'.join(rows)+'\n')
+PYSITESECRET
 mapfile -d '' MULTILINE_ENV_ARGS < "$MULTILINE_ENV_FILE"
 mapfile -d '' MOUNTS < <(
  docker inspect "$OLD" | python3 -c '
@@ -874,8 +886,10 @@ if [[ -f "$APP/.local-vision-enabled" ]]; then
  # Startup warmup is enabled in the private canary. CatalogVisualIndex.update
  # embeds only rows whose stored signature differs; completed batches survive
  # failed releases in PostgreSQL and are not rebuilt.
- LIVE_VISION_STATUS="$(docker exec "$OLD" node -e '
-   fetch("http://127.0.0.1:3000/api/ai/local-vision-status",{signal:AbortSignal.timeout(8000)})
+ LIVE_VISION_STATUS="$(docker exec "$OLD" node --import tsx --input-type=module -e '
+   const gate=await import("./server/siteAccessGate.ts").catch(e=>{if(e.code==="ERR_MODULE_NOT_FOUND")return {};throw e});
+   const proof=gate.createSiteAccessDeploymentProbe?.();
+   fetch("http://127.0.0.1:3000/api/ai/local-vision-status",{headers:proof?{"x-sanat-deploy-probe":proof}:{},signal:AbortSignal.timeout(8000)})
     .then(async r=>{if(!r.ok)throw new Error("LIVE_VISION_STATUS_HTTP_"+r.status);console.log(JSON.stringify(await r.json()))})
     .catch(e=>{console.error(e.message);process.exit(1)})')"
  printf '%s\n' "$LIVE_VISION_STATUS" | node -e '
@@ -886,8 +900,9 @@ if [[ -f "$APP/.local-vision-enabled" ]]; then
   });'
  VISION_INDEX_READY=0
  for attempt in $(seq 1 360); do
-  CANARY_VISION_STATUS="$(docker exec "$CANARY_NAME" node -e '
-    fetch("http://127.0.0.1:3000/api/ai/local-vision-status",{signal:AbortSignal.timeout(8000)})
+  CANARY_VISION_STATUS="$(docker exec "$CANARY_NAME" node --import tsx --input-type=module -e '
+    import {createSiteAccessDeploymentProbe} from "./server/siteAccessGate.ts";
+    fetch("http://127.0.0.1:3000/api/ai/local-vision-status",{headers:{"x-sanat-deploy-probe":createSiteAccessDeploymentProbe()},signal:AbortSignal.timeout(8000)})
      .then(async r=>{if(!r.ok)throw new Error("CANARY_VISION_STATUS_HTTP_"+r.status);console.log(JSON.stringify(await r.json()))})
      .catch(e=>{console.error(e.message);process.exit(1)})')"
   if CHECK_OUTPUT="$(printf '%s\n' "$CANARY_VISION_STATUS" | node -e '
@@ -936,8 +951,9 @@ if [[ -f "$APP/.local-vision-enabled" ]]; then
  node -e '
   const live=JSON.parse(process.argv[1]), next=JSON.parse(process.argv[2]);
   const fail=message=>{console.error("LOCAL_VISION_PERSISTENCE_GATE_FAILED "+message);process.exit(1)};
-  for(const key of ["model","pipeline","total"])
+  for(const key of ["model","pipeline"])
     if(live[key]!==next[key])fail("LIVE_CANARY_MISMATCH_"+key);
+  if(next.total!==17)fail("CANARY_APPROVED_VISION_IMAGE_COUNT_MISMATCH");
   if(next.persistence!=="postgres" || !next.ready ||
      next.indexed!==next.total || next.missing!==0 || next.signatureChanged!==0)
     fail("CANARY_INDEX_NOT_READY");
@@ -1140,16 +1156,19 @@ nginx -t
 systemctl reload nginx
 
 echo '===== VERIFY PUBLIC HTTPS ====='
-python3 - "$NEXT" <<'PY'
-import sys,ssl,time,json,subprocess
+SITE_ACCESS_PROBE="$(docker exec "$NAME" node --import tsx --input-type=module -e 'import {createSiteAccessDeploymentProbe} from "./server/siteAccessGate.ts";process.stdout.write(createSiteAccessDeploymentProbe())')"
+SITE_ACCESS_PROBE="$SITE_ACCESS_PROBE" python3 - "$NEXT" <<'PY'
+import sys,ssl,time,json,subprocess,os
+probe=os.environ['SITE_ACCESS_PROBE']
+probe_header='x-sanat-deploy-probe: '+probe
 port=sys.argv[1]
 domain='sanatpish.com'
 def get(path):
  cmd=['curl','--noproxy','*','-kfsS','--connect-timeout','3','--max-time','25',
-      '--resolve',f'{domain}:443:127.0.0.1',f'https://{domain}{path}']
+      '-H',probe_header,'--resolve',f'{domain}:443:127.0.0.1',f'https://{domain}{path}']
  return subprocess.run(cmd,check=True,stdout=subprocess.PIPE).stdout
 expected=subprocess.run(['curl','--noproxy','*','-fsS','--max-time','25',
-                         f'http://127.0.0.1:{port}/'],
+                         '-H',probe_header,f'http://127.0.0.1:{port}/'],
                         check=True,stdout=subprocess.PIPE).stdout
 for i in range(10):
  try:
@@ -1166,7 +1185,7 @@ assert health.get('status')=='ok' and health.get('database')=='ok'
 def post_json(path,host):
  cmd=['curl','--noproxy','*','-ksS','--connect-timeout','3','--max-time','15',
       '--resolve',f'{host}:443:127.0.0.1','-D','-',
-      '-H','Accept: application/json','-H','Content-Type: application/json',
+      '-H',probe_header,'-H','Accept: application/json','-H','Content-Type: application/json',
       '-X','POST','--data','{}','-w','\n__META__%{http_code}|%{content_type}',
       f'https://{host}{path}']
  result=subprocess.run(cmd,check=True,stdout=subprocess.PIPE,stderr=subprocess.PIPE)
@@ -1219,6 +1238,13 @@ for attempt in range(40):
 else:
  raise AssertionError(('FORZA_STT_AVALAI_OR_DIBA_FALLBACK_NOT_READY',stt_info))
 print('PUBLIC_FORZA_STT_AVALAI_READY_DIBA_FALLBACK_OK')
+gate=json.loads(get('/api/site-access/status'))
+if gate.get('enabled'):
+ for host in (domain,'www.'+domain):
+  for path in ('/','/api/runtime?includeProducts=1'):
+   code=subprocess.run(['curl','--noproxy','*','-ksS','--max-time','15','--resolve',f'{host}:443:127.0.0.1','-o','/dev/null','-w','%{http_code}',f'https://{host}{path}'],check=True,stdout=subprocess.PIPE).stdout
+   assert code==b'423',('PUBLIC_SITE_LOCK_BYPASS',host,path,code)
+ print('PUBLIC_SITE_ACCESS_LOCK_OK')
 print('PUBLIC_HTTPS_AND_DATABASE_OK domain='+domain+' sni=correct')
 PY
 echo '===== VERIFY DOMAIN AND IP ROUTE TO SAME RELEASE ====='
@@ -1232,9 +1258,9 @@ for filename in paths:
  assert ports=={new},('NGINX_VHOST_DRIFT_AFTER_SWITCH',filename,ports,new)
  print('NGINX_VHOST_MATCH',filename,'port='+new)
 PY
-EXPECTED_HTML="$(curl --noproxy '*' -fsS --max-time 25 "http://127.0.0.1:$NEXT/")"
+EXPECTED_HTML="$(curl --noproxy '*' -fsS --max-time 25 -H "x-sanat-deploy-probe: $SITE_ACCESS_PROBE" "http://127.0.0.1:$NEXT/")"
 for DOMAIN in sanatpish.com www.sanatpish.com; do
-  DOMAIN_HTML="$(curl --noproxy '*' -kfsS --max-time 25 --resolve "$DOMAIN:443:127.0.0.1" "https://$DOMAIN/")"
+  DOMAIN_HTML="$(curl --noproxy '*' -kfsS --max-time 25 -H "x-sanat-deploy-probe: $SITE_ACCESS_PROBE" --resolve "$DOMAIN:443:127.0.0.1" "https://$DOMAIN/")"
   if test "$DOMAIN_HTML" != "$EXPECTED_HTML"; then
     echo "DOMAIN_BUILD_MISMATCH domain=$DOMAIN port=$NEXT" >&2
     exit 1
@@ -1243,6 +1269,7 @@ for DOMAIN in sanatpish.com www.sanatpish.com; do
     "https://$DOMAIN/api/health" | grep -q '"database":"ok"'
   echo "DOMAIN_BUILD_AND_DATABASE_OK domain=$DOMAIN port=$NEXT"
 done
+unset SITE_ACCESS_PROBE
 test "$(docker inspect "$CID" --format '{{.State.Running}}')" = true
 echo '===== PINNED PRIVATE NIMA CANARY AND SAFE VOICE PROMOTION ====='
 bash -n "$STAGE/ops/deploy-forza-nima-pinned-vps.sh"
