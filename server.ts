@@ -3985,7 +3985,7 @@ async function searchCatalogProducts(
   const validCandidates = filteredMapped;
 
   const exactEntries = validCandidates.filter((e) => {
-    if (e.vDist <= VISUAL_DUPLICATE_MAX) return true; // Direct catalog image duplicate!
+    if (e.vDist <= VISUAL_DUPLICATE_MAX && e.item.imageScope==='variant') return true; // Only SKU-dedicated photos prove SKU identity.
     return e.exact && e.technical.compatibility >= 0.70;
   });
 
@@ -4017,7 +4017,7 @@ async function searchCatalogProducts(
   return {
     matchedProducts,
     similarCandidates,
-    exactVisualMatch: hasExact,
+    exactVisualMatch: finalMatched.some(e=>e.item.imageScope==='variant' && e.vDist<=VISUAL_DUPLICATE_MAX),
     visualCandidateCount: visualByCode.size,
   };
 }
@@ -4551,6 +4551,7 @@ ${prompt || 'شناسایی و مشخصات کامل قطعه صنعتی'}
   const isIdenticalFile = Boolean(
     searchResults.exactVisualMatch &&
     exactMatches.length > 0 &&
+    exactMatches[0].imageScope === 'variant' &&
     Number(exactMatches[0].visualDistance) <= VISUAL_DUPLICATE_MAX
   );
 
@@ -5295,8 +5296,8 @@ ${stageInstruction}
       // ignore
     }
 
-    const catchExact = catchVisualRes.exactVisualMatch;
-    const exactFallback = (catchVisualRes.candidates || []).filter(c => c.visualDistance <= VISUAL_DUPLICATE_MAX);
+    const exactFallback = (catchVisualRes.candidates || []).filter(c => c.imageScope==='variant' && c.visualDistance <= VISUAL_DUPLICATE_MAX);
+    const catchExact = exactFallback.length > 0;
 
     const mergedFallback = exactFallback.map(m => ({
       ...m,
@@ -5316,7 +5317,7 @@ ${stageInstruction}
       (catchVisualRes.rankedEmb || []).map((r, i) => [String(r.code || '').trim().toLowerCase(), i])
     );
     const similarFallback = (catchVisualRes.candidates || [])
-      .filter(c => (c.visualDistance ?? 999) > VISUAL_DUPLICATE_MAX)
+      .filter(c => (c.visualDistance ?? 999) > VISUAL_DUPLICATE_MAX || (c.imageScope==='family' && (c.visualDistance ?? 999)<=VISUAL_DUPLICATE_MAX))
       .sort((a, b) => {
         const ra = embRankMap.get(String(a.code || '').trim().toLowerCase()) ?? 9999;
         const rb = embRankMap.get(String(b.code || '').trim().toLowerCase()) ?? 9999;
@@ -5326,7 +5327,7 @@ ${stageInstruction}
       // Only items the deep-embedding model considers a close visual match —
       // anything else (e.g. a photo that is not an industrial part) gets the
       // honest "not in catalog, we can build it" answer instead of noise.
-      .filter(c => typeof c.embSim === 'number' && c.embSim >= 0.9)
+      .filter(c => (c.imageScope==='family' && (c.visualDistance ?? 999)<=VISUAL_DUPLICATE_MAX) || (typeof c.embSim === 'number' && c.embSim >= 0.9))
       .slice(0, 4)
       .map(m => ({
         ...m,
