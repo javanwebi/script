@@ -473,7 +473,11 @@ test('deployment imports the pinned archive into the active DB before starting t
   assert.match(deploy, /GUEST_QUOTE_WAREHOUSE_SCHEMA_READY/);
   assert.match(deploy, /SKU_PUBLIC_CODES_SCHEMA_READY/);
   const server = readFileSync('server.ts', 'utf8');
+  const canary = readFileSync('ops/verify-single-port-canary.mjs', 'utf8');
   assert.match(server, /registerGuestQuoteWarehouseApi\(app\)/);
+  assert.match(canary, /referenceStatus\.familyCount, 506/);
+  assert.match(canary, /referenceStatus\.skuCount, 10311/);
+  assert.match(canary, /referenceStatus\.linkedE869ImageCount, 854/);
 });
 
 test('product detail exposes separate add-to-cart, guest quote, and FORZA consultation actions', () => {
