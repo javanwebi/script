@@ -230,6 +230,10 @@ export async function syncOwnerCatalogCorrectionsToAdopted() {
         .filter(code => code && !targetSet.has(code)));
 
       await saveAdoptedProducts(client, productsToPersist);
+      await client.query(
+        'update public.catalog_families set is_active = true, is_deleted = false where code = any($1::text[])',
+        [selection.familyCodes],
+      );
 
       // Retire obsolete pseudo-SKU keys from the earlier draft. These are now
       // public accounting codes on the canonical internal SKU rows.
