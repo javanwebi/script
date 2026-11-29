@@ -734,7 +734,7 @@ export function normalizeSkuCodeForSearch(value: string): string {
   const asciiDigits = String(value || '')
     .replace(/[۰-۹]/g, (digit) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)))
     .replace(/[٠-٩]/g, (digit) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit)));
-  return normalizeCatalogueText(asciiDigits).replace(/[^a-z0-9]/gi, '').toLowerCase();
+  return normalizeCatalogueText(asciiDigits).replace(/[^a-z0-9/]/gi, '').toLowerCase();
 }
 
 /**

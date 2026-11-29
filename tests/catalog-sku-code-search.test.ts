@@ -211,3 +211,37 @@ test('under-belt guide C variants keep the exact family name and their separate 
   assert.equal(shallow.name, 'ریل راهنما زیر تسمه c');
   assert.equal(shallow.variantSize, 'عمق زیر تسمه کم · ضخامت 1.5 میلی‌متر');
 });
+
+const dongilBx32Family = {
+  code: 'FAM-508',
+  name: 'تسمه دنده‌ای دانگیل',
+  brand: 'DONGIL',
+  variants: [{
+    code: '10232',
+    name: 'تسمه دانگیل',
+    size: 'BX32',
+    active: true,
+    images: [],
+  }],
+} as unknown as Product;
+
+test('slash-delimited vitrin codes stay distinct from compact numeric SKU codes', () => {
+  const [slashCode] = searchProductVariantsBySkuCode(
+    [teflonGuideFamily, dongilBx32Family],
+    '1023/2',
+  );
+  assert.equal(slashCode.code, '44625');
+  assert.equal(slashCode.vitrinCode, '1023/2');
+
+  const [compactCode] = searchProductVariantsBySkuCode(
+    [teflonGuideFamily, dongilBx32Family],
+    '10232',
+  );
+  assert.equal(compactCode.code, '10232');
+
+  const [otherSlashCode] = searchProductVariantsBySkuCode(
+    [teflonGuideFamily, dongilBx32Family],
+    '1023/3',
+  );
+  assert.equal(otherSlashCode.code, '36873');
+});
