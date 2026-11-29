@@ -82,7 +82,8 @@ test('POPD e869 SKU images are attached by exact SKU code while family artwork s
   assert.match(api, /e869ImageUrls\.has\(imageUrlKey\)/);
   assert.match(api, /const images = e869Image \? \[e869Image\] : \[\]/);
   assert.match(api, /e869Assignments\.length !== 869/);
-  assert.match(api, /unassignedE869ImageCount !== 1/);
+  assert.match(api, /Number\(e869Payload\?\.unassignedImages\) !== unassignedE869ImageCount/);
+  assert.doesNotMatch(api, /unassignedE869ImageCount !== 1/);
   assert.match(api, /Number\(e869Payload\?\.variantSkusLinked\) !== e869ImageBySku\.size/);
   assert.match(api, /Number\(e869Payload\?\.familyImagesLinked\) !== e869FamilyImageByUrl\.size/);
   assert.match(api, /e869FamilyImageByUrl\.get\(urlKey\)/);
