@@ -112,6 +112,7 @@ test('deployment mirrors owner corrections after archive sync and before the pri
   assert.match(canarySource, /OWNER_CATALOG_RUNTIME_SYNC_OK/);
   assert.match(canarySource, /OWNER_CATALOG_PILLOW_SKUS_MISMATCH/);
   assert.match(canarySource, /OWNER_CATALOG_PUBLIC_CODE_COLLISION/);
+  assert.match(canarySource, /OWNER_CATALOG_MADE_TO_ORDER_INQUIRY_ONLY_MISMATCH/);
   assert.match(canarySource, /affectedSourceFamilyCodes/);
   assert.match(canarySource, /legacySkuCodes/);
 
