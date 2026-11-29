@@ -767,6 +767,13 @@ export function searchProductVariantsBySkuCode(
       if (!isExact && !isPartialCode) continue;
 
       const skuImage = (variant.images || []).find((url) => Boolean(String(url || '').trim())) || '';
+      // Shared owner-confirmed family photos describe the product group, not an exact size.
+      const ownerFamily = family.code.startsWith('PFAM-OWNER-IMAGE-') ||
+        family.code === 'PFAM-کفی-یاتاقان-صن-GENERIC--PILLOW-BLOCK-279';
+      const referenceImage = ownerFamily && !skuImage
+        ? (family.galleryImages || []).find(image => image.scope === 'family' && image.identityVerified === true && Boolean(image.url))
+        : undefined;
+      const previewImage = skuImage || referenceImage?.url || '';
       const skuPrice = typeof variant.price === 'number' ? variant.price : undefined;
       const prices = variant.prices || (skuPrice !== undefined
         ? { ...family.prices, base: skuPrice, retail: skuPrice, wholesale: skuPrice, dealer: skuPrice }
@@ -789,11 +796,11 @@ export function searchProductVariantsBySkuCode(
           inquiryOnly: variant.inquiryOnly ?? family.inquiryOnly,
           technicalSpecs: variant.technicalSpecs?.length ? variant.technicalSpecs : family.technicalSpecs,
           variants: [],
-          images: skuImage ? [skuImage] : [],
-          image: skuImage || undefined,
-          imageScope: skuImage ? 'sku-verified' : undefined,
-          hasCatalogueImage: Boolean(skuImage),
-          galleryImages: (family.galleryImages || []).filter(
+          images: previewImage ? [previewImage] : [],
+          image: previewImage || undefined,
+          imageScope: skuImage ? 'sku-verified' : referenceImage ? 'family-example' : undefined,
+          hasCatalogueImage: Boolean(previewImage),
+          galleryImages: referenceImage ? [referenceImage] : (family.galleryImages || []).filter(
             (image) => image.scope === 'variant' && image.variantCode?.toLowerCase() === variant.code.toLowerCase(),
           ),
         },
