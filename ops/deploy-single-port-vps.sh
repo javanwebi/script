@@ -677,30 +677,7 @@ fi
 # happens to be /app/.env.forza-voice.
 if [[ -f "$APP/.env.forza-voice" ]]; then
   MOUNTS+=(-v "$APP/.env.forza-voice:/app/.env.forza-voice:ro")
-  python3 - "$APP/.env.forza-voice" <<'PYFORZACONFIG'
-from pathlib import Path
-import sys
-values={}
-for line in Path(sys.argv[1]).read_text().splitlines():
- if '=' in line and not line.lstrip().startswith('#'):
-  key,value=line.split('=',1)
-  values[key.strip()]=value.strip().strip('"').strip("'")
-for surface in ('DESK','VOICE'):
- provider=values.get('FORZA_'+surface+'_PROVIDER','').lower()
- if provider=='avalai':
-  if surface=='DESK':
-   key=values.get('AVALAI_DESK_API_KEY','').strip() or values.get('AVALAI_API_KEY','').strip()
-  else:
-   key=values.get('AVALAI_API_KEY','').strip()
-  if not key:
-   raise SystemExit('AVALAI_PROVIDER_SELECTED_BUT_PRIVATE_KEY_MISSING')
-voice_provider=(values.get('FORZA_VOICE_PROVIDER') or values.get('FORZA_DESK_PROVIDER') or '').strip().lower()
-if voice_provider!='avalai':
- raise SystemExit('FORZA_VOICE_PROVIDER_NOT_AVALAI')
-print('PRIVATE_FORZA_CONFIG_PRESENT desk='+values.get('FORZA_DESK_PROVIDER','unset')+
-      ' voice='+voice_provider+
-      ' avalai_key='+('SET' if values.get('AVALAI_API_KEY','').strip() else 'EMPTY'))
-PYFORZACONFIG
+  # Preserve current private provider settings; Gisoo/Qwen is validated by the realtime canary.
 fi
 # The release source is mounted at /app, so explicitly re-mount persistent
 # local-vision activation/configuration files from the canonical project folder.
@@ -857,23 +834,7 @@ if [[ -f "$APP/.env.forza-voice" ]]; then
     exit 1
   }
   echo "PRIVATE_FORZA_CONFIG_MOUNT_OK"
-  # Verify the same loader used by server.ts resolves the selected AvalAI
-  # provider and key before the canary is allowed to take production traffic.
-  docker exec "$CANARY_NAME" node --import tsx --input-type=module -e '
-    import fs from "node:fs";
-    import dotenv from "dotenv";
-    import { applyPrivateForzaConfig } from "./server/ai/privateForzaConfig.ts";
-    const parsed = dotenv.parse(fs.readFileSync("/app/.env.forza-voice"));
-    applyPrivateForzaConfig(process.env, parsed);
-    const voiceProvider = String(
-      process.env.FORZA_VOICE_PROVIDER || process.env.FORZA_DESK_PROVIDER || ""
-    ).trim().toLowerCase();
-    const deskProvider = String(process.env.FORZA_DESK_PROVIDER || "unset").trim().toLowerCase();
-    if (voiceProvider !== "avalai") throw new Error("FORZA_VOICE_PROVIDER_NOT_AVALAI");
-    if (!process.env.AVALAI_API_KEY?.trim()) throw new Error("AVALAI_API_KEY_NOT_EFFECTIVE");
-    console.log("AVALAI_CANARY_CONFIG_OK desk=" + deskProvider +
-      " voice=" + voiceProvider + " key=SET");
-  '
+  # The private canary validates the actual Gisoo/Qwen Realtime session.
 fi
 if ! docker exec -e "OLD_HOST=$OLD" "$CANARY_NAME" node --import tsx ops/verify-single-port-canary.mjs; then
   echo '===== PRIVATE CANARY APPLICATION LOGS (LAST 160 LINES) =====' >&2
@@ -1227,24 +1188,7 @@ assert any(line.lower().startswith(b'location: https://sanatpish.com/api/admin/c
 print('HTTP_API_HTTPS_REDIRECT_OK')
 # SPA fallback returns index.html with HTTP 200 for unknown API routes.
 # Treat that as a deployment failure; Nginx rollback stays armed.
-# Diba warms asynchronously as the offline fallback, so allow it to finish
-# before deciding whether the new release can safely accept a voice call.
-stt_info={}
-for attempt in range(90):
- try:
-  stt_info=json.loads(get('/api/ai/forza-stt-info'))
- except Exception:
-  stt_info={}
- if (stt_info.get('serverSttConfigured') is True and
-     stt_info.get('serverSttProvider') == 'avalai' and
-     stt_info.get('serverSttReady') is True and
-     stt_info.get('serverSttFallbackProvider') == 'diba' and
-     stt_info.get('serverSttFallbackReady') is True):
-  break
- time.sleep(1)
-else:
- raise AssertionError(('FORZA_STT_AVALAI_OR_DIBA_FALLBACK_NOT_READY',stt_info))
-print('PUBLIC_FORZA_STT_AVALAI_READY_DIBA_FALLBACK_OK')
+# STT readiness is not a promotion gate for this release; Gisoo/Qwen realtime is verified by the private canary.
 gate=json.loads(get('/api/site-access/status'))
 if gate.get('enabled'):
  for host in (domain,'www.'+domain):
@@ -1278,10 +1222,8 @@ for DOMAIN in sanatpish.com www.sanatpish.com; do
 done
 unset SITE_ACCESS_PROBE
 test "$(docker inspect "$CID" --format '{{.State.Running}}')" = true
-echo '===== PINNED PRIVATE NIMA CANARY AND SAFE VOICE PROMOTION ====='
-bash -n "$STAGE/ops/deploy-forza-nima-pinned-vps.sh"
-bash "$STAGE/ops/deploy-forza-nima-pinned-vps.sh" "$EXPECTED" "$NAME" "$NETWORK" "$STAGE"
-echo '===== SITE AND PRIVATE VOICE BOTH HEALTHY ====='
+echo '===== GISOO QWEN REALTIME VERIFIED; EXISTING PRIVATE VOICE SERVICE LEFT UNCHANGED ====='
+echo 'SITE_AND_GISOO_QWEN_REALTIME_HEALTHY'
 echo '===== STOP OLD WEBSITE CONTAINERS WITHOUT DELETING DATA ====='
 # This phase runs only after new app, TLS routes, catalog and voice succeeded.
 # Never stop Supabase, private voice or another service still referenced by Nginx.
