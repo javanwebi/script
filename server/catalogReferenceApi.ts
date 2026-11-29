@@ -500,9 +500,18 @@ async function loadSnapshot(): Promise<Snapshot> {
         .filter((image) => image.scope === 'family' && image.identityVerified === true && Boolean(image.url))
         .map((image) => image.url),
     ));
+    const isBeltFamily = isAuditedBeltProduct(product);
+    const skuPreviewImage = updatedVariants.find(variant =>
+      variant.active !== false && variant.images?.some(Boolean),
+    )?.images?.find(Boolean) || '';
+    const displayImages = isBeltFamily
+      ? familyImages
+      : skuPreviewImage ? [skuPreviewImage] : [];
     product.variants = updatedVariants;
-    product.images = familyImages;
-    product.image = familyImages[0] || '';
+    product.images = displayImages;
+    product.image = displayImages[0] || '';
+    product.imageScope = displayImages.length ? (isBeltFamily ? 'family-verified' : 'sku-verified') : undefined;
+    product.hasCatalogueImage = displayImages.length > 0;
     product.galleryImages = matchedGallery;
     if (updatedVariants.length > 0) {
       product.prices = updatedVariants[0].prices || product.prices || { base: 0, retail: 0, wholesale: 0, dealer: 0 };
