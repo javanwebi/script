@@ -223,7 +223,9 @@ export async function syncOwnerCatalogCorrectionsToAdopted() {
         'select family_code from public.catalog_variants where code = any($1::text[]) ' +
         'union select family_code from public.catalog_gallery_images where url = any($2::text[]) ' +
         'union select family_code from public.catalog_variants where images ?| $2::text[] ' +
-        'union select code as family_code from public.catalog_families where images ?| $2::text[]',
+        'union select code as family_code from public.catalog_families where images ?| $2::text[] ' +
+        'union select source_family_code as family_code from public.catalog_direct_skus ' +
+        'where sku_code = any($1::text[]) or image_url = any($2::text[])',
         [selection.skuCodes, selection.imageUrls],
       );
       const targetSet = new Set(selection.familyCodes);
@@ -296,6 +298,18 @@ export async function syncOwnerCatalogCorrectionsToAdopted() {
         "), '[]'::jsonb) where not (v.code = any($2::text[])) and v.images ?| $1::text[]",
         [selection.imageUrls, selection.skuCodes],
       );
+      // A SKU promoted into a real family variant must not remain duplicated as
+      // a standalone direct SKU. Clear stale uses of these audited image files.
+      await client.query(
+        'update public.catalog_direct_skus set is_active = false, image_url = null, updated_at = now() ' +
+        'where sku_code = any($1::text[])',
+        [selection.skuCodes],
+      );
+      await client.query(
+        'update public.catalog_direct_skus set image_url = null, updated_at = now() ' +
+        'where image_url = any($1::text[])',
+        [selection.imageUrls],
+      );
       if (sourceFamilyCodes.length) {
         await client.query(
           "update public.catalog_families f set images = coalesce((" +
@@ -307,9 +321,10 @@ export async function syncOwnerCatalogCorrectionsToAdopted() {
         );
         const deactivated = await client.query(
           'update public.catalog_families f set is_active = false ' +
-          'where f.code = any($1::text[]) and not exists (' +
-          'select 1 from public.catalog_variants v where v.family_code = f.code and v.active = true' +
-          ') returning f.code',
+          'where f.code = any($1::text[]) ' +
+          'and not exists (select 1 from public.catalog_variants v where v.family_code = f.code and v.active = true) ' +
+          'and not exists (select 1 from public.catalog_direct_skus d where d.source_family_code = f.code and d.is_active = true) ' +
+          'returning f.code',
           [sourceFamilyCodes],
         );
         // No source family is deleted; only truly empty families are retired.
@@ -376,6 +391,15 @@ export async function syncOwnerCatalogCorrectionsToAdopted() {
       }
       if (imageResult.rows.some(row => row.url === selection.wrongImageUrl)) {
         throw new Error('OWNER_CATALOG_WRONG_IMAGE_695_STILL_ASSIGNED');
+      }
+      const staleDirectRows = await client.query(
+        'select sku_code from public.catalog_direct_skus ' +
+        'where is_active = true and sku_code = any($1::text[]) ' +
+        'union all select sku_code from public.catalog_direct_skus where image_url = any($2::text[])',
+        [selection.skuCodes, selection.imageUrls],
+      );
+      if (staleDirectRows.rows.length) {
+        throw new Error('OWNER_CATALOG_DIRECT_SKU_DUPLICATE_OR_STALE_IMAGE_REMAINS');
       }
 
       return {
