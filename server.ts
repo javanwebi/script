@@ -8,7 +8,7 @@ import {registerCatalogNavigationApi} from './server/catalogNavigationApi';
 import { registerCatalogReferenceApi } from './server/catalogReferenceApi';
 import {readPopdVisionCatalog} from './server/popdVisionCatalog';
 import {buildApprovedForzaVisionCatalog} from './src/services/approvedForzaVisionCatalog';
-import {filterApprovedForzaVisionCatalogItems} from './src/utils/forzaVisionAllowlist';
+import {filterApprovedForzaVisionCatalogItems,filterApprovedForzaVisionProducts} from './src/utils/forzaVisionAllowlist';
 import {registerAdminStaffApi} from './server/db/adminStaffApi';
 import {registerGuestQuoteWarehouseApi} from './server/db/guestQuoteWarehouseApi';
 import {registerAdminSecurityApi} from './server/db/adminSecurityApi';
@@ -897,8 +897,7 @@ function recognitionProducts() {
 function refreshRecognitionCatalog() {
   const products=recognitionProducts();
   CATALOG_ITEMS = recognitionCatalog(products,inventoryCodes);
-  const approved=buildApprovedForzaVisionCatalog(products,loadCatalogOverridesDb().updatedAt);
-  VISION_PRODUCTS=approved.products;
+  VISION_PRODUCTS=filterApprovedForzaVisionProducts(products);
   const approvedCodes=new Set(VISION_PRODUCTS.flatMap(product=>(product.variants || []).map(variant=>variant.code)));
   VISION_CATALOG_ITEMS=filterApprovedForzaVisionCatalogItems(
     recognitionCatalog(VISION_PRODUCTS,approvedCodes)
@@ -1869,6 +1868,12 @@ interface VisualMatch {
   subcategory: string;
   cataloguePage: number;
   image: string;
+  imageScope?: string;
+  size?: string;
+  model?: string;
+  variantSize?: string;
+  accountingCode?: string;
+  vitrinCode?: string;
   similarityScore: number;
   matchReason: string;
   specs: { key: string; value: string }[];
