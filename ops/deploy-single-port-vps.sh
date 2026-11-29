@@ -890,16 +890,20 @@ if [[ -f "$APP/.local-vision-enabled" ]]; then
  # embeds only rows whose stored signature differs; completed batches survive
  # failed releases in PostgreSQL and are not rebuilt.
  LIVE_VISION_STATUS="$(docker exec "$OLD" node --import tsx --input-type=module -e '
-   const gate=await import("./server/siteAccessGate.ts").catch(e=>{if(e.code==="ERR_MODULE_NOT_FOUND")return {};throw e});
-   const proof=gate.createSiteAccessDeploymentProbe?.();
-   fetch("http://127.0.0.1:3000/api/ai/local-vision-status",{headers:proof?{"x-sanat-deploy-probe":proof}:{},signal:AbortSignal.timeout(8000)})
-    .then(async r=>{if(!r.ok)throw new Error("LIVE_VISION_STATUS_HTTP_"+r.status);console.log(JSON.stringify(await r.json()))})
-    .catch(e=>{console.error(e.message);process.exit(1)})')"
+   // Read only the encoder profile from the old process configuration. Do not
+   // call its status route: that route rebuilds the catalogue and can fail on
+   // the very legacy catalogue schema this release is intended to repair.
+   import {loadLocalVisionConfig} from "./server/localVisionConfig.ts";
+   import {localVisionProfile} from "./src/services/localVision.ts";
+   if(!loadLocalVisionConfig(process.cwd()))throw new Error("LIVE_LOCAL_VISION_CONFIG_NOT_ENABLED");
+   const profile=localVisionProfile();
+   console.log(JSON.stringify({enabled:true,model:profile.model,pipeline:profile.pipeline}));
+ ')"
  printf '%s\n' "$LIVE_VISION_STATUS" | node -e '
   let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{
    const d=JSON.parse(s);
    if(!d.enabled || !d.model || !d.pipeline)throw new Error("LIVE_VISION_CONFIG_INVALID");
-   console.log("LIVE_INDEX",d.indexed,"/",d.total,"ready="+d.ready,"model="+d.model);
+   console.log("LIVE_VISION_CONFIG","model="+d.model,"pipeline="+d.pipeline);
   });'
  VISION_INDEX_READY=0
  for attempt in $(seq 1 360); do
