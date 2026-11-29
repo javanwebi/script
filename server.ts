@@ -4424,7 +4424,7 @@ ${prompt || 'شناسایی و مشخصات کامل قطعه صنعتی'}
   while(partObservationCache.size>128)partObservationCache.delete(partObservationCache.keys().next().value!);
   if(body.observationOnly===true){
     // Prepare retrieval while the customer measures the part; a changed admin catalogue produces a new cache key.
-    void retrievePartPhotos(observationKey,uploaded.buffer,buildCatalogImageCorpus(recognitionProducts(),loadCatalogOverridesDb().updatedAt),publishImage);
+    void retrievePartPhotos(observationKey,uploaded.buffer,buildApprovedForzaVisionCatalog(recognitionProducts(),loadCatalogOverridesDb().updatedAt).images,publishImage);
     return {success:true,isAiGenerated:true,stage:'quick',observationOnly:true,requiredMeasurements:fields,
     summary:{whatYouSee:analysis,visualAnalysis:analysis,detectedPartType:raw.part_family_farsi || raw.detected_part_type,detectedProfile:'برای تطبیق کد، مشخصات قطعه را وارد کنید.',confidence:0,unknownParameters:raw.unknown_parameters,readableMarkings:raw.readable_markings},
     matchedProducts:[],similarCandidates:[],technicalAdvice:'مقادیر نامعلوم را حدس نزنید؛ مشخص نیست را انتخاب کنید.',};}
@@ -4447,7 +4447,9 @@ ${prompt || 'شناسایی و مشخصات کامل قطعه صنعتی'}
 
 
   prompt += "\nمشخصات اندازه‌گیری‌شده مشتری (داده): "+measurementText(fields,body.measurements);
-  const corpus=buildCatalogImageCorpus(recognitionProducts(),loadCatalogOverridesDb().updatedAt);
+  const visionCatalog=await currentVisionCatalog();
+  const visionProducts=visionCatalog.products;
+  const corpus=visionCatalog.images;
   await catalogVisualIndex.load();
   let comparisonCorpus=corpus;
   let retrievalMode='exhaustive';
@@ -4459,11 +4461,11 @@ ${prompt || 'شناسایی و مشخصات کامل قطعه صنعتی'}
   const queryClassification=classifyQuery(raw,prompt);
   const queryWeights=weightedRecognitionTokens(raw,prompt);
   const declaredDimensions=parseDeclaredDimensions(prompt);
-  const technicalRanking=CATALOG_ITEMS.map(item=>({item,technical:scoreCatalogTechnicalMatch(item,raw,prompt,queryWeights,declaredDimensions,queryClassification,classifyCatalogItem(item))}))
+  const technicalRanking=VISION_CATALOG_ITEMS.map(item=>({item,technical:scoreCatalogTechnicalMatch(item,raw,prompt,queryWeights,declaredDimensions,queryClassification,classifyCatalogItem(item))}))
     .filter(hit=>hit.technical.score>0).sort((a,b)=>b.technical.score-a.technical.score);
   const technicalByCode=new Map(technicalRanking.map(hit=>[hit.item.code,hit.technical]));
   const technicalFamilies=new Set(technicalRanking.slice(0,20).map(hit=>hit.item.familyCode));
-  const context=catalogRecognitionContext(recognitionProducts(),raw);
+  const context=catalogRecognitionContext(visionProducts,raw);
   if(retrievalMode==='indexed')comparisonCorpus=[...new Map([...comparisonCorpus,...context.supplement(corpus),...corpus.filter(row=>row.bindings.some(binding=>technicalFamilies.has(binding.familyCode))).slice(0,24)].map(row=>[row.id,row])).values()];
   warmCatalogVisualIndex(corpus,publishImage);
   let imageScan:Awaited<ReturnType<typeof scanEveryCatalogImage>>={matches:[],coverage:{total:corpus.length,compared:0,failed:0,complete:false,providerAvailable:false,failedImageIds:[]}};
@@ -4480,7 +4482,7 @@ ${prompt || 'شناسایی و مشخصات کامل قطعه صنعتی'}
         return (await generateWithModelCascade(direct,[{role:'user',parts}],{responseMimeType:'application/json',responseSchema:schema},'Full catalogue image scan',GEMINI_MODELS,45000)).text;
       }});
   }
-  const registeredFamilies=new Map(recognitionProducts().map(product=>[product.code,product.name]));
+  const registeredFamilies=new Map(visionProducts.map(product=>[product.code,product.name]));
   imageScan.matches=imageScan.matches.map(photo=>{
     const bindings=photo.bindings.filter(binding=>partFamilyCompatible(registeredFamilies.get(binding.familyCode) || '',raw));
     const conflicting=bindings.length!==photo.bindings.length;
@@ -4494,7 +4496,7 @@ ${prompt || 'شناسایی و مشخصات کامل قطعه صنعتی'}
   const dimensionProofCodes=new Set<string>();
   for(const photo of imageScan.matches){
     const families=new Set(photo.bindings.map(binding=>binding.familyCode));
-    for(const item of CATALOG_ITEMS.filter(item=>!!item.familyCode && families.has(item.familyCode))){
+    for(const item of VISION_CATALOG_ITEMS.filter(item=>!!item.familyCode && families.has(item.familyCode))){
       const technical=technicalByCode.get(item.code);
       const dimensions=partDimensionMatch(item.specs || [],fields,body.measurements);
       if(dimensions.complete && photo.relation==='very_similar')dimensionProofCodes.add(item.code);
@@ -4513,8 +4515,8 @@ ${prompt || 'شناسایی و مشخصات کامل قطعه صنعتی'}
   // Never reintroduce unverified hash/text suggestions when the image scan fails.
   searchResults.matchedProducts=[];
   searchResults.similarCandidates=scannedSkuMatches;
-  let exactMatches = canonicalizeCatalogMatchList(searchResults.matchedProducts || []);
-  let similarCandidates = canonicalizeCatalogMatchList(searchResults.similarCandidates || [])
+  let exactMatches = canonicalizeCatalogMatchList(searchResults.matchedProducts || [],VISION_CATALOG_ITEMS);
+  let similarCandidates = canonicalizeCatalogMatchList(searchResults.similarCandidates || [],VISION_CATALOG_ITEMS)
     .filter((candidate) => !exactMatches.some((exact) => exact.code === candidate.code));
 
   const isIdenticalFile = Boolean(
@@ -4560,8 +4562,8 @@ ${prompt || 'شناسایی و مشخصات کامل قطعه صنعتی'}
       }
     : {
         status: 'custom_order_available',
-        statusFarsiTitle: 'هیچ قطعه‌ای با شکل و شمایل مشابه در کاتالوگ فعلی یافت نشد — ساخت سفارشی در کارگاه اطلس',
-        statusFarsiMessage: 'بررسی تصاویر کاتالوگ نشان داد که قطعه‌ای با این فرم و ساختار در کاتالوگ موجود نیست؛ کارگاه تخصصی صنعت پیش توانایی ساخت دقیق همین قطعه را دارد.',
+        statusFarsiTitle: 'در تصاویر تأییدشده فعلی تطبیق پیدا نشد',
+        statusFarsiMessage: 'فعلاً فقط تصاویر مهندسی‌تأییدشده کفی کامل یاتاقان و ریل راهنما زیر تسمه c بررسی می‌شوند. این نتیجه به معنی نبود قطعه در کل کاتالوگ نیست؛ سایر تصاویر تا تکمیل اطلاعات مهندسی در شناسایی تصویری غیرفعال‌اند.',
       };
 
   return publicCatalog(finalizeRecognition({
@@ -4593,8 +4595,10 @@ ${prompt || 'شناسایی و مشخصات کامل قطعه صنعتی'}
     catalogImageMatches:imageScan.matches.map(photo=>({...photo,image:photo.image.startsWith('data:') ? `${visionImagePublicOrigin(req)}/api/ai/catalog-images/${encodeURIComponent(photo.imageId)}` : photo.image})),
     scanCoverage:imageScan.coverage,
     retrieval:{mode:retrievalMode,...catalogVisualIndex.coverage(corpus),verifiedPool:comparisonCorpus.length},
-    catalogSearchWarning:imageScan.coverage.complete ? undefined : 'بررسی تمام تصاویر کامل نشده است؛ این نتیجه، تأیید بررسی همهٔ کاتالوگ نیست.',
-  }, CATALOG_ITEMS as ReturnType<typeof recognitionCatalog>, raw, aiAvailable,dimensionProofCodes));
+    catalogSearchWarning:imageScan.coverage.complete
+       ? 'دامنه شناسایی تصویری فعلاً به دو تصویر تأییدشده 236 و 276 محدود است؛ سایر تصاویر تا تکمیل بررسی مهندسی غیرفعال‌اند.'
+       : 'بررسی تصاویر تأییدشده کامل نشده است؛ این نتیجه تأیید بررسی همه تصاویر مجاز نیست.',
+  }, VISION_CATALOG_ITEMS as ReturnType<typeof recognitionCatalog>, raw, aiAvailable,dimensionProofCodes));
 }
 
 async function saveBase64CustomerImageForWorker(
@@ -4814,7 +4818,8 @@ app.post('/api/ai/analyze-part', async (req, res) => {
         const customerUrl='device-local://temporary-processing';
         if(!databaseEnabled())throw new Error('Catalog database unavailable');
         refreshRecognitionCatalog();
-        const images=buildCatalogImageCorpus(recognitionProducts(),loadCatalogOverridesDb().updatedAt);
+        const approvedCatalog=await currentVisionCatalog();
+         const images=approvedCatalog.images;
         const apiKey=getGeminiKey();
         if(!apiKey)throw new Error('Vision API key not configured');
         progress({stage:'preparing',total:images.length,compared:0,failed:0});
@@ -4825,7 +4830,7 @@ app.post('/api/ai/analyze-part', async (req, res) => {
           catalogImageOrigin:visionImagePublicOrigin(req),images,
           loadCatalogImage:async image=>getCatalogImageBuffer(image.url,image.revision),
           onProgress:state=>progress({stage:state.stage,total:state.total,compared:state.compared,failed:state.failed}),
-          products:CATALOG_ITEMS.map(item=>({code:item.code,name:item.name,familyCode:item.familyCode,specs:item.specs,image:item.image})),
+          products:VISION_CATALOG_ITEMS.map(item=>({code:item.code,name:item.name,familyCode:item.familyCode,specs:item.specs,image:item.image})),
           maxModelCalls:Number(process.env.FORZA_VISION_AGENT_MAX_CALLS||5),deadlineMs:55000
         });
         progress({stage:'complete',total:images.length,compared:result.inspectedImages,failed:0});
@@ -4840,7 +4845,7 @@ app.post('/api/ai/analyze-part', async (req, res) => {
         for(const match of result.matches){
           const row=imagesById.get(match.imageId);
           const code=match.code;if(!code||codes.has(code)||!row?.bindings.some(binding=>binding.code===code && binding.verified))continue;
-          const item=CATALOG_ITEMS.find(product=>product.code===code);
+          const item=VISION_CATALOG_ITEMS.find(product=>product.code===code);
           if(!item)continue;codes.add(code);
           similarCandidates.push({code:item.code,name:item.name,image:row.url,matchedImageId:row.id,
             similarityScore:match.relation==='similar'?80:60,matchReason:match.reason,
