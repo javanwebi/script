@@ -134,6 +134,7 @@ export function applyPillowBlockFamilyOverride(engineered, e869, override) {
   }
 
   const skuCode = String(override.skuCodeToMove || '').trim();
+  const vitrinCode = String(override.vitrinCode || override.skuVitrinCodes?.[skuCode] || '1056').trim();
   const sourceVariant = source.variants?.find(variant => String(variant.code) === skuCode);
   if (sourceVariant && !target.variants?.some(variant => String(variant.code) === skuCode)) {
     const movedVariant = {
@@ -141,6 +142,8 @@ export function applyPillowBlockFamilyOverride(engineered, e869, override) {
       name: override.skuNames?.[skuCode] || sourceVariant.name,
       size: override.dimensions?.[skuCode] || sourceVariant.size,
       model: override.profile || sourceVariant.model,
+      accountingCode: String(sourceVariant.code),
+      vitrinCode: String(override.skuVitrinCodes?.[skuCode] || vitrinCode),
       active: true,
       images: [],
     };
@@ -151,11 +154,20 @@ export function applyPillowBlockFamilyOverride(engineered, e869, override) {
   }
   target.variants.sort((left, right) => Number(left.code) - Number(right.code));
   for (const variant of target.variants) {
-    if (override.skuNames?.[variant.code]) variant.name = override.skuNames[variant.code];
-    if (override.dimensions?.[variant.code]) variant.size = override.dimensions[variant.code];
-    if (String(variant.code) === skuCode) variant.images = [];
+    const variantCode = String(variant.code);
+    const requestedName = String(override.skuNames?.[variantCode] || variant.name || '');
+    variant.name = variantCode === skuCode
+      ? requestedName
+      : requestedName.replace(/\s*(?:[—–-]\s*)?1056(?:\/1)?\s*$/i, '');
+    if (override.dimensions?.[variantCode]) variant.size = override.dimensions[variantCode];
+    variant.accountingCode = String(variant.code);
+    const skuVitrinCode = String(
+      override.skuVitrinCodes?.[variantCode] || (variantCode === skuCode ? vitrinCode : ''),
+    ).trim();
+    if (skuVitrinCode) variant.vitrinCode = skuVitrinCode;
+    else delete variant.vitrinCode;
+    if (variantCode === skuCode) variant.images = [];
   }
-
   const familyImage = override.familyImageToAssign;
   const familyImageUrl = String(familyImage?.url || '');
   const familyImageToRemove = String(override.familyImageToRemove || '');
