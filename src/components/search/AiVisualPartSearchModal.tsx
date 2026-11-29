@@ -289,7 +289,7 @@ export const AiVisualPartSearchModal: React.FC<Props> = ({
   const [analysisResult, setAnalysisResult] =
     useState<AiPartAnalysisResult | null>((initialVisionSnapshot?.analysisResult as AiPartAnalysisResult | null) || null);
   const [selectedProductId,setSelectedProductId]=useState<string | undefined>(initialVisionSnapshot?.selectedProductId);
-  const [mobileSheetLevel, setMobileSheetLevel] = useState<MobileSheetLevel>('half');
+  const [mobileSheetLevel, setMobileSheetLevel] = useState<MobileSheetLevel>(initialVisionSnapshot?.mobileSheetLevel || 'half');
   React.useEffect(()=>{
     if (restoringVisionSessionRef.current) {
       if (selectedImage || !initialVisionSnapshot?.localImageId) {
