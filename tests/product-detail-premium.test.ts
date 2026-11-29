@@ -61,10 +61,13 @@ test('every POPD SKU has separate cart and guest-proforma actions, including inq
 test('selected owner SKU identity and specifications are passed to FORZA and quote submission', () => {
   assert.match(popdPage, /productCode: activeSkuCode/);
   assert.match(popdPage, /productName: displayTitle/);
-  assert.match(popdPage, /productSize: String\(selectedVariant\?\.size/);
+  assert.match(popdPage, /selectedVariantLabel = selectedVariant/);
+  assert.match(popdPage, /\[selectedVariant\.size, selectedVariant\.model\]/);
+  assert.match(popdPage, /productSize: selectedVariantLabel/);
   assert.match(popdPage, /productAccountingCode: String\(selectedVariant\?\.accountingCode/);
   assert.match(popdPage, /productVitrinCode: String\(selectedVariant\?\.vitrinCode/);
-  assert.match(popdPage, /variantSize: selectedVariant\?\.size/);
+  assert.match(popdPage, /variantSize: selectedVariantLabel/);
+  assert.match(popdPage, /سایز و مدل انتخابی:/);
   assert.match(popdPage, /code: activeSkuCode \|\| product\.code/);
 });
 
