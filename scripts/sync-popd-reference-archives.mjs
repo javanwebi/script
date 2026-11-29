@@ -156,226 +156,201 @@ export function applyPillowBlockFamilyOverride(engineered, e869, override) {
   if (Number(override?.schemaVersion) !== 1) throw new Error('POPD_PILLOW_OVERRIDE_SCHEMA_INVALID');
   const previousFamilyCode = String(override.previousTargetFamilyCode || '').trim();
   const targetFamilyCode = String(override.targetFamilyCode || '').trim();
-  const target = engineered.products?.find(product =>
-    product.code === previousFamilyCode || product.code === targetFamilyCode
-  );
-  const source = engineered.products?.find(product => product.code === override.sourceFamilyCode);
-  if (!target || !source || !targetFamilyCode) throw new Error('POPD_PILLOW_OVERRIDE_FAMILY_NOT_FOUND');
-  if (target.code !== targetFamilyCode && engineered.products.some(product => product.code === targetFamilyCode)) {
+  const sourceFamilyCode = String(override.sourceFamilyCode || '').trim();
+  const previousTarget = engineered.products?.find(product => product.code === previousFamilyCode);
+  const source = engineered.products?.find(product => product.code === sourceFamilyCode);
+  if (!previousTarget || !source || !targetFamilyCode) throw new Error('POPD_PILLOW_OVERRIDE_FAMILY_NOT_FOUND');
+  if (engineered.products.some(product => product.code === targetFamilyCode)) {
     throw new Error('POPD_PILLOW_OVERRIDE_TARGET_CODE_ALREADY_EXISTS');
   }
 
-  const skuCode = String(override.skuCodeToMove || '').trim();
-  const vitrinCode = String(override.vitrinCode || override.skuVitrinCodes?.[skuCode] || '1056').trim();
-  const sourceVariant = source.variants?.find(variant => String(variant.code) === skuCode);
-  if (sourceVariant && !target.variants?.some(variant => String(variant.code) === skuCode)) {
-    const movedVariant = {
-      ...sourceVariant,
-      name: override.newFamilyName,
-      size: override.dimensions?.[skuCode] || sourceVariant.size,
-      model: override.profile || sourceVariant.model,
-      accountingCode: String(sourceVariant.code),
-      vitrinCode: String(override.skuVitrinCodes?.[skuCode] || vitrinCode),
-      active: true,
-      images: [],
-    };
-    target.variants.push(movedVariant);
-    source.variants = source.variants.filter(variant => String(variant.code) !== skuCode);
-  } else if (!target.variants?.some(variant => String(variant.code) === skuCode)) {
-    throw new Error('POPD_PILLOW_OVERRIDE_SKU_OWNERSHIP_INVALID');
-  }
-  target.variants.sort((left, right) => Number(left.code) - Number(right.code));
-  for (const variant of target.variants) {
-    const variantCode = String(variant.code);
-    variant.name = String(override.newFamilyName || variant.name || '').trim();
-    if (override.dimensions?.[variantCode]) {
-      variant.size = String(override.dimensions[variantCode]).replace(/\*/g, '×');
-    }
-    variant.accountingCode = String(variant.code);
-    const pillowModel = ({ '10042': 'تلاویز', '37180': 'تلویز', '40078': 'تلاویز' })[variantCode];
-    if (pillowModel) {
-      variant.model = pillowModel;
-      const existingSpecs = Array.isArray(variant.technicalSpecs) ? variant.technicalSpecs : [];
-      variant.technicalSpecs = [
-        ...existingSpecs.filter(spec => String(spec?.key || '') !== 'مدل'),
-        { key: 'مدل', value: pillowModel },
-      ];
-    }
-    const skuVitrinCode = String(
-      override.skuVitrinCodes?.[variantCode] || (variantCode === skuCode ? vitrinCode : ''),
-    ).trim();
-    if (skuVitrinCode) variant.vitrinCode = skuVitrinCode;
-    else delete variant.vitrinCode;
-    const skuVitrinCodeAliases = variantCode === skuCode
-      ? (override.skuVitrinCodeAliases?.[variantCode] || [`${vitrinCode}/1`])
-        .map(code => String(code || '').trim()).filter(Boolean)
-      : [];
-    if (skuVitrinCodeAliases.length) variant.vitrinCodeAliases = skuVitrinCodeAliases;
-    else delete variant.vitrinCodeAliases;
-    if (variantCode === skuCode) variant.images = [];
-  }
   const familyImage = override.familyImageToAssign;
   const familyImageUrl = String(familyImage?.url || '');
-  const pillowSkuVariant = target.variants.find(variant => String(variant.code) === skuCode);
-  if (pillowSkuVariant && familyImageUrl) pillowSkuVariant.images = [familyImageUrl];
   const familyImageToRemove = String(override.familyImageToRemove || '');
-  if (!familyImageUrl || !familyImageToRemove || !target.galleryImages?.some(image =>
-    image.scope === 'family' && image.url === familyImageToRemove && image.identityVerified === true
-  )) {
+  if (!familyImageUrl || !familyImageToRemove ||
+      !(previousTarget.galleryImages || []).some(image =>
+        image.scope === 'family' && image.url === familyImageToRemove && image.identityVerified === true
+      )) {
     throw new Error('POPD_PILLOW_OVERRIDE_FAMILY_IMAGE_NOT_FOUND');
   }
+
+  const selectedCodes = ['10042', '37180', '40078'];
+  const selectedVariants = [];
+  for (const code of selectedCodes) {
+    let owner = null;
+    for (const product of engineered.products) {
+      const variant = (product.variants || []).find(item => String(item.code) === code);
+      if (variant) {
+        owner = { product, variant };
+        break;
+      }
+    }
+    if (!owner) throw new Error('POPD_PILLOW_OVERRIDE_SKU_NOT_FOUND_' + code);
+    const variant = structuredClone(owner.variant);
+    owner.product.variants = owner.product.variants.filter(item => String(item.code) !== code);
+    variant.name = String(override.newFamilyName || 'کفی کامل یاتاقان');
+    variant.size = String(override.dimensions?.[code] || variant.size || '').replace(/\*/g, '×');
+    const pillowModel = ({ '10042': 'تلاویز', '37180': 'تلویز', '40078': 'تلاویز' })[code];
+    variant.model = pillowModel;
+    variant.accountingCode = code;
+    if (code === '10042') variant.vitrinCode = String(override.vitrinCode || '1056');
+    else delete variant.vitrinCode;
+    delete variant.vitrinCodeAliases;
+    variant.images = [];
+    const existingSpecs = Array.isArray(variant.technicalSpecs) ? variant.technicalSpecs : [];
+    variant.technicalSpecs = [
+      ...existingSpecs.filter(spec => !['مدل', 'ابعاد'].includes(String(spec?.key || ''))),
+      { key: 'مدل', value: pillowModel },
+      { key: 'ابعاد', value: variant.size + ' میلی‌متر' },
+    ];
+    selectedVariants.push(variant);
+  }
+
+  const target = structuredClone(previousTarget);
   target.code = targetFamilyCode;
-  target.name = override.newFamilyName;
-  target.subcategory = override.leafName || target.subcategory;
-  target.submenu = override.submenuName || target.submenu;
-  target.description = 'کفی کامل یاتاقان برای مجموعه‌های یاتاقان صنعتی؛ گزینه‌های ابعادی 10×16، 12×12 و 10×10 با مشخصات فنی مستقل. تصویر مرجع خانواده: 236.';
+  target.name = String(override.newFamilyName);
+  target.categorySlug = String(override.categorySlug || previousTarget.categorySlug || '');
+  target.subcategory = String(override.leafName || previousTarget.subcategory || '');
+  target.submenu = String(override.submenuName || previousTarget.submenu || '');
+  target.description = 'کفی کامل یاتاقان؛ سه اندازه قابل انتخاب 10×16، 12×12 و 10×10 با مشخصات مستقل هر SKU.';
+  target.variants = selectedVariants.sort((left, right) => Number(left.code) - Number(right.code));
   target.hasCatalogueImage = true;
   target.images = [familyImageUrl];
   target.image = familyImageUrl;
-  target.imageScope = 'sku-verified';
+  target.imageScope = 'family-example';
   target.galleryImages = [{
-    id: familyImage.id,
+    id: String(familyImage.id || 'owner-family-pillow-block-e236'),
     url: familyImageUrl,
-    fileName: familyImage.fileName,
-    scope: 'variant',
+    fileName: String(familyImage.fileName || 'e(236).png'),
+    scope: 'family',
     identityVerified: true,
-    variantCode: skuCode,
-    title: familyImage.title,
+    title: String(familyImage.title || 'کفی کامل یاتاقان — تصویر مرجع خانواده'),
     order: Number(familyImage.order || 0),
     familyCode: targetFamilyCode,
   }];
-  const familyTags = (Array.isArray(target.tags) ? target.tags : [])
-    .filter(tag => !/1056|کد ویترین|کد حسابداری/i.test(String(tag)));
   target.tags = [...new Set([
-    ...familyTags,
-    override.newFamilyName,
+    ...(Array.isArray(target.tags) ? target.tags : []).filter(tag =>
+      !/1056|کد ویترین|کد حسابداری/i.test(String(tag))
+    ),
+    String(override.newFamilyName),
     'کفی یاتاقان',
     'کفی یاتاقان صنعتی',
     'یاتاقان و متعلقات',
-    'انواع یاتاقان',
-  ].filter(Boolean))];
-  const productKind = target.technicalSpecs?.find(spec => spec.key === 'نوع محصول' || spec.key === 'نوع فنی محصول');
-  if (productKind) productKind.value = 'کفی یاتاقان صنعتی';
-  target.technicalSpecs = (Array.isArray(target.technicalSpecs) ? target.technicalSpecs : [])
-    .filter(spec => !/کد ویترین|کد حسابداری/i.test(String(spec.key || '')));
-  for (const [key, value] of [
-    ['نام محصول تأییدشده', override.newFamilyName],
-    ['تصویر مرجع', '236'],
-  ]) {
-    const existing = target.technicalSpecs.find(spec => spec.key === key);
-    if (existing) existing.value = value;
-    else target.technicalSpecs.push({ key, value });
-  }
+  ])];
+  target.technicalSpecs = [
+    { key: 'نام محصول تأییدشده', value: String(override.newFamilyName) },
+    { key: 'ابعاد قابل انتخاب', value: '10×16، 12×12، 10×10 میلی‌متر' },
+    { key: 'تصویر مرجع', value: '236' },
+  ];
   target.resolvedAssignment = {
     ...(target.resolvedAssignment || {}),
-    submenuName: override.submenuName || 'انواع یاتاقان',
-    leafName: override.leafName || 'یاتاقان و انواع محافظ یاتاقان',
+    categorySlug: target.categorySlug,
+    submenuName: target.submenu || 'انواع یاتاقان',
+    leafName: target.subcategory || 'یاتاقان و انواع محافظ یاتاقان',
+    method: 'owner-confirmed-catalog-correction',
   };
-  target.legacyFamilyCodes = [...new Set([...(target.legacyFamilyCodes || []), 'FAM-10042'])];
+  target.legacyFamilyCodes = [...new Set([
+    ...(previousTarget.legacyFamilyCodes || []).filter(code => String(code) !== 'FAM-10042'),
+    'FAM-10042',
+  ])];
 
-  source.galleryImages = (source.galleryImages || []).filter(image => String(image.variantCode || '') !== skuCode);
-  source.images = [];
-  source.image = '';
-  source.hasCatalogueImage = false;
-  source.imageScope = 'sku-verified';
+  previousTarget.variants = (previousTarget.variants || []).filter(variant =>
+    !selectedCodes.includes(String(variant.code))
+  );
+  previousTarget.galleryImages = (previousTarget.galleryImages || []).filter(image =>
+    image.url !== familyImageToRemove
+  );
+  previousTarget.images = (previousTarget.images || []).filter(url => url !== familyImageToRemove);
+  previousTarget.image = previousTarget.images[0] || '';
+  previousTarget.hasCatalogueImage = previousTarget.images.length > 0;
+  previousTarget.legacyFamilyCodes = (previousTarget.legacyFamilyCodes || []).filter(code =>
+    String(code) !== 'FAM-10042'
+  );
+  source.galleryImages = (source.galleryImages || []).filter(image =>
+    String(image.variantCode || '') !== '10042'
+  );
+  source.images = (source.images || []).filter(url =>
+    String(url) !== String(override.unassignImage?.url || '')
+  );
+  source.image = source.images[0] || '';
+  source.hasCatalogueImage = source.images.length > 0;
   source.description = String(source.description || '').replace(
     /شامل \d+ کد فنی/,
-    `شامل ${source.variants.filter(variant => variant.active !== false).length} کد فنی`,
+    'شامل ' + source.variants.filter(variant => variant.active !== false).length + ' کد فنی',
   );
+  engineered.products.push(target);
 
-  for (const entry of engineered.aliases || []) {
-    if (Array.isArray(entry) && entry[1]?.newFamilyCode === previousFamilyCode) {
-      entry[1].newFamilyCode = targetFamilyCode;
-    }
+  for (const code of selectedCodes) {
+    const alias = engineered.aliases?.find(entry =>
+      Array.isArray(entry) && String(entry[0] || '').trim() === code
+    );
+    if (alias) alias[1] = { ...(alias[1] || {}), newFamilyCode: targetFamilyCode };
   }
-  const alias = engineered.aliases?.find(entry =>
-    Array.isArray(entry) && String(entry[0]).toLowerCase() === skuCode.toLowerCase()
+  const familyAlias = engineered.aliases?.find(entry =>
+    Array.isArray(entry) && String(entry[0] || '').trim() === 'FAM-10042'
   );
-  if (!alias) throw new Error('POPD_PILLOW_OVERRIDE_SKU_ALIAS_NOT_FOUND');
-  alias[1] = { ...(alias[1] || {}), newFamilyCode: targetFamilyCode };
+  if (familyAlias) familyAlias[1] = { ...(familyAlias[1] || {}), newFamilyCode: targetFamilyCode };
 
   const assignments = Array.isArray(e869.assignments) ? e869.assignments : [];
-  const skuImage = assignments.find(assignment =>
-    String(assignment.skuCode || '') === skuCode &&
-    String(assignment.url || '') === String(override.unassignImage?.url || '')
-  );
   const familyImageAssignment = assignments.find(assignment =>
-    String(assignment.skuCode || '') === String(familyImage.currentSkuCode || '') &&
     String(assignment.url || '') === familyImageUrl
   );
-  if (!skuImage || !familyImageAssignment) {
+  const wrongImageAssignment = assignments.find(assignment =>
+    String(assignment.url || '') === String(override.unassignImage?.url || '')
+  );
+  if (!familyImageAssignment || !wrongImageAssignment) {
     throw new Error('POPD_PILLOW_OVERRIDE_E869_IMAGE_ASSIGNMENT_NOT_FOUND');
   }
-
-  skuImage.targetKind = 'unassigned';
-  skuImage.skuCode = null;
-  skuImage.skuName = null;
-  skuImage.familyCode = null;
-  skuImage.familyName = null;
-  skuImage.categorySlug = null;
-  skuImage.score = 0;
-  skuImage.matchReasons = ['identityMismatch:visual-product-type'];
-  skuImage.noteFa = 'تصویر با کفی کامل یاتاقان تطابق بصری ندارد؛ تا دریافت تصویر دقیق بدون انتساب نگه داشته شود.';
-
   const previousImageOwner = String(familyImageAssignment.skuCode || '');
-  if (previousImageOwner && previousImageOwner !== skuCode) {
+  if (previousImageOwner) {
     for (const product of engineered.products) {
       for (const variant of product.variants || []) {
         if (String(variant.code) === previousImageOwner) {
           variant.images = (variant.images || []).filter(url => String(url) !== familyImageUrl);
         }
       }
-      product.galleryImages = (product.galleryImages || []).filter(image => String(image.url) !== familyImageUrl);
+      product.galleryImages = (product.galleryImages || []).filter(image =>
+        String(image.url) !== familyImageUrl
+      );
     }
   }
-  familyImageAssignment.targetKind = 'variant';
-  familyImageAssignment.skuCode = skuCode;
-  familyImageAssignment.skuName = override.newFamilyName;
-  familyImageAssignment.familyCode = targetFamilyCode;
-  familyImageAssignment.familyName = override.newFamilyName;
-  familyImageAssignment.categorySlug = override.categorySlug;
-  familyImageAssignment.scope = 'variant';
-  familyImageAssignment.identityVerified = true;
-  familyImageAssignment.score = 1;
-  familyImageAssignment.matchReasons = ['owner-confirmed-sku-image'];
-  familyImageAssignment.partClass = familyImage.partClass || 'pillow_block_base_plate';
-  familyImageAssignment.titleFa = familyImage.title;
-  familyImageAssignment.titleEn = familyImage.titleEn;
-  familyImageAssignment.noteFa = 'تصویر اختصاصی SKU کفی کامل یاتاقان طبق تأیید مالک در 2026-11-29.';
-  familyImageAssignment.googleRef = 'Owner-confirmed SKU image for pillow-block base plate';
+  clearE869Assignment(familyImageAssignment, 'pillow-block-family-image-owner-corrected');
+  Object.assign(familyImageAssignment, {
+    targetKind: 'family',
+    skuCode: null,
+    skuName: null,
+    familyCode: targetFamilyCode,
+    familyName: String(override.newFamilyName),
+    categorySlug: String(override.categorySlug),
+    scope: 'family',
+    identityVerified: true,
+    score: 1,
+    matchReasons: ['owner-confirmed-family-image'],
+    partClass: String(familyImage.partClass || 'pillow_block_base_plate'),
+    titleFa: String(familyImage.title || 'کفی کامل یاتاقان'),
+    titleEn: String(familyImage.titleEn || 'Pillow block base plate family reference'),
+    noteFa: 'تصویر مرجع خانواده طبق تأیید مالک در 2026-11-29.',
+    googleRef: 'Owner-confirmed family image for pillow-block base plate',
+  });
+  clearE869Assignment(wrongImageAssignment, 'wrong-visual-product-type');
+  wrongImageAssignment.noteFa = 'تصویر 695 متعلق به حفاظ یاتاقان است و برای کفی کامل یاتاقان استفاده نمی‌شود.';
 
-  const skuAssignments = assignments.filter(assignment => assignment.targetKind === 'variant');
-  const familyAssignments = assignments.filter(assignment => assignment.targetKind === 'family');
-  const unassignedAssignments = assignments.filter(assignment => assignment.targetKind === 'unassigned');
-  const countBy = key => Object.fromEntries(
-    [...assignments.reduce((counts, assignment) => {
-      const value = String(assignment[key] || '').trim();
-      if (value) counts.set(value, (counts.get(value) || 0) + 1);
-      return counts;
-    }, new Map())].sort((left, right) => left[0].localeCompare(right[0])),
-  );
-  e869.linkedImages = skuAssignments.length + familyAssignments.length;
-  e869.uniqueSkusLinked = new Set(skuAssignments.map(assignment => String(assignment.skuCode))).size;
-  e869.variantSkusLinked = e869.uniqueSkusLinked;
-  e869.familyImagesLinked = familyAssignments.length;
-  e869.unassignedImages = unassignedAssignments.length;
-  e869.directSkusLinked = 0;
-  e869.uniqueFamiliesTouched = new Set(assignments.map(assignment => String(assignment.familyCode || '')).filter(Boolean)).size;
-  e869.byCategorySlug = countBy('categorySlug');
-  e869.byPartClass = countBy('partClass');
-
+  engineered.ownerCorrectionsVersion = 1;
+  engineered.stats = engineered.stats || {};
+  engineered.stats.ownerAddedFamilies = engineered.products.length - 492;
+  engineered.stats.ownerAddedSkus = Number(engineered.stats.ownerAddedSkus || 0);
+  engineered.stats.validSkus = 10308 + engineered.stats.ownerAddedSkus;
+  refreshE869Counts(e869);
   return {
-    movedSkuCode: skuCode,
+    movedSkuCodes: selectedCodes,
     targetFamilyCode,
     targetFamilyVariantCount: target.variants.length,
     familyImageUrl,
-    unassignedImageUrl: String(override.unassignImage.url),
     e869VariantLinks: e869.uniqueSkusLinked,
     e869FamilyImages: e869.familyImagesLinked,
     e869UnassignedImages: e869.unassignedImages,
   };
 }
-
 
 function imageNumberOf(assignment) {
   const match = String(assignment?.url || '').match(/\/e\(([1-9]\d{0,3})\)\.png$/i);
