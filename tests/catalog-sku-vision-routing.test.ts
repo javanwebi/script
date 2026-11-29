@@ -10,6 +10,7 @@ const searchPage = source('src/pages/SearchPage.tsx');
 const header = source('src/components/layout/Header.tsx');
 const productPage = source('src/pages/PopdProductDetailPage.tsx');
 const nonBeltGrid = source('src/components/product/NonBeltFamilyGrid.tsx');
+const nonBeltDisplay = source('src/utils/nonBeltFamilyDisplay.ts');
 const visionModal = source('src/components/search/AiVisualPartSearchModal.tsx');
 const identificationPage = source('src/components/search/PartIdentificationProvider.tsx');
 const bottomBar = source('src/components/layout/MobileBottomBar.tsx');
@@ -80,6 +81,9 @@ test('accounting and vitrin codes are displayed only for the selected SKU', () =
   assert.match(productPage, /selectedVariant\\.vitrinCode/);
   assert.match(productPage, /کد حسابداری/);
   assert.match(productPage, /کد ویترین/);
+  assert.match(nonBeltGrid, /variant\\.accountingCode \\|\\| variant\\.code/);
+  assert.match(nonBeltGrid, /variant\\.vitrinCode/);
+  assert.match(nonBeltDisplay, /variant\\.vitrinCodeAliases/);
 });
 
 test('non-belt family thumbnails use one exact SKU image and never a text-based substitute', () => {
