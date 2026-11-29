@@ -76,7 +76,7 @@ test('the image review opens at half height and keeps full-image fallback out of
 });
 
 test('accounting and vitrin codes are displayed only for the selected SKU', () => {
-  assert.match(productPage, /selectedVariant\\.accountingCode \\|\\| selectedVariant\\.code/);
+  assert.match(productPage, /selectedVariant\.accountingCode \|\| selectedVariant\.code/);
   assert.match(productPage, /selectedVariant\\.vitrinCode/);
   assert.match(productPage, /کد حسابداری/);
   assert.match(productPage, /کد ویترین/);
