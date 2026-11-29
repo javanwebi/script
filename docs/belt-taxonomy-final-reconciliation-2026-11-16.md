@@ -48,7 +48,7 @@ The production database already contains the PVC conveyor surface split: four di
 - `ops/sql/20261116_belt_family_taxonomy_followup.sql` contains the 31 reviewed family mappings, the 22-family quarantine, the 18 stale-metadata cleanup, and direct-SKU parent assignments.
 - Before changing rows, it snapshots 71 family rows, 32 menu-assignment rows, and 35 direct-SKU rows into a private RLS-enabled backup table.
 - `ops/sql/20261116_belt_family_taxonomy_followup_rollback.sql` restores those exact fields from that snapshot and retains the backup.
-- `ops/deploy-single-port-vps.sh` applies the guarded SQL after the earlier source-verified SKU corrections only when the production database contains the reviewed active `PFAM-*` family baseline. A legacy `FAM-*`-only catalog is detected and the PFAM-only family migration is skipped without touching its rows; the bundled direct-SKU follow-up is deferred for a separate FAM-specific review. The 138-row private backup remains the idempotency marker when the PFAM migration is applicable.
+- `ops/deploy-single-port-vps.sh` applies the guarded SQL after the earlier source-verified SKU corrections only when the production database contains the reviewed PFAM-only family baseline. Legacy FAM-only and mixed FAM/PFAM catalogs skip these PFAM-only taxonomy/engineering corrections without touching their rows; the skip is non-fatal so the rest of the release can continue. The 138-row private backup remains the idempotency marker when a PFAM migration has already been applied.
 - PGlite integration coverage verifies forward migration, SKU/commercial-row preservation, backup protection, and exact rollback.
 - The single-port deploy regression verifies that this one-time migration runs in the correct deployment order and cannot be silently skipped with an incomplete backup.
 
@@ -64,6 +64,6 @@ The follow-on engineering migration is applied after the 2026-11-16 menu reconci
 - 14 direct SKU menu paths are reconciled.
 - The migration snapshots 292 variant rows, 19 family rows, 8 menu assignments and 14 direct-SKU rows. Its paired rollback restores those exact rows and fields.
 
-The deploy script runs this engineering layer only after the 2026-11-16 PFAM taxonomy follow-up. It skips a legacy FAM-only production database and fails closed on mixed FAM/PFAM lineage.
+The deploy script runs this engineering layer only after the 2026-11-16 PFAM taxonomy follow-up. It skips legacy FAM-only and mixed FAM/PFAM production databases non-fatally; only a PFAM-only active family lineage is eligible for these PFAM-specific engineering updates.
 
 **Production status:** the 2026-11-16 taxonomy follow-up and 2026-11-17 engineering correction are prepared for review and are not yet applied. After PR merge, run `sudo sanatpish-deploy-main`. The pinned deployment script applies the 2026-11-16 reconciliation first, then the 2026-11-17 engineering layer, validates both private backup markers, and only then proceeds with canary/promotion. If a manual rollback is ever required, first run `ops/sql/20261117_belt_family_engineering_corrections_rollback.sql`, then `ops/sql/20261116_belt_family_taxonomy_followup_rollback.sql`; each script verifies its exact private backup counts before restoring data.
