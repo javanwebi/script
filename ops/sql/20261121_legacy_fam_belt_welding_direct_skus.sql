@@ -1,7 +1,7 @@
--- Legacy FAM-only production compatibility:
--- Keep the existing FAM families and variants intact. Publish only the three
--- source-verified welding tools as direct SKU menu records in the approved belt
--- category. This is deliberately not a FAM -> PFAM family migration.
+-- Legacy FAM source compatibility in both FAM-only and mixed FAM/PFAM databases:
+-- Keep both family lineages and all variants intact. Publish only the three
+-- source-verified FAM welding tools as direct SKU menu records in the approved
+-- belt category. This is deliberately not a FAM -> PFAM family migration.
 --
 -- Source: docs/phase1-catalog-executive-report.md (Question 7) and
 -- docs/direct-products-report.md. Expected source families:
@@ -55,9 +55,12 @@ BEGIN
   INTO active_pfam, active_fam
   FROM public.catalog_families;
 
-  IF coalesce(active_pfam,0) <> 0 OR coalesce(active_fam,0) = 0 THEN
+  -- The three rows below are explicitly bound to active FAM source variants.
+  -- Unrelated PFAM families may coexist; exact FAM SKU/family validation below
+  -- remains mandatory and no PFAM family, variant, or menu row is modified.
+  IF coalesce(active_fam,0) = 0 THEN
     RAISE EXCEPTION
-      'LEGACY_FAM_WELDING_MIGRATION_REQUIRES_FAM_ONLY_LINEAGE active_pfam=% active_fam=%',
+      'LEGACY_FAM_WELDING_MIGRATION_REQUIRES_ACTIVE_FAM_SOURCE active_pfam=% active_fam=%',
       coalesce(active_pfam,0), coalesce(active_fam,0);
   END IF;
 

@@ -379,7 +379,7 @@ echo '===== APPLY GUARDED INDUSTRIAL BELT TAXONOMY RECONCILIATION ====='
 BELT_TAXONOMY_SQL="$STAGE/ops/sql/20261116_belt_family_taxonomy_followup.sql"
 test -s "$BELT_TAXONOMY_SQL" || { echo "REQUIRED_BELT_TAXONOMY_SQL_MISSING=$BELT_TAXONOMY_SQL"; exit 1; }
 # This reconciliation targets the separate, engineering-reconstructed PFAM catalog.
-# Legacy FAM-only production databases must not be forced through PFAM-specific IDs.
+# Legacy FAM and mixed-lineage production databases must not be forced through PFAM-specific IDs.
 # The 138-row backup remains the idempotency marker for databases where this dataset exists.
 docker exec -i "$OLD" node --import tsx --input-type=module -e '
  import {readFileSync} from "node:fs";
@@ -402,21 +402,19 @@ docker exec -i "$OLD" node --import tsx --input-type=module -e '
   const activePfam=Number(lineage.rows[0].active_pfam||0);
   const activeFam=Number(lineage.rows[0].active_fam||0);
   console.log("PRODUCTION_CATALOG_FAMILY_LINEAGE",JSON.stringify({active_pfam:activePfam,active_fam:activeFam}));
-  if(activePfam===0&&activeFam>0){
-   console.log("PRODUCTION_BELT_PFAM_FOLLOWUP_SKIPPED reason=legacy_fam_catalog active_fam="+activeFam);
-   console.log("PRODUCTION_PFAM_DIRECT_SKU_FOLLOWUP_SKIPPED reason=legacy_fam_catalog active_fam="+activeFam);
+  if(activePfam===0&&activeFam===0)throw Error("No active PFAM or FAM family baseline found; refusing to apply belt taxonomy follow-up");
+  if(hasBackup){
+   console.log("PRODUCTION_BELT_TAXONOMY_ALREADY_APPLIED backup_rows=138");
+  }else if(activeFam>0){
+   const reason=activePfam>0?"mixed_fam_pfam_lineage":"legacy_fam_catalog";
+   console.log("PRODUCTION_BELT_PFAM_FOLLOWUP_SKIPPED reason="+reason+" active_fam="+activeFam+" active_pfam="+activePfam);
+   console.log("PRODUCTION_PFAM_DIRECT_SKU_FOLLOWUP_SKIPPED reason="+reason+" active_fam="+activeFam+" active_pfam="+activePfam);
   }else{
-   if(activePfam===0)throw Error("No active PFAM or FAM family baseline found; refusing to apply belt taxonomy follow-up");
-   if(activeFam>0)throw Error("Mixed active FAM/PFAM family lineage; refusing to apply PFAM-only belt taxonomy follow-up");
-   if(hasBackup){
-    console.log("PRODUCTION_BELT_TAXONOMY_ALREADY_APPLIED backup_rows=138");
-   }else{
-    await database().query(sql);
-    const applied=await database().query(
-     "select count(*)::int as rows from internal.catalog_belt_taxonomy_followup_backup_20261116");
-    if(Number(applied.rows[0].rows)!==138)throw Error("Belt taxonomy migration did not create its complete 138-row backup");
-    console.log("PRODUCTION_BELT_TAXONOMY_APPLIED backup_rows=138");
-   }
+   await database().query(sql);
+   const applied=await database().query(
+    "select count(*)::int as rows from internal.catalog_belt_taxonomy_followup_backup_20261116");
+   if(Number(applied.rows[0].rows)!==138)throw Error("Belt taxonomy migration did not create its complete 138-row backup");
+   console.log("PRODUCTION_BELT_TAXONOMY_APPLIED backup_rows=138");
   }
  }catch(error){
   console.error("PRODUCTION_BELT_TAXONOMY_MIGRATION_FAILED",error.code||"",error.message);
@@ -427,8 +425,8 @@ docker exec -i "$OLD" node --import tsx --input-type=module -e '
 echo '===== APPLY GUARDED BELT FAMILY ENGINEERING CORRECTIONS ====='
 BELT_ENGINEERING_SQL="$STAGE/ops/sql/20261117_belt_family_engineering_corrections.sql"
 test -s "$BELT_ENGINEERING_SQL" || { echo "REQUIRED_BELT_ENGINEERING_SQL_MISSING=$BELT_ENGINEERING_SQL"; exit 1; }
-# Apply only to the audited PFAM production lineage. Legacy FAM-only databases
-# and mixed lineages must never receive PFAM-specific family identifiers.
+# Apply only to the audited PFAM-only production lineage. Legacy FAM and mixed
+# lineages skip these PFAM-specific corrections but continue through deployment.
 docker exec -i "$OLD" node --import tsx --input-type=module -e '
  import {readFileSync} from "node:fs";
  import {database,closeDatabase} from "./server/db/connection.ts";
@@ -460,30 +458,28 @@ docker exec -i "$OLD" node --import tsx --input-type=module -e '
   const activePfam=Number(lineage.rows[0].active_pfam||0);
   const activeFam=Number(lineage.rows[0].active_fam||0);
   console.log("PRODUCTION_CATALOG_FAMILY_LINEAGE",JSON.stringify({active_pfam:activePfam,active_fam:activeFam}));
-  if(activePfam===0&&activeFam>0){
-   console.log("PRODUCTION_BELT_ENGINEERING_SKIPPED reason=legacy_fam_catalog active_fam="+activeFam);
+  if(activePfam===0&&activeFam===0)throw Error("No active PFAM or FAM family baseline found; refusing belt engineering correction");
+  if(hasBackup){
+   console.log("PRODUCTION_BELT_ENGINEERING_ALREADY_APPLIED variants=292 families=19 assignments=8 direct=14 categories=5");
+  }else if(activeFam>0){
+   const reason=activePfam>0?"mixed_fam_pfam_lineage":"legacy_fam_catalog";
+   console.log("PRODUCTION_BELT_ENGINEERING_SKIPPED reason="+reason+" active_fam="+activeFam+" active_pfam="+activePfam);
   }else{
-   if(activePfam===0)throw Error("No active PFAM or FAM family baseline found; refusing belt engineering correction");
-   if(activeFam>0)throw Error("Mixed active FAM/PFAM family lineage; refusing PFAM belt engineering correction");
-   if(hasBackup){
-    console.log("PRODUCTION_BELT_ENGINEERING_ALREADY_APPLIED variants=292 families=19 assignments=8 direct=14 categories=5");
-   }else{
-    await database().query(sql);
-    const applied=await database().query(
-     "select " +
-     "count(*) filter(where table_name=\x27catalog_variants\x27)::int as variants, " +
-     "count(*) filter(where table_name=\x27catalog_families\x27)::int as families, " +
-     "count(*) filter(where table_name=\x27catalog_family_menu_assignments\x27)::int as assignments, " +
-     "count(*) filter(where table_name=\x27catalog_direct_skus\x27)::int as direct, " +
-     "count(*) filter(where table_name=\x27catalog_categories\x27)::int as categories " +
-     "from internal.catalog_belt_family_engineering_backup_20261117");
-    const backup=applied.rows[0];
-    if(Number(backup.variants)!==292||Number(backup.families)!==19||
-       Number(backup.assignments)!==8||Number(backup.direct)!==14||Number(backup.categories)!==5){
-     throw Error("Belt engineering migration did not create its complete private backup");
-    }
-    console.log("PRODUCTION_BELT_ENGINEERING_APPLIED variants=292 families=19 assignments=8 direct=14 categories=5");
+   await database().query(sql);
+   const applied=await database().query(
+    "select " +
+    "count(*) filter(where table_name=\x27catalog_variants\x27)::int as variants, " +
+    "count(*) filter(where table_name=\x27catalog_families\x27)::int as families, " +
+    "count(*) filter(where table_name=\x27catalog_family_menu_assignments\x27)::int as assignments, " +
+    "count(*) filter(where table_name=\x27catalog_direct_skus\x27)::int as direct, " +
+    "count(*) filter(where table_name=\x27catalog_categories\x27)::int as categories " +
+    "from internal.catalog_belt_family_engineering_backup_20261117");
+   const backup=applied.rows[0];
+   if(Number(backup.variants)!==292||Number(backup.families)!==19||
+      Number(backup.assignments)!==8||Number(backup.direct)!==14||Number(backup.categories)!==5){
+    throw Error("Belt engineering migration did not create its complete private backup");
    }
+   console.log("PRODUCTION_BELT_ENGINEERING_APPLIED variants=292 families=19 assignments=8 direct=14 categories=5");
   }
  }catch(error){
   console.error("PRODUCTION_BELT_ENGINEERING_MIGRATION_FAILED",error.code||"",error.message);
@@ -495,8 +491,8 @@ echo '===== APPLY LEGACY FAM-ONLY WELDING EQUIPMENT DIRECT SKU PROJECTION ====='
 LEGACY_FAM_WELDING_SQL="$STAGE/ops/sql/20261121_legacy_fam_belt_welding_direct_skus.sql"
 test -s "$LEGACY_FAM_WELDING_SQL" || { echo "REQUIRED_LEGACY_FAM_WELDING_SQL_MISSING=$LEGACY_FAM_WELDING_SQL"; exit 1; }
 # The VPS source of truth remains the self-hosted legacy FAM catalog. This
-# additive projection publishes only three source-verified welding tools;
-# it does not rewrite/deactivate any family or variant and never touches cloud PFAM.
+# additive projection publishes only three source-verified FAM welding tools;
+# it is safe alongside unrelated PFAM families and never rewrites either lineage.
 docker exec -i "$OLD" node --import tsx --input-type=module -e '
  import {readFileSync} from "node:fs";
  import {database,closeDatabase} from "./server/db/connection.ts";
@@ -509,7 +505,8 @@ docker exec -i "$OLD" node --import tsx --input-type=module -e '
    "from public.catalog_families");
   const activePfam=Number(lineage.rows[0].active_pfam||0);
   const activeFam=Number(lineage.rows[0].active_fam||0);
-  if(activePfam===0&&activeFam>0){
+  console.log("PRODUCTION_LEGACY_FAM_WELDING_SOURCE_LINEAGE",JSON.stringify({active_pfam:activePfam,active_fam:activeFam}));
+  if(activeFam>0){
    await database().query(sql);
    const backup=await database().query(
     "select count(*)::int as rows, count(*) filter(where migration_state=\x27applied\x27)::int as applied " +
@@ -526,7 +523,7 @@ docker exec -i "$OLD" node --import tsx --input-type=module -e '
     throw Error("Legacy FAM welding direct-SKU migration postcondition failed");
    }
    console.log("PRODUCTION_LEGACY_FAM_WELDING_DIRECT_SKUS_APPLIED_OR_VERIFIED count=3");
-  }else if(activePfam>0&&activeFam===0){
+  }else if(activePfam>0){
    const direct=await database().query(
     "select count(*)::int as rows from public.catalog_direct_skus " +
     "where sku_code=any(array[\x2741497\x27,\x2735852\x27,\x27110049\x27]::text[]) " +
@@ -540,7 +537,7 @@ docker exec -i "$OLD" node --import tsx --input-type=module -e '
    }
    console.log("PRODUCTION_PFAM_WELDING_DIRECT_SKUS_ALREADY_PRESENT count=3");
   }else{
-   throw Error("Mixed or missing FAM/PFAM lineage; refusing legacy welding SKU projection");
+   throw Error("No active FAM/PFAM family baseline; refusing legacy welding SKU projection");
   }
  }catch(error){
   console.error("PRODUCTION_LEGACY_FAM_WELDING_DIRECT_SKU_FAILED",error.code||"",error.message);
