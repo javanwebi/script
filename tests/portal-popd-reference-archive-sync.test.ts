@@ -591,7 +591,7 @@ test('product detail exposes separate add-to-cart, guest quote, and FORZA consul
   assert.match(selector, /v\.vitrinCode/);
   assert.match(search, /accountingCode: variant\.accountingCode/);
   assert.match(search, /vitrinCode: variant\.vitrinCode/);
-  assert.match(detail, /variantSize: selectedVariant\?\.size/);
+  assert.match(detail, /variantSize: selectedVariantLabel/);
 });
 
 test('archive importer only appends immutable private source snapshots, not live catalog data', () => {
