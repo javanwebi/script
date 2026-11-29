@@ -84,13 +84,13 @@ test("live preflight retries health and uses the canonical domain for HTTPS SNI"
   assert.doesNotMatch(one, /wait_for_live_health "https:\/\/127\.0\.0\.1/);
 });
 
-test("post-promotion HTTPS and STT checks preserve canonical hostname and SNI", () => {
+test("post-promotion HTTPS and database checks preserve canonical hostname and SNI without gating on STT", () => {
   const verify = one.slice(one.indexOf("===== VERIFY PUBLIC HTTPS ====="), one.indexOf("===== VERIFY DOMAIN AND IP ROUTE"));
-  assert.match(verify, /domain='sanatpish\.com'/);
-  assert.match(verify, /--resolve',f'\{domain\}:443:127\.0\.0\.1'/);
-  assert.match(verify, /get\('\/api\/health'\)/);
-  assert.match(verify, /get\('\/api\/ai\/forza-stt-info'\)/);
-  assert.doesNotMatch(verify, /https:\/\/127\.0\.0\.1/);
+  assert.match(verify, /domain='sanatpish\\.com'/);
+  assert.match(verify, /--resolve',f'\\{domain\\}:443:127\\.0\\.0\\.1'/);
+  assert.match(verify, /get\\('\\/api\\/health'\\)/);
+  assert.doesNotMatch(verify, /forza-stt-info|serverSttProvider|serverSttFallbackProvider/);
+  assert.doesNotMatch(verify, /https:\\/\\/127\\.0\\.0\\.1/);
 });
 
 test("Nginx root fallback accepts deep indentation only when it is a direct child of server", () => {
