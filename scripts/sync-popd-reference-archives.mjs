@@ -205,6 +205,8 @@ export function applyPillowBlockFamilyOverride(engineered, e869, override) {
   }
   const familyImage = override.familyImageToAssign;
   const familyImageUrl = String(familyImage?.url || '');
+  const pillowSkuVariant = target.variants.find(variant => String(variant.code) === skuCode);
+  if (pillowSkuVariant && familyImageUrl) pillowSkuVariant.images = [familyImageUrl];
   const familyImageToRemove = String(override.familyImageToRemove || '');
   if (!familyImageUrl || !familyImageToRemove || !target.galleryImages?.some(image =>
     image.scope === 'family' && image.url === familyImageToRemove && image.identityVerified === true
