@@ -32,7 +32,6 @@
           "accountingCode": "10812",
           "size": "عمق زیر تسمه کم · ضخامت 1.5 میلی‌متر",
           "unit": "شاخه",
-          "model": "GUIDE_RAIL_TEFLON_C",
           "technicalSpecs": [
             {
               "key": "ضخامت",
@@ -183,7 +182,6 @@
           "vitrinCode": "1052/35",
           "size": "ارتفاع 35 · عرض 27 میلی‌متر",
           "unit": "متر",
-          "model": "LINEAR_GUIDE_RAIL_EXTRUDED_MACHINED",
           "technicalSpecs": [
             {
               "key": "ارتفاع",
@@ -203,7 +201,6 @@
           "vitrinCode": "1052/1",
           "size": "ارتفاع 46 · عرض 21 میلی‌متر · بدون گاید فنری",
           "unit": "متر",
-          "model": "TYPE_B_RAIL_EXTRUDED_MACHINED",
           "technicalSpecs": [
             {
               "key": "نوع گاید",
