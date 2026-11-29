@@ -314,8 +314,8 @@ assert.equal(referenceStatus.standaloneDirectSkuRows, 0, "POPD_REFERENCE_STANDAL
 assert.ok(referenceStatus.verifiedFamilyImageCount >= 28, "POPD_REFERENCE_FAMILY_IMAGE_COUNT_BELOW_VERIFIED_BASELINE");
 assert.equal(referenceStatus.e869SourcePath, "github/javanwebi/POPD/deliverables/catalog-869-audit/e869_linked_catalog.json",
   "POPD_E869_IMAGE_SOURCE_MISMATCH");
-assert.equal(referenceStatus.linkedE869ImageCount, 852, "POPD_E869_SKU_IMAGE_LINK_COUNT_MISMATCH");
-assert.equal(referenceStatus.verifiedVariantImageCount, 852, "POPD_REFERENCE_SKU_IMAGE_COUNT_MISMATCH");
+assert.equal(referenceStatus.linkedE869ImageCount, 854, "POPD_E869_SKU_IMAGE_LINK_COUNT_MISMATCH");
+assert.equal(referenceStatus.verifiedVariantImageCount, 854, "POPD_REFERENCE_SKU_IMAGE_COUNT_MISMATCH");
 assert.ok(typeof referenceStatus.e869SourceSha256 === "string" && referenceStatus.e869SourceSha256.length >= 32,
   "POPD_E869_IMAGE_ARCHIVE_SHA_MISSING");
 assert.ok(typeof referenceStatus.sourceSha256 === "string" && referenceStatus.sourceSha256.length >= 32,
