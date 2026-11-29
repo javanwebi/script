@@ -424,6 +424,10 @@ export const ProductDetailPage: React.FC = () => {
       const result = await submitInquiry({
         ...product,
         code: activeSkuCode || product.code,
+        accountingCode: selectedVariant?.accountingCode || activeSkuCode,
+        vitrinCode: selectedVariant?.vitrinCode,
+        variantSize: selectedVariant?.size || selectedVariant?.model || '',
+        technicalSpecs: selectedVariant?.technicalSpecs || [],
         name: displayTitle || product.name,
         unit: activeUnit || product.unit,
       }, quantity);
@@ -445,6 +449,11 @@ export const ProductDetailPage: React.FC = () => {
     const cartProduct: Product = {
       ...product,
       code: activeSkuCode,
+      accountingCode: selectedVariant?.accountingCode || activeSkuCode,
+      vitrinCode: selectedVariant?.vitrinCode,
+      vitrinCodeAliases: selectedVariant?.vitrinCodeAliases || [],
+      variantSize: selectedVariant?.size || selectedVariant?.model || '',
+      technicalSpecs: selectedVariant?.technicalSpecs || [],
       name: displayTitle,
       brand: activeBrand || product.brand,
       unit: activeUnit,
@@ -469,7 +478,9 @@ export const ProductDetailPage: React.FC = () => {
     const query = new URLSearchParams({
       productCode: activeSkuCode,
       productName: displayTitle,
-      productSize: String(selectedVariant?.size || ''),
+      productSize: String(selectedVariant?.size || selectedVariant?.model || ''),
+      productAccountingCode: String(selectedVariant?.accountingCode || activeSkuCode),
+      productVitrinCode: String(selectedVariant?.vitrinCode || ''),
     });
     navigate(`/ai-consult?${query.toString()}`);
   };
@@ -1010,7 +1021,7 @@ export const ProductDetailPage: React.FC = () => {
                           <tr className="bg-white">
                             <td className="py-2.5 px-3.5 sm:px-4 font-semibold text-slate-500 w-2/5">کد حسابداری</td>
                             <td className="py-2.5 px-3.5 sm:px-4 font-mono font-bold text-[#E06518]" dir="ltr">
-                              {selectedVariant.accountingCode || selectedVariant.code}
+                              {selectedVariant.accountingCode || (selectedVariant.code.startsWith('OWNER-') ? 'ثبت نشده' : selectedVariant.code)}
                             </td>
                           </tr>
                           {selectedVariant.vitrinCode && (
