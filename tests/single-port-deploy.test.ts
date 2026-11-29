@@ -291,7 +291,8 @@ test("industrial belt PFAM reconciliation is guarded by the active production ca
   );
   assert.match(one, /GUEST_QUOTE_WAREHOUSE_SCHEMA_READY/);
   assert.match(one, /SKU_PUBLIC_CODES_SCHEMA_READY/);
-  assert.match(one, /OWNER_CATALOG_RUNTIME_SYNC_OK/);
+  assert.match(one, /sync-owner-catalog-corrections-to-adopted\.mjs/);
+  assert.match(file('ops/verify-single-port-canary.mjs'), /OWNER_CATALOG_RUNTIME_SYNC_OK/);
   assert.match(one, /BELT_ENGINEERING_SQL="\$STAGE\/ops\/sql\/20261117_belt_family_engineering_corrections\.sql"/);
   assert.match(one, /catalog_belt_family_engineering_backup_20261117/);
   assert.match(one, /activePfam===0&&activeFam>0/);
