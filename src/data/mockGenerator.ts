@@ -808,7 +808,12 @@ export function searchProductVariantsBySkuCode(
     }
   }
 
-  return matches
+  // If a public code is an exact match, do not append longer codes that
+  // merely share its prefix (for example 1023 vs 1023/2 and 1023/3).
+  // A genuinely shared exact code, such as 1273/20, still returns every
+  // SKU explicitly assigned that code.
+  const exactMatches = matches.filter(match => match.exact);
+  return (exactMatches.length ? exactMatches : matches)
     .sort((left, right) => Number(right.exact) - Number(left.exact))
     .map(match => match.product)
     .slice(0, limit);
