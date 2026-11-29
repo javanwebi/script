@@ -566,9 +566,6 @@ const isBeltCatalogFamily = (family: MenuFamily, category?: MenuCategory) =>
     [family.name, family.submenu || '', family.leaf || '', category?.name || ''].join(' '),
   );
 
-const exactSkuPreviewImage = (product?: Product) =>
-  product?.variants?.find(variant => variant.active !== false && variant.images?.some(Boolean))?.images?.find(Boolean) || '';
-
 const verifiedFamilyPreviewImage = (product?: Product) =>
   product?.images?.find(Boolean) ||
   product?.galleryImages?.find(image => image.scope === 'family')?.url ||
@@ -587,8 +584,7 @@ const hasCatalogImage = (product?: Product, isBeltItem = false) => {
   return Boolean(verifiedFamilyPreviewImage(product));
 };
 
-const productPreviewImage = (product?: Product, isBeltItem = false) =>
-  isBeltItem ? verifiedFamilyPreviewImage(product) : verifiedFamilyPreviewImage(product);
+const productPreviewImage = (product?: Product) => verifiedFamilyPreviewImage(product);
 
 const normalizeSpecValue = (value: string) =>
   normalizeSearch(value).replace(/[×*]/g, 'x').replace(/\s+/g, '').replace(/,/g, '.');
@@ -2101,7 +2097,7 @@ export const ExcelMenuCategoryPage: React.FC = () => {
                   const product = products.get(family.code);
                   const resolvedBrand = familyResolvedBrands.get(family.code) || resolveDisplayBrand(family.brand, family.name);
                   const isBeltItem = isBeltCatalogFamily(family, resolvedCategory);
-                  const previewImage = productPreviewImage(product, isBeltItem);
+                  const previewImage = productPreviewImage(product);
                   const beltMedia = isBeltItem
                     ? getBeltFamilyMedia(family.code, previewImage || product?.image, {
                         variants: product?.variants,
