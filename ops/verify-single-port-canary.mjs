@@ -7,9 +7,26 @@ import { buildGisooQwenSessionUpdate, isGisooQwenVoiceConfirmed, isGisooQwenTurn
 
 const old = "http://" + process.env.OLD_HOST + ":3000";
 const candidate = "http://127.0.0.1:3000";
+import { createSiteAccessDeploymentProbe } from "../server/siteAccessGate.ts";
+
+function probeFetch(url, options = {}) {
+  return fetch(url, {...options, headers:{...options.headers, "x-sanat-deploy-probe":createSiteAccessDeploymentProbe()}});
+}
+const gateResponse = await fetch(candidate + "/api/site-access/status");
+assert.equal(gateResponse.status, 200, "SITE_ACCESS_SCHEMA_NOT_READY");
+const gate = await gateResponse.json();
+if (gate.enabled) {
+  assert.equal(gate.authorized, false);
+  assert.equal((await fetch(candidate + "/")).status, 423);
+  assert.equal((await fetch(candidate + "/api/runtime?includeProducts=1")).status, 423);
+  assert.equal((await fetch(candidate + "/api/runtime?includeProducts=1", {headers:{"x-sanat-deploy-probe":"invalid"}})).status, 423);
+  assert.equal((await fetch(candidate + "/admin")).status, 200);
+}
+console.log("PRIVATE_SITE_ACCESS_GATE_OK enabled=" + gate.enabled);
+
 
 async function get(base, route) {
-  const response = await fetch(base + route, { signal: AbortSignal.timeout(80000) });
+  const response = await probeFetch(base + route, { signal: AbortSignal.timeout(80000) });
   const detail = response.ok ? "" : await response.clone().text().catch(() => "");
   assert.equal(
     response.status,
@@ -161,7 +178,7 @@ assert.equal(stt?.serverSttFallbackReady, true);
 console.log("FORZA_STT_CANARY_AVALAI_READY_DIBA_FALLBACK_OK provider=" +
   stt.serverSttProvider + " fallback=" + stt.serverSttFallbackProvider);
 
-const browserModel = await fetch(candidate + "/forza-runtime/stt/diba-stt-fa-small-c244182d.tar.gz", {
+const browserModel = await probeFetch(candidate + "/forza-runtime/stt/diba-stt-fa-small-c244182d.tar.gz", {
   method: "HEAD",
   signal: AbortSignal.timeout(15000),
 });
@@ -171,7 +188,7 @@ assert.ok(Number(browserModel.headers.get("content-length") || 0) > 0,
   "DIBA_BROWSER_MODEL_CONTENT_LENGTH_MISSING");
 console.log("PRIVATE_CANARY_DIBA_BROWSER_MODEL_OK bytes=" + browserModel.headers.get("content-length"));
 
-const voskScript = await fetch(candidate + "/forza-runtime/stt/vosk.js", {
+const voskScript = await probeFetch(candidate + "/forza-runtime/stt/vosk.js", {
   method: "HEAD",
   signal: AbortSignal.timeout(15000),
 });
@@ -181,7 +198,7 @@ assert.ok(Number(voskScript.headers.get("content-length") || 0) > 1_000_000,
   "DIBA_BROWSER_VOSK_SCRIPT_CONTENT_LENGTH_MISSING");
 console.log("PRIVATE_CANARY_DIBA_BROWSER_VOSK_SCRIPT_OK bytes=" + voskScript.headers.get("content-length"));
 
-const qwenMicWorklet = await fetch(candidate + "/forza-runtime/qwen-mic-worklet.js", {
+const qwenMicWorklet = await probeFetch(candidate + "/forza-runtime/qwen-mic-worklet.js", {
   method: "HEAD",
   signal: AbortSignal.timeout(15000),
 });
@@ -202,7 +219,7 @@ for (const route of [
   "/api/catalog/category-images/upload",
 ]) {
   const upload = route.includes("/images/upload");
-  const response = await fetch(candidate + route, {
+  const response = await probeFetch(candidate + route, {
     method: "POST",
     headers: {"Content-Type": upload ? "image/png" : "application/json"},
     body: upload ? new Uint8Array([0]) : "{}",
@@ -217,7 +234,7 @@ for (const route of [
   console.log("PROTECTED_API_CONTRACT_OK", route, response.status);
 }
 
-const missingApi = await fetch(candidate + "/api/__contract_missing_route__", {
+const missingApi = await probeFetch(candidate + "/api/__contract_missing_route__", {
   signal: AbortSignal.timeout(15000),
 });
 assert.equal(missingApi.status, 404, "UNEXPECTED_MISSING_API_STATUS");
@@ -478,7 +495,7 @@ for (let index = 0; index < storageImageUrls.length; index += 16) {
   const batch = storageImageUrls.slice(index, index + 16);
   const results = await Promise.all(batch.map(async url => {
     try {
-      const response = await fetch(candidate + url, {
+      const response = await probeFetch(candidate + url, {
         method: "HEAD",
         signal: AbortSignal.timeout(20000),
       });
