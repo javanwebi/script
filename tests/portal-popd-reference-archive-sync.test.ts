@@ -426,6 +426,14 @@ test('owner correction manifest preserves the exact customer-facing names and SK
   }
   assert.equal(OWNER_CATALOG_CORRECTIONS.find(group => group.familyName === 'ریل راهنما زیر تسمه c')?.imageScope, 'family');
   assert.equal(OWNER_CATALOG_CORRECTIONS.find(group => group.familyName === 'چرخ پلی یورتان')?.imageScope, 'variant');
+  const rail = OWNER_CATALOG_CORRECTIONS.find(group => group.familyName === 'ریل آلومینیوم زیر تسمه B');
+  const rubber = OWNER_CATALOG_CORRECTIONS.find(group => group.familyName === 'لاستیک اینگوپ 3 پره');
+  assert.equal(rail?.variants[0].code, '36431');
+  assert.equal(rail?.variants[0].accountingCode, '1052/13');
+  assert.equal(rubber?.variants[0].code, '32590');
+  assert.equal(rubber?.variants[0].accountingCode, '314/1');
+  assert.equal(OWNER_CATALOG_CORRECTIONS.flatMap(group => group.variants).filter(item => item.ownerCreated === true).length, 3);
+  assert.doesNotMatch(JSON.stringify(OWNER_CATALOG_CORRECTIONS), /OWNER-323-ALUMINUM/);
 });
 
 test('e869 archive rejects duplicate SKU and image assignments', () => {
