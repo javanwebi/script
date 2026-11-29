@@ -66,6 +66,10 @@ export const NonBeltFamilyGrid: React.FC<NonBeltFamilyGridProps> = ({
     () => allItems.filter((item) => item.hasRealPhoto).length,
     [allItems],
   );
+  const familyReferenceImage =
+    product.images?.find(Boolean) ||
+    product.galleryImages?.find(image => image.scope === 'family' && image.identityVerified === true)?.url ||
+    '';
 
   const filteredItems = useMemo(
     () => filterNonBeltGridItems(allItems, searchQuery),
@@ -240,25 +244,40 @@ export const NonBeltFamilyGrid: React.FC<NonBeltFamilyGridProps> = ({
         </nav>
 
         {/* Minimal Industrial Family Header */}
-        <header className="rounded-2xl border border-slate-200 bg-white px-5 py-5 sm:px-7 sm:py-6 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-          <div className="space-y-1.5 min-w-0">
-            <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight text-balance">
-              {product.name}
-            </h1>
-            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
-              <span>{categoryTitle}</span>
-              <span aria-hidden="true">·</span>
-              <span className="tabular-nums font-medium text-slate-700">
-                {toPersianDigits(allItems.length)} کد کالا
-              </span>
-              {uniquePhotoCount > 0 && (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span className="tabular-nums text-slate-600">
-                    {toPersianDigits(uniquePhotoCount)} کد با تصویر اختصاصی در اولویت
-                  </span>
-                </>
-              )}
+        <header className="rounded-2xl border border-slate-200 bg-white px-4 py-4 sm:px-7 sm:py-6 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+          <div className="flex items-center gap-3 min-w-0">
+            {familyReferenceImage && (
+              <figure className="w-[88px] shrink-0 overflow-hidden rounded-xl border border-slate-200 bg-slate-50 p-1.5">
+                <img
+                  src={familyReferenceImage}
+                  alt={`تصویر مرجع خانواده ${product.name}`}
+                  loading="eager"
+                  decoding="async"
+                  referrerPolicy="no-referrer"
+                  className="h-[62px] w-full object-contain"
+                />
+                <figcaption className="pt-1 text-center text-[9px] font-semibold text-slate-500">تصویر مرجع خانواده</figcaption>
+              </figure>
+            )}
+            <div className="space-y-1.5 min-w-0">
+              <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight text-balance">
+                {product.name}
+              </h1>
+              <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                <span>{categoryTitle}</span>
+                <span aria-hidden="true">·</span>
+                <span className="tabular-nums font-medium text-slate-700">
+                  {toPersianDigits(allItems.length)} کد کالا
+                </span>
+                {uniquePhotoCount > 0 && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="tabular-nums text-slate-600">
+                      {toPersianDigits(uniquePhotoCount)} کد با تصویر اختصاصی در اولویت
+                    </span>
+                  </>
+                )}
+              </div>
             </div>
           </div>
 
