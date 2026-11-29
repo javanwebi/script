@@ -90,7 +90,7 @@ SELECT unnest(ARRAY['36909']::text[]) AS sku_code,
        'ریل راهنما گالوانیزه و متعلقات'::text AS subcategory
 UNION ALL
 SELECT unnest(ARRAY['36431']::text[]) AS sku_code,
-       'FAM-90087'::text AS expected_family_code,
+       'PFAM-OWNER-IMAGE-323-UNDER-BELT-RAIL-B'::text AS expected_family_code,
        'excel-v2-6-1'::text AS category_slug,
        'بر اساس جنس'::text AS submenu,
        'ریل راهنما گالوانیزه و متعلقات'::text AS subcategory
@@ -118,6 +118,28 @@ SELECT unnest(ARRAY['39703', '3970318']::text[]) AS sku_code,
        'excel-v2-2-1'::text AS category_slug,
        'بر اساس کاربرد و ابعاد'::text AS submenu,
        'مخصوص دستگاه بسته‌بندی (در ضخامت و ابعاد مختلف)'::text AS subcategory;
+
+
+-- Owner-confirmed image 323 correction moved SKU 36431 from FAM-90087 to
+-- PFAM-OWNER-IMAGE-323-UNDER-BELT-RAIL-B. Repair only the stale denormalized
+-- family identity when the existing SKU menu row still matches this exact
+-- source-approved route. Preserve its name, category, submenu and subcategory.
+UPDATE public.catalog_direct_skus d
+SET source_family_code = 'PFAM-OWNER-IMAGE-323-UNDER-BELT-RAIL-B',
+    updated_at = now()
+WHERE d.sku_code = '36431'
+  AND d.source_family_code = 'FAM-90087'
+  AND d.category_slug = 'excel-v2-6-1'
+  AND d.submenu = 'بر اساس جنس'
+  AND d.subcategory = 'ریل راهنما گالوانیزه و متعلقات'
+  AND d.is_active = true
+  AND EXISTS (
+    SELECT 1
+    FROM public.catalog_variants v
+    WHERE v.code = '36431'
+      AND v.family_code = 'PFAM-OWNER-IMAGE-323-UNDER-BELT-RAIL-B'
+      AND v.active = true
+  );
 
 DO $audit$
 DECLARE
