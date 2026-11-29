@@ -168,19 +168,34 @@ test('pillow-block override moves SKU 10042, adopts family 236, and quarantines 
   const familyAssignment = e869.assignments.find(assignment => assignment.url === image236);
 
   assert.equal(result.movedSkuCode, '10042');
+  assert.ok(target, 'Target family must exist after override');
+  assert.ok(source, 'Source family must exist before override');
+  assert.ok(unassigned, 'The wrong SKU image must be found in the unassigned archive');
+  assert.ok(familyAssignment, 'The designated family image must be found in the archive');
+
+  const familyGalleryEntry = target.galleryImages[0];
+  assert.ok(familyGalleryEntry, 'The target family must have a gallery image');
   assert.equal(target.name, 'کفی کامل یاتاقان');
   assert.equal(target.variants.length, 7);
   assert.ok(target.variants.some(variant => variant.code === '10042'));
   assert.equal(target.hasCatalogueImage, true);
   assert.deepEqual(target.images, [image236]);
-  assert.equal(target.galleryImages[0].scope, 'family');
-  assert.equal(target.galleryImages[0].identityVerified, true);
+  assert.equal(familyGalleryEntry.scope, 'family');
+  assert.ok('identityVerified' in familyGalleryEntry);
+  assert.equal(familyGalleryEntry.identityVerified, true);
   assert.ok(!source.variants.some(variant => variant.code === '10042'));
-  assert.equal(engineered.aliases[0][1].newFamilyCode, targetCode);
-  assert.equal(engineered.aliases[1][1].newFamilyCode, targetCode);
+
+  const firstAlias = engineered.aliases[0][1];
+  const secondAlias = engineered.aliases[1][1];
+  assert.ok(typeof firstAlias === 'object' && firstAlias !== null);
+  assert.ok(typeof secondAlias === 'object' && secondAlias !== null);
+  assert.equal(firstAlias.newFamilyCode, targetCode);
+  assert.equal(secondAlias.newFamilyCode, targetCode);
+
   assert.equal(unassigned.targetKind, 'unassigned');
   assert.equal(unassigned.skuCode, null);
   assert.equal(familyAssignment.targetKind, 'family');
+  assert.ok('familyCode' in familyAssignment);
   assert.equal(familyAssignment.familyCode, targetCode);
   assert.equal(familyAssignment.skuCode, null);
   assert.deepEqual(validateE869Payload(e869), {
