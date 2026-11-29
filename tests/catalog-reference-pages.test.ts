@@ -164,7 +164,10 @@ test('reference catalog reports only attached artwork and preserves legacy produ
   const api = read('server/catalogReferenceApi.ts');
   const detail = read('src/pages/PopdProductDetailPage.tsx');
   assert.match(api, /activeVerifiedFamilyImageUrls/);
+  assert.match(api, /for \(const image of product\.galleryImages \|\| \[\]\)/);
+  assert.match(api, /image\.scope === 'family' && image\.identityVerified === true && image\.url/);
   assert.match(api, /verifiedFamilyImageCount: activeVerifiedFamilyImageUrls\.size/);
+  assert.doesNotMatch(api, /for \(const url of product\.images \|\| \[\]\) \{\s*if \(url\) activeVerifiedFamilyImageUrls\.add\(url\)/);
   assert.match(detail, /LegacyProductDetailPage/);
   assert.match(detail, /status === 'not-found'/);
 });
