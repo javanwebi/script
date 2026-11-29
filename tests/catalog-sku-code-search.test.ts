@@ -111,6 +111,19 @@ const teflonGuideFamily = {
   ],
 } as unknown as Product;
 
+const dongilBx33Family = {
+  code: 'FAM-507',
+  name: 'تسمه دنده ای دانگیل',
+  brand: 'DONGIL',
+  variants: [{
+    code: '1023',
+    name: 'تسمه دانگيل دنده اي BX33',
+    size: 'BX33',
+    active: true,
+    images: [],
+  }],
+} as unknown as Product;
+
 const adjustableBaseFamily = {
   code: 'PFAM-OWNER-IMAGE-354-ADJUSTABLE-TABLE-BASE',
   name: 'پایه ریگلاژی میز',
@@ -123,6 +136,15 @@ const adjustableBaseFamily = {
 test('an exact vitrin code does not also return longer prefix-sharing SKU codes', () => {
   const results = searchProductVariantsBySkuCode([teflonGuideFamily], '1023');
   assert.deepEqual(results.map(result => result.code), ['32760']);
+});
+
+test('colliding vitrin code 1023 prioritizes the teflon guide over DONGIL BX33 internal SKU', () => {
+  const results = searchProductVariantsBySkuCode([dongilBx33Family, teflonGuideFamily], '1023');
+  assert.deepEqual(results.map(result => result.code), ['32760', '1023']);
+  assert.equal(results[0].name, 'گاید نگهدارنده ریل تفلونی');
+  assert.equal(results[0].vitrinCode, '1023');
+  assert.equal(results[1].name, 'تسمه دانگيل دنده اي BX33');
+  assert.equal(results[1].brand, 'DONGIL');
 });
 
 test('a vitrin code intentionally shared by two variants resolves both exact SKUs', () => {
