@@ -44,7 +44,7 @@ export const ProductVariants: React.FC<ProductVariantsProps> = ({
     const tokens = q.split(' ').filter(Boolean);
     return variants.filter((v) => {
       const hay = normalizeCatalogText(
-        `${v.code} ${v.size || ''} ${v.model || ''} ${v.name || ''} ${v.brand || ''}`,
+        `${v.code} ${v.accountingCode || '' } ${v.vitrinCode || '' } ${(v.vitrinCodeAliases || []).join(' ')} ${v.size || ''} ${v.model || ''} ${v.name || ''} ${v.brand || ''}`,
       );
       return tokens.every((t) => hay.includes(t));
     });
@@ -143,7 +143,7 @@ export const ProductVariants: React.FC<ProductVariantsProps> = ({
             <button
               key={v.code}
               type="button"
-              aria-label={`انتخاب کد کالا ${v.code}`}
+              aria-label={`انتخاب ${v.name} ${v.size || v.accountingCode || v.code}`}
               aria-pressed={isSelected}
               onClick={() => onSelect(v.code)}
               className={`w-full min-h-[68px] px-4 py-3.5 text-right flex items-center justify-between gap-3 transition-colors active:bg-orange-50/90 cursor-pointer ${
@@ -167,9 +167,14 @@ export const ProductVariants: React.FC<ProductVariantsProps> = ({
                     dir="ltr"
                     className="font-mono tabular-nums font-semibold text-slate-500"
                   >
-                    کد {v.code}
+                    کد حسابداری {v.accountingCode || (v.code.startsWith('OWNER-') ? 'ثبت نشده' : v.code)}
                   </span>
                 </div>
+                {v.vitrinCode && (
+                  <div className="text-[10px] font-mono text-[#C65A16]" dir="ltr">
+                    ویترین: {v.vitrinCode}
+                  </div>
+                )}
 
                 <div className="text-xs font-semibold text-slate-700 leading-5 truncate">
                   {v.name}
@@ -226,7 +231,7 @@ export const ProductVariants: React.FC<ProductVariantsProps> = ({
         <table className="w-full text-xs text-right border-collapse">
           <thead className="sticky top-0 z-10 bg-slate-50/95 backdrop-blur-xs border-b border-slate-200/90 text-[11px] text-slate-500">
             <tr>
-              <th className="py-2.5 px-4 font-bold whitespace-nowrap">کد کالا</th>
+              <th className="py-2.5 px-4 font-bold whitespace-nowrap">کد حسابداری / ویترین</th>
               <th className="py-2.5 px-3 font-bold whitespace-nowrap">سایز / پروفیل</th>
               <th className="py-2.5 px-3 font-bold">شرح دقیق تسمه</th>
               <th className="py-2.5 px-4 font-bold text-left whitespace-nowrap">انتخاب</th>
@@ -255,8 +260,13 @@ export const ProductVariants: React.FC<ProductVariantsProps> = ({
                         isSelected ? 'text-[#E06518]' : 'text-slate-700'
                       }`}
                     >
-                      {v.code}
+                      {v.accountingCode || (v.code.startsWith('OWNER-') ? 'ثبت نشده' : v.code)}
                     </span>
+                    {v.vitrinCode && (
+                      <span className="block mt-1 text-[10px] font-mono text-[#C65A16]" dir="ltr">
+                        ویترین: {v.vitrinCode}
+                      </span>
+                    )}
                   </td>
                   <td className="py-3 px-3 whitespace-nowrap">
                     <span
@@ -279,7 +289,7 @@ export const ProductVariants: React.FC<ProductVariantsProps> = ({
                   <td className="py-3 px-4 text-left whitespace-nowrap">
                     <button
                       type="button"
-                      aria-label={`انتخاب کد کالا ${v.code}`}
+                      aria-label={`انتخاب ${v.name} ${v.size || v.accountingCode || v.code}`}
                       aria-pressed={isSelected}
                       onClick={(e) => {
                         e.stopPropagation();
