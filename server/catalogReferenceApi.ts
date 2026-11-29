@@ -213,6 +213,7 @@ async function loadSnapshot(): Promise<Snapshot> {
     Number(e869Payload?.uniqueSkusLinked) !== 867 ||
     Number(e869Payload?.variantSkusLinked) !== 867 ||
     Number(e869Payload?.familyImagesLinked) !== 1 ||
+    Number(e869Payload?.unassignedImages) !== 1 ||
     e869Assignments.length !== 869 ||
     e869ImageBySku.size !== 867 ||
     e869FamilyImageByUrl.size !== 1 ||
@@ -397,8 +398,8 @@ async function loadSnapshot(): Promise<Snapshot> {
     familyImageOwnersByUrl.set(urlKey, owners);
   };
 
-  // Legacy e869 files are exclusively SKU-owned. Older family-example audit rows
-  // reused these URLs under unrelated family codes; never promote them to family artwork.
+  // e869 URLs are exclusive to their explicit owner. Only the owner-confirmed
+  // family assignment may be shown as family artwork; all other e869 URLs stay SKU-only.
   for (const row of galleryRes.rows) {
     const urlKey = normalizeCode(row.url);
     const familyKey = normalizeCode(row.family_code);
