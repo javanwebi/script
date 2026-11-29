@@ -219,7 +219,9 @@ export async function syncOwnerCatalogCorrectionsToAdopted() {
 
       const sourceRows = await client.query(
         'select family_code from public.catalog_variants where code = any($1::text[]) ' +
-        'union select family_code from public.catalog_gallery_images where url = any($2::text[])',
+        'union select family_code from public.catalog_gallery_images where url = any($2::text[]) ' +
+        'union select family_code from public.catalog_variants where images ?| $2::text[] ' +
+        'union select code as family_code from public.catalog_families where images ?| $2::text[]',
         [selection.skuCodes, selection.imageUrls],
       );
       const targetSet = new Set(selection.familyCodes);
@@ -262,12 +264,20 @@ export async function syncOwnerCatalogCorrectionsToAdopted() {
         [selection.familyCodes, selection.skuCodes],
       );
 
-      // Remove the corrected e869 images from their former family owners. The
-      // target families have already received the exact family/SKU gallery rows.
+      // Remove the corrected e869 images from former family and SKU owners.
+      // The target families already hold the exact family/SKU gallery rows.
       await client.query(
         'delete from public.catalog_gallery_images where url = any($1::text[]) ' +
         'and not (family_code = any($2::text[]))',
         [selection.imageUrls, selection.familyCodes],
+      );
+      await client.query(
+        "update public.catalog_variants v set images = coalesce((" +
+        "select jsonb_agg(to_jsonb(image.value)) " +
+        "from jsonb_array_elements_text(coalesce(v.images, '[]'::jsonb)) as image(value) " +
+        "where not (image.value = any($1::text[]))" +
+        "), '[]'::jsonb) where not (v.code = any($2::text[])) and v.images ?| $1::text[]",
+        [selection.imageUrls, selection.skuCodes],
       );
       if (sourceFamilyCodes.length) {
         await client.query(
