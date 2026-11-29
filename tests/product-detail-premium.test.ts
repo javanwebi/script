@@ -45,13 +45,17 @@ test('price access and inquiry-only purchase safeguards remain in place', () => 
   assert.doesNotMatch(page, /inquiryNotes/);
 });
 
-test('quote-only POPD variants cannot show a false add-to-cart success on desktop or mobile', () => {
-  assert.match(popdPage, /if \(isSelectedInquiryOnly\) \{\s*void handleGuestQuoteRequest\(\);\s*return;/);
-  assert.match(popdPage, /!isSelectedInquiryOnly && \(/);
-  assert.match(popdPage, /درخواست پیش‌فاکتور بدون ثبت‌نام/);
-  assert.match(popdPage, /data-testid=\{isSelectedInquiryOnly \? 'belt-mobile-sticky-quote' : 'belt-mobile-sticky-add'\}/);
-  assert.match(popdPage, /isSelectedInquiryOnly\s*\? quoteBusy \? 'در حال ثبت…' : 'درخواست پیش‌فاکتور'/);
+test('every POPD SKU has separate cart and guest-proforma actions, including inquiry-only SKUs', () => {
+  assert.match(popdPage, /data-testid="belt-add-to-cart"/);
+  assert.match(popdPage, /addToCart\(cartProduct, quantity, \{ forceCart: true \}\)/);
+  assert.doesNotMatch(popdPage, /!isSelectedInquiryOnly && \(/);
+  assert.match(popdPage, /data-testid="belt-mobile-sticky-add"/);
   assert.match(popdPage, /data-testid="product-forza-consult"/);
+  assert.match(popdPage, /درخواست پیش‌فاکتور بدون ثبت‌نام/);
+  const cartPage = readFileSync('src/pages/CartPage.tsx', 'utf8');
+  assert.match(cartPage, /const quoteOnlyCartItems = cart\.filter\(item => item\.product\.inquiryOnly === true\)/);
+  assert.match(cartPage, /submitInquiryItems\(quoteOnlyCartItems\)/);
+  assert.match(cartPage, /ثبت پیش‌فاکتور اقلام استعلامی/);
 });
 
 test('selected owner SKU identity and specifications are passed to FORZA and quote submission', () => {
