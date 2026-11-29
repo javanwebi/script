@@ -204,8 +204,8 @@ test('pillow-block override moves SKU 10042, adopts family 236, and quarantines 
   assert.equal(sku40078.accountingCode, '40078');
   assert.equal(sku40078.vitrinCode, undefined);
   assert.doesNotMatch(String(target.description || ''), /1056|10042|37180|40078|کد ویترین|کد حسابداری/);
-  assert.ok(!target.tags.some(tag => /1056|کد ویترین|کد حسابداری/i.test(String(tag))));
-  assert.ok(!target.technicalSpecs.some(spec => /کد ویترین|کد حسابداری/i.test(String(spec.key))));
+  assert.ok(!(target.tags || []).some(tag => /1056|کد ویترین|کد حسابداری/i.test(String(tag))));
+  assert.ok(!(target.technicalSpecs || []).some(spec => /کد ویترین|کد حسابداری/i.test(String(spec.key))));
   assert.equal(familyGalleryEntry.scope, 'family');
   assert.ok('identityVerified' in familyGalleryEntry);
   assert.equal(familyGalleryEntry.identityVerified, true);
