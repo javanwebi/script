@@ -204,7 +204,6 @@ export function applyPillowBlockFamilyOverride(engineered, e869, override) {
     'کفی یاتاقان صنعتی',
     'یاتاقان و متعلقات',
     'انواع یاتاقان',
-    override.profile,
   ].filter(Boolean))];
   const productKind = target.technicalSpecs?.find(spec => spec.key === 'نوع محصول' || spec.key === 'نوع فنی محصول');
   if (productKind) productKind.value = 'کفی یاتاقان صنعتی';
