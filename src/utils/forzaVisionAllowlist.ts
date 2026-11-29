@@ -4,7 +4,7 @@ import { officialImageFile } from '../services/catalogImageCorpus';
 // Private preview: only owner-confirmed photo mappings. Never fall back to the full catalogue.
 export const APPROVED_FORZA_VISION_IMAGES = ["e(236).png","e(276).png","e(283).png","e(291).png","e(318).png","e(323).png","e(331).png","e(344).png","e(351).png","e(354).png","e(356).png","e(385).png","e(359).png","e(393).png","e(397).png","e(414).png","e(417).png"] as const;
 type ImageId = typeof APPROVED_FORZA_VISION_IMAGES[number];
-type ApprovedVariant = { code:string; accountingCode:string; vitrinCode?:string; size:string; model?:string; imageId?:ImageId };
+type ApprovedVariant = { code:string; name?:string; accountingCode:string; vitrinCode?:string; size:string; model?:string; imageId?:ImageId };
 export type ApprovedForzaVisionFamily = { imageId:ImageId; scope:'family'|'variant'; familyCode:string; familyName:string; variants:readonly ApprovedVariant[] };
 export const APPROVED_FORZA_VISION_FAMILIES: readonly ApprovedForzaVisionFamily[] = [
   {
@@ -98,6 +98,7 @@ export const APPROVED_FORZA_VISION_FAMILIES: readonly ApprovedForzaVisionFamily[
       },
       {
         "code": "32877",
+        "name": "پروفیل آلومینیوم راهنمای تسمه B",
         "accountingCode": "32877",
         "vitrinCode": "1052/1",
         "size": "ارتفاع 46 · عرض 21 میلی‌متر · بدون گاید فنری"
@@ -189,12 +190,14 @@ export const APPROVED_FORZA_VISION_FAMILIES: readonly ApprovedForzaVisionFamily[
     "variants": [
       {
         "code": "35461",
+        "name": "پایه ریگلاژی میز متحرک",
         "accountingCode": "35461",
         "vitrinCode": "1273/20",
         "size": "متحرک · فاصله بین دو سوراخ پایین 100 · ارتفاع 160 · پیچ 20 میلی‌متر"
       },
       {
         "code": "35274",
+        "name": "پایه ریگلاژی میز ثابت",
         "accountingCode": "35274",
         "vitrinCode": "1273/20",
         "size": "ثابت · فاصله بین دو سوراخ پایین 100 · ارتفاع 160 · پیچ 20 میلی‌متر"
@@ -267,6 +270,7 @@ export const APPROVED_FORZA_VISION_FAMILIES: readonly ApprovedForzaVisionFamily[
     "variants": [
       {
         "code": "33154",
+        "name": "چرخ بدون بلبرینگ پلی یورتان",
         "accountingCode": "33154",
         "vitrinCode": "1396/1",
         "size": "قطر 70 · قطر بلبرینگ 37 · ارتفاع 42 میلی‌متر",
@@ -320,7 +324,7 @@ export function filterApprovedForzaVisionProducts(products:Product[]):Product[] 
         if(!url)return [];
         images=[url];add(v.imageId,url,'variant',v.code,own?.identityVerified===true);
       }
-      variants.push({...variant,name:rule.familyName,accountingCode:v.accountingCode,vitrinCode:v.vitrinCode,
+      variants.push({...variant,name:v.name||rule.familyName,accountingCode:v.accountingCode,vitrinCode:v.vitrinCode,
         vitrinCodeAliases:v.vitrinCode ? (variant.vitrinCodeAliases||[]) : [],size:v.size,model:v.model,images});
     }
     const familyImages=galleries.filter(g=>g.scope==='family').map(g=>g.url);
@@ -347,6 +351,6 @@ export function filterApprovedForzaVisionCatalogItems<T extends {code:string;fam
     if(!rule||item.familyCode!==rule.familyCode)return [];
     const id=rule.scope==='family'?rule.imageId:rule.variants.find(v=>v.code===item.code)?.imageId;
     if(item.image&&imageIdFrom(item.image)!==id)return [];
-    return [{...item,name:rule.familyName}];
+    return [{...item,name:rule.variants.find(v=>v.code===item.code)?.name||rule.familyName}];
   });
 }
