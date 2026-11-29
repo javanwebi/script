@@ -693,8 +693,13 @@ async function loadSnapshot(): Promise<Snapshot> {
   const activeVerifiedFamilyImageUrls = new Set<string>();
   const activeVerifiedVariantImageUrls = new Set<string>();
   for (const product of products) {
-    for (const url of product.images || []) {
-      if (url) activeVerifiedFamilyImageUrls.add(url);
+    // Product.images may intentionally contain one exact SKU image as a family-card
+    // preview (imageScope=sku-verified). Count family artwork only from verified
+    // family-scope gallery rows so preview thumbnails cannot inflate family totals.
+    for (const image of product.galleryImages || []) {
+      if (image.scope === 'family' && image.identityVerified === true && image.url) {
+        activeVerifiedFamilyImageUrls.add(image.url);
+      }
     }
     for (const variant of product.variants || []) {
       for (const url of variant.images || []) {
