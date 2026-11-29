@@ -656,8 +656,13 @@ assert.equal(ownerSkuCount, 26, "OWNER_CATALOG_SKU_TOTAL_MISMATCH");
 // the expected SKU set. The shared vitrin code 1273/20 intentionally maps to
 // both fixed and movable table-base variants.
 const expectedPublicCodeToSkus = new Map();
+const normalizePublicCode = value => String(value || "")
+  .replace(/[۰-۹]/g, digit => String("۰۱۲۳۴۵۶۷۸۹".indexOf(digit)))
+  .replace(/[٠-٩]/g, digit => String("٠١٢٣٤٥٦٧٨٩".indexOf(digit)))
+  .replace(/[^a-z0-9]/gi, "")
+  .toLowerCase();
 const registerPublicCode = (publicCode, skuCode) => {
-  const code = String(publicCode || "").trim();
+  const code = normalizePublicCode(publicCode);
   if (!code) return;
   const values = expectedPublicCodeToSkus.get(code) || new Set();
   values.add(String(skuCode));
@@ -683,7 +688,7 @@ for (const [publicCode, expectedSkus] of expectedPublicCodeToSkus) {
         variant.accountingCode,
         variant.vitrinCode,
         ...(variant.vitrinCodeAliases || []),
-      ].map(value => String(value || "").trim());
+      ].map(normalizePublicCode);
       if (searchable.includes(publicCode)) actualSkus.add(String(variant.code));
     }
   }
