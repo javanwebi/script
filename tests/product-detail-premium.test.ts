@@ -45,10 +45,23 @@ test('price access and inquiry-only purchase safeguards remain in place', () => 
   assert.doesNotMatch(page, /inquiryNotes/);
 });
 
-test('quote-only POPD variants cannot show a false add-to-cart success', () => {
+test('quote-only POPD variants cannot show a false add-to-cart success on desktop or mobile', () => {
   assert.match(popdPage, /if \(isSelectedInquiryOnly\) \{\s*void handleGuestQuoteRequest\(\);\s*return;/);
   assert.match(popdPage, /!isSelectedInquiryOnly && \(/);
   assert.match(popdPage, /درخواست پیش‌فاکتور بدون ثبت‌نام/);
+  assert.match(popdPage, /data-testid=\{isSelectedInquiryOnly \? 'belt-mobile-sticky-quote' : 'belt-mobile-sticky-add'\}/);
+  assert.match(popdPage, /isSelectedInquiryOnly\s*\? quoteBusy \? 'در حال ثبت…' : 'درخواست پیش‌فاکتور'/);
+  assert.match(popdPage, /data-testid="product-forza-consult"/);
+});
+
+test('selected owner SKU identity and specifications are passed to FORZA and quote submission', () => {
+  assert.match(popdPage, /productCode: activeSkuCode/);
+  assert.match(popdPage, /productName: displayTitle/);
+  assert.match(popdPage, /productSize: String\(selectedVariant\?\.size/);
+  assert.match(popdPage, /productAccountingCode: String\(selectedVariant\?\.accountingCode/);
+  assert.match(popdPage, /productVitrinCode: String\(selectedVariant\?\.vitrinCode/);
+  assert.match(popdPage, /variantSize: selectedVariant\?\.size/);
+  assert.match(popdPage, /code: activeSkuCode \|\| product\.code/);
 });
 
 test('product information tabs are accessible and retain all three content panels', () => {
