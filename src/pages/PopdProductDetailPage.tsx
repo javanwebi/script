@@ -174,6 +174,20 @@ export const ProductDetailPage: React.FC = () => {
   const rawGalleryImages = useMemo(() => {
     if (!product) return [];
     const baseImgs = buildDefaultGalleryImages(product);
+    if (product.code.startsWith('PFAM-OWNER-IMAGE-') ||
+        product.code === 'PFAM-کفی-یاتاقان-صن-GENERIC--PILLOW-BLOCK-279') {
+      const selected = product.variants?.find(variant => variant.code === selectedVariantCode);
+      const familyImages = baseImgs.filter(image => image.scope === 'family' && image.identityVerified === true);
+      const skuImages: ProductGalleryImage[] = (selected?.images || []).map((url, index) => ({
+        id: 'owner-sku-' + selectedVariantCode + '-' + index,
+        url,
+        scope: 'variant',
+        variantCode: selectedVariantCode,
+        identityVerified: true,
+        order: index,
+      }));
+      return [...skuImages, ...familyImages];
+    }
     return buildBeltGalleryImages(product, baseImgs, selectedVariantCode);
   }, [product, selectedVariantCode]);
 
@@ -324,7 +338,9 @@ export const ProductDetailPage: React.FC = () => {
   const categoryTitle = detail?.categoryMeta?.name || product.categoryName || 'قطعات صنعتی';
 
   // Non-belt families use the dedicated clean card-by-card SKU grid with direct Add-to-Cart
-  if (isNonBeltFamilyProduct(product, categorySlug)) {
+  const isOwnerCorrectedFamily = product.code.startsWith('PFAM-OWNER-IMAGE-') ||
+    product.code === 'PFAM-کفی-یاتاقان-صن-GENERIC--PILLOW-BLOCK-279';
+  if (isNonBeltFamilyProduct(product, categorySlug) && !isOwnerCorrectedFamily) {
     const searchParams = new URLSearchParams(location.search);
     const explicitSku = (searchParams.get('sku') || searchParams.get('variant') || '').trim();
     const pathMatchedVariant = visibleVariants.find(
