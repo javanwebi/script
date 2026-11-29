@@ -357,22 +357,6 @@ docker exec -i "$OLD" node --import tsx --input-type=module -e '
  finally{await closeDatabase()}
 ' < "$CORRECTION_SQL"
 
-echo '===== APPLY SOURCE-VERIFIED SKU-LEVEL MENU ASSIGNMENTS ====='
-SKU_MENU_SQL="$STAGE/ops/sql/20261114_catalog_sku_level_menu_assignments.sql"
-test -s "$SKU_MENU_SQL" || { echo "REQUIRED_SKU_MENU_SQL_MISSING=$SKU_MENU_SQL"; exit 1; }
-docker exec -i "$OLD" node --import tsx --input-type=module -e '
- import {readFileSync} from "node:fs";
- import {database,closeDatabase} from "./server/db/connection.ts";
- try {
-  const sql=readFileSync(0,"utf8");
-  await database().query(sql);
-  console.log("PRODUCTION_SKU_LEVEL_MENU_ASSIGNMENTS_VERIFIED",305);
- }catch(error){
-  console.error("PRODUCTION_SKU_LEVEL_MENU_ASSIGNMENTS_FAILED",error.code||"",error.message);
-  process.exitCode=1;
- }finally{await closeDatabase()}
-' < "$SKU_MENU_SQL"
-
 echo '===== APPLY GUARDED INDUSTRIAL BELT TAXONOMY RECONCILIATION ====='
 BELT_TAXONOMY_SQL="$STAGE/ops/sql/20261116_belt_family_taxonomy_followup.sql"
 test -s "$BELT_TAXONOMY_SQL" || { echo "REQUIRED_BELT_TAXONOMY_SQL_MISSING=$BELT_TAXONOMY_SQL"; exit 1; }
@@ -828,6 +812,25 @@ docker run --rm --pull=never --network "$NETWORK" --workdir /app \
  --cpus=1 --memory=1g --memory-swap=1g -e NODE_ENV=production \
  "${ARCHIVE_ENV_ARGS[@]}" --mount "type=bind,source=$STAGE,target=/app" \
  node:22-bookworm node --import tsx scripts/sync-owner-catalog-corrections-to-adopted.mjs
+
+
+# SKU-level source validation must run after POPD and owner-confirmed family
+# corrections, because those corrections can move a SKU to its canonical PFAM.
+echo '===== APPLY SOURCE-VERIFIED SKU-LEVEL MENU ASSIGNMENTS ====='
+SKU_MENU_SQL="$STAGE/ops/sql/20261114_catalog_sku_level_menu_assignments.sql"
+test -s "$SKU_MENU_SQL" || { echo "REQUIRED_SKU_MENU_SQL_MISSING=$SKU_MENU_SQL"; exit 1; }
+docker exec -i "$OLD" node --import tsx --input-type=module -e '
+ import {readFileSync} from "node:fs";
+ import {database,closeDatabase} from "./server/db/connection.ts";
+ try {
+  const sql=readFileSync(0,"utf8");
+  await database().query(sql);
+  console.log("PRODUCTION_SKU_LEVEL_MENU_ASSIGNMENTS_VERIFIED",305);
+ }catch(error){
+  console.error("PRODUCTION_SKU_LEVEL_MENU_ASSIGNMENTS_FAILED",error.code||"",error.message);
+  process.exitCode=1;
+ }finally{await closeDatabase()}
+' < "$SKU_MENU_SQL"
 
 echo '===== PRIVATE CANARY WITHOUT A HOST PORT ====='
 CANARY_CID="$(docker run -d --name "$CANARY_NAME" --network "$NETWORK" --workdir /app \
