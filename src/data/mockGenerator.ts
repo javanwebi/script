@@ -749,22 +749,34 @@ export function searchProductVariantsBySkuCode(
   const queryCode = normalizeSkuCodeForSearch(query);
   if (queryCode.length < 3 || !/\d/.test(queryCode)) return [];
 
-  const matches: Array<{ product: Product; exact: boolean }> = [];
+  const matches: Array<{ product: Product; exact: boolean; priority: number }> = [];
   for (const family of products) {
     for (const variant of family.variants || []) {
       if (variant.active === false) continue;
 
       // Accounting and storefront codes are explicit SKU fields. Do not infer
       // a code from a product name: name searches must continue to resolve to families.
+      const internalCode = normalizeSkuCodeForSearch(variant.code);
+      const accountingCode = normalizeSkuCodeForSearch(variant.accountingCode || '');
+      const vitrinCode = normalizeSkuCodeForSearch(variant.vitrinCode || '');
+      const vitrinAliases = (variant.vitrinCodeAliases || [])
+        .map(normalizeSkuCodeForSearch)
+        .filter(Boolean);
       const searchableCodes = [
-        variant.code,
-        variant.accountingCode || '',
-        variant.vitrinCode || '',
-        ...(variant.vitrinCodeAliases || []),
-      ].map(normalizeSkuCodeForSearch).filter(Boolean);
-      const isExact = searchableCodes.some(code => code === queryCode);
+        internalCode,
+        accountingCode,
+        vitrinCode,
+        ...vitrinAliases,
+      ].filter(Boolean);
+      const isExactVitrin = vitrinCode === queryCode || vitrinAliases.includes(queryCode);
+      const isExactAccounting = accountingCode === queryCode;
+      const isExactInternal = internalCode === queryCode;
+      const isExact = isExactVitrin || isExactAccounting || isExactInternal;
       const isPartialCode = queryCode.length >= 4 && searchableCodes.some(code => code.includes(queryCode));
       if (!isExact && !isPartialCode) continue;
+      // A storefront/vitrin identifier takes precedence over another SKU's
+      // internal code when the same digits are legitimately present in both records.
+      const priority = isExactVitrin ? 4 : isExactAccounting ? 3 : isExactInternal ? 2 : 1;
 
       const skuImage = (variant.images || []).find((url) => Boolean(String(url || '').trim())) || '';
       // Shared owner-confirmed family photos describe the product group, not an exact size.
@@ -781,6 +793,7 @@ export function searchProductVariantsBySkuCode(
 
       matches.push({
         exact: isExact,
+        priority,
         product: {
           ...family,
           code: variant.code,
@@ -817,7 +830,9 @@ export function searchProductVariantsBySkuCode(
   // SKU explicitly assigned that code.
   const exactMatches = matches.filter(match => match.exact);
   return (exactMatches.length ? exactMatches : matches)
-    .sort((left, right) => Number(right.exact) - Number(left.exact))
+    .sort((left, right) =>
+      Number(right.exact) - Number(left.exact) || right.priority - left.priority,
+    )
     .map(match => match.product)
     .slice(0, limit);
 }
