@@ -99,10 +99,15 @@ loadLocalVisionConfig(process.cwd());
 const bootSttSelection=selectForzaSttProvider(process.env);
 if(bootSttSelection.provider==='diba'||
   (bootSttSelection.provider==='avalai'&&hasForzaDibaSttModel())){
-  void warmForzaDibaStt().then(ready=>console.info(
-    '[FORZA_STT] provider='+(bootSttSelection.provider==='avalai'?'diba-fallback':'diba')+
-    ' ready='+Number(ready)))
-    .catch(()=>console.warn('[FORZA_STT] provider=diba warmup_failed=1'));
+  void (async()=>{
+    for(let attempt=1;attempt<=3;attempt++){
+      const ready=await warmForzaDibaStt();
+      console.info('[FORZA_STT] provider='+(bootSttSelection.provider==='avalai'?'diba-fallback':'diba')+
+        ' ready='+Number(ready)+' attempt='+attempt);
+      if(ready)return;
+      if(attempt<3)await new Promise(resolve=>setTimeout(resolve,3000));
+    }
+  })().catch(()=>console.warn('[FORZA_STT] provider=diba warmup_failed=1'));
 }
 // Example configuration is documentation only; never load placeholder defaults into runtime.
 
