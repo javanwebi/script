@@ -4,7 +4,9 @@ import { test } from 'node:test';
 import {
   POPD_COMMIT,
   SOURCES,
+  OWNER_CATALOG_CORRECTIONS,
   applyPillowBlockFamilyOverride,
+  applyOwnerCatalogCorrections,
   validateE869Payload,
   validateEngineeredPayload,
 } from '../scripts/sync-popd-reference-archives.mjs';
@@ -171,7 +173,7 @@ test('pillow-block override moves SKU 10042, adopts family 236, and quarantines 
   const unassigned = e869.assignments.find(assignment => assignment.url === image695);
   const familyAssignment = e869.assignments.find(assignment => assignment.url === image236);
 
-  assert.equal(result.movedSkuCode, '10042');
+  assert.deepEqual(result.movedSkuCodes, ['10042', '37180', '40078']);
   assert.ok(target, 'Target family must exist after override');
   assert.ok(source, 'Source family must exist before override');
   assert.ok(unassigned, 'The wrong SKU image must be found in the unassigned archive');
@@ -180,7 +182,7 @@ test('pillow-block override moves SKU 10042, adopts family 236, and quarantines 
   const familyGalleryEntry = target.galleryImages[0];
   assert.ok(familyGalleryEntry, 'The target family must have a gallery image');
   assert.equal(target.name, 'کفی کامل یاتاقان');
-  assert.equal(target.variants.length, 7);
+  assert.equal(target.variants.length, 3);
   assert.ok(target.variants.some(variant => variant.code === '10042'));
   assert.equal(target.hasCatalogueImage, true);
   assert.deepEqual(target.images, [image236]);
@@ -195,7 +197,7 @@ test('pillow-block override moves SKU 10042, adopts family 236, and quarantines 
   assert.ok(sku40078);
   assert.equal(sku10042.accountingCode, '10042');
   assert.equal(sku10042.vitrinCode, '1056');
-  assert.deepEqual(sku10042.vitrinCodeAliases, ['1056/1']);
+  assert.equal(sku10042.vitrinCodeAliases, undefined);
   assert.doesNotMatch(sku10042.name, /1056|1056\/1/);
   assert.doesNotMatch(sku37180.name, /1056|1056\/1/);
   assert.doesNotMatch(sku40078.name, /1056|1056\/1/);
@@ -203,6 +205,9 @@ test('pillow-block override moves SKU 10042, adopts family 236, and quarantines 
   assert.equal(sku37180.vitrinCode, undefined);
   assert.equal(sku40078.accountingCode, '40078');
   assert.equal(sku40078.vitrinCode, undefined);
+  assert.equal(sku10042.size, '10×16');
+  assert.equal(sku37180.size, '12×12');
+  assert.equal(sku40078.size, '10×10');
   assert.doesNotMatch(String(target.description || ''), /1056|10042|37180|40078|کد ویترین|کد حسابداری/);
   assert.ok(!(target.tags || []).some(tag => /1056|کد ویترین|کد حسابداری/i.test(String(tag))));
   assert.ok(!(target.technicalSpecs || []).some(spec => /کد ویترین|کد حسابداری/i.test(String(spec.key))));
@@ -231,6 +236,165 @@ test('pillow-block override moves SKU 10042, adopts family 236, and quarantines 
     familyImages: 1,
     unassignedImages: 1,
   });
+});
+
+function ownerCorrectionFixture() {
+  const products = Array.from({ length: 492 }, (_, index) => ({
+    code: \`PFAM-SOURCE-\${index + 1}\`,
+    name: 'خانواده منبع',
+    brand: 'ثبت نشده',
+    unit: 'عدد',
+    categorySlug: 'excel-v2-6-1',
+    categoryName: 'قطعات راهنما',
+    submenu: 'ریل راهنما',
+    subcategory: 'قطعات صنعتی',
+    resolvedAssignment: {
+      categorySlug: 'excel-v2-6-1',
+      submenuName: 'ریل راهنما',
+      leafName: 'قطعات صنعتی',
+    },
+    variants: [],
+  }));
+  let sourceIndex = 0;
+  const sourceCodes = new Set();
+  for (const group of OWNER_CATALOG_CORRECTIONS) {
+    const source = products[sourceIndex++];
+    for (const item of group.variants) {
+      if (item.ownerCreated === true) continue;
+      const code = String(item.code);
+      sourceCodes.add(code);
+      source.variants.push({
+        code,
+        name: 'نام قدیمی ' + code,
+        size: 'old',
+        model: '',
+        brand: 'ثبت نشده',
+        unit: item.unit || 'عدد',
+        active: true,
+        images: [],
+        technicalSpecs: [],
+        inquiryOnly: true,
+      });
+    }
+  }
+  let baseIndex = 0;
+  for (let index = sourceCodes.size; index < 10308; index++) {
+    products[13 + (baseIndex % 479)].variants.push({
+      code: 'BASE-SKU-' + String(baseIndex + 1).padStart(5, '0'),
+      name: 'SKU پایه',
+      size: '',
+      unit: 'عدد',
+      active: true,
+      images: [],
+      technicalSpecs: [],
+    });
+    baseIndex += 1;
+  }
+  return {
+    products,
+    aliases: Array.from({ length: 3156 }, (_, index) => [\`LEGACY-\${index + 1}\`, {}]),
+    stats: {
+      validSkus: 10308,
+      sourceSkus: 10435,
+      quarantinedSkus: 127,
+      aliases: 1372,
+      directSkus: 678,
+    },
+  };
+}
+
+test('owner catalog corrections create exact product families, preserve SKU dimensions, and map shared family images', () => {
+  assert.equal(OWNER_CATALOG_CORRECTIONS.length, 13);
+  const engineered = ownerCorrectionFixture();
+  const e869 = e869Fixture();
+  const result = applyOwnerCatalogCorrections(engineered, e869);
+
+  assert.equal(result.createdFamilyCount, 13);
+  assert.equal(result.addedSkus, 3);
+  assert.equal(result.totalFamilies, 505);
+  assert.equal(result.totalSkus, 10311);
+  assert.equal(engineered.stats.ownerAddedFamilies, 13);
+  assert.equal(engineered.stats.ownerAddedSkus, 3);
+
+  const findFamily = name => engineered.products.find(product => product.name === name);
+  const railC = findFamily('ریل راهنما زیر تسمه c');
+  const teflonGuide = findFamily('گاید نگهدارنده ریل تفلونی');
+  const aluminumProfileC = findFamily('پروفیل آلومینیوم راهنمای تسمه c');
+  const aluminumRailB = findFamily('ریل آلومینیوم زیر تسمه B');
+  const adjustableBase = findFamily('پایه ریگلاژی میز');
+  assert.ok(railC);
+  assert.ok(teflonGuide);
+  assert.ok(aluminumProfileC);
+  assert.ok(aluminumRailB);
+  assert.ok(adjustableBase);
+  assert.deepEqual(railC.variants.map(item => item.code), ['33005', '10812']);
+  assert.deepEqual(teflonGuide.variants.map(item => item.code), ['32760', '36873', '44625']);
+  assert.deepEqual(aluminumProfileC.variants.map(item => item.code), ['38351', '39487', '32877']);
+  assert.deepEqual(aluminumRailB.variants.map(item => item.code), ['34411', '36431']);
+  assert.deepEqual(adjustableBase.variants.map(item => item.code), ['35461', '35274']);
+
+  const newSkuCodes = new Set(engineered.products.flatMap(product => product.variants.map(item => String(item.code))));
+  for (const code of ['10812', '39487', '32877']) assert.ok(newSkuCodes.has(code));
+
+  for (const imageNumber of [276, 283, 291, 323, 354]) {
+    const assignment = e869.assignments.find(item => item.url === \`/storage/products/catalog/e(\${imageNumber}).png\`);
+    assert.equal(assignment?.targetKind, 'family');
+    assert.ok(assignment?.familyCode?.startsWith('PFAM-OWNER-IMAGE-'));
+    const family = engineered.products.find(product => product.code === assignment?.familyCode);
+    assert.equal(family?.galleryImages?.[0]?.scope, 'family');
+    assert.equal(family?.images?.[0], assignment?.url);
+  }
+
+  const variantImages = [
+    [318, '35510'], [331, '32590'], [344, '32142'], [351, '32633'],
+    [356, '39591'], [385, '42396'], [359, '39585'], [393, '36276'],
+    [397, '39121'], [414, '33154'], [417, '34724'],
+  ];
+  for (const [imageNumber, code] of variantImages) {
+    const assignment = e869.assignments.find(item => item.url === \`/storage/products/catalog/e(\${imageNumber}).png\`);
+    assert.equal(assignment?.targetKind, 'variant');
+    assert.equal(assignment?.skuCode, code);
+  }
+
+  assert.deepEqual(validateEngineeredPayload(engineered, { allowOwnerCorrections: true }), {
+    families: 505,
+    aliasRows: 3156,
+    validSkus: 10311,
+    sourceSkus: 10435,
+    quarantinedSkus: 127,
+    ownerAddedSkus: 3,
+    ownerAddedFamilies: 13,
+  });
+  assert.deepEqual(validateE869Payload(e869), {
+    assignments: 869,
+    uniqueSkus: 862,
+    uniqueImages: 869,
+    familyImages: 6,
+    unassignedImages: 1,
+  });
+});
+
+test('owner correction manifest preserves the exact customer-facing names and SKU codes', () => {
+  const expected = new Map([
+    ['ریل راهنما زیر تسمه c', ['33005', '10812']],
+    ['گاید نگهدارنده ریل تفلونی', ['32760', '36873', '44625']],
+    ['پروفیل آلومینیوم راهنمای تسمه c', ['38351', '39487', '32877']],
+    ['گاید شیارداری آلومینیوم', ['35510']],
+    ['ریل آلومینیوم زیر تسمه B', ['34411', '36431']],
+    ['لاستیک اینگوپ 3 پره', ['32590']],
+    ['پایه نگهدارنده رولر', ['32142']],
+    ['پایه کاشی جمع کن', ['32633']],
+    ['پایه ریگلاژی میز', ['35461', '35274']],
+    ['کاپ رول گردان کوره', ['39591']],
+    ['سر ریلی مخصوص پروفیل آلومینیوم', ['42396', '39585']],
+    ['ضربه گیر فلزی', ['36276', '39121']],
+    ['چرخ پلی یورتان', ['33154', '34724']],
+  ]);
+  for (const group of OWNER_CATALOG_CORRECTIONS) {
+    assert.deepEqual(group.variants.map(item => String(item.code)), expected.get(group.familyName));
+  }
+  assert.equal(OWNER_CATALOG_CORRECTIONS.find(group => group.familyName === 'ریل راهنما زیر تسمه c')?.imageScope, 'family');
+  assert.equal(OWNER_CATALOG_CORRECTIONS.find(group => group.familyName === 'چرخ پلی یورتان')?.imageScope, 'variant');
 });
 
 test('e869 archive rejects duplicate SKU and image assignments', () => {
@@ -265,6 +429,23 @@ test('deployment imports the pinned archive into the active DB before starting t
   assert.match(syncBlock, /DATABASE_CA_CERT/);
   assert.doesNotMatch(syncBlock, /--env-file "\$ENV_FILE"/);
   assert.doesNotMatch(syncBlock, /MOUNTS/);
+  assert.match(deploy, /20261128140000_guest_quote_warehouse_workflow\.sql/);
+  assert.match(deploy, /GUEST_QUOTE_WAREHOUSE_SCHEMA_READY/);
+  const server = readFileSync('server.ts', 'utf8');
+  assert.match(server, /registerGuestQuoteWarehouseApi\(app\)/);
+});
+
+test('product detail exposes separate add-to-cart, guest quote, and FORZA consultation actions', () => {
+  const detail = readFileSync('src/pages/PopdProductDetailPage.tsx', 'utf8');
+  const cart = readFileSync('src/context/CartContext.tsx', 'utf8');
+  const cartPage = readFileSync('src/pages/CartPage.tsx', 'utf8');
+  assert.match(detail, /data-testid="belt-add-to-cart"/);
+  assert.match(detail, /درخواست پیش‌فاکتور بدون ثبت‌نام/);
+  assert.match(detail, /data-testid="product-forza-consult"/);
+  assert.match(detail, /forceCart: true/);
+  assert.match(cart, /submitInquiryItems/);
+  assert.match(cartPage, /ثبت پیش‌فاکتور اقلام استعلامی/);
+  assert.match(cartPage, /quoteOnlyCartItems\.length > 0/);
 });
 
 test('archive importer only appends immutable private source snapshots, not live catalog data', () => {
