@@ -1,8 +1,8 @@
 -- Source-verified SKU-level subcategory overrides from SanatPish_Products_Final.xlsx.
 -- Expected unique SKU rows: 305.
 -- Family rows and variant rows are never deleted or rewritten.
--- ON CONFLICT DO NOTHING preserves existing admin-managed menu fields.
--- The guarded SKU 36431 reconciliation below updates only its stale family identity.
+-- ON CONFLICT preserves existing admin-managed menu fields.
+-- SKU 36431 has one guarded family-identity refresh; owner sync later deactivates its direct projection.
 BEGIN;
 
 CREATE TEMP TABLE catalog_sku_menu_source ON COMMIT DROP AS
