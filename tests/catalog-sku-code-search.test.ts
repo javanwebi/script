@@ -147,6 +147,42 @@ test('colliding vitrin code 1023 prioritizes the teflon guide over DONGIL BX33 i
   assert.equal(results[1].brand, 'DONGIL');
 });
 
+const dongilBx43Family = {
+  code: 'FAM-507',
+  name: 'تسمه دنده‌ای دانگیل',
+  brand: 'DONGIL',
+  variants: [{
+    code: '1033',
+    name: 'تسمه دانگيل دنده اي BX43',
+    size: 'BX43',
+    active: true,
+    images: [],
+  }],
+} as unknown as Product;
+
+const rollerHolderFamily = {
+  code: 'PFAM-OWNER-IMAGE-344-ROLLER-HOLDER-BASE',
+  name: 'پایه نگهدارنده رولر',
+  variants: [{
+    code: '32142',
+    accountingCode: '32142',
+    vitrinCode: '1033',
+    name: 'پایه نگهدارنده رولر',
+    size: 'پین 12 · ارتفاع 77 · عرض 40 میلی‌متر',
+    active: true,
+    images: [],
+  }],
+} as unknown as Product;
+
+test('colliding vitrin code 1033 prioritizes roller holder SKU 32142 over DONGIL BX43 internal SKU', () => {
+  const results = searchProductVariantsBySkuCode([dongilBx43Family, rollerHolderFamily], '1033');
+  assert.deepEqual(results.map(result => result.code), ['32142', '1033']);
+  assert.equal(results[0].name, 'پایه نگهدارنده رولر');
+  assert.equal(results[0].vitrinCode, '1033');
+  assert.equal(results[1].name, 'تسمه دانگيل دنده اي BX43');
+  assert.equal(results[1].brand, 'DONGIL');
+});
+
 test('a vitrin code intentionally shared by two variants resolves both exact SKUs', () => {
   const results = searchProductVariantsBySkuCode([adjustableBaseFamily], '1273/20');
   assert.deepEqual(results.map(result => result.code).sort(), ['35274', '35461']);
