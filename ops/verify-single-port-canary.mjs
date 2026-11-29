@@ -581,6 +581,11 @@ assert.equal(pillowMatches.length, 1, "OWNER_CATALOG_PILLOW_FAMILY_MISSING_FROM_
 const pillow = pillowMatches[0];
 assert.equal(pillow.code, pillowFamilyCode, "OWNER_CATALOG_PILLOW_FAMILY_CODE_MISMATCH");
 assert.deepEqual(
+  (pillow.variants || []).map(variant => String(variant.code)).sort(),
+  [...pillowCodes].sort(),
+  "OWNER_CATALOG_PILLOW_SKU_SET_MISMATCH",
+);
+assert.deepEqual(
   pillowCodes.map(code => {
     const variant = pillow.variants.find(item => String(item.code) === code);
     return {
