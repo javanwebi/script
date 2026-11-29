@@ -91,6 +91,18 @@ export const SearchPage: React.FC = () => {
       : searchProducts(queryParam, 240);
   }, [queryParam, catalogVersion]);
 
+  const normalizedQueryCode = normalizeSkuCodeForSearch(queryParam);
+  const exactSkuCodeMatchCount = rawResults.filter(product =>
+    [
+      product.code,
+      product.accountingCode,
+      product.vitrinCode,
+      ...(product.vitrinCodeAliases || []),
+    ].some(value => normalizeSkuCodeForSearch(String(value || '')) === normalizedQueryCode),
+  ).length;
+  const hasAmbiguousExactSkuCode =
+    normalizedQueryCode.length >= 3 && /\\d/.test(normalizedQueryCode) && exactSkuCodeMatchCount > 1;
+
   const directSkuQueryMatches = useMemo(() => {
     const q = queryParam.trim().toLowerCase();
     const queryCode = normalizeSkuCodeForSearch(queryParam);
@@ -299,6 +311,15 @@ export const SearchPage: React.FC = () => {
                 'جستجوی دقیق قطعات صنعتی بر اساس کد فنی، استاندارد، سایز یا برند'
               )}
             </h1>
+
+            {hasAmbiguousExactSkuCode && (
+              <div
+                role="status"
+                className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold leading-6 text-amber-900"
+              >
+                این کد برای بیش از یک کالا ثبت شده است؛ برای انتخاب درست، نام، برند و مشخصات هر نتیجه را بررسی کنید.
+              </div>
+            )}
 
             <form onSubmit={handleSearch} className="flex flex-col gap-2.5 sm:flex-row">
               <div className="relative flex-1">
