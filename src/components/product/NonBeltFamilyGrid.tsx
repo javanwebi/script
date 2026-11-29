@@ -392,11 +392,12 @@ export const NonBeltFamilyGrid: React.FC<NonBeltFamilyGridProps> = ({
                           <div className="w-12 h-12 rounded-xl border border-slate-200 bg-white text-slate-400 grid place-items-center">
                             <Cog className="w-5 h-5 stroke-[1.6]" aria-hidden="true" />
                           </div>
+                          <span className="text-[10px] text-slate-400">کد حسابداری</span>
                           <span
                             dir="ltr"
                             className="font-mono tabular-nums text-xs font-semibold text-slate-600"
                           >
-                            {variant.code}
+                            {variant.accountingCode || variant.code}
                           </span>
                           <span className="text-[11px] text-slate-400">
                             تصویر اختصاصی در حال تکمیل
@@ -416,16 +417,24 @@ export const NonBeltFamilyGrid: React.FC<NonBeltFamilyGridProps> = ({
                           {displayTitle}
                         </button>
 
-                        <div className="flex items-center justify-between gap-2 text-xs text-slate-500">
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
                           <span className="truncate">
-                            کد:{' '}
+                            کد حسابداری:{' '}
                             <strong
                               dir="ltr"
                               className="font-mono tabular-nums font-semibold text-slate-700"
                             >
-                              {variant.code}
+                              {variant.accountingCode || variant.code}
                             </strong>
                           </span>
+                          {variant.vitrinCode && (
+                            <span className="truncate">
+                              کد ویترین:{' '}
+                              <strong dir="ltr" className="font-mono tabular-nums font-semibold text-[#C85612]">
+                                {variant.vitrinCode}
+                              </strong>
+                            </span>
+                          )}
                           {inCartQty > 0 && (
                             <span className="tabular-nums text-[11px] font-semibold text-emerald-700 shrink-0">
                               در سبد: {toPersianDigits(inCartQty)}
