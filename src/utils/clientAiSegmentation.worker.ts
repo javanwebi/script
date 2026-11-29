@@ -1,4 +1,4 @@
-import * as ort from 'onnxruntime-web/wasm';
+import * as ort from 'onnxruntime-web';
 import { getForegroundRegions, type ForegroundImageRegion } from './foregroundRegion';
 import { CLIENT_AI_SEGMENTATION_INPUT_SIZE, postprocessU2NetMask } from './clientAiSegmentationShared';
 
