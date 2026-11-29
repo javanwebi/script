@@ -213,6 +213,7 @@ test("the private canary requires a real Gisoo Qwen Realtime session before prom
   const canary = file("ops/verify-single-port-canary.mjs");
   assert.match(canary, /FORZA_REALTIME_PROVIDER_NOT_GISOO_QWEN/);
   assert.match(canary, /FORZA_QWEN_GISOO_REALTIME_CANARY_OK/);
+  assert.match(canary, /FORZA_LIVE_CALL_PROVIDER_OK provider=qwen/);
   assert.match(canary, /turn_detection=semantic_vad/);
   assert.match(canary, /FORZA_QWEN_GISOO_AUDIO_APPEND_OK/);
   assert.match(canary, /buildGisooQwenSessionUpdate/);
