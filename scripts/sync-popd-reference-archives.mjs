@@ -305,6 +305,8 @@ export function applyPillowBlockFamilyOverride(engineered, e869, override) {
   const previousImageOwner = String(familyImageAssignment.skuCode || '');
   if (previousImageOwner) {
     for (const product of engineered.products) {
+      // The new target family already owns this image; only clear its former owners.
+      if (String(product.code) === targetFamilyCode) continue;
       for (const variant of product.variants || []) {
         if (String(variant.code) === previousImageOwner) {
           variant.images = (variant.images || []).filter(url => String(url) !== familyImageUrl);
