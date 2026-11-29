@@ -251,7 +251,8 @@
       ],
       "categorySlug": "excel-v2-6-3",
       "submenu": "پروفیل آلومینیوم",
-      "categoryName": "پروفیل و پایه هدایت"
+      "categoryName": "پروفیل و پایه هدایت",
+      "imageScope": "variant"
     },
     {
       "familyCode": "PFAM-OWNER-IMAGE-323-UNDER-BELT-RAIL-B",
@@ -332,7 +333,8 @@
       ],
       "categorySlug": "excel-v2-7-1",
       "submenu": "انواع قطعات لاستیکی",
-      "categoryName": "قطعات لاستیکی صنعتی"
+      "categoryName": "قطعات لاستیکی صنعتی",
+      "imageScope": "variant"
     },
     {
       "familyCode": "PFAM-OWNER-IMAGE-344-ROLLER-HOLDER-BASE",
@@ -366,7 +368,8 @@
       ],
       "categorySlug": "excel-v2-3-2",
       "submenu": "بوش بغل رولر",
-      "categoryName": "قطعات رولر"
+      "categoryName": "قطعات رولر",
+      "imageScope": "variant"
     },
     {
       "familyCode": "PFAM-OWNER-IMAGE-351-TILE-COLLECTOR-BASE",
@@ -400,7 +403,8 @@
       ],
       "categorySlug": "excel-v2-10-3",
       "submenu": "راهنمای کاشی و ردیف‌کن",
-      "categoryName": "تجهیزات استاکر و راهنمای کاشی"
+      "categoryName": "تجهیزات استاکر و راهنمای کاشی",
+      "imageScope": "variant"
     },
     {
       "familyCode": "PFAM-OWNER-IMAGE-354-ADJUSTABLE-TABLE-BASE",
@@ -490,7 +494,8 @@
       ],
       "categorySlug": "excel-v2-3-2",
       "submenu": "مخروطی، کاپ و رول گردان کوره",
-      "categoryName": "قطعات رولر"
+      "categoryName": "قطعات رولر",
+      "imageScope": "variant"
     },
     {
       "familyCode": "PFAM-OWNER-IMAGE-385-ALUMINUM-PROFILE-RAIL-END",
@@ -546,7 +551,8 @@
       ],
       "categorySlug": "excel-v2-6-3",
       "submenu": "پروفیل آلومینیوم",
-      "categoryName": "پروفیل و پایه هدایت"
+      "categoryName": "پروفیل و پایه هدایت",
+      "imageScope": "variant"
     },
     {
       "familyCode": "PFAM-OWNER-IMAGE-393-METAL-BUMPER",
@@ -594,7 +600,8 @@
       ],
       "categorySlug": "excel-v2-7-3",
       "submenu": "ضربه‌گیر و لرزه‌گیر",
-      "categoryName": "ضربه‌گیر و مکنده"
+      "categoryName": "ضربه‌گیر و مکنده",
+      "imageScope": "variant"
     },
     {
       "familyCode": "PFAM-OWNER-IMAGE-414-POLYURETHANE-WHEEL",
@@ -658,7 +665,8 @@
       ],
       "categorySlug": "excel-v2-9-4",
       "submenu": "انواع چرخ",
-      "categoryName": "چرخ‌های صنعتی"
+      "categoryName": "چرخ‌های صنعتی",
+      "imageScope": "variant"
     }
   ]
 }
