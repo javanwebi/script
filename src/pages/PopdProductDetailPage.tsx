@@ -360,6 +360,12 @@ export const ProductDetailPage: React.FC = () => {
 
   const selectedVariant =
     visibleVariants.find((v) => v.code === selectedVariantCode) || visibleVariants[0];
+  const selectedVariantLabel = selectedVariant
+    ? [selectedVariant.size, selectedVariant.model]
+        .map(value => String(value || '').trim())
+        .filter(Boolean)
+        .join(' · ')
+    : '';
   const activeSkuCode = selectedVariant?.code || product.code;
   const activeUnitPrice =
     selectedVariant?.price ?? selectedVariant?.prices?.retail ?? product.prices?.retail ?? 0;
@@ -442,7 +448,7 @@ export const ProductDetailPage: React.FC = () => {
         code: activeSkuCode || product.code,
         accountingCode: selectedVariant?.accountingCode || (activeSkuCode.startsWith('OWNER-') ? undefined : activeSkuCode),
         vitrinCode: selectedVariant?.vitrinCode,
-        variantSize: selectedVariant?.size || selectedVariant?.model || '',
+        variantSize: selectedVariantLabel,
         technicalSpecs: selectedVariant?.technicalSpecs || [],
         name: displayTitle || product.name,
         unit: activeUnit || product.unit,
@@ -468,7 +474,7 @@ export const ProductDetailPage: React.FC = () => {
       accountingCode: selectedVariant?.accountingCode || (activeSkuCode.startsWith('OWNER-') ? undefined : activeSkuCode),
       vitrinCode: selectedVariant?.vitrinCode,
       vitrinCodeAliases: selectedVariant?.vitrinCodeAliases || [],
-      variantSize: selectedVariant?.size || selectedVariant?.model || '',
+      variantSize: selectedVariantLabel,
       technicalSpecs: selectedVariant?.technicalSpecs || [],
       name: displayTitle,
       brand: activeBrand || product.brand,
@@ -494,7 +500,7 @@ export const ProductDetailPage: React.FC = () => {
     const query = new URLSearchParams({
       productCode: activeSkuCode,
       productName: displayTitle,
-      productSize: String(selectedVariant?.size || selectedVariant?.model || ''),
+      productSize: selectedVariantLabel,
       productAccountingCode: String(selectedVariant?.accountingCode || (activeSkuCode.startsWith('OWNER-') ? '' : activeSkuCode)),
       productVitrinCode: String(selectedVariant?.vitrinCode || ''),
     });
@@ -685,15 +691,15 @@ export const ProductDetailPage: React.FC = () => {
                   </strong>{' '}
                   سایز و کد کالا
                 </span>
-                {selectedVariant?.size && (
+                {selectedVariantLabel && (
                   <>
                     <span aria-hidden="true" className="text-slate-300">
                       ·
                     </span>
                     <span>
-                      سایز انتخابی:{' '}
-                      <strong className="font-mono font-bold text-[#E06518]" dir="ltr">
-                        {selectedVariant.size}
+                      سایز و مدل انتخابی:{' '}
+                      <strong className="font-mono font-bold text-[#E06518]" dir="auto">
+                        {selectedVariantLabel}
                       </strong>
                     </span>
                   </>
