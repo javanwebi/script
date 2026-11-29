@@ -171,7 +171,7 @@ export function applyPillowBlockFamilyOverride(engineered, e869, override) {
   if (sourceVariant && !target.variants?.some(variant => String(variant.code) === skuCode)) {
     const movedVariant = {
       ...sourceVariant,
-      name: override.skuNames?.[skuCode] || sourceVariant.name,
+      name: override.newFamilyName,
       size: override.dimensions?.[skuCode] || sourceVariant.size,
       model: override.profile || sourceVariant.model,
       accountingCode: String(sourceVariant.code),
@@ -187,10 +187,7 @@ export function applyPillowBlockFamilyOverride(engineered, e869, override) {
   target.variants.sort((left, right) => Number(left.code) - Number(right.code));
   for (const variant of target.variants) {
     const variantCode = String(variant.code);
-    const requestedName = String(override.skuNames?.[variantCode] || variant.name || '');
-    variant.name = variantCode === skuCode
-      ? requestedName
-      : requestedName.replace(/\s*(?:[—–-]\s*)?1056(?:\/1)?\s*$/i, '');
+    variant.name = String(override.newFamilyName || variant.name || '').trim();
     if (override.dimensions?.[variantCode]) variant.size = override.dimensions[variantCode];
     variant.accountingCode = String(variant.code);
     const skuVitrinCode = String(
@@ -222,13 +219,14 @@ export function applyPillowBlockFamilyOverride(engineered, e869, override) {
   target.hasCatalogueImage = true;
   target.images = [familyImageUrl];
   target.image = familyImageUrl;
-  target.imageScope = 'family-example';
+  target.imageScope = 'sku-verified';
   target.galleryImages = [{
     id: familyImage.id,
     url: familyImageUrl,
     fileName: familyImage.fileName,
-    scope: 'family',
+    scope: 'variant',
     identityVerified: true,
+    variantCode: skuCode,
     title: familyImage.title,
     order: Number(familyImage.order || 0),
     familyCode: targetFamilyCode,
@@ -306,21 +304,21 @@ export function applyPillowBlockFamilyOverride(engineered, e869, override) {
   skuImage.matchReasons = ['identityMismatch:visual-product-type'];
   skuImage.noteFa = 'تصویر با کفی کامل یاتاقان تطابق بصری ندارد؛ تا دریافت تصویر دقیق بدون انتساب نگه داشته شود.';
 
-  familyImageAssignment.targetKind = 'family';
-  familyImageAssignment.skuCode = null;
-  familyImageAssignment.skuName = null;
+  familyImageAssignment.targetKind = 'variant';
+  familyImageAssignment.skuCode = skuCode;
+  familyImageAssignment.skuName = override.newFamilyName;
   familyImageAssignment.familyCode = targetFamilyCode;
   familyImageAssignment.familyName = override.newFamilyName;
   familyImageAssignment.categorySlug = override.categorySlug;
-  familyImageAssignment.scope = 'family';
+  familyImageAssignment.scope = 'variant';
   familyImageAssignment.identityVerified = true;
   familyImageAssignment.score = 1;
-  familyImageAssignment.matchReasons = ['owner-confirmed-family-image'];
+  familyImageAssignment.matchReasons = ['owner-confirmed-sku-image'];
   familyImageAssignment.partClass = familyImage.partClass || 'pillow_block_base_plate';
   familyImageAssignment.titleFa = familyImage.title;
   familyImageAssignment.titleEn = familyImage.titleEn;
-  familyImageAssignment.noteFa = 'تصویر مرجع خانواده طبق اصلاح تأییدشده مالک در 2026-11-29.';
-  familyImageAssignment.googleRef = 'Owner-confirmed family reference image for pillow-block base plate';
+  familyImageAssignment.noteFa = 'تصویر اختصاصی SKU کفی کامل یاتاقان طبق تأیید مالک در 2026-11-29.';
+  familyImageAssignment.googleRef = 'Owner-confirmed SKU image for pillow-block base plate';
 
   const skuAssignments = assignments.filter(assignment => assignment.targetKind === 'variant');
   const familyAssignments = assignments.filter(assignment => assignment.targetKind === 'family');
