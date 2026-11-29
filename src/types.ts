@@ -86,6 +86,10 @@ export interface Product {
 export interface ProductVariant {
   technicalReview?: TechnicalReview;
   code: string;
+  /** Accounting/inventory code for this SKU; normally identical to code. */
+  accountingCode?: string;
+  /** Public storefront/vitrin code explicitly assigned to this SKU. */
+  vitrinCode?: string;
   size: string;
   name: string;
   model?: string;
