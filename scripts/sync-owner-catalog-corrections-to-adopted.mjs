@@ -156,6 +156,19 @@ export function selectOwnerCorrectionProducts(products, corrections = OWNER_CATA
 
   const uniqueSkuCodes = [...new Set(expectedSkuCodes)];
   if (uniqueSkuCodes.length !== 26) throw new Error('OWNER_CATALOG_TARGET_SKU_TOTAL_INVALID');
+  const publicCodes = new Set(uniqueSkuCodes);
+  for (const product of targetProducts) {
+    for (const variant of product.variants || []) {
+      for (const value of [
+        variant.accountingCode,
+        variant.vitrinCode,
+        ...(variant.vitrinCodeAliases || []),
+      ]) {
+        const code = String(value || '').trim();
+        if (code) publicCodes.add(code);
+      }
+    }
+  }
   const uniqueImageUrls = [...new Set([
     ...expectedImageRows.map(item => item.url),
     WRONG_PILLOW_IMAGE_URL,
@@ -164,6 +177,7 @@ export function selectOwnerCorrectionProducts(products, corrections = OWNER_CATA
     products: targetProducts,
     familyCodes: targetFamilyCodes,
     skuCodes: uniqueSkuCodes,
+    publicCodes: [...publicCodes],
     expectedImageRows,
     imageUrls: uniqueImageUrls,
     wrongImageUrl: WRONG_PILLOW_IMAGE_URL,
@@ -226,7 +240,7 @@ export async function syncOwnerCatalogCorrectionsToAdopted() {
         'union select code as family_code from public.catalog_families where images ?| $2::text[] ' +
         'union select source_family_code as family_code from public.catalog_direct_skus ' +
         'where sku_code = any($1::text[]) or image_url = any($2::text[])',
-        [selection.skuCodes, selection.imageUrls],
+        [selection.publicCodes, selection.imageUrls],
       );
       const targetSet = new Set(selection.familyCodes);
       const sourceFamilyCodeSet = new Set(sourceRows.rows
@@ -303,7 +317,7 @@ export async function syncOwnerCatalogCorrectionsToAdopted() {
       await client.query(
         'update public.catalog_direct_skus set is_active = false, image_url = null, updated_at = now() ' +
         'where sku_code = any($1::text[])',
-        [selection.skuCodes],
+        [selection.publicCodes],
       );
       await client.query(
         'update public.catalog_direct_skus set image_url = null, updated_at = now() ' +
@@ -396,7 +410,7 @@ export async function syncOwnerCatalogCorrectionsToAdopted() {
         'select sku_code from public.catalog_direct_skus ' +
         'where is_active = true and sku_code = any($1::text[]) ' +
         'union all select sku_code from public.catalog_direct_skus where image_url = any($2::text[])',
-        [selection.skuCodes, selection.imageUrls],
+        [selection.publicCodes, selection.imageUrls],
       );
       if (staleDirectRows.rows.length) {
         throw new Error('OWNER_CATALOG_DIRECT_SKU_DUPLICATE_OR_STALE_IMAGE_REMAINS');
