@@ -595,6 +595,38 @@ const hasCatalogImage = (product?: Product, isBeltItem = false) => {
 const productPreviewImage = (product?: Product, isBeltItem = false) =>
   isBeltItem ? verifiedFamilyPreviewImage(product) : exactSkuPreviewImage(product);
 
+const toVariantSkuProduct = (
+  family: MenuFamily,
+  product: Product,
+  variant: ProductVariant,
+): Product => {
+  const skuImage = (variant.images || []).find(Boolean) || '';
+  const skuPrice = typeof variant.price === 'number' ? variant.price : undefined;
+  const prices = variant.prices || (skuPrice !== undefined
+    ? { ...product.prices, base: skuPrice, retail: skuPrice, wholesale: skuPrice, dealer: skuPrice }
+    : product.prices);
+  return {
+    ...product,
+    code: variant.code,
+    name: variant.name && variant.name !== variant.code ? variant.name : family.name,
+    brand: variant.brand || family.brand || product.brand,
+    prices,
+    stock: variant.stock ?? 0,
+    stockKnown: variant.stockKnown === true,
+    inquiryOnly: variant.inquiryOnly ?? product.inquiryOnly,
+    technicalSpecs: variant.technicalSpecs?.length ? variant.technicalSpecs : product.technicalSpecs,
+    variants: [],
+    forzaCode: undefined,
+    images: skuImage ? [skuImage] : [],
+    image: skuImage || undefined,
+    imageScope: skuImage ? 'sku-verified' : undefined,
+    hasCatalogueImage: Boolean(skuImage),
+    galleryImages: (product.galleryImages || []).filter(image =>
+      image.scope === 'variant' && image.variantCode?.toLowerCase() === variant.code.toLowerCase(),
+    ),
+  };
+};
+
 const normalizeSpecValue = (value: string) =>
   normalizeSearch(value).replace(/[×*]/g, 'x').replace(/\s+/g, '').replace(/,/g, '.');
 
@@ -1241,32 +1273,7 @@ export const ExcelMenuCategoryPage: React.FC = () => {
     const productOf = (item: CollectionItem): Product | undefined => {
       if (item.kind === 'family') return products.get(item.family.code);
       if (item.kind === 'directSku') return toDirectSkuProduct(item.sku);
-      const variant = item.variant;
-      const skuImage = (variant.images || []).find(Boolean) || '';
-      const skuPrice = typeof variant.price === 'number' ? variant.price : undefined;
-      const prices = variant.prices || (skuPrice !== undefined
-        ? { ...item.product.prices, base: skuPrice, retail: skuPrice, wholesale: skuPrice, dealer: skuPrice }
-        : item.product.prices);
-      return {
-        ...item.product,
-        code: variant.code,
-        name: variant.name && variant.name !== variant.code ? variant.name : item.family.name,
-        brand: variant.brand || item.family.brand || item.product.brand,
-        prices,
-        stock: variant.stock ?? 0,
-        stockKnown: variant.stockKnown === true,
-        inquiryOnly: variant.inquiryOnly ?? item.product.inquiryOnly,
-        technicalSpecs: variant.technicalSpecs?.length ? variant.technicalSpecs : item.product.technicalSpecs,
-        variants: [],
-        forzaCode: undefined,
-        images: skuImage ? [skuImage] : [],
-        image: skuImage || undefined,
-        imageScope: skuImage ? 'sku-verified' : undefined,
-        hasCatalogueImage: Boolean(skuImage),
-        galleryImages: (item.product.galleryImages || []).filter(image =>
-          image.scope === 'variant' && image.variantCode?.toLowerCase() === variant.code.toLowerCase(),
-        ),
-      };
+      return toVariantSkuProduct(item.family, item.product, item.variant);
     };
     const brandOf = (item: CollectionItem) => {
       if (item.kind === 'family') {
@@ -2176,7 +2183,7 @@ export const ExcelMenuCategoryPage: React.FC = () => {
                     );
                   }
                   if (entry.kind === 'variantSku') {
-                    const skuProduct = productOf(entry);
+                    const skuProduct = toVariantSkuProduct(entry.family, entry.product, entry.variant);
                     return skuProduct ? (
                       <div className="excel-category-product-shell" key={`variant-${entry.variant.code}`}>
                         <ProductCard
