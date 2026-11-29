@@ -509,6 +509,9 @@ test("the production canary verifies the POPD reference archive and every approv
     "POPD_REFERENCE_STORAGE_IMAGES_MISSING",
     "POPD_REFERENCE_FAMILY_SKU_IMAGE_OVERLAP",
     "POPD_REFERENCE_FAMILY_IMAGE_URL_INVALID",
+    "POPD_REFERENCE_PRODUCT_PREVIEW_IMAGE_OWNER_MISMATCH",
+    "familyGalleryUrls",
+    "variantOwnedImageUrls",
     "POPD_REFERENCE_STORAGE_IMAGES_OK",
     'method: "HEAD"',
   ]) {

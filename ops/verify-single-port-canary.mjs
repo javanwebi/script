@@ -415,11 +415,29 @@ for (const category of referenceCategories) {
       "POPD_REFERENCE_FAMILY_DUPLICATE_ACROSS_CATEGORIES: " + product.code);
     familyCodes.add(product.code);
     if (!sampleFamilyCode) sampleFamilyCode = product.code;
+    const familyGalleryUrls = new Set((product.galleryImages || [])
+      .filter(image => image.scope === "family" && image.identityVerified === true && image.url)
+      .map(image => image.url));
+    const variantOwnedImageUrls = new Set((product.variants || [])
+      .flatMap(variant => variant.images || []));
+    for (const url of familyGalleryUrls) {
+      assert.ok(typeof url === "string" &&
+        (url.startsWith("/storage/products/") || url.startsWith("/images/")),
+        "POPD_REFERENCE_FAMILY_IMAGE_URL_INVALID: " + product.code);
+      assert.ok((product.images || []).includes(url),
+        "POPD_REFERENCE_VERIFIED_FAMILY_IMAGE_NOT_EXPOSED: " + product.code + "/" + url);
+      familyImageUrls.add(url);
+    }
+    // A non-belt family may intentionally use one exact SKU image as its card
+    // preview. It remains SKU-owned and must never be counted as family artwork.
     for (const url of product.images || []) {
       assert.ok(typeof url === "string" &&
         (url.startsWith("/storage/products/") || url.startsWith("/images/")),
         "POPD_REFERENCE_FAMILY_IMAGE_URL_INVALID: " + product.code);
-      familyImageUrls.add(url);
+      if (!familyGalleryUrls.has(url)) {
+        assert.ok(variantOwnedImageUrls.has(url),
+          "POPD_REFERENCE_PRODUCT_PREVIEW_IMAGE_OWNER_MISMATCH: " + product.code + "/" + url);
+      }
     }
     for (const variant of product.variants || []) {
       const code = String(variant.code || "");
