@@ -28,8 +28,8 @@ const family = {
   }],
   variants: [
     { code: '10042', size: '10*16', name: 'کفی کامل یاتاقان — 10×16 — 1056/1', images: [], active: true },
-    { code: '37180', size: '12*12', name: 'کفی کامل یاتاقان — 12×12 — 1056/1', images: [], active: true },
-    { code: '40078', size: '10*10', name: 'کفی کامل یاتاقان — 10×10 — 1056/1', images: [], active: true },
+    { code: '37180', size: '12*12', name: 'کفی کامل یاتاقان — 12×12', images: [], active: true },
+    { code: '40078', size: '10*10', name: 'کفی کامل یاتاقان — 10×10', images: [], active: true },
   ],
 } as unknown as Product;
 
