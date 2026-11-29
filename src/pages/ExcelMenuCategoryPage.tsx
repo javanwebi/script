@@ -27,7 +27,6 @@ import { ProductImage } from '../components/product/ProductImage';
 import { DirectSkuProductCard, directSkuMatchesSubcategory, toDirectSkuProduct, type DirectSku } from '../components/catalog/DirectSkuProducts';
 import { getProductDisplayBrands, productHasDisplayBrand } from '../utils/catalogBrands';
 import type { Product, ProductVariant } from '../types';
-import { normalizeSkuCodeForSearch } from '../data/mockGenerator';
 import type { CategoryNode } from '../data/categories';
 import { STORE_ASSETS } from '../assets/images';
 import { toPersianDigits } from '../utils/formatters';
@@ -84,6 +83,13 @@ const normalizeSearch = (value: string) => value
   .replace(/[۰-۹]/g, digit => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)))
   .replace(/[\u200c\s]+/g, ' ')
   .trim();
+
+const normalizeCategorySkuCode = (value: unknown) =>
+  String(value ?? '')
+    .replace(/[۰-۹]/g, digit => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)))
+    .replace(/[٠-٩]/g, digit => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit)))
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '');
 
 type CategoryDomainProfile = {
   eyebrow: string;
@@ -1212,7 +1218,7 @@ export const ExcelMenuCategoryPage: React.FC = () => {
   const filteredCollectionItems = useMemo<CollectionItem[]>(() => {
     const items: CollectionItem[] = [];
     const seenCodes = new Set<string>();
-    const queryCode = normalizeSkuCodeForSearch(search);
+    const queryCode = normalizeCategorySkuCode(search);
     const normalizedQuery = normalizeSearch(search);
     const looksLikeDimension = /^\s*\d+(?:\s*[x×*]\s*|\s*[-–]\s*)\d+\s*(?:mm)?$/i.test(normalizedQuery);
     const isSkuCodeQuery = queryCode.length >= 3 && /\d/.test(queryCode) &&
@@ -1233,7 +1239,7 @@ export const ExcelMenuCategoryPage: React.FC = () => {
           );
         });
         if (!matchingVariants.length) {
-          const familyCode = normalizeSkuCodeForSearch(family.code);
+          const familyCode = normalizeCategorySkuCode(family.code);
           if (familyCode === queryCode) {
             const familyKey = String(family.code || '').trim().toLowerCase();
             if (familyKey && !seenCodes.has(familyKey)) {
