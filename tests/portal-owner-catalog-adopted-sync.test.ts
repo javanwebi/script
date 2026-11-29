@@ -120,6 +120,9 @@ test('deployment mirrors owner corrections after archive sync and before the pri
   assert.match(syncSource, /saveAdoptedProducts\(client, productsToPersist\)/);
   assert.match(syncSource, /catalog_variants/);
   assert.match(syncSource, /catalog_gallery_images/);
+  assert.match(syncSource, /catalog_direct_skus set is_active = false/);
+  assert.match(syncSource, /catalog_direct_skus set image_url = null/);
+  assert.match(syncSource, /d\.source_family_code = f\.code and d\.is_active = true/);
   assert.match(syncSource, /sourceFamiliesDeactivated/);
   assert.match(syncSource, /variant_commercial_specs set inquiry_only = true/);
   assert.doesNotMatch(syncSource, /update public\.variant_commercial_specs set (price|stock|stock_reserved)/i);
