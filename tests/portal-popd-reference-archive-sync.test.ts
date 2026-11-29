@@ -28,33 +28,35 @@ const engineeredFixture = () => ({
   },
 });
 
-const e869Fixture = () => ({
-  totalImages: 869,
-  linkedImages: 868,
-  uniqueSkusLinked: 867,
-  variantSkusLinked: 867,
-  familyImagesLinked: 1,
-  unassignedImages: 1,
-  directSkusLinked: 0,
-  assignments: Array.from({ length: 869 }, (_, index) => index === 235
-    ? {
-        targetKind: 'family',
-        skuCode: null,
-        familyCode: 'PFAM-کفی-یاتاقان-صن-GENERIC--PILLOW-BLOCK-279',
-        url: '/storage/products/catalog/e(236).png',
-      }
-    : index === 694
-      ? {
-          targetKind: 'unassigned',
-          skuCode: null,
-          url: '/storage/products/catalog/e(695).png',
-        }
-      : {
-          targetKind: 'variant',
-          skuCode: `SKU-${index + 1}`,
-          url: `/storage/products/catalog/e(${index + 1}).png`,
-        }),
-});
+const e869Fixture = () => {
+  const oldOwnerCodesByImage = new Map([
+    [171, '32142'],
+    [237, '32633'],
+    [251, '42396'],
+    [297, '35510'],
+    [352, '36276'],
+    [387, '39121'],
+    [402, '34724'],
+    [852, '33154'],
+  ]);
+  return {
+    totalImages: 869,
+    linkedImages: 869,
+    uniqueSkusLinked: 869,
+    variantSkusLinked: 869,
+    familyImagesLinked: 0,
+    unassignedImages: 0,
+    directSkusLinked: 0,
+    assignments: Array.from({ length: 869 }, (_, index) => {
+      const imageNumber = index + 1;
+      return {
+        targetKind: 'variant',
+        skuCode: oldOwnerCodesByImage.get(imageNumber) || \`SKU-\${imageNumber}\`,
+        url: \`/storage/products/catalog/e(\${imageNumber}).png\`,
+      };
+    }),
+  };
+};
 
 test('pinned engineered POPD archive reconciles canonical families and SKU totals', () => {
   assert.deepEqual(validateEngineeredPayload(engineeredFixture()), {
@@ -77,13 +79,13 @@ test('engineered archive refuses family, alias, or SKU count drift', () => {
   assert.throws(() => validateEngineeredPayload(invalidStats), /STATS_INVALID_validSkus/);
 });
 
-test('pinned POPD e869 mapping preserves one owner-confirmed family image and one unassigned image', () => {
+test('pinned POPD e869 source has one unique variant owner for every image', () => {
   assert.deepEqual(validateE869Payload(e869Fixture()), {
     assignments: 869,
-    uniqueSkus: 867,
+    uniqueSkus: 869,
     uniqueImages: 869,
-    familyImages: 1,
-    unassignedImages: 1,
+    familyImages: 0,
+    unassignedImages: 0,
   });
 });
 
@@ -396,10 +398,10 @@ test('owner catalog corrections create exact product families, preserve SKU dime
   });
   assert.deepEqual(validateE869Payload(e869), {
     assignments: 869,
-    uniqueSkus: 862,
+    uniqueSkus: 856,
     uniqueImages: 869,
-    familyImages: 6,
-    unassignedImages: 1,
+    familyImages: 5,
+    unassignedImages: 8,
   });
 });
 
