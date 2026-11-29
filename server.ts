@@ -5211,15 +5211,21 @@ ${stageInstruction}
             createVisionImagePublisher(IMAGE_AI_DIR,visionImagePublicOrigin(req))
           );
 
-          const vMatched = canonicalizeCatalogMatchList(verifiedResult.matched || [],consultationCatalogItems);
-          const vSimilar = canonicalizeCatalogMatchList(verifiedResult.similar || [],consultationCatalogItems)
-            .filter((candidate) => !vMatched.some((exact) => exact.code === candidate.code));
+          const verifiedMatched = canonicalizeCatalogMatchList(verifiedResult.matched || [],consultationCatalogItems);
+          const normalizedCode=(value:unknown)=>String(value??'').replace(/[۰-۹]/g,d=>String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).replace(/[٠-٩]/g,d=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/[^a-z0-9]/gi,'').toLowerCase();
+          const readCode=normalizedCode(parsedResult?.detected_code_on_part);
+          const readCodeConfidence=Number(parsedResult?.code_read_confidence)||0;
+          const hasReadCodeProof=Boolean(readCode && readCodeConfidence>=90 && [...exactMatches,...similarCandidates,...verifiedMatched].some(candidate=>normalizedCode(candidate.code)===readCode));
+          const vMatched=verifiedMatched.filter(candidate=>candidate.imageScope==='variant' || (hasReadCodeProof && normalizedCode(candidate.code)===readCode));
+          const demotedFamilyMatches=verifiedMatched.filter(candidate=>!vMatched.some(exact=>exact.code===candidate.code));
+          const vSimilar=[...canonicalizeCatalogMatchList(verifiedResult.similar || [],consultationCatalogItems),...demotedFamilyMatches]
+            .filter((candidate,index,all)=>!vMatched.some(exact=>exact.code===candidate.code) && index===all.findIndex(other=>other.code===candidate.code));
 
           if (vMatched.length > 0 || vSimilar.length > 0) {
             exactMatches = vMatched;
             similarCandidates = [...vSimilar, ...similarCandidates.filter(c => !vMatched.some(m => m.code === c.code) && !vSimilar.some(m => m.code === c.code))].slice(0, 6);
-            isTrueExactProduct = verifiedResult.hasExact && exactMatches.length > 0;
-            exactVisualMatch = isTrueExactProduct;
+            isTrueExactProduct = verifiedResult.hasExact && vMatched.length > 0 && (vMatched.some(candidate=>candidate.imageScope==='variant') || hasReadCodeProof);
+            exactVisualMatch = isTrueExactProduct && vMatched.some(candidate=>candidate.imageScope==='variant');
           }
         } catch (err: any) {
           console.warn('[AI Search Fallback] Visual verification failed:', err?.message);
@@ -5232,19 +5238,23 @@ ${stageInstruction}
     const catalogAvailability = isTrueExactProduct
       ? {
           status: 'confirmed_in_catalog',
-          statusFarsiTitle: 'تأیید شد: عین همین قطعه در کاتالوگ اطلس موجود است (همونه)',
-          statusFarsiMessage: 'عکس ارسالی شما دقیقاً با تصویر این محصول در کاتالوگ صنعت پیش تطبیق دارد و آماده سفارش است.',
+          statusFarsiTitle: 'کد یا تصویر اختصاصی SKU تأیید شد',
+          statusFarsiMessage: 'تطبیق فقط با تصویر اختصاصی همان SKU یا کد خوانده‌شده با اطمینان کافی تأیید شده است؛ ابعاد و شرایط کارکرد را پیش از سفارش کنترل کنید.',
         }
       : hasProducts
       ? {
           status: 'similar_in_catalog',
-          statusFarsiTitle: 'محصولات با بیشترین تشابه شکل و شمایل در کاتالوگ پیدا شدند',
-          statusFarsiMessage: 'کالاهای زیر بر اساس تطبیق فرم ظاهری، هندسه و مشخصات تصویر مشتری در کاتالوگ صنعت پیش پیدا شدند و آماده سفارش هستند.',
+          statusFarsiTitle: normalizedImage ? 'خانواده محصول در تصاویر تأییدشده پیدا شد' : 'محصولات مشابه در کاتالوگ پیدا شدند',
+          statusFarsiMessage: normalizedImage
+            ? 'تصویر مرجع خانواده منطبق است، اما به‌تنهایی SKU یا ابعاد دقیق را مشخص نمی‌کند. مدل و ابعاد را در صفحه محصول انتخاب کنید.'
+            : 'کالاهای زیر بر اساس مشخصات درخواست شما از کاتالوگ انتخاب شده‌اند؛ پیش از سفارش مشخصات را بررسی کنید.',
         }
       : {
           status: 'custom_order_available',
-          statusFarsiTitle: 'هیچ قطعه‌ای با شکل و شمایل مشابه در کاتالوگ فعلی یافت نشد — ساخت سفارشی در کارگاه اطلس',
-          statusFarsiMessage: 'بررسی تصاویر کاتالوگ نشان داد که قطعه‌ای با این فرم و ساختار در کاتالوگ موجود نیست؛ کارگاه تخصصی صنعت پیش توانایی ساخت دقیق یا تأمین سفارشی همین قطعه را دارد.',
+          statusFarsiTitle: normalizedImage ? 'در تصاویر تأییدشده فعلی تطبیق پیدا نشد' : 'تطبیق قابل اتکا پیدا نشد',
+          statusFarsiMessage: normalizedImage
+            ? 'فعلاً فقط تصاویر کفی کامل یاتاقان (236) و ریل راهنما زیر تسمه c (276) فعال‌اند. این نتیجه به معنی نبود قطعه در کل کاتالوگ نیست؛ سایر تصاویر تا تکمیل اطلاعات مهندسی غیرفعال‌اند.'
+            : 'برای تشخیص دقیق‌تر، مشخصات فنی یا تصویر واضح‌تری از قطعه ارسال کنید.',
         };
 
     // Validate bounding box (normalized 0..1000) if the model returned one
