@@ -20,7 +20,7 @@ const floatingButton = source('src/components/common/AiFloatingButton.tsx');
 const categoryCards = source('src/pages/ExcelMenuCategoryPage.tsx');
 
 test('legacy category URLs are retired and approved POPD category slugs remain available', () => {
-  assert.match(categoryPage, /excel-v2-\[0-9\].*ExcelMenuCategoryPage/);
+  assert.match(categoryPage, /excel-v2-\[0-9\]\+-\[0-9\]\+/);
   assert.match(categoryPage, /Navigate to=\{\`\/categories/);
   assert.doesNotMatch(categoryPage, /LegacyCategoryPage|PulleyCatalogPage|PulleyCategoryRoute/);
 });
@@ -51,7 +51,7 @@ test('vision product navigation preserves the scan session and creates family th
   assert.match(visionModal, /navigate\('\/product\/' \+ encodeURIComponent\(skuCode\)/);
   assert.match(visionModal, /navigate\('\/direct-product\/'/);
   assert.match(visionModal, /Boolean\(item\.code\)/);
-  assert.match(identificationPage, /if \(routeState\.returnTo\) navigate\(-1\)/);
+  assert.match(identificationPage, /if \(routeState\.returnTo\) navigate\(routeState\.returnTo, \{ replace: true \}\)/);
 });
 
 test('the mobile scanner uses one dedicated camera route and does not reopen a second modal', () => {
@@ -63,7 +63,8 @@ test('the mobile scanner uses one dedicated camera route and does not reopen a s
 });
 
 test('the image review opens at half height and keeps full-image fallback out of the error state', () => {
-  assert.match(imageReview, /useState<MobileSheetLevel>\('half'\)/);
+  assert.match(imageReview, /initialMobileSheetLevel = 'half'/);
+  assert.match(imageReview, /useState<MobileSheetLevel>\(initialMobileSheetLevel\)/);
   assert.match(visionModal, /mobileSheetLevel/);
   assert.match(visionModal, /initialMobileSheetLevel=\{mobileSheetLevel\}/);
   assert.match(visionModal, /onMobileSheetLevelChange=\{setMobileSheetLevel\}/);
@@ -75,7 +76,9 @@ test('the image review opens at half height and keeps full-image fallback out of
 });
 
 test('non-belt family thumbnails use one exact SKU image and never a text-based substitute', () => {
-  assert.match(categoryCards, /const exactSkuPreviewImage/);
+  assert.match(categoryCards, /const exactSkuPreviewImage = \(product\?: Product\)/);
+  assert.match(categoryCards, /variant\.active !== false && variant\.images\?\.some\(Boolean\)/);
+  assert.match(categoryCards, /const verifiedFamilyPreviewImage = \(product\?: Product\)/);
   assert.match(categoryCards, /productPreviewImage\(product, isBeltItem\)/);
   assert.match(categoryCards, /images: cardImage \? \[cardImage\] : \[\]/);
   assert.match(categoryCards, /disableSiteFallback/);
