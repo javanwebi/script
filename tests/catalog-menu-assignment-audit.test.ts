@@ -407,10 +407,6 @@ test('familyless industrial belt SKUs are exposed individually without synthetic
  assert.doesNotMatch(migration,/INSERT\s+INTO\s+public\.catalog_families/i);
  assert.doesNotMatch(migration,/UPDATE\s+public\.catalog_variants\s+v\s+SET\s+family_code/i);
 });
-);
- assert.ok(repairIndex>=0&&sourceAuditIndex>repairIndex,
-  'stale owner-family identity must be repaired before the strict 305-row source audit');
-});
 
 test('reference direct SKUs are sourced from POPD and cannot duplicate a family variant',()=>{
   const api=readFileSync('server/catalogReferenceApi.ts','utf8');
