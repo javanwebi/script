@@ -2,12 +2,16 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import {
-  OWNER_CATALOG_CORRECTIONS,
+  OWNER_CATALOG_CORRECTIONS as rawCorrections,
   selectOwnerCorrectionProducts,
   materializeVariantGalleryRows,
 } from '../scripts/sync-owner-catalog-corrections-to-adopted.mjs';
 
-const imageUrl = number => '/storage/products/catalog/e(' + number + ').png';
+type CorrectionVariant = { code: string; name: string; accountingCode?: string; vitrinCode?: string; size?: string; model?: string; unit?: string; imageNumber?: number; ownerCreated?: boolean; inquiryOnly?: boolean; technicalSpecs?: {key: string; value: string}[] };
+type CorrectionGroup = { familyCode: string; familyName: string; imageNumber?: number; imageScope?: string; primaryVariantCode: string; variants: CorrectionVariant[] };
+const OWNER_CATALOG_CORRECTIONS = rawCorrections as readonly CorrectionGroup[];
+
+const imageUrl = (number: number) => '/storage/products/catalog/e(' + number + ').png';
 
 function ownerCorrectionFixture() {
   const pillow = {
@@ -31,9 +35,7 @@ function ownerCorrectionFixture() {
     name: group.familyName,
     images: group.imageScope === 'family' && group.imageNumber
       ? [imageUrl(group.imageNumber)]
-      : group.variants.find(variant => variant.imageNumber)
-        ? [imageUrl(group.variants.find(variant => variant.imageNumber).imageNumber)]
-        : [],
+      : group.variants.flatMap(variant => variant.imageNumber ? [imageUrl(variant.imageNumber)] : []).slice(0, 1),
     galleryImages: group.imageScope === 'family' && group.imageNumber
       ? [{
           id: 'family-' + group.imageNumber,
