@@ -45,7 +45,7 @@ export const ProductVariants: React.FC<ProductVariantsProps> = ({
     () =>
       variants.filter((v) =>
         normalizeCatalogueText(
-          `${v.code} ${v.size} ${v.name} ${v.model || ""} ${v.brand || ""}`,
+          `${v.code} ${v.accountingCode || ""} ${v.vitrinCode || ""} ${(v.vitrinCodeAliases || []).join(" ")} ${v.size} ${v.name} ${v.model || ""} ${v.brand || ""}`,
         ).includes(normalizeCatalogueText(query)),
       ),
     [variants, query],
@@ -176,8 +176,18 @@ export const ProductVariants: React.FC<ProductVariantsProps> = ({
                       className="rounded-md text-[#C65A16] underline decoration-dotted underline-offset-4 hover:text-[#9F4310] focus-visible:outline-2 focus-visible:outline-[#E06518] focus-visible:outline-offset-2"
                       aria-label={`نمایش تصویر کد کالا ${v.code}`}
                     >
-                      {v.code}
+                      {v.accountingCode || v.code}
                     </button>
+                    {v.accountingCode && v.accountingCode !== v.code && (
+                      <span className="block text-[10px] font-sans font-medium text-slate-500" dir="ltr">
+                        SKU: {v.code}
+                      </span>
+                    )}
+                    {v.vitrinCode && (
+                      <span className="block text-[10px] font-sans font-medium text-[#C65A16]" dir="ltr">
+                        ویترین: {v.vitrinCode}
+                      </span>
+                    )}
                     {v.active === false && (
                       <span className="block text-[10px] font-sans text-rose-600">
                         غیرفعال موقت

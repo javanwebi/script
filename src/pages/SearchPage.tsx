@@ -2,6 +2,8 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import {
   searchProducts,
+  searchProductsBySkuCode,
+  normalizeSkuCodeForSearch,
   subscribeCatalogChanges,
 } from '../data/mockGenerator';
 import { getManagedCategories } from '../data/categories';
@@ -83,11 +85,16 @@ export const SearchPage: React.FC = () => {
 
   const rawResults = useMemo(() => {
     void catalogVersion;
-    return searchProducts(queryParam, 240);
+    const exactSkuResults = searchProductsBySkuCode(queryParam, 240);
+    return exactSkuResults.length > 0
+      ? exactSkuResults
+      : searchProducts(queryParam, 240);
   }, [queryParam, catalogVersion]);
 
   const directSkuQueryMatches = useMemo(() => {
     const q = queryParam.trim().toLowerCase();
+    const queryCode = normalizeSkuCodeForSearch(queryParam);
+    const isCodeQuery = queryCode.length >= 3 && /\d/.test(queryCode);
     if (!q) return [];
     return directSkus.filter(item => {
       if (selectedCategory !== 'all' && item.categorySlug !== selectedCategory) return false;
@@ -98,7 +105,7 @@ export const SearchPage: React.FC = () => {
         item.skuCode, item.name, item.categoryName, item.submenu,
         item.subcategory, item.brand, specText,
       ].filter(Boolean).join(' ').toLowerCase();
-      return haystack.includes(q);
+      return (isCodeQuery && normalizeSkuCodeForSearch(item.skuCode).includes(queryCode)) || haystack.includes(q);
     }).slice(0, 24);
   }, [directSkus, queryParam, selectedCategory, onlyWithImage, onlyInStock]);
 
@@ -119,7 +126,12 @@ export const SearchPage: React.FC = () => {
 
   const filteredResults = useMemo(() => {
     const list = rawResults.filter(product => {
-      if (selectedCategory !== 'all' && product.category !== selectedCategory) {
+      if (
+        selectedCategory !== 'all' &&
+        product.category !== selectedCategory &&
+        product.categorySlug !== selectedCategory &&
+        product.resolvedAssignment?.categorySlug !== selectedCategory
+      ) {
         return false;
       }
       if (selectedBrand !== 'all' && !productHasDisplayBrand(product, selectedBrand)) {
@@ -666,7 +678,7 @@ export const SearchPage: React.FC = () => {
                   key={item.product.code}
                   product={item.product}
                   detailPath={item.directSkuCode ? `/direct-product/${encodeURIComponent(item.directSkuCode)}` : undefined}
-                  disableSiteFallback={Boolean(item.directSkuCode)}
+                  disableSiteFallback
                 />
               ))}
             </div>

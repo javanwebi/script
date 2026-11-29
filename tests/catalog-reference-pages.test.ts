@@ -14,6 +14,19 @@ test('catalog reference API reads the engineered POPD archive without mutating c
   assert.doesNotMatch(api, /\b(?:INSERT\s+INTO|UPDATE\s+public\.catalog_|DELETE\s+FROM|ALTER\s+TABLE|DROP\s+TABLE)\b/i);
 });
 
+test('approved product display names stay exact for pillow base and C under-belt guide rail SKUs', () => {
+  const api = read('server/catalogReferenceApi.ts');
+  assert.match(api, /'33005': 'ریل راهنما زیر تسمه c'/);
+  assert.match(api, /'10812': 'ریل راهنما زیر تسمه c'/);
+  assert.match(api, /exactSkuDisplayName\(variant\.code, variant\.accountingCode\)/);
+  assert.match(api, /exactSkuDisplayName\(skuCode, row\.accountingCode, row\.accounting_code\)/);
+  const override = read('scripts/sync-popd-reference-archives.mjs');
+  assert.match(override, /target\.name = String\(override\.newFamilyName\)/);
+  const archiveTest = read('tests/portal-popd-reference-archive-sync.test.ts');
+  assert.match(archiveTest, /newFamilyName: 'کفی کامل یاتاقان'/);
+  assert.match(archiveTest, /assert\.equal\(target\.name, 'کفی کامل یاتاقان'\)/);
+});
+
 test('legacy family image aliases come from the pinned POPD archive, not a separate SQL table', () => {
   const api = read('server/catalogReferenceApi.ts');
   assert.match(api, /payload\.aliases/);
@@ -62,16 +75,30 @@ test('POPD e869 SKU images are attached by exact SKU code while family artwork s
   const media = read('src/utils/beltCatalogMedia.ts');
 
   assert.match(api, /e869_linked_catalog\.json/);
-  assert.match(api, /assignment\?\.targetKind !== 'variant'/);
+  assert.match(api, /const isFamily = targetKind === 'family'/);
+  assert.match(api, /const isUnassigned = targetKind === 'unassigned'/);
   assert.match(api, /e869ImageBySku\.get\(variantKey\)/);
-  assert.match(api, /!e869ImageUrls\.has\(normalizeCode\(row\.url\)\)/);
-  assert.match(api, /e869ImageUrls\.has\(normalizeCode\(image\.url\)\)/);
+  assert.match(api, /!e869ImageUrls\.has\(urlKey\) \|\| explicitE869FamilyOwner === familyKey/);
+  assert.match(api, /e869ImageUrls\.has\(imageUrlKey\)/);
   assert.match(api, /const images = e869Image \? \[e869Image\] : \[\]/);
   assert.match(api, /e869Assignments\.length !== 869/);
+  assert.match(api, /unassignedE869ImageCount !== 1/);
+  assert.match(api, /Number\(e869Payload\?\.variantSkusLinked\) !== e869ImageBySku\.size/);
+  assert.match(api, /Number\(e869Payload\?\.familyImagesLinked\) !== e869FamilyImageByUrl\.size/);
+  assert.match(api, /e869FamilyImageByUrl\.get\(urlKey\)/);
   assert.match(api, /missingActiveE869Skus/);
   assert.match(api, /image\.scope === 'family'/);
   assert.match(api, /image\.identityVerified === true/);
-  assert.match(api, /product\.image = familyImages\[0\] \|\| ''/);
+  assert.match(api, /const isBeltFamily = isAuditedBeltProduct\(product\)/);
+  assert.match(api, /const skuPreviewImage = updatedVariants\.find/);
+  assert.match(api, /const displayImages = isBeltFamily/);
+  assert.match(api, /product\.images = displayImages/);
+  assert.match(api, /product\.image = displayImages\[0\] \|\| ''/);
+  assert.match(api, /product\.galleryImages = matchedGallery/);
+  const card = read('src/components/product/ProductCard.tsx');
+  assert.match(card, /isPopdCatalogProduct/);
+  assert.match(card, /!rawPrimaryImage && !beltFamilyMedia\?\.primaryThumbnail/);
+  assert.match(card, /disableFallback=\{disableImageFallback\}/);
   assert.match(api, /familyImageOwnersByUrl/);
   assert.match(api, /owners\.size === 1/);
   assert.doesNotMatch(api, /galleryByVariant/);
@@ -169,7 +196,7 @@ test('missing verified POPD family photos are synced from the pinned source befo
   assert.ok(pkg.scripts.prebuild.includes('scripts/sync-popd-family-images.mjs'));
   assert.ok(pkg.scripts.predev.includes('scripts/sync-popd-family-images.mjs'));
   assert.ok(pkg.scripts['pretest:portal'].includes('scripts/sync-popd-family-images.mjs'));
-  assert.match(sync, /e81218f2a248f1db9a72349a67e46af55c7977ee/);
+  assert.match(sync, /7ef864ad5832da7266b92f73f4e1b172ca7df44f/);
   assert.ok(sync.includes('images=${ASSETS.length}'));
   assert.match(sync, /gitBlobSha/);
   assert.match(sync, /POPD_FAMILY_IMAGE_SHA_MISMATCH/);

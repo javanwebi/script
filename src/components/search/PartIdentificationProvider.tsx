@@ -1,5 +1,7 @@
-import React, { createContext, lazy, Suspense, useContext, useState } from 'react';
+import React, { createContext, lazy, Suspense, useContext, useEffect, useState } from 'react';
 import { Link, type LinkProps, useLocation, useNavigate } from 'react-router-dom';
+import { clearVisionNavigationSnapshot } from './visionNavigationState';
+
 const Studio = lazy(() => import('./AiVisualPartSearchModal').then(m=>({default:m.AiVisualPartSearchModal})));
 type IdentificationEntry = (mode?: 'camera' | 'upload') => void;
 const IdentificationContext = createContext<IdentificationEntry | null>(null);
@@ -24,6 +26,7 @@ export function PartIdentificationProvider({children}: {children:React.ReactNode
     return () => document.body.classList.remove("sanat-identification-open");
   }, [open]);
   const openIdentification: IdentificationEntry = (mode = 'upload') => {
+    clearVisionNavigationSnapshot();
     setStartWithCamera(mode === 'camera');
     setOpen(true);
   };
@@ -45,8 +48,27 @@ export function PartIdentificationLink({to,onClick,...props}:LinkProps) {
 export function PartIdentificationPage() {
   const navigate = useNavigate();
   const location = useLocation();
-  const fullScreen = new URLSearchParams(location.search).get('from') === 'workspace';
+  const searchParams = new URLSearchParams(location.search);
+  const fullScreen = searchParams.get('from') === 'workspace';
+  const routeState = (location.state || {}) as { returnTo?: string; restoreVision?: boolean };
+  const [initialCamera] = useState(() => searchParams.get('camera') === '1');
+
+  useEffect(() => {
+    if (!routeState.restoreVision) clearVisionNavigationSnapshot();
+    // Consume the one-shot camera flag from the URL while retaining the initial
+    // prop for this mount. Browser Back must restore the review, not reopen camera.
+    if (initialCamera && new URLSearchParams(location.search).get('camera') === '1') {
+      navigate('/identify-part', { replace: true, state: location.state });
+    }
+  }, [routeState.restoreVision, initialCamera, location.search, location.state, navigate]);
+
+  const handleClose = () => {
+    clearVisionNavigationSnapshot();
+    if (routeState.returnTo) navigate(routeState.returnTo, { replace: true });
+    else navigate(fullScreen ? '/ai-consult' : '/', { replace: true });
+  };
+
   return <div className="min-h-[100dvh] bg-slate-100"><Suspense fallback={<div role="status">در حال بارگذاری شناسایی قطعه…</div>}>
-    <Studio isOpen standalone fullScreen onClose={()=>navigate(fullScreen ? '/ai-consult' : '/', {replace:true})} />
+    <Studio isOpen standalone fullScreen initialCamera={initialCamera} onClose={handleClose} />
   </Suspense></div>;
 }

@@ -930,6 +930,9 @@ export type Database = {
       catalog_variants: {
         Row: {
           active: boolean
+          accounting_code: string | null
+          vitrin_code: string | null
+          vitrin_code_aliases: Json
           brand: string | null
           code: string
           created_at: string
@@ -947,6 +950,9 @@ export type Database = {
         }
         Insert: {
           active?: boolean
+          accounting_code?: string | null
+          vitrin_code?: string | null
+          vitrin_code_aliases?: Json
           brand?: string | null
           code: string
           created_at?: string
@@ -964,6 +970,9 @@ export type Database = {
         }
         Update: {
           active?: boolean
+          accounting_code?: string | null
+          vitrin_code?: string | null
+          vitrin_code_aliases?: Json
           brand?: string | null
           code?: string
           created_at?: string

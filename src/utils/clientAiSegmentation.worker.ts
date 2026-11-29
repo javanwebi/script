@@ -1,4 +1,4 @@
-import * as ort from 'onnxruntime-web/wasm';
+import * as ort from 'onnxruntime-web';
 import { getForegroundRegions, type ForegroundImageRegion } from './foregroundRegion';
 import { CLIENT_AI_SEGMENTATION_INPUT_SIZE, postprocessU2NetMask } from './clientAiSegmentationShared';
 
@@ -51,7 +51,7 @@ function getSession(): Promise<ort.InferenceSession> {
       throw error;
     });
   }
-  return sessionPromise;
+  return sessionPromise!;
 }
 
 async function handleRequest(request: WorkerRequest): Promise<void> {

@@ -26,11 +26,10 @@ import { ProductCard, resolveDisplayBrand } from '../components/product/ProductC
 import { ProductImage } from '../components/product/ProductImage';
 import { DirectSkuProductCard, directSkuMatchesSubcategory, toDirectSkuProduct, type DirectSku } from '../components/catalog/DirectSkuProducts';
 import { getProductDisplayBrands, productHasDisplayBrand } from '../utils/catalogBrands';
-import type { Product } from '../types';
+import type { Product, ProductVariant } from '../types';
 import type { CategoryNode } from '../data/categories';
 import { STORE_ASSETS } from '../assets/images';
 import { toPersianDigits } from '../utils/formatters';
-import { resolveSiteFallbackByText } from '../utils/siteProductImages';
 import { getBeltFamilyMedia } from '../utils/beltCatalogMedia';
 import {
   buildCategoryFacetProfile,
@@ -82,8 +81,16 @@ const normalizeSearch = (value: string) => value
   .replace(/ي/g, 'ی')
   .replace(/ك/g, 'ک')
   .replace(/[۰-۹]/g, digit => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)))
+  .replace(/[٠-٩]/g, digit => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit)))
   .replace(/[\u200c\s]+/g, ' ')
   .trim();
+
+const normalizeCategorySkuCode = (value: unknown) =>
+  String(value ?? '')
+    .replace(/[۰-۹]/g, digit => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)))
+    .replace(/[٠-٩]/g, digit => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit)))
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '');
 
 type CategoryDomainProfile = {
   eyebrow: string;
@@ -561,19 +568,75 @@ const matchesSelection = (
   return false;
 };
 
-const hasCatalogImage = (product?: Product) => Boolean(product && (
-  product.images?.some(Boolean) ||
-  product.image ||
-  product.galleryImages?.some(image => Boolean(image.url)) ||
-  product.variants?.some(variant => variant.images?.some(Boolean))
-));
+const isBeltCatalogFamily = (family: MenuFamily, category?: MenuCategory) =>
+  /^excel-v2-1-/.test(category?.slug || '') ||
+  /تسمه|belt|انتقال نیرو|تایم|timing|وی.?بلت|v-belt|شیاری|جوشی/i.test(
+    [family.name, family.submenu || '', family.leaf || '', category?.name || ''].join(' '),
+  );
 
-const productPreviewImage = (product?: Product) =>
+const exactSkuPreviewImage = (product?: Product) =>
+  product?.variants?.find(variant =>
+    variant.active !== false && variant.images?.some(Boolean),
+  )?.images?.find(Boolean) || '';
+
+const verifiedFamilyPreviewImage = (product?: Product) =>
+  product?.galleryImages?.find(
+    image => image.scope === 'family' && image.identityVerified === true,
+  )?.url ||
   product?.images?.find(Boolean) ||
-  product?.image ||
-  product?.galleryImages?.find(image => image.scope === 'family')?.url ||
-  product?.galleryImages?.find(image => image.url)?.url ||
-  product?.variants?.find(variant => variant.images?.some(Boolean))?.images?.find(Boolean);
+  '';
+
+const hasCatalogImage = (product?: Product, isBeltItem = false) => {
+  if (!product) return false;
+  if (isBeltItem) {
+    const familyImage = verifiedFamilyPreviewImage(product);
+    const beltMedia = getBeltFamilyMedia(product.code, familyImage || product.image, {
+      variants: product.variants,
+      legacyFamilyCodes: product.legacyFamilyCodes,
+    });
+    return Boolean(beltMedia?.primaryThumbnail);
+  }
+  return Boolean(exactSkuPreviewImage(product));
+};
+
+const productPreviewImage = (product?: Product, isBeltItem = false) =>
+  isBeltItem ? verifiedFamilyPreviewImage(product) : exactSkuPreviewImage(product);
+
+const toVariantSkuProduct = (
+  family: MenuFamily,
+  product: Product,
+  variant: ProductVariant,
+): Product => {
+  const skuImage = (variant.images || []).find(Boolean) || '';
+  const skuPrice = typeof variant.price === 'number' ? variant.price : undefined;
+  const prices = variant.prices || (skuPrice !== undefined
+    ? { ...product.prices, base: skuPrice, retail: skuPrice, wholesale: skuPrice, dealer: skuPrice }
+    : product.prices);
+  return {
+    ...product,
+    code: variant.code,
+    accountingCode: variant.accountingCode || (variant.code.startsWith('OWNER-') ? undefined : variant.code),
+    vitrinCode: variant.vitrinCode,
+    vitrinCodeAliases: variant.vitrinCodeAliases,
+    variantSize: variant.size || variant.model || '',
+    name: variant.name && variant.name !== variant.code ? variant.name : family.name,
+    brand: variant.brand || family.brand || product.brand,
+    prices,
+    stock: variant.stock ?? 0,
+    stockKnown: variant.stockKnown === true,
+    inquiryOnly: variant.inquiryOnly ?? product.inquiryOnly,
+    technicalSpecs: variant.technicalSpecs?.length ? variant.technicalSpecs : product.technicalSpecs,
+    variants: [],
+    forzaCode: undefined,
+    images: skuImage ? [skuImage] : [],
+    image: skuImage || undefined,
+    imageScope: skuImage ? 'sku-verified' : undefined,
+    hasCatalogueImage: Boolean(skuImage),
+    galleryImages: (product.galleryImages || []).filter(image =>
+      image.scope === 'variant' && image.variantCode?.toLowerCase() === variant.code.toLowerCase(),
+    ),
+  };
+};
 
 const normalizeSpecValue = (value: string) =>
   normalizeSearch(value).replace(/[×*]/g, 'x').replace(/\s+/g, '').replace(/,/g, '.');
@@ -975,10 +1038,10 @@ export const ExcelMenuCategoryPage: React.FC = () => {
     families.forEach(family => {
       const product = products.get(family.code);
       if (product?.stockKnown === true && product.stock > 0 && !product.inquiryOnly) inStock += 1;
-      if (hasCatalogImage(product)) withImage += 1;
+      if (hasCatalogImage(product, isBeltCatalogFamily(family, category))) withImage += 1;
     });
     return { inStock, withImage, supply: Math.max(0, families.length - inStock) };
-  }, [families, products]);
+  }, [families, products, category?.slug, category?.name]);
 
   const familyDimensions = useMemo(() => {
     const map = new Map<string, ReturnType<typeof extractNumericDimensions>>();
@@ -1029,7 +1092,7 @@ export const ExcelMenuCategoryPage: React.FC = () => {
 
       const product = products.get(family.code);
       if (inStockOnly && !(product?.stockKnown === true && product.stock > 0 && !product.inquiryOnly)) return false;
-      if (imageOnly && !hasCatalogImage(product)) return false;
+      if (imageOnly && !hasCatalogImage(product, isBeltCatalogFamily(family, category))) return false;
       if (!matchesTechnicalFilter(product, specKey, specValue)) return false;
       if (facetToken && !matchesDynamicFacetToken(family, product, facetToken)) return false;
       if (beltStructure && !matchesBeltStructure(family, product, beltStructure)) return false;
@@ -1056,6 +1119,9 @@ export const ExcelMenuCategoryPage: React.FC = () => {
         ...(product?.technicalSpecs || []).flatMap(spec => [spec.key, spec.value]),
         ...(product?.variants || []).flatMap(variant => [
           variant.code,
+          variant.accountingCode || '',
+          variant.vitrinCode || '',
+          ...(variant.vitrinCodeAliases || []),
           variant.name,
           variant.size,
           ...(variant.technicalSpecs || []).flatMap(spec => [spec.key, spec.value]),
@@ -1104,7 +1170,7 @@ export const ExcelMenuCategoryPage: React.FC = () => {
     families, category?.children, familyResolvedBrands, familyDimensions, selection,
     selectedBrands.join('|'), inStockOnly, imageOnly, specKey, specValue,
     facetToken, beltStructure, beltTopWidth, lenMin, lenMax, dimMin, dimMax,
-    orderMode, search, products, sortBy,
+    orderMode, search, products, sortBy, category?.slug, category?.name,
   ]);
 
   const filteredDirectSkus = useMemo(() => {
@@ -1152,11 +1218,53 @@ export const ExcelMenuCategoryPage: React.FC = () => {
 
   type CollectionItem =
     | { kind: 'family'; family: MenuFamily }
+    | { kind: 'variantSku'; family: MenuFamily; product: Product; variant: ProductVariant }
     | { kind: 'directSku'; sku: DirectSku };
   const filteredCollectionItems = useMemo<CollectionItem[]>(() => {
     const items: CollectionItem[] = [];
     const seenCodes = new Set<string>();
+    const queryCode = normalizeCategorySkuCode(search);
+    const normalizedQuery = normalizeSearch(search);
+    const looksLikeDimension = /^\s*\d+(?:\s*[x×*]\s*|\s*[-–]\s*)\d+\s*(?:mm)?$/i.test(normalizedQuery);
+    const isCodeTokenQuery = /^[0-9۰-۹٠-٩\s/._-]+$/.test(search.trim()) ||
+      /^[a-z0-9/._-]+$/i.test(search.trim());
+    const isSkuCodeQuery = queryCode.length >= 3 && /\d/.test(queryCode) &&
+      isCodeTokenQuery && !looksLikeDimension;
+
     filteredFamilies.forEach(family => {
+      const product = products.get(family.code);
+      if (isSkuCodeQuery) {
+        const matchingVariants = (product?.variants || []).filter(variant => {
+          const codes = [
+            variant.code,
+            variant.accountingCode || '',
+            variant.vitrinCode || '',
+            ...(variant.vitrinCodeAliases || []),
+          ].map(normalizeCategorySkuCode).filter(Boolean);
+          return codes.some(code =>
+            code === queryCode || (queryCode.length >= 4 && code.includes(queryCode)),
+          );
+        });
+        if (!matchingVariants.length) {
+          const familyCode = normalizeCategorySkuCode(family.code);
+          if (familyCode === queryCode) {
+            const familyKey = String(family.code || '').trim().toLowerCase();
+            if (familyKey && !seenCodes.has(familyKey)) {
+              seenCodes.add(familyKey);
+              items.push({ kind: 'family', family });
+            }
+          }
+          return;
+        }
+        matchingVariants.forEach(variant => {
+          const key = String(variant.code || '').trim().toLowerCase();
+          if (!key || seenCodes.has(key) || !product) return;
+          seenCodes.add(key);
+          items.push({ kind: 'variantSku', family, product, variant });
+        });
+        return;
+      }
+
       const key = String(family.code || '').trim().toLowerCase();
       if (!key || seenCodes.has(key)) return;
       seenCodes.add(key);
@@ -1169,19 +1277,25 @@ export const ExcelMenuCategoryPage: React.FC = () => {
       items.push({ kind: 'directSku', sku });
     });
     const codeOf = (item: CollectionItem) =>
-      item.kind === 'family' ? item.family.code : item.sku.skuCode;
+      item.kind === 'family' ? item.family.code :
+        item.kind === 'variantSku' ? item.variant.code : item.sku.skuCode;
     const nameOf = (item: CollectionItem) =>
-      item.kind === 'family' ? item.family.name : item.sku.name;
+      item.kind === 'family' ? item.family.name :
+        item.kind === 'variantSku' ? (item.variant.name || item.family.name) : item.sku.name;
     const skuCountOf = (item: CollectionItem) =>
       item.kind === 'family' ? Math.max(0, item.family.skuCount) : 1;
-    const productOf = (item: CollectionItem) =>
-      item.kind === 'family'
-        ? products.get(item.family.code)
-        : toDirectSkuProduct(item.sku);
+    const productOf = (item: CollectionItem): Product | undefined => {
+      if (item.kind === 'family') return products.get(item.family.code);
+      if (item.kind === 'directSku') return toDirectSkuProduct(item.sku);
+      return toVariantSkuProduct(item.family, item.product, item.variant);
+    };
     const brandOf = (item: CollectionItem) => {
       if (item.kind === 'family') {
         return familyResolvedBrands.get(item.family.code) ||
           resolveDisplayBrand(item.family.brand, item.family.name);
+      }
+      if (item.kind === 'variantSku') {
+        return resolveDisplayBrand(item.variant.brand || item.family.brand, item.variant.name || item.family.name);
       }
       return resolveDisplayBrand(item.sku.brand, item.sku.name);
     };
@@ -1225,7 +1339,7 @@ export const ExcelMenuCategoryPage: React.FC = () => {
       });
     }
     return items;
-  }, [filteredFamilies, filteredDirectSkus, sortBy, products, familyResolvedBrands]);
+  }, [filteredFamilies, filteredDirectSkus, sortBy, products, familyResolvedBrands, search]);
 
   const totalPages = Math.max(1, Math.ceil(filteredCollectionItems.length / perPage));
   const currentPage = Math.min(requestedPage, totalPages);
@@ -2082,25 +2196,33 @@ export const ExcelMenuCategoryPage: React.FC = () => {
                       </div>
                     );
                   }
+                  if (entry.kind === 'variantSku') {
+                    const skuProduct = toVariantSkuProduct(entry.family, entry.product, entry.variant);
+                    return skuProduct ? (
+                      <div className="excel-category-product-shell" key={`variant-${entry.variant.code}`}>
+                        <ProductCard
+                          product={skuProduct}
+                          detailPath={`/product/${encodeURIComponent(entry.variant.code)}`}
+                          variant={viewMode === 'list' ? 'excel-list' : 'excel-grid'}
+                          disableSiteFallback
+                        />
+                      </div>
+                    ) : null;
+                  }
                   const family = entry.family;
                   const product = products.get(family.code);
-                  const previewImage = productPreviewImage(product);
                   const resolvedBrand = familyResolvedBrands.get(family.code) || resolveDisplayBrand(family.brand, family.name);
-                  const combinedContext = [
-                    family.name,
-                    family.submenu || '',
-                    family.leaf || '',
-                    resolvedCategory.name,
-                  ].join(' ');
-                  const isBeltItem =
-                    /^excel-v2-1-/.test(resolvedCategory.slug) ||
-                    /تسمه|belt|انتقال نیرو|تایم|timing|وی.?بلت|v-belt|شیاری|جوشی/i.test(combinedContext);
-                  const beltMedia = getBeltFamilyMedia(family.code, previewImage || product?.image);
-                  const fallbackSiteImage = beltMedia
-                    ? beltMedia.primaryThumbnail
-                    : isBeltItem
-                      ? ''
-                      : (resolveSiteFallbackByText(combinedContext, family.code) || artwork);
+                  const isBeltItem = isBeltCatalogFamily(family, resolvedCategory);
+                  const previewImage = productPreviewImage(product, isBeltItem);
+                  const beltMedia = isBeltItem
+                    ? getBeltFamilyMedia(family.code, previewImage || product?.image, {
+                        variants: product?.variants,
+                        legacyFamilyCodes: product?.legacyFamilyCodes,
+                      })
+                    : null;
+                  const cardImage = isBeltItem
+                    ? beltMedia?.primaryThumbnail || ''
+                    : previewImage || '';
 
                   const cardProduct = product ? {
                     ...product,
@@ -2109,8 +2231,11 @@ export const ExcelMenuCategoryPage: React.FC = () => {
                     brand: resolvedBrand,
                     submenu: family.submenu || product.submenu,
                     subcategory: family.leaf || resolvedCategory.name || product.subcategory,
-                    image: product.image || previewImage || beltMedia?.primaryThumbnail || fallbackSiteImage,
-                    images: product.images?.some(Boolean) ? product.images : previewImage ? [previewImage] : [],
+                    image: cardImage || undefined,
+                    images: cardImage ? [cardImage] : [],
+                    galleryImages: [],
+                    hasCatalogueImage: Boolean(cardImage),
+                    imageScope: (isBeltItem ? (cardImage ? 'family-example' : undefined) : (cardImage ? 'sku-verified' : undefined)) as Product['imageScope'],
                   } : undefined;
 
                   const selected = isSelectedForCompare(family.code);
@@ -2132,16 +2257,18 @@ export const ExcelMenuCategoryPage: React.FC = () => {
                         <ProductCard product={cardProduct}
                           variant={viewMode === 'list' ? 'excel-list' : 'excel-grid'}
                           compareControl={compareControl}
+                          disableSiteFallback
                         />
                       ) : (
                         <article className={`excel-card ${viewMode === 'list' ? 'is-list' : ''}`}>
                           <div className="excel-card-media">
                             <Link to={'/product/' + encodeURIComponent(family.code)} aria-label={family.name}>
                               <ProductImage
-                                src={beltMedia?.primaryThumbnail || fallbackSiteImage}
+                                src={beltMedia?.primaryThumbnail || ''}
                                 alt={family.name}
                                 loading="lazy"
                                 decoding="async"
+                                disableFallback
                               />
                             </Link>
                           </div>

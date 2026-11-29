@@ -4,6 +4,7 @@ import {database,databaseEnabled,adoptedSchema} from './connection';
 import {getPortalIdentity} from '../../api/portal';
 import {smsConfigured} from '../../api/sms';
 import {registerFullDataExport} from './adminFullDataExport';
+import {hashSiteAccessPassword,invalidateSiteAccessSettingsCache} from '../siteAccessGate';
 
 export type SecurityOwner={id:string;name:string;email:string;phone:string};
 export const securityError=(status:number,message:string)=>Object.assign(new Error(message),{status});
@@ -73,6 +74,65 @@ export function registerAdminSecurityApi(app:Express){
  app.get('/api/admin/security/settings',async(req,res)=>{
   try{await securityOwner(req);res.setHeader('Cache-Control','private,no-store');
    return res.json({success:true,settings:sanitized(await current())});
+  }catch(e){return securityFailure(res,e);}
+ });
+ app.get('/api/admin/security/site-access',async(req,res)=>{
+  try{
+   await securityOwner(req);res.setHeader('Cache-Control','private,no-store');
+   const result=await database().query(
+    'select site_access_enabled,site_access_password_hash,site_access_version,site_access_updated_at from public.system_settings order by id limit 1'
+   );
+   const row=result.rows[0];
+   if(!row)return res.status(503).json({success:false,message:'تنظیمات دسترسی سایت در دیتابیس ایجاد نشده است.'});
+   return res.json({success:true,settings:{
+    enabled:row.site_access_enabled===true,
+    hasPassword:typeof row.site_access_password_hash==='string' && row.site_access_password_hash.length>0,
+    version:Math.max(1,Number(row.site_access_version)||1),
+    updatedAt:row.site_access_updated_at?new Date(String(row.site_access_updated_at)).toISOString():null
+   }});
+  }catch(e){return securityFailure(res,e);}
+ });
+ app.put('/api/admin/security/site-access',async(req,res)=>{
+  try{
+   const actor=await securityOwner(req);
+   const enabled=flag(req.body?.enabled);
+   const expectedVersion=Number(req.body?.expectedVersion);
+   if(!Number.isSafeInteger(expectedVersion)||expectedVersion<1)throw securityError(400,'نسخه تنظیمات دسترسی معتبر نیست.');
+   const password=typeof req.body?.password==='string'?req.body.password:'';
+   if(password.length>128 || (password && password.trim().length<10))
+    throw securityError(400,'رمز جدید باید حداقل ۱۰ نویسه و حداکثر ۱۲۸ نویسه داشته باشد.');
+   const currentRow=await database().query(
+    'select site_access_password_hash from public.system_settings order by id limit 1'
+   );
+   const hasCurrentPassword=typeof currentRow.rows[0]?.site_access_password_hash==='string' &&
+    String(currentRow.rows[0].site_access_password_hash).length>0;
+   if(enabled && !hasCurrentPassword && !password)
+    throw securityError(400,'برای فعال‌کردن قفل سایت، ابتدا یک رمز مشترک تعیین کنید.');
+   const next=password?hashSiteAccessPassword(password):null;
+   const updated=await database().query(
+    `update public.system_settings
+        set site_access_enabled=$1,
+            site_access_password_hash=coalesce($2,site_access_password_hash),
+            site_access_password_salt=coalesce($3,site_access_password_salt),
+            site_access_version=site_access_version+1,
+            site_access_updated_at=now(),
+            updated_at=now()
+      where id=(select id from public.system_settings order by id limit 1)
+        and site_access_version=$4
+      returning site_access_enabled,site_access_password_hash,site_access_version,site_access_updated_at`,
+    [enabled,next?.hash||null,next?.salt||null,expectedVersion]
+   );
+   if(!updated.rowCount)throw securityError(409,'تنظیمات دسترسی توسط مدیر دیگری تغییر کرده است؛ صفحه را تازه‌سازی کنید.');
+   invalidateSiteAccessSettingsCache();
+   const row=updated.rows[0];
+   await securityAudit(actor,'تغییر دسترسی عمومی سایت','site_access',
+    `enabled=${enabled}; password_changed=${Boolean(password)}; version=${Number(row.site_access_version)}`);
+   return res.json({success:true,settings:{
+    enabled:row.site_access_enabled===true,
+    hasPassword:typeof row.site_access_password_hash==='string' && row.site_access_password_hash.length>0,
+    version:Math.max(1,Number(row.site_access_version)||1),
+    updatedAt:row.site_access_updated_at?new Date(String(row.site_access_updated_at)).toISOString():null
+   }});
   }catch(e){return securityFailure(res,e);}
  });
  app.post('/api/admin/security/settings/initialize',async(req,res)=>{

@@ -44,13 +44,27 @@ export function findCatalogKnowledge(
           p.name,
           p.brand,
           p.categoryName,
-          ...variants.flatMap((v) => [v.code, v.size, v.name, v.model]),
+          ...variants.flatMap((v) => [
+            v.code,
+            v.accountingCode || '',
+            v.vitrinCode || '',
+            ...(v.vitrinCodeAliases || []),
+            v.size,
+            v.name,
+            v.model,
+            ...(v.technicalSpecs || []).map(spec => `${spec.key} ${spec.value}`),
+          ]),
         ].join(" "),
       );
       const exact = terms.some(
         (t) =>
           normalize(p.code) === t ||
-          variants.some((v) => normalize(v.code) === t),
+          variants.some((v) => [
+            v.code,
+            v.accountingCode || '',
+            v.vitrinCode || '',
+            ...(v.vitrinCodeAliases || []),
+          ].some(code => normalize(code) === t)),
       );
       const score =
         terms.reduce((sum, t) => sum + (hay.includes(t) ? 1 : 0), 0) +
@@ -71,9 +85,16 @@ export function findCatalogKnowledge(
         variants: variants
           .filter((v) =>
             terms.some((t) =>
-              normalize([v.code, v.size, v.name, v.model].join(" ")).includes(
-                t,
-              ),
+              normalize([
+                v.code,
+                v.accountingCode || '',
+                v.vitrinCode || '',
+                ...(v.vitrinCodeAliases || []),
+                v.size,
+                v.name,
+                v.model,
+                ...(v.technicalSpecs || []).map(spec => `${spec.key} ${spec.value}`),
+              ].join(" ")).includes(t),
             ),
           )
           .slice(0, 20),
@@ -91,7 +112,7 @@ export function catalogFallback(
     matches
       .map(
         (p) =>
-          `**${p.name}** — کد خانواده: ${p.code}\n${p.variants.map((v) => `- کد ${v.code}؛ ${v.name || p.name}؛ ابعاد: ${v.size || "ثبت نشده"}`).join("\n")}\n[بررسی تصویر و مشخصات](${p.link})`,
+          `**${p.name}** — کد خانواده: ${p.code}\n${p.variants.map((v) => `- کد حسابداری ${v.accountingCode || v.code}؛ ${v.vitrinCode ? 'کد ویترین ' + v.vitrinCode + '؛ ' : ''}${v.name || p.name}؛ ابعاد: ${v.size || "ثبت نشده"}`).join("\n")}\n[بررسی تصویر و مشخصات](${p.link})`,
       )
       .join("\n\n") +
     "\n\nبرای قیمت، موجودی و استعلام وارد پنل کاربری شوید. سازگاری نهایی با دستگاه باید تأیید شود."

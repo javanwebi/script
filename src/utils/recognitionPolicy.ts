@@ -25,6 +25,7 @@ export function recognitionCatalog(products: Product[], allowedCodes?: ReadonlyS
     return {code:v.code, forzaCode:'', name:v.name || p.name, brand:v.brand || p.brand,
       familyCode:p.code, categorySlug:p.categorySlug, categoryName:p.categoryName, subcategory:p.subcategory,
       page:0, imageIdentityVerified:linked.some(img=>img.url===dedicated && img.identityVerified===true), image:dedicated || p.images?.[0] || '', imageScope:dedicated ? 'variant' : 'family',
+      size:v.size || '', model:v.model || '', accountingCode:v.accountingCode || '', vitrinCode:v.vitrinCode || '',
       specs:v.technicalSpecs || [], price:0, stock:0};
   }));
 }
@@ -50,7 +51,10 @@ export function finalizeRecognition(result: any, catalog: ReturnType<typeof reco
     const exact=!candidate.dimensionMismatch && (codeProof || photoProof || dimensionProof);
     const scannedPhoto=(result.catalogImageMatches || []).find((photo:any)=>photo.imageId===candidate.matchedImageId && photo.bindings?.some((binding:any)=>binding.code===item.code));
     return [{...candidate, code:item.code,name:item.name,brand:item.brand,specs:item.specs,image:scannedPhoto?.image || item.image || undefined,
-      imageScope:item.imageScope,identityEvidence:codeProof ? 'read-inventory-code' : photoProof ? 'dedicated-catalogue-photo' : dimensionProof ? 'unique-registered-dimensions' : 'similarity-only',
+      imageScope:item.imageScope,size:item.size || '',model:item.model || '',
+      variantSize:[item.size,item.model].filter(Boolean).join(' · '),
+      accountingCode:item.accountingCode || '',vitrinCode:item.vitrinCode || '',
+      identityEvidence:codeProof ? 'read-inventory-code' : photoProof ? 'dedicated-catalogue-photo' : dimensionProof ? 'unique-registered-dimensions' : 'similarity-only',
       visualVerdict:exact ? 'exact_match' : 'very_similar',
       matchReason:exact ? dimensionProof ? 'کد منطبق با تمام اندازه‌های اعلامی و مشخصات ثبت‌شده در خانوادهٔ تصویری؛ کنترل نهایی شرایط نصب لازم است.' : 'تطبیق با کد خوانده‌شده یا عکس اختصاصی همان کالا؛ کنترل نهایی ابعاد لازم است.' : 'شباهت ظاهری یا فنی؛ هویت دقیق کد از تصویر تأیید نشده است.',
       visualExplanation:exact ? 'شاهد تطبیق کد ثبت شده است.' : 'این پیشنهاد بر پایهٔ شباهت است؛ یکسان‌بودن قطعه ثابت نشده است.',

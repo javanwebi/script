@@ -54,6 +54,12 @@ export interface Product {
   active?: boolean;
   updatedAt?: string;
   code: string;               // e.g. "FAM-34265", "AT-751", "SWR-230"
+  /** Present on a search result representing one exact SKU, never on a family. */
+  accountingCode?: string;
+  vitrinCode?: string;
+  vitrinCodeAliases?: string[];
+  /** Selected SKU size carried into cart, quote and order summaries. */
+  variantSize?: string;
   name: string;               // نام فارسی خانواده محصول
   nameEn?: string;            // نام لاتین
   brand: string;              // SWR, FORZA, Megadyne, Optibelt, etc.
@@ -86,6 +92,12 @@ export interface Product {
 export interface ProductVariant {
   technicalReview?: TechnicalReview;
   code: string;
+  /** Accounting/inventory code for this SKU; normally identical to code. */
+  accountingCode?: string;
+  /** Public storefront/vitrin code explicitly assigned to this SKU. */
+  vitrinCode?: string;
+  /** Additional accepted spellings for the same SKU-only storefront code. */
+  vitrinCodeAliases?: string[];
   size: string;
   name: string;
   model?: string;

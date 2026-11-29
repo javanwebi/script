@@ -97,8 +97,8 @@ interface CartContextType {
   selectedShippingId: string;
   stockOverrides: Record<string, number>;
   // Actions
-  addToCart: (product: Product, quantity?: number) => void;
-  addItem: (product: Product, quantity?: number) => void;
+  addToCart: (product: Product, quantity?: number, options?: { forceCart?: boolean }) => boolean;
+  addItem: (product: Product, quantity?: number, options?: { forceCart?: boolean }) => boolean;
   removeFromCart: (productCode: string) => void;
   updateQuantity: (productCode: string, quantity: number) => void;
   saveForLater: (productCode: string) => void;
@@ -113,6 +113,9 @@ interface CartContextType {
     product: Product,
     quantity: number,
     notes?: string,
+  ) => Promise<GuestQuoteSubmission>;
+  submitInquiryItems: (
+    items: Array<{ product: Product; quantity: number }>,
   ) => Promise<GuestQuoteSubmission>;
   placeOrder: (params: {
     address: Address;
@@ -379,20 +382,25 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
     return product.stock;
   };
 
-  const addToCart = (product: Product, quantity = 1) => {
-    // Inquiry-only products use the guest quote flow and never force account creation.
-    if (product.inquiryOnly) {
+  const addToCart = (
+    product: Product,
+    quantity = 1,
+    options?: { forceCart?: boolean },
+  ): boolean => {
+    // Keep the legacy quick-action behaviour, but let the product detail page
+    // explicitly add an inquiry-only SKU to the cart without silently submitting a quote.
+    if (product.inquiryOnly && options?.forceCart !== true) {
       void submitInquiry(product, quantity)
         .then((result) => showQuoteNotice(`درخواست پیش‌فاکتور بدون ثبت‌نام ثبت شد؛ شماره پیگیری RFQ-${result.requestNumber} است.`))
         .catch((error) => showQuoteNotice(
           error instanceof Error ? error.message : "ثبت درخواست پیش‌فاکتور انجام نشد.",
           true,
         ));
-      return;
+      return false;
     }
     if (!currentUser) {
       openAuthModal("/consumer-dashboard", "register");
-      return;
+      return false;
     }
 
     setCart((prev) => {
@@ -411,9 +419,10 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
       product.prices[priceLayer as keyof PriceTiers] || product.prices.retail;
     const pointsForThis = clubService.calculatePointsEarned(
       unitPrice * quantity,
-      currentUser?.clubTier,
+      currentUser.clubTier,
     );
-    showClubPointsToast(pointsForThis, product.name);
+    if (unitPrice > 0) showClubPointsToast(pointsForThis, product.name);
+    return true;
   };
 
   const removeFromCart = (productCode: string) => {
@@ -524,24 +533,29 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
     setUsedClubPoints(Math.max(0, points));
   };
 
-  const submitInquiry = async (
-    product: Product,
-    quantity: number,
-    _notes?: string,
+  const submitInquiryItems = async (
+    items: Array<{ product: Product; quantity: number }>,
   ): Promise<GuestQuoteSubmission> => {
-    // Idempotency key survives a network retry for the same product/quantity.
+    const normalizedItems = items
+      .map(({ product, quantity }) => ({
+        productCode: String(product?.code || '').trim(),
+        quantity: Math.floor(Number(quantity)),
+      }))
+      .filter(item => item.productCode && Number.isInteger(item.quantity) && item.quantity > 0)
+      .sort((left, right) => left.productCode.localeCompare(right.productCode));
+    if (!normalizedItems.length) throw new Error("برای ثبت پیش‌فاکتور، حداقل یک کالا و تعداد معتبر لازم است.");
+    if (normalizedItems.length > 30) throw new Error("در هر درخواست پیش‌فاکتور حداکثر ۳۰ قلم کالا قابل ثبت است.");
+
+    // Stable idempotency key survives a network retry for the same SKU/quantity set.
     // The request body intentionally excludes all customer identity/contact data.
-    const fingerprint = JSON.stringify([product.code, quantity]);
+    const fingerprint = JSON.stringify(normalizedItems);
     const requestKey = guestQuoteRequestKeys.current.get(fingerprint) || crypto.randomUUID();
     guestQuoteRequestKeys.current.set(fingerprint, requestKey);
     const response = await fetch("/api/guest-quote-requests", {
       method: "POST",
       credentials: "same-origin",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        requestKey,
-        items: [{ productCode: product.code, quantity }],
-      }),
+      body: JSON.stringify({ requestKey, items: normalizedItems }),
     });
     const data = await response.json().catch(() => ({}));
     if (!response.ok || !data.success)
@@ -552,6 +566,12 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
     guestQuoteRequestKeys.current.delete(fingerprint);
     return { requestNumber };
   };
+
+  const submitInquiry = async (
+    product: Product,
+    quantity: number,
+    _notes?: string,
+  ): Promise<GuestQuoteSubmission> => submitInquiryItems([{ product, quantity }]);
 
   // Computations
   const itemCount = cart.reduce((acc, item) => acc + item.quantity, 0);
@@ -785,6 +805,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
         setClubPointsUsage,
         setSelectedShippingId,
         submitInquiry,
+        submitInquiryItems,
         placeOrder,
         itemCount,
         subtotalAmount,

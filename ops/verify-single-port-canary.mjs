@@ -7,9 +7,26 @@ import { buildGisooQwenSessionUpdate, isGisooQwenVoiceConfirmed, isGisooQwenTurn
 
 const old = "http://" + process.env.OLD_HOST + ":3000";
 const candidate = "http://127.0.0.1:3000";
+import { createSiteAccessDeploymentProbe } from "../server/siteAccessGate.ts";
+
+function probeFetch(url, options = {}) {
+  return fetch(url, {...options, headers:{...options.headers, "x-sanat-deploy-probe":createSiteAccessDeploymentProbe()}});
+}
+const gateResponse = await fetch(candidate + "/api/site-access/status");
+assert.equal(gateResponse.status, 200, "SITE_ACCESS_SCHEMA_NOT_READY");
+const gate = await gateResponse.json();
+if (gate.enabled) {
+  assert.equal(gate.authorized, false);
+  assert.equal((await fetch(candidate + "/")).status, 423);
+  assert.equal((await fetch(candidate + "/api/runtime?includeProducts=1")).status, 423);
+  assert.equal((await fetch(candidate + "/api/runtime?includeProducts=1", {headers:{"x-sanat-deploy-probe":"invalid"}})).status, 423);
+  assert.equal((await fetch(candidate + "/admin")).status, 200);
+}
+console.log("PRIVATE_SITE_ACCESS_GATE_OK enabled=" + gate.enabled);
+
 
 async function get(base, route) {
-  const response = await fetch(base + route, { signal: AbortSignal.timeout(80000) });
+  const response = await probeFetch(base + route, { signal: AbortSignal.timeout(80000) });
   const detail = response.ok ? "" : await response.clone().text().catch(() => "");
   assert.equal(
     response.status,
@@ -144,7 +161,7 @@ console.log("FORZA_VOICE_CANARY_AVALAI_READY_OK model=" + voiceInfo.textModel +
   " voice=" + voiceInfo.voice);
 
 let stt;
-for (let attempt = 1; attempt <= 40; attempt++) {
+for (let attempt = 1; attempt <= 90; attempt++) {
   stt = await json(candidate, "/api/ai/forza-stt-info");
   if (stt.serverSttConfigured === true &&
       stt.serverSttProvider === "avalai" &&
@@ -157,11 +174,11 @@ assert.equal(stt?.serverSttConfigured, true);
 assert.equal(stt?.serverSttProvider, "avalai");
 assert.equal(stt?.serverSttReady, true);
 assert.equal(stt?.serverSttFallbackProvider, "diba");
-assert.equal(stt?.serverSttFallbackReady, true);
+assert.equal(stt?.serverSttFallbackReady, true, "FORZA_STT_DIBA_FALLBACK_NOT_READY");
 console.log("FORZA_STT_CANARY_AVALAI_READY_DIBA_FALLBACK_OK provider=" +
   stt.serverSttProvider + " fallback=" + stt.serverSttFallbackProvider);
 
-const browserModel = await fetch(candidate + "/forza-runtime/stt/diba-stt-fa-small-c244182d.tar.gz", {
+const browserModel = await probeFetch(candidate + "/forza-runtime/stt/diba-stt-fa-small-c244182d.tar.gz", {
   method: "HEAD",
   signal: AbortSignal.timeout(15000),
 });
@@ -171,7 +188,7 @@ assert.ok(Number(browserModel.headers.get("content-length") || 0) > 0,
   "DIBA_BROWSER_MODEL_CONTENT_LENGTH_MISSING");
 console.log("PRIVATE_CANARY_DIBA_BROWSER_MODEL_OK bytes=" + browserModel.headers.get("content-length"));
 
-const voskScript = await fetch(candidate + "/forza-runtime/stt/vosk.js", {
+const voskScript = await probeFetch(candidate + "/forza-runtime/stt/vosk.js", {
   method: "HEAD",
   signal: AbortSignal.timeout(15000),
 });
@@ -181,7 +198,7 @@ assert.ok(Number(voskScript.headers.get("content-length") || 0) > 1_000_000,
   "DIBA_BROWSER_VOSK_SCRIPT_CONTENT_LENGTH_MISSING");
 console.log("PRIVATE_CANARY_DIBA_BROWSER_VOSK_SCRIPT_OK bytes=" + voskScript.headers.get("content-length"));
 
-const qwenMicWorklet = await fetch(candidate + "/forza-runtime/qwen-mic-worklet.js", {
+const qwenMicWorklet = await probeFetch(candidate + "/forza-runtime/qwen-mic-worklet.js", {
   method: "HEAD",
   signal: AbortSignal.timeout(15000),
 });
@@ -202,7 +219,7 @@ for (const route of [
   "/api/catalog/category-images/upload",
 ]) {
   const upload = route.includes("/images/upload");
-  const response = await fetch(candidate + route, {
+  const response = await probeFetch(candidate + route, {
     method: "POST",
     headers: {"Content-Type": upload ? "image/png" : "application/json"},
     body: upload ? new Uint8Array([0]) : "{}",
@@ -217,7 +234,7 @@ for (const route of [
   console.log("PROTECTED_API_CONTRACT_OK", route, response.status);
 }
 
-const missingApi = await fetch(candidate + "/api/__contract_missing_route__", {
+const missingApi = await probeFetch(candidate + "/api/__contract_missing_route__", {
   signal: AbortSignal.timeout(15000),
 });
 assert.equal(missingApi.status, 404, "UNEXPECTED_MISSING_API_STATUS");
@@ -304,8 +321,8 @@ console.log("===== POPD REFERENCE CATALOGUE CANARY =====");
 const referenceStatus = await json(candidate, "/api/catalog/reference/status");
 assert.equal(referenceStatus.sourcePath, "github/javanwebi/POPD/server/data/engineeredCatalog.json",
   "POPD_REFERENCE_ARCHIVE_SOURCE_MISMATCH");
-assert.equal(referenceStatus.familyCount, 492, "POPD_REFERENCE_FAMILY_COUNT_MISMATCH");
-assert.equal(referenceStatus.skuCount, 10308, "POPD_REFERENCE_SKU_COUNT_MISMATCH");
+assert.equal(referenceStatus.familyCount, 506, "POPD_REFERENCE_FAMILY_COUNT_MISMATCH");
+assert.equal(referenceStatus.skuCount, 10311, "POPD_REFERENCE_SKU_COUNT_MISMATCH");
 assert.equal(referenceStatus.categoryCount, 40, "POPD_REFERENCE_CATEGORY_COUNT_MISMATCH");
 assert.equal(referenceStatus.groupCount, 14, "POPD_REFERENCE_GROUP_COUNT_MISMATCH");
 assert.equal(referenceStatus.quarantinedSkuCount, 127, "POPD_REFERENCE_QUARANTINE_COUNT_MISMATCH");
@@ -314,8 +331,8 @@ assert.equal(referenceStatus.standaloneDirectSkuRows, 0, "POPD_REFERENCE_STANDAL
 assert.ok(referenceStatus.verifiedFamilyImageCount >= 28, "POPD_REFERENCE_FAMILY_IMAGE_COUNT_BELOW_VERIFIED_BASELINE");
 assert.equal(referenceStatus.e869SourcePath, "github/javanwebi/POPD/deliverables/catalog-869-audit/e869_linked_catalog.json",
   "POPD_E869_IMAGE_SOURCE_MISMATCH");
-assert.equal(referenceStatus.linkedE869ImageCount, 869, "POPD_E869_SKU_IMAGE_LINK_COUNT_MISMATCH");
-assert.equal(referenceStatus.verifiedVariantImageCount, 869, "POPD_REFERENCE_SKU_IMAGE_COUNT_MISMATCH");
+assert.equal(referenceStatus.linkedE869ImageCount, 854, "POPD_E869_SKU_IMAGE_LINK_COUNT_MISMATCH");
+assert.equal(referenceStatus.verifiedVariantImageCount, 854, "POPD_REFERENCE_SKU_IMAGE_COUNT_MISMATCH");
 assert.ok(typeof referenceStatus.e869SourceSha256 === "string" && referenceStatus.e869SourceSha256.length >= 32,
   "POPD_E869_IMAGE_ARCHIVE_SHA_MISSING");
 assert.ok(typeof referenceStatus.sourceSha256 === "string" && referenceStatus.sourceSha256.length >= 32,
@@ -478,7 +495,7 @@ for (let index = 0; index < storageImageUrls.length; index += 16) {
   const batch = storageImageUrls.slice(index, index + 16);
   const results = await Promise.all(batch.map(async url => {
     try {
-      const response = await fetch(candidate + url, {
+      const response = await probeFetch(candidate + url, {
         method: "HEAD",
         signal: AbortSignal.timeout(20000),
       });
@@ -517,17 +534,210 @@ for (const [route, key] of [
   assert.ok(data.success && Array.isArray(data[key]) && data[key].length > 0);
 }
 
+// The old and candidate containers share PostgreSQL, but the old process may
+// still hold its 120-second public-catalog cache. Compare only the unaffected
+// catalogue: owner SKU moves, newly added SKUs, their former families and the
+// explicitly reassigned image URLs are verified separately below.
+const ownerCorrections = JSON.parse(
+  fs.readFileSync(new URL("../scripts/owner-catalog-corrections.json", import.meta.url), "utf8"),
+).corrections;
+const pillowCodes = ["10042", "37180", "40078"];
+const pillowFamilyCode = "PFAM-کفی-یاتاقان-صن-GENERIC--PILLOW-BLOCK-279";
+const expectedOwnerFamilyCodes = new Set([
+  pillowFamilyCode,
+  ...ownerCorrections.map(group => group.familyCode),
+]);
+const ownerSkuCodes = new Set([
+  ...pillowCodes,
+  ...ownerCorrections.flatMap(group => group.variants.map(variant => String(variant.code))),
+]);
+const legacySkuCodes = new Set(["1052/13", "314/1", "OWNER-323-ALUMINUM"]);
+const correctedImageUrls = new Set([
+  "/storage/products/catalog/e(236).png",
+  "/storage/products/catalog/e(695).png",
+  ...ownerCorrections.flatMap(group => [
+    ...(group.imageNumber ? ["/storage/products/catalog/e(" + group.imageNumber + ").png"] : []),
+    ...group.variants.filter(variant => variant.imageNumber)
+      .map(variant => "/storage/products/catalog/e(" + variant.imageNumber + ").png"),
+  ]),
+]);
+const previousPayload = await json(old, "/api/runtime");
+const runtimePayload = await json(candidate, "/api/runtime?includeProducts=1");
+const affectedSourceFamilyCodes = new Set();
+for (const runtime of [previousPayload, runtimePayload]) {
+  assert.ok(runtime.success && Array.isArray(runtime.products));
+  for (const family of runtime.products) {
+    const familyImages = [
+      ...(family.images || []),
+      ...(family.galleryImages || []).map(image => image.url),
+      ...(family.variants || []).flatMap(variant => variant.images || []),
+    ];
+    const hasMovedSku = (family.variants || []).some(variant => ownerSkuCodes.has(String(variant.code)) || legacySkuCodes.has(String(variant.code)));
+    const hasCorrectedImage = familyImages.some(url => correctedImageUrls.has(String(url)));
+    if (hasMovedSku || hasCorrectedImage) affectedSourceFamilyCodes.add(String(family.code));
+  }
+}
+const ignoredFamilyCodes = new Set([...expectedOwnerFamilyCodes, ...affectedSourceFamilyCodes]);
 function index(runtime) {
   assert.ok(runtime.success && Array.isArray(runtime.products));
   return {
-    families: runtime.products.map(p => p.code).sort(),
-    variants: runtime.products.flatMap(p => (p.variants || []).map(v => p.code + "/" + v.code)).sort(),
+    families: runtime.products.map(p => String(p.code)).filter(code => !ignoredFamilyCodes.has(code)).sort(),
+    variants: runtime.products.flatMap(p => (p.variants || [])
+      .filter(v => !ownerSkuCodes.has(String(v.code)) && !legacySkuCodes.has(String(v.code)))
+      .map(v => p.code + "/" + v.code)).sort(),
   };
 }
-
-const previous = index(await json(old, "/api/runtime"));
-const next = index(await json(candidate, "/api/runtime"));
+const previous = index(previousPayload);
+const next = index(runtimePayload);
 assert.deepEqual(next, previous, "CATALOG_DATABASE_PARITY_FAILED");
+const pillowMatches = runtimePayload.products.filter(product =>
+  product.name === "کفی کامل یاتاقان" &&
+  pillowCodes.every(code => (product.variants || []).some(variant => String(variant.code) === code)),
+);
+assert.equal(pillowMatches.length, 1, "OWNER_CATALOG_PILLOW_FAMILY_MISSING_FROM_RUNTIME");
+const pillow = pillowMatches[0];
+assert.equal(pillow.code, pillowFamilyCode, "OWNER_CATALOG_PILLOW_FAMILY_CODE_MISMATCH");
+assert.deepEqual(
+  (pillow.variants || []).map(variant => String(variant.code)).sort(),
+  [...pillowCodes].sort(),
+  "OWNER_CATALOG_PILLOW_SKU_SET_MISMATCH",
+);
+assert.deepEqual(
+  pillowCodes.map(code => {
+    const variant = pillow.variants.find(item => String(item.code) === code);
+    return {
+      code: String(variant.code),
+      name: variant.name,
+      accountingCode: variant.accountingCode,
+      vitrinCode: variant.vitrinCode || "",
+      size: variant.size,
+      model: variant.model,
+      images: variant.images || [],
+    };
+  }),
+  [
+    { code: "10042", name: "کفی کامل یاتاقان", accountingCode: "10042", vitrinCode: "1056", size: "10×16", model: "تلاویز", images: [] },
+    { code: "37180", name: "کفی کامل یاتاقان", accountingCode: "37180", vitrinCode: "", size: "12×12", model: "تلویز", images: [] },
+    { code: "40078", name: "کفی کامل یاتاقان", accountingCode: "40078", vitrinCode: "", size: "10×10", model: "تلاویز", images: [] },
+  ],
+  "OWNER_CATALOG_PILLOW_SKUS_MISMATCH",
+);
+assert.ok((pillow.images || []).includes("/storage/products/catalog/e(236).png"),
+  "OWNER_CATALOG_PILLOW_FAMILY_IMAGE_MISSING");
+
+const ownerFamilyCodes = new Set([pillow.code, ...ownerCorrections.map(group => group.familyCode)]);
+assert.equal(ownerFamilyCodes.size, 14, "OWNER_CATALOG_FAMILY_TOTAL_MISMATCH");
+let ownerSkuCount = pillowCodes.length;
+for (const group of ownerCorrections) {
+  const family = runtimePayload.products.find(product => product.code === group.familyCode);
+  assert.ok(family, "OWNER_CATALOG_FAMILY_MISSING_FROM_RUNTIME_" + group.familyCode);
+  assert.equal(family.name, group.familyName, "OWNER_CATALOG_FAMILY_NAME_MISMATCH_" + group.familyCode);
+  const actualCodes = (family.variants || []).map(variant => String(variant.code)).sort();
+  const expectedCodes = group.variants.map(variant => String(variant.code)).sort();
+  assert.deepEqual(actualCodes, expectedCodes, "OWNER_CATALOG_SKU_SET_MISMATCH_" + group.familyCode);
+  for (const expected of group.variants) {
+    const variant = family.variants.find(item => String(item.code) === String(expected.code));
+    assert.equal(variant.name, expected.name, "OWNER_CATALOG_SKU_NAME_MISMATCH_" + expected.code);
+    if (expected.accountingCode !== undefined) {
+      assert.equal(variant.accountingCode, expected.accountingCode, "OWNER_CATALOG_ACCOUNTING_CODE_MISMATCH_" + expected.code);
+    }
+    assert.equal(String(variant.vitrinCode || ""), String(expected.vitrinCode || ""),
+      "OWNER_CATALOG_VITRIN_CODE_MISMATCH_" + expected.code);
+    if (expected.size !== undefined) {
+      assert.equal(variant.size, expected.size, "OWNER_CATALOG_SIZE_MISMATCH_" + expected.code);
+    }
+    for (const spec of expected.technicalSpecs || []) {
+      const actualSpec = (variant.technicalSpecs || []).find(item => item.key === spec.key);
+      assert.equal(actualSpec?.value, spec.value, "OWNER_CATALOG_SPEC_MISMATCH_" + expected.code + "_" + spec.key);
+    }
+    if (expected.imageNumber) {
+      assert.ok((variant.images || []).includes("/storage/products/catalog/e(" + expected.imageNumber + ").png"),
+        "OWNER_CATALOG_SKU_IMAGE_MISSING_" + expected.code);
+    }
+    ownerSkuCount += 1;
+  }
+  if (group.imageScope === "family" && group.imageNumber) {
+    assert.ok((family.images || []).includes("/storage/products/catalog/e(" + group.imageNumber + ").png"),
+      "OWNER_CATALOG_FAMILY_IMAGE_MISSING_" + group.familyCode);
+  }
+  assert.ok(!(family.variants || []).some(variant =>
+    ["1052/13", "314/1", "OWNER-323-ALUMINUM"].includes(String(variant.code))),
+    "OWNER_CATALOG_LEGACY_PUBLIC_CODE_USED_AS_SKU_KEY_" + group.familyCode);
+}
+assert.equal(ownerSkuCount, 26, "OWNER_CATALOG_SKU_TOTAL_MISMATCH");
+
+// Product detail pages read the reference endpoint, not /api/runtime. Verify
+// that its three pillow-block dimensions and made-to-order inquiry flag agree.
+const pillowDetail = await json(candidate, "/api/catalog/reference/product/10042");
+assert.ok(pillowDetail.success && pillowDetail.product, "OWNER_CATALOG_PILLOW_DETAIL_API_FAILED");
+assert.equal(pillowDetail.product.name, "کفی کامل یاتاقان");
+assert.deepEqual(
+  (pillowDetail.product.variants || []).map(variant => String(variant.code)).sort(),
+  [...pillowCodes].sort(),
+  "OWNER_CATALOG_PILLOW_DETAIL_VARIANTS_MISMATCH",
+);
+assert.ok((pillowDetail.product.images || []).includes("/storage/products/catalog/e(236).png"),
+  "OWNER_CATALOG_PILLOW_DETAIL_IMAGE_MISSING");
+const madeToOrderDetail = await json(candidate, "/api/catalog/reference/product/39591");
+assert.ok(madeToOrderDetail.success && madeToOrderDetail.product,
+  "OWNER_CATALOG_MADE_TO_ORDER_DETAIL_API_FAILED");
+const madeToOrderVariant = (madeToOrderDetail.product.variants || [])
+  .find(variant => String(variant.code) === "39591");
+assert.equal(madeToOrderVariant?.inquiryOnly, true, "OWNER_CATALOG_MADE_TO_ORDER_INQUIRY_ONLY_MISMATCH");
+
+ // Every owner-provided internal/accounting/vitrin code must resolve to exactly
+// the expected SKU set. The shared vitrin code 1273/20 intentionally maps to
+// both fixed and movable table-base variants.
+const expectedPublicCodeToSkus = new Map();
+const normalizePublicCode = value => String(value || "")
+  .replace(/[۰-۹]/g, digit => String("۰۱۲۳۴۵۶۷۸۹".indexOf(digit)))
+  .replace(/[٠-٩]/g, digit => String("٠١٢٣٤٥٦٧٨٩".indexOf(digit)))
+  .replace(/[^a-z0-9]/gi, "")
+  .toLowerCase();
+const registerPublicCode = (publicCode, skuCode) => {
+  const code = normalizePublicCode(publicCode);
+  if (!code) return;
+  const values = expectedPublicCodeToSkus.get(code) || new Set();
+  values.add(String(skuCode));
+  expectedPublicCodeToSkus.set(code, values);
+};
+const ownerFamiliesForCodeCheck = [pillow, ...ownerCorrections.map(group =>
+  runtimePayload.products.find(product => product.code === group.familyCode),
+)];
+for (const family of ownerFamiliesForCodeCheck) {
+  for (const variant of family.variants || []) {
+    registerPublicCode(variant.code, variant.code);
+    registerPublicCode(variant.accountingCode, variant.code);
+    registerPublicCode(variant.vitrinCode, variant.code);
+    for (const alias of variant.vitrinCodeAliases || []) registerPublicCode(alias, variant.code);
+  }
+}
+for (const [publicCode, expectedSkus] of expectedPublicCodeToSkus) {
+  const actualSkus = new Set();
+  for (const family of runtimePayload.products) {
+    for (const variant of family.variants || []) {
+      const searchable = [
+        variant.code,
+        variant.accountingCode,
+        variant.vitrinCode,
+        ...(variant.vitrinCodeAliases || []),
+      ].map(normalizePublicCode);
+      if (searchable.includes(publicCode)) actualSkus.add(String(variant.code));
+    }
+  }
+  assert.deepEqual(
+    [...actualSkus].sort(),
+    [...expectedSkus].sort(),
+    "OWNER_CATALOG_PUBLIC_CODE_COLLISION_" + publicCode,
+  );
+}
+const wrongPillowImage = "/storage/products/catalog/e(695).png";
+assert.ok(!runtimePayload.products.some(product =>
+  (product.images || []).includes(wrongPillowImage) ||
+  (product.variants || []).some(variant => (variant.images || []).includes(wrongPillowImage)),
+), "OWNER_CATALOG_WRONG_PILLOW_IMAGE_STILL_VISIBLE");
+console.log("OWNER_CATALOG_RUNTIME_SYNC_OK", "families=" + ownerFamilyCodes.size, "skus=" + ownerSkuCount);
+
 const html = await (await get(candidate, "/")).text();
 assert.match(html, /\/assets\/[^"]+\.js/);
 console.log("PRIVATE_CANARY_CATALOG_AND_ASSETS_OK", next.families.length, next.variants.length);

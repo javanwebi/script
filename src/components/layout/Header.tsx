@@ -2,7 +2,8 @@ import { ReferenceMegaMenu } from "../catalog/ReferenceMegaMenu";
 import { IndustryNavigation } from "../storefront/IndustryTools";
 import {AboutNavigation} from '../../pages/DiscoveryPages';
 import { ProductImage } from '../product/ProductImage';
-import React, { useState, useRef, useEffect } from 'react';
+import type { DirectSku } from '../catalog/DirectSkuProducts';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import {
   Search,
@@ -46,7 +47,7 @@ import { STORE_ASSETS } from '../../assets/images';
 import { CATEGORIES, PRIMARY_CATALOG_CATEGORIES, resolveCategorySlug } from '../../data/categories';
 import { CategoryNavigation } from '../catalog/CategoryNavigation';
 import { BRANDS } from '../../data/brands';
-import { getInstantSearchResults } from '../../data/mockGenerator';
+import { getInstantSearchResults, normalizeSkuCodeForSearch } from '../../data/mockGenerator';
 import { toPersianDigits, formatPrice } from '../../utils/formatters';
 import { Product } from '../../types';
 const LazyVisualPartSearchModal = React.lazy(() => import('../search/AiVisualPartSearchModal').then(m => ({default: m.AiVisualPartSearchModal})));
@@ -75,6 +76,31 @@ export const Header: React.FC = () => {
     categories: typeof CATEGORIES;
     brands: typeof BRANDS;
   }>({ products: [], categories: [], brands: [] });
+  const [liveDirectSkuMatches, setLiveDirectSkuMatches] = useState<DirectSku[]>([]);
+  const directSkuQueryCode = useMemo(() => normalizeSkuCodeForSearch(searchQuery), [searchQuery]);
+
+  useEffect(() => {
+    if (directSkuQueryCode.length < 3 || !/\d/.test(directSkuQueryCode)) {
+      setLiveDirectSkuMatches([]);
+      return;
+    }
+    let active = true;
+    fetch('/api/catalog/direct-skus', { credentials: 'same-origin', cache: 'no-store' })
+      .then(response => response.ok ? response.json() : null)
+      .then(data => {
+        if (!active) return;
+        const items = Array.isArray(data?.items) ? data.items as DirectSku[] : [];
+        setLiveDirectSkuMatches(
+          items
+            .filter(item => item.active !== false && normalizeSkuCodeForSearch(item.skuCode).includes(directSkuQueryCode))
+            .slice(0, 6),
+        );
+      })
+      .catch(() => {
+        if (active) setLiveDirectSkuMatches([]);
+      });
+    return () => { active = false; };
+  }, [directSkuQueryCode]);
 
   // Announcements state
   const [isAnnouncementsOpen, setIsAnnouncementsOpen] = useState(false);
@@ -369,6 +395,34 @@ export const Header: React.FC = () => {
                 ) : (
                   /* Live Instant Search Results */
                   <div className="max-h-[70vh] overflow-y-auto">
+                    {/* Direct standalone SKUs are searchable by their own accounting/display code. */}
+                    {liveDirectSkuMatches.length > 0 && (
+                      <div className="p-2.5 sm:p-3 border-b border-slate-100">
+                        <div className="text-[11px] font-bold text-[#777A7D] mb-1.5">کدهای مستقیم SKU</div>
+                        <div className="space-y-1">
+                          {liveDirectSkuMatches.map(item => (
+                            <Link
+                              key={item.skuCode}
+                              to={`/direct-product/${encodeURIComponent(item.skuCode)}`}
+                              onClick={() => setIsSearchDropdownOpen(false)}
+                              className="flex items-center gap-2.5 rounded-xl p-2 hover:bg-orange-50/50"
+                            >
+                              <ProductImage
+                                src={item.imageUrl || undefined}
+                                alt={item.name}
+                                disableFallback
+                                className="h-9 w-9 shrink-0 rounded-lg border border-slate-200 bg-white object-contain p-0.5"
+                              />
+                              <span className="min-w-0 flex-1">
+                                <strong className="block truncate text-xs text-slate-800">{item.name}</strong>
+                                <small className="font-mono text-[10px] text-[#E06518]" dir="ltr">{item.skuCode}</small>
+                              </span>
+                            </Link>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
                     {/* 1. Products Section */}
                     {liveResults.products.length > 0 && (
                       <div className="p-2.5 sm:p-3 border-b border-slate-100">
@@ -394,6 +448,7 @@ export const Header: React.FC = () => {
                                 <ProductImage
                                   src={p.images[0]}
                                   alt={p.name}
+                                  disableFallback
                                   className="w-8 h-8 rounded-lg border border-slate-200 object-contain p-0.5 bg-white shrink-0"
                                 />
                                 <div className="min-w-0">
@@ -452,6 +507,7 @@ export const Header: React.FC = () => {
                     )}
 
                     {liveResults.products.length === 0 &&
+                      liveDirectSkuMatches.length === 0 &&
                       liveResults.categories.length === 0 &&
                       liveResults.brands.length === 0 && (
                         <div className="p-5 text-center text-[#777A7D]">

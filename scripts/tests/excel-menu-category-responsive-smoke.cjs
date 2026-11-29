@@ -54,6 +54,8 @@ const products = [
     code: 'TEST-BELT-001',
     name: 'تسمه تایمینگ آزمایشی 6205',
     nameEn: 'Test Timing Belt 6205',
+    // Use a known POPD family photo identity rather than an arbitrary SKU thumbnail.
+    legacyFamilyCodes: ['FAM-10005'],
     brand: 'Test Brand',
     categorySlug: slug,
     categoryName: category.name,

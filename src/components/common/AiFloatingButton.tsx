@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
-import { ChevronUp, Instagram, LifeBuoy, MessageCircle, Phone, Send, X } from "lucide-react";
+import { ChevronUp, Instagram, MessageCircle, Phone, Send, X } from "lucide-react";
 import "./floating-quick-actions.css";
 
 const forzaWorkspaceMark = "/images/brand/forza-emblem.webp";
@@ -24,7 +24,7 @@ export const CognivoGeometricLogo: React.FC<{
   />
 );
 
-/* Keep FORZA's existing destination while adding direct access to the original support sheet. */
+/* FORZA remains the single floating action; the separate help pop-up is retired. */
 type ContactChannel = { label: string; href: string | null; icon: React.ReactNode; className: string };
 
 const optionalSocialLink = (candidate: string | undefined, domain: string): string | null => {
@@ -40,7 +40,7 @@ const optionalSocialLink = (candidate: string | undefined, domain: string): stri
   }
 };
 
-/** Mobile-only support sheet; desktop keeps direct workspace navigation. */
+/** Mobile FORZA contact sheet; desktop keeps direct workspace navigation. */
 export const AiFloatingButton: React.FC<{ showAssistant?: boolean }> = ({ showAssistant = true }) => {
   const navigate = useNavigate();
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -132,19 +132,7 @@ export const AiFloatingButton: React.FC<{ showAssistant?: boolean }> = ({ showAs
   ];
   return (
     <>
-    <div className="store-ai-quick-actions" role="group" aria-label="دسترسی سریع به راهنمای خرید و FORZA">
-      <button
-        type="button"
-        className="store-help-launcher"
-        onClick={(event) => window.dispatchEvent(
-          new CustomEvent("open-mobile-support", { detail: { opener: event.currentTarget } }),
-        )}
-        title="راهنمای خرید و پشتیبانی"
-        aria-label="باز کردن راهنمای خرید و پشتیبانی"
-        aria-haspopup="dialog"
-      >
-        <LifeBuoy size={23} strokeWidth={1.9} />
-      </button>
+    <div className="store-ai-quick-actions" role="group" aria-label="دسترسی سریع به میزکار FORZA">
       {showAssistant && (
         <button
           type="button"

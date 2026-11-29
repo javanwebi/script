@@ -715,7 +715,10 @@ function matchesDynamicProductSearch(p: Product, q: string): boolean {
       p.subcategory,
       ...(p.technicalSpecs || []).map((s) => `${s.key} ${s.value}`),
       ...(p.variants || []).flatMap((v) => [
-        v.code,
+        v.code.startsWith('OWNER-') && !v.accountingCode ? '' : v.code,
+        v.accountingCode || '',
+        v.vitrinCode || '',
+        ...(v.vitrinCodeAliases || []),
         v.size,
         v.name,
         v.model || "",
@@ -724,6 +727,104 @@ function matchesDynamicProductSearch(p: Product, q: string): boolean {
     ].join(" "),
   );
   return terms.every((t) => dynamicHaystack.includes(t));
+}
+
+/** Normalize only SKU-like code input; names continue to resolve to their family. */
+export function normalizeSkuCodeForSearch(value: string): string {
+  const asciiDigits = String(value || '')
+    .replace(/[۰-۹]/g, (digit) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)))
+    .replace(/[٠-٩]/g, (digit) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit)));
+  return normalizeCatalogueText(asciiDigits).replace(/[^a-z0-9]/gi, '').toLowerCase();
+}
+
+/**
+ * Code searches resolve to the exact SKU record. A family-name or SKU-name
+ * search deliberately continues through searchProducts and opens the family.
+ */
+export function searchProductVariantsBySkuCode(
+  products: Product[],
+  query: string,
+  limit: number = 30,
+): Product[] {
+  const queryCode = normalizeSkuCodeForSearch(query);
+  if (queryCode.length < 3 || !/\d/.test(queryCode)) return [];
+
+  const matches: Array<{ product: Product; exact: boolean }> = [];
+  for (const family of products) {
+    for (const variant of family.variants || []) {
+      if (variant.active === false) continue;
+
+      // Accounting and storefront codes are explicit SKU fields. Do not infer
+      // a code from a product name: name searches must continue to resolve to families.
+      const searchableCodes = [
+        variant.code,
+        variant.accountingCode || '',
+        variant.vitrinCode || '',
+        ...(variant.vitrinCodeAliases || []),
+      ].map(normalizeSkuCodeForSearch).filter(Boolean);
+      const isExact = searchableCodes.some(code => code === queryCode);
+      const isPartialCode = queryCode.length >= 4 && searchableCodes.some(code => code.includes(queryCode));
+      if (!isExact && !isPartialCode) continue;
+
+      const skuImage = (variant.images || []).find((url) => Boolean(String(url || '').trim())) || '';
+      // Shared owner-confirmed family photos describe the product group, not an exact size.
+      const ownerFamily = family.code.startsWith('PFAM-OWNER-IMAGE-') ||
+        family.code === 'PFAM-کفی-یاتاقان-صن-GENERIC--PILLOW-BLOCK-279';
+      const referenceImage = ownerFamily && !skuImage
+        ? (family.galleryImages || []).find(image => image.scope === 'family' && image.identityVerified === true && Boolean(image.url))
+        : undefined;
+      const previewImage = skuImage || referenceImage?.url || '';
+      const skuPrice = typeof variant.price === 'number' ? variant.price : undefined;
+      const prices = variant.prices || (skuPrice !== undefined
+        ? { ...family.prices, base: skuPrice, retail: skuPrice, wholesale: skuPrice, dealer: skuPrice }
+        : family.prices);
+
+      matches.push({
+        exact: isExact,
+        product: {
+          ...family,
+          code: variant.code,
+          accountingCode: variant.accountingCode || (variant.code.startsWith('OWNER-') ? undefined : variant.code),
+          vitrinCode: variant.vitrinCode,
+          vitrinCodeAliases: variant.vitrinCodeAliases,
+          variantSize: [variant.size, variant.model]
+            .map(value => String(value || '').trim())
+            .filter(Boolean)
+            .join(' · '),
+          name: variant.name && variant.name !== variant.code ? variant.name : family.name,
+          brand: variant.brand || family.brand,
+          prices,
+          stock: variant.stock ?? 0,
+          stockKnown: variant.stockKnown === true,
+          inquiryOnly: variant.inquiryOnly ?? family.inquiryOnly,
+          technicalSpecs: variant.technicalSpecs?.length ? variant.technicalSpecs : family.technicalSpecs,
+          variants: [],
+          images: previewImage ? [previewImage] : [],
+          image: previewImage || undefined,
+          imageScope: skuImage ? 'sku-verified' : referenceImage ? 'family-example' : undefined,
+          hasCatalogueImage: Boolean(previewImage),
+          galleryImages: referenceImage ? [referenceImage] : (family.galleryImages || []).filter(
+            (image) => image.scope === 'variant' && image.variantCode?.toLowerCase() === variant.code.toLowerCase(),
+          ),
+        },
+      });
+    }
+  }
+
+  // If a public code is an exact match, do not append longer codes that
+  // merely share its prefix (for example 1023 vs 1023/2 and 1023/3).
+  // A genuinely shared exact code, such as 1273/20, still returns every
+  // SKU explicitly assigned that code.
+  const exactMatches = matches.filter(match => match.exact);
+  return (exactMatches.length ? exactMatches : matches)
+    .sort((left, right) => Number(right.exact) - Number(left.exact))
+    .map(match => match.product)
+    .slice(0, limit);
+}
+
+/** Production wrapper over the current PostgreSQL-backed catalogue snapshot. */
+export function searchProductsBySkuCode(query: string, limit: number = 30): Product[] {
+  return searchProductVariantsBySkuCode(generateMockProducts(), query, limit);
 }
 
 export function searchProducts(query: string, limit: number = 30): Product[] {
@@ -760,17 +861,20 @@ export function getInstantSearchResults(query: string) {
   const q = query.trim().toLowerCase();
   const allProducts = generateMockProducts();
 
-  const products = allProducts
-    .filter(
-      (p) =>
-        matchesDynamicProductSearch(p, q) ||
-        p.code.toLowerCase().includes(q) ||
-        p.code.replace(/-/g, "").toLowerCase().includes(q.replace(/-/g, "")) ||
-        p.name.toLowerCase().includes(q) ||
-        p.brand.toLowerCase().includes(q) ||
-        p.subcategory.toLowerCase().includes(q),
-    )
-    .slice(0, 6);
+  const skuCodeMatches = searchProductsBySkuCode(query, 6);
+  const products = skuCodeMatches.length > 0
+    ? skuCodeMatches
+    : allProducts
+        .filter(
+          (p) =>
+            matchesDynamicProductSearch(p, q) ||
+            p.code.toLowerCase().includes(q) ||
+            p.code.replace(/-/g, "").toLowerCase().includes(q.replace(/-/g, "")) ||
+            p.name.toLowerCase().includes(q) ||
+            p.brand.toLowerCase().includes(q) ||
+            p.subcategory.toLowerCase().includes(q),
+        )
+        .slice(0, 6);
 
   const matchedCategories = getManagedCategories().filter(
     (c) =>

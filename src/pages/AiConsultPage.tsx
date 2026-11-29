@@ -360,7 +360,13 @@ export const AiConsultPage: React.FC<{ identificationOnly?: boolean }> = ({ iden
     const name = entryParams.get('productName')?.trim();
     if (!code || productContextAddedRef.current === code) return;
     productContextAddedRef.current = code;
-    const product = { code, name: name || code };
+    const product = {
+      code,
+      name: name || code,
+      size: entryParams.get('productSize')?.trim() || undefined,
+      accountingCode: entryParams.get('productAccountingCode')?.trim() || undefined,
+      vitrinCode: entryParams.get('productVitrinCode')?.trim() || undefined,
+    };
     setSelectedConsultProducts(current => current.some(item => item.code === code) ? current : [...current, product].slice(0, 20));
     setActiveWorkspaceTab('chat');
   }, [entryParams]);
@@ -383,7 +389,14 @@ export const AiConsultPage: React.FC<{ identificationOnly?: boolean }> = ({ iden
       const variant = family.variants?.find(item => item.code === code);
       const image = typeof family.images?.[0] === 'string' ? family.images[0] : undefined;
       setSelectedConsultProducts(current => current.map(item => item.code === code
-        ? { ...item, size: variant?.size || item.size, image, link: family.link }
+        ? {
+            ...item,
+            size: variant?.size || item.size,
+            accountingCode: variant?.accountingCode || item.accountingCode,
+            vitrinCode: variant?.vitrinCode || item.vitrinCode,
+            image,
+            link: family.link,
+          }
         : item));
     }).catch(() => { /* Search results remain optional during a catalog outage. */ });
     return () => controller.abort();
@@ -773,7 +786,13 @@ summary,
     const routeProductCode = isInitialProductTurn ? entryParams.get('productCode')?.trim() : undefined;
     const routeProductName = isInitialProductTurn ? entryParams.get('productName')?.trim() : undefined;
     if (routeProductCode && !turnSelectedProducts.some(item => item.code === routeProductCode)) {
-      turnSelectedProducts.push({code: routeProductCode, name: routeProductName || routeProductCode});
+      turnSelectedProducts.push({
+        code: routeProductCode,
+        name: routeProductName || routeProductCode,
+        size: entryParams.get('productSize')?.trim() || undefined,
+        accountingCode: entryParams.get('productAccountingCode')?.trim() || undefined,
+        vitrinCode: entryParams.get('productVitrinCode')?.trim() || undefined,
+      });
     }
     if (productForTurn && !turnSelectedProducts.some(item => item.code === productForTurn.code)) {
       turnSelectedProducts.push(productForTurn);
@@ -1040,9 +1059,15 @@ summary,
                 />
               )}
               <span className="min-w-0 truncate">{product.name}</span>
+              {product.size && <span className="shrink-0 text-[10px] text-[#8C4A26]">{product.size}</span>}
               <span dir="ltr" className="shrink-0 font-mono tabular-nums text-[10px]">
-                {product.code}
+                {product.accountingCode || (product.code.startsWith('OWNER-') ? 'کد ثبت نشده' : product.code)}
               </span>
+              {product.vitrinCode && (
+                <span dir="ltr" className="shrink-0 font-mono text-[10px] text-[#C65A10]">
+                  ویترین {product.vitrinCode}
+                </span>
+              )}
               <button
                 type="button"
                 aria-label={`حذف ${product.code} از فهرست مشاوره`}

@@ -3,13 +3,13 @@ import {CatalogResultImage} from './CatalogResultImage';
 import {AutomaticImageCrop} from './AutomaticImageCrop';
 import { loadVisionRecentSearches, recordVisionRecentSearch, type VisionRecentSearchItem } from './visionRecentHistory';
 import {apiUrl} from '../../config/apiConfig';
-import {ImageRegionReview, type RegionPreparationState, type VisionWorkspaceResult} from './ImageRegionReview';
+import {ImageRegionReview, type MobileSheetLevel, type RegionPreparationState, type VisionWorkspaceResult} from './ImageRegionReview';
 import type {ImageRegion} from '../../utils/imageRegion';
 import { buildVisionConsultationPrompt } from '../../utils/visionConsultationPrompt';
 import {measurementError} from '../../utils/partMeasurements';
 import { memberPath } from "../storefront/MemberAccess";
 import React, { lazy, Suspense, useState, useRef } from "react";
-import { useNavigate, Link } from "react-router-dom";
+import { useNavigate, useLocation, Link } from "react-router-dom";
 import { motion, AnimatePresence } from "motion/react";
 import {
   Camera,
@@ -59,6 +59,11 @@ import { VisionEntryPage } from "./VisionEntryPage";
 import { VisionAnalysisProgress } from "./VisionAnalysisProgress";
 import { saveCustomerDeviceImage, getCustomerDeviceImage, getCustomerDeviceImageMetadata, adoptCustomerDeviceImage, customerImageBlobToDataUrl } from "../../services/customerImageVault";
 import { createCustomerImageIdentification, completeCustomerImageIdentification, selectCustomerImageProduct } from "../../services/customerIntelligenceService";
+import {
+  clearVisionNavigationSnapshot,
+  getVisionNavigationSnapshot,
+  saveVisionNavigationSnapshot,
+} from './visionNavigationState';
 
 const LazyCustomPartRequestModal = lazy(() =>
   import('../home/CustomPartRequestModal').then(module => ({
@@ -158,23 +163,35 @@ export const AiVisualPartSearchModal: React.FC<Props> = ({
   onAnalysisResult,
 }) => {
   const navigate = useNavigate();
+  const location = useLocation();
   const { addItem } = useCart();
+  const [initialVisionSnapshot] = useState(() => getVisionNavigationSnapshot());
+  const restoringVisionSessionRef = useRef(Boolean(initialVisionSnapshot));
+  const initialRestoredRegion = initialVisionSnapshot?.fullImageSelected ? null : initialVisionSnapshot?.queryRegion;
+  const initialRestoredRegionKey = initialRestoredRegion
+    ? [initialRestoredRegion.x, initialRestoredRegion.y, initialRestoredRegion.width, initialRestoredRegion.height].map(value => value.toFixed(4)).join(':')
+    : 'full-image';
+  const initialRestoredAnalysisKey = initialVisionSnapshot?.localImageId
+    ? initialVisionSnapshot.localImageId + ':' + initialRestoredRegionKey
+    : null;
   const { currentUser, openAuthModal } = useAuth();
 
   // Wizard state: 1: Image, 2: Dimensions, 3: Application & Features, 'analyzing', 'results'
-  const [currentStep, setCurrentStep] = useState<WizardStep>(1);
+  const [currentStep, setCurrentStep] = useState<WizardStep>(initialVisionSnapshot?.currentStep || (initialVisionSnapshot?.analysisResult ? 'results' : 1));
 
   // Form states
-  const [selectedImage, setSelectedImage] = useState<string | null>(null);
-  const [queryRegion,setQueryRegion]=useState<ImageRegion>();
-  const [queryRegions,setQueryRegions]=useState<ImageRegion[]>([]);
-  const [regionDetectionState,setRegionDetectionState]=useState<RegionPreparationState>('uploading');
-  const [regionDetectionMessage,setRegionDetectionMessage]=useState('');
-  const [regionDetectionId,setRegionDetectionId]=useState<string|null>(null);
-  const [fullImageSelected,setFullImageSelected]=useState(false);
+  const [selectedImage, setSelectedImage] = useState<string | null>(
+    initialVisionSnapshot?.image || initialVisionSnapshot?.temporaryImageDataUrl || null,
+  );
+  const [queryRegion,setQueryRegion]=useState<ImageRegion|undefined>(initialVisionSnapshot?.queryRegion);
+  const [queryRegions,setQueryRegions]=useState<ImageRegion[]>(initialVisionSnapshot?.queryRegions || []);
+  const [regionDetectionState,setRegionDetectionState]=useState<RegionPreparationState>(initialVisionSnapshot?.regionDetectionState || 'uploading');
+  const [regionDetectionMessage,setRegionDetectionMessage]=useState(initialVisionSnapshot?.regionDetectionMessage || '');
+  const [regionDetectionId,setRegionDetectionId]=useState<string|null>(initialVisionSnapshot?.regionDetectionId || null);
+  const [fullImageSelected,setFullImageSelected]=useState(Boolean(initialVisionSnapshot?.fullImageSelected));
   const regionDetectionSequenceRef=useRef(0);
   const regionSelectionSequenceRef=useRef(0);
-  const autoAnalysisKeyRef=useRef<string|null>(null);
+  const autoAnalysisKeyRef=useRef<string|null>(initialRestoredAnalysisKey);
   const analyzeSelectedRegionRef=useRef<((region: ImageRegion, imageId: string) => void) | null>(null);
   const imagePreparationSequenceRef=useRef(0);
   const analysisSequenceRef=useRef(0);
@@ -199,10 +216,12 @@ export const AiVisualPartSearchModal: React.FC<Props> = ({
       setIsPreparingCustomRequest(false);
     }
   }, [isOpen]);
-  const [localImageId, setLocalImageId] = useState<string | null>(null);
-  const [imageEventId, setImageEventId] = useState<string | null>(null);
+  const [localImageId, setLocalImageId] = useState<string | null>(initialVisionSnapshot?.localImageId || null);
+  const [imageEventId, setImageEventId] = useState<string | null>(initialVisionSnapshot?.imageEventId || null);
   // Request-scoped data URL only; original Blob remains in the device vault.
-  const [temporaryImageDataUrl, setTemporaryImageDataUrl] = useState<string | null>(null);
+  const [temporaryImageDataUrl, setTemporaryImageDataUrl] = useState<string | null>(
+    initialVisionSnapshot?.temporaryImageDataUrl || initialVisionSnapshot?.image || null,
+  );
   const [isUploadingImage, setIsUploadingImage] = useState<boolean>(false);
   const imageUploadSequenceRef = useRef(0);
   const latestImageUrlRef = useRef<string | null>(null);
@@ -221,17 +240,17 @@ export const AiVisualPartSearchModal: React.FC<Props> = ({
       URL.revokeObjectURL(latestImageUrlRef.current);
     }
   }, []);
-  const [mimeType, setMimeType] = useState<string>("image/jpeg");
-  const [length, setLength] = useState<string>("");
+  const [mimeType, setMimeType] = useState<string>(initialVisionSnapshot?.mimeType || "image/jpeg");
+  const [length, setLength] = useState<string>(initialVisionSnapshot?.length || "");
 
   // Progress reflects completed image comparisons returned by the server.
   const [analysisProgress, setAnalysisProgress] = useState(0);
   const [analysisPhaseIndex, setAnalysisPhaseIndex] = useState(0);
   const [scanCounts,setScanCounts]=useState<{compared:number;total:number;stage:string}|null>(null);
-  const [width, setWidth] = useState<string>("");
-  const [pitch, setPitch] = useState<string>("");
-  const [application, setApplication] = useState<string>("");
-  const [features, setFeatures] = useState<string>("");
+  const [width, setWidth] = useState<string>(initialVisionSnapshot?.width || "");
+  const [pitch, setPitch] = useState<string>(initialVisionSnapshot?.pitch || "");
+  const [application, setApplication] = useState<string>(initialVisionSnapshot?.application || "");
+  const [features, setFeatures] = useState<string>(initialVisionSnapshot?.features || "");
 
   // Camera stream state
   const [isUsingCamera, setIsUsingCamera] = useState<boolean>(false);
@@ -265,12 +284,56 @@ export const AiVisualPartSearchModal: React.FC<Props> = ({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const [measurements,setMeasurements]=useState<Record<string,string>>({});
+  const [measurements,setMeasurements]=useState<Record<string,string>>(initialVisionSnapshot?.measurements || {});
   // Analysis result & error
   const [analysisResult, setAnalysisResult] =
-    useState<AiPartAnalysisResult | null>(null);
-  const [selectedProductId,setSelectedProductId]=useState<string>();
-  React.useEffect(()=>{autoAnalysisKeyRef.current=null;regionSelectionSequenceRef.current++;setQueryRegion(undefined);setQueryRegions([]);setRegionDetectionId(null);setFullImageSelected(false);setSelectedProductId(undefined);setInlineAnalysisBusy(false);setAnalysisResult(null);regionDetectionSequenceRef.current++;analysisSequenceRef.current++;analysisBusyRef.current=false;},[selectedImage]);
+    useState<AiPartAnalysisResult | null>((initialVisionSnapshot?.analysisResult as AiPartAnalysisResult | null) || null);
+  const [selectedProductId,setSelectedProductId]=useState<string | undefined>(initialVisionSnapshot?.selectedProductId);
+  const [mobileSheetLevel, setMobileSheetLevel] = useState<MobileSheetLevel>(initialVisionSnapshot?.mobileSheetLevel || 'half');
+  React.useEffect(()=>{
+    if (restoringVisionSessionRef.current) {
+      if (selectedImage || !initialVisionSnapshot?.localImageId) {
+        restoringVisionSessionRef.current = false;
+      }
+      return;
+    }
+    clearVisionNavigationSnapshot();
+    autoAnalysisKeyRef.current=null;
+    regionSelectionSequenceRef.current++;
+    setQueryRegion(undefined);
+    setQueryRegions([]);
+    setRegionDetectionId(null);
+    setFullImageSelected(false);
+    setSelectedProductId(undefined);
+    setInlineAnalysisBusy(false);
+    setAnalysisResult(null);
+    regionDetectionSequenceRef.current++;
+    analysisSequenceRef.current++;
+    analysisBusyRef.current=false;
+  },[selectedImage]);
+
+  React.useEffect(() => {
+    if (!initialVisionSnapshot || selectedImage || !initialVisionSnapshot.localImageId) return;
+    let cancelled = false;
+    void getCustomerDeviceImage(initialVisionSnapshot.localImageId).then(async record => {
+      if (cancelled) return;
+      if (!record) {
+        restoringVisionSessionRef.current = false;
+        clearVisionNavigationSnapshot();
+        return;
+      }
+      const dataUrl = await customerImageBlobToDataUrl(record.blob);
+      if (cancelled) return;
+      restoringVisionSessionRef.current = true;
+      setSelectedImage(dataUrl);
+      setTemporaryImageDataUrl(dataUrl);
+      setMimeType(record.blob.type || initialVisionSnapshot.mimeType || 'image/jpeg');
+    }).catch(() => {
+      restoringVisionSessionRef.current = false;
+      clearVisionNavigationSnapshot();
+    });
+    return () => { cancelled = true; };
+  }, []);
   const [customRequestDraft, setCustomRequestDraft] = useState<ManufacturingRequestDraft | null>(null);
   const [customRequestOpen, setCustomRequestOpen] = useState(false);
   const [isPreparingCustomRequest, setIsPreparingCustomRequest] = useState(false);
@@ -284,7 +347,7 @@ export const AiVisualPartSearchModal: React.FC<Props> = ({
   const workspaceResults:VisionWorkspaceResult[]=[
     ...(analysisResult?.matchedProducts||[]).map(item=>({
       id:'sku:'+item.code,code:item.code,familyCode:item.catalogProduct?.code,name:item.name,brand:item.brand,
-      image:item.image||item.catalogProduct?.image||item.catalogProduct?.images?.[0],
+      image:item.imageScope === 'family' || item.catalogProduct?.imageScope === 'family-example' ? undefined : item.image,
       imageScope:item.imageScope || (item.catalogProduct?.imageScope==='family-example'?'family' as const:item.catalogProduct?.imageScope==='sku-verified'?'variant' as const:'none' as const),
       matchBasis:'visual' as const,
       familyName:item.catalogProduct?.categoryName,specs:item.specs,
@@ -293,7 +356,7 @@ export const AiVisualPartSearchModal: React.FC<Props> = ({
     })),
     ...(analysisResult?.similarCandidates||[]).map(item=>({
       id:'sku:'+item.code,code:item.code,familyCode:item.catalogProduct?.code,name:item.name,brand:item.brand,
-      image:item.image||item.catalogProduct?.image||item.catalogProduct?.images?.[0],
+      image:item.imageScope === 'family' || item.catalogProduct?.imageScope === 'family-example' ? undefined : item.image,
       imageScope:item.imageScope || (item.catalogProduct?.imageScope==='family-example'?'family' as const:item.catalogProduct?.imageScope==='sku-verified'?'variant' as const:'none' as const),
       matchBasis:item.matchType==='code'?'read_code' as const:'visual' as const,
       familyName:item.catalogProduct?.categoryName,specs:item.specs,
@@ -302,13 +365,72 @@ export const AiVisualPartSearchModal: React.FC<Props> = ({
     })),
     ...[...(analysisResult?.modelSuggestions||[]),...(analysisResult?.nearestCatalogSuggestions||[])].map(item=>({
       id:item.code?'sku:'+item.code:'family:'+item.familyCode+':'+item.name,
-      code:item.code,familyCode:item.familyCode,name:item.name,brand:item.brand,image:item.image,imageScope:item.imageScope,
+      code:item.code,familyCode:item.familyCode,name:item.name,brand:item.brand,image:item.imageScope === 'family' ? undefined : item.image,imageScope:item.imageScope,
       matchBasis:item.matchBasis,
       familyName:item.familyName,model:item.model,size:item.size,specs:item.specs,
       similarityScore:item.visualScore,matchLabel:item.matchBasis==='explore'?'برای بررسی؛ تأیید نشده':item.reason,
       reason:item.reason,
     })),
-  ].filter((item,index,all)=>item.name.trim().length>0&&index===all.findIndex(other=>other.id===item.id));
+  ].filter((item,index,all)=>Boolean(item.code) && item.name.trim().length>0 && index===all.findIndex(other=>other.id===item.id));
+
+  const openVisionSku = (code?: string, familyCode?: string, productId?: string) => {
+    const skuCode = String(code || '').trim();
+    if (!skuCode) return;
+
+    const stableImage = temporaryImageDataUrl ||
+      (selectedImage && !selectedImage.startsWith('blob:') ? selectedImage : null);
+    saveVisionNavigationSnapshot({
+      image: stableImage,
+      temporaryImageDataUrl: stableImage,
+      localImageId,
+      imageEventId,
+      mimeType,
+      queryRegion,
+      queryRegions,
+      regionDetectionState,
+      regionDetectionMessage,
+      regionDetectionId,
+      fullImageSelected,
+      analysisResult,
+      selectedProductId: productId || selectedProductId,
+      currentStep,
+      length,
+      width,
+      pitch,
+      application,
+      features,
+      measurements,
+      mobileSheetLevel,
+    });
+
+    const currentState = (location.state || {}) as { returnTo?: string };
+    const returnTo = location.pathname === '/identify-part'
+      ? currentState.returnTo
+      : location.pathname + location.search + location.hash;
+    const restoreState = { returnTo, restoreVision: true };
+
+    if (location.pathname === '/identify-part') {
+      navigate('/identify-part', { replace: true, state: restoreState });
+    } else {
+      navigate('/identify-part', { state: restoreState });
+    }
+
+    const family = String(familyCode || '').trim();
+    if (family && family.toLowerCase() !== skuCode.toLowerCase()) {
+      // Keep both history entries: Back from the SKU opens its family first,
+      // then Back again returns to this exact identification session.
+      navigate('/product/' + encodeURIComponent(family), {
+        state: { fromVision: true, familyCode: family },
+      });
+      navigate('/product/' + encodeURIComponent(skuCode), {
+        state: { fromVision: true, familyCode: family, skuCode },
+      });
+    } else if (family) {
+      navigate('/product/' + encodeURIComponent(skuCode), { state: { fromVision: true, familyCode: family } });
+    } else {
+      navigate('/direct-product/' + encodeURIComponent(skuCode), { state: { fromVision: true } });
+    }
+  };
 
   // Short part family for dynamic titles, e.g. «این چرخ‌دهنده‌ها را داریم».
   // Different per product type (wheel / belt / pulley / bush / ...).
@@ -417,7 +539,7 @@ export const AiVisualPartSearchModal: React.FC<Props> = ({
       setLocalRegionEnabled(true);
       setRegionDetectionMessage(primaryRegion
         ? 'قطعه با مقایسه خودکار برش‌های تصویر و کاتالوگ پیدا شد؛ همان برش برای جست‌وجو استفاده می‌شود.'
-        : 'مرز قطعه با اطمینان کافی تأیید نشد؛ جست‌وجوی خودکار روی تصویر کامل انجام می‌شود.');
+        : 'تصویر کامل برای تطبیق با کاتالوگ بررسی می‌شود تا هیچ قطعه‌ای با برش اشتباه حذف نشود.');
     } catch (error: any) {
       if (sequence !== regionDetectionSequenceRef.current) return;
       setRegionDetectionId(null);
@@ -637,9 +759,12 @@ export const AiVisualPartSearchModal: React.FC<Props> = ({
     }
   };
 
-  // Use the existing secure camera and catalog search pipeline for dock launches.
+  // Start the camera once per mounted scanner session; route and overlay entry
+  // points must never race to open two camera flows.
+  const initialCameraStartedRef = useRef(false);
   React.useEffect(() => {
-    if (!isOpen || !initialCamera) return;
+    if (!isOpen || !initialCamera || initialCameraStartedRef.current) return;
+    initialCameraStartedRef.current = true;
     setCurrentStep(1);
     setCameraFlowActive(true);
     void startCamera();
@@ -647,6 +772,7 @@ export const AiVisualPartSearchModal: React.FC<Props> = ({
 
   // Reset all
   const resetForm = () => {
+    clearVisionNavigationSnapshot();
     stopCamera();
     imagePreparationSequenceRef.current++;
     imageUploadSequenceRef.current += 1;
@@ -1072,11 +1198,9 @@ export const AiVisualPartSearchModal: React.FC<Props> = ({
             if(code&&imageEventId)void selectCustomerImageProduct(imageEventId,code).catch(error=>console.warn('[Customer image history] selected product sync unavailable',error));
           }}
           onOpenProduct={(id) => {
-            const item=workspaceResults.find(result=>result.id===id);
-            const productCode=item?.code || item?.familyCode;
-            if(!productCode)return;
-            navigate('/product/'+encodeURIComponent(productCode));
-            onClose();
+            const item = workspaceResults.find(result => result.id === id);
+            if (!item?.code) return;
+            openVisionSku(item.code, item.familyCode, id);
           }}
           onRetryAnalysis={() => {
             setErrorMessage('');
@@ -1090,6 +1214,8 @@ export const AiVisualPartSearchModal: React.FC<Props> = ({
           onCamera={() => { setCameraFlowActive(true); void startCamera(); }}
           onClose={() => { stopCamera(); onClose(); }}
           onManufacture={() => { void openCustomManufacturingRequest(); }}
+          initialMobileSheetLevel={mobileSheetLevel}
+          onMobileSheetLevelChange={setMobileSheetLevel}
         />
       ) : (
         <div className={currentStep === "analyzing" ? "sp-vision-analysis-container" : "p-5 sm:p-6 text-right space-y-5"}>
@@ -2173,10 +2299,7 @@ export const AiVisualPartSearchModal: React.FC<Props> = ({
 
                                     <button
                                       type="button"
-                                      onClick={() => {
-                                        onClose();
-                                        navigate(`/product/${match.code}`);
-                                      }}
+                                      onClick={() => openVisionSku(match.code, match.catalogProduct?.code, 'sku:' + match.code)}
                                       className="h-9 px-4 bg-[#55565A] hover:bg-[#1B293E] text-white rounded-xl font-bold text-xs transition-colors flex items-center justify-center gap-1 cursor-pointer"
                                     >
                                       <span>مشاهده کالا</span>

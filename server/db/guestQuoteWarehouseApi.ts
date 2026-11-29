@@ -187,28 +187,73 @@ export function registerGuestQuoteWarehouseApi(app: Express) {
    const catalog = await database().query(`
     with candidates as (
      select v.code,coalesce(nullif(v.name,''),f.name) as name,
-            coalesce(nullif(v.unit,''),nullif(f.unit,''),'عدد') as unit,1 as priority
+            coalesce(nullif(v.unit,''),nullif(f.unit,''),'عدد') as unit,
+            nullif(v.size,'') as size,nullif(v.model,'') as model,1 as priority
        from public.catalog_variants v
        join public.catalog_families f on f.code=v.family_code
       where v.code=any($1::text[]) and v.active is true
         and f.is_active is true and coalesce(f.is_deleted,false)=false
      union all
-     select d.sku_code as code,d.name,'عدد'::text as unit,2 as priority
+     select d.sku_code as code,d.name,'عدد'::text as unit,
+            null::text as size,null::text as model,2 as priority
        from public.catalog_direct_skus d
       where d.sku_code=any($1::text[]) and d.is_active is true
      union all
-     select f.code,f.name,coalesce(nullif(f.unit,''),'عدد') as unit,3 as priority
+     select f.code,f.name,coalesce(nullif(f.unit,''),'عدد') as unit,
+            null::text as size,null::text as model,3 as priority
        from public.catalog_families f
       where f.code=any($1::text[]) and f.is_active is true
         and coalesce(f.is_deleted,false)=false
     )
-    select distinct on(code) code,name,unit from candidates order by code,priority
+    select distinct on(code) code,
+           case when coalesce(nullif(concat_ws(' · ',size,model),''),'') <> ''
+             then name || ' — ' || concat_ws(' · ',size,model) else name end as name,
+           unit
+      from candidates order by code,priority
    `, [codes]);
    const byCode = new Map<string, { code: string; name: string; unit: string }>(
     catalog.rows.map((row: any) => [String(row.code), {
      code: String(row.code), name: String(row.name || row.code), unit: String(row.unit || 'عدد')
     }] as const)
    );
+
+   // The immutable POPD archive is the canonical source for owner-corrected
+   // families and SKUs. Prefer it over stale table projections, and use it for
+   // newly approved SKUs that have not yet been materialized in catalog_variants.
+   const archiveCatalog = await database().query(`
+    with latest as (
+     select payload
+       from app_private.source_archives
+      where source_path = 'github/javanwebi/POPD/server/data/engineeredCatalog.json'
+      order by imported_at desc
+      limit 1
+    ), variants as (
+     select v->>'code' as code,
+            coalesce(nullif(v->>'name',''),p->>'name') as name,
+            coalesce(nullif(v->>'unit',''),nullif(p->>'unit',''),'عدد') as unit,
+            nullif(v->>'size','') as size,
+             nullif(v->>'model','') as model
+       from latest l
+       cross join lateral jsonb_array_elements(coalesce(l.payload->'products','[]'::jsonb)) p
+       cross join lateral jsonb_array_elements(coalesce(p->'variants','[]'::jsonb)) v
+      where v->>'code'=any($1::text[])
+    )
+    select code,
+           case when coalesce(nullif(concat_ws(' · ',size,model),''),'') <> ''
+              then name || ' — ' || concat_ws(' · ',size,model) else name end as name,
+           unit
+      from variants
+   `, [codes]);
+   for (const row of archiveCatalog.rows) {
+    const code = String(row.code || '').trim();
+    if (!code) continue;
+    byCode.set(code, {
+     code,
+     name: String(row.name || code),
+     unit: String(row.unit || 'عدد')
+    });
+   }
+
    const missing = codes.filter(code => !byCode.has(code));
    if (missing.length) throw fail(400, 'یک یا چند کالا در کاتالوگ فعال صنعت پیش یافت نشد؛ فهرست کالاها را دوباره بررسی کنید.');
    const result = await transaction(async client => {

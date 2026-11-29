@@ -117,8 +117,8 @@ test('server STT status is non-blocking and browser retains live fallback while 
 
  assert.doesNotMatch(status,/await warmForzaDibaStt\(\)/,
   'readiness diagnostics must not block while workers warm');
- assert.match(server,/void warmForzaDibaStt\(\)\.then/,
-  'the local worker pool must warm independently of status requests');
+ assert.match(server,/void \(async\(\)=>\{[\s\S]*?await warmForzaDibaStt\(\)[\s\S]*?\}\)\(\)/,
+  'the local worker pool must warm independently of status requests and retry transient startup failures');
  const ui=readFileSync('src/components/forza/AiForzaCallExperience.tsx','utf8');
  assert.match(ui,/const configured=info\.serverSttConfigured===true&&/);
  assert.match(ui,/provider==='avalai'\|\|provider==='diba'\|\|provider==='gemini'/);

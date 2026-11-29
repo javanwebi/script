@@ -10,6 +10,8 @@ export type ConsultationCatalogProduct = {
   code: string;
   name: string;
   size?: string;
+  accountingCode?: string;
+  vitrinCode?: string;
   image?: string;
   link?: string;
 };
@@ -20,7 +22,14 @@ export interface WorkspaceCatalogResult {
   brand?: string;
   images?: string[];
   link: string;
-  variants: { code: string; size: string; name?: string }[];
+  variants: {
+    code: string;
+    size: string;
+    name?: string;
+    accountingCode?: string;
+    vitrinCode?: string;
+    vitrinCodeAliases?: string[];
+  }[];
 }
 
 type CatalogResponse = {
@@ -107,7 +116,15 @@ export function WorkspaceCatalog({
     setExpanded(false);
     setData(null);
     if (variant && onAddToConsultation) {
-      onAddToConsultation({ code: variant.code, name: variant.name || family.name, size: variant.size, image, link: family.link });
+      onAddToConsultation({
+        code: variant.code,
+        name: variant.name || family.name,
+        size: variant.size,
+        accountingCode: variant.accountingCode,
+        vitrinCode: variant.vitrinCode,
+        image,
+        link: family.link,
+      });
       return;
     }
     if (onSelect) {
@@ -294,8 +311,13 @@ export function WorkspaceCatalog({
                       >
                         <Plus size={12} className="text-[#E06518] shrink-0" />
                         <span dir="ltr" className="font-mono tabular-nums">
-                          {variant.code}
+                          {variant.accountingCode || (variant.code.startsWith('OWNER-') ? 'کد ثبت نشده' : variant.code)}
                         </span>
+                        {variant.vitrinCode && (
+                          <span dir="ltr" className="font-mono text-[10px] text-[#C65A16]">
+                            ویترین {variant.vitrinCode}
+                          </span>
+                        )}
                         {variant.size && (
                           <span className="max-w-32 truncate text-[#74757C] font-normal">
                             {variant.size}

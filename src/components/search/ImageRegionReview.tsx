@@ -17,6 +17,7 @@ import type { ImageRegion } from '../../utils/imageRegion';
 import './image-region-review.css';
 
 export type RegionPreparationState = 'uploading' | 'detecting' | 'ready' | 'fallback';
+export type MobileSheetLevel = 'peek' | 'half' | 'full';
 
 export interface VisionWorkspaceResult {
   id: string;
@@ -59,6 +60,8 @@ interface Props {
   onCamera: () => void;
   onClose: () => void;
   onManufacture: () => void;
+  initialMobileSheetLevel?: MobileSheetLevel;
+  onMobileSheetLevelChange?: (level: MobileSheetLevel) => void;
 }
 
 export function ImageRegionReview({
@@ -84,15 +87,24 @@ export function ImageRegionReview({
   onCamera,
   onClose,
   onManufacture,
+  initialMobileSheetLevel = 'half',
+  onMobileSheetLevelChange,
 }: Props) {
-  type MobileSheetLevel = 'peek' | 'half' | 'full';
-  const [mobileSheetLevel, setMobileSheetLevel] = useState<MobileSheetLevel>('peek');
+  const [mobileSheetLevel, setMobileSheetLevel] = useState<MobileSheetLevel>(initialMobileSheetLevel);
   const sheetPointerStart = useRef<{ pointerId: number; y: number } | null>(null);
   const sheetWasDragged = useRef(false);
+  const previousImageRef = useRef(image);
 
   useEffect(() => {
-    setMobileSheetLevel('peek');
+    if (previousImageRef.current !== image) {
+      previousImageRef.current = image;
+      setMobileSheetLevel('half');
+    }
   }, [image]);
+
+  useEffect(() => {
+    onMobileSheetLevelChange?.(mobileSheetLevel);
+  }, [mobileSheetLevel, onMobileSheetLevelChange]);
 
   const onSheetPointerDown = (event: ReactPointerEvent<HTMLElement>) => {
     const target = event.target as HTMLElement | null;
@@ -142,7 +154,7 @@ export function ImageRegionReview({
             ? 'جست‌وجو کامل شد؛ نتیجه قابل اتکایی پیدا نشد'
             : selectedRegion
               ? 'قطعه پیدا شد و برش خودکار برای جست‌وجو فعال است'
-              : 'برش دقیق تأیید نشد؛ جست‌وجوی تصویر کامل انجام می‌شود';
+              : 'برای جلوگیری از برش اشتباه، تصویر کامل با کاتالوگ تطبیق داده می‌شود';
 
   return (
     <section

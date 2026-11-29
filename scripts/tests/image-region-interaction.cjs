@@ -148,20 +148,22 @@ const {chromium}=require('playwright');
   const sheet=page.locator('.kiki-image-workspace__catalog');
   const sheetHandle=page.locator('.kiki-image-workspace__sheet-handle');
   await sheetHandle.waitFor({state:'visible'});
-  assert.equal(await sheet.getAttribute('data-sheet-level'),'peek');
+  assert.equal(await sheet.getAttribute('data-sheet-level'),'half');
+  const initialHalfBox=await sheet.boundingBox();assert.ok(initialHalfBox);
+  assert.ok(initialHalfBox.height>=844*.48&&initialHalfBox.height<=844*.60,'the catalogue sheet must start at roughly half the mobile viewport');
   const handleBox=await sheetHandle.boundingBox();assert.ok(handleBox);
   await page.mouse.move(handleBox.x+handleBox.width/2,handleBox.y+handleBox.height/2);
   await page.mouse.down();
   await page.mouse.move(handleBox.x+handleBox.width/2,handleBox.y-115,{steps:8});
   await page.mouse.up();
-  await page.waitForFunction(()=>document.querySelector('.kiki-image-workspace__catalog')?.getAttribute('data-sheet-level')==='half');
-  // Wait for the 280 ms CSS height transition to settle before measuring the sheet.
+  await page.waitForFunction(()=>document.querySelector('.kiki-image-workspace__catalog')?.getAttribute('data-sheet-level')==='full');
+  // Pulling the initially half-height sheet upward must overlay the customer image.
   await page.waitForFunction(()=> {
     const element=document.querySelector('.kiki-image-workspace__catalog');
-    return element && element.getBoundingClientRect().height >= window.innerHeight * .48;
+    return element && element.getBoundingClientRect().height >= window.innerHeight * .88;
   },null,{timeout:5000});
-  const halfSheetBox=await sheet.boundingBox();assert.ok(halfSheetBox);
-  assert.ok(halfSheetBox.height>=844*.48&&halfSheetBox.height<=844*.60,'the mobile catalogue sheet must cover roughly half the viewport after its transition');
+  const fullSheetBox=await sheet.boundingBox();assert.ok(fullSheetBox);
+  assert.ok(fullSheetBox.height>=844*.88,'the expanded catalogue sheet must overlay nearly the full image workspace');
   const catalogueBody=page.locator('#kiki-image-workspace-catalog-body');
   assert.equal(await catalogueBody.evaluate(element=>getComputedStyle(element).overflowY),'auto','mobile result list must scroll independently');
   await catalogueBody.evaluate(element=>{element.scrollTop=element.scrollHeight;});
@@ -172,7 +174,7 @@ const {chromium}=require('playwright');
   await page.mouse.down();
   await page.mouse.move(halfHandleBox.x+halfHandleBox.width/2,halfHandleBox.y+halfHandleBox.height/2+115,{steps:8});
   await page.mouse.up();
-  await page.waitForFunction(()=>document.querySelector('.kiki-image-workspace__catalog')?.getAttribute('data-sheet-level')==='peek');
+  await page.waitForFunction(()=>document.querySelector('.kiki-image-workspace__catalog')?.getAttribute('data-sheet-level')==='half');
 
   const thirdAnalysisRequestPromise=waitForAnalysisRequest(page);
   await page.getByTestId('forza-region-candidate-1').click();
@@ -199,14 +201,14 @@ const {chromium}=require('playwright');
   await page.mouse.down();
   await page.mouse.move(reopenHandleBox.x+reopenHandleBox.width/2,reopenHandleBox.y-115,{steps:8});
   await page.mouse.up();
-  await page.waitForFunction(()=>document.querySelector('.kiki-image-workspace__catalog')?.getAttribute('data-sheet-level')==='half');
+  await page.waitForFunction(()=>document.querySelector('.kiki-image-workspace__catalog')?.getAttribute('data-sheet-level')==='full');
   await page.waitForFunction(()=> {
     const element=document.querySelector('.kiki-image-workspace__catalog');
-    return element && element.getBoundingClientRect().height >= window.innerHeight * .48;
+    return element && element.getBoundingClientRect().height >= window.innerHeight * .88;
   },null,{timeout:5000});
   await page.locator('[data-testid="kiki-inline-catalog-results"] button').first().click();
-  await page.waitForFunction(()=>window.__kikiPath==='/product/TEST-A49');
-  assert.equal(await page.evaluate(()=>window.__kikiPath),'/product/TEST-A49','catalog result must open its own product detail page');
+  await page.waitForFunction(()=>window.__kikiPath==='/direct-product/TEST-A49');
+  assert.equal(await page.evaluate(()=>window.__kikiPath),'/direct-product/TEST-A49','a match without a family must open its direct SKU detail page');
   assert.equal(uploads,0,'customer image bytes must remain in the browser-local vault');
   assert.deepEqual(errors,[]);
   await page.close();
@@ -221,19 +223,10 @@ const {chromium}=require('playwright');
   const fallbackResults=fallbackPage.getByTestId('kiki-inline-catalog-results');
   await fallbackResults.waitFor({state:'attached',timeout:45000});
   await fallbackPage.waitForFunction(()=>document.querySelector('[data-testid="image-region-review"]')?.getAttribute('aria-busy')==='false',null,{timeout:45000});
-  // In peek mode result cards are intentionally hidden; expand the mobile sheet as a customer would.
+  // Results are visible immediately because the mobile sheet starts at half height.
   const fallbackSheet=fallbackPage.locator('.kiki-image-workspace__catalog');
   const fallbackHandle=fallbackPage.locator('.kiki-image-workspace__sheet-handle');
-  const fallbackHandleBox=await fallbackHandle.boundingBox();assert.ok(fallbackHandleBox);
-  await fallbackPage.mouse.move(fallbackHandleBox.x+fallbackHandleBox.width/2,fallbackHandleBox.y+fallbackHandleBox.height/2);
-  await fallbackPage.mouse.down();
-  await fallbackPage.mouse.move(fallbackHandleBox.x+fallbackHandleBox.width/2,fallbackHandleBox.y-115,{steps:8});
-  await fallbackPage.mouse.up();
-  await fallbackPage.waitForFunction(()=>document.querySelector('.kiki-image-workspace__catalog')?.getAttribute('data-sheet-level')==='half');
-  await fallbackPage.waitForFunction(()=> {
-    const element=document.querySelector('.kiki-image-workspace__catalog');
-    return element && element.getBoundingClientRect().height >= window.innerHeight * .48;
-  },null,{timeout:5000});
+  assert.equal(await fallbackSheet.getAttribute('data-sheet-level'),'half');
   await fallbackResults.waitFor({state:'visible',timeout:10000});
   // Collapse the overlay before tapping a part in the covered lower half.
   // The image remains interactive wherever it is visible; the sheet must not

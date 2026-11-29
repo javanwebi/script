@@ -190,7 +190,7 @@ test('desktop and mobile viewers allow taps only on server-detected crop proposa
   assert.ok(crop.includes('Math.hypot(event.clientX - pointerDown.x, event.clientY - pointerDown.y) > 8'));
   assert.ok(crop.includes('aria-pressed={selected}'));
   assert.ok(crop.includes('کادر نارنجی و پیش‌نمایش'));
-  assert.ok(crop.includes('جست‌وجو به‌صورت خودکار روی تصویر کامل انجام می‌شود'));
+  assert.ok(crop.includes('جست‌وجو با تصویر کامل'));
   assert.ok(cropStyles.includes('pointer-events: none;'));
   assert.ok(cropStyles.includes('.forza-auto-crop__candidate'));
   assert.ok(cropStyles.includes('touch-action: manipulation'));

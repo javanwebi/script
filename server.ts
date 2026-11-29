@@ -7,9 +7,12 @@ import {beginImageVolumeMigration} from './server/catalogImageVolumeMigration';
 import {registerCatalogNavigationApi} from './server/catalogNavigationApi';
 import { registerCatalogReferenceApi } from './server/catalogReferenceApi';
 import {readPopdVisionCatalog} from './server/popdVisionCatalog';
+import {buildApprovedForzaVisionCatalog} from './src/services/approvedForzaVisionCatalog';
+import {filterApprovedForzaVisionCatalogItems,filterApprovedForzaVisionProducts} from './src/utils/forzaVisionAllowlist';
 import {registerAdminStaffApi} from './server/db/adminStaffApi';
 import {registerGuestQuoteWarehouseApi} from './server/db/guestQuoteWarehouseApi';
 import {registerAdminSecurityApi} from './server/db/adminSecurityApi';
+import {registerSiteAccessGateRoutes,siteAccessGateMiddleware,isSiteAccessRequestAuthorized} from './server/siteAccessGate';
 import {registerAdminCustomersApi} from './server/db/adminCustomersApi';
 import {registerCustomerIntelligenceApi} from './server/db/customerIntelligenceApi';
 import {registerCustomPartRequestsApi} from './server/db/customPartRequestsApi';
@@ -96,10 +99,15 @@ loadLocalVisionConfig(process.cwd());
 const bootSttSelection=selectForzaSttProvider(process.env);
 if(bootSttSelection.provider==='diba'||
   (bootSttSelection.provider==='avalai'&&hasForzaDibaSttModel())){
-  void warmForzaDibaStt().then(ready=>console.info(
-    '[FORZA_STT] provider='+(bootSttSelection.provider==='avalai'?'diba-fallback':'diba')+
-    ' ready='+Number(ready)))
-    .catch(()=>console.warn('[FORZA_STT] provider=diba warmup_failed=1'));
+  void (async()=>{
+    for(let attempt=1;attempt<=3;attempt++){
+      const ready=await warmForzaDibaStt();
+      console.info('[FORZA_STT] provider='+(bootSttSelection.provider==='avalai'?'diba-fallback':'diba')+
+        ' ready='+Number(ready)+' attempt='+attempt);
+      if(ready)return;
+      if(attempt<3)await new Promise(resolve=>setTimeout(resolve,3000));
+    }
+  })().catch(()=>console.warn('[FORZA_STT] provider=diba warmup_failed=1'));
 }
 // Example configuration is documentation only; never load placeholder defaults into runtime.
 
@@ -407,6 +415,10 @@ app.use((req, res, next) => {
 registerSupabaseSmsHook(app);
 app.use(express.json({ limit: '30mb' }));
 app.use(express.urlencoded({ extended: true, limit: '30mb' }));
+// Public storefront access is password-gated in production; admin login and
+// owner-authorized security APIs remain reachable so the gate can be managed.
+registerSiteAccessGateRoutes(app);
+app.use(siteAccessGateMiddleware());
 app.get('/api/admin/catalog-image-audits',async(req,res)=>{
   res.setHeader('Cache-Control','private, no-store');
   try{
@@ -577,7 +589,7 @@ app.get('/api/health', async (req, res) => {
 // Catalog Source Endpoint: real warehouse inventory and explicitly scoped photo links.
 function getFormattedCatalogProducts() {
   refreshRecognitionCatalog();
-  return CATALOG_ITEMS.map((item) => {
+  return VISION_CATALOG_ITEMS.map((item) => {
     const imgUrl = item.image || '';
     return {
       ...item,
@@ -861,10 +873,18 @@ interface CatalogItem {
   stock: number;
   imageScope?: string;
   familyCode?: string;
+  imageIdentityVerified?: boolean;
+  size?: string;
+  model?: string;
+  accountingCode?: string;
+  vitrinCode?: string;
+  variantSize?: string;
 }
 
 // Load real inventory identifiers, never the synthetic legacy summary.
 let CATALOG_ITEMS: CatalogItem[] = [];
+let VISION_PRODUCTS: Product[] = [];
+let VISION_CATALOG_ITEMS: CatalogItem[] = [];
 
 const inventoryCodes=new Set<string>();
 function recognitionProducts() {
@@ -880,7 +900,13 @@ function recognitionProducts() {
   });
 }
 function refreshRecognitionCatalog() {
-  CATALOG_ITEMS = recognitionCatalog(recognitionProducts(),inventoryCodes);
+  const products=recognitionProducts();
+  CATALOG_ITEMS = recognitionCatalog(products,inventoryCodes);
+  VISION_PRODUCTS=filterApprovedForzaVisionProducts(products);
+  const approvedCodes=new Set(VISION_PRODUCTS.flatMap(product=>(product.variants || []).map(variant=>variant.code)));
+  VISION_CATALOG_ITEMS=filterApprovedForzaVisionCatalogItems(
+    recognitionCatalog(VISION_PRODUCTS,approvedCodes)
+  );
 }
 if(!databaseEnabled())refreshRecognitionCatalog();
 
@@ -940,8 +966,7 @@ async function embedCatalogImages(buffers:Buffer[],publishImage:ImagePublisher):
 }
 async function currentVisionCatalog(){
  if(localVisionEnabled && databaseEnabled())return readPopdVisionCatalog();
- const products=recognitionProducts();
- return {products,images:buildCatalogImageCorpus(products,loadCatalogOverridesDb().updatedAt)};
+ return buildApprovedForzaVisionCatalog(recognitionProducts(),loadCatalogOverridesDb().updatedAt);
 }
 function retryVisionWarmup(publishImage:ImagePublisher,delay=65000){
  setTimeout(()=>void currentVisionCatalog().then(({images})=>warmCatalogVisualIndex(images,publishImage))
@@ -1848,6 +1873,12 @@ interface VisualMatch {
   subcategory: string;
   cataloguePage: number;
   image: string;
+  imageScope?: string;
+  size?: string;
+  model?: string;
+  variantSize?: string;
+  accountingCode?: string;
+  vitrinCode?: string;
   similarityScore: number;
   matchReason: string;
   specs: { key: string; value: string }[];
@@ -1939,15 +1970,16 @@ function dualFeatureDistance(q: DualFeatures, f: DualFeatures): number {
 function rankByVisualFeatures(
   queryDualList: DualFeatures[],
   queryEmbs: (number[] | null)[] = [],
-  topK = 14
+  topK = 14,
+  catalogItems: CatalogItem[] = CATALOG_ITEMS
 ): VisualCandidateResult {
-  if (!visualIndexReady || IMAGE_FEATURE_INDEX.size === 0 || !CATALOG_ITEMS || CATALOG_ITEMS.length === 0) {
+  if (!visualIndexReady || IMAGE_FEATURE_INDEX.size === 0 || !catalogItems || catalogItems.length === 0) {
     return { candidates: [], exactVisualMatch: false, bestDistance: 999, rankedCombined: [], rankedCol: [], rankedRaw: [], rankedEmb: [] };
   }
 
   const hasEmb = embIndexReady && IMAGE_EMB_INDEX.size > 0 && queryEmbs.some(e => Array.isArray(e) && e.length === 1024);
   let minDistance = 999;
-  const scored = CATALOG_ITEMS.map(item => {
+  const scored = catalogItems.map(item => {
     const f = getCatalogImageFeatures(item.image, item.code);
     let dist = 999;
     let rawDist = 999;
@@ -2035,7 +2067,7 @@ function rankByVisualFeatures(
     .sort((a, b) => retrievalDistance(a) - retrievalDistance(b))
     .slice(0, topK);
 
-  const exactVisualMatch = minDistance <= VISUAL_DUPLICATE_MAX;
+  const exactVisualMatch = distinctCandidates.some(candidate=>candidate.item.imageScope==='variant' && candidate.distance<=VISUAL_DUPLICATE_MAX);
 
   const candidates: (VisualMatch & { visualDistance: number; isVisualMatch: true; embSim?: number })[] = distinctCandidates.map(({ item, distance, embSim }) => ({
     code: item.code,
@@ -2047,8 +2079,16 @@ function rankByVisualFeatures(
     subcategory: item.subcategory,
     cataloguePage: item.page,
     image: item.image,
-    similarityScore: distance <= VISUAL_DUPLICATE_MAX
+    imageScope: item.imageScope,
+    size: item.size,
+    model: item.model,
+    variantSize: [item.size,item.model].filter(Boolean).join(' · '),
+    accountingCode: item.accountingCode,
+    vitrinCode: item.vitrinCode,
+    similarityScore: distance <= VISUAL_DUPLICATE_MAX && item.imageScope==='variant'
       ? 99
+      : distance <= VISUAL_DUPLICATE_MAX && item.imageScope==='family'
+        ? 92
       : embSim >= 0
         ? Math.max(55, Math.min(96, Math.round(
             0.65 * Math.max(55, Math.min(92, 99 - Math.min(distance, 1) * 55)) +
@@ -2056,9 +2096,11 @@ function rankByVisualFeatures(
           )))
         : Math.max(55, Math.min(92, Math.round(99 - Math.min(distance, 1) * 55))),
     matchReason:
-      distance <= VISUAL_DUPLICATE_MAX
-        ? '🎯 عکس شما عیناً همان تصویر این کالا در کاتالوگ اطلس است'
-        : 'کاندیدای برگزیده از نظر شباهت ظاهری برای راستی‌آزمایی بصری چهره‌به‌چهره با عکس شما',
+      distance <= VISUAL_DUPLICATE_MAX && item.imageScope==='variant'
+        ? 'عکس شما با تصویر اختصاصی همین SKU در کاتالوگ مطابقت دارد.'
+        : distance <= VISUAL_DUPLICATE_MAX && item.imageScope==='family'
+          ? 'تصویر مرجع خانواده محصول منطبق است؛ این تصویر برای تعیین SKU یا ابعاد مستقل نیست.'
+          : 'کاندیدای برگزیده از نظر شباهت ظاهری برای راستی‌آزمایی بصری با عکس شما',
     specs: [],
     price: item.price,
     stock: item.stock,
@@ -2094,9 +2136,10 @@ async function getVisualCandidateResult(
   queryBuffer: Buffer,
   boundingBox?: NormBox,
   includeDeepEmbeddings = true,
-  topK = 14
+  topK = 14,
+  catalogItems: CatalogItem[] = CATALOG_ITEMS
 ): Promise<VisualCandidateResult> {
-  if (!visualIndexReady || IMAGE_FEATURE_INDEX.size === 0 || !CATALOG_ITEMS || CATALOG_ITEMS.length === 0) {
+  if (!visualIndexReady || IMAGE_FEATURE_INDEX.size === 0 || !catalogItems || catalogItems.length === 0) {
     return { candidates: [], exactVisualMatch: false, bestDistance: 999, rankedCombined: [], rankedCol: [], rankedRaw: [], rankedEmb: [] };
   }
   const dualList: DualFeatures[] = [];
@@ -2133,7 +2176,7 @@ async function getVisualCandidateResult(
       console.log('[Visual Retrieval] Jina query embedding failed (hash-only):', err?.message?.slice(0, 80));
     }
   }
-  return rankByVisualFeatures(dualList, queryEmbs, topK);
+  return rankByVisualFeatures(dualList, queryEmbs, topK, catalogItems);
 }
 
 // Normalize any image input (data-URL, raw base64, or remote http URL) into
@@ -2381,9 +2424,9 @@ const MONTAGE_CELL_PX = 130;
 const MONTAGE_POOL_MAX = 128;
 const MONTAGE_PICKS_MAX = 8;
 
-function catalogItemByCodeRef(code: string): CatalogItem | null {
+function catalogItemByCodeRef(code: string, catalogItems: CatalogItem[] = CATALOG_ITEMS): CatalogItem | null {
   const needle = code.trim().toLowerCase();
-  for (const item of CATALOG_ITEMS) {
+  for (const item of catalogItems) {
     if ((item.code || '').trim().toLowerCase() === needle) return item;
   }
   return null;
@@ -3725,7 +3768,8 @@ function buildCatalogSearchMatch(
 ): any {
   const distance = Number(visualCandidate?.visualDistance);
   const hasDistance = Number.isFinite(distance);
-  const exactVisual = Boolean(hasDistance && distance <= VISUAL_DUPLICATE_MAX);
+  const exactVisual = Boolean(hasDistance && distance <= VISUAL_DUPLICATE_MAX && item.imageScope==='variant');
+  const familyPhotoHit = Boolean(hasDistance && distance <= VISUAL_DUPLICATE_MAX && item.imageScope==='family');
   const exact = exactVisual || technical.exactCode;
 
   if (technical.compatibility === 0 && !exact) {
@@ -3745,7 +3789,7 @@ function buildCatalogSearchMatch(
   // Convert visual distance (0..1) into visualScore (50..99)
   let visualScore = 70;
   if (hasDistance) {
-    if (distance <= VISUAL_DUPLICATE_MAX) visualScore = 99;
+    if (distance <= VISUAL_DUPLICATE_MAX) visualScore = item.imageScope==='variant' ? 99 : 92;
     else if (distance <= 0.20) visualScore = 98;
     else if (distance <= 0.30) visualScore = 94;
     else if (distance <= 0.40) visualScore = 88;
@@ -3769,7 +3813,9 @@ function buildCatalogSearchMatch(
 
   const evidence: string[] = [];
   if (exactVisual) {
-    evidence.push('تصویر ارسالی عیناً با عکس این محصول در کاتالوگ اطلس مطابقت دارد');
+    evidence.push('تصویر ارسالی با عکس اختصاصی همین SKU در کاتالوگ اطلس مطابقت دارد');
+  } else if (familyPhotoHit) {
+    evidence.push('تصویر مرجع خانواده محصول منطبق است؛ انتخاب ابعاد و SKU باید جداگانه انجام شود');
   } else if (hasDistance && distance <= 0.30) {
     evidence.push('ظاهر هندسی، شیارها و فرم قطعه کاملاً منطبق با عکس کاتالوگ است');
   } else if (hasDistance && distance <= 0.45) {
@@ -3810,22 +3856,32 @@ function buildCatalogSearchMatch(
     similarityScore: overallScore,
     matchReason: exact ? exactReason : similarReason,
     distinction: exact
-      ? 'تطبیق مستقیم کد یا تصویر در کاتالوگ رسمی ۱۴۰۴.'
-      : 'مدل منطبق با مشخصات فنی و ظاهر یکسان در کاتالوگ اطلس.',
+      ? 'تطبیق مستقیم کد یا تصویر اختصاصی SKU در کاتالوگ.'
+      : familyPhotoHit
+        ? 'تصویر نمونه خانواده است؛ برای تعیین SKU، مدل و ابعاد را در صفحه محصول انتخاب کنید.'
+        : 'شباهت ظاهری یا فنی؛ یکسان‌بودن SKU تأیید نشده است.',
     specs: Array.isArray(item.specs) ? item.specs : [],
     isVisualMatch: hasDistance && distance <= 0.45,
     matchType,
     visualDistance: hasDistance ? distance : undefined,
     visualVerdict: isExactVerdict ? 'exact_match' : 'very_similar',
     visualVerdictFarsi: isExactVerdict
-      ? 'انطباق قطعی تصویری (عین محصول)'
-      : 'مدل منطبق با مشخصات و ظاهر یکسان',
+      ? 'انطباق قطعی تصویر اختصاصی SKU'
+      : familyPhotoHit
+        ? 'تصویر خانواده منطبق است؛ SKU دقیق مشخص نیست'
+        : 'مدل مشابه؛ کد دقیق تأیید نشده',
     visualExplanation: similarReason,
     technicalMatchScore: technical.score,
     technicalEvidence: evidence,
     forzaCode: item.forzaCode || undefined,
     cataloguePage: item.page,
     image: item.image || undefined,
+    imageScope: item.imageScope,
+    variantSize: [item.size,item.model].filter(Boolean).join(' · '),
+    size: item.size || '',
+    model: item.model || '',
+    accountingCode: item.accountingCode || '',
+    vitrinCode: item.vitrinCode || '',
     price: item.price || 0,
     stock: item.stock || 0,
   };
@@ -3834,14 +3890,16 @@ function buildCatalogSearchMatch(
 async function searchCatalogProducts(
   imageBuffer: Buffer,
   recognition: any,
-  prompt: string
+  prompt: string,
+  catalogItems: CatalogItem[] = CATALOG_ITEMS
 ): Promise<{ matchedProducts: any[]; similarCandidates: any[]; exactVisualMatch: boolean; visualCandidateCount: number }> {
-  // 1. Visual feature distance across ALL catalog items
+  // Only the supplied catalog pool participates in image and technical ranking.
   const visualResult = await getVisualCandidateResult(
     imageBuffer,
     undefined,
     false,
-    Math.max(120, CATALOG_ITEMS.length)
+    Math.max(1, catalogItems.length),
+    catalogItems
   );
   const visualByCode = new Map<string, any>();
   for (const candidate of visualResult.candidates || []) {
@@ -3854,7 +3912,7 @@ async function searchCatalogProducts(
   const declaredDimensions = parseDeclaredDimensions(prompt);
 
   // 2. Score and rank all real inventory items in CATALOG_ITEMS
-  const mapped = CATALOG_ITEMS.map((item) => {
+  const mapped = catalogItems.map((item) => {
     const codeKey = String(item.code || '').trim().toLowerCase();
     const visual = visualByCode.get(codeKey);
     const itemCategory = classifyCatalogItem(item);
@@ -3869,7 +3927,7 @@ async function searchCatalogProducts(
     );
     const result = buildCatalogSearchMatch(item, visual, technical, queryClassification, itemCategory);
     const vDist = visual ? Number(visual.visualDistance) : 999;
-    const isDirectImageHit = vDist <= VISUAL_DUPLICATE_MAX;
+    const isDirectImageHit = vDist <= VISUAL_DUPLICATE_MAX && item.imageScope==='variant';
 
     // Visual rescue: If the customer image matches the catalog image closely (vDist <= 0.52),
     // do not let text classification errors reduce compatibility to zero.
@@ -3885,7 +3943,7 @@ async function searchCatalogProducts(
     const isExact = Boolean(
       technical.exactCode ||
       isDirectImageHit ||
-      (vDist <= 0.22 && technical.score >= 80 && effectiveCompatibility >= 0.70)
+      (item.imageScope==='variant' && vDist <= 0.22 && technical.score >= 80 && effectiveCompatibility >= 0.70)
     );
     return {
       item,
@@ -3903,8 +3961,8 @@ async function searchCatalogProducts(
   // Sort: When an image is provided, visual similarity (vDist) is the #1 highest priority!
   mapped.sort((a, b) => {
     // 1. Direct identical file hash duplicate first
-    const aDirect = a.vDist <= VISUAL_DUPLICATE_MAX;
-    const bDirect = b.vDist <= VISUAL_DUPLICATE_MAX;
+    const aDirect = a.vDist <= VISUAL_DUPLICATE_MAX && a.item.imageScope==='variant';
+    const bDirect = b.vDist <= VISUAL_DUPLICATE_MAX && b.item.imageScope==='variant';
     if (aDirect !== bDirect) return aDirect ? -1 : 1;
 
     if (isImageSearch) {
@@ -3937,7 +3995,7 @@ async function searchCatalogProducts(
   const validCandidates = filteredMapped;
 
   const exactEntries = validCandidates.filter((e) => {
-    if (e.vDist <= VISUAL_DUPLICATE_MAX) return true; // Direct catalog image duplicate!
+    if (e.vDist <= VISUAL_DUPLICATE_MAX && e.item.imageScope==='variant') return true; // Only SKU-dedicated photos prove SKU identity.
     return e.exact && e.technical.compatibility >= 0.70;
   });
 
@@ -3969,7 +4027,7 @@ async function searchCatalogProducts(
   return {
     matchedProducts,
     similarCandidates,
-    exactVisualMatch: hasExact,
+    exactVisualMatch: finalMatched.some(e=>e.item.imageScope==='variant' && e.vDist<=VISUAL_DUPLICATE_MAX),
     visualCandidateCount: visualByCode.size,
   };
 }
@@ -4187,7 +4245,7 @@ app.post('/api/ai/part-catalog-search', async (req, res) => {
   }
 
   try {
-    if (!Array.isArray(CATALOG_ITEMS) || CATALOG_ITEMS.length === 0) {
+    if (!Array.isArray(VISION_CATALOG_ITEMS) || VISION_CATALOG_ITEMS.length === 0) {
       return res.status(503).json({
         success: false,
         error: { type: 'catalog_unavailable', message: 'کاتالوگ واقعی روی سرور بارگذاری نشده است.' },
@@ -4206,10 +4264,10 @@ app.post('/api/ai/part-catalog-search', async (req, res) => {
     }
 
     const uploaded = await resolveCustomerImageBufferAndInfo(imageUrl, req);
-    const results = await searchCatalogProducts(uploaded.buffer, recognition, prompt);
+    const results = await searchCatalogProducts(uploaded.buffer, recognition, prompt,VISION_CATALOG_ITEMS);
     return res.json({
       success: true,
-      catalogItemCount: CATALOG_ITEMS.length,
+      catalogItemCount: VISION_CATALOG_ITEMS.length,
       visualIndexReady,
       ...results,
     });
@@ -4222,8 +4280,8 @@ app.post('/api/ai/part-catalog-search', async (req, res) => {
   }
 });
 
-function canonicalizeCatalogSearchMatch(candidate: any): any | null {
-  const item = catalogItemByCodeRef(String(candidate?.code || ''));
+function canonicalizeCatalogSearchMatch(candidate: any, catalogItems: CatalogItem[] = CATALOG_ITEMS): any | null {
+  const item = catalogItemByCodeRef(String(candidate?.code || ''),catalogItems);
   if (!item) return null;
 
   // Product identity and technical specs always come from the server catalog,
@@ -4238,15 +4296,22 @@ function canonicalizeCatalogSearchMatch(candidate: any): any | null {
     forzaCode: item.forzaCode || undefined,
     cataloguePage: item.page,
     image: item.image || undefined,
+    imageScope:item.imageScope,
+    familyCode:item.familyCode,
+    size:item.size || '',
+    model:item.model || '',
+    variantSize:[item.size,item.model].filter(Boolean).join(' · '),
+    accountingCode:item.accountingCode || '',
+    vitrinCode:item.vitrinCode || '',
   };
 }
 
-function canonicalizeCatalogMatchList(values: unknown): any[] {
+function canonicalizeCatalogMatchList(values: unknown, catalogItems: CatalogItem[] = CATALOG_ITEMS): any[] {
   if (!Array.isArray(values)) return [];
   const seen = new Set<string>();
   const out: any[] = [];
   for (const value of values) {
-    const canonical = canonicalizeCatalogSearchMatch(value);
+    const canonical = canonicalizeCatalogSearchMatch(value,catalogItems);
     if (!canonical) continue;
     const key = String(canonical.code).toLowerCase();
     if (seen.has(key)) continue;
@@ -4405,7 +4470,7 @@ ${prompt || 'شناسایی و مشخصات کامل قطعه صنعتی'}
   while(partObservationCache.size>128)partObservationCache.delete(partObservationCache.keys().next().value!);
   if(body.observationOnly===true){
     // Prepare retrieval while the customer measures the part; a changed admin catalogue produces a new cache key.
-    void retrievePartPhotos(observationKey,uploaded.buffer,buildCatalogImageCorpus(recognitionProducts(),loadCatalogOverridesDb().updatedAt),publishImage);
+    void retrievePartPhotos(observationKey,uploaded.buffer,buildApprovedForzaVisionCatalog(recognitionProducts(),loadCatalogOverridesDb().updatedAt).images,publishImage);
     return {success:true,isAiGenerated:true,stage:'quick',observationOnly:true,requiredMeasurements:fields,
     summary:{whatYouSee:analysis,visualAnalysis:analysis,detectedPartType:raw.part_family_farsi || raw.detected_part_type,detectedProfile:'برای تطبیق کد، مشخصات قطعه را وارد کنید.',confidence:0,unknownParameters:raw.unknown_parameters,readableMarkings:raw.readable_markings},
     matchedProducts:[],similarCandidates:[],technicalAdvice:'مقادیر نامعلوم را حدس نزنید؛ مشخص نیست را انتخاب کنید.',};}
@@ -4428,7 +4493,9 @@ ${prompt || 'شناسایی و مشخصات کامل قطعه صنعتی'}
 
 
   prompt += "\nمشخصات اندازه‌گیری‌شده مشتری (داده): "+measurementText(fields,body.measurements);
-  const corpus=buildCatalogImageCorpus(recognitionProducts(),loadCatalogOverridesDb().updatedAt);
+  const visionCatalog=await currentVisionCatalog();
+  const visionProducts=visionCatalog.products;
+  const corpus=visionCatalog.images;
   await catalogVisualIndex.load();
   let comparisonCorpus=corpus;
   let retrievalMode='exhaustive';
@@ -4440,11 +4507,11 @@ ${prompt || 'شناسایی و مشخصات کامل قطعه صنعتی'}
   const queryClassification=classifyQuery(raw,prompt);
   const queryWeights=weightedRecognitionTokens(raw,prompt);
   const declaredDimensions=parseDeclaredDimensions(prompt);
-  const technicalRanking=CATALOG_ITEMS.map(item=>({item,technical:scoreCatalogTechnicalMatch(item,raw,prompt,queryWeights,declaredDimensions,queryClassification,classifyCatalogItem(item))}))
+  const technicalRanking=VISION_CATALOG_ITEMS.map(item=>({item,technical:scoreCatalogTechnicalMatch(item,raw,prompt,queryWeights,declaredDimensions,queryClassification,classifyCatalogItem(item))}))
     .filter(hit=>hit.technical.score>0).sort((a,b)=>b.technical.score-a.technical.score);
   const technicalByCode=new Map(technicalRanking.map(hit=>[hit.item.code,hit.technical]));
   const technicalFamilies=new Set(technicalRanking.slice(0,20).map(hit=>hit.item.familyCode));
-  const context=catalogRecognitionContext(recognitionProducts(),raw);
+  const context=catalogRecognitionContext(visionProducts,raw);
   if(retrievalMode==='indexed')comparisonCorpus=[...new Map([...comparisonCorpus,...context.supplement(corpus),...corpus.filter(row=>row.bindings.some(binding=>technicalFamilies.has(binding.familyCode))).slice(0,24)].map(row=>[row.id,row])).values()];
   warmCatalogVisualIndex(corpus,publishImage);
   let imageScan:Awaited<ReturnType<typeof scanEveryCatalogImage>>={matches:[],coverage:{total:corpus.length,compared:0,failed:0,complete:false,providerAvailable:false,failedImageIds:[]}};
@@ -4461,7 +4528,7 @@ ${prompt || 'شناسایی و مشخصات کامل قطعه صنعتی'}
         return (await generateWithModelCascade(direct,[{role:'user',parts}],{responseMimeType:'application/json',responseSchema:schema},'Full catalogue image scan',GEMINI_MODELS,45000)).text;
       }});
   }
-  const registeredFamilies=new Map(recognitionProducts().map(product=>[product.code,product.name]));
+  const registeredFamilies=new Map(visionProducts.map(product=>[product.code,product.name]));
   imageScan.matches=imageScan.matches.map(photo=>{
     const bindings=photo.bindings.filter(binding=>partFamilyCompatible(registeredFamilies.get(binding.familyCode) || '',raw));
     const conflicting=bindings.length!==photo.bindings.length;
@@ -4475,7 +4542,7 @@ ${prompt || 'شناسایی و مشخصات کامل قطعه صنعتی'}
   const dimensionProofCodes=new Set<string>();
   for(const photo of imageScan.matches){
     const families=new Set(photo.bindings.map(binding=>binding.familyCode));
-    for(const item of CATALOG_ITEMS.filter(item=>!!item.familyCode && families.has(item.familyCode))){
+    for(const item of VISION_CATALOG_ITEMS.filter(item=>!!item.familyCode && families.has(item.familyCode))){
       const technical=technicalByCode.get(item.code);
       const dimensions=partDimensionMatch(item.specs || [],fields,body.measurements);
       if(dimensions.complete && photo.relation==='very_similar')dimensionProofCodes.add(item.code);
@@ -4494,13 +4561,14 @@ ${prompt || 'شناسایی و مشخصات کامل قطعه صنعتی'}
   // Never reintroduce unverified hash/text suggestions when the image scan fails.
   searchResults.matchedProducts=[];
   searchResults.similarCandidates=scannedSkuMatches;
-  let exactMatches = canonicalizeCatalogMatchList(searchResults.matchedProducts || []);
-  let similarCandidates = canonicalizeCatalogMatchList(searchResults.similarCandidates || [])
+  let exactMatches = canonicalizeCatalogMatchList(searchResults.matchedProducts || [],VISION_CATALOG_ITEMS);
+  let similarCandidates = canonicalizeCatalogMatchList(searchResults.similarCandidates || [],VISION_CATALOG_ITEMS)
     .filter((candidate) => !exactMatches.some((exact) => exact.code === candidate.code));
 
   const isIdenticalFile = Boolean(
     searchResults.exactVisualMatch &&
     exactMatches.length > 0 &&
+    exactMatches[0].imageScope === 'variant' &&
     Number(exactMatches[0].visualDistance) <= VISUAL_DUPLICATE_MAX
   );
 
@@ -4541,8 +4609,8 @@ ${prompt || 'شناسایی و مشخصات کامل قطعه صنعتی'}
       }
     : {
         status: 'custom_order_available',
-        statusFarsiTitle: 'هیچ قطعه‌ای با شکل و شمایل مشابه در کاتالوگ فعلی یافت نشد — ساخت سفارشی در کارگاه اطلس',
-        statusFarsiMessage: 'بررسی تصاویر کاتالوگ نشان داد که قطعه‌ای با این فرم و ساختار در کاتالوگ موجود نیست؛ کارگاه تخصصی صنعت پیش توانایی ساخت دقیق همین قطعه را دارد.',
+        statusFarsiTitle: 'در تصاویر تأییدشده فعلی تطبیق پیدا نشد',
+        statusFarsiMessage: 'فعلاً فقط تصاویر مهندسی‌تأییدشده کفی کامل یاتاقان و ریل راهنما زیر تسمه c بررسی می‌شوند. این نتیجه به معنی نبود قطعه در کل کاتالوگ نیست؛ سایر تصاویر تا تکمیل اطلاعات مهندسی در شناسایی تصویری غیرفعال‌اند.',
       };
 
   return publicCatalog(finalizeRecognition({
@@ -4574,8 +4642,10 @@ ${prompt || 'شناسایی و مشخصات کامل قطعه صنعتی'}
     catalogImageMatches:imageScan.matches.map(photo=>({...photo,image:photo.image.startsWith('data:') ? `${visionImagePublicOrigin(req)}/api/ai/catalog-images/${encodeURIComponent(photo.imageId)}` : photo.image})),
     scanCoverage:imageScan.coverage,
     retrieval:{mode:retrievalMode,...catalogVisualIndex.coverage(corpus),verifiedPool:comparisonCorpus.length},
-    catalogSearchWarning:imageScan.coverage.complete ? undefined : 'بررسی تمام تصاویر کامل نشده است؛ این نتیجه، تأیید بررسی همهٔ کاتالوگ نیست.',
-  }, CATALOG_ITEMS as ReturnType<typeof recognitionCatalog>, raw, aiAvailable,dimensionProofCodes));
+    catalogSearchWarning:imageScan.coverage.complete
+       ? 'دامنه شناسایی تصویری فعلاً به دو تصویر تأییدشده 236 و 276 محدود است؛ سایر تصاویر تا تکمیل بررسی مهندسی غیرفعال‌اند.'
+       : 'بررسی تصاویر تأییدشده کامل نشده است؛ این نتیجه تأیید بررسی همه تصاویر مجاز نیست.',
+  }, VISION_CATALOG_ITEMS as ReturnType<typeof recognitionCatalog>, raw, aiAvailable,dimensionProofCodes));
 }
 
 async function saveBase64CustomerImageForWorker(
@@ -4795,7 +4865,8 @@ app.post('/api/ai/analyze-part', async (req, res) => {
         const customerUrl='device-local://temporary-processing';
         if(!databaseEnabled())throw new Error('Catalog database unavailable');
         refreshRecognitionCatalog();
-        const images=buildCatalogImageCorpus(recognitionProducts(),loadCatalogOverridesDb().updatedAt);
+        const approvedCatalog=await currentVisionCatalog();
+         const images=approvedCatalog.images;
         const apiKey=getGeminiKey();
         if(!apiKey)throw new Error('Vision API key not configured');
         progress({stage:'preparing',total:images.length,compared:0,failed:0});
@@ -4806,7 +4877,7 @@ app.post('/api/ai/analyze-part', async (req, res) => {
           catalogImageOrigin:visionImagePublicOrigin(req),images,
           loadCatalogImage:async image=>getCatalogImageBuffer(image.url,image.revision),
           onProgress:state=>progress({stage:state.stage,total:state.total,compared:state.compared,failed:state.failed}),
-          products:CATALOG_ITEMS.map(item=>({code:item.code,name:item.name,familyCode:item.familyCode,specs:item.specs,image:item.image})),
+          products:VISION_CATALOG_ITEMS.map(item=>({code:item.code,name:item.name,familyCode:item.familyCode,specs:item.specs,image:item.image})),
           maxModelCalls:Number(process.env.FORZA_VISION_AGENT_MAX_CALLS||5),deadlineMs:55000
         });
         progress({stage:'complete',total:images.length,compared:result.inspectedImages,failed:0});
@@ -4821,7 +4892,7 @@ app.post('/api/ai/analyze-part', async (req, res) => {
         for(const match of result.matches){
           const row=imagesById.get(match.imageId);
           const code=match.code;if(!code||codes.has(code)||!row?.bindings.some(binding=>binding.code===code && binding.verified))continue;
-          const item=CATALOG_ITEMS.find(product=>product.code===code);
+          const item=VISION_CATALOG_ITEMS.find(product=>product.code===code);
           if(!item)continue;codes.add(code);
           similarCandidates.push({code:item.code,name:item.name,image:row.url,matchedImageId:row.id,
             similarityScore:match.relation==='similar'?80:60,matchReason:match.reason,
@@ -4834,8 +4905,8 @@ app.post('/api/ai/analyze-part', async (req, res) => {
             detectedProfile:'مدل و ابعاد تنها با تصویر تأیید نمی‌شوند',visualAnalysis:result.summary,
             confidence:0,exactVisualMatch:false,verifiedCandidateCount:photoMatches.length,
             catalogAvailability:photoMatches.length
-              ? {status:'similar_in_catalog',statusFarsiTitle:'تصاویر مرتبط کاتالوگ',statusFarsiMessage:'تطبیق تصویری اولیه است؛ قبل از سفارش مشخصات فنی را بررسی کنید.'}
-              : {status:'custom_order_available',statusFarsiTitle:'تطبیق قابل تأیید پیدا نشد',statusFarsiMessage:'این نتیجه به معنای نبودن کالا نیست؛ اطلاعات یا عکس بیشتری لازم است.'}
+              ? {status:'similar_in_catalog',statusFarsiTitle:'تصاویر مرتبط تأییدشده',statusFarsiMessage:'این تطبیق فقط از میان دو تصویر مهندسی‌تأییدشده فعلی است؛ قبل از سفارش ابعاد و کد را انتخاب و بررسی کنید.'}
+              : {status:'custom_order_available',statusFarsiTitle:'تطبیق در تصاویر تأییدشده پیدا نشد',statusFarsiMessage:'فعلاً فقط تصاویر 236 و 276 بررسی می‌شوند؛ این نتیجه به معنی نبود قطعه در کل کاتالوگ نیست. سایر تصاویر تا تکمیل اطلاعات مهندسی غیرفعال‌اند.'}
           },
           matchedProducts:[],similarCandidates,rejectedCandidates:[],
           catalogImageMatches:photoMatches,
@@ -4863,8 +4934,9 @@ app.post('/api/ai/analyze-part', async (req, res) => {
 
   refreshRecognitionCatalog();
   const sendJson=res.json.bind(res);
+  const responseCatalog=req.body?.imageUrl || req.body?.imageBase64 ? VISION_CATALOG_ITEMS : CATALOG_ITEMS;
   res.json=((body:any)=>sendJson(body?.summary && Array.isArray(body.matchedProducts) && body.recognitionPolicy !== 'inventory-v1'
-    ? publicCatalog(finalizeRecognition(body,CATALOG_ITEMS as ReturnType<typeof recognitionCatalog>,res.locals.recognitionEvidence || {},!!body.isAiGenerated))
+    ? publicCatalog(finalizeRecognition(body,responseCatalog as ReturnType<typeof recognitionCatalog>,res.locals.recognitionEvidence || {},!!body.isAiGenerated))
     : body)) as typeof res.json;
   const reqStage: 'quick' | 'refined' = req.body?.stage === 'quick' ? 'quick' : 'refined';
 
@@ -4941,7 +5013,7 @@ app.post('/api/ai/analyze-part', async (req, res) => {
     // (works offline too - no API key needed)
     let visualCandidateResult: VisualCandidateResult = { candidates: [], exactVisualMatch: false, bestDistance: 999, rankedCombined: [], rankedCol: [], rankedRaw: [], rankedEmb: [] };
     if (normalizedImage) {
-      visualCandidateResult = await getVisualCandidateResult(normalizedImage.buffer, undefined, false);
+      visualCandidateResult = await getVisualCandidateResult(normalizedImage.buffer, undefined, false,14,VISION_CATALOG_ITEMS);
     }
 
     const visualMatches = visualCandidateResult.candidates;
@@ -4983,7 +5055,7 @@ app.post('/api/ai/analyze-part', async (req, res) => {
             ? `عیناً همین کالا در سایت موجود است (${mappedNoKey[0].code})`
             : numLength
               ? `انطباق با ابعاد ${numLength}×${numWidth || 50}mm`
-              : 'قطعه خارج از کاتالوگ فعلی',
+              : 'قطعه خارج از محدوده تصاویر تأییدشده فعلی',
           visualAnalysis: noKeyExact
             ? 'عکس ارسالی شما عیناً با تصویر یکی از کالاهای سایت مطابقت دارد و همان محصول در صدر نتایج نمایش داده شد.'
             : 'موتور تطبیق تصویری آفلاین، عکس شما را با تمام تصاویر کاتالوگ مقایسه کرد و هیچ انطباق قطعی یافت نشد؛ بنابراین عین این قطعه در کاتالوگ فعلی موجود نیست.',
@@ -5111,10 +5183,12 @@ ${stageInstruction}
 
     res.locals.recognitionEvidence=parsedResult;
     // Match against real inventory records.
+    const consultationCatalogItems=normalizedImage ? VISION_CATALOG_ITEMS : CATALOG_ITEMS;
     const catalogSearch = await searchCatalogProducts(
       normalizedImage ? normalizedImage.buffer : Buffer.alloc(0),
       parsedResult,
-      promptText
+      promptText,
+      consultationCatalogItems
     );
 
     let exactMatches = catalogSearch.matchedProducts || [];
@@ -5142,15 +5216,21 @@ ${stageInstruction}
             createVisionImagePublisher(IMAGE_AI_DIR,visionImagePublicOrigin(req))
           );
 
-          const vMatched = canonicalizeCatalogMatchList(verifiedResult.matched || []);
-          const vSimilar = canonicalizeCatalogMatchList(verifiedResult.similar || [])
-            .filter((candidate) => !vMatched.some((exact) => exact.code === candidate.code));
+          const verifiedMatched = canonicalizeCatalogMatchList(verifiedResult.matched || [],consultationCatalogItems);
+          const normalizedCode=(value:unknown)=>String(value??'').replace(/[۰-۹]/g,d=>String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).replace(/[٠-٩]/g,d=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/[^a-z0-9]/gi,'').toLowerCase();
+          const readCode=normalizedCode(parsedResult?.detected_code_on_part);
+          const readCodeConfidence=Number(parsedResult?.code_read_confidence)||0;
+          const hasReadCodeProof=Boolean(readCode && readCodeConfidence>=90 && [...exactMatches,...similarCandidates,...verifiedMatched].some(candidate=>normalizedCode(candidate.code)===readCode));
+          const vMatched=verifiedMatched.filter(candidate=>candidate.imageScope==='variant' || (hasReadCodeProof && normalizedCode(candidate.code)===readCode));
+          const demotedFamilyMatches=verifiedMatched.filter(candidate=>!vMatched.some(exact=>exact.code===candidate.code));
+          const vSimilar=[...canonicalizeCatalogMatchList(verifiedResult.similar || [],consultationCatalogItems),...demotedFamilyMatches]
+            .filter((candidate,index,all)=>!vMatched.some(exact=>exact.code===candidate.code) && index===all.findIndex(other=>other.code===candidate.code));
 
           if (vMatched.length > 0 || vSimilar.length > 0) {
             exactMatches = vMatched;
             similarCandidates = [...vSimilar, ...similarCandidates.filter(c => !vMatched.some(m => m.code === c.code) && !vSimilar.some(m => m.code === c.code))].slice(0, 6);
-            isTrueExactProduct = verifiedResult.hasExact && exactMatches.length > 0;
-            exactVisualMatch = isTrueExactProduct;
+            isTrueExactProduct = verifiedResult.hasExact && vMatched.length > 0 && (vMatched.some(candidate=>candidate.imageScope==='variant') || hasReadCodeProof);
+            exactVisualMatch = isTrueExactProduct && vMatched.some(candidate=>candidate.imageScope==='variant');
           }
         } catch (err: any) {
           console.warn('[AI Search Fallback] Visual verification failed:', err?.message);
@@ -5163,19 +5243,23 @@ ${stageInstruction}
     const catalogAvailability = isTrueExactProduct
       ? {
           status: 'confirmed_in_catalog',
-          statusFarsiTitle: 'تأیید شد: عین همین قطعه در کاتالوگ اطلس موجود است (همونه)',
-          statusFarsiMessage: 'عکس ارسالی شما دقیقاً با تصویر این محصول در کاتالوگ صنعت پیش تطبیق دارد و آماده سفارش است.',
+          statusFarsiTitle: 'کد یا تصویر اختصاصی SKU تأیید شد',
+          statusFarsiMessage: 'تطبیق فقط با تصویر اختصاصی همان SKU یا کد خوانده‌شده با اطمینان کافی تأیید شده است؛ ابعاد و شرایط کارکرد را پیش از سفارش کنترل کنید.',
         }
       : hasProducts
       ? {
           status: 'similar_in_catalog',
-          statusFarsiTitle: 'محصولات با بیشترین تشابه شکل و شمایل در کاتالوگ پیدا شدند',
-          statusFarsiMessage: 'کالاهای زیر بر اساس تطبیق فرم ظاهری، هندسه و مشخصات تصویر مشتری در کاتالوگ صنعت پیش پیدا شدند و آماده سفارش هستند.',
+          statusFarsiTitle: normalizedImage ? 'خانواده محصول در تصاویر تأییدشده پیدا شد' : 'محصولات مشابه در کاتالوگ پیدا شدند',
+          statusFarsiMessage: normalizedImage
+            ? 'تصویر مرجع خانواده منطبق است، اما به‌تنهایی SKU یا ابعاد دقیق را مشخص نمی‌کند. مدل و ابعاد را در صفحه محصول انتخاب کنید.'
+            : 'کالاهای زیر بر اساس مشخصات درخواست شما از کاتالوگ انتخاب شده‌اند؛ پیش از سفارش مشخصات را بررسی کنید.',
         }
       : {
           status: 'custom_order_available',
-          statusFarsiTitle: 'هیچ قطعه‌ای با شکل و شمایل مشابه در کاتالوگ فعلی یافت نشد — ساخت سفارشی در کارگاه اطلس',
-          statusFarsiMessage: 'بررسی تصاویر کاتالوگ نشان داد که قطعه‌ای با این فرم و ساختار در کاتالوگ موجود نیست؛ کارگاه تخصصی صنعت پیش توانایی ساخت دقیق یا تأمین سفارشی همین قطعه را دارد.',
+          statusFarsiTitle: normalizedImage ? 'در تصاویر تأییدشده فعلی تطبیق پیدا نشد' : 'تطبیق قابل اتکا پیدا نشد',
+          statusFarsiMessage: normalizedImage
+            ? 'فعلاً فقط تصاویر کفی کامل یاتاقان (236) و ریل راهنما زیر تسمه c (276) فعال‌اند. این نتیجه به معنی نبود قطعه در کل کاتالوگ نیست؛ سایر تصاویر تا تکمیل اطلاعات مهندسی غیرفعال‌اند.'
+            : 'برای تشخیص دقیق‌تر، مشخصات فنی یا تصویر واضح‌تری از قطعه ارسال کنید.',
         };
 
     // Validate bounding box (normalized 0..1000) if the model returned one
@@ -5233,14 +5317,14 @@ ${stageInstruction}
     try {
       const catchImage = await normalizeImageInput(req.body?.imageBase64, req.body?.mimeType);
       if (catchImage) {
-        catchVisualRes = await getVisualCandidateResult(catchImage.buffer, undefined, false);
+        catchVisualRes = await getVisualCandidateResult(catchImage.buffer, undefined, false,14,VISION_CATALOG_ITEMS);
       }
     } catch {
       // ignore
     }
 
-    const catchExact = catchVisualRes.exactVisualMatch;
-    const exactFallback = (catchVisualRes.candidates || []).filter(c => c.visualDistance <= VISUAL_DUPLICATE_MAX);
+    const exactFallback = (catchVisualRes.candidates || []).filter(c => c.imageScope==='variant' && c.visualDistance <= VISUAL_DUPLICATE_MAX);
+    const catchExact = exactFallback.length > 0;
 
     const mergedFallback = exactFallback.map(m => ({
       ...m,
@@ -5260,7 +5344,7 @@ ${stageInstruction}
       (catchVisualRes.rankedEmb || []).map((r, i) => [String(r.code || '').trim().toLowerCase(), i])
     );
     const similarFallback = (catchVisualRes.candidates || [])
-      .filter(c => (c.visualDistance ?? 999) > VISUAL_DUPLICATE_MAX)
+      .filter(c => (c.visualDistance ?? 999) > VISUAL_DUPLICATE_MAX || (c.imageScope==='family' && (c.visualDistance ?? 999)<=VISUAL_DUPLICATE_MAX))
       .sort((a, b) => {
         const ra = embRankMap.get(String(a.code || '').trim().toLowerCase()) ?? 9999;
         const rb = embRankMap.get(String(b.code || '').trim().toLowerCase()) ?? 9999;
@@ -5270,15 +5354,20 @@ ${stageInstruction}
       // Only items the deep-embedding model considers a close visual match —
       // anything else (e.g. a photo that is not an industrial part) gets the
       // honest "not in catalog, we can build it" answer instead of noise.
-      .filter(c => typeof c.embSim === 'number' && c.embSim >= 0.9)
+      .filter(c => (c.imageScope==='family' && (c.visualDistance ?? 999)<=VISUAL_DUPLICATE_MAX) || (typeof c.embSim === 'number' && c.embSim >= 0.9))
       .slice(0, 4)
       .map(m => ({
         ...m,
-        similarityScore: Math.min(92, Math.round((m.embSim as number) * 100)),
+        similarityScore: m.imageScope==='family' && (m.visualDistance ?? 999)<=VISUAL_DUPLICATE_MAX
+          ? 92 : Math.min(92, Math.round((typeof m.embSim==='number'?m.embSim:0.82)*100)),
         visualVerdict: 'very_similar' as const,
-        visualVerdictFarsi: 'شبیهه (مدل مشابه استاندارد)',
-        visualExplanation: 'شبیه‌ترین کالای کاتالوگ از نظر ظاهر (موتور بینایی عمیق)',
-        distinction: 'شبیه‌ترین کالای کاتالوگ از نظر ظاهری',
+        visualVerdictFarsi: m.imageScope==='family' ? 'تصویر خانواده منطبق است؛ SKU دقیق مشخص نیست' : 'مدل مشابه؛ نیازمند بررسی',
+        visualExplanation: m.imageScope==='family'
+          ? 'عکس مرجع خانواده محصول منطبق است؛ این عکس ابعاد یا SKU دقیق را مشخص نمی‌کند.'
+          : 'گزینه مشابه از میان تصاویر مهندسی‌تأییدشده فعلی.',
+        distinction: m.imageScope==='family'
+          ? 'تصویر نمونه خانواده است؛ مدل و ابعاد را در صفحه محصول انتخاب کنید.'
+          : 'شباهت تصویری؛ کد دقیق هنوز تأیید نشده است.',
       }));
 
     return res.json({
@@ -5288,32 +5377,34 @@ ${stageInstruction}
       fallbackNotice: catchExact
         ? 'تحلیل کامل هوش مصنوعی موقتاً در دسترس نبود؛ تطابق تصویری دقیق (عین عکس کاتالوگ) انجام شد.'
         : similarFallback.length > 0
-        ? 'تحلیل کامل هوش مصنوعی موقتاً در دسترس نبود؛ شبیه‌ترین کالاهای کاتالوگ از نظر ظاهری (موتور تطبیق تصویری آفلاین) نمایش داده شد.'
-        : 'تحلیل کامل هوش مصنوعی موقتاً در دسترس نبود و موتور تطبیق تصویری آفلاین هیچ انطباق قطعی با کاتالوگ پیدا نکرد.',
+        ? 'تحلیل کامل هوش مصنوعی موقتاً در دسترس نبود؛ نزدیک‌ترین گزینه‌ها فقط از میان تصاویر مهندسی‌تأییدشده فعلی انتخاب شدند.'
+        : 'تحلیل کامل هوش مصنوعی موقتاً در دسترس نبود و تصویر با مجموعه محدود عکس‌های مهندسی‌تأییدشده تطبیق پیدا نکرد.',
       summary: {
-        detectedPartType: catchExact ? mergedFallback[0].name : 'قطعه تخصصی صنعتی خطوط تولید',
+        detectedPartType: catchExact ? mergedFallback[0].name : similarFallback[0]?.name || 'قطعه صنعتی خارج از محدوده تصاویر تأییدشده',
         detectedProfile: catchExact
-          ? `عیناً همین کالا در سایت موجود است (${mergedFallback[0].code})`
-          : numLength
-            ? `انطباق با ابعاد ${numLength}×${numWidth || 50}mm`
-            : 'قطعه خارج از کاتالوگ فعلی',
+          ? `تصویر اختصاصی همین SKU تأیید شد (${mergedFallback[0].code})`
+          : similarFallback.length>0
+            ? 'تصویر مرجع خانواده منطبق است؛ مدل و ابعاد باید جداگانه انتخاب شوند.'
+            : numLength
+              ? `ابعاد خوانده‌شده: ${numLength}×${numWidth || 50}mm`
+              : 'قطعه خارج از محدوده تصاویر تأییدشده فعلی',
         visualAnalysis: catchExact
-          ? 'عکس ارسالی شما عیناً با تصویر یکی از کالاهای سایت مطابقت دارد و همان محصول در صدر نتایج نمایش داده شد.'
+          ? 'عکس ارسالی با تصویر اختصاصی همین SKU مطابقت دارد.'
           : similarFallback.length > 0
-          ? 'تحلیل بصری آفلاین انجام شد؛ عین این قطعه به‌صورت قطعی در کاتالوگ تأیید نشد، اما شبیه‌ترین کالاهای کاتالوگ از نظر ظاهری در بخش مشابه‌ها نمایش داده شد.'
-          : 'تحلیل بصری آفلاین انجام شد و هیچ انطباق قطعی با کالاهای کاتالوگ یافت نشد؛ عین این قطعه در کاتالوگ فعلی موجود نیست.',
-        confidence: catchExact ? 99 : 55,
+          ? 'تصویر با عکس مرجع خانواده منطبق است؛ اما این عکس ابعاد یا SKU دقیق را مشخص نمی‌کند.'
+          : 'در دو تصویر مهندسی‌تأییدشده فعلی انطباقی پیدا نشد. سایر تصاویر هنوز برای شناسایی فعال نیستند.',
+        confidence: catchExact ? 99 : similarFallback.length>0 ? 82 : 55,
         exactVisualMatch: catchExact,
         catalogAvailability: {
-          status: catchExact ? 'confirmed_in_catalog' : 'custom_order_available',
+          status: catchExact ? 'confirmed_in_catalog' : similarFallback.length>0 ? 'similar_in_catalog' : 'custom_order_available',
           statusFarsiTitle: catchExact
-            ? 'تأیید شد: انطباق مستقیم با عکس کالای کاتالوگ (همونه)'
-            : 'عین این قطعه در کاتالوگ فعلی موجود نیست — می‌توانیم برایتان بسازیم',
+            ? 'تصویر اختصاصی همین SKU تأیید شد'
+            : similarFallback.length>0 ? 'خانواده محصول پیدا شد؛ SKU دقیق مشخص نیست' : 'در تصاویر تأییدشده فعلی تطبیق پیدا نشد',
           statusFarsiMessage: catchExact
-            ? 'تصویر ارسالی عیناً با عکس ثبت‌شده این کالا در کاتالوگ اطلس مطابقت دارد.'
+            ? 'تصویر ارسالی با عکس اختصاصی همین SKU مطابقت دارد.'
             : similarFallback.length > 0
-            ? 'عینِ همین قطعه به‌صورت قطعی تأیید نشد؛ اما شبیه‌ترین کالاهای کاتالوگ از نظر ظاهری در بخش مشابه‌ها قابل سفارش هستند. اگر عین همین قطعه را می‌خواهید، کارگاه تخصصی صنعت پیش توانایی ساخت یا تأمین سفارشی آن را دارد.'
-            : 'هیچ انطباق قطعی با کالاهای کاتالوگ یافت نشد؛ کارگاه تخصصی صنعت پیش توانایی ساخت یا تأمین سفارشی همین قطعه را دارد.',
+            ? 'این تصویر مرجع خانواده است، نه یک SKU مشخص؛ مدل و ابعاد را در صفحه محصول انتخاب کنید.'
+            : 'فعلاً فقط تصاویر تأییدشده کفی کامل یاتاقان و ریل راهنما زیر تسمه c بررسی می‌شوند؛ سایر تصاویر تا تکمیل اطلاعات مهندسی غیرفعال‌اند.',
         },
       },
       matchedProducts: mergedFallback,
@@ -7795,9 +7886,15 @@ function setupGeminiLiveWebSocket(server: http.Server) {
   const wss = new WebSocketServer({ noServer: true });
 
   server.on('upgrade', (request, socket, head) => {
-    try {
-      const url = new URL(request.url || '', `http://${request.headers.host || 'localhost'}`);
-      if (url.pathname === '/api/live' || url.pathname === '/live') {
+    void (async () => {
+      try {
+        const url = new URL(request.url || '', `http://${request.headers.host || 'localhost'}`);
+        if (url.pathname !== '/api/live' && url.pathname !== '/live') return;
+        if (!(await isSiteAccessRequestAuthorized(request))) {
+          socket.write('HTTP/1.1 423 Locked\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
+          socket.destroy();
+          return;
+        }
         // Browser-origin check prevents cross-site WebSocket hijacking.
         const origin = request.headers.origin;
         if (origin && new URL(origin).host !== request.headers.host) {
@@ -7808,10 +7905,10 @@ function setupGeminiLiveWebSocket(server: http.Server) {
         wss.handleUpgrade(request, socket, head, (ws) => {
           wss.emit('connection', ws, request);
         });
+      } catch {
+        socket.destroy();
       }
-    } catch {
-      // Ignore non-matching upgrade requests (e.g. Vite HMR)
-    }
+    })();
   });
 
   // Preserve the existing Gemini fallback prompt; the active Gisoo/Qwen path uses a separate minimal role prompt.
@@ -8104,7 +8201,7 @@ async function start() {
     inventoryCodes.clear();for(const product of products)for(const variant of product.variants || [])inventoryCodes.add(variant.code);
   }
   refreshRecognitionCatalog();
-  console.log(`[Server] Loaded ${CATALOG_ITEMS.length} real inventory SKUs for recognition.`);
+  console.log(`[Server] Loaded ${CATALOG_ITEMS.length} full-catalog SKUs; FORZA image identification is limited to ${VISION_CATALOG_ITEMS.length} owner-approved SKUs across two photos.`);
   if(databaseEnabled()){
     void buildImageFeatureIndex();
     void buildImageEmbeddingIndex();
@@ -8259,5 +8356,5 @@ start().catch(error=>{
 setTimeout(()=>{
  const origin=String(process.env.VISION_IMAGE_PUBLIC_ORIGIN || process.env.APP_URL || '').replace(/\/$/,'');
  if(localVisionEnabled || !origin.startsWith('https://'))return;
- warmCatalogVisualIndex(buildCatalogImageCorpus(recognitionProducts(),loadCatalogOverridesDb().updatedAt),createVisionImagePublisher(IMAGE_AI_DIR,origin));
+ warmCatalogVisualIndex(buildApprovedForzaVisionCatalog(recognitionProducts(),loadCatalogOverridesDb().updatedAt).images,createVisionImagePublisher(IMAGE_AI_DIR,origin));
 },10000).unref();

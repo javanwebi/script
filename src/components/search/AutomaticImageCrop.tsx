@@ -1,5 +1,5 @@
 import { useRef, useState, type MouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
-import { AlertCircle, CheckCircle2, LoaderCircle, Scan } from 'lucide-react';
+import { CheckCircle2, LoaderCircle, Scan } from 'lucide-react';
 import type { ImageRegion } from '../../utils/imageRegion';
 import './automatic-image-crop.css';
 
@@ -169,7 +169,7 @@ export function AutomaticImageCrop({
                   ? <><LoaderCircle size={16} aria-hidden="true" /> در حال پیدا کردن قطعه در تصویر</>
                   : selectableRegions.length
                     ? <><Scan size={16} aria-hidden="true" /> ناحیه‌های پیشنهادی پیدا شدند</>
-                    : <><AlertCircle size={16} aria-hidden="true" /> برش دقیق قطعه تأیید نشد</>}
+                    : <><Scan size={16} aria-hidden="true" /> جست‌وجو با تصویر کامل</>}
           </strong>
           <span>
             {cropReady
@@ -182,7 +182,7 @@ export function AutomaticImageCrop({
                   ? 'موتور تشخیص، ناحیه قطعه را با تصاویر کاتالوگ مقایسه می‌کند.'
                   : selectableRegions.length
                     ? 'برای انتخاب قطعه موردنظر، روی کادر شماره‌دار آن ضربه بزنید؛ برش و جست‌وجوی کاتالوگ خودکار انجام می‌شود.'
-                    : 'برای جلوگیری از برش اشتباه، جست‌وجو به‌صورت خودکار روی تصویر کامل انجام می‌شود.'}
+                    : 'برای حفظ جزئیات، تصویر کامل بدون برش برای پیدا کردن گزینه درست بررسی می‌شود.'}
           </span>
         </div>
         <span className="forza-auto-crop__badge">

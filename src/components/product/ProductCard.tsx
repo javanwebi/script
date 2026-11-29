@@ -157,14 +157,18 @@ export const ProductCard: React.FC<ProductCardProps> = ({
       : unavailablePriceLabel;
 
   const displayBrand = resolveDisplayBrand(product.brand, product.name) || getProductDisplayBrands(product)[0] || "";
+  const publicProductCode = product.accountingCode || (product.code.startsWith('OWNER-') ? 'ثبت نشده' : product.code);
   const specRows = extractCardSpecs(product, hasVariants);
 
   const isInStock = product.stockKnown && product.stock > 0 && !product.inquiryOnly;
-  const resolvedImage = disableSiteFallback ? "" : resolveSiteProductImage(product);
   const rawPrimaryImage = product.images?.[0] || product.image || "";
   const beltFamilyMedia = getBeltFamilyMedia(product.code, rawPrimaryImage);
+  const isPopdCatalogProduct = String(product.categorySlug || '').startsWith('excel-v2-');
+  const disableImageFallback = disableSiteFallback ||
+    (isPopdCatalogProduct && !rawPrimaryImage && !beltFamilyMedia?.primaryThumbnail);
+  const resolvedImage = disableImageFallback ? "" : resolveSiteProductImage(product);
   const cardPrimaryImage = rawPrimaryImage || beltFamilyMedia?.primaryThumbnail || resolvedImage;
-  const cardFallbackImage = disableSiteFallback
+  const cardFallbackImage = disableImageFallback
     ? undefined
     : product.image || beltFamilyMedia?.primaryThumbnail || resolvedImage;
 
@@ -176,7 +180,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
             <ProductImage
               src={cardPrimaryImage}
               fallbackSrc={cardFallbackImage}
-              disableFallback={disableSiteFallback}
+              disableFallback={disableImageFallback}
               thumbnail
               alt={product.name}
               loading="lazy"
@@ -220,7 +224,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
 
           <div className="excel-card-footer">
             <span className="excel-card-meta-brand" dir="ltr">
-              {displayBrand ? `${displayBrand} · ` : ""}{product.code}
+              {displayBrand ? `${displayBrand} · ` : ""}{publicProductCode}{product.vitrinCode ? ` · ${product.vitrinCode}` : ""}
             </span>
             {compareControl}
           </div>
@@ -234,7 +238,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
       <div className="store-product-top-badges">
         {displayBrand && <span className="store-badge-featured">{displayBrand}</span>}
         <span className="store-badge-code" dir="ltr">
-          {hasVariants ? `${toPersianDigits(product.variants?.length || 0)} SKU` : product.code.slice(0, 10)}
+          {hasVariants ? `${toPersianDigits(product.variants?.length || 0)} SKU` : publicProductCode.slice(0, 10)}
         </span>
       </div>
 
@@ -243,7 +247,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           <ProductImage
             src={cardPrimaryImage}
             fallbackSrc={cardFallbackImage}
-            disableFallback={disableSiteFallback}
+            disableFallback={disableImageFallback}
             thumbnail
             alt={product.name}
             loading="lazy"
@@ -263,7 +267,10 @@ export const ProductCard: React.FC<ProductCardProps> = ({
       <div className="store-product-copy">
         <div className="store-product-meta">
           {displayBrand && <span className="store-product-brand-pill" dir="ltr">{displayBrand}</span>}
-          <span className="store-product-code-tag" dir="ltr">{product.code}</span>
+          <span className="store-product-code-tag" dir="ltr">
+            {publicProductCode}
+            {product.vitrinCode && <small className="mr-1 text-[9px] text-[#C65A16]">· {product.vitrinCode}</small>}
+          </span>
         </div>
 
         <Link to={href} className="store-product-title">

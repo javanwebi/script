@@ -7,6 +7,44 @@ const ENGINEERED_SOURCE_PATH = 'github/javanwebi/POPD/server/data/engineeredCata
 const E869_SOURCE_PATH = 'github/javanwebi/POPD/deliverables/catalog-869-audit/e869_linked_catalog.json';
 const CACHE_TTL_MS = 45_000;
 
+const SKU_DISPLAY_NAME_OVERRIDES: Readonly<Record<string, string>> = Object.freeze({
+  '10042': 'کفی کامل یاتاقان',
+  '37180': 'کفی کامل یاتاقان',
+  '40078': 'کفی کامل یاتاقان',
+  '33005': 'ریل راهنما زیر تسمه c',
+  '10812': 'ریل راهنما زیر تسمه c',
+  '32760': 'گاید نگهدارنده ریل تفلونی',
+  '36873': 'گاید نگهدارنده ریل تفلونی',
+  '44625': 'گاید نگهدارنده ریل تفلونی',
+  '38351': 'پروفیل آلومینیوم راهنمای تسمه c',
+  '39487': 'پروفیل آلومینیوم راهنمای تسمه c',
+  '32877': 'پروفیل آلومینیوم راهنمای تسمه B',
+  '35510': 'گاید شیارداری آلومینیوم',
+  '36431': 'ریل آلومینیوم زیر تسمه B',
+  '34411': 'ریل آلومینیوم زیر تسمه B',
+  '1052/13': 'ریل آلومینیوم زیر تسمه B',
+  '32590': 'لاستیک اینگوپ 3 پره',
+  '314/1': 'لاستیک اینگوپ 3 پره',
+  '32142': 'پایه نگهدارنده رولر',
+  '32633': 'پایه کاشی جمع کن',
+  '35461': 'پایه ریگلاژی میز متحرک',
+  '35274': 'پایه ریگلاژی میز ثابت',
+  '39591': 'کاپ رول گردان کوره',
+  '42396': 'سر ریلی مخصوص پروفیل آلومینیوم',
+  '39585': 'سر ریلی مخصوص پروفیل آلومینیوم',
+  '36276': 'ضربه گیر فلزی',
+  '39121': 'ضربه گیر فلزی',
+  '33154': 'چرخ بدون بلبرینگ پلی یورتان',
+  '34724': 'چرخ پلی یورتان',
+});
+const exactSkuDisplayName = (...codes: unknown[]) => {
+  for (const code of codes) {
+    const key = normalizeCode(code);
+    if (SKU_DISPLAY_NAME_OVERRIDES[key]) return SKU_DISPLAY_NAME_OVERRIDES[key];
+  }
+  return undefined;
+};
+
 type AliasRecord = { newFamilyCode?: string; directSkuCode?: string };
 type ReferenceDirectSku = {
   skuCode: string;
@@ -167,37 +205,60 @@ async function loadSnapshot(): Promise<Snapshot> {
   const e869Payload = typeof e869Archive.payload === 'string' ? JSON.parse(e869Archive.payload) : e869Archive.payload;
   const e869Assignments = asArray<any>(e869Payload?.assignments);
   const e869ImageBySku = new Map<string, string>();
+  const e869FamilyImageByUrl = new Map<string, string>();
   const e869ImageUrls = new Set<string>();
+  let unassignedE869ImageCount = 0;
   for (const assignment of e869Assignments) {
+    const targetKind = String(assignment?.targetKind || '');
     const skuCode = normalizeCode(assignment?.skuCode);
+    const familyCode = normalizeCode(assignment?.familyCode);
     const imageUrl = String(assignment?.url || '').trim();
     const imageNumberMatch = imageUrl.match(/^\/storage\/products\/catalog\/e\((\d+)\)\.png$/i);
     const imageNumber = imageNumberMatch ? Number(imageNumberMatch[1]) : 0;
+    const isFamily = targetKind === 'family';
+    const isUnassigned = targetKind === 'unassigned';
     if (
-      assignment?.targetKind !== 'variant' ||
-      !skuCode ||
+      (targetKind === 'variant' && !skuCode) ||
+      (isFamily && (skuCode || !familyCode)) ||
+      (isUnassigned && (skuCode || familyCode)) ||
+      !['variant', 'family', 'unassigned'].includes(targetKind) ||
       !Number.isInteger(imageNumber) ||
       imageNumber < 1 ||
       imageNumber > 869
     ) {
-      throw new Error('The POPD e869 image mapping contains an invalid SKU or image URL');
+      throw new Error('The POPD e869 image mapping contains an invalid SKU, family, or image URL');
     }
     const imageUrlKey = normalizeCode(imageUrl);
-    if (e869ImageBySku.has(skuCode) || e869ImageUrls.has(imageUrlKey)) {
-      throw new Error('The POPD e869 image mapping contains a duplicate SKU or image URL: ' + skuCode);
+    if (
+      e869ImageUrls.has(imageUrlKey) ||
+      (targetKind === 'variant' && e869ImageBySku.has(skuCode)) ||
+      (isFamily && e869FamilyImageByUrl.has(imageUrlKey))
+    ) {
+      throw new Error('The POPD e869 image mapping contains a duplicate owner or image URL: ' + (skuCode || familyCode || imageUrl));
     }
-    e869ImageBySku.set(skuCode, imageUrl);
     e869ImageUrls.add(imageUrlKey);
+    if (isFamily) {
+      e869FamilyImageByUrl.set(imageUrlKey, familyCode);
+    } else if (isUnassigned) {
+      unassignedE869ImageCount += 1;
+    } else {
+      e869ImageBySku.set(skuCode, imageUrl);
+    }
   }
+  const linkedE869Images = e869ImageBySku.size + e869FamilyImageByUrl.size;
   if (
     Number(e869Payload?.totalImages) !== 869 ||
-    Number(e869Payload?.linkedImages) !== 869 ||
-    Number(e869Payload?.uniqueSkusLinked) !== 869 ||
+    Number(e869Payload?.linkedImages) !== linkedE869Images ||
+    Number(e869Payload?.uniqueSkusLinked) !== e869ImageBySku.size ||
+    Number(e869Payload?.variantSkusLinked) !== e869ImageBySku.size ||
+    Number(e869Payload?.familyImagesLinked) !== e869FamilyImageByUrl.size ||
+    unassignedE869ImageCount !== 1 ||
+    Number(e869Payload?.unassignedImages) !== unassignedE869ImageCount ||
     e869Assignments.length !== 869 ||
-    e869ImageBySku.size !== 869 ||
-    e869ImageUrls.size !== 869
+    e869ImageUrls.size !== 869 ||
+    linkedE869Images + unassignedE869ImageCount !== 869
   ) {
-    throw new Error('The POPD e869 linked image mapping failed its 869-image uniqueness check');
+    throw new Error('The POPD e869 linked image mapping failed its 869-image ownership integrity check');
   }
 
   const fallbackCategories = APPROVED_MENU_CATEGORIES as unknown as Category[];
@@ -288,8 +349,9 @@ async function loadSnapshot(): Promise<Snapshot> {
   }
   const sourceSkuCount = Number(payload.stats?.sourceSkus || 0);
   const quarantinedSkuCount = Number(payload.stats?.quarantinedSkus || 0);
-  if (sourceSkuCount && skuCodes.size + quarantinedSkuCount !== sourceSkuCount) {
-    throw new Error('Engineered POPD source/quarantine totals do not reconcile');
+  const ownerAddedSkuCount = Number(payload.stats?.ownerAddedSkus || 0);
+  if (sourceSkuCount && skuCodes.size + quarantinedSkuCount !== sourceSkuCount + ownerAddedSkuCount) {
+    throw new Error('Engineered POPD source/quarantine/owner-addition totals do not reconcile');
   }
 
   const aliases = new Map<string, AliasRecord>();
@@ -375,24 +437,29 @@ async function loadSnapshot(): Promise<Snapshot> {
     familyImageOwnersByUrl.set(urlKey, owners);
   };
 
-  // Legacy e869 files are exclusively SKU-owned. Older family-example audit rows
-  // reused these URLs under unrelated family codes; never promote them to family artwork.
+  // e869 URLs are exclusive to their explicit owner. Only the owner-confirmed
+  // family assignment may be shown as family artwork; all other e869 URLs stay SKU-only.
   for (const row of galleryRes.rows) {
+    const urlKey = normalizeCode(row.url);
+    const familyKey = normalizeCode(row.family_code);
+    const explicitE869FamilyOwner = e869FamilyImageByUrl.get(urlKey);
     if (
       row.scope === 'family-example' &&
       row.identity_verified === true &&
-      !e869ImageUrls.has(normalizeCode(row.url))
+      (!e869ImageUrls.has(urlKey) || explicitE869FamilyOwner === familyKey)
     ) {
       addFamilyImageOwner(row.url, row.family_code);
     }
   }
   for (const product of products) {
     for (const image of product.galleryImages || []) {
+      const urlKey = normalizeCode(image.url);
+      const explicitE869FamilyOwner = e869FamilyImageByUrl.get(urlKey);
       if (
         image.scope === 'family' &&
         image.identityVerified === true &&
         Boolean(image.url) &&
-        !isLegacyCatalogEUrl(image.url)
+        (!isLegacyCatalogEUrl(image.url) || explicitE869FamilyOwner === normalizeCode(product.code))
       ) {
         addFamilyImageOwner(image.url, product.code, normalizeCode(product.code));
       }
@@ -413,7 +480,7 @@ async function loadSnapshot(): Promise<Snapshot> {
         image.scope === 'family' &&
         image.identityVerified === true &&
         Boolean(image.url) &&
-        !isLegacyCatalogEUrl(image.url) &&
+        (!isLegacyCatalogEUrl(image.url) || e869FamilyImageByUrl.get(normalizeCode(image.url)) === canonicalCode) &&
         isUniqueFamilyImageFor(image, canonicalCode),
     );
     const seenUrls = new Set(matchedGallery.map((image) => image.url));
@@ -422,7 +489,11 @@ async function loadSnapshot(): Promise<Snapshot> {
       for (const image of items || []) {
         if (!image.url || seenUrls.has(image.url)) continue;
         if (!image.identityVerified) continue;
-        if (e869ImageUrls.has(normalizeCode(image.url))) continue;
+        const imageUrlKey = normalizeCode(image.url);
+        if (
+          e869ImageUrls.has(imageUrlKey) &&
+          e869FamilyImageByUrl.get(imageUrlKey) !== canonicalCode
+        ) continue;
         if (image.scope === 'family' && !isUniqueFamilyImageFor(image, canonicalCode)) continue;
         seenUrls.add(image.url);
         matchedGallery.push(image);
@@ -449,6 +520,9 @@ async function loadSnapshot(): Promise<Snapshot> {
       const images = e869Image ? [e869Image] : [];
       return {
         ...variant,
+        ...(exactSkuDisplayName(variant.code, variant.accountingCode)
+          ? { name: exactSkuDisplayName(variant.code, variant.accountingCode) }
+          : {}),
         ...(commercial ? {
           prices: commercial.prices,
           price: commercial.price,
@@ -468,9 +542,20 @@ async function loadSnapshot(): Promise<Snapshot> {
         .filter((image) => image.scope === 'family' && image.identityVerified === true && Boolean(image.url))
         .map((image) => image.url),
     ));
+    const isBeltFamily = isAuditedBeltProduct(product);
+    const skuPreviewImage = updatedVariants.find(variant =>
+      variant.active !== false && variant.images?.some(Boolean),
+    )?.images?.find(Boolean) || '';
+    const displayImages = isBeltFamily || familyImages.length
+      ? familyImages
+      : skuPreviewImage ? [skuPreviewImage] : [];
     product.variants = updatedVariants;
-    product.images = familyImages;
-    product.image = familyImages[0] || '';
+    product.images = displayImages;
+    product.image = displayImages[0] || '';
+    product.imageScope = displayImages.length
+      ? (familyImages.length ? 'family-example' : 'sku-verified')
+      : undefined;
+    product.hasCatalogueImage = displayImages.length > 0;
     product.galleryImages = matchedGallery;
     if (updatedVariants.length > 0) {
       product.prices = updatedVariants[0].prices || product.prices || { base: 0, retail: 0, wholesale: 0, dealer: 0 };
@@ -512,7 +597,8 @@ async function loadSnapshot(): Promise<Snapshot> {
         : Array.isArray(row.technical_specs) ? row.technical_specs : [];
       return {
         skuCode,
-        name: String(row.name || row.title || skuCode),
+        name: exactSkuDisplayName(skuCode, row.accountingCode, row.accounting_code) ||
+          String(row.name || row.title || skuCode),
         categorySlug,
         categoryName: String(category?.name || row.categoryName || row.category_name || ''),
         submenu: String(assignment.submenuName || assignment.submenu_name || row.submenu || '').trim(),

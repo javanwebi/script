@@ -144,6 +144,9 @@ export function filterNonBeltGridItems(
     const hay = normalizeSearchFa(
       [
         variant.code,
+        variant.accountingCode,
+        variant.vitrinCode,
+        ...(variant.vitrinCodeAliases || []),
         displayTitle,
         variant.size,
         variant.model,

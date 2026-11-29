@@ -45,10 +45,30 @@ test('price access and inquiry-only purchase safeguards remain in place', () => 
   assert.doesNotMatch(page, /inquiryNotes/);
 });
 
-test('quote-only POPD variants cannot show a false add-to-cart success', () => {
-  assert.match(popdPage, /if \(isSelectedInquiryOnly\) \{\s*void handleGuestQuoteRequest\(\);\s*return;/);
-  assert.match(popdPage, /!isSelectedInquiryOnly && \(/);
+test('every POPD SKU has separate cart and guest-proforma actions, including inquiry-only SKUs', () => {
+  assert.match(popdPage, /data-testid="belt-add-to-cart"/);
+  assert.match(popdPage, /addToCart\(cartProduct, quantity, \{ forceCart: true \}\)/);
+  assert.doesNotMatch(popdPage, /!isSelectedInquiryOnly && \(/);
+  assert.match(popdPage, /data-testid="belt-mobile-sticky-add"/);
+  assert.match(popdPage, /data-testid="product-forza-consult"/);
   assert.match(popdPage, /درخواست پیش‌فاکتور بدون ثبت‌نام/);
+  const cartPage = readFileSync('src/pages/CartPage.tsx', 'utf8');
+  assert.match(cartPage, /const quoteOnlyCartItems = cart\.filter\(item => item\.product\.inquiryOnly === true\)/);
+  assert.match(cartPage, /submitInquiryItems\(quoteOnlyCartItems\)/);
+  assert.match(cartPage, /ثبت پیش‌فاکتور اقلام استعلامی/);
+});
+
+test('selected owner SKU identity and specifications are passed to FORZA and quote submission', () => {
+  assert.match(popdPage, /productCode: activeSkuCode/);
+  assert.match(popdPage, /productName: displayTitle/);
+  assert.match(popdPage, /selectedVariantLabel = selectedVariant/);
+  assert.match(popdPage, /\[selectedVariant\.size, selectedVariant\.model\]/);
+  assert.match(popdPage, /productSize: selectedVariantLabel/);
+  assert.match(popdPage, /productAccountingCode: String\(selectedVariant\?\.accountingCode/);
+  assert.match(popdPage, /productVitrinCode: String\(selectedVariant\?\.vitrinCode/);
+  assert.match(popdPage, /variantSize: selectedVariantLabel/);
+  assert.match(popdPage, /سایز و مدل انتخابی:/);
+  assert.match(popdPage, /code: activeSkuCode \|\| product\.code/);
 });
 
 test('product information tabs are accessible and retain all three content panels', () => {

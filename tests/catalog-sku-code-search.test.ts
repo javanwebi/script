@@ -1,0 +1,169 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { searchProductVariantsBySkuCode } from '../src/data/mockGenerator';
+import type { Product } from '../src/types';
+
+const family = {
+  code: 'PFAM-کفی-یاتاقان-صن-GENERIC--PILLOW-BLOCK-279',
+  name: 'کفی کامل یاتاقان',
+  brand: 'Atlas',
+  categorySlug: 'excel-v2-13-2',
+  categoryName: 'یاتاقان و متعلقات',
+  subcategory: 'یاتاقان و انواع محافظ یاتاقان',
+  technicalSpecs: [],
+  prices: { base: 0, retail: 0, wholesale: 0, dealer: 0 },
+  stock: 0,
+  inquiryOnly: true,
+  images: ['/storage/products/catalog/e(236).png'],
+  image: '/storage/products/catalog/e(236).png',
+  imageScope: 'family-example',
+  hasCatalogueImage: true,
+  tags: ['کفی کامل یاتاقان'],
+  unit: 'عدد',
+  galleryImages: [{
+    id: 'family-e236',
+    url: '/storage/products/catalog/e(236).png',
+    scope: 'family',
+    identityVerified: true,
+  }],
+  variants: [
+    { code: '10042', accountingCode: '10042', vitrinCode: '1056', size: '10×16', model: 'تلاویز', name: 'کفی کامل یاتاقان', images: [], active: true },
+    { code: '37180', accountingCode: '37180', size: '12×12', model: 'تلویز', name: 'کفی کامل یاتاقان', images: [], active: true },
+    { code: '40078', accountingCode: '40078', size: '10×10', model: 'تلاویز', name: 'کفی کامل یاتاقان', images: [], active: true },
+  ],
+} as unknown as Product;
+
+test('numeric code search resolves 10042 to its exact SKU record', () => {
+  const [result] = searchProductVariantsBySkuCode([family], '10042');
+  assert.equal(result.code, '10042');
+  assert.equal(result.name, 'کفی کامل یاتاقان');
+  assert.equal(result.variantSize, '10×16 · تلاویز');
+  assert.deepEqual(result.images, ['/storage/products/catalog/e(236).png']);
+  assert.equal(result.imageScope, 'family-example');
+  assert.equal(result.hasCatalogueImage, true);
+  assert.equal(result.galleryImages?.[0]?.scope, 'family');
+});
+
+test('storefront code 1056 resolves to the owning accounting SKU 10042', () => {
+  const [result] = searchProductVariantsBySkuCode([family], '1056');
+  assert.equal(result.code, '10042');
+  assert.equal(result.name, 'کفی کامل یاتاقان');
+  assert.equal(result.variantSize, '10×16 · تلاویز');
+});
+
+test('SKU name and size searches are not mistaken for accounting or vitrin code searches', () => {
+  assert.deepEqual(searchProductVariantsBySkuCode([family], 'کفی کامل یاتاقان 10×16'), []);
+  assert.deepEqual(searchProductVariantsBySkuCode([family], '10×16'), []);
+});
+
+test('unconfirmed storefront aliases are not invented for SKU 10042', () => {
+  assert.deepEqual(searchProductVariantsBySkuCode([family], '1056/1'), []);
+});
+
+test('numeric code search normalizes Persian digits and resolves the exact 37180 SKU', () => {
+  const [result] = searchProductVariantsBySkuCode([family], '۳۷۱۸۰');
+  assert.equal(result.code, '37180');
+});
+
+test('numeric partial-code search resolves 40078 while clearly marking the shared family photo as an example', () => {
+  const [result] = searchProductVariantsBySkuCode([family], '4007');
+  assert.equal(result.code, '40078');
+  assert.deepEqual(result.images, ['/storage/products/catalog/e(236).png']);
+  assert.equal(result.imageScope, 'family-example');
+  assert.equal(result.galleryImages?.[0]?.scope, 'family');
+  assert.equal(result.variantSize, '10×10 · تلاویز');
+});
+
+test('family-name searches are left to normal product search rather than numeric SKU lookup', () => {
+  assert.deepEqual(searchProductVariantsBySkuCode([family], 'کفی کامل یاتاقان'), []);
+});
+
+
+const teflonGuideFamily = {
+  code: 'PFAM-OWNER-IMAGE-283-TEFLON-GUIDE-RAIL',
+  name: 'گاید نگهدارنده ریل تفلونی',
+  variants: [
+    { code: '32760', accountingCode: '32760', vitrinCode: '1023', name: 'گاید نگهدارنده ریل تفلونی', active: true },
+    { code: '36873', accountingCode: '36873', vitrinCode: '1023/3', name: 'گاید نگهدارنده ریل تفلونی', active: true },
+    { code: '44625', accountingCode: '44625', vitrinCode: '1023/2', name: 'گاید نگهدارنده ریل تفلونی', active: true },
+  ],
+} as unknown as Product;
+
+const adjustableBaseFamily = {
+  code: 'PFAM-OWNER-IMAGE-354-ADJUSTABLE-TABLE-BASE',
+  name: 'پایه ریگلاژی میز',
+  variants: [
+    { code: '35461', accountingCode: '35461', vitrinCode: '1273/20', name: 'پایه ریگلاژی میز متحرک', active: true },
+    { code: '35274', accountingCode: '35274', vitrinCode: '1273/20', name: 'پایه ریگلاژی میز ثابت', active: true },
+  ],
+} as unknown as Product;
+
+test('an exact vitrin code does not also return longer prefix-sharing SKU codes', () => {
+  const results = searchProductVariantsBySkuCode([teflonGuideFamily], '1023');
+  assert.deepEqual(results.map(result => result.code), ['32760']);
+});
+
+test('a vitrin code intentionally shared by two variants resolves both exact SKUs', () => {
+  const results = searchProductVariantsBySkuCode([adjustableBaseFamily], '1273/20');
+  assert.deepEqual(results.map(result => result.code).sort(), ['35274', '35461']);
+});
+
+
+const aluminumRailFamily = {
+  code: 'PFAM-OWNER-IMAGE-323-UNDER-BELT-RAIL-B',
+  name: 'ریل آلومینیوم زیر تسمه B',
+  variants: [
+    { code: '36431', accountingCode: '1052/13', name: 'ریل آلومینیوم زیر تسمه B', size: 'جنس گالوانیزه', active: true },
+    { code: '34411', accountingCode: '34411', name: 'ریل آلومینیوم زیر تسمه B', size: 'جنس آلومینیوم', active: true },
+  ],
+} as unknown as Product;
+
+const ingoopFamily = {
+  code: 'PFAM-OWNER-IMAGE-331-3-LOBE-INGOOP-RUBBER',
+  name: 'لاستیک اینگوپ 3 پره',
+  variants: [
+    { code: '32590', accountingCode: '314/1', name: 'لاستیک اینگوپ 3 پره', active: true },
+  ],
+} as unknown as Product;
+
+test('owner accounting code 1052/13 resolves to internal SKU 36431, not a fabricated SKU key', () => {
+  const [result] = searchProductVariantsBySkuCode([aluminumRailFamily], '1052/13');
+  assert.equal(result.code, '36431');
+  assert.equal(result.accountingCode, '1052/13');
+  assert.equal(result.name, 'ریل آلومینیوم زیر تسمه B');
+});
+
+test('owner accounting code 314/1 resolves to internal SKU 32590', () => {
+  const [result] = searchProductVariantsBySkuCode([ingoopFamily], '314/1');
+  assert.equal(result.code, '32590');
+  assert.equal(result.accountingCode, '314/1');
+  assert.equal(result.name, 'لاستیک اینگوپ 3 پره');
+});
+
+
+test('pillow block dimensions remain distinct SKUs with the exact owner names and model labels', () => {
+  const [twelve] = searchProductVariantsBySkuCode([family], '37180');
+  const [ten] = searchProductVariantsBySkuCode([family], '40078');
+  assert.equal(twelve.name, 'کفی کامل یاتاقان');
+  assert.equal(twelve.variantSize, '12×12 · تلویز');
+  assert.equal(ten.name, 'کفی کامل یاتاقان');
+  assert.equal(ten.variantSize, '10×10 · تلاویز');
+});
+
+const underBeltGuideFamily = {
+  code: 'PFAM-OWNER-IMAGE-276-UNDER-BELT-GUIDE-C',
+  name: 'ریل راهنما زیر تسمه c',
+  variants: [
+    { code: '33005', accountingCode: '33005', name: 'ریل راهنما زیر تسمه c', size: 'عمق زیر تسمه زیاد · ضخامت 1.5 میلی‌متر', active: true },
+    { code: '10812', accountingCode: '10812', name: 'ریل راهنما زیر تسمه c', size: 'عمق زیر تسمه کم · ضخامت 1.5 میلی‌متر', active: true },
+  ],
+} as unknown as Product;
+
+test('under-belt guide C variants keep the exact family name and their separate depth specifications', () => {
+  const [deep] = searchProductVariantsBySkuCode([underBeltGuideFamily], '33005');
+  const [shallow] = searchProductVariantsBySkuCode([underBeltGuideFamily], '10812');
+  assert.equal(deep.name, 'ریل راهنما زیر تسمه c');
+  assert.equal(deep.variantSize, 'عمق زیر تسمه زیاد · ضخامت 1.5 میلی‌متر');
+  assert.equal(shallow.name, 'ریل راهنما زیر تسمه c');
+  assert.equal(shallow.variantSize, 'عمق زیر تسمه کم · ضخامت 1.5 میلی‌متر');
+});

@@ -15,6 +15,7 @@ import {
   PhoneCall,
   Share2,
   ShoppingCart,
+  Sparkles,
   Truck,
   ZoomIn,
 } from 'lucide-react';
@@ -173,6 +174,20 @@ export const ProductDetailPage: React.FC = () => {
   const rawGalleryImages = useMemo(() => {
     if (!product) return [];
     const baseImgs = buildDefaultGalleryImages(product);
+    if (product.code.startsWith('PFAM-OWNER-IMAGE-') ||
+        product.code === 'PFAM-کفی-یاتاقان-صن-GENERIC--PILLOW-BLOCK-279') {
+      const selected = product.variants?.find(variant => variant.code === selectedVariantCode);
+      const familyImages = baseImgs.filter(image => image.scope === 'family' && image.identityVerified === true);
+      const skuImages: ProductGalleryImage[] = (selected?.images || []).map((url, index) => ({
+        id: 'owner-sku-' + selectedVariantCode + '-' + index,
+        url,
+        scope: 'variant',
+        variantCode: selectedVariantCode,
+        identityVerified: true,
+        order: index,
+      }));
+      return [...skuImages, ...familyImages];
+    }
     return buildBeltGalleryImages(product, baseImgs, selectedVariantCode);
   }, [product, selectedVariantCode]);
 
@@ -323,26 +338,34 @@ export const ProductDetailPage: React.FC = () => {
   const categoryTitle = detail?.categoryMeta?.name || product.categoryName || 'قطعات صنعتی';
 
   // Non-belt families use the dedicated clean card-by-card SKU grid with direct Add-to-Cart
-  if (isNonBeltFamilyProduct(product, categorySlug)) {
+  const isOwnerCorrectedFamily = product.code.startsWith('PFAM-OWNER-IMAGE-') ||
+    product.code === 'PFAM-کفی-یاتاقان-صن-GENERIC--PILLOW-BLOCK-279';
+  if (isNonBeltFamilyProduct(product, categorySlug) && !isOwnerCorrectedFamily) {
     const searchParams = new URLSearchParams(location.search);
     const explicitSku = (searchParams.get('sku') || searchParams.get('variant') || '').trim();
-    const urlMatchedVariant =
-      explicitSku ||
-      (visibleVariants.some((v) => v.code.toLowerCase() === decodedCode.toLowerCase())
-        ? decodedCode
-        : '');
+    const pathMatchedVariant = visibleVariants.find(
+      (variant) => variant.code.toLowerCase() === decodedCode.toLowerCase(),
+    );
+    const urlMatchedVariant = explicitSku || pathMatchedVariant?.code || '';
     return (
       <NonBeltFamilyGrid
         product={product}
         categorySlug={categorySlug || ''}
         categoryTitle={categoryTitle}
         initialHighlightCode={urlMatchedVariant}
+        singleSkuMode={Boolean(pathMatchedVariant)}
       />
     );
   }
 
   const selectedVariant =
     visibleVariants.find((v) => v.code === selectedVariantCode) || visibleVariants[0];
+  const selectedVariantLabel = selectedVariant
+    ? [selectedVariant.size, selectedVariant.model]
+        .map(value => String(value || '').trim())
+        .filter(Boolean)
+        .join(' · ')
+    : '';
   const activeSkuCode = selectedVariant?.code || product.code;
   const activeUnitPrice =
     selectedVariant?.price ?? selectedVariant?.prices?.retail ?? product.prices?.retail ?? 0;
@@ -423,6 +446,10 @@ export const ProductDetailPage: React.FC = () => {
       const result = await submitInquiry({
         ...product,
         code: activeSkuCode || product.code,
+        accountingCode: selectedVariant?.accountingCode || (activeSkuCode.startsWith('OWNER-') ? undefined : activeSkuCode),
+        vitrinCode: selectedVariant?.vitrinCode,
+        variantSize: selectedVariantLabel,
+        technicalSpecs: selectedVariant?.technicalSpecs || [],
         name: displayTitle || product.name,
         unit: activeUnit || product.unit,
       }, quantity);
@@ -436,11 +463,6 @@ export const ProductDetailPage: React.FC = () => {
   };
 
   const handleAddToCart = () => {
-    // Quote-only variants must never display a misleading "added to cart" state.
-    if (isSelectedInquiryOnly) {
-      void handleGuestQuoteRequest();
-      return;
-    }
     const exactSkuImage = galleryImages.find(
       (image) =>
         image.scope === 'variant' &&
@@ -449,6 +471,11 @@ export const ProductDetailPage: React.FC = () => {
     const cartProduct: Product = {
       ...product,
       code: activeSkuCode,
+      accountingCode: selectedVariant?.accountingCode || (activeSkuCode.startsWith('OWNER-') ? undefined : activeSkuCode),
+      vitrinCode: selectedVariant?.vitrinCode,
+      vitrinCodeAliases: selectedVariant?.vitrinCodeAliases || [],
+      variantSize: selectedVariantLabel,
+      technicalSpecs: selectedVariant?.technicalSpecs || [],
       name: displayTitle,
       brand: activeBrand || product.brand,
       unit: activeUnit,
@@ -463,9 +490,21 @@ export const ProductDetailPage: React.FC = () => {
       image: exactSkuImage || undefined,
       inquiryOnly: isSelectedInquiryOnly || activeUnitPrice <= 0,
     };
-    addToCart(cartProduct, quantity);
+    const addedToCart = addToCart(cartProduct, quantity, { forceCart: true });
+    if (!addedToCart) return;
     setAdded(true);
     window.setTimeout(() => setAdded(false), 1700);
+  };
+
+  const handleForzaProductConsult = () => {
+    const query = new URLSearchParams({
+      productCode: activeSkuCode,
+      productName: displayTitle,
+      productSize: selectedVariantLabel,
+      productAccountingCode: String(selectedVariant?.accountingCode || (activeSkuCode.startsWith('OWNER-') ? '' : activeSkuCode)),
+      productVitrinCode: String(selectedVariant?.vitrinCode || ''),
+    });
+    navigate(`/ai-consult?${query.toString()}`);
   };
 
   const markThumbFailed = (url: string) => {
@@ -491,7 +530,7 @@ export const ProductDetailPage: React.FC = () => {
   };
 
   return (
-    <div data-testid="popd-product-detail" className="min-h-[75vh] bg-[#F8FAFC] pt-3 sm:pt-7 pb-28 lg:pb-10" dir="rtl">
+    <div data-testid="popd-product-detail" className="min-h-[75vh] bg-[#F8FAFC] pt-3 sm:pt-7 pb-[190px] sm:pb-28 lg:pb-10" dir="rtl">
       <div className="mx-auto max-w-[1320px] px-3.5 sm:px-6 space-y-4 sm:space-y-6">
         {/* MOBILE (< sm): Single-Line Native Context & Action Strip */}
         <div
@@ -652,15 +691,15 @@ export const ProductDetailPage: React.FC = () => {
                   </strong>{' '}
                   سایز و کد کالا
                 </span>
-                {selectedVariant?.size && (
+                {selectedVariantLabel && (
                   <>
                     <span aria-hidden="true" className="text-slate-300">
                       ·
                     </span>
                     <span>
-                      سایز انتخابی:{' '}
-                      <strong className="font-mono font-bold text-[#E06518]" dir="ltr">
-                        {selectedVariant.size}
+                      سایز و مدل انتخابی:{' '}
+                      <strong className="font-mono font-bold text-[#E06518]" dir="auto">
+                        {selectedVariantLabel}
                       </strong>
                     </span>
                   </>
@@ -892,21 +931,19 @@ export const ProductDetailPage: React.FC = () => {
               </div>
 
               <div className="space-y-2.5">
-                {!isSelectedInquiryOnly && (
-                  <button
-                    type="button"
-                    data-testid="belt-add-to-cart"
-                    onClick={handleAddToCart}
-                    className={`w-full h-12 sm:h-11 rounded-xl px-4 text-sm font-bold flex items-center justify-center gap-2 transition-colors active:scale-[0.99] cursor-pointer ${
-                      added
-                        ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
-                        : 'bg-[#E06518] hover:bg-[#c85612] text-white'
-                    }`}
-                  >
-                    {added ? <Check className="w-4 h-4 shrink-0" /> : <ShoppingCart className="w-4 h-4 shrink-0" />}
-                    <span>{added ? 'به سبد خرید اضافه شد' : 'افزودن به سبد خرید'}</span>
-                  </button>
-                )}
+                <button
+                  type="button"
+                  data-testid="belt-add-to-cart"
+                  onClick={handleAddToCart}
+                  className={`w-full h-12 sm:h-11 rounded-xl px-4 text-sm font-bold flex items-center justify-center gap-2 transition-colors active:scale-[0.99] cursor-pointer ${
+                    added
+                      ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                      : 'bg-[#E06518] hover:bg-[#c85612] text-white'
+                  }`}
+                >
+                  {added ? <Check className="w-4 h-4 shrink-0" /> : <ShoppingCart className="w-4 h-4 shrink-0" />}
+                  <span>{added ? 'به سبد خرید اضافه شد' : 'افزودن به سبد خرید'}</span>
+                </button>
 
                 <button
                   type="button"
@@ -916,6 +953,15 @@ export const ProductDetailPage: React.FC = () => {
                 >
                   <FileSpreadsheet className="w-4 h-4 text-[#E06518]" />
                   <span>{quoteBusy ? 'در حال ثبت درخواست…' : 'درخواست پیش‌فاکتور بدون ثبت‌نام'}</span>
+                </button>
+                <button
+                  type="button"
+                  data-testid="product-forza-consult"
+                  onClick={handleForzaProductConsult}
+                  className="w-full h-11 sm:h-10 rounded-xl border border-orange-200 bg-orange-50/60 hover:bg-orange-50 hover:border-[#E06518] px-4 text-xs font-bold text-[#9A4A17] flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                >
+                  <Sparkles className="w-4 h-4 text-[#E06518]" />
+                  <span>مشاوره تخصصی این محصول با FORZA</span>
                 </button>
                 {quoteFeedback && <p role={quoteFeedbackError ? 'alert' : 'status'} className={`rounded-xl border p-3 text-[11px] leading-6 ${quoteFeedbackError ? 'border-red-200 bg-red-50 text-red-700' : 'border-emerald-200 bg-emerald-50 text-emerald-800'}`}>{quoteFeedback}</p>}
               </div>
@@ -995,11 +1041,19 @@ export const ProductDetailPage: React.FC = () => {
                       <table className="w-full text-xs text-right">
                         <tbody className="divide-y divide-slate-100">
                           <tr className="bg-white">
-                            <td className="py-2.5 px-3.5 sm:px-4 font-semibold text-slate-500 w-2/5">کد کالا</td>
+                            <td className="py-2.5 px-3.5 sm:px-4 font-semibold text-slate-500 w-2/5">کد حسابداری</td>
                             <td className="py-2.5 px-3.5 sm:px-4 font-mono font-bold text-[#E06518]" dir="ltr">
-                              {selectedVariant.code}
+                              {selectedVariant.accountingCode || (selectedVariant.code.startsWith('OWNER-') ? 'ثبت نشده' : selectedVariant.code)}
                             </td>
                           </tr>
+                          {selectedVariant.vitrinCode && (
+                            <tr className="bg-slate-50/50">
+                              <td className="py-2.5 px-3.5 sm:px-4 font-semibold text-slate-500">کد ویترین</td>
+                              <td className="py-2.5 px-3.5 sm:px-4 font-mono font-bold text-slate-900" dir="ltr">
+                                {selectedVariant.vitrinCode}
+                              </td>
+                            </tr>
+                          )}
                           <tr className="bg-slate-50/50">
                             <td className="py-2.5 px-3.5 sm:px-4 font-semibold text-slate-500">شرح کالا</td>
                             <td className="py-2.5 px-3.5 sm:px-4 font-bold text-slate-900">{selectedVariant.name}</td>
@@ -1159,7 +1213,7 @@ export const ProductDetailPage: React.FC = () => {
       {/* MOBILE STICKY THUMB-ZONE ACTION BAR (< lg only) */}
       <div
         data-testid="belt-mobile-sticky-bar"
-        className="lg:hidden fixed bottom-0 inset-x-0 z-30 border-t border-slate-200/90 bg-white/95 backdrop-blur-md shadow-[0_-4px_20px_rgba(15,23,42,0.06)] px-3.5 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))]"
+        className="lg:hidden fixed inset-x-0 z-30 border-t border-slate-200/90 bg-white/95 backdrop-blur-md shadow-[0_-4px_20px_rgba(15,23,42,0.06)] px-3.5 py-2.5 pb-2.5" style={{ bottom: 'calc(88px + env(safe-area-inset-bottom))' }}
       >
         <div className="mx-auto max-w-xl flex items-center justify-between gap-3">
           <button
