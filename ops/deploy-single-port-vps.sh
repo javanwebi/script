@@ -1223,7 +1223,7 @@ print('HTTP_API_HTTPS_REDIRECT_OK')
 # Diba warms asynchronously as the offline fallback, so allow it to finish
 # before deciding whether the new release can safely accept a voice call.
 stt_info={}
-for attempt in range(40):
+for attempt in range(90):
  try:
   stt_info=json.loads(get('/api/ai/forza-stt-info'))
  except Exception:
