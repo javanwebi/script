@@ -209,6 +209,42 @@ export function registerGuestQuoteWarehouseApi(app: Express) {
      code: String(row.code), name: String(row.name || row.code), unit: String(row.unit || 'عدد')
     }] as const)
    );
+
+   // The immutable POPD archive is the canonical source for owner-corrected
+   // families and SKUs. Prefer it over stale table projections, and use it for
+   // newly approved SKUs that have not yet been materialized in catalog_variants.
+   const archiveCatalog = await database().query(`
+    with latest as (
+     select payload
+       from app_private.source_archives
+      where source_path = 'github/javanwebi/POPD/server/data/engineeredCatalog.json'
+      order by imported_at desc
+      limit 1
+    ), variants as (
+     select v->>'code' as code,
+            coalesce(nullif(v->>'name',''),p->>'name') as name,
+            coalesce(nullif(v->>'unit',''),nullif(p->>'unit',''),'عدد') as unit,
+            nullif(v->>'size','') as size
+       from latest l
+       cross join lateral jsonb_array_elements(coalesce(l.payload->'products','[]'::jsonb)) p
+       cross join lateral jsonb_array_elements(coalesce(p->'variants','[]'::jsonb)) v
+      where v->>'code'=any($1::text[])
+    )
+    select code,
+           case when coalesce(size,'')<>'' then name || ' — ' || size else name end as name,
+           unit
+      from variants
+   `, [codes]);
+   for (const row of archiveCatalog.rows) {
+    const code = String(row.code || '').trim();
+    if (!code) continue;
+    byCode.set(code, {
+     code,
+     name: String(row.name || code),
+     unit: String(row.unit || 'عدد')
+    });
+   }
+
    const missing = codes.filter(code => !byCode.has(code));
    if (missing.length) throw fail(400, 'یک یا چند کالا در کاتالوگ فعال صنعت پیش یافت نشد؛ فهرست کالاها را دوباره بررسی کنید.');
    const result = await transaction(async client => {
