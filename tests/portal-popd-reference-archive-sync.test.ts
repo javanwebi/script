@@ -204,6 +204,12 @@ test('pillow-block override moves SKU 10042, adopts family 236, and quarantines 
   assert.ok(sku10042);
   assert.ok(sku37180);
   assert.ok(sku40078);
+  assert.equal(sku10042.name, 'کفی کامل یاتاقان');
+  assert.equal(sku37180.name, 'کفی کامل یاتاقان');
+  assert.equal(sku40078.name, 'کفی کامل یاتاقان');
+  assert.equal(sku10042.model, 'تلاویز');
+  assert.equal(sku37180.model, 'تلویز');
+  assert.equal(sku40078.model, 'تلاویز');
   assert.equal(sku10042.accountingCode, '10042');
   assert.equal(sku10042.vitrinCode, '1056');
   assert.equal(sku10042.vitrinCodeAliases, undefined);
@@ -341,11 +347,11 @@ test('owner catalog corrections create exact product families, preserve SKU dime
   const result = applyOwnerCatalogCorrections(engineered, e869);
 
   assert.equal(result.createdFamilyCount, 13);
-  assert.equal(result.addedSkus, 6);
+  assert.equal(result.addedSkus, 3);
   assert.equal(result.totalFamilies, 505);
-  assert.equal(result.totalSkus, 10314);
+  assert.equal(result.totalSkus, 10311);
   assert.equal(engineered.stats.ownerAddedFamilies, 13);
-  assert.equal(engineered.stats.ownerAddedSkus, 6);
+  assert.equal(engineered.stats.ownerAddedSkus, 3);
 
   const findFamily = name => engineered.products.find(product => product.name === name);
   const railC = findFamily('ریل راهنما زیر تسمه c');
@@ -361,11 +367,11 @@ test('owner catalog corrections create exact product families, preserve SKU dime
   assert.deepEqual(railC.variants.map(item => item.code), ['33005', '10812']);
   assert.deepEqual(teflonGuide.variants.map(item => item.code), ['32760', '36873', '44625']);
   assert.deepEqual(aluminumProfileC.variants.map(item => item.code), ['38351', '39487', '32877']);
-  assert.deepEqual(aluminumRailB.variants.map(item => item.code), ['1052/13', 'OWNER-323-ALUMINUM']);
+  assert.deepEqual(aluminumRailB.variants.map(item => item.code), ['36431', '34411']);
   assert.deepEqual(adjustableBase.variants.map(item => item.code), ['35461', '35274']);
 
   const newSkuCodes = new Set(engineered.products.flatMap(product => product.variants.map(item => String(item.code))));
-  for (const code of ['10812', '39487', '32877', '1052/13', '314/1', 'OWNER-323-ALUMINUM']) assert.ok(newSkuCodes.has(code));
+  for (const code of ['10812', '39487', '32877', '36431', '34411', '32590']) assert.ok(newSkuCodes.has(code));
 
   for (const imageNumber of [276, 283, 291, 323, 354]) {
     const assignment = e869.assignments.find(item => item.url === `/storage/products/catalog/e(${imageNumber}).png`);
@@ -377,7 +383,7 @@ test('owner catalog corrections create exact product families, preserve SKU dime
   }
 
   const variantImages = [
-    [318, '35510'], [331, '314/1'], [344, '32142'], [351, '32633'],
+    [318, '35510'], [331, '32590'], [344, '32142'], [351, '32633'],
     [356, '39591'], [385, '42396'], [359, '39585'], [393, '36276'],
     [397, '39121'], [414, '33154'], [417, '34724'],
   ];
@@ -390,10 +396,10 @@ test('owner catalog corrections create exact product families, preserve SKU dime
   assert.deepEqual(validateEngineeredPayload(engineered, { allowOwnerCorrections: true }), {
     families: 505,
     aliasRows: 3156,
-    validSkus: 10314,
+    validSkus: 10311,
     sourceSkus: 10435,
     quarantinedSkus: 127,
-    ownerAddedSkus: 6,
+    ownerAddedSkus: 3,
     ownerAddedFamilies: 13,
   });
   assert.deepEqual(validateE869Payload(e869), {
@@ -432,6 +438,68 @@ test('owner correction manifest preserves the exact customer-facing names and SK
   assert.equal(rail?.variants[0].accountingCode, '1052/13');
   assert.equal(rubber?.variants[0].code, '32590');
   assert.equal(rubber?.variants[0].accountingCode, '314/1');
+
+  const getVariant = (familyName: string, code: string) => {
+    const group = OWNER_CATALOG_CORRECTIONS.find(item => item.familyName === familyName);
+    const variant = group?.variants.find(item => String(item.code) === code);
+    assert.ok(variant, `Missing SKU ${familyName}/${code}`);
+    return variant;
+  };
+  for (const group of OWNER_CATALOG_CORRECTIONS) {
+    assert.ok(group.variants.some(item => String(item.code) === String(group.primaryVariantCode)),
+      `Primary variant must reference an internal SKU key: ${group.familyName}`);
+  }
+  const expectSpecs = (familyName: string, code: string, expected: Record<string, string>) => {
+    const variant = getVariant(familyName, code);
+    for (const [key, value] of Object.entries(expected)) {
+      assert.equal(variant.technicalSpecs?.find(spec => spec.key === key)?.value, value,
+        `${familyName}/${code}/${key}`);
+    }
+  };
+
+  assert.equal(getVariant('گاید نگهدارنده ریل تفلونی', '32760').vitrinCode, '1023');
+  assert.equal(getVariant('گاید نگهدارنده ریل تفلونی', '36873').vitrinCode, '1023/3');
+  assert.equal(getVariant('گاید نگهدارنده ریل تفلونی', '44625').vitrinCode, '1023/2');
+  assert.equal(getVariant('پروفیل آلومینیوم راهنمای تسمه c', '38351').vitrinCode, '1052/34');
+  assert.equal(getVariant('پروفیل آلومینیوم راهنمای تسمه c', '39487').vitrinCode, '1052/35');
+  assert.equal(getVariant('پروفیل آلومینیوم راهنمای تسمه c', '32877').vitrinCode, '1052/1');
+  assert.equal(getVariant('گاید شیارداری آلومینیوم', '35510').vitrinCode, '1052/33');
+  assert.equal(getVariant('ریل آلومینیوم زیر تسمه B', '36431').accountingCode, '1052/13');
+  assert.equal(getVariant('لاستیک اینگوپ 3 پره', '32590').accountingCode, '314/1');
+  assert.equal(getVariant('پایه نگهدارنده رولر', '32142').vitrinCode, '1033');
+  assert.equal(getVariant('پایه کاشی جمع کن', '32633').vitrinCode, '1007/1');
+  assert.equal(getVariant('پایه ریگلاژی میز', '35461').vitrinCode, '1273/20');
+  assert.equal(getVariant('پایه ریگلاژی میز', '35274').vitrinCode, '1273/20');
+  assert.equal(getVariant('سر ریلی مخصوص پروفیل آلومینیوم', '42396').vitrinCode, '1054/1');
+  assert.equal(getVariant('سر ریلی مخصوص پروفیل آلومینیوم', '39585').vitrinCode, '1054/2');
+  assert.equal(getVariant('ضربه گیر فلزی', '36276').vitrinCode, '64/1');
+  assert.equal(getVariant('ضربه گیر فلزی', '39121').vitrinCode, '64/7');
+  assert.equal(getVariant('چرخ پلی یورتان', '33154').vitrinCode, '1396/1');
+  assert.equal(getVariant('چرخ پلی یورتان', '34724').vitrinCode, '1396/8');
+
+  expectSpecs('ریل راهنما زیر تسمه c', '33005', { 'ضخامت': '1.5 میلی‌متر', 'عمق زیر تسمه': 'زیاد' });
+  expectSpecs('ریل راهنما زیر تسمه c', '10812', { 'ضخامت': '1.5 میلی‌متر', 'عمق زیر تسمه': 'کم' });
+  expectSpecs('گاید نگهدارنده ریل تفلونی', '32760', { 'ضخامت': '1 میلی‌متر', 'ارتفاع': '12 میلی‌متر', 'عرض': '28 میلی‌متر', 'شیار': '15 میلی‌متر' });
+  expectSpecs('گاید نگهدارنده ریل تفلونی', '36873', { 'ضخامت': '2.5 میلی‌متر', 'ارتفاع': '20 میلی‌متر', 'عرض': '30 میلی‌متر', 'شیار': '11 میلی‌متر' });
+  expectSpecs('گاید نگهدارنده ریل تفلونی', '44625', { 'ضخامت': '2.5 میلی‌متر', 'ارتفاع': '13 میلی‌متر', 'عرض': '40 میلی‌متر', 'شیار': '22 میلی‌متر' });
+  expectSpecs('پروفیل آلومینیوم راهنمای تسمه c', '38351', { 'نوع گاید': 'گاید فنری', 'عرض گاید فنری': '22 میلی‌متر', 'ضخامت گاید فنری': '3 میلی‌متر', 'ارتفاع': '46 میلی‌متر', 'عرض': '30 میلی‌متر' });
+  expectSpecs('پروفیل آلومینیوم راهنمای تسمه c', '39487', { 'ارتفاع': '35 میلی‌متر', 'عرض': '27 میلی‌متر' });
+  expectSpecs('پروفیل آلومینیوم راهنمای تسمه B', '32877', { 'نوع گاید': 'بدون گاید فنری', 'ارتفاع': '46 میلی‌متر', 'عرض': '21 میلی‌متر' });
+  expectSpecs('گاید شیارداری آلومینیوم', '35510', { 'عرض': '45 میلی‌متر', 'طول': '1800 میلی‌متر' });
+  expectSpecs('ریل آلومینیوم زیر تسمه B', '36431', { 'جنس': 'گالوانیزه', 'عرض': '23 میلی‌متر', 'ارتفاع': '44 میلی‌متر' });
+  expectSpecs('ریل آلومینیوم زیر تسمه B', '34411', { 'جنس': 'آلومینیوم' });
+  expectSpecs('لاستیک اینگوپ 3 پره', '32590', { 'قطر': '100 میلی‌متر', 'شافت': '20 میلی‌متر', 'ضخامت': '34 میلی‌متر' });
+  expectSpecs('پایه نگهدارنده رولر', '32142', { 'پین': '12 میلی‌متر', 'ارتفاع': '77 میلی‌متر', 'عرض': '40 میلی‌متر' });
+  expectSpecs('پایه کاشی جمع کن', '32633', { 'قوا دهنده': '34 میلی‌متر', 'ارتفاع': '118 میلی‌متر', 'عرض': '44 میلی‌متر' });
+  expectSpecs('پایه ریگلاژی میز', '35461', { 'نوع پایه': 'متحرک', 'فاصله بین دو سوراخ پایین': '100 میلی‌متر', 'ارتفاع': '160 میلی‌متر', 'شماره پیچ': '20 میلی‌متر' });
+  expectSpecs('پایه ریگلاژی میز', '35274', { 'نوع پایه': 'ثابت', 'فاصله بین دو سوراخ پایین': '100 میلی‌متر', 'ارتفاع': '160 میلی‌متر', 'شماره پیچ': '20 میلی‌متر' });
+  expectSpecs('سر ریلی مخصوص پروفیل آلومینیوم', '42396', { 'ضخامت': '35 میلی‌متر', 'عرض': '20 میلی‌متر', 'تعداد بلبرینگ': '2' });
+  expectSpecs('سر ریلی مخصوص پروفیل آلومینیوم', '39585', { 'ضخامت': '35 میلی‌متر', 'عرض': '20 میلی‌متر', 'تعداد بلبرینگ': '2' });
+  expectSpecs('ضربه گیر فلزی', '36276', { 'آکس تا آکس': '125 میلی‌متر', 'پیچ': '12 میلی‌متر' });
+  expectSpecs('ضربه گیر فلزی', '39121', { 'آکس تا آکس': '105 میلی‌متر', 'پیچ': '10 میلی‌متر' });
+  expectSpecs('چرخ پلی یورتان', '33154', { 'نوع چرخ': 'بدون بلبرینگ', 'قطر': '70 میلی‌متر', 'قطر بلبرینگ': '37 میلی‌متر', 'ارتفاع': '42 میلی‌متر' });
+  expectSpecs('چرخ پلی یورتان', '34724', { 'قطر': '100 میلی‌متر', 'ضخامت': '50 میلی‌متر', 'تعداد جای خار': '6', 'شافت وسط': '18 میلی‌متر' });
+
   assert.equal(OWNER_CATALOG_CORRECTIONS.flatMap(group => group.variants).filter(item => item.ownerCreated === true).length, 3);
   assert.doesNotMatch(JSON.stringify(OWNER_CATALOG_CORRECTIONS), /OWNER-323-ALUMINUM/);
 });
