@@ -463,6 +463,7 @@ test('deployment imports the pinned archive into the active DB before starting t
   assert.match(deploy, /20261128140000_guest_quote_warehouse_workflow\.sql/);
   assert.match(deploy, /20261129140000_catalog_variant_public_codes\.sql/);
   assert.match(deploy, /GUEST_QUOTE_WAREHOUSE_SCHEMA_READY/);
+  assert.match(deploy, /SKU_PUBLIC_CODES_SCHEMA_READY/);
   const server = readFileSync('server.ts', 'utf8');
   assert.match(server, /registerGuestQuoteWarehouseApi\(app\)/);
 });
@@ -479,8 +480,16 @@ test('product detail exposes separate add-to-cart, guest quote, and FORZA consul
   assert.match(cart, /submitInquiryItems/);
   assert.match(guestQuoteApi, /from app_private\.source_archives/);
   assert.match(guestQuoteApi, /engineeredCatalog\.json/);
+  assert.match(guestQuoteApi, /variant_name|v->>'size'/);
   assert.match(cartPage, /ثبت پیش‌فاکتور اقلام استعلامی/);
   assert.match(cartPage, /quoteOnlyCartItems\.length > 0/);
+  const selector = readFileSync('src/components/product/PopdProductVariants.tsx', 'utf8');
+  const search = readFileSync('src/data/mockGenerator.ts', 'utf8');
+  assert.match(selector, /v\.accountingCode/);
+  assert.match(selector, /v\.vitrinCode/);
+  assert.match(search, /accountingCode: variant\.accountingCode/);
+  assert.match(search, /vitrinCode: variant\.vitrinCode/);
+  assert.match(detail, /variantSize: selectedVariant\?\.size/);
 });
 
 test('archive importer only appends immutable private source snapshots, not live catalog data', () => {
