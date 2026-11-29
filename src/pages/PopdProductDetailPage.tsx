@@ -995,11 +995,19 @@ export const ProductDetailPage: React.FC = () => {
                       <table className="w-full text-xs text-right">
                         <tbody className="divide-y divide-slate-100">
                           <tr className="bg-white">
-                            <td className="py-2.5 px-3.5 sm:px-4 font-semibold text-slate-500 w-2/5">کد کالا</td>
+                            <td className="py-2.5 px-3.5 sm:px-4 font-semibold text-slate-500 w-2/5">کد حسابداری</td>
                             <td className="py-2.5 px-3.5 sm:px-4 font-mono font-bold text-[#E06518]" dir="ltr">
-                              {selectedVariant.code}
+                              {selectedVariant.accountingCode || selectedVariant.code}
                             </td>
                           </tr>
+                          {selectedVariant.vitrinCode && (
+                            <tr className="bg-slate-50/50">
+                              <td className="py-2.5 px-3.5 sm:px-4 font-semibold text-slate-500">کد ویترین</td>
+                              <td className="py-2.5 px-3.5 sm:px-4 font-mono font-bold text-slate-900" dir="ltr">
+                                {selectedVariant.vitrinCode}
+                              </td>
+                            </tr>
+                          )}
                           <tr className="bg-slate-50/50">
                             <td className="py-2.5 px-3.5 sm:px-4 font-semibold text-slate-500">شرح کالا</td>
                             <td className="py-2.5 px-3.5 sm:px-4 font-bold text-slate-900">{selectedVariant.name}</td>
