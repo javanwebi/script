@@ -193,6 +193,7 @@ export function applyPillowBlockFamilyOverride(engineered, e869, override) {
     const pillowModel = ({ '10042': 'تلاویز', '37180': 'تلویز', '40078': 'تلاویز' })[code];
     variant.model = pillowModel;
     variant.accountingCode = code;
+    variant.active = true;
     if (code === '10042') variant.vitrinCode = String(override.vitrinCode || '1056');
     else delete variant.vitrinCode;
     delete variant.vitrinCodeAliases;
