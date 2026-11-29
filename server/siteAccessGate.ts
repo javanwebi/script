@@ -82,6 +82,24 @@ function signPayload(payload: string): string {
   return createHmac('sha256', sessionSecret()).update(payload).digest('base64url');
 }
 
+// Only a server-side deploy process can mint this short-lived, domain-separated
+// proof. It is never issued by an HTTP route and does not authorize admin APIs.
+export function createSiteAccessDeploymentProbe(now = Date.now()): string {
+  const expires = Math.floor(now / 1000) + 600;
+  return `${expires}.${signPayload('deployment-probe:' + expires)}`;
+}
+export function verifySiteAccessDeploymentProbe(token: string, now = Date.now()): boolean {
+  try {
+    const [expiry, signature, extra] = token.split('.');
+    if (!expiry || !signature || extra || !/^\d+$/.test(expiry)) return false;
+    const seconds = Math.floor(now / 1000), expires = Number(expiry);
+    if (!Number.isSafeInteger(expires) || expires <= seconds || expires > seconds + 600) return false;
+    const expected = Buffer.from(signPayload('deployment-probe:' + expiry));
+    const provided = Buffer.from(signature);
+    return expected.length === provided.length && timingSafeEqual(expected, provided);
+  } catch { return false; }
+}
+
 function cookieFromHeader(header: string | undefined): string {
   if (!header) return '';
   for (const part of header.split(';')) {
@@ -267,7 +285,7 @@ export function siteAccessGateMiddleware(): RequestHandler {
         }
         return res.status(503).type('html').send(renderAccessPage({ passwordConfigured: false, unavailable: true }));
       }
-      if (!settings.enabled || await isSiteAccessRequestAuthorized(req)) return next();
+      if (!settings.enabled || verifySiteAccessDeploymentProbe(req.get('x-sanat-deploy-probe') || '') || await isSiteAccessRequestAuthorized(req)) return next();
 
       res.setHeader('Cache-Control', 'no-store');
       res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
