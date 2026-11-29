@@ -222,14 +222,21 @@ test('unified subcategory results preserve default, name, code, SKU-count and st
 });
 
 test('brand facets are scoped to the selected subcategory across canonical Excel and pulley pages', () => {
+  assert.match(page, /const familyBrandLists = useMemo/);
+  assert.match(page, /getProductDisplayBrands\(product\)/);
   assert.match(page, /const selectedFamiliesForFacet = useMemo/);
-  assert.match(page, /matchesSelection\(family, selection, visibleNodes\)/);
-  assert.match(routes, /const brandFacetProducts = useMemo/);
-  assert.match(routes, /matchesCatalogCategory\(product, category\.slug, selectedSubcat\)/);
-  assert.match(pulley, /const brandScopeProducts = useMemo/);
-  assert.match(pulley, /selectedSubmenu === "all"/);
-  assert.match(pulley, /values\(brandScopeProducts\)/);
-});
+  assert.match(page, /const selectedFamilyCodesForFacet = useMemo/);
+  assert.match(page, /const directSkusInCategory = useMemo/);
+  assert.match(page, /directSkuMatchesSubcategory\(item, selection\)/);
+  assert.match(page, /!selectedFamilyCodesForFacet\.has\(sourceFamilyCode\)/);
+  assert.match(page, /!selectedFamilyCodesForFacet\.has\(skuCode\)/);
+  assert.match(page, /const brandCounts = useMemo/);
+  assert.match(page, /selectedFamiliesForFacet\.forEach/);
+  assert.match(page, /directSkusInCategory\.forEach/);
+  assert.match(page, /productHasDisplayBrand\(product, brand\)/);
+  assert.doesNotMatch(page, /resolved === 'صنعت پیش'/);
+  assert.doesNotMatch(page, /resolved === 'وارداتی صنعتی'/);
+});;
 
 test('Excel category pages use only POPD direct SKUs while legacy all-products and search retain their direct-SKU index', () => {
   const directSkuHook = source('src/components/catalog/DirectSkuProducts.tsx');
