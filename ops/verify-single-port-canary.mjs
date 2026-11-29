@@ -735,7 +735,7 @@ assert.ok(
 const normalizePublicCode = value => String(value || "")
   .replace(/[۰-۹]/g, digit => String("۰۱۲۳۴۵۶۷۸۹".indexOf(digit)))
   .replace(/[٠-٩]/g, digit => String("٠١٢٣٤٥٦٧٨٩".indexOf(digit)))
-  .replace(/[^a-z0-9]/gi, "")
+  .replace(/[^a-z0-9/]/gi, "")
   .toLowerCase();
 const registerPublicCode = (publicCode, skuCode) => {
   const code = normalizePublicCode(publicCode);
