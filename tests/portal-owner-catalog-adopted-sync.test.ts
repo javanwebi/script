@@ -62,6 +62,8 @@ test('owner correction selector returns the exact 14 families and 26 real SKUs',
   assert.ok(selection.publicCodes.includes('1052/13'));
   assert.ok(selection.publicCodes.includes('314/1'));
   assert.ok(selection.publicCodes.includes('1273/20'));
+  assert.ok(selection.publicCodes.includes('1056'));
+  assert.ok(!selection.publicCodes.includes('1056/1'));
   assert.equal(selection.expectedImageRows.length, 17);
   assert.ok(selection.imageUrls.includes(imageUrl(236)));
   assert.ok(selection.imageUrls.includes(imageUrl(695)));
