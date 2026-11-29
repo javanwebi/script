@@ -576,12 +576,20 @@ docker exec "$OLD" node --import tsx --input-type=module -e '
    "select " +
    "to_regclass(\x27public.guest_quote_requests\x27) is not null as requests, " +
    "to_regclass(\x27public.guest_quote_request_items\x27) is not null as items, " +
-   "to_regclass(\x27app_private.warehouse_operator_accounts\x27) is not null as warehouse"
+   "to_regclass(\x27app_private.warehouse_operator_accounts\x27) is not null as warehouse, " +
+   "to_regclass(\x27public.catalog_variants\x27) is not null as catalog_variants, " +
+   "exists(select 1 from information_schema.columns where table_schema=\x27public\x27 and table_name=\x27catalog_variants\x27 and column_name=\x27accounting_code\x27) as accounting_code, " +
+   "exists(select 1 from information_schema.columns where table_schema=\x27public\x27 and table_name=\x27catalog_variants\x27 and column_name=\x27vitrin_code\x27) as vitrin_code, " +
+   "exists(select 1 from information_schema.columns where table_schema=\x27public\x27 and table_name=\x27catalog_variants\x27 and column_name=\x27vitrin_code_aliases\x27) as vitrin_code_aliases"
   );
   if(!r.requests||!r.items||!r.warehouse) {
    throw new Error("Guest quote schema is incomplete: "+JSON.stringify(r));
   }
+  if(!r.catalog_variants||!r.accounting_code||!r.vitrin_code||!r.vitrin_code_aliases) {
+   throw new Error("Public SKU code schema is incomplete: "+JSON.stringify(r));
+  }
   console.log("GUEST_QUOTE_WAREHOUSE_SCHEMA_READY");
+  console.log("SKU_PUBLIC_CODES_SCHEMA_READY");
  } catch(error) {
   console.error("GUEST_QUOTE_WAREHOUSE_SCHEMA_FAILED",error.code||"",error.message);
   process.exitCode=1;
