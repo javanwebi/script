@@ -811,6 +811,12 @@ docker run --rm --pull=never --network "$NETWORK" --workdir /app \
  "${ARCHIVE_ENV_ARGS[@]}" --mount "type=bind,source=$STAGE,target=/app" \
  node:22-bookworm node --import tsx scripts/sync-popd-reference-archives.mjs
 
+echo '===== SYNC OWNER-CONFIRMED SKU CORRECTIONS INTO STOREFRONT CATALOG ====='
+docker run --rm --pull=never --network "$NETWORK" --workdir /app \
+ --cpus=1 --memory=1g --memory-swap=1g -e NODE_ENV=production \
+ "${ARCHIVE_ENV_ARGS[@]}" --mount "type=bind,source=$STAGE,target=/app" \
+ node:22-bookworm node --import tsx scripts/sync-owner-catalog-corrections-to-adopted.mjs
+
 echo '===== PRIVATE CANARY WITHOUT A HOST PORT ====='
 CANARY_CID="$(docker run -d --name "$CANARY_NAME" --network "$NETWORK" --workdir /app \
  --cpus=1.5 --memory=3g --memory-swap=3g --env-file "$ENV_FILE" \
