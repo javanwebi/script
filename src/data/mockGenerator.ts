@@ -755,7 +755,7 @@ export function searchProductVariantsBySkuCode(
       // explicitly attached to the SKU, or appear as the final catalogue token
       // in its SKU name (for example 1056/1). These aliases never belong to family rows.
       const trailingNameCode = String(variant.name || '').match(
-        /(?:^|[\\s(])([a-z0-9]{3,}(?:[/-][a-z0-9]+)*)\\s*$/i,
+        /(?:^|[\s(])([a-z0-9]{3,}(?:[/-][a-z0-9]+)*)\s*$/i,
       )?.[1] || '';
       const searchableCodes = [
         variant.code,
