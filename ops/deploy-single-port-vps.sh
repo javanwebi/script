@@ -357,6 +357,8 @@ docker exec -i "$OLD" node --import tsx --input-type=module -e '
  finally{await closeDatabase()}
 ' < "$CORRECTION_SQL"
 
+# Apply source-verified SKU assignments before owner sync. Owner sync then retires
+# any direct-SKU projections for SKUs promoted into owner-confirmed families.
 echo '===== APPLY SOURCE-VERIFIED SKU-LEVEL MENU ASSIGNMENTS ====='
 SKU_MENU_SQL="$STAGE/ops/sql/20261114_catalog_sku_level_menu_assignments.sql"
 test -s "$SKU_MENU_SQL" || { echo "REQUIRED_SKU_MENU_SQL_MISSING=$SKU_MENU_SQL"; exit 1; }
@@ -828,6 +830,7 @@ docker run --rm --pull=never --network "$NETWORK" --workdir /app \
  --cpus=1 --memory=1g --memory-swap=1g -e NODE_ENV=production \
  "${ARCHIVE_ENV_ARGS[@]}" --mount "type=bind,source=$STAGE,target=/app" \
  node:22-bookworm node --import tsx scripts/sync-owner-catalog-corrections-to-adopted.mjs
+
 
 echo '===== PRIVATE CANARY WITHOUT A HOST PORT ====='
 CANARY_CID="$(docker run -d --name "$CANARY_NAME" --network "$NETWORK" --workdir /app \

@@ -1,7 +1,8 @@
 -- Source-verified SKU-level subcategory overrides from SanatPish_Products_Final.xlsx.
 -- Expected unique SKU rows: 305.
 -- Family rows and variant rows are never deleted or rewritten.
--- ON CONFLICT DO NOTHING preserves any existing admin-managed SKU assignment.
+-- ON CONFLICT preserves existing admin-managed menu fields.
+-- SKU 36431 has one guarded family-identity refresh; owner sync later deactivates its direct projection.
 BEGIN;
 
 CREATE TEMP TABLE catalog_sku_menu_source ON COMMIT DROP AS
@@ -89,6 +90,8 @@ SELECT unnest(ARRAY['36909']::text[]) AS sku_code,
        'بر اساس جنس'::text AS submenu,
        'ریل راهنما گالوانیزه و متعلقات'::text AS subcategory
 UNION ALL
+-- SKU 36431 is classified under legacy FAM-90087 in the source menu sheet.
+-- The owner correction may already have promoted it to the exact PFAM below.
 SELECT unnest(ARRAY['36431']::text[]) AS sku_code,
        'FAM-90087'::text AS expected_family_code,
        'excel-v2-6-1'::text AS category_slug,
@@ -119,6 +122,8 @@ SELECT unnest(ARRAY['39703', '3970318']::text[]) AS sku_code,
        'بر اساس کاربرد و ابعاد'::text AS submenu,
        'مخصوص دستگاه بسته‌بندی (در ضخامت و ابعاد مختلف)'::text AS subcategory;
 
+
+
 DO $audit$
 DECLARE
   source_count integer;
@@ -133,7 +138,10 @@ BEGIN
   FROM pg_temp.catalog_sku_menu_source s
   JOIN public.catalog_variants v
     ON v.code=s.sku_code
-   AND v.family_code=s.expected_family_code
+   AND (
+     v.family_code=s.expected_family_code
+     OR (s.sku_code='36431' AND v.family_code='PFAM-OWNER-IMAGE-323-UNDER-BELT-RAIL-B')
+   )
    AND v.active=true
   JOIN public.catalog_categories c
     ON c.slug=s.category_slug
@@ -164,12 +172,26 @@ SELECT
 FROM pg_temp.catalog_sku_menu_source s
 JOIN public.catalog_variants v
   ON v.code=s.sku_code
- AND v.family_code=s.expected_family_code
+ AND (
+   v.family_code=s.expected_family_code
+   OR (s.sku_code='36431' AND v.family_code='PFAM-OWNER-IMAGE-323-UNDER-BELT-RAIL-B')
+ )
  AND v.active=true
 JOIN public.catalog_categories c
   ON c.slug=s.category_slug
  AND c.is_active=true
-ON CONFLICT (sku_code) DO NOTHING;
+ON CONFLICT (sku_code) DO UPDATE SET
+  source_family_code=EXCLUDED.source_family_code,
+  is_active=true,
+  updated_at=now()
+WHERE catalog_direct_skus.sku_code='36431'
+  AND catalog_direct_skus.category_slug=EXCLUDED.category_slug
+  AND catalog_direct_skus.submenu=EXCLUDED.submenu
+  AND catalog_direct_skus.subcategory=EXCLUDED.subcategory
+  AND catalog_direct_skus.source_family_code IN (
+    'FAM-90087',
+    'PFAM-OWNER-IMAGE-323-UNDER-BELT-RAIL-B'
+  );
 
 DO $audit$
 DECLARE
@@ -177,9 +199,11 @@ DECLARE
 BEGIN
   SELECT count(*) INTO assigned_count
   FROM pg_temp.catalog_sku_menu_source s
+  JOIN public.catalog_variants v
+    ON v.code=s.sku_code AND v.active=true
   JOIN public.catalog_direct_skus d
     ON d.sku_code=s.sku_code
-   AND d.source_family_code=s.expected_family_code
+   AND d.source_family_code=v.family_code
    AND d.category_slug=s.category_slug
    AND d.submenu=s.submenu
    AND d.subcategory=s.subcategory

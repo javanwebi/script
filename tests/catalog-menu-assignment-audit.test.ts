@@ -301,10 +301,11 @@ test('direct SKU records are filtered into the same Excel category collection as
 
 test('source-verified mixed-family SKU overrides populate the correct technical leaves',()=>{
  const skuSql=readFileSync('ops/sql/20261114_catalog_sku_level_menu_assignments.sql','utf8');
- const skuCodes=[...skuSql.matchAll(/'([0-9]{4,7})'/g)].map(match=>match[1]);
+ const skuBlocks=[...skuSql.matchAll(/unnest\(ARRAY\[([\s\S]*?)\]::text\[\]\)/g)];
+ const skuCodes=skuBlocks.flatMap(block=>[...block[1].matchAll(/'(\d+)'/g)].map(match=>match[1]));
  assert.equal(skuCodes.length,305);
  assert.equal(new Set(skuCodes).size,305);
- assert.match(skuSql,/ON CONFLICT \(sku_code\) DO NOTHING/);
+ assert.match(skuSql,/ON CONFLICT \(sku_code\) DO UPDATE SET[\s\S]*?WHERE catalog_direct_skus\.sku_code='36431'[\s\S]*?catalog_direct_skus\.source_family_code IN/);
  assert.match(skuSql,/source_family_code/);
  assert.match(skuSql,/نوار نقاله PVC/);
  assert.match(skuSql,/مخصوص دستگاه بسته‌بندی/);
@@ -313,6 +314,99 @@ test('source-verified mixed-family SKU overrides populate the correct technical 
  assert.match(skuSql,/ریل راهنما استیل و متعلقات/);
  assert.match(skuSql,/ریل راهنما آهنی و متعلقات/);
  assert.match(skuSql,/ریل راهنما گالوانیزه و متعلقات/);
+});
+
+test('SKU 36431 menu projection follows the owner-approved image-323 family correction',()=>{
+ const skuSql=readFileSync('ops/sql/20261114_catalog_sku_level_menu_assignments.sql','utf8');
+ const ownerManifest=JSON.parse(readFileSync('scripts/owner-catalog-corrections.json','utf8'));
+ const ownerFamily=ownerManifest.corrections.find((item:{familyName:string})=>item.familyName==='ریل آلومینیوم زیر تسمه B');
+ assert.ok(ownerFamily,'owner-approved image 323 family must remain in the correction manifest');
+ assert.equal(ownerFamily.familyCode,'PFAM-OWNER-IMAGE-323-UNDER-BELT-RAIL-B');
+ const variant=ownerFamily.variants.find((item:{code:string|number})=>String(item.code)==='36431');
+ assert.ok(variant,'SKU 36431 must remain in the owner-approved family');
+ assert.equal(variant.accountingCode,'1052/13');
+ const sourceRowStart=skuSql.indexOf("ARRAY['36431']");
+ assert.ok(sourceRowStart>=0,'SKU 36431 must have a source-verified menu row');
+ const sourceRow=skuSql.slice(sourceRowStart,sourceRowStart+300);
+ assert.ok(sourceRow.includes("'FAM-90087'::text AS expected_family_code"),
+  'source menu row must preserve its original Excel family identity');
+ assert.ok(sourceRow.includes("'ریل راهنما گالوانیزه و متعلقات'::text AS subcategory"),
+  'SKU 36431 must remain in the galvanized rail leaf');
+ assert.ok(skuSql.includes("OR (s.sku_code='36431' AND v.family_code='PFAM-OWNER-IMAGE-323-UNDER-BELT-RAIL-B')"),
+  'source validation must accept the already-applied owner family correction');
+ assert.ok(skuSql.includes('ON CONFLICT (sku_code) DO UPDATE SET'));
+ assert.ok(skuSql.includes("catalog_direct_skus.sku_code='36431'"),
+  'only the exact legacy SKU 36431 projection may be reactivated before owner cleanup');
+ assert.ok(skuSql.includes('d.source_family_code=v.family_code'),
+  'the final audit must compare projection identity with the actual active SKU family');
+});
+
+test('reference direct SKUs are sourced from POPD and cannot duplicate a family variant',()=>{
+  const api=readFileSync('server/catalogReferenceApi.ts','utf8');
+  assert.match(api,/asArray<any>\(payload\.directSkus\)/);
+  assert.match(api,/productByVariantCode\.has\(codeKey\)/);
+  assert.match(api,/A POPD standalone SKU duplicates a family variant/);
+  assert.match(api,/Duplicate standalone SKU code in POPD archive/);
+  assert.doesNotMatch(api,/from public\.catalog_direct_skus/);
+});
+
+test('category pages merge only POPD-owned standalone SKU records into the family collection',()=>{
+  const source=readFileSync('src/pages/ExcelMenuCategoryPage.tsx','utf8');
+  assert.match(source,/const directSkus = data\?\.directSkus \|\| \[\]/);
+  assert.doesNotMatch(source,/useDirectSkus/);
+  assert.match(source,/filteredDirectSkus\.forEach\(sku => \{[\s\S]*?items\.push\(\{ kind: 'directSku', sku \}\)/);
+});
+
+test('category APIs and product filters prefer the audited map over legacy conservative assignments',()=>{
+ const server=readFileSync('server/catalogNavigationApi.ts','utf8');
+ const products=readFileSync('src/pages/ProductsPage.tsx','utf8');
+ assert.match(server,/import \{[^}]*getFamilyMenuAssignment[^}]*\} from '..\/src\/services\/catalogTaxonomyResolver'/);
+ assert.ok(server.includes("a.leaf_name as \"assignedLeaf\",a.method"));
+ assert.ok(server.includes("getFamilyMenuAssignment(row.code||row.familyCode)"));
+ assert.ok(server.includes("['admin_verified','excel_source_verified','engineering_audited','taxonomy_gap'].includes(assignmentMethod)"));
+ assert.ok(products.includes("['admin_verified','excel_source_verified','engineering_audited','taxonomy_gap'].includes(String(liveAssignment?.method || ''))"));
+});
+
+
+test('the 90-type Excel audit matrix reconciles all source family and SKU totals',()=>{
+ const report=readFileSync('docs/catalog-technical-type-audit-2026-11-14.md','utf8');
+ const section=report.split('## ماتریس کامل ۹۰ نوع فنی')[1]?.split('## تفسیر و تصمیم‌های ایمنی')[0]||'';
+ const rows=section.split(/\r?\n/).filter(line=>line.trim().startsWith('|')&&!line.includes('---'));
+ const data=rows.slice(1).map(line=>line.split('|').slice(1,-1).map(cell=>cell.trim()));
+ const sum=(column:number)=>data.reduce((total,row)=>total+Number(row[column]||0),0);
+ assert.equal(data.length,90);
+ assert.equal(new Set(data.map(row=>row[2])).size,90);
+ assert.equal(sum(3),1383);
+ assert.equal(sum(4),10435);
+ assert.equal(sum(5),1286);
+ assert.equal(sum(6),8872);
+ assert.equal(sum(7),97);
+ assert.equal(sum(8),1563);
+ assert.equal(reviewCodes.length,97);
+ assert.equal(new Set(reviewCodes).size,97);
+ assert.equal(Object.keys(CATALOG_FAMILY_MENU_ASSIGNMENTS).length,1286);
+ assert.ok(Object.keys(CATALOG_FAMILY_MENU_ASSIGNMENTS).every(code=>code.startsWith('FAM-')));
+ assert.ok(haulingReviewCodes.every(code=>reviewCodes.includes(code)&&!(code in CATALOG_FAMILY_MENU_ASSIGNMENTS)));
+ assert.equal(Object.keys(CATALOG_FAMILY_MENU_ASSIGNMENTS).length+reviewCodes.length,1383);
+});
+
+
+test('familyless industrial belt SKUs are exposed individually without synthetic families and PVC units restore from source backup',()=>{
+ const migration=readFileSync('ops/sql/20261116_belt_orphan_direct_skus_and_restore_pvc_units.sql','utf8');
+ const rollback=readFileSync('ops/sql/20261116_belt_orphan_direct_skus_and_restore_pvc_units_rollback.sql','utf8');
+ const expected=['10077','10265','10695','32929','34483','34854','38910','41630','58288','58304'];
+ for(const code of expected) assert.ok(migration.includes(code),`missing standalone SKU ${code}`);
+ assert.ok(migration.includes('INSERT INTO public.catalog_direct_skus'));
+ assert.ok(migration.includes('source_family_code'));
+ assert.ok(migration.includes("'UNRESOLVED','نیازمند تعیین تکلیف'"));
+ assert.ok(migration.includes('backup_20261116_catalog_variants'));
+ assert.ok(migration.includes('catalog_variants_unit_restore_backup_20261116'));
+ assert.ok(migration.includes('<> 10'));
+ assert.ok(migration.includes('<> 14'));
+ assert.match(rollback,/catalog_orphan_belt_direct_backup_20261116/);
+ assert.match(rollback,/catalog_variants_unit_restore_backup_20261116/);
+ assert.doesNotMatch(migration,/INSERT\s+INTO\s+public\.catalog_families/i);
+ assert.doesNotMatch(migration,/UPDATE\s+public\.catalog_variants\s+v\s+SET\s+family_code/i);
 });
 
 test('reference direct SKUs are sourced from POPD and cannot duplicate a family variant',()=>{
