@@ -459,7 +459,7 @@ export function applyOwnerCatalogCorrections(engineered, e869, corrections = OWN
           item => String(item.code || '').trim() !== code,
         );
         movedSkus += 1;
-      } else {
+      } else if (requested.ownerCreated === true) {
         variant = {
           code,
           name,
@@ -477,6 +477,8 @@ export function applyOwnerCatalogCorrections(engineered, e869, corrections = OWN
           technicalSpecs: [],
         };
         addedSkus += 1;
+      } else {
+        throw new Error('OWNER_CATALOG_SKU_NOT_FOUND_' + code);
       }
 
       variant.code = code;
@@ -575,10 +577,16 @@ export function applyOwnerCatalogCorrections(engineered, e869, corrections = OWN
       }
     }
 
+    const familyImageNumber = group.imageScope === 'family' ? Number(group.imageNumber) : 0;
+    if (group.imageScope === 'family' && (!Number.isInteger(familyImageNumber) || familyImageNumber < 1 || familyImageNumber > 869)) {
+      throw new Error('OWNER_CATALOG_FAMILY_IMAGE_NUMBER_INVALID_' + familyCode);
+    }
     const primaryVariant = targetVariants.find(variant =>
       String(variant.code) === String(group.primaryVariantCode || ''),
     ) || targetVariants.find(variant => Array.isArray(variant.images) && variant.images.length) || targetVariants[0];
-    const primaryImage = primaryVariant?.images?.[0] || '';
+    const primaryImage = familyImageNumber
+      ? '/storage/products/catalog/e(' + familyImageNumber + ').png'
+      : primaryVariant?.images?.[0] || '';
     const targetProduct = {
       ...structuredClone(templateProduct),
       code: familyCode,
@@ -594,9 +602,18 @@ export function applyOwnerCatalogCorrections(engineered, e869, corrections = OWN
       tags: [...new Set([familyName, group.subcategory || templateProduct.subcategory].filter(Boolean))],
       images: primaryImage ? [primaryImage] : [],
       image: primaryImage || '',
-      imageScope: primaryImage ? 'sku-verified' : undefined,
+      imageScope: familyImageNumber ? 'family-example' : primaryImage ? 'sku-verified' : undefined,
       hasCatalogueImage: Boolean(primaryImage),
-      galleryImages: [],
+      galleryImages: familyImageNumber ? [{
+        id: 'owner-family-' + familyCode + '-e' + familyImageNumber,
+        url: primaryImage,
+        fileName: 'e(' + familyImageNumber + ').png',
+        scope: 'family',
+        identityVerified: true,
+        title: familyName + ' — تصویر مرجع خانواده',
+        order: 0,
+        familyCode,
+      }] : [],
       legacyFamilyCodes: [],
       resolvedAssignment: {
         ...templateAssignment,
@@ -606,6 +623,44 @@ export function applyOwnerCatalogCorrections(engineered, e869, corrections = OWN
         method: 'owner-confirmed-catalog-correction',
       },
     };
+    if (familyImageNumber) {
+      const familyImageAssignment = assignmentForImage(familyImageNumber);
+      if (!familyImageAssignment) throw new Error('OWNER_CATALOG_IMAGE_NOT_FOUND_E' + familyImageNumber);
+      const previousOwner = String(familyImageAssignment.skuCode || '');
+      if (previousOwner) {
+        const movedVariant = targetVariants.find(variant => String(variant.code) === previousOwner);
+        if (movedVariant) {
+          movedVariant.images = (movedVariant.images || []).filter(url => String(url) !== String(familyImageAssignment.url));
+        } else {
+          const oldOwner = findVariant(previousOwner);
+          if (oldOwner) {
+            oldOwner.variant.images = (oldOwner.variant.images || []).filter(url => String(url) !== String(familyImageAssignment.url));
+            oldOwner.product.galleryImages = (oldOwner.product.galleryImages || []).filter(image =>
+              String(image.url) !== String(familyImageAssignment.url)
+            );
+          }
+        }
+      }
+      clearE869Assignment(familyImageAssignment, 'family-image-owner-corrected');
+      Object.assign(familyImageAssignment, {
+        targetKind: 'family',
+        skuCode: null,
+        skuName: null,
+        familyCode,
+        familyName,
+        categorySlug,
+        scope: 'family',
+        identityVerified: true,
+        score: 1,
+        matchReasons: ['owner-confirmed-family-image'],
+        partClass: String(group.partClass || 'owner_confirmed_industrial_component'),
+        titleFa: familyName + ' — تصویر مرجع خانواده',
+        titleEn: String(group.nameEn || familyName),
+        noteFa: 'تصویر مرجع خانواده طبق تأیید مالک در 2026-11-29.',
+        googleRef: 'Owner-confirmed family image ' + familyImageNumber,
+      });
+      linkedImages += 1;
+    }
     engineered.products.push(targetProduct);
     createdFamilyCodes.push(familyCode);
   }
