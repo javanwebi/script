@@ -459,6 +459,7 @@ test('deployment imports the pinned archive into the active DB before starting t
   assert.doesNotMatch(syncBlock, /--env-file "\$ENV_FILE"/);
   assert.doesNotMatch(syncBlock, /MOUNTS/);
   assert.match(deploy, /20261128140000_guest_quote_warehouse_workflow\.sql/);
+  assert.match(deploy, /20261129140000_catalog_variant_public_codes\.sql/);
   assert.match(deploy, /GUEST_QUOTE_WAREHOUSE_SCHEMA_READY/);
   const server = readFileSync('server.ts', 'utf8');
   assert.match(server, /registerGuestQuoteWarehouseApi\(app\)/);
