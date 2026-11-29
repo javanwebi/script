@@ -37,7 +37,7 @@ test('numeric code search resolves 10042 to its exact SKU record', () => {
   const [result] = searchProductVariantsBySkuCode([family], '10042');
   assert.equal(result.code, '10042');
   assert.equal(result.name, 'کفی کامل یاتاقان');
-  assert.equal(result.variantSize, '10×16');
+  assert.equal(result.variantSize, '10×16 · تلاویز');
   assert.deepEqual(result.images, ['/storage/products/catalog/e(236).png']);
   assert.equal(result.imageScope, 'family-example');
   assert.equal(result.hasCatalogueImage, true);
@@ -71,7 +71,7 @@ test('numeric partial-code search resolves 40078 while clearly marking the share
   assert.deepEqual(result.images, ['/storage/products/catalog/e(236).png']);
   assert.equal(result.imageScope, 'family-example');
   assert.equal(result.galleryImages?.[0]?.scope, 'family');
-  assert.equal(result.variantSize, '10×10');
+  assert.equal(result.variantSize, '10×10 · تلاویز');
 });
 
 test('family-name searches are left to normal product search rather than numeric SKU lookup', () => {
@@ -138,4 +138,32 @@ test('owner accounting code 314/1 resolves to internal SKU 32590', () => {
   assert.equal(result.code, '32590');
   assert.equal(result.accountingCode, '314/1');
   assert.equal(result.name, 'لاستیک اینگوپ 3 پره');
+});
+
+
+test('pillow block dimensions remain distinct SKUs with the exact owner names and model labels', () => {
+  const [twelve] = searchProductVariantsBySkuCode([family], '37180');
+  const [ten] = searchProductVariantsBySkuCode([family], '40078');
+  assert.equal(twelve.name, 'کفی کامل یاتاقان');
+  assert.equal(twelve.variantSize, '12×12 · تلویز');
+  assert.equal(ten.name, 'کفی کامل یاتاقان');
+  assert.equal(ten.variantSize, '10×10 · تلاویز');
+});
+
+const underBeltGuideFamily = {
+  code: 'PFAM-OWNER-IMAGE-276-UNDER-BELT-GUIDE-C',
+  name: 'ریل راهنما زیر تسمه c',
+  variants: [
+    { code: '33005', accountingCode: '33005', name: 'ریل راهنما زیر تسمه c', size: 'عمق زیر تسمه زیاد · ضخامت 1.5 میلی‌متر', active: true },
+    { code: '10812', accountingCode: '10812', name: 'ریل راهنما زیر تسمه c', size: 'عمق زیر تسمه کم · ضخامت 1.5 میلی‌متر', active: true },
+  ],
+} as unknown as Product;
+
+test('under-belt guide C variants keep the exact family name and their separate depth specifications', () => {
+  const [deep] = searchProductVariantsBySkuCode([underBeltGuideFamily], '33005');
+  const [shallow] = searchProductVariantsBySkuCode([underBeltGuideFamily], '10812');
+  assert.equal(deep.name, 'ریل راهنما زیر تسمه c');
+  assert.equal(deep.variantSize, 'عمق زیر تسمه زیاد · ضخامت 1.5 میلی‌متر');
+  assert.equal(shallow.name, 'ریل راهنما زیر تسمه c');
+  assert.equal(shallow.variantSize, 'عمق زیر تسمه کم · ضخامت 1.5 میلی‌متر');
 });
