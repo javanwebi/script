@@ -27,7 +27,7 @@ const family = {
     identityVerified: true,
   }],
   variants: [
-    { code: '10042', accountingCode: '10042', vitrinCode: '1056', size: '10*16', name: 'کفی کامل یاتاقان — 10×16', images: [], active: true },
+    { code: '10042', accountingCode: '10042', vitrinCode: '1056', vitrinCodeAliases: ['1056/1'], size: '10*16', name: 'کفی کامل یاتاقان — 10×16', images: [], active: true },
     { code: '37180', size: '12*12', name: 'کفی کامل یاتاقان — 12×12', images: [], active: true },
     { code: '40078', size: '10*10', name: 'کفی کامل یاتاقان — 10×10', images: [], active: true },
   ],
@@ -46,6 +46,11 @@ test('storefront code 1056 resolves to the owning accounting SKU 10042', () => {
   const [result] = searchProductVariantsBySkuCode([family], '1056');
   assert.equal(result.code, '10042');
   assert.equal(result.name, 'کفی کامل یاتاقان — 10×16');
+});
+
+test('storefront code 1056/1 also resolves to the owning SKU 10042', () => {
+  const [result] = searchProductVariantsBySkuCode([family], '1056/1');
+  assert.equal(result.code, '10042');
 });
 
 test('numeric code search normalizes Persian digits and resolves the exact 37180 SKU', () => {
