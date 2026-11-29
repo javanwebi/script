@@ -58,6 +58,8 @@ export interface Product {
   accountingCode?: string;
   vitrinCode?: string;
   vitrinCodeAliases?: string[];
+  /** Selected SKU size carried into cart, quote and order summaries. */
+  variantSize?: string;
   name: string;               // نام فارسی خانواده محصول
   nameEn?: string;            // نام لاتین
   brand: string;              // SWR, FORZA, Megadyne, Optibelt, etc.
