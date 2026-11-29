@@ -4286,6 +4286,13 @@ function canonicalizeCatalogSearchMatch(candidate: any, catalogItems: CatalogIte
     forzaCode: item.forzaCode || undefined,
     cataloguePage: item.page,
     image: item.image || undefined,
+    imageScope:item.imageScope,
+    familyCode:item.familyCode,
+    size:item.size || '',
+    model:item.model || '',
+    variantSize:[item.size,item.model].filter(Boolean).join(' · '),
+    accountingCode:item.accountingCode || '',
+    vitrinCode:item.vitrinCode || '',
   };
 }
 
