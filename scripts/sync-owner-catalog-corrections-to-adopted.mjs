@@ -223,9 +223,9 @@ export async function syncOwnerCatalogCorrectionsToAdopted() {
         [selection.skuCodes, selection.imageUrls],
       );
       const targetSet = new Set(selection.familyCodes);
-      const sourceFamilyCodes = [...new Set(sourceRows.rows
+      const sourceFamilyCodeSet = new Set(sourceRows.rows
         .map(row => String(row.family_code || '').trim())
-        .filter(code => code && !targetSet.has(code)))];
+        .filter(code => code && !targetSet.has(code)));
 
       await saveAdoptedProducts(client, productsToPersist);
 
@@ -237,10 +237,12 @@ export async function syncOwnerCatalogCorrectionsToAdopted() {
         ['OWNER-323-ALUMINUM', 'ریل آلومینیوم زیر تسمه B'],
       ]);
       const legacyRows = await client.query(
-        'select code, name from public.catalog_variants where active = true and code = any($1::text[])',
+        'select code, name, family_code from public.catalog_variants where active = true and code = any($1::text[])',
         [[...legacyNames.keys()]],
       );
       for (const row of legacyRows.rows) {
+        const legacyFamilyCode = String(row.family_code || '').trim();
+        if (legacyFamilyCode && !targetSet.has(legacyFamilyCode)) sourceFamilyCodeSet.add(legacyFamilyCode);
         if (String(row.name || '').trim() !== legacyNames.get(String(row.code))) {
           throw new Error('OWNER_CATALOG_LEGACY_SKU_KEY_COLLISION_' + row.code);
         }
@@ -249,6 +251,8 @@ export async function syncOwnerCatalogCorrectionsToAdopted() {
           [row.code],
         );
       }
+
+      const sourceFamilyCodes = [...sourceFamilyCodeSet];
 
       // A prior partial attempt must not leave extra active variants in one of
       // these owner-confirmed families.
