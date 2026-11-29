@@ -551,7 +551,8 @@ for MIGRATION in \
   "$STAGE/supabase/adopted/migrations/20261109010000_customer_360_local_vault.sql" \
   "$STAGE/supabase/adopted/migrations/20261110010000_custom_part_requests.sql" \
   "$STAGE/supabase/adopted/migrations/20261116010000_catalog_identity_specs_compat.sql" \
-  "$STAGE/supabase/adopted/migrations/20261128140000_guest_quote_warehouse_workflow.sql"; do
+  "$STAGE/supabase/adopted/migrations/20261128140000_guest_quote_warehouse_workflow.sql" \
+  "$STAGE/supabase/adopted/migrations/20261129140000_catalog_variant_public_codes.sql"; do
   test -s "$MIGRATION" || { echo "REQUIRED_MIGRATION_MISSING=$MIGRATION"; exit 1; }
   docker exec -i "$OLD" node --import tsx --input-type=module -e '
     import {readFileSync} from "node:fs";
