@@ -1199,6 +1199,17 @@ export const ExcelMenuCategoryPage: React.FC = () => {
             code === queryCode || (queryCode.length >= 4 && code.includes(queryCode)),
           );
         });
+        if (!matchingVariants.length) {
+          const familyCode = normalizeSkuCodeForSearch(family.code);
+          if (familyCode === queryCode) {
+            const familyKey = String(family.code || '').trim().toLowerCase();
+            if (familyKey && !seenCodes.has(familyKey)) {
+              seenCodes.add(familyKey);
+              items.push({ kind: 'family', family });
+            }
+          }
+          return;
+        }
         matchingVariants.forEach(variant => {
           const key = String(variant.code || '').trim().toLowerCase();
           if (!key || seenCodes.has(key) || !product) return;
