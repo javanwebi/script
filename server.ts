@@ -4206,7 +4206,7 @@ app.post('/api/ai/part-catalog-search', async (req, res) => {
   }
 
   try {
-    if (!Array.isArray(CATALOG_ITEMS) || CATALOG_ITEMS.length === 0) {
+    if (!Array.isArray(VISION_CATALOG_ITEMS) || VISION_CATALOG_ITEMS.length === 0) {
       return res.status(503).json({
         success: false,
         error: { type: 'catalog_unavailable', message: 'کاتالوگ واقعی روی سرور بارگذاری نشده است.' },
@@ -4225,10 +4225,10 @@ app.post('/api/ai/part-catalog-search', async (req, res) => {
     }
 
     const uploaded = await resolveCustomerImageBufferAndInfo(imageUrl, req);
-    const results = await searchCatalogProducts(uploaded.buffer, recognition, prompt);
+    const results = await searchCatalogProducts(uploaded.buffer, recognition, prompt,VISION_CATALOG_ITEMS);
     return res.json({
       success: true,
-      catalogItemCount: CATALOG_ITEMS.length,
+      catalogItemCount: VISION_CATALOG_ITEMS.length,
       visualIndexReady,
       ...results,
     });
@@ -4241,8 +4241,8 @@ app.post('/api/ai/part-catalog-search', async (req, res) => {
   }
 });
 
-function canonicalizeCatalogSearchMatch(candidate: any): any | null {
-  const item = catalogItemByCodeRef(String(candidate?.code || ''));
+function canonicalizeCatalogSearchMatch(candidate: any, catalogItems: CatalogItem[] = CATALOG_ITEMS): any | null {
+  const item = catalogItemByCodeRef(String(candidate?.code || ''),catalogItems);
   if (!item) return null;
 
   // Product identity and technical specs always come from the server catalog,
@@ -4260,12 +4260,12 @@ function canonicalizeCatalogSearchMatch(candidate: any): any | null {
   };
 }
 
-function canonicalizeCatalogMatchList(values: unknown): any[] {
+function canonicalizeCatalogMatchList(values: unknown, catalogItems: CatalogItem[] = CATALOG_ITEMS): any[] {
   if (!Array.isArray(values)) return [];
   const seen = new Set<string>();
   const out: any[] = [];
   for (const value of values) {
-    const canonical = canonicalizeCatalogSearchMatch(value);
+    const canonical = canonicalizeCatalogSearchMatch(value,catalogItems);
     if (!canonical) continue;
     const key = String(canonical.code).toLowerCase();
     if (seen.has(key)) continue;
