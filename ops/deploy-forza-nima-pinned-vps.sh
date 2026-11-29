@@ -173,8 +173,10 @@ for i in $(seq 1 70); do
 done
 test "$READY" = 1 || fail "promoted_voice_unhealthy"
 test "$(docker inspect "$LIVE" --format '{{.State.OOMKilled}}')" = false || fail "promoted_voice_oom"
-docker exec "$SITE" node -e '
-fetch("http://127.0.0.1:3000/api/ai/forza-voice-info",{signal:AbortSignal.timeout(8000)})
+docker exec "$SITE" node --import tsx --input-type=module -e '
+const gate=await import("./server/siteAccessGate.ts").catch(e=>{if(e.code==="ERR_MODULE_NOT_FOUND")return {};throw e});
+const proof=gate.createSiteAccessDeploymentProbe?.();
+fetch("http://127.0.0.1:3000/api/ai/forza-voice-info",{headers:proof?{"x-sanat-deploy-probe":proof}:{},signal:AbortSignal.timeout(8000)})
 .then(async r=>{const j=await r.json();process.exit(r.ok&&j.voice==="piper-nima-gyro-medium"&&j.incrementalSpeech===true?0:1)})
 .catch(()=>process.exit(1))' || fail "site_and_private_voice_contract_mismatch"
 
