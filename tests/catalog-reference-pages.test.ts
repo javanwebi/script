@@ -81,6 +81,7 @@ test('POPD e869 SKU images are attached by exact SKU code while family artwork s
   assert.match(api, /const displayImages = isBeltFamily/);
   assert.match(api, /product\.images = displayImages/);
   assert.match(api, /product\.image = displayImages\[0\] \|\| ''/);
+  assert.match(api, /product\.galleryImages = isBeltFamily \? matchedGallery : \[\]/);
   const card = read('src/components/product/ProductCard.tsx');
   assert.match(card, /isPopdCatalogProduct/);
   assert.match(card, /!rawPrimaryImage && !beltFamilyMedia\?\.primaryThumbnail/);
