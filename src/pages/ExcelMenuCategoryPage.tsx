@@ -1181,9 +1181,9 @@ export const ExcelMenuCategoryPage: React.FC = () => {
     const items: CollectionItem[] = [];
     const seenCodes = new Set<string>();
     const queryCode = normalizeSkuCodeForSearch(search);
-    const looksLikeDimension = /^\\s*\\d+(?:\\s*[x×*]\\s*|\\s*[-–]\\s*)\\d+\\s*(?:mm)?$/i.test(search.trim());
-    const isSkuCodeQuery = queryCode.length >= 3 && /\\d/.test(queryCode) &&
-      !looksLikeDimension && !/\\s/.test(search.trim());
+    const looksLikeDimension = /^\s*\d+(?:\s*[x×*]\s*|\s*[-–]\s*)\d+\s*(?:mm)?$/i.test(search.trim());
+    const isSkuCodeQuery = queryCode.length >= 3 && /\d/.test(queryCode) &&
+      !looksLikeDimension && !/\s/.test(search.trim());
 
     filteredFamilies.forEach(family => {
       const product = products.get(family.code);
