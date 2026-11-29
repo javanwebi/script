@@ -4887,8 +4887,9 @@ app.post('/api/ai/analyze-part', async (req, res) => {
 
   refreshRecognitionCatalog();
   const sendJson=res.json.bind(res);
+  const responseCatalog=req.body?.imageUrl || req.body?.imageBase64 ? VISION_CATALOG_ITEMS : CATALOG_ITEMS;
   res.json=((body:any)=>sendJson(body?.summary && Array.isArray(body.matchedProducts) && body.recognitionPolicy !== 'inventory-v1'
-    ? publicCatalog(finalizeRecognition(body,CATALOG_ITEMS as ReturnType<typeof recognitionCatalog>,res.locals.recognitionEvidence || {},!!body.isAiGenerated))
+    ? publicCatalog(finalizeRecognition(body,responseCatalog as ReturnType<typeof recognitionCatalog>,res.locals.recognitionEvidence || {},!!body.isAiGenerated))
     : body)) as typeof res.json;
   const reqStage: 'quick' | 'refined' = req.body?.stage === 'quick' ? 'quick' : 'refined';
 
@@ -5135,10 +5136,12 @@ ${stageInstruction}
 
     res.locals.recognitionEvidence=parsedResult;
     // Match against real inventory records.
+    const consultationCatalogItems=normalizedImage ? VISION_CATALOG_ITEMS : CATALOG_ITEMS;
     const catalogSearch = await searchCatalogProducts(
       normalizedImage ? normalizedImage.buffer : Buffer.alloc(0),
       parsedResult,
-      promptText
+      promptText,
+      consultationCatalogItems
     );
 
     let exactMatches = catalogSearch.matchedProducts || [];
@@ -5166,8 +5169,8 @@ ${stageInstruction}
             createVisionImagePublisher(IMAGE_AI_DIR,visionImagePublicOrigin(req))
           );
 
-          const vMatched = canonicalizeCatalogMatchList(verifiedResult.matched || []);
-          const vSimilar = canonicalizeCatalogMatchList(verifiedResult.similar || [])
+          const vMatched = canonicalizeCatalogMatchList(verifiedResult.matched || [],consultationCatalogItems);
+          const vSimilar = canonicalizeCatalogMatchList(verifiedResult.similar || [],consultationCatalogItems)
             .filter((candidate) => !vMatched.some((exact) => exact.code === candidate.code));
 
           if (vMatched.length > 0 || vSimilar.length > 0) {
@@ -5257,7 +5260,7 @@ ${stageInstruction}
     try {
       const catchImage = await normalizeImageInput(req.body?.imageBase64, req.body?.mimeType);
       if (catchImage) {
-        catchVisualRes = await getVisualCandidateResult(catchImage.buffer, undefined, false);
+        catchVisualRes = await getVisualCandidateResult(catchImage.buffer, undefined, false,14,VISION_CATALOG_ITEMS);
       }
     } catch {
       // ignore
@@ -5313,7 +5316,7 @@ ${stageInstruction}
         ? 'تحلیل کامل هوش مصنوعی موقتاً در دسترس نبود؛ تطابق تصویری دقیق (عین عکس کاتالوگ) انجام شد.'
         : similarFallback.length > 0
         ? 'تحلیل کامل هوش مصنوعی موقتاً در دسترس نبود؛ شبیه‌ترین کالاهای کاتالوگ از نظر ظاهری (موتور تطبیق تصویری آفلاین) نمایش داده شد.'
-        : 'تحلیل کامل هوش مصنوعی موقتاً در دسترس نبود و موتور تطبیق تصویری آفلاین هیچ انطباق قطعی با کاتالوگ پیدا نکرد.',
+        : 'تحلیل کامل هوش مصنوعی موقتاً در دسترس نبود و تصویر با مجموعه محدود عکس‌های مهندسی‌تأییدشده تطبیق پیدا نکرد.',
       summary: {
         detectedPartType: catchExact ? mergedFallback[0].name : 'قطعه تخصصی صنعتی خطوط تولید',
         detectedProfile: catchExact
@@ -5332,12 +5335,12 @@ ${stageInstruction}
           status: catchExact ? 'confirmed_in_catalog' : 'custom_order_available',
           statusFarsiTitle: catchExact
             ? 'تأیید شد: انطباق مستقیم با عکس کالای کاتالوگ (همونه)'
-            : 'عین این قطعه در کاتالوگ فعلی موجود نیست — می‌توانیم برایتان بسازیم',
+            : 'در تصاویر تأییدشده فعلی تطبیق پیدا نشد',
           statusFarsiMessage: catchExact
             ? 'تصویر ارسالی عیناً با عکس ثبت‌شده این کالا در کاتالوگ اطلس مطابقت دارد.'
             : similarFallback.length > 0
-            ? 'عینِ همین قطعه به‌صورت قطعی تأیید نشد؛ اما شبیه‌ترین کالاهای کاتالوگ از نظر ظاهری در بخش مشابه‌ها قابل سفارش هستند. اگر عین همین قطعه را می‌خواهید، کارگاه تخصصی صنعت پیش توانایی ساخت یا تأمین سفارشی آن را دارد.'
-            : 'هیچ انطباق قطعی با کالاهای کاتالوگ یافت نشد؛ کارگاه تخصصی صنعت پیش توانایی ساخت یا تأمین سفارشی همین قطعه را دارد.',
+            ? 'این موارد فقط از میان تصاویر مهندسی‌تأییدشده فعلی انتخاب شده‌اند؛ تطبیق دقیق هنوز تأیید نشده است.'
+            : 'فعلاً فقط تصاویر تأییدشده کفی کامل یاتاقان و ریل راهنما زیر تسمه c بررسی می‌شوند؛ سایر تصاویر تا تکمیل اطلاعات مهندسی غیرفعال‌اند.',
         },
       },
       matchedProducts: mergedFallback,
