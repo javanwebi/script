@@ -3,7 +3,7 @@
  * Project owner-confirmed product-family/SKU corrections into the adopted
  * storefront catalogue. The immutable POPD archive remains the source of truth;
  * this step mirrors only the 14 corrected families into catalog_families,
- * catalog_variants and catalog_gallery_images without touching commercial data.
+ * catalog_variants and catalog_gallery_images while preserving prices, stock and reservations.
  */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -110,10 +110,6 @@ export function selectOwnerCorrectionProducts(products, corrections = OWNER_CATA
             String(actual[key] || '') !== String(expected[key] || '')) {
           throw new Error('OWNER_CATALOG_SKU_FIELD_MISMATCH_' + expected.code + '_' + key);
         }
-      }
-      if (expected.inquiryOnly !== undefined &&
-          (actual.inquiryOnly === true) !== (expected.inquiryOnly === true)) {
-        throw new Error('OWNER_CATALOG_SKU_INQUIRY_ONLY_MISMATCH_' + expected.code);
       }
       for (const spec of expected.technicalSpecs || []) {
         const actualSpec = (actual.technicalSpecs || []).find(item => item.key === spec.key);
@@ -234,6 +230,17 @@ export async function syncOwnerCatalogCorrectionsToAdopted() {
         'update public.catalog_families set is_active = true, is_deleted = false where code = any($1::text[])',
         [selection.familyCodes],
       );
+      const inquiryOnlyCodes = OWNER_CATALOG_CORRECTIONS
+        .flatMap(group => group.variants || [])
+        .filter(variant => variant.inquiryOnly === true)
+        .map(variant => String(variant.code));
+      if (inquiryOnlyCodes.length) {
+        // Owner-declared made-to-order SKUs remain quote-only; prices and stock are preserved.
+        await client.query(
+          'update public.variant_commercial_specs set inquiry_only = true where variant_code = any($1::text[])',
+          [inquiryOnlyCodes],
+        );
+      }
 
       // Retire obsolete pseudo-SKU keys from the earlier draft. These are now
       // public accounting codes on the canonical internal SKU rows.
@@ -308,9 +315,10 @@ export async function syncOwnerCatalogCorrectionsToAdopted() {
       const verified = await client.query(
         'select f.code as family_code, f.name as family_name, f.is_active, ' +
         'v.code as sku_code, v.name as sku_name, v.accounting_code, v.vitrin_code, ' +
-        'v.size, v.model, v.technical_specs, v.active ' +
+        'v.size, v.model, v.technical_specs, v.active, c.inquiry_only ' +
         'from public.catalog_families f left join public.catalog_variants v ' +
         'on v.family_code = f.code and v.active = true ' +
+        'left join public.variant_commercial_specs c on c.variant_code = v.code ' +
         'where f.code = any($1::text[]) order by f.code, v.code',
         [selection.familyCodes],
       );
@@ -338,6 +346,9 @@ export async function syncOwnerCatalogCorrectionsToAdopted() {
           }
           if (expected.size !== undefined && String(actual.size || '') !== String(expected.size || '')) {
             throw new Error('OWNER_CATALOG_ADOPTED_SIZE_VERIFY_FAILED_' + expected.code);
+          }
+          if (expected.inquiryOnly === true && actual.inquiry_only !== true) {
+            throw new Error('OWNER_CATALOG_ADOPTED_INQUIRY_ONLY_VERIFY_FAILED_' + expected.code);
           }
         }
       }
