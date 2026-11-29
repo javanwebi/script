@@ -584,11 +584,11 @@ const hasCatalogImage = (product?: Product, isBeltItem = false) => {
     });
     return Boolean(beltMedia?.primaryThumbnail);
   }
-  return Boolean(exactSkuPreviewImage(product));
+  return Boolean(verifiedFamilyPreviewImage(product));
 };
 
 const productPreviewImage = (product?: Product, isBeltItem = false) =>
-  isBeltItem ? verifiedFamilyPreviewImage(product) || exactSkuPreviewImage(product) : exactSkuPreviewImage(product);
+  isBeltItem ? verifiedFamilyPreviewImage(product) : verifiedFamilyPreviewImage(product);
 
 const normalizeSpecValue = (value: string) =>
   normalizeSearch(value).replace(/[×*]/g, 'x').replace(/\s+/g, '').replace(/,/g, '.');
