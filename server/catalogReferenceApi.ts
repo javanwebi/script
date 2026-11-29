@@ -252,6 +252,7 @@ async function loadSnapshot(): Promise<Snapshot> {
     Number(e869Payload?.uniqueSkusLinked) !== e869ImageBySku.size ||
     Number(e869Payload?.variantSkusLinked) !== e869ImageBySku.size ||
     Number(e869Payload?.familyImagesLinked) !== e869FamilyImageByUrl.size ||
+    unassignedE869ImageCount !== 1 ||
     Number(e869Payload?.unassignedImages) !== unassignedE869ImageCount ||
     e869Assignments.length !== 869 ||
     e869ImageUrls.size !== 869 ||
