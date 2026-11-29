@@ -457,10 +457,6 @@ export const ProductDetailPage: React.FC = () => {
   };
 
   const handleAddToCart = () => {
-    if (isSelectedInquiryOnly) {
-      void handleGuestQuoteRequest();
-      return;
-    }
     const exactSkuImage = galleryImages.find(
       (image) =>
         image.scope === 'variant' &&
@@ -929,10 +925,9 @@ export const ProductDetailPage: React.FC = () => {
               </div>
 
               <div className="space-y-2.5">
-                {!isSelectedInquiryOnly && (
-                  <button
-                    type="button"
-                    data-testid="belt-add-to-cart"
+                <button
+                  type="button"
+                  data-testid="belt-add-to-cart"
                   onClick={handleAddToCart}
                   className={`w-full h-12 sm:h-11 rounded-xl px-4 text-sm font-bold flex items-center justify-center gap-2 transition-colors active:scale-[0.99] cursor-pointer ${
                     added
@@ -941,9 +936,8 @@ export const ProductDetailPage: React.FC = () => {
                   }`}
                 >
                   {added ? <Check className="w-4 h-4 shrink-0" /> : <ShoppingCart className="w-4 h-4 shrink-0" />}
-                    <span>{added ? 'به سبد خرید اضافه شد' : 'افزودن به سبد خرید'}</span>
-                  </button>
-                )}
+                  <span>{added ? 'به سبد خرید اضافه شد' : 'افزودن به سبد خرید'}</span>
+                </button>
 
                 <button
                   type="button"
@@ -1243,25 +1237,16 @@ export const ProductDetailPage: React.FC = () => {
 
           <button
             type="button"
-            data-testid={isSelectedInquiryOnly ? 'belt-mobile-sticky-quote' : 'belt-mobile-sticky-add'}
-            disabled={quoteBusy}
-            onClick={() => isSelectedInquiryOnly ? void handleGuestQuoteRequest() : handleAddToCart()}
-            className={`h-11 px-4 rounded-xl text-xs font-bold shrink-0 inline-flex items-center justify-center gap-2 transition-colors active:scale-[0.98] cursor-pointer disabled:opacity-50 ${
+            data-testid="belt-mobile-sticky-add"
+            onClick={handleAddToCart}
+            className={`h-11 px-5 rounded-xl text-xs font-bold shrink-0 inline-flex items-center justify-center gap-2 transition-colors active:scale-[0.98] cursor-pointer ${
               added
                 ? 'bg-emerald-600 text-white'
                 : 'bg-[#E06518] active:bg-[#c85612] text-white shadow-xs'
             }`}
           >
-            {isSelectedInquiryOnly
-              ? <FileSpreadsheet className="w-4 h-4 shrink-0" />
-              : added
-                ? <Check className="w-4 h-4 shrink-0" />
-                : <ShoppingCart className="w-4 h-4 shrink-0" />}
-            <span>
-              {isSelectedInquiryOnly
-                ? quoteBusy ? 'در حال ثبت…' : 'درخواست پیش‌فاکتور'
-                : added ? 'اضافه شد' : 'افزودن به سبد خرید'}
-            </span>
+            {added ? <Check className="w-4 h-4 shrink-0" /> : <ShoppingCart className="w-4 h-4 shrink-0" />}
+            <span>{added ? 'اضافه شد' : 'افزودن به سبد خرید'}</span>
           </button>
         </div>
       </div>
