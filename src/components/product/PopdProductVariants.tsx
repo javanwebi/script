@@ -137,7 +137,7 @@ export const ProductVariants: React.FC<ProductVariantsProps> = ({
           const isSelected = selected === v.code;
           const unitPrice = v.price ?? v.prices?.retail ?? 0;
           const hasPrice = showPrices && v.inquiryOnly !== true && unitPrice > 0;
-          const sizeLabel = v.size || v.model || '—';
+          const sizeLabel = v.size && v.model ? `${v.size} · ${v.model}` : v.size || v.model || '—';
 
           return (
             <button
@@ -273,7 +273,7 @@ export const ProductVariants: React.FC<ProductVariantsProps> = ({
                       dir="ltr"
                       className="inline-block font-mono font-bold text-slate-900"
                     >
-                      {v.size || v.model || '—'}
+                      {v.size && v.model ? `${v.size} · ${v.model}` : v.size || v.model || '—'}
                     </span>
                   </td>
                   <td className="py-3 px-3 min-w-[180px]">
