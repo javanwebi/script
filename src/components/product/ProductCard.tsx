@@ -223,7 +223,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
 
           <div className="excel-card-footer">
             <span className="excel-card-meta-brand" dir="ltr">
-              {displayBrand ? `${displayBrand} · ` : ""}{product.code}
+              {displayBrand ? `${displayBrand} · ` : ""}{product.accountingCode || product.code}{product.vitrinCode ? ` · ${product.vitrinCode}` : ""}
             </span>
             {compareControl}
           </div>
@@ -266,7 +266,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
       <div className="store-product-copy">
         <div className="store-product-meta">
           {displayBrand && <span className="store-product-brand-pill" dir="ltr">{displayBrand}</span>}
-          <span className="store-product-code-tag" dir="ltr">{product.code}</span>
+          <span className="store-product-code-tag" dir="ltr">{product.accountingCode || product.code}</span>
         </div>
 
         <Link to={href} className="store-product-title">
