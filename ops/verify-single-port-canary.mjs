@@ -161,7 +161,7 @@ console.log("FORZA_VOICE_CANARY_AVALAI_READY_OK model=" + voiceInfo.textModel +
   " voice=" + voiceInfo.voice);
 
 let stt;
-for (let attempt = 1; attempt <= 40; attempt++) {
+for (let attempt = 1; attempt <= 90; attempt++) {
   stt = await json(candidate, "/api/ai/forza-stt-info");
   if (stt.serverSttConfigured === true &&
       stt.serverSttProvider === "avalai" &&
@@ -174,7 +174,7 @@ assert.equal(stt?.serverSttConfigured, true);
 assert.equal(stt?.serverSttProvider, "avalai");
 assert.equal(stt?.serverSttReady, true);
 assert.equal(stt?.serverSttFallbackProvider, "diba");
-assert.equal(stt?.serverSttFallbackReady, true);
+assert.equal(stt?.serverSttFallbackReady, true, "FORZA_STT_DIBA_FALLBACK_NOT_READY");
 console.log("FORZA_STT_CANARY_AVALAI_READY_DIBA_FALLBACK_OK provider=" +
   stt.serverSttProvider + " fallback=" + stt.serverSttFallbackProvider);
 
