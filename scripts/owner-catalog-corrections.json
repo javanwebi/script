@@ -14,7 +14,6 @@
           "accountingCode": "33005",
           "size": "عمق زیاد · ضخامت 1.5 میلی‌متر",
           "unit": "شاخه",
-          "imageNumber": 276,
           "technicalSpecs": [
             {
               "key": "ضخامت",
@@ -42,9 +41,11 @@
               "key": "عمق زیر تسمه",
               "value": "کم"
             }
-          ]
+          ],
+          "ownerCreated": true
         }
-      ]
+      ],
+      "imageScope": "family"
     },
     {
       "familyCode": "PFAM-OWNER-IMAGE-283-TEFLON-GUIDE-RAIL",
@@ -59,7 +60,6 @@
           "accountingCode": "32760",
           "vitrinCode": "1023",
           "size": "ضخامت 1 · ارتفاع 12 · عرض 28 · شیار 15 میلی‌متر",
-          "imageNumber": 283,
           "technicalSpecs": [
             {
               "key": "ضخامت",
@@ -129,7 +129,8 @@
             }
           ]
         }
-      ]
+      ],
+      "imageScope": "family"
     },
     {
       "familyCode": "PFAM-OWNER-IMAGE-291-ALUMINUM-GUIDE-RAIL",
@@ -144,7 +145,6 @@
           "accountingCode": "38351",
           "vitrinCode": "1052/34",
           "size": "ارتفاع 46 · عرض 30 میلی‌متر · گاید فنری",
-          "imageNumber": 291,
           "unit": "متر",
           "technicalSpecs": [
             {
@@ -186,7 +186,8 @@
               "key": "عرض",
               "value": "27 میلی‌متر"
             }
-          ]
+          ],
+          "ownerCreated": true
         },
         {
           "code": "32877",
@@ -209,9 +210,11 @@
               "key": "عرض",
               "value": "21 میلی‌متر"
             }
-          ]
+          ],
+          "ownerCreated": true
         }
-      ]
+      ],
+      "imageScope": "family"
     },
     {
       "familyCode": "PFAM-OWNER-IMAGE-318-GROOVED-ALUMINUM-GUIDE",
@@ -239,7 +242,8 @@
             }
           ]
         }
-      ]
+      ],
+      "imageScope": "variant"
     },
     {
       "familyCode": "PFAM-OWNER-IMAGE-323-UNDER-BELT-RAIL-B",
@@ -254,7 +258,6 @@
           "accountingCode": "34411",
           "vitrinCode": "1052/13",
           "size": "جنس آلومینیوم",
-          "imageNumber": 323,
           "technicalSpecs": [
             {
               "key": "جنس",
@@ -283,7 +286,8 @@
             }
           ]
         }
-      ]
+      ],
+      "imageScope": "family"
     },
     {
       "familyCode": "PFAM-OWNER-IMAGE-331-3-LOBE-INGOOP-RUBBER",
@@ -313,7 +317,8 @@
             }
           ]
         }
-      ]
+      ],
+      "imageScope": "variant"
     },
     {
       "familyCode": "PFAM-OWNER-IMAGE-344-ROLLER-HOLDER-BASE",
@@ -344,7 +349,8 @@
             }
           ]
         }
-      ]
+      ],
+      "imageScope": "variant"
     },
     {
       "familyCode": "PFAM-OWNER-IMAGE-351-TILE-COLLECTOR-BASE",
@@ -375,7 +381,8 @@
             }
           ]
         }
-      ]
+      ],
+      "imageScope": "variant"
     },
     {
       "familyCode": "PFAM-OWNER-IMAGE-354-ADJUSTABLE-TABLE-BASE",
@@ -390,7 +397,6 @@
           "accountingCode": "35461",
           "vitrinCode": "1273/20",
           "size": "متحرک · فاصله سوراخ‌ها 100 · ارتفاع 160 · پیچ 20 میلی‌متر",
-          "imageNumber": 354,
           "technicalSpecs": [
             {
               "key": "نوع پایه",
@@ -435,7 +441,8 @@
             }
           ]
         }
-      ]
+      ],
+      "imageScope": "family"
     },
     {
       "familyCode": "PFAM-OWNER-IMAGE-356-KILN-ROTATING-ROLL-CUP",
@@ -459,7 +466,8 @@
             }
           ]
         }
-      ]
+      ],
+      "imageScope": "variant"
     },
     {
       "familyCode": "PFAM-OWNER-IMAGE-385-ALUMINUM-PROFILE-RAIL-END",
@@ -512,7 +520,8 @@
             }
           ]
         }
-      ]
+      ],
+      "imageScope": "variant"
     },
     {
       "familyCode": "PFAM-OWNER-IMAGE-393-METAL-BUMPER",
@@ -557,7 +566,8 @@
             }
           ]
         }
-      ]
+      ],
+      "imageScope": "variant"
     },
     {
       "familyCode": "PFAM-OWNER-IMAGE-414-POLYURETHANE-WHEEL",
@@ -618,7 +628,8 @@
             }
           ]
         }
-      ]
+      ],
+      "imageScope": "variant"
     }
   ]
 }
