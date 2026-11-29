@@ -555,7 +555,7 @@ for (const runtime of [previousPayload, runtimePayload]) {
       ...(family.galleryImages || []).map(image => image.url),
       ...(family.variants || []).flatMap(variant => variant.images || []),
     ];
-    const hasMovedSku = (family.variants || []).some(variant => ownerSkuCodes.has(String(variant.code)));
+    const hasMovedSku = (family.variants || []).some(variant => ownerSkuCodes.has(String(variant.code)) || legacySkuCodes.has(String(variant.code)));
     const hasCorrectedImage = familyImages.some(url => correctedImageUrls.has(String(url)));
     if (hasMovedSku || hasCorrectedImage) affectedSourceFamilyCodes.add(String(family.code));
   }
