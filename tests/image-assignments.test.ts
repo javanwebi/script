@@ -46,7 +46,9 @@ test('filename parsing handles encoded URLs but does not accept legacy product I
 });
 test('recognition examples never populate fabricated technical dimensions',()=>{
  for(const sample of INDUSTRIAL_PRESET_SAMPLES){assert.equal(sample.length,0);assert.equal(sample.width,0);assert.equal(sample.features,'');}
- assert.equal(INDUSTRIAL_PRESET_SAMPLES.find(x=>x.imageUrl.includes('319'))?.title,'ریل صنعتی');
+ assert.equal(INDUSTRIAL_PRESET_SAMPLES.length,2);
+ assert.equal(INDUSTRIAL_PRESET_SAMPLES.find(x=>x.imageUrl.includes('e(236).png'))?.title,'کفی کامل یاتاقان');
+ assert.equal(INDUSTRIAL_PRESET_SAMPLES.find(x=>x.imageUrl.includes('e(276).png'))?.title,'ریل راهنما زیر تسمه c');
 });
 
 test('all unresolved images have detailed visual research without fabricated SKU or standard',()=>{
