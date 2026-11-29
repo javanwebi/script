@@ -127,6 +127,8 @@ test('deployment mirrors owner corrections after archive sync and before the pri
   assert.match(syncSource, /catalog_gallery_images/);
   assert.match(syncSource, /catalog_direct_skus set is_active = false/);
   assert.match(syncSource, /catalog_direct_skus set image_url = null/);
+  assert.match(syncSource, /'where sku_code = any\(\$1::text\[\]\)',\s*\[selection\.skuCodes\]/);
+  assert.doesNotMatch(syncSource, /'where sku_code = any\(\$1::text\[\]\)',\s*\[selection\.publicCodes\]/);
   assert.match(syncSource, /publicCodes: \[\.\.\.publicCodes\]/);
   assert.match(syncSource, /d\.source_family_code = f\.code and d\.is_active = true/);
   assert.match(syncSource, /sourceFamiliesDeactivated/);
