@@ -302,10 +302,10 @@ test("Gisoo Qwen realtime is the voice promotion gate and the existing private v
   const voice = one.indexOf("SITE_AND_GISOO_QWEN_REALTIME_HEALTHY");
   const cleanup = one.indexOf("===== STOP OLD WEBSITE CONTAINERS WITHOUT DELETING DATA");
   assert.ok(canary >= 0 && promotion > canary && voice > promotion && cleanup > voice);
-  assert.doesNotMatch(one, /bash "\\$STAGE\\/ops\\/deploy-forza-nima-pinned-vps\\.sh"/);
+  assert.ok(!one.includes('bash "$STAGE/ops/deploy-forza-nima-pinned-vps.sh"'));
   const tail = one.slice(cleanup);
-  assert.match(tail, /docker stop -t 8 "\\$stale"/);
-  assert.doesNotMatch(tail, /docker rm -f "\\$stale"/);
+  assert.ok(tail.includes('docker stop -t 8 "$stale"'));
+  assert.ok(!tail.includes('docker rm -f "$stale"'));
   assert.match(tail, /RETAIN_REFERENCED_CONTAINER/);
 });
 
