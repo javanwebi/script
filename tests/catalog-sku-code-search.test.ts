@@ -41,7 +41,7 @@ test('numeric code search resolves 10042 to its exact SKU record', () => {
   assert.deepEqual(result.images, ['/storage/products/catalog/e(236).png']);
   assert.equal(result.imageScope, 'family-example');
   assert.equal(result.hasCatalogueImage, true);
-  assert.equal(result.galleryImages[0].scope, 'family');
+  assert.equal(result.galleryImages?.[0]?.scope, 'family');
 });
 
 test('storefront code 1056 resolves to the owning accounting SKU 10042', () => {
