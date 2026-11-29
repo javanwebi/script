@@ -104,3 +104,35 @@ test('a vitrin code intentionally shared by two variants resolves both exact SKU
   const results = searchProductVariantsBySkuCode([adjustableBaseFamily], '1273/20');
   assert.deepEqual(results.map(result => result.code).sort(), ['35274', '35461']);
 });
+
+
+const aluminumRailFamily = {
+  code: 'PFAM-OWNER-IMAGE-323-UNDER-BELT-RAIL-B',
+  name: 'ریل آلومینیوم زیر تسمه B',
+  variants: [
+    { code: '36431', accountingCode: '1052/13', name: 'ریل آلومینیوم زیر تسمه B', size: 'جنس گالوانیزه', active: true },
+    { code: '34411', accountingCode: '34411', name: 'ریل آلومینیوم زیر تسمه B', size: 'جنس آلومینیوم', active: true },
+  ],
+} as unknown as Product;
+
+const ingoopFamily = {
+  code: 'PFAM-OWNER-IMAGE-331-3-LOBE-INGOOP-RUBBER',
+  name: 'لاستیک اینگوپ 3 پره',
+  variants: [
+    { code: '32590', accountingCode: '314/1', name: 'لاستیک اینگوپ 3 پره', active: true },
+  ],
+} as unknown as Product;
+
+test('owner accounting code 1052/13 resolves to internal SKU 36431, not a fabricated SKU key', () => {
+  const [result] = searchProductVariantsBySkuCode([aluminumRailFamily], '1052/13');
+  assert.equal(result.code, '36431');
+  assert.equal(result.accountingCode, '1052/13');
+  assert.equal(result.name, 'ریل آلومینیوم زیر تسمه B');
+});
+
+test('owner accounting code 314/1 resolves to internal SKU 32590', () => {
+  const [result] = searchProductVariantsBySkuCode([ingoopFamily], '314/1');
+  assert.equal(result.code, '32590');
+  assert.equal(result.accountingCode, '314/1');
+  assert.equal(result.name, 'لاستیک اینگوپ 3 پره');
+});
