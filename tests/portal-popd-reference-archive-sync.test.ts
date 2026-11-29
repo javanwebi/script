@@ -4,12 +4,16 @@ import { test } from 'node:test';
 import {
   POPD_COMMIT,
   SOURCES,
-  OWNER_CATALOG_CORRECTIONS,
+  OWNER_CATALOG_CORRECTIONS as rawCorrections,
   applyPillowBlockFamilyOverride,
   applyOwnerCatalogCorrections,
   validateE869Payload,
   validateEngineeredPayload,
 } from '../scripts/sync-popd-reference-archives.mjs';
+
+type CorrectionVariant = { code: string; name: string; accountingCode?: string; vitrinCode?: string; size?: string; model?: string; unit?: string; imageNumber?: number; ownerCreated?: boolean; inquiryOnly?: boolean; technicalSpecs?: {key: string; value: string}[] };
+type CorrectionGroup = { familyCode: string; familyName: string; imageNumber?: number; imageScope?: string; primaryVariantCode: string; variants: CorrectionVariant[] };
+const OWNER_CATALOG_CORRECTIONS = rawCorrections as readonly CorrectionGroup[];
 
 const engineeredFixture = () => ({
   products: Array.from({ length: 492 }, (_, index) => ({
@@ -47,7 +51,7 @@ const e869Fixture = () => {
     familyImagesLinked: 0,
     unassignedImages: 0,
     directSkusLinked: 0,
-    assignments: Array.from({ length: 869 }, (_, index) => {
+    assignments: Array.from({ length: 869 }, (_, index): {targetKind: string; skuCode: string | null; url: string; familyCode?: string} => {
       const imageNumber = index + 1;
       return {
         targetKind: 'variant',
@@ -196,11 +200,11 @@ test('pillow-block override moves SKU 10042, adopts family 236, and quarantines 
   assert.equal(target.hasCatalogueImage, true);
   assert.deepEqual(target.images, [image236]);
   const sku10042 = target.variants.find(variant => variant.code === '10042') as
-    (typeof target.variants[number] & { accountingCode?: string; vitrinCode?: string; vitrinCodeAliases?: string[] }) | undefined;
+    (typeof target.variants[number] & { accountingCode?: string; vitrinCode?: string; vitrinCodeAliases?: string[]; size?: string; model?: string }) | undefined;
   const sku37180 = target.variants.find(variant => variant.code === '37180') as
-    (typeof target.variants[number] & { accountingCode?: string; vitrinCode?: string; vitrinCodeAliases?: string[] }) | undefined;
+    (typeof target.variants[number] & { accountingCode?: string; vitrinCode?: string; vitrinCodeAliases?: string[]; size?: string; model?: string }) | undefined;
   const sku40078 = target.variants.find(variant => variant.code === '40078') as
-    (typeof target.variants[number] & { accountingCode?: string; vitrinCode?: string; vitrinCodeAliases?: string[] }) | undefined;
+    (typeof target.variants[number] & { accountingCode?: string; vitrinCode?: string; vitrinCodeAliases?: string[]; size?: string; model?: string }) | undefined;
   assert.ok(sku10042);
   assert.ok(sku37180);
   assert.ok(sku40078);
@@ -268,7 +272,9 @@ function ownerCorrectionFixture() {
       submenuName: 'ریل راهنما',
       leafName: 'قطعات صنعتی',
     },
-    variants: [],
+    variants: [] as Array<CorrectionVariant & {brand?: string; active?: boolean; images?: string[] }>,
+    galleryImages: [] as Array<{scope: string; url: string}>,
+    images: [] as string[],
   }));
   let sourceIndex = 0;
   const sourceCodes = new Set();
@@ -331,6 +337,8 @@ function ownerCorrectionFixture() {
     products,
     aliases: Array.from({ length: 3156 }, (_, index) => [`LEGACY-${index + 1}`, {}]),
     stats: {
+      ownerAddedFamilies: 0,
+      ownerAddedSkus: 0,
       validSkus: 10308,
       sourceSkus: 10435,
       quarantinedSkus: 127,
@@ -353,7 +361,7 @@ test('owner catalog corrections create exact product families, preserve SKU dime
   assert.equal(engineered.stats.ownerAddedFamilies, 13);
   assert.equal(engineered.stats.ownerAddedSkus, 3);
 
-  const findFamily = name => engineered.products.find(product => product.name === name);
+  const findFamily = (name: string) => engineered.products.find(product => product.name === name);
   const railC = findFamily('ریل راهنما زیر تسمه c');
   const teflonGuide = findFamily('گاید نگهدارنده ریل تفلونی');
   const aluminumProfileC = findFamily('پروفیل آلومینیوم راهنمای تسمه c');
