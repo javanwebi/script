@@ -115,6 +115,7 @@ test('deployment mirrors owner corrections after archive sync and before the pri
   assert.match(syncSource, /catalog_variants/);
   assert.match(syncSource, /catalog_gallery_images/);
   assert.match(syncSource, /sourceFamiliesDeactivated/);
+  assert.match(syncSource, /variant_commercial_specs set inquiry_only = true/);
   assert.doesNotMatch(syncSource, /update public\.variant_commercial_specs set (price|stock|stock_reserved)/i);
   assert.doesNotMatch(syncSource, /delete from public\.catalog_families/i);
 });
