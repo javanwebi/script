@@ -6,7 +6,7 @@
       "familyName": "ریل راهنما زیر تسمه c",
       "imageNumber": 276,
       "imageScope": "family",
-      "subcategory": "ریل راهنمای تسمه تفلونی",
+      "subcategory": "ریل راهنما تفلون و متعلقات",
       "primaryVariantCode": "33005",
       "variants": [
         {
@@ -45,14 +45,16 @@
           ],
           "ownerCreated": true
         }
-      ]
+      ],
+      "categorySlug": "excel-v2-6-1",
+      "submenu": "بر اساس جنس"
     },
     {
       "familyCode": "PFAM-OWNER-IMAGE-283-TEFLON-GUIDE-RAIL",
       "familyName": "گاید نگهدارنده ریل تفلونی",
       "imageNumber": 283,
       "imageScope": "family",
-      "subcategory": "گاید تفلونی",
+      "subcategory": "ریل راهنما تفلون و متعلقات",
       "primaryVariantCode": "32760",
       "variants": [
         {
@@ -130,14 +132,16 @@
             }
           ]
         }
-      ]
+      ],
+      "categorySlug": "excel-v2-6-1",
+      "submenu": "بر اساس جنس"
     },
     {
       "familyCode": "PFAM-OWNER-IMAGE-291-ALUMINUM-GUIDE-RAIL",
       "familyName": "پروفیل آلومینیوم راهنمای تسمه c",
       "imageNumber": 291,
       "imageScope": "family",
-      "subcategory": "پروفیل آلومینیوم",
+      "subcategory": "انواع پروفیل آلومینیومی صنعتی",
       "primaryVariantCode": "38351",
       "variants": [
         {
@@ -214,13 +218,15 @@
           ],
           "ownerCreated": true
         }
-      ]
+      ],
+      "categorySlug": "excel-v2-6-3",
+      "submenu": "پروفیل آلومینیوم"
     },
     {
       "familyCode": "PFAM-OWNER-IMAGE-318-GROOVED-ALUMINUM-GUIDE",
       "familyName": "گاید شیارداری آلومینیوم",
       "imageNumber": 318,
-      "subcategory": "پروفیل آلومینیوم",
+      "subcategory": "انواع پروفیل آلومینیومی صنعتی",
       "primaryVariantCode": "35510",
       "variants": [
         {
@@ -242,14 +248,16 @@
             }
           ]
         }
-      ]
+      ],
+      "categorySlug": "excel-v2-6-3",
+      "submenu": "پروفیل آلومینیوم"
     },
     {
       "familyCode": "PFAM-OWNER-IMAGE-323-UNDER-BELT-RAIL-B",
       "familyName": "ریل آلومینیوم زیر تسمه B",
       "imageNumber": 323,
       "imageScope": "family",
-      "subcategory": "ریل تیپ B",
+      "subcategory": "ریل راهنما آلومینیومی و سرریلی",
       "primaryVariantCode": "1052/13",
       "variants": [
         {
@@ -287,13 +295,15 @@
           ],
           "ownerCreated": true
         }
-      ]
+      ],
+      "categorySlug": "excel-v2-6-1",
+      "submenu": "بر اساس جنس"
     },
     {
       "familyCode": "PFAM-OWNER-IMAGE-331-3-LOBE-INGOOP-RUBBER",
       "familyName": "لاستیک اینگوپ 3 پره",
       "imageNumber": 331,
-      "subcategory": "قطعات لاستیکی",
+      "subcategory": "قطعات لاستیکی عمومی و تخصصی",
       "primaryVariantCode": "314/1",
       "variants": [
         {
@@ -319,13 +329,15 @@
           ],
           "ownerCreated": true
         }
-      ]
+      ],
+      "categorySlug": "excel-v2-7-1",
+      "submenu": "انواع قطعات لاستیکی"
     },
     {
       "familyCode": "PFAM-OWNER-IMAGE-344-ROLLER-HOLDER-BASE",
       "familyName": "پایه نگهدارنده رولر",
       "imageNumber": 344,
-      "subcategory": "پایه نگهدارنده رولر",
+      "subcategory": "بوش بغل رولر فلزی",
       "primaryVariantCode": "32142",
       "variants": [
         {
@@ -350,13 +362,15 @@
             }
           ]
         }
-      ]
+      ],
+      "categorySlug": "excel-v2-3-2",
+      "submenu": "بوش بغل رولر"
     },
     {
       "familyCode": "PFAM-OWNER-IMAGE-351-TILE-COLLECTOR-BASE",
       "familyName": "پایه کاشی جمع کن",
       "imageNumber": 351,
-      "subcategory": "پایه و متعلقات کاشی",
+      "subcategory": "تیغه، فکی، چرخ و هدایت‌کننده کاشی",
       "primaryVariantCode": "32633",
       "variants": [
         {
@@ -381,14 +395,16 @@
             }
           ]
         }
-      ]
+      ],
+      "categorySlug": "excel-v2-10-3",
+      "submenu": "راهنمای کاشی و ردیف‌کن"
     },
     {
       "familyCode": "PFAM-OWNER-IMAGE-354-ADJUSTABLE-TABLE-BASE",
       "familyName": "پایه ریگلاژی میز",
       "imageNumber": 354,
       "imageScope": "family",
-      "subcategory": "پایه و متعلقات میز",
+      "subcategory": "بست U شکل، پایه رولر و ساپورت صنعتی",
       "primaryVariantCode": "35461",
       "variants": [
         {
@@ -441,13 +457,15 @@
             }
           ]
         }
-      ]
+      ],
+      "categorySlug": "excel-v2-9-3",
+      "submenu": "بست، گیره و پایه نگهدارنده"
     },
     {
       "familyCode": "PFAM-OWNER-IMAGE-356-KILN-ROTATING-ROLL-CUP",
       "familyName": "کاپ رول گردان کوره",
       "imageNumber": 356,
-      "subcategory": "قطعات رولر و کوره",
+      "subcategory": "رول گردان، کاپ و قطعات سر رولر کوره",
       "primaryVariantCode": "39591",
       "variants": [
         {
@@ -465,13 +483,15 @@
             }
           ]
         }
-      ]
+      ],
+      "categorySlug": "excel-v2-3-2",
+      "submenu": "مخروطی، کاپ و رول گردان کوره"
     },
     {
       "familyCode": "PFAM-OWNER-IMAGE-385-ALUMINUM-PROFILE-RAIL-END",
       "familyName": "سر ریلی مخصوص پروفیل آلومینیوم",
       "imageNumber": 385,
-      "subcategory": "سرریلی آلومینیومی",
+      "subcategory": "انواع پروفیل آلومینیومی صنعتی",
       "primaryVariantCode": "42396",
       "variants": [
         {
@@ -518,13 +538,15 @@
             }
           ]
         }
-      ]
+      ],
+      "categorySlug": "excel-v2-6-3",
+      "submenu": "پروفیل آلومینیوم"
     },
     {
       "familyCode": "PFAM-OWNER-IMAGE-393-METAL-BUMPER",
       "familyName": "ضربه گیر فلزی",
       "imageNumber": 393,
-      "subcategory": "ضربه گیر فلزی",
+      "subcategory": "انواع ضربه‌گیر و لرزه‌گیر لاستیکی و پلیمری",
       "primaryVariantCode": "36276",
       "variants": [
         {
@@ -563,13 +585,15 @@
             }
           ]
         }
-      ]
+      ],
+      "categorySlug": "excel-v2-7-3",
+      "submenu": "ضربه‌گیر و لرزه‌گیر"
     },
     {
       "familyCode": "PFAM-OWNER-IMAGE-414-POLYURETHANE-WHEEL",
       "familyName": "چرخ پلی یورتان",
       "imageNumber": 414,
-      "subcategory": "چرخ‌های پلی‌یورتان",
+      "subcategory": "چرخ‌های صنعتی و انتقال",
       "primaryVariantCode": "33154",
       "variants": [
         {
@@ -624,7 +648,9 @@
             }
           ]
         }
-      ]
+      ],
+      "categorySlug": "excel-v2-9-4",
+      "submenu": "انواع چرخ"
     }
   ]
 }
