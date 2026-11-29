@@ -84,13 +84,13 @@ test("live preflight retries health and uses the canonical domain for HTTPS SNI"
   assert.doesNotMatch(one, /wait_for_live_health "https:\/\/127\.0\.0\.1/);
 });
 
-test("post-promotion HTTPS and STT checks preserve canonical hostname and SNI", () => {
+test("post-promotion HTTPS and database checks preserve canonical hostname and SNI without gating on STT", () => {
   const verify = one.slice(one.indexOf("===== VERIFY PUBLIC HTTPS ====="), one.indexOf("===== VERIFY DOMAIN AND IP ROUTE"));
-  assert.match(verify, /domain='sanatpish\.com'/);
-  assert.match(verify, /--resolve',f'\{domain\}:443:127\.0\.0\.1'/);
-  assert.match(verify, /get\('\/api\/health'\)/);
-  assert.match(verify, /get\('\/api\/ai\/forza-stt-info'\)/);
-  assert.doesNotMatch(verify, /https:\/\/127\.0\.0\.1/);
+  assert.ok(verify.includes("domain='sanatpish.com'"));
+  assert.ok(verify.includes("--resolve',f'{domain}:443:127.0.0.1'"));
+  assert.ok(verify.includes("get('/api/health')"));
+  assert.ok(!verify.includes("forza-stt-info"));
+  assert.ok(!verify.includes("https://127.0.0.1"));
 });
 
 test("Nginx root fallback accepts deep indentation only when it is a direct child of server", () => {
@@ -201,31 +201,19 @@ print("NGINX_SPA_GUARD_PARSER_FIXTURES_OK")
   assert.match(result.stdout, /NGINX_SPA_GUARD_PARSER_FIXTURES_OK/);
 });
 
-test("AvalAI private config is required for Voice while Desk may retain its independent provider", () => {
-  const gate = one.indexOf("AVALAI_CANARY_CONFIG_OK");
-  const promotion = one.indexOf("===== PROMOTE ON SAME FIXED PORT");
-  assert.ok(gate >= 0 && promotion > gate);
-  const configGate = one.slice(one.indexOf("if [[ -f \"$APP/.env.forza-voice\" ]]"), gate + 300);
-  assert.match(configGate, /FORZA_VOICE_PROVIDER_NOT_AVALAI/);
-  assert.match(configGate, /AVALAI_API_KEY_NOT_EFFECTIVE/);
-  assert.match(configGate, /voiceProvider = String\(\s*process\.env\.FORZA_VOICE_PROVIDER \|\| process\.env\.FORZA_DESK_PROVIDER/);
-  assert.doesNotMatch(configGate, /DESK_PROVIDER_NOT_AVALAI/);
-  assert.match(configGate, /PRIVATE_FORZA_CONFIG_MOUNT_OK/);
+test("private FORZA config is preserved without requiring AvalAI or GLM for realtime conversation", () => {
+  assert.ok(one.includes('if [[ -f "$APP/.env.forza-voice" ]]'));
+  assert.ok(one.includes('PRIVATE_FORZA_CONFIG_MOUNT_OK'));
+  assert.doesNotMatch(one, /FORZA_VOICE_PROVIDER_NOT_AVALAI|AVALAI_API_KEY_NOT_EFFECTIVE|AVALAI_CANARY_CONFIG_OK/);
+  assert.ok(one.includes("ops/verify-single-port-canary.mjs"));
+  assert.match(file("ops/verify-single-port-canary.mjs"), /FORZA_REALTIME_PROVIDER_NOT_GISOO_QWEN/);
 });
 
-test("the private canary verifies the legacy AvalAI voice and the actual Gisoo Qwen realtime call before promotion", () => {
+test("the private canary requires a real Gisoo Qwen Realtime session before promotion", () => {
   const canary = file("ops/verify-single-port-canary.mjs");
-  const voice = canary.indexOf('"/api/ai/forza-voice-info"');
-  const stt = canary.indexOf('"/api/ai/forza-stt-info"');
-  assert.ok(voice >= 0 && stt > voice);
-  const gate = canary.slice(voice, stt);
-  assert.match(gate, /textProvider, "avalai"/);
-  assert.match(gate, /textProviderConfigured, true/);
-  assert.match(gate, /voice, "piper-nima-gyro-medium"/);
-  assert.match(gate, /incrementalSpeech, true/);
-  assert.match(gate, /FORZA_PRIVATE_VOICE_NOT_READY/);
-  assert.match(gate, /FORZA_VOICE_CANARY_AVALAI_READY_OK/);
+  assert.match(canary, /FORZA_REALTIME_PROVIDER_NOT_GISOO_QWEN/);
   assert.match(canary, /FORZA_QWEN_GISOO_REALTIME_CANARY_OK/);
+  assert.match(canary, /FORZA_LIVE_CALL_PROVIDER_OK provider=qwen/);
   assert.match(canary, /turn_detection=semantic_vad/);
   assert.match(canary, /FORZA_QWEN_GISOO_AUDIO_APPEND_OK/);
   assert.match(canary, /buildGisooQwenSessionUpdate/);
@@ -234,6 +222,7 @@ test("the private canary verifies the legacy AvalAI voice and the actual Gisoo Q
   assert.match(canary, /FORZA_QWEN_GISOO_SEMANTIC_VAD_NOT_CONFIRMED/);
   assert.match(canary, /FORZA_QWEN_API_KEY_NOT_EFFECTIVE/);
   assert.match(canary, /FORZA_QWEN_MIC_WORKLET_ASSET_OK/);
+  assert.doesNotMatch(canary, /FORZA_VOICE_CANARY_AVALAI_READY_OK|FORZA_STT_CANARY_AVALAI_READY_DIBA_FALLBACK_OK|PRIVATE_CANARY_DIBA_BROWSER_MODEL_OK|PRIVATE_CANARY_DIBA_BROWSER_VOSK_SCRIPT_OK/);
 });
 
 test("private FORZA provider credentials are mounted read-only into each release", () => {
@@ -308,13 +297,16 @@ test("industrial belt PFAM reconciliation skips only PFAM-specific work in mixed
   assert.ok(one.includes('tests/database/belt-family-engineering-corrections.test.ts'));
 });
 
-test("old app containers stop after Nima validation and are not deleted", () => {
-  const voice = one.indexOf('echo \'===== PINNED PRIVATE NIMA CANARY AND SAFE VOICE PROMOTION =====\'');
-  const cleanup = one.indexOf('===== STOP OLD WEBSITE CONTAINERS WITHOUT DELETING DATA =====');
-  assert.ok(voice >= 0 && cleanup > voice);
+test("Gisoo Qwen realtime is the voice promotion gate and the existing private voice service is left untouched", () => {
+  const canary = one.indexOf("ops/verify-single-port-canary.mjs");
+  const promotion = one.indexOf("===== PROMOTE ON SAME FIXED PORT");
+  const voice = one.indexOf("SITE_AND_GISOO_QWEN_REALTIME_HEALTHY");
+  const cleanup = one.indexOf("===== STOP OLD WEBSITE CONTAINERS WITHOUT DELETING DATA");
+  assert.ok(canary >= 0 && promotion > canary && voice > promotion && cleanup > voice);
+  assert.ok(!one.includes('bash "$STAGE/ops/deploy-forza-nima-pinned-vps.sh"'));
   const tail = one.slice(cleanup);
-  assert.match(tail, /docker stop -t 8 "\$stale"/);
-  assert.doesNotMatch(tail, /docker rm -f "\$stale"/);
+  assert.ok(tail.includes('docker stop -t 8 "$stale"'));
+  assert.ok(!tail.includes('docker rm -f "$stale"'));
   assert.match(tail, /RETAIN_REFERENCED_CONTAINER/);
 });
 
@@ -339,6 +331,15 @@ test("local vision canary resumes only stale persisted PostgreSQL index rows bef
   assert.ok(indexGate > privateCanary && indexGate < promotion);
   assert.doesNotMatch(one.slice(privateCanary, indexGate), /SANATPISH_DISABLE_LOCAL_VISION_WARMUP=1/);
   assert.match(gate, /LIVE_VISION_STATUS=/);
+  const liveProbe = gate.slice(0, gate.indexOf("VISION_INDEX_READY=0"));
+  assert.match(liveProbe, /loadLocalVisionConfig\(process\.cwd\(\)\)/);
+  assert.match(liveProbe, /localVisionProfile\(\)/);
+  assert.match(liveProbe, /LIVE_VISION_CONFIG/);
+  assert.doesNotMatch(liveProbe, /local-vision-status|siteAccessGate/);
+  assert.ok(
+    liveProbe.indexOf("loadLocalVisionConfig") < liveProbe.indexOf("localVisionProfile"),
+    "load the mounted private vision config before reading the live encoder profile",
+  );
   assert.match(gate, /CANARY_VISION_STATUS=/);
   assert.match(gate, /seq 1 360/);
   assert.match(gate, /sleep 5/);
