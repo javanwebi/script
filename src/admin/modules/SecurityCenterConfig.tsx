@@ -98,7 +98,7 @@ export const SecurityCenterConfig:React.FC<Props>=({tab,settings,onSaved,notify}
   </div>
   <button className={'mt-5 '+primary} disabled={saving} onClick={()=>void save('shipping',shipping)}><Save size={16}/> ذخیره روش‌های ارسال</button>
  </section>}
- {tab==='website'&&<section className={panel}>
+ {tab==='website'&&<><section className={panel}>
   <SectionTitle icon={Globe2} title="هویت، سئو و تنظیمات عمومی" subtitle="تنظیمات ذخیره‌شده در جدول system_settings"/>
   <div className="grid gap-4 lg:grid-cols-2">
    {([['metaTitle','عنوان صفحه'],['metaDescription','توضیحات سئو'],['keywords','کلیدواژه‌ها'],['canonicalBase','آدرس کانونیکال HTTPS']] as const).map(([id,label])=>
@@ -149,6 +149,6 @@ export const SecurityCenterConfig:React.FC<Props>=({tab,settings,onSaved,notify}
     ذخیره و اعمال دسترسی سایت
    </button>
   </>}
- </section>}
+ </section></>}
  </div>;
 };
