@@ -25,6 +25,7 @@ export function recognitionCatalog(products: Product[], allowedCodes?: ReadonlyS
     return {code:v.code, forzaCode:'', name:v.name || p.name, brand:v.brand || p.brand,
       familyCode:p.code, categorySlug:p.categorySlug, categoryName:p.categoryName, subcategory:p.subcategory,
       page:0, imageIdentityVerified:linked.some(img=>img.url===dedicated && img.identityVerified===true), image:dedicated || p.images?.[0] || '', imageScope:dedicated ? 'variant' : 'family',
+      size:v.size || '', model:v.model || '', accountingCode:v.accountingCode || '', vitrinCode:v.vitrinCode || '',
       specs:v.technicalSpecs || [], price:0, stock:0};
   }));
 }
