@@ -42,7 +42,8 @@
               "key": "عمق زیر تسمه",
               "value": "کم"
             }
-          ]
+          ],
+          "ownerCreated": true
         }
       ]
     },
@@ -186,7 +187,8 @@
               "key": "عرض",
               "value": "27 میلی‌متر"
             }
-          ]
+          ],
+          "ownerCreated": true
         },
         {
           "code": "32877",
@@ -209,7 +211,8 @@
               "key": "عرض",
               "value": "21 میلی‌متر"
             }
-          ]
+          ],
+          "ownerCreated": true
         }
       ]
     },
@@ -268,7 +271,8 @@
               "key": "ارتفاع",
               "value": "44 میلی‌متر"
             }
-          ]
+          ],
+          "ownerCreated": true
         },
         {
           "code": "OWNER-323-ALUMINUM",
@@ -280,7 +284,8 @@
               "key": "جنس",
               "value": "آلومینیوم"
             }
-          ]
+          ],
+          "ownerCreated": true
         }
       ]
     },
@@ -311,7 +316,8 @@
               "key": "ضخامت",
               "value": "34 میلی‌متر"
             }
-          ]
+          ],
+          "ownerCreated": true
         }
       ]
     },
