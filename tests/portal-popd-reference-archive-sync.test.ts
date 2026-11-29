@@ -528,8 +528,9 @@ test('archive source paths and POPD commit match the pinned image release', () =
 test('deployment imports the pinned archive into the active DB before starting the private canary', () => {
   const deploy = readFileSync('ops/deploy-single-port-vps.sh', 'utf8');
   const syncIndex = deploy.indexOf('===== SYNC PINNED POPD REFERENCE JSON');
+  const adoptedSyncIndex = deploy.indexOf('scripts/sync-owner-catalog-corrections-to-adopted.mjs');
   const canaryIndex = deploy.indexOf("===== PRIVATE CANARY WITHOUT A HOST PORT =====");
-  assert.ok(syncIndex >= 0 && canaryIndex > syncIndex);
+  assert.ok(syncIndex >= 0 && adoptedSyncIndex > syncIndex && canaryIndex > adoptedSyncIndex);
   const syncBlock = deploy.slice(syncIndex, canaryIndex);
   assert.match(syncBlock, /--network "\$NETWORK"/);
   assert.match(syncBlock, /-e NODE_ENV=production/);
@@ -548,6 +549,7 @@ test('deployment imports the pinned archive into the active DB before starting t
   assert.match(canary, /referenceStatus\.familyCount, 506/);
   assert.match(canary, /referenceStatus\.skuCount, 10311/);
   assert.match(canary, /referenceStatus\.linkedE869ImageCount, 854/);
+  assert.match(canary, /OWNER_CATALOG_RUNTIME_SYNC_OK/);
 });
 
 test('product detail exposes separate add-to-cart, guest quote, and FORZA consultation actions', () => {
