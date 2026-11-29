@@ -421,6 +421,7 @@ export async function syncPinnedPopdReferenceArchives() {
       'validSkus=' + records[0].validation.validSkus,
       'e869Assignments=' + records[1].validation.assignments,
       'e869Linked=' + records[1].validation.uniqueSkus,
+      'e869FamilyImages=' + records[1].validation.familyImages,
       'e869Unassigned=' + records[1].validation.unassignedImages,
       'catalogOverride=' + JSON.stringify(appliedOverride),
       'target=' + JSON.stringify(target),
