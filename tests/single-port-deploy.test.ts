@@ -273,6 +273,25 @@ test("industrial belt PFAM reconciliation is guarded by the active production ca
   const customer360 = one.indexOf('===== APPLY CUSTOMER 360 AND MANUFACTURING REQUEST SCHEMA =====');
   assert.ok(sku >= 0 && belt > sku && engineering > belt && legacyFamDirect > engineering && customer360 > legacyFamDirect,
     "PFAM-only corrections stay guarded and the legacy FAM direct-SKU projection runs before app promotion");
+
+  const guestMigration = one.indexOf('20261128140000_guest_quote_warehouse_workflow.sql');
+  const publicCodeMigration = one.indexOf('20261129140000_catalog_variant_public_codes.sql');
+  const guestSchemaGate = one.indexOf('===== VERIFY GUEST QUOTE AND WAREHOUSE SCHEMA =====');
+  const referenceArchiveSync = one.indexOf('scripts/sync-popd-reference-archives.mjs');
+  const ownerCatalogSync = one.indexOf('scripts/sync-owner-catalog-corrections-to-adopted.mjs');
+  const privateCanary = one.indexOf("echo '===== PRIVATE CANARY WITHOUT A HOST PORT ====='");
+  assert.ok(
+    guestMigration > customer360 &&
+    publicCodeMigration > guestMigration &&
+    guestSchemaGate > publicCodeMigration &&
+    referenceArchiveSync > guestSchemaGate &&
+    ownerCatalogSync > referenceArchiveSync &&
+    privateCanary > ownerCatalogSync,
+    'guest quote and public SKU migrations, archive sync and adopted SKU sync must all pass before the private canary',
+  );
+  assert.match(one, /GUEST_QUOTE_WAREHOUSE_SCHEMA_READY/);
+  assert.match(one, /SKU_PUBLIC_CODES_SCHEMA_READY/);
+  assert.match(one, /OWNER_CATALOG_RUNTIME_SYNC_OK/);
   assert.match(one, /BELT_ENGINEERING_SQL="\$STAGE\/ops\/sql\/20261117_belt_family_engineering_corrections\.sql"/);
   assert.match(one, /catalog_belt_family_engineering_backup_20261117/);
   assert.match(one, /activePfam===0&&activeFam>0/);
