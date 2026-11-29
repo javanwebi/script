@@ -715,7 +715,10 @@ function matchesDynamicProductSearch(p: Product, q: string): boolean {
       p.subcategory,
       ...(p.technicalSpecs || []).map((s) => `${s.key} ${s.value}`),
       ...(p.variants || []).flatMap((v) => [
-        v.code,
+        v.code.startsWith('OWNER-') && !v.accountingCode ? '' : v.code,
+        v.accountingCode || '',
+        v.vitrinCode || '',
+        ...(v.vitrinCodeAliases || []),
         v.size,
         v.name,
         v.model || "",
@@ -754,7 +757,7 @@ export function searchProductVariantsBySkuCode(
       // Accounting and storefront codes are explicit SKU fields. Do not infer
       // a code from a product name: name searches must continue to resolve to families.
       const searchableCodes = [
-        variant.code,
+        variant.code.startsWith('OWNER-') && !variant.accountingCode ? '' : variant.code,
         variant.accountingCode || '',
         variant.vitrinCode || '',
         ...(variant.vitrinCodeAliases || []),
