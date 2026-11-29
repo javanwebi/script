@@ -337,7 +337,7 @@ export function applyPillowBlockFamilyOverride(engineered, e869, override) {
 
   engineered.ownerCorrectionsVersion = 1;
   engineered.stats = engineered.stats || {};
-  engineered.stats.ownerAddedFamilies = engineered.products.length - 492;
+  engineered.stats.ownerAddedFamilies = Number(engineered.stats.ownerAddedFamilies || 0) + 1;
   engineered.stats.ownerAddedSkus = Number(engineered.stats.ownerAddedSkus || 0);
   engineered.stats.validSkus = 10308 + engineered.stats.ownerAddedSkus;
   refreshE869Counts(e869);
