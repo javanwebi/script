@@ -550,7 +550,8 @@ echo '===== APPLY CUSTOMER 360 AND MANUFACTURING REQUEST SCHEMA ====='
 for MIGRATION in \
   "$STAGE/supabase/adopted/migrations/20261109010000_customer_360_local_vault.sql" \
   "$STAGE/supabase/adopted/migrations/20261110010000_custom_part_requests.sql" \
-  "$STAGE/supabase/adopted/migrations/20261116010000_catalog_identity_specs_compat.sql"; do
+  "$STAGE/supabase/adopted/migrations/20261116010000_catalog_identity_specs_compat.sql" \
+  "$STAGE/supabase/adopted/migrations/20261128140000_guest_quote_warehouse_workflow.sql"; do
   test -s "$MIGRATION" || { echo "REQUIRED_MIGRATION_MISSING=$MIGRATION"; exit 1; }
   docker exec -i "$OLD" node --import tsx --input-type=module -e '
     import {readFileSync} from "node:fs";
@@ -565,6 +566,26 @@ for MIGRATION in \
     } finally { await closeDatabase(); }
   ' < "$MIGRATION"
 done
+
+echo '===== VERIFY GUEST QUOTE AND WAREHOUSE SCHEMA ====='
+docker exec "$OLD" node --import tsx --input-type=module -e '
+ import {database,closeDatabase} from "./server/db/connection.ts";
+ try {
+  const {rows:[r]}=await database().query(
+   "select " +
+   "to_regclass(\x27public.guest_quote_requests\x27) is not null as requests, " +
+   "to_regclass(\x27public.guest_quote_request_items\x27) is not null as items, " +
+   "to_regclass(\x27app_private.warehouse_operator_accounts\x27) is not null as warehouse"
+  );
+  if(!r.requests||!r.items||!r.warehouse) {
+   throw new Error("Guest quote schema is incomplete: "+JSON.stringify(r));
+  }
+  console.log("GUEST_QUOTE_WAREHOUSE_SCHEMA_READY");
+ } catch(error) {
+  console.error("GUEST_QUOTE_WAREHOUSE_SCHEMA_FAILED",error.code||"",error.message);
+  process.exitCode=1;
+ } finally { await closeDatabase(); }
+'
 echo 'PRODUCTION_CATALOG_IDENTITY_SCHEMA_READY'
 
 echo '===== CONTINUE BLUE-GREEN DEPLOY ====='
