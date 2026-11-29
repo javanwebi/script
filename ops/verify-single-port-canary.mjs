@@ -587,6 +587,9 @@ for (const group of ownerCorrections) {
     if (expected.size !== undefined) {
       assert.equal(variant.size, expected.size, "OWNER_CATALOG_SIZE_MISMATCH_" + expected.code);
     }
+    if (expected.inquiryOnly === true) {
+      assert.equal(variant.inquiryOnly, true, "OWNER_CATALOG_INQUIRY_ONLY_MISMATCH_" + expected.code);
+    }
     for (const spec of expected.technicalSpecs || []) {
       const actualSpec = (variant.technicalSpecs || []).find(item => item.key === spec.key);
       assert.equal(actualSpec?.value, spec.value, "OWNER_CATALOG_SPEC_MISMATCH_" + expected.code + "_" + spec.key);
