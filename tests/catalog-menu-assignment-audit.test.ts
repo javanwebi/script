@@ -321,13 +321,23 @@ test('SKU 36431 menu projection follows the owner-approved image-323 family corr
  const ownerFamily=ownerManifest.corrections.find((item:{familyName:string})=>item.familyName==='ریل آلومینیوم زیر تسمه B');
  assert.ok(ownerFamily,'owner-approved image 323 family must remain in the correction manifest');
  assert.equal(ownerFamily.familyCode,'PFAM-OWNER-IMAGE-323-UNDER-BELT-RAIL-B');
- assert.ok(ownerFamily.variants.some((variant:{code:string|number})=>String(variant.code)==='36431'));
- const sourceRow=skuSql.match(/SELECT unnest\(ARRAY\['36431'\]::text\[\]\) AS sku_code,\s*'([^']+)'::text AS expected_family_code,/);
- assert.equal(sourceRow?.[1],ownerFamily.familyCode,
-  'SKU 36431 source-verified menu assignment must use its current owner-approved family');
- assert.match(skuSql,/UPDATE public\.catalog_direct_skus d[\s\S]*?d\.sku_code = '36431'[\s\S]*?d\.source_family_code = 'FAM-90087'[\s\S]*?d\.category_slug = 'excel-v2-6-1'[\s\S]*?d\.submenu = 'بر اساس جنس'[\s\S]*?d\.subcategory = 'ریل راهنما گالوانیزه و متعلقات'[\s\S]*?v\.family_code = 'PFAM-OWNER-IMAGE-323-UNDER-BELT-RAIL-B'/);
- const repairIndex=skuSql.indexOf('UPDATE public.catalog_direct_skus d');
- const sourceAuditIndex=skuSql.indexOf('DO $audit
+ const variant=ownerFamily.variants.find((item:{code:string|number})=>String(item.code)==='36431');
+ assert.ok(variant,'SKU 36431 must remain in the owner-approved family');
+ assert.equal(variant.accountingCode,'1052/13');
+ const sourceRowStart=skuSql.indexOf("ARRAY['36431']");
+ assert.ok(sourceRowStart>=0,'SKU 36431 must have a source-verified menu row');
+ const sourceRow=skuSql.slice(sourceRowStart,sourceRowStart+300);
+ assert.ok(sourceRow.includes("'FAM-90087'::text AS expected_family_code"),
+  'source menu row must preserve its original Excel family identity');
+ assert.ok(sourceRow.includes("'ریل راهنما گالوانیزه و متعلقات'::text AS subcategory"),
+  'SKU 36431 must remain in the galvanized rail leaf');
+ assert.ok(skuSql.includes("OR (s.sku_code='36431' AND v.family_code='PFAM-OWNER-IMAGE-323-UNDER-BELT-RAIL-B')"),
+  'source validation must accept the already-applied owner family correction');
+ assert.ok(skuSql.includes('ON CONFLICT (sku_code) DO UPDATE SET'));
+ assert.ok(skuSql.includes("catalog_direct_skus.sku_code='36431'"),
+  'only the exact legacy SKU 36431 projection may be reactivated before owner cleanup');
+ assert.ok(skuSql.includes('d.source_family_code=v.family_code'),
+  'the final audit must compare projection identity with the actual active SKU family');
 });
 
 test('reference direct SKUs are sourced from POPD and cannot duplicate a family variant',()=>{
