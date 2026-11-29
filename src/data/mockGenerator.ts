@@ -746,14 +746,25 @@ export function searchProductVariantsBySkuCode(
   const queryCode = normalizeSkuCodeForSearch(query);
   if (queryCode.length < 3 || !/\d/.test(queryCode)) return [];
 
-  const matches: Product[] = [];
+  const matches: Array<{ product: Product; exact: boolean }> = [];
   for (const family of products) {
     for (const variant of family.variants || []) {
       if (variant.active === false) continue;
-      const variantCode = normalizeSkuCodeForSearch(variant.code);
-      if (!variantCode) continue;
-      const isExact = variantCode === queryCode;
-      const isPartialCode = queryCode.length >= 4 && variantCode.includes(queryCode);
+
+      // Accounting code is the canonical SKU code. A storefront code may also be
+      // explicitly attached to the SKU, or appear as the final catalogue token
+      // in its SKU name (for example 1056/1). These aliases never belong to family rows.
+      const trailingNameCode = String(variant.name || '').match(
+        /(?:^|[\\s(])([a-z0-9]{3,}(?:[/-][a-z0-9]+)*)\\s*$/i,
+      )?.[1] || '';
+      const searchableCodes = [
+        variant.code,
+        variant.accountingCode || '',
+        variant.vitrinCode || '',
+        trailingNameCode,
+      ].map(normalizeSkuCodeForSearch).filter(Boolean);
+      const isExact = searchableCodes.some(code => code === queryCode);
+      const isPartialCode = queryCode.length >= 4 && searchableCodes.some(code => code.includes(queryCode));
       if (!isExact && !isPartialCode) continue;
 
       const skuImage = (variant.images || []).find((url) => Boolean(String(url || '').trim())) || '';
@@ -763,29 +774,33 @@ export function searchProductVariantsBySkuCode(
         : family.prices);
 
       matches.push({
-        ...family,
-        code: variant.code,
-        name: variant.name && variant.name !== variant.code ? variant.name : family.name,
-        brand: variant.brand || family.brand,
-        prices,
-        stock: variant.stock ?? 0,
-        stockKnown: variant.stockKnown === true,
-        inquiryOnly: variant.inquiryOnly ?? family.inquiryOnly,
-        technicalSpecs: variant.technicalSpecs?.length ? variant.technicalSpecs : family.technicalSpecs,
-        variants: [],
-        images: skuImage ? [skuImage] : [],
-        image: skuImage || undefined,
-        imageScope: skuImage ? 'sku-verified' : undefined,
-        hasCatalogueImage: Boolean(skuImage),
-        galleryImages: (family.galleryImages || []).filter(
-          (image) => image.scope === 'variant' && image.variantCode?.toLowerCase() === variant.code.toLowerCase(),
-        ),
+        exact: isExact,
+        product: {
+          ...family,
+          code: variant.code,
+          name: variant.name && variant.name !== variant.code ? variant.name : family.name,
+          brand: variant.brand || family.brand,
+          prices,
+          stock: variant.stock ?? 0,
+          stockKnown: variant.stockKnown === true,
+          inquiryOnly: variant.inquiryOnly ?? family.inquiryOnly,
+          technicalSpecs: variant.technicalSpecs?.length ? variant.technicalSpecs : family.technicalSpecs,
+          variants: [],
+          images: skuImage ? [skuImage] : [],
+          image: skuImage || undefined,
+          imageScope: skuImage ? 'sku-verified' : undefined,
+          hasCatalogueImage: Boolean(skuImage),
+          galleryImages: (family.galleryImages || []).filter(
+            (image) => image.scope === 'variant' && image.variantCode?.toLowerCase() === variant.code.toLowerCase(),
+          ),
+        },
       });
     }
   }
 
   return matches
-    .sort((left, right) => Number(normalizeSkuCodeForSearch(right.code) === queryCode) - Number(normalizeSkuCodeForSearch(left.code) === queryCode))
+    .sort((left, right) => Number(right.exact) - Number(left.exact))
+    .map(match => match.product)
     .slice(0, limit);
 }
 
