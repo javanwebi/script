@@ -251,8 +251,13 @@ export const CartPage: React.FC = () => {
                         <div className="space-y-1">
                           <div className="flex items-center gap-2 flex-wrap">
                             <span className="font-mono text-[11px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-[#55565A]">
-                              {item.product.code}
+                              {item.product.accountingCode || (item.product.code.startsWith('OWNER-') ? 'کد ثبت نشده' : item.product.code)}
                             </span>
+                            {item.product.vitrinCode && (
+                              <span className="font-mono text-[10px] text-[#C65A16]" dir="ltr">
+                                ویترین: {item.product.vitrinCode}
+                              </span>
+                            )}
                             <span className="text-[11px] font-semibold text-[#777A7D]">
                               {item.product.brand}
                             </span>
@@ -267,6 +272,11 @@ export const CartPage: React.FC = () => {
                           >
                             {item.product.name}
                           </Link>
+                          {item.product.variantSize && (
+                            <div className="text-[10px] font-semibold text-slate-500">
+                              مدل انتخاب‌شده: {item.product.variantSize}
+                            </div>
+                          )}
 
                           <div className="text-[11px] text-[#777A7D]">
                             قیمت واحد:{" "}
