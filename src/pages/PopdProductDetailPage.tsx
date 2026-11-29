@@ -457,6 +457,10 @@ export const ProductDetailPage: React.FC = () => {
   };
 
   const handleAddToCart = () => {
+    if (isSelectedInquiryOnly) {
+      void handleGuestQuoteRequest();
+      return;
+    }
     const exactSkuImage = galleryImages.find(
       (image) =>
         image.scope === 'variant' &&
@@ -925,9 +929,10 @@ export const ProductDetailPage: React.FC = () => {
               </div>
 
               <div className="space-y-2.5">
-                <button
-                  type="button"
-                  data-testid="belt-add-to-cart"
+                {!isSelectedInquiryOnly && (
+                  <button
+                    type="button"
+                    data-testid="belt-add-to-cart"
                   onClick={handleAddToCart}
                   className={`w-full h-12 sm:h-11 rounded-xl px-4 text-sm font-bold flex items-center justify-center gap-2 transition-colors active:scale-[0.99] cursor-pointer ${
                     added
@@ -936,8 +941,9 @@ export const ProductDetailPage: React.FC = () => {
                   }`}
                 >
                   {added ? <Check className="w-4 h-4 shrink-0" /> : <ShoppingCart className="w-4 h-4 shrink-0" />}
-                  <span>{added ? 'به سبد خرید اضافه شد' : 'افزودن به سبد خرید'}</span>
-                </button>
+                    <span>{added ? 'به سبد خرید اضافه شد' : 'افزودن به سبد خرید'}</span>
+                  </button>
+                )}
 
                 <button
                   type="button"
