@@ -783,8 +783,14 @@ export const CartPage: React.FC = () => {
             <small>جمع سبد خرید</small>
             <strong>{formatPrice(finalTotalAmount)}</strong>
           </div>
-          <button type="button" onClick={handleCheckoutProceed} disabled={quoteOnlyCartItems.length > 0}>
-            ادامه خرید
+          <button
+            type="button"
+            onClick={() => quoteOnlyCartItems.length ? void handleCartQuoteRequest() : handleCheckoutProceed()}
+            disabled={quoteBusy}
+          >
+            {quoteOnlyCartItems.length
+              ? (quoteBusy ? "در حال ثبت پیش‌فاکتور…" : "ثبت پیش‌فاکتور")
+              : "ادامه خرید"}
             <ArrowLeft size={15} className="inline mr-2" />
           </button>
         </div>
