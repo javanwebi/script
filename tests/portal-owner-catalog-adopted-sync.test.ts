@@ -59,6 +59,9 @@ test('owner correction selector returns the exact 14 families and 26 real SKUs',
   assert.equal(selection.familyCodes.length, 14);
   assert.equal(selection.skuCodes.length, 26);
   assert.equal(new Set(selection.skuCodes).size, 26);
+  assert.ok(selection.publicCodes.includes('1052/13'));
+  assert.ok(selection.publicCodes.includes('314/1'));
+  assert.ok(selection.publicCodes.includes('1273/20'));
   assert.equal(selection.expectedImageRows.length, 17);
   assert.ok(selection.imageUrls.includes(imageUrl(236)));
   assert.ok(selection.imageUrls.includes(imageUrl(695)));
@@ -122,6 +125,7 @@ test('deployment mirrors owner corrections after archive sync and before the pri
   assert.match(syncSource, /catalog_gallery_images/);
   assert.match(syncSource, /catalog_direct_skus set is_active = false/);
   assert.match(syncSource, /catalog_direct_skus set image_url = null/);
+  assert.match(syncSource, /publicCodes: \[\.\.\.publicCodes\]/);
   assert.match(syncSource, /d\.source_family_code = f\.code and d\.is_active = true/);
   assert.match(syncSource, /sourceFamiliesDeactivated/);
   assert.match(syncSource, /variant_commercial_specs set inquiry_only = true/);
