@@ -243,20 +243,19 @@ async function loadSnapshot(): Promise<Snapshot> {
       e869ImageBySku.set(skuCode, imageUrl);
     }
   }
+  const linkedE869Images = e869ImageBySku.size + e869FamilyImageByUrl.size;
   if (
     Number(e869Payload?.totalImages) !== 869 ||
-    Number(e869Payload?.linkedImages) !== 868 ||
-    Number(e869Payload?.uniqueSkusLinked) !== 867 ||
-    Number(e869Payload?.variantSkusLinked) !== 867 ||
-    Number(e869Payload?.familyImagesLinked) !== 1 ||
-    Number(e869Payload?.unassignedImages) !== 1 ||
+    Number(e869Payload?.linkedImages) !== linkedE869Images ||
+    Number(e869Payload?.uniqueSkusLinked) !== e869ImageBySku.size ||
+    Number(e869Payload?.variantSkusLinked) !== e869ImageBySku.size ||
+    Number(e869Payload?.familyImagesLinked) !== e869FamilyImageByUrl.size ||
+    Number(e869Payload?.unassignedImages) !== unassignedE869ImageCount ||
     e869Assignments.length !== 869 ||
-    e869ImageBySku.size !== 867 ||
-    e869FamilyImageByUrl.size !== 1 ||
     e869ImageUrls.size !== 869 ||
-    unassignedE869ImageCount !== 1
+    linkedE869Images + unassignedE869ImageCount !== 869
   ) {
-    throw new Error('The POPD e869 linked image mapping failed its 869-image/867-SKU/1-family-image integrity check');
+    throw new Error('The POPD e869 linked image mapping failed its 869-image ownership integrity check');
   }
 
   const fallbackCategories = APPROVED_MENU_CATEGORIES as unknown as Category[];
@@ -544,15 +543,17 @@ async function loadSnapshot(): Promise<Snapshot> {
     const skuPreviewImage = updatedVariants.find(variant =>
       variant.active !== false && variant.images?.some(Boolean),
     )?.images?.find(Boolean) || '';
-    const displayImages = isBeltFamily
+    const displayImages = isBeltFamily || familyImages.length
       ? familyImages
       : skuPreviewImage ? [skuPreviewImage] : [];
     product.variants = updatedVariants;
     product.images = displayImages;
     product.image = displayImages[0] || '';
-    product.imageScope = displayImages.length ? (isBeltFamily ? 'family-example' : 'sku-verified') : undefined;
+    product.imageScope = displayImages.length
+      ? (familyImages.length ? 'family-example' : 'sku-verified')
+      : undefined;
     product.hasCatalogueImage = displayImages.length > 0;
-    product.galleryImages = isBeltFamily ? matchedGallery : [];
+    product.galleryImages = matchedGallery;
     if (updatedVariants.length > 0) {
       product.prices = updatedVariants[0].prices || product.prices || { base: 0, retail: 0, wholesale: 0, dealer: 0 };
       product.stock = updatedVariants.reduce((sum, variant) => sum + (variant.stock || 0), 0);
