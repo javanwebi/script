@@ -6,11 +6,21 @@
  * POPD or GitHub.
  */
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
 import { assertProductionDatabaseConfig, database, closeDatabase } from '../server/db/connection.ts';
 
 export const POPD_COMMIT = '7ef864ad5832da7266b92f73f4e1b172ca7df44f';
+
+const ownerCatalogCorrectionsDocument = JSON.parse(
+  readFileSync(new URL('./owner-catalog-corrections.json', import.meta.url), 'utf8'),
+);
+if (Number(ownerCatalogCorrectionsDocument?.schemaVersion) !== 1 ||
+    !Array.isArray(ownerCatalogCorrectionsDocument?.corrections)) {
+  throw new Error('OWNER_CATALOG_CORRECTIONS_SCHEMA_INVALID');
+}
+export const OWNER_CATALOG_CORRECTIONS = Object.freeze(ownerCatalogCorrectionsDocument.corrections);
 
 export const SOURCES = Object.freeze([
   {
@@ -27,19 +37,24 @@ export const SOURCES = Object.freeze([
   },
 ]);
 
-export function validateEngineeredPayload(payload) {
+export function validateEngineeredPayload(payload, options = {}) {
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
     throw new Error('POPD_ENGINEERED_ARCHIVE_INVALID_OBJECT');
   }
-  if (!Array.isArray(payload.products) || payload.products.length !== 492) {
+  const stats = payload.stats || {};
+  const allowOwnerCorrections = options.allowOwnerCorrections === true &&
+    Number(payload.ownerCorrectionsVersion) === 1;
+  const ownerAddedSkus = allowOwnerCorrections ? Number(stats.ownerAddedSkus || 0) : 0;
+  const ownerAddedFamilies = allowOwnerCorrections ? Number(stats.ownerAddedFamilies || 0) : 0;
+  const expectedFamilyTotal = 492 + ownerAddedFamilies;
+  if (!Array.isArray(payload.products) || payload.products.length !== expectedFamilyTotal) {
     throw new Error('POPD_ENGINEERED_ARCHIVE_FAMILY_TOTAL_INVALID');
   }
   if (!Array.isArray(payload.aliases) || payload.aliases.length !== 3156) {
     throw new Error('POPD_ENGINEERED_ARCHIVE_ALIAS_TOTAL_INVALID');
   }
-  const stats = payload.stats || {};
   const expected = {
-    validSkus: 10308,
+    validSkus: 10308 + ownerAddedSkus,
     sourceSkus: 10435,
     quarantinedSkus: 127,
     aliases: 1372,
@@ -50,12 +65,29 @@ export function validateEngineeredPayload(payload) {
       throw new Error('POPD_ENGINEERED_ARCHIVE_STATS_INVALID_' + key);
     }
   }
+  if (expected.validSkus + expected.quarantinedSkus !== expected.sourceSkus + ownerAddedSkus) {
+    throw new Error('POPD_ENGINEERED_ARCHIVE_OWNER_SKU_TOTAL_INVALID');
+  }
+  const skuCodes = new Set();
+  for (const product of payload.products) {
+    if (!Array.isArray(product?.variants)) throw new Error('POPD_ENGINEERED_ARCHIVE_VARIANTS_INVALID');
+    for (const variant of product.variants) {
+      const code = String(variant?.code || '').trim();
+      if (!code || skuCodes.has(code)) throw new Error('POPD_ENGINEERED_ARCHIVE_DUPLICATE_SKU_CODE');
+      skuCodes.add(code);
+    }
+  }
+  if (skuCodes.size !== expected.validSkus) {
+    throw new Error('POPD_ENGINEERED_ARCHIVE_SKU_TOTAL_INVALID');
+  }
   return {
     families: payload.products.length,
     aliasRows: payload.aliases.length,
     validSkus: expected.validSkus,
     sourceSkus: expected.sourceSkus,
     quarantinedSkus: expected.quarantinedSkus,
+    ownerAddedSkus,
+    ownerAddedFamilies,
   };
 }
 
