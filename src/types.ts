@@ -54,6 +54,10 @@ export interface Product {
   active?: boolean;
   updatedAt?: string;
   code: string;               // e.g. "FAM-34265", "AT-751", "SWR-230"
+  /** Present on a search result representing one exact SKU, never on a family. */
+  accountingCode?: string;
+  vitrinCode?: string;
+  vitrinCodeAliases?: string[];
   name: string;               // نام فارسی خانواده محصول
   nameEn?: string;            // نام لاتین
   brand: string;              // SWR, FORZA, Megadyne, Optibelt, etc.
