@@ -424,7 +424,7 @@ export const ProductDetailPage: React.FC = () => {
       const result = await submitInquiry({
         ...product,
         code: activeSkuCode || product.code,
-        accountingCode: selectedVariant?.accountingCode || activeSkuCode,
+        accountingCode: selectedVariant?.accountingCode || (activeSkuCode.startsWith('OWNER-') ? undefined : activeSkuCode),
         vitrinCode: selectedVariant?.vitrinCode,
         variantSize: selectedVariant?.size || selectedVariant?.model || '',
         technicalSpecs: selectedVariant?.technicalSpecs || [],
@@ -479,7 +479,7 @@ export const ProductDetailPage: React.FC = () => {
       productCode: activeSkuCode,
       productName: displayTitle,
       productSize: String(selectedVariant?.size || selectedVariant?.model || ''),
-      productAccountingCode: String(selectedVariant?.accountingCode || activeSkuCode),
+      productAccountingCode: String(selectedVariant?.accountingCode || (activeSkuCode.startsWith('OWNER-') ? '' : activeSkuCode)),
       productVitrinCode: String(selectedVariant?.vitrinCode || ''),
     });
     navigate(`/ai-consult?${query.toString()}`);
