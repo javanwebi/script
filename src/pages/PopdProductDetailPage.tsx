@@ -1243,16 +1243,25 @@ export const ProductDetailPage: React.FC = () => {
 
           <button
             type="button"
-            data-testid="belt-mobile-sticky-add"
-            onClick={handleAddToCart}
-            className={`h-11 px-5 rounded-xl text-xs font-bold shrink-0 inline-flex items-center justify-center gap-2 transition-colors active:scale-[0.98] cursor-pointer ${
+            data-testid={isSelectedInquiryOnly ? 'belt-mobile-sticky-quote' : 'belt-mobile-sticky-add'}
+            disabled={quoteBusy}
+            onClick={() => isSelectedInquiryOnly ? void handleGuestQuoteRequest() : handleAddToCart()}
+            className={`h-11 px-4 rounded-xl text-xs font-bold shrink-0 inline-flex items-center justify-center gap-2 transition-colors active:scale-[0.98] cursor-pointer disabled:opacity-50 ${
               added
                 ? 'bg-emerald-600 text-white'
                 : 'bg-[#E06518] active:bg-[#c85612] text-white shadow-xs'
             }`}
           >
-            {added ? <Check className="w-4 h-4 shrink-0" /> : <ShoppingCart className="w-4 h-4 shrink-0" />}
-            <span>{added ? 'اضافه شد' : 'افزودن به سبد خرید'}</span>
+            {isSelectedInquiryOnly
+              ? <FileSpreadsheet className="w-4 h-4 shrink-0" />
+              : added
+                ? <Check className="w-4 h-4 shrink-0" />
+                : <ShoppingCart className="w-4 h-4 shrink-0" />}
+            <span>
+              {isSelectedInquiryOnly
+                ? quoteBusy ? 'در حال ثبت…' : 'درخواست پیش‌فاکتور'
+                : added ? 'اضافه شد' : 'افزودن به سبد خرید'}
+            </span>
           </button>
         </div>
       </div>
