@@ -101,7 +101,8 @@ test('production deploy keeps unverified families out of the bulk seed and appli
  const skuCodes=skuBlocks.flatMap(block=>[...block[1].matchAll(/'(\d+)'/g)].map(match=>match[1]));
  assert.equal(skuCodes.length,305);
  assert.equal(new Set(skuCodes).size,305);
- assert.match(skuSql,/ON CONFLICT\s*\(sku_code\)\s*DO NOTHING/);
+ assert.match(skuSql,/ON CONFLICT\s*\(sku_code\)\s*DO UPDATE SET[\s\S]*?WHERE catalog_direct_skus\.sku_code='36431'[\s\S]*?catalog_direct_skus\.source_family_code IN \([\s\S]*?'FAM-90087'[\s\S]*?'PFAM-OWNER-IMAGE-323-UNDER-BELT-RAIL-B'/,
+  'only SKU 36431 may refresh its family identity; unrelated existing menu rows remain untouched');
  assert.match(skuSql,/BEGIN;/);
  assert.match(skuSql,/COMMIT;/);
  assert.doesNotMatch(skuSql,/^\s*(DROP\s+|TRUNCATE\s+|DELETE\s+FROM\s+|UPDATE\s+)/gim);
