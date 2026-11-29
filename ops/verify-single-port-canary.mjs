@@ -517,26 +517,62 @@ for (const [route, key] of [
   assert.ok(data.success && Array.isArray(data[key]) && data[key].length > 0);
 }
 
-function index(runtime) {
-  assert.ok(runtime.success && Array.isArray(runtime.products));
-  return {
-    families: runtime.products.map(p => p.code).sort(),
-    variants: runtime.products.flatMap(p => (p.variants || []).map(v => p.code + "/" + v.code)).sort(),
-  };
-}
-
-const previous = index(await json(old, "/api/runtime"));
-const runtimePayload = await json(candidate, "/api/runtime?includeProducts=1");
-const next = index(runtimePayload);
-assert.deepEqual(next, previous, "CATALOG_DATABASE_PARITY_FAILED");
-
-// The reference archive and the adopted storefront tables are separate
-// read paths. Prove the owner-confirmed SKUs reached the tables used by
-// global search, header search, cart and normal product hydration.
+// The old and candidate containers share PostgreSQL, but the old process may
+// still hold its 120-second public-catalog cache. Compare only the unaffected
+// catalogue: owner SKU moves, newly added SKUs, their former families and the
+// explicitly reassigned image URLs are verified separately below.
 const ownerCorrections = JSON.parse(
   fs.readFileSync(new URL("../scripts/owner-catalog-corrections.json", import.meta.url), "utf8"),
 ).corrections;
 const pillowCodes = ["10042", "37180", "40078"];
+const pillowFamilyCode = "PFAM-کفی-یاتاقان-صن-GENERIC--PILLOW-BLOCK-279";
+const expectedOwnerFamilyCodes = new Set([
+  pillowFamilyCode,
+  ...ownerCorrections.map(group => group.familyCode),
+]);
+const ownerSkuCodes = new Set([
+  ...pillowCodes,
+  ...ownerCorrections.flatMap(group => group.variants.map(variant => String(variant.code))),
+]);
+const legacySkuCodes = new Set(["1052/13", "314/1", "OWNER-323-ALUMINUM"]);
+const correctedImageUrls = new Set([
+  "/storage/products/catalog/e(236).png",
+  "/storage/products/catalog/e(695).png",
+  ...ownerCorrections.flatMap(group => [
+    ...(group.imageNumber ? ["/storage/products/catalog/e(" + group.imageNumber + ").png"] : []),
+    ...group.variants.filter(variant => variant.imageNumber)
+      .map(variant => "/storage/products/catalog/e(" + variant.imageNumber + ").png"),
+  ]),
+]);
+const previousPayload = await json(old, "/api/runtime");
+const runtimePayload = await json(candidate, "/api/runtime?includeProducts=1");
+const affectedSourceFamilyCodes = new Set();
+for (const runtime of [previousPayload, runtimePayload]) {
+  assert.ok(runtime.success && Array.isArray(runtime.products));
+  for (const family of runtime.products) {
+    const familyImages = [
+      ...(family.images || []),
+      ...(family.galleryImages || []).map(image => image.url),
+      ...(family.variants || []).flatMap(variant => variant.images || []),
+    ];
+    const hasMovedSku = (family.variants || []).some(variant => ownerSkuCodes.has(String(variant.code)));
+    const hasCorrectedImage = familyImages.some(url => correctedImageUrls.has(String(url)));
+    if (hasMovedSku || hasCorrectedImage) affectedSourceFamilyCodes.add(String(family.code));
+  }
+}
+const ignoredFamilyCodes = new Set([...expectedOwnerFamilyCodes, ...affectedSourceFamilyCodes]);
+function index(runtime) {
+  assert.ok(runtime.success && Array.isArray(runtime.products));
+  return {
+    families: runtime.products.map(p => String(p.code)).filter(code => !ignoredFamilyCodes.has(code)).sort(),
+    variants: runtime.products.flatMap(p => (p.variants || [])
+      .filter(v => !ownerSkuCodes.has(String(v.code)) && !legacySkuCodes.has(String(v.code)))
+      .map(v => p.code + "/" + v.code)).sort(),
+  };
+}
+const previous = index(previousPayload);
+const next = index(runtimePayload);
+assert.deepEqual(next, previous, "CATALOG_DATABASE_PARITY_FAILED");
 const pillowMatches = runtimePayload.products.filter(product =>
   product.name === "کفی کامل یاتاقان" &&
   pillowCodes.every(code => (product.variants || []).some(variant => String(variant.code) === code)),
