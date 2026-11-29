@@ -236,7 +236,7 @@ test('brand facets are scoped to the selected subcategory across canonical Excel
   assert.match(page, /productHasDisplayBrand\(product, brand\)/);
   assert.doesNotMatch(page, /resolved === 'صنعت پیش'/);
   assert.doesNotMatch(page, /resolved === 'وارداتی صنعتی'/);
-});;
+});
 
 test('Excel category pages use only POPD direct SKUs while legacy all-products and search retain their direct-SKU index', () => {
   const directSkuHook = source('src/components/catalog/DirectSkuProducts.tsx');
