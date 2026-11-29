@@ -102,3 +102,44 @@ test('the mobile purchase bar clears the bottom navigation and the obsolete supp
   assert.match(productPage, /bottom: 'calc\(88px \+ env\(safe-area-inset-bottom\)\)'/);
   assert.doesNotMatch(floatingButton, /store-help-launcher|LifeBuoy|open-mobile-support/);
 });
+
+test('FORZA preview contains exactly the owner-approved photo mappings, excluding other images', async () => {
+  const {APPROVED_FORZA_VISION_FAMILIES, APPROVED_FORZA_VISION_IMAGES, filterApprovedForzaVisionImages} = await import('../src/utils/forzaVisionAllowlist');
+  const manifest = JSON.parse(source('scripts/owner-catalog-corrections.json')).corrections;
+  const expected = new Set<string>(['e(236).png']);
+  for (const group of manifest) {
+    if (group.imageScope === 'family') expected.add('e('+group.imageNumber+').png');
+    else for (const v of group.variants) expected.add('e('+v.imageNumber+').png');
+  }
+  assert.deepEqual(new Set(APPROVED_FORZA_VISION_IMAGES), expected);
+  assert.equal(expected.size, 17);
+  assert.equal(APPROVED_FORZA_VISION_FAMILIES.length, 14);
+  assert.equal(APPROVED_FORZA_VISION_FAMILIES.flatMap(f=>f.variants).length, 26);
+  const rows = APPROVED_FORZA_VISION_FAMILIES.flatMap(f=>
+    (f.scope==='family'?[{imageId:f.imageId,code:undefined}]:f.variants.map(v=>({imageId:v.imageId!,code:v.code}))).map(v=>({
+      id:v.imageId,url:'/storage/products/catalog/'+v.imageId,label:f.familyName,revision:'test',
+      bindings:[{familyCode:f.familyCode,code:v.code,verified:true}]
+    })));
+  const accepted=filterApprovedForzaVisionImages([...rows,{
+    id:'e(695).png' as typeof rows[number]['id'],url:'/storage/products/catalog/e(695).png',label:'not approved',revision:'test',
+    bindings:[{familyCode:rows[0].bindings[0].familyCode,code:undefined,verified:true}]
+  }]);
+  assert.equal(accepted.length,17);
+  assert.ok(accepted.every(row=>expected.has(row.id)));
+  assert.equal(accepted.find(row=>row.id==='e(236).png')?.bindings[0].code,undefined);
+  assert.equal(accepted.find(row=>row.id==='e(359).png')?.bindings[0].code,'39585');
+  assert.equal(accepted.find(row=>row.id==='e(397).png')?.bindings[0].code,'39121');
+  assert.equal(accepted.find(row=>row.id==='e(417).png')?.bindings[0].code,'34724');
+  const exact=rows.find(row=>row.id==='e(359).png')!;
+  assert.equal(filterApprovedForzaVisionImages([{...exact,bindings:[{...exact.bindings[0],code:'42396'}]}]).length,0);
+});
+
+test('site access migration and anonymous lock probes are included before production promotion', () => {
+  const deploy=source('ops/deploy-single-port-vps.sh');
+  const canary=source('ops/verify-single-port-canary.mjs');
+  assert.ok(deploy.indexOf('20261129150000_site_access_gate.sql')>0);
+  assert.ok(deploy.indexOf('20261129150000_site_access_gate.sql')<deploy.indexOf('===== PRIVATE CANARY WITHOUT A HOST PORT ====='));
+  assert.match(canary,/PRIVATE_SITE_ACCESS_GATE_OK/);
+  assert.match(deploy,/PUBLIC_SITE_LOCK_BYPASS/);
+  assert.match(deploy,/CANARY_APPROVED_VISION_IMAGE_COUNT_MISMATCH/);
+});
