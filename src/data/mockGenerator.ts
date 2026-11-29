@@ -744,7 +744,7 @@ export function searchProductVariantsBySkuCode(
   limit: number = 30,
 ): Product[] {
   const queryCode = normalizeSkuCodeForSearch(query);
-  if (queryCode.length < 3 || !/\\d/.test(queryCode)) return [];
+  if (queryCode.length < 3 || !/\d/.test(queryCode)) return [];
 
   const matches: Product[] = [];
   for (const family of products) {
