@@ -83,6 +83,8 @@ test('non-belt family thumbnails use one exact SKU image and never a text-based 
   assert.match(categoryCards, /images: cardImage \? \[cardImage\] : \[\]/);
   assert.match(categoryCards, /disableSiteFallback/);
   assert.doesNotMatch(categoryCards, /resolveSiteFallbackByText/);
+  assert.match(nonBeltGrid, /allItems\.find\(item => item\.hasRealPhoto && item\.uniqueImageUrl\)/);
+  assert.doesNotMatch(nonBeltGrid, /product\.images\?\.find\(Boolean\)/);
 });
 
 test('the mobile purchase bar clears the bottom navigation and the obsolete support pop-up is removed', () => {
