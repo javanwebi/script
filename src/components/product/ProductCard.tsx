@@ -160,11 +160,14 @@ export const ProductCard: React.FC<ProductCardProps> = ({
   const specRows = extractCardSpecs(product, hasVariants);
 
   const isInStock = product.stockKnown && product.stock > 0 && !product.inquiryOnly;
-  const resolvedImage = disableSiteFallback ? "" : resolveSiteProductImage(product);
   const rawPrimaryImage = product.images?.[0] || product.image || "";
   const beltFamilyMedia = getBeltFamilyMedia(product.code, rawPrimaryImage);
+  const isPopdCatalogProduct = String(product.categorySlug || '').startsWith('excel-v2-');
+  const disableImageFallback = disableSiteFallback ||
+    (isPopdCatalogProduct && !rawPrimaryImage && !beltFamilyMedia?.primaryThumbnail);
+  const resolvedImage = disableImageFallback ? "" : resolveSiteProductImage(product);
   const cardPrimaryImage = rawPrimaryImage || beltFamilyMedia?.primaryThumbnail || resolvedImage;
-  const cardFallbackImage = disableSiteFallback
+  const cardFallbackImage = disableImageFallback
     ? undefined
     : product.image || beltFamilyMedia?.primaryThumbnail || resolvedImage;
 
@@ -176,7 +179,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
             <ProductImage
               src={cardPrimaryImage}
               fallbackSrc={cardFallbackImage}
-              disableFallback={disableSiteFallback}
+              disableFallback={disableImageFallback}
               thumbnail
               alt={product.name}
               loading="lazy"
@@ -243,7 +246,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           <ProductImage
             src={cardPrimaryImage}
             fallbackSrc={cardFallbackImage}
-            disableFallback={disableSiteFallback}
+            disableFallback={disableImageFallback}
             thumbnail
             alt={product.name}
             loading="lazy"
