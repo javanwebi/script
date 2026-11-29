@@ -240,7 +240,7 @@ test('pillow-block override moves SKU 10042, adopts family 236, and quarantines 
 
 function ownerCorrectionFixture() {
   const products = Array.from({ length: 492 }, (_, index) => ({
-    code: \`PFAM-SOURCE-\${index + 1}\`,
+    code: `PFAM-SOURCE-${index + 1}`,
     name: 'خانواده منبع',
     brand: 'ثبت نشده',
     unit: 'عدد',
@@ -292,7 +292,7 @@ function ownerCorrectionFixture() {
   }
   return {
     products,
-    aliases: Array.from({ length: 3156 }, (_, index) => [\`LEGACY-\${index + 1}\`, {}]),
+    aliases: Array.from({ length: 3156 }, (_, index) => [`LEGACY-${index + 1}`, {}]),
     stats: {
       validSkus: 10308,
       sourceSkus: 10435,
@@ -337,7 +337,7 @@ test('owner catalog corrections create exact product families, preserve SKU dime
   for (const code of ['10812', '39487', '32877']) assert.ok(newSkuCodes.has(code));
 
   for (const imageNumber of [276, 283, 291, 323, 354]) {
-    const assignment = e869.assignments.find(item => item.url === \`/storage/products/catalog/e(\${imageNumber}).png\`);
+    const assignment = e869.assignments.find(item => item.url === `/storage/products/catalog/e(${imageNumber}).png`);
     assert.equal(assignment?.targetKind, 'family');
     assert.ok(assignment?.familyCode?.startsWith('PFAM-OWNER-IMAGE-'));
     const family = engineered.products.find(product => product.code === assignment?.familyCode);
@@ -351,7 +351,7 @@ test('owner catalog corrections create exact product families, preserve SKU dime
     [397, '39121'], [414, '33154'], [417, '34724'],
   ];
   for (const [imageNumber, code] of variantImages) {
-    const assignment = e869.assignments.find(item => item.url === \`/storage/products/catalog/e(\${imageNumber}).png\`);
+    const assignment = e869.assignments.find(item => item.url === `/storage/products/catalog/e(${imageNumber}).png`);
     assert.equal(assignment?.targetKind, 'variant');
     assert.equal(assignment?.skuCode, code);
   }
