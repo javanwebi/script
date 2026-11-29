@@ -7,9 +7,12 @@ import {beginImageVolumeMigration} from './server/catalogImageVolumeMigration';
 import {registerCatalogNavigationApi} from './server/catalogNavigationApi';
 import { registerCatalogReferenceApi } from './server/catalogReferenceApi';
 import {readPopdVisionCatalog} from './server/popdVisionCatalog';
+import {buildApprovedForzaVisionCatalog} from './src/services/approvedForzaVisionCatalog';
+import {filterApprovedForzaVisionCatalogItems} from './src/utils/forzaVisionAllowlist';
 import {registerAdminStaffApi} from './server/db/adminStaffApi';
 import {registerGuestQuoteWarehouseApi} from './server/db/guestQuoteWarehouseApi';
 import {registerAdminSecurityApi} from './server/db/adminSecurityApi';
+import {registerSiteAccessGateRoutes,siteAccessGateMiddleware,isSiteAccessRequestAuthorized} from './server/siteAccessGate';
 import {registerAdminCustomersApi} from './server/db/adminCustomersApi';
 import {registerCustomerIntelligenceApi} from './server/db/customerIntelligenceApi';
 import {registerCustomPartRequestsApi} from './server/db/customPartRequestsApi';
@@ -407,6 +410,10 @@ app.use((req, res, next) => {
 registerSupabaseSmsHook(app);
 app.use(express.json({ limit: '30mb' }));
 app.use(express.urlencoded({ extended: true, limit: '30mb' }));
+// Public storefront access is password-gated in production; admin login and
+// owner-authorized security APIs remain reachable so the gate can be managed.
+registerSiteAccessGateRoutes(app);
+app.use(siteAccessGateMiddleware());
 app.get('/api/admin/catalog-image-audits',async(req,res)=>{
   res.setHeader('Cache-Control','private, no-store');
   try{
@@ -7795,23 +7802,29 @@ function setupGeminiLiveWebSocket(server: http.Server) {
   const wss = new WebSocketServer({ noServer: true });
 
   server.on('upgrade', (request, socket, head) => {
-    try {
-      const url = new URL(request.url || '', `http://${request.headers.host || 'localhost'}`);
-      if (url.pathname === '/api/live' || url.pathname === '/live') {
+    void (async () => {
+      try {
+        const url = new URL(request.url || '', `http://${request.headers.host || 'localhost'}`);
+        if (url.pathname !== '/api/live' && url.pathname !== '/live') return;
+        if (!(await isSiteAccessRequestAuthorized(request))) {
+          socket.write('HTTP/1.1 423 Locked\\r\\nConnection: close\\r\\nContent-Length: 0\\r\\n\\r\\n');
+          socket.destroy();
+          return;
+        }
         // Browser-origin check prevents cross-site WebSocket hijacking.
         const origin = request.headers.origin;
         if (origin && new URL(origin).host !== request.headers.host) {
-          socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
+          socket.write('HTTP/1.1 403 Forbidden\\r\\nConnection: close\\r\\n\\r\\n');
           socket.destroy();
           return;
         }
         wss.handleUpgrade(request, socket, head, (ws) => {
           wss.emit('connection', ws, request);
         });
+      } catch {
+        socket.destroy();
       }
-    } catch {
-      // Ignore non-matching upgrade requests (e.g. Vite HMR)
-    }
+    })();
   });
 
   // Preserve the existing Gemini fallback prompt; the active Gisoo/Qwen path uses a separate minimal role prompt.
