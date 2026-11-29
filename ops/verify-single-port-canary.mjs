@@ -138,6 +138,10 @@ if (realtimeProvider === "qwen") {
   throw new Error("FORZA_REALTIME_PROVIDER_NOT_GISOO_QWEN: " + realtimeProvider);
 }
 
+const liveCallProvider = await json(candidate, "/api/ai/forza-call-provider");
+assert.equal(liveCallProvider.provider, "qwen", "FORZA_LIVE_CALL_PROVIDER_NOT_GISOO_QWEN");
+console.log("FORZA_LIVE_CALL_PROVIDER_OK provider=qwen");
+
 const health = await json(candidate, "/api/health");
 assert.equal(health.database, "ok");
 
