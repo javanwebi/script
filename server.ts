@@ -7827,14 +7827,14 @@ function setupGeminiLiveWebSocket(server: http.Server) {
         const url = new URL(request.url || '', `http://${request.headers.host || 'localhost'}`);
         if (url.pathname !== '/api/live' && url.pathname !== '/live') return;
         if (!(await isSiteAccessRequestAuthorized(request))) {
-          socket.write('HTTP/1.1 423 Locked\\r\\nConnection: close\\r\\nContent-Length: 0\\r\\n\\r\\n');
+          socket.write('HTTP/1.1 423 Locked\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
           socket.destroy();
           return;
         }
         // Browser-origin check prevents cross-site WebSocket hijacking.
         const origin = request.headers.origin;
         if (origin && new URL(origin).host !== request.headers.host) {
-          socket.write('HTTP/1.1 403 Forbidden\\r\\nConnection: close\\r\\n\\r\\n');
+          socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
           socket.destroy();
           return;
         }
