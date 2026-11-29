@@ -704,15 +704,17 @@ const madeToOrderVariant = (madeToOrderDetail.product.variants || [])
 assert.equal(madeToOrderVariant?.inquiryOnly, true, "OWNER_CATALOG_MADE_TO_ORDER_INQUIRY_ONLY_MISMATCH");
 
  // Every owner-provided internal/accounting/vitrin code must resolve to the
-// expected SKU set. Three documented shared codes are intentional:
+// expected SKU set. Four documented shared codes are intentional:
 // 1273/20 maps to both table-base variants; 1056 is the pillow-block vitrin
 // code for SKU 10042 and the existing DONGIL BX66 internal SKU 1056;
 // 1023 is the teflon-guide vitrin code for SKU 32760 and the DONGIL BX33
-// internal SKU 1023. Vitrin matches are ranked ahead of internal-code matches.
+// internal SKU 1023; 1033 is the roller-holder vitrin code for SKU 32142 and
+// the existing DONGIL BX43 internal SKU 1033. Vitrin matches rank first.
 const expectedPublicCodeToSkus = new Map();
 const intentionalPublicCodeCollisions = new Map([
   ["1056", new Set(["10042", "1056"])],
   ["1023", new Set(["1023", "32760"])],
+  ["1033", new Set(["1033", "32142"])],
 ]);
 const dongilBx66Family = runtimePayload.products.find(product => product.code === "FAM-507");
 assert.ok(
@@ -731,6 +733,20 @@ assert.ok(
     String(variant.code) === "32760" && String(variant.vitrinCode) === "1023",
   ),
   "OWNER_CATALOG_TEFLON_GUIDE_VITRIN_1023_MISSING",
+);
+const dongilBx43Family = runtimePayload.products.find(product => product.code === "FAM-507");
+assert.ok(
+  dongilBx43Family?.variants?.some(variant => String(variant.code) === "1033"),
+  "OWNER_CATALOG_DONGIL_BX43_SKU_1033_MISSING",
+);
+const rollerHolderFamily = runtimePayload.products.find(product =>
+  product.code === "PFAM-OWNER-IMAGE-344-ROLLER-HOLDER-BASE",
+);
+assert.ok(
+  rollerHolderFamily?.variants?.some(variant =>
+    String(variant.code) === "32142" && String(variant.vitrinCode) === "1033",
+  ),
+  "OWNER_CATALOG_ROLLER_HOLDER_VITRIN_1033_MISSING",
 );
 const normalizePublicCode = value => String(value || "")
   .replace(/[۰-۹]/g, digit => String("۰۱۲۳۴۵۶۷۸۹".indexOf(digit)))
@@ -777,6 +793,7 @@ for (const [publicCode, expectedSkus] of expectedPublicCodeToSkus) {
 }
 console.log("OWNER_CATALOG_INTENTIONAL_CODE_COLLISION_OK code=1056 skus=10042,1056");
 console.log("OWNER_CATALOG_INTENTIONAL_CODE_COLLISION_OK code=1023 skus=1023,32760");
+console.log("OWNER_CATALOG_INTENTIONAL_CODE_COLLISION_OK code=1033 skus=1033,32142");
 const wrongPillowImage = "/storage/products/catalog/e(695).png";
 assert.ok(!runtimePayload.products.some(product =>
   (product.images || []).includes(wrongPillowImage) ||
