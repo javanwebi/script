@@ -135,68 +135,14 @@ if (realtimeProvider === "qwen") {
     });
   });
 } else {
-  console.log("FORZA_QWEN_GISOO_REALTIME_CANARY_SKIPPED provider=" + realtimeProvider);
+  throw new Error("FORZA_REALTIME_PROVIDER_NOT_GISOO_QWEN: " + realtimeProvider);
 }
 
 const health = await json(candidate, "/api/health");
 assert.equal(health.database, "ok");
 
-// The voice-info endpoint resolves the exact provider used by a voice turn
-// and verifies the private Nima runtime. Do not promote a canary whose UI
-// would accept a call but cannot produce an AvalAI-backed incremental reply.
-let voiceInfo;
-for (let attempt = 1; attempt <= 20; attempt++) {
-  voiceInfo = await json(candidate, "/api/ai/forza-voice-info");
-  assert.equal(voiceInfo.textProvider, "avalai", "FORZA_VOICE_TEXT_PROVIDER_NOT_AVALAI");
-  assert.equal(voiceInfo.textProviderConfigured, true, "FORZA_VOICE_TEXT_PROVIDER_NOT_CONFIGURED");
-  assert.ok(typeof voiceInfo.textModel === "string" && voiceInfo.textModel.trim(),
-    "FORZA_VOICE_TEXT_MODEL_MISSING");
-  assert.equal(voiceInfo.voice, "piper-nima-gyro-medium", "FORZA_PRIVATE_VOICE_NOT_NIMA");
-  assert.equal(voiceInfo.incrementalSpeech, true, "FORZA_NIMA_INCREMENTAL_SPEECH_DISABLED");
-  if (voiceInfo.ready === true) break;
-  await new Promise(resolve => setTimeout(resolve, 500));
-}
-assert.equal(voiceInfo?.ready, true, "FORZA_PRIVATE_VOICE_NOT_READY");
-console.log("FORZA_VOICE_CANARY_AVALAI_READY_OK model=" + voiceInfo.textModel +
-  " voice=" + voiceInfo.voice);
-
-let stt;
-for (let attempt = 1; attempt <= 90; attempt++) {
-  stt = await json(candidate, "/api/ai/forza-stt-info");
-  if (stt.serverSttConfigured === true &&
-      stt.serverSttProvider === "avalai" &&
-      stt.serverSttReady === true &&
-      stt.serverSttFallbackProvider === "diba" &&
-      stt.serverSttFallbackReady === true) break;
-  await new Promise(resolve => setTimeout(resolve, 1000));
-}
-assert.equal(stt?.serverSttConfigured, true);
-assert.equal(stt?.serverSttProvider, "avalai");
-assert.equal(stt?.serverSttReady, true);
-assert.equal(stt?.serverSttFallbackProvider, "diba");
-assert.equal(stt?.serverSttFallbackReady, true, "FORZA_STT_DIBA_FALLBACK_NOT_READY");
-console.log("FORZA_STT_CANARY_AVALAI_READY_DIBA_FALLBACK_OK provider=" +
-  stt.serverSttProvider + " fallback=" + stt.serverSttFallbackProvider);
-
-const browserModel = await probeFetch(candidate + "/forza-runtime/stt/diba-stt-fa-small-c244182d.tar.gz", {
-  method: "HEAD",
-  signal: AbortSignal.timeout(15000),
-});
-assert.equal(browserModel.status, 200, "DIBA_BROWSER_MODEL_HTTP_" + browserModel.status);
-assert.match(browserModel.headers.get("content-type") || "", /application\/gzip/i);
-assert.ok(Number(browserModel.headers.get("content-length") || 0) > 0,
-  "DIBA_BROWSER_MODEL_CONTENT_LENGTH_MISSING");
-console.log("PRIVATE_CANARY_DIBA_BROWSER_MODEL_OK bytes=" + browserModel.headers.get("content-length"));
-
-const voskScript = await probeFetch(candidate + "/forza-runtime/stt/vosk.js", {
-  method: "HEAD",
-  signal: AbortSignal.timeout(15000),
-});
-assert.equal(voskScript.status, 200, "DIBA_BROWSER_VOSK_SCRIPT_HTTP_" + voskScript.status);
-assert.match(voskScript.headers.get("content-type") || "", /javascript/i);
-assert.ok(Number(voskScript.headers.get("content-length") || 0) > 1_000_000,
-  "DIBA_BROWSER_VOSK_SCRIPT_CONTENT_LENGTH_MISSING");
-console.log("PRIVATE_CANARY_DIBA_BROWSER_VOSK_SCRIPT_OK bytes=" + voskScript.headers.get("content-length"));
+// Conversation is handled by Gisoo/Qwen Realtime above. Legacy AvalAI/GLM,
+// Diba fallback STT, and browser Vosk readiness are intentionally not deploy gates.
 
 const qwenMicWorklet = await probeFetch(candidate + "/forza-runtime/qwen-mic-worklet.js", {
   method: "HEAD",
