@@ -111,6 +111,8 @@ test('deployment mirrors owner corrections after archive sync and before the pri
   const canarySource = readFileSync('ops/verify-single-port-canary.mjs', 'utf8');
   assert.match(canarySource, /OWNER_CATALOG_RUNTIME_SYNC_OK/);
   assert.match(canarySource, /OWNER_CATALOG_PILLOW_SKUS_MISMATCH/);
+  assert.match(canarySource, /affectedSourceFamilyCodes/);
+  assert.match(canarySource, /legacySkuCodes/);
 
   const syncSource = readFileSync('scripts/sync-owner-catalog-corrections-to-adopted.mjs', 'utf8');
   assert.match(syncSource, /saveAdoptedProducts\(client, productsToPersist\)/);
