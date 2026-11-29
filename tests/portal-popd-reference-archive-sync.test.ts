@@ -138,6 +138,16 @@ test('pillow-block override moves SKU 10042, adopts family 236, and quarantines 
     familyImagesLinked: 0,
     unassignedImages: 0,
     directSkusLinked: 0,
+    images: [{
+      imageNumber: 236,
+      id: 'FAM-FAM-35635-e(236).png',
+      url: image236,
+      fileName: 'e(236).png',
+      title: 'کفی کامل یاتاقان — تصویر مرجع خانواده (تصویر 236)',
+      titleEn: 'Pillow block base plate family reference',
+      partClass: 'pillow_block_base_plate',
+      order: 0,
+    }],
     assignments: Array.from({ length: 869 }, (_, index) => ({
       targetKind: 'variant',
       skuCode: index === 694 ? '10042' : index === 235 ? '32156' : `SKU-${index + 1}`,
