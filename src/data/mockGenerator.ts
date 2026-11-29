@@ -761,6 +761,7 @@ export function searchProductVariantsBySkuCode(
         variant.code,
         variant.accountingCode || '',
         variant.vitrinCode || '',
+        ...(variant.vitrinCodeAliases || []),
         trailingNameCode,
       ].map(normalizeSkuCodeForSearch).filter(Boolean);
       const isExact = searchableCodes.some(code => code === queryCode);
