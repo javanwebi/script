@@ -449,7 +449,7 @@ export const ProductDetailPage: React.FC = () => {
     const cartProduct: Product = {
       ...product,
       code: activeSkuCode,
-      accountingCode: selectedVariant?.accountingCode || activeSkuCode,
+      accountingCode: selectedVariant?.accountingCode || (activeSkuCode.startsWith('OWNER-') ? undefined : activeSkuCode),
       vitrinCode: selectedVariant?.vitrinCode,
       vitrinCodeAliases: selectedVariant?.vitrinCodeAliases || [],
       variantSize: selectedVariant?.size || selectedVariant?.model || '',
