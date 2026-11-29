@@ -243,35 +243,35 @@ test("private FORZA provider credentials are mounted read-only into each release
 });
 
 test("industrial belt PFAM reconciliation skips only PFAM-specific work in mixed lineage and keeps exact FAM projections", () => {
-  assert.match(one, /BELT_TAXONOMY_SQL="\\$STAGE\\/ops\\/sql\\/20261116_belt_family_taxonomy_followup\\.sql"/);
-  assert.match(one, /active_pfam/);
-  assert.match(one, /active_fam/);
-  assert.match(one, /PRODUCTION_CATALOG_FAMILY_LINEAGE/);
-  assert.match(one, /activePfam===0&&activeFam===0/);
-  assert.match(one, /const reason=activePfam>0\?"mixed_fam_pfam_lineage":"legacy_fam_catalog"/);
-  assert.match(one, /PRODUCTION_BELT_PFAM_FOLLOWUP_SKIPPED reason=/);
-  assert.match(one, /PRODUCTION_PFAM_DIRECT_SKU_FOLLOWUP_SKIPPED reason=/);
-  assert.doesNotMatch(one, /Mixed active FAM\\/PFAM family lineage; refusing to apply PFAM-only belt taxonomy follow-up/);
-  assert.match(one, /PRODUCTION_BELT_TAXONOMY_APPLIED backup_rows=138/);
-  assert.match(one, /PRODUCTION_BELT_TAXONOMY_ALREADY_APPLIED backup_rows=138/);
-  assert.match(one, /Existing belt taxonomy backup is incomplete/);
-  assert.match(one, /count\\(\\*\\)::int as rows from internal\\.catalog_belt_taxonomy_followup_backup_20261116/);
+  assert.ok(one.includes('BELT_TAXONOMY_SQL="$STAGE/ops/sql/20261116_belt_family_taxonomy_followup.sql"'));
+  assert.ok(one.includes('active_pfam'));
+  assert.ok(one.includes('active_fam'));
+  assert.ok(one.includes('PRODUCTION_CATALOG_FAMILY_LINEAGE'));
+  assert.ok(one.includes('activePfam===0&&activeFam===0'));
+  assert.ok(one.includes('const reason=activePfam>0?"mixed_fam_pfam_lineage":"legacy_fam_catalog"'));
+  assert.ok(one.includes('PRODUCTION_BELT_PFAM_FOLLOWUP_SKIPPED reason='));
+  assert.ok(one.includes('PRODUCTION_PFAM_DIRECT_SKU_FOLLOWUP_SKIPPED reason='));
+  assert.ok(!one.includes('Mixed active FAM/PFAM family lineage; refusing to apply PFAM-only belt taxonomy follow-up'));
+  assert.ok(one.includes('PRODUCTION_BELT_TAXONOMY_APPLIED backup_rows=138'));
+  assert.ok(one.includes('PRODUCTION_BELT_TAXONOMY_ALREADY_APPLIED backup_rows=138'));
+  assert.ok(one.includes('Existing belt taxonomy backup is incomplete'));
+  assert.ok(one.includes('count(*)::int as rows from internal.catalog_belt_taxonomy_followup_backup_20261116'));
 
-  assert.match(one, /BELT_ENGINEERING_SQL="\\$STAGE\\/ops\\/sql\\/20261117_belt_family_engineering_corrections\\.sql"/);
-  assert.match(one, /PRODUCTION_BELT_ENGINEERING_SKIPPED reason=/);
-  assert.match(one, /PRODUCTION_BELT_ENGINEERING_APPLIED variants=292 families=19 assignments=8 direct=14 categories=5/);
-  assert.match(one, /PRODUCTION_BELT_ENGINEERING_ALREADY_APPLIED variants=292 families=19 assignments=8 direct=14 categories=5/);
-  assert.match(one, /Existing belt engineering backup is incomplete/);
+  assert.ok(one.includes('BELT_ENGINEERING_SQL="$STAGE/ops/sql/20261117_belt_family_engineering_corrections.sql"'));
+  assert.ok(one.includes('PRODUCTION_BELT_ENGINEERING_SKIPPED reason='));
+  assert.ok(one.includes('PRODUCTION_BELT_ENGINEERING_APPLIED variants=292 families=19 assignments=8 direct=14 categories=5'));
+  assert.ok(one.includes('PRODUCTION_BELT_ENGINEERING_ALREADY_APPLIED variants=292 families=19 assignments=8 direct=14 categories=5'));
+  assert.ok(one.includes('Existing belt engineering backup is incomplete'));
 
-  assert.match(one, /LEGACY_FAM_WELDING_SQL="\\$STAGE\\/ops\\/sql\\/20261121_legacy_fam_belt_welding_direct_skus\\.sql"/);
-  assert.match(one, /if\\(activeFam>0\\)\\{/);
-  assert.match(one, /PRODUCTION_LEGACY_FAM_WELDING_SOURCE_LINEAGE/);
-  assert.match(one, /PRODUCTION_LEGACY_FAM_WELDING_DIRECT_SKUS_APPLIED_OR_VERIFIED count=3/);
-  assert.match(one, /PRODUCTION_PFAM_WELDING_DIRECT_SKUS_ALREADY_PRESENT count=3/);
-  assert.doesNotMatch(one, /Mixed or missing FAM\\/PFAM lineage; refusing legacy welding SKU projection/);
+  assert.ok(one.includes('LEGACY_FAM_WELDING_SQL="$STAGE/ops/sql/20261121_legacy_fam_belt_welding_direct_skus.sql"'));
+  assert.ok(one.includes('if(activeFam>0){'));
+  assert.ok(one.includes('PRODUCTION_LEGACY_FAM_WELDING_SOURCE_LINEAGE'));
+  assert.ok(one.includes('PRODUCTION_LEGACY_FAM_WELDING_DIRECT_SKUS_APPLIED_OR_VERIFIED count=3'));
+  assert.ok(one.includes('PRODUCTION_PFAM_WELDING_DIRECT_SKUS_ALREADY_PRESENT count=3'));
+  assert.ok(!one.includes('Mixed or missing FAM/PFAM lineage; refusing legacy welding SKU projection'));
   const famWeldingSql = file("ops/sql/20261121_legacy_fam_belt_welding_direct_skus.sql");
-  assert.match(famWeldingSql, /IF coalesce\\(active_fam,0\\) = 0 THEN/);
-  assert.doesNotMatch(famWeldingSql, /coalesce\\(active_pfam,0\\) <> 0 OR/);
+  assert.ok(famWeldingSql.includes('IF coalesce(active_fam,0) = 0 THEN'));
+  assert.ok(!famWeldingSql.includes('coalesce(active_pfam,0) <> 0 OR'));
 
   const skuMenuSync = one.indexOf('===== APPLY SOURCE-VERIFIED SKU-LEVEL MENU ASSIGNMENTS =====');
   const belt = one.indexOf('===== APPLY GUARDED INDUSTRIAL BELT TAXONOMY RECONCILIATION =====');
@@ -297,15 +297,15 @@ test("industrial belt PFAM reconciliation skips only PFAM-specific work in mixed
     privateCanary > ownerCatalogSync,
     'owner sync must run after SKU menu projection to retire direct rows for promoted family variants before the private canary',
   );
-  assert.match(one, /GUEST_QUOTE_WAREHOUSE_SCHEMA_READY/);
-  assert.match(one, /SKU_PUBLIC_CODES_SCHEMA_READY/);
-  assert.match(one, /sync-owner-catalog-corrections-to-adopted\\.mjs/);
+  assert.ok(one.includes('GUEST_QUOTE_WAREHOUSE_SCHEMA_READY'));
+  assert.ok(one.includes('SKU_PUBLIC_CODES_SCHEMA_READY'));
+  assert.ok(one.includes('sync-owner-catalog-corrections-to-adopted.mjs'));
   assert.match(file('ops/verify-single-port-canary.mjs'), /OWNER_CATALOG_RUNTIME_SYNC_OK/);
-  assert.match(one, /catalog_belt_family_engineering_backup_20261117/);
-  assert.match(one, /tests\\/catalog-menu-semantic-guard\\.test\\.ts/);
-  assert.match(one, /tests\\/belt-category-experience\\.test\\.ts/);
-  assert.match(one, /tests\\/database\\/belt-family-taxonomy-followup\\.test\\.ts/);
-  assert.match(one, /tests\\/database\\/belt-family-engineering-corrections\\.test\\.ts/);
+  assert.ok(one.includes('catalog_belt_family_engineering_backup_20261117'));
+  assert.ok(one.includes('tests/catalog-menu-semantic-guard.test.ts'));
+  assert.ok(one.includes('tests/belt-category-experience.test.ts'));
+  assert.ok(one.includes('tests/database/belt-family-taxonomy-followup.test.ts'));
+  assert.ok(one.includes('tests/database/belt-family-engineering-corrections.test.ts'));
 });
 
 test("old app containers stop after Nima validation and are not deleted", () => {
