@@ -115,6 +115,15 @@ test('FORZA preview contains exactly the owner-approved photo mappings, excludin
   assert.equal(expected.size, 17);
   assert.equal(APPROVED_FORZA_VISION_FAMILIES.length, 14);
   assert.equal(APPROVED_FORZA_VISION_FAMILIES.flatMap(f=>f.variants).length, 26);
+  for(const group of manifest){
+    const approved=APPROVED_FORZA_VISION_FAMILIES.find(f=>f.familyCode===group.familyCode);
+    assert.ok(approved,'missing owner-confirmed family '+group.familyCode);
+    for(const expected of group.variants){
+      const variant=approved.variants.find(v=>v.code===expected.code);
+      assert.ok(variant,'missing owner-confirmed SKU '+expected.code);
+      assert.equal(variant.name||approved.familyName,expected.name,'exact SKU title '+expected.code);
+    }
+  }
   const rows = APPROVED_FORZA_VISION_FAMILIES.flatMap(f=>
     (f.scope==='family'?[{imageId:f.imageId,code:undefined}]:f.variants.map(v=>({imageId:v.imageId!,code:v.code}))).map(v=>({
       id:v.imageId,url:'/storage/products/catalog/'+v.imageId,label:f.familyName,revision:'test',
