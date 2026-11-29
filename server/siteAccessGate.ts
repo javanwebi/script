@@ -72,7 +72,7 @@ export function verifySiteAccessPassword(password: string, salt: string, expecte
 }
 
 function sessionSecret(): string {
-  const configured = String(process.env.SITE_ACCESS_SESSION_SECRET || process.env.PORTAL_SESSION_SECRET || '').trim();
+  const configured = [process.env.SITE_ACCESS_SESSION_SECRET, process.env.PORTAL_SESSION_SECRET].map(value => String(value || '').trim()).find(value => value.length >= 32) || '';
   if (configured.length >= 32) return configured;
   if (process.env.NODE_ENV === 'production') throw new Error('SITE_ACCESS_SESSION_SECRET or PORTAL_SESSION_SECRET must contain at least 32 characters.');
   return developmentSecret;
