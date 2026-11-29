@@ -54,6 +54,12 @@ export function selectOwnerCorrectionProducts(products, corrections = OWNER_CATA
   );
   if (pillowMatches.length !== 1) throw new Error('OWNER_CATALOG_PILLOW_FAMILY_NOT_UNIQUE');
   const pillow = pillowMatches[0];
+  if (!sameValues(
+    (pillow.variants || []).filter(item => item.active !== false).map(item => item.code),
+    PILLOW_SKUS.map(item => item.code),
+  )) {
+    throw new Error('OWNER_CATALOG_PILLOW_SKU_SET_MISMATCH');
+  }
 
   for (const expected of PILLOW_SKUS) {
     const actual = requireVariant(pillow, expected.code);
