@@ -604,7 +604,7 @@ export function applyOwnerCatalogCorrections(engineered, e869, corrections = OWN
       name: familyName,
       variants: targetVariants,
       categorySlug,
-      categoryName: templateProduct.categoryName,
+      categoryName: group.categoryName || templateProduct.categoryName,
       submenu: group.submenu || templateProduct.submenu,
       subcategory: group.subcategory || templateProduct.subcategory,
       unit: group.unit || templateProduct.unit || 'عدد',
