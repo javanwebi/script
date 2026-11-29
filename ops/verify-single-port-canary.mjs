@@ -526,8 +526,93 @@ function index(runtime) {
 }
 
 const previous = index(await json(old, "/api/runtime"));
-const next = index(await json(candidate, "/api/runtime"));
+const runtimePayload = await json(candidate, "/api/runtime?includeProducts=1");
+const next = index(runtimePayload);
 assert.deepEqual(next, previous, "CATALOG_DATABASE_PARITY_FAILED");
+
+// The reference archive and the adopted storefront tables are separate
+// read paths. Prove the owner-confirmed SKUs reached the tables used by
+// global search, header search, cart and normal product hydration.
+const ownerCorrections = JSON.parse(
+  fs.readFileSync(new URL("../scripts/owner-catalog-corrections.json", import.meta.url), "utf8"),
+).corrections;
+const pillowCodes = ["10042", "37180", "40078"];
+const pillowMatches = runtimePayload.products.filter(product =>
+  product.name === "کفی کامل یاتاقان" &&
+  pillowCodes.every(code => (product.variants || []).some(variant => String(variant.code) === code)),
+);
+assert.equal(pillowMatches.length, 1, "OWNER_CATALOG_PILLOW_FAMILY_MISSING_FROM_RUNTIME");
+const pillow = pillowMatches[0];
+assert.deepEqual(
+  pillowCodes.map(code => {
+    const variant = pillow.variants.find(item => String(item.code) === code);
+    return {
+      code: String(variant.code),
+      name: variant.name,
+      accountingCode: variant.accountingCode,
+      vitrinCode: variant.vitrinCode || "",
+      size: variant.size,
+      model: variant.model,
+      images: variant.images || [],
+    };
+  }),
+  [
+    { code: "10042", name: "کفی کامل یاتاقان", accountingCode: "10042", vitrinCode: "1056", size: "10×16", model: "تلاویز", images: [] },
+    { code: "37180", name: "کفی کامل یاتاقان", accountingCode: "37180", vitrinCode: "", size: "12×12", model: "تلویز", images: [] },
+    { code: "40078", name: "کفی کامل یاتاقان", accountingCode: "40078", vitrinCode: "", size: "10×10", model: "تلاویز", images: [] },
+  ],
+  "OWNER_CATALOG_PILLOW_SKUS_MISMATCH",
+);
+assert.ok((pillow.images || []).includes("/storage/products/catalog/e(236).png"),
+  "OWNER_CATALOG_PILLOW_FAMILY_IMAGE_MISSING");
+
+const ownerFamilyCodes = new Set([pillow.code, ...ownerCorrections.map(group => group.familyCode)]);
+assert.equal(ownerFamilyCodes.size, 14, "OWNER_CATALOG_FAMILY_TOTAL_MISMATCH");
+let ownerSkuCount = pillowCodes.length;
+for (const group of ownerCorrections) {
+  const family = runtimePayload.products.find(product => product.code === group.familyCode);
+  assert.ok(family, "OWNER_CATALOG_FAMILY_MISSING_FROM_RUNTIME_" + group.familyCode);
+  assert.equal(family.name, group.familyName, "OWNER_CATALOG_FAMILY_NAME_MISMATCH_" + group.familyCode);
+  const actualCodes = (family.variants || []).map(variant => String(variant.code)).sort();
+  const expectedCodes = group.variants.map(variant => String(variant.code)).sort();
+  assert.deepEqual(actualCodes, expectedCodes, "OWNER_CATALOG_SKU_SET_MISMATCH_" + group.familyCode);
+  for (const expected of group.variants) {
+    const variant = family.variants.find(item => String(item.code) === String(expected.code));
+    assert.equal(variant.name, expected.name, "OWNER_CATALOG_SKU_NAME_MISMATCH_" + expected.code);
+    if (expected.accountingCode !== undefined) {
+      assert.equal(variant.accountingCode, expected.accountingCode, "OWNER_CATALOG_ACCOUNTING_CODE_MISMATCH_" + expected.code);
+    }
+    assert.equal(String(variant.vitrinCode || ""), String(expected.vitrinCode || ""),
+      "OWNER_CATALOG_VITRIN_CODE_MISMATCH_" + expected.code);
+    if (expected.size !== undefined) {
+      assert.equal(variant.size, expected.size, "OWNER_CATALOG_SIZE_MISMATCH_" + expected.code);
+    }
+    for (const spec of expected.technicalSpecs || []) {
+      const actualSpec = (variant.technicalSpecs || []).find(item => item.key === spec.key);
+      assert.equal(actualSpec?.value, spec.value, "OWNER_CATALOG_SPEC_MISMATCH_" + expected.code + "_" + spec.key);
+    }
+    if (expected.imageNumber) {
+      assert.ok((variant.images || []).includes("/storage/products/catalog/e(" + expected.imageNumber + ").png"),
+        "OWNER_CATALOG_SKU_IMAGE_MISSING_" + expected.code);
+    }
+    ownerSkuCount += 1;
+  }
+  if (group.imageScope === "family" && group.imageNumber) {
+    assert.ok((family.images || []).includes("/storage/products/catalog/e(" + group.imageNumber + ").png"),
+      "OWNER_CATALOG_FAMILY_IMAGE_MISSING_" + group.familyCode);
+  }
+  assert.ok(!(family.variants || []).some(variant =>
+    ["1052/13", "314/1", "OWNER-323-ALUMINUM"].includes(String(variant.code))),
+    "OWNER_CATALOG_LEGACY_PUBLIC_CODE_USED_AS_SKU_KEY_" + group.familyCode);
+}
+assert.equal(ownerSkuCount, 26, "OWNER_CATALOG_SKU_TOTAL_MISMATCH");
+const wrongPillowImage = "/storage/products/catalog/e(695).png";
+assert.ok(!runtimePayload.products.some(product =>
+  (product.images || []).includes(wrongPillowImage) ||
+  (product.variants || []).some(variant => (variant.images || []).includes(wrongPillowImage)),
+), "OWNER_CATALOG_WRONG_PILLOW_IMAGE_STILL_VISIBLE");
+console.log("OWNER_CATALOG_RUNTIME_SYNC_OK", "families=" + ownerFamilyCodes.size, "skus=" + ownerSkuCount);
+
 const html = await (await get(candidate, "/")).text();
 assert.match(html, /\/assets\/[^"]+\.js/);
 console.log("PRIVATE_CANARY_CATALOG_AND_ASSETS_OK", next.families.length, next.variants.length);
