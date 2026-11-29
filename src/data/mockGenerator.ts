@@ -751,18 +751,13 @@ export function searchProductVariantsBySkuCode(
     for (const variant of family.variants || []) {
       if (variant.active === false) continue;
 
-      // Accounting code is the canonical SKU code. A storefront code may also be
-      // explicitly attached to the SKU, or appear as the final catalogue token
-      // in its SKU name (for example 1056/1). These aliases never belong to family rows.
-      const trailingNameCode = String(variant.name || '').match(
-        /(?:^|[\s(])([a-z0-9]{3,}(?:[/-][a-z0-9]+)*)\s*$/i,
-      )?.[1] || '';
+      // Accounting and storefront codes are explicit SKU fields. Do not infer
+      // a code from a product name: name searches must continue to resolve to families.
       const searchableCodes = [
         variant.code,
         variant.accountingCode || '',
         variant.vitrinCode || '',
         ...(variant.vitrinCodeAliases || []),
-        trailingNameCode,
       ].map(normalizeSkuCodeForSearch).filter(Boolean);
       const isExact = searchableCodes.some(code => code === queryCode);
       const isPartialCode = queryCode.length >= 4 && searchableCodes.some(code => code.includes(queryCode));
