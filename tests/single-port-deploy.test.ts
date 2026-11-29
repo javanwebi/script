@@ -340,8 +340,8 @@ test("local vision canary resumes only stale persisted PostgreSQL index rows bef
   assert.doesNotMatch(one.slice(privateCanary, indexGate), /SANATPISH_DISABLE_LOCAL_VISION_WARMUP=1/);
   assert.match(gate, /LIVE_VISION_STATUS=/);
   const liveProbe = gate.slice(0, gate.indexOf("VISION_INDEX_READY=0"));
-  assert.match(liveProbe, /loadLocalVisionConfig\\(process\\.cwd\\(\\)\\)/);
-  assert.match(liveProbe, /localVisionProfile\\(\\)/);
+  assert.match(liveProbe, /loadLocalVisionConfig\(process\.cwd\(\)\)/);
+  assert.match(liveProbe, /localVisionProfile\(\)/);
   assert.match(liveProbe, /LIVE_VISION_CONFIG/);
   assert.doesNotMatch(liveProbe, /local-vision-status|siteAccessGate/);
   assert.ok(
