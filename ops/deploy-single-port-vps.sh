@@ -878,6 +878,9 @@ fi
 if ! docker exec -e "OLD_HOST=$OLD" "$CANARY_NAME" node --import tsx ops/verify-single-port-canary.mjs; then
   echo '===== PRIVATE CANARY APPLICATION LOGS (LAST 160 LINES) =====' >&2
   docker logs --tail 160 "$CANARY_NAME" >&2 || true
+  echo '===== PRIVATE CANARY MEMORY / PROCESS DIAGNOSTICS =====' >&2
+  docker inspect "$CANARY_NAME" --format 'OOMKilled={{.State.OOMKilled}} ExitCode={{.State.ExitCode}} MemoryLimit={{.HostConfig.Memory}}' >&2 || true
+  docker exec "$CANARY_NAME" sh -c 'for f in /sys/fs/cgroup/memory.current /sys/fs/cgroup/memory.max /sys/fs/cgroup/memory.events; do if test -r "$f"; then echo "--- $f"; cat "$f"; fi; done; ps -eo pid,ppid,rss,comm,args | grep -E "server.ts|forza_diba|python" | grep -v grep' >&2 || true
   exit 1
 fi
 
