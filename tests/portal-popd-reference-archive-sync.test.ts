@@ -51,8 +51,8 @@ const e869Fixture = () => {
       const imageNumber = index + 1;
       return {
         targetKind: 'variant',
-        skuCode: oldOwnerCodesByImage.get(imageNumber) || \`SKU-\${imageNumber}\`,
-        url: \`/storage/products/catalog/e(\${imageNumber}).png\`,
+        skuCode: oldOwnerCodesByImage.get(imageNumber) || `SKU-${imageNumber}`,
+        url: `/storage/products/catalog/e(${imageNumber}).png`,
       };
     }),
   };
