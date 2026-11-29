@@ -237,7 +237,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
       <div className="store-product-top-badges">
         {displayBrand && <span className="store-badge-featured">{displayBrand}</span>}
         <span className="store-badge-code" dir="ltr">
-          {hasVariants ? `${toPersianDigits(product.variants?.length || 0)} SKU` : product.code.slice(0, 10)}
+          {hasVariants ? `${toPersianDigits(product.variants?.length || 0)} SKU` : (product.accountingCode || product.code).slice(0, 10)}
         </span>
       </div>
 
@@ -266,7 +266,10 @@ export const ProductCard: React.FC<ProductCardProps> = ({
       <div className="store-product-copy">
         <div className="store-product-meta">
           {displayBrand && <span className="store-product-brand-pill" dir="ltr">{displayBrand}</span>}
-          <span className="store-product-code-tag" dir="ltr">{product.accountingCode || product.code}</span>
+          <span className="store-product-code-tag" dir="ltr">
+            {product.accountingCode || product.code}
+            {product.vitrinCode && <small className="mr-1 text-[9px] text-[#C65A16]">· {product.vitrinCode}</small>}
+          </span>
         </div>
 
         <Link to={href} className="store-product-title">
