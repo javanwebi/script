@@ -5,6 +5,7 @@
       "familyCode": "PFAM-OWNER-IMAGE-276-UNDER-BELT-GUIDE-C",
       "familyName": "ریل راهنما زیر تسمه c",
       "imageNumber": 276,
+      "imageScope": "family",
       "subcategory": "ریل راهنمای تسمه تفلونی",
       "primaryVariantCode": "33005",
       "variants": [
@@ -12,7 +13,7 @@
           "code": "33005",
           "name": "ریل راهنما زیر تسمه c",
           "accountingCode": "33005",
-          "size": "عمق زیاد · ضخامت 1.5 میلی‌متر",
+          "size": "عمق زیر تسمه زیاد · ضخامت 1.5 میلی‌متر",
           "unit": "شاخه",
           "technicalSpecs": [
             {
@@ -29,7 +30,7 @@
           "code": "10812",
           "name": "ریل راهنما زیر تسمه c",
           "accountingCode": "10812",
-          "size": "عمق کم · ضخامت 1.5 میلی‌متر",
+          "size": "عمق زیر تسمه کم · ضخامت 1.5 میلی‌متر",
           "unit": "شاخه",
           "model": "GUIDE_RAIL_TEFLON_C",
           "technicalSpecs": [
@@ -41,16 +42,15 @@
               "key": "عمق زیر تسمه",
               "value": "کم"
             }
-          ],
-          "ownerCreated": true
+          ]
         }
-      ],
-      "imageScope": "family"
+      ]
     },
     {
       "familyCode": "PFAM-OWNER-IMAGE-283-TEFLON-GUIDE-RAIL",
       "familyName": "گاید نگهدارنده ریل تفلونی",
       "imageNumber": 283,
+      "imageScope": "family",
       "subcategory": "گاید تفلونی",
       "primaryVariantCode": "32760",
       "variants": [
@@ -129,13 +129,13 @@
             }
           ]
         }
-      ],
-      "imageScope": "family"
+      ]
     },
     {
       "familyCode": "PFAM-OWNER-IMAGE-291-ALUMINUM-GUIDE-RAIL",
       "familyName": "پروفیل آلومینیوم راهنمای تسمه c",
       "imageNumber": 291,
+      "imageScope": "family",
       "subcategory": "پروفیل آلومینیوم",
       "primaryVariantCode": "38351",
       "variants": [
@@ -186,8 +186,7 @@
               "key": "عرض",
               "value": "27 میلی‌متر"
             }
-          ],
-          "ownerCreated": true
+          ]
         },
         {
           "code": "32877",
@@ -210,11 +209,9 @@
               "key": "عرض",
               "value": "21 میلی‌متر"
             }
-          ],
-          "ownerCreated": true
+          ]
         }
-      ],
-      "imageScope": "family"
+      ]
     },
     {
       "familyCode": "PFAM-OWNER-IMAGE-318-GROOVED-ALUMINUM-GUIDE",
@@ -242,35 +239,22 @@
             }
           ]
         }
-      ],
-      "imageScope": "variant"
+      ]
     },
     {
       "familyCode": "PFAM-OWNER-IMAGE-323-UNDER-BELT-RAIL-B",
       "familyName": "ریل آلومینیوم زیر تسمه B",
       "imageNumber": 323,
+      "imageScope": "family",
       "subcategory": "ریل تیپ B",
-      "primaryVariantCode": "34411",
+      "primaryVariantCode": "1052/13",
       "variants": [
         {
-          "code": "34411",
+          "code": "1052/13",
           "name": "ریل آلومینیوم زیر تسمه B",
-          "accountingCode": "34411",
-          "vitrinCode": "1052/13",
-          "size": "جنس آلومینیوم",
-          "technicalSpecs": [
-            {
-              "key": "جنس",
-              "value": "آلومینیوم"
-            }
-          ]
-        },
-        {
-          "code": "36431",
-          "name": "ریل آلومینیوم زیر تسمه B",
-          "accountingCode": "36431",
-          "vitrinCode": "1052/13",
+          "accountingCode": "1052/13",
           "size": "جنس گالوانیزه · عرض 23 · ارتفاع 44 میلی‌متر",
+          "unit": "شاخه",
           "technicalSpecs": [
             {
               "key": "جنس",
@@ -285,22 +269,34 @@
               "value": "44 میلی‌متر"
             }
           ]
+        },
+        {
+          "code": "OWNER-323-ALUMINUM",
+          "name": "ریل آلومینیوم زیر تسمه B",
+          "size": "جنس آلومینیوم",
+          "unit": "شاخه",
+          "technicalSpecs": [
+            {
+              "key": "جنس",
+              "value": "آلومینیوم"
+            }
+          ]
         }
-      ],
-      "imageScope": "family"
+      ]
     },
     {
       "familyCode": "PFAM-OWNER-IMAGE-331-3-LOBE-INGOOP-RUBBER",
       "familyName": "لاستیک اینگوپ 3 پره",
       "imageNumber": 331,
       "subcategory": "قطعات لاستیکی",
-      "primaryVariantCode": "32590",
+      "primaryVariantCode": "314/1",
       "variants": [
         {
-          "code": "32590",
+          "code": "314/1",
           "name": "لاستیک اینگوپ 3 پره",
           "accountingCode": "314/1",
           "size": "قطر 100 · شافت 20 · ضخامت 34 میلی‌متر",
+          "unit": "عدد",
           "imageNumber": 331,
           "technicalSpecs": [
             {
@@ -317,8 +313,7 @@
             }
           ]
         }
-      ],
-      "imageScope": "variant"
+      ]
     },
     {
       "familyCode": "PFAM-OWNER-IMAGE-344-ROLLER-HOLDER-BASE",
@@ -349,8 +344,7 @@
             }
           ]
         }
-      ],
-      "imageScope": "variant"
+      ]
     },
     {
       "familyCode": "PFAM-OWNER-IMAGE-351-TILE-COLLECTOR-BASE",
@@ -381,13 +375,13 @@
             }
           ]
         }
-      ],
-      "imageScope": "variant"
+      ]
     },
     {
       "familyCode": "PFAM-OWNER-IMAGE-354-ADJUSTABLE-TABLE-BASE",
       "familyName": "پایه ریگلاژی میز",
       "imageNumber": 354,
+      "imageScope": "family",
       "subcategory": "پایه و متعلقات میز",
       "primaryVariantCode": "35461",
       "variants": [
@@ -396,7 +390,7 @@
           "name": "پایه ریگلاژی میز متحرک",
           "accountingCode": "35461",
           "vitrinCode": "1273/20",
-          "size": "متحرک · فاصله سوراخ‌ها 100 · ارتفاع 160 · پیچ 20 میلی‌متر",
+          "size": "متحرک · فاصله بین دو سوراخ پایین 100 · ارتفاع 160 · پیچ 20 میلی‌متر",
           "technicalSpecs": [
             {
               "key": "نوع پایه",
@@ -421,7 +415,7 @@
           "name": "پایه ریگلاژی میز ثابت",
           "accountingCode": "35274",
           "vitrinCode": "1273/20",
-          "size": "ثابت · فاصله سوراخ‌ها 100 · ارتفاع 160 · پیچ 20 میلی‌متر",
+          "size": "ثابت · فاصله بین دو سوراخ پایین 100 · ارتفاع 160 · پیچ 20 میلی‌متر",
           "technicalSpecs": [
             {
               "key": "نوع پایه",
@@ -441,8 +435,7 @@
             }
           ]
         }
-      ],
-      "imageScope": "family"
+      ]
     },
     {
       "familyCode": "PFAM-OWNER-IMAGE-356-KILN-ROTATING-ROLL-CUP",
@@ -457,7 +450,7 @@
           "accountingCode": "39591",
           "size": "ساخت طبق سفارش مشتری",
           "imageNumber": 356,
-          "unit": "کیلوگرم",
+          "unit": "عدد",
           "inquiryOnly": true,
           "technicalSpecs": [
             {
@@ -466,8 +459,7 @@
             }
           ]
         }
-      ],
-      "imageScope": "variant"
+      ]
     },
     {
       "familyCode": "PFAM-OWNER-IMAGE-385-ALUMINUM-PROFILE-RAIL-END",
@@ -520,8 +512,7 @@
             }
           ]
         }
-      ],
-      "imageScope": "variant"
+      ]
     },
     {
       "familyCode": "PFAM-OWNER-IMAGE-393-METAL-BUMPER",
@@ -566,8 +557,7 @@
             }
           ]
         }
-      ],
-      "imageScope": "variant"
+      ]
     },
     {
       "familyCode": "PFAM-OWNER-IMAGE-414-POLYURETHANE-WHEEL",
@@ -628,8 +618,7 @@
             }
           ]
         }
-      ],
-      "imageScope": "variant"
+      ]
     }
   ]
 }
