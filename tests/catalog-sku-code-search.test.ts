@@ -48,6 +48,11 @@ test('storefront code 1056 resolves to the owning accounting SKU 10042', () => {
   assert.equal(result.name, 'کفی کامل یاتاقان — 10×16');
 });
 
+test('SKU name and size searches are not mistaken for accounting or vitrin code searches', () => {
+  assert.deepEqual(searchProductVariantsBySkuCode([family], 'کفی کامل یاتاقان 10×16'), []);
+  assert.deepEqual(searchProductVariantsBySkuCode([family], '10×16'), []);
+});
+
 test('storefront code 1056/1 also resolves to the owning SKU 10042', () => {
   const [result] = searchProductVariantsBySkuCode([family], '1056/1');
   assert.equal(result.code, '10042');
