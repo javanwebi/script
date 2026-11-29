@@ -738,12 +738,16 @@ export function normalizeSkuCodeForSearch(value: string): string {
  * Code searches resolve to the exact SKU record. A family-name or SKU-name
  * search deliberately continues through searchProducts and opens the family.
  */
-export function searchProductsBySkuCode(query: string, limit: number = 30): Product[] {
+export function searchProductVariantsBySkuCode(
+  products: Product[],
+  query: string,
+  limit: number = 30,
+): Product[] {
   const queryCode = normalizeSkuCodeForSearch(query);
-  if (queryCode.length < 3 || !/\d/.test(queryCode)) return [];
+  if (queryCode.length < 3 || !/\\d/.test(queryCode)) return [];
 
   const matches: Product[] = [];
-  for (const family of generateMockProducts()) {
+  for (const family of products) {
     for (const variant of family.variants || []) {
       if (variant.active === false) continue;
       const variantCode = normalizeSkuCodeForSearch(variant.code);
@@ -783,6 +787,11 @@ export function searchProductsBySkuCode(query: string, limit: number = 30): Prod
   return matches
     .sort((left, right) => Number(normalizeSkuCodeForSearch(right.code) === queryCode) - Number(normalizeSkuCodeForSearch(left.code) === queryCode))
     .slice(0, limit);
+}
+
+/** Production wrapper over the current PostgreSQL-backed catalogue snapshot. */
+export function searchProductsBySkuCode(query: string, limit: number = 30): Product[] {
+  return searchProductVariantsBySkuCode(generateMockProducts(), query, limit);
 }
 
 export function searchProducts(query: string, limit: number = 30): Product[] {
