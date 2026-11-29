@@ -137,9 +137,11 @@ test('pillow-block override moves SKU 10042, adopts family 236, and quarantines 
     skuCodeToMove: '10042',
     skuNames: {
       '10042': 'کفی کامل یاتاقان — 10×16',
-      '37180': 'کفی کامل یاتاقان — 12×12 — 1056/1',
-      '40078': 'کفی کامل یاتاقان — 10×10 — 1056/1',
+      '37180': 'کفی کامل یاتاقان — 12×12',
+      '40078': 'کفی کامل یاتاقان — 10×10',
     },
+    vitrinCode: '1056',
+    skuVitrinCodes: { '10042': '1056' },
     dimensions: { '10042': '10*16', '37180': '12*12', '40078': '10*10' },
     profile: 'PILLOW_BLOCK_BASE_PLATE_CODE_1056',
     categorySlug: 'excel-v2-13-2',
@@ -180,6 +182,18 @@ test('pillow-block override moves SKU 10042, adopts family 236, and quarantines 
   assert.ok(target.variants.some(variant => variant.code === '10042'));
   assert.equal(target.hasCatalogueImage, true);
   assert.deepEqual(target.images, [image236]);
+  const sku10042 = target.variants.find(variant => variant.code === '10042');
+  const sku37180 = target.variants.find(variant => variant.code === '37180');
+  const sku40078 = target.variants.find(variant => variant.code === '40078');
+  assert.equal(sku10042.accountingCode, '10042');
+  assert.equal(sku10042.vitrinCode, '1056');
+  assert.equal(sku37180.accountingCode, '37180');
+  assert.equal(sku37180.vitrinCode, undefined);
+  assert.equal(sku40078.accountingCode, '40078');
+  assert.equal(sku40078.vitrinCode, undefined);
+  assert.doesNotMatch(target.description, /1056|10042|37180|40078|کد ویترین|کد حسابداری/);
+  assert.ok(!target.tags.some(tag => /1056|کد ویترین|کد حسابداری/i.test(String(tag))));
+  assert.ok(!target.technicalSpecs.some(spec => /کد ویترین|کد حسابداری/i.test(String(spec.key))));
   assert.equal(familyGalleryEntry.scope, 'family');
   assert.ok('identityVerified' in familyGalleryEntry);
   assert.equal(familyGalleryEntry.identityVerified, true);
