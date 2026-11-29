@@ -12,7 +12,12 @@ import {
 } from '../scripts/sync-popd-reference-archives.mjs';
 
 const engineeredFixture = () => ({
-  products: Array.from({ length: 492 }, (_, index) => ({ code: `PFAM-${index + 1}` })),
+  products: Array.from({ length: 492 }, (_, index) => ({
+    code: `PFAM-${index + 1}`,
+    variants: index === 0
+      ? Array.from({ length: 10308 }, (_, skuIndex) => ({ code: `SKU-${skuIndex + 1}` }))
+      : [],
+  })),
   aliases: Array.from({ length: 3156 }, (_, index) => [`LEGACY-${index + 1}`, {}]),
   stats: {
     validSkus: 10308,
@@ -58,6 +63,8 @@ test('pinned engineered POPD archive reconciles canonical families and SKU total
     validSkus: 10308,
     sourceSkus: 10435,
     quarantinedSkus: 127,
+    ownerAddedSkus: 0,
+    ownerAddedFamilies: 0,
   });
 });
 
@@ -262,6 +269,7 @@ function ownerCorrectionFixture() {
     for (const item of group.variants) {
       if (item.ownerCreated === true) continue;
       const code = String(item.code);
+      if (sourceCodes.has(code)) continue;
       sourceCodes.add(code);
       source.variants.push({
         code,
@@ -270,6 +278,27 @@ function ownerCorrectionFixture() {
         model: '',
         brand: 'ثبت نشده',
         unit: item.unit || 'عدد',
+        active: true,
+        images: [],
+        technicalSpecs: [],
+        inquiryOnly: true,
+      });
+    }
+    const imageNumbers = new Set([
+      group.imageNumber,
+      ...(group.variants || []).map(item => item.imageNumber),
+    ].filter(Boolean).map(Number));
+    for (const imageNumber of imageNumbers) {
+      const code = 'SKU-' + imageNumber;
+      if (sourceCodes.has(code)) continue;
+      sourceCodes.add(code);
+      source.variants.push({
+        code,
+        name: 'SKU تصویر ' + imageNumber,
+        size: '',
+        model: '',
+        brand: 'ثبت نشده',
+        unit: 'عدد',
         active: true,
         images: [],
         technicalSpecs: [],
@@ -310,11 +339,11 @@ test('owner catalog corrections create exact product families, preserve SKU dime
   const result = applyOwnerCatalogCorrections(engineered, e869);
 
   assert.equal(result.createdFamilyCount, 13);
-  assert.equal(result.addedSkus, 3);
+  assert.equal(result.addedSkus, 6);
   assert.equal(result.totalFamilies, 505);
-  assert.equal(result.totalSkus, 10311);
+  assert.equal(result.totalSkus, 10314);
   assert.equal(engineered.stats.ownerAddedFamilies, 13);
-  assert.equal(engineered.stats.ownerAddedSkus, 3);
+  assert.equal(engineered.stats.ownerAddedSkus, 6);
 
   const findFamily = name => engineered.products.find(product => product.name === name);
   const railC = findFamily('ریل راهنما زیر تسمه c');
@@ -330,11 +359,11 @@ test('owner catalog corrections create exact product families, preserve SKU dime
   assert.deepEqual(railC.variants.map(item => item.code), ['33005', '10812']);
   assert.deepEqual(teflonGuide.variants.map(item => item.code), ['32760', '36873', '44625']);
   assert.deepEqual(aluminumProfileC.variants.map(item => item.code), ['38351', '39487', '32877']);
-  assert.deepEqual(aluminumRailB.variants.map(item => item.code), ['34411', '36431']);
+  assert.deepEqual(aluminumRailB.variants.map(item => item.code), ['1052/13', 'OWNER-323-ALUMINUM']);
   assert.deepEqual(adjustableBase.variants.map(item => item.code), ['35461', '35274']);
 
   const newSkuCodes = new Set(engineered.products.flatMap(product => product.variants.map(item => String(item.code))));
-  for (const code of ['10812', '39487', '32877']) assert.ok(newSkuCodes.has(code));
+  for (const code of ['10812', '39487', '32877', '1052/13', '314/1', 'OWNER-323-ALUMINUM']) assert.ok(newSkuCodes.has(code));
 
   for (const imageNumber of [276, 283, 291, 323, 354]) {
     const assignment = e869.assignments.find(item => item.url === `/storage/products/catalog/e(${imageNumber}).png`);
@@ -346,7 +375,7 @@ test('owner catalog corrections create exact product families, preserve SKU dime
   }
 
   const variantImages = [
-    [318, '35510'], [331, '32590'], [344, '32142'], [351, '32633'],
+    [318, '35510'], [331, '314/1'], [344, '32142'], [351, '32633'],
     [356, '39591'], [385, '42396'], [359, '39585'], [393, '36276'],
     [397, '39121'], [414, '33154'], [417, '34724'],
   ];
@@ -359,10 +388,10 @@ test('owner catalog corrections create exact product families, preserve SKU dime
   assert.deepEqual(validateEngineeredPayload(engineered, { allowOwnerCorrections: true }), {
     families: 505,
     aliasRows: 3156,
-    validSkus: 10311,
+    validSkus: 10314,
     sourceSkus: 10435,
     quarantinedSkus: 127,
-    ownerAddedSkus: 3,
+    ownerAddedSkus: 6,
     ownerAddedFamilies: 13,
   });
   assert.deepEqual(validateE869Payload(e869), {
@@ -380,8 +409,8 @@ test('owner correction manifest preserves the exact customer-facing names and SK
     ['گاید نگهدارنده ریل تفلونی', ['32760', '36873', '44625']],
     ['پروفیل آلومینیوم راهنمای تسمه c', ['38351', '39487', '32877']],
     ['گاید شیارداری آلومینیوم', ['35510']],
-    ['ریل آلومینیوم زیر تسمه B', ['34411', '36431']],
-    ['لاستیک اینگوپ 3 پره', ['32590']],
+    ['ریل آلومینیوم زیر تسمه B', ['1052/13', 'OWNER-323-ALUMINUM']],
+    ['لاستیک اینگوپ 3 پره', ['314/1']],
     ['پایه نگهدارنده رولر', ['32142']],
     ['پایه کاشی جمع کن', ['32633']],
     ['پایه ریگلاژی میز', ['35461', '35274']],
