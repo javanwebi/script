@@ -1236,7 +1236,7 @@ export const ExcelMenuCategoryPage: React.FC = () => {
             variant.accountingCode || '',
             variant.vitrinCode || '',
             ...(variant.vitrinCodeAliases || []),
-          ].map(normalizeSkuCodeForSearch).filter(Boolean);
+          ].map(normalizeCategorySkuCode).filter(Boolean);
           return codes.some(code =>
             code === queryCode || (queryCode.length >= 4 && code.includes(queryCode)),
           );
