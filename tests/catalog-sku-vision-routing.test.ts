@@ -119,7 +119,7 @@ test('FORZA preview contains exactly the owner-approved photo mappings, excludin
     const approved=APPROVED_FORZA_VISION_FAMILIES.find(f=>f.familyCode===group.familyCode);
     assert.ok(approved,'missing owner-confirmed family '+group.familyCode);
     for(const expected of group.variants){
-      const variant=approved.variants.find(v=>v.code===expected.code);
+      const variant: (typeof approved.variants)[number] | undefined = approved.variants.find(v=>v.code===expected.code);
       assert.ok(variant,'missing owner-confirmed SKU '+expected.code);
       assert.equal(variant.name||approved.familyName,expected.name,'exact SKU title '+expected.code);
     }
