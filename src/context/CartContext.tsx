@@ -544,6 +544,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
       .filter(item => item.productCode && Number.isInteger(item.quantity) && item.quantity > 0)
       .sort((left, right) => left.productCode.localeCompare(right.productCode));
     if (!normalizedItems.length) throw new Error("برای ثبت پیش‌فاکتور، حداقل یک کالا و تعداد معتبر لازم است.");
+    if (normalizedItems.length > 30) throw new Error("در هر درخواست پیش‌فاکتور حداکثر ۳۰ قلم کالا قابل ثبت است.");
 
     // Stable idempotency key survives a network retry for the same SKU/quantity set.
     // The request body intentionally excludes all customer identity/contact data.
