@@ -14,6 +14,19 @@ test('catalog reference API reads the engineered POPD archive without mutating c
   assert.doesNotMatch(api, /\b(?:INSERT\s+INTO|UPDATE\s+public\.catalog_|DELETE\s+FROM|ALTER\s+TABLE|DROP\s+TABLE)\b/i);
 });
 
+test('approved product display names stay exact for pillow base and C under-belt guide rail SKUs', () => {
+  const api = read('server/catalogReferenceApi.ts');
+  assert.match(api, /'33005': 'ریل راهنما زیر تسمه c'/);
+  assert.match(api, /'10812': 'ریل راهنما زیر تسمه c'/);
+  assert.match(api, /exactSkuDisplayName\(variant\.code, variant\.accountingCode\)/);
+  assert.match(api, /exactSkuDisplayName\(skuCode, row\.accountingCode, row\.accounting_code\)/);
+  const override = read('scripts/sync-popd-reference-archives.mjs');
+  assert.match(override, /target\.name = override\.newFamilyName/);
+  const archiveTest = read('tests/portal-popd-reference-archive-sync.test.ts');
+  assert.match(archiveTest, /newFamilyName: 'کفی کامل یاتاقان'/);
+  assert.match(archiveTest, /assert\.equal\(target\.name, 'کفی کامل یاتاقان'\)/);
+});
+
 test('legacy family image aliases come from the pinned POPD archive, not a separate SQL table', () => {
   const api = read('server/catalogReferenceApi.ts');
   assert.match(api, /payload\.aliases/);
