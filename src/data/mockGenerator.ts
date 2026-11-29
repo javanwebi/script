@@ -787,7 +787,10 @@ export function searchProductVariantsBySkuCode(
           accountingCode: variant.accountingCode || (variant.code.startsWith('OWNER-') ? undefined : variant.code),
           vitrinCode: variant.vitrinCode,
           vitrinCodeAliases: variant.vitrinCodeAliases,
-          variantSize: variant.size || variant.model || '',
+          variantSize: [variant.size, variant.model]
+            .map(value => String(value || '').trim())
+            .filter(Boolean)
+            .join(' · '),
           name: variant.name && variant.name !== variant.code ? variant.name : family.name,
           brand: variant.brand || family.brand,
           prices,
