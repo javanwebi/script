@@ -266,12 +266,11 @@ test("industrial belt PFAM reconciliation is guarded by the active production ca
   const alreadyApplied = one.indexOf("PRODUCTION_BELT_TAXONOMY_ALREADY_APPLIED", lineage);
   assert.ok(lineage >= 0 && skip > lineage && mixed > skip && apply > mixed && alreadyApplied > mixed,
     "legacy FAM-only catalogs skip PFAM SQL, while mixed FAM/PFAM catalogs fail closed before execution");
-  const sku = one.indexOf('===== APPLY SOURCE-VERIFIED SKU-LEVEL MENU ASSIGNMENTS =====');
   const belt = one.indexOf('===== APPLY GUARDED INDUSTRIAL BELT TAXONOMY RECONCILIATION =====');
   const engineering = one.indexOf('===== APPLY GUARDED BELT FAMILY ENGINEERING CORRECTIONS =====');
   const legacyFamDirect = one.indexOf('===== APPLY LEGACY FAM-ONLY WELDING EQUIPMENT DIRECT SKU PROJECTION =====');
   const customer360 = one.indexOf('===== APPLY CUSTOMER 360 AND MANUFACTURING REQUEST SCHEMA =====');
-  assert.ok(sku >= 0 && belt > sku && engineering > belt && legacyFamDirect > engineering && customer360 > legacyFamDirect,
+  assert.ok(belt >= 0 && engineering > belt && legacyFamDirect > engineering && customer360 > legacyFamDirect,
     "PFAM-only corrections stay guarded and the legacy FAM direct-SKU projection runs before app promotion");
 
   const guestMigration = one.indexOf('20261128140000_guest_quote_warehouse_workflow.sql');
@@ -279,6 +278,7 @@ test("industrial belt PFAM reconciliation is guarded by the active production ca
   const guestSchemaGate = one.indexOf('===== VERIFY GUEST QUOTE AND WAREHOUSE SCHEMA =====');
   const referenceArchiveSync = one.indexOf('scripts/sync-popd-reference-archives.mjs');
   const ownerCatalogSync = one.indexOf('scripts/sync-owner-catalog-corrections-to-adopted.mjs');
+  const skuMenuSync = one.indexOf('===== APPLY SOURCE-VERIFIED SKU-LEVEL MENU ASSIGNMENTS =====');
   const privateCanary = one.indexOf("echo '===== PRIVATE CANARY WITHOUT A HOST PORT ====='");
   assert.ok(
     guestMigration > customer360 &&
@@ -286,8 +286,9 @@ test("industrial belt PFAM reconciliation is guarded by the active production ca
     guestSchemaGate > publicCodeMigration &&
     referenceArchiveSync > guestSchemaGate &&
     ownerCatalogSync > referenceArchiveSync &&
-    privateCanary > ownerCatalogSync,
-    'guest quote and public SKU migrations, archive sync and adopted SKU sync must all pass before the private canary',
+    skuMenuSync > ownerCatalogSync &&
+    privateCanary > skuMenuSync,
+    'owner-confirmed family moves must finish before source-verified SKU menu validation and the private canary',
   );
   assert.match(one, /GUEST_QUOTE_WAREHOUSE_SCHEMA_READY/);
   assert.match(one, /SKU_PUBLIC_CODES_SCHEMA_READY/);
