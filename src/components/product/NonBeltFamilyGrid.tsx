@@ -169,8 +169,14 @@ export const NonBeltFamilyGrid: React.FC<NonBeltFamilyGridProps> = ({
                   <p className="text-xs font-semibold text-slate-500">{categoryTitle} · {product.name}</p>
                   <h1 className="text-xl font-black leading-8 text-slate-900 sm:text-2xl">{displayTitle}</h1>
                   <div className="flex flex-wrap items-center gap-2 text-xs">
-                    <span className="rounded-lg bg-slate-100 px-3 py-2 text-slate-600">کد SKU</span>
-                    <strong className="rounded-lg bg-slate-50 px-3 py-2 font-mono text-slate-900" dir="ltr">{variant.code}</strong>
+                    <span className="rounded-lg bg-slate-100 px-3 py-2 text-slate-600">کد حسابداری</span>
+                    <strong className="rounded-lg bg-slate-50 px-3 py-2 font-mono text-slate-900" dir="ltr">{variant.accountingCode || variant.code}</strong>
+                    {variant.vitrinCode && (
+                      <>
+                        <span className="rounded-lg bg-slate-100 px-3 py-2 text-slate-600">کد ویترین</span>
+                        <strong className="rounded-lg bg-orange-50 px-3 py-2 font-mono font-bold text-[#C85612]" dir="ltr">{variant.vitrinCode}</strong>
+                      </>
+                    )}
                     {variant.size && <span className="rounded-lg bg-orange-50 px-3 py-2 font-semibold text-[#C85612]">{variant.size}</span>}
                   </div>
                   <p className="text-xs font-semibold text-slate-500">{stockLabel}</p>
