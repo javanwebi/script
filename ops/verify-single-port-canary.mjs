@@ -651,6 +651,48 @@ for (const group of ownerCorrections) {
     "OWNER_CATALOG_LEGACY_PUBLIC_CODE_USED_AS_SKU_KEY_" + group.familyCode);
 }
 assert.equal(ownerSkuCount, 26, "OWNER_CATALOG_SKU_TOTAL_MISMATCH");
+
+// Every owner-provided internal/accounting/vitrin code must resolve to exactly
+// the expected SKU set. The shared vitrin code 1273/20 intentionally maps to
+// both fixed and movable table-base variants.
+const expectedPublicCodeToSkus = new Map();
+const registerPublicCode = (publicCode, skuCode) => {
+  const code = String(publicCode || "").trim();
+  if (!code) return;
+  const values = expectedPublicCodeToSkus.get(code) || new Set();
+  values.add(String(skuCode));
+  expectedPublicCodeToSkus.set(code, values);
+};
+const ownerFamiliesForCodeCheck = [pillow, ...ownerCorrections.map(group =>
+  runtimePayload.products.find(product => product.code === group.familyCode),
+)];
+for (const family of ownerFamiliesForCodeCheck) {
+  for (const variant of family.variants || []) {
+    registerPublicCode(variant.code, variant.code);
+    registerPublicCode(variant.accountingCode, variant.code);
+    registerPublicCode(variant.vitrinCode, variant.code);
+    for (const alias of variant.vitrinCodeAliases || []) registerPublicCode(alias, variant.code);
+  }
+}
+for (const [publicCode, expectedSkus] of expectedPublicCodeToSkus) {
+  const actualSkus = new Set();
+  for (const family of runtimePayload.products) {
+    for (const variant of family.variants || []) {
+      const searchable = [
+        variant.code,
+        variant.accountingCode,
+        variant.vitrinCode,
+        ...(variant.vitrinCodeAliases || []),
+      ].map(value => String(value || "").trim());
+      if (searchable.includes(publicCode)) actualSkus.add(String(variant.code));
+    }
+  }
+  assert.deepEqual(
+    [...actualSkus].sort(),
+    [...expectedSkus].sort(),
+    "OWNER_CATALOG_PUBLIC_CODE_COLLISION_" + publicCode,
+  );
+}
 const wrongPillowImage = "/storage/products/catalog/e(695).png";
 assert.ok(!runtimePayload.products.some(product =>
   (product.images || []).includes(wrongPillowImage) ||
