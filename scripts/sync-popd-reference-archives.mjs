@@ -166,6 +166,12 @@ export function applyPillowBlockFamilyOverride(engineered, e869, override) {
     ).trim();
     if (skuVitrinCode) variant.vitrinCode = skuVitrinCode;
     else delete variant.vitrinCode;
+    const skuVitrinCodeAliases = variantCode === skuCode
+      ? (override.skuVitrinCodeAliases?.[variantCode] || [`${vitrinCode}/1`])
+        .map(code => String(code || '').trim()).filter(Boolean)
+      : [];
+    if (skuVitrinCodeAliases.length) variant.vitrinCodeAliases = skuVitrinCodeAliases;
+    else delete variant.vitrinCodeAliases;
     if (variantCode === skuCode) variant.images = [];
   }
   const familyImage = override.familyImageToAssign;
