@@ -74,3 +74,33 @@ test('numeric partial-code search resolves 40078 without returning its family im
 test('family-name searches are left to normal product search rather than numeric SKU lookup', () => {
   assert.deepEqual(searchProductVariantsBySkuCode([family], 'کفی کامل یاتاقان'), []);
 });
+
+
+const teflonGuideFamily = {
+  code: 'PFAM-OWNER-IMAGE-283-TEFLON-GUIDE-RAIL',
+  name: 'گاید نگهدارنده ریل تفلونی',
+  variants: [
+    { code: '32760', accountingCode: '32760', vitrinCode: '1023', name: 'گاید نگهدارنده ریل تفلونی', active: true },
+    { code: '36873', accountingCode: '36873', vitrinCode: '1023/3', name: 'گاید نگهدارنده ریل تفلونی', active: true },
+    { code: '44625', accountingCode: '44625', vitrinCode: '1023/2', name: 'گاید نگهدارنده ریل تفلونی', active: true },
+  ],
+} as unknown as Product;
+
+const adjustableBaseFamily = {
+  code: 'PFAM-OWNER-IMAGE-354-ADJUSTABLE-TABLE-BASE',
+  name: 'پایه ریگلاژی میز',
+  variants: [
+    { code: '35461', accountingCode: '35461', vitrinCode: '1273/20', name: 'پایه ریگلاژی میز متحرک', active: true },
+    { code: '35274', accountingCode: '35274', vitrinCode: '1273/20', name: 'پایه ریگلاژی میز ثابت', active: true },
+  ],
+} as unknown as Product;
+
+test('an exact vitrin code does not also return longer prefix-sharing SKU codes', () => {
+  const results = searchProductVariantsBySkuCode([teflonGuideFamily], '1023');
+  assert.deepEqual(results.map(result => result.code), ['32760']);
+});
+
+test('a vitrin code intentionally shared by two variants resolves both exact SKUs', () => {
+  const results = searchProductVariantsBySkuCode([adjustableBaseFamily], '1273/20');
+  assert.deepEqual(results.map(result => result.code).sort(), ['35274', '35461']);
+});
