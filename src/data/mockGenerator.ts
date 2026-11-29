@@ -757,7 +757,7 @@ export function searchProductVariantsBySkuCode(
       // Accounting and storefront codes are explicit SKU fields. Do not infer
       // a code from a product name: name searches must continue to resolve to families.
       const searchableCodes = [
-        variant.code.startsWith('OWNER-') && !variant.accountingCode ? '' : variant.code,
+        variant.code,
         variant.accountingCode || '',
         variant.vitrinCode || '',
         ...(variant.vitrinCodeAliases || []),
