@@ -7,6 +7,18 @@ const ENGINEERED_SOURCE_PATH = 'github/javanwebi/POPD/server/data/engineeredCata
 const E869_SOURCE_PATH = 'github/javanwebi/POPD/deliverables/catalog-869-audit/e869_linked_catalog.json';
 const CACHE_TTL_MS = 45_000;
 
+const SKU_DISPLAY_NAME_OVERRIDES: Readonly<Record<string, string>> = Object.freeze({
+  '33005': 'ریل راهنما زیر تسمه c',
+  '10812': 'ریل راهنما زیر تسمه c',
+});
+const exactSkuDisplayName = (...codes: unknown[]) => {
+  for (const code of codes) {
+    const key = normalizeCode(code);
+    if (SKU_DISPLAY_NAME_OVERRIDES[key]) return SKU_DISPLAY_NAME_OVERRIDES[key];
+  }
+  return undefined;
+};
+
 type AliasRecord = { newFamilyCode?: string; directSkuCode?: string };
 type ReferenceDirectSku = {
   skuCode: string;
@@ -481,6 +493,9 @@ async function loadSnapshot(): Promise<Snapshot> {
       const images = e869Image ? [e869Image] : [];
       return {
         ...variant,
+        ...(exactSkuDisplayName(variant.code, variant.accountingCode)
+          ? { name: exactSkuDisplayName(variant.code, variant.accountingCode) }
+          : {}),
         ...(commercial ? {
           prices: commercial.prices,
           price: commercial.price,
@@ -508,6 +523,10 @@ async function loadSnapshot(): Promise<Snapshot> {
       ? familyImages
       : skuPreviewImage ? [skuPreviewImage] : [];
     product.variants = updatedVariants;
+    const exactFamilyDisplayName = updatedVariants.some(variant =>
+      Boolean(exactSkuDisplayName(variant.code, variant.accountingCode)),
+    ) ? 'ریل راهنما زیر تسمه c' : undefined;
+    if (exactFamilyDisplayName) product.name = exactFamilyDisplayName;
     product.images = displayImages;
     product.image = displayImages[0] || '';
     product.imageScope = displayImages.length ? (isBeltFamily ? 'family-example' : 'sku-verified') : undefined;
@@ -553,7 +572,8 @@ async function loadSnapshot(): Promise<Snapshot> {
         : Array.isArray(row.technical_specs) ? row.technical_specs : [];
       return {
         skuCode,
-        name: String(row.name || row.title || skuCode),
+        name: exactSkuDisplayName(skuCode, row.accountingCode, row.accounting_code) ||
+          String(row.name || row.title || skuCode),
         categorySlug,
         categoryName: String(category?.name || row.categoryName || row.category_name || ''),
         submenu: String(assignment.submenuName || assignment.submenu_name || row.submenu || '').trim(),
