@@ -143,6 +143,7 @@ test('pillow-block override moves SKU 10042, adopts family 236, and quarantines 
     },
     vitrinCode: '1056',
     skuVitrinCodes: { '10042': '1056' },
+    skuVitrinCodeAliases: { '10042': ['1056/1'] },
     dimensions: { '10042': '10*16', '37180': '12*12', '40078': '10*10' },
     profile: 'PILLOW_BLOCK_BASE_PLATE_CODE_1056',
     categorySlug: 'excel-v2-13-2',
@@ -194,6 +195,7 @@ test('pillow-block override moves SKU 10042, adopts family 236, and quarantines 
   assert.ok(sku40078);
   assert.equal(sku10042.accountingCode, '10042');
   assert.equal(sku10042.vitrinCode, '1056');
+  assert.deepEqual(sku10042.vitrinCodeAliases, ['1056/1']);
   assert.equal(sku37180.accountingCode, '37180');
   assert.equal(sku37180.vitrinCode, undefined);
   assert.equal(sku40078.accountingCode, '40078');
