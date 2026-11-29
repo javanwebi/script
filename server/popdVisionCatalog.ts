@@ -3,7 +3,7 @@ import path from 'node:path';
 import {createHash} from 'node:crypto';
 import {activeCatalogDirectory,productStorageDirectory} from './productImageStorage';
 import {readReferenceVisionProducts} from './catalogReferenceApi';
-import {APPROVED_FORZA_VISION_IMAGES} from '../src/utils/forzaVisionAllowlist';
+import {APPROVED_FORZA_VISION_IMAGES,APPROVED_FORZA_VISION_FAMILIES} from '../src/utils/forzaVisionAllowlist';
 import {buildApprovedForzaVisionCatalog} from '../src/services/approvedForzaVisionCatalog';
 
 // The deployer verifies each PNG against the pinned POPD Git tree and atomically
@@ -32,7 +32,7 @@ async function actualRevisions(){
 export async function readPopdVisionCatalog(){
  const [products,revisions]=await Promise.all([readReferenceVisionProducts(),actualRevisions()]);
  const approved=buildApprovedForzaVisionCatalog(products);
- if(approved.products.length!==APPROVED_FORZA_VISION_IMAGES.length || approved.images.length!==APPROVED_FORZA_VISION_IMAGES.length)
+ if(approved.products.length!==APPROVED_FORZA_VISION_FAMILIES.length || approved.images.length!==APPROVED_FORZA_VISION_IMAGES.length)
   throw new Error('FORZA approved vision catalogue is incomplete; refusing unverified image fallback.');
  const images=approved.images.map(image=>{
   const revision=revisions.get(image.id);
