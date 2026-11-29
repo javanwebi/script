@@ -618,6 +618,7 @@ const toVariantSkuProduct = (
     accountingCode: variant.accountingCode || variant.code,
     vitrinCode: variant.vitrinCode,
     vitrinCodeAliases: variant.vitrinCodeAliases,
+    variantSize: variant.size || variant.model || '',
     name: variant.name && variant.name !== variant.code ? variant.name : family.name,
     brand: variant.brand || family.brand || product.brand,
     prices,
