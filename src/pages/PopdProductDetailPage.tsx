@@ -15,6 +15,7 @@ import {
   PhoneCall,
   Share2,
   ShoppingCart,
+  Sparkles,
   Truck,
   ZoomIn,
 } from 'lucide-react';
@@ -436,11 +437,6 @@ export const ProductDetailPage: React.FC = () => {
   };
 
   const handleAddToCart = () => {
-    // Quote-only variants must never display a misleading "added to cart" state.
-    if (isSelectedInquiryOnly) {
-      void handleGuestQuoteRequest();
-      return;
-    }
     const exactSkuImage = galleryImages.find(
       (image) =>
         image.scope === 'variant' &&
@@ -463,9 +459,19 @@ export const ProductDetailPage: React.FC = () => {
       image: exactSkuImage || undefined,
       inquiryOnly: isSelectedInquiryOnly || activeUnitPrice <= 0,
     };
-    addToCart(cartProduct, quantity);
+    const addedToCart = addToCart(cartProduct, quantity, { forceCart: true });
+    if (!addedToCart) return;
     setAdded(true);
     window.setTimeout(() => setAdded(false), 1700);
+  };
+
+  const handleForzaProductConsult = () => {
+    const query = new URLSearchParams({
+      productCode: activeSkuCode,
+      productName: displayTitle,
+      productSize: String(selectedVariant?.size || ''),
+    });
+    navigate(`/ai-consult?${query.toString()}`);
   };
 
   const markThumbFailed = (url: string) => {
@@ -892,21 +898,19 @@ export const ProductDetailPage: React.FC = () => {
               </div>
 
               <div className="space-y-2.5">
-                {!isSelectedInquiryOnly && (
-                  <button
-                    type="button"
-                    data-testid="belt-add-to-cart"
-                    onClick={handleAddToCart}
-                    className={`w-full h-12 sm:h-11 rounded-xl px-4 text-sm font-bold flex items-center justify-center gap-2 transition-colors active:scale-[0.99] cursor-pointer ${
-                      added
-                        ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
-                        : 'bg-[#E06518] hover:bg-[#c85612] text-white'
-                    }`}
-                  >
-                    {added ? <Check className="w-4 h-4 shrink-0" /> : <ShoppingCart className="w-4 h-4 shrink-0" />}
-                    <span>{added ? 'به سبد خرید اضافه شد' : 'افزودن به سبد خرید'}</span>
-                  </button>
-                )}
+                <button
+                  type="button"
+                  data-testid="belt-add-to-cart"
+                  onClick={handleAddToCart}
+                  className={`w-full h-12 sm:h-11 rounded-xl px-4 text-sm font-bold flex items-center justify-center gap-2 transition-colors active:scale-[0.99] cursor-pointer ${
+                    added
+                      ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                      : 'bg-[#E06518] hover:bg-[#c85612] text-white'
+                  }`}
+                >
+                  {added ? <Check className="w-4 h-4 shrink-0" /> : <ShoppingCart className="w-4 h-4 shrink-0" />}
+                  <span>{added ? 'به سبد خرید اضافه شد' : 'افزودن به سبد خرید'}</span>
+                </button>
 
                 <button
                   type="button"
@@ -916,6 +920,15 @@ export const ProductDetailPage: React.FC = () => {
                 >
                   <FileSpreadsheet className="w-4 h-4 text-[#E06518]" />
                   <span>{quoteBusy ? 'در حال ثبت درخواست…' : 'درخواست پیش‌فاکتور بدون ثبت‌نام'}</span>
+                </button>
+                <button
+                  type="button"
+                  data-testid="product-forza-consult"
+                  onClick={handleForzaProductConsult}
+                  className="w-full h-11 sm:h-10 rounded-xl border border-orange-200 bg-orange-50/60 hover:bg-orange-50 hover:border-[#E06518] px-4 text-xs font-bold text-[#9A4A17] flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                >
+                  <Sparkles className="w-4 h-4 text-[#E06518]" />
+                  <span>مشاوره تخصصی این محصول با FORZA</span>
                 </button>
                 {quoteFeedback && <p role={quoteFeedbackError ? 'alert' : 'status'} className={`rounded-xl border p-3 text-[11px] leading-6 ${quoteFeedbackError ? 'border-red-200 bg-red-50 text-red-700' : 'border-emerald-200 bg-emerald-50 text-emerald-800'}`}>{quoteFeedback}</p>}
               </div>
