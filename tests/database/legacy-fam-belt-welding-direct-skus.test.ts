@@ -249,19 +249,39 @@ test('legacy FAM projection refuses an unexpected source-family mapping before w
   }
 });
 
-test('legacy FAM projection refuses mixed PFAM/FAM lineage without rewriting family rows', async () => {
+test('legacy FAM welding projection remains source-scoped and reversible alongside unrelated PFAM families', async () => {
   const db = await seedLegacyFamDatabase({ mixedLineage: true });
   try {
     const migration = await readFile(migrationPath, 'utf8');
-    await assert.rejects(
-      db.exec(migration),
-      /LEGACY_FAM_WELDING_MIGRATION_REQUIRES_FAM_ONLY_LINEAGE/
-    );
-    await db.exec('rollback');
+    const rollback = await readFile(rollbackPath, 'utf8');
+    const beforeFamilies = await db.query('select * from public.catalog_families order by code');
+    const beforeVariants = await db.query('select * from public.catalog_variants order by code');
+
+    await db.exec(migration);
+
     const direct = await db.query<{ count: number }>(
-      'select count(*)::int as count from public.catalog_direct_skus where sku_code in (\'41497\',\'35852\',\'110049\')'
+      `select count(*)::int as count from public.catalog_direct_skus
+       where sku_code in ('41497','35852','110049')
+         and category_slug='excel-v2-1-4'
+         and source_family_code in ('FAM-41497','FAM-35852','FAM-90062')
+         and is_active=true`
     );
-    assert.equal(direct.rows[0].count, 1);
+    assert.equal(direct.rows[0].count, 3);
+
+    const afterFamilies = await db.query('select * from public.catalog_families order by code');
+    const afterVariants = await db.query('select * from public.catalog_variants order by code');
+    assert.deepEqual(afterFamilies.rows, beforeFamilies.rows);
+    assert.deepEqual(afterVariants.rows, beforeVariants.rows);
+
+    await db.exec(rollback);
+    const restoredDirect = await db.query<{ count: number }>(
+      "select count(*)::int as count from public.catalog_direct_skus where sku_code in ('41497','35852','110049')"
+    );
+    assert.equal(restoredDirect.rows[0].count, 1);
+    const restoredFamilies = await db.query('select * from public.catalog_families order by code');
+    const restoredVariants = await db.query('select * from public.catalog_variants order by code');
+    assert.deepEqual(restoredFamilies.rows, beforeFamilies.rows);
+    assert.deepEqual(restoredVariants.rows, beforeVariants.rows);
   } finally {
     await db.close();
   }
