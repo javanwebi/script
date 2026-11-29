@@ -155,7 +155,7 @@ export function localVisionResult(hits:LocalVisualHit[],products:Product[],cover
  const scopeNote='در نسخه فعلی فقط ۱۷ تصویر تأییدشده مالک فعال‌اند؛ سایر تصاویر تا تکمیل اطلاعات مهندسی در شناسایی بسته هستند.';
   const description=photoMatches.length
    ? 'تصاویر نزدیک به عکس شما در مجموعه تأییدشده پیدا شد. برای انتخاب دقیق، مشخصات و کد قطعه را بررسی کنید.'
-   : 'در تصاویر تأییدشده فعلی شباهت کافی پیدا نشد؛ این نتیجه به معنی نبود قطعه در کل کاتالوگ نیست.';
+   : 'در تصاویر تأییدشده فعلی شباهت کافی پیدا نشد؛ این نتیجه به معنی نبود قطعه در کل کاتالوگ نیست. لطفاً عکس واضح‌تر و در صورت امکان کد قطعه را ارسال کنید.';
  const modelSuggestions=localModelSuggestions(hits,products,query?.markings || [],minSimilarity);
  const acceptedKeys=new Set(modelSuggestions.map(item=>item.code || 'family:'+item.familyCode));
  const alternatives=includeNearest ? nearestLocalSuggestions(hits,products).filter(item=>!acceptedKeys.has(item.code || 'family:'+item.familyCode)).slice(0,8) : [];
