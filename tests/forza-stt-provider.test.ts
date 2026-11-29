@@ -86,30 +86,30 @@ test('private config preserves AvalAI as primary and the bundled Diba fallback r
   assert.equal(nonBundledEnv.FORZA_STT_PROVIDER,'gemini');
 });
 
-test('the real VPS runtime selects AvalAI STT and requires a ready Diba fallback',()=>{
+test('the existing STT runtime is preserved but is not a Gisoo conversation promotion gate',()=>{
   const deploy=readFileSync(new URL('../ops/deploy-single-port-vps.sh',import.meta.url),'utf8');
   const runtime=readFileSync(new URL('../ops/Dockerfile.forza-stt-runtime',import.meta.url),'utf8');
   const canary=readFileSync(new URL('../ops/verify-single-port-canary.mjs',import.meta.url),'utf8');
   const bluegreen=readFileSync(new URL('../ops/deploy-main-bluegreen-vps.sh',import.meta.url),'utf8');
   const server=readFileSync(new URL('../server.ts',import.meta.url),'utf8');
-  assert.match(runtime,/vosk==0\.3\.45/);
-  assert.match(runtime,/Dibachain\/Diba-STT/);
+  assert.match(runtime,/vosk==0\\.3\\.45/);
+  assert.match(runtime,/Dibachain\\/Diba-STT/);
   assert.match(runtime,/FORZA_STT_PROVIDER=avalai/);
-  assert.match(deploy,/docker build --progress=plain -t "\$STT_IMAGE"/);
-  assert.match(deploy,/docker build --progress=plain --network=host -t "\$STT_IMAGE"/);
+  assert.match(deploy,/docker build --progress=plain -t "\\$STT_IMAGE"/);
+  assert.match(deploy,/docker build --progress=plain --network=host -t "\\$STT_IMAGE"/);
   assert.match(deploy,/STT_RUNTIME_KEY=.*sha256sum/);
-  assert.match(deploy,/docker image inspect "\$STT_IMAGE"/);
+  assert.match(deploy,/docker image inspect "\\$STT_IMAGE"/);
   assert.match(deploy,/command -v ffmpeg/);
-  assert.match(deploy,/test -d \/opt\/diba-stt\/model\/am/);
-  assert.match(runtime,/FROM python:3\.11-bookworm AS python-runtime/);
-  assert.match(runtime,/FROM mwader\/static-ffmpeg:8\.1\.2 AS ffmpeg-runtime/);
+  assert.match(deploy,/test -d \\/opt\\/diba-stt\\/model\\/am/);
+  assert.match(runtime,/FROM python:3\\.11-bookworm AS python-runtime/);
+  assert.match(runtime,/FROM mwader\\/static-ffmpeg:8\\.1\\.2 AS ffmpeg-runtime/);
   assert.match(runtime,/FROM node:22-bookworm/);
-  assert.match(runtime,/COPY --from=python-runtime \/usr\/local\/ \/usr\/local\//);
-  assert.match(runtime,/COPY --from=ffmpeg-runtime \/ffmpeg \/usr\/local\/bin\/ffmpeg/);
-  assert.doesNotMatch(runtime,/(?:RUN|&&|;)\s*apt-get\b/);
-  assert.match(runtime,/RUN --mount=type=cache,target=\/root\/\.cache\/pip/);
+  assert.match(runtime,/COPY --from=python-runtime \\/usr\\/local\\/ \\/usr\\/local\\//);
+  assert.match(runtime,/COPY --from=ffmpeg-runtime \\/ffmpeg \\/usr\\/local\\/bin\\/ffmpeg/);
+  assert.doesNotMatch(runtime,/(?:RUN|&&|;)\\s*apt-get\\b/);
+  assert.match(runtime,/RUN --mount=type=cache,target=\\/root\\/\\.cache\\/pip/);
   assert.doesNotMatch(runtime,/--no-cache-dir/);
-  assert.match(runtime,/\/opt\/forza-pocket\/bin\/python -m pip --isolated check/);
+  assert.match(runtime,/\\/opt\\/forza-pocket\\/bin\\/python -m pip --isolated check/);
   assert.match(runtime,/pip --isolated install/);
   assert.match(runtime,/--timeout 12 --retries 1 --prefer-binary/);
   assert.ok(runtime.includes('https://mirrors.aliyun.com/pypi/simple'));
@@ -119,18 +119,16 @@ test('the real VPS runtime selects AvalAI STT and requires a ready Diba fallback
   assert.ok(runtime.includes('test "$installed" -eq 1'));
   assert.match(runtime,/import vosk, cffi/);
   assert.match(runtime,/node --version/);
-  assert.match(runtime,/FORZA_STT_PYTHON=\/opt\/forza-pocket\/bin\/python/);
-  assert.match(deploy,/"\$STT_IMAGE" node --import tsx server\.ts/);
-  assert.doesNotMatch(deploy,/node:22-bookworm node --import tsx server\.ts/);
-  assert.match(deploy,/FORZA_STT_PROVIDER=avalai/);
-  assert.match(canary,/assert\.equal\(stt\?\.serverSttProvider, "avalai"\)/);
-  assert.match(canary,/assert\.equal\(stt\?\.serverSttReady, true\)/);
-  assert.match(canary,/assert\.equal\(stt\?\.serverSttFallbackProvider, "diba"\)/);
-  assert.match(canary,/assert\.equal\(stt\?\.serverSttFallbackReady, true, "FORZA_STT_DIBA_FALLBACK_NOT_READY"\)/);
-  assert.match(bluegreen,/info\.get\('serverSttProvider'\) == 'avalai'/);
-  assert.match(bluegreen,/stt_info\.get\('serverSttProvider'\) == 'avalai'/);
-  assert.match(bluegreen,/serverSttFallbackProvider/);
-  assert.match(server,/if\(hasForzaDibaSttModel\(\)\)/);
+  assert.match(runtime,/FORZA_STT_PYTHON=\\/opt\\/forza-pocket\\/bin\\/python/);
+  assert.match(deploy,/"\\$STT_IMAGE" node --import tsx server\\.ts/);
+  assert.doesNotMatch(deploy,/PUBLIC_FORZA_STT_AVALAI_READY_DIBA_FALLBACK_OK/);
+  assert.doesNotMatch(canary,/serverSttProvider|serverSttFallbackProvider|FORZA_STT_DIBA_FALLBACK_NOT_READY/);
+  assert.match(canary,/FORZA_QWEN_GISOO_REALTIME_CANARY_OK/);
+  // The older rotating-port blue/green implementation is unreachable; the
+  // entrypoint always dispatches to the single-port deployment script.
+  assert.match(bluegreen,/SINGLE-PUBLISHED-APP-PORT DEPLOY/);
+  assert.ok(bluegreen.includes('git -C "$APP" show "$EXPECTED:ops/deploy-single-port-vps.sh"'));
+  assert.match(server,/if\\(hasForzaDibaSttModel\\(\\)\\)/);
   assert.match(server,/sttProviderUsed='diba-fallback'/);
-  assert.equal((server.match(/transcribeForzaDibaAudio\(cleanAudioData/g)||[]).length,4);
+  assert.equal((server.match(/transcribeForzaDibaAudio\\(cleanAudioData/g)||[]).length,4);
 });
