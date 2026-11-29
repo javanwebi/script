@@ -26,7 +26,8 @@ import { ProductCard, resolveDisplayBrand } from '../components/product/ProductC
 import { ProductImage } from '../components/product/ProductImage';
 import { DirectSkuProductCard, directSkuMatchesSubcategory, toDirectSkuProduct, type DirectSku } from '../components/catalog/DirectSkuProducts';
 import { getProductDisplayBrands, productHasDisplayBrand } from '../utils/catalogBrands';
-import type { Product } from '../types';
+import type { Product, ProductVariant } from '../types';
+import { normalizeSkuCodeForSearch } from '../data/mockGenerator';
 import type { CategoryNode } from '../data/categories';
 import { STORE_ASSETS } from '../assets/images';
 import { toPersianDigits } from '../utils/formatters';
@@ -1075,6 +1076,9 @@ export const ExcelMenuCategoryPage: React.FC = () => {
         ...(product?.technicalSpecs || []).flatMap(spec => [spec.key, spec.value]),
         ...(product?.variants || []).flatMap(variant => [
           variant.code,
+          variant.accountingCode || '',
+          variant.vitrinCode || '',
+          ...(variant.vitrinCodeAliases || []),
           variant.name,
           variant.size,
           ...(variant.technicalSpecs || []).flatMap(spec => [spec.key, spec.value]),
@@ -1171,11 +1175,39 @@ export const ExcelMenuCategoryPage: React.FC = () => {
 
   type CollectionItem =
     | { kind: 'family'; family: MenuFamily }
+    | { kind: 'variantSku'; family: MenuFamily; product: Product; variant: ProductVariant }
     | { kind: 'directSku'; sku: DirectSku };
   const filteredCollectionItems = useMemo<CollectionItem[]>(() => {
     const items: CollectionItem[] = [];
     const seenCodes = new Set<string>();
+    const queryCode = normalizeSkuCodeForSearch(search);
+    const looksLikeDimension = /^\\s*\\d+(?:\\s*[x×*]\\s*|\\s*[-–]\\s*)\\d+\\s*(?:mm)?$/i.test(search.trim());
+    const isSkuCodeQuery = queryCode.length >= 3 && /\\d/.test(queryCode) &&
+      !looksLikeDimension && !/\\s/.test(search.trim());
+
     filteredFamilies.forEach(family => {
+      const product = products.get(family.code);
+      if (isSkuCodeQuery) {
+        const matchingVariants = (product?.variants || []).filter(variant => {
+          const codes = [
+            variant.code,
+            variant.accountingCode || '',
+            variant.vitrinCode || '',
+            ...(variant.vitrinCodeAliases || []),
+          ].map(normalizeSkuCodeForSearch).filter(Boolean);
+          return codes.some(code =>
+            code === queryCode || (queryCode.length >= 4 && code.includes(queryCode)),
+          );
+        });
+        matchingVariants.forEach(variant => {
+          const key = String(variant.code || '').trim().toLowerCase();
+          if (!key || seenCodes.has(key) || !product) return;
+          seenCodes.add(key);
+          items.push({ kind: 'variantSku', family, product, variant });
+        });
+        return;
+      }
+
       const key = String(family.code || '').trim().toLowerCase();
       if (!key || seenCodes.has(key)) return;
       seenCodes.add(key);
@@ -1188,19 +1220,50 @@ export const ExcelMenuCategoryPage: React.FC = () => {
       items.push({ kind: 'directSku', sku });
     });
     const codeOf = (item: CollectionItem) =>
-      item.kind === 'family' ? item.family.code : item.sku.skuCode;
+      item.kind === 'family' ? item.family.code :
+        item.kind === 'variantSku' ? item.variant.code : item.sku.skuCode;
     const nameOf = (item: CollectionItem) =>
-      item.kind === 'family' ? item.family.name : item.sku.name;
+      item.kind === 'family' ? item.family.name :
+        item.kind === 'variantSku' ? (item.variant.name || item.family.name) : item.sku.name;
     const skuCountOf = (item: CollectionItem) =>
       item.kind === 'family' ? Math.max(0, item.family.skuCount) : 1;
-    const productOf = (item: CollectionItem) =>
-      item.kind === 'family'
-        ? products.get(item.family.code)
-        : toDirectSkuProduct(item.sku);
+    const productOf = (item: CollectionItem): Product | undefined => {
+      if (item.kind === 'family') return products.get(item.family.code);
+      if (item.kind === 'directSku') return toDirectSkuProduct(item.sku);
+      const variant = item.variant;
+      const skuImage = (variant.images || []).find(Boolean) || '';
+      const skuPrice = typeof variant.price === 'number' ? variant.price : undefined;
+      const prices = variant.prices || (skuPrice !== undefined
+        ? { ...item.product.prices, base: skuPrice, retail: skuPrice, wholesale: skuPrice, dealer: skuPrice }
+        : item.product.prices);
+      return {
+        ...item.product,
+        code: variant.code,
+        name: variant.name && variant.name !== variant.code ? variant.name : item.family.name,
+        brand: variant.brand || item.family.brand || item.product.brand,
+        prices,
+        stock: variant.stock ?? 0,
+        stockKnown: variant.stockKnown === true,
+        inquiryOnly: variant.inquiryOnly ?? item.product.inquiryOnly,
+        technicalSpecs: variant.technicalSpecs?.length ? variant.technicalSpecs : item.product.technicalSpecs,
+        variants: [],
+        forzaCode: undefined,
+        images: skuImage ? [skuImage] : [],
+        image: skuImage || undefined,
+        imageScope: skuImage ? 'sku-verified' : undefined,
+        hasCatalogueImage: Boolean(skuImage),
+        galleryImages: (item.product.galleryImages || []).filter(image =>
+          image.scope === 'variant' && image.variantCode?.toLowerCase() === variant.code.toLowerCase(),
+        ),
+      };
+    };
     const brandOf = (item: CollectionItem) => {
       if (item.kind === 'family') {
         return familyResolvedBrands.get(item.family.code) ||
           resolveDisplayBrand(item.family.brand, item.family.name);
+      }
+      if (item.kind === 'variantSku') {
+        return resolveDisplayBrand(item.variant.brand || item.family.brand, item.variant.name || item.family.name);
       }
       return resolveDisplayBrand(item.sku.brand, item.sku.name);
     };
@@ -1244,7 +1307,7 @@ export const ExcelMenuCategoryPage: React.FC = () => {
       });
     }
     return items;
-  }, [filteredFamilies, filteredDirectSkus, sortBy, products, familyResolvedBrands]);
+  }, [filteredFamilies, filteredDirectSkus, sortBy, products, familyResolvedBrands, search]);
 
   const totalPages = Math.max(1, Math.ceil(filteredCollectionItems.length / perPage));
   const currentPage = Math.min(requestedPage, totalPages);
@@ -2100,6 +2163,19 @@ export const ExcelMenuCategoryPage: React.FC = () => {
                         />
                       </div>
                     );
+                  }
+                  if (entry.kind === 'variantSku') {
+                    const skuProduct = productOf(entry);
+                    return skuProduct ? (
+                      <div className="excel-category-product-shell" key={`variant-${entry.variant.code}`}>
+                        <ProductCard
+                          product={skuProduct}
+                          detailPath={`/product/${encodeURIComponent(entry.variant.code)}`}
+                          variant={viewMode === 'list' ? 'excel-list' : 'excel-grid'}
+                          disableSiteFallback
+                        />
+                      </div>
+                    ) : null;
                   }
                   const family = entry.family;
                   const product = products.get(family.code);
