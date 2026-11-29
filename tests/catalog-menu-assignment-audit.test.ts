@@ -322,10 +322,10 @@ test('SKU 36431 menu projection follows the owner-approved image-323 family corr
  assert.ok(ownerFamily,'owner-approved image 323 family must remain in the correction manifest');
  assert.equal(ownerFamily.familyCode,'PFAM-OWNER-IMAGE-323-UNDER-BELT-RAIL-B');
  assert.ok(ownerFamily.variants.some((variant:{code:string|number})=>String(variant.code)==='36431'));
- const sourceRow=skuSql.match(/SELECT unnest\\(ARRAY\\['36431'\\]::text\\[\\]\\) AS sku_code,\\s*'([^']+)'::text AS expected_family_code,/);
+ const sourceRow=skuSql.match(/SELECT unnest\(ARRAY\['36431'\]::text\[\]\) AS sku_code,\s*'([^']+)'::text AS expected_family_code,/);
  assert.equal(sourceRow?.[1],ownerFamily.familyCode,
   'SKU 36431 source-verified menu assignment must use its current owner-approved family');
- assert.match(skuSql,/UPDATE public\\.catalog_direct_skus d[\\s\\S]*?d\\.sku_code = '36431'[\\s\\S]*?d\\.source_family_code = 'FAM-90087'[\\s\\S]*?d\\.category_slug = 'excel-v2-6-1'[\\s\\S]*?d\\.submenu = 'بر اساس جنس'[\\s\\S]*?d\\.subcategory = 'ریل راهنما گالوانیزه و متعلقات'[\\s\\S]*?v\\.family_code = 'PFAM-OWNER-IMAGE-323-UNDER-BELT-RAIL-B'/);
+ assert.match(skuSql,/UPDATE public\.catalog_direct_skus d[\s\S]*?d\.sku_code = '36431'[\s\S]*?d\.source_family_code = 'FAM-90087'[\s\S]*?d\.category_slug = 'excel-v2-6-1'[\s\S]*?d\.submenu = 'بر اساس جنس'[\s\S]*?d\.subcategory = 'ریل راهنما گالوانیزه و متعلقات'[\s\S]*?v\.family_code = 'PFAM-OWNER-IMAGE-323-UNDER-BELT-RAIL-B'/);
 });
 
 test('reference direct SKUs are sourced from POPD and cannot duplicate a family variant',()=>{
