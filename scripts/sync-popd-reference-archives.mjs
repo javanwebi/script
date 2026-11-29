@@ -180,7 +180,7 @@ export function applyPillowBlockFamilyOverride(engineered, e869, override) {
   target.name = override.newFamilyName;
   target.subcategory = override.leafName || target.subcategory;
   target.submenu = override.submenuName || target.submenu;
-  target.description = 'کفی کامل یاتاقان؛ کد ویترین 1056. گزینه‌های تأییدشده: 10×16 با کد حسابداری 10042، 12×12 با کد حسابداری 37180 و 10×10 با کد حسابداری 40078. هر گزینه با کد حسابداری مستقل در درخواست پیش‌فاکتور ثبت می‌شود. تصویر مرجع خانواده: 236.';
+  target.description = 'کفی کامل یاتاقان برای مجموعه‌های یاتاقان صنعتی؛ گزینه‌های ابعادی 10×16، 12×12 و 10×10 با مشخصات فنی مستقل. تصویر مرجع خانواده: 236.';
   target.hasCatalogueImage = true;
   target.images = [familyImageUrl];
   target.image = familyImageUrl;
@@ -195,24 +195,23 @@ export function applyPillowBlockFamilyOverride(engineered, e869, override) {
     order: Number(familyImage.order || 0),
     familyCode: targetFamilyCode,
   }];
+  const familyTags = (Array.isArray(target.tags) ? target.tags : [])
+    .filter(tag => !/1056|کد ویترین|کد حسابداری/i.test(String(tag)));
   target.tags = [...new Set([
-    ...(Array.isArray(target.tags) ? target.tags : []),
+    ...familyTags,
     override.newFamilyName,
     'کفی یاتاقان',
     'کفی یاتاقان صنعتی',
-    'کد ویترین 1056',
-    '1056',
-    '1056/1',
     'یاتاقان و متعلقات',
     'انواع یاتاقان',
     override.profile,
   ].filter(Boolean))];
   const productKind = target.technicalSpecs?.find(spec => spec.key === 'نوع محصول' || spec.key === 'نوع فنی محصول');
   if (productKind) productKind.value = 'کفی یاتاقان صنعتی';
-  target.technicalSpecs = Array.isArray(target.technicalSpecs) ? target.technicalSpecs : [];
+  target.technicalSpecs = (Array.isArray(target.technicalSpecs) ? target.technicalSpecs : [])
+    .filter(spec => !/کد ویترین|کد حسابداری/i.test(String(spec.key || '')));
   for (const [key, value] of [
     ['نام محصول تأییدشده', override.newFamilyName],
-    ['کد ویترین', '1056'],
     ['تصویر مرجع', '236'],
   ]) {
     const existing = target.technicalSpecs.find(spec => spec.key === key);
@@ -284,7 +283,7 @@ export function applyPillowBlockFamilyOverride(engineered, e869, override) {
   familyImageAssignment.titleFa = familyImage.title;
   familyImageAssignment.titleEn = familyImage.titleEn;
   familyImageAssignment.noteFa = 'تصویر مرجع خانواده طبق اصلاح تأییدشده مالک در 2026-11-29.';
-  familyImageAssignment.googleRef = 'Owner-confirmed family reference image for pillow-block base plate 1056';
+  familyImageAssignment.googleRef = 'Owner-confirmed family reference image for pillow-block base plate';
 
   const skuAssignments = assignments.filter(assignment => assignment.targetKind === 'variant');
   const familyAssignments = assignments.filter(assignment => assignment.targetKind === 'family');
