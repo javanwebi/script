@@ -312,12 +312,13 @@ export async function syncOwnerCatalogCorrectionsToAdopted() {
         "), '[]'::jsonb) where not (v.code = any($2::text[])) and v.images ?| $1::text[]",
         [selection.imageUrls, selection.skuCodes],
       );
-      // A SKU promoted into a real family variant must not remain duplicated as
-      // a standalone direct SKU. Clear stale uses of these audited image files.
+      // Only internal SKU keys identify direct-SKU rows. Public aliases such as
+      // vitrin code 1056 may also be another active family's internal SKU and
+      // must never deactivate that unrelated direct-SKU record.
       await client.query(
         'update public.catalog_direct_skus set is_active = false, image_url = null, updated_at = now() ' +
         'where sku_code = any($1::text[])',
-        [selection.publicCodes],
+        [selection.skuCodes],
       );
       await client.query(
         'update public.catalog_direct_skus set image_url = null, updated_at = now() ' +
