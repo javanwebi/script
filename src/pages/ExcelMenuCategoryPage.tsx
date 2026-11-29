@@ -81,6 +81,7 @@ const normalizeSearch = (value: string) => value
   .replace(/ي/g, 'ی')
   .replace(/ك/g, 'ک')
   .replace(/[۰-۹]/g, digit => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)))
+  .replace(/[٠-٩]/g, digit => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit)))
   .replace(/[\u200c\s]+/g, ' ')
   .trim();
 
