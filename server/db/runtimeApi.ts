@@ -47,19 +47,30 @@ async function cachedPublicDocument(key:string):Promise<unknown>{
  return task;
 }
 
+function refreshPublicProducts():Promise<unknown>{
+  if(!publicCatalogInFlight){
+   const generation=publicCatalogGeneration;
+   const task=readProducts({includeTechnicalReviews:false}).then(products=>{
+     const value=compactCatalogReviews(publicCatalog(products));
+     if(generation===publicCatalogGeneration)
+       publicCatalogCache={expires:Date.now()+PUBLIC_CATALOG_TTL_MS,value};
+     return value;
+   }).finally(()=>{if(publicCatalogInFlight===task)publicCatalogInFlight=undefined;});
+   publicCatalogInFlight=task;
+  }
+  return publicCatalogInFlight;
+}
 async function publicProductsCached():Promise<unknown>{
- if(publicCatalogCache && Date.now()<publicCatalogCache.expires)return publicCatalogCache.value;
- if(!publicCatalogInFlight){
-  const generation=publicCatalogGeneration;
-  const task=readProducts({includeTechnicalReviews:false}).then(products=>{
-    const value=compactCatalogReviews(publicCatalog(products));
-    if(generation===publicCatalogGeneration)
-      publicCatalogCache={expires:Date.now()+PUBLIC_CATALOG_TTL_MS,value};
-    return value;
-  }).finally(()=>{if(publicCatalogInFlight===task)publicCatalogInFlight=undefined;});
-  publicCatalogInFlight=task;
- }
- return publicCatalogInFlight;
+  const cached=publicCatalogCache;
+  if(cached && Date.now()<cached.expires)return cached.value;
+  if(cached){
+   // The catalogue is a large, shared public projection. Keep serving the last
+   // known-good snapshot after TTL expiry while one background refresh runs;
+   // explicit catalog mutations still clear the cache and force a fresh read.
+   void refreshPublicProducts().catch(()=>undefined);
+   return cached.value;
+  }
+  return refreshPublicProducts();
 }
 /** First-paint catalog preview: independent of the 10k-SKU runtime hydration. */
 export async function publicHomePreviewApi(_req:Request,res:Response){
