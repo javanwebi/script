@@ -260,8 +260,12 @@ test('admin catalogue endpoint reuses startup data and invalidates snapshots aft
   assert.match(runtime,/await getAdminCatalogProducts\(\)/);
   assert.match(runtime,/primeAdminCatalogCache\(products\)/);
   assert.match(runtime,/invalidateAdminCatalogCache\(\)/);
+  assert.match(runtime,/function refreshPublicProducts\(\):Promise<unknown>/);
+  assert.match(runtime,/void refreshPublicProducts\(\)\.catch\(\(\)=>undefined\)/);
+  assert.match(runtime,/return cached\.value/);
   assert.match(cache,/REVALIDATE_AFTER_MS=30_000/);
   assert.match(cache,/readProducts\(\{includeTechnicalReviews:false\}\)/);
+  assert.match(server,/primePublicCatalogCache\(products\)/);
   assert.match(server,/invalidatePublicCatalogCache\(\)/);
   assert.match(checkout,/invalidateAdminCatalogCache\(\)/);
   assert.match(images,/invalidatePublicCatalogCache/);
