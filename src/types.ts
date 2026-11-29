@@ -90,6 +90,8 @@ export interface ProductVariant {
   accountingCode?: string;
   /** Public storefront/vitrin code explicitly assigned to this SKU. */
   vitrinCode?: string;
+  /** Additional accepted spellings for the same SKU-only storefront code. */
+  vitrinCodeAliases?: string[];
   size: string;
   name: string;
   model?: string;
