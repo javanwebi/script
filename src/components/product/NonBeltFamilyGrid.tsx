@@ -67,9 +67,7 @@ export const NonBeltFamilyGrid: React.FC<NonBeltFamilyGridProps> = ({
     [allItems],
   );
   const familyReferenceImage =
-    product.images?.find(Boolean) ||
-    product.galleryImages?.find(image => image.scope === 'family' && image.identityVerified === true)?.url ||
-    '';
+    allItems.find(item => item.hasRealPhoto && item.uniqueImageUrl)?.uniqueImageUrl || '';
 
   const filteredItems = useMemo(
     () => filterNonBeltGridItems(allItems, searchQuery),
