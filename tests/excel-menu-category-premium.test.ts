@@ -100,6 +100,16 @@ test('category search includes actual family codes, product technical specs and 
   assert.match(page, /variant\.technicalSpecs/);
 });
 
+test('category-local accounting and vitrin code searches open the exact SKU rather than its family', () => {
+  assert.match(page, /const isSkuCodeQuery = queryCode\.length >= 3/);
+  assert.match(page, /const looksLikeDimension =/);
+  assert.match(page, /variant\.vitrinCode/);
+  assert.match(page, /variant\.vitrinCodeAliases/);
+  assert.match(page, /kind: 'variantSku'/);
+  assert.match(page, /encodeURIComponent\(entry\.variant\.code\)/);
+  assert.match(page, /variants: \[\]/);
+});
+
 test('non-belt family cards use one exact SKU image and never invent a family thumbnail', () => {
   assert.match(page, /const exactSkuPreviewImage = \(product\?: Product\)/);
   assert.match(page, /variant\.active !== false && variant\.images\?\.some\(Boolean\)/);
