@@ -78,12 +78,12 @@ test('the image review opens at half height and keeps full-image fallback out of
 
 test('accounting and vitrin codes are displayed only for the selected SKU', () => {
   assert.match(productPage, /selectedVariant\.accountingCode \|\| selectedVariant\.code/);
-  assert.match(productPage, /selectedVariant\\.vitrinCode/);
+  assert.match(productPage, /selectedVariant\.vitrinCode/);
   assert.match(productPage, /کد حسابداری/);
   assert.match(productPage, /کد ویترین/);
-  assert.match(nonBeltGrid, /variant\\.accountingCode \\|\\| variant\\.code/);
-  assert.match(nonBeltGrid, /variant\\.vitrinCode/);
-  assert.match(nonBeltDisplay, /variant\\.vitrinCodeAliases/);
+  assert.match(nonBeltGrid, /variant\.accountingCode \|\| variant\.code/);
+  assert.match(nonBeltGrid, /variant\.vitrinCode/);
+  assert.match(nonBeltDisplay, /variant\.vitrinCodeAliases/);
 });
 
 test('non-belt family thumbnails use one exact SKU image and never a text-based substitute', () => {
