@@ -47,7 +47,8 @@ test('numeric code search resolves 10042 to its exact SKU record', () => {
 test('storefront code 1056 resolves to the owning accounting SKU 10042', () => {
   const [result] = searchProductVariantsBySkuCode([family], '1056');
   assert.equal(result.code, '10042');
-  assert.equal(result.name, 'کفی کامل یاتاقان — 10×16');
+  assert.equal(result.name, 'کفی کامل یاتاقان');
+  assert.equal(result.variantSize, '10×16');
 });
 
 test('SKU name and size searches are not mistaken for accounting or vitrin code searches', () => {
@@ -64,11 +65,13 @@ test('numeric code search normalizes Persian digits and resolves the exact 37180
   assert.equal(result.code, '37180');
 });
 
-test('numeric partial-code search resolves 40078 without returning its family image as a SKU image', () => {
+test('numeric partial-code search resolves 40078 while clearly marking the shared family photo as an example', () => {
   const [result] = searchProductVariantsBySkuCode([family], '4007');
   assert.equal(result.code, '40078');
-  assert.deepEqual(result.images, []);
-  assert.equal(result.image, undefined);
+  assert.deepEqual(result.images, ['/storage/products/catalog/e(236).png']);
+  assert.equal(result.imageScope, 'family-example');
+  assert.equal(result.galleryImages?.[0]?.scope, 'family');
+  assert.equal(result.variantSize, '10×10');
 });
 
 test('family-name searches are left to normal product search rather than numeric SKU lookup', () => {
