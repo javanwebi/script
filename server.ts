@@ -5353,11 +5353,16 @@ ${stageInstruction}
       .slice(0, 4)
       .map(m => ({
         ...m,
-        similarityScore: Math.min(92, Math.round((m.embSim as number) * 100)),
+        similarityScore: m.imageScope==='family' && (m.visualDistance ?? 999)<=VISUAL_DUPLICATE_MAX
+          ? 92 : Math.min(92, Math.round((typeof m.embSim==='number'?m.embSim:0.82)*100)),
         visualVerdict: 'very_similar' as const,
-        visualVerdictFarsi: 'شبیهه (مدل مشابه استاندارد)',
-        visualExplanation: 'شبیه‌ترین کالای کاتالوگ از نظر ظاهر (موتور بینایی عمیق)',
-        distinction: 'شبیه‌ترین کالای کاتالوگ از نظر ظاهری',
+        visualVerdictFarsi: m.imageScope==='family' ? 'تصویر خانواده منطبق است؛ SKU دقیق مشخص نیست' : 'مدل مشابه؛ نیازمند بررسی',
+        visualExplanation: m.imageScope==='family'
+          ? 'عکس مرجع خانواده محصول منطبق است؛ این عکس ابعاد یا SKU دقیق را مشخص نمی‌کند.'
+          : 'گزینه مشابه از میان تصاویر مهندسی‌تأییدشده فعلی.',
+        distinction: m.imageScope==='family'
+          ? 'تصویر نمونه خانواده است؛ مدل و ابعاد را در صفحه محصول انتخاب کنید.'
+          : 'شباهت تصویری؛ کد دقیق هنوز تأیید نشده است.',
       }));
 
     return res.json({
@@ -5370,28 +5375,30 @@ ${stageInstruction}
         ? 'تحلیل کامل هوش مصنوعی موقتاً در دسترس نبود؛ نزدیک‌ترین گزینه‌ها فقط از میان تصاویر مهندسی‌تأییدشده فعلی انتخاب شدند.'
         : 'تحلیل کامل هوش مصنوعی موقتاً در دسترس نبود و تصویر با مجموعه محدود عکس‌های مهندسی‌تأییدشده تطبیق پیدا نکرد.',
       summary: {
-        detectedPartType: catchExact ? mergedFallback[0].name : 'قطعه تخصصی صنعتی خطوط تولید',
+        detectedPartType: catchExact ? mergedFallback[0].name : similarFallback[0]?.name || 'قطعه صنعتی خارج از محدوده تصاویر تأییدشده',
         detectedProfile: catchExact
-          ? `عیناً همین کالا در سایت موجود است (${mergedFallback[0].code})`
-          : numLength
-            ? `انطباق با ابعاد ${numLength}×${numWidth || 50}mm`
-            : 'قطعه خارج از محدوده تصاویر تأییدشده فعلی',
+          ? `تصویر اختصاصی همین SKU تأیید شد (${mergedFallback[0].code})`
+          : similarFallback.length>0
+            ? 'تصویر مرجع خانواده منطبق است؛ مدل و ابعاد باید جداگانه انتخاب شوند.'
+            : numLength
+              ? `ابعاد خوانده‌شده: ${numLength}×${numWidth || 50}mm`
+              : 'قطعه خارج از محدوده تصاویر تأییدشده فعلی',
         visualAnalysis: catchExact
-          ? 'عکس ارسالی شما عیناً با تصویر یکی از کالاهای سایت مطابقت دارد و همان محصول در صدر نتایج نمایش داده شد.'
+          ? 'عکس ارسالی با تصویر اختصاصی همین SKU مطابقت دارد.'
           : similarFallback.length > 0
-          ? 'تحلیل بصری آفلاین انجام شد؛ عین قطعه تأیید نشد و گزینه‌های مشابه فقط از میان تصاویر مهندسی‌تأییدشده فعلی انتخاب شدند.'
-          : 'تحلیل بصری آفلاین انجام شد؛ در دو تصویر مهندسی‌تأییدشده فعلی انطباقی پیدا نشد. سایر تصاویر هنوز برای شناسایی فعال نیستند.',
-        confidence: catchExact ? 99 : 55,
+          ? 'تصویر با عکس مرجع خانواده منطبق است؛ اما این عکس ابعاد یا SKU دقیق را مشخص نمی‌کند.'
+          : 'در دو تصویر مهندسی‌تأییدشده فعلی انطباقی پیدا نشد. سایر تصاویر هنوز برای شناسایی فعال نیستند.',
+        confidence: catchExact ? 99 : similarFallback.length>0 ? 82 : 55,
         exactVisualMatch: catchExact,
         catalogAvailability: {
-          status: catchExact ? 'confirmed_in_catalog' : 'custom_order_available',
+          status: catchExact ? 'confirmed_in_catalog' : similarFallback.length>0 ? 'similar_in_catalog' : 'custom_order_available',
           statusFarsiTitle: catchExact
-            ? 'تأیید شد: انطباق مستقیم با عکس کالای کاتالوگ (همونه)'
-            : 'در تصاویر تأییدشده فعلی تطبیق پیدا نشد',
+            ? 'تصویر اختصاصی همین SKU تأیید شد'
+            : similarFallback.length>0 ? 'خانواده محصول پیدا شد؛ SKU دقیق مشخص نیست' : 'در تصاویر تأییدشده فعلی تطبیق پیدا نشد',
           statusFarsiMessage: catchExact
-            ? 'تصویر ارسالی عیناً با عکس ثبت‌شده این کالا در کاتالوگ اطلس مطابقت دارد.'
+            ? 'تصویر ارسالی با عکس اختصاصی همین SKU مطابقت دارد.'
             : similarFallback.length > 0
-            ? 'این موارد فقط از میان تصاویر مهندسی‌تأییدشده فعلی انتخاب شده‌اند؛ تطبیق دقیق هنوز تأیید نشده است.'
+            ? 'این تصویر مرجع خانواده است، نه یک SKU مشخص؛ مدل و ابعاد را در صفحه محصول انتخاب کنید.'
             : 'فعلاً فقط تصاویر تأییدشده کفی کامل یاتاقان و ریل راهنما زیر تسمه c بررسی می‌شوند؛ سایر تصاویر تا تکمیل اطلاعات مهندسی غیرفعال‌اند.',
         },
       },
