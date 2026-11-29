@@ -51,7 +51,7 @@ function getSession(): Promise<ort.InferenceSession> {
       throw error;
     });
   }
-  return sessionPromise;
+  return sessionPromise!;
 }
 
 async function handleRequest(request: WorkerRequest): Promise<void> {
