@@ -54,17 +54,22 @@ export const CartPage: React.FC = () => {
     shippingCost,
     finalTotalAmount,
     getProductStock,
+    submitInquiryItems,
   } = useCart();
 
   const { currentUser, roleTitle, priceLayer, activeRole, openAuthModal } =
     useAuth();
   const [discountInput, setDiscountInput] = useState("");
   const [useClubToggle, setUseClubToggle] = useState(false);
+  const [quoteBusy, setQuoteBusy] = useState(false);
+  const [quoteFeedback, setQuoteFeedback] = useState("");
+  const [quoteFeedbackError, setQuoteFeedbackError] = useState(false);
 
   const isB2B =
     activeRole === "wholesale" ||
     activeRole === "dealer" ||
     activeRole === "admin";
+  const quoteOnlyCartItems = cart.filter(item => item.product.inquiryOnly === true);
 
   const handleDiscountSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -74,7 +79,29 @@ export const CartPage: React.FC = () => {
     }
   };
 
+  const handleCartQuoteRequest = async () => {
+    if (!quoteOnlyCartItems.length || quoteBusy) return;
+    setQuoteBusy(true);
+    setQuoteFeedback("");
+    setQuoteFeedbackError(false);
+    try {
+      const result = await submitInquiryItems(quoteOnlyCartItems);
+      quoteOnlyCartItems.forEach(item => removeFromCart(item.product.code));
+      setQuoteFeedback(`درخواست پیش‌فاکتور اقلام استعلامی ثبت شد. شماره پیگیری: RFQ-${result.requestNumber}.`);
+    } catch (error) {
+      setQuoteFeedbackError(true);
+      setQuoteFeedback(error instanceof Error ? error.message : "ثبت درخواست پیش‌فاکتور انجام نشد.");
+    } finally {
+      setQuoteBusy(false);
+    }
+  };
+
   const handleCheckoutProceed = () => {
+    if (quoteOnlyCartItems.length) {
+      setQuoteFeedbackError(true);
+      setQuoteFeedback("ابتدا برای اقلام نیازمند استعلام، درخواست پیش‌فاکتور ثبت کنید.");
+      return;
+    }
     if (!currentUser) {
       openAuthModal("/checkout");
     } else {
@@ -186,12 +213,12 @@ export const CartPage: React.FC = () => {
           {cart.length > 0 ? (
             <div className="space-y-3">
               <h2 className="text-xs font-bold text-[#55565A] uppercase tracking-wider">
-                اقلام آماده صدور فاکتور ({toPersianDigits(cart.length)})
+                اقلام سبد خرید ({toPersianDigits(cart.length)})
               </h2>
 
               {cart.map((item) => {
                 const stock = getProductStock(item.product);
-                const isOverStock = item.quantity > stock;
+                const isOverStock = item.product.inquiryOnly !== true && item.quantity > stock;
                 const unitPrice =
                   item.product.prices[priceLayer as keyof PriceTiers] ||
                   item.product.prices.retail;
@@ -244,7 +271,7 @@ export const CartPage: React.FC = () => {
                           <div className="text-[11px] text-[#777A7D]">
                             قیمت واحد:{" "}
                             <strong className="text-[#55565A]">
-                              {formatPrice(unitPrice)}
+                              {item.product.inquiryOnly ? "نیازمند استعلام" : formatPrice(unitPrice)}
                             </strong>
                           </div>
                         </div>
@@ -298,7 +325,7 @@ export const CartPage: React.FC = () => {
                         {/* Line total */}
                         <div className="text-left min-w-[110px]">
                           <div className="text-sm font-black text-[#55565A]">
-                            {formatPrice(lineTotal)}
+                            {item.product.inquiryOnly ? "پس از بررسی کارشناسی" : formatPrice(lineTotal)}
                           </div>
                           <div className="text-[10px] text-[#777A7D]">
                             {toPersianDigits(item.quantity)} {item.product.unit}
@@ -686,11 +713,35 @@ export const CartPage: React.FC = () => {
               </div>
             </div>
 
+            {quoteOnlyCartItems.length > 0 && (
+              <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-4 space-y-2.5">
+                <div className="font-bold text-xs text-amber-900">
+                  {toPersianDigits(quoteOnlyCartItems.length)} قلم کالا نیازمند استعلام قیمت است
+                </div>
+                <p className="text-[11px] leading-6 text-amber-800">
+                  این اقلام پس از بررسی مشخصات و موجودی توسط کارشناسان، قیمت‌گذاری می‌شوند. می‌توانید درخواست پیش‌فاکتور همه آن‌ها را یکجا و بدون ثبت‌نام ارسال کنید.
+                </p>
+                <button
+                  type="button"
+                  disabled={quoteBusy}
+                  onClick={() => void handleCartQuoteRequest()}
+                  className="w-full h-10 rounded-lg bg-[#E06518] hover:bg-[#C95210] disabled:opacity-50 text-white text-xs font-bold transition-colors"
+                >
+                  {quoteBusy ? "در حال ثبت پیش‌فاکتور…" : "ثبت پیش‌فاکتور اقلام استعلامی"}
+                </button>
+              </div>
+            )}
+            {quoteFeedback && (
+              <p role={quoteFeedbackError ? "alert" : "status"} className={`rounded-lg border p-3 text-[11px] leading-6 ${quoteFeedbackError ? "border-red-200 bg-red-50 text-red-700" : "border-emerald-200 bg-emerald-50 text-emerald-800"}`}>
+                {quoteFeedback}
+              </p>
+            )}
+
             {/* Orange Button: ادامه فرایند خرید */}
             <button
               type="button"
               onClick={handleCheckoutProceed}
-              disabled={cart.length === 0}
+              disabled={cart.length === 0 || quoteOnlyCartItems.length > 0}
               className="w-full h-12 bg-[#E06518] hover:bg-[#C95210] disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold text-xs sm:text-sm rounded-xl transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer"
             >
               <span>ادامه فرایند خرید و ثبت آدرس</span>
@@ -722,7 +773,7 @@ export const CartPage: React.FC = () => {
             <small>جمع سبد خرید</small>
             <strong>{formatPrice(finalTotalAmount)}</strong>
           </div>
-          <button type="button" onClick={handleCheckoutProceed}>
+          <button type="button" onClick={handleCheckoutProceed} disabled={quoteOnlyCartItems.length > 0}>
             ادامه خرید
             <ArrowLeft size={15} className="inline mr-2" />
           </button>
