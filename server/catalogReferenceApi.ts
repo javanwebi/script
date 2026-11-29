@@ -512,7 +512,7 @@ async function loadSnapshot(): Promise<Snapshot> {
     product.image = displayImages[0] || '';
     product.imageScope = displayImages.length ? (isBeltFamily ? 'family-example' : 'sku-verified') : undefined;
     product.hasCatalogueImage = displayImages.length > 0;
-    product.galleryImages = matchedGallery;
+    product.galleryImages = isBeltFamily ? matchedGallery : [];
     if (updatedVariants.length > 0) {
       product.prices = updatedVariants[0].prices || product.prices || { base: 0, retail: 0, wholesale: 0, dealer: 0 };
       product.stock = updatedVariants.reduce((sum, variant) => sum + (variant.stock || 0), 0);
