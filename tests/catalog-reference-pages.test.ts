@@ -21,7 +21,7 @@ test('approved product display names stay exact for pillow base and C under-belt
   assert.match(api, /exactSkuDisplayName\(variant\.code, variant\.accountingCode\)/);
   assert.match(api, /exactSkuDisplayName\(skuCode, row\.accountingCode, row\.accounting_code\)/);
   const override = read('scripts/sync-popd-reference-archives.mjs');
-  assert.match(override, /target\.name = override\.newFamilyName/);
+  assert.match(override, /target\.name = String\(override\.newFamilyName\)/);
   const archiveTest = read('tests/portal-popd-reference-archive-sync.test.ts');
   assert.match(archiveTest, /newFamilyName: 'کفی کامل یاتاقان'/);
   assert.match(archiveTest, /assert\.equal\(target\.name, 'کفی کامل یاتاقان'\)/);
