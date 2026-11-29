@@ -53,6 +53,8 @@ function failWorker(worker: WorkerState, reason: string): void {
   if (worker.failed) return;
   worker.failed = true;
   worker.ready = false;
+  // Only controlled error identifiers; never log audio, transcripts or Python stderr.
+  console.warn('[FORZA_STT] diba_worker_failed reason=' + (/^[a-zA-Z0-9_]{1,64}$/.test(reason) ? reason : 'unknown'));
   for (const id of [...worker.pending.keys()]) {
     settlePending(worker, id, new Error(reason));
   }
@@ -150,7 +152,8 @@ function startWorker(): WorkerState {
       failWorker(state, 'diba_worker_process_error');
       reject(new Error('diba_worker_process_error'));
     });
-    child.once('exit', () => {
+    child.once('exit', (code, signal) => {
+      console.warn('[FORZA_STT] diba_worker_exit code=' + String(code) + ' signal=' + String(signal));
       clearTimeout(readyTimer);
       failWorker(state, 'diba_worker_exited');
       if (!state.ready) reject(new Error('diba_worker_exited'));
@@ -171,10 +174,18 @@ export async function warmForzaDibaStt(): Promise<boolean> {
   if (warmPromise) return warmPromise;
   warmPromise = (async () => {
     workers = workers.filter(worker => !worker.failed && worker.child.exitCode === null);
-    while (workers.length < WORKER_COUNT) workers.push(startWorker());
-    const results = await Promise.allSettled(workers.map(worker => worker.readyPromise));
+    // Avoid simultaneous Vosk initialisation during catalogue/index startup.
+    // Start the next slot only after the first has reported readiness.
+    const missing = WORKER_COUNT - workers.length;
+    for (let attempt = 0; attempt < missing; attempt++) {
+      const worker = startWorker();
+      workers.push(worker);
+      try { await worker.readyPromise; }
+      catch { worker.child.kill('SIGKILL'); }
+      if (!isForzaDibaSttReady()) break;
+    }
     queue.notifyWorkersChanged();
-    return results.some(result => result.status === 'fulfilled') && isForzaDibaSttReady();
+    return isForzaDibaSttReady();
   })().catch(() => false).finally(() => { warmPromise = null; });
   return warmPromise;
 }
