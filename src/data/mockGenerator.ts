@@ -777,7 +777,7 @@ export function searchProductVariantsBySkuCode(
         product: {
           ...family,
           code: variant.code,
-          accountingCode: variant.accountingCode || variant.code,
+          accountingCode: variant.accountingCode || (variant.code.startsWith('OWNER-') ? undefined : variant.code),
           vitrinCode: variant.vitrinCode,
           vitrinCodeAliases: variant.vitrinCodeAliases,
           variantSize: variant.size || variant.model || '',
