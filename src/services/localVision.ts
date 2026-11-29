@@ -152,7 +152,7 @@ export function localVisionResult(hits:LocalVisualHit[],products:Product[],cover
  const familyBest=new Map<string,number>();
  for(const hit of eligible)for(const binding of hit.row.bindings)familyBest.set(binding.familyCode,Math.max(familyBest.get(binding.familyCode) || -1,hit.score));
  const scores=[...familyBest.values()].sort((a,b)=>b-a);const ambiguous=scores.length>1 && scores[0]-scores[1]<0.025;
- const scopeNote='در نسخه فعلی فقط تصاویر تأییدشده کفی کامل یاتاقان (236) و ریل راهنما زیر تسمه c (276) فعال‌اند؛ سایر تصاویر تا تکمیل اطلاعات مهندسی در شناسایی بسته هستند.';
+ const scopeNote='در نسخه فعلی فقط ۱۷ تصویر تأییدشده مالک فعال‌اند؛ سایر تصاویر تا تکمیل اطلاعات مهندسی در شناسایی بسته هستند.';
   const description=photoMatches.length
    ? 'تصاویر نزدیک به عکس شما در مجموعه تأییدشده پیدا شد. برای انتخاب دقیق، مشخصات و کد قطعه را بررسی کنید.'
    : 'در تصاویر تأییدشده فعلی شباهت کافی پیدا نشد؛ این نتیجه به معنی نبود قطعه در کل کاتالوگ نیست.';
