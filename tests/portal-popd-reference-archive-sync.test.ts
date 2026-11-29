@@ -185,17 +185,20 @@ test('pillow-block override moves SKU 10042, adopts family 236, and quarantines 
   assert.equal(target.hasCatalogueImage, true);
   assert.deepEqual(target.images, [image236]);
   const sku10042 = target.variants.find(variant => variant.code === '10042') as
-    (typeof target.variants[number] & { accountingCode?: string; vitrinCode?: string }) | undefined;
+    (typeof target.variants[number] & { accountingCode?: string; vitrinCode?: string; vitrinCodeAliases?: string[] }) | undefined;
   const sku37180 = target.variants.find(variant => variant.code === '37180') as
-    (typeof target.variants[number] & { accountingCode?: string; vitrinCode?: string }) | undefined;
+    (typeof target.variants[number] & { accountingCode?: string; vitrinCode?: string; vitrinCodeAliases?: string[] }) | undefined;
   const sku40078 = target.variants.find(variant => variant.code === '40078') as
-    (typeof target.variants[number] & { accountingCode?: string; vitrinCode?: string }) | undefined;
+    (typeof target.variants[number] & { accountingCode?: string; vitrinCode?: string; vitrinCodeAliases?: string[] }) | undefined;
   assert.ok(sku10042);
   assert.ok(sku37180);
   assert.ok(sku40078);
   assert.equal(sku10042.accountingCode, '10042');
   assert.equal(sku10042.vitrinCode, '1056');
   assert.deepEqual(sku10042.vitrinCodeAliases, ['1056/1']);
+  assert.doesNotMatch(sku10042.name, /1056|1056\/1/);
+  assert.doesNotMatch(sku37180.name, /1056|1056\/1/);
+  assert.doesNotMatch(sku40078.name, /1056|1056\/1/);
   assert.equal(sku37180.accountingCode, '37180');
   assert.equal(sku37180.vitrinCode, undefined);
   assert.equal(sku40078.accountingCode, '40078');
