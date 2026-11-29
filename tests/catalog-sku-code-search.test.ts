@@ -33,6 +33,19 @@ const family = {
   ],
 } as unknown as Product;
 
+const dongilBx66Family = {
+  code: 'FAM-507',
+  name: 'تسمه دنده‌ای دانگیل',
+  brand: 'DONGIL',
+  variants: [{
+    code: '1056',
+    name: 'تسمه دانگيل دنده اي BX66',
+    size: 'BX66',
+    active: true,
+    images: [],
+  }],
+} as unknown as Product;
+
 test('numeric code search resolves 10042 to its exact SKU record', () => {
   const [result] = searchProductVariantsBySkuCode([family], '10042');
   assert.equal(result.code, '10042');
@@ -49,6 +62,15 @@ test('storefront code 1056 resolves to the owning accounting SKU 10042', () => {
   assert.equal(result.code, '10042');
   assert.equal(result.name, 'کفی کامل یاتاقان');
   assert.equal(result.variantSize, '10×16 · تلاویز');
+});
+
+test('colliding vitrin code 1056 keeps both SKUs and prioritizes the pillow-block vitrin match', () => {
+  const results = searchProductVariantsBySkuCode([dongilBx66Family, family], '1056');
+  assert.deepEqual(results.map(result => result.code), ['10042', '1056']);
+  assert.equal(results[0].name, 'کفی کامل یاتاقان');
+  assert.equal(results[0].variantSize, '10×16 · تلاویز');
+  assert.equal(results[1].brand, 'DONGIL');
+  assert.equal(results[1].variantSize, 'BX66');
 });
 
 test('SKU name and size searches are not mistaken for accounting or vitrin code searches', () => {

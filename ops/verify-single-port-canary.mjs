@@ -703,10 +703,19 @@ const madeToOrderVariant = (madeToOrderDetail.product.variants || [])
   .find(variant => String(variant.code) === "39591");
 assert.equal(madeToOrderVariant?.inquiryOnly, true, "OWNER_CATALOG_MADE_TO_ORDER_INQUIRY_ONLY_MISMATCH");
 
- // Every owner-provided internal/accounting/vitrin code must resolve to exactly
-// the expected SKU set. The shared vitrin code 1273/20 intentionally maps to
-// both fixed and movable table-base variants.
+ // Every owner-provided internal/accounting/vitrin code must resolve to the
+// expected SKU set. Two documented shared codes are intentional:
+// 1273/20 maps to both table-base variants; 1056 is the pillow-block vitrin
+// code for SKU 10042 and the existing DONGIL BX66 internal SKU 1056.
 const expectedPublicCodeToSkus = new Map();
+const intentionalPublicCodeCollisions = new Map([
+  ["1056", new Set(["10042", "1056"])],
+]);
+const dongilBx66Family = runtimePayload.products.find(product => product.code === "FAM-507");
+assert.ok(
+  dongilBx66Family?.variants?.some(variant => String(variant.code) === "1056"),
+  "OWNER_CATALOG_DONGIL_BX66_SKU_1056_MISSING",
+);
 const normalizePublicCode = value => String(value || "")
   .replace(/[۰-۹]/g, digit => String("۰۱۲۳۴۵۶۷۸۹".indexOf(digit)))
   .replace(/[٠-٩]/g, digit => String("٠١٢٣٤٥٦٧٨٩".indexOf(digit)))
@@ -743,12 +752,14 @@ for (const [publicCode, expectedSkus] of expectedPublicCodeToSkus) {
       if (searchable.includes(publicCode)) actualSkus.add(String(variant.code));
     }
   }
+  const allowedSkus = intentionalPublicCodeCollisions.get(publicCode) || expectedSkus;
   assert.deepEqual(
     [...actualSkus].sort(),
-    [...expectedSkus].sort(),
+    [...allowedSkus].sort(),
     "OWNER_CATALOG_PUBLIC_CODE_COLLISION_" + publicCode,
   );
 }
+console.log("OWNER_CATALOG_INTENTIONAL_CODE_COLLISION_OK code=1056 skus=10042,1056");
 const wrongPillowImage = "/storage/products/catalog/e(695).png";
 assert.ok(!runtimePayload.products.some(product =>
   (product.images || []).includes(wrongPillowImage) ||
