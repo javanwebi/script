@@ -68,11 +68,11 @@ test('vision family and SKU navigation preserves the scan and uses a single cano
   assert.ok(visionModal.includes("navigate('/product/' + encodeURIComponent(target)"));
   assert.ok(visionModal.includes('Boolean(item.code || item.familyCode)'));
   assert.ok(visionModal.includes('includeNearest: false'));
-  assert.match(source('server.ts'), /localVisionResult\\(strictHits,products,coverage,'',threshold,query,true\\)/);
-  assert.match(source('server.ts'), /recognitionCorpus=corpus\\.filter\\(row=>approvedCandidates\\.skuIds\\.has\\(row\\.id\\)\\)/);
-  assert.match(source('server.ts'), /retrievePartPhotos\\(observationKey,uploaded\\.buffer,recognitionCorpus,publishImage\\)/);
+  assert.ok(source('server.ts').includes("localVisionResult(strictHits,products,coverage,'',threshold,query,true)"));
+  assert.ok(source('server.ts').includes('recognitionCorpus=corpus.filter(row=>approvedCandidates.skuIds.has(row.id))'));
+  assert.ok(source('server.ts').includes('retrievePartPhotos(observationKey,uploaded.buffer,recognitionCorpus,publishImage)'));
   assert.ok(source('server.ts').includes('scanEveryCatalogImage({query:uploaded.buffer,images:comparisonCorpus'));
-  assert.match(source('server.ts'), /approvedCatalog\\.images\\.filter\\(image=>approvedCandidates\\.skuIds\\.has\\(image\\.id\\)\\)/);
+  assert.ok(source('server.ts').includes('approvedCatalog.images.filter(image=>approvedCandidates.skuIds.has(image.id))'));
   assert.match(source('server.ts'), /FORZA read-only agent requires exact SKU-owned photos only/);
 });
 
@@ -314,7 +314,7 @@ test('each pillow-block SKU photo stays bound to one SKU and a match shows all t
   assert.deepEqual(familyOnlyRecognition.catalogImageMatches,[]);
 });
 
-test('owner-approved family photos return every active SKU without claiming exact dimension matches', async () => {
+test('family photos remain display-only and are excluded from customer SKU recognition', async () => {
   const { canShareNonBeltFamilyPhoto } = await import('../src/utils/nonBeltFamilyDisplay');
   const { localModelSuggestions } = await import('../src/services/localModelSuggestions');
   const familyCode = 'PFAM-OWNER-IMAGE-276-UNDER-BELT-GUIDE-C';
@@ -362,7 +362,7 @@ test('owner-approved family photos return every active SKU without claiming exac
     bindings: [{ familyCode, code: undefined, verified: false }],
   };
   const results = localModelSuggestions([{ row, score: 0.92, visualScore: 0.92 }], [family], [], 0.65);
-  assert.deepEqual(results.map(item=>item.code).sort(), ['10812','33005']);
+  assert.deepEqual(results,[]);
   assert.ok(results.every(item=>item.matchBasis==='family'&&item.imageScope==='family'));
   assert.ok(results.every(item=>item.image==='/storage/products/catalog/e(276).png'));
   assert.ok(results.every(item=>!item.visualScore));
