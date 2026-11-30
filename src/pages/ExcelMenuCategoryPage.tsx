@@ -750,6 +750,7 @@ const matchesBeltTopWidth = (product: Product | undefined, widthId: string): boo
   );
 };
 
+const menuCache=new Map<string,{data:MenuResponse;at:number}>();
 export const ExcelMenuCategoryPage: React.FC = () => {
   const { slug = '' } = useParams<{ slug: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -796,8 +797,9 @@ export const ExcelMenuCategoryPage: React.FC = () => {
   useEffect(() => {
     const controller = new AbortController();
     let active = true;
-    setStatus('loading');
-    setData(null);
+    const cached=menuCache.get(slug);
+    if(cached&&Date.now()-cached.at<60000){setData(cached.data);setStatus('ready');}
+    else{setStatus('loading');setData(null);}
     setCompareCodes([]);
     setComparisonOpen(false);
     setBrandQuery('');
@@ -805,6 +807,7 @@ export const ExcelMenuCategoryPage: React.FC = () => {
     setShowAllFacets(false);
     setMatrixExpanded(false);
 
+    if(cached&&Date.now()-cached.at<60000)return;
     fetch('/api/catalog/reference/menu-category/' + encodeURIComponent(slug), {
       credentials: 'same-origin',
       cache: 'no-store',
@@ -819,6 +822,8 @@ export const ExcelMenuCategoryPage: React.FC = () => {
       })
       .then(body => {
         if (active) {
+          if(menuCache.size>=12)menuCache.delete(menuCache.keys().next().value!);
+          menuCache.set(slug,{data:body,at:Date.now()});
           setData(body);
           setStatus('ready');
         }
@@ -1432,7 +1437,7 @@ export const ExcelMenuCategoryPage: React.FC = () => {
             <span><Boxes size={26} /></span>
             <h1>اطلاعات این دسته دریافت نشد</h1>
             <p>برای جلوگیری از نمایش اطلاعات قدیمی، فهرست محلی جایگزین داده پایگاه داده نشده است.</p>
-            <button type="button" onClick={() => { setStatus('loading'); setRetryCount(value => value + 1); }}>تلاش مجدد</button>
+            <button type="button" onClick={() => { menuCache.delete(slug); setStatus('loading'); setRetryCount(value => value + 1); }}>تلاش مجدد</button>
           </div>
         </div>
       </div>
