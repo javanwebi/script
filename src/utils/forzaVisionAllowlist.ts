@@ -372,11 +372,11 @@ export function filterApprovedForzaVisionImages<T extends {id:string;url:string;
 export function filterApprovedForzaVisionCatalogItems<T extends {code:string;familyCode?:string;name?:string;image?:string}>(items:T[]):T[]{
   return items.flatMap(item=>{
     const rule=approvedForzaVisionFamilyForSku(item.code);
-    if(!rule||item.familyCode!==rule.familyCode)return [];
-    const allowedImageIds=rule.scope==='family'
-      ? [rule.imageId,...(rule.additionalImageIds||[])]
-      : [rule.variants.find(v=>v.code===item.code)?.imageId].filter(Boolean);
-    if(item.image&&!allowedImageIds.includes(imageIdFrom(item.image) as ImageId))return [];
+    // A family photo is retained for catalogue display only. Recognition
+    // candidates must have this exact SKU's own, allowlisted reference image.
+    if(!rule||rule.scope!=='variant'||item.familyCode!==rule.familyCode)return [];
+    const expectedImageId=rule.variants.find(v=>v.code===item.code)?.imageId;
+    if(!expectedImageId||!item.image||imageIdFrom(item.image)!==expectedImageId)return [];
     return [{...item,name:rule.variants.find(v=>v.code===item.code)?.name||rule.familyName}];
   });
 }
