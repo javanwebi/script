@@ -4871,7 +4871,7 @@ app.post('/api/ai/analyze-part', async (req, res) => {
       // If a customer manually selects a crop or the cached proposal contains fewer
       // than four views, embed all quarter-turns of that exact crop as additional
       // evidence. These vectors are bound to the selected region, never the full frame.
-      if(body.region && described.vectors.length<4){
+      if(body.region && (!cachedQuery || described.vectors.length<4)){
         const orientedViews=await prepareLocalQueryOrientations(uploaded.buffer,body.region);
         const orientedVectors=await embedLocalImages(orientedViews,process.env,12000);
         const existingRegions=described.viewRegions || described.vectors.map(()=>null);
