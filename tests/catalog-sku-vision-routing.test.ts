@@ -322,5 +322,5 @@ test('site access migration and anonymous lock probes are included before produc
   assert.ok(deploy.indexOf('20261129150000_site_access_gate.sql')<deploy.indexOf('===== PRIVATE CANARY WITHOUT A HOST PORT ====='));
   assert.match(canary,/PRIVATE_SITE_ACCESS_GATE_OK/);
   assert.match(deploy,/PUBLIC_SITE_LOCK_BYPASS/);
-  assert.match(deploy,/CANARY_APPROVED_VISION_IMAGE_COUNT_MISMATCH/);
+  assert.match(deploy, /CANARY_FULL_CORPUS_OR_APPROVED_ONLY_POLICY_MISMATCH/);
 });
