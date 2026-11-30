@@ -755,7 +755,7 @@ const matchesBeltTopWidth = (product: Product | undefined, widthId: string): boo
 const menuCache=new Map<string,{data:MenuResponse;at:number}>();
 const MENU_CACHE_PREFIX = 'sanatpish:menu-category:v3:';
 const MENU_CACHE_FRESH_MS = 15_000;
-const MENU_CACHE_MAX_AGE_MS = 15 * 60_000;
+const MENU_CACHE_MAX_AGE_MS = 2 * 60_000;
 const MENU_CACHE_MAX_TOTAL_CHARS = 2_100_000;
 const MENU_CACHE_MAX_ENTRY_CHARS = 2_000_000;
 
