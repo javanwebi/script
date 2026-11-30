@@ -5,6 +5,7 @@ import {
 } from "../components/storefront/MemberAccess";
 import { ProductVariants } from "../components/product/ProductVariants";
 import { ProductImage } from "../components/product/ProductImage";
+import { ProductForzaNudge } from "../components/product/ProductForzaNudge";
 import React, { useState, useEffect, useMemo } from "react";
 import {
   useParams,
@@ -37,7 +38,6 @@ import {
   Heart,
   Share2,
   Copy,
-  Sparkles,
   Layers,
   Award,
   PackageCheck,
@@ -71,11 +71,9 @@ import "./product-detail-premium.css";
 
 export const ProductDetailPage: React.FC = () => {
   const location = useLocation();
-  const [consultPromptDismissed,setConsultPromptDismissed]=useState(false);
   const navigate = useNavigate();
   const { code } = useParams<{ code: string }>();
   const [searchParams] = useSearchParams();
-  useEffect(()=>setConsultPromptDismissed(false),[code]);
   const isPreviewMode =
     searchParams.get("preview") === "1" || !!adminService.getCurrentAdmin();
 
@@ -506,15 +504,6 @@ export const ProductDetailPage: React.FC = () => {
       className={`product-detail-page ${isCustomerPortalRoute ? "" : "product-detail-premium"} space-y-6 lg:space-y-8 pb-24 lg:pb-12 text-right`}
       dir="rtl"
     >
-      {!consultPromptDismissed && <aside className="product-detail-consult-prompt flex flex-wrap items-center gap-3 rounded-2xl border border-orange-200 bg-orange-50 p-4">
-        <p className="flex-1 text-sm">درباره {product.name} بیشتر بدانید؛ فورزا برای انتخاب مناسب راهنمایی‌تان کند؟</p>
-        <Link className="store-btn-primary" to={'/ai-consult?' + new URLSearchParams({
-          productCode: selectedVariant?.code || product.code,
-          productName: product.name,
-          q: 'برای قطعه ' + product.name + ' با کد ' + (selectedVariant?.code || product.code) + ' مشاوره می‌خواهم؛ درباره معیارهای انتخاب توضیح بده و یک سؤال فنی برای تطبیق با دستگاه من بپرس.',
-        }).toString()}>بله، مشاوره بده</Link>
-        <button type="button" onClick={()=>setConsultPromptDismissed(true)} aria-label="بستن پیشنهاد مشاوره">×</button>
-      </aside>}
       {canViewCommercial && (
         <Link
           className="portal-product-back store-btn-secondary"
@@ -1283,14 +1272,6 @@ export const ProductDetailPage: React.FC = () => {
                       <PhoneCall className="w-4 h-4" />
                       <span>ثبت استعلام قیمت کد {requestedProduct.code}</span>
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => navigate('/ai-consult?productCode=' + encodeURIComponent(requestedProduct.code) + '&productName=' + encodeURIComponent(product?.name || requestedProduct.name || requestedProduct.code))}
-                      className="h-11 sm:h-12 px-6 border border-orange-200 bg-orange-50 text-[#A64B14] text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer hover:bg-orange-100 active:scale-98"
-                    >
-                      <Sparkles className="w-4 h-4" />
-                      <span>مشاوره فنی با FORZA</span>
-                    </button>
                   </div>
                 </div>
               )}
@@ -1827,6 +1808,14 @@ export const ProductDetailPage: React.FC = () => {
           </div>
         )}
       </Modal>
+      <ProductForzaNudge
+        productCode={requestedProduct.code}
+        productName={product?.name || requestedProduct.name || requestedProduct.code}
+        onConsult={() => navigate('/ai-consult?' + new URLSearchParams({
+          productCode: requestedProduct.code,
+          productName: product?.name || requestedProduct.name || requestedProduct.code,
+        }).toString())}
+      />
     </div>
   );
 };
