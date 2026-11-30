@@ -1,6 +1,6 @@
 import { getProductImageUrl } from '../assets/imagesproducts';
 import { officialImageFile, type CatalogImageRecord } from './catalogImageCorpus';
-import { APPROVED_FORZA_VISION_IMAGES } from '../utils/forzaVisionAllowlist';
+import { APPROVED_FORZA_VISION_SKU_IMAGES } from '../utils/forzaVisionAllowlist';
 
 export const FORZA_VISION_SEARCH_IMAGE_COUNT = 869;
 
@@ -11,8 +11,8 @@ export interface ForzaVisionImageManifestEntry {
 
 /**
  * Build a full 869-photo retrieval corpus without trusting the heuristic SKU
- * assignments in the source archive. Only owner-approved image IDs retain
- * product bindings; every other photo is an unlabelled search-only reference.
+ * assignments in the source archive. Only owner-approved SKU image IDs retain
+ * product bindings; family reference photos remain display-only and unbound.
  */
 export function buildForzaVisionSearchCorpus(
   manifest: readonly ForzaVisionImageManifestEntry[],
@@ -22,18 +22,18 @@ export function buildForzaVisionSearchCorpus(
   if (manifest.length !== FORZA_VISION_SEARCH_IMAGE_COUNT) {
     throw new Error(`FORZA vision manifest must contain ${FORZA_VISION_SEARCH_IMAGE_COUNT} images; found ${manifest.length}`);
   }
-  if (approvedImages.length !== APPROVED_FORZA_VISION_IMAGES.length) {
+  if (approvedImages.length !== APPROVED_FORZA_VISION_SKU_IMAGES.length) {
     throw new Error('FORZA owner-approved image set is incomplete');
   }
 
   const approvedById = new Map<string, CatalogImageRecord>();
   for (const image of approvedImages) {
     const id = officialImageFile(image.id) || officialImageFile(image.url);
-    if (!id || !APPROVED_FORZA_VISION_IMAGES.includes(id as typeof APPROVED_FORZA_VISION_IMAGES[number])) {
+    if (!id || !APPROVED_FORZA_VISION_SKU_IMAGES.includes(id as typeof APPROVED_FORZA_VISION_SKU_IMAGES[number])) {
       throw new Error('FORZA approved image is outside the owner allowlist');
     }
     if (approvedById.has(id)) throw new Error('Duplicate owner-approved FORZA image: ' + id);
-    if (!image.bindings.length) throw new Error('Owner-approved FORZA image has no verified family binding: ' + id);
+    if (!image.bindings.length) throw new Error('Owner-approved FORZA SKU image has no exact SKU binding: ' + id);
     approvedById.set(id, image);
   }
 
@@ -76,8 +76,8 @@ export function buildForzaVisionSearchCorpus(
   }
 
   const boundCount = corpus.filter(image => image.bindings.length > 0).length;
-  if (boundCount !== APPROVED_FORZA_VISION_IMAGES.length ||
-      corpus.length - boundCount !== FORZA_VISION_SEARCH_IMAGE_COUNT - APPROVED_FORZA_VISION_IMAGES.length) {
+  if (boundCount !== APPROVED_FORZA_VISION_SKU_IMAGES.length ||
+      corpus.length - boundCount !== FORZA_VISION_SEARCH_IMAGE_COUNT - APPROVED_FORZA_VISION_SKU_IMAGES.length) {
     throw new Error('FORZA vision search-only / owner-approved image counts do not reconcile');
   }
   return corpus;
