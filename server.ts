@@ -4968,7 +4968,7 @@ app.post('/api/ai/analyze-part', async (req, res) => {
       // Match original approved photo bytes, while retaining the family/SKU binding.
       const exactApproved=images.find(row=>row.revision===imageFingerprint && approvedCandidateIds.has(row.id));
       const strictHits=exactApproved ? [{row:exactApproved,score:1,visualScore:1,eligible:true}] : hits;
-      const result=localVisionResult(strictHits,products,coverage,'',threshold,query,false);
+      const result=localVisionResult(strictHits,products,coverage,'',threshold,query,true);
       const queryRegions=body.region ? [body.region] : cachedDetection?.queryRegions || (query.viewRegions || []).filter((region):region is {x:number;y:number;width:number;height:number}=>region!==null);
       const responsePayload=publicCatalog({...result,customerImageUrl:undefined,queryRegion:selectedRegion,queryRegions,localVisionMetrics:{pipeline:localProfile.pipeline,queryViews:query.vectors.length,geometryComplete,ocrAvailable:query.ocrAvailable,retrievalMs:Date.now()-started},catalogSearchWarning:result.catalogSearchWarning+(geometryComplete?"":" بازبینی جزئیات همهٔ گزینه‌های برتر کامل نشد.")});
       // Keep this fingerprint/model-bound detection until its short TTL expires.
@@ -4992,7 +4992,9 @@ app.post('/api/ai/analyze-part', async (req, res) => {
         if(!databaseEnabled())throw new Error('Catalog database unavailable');
         refreshRecognitionCatalog();
         const approvedCatalog=await currentVisionCatalog();
-         const images=approvedCatalog.images;
+        const approvedCandidates=approvedVisionCandidateIds(approvedCatalog.products,approvedCatalog.images);
+        const images=approvedCatalog.images.filter(image=>approvedCandidates.skuIds.has(image.id));
+        if(images.length!==APPROVED_FORZA_VISION_SKU_IMAGES.length)throw new Error('FORZA read-only agent requires exact SKU-owned photos only');
         const apiKey=getGeminiKey();
         if(!apiKey)throw new Error('Vision API key not configured');
         progress({stage:'preparing',total:images.length,compared:0,failed:0});
@@ -5031,8 +5033,8 @@ app.post('/api/ai/analyze-part', async (req, res) => {
             detectedProfile:'مدل و ابعاد تنها با تصویر تأیید نمی‌شوند',visualAnalysis:result.summary,
             confidence:0,exactVisualMatch:false,verifiedCandidateCount:photoMatches.length,
             catalogAvailability:photoMatches.length
-              ? {status:'similar_in_catalog',statusFarsiTitle:'تصاویر مرتبط تأییدشده',statusFarsiMessage:'این تطبیق از میان ۱۹ مرجع مهندسی‌شده (۱۴ تصویر SKU و ۵ تصویر خانواده) انجام شده است؛ قبل از سفارش کد و ابعاد را انتخاب و بررسی کنید.'}
-              : {status:'custom_order_available',statusFarsiTitle:'تطبیق در تصاویر تأییدشده پیدا نشد',statusFarsiMessage:'فعلاً فقط ۱۹ تصویر مهندسی‌شده اجازه شناسایی محصول دارند؛ این نتیجه به معنی نبود قطعه در کل کاتالوگ نیست. ۸۵۰ تصویر دیگر هنوز مجاز به تولید نتیجه نیستند.'}
+              ? {status:'similar_in_catalog',statusFarsiTitle:'تصاویر مرتبط تأییدشده',statusFarsiMessage:'این بررسی فقط از میان ۱۴ تصویر اختصاصی SKU انجام شده است؛ پنج تصویر خانواده وارد شناسایی نمی‌شوند. قبل از سفارش کد و ابعاد را بررسی کنید.'}
+              : {status:'custom_order_available',statusFarsiTitle:'تطبیق در تصاویر تأییدشده پیدا نشد',statusFarsiMessage:'فعلاً فقط ۱۴ تصویر اختصاصی SKU اجازه شناسایی محصول دارند؛ پنج تصویر خانواده صرفاً برای نمایش‌اند و بررسی نمی‌شوند. این نتیجه به معنی نبود قطعه در کل کاتالوگ نیست.'}
           },
           matchedProducts:[],similarCandidates,rejectedCandidates:[],
           catalogImageMatches:photoMatches,
