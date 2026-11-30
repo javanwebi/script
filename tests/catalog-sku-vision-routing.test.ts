@@ -71,7 +71,7 @@ test('vision family and SKU navigation preserves the scan and uses a single cano
   assert.match(source('server.ts'), /localVisionResult\\(strictHits,products,coverage,'',threshold,query,true\\)/);
   assert.match(source('server.ts'), /recognitionCorpus=corpus\\.filter\\(row=>approvedCandidates\\.skuIds\\.has\\(row\\.id\\)\\)/);
   assert.match(source('server.ts'), /retrievePartPhotos\\(observationKey,uploaded\\.buffer,recognitionCorpus,publishImage\\)/);
-  assert.match(source('server.ts'), /scanEveryCatalogImage\\(\\{query:uploaded\\.buffer,images:comparisonCorpus/);
+  assert.ok(source('server.ts').includes('scanEveryCatalogImage({query:uploaded.buffer,images:comparisonCorpus'));
   assert.match(source('server.ts'), /approvedCatalog\\.images\\.filter\\(image=>approvedCandidates\\.skuIds\\.has\\(image\\.id\\)\\)/);
   assert.match(source('server.ts'), /FORZA read-only agent requires exact SKU-owned photos only/);
 });
@@ -197,15 +197,23 @@ test('FORZA preview recognizes only 14 exact SKU photos while five family photos
     id:string;url:string;label:string;revision:string;
     bindings:Array<{familyCode:string;code?:string;verified:boolean}>;
   };
-  const rows:VisionRow[] = APPROVED_FORZA_VISION_FAMILIES.flatMap(f=>f.scope==='family'
-    ? [{
+  const rows:VisionRow[] = [];
+  for (const f of APPROVED_FORZA_VISION_FAMILIES) {
+    if (f.scope === 'family') {
+      rows.push({
         id:f.imageId,url:'/storage/products/catalog/'+f.imageId,label:f.familyName,revision:'test',
         bindings:[{familyCode:f.familyCode,verified:false}],
-      }]
-    : f.variants.filter(v=>v.imageId).map(v=>({
-        id:v.imageId!,url:'/storage/products/catalog/'+v.imageId,label:f.familyName,revision:'test',
+      });
+      continue;
+    }
+    for (const v of f.variants) {
+      if (!v.imageId) continue;
+      rows.push({
+        id:v.imageId,url:'/storage/products/catalog/'+v.imageId,label:f.familyName,revision:'test',
         bindings:[{familyCode:f.familyCode,code:v.code,verified:true}],
-      })));
+      });
+    }
+  }
   assert.equal(rows.length,19);
   const accepted=filterApprovedForzaVisionImages(rows);
   assert.equal(accepted.length,14);
