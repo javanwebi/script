@@ -881,8 +881,8 @@ if [[ -f "$APP/.local-vision-enabled" ]]; then
        !Number.isInteger(d.total) || d.total!==869 || !Number.isInteger(d.indexed) ||
        !Number.isInteger(d.storedEntries) || d.storedEntries<d.indexed ||
        !Number.isInteger(d.missing) || !Number.isInteger(d.signatureChanged) ||
-       d.approvedFamilies!==14 || d.approvedSkus!==26 || d.approvedImages!==19 ||
-       d.searchOnlyImages!==850 || d.corpusPolicy!=="all-869-search-only; owner-approved bindings only"){
+       d.approvedFamilies!==9 || d.approvedSkus!==14 || d.approvedImages!==14 ||
+       d.searchOnlyImages!==855 || d.corpusPolicy!=="all-869-search-only; owner-approved bindings only"){
       console.error("LOCAL_VISION_PERSISTENCE_GATE_FAILED_INVALID_STATUS");
       process.exitCode=2;
       return;
