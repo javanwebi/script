@@ -213,7 +213,7 @@ test('inline image workspace keeps exploratory family candidates visible when no
  const start=modal.indexOf('const workspaceResults:VisionWorkspaceResult[]=');
  const end=modal.indexOf('const openVisionSku',start);
  const results=start>=0&&end>start?modal.slice(start,end):'';
- assert.ok(results.includes('(analysisResult?.modelSuggestions||[]).map(item=>({')));
+ assert.ok(results.includes('(analysisResult?.modelSuggestions||[]).map(item=>({'));
  assert.ok(!results.includes("filter(item=>item.matchBasis!=='explore')"));
  assert.ok(review.includes("results.every(item=>item.matchBasis==='explore')"));
  assert.ok(review.includes('نزدیک‌ترین گزینه‌ها؛ تأیید نشده'));
