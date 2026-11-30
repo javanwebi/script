@@ -545,7 +545,7 @@ export const ProductDetailPage: React.FC = () => {
     window.setTimeout(() => setAdded(false), 1700);
   };
 
-remove dedicated product consult handler  const markThumbFailed = (url: string) => {
+  const markThumbFailed = (url: string) => {
     setFailedThumbUrls((prev) => (prev[url] ? prev : { ...prev, [url]: true }));
   };
 
