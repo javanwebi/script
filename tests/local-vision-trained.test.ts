@@ -34,7 +34,7 @@ test('trained offline encoder → multi-view retrieval → geometric reranking �
    return prepareLocalQuery(await sharp(raw,{raw:{width:256,height:256,channels:3}}).png().toBuffer());
   };
   const image=await make(11),other=await make(91);
-  const rows=['expected','other'].map(id=>({id,url:'/catalog/'+id+'.jpg',label:id,revision:'1',bindings:[{familyCode:id,code:id+'-sku',verified:false}]}));
+  const rows=['expected','other'].map((id,index)=>({id,url:'/storage/products/catalog/e('+(index+1)+').png',label:id,revision:'1',bindings:[{familyCode:id,code:id+'-sku',verified:false}]}));
   const index=new CatalogVisualIndex(path.join(dir,'index.json'),undefined,{model:profile.model,dimensions:profile.dimensions,batchSize:1,concurrency:1,imageSize:512});
   await index.update(rows,async row=>row.id==='expected'?image:other,images=>embedLocalImages(images,transport));
   const query=await describeLocalQuery(image,transport);
@@ -43,7 +43,7 @@ test('trained offline encoder → multi-view retrieval → geometric reranking �
   const enriched=hits.map((hit,i)=>({...hit,geometry:evidence[i]}));
   assert.equal(enriched[0].geometry.supported,true);
   assert.equal(enriched[1].geometry.supported,false);
-  const products=rows.map(row=>({code:row.id,name:row.id,active:true,variants:[{code:row.id+'-sku',name:row.id,active:true}]})) as Product[];
+  const products=rows.map(row=>({code:row.id,name:row.id,active:true,variants:[{code:row.id+'-sku',name:row.id,active:true,images:[row.url]}]})) as Product[];
   const result=localVisionResult(rankLocalEvidence(enriched,products,query.markings),products,index.coverage(rows),'/customer',0.65,query);
   assert.equal(result.similarCandidates![0].code,'expected-sku');
   assert.equal(result.modelSuggestions![0].code,'expected-sku');
