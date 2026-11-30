@@ -412,24 +412,26 @@ volume and receives a persistent local embedding. The archive's heuristic SKU
 and family assignments are used only to enumerate the files; they are **not**
 trusted as product-identity evidence.
 
-Only the 14 image IDs in `APPROVED_FORZA_VISION_IMAGES` retain exact,
-owner-confirmed SKU bindings. They cover 9 families and 14 active SKU variants.
-The other 855 images are indexed as search-only references with empty bindings.
-Family-scoped and shared photos are excluded from product recognition. They cannot appear in
-`catalogImageMatches`, `modelSuggestions`, `similarCandidates`,
-`nearestCatalogSuggestions`, exact-photo matches, or geometric product
-reranking. This prevents a visually similar but unverified archive photo from
+The 19 image IDs in `APPROVED_FORZA_VISION_IMAGES` include 14 exact,
+owner-confirmed SKU photos and five family-scoped gallery references. The 14 SKU
+photos cover 14 families and 26 active SKU variants. The five family references
+remain visible in the catalogue but are excluded from customer recognition. The
+other 850 archive images remain unbound search-only references. Family-scoped,
+shared and unassigned photos cannot appear in `catalogImageMatches`,
+`modelSuggestions`, `similarCandidates`, `nearestCatalogSuggestions`,
+exact-photo matches, or geometric product reranking. This prevents a visually similar but unverified archive photo from
 turning into an invented product result.
 
-All 14 approved photos are bound to exactly one active SKU and are used
-only to rank that SKU. The five family-scoped references and the other 850
-unassigned archive photos remain outside the product-recognition candidate set.
-A photograph for one dimension can never identify or replace a sibling SKU.
-
-The status endpoint reports `total: 869`, `approvedImages: 14`,
-`searchOnlyImages: 855`, `approvedFamilies: 9`, and
-`approvedSkus: 14`. `ready: true` requires all 869 vectors to be indexed,
-zero missing/changed signatures, and those exact approved/search-only counts.
+All 14 SKU-owned photos are bound to exactly one active SKU and are used
+only to rank that exact SKU. The five family-scoped references and the other
+850 unassigned archive photos remain outside the product-recognition candidate
+set. Thus the status endpoint reports `total: 869`, `approvedImages: 14`,
+`approvedSkuImages: 14`, `galleryOnlyFamilyImages: 5`,
+`searchOnlyImages: 855`, `approvedFamilies: 14`, and
+`approvedSkus: 26`. `ready: true` requires all 869 vectors to be indexed,
+zero missing/changed signatures, 14 exact SKU candidates, five gallery-only
+family references, and those exact family/SKU counts. A photograph for one
+dimension can never identify or replace a sibling SKU.
 The single-port canary refuses promotion if any of these conditions is false.
 If the manifest is incomplete, duplicated, missing a file hash, or missing an
 approved mapping, catalogue recognition fails closed instead of silently
@@ -452,8 +454,9 @@ latest selected object's results. These proposals are heuristic crop candidates,
 pixel-perfect masks or a trained industrial object detector.
 
 All 869 catalogue vectors must be indexed for readiness, but each customer query
-scores only the 14 allowlisted, exact-SKU-owned image IDs. The remaining 855
-archive images are not ranked or loaded for geometric comparison. A customer-facing
+scores only the 14 allowlisted, exact-SKU-owned image IDs. The five family-scoped
+gallery references and 850 unassigned archive images are not ranked or loaded
+for geometric comparison (855 non-candidates in total). A customer-facing
 product result requires exactly one active SKU binding and an above-threshold
 visual match to that SKU's own catalogue photo. Family-bound, shared, multi-owner,
 inactive and unbound photos cannot create product cards, and one SKU's photo is
