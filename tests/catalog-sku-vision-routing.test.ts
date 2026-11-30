@@ -211,7 +211,7 @@ test('three owner-confirmed pillow-block references map to one family and each d
   assert.deepEqual(results.map(item => item.code), ['10042', '37180', '40078']);
   assert.deepEqual(results.map(item => item.size), ['10×16', '12×12', '10×10']);
   assert.ok(results.every(item => item.imageScope === 'family'));
-  assert.ok(results.every(item => item.reason.includes('هر بُعد SKU مستقل است')));
+  assert.ok(results.every(item => item.reason.includes('هر بُعد SKU مستقل دارد')));
 
   const recognition = localVisionResult(
     [{ row, score: 0.92, visualScore: 0.92 }],
