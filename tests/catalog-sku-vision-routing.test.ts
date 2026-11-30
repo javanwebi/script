@@ -68,6 +68,12 @@ test('vision family and SKU navigation preserves the scan and uses a single cano
   assert.ok(visionModal.includes("navigate('/product/' + encodeURIComponent(target)"));
   assert.ok(visionModal.includes('Boolean(item.code || item.familyCode)'));
   assert.ok(visionModal.includes('includeNearest: false'));
+  assert.ok(source('server.ts').includes("localVisionResult(strictHits,products,coverage,'',threshold,query,true)"));
+  assert.ok(source('server.ts').includes('recognitionCorpus=corpus.filter(row=>approvedCandidates.skuIds.has(row.id))'));
+  assert.ok(source('server.ts').includes('retrievePartPhotos(observationKey,uploaded.buffer,recognitionCorpus,publishImage)'));
+  assert.ok(source('server.ts').includes('scanEveryCatalogImage({query:uploaded.buffer,images:comparisonCorpus'));
+  assert.ok(source('server.ts').includes('approvedCatalog.images.filter(image=>approvedCandidates.skuIds.has(image.id))'));
+  assert.match(source('server.ts'), /FORZA read-only agent requires exact SKU-owned photos only/);
 });
 
 
@@ -154,58 +160,83 @@ test('the mobile purchase bar clears the bottom navigation and the obsolete supp
   assert.doesNotMatch(floatingButton, /store-help-launcher|LifeBuoy|open-mobile-support/);
 });
 
-test('FORZA preview contains only owner-confirmed SKU photos and excludes family-scoped photos', async () => {
-  const {APPROVED_FORZA_VISION_FAMILIES, APPROVED_FORZA_VISION_IMAGES, filterApprovedForzaVisionImages} = await import('../src/utils/forzaVisionAllowlist');
-  const manifest = JSON.parse(source('scripts/owner-catalog-corrections.json')).corrections;
-  const expected = new Set<string>(['e(164).png','e(236).png','e(237).png']);
-  for (const group of manifest) {
-    if (group.imageScope !== 'family') {
-      for (const variant of group.variants) if (variant.imageNumber) expected.add('e('+variant.imageNumber+').png');
-    }
-  }
-  assert.deepEqual(new Set(APPROVED_FORZA_VISION_IMAGES), expected);
-  assert.equal(expected.size, 14);
-  assert.equal(APPROVED_FORZA_VISION_FAMILIES.length, 9);
-  assert.equal(APPROVED_FORZA_VISION_FAMILIES.flatMap(f=>f.variants).length, 14);
-  assert.ok(APPROVED_FORZA_VISION_FAMILIES.every(f=>f.scope==='variant'));
-  for(const group of manifest){
-    if (group.imageScope === 'family') {
-      assert.ok(!APPROVED_FORZA_VISION_FAMILIES.some(f=>f.familyCode===group.familyCode),
-        'family-only photo must not enter Vision '+group.familyCode);
+test('FORZA preview recognizes only 14 exact SKU photos while five family photos stay display-only', async () => {
+  const {
+    APPROVED_FORZA_VISION_FAMILIES,
+    APPROVED_FORZA_VISION_IMAGES,
+    APPROVED_FORZA_VISION_SKU_IMAGES,
+    APPROVED_FORZA_VISION_FAMILY_IMAGES,
+    filterApprovedForzaVisionImages,
+    filterApprovedForzaVisionCatalogItems,
+  } = await import('../src/utils/forzaVisionAllowlist');
+  const expectedAll = new Set<string>([
+    'e(164).png','e(236).png','e(237).png','e(276).png','e(283).png','e(291).png',
+    'e(318).png','e(323).png','e(331).png','e(344).png','e(351).png','e(354).png',
+    'e(356).png','e(359).png','e(385).png','e(393).png','e(397).png','e(414).png','e(417).png',
+  ]);
+  const expectedSku = new Set<string>(APPROVED_FORZA_VISION_SKU_IMAGES);
+  const expectedFamily = new Set<string>(APPROVED_FORZA_VISION_FAMILY_IMAGES);
+  assert.deepEqual(new Set(APPROVED_FORZA_VISION_IMAGES), expectedAll);
+  assert.deepEqual(new Set([...expectedSku,...expectedFamily]),expectedAll);
+  assert.equal(expectedAll.size,19);
+  assert.equal(expectedSku.size,14);
+  assert.equal(expectedFamily.size,5);
+  assert.equal(APPROVED_FORZA_VISION_FAMILIES.length,14);
+  assert.equal(APPROVED_FORZA_VISION_FAMILIES.flatMap(f=>f.variants).length,26);
+  assert.equal(APPROVED_FORZA_VISION_FAMILIES.filter(f=>f.scope==='variant').length,9);
+  assert.equal(APPROVED_FORZA_VISION_FAMILIES.filter(f=>f.scope==='family').length,5);
+  const catalogItems=APPROVED_FORZA_VISION_FAMILIES.flatMap(f=>f.variants.map(v=>({
+    code:v.code,familyCode:f.familyCode,name:v.name||f.familyName,
+    image:'/storage/products/catalog/'+(f.scope==='variant' ? v.imageId : f.imageId),
+  })));
+  const recognitionItems=filterApprovedForzaVisionCatalogItems(catalogItems);
+  assert.equal(recognitionItems.length,14);
+  assert.ok(recognitionItems.every(item=>expectedSku.has(item.image.split('/').pop()||'')));
+
+  type VisionRow = {
+    id:string;url:string;label:string;revision:string;
+    bindings:Array<{familyCode:string;code?:string;verified:boolean}>;
+  };
+  const rows:VisionRow[] = [];
+  for (const f of APPROVED_FORZA_VISION_FAMILIES) {
+    if (f.scope === 'family') {
+      rows.push({
+        id:f.imageId,url:'/storage/products/catalog/'+f.imageId,label:f.familyName,revision:'test',
+        bindings:[{familyCode:f.familyCode,verified:false}],
+      });
       continue;
     }
-    const approved=APPROVED_FORZA_VISION_FAMILIES.find(f=>f.familyCode===group.familyCode);
-    assert.ok(approved,'missing owner-confirmed SKU family '+group.familyCode);
-    for(const expectedVariant of group.variants){
-      const variant: (typeof approved.variants)[number] | undefined = approved.variants.find(v=>v.code===expectedVariant.code);
-      assert.ok(variant,'missing owner-confirmed SKU '+expectedVariant.code);
-      assert.equal(variant.name||approved.familyName,expectedVariant.name,'exact SKU title '+expectedVariant.code);
+    for (const v of f.variants) {
+      if (!v.imageId) continue;
+      rows.push({
+        id:v.imageId,url:'/storage/products/catalog/'+v.imageId,label:f.familyName,revision:'test',
+        bindings:[{familyCode:f.familyCode,code:v.code,verified:true}],
+      });
     }
   }
-  const rows = APPROVED_FORZA_VISION_FAMILIES.flatMap(f=>
-    f.variants.map(v=>({
-      id:v.imageId!,url:'/storage/products/catalog/'+v.imageId,label:f.familyName,revision:'test',
-      bindings:[{familyCode:f.familyCode,code:v.code,verified:true}]
-    })));
-  const accepted=filterApprovedForzaVisionImages([...rows,{
-    id:'e(276).png' as typeof rows[number]['id'],url:'/storage/products/catalog/e(276).png',label:'family-only photo',revision:'test',
-    bindings:[{familyCode:'PFAM-OWNER-IMAGE-276-UNDER-BELT-GUIDE-C',code:undefined,verified:true}]
-  }]);
+  assert.equal(rows.length,19);
+  const accepted=filterApprovedForzaVisionImages(rows);
   assert.equal(accepted.length,14);
-  assert.ok(accepted.every(row=>expected.has(row.id)));
-  assert.equal(accepted.find(row=>row.id==='e(164).png')?.bindings[0].code,'10042');
-  assert.equal(accepted.find(row=>row.id==='e(236).png')?.bindings[0].code,'37180');
-  assert.equal(accepted.find(row=>row.id==='e(237).png')?.bindings[0].code,'40078');
-  assert.equal(accepted.find(row=>row.id==='e(359).png')?.bindings[0].code,'39585');
-  assert.equal(accepted.find(row=>row.id==='e(397).png')?.bindings[0].code,'39121');
-  assert.equal(accepted.find(row=>row.id==='e(417).png')?.bindings[0].code,'34724');
+  assert.deepEqual(new Set(accepted.map(row=>row.id)),expectedSku);
+  const bindingCode = (imageId: string) => accepted.find(row => row.id === imageId)?.bindings[0]?.code;
+  assert.equal(bindingCode('e(164).png'),'10042');
+  assert.equal(bindingCode('e(236).png'),'37180');
+  assert.equal(bindingCode('e(237).png'),'40078');
+  assert.equal(bindingCode('e(359).png'),'39585');
+  assert.equal(bindingCode('e(397).png'),'39121');
+  assert.equal(bindingCode('e(417).png'),'34724');
+  assert.equal(bindingCode('e(276).png'),undefined);
+
   const exact=rows.find(row=>row.id==='e(359).png')!;
   assert.equal(filterApprovedForzaVisionImages([{...exact,bindings:[{...exact.bindings[0],code:'42396'}]}]).length,0);
+  const family=rows.find(row=>row.id==='e(276).png')!;
+  assert.equal(filterApprovedForzaVisionImages([family]).length,0);
+  assert.equal(filterApprovedForzaVisionImages([{...family,bindings:[{...family.bindings[0],code:'33005'}]}]).length,0);
   const shared=rows.find(row=>row.id==='e(164).png')!;
   assert.equal(filterApprovedForzaVisionImages([{...shared,bindings:[...shared.bindings,{familyCode:'OTHER-FAMILY',code:'OTHER-SKU',verified:true}]}]).length,0);
 });
 
-test('three pillow-block photos map one-to-one to SKU codes and never fan out across dimensions', async () => {
+test('each pillow-block SKU photo stays bound to one SKU and a match shows all three dimension-specific SKUs', async () => {
   const { localModelSuggestions } = await import('../src/services/localModelSuggestions');
   const { localVisionResult } = await import('../src/services/localVision');
   const { filterApprovedForzaVisionProducts } = await import('../src/utils/forzaVisionAllowlist');
@@ -219,7 +250,7 @@ test('three pillow-block photos map one-to-one to SKU codes and never fan out ac
     code: familyCode,
     name: 'کفی کامل یاتاقان',
     categorySlug: 'excel-v2-13-2',
-    imageScope: 'variant-only',
+    imageScope: 'mixed',
     active: true,
     image: '/storage/products/catalog/e(164).png',
     images: [],
@@ -250,10 +281,13 @@ test('three pillow-block photos map one-to-one to SKU codes and never fan out ac
   for (const item of skuImages) {
     const hit = hits.find(candidate=>candidate.row.id===item.id)!;
     const one = localModelSuggestions([hit],approvedProducts as any,[],0.65);
-    assert.deepEqual(one.map(result=>result.code),[item.code]);
-    assert.equal(one[0].size,item.size);
-    assert.equal(one[0].image,'/storage/products/catalog/'+item.id);
-    assert.equal(one[0].imageScope,'variant');
+    assert.deepEqual(one.map(result=>result.code).sort(),['10042','37180','40078']);
+    const exact=one.find(result=>result.code===item.code)!;
+    assert.equal(exact.size,item.size);
+    assert.equal(exact.image,'/storage/products/catalog/'+item.id);
+    assert.equal(exact.imageScope,'variant');
+    assert.equal(exact.matchBasis,'visual');
+    assert.ok(one.filter(result=>result.code!==item.code).every(result=>result.matchBasis==='family'));
   }
   const recognition = localVisionResult(
     hits as any,
@@ -280,7 +314,7 @@ test('three pillow-block photos map one-to-one to SKU codes and never fan out ac
   assert.deepEqual(familyOnlyRecognition.catalogImageMatches,[]);
 });
 
-test('family-only non-belt photos remain display references and cannot create Vision SKU results', async () => {
+test('family photos remain display-only and are excluded from customer SKU recognition', async () => {
   const { canShareNonBeltFamilyPhoto } = await import('../src/utils/nonBeltFamilyDisplay');
   const { localModelSuggestions } = await import('../src/services/localModelSuggestions');
   const familyCode = 'PFAM-OWNER-IMAGE-276-UNDER-BELT-GUIDE-C';
@@ -288,6 +322,13 @@ test('family-only non-belt photos remain display references and cannot create Vi
     code: familyCode,
     name: 'ریل راهنما زیر تسمه c',
     categorySlug: 'excel-v2-6-1',
+    imageScope: 'family-example',
+    image: '/storage/products/catalog/e(276).png',
+    images: ['/storage/products/catalog/e(276).png'],
+    galleryImages: [{
+      id:'family-e276',url:'/storage/products/catalog/e(276).png',scope:'family',
+      identityVerified:true,familyCode,title:'ریل راهنما زیر تسمه c',order:0,
+    }],
     active: true,
     variants: [
       {
@@ -318,10 +359,10 @@ test('family-only non-belt photos remain display references and cannot create Vi
     url: '/storage/products/catalog/e(276).png',
     label: family.name,
     revision: 'test',
-    bindings: [{ familyCode, code: undefined, verified: true }],
+    bindings: [{ familyCode, code: undefined, verified: false }],
   };
   const results = localModelSuggestions([{ row, score: 0.92, visualScore: 0.92 }], [family], [], 0.65);
-  assert.deepEqual(results, []);
+  assert.deepEqual(results,[]);
 });
 
 test('site access migration and anonymous lock probes are included before production promotion', () => {

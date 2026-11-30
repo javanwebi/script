@@ -881,8 +881,9 @@ if [[ -f "$APP/.local-vision-enabled" ]]; then
        !Number.isInteger(d.total) || d.total!==869 || !Number.isInteger(d.indexed) ||
        !Number.isInteger(d.storedEntries) || d.storedEntries<d.indexed ||
        !Number.isInteger(d.missing) || !Number.isInteger(d.signatureChanged) ||
-       d.approvedFamilies!==9 || d.approvedSkus!==14 || d.approvedImages!==14 ||
-       d.searchOnlyImages!==855 || d.corpusPolicy!=="all-869-indexed; exact-SKU-owned photos only for recognition"){
+       d.approvedFamilies!==14 || d.approvedSkus!==26 || d.approvedImages!==14 ||
+       d.approvedSkuImages!==14 || d.approvedFamilyImages!==5 || d.familyDisplayImages!==5 ||
+       d.searchOnlyImages!==850 || d.nonRecognitionImages!==855 || d.skuCandidateCount!==14 || d.familyCandidateCount!==0 || d.corpusPolicy!=="all-869-indexed; 14 exact-SKU photos only for customer recognition; five family photos are display-only"){
       console.error("LOCAL_VISION_PERSISTENCE_GATE_FAILED_INVALID_STATUS");
       process.exitCode=2;
       return;
@@ -925,9 +926,12 @@ if [[ -f "$APP/.local-vision-enabled" ]]; then
   const fail=message=>{console.error("LOCAL_VISION_PERSISTENCE_GATE_FAILED "+message);process.exit(1)};
   for(const key of ["model","pipeline"])
     if(live[key]!==next[key])fail("LIVE_CANARY_MISMATCH_"+key);
-  if(next.total!==869 || next.approvedFamilies!==9 || next.approvedSkus!==14 ||
-     next.approvedImages!==14 || next.searchOnlyImages!==855 ||
-     next.corpusPolicy!=="all-869-indexed; exact-SKU-owned photos only for recognition")
+  if(next.total!==869 || next.approvedFamilies!==14 || next.approvedSkus!==26 ||
+     next.approvedImages!==14 || next.approvedSkuImages!==14 ||
+     next.approvedFamilyImages!==5 || next.familyDisplayImages!==5 ||
+     next.searchOnlyImages!==850 || next.nonRecognitionImages!==855 ||
+     next.skuCandidateCount!==14 || next.familyCandidateCount!==0 ||
+     next.corpusPolicy!=="all-869-indexed; 14 exact-SKU photos only for customer recognition; five family photos are display-only")
     fail("CANARY_FULL_CORPUS_OR_APPROVED_ONLY_POLICY_MISMATCH");
   if(next.persistence!=="postgres" || !next.ready ||
      next.indexed!==869 || next.indexed!==next.total ||

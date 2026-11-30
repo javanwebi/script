@@ -57,10 +57,20 @@ export function selectConfidentQueryRegion(viewRegions:(Region|null)[]|undefined
 }
 export type QueryEvidence={model?:string;vectors:number[][];region?:Region|null;viewRegions?:(Region|null)[];markings:{text:string;confidence:number}[];ocrAvailable:boolean;};
 export async function describeLocalQuery(image:Buffer,env=process.env):Promise<QueryEvidence>{
- // DINOv2 inference can exceed the generic 4.5s transport budget on a cold CPU worker.
- // Keep the browser responsive with a bounded 12s request and an automatic full-image fallback.
- const data=await localRequest('/query',{image:image.toString('base64')},env,12000);
- const profile=localVisionProfile(env),vectors=validVectors(data,undefined,env);
+ // The query endpoint also proposes crops and runs OCR. A timeout or transient
+ // failure there must not abort product recognition: continue with a full-frame
+ // embedding so the exact-SKU catalogue can still be searched without auto-crop.
+ const profile=localVisionProfile(env);
+ let data:any;
+ try{
+  data=await localRequest('/query',{image:image.toString('base64')},env,20000);
+ }catch(error){
+  console.warn('[Local vision query] crop/OCR unavailable; falling back to full-frame embedding',
+   error instanceof Error?error.message:String(error));
+  const vectors=await embedLocalImages([image],env,20000);
+  return {model:profile.model,vectors,region:null,viewRegions:[null],markings:[],ocrAvailable:false};
+ }
+ const vectors=validVectors(data,undefined,env);
  if((data.region!==null && data.region!==undefined && !validImageRegion(data.region)) || data.pipeline!==profile.pipeline || vectors.length<1 || vectors.length>profile.maxViews || !Array.isArray(data.markings))throw new Error('Invalid local query');
  if(data.viewRegions!==undefined && (!Array.isArray(data.viewRegions)||data.viewRegions.length!==vectors.length||data.viewRegions[0]!==null||data.viewRegions.some((box:any)=>box!==null&&!validImageRegion(box))))throw new Error('Invalid query regions');
  // The original DINO worker returned full-frame + optional region vectors,
@@ -88,13 +98,13 @@ function activeSkuBinding(hit:LocalVisualHit,families:Map<string,Product>){
  if(!family||!variant||!isSkuOwnedPhoto(family,variant,hit.row.url))return undefined;
  return {binding,family,variant,key:family.code+':'+variant.code};
 }
-/** Crop selection is grounded only in an exact, active SKU-owned catalogue photo. */
+/** Automatic crop selection accepts exact owner-confirmed SKU photos only. */
 export function bestBoundQueryViewScores(hits:LocalVisualHit[],products:Product[]):number[]{
  const families=new Map(products.filter(product=>product.active!==false).map(product=>[product.code,product]));
- const best=hits.find(hit=>activeSkuBinding(hit,families));
+ const best=hits.filter(hit=>activeSkuBinding(hit,families)).sort((a,b)=>b.score-a.score)[0];
  return best?.viewScores||[];
 }
-/** Moderate MobileCLIP evidence must agree on distinct photos of the same SKU. */
+/** Moderate MobileCLIP evidence needs two distinct photos of the same active SKU. */
 export function corroborateLocalFamilies(hits:LocalVisualHit[],products:Product[],minimum:number){
  const families=new Map(products.filter(product=>product.active!==false).map(product=>[product.code,product]));
  const supporting=new Map<string,Set<string>>();
@@ -114,30 +124,42 @@ export function corroborateLocalFamilies(hits:LocalVisualHit[],products:Product[
 /** Similarity is a ranking signal, not a calibrated probability or identity proof. */
 export function localVisionResult(hits:LocalVisualHit[],products:Product[],coverage:{total:number;indexed:number;ready:boolean},customerImageUrl:string,minSimilarity=0.65,query?:QueryEvidence,includeNearest=false):AiPartAnalysisResult {
  const families=new Map(products.filter(p=>p.active!==false).map(p=>[p.code,p]));
- // Family-only, multi-owner, inactive and unknown-SKU photos are not candidates.
+ // Only the 14 owner-approved SKU-specific photos can create recognition evidence.
  const ownedHits=hits.filter(hit=>!!activeSkuBinding(hit,families));
  const corroborated=query?.model===localVisionProfile({LOCAL_VISION_ENCODER:'mobileclip2-s0'}).model
   ? corroborateLocalFamilies(ownedHits,products,minSimilarity)
   : ownedHits;
  const eligible=corroborated.filter(hit=>hit.eligible!==false&&Number.isFinite(hit.score)&&
   (hit.visualScore??hit.score)>=minSimilarity&&!!activeSkuBinding(hit,families));
- const skuCounts=new Map<string,number>();
+ const ownerCounts=new Map<string,number>();
  const diversified=eligible.filter(hit=>{
-  const owner=activeSkuBinding(hit,families)!;
-  const count=skuCounts.get(owner.key)||0;
+  const owner=activeSkuBinding(hit,families);
+  if(!owner)return false;
+  const count=ownerCounts.get(owner.key)||0;
   if(count>=2)return false;
-  skuCounts.set(owner.key,count+1);return true;
+  ownerCounts.set(owner.key,count+1);return true;
  });
- const photoMatches=diversified.slice(0,12).map(({row,score})=>{
-  const owner=activeSkuBinding({row,score},families)!;
-  return {
+ const photoMatches=diversified.slice(0,14).flatMap(({row,score})=>{
+  const owner=activeSkuBinding({row,score},families);
+  if(!owner)return [];
+  const family=owner.family,code=owner.variant.code;
+  return [{
    imageId:row.id,image:row.url,label:row.label,score:Math.round(Math.max(0,Math.min(1,score))*100),
    reason:scoreReason({row,score}),relation:'very_similar' as const,
-   familyNames:[owner.family.name],
-   bindings:[{familyCode:owner.family.code,code:owner.variant.code,verified:row.bindings[0].verified===true}]
-  };
+   familyNames:[family.name],
+   bindings:[{familyCode:family.code,code,verified:row.bindings[0].verified===true}]
+  }];
  });
- const modelSuggestions=localModelSuggestions(eligible,products,query?.markings||[],minSimilarity);
+ const confidentModelSuggestions=localModelSuggestions(eligible,products,query?.markings||[],minSimilarity,48);
+ // If no exact SKU photo clears the threshold, show only cautious nearest SKU options.
+ const acceptedKeys=new Set(confidentModelSuggestions.map(item=>item.code||''));
+ const acceptedFamilies=new Set(confidentModelSuggestions.map(item=>item.familyCode));
+ const alternatives=includeNearest
+  ? nearestLocalSuggestions(ownedHits,products,acceptedFamilies)
+    .filter(item=>!acceptedKeys.has(item.code||'')).slice(0,5)
+  : [];
+ const isExploring=!confidentModelSuggestions.length&&alternatives.length>0;
+ const modelSuggestions=confidentModelSuggestions.length?confidentModelSuggestions:alternatives;
  const seen=new Set<string>();
  const similarCandidates:NonNullable<AiPartAnalysisResult['similarCandidates']>=photoMatches.flatMap(photo=>{
   const binding=photo.bindings[0];
@@ -151,7 +173,7 @@ export function localVisionResult(hits:LocalVisualHit[],products:Product[],cover
    image:photo.image,imageScope:'variant' as const,similarityScore:photo.score,matchReason:photo.reason,
    matchType:'visual' as const,visualVerdict:'very_similar' as const,isVisualMatch:true,
    specs:variant.technicalSpecs||[],
-   distinction:'تصویر اختصاصی همین SKU با عکس شما مقایسه شده است؛ ابعاد و سازگاری فنی را کنترل کنید.'
+   distinction:'این تصویر فقط همین SKU را شناسایی کرده است؛ مدل‌های دیگر خانواده گزینه‌های جداگانه برای انتخاب ابعاد هستند.'
   }];
  }).slice(0,12);
  const familyBest=new Map<string,number>();
@@ -161,48 +183,59 @@ export function localVisionResult(hits:LocalVisualHit[],products:Product[],cover
  }
  const scores=[...familyBest.values()].sort((a,b)=>b-a);
  const ambiguous=scores.length>1&&scores[0]-scores[1]<0.025;
- const scopeNote='از میان ۸۶۹ تصویر آرشیو، فقط ۱۴ تصویر اختصاصیِ متصل به یک SKU فعال اجازه تولید نتیجه محصول دارند؛ تصاویر خانواده، تصاویر مشترک و ۸۵۵ تصویر دیگر برای شناسایی محصول استفاده نمی‌شوند.';
- const description=photoMatches.length
-  ? 'تصویر اختصاصی یک یا چند SKU با عکس شما شباهت دارد. کد و ابعاد هر نتیجه جداگانه نمایش داده می‌شود؛ مشخصات فنی را کنترل کنید.'
-  : 'برای هیچ تصویر اختصاصی SKU شباهت کافی پیدا نشد. تصویر خانواده یا تصویر یک SKU دیگر جایگزین نمی‌شود؛ لطفاً عکس واضح‌تر و در صورت امکان از زاویه دیگری ارسال کنید.';
+ const scopeNote='از میان ۸۶۹ تصویر آرشیو، فقط ۱۴ تصویر اختصاصی SKU برای شناسایی مشتری فعال هستند. پنج تصویر خانواده صرفاً برای نمایش در صفحات خانواده نگهداری می‌شوند و وارد شناسایی، برش یا رتبه‌بندی نمی‌شوند؛ ۸۵۰ تصویر دیگر نیز نتیجه محصول تولید نمی‌کنند.';
+ const description=confidentModelSuggestions.length
+  ? 'تصویر اختصاصی یک SKU با عکس شما شباهت دارد؛ تمام مدل‌های فعال همان خانواده با کد و ابعاد جداگانه برای انتخاب نمایش داده شده‌اند. فقط SKU مرجع تطبیق تصویری مستقیم دارد.'
+  : isExploring
+   ? 'تطبیق قابل اتکا پیدا نشد؛ نزدیک‌ترین گزینه‌ها از میان ۱۴ تصویر اختصاصی SKU برای بررسی نمایش داده شده‌اند. این گزینه‌ها تأیید هویت قطعه نیستند؛ کد و ابعاد را بررسی کنید.'
+   : 'در میان ۱۴ تصویر اختصاصی SKU تطبیق قابل اتکایی پیدا نشد. تصاویر خانواده در شناسایی استفاده نمی‌شوند؛ لطفاً عکس واضح‌تر یا زاویه دیگری ارسال کنید.';
  const verifiedPool=new Set(eligible.map(hit=>hit.row.id)).size;
- const acceptedKeys=new Set(modelSuggestions.map(item=>item.code||''));
- const alternatives=includeNearest
-  ? nearestLocalSuggestions(ownedHits,products).filter(item=>!acceptedKeys.has(item.code||'')).slice(0,8)
-  : [];
  const nearest=alternatives.length?alternatives:undefined;
  return {
   success:true,isAiGenerated:true,stage:'quick',model:query?.model||LOCAL_VISION_MODEL,observationOnly:false,
   nearestCatalogSuggestions:nearest,
   summary:{
    whatYouSee:description,readableMarkings:query?.markings.map(m=>m.text),
-   detectedPartType:ambiguous?'چند خانوادهٔ نزدیک؛ نیاز به تأیید':photoMatches[0]?.familyNames[0]||'جست‌وجوی تصاویر اختصاصی SKU',
+   detectedPartType:ambiguous?'چند خانوادهٔ نزدیک؛ نیاز به تأیید':modelSuggestions[0]?.familyName||'جست‌وجوی ۱۴ تصویر اختصاصی SKU',
    detectedProfile:'مدل و ابعاد از تصویر به‌تنهایی تأیید نشده است',
    visualAnalysis:description,confidence:0,exactVisualMatch:false,
    catalogAvailability:{
-    status:photoMatches.length?'similar_in_catalog':'custom_order_available',
-    statusFarsiTitle:photoMatches.length?'تصاویر SKU مشابه پیدا شد':'تطبیق SKU پیدا نشد',
+    status:confidentModelSuggestions.length||isExploring?'similar_in_catalog':'custom_order_available',
+    statusFarsiTitle:confidentModelSuggestions.length?'مدل‌های خانواده در کاتالوگ پیدا شد':isExploring?'نزدیک‌ترین گزینه‌ها برای بررسی':'تطبیق قابل اتکا پیدا نشد',
     statusFarsiMessage:description+' '+scopeNote
    }
   },
   modelSuggestions,matchedProducts:[],similarCandidates:similarCandidates.slice(0,12),catalogImageMatches:photoMatches,
   retrieval:{mode:'local-embedding',...coverage,verifiedPool},
   scanCoverage:{total:coverage.total,compared:coverage.indexed,failed:coverage.total-coverage.indexed,complete:coverage.ready,providerAvailable:true,failedImageIds:[]},
-  technicalAdvice:'نتایج فقط از تصاویر اختصاصی SKU استخراج می‌شوند. کد، ابعاد و سازگاری فنی را با مشخصات کالا تطبیق دهید.',
-  catalogSearchWarning:[ambiguous?'چند خانواده امتیاز نزدیک دارند؛ کد و ابعاد SKU را کنترل کنید.':'',query?.ocrAvailable?'نوشته‌ها به‌صورت محلی خوانده شده‌اند و ممکن است خطا داشته باشند.':'خواندن نوشته در این درخواست کامل نشد.','امتیاز شباهت، درصد اطمینان یا تأیید سازگاری فنی نیست.',scopeNote].filter(Boolean).join(' '),
+  technicalAdvice:'تصویر اختصاصی، SKU مرجع را شناسایی می‌کند؛ سایر SKUهای خانواده با کد و ابعاد مستقل نمایش داده می‌شوند و باید مدل موردنظر انتخاب شود.',
+  catalogSearchWarning:[ambiguous?'چند خانواده امتیاز نزدیک دارند؛ کد و ابعاد SKU را کنترل کنید.':'',isExploring?'هیچ گزینه‌ای از آستانهٔ تطبیق قابل اتکا عبور نکرد؛ نتایج فقط نزدیک‌ترین گزینه‌ها برای بررسی هستند.':'',query?.ocrAvailable?'نوشته‌ها به‌صورت محلی خوانده شده‌اند و ممکن است خطا داشته باشند.':'خواندن نوشته در این درخواست کامل نشد.','امتیاز شباهت، درصد اطمینان یا تأیید سازگاری فنی نیست.',scopeNote].filter(Boolean).join(' '),
   customerImageUrl
  };
 }
-
-/** Browsable nearest neighbours are also restricted to unique SKU-owned photos. */
-export function nearestLocalSuggestions(hits:LocalVisualHit[],products:Product[]){
+/** Browsable nearest neighbours are limited to owner-bound SKU photos outside accepted families. */
+export function nearestLocalSuggestions(hits:LocalVisualHit[],products:Product[],excludeFamilies:ReadonlySet<string>=new Set()){
  const explorationFloor=0.30;
- const ordered=hits.filter(hit=>Number.isFinite(hit.score)&&(hit.visualScore??hit.score)>=explorationFloor);
- return localModelSuggestions(ordered.map(hit=>({...hit,eligible:true})),products,[],explorationFloor,32)
+ const families=new Map(products.filter(product=>product.active!==false).map(product=>[product.code,product]));
+ const candidates=hits.filter(hit=>{
+  const score=hit.visualScore??hit.score;
+  return Number.isFinite(score)&&score>=explorationFloor&&
+   !excludeFamilies.has(hit.row.bindings[0]?.familyCode||'')&&!!activeSkuBinding(hit,families);
+ });
+ const familyScores=new Map<string,number>();
+ for(const hit of candidates){
+  const familyCode=hit.row.bindings[0].familyCode;
+  const score=hit.visualScore??hit.score;
+  familyScores.set(familyCode,Math.max(familyScores.get(familyCode)||-1,score));
+ }
+ const rankedFamilies=[...familyScores.entries()].sort((a,b)=>b[1]-a[1]);
+ if(!rankedFamilies.length)return [];
+ const selectedFamilies=new Set(rankedFamilies.slice(0,2).map(([code])=>code));
+ const ordered=candidates.filter(hit=>selectedFamilies.has(hit.row.bindings[0].familyCode));
+ return localModelSuggestions(ordered.map(hit=>({...hit,eligible:true})),products,[],explorationFloor,5)
   .map(item=>({...item,matchBasis:'explore' as const,visualScore:undefined,
-   reason:'نزدیک‌ترین تصویر اختصاصی یک SKU برای بررسی است؛ تشخیص و سازگاری فنی هنوز تأیید نشده است.'}));
+   reason:'نزدیک‌ترین مرجع SKU مهندسی‌شده برای بررسی است؛ تطبیق و سازگاری فنی هنوز تأیید نشده است.'}));
 }
-
 function scoreReason(hit:LocalVisualHit){
  return [hit.geometry?.supported?'هم‌ترازی جزئیات تصویر نیز مشاهده شد.':'شباهت ویژگی‌های تصویری.',hit.codeHint?'نوشتهٔ خوانده‌شده با یکی از کدهای ثبت‌شدهٔ این خانواده تطبیق دارد.':'', 'مدل، ابعاد و سازگاری فنی هنوز تأیید نشده است.'].filter(Boolean).join(' ');
 }

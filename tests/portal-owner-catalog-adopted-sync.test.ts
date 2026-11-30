@@ -17,9 +17,7 @@ function ownerCorrectionFixture() {
   const pillow = {
     code: 'PFAM-TEST-PILLOW-BLOCK',
     name: 'کفی کامل یاتاقان',
-    // Mirrors readReferenceVisionProducts: one SKU preview on the family
-    // card, with exact photos on variant.images and no SKU rows in galleryImages.
-    images: [imageUrl(164)],
+    images: [],
     galleryImages: [],
     variants: [
       { code: '10042', name: 'کفی کامل یاتاقان', accountingCode: '10042', vitrinCode: '1056', size: '10×16', model: 'تلاویز', images: [imageUrl(164)] },
@@ -65,13 +63,18 @@ test('owner correction selector returns the exact 14 families and 26 real SKUs',
   for (const imageNumber of [164, 236, 237]) {
     assert.ok(selection.imageUrls.includes(imageUrl(imageNumber)));
   }
-  const persistedPillow = materializeVariantGalleryRows(selection.products[0]);
+  // The real reference API exposes the three photos on variant.images and
+  // does not pre-populate variant gallery rows. The adopted sync creates them.
+  const pillow = selection.products.find(product => product.name === 'کفی کامل یاتاقان');
+  assert.ok(pillow);
+  assert.equal(pillow.galleryImages.length, 0);
+  const materialized = materializeVariantGalleryRows(pillow);
   assert.deepEqual(
-    persistedPillow.galleryImages.map((image: any) => [image.variantCode, image.url, image.scope]),
+    materialized.galleryImages.map((image: any) => [image.scope, image.variantCode, image.url, image.identityVerified]),
     [
-      ['10042', imageUrl(164), 'variant'],
-      ['37180', imageUrl(236), 'variant'],
-      ['40078', imageUrl(237), 'variant'],
+      ['variant', '10042', imageUrl(164), true],
+      ['variant', '37180', imageUrl(236), true],
+      ['variant', '40078', imageUrl(237), true],
     ],
   );
   assert.ok(selection.imageUrls.includes(imageUrl(695)));
@@ -92,7 +95,7 @@ test('owner correction selector rejects missing families, SKUs and incorrect nam
     /OWNER_CATALOG_PILLOW_SKU_IMAGE_MISMATCH_40078_E237/,
   );
   const wrongFamilyPreview = ownerCorrectionFixture();
-  wrongFamilyPreview[0].images = [imageUrl(695)];
+  wrongFamilyPreview[0].images = [imageUrl(164)];
   assert.throws(
     () => selectOwnerCorrectionProducts(wrongFamilyPreview),
     /OWNER_CATALOG_PILLOW_FAMILY_IMAGE_MUST_BE_EMPTY/,

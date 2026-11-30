@@ -2,11 +2,11 @@ import type { Product, ProductVariant, ProductGalleryImage } from '../types';
 import { officialImageFile } from '../services/catalogImageCorpus';
 
 // Private preview: only owner-confirmed photo mappings. Never fall back to the full catalogue.
-export const APPROVED_FORZA_VISION_IMAGES = ["e(164).png","e(236).png","e(237).png","e(318).png","e(331).png","e(344).png","e(351).png","e(356).png","e(385).png","e(359).png","e(393).png","e(397).png","e(414).png","e(417).png"] as const;
+export const APPROVED_FORZA_VISION_IMAGES = ["e(164).png","e(236).png","e(237).png","e(276).png","e(283).png","e(291).png","e(318).png","e(323).png","e(331).png","e(344).png","e(351).png","e(354).png","e(356).png","e(359).png","e(385).png","e(393).png","e(397).png","e(414).png","e(417).png"] as const;
 type ImageId = string;
 type ApprovedVariant = { code:string; name?:string; accountingCode:string; vitrinCode?:string; size:string; model?:string; imageId?:ImageId };
 export type ApprovedForzaVisionFamily = { imageId:ImageId; additionalImageIds?:readonly ImageId[]; scope:'family'|'variant'; familyCode:string; familyName:string; variants:readonly ApprovedVariant[] };
-export const APPROVED_FORZA_VISION_FAMILIES: readonly ApprovedForzaVisionFamily[] = ([
+export const APPROVED_FORZA_VISION_FAMILIES: readonly ApprovedForzaVisionFamily[] = [
   {
     "imageId": "e(164).png",
     "scope": "variant",
@@ -288,7 +288,18 @@ export const APPROVED_FORZA_VISION_FAMILIES: readonly ApprovedForzaVisionFamily[
       }
     ]
   }
-] as const).filter(rule => rule.scope === 'variant');
+] as const;
+
+export const APPROVED_FORZA_VISION_SKU_IMAGES: readonly ImageId[] =
+  APPROVED_FORZA_VISION_FAMILIES.flatMap(rule =>
+    rule.scope === 'variant'
+      ? rule.variants.flatMap(variant => variant.imageId ? [variant.imageId] : [])
+      : [],
+  );
+export const APPROVED_FORZA_VISION_FAMILY_IMAGES: readonly ImageId[] =
+  APPROVED_FORZA_VISION_FAMILIES.flatMap(rule =>
+    rule.scope === 'family' ? [rule.imageId, ...(rule.additionalImageIds || [])] : [],
+  );
 
 function imageIdFrom(value:unknown): string | undefined {
   return typeof value==='string' ? officialImageFile(value) : undefined;
@@ -345,9 +356,11 @@ export function filterApprovedForzaVisionImages<T extends {id:string;url:string;
     const id=imageIdFrom(image.id);
     if(!id||imageIdFrom(image.url)!==id)return [];
     const rule=approvedForzaVisionFamilyForImage(id);
-    if(!rule)return [];
-    const code=rule.scope==='variant'?rule.variants.find(v=>v.imageId===id)?.code:undefined;
-    if(rule.scope==='variant'&&!code)return [];
+    // Family photos remain display-only. Customer recognition may rank only
+    // exact SKU-owned references, never an image shared at family scope.
+    if(!rule||rule.scope!=='variant')return [];
+    const code=rule.variants.find(v=>v.imageId===id)?.code;
+    if(!code)return [];
     // A supposedly approved image with multiple owners is ambiguous even if
     // one of those owners happens to match the allowlist entry.
     if(image.bindings.length!==1)return [];
@@ -359,11 +372,11 @@ export function filterApprovedForzaVisionImages<T extends {id:string;url:string;
 export function filterApprovedForzaVisionCatalogItems<T extends {code:string;familyCode?:string;name?:string;image?:string}>(items:T[]):T[]{
   return items.flatMap(item=>{
     const rule=approvedForzaVisionFamilyForSku(item.code);
-    if(!rule||item.familyCode!==rule.familyCode)return [];
-    const allowedImageIds=rule.scope==='family'
-      ? [rule.imageId,...(rule.additionalImageIds||[])]
-      : [rule.variants.find(v=>v.code===item.code)?.imageId].filter(Boolean);
-    if(item.image&&!allowedImageIds.includes(imageIdFrom(item.image) as ImageId))return [];
+    // A family photo is retained for catalogue display only. Recognition
+    // candidates must have this exact SKU's own, allowlisted reference image.
+    if(!rule||rule.scope!=='variant'||item.familyCode!==rule.familyCode)return [];
+    const expectedImageId=rule.variants.find(v=>v.code===item.code)?.imageId;
+    if(!expectedImageId||!item.image||imageIdFrom(item.image)!==expectedImageId)return [];
     return [{...item,name:rule.variants.find(v=>v.code===item.code)?.name||rule.familyName}];
   });
 }

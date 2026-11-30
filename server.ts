@@ -33,7 +33,7 @@ import { catalogRecognitionContext, normalizeRecognitionObservation } from './sr
 import { CatalogVisualIndex } from './src/services/catalogVisualIndex';
 import {embedLocalImages,localVisionResult,localVisionProfile,describeLocalQuery,geometricEvidence,rankLocalEvidence,selectConfidentQueryRegion,bestBoundQueryViewScores,type QueryEvidence} from './src/services/localVision';
 import {isSkuOwnedPhoto} from './src/services/localModelSuggestions';
-import {APPROVED_FORZA_VISION_IMAGES} from './src/utils/forzaVisionAllowlist';
+import {APPROVED_FORZA_VISION_FAMILIES,APPROVED_FORZA_VISION_SKU_IMAGES,APPROVED_FORZA_VISION_FAMILY_IMAGES,approvedForzaVisionFamilyForImage} from './src/utils/forzaVisionAllowlist';
 import {LocalVisionDetectionCache,selectCachedLocalQuery} from './src/services/localVisionDetectionCache';
 import { RecognitionServiceError } from './src/services/recognitionErrors';
 import { createVisionImagePublisher, cleanVisionImageLinks, type ImagePublisher } from './src/services/visionImageLinks';
@@ -970,20 +970,41 @@ async function currentVisionCatalog(){
  if(localVisionEnabled && databaseEnabled())return readPopdVisionCatalog();
  return buildApprovedForzaVisionCatalog(recognitionProducts(),loadCatalogOverridesDb().updatedAt);
 }
-function exactSkuVisionCandidateIds(products:Product[],images:Awaited<ReturnType<typeof currentVisionCatalog>>['images']):Set<string>{
+function approvedVisionCandidateIds(products:Product[],images:Awaited<ReturnType<typeof currentVisionCatalog>>['images']){
  const families=new Map(products.filter(product=>product.active!==false).map(product=>[product.code,product]));
- const ids=new Set<string>();
+ const skuIds=new Set<string>(),familyDisplayIds=new Set<string>();
  for(const row of images){
   if(row.bindings.length!==1)continue;
   const binding=row.bindings[0];
   if(!binding.code)continue;
   const family=families.get(binding.familyCode);
   const variant=family?.variants?.find(item=>item.code===binding.code&&item.active!==false);
-  if(family&&variant&&isSkuOwnedPhoto(family,variant,row.url))ids.add(row.id);
+  const rule=approvedForzaVisionFamilyForImage(row.id);
+  const exactApprovedOwner=rule?.scope==='variant'&&rule.familyCode===binding.familyCode&&
+   rule.variants.some(item=>item.code===binding.code&&item.imageId===row.id);
+  if(exactApprovedOwner&&family&&variant&&
+     APPROVED_FORZA_VISION_SKU_IMAGES.includes(row.id as typeof APPROVED_FORZA_VISION_SKU_IMAGES[number])&&
+     isSkuOwnedPhoto(family,variant,row.url))skuIds.add(row.id);
  }
- if(ids.size!==APPROVED_FORZA_VISION_IMAGES.length)
-  throw new Error('FORZA_EXACT_SKU_VISION_CANDIDATE_COUNT_MISMATCH_'+ids.size);
- return ids;
+ // Family references stay attached to family cards for display, but are never
+ // added to the recognition candidate set or the crop/ranking query.
+ for(const rule of APPROVED_FORZA_VISION_FAMILIES){
+  if(rule.scope!=='family')continue;
+  const family=families.get(rule.familyCode);
+  if(!family)continue;
+  for(const imageId of [rule.imageId,...(rule.additionalImageIds||[])]){
+   const attached=(family.galleryImages||[]).some(image=>
+    image.scope==='family'&&image.identityVerified===true&&image.url.split('/').pop()===imageId);
+   if(attached)familyDisplayIds.add(imageId);
+  }
+ }
+ const expectedSkuImages=APPROVED_FORZA_VISION_SKU_IMAGES.length;
+ const expectedFamilyDisplayImages=APPROVED_FORZA_VISION_FAMILY_IMAGES.length;
+ if(skuIds.size!==expectedSkuImages||familyDisplayIds.size!==expectedFamilyDisplayImages||
+    [...familyDisplayIds].some(id=>images.some(row=>row.id===id&&row.bindings.length>0))){
+  throw new Error('FORZA_SKU_ONLY_CANDIDATE_COUNT_MISMATCH_sku_'+skuIds.size+'_familyDisplay_'+familyDisplayIds.size);
+ }
+ return {ids:skuIds,skuIds,familyDisplayIds};
 }
 function retryVisionWarmup(publishImage:ImagePublisher,delay=65000){
  setTimeout(()=>void currentVisionCatalog().then(({images})=>warmCatalogVisualIndex(images,publishImage))
@@ -4513,13 +4534,19 @@ ${prompt || 'شناسایی و مشخصات کامل قطعه صنعتی'}
   const visionCatalog=await currentVisionCatalog();
   const visionProducts=visionCatalog.products;
   const corpus=visionCatalog.images;
+  // Keep all 869 vectors warm for readiness, but compare customer photos only
+  // with the 14 exact SKU-owned images. Family reference artwork is display-only.
+  const approvedCandidates=approvedVisionCandidateIds(visionProducts,corpus);
+  const recognitionCorpus=corpus.filter(row=>approvedCandidates.skuIds.has(row.id));
+  if(recognitionCorpus.length!==APPROVED_FORZA_VISION_SKU_IMAGES.length)
+    throw new Error('FORZA customer recognition corpus is not the exact SKU-photo allowlist');
   await catalogVisualIndex.load();
-  let comparisonCorpus=corpus;
+  let comparisonCorpus=recognitionCorpus;
   let retrievalMode='exhaustive';
   try{
-    const retrieved=await retrievePartPhotos(observationKey,uploaded.buffer,corpus,publishImage);
+    const retrieved=await retrievePartPhotos(observationKey,uploaded.buffer,recognitionCorpus,publishImage);
     if(retrieved){comparisonCorpus=retrieved;retrievalMode='indexed';}
-  }catch{ /* A failed retrieval cannot silently remove catalogue images. */ }
+  }catch{ /* A failed retrieval cannot silently remove approved SKU photos. */ }
   // Run the site's technical search over real inventory, using the AI observation as query data.
   const queryClassification=classifyQuery(raw,prompt);
   const queryWeights=weightedRecognitionTokens(raw,prompt);
@@ -4529,9 +4556,9 @@ ${prompt || 'شناسایی و مشخصات کامل قطعه صنعتی'}
   const technicalByCode=new Map(technicalRanking.map(hit=>[hit.item.code,hit.technical]));
   const technicalFamilies=new Set(technicalRanking.slice(0,20).map(hit=>hit.item.familyCode));
   const context=catalogRecognitionContext(visionProducts,raw);
-  if(retrievalMode==='indexed')comparisonCorpus=[...new Map([...comparisonCorpus,...context.supplement(corpus),...corpus.filter(row=>row.bindings.some(binding=>technicalFamilies.has(binding.familyCode))).slice(0,24)].map(row=>[row.id,row])).values()];
+  if(retrievalMode==='indexed')comparisonCorpus=[...new Map([...comparisonCorpus,...context.supplement(recognitionCorpus),...recognitionCorpus.filter(row=>row.bindings.some(binding=>technicalFamilies.has(binding.familyCode))).slice(0,24)].map(row=>[row.id,row])).values()];
   warmCatalogVisualIndex(corpus,publishImage);
-  let imageScan:Awaited<ReturnType<typeof scanEveryCatalogImage>>={matches:[],coverage:{total:corpus.length,compared:0,failed:0,complete:false,providerAvailable:false,failedImageIds:[]}};
+  let imageScan:Awaited<ReturnType<typeof scanEveryCatalogImage>>={matches:[],coverage:{total:recognitionCorpus.length,compared:0,failed:0,complete:false,providerAvailable:false,failedImageIds:[]}};
   if(aiAvailable){
     const direct=apiKey ? new GoogleGenAI({apiKey}) : null;
     imageScan=await scanEveryCatalogImage({query:uploaded.buffer,images:comparisonCorpus,
@@ -4660,7 +4687,7 @@ ${prompt || 'شناسایی و مشخصات کامل قطعه صنعتی'}
     scanCoverage:imageScan.coverage,
     retrieval:{mode:retrievalMode,...catalogVisualIndex.coverage(corpus),verifiedPool:comparisonCorpus.length},
     catalogSearchWarning:imageScan.coverage.complete
-       ? 'دامنه شناسایی تصویری فعلاً به دو تصویر تأییدشده 236 و 276 محدود است؛ سایر تصاویر تا تکمیل بررسی مهندسی غیرفعال‌اند.'
+       ? 'دامنه شناسایی تصویری فعلاً به ۱۹ مرجع مهندسی‌شده محدود است: ۱۴ تصویر اختصاصی SKU و ۵ تصویر خانواده؛ ۸۵۰ تصویر دیگر فقط برای جست‌وجوی عمومی آرشیو هستند.'
        : 'بررسی تصاویر تأییدشده کامل نشده است؛ این نتیجه تأیید بررسی همه تصاویر مجاز نیست.',
   }, VISION_CATALOG_ITEMS as ReturnType<typeof recognitionCatalog>, raw, aiAvailable,dimensionProofCodes));
 }
@@ -4736,15 +4763,25 @@ app.get('/api/ai/local-vision-status', async (_req,res)=>{
   await catalogVisualIndex.load();
   const {products,images}=await currentVisionCatalog();
   const coverage=catalogVisualIndex.coverage(images);
-  const activeFamilies=new Set(products.filter(product=>product.active!==false).map(product=>product.code));
-  const skuCandidateIds=exactSkuVisionCandidateIds(products,images);
-  const approvedImages=skuCandidateIds.size;
-  const approvedSkus=products.reduce((sum,product)=>sum+(product.variants||[]).filter(variant=>variant.active!==false).length,0);
+  // Report only the owner-approved FORZA subset, while keeping the full 869-photo archive indexed.
+  const approvedProducts=filterApprovedForzaVisionProducts(products);
+  const activeFamilies=new Set(approvedProducts.filter(product=>product.active!==false).map(product=>product.code));
+  const candidates=approvedVisionCandidateIds(approvedProducts,images);
+  const approvedImages=candidates.skuIds.size;
+  const familyDisplayImages=candidates.familyDisplayIds.size;
+  const approvedSkus=approvedProducts.reduce((sum,product)=>sum+(product.variants||[]).filter(variant=>variant.active!==false).length,0);
+  const expectedApprovedSkus=APPROVED_FORZA_VISION_FAMILIES.reduce((sum,rule)=>sum+rule.variants.length,0);
   return res.json({enabled:true,model:localProfile.model,pipeline:localProfile.pipeline,namespace:VISUAL_INDEX_NAMESPACE,
    persistence:databaseEnabled()?'postgres':'file',approvedFamilies:activeFamilies.size,approvedSkus,approvedImages,
-   searchOnlyImages:images.length-approvedImages,corpusPolicy:'all-869-indexed; exact-SKU-owned photos only for recognition',skuCandidateCount:approvedImages,
-   ...coverage,ready:images.length===869 && approvedImages===APPROVED_FORZA_VISION_IMAGES.length && activeFamilies.size===9 && approvedSkus===14 && coverage.ready});
- }catch{return res.status(503).json({enabled:true,ready:false});}
+   approvedSkuImages:candidates.skuIds.size,approvedFamilyImages:familyDisplayImages,
+   familyDisplayImages,searchOnlyImages:images.length-approvedImages-familyDisplayImages,
+   nonRecognitionImages:images.length-approvedImages,
+   corpusPolicy:'all-869-indexed; 14 exact-SKU photos only for customer recognition; five family photos are display-only',
+   skuCandidateCount:candidates.skuIds.size,familyCandidateCount:0,
+   ...coverage,ready:images.length===869&&approvedImages===APPROVED_FORZA_VISION_SKU_IMAGES.length&&
+    familyDisplayImages===APPROVED_FORZA_VISION_FAMILY_IMAGES.length&&
+    activeFamilies.size===APPROVED_FORZA_VISION_FAMILIES.length&&approvedSkus===expectedApprovedSkus&&coverage.ready});
+  }catch{return res.status(503).json({enabled:true,ready:false});}
 });
 
 const localVisionDetectionCache = new LocalVisionDetectionCache();
@@ -4768,7 +4805,7 @@ app.post('/api/ai/detect-regions', async (req,res)=>{
     const imageFingerprint=crypto.createHash('sha256').update(uploaded.buffer).digest('hex');
     refreshRecognitionCatalog();
     const {products,images}=await currentVisionCatalog();
-    const skuCandidateIds=exactSkuVisionCandidateIds(products,images);
+    const approvedCandidateIds=approvedVisionCandidateIds(products,images).ids;
     await catalogVisualIndex.load();
     const coverage=catalogVisualIndex.coverage(images);
     if(!images.length || !coverage.ready){
@@ -4788,7 +4825,7 @@ app.post('/api/ai/detect-regions', async (req,res)=>{
         ).slice(0,2)
       : [];
     let queryForDetection:QueryEvidence=query;
-    let retrieved=await catalogVisualIndex.rankVectors(queryForDetection.vectors,images,skuCandidateIds.size,true,skuCandidateIds);
+    let retrieved=await catalogVisualIndex.rankVectors(queryForDetection.vectors,images,approvedCandidateIds.size,true,approvedCandidateIds);
     if(!retrieved)throw new Error('Index changed during region detection');
     let viewScores=bestBoundQueryViewScores(retrieved,products);
     let selectedRegion=selectConfidentQueryRegion(queryForDetection.viewRegions,viewScores,localProfile.minSimilarity);
@@ -4809,7 +4846,7 @@ app.post('/api/ai/detect-regions', async (req,res)=>{
         vectors:[...queryForDetection.vectors,...candidateVectors],
         viewRegions:[...baseViewRegions,...candidateViewRegions],
       };
-      retrieved=await catalogVisualIndex.rankVectors(queryForDetection.vectors,images,skuCandidateIds.size,true,skuCandidateIds);
+      retrieved=await catalogVisualIndex.rankVectors(queryForDetection.vectors,images,approvedCandidateIds.size,true,approvedCandidateIds);
       if(!retrieved)throw new Error('Index changed during crop proposal ranking');
       viewScores=bestBoundQueryViewScores(retrieved,products);
       selectedRegion=selectConfidentQueryRegion(queryForDetection.viewRegions,viewScores,localProfile.minSimilarity);
@@ -4880,7 +4917,7 @@ app.post('/api/ai/analyze-part', async (req, res) => {
       const imageFingerprint=crypto.createHash('sha256').update(uploaded.buffer).digest('hex');
       refreshRecognitionCatalog();
       const {products,images}=await currentVisionCatalog();
-      const skuCandidateIds=exactSkuVisionCandidateIds(products,images);
+      const approvedCandidateIds=approvedVisionCandidateIds(products,images).ids;
       const publish=localImagePublisher;
       await catalogVisualIndex.load();
       const coverage=catalogVisualIndex.coverage(images);
@@ -4909,7 +4946,7 @@ app.post('/api/ai/analyze-part', async (req, res) => {
         };
       }
       const query=body.fullImage===true ? selectCachedLocalQuery(described,undefined,true) || described : described;
-      const retrieved=await catalogVisualIndex.rankVectors(query.vectors,images,skuCandidateIds.size,true,skuCandidateIds);
+      const retrieved=await catalogVisualIndex.rankVectors(query.vectors,images,approvedCandidateIds.size,true,approvedCandidateIds);
       if(!retrieved)throw new Error('Index changed');
       let hits:import('./src/services/localVision').LocalVisualHit[]=retrieved;
       const viewScores=bestBoundQueryViewScores(retrieved,products);
@@ -4935,9 +4972,9 @@ app.post('/api/ai/analyze-part', async (req, res) => {
       const configured=Number(process.env.LOCAL_VISION_MIN_SIMILARITY || String(localProfile.minSimilarity));
       const threshold=Number.isFinite(configured) ? Math.max(0,Math.min(1,configured)) : localProfile.minSimilarity;
       // Match original approved photo bytes, while retaining the family/SKU binding.
-      const exactApproved=images.find(row=>row.revision===imageFingerprint && skuCandidateIds.has(row.id));
+      const exactApproved=images.find(row=>row.revision===imageFingerprint && approvedCandidateIds.has(row.id));
       const strictHits=exactApproved ? [{row:exactApproved,score:1,visualScore:1,eligible:true}] : hits;
-      const result=localVisionResult(strictHits,products,coverage,'',threshold,query,false);
+      const result=localVisionResult(strictHits,products,coverage,'',threshold,query,true);
       const queryRegions=body.region ? [body.region] : cachedDetection?.queryRegions || (query.viewRegions || []).filter((region):region is {x:number;y:number;width:number;height:number}=>region!==null);
       const responsePayload=publicCatalog({...result,customerImageUrl:undefined,queryRegion:selectedRegion,queryRegions,localVisionMetrics:{pipeline:localProfile.pipeline,queryViews:query.vectors.length,geometryComplete,ocrAvailable:query.ocrAvailable,retrievalMs:Date.now()-started},catalogSearchWarning:result.catalogSearchWarning+(geometryComplete?"":" بازبینی جزئیات همهٔ گزینه‌های برتر کامل نشد.")});
       // Keep this fingerprint/model-bound detection until its short TTL expires.
@@ -4961,7 +4998,9 @@ app.post('/api/ai/analyze-part', async (req, res) => {
         if(!databaseEnabled())throw new Error('Catalog database unavailable');
         refreshRecognitionCatalog();
         const approvedCatalog=await currentVisionCatalog();
-         const images=approvedCatalog.images;
+        const approvedCandidates=approvedVisionCandidateIds(approvedCatalog.products,approvedCatalog.images);
+        const images=approvedCatalog.images.filter(image=>approvedCandidates.skuIds.has(image.id));
+        if(images.length!==APPROVED_FORZA_VISION_SKU_IMAGES.length)throw new Error('FORZA read-only agent requires exact SKU-owned photos only');
         const apiKey=getGeminiKey();
         if(!apiKey)throw new Error('Vision API key not configured');
         progress({stage:'preparing',total:images.length,compared:0,failed:0});
@@ -5000,8 +5039,8 @@ app.post('/api/ai/analyze-part', async (req, res) => {
             detectedProfile:'مدل و ابعاد تنها با تصویر تأیید نمی‌شوند',visualAnalysis:result.summary,
             confidence:0,exactVisualMatch:false,verifiedCandidateCount:photoMatches.length,
             catalogAvailability:photoMatches.length
-              ? {status:'similar_in_catalog',statusFarsiTitle:'تصاویر مرتبط تأییدشده',statusFarsiMessage:'این تطبیق فقط از میان دو تصویر مهندسی‌تأییدشده فعلی است؛ قبل از سفارش ابعاد و کد را انتخاب و بررسی کنید.'}
-              : {status:'custom_order_available',statusFarsiTitle:'تطبیق در تصاویر تأییدشده پیدا نشد',statusFarsiMessage:'فعلاً فقط تصاویر 236 و 276 بررسی می‌شوند؛ این نتیجه به معنی نبود قطعه در کل کاتالوگ نیست. سایر تصاویر تا تکمیل اطلاعات مهندسی غیرفعال‌اند.'}
+              ? {status:'similar_in_catalog',statusFarsiTitle:'تصاویر مرتبط تأییدشده',statusFarsiMessage:'این بررسی فقط از میان ۱۴ تصویر اختصاصی SKU انجام شده است؛ پنج تصویر خانواده وارد شناسایی نمی‌شوند. قبل از سفارش کد و ابعاد را بررسی کنید.'}
+              : {status:'custom_order_available',statusFarsiTitle:'تطبیق در تصاویر تأییدشده پیدا نشد',statusFarsiMessage:'فعلاً فقط ۱۴ تصویر اختصاصی SKU اجازه شناسایی محصول دارند؛ پنج تصویر خانواده صرفاً برای نمایش‌اند و بررسی نمی‌شوند. این نتیجه به معنی نبود قطعه در کل کاتالوگ نیست.'}
           },
           matchedProducts:[],similarCandidates,rejectedCandidates:[],
           catalogImageMatches:photoMatches,
@@ -5353,7 +5392,7 @@ ${stageInstruction}
           status: 'custom_order_available',
           statusFarsiTitle: normalizedImage ? 'در تصاویر تأییدشده فعلی تطبیق پیدا نشد' : 'تطبیق قابل اتکا پیدا نشد',
           statusFarsiMessage: normalizedImage
-            ? 'فعلاً فقط تصاویر کفی کامل یاتاقان (236) و ریل راهنما زیر تسمه c (276) فعال‌اند. این نتیجه به معنی نبود قطعه در کل کاتالوگ نیست؛ سایر تصاویر تا تکمیل اطلاعات مهندسی غیرفعال‌اند.'
+            ? 'فعلاً فقط ۱۹ تصویر مهندسی‌شده (۱۴ عکس اختصاصی SKU و ۵ عکس خانواده) فعال‌اند. این نتیجه به معنی نبود قطعه در کل کاتالوگ نیست؛ ۸۵۰ تصویر دیگر تا تکمیل مهندسی برای شناسایی محصول غیرفعال‌اند.'
             : 'برای تشخیص دقیق‌تر، مشخصات فنی یا تصویر واضح‌تری از قطعه ارسال کنید.',
         };
 
@@ -5487,7 +5526,7 @@ ${stageInstruction}
           ? 'عکس ارسالی با تصویر اختصاصی همین SKU مطابقت دارد.'
           : similarFallback.length > 0
           ? 'تصویر با عکس مرجع خانواده منطبق است؛ اما این عکس ابعاد یا SKU دقیق را مشخص نمی‌کند.'
-          : 'در دو تصویر مهندسی‌تأییدشده فعلی انطباقی پیدا نشد. سایر تصاویر هنوز برای شناسایی فعال نیستند.',
+          : 'در ۱۹ تصویر مهندسی‌شده فعلی انطباق قابل اتکایی پیدا نشد. ۸۵۰ تصویر دیگر هنوز برای شناسایی محصول فعال نیستند.',
         confidence: catchExact ? 99 : similarFallback.length>0 ? 82 : 55,
         exactVisualMatch: catchExact,
         catalogAvailability: {
@@ -5499,7 +5538,7 @@ ${stageInstruction}
             ? 'تصویر ارسالی با عکس اختصاصی همین SKU مطابقت دارد.'
             : similarFallback.length > 0
             ? 'این تصویر مرجع خانواده است، نه یک SKU مشخص؛ مدل و ابعاد را در صفحه محصول انتخاب کنید.'
-            : 'فعلاً فقط تصاویر تأییدشده کفی کامل یاتاقان و ریل راهنما زیر تسمه c بررسی می‌شوند؛ سایر تصاویر تا تکمیل اطلاعات مهندسی غیرفعال‌اند.',
+            : 'فعلاً فقط ۱۹ تصویر مهندسی‌شده (۱۴ تصویر اختصاصی SKU و ۵ مرجع خانواده) برای شناسایی بررسی می‌شوند؛ ۸۵۰ تصویر دیگر تا تکمیل مهندسی غیرفعال‌اند.',
         },
       },
       matchedProducts: mergedFallback,
@@ -8296,7 +8335,7 @@ async function start() {
     inventoryCodes.clear();for(const product of products)for(const variant of product.variants || [])inventoryCodes.add(variant.code);
   }
   refreshRecognitionCatalog();
-  console.log(`[Server] Loaded ${CATALOG_ITEMS.length} full-catalog SKUs; FORZA image identification is limited to ${VISION_CATALOG_ITEMS.length} owner-approved SKUs across two photos.`);
+  console.log(`[Server] Loaded ${CATALOG_ITEMS.length} full-catalog SKUs; FORZA recognition uses ${APPROVED_FORZA_VISION_SKU_IMAGES.length} exact SKU photos across ${APPROVED_FORZA_VISION_FAMILIES.length} families (${APPROVED_FORZA_VISION_FAMILIES.reduce((sum,rule)=>sum+rule.variants.length,0)} SKU variants); ${APPROVED_FORZA_VISION_FAMILY_IMAGES.length} family photos are display-only.`);
   if(databaseEnabled()){
     void buildImageFeatureIndex();
     void buildImageEmbeddingIndex();

@@ -566,13 +566,9 @@ async function loadSnapshot(): Promise<Snapshot> {
         .filter((image) => image.scope === 'family' && image.identityVerified === true && Boolean(image.url))
         .map((image) => image.url),
     ));
-    const isBeltFamily = isAuditedBeltProduct(product);
-    const skuPreviewImage = updatedVariants.find(variant =>
-      variant.active !== false && variant.images?.some(Boolean),
-    )?.images?.find(Boolean) || '';
-    const displayImages = isBeltFamily || familyImages.length
-      ? familyImages
-      : skuPreviewImage ? [skuPreviewImage] : [];
+    // Keep family artwork and exact SKU photos in separate scopes. A SKU image
+    // must never be promoted into the family's shared image list.
+    const displayImages = familyImages;
     product.variants = updatedVariants;
     product.images = displayImages;
     product.image = displayImages[0] || '';
@@ -580,7 +576,36 @@ async function loadSnapshot(): Promise<Snapshot> {
       ? (familyImages.length ? 'family-example' : 'sku-verified')
       : undefined;
     product.hasCatalogueImage = displayImages.length > 0;
-    product.galleryImages = matchedGallery;
+    // The e869 map is an exact one-to-one SKU image source. Expose those same
+    // verified links in the detail gallery as well as on each variant, so the
+    // SKU page, FORZA vision and gallery audit share one canonical owner.
+    const existingVariantImageKeys = new Set(
+      matchedGallery
+        .filter((image) => image.scope === 'variant')
+        .map((image) => image.variantCode + ':' + image.url),
+    );
+    const variantGalleryImages: ProductGalleryImage[] = [];
+    let nextGalleryOrder = matchedGallery.length;
+    for (const variant of updatedVariants) {
+      const uniqueUrls = new Set((variant.images || []).filter(Boolean));
+      for (const url of uniqueUrls) {
+        const key = variant.code + ':' + url;
+        if (existingVariantImageKeys.has(key)) continue;
+        existingVariantImageKeys.add(key);
+        variantGalleryImages.push({
+          id: 'e869-sku-' + variant.code + '-' + variantGalleryImages.length,
+          fileName: url.split('/').pop() || undefined,
+          url,
+          scope: 'variant',
+          identityVerified: true,
+          variantCode: variant.code,
+          title: variant.name || product.name,
+          order: nextGalleryOrder++,
+          familyCode: product.code,
+        });
+      }
+    }
+    product.galleryImages = [...matchedGallery, ...variantGalleryImages];
     if (updatedVariants.length > 0) {
       product.prices = updatedVariants[0].prices || product.prices || { base: 0, retail: 0, wholesale: 0, dealer: 0 };
       product.stock = updatedVariants.reduce((sum, variant) => sum + (variant.stock || 0), 0);
