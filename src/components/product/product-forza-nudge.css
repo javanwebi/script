@@ -1,0 +1,145 @@
+.sp-product-forza-nudge {
+  position: fixed;
+  z-index: 44;
+  inset-inline-end: 24px;
+  bottom: 88px;
+  width: min(360px, calc(100vw - 32px));
+  padding: 16px;
+  border: 1px solid rgba(229, 107, 30, .24);
+  border-radius: 18px;
+  background: rgba(255, 255, 255, .98);
+  box-shadow: 0 16px 44px rgba(31, 38, 45, .16), 0 2px 8px rgba(31, 38, 45, .06);
+  color: #293039;
+  direction: rtl;
+  animation: sp-forza-nudge-in .24s ease-out both;
+  backdrop-filter: blur(12px);
+}
+.sp-product-forza-nudge__top,
+.sp-product-forza-nudge__brand {
+  display: flex;
+  align-items: center;
+}
+.sp-product-forza-nudge__top {
+  justify-content: space-between;
+  gap: 12px;
+}
+.sp-product-forza-nudge__brand {
+  gap: 9px;
+  color: #242930;
+  font-size: 14px;
+  font-weight: 950;
+  letter-spacing: .02em;
+}
+.sp-product-forza-nudge__brand small {
+  display: block;
+  margin-top: 2px;
+  color: #818891;
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 0;
+}
+.sp-product-forza-nudge__close {
+  display: inline-flex;
+  width: 32px;
+  height: 32px;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  border: 1px solid #e8ebee;
+  border-radius: 10px;
+  background: #fff;
+  color: #727b84;
+  cursor: pointer;
+}
+.sp-product-forza-nudge__eyebrow {
+  margin: 12px 0 4px;
+  color: #c65a16;
+  font-size: 10px;
+  font-weight: 850;
+}
+.sp-product-forza-nudge h3 {
+  margin: 0;
+  color: #20262d;
+  font-size: 14px;
+  font-weight: 950;
+  line-height: 1.9;
+}
+.sp-product-forza-nudge__description {
+  margin: 5px 0 12px;
+  color: #68727c;
+  font-size: 11px;
+  line-height: 1.9;
+}
+.sp-product-forza-nudge__action {
+  display: flex;
+  min-height: 40px;
+  width: 100%;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 11px;
+  background: #e56b1e;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 900;
+  cursor: pointer;
+  transition: background .16s ease, transform .16s ease;
+}
+.sp-product-forza-nudge__action:hover {
+  background: #c85612;
+}
+.sp-product-forza-nudge__action:active {
+  transform: scale(.99);
+}
+@keyframes sp-forza-nudge-in {
+  from { opacity: 0; transform: translateY(8px) scale(.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@media (max-width: 639px) {
+  .sp-product-forza-nudge {
+    inset-inline-end: 12px;
+    bottom: calc(170px + env(safe-area-inset-bottom));
+    width: min(276px, calc(100vw - 24px));
+    padding: 11px 12px 12px;
+    border-radius: 15px;
+    box-shadow: 0 12px 32px rgba(31, 38, 45, .16);
+  }
+  .sp-product-forza-nudge__brand {
+    gap: 7px;
+    font-size: 12px;
+  }
+  .sp-product-forza-nudge__brand img {
+    width: 29px !important;
+    height: 29px !important;
+  }
+  .sp-product-forza-nudge__brand small {
+    font-size: 9px;
+  }
+  .sp-product-forza-nudge__close {
+    width: 28px;
+    height: 28px;
+  }
+  .sp-product-forza-nudge__eyebrow {
+    margin-top: 8px;
+    font-size: 9px;
+  }
+  .sp-product-forza-nudge h3 {
+    font-size: 12px;
+    line-height: 1.8;
+  }
+  .sp-product-forza-nudge__description {
+    margin: 4px 0 8px;
+    font-size: 10px;
+    line-height: 1.75;
+  }
+  .sp-product-forza-nudge__action {
+    min-height: 36px;
+    font-size: 10px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sp-product-forza-nudge { animation: none; }
+  .sp-product-forza-nudge__action { transition: none; }
+}
