@@ -18,6 +18,10 @@ const imageReview = source('src/components/search/ImageRegionReview.tsx');
 const automaticCrop = source('src/components/search/AutomaticImageCrop.tsx');
 const cropStyles = source('src/components/search/automatic-image-crop.css');
 const floatingButton = source('src/components/common/AiFloatingButton.tsx');
+const layout = source('src/components/layout/Layout.tsx');
+const productVariants = source('src/components/product/PopdProductVariants.tsx');
+const directSkuPage = source('src/pages/DirectSkuDetailPage.tsx');
+const legacyProductPage = source('src/pages/ProductDetailPage.tsx');
 const categoryCards = source('src/pages/ExcelMenuCategoryPage.tsx');
 
 test('legacy category URLs are retired and approved POPD category slugs remain available', () => {
@@ -36,11 +40,16 @@ test('family and SKU searches resolve to different canonical product routes', ()
   assert.match(header, /\/direct-product\//);
 });
 
-test('non-belt parts use a shared detail with model selection only when multiple variants exist', () => {
-  assert.match(productPage, /data-testid="nonbelt-modern-detail"/);
-  assert.ok(productPage.includes('visibleVariants.length>1'));
-  assert.ok(productPage.includes('id="part-model-select"'));
-  assert.ok(productPage.includes('const nonBelt = isNonBeltFamilyProduct'));
+test('non-belt parts use the same family detail shell and exact SKU gallery as belts', () => {
+  assert.doesNotMatch(productPage, /data-testid="nonbelt-modern-detail"/);
+  assert.match(productPage, /data-testid="popd-product-detail"/);
+  assert.match(productPage, /const nonBelt = isNonBeltFamilyProduct/);
+  assert.match(productPage, /const isNonBeltProduct = isNonBeltFamilyProduct/);
+  assert.match(productPage, /image\.scope === 'family' && image\.identityVerified === true/);
+  assert.match(productPage, /const skuImages: ProductGalleryImage\[\] = \(selected\?\.images \|\| \[\]\)/);
+  assert.match(productPage, /showAccountingCodes=\{!nonBelt\}/);
+  assert.match(productVariants, /showAccountingCodes\?: boolean/);
+  assert.match(productVariants, /showAccountingCodes = true/);
 });
 
 test('vision family and SKU navigation preserves the scan and uses a single canonical product route', () => {
@@ -51,6 +60,20 @@ test('vision family and SKU navigation preserves the scan and uses a single cano
   assert.ok(visionModal.includes("navigate((family ? '/product/' : '/direct-product/') + encodeURIComponent(target)"));
   assert.ok(visionModal.includes('Boolean(item.code || item.familyCode)'));
   assert.ok(visionModal.includes('includeNearest: false'));
+});
+
+
+test('product routes render the storefront shell and a contextual FORZA popup with the supplied logo', () => {
+  assert.match(layout, /isPortalProductDetailRoute/);
+  assert.match(layout, /ForzaProductAssistantProvider/);
+  assert.match(layout, /AiFloatingButton showAssistant=\{!location\.pathname\.startsWith\("\/cart"\)\}/);
+  assert.match(floatingButton, /ForzaProductAssistantContext/);
+  assert.match(floatingButton, /data-testid="forza-product-nudge"/);
+  assert.match(floatingButton, /api\/ai\/consult-stream/);
+  assert.match(floatingButton, /forza-logo-mark\.webp/);
+  assert.doesNotMatch(productPage, /مشاوره تخصصی این محصول با FORZA/);
+  assert.doesNotMatch(legacyProductPage, /مشاوره فنی با FORZA/);
+  assert.doesNotMatch(directSkuPage, /استعلام و مشاوره با FORZA/);
 });
 
 test('the mobile scanner uses one dedicated camera route and does not reopen a second modal', () => {
@@ -74,12 +97,13 @@ test('the image review opens at half height and keeps full-image fallback out of
   assert.match(cropStyles, /\.forza-auto-crop__proof\s*\{\s*order:\s*1/);
 });
 
-test('modern parts keep accounting identity in quote data but render optional vitrin codes', () => {
-  const section=productPage.slice(productPage.indexOf('if (nonBelt) {\n    const publicCode'),productPage.indexOf('data-testid="popd-product-detail"'));
-  assert.ok(section.includes('const publicCode=selectedVariant?.vitrinCode'));
-  assert.ok(!section.includes('کد حسابداری'));
-  assert.ok(productPage.includes('accountingCode: selectedVariant?.accountingCode'));
-  assert.ok(section.includes('data-testid="part-forza-consult"'));
+test('non-belt customer UI hides accounting identifiers while quote payload retains them', () => {
+  assert.match(productPage, /const displaySkuCode = nonBelt \? String\(selectedVariant\?\.vitrinCode \|\| ''\) : activeSkuCode/);
+  assert.match(productPage, /showAccountingCodes=\{!nonBelt\}/);
+  assert.match(productPage, /accountingCode: selectedVariant\?\.accountingCode/);
+  assert.match(productVariants, /showAccountingCodes \? `کد حسابداری/);
+  assert.doesNotMatch(productPage, /data-testid="part-forza-consult"/);
+  assert.doesNotMatch(productPage, /data-testid="product-forza-consult"/);
 });
 
 test('non-belt family thumbnails use one exact SKU image and never a text-based substitute', () => {
