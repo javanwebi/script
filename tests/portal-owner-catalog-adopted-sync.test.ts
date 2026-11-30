@@ -77,6 +77,12 @@ test('owner correction selector returns the exact 14 families and 26 real SKUs',
       ['variant', '40078', imageUrl(237), true],
     ],
   );
+  const wrongFamilyPreview = ownerCorrectionFixture();
+  wrongFamilyPreview[0].images = [imageUrl(695)];
+  assert.throws(
+    () => selectOwnerCorrectionProducts(wrongFamilyPreview),
+    /OWNER_CATALOG_PILLOW_FAMILY_IMAGE_MUST_BE_EMPTY/,
+  );
   assert.ok(selection.imageUrls.includes(imageUrl(695)));
   assert.equal(selection.wrongImageUrl, imageUrl(695));
 });
