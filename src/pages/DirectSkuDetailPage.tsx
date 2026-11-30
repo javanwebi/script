@@ -46,7 +46,7 @@ export default function DirectSkuDetailPage() {
     const sizeSpec = item.technicalSpecs?.find(spec => /سایز|ابعاد|پروفیل/i.test(spec.key));
     return {
       productCode: item.skuCode,
-      familyCode: item.familyCode || item.skuCode,
+      familyCode: item.sourceFamilyCode || item.skuCode,
       productName: item.name,
       categoryName: item.categoryName || item.subcategory || item.submenu || "قطعات صنعتی",
       brand: brandLabel,
