@@ -33,7 +33,7 @@ import { catalogRecognitionContext, normalizeRecognitionObservation } from './sr
 import { CatalogVisualIndex } from './src/services/catalogVisualIndex';
 import {embedLocalImages,localVisionResult,localVisionProfile,describeLocalQuery,geometricEvidence,rankLocalEvidence,selectConfidentQueryRegion,bestBoundQueryViewScores,type QueryEvidence} from './src/services/localVision';
 import {isSkuOwnedPhoto} from './src/services/localModelSuggestions';
-import {APPROVED_FORZA_VISION_FAMILIES,APPROVED_FORZA_VISION_SKU_IMAGES,APPROVED_FORZA_VISION_FAMILY_IMAGES,filterApprovedForzaVisionProducts} from './src/utils/forzaVisionAllowlist';
+import {APPROVED_FORZA_VISION_FAMILIES,APPROVED_FORZA_VISION_SKU_IMAGES,APPROVED_FORZA_VISION_FAMILY_IMAGES,approvedForzaVisionFamilyForImage,filterApprovedForzaVisionProducts} from './src/utils/forzaVisionAllowlist';
 import {LocalVisionDetectionCache,selectCachedLocalQuery} from './src/services/localVisionDetectionCache';
 import { RecognitionServiceError } from './src/services/recognitionErrors';
 import { createVisionImagePublisher, cleanVisionImageLinks, type ImagePublisher } from './src/services/visionImageLinks';
@@ -979,7 +979,11 @@ function approvedVisionCandidateIds(products:Product[],images:Awaited<ReturnType
   if(!binding.code)continue;
   const family=families.get(binding.familyCode);
   const variant=family?.variants?.find(item=>item.code===binding.code&&item.active!==false);
-  if(family&&variant&&APPROVED_FORZA_VISION_SKU_IMAGES.includes(row.id as typeof APPROVED_FORZA_VISION_SKU_IMAGES[number])&&
+  const rule=approvedForzaVisionFamilyForImage(row.id);
+  const exactApprovedOwner=rule?.scope==='variant'&&rule.familyCode===binding.familyCode&&
+   rule.variants.some(item=>item.code===binding.code&&item.imageId===row.id);
+  if(exactApprovedOwner&&family&&variant&&
+     APPROVED_FORZA_VISION_SKU_IMAGES.includes(row.id as typeof APPROVED_FORZA_VISION_SKU_IMAGES[number])&&
      isSkuOwnedPhoto(family,variant,row.url))skuIds.add(row.id);
  }
  // Family references stay attached to family cards for display, but are never
