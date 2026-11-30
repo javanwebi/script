@@ -4759,7 +4759,7 @@ app.post('/api/ai/detect-regions', async (req,res)=>{
       ? req.body.candidateRegions.filter((region:any)=>validImageRegion(region)).filter((region:any,index:number,all:any[])=>
           all.findIndex((candidate:any)=>Math.abs(candidate.x-region.x)<0.002 && Math.abs(candidate.y-region.y)<0.002 &&
             Math.abs(candidate.width-region.width)<0.002 && Math.abs(candidate.height-region.height)<0.002)===index
-        ).slice(0,3)
+        ).slice(0,2)
       : [];
     let queryForDetection:QueryEvidence=query;
     let retrieved=await catalogVisualIndex.rankVectors(queryForDetection.vectors,images,images.length,true);
@@ -4771,13 +4771,13 @@ app.post('/api/ai/detect-regions', async (req,res)=>{
     // bounded browser-segmentation proposals against the real product image index.
     // Each candidate is embedded twice (native and quarter-turn) so the same part
     // can match even when the customer photographs it in a different orientation.
-    if(!selectedRegion && candidateRegions.length){
+    if(candidateRegions.length){
       const candidateCropViews=(await Promise.all(
         candidateRegions.map((region:any)=>prepareLocalQueryOrientations(uploaded.buffer,region))
       )).flat();
       const candidateVectors=await embedLocalImages(candidateCropViews,process.env,12000);
       const baseViewRegions=queryForDetection.viewRegions || queryForDetection.vectors.map(()=>null);
-      const candidateViewRegions=candidateRegions.flatMap((region:any)=>[region,region]);
+      const candidateViewRegions=candidateRegions.flatMap((region:any)=>Array.from({length:4},()=>region));
       queryForDetection={
         ...queryForDetection,
         vectors:[...queryForDetection.vectors,...candidateVectors],
@@ -4802,6 +4802,12 @@ app.post('/api/ai/detect-regions', async (req,res)=>{
       Math.abs(region.width-selectedRegion!.width)<0.002 && Math.abs(region.height-selectedRegion!.height)<0.002
     ))queryRegions.unshift(selectedRegion);
     queryRegions.splice(4);
+    const selectedRegionIndex=selectedRegion
+      ? (queryForDetection.viewRegions || []).findIndex(region=>region!==null &&
+         Math.abs(region.x-selectedRegion!.x)<0.002 && Math.abs(region.y-selectedRegion!.y)<0.002 &&
+         Math.abs(region.width-selectedRegion!.width)<0.002 && Math.abs(region.height-selectedRegion!.height)<0.002)
+      : -1;
+    const queryRegionScore=selectedRegionIndex>=0 ? viewScores[selectedRegionIndex] : undefined;
     const detectionId=crypto.randomUUID();
     localVisionDetectionCache.set(detectionId,{
       imageFingerprint,
@@ -4815,6 +4821,7 @@ app.post('/api/ai/detect-regions', async (req,res)=>{
       detectionId,
       queryRegion:selectedRegion || null,
       queryRegions,
+      queryRegionScore:Number.isFinite(queryRegionScore) ? queryRegionScore : undefined,
       autoDetected:Boolean(selectedRegion),
       model:localProfile.model,
       pipeline:localProfile.pipeline,
@@ -4857,7 +4864,20 @@ app.post('/api/ai/analyze-part', async (req, res) => {
         ? localVisionDetectionCache.get(body.detectionId,imageFingerprint,localProfile.model)
         : undefined;
       const cachedQuery=cachedDetection && selectCachedLocalQuery(cachedDetection.query,body.region,body.fullImage===true);
-      const described=cachedQuery || await describeLocalQuery(queryImage);
+      let described=cachedQuery || await describeLocalQuery(queryImage);
+      // If a customer manually selects a crop or the cached proposal contains fewer
+      // than four views, embed all quarter-turns of that exact crop as additional
+      // evidence. These vectors are bound to the selected region, never the full frame.
+      if(body.region && described.vectors.length<4){
+        const orientedViews=await prepareLocalQueryOrientations(uploaded.buffer,body.region);
+        const orientedVectors=await embedLocalImages(orientedViews,process.env,12000);
+        const existingRegions=described.viewRegions || described.vectors.map(()=>null);
+        described={
+          ...described,
+          vectors:[...described.vectors,...orientedVectors],
+          viewRegions:[...existingRegions,...orientedViews.map(()=>body.region)],
+        };
+      }
       const query=body.fullImage===true ? selectCachedLocalQuery(described,undefined,true) || described : described;
       const retrieved=await catalogVisualIndex.rankVectors(query.vectors,images,images.length,true);
       if(!retrieved)throw new Error('Index changed');
