@@ -851,7 +851,7 @@ remove dedicated product consult handler  const markThumbFailed = (url: string) 
                   <div className="text-xs font-black text-slate-900 mt-0.5 truncate">
                     سایز فعلی:{' '}
                     <span className="font-mono text-[#E06518]" dir="ltr">
-                      {selectedVariant?.size || activeSkuCode}
+                      {selectedVariant?.size || displaySkuCode || displayTitle}
                     </span>{' '}
                     <span className="font-semibold text-slate-500">
                       (از {toPersianDigits(visibleVariants.length)} سایز)
@@ -873,9 +873,9 @@ remove dedicated product consult handler  const markThumbFailed = (url: string) 
               <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2 pb-3.5 border-b border-slate-100">
                 <div className="space-y-1 min-w-0">
                   <div className="text-[11px] font-semibold text-slate-500">
-                    کد انتخاب‌شده:{' '}
+                    {displaySkuCode ? (nonBelt ? 'کد ویترین:' : 'کد انتخاب‌شده:') : 'مدل انتخاب‌شده:'}{' '}
                     <strong data-testid="active-sku-code" className="font-mono text-slate-900 tabular-nums" dir="ltr">
-                      {activeSkuCode}
+                      {displaySkuCode || (nonBelt ? selectedVariantLabel || displayTitle : activeSkuCode)}
                     </strong>
                     {selectedVariant?.size && (
                       <>
