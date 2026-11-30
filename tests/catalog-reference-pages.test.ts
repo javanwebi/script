@@ -105,7 +105,11 @@ test('POPD e869 SKU images are attached by exact SKU code while family artwork s
   assert.match(api, /const displayImages = isBeltFamily/);
   assert.match(api, /product\.images = displayImages/);
   assert.match(api, /product\.image = displayImages\[0\] \|\| ''/);
-  assert.match(api, /product\.galleryImages = matchedGallery/);
+  assert.match(api, /function materializeReferenceVariantGalleryRows\\(product: Product\\)/);
+  assert.match(api, /product\\.galleryImages = materializeReferenceVariantGalleryRows\\(/);
+  assert.match(api, /scope: 'variant'/);
+  assert.match(api, /identityVerified: true/);
+  assert.match(api, /variantCode,/);
   const card = read('src/components/product/ProductCard.tsx');
   assert.match(card, /isPopdCatalogProduct/);
   assert.match(card, /!rawPrimaryImage && !beltFamilyMedia\?\.primaryThumbnail/);
@@ -133,6 +137,36 @@ test('POPD e869 SKU images are attached by exact SKU code while family artwork s
   assert.match(nonBelt, /images: uniqueImageUrl \? \[uniqueImageUrl\] : \[\]/);
   assert.match(nonBelt, /image: uniqueImageUrl \|\| undefined/);
   assert.doesNotMatch(nonBelt, /product\.images\?\.slice\(0, 1\)/);
+});
+
+test('exact e869 SKU images are exposed as variant-scoped detail gallery rows without becoming family artwork', async () => {
+  const { materializeReferenceVariantGalleryRows } = await import('../server/catalogReferenceApi.ts');
+  const product = {
+    code: 'PFAM-PILLOW-TEST',
+    images: ['/storage/products/catalog/e(164).png'],
+    galleryImages: [],
+    variants: [
+      { code: '10042', images: ['/storage/products/catalog/e(164).png'] },
+      { code: '37180', images: ['/storage/products/catalog/e(236).png'] },
+      { code: '40078', images: ['/storage/products/catalog/e(237).png'] },
+    ],
+  } as any;
+  const gallery = materializeReferenceVariantGalleryRows(product);
+  assert.deepEqual(
+    gallery.map((image) => [image.scope, image.variantCode, image.url, image.identityVerified]),
+    [
+      ['variant', '10042', '/storage/products/catalog/e(164).png', true],
+      ['variant', '37180', '/storage/products/catalog/e(236).png', true],
+      ['variant', '40078', '/storage/products/catalog/e(237).png', true],
+    ],
+  );
+  assert.deepEqual(product.images, ['/storage/products/catalog/e(164).png']);
+  assert.ok(gallery.every((image) => image.scope === 'variant'));
+  assert.equal(
+    materializeReferenceVariantGalleryRows({ ...product, galleryImages: gallery }).length,
+    3,
+    'rebuilding the same snapshot must not duplicate exact SKU gallery rows',
+  );
 });
 
 test('legacy family image rows are attached by their original family code', () => {
