@@ -77,10 +77,10 @@ export function selectOwnerCorrectionProducts(products, corrections = OWNER_CATA
     }
   }
   const pillowSkuImageUrls = PILLOW_SKUS.map(item => imageUrl(item.imageNumber));
-  if ((pillow.images || []).some(url => pillowSkuImageUrls.includes(url)) ||
-      (pillow.galleryImages || []).some(image =>
-        pillowSkuImageUrls.includes(image.url) && image.scope !== 'variant',
-      )) {
+  // Pillow-block photos are owned by exact SKU rows only. The family itself
+  // must not expose a shared preview or any family-scope gallery artwork.
+  if ((pillow.images || []).length > 0 ||
+      (pillow.galleryImages || []).some(image => image.scope !== 'variant')) {
     throw new Error('OWNER_CATALOG_PILLOW_FAMILY_IMAGE_MUST_BE_EMPTY');
   }
 
