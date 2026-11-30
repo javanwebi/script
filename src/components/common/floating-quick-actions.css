@@ -586,3 +586,20 @@
   .sp-forza-product-assistant__panel { animation: none; }
   .sp-forza-product-assistant__typing svg { animation: none; }
 }
+
+/* Keep the contextual FORZA prompt and chat above the mobile product purchase bar. */
+@media (max-width: 1023px) {
+  body.sanat-popd-product-detail-open .storefront .store-ai-quick-actions {
+    inset-block-end: calc(172px + env(safe-area-inset-bottom));
+  }
+  body.sanat-popd-product-detail-open .sp-forza-product-assistant {
+    inset-inline-start: 12px;
+    inset-inline-end: 12px;
+    inset-block-end: calc(172px + env(safe-area-inset-bottom));
+    width: auto;
+    max-height: min(58dvh, calc(100dvh - 196px - env(safe-area-inset-bottom)));
+  }
+  body.sanat-popd-product-detail-open .storefront .sp-forza-product-nudge {
+    width: min(286px, calc(100vw - 32px));
+  }
+}
