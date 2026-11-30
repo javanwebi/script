@@ -161,8 +161,10 @@ export function localVisionResult(hits:LocalVisualHit[],products:Product[],cover
  // If no reference clears the match threshold, show only the closest approved
  // family/SKU options, explicitly marked as exploratory rather than confirmed.
  const acceptedKeys=new Set(confidentModelSuggestions.map(item=>item.code||''));
+ const acceptedFamilies=new Set(confidentModelSuggestions.map(item=>item.familyCode));
  const alternatives=includeNearest
-  ? nearestLocalSuggestions(ownedHits,products).filter(item=>!acceptedKeys.has(item.code||'')).slice(0,8)
+  ? nearestLocalSuggestions(ownedHits,products,acceptedFamilies)
+    .filter(item=>!acceptedKeys.has(item.code||'')).slice(0,8)
   : [];
  const isExploring=!confidentModelSuggestions.length&&alternatives.length>0;
  const modelSuggestions=confidentModelSuggestions.length?confidentModelSuggestions:alternatives;
@@ -223,13 +225,14 @@ export function localVisionResult(hits:LocalVisualHit[],products:Product[],cover
  };
 }
 
-/** Browsable nearest neighbours are also restricted to unique SKU-owned photos. */
-export function nearestLocalSuggestions(hits:LocalVisualHit[],products:Product[]){
+/** Browsable nearest neighbours are limited to owner-bound SKU/family references outside accepted families. */
+export function nearestLocalSuggestions(hits:LocalVisualHit[],products:Product[],excludeFamilies:ReadonlySet<string>=new Set()){
  const explorationFloor=0.30;
  const families=new Map(products.filter(product=>product.active!==false).map(product=>[product.code,product]));
  const candidates=hits.filter(hit=>{
   const score=hit.visualScore??hit.score;
   return Number.isFinite(score)&&score>=explorationFloor&&
+   !excludeFamilies.has(hit.row.bindings[0]?.familyCode||'')&&
    (activeSkuBinding(hit,families)||activeFamilyBinding(hit,families));
  });
  const familyScores=new Map<string,number>();
