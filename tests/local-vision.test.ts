@@ -200,11 +200,12 @@ test('automatic crop defaults to the highest-scoring detected object, not the un
  assert.equal(selectBestQueryRegion([null],[0.99]),undefined);
 });
 
-test('automatic crop scores come from the best real catalogue-bound photo, never an unbound nearest image',async()=>{
+test('automatic crop scores aggregate every active catalogue photo angle and ignore unbound nearest images',async()=>{
  const {bestBoundQueryViewScores}=await import('../src/services/localVision');
- const unbound={...hit([],0.99),viewScores:[0.99,0.12]};
- const bound={...hit([{familyCode:'family',verified:false}],0.91),viewScores:[0.72,0.88]};
- assert.deepEqual(bestBoundQueryViewScores([unbound,bound],products),[0.72,0.88]);
+ const unbound={...hit([],0.99),viewScores:[0.99,0.99]};
+ const firstBound={...hit([{familyCode:'family',verified:false}],0.91),viewScores:[0.72,0.88]};
+ const secondBound={...hit([{familyCode:'family',verified:true}],0.83),viewScores:[0.81,0.93]};
+ assert.deepEqual(bestBoundQueryViewScores([unbound,firstBound,secondBound],products),[0.81,0.93]);
  assert.deepEqual(bestBoundQueryViewScores([unbound],products),[]);
 });
 
