@@ -33,7 +33,7 @@ import { catalogRecognitionContext, normalizeRecognitionObservation } from './sr
 import { CatalogVisualIndex } from './src/services/catalogVisualIndex';
 import {embedLocalImages,localVisionResult,localVisionProfile,describeLocalQuery,geometricEvidence,rankLocalEvidence,selectConfidentQueryRegion,bestBoundQueryViewScores,type QueryEvidence} from './src/services/localVision';
 import {isFamilyOwnedPhoto,isSkuOwnedPhoto} from './src/services/localModelSuggestions';
-import {APPROVED_FORZA_VISION_FAMILIES,APPROVED_FORZA_VISION_IMAGES,filterApprovedForzaVisionProducts} from './src/utils/forzaVisionAllowlist';
+import {APPROVED_FORZA_VISION_FAMILIES,APPROVED_FORZA_VISION_IMAGES,approvedForzaVisionFamilyForImage,filterApprovedForzaVisionProducts} from './src/utils/forzaVisionAllowlist';
 import {LocalVisionDetectionCache,selectCachedLocalQuery} from './src/services/localVisionDetectionCache';
 import { RecognitionServiceError } from './src/services/recognitionErrors';
 import { createVisionImagePublisher, cleanVisionImageLinks, type ImagePublisher } from './src/services/visionImageLinks';
@@ -978,10 +978,13 @@ function approvedVisionCandidateIds(products:Product[],images:Awaited<ReturnType
   const binding=row.bindings[0];
   const family=families.get(binding.familyCode);
   if(!family)continue;
+  const rule=approvedForzaVisionFamilyForImage(row.url);
   if(binding.code){
    const variant=family.variants?.find(item=>item.code===binding.code&&item.active!==false);
-   if(variant&&isSkuOwnedPhoto(family,variant,row.url))skuIds.add(row.id);
-  }else if(isFamilyOwnedPhoto(family,row.url)){
+   const exactApprovedSku=rule?.scope==='variant'&&rule.familyCode===binding.familyCode&&
+    rule.variants.some(item=>item.code===binding.code&&item.imageId===row.id);
+   if(exactApprovedSku&&variant&&isSkuOwnedPhoto(family,variant,row.url))skuIds.add(row.id);
+  }else if(rule?.scope==='family'&&rule.familyCode===binding.familyCode&&isFamilyOwnedPhoto(family,row.url)){
    familyIds.add(row.id);
   }
  }
