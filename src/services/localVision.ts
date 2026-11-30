@@ -203,9 +203,9 @@ export function localVisionResult(hits:LocalVisualHit[],products:Product[],cover
 export function nearestLocalSuggestions(hits:LocalVisualHit[],products:Product[]){
  const explorationFloor=0.30;
  const ordered=hits.filter(hit=>Number.isFinite(hit.score)&&(hit.visualScore??hit.score)>=explorationFloor);
- return localModelSuggestions(ordered.map(hit=>({...hit,eligible:true})),products,[],explorationFloor,32)
+ return localModelSuggestions(ordered.map(hit=>({...hit,eligible:true})),products,[],explorationFloor,5)
   .map(item=>({...item,matchBasis:'explore' as const,visualScore:undefined,
-   reason:'نزدیک‌ترین تصویر اختصاصی یک SKU برای بررسی است؛ تشخیص و سازگاری فنی هنوز تأیید نشده است.'}));
+   reason:'نزدیک‌ترین عکس اختصاصی SKU در میان تصاویر مهندسی‌شده است؛ این گزینه هنوز شناسایی قطعی نیست. کد و ابعاد را بررسی کنید.'}));
 }
 
 function scoreReason(hit:LocalVisualHit){
