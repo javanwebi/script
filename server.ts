@@ -4769,7 +4769,7 @@ app.post('/api/ai/detect-regions', async (req,res)=>{
 
     // If the local query model did not confidently isolate the component, score
     // bounded browser-segmentation proposals against the real product image index.
-    // Each candidate is embedded twice (native and quarter-turn) so the same part
+    // Each candidate is embedded in four quarter-turn orientations so the same part
     // can match even when the customer photographs it in a different orientation.
     if(candidateRegions.length){
       const candidateCropViews=(await Promise.all(
@@ -4802,12 +4802,15 @@ app.post('/api/ai/detect-regions', async (req,res)=>{
       Math.abs(region.width-selectedRegion!.width)<0.002 && Math.abs(region.height-selectedRegion!.height)<0.002
     ))queryRegions.unshift(selectedRegion);
     queryRegions.splice(4);
-    const selectedRegionIndex=selectedRegion
-      ? (queryForDetection.viewRegions || []).findIndex(region=>region!==null &&
+    const selectedRegionScores=selectedRegion
+      ? (queryForDetection.viewRegions || []).flatMap((region,index)=>region!==null &&
          Math.abs(region.x-selectedRegion!.x)<0.002 && Math.abs(region.y-selectedRegion!.y)<0.002 &&
-         Math.abs(region.width-selectedRegion!.width)<0.002 && Math.abs(region.height-selectedRegion!.height)<0.002)
-      : -1;
-    const queryRegionScore=selectedRegionIndex>=0 ? viewScores[selectedRegionIndex] : undefined;
+         Math.abs(region.width-selectedRegion!.width)<0.002 && Math.abs(region.height-selectedRegion!.height)<0.002
+          ? [viewScores[index]] : [])
+      : [];
+    const queryRegionScore=selectedRegionScores.length
+      ? Math.max(...selectedRegionScores)
+      : undefined;
     const detectionId=crypto.randomUUID();
     localVisionDetectionCache.set(detectionId,{
       imageFingerprint,
