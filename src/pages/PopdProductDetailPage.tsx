@@ -664,7 +664,7 @@ export const ProductDetailPage: React.FC = () => {
 
         {/* Compact Industrial Belt Family Header */}
         <header
-          data-testid="belt-family-header"
+          data-testid={nonBelt ? 'part-family-header' : 'belt-family-header'}
           className="rounded-2xl border border-slate-200/90 bg-white px-4 py-3.5 sm:px-6 sm:py-5 shadow-2xs"
         >
           <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-2.5 sm:gap-3">
@@ -674,17 +674,19 @@ export const ProductDetailPage: React.FC = () => {
                   {product.name}
                 </div>
                 {/* Mobile inline SKU copy control (saves vertical space) */}
-                <button
-                  type="button"
-                  onClick={copyProductCode}
-                  aria-label="کپی کد کالا"
-                  className="md:hidden h-8 px-2.5 rounded-lg border border-slate-200 bg-slate-50/90 active:border-[#E06518] text-[11px] font-bold text-slate-700 inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
-                >
-                  <Copy className="w-3 h-3 text-slate-400" />
-                  <span className="font-mono tabular-nums" dir="ltr">
-                    {copiedCode ? 'کپی شد' : activeSkuCode}
-                  </span>
-                </button>
+                {(!nonBelt || Boolean(selectedVariant?.vitrinCode)) && (
+                  <button
+                    type="button"
+                    onClick={copyProductCode}
+                    aria-label={nonBelt ? 'کپی کد ویترین' : 'کپی کد کالا'}
+                    className="md:hidden h-8 px-2.5 rounded-lg border border-slate-200 bg-slate-50/90 active:border-[#E06518] text-[11px] font-bold text-slate-700 inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+                  >
+                    <Copy className="w-3 h-3 text-slate-400" />
+                    <span className="font-mono tabular-nums" dir="ltr">
+                      {copiedCode ? 'کپی شد' : publicProductCode}
+                    </span>
+                  </button>
+                )}
               </div>
 
               <h1 className="text-lg sm:text-2xl font-black text-slate-900 tracking-tight leading-snug text-balance">
@@ -712,7 +714,7 @@ export const ProductDetailPage: React.FC = () => {
                   <strong className="font-bold text-slate-800">
                     {toPersianDigits(Math.max(1, visibleVariants.length))}
                   </strong>{' '}
-                  سایز و کد کالا
+                  {nonBelt ? 'مدل و ابعاد' : 'سایز و کد کالا'}
                 </span>
                 {selectedVariantLabel && (
                   <>
@@ -720,7 +722,7 @@ export const ProductDetailPage: React.FC = () => {
                       ·
                     </span>
                     <span>
-                      سایز و مدل انتخابی:{' '}
+                      {nonBelt ? 'مدل انتخابی:' : 'سایز و مدل انتخابی:'}{' '}
                       <strong className="font-mono font-bold text-[#E06518]" dir="auto">
                         {selectedVariantLabel}
                       </strong>
@@ -731,23 +733,26 @@ export const ProductDetailPage: React.FC = () => {
             </div>
 
             {/* Desktop SKU copy button */}
-            <div className="hidden md:flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={copyProductCode}
-                className="h-9 px-3.5 rounded-xl border border-slate-200 bg-slate-50/80 hover:border-[#E06518] hover:bg-white text-xs font-bold text-slate-700 inline-flex items-center gap-2 transition-colors cursor-pointer"
-              >
-                <Copy className="w-3.5 h-3.5 text-slate-400" />
-                <span className="font-mono tabular-nums" dir="ltr">
-                  {copiedCode ? 'کپی شد' : activeSkuCode}
-                </span>
-              </button>
-            </div>
+            {(!nonBelt || Boolean(selectedVariant?.vitrinCode)) && (
+              <div className="hidden md:flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={copyProductCode}
+                  aria-label={nonBelt ? 'کپی کد ویترین' : 'کپی کد کالا'}
+                  className="h-9 px-3.5 rounded-xl border border-slate-200 bg-slate-50/80 hover:border-[#E06518] hover:bg-white text-xs font-bold text-slate-700 inline-flex items-center gap-2 transition-colors cursor-pointer"
+                >
+                  <Copy className="w-3.5 h-3.5 text-slate-400" />
+                  <span className="font-mono tabular-nums" dir="ltr">
+                    {copiedCode ? 'کپی شد' : publicProductCode}
+                  </span>
+                </button>
+              </div>
+            )}
           </div>
         </header>
 
         {/* Main 2-Column Workspace: Right = Sticky Image & Purchase Card | Left = Clean SKU Selector */}
-        <section className="grid grid-cols-1 lg:grid-cols-[430px_minmax(0,1fr)] gap-4 sm:gap-6 items-start">
+        <section className={`grid grid-cols-1 gap-4 sm:gap-6 items-start ${hasSkuSelector ? 'lg:grid-cols-[430px_minmax(0,1fr)]' : 'lg:grid-cols-1'}`}>
           {/* Column 1 (Right in RTL): Sticky Studio Showcase + Purchase Box */}
           <div data-testid="product-detail-gallery-sticky" className="lg:sticky lg:top-24 space-y-4">
             {/* Pure White Studio Image Card (Zero broken thumbnails, zero cluttered overlays) */}
@@ -851,15 +856,15 @@ export const ProductDetailPage: React.FC = () => {
               >
                 <div className="min-w-0">
                   <div className="text-[11px] font-semibold text-slate-600">
-                    تغییر سایز یا کد کالا
+                    {nonBelt ? 'تغییر مدل یا ابعاد' : 'تغییر سایز یا کد کالا'}
                   </div>
                   <div className="text-xs font-black text-slate-900 mt-0.5 truncate">
-                    سایز فعلی:{' '}
+                    {nonBelt ? 'مدل فعلی:' : 'سایز فعلی:'}{' '}
                     <span className="font-mono text-[#E06518]" dir="ltr">
-                      {selectedVariant?.size || activeSkuCode}
+                      {nonBelt ? (selectedVariantLabel || displayTitle) : (selectedVariant?.size || activeSkuCode)}
                     </span>{' '}
                     <span className="font-semibold text-slate-500">
-                      (از {toPersianDigits(visibleVariants.length)} سایز)
+                      (از {toPersianDigits(visibleVariants.length)} {nonBelt ? 'مدل' : 'سایز'})
                     </span>
                   </div>
                 </div>
@@ -872,21 +877,25 @@ export const ProductDetailPage: React.FC = () => {
 
             {/* Clean Action & Order Card */}
             <div
-              data-testid="belt-purchase-card"
+              data-testid={nonBelt ? 'part-purchase-card' : 'belt-purchase-card'}
               className="rounded-2xl border border-slate-200/90 bg-white p-4 sm:p-5 space-y-4 shadow-2xs"
             >
               <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2 pb-3.5 border-b border-slate-100">
                 <div className="space-y-1 min-w-0">
                   <div className="text-[11px] font-semibold text-slate-500">
-                    کد انتخاب‌شده:{' '}
-                    <strong data-testid="active-sku-code" className="font-mono text-slate-900 tabular-nums" dir="ltr">
-                      {activeSkuCode}
+                    {nonBelt ? (selectedVariant?.vitrinCode ? 'کد ویترین:' : 'مدل انتخاب‌شده:') : 'کد انتخاب‌شده:'}{' '}
+                    <strong
+                      data-testid={nonBelt ? 'active-vitrin-code' : 'active-sku-code'}
+                      className="font-mono text-slate-900 tabular-nums"
+                      dir="ltr"
+                    >
+                      {nonBelt ? (selectedVariant?.vitrinCode || selectedVariantLabel || displayTitle) : activeSkuCode}
                     </strong>
-                    {selectedVariant?.size && (
+                    {selectedVariantLabel && (
                       <>
-                        {' '}· سایز{' '}
-                        <strong className="font-mono text-[#E06518]" dir="ltr">
-                          {selectedVariant.size}
+                        {' '}· {nonBelt ? 'ابعاد' : 'سایز / مدل'}{' '}
+                        <strong className="font-mono text-[#E06518]" dir="auto">
+                          {selectedVariantLabel}
                         </strong>
                       </>
                     )}
@@ -977,15 +986,6 @@ export const ProductDetailPage: React.FC = () => {
                   <FileSpreadsheet className="w-4 h-4 text-[#E06518]" />
                   <span>{quoteBusy ? 'در حال ثبت درخواست…' : 'درخواست پیش‌فاکتور بدون ثبت‌نام'}</span>
                 </button>
-                <button
-                  type="button"
-                  data-testid="product-forza-consult"
-                  onClick={handleForzaProductConsult}
-                  className="w-full h-11 sm:h-10 rounded-xl border border-orange-200 bg-orange-50/60 hover:bg-orange-50 hover:border-[#E06518] px-4 text-xs font-bold text-[#9A4A17] flex items-center justify-center gap-2 transition-colors cursor-pointer"
-                >
-                  <Sparkles className="w-4 h-4 text-[#E06518]" />
-                  <span>مشاوره تخصصی این محصول با FORZA</span>
-                </button>
                 {quoteFeedback && <p role={quoteFeedbackError ? 'alert' : 'status'} className={`rounded-xl border p-3 text-[11px] leading-6 ${quoteFeedbackError ? 'border-red-200 bg-red-50 text-red-700' : 'border-emerald-200 bg-emerald-50 text-emerald-800'}`}>{quoteFeedback}</p>}
               </div>
 
@@ -1005,17 +1005,26 @@ export const ProductDetailPage: React.FC = () => {
             </div>
           </div>
 
-          {/* Column 2 (Left in RTL): Clean High-Speed SKU & Size Selector */}
-          <div className="min-w-0">
-            <ProductVariants
-              variants={visibleVariants}
-              selected={activeSkuCode}
-              onSelect={handleSelectVariant}
-              showPrices={showCommercial}
-              familyCode={product.code}
-              galleryImages={galleryImages}
-            />
-          </div>
+          {/* Column 2 (Left in RTL): Touch-first SKU / part model selector */}
+          {hasSkuSelector && (
+            <div className="min-w-0">
+              <ProductVariants
+                variants={visibleVariants}
+                selected={activeSkuCode}
+                onSelect={handleSelectVariant}
+                showPrices={showCommercial}
+                familyCode={product.code}
+                galleryImages={galleryImages}
+                showAccountingCode={!nonBelt}
+                heading={nonBelt ? 'انتخاب مدل و ابعاد' : 'انتخاب سایز و کد کالا'}
+                description={nonBelt
+                  ? 'مدل موردنظر را انتخاب کنید تا تصاویر و مشخصات همان قطعه نمایش داده شود.'
+                  : 'روی هر سایز بزنید تا تصویر، مشخصات و سفارش همان کد فعال شود.'}
+                codeColumnLabel={nonBelt ? 'کد ویترین' : 'کد حسابداری / ویترین'}
+                variantColumnLabel={nonBelt ? 'مدل / ابعاد' : 'سایز / پروفیل'}
+              />
+            </div>
+          )}
         </section>
 
         {/* Clean 2-Tab Technical Specs & Delivery Section (No bloated 4-photo or SKU-marking blocks) */}
@@ -1026,7 +1035,7 @@ export const ProductDetailPage: React.FC = () => {
           >
             {[
               { id: 'specs' as const, shortLabel: 'مشخصات فنی', label: 'مشخصات فنی کد و خانواده', icon: Layers },
-              { id: 'delivery' as const, shortLabel: 'برش و ارسال', label: 'شرایط تأمین، برش و ارسال', icon: PackageCheck },
+              { id: 'delivery' as const, shortLabel: nonBelt ? 'تأمین و ارسال' : 'برش و ارسال', label: nonBelt ? 'شرایط تأمین و ارسال قطعه' : 'شرایط تأمین، برش و ارسال', icon: PackageCheck },
             ].map((tab) => {
               const Icon = tab.icon;
               const isActive = activeTab === tab.id;
@@ -1052,23 +1061,25 @@ export const ProductDetailPage: React.FC = () => {
             })}
           </div>
 
-          <div className="p-4 sm:p-6">
+          <div id="product-detail-specs" className="p-4 sm:p-6">
             {activeTab === 'specs' && (
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 sm:gap-6">
                 {selectedVariant && (
                   <div className="space-y-3">
                     <h3 className="text-xs sm:text-sm font-black text-slate-900">
-                      مشخصات کد انتخاب‌شده ({toPersianDigits(selectedVariant.code)})
+                      {nonBelt ? 'مشخصات مدل انتخاب‌شده' : `مشخصات کد انتخاب‌شده (${toPersianDigits(selectedVariant.code)})`}
                     </h3>
                     <div className="overflow-hidden rounded-xl border border-slate-200/90">
                       <table className="w-full text-xs text-right">
                         <tbody className="divide-y divide-slate-100">
-                          <tr className="bg-white">
-                            <td className="py-2.5 px-3.5 sm:px-4 font-semibold text-slate-500 w-2/5">کد حسابداری</td>
-                            <td className="py-2.5 px-3.5 sm:px-4 font-mono font-bold text-[#E06518]" dir="ltr">
-                              {selectedVariant.accountingCode || (selectedVariant.code.startsWith('OWNER-') ? 'ثبت نشده' : selectedVariant.code)}
-                            </td>
-                          </tr>
+                          {!nonBelt && (
+                            <tr className="bg-white">
+                              <td className="py-2.5 px-3.5 sm:px-4 font-semibold text-slate-500 w-2/5">کد حسابداری</td>
+                              <td className="py-2.5 px-3.5 sm:px-4 font-mono font-bold text-[#E06518]" dir="ltr">
+                                {selectedVariant.accountingCode || (selectedVariant.code.startsWith('OWNER-') ? 'ثبت نشده' : selectedVariant.code)}
+                              </td>
+                            </tr>
+                          )}
                           {selectedVariant.vitrinCode && (
                             <tr className="bg-slate-50/50">
                               <td className="py-2.5 px-3.5 sm:px-4 font-semibold text-slate-500">کد ویترین</td>
@@ -1082,9 +1093,9 @@ export const ProductDetailPage: React.FC = () => {
                             <td className="py-2.5 px-3.5 sm:px-4 font-bold text-slate-900">{selectedVariant.name}</td>
                           </tr>
                           <tr className="bg-white">
-                            <td className="py-2.5 px-3.5 sm:px-4 font-semibold text-slate-500">سایز / پروفیل</td>
-                            <td className="py-2.5 px-3.5 sm:px-4 font-mono font-bold text-slate-900" dir="ltr">
-                              {selectedVariant.size || '—'}
+                            <td className="py-2.5 px-3.5 sm:px-4 font-semibold text-slate-500">{nonBelt ? 'مدل / ابعاد' : 'سایز / پروفیل'}</td>
+                            <td className="py-2.5 px-3.5 sm:px-4 font-mono font-bold text-slate-900" dir="auto">
+                              {selectedVariantLabel || selectedVariant.size || '—'}
                             </td>
                           </tr>
                           {activeBrand && (
@@ -1130,7 +1141,9 @@ export const ProductDetailPage: React.FC = () => {
                     </div>
                   ) : (
                     <div className="rounded-xl border border-slate-200/90 bg-slate-50/50 p-4 text-xs text-slate-600 leading-6">
-                      تمامی سایزهای این خانواده مطابق استاندارد صنعتی برند {activeBrand || 'معتبر'} عرضه می‌شوند. برای مشاوره انتخاب سایز یا معادل‌یابی دقیق با واحد فنی تماس بگیرید.
+                      {nonBelt
+                        ? 'مشخصات مشترک خانواده در کاتالوگ ثبت نشده است. برای بررسی ابعاد و سازگاری این قطعه، اطلاعات فنی تکمیلی لازم است.'
+                        : `تمامی سایزهای این خانواده مطابق استاندارد صنعتی برند ${activeBrand || 'معتبر'} عرضه می‌شوند. برای مشاوره انتخاب سایز یا معادل‌یابی دقیق با واحد فنی تماس بگیرید.`}
                     </div>
                   )}
 
@@ -1147,21 +1160,27 @@ export const ProductDetailPage: React.FC = () => {
             {activeTab === 'delivery' && (
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 sm:gap-4 text-xs">
                 <div className="rounded-xl border border-slate-200/80 bg-slate-50/60 p-4 space-y-1.5">
-                  <strong className="text-slate-900 block">ارسال فوری از انبار مرکزی یزد</strong>
+                  <strong className="text-slate-900 block">{nonBelt ? 'تأمین از انبار مرکزی یزد' : 'ارسال فوری از انبار مرکزی یزد'}</strong>
                   <p className="text-slate-600 leading-6">
-                    سفارش‌های تأییدشده تا ساعت ۱۶ در همان روز کاری از طریق باربری، تیپاکس یا پست پیشتاز ارسال می‌شوند.
+                    {nonBelt
+                      ? 'موجودی و زمان تحویل این قطعه پس از ثبت درخواست و بررسی انبار اعلام می‌شود.'
+                      : 'سفارش‌های تأییدشده تا ساعت ۱۶ در همان روز کاری از طریق باربری، تیپاکس یا پست پیشتاز ارسال می‌شوند.'}
                   </p>
                 </div>
                 <div className="rounded-xl border border-slate-200/80 bg-slate-50/60 p-4 space-y-1.5">
-                  <strong className="text-slate-900 block">برش و آپارات سفارشی تسمه</strong>
+                  <strong className="text-slate-900 block">{nonBelt ? 'بررسی ابعاد و ساختار قطعه' : 'برش و آپارات سفارشی تسمه'}</strong>
                   <p className="text-slate-600 leading-6">
-                    امکان برش تسمه در عرض دلخواه و اتصال حرارتی یا مکانیکی مطابق نقشه دستگاه وجود دارد.
+                    {nonBelt
+                      ? 'ابعاد، جنس و مدل انتخابی با اطلاعات ثبت‌شده در کاتالوگ و در صورت نیاز با نمونه یا نقشه بررسی می‌شود.'
+                      : 'امکان برش تسمه در عرض دلخواه و اتصال حرارتی یا مکانیکی مطابق نقشه دستگاه وجود دارد.'}
                   </p>
                 </div>
                 <div className="rounded-xl border border-slate-200/80 bg-slate-50/60 p-4 space-y-1.5">
                   <strong className="text-slate-900 block">تطبیق فنی و معادل‌یابی دقیق</strong>
                   <p className="text-slate-600 leading-6">
-                    کلیه کدهای فنی با تطبیق دقیق ابعاد، پروفیل، گام و برند کارخانه تأمین و ارسال می‌گردند.
+                    {nonBelt
+                      ? 'پیش از سفارش، سازگاری قطعه با شرایط کارکرد و ابعاد موردنیاز بررسی و نتیجه اعلام می‌شود.'
+                      : 'کلیه کدهای فنی با تطبیق دقیق ابعاد، پروفیل، گام و برند کارخانه تأمین و ارسال می‌گردند.'}
                   </p>
                 </div>
               </div>
@@ -1174,7 +1193,7 @@ export const ProductDetailPage: React.FC = () => {
           <section className="space-y-3.5 sm:space-y-4">
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-sm sm:text-base font-black text-slate-900">
-                سایر خانواده‌های مشابه
+                {nonBelt ? 'قطعات مرتبط' : 'سایر خانواده‌های مشابه'}
               </h2>
               {categorySlug && (
                 <Link
@@ -1235,7 +1254,7 @@ export const ProductDetailPage: React.FC = () => {
 
       {/* MOBILE STICKY THUMB-ZONE ACTION BAR (< lg only) */}
       <div
-        data-testid="belt-mobile-sticky-bar"
+        data-testid={nonBelt ? 'part-mobile-sticky-bar' : 'belt-mobile-sticky-bar'}
         className="lg:hidden fixed inset-x-0 z-30 border-t border-slate-200/90 bg-white/95 backdrop-blur-md shadow-[0_-4px_20px_rgba(15,23,42,0.06)] px-3.5 py-2.5 pb-2.5" style={{ bottom: 'calc(88px + env(safe-area-inset-bottom))' }}
       >
         <div className="mx-auto max-w-xl flex items-center justify-between gap-3">
@@ -1246,21 +1265,28 @@ export const ProductDetailPage: React.FC = () => {
           >
             <div className="flex items-center gap-1.5 text-xs font-black text-slate-900 truncate">
               <span className="font-mono text-[#E06518]" dir="ltr">
-                {selectedVariant?.size || activeSkuCode}
+                {nonBelt ? (selectedVariantLabel || displayTitle) : (selectedVariant?.size || activeSkuCode)}
               </span>
               <span aria-hidden="true" className="text-slate-300">
                 ·
               </span>
-              <span className="font-mono text-[11px] font-bold text-slate-600 tabular-nums" dir="ltr">
-                {activeSkuCode}
-              </span>
+              {!nonBelt && (
+                <span className="font-mono text-[11px] font-bold text-slate-600 tabular-nums" dir="ltr">
+                  {activeSkuCode}
+                </span>
+              )}
+              {nonBelt && selectedVariant?.vitrinCode && (
+                <span className="font-mono text-[11px] font-bold text-slate-600 tabular-nums" dir="ltr">
+                  ویترین {selectedVariant.vitrinCode}
+                </span>
+              )}
             </div>
             <div className="text-[11px] font-semibold text-slate-500 truncate mt-0.5 tabular-nums">
               {hasVisiblePrice
                 ? `${formatPrice(activeUnitPrice)} تومان`
                 : inCartQty > 0
                   ? `در سبد: ${toPersianDigits(inCartQty)} ${activeUnit}`
-                  : `تعداد: ${toPersianDigits(quantity)} ${activeUnit} · تغییر سایز`}
+                  : `تعداد: ${toPersianDigits(quantity)} ${activeUnit} · ${nonBelt ? 'تغییر مدل' : 'تغییر سایز'}`}
             </div>
           </button>
 
@@ -1303,6 +1329,49 @@ export const ProductDetailPage: React.FC = () => {
           </div>
         )}
       </Modal>
+      <ProductForzaNudge
+        productCode={activeSkuCode}
+        productName={displayTitle}
+        onConsult={handleForzaProductConsult}
+      />
+      {consultOpen && (
+        <Modal
+          isOpen
+          onClose={closeConsult}
+          title="مشاوره فنی FORZA"
+          size="lg"
+        >
+          <div className="space-y-4" dir="rtl">
+            <div className="flex gap-3 items-center">
+              <CognivoGeometricLogo size={48} />
+              <div className="min-w-0">
+                <strong className="text-sm font-black text-slate-900">{displayTitle}</strong>
+                <p className="text-xs text-slate-500 mt-1">گفتگو درباره مدل و مشخصات همین قطعه</p>
+              </div>
+            </div>
+            <div className="min-h-28 rounded-2xl bg-slate-50 border border-slate-100 p-4 text-sm leading-8 whitespace-pre-wrap" aria-live="polite">
+              {consultAnswer || (consultBusy ? 'در حال دریافت پاسخ…' : 'سلام، درباره ابعاد، کاربرد یا سازگاری این قطعه چه سؤالی دارید؟')}
+            </div>
+            <form onSubmit={event => { event.preventDefault(); void sendConsult(); }} className="space-y-3">
+              <textarea
+                value={consultQuestion}
+                onChange={event => setConsultQuestion(event.target.value)}
+                rows={3}
+                maxLength={1200}
+                className="w-full rounded-xl border border-slate-200 bg-white p-3 text-sm outline-none focus:border-[#E56B1E]"
+                placeholder="سؤال فنی خود را درباره همین قطعه بنویسید…"
+              />
+              <button
+                type="submit"
+                disabled={consultBusy || !consultQuestion.trim()}
+                className="w-full min-h-11 rounded-xl bg-[#E06518] text-white text-sm font-black disabled:opacity-50"
+              >
+                {consultBusy ? 'در حال ارسال…' : 'ارسال سؤال به FORZA'}
+              </button>
+            </form>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 };
