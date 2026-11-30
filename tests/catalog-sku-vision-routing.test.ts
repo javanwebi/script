@@ -201,6 +201,8 @@ test('FORZA preview contains only owner-confirmed SKU photos and excludes family
   assert.equal(accepted.find(row=>row.id==='e(417).png')?.bindings[0].code,'34724');
   const exact=rows.find(row=>row.id==='e(359).png')!;
   assert.equal(filterApprovedForzaVisionImages([{...exact,bindings:[{...exact.bindings[0],code:'42396'}]}]).length,0);
+  const shared=rows.find(row=>row.id==='e(164).png')!;
+  assert.equal(filterApprovedForzaVisionImages([{...shared,bindings:[...shared.bindings,{familyCode:'OTHER-FAMILY',code:'OTHER-SKU',verified:true}]}]).length,0);
 });
 
 test('three pillow-block photos map one-to-one to SKU codes and never fan out across dimensions', async () => {
