@@ -89,6 +89,7 @@ test('OCR can corroborate an already matched SKU but cannot create a sibling or 
  const sameSku=localModelSuggestions([exact],[p],[{text:'gear-0',confidence:96}]);
  assert.deepEqual(sameSku.map(item=>item.code),['gear-0','gear-1','gear-2']);
  assert.ok(sameSku[0].reason.includes('کد خوانده‌شده'));
+  assert.ok(sameSku.slice(1).every(item=>item.matchBasis==='family'&&!item.reason.includes('کد خوانده‌شده')));
  assert.ok(sameSku.slice(1).every(item=>item.matchBasis==='family'&&!item.reason.includes('کد خوانده‌شده')));
  const siblingOnly=localModelSuggestions([exact],[p],[{text:'gear-2',confidence:96}]);
  assert.deepEqual(siblingOnly.map(item=>item.code),['gear-0','gear-1','gear-2']);
