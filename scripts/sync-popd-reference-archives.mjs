@@ -355,22 +355,6 @@ export function applyPillowBlockFamilyOverride(engineered, e869, override) {
       noteFa: 'طبق تأیید مالک در 2026-11-30، تصویر مرجع خانواده کفی کامل یاتاقان در ابعاد مختلف است؛ این تصویر به‌تنهایی سایز SKU را اثبات نمی‌کند.',
       googleRef: 'Owner-confirmed shared family image for pillow-block base plate',
     });
-    const metadata = (e869.images || []).find(item =>
-      String(item.url || '') === String(image.url) ||
-      String(item.fileName || '') === String(image.fileName)
-    );
-    if (!metadata) throw new Error('POPD_PILLOW_OVERRIDE_E869_IMAGE_METADATA_NOT_FOUND_' + image.fileName);
-    Object.assign(metadata, {
-      title: 'کفی کامل یاتاقان — تصویر مرجع خانواده در ابعاد مختلف',
-      titleFa: 'کفی کامل یاتاقان',
-      titleEn: 'Pillow block base plate — shared family reference',
-      partClass: 'pillow_block_base_plate',
-      familyCode: targetFamilyCode,
-      familyName: String(override.newFamilyName),
-      targetKind: 'family',
-      identityVerified: true,
-      noteFa: 'تصویر مرجع مشترک خانواده؛ ابعاد دقیق از کد SKU و مشخصات مهندسی تعیین می‌شود.',
-    });
   }
 
   clearE869Assignment(wrongImageAssignment, 'wrong-visual-product-type');
