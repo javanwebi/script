@@ -63,6 +63,11 @@ type ReferenceDirectSku = {
   vitrinCode: string | null;
   active: boolean;
 };
+export type ReferenceVisionImageManifestEntry = {
+  fileName: string;
+  label: string;
+  targetKind: 'variant' | 'family' | 'unassigned';
+};
 type NavigationGroup = {
   id: string;
   title: string;
@@ -86,6 +91,7 @@ type Snapshot = {
   sourceSha256: string | null;
   e869SourceSha256: string | null;
   linkedE869ImageCount: number;
+  e869ImageManifest: ReferenceVisionImageManifestEntry[];
   importedAt: string | null;
   generatedAt: string | null;
   familyCount: number;
@@ -210,6 +216,7 @@ async function loadSnapshot(): Promise<Snapshot> {
   const e869ImageBySku = new Map<string, string>();
   const e869FamilyImageByUrl = new Map<string, string>();
   const e869ImageUrls = new Set<string>();
+  const e869ImageManifest: ReferenceVisionImageManifestEntry[] = [];
   let unassignedE869ImageCount = 0;
   for (const assignment of e869Assignments) {
     const targetKind = String(assignment?.targetKind || '');
@@ -218,6 +225,10 @@ async function loadSnapshot(): Promise<Snapshot> {
     const imageUrl = String(assignment?.url || '').trim();
     const imageNumberMatch = imageUrl.match(/^\/storage\/products\/catalog\/e\((\d+)\)\.png$/i);
     const imageNumber = imageNumberMatch ? Number(imageNumberMatch[1]) : 0;
+    const fileName = imageNumber ? `e(${imageNumber}).png` : '';
+    if (assignment?.fileName && String(assignment.fileName) !== fileName) {
+      throw new Error('The POPD e869 image filename does not match its canonical URL: ' + String(assignment.fileName));
+    }
     const isFamily = targetKind === 'family';
     const isUnassigned = targetKind === 'unassigned';
     if (
@@ -240,6 +251,11 @@ async function loadSnapshot(): Promise<Snapshot> {
       throw new Error('The POPD e869 image mapping contains a duplicate owner or image URL: ' + (skuCode || familyCode || imageUrl));
     }
     e869ImageUrls.add(imageUrlKey);
+    e869ImageManifest.push({
+      fileName,
+      label: String(assignment?.titleFa || assignment?.skuName || assignment?.familyName || fileName).trim().slice(0, 180) || fileName,
+      targetKind: targetKind as ReferenceVisionImageManifestEntry['targetKind'],
+    });
     if (isFamily) {
       e869FamilyImageByUrl.set(imageUrlKey, familyCode);
     } else if (isUnassigned) {
@@ -249,6 +265,12 @@ async function loadSnapshot(): Promise<Snapshot> {
     }
   }
   const linkedE869Images = e869ImageBySku.size + e869FamilyImageByUrl.size;
+  const manifestIds = new Set(e869ImageManifest.map(row => row.fileName));
+  if (e869ImageManifest.length !== 869 || manifestIds.size !== 869 ||
+      Array.from({length: 869}, (_, index) => `e(${index + 1}).png`).some(name => !manifestIds.has(name))) {
+    throw new Error('The POPD e869 image manifest must contain every unique image from e(1).png to e(869).png');
+  }
+  e869ImageManifest.sort((a, b) => Number(a.fileName.match(/\\d+/)?.[0] || 0) - Number(b.fileName.match(/\\d+/)?.[0] || 0));
   if (
     Number(e869Payload?.totalImages) !== 869 ||
     Number(e869Payload?.linkedImages) !== linkedE869Images ||
@@ -728,6 +750,7 @@ async function loadSnapshot(): Promise<Snapshot> {
     sourceSha256: archive.sha256 ? String(archive.sha256) : null,
     e869SourceSha256: e869Archive.sha256 ? String(e869Archive.sha256) : null,
     linkedE869ImageCount: activeVerifiedVariantImageUrls.size,
+    e869ImageManifest,
     importedAt: archive.imported_at ? new Date(archive.imported_at).toISOString() : null,
     generatedAt: payload.generatedAt ? String(payload.generatedAt) : null,
     familyCount: products.length,
@@ -1011,6 +1034,11 @@ async function withSnapshot(
 /** Reuse the same canonical product and exact SKU-image projection as the storefront. */
 export async function readReferenceVisionProducts(): Promise<Product[]> {
   return (await getSnapshot()).products;
+}
+
+/** Full 869-photo source manifest. Its SKU heuristics are not trusted as Vision bindings. */
+export async function readReferenceVisionImageManifest(): Promise<ReferenceVisionImageManifestEntry[]> {
+  return (await getSnapshot()).e869ImageManifest;
 }
 
 export function registerCatalogReferenceApi(app: Express): void {
