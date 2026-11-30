@@ -87,7 +87,7 @@ export function searchForzaRealtimeCatalog(
         description: variant.description ? String(variant.description).slice(0,500) : undefined,
         technicalSpecs: safeSpecs(variant.technicalSpecs),
         images: Array.isArray(variant.images) ? variant.images.slice(0,2) : [],
-        link: '/direct-product/' + encodeURIComponent(variant.code),
+        link: '/product/' + encodeURIComponent(variant.code),
       }));
 
     return {
