@@ -157,7 +157,14 @@ export function localVisionResult(hits:LocalVisualHit[],products:Product[],cover
    bindings:[{familyCode:family.code,...(code?{code}:{}),verified:!!code&&row.bindings[0].verified===true}]
   };
  }).filter((item):item is NonNullable<typeof item>=>item!==null);
- const modelSuggestions=localModelSuggestions(eligible,products,query?.markings||[],minSimilarity,48);
+ const confidentModelSuggestions=localModelSuggestions(eligible,products,query?.markings||[],minSimilarity,48);
+ // If no reference clears the match threshold, show only the closest approved
+ // family/SKU options, explicitly marked as exploratory rather than confirmed.
+ const alternatives=includeNearest&&!confidentModelSuggestions.length
+  ? nearestLocalSuggestions(ownedHits,products)
+  : [];
+ const isExploring=!confidentModelSuggestions.length&&alternatives.length>0;
+ const modelSuggestions=confidentModelSuggestions.length?confidentModelSuggestions:alternatives;
  const seen=new Set<string>();
  const similarCandidates:NonNullable<AiPartAnalysisResult['similarCandidates']>=photoMatches.flatMap(photo=>{
   const binding=photo.bindings[0];
@@ -183,17 +190,15 @@ export function localVisionResult(hits:LocalVisualHit[],products:Product[],cover
  const ambiguous=scores.length>1&&scores[0]-scores[1]<0.025;
  const familyMatchCount=photoMatches.filter(photo=>!photo.bindings[0]?.code).length;
  const scopeNote='از میان ۸۶۹ تصویر آرشیو، فقط ۱۹ تصویر مهندسی‌شده وارد شناسایی مشتری می‌شوند: ۱۴ عکس اختصاصی SKU و ۵ عکس مرجع خانواده، متعلق به ۱۴ خانواده و ۲۶ SKU. تصاویر دیگر فقط برای جست‌وجوی عمومی آرشیو هستند و نتیجه محصول تولید نمی‌کنند.';
- const description=modelSuggestions.length
+ const description=confidentModelSuggestions.length
   ? familyMatchCount
     ? 'تصویر با مرجع خانواده تطبیق دارد؛ تمام SKUهای فعال همان خانواده با کد و ابعاد جداگانه نمایش داده شده‌اند. تطبیق خانواده به‌تنهایی ابعاد هر SKU را تأیید نمی‌کند.'
     : 'تصویر اختصاصی SKU با عکس شما شباهت دارد؛ تمام مدل‌های فعال همان خانواده نیز برای انتخاب ابعاد نمایش داده شده‌اند.'
-  : 'در میان ۱۹ تصویر مهندسی‌شده تطبیق قابل اتکایی پیدا نشد. تصویر برش‌خورده و نمای کامل بررسی شدند؛ لطفاً عکس واضح‌تر یا زاویه دیگری ارسال کنید.';
+  : isExploring
+    ? 'تطبیق قابل اتکا پیدا نشد؛ نزدیک‌ترین گزینه‌ها از میان ۱۹ تصویر مهندسی‌شده برای بررسی نمایش داده شده‌اند. این گزینه‌ها تأیید هویت قطعه نیستند؛ کد و ابعاد را بررسی کنید.'
+    : 'در میان ۱۹ تصویر مهندسی‌شده گزینهٔ قابل اتکایی پیدا نشد. تصویر برش‌خورده و نمای کامل بررسی شدند؛ لطفاً عکس واضح‌تر یا زاویه دیگری ارسال کنید.';
  const verifiedPool=new Set(eligible.map(hit=>hit.row.id)).size;
- const acceptedKeys=new Set(modelSuggestions.map(item=>item.code||''));
- const alternatives=includeNearest
-  ? nearestLocalSuggestions(ownedHits,products).filter(item=>!acceptedKeys.has(item.code||'')).slice(0,8)
-  : [];
- const nearest=alternatives.length?alternatives:undefined;
+ const nearest=isExploring?alternatives:undefined;
  return {
   success:true,isAiGenerated:true,stage:'quick',model:query?.model||LOCAL_VISION_MODEL,observationOnly:false,
   nearestCatalogSuggestions:nearest,
@@ -203,8 +208,8 @@ export function localVisionResult(hits:LocalVisualHit[],products:Product[],cover
    detectedProfile:'مدل و ابعاد از تصویر به‌تنهایی تأیید نشده است',
    visualAnalysis:description,confidence:0,exactVisualMatch:false,
    catalogAvailability:{
-    status:modelSuggestions.length?'similar_in_catalog':'custom_order_available',
-    statusFarsiTitle:modelSuggestions.length?'مدل‌های خانواده در کاتالوگ پیدا شد':'تطبیق قابل اتکا پیدا نشد',
+    status:confidentModelSuggestions.length||isExploring?'similar_in_catalog':'custom_order_available',
+    statusFarsiTitle:confidentModelSuggestions.length?'مدل‌های خانواده در کاتالوگ پیدا شد':isExploring?'نزدیک‌ترین گزینه‌ها برای بررسی':'تطبیق قابل اتکا پیدا نشد',
     statusFarsiMessage:description+' '+scopeNote
    }
   },
@@ -212,7 +217,7 @@ export function localVisionResult(hits:LocalVisualHit[],products:Product[],cover
   retrieval:{mode:'local-embedding',...coverage,verifiedPool},
   scanCoverage:{total:coverage.total,compared:coverage.indexed,failed:coverage.total-coverage.indexed,complete:coverage.ready,providerAvailable:true,failedImageIds:[]},
   technicalAdvice:'تمام SKUهای خانواده با کد و ابعاد مستقل نمایش داده می‌شوند؛ تصویر مرجع خانواده، سازگاری یا ابعاد هر SKU را به‌تنهایی تأیید نمی‌کند.',
-  catalogSearchWarning:[ambiguous?'چند خانواده امتیاز نزدیک دارند؛ کد و ابعاد SKU را کنترل کنید.':'',query?.ocrAvailable?'نوشته‌ها به‌صورت محلی خوانده شده‌اند و ممکن است خطا داشته باشند.':'خواندن نوشته در این درخواست کامل نشد.','امتیاز شباهت، درصد اطمینان یا تأیید سازگاری فنی نیست.',scopeNote].filter(Boolean).join(' '),
+  catalogSearchWarning:[ambiguous?'چند خانواده امتیاز نزدیک دارند؛ کد و ابعاد SKU را کنترل کنید.':'',isExploring?'هیچ گزینه‌ای از آستانهٔ تطبیق قابل اتکا عبور نکرد؛ نتایج فقط نزدیک‌ترین گزینه‌ها برای بررسی هستند.':'',query?.ocrAvailable?'نوشته‌ها به‌صورت محلی خوانده شده‌اند و ممکن است خطا داشته باشند.':'خواندن نوشته در این درخواست کامل نشد.','امتیاز شباهت، درصد اطمینان یا تأیید سازگاری فنی نیست.',scopeNote].filter(Boolean).join(' '),
   customerImageUrl
  };
 }
