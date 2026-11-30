@@ -4534,13 +4534,19 @@ ${prompt || 'شناسایی و مشخصات کامل قطعه صنعتی'}
   const visionCatalog=await currentVisionCatalog();
   const visionProducts=visionCatalog.products;
   const corpus=visionCatalog.images;
+  // Keep all 869 vectors warm for readiness, but compare customer photos only
+  // with the 14 exact SKU-owned images. Family reference artwork is display-only.
+  const approvedCandidates=approvedVisionCandidateIds(visionProducts,corpus);
+  const recognitionCorpus=corpus.filter(row=>approvedCandidates.skuIds.has(row.id));
+  if(recognitionCorpus.length!==APPROVED_FORZA_VISION_SKU_IMAGES.length)
+    throw new Error('FORZA customer recognition corpus is not the exact SKU-photo allowlist');
   await catalogVisualIndex.load();
-  let comparisonCorpus=corpus;
+  let comparisonCorpus=recognitionCorpus;
   let retrievalMode='exhaustive';
   try{
-    const retrieved=await retrievePartPhotos(observationKey,uploaded.buffer,corpus,publishImage);
+    const retrieved=await retrievePartPhotos(observationKey,uploaded.buffer,recognitionCorpus,publishImage);
     if(retrieved){comparisonCorpus=retrieved;retrievalMode='indexed';}
-  }catch{ /* A failed retrieval cannot silently remove catalogue images. */ }
+  }catch{ /* A failed retrieval cannot silently remove approved SKU photos. */ }
   // Run the site's technical search over real inventory, using the AI observation as query data.
   const queryClassification=classifyQuery(raw,prompt);
   const queryWeights=weightedRecognitionTokens(raw,prompt);
@@ -4550,9 +4556,9 @@ ${prompt || 'شناسایی و مشخصات کامل قطعه صنعتی'}
   const technicalByCode=new Map(technicalRanking.map(hit=>[hit.item.code,hit.technical]));
   const technicalFamilies=new Set(technicalRanking.slice(0,20).map(hit=>hit.item.familyCode));
   const context=catalogRecognitionContext(visionProducts,raw);
-  if(retrievalMode==='indexed')comparisonCorpus=[...new Map([...comparisonCorpus,...context.supplement(corpus),...corpus.filter(row=>row.bindings.some(binding=>technicalFamilies.has(binding.familyCode))).slice(0,24)].map(row=>[row.id,row])).values()];
+  if(retrievalMode==='indexed')comparisonCorpus=[...new Map([...comparisonCorpus,...context.supplement(recognitionCorpus),...recognitionCorpus.filter(row=>row.bindings.some(binding=>technicalFamilies.has(binding.familyCode))).slice(0,24)].map(row=>[row.id,row])).values()];
   warmCatalogVisualIndex(corpus,publishImage);
-  let imageScan:Awaited<ReturnType<typeof scanEveryCatalogImage>>={matches:[],coverage:{total:corpus.length,compared:0,failed:0,complete:false,providerAvailable:false,failedImageIds:[]}};
+  let imageScan:Awaited<ReturnType<typeof scanEveryCatalogImage>>={matches:[],coverage:{total:recognitionCorpus.length,compared:0,failed:0,complete:false,providerAvailable:false,failedImageIds:[]}};
   if(aiAvailable){
     const direct=apiKey ? new GoogleGenAI({apiKey}) : null;
     imageScan=await scanEveryCatalogImage({query:uploaded.buffer,images:comparisonCorpus,
