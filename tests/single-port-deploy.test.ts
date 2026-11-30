@@ -539,3 +539,11 @@ test("the production canary verifies the POPD reference archive and every approv
   const syntax = spawnSync("node", ["--check", "ops/verify-single-port-canary.mjs"], { encoding: "utf8" });
   assert.equal(syntax.status, 0, syntax.stderr || syntax.stdout);
 });
+
+test("public API latency smoke respects the site-access lock without exposing the full catalogue", () => {
+  const smoke = file("scripts/performance/live-api-smoke.mjs");
+  assert.ok(smoke.includes("'/api/site-access/status'"));
+  assert.match(smoke, /siteAccess\?\.enabled === true && siteAccess\.authorized === false/);
+  assert.match(smoke, /SITE_ACCESS_REQUIRED/);
+  assert.match(smoke, /public full catalogue unexpectedly bypassed the active site-access gate/);
+});

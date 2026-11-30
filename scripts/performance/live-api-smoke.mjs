@@ -3,8 +3,9 @@ const limitMs = Number(process.env.API_LATENCY_TARGET_MS || 2000);
 const catalogLimitMs = Number(process.env.CATALOG_LATENCY_TARGET_MS || 6000);
 const expectedFamilyCount = Number(process.env.EXPECTED_CATALOG_FAMILIES || 1391);
 const expectedSkuCount = Number(process.env.EXPECTED_CATALOG_SKUS || 10438);
-const paths = ['/api/health', '/api/portal', '/api/runtime?includeProducts=0', '/api/runtime'];
+const paths = ['/api/health', '/api/portal', '/api/site-access/status', '/api/runtime?includeProducts=0', '/api/runtime'];
 const samples = [];
+let siteAccess = null;
 for (const path of paths) {
   for (const round of [1, 2]) {
     const started = performance.now();
@@ -17,7 +18,34 @@ for (const path of paths) {
         headers: { Accept: 'application/json', 'User-Agent': 'SanatPish-Latency-Smoke/1.0' },
       });
       status = response.status;
-      if (path.startsWith('/api/runtime') && response.ok) {
+      if (path === '/api/site-access/status' && response.ok) {
+        const payload = await response.json();
+        if (payload?.success !== true || typeof payload.enabled !== 'boolean'
+          || typeof payload.authorized !== 'boolean' || typeof payload.passwordConfigured !== 'boolean') {
+          error = 'site access status payload is invalid';
+        } else {
+          siteAccess = payload;
+          audit = 'site access: ' + (payload.enabled
+            ? (payload.authorized ? 'enabled/authorized' : 'enabled/locked')
+            : 'disabled') + '; password configured=' + payload.passwordConfigured;
+        }
+      } else if (path === '/api/runtime' && siteAccess?.enabled === true && siteAccess.authorized === false) {
+        // A locked public site must not expose the full product/SKU catalogue.
+        // The private deployment canary separately validates the complete catalogue.
+        if (status === 423) {
+          const payload = await response.json().catch(() => null);
+          if (payload?.success === true && payload?.code === 'SITE_ACCESS_REQUIRED') {
+            audit = 'full catalogue: correctly protected by active site-access gate';
+          } else {
+            error = 'full catalogue returned 423 without the expected site-access response';
+          }
+        } else {
+          await response.arrayBuffer();
+          error = response.ok
+            ? 'public full catalogue unexpectedly bypassed the active site-access gate'
+            : 'expected HTTP 423 from active site-access gate, received HTTP ' + status;
+        }
+      } else if (path.startsWith('/api/runtime') && response.ok) {
         const payload = await response.json();
         const categories = payload?.values?.atlas_admin_categories_v1;
         if (path.includes('includeProducts=0')) {
@@ -40,8 +68,8 @@ for (const path of paths) {
         }
       } else {
         await response.arrayBuffer();
+        if (!response.ok) error = 'HTTP ' + status;
       }
-      if (!response.ok) error = 'HTTP ' + status;
     } catch (cause) {
       error = cause instanceof Error ? cause.message : String(cause);
     }
@@ -60,8 +88,9 @@ const markdown = [
   '| --- | ---: | ---: | ---: | ---: | --- |',
   ...samples.map(x => '| ' + x.path + ' | ' + x.round + ' | ' + x.status + ' | ' + x.ms + ' | ' + x.limitMs + ' | ' + (x.error || (x.ms > x.limitMs ? 'SLOW' : 'OK')) + ' |'),
   '',
-  'Targets: ' + limitMs + 'ms for lean/auth endpoints and ' + catalogLimitMs + 'ms for the full catalogue response. ' +
-  'Catalog baseline: ' + expectedFamilyCount + ' families/' + expectedSkuCount + ' SKUs. Sample size: two requests per endpoint.',
+  'Targets: ' + limitMs + 'ms for health, portal, site-access status and lean runtime; ' + catalogLimitMs + 'ms for the full catalogue response. ' +
+  'When site access is enabled and this runner is unauthorized, HTTP 423 SITE_ACCESS_REQUIRED is expected and the private deployment canary validates the full catalogue. ' +
+  'Catalog baseline when public: ' + expectedFamilyCount + ' families/' + expectedSkuCount + ' SKUs. Sample size: two requests per endpoint.',
   '',
 ].join('\n');
 if (process.env.GITHUB_STEP_SUMMARY) {
