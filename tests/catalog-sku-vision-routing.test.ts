@@ -69,8 +69,9 @@ test('vision family and SKU navigation preserves the scan and uses a single cano
   assert.ok(visionModal.includes('Boolean(item.code || item.familyCode)'));
   assert.ok(visionModal.includes('includeNearest: false'));
   assert.match(source('server.ts'), /localVisionResult\\(strictHits,products,coverage,'',threshold,query,true\\)/);
-  assert.match(source('server.ts'), /approvedCatalog\\.images\\.filter\\(image=>approvedCandidates\\.skuIds\\.has\\(image\\.id\\)\\)/);
-  assert.match(source('server.ts'), /localVisionResult\\(strictHits,products,coverage,'',threshold,query,true\\)/);
+  assert.match(source('server.ts'), /recognitionCorpus=corpus\\.filter\\(row=>approvedCandidates\\.skuIds\\.has\\(row\\.id\\)\\)/);
+  assert.match(source('server.ts'), /retrievePartPhotos\\(observationKey,uploaded\\.buffer,recognitionCorpus,publishImage\\)/);
+  assert.match(source('server.ts'), /scanEveryCatalogImage\\(\\{query:uploaded\\.buffer,images:comparisonCorpus/);
   assert.match(source('server.ts'), /approvedCatalog\\.images\\.filter\\(image=>approvedCandidates\\.skuIds\\.has\\(image\\.id\\)\\)/);
   assert.match(source('server.ts'), /FORZA read-only agent requires exact SKU-owned photos only/);
 });
