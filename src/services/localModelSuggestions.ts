@@ -65,7 +65,7 @@ export function localModelSuggestions(hits:Hit[],products:Product[],markings:{te
    upsert({
     code:variant.code,name:variant.name||family.name,familyCode:family.code,familyName:family.name,
     model:variant.model,size:variant.size,brand:variant.brand||family.brand,...(image?{image}:{}),imageScope,matchBasis,
-    ...(exact&&hit.visualScore!==undefined?{visualScore:Math.round(Math.max(0,Math.min(1,hit.visualScore))*100)}:{}),
+    ...(exact?{visualScore:Math.round(Math.max(0,Math.min(1,visualRank))*100)}:{}),
     specs:(variant.technicalSpecs||[]).slice(0,6),reason,
    },visualRank,tieScore,exact?3:matchedSkuCode?2:1);
   }
