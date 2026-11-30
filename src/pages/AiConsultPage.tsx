@@ -696,12 +696,15 @@ export const AiConsultPage: React.FC<{ identificationOnly?: boolean }> = ({ iden
 
       if (activeImageEventId) {
         void completeCustomerImageIdentification(activeImageEventId, {
-          status: (result.matchedProducts?.length || result.similarCandidates?.length) ? 'completed' : 'unmatched',
+          status: (result.matchedProducts?.length || result.similarCandidates?.length || result.modelSuggestions?.length) ? 'completed' : 'unmatched',
           detectedPartType: result.summary?.detectedPartType,
           summary: result.summary?.whatYouSee || result.summary?.visualAnalysis,
           technicalAdvice: result.technicalAdvice,
           matchedProductCodes: (result.matchedProducts || []).map(item => item.code),
-          similarProductCodes: (result.similarCandidates || []).map(item => item.code),
+          similarProductCodes: [...new Set([
+            ...(result.similarCandidates || []).map(item => item.code),
+            ...(result.modelSuggestions || []).filter(item => item.code && item.matchBasis !== 'explore').map(item => item.code!),
+          ])],
           confidence: result.summary?.confidence,
         }).catch((error: unknown) => console.warn('[Customer image history] result sync unavailable', error));
       }
