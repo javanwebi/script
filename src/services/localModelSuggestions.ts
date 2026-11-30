@@ -7,9 +7,13 @@ type Hit={row:CatalogImageRecord;score:number;visualScore?:number;eligible?:bool
 type Ranked={item:CatalogModelSuggestion;score:number;tieScore:number};
 const codeKey=(code:string)=>code.toUpperCase().replace(/[^A-Z0-9]/g,'');
 const usable=(value:string|undefined)=>value && !/^(blob:|data:)/i.test(value)?getProductImageUrl(value):'';
-const ownImage=(family:Product,variant:ProductVariant)=>
- (family.galleryImages || []).filter(image=>image.scope==='variant'&&image.variantCode===variant.code).map(image=>usable(image.url)).find(Boolean) ||
- (variant.images || []).map(usable).find(Boolean) || '';
+const ownImages=(family:Product,variant:ProductVariant)=>
+ [...(family.galleryImages || []).filter(image=>image.scope==='variant'&&image.variantCode===variant.code).map(image=>usable(image.url)),
+  ...(variant.images || []).map(usable)].filter((url,index,all)=>!!url&&all.indexOf(url)===index);
+export function isSkuOwnedPhoto(family:Product,variant:ProductVariant,photoUrl:string):boolean {
+ const candidate=usable(photoUrl);
+ return !!candidate&&ownImages(family,variant).includes(candidate);
+}
 
 /**
  * Product identity is SKU-scoped: a visual hit is accepted only when its
@@ -32,8 +36,10 @@ export function localModelSuggestions(hits:Hit[],products:Product[],markings:{te
   const owner=variants.get(binding.familyCode+':'+binding.code);
   if(!owner)continue;
   const {family,variant}=owner;
-  const image=usable(hit.row.url)||ownImage(family,variant);
-  if(!image)continue;
+  const image=usable(hit.row.url);
+  // The row URL itself must be listed on this exact SKU; a stale/incorrect
+  // archive binding cannot borrow a sibling's registered image.
+  if(!image||!ownImages(family,variant).includes(image))continue;
   const item:CatalogModelSuggestion={
    code:variant.code,name:variant.name||family.name,familyCode:family.code,familyName:family.name,
    model:variant.model,size:variant.size,brand:variant.brand||family.brand,image,imageScope:'variant',
