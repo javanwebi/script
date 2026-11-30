@@ -6,6 +6,7 @@ import { loadVisionRecentSearches, recordVisionRecentSearch, type VisionRecentSe
 import {apiUrl} from '../../config/apiConfig';
 import {ImageRegionReview, type MobileSheetLevel, type RegionPreparationState, type VisionWorkspaceResult} from './ImageRegionReview';
 import type {ImageRegion} from '../../utils/imageRegion';
+import { segmentImageWithClientAi } from '../../utils/clientAiSegmentation';
 import { buildVisionConsultationPrompt } from '../../utils/visionConsultationPrompt';
 import {measurementError} from '../../utils/partMeasurements';
 import { memberPath } from "../storefront/MemberAccess";
@@ -504,11 +505,48 @@ export const AiVisualPartSearchModal: React.FC<Props> = ({
     setFullImageSelected(false);
 
     try {
-      // The server compares automatic object proposals against the real catalog
-      // and returns the crop with the strongest catalog-backed visual evidence.
-      // Browser saliency masks are not authoritative object detectors and can
-      // mistake the background for the part, so they are not used as the crop.
-      const detection = await aiVisualSearchService.detectImageRegions(imageUrl);
+      // The catalog vision model gets first pass. If it cannot confidently isolate
+      // the part, the browser segmentation model proposes a few candidate boxes;
+      // the server then embeds those real crops (including a rotated view) and
+      // validates them against active catalogue images before choosing an auto-crop.
+      let detection = await aiVisualSearchService.detectImageRegions(imageUrl);
+      if (sequence !== regionDetectionSequenceRef.current) return;
+
+      if (!detection.queryRegion) {
+        const segmentation = await segmentImageWithClientAi(imageUrl);
+        if (sequence !== regionDetectionSequenceRef.current) return;
+        const segmentationRegions = (segmentation?.regions || [])
+          .filter(region => [region.x, region.y, region.width, region.height].every(Number.isFinite))
+          .filter((region, index, all) => all.findIndex(candidate => sameImageRegion(candidate, region)) === index)
+          .slice(0, 3);
+        if (segmentationRegions.length) {
+          try {
+            const catalogValidated = await aiVisualSearchService.detectImageRegions(imageUrl, segmentationRegions);
+            if (sequence !== regionDetectionSequenceRef.current) return;
+            detection = {
+              ...catalogValidated,
+              queryRegions: [
+                ...catalogValidated.queryRegions,
+                ...segmentationRegions.filter(candidate =>
+                  !catalogValidated.queryRegions.some(existing => sameImageRegion(existing, candidate)),
+                ),
+              ].slice(0, 4),
+            };
+          } catch {
+            // Manual candidate selection remains possible. The analyze endpoint
+            // will still crop the chosen rectangle from the original upload.
+            detection = {
+              ...detection,
+              queryRegions: [
+                ...detection.queryRegions,
+                ...segmentationRegions.filter(candidate =>
+                  !detection.queryRegions.some(existing => sameImageRegion(existing, candidate)),
+                ),
+              ].slice(0, 4),
+            };
+          }
+        }
+      }
       if (sequence !== regionDetectionSequenceRef.current) return;
 
       const primaryRegion = detection.queryRegion;
@@ -524,8 +562,10 @@ export const AiVisualPartSearchModal: React.FC<Props> = ({
       setRegionDetectionState('ready');
       setLocalRegionEnabled(true);
       setRegionDetectionMessage(primaryRegion
-        ? 'قطعه با مقایسه خودکار برش‌های تصویر و کاتالوگ پیدا شد؛ همان برش برای جست‌وجو استفاده می‌شود.'
-        : 'تصویر کامل برای تطبیق با کاتالوگ بررسی می‌شود تا هیچ قطعه‌ای با برش اشتباه حذف نشود.');
+        ? 'قطعه با مقایسه برش واقعی و نمای چرخیده تصویر با تصاویر مرجع کاتالوگ پیدا شد؛ همان برش برای جست‌وجو استفاده می‌شود.'
+        : orderedRegions.length
+          ? 'چند ناحیه از خود قطعه پیشنهاد شده است؛ برش مناسب را انتخاب کنید تا همان قسمت با تصاویر مرجع از زوایای مختلف تطبیق داده شود.'
+          : 'تصویر کامل برای تطبیق با کاتالوگ بررسی می‌شود تا هیچ قطعه‌ای با برش اشتباه حذف نشود.');
     } catch (error: any) {
       if (sequence !== regionDetectionSequenceRef.current) return;
       setRegionDetectionId(null);
