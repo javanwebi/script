@@ -36,12 +36,11 @@ test('family and SKU searches resolve to different canonical product routes', ()
   assert.match(header, /\/direct-product\//);
 });
 
-test('a variant-code URL opens a single non-belt SKU page while its family URL lists all SKUs', () => {
-  assert.match(productPage, /pathMatchedVariant = visibleVariants\.find/);
-  assert.match(productPage, /singleSkuMode=\{Boolean\(pathMatchedVariant\)\}/);
-  assert.match(nonBeltGrid, /data-testid="nonbelt-sku-detail"/);
-  assert.match(nonBeltGrid, /بازگشت به خانواده/);
-  assert.match(nonBeltGrid, /تصویر اختصاصی برای این SKU ثبت نشده است/);
+test('non-belt parts use a shared detail with model selection only when multiple variants exist', () => {
+  assert.match(productPage, /data-testid="nonbelt-modern-detail"/);
+  assert.ok(productPage.includes('visibleVariants.length>1'));
+  assert.ok(productPage.includes('id="part-model-select"'));
+  assert.ok(productPage.includes('const nonBelt = isNonBeltFamilyProduct'));
 });
 
 test('vision family and SKU navigation preserves the scan and uses a single canonical product route', () => {
@@ -75,14 +74,12 @@ test('the image review opens at half height and keeps full-image fallback out of
   assert.match(cropStyles, /\.forza-auto-crop__proof\s*\{\s*order:\s*1/);
 });
 
-test('accounting and vitrin codes are displayed only for the selected SKU', () => {
-  assert.match(productPage, /selectedVariant\.accountingCode \|\| \(selectedVariant\.code\.startsWith\('OWNER-'\) \? 'ثبت نشده' : selectedVariant\.code\)/);
-  assert.match(productPage, /selectedVariant\.vitrinCode/);
-  assert.match(productPage, /کد حسابداری/);
-  assert.match(productPage, /کد ویترین/);
-  assert.match(nonBeltGrid, /variant\.accountingCode \|\| variant\.code/);
-  assert.match(nonBeltGrid, /variant\.vitrinCode/);
-  assert.match(nonBeltDisplay, /variant\.vitrinCodeAliases/);
+test('modern parts keep accounting identity in quote data but render optional vitrin codes', () => {
+  const section=productPage.slice(productPage.indexOf('if (nonBelt) {\n    const publicCode'),productPage.indexOf('data-testid="popd-product-detail"'));
+  assert.ok(section.includes('const publicCode=selectedVariant?.vitrinCode'));
+  assert.ok(!section.includes('کد حسابداری'));
+  assert.ok(productPage.includes('accountingCode: selectedVariant?.accountingCode'));
+  assert.ok(section.includes('data-testid="part-forza-consult"'));
 });
 
 test('non-belt family thumbnails use one exact SKU image and never a text-based substitute', () => {
