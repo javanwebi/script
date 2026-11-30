@@ -159,21 +159,36 @@ test('the mobile purchase bar clears the bottom navigation and the obsolete supp
   assert.doesNotMatch(floatingButton, /store-help-launcher|LifeBuoy|open-mobile-support/);
 });
 
-test('FORZA preview contains exactly the 19 owner-approved SKU and family reference photos', async () => {
-  const {APPROVED_FORZA_VISION_FAMILIES, APPROVED_FORZA_VISION_IMAGES, filterApprovedForzaVisionImages} = await import('../src/utils/forzaVisionAllowlist');
-  const expected = new Set<string>([
+test('FORZA preview recognizes only 14 exact SKU photos while five family photos stay display-only', async () => {
+  const {
+    APPROVED_FORZA_VISION_FAMILIES,
+    APPROVED_FORZA_VISION_IMAGES,
+    APPROVED_FORZA_VISION_SKU_IMAGES,
+    APPROVED_FORZA_VISION_FAMILY_IMAGES,
+    filterApprovedForzaVisionImages,
+  } = await import('../src/utils/forzaVisionAllowlist');
+  const expectedAll = new Set<string>([
     'e(164).png','e(236).png','e(237).png','e(276).png','e(283).png','e(291).png',
     'e(318).png','e(323).png','e(331).png','e(344).png','e(351).png','e(354).png',
     'e(356).png','e(359).png','e(385).png','e(393).png','e(397).png','e(414).png','e(417).png',
   ]);
-  assert.deepEqual(new Set(APPROVED_FORZA_VISION_IMAGES), expected);
-  assert.equal(expected.size, 19);
-  assert.equal(APPROVED_FORZA_VISION_FAMILIES.length, 14);
-  assert.equal(APPROVED_FORZA_VISION_FAMILIES.flatMap(f=>f.variants).length, 26);
-  assert.equal(APPROVED_FORZA_VISION_FAMILIES.filter(f=>f.scope==='variant').length, 9);
-  assert.equal(APPROVED_FORZA_VISION_FAMILIES.filter(f=>f.scope==='family').length, 5);
+  const expectedSku = new Set<string>(APPROVED_FORZA_VISION_SKU_IMAGES);
+  const expectedFamily = new Set<string>(APPROVED_FORZA_VISION_FAMILY_IMAGES);
+  assert.deepEqual(new Set(APPROVED_FORZA_VISION_IMAGES), expectedAll);
+  assert.deepEqual(new Set([...expectedSku,...expectedFamily]),expectedAll);
+  assert.equal(expectedAll.size,19);
+  assert.equal(expectedSku.size,14);
+  assert.equal(expectedFamily.size,5);
+  assert.equal(APPROVED_FORZA_VISION_FAMILIES.length,14);
+  assert.equal(APPROVED_FORZA_VISION_FAMILIES.flatMap(f=>f.variants).length,26);
+  assert.equal(APPROVED_FORZA_VISION_FAMILIES.filter(f=>f.scope==='variant').length,9);
+  assert.equal(APPROVED_FORZA_VISION_FAMILIES.filter(f=>f.scope==='family').length,5);
 
-  const rows = APPROVED_FORZA_VISION_FAMILIES.flatMap(f=>f.scope==='family'
+  type VisionRow = {
+    id:string;url:string;label:string;revision:string;
+    bindings:Array<{familyCode:string;code?:string;verified:boolean}>;
+  };
+  const rows:VisionRow[] = APPROVED_FORZA_VISION_FAMILIES.flatMap(f=>f.scope==='family'
     ? [{
         id:f.imageId,url:'/storage/products/catalog/'+f.imageId,label:f.familyName,revision:'test',
         bindings:[{familyCode:f.familyCode,verified:false}],
@@ -184,12 +199,9 @@ test('FORZA preview contains exactly the 19 owner-approved SKU and family refere
       })));
   assert.equal(rows.length,19);
   const accepted=filterApprovedForzaVisionImages(rows);
-  assert.equal(accepted.length,19);
-  assert.deepEqual(new Set(accepted.map(row=>row.id)),expected);
-  const bindingCode = (imageId: string) => {
-    const binding = accepted.find(row => row.id === imageId)?.bindings[0] as { code?: string } | undefined;
-    return binding?.code;
-  };
+  assert.equal(accepted.length,14);
+  assert.deepEqual(new Set(accepted.map(row=>row.id)),expectedSku);
+  const bindingCode = (imageId: string) => accepted.find(row => row.id === imageId)?.bindings[0]?.code;
   assert.equal(bindingCode('e(164).png'),'10042');
   assert.equal(bindingCode('e(236).png'),'37180');
   assert.equal(bindingCode('e(237).png'),'40078');
@@ -201,6 +213,7 @@ test('FORZA preview contains exactly the 19 owner-approved SKU and family refere
   const exact=rows.find(row=>row.id==='e(359).png')!;
   assert.equal(filterApprovedForzaVisionImages([{...exact,bindings:[{...exact.bindings[0],code:'42396'}]}]).length,0);
   const family=rows.find(row=>row.id==='e(276).png')!;
+  assert.equal(filterApprovedForzaVisionImages([family]).length,0);
   assert.equal(filterApprovedForzaVisionImages([{...family,bindings:[{...family.bindings[0],code:'33005'}]}]).length,0);
   const shared=rows.find(row=>row.id==='e(164).png')!;
   assert.equal(filterApprovedForzaVisionImages([{...shared,bindings:[...shared.bindings,{familyCode:'OTHER-FAMILY',code:'OTHER-SKU',verified:true}]}]).length,0);
