@@ -4,59 +4,50 @@ import http from 'node:http';
 import {localVisionResult,embedLocalImages,LOCAL_VISION_MODEL} from '../src/services/localVision';
 import type {Product} from '../src/types';
 
-const products=[{code:'family',name:'خانواده واقعی',active:true,variants:[{code:'sku',name:'کالای واقعی',active:true,technicalSpecs:[{key:'سایز',value:'20'}]},{code:'other-size',active:true},{code:'inactive',active:false}]}] as Product[];
-const hit=(bindings:any[],score=0.9)=>({score,row:{id:'photo',url:'/storage/real.webp',revision:'1',label:'قطعه',bindings}});
+const products=[{code:'family',name:'خانواده واقعی',active:true,variants:[{code:'sku',name:'کالای واقعی',active:true,images:['/storage/real.webp','/storage/second.webp'],technicalSpecs:[{key:'سایز',value:'20'}]},{code:'other-size',active:true,images:['/storage/other.webp']},{code:'inactive',active:false,images:['/storage/inactive.webp']}]}] as Product[];
+const hit=(bindings:any[],score=0.9,url='/storage/real.webp',id='photo')=>({score,row:{id,url,revision:'1',label:'قطعه',bindings}});
 const coverage={total:1,indexed:1,ready:true};
-test('family images produce navigable family bindings, never an arbitrary SKU or an exact claim',()=>{
+test('family-only photos never create family cards or SKU suggestions',()=>{
  const result=localVisionResult([hit([{familyCode:'family',verified:false}])],products,coverage,'/customer');
- assert.equal(result.catalogImageMatches!.length,1);
- assert.equal(result.catalogImageMatches![0].bindings[0].familyCode,'family');
- assert.deepEqual(result.similarCandidates,[]);assert.deepEqual(result.matchedProducts,[]);
- assert.equal(result.summary.exactVisualMatch,false);assert.equal(result.summary.confidence,0);
+ assert.deepEqual(result.catalogImageMatches,[]);
+ assert.deepEqual(result.similarCandidates,[]);
+ assert.deepEqual(result.modelSuggestions,[]);
+ assert.deepEqual(result.matchedProducts,[]);
+ assert.equal(result.summary.exactVisualMatch,false);
 });
-test('a family-bound photo is scored at family level when no SKU-specific binding identifies its model',()=>{
- const uncoded=[{...products[0],code:'uncoded',name:'قطعه بدون کد',variants:[{code:'uncoded-0',name:'مدل دارای کد',active:true}]}] as Product[];
- const result=localVisionResult([hit([{familyCode:'uncoded',verified:false}],0.94)],uncoded,coverage,'/customer');
- assert.ok(result.modelSuggestions!.length>=1);
- assert.equal(result.modelSuggestions![0].familyCode,'uncoded');
- assert.equal(result.modelSuggestions![0].code,undefined);
- assert.equal(result.modelSuggestions![0].matchBasis,'visual');
- assert.equal(result.modelSuggestions![0].visualScore,94);
- assert.equal(result.catalogImageMatches![0].bindings.length,1);
- assert.equal(result.catalogImageMatches![0].bindings[0].code,undefined);
+test('family-only photos remain excluded even when the family has active coded SKUs',()=>{
+ const uncoded=[{...products[0],code:'uncoded',name:'قطعه بدون کد'}] as Product[];
+ const result=localVisionResult([hit([{familyCode:'uncoded',verified:false}],0.99)],uncoded,coverage,'/customer');
+ assert.deepEqual(result.catalogImageMatches,[]);
+ assert.deepEqual(result.modelSuggestions,[]);
  assert.deepEqual(result.similarCandidates,[]);
 });
-test('only active, explicitly bound real SKUs are returned, even when the photo is identity verified',()=>{
- const result=localVisionResult([hit([{familyCode:'family',code:'sku',verified:true},{familyCode:'family',code:'invented',verified:true},{familyCode:'family',code:'inactive',verified:true},{familyCode:'deleted',code:'sku',verified:true}])],products,coverage,'/customer');
+test('only one exact active SKU binding whose own URL matches can be returned',()=>{
+ const result=localVisionResult([hit([{familyCode:'family',code:'sku',verified:true}])],products,coverage,'/customer');
  assert.deepEqual(result.similarCandidates!.map(p=>p.code),['sku']);
  assert.equal(result.similarCandidates![0].imageScope,'variant');
+ assert.equal(result.similarCandidates![0].image,'/storage/real.webp');
  assert.deepEqual(result.similarCandidates![0].specs,[{key:'سایز',value:'20'}]);
- assert.equal(result.similarCandidates![0].visualVerdict,'very_similar');
- assert.deepEqual(result.matchedProducts,[]);
  assert.equal(result.catalogImageMatches![0].bindings.length,1);
 });
-
-test('one catalogue photo shared by multiple SKU bindings returns a family card, never several SKU candidates',()=>{
+test('a photo shared by multiple SKU bindings is rejected instead of fanning out',()=>{
  const result=localVisionResult([hit([
   {familyCode:'family',code:'sku',verified:false},
   {familyCode:'family',code:'other-size',verified:false}
  ])],products,coverage,'/customer');
+ assert.deepEqual(result.catalogImageMatches,[]);
  assert.deepEqual(result.similarCandidates,[]);
- assert.equal(result.modelSuggestions!.length,1);
- assert.equal(result.modelSuggestions![0].familyCode,'family');
- assert.equal(result.modelSuggestions![0].code,undefined);
- assert.equal(result.modelSuggestions![0].imageScope,'family');
- assert.equal(result.modelSuggestions![0].matchBasis,'visual');
+ assert.deepEqual(result.modelSuggestions,[]);
 });
-
-test('a photo shared by a SKU and a second family cannot identify the SKU',()=>{
+test('a photo shared across families is rejected as ambiguous',()=>{
+ const second={code:'other-family',name:'خانواده دوم',active:true,variants:[{code:'second-sku',active:true,images:['/storage/second-family.webp']}]};
  const result=localVisionResult([hit([
   {familyCode:'family',code:'sku',verified:false},
-  {familyCode:'other-family',verified:false}
- ])],[...products,{code:'other-family',name:'خانواده دوم',active:true,variants:[]}] as Product[],coverage,'/customer');
+  {familyCode:'other-family',code:'second-sku',verified:false}
+ ])],[...products,second] as Product[],coverage,'/customer');
+ assert.deepEqual(result.catalogImageMatches,[]);
  assert.deepEqual(result.similarCandidates,[]);
- assert.equal(result.modelSuggestions!.length,2);
- assert.ok(result.modelSuggestions!.every(item=>!item.code&&item.imageScope==='family'));
+ assert.deepEqual(result.modelSuggestions,[]);
 });
 test('weak or invalid similarity yields no invented nearest match or absence/stock claim',()=>{
  const result=localVisionResult([hit([],0.4),hit([],NaN)],products,coverage,'/customer');
@@ -80,32 +71,38 @@ test('local embedding HTTP transport sends private bytes only to configured loca
   assert.equal(requests,2);
  }finally{await new Promise<void>(resolve=>server.close(()=>resolve()));}
 });
-test('OCR family hints and geometric evidence rerank close visual matches without rescuing weak images or certifying identity',async()=>{
+test('OCR and geometric evidence can rerank but cannot rescue a weak SKU photo',async()=>{
  const {rankLocalEvidence}=await import('../src/services/localVision');
- const p=[{code:'family',active:true,variants:[{code:'6203ZZ',active:true}]}] as Product[];
- const weak={...hit([{familyCode:'family',verified:false}],0.56),geometry:{supported:true,inliers:30,coverage:0.4}};
- const ranked=rankLocalEvidence([weak],p,[{text:'6203ZZ',confidence:96}]);
- assert.equal(ranked[0].codeHint,true);assert.ok(ranked[0].score>0.65);
- const result=localVisionResult(ranked,p,coverage,'/customer');assert.deepEqual(result.catalogImageMatches,[]);
- const ambiguous=[...p,{code:'other',active:true,variants:[{code:'6203-ZZ',active:true}]}] as Product[];
- assert.equal(rankLocalEvidence([weak],ambiguous,[{text:'6203ZZ',confidence:96}])[0].codeHint,false);
+ const p=[{code:'family',active:true,variants:[{code:'sku',active:true,images:['/storage/real.webp']}]}] as Product[];
+ const weak={...hit([{familyCode:'family',code:'sku',verified:true}],0.56),geometry:{supported:true,inliers:30,coverage:0.4}};
+ const ranked=rankLocalEvidence([weak],p,[{text:'sku',confidence:96}]);
+ assert.equal(ranked[0].codeHint,true);
+ assert.ok(ranked[0].score>0.65);
+ const result=localVisionResult(ranked,p,coverage,'/customer');
+ assert.deepEqual(result.catalogImageMatches,[]);
+ const ambiguous=[...p,{code:'other',active:true,variants:[{code:'s-k-u',active:true,images:['/storage/other.webp']}]}] as Product[];
+ assert.equal(rankLocalEvidence([weak],ambiguous,[{text:'sku',confidence:96}])[0].codeHint,false);
 });
-test('result diversity retains another family instead of filling every slot with one family',()=>{
- const hits=[0.97,0.96,0.95].map((score,i)=>({score,row:{...hit([{familyCode:'family',verified:false}]).row,id:'a'+i}}));
- hits.push({score:0.955,row:{...hit([{familyCode:'other',verified:false}]).row,id:'b'}});
- const result=localVisionResult(hits.sort((a,b)=>b.score-a.score),[...products,{code:'other',name:'خانواده دوم',active:true,variants:[]}] as Product[],{total:4,indexed:4,ready:true},'/customer');
+test('SKU photo ranking is independent across families and dimensions',()=>{
+ const second={code:'other',name:'خانواده دوم',active:true,variants:[{code:'second-sku',active:true,images:['/storage/second-family.webp']}]};
+ const hits=[
+  hit([{familyCode:'family',code:'sku',verified:true}],0.97,'/storage/real.webp','a'),
+  hit([{familyCode:'family',code:'other-size',verified:true}],0.96,'/storage/other.webp','b'),
+  hit([{familyCode:'other',code:'second-sku',verified:true}],0.955,'/storage/second-family.webp','c'),
+ ];
+ const result=localVisionResult(hits,[...products,second] as Product[],{total:4,indexed:4,ready:true},'/customer');
  assert.equal(result.catalogImageMatches!.length,3);
- assert.ok(result.catalogImageMatches!.some(photo=>photo.imageId==='b'));
- assert.match(result.summary.detectedPartType,/چند خانواده/);
+ assert.deepEqual(result.catalogImageMatches!.map(photo=>photo.bindings[0].code),['sku','other-size','second-sku']);
 });
-test('a confident OCR code suggests only a unique real SKU in a visually eligible family, never a confirmed match',()=>{
- const p=[{code:'family',name:'بلبرینگ',active:true,variants:[{code:'6203ZZ',name:'بلبرینگ واقعی',active:true}]}] as Product[];
+test('OCR only corroborates the same visually matched SKU and cannot create a family result',()=>{
+ const p=[{code:'family',name:'بلبرینگ',active:true,variants:[{code:'6203ZZ',name:'بلبرینگ واقعی',active:true,images:['/storage/real.webp']}]}] as Product[];
  const q={vectors:[],markings:[{text:'6203ZZ',confidence:96}],ocrAvailable:true};
- const result=localVisionResult([hit([{familyCode:'family',verified:false}],0.9)],p,coverage,'/customer',0.65,q);
- assert.equal(result.similarCandidates![0].code,'6203ZZ');assert.equal(result.similarCandidates![0].matchType,'combined');
+ const result=localVisionResult([hit([{familyCode:'family',code:'6203ZZ',verified:true}],0.9)],p,coverage,'/customer',0.65,q);
+ assert.equal(result.similarCandidates![0].code,'6203ZZ');
+ assert.equal(result.similarCandidates![0].matchType,'visual');
  assert.deepEqual(result.matchedProducts,[]);
- const weak=localVisionResult([hit([{familyCode:'family',verified:false}],0.4)],p,coverage,'/customer',0.65,q);
- assert.deepEqual(weak.similarCandidates,[]);
+ const familyOnly=localVisionResult([hit([{familyCode:'family',verified:false}],0.9)],p,coverage,'/customer',0.65,q);
+ assert.deepEqual(familyOnly.similarCandidates,[]);
 });
 test('extended local query transport validates protocol, crop and bounded geometric response',async()=>{
  const {describeLocalQuery,geometricEvidence,LOCAL_VISION_PIPELINE}=await import('../src/services/localVision');
@@ -144,41 +141,35 @@ test('MobileCLIP uses an isolated 512-dimensional space and validates bounded cr
  }finally{await new Promise<void>(r=>server.close(()=>r()));}
 });
 
-test('moderate MobileCLIP evidence needs multiple distinct photos in one family; a lone texture match stays empty',async()=>{
+test('moderate MobileCLIP evidence requires two distinct photos of the same active SKU',async()=>{
  const {localVisionProfile}=await import('../src/services/localVision');
  const query={model:localVisionProfile({LOCAL_VISION_ENCODER:'mobileclip2-s0'}).model,vectors:[],markings:[],ocrAvailable:false};
- const bound=hit([{familyCode:'family',verified:false}],0.57);
+ const bound=hit([{familyCode:'family',code:'sku',verified:false}],0.57,'/storage/real.webp','photo-1');
  const lone=localVisionResult([bound],products,coverage,'/customer',0.55,query);
- assert.deepEqual(lone.catalogImageMatches,[]);assert.deepEqual(lone.modelSuggestions,[]);
+ assert.deepEqual(lone.catalogImageMatches,[]);
+ assert.deepEqual(lone.modelSuggestions,[]);
  const duplicate=localVisionResult([bound,bound],products,coverage,'/customer',0.55,query);
  assert.deepEqual(duplicate.modelSuggestions,[]);
- const second={...bound,score:0.56,row:{...bound.row,id:'second-photo',url:'/storage/second-photo.webp'}};
+ const second={...hit([{familyCode:'family',code:'sku',verified:false}],0.56,'/storage/second.webp','photo-2')};
  const supported=localVisionResult([bound,second],products,coverage,'/customer',0.55,query);
- assert.equal(supported.catalogImageMatches!.length,2);assert.equal(supported.modelSuggestions!.length,1);
- assert.equal(supported.modelSuggestions![0].code,undefined);assert.equal(supported.modelSuggestions![0].matchBasis,'visual');
- assert.equal(supported.modelSuggestions![0].imageScope,'family');
- assert.equal(supported.catalogImageMatches![0].score,57);assert.deepEqual(supported.matchedProducts,[]);
- const inactive=localVisionResult([bound,second],products.map(p=>({...p,active:false})),coverage,'/customer',0.55,query);
- assert.deepEqual(inactive.modelSuggestions,[]);
- const strong=localVisionResult([{...bound,score:0.8}],products,coverage,'/customer',0.55,query);
- assert.equal(strong.catalogImageMatches!.length,1);
+ assert.equal(supported.catalogImageMatches!.length,2);
+ assert.equal(supported.modelSuggestions!.length,1);
+ assert.equal(supported.modelSuggestions![0].code,'sku');
+ assert.equal(supported.modelSuggestions![0].imageScope,'variant');
+ const wrongSku=hit([{familyCode:'family',code:'other-size',verified:false}],0.57,'/storage/real.webp','wrong-owner');
+ assert.deepEqual(localVisionResult([wrongSku],products,coverage,'/customer',0.55,query).modelSuggestions,[]);
 });
-test('opt-in nearest catalogue suggestions are unconfirmed, bounded and separate from accepted matches',()=>{
- const low=hit([{familyCode:'family',verified:false}],0.31);
+test('opt-in nearest suggestions are restricted to exact SKU-owned photos',()=>{
+ const low=hit([{familyCode:'family',code:'sku',verified:false}],0.31,'/storage/real.webp');
  const result=localVisionResult([low],products,coverage,'/customer',0.65,undefined,true);
- assert.deepEqual(result.catalogImageMatches,[]);assert.deepEqual(result.matchedProducts,[]);assert.deepEqual(result.similarCandidates,[]);
+ assert.deepEqual(result.catalogImageMatches,[]);
+ assert.deepEqual(result.similarCandidates,[]);
  assert.equal(result.nearestCatalogSuggestions!.length,1);
- assert.equal(result.nearestCatalogSuggestions![0].code,undefined);
- assert.equal(result.nearestCatalogSuggestions![0].familyCode,'family');
- assert.ok(result.nearestCatalogSuggestions!.every(m=>m.matchBasis==='explore'&&m.visualScore===undefined&&m.code!=='inactive'));
- const strong=localVisionResult([hit([{familyCode:'family',verified:false}],0.9)],products,coverage,'/customer',0.65,undefined,true);
- assert.equal(strong.nearestCatalogSuggestions,undefined);
- const tooWeak=localVisionResult([hit([{familyCode:'family',verified:false}],0.29)],products,coverage,'/customer',0.65,undefined,true);
- assert.equal(tooWeak.nearestCatalogSuggestions,undefined);
- const optOut=localVisionResult([low],products,coverage,'/customer',0.65,undefined,false);
- assert.equal(optOut.nearestCatalogSuggestions,undefined);
+ assert.equal(result.nearestCatalogSuggestions![0].code,'sku');
+ assert.equal(result.nearestCatalogSuggestions![0].matchBasis,'explore');
+ const familyOnly=localVisionResult([hit([{familyCode:'family',verified:false}],0.99)],products,coverage,'/customer',0.65,undefined,true);
+ assert.equal(familyOnly.nearestCatalogSuggestions,undefined);
 });
-
 test('the retained DINOv2 profile supports a full frame plus three independent region proposals',async()=>{
  const {localVisionProfile}=await import('../src/services/localVision');
  assert.equal(localVisionProfile({}).maxViews,4);
@@ -200,14 +191,14 @@ test('automatic crop defaults to the highest-scoring detected object, not the un
  assert.equal(selectBestQueryRegion([null],[0.99]),undefined);
 });
 
-test('automatic crop scores come from the best real catalogue-bound photo, never an unbound nearest image',async()=>{
+test('automatic crop scores come only from exact SKU-owned photos',async()=>{
  const {bestBoundQueryViewScores}=await import('../src/services/localVision');
  const unbound={...hit([],0.99),viewScores:[0.99,0.12]};
- const bound={...hit([{familyCode:'family',verified:false}],0.91),viewScores:[0.72,0.88]};
- assert.deepEqual(bestBoundQueryViewScores([unbound,bound],products),[0.72,0.88]);
- assert.deepEqual(bestBoundQueryViewScores([unbound],products),[]);
+ const familyOnly={...hit([{familyCode:'family',verified:false}],0.98),viewScores:[0.98,0.1]};
+ const bound={...hit([{familyCode:'family',code:'sku',verified:false}],0.91),viewScores:[0.72,0.88]};
+ assert.deepEqual(bestBoundQueryViewScores([unbound,familyOnly,bound],products),[0.72,0.88]);
+ assert.deepEqual(bestBoundQueryViewScores([unbound,familyOnly],products),[]);
 });
-
 test('legacy DINO worker supports a full frame and one crop without inventing multi-region coordinates',async()=>{
  const {describeLocalQuery,LOCAL_VISION_PIPELINE}=await import('../src/services/localVision');
  const region={x:0.2,y:0.1,width:0.4,height:0.5};
