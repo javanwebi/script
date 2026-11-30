@@ -41,6 +41,7 @@ export function LocalModelResults({items,onClose}:{items:CatalogModelSuggestion[
        <h5>{item.name}</h5>
        <p className="sanat-visual-result-card__family">{item.familyName}{item.model?' · مدل '+item.model:''}{item.size?' · سایز '+item.size:''}</p>
        {item.code&&approvedForzaVisionFamilyForSku(item.code)?.variants.find(v=>v.code===item.code)?.vitrinCode&&<p className="sanat-visual-result-card__code">ویترین: {approvedForzaVisionFamilyForSku(item.code)?.variants.find(v=>v.code===item.code)?.vitrinCode}</p>}
+       {!item.code&&<span className="sanat-visual-result-card__no-code">کد SKU مشخص نیست</span>}
        {item.imageScope==='family'&&item.image&&<p className="sanat-visual-result-card__image-note">{item.code?'تصویر نمونهٔ خانواده؛ شباهت مستقل این مدل تأیید نشده است.':'تصویر ثبت‌شده برای همین خانوادهٔ محصول'}</p>}
       </div>
       {!!item.specs.length&&<dl className="sanat-visual-result-card__specs">{item.specs.slice(0,4).map((spec,i)=><div key={i}><dt>{spec.key}</dt><dd dir="auto">{spec.value}</dd></div>)}</dl>}
