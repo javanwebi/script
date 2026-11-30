@@ -275,7 +275,7 @@ test('each pillow-block SKU photo stays bound to one SKU and a match shows all t
   assert.deepEqual(familyOnlyRecognition.catalogImageMatches,[]);
 });
 
-test('family-only non-belt photos remain display references and cannot create Vision SKU results', async () => {
+test('owner-approved family photos return every active SKU without claiming exact dimension matches', async () => {
   const { canShareNonBeltFamilyPhoto } = await import('../src/utils/nonBeltFamilyDisplay');
   const { localModelSuggestions } = await import('../src/services/localModelSuggestions');
   const familyCode = 'PFAM-OWNER-IMAGE-276-UNDER-BELT-GUIDE-C';
@@ -283,6 +283,13 @@ test('family-only non-belt photos remain display references and cannot create Vi
     code: familyCode,
     name: 'ریل راهنما زیر تسمه c',
     categorySlug: 'excel-v2-6-1',
+    imageScope: 'family-example',
+    image: '/storage/products/catalog/e(276).png',
+    images: ['/storage/products/catalog/e(276).png'],
+    galleryImages: [{
+      id:'family-e276',url:'/storage/products/catalog/e(276).png',scope:'family',
+      identityVerified:true,familyCode,title:'ریل راهنما زیر تسمه c',order:0,
+    }],
     active: true,
     variants: [
       {
@@ -313,10 +320,13 @@ test('family-only non-belt photos remain display references and cannot create Vi
     url: '/storage/products/catalog/e(276).png',
     label: family.name,
     revision: 'test',
-    bindings: [{ familyCode, code: undefined, verified: true }],
+    bindings: [{ familyCode, code: undefined, verified: false }],
   };
   const results = localModelSuggestions([{ row, score: 0.92, visualScore: 0.92 }], [family], [], 0.65);
-  assert.deepEqual(results, []);
+  assert.deepEqual(results.map(item=>item.code).sort(), ['10812','33005']);
+  assert.ok(results.every(item=>item.matchBasis==='family'&&item.imageScope==='family'));
+  assert.ok(results.every(item=>item.image==='/storage/products/catalog/e(276).png'));
+  assert.ok(results.every(item=>!item.visualScore));
 });
 
 test('site access migration and anonymous lock probes are included before production promotion', () => {
