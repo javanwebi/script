@@ -878,14 +878,18 @@ if [[ -f "$APP/.local-vision-enabled" ]]; then
     const d=JSON.parse(s);
     if(!d.enabled || d.persistence!=="postgres" ||
        !d.namespace || d.namespace!=="catalog_visual_"+d.model ||
-       !Number.isInteger(d.total) || !Number.isInteger(d.indexed) ||
+       !Number.isInteger(d.total) || d.total!==869 || !Number.isInteger(d.indexed) ||
        !Number.isInteger(d.storedEntries) || d.storedEntries<d.indexed ||
-       !Number.isInteger(d.missing) || !Number.isInteger(d.signatureChanged)){
+       !Number.isInteger(d.missing) || !Number.isInteger(d.signatureChanged) ||
+       d.approvedFamilies!==14 || d.approvedSkus!==26 || d.approvedImages!==19 ||
+       d.searchOnlyImages!==850 || d.corpusPolicy!=="all-869-search-only; owner-approved bindings only"){
       console.error("LOCAL_VISION_PERSISTENCE_GATE_FAILED_INVALID_STATUS");
       process.exitCode=2;
       return;
     }
     console.log("CANARY_INDEX",d.indexed,"/",d.total,
+      "approved="+d.approvedImages,"search_only="+d.searchOnlyImages,
+      "families="+d.approvedFamilies,"skus="+d.approvedSkus,
       "stored="+d.storedEntries,"missing="+d.missing,
       "changed="+d.signatureChanged,"persistence="+d.persistence);
     if(d.ready && d.indexed===d.total && d.missing===0 && d.signatureChanged===0){
@@ -921,11 +925,16 @@ if [[ -f "$APP/.local-vision-enabled" ]]; then
   const fail=message=>{console.error("LOCAL_VISION_PERSISTENCE_GATE_FAILED "+message);process.exit(1)};
   for(const key of ["model","pipeline"])
     if(live[key]!==next[key])fail("LIVE_CANARY_MISMATCH_"+key);
-  if(next.total!==19)fail("CANARY_APPROVED_VISION_IMAGE_COUNT_MISMATCH");
+  if(next.total!==869 || next.approvedFamilies!==14 || next.approvedSkus!==26 ||
+     next.approvedImages!==19 || next.searchOnlyImages!==850 ||
+     next.corpusPolicy!=="all-869-search-only; owner-approved bindings only")
+    fail("CANARY_FULL_CORPUS_OR_APPROVED_ONLY_POLICY_MISMATCH");
   if(next.persistence!=="postgres" || !next.ready ||
-     next.indexed!==next.total || next.missing!==0 || next.signatureChanged!==0)
+     next.indexed!==869 || next.indexed!==next.total ||
+     next.missing!==0 || next.signatureChanged!==0)
     fail("CANARY_INDEX_NOT_READY");
-  console.log("LOCAL_VISION_PERSISTED_INDEX_RESUMED_OK",next.indexed,"/",next.total);
+  console.log("LOCAL_VISION_PERSISTED_INDEX_RESUMED_OK",next.indexed,"/",next.total,
+    "approved="+next.approvedImages,"search_only="+next.searchOnlyImages);
  ' "$LIVE_VISION_STATUS" "$CANARY_VISION_STATUS"
  test "$(docker inspect "$CANARY_NAME" --format '{{.State.OOMKilled}}')" = false
 fi
