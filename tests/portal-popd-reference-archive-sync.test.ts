@@ -570,14 +570,15 @@ test('deployment imports the pinned archive into the active DB before starting t
   assert.match(canary, /OWNER_CATALOG_RUNTIME_SYNC_OK/);
 });
 
-test('product detail exposes separate add-to-cart, guest quote, and FORZA consultation actions', () => {
+test('product detail exposes separate cart and guest quote actions with contextual floating FORZA', () => {
   const detail = readFileSync('src/pages/PopdProductDetailPage.tsx', 'utf8');
   const cart = readFileSync('src/context/CartContext.tsx', 'utf8');
   const cartPage = readFileSync('src/pages/CartPage.tsx', 'utf8');
   const guestQuoteApi = readFileSync('server/db/guestQuoteWarehouseApi.ts', 'utf8');
   assert.match(detail, /data-testid="belt-add-to-cart"/);
   assert.match(detail, /درخواست پیش‌فاکتور بدون ثبت‌نام/);
-  assert.match(detail, /data-testid="product-forza-consult"/);
+  assert.doesNotMatch(detail, /data-testid="product-forza-consult"/);
+  assert.match(detail, /useForzaProductAssistant/);
   assert.match(detail, /forceCart: true/);
   assert.match(cart, /submitInquiryItems/);
   assert.match(guestQuoteApi, /from app_private\.source_archives/);
