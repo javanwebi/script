@@ -566,13 +566,9 @@ async function loadSnapshot(): Promise<Snapshot> {
         .filter((image) => image.scope === 'family' && image.identityVerified === true && Boolean(image.url))
         .map((image) => image.url),
     ));
-    const isBeltFamily = isAuditedBeltProduct(product);
-    const skuPreviewImage = updatedVariants.find(variant =>
-      variant.active !== false && variant.images?.some(Boolean),
-    )?.images?.find(Boolean) || '';
-    const displayImages = isBeltFamily || familyImages.length
-      ? familyImages
-      : skuPreviewImage ? [skuPreviewImage] : [];
+    // Keep family artwork and exact SKU photos in separate scopes. A SKU image
+    // must never be promoted into the family's shared image list.
+    const displayImages = familyImages;
     product.variants = updatedVariants;
     product.images = displayImages;
     product.image = displayImages[0] || '';
