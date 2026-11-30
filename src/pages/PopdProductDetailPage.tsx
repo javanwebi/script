@@ -1000,6 +1000,7 @@ remove dedicated product consult handler  const markThumbFailed = (url: string) 
               showPrices={showCommercial}
               familyCode={product.code}
               galleryImages={galleryImages}
+              showAccountingCodes={!nonBelt}
             />
           </div>
         </section>
