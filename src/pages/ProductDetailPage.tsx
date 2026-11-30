@@ -949,7 +949,7 @@ export const ProductDetailPage: React.FC = () => {
               </div>
 
               {/* Brand, Category & Family Summary Strip */}
-              <div className="product-detail-brand-card grid grid-cols-1 sm:grid-cols-3 gap-2.5 rounded-2xl border border-slate-200/80 bg-[#fbfaf8] p-3 text-xs">
+              <div className="product-detail-brand-card grid grid-cols-1 sm:grid-cols-2 gap-2.5 rounded-2xl border border-slate-200/80 bg-[#fbfaf8] p-3 text-xs">
                 <div className="flex items-center justify-between sm:justify-start gap-2 border-b sm:border-b-0 sm:border-l border-slate-200/70 pb-2 sm:pb-0 sm:pl-3">
                   <span className="text-slate-500">برند سازنده:</span>
                   <Link
@@ -1261,14 +1261,6 @@ export const ProductDetailPage: React.FC = () => {
                       <FileSpreadsheet className="w-4 h-4 text-[#E06518]" />
                       <span>درخواست پیش‌فاکتور رسمی / خرید عمده</span>
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => navigate('/ai-consult?productCode=' + encodeURIComponent(requestedProduct.code) + '&productName=' + encodeURIComponent(product?.name || requestedProduct.name || requestedProduct.code))}
-                      className="h-12 rounded-xl border border-orange-200 bg-orange-50 text-[#A64B14] hover:bg-orange-100 font-bold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer active:scale-98"
-                    >
-                      <Sparkles className="w-4 h-4" />
-                      <span>مشاوره فنی با FORZA</span>
-                    </button>
                   </div>
                 </div>
               ) : (
@@ -1295,14 +1287,6 @@ export const ProductDetailPage: React.FC = () => {
                     >
                       <PhoneCall className="w-4 h-4" />
                       <span>ثبت استعلام قیمت کد {requestedProduct.code}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => navigate('/ai-consult?productCode=' + encodeURIComponent(requestedProduct.code) + '&productName=' + encodeURIComponent(product?.name || requestedProduct.name || requestedProduct.code))}
-                      className="h-11 sm:h-12 px-6 border border-orange-200 bg-orange-50 text-[#A64B14] text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer hover:bg-orange-100 active:scale-98"
-                    >
-                      <Sparkles className="w-4 h-4" />
-                      <span>مشاوره فنی با FORZA</span>
                     </button>
                   </div>
                 </div>
