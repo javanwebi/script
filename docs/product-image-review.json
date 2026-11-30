@@ -1,11 +1,11 @@
 {
-  "reviewDate": "2026-10-19",
+  "reviewDate": "2026-11-30",
   "assetRepository": "javanweb/imagesatlas",
   "totalAssets": 869,
   "originalRequestedAssets": 864,
-  "method": "Visual inspection of all indexed assets; expanded views for ambiguous examples. No inference from old names or sequential image IDs. Product-type matching only; exact SKU dimensions and brands remain unverified.",
-  "matchedImages": 463,
-  "matchedFamilies": 52,
+  "method": "Visual inspection of all indexed assets; expanded views for ambiguous examples. No inference from old names or sequential image IDs. Owner-confirmed family-level mapping is applied to pillow-block images 164, 236, and 237; their exact size-to-image mapping remains unverified.",
+  "matchedImages": 466,
+  "matchedFamilies": 53,
   "items": [
     {
       "file": "e(1).png",
@@ -1703,13 +1703,14 @@
     },
     {
       "file": "e(164).png",
-      "status": "needs-identification",
-      "observed": "پایه یا بست سر رولر؛ چند نام نزدیک در اکسل وجود دارد و کد قطعه روی تصویر نیست.",
-      "familyCode": null,
+      "status": "owner-confirmed-family-reference",
+      "observed": "کفی کامل یاتاقان؛ سه تصویر مرجع یک خانواده در ابعاد مختلف. تصویرها به SKU سایز مشخص نگاشت نشده‌اند.",
+      "familyCode": "PFAM-کفی-یاتاقان-صن-GENERIC--PILLOW-BLOCK-279",
       "sourceRow": null,
-      "reason": "برای انتساب دقیق، کد کاتالوگ یا تأیید صاحب کالا لازم است؛ منتشر نشده.",
+      "reason": "تأیید مستقیم مالک در 2026-11-30؛ تصویر فقط به خانواده متصل است و برای تعیین SKU باید ابعاد مستقل بررسی شود.",
       "sha256": "61a6d05ed87e394858a97f53c2af75bcb8bd0177dfc281244fc68726b1b1f010",
-      "skuVerified": false
+      "skuVerified": false,
+      "familyName": "کفی کامل یاتاقان"
     },
     {
       "file": "e(165).png",
@@ -2479,23 +2480,25 @@
     },
     {
       "file": "e(236).png",
-      "status": "needs-identification",
-      "observed": "پایه یا بست سر رولر؛ چند نام نزدیک در اکسل وجود دارد و کد قطعه روی تصویر نیست.",
-      "familyCode": null,
+      "status": "owner-confirmed-family-reference",
+      "observed": "کفی کامل یاتاقان؛ سه تصویر مرجع یک خانواده در ابعاد مختلف. تصویرها به SKU سایز مشخص نگاشت نشده‌اند.",
+      "familyCode": "PFAM-کفی-یاتاقان-صن-GENERIC--PILLOW-BLOCK-279",
       "sourceRow": null,
-      "reason": "برای انتساب دقیق، کد کاتالوگ یا تأیید صاحب کالا لازم است؛ منتشر نشده.",
+      "reason": "تأیید مستقیم مالک در 2026-11-30؛ تصویر فقط به خانواده متصل است و برای تعیین SKU باید ابعاد مستقل بررسی شود.",
       "sha256": "a3e3a554b65356abfd7409e5fd1fb2b73f92acf31eacf85d8f4144ac23a1cdd7",
-      "skuVerified": false
+      "skuVerified": false,
+      "familyName": "کفی کامل یاتاقان"
     },
     {
       "file": "e(237).png",
-      "status": "needs-identification",
-      "observed": "پایه یا بست سر رولر؛ چند نام نزدیک در اکسل وجود دارد و کد قطعه روی تصویر نیست.",
-      "familyCode": null,
+      "status": "owner-confirmed-family-reference",
+      "observed": "کفی کامل یاتاقان؛ سه تصویر مرجع یک خانواده در ابعاد مختلف. تصویرها به SKU سایز مشخص نگاشت نشده‌اند.",
+      "familyCode": "PFAM-کفی-یاتاقان-صن-GENERIC--PILLOW-BLOCK-279",
       "sourceRow": null,
-      "reason": "برای انتساب دقیق، کد کاتالوگ یا تأیید صاحب کالا لازم است؛ منتشر نشده.",
+      "reason": "تأیید مستقیم مالک در 2026-11-30؛ تصویر فقط به خانواده متصل است و برای تعیین SKU باید ابعاد مستقل بررسی شود.",
       "sha256": "8a0ba407aaa514a39cf863abdb1ec717d8174d03ea965d81891deb0b63aeadd0",
-      "skuVerified": false
+      "skuVerified": false,
+      "familyName": "کفی کامل یاتاقان"
     },
     {
       "file": "e(238).png",
