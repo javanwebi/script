@@ -196,7 +196,7 @@ export const aiVisualSearchService = {
     return { imageUrl, fileName: '' };
   },
 
-  async detectImageRegions(imageData: string, candidateRegions: ImageRegion[] = []): Promise<ImageRegionDetectionResult> {
+  async detectImageRegions(imageData: string, candidateRegions: ImageRegion[] = [], existingDetectionId?: string): Promise<ImageRegionDetectionResult> {
     assertBackendConfigured();
     const isDataUrl = /^data:image\/(?:jpeg|png|webp);base64,/i.test(imageData || "");
     if (!imageData || typeof imageData !== "string" || (isDataUrl ? imageData.length > 15 * 1024 * 1024 : imageData.length > 2048)) {
@@ -206,7 +206,10 @@ export const aiVisualSearchService = {
     const safeCandidateRegions = Array.isArray(candidateRegions)
       ? candidateRegions.filter(validImageRegion).slice(0, 3)
       : [];
-    const candidatePayload = safeCandidateRegions.length ? { candidateRegions: safeCandidateRegions } : {};
+    const candidatePayload = {
+      ...(safeCandidateRegions.length ? { candidateRegions: safeCandidateRegions } : {}),
+      ...(existingDetectionId ? { detectionId: existingDetectionId } : {}),
+    };
     const body = isDataUrl
       ? { imageBase64: imageData, mimeType, ...candidatePayload }
       : { imageUrl: imageData, ...candidatePayload };
