@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { ProductCard } from "../product/ProductCard";
 import { resolveDisplayBrand } from "../../utils/catalogBrands";
+import { canShareNonBeltFamilyPhoto } from "../../utils/nonBeltFamilyDisplay";
 import type { Product, TechnicalSpec } from "../../types";
 
 export type DirectSku = {
