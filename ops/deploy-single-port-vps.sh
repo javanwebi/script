@@ -882,7 +882,7 @@ if [[ -f "$APP/.local-vision-enabled" ]]; then
        !Number.isInteger(d.storedEntries) || d.storedEntries<d.indexed ||
        !Number.isInteger(d.missing) || !Number.isInteger(d.signatureChanged) ||
        d.approvedFamilies!==9 || d.approvedSkus!==14 || d.approvedImages!==14 ||
-       d.searchOnlyImages!==855 || d.corpusPolicy!=="all-869-search-only; owner-approved bindings only"){
+       d.searchOnlyImages!==855 || d.corpusPolicy!=="all-869-indexed; exact-SKU-owned photos only for recognition"){
       console.error("LOCAL_VISION_PERSISTENCE_GATE_FAILED_INVALID_STATUS");
       process.exitCode=2;
       return;
@@ -927,7 +927,7 @@ if [[ -f "$APP/.local-vision-enabled" ]]; then
     if(live[key]!==next[key])fail("LIVE_CANARY_MISMATCH_"+key);
   if(next.total!==869 || next.approvedFamilies!==9 || next.approvedSkus!==14 ||
      next.approvedImages!==14 || next.searchOnlyImages!==855 ||
-     next.corpusPolicy!=="all-869-search-only; owner-approved bindings only")
+     next.corpusPolicy!=="all-869-indexed; exact-SKU-owned photos only for recognition")
     fail("CANARY_FULL_CORPUS_OR_APPROVED_ONLY_POLICY_MISMATCH");
   if(next.persistence!=="postgres" || !next.ready ||
      next.indexed!==869 || next.indexed!==next.total ||
