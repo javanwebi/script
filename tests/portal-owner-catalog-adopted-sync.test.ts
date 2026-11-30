@@ -73,6 +73,33 @@ test('owner correction selector returns the exact 14 families and 26 real SKUs',
   assert.equal(selection.wrongImageUrl, imageUrl(695));
 });
 
+test('owner SKU images are materialized before strict gallery validation', () => {
+  const fixture = ownerCorrectionFixture();
+  // The canonical reference API provides the exact SKU URL on variant.images.
+  // Its selector input may not yet contain the adopted-writer gallery rows.
+  fixture[0].galleryImages = [];
+  const prepared = fixture.map(materializeVariantGalleryRows);
+  const selection = selectOwnerCorrectionProducts(prepared);
+
+  assert.deepEqual(
+    selection.products[0].galleryImages
+      .filter(image => image.scope === 'variant')
+      .map(image => [image.variantCode, image.url])
+      .sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
+    [
+      ['10042', imageUrl(164)],
+      ['37180', imageUrl(236)],
+      ['40078', imageUrl(237)],
+    ],
+  );
+
+  const syncSource = readFileSync('scripts/sync-owner-catalog-corrections-to-adopted.mjs', 'utf8');
+  assert.match(
+    syncSource,
+    /const referenceProducts = \(await readReferenceVisionProducts\(\)\)\.map\(materializeVariantGalleryRows\);\s*const selection = selectOwnerCorrectionProducts\(referenceProducts\);\s*const productsToPersist = selection\.products;/,
+  );
+});
+
 test('owner correction selector rejects missing families, SKUs and incorrect names', () => {
   const fixture = ownerCorrectionFixture();
   assert.throws(
