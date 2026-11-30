@@ -241,7 +241,7 @@ test('three owner-confirmed pillow-block references map to one family and each d
   const recognition = localVisionResult(
     [{ row, score: 0.92, visualScore: 0.92 }],
     approvedProducts as any,
-    { total: 19, indexed: 19, ready: true },
+    { total: 869, indexed: 869, ready: true },
     '/customer-upload',
   );
   assert.deepEqual(recognition.modelSuggestions?.map(item => item.code), ['10042', '37180', '40078']);
