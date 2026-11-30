@@ -25,7 +25,8 @@ import { useCatalogPanelMode } from '../hooks/useCatalogPanelMode';
 import { useWishlist } from '../context/WishlistContext';
 import { ProductImage } from '../components/product/ProductImage';
 import { ProductVariants } from '../components/product/PopdProductVariants';
-import { NonBeltFamilyGrid } from '../components/product/NonBeltFamilyGrid';
+import { CognivoGeometricLogo } from '../components/common/AiFloatingButton';
+import { consumeForzaTextStream } from '../utils/forzaStreamClient';
 import { Modal } from '../components/ui/Modal';
 import { formatPrice, toPersianDigits } from '../utils/formatters';
 import { resolveDisplayBrand } from '../utils/catalogBrands';
@@ -77,6 +78,7 @@ function buildDefaultGalleryImages(product: Product): ProductGalleryImage[] {
   }));
 }
 
+const detailCache=new Map<string,{data:ProductDetailResponse;at:number}>();
 export const ProductDetailPage: React.FC = () => {
   const { code = '' } = useParams<{ code: string }>();
   const location = useLocation();
@@ -93,6 +95,7 @@ export const ProductDetailPage: React.FC = () => {
   const showCommercial = panelMode || isPortalRoute;
 
   const [detail, setDetail] = useState<ProductDetailResponse | null>(null);
+  const [loadedCode,setLoadedCode]=useState('');
   const [status, setStatus] = useState<'loading' | 'ready' | 'not-found' | 'error'>('loading');
   const [selectedVariantCode, setSelectedVariantCode] = useState('');
   const [activeImageIndex, setActiveImageIndex] = useState(0);
@@ -109,6 +112,13 @@ export const ProductDetailPage: React.FC = () => {
   const [lazyReviews, setLazyReviews] = useState<Record<string, TechnicalReviewPayload | null>>({});
 
   const pendingVariantFocusRef = useRef<string | null>(null);
+  const [consultOpen,setConsultOpen]=useState(false);
+  const [consultQuestion,setConsultQuestion]=useState('');
+  const [consultAnswer,setConsultAnswer]=useState('');
+  const [consultBusy,setConsultBusy]=useState(false);
+  const consultAbort=useRef<AbortController|null>(null);
+  useEffect(()=>{setConsultOpen(false);setConsultBusy(false);return ()=>consultAbort.current?.abort();},[decodedCode]);
+  const closeConsult=()=>{consultAbort.current?.abort();setConsultBusy(false);setConsultOpen(false);};
 
   useEffect(() => {
     if (!decodedCode) {
@@ -117,8 +127,11 @@ export const ProductDetailPage: React.FC = () => {
     }
     const controller = new AbortController();
     let mounted = true;
-    setStatus('loading');
     setFailedThumbUrls({});
+    const cached=detailCache.get(decodedCode);
+    if(cached&&Date.now()-cached.at<60000){setDetail(cached.data);setLoadedCode(decodedCode);setStatus('ready');return;}
+    setStatus('loading');
+    setDetail(null);
 
     fetch(`/api/catalog/reference/product/${encodeURIComponent(decodedCode)}`, {
       cache: 'no-store',
@@ -126,7 +139,7 @@ export const ProductDetailPage: React.FC = () => {
     })
       .then(async (res) => {
         if (res.status === 404) {
-          if (mounted) setStatus('not-found');
+          if (mounted) {setLoadedCode(decodedCode);setStatus('not-found');}
           return null;
         }
         if (!res.ok) throw new Error('Product fetch failed');
@@ -134,11 +147,15 @@ export const ProductDetailPage: React.FC = () => {
       })
       .then((json) => {
         if (!mounted || !json?.product) return;
+        if(detailCache.size>=32)detailCache.delete(detailCache.keys().next().value!);
+        detailCache.set(decodedCode,{data:json,at:Date.now()});
         setDetail(json);
+        setLoadedCode(decodedCode);
         setStatus('ready');
       })
       .catch((err) => {
         if (!mounted || (err instanceof Error && err.name === 'AbortError')) return;
+        setLoadedCode(decodedCode);
         setStatus('error');
       });
 
@@ -148,7 +165,7 @@ export const ProductDetailPage: React.FC = () => {
     };
   }, [decodedCode]);
 
-  const product = detail?.product;
+  const product = loadedCode===decodedCode ? detail?.product : undefined;
   const visibleVariants = useMemo(
     () => (product?.variants || []).filter((v) => v.active !== false),
     [product],
@@ -277,7 +294,7 @@ export const ProductDetailPage: React.FC = () => {
     }
   };
 
-  if (status === 'loading') {
+  if (status === 'loading' || (decodedCode && loadedCode!==decodedCode)) {
     return (
       <div className="min-h-[65vh] bg-[#F8FAFC] flex items-center justify-center px-4" role="status" dir="rtl">
         <div className="rounded-2xl border border-slate-200 bg-white px-8 py-10 text-center space-y-3 max-w-md w-full">
@@ -337,31 +354,12 @@ export const ProductDetailPage: React.FC = () => {
   const categorySlug = detail?.categoryMeta?.slug || product.resolvedAssignment?.categorySlug || product.categorySlug;
   const categoryTitle = detail?.categoryMeta?.name || product.categoryName || 'قطعات صنعتی';
 
-  // Non-belt families use the dedicated clean card-by-card SKU grid with direct Add-to-Cart
-  const isOwnerCorrectedFamily = product.code.startsWith('PFAM-OWNER-IMAGE-') ||
-    product.code === 'PFAM-کفی-یاتاقان-صن-GENERIC--PILLOW-BLOCK-279';
-  if (isNonBeltFamilyProduct(product, categorySlug) && !isOwnerCorrectedFamily) {
-    const searchParams = new URLSearchParams(location.search);
-    const explicitSku = (searchParams.get('sku') || searchParams.get('variant') || '').trim();
-    const pathMatchedVariant = visibleVariants.find(
-      (variant) => variant.code.toLowerCase() === decodedCode.toLowerCase(),
-    );
-    const urlMatchedVariant = explicitSku || pathMatchedVariant?.code || '';
-    return (
-      <NonBeltFamilyGrid
-        product={product}
-        categorySlug={categorySlug || ''}
-        categoryTitle={categoryTitle}
-        initialHighlightCode={urlMatchedVariant}
-        singleSkuMode={Boolean(pathMatchedVariant)}
-      />
-    );
-  }
+  const nonBelt = isNonBeltFamilyProduct(product, categorySlug);
 
   const selectedVariant =
     visibleVariants.find((v) => v.code === selectedVariantCode) || visibleVariants[0];
   const selectedVariantLabel = selectedVariant
-    ? [selectedVariant.size, selectedVariant.model]
+    ? (nonBelt ? [selectedVariant.size] : [selectedVariant.size, selectedVariant.model])
         .map(value => String(value || '').trim())
         .filter(Boolean)
         .join(' · ')
@@ -497,6 +495,7 @@ export const ProductDetailPage: React.FC = () => {
   };
 
   const handleForzaProductConsult = () => {
+    if(nonBelt){setConsultQuestion('');setConsultAnswer('');setConsultOpen(true);return;}
     const query = new URLSearchParams({
       productCode: activeSkuCode,
       productName: displayTitle,
@@ -528,6 +527,66 @@ export const ProductDetailPage: React.FC = () => {
       ''
     );
   };
+
+  // Non-belt component studio: preserve the belt detail workspace below.
+  if (nonBelt) {
+    const publicCode=selectedVariant?.vitrinCode;
+    const exactPhoto=(selectedVariant?.images||[]).find(Boolean);
+    const familyPhoto=galleryImages.find(image=>image.scope==='family'&&image.identityVerified===true)?.url;
+    const partPhoto=exactPhoto||familyPhoto||'';
+    const safeSize=(value?:string)=>String(value||'').split(/\s*·\s*/).filter(part=>part&&!/[A-Z][A-Z_\-]{3,}/.test(part)).join(' · ');
+    const sendConsult=async()=>{
+      if(!consultQuestion.trim()||consultBusy)return;
+      consultAbort.current?.abort();
+      const controller=new AbortController();
+      consultAbort.current=controller;setConsultBusy(true);setConsultAnswer('');
+      try{
+        const response=await fetch('/api/ai/consult-stream',{method:'POST',credentials:'same-origin',signal:controller.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({query:'مشاوره مهندسی درباره '+displayTitle+'، مشخصات: '+cleanVariantSpecs.map(spec=>spec.key+': '+spec.value).join('، ')+'؛ '+consultQuestion.trim()+'؛ شناسه‌های داخلی را نمایش نده.',history:[],includeAudio:false,productCodes:[activeSkuCode]})});
+        await consumeForzaTextStream(response,(_chunk,full)=>{if(!controller.signal.aborted)setConsultAnswer(full);});
+      }catch{if(!controller.signal.aborted)setConsultAnswer('ارتباط با مشاور برقرار نشد. دوباره تلاش کنید.');}
+      finally{if(consultAbort.current===controller)setConsultBusy(false);}
+    };
+    return <main dir="rtl" data-testid="nonbelt-modern-detail" className="min-h-[70vh] bg-[#F7F5F1] pt-5 pb-32 sm:py-9">
+      <div className="mx-auto max-w-[1280px] px-4 sm:px-7 space-y-5">
+        <nav className="flex flex-wrap items-center gap-2 text-xs text-slate-500" aria-label="مسیر صفحه">
+          <Link to="/">خانه</Link><ChevronLeft size={14}/><Link to="/categories">قطعات صنعتی</Link><ChevronLeft size={14}/><Link to={'/category/'+encodeURIComponent(categorySlug||'')}>{categoryTitle}</Link>
+          <ChevronLeft size={14}/><span className="text-slate-800">{product.name}</span>
+        </nav>
+        {(location.state as {fromVision?:boolean}|null)?.fromVision && <Link to="/identify-part" state={{restoreVision:true}} className="inline-flex text-sm font-semibold text-[#B75A25]">بازگشت به نتایج شناسایی تصویر</Link>}
+        <section className="grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-5 lg:gap-8 rounded-[28px] bg-white border border-stone-200 p-4 sm:p-8">
+          <div className="min-w-0">
+            <div className="flex items-center justify-between mb-3 text-xs text-stone-500"><span>تصویر محصول</span><button type="button" onClick={shareCurrentLink} className="inline-flex items-center gap-2 p-2"><Share2 size={16}/>{copiedLink?'کپی شد':'اشتراک‌گذاری'}</button></div>
+            <button type="button" disabled={!partPhoto} onClick={()=>setZoomModal({title:displayTitle,imageUrl:partPhoto})} className="relative w-full aspect-[5/4] rounded-2xl bg-[#FAF9F7] border border-stone-100 flex items-center justify-center overflow-hidden p-5 cursor-zoom-in">
+              {partPhoto?<img src={partPhoto} alt={displayTitle} className="w-full h-full object-contain" fetchPriority="high" decoding="async"/>:<span className="text-sm text-stone-500">تصویر اختصاصی ثبت نشده است</span>}
+              {partPhoto&&<span className="absolute left-3 bottom-3 rounded-full bg-white border border-stone-200 p-2"><ZoomIn size={20}/></span>}
+            </button>
+            {!exactPhoto&&familyPhoto&&<p className="text-xs text-stone-500 mt-2">تصویر مرجع خانواده؛ ابعاد مدل انتخابی را بررسی کنید.</p>}
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 mt-4">{cleanVariantSpecs.slice(0,6).map((spec,index)=><div key={index} className="rounded-xl bg-[#F7F5F1] p-3"><div className="text-xs text-stone-500">{spec.key}</div><div className="text-sm font-bold text-slate-900 mt-1">{spec.value}</div></div>)}</div>
+          </div>
+          <div className="min-w-0 flex flex-col gap-5">
+            <div><p className="text-xs font-medium text-[#B75A25] mb-2">{categoryTitle}</p><h1 className="text-2xl sm:text-3xl font-black leading-relaxed text-[#293039]">{displayTitle}</h1>
+              {activeBrand&&<p className="text-sm text-stone-500 mt-2">برند: {activeBrand}</p>}
+              {publicCode&&<p className="text-sm mt-3 text-stone-600">کد ویترین: <strong dir="ltr" className="text-[#B75A25]">{publicCode}</strong></p>}
+              {safeSize(selectedVariant?.size)&&<p className="text-sm text-slate-700 mt-2">{safeSize(selectedVariant?.size)}</p>}
+            </div>
+            {visibleVariants.length>1&&<div className="space-y-2"><label className="text-sm font-bold" htmlFor="part-model-select">انتخاب مدل و ابعاد</label><select id="part-model-select" value={activeSkuCode} onChange={e=>handleSelectVariant(e.target.value)} className="w-full min-h-12 rounded-xl border border-stone-200 bg-white px-3 text-sm focus:border-orange-500">{visibleVariants.map((v,i)=><option value={v.code} key={v.code}>{[safeSize(v.size),v.vitrinCode?'ویترین '+v.vitrinCode:''].filter(Boolean).join(' — ')||('مدل '+toPersianDigits(i+1))}</option>)}</select></div>}
+            <div className="border-t border-stone-200 pt-4 space-y-3">
+              <div className="flex items-center justify-between"><strong className="text-lg">{hasVisiblePrice?formatPrice(activeUnitPrice)+' تومان':'استعلام قیمت'}</strong><span className="text-xs text-stone-500">{isStockKnown&&activeStockCount>0?'موجود در انبار':'بررسی موجودی هنگام سفارش'}</span></div>
+              <div className="flex justify-between items-center"><span className="text-sm text-stone-600">تعداد ({activeUnit})</span><div className="flex items-center border border-stone-200 rounded-xl"><button className="w-11 h-11" aria-label="کاهش تعداد" onClick={()=>setQuantity(q=>Math.max(1,q-1))}>−</button><span className="w-12 text-center font-bold">{toPersianDigits(quantity)}</span><button className="w-11 h-11" aria-label="افزایش تعداد" onClick={()=>setQuantity(q=>q+1)}>+</button></div></div>
+              <button onClick={()=>void handleGuestQuoteRequest()} disabled={quoteBusy} className="w-full min-h-12 rounded-xl bg-[#C65615] text-white font-bold text-sm disabled:opacity-60">{quoteBusy?'در حال ثبت…':'درخواست پیش‌فاکتور بدون ثبت‌نام'}</button>
+              <button onClick={handleAddToCart} className="w-full min-h-12 rounded-xl border border-stone-300 text-slate-800 font-bold text-sm">{added?'به سبد اضافه شد':'افزودن به سبد خرید'}</button>
+              {quoteFeedback&&<p role={quoteFeedbackError?'alert':'status'} className="text-sm leading-7">{quoteFeedback}</p>}
+            </div>
+            <button type="button" data-testid="part-forza-consult" onClick={handleForzaProductConsult} className="flex items-center text-right gap-3 p-4 rounded-2xl border border-orange-200 bg-[#FFF7EF] hover:border-orange-500 transition-colors"><CognivoGeometricLogo size={46}/><span className="flex-1"><strong className="block text-sm text-[#93430F]">برای انتخاب مطمئن‌تر، از FORZA بپرسید</strong><span className="block text-xs text-stone-600 mt-1 leading-6">مشاوره همین قطعه، بدون خروج از صفحه</span></span><ChevronLeft size={20}/></button>
+          </div>
+        </section>
+        <section className="rounded-2xl bg-white border border-stone-200 p-5 sm:p-7"><h2 className="text-lg font-bold mb-4">مشخصات فنی {displayTitle}</h2>{cleanVariantSpecs.length?<dl className="divide-y divide-stone-100">{cleanVariantSpecs.map((spec,index)=><div key={index} className="flex justify-between gap-5 py-3 text-sm"><dt className="text-stone-500">{spec.key}</dt><dd className="font-semibold text-slate-800">{spec.value}</dd></div>)}</dl>:<p className="text-sm text-stone-500">مشخصات تکمیلی نیازمند استعلام است.</p>}</section>
+        {similarProducts.length>0&&<section><h2 className="text-lg font-bold mb-4">قطعات مرتبط</h2><div className="grid grid-cols-2 lg:grid-cols-4 gap-3">{similarProducts.map(sim=><Link key={sim.code} to={detailHrefFor(sim.code)} className="rounded-2xl bg-white border border-stone-200 p-3 flex flex-col gap-3"><div className="aspect-square bg-[#FAF9F7] rounded-xl grid place-items-center overflow-hidden">{resolveSimilarImage(sim)&&<img loading="lazy" decoding="async" src={resolveSimilarImage(sim)} alt={sim.name} className="w-full h-full object-contain p-3"/>}</div><strong className="text-sm">{sim.name}</strong><span className="text-xs text-[#B75A25]">مشاهده قطعه</span></Link>)}</div></section>}
+      </div>
+      {zoomModal&&<Modal isOpen onClose={()=>setZoomModal(null)} title={zoomModal.title} maxWidth="xl"><img src={zoomModal.imageUrl} alt={zoomModal.title} className="max-h-[65vh] mx-auto object-contain"/></Modal>}
+      {consultOpen&&<Modal isOpen onClose={closeConsult} title="مشاوره تخصصی FORZA" maxWidth="lg"><div className="space-y-4"><div className="flex gap-3 items-center"><CognivoGeometricLogo size={48}/><div><strong>{displayTitle}</strong><p className="text-xs text-stone-500 mt-1">گفتگو درباره مدل انتخاب‌شده</p></div></div><div className="min-h-28 rounded-2xl bg-stone-50 p-4 text-sm leading-8 whitespace-pre-wrap" aria-live="polite">{consultAnswer||(consultBusy?'در حال دریافت پاسخ…':'سلام، درباره ابعاد، کاربرد یا سازگاری این قطعه چه سؤالی دارید؟')}</div><form onSubmit={e=>{e.preventDefault();void sendConsult();}} className="space-y-3"><textarea value={consultQuestion} onChange={e=>setConsultQuestion(e.target.value)} rows={3} maxLength={1200} className="w-full rounded-xl border border-stone-200 p-3 text-sm" placeholder="سؤال فنی خود را بنویسید…"/><button disabled={consultBusy||!consultQuestion.trim()} className="w-full min-h-11 rounded-xl bg-[#C65615] text-white font-bold disabled:opacity-50">ارسال سؤال</button></form></div></Modal>}
+    </main>;
+  }
 
   return (
     <div data-testid="popd-product-detail" className="min-h-[75vh] bg-[#F8FAFC] pt-3 sm:pt-7 pb-[190px] sm:pb-28 lg:pb-10" dir="rtl">

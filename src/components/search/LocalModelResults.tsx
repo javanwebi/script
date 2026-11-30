@@ -1,3 +1,4 @@
+import { approvedForzaVisionFamilyForSku } from '../../utils/forzaVisionAllowlist';
 import {useState} from 'react';
 import {Link} from 'react-router-dom';
 import type {CatalogModelSuggestion} from '../../services/aiVisualSearchService';
@@ -39,16 +40,15 @@ export function LocalModelResults({items,onClose}:{items:CatalogModelSuggestion[
       <div className="sanat-visual-result-card__body">
        <h5>{item.name}</h5>
        <p className="sanat-visual-result-card__family">{item.familyName}{item.model?' · مدل '+item.model:''}{item.size?' · سایز '+item.size:''}</p>
-       {item.code?
-        <p className="sanat-visual-result-card__code" dir="ltr">{item.code}</p>:
-        <span className="sanat-visual-result-card__no-code">کد SKU مشخص نیست</span>}
+       {item.code&&approvedForzaVisionFamilyForSku(item.code)?.variants.find(v=>v.code===item.code)?.vitrinCode&&<p className="sanat-visual-result-card__code">ویترین: {approvedForzaVisionFamilyForSku(item.code)?.variants.find(v=>v.code===item.code)?.vitrinCode}</p>}
+       {!item.code&&<span className="sanat-visual-result-card__no-code">کد SKU مشخص نیست</span>}
        {item.imageScope==='family'&&item.image&&<p className="sanat-visual-result-card__image-note">{item.code?'تصویر نمونهٔ خانواده؛ شباهت مستقل این مدل تأیید نشده است.':'تصویر ثبت‌شده برای همین خانوادهٔ محصول'}</p>}
       </div>
       {!!item.specs.length&&<dl className="sanat-visual-result-card__specs">{item.specs.slice(0,4).map((spec,i)=><div key={i}><dt>{spec.key}</dt><dd dir="auto">{spec.value}</dd></div>)}</dl>}
       <p className="sanat-visual-result-card__reason">{item.reason}</p>
       <div className="sanat-visual-result-card__actions">
-       <Link to={target} onClick={onClose}>{item.code?'مشاهده این مدل':'مشاهده خانواده محصول'}</Link>
-       {item.code&&<Link to={'/product/'+encodeURIComponent(item.familyCode)} onClick={onClose}>همه مدل‌ها</Link>}
+       <Link to={target}>{item.code?'مشاهده این مدل':'مشاهده خانواده محصول'}</Link>
+       {item.code&&<Link to={'/product/'+encodeURIComponent(item.familyCode)}>همه مدل‌ها</Link>}
       </div>
      </article>
     </li>;

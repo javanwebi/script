@@ -250,9 +250,7 @@ export const CartPage: React.FC = () => {
 
                         <div className="space-y-1">
                           <div className="flex items-center gap-2 flex-wrap">
-                            <span className="font-mono text-[11px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-[#55565A]">
-                              {item.product.accountingCode || (item.product.code.startsWith('OWNER-') ? 'کد ثبت نشده' : item.product.code)}
-                            </span>
+                            
                             {item.product.vitrinCode && (
                               <span className="font-mono text-[10px] text-[#C65A16]" dir="ltr">
                                 ویترین: {item.product.vitrinCode}
@@ -422,7 +420,7 @@ export const CartPage: React.FC = () => {
                     <div>
                       <div className="flex items-center gap-2">
                         <span className="font-mono font-bold text-[#55565A] bg-slate-100 px-1.5 py-0.5 rounded">
-                          {inq.product.code}
+                          {inq.product.vitrinCode || ''}
                         </span>
                         <span className="font-bold text-[#55565A]">
                           {inq.product.name}
@@ -481,7 +479,7 @@ export const CartPage: React.FC = () => {
                     >
                       <div className="space-y-1 flex-1 min-w-0">
                         <div className="font-mono text-[10px] text-[#777A7D]">
-                          {product.code}
+                          {product.vitrinCode || ''}
                         </div>
                         <div className="font-bold text-[#55565A] truncate">
                           {product.name}

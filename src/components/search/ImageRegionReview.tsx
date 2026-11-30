@@ -1,3 +1,4 @@
+import { approvedForzaVisionFamilyForSku } from '../../utils/forzaVisionAllowlist';
 import { useEffect, useRef, useState } from 'react';
 import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from 'react';
 import {
@@ -257,9 +258,8 @@ export function ImageRegionReview({
                           <strong>{item.name}</strong>
                           {selected && <CheckCircle2 size={17} aria-label="محصول انتخاب‌شده" />}
                         </span>
-                        {item.code && <span className="kiki-image-workspace__result-code" dir="ltr">{item.code}</span>}
-                        {!item.code && item.familyCode && (
-                          <span className="kiki-image-workspace__result-code" dir="ltr">کد خانواده: {item.familyCode}</span>
+                        {item.code && approvedForzaVisionFamilyForSku(item.code)?.variants.find(v=>v.code===item.code)?.vitrinCode && (
+                          <span className="kiki-image-workspace__result-code">کد ویترین: {approvedForzaVisionFamilyForSku(item.code)?.variants.find(v=>v.code===item.code)?.vitrinCode}</span>
                         )}
                         {(item.brand || item.familyName || item.model || item.size) && (
                           <span className="kiki-image-workspace__result-meta">
