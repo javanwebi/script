@@ -74,24 +74,24 @@ test('vision family and SKU navigation preserves the scan and uses a single cano
 
 
 test('legacy direct-product URLs and canonical SKU links both render the new product detail page', () => {
-  assert.match(app, /path="\\/direct-product\\/:code" element={<ProductDetailPage \/>}/);
+  assert.ok(app.includes('path="/direct-product/:code" element={<ProductDetailPage />}'));
   assert.doesNotMatch(app, /DirectSkuDetailPage/);
-  assert.match(routePreload, /'\\/product\\/:code': \\(\\) => import\\('..\\/..\\/pages\\/PopdProductDetailPage'\\)/);
-  assert.match(routePreload, /'\\/direct-product\\/:code': \\(\\) => import\\('..\\/..\\/pages\\/PopdProductDetailPage'\\)/);
+  assert.ok(routePreload.includes("'/product/:code': () => import('../../pages/PopdProductDetailPage')"));
+  assert.ok(routePreload.includes("'/direct-product/:code': () => import('../../pages/PopdProductDetailPage')"));
 });
 
 test('non-belt SKU sibling cards are shown below the product specification panel', () => {
   assert.match(productPage, /isNonBeltSkuRoute && visibleVariants.length > 1/);
   assert.match(productPage, /id="related-sku-products"/);
-  assert.match(productPage, /visibleVariants\\.filter\\(\\(variant\\) => variant\\.code !== activeSkuCode\\)/);
+  assert.ok(productPage.includes('visibleVariants.filter((variant) => variant.code !== activeSkuCode)'));
   assert.match(productPage, /SKU مستقل/);
   assert.doesNotMatch(productPage, /ابعاد دیگر همین قطعه/);
 });
 
 test('FORZA floating prompt and chat clear the mobile sticky purchase actions', () => {
   assert.match(productPage, /sanat-popd-product-detail-open/);
-  assert.match(floatingStyles, /body\\.sanat-popd-product-detail-open \\.storefront \\.store-ai-quick-actions/);
-  assert.match(floatingStyles, /inset-block-end: calc\\(172px \\+ env\\(safe-area-inset-bottom\\)\\)/);
+  assert.ok(floatingStyles.includes('body.sanat-popd-product-detail-open .storefront .store-ai-quick-actions'));
+  assert.ok(floatingStyles.includes('inset-block-end: calc(172px + env(safe-area-inset-bottom))'));
 });
 
 test('product routes render the storefront shell and a contextual FORZA popup with the supplied logo', () => {
