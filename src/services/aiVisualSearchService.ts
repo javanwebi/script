@@ -231,7 +231,8 @@ export const aiVisualSearchService = {
     const validRegion = (region: any) => region && [region.x, region.y, region.width, region.height].every((n: unknown) => typeof n === "number" && Number.isFinite(n)) && region.x >= 0 && region.y >= 0 && region.width >= 0.03 && region.height >= 0.03 && region.x + region.width <= 1.000001 && region.y + region.height <= 1.000001;
     const queryRegions = Array.isArray(data.queryRegions) ? data.queryRegions.filter(validRegion).slice(0, 4) : [];
     const queryRegion = validRegion(data.queryRegion) ? data.queryRegion : undefined;
-    return { success: true, detectionId: data.detectionId, queryRegion, queryRegions, autoDetected: Boolean(queryRegion), pipeline: String(data.pipeline || ""), model: String(data.model || ""), elapsedMs: Number.isFinite(data.elapsedMs) ? data.elapsedMs : 0 };
+    const queryRegionScore = Number.isFinite(data.queryRegionScore) ? Math.max(0, Math.min(1, Number(data.queryRegionScore))) : undefined;
+    return { success: true, detectionId: data.detectionId, queryRegion, queryRegions, queryRegionScore, autoDetected: Boolean(queryRegion), pipeline: String(data.pipeline || ""), model: String(data.model || ""), elapsedMs: Number.isFinite(data.elapsedMs) ? data.elapsedMs : 0 };
   },
 
   async analyzePartWithAi(request: AiPartAnalysisRequest, onProgress?: (progress: ImageScanProgress) => void): Promise<AiPartAnalysisResult> {
