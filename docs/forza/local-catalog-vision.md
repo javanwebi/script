@@ -149,7 +149,7 @@ The query path now has these bounded stages:
    compared with ORB keypoints and a bounded RANSAC homography. The five
    owner-approved family references can participate in embedding retrieval, but
    family and unassigned archive photos are not loaded for geometric comparison.
-   inliers provide an additional ranking signal.   inliers provide an additional ranking signal.
+   inliers provide an additional ranking signal.
    Textureless parts may have no evidence; missing evidence is not proof of a
    mismatch. A shared logo/tiny patch is rejected by spatial coverage checks.
    No geometric score proves physical compatibility or unique SKU identity.
