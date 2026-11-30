@@ -39,6 +39,8 @@ test('FORZA indexes all 869 archive photos, binds 19 approved references, and re
  assert.equal(corpus.length,869);
  assert.equal(new Set(corpus.map(row=>row.id)).size,869);
  assert.equal(corpus.filter(row=>row.bindings.length>0).length,19);
+ assert.equal(corpus.filter(row=>row.bindings.length===1&&!!row.bindings[0].code).length,14);
+ assert.equal(corpus.filter(row=>row.bindings.length===1&&!row.bindings[0].code).length,5);
  assert.equal(corpus.filter(row=>row.bindings.length===0).length,850);
  assert.deepEqual(corpus.filter(row=>row.bindings.length>0).map(row=>row.id).sort(),[...APPROVED_FORZA_VISION_IMAGES].sort());
  assert.deepEqual(corpus.filter(row=>row.bindings.length===0).map(row=>row.id).sort(),
