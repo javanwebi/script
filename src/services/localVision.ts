@@ -33,8 +33,9 @@ function validVectors(data:any,count?:number,env=process.env){
   data.vectors.some((v:unknown)=>!Array.isArray(v)||v.length!==profile.dimensions||v.some(n=>typeof n!=='number'||!Number.isFinite(n))))throw new Error('Local vision model/vector mismatch');
  return data.vectors as number[][];
 }
-export async function embedLocalImages(buffers:Buffer[],env=process.env):Promise<number[][]>{
- return validVectors(await localRequest('/embed',{images:buffers.map(b=>b.toString('base64'))},env),buffers.length,env);
+export async function embedLocalImages(buffers:Buffer[],env=process.env,timeoutMs=4500):Promise<number[][]>{
+ if(!buffers.length || buffers.length>12)throw new Error('Invalid local image batch');
+ return validVectors(await localRequest('/embed',{images:buffers.map(b=>b.toString('base64'))},env,timeoutMs),buffers.length,env);
 }
 export const LOCAL_VISION_PIPELINE='local-lens-v2';
 type Region={x:number;y:number;width:number;height:number};
