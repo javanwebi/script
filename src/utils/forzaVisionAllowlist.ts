@@ -348,8 +348,11 @@ export function filterApprovedForzaVisionImages<T extends {id:string;url:string;
     if(!rule)return [];
     const code=rule.scope==='variant'?rule.variants.find(v=>v.imageId===id)?.code:undefined;
     if(rule.scope==='variant'&&!code)return [];
-    const binding=image.bindings.find(b=>b.familyCode===rule.familyCode&&b.code===code);
-    if(!binding)return [];
+    // A supposedly approved image with multiple owners is ambiguous even if
+    // one of those owners happens to match the allowlist entry.
+    if(image.bindings.length!==1)return [];
+    const binding=image.bindings[0];
+    if(binding.familyCode!==rule.familyCode||binding.code!==code)return [];
     return [{...image,id,label:rule.familyName,bindings:[{familyCode:rule.familyCode,...(code?{code}:{}),verified:!!code&&binding.verified===true}]}];
   });
 }
