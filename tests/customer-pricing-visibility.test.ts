@@ -36,7 +36,8 @@ test("customer portal price surfaces use server prices and never reapply browser
   const portalCard = read("src/components/portal/PortalProductCard.tsx");
   const account = read("src/pages/AccountPage.tsx");
   const consumer = read("src/pages/ConsumerDashboardPage.tsx");
-  const productDetail = read("src/pages/ProductDetailPage.tsx");
+  const productDetail = read("src/pages/PopdProductDetailPage.tsx");
+  const nonBeltFamilyGrid = read("src/components/product/NonBeltFamilyGrid.tsx");
   const publicCard = read("src/components/product/ProductCard.tsx");
   const cart = read("src/context/CartContext.tsx");
 
@@ -48,10 +49,16 @@ test("customer portal price surfaces use server prices and never reapply browser
   assert.match(account, /canViewCustomerPrices/);
   assert.match(account, /sku\.basePrice/);
   assert.match(consumer, /getCurrentCustomerSkuPrice/);
-  assert.match(productDetail, /currentUser\.canViewPrices === true/);
+  assert.ok(productDetail.includes("currentUser.canViewPrices === true"));
+  assert.ok(productDetail.includes("getCurrentCustomerSkuPrice"));
+  assert.ok(productDetail.includes("const canPurchase = buyingAllowed && canViewCommercial && !isSelectedInquiryOnly && activeUnitPrice > 0;"));
+  assert.ok(productDetail.includes("if (!canPurchase) {"));
+  assert.ok(productDetail.includes("void handleGuestQuoteRequest();"));
+  assert.ok(nonBeltFamilyGrid.includes("showPrices && unitPrice > 0"));
+  assert.ok(nonBeltFamilyGrid.includes("canAddToCart && item.unitPrice > 0 && !item.variant.inquiryOnly"));
   // A customer with price access but without quick-order permission must still
   // be able to submit an inquiry on mobile when stock is unavailable.
-  assert.match(productDetail, /disabled=\{buyingAllowed && isSelectedStockKnown && activeStockCount <= 0\}/);
+  assert.ok(productDetail.includes("disabled={quoteBusy}"));
   assert.ok(consumer.includes('to={`/consumer-dashboard/product/${encodeURIComponent(prod.code)}`}'));
 
   assert.match(publicCard, /location\.pathname\.startsWith\("\/consumer-dashboard\/"\)/);

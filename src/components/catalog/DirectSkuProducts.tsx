@@ -116,7 +116,7 @@ export function DirectSkuProductCard({
     <ProductCard
       product={product}
       variant={variant}
-      detailPath={"/direct-product/" + encodeURIComponent(item.skuCode)}
+      detailPath={"/product/" + encodeURIComponent(item.skuCode)}
       disableSiteFallback
       compareControl={compareControl}
     />

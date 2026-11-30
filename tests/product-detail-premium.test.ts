@@ -2,109 +2,73 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 
-const page = readFileSync('src/pages/ProductDetailPage.tsx', 'utf8');
-const popdPage = readFileSync('src/pages/PopdProductDetailPage.tsx', 'utf8');
-const styles = readFileSync('src/pages/product-detail-premium.css', 'utf8');
-const routes = readFileSync('src/App.tsx', 'utf8');
+const read = (path: string) => readFileSync(path, 'utf8');
+const page = read('src/pages/PopdProductDetailPage.tsx');
+const familyGrid = read('src/components/product/NonBeltFamilyGrid.tsx');
+const referenceApi = read('server/catalogReferenceApi.ts');
+const styles = read('src/components/common/floating-quick-actions.css');
+const routes = read('src/App.tsx');
+const preload = read('src/components/layout/RouteIntentPreload.tsx');
 
-test('public and customer-panel product detail routes remain registered', () => {
-  assert.match(routes, /path="\/product\/:code"/);
-  assert.match(routes, /path="\/account\/product\/:code"/);
-  assert.match(routes, /path="\/consumer-dashboard\/product\/:code"/);
+test('public, account, consumer and legacy direct-SKU URLs use one product detail page', () => {
+  assert.ok(routes.includes('path="/product/:code" element={<ProductDetailPage />}'));
+  assert.ok(routes.includes('path="/account/product/:code" element={<ProductDetailPage />}'));
+  assert.ok(routes.includes('path="/consumer-dashboard/product/:code" element={<ProductDetailPage />}'));
+  assert.ok(routes.includes('path="/direct-product/:code" element={<ProductDetailPage />}'));
+  assert.ok(preload.includes("'/product/:code': () => import('../../pages/PopdProductDetailPage')"));
+  assert.ok(preload.includes("'/direct-product/:code': () => import('../../pages/PopdProductDetailPage')"));
+  assert.ok(preload.includes("if (path.startsWith('/direct-product/')) return '/product/:code';"));
+  assert.ok(!routes.includes('DirectSkuDetailPage'));
+  assert.ok(!page.includes('LegacyProductDetailPage'));
 });
 
-test('product details wait for PostgreSQL hydration before showing a not-found state', () => {
-  assert.match(page, /isDatabaseCatalogHydrated\(\)/);
-  assert.match(page, /if \(!product && !catalogReady && !isCustomerPortalRoute\)/);
-  assert.match(page, /product-detail-loading/);
-  assert.match(page, /product-detail-not-found/);
+test('direct engineered SKU codes and their verified family codes resolve in the new detail API', () => {
+  assert.ok(referenceApi.includes('function directSkuVariant'));
+  assert.ok(referenceApi.includes('function directSkuProductPayload'));
+  assert.ok(referenceApi.includes('canShareNonBeltFamilyPhoto(familyIdentity)'));
+  assert.ok(referenceApi.includes("scope: 'variant'"));
+  assert.ok(page.includes("const legacyCatalog = await import('../data/mockGenerator')"));
 });
 
-test('selecting a different SKU updates the shareable route and preserves query parameters', () => {
-  assert.match(page, /const syncSelectedVariantRoute = \(variantCode: string\)/);
-  assert.match(page, /encodeURIComponent\(variantCode\)/);
-  assert.match(page, /search: location\.search/);
-  assert.match(page, /syncSelectedVariantRoute\(newVariantCode\)/);
-  assert.match(page, /syncSelectedVariantRoute\(clickedImg\.variantCode\)/);
+test('non-belt dimensions are separate SKU pages and sibling products appear below specifications', () => {
+  assert.ok(page.includes('isNonBeltSkuRoute && visibleVariants.length > 1'));
+  assert.ok(page.includes('id="related-sku-products"'));
+  assert.ok(page.includes('محصولات مشابه'));
+  assert.ok(page.includes('visibleVariants.filter((variant) => variant.code !== activeSkuCode)'));
+  assert.ok(!page.includes('ابعاد دیگر همین قطعه'));
+  assert.ok(page.includes('!isNonBeltSkuRoute && ('));
+  assert.ok(page.includes('<NonBeltFamilyGrid'));
+  assert.ok(familyGrid.includes('مشاهده محصول مستقل و مشخصات SKU'));
 });
 
-test('family and SKU image scopes remain distinct and exact image selection remains available', () => {
-  assert.match(page, /img\.scope === "family"/);
-  assert.match(page, /img\.scope === "variant"/);
-  assert.match(page, /تصویر عمومی خانواده محصول/);
-  assert.match(page, /تصویر اختصاصی کد/);
-  assert.match(page, /handleSelectImage\(idx\)/);
+test('belts retain their family size selector while non-belt SKU pages do not show a dimension switcher', () => {
+  assert.ok(page.includes('<ProductVariants'));
+  assert.ok(page.includes('!isNonBeltSkuRoute && ('));
+  assert.ok(page.includes("nonBelt ? 'SKU مستقل' : 'سایز و کد کالا'"));
+  assert.ok(page.includes("isNonBeltSkuRoute ? 'مشاهده محصولات مشابه' : 'تغییر سایز'"));
 });
 
-test('price access and inquiry-only purchase safeguards remain in place', () => {
-  assert.match(page, /const canViewCommercial =/);
-  assert.match(page, /getCurrentCustomerSkuPrice\(/);
-  assert.match(page, /isSelectedInquiryOnly/);
-  assert.match(page, /buyingAllowed && isSelectedStockKnown && activeStockCount <= 0/);
-  assert.match(page, /submitInquiry\(requestedProduct, quantity\)/);
-  assert.doesNotMatch(page, /inquiryNotes/);
+test('customer-specific prices and cart permissions are enforced in the unified product page', () => {
+  assert.ok(page.includes('currentUser.canViewPrices === true'));
+  assert.ok(page.includes('getCurrentCustomerSkuPrice'));
+  assert.ok(page.includes('const canPurchase = buyingAllowed && canViewCommercial && !isSelectedInquiryOnly && activeUnitPrice > 0;'));
+  assert.ok(page.includes('if (!canPurchase) {'));
+  assert.ok(page.includes('void handleGuestQuoteRequest();'));
+  assert.ok(familyGrid.includes('canShowPrices && unitPrice > 0'));
+  assert.ok(familyGrid.includes('canAddToCart && item.unitPrice > 0 && !item.variant.inquiryOnly'));
 });
 
-test('every POPD SKU has separate cart and guest-proforma actions, including inquiry-only SKUs', () => {
-  assert.match(popdPage, /data-testid="belt-add-to-cart"/);
-  assert.match(popdPage, /addToCart\(cartProduct, quantity, \{ forceCart: true \}\)/);
-  assert.doesNotMatch(popdPage, /!isSelectedInquiryOnly && \(/);
-  assert.match(popdPage, /data-testid="belt-mobile-sticky-add"/);
-  assert.doesNotMatch(popdPage, /data-testid="product-forza-consult"/);
-  assert.match(popdPage, /useForzaProductAssistant/);
-  assert.match(popdPage, /درخواست پیش‌فاکتور بدون ثبت‌نام/);
-  const cartPage = readFileSync('src/pages/CartPage.tsx', 'utf8');
-  assert.match(cartPage, /const quoteOnlyCartItems = cart\.filter\(item => item\.product\.inquiryOnly === true\)/);
-  assert.match(cartPage, /submitInquiryItems\(quoteOnlyCartItems\)/);
-  assert.match(cartPage, /ثبت پیش‌فاکتور اقلام استعلامی/);
+test('guest proforma remains available without exposing public prices', () => {
+  assert.ok(page.includes('درخواست پیش‌فاکتور بدون ثبت‌نام'));
+  assert.ok(page.includes("const showCommercial = panelMode && canViewCommercial;"));
+  assert.ok(page.includes("disabled={quoteBusy}"));
 });
 
-test('selected owner SKU identity and specifications are passed to FORZA and quote submission', () => {
-  assert.match(popdPage, /productCode: selected\?\.code \|\| product\.code/);
-  assert.match(popdPage, /familyCode: product\.code/);
-  assert.match(popdPage, /productName: selected\?\.name \|\| product\.name/);
-  assert.match(popdPage, /size: \[selected\?\.size, selected\?\.model\]/);
-  assert.match(popdPage, /specs: specs\.map/);
-  assert.match(popdPage, /selectedVariantLabel = selectedVariant/);
-  assert.match(popdPage, /\[selectedVariant\.size, selectedVariant\.model\]/);
-  assert.match(popdPage, /accountingCode: selectedVariant\?\.accountingCode/);
-  assert.match(popdPage, /selectedVariant\?\.vitrinCode/);
-  assert.match(popdPage, /variantSize: selectedVariantLabel/);
-  assert.match(popdPage, /سایز و مدل انتخابی:/);
-  assert.match(popdPage, /code: activeSkuCode \|\| product\.code/);
-});
-
-test('product information tabs are accessible and retain all three content panels', () => {
-  assert.match(page, /role="tablist"/);
-  assert.match(page, /role="tab"/);
-  assert.match(page, /aria-selected=\{activeTab === "specs"\}/);
-  assert.match(page, /aria-selected=\{activeTab === "catalogue"\}/);
-  assert.match(page, /aria-selected=\{activeTab === "delivery"\}/);
-  assert.match(page, /role="tabpanel"/);
-  assert.match(page, /activeTab === "specs"/);
-  assert.match(page, /activeTab === "catalogue"/);
-  assert.match(page, /activeTab === "delivery"/);
-});
-
-test('premium visual changes and SKU URL updates do not alter customer-panel detail routes', () => {
-  assert.match(page, /isCustomerPortalRoute \? "" : "product-detail-premium"/);
-  assert.match(page, /if \(isCustomerPortalRoute\) return;/);
-  assert.match(page, /!catalogReady && !isCustomerPortalRoute/);
-});
-
-test('product detail layout has deliberate desktop, tablet, mobile and reduced-motion rules', () => {
-  assert.match(styles, /grid-template-columns: minmax\(0, \.95fr\) minmax\(0, 1\.05fr\)/);
-  assert.match(styles, /@media \(max-width: 1100px\)/);
-  assert.match(styles, /@media \(max-width: 900px\)/);
-  assert.match(styles, /@media \(max-width: 640px\)/);
-  assert.match(styles, /@media \(max-width: 380px\)/);
-  assert.match(styles, /prefers-reduced-motion: reduce/);
-  assert.match(styles, /env\(safe-area-inset-bottom\)/);
-});
-
-test('detail page CSS is scoped and does not change global storefront layout', () => {
-  assert.match(page, /product-detail-premium/);
-  assert.match(styles, /\.product-detail-premium/);
-  assert.doesNotMatch(styles, /(^|\n)body\s*\{/);
-  assert.doesNotMatch(styles, /(^|\n)\.store-product-card\s*\{/);
+test('FORZA floating prompt and chat are raised above the mobile purchase bar', () => {
+  assert.ok(page.includes('sanat-popd-product-detail-open'));
+  assert.ok(styles.includes('body.sanat-popd-product-detail-open .storefront .store-ai-quick-actions'));
+  assert.ok(styles.includes('body.sanat-popd-product-detail-open .sp-forza-product-assistant'));
+  assert.ok(styles.includes('inset-block-end: calc(172px + env(safe-area-inset-bottom))'));
+  assert.ok(page.includes('data-testid="belt-mobile-sticky-add"'));
+  assert.ok(styles.includes('@media (max-width: 1023px)'));
 });

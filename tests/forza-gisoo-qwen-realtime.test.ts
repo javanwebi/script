@@ -296,7 +296,7 @@ test('catalogue cards retain visible products during follow-up speech and expose
   const end = client.indexOf("if(m.type==='speech_stopped')", start);
   assert.ok(start >= 0 && end > start);
   assert.doesNotMatch(client.slice(start, end), /setCatalogResults|setCatalogQuery/);
-  assert.match(client, /href=\{'\/direct-product\/'\+encodeURIComponent\(variant\.code\)\}/);
+  assert.match(client, /href=\{'\/product\/'\+encodeURIComponent\(variant\.code\)\}/);
   assert.match(client, /useState\('Arda'\)/);
 });
 
@@ -334,7 +334,7 @@ test('embedding-only model and nearest results reach the call with real codes, s
  assert.equal(candidates[0].code,'A49');
  assert.equal(candidates[0].basis,'similar');
  assert.equal(candidates[0].image,undefined);
- assert.equal(candidates[0].link,'/direct-product/A49');
+ assert.equal(candidates[0].link,'/product/A49');
  assert.equal(candidates[1].basis,'explore');
  assert.equal(candidates[1].link,'/product/OTHER');
  const prompt=buildLiveVisionPrompt(result,candidates);
@@ -362,7 +362,7 @@ test('exact SKU lookup prioritizes the requested active code and exposes its own
  assert.equal(result.familyCount,1);
  assert.equal(result.results[0].variants[0].code,'A19');
  assert.deepEqual(result.results[0].variants[0].technicalSpecs,[{key:'عرض',value:'13 mm'}]);
- assert.equal(result.results[0].variants[0].link,'/direct-product/A19');
+ assert.equal(result.results[0].variants[0].link,'/product/A19');
  assert.ok(!result.results[0].variants.some(v=>v.code==='A1900'));
  assert.doesNotMatch(JSON.stringify(result), /"price"|"stock"/);
 });

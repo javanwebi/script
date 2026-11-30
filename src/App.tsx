@@ -30,7 +30,6 @@ const CategoryPage = lazy(() =>
   })),
 );
 const AllCategoriesPage = lazy(() => import("./pages/AllCategoriesPage").then(m => ({default:m.AllCategoriesPage})));
-const DirectSkuDetailPage = lazy(() => import("./pages/DirectSkuDetailPage"));
 const ProductDetailPage = lazy(() =>
   import('./pages/PopdProductDetailPage').then((module) => ({
     default: module.ProductDetailPage,
@@ -228,7 +227,7 @@ export default function App() {
                       element={<Navigate to="/industries/rubber" replace />}
                     />
                     <Route path="/category/:slug" element={<CategoryPage />} />
-                    <Route path="/direct-product/:code" element={<DirectSkuDetailPage />} />
+                    <Route path="/direct-product/:code" element={<ProductDetailPage />} />
 
                     {/* 3. Product Details */}
                     <Route

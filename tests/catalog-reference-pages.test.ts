@@ -27,6 +27,15 @@ test('approved product display names stay exact for pillow base and C under-belt
   assert.match(archiveTest, /assert\.equal\(target\.name, 'کفی کامل یاتاقان'\)/);
 });
 
+test('standalone engineered SKUs resolve through verified archive images and compatible family identity', () => {
+  const api = read('server/catalogReferenceApi.ts');
+  assert.match(api, /function directSkuVariant/);
+  assert.match(api, /function directSkuProductPayload/);
+  assert.ok(api.includes('const exactSku = snapshot.directSkus.find'));
+  assert.ok(api.includes('canShareNonBeltFamilyPhoto(familyIdentity)'));
+  assert.match(api, /scope: 'variant'/);
+});
+
 test('legacy family image aliases come from the pinned POPD archive, not a separate SQL table', () => {
   const api = read('server/catalogReferenceApi.ts');
   assert.match(api, /payload\.aliases/);
@@ -44,11 +53,12 @@ test('POPD reference API is used for family detail while category appearance rem
   assert.doesNotMatch(category, /PopdExcelMenuCategoryPage/);
 });
 
-test('category and direct-SKU page appearance stays in SCRIPT while family detail uses POPD', () => {
+test('category appearance stays in SCRIPT while every SKU detail route uses the unified POPD page', () => {
   const app = read('src/App.tsx');
   const wrapper = read('src/pages/CategoryPage.tsx');
   assert.match(app, /pages\/AllCategoriesPage/);
-  assert.match(app, /pages\/DirectSkuDetailPage/);
+  assert.ok(app.includes('path="/direct-product/:code" element={<ProductDetailPage />}'));
+  assert.doesNotMatch(app, /DirectSkuDetailPage/);
   assert.match(app, /pages\/PopdProductDetailPage/);
   assert.doesNotMatch(app, /PopdAllCategoriesPage/);
   assert.match(wrapper, /ExcelMenuCategoryPage/);

@@ -16,7 +16,7 @@ export function buildLiveVisionCandidates(result: AiPartAnalysisResult): LiveVis
       if(!item.code || !item.name || item.visualVerdict==='different') continue;
       candidates.push({code:item.code, familyCode:item.catalogProduct?.code, name:item.name,brand:item.brand,
         image:item.imageScope==='none'?undefined:item.image,imageScope:item.imageScope,
-        link:'/direct-product/'+encodeURIComponent(item.code),
+        link:'/product/'+encodeURIComponent(item.code),
         basis:exact && item.visualVerdict==='exact_match'?'exact':item.matchType==='code'?'read_code':'similar',
         specs:specs(item.specs),reason:item.matchReason});
     }
@@ -27,7 +27,7 @@ export function buildLiveVisionCandidates(result: AiPartAnalysisResult): LiveVis
       const basis = explore || item.matchBasis==='explore'?'explore':item.matchBasis==='visual'?'similar':item.matchBasis;
       candidates.push({code:item.code,familyCode:item.familyCode,name:item.name,brand:item.brand,size:item.size,
         image:item.imageScope==='none'?undefined:item.image,imageScope:item.imageScope,
-        link:item.code?'/direct-product/'+encodeURIComponent(item.code):'/product/'+encodeURIComponent(item.familyCode),
+        link:item.code?'/product/'+encodeURIComponent(item.code):'/product/'+encodeURIComponent(item.familyCode),
         basis,specs:specs(item.specs),reason:item.reason});
     }
   }

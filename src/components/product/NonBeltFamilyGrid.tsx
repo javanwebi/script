@@ -31,6 +31,8 @@ interface NonBeltFamilyGridProps {
   initialHighlightCode?: string;
   /** Render only the addressed SKU when the URL itself is a SKU code. */
   singleSkuMode?: boolean;
+  showPrices?: boolean;
+  canAddToCart?: boolean;
 }
 
 const PAGE_STEP = 24;
@@ -41,9 +43,12 @@ export const NonBeltFamilyGrid: React.FC<NonBeltFamilyGridProps> = ({
   categoryTitle,
   initialHighlightCode = '',
   singleSkuMode = false,
+  showPrices,
+  canAddToCart = true,
 }) => {
   const { addToCart, cart } = useCart();
   const [panelMode] = useCatalogPanelMode();
+  const canShowPrices = showPrices ?? panelMode;
   const location = useLocation();
   const productPathPrefix = location.pathname.startsWith('/consumer-dashboard/')
     ? '/consumer-dashboard/product/'
@@ -213,20 +218,20 @@ export const NonBeltFamilyGrid: React.FC<NonBeltFamilyGridProps> = ({
                   <p className="rounded-xl bg-slate-50 p-3 text-xs leading-6 text-slate-600">{specSummary}</p>
                 ) : null}
 
-                {panelMode && unitPrice > 0 && (
+                {canShowPrices && unitPrice > 0 && (
                   <p className="text-lg font-black text-slate-900 tabular-nums">
                     {formatPrice(unitPrice)} <span className="text-xs font-semibold text-slate-500">تومان</span>
                   </p>
                 )}
 
-                <button
+                {canAddToCart && selectedSkuItem.unitPrice > 0 && !selectedSkuItem.variant.inquiryOnly && <button
                   type="button"
                   onClick={() => handleAddSkuToCart(selectedSkuItem)}
                   className="mt-auto inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#E06518] px-5 text-sm font-bold text-white hover:bg-[#c85612]"
                 >
                   <ShoppingCart className="h-4 w-4" />
                   افزودن همین SKU به سبد خرید
-                </button>
+                </button>}
               </div>
             </div>
           </section>
@@ -460,7 +465,7 @@ export const NonBeltFamilyGrid: React.FC<NonBeltFamilyGridProps> = ({
                       </div>
 
                       {/* Price Line (when commercial price exists) */}
-                      {panelMode && unitPrice > 0 && (
+                      {canShowPrices && unitPrice > 0 && (
                         <div className="text-sm font-black text-slate-900 tabular-nums">
                           {formatPrice(unitPrice)}{' '}
                           <span className="text-[11px] font-medium text-slate-500">تومان</span>
@@ -472,10 +477,10 @@ export const NonBeltFamilyGrid: React.FC<NonBeltFamilyGridProps> = ({
                           to={productPathPrefix + encodeURIComponent(variant.code)}
                           className="w-full h-10 rounded-xl border border-orange-200 bg-orange-50 hover:bg-orange-100 px-4 text-xs font-bold text-[#A84C14] flex items-center justify-center gap-2 transition-colors"
                         >
-                          <span>مشاهده محصول و مشخصات این بُعد</span>
+                          <span>مشاهده محصول مستقل و مشخصات SKU</span>
                           <ChevronLeft className="w-3.5 h-3.5" />
                         </Link>
-                        <button
+{canAddToCart && item.unitPrice > 0 && !item.variant.inquiryOnly && <button
                           type="button"
                           onClick={() => handleAddSkuToCart(item)}
                           className={`w-full h-10 rounded-xl px-4 text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
@@ -495,7 +500,7 @@ export const NonBeltFamilyGrid: React.FC<NonBeltFamilyGridProps> = ({
                               <span>افزودن به سبد خرید</span>
                             </>
                           )}
-                        </button>
+                        </button>}
                       </div>
                     </div>
                   </article>

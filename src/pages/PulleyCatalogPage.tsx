@@ -248,7 +248,7 @@ export const PulleyCatalogPage: React.FC<Props> = ({ products, directSkuCodes = 
                     const cost = priceOf(p);
                     const type = TYPE_INFO.find(t => t.id === typeOf(p));
                     const wishlist = isInWishlist(p.code);
-                    const detailHref = (directSkuCodes.has(p.code) ? "/direct-product/" : "/product/") + encodeURIComponent(p.code);
+                    const detailHref = "/product/" + encodeURIComponent(p.code);
                     return <article className={"pc-product" + (hasPhoto ? "" : " pc-product--unpictured")} key={p.code}>
                       <div className="pc-product-photo">
                         <Link to={detailHref} aria-label={"جزئیات " + p.name}>{hasPhoto ? <ProductImage src={p.images[0]} alt={p.name} thumbnail loading="lazy"/> : <div className="pc-no-photo"><ImageOff size={35}/><span>تصویر تأییدشده موجود نیست</span></div>}</Link>

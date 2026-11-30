@@ -403,7 +403,7 @@ export const Header: React.FC = () => {
                           {liveDirectSkuMatches.map(item => (
                             <Link
                               key={item.skuCode}
-                              to={`/direct-product/${encodeURIComponent(item.skuCode)}`}
+                              to={`/product/${encodeURIComponent(item.skuCode)}`}
                               onClick={() => setIsSearchDropdownOpen(false)}
                               className="flex items-center gap-2.5 rounded-xl p-2 hover:bg-orange-50/50"
                             >

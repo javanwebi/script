@@ -19,9 +19,10 @@ const automaticCrop = source('src/components/search/AutomaticImageCrop.tsx');
 const cropStyles = source('src/components/search/automatic-image-crop.css');
 const floatingButton = source('src/components/common/AiFloatingButton.tsx');
 const layout = source('src/components/layout/Layout.tsx');
+const app = source('src/App.tsx');
+const routePreload = source('src/components/layout/RouteIntentPreload.tsx');
+const floatingStyles = source('src/components/common/floating-quick-actions.css');
 const productVariants = source('src/components/product/PopdProductVariants.tsx');
-const directSkuPage = source('src/pages/DirectSkuDetailPage.tsx');
-const legacyProductPage = source('src/pages/ProductDetailPage.tsx');
 const categoryCards = source('src/pages/ExcelMenuCategoryPage.tsx');
 
 test('legacy category URLs are retired and approved POPD category slugs remain available', () => {
@@ -30,14 +31,15 @@ test('legacy category URLs are retired and approved POPD category slugs remain a
   assert.doesNotMatch(categoryPage, /LegacyCategoryPage|PulleyCatalogPage|PulleyCategoryRoute/);
 });
 
-test('family and SKU searches resolve to different canonical product routes', () => {
+test('family and SKU searches use one canonical product route', () => {
   assert.match(mockGenerator, /export function searchProductsBySkuCode/);
   assert.match(mockGenerator, /const skuCodeMatches = searchProductsBySkuCode\(query, 6\)/);
   assert.match(searchPage, /searchProductsBySkuCode\(queryParam, 240\)/);
   assert.match(searchPage, /exactSkuResults\.length > 0/);
   assert.match(searchPage, /normalizeSkuCodeForSearch\(item\.skuCode\)/);
   assert.match(header, /getInstantSearchResults, normalizeSkuCodeForSearch/);
-  assert.match(header, /\/direct-product\//);
+  assert.match(header, /\/product\//);
+  assert.doesNotMatch(header, /\/direct-product\//);
 });
 
 test('non-belt parts use the same family detail shell and exact SKU gallery as belts', () => {
@@ -46,6 +48,9 @@ test('non-belt parts use the same family detail shell and exact SKU gallery as b
   assert.match(productPage, /const nonBelt = isNonBeltFamilyProduct/);
   assert.match(productPage, /const isNonBeltSkuRoute = nonBelt/);
   assert.match(productPage, /data-testid="nonbelt-related-sku-links"/);
+  assert.match(productPage, /id="related-sku-products"/);
+  assert.match(productPage, /محصولات مشابه/);
+  assert.doesNotMatch(productPage, /ابعاد دیگر همین قطعه/);
   assert.match(productPage, /<NonBeltFamilyGrid/);
   assert.match(productPage, /const isNonBeltProduct = isNonBeltFamilyProduct/);
   assert.match(productPage, /image\.scope === 'family' && image\.identityVerified === true/);
@@ -60,11 +65,32 @@ test('vision family and SKU navigation preserves the scan and uses a single cano
   assert.match(visionModal, /getVisionNavigationSnapshot/);
   assert.ok(visionModal.includes('restoreVision: true'));
   assert.ok(visionModal.includes("const target = skuCode || family"));
-  assert.ok(visionModal.includes("navigate((family ? '/product/' : '/direct-product/') + encodeURIComponent(target)"));
+  assert.ok(visionModal.includes("navigate('/product/' + encodeURIComponent(target)"));
   assert.ok(visionModal.includes('Boolean(item.code || item.familyCode)'));
   assert.ok(visionModal.includes('includeNearest: false'));
 });
 
+
+test('legacy direct-product URLs and canonical SKU links both render the new product detail page', () => {
+  assert.ok(app.includes('path="/direct-product/:code" element={<ProductDetailPage />}'));
+  assert.doesNotMatch(app, /DirectSkuDetailPage/);
+  assert.ok(routePreload.includes("'/product/:code': () => import('../../pages/PopdProductDetailPage')"));
+  assert.ok(routePreload.includes("'/direct-product/:code': () => import('../../pages/PopdProductDetailPage')"));
+});
+
+test('non-belt SKU sibling cards are shown below the product specification panel', () => {
+  assert.match(productPage, /isNonBeltSkuRoute && visibleVariants.length > 1/);
+  assert.match(productPage, /id="related-sku-products"/);
+  assert.ok(productPage.includes('visibleVariants.filter((variant) => variant.code !== activeSkuCode)'));
+  assert.match(productPage, /SKU مستقل/);
+  assert.doesNotMatch(productPage, /ابعاد دیگر همین قطعه/);
+});
+
+test('FORZA floating prompt and chat clear the mobile sticky purchase actions', () => {
+  assert.match(productPage, /sanat-popd-product-detail-open/);
+  assert.ok(floatingStyles.includes('body.sanat-popd-product-detail-open .storefront .store-ai-quick-actions'));
+  assert.ok(floatingStyles.includes('inset-block-end: calc(172px + env(safe-area-inset-bottom))'));
+});
 
 test('product routes render the storefront shell and a contextual FORZA popup with the supplied logo', () => {
   assert.match(layout, /isPortalProductDetailRoute/);
@@ -75,8 +101,7 @@ test('product routes render the storefront shell and a contextual FORZA popup wi
   assert.match(floatingButton, /api\/ai\/consult-stream/);
   assert.match(floatingButton, /forza-logo-mark\.webp/);
   assert.doesNotMatch(productPage, /مشاوره تخصصی این محصول با FORZA/);
-  assert.doesNotMatch(legacyProductPage, /مشاوره فنی با FORZA/);
-  assert.doesNotMatch(directSkuPage, /استعلام و مشاوره با FORZA/);
+  assert.doesNotMatch(productPage, /LegacyProductDetailPage/);
 });
 
 test('the mobile scanner uses one dedicated camera route and does not reopen a second modal', () => {

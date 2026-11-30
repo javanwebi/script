@@ -698,7 +698,7 @@ export const SearchPage: React.FC = () => {
                 <ProductCard
                   key={item.product.code}
                   product={item.product}
-                  detailPath={item.directSkuCode ? `/direct-product/${encodeURIComponent(item.directSkuCode)}` : undefined}
+                  detailPath={item.directSkuCode ? `/product/${encodeURIComponent(item.directSkuCode)}` : undefined}
                   disableSiteFallback
                 />
               ))}
