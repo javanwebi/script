@@ -118,8 +118,7 @@ test('strict candidate allowlist scores only SKU-owned IDs while full catalogue 
   const index=new CatalogVisualIndex(path.join(dir,'index.json'),undefined,{model:'local',dimensions:2,batchSize:1,concurrency:1});
   const image=await sharp({create:{width:20,height:20,channels:3,background:'white'}}).jpeg().toBuffer();
   const rows=[row('family-photo'),row('sku-photo'),row('unassigned-photo')];
-  let i=0;
-  await index.update(rows,async()=>image,async()=>[[1,0],[0,1],[-1,0]].map(v=>v));
+  await index.update(rows,async()=>image,async()=>[[1,0],[0,1],[-1,0]]);
   const allowlist=new Set(['sku-photo']);
   const hits=await index.rankVectors([[0,1]],rows,10,true,allowlist);
   assert.deepEqual(hits!.map(hit=>hit.row.id),['sku-photo']);
