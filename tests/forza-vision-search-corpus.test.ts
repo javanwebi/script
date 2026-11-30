@@ -74,6 +74,20 @@ test('an unapproved archive photo cannot create a product suggestion; an exact S
  assert.ok(result.similarCandidates?.every(item=>approvedProducts.some(product=>product.variants?.some(variant=>variant.code===item.code))));
 });
 
+test('when no image clears the confident threshold, show cautious closest family options instead of a blank result',async()=>{
+ const {manifest,revisions,approvedProducts,approvedImages}=makeInputs();
+ const corpus=buildForzaVisionSearchCorpus(manifest,approvedImages,revisions);
+ const {localVisionResult}=await import('../src/services/localVision');
+ const lowScoreSkuPhoto=corpus.find(row=>row.id==='e(236).png')!;
+ const result=localVisionResult([{row:lowScoreSkuPhoto,score:0.42,visualScore:0.42}],approvedProducts,
+  {total:869,indexed:869,ready:true},'/customer-upload',0.65,undefined,true);
+ assert.deepEqual(result.modelSuggestions?.map(item=>item.code).sort(),['10042','37180','40078']);
+ assert.ok(result.modelSuggestions?.every(item=>item.matchBasis==='explore'));
+ assert.deepEqual(result.similarCandidates,[]);
+ assert.match(result.summary.catalogAvailability.statusFarsiTitle,/نزدیک‌ترین گزینه‌ها/);
+ assert.match(result.catalogSearchWarning||'',/نزدیک‌ترین گزینه‌ها برای بررسی/);
+});
+
 test('a verified family reference returns every active family SKU without claiming an exact SKU match',async()=>{
  const {manifest,revisions,approvedProducts,approvedImages}=makeInputs();
  const corpus=buildForzaVisionSearchCorpus(manifest,approvedImages,revisions);
