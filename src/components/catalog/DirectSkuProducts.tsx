@@ -16,6 +16,7 @@ export type DirectSku = {
   priceSnapshot: Record<string, unknown>;
   sourceFamilyCode?: string | null;
   vitrinCode?: string | null;
+  imageScope?: 'sku-verified' | 'family-example';
   active: boolean;
 };
 
@@ -78,12 +79,13 @@ export function toDirectSkuProduct(item: DirectSku): Product {
     inquiryOnly: true,
     images: image ? [image] : [],
     image: image || undefined,
+    vitrinCode: item.vitrinCode || undefined,
     tags: [],
     unit: "عدد",
     variants: [],
     active: item.active !== false,
     hasCatalogueImage: Boolean(image),
-    imageScope: image ? "sku-verified" : undefined,
+    imageScope: image ? (item.imageScope || "sku-verified") : undefined,
   };
 }
 
@@ -144,20 +146,31 @@ export function DirectSkuProducts({
   const all = useDirectSkus();
   const items = useMemo(() => {
     const query = search.trim().toLocaleLowerCase("fa-IR");
-    return all.filter((item) => {
-      if (item.categorySlug !== categorySlug || !directSkuMatchesSubcategory(item, selectedSub)) return false;
-      if (selectedBrands.length && !selectedBrands.includes(resolveDisplayBrand(item.brand, item.name))) return false;
-      if (imageOnly && !item.imageUrl) return false;
+    const familyImages = new Map<string, string>();
+    for (const candidate of all) {
+      if (candidate.sourceFamilyCode && candidate.imageUrl && !familyImages.has(candidate.sourceFamilyCode)) {
+        familyImages.set(candidate.sourceFamilyCode, candidate.imageUrl);
+      }
+    }
+    return all.flatMap((item) => {
+      if (item.categorySlug !== categorySlug || !directSkuMatchesSubcategory(item, selectedSub)) return [];
+      if (selectedBrands.length && !selectedBrands.includes(resolveDisplayBrand(item.brand, item.name))) return [];
+      // A missing size-specific photo may use a verified photo from the same engineering family.
+      const sharedFamilyImage = item.sourceFamilyCode ? familyImages.get(item.sourceFamilyCode) : undefined;
+      const displayItem = !item.imageUrl && sharedFamilyImage
+        ? { ...item, imageUrl: sharedFamilyImage, imageScope: 'family-example' as const }
+        : item;
+      if (imageOnly && !displayItem.imageUrl) return [];
       // The public direct-SKU endpoint does not expose authoritative stock.
-      if (inStockOnly) return false;
+      if (inStockOnly) return [];
       if (query) {
         const haystack = [
-          item.skuCode, item.name, item.brand, item.submenu, item.subcategory,
+          item.skuCode, item.vitrinCode || '', item.name, item.brand, item.submenu, item.subcategory,
           ...(item.technicalSpecs || []).flatMap((spec) => [spec.key, spec.value]),
         ].join(" ").toLocaleLowerCase("fa-IR");
-        if (!haystack.includes(query)) return false;
+        if (!haystack.includes(query)) return [];
       }
-      return true;
+      return [displayItem];
     });
   }, [all, categorySlug, selectedSub, selectedBrands.join("|"), search, imageOnly, inStockOnly]);
 
