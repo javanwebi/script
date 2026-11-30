@@ -225,12 +225,27 @@ export function localVisionResult(hits:LocalVisualHit[],products:Product[],cover
 /** Browsable nearest neighbours are also restricted to unique SKU-owned photos. */
 export function nearestLocalSuggestions(hits:LocalVisualHit[],products:Product[]){
  const explorationFloor=0.30;
- const ordered=hits.filter(hit=>Number.isFinite(hit.score)&&(hit.visualScore??hit.score)>=explorationFloor);
- return localModelSuggestions(ordered.map(hit=>({...hit,eligible:true})),products,[],explorationFloor,32)
+ const families=new Map(products.filter(product=>product.active!==false).map(product=>[product.code,product]));
+ const candidates=hits.filter(hit=>{
+  const score=hit.visualScore??hit.score;
+  return Number.isFinite(score)&&score>=explorationFloor&&
+   (activeSkuBinding(hit,families)||activeFamilyBinding(hit,families));
+ });
+ const familyScores=new Map<string,number>();
+ for(const hit of candidates){
+  const familyCode=hit.row.bindings[0].familyCode;
+  const score=hit.visualScore??hit.score;
+  familyScores.set(familyCode,Math.max(familyScores.get(familyCode)||-1,score));
+ }
+ const rankedFamilies=[...familyScores.entries()].sort((a,b)=>b[1]-a[1]);
+ if(!rankedFamilies.length)return [];
+ const closeSecond=rankedFamilies[1]&&rankedFamilies[0][1]-rankedFamilies[1][1]<0.025;
+ const selectedFamilies=new Set(rankedFamilies.slice(0,closeSecond?2:1).map(([code])=>code));
+ const ordered=candidates.filter(hit=>selectedFamilies.has(hit.row.bindings[0].familyCode));
+ return localModelSuggestions(ordered.map(hit=>({...hit,eligible:true})),products,[],explorationFloor,48)
   .map(item=>({...item,matchBasis:'explore' as const,visualScore:undefined,
-   reason:'نزدیک‌ترین تصویر اختصاصی یک SKU برای بررسی است؛ تشخیص و سازگاری فنی هنوز تأیید نشده است.'}));
+   reason:'نزدیک‌ترین مرجع مهندسی‌شده برای بررسی است؛ تطبیق و سازگاری فنی هنوز تأیید نشده است.'}));
 }
-
 function scoreReason(hit:LocalVisualHit){
  return [hit.geometry?.supported?'هم‌ترازی جزئیات تصویر نیز مشاهده شد.':'شباهت ویژگی‌های تصویری.',hit.codeHint?'نوشتهٔ خوانده‌شده با یکی از کدهای ثبت‌شدهٔ این خانواده تطبیق دارد.':'', 'مدل، ابعاد و سازگاری فنی هنوز تأیید نشده است.'].filter(Boolean).join(' ');
 }
