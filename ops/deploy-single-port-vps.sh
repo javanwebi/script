@@ -881,16 +881,16 @@ if [[ -f "$APP/.local-vision-enabled" ]]; then
        !Number.isInteger(d.total) || d.total!==869 || !Number.isInteger(d.indexed) ||
        !Number.isInteger(d.storedEntries) || d.storedEntries<d.indexed ||
        !Number.isInteger(d.missing) || !Number.isInteger(d.signatureChanged) ||
-       d.approvedFamilies!==14 || d.approvedSkus!==26 || d.approvedImages!==19 ||
-       d.approvedSkuImages!==14 || d.approvedFamilyImages!==5 || d.searchOnlyImages!==850 ||
-       d.corpusPolicy!=="all-869-indexed; 19 owner-approved references (SKU-specific and family-level) only for customer identification"){
+       d.approvedFamilies!==14 || d.approvedSkus!==26 || d.approvedImages!==14 ||
+       d.approvedSkuImages!==14 || d.galleryOnlyFamilyImages!==5 || d.searchOnlyImages!==855 ||
+       d.corpusPolicy!=="all-869-indexed; exact-SKU-owned photos only for recognition; family-scoped references are gallery-only"){
       console.error("LOCAL_VISION_PERSISTENCE_GATE_FAILED_INVALID_STATUS");
       process.exitCode=2;
       return;
     }
     console.log("CANARY_INDEX",d.indexed,"/",d.total,
       "approved="+d.approvedImages,"sku_images="+d.approvedSkuImages,
-      "family_images="+d.approvedFamilyImages,"search_only="+d.searchOnlyImages,
+      "family_gallery_only="+d.galleryOnlyFamilyImages,"search_only="+d.searchOnlyImages,
       "families="+d.approvedFamilies,"skus="+d.approvedSkus,
       "stored="+d.storedEntries,"missing="+d.missing,
       "changed="+d.signatureChanged,"persistence="+d.persistence);
@@ -928,9 +928,9 @@ if [[ -f "$APP/.local-vision-enabled" ]]; then
   for(const key of ["model","pipeline"])
     if(live[key]!==next[key])fail("LIVE_CANARY_MISMATCH_"+key);
   if(next.total!==869 || next.approvedFamilies!==14 || next.approvedSkus!==26 ||
-     next.approvedImages!==19 || next.approvedSkuImages!==14 ||
-     next.approvedFamilyImages!==5 || next.searchOnlyImages!==850 ||
-     next.corpusPolicy!=="all-869-indexed; 19 owner-approved references (SKU-specific and family-level) only for customer identification")
+     next.approvedImages!==14 || next.approvedSkuImages!==14 ||
+     next.galleryOnlyFamilyImages!==5 || next.searchOnlyImages!==855 ||
+     next.corpusPolicy!=="all-869-indexed; exact-SKU-owned photos only for recognition; family-scoped references are gallery-only")
     fail("CANARY_FULL_CORPUS_OR_APPROVED_ONLY_POLICY_MISMATCH");
   if(next.persistence!=="postgres" || !next.ready ||
      next.indexed!==869 || next.indexed!==next.total ||
@@ -938,7 +938,7 @@ if [[ -f "$APP/.local-vision-enabled" ]]; then
     fail("CANARY_INDEX_NOT_READY");
   console.log("LOCAL_VISION_PERSISTED_INDEX_RESUMED_OK",next.indexed,"/",next.total,
     "approved="+next.approvedImages,"sku_images="+next.approvedSkuImages,
-    "family_images="+next.approvedFamilyImages,"search_only="+next.searchOnlyImages);
+    "family_gallery_only="+next.galleryOnlyFamilyImages,"search_only="+next.searchOnlyImages);
  ' "$LIVE_VISION_STATUS" "$CANARY_VISION_STATUS"
  test "$(docker inspect "$CANARY_NAME" --format '{{.State.OOMKilled}}')" = false
 fi
