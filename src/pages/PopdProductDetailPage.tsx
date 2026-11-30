@@ -658,17 +658,19 @@ remove dedicated product consult handler  const markThumbFailed = (url: string) 
                   {product.name}
                 </div>
                 {/* Mobile inline SKU copy control (saves vertical space) */}
+                {(!nonBelt || displaySkuCode) && (
                 <button
                   type="button"
                   onClick={copyProductCode}
-                  aria-label="کپی کد کالا"
+                  aria-label={nonBelt ? "کپی کد ویترین" : "کپی کد کالا"}
                   className="md:hidden h-8 px-2.5 rounded-lg border border-slate-200 bg-slate-50/90 active:border-[#E06518] text-[11px] font-bold text-slate-700 inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
                 >
                   <Copy className="w-3 h-3 text-slate-400" />
                   <span className="font-mono tabular-nums" dir="ltr">
-                    {copiedCode ? 'کپی شد' : activeSkuCode}
+                    {copiedCode ? 'کپی شد' : displaySkuCode}
                   </span>
                 </button>
+                )}
               </div>
 
               <h1 className="text-lg sm:text-2xl font-black text-slate-900 tracking-tight leading-snug text-balance">
