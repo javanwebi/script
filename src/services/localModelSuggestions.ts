@@ -2,7 +2,7 @@ import type {Product,ProductVariant} from '../types';
 import type {CatalogImageRecord} from './catalogImageCorpus';
 import type {CatalogModelSuggestion} from './aiVisualSearchService';
 import {getProductImageUrl} from '../assets/imagesproducts';
-import {approvedForzaVisionFamilyForImage,approvedForzaVisionFamilyForSku} from '../utils/forzaVisionAllowlist';
+import {approvedForzaVisionFamilyForSku} from '../utils/forzaVisionAllowlist';
 
 type Hit={row:CatalogImageRecord;score:number;visualScore?:number;eligible?:boolean};
 type Ranked={item:CatalogModelSuggestion;score:number;tieScore:number;priority:number;order:number};
@@ -21,17 +21,10 @@ export function isSkuOwnedPhoto(family:Product,variant:ProductVariant,photoUrl:s
  return !!candidate&&ownImages(family,variant).includes(candidate);
 }
 
-/** Family references are allowed only for the exact five owner-approved family photos. */
-export function isFamilyOwnedPhoto(family:Product,photoUrl:string):boolean {
- const candidate=usable(photoUrl);
- const rule=approvedForzaVisionFamilyForImage(photoUrl);
- return !!candidate&&rule?.scope==='family'&&rule.familyCode===family.code&&familyImages(family).includes(candidate);
-}
-
 /**
- * A SKU photo identifies that SKU first and exposes its active siblings as family
- * alternatives. A family photo exposes every active SKU in that family, without
- * claiming that the family-level photo proves any individual dimension.
+ * Customer recognition accepts only an exact owner-approved SKU photo.
+ * A hit identifies that SKU first, then exposes its active family siblings as
+ * separate dimension choices; family artwork is display-only and never searched.
  */
 export function localModelSuggestions(hits:Hit[],products:Product[],markings:{text:string;confidence:number}[]=[],minSimilarity=0.65,limit=48):CatalogModelSuggestion[]{
  const families=new Map(products.filter(p=>p.active!==false).map(p=>[p.code,p]));
@@ -81,15 +74,11 @@ export function localModelSuggestions(hits:Hit[],products:Product[],markings:{te
   const family=families.get(binding.familyCode);
   const image=usable(hit.row.url);
   if(!family||!image)continue;
-  if(binding.code){
-   const owner=variants.get(family.code+':'+binding.code);
-   if(!owner||!isSkuOwnedPhoto(family,owner.variant,hit.row.url))continue;
-   const approvedFamily=approvedForzaVisionFamilyForSku(owner.variant.code);
-   addFamilyVariants(family,image,owner.variant.code,visualRank,hit.score,approvedFamily?.familyCode===family.code);
-  }else{
-   if(!isFamilyOwnedPhoto(family,hit.row.url))continue;
-   addFamilyVariants(family,image,undefined,visualRank,hit.score,true);
-  }
+  if(!binding.code)continue;
+  const owner=variants.get(family.code+':'+binding.code);
+  if(!owner||!isSkuOwnedPhoto(family,owner.variant,hit.row.url))continue;
+  const approvedFamily=approvedForzaVisionFamilyForSku(owner.variant.code);
+  addFamilyVariants(family,image,owner.variant.code,visualRank,hit.score,approvedFamily?.familyCode===family.code);
  }
  // OCR only corroborates a visually matched exact SKU; it never creates a result.
  for(const marking of markings.filter(m=>m.confidence>=85)){
