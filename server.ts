@@ -4717,8 +4717,15 @@ app.get('/api/ai/local-vision-status', async (_req,res)=>{
  if(!localVisionEnabled)return res.json({enabled:false});
  try{
   await catalogVisualIndex.load();
-  const {images}=await currentVisionCatalog();
-  return res.json({enabled:true,model:localProfile.model,pipeline:localProfile.pipeline,namespace:VISUAL_INDEX_NAMESPACE,persistence:databaseEnabled()?'postgres':'file',...catalogVisualIndex.coverage(images),ready:images.length>0 && catalogVisualIndex.coverage(images).ready});
+  const {products,images}=await currentVisionCatalog();
+  const coverage=catalogVisualIndex.coverage(images);
+  const activeFamilies=new Set(products.filter(product=>product.active!==false).map(product=>product.code));
+  const approvedImages=images.filter(image=>image.bindings.some(binding=>activeFamilies.has(binding.familyCode))).length;
+  const approvedSkus=products.reduce((sum,product)=>sum+(product.variants||[]).filter(variant=>variant.active!==false).length,0);
+  return res.json({enabled:true,model:localProfile.model,pipeline:localProfile.pipeline,namespace:VISUAL_INDEX_NAMESPACE,
+   persistence:databaseEnabled()?'postgres':'file',approvedFamilies:activeFamilies.size,approvedSkus,approvedImages,
+   searchOnlyImages:images.length-approvedImages,corpusPolicy:'all-869-search-only; owner-approved bindings only',
+   ...coverage,ready:images.length===869 && approvedImages===19 && activeFamilies.size===14 && approvedSkus===26 && coverage.ready});
  }catch{return res.status(503).json({enabled:true,ready:false});}
 });
 
@@ -4890,7 +4897,9 @@ app.post('/api/ai/analyze-part', async (req, res) => {
       const detailImage=body.fullImage===true || body.region || !selectedRegion ? queryImage : await prepareLocalQuery(uploaded.buffer,selectedRegion);
       let geometryComplete=false;
       try{
-        const candidates=await Promise.all(hits.slice(0,6).map(async hit=>{
+        const approvedFamilyCodes=new Set(products.filter(product=>product.active!==false).map(product=>product.code));
+        const geometryHits=hits.filter(hit=>hit.row.bindings.some(binding=>approvedFamilyCodes.has(binding.familyCode))).slice(0,6);
+        const candidates=await Promise.all(geometryHits.map(async hit=>{
           const bytes=await getCatalogImageBuffer(hit.row.url,hit.row.revision);
           return bytes ? {hit,bytes:await prepareLocalQuery(bytes)} : null;
         }));
@@ -4899,7 +4908,7 @@ app.post('/api/ai/analyze-part', async (req, res) => {
           const evidence=await geometricEvidence(detailImage,loaded.map(c=>c.bytes));
           const byId=new Map(loaded.map((c,i)=>[c.hit.row.id,evidence[i]]));
           hits=hits.map(hit=>({...hit,geometry:byId.get(hit.row.id)}));
-          geometryComplete=loaded.length===Math.min(6,hits.length);
+          geometryComplete=loaded.length===geometryHits.length;
         }
       }catch{ /* Keep embedding candidates and disclose incomplete detail comparison. */ }
       hits=rankLocalEvidence(hits,products,query.markings);
@@ -4907,7 +4916,8 @@ app.post('/api/ai/analyze-part', async (req, res) => {
       const configured=Number(process.env.LOCAL_VISION_MIN_SIMILARITY || String(localProfile.minSimilarity));
       const threshold=Number.isFinite(configured) ? Math.max(0,Math.min(1,configured)) : localProfile.minSimilarity;
       // Match original approved photo bytes, while retaining the family/SKU binding.
-      const exactApproved=images.find(row=>row.revision===imageFingerprint);
+      const approvedFamilyCodes=new Set(products.filter(product=>product.active!==false).map(product=>product.code));
+      const exactApproved=images.find(row=>row.revision===imageFingerprint && row.bindings.some(binding=>approvedFamilyCodes.has(binding.familyCode)));
       const strictHits=exactApproved ? [{row:exactApproved,score:1,visualScore:1,eligible:true}] : hits;
       const result=localVisionResult(strictHits,products,coverage,'',threshold,query,false);
       const queryRegions=body.region ? [body.region] : cachedDetection?.queryRegions || (query.viewRegions || []).filter((region):region is {x:number;y:number;width:number;height:number}=>region!==null);
