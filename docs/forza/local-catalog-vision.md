@@ -410,6 +410,38 @@ production state. Recheck the live endpoint after deployment and wait for all
 869 images to be indexed. The feature returns HTTP 503 rather than silently
 searching a partial catalogue.
 
+## Full 869-photo search corpus and approved-only product output
+
+The production retrieval corpus contains all 869 official images from
+`e869_linked_catalog.json`. Every image is hashed from the mounted storage
+volume and receives a persistent local embedding. The archive's heuristic SKU
+and family assignments are used only to enumerate the files; they are **not**
+trusted as product-identity evidence.
+
+Only the 19 image IDs in `APPROVED_FORZA_VISION_IMAGES` retain the
+owner-confirmed family/SKU bindings. They currently cover 14 engineered families
+and 26 active SKU variants. The other 850 images are indexed and scored as
+search-only references with empty bindings. They cannot appear in
+`catalogImageMatches`, `modelSuggestions`, `similarCandidates`,
+`nearestCatalogSuggestions`, exact-photo matches, or geometric product
+reranking. This prevents a visually similar but unverified archive photo from
+turning into an invented product result.
+
+The 19 approved photos include both family-level references and independently
+bound SKU photos. A family-level reference may surface the family's real SKU
+dimensions as separate, explicitly labelled candidates; it does not claim that
+the shared photograph uniquely identifies a dimension. SKU-specific imagery is
+shown only when the corresponding approved image is independently bound.
+
+The status endpoint reports `total: 869`, `approvedImages: 19`,
+`searchOnlyImages: 850`, `approvedFamilies: 14`, and
+`approvedSkus: 26`. `ready: true` requires all 869 vectors to be indexed,
+zero missing/changed signatures, and those exact approved/search-only counts.
+The single-port canary refuses promotion if any of these conditions is false.
+If the manifest is incomplete, duplicated, missing a file hash, or missing an
+approved mapping, catalogue recognition fails closed instead of silently
+falling back to heuristic assignments.
+
 ## Automatic object proposals and strict no-match behavior
 
 Gallery uploads start quick retrieval after upload completes; camera capture
