@@ -4750,7 +4750,11 @@ app.post('/api/ai/detect-regions', async (req,res)=>{
       return res.status(503).json({error:{code:'INDEX_NOT_READY',message:`نمایه تصاویر در حال آماده‌سازی است (${coverage.indexed} از ${coverage.total}).`},retrieval:coverage});
     }
     const queryImage=await prepareLocalQuery(uploaded.buffer);
-    const query=await describeLocalQuery(queryImage);
+    const existingDetectionId=typeof req.body?.detectionId==='string' ? req.body.detectionId : '';
+    const cachedDetection=existingDetectionId
+      ? localVisionDetectionCache.get(existingDetectionId,imageFingerprint,localProfile.model)
+      : undefined;
+    const query=cachedDetection?.query || await describeLocalQuery(queryImage);
     const candidateRegions=Array.isArray(req.body?.candidateRegions)
       ? req.body.candidateRegions.filter((region:any)=>validImageRegion(region)).filter((region:any,index:number,all:any[])=>
           all.findIndex((candidate:any)=>Math.abs(candidate.x-region.x)<0.002 && Math.abs(candidate.y-region.y)<0.002 &&
