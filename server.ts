@@ -32,8 +32,8 @@ import {observationSchema} from './src/services/recognitionSchemas';
 import { catalogRecognitionContext, normalizeRecognitionObservation } from './src/services/catalogRecognitionContext';
 import { CatalogVisualIndex } from './src/services/catalogVisualIndex';
 import {embedLocalImages,localVisionResult,localVisionProfile,describeLocalQuery,geometricEvidence,rankLocalEvidence,selectConfidentQueryRegion,bestBoundQueryViewScores,type QueryEvidence} from './src/services/localVision';
-import {isFamilyOwnedPhoto,isSkuOwnedPhoto} from './src/services/localModelSuggestions';
-import {APPROVED_FORZA_VISION_FAMILIES,APPROVED_FORZA_VISION_IMAGES,approvedForzaVisionFamilyForImage,filterApprovedForzaVisionProducts} from './src/utils/forzaVisionAllowlist';
+import {isSkuOwnedPhoto} from './src/services/localModelSuggestions';
+import {APPROVED_FORZA_VISION_FAMILIES,APPROVED_FORZA_VISION_SKU_IMAGES,APPROVED_FORZA_VISION_FAMILY_IMAGES,filterApprovedForzaVisionProducts} from './src/utils/forzaVisionAllowlist';
 import {LocalVisionDetectionCache,selectCachedLocalQuery} from './src/services/localVisionDetectionCache';
 import { RecognitionServiceError } from './src/services/recognitionErrors';
 import { createVisionImagePublisher, cleanVisionImageLinks, type ImagePublisher } from './src/services/visionImageLinks';
@@ -972,32 +972,35 @@ async function currentVisionCatalog(){
 }
 function approvedVisionCandidateIds(products:Product[],images:Awaited<ReturnType<typeof currentVisionCatalog>>['images']){
  const families=new Map(products.filter(product=>product.active!==false).map(product=>[product.code,product]));
- const skuIds=new Set<string>(),familyIds=new Set<string>();
+ const skuIds=new Set<string>(),familyDisplayIds=new Set<string>();
  for(const row of images){
   if(row.bindings.length!==1)continue;
   const binding=row.bindings[0];
+  if(!binding.code)continue;
   const family=families.get(binding.familyCode);
+  const variant=family?.variants?.find(item=>item.code===binding.code&&item.active!==false);
+  if(family&&variant&&APPROVED_FORZA_VISION_SKU_IMAGES.includes(row.id as typeof APPROVED_FORZA_VISION_SKU_IMAGES[number])&&
+     isSkuOwnedPhoto(family,variant,row.url))skuIds.add(row.id);
+ }
+ // Family references stay attached to family cards for display, but are never
+ // added to the recognition candidate set or the crop/ranking query.
+ for(const rule of APPROVED_FORZA_VISION_FAMILIES){
+  if(rule.scope!=='family')continue;
+  const family=families.get(rule.familyCode);
   if(!family)continue;
-  const rule=approvedForzaVisionFamilyForImage(row.url);
-  if(binding.code){
-   const variant=family.variants?.find(item=>item.code===binding.code&&item.active!==false);
-   const exactApprovedSku=rule?.scope==='variant'&&rule.familyCode===binding.familyCode&&
-    rule.variants.some(item=>item.code===binding.code&&item.imageId===row.id);
-   if(exactApprovedSku&&variant&&isSkuOwnedPhoto(family,variant,row.url))skuIds.add(row.id);
-  }else if(rule?.scope==='family'&&rule.familyCode===binding.familyCode&&isFamilyOwnedPhoto(family,row.url)){
-   familyIds.add(row.id);
+  for(const imageId of [rule.imageId,...(rule.additionalImageIds||[])]){
+   const attached=(family.galleryImages||[]).some(image=>
+    image.scope==='family'&&image.identityVerified===true&&image.url.split('/').pop()===imageId);
+   if(attached)familyDisplayIds.add(imageId);
   }
  }
- const expectedSkuImages=APPROVED_FORZA_VISION_FAMILIES.reduce((sum,rule)=>
-  sum+(rule.scope==='variant'?rule.variants.filter(variant=>!!variant.imageId).length:0),0);
- const expectedFamilyImages=APPROVED_FORZA_VISION_FAMILIES.reduce((sum,rule)=>
-  sum+(rule.scope==='family'?1+(rule.additionalImageIds?.length||0):0),0);
- const ids=new Set([...skuIds,...familyIds]);
- if(skuIds.size!==expectedSkuImages||familyIds.size!==expectedFamilyImages||
-    ids.size!==APPROVED_FORZA_VISION_IMAGES.length||expectedSkuImages+expectedFamilyImages!==APPROVED_FORZA_VISION_IMAGES.length){
-  throw new Error('FORZA_APPROVED_VISION_CANDIDATE_COUNT_MISMATCH_sku_'+skuIds.size+'_family_'+familyIds.size);
+ const expectedSkuImages=APPROVED_FORZA_VISION_SKU_IMAGES.length;
+ const expectedFamilyDisplayImages=APPROVED_FORZA_VISION_FAMILY_IMAGES.length;
+ if(skuIds.size!==expectedSkuImages||familyDisplayIds.size!==expectedFamilyDisplayImages||
+    [...familyDisplayIds].some(id=>images.some(row=>row.id===id&&row.bindings.length>0))){
+  throw new Error('FORZA_SKU_ONLY_CANDIDATE_COUNT_MISMATCH_sku_'+skuIds.size+'_familyDisplay_'+familyDisplayIds.size);
  }
- return {ids,skuIds,familyIds};
+ return {ids:skuIds,skuIds,familyDisplayIds};
 }
 function retryVisionWarmup(publishImage:ImagePublisher,delay=65000){
  setTimeout(()=>void currentVisionCatalog().then(({images})=>warmCatalogVisualIndex(images,publishImage))
@@ -4754,16 +4757,19 @@ app.get('/api/ai/local-vision-status', async (_req,res)=>{
   const approvedProducts=filterApprovedForzaVisionProducts(products);
   const activeFamilies=new Set(approvedProducts.filter(product=>product.active!==false).map(product=>product.code));
   const candidates=approvedVisionCandidateIds(approvedProducts,images);
-  const approvedImages=candidates.ids.size;
+  const approvedImages=candidates.skuIds.size;
+  const familyDisplayImages=candidates.familyDisplayIds.size;
   const approvedSkus=approvedProducts.reduce((sum,product)=>sum+(product.variants||[]).filter(variant=>variant.active!==false).length,0);
   const expectedApprovedSkus=APPROVED_FORZA_VISION_FAMILIES.reduce((sum,rule)=>sum+rule.variants.length,0);
   return res.json({enabled:true,model:localProfile.model,pipeline:localProfile.pipeline,namespace:VISUAL_INDEX_NAMESPACE,
    persistence:databaseEnabled()?'postgres':'file',approvedFamilies:activeFamilies.size,approvedSkus,approvedImages,
-   approvedSkuImages:candidates.skuIds.size,approvedFamilyImages:candidates.familyIds.size,
-   searchOnlyImages:images.length-approvedImages,
-   corpusPolicy:'all-869-indexed; 19 owner-approved references (SKU-specific and family-level) only for customer identification',
-   skuCandidateCount:candidates.skuIds.size,familyCandidateCount:candidates.familyIds.size,
-   ...coverage,ready:images.length===869&&approvedImages===APPROVED_FORZA_VISION_IMAGES.length&&
+   approvedSkuImages:candidates.skuIds.size,approvedFamilyImages:familyDisplayImages,
+   familyDisplayImages,searchOnlyImages:images.length-approvedImages-familyDisplayImages,
+   nonRecognitionImages:images.length-approvedImages,
+   corpusPolicy:'all-869-indexed; 14 exact-SKU photos only for customer recognition; five family photos are display-only',
+   skuCandidateCount:candidates.skuIds.size,familyCandidateCount:0,
+   ...coverage,ready:images.length===869&&approvedImages===APPROVED_FORZA_VISION_SKU_IMAGES.length&&
+    familyDisplayImages===APPROVED_FORZA_VISION_FAMILY_IMAGES.length&&
     activeFamilies.size===APPROVED_FORZA_VISION_FAMILIES.length&&approvedSkus===expectedApprovedSkus&&coverage.ready});
   }catch{return res.status(503).json({enabled:true,ready:false});}
 });
@@ -8317,7 +8323,7 @@ async function start() {
     inventoryCodes.clear();for(const product of products)for(const variant of product.variants || [])inventoryCodes.add(variant.code);
   }
   refreshRecognitionCatalog();
-  console.log(`[Server] Loaded ${CATALOG_ITEMS.length} full-catalog SKUs; FORZA image identification is limited to ${APPROVED_FORZA_VISION_IMAGES.length} owner-approved references across ${APPROVED_FORZA_VISION_FAMILIES.length} families (${APPROVED_FORZA_VISION_FAMILIES.reduce((sum,rule)=>sum+rule.variants.length,0)} SKU variants).`);
+  console.log(`[Server] Loaded ${CATALOG_ITEMS.length} full-catalog SKUs; FORZA recognition uses ${APPROVED_FORZA_VISION_SKU_IMAGES.length} exact SKU photos across ${APPROVED_FORZA_VISION_FAMILIES.length} families (${APPROVED_FORZA_VISION_FAMILIES.reduce((sum,rule)=>sum+rule.variants.length,0)} SKU variants); ${APPROVED_FORZA_VISION_FAMILY_IMAGES.length} family photos are display-only.`);
   if(databaseEnabled()){
     void buildImageFeatureIndex();
     void buildImageEmbeddingIndex();
