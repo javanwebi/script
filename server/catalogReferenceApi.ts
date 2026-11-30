@@ -742,7 +742,7 @@ function refreshSnapshot(): Promise<Snapshot> {
       .finally(() => { snapshotInFlight = null; });
     snapshotInFlight = pending;
   }
-  return snapshotInFlight;
+  return snapshotInFlight!;
 }
 
 async function getSnapshot(): Promise<Snapshot> {
