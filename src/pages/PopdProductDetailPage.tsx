@@ -1142,15 +1142,15 @@ remove dedicated product consult handler  const markThumbFailed = (url: string) 
                   </p>
                 </div>
                 <div className="rounded-xl border border-slate-200/80 bg-slate-50/60 p-4 space-y-1.5">
-                  <strong className="text-slate-900 block">برش و آپارات سفارشی تسمه</strong>
+                  <strong className="text-slate-900 block">{nonBelt ? 'تأمین متناسب با نیاز خط تولید' : 'برش و آپارات سفارشی تسمه'}</strong>
                   <p className="text-slate-600 leading-6">
-                    امکان برش تسمه در عرض دلخواه و اتصال حرارتی یا مکانیکی مطابق نقشه دستگاه وجود دارد.
+                    {nonBelt ? 'برای انتخاب دقیق قطعه، ابعاد، جنس، ساختار و شرایط کاری دستگاه در زمان استعلام بررسی می‌شود.' : 'امکان برش تسمه در عرض دلخواه و اتصال حرارتی یا مکانیکی مطابق نقشه دستگاه وجود دارد.'}
                   </p>
                 </div>
                 <div className="rounded-xl border border-slate-200/80 bg-slate-50/60 p-4 space-y-1.5">
                   <strong className="text-slate-900 block">تطبیق فنی و معادل‌یابی دقیق</strong>
                   <p className="text-slate-600 leading-6">
-                    کلیه کدهای فنی با تطبیق دقیق ابعاد، پروفیل، گام و برند کارخانه تأمین و ارسال می‌گردند.
+                    {nonBelt ? 'کدهای فنی با تطبیق ابعاد، جنس، ساختار و برند موردنیاز کارخانه بررسی و تأمین می‌شوند.' : 'کلیه کدهای فنی با تطبیق دقیق ابعاد، پروفیل، گام و برند کارخانه تأمین و ارسال می‌گردند.'}
                   </p>
                 </div>
               </div>
