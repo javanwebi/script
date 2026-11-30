@@ -19,9 +19,9 @@ const loaders: Record<string, () => Promise<unknown>> = {
   '/cart': () => import('../../pages/CartPage'),
   '/checkout': () => import('../../pages/CheckoutPage'),
   '/industry-template': () => import('../../pages/IndustryTemplatePage'),
-  '/product/:code': () => import('../../pages/ProductDetailPage'),
+  '/product/:code': () => import('../../pages/PopdProductDetailPage'),
   '/category/:slug': () => import('../../pages/CategoryPage'),
-  '/direct-product/:code': () => import('../../pages/DirectSkuDetailPage'),
+  '/direct-product/:code': () => import('../../pages/PopdProductDetailPage'),
 };
 
 export function resolvePreloadKey(pathname: string): string | null {
@@ -29,7 +29,7 @@ export function resolvePreloadKey(pathname: string): string | null {
   if (loaders[path]) return path;
   if (path.startsWith('/product/') || /^\/(?:account|consumer-dashboard)\/product\/[^/]+/.test(path))
     return '/product/:code';
-  if (path.startsWith('/direct-product/')) return '/direct-product/:code';
+  if (path.startsWith('/direct-product/')) return '/product/:code';
   if (path.startsWith('/industries/') || path.startsWith('/industry/')) return '/industry-template';
   if (path === '/category/ceramic-tiles') return '/industry-template';
   if (path.startsWith('/category/')) return '/category/:slug';
