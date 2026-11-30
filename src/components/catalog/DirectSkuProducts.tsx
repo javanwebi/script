@@ -148,7 +148,19 @@ export function DirectSkuProducts({
     const query = search.trim().toLocaleLowerCase("fa-IR");
     const familyImages = new Map<string, string>();
     for (const candidate of all) {
-      if (candidate.sourceFamilyCode && candidate.imageUrl && !familyImages.has(candidate.sourceFamilyCode)) {
+      if (!candidate.sourceFamilyCode || !candidate.imageUrl || familyImages.has(candidate.sourceFamilyCode)) continue;
+      const siblings = all.filter(row => row.sourceFamilyCode === candidate.sourceFamilyCode);
+      const familyIdentity = {
+        categorySlug: candidate.categorySlug,
+        name: candidate.name,
+        variants: siblings.map(row => ({
+          code: row.skuCode,
+          name: row.name,
+          active: row.active,
+          technicalSpecs: row.technicalSpecs || [],
+        })),
+      };
+      if (canShareNonBeltFamilyPhoto(familyIdentity as any)) {
         familyImages.set(candidate.sourceFamilyCode, candidate.imageUrl);
       }
     }
