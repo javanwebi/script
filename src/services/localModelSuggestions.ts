@@ -28,11 +28,7 @@ export function isFamilyOwnedPhoto(family:Product,photoUrl:string):boolean {
  return !!candidate&&rule?.scope==='family'&&rule.familyCode===family.code&&familyImages(family).includes(candidate);
 }
 
-/**
- * A SKU photo identifies that SKU first and exposes its active siblings as family
- * alternatives. A family photo exposes every active SKU in that family, without
- * claiming that the family-level photo proves any individual dimension.
- */
+/** A verified SKU photo identifies only its exact SKU and lists siblings as alternatives. */
 export function localModelSuggestions(hits:Hit[],products:Product[],markings:{text:string;confidence:number}[]=[],minSimilarity=0.65,limit=48):CatalogModelSuggestion[]{
  const families=new Map(products.filter(p=>p.active!==false).map(p=>[p.code,p]));
  const variants=new Map<string,{family:Product;variant:ProductVariant}>();
@@ -48,20 +44,18 @@ export function localModelSuggestions(hits:Hit[],products:Product[],markings:{te
    cards.set(key,{item,score,tieScore,priority,order:previous?.order??order++});
   }
  };
- const addFamilyVariants=(family:Product,sourceImage:string,matchedSkuCode:string|undefined,visualRank:number,tieScore:number)=>{
+ const addFamilyVariants=(family:Product,sourceImage:string,matchedSkuCode:string,visualRank:number,tieScore:number)=>{
   const familyReference=familyImages(family)[0];
   for(const variant of family.variants||[]){
    if(variant.active===false||!variant.code?.trim())continue;
    const exact=matchedSkuCode===variant.code;
    const siblingImage=matchedSkuCode ? ownImages(family,variant)[0] : undefined;
-   const image=exact ? sourceImage : matchedSkuCode ? (siblingImage||familyReference) : familyReference;
+   const image=exact ? sourceImage : (siblingImage||familyReference);
    const imageScope:CatalogModelSuggestion['imageScope']=exact||siblingImage?'variant':familyReference?'family':'none';
    const matchBasis:CatalogModelSuggestion['matchBasis']=exact?'visual':'family';
    const reason=exact
     ? 'تصویر اختصاصی همین SKU با عکس شما تطبیق تصویری دارد؛ کد، ابعاد و سازگاری فنی را کنترل کنید.'
-    : matchedSkuCode
-      ? 'این SKU در همان خانوادهٔ قطعهٔ شناسایی‌شده قرار دارد؛ تطبیق تصویری مستقل این مدل تأیید نشده است. ابعاد را بررسی کنید.'
-      : 'تصویر مرجع خانواده با عکس شما تطبیق دارد؛ همهٔ SKUهای فعال این خانواده نمایش داده شده‌اند. این تطبیق ابعاد هر SKU را به‌تنهایی تأیید نمی‌کند.';
+    : 'این SKU در همان خانوادهٔ قطعهٔ شناسایی‌شده قرار دارد؛ تطبیق تصویری مستقل این مدل تأیید نشده است. ابعاد را بررسی کنید.';
    upsert({
     code:variant.code,name:variant.name||family.name,familyCode:family.code,familyName:family.name,
     model:variant.model,size:variant.size,brand:variant.brand||family.brand,...(image?{image}:{}),imageScope,matchBasis,
@@ -79,14 +73,10 @@ export function localModelSuggestions(hits:Hit[],products:Product[],markings:{te
   const family=families.get(binding.familyCode);
   const image=usable(hit.row.url);
   if(!family||!image)continue;
-  if(binding.code){
-   const owner=variants.get(family.code+':'+binding.code);
-   if(!owner||!isSkuOwnedPhoto(family,owner.variant,hit.row.url))continue;
-   addFamilyVariants(family,image,owner.variant.code,visualRank,hit.score);
-  }else{
-   if(!isFamilyOwnedPhoto(family,hit.row.url))continue;
-   addFamilyVariants(family,image,undefined,visualRank,hit.score);
-  }
+  if(!binding.code)continue;
+  const owner=variants.get(family.code+':'+binding.code);
+  if(!owner||!isSkuOwnedPhoto(family,owner.variant,hit.row.url))continue;
+  addFamilyVariants(family,image,owner.variant.code,visualRank,hit.score);
  }
  // OCR only corroborates a visually matched exact SKU; it never creates a result.
  for(const marking of markings.filter(m=>m.confidence>=85)){
