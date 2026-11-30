@@ -104,7 +104,7 @@ test('non-belt customer UI hides accounting identifiers while quote payload reta
   assert.match(productPage, /const displaySkuCode = nonBelt \? String\(selectedVariant\?\.vitrinCode \|\| ''\) : activeSkuCode/);
   assert.match(productPage, /showAccountingCodes=\{!nonBelt\}/);
   assert.match(productPage, /accountingCode: selectedVariant\?\.accountingCode/);
-  assert.match(productVariants, /showAccountingCodes\\s*\\?\\s*`کد حسابداری/);
+  assert.match(productVariants, /showAccountingCodes\s*\?\s*`کد حسابداری/);
   assert.doesNotMatch(productPage, /data-testid="part-forza-consult"/);
   assert.doesNotMatch(productPage, /data-testid="product-forza-consult"/);
 });
