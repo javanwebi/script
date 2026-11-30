@@ -87,7 +87,7 @@ test('when no image clears the confident threshold, show cautious closest family
  assert.deepEqual(result.modelSuggestions?.map(item=>item.code).sort(),['10042','37180','40078']);
  assert.ok(result.modelSuggestions?.every(item=>item.matchBasis==='explore'));
  assert.deepEqual(result.similarCandidates,[]);
- assert.match(result.summary.catalogAvailability.statusFarsiTitle,/نزدیک‌ترین گزینه‌ها/);
+ assert.match(result.summary.catalogAvailability?.statusFarsiTitle||'',/نزدیک‌ترین گزینه‌ها/);
  assert.match(result.catalogSearchWarning||'',/نزدیک‌ترین گزینه‌ها برای بررسی/);
 });
 
