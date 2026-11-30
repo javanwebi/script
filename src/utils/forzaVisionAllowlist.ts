@@ -2,13 +2,14 @@ import type { Product, ProductVariant, ProductGalleryImage } from '../types';
 import { officialImageFile } from '../services/catalogImageCorpus';
 
 // Private preview: only owner-confirmed photo mappings. Never fall back to the full catalogue.
-export const APPROVED_FORZA_VISION_IMAGES = ["e(236).png","e(276).png","e(283).png","e(291).png","e(318).png","e(323).png","e(331).png","e(344).png","e(351).png","e(354).png","e(356).png","e(385).png","e(359).png","e(393).png","e(397).png","e(414).png","e(417).png"] as const;
+export const APPROVED_FORZA_VISION_IMAGES = ["e(164).png","e(236).png","e(237).png","e(276).png","e(283).png","e(291).png","e(318).png","e(323).png","e(331).png","e(344).png","e(351).png","e(354).png","e(356).png","e(385).png","e(359).png","e(393).png","e(397).png","e(414).png","e(417).png"] as const;
 type ImageId = typeof APPROVED_FORZA_VISION_IMAGES[number];
 type ApprovedVariant = { code:string; name?:string; accountingCode:string; vitrinCode?:string; size:string; model?:string; imageId?:ImageId };
-export type ApprovedForzaVisionFamily = { imageId:ImageId; scope:'family'|'variant'; familyCode:string; familyName:string; variants:readonly ApprovedVariant[] };
+export type ApprovedForzaVisionFamily = { imageId:ImageId; additionalImageIds?:readonly ImageId[]; scope:'family'|'variant'; familyCode:string; familyName:string; variants:readonly ApprovedVariant[] };
 export const APPROVED_FORZA_VISION_FAMILIES: readonly ApprovedForzaVisionFamily[] = [
   {
     "imageId": "e(236).png",
+    "additionalImageIds": ["e(164).png", "e(237).png"],
     "scope": "family",
     "familyCode": "PFAM-کفی-یاتاقان-صن-GENERIC--PILLOW-BLOCK-279",
     "familyName": "کفی کامل یاتاقان",
@@ -292,7 +293,9 @@ function imageIdFrom(value:unknown): string | undefined {
 }
 export function approvedForzaVisionFamilyForImage(value:unknown) {
   const id=imageIdFrom(value);
-  return APPROVED_FORZA_VISION_FAMILIES.find(r=>r.scope==='family' ? r.imageId===id : r.variants.some(v=>v.imageId===id));
+  return APPROVED_FORZA_VISION_FAMILIES.find(r=>r.scope==='family'
+    ? [r.imageId,...(r.additionalImageIds||[])].includes(id as ImageId)
+    : r.variants.some(v=>v.imageId===id));
 }
 export function isApprovedForzaVisionImage(value:unknown):boolean {return Boolean(approvedForzaVisionFamilyForImage(value));}
 export function approvedForzaVisionFamilyForSku(code:unknown) {
@@ -308,10 +311,13 @@ export function filterApprovedForzaVisionProducts(products:Product[]):Product[] 
       galleries.push({id:'forza-approved-'+id,fileName:id,url,scope,variantCode:code,identityVerified:verified,title:rule.familyName,order:galleries.length,familyCode:rule.familyCode});
     };
     if(rule.scope==='family'){
-      const own=(source.galleryImages||[]).find(g=>g.scope==='family'&&imageIdFrom(g.url)===rule.imageId);
-      const url=own?.url || [source.image,...(source.images||[])].find(u=>imageIdFrom(u)===rule.imageId);
-      if(!url)return [];
-      add(rule.imageId,url,'family');
+      const familyImageIds=[rule.imageId,...(rule.additionalImageIds||[])];
+      for(const imageId of familyImageIds){
+        const own=(source.galleryImages||[]).find(g=>g.scope==='family'&&imageIdFrom(g.url)===imageId&&g.identityVerified===true);
+        const url=own?.url || (imageId===rule.imageId ? [source.image,...(source.images||[])].find(u=>imageIdFrom(u)===imageId) : undefined);
+        if(!url)return [];
+        add(imageId,url,'family');
+      }
     }
     for(const v of rule.variants){
       const variant=source.variants?.find(s=>s.code===v.code && s.active!==false);
@@ -349,8 +355,10 @@ export function filterApprovedForzaVisionCatalogItems<T extends {code:string;fam
   return items.flatMap(item=>{
     const rule=approvedForzaVisionFamilyForSku(item.code);
     if(!rule||item.familyCode!==rule.familyCode)return [];
-    const id=rule.scope==='family'?rule.imageId:rule.variants.find(v=>v.code===item.code)?.imageId;
-    if(item.image&&imageIdFrom(item.image)!==id)return [];
+    const allowedImageIds=rule.scope==='family'
+      ? [rule.imageId,...(rule.additionalImageIds||[])]
+      : [rule.variants.find(v=>v.code===item.code)?.imageId].filter(Boolean);
+    if(item.image&&!allowedImageIds.includes(imageIdFrom(item.image) as ImageId))return [];
     return [{...item,name:rule.variants.find(v=>v.code===item.code)?.name||rule.familyName}];
   });
 }
