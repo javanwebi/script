@@ -211,8 +211,9 @@ test('Excel menu category pages use the authoritative POPD reference payload for
   const page = read('src/pages/ExcelMenuCategoryPage.tsx');
   const api = read('server/catalogReferenceApi.ts');
   assert.match(page, /\/api\/catalog\/reference\/menu-category\//);
-  assert.match(page, /Array\.isArray\(body\.products\)/);
-  assert.match(page, /\(data\?\.products \|\| \[\]\)/);
+  assert.match(page, /isValidMenuResponse\(body, slug\)/);
+  assert.match(page, /Array\.isArray\(response\.products\)/);
+  assert.match(page, /\(activeData\?\.products \|\| \[\]\)/);
   assert.doesNotMatch(page, /getAllProducts\(\)/);
   assert.doesNotMatch(page, /\/api\/catalog\/menu-category\//);
   assert.match(api, /function categoryPayload\(snapshot: Snapshot, slug: string\)/);
@@ -240,7 +241,7 @@ test('all category surfaces derive subnavigation only from POPD family assignmen
   assert.match(api, /categories: snapshot\.categories\.map\(\(category\) => referenceCategoryTaxonomy\(snapshot, category\)\)/);
   assert.match(api, /standaloneDirectSkuRows: directSkus\.length/);
   assert.match(api, /directSkus: snapshot\.directSkus\.filter/);
-  assert.match(detail, /const directSkus = data\?\.directSkus \|\| \[\]/);
+  assert.match(detail, /const directSkus = activeData\?\.directSkus \|\| \[\]/);
   assert.doesNotMatch(detail, /useDirectSkus\(slug\)/);
 
   assert.match(detail, /\/api\/catalog\/reference\/menu-category\//);

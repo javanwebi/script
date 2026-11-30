@@ -32,7 +32,7 @@ test('reference category totals exclude legacy duplicate direct rows and use onl
   assert.match(referenceApi, /directSkuAssignments = directSkus\.map/);
   assert.match(referenceApi, /standaloneDirectSkuRows: directSkus\.length/);
   assert.match(referenceApi, /directSkus: snapshot\.directSkus\.filter/);
-  assert.match(page, /const directSkus = data\?\.directSkus \|\| \[\]/);
+  assert.match(page, /const directSkus = activeData\?\.directSkus \|\| \[\]/);
   assert.doesNotMatch(page, /useDirectSkus\(slug\)/);
   assert.match(page, /\+ directSkus\.length/);
 });
@@ -54,13 +54,31 @@ test('deployment validates belt family and direct SKU projections independently'
 });
 
 test('category detail reads real family records and never falls back to repository fixtures', () => {
-  assert.match(page, /body\.success/);
-  assert.match(page, /Array\.isArray\(body\.families\)/);
-  assert.match(page, /Array\.isArray\(body\.directSkus\)/);
+  assert.match(page, /response\.success === true/);
+  assert.match(page, /Array\.isArray\(response\.families\)/);
+  assert.match(page, /Array\.isArray\(response\.directSkus\)/);
   assert.match(page, /setData\(body\)/);
-  assert.doesNotMatch(page, /APPROVED_MENU_CATEGORIES|USER_PRODUCTS_RAW|INITIAL_CATEGORIES/);
+  assert.match(page, /APPROVED_MENU_CATEGORIES\.find/);
+  assert.match(page, /makeCategoryShell/);
+  assert.doesNotMatch(page, /USER_PRODUCTS_RAW|INITIAL_CATEGORIES/);
   assert.match(page, /status === 'error'/);
   assert.match(page, /تلاش مجدد/);
+});
+
+
+test('category first paint is immediate, cached catalogue data is reused, and refresh never blocks the page', () => {
+  assert.match(page, /getImmediateMenuResponse\(slug\)/);
+  assert.match(page, /sessionStorage/);
+  assert.match(page, /MENU_CACHE_MAX_AGE_MS/);
+  assert.match(page, /cache: 'no-cache'/);
+  assert.match(page, /const isInitialCatalogPending = !hasCatalogPayload/);
+  assert.doesNotMatch(page, /if \(status === 'loading' \|\| loadedSlug!==slug\)/);
+  assert.doesNotMatch(page, /در حال دریافت کاتالوگ این دسته|excel-category-spinner/);
+  const referenceApi = source('server/catalogReferenceApi.ts');
+  assert.match(referenceApi, /CATEGORY_STALE_SNAPSHOT_TTL_MS/);
+  assert.match(referenceApi, /background category snapshot refresh failed/);
+  assert.match(referenceApi, /getCategorySnapshot\(\)/);
+  assert.match(referenceApi, /private, max-age=10, stale-while-revalidate=30/);
 });
 
 test('subcategory, search, brand, image and verified-stock filters are shareable in the URL', () => {
@@ -188,7 +206,7 @@ test('V-Belt category includes data-driven profile matrix, structure and top-wid
 
 
 test('family cards and direct SKU cards share one filtered, sorted and paginated subcategory collection', () => {
-  assert.match(page, /const directSkus = data\?\.directSkus \|\| \[\]/);
+  assert.match(page, /const directSkus = activeData\?\.directSkus \|\| \[\]/);
   assert.doesNotMatch(page, /useDirectSkus\(slug\)/);
   assert.match(page, /const filteredCollectionItems = useMemo/);
   assert.match(page, /const pageItems = filteredCollectionItems\.slice/);
@@ -260,7 +278,7 @@ test('Excel category pages use only POPD direct SKUs while legacy all-products a
   assert.match(api, /const categoryPrefix=clean\(req\.query\.categoryPrefix,40\)/);
   assert.match(api, /category_slug=\$'\+params\.length/);
   assert.match(api, /category_slug like \$'\+params\.length/);
-  assert.match(page, /data\?\.directSkus/);
+  assert.match(page, /activeData\?\.directSkus/);
   assert.doesNotMatch(page, /useDirectSkus\(slug\)/);
   assert.match(routes, /if \(\/\^excel-v2-\[0-9\]\+\-\[0-9\]\+\$\/\.test\(slug \|\| ''\)\)/);
   assert.match(routes, /Navigate to=\{\`\/categories/);

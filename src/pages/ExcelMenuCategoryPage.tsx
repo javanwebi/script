@@ -28,6 +28,7 @@ import { DirectSkuProductCard, directSkuMatchesSubcategory, toDirectSkuProduct, 
 import { getProductDisplayBrands, productHasDisplayBrand } from '../utils/catalogBrands';
 import type { Product, ProductVariant } from '../types';
 import type { CategoryNode } from '../data/categories';
+import { APPROVED_MENU_CATEGORIES } from '../data/popdApprovedMenu';
 import { STORE_ASSETS } from '../assets/images';
 import { toPersianDigits } from '../utils/formatters';
 import { getBeltFamilyMedia } from '../utils/beltCatalogMedia';
@@ -67,6 +68,7 @@ type MenuResponse = {
   products?: Product[];
   directSkus?: DirectSku[];
   message?: string;
+  sourceRevision?: string;
 };
 
 type CatalogueStatus = 'loading' | 'ready' | 'error';
@@ -751,12 +753,108 @@ const matchesBeltTopWidth = (product: Product | undefined, widthId: string): boo
 };
 
 const menuCache=new Map<string,{data:MenuResponse;at:number}>();
+const MENU_CACHE_PREFIX = 'sanatpish:menu-category:v3:';
+const MENU_CACHE_FRESH_MS = 15_000;
+const MENU_CACHE_MAX_AGE_MS = 2 * 60_000;
+const MENU_CACHE_MAX_TOTAL_CHARS = 2_100_000;
+const MENU_CACHE_MAX_ENTRY_CHARS = 2_000_000;
+
+function makeCategoryShell(slug: string): MenuResponse | null {
+  const category = APPROVED_MENU_CATEGORIES.find(item => item.slug === slug);
+  if (!category) return null;
+  return {
+    success: true,
+    category: {
+      slug: category.slug,
+      name: category.name,
+      description: category.description || '',
+      image: category.image || null,
+      children: category.children || [],
+    },
+    families: [],
+    products: [],
+    directSkus: [],
+  };
+}
+
+function isValidMenuResponse(value: unknown, slug: string): value is MenuResponse {
+  if (!value || typeof value !== 'object') return false;
+  const response = value as MenuResponse;
+  return response.success === true &&
+    response.category?.slug === slug &&
+    Array.isArray(response.families) &&
+    Array.isArray(response.products) &&
+    Array.isArray(response.directSkus);
+}
+
+function readStoredMenuCache(slug: string): { data: MenuResponse; at: number } | null {
+  if (typeof window === 'undefined') return null;
+  const key = MENU_CACHE_PREFIX + slug;
+  try {
+    const raw = window.sessionStorage.getItem(key);
+    if (!raw) return null;
+    const stored = JSON.parse(raw) as { data?: unknown; at?: number };
+    const at = Number(stored.at);
+    if (!Number.isFinite(at) || Date.now() - at > MENU_CACHE_MAX_AGE_MS ||
+        !isValidMenuResponse(stored.data, slug)) {
+      window.sessionStorage.removeItem(key);
+      return null;
+    }
+    return { data: stored.data, at };
+  } catch {
+    try { window.sessionStorage.removeItem(key); } catch { /* storage may be unavailable */ }
+    return null;
+  }
+}
+
+function getImmediateMenuResponse(slug: string): MenuResponse | null {
+  const memory = menuCache.get(slug);
+  if (memory && Date.now() - memory.at <= MENU_CACHE_MAX_AGE_MS) return memory.data;
+  const stored = readStoredMenuCache(slug);
+  if (stored) {
+    menuCache.set(slug, stored);
+    return stored.data;
+  }
+  return makeCategoryShell(slug);
+}
+
+function persistMenuCache(slug: string, data: MenuResponse): void {
+  if (typeof window === 'undefined') return;
+  const key = MENU_CACHE_PREFIX + slug;
+  try {
+    const serialized = JSON.stringify({ data, at: Date.now() });
+    if (serialized.length > MENU_CACHE_MAX_ENTRY_CHARS) return;
+
+    const entries: Array<{ key: string; at: number; size: number }> = [];
+    let totalChars = 0;
+    for (let index = 0; index < window.sessionStorage.length; index += 1) {
+      const existingKey = window.sessionStorage.key(index);
+      if (!existingKey?.startsWith(MENU_CACHE_PREFIX) || existingKey === key) continue;
+      const raw = window.sessionStorage.getItem(existingKey);
+      if (!raw) continue;
+      let at = 0;
+      try { at = Number((JSON.parse(raw) as { at?: number }).at) || 0; } catch { /* prune malformed entries */ }
+      entries.push({ key: existingKey, at, size: raw.length });
+      totalChars += raw.length;
+    }
+
+    while (entries.length >= 2 || totalChars + serialized.length > MENU_CACHE_MAX_TOTAL_CHARS) {
+      const oldest = entries.shift();
+      if (!oldest) break;
+      window.sessionStorage.removeItem(oldest.key);
+      totalChars -= oldest.size;
+    }
+    window.sessionStorage.setItem(key, serialized);
+  } catch {
+    // The in-memory cache remains available when browser storage is full or disabled.
+  }
+}
 export const ExcelMenuCategoryPage: React.FC = () => {
   const { slug = '' } = useParams<{ slug: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
-  const [data, setData] = useState<MenuResponse | null>(null);
-  const [loadedSlug,setLoadedSlug]=useState('');
-  const [status, setStatus] = useState<CatalogueStatus>('loading');
+  const [data, setData] = useState<MenuResponse | null>(() => getImmediateMenuResponse(slug));
+  const [loadedSlug,setLoadedSlug]=useState(slug);
+  const [status, setStatus] = useState<CatalogueStatus>(() => data?.sourceRevision ? 'ready' : 'loading');
   const [retryCount, setRetryCount] = useState(0);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [comparisonOpen, setComparisonOpen] = useState(false);
@@ -798,9 +896,15 @@ export const ExcelMenuCategoryPage: React.FC = () => {
   useEffect(() => {
     const controller = new AbortController();
     let active = true;
-    const cached=menuCache.get(slug);
-    if(cached&&Date.now()-cached.at<60000){setData(cached.data);setLoadedSlug(slug);setStatus('ready');}
-    else{setStatus('loading');setData(null);}
+    const memory = menuCache.get(slug);
+    const cached = memory && Date.now() - memory.at <= MENU_CACHE_MAX_AGE_MS
+      ? memory
+      : readStoredMenuCache(slug) || undefined;
+    if (cached) menuCache.set(slug, cached);
+    const initial = cached?.data || makeCategoryShell(slug);
+    setData(initial);
+    setLoadedSlug(slug);
+    setStatus(cached ? 'ready' : 'loading');
     setCompareCodes([]);
     setComparisonOpen(false);
     setBrandQuery('');
@@ -808,15 +912,21 @@ export const ExcelMenuCategoryPage: React.FC = () => {
     setShowAllFacets(false);
     setMatrixExpanded(false);
 
-    if(cached&&Date.now()-cached.at<60000)return;
+    if (cached && Date.now() - cached.at < MENU_CACHE_FRESH_MS) {
+      return () => {
+        active = false;
+        controller.abort();
+      };
+    }
+
     fetch('/api/catalog/reference/menu-category/' + encodeURIComponent(slug), {
       credentials: 'same-origin',
-      cache: 'no-store',
+      cache: 'no-cache',
       signal: controller.signal,
     })
       .then(async response => {
         const body = await response.json() as MenuResponse;
-        if (!response.ok || !body.success || !body.category || !Array.isArray(body.families) || !Array.isArray(body.products) || !Array.isArray(body.directSkus)) {
+        if (!response.ok || !isValidMenuResponse(body, slug)) {
           throw new Error(body.message || 'catalog unavailable');
         }
         return body;
@@ -824,16 +934,18 @@ export const ExcelMenuCategoryPage: React.FC = () => {
       .then(body => {
         if (active) {
           if(menuCache.size>=12)menuCache.delete(menuCache.keys().next().value!);
-          menuCache.set(slug,{data:body,at:Date.now()});
+          const entry = { data: body, at: Date.now() };
+          menuCache.set(slug, entry);
           setData(body);
           setLoadedSlug(slug);
           setStatus('ready');
+          window.setTimeout(() => persistMenuCache(slug, body), 0);
         }
       })
       .catch(error => {
         if (!active || (error instanceof Error && error.name === 'AbortError')) return;
         setLoadedSlug(slug);
-        setStatus('error');
+        setStatus(cached ? 'ready' : 'error');
       });
 
     return () => {
@@ -894,9 +1006,10 @@ export const ExcelMenuCategoryPage: React.FC = () => {
   // Family cards and their technical details must come from the same pinned POPD
   // reference response. Mixing POPD family assignments with SCRIPT's legacy runtime
   // product cache caused valid families to render without a matching product card.
+  const activeData = loadedSlug === slug ? data : getImmediateMenuResponse(slug);
   const products = useMemo(() => {
     const map = new Map<string, Product>();
-    (data?.products || []).forEach(product => {
+    (activeData?.products || []).forEach(product => {
       const familyCode = String(product.code || '').trim();
       if (familyCode) {
         map.set(familyCode, product);
@@ -913,11 +1026,13 @@ export const ExcelMenuCategoryPage: React.FC = () => {
       });
     });
     return map;
-  }, [data?.products]);
+  }, [activeData?.products]);
 
-  const families = data?.families || [];
-  const directSkus = data?.directSkus || [];
-  const category = data?.category;
+  const families = activeData?.families || [];
+  const directSkus = activeData?.directSkus || [];
+  const category = activeData?.category;
+  const hasCatalogPayload = Boolean(activeData?.sourceRevision || families.length || directSkus.length || activeData?.products?.length);
+  const isInitialCatalogPending = !hasCatalogPayload;
   const isVBeltCategory = slug === 'excel-v2-1-2' || Boolean(category && /وی.?بلت|v-belt/i.test(category.name));
   const skuTotal = families.reduce((total, family) => total + Math.max(0, Number(family.skuCount) || 0), 0)
     + directSkus.length;
@@ -1417,18 +1532,6 @@ export const ExcelMenuCategoryPage: React.FC = () => {
     setSearchParams(next, { replace: true });
   };
 
-  if (status === 'loading' || loadedSlug!==slug) {
-    return (
-      <div className="excel-category-page" dir="rtl">
-        <div className="excel-category-state" role="status" aria-live="polite">
-          <span className="excel-category-spinner" aria-hidden="true" />
-          <h1>در حال دریافت کاتالوگ این دسته</h1>
-          <p>خانواده‌ها، زیرگروه‌ها و کدهای ثبت‌شده از پایگاه داده خوانده می‌شوند.</p>
-        </div>
-      </div>
-    );
-  }
-
   if (status === 'error' || !category) {
     return (
       <div className="excel-category-page" dir="rtl">
@@ -1776,17 +1879,19 @@ export const ExcelMenuCategoryPage: React.FC = () => {
               </Link>
             </div>
 
-            <div className="excel-category-hero-meta-line">
-              <span>{toPersianDigits(families.length)} خانواده ثبت‌شده</span>
-              <i aria-hidden="true">·</i>
-              <span>{toPersianDigits(skuTotal)} کد فنی و سایز</span>
-              {availableBrands.length > 0 && (
-                <>
-                  <i aria-hidden="true">·</i>
-                  <span>{toPersianDigits(availableBrands.length)} برند صنعتی</span>
-                </>
-              )}
-            </div>
+            {!isInitialCatalogPending && (
+              <div className="excel-category-hero-meta-line">
+                <span>{toPersianDigits(families.length)} خانواده ثبت‌شده</span>
+                <i aria-hidden="true">·</i>
+                <span>{toPersianDigits(skuTotal)} کد فنی و سایز</span>
+                {availableBrands.length > 0 && (
+                  <>
+                    <i aria-hidden="true">·</i>
+                    <span>{toPersianDigits(availableBrands.length)} برند صنعتی</span>
+                  </>
+                )}
+              </div>
+            )}
           </div>
 
           <div className="excel-category-hero-visual">
@@ -1827,7 +1932,7 @@ export const ExcelMenuCategoryPage: React.FC = () => {
                     <div className="excel-subcard-footer">
                       <div className="excel-subcard-titles">
                         <strong>{node.name}</strong>
-                        <small>{toPersianDigits(nodeFamilies.length)} خانواده</small>
+                        {!isInitialCatalogPending && <small>{toPersianDigits(nodeFamilies.length)} خانواده</small>}
                       </div>
                       <ChevronLeft size={17} className="excel-subcard-arrow" />
                     </div>
@@ -1863,7 +1968,7 @@ export const ExcelMenuCategoryPage: React.FC = () => {
         )}
 
         {/* Dedicated V-Belt Interactive Cross-Section & Profile Matrix (Collapsible so grid stays front and center) */}
-        {isVBeltCategory && (
+        {!isInitialCatalogPending && isVBeltCategory && (
           <section className="excel-vbelt-matrix" aria-label="انتخابگر مهندسی پروفیل و مقطع وی‌بلت">
             <div className="excel-vbelt-matrix-header">
               <div>
@@ -1985,6 +2090,7 @@ export const ExcelMenuCategoryPage: React.FC = () => {
         )}
 
         {/* 2-Column Catalog Workspace: Right Sticky Filter Sidebar + Left Toolbar & 4-Col Grid */}
+        {!isInitialCatalogPending && (
         <div className="excel-category-shop">
           <aside className="excel-category-filter-panel" aria-label="فیلتر محصولات">
             <div className="excel-category-filter-heading">
@@ -2360,6 +2466,7 @@ export const ExcelMenuCategoryPage: React.FC = () => {
             )}
           </section>
         </div>
+        )}
       </div>
 
       {compareCodes.length > 0 && (

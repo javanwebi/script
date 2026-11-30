@@ -352,7 +352,7 @@ test('reference direct SKUs are sourced from POPD and cannot duplicate a family 
 
 test('category pages merge only POPD-owned standalone SKU records into the family collection',()=>{
   const source=readFileSync('src/pages/ExcelMenuCategoryPage.tsx','utf8');
-  assert.match(source,/const directSkus = data\?\.directSkus \|\| \[\]/);
+  assert.match(source,/const directSkus = activeData\?\.directSkus \|\| \[\]/);
   assert.doesNotMatch(source,/useDirectSkus/);
   assert.match(source,/filteredDirectSkus\.forEach\(sku => \{[\s\S]*?items\.push\(\{ kind: 'directSku', sku \}\)/);
 });
@@ -420,7 +420,7 @@ test('reference direct SKUs are sourced from POPD and cannot duplicate a family 
 
 test('category pages merge only POPD-owned standalone SKU records into the family collection',()=>{
   const source=readFileSync('src/pages/ExcelMenuCategoryPage.tsx','utf8');
-  assert.match(source,/const directSkus = data\?\.directSkus \|\| \[\]/);
+  assert.match(source,/const directSkus = activeData\?\.directSkus \|\| \[\]/);
   assert.doesNotMatch(source,/useDirectSkus/);
   assert.match(source,/filteredDirectSkus\.forEach\(sku => \{[\s\S]*?items\.push\(\{ kind: 'directSku', sku \}\)/);
 });
