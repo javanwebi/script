@@ -115,7 +115,7 @@ test('DINOv2 blends full-frame context with the strongest crop while MobileCLIP 
 test('strict candidate allowlist scores only SKU-owned IDs while full catalogue coverage remains mandatory',async()=>{
  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'sku-candidate-index-'));
  try{
-  const index=new CatalogVisualIndex(path.join(dir,'index.json'),undefined,{model:'local',dimensions:2,batchSize:1,concurrency:1});
+  const index=new CatalogVisualIndex(path.join(dir,'index.json'),undefined,{model:'local',dimensions:2,batchSize:3,concurrency:1});
   const image=await sharp({create:{width:20,height:20,channels:3,background:'white'}}).jpeg().toBuffer();
   const rows=[row('family-photo'),row('sku-photo'),row('unassigned-photo')];
   await index.update(rows,async()=>image,async()=>[[1,0],[0,1],[-1,0]]);
