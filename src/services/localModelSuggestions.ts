@@ -31,10 +31,10 @@ export function localModelSuggestions(hits:Hit[],products:Product[],markings:{te
   model:variant.model,size:variant.size,brand:variant.brand || family.brand,image:image || undefined,imageScope,matchBasis,reason,
   specs:(variant.technicalSpecs || []).slice(0,6)
  });
- const priority=(item:CatalogModelSuggestion)=>item.matchBasis==='read_code'
-  ? 0
-  : item.matchBasis==='visual'
-   ? (item.imageScope==='variant'?1:2)
+ const priority=(item:CatalogModelSuggestion)=>item.matchBasis==='visual'
+  ? (item.imageScope==='variant'?0:1)
+  : item.matchBasis==='read_code'
+   ? 2
    : 3;
  const put=(item:CatalogModelSuggestion,score:number,tieScore=score)=>{
   const key=item.code || 'family:'+item.familyCode;
@@ -136,7 +136,7 @@ export function localModelSuggestions(hits:Hit[],products:Product[],markings:{te
    'کد خوانده‌شده به این محصول اشاره دارد و خانواده نیز شباهت تصویری دارد؛ نوشته، ابعاد و سازگاری را پیش از انتخاب کنترل کنید.'),evidence.score,evidence.score);
  }
  return [...cards.values()]
-  .sort((a,b)=>priority(a.item)-priority(b.item) || b.score-a.score || b.tieScore-a.tieScore ||
+  .sort((a,b)=>b.score-a.score || priority(a.item)-priority(b.item) || b.tieScore-a.tieScore ||
     (a.item.code || a.item.familyCode).localeCompare(b.item.code || b.item.familyCode))
   .slice(0,limit)
   .map(row=>row.item);
