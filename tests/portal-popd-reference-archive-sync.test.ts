@@ -195,11 +195,11 @@ test('pillow-block override maps each owner-confirmed photo to its exact SKU and
   };
 
   const result = applyPillowBlockFamilyOverride(engineered, e869, override);
-  const target = engineered.products.find(product => product.code === targetCode);
-  const source = engineered.products.find(product => product.code === sourceCode);
-  const unassigned = e869.assignments.find(assignment => assignment.url === image695);
+  const target = engineered.products.find((product: any) => product.code === targetCode);
+  const source = engineered.products.find((product: any) => product.code === sourceCode);
+  const unassigned = e869.assignments.find((assignment: any) => assignment.url === image695);
   const skuImageAssignments = [image164, image236, image237].map(url =>
-    e869.assignments.find(assignment => assignment.url === url)
+    e869.assignments.find((assignment: any) => assignment.url === url)
   );
 
   assert.deepEqual(result.movedSkuCodes, ['10042', '37180', '40078']);
@@ -210,22 +210,22 @@ test('pillow-block override maps each owner-confirmed photo to its exact SKU and
 
   const targetGalleryImages = target.galleryImages || [];
   assert.equal(targetGalleryImages.length, 3);
-  assert.deepEqual(targetGalleryImages.map(image => image.url), [image164, image236, image237]);
-  assert.deepEqual(targetGalleryImages.map(image => image.scope), ['variant', 'variant', 'variant']);
-  assert.deepEqual(targetGalleryImages.map(image => image.variantCode), ['10042', '37180', '40078']);
-  assert.ok(targetGalleryImages.every(image => image.identityVerified === true));
+  assert.deepEqual(targetGalleryImages.map((image: any) => image.url), [image164, image236, image237]);
+  assert.deepEqual(targetGalleryImages.map((image: any) => image.scope), ['variant', 'variant', 'variant']);
+  assert.deepEqual(targetGalleryImages.map((image: any) => image.variantCode), ['10042', '37180', '40078']);
+  assert.ok(targetGalleryImages.every((image: any) => image.identityVerified === true));
   assert.equal(target.name, 'کفی کامل یاتاقان');
   assert.equal(target.variants.length, 3);
-  assert.ok(target.variants.some(variant => variant.code === '10042'));
+  assert.ok(target.variants.some((variant: any) => variant.code === '10042'));
   assert.equal(target.hasCatalogueImage, true);
   assert.deepEqual(target.images, []);
   assert.equal(target.image, '');
   assert.equal(target.imageScope, 'variant-only');
-  const sku10042 = target.variants.find(variant => variant.code === '10042') as
+  const sku10042 = target.variants.find((variant: any) => variant.code === '10042') as
     (typeof target.variants[number] & { accountingCode?: string; vitrinCode?: string; vitrinCodeAliases?: string[]; size?: string; model?: string }) | undefined;
-  const sku37180 = target.variants.find(variant => variant.code === '37180') as
+  const sku37180 = target.variants.find((variant: any) => variant.code === '37180') as
     (typeof target.variants[number] & { accountingCode?: string; vitrinCode?: string; vitrinCodeAliases?: string[]; size?: string; model?: string }) | undefined;
-  const sku40078 = target.variants.find(variant => variant.code === '40078') as
+  const sku40078 = target.variants.find((variant: any) => variant.code === '40078') as
     (typeof target.variants[number] & { accountingCode?: string; vitrinCode?: string; vitrinCodeAliases?: string[]; size?: string; model?: string }) | undefined;
   assert.ok(sku10042);
   assert.ok(sku37180);
@@ -253,11 +253,11 @@ test('pillow-block override maps each owner-confirmed photo to its exact SKU and
   assert.equal(sku37180.size, '12×12');
   assert.equal(sku40078.size, '10×10');
   assert.doesNotMatch(String(target.description || ''), /1056|10042|37180|40078|کد ویترین|کد حسابداری/);
-  assert.ok(!(target.tags || []).some(tag => /1056|کد ویترین|کد حسابداری/i.test(String(tag))));
-  assert.ok(!(target.technicalSpecs || []).some(spec => /کد ویترین|کد حسابداری/i.test(String(spec.key))));
-  assert.ok(!source.variants.some(variant => variant.code === '10042'));
-  assert.ok(!engineered.products.find(product => product.code === 'PFAM-SOURCE-164')?.variants.some(variant => (variant.images || []).includes(image164)));
-  assert.ok(!engineered.products.find(product => product.code === 'PFAM-SOURCE-237')?.variants.some(variant => (variant.images || []).includes(image237)));
+  assert.ok(!(target.tags || []).some((tag: any) => /1056|کد ویترین|کد حسابداری/i.test(String(tag))));
+  assert.ok(!(target.technicalSpecs || []).some((spec: any) => /کد ویترین|کد حسابداری/i.test(String(spec.key))));
+  assert.ok(!source.variants.some((variant: any) => variant.code === '10042'));
+  assert.ok(!engineered.products.find((product: any) => product.code === 'PFAM-SOURCE-164')?.variants.some((variant: any) => (variant.images || []).includes(image164)));
+  assert.ok(!engineered.products.find((product: any) => product.code === 'PFAM-SOURCE-237')?.variants.some((variant: any) => (variant.images || []).includes(image237)));
 
   const firstAlias = engineered.aliases[0][1];
   const secondAlias = engineered.aliases[1][1];
