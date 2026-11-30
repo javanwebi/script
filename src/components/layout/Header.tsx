@@ -415,7 +415,7 @@ export const Header: React.FC = () => {
                               />
                               <span className="min-w-0 flex-1">
                                 <strong className="block truncate text-xs text-slate-800">{item.name}</strong>
-                                <small className="font-mono text-[10px] text-[#E06518]" dir="ltr">{item.skuCode}</small>
+                                
                               </span>
                             </Link>
                           ))}
@@ -456,7 +456,7 @@ export const Header: React.FC = () => {
                                     {p.name}
                                   </div>
                                   <div className="font-mono text-[10px] text-[#777A7D] truncate">
-                                    {p.code} | {p.brand}
+                                    {[p.vitrinCode,p.brand].filter(Boolean).join(' · ')}
                                   </div>
                                 </div>
                               </div>
