@@ -44,15 +44,14 @@ test('a variant-code URL opens a single non-belt SKU page while its family URL l
   assert.match(nonBeltGrid, /تصویر اختصاصی برای این SKU ثبت نشده است/);
 });
 
-test('vision product navigation preserves the scan session and creates family then SKU history entries', () => {
+test('vision family and SKU navigation preserves the scan and uses a single canonical product route', () => {
   assert.match(visionModal, /saveVisionNavigationSnapshot/);
   assert.match(visionModal, /getVisionNavigationSnapshot/);
-  assert.match(visionModal, /restoreVision: true/);
-  assert.match(visionModal, /navigate\('\/product\/' \+ encodeURIComponent\(family\)/);
-  assert.match(visionModal, /navigate\('\/product\/' \+ encodeURIComponent\(skuCode\)/);
-  assert.match(visionModal, /navigate\('\/direct-product\/'/);
-  assert.match(visionModal, /Boolean\(item\.code\)/);
-  assert.match(identificationPage, /if \(routeState\.returnTo\) navigate\(routeState\.returnTo, \{ replace: true \}\)/);
+  assert.ok(visionModal.includes('restoreVision: true'));
+  assert.ok(visionModal.includes("const target = skuCode || family"));
+  assert.ok(visionModal.includes("navigate('/product/' + encodeURIComponent(target)"));
+  assert.ok(visionModal.includes('Boolean(item.code || item.familyCode)'));
+  assert.ok(visionModal.includes('includeNearest: false'));
 });
 
 test('the mobile scanner uses one dedicated camera route and does not reopen a second modal', () => {
