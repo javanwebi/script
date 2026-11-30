@@ -181,13 +181,17 @@ test('FORZA preview contains exactly the 19 owner-approved SKU and family refere
   const accepted=filterApprovedForzaVisionImages(rows);
   assert.equal(accepted.length,19);
   assert.deepEqual(new Set(accepted.map(row=>row.id)),expected);
-  assert.equal(accepted.find(row=>row.id==='e(164).png')?.bindings[0].code,'10042');
-  assert.equal(accepted.find(row=>row.id==='e(236).png')?.bindings[0].code,'37180');
-  assert.equal(accepted.find(row=>row.id==='e(237).png')?.bindings[0].code,'40078');
-  assert.equal(accepted.find(row=>row.id==='e(359).png')?.bindings[0].code,'39585');
-  assert.equal(accepted.find(row=>row.id==='e(397).png')?.bindings[0].code,'39121');
-  assert.equal(accepted.find(row=>row.id==='e(417).png')?.bindings[0].code,'34724');
-  assert.equal(accepted.find(row=>row.id==='e(276).png')?.bindings[0].code,undefined);
+  const bindingCode = (imageId: string) => {
+    const binding = accepted.find(row => row.id === imageId)?.bindings[0] as { code?: string } | undefined;
+    return binding?.code;
+  };
+  assert.equal(bindingCode('e(164).png'),'10042');
+  assert.equal(bindingCode('e(236).png'),'37180');
+  assert.equal(bindingCode('e(237).png'),'40078');
+  assert.equal(bindingCode('e(359).png'),'39585');
+  assert.equal(bindingCode('e(397).png'),'39121');
+  assert.equal(bindingCode('e(417).png'),'34724');
+  assert.equal(bindingCode('e(276).png'),undefined);
 
   const exact=rows.find(row=>row.id==='e(359).png')!;
   assert.equal(filterApprovedForzaVisionImages([{...exact,bindings:[{...exact.bindings[0],code:'42396'}]}]).length,0);
