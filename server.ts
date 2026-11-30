@@ -4671,7 +4671,7 @@ ${prompt || 'شناسایی و مشخصات کامل قطعه صنعتی'}
     scanCoverage:imageScan.coverage,
     retrieval:{mode:retrievalMode,...catalogVisualIndex.coverage(corpus),verifiedPool:comparisonCorpus.length},
     catalogSearchWarning:imageScan.coverage.complete
-       ? 'دامنه شناسایی تصویری فعلاً به دو تصویر تأییدشده 236 و 276 محدود است؛ سایر تصاویر تا تکمیل بررسی مهندسی غیرفعال‌اند.'
+       ? 'دامنه شناسایی تصویری فعلاً به ۱۹ مرجع مهندسی‌شده محدود است: ۱۴ تصویر اختصاصی SKU و ۵ تصویر خانواده؛ ۸۵۰ تصویر دیگر فقط برای جست‌وجوی عمومی آرشیو هستند.'
        : 'بررسی تصاویر تأییدشده کامل نشده است؛ این نتیجه تأیید بررسی همه تصاویر مجاز نیست.',
   }, VISION_CATALOG_ITEMS as ReturnType<typeof recognitionCatalog>, raw, aiAvailable,dimensionProofCodes));
 }
@@ -5016,8 +5016,8 @@ app.post('/api/ai/analyze-part', async (req, res) => {
             detectedProfile:'مدل و ابعاد تنها با تصویر تأیید نمی‌شوند',visualAnalysis:result.summary,
             confidence:0,exactVisualMatch:false,verifiedCandidateCount:photoMatches.length,
             catalogAvailability:photoMatches.length
-              ? {status:'similar_in_catalog',statusFarsiTitle:'تصاویر مرتبط تأییدشده',statusFarsiMessage:'این تطبیق فقط از میان دو تصویر مهندسی‌تأییدشده فعلی است؛ قبل از سفارش ابعاد و کد را انتخاب و بررسی کنید.'}
-              : {status:'custom_order_available',statusFarsiTitle:'تطبیق در تصاویر تأییدشده پیدا نشد',statusFarsiMessage:'فعلاً فقط تصاویر 236 و 276 بررسی می‌شوند؛ این نتیجه به معنی نبود قطعه در کل کاتالوگ نیست. سایر تصاویر تا تکمیل اطلاعات مهندسی غیرفعال‌اند.'}
+              ? {status:'similar_in_catalog',statusFarsiTitle:'تصاویر مرتبط تأییدشده',statusFarsiMessage:'این تطبیق از میان ۱۹ مرجع مهندسی‌شده (۱۴ تصویر SKU و ۵ تصویر خانواده) انجام شده است؛ قبل از سفارش کد و ابعاد را انتخاب و بررسی کنید.'}
+              : {status:'custom_order_available',statusFarsiTitle:'تطبیق در تصاویر تأییدشده پیدا نشد',statusFarsiMessage:'فعلاً فقط ۱۹ تصویر مهندسی‌شده اجازه شناسایی محصول دارند؛ این نتیجه به معنی نبود قطعه در کل کاتالوگ نیست. ۸۵۰ تصویر دیگر هنوز مجاز به تولید نتیجه نیستند.'}
           },
           matchedProducts:[],similarCandidates,rejectedCandidates:[],
           catalogImageMatches:photoMatches,
@@ -5369,7 +5369,7 @@ ${stageInstruction}
           status: 'custom_order_available',
           statusFarsiTitle: normalizedImage ? 'در تصاویر تأییدشده فعلی تطبیق پیدا نشد' : 'تطبیق قابل اتکا پیدا نشد',
           statusFarsiMessage: normalizedImage
-            ? 'فعلاً فقط تصاویر کفی کامل یاتاقان (236) و ریل راهنما زیر تسمه c (276) فعال‌اند. این نتیجه به معنی نبود قطعه در کل کاتالوگ نیست؛ سایر تصاویر تا تکمیل اطلاعات مهندسی غیرفعال‌اند.'
+            ? 'فعلاً فقط ۱۹ تصویر مهندسی‌شده (۱۴ عکس اختصاصی SKU و ۵ عکس خانواده) فعال‌اند. این نتیجه به معنی نبود قطعه در کل کاتالوگ نیست؛ ۸۵۰ تصویر دیگر تا تکمیل مهندسی برای شناسایی محصول غیرفعال‌اند.'
             : 'برای تشخیص دقیق‌تر، مشخصات فنی یا تصویر واضح‌تری از قطعه ارسال کنید.',
         };
 
@@ -5503,7 +5503,7 @@ ${stageInstruction}
           ? 'عکس ارسالی با تصویر اختصاصی همین SKU مطابقت دارد.'
           : similarFallback.length > 0
           ? 'تصویر با عکس مرجع خانواده منطبق است؛ اما این عکس ابعاد یا SKU دقیق را مشخص نمی‌کند.'
-          : 'در دو تصویر مهندسی‌تأییدشده فعلی انطباقی پیدا نشد. سایر تصاویر هنوز برای شناسایی فعال نیستند.',
+          : 'در ۱۹ تصویر مهندسی‌شده فعلی انطباق قابل اتکایی پیدا نشد. ۸۵۰ تصویر دیگر هنوز برای شناسایی محصول فعال نیستند.',
         confidence: catchExact ? 99 : similarFallback.length>0 ? 82 : 55,
         exactVisualMatch: catchExact,
         catalogAvailability: {
@@ -5515,7 +5515,7 @@ ${stageInstruction}
             ? 'تصویر ارسالی با عکس اختصاصی همین SKU مطابقت دارد.'
             : similarFallback.length > 0
             ? 'این تصویر مرجع خانواده است، نه یک SKU مشخص؛ مدل و ابعاد را در صفحه محصول انتخاب کنید.'
-            : 'فعلاً فقط تصاویر تأییدشده کفی کامل یاتاقان و ریل راهنما زیر تسمه c بررسی می‌شوند؛ سایر تصاویر تا تکمیل اطلاعات مهندسی غیرفعال‌اند.',
+            : 'فعلاً فقط ۱۹ تصویر مهندسی‌شده (۱۴ تصویر اختصاصی SKU و ۵ مرجع خانواده) برای شناسایی بررسی می‌شوند؛ ۸۵۰ تصویر دیگر تا تکمیل مهندسی غیرفعال‌اند.',
         },
       },
       matchedProducts: mergedFallback,
