@@ -2,6 +2,7 @@ import type { Express, Request, Response } from 'express';
 import { database, databaseEnabled } from './db/connection';
 import { APPROVED_MENU_CATEGORIES, APPROVED_MENU_GROUPS } from '../src/data/popdApprovedMenu.ts';
 import type { Category, Product, ProductGalleryImage, ProductVariant } from '../src/types';
+import { canShareNonBeltFamilyPhoto } from '../src/utils/nonBeltFamilyDisplay';
 
 const ENGINEERED_SOURCE_PATH = 'github/javanwebi/POPD/server/data/engineeredCatalog.json';
 const E869_SOURCE_PATH = 'github/javanwebi/POPD/deliverables/catalog-869-audit/e869_linked_catalog.json';
@@ -857,14 +858,126 @@ function legacyCategoryPayload(snapshot: Snapshot, slug: string) {
   return { category, products };
 }
 
+
+function directSkuVariant(row: ReferenceDirectSku): ProductVariant {
+  const technicalSpecs = (Array.isArray(row.technicalSpecs) ? row.technicalSpecs : [])
+    .filter((spec: unknown): spec is { key: string; value: string } => {
+      if (!spec || typeof spec !== 'object') return false;
+      const candidate = spec as { key?: unknown; value?: unknown };
+      return typeof candidate.key === 'string' && typeof candidate.value === 'string';
+    }) as NonNullable<ProductVariant['technicalSpecs']>;
+  const sizeSpec = technicalSpecs.find((spec) =>
+    /سایز|ابعاد|پروفیل|عمق|قطر|طول|عرض|ارتفاع|ضخامت|گام/i.test(String(spec.key)),
+  );
+  return {
+    code: row.skuCode,
+    accountingCode: row.skuCode,
+    vitrinCode: row.vitrinCode || undefined,
+    size: String(sizeSpec?.value || ''),
+    name: row.name || row.skuCode,
+    brand: row.brand || undefined,
+    unit: 'عدد',
+    inquiryOnly: true,
+    stockKnown: false,
+    technicalSpecs,
+    images: row.imageUrl ? [row.imageUrl] : [],
+    active: row.active,
+  };
+}
+
+function directSkuProductPayload(snapshot: Snapshot, code: string): Product | null {
+  const exactSku = snapshot.directSkus.find((row) => normalizeCode(row.skuCode) === code);
+  const familySeed = exactSku || snapshot.directSkus.find(
+    (row) => normalizeCode(row.sourceFamilyCode) === code,
+  );
+  if (!familySeed) return null;
+
+  const sourceFamilyCode = normalizeCode(familySeed.sourceFamilyCode);
+  const familyRows = sourceFamilyCode
+    ? snapshot.directSkus.filter((row) =>
+        normalizeCode(row.sourceFamilyCode) === sourceFamilyCode &&
+        normalizeCode(row.categorySlug) === normalizeCode(familySeed.categorySlug),
+      )
+    : [familySeed];
+  const candidateVariants = familyRows.map(directSkuVariant);
+  const familyIdentity = {
+    name: familySeed.name,
+    categorySlug: familySeed.categorySlug,
+    variants: candidateVariants,
+  };
+  const canGroup = familyRows.length > 1 && canShareNonBeltFamilyPhoto(familyIdentity);
+  const requestedFamilyCode = !exactSku && sourceFamilyCode === code;
+  if (requestedFamilyCode && !canGroup) return null;
+
+  const rows = canGroup ? familyRows : [familySeed];
+  const variants = rows.map(directSkuVariant);
+  const images = [...new Set(rows.flatMap((row) => row.imageUrl ? [row.imageUrl] : []))];
+  const galleryImages: ProductGalleryImage[] = rows.flatMap((row, index) => row.imageUrl ? [{
+    id: 'direct-sku-' + row.skuCode + '-' + index,
+    url: row.imageUrl,
+    scope: 'variant' as const,
+    identityVerified: true,
+    variantCode: row.skuCode,
+    title: row.name,
+    order: index,
+  }] : []);
+  const firstVariantSpecs = variants[0]?.technicalSpecs || [];
+  const sharedSpecs = canGroup
+    ? firstVariantSpecs.filter((spec) => variants.every((variant) =>
+        (variant.technicalSpecs || []).some((candidate) =>
+          candidate.key === spec.key && candidate.value === spec.value,
+        ),
+      ))
+    : [];
+
+  return {
+    code: canGroup && familySeed.sourceFamilyCode ? familySeed.sourceFamilyCode : familySeed.skuCode,
+    name: familySeed.name || familySeed.skuCode,
+    brand: familySeed.brand || '',
+    categorySlug: familySeed.categorySlug,
+    categoryName: familySeed.categoryName,
+    category: familySeed.categoryName,
+    submenu: familySeed.submenu,
+    subcategory: familySeed.subcategory,
+    technicalSpecs: sharedSpecs,
+    prices: { base: 0, retail: 0, wholesale: 0, dealer: 0 },
+    stock: 0,
+    stockKnown: false,
+    inquiryOnly: true,
+    isInquiryOnly: true,
+    images,
+    image: images[0],
+    galleryImages,
+    imageScope: images.length > 1 ? 'mixed' : images.length === 1 ? 'sku-verified' : undefined,
+    hasCatalogueImage: images.length > 0,
+    tags: [],
+    unit: 'عدد',
+    minOrderQty: 1,
+    active: familySeed.active,
+    vitrinCode: familySeed.vitrinCode || undefined,
+    variants,
+    resolvedAssignment: {
+      categorySlug: familySeed.categorySlug,
+      submenuName: familySeed.submenu || undefined,
+      leafName: familySeed.subcategory || undefined,
+      method: 'owner_direct_sku',
+    },
+  };
+}
+
 function productPayload(snapshot: Snapshot, rawCode: string) {
   const code = normalizeCode(rawCode);
   let product = snapshot.productByCode.get(code) || snapshot.productByVariantCode.get(code);
+  let directSkuLookupCode = code;
   if (!product) {
     const alias = snapshot.aliasMap.get(code);
     if (alias?.newFamilyCode) product = snapshot.productByCode.get(normalizeCode(alias.newFamilyCode));
-    else if (alias?.directSkuCode) product = snapshot.productByVariantCode.get(normalizeCode(alias.directSkuCode));
+    else if (alias?.directSkuCode) {
+      directSkuLookupCode = normalizeCode(alias.directSkuCode);
+      product = snapshot.productByVariantCode.get(directSkuLookupCode);
+    }
   }
+  if (!product) product = directSkuProductPayload(snapshot, directSkuLookupCode) || undefined;
   if (!product) return null;
   const targetSlug = product.resolvedAssignment?.categorySlug || product.categorySlug;
   const similarProducts = snapshot.products
