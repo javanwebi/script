@@ -999,7 +999,7 @@ export const ProductsPage: React.FC = () => {
                 <div key={product.code} className="catalogue-product-item-wrap">
                   <ProductCard
                     product={product}
-                    detailPath={directSkuCodeSet.has(product.code) ? "/direct-product/" + encodeURIComponent(product.code) : undefined}
+                    detailPath={directSkuCodeSet.has(product.code) ? "/product/" + encodeURIComponent(product.code) : undefined}
                     disableSiteFallback={directSkuCodeSet.has(product.code)}
                   />
                   <button
