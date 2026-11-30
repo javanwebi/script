@@ -363,19 +363,20 @@ export const AiVisualPartSearchModal: React.FC<Props> = ({
       similarityScore:item.similarityScore,matchLabel:item.visualVerdictFarsi||item.matchReason||item.distinction,
       reason:item.matchReason,
     })),
-    ...[...(analysisResult?.modelSuggestions||[]),...(analysisResult?.nearestCatalogSuggestions||[])].map(item=>({
+    ...(analysisResult?.modelSuggestions||[]).filter(item=>item.matchBasis!=='explore').map(item=>({
       id:item.code?'sku:'+item.code:'family:'+item.familyCode+':'+item.name,
-      code:item.code,familyCode:item.familyCode,name:item.name,brand:item.brand,image:item.imageScope === 'family' ? undefined : item.image,imageScope:item.imageScope,
+      code:item.code,familyCode:item.familyCode,name:item.name,brand:item.brand,image:item.image,imageScope:item.imageScope,
       matchBasis:item.matchBasis,
       familyName:item.familyName,model:item.model,size:item.size,specs:item.specs,
       similarityScore:item.visualScore,matchLabel:item.matchBasis==='explore'?'برای بررسی؛ تأیید نشده':item.reason,
       reason:item.reason,
     })),
-  ].filter((item,index,all)=>Boolean(item.code) && item.name.trim().length>0 && index===all.findIndex(other=>other.id===item.id));
+  ].filter((item,index,all)=>Boolean(item.code || item.familyCode) && item.name.trim().length>0 && index===all.findIndex(other=>other.id===item.id));
 
   const openVisionSku = (code?: string, familyCode?: string, productId?: string) => {
     const skuCode = String(code || '').trim();
-    if (!skuCode) return;
+    const family = String(familyCode || '').trim();
+    if (!skuCode && !family) return;
 
     const stableImage = temporaryImageDataUrl ||
       (selectedImage && !selectedImage.startsWith('blob:') ? selectedImage : null);
@@ -409,27 +410,11 @@ export const AiVisualPartSearchModal: React.FC<Props> = ({
       : location.pathname + location.search + location.hash;
     const restoreState = { returnTo, restoreVision: true };
 
-    if (location.pathname === '/identify-part') {
-      navigate('/identify-part', { replace: true, state: restoreState });
-    } else {
-      navigate('/identify-part', { state: restoreState });
-    }
-
-    const family = String(familyCode || '').trim();
-    if (family && family.toLowerCase() !== skuCode.toLowerCase()) {
-      // Keep both history entries: Back from the SKU opens its family first,
-      // then Back again returns to this exact identification session.
-      navigate('/product/' + encodeURIComponent(family), {
-        state: { fromVision: true, familyCode: family },
-      });
-      navigate('/product/' + encodeURIComponent(skuCode), {
-        state: { fromVision: true, familyCode: family, skuCode },
-      });
-    } else if (family) {
-      navigate('/product/' + encodeURIComponent(skuCode), { state: { fromVision: true, familyCode: family } });
-    } else {
-      navigate('/direct-product/' + encodeURIComponent(skuCode), { state: { fromVision: true } });
-    }
+    // One canonical transition prevents multiple navigations racing each other.
+    const target = skuCode || family;
+    navigate('/product/' + encodeURIComponent(target), {
+      state: { ...restoreState, fromVision: true, familyCode: family, skuCode },
+    });
   };
 
   // Short part family for dynamic titles, e.g. «این چرخ‌دهنده‌ها را داریم».
@@ -860,7 +845,7 @@ export const AiVisualPartSearchModal: React.FC<Props> = ({
         imageBase64, mimeType: analysisMimeType,
         length: length ? parseFloat(length) : undefined, width: width ? parseFloat(width) : undefined, pitch: pitch ? parseFloat(pitch) : undefined,
         application: application.trim() || undefined, features: features.trim() || undefined,
-        stage, observationOnly: false, region: requestRegion, detectionId: regionDetectionId || undefined, fullImage: requestFullImage, includeNearest: true,
+        stage, observationOnly: false, region: requestRegion, detectionId: regionDetectionId || undefined, fullImage: requestFullImage, includeNearest: false,
         measurements: stage === "refined" && analysisResult?.requiredMeasurements ? measurements : undefined,
       }, progress => {
         if (sequence !== analysisSequenceRef.current || regionSelectionSequence !== regionSelectionSequenceRef.current) return;
@@ -1199,7 +1184,7 @@ export const AiVisualPartSearchModal: React.FC<Props> = ({
           }}
           onOpenProduct={(id) => {
             const item = workspaceResults.find(result => result.id === id);
-            if (!item?.code) return;
+            if (!item || (!item.code && !item.familyCode)) return;
             openVisionSku(item.code, item.familyCode, id);
           }}
           onRetryAnalysis={() => {
