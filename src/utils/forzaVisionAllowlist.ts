@@ -290,6 +290,17 @@ export const APPROVED_FORZA_VISION_FAMILIES: readonly ApprovedForzaVisionFamily[
   }
 ] as const;
 
+export const APPROVED_FORZA_VISION_SKU_IMAGES: readonly ImageId[] =
+  APPROVED_FORZA_VISION_FAMILIES.flatMap(rule =>
+    rule.scope === 'variant'
+      ? rule.variants.flatMap(variant => variant.imageId ? [variant.imageId] : [])
+      : [],
+  );
+export const APPROVED_FORZA_VISION_FAMILY_IMAGES: readonly ImageId[] =
+  APPROVED_FORZA_VISION_FAMILIES.flatMap(rule =>
+    rule.scope === 'family' ? [rule.imageId, ...(rule.additionalImageIds || [])] : [],
+  );
+
 function imageIdFrom(value:unknown): string | undefined {
   return typeof value==='string' ? officialImageFile(value) : undefined;
 }
@@ -345,9 +356,11 @@ export function filterApprovedForzaVisionImages<T extends {id:string;url:string;
     const id=imageIdFrom(image.id);
     if(!id||imageIdFrom(image.url)!==id)return [];
     const rule=approvedForzaVisionFamilyForImage(id);
-    if(!rule)return [];
-    const code=rule.scope==='variant'?rule.variants.find(v=>v.imageId===id)?.code:undefined;
-    if(rule.scope==='variant'&&!code)return [];
+    // Family photos remain display-only. Customer recognition may rank only
+    // exact SKU-owned references, never an image shared at family scope.
+    if(!rule||rule.scope!=='variant')return [];
+    const code=rule.variants.find(v=>v.imageId===id)?.code;
+    if(!code)return [];
     // A supposedly approved image with multiple owners is ambiguous even if
     // one of those owners happens to match the allowlist entry.
     if(image.bindings.length!==1)return [];
