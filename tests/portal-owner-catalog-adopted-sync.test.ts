@@ -95,7 +95,7 @@ test('owner correction selector rejects missing families, SKUs and incorrect nam
     /OWNER_CATALOG_PILLOW_SKU_IMAGE_MISMATCH_40078_E237/,
   );
   const wrongFamilyPreview = ownerCorrectionFixture();
-  wrongFamilyPreview[0].images = [imageUrl(695)];
+  wrongFamilyPreview[0].images = [imageUrl(164)];
   assert.throws(
     () => selectOwnerCorrectionProducts(wrongFamilyPreview),
     /OWNER_CATALOG_PILLOW_FAMILY_IMAGE_MUST_BE_EMPTY/,
