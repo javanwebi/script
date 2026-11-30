@@ -50,7 +50,8 @@ test('every POPD SKU has separate cart and guest-proforma actions, including inq
   assert.match(popdPage, /addToCart\(cartProduct, quantity, \{ forceCart: true \}\)/);
   assert.doesNotMatch(popdPage, /!isSelectedInquiryOnly && \(/);
   assert.match(popdPage, /data-testid="belt-mobile-sticky-add"/);
-  assert.match(popdPage, /data-testid="product-forza-consult"/);
+  assert.doesNotMatch(popdPage, /data-testid="product-forza-consult"/);
+  assert.match(popdPage, /useForzaProductAssistant/);
   assert.match(popdPage, /درخواست پیش‌فاکتور بدون ثبت‌نام/);
   const cartPage = readFileSync('src/pages/CartPage.tsx', 'utf8');
   assert.match(cartPage, /const quoteOnlyCartItems = cart\.filter\(item => item\.product\.inquiryOnly === true\)/);
@@ -59,13 +60,15 @@ test('every POPD SKU has separate cart and guest-proforma actions, including inq
 });
 
 test('selected owner SKU identity and specifications are passed to FORZA and quote submission', () => {
-  assert.match(popdPage, /productCode: activeSkuCode/);
-  assert.match(popdPage, /productName: displayTitle/);
+  assert.match(popdPage, /productCode: selected\?\.code \|\| product\.code/);
+  assert.match(popdPage, /familyCode: product\.code/);
+  assert.match(popdPage, /productName: selected\?\.name \|\| product\.name/);
+  assert.match(popdPage, /size: \[selected\?\.size, selected\?\.model\]/);
+  assert.match(popdPage, /specs: specs\.map/);
   assert.match(popdPage, /selectedVariantLabel = selectedVariant/);
   assert.match(popdPage, /\[selectedVariant\.size, selectedVariant\.model\]/);
-  assert.match(popdPage, /productSize: selectedVariantLabel/);
-  assert.match(popdPage, /productAccountingCode: String\(selectedVariant\?\.accountingCode/);
-  assert.match(popdPage, /productVitrinCode: String\(selectedVariant\?\.vitrinCode/);
+  assert.match(popdPage, /accountingCode: selectedVariant\?\.accountingCode/);
+  assert.match(popdPage, /selectedVariant\?\.vitrinCode/);
   assert.match(popdPage, /variantSize: selectedVariantLabel/);
   assert.match(popdPage, /سایز و مدل انتخابی:/);
   assert.match(popdPage, /code: activeSkuCode \|\| product\.code/);
