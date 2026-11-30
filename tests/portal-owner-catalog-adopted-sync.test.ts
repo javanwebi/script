@@ -88,7 +88,7 @@ test('owner SKU images are materialized before strict gallery validation', () =>
   }>;
   const mappedRows: [string, string][] = variantRows
     .filter((image) => image.scope === 'variant')
-    .map((image) => [String(image.variantCode || ''), image.url])
+    .map((image): [string, string] => [String(image.variantCode || ''), image.url])
     .sort((a, b) => a[0].localeCompare(b[0]));
   assert.deepEqual(mappedRows, [
     ['10042', imageUrl(164)],
