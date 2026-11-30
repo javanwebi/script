@@ -20,6 +20,9 @@ import {
 } from 'lucide-react';
 import type { Product, ProductGalleryImage } from '../types';
 import { useCart } from '../context/CartContext';
+import { useAuth } from '../context/AuthContext';
+import { portalContentService } from '../services/portalContentService';
+import { getCurrentCustomerSkuPrice } from '../utils/customerPricing';
 import { useCatalogPanelMode } from '../hooks/useCatalogPanelMode';
 import { useWishlist } from '../context/WishlistContext';
 import { ProductImage } from '../components/product/ProductImage';
@@ -89,13 +92,21 @@ export const ProductDetailPage: React.FC = () => {
   const decodedCode = decodeURIComponent(code).trim();
 
   const { addToCart, cart, submitInquiry } = useCart();
+  const { currentUser } = useAuth();
   const { toggleWishlist, isInWishlist } = useWishlist();
   const [panelMode] = useCatalogPanelMode();
 
   const isPortalRoute =
     location.pathname.startsWith('/consumer-dashboard/') ||
     location.pathname.startsWith('/account/');
-  const showCommercial = panelMode || isPortalRoute;
+  const canViewCommercial = !!currentUser && currentUser.canViewPrices === true && isPortalRoute;
+  const buyingAllowed = currentUser
+    ? portalContentService.getResolvedConfigForCustomer(
+        currentUser.approvedB2B ? 'high_volume' : 'consumer',
+        currentUser.id,
+      ).permissions.allowQuickSkuOrder !== false
+    : false;
+  const showCommercial = panelMode && canViewCommercial;
 
   const [detail, setDetail] = useState<ProductDetailResponse | null>(null);
   const [loadedCode,setLoadedCode]=useState('');
@@ -183,6 +194,19 @@ export const ProductDetailPage: React.FC = () => {
     () => (product?.variants || []).filter((v) => v.active !== false),
     [product],
   );
+  const familyGridProduct = useMemo(() => {
+    if (!product) return undefined;
+    const familyPrice = getCurrentCustomerSkuPrice(product, currentUser, canViewCommercial);
+    return {
+      ...product,
+      prices: { base: familyPrice, retail: familyPrice, wholesale: familyPrice, dealer: familyPrice },
+      variants: visibleVariants.map((variant) => ({
+        ...variant,
+        price: getCurrentCustomerSkuPrice(variant, currentUser, canViewCommercial),
+        prices: undefined,
+      })),
+    };
+  }, [product, visibleVariants, currentUser, canViewCommercial]);
 
   useEffect(() => {
     const currentProduct = detail?.product;
@@ -410,9 +434,11 @@ export const ProductDetailPage: React.FC = () => {
   if (isNonBeltFamilyRoute) {
     return (
       <NonBeltFamilyGrid
-        product={product}
+        product={familyGridProduct || product}
         categorySlug={categorySlug}
         categoryTitle={categoryTitle}
+        showPrices={showCommercial}
+        canAddToCart={buyingAllowed && canViewCommercial}
       />
     );
   }
@@ -427,13 +453,17 @@ export const ProductDetailPage: React.FC = () => {
     : '';
   const activeSkuCode = selectedVariant?.code || product.code;
   const displaySkuCode = nonBelt ? String(selectedVariant?.vitrinCode || '') : activeSkuCode;
-  const activeUnitPrice =
-    selectedVariant?.price ?? selectedVariant?.prices?.retail ?? product.prices?.retail ?? 0;
+  const activeUnitPrice = getCurrentCustomerSkuPrice(
+    selectedVariant ?? product,
+    currentUser,
+    canViewCommercial,
+  );
   const isSelectedInquiryOnly = selectedVariant
     ? selectedVariant.inquiryOnly !== undefined
       ? selectedVariant.inquiryOnly
       : activeUnitPrice <= 0
     : product.inquiryOnly || activeUnitPrice <= 0;
+  const canPurchase = buyingAllowed && canViewCommercial && !isSelectedInquiryOnly && activeUnitPrice > 0;
   const isStockKnown = selectedVariant
     ? selectedVariant.stockKnown !== undefined
       ? selectedVariant.stockKnown
@@ -521,6 +551,10 @@ export const ProductDetailPage: React.FC = () => {
   };
 
   const handleAddToCart = () => {
+    if (!canPurchase) {
+      void handleGuestQuoteRequest();
+      return;
+    }
     const exactSkuImage = galleryImages.find(
       (image) =>
         image.scope === 'variant' &&
@@ -1007,11 +1041,11 @@ export const ProductDetailPage: React.FC = () => {
                       : 'bg-[#E06518] hover:bg-[#c85612] text-white'
                   }`}
                 >
-                  {added ? <Check className="w-4 h-4 shrink-0" /> : <ShoppingCart className="w-4 h-4 shrink-0" />}
-                  <span>{added ? 'به سبد خرید اضافه شد' : 'افزودن به سبد خرید'}</span>
+                  {added ? <Check className="w-4 h-4 shrink-0" /> : canPurchase ? <ShoppingCart className="w-4 h-4 shrink-0" /> : <FileSpreadsheet className="w-4 h-4 shrink-0" />}
+                  <span>{added ? 'به سبد خرید اضافه شد' : canPurchase ? 'افزودن به سبد خرید' : 'ثبت درخواست پیش‌فاکتور'}</span>
                 </button>
 
-                <button
+                {canPurchase && <button
                   type="button"
                   disabled={quoteBusy}
                   onClick={() => void handleGuestQuoteRequest()}
@@ -1019,7 +1053,7 @@ export const ProductDetailPage: React.FC = () => {
                 >
                   <FileSpreadsheet className="w-4 h-4 text-[#E06518]" />
                   <span>{quoteBusy ? 'در حال ثبت درخواست…' : 'درخواست پیش‌فاکتور بدون ثبت‌نام'}</span>
-                </button>
+                </button>}
                 {quoteFeedback && <p role={quoteFeedbackError ? 'alert' : 'status'} className={`rounded-xl border p-3 text-[11px] leading-6 ${quoteFeedbackError ? 'border-red-200 bg-red-50 text-red-700' : 'border-emerald-200 bg-emerald-50 text-emerald-800'}`}>{quoteFeedback}</p>}
               </div>
 
@@ -1042,7 +1076,11 @@ export const ProductDetailPage: React.FC = () => {
           <div className="min-w-0" id="belt-sku-selector">
             {!isNonBeltSkuRoute && (
               <ProductVariants
-                variants={visibleVariants}
+                variants={visibleVariants.map((variant) => ({
+                  ...variant,
+                  price: getCurrentCustomerSkuPrice(variant, currentUser, canViewCommercial),
+                  prices: undefined,
+                }))}
                 selected={activeSkuCode}
                 onSelect={handleSelectVariant}
                 showPrices={showCommercial}
@@ -1360,8 +1398,8 @@ export const ProductDetailPage: React.FC = () => {
                 : 'bg-[#E06518] active:bg-[#c85612] text-white shadow-xs'
             }`}
           >
-            {added ? <Check className="w-4 h-4 shrink-0" /> : <ShoppingCart className="w-4 h-4 shrink-0" />}
-            <span>{added ? 'اضافه شد' : 'افزودن به سبد خرید'}</span>
+            {added ? <Check className="w-4 h-4 shrink-0" /> : canPurchase ? <ShoppingCart className="w-4 h-4 shrink-0" /> : <FileSpreadsheet className="w-4 h-4 shrink-0" />}
+            <span>{added ? 'اضافه شد' : canPurchase ? 'افزودن به سبد خرید' : 'ثبت استعلام'}</span>
           </button>
         </div>
       </div>
