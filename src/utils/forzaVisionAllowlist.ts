@@ -316,7 +316,7 @@ export function filterApprovedForzaVisionProducts(products:Product[]):Product[] 
         const own=(source.galleryImages||[]).find(g=>g.scope==='family'&&imageIdFrom(g.url)===imageId&&g.identityVerified===true);
         const url=own?.url || (imageId===rule.imageId ? [source.image,...(source.images||[])].find(u=>imageIdFrom(u)===imageId) : undefined);
         if(!url)return [];
-        add(imageId,url,'family');
+        add(imageId,url,'family',undefined,true);
       }
     }
     for(const v of rule.variants){
