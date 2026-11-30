@@ -33,7 +33,7 @@ import { catalogRecognitionContext, normalizeRecognitionObservation } from './sr
 import { CatalogVisualIndex } from './src/services/catalogVisualIndex';
 import {embedLocalImages,localVisionResult,localVisionProfile,describeLocalQuery,geometricEvidence,rankLocalEvidence,selectConfidentQueryRegion,bestBoundQueryViewScores,type QueryEvidence} from './src/services/localVision';
 import {isSkuOwnedPhoto} from './src/services/localModelSuggestions';
-import {APPROVED_FORZA_VISION_FAMILIES,APPROVED_FORZA_VISION_SKU_IMAGES,APPROVED_FORZA_VISION_FAMILY_IMAGES,approvedForzaVisionFamilyForImage,filterApprovedForzaVisionProducts} from './src/utils/forzaVisionAllowlist';
+import {APPROVED_FORZA_VISION_FAMILIES,APPROVED_FORZA_VISION_SKU_IMAGES,APPROVED_FORZA_VISION_FAMILY_IMAGES,approvedForzaVisionFamilyForImage} from './src/utils/forzaVisionAllowlist';
 import {LocalVisionDetectionCache,selectCachedLocalQuery} from './src/services/localVisionDetectionCache';
 import { RecognitionServiceError } from './src/services/recognitionErrors';
 import { createVisionImagePublisher, cleanVisionImageLinks, type ImagePublisher } from './src/services/visionImageLinks';
