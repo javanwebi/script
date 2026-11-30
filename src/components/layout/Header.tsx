@@ -7,6 +7,7 @@ import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import {
   Search,
+  Menu,
   ShoppingCart,
   User,
   Camera,
@@ -64,6 +65,7 @@ export const Header: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const isTextileReferencePage = location.pathname.startsWith('/industries/textile');
+  const isProductDetailRoute = /^\/(?:(?:consumer-dashboard|account)\/)?(?:product|direct-product)\/[^/]+\/?$/.test(location.pathname);
   const { currentUser, authLoading, logout, openAuthModal } = useAuth();
   const { itemCount } = useCart();
   const { wishlist } = useWishlist();
@@ -265,6 +267,17 @@ export const Header: React.FC = () => {
                 />
               </div>
             </Link>
+            {isProductDetailRoute && (
+              <button
+                type="button"
+                className="lg:hidden h-9 w-9 rounded-xl border border-[#B5BDC6] bg-white text-slate-700 inline-flex items-center justify-center shrink-0 active:bg-orange-50"
+                onClick={() => window.dispatchEvent(new CustomEvent('open-mobile-menu'))}
+                aria-label="باز کردن منوی دسته‌بندی‌ها"
+                aria-haspopup="dialog"
+              >
+                <Menu size={19} aria-hidden="true" />
+              </button>
+            )}
           </div>
 
           {/* 2. Center: Minimal, Clear, Wide Search Bar with Instant Popup Underneath */}
