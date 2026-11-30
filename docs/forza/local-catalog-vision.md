@@ -36,9 +36,9 @@ credential is reused automatically.
   region and geometric comparison. Similarity and ORB/OCR never certify a SKU,
   physical size, compatibility or stock.
 - Moderate MobileCLIP candidates (0.55–0.65 by default) must be supported by
-  at least two distinct image URLs bound unambiguously to the same active family.
-  One isolated texture match cannot activate a family or its model cards. Scores
-  are not raised by this check. Single-photo evidence requires at least 0.65.
+  at least two distinct catalogue photo URLs owned by the same active SKU. Images
+  belonging to sibling dimensions or a family are never corroborating evidence.
+  Scores are not raised by this check. Single-photo evidence requires at least 0.65.
 - Initial MobileCLIP threshold: 0.55, independently configurable. This is a
   retrieval threshold, **not** a calibrated probability. Do not reuse another
   model's threshold or claim general accuracy from one photograph.
@@ -145,8 +145,10 @@ The query path now has these bounded stages:
    independent-view maximum remains specific to the MobileCLIP pipeline. The
    model identity and catalogue-vector space are unchanged; indexing remains
    asynchronous and incremental.
-5. Up to six best catalogue photos are compared with ORB keypoints and a bounded
-   RANSAC homography. Distributed inliers provide an additional ranking signal.
+5. Up to six best exact-SKU catalogue photos (from the 14-image approved set) are
+   compared with ORB keypoints and a bounded RANSAC homography. Family and
+   unassigned archive photos are not loaded for geometric comparison. Distributed
+   inliers provide an additional ranking signal.
    Textureless parts may have no evidence; missing evidence is not proof of a
    mismatch. A shared logo/tiny patch is rejected by spatial coverage checks.
    No geometric score proves physical compatibility or unique SKU identity.
@@ -154,16 +156,15 @@ The query path now has these bounded stages:
    800 ms process timeout. Only code-like tokens with reported confidence >=85
    are retained. OCR remains fallible; Persian descriptions and unreadable engraving
    are not reliably handled by this engine. OCR failure/timeout is disclosed.
-7. Real active inventory codes are compared with the OCR text. Unique code
-   suggestions require a visually eligible family and remain unconfirmed product
-   candidates. Ambiguous normalized codes never select an arbitrary SKU. Code and
+7. OCR markings can corroborate only the same SKU already matched by its own
+   catalogue photo. OCR cannot create a candidate, switch dimensions, or promote a
+   sibling SKU. Ambiguous normalized codes never select an arbitrary SKU. Code and
    geometry bonuses cannot rescue a photo below the base visual threshold.
-8. The raw photo gallery is diversified to at most two photos per family grouping.
-   A SKU-level visual result requires one independently bound catalogue photograph.
-   If a photograph is shared by multiple SKU codes, it produces one family-level result;
-   unscored sibling SKUs are never expanded into separate product cards. A unique OCR
-   code may still appear as an explicitly unconfirmed SKU suggestion. Close top family
-   scores remain explicitly ambiguous.
+8. Results are deduplicated by exact SKU and use that SKU's own image and dimensions.
+   Family-only, shared, multi-owner, inactive and unbound archive photos are excluded
+   before visual ranking and geometric comparison. One SKU's photo is never borrowed
+   by another size. Close scores across different SKU candidates remain explicitly
+   ambiguous and must not be presented as proof of engineering compatibility.
 
 Current active image bindings determine the photo/family links. Family photos do
 not choose an arbitrary size. Similarity and OCR candidates never enter the exact
@@ -336,24 +337,16 @@ SHA256. If neither mirror can serve the wheel, setup stops before a long build.
 same way. This download choice concerns provisioning only; runtime remains local.
 
 
-## Multiple model results
+## SKU-only model results
 
 The local API includes `modelSuggestions`, a bounded list of real active
-catalogue models. Independently image-bound SKUs are deduplicated by their best
-matching photograph and sorted by full-precision visual evidence. The list is
-built independently of the eight-photo gallery, so a family with many images
-cannot hide its other matching models.
-
-A real active family-image binding without a SKU code remains eligible even
-when that family also contains coded SKUs. It appears as a family-level card with
-the registered image, the family-level visual ranking score, and the explicit
-label `کد کالا در کاتالوگ ثبت نشده`. No SKU is fabricated. These family-only
-visual results participate in the same score ordering as coded visual results,
-so a more similar uncoded family photo can rank above a less similar coded model.
-Coded SKU siblings remain clearly labelled, unscored family alternatives unless
-their own image is independently bound. OCR-only
-suggestions follow independently image-ranked results. Inactive families, inactive
-SKUs, unbound photos and unregistered codes are excluded from customer results.
+catalogue SKUs. Each card requires exactly one active owner binding and a visual
+match to a URL registered on that exact SKU. The list is deduplicated by SKU and
+sorted by full-precision visual evidence. A family-level image, a shared photo,
+or a sibling SKU's image can never create a product card. OCR only corroborates
+an already visually matched SKU; it cannot create an OCR-only product suggestion.
+Inactive families, inactive SKUs, multi-owner photos, unbound photos and
+unregistered codes are excluded from customer results.
 
 This update changes the Python query worker to produce up to three crop proposals
 as well as the app/UI. After merge, rebuild the private sidecar once with
@@ -384,8 +377,9 @@ With Node's real manual-region preparation and the trained Python worker:
 
 The first two catalogue photos for the full frame scored 0.5527/0.5521; the
 selected-part run scored 0.6242/0.6227. These are cosine ranking signals, not
-probabilities. The glove's isolated textile resemblance was rejected by the
-multi-photo family check. This proves this regression and these negative controls,
+probabilities. This was a historical family-level retrieval run before the
+SKU-only candidate policy; its family-card counts are not current behavior. This
+proves that regression and those negative controls,
 not general industrial recognition accuracy. Timings exclude uploading, remote
 catalogue-image reads, geometric reranking and production VPS/network overhead;
 they are not an end-to-end sub-five-second SLA. Browser interaction and the new
@@ -457,11 +451,13 @@ Freeform drawing and resizing are not exposed. Stale responses cannot replace th
 latest selected object's results. These proposals are heuristic crop candidates, not
 pixel-perfect masks or a trained industrial object detector.
 
-Every indexed catalogue vector is scored for every query view. A customer-facing
+All 869 catalogue vectors must be indexed for readiness, but each customer query
+scores only the 14 allowlisted, exact-SKU-owned image IDs. The remaining 855
+archive images are not ranked or loaded for geometric comparison. A customer-facing
 product result requires exactly one active SKU binding and an above-threshold
 visual match to that SKU's own catalogue photo. Family-bound, shared, multi-owner,
-inactive and unbound photos cannot create product or family cards, and one SKU's
-photo is never borrowed for a sibling SKU. If no SKU-owned photo passes the
+inactive and unbound photos cannot create product cards, and one SKU's photo is
+never borrowed for a sibling SKU. If no SKU-owned photo passes the
 threshold, the customer sees no product cards and is offered expert review instead. The UI explicitly disables the nearest-neighbour exploration list; it
 does not fill an empty result page with unrelated products.
 
