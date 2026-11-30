@@ -4917,7 +4917,6 @@ app.post('/api/ai/analyze-part', async (req, res) => {
       const detailImage=body.fullImage===true || body.region || !selectedRegion ? queryImage : await prepareLocalQuery(uploaded.buffer,selectedRegion);
       let geometryComplete=false;
       try{
-        const approvedFamilyCodes=new Set(products.filter(product=>product.active!==false).map(product=>product.code));
         const geometryHits=hits.slice(0,6);
         const candidates=await Promise.all(geometryHits.map(async hit=>{
           const bytes=await getCatalogImageBuffer(hit.row.url,hit.row.revision);
@@ -4936,7 +4935,6 @@ app.post('/api/ai/analyze-part', async (req, res) => {
       const configured=Number(process.env.LOCAL_VISION_MIN_SIMILARITY || String(localProfile.minSimilarity));
       const threshold=Number.isFinite(configured) ? Math.max(0,Math.min(1,configured)) : localProfile.minSimilarity;
       // Match original approved photo bytes, while retaining the family/SKU binding.
-      const approvedFamilyCodes=new Set(products.filter(product=>product.active!==false).map(product=>product.code));
       const exactApproved=images.find(row=>row.revision===imageFingerprint && skuCandidateIds.has(row.id));
       const strictHits=exactApproved ? [{row:exactApproved,score:1,visualScore:1,eligible:true}] : hits;
       const result=localVisionResult(strictHits,products,coverage,'',threshold,query,false);
