@@ -560,7 +560,7 @@ export const AiVisualPartSearchModal: React.FC<Props> = ({
       ].slice(0, 4);
       setRegionDetectionId(detection.detectionId);
       setQueryRegions(orderedRegions);
-      setQueryRegion(primaryRegion);
+      setQueryRegion(primaryRegion ?? undefined);
       setFullImageSelected(!primaryRegion);
       setRegionDetectionState('ready');
       setLocalRegionEnabled(true);
