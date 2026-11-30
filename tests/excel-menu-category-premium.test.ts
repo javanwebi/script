@@ -58,9 +58,24 @@ test('category detail reads real family records and never falls back to reposito
   assert.match(page, /Array\.isArray\(body\.families\)/);
   assert.match(page, /Array\.isArray\(body\.directSkus\)/);
   assert.match(page, /setData\(body\)/);
-  assert.doesNotMatch(page, /APPROVED_MENU_CATEGORIES|USER_PRODUCTS_RAW|INITIAL_CATEGORIES/);
+  assert.match(page, /APPROVED_MENU_CATEGORIES\.find/);
+  assert.match(page, /makeCategoryShell/);
+  assert.doesNotMatch(page, /USER_PRODUCTS_RAW|INITIAL_CATEGORIES/);
   assert.match(page, /status === 'error'/);
   assert.match(page, /تلاش مجدد/);
+});
+
+
+test('category first paint is immediate, cached catalogue data is reused, and refresh never blocks the page', () => {
+  assert.match(page, /getImmediateMenuResponse\(slug\)/);
+  assert.match(page, /sessionStorage/);
+  assert.match(page, /MENU_CACHE_MAX_AGE_MS/);
+  assert.match(page, /cache: 'no-cache'/);
+  assert.match(page, /const isInitialCatalogPending = !hasCatalogPayload/);
+  assert.doesNotMatch(page, /if \(status === 'loading' \|\| loadedSlug!==slug\)/);
+  assert.match(api, /STALE_SNAPSHOT_TTL_MS/);
+  assert.match(api, /background snapshot refresh failed/);
+  assert.match(api, /private, max-age=15, stale-while-revalidate=60/);
 });
 
 test('subcategory, search, brand, image and verified-stock filters are shareable in the URL', () => {
