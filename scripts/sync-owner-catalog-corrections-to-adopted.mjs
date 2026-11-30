@@ -69,11 +69,10 @@ export function selectOwnerCorrectionProducts(products, corrections = OWNER_CATA
       }
     }
     const expectedUrl = imageUrl(expected.imageNumber);
-    if ((actual.images || []).length !== 1 || actual.images[0] !== expectedUrl ||
-        !(pillow.galleryImages || []).some(image =>
-          image.scope === 'variant' && image.variantCode === expected.code &&
-          image.identityVerified === true && image.url === expectedUrl,
-        )) {
+    // The reference API carries exact e869 ownership on variant.images.
+    // SKU gallery rows are materialized after selection; requiring one here
+    // rejects the valid reference snapshot before the adopted writer can create it.
+    if ((actual.images || []).length !== 1 || actual.images[0] !== expectedUrl) {
       throw new Error('OWNER_CATALOG_PILLOW_SKU_IMAGE_MISMATCH_' + expected.code + '_E' + expected.imageNumber);
     }
   }
