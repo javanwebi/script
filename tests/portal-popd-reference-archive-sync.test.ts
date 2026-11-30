@@ -152,16 +152,6 @@ test('pillow-block override moves three owner-confirmed photos to the family and
     familyImagesLinked: 0,
     unassignedImages: 0,
     directSkusLinked: 0,
-    images: [164,236,237].map(imageNumber => ({
-      imageNumber,
-      id: `FAM-FAM-35635-e(${imageNumber}).png`,
-      url: `/storage/products/catalog/e(${imageNumber}).png`,
-      fileName: `e(${imageNumber}).png`,
-      title: `تصویر مرجع کفی کامل یاتاقان ${imageNumber}`,
-      titleEn: 'Pillow block base plate family reference',
-      partClass: 'pillow_block_base_plate',
-      order: imageNumber,
-    })),
     assignments: Array.from({ length: 869 }, (_, index) => ({
       targetKind: 'variant',
       skuCode: index === 163 ? '36079' : index === 235 ? '32156' : index === 236 ? '32633' : index === 694 ? '10042' : `SKU-${index + 1}`,
