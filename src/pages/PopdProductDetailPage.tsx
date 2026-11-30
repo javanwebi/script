@@ -95,6 +95,7 @@ export const ProductDetailPage: React.FC = () => {
   const showCommercial = panelMode || isPortalRoute;
 
   const [detail, setDetail] = useState<ProductDetailResponse | null>(null);
+  const [loadedCode,setLoadedCode]=useState('');
   const [status, setStatus] = useState<'loading' | 'ready' | 'not-found' | 'error'>('loading');
   const [selectedVariantCode, setSelectedVariantCode] = useState('');
   const [activeImageIndex, setActiveImageIndex] = useState(0);
@@ -116,7 +117,7 @@ export const ProductDetailPage: React.FC = () => {
   const [consultAnswer,setConsultAnswer]=useState('');
   const [consultBusy,setConsultBusy]=useState(false);
   const consultAbort=useRef<AbortController|null>(null);
-  useEffect(()=>()=>consultAbort.current?.abort(),[decodedCode]);
+  useEffect(()=>{setConsultOpen(false);setConsultBusy(false);return ()=>consultAbort.current?.abort();},[decodedCode]);
   const closeConsult=()=>{consultAbort.current?.abort();setConsultBusy(false);setConsultOpen(false);};
 
   useEffect(() => {
@@ -128,8 +129,9 @@ export const ProductDetailPage: React.FC = () => {
     let mounted = true;
     setFailedThumbUrls({});
     const cached=detailCache.get(decodedCode);
-    if(cached&&Date.now()-cached.at<60000){setDetail(cached.data);setStatus('ready');return;}
+    if(cached&&Date.now()-cached.at<60000){setDetail(cached.data);setLoadedCode(decodedCode);setStatus('ready');return;}
     setStatus('loading');
+    setDetail(null);
 
     fetch(`/api/catalog/reference/product/${encodeURIComponent(decodedCode)}`, {
       cache: 'no-store',
@@ -137,7 +139,7 @@ export const ProductDetailPage: React.FC = () => {
     })
       .then(async (res) => {
         if (res.status === 404) {
-          if (mounted) setStatus('not-found');
+          if (mounted) {setLoadedCode(decodedCode);setStatus('not-found');}
           return null;
         }
         if (!res.ok) throw new Error('Product fetch failed');
@@ -148,10 +150,12 @@ export const ProductDetailPage: React.FC = () => {
         if(detailCache.size>=32)detailCache.delete(detailCache.keys().next().value!);
         detailCache.set(decodedCode,{data:json,at:Date.now()});
         setDetail(json);
+        setLoadedCode(decodedCode);
         setStatus('ready');
       })
       .catch((err) => {
         if (!mounted || (err instanceof Error && err.name === 'AbortError')) return;
+        setLoadedCode(decodedCode);
         setStatus('error');
       });
 
@@ -161,7 +165,7 @@ export const ProductDetailPage: React.FC = () => {
     };
   }, [decodedCode]);
 
-  const product = detail?.product;
+  const product = loadedCode===decodedCode ? detail?.product : undefined;
   const visibleVariants = useMemo(
     () => (product?.variants || []).filter((v) => v.active !== false),
     [product],
@@ -290,7 +294,7 @@ export const ProductDetailPage: React.FC = () => {
     }
   };
 
-  if (status === 'loading') {
+  if (status === 'loading' || (decodedCode && loadedCode!==decodedCode)) {
     return (
       <div className="min-h-[65vh] bg-[#F8FAFC] flex items-center justify-center px-4" role="status" dir="rtl">
         <div className="rounded-2xl border border-slate-200 bg-white px-8 py-10 text-center space-y-3 max-w-md w-full">
