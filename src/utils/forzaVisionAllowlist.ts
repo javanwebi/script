@@ -8,8 +8,8 @@ type ApprovedVariant = { code:string; name?:string; accountingCode:string; vitri
 export type ApprovedForzaVisionFamily = { imageId:ImageId; additionalImageIds?:readonly ImageId[]; scope:'family'|'variant'; familyCode:string; familyName:string; variants:readonly ApprovedVariant[] };
 export const APPROVED_FORZA_VISION_FAMILIES: readonly ApprovedForzaVisionFamily[] = [
   {
-    "imageId": "e(236).png",
-    "additionalImageIds": ["e(164).png", "e(237).png"],
+    "imageId": "e(164).png",
+    "additionalImageIds": ["e(236).png", "e(237).png"],
     "scope": "family",
     "familyCode": "PFAM-کفی-یاتاقان-صن-GENERIC--PILLOW-BLOCK-279",
     "familyName": "کفی کامل یاتاقان",
