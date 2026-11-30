@@ -364,6 +364,14 @@ export const AiVisualPartSearchModal: React.FC<Props> = ({
        similarityScore:item.visualScore,matchLabel:item.matchBasis==='explore'?'برای بررسی؛ تأیید نشده':item.reason,
        reason:item.reason,
      })),
+     ...(analysisResult?.nearestCatalogSuggestions||[]).map(item=>({
+       id:item.code?'sku:'+item.code:'family:'+item.familyCode+':'+item.name,
+       code:item.code,familyCode:item.familyCode,name:item.name,brand:item.brand,image:item.image,imageScope:item.imageScope,
+       matchBasis:'explore' as const,
+       familyName:item.familyName,model:item.model,size:item.size,specs:item.specs,
+       matchLabel:'نزدیک‌ترین عکس اختصاصی SKU؛ تطبیق تصویری قطعی نیست',
+       reason:item.reason,
+     })),
      ...(analysisResult?.similarCandidates||[]).map(item=>({
        id:'sku:'+item.code,code:item.code,familyCode:item.catalogProduct?.code || approvedForzaVisionFamilyForSku(item.code)?.familyCode,name:item.name,brand:item.brand,
        image:item.imageScope === 'family' || item.catalogProduct?.imageScope === 'family-example' ? undefined : item.image,
