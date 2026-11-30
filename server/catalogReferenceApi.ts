@@ -6,7 +6,7 @@ import type { Category, Product, ProductGalleryImage, ProductVariant } from '../
 const ENGINEERED_SOURCE_PATH = 'github/javanwebi/POPD/server/data/engineeredCatalog.json';
 const E869_SOURCE_PATH = 'github/javanwebi/POPD/deliverables/catalog-869-audit/e869_linked_catalog.json';
 const CACHE_TTL_MS = 45_000;
-const STALE_SNAPSHOT_TTL_MS = 3 * 60_000;
+const CATEGORY_STALE_SNAPSHOT_TTL_MS = 90_000;
 
 const SKU_DISPLAY_NAME_OVERRIDES: Readonly<Record<string, string>> = Object.freeze({
   '10042': 'کفی کامل یاتاقان',
@@ -746,13 +746,18 @@ function refreshSnapshot(): Promise<Snapshot> {
 }
 
 async function getSnapshot(): Promise<Snapshot> {
+  if (snapshotCache && Date.now() - snapshotCache.loadedAt < CACHE_TTL_MS) return snapshotCache;
+  return refreshSnapshot();
+}
+
+async function getCategorySnapshot(): Promise<Snapshot> {
   if (snapshotCache) {
     const age = Date.now() - snapshotCache.loadedAt;
     if (age < CACHE_TTL_MS) return snapshotCache;
-    if (age < STALE_SNAPSHOT_TTL_MS) {
+    if (age < CATEGORY_STALE_SNAPSHOT_TTL_MS) {
       if (!snapshotInFlight) {
         void refreshSnapshot().catch((error) => {
-          console.warn('[catalog-reference-api] background snapshot refresh failed', error);
+          console.warn('[catalog-reference-api] background category snapshot refresh failed', error);
         });
       }
       return snapshotCache;
@@ -932,9 +937,9 @@ export function registerCatalogReferenceApi(app: Express): void {
   });
 
   app.get('/api/catalog/reference/menu-category/:slug', async (req: Request, res: Response) => {
-    res.setHeader('Cache-Control', 'private, max-age=15, stale-while-revalidate=60');
+    res.setHeader('Cache-Control', 'private, max-age=10, stale-while-revalidate=30');
     try {
-      const snapshot = await getSnapshot();
+      const snapshot = await getCategorySnapshot();
       const payload = categoryPayload(snapshot, String(req.params.slug || ''));
       if (!payload) { res.status(404).json({ success: false, message: 'دسته‌بندی پیدا نشد.' }); return; }
       res.json({ success: true, ...payload, sourceRevision: snapshot.sourceSha256 });
