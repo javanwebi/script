@@ -145,10 +145,11 @@ The query path now has these bounded stages:
    independent-view maximum remains specific to the MobileCLIP pipeline. The
    model identity and catalogue-vector space are unchanged; indexing remains
    asynchronous and incremental.
-5. Up to six best exact-SKU catalogue photos (from the 14-image approved set) are
-   compared with ORB keypoints and a bounded RANSAC homography. Family and
-   unassigned archive photos are not loaded for geometric comparison. Distributed
-   inliers provide an additional ranking signal.
+5. Up to six best exact-SKU catalogue photos (from the 14 SKU-scoped references) are
+   compared with ORB keypoints and a bounded RANSAC homography. The five
+   owner-approved family references can participate in embedding retrieval, but
+   family and unassigned archive photos are not loaded for geometric comparison.
+   inliers provide an additional ranking signal.   inliers provide an additional ranking signal.
    Textureless parts may have no evidence; missing evidence is not proof of a
    mismatch. A shared logo/tiny patch is rejected by spatial coverage checks.
    No geometric score proves physical compatibility or unique SKU identity.
@@ -160,18 +161,21 @@ The query path now has these bounded stages:
    catalogue photo. OCR cannot create a candidate, switch dimensions, or promote a
    sibling SKU. Ambiguous normalized codes never select an arbitrary SKU. Code and
    geometry bonuses cannot rescue a photo below the base visual threshold.
-8. Results are deduplicated by exact SKU and use that SKU's own image and dimensions.
-   Family-only, shared, multi-owner, inactive and unbound archive photos are excluded
-   before visual ranking and geometric comparison. One SKU's photo is never borrowed
-   by another size. Close scores across different SKU candidates remain explicitly
-   ambiguous and must not be presented as proof of engineering compatibility.
+8. 8. Results are deduplicated by SKU and retain the correct image scope. A hit on an
+   exact SKU photo returns every active SKU in that owner-approved family: the hit
+   SKU is marked as the visual match, while siblings are explicitly labelled as
+   family alternatives and use their own SKU photos where available. A hit on one
+   of the five owner-approved family photos returns all active SKUs in that family
+   with a family-level match label; it does not verify any one dimension. Shared,
+   multi-owner, inactive, unbound and non-allowlisted archive photos cannot create
+   customer results. Family references are not used for geometric SKU verification.
 
-Current active image bindings determine the photo/family links. Family photos do
-not choose an arbitrary size. Similarity and OCR candidates never enter the exact
-match list. No stock, material, hidden dimension or engineering substitute is
-inferred from appearance alone. Scores are ranking values, not probabilities.
-No-match asks for more information rather than asserting absence or promising
-custom manufacture. Customer-selected regions do not replace stored source photos.
+Current active image bindings determine the photo/family links. A family reference
+shows the family’s active SKU choices but never chooses an arbitrary size or claims
+an exact dimension match. Similarity and OCR candidates never enter the exact-SKU
+match list unless the exact SKU photo itself passes the visual gate. No stock,
+material, hidden dimension or engineering substitute is inferred from appearance
+alone. Scores are ranking values, not probabilities.
 
 Incomplete current image-index coverage still returns an explicit 503/progress
 instead of silently searching a subset. Geometric/OCR degradation is disclosed,
@@ -337,16 +341,21 @@ SHA256. If neither mirror can serve the wheel, setup stops before a long build.
 same way. This download choice concerns provisioning only; runtime remains local.
 
 
-## SKU-only model results
+## Owner-approved SKU and family results
 
 The local API includes `modelSuggestions`, a bounded list of real active
-catalogue SKUs. Each card requires exactly one active owner binding and a visual
-match to a URL registered on that exact SKU. The list is deduplicated by SKU and
-sorted by full-precision visual evidence. A family-level image, a shared photo,
-or a sibling SKU's image can never create a product card. OCR only corroborates
-an already visually matched SKU; it cannot create an OCR-only product suggestion.
-Inactive families, inactive SKUs, multi-owner photos, unbound photos and
-unregistered codes are excluded from customer results.
+catalogue SKUs from 14 owner-approved families (26 active SKU variants). The
+customer recognition allowlist contains 19 references: 14 exact SKU photos and
+five verified family photos. An exact SKU photo must have exactly one active SKU
+owner and must be registered on that SKU. When it matches, the result includes
+all active SKUs in that approved family; only the photo-owning SKU is labelled
+as the visual match, while sibling dimensions are clearly labelled as family
+alternatives and retain their own images. A verified family photo can also return
+all active SKUs in its exact approved family, but every card is labelled as a
+family-level alternative: the image does not prove any individual dimension.
+OCR only corroborates an already visually matched exact SKU; it cannot create an
+OCR-only product suggestion or select a sibling dimension. Shared, multi-owner,
+inactive, unbound and non-allowlisted photos are excluded from customer results.
 
 This update changes the Python query worker to produce up to three crop proposals
 as well as the app/UI. After merge, rebuild the private sidecar once with
@@ -412,28 +421,25 @@ volume and receives a persistent local embedding. The archive's heuristic SKU
 and family assignments are used only to enumerate the files; they are **not**
 trusted as product-identity evidence.
 
-Only the 14 image IDs in `APPROVED_FORZA_VISION_IMAGES` retain exact,
-owner-confirmed SKU bindings. They cover 9 families and 14 active SKU variants.
-The other 855 images are indexed as search-only references with empty bindings.
-Family-scoped and shared photos are excluded from product recognition. They cannot appear in
-`catalogImageMatches`, `modelSuggestions`, `similarCandidates`,
-`nearestCatalogSuggestions`, exact-photo matches, or geometric product
-reranking. This prevents a visually similar but unverified archive photo from
-turning into an invented product result.
+Only the 19 image IDs in `APPROVED_FORZA_VISION_IMAGES` retain owner-confirmed
+bindings: 14 photos are bound to one exact SKU and five are bound to one exact
+family. Together they cover 14 approved families and 26 active SKU variants.
+The other 850 images are indexed as search-only references with empty bindings.
+The 14 SKU photos can establish an exact visual SKU hit; the five family photos
+can establish only a family-level hit. Shared, multi-owner and unassigned photos
+cannot enter either result path or geometric SKU reranking.
 
-All 14 approved photos are bound to exactly one active SKU and are used
-only to rank that SKU. The five family-scoped references and the other 850
-unassigned archive photos remain outside the product-recognition candidate set.
-A photograph for one dimension can never identify or replace a sibling SKU.
+An exact SKU-photo hit returns all active SKUs in that approved family, but only
+the photo-owning SKU is a visual match; sibling sizes are explicitly alternatives.
+A family-photo hit returns every active SKU in that approved family with no
+individual dimension claim. No SKU image is relabelled as family artwork, and no
+sibling is presented as an exact visual match solely because another size matched.
 
-The status endpoint reports `total: 869`, `approvedImages: 14`,
-`searchOnlyImages: 855`, `approvedFamilies: 9`, and
-`approvedSkus: 14`. `ready: true` requires all 869 vectors to be indexed,
-zero missing/changed signatures, and those exact approved/search-only counts.
-The single-port canary refuses promotion if any of these conditions is false.
-If the manifest is incomplete, duplicated, missing a file hash, or missing an
-approved mapping, catalogue recognition fails closed instead of silently
-falling back to heuristic assignments.
+The status endpoint reports `total: 869`, `approvedImages: 19`,
+`approvedSkuImages: 14`, `approvedFamilyImages: 5`, `searchOnlyImages: 850`,
+`approvedFamilies: 14`, and `approvedSkus: 26`. `ready: true` requires all 869
+vectors to be indexed, zero missing/changed signatures, and those exact
+approved/search-only counts.
 
 ## Automatic object proposals and strict no-match behavior
 
@@ -452,14 +458,17 @@ latest selected object's results. These proposals are heuristic crop candidates,
 pixel-perfect masks or a trained industrial object detector.
 
 All 869 catalogue vectors must be indexed for readiness, but each customer query
-scores only the 14 allowlisted, exact-SKU-owned image IDs. The remaining 855
-archive images are not ranked or loaded for geometric comparison. A customer-facing
-product result requires exactly one active SKU binding and an above-threshold
-visual match to that SKU's own catalogue photo. Family-bound, shared, multi-owner,
-inactive and unbound photos cannot create product cards, and one SKU's photo is
-never borrowed for a sibling SKU. If no SKU-owned photo passes the
-threshold, the customer sees no product cards and is offered expert review instead. The UI explicitly disables the nearest-neighbour exploration list; it
-does not fill an empty result page with unrelated products.
+scores only the 19 owner-approved reference IDs. The remaining 850 archive images
+are not eligible to create customer results and are not loaded for geometric
+comparison. An exact SKU result requires one active SKU binding and an
+above-threshold match to that SKU's own photo. A verified family-reference hit
+may show all SKUs in that family, but only as family-level choices with dimensions
+left for explicit selection. Shared, multi-owner, inactive and unbound photos
+cannot create product cards, and an SKU photo is never borrowed to claim that a
+sibling was visually matched. If neither an exact SKU reference nor an approved
+family reference passes the threshold, the customer sees no product cards and is
+offered expert review. The UI explicitly disables the nearest-neighbour
+exploration list; it does not fill an empty result page with unrelated products.
 
 An incomplete index still fails explicitly; missing/unindexed photos are never
 silently counted as compared. The query uses precomputed catalogue features
