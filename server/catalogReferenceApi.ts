@@ -158,6 +158,45 @@ function makeGalleryImage(row: any): ProductGalleryImage {
   };
 }
 
+/**
+ * The canonical e869 map binds each photo to one exact SKU. Expose those same
+ * verified assignments as SKU-scoped gallery rows on product detail responses;
+ * family artwork remains sourced only from the independently verified family
+ * gallery rows above.
+ */
+export function materializeReferenceVariantGalleryRows(product: Product): ProductGalleryImage[] {
+  const galleryImages = Array.isArray(product.galleryImages) ? [...product.galleryImages] : [];
+  for (const variant of product.variants || []) {
+    const variantCode = String(variant.code || '').trim();
+    if (!variantCode) continue;
+    for (const rawUrl of variant.images || []) {
+      const url = String(rawUrl || '').trim();
+      if (!url) continue;
+      const exists = galleryImages.some((image) =>
+        image.scope === 'variant' &&
+        image.identityVerified === true &&
+        String(image.familyCode || '') === String(product.code || '') &&
+        String(image.variantCode || '') === variantCode &&
+        String(image.url || '') === url,
+      );
+      if (exists) continue;
+      galleryImages.push({
+        id: 'e869-variant-' + encodeURIComponent(String(product.code || '')) + '-' +
+          encodeURIComponent(variantCode) + '-' + encodeURIComponent(url),
+        url,
+        fileName: url.split('/').pop() || '',
+        scope: 'variant',
+        familyCode: String(product.code || ''),
+        variantCode,
+        identityVerified: true,
+        title: 'تصویر اختصاصی SKU ' + variantCode,
+        order: galleryImages.length,
+      });
+    }
+  }
+  return galleryImages;
+}
+
 async function loadSnapshot(): Promise<Snapshot> {
   if (!databaseEnabled()) throw new Error('PostgreSQL catalog backend is not enabled');
 
@@ -580,7 +619,11 @@ async function loadSnapshot(): Promise<Snapshot> {
       ? (familyImages.length ? 'family-example' : 'sku-verified')
       : undefined;
     product.hasCatalogueImage = displayImages.length > 0;
-    product.galleryImages = matchedGallery;
+    product.galleryImages = materializeReferenceVariantGalleryRows({
+      ...product,
+      variants: updatedVariants,
+      galleryImages: matchedGallery,
+    });
     if (updatedVariants.length > 0) {
       product.prices = updatedVariants[0].prices || product.prices || { base: 0, retail: 0, wholesale: 0, dealer: 0 };
       product.stock = updatedVariants.reduce((sum, variant) => sum + (variant.stock || 0), 0);
