@@ -81,17 +81,20 @@ test('owner SKU images are materialized before strict gallery validation', () =>
   const prepared = fixture.map(materializeVariantGalleryRows);
   const selection = selectOwnerCorrectionProducts(prepared);
 
-  assert.deepEqual(
-    selection.products[0].galleryImages
-      .filter(image => image.scope === 'variant')
-      .map(image => [image.variantCode, image.url])
-      .sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
-    [
-      ['10042', imageUrl(164)],
-      ['37180', imageUrl(236)],
-      ['40078', imageUrl(237)],
-    ],
-  );
+  const variantRows = selection.products[0].galleryImages as Array<{
+    scope: string;
+    variantCode?: string;
+    url: string;
+  }>;
+  const mappedRows: [string, string][] = variantRows
+    .filter((image) => image.scope === 'variant')
+    .map((image) => [String(image.variantCode || ''), image.url])
+    .sort((a, b) => a[0].localeCompare(b[0]));
+  assert.deepEqual(mappedRows, [
+    ['10042', imageUrl(164)],
+    ['37180', imageUrl(236)],
+    ['40078', imageUrl(237)],
+  ]);
 
   const syncSource = readFileSync('scripts/sync-owner-catalog-corrections-to-adopted.mjs', 'utf8');
   assert.match(
