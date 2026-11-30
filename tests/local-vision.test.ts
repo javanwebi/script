@@ -22,11 +22,8 @@ test('family-only photos remain excluded even when the family has active coded S
  assert.deepEqual(result.modelSuggestions,[]);
  assert.deepEqual(result.similarCandidates,[]);
 });
-test('an exact SKU photo shows every active family SKU while exact evidence stays on the matched SKU',()=>{
+test('only an exact active SKU binding whose own URL matches can be returned',()=>{
  const result=localVisionResult([hit([{familyCode:'family',code:'sku',verified:true}])],products,coverage,'/customer');
- assert.deepEqual(result.modelSuggestions!.map(item=>item.code),['sku','other-size']);
- assert.equal(result.modelSuggestions![0].matchBasis,'visual');
- assert.equal(result.modelSuggestions![1].matchBasis,'family');
  assert.deepEqual(result.similarCandidates!.map(p=>p.code),['sku']);
  assert.equal(result.similarCandidates![0].imageScope,'variant');
  assert.equal(result.similarCandidates![0].image,'/storage/products/catalog/e(1).png');
@@ -156,12 +153,9 @@ test('moderate MobileCLIP evidence requires two distinct photos of the same acti
  const second={...hit([{familyCode:'family',code:'sku',verified:false}],0.56,'/storage/products/catalog/e(2).png','photo-2')};
  const supported=localVisionResult([bound,second],products,coverage,'/customer',0.55,query);
  assert.equal(supported.catalogImageMatches!.length,2);
- assert.equal(supported.modelSuggestions!.length,2);
+ assert.equal(supported.modelSuggestions!.length,1);
  assert.equal(supported.modelSuggestions![0].code,'sku');
  assert.equal(supported.modelSuggestions![0].imageScope,'variant');
- assert.equal(supported.modelSuggestions![0].matchBasis,'visual');
- assert.equal(supported.modelSuggestions![1].code,'other-size');
- assert.equal(supported.modelSuggestions![1].matchBasis,'family');
  const wrongSku=hit([{familyCode:'family',code:'other-size',verified:false}],0.57,'/storage/products/catalog/e(1).png','wrong-owner');
  assert.deepEqual(localVisionResult([wrongSku],products,coverage,'/customer',0.55,query).modelSuggestions,[]);
 });
@@ -170,9 +164,9 @@ test('opt-in nearest suggestions are restricted to exact SKU-owned photos',()=>{
  const result=localVisionResult([low],products,coverage,'/customer',0.65,undefined,true);
  assert.deepEqual(result.catalogImageMatches,[]);
  assert.deepEqual(result.similarCandidates,[]);
- assert.equal(result.nearestCatalogSuggestions!.length,2);
- assert.deepEqual(result.nearestCatalogSuggestions!.map(item=>item.code),['sku','other-size']);
- assert.ok(result.nearestCatalogSuggestions!.every(item=>item.matchBasis==='explore'));
+ assert.equal(result.nearestCatalogSuggestions!.length,1);
+ assert.equal(result.nearestCatalogSuggestions![0].code,'sku');
+ assert.equal(result.nearestCatalogSuggestions![0].matchBasis,'explore');
  const familyOnly=localVisionResult([hit([{familyCode:'family',verified:false}],0.99)],products,coverage,'/customer',0.65,undefined,true);
  assert.equal(familyOnly.nearestCatalogSuggestions,undefined);
 });
