@@ -15,6 +15,7 @@ export type DirectSku = {
   technicalSpecs: TechnicalSpec[];
   priceSnapshot: Record<string, unknown>;
   sourceFamilyCode?: string | null;
+  vitrinCode?: string | null;
   active: boolean;
 };
 
