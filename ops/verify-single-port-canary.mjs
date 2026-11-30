@@ -521,7 +521,9 @@ const ownerSkuCodes = new Set([
 ]);
 const legacySkuCodes = new Set(["1052/13", "314/1", "OWNER-323-ALUMINUM"]);
 const correctedImageUrls = new Set([
+  "/storage/products/catalog/e(164).png",
   "/storage/products/catalog/e(236).png",
+  "/storage/products/catalog/e(237).png",
   "/storage/products/catalog/e(695).png",
   ...ownerCorrections.flatMap(group => [
     ...(group.imageNumber ? ["/storage/products/catalog/e(" + group.imageNumber + ").png"] : []),
@@ -590,8 +592,10 @@ assert.deepEqual(
   ],
   "OWNER_CATALOG_PILLOW_SKUS_MISMATCH",
 );
-assert.ok((pillow.images || []).includes("/storage/products/catalog/e(236).png"),
-  "OWNER_CATALOG_PILLOW_FAMILY_IMAGE_MISSING");
+for (const image of ["e(164).png", "e(236).png", "e(237).png"]) {
+  assert.ok((pillow.images || []).includes("/storage/products/catalog/" + image),
+    "OWNER_CATALOG_PILLOW_FAMILY_IMAGE_MISSING_" + image);
+ }
 
 const ownerFamilyCodes = new Set([pillow.code, ...ownerCorrections.map(group => group.familyCode)]);
 assert.equal(ownerFamilyCodes.size, 14, "OWNER_CATALOG_FAMILY_TOTAL_MISMATCH");
@@ -644,8 +648,10 @@ assert.deepEqual(
   [...pillowCodes].sort(),
   "OWNER_CATALOG_PILLOW_DETAIL_VARIANTS_MISMATCH",
 );
-assert.ok((pillowDetail.product.images || []).includes("/storage/products/catalog/e(236).png"),
-  "OWNER_CATALOG_PILLOW_DETAIL_IMAGE_MISSING");
+for (const image of ["e(164).png", "e(236).png", "e(237).png"]) {
+  assert.ok((pillowDetail.product.images || []).includes("/storage/products/catalog/" + image),
+    "OWNER_CATALOG_PILLOW_DETAIL_IMAGE_MISSING_" + image);
+ }
 const madeToOrderDetail = await json(candidate, "/api/catalog/reference/product/39591");
 assert.ok(madeToOrderDetail.success && madeToOrderDetail.product,
   "OWNER_CATALOG_MADE_TO_ORDER_DETAIL_API_FAILED");
