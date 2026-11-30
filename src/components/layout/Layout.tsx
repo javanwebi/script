@@ -4,7 +4,7 @@ import { Header } from './Header';
 import { Footer } from './Footer';
 import { MobileBottomBar } from './MobileBottomBar';
 import { AuthModal } from '../auth/AuthModal';
-import { AiFloatingButton } from '../common/AiFloatingButton';
+import { AiFloatingButton, ForzaProductAssistantProvider } from '../common/AiFloatingButton';
 import { useIdentificationOverlayOpen } from '../search/PartIdentificationProvider';
 import { isStorefrontBottomNavRoute } from './storefrontBottomNavVisibility';
 import { isAdminIsolatedRoute } from './routeLayoutPolicy';
@@ -15,8 +15,12 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
 
   // The admin application owns its complete shell. Never mount storefront chrome here.
   if (isAdminIsolatedRoute(location.pathname)) return <>{children}</>;
+  // Product details inside customer portals need the same storefront shell as public product pages.
+  const isPortalProductDetailRoute = /^\/(?:consumer-dashboard|account)\/product\/[^/]+/.test(location.pathname);
   // Preserve the shared route-eligibility check for full-screen identification.
-  const routeAllowsStorefrontDock = !identificationOpen && isStorefrontBottomNavRoute(location.pathname);
+  const routeAllowsStorefrontDock = !identificationOpen && (
+    isStorefrontBottomNavRoute(location.pathname) || isPortalProductDetailRoute
+  );
   // The approved About page uses a full editorial composition; keep the fixed
   // storefront dock and floating assistant from covering its mobile hero/content.
   const isAboutEditorialPage = ["/about", "/about-us", "/history", "/licenses", "/awards"].includes(location.pathname);
@@ -41,9 +45,9 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
     ['/onboarding', '/login', '/register'].includes(location.pathname) ||
     location.pathname.startsWith('/dealer') ||
     location.pathname.startsWith('/agency') ||
-    location.pathname.startsWith('/consumer-dashboard') ||
+    (location.pathname.startsWith('/consumer-dashboard') && !isPortalProductDetailRoute) ||
     location.pathname.startsWith('/retail-account') ||
-    location.pathname.startsWith('/account');
+    (location.pathname.startsWith('/account') && !isPortalProductDetailRoute);
 
   if (isDedicatedPortal) {
     return (
@@ -78,6 +82,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
   };
 
   return (
+    <ForzaProductAssistantProvider>
     <div className={`storefront min-h-screen flex flex-col ${showStorefrontDock ? "has-mobile-dock" : "no-mobile-dock"} ${isTextileReferencePage ? "textile-reference-layout" : ""}`}>
       <Header />
       <main className={`flex-1 w-full ${showStorefrontDock ? "pb-28 lg:pb-0" : ""} ${isHomePage || isEditorial || isCategoryPage ? '' : 'max-w-7xl mx-auto px-3 sm:px-4 py-4 sm:py-6'}`}>
@@ -92,11 +97,12 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
             onOpenMobileMenu={handleOpenMobileMenu}
             onOpenSearch={handleOpenSearch}
           />
-          <AiFloatingButton showAssistant={!location.pathname.startsWith("/cart") && !location.pathname.startsWith("/product/")} />
+          <AiFloatingButton showAssistant={!location.pathname.startsWith("/cart")} />
         </>
       )}
       {/* Global OTP Auth Modal */}
       <AuthModal />
     </div>
+    </ForzaProductAssistantProvider>
   );
 };
