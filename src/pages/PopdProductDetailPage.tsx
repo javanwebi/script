@@ -1235,14 +1235,16 @@ remove dedicated product consult handler  const markThumbFailed = (url: string) 
           >
             <div className="flex items-center gap-1.5 text-xs font-black text-slate-900 truncate">
               <span className="font-mono text-[#E06518]" dir="ltr">
-                {selectedVariant?.size || activeSkuCode}
+                {selectedVariant?.size || displaySkuCode || displayTitle}
               </span>
               <span aria-hidden="true" className="text-slate-300">
                 ·
               </span>
+               {displaySkuCode && (
               <span className="font-mono text-[11px] font-bold text-slate-600 tabular-nums" dir="ltr">
-                {activeSkuCode}
+                  {displaySkuCode}
               </span>
+               )}
             </div>
             <div className="text-[11px] font-semibold text-slate-500 truncate mt-0.5 tabular-nums">
               {hasVisiblePrice
