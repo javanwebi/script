@@ -11,7 +11,7 @@ const family=(code:string,count=5)=>({
   images:[`/storage/products/catalog/e(${i+1}).png`],
   technicalSpecs:[{key:'دندانه',value:String(20+i)}]
  }))
-}) as Product;
+}) as unknown as Product;
 const hit=(familyCode:string,code:string|undefined,score:number,id=code||familyCode,url?:string)=>{
  const index=code ? Number(code.split('-').pop())+1 : 1;
  const photoUrl=url||'/storage/products/catalog/e('+index+').png';
