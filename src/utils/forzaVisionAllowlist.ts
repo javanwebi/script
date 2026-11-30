@@ -6,7 +6,7 @@ export const APPROVED_FORZA_VISION_IMAGES = ["e(164).png","e(236).png","e(237).p
 type ImageId = string;
 type ApprovedVariant = { code:string; name?:string; accountingCode:string; vitrinCode?:string; size:string; model?:string; imageId?:ImageId };
 export type ApprovedForzaVisionFamily = { imageId:ImageId; additionalImageIds?:readonly ImageId[]; scope:'family'|'variant'; familyCode:string; familyName:string; variants:readonly ApprovedVariant[] };
-export const APPROVED_FORZA_VISION_FAMILIES: readonly ApprovedForzaVisionFamily[] = ([
+export const APPROVED_FORZA_VISION_FAMILIES: readonly ApprovedForzaVisionFamily[] = [
   {
     "imageId": "e(164).png",
     "scope": "variant",
@@ -288,7 +288,7 @@ export const APPROVED_FORZA_VISION_FAMILIES: readonly ApprovedForzaVisionFamily[
       }
     ]
   }
-] as const);
+] as const;
 
 function imageIdFrom(value:unknown): string | undefined {
   return typeof value==='string' ? officialImageFile(value) : undefined;
