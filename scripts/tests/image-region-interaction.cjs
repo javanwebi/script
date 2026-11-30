@@ -39,7 +39,7 @@ const {chromium}=require('playwright');
     if(pathname==='/api/ai/detect-regions'){
      const request=route.request().postDataJSON();detections.push(request);
      body=detectionMode==='matched'
-      ? {success:true,detectionId:'test-detection-id',autoDetected:true,queryRegion:{x:0.37,y:0.27,width:0.26,height:0.46},queryRegions:[{x:0.37,y:0.27,width:0.26,height:0.46},{x:0.67,y:0.28,width:0.2,height:0.44}],model:'dinov2-test',pipeline:'local-lens-v2',elapsedMs:120}
+      ? {success:true,detectionId:'test-detection-id',autoDetected:true,queryRegion:{x:0.37,y:0.27,width:0.26,height:0.46},queryRegionScore:0.94,queryRegions:[{x:0.37,y:0.27,width:0.26,height:0.46},{x:0.67,y:0.28,width:0.2,height:0.44}],model:'dinov2-test',pipeline:'local-lens-v2',elapsedMs:120}
       : {success:true,detectionId:'test-no-confident-crop',autoDetected:false,queryRegion:null,queryRegions:[{x:0.37,y:0.27,width:0.26,height:0.46},{x:0.67,y:0.28,width:0.2,height:0.44}],model:'dinov2-test',pipeline:'local-lens-v2',elapsedMs:120};
     }
     if(pathname==='/api/ai/analyze-part'){
