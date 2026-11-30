@@ -108,7 +108,7 @@ test('DINOv2 blends full-frame context with the strongest crop while MobileCLIP 
   const independent=(await index.rankVectors(views,rows,48,true))!;
   assert.equal(independent[0].row.id,'object');
   assert.equal(independent[0].score,1);
-  await assert.rejects(()=>index.rankVectors(Array(5).fill([0,1]),rows),/views/);
+  await assert.rejects(()=>index.rankVectors(Array(13).fill([0,1]),rows),/views/);
  }finally{await fs.rm(dir,{recursive:true,force:true});}
 });
 
