@@ -93,12 +93,14 @@ test('pinned POPD e869 source has one unique variant owner for every image', () 
   });
 });
 
-test('pillow-block override moves SKU 10042, adopts family 236, and quarantines the wrong SKU image', () => {
+test('pillow-block override moves three owner-confirmed photos to the family and quarantines the wrong SKU image', () => {
   const oldTargetCode = 'PFAM-کفی-یاتاقان-صن-GENERIC-PILLOW-BLOCK-296';
   const targetCode = 'PFAM-کفی-یاتاقان-صن-GENERIC--PILLOW-BLOCK-279';
   const sourceCode = 'PFAM-حفاظ-و-کاور-مح-GENERIC-BEARING-SAFE-222';
   const familyImage = '/images/nonbelt-studio/pillow-block-base.jpg';
+  const image164 = '/storage/products/catalog/e(164).png';
   const image236 = '/storage/products/catalog/e(236).png';
+  const image237 = '/storage/products/catalog/e(237).png';
   const image695 = '/storage/products/catalog/e(695).png';
   const engineered = {
     products: [
@@ -127,6 +129,18 @@ test('pillow-block override moves SKU 10042, adopts family 236, and quarantines 
         galleryImages: [{ id: 'e869-695-10042', url: image695, scope: 'variant', variantCode: '10042' }],
         description: 'حفاظ — شامل 1 کد فنی',
       },
+      {
+        code: 'PFAM-SOURCE-164',
+        name: 'پایه راهنما',
+        variants: [{ code: '36079', name: 'پایه راهنما', images: [image164] }],
+        images: [image164], image: image164, hasCatalogueImage: true,
+      },
+      {
+        code: 'PFAM-SOURCE-237',
+        name: 'قطعه راهنمای کاشی',
+        variants: [{ code: '32633', name: 'قطعه راهنمای کاشی', images: [image237] }],
+        images: [image237], image: image237, hasCatalogueImage: true,
+      },
     ],
     aliases: [['10042', { newFamilyCode: sourceCode }], ['FAM-10042', { newFamilyCode: oldTargetCode }]],
   };
@@ -138,19 +152,19 @@ test('pillow-block override moves SKU 10042, adopts family 236, and quarantines 
     familyImagesLinked: 0,
     unassignedImages: 0,
     directSkusLinked: 0,
-    images: [{
-      imageNumber: 236,
-      id: 'FAM-FAM-35635-e(236).png',
-      url: image236,
-      fileName: 'e(236).png',
-      title: 'کفی کامل یاتاقان — تصویر مرجع خانواده (تصویر 236)',
+    images: [164,236,237].map(imageNumber => ({
+      imageNumber,
+      id: `FAM-FAM-35635-e(${imageNumber}).png`,
+      url: `/storage/products/catalog/e(${imageNumber}).png`,
+      fileName: `e(${imageNumber}).png`,
+      title: `تصویر مرجع کفی کامل یاتاقان ${imageNumber}`,
       titleEn: 'Pillow block base plate family reference',
       partClass: 'pillow_block_base_plate',
-      order: 0,
-    }],
+      order: imageNumber,
+    })),
     assignments: Array.from({ length: 869 }, (_, index) => ({
       targetKind: 'variant',
-      skuCode: index === 694 ? '10042' : index === 235 ? '32156' : `SKU-${index + 1}`,
+      skuCode: index === 163 ? '36079' : index === 235 ? '32156' : index === 236 ? '32633' : index === 694 ? '10042' : `SKU-${index + 1}`,
       url: `/storage/products/catalog/e(${index + 1}).png`,
     })),
   };
@@ -194,21 +208,25 @@ test('pillow-block override moves SKU 10042, adopts family 236, and quarantines 
   const target = engineered.products.find(product => product.code === targetCode);
   const source = engineered.products.find(product => product.code === sourceCode);
   const unassigned = e869.assignments.find(assignment => assignment.url === image695);
-  const familyAssignment = e869.assignments.find(assignment => assignment.url === image236);
+  const familyAssignments = [image164, image236, image237].map(url =>
+    e869.assignments.find(assignment => assignment.url === url)
+  );
 
   assert.deepEqual(result.movedSkuCodes, ['10042', '37180', '40078']);
   assert.ok(target, 'Target family must exist after override');
   assert.ok(source, 'Source family must exist before override');
   assert.ok(unassigned, 'The wrong SKU image must be found in the unassigned archive');
-  assert.ok(familyAssignment, 'The designated family image must be found in the archive');
+  assert.ok(familyAssignments.every(Boolean), 'All three owner-confirmed family images must be found in the archive');
 
   const familyGalleryEntry = target.galleryImages[0];
   assert.ok(familyGalleryEntry, 'The target family must have a gallery image');
+  assert.equal(target.galleryImages.length, 3);
+  assert.deepEqual(target.galleryImages.map(image => image.url), [image164, image236, image237]);
   assert.equal(target.name, 'کفی کامل یاتاقان');
   assert.equal(target.variants.length, 3);
   assert.ok(target.variants.some(variant => variant.code === '10042'));
   assert.equal(target.hasCatalogueImage, true);
-  assert.deepEqual(target.images, [image236]);
+  assert.deepEqual(target.images, [image164, image236, image237]);
   const sku10042 = target.variants.find(variant => variant.code === '10042') as
     (typeof target.variants[number] & { accountingCode?: string; vitrinCode?: string; vitrinCodeAliases?: string[]; size?: string; model?: string }) | undefined;
   const sku37180 = target.variants.find(variant => variant.code === '37180') as
@@ -244,6 +262,8 @@ test('pillow-block override moves SKU 10042, adopts family 236, and quarantines 
   assert.ok('identityVerified' in familyGalleryEntry);
   assert.equal(familyGalleryEntry.identityVerified, true);
   assert.ok(!source.variants.some(variant => variant.code === '10042'));
+  assert.ok(!engineered.products.find(product => product.code === 'PFAM-SOURCE-164')?.variants.some(variant => (variant.images || []).includes(image164)));
+  assert.ok(!engineered.products.find(product => product.code === 'PFAM-SOURCE-237')?.variants.some(variant => (variant.images || []).includes(image237)));
 
   const firstAlias = engineered.aliases[0][1];
   const secondAlias = engineered.aliases[1][1];
@@ -254,15 +274,17 @@ test('pillow-block override moves SKU 10042, adopts family 236, and quarantines 
 
   assert.equal(unassigned.targetKind, 'unassigned');
   assert.equal(unassigned.skuCode, null);
-  assert.equal(familyAssignment.targetKind, 'family');
-  assert.ok('familyCode' in familyAssignment);
-  assert.equal(familyAssignment.familyCode, targetCode);
-  assert.equal(familyAssignment.skuCode, null);
+  for (const familyAssignment of familyAssignments) {
+    assert.equal(familyAssignment!.targetKind, 'family');
+    assert.ok('familyCode' in familyAssignment!);
+    assert.equal(familyAssignment!.familyCode, targetCode);
+    assert.equal(familyAssignment!.skuCode, null);
+  }
   assert.deepEqual(validateE869Payload(e869), {
     assignments: 869,
-    uniqueSkus: 867,
+    uniqueSkus: 865,
     uniqueImages: 869,
-    familyImages: 1,
+    familyImages: 3,
     unassignedImages: 1,
   });
 });
