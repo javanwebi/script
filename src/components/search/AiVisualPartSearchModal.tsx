@@ -6,6 +6,7 @@ import { loadVisionRecentSearches, recordVisionRecentSearch, type VisionRecentSe
 import {apiUrl} from '../../config/apiConfig';
 import {ImageRegionReview, type MobileSheetLevel, type RegionPreparationState, type VisionWorkspaceResult} from './ImageRegionReview';
 import type {ImageRegion} from '../../utils/imageRegion';
+import { segmentImageWithClientAi } from '../../utils/clientAiSegmentation';
 import { buildVisionConsultationPrompt } from '../../utils/visionConsultationPrompt';
 import {measurementError} from '../../utils/partMeasurements';
 import { memberPath } from "../storefront/MemberAccess";
@@ -346,35 +347,35 @@ export const AiVisualPartSearchModal: React.FC<Props> = ({
   const visiblePhotoMatches=(analysisResult?.catalogImageMatches || []).filter(photo=>
     !analysisResult?.modelSuggestions?.length || photo.bindings.length===0);
   const workspaceResults:VisionWorkspaceResult[]=[
-    ...(analysisResult?.matchedProducts||[]).map(item=>({
-      id:'sku:'+item.code,code:item.code,familyCode:item.catalogProduct?.code || approvedForzaVisionFamilyForSku(item.code)?.familyCode,name:item.name,brand:item.brand,
-      image:item.imageScope === 'family' || item.catalogProduct?.imageScope === 'family-example' ? undefined : item.image,
-      imageScope:item.imageScope || (item.catalogProduct?.imageScope==='family-example'?'family' as const:item.catalogProduct?.imageScope==='sku-verified'?'variant' as const:'none' as const),
-      matchBasis:'visual' as const,
-      familyName:item.catalogProduct?.categoryName,specs:item.specs,
-      similarityScore:item.similarityScore,matchLabel:item.visualVerdictFarsi||item.matchReason||item.distinction,
-      reason:item.matchReason,
-    })),
-    ...(analysisResult?.similarCandidates||[]).map(item=>({
-      id:'sku:'+item.code,code:item.code,familyCode:item.catalogProduct?.code || approvedForzaVisionFamilyForSku(item.code)?.familyCode,name:item.name,brand:item.brand,
-      image:item.imageScope === 'family' || item.catalogProduct?.imageScope === 'family-example' ? undefined : item.image,
-      imageScope:item.imageScope || (item.catalogProduct?.imageScope==='family-example'?'family' as const:item.catalogProduct?.imageScope==='sku-verified'?'variant' as const:'none' as const),
-      matchBasis:item.matchType==='code'?'read_code' as const:'visual' as const,
-      familyName:item.catalogProduct?.categoryName,specs:item.specs,
-      similarityScore:item.similarityScore,matchLabel:item.visualVerdictFarsi||item.matchReason||item.distinction,
-      reason:item.matchReason,
-    })),
-    ...(analysisResult?.modelSuggestions||[]).filter(item=>item.matchBasis!=='explore').map(item=>({
-      id:item.code?'sku:'+item.code:'family:'+item.familyCode+':'+item.name,
-      code:item.code,familyCode:item.familyCode,name:item.name,brand:item.brand,image:item.image,imageScope:item.imageScope,
-      matchBasis:item.matchBasis,
-      familyName:item.familyName,model:item.model,size:item.size,specs:item.specs,
-      similarityScore:item.visualScore,matchLabel:item.matchBasis==='explore'?'برای بررسی؛ تأیید نشده':item.reason,
-      reason:item.reason,
-    })),
-  ].filter((item,index,all)=>Boolean(item.code || item.familyCode) && item.name.trim().length>0 && index===all.findIndex(other=>other.id===item.id));
-
-  const openVisionSku = (code?: string, familyCode?: string, productId?: string) => {
+     ...(analysisResult?.matchedProducts||[]).map(item=>({
+       id:'sku:'+item.code,code:item.code,familyCode:item.catalogProduct?.code || approvedForzaVisionFamilyForSku(item.code)?.familyCode,name:item.name,brand:item.brand,
+       image:item.imageScope === 'family' || item.catalogProduct?.imageScope === 'family-example' ? undefined : item.image,
+       imageScope:item.imageScope || (item.catalogProduct?.imageScope==='family-example'?'family' as const:item.catalogProduct?.imageScope==='sku-verified'?'variant' as const:'none' as const),
+       matchBasis:'visual' as const,
+       familyName:item.catalogProduct?.categoryName,specs:item.specs,
+       similarityScore:item.similarityScore,matchLabel:item.visualVerdictFarsi||item.matchReason||item.distinction,
+       reason:item.matchReason,
+     })),
+     ...(analysisResult?.modelSuggestions||[]).filter(item=>item.matchBasis!=='explore').map(item=>({
+       id:item.code?'sku:'+item.code:'family:'+item.familyCode+':'+item.name,
+       code:item.code,familyCode:item.familyCode,name:item.name,brand:item.brand,image:item.image,imageScope:item.imageScope,
+       matchBasis:item.matchBasis,
+       familyName:item.familyName,model:item.model,size:item.size,specs:item.specs,
+       similarityScore:item.visualScore,matchLabel:item.matchBasis==='explore'?'برای بررسی؛ تأیید نشده':item.reason,
+       reason:item.reason,
+     })),
+     ...(analysisResult?.similarCandidates||[]).map(item=>({
+       id:'sku:'+item.code,code:item.code,familyCode:item.catalogProduct?.code || approvedForzaVisionFamilyForSku(item.code)?.familyCode,name:item.name,brand:item.brand,
+       image:item.imageScope === 'family' || item.catalogProduct?.imageScope === 'family-example' ? undefined : item.image,
+       imageScope:item.imageScope || (item.catalogProduct?.imageScope==='family-example'?'family' as const:item.catalogProduct?.imageScope==='sku-verified'?'variant' as const:'none' as const),
+       matchBasis:item.matchType==='code'?'read_code' as const:'visual' as const,
+       familyName:item.catalogProduct?.categoryName,specs:item.specs,
+       similarityScore:item.similarityScore,matchLabel:item.visualVerdictFarsi||item.matchReason||item.distinction,
+       reason:item.matchReason,
+     })),
+   ].filter((item,index,all)=>Boolean(item.code || item.familyCode) && item.name.trim().length>0 && index===all.findIndex(other=>other.id===item.id));
+   
+   const openVisionSku = (code?: string, familyCode?: string, productId?: string) => {
     const skuCode = String(code || '').trim();
     const family = String(familyCode || approvedForzaVisionFamilyForSku(skuCode)?.familyCode || '').trim();
     if (!skuCode && !family) return;
@@ -504,28 +505,55 @@ export const AiVisualPartSearchModal: React.FC<Props> = ({
     setFullImageSelected(false);
 
     try {
-      // The server compares automatic object proposals against the real catalog
-      // and returns the crop with the strongest catalog-backed visual evidence.
-      // Browser saliency masks are not authoritative object detectors and can
-      // mistake the background for the part, so they are not used as the crop.
-      const detection = await aiVisualSearchService.detectImageRegions(imageUrl);
+      // The catalog vision model gets first pass. If it cannot confidently isolate
+      // the part, the browser segmentation model proposes a few candidate boxes;
+      // the server then embeds those real crops in four orientations and
+      // validates them against active catalogue images before choosing an auto-crop.
+      let detection = await aiVisualSearchService.detectImageRegions(imageUrl);
       if (sequence !== regionDetectionSequenceRef.current) return;
 
-      const primaryRegion = detection.queryRegion;
+      if (!detection.queryRegion || (detection.queryRegionScore ?? 0) < 0.78) {
+        const segmentation = await segmentImageWithClientAi(imageUrl);
+        if (sequence !== regionDetectionSequenceRef.current) return;
+        const segmentationRegions = (segmentation?.regions || [])
+          .filter(region => [region.x, region.y, region.width, region.height].every(Number.isFinite))
+          .filter((region, index, all) => all.findIndex(candidate => sameImageRegion(candidate, region)) === index)
+          .slice(0, 2);
+        if (segmentationRegions.length) {
+          try {
+            const catalogValidated = await aiVisualSearchService.detectImageRegions(imageUrl, segmentationRegions, detection.detectionId);
+            if (sequence !== regionDetectionSequenceRef.current) return;
+            // Only server-returned regions are eligible for the customer-facing crop selector.
+            // Client segmentation supplies hints to the catalogue detector; it never approves a crop by itself.
+            detection = catalogValidated;
+          } catch {
+            // If catalogue validation fails, keep the original server result.
+            // Never expose an unvalidated client-only rectangle as an approved crop.
+          }
+        }
+      }
+      if (sequence !== regionDetectionSequenceRef.current) return;
+
+      const bestDetectedRegion = detection.queryRegion;
+      const primaryRegion = bestDetectedRegion && (detection.queryRegionScore ?? 0) >= 0.78
+        ? bestDetectedRegion
+        : null;
       const detectedRegions = Array.isArray(detection.queryRegions) ? detection.queryRegions : [];
       const orderedRegions = [
-        ...(primaryRegion ? [primaryRegion] : []),
-        ...detectedRegions.filter(candidate => !sameImageRegion(candidate, primaryRegion)),
+        ...(bestDetectedRegion ? [bestDetectedRegion] : []),
+        ...detectedRegions.filter(candidate => !sameImageRegion(candidate, bestDetectedRegion)),
       ].slice(0, 4);
       setRegionDetectionId(detection.detectionId);
       setQueryRegions(orderedRegions);
-      setQueryRegion(primaryRegion);
+      setQueryRegion(primaryRegion ?? undefined);
       setFullImageSelected(!primaryRegion);
       setRegionDetectionState('ready');
       setLocalRegionEnabled(true);
       setRegionDetectionMessage(primaryRegion
-        ? 'قطعه با مقایسه خودکار برش‌های تصویر و کاتالوگ پیدا شد؛ همان برش برای جست‌وجو استفاده می‌شود.'
-        : 'تصویر کامل برای تطبیق با کاتالوگ بررسی می‌شود تا هیچ قطعه‌ای با برش اشتباه حذف نشود.');
+        ? 'قطعه با مقایسه برش واقعی و نمای چرخیده تصویر با تصاویر مرجع کاتالوگ پیدا شد؛ همان برش برای جست‌وجو استفاده می‌شود.'
+        : orderedRegions.length
+          ? 'چند ناحیه از خود قطعه پیشنهاد شده است؛ برش مناسب را انتخاب کنید تا همان قسمت با تصاویر مرجع از زوایای مختلف تطبیق داده شود.'
+          : 'تصویر کامل برای تطبیق با کاتالوگ بررسی می‌شود تا هیچ قطعه‌ای با برش اشتباه حذف نشود.');
     } catch (error: any) {
       if (sequence !== regionDetectionSequenceRef.current) return;
       setRegionDetectionId(null);

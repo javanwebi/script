@@ -19,6 +19,7 @@ import {
 } from "./userProducts";
 const initialOverridesDb = {version:1,updatedAt:"",deletedCodes:[],families:{}};
 import { getProductImageUrl } from "../assets/imagesproducts";
+import { getNonBeltFamilyReferenceImages, isNonBeltFamilyProduct } from "../utils/nonBeltFamilyDisplay";
 
 
 const OVERRIDES_STORAGE_KEY = "atlas_catalog_overrides_v2";
@@ -779,13 +780,15 @@ export function searchProductVariantsBySkuCode(
       const priority = isExactVitrin ? 4 : isExactAccounting ? 3 : isExactInternal ? 2 : 1;
 
       const skuImage = (variant.images || []).find((url) => Boolean(String(url || '').trim())) || '';
-      // Shared owner-confirmed family photos describe the product group, not an exact size.
-      const ownerFamily = family.code.startsWith('PFAM-OWNER-IMAGE-') ||
-        family.code === 'PFAM-کفی-یاتاقان-صن-GENERIC--PILLOW-BLOCK-279';
-      const referenceImage = ownerFamily && !skuImage
-        ? (family.galleryImages || []).find(image => image.scope === 'family' && image.identityVerified === true && Boolean(image.url))
-        : undefined;
-      const previewImage = skuImage || referenceImage?.url || '';
+      // A sibling image is only reused when the non-belt variants share the same engineering identity.
+      const nonBeltFamily = isNonBeltFamilyProduct(family);
+      const familyReferenceImage = nonBeltFamily && !skuImage
+        ? getNonBeltFamilyReferenceImages(family)[0] || ''
+        : '';
+      const previewImage = skuImage || familyReferenceImage;
+      const hasVerifiedFamilyGallery = (family.galleryImages || []).some(
+        image => image.scope === 'family' && image.identityVerified === true && Boolean(image.url),
+      );
       const skuPrice = typeof variant.price === 'number' ? variant.price : undefined;
       const prices = variant.prices || (skuPrice !== undefined
         ? { ...family.prices, base: skuPrice, retail: skuPrice, wholesale: skuPrice, dealer: skuPrice }
@@ -814,11 +817,13 @@ export function searchProductVariantsBySkuCode(
           variants: [],
           images: previewImage ? [previewImage] : [],
           image: previewImage || undefined,
-          imageScope: skuImage ? 'sku-verified' : referenceImage ? 'family-example' : undefined,
+          imageScope: skuImage ? 'sku-verified' : familyReferenceImage && hasVerifiedFamilyGallery ? 'family-example' : undefined,
           hasCatalogueImage: Boolean(previewImage),
-          galleryImages: referenceImage ? [referenceImage] : (family.galleryImages || []).filter(
-            (image) => image.scope === 'variant' && image.variantCode?.toLowerCase() === variant.code.toLowerCase(),
-          ),
+          galleryImages: familyReferenceImage
+            ? (family.galleryImages || []).filter(image => image.scope === 'family' && image.identityVerified === true)
+            : (family.galleryImages || []).filter(
+                (image) => image.scope === 'variant' && image.variantCode?.toLowerCase() === variant.code.toLowerCase(),
+              ),
         },
       });
     }

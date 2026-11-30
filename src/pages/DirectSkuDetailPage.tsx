@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
   ArrowRight,
@@ -14,7 +14,6 @@ import {
   Package,
   PhoneCall,
   ShieldCheck,
-  Sparkles,
   Truck,
 } from 'lucide-react';
 import { ProductImage } from '../components/product/ProductImage';
@@ -27,18 +26,42 @@ import {
   type BeltDocModalPayload,
 } from '../components/product/BeltVisualMediaSection';
 import { Modal } from '../components/ui/Modal';
+import { useForzaProductAssistant } from '../components/common/AiFloatingButton';
+import { canShareNonBeltFamilyPhoto, isNonBeltFamilyProduct } from '../utils/nonBeltFamilyDisplay';
 
 export default function DirectSkuDetailPage() {
   const { code } = useParams<{ code: string }>();
   const items = useDirectSkus();
   const [copied, setCopied] = useState(false);
   const [beltDocModal, setBeltDocModal] = useState<BeltDocModalPayload | null>(null);
+  const { setProductContext } = useForzaProductAssistant();
 
   const item = useMemo(
     () => items.find(row => row.skuCode === code),
     [items, code],
   );
   const brandLabel = item ? resolveDisplayBrand(item.brand, item.name) : '';
+  const isNonBeltDirectSku = item ? isNonBeltFamilyProduct({ categorySlug: item.categorySlug }) : false;
+
+  const productAssistantContext = useMemo(() => {
+    if (!item) return null;
+    const sizeSpec = item.technicalSpecs?.find(spec => /سایز|ابعاد|پروفیل/i.test(spec.key));
+    return {
+      productCode: item.skuCode,
+      familyCode: item.sourceFamilyCode || item.skuCode,
+      productName: item.name,
+      categoryName: item.categoryName || item.subcategory || item.submenu || "قطعات صنعتی",
+      brand: brandLabel,
+      size: sizeSpec?.value || "",
+      specs: (item.technicalSpecs || []).slice(0, 10).map(spec => ({ key: String(spec.key), value: String(spec.value) })),
+    };
+  }, [item, brandLabel]);
+
+  useEffect(() => {
+    setProductContext(productAssistantContext);
+    return () => setProductContext(null);
+  }, [productAssistantContext, setProductContext]);
+
   const beltSkuMedia = useMemo(
     () => (item ? getBeltSkuMedia(undefined, item.skuCode) : null),
     [item],
@@ -50,14 +73,37 @@ export default function DirectSkuDetailPage() {
 
   const relatedDirectSkus = useMemo(() => {
     if (!item) return [];
+    if (isNonBeltDirectSku) {
+      if (!item.sourceFamilyCode) return [];
+      const siblings = items.filter(row => row.sourceFamilyCode === item.sourceFamilyCode);
+      const familyIdentity = {
+        categorySlug: item.categorySlug,
+        name: item.name,
+        variants: siblings.map(row => ({
+          code: row.skuCode,
+          name: row.name,
+          active: row.active,
+          technicalSpecs: row.technicalSpecs || [],
+        })),
+      };
+      if (!canShareNonBeltFamilyPhoto(familyIdentity as any)) return [];
+      return siblings.filter(row => row.skuCode !== item.skuCode).slice(0, 6);
+    }
     return items
       .filter(row => row.categorySlug === item.categorySlug && row.skuCode !== item.skuCode)
       .slice(0, 4);
-  }, [items, item]);
+  }, [items, item, isNonBeltDirectSku]);
+
+  const familyReferenceImage = isNonBeltDirectSku
+    ? relatedDirectSkus.find(row => row.imageUrl)?.imageUrl || ''
+    : '';
+  const displayImage = item?.imageUrl || familyReferenceImage;
 
   const handleCopyCode = () => {
     if (!item) return;
-    navigator.clipboard?.writeText(item.skuCode).catch(() => {});
+    const publicCode = isNonBeltDirectSku ? item.vitrinCode : item.skuCode;
+    if (!publicCode) return;
+    navigator.clipboard?.writeText(publicCode).catch(() => {});
     setCopied(true);
     window.setTimeout(() => setCopied(false), 1800);
   };
@@ -134,9 +180,14 @@ export default function DirectSkuDetailPage() {
             </>
           )}
           <ChevronLeft className="h-3.5 w-3.5 text-slate-400" />
-          <span dir="ltr" className="font-mono font-black text-slate-800">
-            {item.skuCode}
-          </span>
+          {!isNonBeltDirectSku && (
+            <span dir="ltr" className="font-mono font-black text-slate-800">
+              {item.skuCode}
+            </span>
+          )}
+          {isNonBeltDirectSku && item.vitrinCode && (
+            <span className="text-[11px] text-slate-500">کد ویترین: <b dir="ltr" className="font-mono">{item.vitrinCode}</b></span>
+          )}
         </nav>
 
         <Link
@@ -165,9 +216,9 @@ export default function DirectSkuDetailPage() {
               )}
             </div>
 
-            {item.imageUrl || beltSkuMedia?.realProductImage || beltFamilyMedia?.primaryThumbnail ? (
+            {displayImage || beltSkuMedia?.realProductImage || beltFamilyMedia?.primaryThumbnail ? (
               <ProductImage
-                src={item.imageUrl || beltSkuMedia?.realProductImage || beltFamilyMedia?.primaryThumbnail}
+                src={displayImage || beltSkuMedia?.realProductImage || beltFamilyMedia?.primaryThumbnail}
                 disableFallback
                 alt={item.name}
                 className="h-full max-h-80 w-full object-contain p-4"
@@ -179,39 +230,48 @@ export default function DirectSkuDetailPage() {
               </div>
             )}
 
-            <div className="absolute bottom-3 right-3 left-3 flex items-center justify-between rounded-xl bg-slate-900/80 px-3 py-2 text-[11px] text-white backdrop-blur-xs">
-              <span>کد فنی قطعه:</span>
-              <strong dir="ltr" className="font-mono text-orange-300">
-                {item.skuCode}
-              </strong>
-            </div>
+            {(!isNonBeltDirectSku || item.vitrinCode) && (
+              <div className="absolute bottom-3 right-3 left-3 flex items-center justify-between rounded-xl bg-slate-900/80 px-3 py-2 text-[11px] text-white backdrop-blur-xs">
+                <span>{isNonBeltDirectSku ? 'کد ویترین:' : 'کد فنی قطعه:'}</span>
+                <strong dir="ltr" className="font-mono text-orange-300">
+                  {isNonBeltDirectSku ? item.vitrinCode : item.skuCode}
+                </strong>
+              </div>
+            )}
+            {isNonBeltDirectSku && !item.imageUrl && familyReferenceImage && (
+              <span className="absolute top-3 right-3 rounded-lg border border-slate-200 bg-white/95 px-2 py-1 text-[9px] font-bold text-slate-600">
+                تصویر مرجع خانواده
+              </span>
+            )}
           </div>
 
-          <div className="flex items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-[#f8fafc] px-4 py-3 text-xs">
-            <div className="flex items-center gap-2 text-slate-600">
-              <span>پارت‌نامبر اختصاصی:</span>
-              <strong dir="ltr" className="font-mono text-slate-900">
-                {item.skuCode}
-              </strong>
+          {(!isNonBeltDirectSku || item.vitrinCode) && (
+            <div className="flex items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-[#f8fafc] px-4 py-3 text-xs">
+              <div className="flex items-center gap-2 text-slate-600">
+                <span>{isNonBeltDirectSku ? 'کد ویترین:' : 'پارت‌نامبر اختصاصی:'}</span>
+                <strong dir="ltr" className="font-mono text-slate-900">
+                  {isNonBeltDirectSku ? item.vitrinCode : item.skuCode}
+                </strong>
+              </div>
+              <button
+                type="button"
+                onClick={handleCopyCode}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white hover:border-orange-300 px-3 py-1.5 text-[11px] font-bold text-slate-700 transition-colors cursor-pointer"
+              >
+                {copied ? (
+                  <>
+                    <Check className="h-3.5 w-3.5 text-emerald-600" />
+                    <span className="text-emerald-700">کپی شد</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-3.5 w-3.5 text-slate-400" />
+                    <span>{isNonBeltDirectSku ? 'کپی کد ویترین' : 'کپی کد کالا'}</span>
+                  </>
+                )}
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={handleCopyCode}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white hover:border-orange-300 px-3 py-1.5 text-[11px] font-bold text-slate-700 transition-colors cursor-pointer"
-            >
-              {copied ? (
-                <>
-                  <Check className="h-3.5 w-3.5 text-emerald-600" />
-                  <span className="text-emerald-700">کپی شد</span>
-                </>
-              ) : (
-                <>
-                  <Copy className="h-3.5 w-3.5 text-slate-400" />
-                  <span>کپی کد کالا</span>
-                </>
-              )}
-            </button>
-          </div>
+          )}
         </div>
 
         {/* Left Column: Details, Specs, and Commercial Actions */}
@@ -220,13 +280,23 @@ export default function DirectSkuDetailPage() {
             {/* Metadata Strip */}
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3 text-xs text-slate-500">
               <div className="flex flex-wrap items-center gap-2">
-                <span>
-                  کد کالا:{' '}
-                  <strong dir="ltr" className="font-mono text-[#C45D15]">
-                    {item.skuCode}
-                  </strong>
-                </span>
-                <span>·</span>
+                {!isNonBeltDirectSku && (
+                  <>
+                    <span>
+                      کد کالا:{' '}
+                      <strong dir="ltr" className="font-mono text-[#C45D15]">
+                        {item.skuCode}
+                      </strong>
+                    </span>
+                    <span>·</span>
+                  </>
+                )}
+                {isNonBeltDirectSku && item.vitrinCode && (
+                  <>
+                    <span>کد ویترین: <strong dir="ltr" className="font-mono text-[#C45D15]">{item.vitrinCode}</strong></span>
+                    <span>·</span>
+                  </>
+                )}
                 <span>
                   گروه:{' '}
                   <strong className="text-slate-800">{item.categoryName}</strong>
@@ -259,7 +329,10 @@ export default function DirectSkuDetailPage() {
 
             {/* Direct SKU Explanation Banner */}
             <div className="rounded-2xl border border-slate-200 bg-[#f8fafc] p-4 text-xs leading-7 text-slate-700">
-              این قطعه مستقیماً زیر گروه فنی ثبت شده است و نیازی به خانواده کالایی ندارد. برای استعلام قیمت روز، موجودی انبار و شرایط تأمین با واحد مهندسی فروش صنعت پیش در ارتباط باشید.
+              {isNonBeltDirectSku && item.sourceFamilyCode
+                ? 'این بُعد به‌عنوان یک محصول و SKU مستقل ثبت شده است. ابعاد دیگر همین قطعه نیز به‌صورت محصولات جداگانه در همین خانواده قابل مشاهده‌اند.'
+                : 'این قطعه مستقیماً زیر گروه فنی ثبت شده است. برای استعلام قیمت روز، موجودی انبار و شرایط تأمین با واحد مهندسی فروش صنعت پیش در ارتباط باشید.'}
+              {isNonBeltDirectSku && !item.imageUrl && familyReferenceImage && <span className="block mt-1 text-[10px] text-slate-500">تصویر مرجع خانواده است؛ ابعاد دقیق را از مشخصات همین SKU کنترل کنید.</span>}
             </div>
 
             {/* Technical Specifications Table */}
@@ -269,17 +342,27 @@ export default function DirectSkuDetailPage() {
                   <FileSpreadsheet className="h-4 w-4 text-[#E06518]" />
                   <span>مشخصات فنی و شناسنامه قطعه</span>
                 </h2>
-                <span dir="ltr" className="font-mono text-[11px] font-bold text-slate-500">
-                  {item.skuCode}
-                </span>
-              </div>
-              <div className="divide-y divide-slate-100 text-xs">
-                <div className="grid grid-cols-2 gap-3 p-3.5 bg-white">
-                  <span className="text-slate-500 font-medium">کد اختصاصی کالا (SKU)</span>
-                  <span dir="ltr" className="font-mono font-black text-[#C45D15] text-right">
+                {!isNonBeltDirectSku && (
+                  <span dir="ltr" className="font-mono text-[11px] font-bold text-slate-500">
                     {item.skuCode}
                   </span>
-                </div>
+                )}
+              </div>
+              <div className="divide-y divide-slate-100 text-xs">
+                {!isNonBeltDirectSku && (
+                  <div className="grid grid-cols-2 gap-3 p-3.5 bg-white">
+                    <span className="text-slate-500 font-medium">کد اختصاصی کالا (SKU)</span>
+                    <span dir="ltr" className="font-mono font-black text-[#C45D15] text-right">
+                      {item.skuCode}
+                    </span>
+                  </div>
+                )}
+                {isNonBeltDirectSku && item.vitrinCode && (
+                  <div className="grid grid-cols-2 gap-3 p-3.5 bg-white">
+                    <span className="text-slate-500 font-medium">کد ویترین</span>
+                    <span dir="ltr" className="font-mono font-black text-[#C45D15] text-right">{item.vitrinCode}</span>
+                  </div>
+                )}
                 <div className="grid grid-cols-2 gap-3 p-3.5 bg-slate-50/50">
                   <span className="text-slate-500 font-medium">دسته‌بندی و زیرگروه</span>
                   <span className="font-bold text-slate-800">
@@ -307,16 +390,9 @@ export default function DirectSkuDetailPage() {
             </div>
           </div>
 
-          {/* Commercial & Technical Consultation Actions */}
+          {/* Contact and image matching remain available; FORZA guidance is in the floating product assistant. */}
           <div className="space-y-4 border-t border-slate-200/80 pt-5">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <Link
-                to={`/ai-consult?productCode=${encodeURIComponent(item.skuCode)}&productName=${encodeURIComponent(item.name)}`}
-                className="flex h-12 items-center justify-center gap-2 rounded-xl bg-[#E06518] hover:bg-[#c85612] px-4 text-xs font-black text-white shadow-xs transition-colors"
-              >
-                <Sparkles className="h-4 w-4" />
-                <span>استعلام و مشاوره با FORZA</span>
-              </Link>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <Link
                 to="/contact"
                 className="flex h-12 items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 px-4 text-xs font-extrabold text-slate-700 transition-colors"
@@ -363,14 +439,14 @@ export default function DirectSkuDetailPage() {
         />
       )}
 
-      {/* Related Direct SKUs in Same Category */}
+      {/* Related dimensions stay within the same non-belt engineering family. */}
       {relatedDirectSkus.length > 0 && (
         <section className="space-y-4 pt-2">
           <div className="flex items-center justify-between">
             <div>
-              <span className="text-[11px] font-black text-[#E06518]">سایر قطعات مستقیم</span>
+              <span className="text-[11px] font-black text-[#E06518]">{isNonBeltDirectSku ? 'ابعاد دیگر همین قطعه' : 'سایر قطعات مستقیم'}</span>
               <h2 className="text-base sm:text-lg font-black text-slate-800">
-                کدهای مستقیم دیگر در دسته {item.categoryName}
+                {isNonBeltDirectSku ? 'محصولات مستقل در همین خانواده' : `کدهای مستقیم دیگر در دسته ${item.categoryName}`}
               </h2>
             </div>
             <Link
@@ -389,16 +465,20 @@ export default function DirectSkuDetailPage() {
                 className="group flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-200 bg-white p-3.5 transition-all hover:-translate-y-0.5 hover:border-[#E06518] hover:shadow-sm"
               >
                 <div className="flex aspect-[4/3] items-center justify-center rounded-xl bg-slate-50 p-3 mb-3">
-                  {rel.imageUrl ? (
-                    <ProductImage src={rel.imageUrl} disableFallback alt={rel.name} className="h-full w-full object-contain" />
+                  {(rel.imageUrl || familyReferenceImage) ? (
+                    <ProductImage src={rel.imageUrl || familyReferenceImage} disableFallback alt={rel.name} className="h-full w-full object-contain" />
                   ) : (
                     <ImageIcon className="text-slate-300" size={32} />
                   )}
                 </div>
                 <div className="space-y-1">
-                  <div dir="ltr" className="font-mono text-[11px] font-black text-[#C45D15]">
-                    {rel.skuCode}
-                  </div>
+                  {!isNonBeltDirectSku && (
+                    <div dir="ltr" className="font-mono text-[11px] font-black text-[#C45D15]">
+                      {rel.skuCode}
+                    </div>
+                  )}
+                  {isNonBeltDirectSku && rel.vitrinCode && <div className="text-[10px] text-slate-500">کد ویترین: <b dir="ltr" className="font-mono">{rel.vitrinCode}</b></div>}
+                  {isNonBeltDirectSku && <div className="text-[10px] text-slate-500">{rel.technicalSpecs?.find(spec => /سایز|ابعاد/i.test(spec.key))?.value || ''}</div>}
                   <h3 className="line-clamp-2 text-xs font-extrabold text-slate-800 group-hover:text-[#E06518]">
                     {rel.name}
                   </h3>

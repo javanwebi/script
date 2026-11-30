@@ -95,7 +95,7 @@ export class CatalogVisualIndex {
  }
  async rankVectors(vectors:number[][],images:CatalogImageRecord[],limit=48,independentViews=false){
   await this.load();if(!this.coverage(images).ready)return null;
-  if(!vectors.length || vectors.length>4)throw new Error('Invalid query views');
+  if(!vectors.length || vectors.length>12)throw new Error('Invalid query views');
   const queries=vectors.map(v=>normalized(v,this.options.dimensions));
   return images.map(row=>{
    const vector=this.entries.get(row.id)!.vector;

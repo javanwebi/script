@@ -38,7 +38,8 @@ test('browser segmentation utilities preserve aspect ratio but are not the autho
   assert.ok(foreground.includes('new Int32Array(total)'));
   assert.ok(foreground.includes('Eight-way connectivity'));
   assert.ok(modal.includes('aiVisualSearchService.detectImageRegions(imageUrl)'));
-  assert.ok(!modal.includes('segmentImageWithClientAi'));
+  assert.ok(modal.includes('segmentImageWithClientAi(imageUrl)'));
+  assert.ok(modal.includes('aiVisualSearchService.detectImageRegions(imageUrl, segmentationRegions, detection.detectionId)'));
   assert.ok(!modal.includes('preloadClientAiSegmentation'));
 });
 
@@ -49,17 +50,20 @@ test('server catalog-guided detection is authoritative before automatic catalogu
     modal.indexOf('const uploadAndPrepareImage'),
   );
   assert.ok(detection.includes('aiVisualSearchService.detectImageRegions(imageUrl)'));
-  assert.ok(detection.includes('const primaryRegion = detection.queryRegion'));
+  assert.ok(detection.includes('const bestDetectedRegion = detection.queryRegion'));
+  assert.ok(detection.includes('const primaryRegion = bestDetectedRegion && (detection.queryRegionScore ?? 0) >= 0.78'));
   assert.ok(detection.includes('const detectedRegions = Array.isArray(detection.queryRegions)'));
   assert.ok(detection.includes('setQueryRegions(orderedRegions)'));
-  assert.ok(detection.includes('setQueryRegion(primaryRegion)'));
+  assert.ok(detection.includes('setQueryRegion(primaryRegion ?? undefined)'));
   assert.ok(modal.includes('handleDetectedRegionSelect'));
   assert.ok(modal.includes('regionSelectionSequenceRef'));
   assert.ok(modal.includes('candidateRegions={queryRegions}'));
   assert.ok(detection.includes('setFullImageSelected(!primaryRegion)'));
   assert.ok(detection.indexOf('aiVisualSearchService.detectImageRegions(imageUrl)') < detection.indexOf("setRegionDetectionState('ready')"));
   assert.ok(modal.includes("void handleAnalyze('quick',region,localImageId,true)"));
-  assert.ok(!detection.includes('segmentImageWithClientAi'));
+  assert.ok(detection.includes('segmentImageWithClientAi(imageUrl)'));
+  assert.ok(detection.includes('aiVisualSearchService.detectImageRegions(imageUrl, segmentationRegions, detection.detectionId)'));
+  assert.ok(!detection.includes('...segmentationRegions.filter'));
   assert.ok(!detection.includes('Promise.race'));
   assert.ok(modal.includes('saveCustomerDeviceImage(blob'));
   assert.ok(modal.includes('customerImageBlobToDataUrl(blob)'));
@@ -128,8 +132,9 @@ test('catalog-guided crop is applied automatically and product results open thei
   const review = source('src/components/search/ImageRegionReview.tsx');
   const crop = source('src/components/search/AutomaticImageCrop.tsx');
   const styles = source('src/components/search/image-region-review.css');
-  assert.ok(modal.includes('const primaryRegion = detection.queryRegion'));
-  assert.ok(modal.includes('setQueryRegion(primaryRegion)'));
+  assert.ok(modal.includes('const bestDetectedRegion = detection.queryRegion'));
+  assert.ok(modal.includes('const primaryRegion = bestDetectedRegion && (detection.queryRegionScore ?? 0) >= 0.78'));
+  assert.ok(modal.includes('setQueryRegion(primaryRegion ?? undefined)'));
   assert.ok(modal.includes('setFullImageSelected(!primaryRegion)'));
   assert.ok(modal.includes("void handleAnalyze('quick',region,localImageId,true)"));
   assert.ok(!modal.includes('setCandidateRegions'));

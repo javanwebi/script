@@ -15,7 +15,6 @@ import {
   PhoneCall,
   Share2,
   ShoppingCart,
-  Sparkles,
   Truck,
   ZoomIn,
 } from 'lucide-react';
@@ -25,12 +24,12 @@ import { useCatalogPanelMode } from '../hooks/useCatalogPanelMode';
 import { useWishlist } from '../context/WishlistContext';
 import { ProductImage } from '../components/product/ProductImage';
 import { ProductVariants } from '../components/product/PopdProductVariants';
-import { CognivoGeometricLogo } from '../components/common/AiFloatingButton';
-import { consumeForzaTextStream } from '../utils/forzaStreamClient';
+import { NonBeltFamilyGrid } from '../components/product/NonBeltFamilyGrid';
+import { useForzaProductAssistant } from '../components/common/AiFloatingButton';
 import { Modal } from '../components/ui/Modal';
 import { formatPrice, toPersianDigits } from '../utils/formatters';
 import { resolveDisplayBrand } from '../utils/catalogBrands';
-import { getCleanVariantSpecs, isNonBeltFamilyProduct } from '../utils/nonBeltFamilyDisplay';
+import { getCleanVariantSpecs, getNonBeltFamilyReferenceImages, isNonBeltFamilyProduct } from '../utils/nonBeltFamilyDisplay';
 const LegacyProductDetailPage = React.lazy(() =>
   import('./ProductDetailPage').then((module) => ({ default: module.ProductDetailPage })),
 );
@@ -69,18 +68,25 @@ function buildDefaultGalleryImages(product: Product): ProductGalleryImage[] {
   if (product.galleryImages && product.galleryImages.length > 0) {
     return product.galleryImages;
   }
-  return (product.images || []).map((url, idx) => ({
-    id: `fam-default-${idx}`,
-    url,
-    scope: 'family' as const,
-    title: product.name,
-    order: idx + 1,
-  }));
+  return (product.images || []).map((url, idx) => {
+    const skuOwner = product.variants?.find(variant => (variant.images || []).includes(url));
+    const exactSkuImage = product.imageScope === 'sku-verified' && Boolean(skuOwner);
+    return {
+      id: exactSkuImage ? `sku-default-${skuOwner!.code}-${idx}` : `fam-default-${idx}`,
+      url,
+      scope: exactSkuImage ? 'variant' as const : 'family' as const,
+      variantCode: exactSkuImage ? skuOwner!.code : undefined,
+      identityVerified: product.imageScope === 'family-example' || exactSkuImage,
+      title: exactSkuImage ? skuOwner!.name || product.name : product.name,
+      order: idx + 1,
+    };
+  });
 }
 
 const detailCache=new Map<string,{data:ProductDetailResponse;at:number}>();
 export const ProductDetailPage: React.FC = () => {
   const { code = '' } = useParams<{ code: string }>();
+  const { setProductContext } = useForzaProductAssistant();
   const location = useLocation();
   const navigate = useNavigate();
   const decodedCode = decodeURIComponent(code).trim();
@@ -112,13 +118,6 @@ export const ProductDetailPage: React.FC = () => {
   const [lazyReviews, setLazyReviews] = useState<Record<string, TechnicalReviewPayload | null>>({});
 
   const pendingVariantFocusRef = useRef<string | null>(null);
-  const [consultOpen,setConsultOpen]=useState(false);
-  const [consultQuestion,setConsultQuestion]=useState('');
-  const [consultAnswer,setConsultAnswer]=useState('');
-  const [consultBusy,setConsultBusy]=useState(false);
-  const consultAbort=useRef<AbortController|null>(null);
-  useEffect(()=>{setConsultOpen(false);setConsultBusy(false);return ()=>consultAbort.current?.abort();},[decodedCode]);
-  const closeConsult=()=>{consultAbort.current?.abort();setConsultBusy(false);setConsultOpen(false);};
 
   useEffect(() => {
     if (!decodedCode) {
@@ -171,6 +170,26 @@ export const ProductDetailPage: React.FC = () => {
     [product],
   );
 
+  const productAssistantContext = useMemo(() => {
+    if (!product) return null;
+    const selected = visibleVariants.find((variant) => variant.code === selectedVariantCode) || visibleVariants[0];
+    const specs = selected ? getCleanVariantSpecs(selected).slice(0, 10) : [];
+    return {
+      productCode: selected?.code || product.code,
+      familyCode: product.code,
+      productName: selected?.name || product.name,
+      categoryName: detail?.categoryMeta?.name || product.categoryName || "قطعات صنعتی",
+      brand: resolveDisplayBrand(selected?.brand || product.brand, selected?.name || product.name),
+      size: [selected?.size, selected?.model].map(value => String(value || "").trim()).filter(Boolean).join(" · "),
+      specs: specs.map(spec => ({ key: String(spec.key), value: String(spec.value) })),
+    };
+  }, [product, visibleVariants, selectedVariantCode, detail?.categoryMeta?.name]);
+
+  useEffect(() => {
+    setProductContext(productAssistantContext);
+    return () => setProductContext(null);
+  }, [productAssistantContext, setProductContext]);
+
   // Sync initial selected SKU from ?sku= query param, URL code, or first variant
   useEffect(() => {
     if (!product) return;
@@ -191,22 +210,37 @@ export const ProductDetailPage: React.FC = () => {
   const rawGalleryImages = useMemo(() => {
     if (!product) return [];
     const baseImgs = buildDefaultGalleryImages(product);
-    if (product.code.startsWith('PFAM-OWNER-IMAGE-') ||
-        product.code === 'PFAM-کفی-یاتاقان-صن-GENERIC--PILLOW-BLOCK-279') {
+    const isNonBeltProduct = isNonBeltFamilyProduct(
+      product,
+      detail?.categoryMeta?.slug || product.resolvedAssignment?.categorySlug || product.categorySlug,
+    );
+    if (isNonBeltProduct) {
       const selected = product.variants?.find(variant => variant.code === selectedVariantCode);
       const familyImages = baseImgs.filter(image => image.scope === 'family' && image.identityVerified === true);
-      const skuImages: ProductGalleryImage[] = (selected?.images || []).map((url, index) => ({
-        id: 'owner-sku-' + selectedVariantCode + '-' + index,
-        url,
-        scope: 'variant',
-        variantCode: selectedVariantCode,
-        identityVerified: true,
-        order: index,
-      }));
-      return [...skuImages, ...familyImages];
+      const sharedFamilyImages = familyImages.length
+        ? familyImages
+        : getNonBeltFamilyReferenceImages(product).map((url, index) => ({
+            id: 'shared-family-reference-' + index,
+            url,
+            scope: 'family' as const,
+            identityVerified: false,
+            title: 'تصویر مرجع خانواده؛ ابعاد دقیق با SKU انتخاب‌شده کنترل شود',
+            order: index,
+          }));
+      const skuImages: ProductGalleryImage[] = (selected?.images || [])
+        .filter((url): url is string => typeof url === 'string' && Boolean(url.trim()))
+        .map((url, index) => ({
+          id: 'sku-' + selectedVariantCode + '-' + index,
+          url,
+          scope: 'variant',
+          variantCode: selectedVariantCode,
+          identityVerified: true,
+          order: index,
+        }));
+      return [...skuImages, ...sharedFamilyImages];
     }
     return buildBeltGalleryImages(product, baseImgs, selectedVariantCode);
-  }, [product, selectedVariantCode]);
+  }, [product, selectedVariantCode, detail?.categoryMeta?.slug]);
 
   // Filter out any image URLs that failed to load so users NEVER see broken placeholder cubes
   const galleryImages = useMemo(
@@ -355,6 +389,20 @@ export const ProductDetailPage: React.FC = () => {
   const categoryTitle = detail?.categoryMeta?.name || product.categoryName || 'قطعات صنعتی';
 
   const nonBelt = isNonBeltFamilyProduct(product, categorySlug);
+  const isNonBeltSkuRoute = nonBelt && visibleVariants.some(
+    variant => variant.code.toLowerCase() === decodedCode.toLowerCase(),
+  );
+  const isNonBeltFamilyRoute = nonBelt && !isNonBeltSkuRoute;
+
+  if (isNonBeltFamilyRoute) {
+    return (
+      <NonBeltFamilyGrid
+        product={product}
+        categorySlug={categorySlug}
+        categoryTitle={categoryTitle}
+      />
+    );
+  }
 
   const selectedVariant =
     visibleVariants.find((v) => v.code === selectedVariantCode) || visibleVariants[0];
@@ -365,6 +413,7 @@ export const ProductDetailPage: React.FC = () => {
         .join(' · ')
     : '';
   const activeSkuCode = selectedVariant?.code || product.code;
+  const displaySkuCode = nonBelt ? String(selectedVariant?.vitrinCode || '') : activeSkuCode;
   const activeUnitPrice =
     selectedVariant?.price ?? selectedVariant?.prices?.retail ?? product.prices?.retail ?? 0;
   const isSelectedInquiryOnly = selectedVariant
@@ -409,12 +458,9 @@ export const ProductDetailPage: React.FC = () => {
   );
 
   const currentGalleryImage = galleryImages[activeImageIndex] || galleryImages[0];
-  const activeImageUrl =
-    currentGalleryImage?.url ||
-    beltFamilyMedia?.primaryThumbnail ||
-    product.images?.[0] ||
-    product.image ||
-    '';
+  const activeImageUrl = currentGalleryImage?.url || (nonBelt
+    ? ''
+    : beltFamilyMedia?.primaryThumbnail || product.images?.[0] || product.image || '');
 
   const displayTitle = selectedVariant?.name || product.name;
   const isFavorited = isInWishlist(product.code);
@@ -424,7 +470,8 @@ export const ProductDetailPage: React.FC = () => {
   const hasVisiblePrice = showCommercial && !isSelectedInquiryOnly && activeUnitPrice > 0;
 
   const copyProductCode = () => {
-    navigator.clipboard?.writeText(activeSkuCode).catch(() => {});
+    if (!displaySkuCode) return;
+    navigator.clipboard?.writeText(displaySkuCode).catch(() => {});
     setCopiedCode(true);
     window.setTimeout(() => setCopiedCode(false), 1800);
   };
@@ -466,6 +513,10 @@ export const ProductDetailPage: React.FC = () => {
         image.scope === 'variant' &&
         String(image.variantCode || '').toLowerCase() === activeSkuCode.toLowerCase(),
     )?.url;
+    const familyReferenceImage = nonBelt
+      ? galleryImages.find(image => image.scope === 'family')?.url
+      : undefined;
+    const cartImage = exactSkuImage || familyReferenceImage;
     const cartProduct: Product = {
       ...product,
       code: activeSkuCode,
@@ -484,26 +535,14 @@ export const ProductDetailPage: React.FC = () => {
         dealer: activeUnitPrice,
       },
       // Only an image audited for the exact selected variant code is eligible here.
-      images: exactSkuImage ? [exactSkuImage] : [],
-      image: exactSkuImage || undefined,
+      images: cartImage ? [cartImage] : [],
+      image: cartImage || undefined,
       inquiryOnly: isSelectedInquiryOnly || activeUnitPrice <= 0,
     };
     const addedToCart = addToCart(cartProduct, quantity, { forceCart: true });
     if (!addedToCart) return;
     setAdded(true);
     window.setTimeout(() => setAdded(false), 1700);
-  };
-
-  const handleForzaProductConsult = () => {
-    if(nonBelt){setConsultQuestion('');setConsultAnswer('');setConsultOpen(true);return;}
-    const query = new URLSearchParams({
-      productCode: activeSkuCode,
-      productName: displayTitle,
-      productSize: selectedVariantLabel,
-      productAccountingCode: String(selectedVariant?.accountingCode || (activeSkuCode.startsWith('OWNER-') ? '' : activeSkuCode)),
-      productVitrinCode: String(selectedVariant?.vitrinCode || ''),
-    });
-    navigate(`/ai-consult?${query.toString()}`);
   };
 
   const markThumbFailed = (url: string) => {
@@ -516,77 +555,21 @@ export const ProductDetailPage: React.FC = () => {
       : `/product/${encodeURIComponent(famCode)}`;
 
   const resolveSimilarImage = (sim: Product): string => {
+    const similarIsNonBelt = isNonBeltFamilyProduct(
+      sim,
+      sim.resolvedAssignment?.categorySlug || sim.categorySlug,
+    );
+    if (similarIsNonBelt) {
+      const skuImage = sim.variants?.find(variant => variant.active !== false && variant.images?.some(Boolean))?.images?.find(Boolean);
+      const verifiedFamilyImage = sim.galleryImages?.find(image => image.scope === 'family' && image.identityVerified === true)?.url;
+      return skuImage || verifiedFamilyImage || '';
+    }
     const bm = getBeltFamilyMedia(sim.code, sim.images?.[0] || sim.image, {
       variants: sim.variants,
       legacyFamilyCodes: sim.legacyFamilyCodes,
     });
-    return (
-      bm?.primaryThumbnail ||
-      sim.images?.[0] ||
-      sim.image ||
-      ''
-    );
+    return bm?.primaryThumbnail || sim.images?.[0] || sim.image || '';
   };
-
-  // Non-belt component studio: preserve the belt detail workspace below.
-  if (nonBelt) {
-    const publicCode=selectedVariant?.vitrinCode;
-    const exactPhoto=(selectedVariant?.images||[]).find(Boolean);
-    const familyPhoto=galleryImages.find(image=>image.scope==='family'&&image.identityVerified===true)?.url;
-    const partPhoto=exactPhoto||familyPhoto||'';
-    const safeSize=(value?:string)=>String(value||'').split(/\s*·\s*/).filter(part=>part&&!/[A-Z][A-Z_\-]{3,}/.test(part)).join(' · ');
-    const sendConsult=async()=>{
-      if(!consultQuestion.trim()||consultBusy)return;
-      consultAbort.current?.abort();
-      const controller=new AbortController();
-      consultAbort.current=controller;setConsultBusy(true);setConsultAnswer('');
-      try{
-        const response=await fetch('/api/ai/consult-stream',{method:'POST',credentials:'same-origin',signal:controller.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({query:'مشاوره مهندسی درباره '+displayTitle+'، مشخصات: '+cleanVariantSpecs.map(spec=>spec.key+': '+spec.value).join('، ')+'؛ '+consultQuestion.trim()+'؛ شناسه‌های داخلی را نمایش نده.',history:[],includeAudio:false,productCodes:[activeSkuCode]})});
-        await consumeForzaTextStream(response,(_chunk,full)=>{if(!controller.signal.aborted)setConsultAnswer(full);});
-      }catch{if(!controller.signal.aborted)setConsultAnswer('ارتباط با مشاور برقرار نشد. دوباره تلاش کنید.');}
-      finally{if(consultAbort.current===controller)setConsultBusy(false);}
-    };
-    return <main dir="rtl" data-testid="nonbelt-modern-detail" className="min-h-[70vh] bg-[#F7F5F1] pt-5 pb-32 sm:py-9">
-      <div className="mx-auto max-w-[1280px] px-4 sm:px-7 space-y-5">
-        <nav className="flex flex-wrap items-center gap-2 text-xs text-slate-500" aria-label="مسیر صفحه">
-          <Link to="/">خانه</Link><ChevronLeft size={14}/><Link to="/categories">قطعات صنعتی</Link><ChevronLeft size={14}/><Link to={'/category/'+encodeURIComponent(categorySlug||'')}>{categoryTitle}</Link>
-          <ChevronLeft size={14}/><span className="text-slate-800">{product.name}</span>
-        </nav>
-        {(location.state as {fromVision?:boolean}|null)?.fromVision && <Link to="/identify-part" state={{restoreVision:true}} className="inline-flex text-sm font-semibold text-[#B75A25]">بازگشت به نتایج شناسایی تصویر</Link>}
-        <section className="grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-5 lg:gap-8 rounded-[28px] bg-white border border-stone-200 p-4 sm:p-8">
-          <div className="min-w-0">
-            <div className="flex items-center justify-between mb-3 text-xs text-stone-500"><span>تصویر محصول</span><button type="button" onClick={shareCurrentLink} className="inline-flex items-center gap-2 p-2"><Share2 size={16}/>{copiedLink?'کپی شد':'اشتراک‌گذاری'}</button></div>
-            <button type="button" disabled={!partPhoto} onClick={()=>setZoomModal({title:displayTitle,imageUrl:partPhoto})} className="relative w-full aspect-[5/4] rounded-2xl bg-[#FAF9F7] border border-stone-100 flex items-center justify-center overflow-hidden p-5 cursor-zoom-in">
-              {partPhoto?<img src={partPhoto} alt={displayTitle} className="w-full h-full object-contain" fetchPriority="high" decoding="async"/>:<span className="text-sm text-stone-500">تصویر اختصاصی ثبت نشده است</span>}
-              {partPhoto&&<span className="absolute left-3 bottom-3 rounded-full bg-white border border-stone-200 p-2"><ZoomIn size={20}/></span>}
-            </button>
-            {!exactPhoto&&familyPhoto&&<p className="text-xs text-stone-500 mt-2">تصویر مرجع خانواده؛ ابعاد مدل انتخابی را بررسی کنید.</p>}
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 mt-4">{cleanVariantSpecs.slice(0,6).map((spec,index)=><div key={index} className="rounded-xl bg-[#F7F5F1] p-3"><div className="text-xs text-stone-500">{spec.key}</div><div className="text-sm font-bold text-slate-900 mt-1">{spec.value}</div></div>)}</div>
-          </div>
-          <div className="min-w-0 flex flex-col gap-5">
-            <div><p className="text-xs font-medium text-[#B75A25] mb-2">{categoryTitle}</p><h1 className="text-2xl sm:text-3xl font-black leading-relaxed text-[#293039]">{displayTitle}</h1>
-              {activeBrand&&<p className="text-sm text-stone-500 mt-2">برند: {activeBrand}</p>}
-              {publicCode&&<p className="text-sm mt-3 text-stone-600">کد ویترین: <strong dir="ltr" className="text-[#B75A25]">{publicCode}</strong></p>}
-              {safeSize(selectedVariant?.size)&&<p className="text-sm text-slate-700 mt-2">{safeSize(selectedVariant?.size)}</p>}
-            </div>
-            {visibleVariants.length>1&&<div className="space-y-2"><label className="text-sm font-bold" htmlFor="part-model-select">انتخاب مدل و ابعاد</label><select id="part-model-select" value={activeSkuCode} onChange={e=>handleSelectVariant(e.target.value)} className="w-full min-h-12 rounded-xl border border-stone-200 bg-white px-3 text-sm focus:border-orange-500">{visibleVariants.map((v,i)=><option value={v.code} key={v.code}>{[safeSize(v.size),v.vitrinCode?'ویترین '+v.vitrinCode:''].filter(Boolean).join(' — ')||('مدل '+toPersianDigits(i+1))}</option>)}</select></div>}
-            <div className="border-t border-stone-200 pt-4 space-y-3">
-              <div className="flex items-center justify-between"><strong className="text-lg">{hasVisiblePrice?formatPrice(activeUnitPrice)+' تومان':'استعلام قیمت'}</strong><span className="text-xs text-stone-500">{isStockKnown&&activeStockCount>0?'موجود در انبار':'بررسی موجودی هنگام سفارش'}</span></div>
-              <div className="flex justify-between items-center"><span className="text-sm text-stone-600">تعداد ({activeUnit})</span><div className="flex items-center border border-stone-200 rounded-xl"><button className="w-11 h-11" aria-label="کاهش تعداد" onClick={()=>setQuantity(q=>Math.max(1,q-1))}>−</button><span className="w-12 text-center font-bold">{toPersianDigits(quantity)}</span><button className="w-11 h-11" aria-label="افزایش تعداد" onClick={()=>setQuantity(q=>q+1)}>+</button></div></div>
-              <button onClick={()=>void handleGuestQuoteRequest()} disabled={quoteBusy} className="w-full min-h-12 rounded-xl bg-[#C65615] text-white font-bold text-sm disabled:opacity-60">{quoteBusy?'در حال ثبت…':'درخواست پیش‌فاکتور بدون ثبت‌نام'}</button>
-              <button onClick={handleAddToCart} className="w-full min-h-12 rounded-xl border border-stone-300 text-slate-800 font-bold text-sm">{added?'به سبد اضافه شد':'افزودن به سبد خرید'}</button>
-              {quoteFeedback&&<p role={quoteFeedbackError?'alert':'status'} className="text-sm leading-7">{quoteFeedback}</p>}
-            </div>
-            <button type="button" data-testid="part-forza-consult" onClick={handleForzaProductConsult} className="flex items-center text-right gap-3 p-4 rounded-2xl border border-orange-200 bg-[#FFF7EF] hover:border-orange-500 transition-colors"><CognivoGeometricLogo size={46}/><span className="flex-1"><strong className="block text-sm text-[#93430F]">برای انتخاب مطمئن‌تر، از FORZA بپرسید</strong><span className="block text-xs text-stone-600 mt-1 leading-6">مشاوره همین قطعه، بدون خروج از صفحه</span></span><ChevronLeft size={20}/></button>
-          </div>
-        </section>
-        <section className="rounded-2xl bg-white border border-stone-200 p-5 sm:p-7"><h2 className="text-lg font-bold mb-4">مشخصات فنی {displayTitle}</h2>{cleanVariantSpecs.length?<dl className="divide-y divide-stone-100">{cleanVariantSpecs.map((spec,index)=><div key={index} className="flex justify-between gap-5 py-3 text-sm"><dt className="text-stone-500">{spec.key}</dt><dd className="font-semibold text-slate-800">{spec.value}</dd></div>)}</dl>:<p className="text-sm text-stone-500">مشخصات تکمیلی نیازمند استعلام است.</p>}</section>
-        {similarProducts.length>0&&<section><h2 className="text-lg font-bold mb-4">قطعات مرتبط</h2><div className="grid grid-cols-2 lg:grid-cols-4 gap-3">{similarProducts.map(sim=><Link key={sim.code} to={detailHrefFor(sim.code)} className="rounded-2xl bg-white border border-stone-200 p-3 flex flex-col gap-3"><div className="aspect-square bg-[#FAF9F7] rounded-xl grid place-items-center overflow-hidden">{resolveSimilarImage(sim)&&<img loading="lazy" decoding="async" src={resolveSimilarImage(sim)} alt={sim.name} className="w-full h-full object-contain p-3"/>}</div><strong className="text-sm">{sim.name}</strong><span className="text-xs text-[#B75A25]">مشاهده قطعه</span></Link>)}</div></section>}
-      </div>
-      {zoomModal&&<Modal isOpen onClose={()=>setZoomModal(null)} title={zoomModal.title} maxWidth="xl"><img src={zoomModal.imageUrl} alt={zoomModal.title} className="max-h-[65vh] mx-auto object-contain"/></Modal>}
-      {consultOpen&&<Modal isOpen onClose={closeConsult} title="مشاوره تخصصی FORZA" maxWidth="lg"><div className="space-y-4"><div className="flex gap-3 items-center"><CognivoGeometricLogo size={48}/><div><strong>{displayTitle}</strong><p className="text-xs text-stone-500 mt-1">گفتگو درباره مدل انتخاب‌شده</p></div></div><div className="min-h-28 rounded-2xl bg-stone-50 p-4 text-sm leading-8 whitespace-pre-wrap" aria-live="polite">{consultAnswer||(consultBusy?'در حال دریافت پاسخ…':'سلام، درباره ابعاد، کاربرد یا سازگاری این قطعه چه سؤالی دارید؟')}</div><form onSubmit={e=>{e.preventDefault();void sendConsult();}} className="space-y-3"><textarea value={consultQuestion} onChange={e=>setConsultQuestion(e.target.value)} rows={3} maxLength={1200} className="w-full rounded-xl border border-stone-200 p-3 text-sm" placeholder="سؤال فنی خود را بنویسید…"/><button disabled={consultBusy||!consultQuestion.trim()} className="w-full min-h-11 rounded-xl bg-[#C65615] text-white font-bold disabled:opacity-50">ارسال سؤال</button></form></div></Modal>}
-    </main>;
-  }
 
   return (
     <div data-testid="popd-product-detail" className="min-h-[75vh] bg-[#F8FAFC] pt-3 sm:pt-7 pb-[190px] sm:pb-28 lg:pb-10" dir="rtl">
@@ -710,17 +693,19 @@ export const ProductDetailPage: React.FC = () => {
                   {product.name}
                 </div>
                 {/* Mobile inline SKU copy control (saves vertical space) */}
+                {(!nonBelt || displaySkuCode) && (
                 <button
                   type="button"
                   onClick={copyProductCode}
-                  aria-label="کپی کد کالا"
+                  aria-label={nonBelt ? "کپی کد ویترین" : "کپی کد کالا"}
                   className="md:hidden h-8 px-2.5 rounded-lg border border-slate-200 bg-slate-50/90 active:border-[#E06518] text-[11px] font-bold text-slate-700 inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
                 >
                   <Copy className="w-3 h-3 text-slate-400" />
                   <span className="font-mono tabular-nums" dir="ltr">
-                    {copiedCode ? 'کپی شد' : activeSkuCode}
+                    {copiedCode ? 'کپی شد' : displaySkuCode}
                   </span>
                 </button>
+                )}
               </div>
 
               <h1 className="text-lg sm:text-2xl font-black text-slate-900 tracking-tight leading-snug text-balance">
@@ -767,18 +752,21 @@ export const ProductDetailPage: React.FC = () => {
             </div>
 
             {/* Desktop SKU copy button */}
+            {(!nonBelt || displaySkuCode) && (
             <div className="hidden md:flex items-center gap-2 shrink-0">
               <button
                 type="button"
                 onClick={copyProductCode}
+                aria-label={nonBelt ? "کپی کد ویترین" : "کپی کد کالا"}
                 className="h-9 px-3.5 rounded-xl border border-slate-200 bg-slate-50/80 hover:border-[#E06518] hover:bg-white text-xs font-bold text-slate-700 inline-flex items-center gap-2 transition-colors cursor-pointer"
               >
                 <Copy className="w-3.5 h-3.5 text-slate-400" />
                 <span className="font-mono tabular-nums" dir="ltr">
-                  {copiedCode ? 'کپی شد' : activeSkuCode}
+                  {copiedCode ? 'کپی شد' : displaySkuCode}
                 </span>
               </button>
             </div>
+            )}
           </div>
         </header>
 
@@ -796,12 +784,14 @@ export const ProductDetailPage: React.FC = () => {
                     setZoomModal({
                       title: displayTitle,
                       imageUrl: activeImageUrl,
-                      subtitle: selectedVariant?.size
-                        ? `کد ${activeSkuCode} · سایز ${selectedVariant.size}`
-                        : `کد ${activeSkuCode}`,
+                       subtitle: nonBelt
+                         ? (displaySkuCode ? `کد ویترین ${displaySkuCode}` : selectedVariantLabel || displayTitle)
+                         : selectedVariant?.size
+                           ? `کد ${activeSkuCode} · سایز ${selectedVariant.size}`
+                           : `کد ${activeSkuCode}`,
                     })
                   }
-                  aria-label="بزرگ‌نمایی تصویر تسمه"
+                   aria-label="بزرگ‌نمایی تصویر محصول"
                   className="group w-full h-full flex items-center justify-center cursor-zoom-in focus-visible:outline-none"
                 >
                   <ProductImage
@@ -850,11 +840,15 @@ export const ProductDetailPage: React.FC = () => {
                         key={img.id || `${img.url}-${idx}`}
                         type="button"
                         aria-pressed={isCurrent}
-                        aria-label={
-                          img.scope === 'variant' && img.variantCode
-                            ? `انتخاب تصویر کد ${img.variantCode}`
-                            : `نمایش تصویر عمومی خانواده ${product.name}`
-                        }
+                         aria-label={
+                           img.scope === 'variant' && img.variantCode
+                             ? nonBelt
+                               ? (visibleVariants.find(variant => variant.code === img.variantCode)?.vitrinCode
+                                 ? `انتخاب تصویر مدل با کد ویترین ${visibleVariants.find(variant => variant.code === img.variantCode)?.vitrinCode}`
+                                 : 'انتخاب تصویر مدل انتخاب‌شده')
+                               : `انتخاب تصویر کد ${img.variantCode}`
+                             : `نمایش تصویر مرجع خانواده ${product.name}`
+                         }
                         onClick={() => handleSelectImage(idx)}
                         className={`w-14 h-12 sm:w-16 sm:h-14 rounded-xl border bg-white p-1.5 shrink-0 snap-start flex items-center justify-center overflow-hidden transition-all cursor-pointer ${
                           isCurrent
@@ -887,20 +881,20 @@ export const ProductDetailPage: React.FC = () => {
               >
                 <div className="min-w-0">
                   <div className="text-[11px] font-semibold text-slate-600">
-                    تغییر سایز یا کد کالا
+                    {isNonBeltSkuRoute ? 'ابعاد دیگر همین قطعه' : 'تغییر سایز یا کد کالا'}
                   </div>
                   <div className="text-xs font-black text-slate-900 mt-0.5 truncate">
                     سایز فعلی:{' '}
                     <span className="font-mono text-[#E06518]" dir="ltr">
-                      {selectedVariant?.size || activeSkuCode}
+                      {selectedVariant?.size || displaySkuCode || displayTitle}
                     </span>{' '}
                     <span className="font-semibold text-slate-500">
-                      (از {toPersianDigits(visibleVariants.length)} سایز)
+                      (از {toPersianDigits(visibleVariants.length)} بُعد)
                     </span>
                   </div>
                 </div>
                 <span className="shrink-0 h-8 px-2.5 rounded-lg bg-white border border-orange-200 text-[11px] font-bold text-[#E06518] inline-flex items-center gap-1">
-                  <span>لیست سایزها</span>
+                  <span>{isNonBeltSkuRoute ? 'ابعاد دیگر' : 'لیست سایزها'}</span>
                   <ChevronDown className="w-3.5 h-3.5" />
                 </span>
               </button>
@@ -914,9 +908,9 @@ export const ProductDetailPage: React.FC = () => {
               <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2 pb-3.5 border-b border-slate-100">
                 <div className="space-y-1 min-w-0">
                   <div className="text-[11px] font-semibold text-slate-500">
-                    کد انتخاب‌شده:{' '}
+                    {displaySkuCode ? (nonBelt ? 'کد ویترین:' : 'کد انتخاب‌شده:') : 'مدل انتخاب‌شده:'}{' '}
                     <strong data-testid="active-sku-code" className="font-mono text-slate-900 tabular-nums" dir="ltr">
-                      {activeSkuCode}
+                      {displaySkuCode || (nonBelt ? selectedVariantLabel || displayTitle : activeSkuCode)}
                     </strong>
                     {selectedVariant?.size && (
                       <>
@@ -1013,15 +1007,6 @@ export const ProductDetailPage: React.FC = () => {
                   <FileSpreadsheet className="w-4 h-4 text-[#E06518]" />
                   <span>{quoteBusy ? 'در حال ثبت درخواست…' : 'درخواست پیش‌فاکتور بدون ثبت‌نام'}</span>
                 </button>
-                <button
-                  type="button"
-                  data-testid="product-forza-consult"
-                  onClick={handleForzaProductConsult}
-                  className="w-full h-11 sm:h-10 rounded-xl border border-orange-200 bg-orange-50/60 hover:bg-orange-50 hover:border-[#E06518] px-4 text-xs font-bold text-[#9A4A17] flex items-center justify-center gap-2 transition-colors cursor-pointer"
-                >
-                  <Sparkles className="w-4 h-4 text-[#E06518]" />
-                  <span>مشاوره تخصصی این محصول با FORZA</span>
-                </button>
                 {quoteFeedback && <p role={quoteFeedbackError ? 'alert' : 'status'} className={`rounded-xl border p-3 text-[11px] leading-6 ${quoteFeedbackError ? 'border-red-200 bg-red-50 text-red-700' : 'border-emerald-200 bg-emerald-50 text-emerald-800'}`}>{quoteFeedback}</p>}
               </div>
 
@@ -1041,16 +1026,57 @@ export const ProductDetailPage: React.FC = () => {
             </div>
           </div>
 
-          {/* Column 2 (Left in RTL): Clean High-Speed SKU & Size Selector */}
-          <div className="min-w-0">
-            <ProductVariants
-              variants={visibleVariants}
-              selected={activeSkuCode}
-              onSelect={handleSelectVariant}
-              showPrices={showCommercial}
-              familyCode={product.code}
-              galleryImages={galleryImages}
-            />
+          {/* Non-belt dimensions are independent SKU products, not a size selector. */}
+          <div className="min-w-0" id="belt-sku-selector">
+            {isNonBeltSkuRoute ? (
+              <section className="rounded-2xl border border-slate-200/90 bg-white p-4 sm:p-5 space-y-4" data-testid="nonbelt-related-sku-links">
+                <div className="space-y-1">
+                  <h2 className="text-sm font-black text-slate-900">ابعاد دیگر همین قطعه</h2>
+                  <p className="text-[11px] leading-6 text-slate-500">هر بُعد یک محصول و SKU مستقل است. برای مشاهده مشخصات و ثبت سفارش، بُعد موردنظر را جداگانه باز کنید.</p>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {visibleVariants.filter(variant => variant.code !== activeSkuCode).map(variant => {
+                    const exactImage = galleryImages.find(image => image.scope === 'variant' && image.variantCode === variant.code)?.url || variant.images?.[0];
+                    const referenceImage = galleryImages.find(image => image.scope === 'family')?.url;
+                    const cardImage = exactImage || referenceImage;
+                    const basePath = location.pathname.startsWith('/consumer-dashboard/')
+                      ? '/consumer-dashboard/product/'
+                      : location.pathname.startsWith('/account/')
+                        ? '/account/product/'
+                        : '/product/';
+                    return (
+                      <Link
+                        key={variant.code}
+                        to={basePath + encodeURIComponent(variant.code)}
+                        className="group flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-3 hover:border-[#E06518] hover:bg-orange-50/30 transition-colors"
+                      >
+                        <span className="w-[68px] h-[62px] shrink-0 rounded-lg border border-slate-100 bg-slate-50 flex items-center justify-center overflow-hidden">
+                          {cardImage ? <img src={cardImage} alt="" loading="lazy" className="w-full h-full object-contain p-1.5" /> : <PackageCheck className="w-5 h-5 text-slate-300" />}
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <strong className="block text-xs font-black text-slate-800 group-hover:text-[#C85612]">{variant.name || product.name}</strong>
+                          <span className="block mt-1 text-[11px] text-slate-600">ابعاد: <b dir="ltr" className="font-mono">{variant.size || 'ثبت نشده'}</b></span>
+                          {variant.vitrinCode && <span className="block mt-1 text-[10px] text-slate-500">کد ویترین: <b dir="ltr" className="font-mono">{variant.vitrinCode}</b></span>}
+                          {!exactImage && referenceImage && <span className="block mt-1 text-[9px] text-slate-400">تصویر مرجع مشترک خانواده</span>}
+                        </span>
+                        <ChevronLeft className="w-4 h-4 shrink-0 text-slate-400 group-hover:text-[#E06518]" />
+                      </Link>
+                    );
+                  })}
+                  {visibleVariants.length <= 1 && <p className="text-xs text-slate-500">برای این خانواده بُعد دیگری ثبت نشده است.</p>}
+                </div>
+              </section>
+            ) : (
+              <ProductVariants
+                variants={visibleVariants}
+                selected={activeSkuCode}
+                onSelect={handleSelectVariant}
+                showPrices={showCommercial}
+                familyCode={product.code}
+                galleryImages={galleryImages}
+                showAccountingCodes={!nonBelt}
+              />
+            )}
           </div>
         </section>
 
@@ -1094,17 +1120,19 @@ export const ProductDetailPage: React.FC = () => {
                 {selectedVariant && (
                   <div className="space-y-3">
                     <h3 className="text-xs sm:text-sm font-black text-slate-900">
-                      مشخصات کد انتخاب‌شده ({toPersianDigits(selectedVariant.code)})
+                      {nonBelt ? 'مشخصات مدل انتخاب‌شده' : `مشخصات کد انتخاب‌شده (${toPersianDigits(selectedVariant.code)})`}
                     </h3>
                     <div className="overflow-hidden rounded-xl border border-slate-200/90">
                       <table className="w-full text-xs text-right">
                         <tbody className="divide-y divide-slate-100">
+                          {!nonBelt && (
                           <tr className="bg-white">
                             <td className="py-2.5 px-3.5 sm:px-4 font-semibold text-slate-500 w-2/5">کد حسابداری</td>
                             <td className="py-2.5 px-3.5 sm:px-4 font-mono font-bold text-[#E06518]" dir="ltr">
                               {selectedVariant.accountingCode || (selectedVariant.code.startsWith('OWNER-') ? 'ثبت نشده' : selectedVariant.code)}
                             </td>
                           </tr>
+                          )}
                           {selectedVariant.vitrinCode && (
                             <tr className="bg-slate-50/50">
                               <td className="py-2.5 px-3.5 sm:px-4 font-semibold text-slate-500">کد ویترین</td>
@@ -1189,15 +1217,15 @@ export const ProductDetailPage: React.FC = () => {
                   </p>
                 </div>
                 <div className="rounded-xl border border-slate-200/80 bg-slate-50/60 p-4 space-y-1.5">
-                  <strong className="text-slate-900 block">برش و آپارات سفارشی تسمه</strong>
+                  <strong className="text-slate-900 block">{nonBelt ? 'تأمین متناسب با نیاز خط تولید' : 'برش و آپارات سفارشی تسمه'}</strong>
                   <p className="text-slate-600 leading-6">
-                    امکان برش تسمه در عرض دلخواه و اتصال حرارتی یا مکانیکی مطابق نقشه دستگاه وجود دارد.
+                    {nonBelt ? 'برای انتخاب دقیق قطعه، ابعاد، جنس، ساختار و شرایط کاری دستگاه در زمان استعلام بررسی می‌شود.' : 'امکان برش تسمه در عرض دلخواه و اتصال حرارتی یا مکانیکی مطابق نقشه دستگاه وجود دارد.'}
                   </p>
                 </div>
                 <div className="rounded-xl border border-slate-200/80 bg-slate-50/60 p-4 space-y-1.5">
                   <strong className="text-slate-900 block">تطبیق فنی و معادل‌یابی دقیق</strong>
                   <p className="text-slate-600 leading-6">
-                    کلیه کدهای فنی با تطبیق دقیق ابعاد، پروفیل، گام و برند کارخانه تأمین و ارسال می‌گردند.
+                    {nonBelt ? 'کدهای فنی با تطبیق ابعاد، جنس، ساختار و برند موردنیاز کارخانه بررسی و تأمین می‌شوند.' : 'کلیه کدهای فنی با تطبیق دقیق ابعاد، پروفیل، گام و برند کارخانه تأمین و ارسال می‌گردند.'}
                   </p>
                 </div>
               </div>
@@ -1282,14 +1310,16 @@ export const ProductDetailPage: React.FC = () => {
           >
             <div className="flex items-center gap-1.5 text-xs font-black text-slate-900 truncate">
               <span className="font-mono text-[#E06518]" dir="ltr">
-                {selectedVariant?.size || activeSkuCode}
+                {selectedVariant?.size || displaySkuCode || displayTitle}
               </span>
               <span aria-hidden="true" className="text-slate-300">
                 ·
               </span>
+               {displaySkuCode && (
               <span className="font-mono text-[11px] font-bold text-slate-600 tabular-nums" dir="ltr">
-                {activeSkuCode}
+                  {displaySkuCode}
               </span>
+               )}
             </div>
             <div className="text-[11px] font-semibold text-slate-500 truncate mt-0.5 tabular-nums">
               {hasVisiblePrice

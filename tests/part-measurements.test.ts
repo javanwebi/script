@@ -45,6 +45,10 @@ test('the proven ring photo stays searchable but is no longer assigned to the sp
  const photo=buildCatalogImageCorpus(USER_PRODUCTS_RAW).find(p=>p.id==='e(1).png')!;
  assert.ok(photo);assert.equal(photo.bindings.some(b=>b.familyCode==='FAM-32193'),false);
  assert.equal(INDUSTRIAL_PRESET_SAMPLES.some(sample=>sample.imageUrl.includes('e(1).png')),false);
- assert.equal(INDUSTRIAL_PRESET_SAMPLES.length,2);
+ assert.equal(INDUSTRIAL_PRESET_SAMPLES.length,4);
+ for(const imageId of ['e(164).png','e(236).png','e(237).png']){
+  assert.equal(INDUSTRIAL_PRESET_SAMPLES.find(sample=>sample.imageUrl.includes(imageId))?.title,'کفی کامل یاتاقان');
+ }
+ assert.equal(INDUSTRIAL_PRESET_SAMPLES.some(sample=>sample.imageUrl.includes('e(695).png')),false);
  assert.equal(INDUSTRIAL_PRESET_SAMPLES.find(sample=>sample.imageUrl.includes('e(236).png'))?.title,'کفی کامل یاتاقان');
 });

@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import {
   Check,
   ChevronLeft,
@@ -19,6 +19,8 @@ import {
   buildNonBeltGridItems,
   filterNonBeltGridItems,
   getCleanVariantSpecs,
+  getNonBeltFamilyReferenceImages,
+  canShareNonBeltFamilyPhoto,
   type NonBeltGridItem,
 } from '../../utils/nonBeltFamilyDisplay';
 
@@ -42,20 +44,33 @@ export const NonBeltFamilyGrid: React.FC<NonBeltFamilyGridProps> = ({
 }) => {
   const { addToCart, cart } = useCart();
   const [panelMode] = useCatalogPanelMode();
+  const location = useLocation();
+  const productPathPrefix = location.pathname.startsWith('/consumer-dashboard/')
+    ? '/consumer-dashboard/product/'
+    : location.pathname.startsWith('/account/')
+      ? '/account/product/'
+      : '/product/';
   const [searchQuery, setSearchQuery] = useState('');
   const [visibleCount, setVisibleCount] = useState(PAGE_STEP);
   const [recentlyAddedCode, setRecentlyAddedCode] = useState<string | null>(null);
   const [previewItem, setPreviewItem] = useState<NonBeltGridItem | null>(null);
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
 
+  const familyReferenceImages = useMemo(
+    () => getNonBeltFamilyReferenceImages(product),
+    [product.galleryImages, product.images, product.imageScope, product.variants],
+  );
+  const allowSiblingPhotoFallback = canShareNonBeltFamilyPhoto(product);
   const allItems = useMemo(
     () =>
       buildNonBeltGridItems(
         product.variants || [],
         product.name,
         product.prices?.retail || 0,
+        familyReferenceImages,
+        allowSiblingPhotoFallback,
       ),
-    [product.variants, product.name, product.prices?.retail],
+    [product.variants, product.name, product.prices?.retail, familyReferenceImages, allowSiblingPhotoFallback],
   );
   const selectedSkuItem = useMemo(
     () => allItems.find(item => item.variant.code.toLowerCase() === initialHighlightCode.toLowerCase()) || null,
@@ -66,7 +81,7 @@ export const NonBeltFamilyGrid: React.FC<NonBeltFamilyGridProps> = ({
     () => allItems.filter((item) => item.hasRealPhoto).length,
     [allItems],
   );
-  const familyReferenceImage =
+  const familyReferenceImage = familyReferenceImages[0] ||
     allItems.find(item => item.hasRealPhoto && item.uniqueImageUrl)?.uniqueImageUrl || '';
 
   const filteredItems = useMemo(
@@ -101,7 +116,12 @@ export const NonBeltFamilyGrid: React.FC<NonBeltFamilyGridProps> = ({
         wholesale: variant.prices?.wholesale ?? unitPrice,
         dealer: variant.prices?.dealer ?? unitPrice,
       },
-      // Never substitute a family photo when the selected SKU has no verified photo.
+      accountingCode: variant.accountingCode || (variant.code.startsWith('OWNER-') ? undefined : variant.code),
+      vitrinCode: variant.vitrinCode,
+      vitrinCodeAliases: variant.vitrinCodeAliases || [],
+      variantSize: variant.size,
+      technicalSpecs: variant.technicalSpecs || [],
+      // A family reference is allowed when no exact SKU photo exists; the SKU code and size remain independent.
       images: uniqueImageUrl ? [uniqueImageUrl] : [],
       image: uniqueImageUrl || undefined,
     };
@@ -127,7 +147,7 @@ export const NonBeltFamilyGrid: React.FC<NonBeltFamilyGridProps> = ({
             <ChevronLeft className="w-3.5 h-3.5 shrink-0 text-slate-400" />
             <Link to={`/category/${encodeURIComponent(categorySlug)}`} className="hover:text-[#E06518]">{categoryTitle}</Link>
             <ChevronLeft className="w-3.5 h-3.5 shrink-0 text-slate-400" />
-            <Link to={`/product/${encodeURIComponent(product.code)}`} className="hover:text-[#E06518]">{product.name}</Link>
+            <Link to={productPathPrefix + encodeURIComponent(product.code)} className="hover:text-[#E06518]">{product.name}</Link>
             <ChevronLeft className="w-3.5 h-3.5 shrink-0 text-slate-400" />
             <span className="font-bold text-slate-900">{displayTitle}</span>
           </nav>
@@ -135,7 +155,7 @@ export const NonBeltFamilyGrid: React.FC<NonBeltFamilyGridProps> = ({
           <section className="rounded-2xl border border-slate-200 bg-white p-3.5 sm:p-6 shadow-xs">
             <div className="mb-4 flex items-center justify-between gap-3">
               <Link
-                to={`/product/${encodeURIComponent(product.code)}`}
+                to={productPathPrefix + encodeURIComponent(product.code)}
                 className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold text-slate-700 hover:border-[#E06518] hover:text-[#E06518]"
               >
                 <ChevronLeft className="h-4 w-4" />
@@ -159,7 +179,7 @@ export const NonBeltFamilyGrid: React.FC<NonBeltFamilyGridProps> = ({
                   <div className="flex flex-col items-center gap-3 text-center text-slate-400">
                     <Cog className="h-10 w-10" aria-hidden="true" />
                     <span className="text-xs font-semibold">تصویر اختصاصی برای این SKU ثبت نشده است</span>
-                    <span className="font-mono text-xs text-slate-500" dir="ltr">{variant.code}</span>
+                    <span className="text-xs text-slate-500">{variant.size ? `ابعاد ${variant.size}` : 'مشخصات تصویری در حال تکمیل'}</span>
                   </div>
                 )}
               </div>
@@ -169,8 +189,6 @@ export const NonBeltFamilyGrid: React.FC<NonBeltFamilyGridProps> = ({
                   <p className="text-xs font-semibold text-slate-500">{categoryTitle} · {product.name}</p>
                   <h1 className="text-xl font-black leading-8 text-slate-900 sm:text-2xl">{displayTitle}</h1>
                   <div className="flex flex-wrap items-center gap-2 text-xs">
-                    <span className="rounded-lg bg-slate-100 px-3 py-2 text-slate-600">کد حسابداری</span>
-                    <strong className="rounded-lg bg-slate-50 px-3 py-2 font-mono text-slate-900" dir="ltr">{variant.accountingCode || variant.code}</strong>
                     {variant.vitrinCode && (
                       <>
                         <span className="rounded-lg bg-slate-100 px-3 py-2 text-slate-600">کد ویترین</span>
@@ -277,7 +295,7 @@ export const NonBeltFamilyGrid: React.FC<NonBeltFamilyGridProps> = ({
                   <>
                     <span aria-hidden="true">·</span>
                     <span className="tabular-nums text-slate-600">
-                      {toPersianDigits(uniquePhotoCount)} کد با تصویر اختصاصی در اولویت
+                      {toPersianDigits(uniquePhotoCount)} کد با تصویر معتبر
                     </span>
                   </>
                 )}
@@ -392,17 +410,18 @@ export const NonBeltFamilyGrid: React.FC<NonBeltFamilyGridProps> = ({
                           <div className="w-12 h-12 rounded-xl border border-slate-200 bg-white text-slate-400 grid place-items-center">
                             <Cog className="w-5 h-5 stroke-[1.6]" aria-hidden="true" />
                           </div>
-                          <span className="text-[10px] text-slate-400">کد حسابداری</span>
-                          <span
-                            dir="ltr"
-                            className="font-mono tabular-nums text-xs font-semibold text-slate-600"
-                          >
-                            {variant.accountingCode || variant.code}
+                          <span className="text-[11px] font-semibold text-slate-500">
+                            {variant.size ? `ابعاد ${variant.size}` : 'تصویر مرجع در حال تکمیل'}
                           </span>
-                          <span className="text-[11px] text-slate-400">
-                            تصویر اختصاصی در حال تکمیل
+                          <span className="text-[10px] text-slate-400">
+                            برای این مدل تصویر اختصاصی ثبت نشده است
                           </span>
                         </div>
+                      )}
+                      {item.imageScope === 'family' && (
+                        <span className="absolute top-2.5 right-2.5 rounded-lg border border-slate-200 bg-white/95 px-2 py-1 text-[9px] font-bold text-slate-600 shadow-sm">
+                          تصویر مرجع خانواده
+                        </span>
                       )}
                     </button>
 
@@ -418,15 +437,6 @@ export const NonBeltFamilyGrid: React.FC<NonBeltFamilyGridProps> = ({
                         </button>
 
                         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
-                          <span className="truncate">
-                            کد حسابداری:{' '}
-                            <strong
-                              dir="ltr"
-                              className="font-mono tabular-nums font-semibold text-slate-700"
-                            >
-                              {variant.accountingCode || variant.code}
-                            </strong>
-                          </span>
                           {variant.vitrinCode && (
                             <span className="truncate">
                               کد ویترین:{' '}
@@ -457,8 +467,14 @@ export const NonBeltFamilyGrid: React.FC<NonBeltFamilyGridProps> = ({
                         </div>
                       )}
 
-                      {/* Direct Add-to-Cart Button pinned cleanly at bottom */}
-                      <div className="mt-auto pt-1">
+                      <div className="mt-auto space-y-2 pt-1">
+                        <Link
+                          to={productPathPrefix + encodeURIComponent(variant.code)}
+                          className="w-full h-10 rounded-xl border border-orange-200 bg-orange-50 hover:bg-orange-100 px-4 text-xs font-bold text-[#A84C14] flex items-center justify-center gap-2 transition-colors"
+                        >
+                          <span>مشاهده محصول و مشخصات این بُعد</span>
+                          <ChevronLeft className="w-3.5 h-3.5" />
+                        </Link>
                         <button
                           type="button"
                           onClick={() => handleAddSkuToCart(item)}
@@ -527,20 +543,22 @@ export const NonBeltFamilyGrid: React.FC<NonBeltFamilyGridProps> = ({
               ) : (
                 <div className="text-center space-y-2 text-slate-400">
                   <Cog className="w-10 h-10 mx-auto stroke-[1.5]" />
-                  <p className="text-xs font-mono tabular-nums text-slate-600" dir="ltr">
-                    {previewItem.variant.code}
+                  <p className="text-xs text-slate-500">
+                    {previewItem.variant.size ? `ابعاد ${previewItem.variant.size}` : 'تصویر مرجع خانواده'}
                   </p>
                 </div>
               )}
             </div>
 
             <div className="space-y-2 text-xs text-slate-600">
-              <div className="flex items-center justify-between py-2 border-b border-slate-100">
-                <span className="text-slate-500">کد فنی کالا</span>
-                <strong className="font-mono tabular-nums text-slate-900" dir="ltr">
-                  {previewItem.variant.code}
-                </strong>
-              </div>
+              {previewItem.variant.vitrinCode && (
+                <div className="flex items-center justify-between py-2 border-b border-slate-100">
+                  <span className="text-slate-500">کد ویترین</span>
+                  <strong className="font-mono tabular-nums text-slate-900" dir="ltr">
+                    {previewItem.variant.vitrinCode}
+                  </strong>
+                </div>
+              )}
               <div className="flex items-center justify-between py-2 border-b border-slate-100">
                 <span className="text-slate-500">خانواده قطعه</span>
                 <strong className="text-slate-900">{product.name}</strong>

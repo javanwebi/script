@@ -61,16 +61,19 @@ export class LocalVisionDetectionCache {
   }
 }
 
-/** A selected proposal must not retrieve another object from a cached full-frame
- * query. Reuse only the exact vector; discard OCR collected outside that crop.
- * A proposal absent from the cache is encoded again by the caller.
+/** A selected proposal reuses every cached orientation of that exact crop,
+ * never vectors from another proposal. Full-frame selection remains the original
+ * full image only and keeps its OCR evidence.
  */
 export function selectCachedLocalQuery(query:QueryEvidence,region?:ImageRegion,fullImage=false):QueryEvidence|undefined{
  if(!region && !fullImage)return query;
- const index=fullImage?0:(query.viewRegions || []).findIndex(box=>box!==null &&
+ const matches=fullImage?[0]:(query.viewRegions || []).flatMap((box,index)=>
+  box!==null &&
   Math.abs(box.x-region!.x)<0.002 && Math.abs(box.y-region!.y)<0.002 &&
-  Math.abs(box.width-region!.width)<0.002 && Math.abs(box.height-region!.height)<0.002);
- if(index<0 || !query.vectors[index])return undefined;
- return {...query,vectors:[query.vectors[index]],region:null,viewRegions:[null],
-  markings:fullImage?query.markings:[],ocrAvailable:fullImage && query.ocrAvailable};
+  Math.abs(box.width-region!.width)<0.002 && Math.abs(box.height-region!.height)<0.002
+   ?[index]:[]);
+ if(!matches.length || matches.some(index=>!query.vectors[index]))return undefined;
+ return {...query,vectors:matches.map(index=>query.vectors[index]),region:null,
+  viewRegions:matches.map(()=>null),markings:fullImage?query.markings:[],
+  ocrAvailable:fullImage && query.ocrAvailable};
 }

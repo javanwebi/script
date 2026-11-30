@@ -9,6 +9,7 @@ interface ProductVariantsProps {
   selected: string;
   onSelect: (code: string) => void;
   showPrices?: boolean;
+  showAccountingCodes?: boolean;
   familyCode?: string;
   galleryImages?: ProductGalleryImage[];
 }
@@ -21,6 +22,7 @@ export const ProductVariants: React.FC<ProductVariantsProps> = ({
   selected,
   onSelect,
   showPrices = true,
+  showAccountingCodes = true,
 }) => {
   const [query, setQuery] = useState('');
   const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() =>
@@ -143,7 +145,9 @@ export const ProductVariants: React.FC<ProductVariantsProps> = ({
             <button
               key={v.code}
               type="button"
-              aria-label={`انتخاب کد کالا ${v.code} — ${v.name} ${v.size || v.accountingCode || v.code}`}
+              aria-label={showAccountingCodes
+                ? `انتخاب کد کالا ${v.code} — ${v.name} ${v.size || v.accountingCode || v.code}`
+                : `انتخاب مدل ${v.name} ${v.size || ''} ${v.vitrinCode || ''}`}
               aria-pressed={isSelected}
               onClick={() => onSelect(v.code)}
               className={`w-full min-h-[68px] px-4 py-3.5 text-right flex items-center justify-between gap-3 transition-colors active:bg-orange-50/90 cursor-pointer ${
@@ -160,17 +164,18 @@ export const ProductVariants: React.FC<ProductVariantsProps> = ({
                   >
                     {sizeLabel}
                   </span>
-                  <span aria-hidden="true" className="text-slate-300">
-                    ·
-                  </span>
-                  <span
-                    dir="ltr"
-                    className="font-mono tabular-nums font-semibold text-slate-500"
-                  >
-                    کد حسابداری {v.accountingCode || (v.code.startsWith('OWNER-') ? 'ثبت نشده' : v.code)}
-                  </span>
+                  {(showAccountingCodes || v.vitrinCode) && (
+                    <>
+                      <span aria-hidden="true" className="text-slate-300">·</span>
+                      <span dir="ltr" className="font-mono tabular-nums font-semibold text-slate-500">
+                        {showAccountingCodes
+                          ? `کد حسابداری ${v.accountingCode || (v.code.startsWith('OWNER-') ? 'ثبت نشده' : v.code)}`
+                          : `کد ویترین ${v.vitrinCode}`}
+                      </span>
+                    </>
+                  )}
                 </div>
-                {v.vitrinCode && (
+                {showAccountingCodes && v.vitrinCode && (
                   <div className="text-[10px] font-mono text-[#C65A16]" dir="ltr">
                     ویترین: {v.vitrinCode}
                   </div>
@@ -231,9 +236,9 @@ export const ProductVariants: React.FC<ProductVariantsProps> = ({
         <table className="w-full text-xs text-right border-collapse">
           <thead className="sticky top-0 z-10 bg-slate-50/95 backdrop-blur-xs border-b border-slate-200/90 text-[11px] text-slate-500">
             <tr>
-              <th className="py-2.5 px-4 font-bold whitespace-nowrap">کد حسابداری / ویترین</th>
+              <th className="py-2.5 px-4 font-bold whitespace-nowrap">{showAccountingCodes ? 'کد حسابداری / ویترین' : 'کد ویترین'}</th>
               <th className="py-2.5 px-3 font-bold whitespace-nowrap">سایز / پروفیل</th>
-              <th className="py-2.5 px-3 font-bold">شرح دقیق تسمه</th>
+              <th className="py-2.5 px-3 font-bold">شرح دقیق کالا</th>
               <th className="py-2.5 px-4 font-bold text-left whitespace-nowrap">انتخاب</th>
             </tr>
           </thead>
@@ -254,17 +259,25 @@ export const ProductVariants: React.FC<ProductVariantsProps> = ({
                   }`}
                 >
                   <td className="py-3 px-4 whitespace-nowrap">
-                    <span
-                      dir="ltr"
-                      className={`inline-block font-mono tabular-nums font-bold ${
-                        isSelected ? 'text-[#E06518]' : 'text-slate-700'
-                      }`}
-                    >
-                      {v.accountingCode || (v.code.startsWith('OWNER-') ? 'ثبت نشده' : v.code)}
-                    </span>
-                    {v.vitrinCode && (
-                      <span className="block mt-1 text-[10px] font-mono text-[#C65A16]" dir="ltr">
-                        ویترین: {v.vitrinCode}
+                    {showAccountingCodes ? (
+                      <>
+                        <span
+                          dir="ltr"
+                          className={`inline-block font-mono tabular-nums font-bold ${
+                            isSelected ? 'text-[#E06518]' : 'text-slate-700'
+                          }`}
+                        >
+                          {v.accountingCode || (v.code.startsWith('OWNER-') ? 'ثبت نشده' : v.code)}
+                        </span>
+                        {v.vitrinCode && (
+                          <span className="block mt-1 text-[10px] font-mono text-[#C65A16]" dir="ltr">
+                            ویترین: {v.vitrinCode}
+                          </span>
+                        )}
+                      </>
+                    ) : (
+                      <span dir="ltr" className="inline-block font-mono tabular-nums font-bold text-slate-700">
+                        {v.vitrinCode || '—'}
                       </span>
                     )}
                   </td>
@@ -289,7 +302,9 @@ export const ProductVariants: React.FC<ProductVariantsProps> = ({
                   <td className="py-3 px-4 text-left whitespace-nowrap">
                     <button
                       type="button"
-                      aria-label={`انتخاب کد کالا ${v.code} — ${v.name} ${v.size || v.accountingCode || v.code}`}
+                      aria-label={showAccountingCodes
+                ? `انتخاب کد کالا ${v.code} — ${v.name} ${v.size || v.accountingCode || v.code}`
+                : `انتخاب مدل ${v.name} ${v.size || ''} ${v.vitrinCode || ''}`}
                       aria-pressed={isSelected}
                       onClick={(e) => {
                         e.stopPropagation();

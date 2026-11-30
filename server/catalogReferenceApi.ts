@@ -59,6 +59,7 @@ type ReferenceDirectSku = {
   technicalSpecs: unknown[];
   priceSnapshot: Record<string, unknown>;
   sourceFamilyCode: string | null;
+  vitrinCode: string | null;
   active: boolean;
 };
 type NavigationGroup = {
@@ -609,6 +610,9 @@ async function loadSnapshot(): Promise<Snapshot> {
         priceSnapshot: {},
         sourceFamilyCode: row.sourceFamilyCode || row.source_family_code
           ? String(row.sourceFamilyCode || row.source_family_code)
+          : null,
+        vitrinCode: row.vitrinCode || row.vitrin_code
+          ? String(row.vitrinCode || row.vitrin_code)
           : null,
         active: true,
       };

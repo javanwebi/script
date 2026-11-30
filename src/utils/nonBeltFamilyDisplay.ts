@@ -3,6 +3,7 @@ import type { Product, ProductVariant } from '../types';
 export interface NonBeltGridItem {
   variant: ProductVariant;
   uniqueImageUrl: string | null;
+  imageScope: 'variant' | 'family' | 'none';
   hasRealPhoto: boolean;
   displayTitle: string;
   specSummary: string | null;
@@ -45,6 +46,54 @@ export function isUniqueRealPartPhoto(url?: string | null): boolean {
 
 const NOISE_SPEC_VALUE_RE =
   /NOT_APPLICABLE|UNKNOWN|UNSPECIFIED|N\/A|NONE|NULL|ثبت نشده|نامشخص|STANDARD_INDUSTRIAL/i;
+const DIMENSION_SPEC_KEY =
+  /سایز|ابعاد|طول|عرض|ارتفاع|عمق|قطر|ضخامت|گام|pitch|size|dimension|length|width|height|depth|diameter|thickness|code|کد|مدل|model/i;
+
+function normalizeEngineeringIdentity(value: string): string {
+  return String(value || '').toLowerCase()
+    .replace(/ي/g, 'ی').replace(/ك/g, 'ک')
+    .replace(/\d+\s*(?:x|×|\*|by)\s*\d+(?:\s*(?:x|×|\*|by)\s*\d+)?/gi, ' ')
+    .replace(/\d+(?:[.,/]\d+)?/g, ' ')
+    .replace(/میلی\s*متر|میلیمتر|mm\b/gi, ' ')
+    .replace(/[^\p{L}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
+}
+
+/** Only share a verified sibling photo when the non-belt SKUs are the same
+ * engineering item and differ by dimensions, not material or construction.
+ */
+export function canShareNonBeltFamilyPhoto(product: Partial<Product> | null | undefined): boolean {
+  if (!isNonBeltFamilyProduct(product)) return false;
+  const variants = (product?.variants || []).filter(variant => variant && variant.active !== false);
+  if (variants.length < 2) return false;
+  const names = new Set(variants
+    .map(variant => normalizeEngineeringIdentity(
+      variant.name && variant.name !== variant.code ? variant.name : String(product?.name || ''),
+    ))
+    .filter(Boolean));
+  if (names.size !== 1) return false;
+  const signatures = variants.map(variant => (variant.technicalSpecs || [])
+    .filter(spec => spec?.key && !DIMENSION_SPEC_KEY.test(String(spec.key)))
+    .map(spec => normalizeEngineeringIdentity(String(spec.key) + ' ' + String(spec.value || '')))
+    .filter(Boolean).sort().join('|'));
+  return new Set(signatures).size === 1;
+}
+
+export function getNonBeltFamilyReferenceImages(product: Partial<Product> | null | undefined): string[] {
+  const verifiedGallery = (product?.galleryImages || [])
+    .filter(image => image.scope === 'family' && image.identityVerified === true && isUniqueRealPartPhoto(image.url))
+    .map(image => String(image.url));
+  if (verifiedGallery.length) return [...new Set(verifiedGallery)];
+  if (product?.imageScope === 'family-example') {
+    const familyImages = (product.images || []).filter(isUniqueRealPartPhoto);
+    if (familyImages.length) return [...new Set(familyImages)];
+  }
+  if (!canShareNonBeltFamilyPhoto(product)) return [];
+  const siblingImages = (product?.variants || [])
+    .filter(variant => variant.active !== false)
+    .flatMap(variant => variant.images || [])
+    .filter(isUniqueRealPartPhoto);
+  return [...new Set(siblingImages)];
+}
 
 export function getCleanVariantSpecs(
   variant: ProductVariant,
@@ -62,37 +111,38 @@ export function getCleanVariantSpecs(
 }
 
 /**
- * Builds the ordered, zero-duplicate list of SKU cards for a non-belt family:
- * 1. SKUs with a verified unique real photo appear FIRST.
- * 2. Guarantees zero duplicate photo URLs across cards in the rendered grid.
+ * Builds one separate card for every active non-belt SKU. Verified sibling
+ * photos may repeat across cards when the engineering identity is the same.
  */
 export function buildNonBeltGridItems(
   variants: ProductVariant[],
   familyName: string,
   fallbackPrice = 0,
+  familyReferenceImages: string[] = [],
+  allowSiblingPhotoFallback = false,
 ): NonBeltGridItem[] {
   const active = (variants || []).filter((v) => v && v.active !== false);
-  const usedPhotoUrls = new Set<string>();
+  const safeFamilyImages = [...new Set((familyReferenceImages || []).filter(isUniqueRealPartPhoto))];
+  const safeSiblingImage = allowSiblingPhotoFallback
+    ? active.flatMap(variant => variant.images || []).find(isUniqueRealPartPhoto)
+    : undefined;
 
   const mapped = active.map((variant, originalIndex) => {
     const rawCandidate = (variant.images || []).find((u) => Boolean(u && String(u).trim())) || '';
-    const trimmed = rawCandidate.trim();
-    const isReal = Boolean(trimmed && isUniqueRealPartPhoto(trimmed));
-    let uniqueImageUrl: string | null = null;
-
-    if (trimmed && !usedPhotoUrls.has(trimmed)) {
-      // Only attach real part photos (never duplicate the same photo across two SKUs)
-      if (isReal || trimmed.startsWith('/storage/products/')) {
-        usedPhotoUrls.add(trimmed);
-        uniqueImageUrl = trimmed;
-      }
-    }
+    const exactImage = rawCandidate.trim() && isUniqueRealPartPhoto(rawCandidate.trim())
+      ? rawCandidate.trim()
+      : '';
+    const sharedImage = safeFamilyImages[0] || safeSiblingImage || '';
+    const uniqueImageUrl = exactImage || sharedImage || null;
+    const imageScope: NonBeltGridItem['imageScope'] = exactImage
+      ? 'variant'
+      : sharedImage ? 'family' : 'none';
 
     const rawTitle = String(variant.name || '').trim();
     const displayTitle =
       rawTitle && rawTitle !== variant.code
         ? rawTitle
-        : `${familyName} — ${variant.code}`;
+        : `${familyName} — ${variant.size || variant.code}`;
 
     const dimSpecs = getCleanVariantSpecs(variant)
       .slice(0, 2)
@@ -114,6 +164,7 @@ export function buildNonBeltGridItems(
       item: {
         variant,
         uniqueImageUrl,
+        imageScope,
         hasRealPhoto: Boolean(uniqueImageUrl),
         displayTitle,
         specSummary,
@@ -122,10 +173,11 @@ export function buildNonBeltGridItems(
     };
   });
 
-  // Sort: unique real photo first, preserving relative order inside each group
+  // Keep exact-photo SKUs first; shared family photos remain visible on every
+  // dimension card instead of being removed as duplicates.
   mapped.sort((a, b) => {
-    if (a.item.hasRealPhoto !== b.item.hasRealPhoto) {
-      return a.item.hasRealPhoto ? -1 : 1;
+    if (a.item.imageScope !== b.item.imageScope) {
+      return a.item.imageScope === 'variant' ? -1 : b.item.imageScope === 'variant' ? 1 : 0;
     }
     return a.originalIndex - b.originalIndex;
   });

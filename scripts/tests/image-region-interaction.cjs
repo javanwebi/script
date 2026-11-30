@@ -39,7 +39,7 @@ const {chromium}=require('playwright');
     if(pathname==='/api/ai/detect-regions'){
      const request=route.request().postDataJSON();detections.push(request);
      body=detectionMode==='matched'
-      ? {success:true,detectionId:'test-detection-id',autoDetected:true,queryRegion:{x:0.37,y:0.27,width:0.26,height:0.46},queryRegions:[{x:0.37,y:0.27,width:0.26,height:0.46},{x:0.67,y:0.28,width:0.2,height:0.44}],model:'dinov2-test',pipeline:'local-lens-v2',elapsedMs:120}
+      ? {success:true,detectionId:'test-detection-id',autoDetected:true,queryRegion:{x:0.37,y:0.27,width:0.26,height:0.46},queryRegionScore:0.94,queryRegions:[{x:0.37,y:0.27,width:0.26,height:0.46},{x:0.67,y:0.28,width:0.2,height:0.44}],model:'dinov2-test',pipeline:'local-lens-v2',elapsedMs:120}
       : {success:true,detectionId:'test-no-confident-crop',autoDetected:false,queryRegion:null,queryRegions:[{x:0.37,y:0.27,width:0.26,height:0.46},{x:0.67,y:0.28,width:0.2,height:0.44}],model:'dinov2-test',pipeline:'local-lens-v2',elapsedMs:120};
     }
     if(pathname==='/api/ai/analyze-part'){
@@ -241,7 +241,9 @@ const {chromium}=require('playwright');
     const sheet=document.querySelector('.kiki-image-workspace__catalog');
     return sheet && sheet.getBoundingClientRect().height <= window.innerHeight * .16;
   },null,{timeout:5000});
-  assert.equal(detections.length,2);
+  assert.equal(detections.length,3,'the no-confidence path must send client proposals back through server validation');
+  assert.equal(detections[2].detectionId,'test-no-confident-crop');
+  assert.equal(detections[2].candidateRegions.length,2,'only server-validated segmentation proposals may be shown as crop choices');
   assert.equal(queries.length,4);
   assert.equal(queries[3].fullImage,true,'no confident crop must initially trigger full-image search');
   assert.equal(queries[3].region,undefined,'an unverified proposal must never be promoted to the initial crop');

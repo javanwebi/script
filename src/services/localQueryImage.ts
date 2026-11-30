@@ -14,3 +14,11 @@ export async function prepareLocalQuery(image:Buffer,region?:ImageRegion){
  }
  return pipeline.resize(512,512,{fit:'inside',withoutEnlargement:true}).flatten({background:'#fff'}).jpeg({quality:92}).toBuffer();
 }
+
+/** Create 0/90/180/270-degree views from the same exact crop. */
+export async function prepareLocalQueryOrientations(image:Buffer,region:ImageRegion):Promise<Buffer[]>{
+ const cropped=await prepareLocalQuery(image,region);
+ return Promise.all([0,90,180,270].map(angle=>
+  angle===0 ? Promise.resolve(cropped) : sharp(cropped).rotate(angle).jpeg({quality:92}).toBuffer()
+ ));
+}

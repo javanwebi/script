@@ -38,7 +38,11 @@ test("swipe up enters the same AI chat route without any visible workspace butto
   assert.match(code, /onTouchEnd=\{onTouchEnd\}/);
   assert.match(code, /dragOffsetRef\.current > 58/);
   assert.match(code, /if \(shouldEnter\) openWorkspace\(\)/);
-  assert.doesNotMatch(code, /sp-forza-contact__workspace-button|onClick=\{openWorkspace\}/);
+  const contactSheetStart = code.indexOf('className="sp-forza-contact__sheet');
+  const contactSheetEnd = code.indexOf("document.body", contactSheetStart);
+  assert.ok(contactSheetStart >= 0 && contactSheetEnd > contactSheetStart);
+  const contactSheet = code.slice(contactSheetStart, contactSheetEnd);
+  assert.doesNotMatch(contactSheet, /sp-forza-contact__workspace-button|onClick=\{openWorkspace\}/);
   assert.match(code, /role="link"/);
   assert.match(code, /onKeyDown=\{event =>/);
   assert.match(code, /data-testid="forza-swipe-instruction"/);

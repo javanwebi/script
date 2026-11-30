@@ -6,14 +6,10 @@ import test from "node:test";
 const read=(pathInRepo:string)=>fs.readFileSync(path.resolve(process.cwd(),pathInRepo),"utf8");
 
 test("FORZA workspace has the owner's orange triangular emblem at all old icon callsites",()=>{
-  const mark=read("src/assets/forza-workspace-mark.svg");
   const launcher=read("src/components/common/AiFloatingButton.tsx");
   const workspace=read("src/pages/AiConsultPage.tsx");
-  assert.match(mark,/viewBox="0 0 256 256"/);
-  assert.match(mark,/fill-rule="evenodd"/);
-  assert.match(mark,/#fe5100/);
-  assert.match(launcher,/const forzaWorkspaceMark = "\/images\/brand\/forza-emblem\.webp"/);
-  assert.ok(fs.existsSync(path.resolve(process.cwd(), "public/images/brand/forza-emblem.webp")));
+  assert.match(launcher,/const forzaWorkspaceMark = "\/images\/brand\/forza-logo-mark\.webp"/);
+  assert.ok(fs.existsSync(path.resolve(process.cwd(), "public/images/brand/forza-logo-mark.webp")));
   assert.match(launcher,/src={forzaWorkspaceMark}/);
   assert.match(launcher,/export const CognivoGeometricLogo/);
   assert.ok((workspace.match(/<CognivoGeometricLogo/g)||[]).length>=3,

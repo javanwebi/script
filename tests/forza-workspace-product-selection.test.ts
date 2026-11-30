@@ -40,10 +40,10 @@ test('workshop has one persistent search, picture-backed suggestions and exact S
 });
 
 test('product consultation transfers current selected SKU and preserves price security', () => {
-  const detail = read('src/pages/ProductDetailPage.tsx');
+  const detail = read('src/pages/PopdProductDetailPage.tsx');
   const server = read('server.ts');
-  assert.match(detail, /productCode: selectedVariant\?\.code \|\| product\.code/);
-  assert.match(detail, /productName: product\.name/);
+  assert.match(detail, /productCode: selected\?\.code \|\| product\.code/);
+  assert.match(detail, /productName: selected\?\.name \|\| product\.name/);
   assert.match(server, /identity\.user\.canViewPrices\s*!==\s*true/);
   assert.match(server, /app_private\.current_variant_price\(v\.code\)/);
   assert.match(read('src/utils/catalogPrivacy.ts'), /commercialKeys/);

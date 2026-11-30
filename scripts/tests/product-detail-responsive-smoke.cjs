@@ -186,7 +186,7 @@ const viewports = [
       assert.equal(new URL(page.url()).searchParams.get('source'), 'responsive-smoke', 'SKU selection should preserve existing query parameters');
       assert.equal((await page.locator('[data-testid="active-sku-code"]').innerText()).trim(), 'TEST-BRG-002', 'the active SKU label should update without leaving the family page');
 
-      const familyThumbnail = page.getByRole('button', { name: /نمایش تصویر عمومی خانواده/ }).first();
+      const familyThumbnail = page.getByRole('button', { name: /نمایش تصویر مرجع خانواده/ }).first();
       await familyThumbnail.click();
       await page.waitForFunction(() => document.querySelector('[data-testid="product-detail-image"] img')?.src.includes('11111111-1111-4111-8111-111111111111.webp'));
       assert.equal(await familyThumbnail.getAttribute('aria-pressed'), 'true', 'family reference thumbnail should become active');

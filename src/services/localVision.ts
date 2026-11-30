@@ -33,8 +33,9 @@ function validVectors(data:any,count?:number,env=process.env){
   data.vectors.some((v:unknown)=>!Array.isArray(v)||v.length!==profile.dimensions||v.some(n=>typeof n!=='number'||!Number.isFinite(n))))throw new Error('Local vision model/vector mismatch');
  return data.vectors as number[][];
 }
-export async function embedLocalImages(buffers:Buffer[],env=process.env):Promise<number[][]>{
- return validVectors(await localRequest('/embed',{images:buffers.map(b=>b.toString('base64'))},env),buffers.length,env);
+export async function embedLocalImages(buffers:Buffer[],env=process.env,timeoutMs=4500):Promise<number[][]>{
+ if(!buffers.length || buffers.length>12)throw new Error('Invalid local image batch');
+ return validVectors(await localRequest('/embed',{images:buffers.map(b=>b.toString('base64'))},env,timeoutMs),buffers.length,env);
 }
 export const LOCAL_VISION_PIPELINE='local-lens-v2';
 type Region={x:number;y:number;width:number;height:number};
@@ -115,9 +116,11 @@ export function localVisionResult(hits:LocalVisualHit[],products:Product[],cover
   familyNames:[...new Set(row.bindings.flatMap(b=>families.has(b.familyCode)?[families.get(b.familyCode)!.name]:[]))],
   bindings:row.bindings.filter(b=>{const p=families.get(b.familyCode);return !!p && (!b.code || p.variants?.some(v=>v.code===b.code && v.active!==false));})
  }));
+ const modelSuggestions=localModelSuggestions(hits,products,query?.markings || [],minSimilarity);
  const seen=new Set<string>();
  // A catalogue photograph can identify a SKU only when it has exactly one
- // active SKU binding across the image. Shared photos remain family-level.
+ // active SKU binding across the image. Shared family photos remain separate
+ // SKU suggestions in modelSuggestions, never exact-photo candidates here.
  const similarCandidates:NonNullable<AiPartAnalysisResult['similarCandidates']>=photoMatches.flatMap(photo=>{
   const owners=new Set(photo.bindings.flatMap(binding=>binding.code?[binding.familyCode+':'+binding.code]:[]));
   const boundFamilies=new Set(photo.bindings.map(binding=>binding.familyCode));
@@ -152,11 +155,10 @@ export function localVisionResult(hits:LocalVisualHit[],products:Product[],cover
  const familyBest=new Map<string,number>();
  for(const hit of eligible)for(const binding of hit.row.bindings)familyBest.set(binding.familyCode,Math.max(familyBest.get(binding.familyCode) || -1,hit.score));
  const scores=[...familyBest.values()].sort((a,b)=>b-a);const ambiguous=scores.length>1 && scores[0]-scores[1]<0.025;
- const scopeNote='در نسخه فعلی فقط ۱۷ تصویر تأییدشده مالک فعال‌اند؛ سایر تصاویر تا تکمیل اطلاعات مهندسی در شناسایی بسته هستند.';
+ const scopeNote='در نسخه فعلی ۱۹ تصویر مرجع تأییدشده مالک فعال‌اند؛ سایر تصاویر تا تکمیل اطلاعات مهندسی در شناسایی بسته هستند.';
   const description=photoMatches.length
    ? 'تصاویر نزدیک به عکس شما در مجموعه تأییدشده پیدا شد. برای انتخاب دقیق، مشخصات و کد قطعه را بررسی کنید.'
    : 'در تصاویر تأییدشده فعلی شباهت کافی پیدا نشد؛ این نتیجه به معنی نبود قطعه در کل کاتالوگ نیست. لطفاً عکس واضح‌تر و در صورت امکان کد قطعه را ارسال کنید.';
- const modelSuggestions=localModelSuggestions(hits,products,query?.markings || [],minSimilarity);
  const acceptedKeys=new Set(modelSuggestions.map(item=>item.code || 'family:'+item.familyCode));
  const alternatives=includeNearest ? nearestLocalSuggestions(hits,products).filter(item=>!acceptedKeys.has(item.code || 'family:'+item.familyCode)).slice(0,8) : [];
  const nearest=alternatives.length ? alternatives : undefined;

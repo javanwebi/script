@@ -921,7 +921,7 @@ if [[ -f "$APP/.local-vision-enabled" ]]; then
   const fail=message=>{console.error("LOCAL_VISION_PERSISTENCE_GATE_FAILED "+message);process.exit(1)};
   for(const key of ["model","pipeline"])
     if(live[key]!==next[key])fail("LIVE_CANARY_MISMATCH_"+key);
-  if(next.total!==17)fail("CANARY_APPROVED_VISION_IMAGE_COUNT_MISMATCH");
+  if(next.total!==19)fail("CANARY_APPROVED_VISION_IMAGE_COUNT_MISMATCH");
   if(next.persistence!=="postgres" || !next.ready ||
      next.indexed!==next.total || next.missing!==0 || next.signatureChanged!==0)
     fail("CANARY_INDEX_NOT_READY");

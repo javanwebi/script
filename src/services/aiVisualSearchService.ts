@@ -3,6 +3,8 @@ import { Product } from '../types';
 import { getProductByCode } from '../data/mockGenerator';
 import { getProductImageUrl } from '../assets/imagesproducts';
 import { apiUrl, assertBackendConfigured } from '../config/apiConfig';
+import { validImageRegion } from '../utils/imageRegion';
+import type { ImageRegion } from '../utils/imageRegion';
 
 // مرحله تحلیل:
 // quick   = شناسایی فوری فقط از روی تصویر (مرحله اول)
@@ -85,6 +87,7 @@ export interface ImageRegionDetectionResult {
   pipeline: string;
   model: string;
   elapsedMs: number;
+  queryRegionScore?: number;
 }
 export interface CatalogPhotoMatch {imageId:string;image:string;label:string;score:number;reason:string;relation?:'very_similar'|'related';familyNames?:string[];bindings:{familyCode:string;code?:string;verified:boolean}[];}
 export interface CatalogModelSuggestion {
@@ -194,14 +197,23 @@ export const aiVisualSearchService = {
     return { imageUrl, fileName: '' };
   },
 
-  async detectImageRegions(imageData: string): Promise<ImageRegionDetectionResult> {
+  async detectImageRegions(imageData: string, candidateRegions: ImageRegion[] = [], existingDetectionId?: string): Promise<ImageRegionDetectionResult> {
     assertBackendConfigured();
     const isDataUrl = /^data:image\/(?:jpeg|png|webp);base64,/i.test(imageData || "");
     if (!imageData || typeof imageData !== "string" || (isDataUrl ? imageData.length > 15 * 1024 * 1024 : imageData.length > 2048)) {
       throw new Error("تصویر برای تشخیص ناحیه معتبر نیست یا حجم آن بیش از حد مجاز است.");
     }
     const mimeType = imageData.match(/^data:([^;]+);base64,/i)?.[1] || "image/jpeg";
-    const body = isDataUrl ? { imageBase64: imageData, mimeType } : { imageUrl: imageData };
+    const safeCandidateRegions = Array.isArray(candidateRegions)
+      ? candidateRegions.filter(validImageRegion).slice(0, 2)
+      : [];
+    const candidatePayload = {
+      ...(safeCandidateRegions.length ? { candidateRegions: safeCandidateRegions } : {}),
+      ...(existingDetectionId ? { detectionId: existingDetectionId } : {}),
+    };
+    const body = isDataUrl
+      ? { imageBase64: imageData, mimeType, ...candidatePayload }
+      : { imageUrl: imageData, ...candidatePayload };
     let response: Response | undefined;
     let data: any = null;
     for (let attempt = 0; attempt < 2; attempt++) {
@@ -219,7 +231,8 @@ export const aiVisualSearchService = {
     const validRegion = (region: any) => region && [region.x, region.y, region.width, region.height].every((n: unknown) => typeof n === "number" && Number.isFinite(n)) && region.x >= 0 && region.y >= 0 && region.width >= 0.03 && region.height >= 0.03 && region.x + region.width <= 1.000001 && region.y + region.height <= 1.000001;
     const queryRegions = Array.isArray(data.queryRegions) ? data.queryRegions.filter(validRegion).slice(0, 4) : [];
     const queryRegion = validRegion(data.queryRegion) ? data.queryRegion : undefined;
-    return { success: true, detectionId: data.detectionId, queryRegion, queryRegions, autoDetected: Boolean(queryRegion), pipeline: String(data.pipeline || ""), model: String(data.model || ""), elapsedMs: Number.isFinite(data.elapsedMs) ? data.elapsedMs : 0 };
+    const queryRegionScore = Number.isFinite(data.queryRegionScore) ? Math.max(0, Math.min(1, Number(data.queryRegionScore))) : undefined;
+    return { success: true, detectionId: data.detectionId, queryRegion, queryRegions, queryRegionScore, autoDetected: Boolean(queryRegion), pipeline: String(data.pipeline || ""), model: String(data.model || ""), elapsedMs: Number.isFinite(data.elapsedMs) ? data.elapsedMs : 0 };
   },
 
   async analyzePartWithAi(request: AiPartAnalysisRequest, onProgress?: (progress: ImageScanProgress) => void): Promise<AiPartAnalysisResult> {
