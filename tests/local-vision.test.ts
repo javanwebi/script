@@ -104,6 +104,34 @@ test('OCR only corroborates the same visually matched SKU and cannot create a fa
  const familyOnly=localVisionResult([hit([{familyCode:'family',verified:false}],0.9)],p,coverage,'/customer',0.65,q);
  assert.deepEqual(familyOnly.similarCandidates,[]);
 });
+test('query timeout falls back to a full-frame SKU embedding instead of failing recognition',async()=>{
+ let queryRequests=0,embedRequests=0;
+ const server=http.createServer(async(req,res)=>{
+  let raw='';for await(const chunk of req)raw+=chunk;
+  res.setHeader('content-type','application/json');
+  if(req.url==='/query'){
+   queryRequests++;res.statusCode=503;res.end(JSON.stringify({error:'query temporarily unavailable'}));return;
+  }
+  assert.equal(req.url,'/embed');embedRequests++;
+  assert.deepEqual(JSON.parse(raw).images,['cGhvdG8=']);
+  res.end(JSON.stringify({model:LOCAL_VISION_MODEL,vectors:[Array(384).fill(0.1)]}));
+ });
+ await new Promise<void>(resolve=>server.listen(0,'127.0.0.1',resolve));
+ try{
+  const env={LOCAL_VISION_URL:`http://127.0.0.1:${(server.address() as any).port}`,LOCAL_VISION_TOKEN:'private-local-token'};
+  const {describeLocalQuery}=await import('../src/services/localVision');
+  const query=await describeLocalQuery(Buffer.from('photo'),env);
+  assert.equal(query.model,LOCAL_VISION_MODEL);
+  assert.equal(query.vectors.length,1);
+  assert.equal(query.vectors[0].length,384);
+  assert.deepEqual(query.viewRegions,[null]);
+  assert.deepEqual(query.markings,[]);
+  assert.equal(query.ocrAvailable,false);
+  assert.equal(queryRequests,1);
+  assert.equal(embedRequests,1);
+ }finally{await new Promise<void>(resolve=>server.close(()=>resolve()));}
+});
+
 test('extended local query transport validates protocol, crop and bounded geometric response',async()=>{
  const {describeLocalQuery,geometricEvidence,LOCAL_VISION_PIPELINE}=await import('../src/services/localVision');
  let broken=false;
