@@ -33,7 +33,7 @@ import { catalogRecognitionContext, normalizeRecognitionObservation } from './sr
 import { CatalogVisualIndex } from './src/services/catalogVisualIndex';
 import {embedLocalImages,localVisionResult,localVisionProfile,describeLocalQuery,geometricEvidence,rankLocalEvidence,selectConfidentQueryRegion,bestBoundQueryViewScores,type QueryEvidence} from './src/services/localVision';
 import {isFamilyOwnedPhoto,isSkuOwnedPhoto} from './src/services/localModelSuggestions';
-import {APPROVED_FORZA_VISION_FAMILIES,APPROVED_FORZA_VISION_IMAGES} from './src/utils/forzaVisionAllowlist';
+import {APPROVED_FORZA_VISION_FAMILIES,APPROVED_FORZA_VISION_IMAGES,filterApprovedForzaVisionProducts} from './src/utils/forzaVisionAllowlist';
 import {LocalVisionDetectionCache,selectCachedLocalQuery} from './src/services/localVisionDetectionCache';
 import { RecognitionServiceError } from './src/services/recognitionErrors';
 import { createVisionImagePublisher, cleanVisionImageLinks, type ImagePublisher } from './src/services/visionImageLinks';
@@ -4747,10 +4747,12 @@ app.get('/api/ai/local-vision-status', async (_req,res)=>{
   await catalogVisualIndex.load();
   const {products,images}=await currentVisionCatalog();
   const coverage=catalogVisualIndex.coverage(images);
-  const activeFamilies=new Set(products.filter(product=>product.active!==false).map(product=>product.code));
-  const candidates=approvedVisionCandidateIds(products,images);
+  // Report only the owner-approved FORZA subset, while keeping the full 869-photo archive indexed.
+  const approvedProducts=filterApprovedForzaVisionProducts(products);
+  const activeFamilies=new Set(approvedProducts.filter(product=>product.active!==false).map(product=>product.code));
+  const candidates=approvedVisionCandidateIds(approvedProducts,images);
   const approvedImages=candidates.ids.size;
-  const approvedSkus=products.reduce((sum,product)=>sum+(product.variants||[]).filter(variant=>variant.active!==false).length,0);
+  const approvedSkus=approvedProducts.reduce((sum,product)=>sum+(product.variants||[]).filter(variant=>variant.active!==false).length,0);
   const expectedApprovedSkus=APPROVED_FORZA_VISION_FAMILIES.reduce((sum,rule)=>sum+rule.variants.length,0);
   return res.json({enabled:true,model:localProfile.model,pipeline:localProfile.pipeline,namespace:VISUAL_INDEX_NAMESPACE,
    persistence:databaseEnabled()?'postgres':'file',approvedFamilies:activeFamilies.size,approvedSkus,approvedImages,
