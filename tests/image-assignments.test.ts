@@ -51,6 +51,7 @@ test('recognition examples never populate fabricated technical dimensions',()=>{
   assert.equal(INDUSTRIAL_PRESET_SAMPLES.find(x=>x.imageUrl.includes(image))?.title,'کفی کامل یاتاقان');
  }
  assert.equal(INDUSTRIAL_PRESET_SAMPLES.find(x=>x.imageUrl.includes('e(276).png'))?.title,'ریل راهنما زیر تسمه c');
+ assert.equal(INDUSTRIAL_PRESET_SAMPLES.some(x=>x.imageUrl.includes('e(695).png')),false);
 });
 
 test('all unresolved images have detailed visual research without fabricated SKU or standard',()=>{
