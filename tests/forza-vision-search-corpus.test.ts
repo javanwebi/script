@@ -79,6 +79,7 @@ test('an unapproved archive photo cannot create a product suggestion; an exact S
  assert.ok(result.catalogImageMatches?.every(match=>!!match.bindings[0]?.code));
  assert.equal(result.modelSuggestions?.length,14);
  assert.ok(result.similarCandidates?.every(item=>approvedProducts.some(product=>product.variants?.some(variant=>variant.code===item.code))));
+  assert.ok(result.modelSuggestions?.every(item=>APPROVED_FORZA_VISION_FAMILIES.some(rule=>rule.scope==='variant'&&rule.variants.some(variant=>variant.code===item.code))));
  assert.ok(result.modelSuggestions?.every(item=>APPROVED_FORZA_VISION_FAMILIES.some(rule=>rule.scope==='variant'&&rule.variants.some(variant=>variant.code===item.code))));
 });
 
