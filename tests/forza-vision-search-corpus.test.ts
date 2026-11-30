@@ -79,8 +79,11 @@ test('when no image clears the confident threshold, show cautious closest family
  const corpus=buildForzaVisionSearchCorpus(manifest,approvedImages,revisions);
  const {localVisionResult}=await import('../src/services/localVision');
  const lowScoreSkuPhoto=corpus.find(row=>row.id==='e(236).png')!;
- const result=localVisionResult([{row:lowScoreSkuPhoto,score:0.42,visualScore:0.42}],approvedProducts,
-  {total:869,indexed:869,ready:true},'/customer-upload',0.65,undefined,true);
+ const weakerOtherFamilyPhoto=corpus.find(row=>row.id==='e(276).png')!;
+ const result=localVisionResult([
+  {row:lowScoreSkuPhoto,score:0.42,visualScore:0.42},
+  {row:weakerOtherFamilyPhoto,score:0.36,visualScore:0.36},
+ ],approvedProducts,{total:869,indexed:869,ready:true},'/customer-upload',0.65,undefined,true);
  assert.deepEqual(result.modelSuggestions?.map(item=>item.code).sort(),['10042','37180','40078']);
  assert.ok(result.modelSuggestions?.every(item=>item.matchBasis==='explore'));
  assert.deepEqual(result.similarCandidates,[]);
