@@ -1,3 +1,4 @@
+import { approvedForzaVisionFamilyForSku } from '../../utils/forzaVisionAllowlist';
 import {LocalModelResults} from './LocalModelResults';
 import {CatalogResultImage} from './CatalogResultImage';
 import {AutomaticImageCrop} from './AutomaticImageCrop';
@@ -346,7 +347,7 @@ export const AiVisualPartSearchModal: React.FC<Props> = ({
     !analysisResult?.modelSuggestions?.length || photo.bindings.length===0);
   const workspaceResults:VisionWorkspaceResult[]=[
     ...(analysisResult?.matchedProducts||[]).map(item=>({
-      id:'sku:'+item.code,code:item.code,familyCode:item.catalogProduct?.code,name:item.name,brand:item.brand,
+      id:'sku:'+item.code,code:item.code,familyCode:item.catalogProduct?.code || approvedForzaVisionFamilyForSku(item.code)?.familyCode,name:item.name,brand:item.brand,
       image:item.imageScope === 'family' || item.catalogProduct?.imageScope === 'family-example' ? undefined : item.image,
       imageScope:item.imageScope || (item.catalogProduct?.imageScope==='family-example'?'family' as const:item.catalogProduct?.imageScope==='sku-verified'?'variant' as const:'none' as const),
       matchBasis:'visual' as const,
@@ -355,7 +356,7 @@ export const AiVisualPartSearchModal: React.FC<Props> = ({
       reason:item.matchReason,
     })),
     ...(analysisResult?.similarCandidates||[]).map(item=>({
-      id:'sku:'+item.code,code:item.code,familyCode:item.catalogProduct?.code,name:item.name,brand:item.brand,
+      id:'sku:'+item.code,code:item.code,familyCode:item.catalogProduct?.code || approvedForzaVisionFamilyForSku(item.code)?.familyCode,name:item.name,brand:item.brand,
       image:item.imageScope === 'family' || item.catalogProduct?.imageScope === 'family-example' ? undefined : item.image,
       imageScope:item.imageScope || (item.catalogProduct?.imageScope==='family-example'?'family' as const:item.catalogProduct?.imageScope==='sku-verified'?'variant' as const:'none' as const),
       matchBasis:item.matchType==='code'?'read_code' as const:'visual' as const,
@@ -375,7 +376,7 @@ export const AiVisualPartSearchModal: React.FC<Props> = ({
 
   const openVisionSku = (code?: string, familyCode?: string, productId?: string) => {
     const skuCode = String(code || '').trim();
-    const family = String(familyCode || '').trim();
+    const family = String(familyCode || approvedForzaVisionFamilyForSku(skuCode)?.familyCode || '').trim();
     if (!skuCode && !family) return;
 
     const stableImage = temporaryImageDataUrl ||
@@ -412,7 +413,7 @@ export const AiVisualPartSearchModal: React.FC<Props> = ({
 
     // One canonical transition prevents multiple navigations racing each other.
     const target = skuCode || family;
-    navigate('/product/' + encodeURIComponent(target), {
+    navigate((family ? '/product/' : '/direct-product/') + encodeURIComponent(target), {
       state: { ...restoreState, fromVision: true, familyCode: family, skuCode },
     });
   };
@@ -2003,7 +2004,6 @@ export const AiVisualPartSearchModal: React.FC<Props> = ({
                   </p>
                 )}
                 {analysisResult.modelSuggestions && <LocalModelResults key={analysisResult.customerImageUrl} items={analysisResult.modelSuggestions} onClose={onClose} />}
-                {!!analysisResult.nearestCatalogSuggestions?.length && <LocalModelResults key="unconfirmed-nearest" items={analysisResult.nearestCatalogSuggestions} onClose={onClose} />}
                 {!!visiblePhotoMatches.length && (
                   <section className="space-y-3" aria-label="تصاویر مشابه در کاتالوگ">
                     <h4 className="font-bold text-sm text-slate-800">{analysisResult.modelSuggestions?.length?"تصاویر مشابه بدون کد متصل":"تصاویر مشابه پیدا‌شده در کاتالوگ"}</h4>
@@ -2017,10 +2017,10 @@ export const AiVisualPartSearchModal: React.FC<Props> = ({
                           <p className="text-xs leading-6 text-slate-500">{photo.reason}</p>
                           {photo.bindings.some(binding=>binding.code) && !photo.bindings.some(binding=>binding.verified) && <p className="text-xs text-slate-500">کدهای متصل به عکس؛ تعلق دقیق تصویر به این کدها هنوز تأیید نشده است.</p>}
                           {[...new Set(photo.bindings.flatMap(binding=>binding.code ? [binding.code] : []))].map(code=>(
-                            <Link key={code} to={`/product/${encodeURIComponent(code)}`} onClick={onClose} className="inline-block border rounded-lg px-2 py-1 m-1 text-xs text-orange-700">مشخصات کد {code}</Link>
+                            <button type="button" key={code} onClick={()=>openVisionSku(code,approvedForzaVisionFamilyForSku(code)?.familyCode)} className="inline-block border rounded-lg px-2 py-1 m-1 text-xs text-orange-700">مشاهده مشخصات مدل</button>
                           ))}
                           {[...new Set(photo.bindings.map(binding=>binding.familyCode))].map(familyCode=>(
-                            <Link key={familyCode} to={`/product/${encodeURIComponent(familyCode)}`} onClick={onClose} className="inline-block border rounded-lg px-2 py-1 m-1 text-xs text-orange-700">مشاهده خانواده و سایزها</Link>
+                            <button type="button" key={familyCode} onClick={()=>openVisionSku(undefined,familyCode)} className="inline-block border rounded-lg px-2 py-1 m-1 text-xs text-orange-700">مشاهده خانواده و سایزها</button>
                           ))}
                           {!photo.bindings.some(binding=>binding.code) && <p className="text-xs text-slate-500">تصویر کاتالوگی مشابه؛ کد دقیق این عکس هنوز تأیید نشده است.</p>}
                         </article>
