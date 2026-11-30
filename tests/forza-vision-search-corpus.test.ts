@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Product } from '../src/types';
-import { APPROVED_FORZA_VISION_FAMILIES, APPROVED_FORZA_VISION_IMAGES } from '../src/utils/forzaVisionAllowlist';
+import {
+ APPROVED_FORZA_VISION_FAMILIES,
+ APPROVED_FORZA_VISION_SKU_IMAGES,
+ APPROVED_FORZA_VISION_FAMILY_IMAGES,
+} from '../src/utils/forzaVisionAllowlist';
 import { buildApprovedForzaVisionCatalog } from '../src/services/approvedForzaVisionCatalog';
 import { buildForzaVisionSearchCorpus } from '../src/services/forzaVisionSearchCorpus';
 
@@ -33,19 +37,23 @@ const makeInputs=()=>{
  return {manifest,revisions,approvedProducts:approved.products,approvedImages:approved.images};
 };
 
-test('FORZA indexes all 869 archive photos but binds only 19 owner-approved SKU and family references',()=>{
+test('FORZA indexes all 869 archive photos but binds only 14 exact SKU references',()=>{
  const {manifest,revisions,approvedImages}=makeInputs();
  const corpus=buildForzaVisionSearchCorpus(manifest,approvedImages,revisions);
+ assert.equal(approvedImages.length,14);
  assert.equal(corpus.length,869);
  assert.equal(new Set(corpus.map(row=>row.id)).size,869);
- assert.equal(corpus.filter(row=>row.bindings.length>0).length,19);
- assert.equal(corpus.filter(row=>row.bindings.length===0).length,850);
- assert.deepEqual(corpus.filter(row=>row.bindings.length>0).map(row=>row.id).sort(),[...APPROVED_FORZA_VISION_IMAGES].sort());
+ assert.equal(corpus.filter(row=>row.bindings.length>0).length,14);
+ assert.equal(corpus.filter(row=>row.bindings.length===0).length,855);
+ assert.deepEqual(corpus.filter(row=>row.bindings.length>0).map(row=>row.id).sort(),[...APPROVED_FORZA_VISION_SKU_IMAGES].sort());
  assert.deepEqual(corpus.filter(row=>row.bindings.length===0).map(row=>row.id).sort(),
-  manifest.map(row=>row.fileName).filter(id=>!APPROVED_FORZA_VISION_IMAGES.includes(id as typeof APPROVED_FORZA_VISION_IMAGES[number])).sort());
+  manifest.map(row=>row.fileName).filter(id=>!APPROVED_FORZA_VISION_SKU_IMAGES.includes(id as typeof APPROVED_FORZA_VISION_SKU_IMAGES[number])).sort());
+ for(const familyImage of APPROVED_FORZA_VISION_FAMILY_IMAGES){
+  assert.equal(corpus.find(row=>row.id===familyImage)?.bindings.length,0,'family reference must remain display-only: '+familyImage);
+ }
 });
 
-test('an unapproved archive photo cannot create a product suggestion; an exact SKU photo expands its complete family',async()=>{
+test('an unapproved archive photo cannot create a result; an exact SKU photo expands its approved family',async()=>{
  const {manifest,revisions,approvedProducts,approvedImages}=makeInputs();
  const corpus=buildForzaVisionSearchCorpus(manifest,approvedImages,revisions);
  const {localModelSuggestions}=await import('../src/services/localModelSuggestions');
@@ -67,22 +75,22 @@ test('an unapproved archive photo cannot create a product suggestion; an exact S
   {total:869,indexed:869,ready:true},
   '/customer-upload',
  );
- const approvedIds=new Set<string>(APPROVED_FORZA_VISION_IMAGES);
- assert.ok(result.catalogImageMatches?.length);
+ const approvedIds=new Set<string>(APPROVED_FORZA_VISION_SKU_IMAGES);
+ assert.equal(result.catalogImageMatches?.length,14);
  assert.ok(result.catalogImageMatches?.every(match=>approvedIds.has(match.imageId)));
  assert.equal(result.modelSuggestions?.length,26);
  assert.ok(result.similarCandidates?.every(item=>approvedProducts.some(product=>product.variants?.some(variant=>variant.code===item.code))));
 });
 
-test('when no image clears the confident threshold, show cautious closest family options instead of a blank result',async()=>{
+test('when no SKU image clears the confident threshold, show cautious closest SKU options',async()=>{
  const {manifest,revisions,approvedProducts,approvedImages}=makeInputs();
  const corpus=buildForzaVisionSearchCorpus(manifest,approvedImages,revisions);
  const {localVisionResult}=await import('../src/services/localVision');
  const lowScoreSkuPhoto=corpus.find(row=>row.id==='e(236).png')!;
- const weakerOtherFamilyPhoto=corpus.find(row=>row.id==='e(276).png')!;
+ const familyDisplayPhoto=corpus.find(row=>row.id==='e(276).png')!;
  const result=localVisionResult([
   {row:lowScoreSkuPhoto,score:0.42,visualScore:0.42},
-  {row:weakerOtherFamilyPhoto,score:0.36,visualScore:0.36},
+  {row:familyDisplayPhoto,score:0.99,visualScore:0.99},
  ],approvedProducts,{total:869,indexed:869,ready:true},'/customer-upload',0.65,undefined,true);
  assert.deepEqual(result.modelSuggestions?.map(item=>item.code).sort(),['10042','37180','40078']);
  assert.ok(result.modelSuggestions?.every(item=>item.matchBasis==='explore'));
@@ -91,17 +99,17 @@ test('when no image clears the confident threshold, show cautious closest family
  assert.match(result.catalogSearchWarning||'',/نزدیک‌ترین گزینه‌ها برای بررسی/);
 });
 
-test('a verified family reference returns every active family SKU without claiming an exact SKU match',async()=>{
+test('family reference images remain display-only and cannot identify or rank customer products',async()=>{
  const {manifest,revisions,approvedProducts,approvedImages}=makeInputs();
  const corpus=buildForzaVisionSearchCorpus(manifest,approvedImages,revisions);
  const {localVisionResult}=await import('../src/services/localVision');
  const familyPhoto=corpus.find(row=>row.id==='e(276).png')!;
- const result=localVisionResult([{row:familyPhoto,score:0.94,visualScore:0.94}],approvedProducts,
+ assert.deepEqual(familyPhoto.bindings,[]);
+ const result=localVisionResult([{row:familyPhoto,score:0.99,visualScore:0.99}],approvedProducts,
   {total:869,indexed:869,ready:true},'/customer-upload');
- assert.deepEqual(result.modelSuggestions?.map(item=>item.code).sort(),['10812','33005']);
- assert.ok(result.modelSuggestions?.every(item=>item.matchBasis==='family'&&item.imageScope==='family'));
+ assert.deepEqual(result.catalogImageMatches,[]);
+ assert.deepEqual(result.modelSuggestions,[]);
  assert.deepEqual(result.similarCandidates,[]);
- assert.equal(result.catalogImageMatches?.[0]?.bindings[0]?.code,undefined);
 });
 
 test('FORZA refuses an incomplete, duplicated, or unversioned 869-photo corpus',()=>{
