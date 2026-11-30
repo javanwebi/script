@@ -469,7 +469,6 @@ If no candidate reaches the exploration floor, the customer sees no product
 cards and is offered expert review instead. Family photos are never used as a
 fallback.
 
-
 An incomplete index still fails explicitly; missing/unindexed photos are never
 silently counted as compared. The query uses precomputed catalogue features
 rather than rerunning a generative model over every catalogue image for each
