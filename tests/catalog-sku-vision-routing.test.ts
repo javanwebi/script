@@ -143,7 +143,7 @@ test('non-belt family thumbnails use one exact SKU image and never a text-based 
   assert.match(categoryCards, /disableSiteFallback/);
   assert.doesNotMatch(categoryCards, /resolveSiteFallbackByText/);
   assert.match(nonBeltGrid, /buildNonBeltGridItems/);
-  assert.match(nonBeltGrid, /مشاهده محصول و مشخصات این بُعد/);
+  assert.match(nonBeltGrid, /مشاهده محصول مستقل و مشخصات SKU/);
   assert.match(nonBeltDisplay, /familyReferenceImages/);
   assert.match(nonBeltDisplay, /canShareNonBeltFamilyPhoto/);
   assert.doesNotMatch(nonBeltGrid, /کد حسابداری/);
