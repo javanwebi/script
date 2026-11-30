@@ -67,7 +67,7 @@ test('owner correction selector returns the exact 14 families and 26 real SKUs',
   }
   const persistedPillow = materializeVariantGalleryRows(selection.products[0]);
   assert.deepEqual(
-    persistedPillow.galleryImages.map(image => [image.variantCode, image.url, image.scope]),
+    persistedPillow.galleryImages.map((image: any) => [image.variantCode, image.url, image.scope]),
     [
       ['10042', imageUrl(164), 'variant'],
       ['37180', imageUrl(236), 'variant'],
