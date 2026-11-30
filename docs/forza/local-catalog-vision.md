@@ -418,10 +418,10 @@ volume and receives a persistent local embedding. The archive's heuristic SKU
 and family assignments are used only to enumerate the files; they are **not**
 trusted as product-identity evidence.
 
-Only the 19 image IDs in `APPROVED_FORZA_VISION_IMAGES` retain the
-owner-confirmed family/SKU bindings. They currently cover 14 engineered families
-and 26 active SKU variants. The other 850 images are indexed and scored as
-search-only references with empty bindings. They cannot appear in
+Only the 14 image IDs in `APPROVED_FORZA_VISION_IMAGES` retain exact,
+owner-confirmed SKU bindings. They cover 9 families and 14 active SKU variants.
+The other 855 images are indexed as search-only references with empty bindings.
+Family-scoped and shared photos are excluded from product recognition. They cannot appear in
 `catalogImageMatches`, `modelSuggestions`, `similarCandidates`,
 `nearestCatalogSuggestions`, exact-photo matches, or geometric product
 reranking. This prevents a visually similar but unverified archive photo from
@@ -433,9 +433,9 @@ dimensions as separate, explicitly labelled candidates; it does not claim that
 the shared photograph uniquely identifies a dimension. SKU-specific imagery is
 shown only when the corresponding approved image is independently bound.
 
-The status endpoint reports `total: 869`, `approvedImages: 19`,
-`searchOnlyImages: 850`, `approvedFamilies: 14`, and
-`approvedSkus: 26`. `ready: true` requires all 869 vectors to be indexed,
+The status endpoint reports `total: 869`, `approvedImages: 14`,
+`searchOnlyImages: 855`, `approvedFamilies: 9`, and
+`approvedSkus: 14`. `ready: true` requires all 869 vectors to be indexed,
 zero missing/changed signatures, and those exact approved/search-only counts.
 The single-port canary refuses promotion if any of these conditions is false.
 If the manifest is incomplete, duplicated, missing a file hash, or missing an
@@ -458,14 +458,12 @@ Freeform drawing and resizing are not exposed. Stale responses cannot replace th
 latest selected object's results. These proposals are heuristic crop candidates, not
 pixel-perfect masks or a trained industrial object detector.
 
-Every indexed catalogue vector is scored for every query view. Only hits attached
-to a real active catalogue family and above the visual threshold can become
-customer-facing photo or model results. Unbound catalogue images are not exposed
-as products. Family-bound images without a SKU-specific binding remain eligible at family
-level, even when active coded variants exist; the family result carries the
-visual score while its individual SKU siblings remain unscored. If no exact or meaningful similar family/model passes
-the threshold, the customer sees no product cards and is offered expert review
-instead. The UI explicitly disables the nearest-neighbour exploration list; it
+Every indexed catalogue vector is scored for every query view. A customer-facing
+product result requires exactly one active SKU binding and an above-threshold
+visual match to that SKU's own catalogue photo. Family-bound, shared, multi-owner,
+inactive and unbound photos cannot create product or family cards, and one SKU's
+photo is never borrowed for a sibling SKU. If no SKU-owned photo passes the
+threshold, the customer sees no product cards and is offered expert review instead. The UI explicitly disables the nearest-neighbour exploration list; it
 does not fill an empty result page with unrelated products.
 
 An incomplete index still fails explicitly; missing/unindexed photos are never
