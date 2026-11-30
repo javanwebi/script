@@ -270,7 +270,7 @@ async function loadSnapshot(): Promise<Snapshot> {
       Array.from({length: 869}, (_, index) => `e(${index + 1}).png`).some(name => !manifestIds.has(name))) {
     throw new Error('The POPD e869 image manifest must contain every unique image from e(1).png to e(869).png');
   }
-  e869ImageManifest.sort((a, b) => Number(a.fileName.match(/\\d+/)?.[0] || 0) - Number(b.fileName.match(/\\d+/)?.[0] || 0));
+  e869ImageManifest.sort((a, b) => Number(a.fileName.replace(/\D/g, '')) - Number(b.fileName.replace(/\D/g, '')));
   if (
     Number(e869Payload?.totalImages) !== 869 ||
     Number(e869Payload?.linkedImages) !== linkedE869Images ||
