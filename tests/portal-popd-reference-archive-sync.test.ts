@@ -579,8 +579,8 @@ test('deployment imports the pinned archive into the active DB before starting t
   assert.match(server, /registerGuestQuoteWarehouseApi\(app\)/);
   assert.match(canary, /referenceStatus\.familyCount, 506/);
   assert.match(canary, /referenceStatus\.skuCount, 10311/);
-  assert.match(canary, /referenceStatus\.linkedE869ImageCount, 853/);
-  assert.match(canary, /referenceStatus\.verifiedVariantImageCount, 853/);
+  assert.match(canary, /referenceStatus\.linkedE869ImageCount, 856/);
+  assert.match(canary, /referenceStatus\.verifiedVariantImageCount, 856/);
   assert.match(canary, /OWNER_CATALOG_RUNTIME_SYNC_OK/);
 });
 
