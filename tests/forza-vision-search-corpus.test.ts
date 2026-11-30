@@ -33,7 +33,7 @@ const makeInputs=()=>{
  return {manifest,revisions,approvedProducts:approved.products,approvedImages:approved.images};
 };
 
-test('FORZA indexes all 869 archive photos but binds only 19 owner-approved SKU and family references',()=>{
+test('FORZA indexes all 869 archive photos, binds 19 approved references, and recognizes only 14 SKU-owned photos',()=>{
  const {manifest,revisions,approvedImages}=makeInputs();
  const corpus=buildForzaVisionSearchCorpus(manifest,approvedImages,revisions);
  assert.equal(corpus.length,869);
@@ -45,7 +45,7 @@ test('FORZA indexes all 869 archive photos but binds only 19 owner-approved SKU 
   manifest.map(row=>row.fileName).filter(id=>!APPROVED_FORZA_VISION_IMAGES.includes(id as typeof APPROVED_FORZA_VISION_IMAGES[number])).sort());
 });
 
-test('an unapproved archive photo cannot create a product suggestion; an exact SKU photo expands its complete family',async()=>{
+test('an unapproved archive photo cannot create a product suggestion; an exact SKU photo shows sibling SKUs without matching them',async()=>{
  const {manifest,revisions,approvedProducts,approvedImages}=makeInputs();
  const corpus=buildForzaVisionSearchCorpus(manifest,approvedImages,revisions);
  const {localModelSuggestions}=await import('../src/services/localModelSuggestions');
@@ -57,6 +57,8 @@ test('an unapproved archive photo cannot create a product suggestion; an exact S
  const suggestions=localModelSuggestions([{row:approved,score:0.99,visualScore:0.99}],approvedProducts,[],0.65);
  assert.deepEqual(suggestions.map(item=>item.code).sort(),['10042','37180','40078']);
  assert.equal(suggestions.find(item=>item.code==='37180')?.matchBasis,'visual');
+ assert.equal(suggestions.find(item=>item.code==='10042')?.matchBasis,'family');
+ assert.equal(suggestions.find(item=>item.code==='40078')?.matchBasis,'family');
  assert.equal(suggestions.find(item=>item.code==='10042')?.imageScope,'variant');
  assert.equal(suggestions.find(item=>item.code==='40078')?.imageScope,'variant');
  assert.equal(pillow.variants?.length,3);
@@ -67,24 +69,45 @@ test('an unapproved archive photo cannot create a product suggestion; an exact S
   {total:869,indexed:869,ready:true},
   '/customer-upload',
  );
- const approvedIds=new Set<string>(APPROVED_FORZA_VISION_IMAGES);
- assert.ok(result.catalogImageMatches?.length);
- assert.ok(result.catalogImageMatches?.every(match=>approvedIds.has(match.imageId)));
+ const skuOwnedIds=new Set<string>(APPROVED_FORZA_VISION_FAMILIES.flatMap(rule=>
+  rule.scope==='variant'?rule.variants.flatMap(variant=>variant.imageId?[variant.imageId]:[]):[]));
+ assert.equal(skuOwnedIds.size,14);
+ assert.equal(result.catalogImageMatches?.length,14);
+ assert.ok(result.catalogImageMatches?.every(match=>skuOwnedIds.has(match.imageId)));
+ assert.ok(result.catalogImageMatches?.every(match=>!!match.bindings[0]?.code));
  assert.equal(result.modelSuggestions?.length,26);
  assert.ok(result.similarCandidates?.every(item=>approvedProducts.some(product=>product.variants?.some(variant=>variant.code===item.code))));
 });
 
-test('a verified family reference returns every active family SKU without claiming an exact SKU match',async()=>{
+test('a family-scoped gallery reference never enters customer image recognition',async()=>{
  const {manifest,revisions,approvedProducts,approvedImages}=makeInputs();
  const corpus=buildForzaVisionSearchCorpus(manifest,approvedImages,revisions);
  const {localVisionResult}=await import('../src/services/localVision');
  const familyPhoto=corpus.find(row=>row.id==='e(276).png')!;
- const result=localVisionResult([{row:familyPhoto,score:0.94,visualScore:0.94}],approvedProducts,
+ const result=localVisionResult([{row:familyPhoto,score:0.99,visualScore:0.99}],approvedProducts,
   {total:869,indexed:869,ready:true},'/customer-upload');
- assert.deepEqual(result.modelSuggestions?.map(item=>item.code).sort(),['10812','33005']);
- assert.ok(result.modelSuggestions?.every(item=>item.matchBasis==='family'&&item.imageScope==='family'));
+ assert.deepEqual(result.modelSuggestions,[]);
+ assert.deepEqual(result.catalogImageMatches,[]);
  assert.deepEqual(result.similarCandidates,[]);
- assert.equal(result.catalogImageMatches?.[0]?.bindings[0]?.code,undefined);
+});
+
+test('the three pillow-bearing photos are each owned by one exact dimension SKU',async()=>{
+ const {manifest,revisions,approvedProducts,approvedImages}=makeInputs();
+ const corpus=buildForzaVisionSearchCorpus(manifest,approvedImages,revisions);
+ const {localVisionResult}=await import('../src/services/localVision');
+ const expected=[['e(164).png','10042'],['e(236).png','37180'],['e(237).png','40078']] as const;
+ for(const [imageId,sku] of expected){
+  const row=corpus.find(item=>item.id===imageId)!;
+  assert.equal(row.bindings.length,1);
+  assert.equal(row.bindings[0].code,sku);
+  const result=localVisionResult([{row,score:0.99,visualScore:0.99}],approvedProducts,
+   {total:869,indexed:869,ready:true},'/customer-upload');
+  assert.equal(result.catalogImageMatches?.length,1);
+  assert.equal(result.catalogImageMatches?.[0]?.imageId,imageId);
+  assert.equal(result.catalogImageMatches?.[0]?.bindings[0]?.code,sku);
+  assert.equal(result.similarCandidates?.[0]?.code,sku);
+  assert.ok(result.modelSuggestions?.find(item=>item.code===sku)?.matchBasis==='visual');
+ }
 });
 
 test('FORZA refuses an incomplete, duplicated, or unversioned 869-photo corpus',()=>{
