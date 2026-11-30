@@ -57,10 +57,20 @@ export function selectConfidentQueryRegion(viewRegions:(Region|null)[]|undefined
 }
 export type QueryEvidence={model?:string;vectors:number[][];region?:Region|null;viewRegions?:(Region|null)[];markings:{text:string;confidence:number}[];ocrAvailable:boolean;};
 export async function describeLocalQuery(image:Buffer,env=process.env):Promise<QueryEvidence>{
- // DINOv2 inference can exceed the generic 4.5s transport budget on a cold CPU worker.
- // Keep the browser responsive with a bounded 12s request and an automatic full-image fallback.
- const data=await localRequest('/query',{image:image.toString('base64')},env,12000);
- const profile=localVisionProfile(env),vectors=validVectors(data,undefined,env);
+ // The query endpoint also proposes crops and runs OCR. A timeout or transient
+ // failure there must not abort product recognition: continue with a full-frame
+ // embedding so the exact-SKU catalogue can still be searched without auto-crop.
+ const profile=localVisionProfile(env);
+ let data:any;
+ try{
+  data=await localRequest('/query',{image:image.toString('base64')},env,20000);
+ }catch(error){
+  console.warn('[Local vision query] crop/OCR unavailable; falling back to full-frame embedding',
+   error instanceof Error?error.message:String(error));
+  const vectors=await embedLocalImages([image],env,20000);
+  return {model:profile.model,vectors,region:null,viewRegions:[null],markings:[],ocrAvailable:false};
+ }
+ const vectors=validVectors(data,undefined,env);
  if((data.region!==null && data.region!==undefined && !validImageRegion(data.region)) || data.pipeline!==profile.pipeline || vectors.length<1 || vectors.length>profile.maxViews || !Array.isArray(data.markings))throw new Error('Invalid local query');
  if(data.viewRegions!==undefined && (!Array.isArray(data.viewRegions)||data.viewRegions.length!==vectors.length||data.viewRegions[0]!==null||data.viewRegions.some((box:any)=>box!==null&&!validImageRegion(box))))throw new Error('Invalid query regions');
  // The original DINO worker returned full-frame + optional region vectors,
