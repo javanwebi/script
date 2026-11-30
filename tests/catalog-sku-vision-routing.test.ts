@@ -143,7 +143,7 @@ test('non-belt family thumbnails use one exact SKU image and never a text-based 
   assert.match(categoryCards, /disableSiteFallback/);
   assert.doesNotMatch(categoryCards, /resolveSiteFallbackByText/);
   assert.match(nonBeltGrid, /buildNonBeltGridItems/);
-  assert.match(nonBeltGrid, /مشاهده محصول و مشخصات این بُعد/);
+  assert.match(nonBeltGrid, /مشاهده محصول مستقل و مشخصات SKU/);
   assert.match(nonBeltDisplay, /familyReferenceImages/);
   assert.match(nonBeltDisplay, /canShareNonBeltFamilyPhoto/);
   assert.doesNotMatch(nonBeltGrid, /کد حسابداری/);
@@ -241,7 +241,7 @@ test('three owner-confirmed pillow-block references map to one family and each d
   const recognition = localVisionResult(
     [{ row, score: 0.92, visualScore: 0.92 }],
     approvedProducts as any,
-    { total: 19, indexed: 19, ready: true },
+    { total: 869, indexed: 869, ready: true },
     '/customer-upload',
   );
   assert.deepEqual(recognition.modelSuggestions?.map(item => item.code), ['10042', '37180', '40078']);
@@ -322,5 +322,5 @@ test('site access migration and anonymous lock probes are included before produc
   assert.ok(deploy.indexOf('20261129150000_site_access_gate.sql')<deploy.indexOf('===== PRIVATE CANARY WITHOUT A HOST PORT ====='));
   assert.match(canary,/PRIVATE_SITE_ACCESS_GATE_OK/);
   assert.match(deploy,/PUBLIC_SITE_LOCK_BYPASS/);
-  assert.match(deploy,/CANARY_APPROVED_VISION_IMAGE_COUNT_MISMATCH/);
+  assert.match(deploy, /CANARY_FULL_CORPUS_OR_APPROVED_ONLY_POLICY_MISMATCH/);
 });

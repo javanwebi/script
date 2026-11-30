@@ -155,10 +155,11 @@ export function localVisionResult(hits:LocalVisualHit[],products:Product[],cover
  const familyBest=new Map<string,number>();
  for(const hit of eligible)for(const binding of hit.row.bindings)familyBest.set(binding.familyCode,Math.max(familyBest.get(binding.familyCode) || -1,hit.score));
  const scores=[...familyBest.values()].sort((a,b)=>b-a);const ambiguous=scores.length>1 && scores[0]-scores[1]<0.025;
- const scopeNote='در نسخه فعلی ۱۹ تصویر مرجع تأییدشده مالک فعال‌اند؛ سایر تصاویر تا تکمیل اطلاعات مهندسی در شناسایی بسته هستند.';
+ const scopeNote='تمام ۸۶۹ تصویر آرشیو در مقایسه تصویری جست‌وجو می‌شوند؛ فقط ۱۹ تصویر دارای اتصال تأییدشده مالک اجازه تولید نتیجه محصول دارند. تصاویر دیگر صرفاً برای جست‌وجوی داخلی‌اند و هرگز به خانواده یا SKU نسبت داده نمی‌شوند.';
   const description=photoMatches.length
    ? 'تصاویر نزدیک به عکس شما در مجموعه تأییدشده پیدا شد. برای انتخاب دقیق، مشخصات و کد قطعه را بررسی کنید.'
-   : 'در تصاویر تأییدشده فعلی شباهت کافی پیدا نشد؛ این نتیجه به معنی نبود قطعه در کل کاتالوگ نیست. لطفاً عکس واضح‌تر و در صورت امکان کد قطعه را ارسال کنید.';
+    : 'در تصاویر مرجع تأییدشده شباهت کافی پیدا نشد. تصاویر دیگر آرشیو نیز در مقایسه داخلی حضور دارند، اما اجازه تولید نتیجه محصول ندارند. لطفاً عکس واضح‌تر و در صورت امکان کد قطعه را ارسال کنید.';
+  const verifiedPool=new Set(hits.filter(hit=>hit.row.bindings.some(binding=>families.has(binding.familyCode))).map(hit=>hit.row.id)).size;
  const acceptedKeys=new Set(modelSuggestions.map(item=>item.code || 'family:'+item.familyCode));
  const alternatives=includeNearest ? nearestLocalSuggestions(hits,products).filter(item=>!acceptedKeys.has(item.code || 'family:'+item.familyCode)).slice(0,8) : [];
  const nearest=alternatives.length ? alternatives : undefined;
@@ -169,7 +170,7 @@ export function localVisionResult(hits:LocalVisualHit[],products:Product[],cover
    catalogAvailability:{status:photoMatches.length?'similar_in_catalog':'custom_order_available',statusFarsiTitle:photoMatches.length?'گزینه‌های مشابه تصویری':'تطبیق در تصاویر تأییدشده پیدا نشد',statusFarsiMessage:description+' '+scopeNote}},
   modelSuggestions,
   matchedProducts:[],similarCandidates:similarCandidates.slice(0,12),catalogImageMatches:photoMatches,
-  retrieval:{mode:'local-embedding',...coverage,verifiedPool:0},
+   retrieval:{mode:'local-embedding',...coverage,verifiedPool},
   scanCoverage:{total:coverage.total,compared:coverage.indexed,failed:coverage.total-coverage.indexed,complete:coverage.ready,providerAvailable:true,failedImageIds:[]},
   technicalAdvice:'نتایج بر اساس شباهت تصویر هستند. نوشتهٔ روی قطعه و ابعاد را با مشخصات ثبت‌شده مقایسه کنید.',
   catalogSearchWarning:[ambiguous?'چند خانواده امتیاز نزدیک دارند؛ عکس واضح‌تر و کد قطعه برای انتخاب لازم است.':'',query?.ocrAvailable?'نوشته‌ها به‌صورت محلی خوانده شده‌اند و ممکن است خطا داشته باشند.':'خواندن نوشته در این درخواست کامل نشد.','امتیاز شباهت، درصد اطمینان یا تأیید سازگاری فنی نیست.',scopeNote].filter(Boolean).join(' '),customerImageUrl};
