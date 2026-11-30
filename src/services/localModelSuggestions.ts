@@ -136,8 +136,7 @@ export function localModelSuggestions(hits:Hit[],products:Product[],markings:{te
    'کد خوانده‌شده به این محصول اشاره دارد و خانواده نیز شباهت تصویری دارد؛ نوشته، ابعاد و سازگاری را پیش از انتخاب کنترل کنید.'),evidence.score,evidence.score);
  }
  return [...cards.values()]
-  .sort((a,b)=>b.score-a.score || priority(a.item)-priority(b.item) || b.tieScore-a.tieScore ||
-    (a.item.code || a.item.familyCode).localeCompare(b.item.code || b.item.familyCode))
+  .sort((a,b)=>b.score-a.score || priority(a.item)-priority(b.item) || b.tieScore-a.tieScore)
   .slice(0,limit)
   .map(row=>row.item);
 }
