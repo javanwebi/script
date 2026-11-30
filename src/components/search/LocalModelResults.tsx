@@ -7,7 +7,14 @@ import { CatalogResultImage } from './CatalogResultImage';
 
 export function LocalModelResults({items,onClose}:{items:CatalogModelSuggestion[];onClose:()=>void}){
  const [expanded,setExpanded]=useState(false);
- if(!items.length)return null;
+ if(!items.length)return <section className="sanat-visual-results space-y-3" aria-label="وضعیت شناسایی تصویر" dir="rtl">
+  <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-4 sm:p-5 space-y-2">
+   <span className="sanat-visual-results__eyebrow">FORZA VISION · CATALOGUE MATCH</span>
+   <h4 className="text-sm font-black text-slate-900">هنوز تطبیق قابل‌اعتماد پیدا نشده است</h4>
+   <p className="text-xs leading-6 text-slate-700">برای جلوگیری از نمایش قطعه اشتباه، نتیجه نامرتبط پیشنهاد نمی‌شود. این به معنی نبود قطعه در کاتالوگ نیست.</p>
+   <p className="text-xs leading-6 text-slate-600">برش را فقط دور خود قطعه تنظیم کنید یا یک عکس واضح‌تر از روبه‌رو و از زاویه دیگر بفرستید. اگر چند بُعد از یک خانواده وجود داشته باشد، مدل‌ها جداگانه نمایش داده می‌شوند.</p>
+  </div>
+ </section>;
  const exploring=items.every(item=>item.matchBasis==='explore');
  const shown=expanded?items:items.slice(0,12);
  return <section className="sanat-visual-results space-y-3" aria-label="مدل‌های مشابه و گزینه‌های هم‌خانواده" dir="rtl">
