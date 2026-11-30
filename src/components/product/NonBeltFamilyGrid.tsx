@@ -179,7 +179,7 @@ export const NonBeltFamilyGrid: React.FC<NonBeltFamilyGridProps> = ({
                   <div className="flex flex-col items-center gap-3 text-center text-slate-400">
                     <Cog className="h-10 w-10" aria-hidden="true" />
                     <span className="text-xs font-semibold">تصویر اختصاصی برای این SKU ثبت نشده است</span>
-                    <span className="font-mono text-xs text-slate-500" dir="ltr">{variant.code}</span>
+                    <span className="text-xs text-slate-500">{variant.size ? `ابعاد ${variant.size}` : 'مشخصات تصویری در حال تکمیل'}</span>
                   </div>
                 )}
               </div>
@@ -543,20 +543,22 @@ export const NonBeltFamilyGrid: React.FC<NonBeltFamilyGridProps> = ({
               ) : (
                 <div className="text-center space-y-2 text-slate-400">
                   <Cog className="w-10 h-10 mx-auto stroke-[1.5]" />
-                  <p className="text-xs font-mono tabular-nums text-slate-600" dir="ltr">
-                    {previewItem.variant.code}
+                  <p className="text-xs text-slate-500">
+                    {previewItem.variant.size ? `ابعاد ${previewItem.variant.size}` : 'تصویر مرجع خانواده'}
                   </p>
                 </div>
               )}
             </div>
 
             <div className="space-y-2 text-xs text-slate-600">
-              <div className="flex items-center justify-between py-2 border-b border-slate-100">
-                <span className="text-slate-500">کد فنی کالا</span>
-                <strong className="font-mono tabular-nums text-slate-900" dir="ltr">
-                  {previewItem.variant.code}
-                </strong>
-              </div>
+              {previewItem.variant.vitrinCode && (
+                <div className="flex items-center justify-between py-2 border-b border-slate-100">
+                  <span className="text-slate-500">کد ویترین</span>
+                  <strong className="font-mono tabular-nums text-slate-900" dir="ltr">
+                    {previewItem.variant.vitrinCode}
+                  </strong>
+                </div>
+              )}
               <div className="flex items-center justify-between py-2 border-b border-slate-100">
                 <span className="text-slate-500">خانواده قطعه</span>
                 <strong className="text-slate-900">{product.name}</strong>
