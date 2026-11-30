@@ -117,16 +117,41 @@ export function localVisionResult(hits:LocalVisualHit[],products:Product[],cover
   bindings:row.bindings.filter(b=>{const p=families.get(b.familyCode);return !!p && (!b.code || p.variants?.some(v=>v.code===b.code && v.active!==false));})
  }));
  const modelSuggestions=localModelSuggestions(hits,products,query?.markings || [],minSimilarity);
- const similarCandidates:NonNullable<AiPartAnalysisResult['similarCandidates']>=modelSuggestions.flatMap(item=>item.code?[{
-  code:item.code,name:item.name,brand:item.brand || '',type:item.familyName,
-  image:item.image,imageScope:item.imageScope,similarityScore:item.visualScore ?? 0,
-  matchReason:item.reason,matchType:item.matchBasis==='read_code'?'combined' as const:'visual' as const,
-  visualVerdict:'very_similar' as const,isVisualMatch:item.matchBasis==='visual',
-  specs:item.specs,distinction:item.imageScope==='family'
-   ? 'این تصویر مرجع خانواده است؛ هر بُعد SKU مستقل است و اندازه دقیق باید با مشخصات همان SKU کنترل شود.'
-   : 'شباهت تصویری ثبت شده است؛ ابعاد و سازگاری فنی همچنان باید کنترل شوند.',
-  catalogProduct:families.get(item.familyCode),
- }]:[]);
+ const seen=new Set<string>();
+ // A catalogue photograph can identify a SKU only when it has exactly one
+ // active SKU binding across the image. Shared family photos remain separate
+ // SKU suggestions in modelSuggestions, never exact-photo candidates here.
+ const similarCandidates:NonNullable<AiPartAnalysisResult['similarCandidates']>=photoMatches.flatMap(photo=>{
+  const owners=new Set(photo.bindings.flatMap(binding=>binding.code?[binding.familyCode+':'+binding.code]:[]));
+  const boundFamilies=new Set(photo.bindings.map(binding=>binding.familyCode));
+  if(owners.size!==1 || boundFamilies.size!==1)return [];
+  const ownerKey=[...owners][0];
+  const binding=photo.bindings.find(item=>item.code && item.familyCode+':'+item.code===ownerKey);
+  if(!binding || seen.has(binding.code!))return [];
+  const family=families.get(binding.familyCode),variant=family?.variants?.find(v=>v.code===binding.code && v.active!==false);
+  if(!family || !variant)return [];
+  seen.add(variant.code);
+  return [{code:variant.code,name:variant.name || family.name,brand:variant.brand || family.brand || '',type:family.name,
+   image:photo.image,imageScope:'variant' as const,similarityScore:photo.score,matchReason:photo.reason,matchType:'visual' as const,
+   visualVerdict:'very_similar' as const,isVisualMatch:true,specs:variant.technicalSpecs || [],
+   distinction:'تصویر اختصاصی متصل به این کد مشابه است؛ یکسان‌بودن سایز و سازگاری فنی هنوز تأیید نشده است.'}];
+ }).slice(0,12);
+ // A readable code can suggest a real SKU within a visually retrieved family;
+ // it is not an invented photo binding and never becomes an exact identity claim.
+ for(const marking of query?.markings || []){
+  const matching=[...families.values()].flatMap(family=>(family.variants || []).filter(v=>v.active!==false && normalizeCode(v.code)===normalizeCode(marking.text)).map(variant=>({family,variant})));
+  if(matching.length!==1)continue;
+  const {family,variant}=matching[0];
+  const photo=photoMatches.find(p=>p.bindings.some(b=>b.familyCode===family.code));
+  if(!photo || seen.has(variant.code))continue;seen.add(variant.code);
+  const ownVariantImage=variant.images?.[0] || family.galleryImages?.find(image=>image.scope==='variant'&&image.variantCode===variant.code)?.url;
+  const familyPhoto=family.galleryImages?.find(image=>image.scope==='family')?.url || family.images?.[0];
+  similarCandidates.unshift({code:variant.code,name:variant.name || family.name,brand:variant.brand || family.brand || '',type:family.name,
+   image:ownVariantImage || familyPhoto, imageScope:ownVariantImage?'variant':familyPhoto?'family':'none',similarityScore:photo.score,
+   matchReason:'کد خوانده‌شده از عکس با این کد کاتالوگ تطبیق دارد و خانواده نیز شباهت تصویری دارد؛ نوشته را کنترل کنید.',
+   matchType:'combined',visualVerdict:'very_similar',isVisualMatch:false,specs:variant.technicalSpecs || [],
+   distinction:'پیشنهاد بر پایهٔ OCR و شباهت خانواده؛ خواندن کد، اندازه و سازگاری نیاز به تأیید دارند.'});
+ }
  const familyBest=new Map<string,number>();
  for(const hit of eligible)for(const binding of hit.row.bindings)familyBest.set(binding.familyCode,Math.max(familyBest.get(binding.familyCode) || -1,hit.score));
  const scores=[...familyBest.values()].sort((a,b)=>b-a);const ambiguous=scores.length>1 && scores[0]-scores[1]<0.025;
