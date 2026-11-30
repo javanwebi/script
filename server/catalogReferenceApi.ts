@@ -175,7 +175,6 @@ export function materializeReferenceVariantGalleryRows(product: Product): Produc
       const exists = galleryImages.some((image) =>
         image.scope === 'variant' &&
         image.identityVerified === true &&
-        String(image.familyCode || '') === String(product.code || '') &&
         String(image.variantCode || '') === variantCode &&
         String(image.url || '') === url,
       );
