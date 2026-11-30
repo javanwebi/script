@@ -2,7 +2,7 @@ import type {Product,ProductVariant} from '../types';
 import type {CatalogImageRecord} from './catalogImageCorpus';
 import type {CatalogModelSuggestion} from './aiVisualSearchService';
 import {getProductImageUrl} from '../assets/imagesproducts';
-import {isNonBeltFamilyProduct} from '../utils/nonBeltFamilyDisplay';
+import {canShareNonBeltFamilyPhoto,getNonBeltFamilyReferenceImages} from '../utils/nonBeltFamilyDisplay';
 
 type Hit={row:CatalogImageRecord;score:number;visualScore?:number;eligible?:boolean};
 type Ranked={item:CatalogModelSuggestion;score:number;tieScore:number};
@@ -11,29 +11,7 @@ const usable=(value:string|undefined)=>value && !/^(blob:|data:)/i.test(value)?g
 const ownImage=(family:Product,variant:ProductVariant)=>
  (family.galleryImages || []).filter(image=>image.scope==='variant'&&image.variantCode===variant.code).map(image=>usable(image.url)).find(Boolean) ||
  (variant.images || []).map(usable).find(Boolean) || '';
-const DIMENSION_SPEC_KEY=/سایز|ابعاد|طول|عرض|ارتفاع|قطر|ضخامت|گام|pitch|size|dimension|length|width|height|diameter|thickness|code|کد|مدل|model/i;
-const normalizeIdentity=(value:string)=>String(value||'').toLowerCase()
- .replace(/ي/g,'ی').replace(/ك/g,'ک')
- .replace(/\d+\s*(?:x|×|\*|by)\s*\d+(?:\s*(?:x|×|\*|by)\s*\d+)?/gi,' ')
- .replace(/\d+(?:[.,/]\d+)?/g,' ')
- .replace(/میلی\s*متر|میلیمتر|mm\b/gi,' ')
- .replace(/[^\p{L}\s]/gu,' ').replace(/\s+/g,' ').trim();
-function canShareReferenceImage(family:Product):boolean {
- if(!isNonBeltFamilyProduct(family))return false;
- const variants=(family.variants||[]).filter(v=>v.active!==false);
- if(variants.length<2)return false;
- const names=new Set(variants.map(v=>normalizeIdentity(v.name&&v.name!==v.code?v.name:family.name)).filter(Boolean));
- if(names.size!==1)return false;
- const signatures=variants.map(v=>(v.technicalSpecs||[])
-  .filter(spec=>spec?.key&&!DIMENSION_SPEC_KEY.test(String(spec.key)))
-  .map(spec=>normalizeIdentity(String(spec.key)+' '+String(spec.value||'')))
-  .filter(Boolean).sort().join('|')).filter(Boolean);
- return new Set(signatures).size<=1;
-}
-const familyImage=(family:Product)=>
- (family.galleryImages || []).filter(image=>image.scope==='family'&&image.identityVerified===true).map(image=>usable(image.url)).find(Boolean) ||
- (family.imageScope==='family-example'?(family.images || []).map(usable).find(Boolean):'') ||
- (canShareReferenceImage(family)?(family.variants||[]).filter(v=>v.active!==false).flatMap(v=>v.images||[]).map(usable).find(Boolean)||'':'');
+const familyImage=(family:Product)=>getNonBeltFamilyReferenceImages(family).map(usable).find(Boolean) || '';
 
 /**
  * SKU-level visual suggestions require one independently bound catalogue photo.
@@ -70,7 +48,7 @@ export function localModelSuggestions(hits:Hit[],products:Product[],markings:{te
  };
  const putFamilySkuReferences=(family:Product,image:string,visualRank:number,tieScore:number,reason:string)=>{
   const variants=(family.variants||[]).filter(variant=>variant.active!==false&&Boolean(variant.code?.trim()));
-  if(!variants.length||!canShareReferenceImage(family))return false;
+  if(!variants.length||!canShareNonBeltFamilyPhoto(family))return false;
   for(const variant of variants){
    const item=make(family,variant,image,'family','visual',
     reason+' این تصویر مرجع خانواده است؛ هر بُعد SKU مستقل دارد و اندازه دقیق باید با مشخصات همان SKU کنترل شود.');
@@ -82,7 +60,7 @@ export function localModelSuggestions(hits:Hit[],products:Product[],markings:{te
   return true;
  };
  const putSiblingReferences=(family:Product,sourceVariant:ProductVariant,image:string,visualRank:number,tieScore:number)=>{
-  if(!canShareReferenceImage(family))return;
+  if(!canShareNonBeltFamilyPhoto(family))return;
   for(const variant of (family.variants||[]).filter(v=>v.active!==false&&v.code!==sourceVariant.code)){
    const item=make(family,variant,image,'family','visual',
     'تصویر اختصاصی این بُعد در آرشیو موجود نیست؛ تصویر معتبرِ همین خانواده به‌عنوان مرجع نمایش داده شده است. سایز و مشخصات این SKU مستقل است و باید کنترل شود.');
