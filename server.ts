@@ -972,7 +972,7 @@ async function currentVisionCatalog(){
 }
 function approvedVisionCandidateIds(products:Product[],images:Awaited<ReturnType<typeof currentVisionCatalog>>['images']){
  const families=new Map(products.filter(product=>product.active!==false).map(product=>[product.code,product]));
- const skuIds=new Set<string>(),familyIds=new Set<string>();
+ const skuIds=new Set<string>(),galleryOnlyFamilyIds=new Set<string>();
  for(const row of images){
   if(row.bindings.length!==1)continue;
   const binding=row.bindings[0];
@@ -982,19 +982,19 @@ function approvedVisionCandidateIds(products:Product[],images:Awaited<ReturnType
    const variant=family.variants?.find(item=>item.code===binding.code&&item.active!==false);
    if(variant&&isSkuOwnedPhoto(family,variant,row.url))skuIds.add(row.id);
   }else if(isFamilyOwnedPhoto(family,row.url)){
-   familyIds.add(row.id);
+   // Family images remain visible in the catalogue, but are never vision candidates.
+   galleryOnlyFamilyIds.add(row.id);
   }
  }
  const expectedSkuImages=APPROVED_FORZA_VISION_FAMILIES.reduce((sum,rule)=>
   sum+(rule.scope==='variant'?rule.variants.filter(variant=>!!variant.imageId).length:0),0);
  const expectedFamilyImages=APPROVED_FORZA_VISION_FAMILIES.reduce((sum,rule)=>
   sum+(rule.scope==='family'?1+(rule.additionalImageIds?.length||0):0),0);
- const ids=new Set([...skuIds,...familyIds]);
- if(skuIds.size!==expectedSkuImages||familyIds.size!==expectedFamilyImages||
-    ids.size!==APPROVED_FORZA_VISION_IMAGES.length||expectedSkuImages+expectedFamilyImages!==APPROVED_FORZA_VISION_IMAGES.length){
-  throw new Error('FORZA_APPROVED_VISION_CANDIDATE_COUNT_MISMATCH_sku_'+skuIds.size+'_family_'+familyIds.size);
+ if(skuIds.size!==expectedSkuImages||galleryOnlyFamilyIds.size!==expectedFamilyImages||
+    expectedSkuImages+expectedFamilyImages!==APPROVED_FORZA_VISION_IMAGES.length){
+  throw new Error('FORZA_APPROVED_VISION_CANDIDATE_COUNT_MISMATCH_sku_'+skuIds.size+'_gallery_only_family_'+galleryOnlyFamilyIds.size);
  }
- return {ids,skuIds,familyIds};
+ return {ids:skuIds,skuIds,galleryOnlyFamilyIds};
 }
 function retryVisionWarmup(publishImage:ImagePublisher,delay=65000){
  setTimeout(()=>void currentVisionCatalog().then(({images})=>warmCatalogVisualIndex(images,publishImage))
@@ -4754,11 +4754,15 @@ app.get('/api/ai/local-vision-status', async (_req,res)=>{
   const expectedApprovedSkus=APPROVED_FORZA_VISION_FAMILIES.reduce((sum,rule)=>sum+rule.variants.length,0);
   return res.json({enabled:true,model:localProfile.model,pipeline:localProfile.pipeline,namespace:VISUAL_INDEX_NAMESPACE,
    persistence:databaseEnabled()?'postgres':'file',approvedFamilies:activeFamilies.size,approvedSkus,approvedImages,
-   approvedSkuImages:candidates.skuIds.size,approvedFamilyImages:candidates.familyIds.size,
+   approvedSkuImages:candidates.skuIds.size,galleryOnlyFamilyImages:candidates.galleryOnlyFamilyIds.size,
    searchOnlyImages:images.length-approvedImages,
-   corpusPolicy:'all-869-indexed; 19 owner-approved references (SKU-specific and family-level) only for customer identification',
-   skuCandidateCount:candidates.skuIds.size,familyCandidateCount:candidates.familyIds.size,
-   ...coverage,ready:images.length===869&&approvedImages===APPROVED_FORZA_VISION_IMAGES.length&&
+   corpusPolicy:'all-869-indexed; exact-SKU-owned photos only for recognition; family-scoped references are gallery-only',
+   skuCandidateCount:candidates.skuIds.size,familyCandidateCount:0,
+   ...coverage,ready:images.length===869&&approvedImages===candidates.skuIds.size&&
+    candidates.skuIds.size===APPROVED_FORZA_VISION_FAMILIES.reduce((sum,rule)=>sum+
+     (rule.scope==='variant'?rule.variants.filter(variant=>!!variant.imageId).length:0),0)&&
+    candidates.galleryOnlyFamilyIds.size===APPROVED_FORZA_VISION_FAMILIES.reduce((sum,rule)=>sum+
+     (rule.scope==='family'?1+(rule.additionalImageIds?.length||0):0),0)&&
     activeFamilies.size===APPROVED_FORZA_VISION_FAMILIES.length&&approvedSkus===expectedApprovedSkus&&coverage.ready});
   }catch{return res.status(503).json({enabled:true,ready:false});}
 });
