@@ -1,6 +1,6 @@
 import {visionPublicOrigin} from './src/utils/visionPublicOrigin';
 import {loadLocalVisionConfig} from './server/localVisionConfig';
-import {prepareLocalQuery,validImageRegion} from './src/services/localQueryImage';
+import {prepareLocalQuery,prepareLocalQueryOrientations,validImageRegion} from './src/services/localQueryImage';
 import {adminReportsApi} from './server/db/adminReports';
 import {registerProductImageStorage,prepareProductStorage,productStorageDirectory,activeCatalogDirectory} from './server/productImageStorage';
 import {beginImageVolumeMigration} from './server/catalogImageVolumeMigration';
@@ -4751,21 +4751,58 @@ app.post('/api/ai/detect-regions', async (req,res)=>{
     }
     const queryImage=await prepareLocalQuery(uploaded.buffer);
     const query=await describeLocalQuery(queryImage);
-    const retrieved=await catalogVisualIndex.rankVectors(query.vectors,images,images.length,true);
+    const candidateRegions=Array.isArray(req.body?.candidateRegions)
+      ? req.body.candidateRegions.filter((region:any)=>validImageRegion(region)).filter((region:any,index:number,all:any[])=>
+          all.findIndex((candidate:any)=>Math.abs(candidate.x-region.x)<0.002 && Math.abs(candidate.y-region.y)<0.002 &&
+            Math.abs(candidate.width-region.width)<0.002 && Math.abs(candidate.height-region.height)<0.002)===index
+        ).slice(0,3)
+      : [];
+    let queryForDetection:QueryEvidence=query;
+    let retrieved=await catalogVisualIndex.rankVectors(queryForDetection.vectors,images,images.length,true);
     if(!retrieved)throw new Error('Index changed during region detection');
-    const viewScores=bestBoundQueryViewScores(retrieved,products);
-    const selectedRegion=selectConfidentQueryRegion(query.viewRegions,viewScores,localProfile.minSimilarity);
-    const queryRegions=(query.viewRegions || []).filter((region):region is {x:number;y:number;width:number;height:number}=>region!==null);
+    let viewScores=bestBoundQueryViewScores(retrieved,products);
+    let selectedRegion=selectConfidentQueryRegion(queryForDetection.viewRegions,viewScores,localProfile.minSimilarity);
+
+    // If the local query model did not confidently isolate the component, score
+    // bounded browser-segmentation proposals against the real product image index.
+    // Each candidate is embedded twice (native and quarter-turn) so the same part
+    // can match even when the customer photographs it in a different orientation.
+    if(!selectedRegion && candidateRegions.length){
+      const candidateCropViews=(await Promise.all(
+        candidateRegions.map((region:any)=>prepareLocalQueryOrientations(uploaded.buffer,region))
+      )).flat();
+      const candidateVectors=await embedLocalImages(candidateCropViews,process.env,12000);
+      const baseViewRegions=queryForDetection.viewRegions || queryForDetection.vectors.map(()=>null);
+      const candidateViewRegions=candidateRegions.flatMap((region:any)=>[region,region]);
+      queryForDetection={
+        ...queryForDetection,
+        vectors:[...queryForDetection.vectors,...candidateVectors],
+        viewRegions:[...baseViewRegions,...candidateViewRegions],
+      };
+      retrieved=await catalogVisualIndex.rankVectors(queryForDetection.vectors,images,images.length,true);
+      if(!retrieved)throw new Error('Index changed during crop proposal ranking');
+      viewScores=bestBoundQueryViewScores(retrieved,products);
+      selectedRegion=selectConfidentQueryRegion(queryForDetection.viewRegions,viewScores,localProfile.minSimilarity);
+    }
+
+    const queryRegions:{x:number;y:number;width:number;height:number}[]=[];
+    for(const region of queryForDetection.viewRegions || []){
+      if(!region)continue;
+      if(!queryRegions.some(existing=>
+        Math.abs(existing.x-region.x)<0.002 && Math.abs(existing.y-region.y)<0.002 &&
+        Math.abs(existing.width-region.width)<0.002 && Math.abs(existing.height-region.height)<0.002
+      ))queryRegions.push(region);
+    }
     if(selectedRegion && !queryRegions.some(region=>
-      Math.abs(region.x-selectedRegion.x)<0.002 && Math.abs(region.y-selectedRegion.y)<0.002 &&
-      Math.abs(region.width-selectedRegion.width)<0.002 && Math.abs(region.height-selectedRegion.height)<0.002
+      Math.abs(region.x-selectedRegion!.x)<0.002 && Math.abs(region.y-selectedRegion!.y)<0.002 &&
+      Math.abs(region.width-selectedRegion!.width)<0.002 && Math.abs(region.height-selectedRegion!.height)<0.002
     ))queryRegions.unshift(selectedRegion);
     queryRegions.splice(4);
     const detectionId=crypto.randomUUID();
     localVisionDetectionCache.set(detectionId,{
       imageFingerprint,
       model:localProfile.model,
-      query:query as QueryEvidence,
+      query:queryForDetection,
       queryRegions,
       selectedRegion,
     });
