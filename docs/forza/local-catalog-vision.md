@@ -414,24 +414,21 @@ trusted as product-identity evidence.
 
 The 19 image IDs in `APPROVED_FORZA_VISION_IMAGES` include 14 exact,
 owner-confirmed SKU photos and five family-scoped gallery references. The 14 SKU
-photos cover 14 families and 26 active SKU variants. The five family references
-remain visible in the catalogue but are excluded from customer recognition. The
-other 850 archive images remain unbound search-only references. Family-scoped,
+photos map to 9 families and 14 active SKU variants. The five family references
+belong to 5 additional families and remain visible in the catalogue only. Across
+all 14 engineered families there are 26 active SKU variants. The other 850
+archive images remain unbound search-only references.
+
+The 14 SKU-owned photos are the only images ranked for recognition. Family-scoped,
 shared and unassigned photos cannot appear in `catalogImageMatches`,
 `modelSuggestions`, `similarCandidates`, `nearestCatalogSuggestions`,
-exact-photo matches, or geometric product reranking. This prevents a visually similar but unverified archive photo from
-turning into an invented product result.
-
-All 14 SKU-owned photos are bound to exactly one active SKU and are used
-only to rank that exact SKU. The five family-scoped references and the other
-850 unassigned archive photos remain outside the product-recognition candidate
-set. Thus the status endpoint reports `total: 869`, `approvedImages: 14`,
-`approvedSkuImages: 14`, `galleryOnlyFamilyImages: 5`,
-`searchOnlyImages: 855`, `approvedFamilies: 14`, and
-`approvedSkus: 26`. `ready: true` requires all 869 vectors to be indexed,
-zero missing/changed signatures, 14 exact SKU candidates, five gallery-only
-family references, and those exact family/SKU counts. A photograph for one
-dimension can never identify or replace a sibling SKU.
+exact-photo matches, or geometric product reranking. The status endpoint reports
+`total: 869`, `approvedImages: 14`, `approvedSkuImages: 14`,
+`galleryOnlyFamilyImages: 5`, `searchOnlyImages: 855`,
+`approvedFamilies: 14`, and `approvedSkus: 26`. `ready: true` requires
+all 869 vectors to be indexed, zero missing/changed signatures, 14 exact SKU
+candidates, five gallery-only family references, and those exact family/SKU
+counts. A photograph for one dimension can never identify or replace a sibling SKU.
 The single-port canary refuses promotion if any of these conditions is false.
 If the manifest is incomplete, duplicated, missing a file hash, or missing an
 approved mapping, catalogue recognition fails closed instead of silently
@@ -454,15 +451,24 @@ latest selected object's results. These proposals are heuristic crop candidates,
 pixel-perfect masks or a trained industrial object detector.
 
 All 869 catalogue vectors must be indexed for readiness, but each customer query
-scores only the 14 allowlisted, exact-SKU-owned image IDs. The five family-scoped
-gallery references and 850 unassigned archive images are not ranked or loaded
-for geometric comparison (855 non-candidates in total). A customer-facing
-product result requires exactly one active SKU binding and an above-threshold
-visual match to that SKU's own catalogue photo. Family-bound, shared, multi-owner,
-inactive and unbound photos cannot create product cards, and one SKU's photo is
-never borrowed for a sibling SKU. If no SKU-owned photo passes the
-threshold, the customer sees no product cards and is offered expert review instead. The UI explicitly disables the nearest-neighbour exploration list; it
-does not fill an empty result page with unrelated products.
+scores only the 14 exact-SKU-owned image IDs. The five family-scoped gallery
+references and 850 unassigned archive images are not ranked or loaded for
+geometric comparison (855 non-candidates in total). A confirmed product result
+requires exactly one active SKU binding and an above-threshold visual match to
+that SKU's own catalogue photo. Family-bound, shared, multi-owner, inactive and
+unbound photos cannot create product cards, and one SKU's photo is never borrowed
+for a sibling SKU.
+
+If no SKU photo clears the confirmed-match threshold, the API may return up to
+five nearest candidates drawn only from those same 14 exact-SKU photos, with a
+separate `explore` label. The interface displays them as
+«نزدیک‌ترین عکس اختصاصی SKU؛ تطبیق تصویری قطعی نیست» and explicitly asks the
+customer to verify code and dimensions. They are not exact matches, are not
+counted as `similarCandidates`, and cannot be used as verified product matches.
+If no candidate reaches the exploration floor, the customer sees no product
+cards and is offered expert review instead. Family photos are never used as a
+fallback.
+
 
 An incomplete index still fails explicitly; missing/unindexed photos are never
 silently counted as compared. The query uses precomputed catalogue features
