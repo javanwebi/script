@@ -69,14 +69,15 @@ test('Customer 360 schema has RLS, no image blob columns, and supports CRM-only 
 test('FORZA consultation supports exact catalogue SKU selection and product-page entry', () => {
   const catalog = read('src/components/search/WorkspaceCatalog.tsx');
   const page = read('src/pages/AiConsultPage.tsx');
-  const detail = read('src/pages/ProductDetailPage.tsx');
+  const detail = read('src/pages/PopdProductDetailPage.tsx');
   for (const required of ['onAddToConsultation', 'variant.code']) assert.ok(catalog.includes(required));
   for (const required of ['selectedConsultProducts', 'productCodes: turnSelectedProducts.map', 'saveCustomerConsultation']) {
     assert.ok(page.includes(required));
   }
   assert.ok(page.includes('sessionMessages.slice(-32)'));
   assert.ok(page.includes('text: message.text.slice(0, 1800)'));
-  assert.ok(detail.includes('productCode: selectedVariant?.code || product.code'));
+  assert.ok(detail.includes('productCode: selected?.code || product.code'));
+  assert.ok(detail.includes('productName: selected?.name || product.name'));
 });
 
 test('CRM exposes image history, FORZA consultations, purchase analytics and CRM-only follow-ups', () => {
