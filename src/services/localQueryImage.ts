@@ -15,9 +15,10 @@ export async function prepareLocalQuery(image:Buffer,region?:ImageRegion){
  return pipeline.resize(512,512,{fit:'inside',withoutEnlargement:true}).flatten({background:'#fff'}).jpeg({quality:92}).toBuffer();
 }
 
-/** Return the exact crop plus a quarter-turn view so catalog matching is less sensitive to how a part is held or photographed. */
-export async function prepareLocalQueryOrientations(image:Buffer,region:ImageRegion){
+/** Create 0/90/180/270-degree views from the same exact crop. */
+export async function prepareLocalQueryOrientations(image:Buffer,region:ImageRegion):Promise<Buffer[]>{
  const cropped=await prepareLocalQuery(image,region);
- const rotated=await sharp(cropped).rotate(90).jpeg({quality:92}).toBuffer();
- return [cropped,rotated];
+ return Promise.all([0,90,180,270].map(angle=>
+  angle===0 ? Promise.resolve(cropped) : sharp(cropped).rotate(angle).jpeg({quality:92}).toBuffer()
+ ));
 }
