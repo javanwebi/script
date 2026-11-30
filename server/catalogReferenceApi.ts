@@ -6,6 +6,7 @@ import type { Category, Product, ProductGalleryImage, ProductVariant } from '../
 const ENGINEERED_SOURCE_PATH = 'github/javanwebi/POPD/server/data/engineeredCatalog.json';
 const E869_SOURCE_PATH = 'github/javanwebi/POPD/deliverables/catalog-869-audit/e869_linked_catalog.json';
 const CACHE_TTL_MS = 45_000;
+const STALE_SNAPSHOT_TTL_MS = 3 * 60_000;
 
 const SKU_DISPLAY_NAME_OVERRIDES: Readonly<Record<string, string>> = Object.freeze({
   '10042': 'کفی کامل یاتاقان',
@@ -734,14 +735,30 @@ async function loadSnapshot(): Promise<Snapshot> {
   };
 }
 
-async function getSnapshot(): Promise<Snapshot> {
-  if (snapshotCache && Date.now() - snapshotCache.loadedAt < CACHE_TTL_MS) return snapshotCache;
+function refreshSnapshot(): Promise<Snapshot> {
   if (!snapshotInFlight) {
-    snapshotInFlight = loadSnapshot()
+    const pending = loadSnapshot()
       .then((snapshot) => { snapshotCache = snapshot; return snapshot; })
       .finally(() => { snapshotInFlight = null; });
+    snapshotInFlight = pending;
   }
   return snapshotInFlight;
+}
+
+async function getSnapshot(): Promise<Snapshot> {
+  if (snapshotCache) {
+    const age = Date.now() - snapshotCache.loadedAt;
+    if (age < CACHE_TTL_MS) return snapshotCache;
+    if (age < STALE_SNAPSHOT_TTL_MS) {
+      if (!snapshotInFlight) {
+        void refreshSnapshot().catch((error) => {
+          console.warn('[catalog-reference-api] background snapshot refresh failed', error);
+        });
+      }
+      return snapshotCache;
+    }
+  }
+  return refreshSnapshot();
 }
 
 function buildReferenceCategoryChildren(
@@ -875,6 +892,14 @@ export async function readReferenceVisionProducts(): Promise<Product[]> {
 }
 
 export function registerCatalogReferenceApi(app: Express): void {
+  // Warm the canonical snapshot while the HTTP server starts so the first visitor
+  // does not pay the archive parsing and database hydration cost.
+  if (databaseEnabled()) {
+    void getSnapshot().catch((error) => {
+      console.warn('[catalog-reference-api] startup snapshot warmup deferred', error);
+    });
+  }
+
   app.get('/api/catalog/reference/status', async (_req: Request, res: Response) => {
     await withSnapshot(res, (snapshot) => ({
       sourcePath: ENGINEERED_SOURCE_PATH,
@@ -907,7 +932,7 @@ export function registerCatalogReferenceApi(app: Express): void {
   });
 
   app.get('/api/catalog/reference/menu-category/:slug', async (req: Request, res: Response) => {
-    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('Cache-Control', 'private, max-age=15, stale-while-revalidate=60');
     try {
       const snapshot = await getSnapshot();
       const payload = categoryPayload(snapshot, String(req.params.slug || ''));
