@@ -579,19 +579,32 @@ async function loadSnapshot(): Promise<Snapshot> {
     // The e869 map is an exact one-to-one SKU image source. Expose those same
     // verified links in the detail gallery as well as on each variant, so the
     // SKU page, FORZA vision and gallery audit share one canonical owner.
-    const variantGalleryImages: ProductGalleryImage[] = updatedVariants.flatMap((variant, variantIndex) =>
-      (variant.images || []).filter(Boolean).map((url, imageIndex) => ({
-        id: 'e869-sku-' + variant.code + '-' + imageIndex,
-        fileName: url.split('/').pop() || undefined,
-        url,
-        scope: 'variant' as const,
-        identityVerified: true,
-        variantCode: variant.code,
-        title: variant.name || product.name,
-        order: matchedGallery.length + variantIndex + imageIndex,
-        familyCode: product.code,
-      })),
+    const existingVariantImageKeys = new Set(
+      matchedGallery
+        .filter((image) => image.scope === 'variant')
+        .map((image) => image.variantCode + ':' + image.url),
     );
+    const variantGalleryImages: ProductGalleryImage[] = [];
+    let nextGalleryOrder = matchedGallery.length;
+    for (const variant of updatedVariants) {
+      const uniqueUrls = new Set((variant.images || []).filter(Boolean));
+      for (const url of uniqueUrls) {
+        const key = variant.code + ':' + url;
+        if (existingVariantImageKeys.has(key)) continue;
+        existingVariantImageKeys.add(key);
+        variantGalleryImages.push({
+          id: 'e869-sku-' + variant.code + '-' + variantGalleryImages.length,
+          fileName: url.split('/').pop() || undefined,
+          url,
+          scope: 'variant',
+          identityVerified: true,
+          variantCode: variant.code,
+          title: variant.name || product.name,
+          order: nextGalleryOrder++,
+          familyCode: product.code,
+        });
+      }
+    }
     product.galleryImages = [...matchedGallery, ...variantGalleryImages];
     if (updatedVariants.length > 0) {
       product.prices = updatedVariants[0].prices || product.prices || { base: 0, retail: 0, wholesale: 0, dealer: 0 };
