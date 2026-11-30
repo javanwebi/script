@@ -925,8 +925,8 @@ if [[ -f "$APP/.local-vision-enabled" ]]; then
   const fail=message=>{console.error("LOCAL_VISION_PERSISTENCE_GATE_FAILED "+message);process.exit(1)};
   for(const key of ["model","pipeline"])
     if(live[key]!==next[key])fail("LIVE_CANARY_MISMATCH_"+key);
-  if(next.total!==869 || next.approvedFamilies!==14 || next.approvedSkus!==26 ||
-     next.approvedImages!==19 || next.searchOnlyImages!==850 ||
+  if(next.total!==869 || next.approvedFamilies!==9 || next.approvedSkus!==14 ||
+     next.approvedImages!==14 || next.searchOnlyImages!==855 ||
      next.corpusPolicy!=="all-869-search-only; owner-approved bindings only")
     fail("CANARY_FULL_CORPUS_OR_APPROVED_ONLY_POLICY_MISMATCH");
   if(next.persistence!=="postgres" || !next.ready ||
