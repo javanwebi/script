@@ -69,19 +69,25 @@ export function selectOwnerCorrectionProducts(products, corrections = OWNER_CATA
       }
     }
     const expectedUrl = imageUrl(expected.imageNumber);
-    if ((actual.images || []).length !== 1 || actual.images[0] !== expectedUrl ||
-        !(pillow.galleryImages || []).some(image =>
-          image.scope === 'variant' && image.variantCode === expected.code &&
-          image.identityVerified === true && image.url === expectedUrl,
-        )) {
+    // readReferenceVisionProducts exposes the authoritative e869 SKU image on
+    // variant.images, but deliberately returns only family-scoped gallery rows.
+    // SKU gallery rows are materialized below before persistence; requiring one
+    // here rejects a correct archive before that materialization can run.
+    if ((actual.images || []).length !== 1 || actual.images[0] !== expectedUrl) {
       throw new Error('OWNER_CATALOG_PILLOW_SKU_IMAGE_MISMATCH_' + expected.code + '_E' + expected.imageNumber);
     }
   }
   const pillowSkuImageUrls = PILLOW_SKUS.map(item => imageUrl(item.imageNumber));
-  if ((pillow.images || []).some(url => pillowSkuImageUrls.includes(url)) ||
+  const pillowSkuImageUrlSet = new Set(pillowSkuImageUrls);
+  // The reference API may expose the first exact SKU image as a family-card
+  // preview (imageScope=sku-verified). It is not family artwork. Reject only
+  // non-SKU previews or SKU photos promoted to family gallery scope.
+  if ((pillow.images || []).length > 1 ||
+      (pillow.images || []).some(url => !pillowSkuImageUrlSet.has(String(url))) ||
       (pillow.galleryImages || []).some(image =>
-        pillowSkuImageUrls.includes(image.url) && image.scope !== 'variant',
-      )) {
+        image.scope !== 'variant' && pillowSkuImageUrlSet.has(String(image.url)),
+      ) ||
+      (pillow.galleryImages || []).some(image => image.scope !== 'variant')) {
     throw new Error('OWNER_CATALOG_PILLOW_FAMILY_IMAGE_MUST_BE_EMPTY');
   }
 

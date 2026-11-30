@@ -17,14 +17,10 @@ function ownerCorrectionFixture() {
   const pillow = {
     code: 'PFAM-TEST-PILLOW-BLOCK',
     name: 'کفی کامل یاتاقان',
-    images: [],
-    galleryImages: [164, 236, 237].map((number, index) => ({
-      id: 'pillow-sku-image-' + number,
-      url: imageUrl(number),
-      scope: 'variant',
-      variantCode: ['10042', '37180', '40078'][index],
-      identityVerified: true,
-    })),
+    // Mirrors readReferenceVisionProducts: one SKU preview on the family
+    // card, with exact photos on variant.images and no SKU rows in galleryImages.
+    images: [imageUrl(164)],
+    galleryImages: [],
     variants: [
       { code: '10042', name: 'کفی کامل یاتاقان', accountingCode: '10042', vitrinCode: '1056', size: '10×16', model: 'تلاویز', images: [imageUrl(164)] },
       { code: '37180', name: 'کفی کامل یاتاقان', accountingCode: '37180', size: '12×12', model: 'تلویز', images: [imageUrl(236)] },
@@ -69,6 +65,15 @@ test('owner correction selector returns the exact 14 families and 26 real SKUs',
   for (const imageNumber of [164, 236, 237]) {
     assert.ok(selection.imageUrls.includes(imageUrl(imageNumber)));
   }
+  const persistedPillow = materializeVariantGalleryRows(selection.products[0]);
+  assert.deepEqual(
+    persistedPillow.galleryImages.map((image: any) => [image.variantCode, image.url, image.scope]),
+    [
+      ['10042', imageUrl(164), 'variant'],
+      ['37180', imageUrl(236), 'variant'],
+      ['40078', imageUrl(237), 'variant'],
+    ],
+  );
   assert.ok(selection.imageUrls.includes(imageUrl(695)));
   assert.equal(selection.wrongImageUrl, imageUrl(695));
 });
@@ -85,6 +90,12 @@ test('owner correction selector rejects missing families, SKUs and incorrect nam
   assert.throws(
     () => selectOwnerCorrectionProducts(missingSkuImage),
     /OWNER_CATALOG_PILLOW_SKU_IMAGE_MISMATCH_40078_E237/,
+  );
+  const wrongFamilyPreview = ownerCorrectionFixture();
+  wrongFamilyPreview[0].images = [imageUrl(695)];
+  assert.throws(
+    () => selectOwnerCorrectionProducts(wrongFamilyPreview),
+    /OWNER_CATALOG_PILLOW_FAMILY_IMAGE_MUST_BE_EMPTY/,
   );
   const wrongName = ownerCorrectionFixture();
   wrongName[1].name = 'نام اشتباه';
