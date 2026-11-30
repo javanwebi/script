@@ -5,6 +5,7 @@ import {
 } from "../components/storefront/MemberAccess";
 import { ProductVariants } from "../components/product/ProductVariants";
 import { ProductImage } from "../components/product/ProductImage";
+import { useForzaProductAssistant } from "../components/common/AiFloatingButton";
 import React, { useState, useEffect, useMemo } from "react";
 import {
   useParams,
@@ -37,7 +38,6 @@ import {
   Heart,
   Share2,
   Copy,
-  Sparkles,
   Layers,
   Award,
   PackageCheck,
@@ -71,11 +71,10 @@ import "./product-detail-premium.css";
 
 export const ProductDetailPage: React.FC = () => {
   const location = useLocation();
-  const [consultPromptDismissed,setConsultPromptDismissed]=useState(false);
   const navigate = useNavigate();
+  const { setProductContext } = useForzaProductAssistant();
   const { code } = useParams<{ code: string }>();
   const [searchParams] = useSearchParams();
-  useEffect(()=>setConsultPromptDismissed(false),[code]);
   const isPreviewMode =
     searchParams.get("preview") === "1" || !!adminService.getCurrentAdmin();
 
@@ -133,6 +132,29 @@ export const ProductDetailPage: React.FC = () => {
 
   const [selectedVariantCode, setSelectedVariantCode] = useState("");
   const [activeImageIndex, setActiveImageIndex] = useState(0);
+
+  const productAssistantContext = useMemo(() => {
+    if (!product) return null;
+    const selected = visibleVariants.find(variant => variant.code === selectedVariantCode) || visibleVariants[0];
+    const assistantSpecs = [
+      ...(selected?.technicalSpecs || []),
+      ...(product.technicalSpecs || []),
+    ].slice(0, 10);
+    return {
+      productCode: selected?.code || product.code,
+      familyCode: product.code,
+      productName: selected?.name || product.name,
+      categoryName: product.categoryName || product.subcategory || "قطعات صنعتی",
+      brand: resolveDisplayBrand(selected?.brand || product.brand, selected?.name || product.name),
+      size: [selected?.size, selected?.model].filter(Boolean).join(" · "),
+      specs: assistantSpecs.map(spec => ({ key: String(spec.key), value: String(spec.value) })),
+    };
+  }, [product, visibleVariants, selectedVariantCode]);
+
+  useEffect(() => {
+    setProductContext(productAssistantContext);
+    return () => setProductContext(null);
+  }, [productAssistantContext, setProductContext]);
   const pendingVariantFocusRef = React.useRef<string | null>(null);
   const [quantity, setQuantity] = useState(1);
   const [added, setAdded] = useState(false);
@@ -506,15 +528,6 @@ export const ProductDetailPage: React.FC = () => {
       className={`product-detail-page ${isCustomerPortalRoute ? "" : "product-detail-premium"} space-y-6 lg:space-y-8 pb-24 lg:pb-12 text-right`}
       dir="rtl"
     >
-      {!consultPromptDismissed && <aside className="product-detail-consult-prompt flex flex-wrap items-center gap-3 rounded-2xl border border-orange-200 bg-orange-50 p-4">
-        <p className="flex-1 text-sm">درباره {product.name} بیشتر بدانید؛ فورزا برای انتخاب مناسب راهنمایی‌تان کند؟</p>
-        <Link className="store-btn-primary" to={'/ai-consult?' + new URLSearchParams({
-          productCode: selectedVariant?.code || product.code,
-          productName: product.name,
-          q: 'برای قطعه ' + product.name + ' با کد ' + (selectedVariant?.code || product.code) + ' مشاوره می‌خواهم؛ درباره معیارهای انتخاب توضیح بده و یک سؤال فنی برای تطبیق با دستگاه من بپرس.',
-        }).toString()}>بله، مشاوره بده</Link>
-        <button type="button" onClick={()=>setConsultPromptDismissed(true)} aria-label="بستن پیشنهاد مشاوره">×</button>
-      </aside>}
       {canViewCommercial && (
         <Link
           className="portal-product-back store-btn-secondary"
