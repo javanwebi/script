@@ -87,6 +87,7 @@ export interface ImageRegionDetectionResult {
   pipeline: string;
   model: string;
   elapsedMs: number;
+  queryRegionScore?: number;
 }
 export interface CatalogPhotoMatch {imageId:string;image:string;label:string;score:number;reason:string;relation?:'very_similar'|'related';familyNames?:string[];bindings:{familyCode:string;code?:string;verified:boolean}[];}
 export interface CatalogModelSuggestion {
@@ -204,7 +205,7 @@ export const aiVisualSearchService = {
     }
     const mimeType = imageData.match(/^data:([^;]+);base64,/i)?.[1] || "image/jpeg";
     const safeCandidateRegions = Array.isArray(candidateRegions)
-      ? candidateRegions.filter(validImageRegion).slice(0, 3)
+      ? candidateRegions.filter(validImageRegion).slice(0, 2)
       : [];
     const candidatePayload = {
       ...(safeCandidateRegions.length ? { candidateRegions: safeCandidateRegions } : {}),
