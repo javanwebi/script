@@ -31,9 +31,11 @@ export function localModelSuggestions(hits:Hit[],products:Product[],markings:{te
   model:variant.model,size:variant.size,brand:variant.brand || family.brand,image:image || undefined,imageScope,matchBasis,reason,
   specs:(variant.technicalSpecs || []).slice(0,6)
  });
- const priority=(item:CatalogModelSuggestion)=>item.matchBasis==='visual'
-  ? (item.imageScope==='variant'?0:1)
-  : item.matchBasis==='read_code'?2:3;
+ const priority=(item:CatalogModelSuggestion)=>item.matchBasis==='read_code'
+  ? 0
+  : item.matchBasis==='visual'
+   ? (item.imageScope==='variant'?1:2)
+   : 3;
  const put=(item:CatalogModelSuggestion,score:number,tieScore=score)=>{
   const key=item.code || 'family:'+item.familyCode;
   const previous=cards.get(key);
