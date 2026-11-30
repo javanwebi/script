@@ -507,7 +507,7 @@ export const AiVisualPartSearchModal: React.FC<Props> = ({
     try {
       // The catalog vision model gets first pass. If it cannot confidently isolate
       // the part, the browser segmentation model proposes a few candidate boxes;
-      // the server then embeds those real crops (including a rotated view) and
+      // the server then embeds those real crops in four orientations and
       // validates them against active catalogue images before choosing an auto-crop.
       let detection = await aiVisualSearchService.detectImageRegions(imageUrl);
       if (sequence !== regionDetectionSequenceRef.current) return;
@@ -549,11 +549,14 @@ export const AiVisualPartSearchModal: React.FC<Props> = ({
       }
       if (sequence !== regionDetectionSequenceRef.current) return;
 
-      const primaryRegion = detection.queryRegion;
+      const bestDetectedRegion = detection.queryRegion;
+      const primaryRegion = bestDetectedRegion && (detection.queryRegionScore ?? 0) >= 0.78
+        ? bestDetectedRegion
+        : null;
       const detectedRegions = Array.isArray(detection.queryRegions) ? detection.queryRegions : [];
       const orderedRegions = [
-        ...(primaryRegion ? [primaryRegion] : []),
-        ...detectedRegions.filter(candidate => !sameImageRegion(candidate, primaryRegion)),
+        ...(bestDetectedRegion ? [bestDetectedRegion] : []),
+        ...detectedRegions.filter(candidate => !sameImageRegion(candidate, bestDetectedRegion)),
       ].slice(0, 4);
       setRegionDetectionId(detection.detectionId);
       setQueryRegions(orderedRegions);
