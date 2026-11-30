@@ -521,7 +521,7 @@ export const AiVisualPartSearchModal: React.FC<Props> = ({
           .slice(0, 3);
         if (segmentationRegions.length) {
           try {
-            const catalogValidated = await aiVisualSearchService.detectImageRegions(imageUrl, segmentationRegions);
+            const catalogValidated = await aiVisualSearchService.detectImageRegions(imageUrl, segmentationRegions, detection.detectionId);
             if (sequence !== regionDetectionSequenceRef.current) return;
             detection = {
               ...catalogValidated,
