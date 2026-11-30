@@ -146,7 +146,7 @@ export function localVisionResult(hits:LocalVisualHit[],products:Product[],cover
  const acceptedFamilies=new Set(confidentModelSuggestions.map(item=>item.familyCode));
  const alternatives=includeNearest
   ? nearestLocalSuggestions(ownedHits,products,acceptedFamilies)
-    .filter(item=>!acceptedKeys.has(item.code||'')).slice(0,8)
+    .filter(item=>!acceptedKeys.has(item.code||'')).slice(0,5)
   : [];
  const isExploring=!confidentModelSuggestions.length&&alternatives.length>0;
  const modelSuggestions=confidentModelSuggestions.length?confidentModelSuggestions:alternatives;
@@ -222,7 +222,7 @@ export function nearestLocalSuggestions(hits:LocalVisualHit[],products:Product[]
  if(!rankedFamilies.length)return [];
  const selectedFamilies=new Set(rankedFamilies.slice(0,2).map(([code])=>code));
  const ordered=candidates.filter(hit=>selectedFamilies.has(hit.row.bindings[0].familyCode));
- return localModelSuggestions(ordered.map(hit=>({...hit,eligible:true})),products,[],explorationFloor,48)
+ return localModelSuggestions(ordered.map(hit=>({...hit,eligible:true})),products,[],explorationFloor,5)
   .map(item=>({...item,matchBasis:'explore' as const,visualScore:undefined,
    reason:'نزدیک‌ترین مرجع SKU مهندسی‌شده برای بررسی است؛ تطبیق و سازگاری فنی هنوز تأیید نشده است.'}));
 }
