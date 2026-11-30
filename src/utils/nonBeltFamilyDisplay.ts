@@ -74,8 +74,8 @@ export function canShareNonBeltFamilyPhoto(product: Partial<Product> | null | un
   const signatures = variants.map(variant => (variant.technicalSpecs || [])
     .filter(spec => spec?.key && !DIMENSION_SPEC_KEY.test(String(spec.key)))
     .map(spec => normalizeEngineeringIdentity(String(spec.key) + ' ' + String(spec.value || '')))
-    .filter(Boolean).sort().join('|')).filter(Boolean);
-  return new Set(signatures).size <= 1;
+    .filter(Boolean).sort().join('|'));
+  return new Set(signatures).size === 1;
 }
 
 export function getNonBeltFamilyReferenceImages(product: Partial<Product> | null | undefined): string[] {
