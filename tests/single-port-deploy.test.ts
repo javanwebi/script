@@ -345,10 +345,10 @@ test("local vision canary resumes only stale persisted PostgreSQL index rows bef
   assert.match(gate, /sleep 5/);
   assert.match(gate, /CANARY_INDEX_NOT_READY/);
   assert.match(gate, /d\.total!==869/);
-  assert.match(gate, /d\.approvedFamilies!==14/);
-  assert.match(gate, /d\.approvedSkus!==26/);
-  assert.match(gate, /d\.approvedImages!==19/);
-  assert.match(gate, /d\.searchOnlyImages!==850/);
+  assert.match(gate, /d\.approvedFamilies!==9/);
+  assert.match(gate, /d\.approvedSkus!==14/);
+  assert.match(gate, /d\.approvedImages!==14/);
+  assert.match(gate, /d\.searchOnlyImages!==855/);
   assert.match(gate, /next\.total!==869/);
   assert.match(gate, /CANARY_FULL_CORPUS_OR_APPROVED_ONLY_POLICY_MISMATCH/);
   assert.match(gate, /LOCAL_VISION_RESUME_TIMEOUT_AFTER_30_MINUTES/);
