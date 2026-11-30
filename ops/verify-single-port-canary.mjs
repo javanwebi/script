@@ -593,8 +593,12 @@ assert.deepEqual(
   "OWNER_CATALOG_PILLOW_SKUS_MISMATCH",
 );
 for (const image of ["e(164).png", "e(236).png", "e(237).png"]) {
-  assert.ok((pillow.images || []).includes("/storage/products/catalog/" + image),
+  const url = "/storage/products/catalog/" + image;
+  assert.ok((pillow.images || []).includes(url),
     "OWNER_CATALOG_PILLOW_FAMILY_IMAGE_MISSING_" + image);
+  assert.ok((pillow.galleryImages || []).some(entry =>
+    entry.scope === "family" && entry.identityVerified === true && entry.url === url
+  ), "OWNER_CATALOG_PILLOW_FAMILY_GALLERY_IMAGE_MISSING_" + image);
  }
 
 const ownerFamilyCodes = new Set([pillow.code, ...ownerCorrections.map(group => group.familyCode)]);
@@ -649,8 +653,12 @@ assert.deepEqual(
   "OWNER_CATALOG_PILLOW_DETAIL_VARIANTS_MISMATCH",
 );
 for (const image of ["e(164).png", "e(236).png", "e(237).png"]) {
-  assert.ok((pillowDetail.product.images || []).includes("/storage/products/catalog/" + image),
+  const url = "/storage/products/catalog/" + image;
+  assert.ok((pillowDetail.product.images || []).includes(url),
     "OWNER_CATALOG_PILLOW_DETAIL_IMAGE_MISSING_" + image);
+  assert.ok((pillowDetail.product.galleryImages || []).some(entry =>
+    entry.scope === "family" && entry.identityVerified === true && entry.url === url
+  ), "OWNER_CATALOG_PILLOW_DETAIL_GALLERY_IMAGE_MISSING_" + image);
  }
 const madeToOrderDetail = await json(candidate, "/api/catalog/reference/product/39591");
 assert.ok(madeToOrderDetail.success && madeToOrderDetail.product,
