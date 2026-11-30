@@ -2,15 +2,14 @@ import type { Product, ProductVariant, ProductGalleryImage } from '../types';
 import { officialImageFile } from '../services/catalogImageCorpus';
 
 // Private preview: only owner-confirmed photo mappings. Never fall back to the full catalogue.
-export const APPROVED_FORZA_VISION_IMAGES = ["e(164).png","e(236).png","e(237).png","e(276).png","e(283).png","e(291).png","e(318).png","e(323).png","e(331).png","e(344).png","e(351).png","e(354).png","e(356).png","e(385).png","e(359).png","e(393).png","e(397).png","e(414).png","e(417).png"] as const;
+export const APPROVED_FORZA_VISION_IMAGES = ["e(164).png","e(236).png","e(237).png","e(318).png","e(331).png","e(344).png","e(351).png","e(356).png","e(385).png","e(359).png","e(393).png","e(397).png","e(414).png","e(417).png"] as const;
 type ImageId = typeof APPROVED_FORZA_VISION_IMAGES[number];
 type ApprovedVariant = { code:string; name?:string; accountingCode:string; vitrinCode?:string; size:string; model?:string; imageId?:ImageId };
 export type ApprovedForzaVisionFamily = { imageId:ImageId; additionalImageIds?:readonly ImageId[]; scope:'family'|'variant'; familyCode:string; familyName:string; variants:readonly ApprovedVariant[] };
-export const APPROVED_FORZA_VISION_FAMILIES: readonly ApprovedForzaVisionFamily[] = [
+export const APPROVED_FORZA_VISION_FAMILIES: readonly ApprovedForzaVisionFamily[] = ([
   {
     "imageId": "e(164).png",
-    "additionalImageIds": ["e(236).png", "e(237).png"],
-    "scope": "family",
+    "scope": "variant",
     "familyCode": "PFAM-کفی-یاتاقان-صن-GENERIC--PILLOW-BLOCK-279",
     "familyName": "کفی کامل یاتاقان",
     "variants": [
@@ -19,19 +18,22 @@ export const APPROVED_FORZA_VISION_FAMILIES: readonly ApprovedForzaVisionFamily[
         "accountingCode": "10042",
         "vitrinCode": "1056",
         "size": "10×16",
-        "model": "تلاویز"
+        "model": "تلاویز",
+        "imageId": "e(164).png"
       },
       {
         "code": "37180",
         "accountingCode": "37180",
         "size": "12×12",
-        "model": "تلویز"
+        "model": "تلویز",
+        "imageId": "e(236).png"
       },
       {
         "code": "40078",
         "accountingCode": "40078",
         "size": "10×10",
-        "model": "تلاویز"
+        "model": "تلاویز",
+        "imageId": "e(237).png"
       }
     ]
   },
@@ -286,7 +288,7 @@ export const APPROVED_FORZA_VISION_FAMILIES: readonly ApprovedForzaVisionFamily[
       }
     ]
   }
-] as const;
+] as const).filter(rule => rule.scope === 'variant');
 
 function imageIdFrom(value:unknown): string | undefined {
   return typeof value==='string' ? officialImageFile(value) : undefined;
