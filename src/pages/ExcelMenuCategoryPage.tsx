@@ -755,6 +755,7 @@ export const ExcelMenuCategoryPage: React.FC = () => {
   const { slug = '' } = useParams<{ slug: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
   const [data, setData] = useState<MenuResponse | null>(null);
+  const [loadedSlug,setLoadedSlug]=useState('');
   const [status, setStatus] = useState<CatalogueStatus>('loading');
   const [retryCount, setRetryCount] = useState(0);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
@@ -798,7 +799,7 @@ export const ExcelMenuCategoryPage: React.FC = () => {
     const controller = new AbortController();
     let active = true;
     const cached=menuCache.get(slug);
-    if(cached&&Date.now()-cached.at<60000){setData(cached.data);setStatus('ready');}
+    if(cached&&Date.now()-cached.at<60000){setData(cached.data);setLoadedSlug(slug);setStatus('ready');}
     else{setStatus('loading');setData(null);}
     setCompareCodes([]);
     setComparisonOpen(false);
@@ -825,11 +826,13 @@ export const ExcelMenuCategoryPage: React.FC = () => {
           if(menuCache.size>=12)menuCache.delete(menuCache.keys().next().value!);
           menuCache.set(slug,{data:body,at:Date.now()});
           setData(body);
+          setLoadedSlug(slug);
           setStatus('ready');
         }
       })
       .catch(error => {
         if (!active || (error instanceof Error && error.name === 'AbortError')) return;
+        setLoadedSlug(slug);
         setStatus('error');
       });
 
@@ -1414,7 +1417,7 @@ export const ExcelMenuCategoryPage: React.FC = () => {
     setSearchParams(next, { replace: true });
   };
 
-  if (status === 'loading') {
+  if (status === 'loading' || loadedSlug!==slug) {
     return (
       <div className="excel-category-page" dir="rtl">
         <div className="excel-category-state" role="status" aria-live="polite">
