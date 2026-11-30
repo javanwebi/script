@@ -15,6 +15,17 @@ def nums(spec):
 def note(spec,text):
  for n in nums(spec):audit[n]['observed']=text
 
+def family_reference(spec,code,name,visual):
+ for n in nums(spec):
+  audit[n].update(
+   status='owner-confirmed-family-reference',
+   observed=visual,
+   familyCode=code,
+   familyName=name,
+   sourceRow=None,
+   reason='تأیید مستقیم مالک در 2026-11-30؛ تصویر فقط به خانواده متصل است و برای تعیین SKU باید ابعاد مستقل بررسی شود.'
+  )
+
 def match(row,spec,visual):
  f=byrow[row]
  for n in nums(spec):
@@ -103,7 +114,8 @@ match(1274,'859,860,862-864','نمونهٔ سطح نوار نقاله و مجم�
 # Review-only observations for recognizable but insufficiently identified parts.
 note('34-37,46,47,58','بازو/مجموعهٔ چرخ و پولی؛ نام دستگاه و کد مجموعه برای انتخاب محصول دقیق لازم است.')
 note('81,84,87,88','گاید پلیمری سبز با شیار؛ تطبیق دقیق با نام‌های مشابه نیازمند مقطع اندازه‌گیری‌شده است.')
-note('89,90,161-164,236,237','پایه یا بست سر رولر؛ چند نام نزدیک در اکسل وجود دارد و کد قطعه روی تصویر نیست.')
+note('89,90,161-163','پایه یا بست سر رولر؛ چند نام نزدیک در اکسل وجود دارد و کد قطعه روی تصویر نیست.')
+family_reference('164,236,237','PFAM-کفی-یاتاقان-صن-GENERIC--PILLOW-BLOCK-279','کفی کامل یاتاقان','کفی کامل یاتاقان؛ سه تصویر مرجع یک خانواده در ابعاد مختلف. تصویرها به SKU سایز مشخص نگاشت نشده‌اند.')
 note('131-135','حلقهٔ چاکدار/گیرهٔ مکانیکی؛ نوع کاربرد و کد کالا مشخص نیست.')
 note('152-154,167,169-175','مجموعهٔ چرخ‌دنده و بوش سر رولر/پالت‌آیزر؛ بدون کد، مدل دقیق قابل تفکیک نیست.')
 note('267,274,325','مجموعهٔ ریل فلزی با بخش پلیمری رنگی؛ نوع مقطع و کد نامشخص.')
@@ -130,7 +142,7 @@ for item in audit.values():
  f=matches.setdefault(item['familyCode'],{'familyName':item['familyName'],'scope':'family-example','files':[]})
  f['files'].append(item['file'])
 (root/'src/data/catalogueImages.json').write_text(json.dumps(matches,ensure_ascii=False,indent=2)+'\n')
-out={'reviewDate':'2026-10-19','assetRepository':'javanweb/imagesatlas','totalAssets':869,'originalRequestedAssets':864,'method':'Visual inspection of all indexed assets; expanded views for ambiguous examples. No inference from old names or sequential image IDs. Product-type matching only; exact SKU dimensions and brands remain unverified.','matchedImages':sum(i['familyCode'] is not None for i in audit.values()),'matchedFamilies':len(matches),'items':list(audit.values())}
+out={'reviewDate':'2026-11-30','assetRepository':'javanweb/imagesatlas','totalAssets':869,'originalRequestedAssets':864,'method':'Visual inspection of all indexed assets; expanded views for ambiguous examples. No inference from old names or sequential image IDs. Owner-confirmed family-level mapping is applied to pillow-block images 164, 236, and 237; their exact size-to-image mapping remains unverified.','matchedImages':sum(i['familyCode'] is not None for i in audit.values()),'matchedFamilies':len(matches),'items':list(audit.values())}
 (root/'docs/product-image-review.json').write_text(json.dumps(out,ensure_ascii=False,indent=2)+'\n')
 with (root/'docs/product-image-review.csv').open('w',encoding='utf-8-sig',newline='') as f:
  writer=csv.DictWriter(f,fieldnames=['file','status','observed','familyCode','familyName','sourceRow','reason','sha256','skuVerified'],extrasaction='ignore',lineterminator='\n')
