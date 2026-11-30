@@ -29,3 +29,18 @@ test('detection cache remains bounded and evicts the oldest entry',()=>{
  assert.ok(cache.get('two','sha256:two','m',4));
  assert.ok(cache.get('three','sha256:three','m',4));
 });
+
+test('selected crop reuses all four rotation vectors and never another crop',()=>{
+  const a={x:0.1,y:0.2,width:0.3,height:0.4},b={x:0.5,y:0.2,width:0.3,height:0.4};
+  const query={
+   vectors:[[1,0],[0,1],[-1,0],[0,-1],[0.5,0.5]],
+   viewRegions:[a,a,a,a,b],
+   markings:[{text:'41506',confidence:99}],
+   ocrAvailable:true,
+  };
+  const crop=selectCachedLocalQuery(query,a)!;
+  assert.deepEqual(crop.vectors,[[1,0],[0,1],[-1,0],[0,-1]]);
+  assert.deepEqual(crop.viewRegions,[null,null,null,null]);
+  assert.deepEqual(crop.markings,[]);
+  assert.equal(crop.ocrAvailable,false);
+});
