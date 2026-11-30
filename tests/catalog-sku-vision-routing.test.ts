@@ -48,7 +48,7 @@ test('vision family and SKU navigation preserves the scan and uses a single cano
   assert.match(visionModal, /getVisionNavigationSnapshot/);
   assert.ok(visionModal.includes('restoreVision: true'));
   assert.ok(visionModal.includes("const target = skuCode || family"));
-  assert.ok(visionModal.includes("navigate('/product/' + encodeURIComponent(target)"));
+  assert.ok(visionModal.includes("navigate((family ? '/product/' : '/direct-product/') + encodeURIComponent(target)"));
   assert.ok(visionModal.includes('Boolean(item.code || item.familyCode)'));
   assert.ok(visionModal.includes('includeNearest: false'));
 });
