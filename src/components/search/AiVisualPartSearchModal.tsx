@@ -356,7 +356,7 @@ export const AiVisualPartSearchModal: React.FC<Props> = ({
        similarityScore:item.similarityScore,matchLabel:item.visualVerdictFarsi||item.matchReason||item.distinction,
        reason:item.matchReason,
      })),
-     ...(analysisResult?.modelSuggestions||[]).filter(item=>item.matchBasis!=='explore').map(item=>({
+     ...(analysisResult?.modelSuggestions||[]).map(item=>({
        id:item.code?'sku:'+item.code:'family:'+item.familyCode+':'+item.name,
        code:item.code,familyCode:item.familyCode,name:item.name,brand:item.brand,image:item.image,imageScope:item.imageScope,
        matchBasis:item.matchBasis,
