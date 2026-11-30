@@ -167,6 +167,7 @@ test('FORZA preview recognizes only 14 exact SKU photos while five family photos
     APPROVED_FORZA_VISION_SKU_IMAGES,
     APPROVED_FORZA_VISION_FAMILY_IMAGES,
     filterApprovedForzaVisionImages,
+    filterApprovedForzaVisionCatalogItems,
   } = await import('../src/utils/forzaVisionAllowlist');
   const expectedAll = new Set<string>([
     'e(164).png','e(236).png','e(237).png','e(276).png','e(283).png','e(291).png',
@@ -184,6 +185,13 @@ test('FORZA preview recognizes only 14 exact SKU photos while five family photos
   assert.equal(APPROVED_FORZA_VISION_FAMILIES.flatMap(f=>f.variants).length,26);
   assert.equal(APPROVED_FORZA_VISION_FAMILIES.filter(f=>f.scope==='variant').length,9);
   assert.equal(APPROVED_FORZA_VISION_FAMILIES.filter(f=>f.scope==='family').length,5);
+  const catalogItems=APPROVED_FORZA_VISION_FAMILIES.flatMap(f=>f.variants.map(v=>({
+    code:v.code,familyCode:f.familyCode,name:v.name||f.familyName,
+    image:'/storage/products/catalog/'+(f.scope==='variant' ? v.imageId : f.imageId),
+  })));
+  const recognitionItems=filterApprovedForzaVisionCatalogItems(catalogItems);
+  assert.equal(recognitionItems.length,14);
+  assert.ok(recognitionItems.every(item=>expectedSku.has(item.image.split('/').pop()||'')));
 
   type VisionRow = {
     id:string;url:string;label:string;revision:string;
