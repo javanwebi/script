@@ -20,7 +20,7 @@ const makeInputs = () => {
   return { manifest, revisions, approvedImages };
 };
 
-test('FORZA indexes all 869 archive photos but attaches product bindings only to the 19 owner-approved SKU photos', () => {
+test('FORZA indexes all 869 archive photos but attaches product bindings only to the 14 owner-approved SKU photos', () => {
   const { manifest, revisions, approvedImages } = makeInputs();
   const corpus = buildForzaVisionSearchCorpus(manifest, approvedImages, revisions);
 
@@ -42,7 +42,7 @@ test('an unapproved archive photo can never generate a FORZA product suggestion'
     code: 'PFAM-TEST-APPROVED',
     name: 'قطعه آزمون تأییدشده',
     active: true,
-    variants: [{ code: 'SKU-TEST-APPROVED', name: 'SKU آزمون', size: '10×10', active: true }],
+    variants: [{ code: 'SKU-TEST-APPROVED', name: 'SKU آزمون', size: '10×10', active: true, images: ['/storage/products/catalog/' + APPROVED_FORZA_VISION_IMAGES[0]] }],
   } as any;
   const unapproved = corpus.find(row => row.id === 'e(1).png')!;
   const approved = corpus.find(row => row.id === APPROVED_FORZA_VISION_IMAGES[0])!;
