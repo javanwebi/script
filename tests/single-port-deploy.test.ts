@@ -352,6 +352,8 @@ test("local vision canary resumes only stale persisted PostgreSQL index rows bef
   assert.match(gate, /d\.approvedSkuImages!==14/);
   assert.match(gate, /d\.approvedFamilyImages!==5/);
   assert.match(gate, /d\.nonRecognitionImages!==855/);
+  assert.match(gate, /d\.skuCandidateCount!==14/);
+  assert.match(gate, /d\.familyCandidateCount!==0/);
   assert.match(gate, /next\.total!==869/);
   assert.match(gate, /next\.approvedFamilies!==14/);
   assert.match(gate, /next\.approvedSkus!==26/);
@@ -360,6 +362,8 @@ test("local vision canary resumes only stale persisted PostgreSQL index rows bef
   assert.match(gate, /next\.approvedSkuImages!==14/);
   assert.match(gate, /next\.approvedFamilyImages!==5/);
   assert.match(gate, /next\.nonRecognitionImages!==855/);
+  assert.match(gate, /next\.skuCandidateCount!==14/);
+  assert.match(gate, /next\.familyCandidateCount!==0/);
   assert.match(gate, /all-869-indexed; 14 exact-SKU photos only for customer recognition; five family photos are display-only/);
   assert.match(gate, /CANARY_FULL_CORPUS_OR_APPROVED_ONLY_POLICY_MISMATCH/);
   assert.match(gate, /LOCAL_VISION_RESUME_TIMEOUT_AFTER_30_MINUTES/);
