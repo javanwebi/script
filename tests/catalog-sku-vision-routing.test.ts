@@ -173,31 +173,55 @@ test('FORZA preview contains exactly the owner-approved photo mappings, excludin
   assert.equal(filterApprovedForzaVisionImages([{...exact,bindings:[{...exact.bindings[0],code:'42396'}]}]).length,0);
 });
 
-test('one non-belt family photo can return every dimension as its own SKU, without cross-family leakage', async () => {
+test('three owner-confirmed pillow-block references map to one family and each dimension remains a separate SKU result', async () => {
   const { localModelSuggestions } = await import('../src/services/localModelSuggestions');
+  const { localVisionResult } = await import('../src/services/localVision');
+  const { filterApprovedForzaVisionProducts } = await import('../src/utils/forzaVisionAllowlist');
   const familyCode = 'PFAM-کفی-یاتاقان-صن-GENERIC--PILLOW-BLOCK-279';
+  const familyImages = ['e(164).png', 'e(236).png', 'e(237).png'];
   const family = {
     code: familyCode,
     name: 'کفی کامل یاتاقان',
     categorySlug: 'excel-v2-13-2',
     imageScope: 'family-example',
     active: true,
-    galleryImages: [{ id: 'e(236).png', url: '/storage/products/catalog/e(236).png', scope: 'family', identityVerified: true }],
+    image: '/storage/products/catalog/e(236).png',
+    images: familyImages.map(id => '/storage/products/catalog/' + id),
+    galleryImages: familyImages.map((id, index) => ({
+      id, url: '/storage/products/catalog/' + id, scope: 'family', identityVerified: true, order: index,
+    })),
     variants: [
       { code: '10042', name: 'کفی کامل یاتاقان', size: '10×16', active: true, technicalSpecs: [{ key: 'ابعاد', value: '10×16 میلی‌متر' }] },
       { code: '37180', name: 'کفی کامل یاتاقان', size: '12×12', active: true, technicalSpecs: [{ key: 'ابعاد', value: '12×12 میلی‌متر' }] },
       { code: '40078', name: 'کفی کامل یاتاقان', size: '10×10', active: true, technicalSpecs: [{ key: 'ابعاد', value: '10×10 میلی‌متر' }] },
     ],
   } as any;
+  const approvedProducts = filterApprovedForzaVisionProducts([family as any]);
+  assert.equal(approvedProducts.length, 1);
+  assert.deepEqual(approvedProducts[0].images, familyImages.map(id => '/storage/products/catalog/' + id));
+  assert.deepEqual(approvedProducts[0].galleryImages?.map(image => image.url), familyImages.map(id => '/storage/products/catalog/' + id));
+  assert.ok(approvedProducts[0].galleryImages?.every(image => image.scope === 'family' && image.identityVerified === true));
+
   const row = {
     id: 'e(236).png', url: '/storage/products/catalog/e(236).png', label: family.name, revision: 'test',
     bindings: [{ familyCode, code: undefined, verified: true }],
   };
-  const results = localModelSuggestions([{ row, score: 0.92, visualScore: 0.92 }], [family], [], 0.65);
+  const results = localModelSuggestions([{ row, score: 0.92, visualScore: 0.92 }], approvedProducts as any, [], 0.65);
   assert.deepEqual(results.map(item => item.code), ['10042', '37180', '40078']);
   assert.deepEqual(results.map(item => item.size), ['10×16', '12×12', '10×10']);
   assert.ok(results.every(item => item.imageScope === 'family'));
   assert.ok(results.every(item => item.reason.includes('هر بُعد SKU مستقل است')));
+
+  const recognition = localVisionResult(
+    [{ row, score: 0.92, visualScore: 0.92 }],
+    approvedProducts as any,
+    { total: 19, indexed: 19, ready: true },
+    '/customer-upload',
+  );
+  assert.deepEqual(recognition.modelSuggestions?.map(item => item.code), ['10042', '37180', '40078']);
+  assert.deepEqual(recognition.modelSuggestions?.map(item => item.size), ['10×16', '12×12', '10×10']);
+  assert.deepEqual(recognition.similarCandidates, []);
+  assert.ok(recognition.modelSuggestions?.every(item => item.imageScope === 'family'));
 
   const exactRow = { ...row, bindings: [{ familyCode, code: '10042', verified: true }] };
   const exactAndSiblings = localModelSuggestions([{ row: exactRow, score: 0.94, visualScore: 0.94 }], [family], [], 0.65);
