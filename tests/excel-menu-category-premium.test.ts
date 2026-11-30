@@ -73,10 +73,12 @@ test('category first paint is immediate, cached catalogue data is reused, and re
   assert.match(page, /cache: 'no-cache'/);
   assert.match(page, /const isInitialCatalogPending = !hasCatalogPayload/);
   assert.doesNotMatch(page, /if \(status === 'loading' \|\| loadedSlug!==slug\)/);
+  assert.doesNotMatch(page, /در حال دریافت کاتالوگ این دسته|excel-category-spinner/);
   const referenceApi = source('server/catalogReferenceApi.ts');
-  assert.match(referenceApi, /STALE_SNAPSHOT_TTL_MS/);
-  assert.match(referenceApi, /background snapshot refresh failed/);
-  assert.match(referenceApi, /private, max-age=15, stale-while-revalidate=60/);
+  assert.match(referenceApi, /CATEGORY_STALE_SNAPSHOT_TTL_MS/);
+  assert.match(referenceApi, /background category snapshot refresh failed/);
+  assert.match(referenceApi, /getCategorySnapshot\(\)/);
+  assert.match(referenceApi, /private, max-age=10, stale-while-revalidate=30/);
 });
 
 test('subcategory, search, brand, image and verified-stock filters are shareable in the URL', () => {
