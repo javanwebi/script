@@ -93,11 +93,14 @@ export class CatalogVisualIndex {
   const vectors=await embed([full]);if(vectors.length!==1)throw new Error('Query embedding missing');
   return this.rankVectors(vectors,images,limit);
  }
- async rankVectors(vectors:number[][],images:CatalogImageRecord[],limit=48,independentViews=false){
+ async rankVectors(vectors:number[][],images:CatalogImageRecord[],limit=48,independentViews=false,candidateIds?:ReadonlySet<string>){
   await this.load();if(!this.coverage(images).ready)return null;
   if(!vectors.length || vectors.length>12)throw new Error('Invalid query views');
   const queries=vectors.map(v=>normalized(v,this.options.dimensions));
-  return images.map(row=>{
+  // Keep the full 869-row index readiness gate, but score only explicitly
+  // approved candidate IDs when a caller supplies a strict owner allowlist.
+  const candidates=candidateIds ? images.filter(row=>candidateIds.has(row.id)) : images;
+  return candidates.map(row=>{
    const vector=this.entries.get(row.id)!.vector;
    const viewScores=queries.map(q=>vector.reduce((sum,n,i)=>sum+n*q[i],0));
    const bestCrop=viewScores.length>1?Math.max(...viewScores.slice(1)):viewScores[0];
