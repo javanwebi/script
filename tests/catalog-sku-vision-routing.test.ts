@@ -154,43 +154,48 @@ test('the mobile purchase bar clears the bottom navigation and the obsolete supp
   assert.doesNotMatch(floatingButton, /store-help-launcher|LifeBuoy|open-mobile-support/);
 });
 
-test('FORZA preview contains exactly the owner-approved photo mappings, excluding other images', async () => {
+test('FORZA preview contains only owner-confirmed SKU photos and excludes family-scoped photos', async () => {
   const {APPROVED_FORZA_VISION_FAMILIES, APPROVED_FORZA_VISION_IMAGES, filterApprovedForzaVisionImages} = await import('../src/utils/forzaVisionAllowlist');
   const manifest = JSON.parse(source('scripts/owner-catalog-corrections.json')).corrections;
   const expected = new Set<string>(['e(164).png','e(236).png','e(237).png']);
   for (const group of manifest) {
-    if (group.imageScope === 'family') expected.add('e('+group.imageNumber+').png');
-    else for (const v of group.variants) expected.add('e('+v.imageNumber+').png');
+    if (group.imageScope !== 'family') {
+      for (const variant of group.variants) if (variant.imageNumber) expected.add('e('+variant.imageNumber+').png');
+    }
   }
   assert.deepEqual(new Set(APPROVED_FORZA_VISION_IMAGES), expected);
-  assert.equal(expected.size, 19);
-  assert.equal(APPROVED_FORZA_VISION_FAMILIES.length, 14);
-  assert.equal(APPROVED_FORZA_VISION_FAMILIES.flatMap(f=>f.variants).length, 26);
+  assert.equal(expected.size, 14);
+  assert.equal(APPROVED_FORZA_VISION_FAMILIES.length, 9);
+  assert.equal(APPROVED_FORZA_VISION_FAMILIES.flatMap(f=>f.variants).length, 14);
+  assert.ok(APPROVED_FORZA_VISION_FAMILIES.every(f=>f.scope==='variant'));
   for(const group of manifest){
+    if (group.imageScope === 'family') {
+      assert.ok(!APPROVED_FORZA_VISION_FAMILIES.some(f=>f.familyCode===group.familyCode),
+        'family-only photo must not enter Vision '+group.familyCode);
+      continue;
+    }
     const approved=APPROVED_FORZA_VISION_FAMILIES.find(f=>f.familyCode===group.familyCode);
-    assert.ok(approved,'missing owner-confirmed family '+group.familyCode);
-    for(const expected of group.variants){
-      const variant: (typeof approved.variants)[number] | undefined = approved.variants.find(v=>v.code===expected.code);
-      assert.ok(variant,'missing owner-confirmed SKU '+expected.code);
-      assert.equal(variant.name||approved.familyName,expected.name,'exact SKU title '+expected.code);
+    assert.ok(approved,'missing owner-confirmed SKU family '+group.familyCode);
+    for(const expectedVariant of group.variants){
+      const variant: (typeof approved.variants)[number] | undefined = approved.variants.find(v=>v.code===expectedVariant.code);
+      assert.ok(variant,'missing owner-confirmed SKU '+expectedVariant.code);
+      assert.equal(variant.name||approved.familyName,expectedVariant.name,'exact SKU title '+expectedVariant.code);
     }
   }
   const rows = APPROVED_FORZA_VISION_FAMILIES.flatMap(f=>
-    (f.scope==='family'
-      ? [f.imageId,...(f.additionalImageIds||[])].map(imageId=>({imageId,code:undefined}))
-      : f.variants.map(v=>({imageId:v.imageId!,code:v.code}))).map(v=>({
-        id:v.imageId,url:'/storage/products/catalog/'+v.imageId,label:f.familyName,revision:'test',
-        bindings:[{familyCode:f.familyCode,code:v.code,verified:true}]
-      })));
+    f.variants.map(v=>({
+      id:v.imageId!,url:'/storage/products/catalog/'+v.imageId,label:f.familyName,revision:'test',
+      bindings:[{familyCode:f.familyCode,code:v.code,verified:true}]
+    })));
   const accepted=filterApprovedForzaVisionImages([...rows,{
-    id:'e(695).png' as typeof rows[number]['id'],url:'/storage/products/catalog/e(695).png',label:'not approved',revision:'test',
-    bindings:[{familyCode:rows[0].bindings[0].familyCode,code:undefined,verified:true}]
+    id:'e(276).png' as typeof rows[number]['id'],url:'/storage/products/catalog/e(276).png',label:'family-only photo',revision:'test',
+    bindings:[{familyCode:'PFAM-OWNER-IMAGE-276-UNDER-BELT-GUIDE-C',code:undefined,verified:true}]
   }]);
-  assert.equal(accepted.length,19);
+  assert.equal(accepted.length,14);
   assert.ok(accepted.every(row=>expected.has(row.id)));
-  assert.equal(accepted.find(row=>row.id==='e(164).png')?.bindings[0].code,undefined);
-  assert.equal(accepted.find(row=>row.id==='e(236).png')?.bindings[0].code,undefined);
-  assert.equal(accepted.find(row=>row.id==='e(237).png')?.bindings[0].code,undefined);
+  assert.equal(accepted.find(row=>row.id==='e(164).png')?.bindings[0].code,'10042');
+  assert.equal(accepted.find(row=>row.id==='e(236).png')?.bindings[0].code,'37180');
+  assert.equal(accepted.find(row=>row.id==='e(237).png')?.bindings[0].code,'40078');
   assert.equal(accepted.find(row=>row.id==='e(359).png')?.bindings[0].code,'39585');
   assert.equal(accepted.find(row=>row.id==='e(397).png')?.bindings[0].code,'39121');
   assert.equal(accepted.find(row=>row.id==='e(417).png')?.bindings[0].code,'34724');
@@ -198,75 +203,82 @@ test('FORZA preview contains exactly the owner-approved photo mappings, excludin
   assert.equal(filterApprovedForzaVisionImages([{...exact,bindings:[{...exact.bindings[0],code:'42396'}]}]).length,0);
 });
 
-test('three owner-confirmed pillow-block references map to one family and each dimension remains a separate SKU result', async () => {
+test('three pillow-block photos map one-to-one to SKU codes and never fan out across dimensions', async () => {
   const { localModelSuggestions } = await import('../src/services/localModelSuggestions');
   const { localVisionResult } = await import('../src/services/localVision');
   const { filterApprovedForzaVisionProducts } = await import('../src/utils/forzaVisionAllowlist');
   const familyCode = 'PFAM-کفی-یاتاقان-صن-GENERIC--PILLOW-BLOCK-279';
-  const familyImages = ['e(164).png', 'e(236).png', 'e(237).png'];
+  const skuImages = [
+    { code:'10042', id:'e(164).png', size:'10×16', model:'تلاویز' },
+    { code:'37180', id:'e(236).png', size:'12×12', model:'تلویز' },
+    { code:'40078', id:'e(237).png', size:'10×10', model:'تلاویز' },
+  ];
   const family = {
     code: familyCode,
     name: 'کفی کامل یاتاقان',
     categorySlug: 'excel-v2-13-2',
-    imageScope: 'family-example',
+    imageScope: 'variant-only',
     active: true,
-    image: '/storage/products/catalog/e(236).png',
-    images: familyImages.map(id => '/storage/products/catalog/' + id),
-    galleryImages: familyImages.map((id, index) => ({
-      id, url: '/storage/products/catalog/' + id, scope: 'family', identityVerified: true, order: index,
+    image: '/storage/products/catalog/e(164).png',
+    images: [],
+    galleryImages: skuImages.map((item,index) => ({
+      id:item.id,url:'/storage/products/catalog/'+item.id,scope:'variant',
+      variantCode:item.code,identityVerified:true,order:index,
     })),
-    variants: [
-      { code: '10042', name: 'کفی کامل یاتاقان', size: '10×16', active: true, technicalSpecs: [{ key: 'ابعاد', value: '10×16 میلی‌متر' }] },
-      { code: '37180', name: 'کفی کامل یاتاقان', size: '12×12', active: true, technicalSpecs: [{ key: 'ابعاد', value: '12×12 میلی‌متر' }] },
-      { code: '40078', name: 'کفی کامل یاتاقان', size: '10×10', active: true, technicalSpecs: [{ key: 'ابعاد', value: '10×10 میلی‌متر' }] },
-    ],
+    variants: skuImages.map(item => ({
+      code:item.code,name:'کفی کامل یاتاقان',size:item.size,model:item.model,active:true,
+      images:['/storage/products/catalog/'+item.id],
+      technicalSpecs:[{key:'ابعاد',value:item.size+' میلی‌متر'}],
+    })),
   } as any;
   const approvedProducts = filterApprovedForzaVisionProducts([family as any]);
-  assert.equal(approvedProducts.length, 1);
-  const expectedFamilyImageUrls = familyImages.map(id => '/storage/products/catalog/' + id).sort();
-  assert.deepEqual([...approvedProducts[0].images].sort(), expectedFamilyImageUrls);
-  assert.deepEqual((approvedProducts[0].galleryImages || []).map(image => image.url).sort(), expectedFamilyImageUrls);
-  assert.ok(approvedProducts[0].galleryImages?.every(image => image.scope === 'family' && image.identityVerified === true));
+  assert.equal(approvedProducts.length,1);
+  assert.deepEqual(approvedProducts[0].images,[]);
+  assert.deepEqual((approvedProducts[0].galleryImages||[]).map(image=>image.scope),['variant','variant','variant']);
+  assert.deepEqual((approvedProducts[0].galleryImages||[]).map(image=>image.variantCode),['10042','37180','40078']);
+  assert.deepEqual(approvedProducts[0].variants?.map(variant=>variant.images?.[0]),skuImages.map(item=>'/storage/products/catalog/'+item.id));
 
-  const row = {
-    id: 'e(236).png', url: '/storage/products/catalog/e(236).png', label: family.name, revision: 'test',
-    bindings: [{ familyCode, code: undefined, verified: true }],
-  };
-  const results = localModelSuggestions([{ row, score: 0.92, visualScore: 0.92 }], approvedProducts as any, [], 0.65);
-  assert.deepEqual(results.map(item => item.code), ['10042', '37180', '40078']);
-  assert.deepEqual(results.map(item => item.size), ['10×16', '12×12', '10×10']);
-  assert.ok(results.every(item => item.imageScope === 'family'));
-  assert.ok(results.every(item => item.reason.includes('هر بُعد SKU مستقل دارد')));
-
+  const hits = skuImages.map((item,index) => ({
+    row:{
+      id:item.id,url:'/storage/products/catalog/'+item.id,label:family.name,revision:'test',
+      bindings:[{familyCode,code:item.code,verified:true}],
+    },
+    score:0.92-index*0.005,visualScore:0.92-index*0.005,
+  }));
+  for (const item of skuImages) {
+    const hit = hits.find(candidate=>candidate.row.id===item.id)!;
+    const one = localModelSuggestions([hit],approvedProducts as any,[],0.65);
+    assert.deepEqual(one.map(result=>result.code),[item.code]);
+    assert.equal(one[0].size,item.size);
+    assert.equal(one[0].image,'/storage/products/catalog/'+item.id);
+    assert.equal(one[0].imageScope,'variant');
+  }
   const recognition = localVisionResult(
-    [{ row, score: 0.92, visualScore: 0.92 }],
+    hits as any,
     approvedProducts as any,
-    { total: 869, indexed: 869, ready: true },
+    { total:869,indexed:869,ready:true },
     '/customer-upload',
   );
-  assert.deepEqual(recognition.modelSuggestions?.map(item => item.code), ['10042', '37180', '40078']);
-  assert.deepEqual(recognition.modelSuggestions?.map(item => item.size), ['10×16', '12×12', '10×10']);
-  assert.deepEqual(recognition.similarCandidates, []);
-  assert.ok(recognition.modelSuggestions?.every(item => item.imageScope === 'family'));
+  assert.deepEqual(recognition.modelSuggestions?.map(item=>item.code),['10042','37180','40078']);
+  assert.deepEqual(recognition.modelSuggestions?.map(item=>item.size),['10×16','12×12','10×10']);
+  assert.deepEqual(recognition.similarCandidates?.map(item=>item.code),['10042','37180','40078']);
+  assert.ok(recognition.similarCandidates?.every(item=>item.imageScope==='variant'));
+  assert.deepEqual(recognition.catalogImageMatches?.map(item=>item.bindings[0].code),['10042','37180','40078']);
 
-  const exactRow = { ...row, bindings: [{ familyCode, code: '10042', verified: true }] };
-  const exactAndSiblings = localModelSuggestions([{ row: exactRow, score: 0.94, visualScore: 0.94 }], [family], [], 0.65);
-  assert.equal(exactAndSiblings.find(item => item.code === '10042')?.imageScope, 'variant');
-  assert.equal(exactAndSiblings.find(item => item.code === '37180')?.imageScope, 'family');
-  assert.equal(exactAndSiblings.find(item => item.code === '40078')?.imageScope, 'family');
-
-  const conflictingMaterial = {
-    ...family,
-    variants: [
-      ...family.variants.slice(0, 2),
-      { ...family.variants[2], technicalSpecs: [{ key: 'جنس', value: 'فولاد متفاوت' }] },
-    ],
+  const familyOnlyRow = {
+    id:'e(164).png',url:'/storage/products/catalog/e(164).png',label:family.name,revision:'test',
+    bindings:[{familyCode,code:undefined,verified:true}],
   };
-  const conservative = localModelSuggestions([{ row: exactRow, score: 0.94, visualScore: 0.94 }], [conflictingMaterial], [], 0.65);
-  assert.deepEqual(conservative.map(item => item.code), ['10042']);
+  assert.deepEqual(localModelSuggestions([{row:familyOnlyRow,score:0.99,visualScore:0.99}],[family],[],0.65),[]);
+  const familyOnlyRecognition=localVisionResult(
+    [{row:familyOnlyRow,score:0.99,visualScore:0.99}] as any,
+    [family] as any,{total:869,indexed:869,ready:true},'/customer-upload',
+  );
+  assert.deepEqual(familyOnlyRecognition.modelSuggestions,[]);
+  assert.deepEqual(familyOnlyRecognition.catalogImageMatches,[]);
 });
 
-test('depth-only non-belt differences share the verified family photo and preserve owner SKU order', async () => {
+test('family-only non-belt photos remain display references and cannot create Vision SKU results', async () => {
   const { canShareNonBeltFamilyPhoto } = await import('../src/utils/nonBeltFamilyDisplay');
   const { localModelSuggestions } = await import('../src/services/localModelSuggestions');
   const familyCode = 'PFAM-OWNER-IMAGE-276-UNDER-BELT-GUIDE-C';
@@ -307,12 +319,7 @@ test('depth-only non-belt differences share the verified family photo and preser
     bindings: [{ familyCode, code: undefined, verified: true }],
   };
   const results = localModelSuggestions([{ row, score: 0.92, visualScore: 0.92 }], [family], [], 0.65);
-  assert.deepEqual(results.map(item => item.code), ['33005', '10812']);
-  assert.deepEqual(results.map(item => item.size), [
-    'عمق زیر تسمه زیاد · ضخامت 1.5 میلی‌متر',
-    'عمق زیر تسمه کم · ضخامت 1.5 میلی‌متر',
-  ]);
-  assert.ok(results.every(item => item.imageScope === 'family' && item.image === row.url));
+  assert.deepEqual(results, []);
 });
 
 test('site access migration and anonymous lock probes are included before production promotion', () => {
