@@ -23,8 +23,6 @@ const app = source('src/App.tsx');
 const routePreload = source('src/components/layout/RouteIntentPreload.tsx');
 const floatingStyles = source('src/components/common/floating-quick-actions.css');
 const productVariants = source('src/components/product/PopdProductVariants.tsx');
-const directSkuPage = source('src/pages/DirectSkuDetailPage.tsx');
-const legacyProductPage = source('src/pages/ProductDetailPage.tsx');
 const categoryCards = source('src/pages/ExcelMenuCategoryPage.tsx');
 
 test('legacy category URLs are retired and approved POPD category slugs remain available', () => {
@@ -103,8 +101,7 @@ test('product routes render the storefront shell and a contextual FORZA popup wi
   assert.match(floatingButton, /api\/ai\/consult-stream/);
   assert.match(floatingButton, /forza-logo-mark\.webp/);
   assert.doesNotMatch(productPage, /مشاوره تخصصی این محصول با FORZA/);
-  assert.doesNotMatch(legacyProductPage, /مشاوره فنی با FORZA/);
-  assert.doesNotMatch(directSkuPage, /استعلام و مشاوره با FORZA/);
+  assert.doesNotMatch(productPage, /LegacyProductDetailPage/);
 });
 
 test('the mobile scanner uses one dedicated camera route and does not reopen a second modal', () => {
