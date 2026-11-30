@@ -14,9 +14,9 @@ const ownImage=(family:Product,variant:ProductVariant)=>
 const familyImage=(family:Product)=>getNonBeltFamilyReferenceImages(family).map(usable).find(Boolean) || '';
 
 /**
- * SKU-level visual suggestions require one independently bound catalogue photo.
- * Shared family photos are represented once at family level; they never fan out
- * into several unverified sibling SKU cards.
+ * Every dimension is its own SKU card. A shared family photo can identify the
+ * engineering family, but sibling dimensions are labelled as family-reference
+ * candidates unless each SKU has its own independently bound photograph.
  */
 export function localModelSuggestions(hits:Hit[],products:Product[],markings:{text:string;confidence:number}[]=[],minSimilarity=0.65,limit=24):CatalogModelSuggestion[]{
  const families=new Map(products.filter(p=>p.active!==false).map(p=>[p.code,p]));
@@ -31,7 +31,9 @@ export function localModelSuggestions(hits:Hit[],products:Product[],markings:{te
   model:variant.model,size:variant.size,brand:variant.brand || family.brand,image:image || undefined,imageScope,matchBasis,reason,
   specs:(variant.technicalSpecs || []).slice(0,6)
  });
- const priority=(item:CatalogModelSuggestion)=>item.matchBasis==='visual'?0:item.matchBasis==='read_code'?1:2;
+ const priority=(item:CatalogModelSuggestion)=>item.matchBasis==='visual'
+  ? (item.imageScope==='variant'?0:1)
+  : item.matchBasis==='read_code'?2:3;
  const put=(item:CatalogModelSuggestion,score:number,tieScore=score)=>{
   const key=item.code || 'family:'+item.familyCode;
   const previous=cards.get(key);
@@ -95,7 +97,8 @@ export function localModelSuggestions(hits:Hit[],products:Product[],markings:{te
       : !hasActiveSku
        ? 'تصویر به خانواده واقعی محصول متصل است و برای این خانواده کد SKU فعال ثبت نشده است؛ مدل یا سایز دقیق تأیید نشده است.'
        : 'تصویر به خانواده متصل است، نه به یک کد SKU مشخص؛ این شباهت در سطح خانواده است و مدل یا سایز دقیق تأیید نشده است.';
-     if(!putFamilySkuReferences(family,hit.row.url,visualRank,hit.score,reason))putFamily(family,hit,visualRank,reason);
+     const canExpand=boundFamilies.size===1 && (familyOwners.size===0 || allOwners.size>0);
+     if(!canExpand || !putFamilySkuReferences(family,hit.row.url,visualRank,hit.score,reason))putFamily(family,hit,visualRank,reason);
     }else if(!bestFamily.has(family.code)){
      bestFamily.set(family.code,{score:visualRank,image:familyImage(family)});
     }
@@ -106,7 +109,7 @@ export function localModelSuggestions(hits:Hit[],products:Product[],markings:{te
    const independent=familyOwners.size===1 && allOwners.size===1 && boundFamilies.size===1;
    if(!independent){
     const reason='تصویر کاتالوگ بین چند کد مشترک است؛ این نتیجه فقط خانواده را نشان می‌دهد و مدل یا سایز مستقل تأیید نشده است.';
-    if(!putFamilySkuReferences(family,hit.row.url,visualRank,hit.score,reason))putFamily(family,hit,visualRank,reason);
+    if(boundFamilies.size!==1 || !putFamilySkuReferences(family,hit.row.url,visualRank,hit.score,reason))putFamily(family,hit,visualRank,reason);
     continue;
    }
    const item=make(family,owner.variant,hit.row.url,'variant','visual',
