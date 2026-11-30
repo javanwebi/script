@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowRight,
   ArrowUpLeft,
@@ -14,10 +14,10 @@ import {
   Package,
   PhoneCall,
   ShieldCheck,
-  Sparkles,
   Truck,
 } from 'lucide-react';
 import { ProductImage } from '../components/product/ProductImage';
+import { ProductForzaNudge } from '../components/product/ProductForzaNudge';
 import { useDirectSkus } from '../components/catalog/DirectSkuProducts';
 import { resolveDisplayBrand } from '../utils/catalogBrands';
 import { toPersianDigits } from '../utils/formatters';
@@ -30,6 +30,7 @@ import { Modal } from '../components/ui/Modal';
 
 export default function DirectSkuDetailPage() {
   const { code } = useParams<{ code: string }>();
+  const navigate = useNavigate();
   const items = useDirectSkus();
   const [copied, setCopied] = useState(false);
   const [beltDocModal, setBeltDocModal] = useState<BeltDocModalPayload | null>(null);
@@ -60,6 +61,12 @@ export default function DirectSkuDetailPage() {
     navigator.clipboard?.writeText(item.skuCode).catch(() => {});
     setCopied(true);
     window.setTimeout(() => setCopied(false), 1800);
+  };
+
+  const handleForzaConsult = () => {
+    if (!item) return;
+    const query = new URLSearchParams({ productCode: item.skuCode, productName: item.name });
+    navigate(`/ai-consult?${query.toString()}`);
   };
 
   if (!item) {
@@ -309,14 +316,7 @@ export default function DirectSkuDetailPage() {
 
           {/* Commercial & Technical Consultation Actions */}
           <div className="space-y-4 border-t border-slate-200/80 pt-5">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <Link
-                to={`/ai-consult?productCode=${encodeURIComponent(item.skuCode)}&productName=${encodeURIComponent(item.name)}`}
-                className="flex h-12 items-center justify-center gap-2 rounded-xl bg-[#E06518] hover:bg-[#c85612] px-4 text-xs font-black text-white shadow-xs transition-colors"
-              >
-                <Sparkles className="h-4 w-4" />
-                <span>استعلام و مشاوره با FORZA</span>
-              </Link>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <Link
                 to="/contact"
                 className="flex h-12 items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 px-4 text-xs font-extrabold text-slate-700 transition-colors"
@@ -444,6 +444,11 @@ export default function DirectSkuDetailPage() {
           </div>
         )}
       </Modal>
+      <ProductForzaNudge
+        productCode={item.skuCode}
+        productName={item.name}
+        onConsult={handleForzaConsult}
+      />
     </main>
   );
 }
