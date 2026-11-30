@@ -363,9 +363,6 @@ test('family photos remain display-only and are excluded from customer SKU recog
   };
   const results = localModelSuggestions([{ row, score: 0.92, visualScore: 0.92 }], [family], [], 0.65);
   assert.deepEqual(results,[]);
-  assert.ok(results.every(item=>item.matchBasis==='family'&&item.imageScope==='family'));
-  assert.ok(results.every(item=>item.image==='/storage/products/catalog/e(276).png'));
-  assert.ok(results.every(item=>!item.visualScore));
 });
 
 test('site access migration and anonymous lock probes are included before production promotion', () => {
