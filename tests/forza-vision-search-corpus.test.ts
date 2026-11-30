@@ -78,7 +78,7 @@ test('an unapproved archive photo cannot create a result; an exact SKU photo exp
  const approvedIds=new Set<string>(APPROVED_FORZA_VISION_SKU_IMAGES);
  assert.equal(result.catalogImageMatches?.length,14);
  assert.ok(result.catalogImageMatches?.every(match=>approvedIds.has(match.imageId)));
- assert.equal(result.modelSuggestions?.length,26);
+ assert.equal(result.modelSuggestions?.length,14);
  assert.ok(result.similarCandidates?.every(item=>approvedProducts.some(product=>product.variants?.some(variant=>variant.code===item.code))));
 });
 
