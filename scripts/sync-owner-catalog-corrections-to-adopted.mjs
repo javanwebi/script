@@ -22,9 +22,9 @@ if (Number(manifest?.schemaVersion) !== 1 || !Array.isArray(manifest?.correction
 export const OWNER_CATALOG_CORRECTIONS = manifest.corrections;
 const PILLOW_FAMILY_NAME = 'کفی کامل یاتاقان';
 const PILLOW_SKUS = [
-  { code: '10042', name: PILLOW_FAMILY_NAME, accountingCode: '10042', vitrinCode: '1056', size: '10×16', model: 'تلاویز' },
-  { code: '37180', name: PILLOW_FAMILY_NAME, accountingCode: '37180', size: '12×12', model: 'تلویز' },
-  { code: '40078', name: PILLOW_FAMILY_NAME, accountingCode: '40078', size: '10×10', model: 'تلاویز' },
+  { code: '10042', name: PILLOW_FAMILY_NAME, accountingCode: '10042', vitrinCode: '1056', size: '10×16', model: 'تلاویز', imageNumber: 164 },
+  { code: '37180', name: PILLOW_FAMILY_NAME, accountingCode: '37180', size: '12×12', model: 'تلویز', imageNumber: 236 },
+  { code: '40078', name: PILLOW_FAMILY_NAME, accountingCode: '40078', size: '10×10', model: 'تلاویز', imageNumber: 237 },
 ];
 const WRONG_PILLOW_IMAGE_URL = '/storage/products/catalog/e(695).png';
 const imageUrl = imageNumber => '/storage/products/catalog/e(' + Number(imageNumber) + ').png';
@@ -68,17 +68,21 @@ export function selectOwnerCorrectionProducts(products, corrections = OWNER_CATA
         throw new Error('OWNER_CATALOG_PILLOW_SKU_FIELD_MISMATCH_' + expected.code + '_' + key);
       }
     }
-    if ((actual.images || []).length !== 0) {
-      throw new Error('OWNER_CATALOG_PILLOW_SKU_IMAGE_MUST_REMAIN_EMPTY_' + expected.code);
+    const expectedUrl = imageUrl(expected.imageNumber);
+    if ((actual.images || []).length !== 1 || actual.images[0] !== expectedUrl ||
+        !(pillow.galleryImages || []).some(image =>
+          image.scope === 'variant' && image.variantCode === expected.code &&
+          image.identityVerified === true && image.url === expectedUrl,
+        )) {
+      throw new Error('OWNER_CATALOG_PILLOW_SKU_IMAGE_MISMATCH_' + expected.code + '_E' + expected.imageNumber);
     }
   }
-  const pillowFamilyImageUrls = [164, 236, 237].map(imageUrl);
-  for (const url of pillowFamilyImageUrls) {
-    if (!(pillow.images || []).includes(url) || !(pillow.galleryImages || []).some(image =>
-      image.scope === 'family' && image.identityVerified === true && image.url === url,
-    )) {
-      throw new Error('OWNER_CATALOG_PILLOW_FAMILY_IMAGE_MISSING_' + url.split('/').pop());
-    }
+  const pillowSkuImageUrls = PILLOW_SKUS.map(item => imageUrl(item.imageNumber));
+  if ((pillow.images || []).some(url => pillowSkuImageUrls.includes(url)) ||
+      (pillow.galleryImages || []).some(image =>
+        pillowSkuImageUrls.includes(image.url) && image.scope !== 'variant',
+      )) {
+    throw new Error('OWNER_CATALOG_PILLOW_FAMILY_IMAGE_MUST_BE_EMPTY');
   }
 
   const targetFamilyCodes = [...new Set([
@@ -91,11 +95,11 @@ export function selectOwnerCorrectionProducts(products, corrections = OWNER_CATA
     throw new Error('OWNER_CATALOG_TARGET_FAMILY_TOTAL_INVALID');
   }
 
-  const expectedImageRows = pillowFamilyImageUrls.map(url => ({
-    url,
+  const expectedImageRows = PILLOW_SKUS.map(item => ({
+    url: imageUrl(item.imageNumber),
     familyCode: pillow.code,
-    scope: 'family',
-    variantCode: null,
+    scope: 'variant',
+    variantCode: item.code,
   }));
   const expectedSkuCodes = PILLOW_SKUS.map(item => item.code);
 
