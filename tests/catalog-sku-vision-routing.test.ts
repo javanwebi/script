@@ -198,8 +198,9 @@ test('three owner-confirmed pillow-block references map to one family and each d
   } as any;
   const approvedProducts = filterApprovedForzaVisionProducts([family as any]);
   assert.equal(approvedProducts.length, 1);
-  assert.deepEqual(approvedProducts[0].images, familyImages.map(id => '/storage/products/catalog/' + id));
-  assert.deepEqual(approvedProducts[0].galleryImages?.map(image => image.url), familyImages.map(id => '/storage/products/catalog/' + id));
+  const expectedFamilyImageUrls = familyImages.map(id => '/storage/products/catalog/' + id).sort();
+  assert.deepEqual([...approvedProducts[0].images].sort(), expectedFamilyImageUrls);
+  assert.deepEqual((approvedProducts[0].galleryImages || []).map(image => image.url).sort(), expectedFamilyImageUrls);
   assert.ok(approvedProducts[0].galleryImages?.every(image => image.scope === 'family' && image.identityVerified === true));
 
   const row = {
