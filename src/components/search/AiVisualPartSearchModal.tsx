@@ -523,27 +523,12 @@ export const AiVisualPartSearchModal: React.FC<Props> = ({
           try {
             const catalogValidated = await aiVisualSearchService.detectImageRegions(imageUrl, segmentationRegions, detection.detectionId);
             if (sequence !== regionDetectionSequenceRef.current) return;
-            detection = {
-              ...catalogValidated,
-              queryRegions: [
-                ...catalogValidated.queryRegions,
-                ...segmentationRegions.filter(candidate =>
-                  !catalogValidated.queryRegions.some(existing => sameImageRegion(existing, candidate)),
-                ),
-              ].slice(0, 4),
-            };
+            // Only server-returned regions are eligible for the customer-facing crop selector.
+            // Client segmentation supplies hints to the catalogue detector; it never approves a crop by itself.
+            detection = catalogValidated;
           } catch {
-            // Manual candidate selection remains possible. The analyze endpoint
-            // will still crop the chosen rectangle from the original upload.
-            detection = {
-              ...detection,
-              queryRegions: [
-                ...detection.queryRegions,
-                ...segmentationRegions.filter(candidate =>
-                  !detection.queryRegions.some(existing => sameImageRegion(existing, candidate)),
-                ),
-              ].slice(0, 4),
-            };
+            // If catalogue validation fails, keep the original server result.
+            // Never expose an unvalidated client-only rectangle as an approved crop.
           }
         }
       }
