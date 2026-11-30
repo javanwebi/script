@@ -4978,3 +4978,9 @@ select {
     animation: none !important;
   }
 }
+
+
+/* The supplied homepage campaign banners must retain their full 16:9 artwork. */
+.home-hero-campaign {
+  max-height: none;
+}
