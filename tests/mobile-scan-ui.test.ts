@@ -229,7 +229,7 @@ test("KIKI workspace uses catalog-guided automatic crop proof and read-only imag
   assert.match(modal, /saveVisionNavigationSnapshot/);
   assert.match(modal, /openVisionSku/);
   assert.ok(modal.includes('const target = skuCode || family'));
-  assert.ok(modal.includes("navigate((family ? '/product/' : '/direct-product/') + encodeURIComponent(target)"));
+  assert.ok(modal.includes("navigate('/product/' + encodeURIComponent(target)"));
   assert.ok(modal.includes('Boolean(item.code || item.familyCode)'));
   assert.ok(modal.includes('includeNearest: false'));
   assert.match(modal, /candidateRegions=\{queryRegions\}/);
