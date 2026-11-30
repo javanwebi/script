@@ -4957,7 +4957,7 @@ app.post('/api/ai/analyze-part', async (req, res) => {
       // Match original approved photo bytes, while retaining the family/SKU binding.
       const exactApproved=images.find(row=>row.revision===imageFingerprint && approvedCandidateIds.has(row.id));
       const strictHits=exactApproved ? [{row:exactApproved,score:1,visualScore:1,eligible:true}] : hits;
-      const result=localVisionResult(strictHits,products,coverage,'',threshold,query,false);
+      const result=localVisionResult(strictHits,products,coverage,'',threshold,query,true);
       const queryRegions=body.region ? [body.region] : cachedDetection?.queryRegions || (query.viewRegions || []).filter((region):region is {x:number;y:number;width:number;height:number}=>region!==null);
       const responsePayload=publicCatalog({...result,customerImageUrl:undefined,queryRegion:selectedRegion,queryRegions,localVisionMetrics:{pipeline:localProfile.pipeline,queryViews:query.vectors.length,geometryComplete,ocrAvailable:query.ocrAvailable,retrievalMs:Date.now()-started},catalogSearchWarning:result.catalogSearchWarning+(geometryComplete?"":" بازبینی جزئیات همهٔ گزینه‌های برتر کامل نشد.")});
       // Keep this fingerprint/model-bound detection until its short TTL expires.
