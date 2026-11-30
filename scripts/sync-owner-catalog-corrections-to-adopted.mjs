@@ -225,9 +225,12 @@ export function materializeVariantGalleryRows(product) {
 export async function syncOwnerCatalogCorrectionsToAdopted() {
   assertProductionDatabaseConfig();
   try {
-    const referenceProducts = await readReferenceVisionProducts();
+    // The selector validates SKU-scoped gallery identity as well as variant.images.
+    // Materialize the authoritative e869 variant assignments before that validation;
+    // doing it after selection makes correctly mapped SKUs fail the strict gate.
+    const referenceProducts = (await readReferenceVisionProducts()).map(materializeVariantGalleryRows);
     const selection = selectOwnerCorrectionProducts(referenceProducts);
-    const productsToPersist = selection.products.map(materializeVariantGalleryRows);
+    const productsToPersist = selection.products;
 
     const summary = await transaction(async client => {
       const columns = await client.query(
