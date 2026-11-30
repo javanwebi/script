@@ -972,15 +972,6 @@ remove dedicated product consult handler  const markThumbFailed = (url: string) 
                   <FileSpreadsheet className="w-4 h-4 text-[#E06518]" />
                   <span>{quoteBusy ? 'در حال ثبت درخواست…' : 'درخواست پیش‌فاکتور بدون ثبت‌نام'}</span>
                 </button>
-                <button
-                  type="button"
-                  data-testid="product-forza-consult"
-                  onClick={handleForzaProductConsult}
-                  className="w-full h-11 sm:h-10 rounded-xl border border-orange-200 bg-orange-50/60 hover:bg-orange-50 hover:border-[#E06518] px-4 text-xs font-bold text-[#9A4A17] flex items-center justify-center gap-2 transition-colors cursor-pointer"
-                >
-                  <Sparkles className="w-4 h-4 text-[#E06518]" />
-                  <span>مشاوره تخصصی این محصول با FORZA</span>
-                </button>
                 {quoteFeedback && <p role={quoteFeedbackError ? 'alert' : 'status'} className={`rounded-xl border p-3 text-[11px] leading-6 ${quoteFeedbackError ? 'border-red-200 bg-red-50 text-red-700' : 'border-emerald-200 bg-emerald-50 text-emerald-800'}`}>{quoteFeedback}</p>}
               </div>
 
