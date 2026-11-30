@@ -414,7 +414,7 @@ export const AiVisualPartSearchModal: React.FC<Props> = ({
 
     // One canonical transition prevents multiple navigations racing each other.
     const target = skuCode || family;
-    navigate((family ? '/product/' : '/direct-product/') + encodeURIComponent(target), {
+    navigate('/product/' + encodeURIComponent(target), {
       state: { ...restoreState, fromVision: true, familyCode: family, skuCode },
     });
   };
