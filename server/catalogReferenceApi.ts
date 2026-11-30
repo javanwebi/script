@@ -580,7 +580,23 @@ async function loadSnapshot(): Promise<Snapshot> {
       ? (familyImages.length ? 'family-example' : 'sku-verified')
       : undefined;
     product.hasCatalogueImage = displayImages.length > 0;
-    product.galleryImages = matchedGallery;
+    // The e869 map is an exact one-to-one SKU image source. Expose those same
+    // verified links in the detail gallery as well as on each variant, so the
+    // SKU page, FORZA vision and gallery audit share one canonical owner.
+    const variantGalleryImages: ProductGalleryImage[] = updatedVariants.flatMap((variant, variantIndex) =>
+      (variant.images || []).filter(Boolean).map((url, imageIndex) => ({
+        id: 'e869-sku-' + variant.code + '-' + imageIndex,
+        fileName: url.split('/').pop() || undefined,
+        url,
+        scope: 'variant' as const,
+        identityVerified: true,
+        variantCode: variant.code,
+        title: variant.name || product.name,
+        order: matchedGallery.length + variantIndex + imageIndex,
+        familyCode: product.code,
+      })),
+    );
+    product.galleryImages = [...matchedGallery, ...variantGalleryImages];
     if (updatedVariants.length > 0) {
       product.prices = updatedVariants[0].prices || product.prices || { base: 0, retail: 0, wholesale: 0, dealer: 0 };
       product.stock = updatedVariants.reduce((sum, variant) => sum + (variant.stock || 0), 0);
