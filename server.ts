@@ -4842,7 +4842,10 @@ app.post('/api/ai/analyze-part', async (req, res) => {
       // Similarity thresholds require validation on owner-labelled industrial photos.
       const configured=Number(process.env.LOCAL_VISION_MIN_SIMILARITY || String(localProfile.minSimilarity));
       const threshold=Number.isFinite(configured) ? Math.max(0,Math.min(1,configured)) : localProfile.minSimilarity;
-      const result=localVisionResult(hits,products,coverage,'',threshold,query,body.includeNearest===true);
+      // Match original approved photo bytes, while retaining the family/SKU binding.
+      const exactApproved=images.find(row=>row.revision===imageFingerprint);
+      const strictHits=exactApproved ? [{row:exactApproved,score:1,visualScore:1,eligible:true}] : hits;
+      const result=localVisionResult(strictHits,products,coverage,'',threshold,query,false);
       const queryRegions=body.region ? [body.region] : cachedDetection?.queryRegions || (query.viewRegions || []).filter((region):region is {x:number;y:number;width:number;height:number}=>region!==null);
       const responsePayload=publicCatalog({...result,customerImageUrl:undefined,queryRegion:selectedRegion,queryRegions,localVisionMetrics:{pipeline:localProfile.pipeline,queryViews:query.vectors.length,geometryComplete,ocrAvailable:query.ocrAvailable,retrievalMs:Date.now()-started},catalogSearchWarning:result.catalogSearchWarning+(geometryComplete?"":" بازبینی جزئیات همهٔ گزینه‌های برتر کامل نشد.")});
       // Keep this fingerprint/model-bound detection until its short TTL expires.
