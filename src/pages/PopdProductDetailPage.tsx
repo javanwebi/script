@@ -749,12 +749,14 @@ remove dedicated product consult handler  const markThumbFailed = (url: string) 
                     setZoomModal({
                       title: displayTitle,
                       imageUrl: activeImageUrl,
-                      subtitle: selectedVariant?.size
-                        ? `کد ${activeSkuCode} · سایز ${selectedVariant.size}`
-                        : `کد ${activeSkuCode}`,
+                       subtitle: nonBelt
+                         ? (displaySkuCode ? `کد ویترین ${displaySkuCode}` : selectedVariantLabel || displayTitle)
+                         : selectedVariant?.size
+                           ? `کد ${activeSkuCode} · سایز ${selectedVariant.size}`
+                           : `کد ${activeSkuCode}`,
                     })
                   }
-                  aria-label="بزرگ‌نمایی تصویر تسمه"
+                   aria-label="بزرگ‌نمایی تصویر محصول"
                   className="group w-full h-full flex items-center justify-center cursor-zoom-in focus-visible:outline-none"
                 >
                   <ProductImage
@@ -803,11 +805,15 @@ remove dedicated product consult handler  const markThumbFailed = (url: string) 
                         key={img.id || `${img.url}-${idx}`}
                         type="button"
                         aria-pressed={isCurrent}
-                        aria-label={
-                          img.scope === 'variant' && img.variantCode
-                            ? `انتخاب تصویر کد ${img.variantCode}`
-                            : `نمایش تصویر عمومی خانواده ${product.name}`
-                        }
+                         aria-label={
+                           img.scope === 'variant' && img.variantCode
+                             ? nonBelt
+                               ? (visibleVariants.find(variant => variant.code === img.variantCode)?.vitrinCode
+                                 ? `انتخاب تصویر مدل با کد ویترین ${visibleVariants.find(variant => variant.code === img.variantCode)?.vitrinCode}`
+                                 : 'انتخاب تصویر مدل انتخاب‌شده')
+                               : `انتخاب تصویر کد ${img.variantCode}`
+                             : `نمایش تصویر مرجع خانواده ${product.name}`
+                         }
                         onClick={() => handleSelectImage(idx)}
                         className={`w-14 h-12 sm:w-16 sm:h-14 rounded-xl border bg-white p-1.5 shrink-0 snap-start flex items-center justify-center overflow-hidden transition-all cursor-pointer ${
                           isCurrent
