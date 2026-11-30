@@ -160,8 +160,9 @@ export function localVisionResult(hits:LocalVisualHit[],products:Product[],cover
  const confidentModelSuggestions=localModelSuggestions(eligible,products,query?.markings||[],minSimilarity,48);
  // If no reference clears the match threshold, show only the closest approved
  // family/SKU options, explicitly marked as exploratory rather than confirmed.
- const alternatives=includeNearest&&!confidentModelSuggestions.length
-  ? nearestLocalSuggestions(ownedHits,products)
+ const acceptedKeys=new Set(confidentModelSuggestions.map(item=>item.code||''));
+ const alternatives=includeNearest
+  ? nearestLocalSuggestions(ownedHits,products).filter(item=>!acceptedKeys.has(item.code||'')).slice(0,8)
   : [];
  const isExploring=!confidentModelSuggestions.length&&alternatives.length>0;
  const modelSuggestions=confidentModelSuggestions.length?confidentModelSuggestions:alternatives;
@@ -198,7 +199,7 @@ export function localVisionResult(hits:LocalVisualHit[],products:Product[],cover
     ? 'تطبیق قابل اتکا پیدا نشد؛ نزدیک‌ترین گزینه‌ها از میان ۱۹ تصویر مهندسی‌شده برای بررسی نمایش داده شده‌اند. این گزینه‌ها تأیید هویت قطعه نیستند؛ کد و ابعاد را بررسی کنید.'
     : 'در میان ۱۹ تصویر مهندسی‌شده گزینهٔ قابل اتکایی پیدا نشد. تصویر برش‌خورده و نمای کامل بررسی شدند؛ لطفاً عکس واضح‌تر یا زاویه دیگری ارسال کنید.';
  const verifiedPool=new Set(eligible.map(hit=>hit.row.id)).size;
- const nearest=isExploring?alternatives:undefined;
+ const nearest=alternatives.length?alternatives:undefined;
  return {
   success:true,isAiGenerated:true,stage:'quick',model:query?.model||LOCAL_VISION_MODEL,observationOnly:false,
   nearestCatalogSuggestions:nearest,
@@ -239,8 +240,8 @@ export function nearestLocalSuggestions(hits:LocalVisualHit[],products:Product[]
  }
  const rankedFamilies=[...familyScores.entries()].sort((a,b)=>b[1]-a[1]);
  if(!rankedFamilies.length)return [];
- const closeSecond=rankedFamilies[1]&&rankedFamilies[0][1]-rankedFamilies[1][1]<0.025;
- const selectedFamilies=new Set(rankedFamilies.slice(0,closeSecond?2:1).map(([code])=>code));
+ // Keep one weaker, genuinely bound second family in the optional exploratory lane.
+ const selectedFamilies=new Set(rankedFamilies.slice(0,2).map(([code])=>code));
  const ordered=candidates.filter(hit=>selectedFamilies.has(hit.row.bindings[0].familyCode));
  return localModelSuggestions(ordered.map(hit=>({...hit,eligible:true})),products,[],explorationFloor,48)
   .map(item=>({...item,matchBasis:'explore' as const,visualScore:undefined,
