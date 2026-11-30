@@ -1045,17 +1045,19 @@ remove dedicated product consult handler  const markThumbFailed = (url: string) 
                 {selectedVariant && (
                   <div className="space-y-3">
                     <h3 className="text-xs sm:text-sm font-black text-slate-900">
-                      مشخصات کد انتخاب‌شده ({toPersianDigits(selectedVariant.code)})
+                      {nonBelt ? 'مشخصات مدل انتخاب‌شده' : `مشخصات کد انتخاب‌شده (${toPersianDigits(selectedVariant.code)})`}
                     </h3>
                     <div className="overflow-hidden rounded-xl border border-slate-200/90">
                       <table className="w-full text-xs text-right">
                         <tbody className="divide-y divide-slate-100">
+                          {!nonBelt && (
                           <tr className="bg-white">
                             <td className="py-2.5 px-3.5 sm:px-4 font-semibold text-slate-500 w-2/5">کد حسابداری</td>
                             <td className="py-2.5 px-3.5 sm:px-4 font-mono font-bold text-[#E06518]" dir="ltr">
                               {selectedVariant.accountingCode || (selectedVariant.code.startsWith('OWNER-') ? 'ثبت نشده' : selectedVariant.code)}
                             </td>
                           </tr>
+                          )}
                           {selectedVariant.vitrinCode && (
                             <tr className="bg-slate-50/50">
                               <td className="py-2.5 px-3.5 sm:px-4 font-semibold text-slate-500">کد ویترین</td>
