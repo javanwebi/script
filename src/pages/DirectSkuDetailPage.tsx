@@ -461,7 +461,7 @@ export default function DirectSkuDetailPage() {
             {relatedDirectSkus.map(rel => (
               <Link
                 key={rel.skuCode}
-                to={'/direct-product/' + encodeURIComponent(rel.skuCode)}
+                to={'/product/' + encodeURIComponent(rel.skuCode)}
                 className="group flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-200 bg-white p-3.5 transition-all hover:-translate-y-0.5 hover:border-[#E06518] hover:shadow-sm"
               >
                 <div className="flex aspect-[4/3] items-center justify-center rounded-xl bg-slate-50 p-3 mb-3">
