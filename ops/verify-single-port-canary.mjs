@@ -281,11 +281,11 @@ assert.equal(referenceStatus.standaloneDirectSkuRows, 0, "POPD_REFERENCE_STANDAL
 assert.ok(referenceStatus.verifiedFamilyImageCount >= 28, "POPD_REFERENCE_FAMILY_IMAGE_COUNT_BELOW_VERIFIED_BASELINE");
 assert.equal(referenceStatus.e869SourcePath, "github/javanwebi/POPD/deliverables/catalog-869-audit/e869_linked_catalog.json",
   "POPD_E869_IMAGE_SOURCE_MISMATCH");
-// 853 exact SKU-image links remain after eight family-scope references and eight unassigned
-// archive images are excluded. The three pillow-block photos (164/236/237) are
-// family references, not exact SKU photos, and e(695) is deliberately unassigned.
-assert.equal(referenceStatus.linkedE869ImageCount, 853, "POPD_E869_SKU_IMAGE_LINK_COUNT_MISMATCH");
-assert.equal(referenceStatus.verifiedVariantImageCount, 853, "POPD_REFERENCE_SKU_IMAGE_COUNT_MISMATCH");
+// 856 exact SKU-image links remain after five family-scope references and eight unassigned
+// archive images are excluded. Pillow-block photos 164/236/237 are exact SKU images;
+// e(695) remains deliberately unassigned.
+assert.equal(referenceStatus.linkedE869ImageCount, 856, "POPD_E869_SKU_IMAGE_LINK_COUNT_MISMATCH");
+assert.equal(referenceStatus.verifiedVariantImageCount, 856, "POPD_REFERENCE_SKU_IMAGE_COUNT_MISMATCH");
 assert.ok(typeof referenceStatus.e869SourceSha256 === "string" && referenceStatus.e869SourceSha256.length >= 32,
   "POPD_E869_IMAGE_ARCHIVE_SHA_MISSING");
 assert.ok(typeof referenceStatus.sourceSha256 === "string" && referenceStatus.sourceSha256.length >= 32,
@@ -589,19 +589,23 @@ assert.deepEqual(
     };
   }),
   [
-    { code: "10042", name: "کفی کامل یاتاقان", accountingCode: "10042", vitrinCode: "1056", size: "10×16", model: "تلاویز", images: [] },
-    { code: "37180", name: "کفی کامل یاتاقان", accountingCode: "37180", vitrinCode: "", size: "12×12", model: "تلویز", images: [] },
-    { code: "40078", name: "کفی کامل یاتاقان", accountingCode: "40078", vitrinCode: "", size: "10×10", model: "تلاویز", images: [] },
+    { code: "10042", name: "کفی کامل یاتاقان", accountingCode: "10042", vitrinCode: "1056", size: "10×16", model: "تلاویز", images: ["/storage/products/catalog/e(164).png"] },
+    { code: "37180", name: "کفی کامل یاتاقان", accountingCode: "37180", vitrinCode: "", size: "12×12", model: "تلویز", images: ["/storage/products/catalog/e(236).png"] },
+    { code: "40078", name: "کفی کامل یاتاقان", accountingCode: "40078", vitrinCode: "", size: "10×10", model: "تلاویز", images: ["/storage/products/catalog/e(237).png"] },
   ],
   "OWNER_CATALOG_PILLOW_SKUS_MISMATCH",
 );
-for (const image of ["e(164).png", "e(236).png", "e(237).png"]) {
+for (const [code, image] of [["10042", "e(164).png"], ["37180", "e(236).png"], ["40078", "e(237).png"]]) {
   const url = "/storage/products/catalog/" + image;
-  assert.ok((pillow.images || []).includes(url),
-    "OWNER_CATALOG_PILLOW_FAMILY_IMAGE_MISSING_" + image);
+  const variant = pillow.variants.find(item => String(item.code) === code);
+  assert.ok((variant?.images || []).includes(url),
+    "OWNER_CATALOG_PILLOW_SKU_IMAGE_MISSING_" + code);
   assert.ok((pillow.galleryImages || []).some(entry =>
-    entry.scope === "family" && entry.identityVerified === true && entry.url === url
-  ), "OWNER_CATALOG_PILLOW_FAMILY_GALLERY_IMAGE_MISSING_" + image);
+    entry.scope === "variant" && entry.variantCode === code &&
+    entry.identityVerified === true && entry.url === url
+  ), "OWNER_CATALOG_PILLOW_SKU_GALLERY_IMAGE_MISSING_" + code);
+  assert.ok(!(pillow.images || []).includes(url),
+    "OWNER_CATALOG_PILLOW_IMAGE_MUST_NOT_BE_FAMILY_SCOPED_" + image);
  }
 
 const ownerFamilyCodes = new Set([pillow.code, ...ownerCorrections.map(group => group.familyCode)]);
@@ -655,13 +659,17 @@ assert.deepEqual(
   [...pillowCodes].sort(),
   "OWNER_CATALOG_PILLOW_DETAIL_VARIANTS_MISMATCH",
 );
-for (const image of ["e(164).png", "e(236).png", "e(237).png"]) {
+for (const [code, image] of [["10042", "e(164).png"], ["37180", "e(236).png"], ["40078", "e(237).png"]]) {
   const url = "/storage/products/catalog/" + image;
-  assert.ok((pillowDetail.product.images || []).includes(url),
-    "OWNER_CATALOG_PILLOW_DETAIL_IMAGE_MISSING_" + image);
+  const variant = pillowDetail.product.variants.find(item => String(item.code) === code);
+  assert.ok((variant?.images || []).includes(url),
+    "OWNER_CATALOG_PILLOW_DETAIL_SKU_IMAGE_MISSING_" + code);
   assert.ok((pillowDetail.product.galleryImages || []).some(entry =>
-    entry.scope === "family" && entry.identityVerified === true && entry.url === url
-  ), "OWNER_CATALOG_PILLOW_DETAIL_GALLERY_IMAGE_MISSING_" + image);
+    entry.scope === "variant" && entry.variantCode === code &&
+    entry.identityVerified === true && entry.url === url
+  ), "OWNER_CATALOG_PILLOW_DETAIL_SKU_GALLERY_IMAGE_MISSING_" + code);
+  assert.ok(!(pillowDetail.product.images || []).includes(url),
+    "OWNER_CATALOG_PILLOW_DETAIL_IMAGE_MUST_NOT_BE_FAMILY_SCOPED_" + image);
  }
 const madeToOrderDetail = await json(candidate, "/api/catalog/reference/product/39591");
 assert.ok(madeToOrderDetail.success && madeToOrderDetail.product,

@@ -17,17 +17,18 @@ function ownerCorrectionFixture() {
   const pillow = {
     code: 'PFAM-TEST-PILLOW-BLOCK',
     name: 'کفی کامل یاتاقان',
-    images: [imageUrl(164), imageUrl(236), imageUrl(237)],
-    galleryImages: [164, 236, 237].map(number => ({
-      id: 'pillow-family-image-' + number,
+    images: [],
+    galleryImages: [164, 236, 237].map((number, index) => ({
+      id: 'pillow-sku-image-' + number,
       url: imageUrl(number),
-      scope: 'family',
+      scope: 'variant',
+      variantCode: ['10042', '37180', '40078'][index],
       identityVerified: true,
     })),
     variants: [
-      { code: '10042', name: 'کفی کامل یاتاقان', accountingCode: '10042', vitrinCode: '1056', size: '10×16', model: 'تلاویز', images: [] },
-      { code: '37180', name: 'کفی کامل یاتاقان', accountingCode: '37180', size: '12×12', model: 'تلویز', images: [] },
-      { code: '40078', name: 'کفی کامل یاتاقان', accountingCode: '40078', size: '10×10', model: 'تلاویز', images: [] },
+      { code: '10042', name: 'کفی کامل یاتاقان', accountingCode: '10042', vitrinCode: '1056', size: '10×16', model: 'تلاویز', images: [imageUrl(164)] },
+      { code: '37180', name: 'کفی کامل یاتاقان', accountingCode: '37180', size: '12×12', model: 'تلویز', images: [imageUrl(236)] },
+      { code: '40078', name: 'کفی کامل یاتاقان', accountingCode: '40078', size: '10×10', model: 'تلاویز', images: [imageUrl(237)] },
     ],
   };
   const ownerFamilies = OWNER_CATALOG_CORRECTIONS.map(group => ({
@@ -78,11 +79,12 @@ test('owner correction selector rejects missing families, SKUs and incorrect nam
     () => selectOwnerCorrectionProducts(fixture.filter(product => product.name !== 'کفی کامل یاتاقان')),
     /OWNER_CATALOG_PILLOW_FAMILY_NOT_UNIQUE/,
   );
-  const missingFamilyImage = ownerCorrectionFixture();
-  missingFamilyImage[0].galleryImages = missingFamilyImage[0].galleryImages.filter(image => image.url !== imageUrl(237));
+  const missingSkuImage = ownerCorrectionFixture();
+  missingSkuImage[0].galleryImages = missingSkuImage[0].galleryImages.filter(image => image.url !== imageUrl(237));
+  missingSkuImage[0].variants[2].images = [];
   assert.throws(
-    () => selectOwnerCorrectionProducts(missingFamilyImage),
-    /OWNER_CATALOG_PILLOW_FAMILY_IMAGE_MISSING_e\(237\)\.png/,
+    () => selectOwnerCorrectionProducts(missingSkuImage),
+    /OWNER_CATALOG_PILLOW_SKU_IMAGE_MISMATCH_40078_E237/,
   );
   const wrongName = ownerCorrectionFixture();
   wrongName[1].name = 'نام اشتباه';

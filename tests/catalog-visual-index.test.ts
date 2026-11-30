@@ -112,6 +112,21 @@ test('DINOv2 blends full-frame context with the strongest crop while MobileCLIP 
  }finally{await fs.rm(dir,{recursive:true,force:true});}
 });
 
+test('strict candidate allowlist scores only SKU-owned IDs while full catalogue coverage remains mandatory',async()=>{
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),'sku-candidate-index-'));
+ try{
+  const index=new CatalogVisualIndex(path.join(dir,'index.json'),undefined,{model:'local',dimensions:2,batchSize:3,concurrency:1});
+  const image=await sharp({create:{width:20,height:20,channels:3,background:'white'}}).jpeg().toBuffer();
+  const rows=[row('family-photo'),row('sku-photo'),row('unassigned-photo')];
+  await index.update(rows,async()=>image,async()=>[[1,0],[0,1],[-1,0]]);
+  const allowlist=new Set(['sku-photo']);
+  const hits=await index.rankVectors([[0,1]],rows,10,true,allowlist);
+  assert.deepEqual(hits!.map(hit=>hit.row.id),['sku-photo']);
+  assert.deepEqual(index.coverage(rows),{total:3,indexed:3,ready:true,storedEntries:3,missing:0,signatureChanged:0});
+  assert.equal(await index.rankVectors([[0,1]],[...rows,row('new')],10,true,allowlist),null);
+ }finally{await fs.rm(dir,{recursive:true,force:true});}
+});
+
 test('an unreadable catalogue image does not block later rows and is resumed on the next pass',async()=>{
  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'index-resume-'));
  try{

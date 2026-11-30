@@ -3,109 +3,110 @@ import assert from 'node:assert/strict';
 import type {Product} from '../src/types';
 import {localModelSuggestions} from '../src/services/localModelSuggestions';
 import {localVisionResult} from '../src/services/localVision';
-const family=(code:string,count=5)=>({code,name:code+' gear',active:true,brand:'real',images:['e(8).png'],variants:Array.from({length:count},(_,i)=>({code:code+'-'+i,name:'gear '+i,model:'model-'+i,size:String(i+10),active:true,images:[`e(${i+1}).png`],technicalSpecs:[{key:'دندانه',value:String(20+i)}]}))}) as Product;
-const hit=(familyCode:string,code:string|undefined,score:number,id=code || familyCode)=>({score,row:{id,url:`/storage/products/catalog/e(${(Number(code?.split('-').at(-1))||0)+1}).png`,label:id,revision:'1',bindings:[{familyCode,code,verified:false}]}});
-test('more than two independently photographed models from one family are returned, nearest first',()=>{
- const p=family('gear');const hits=[hit('gear','gear-0',0.8),hit('gear','gear-1',0.94),hit('gear','gear-2',0.88),hit('gear','gear-3',0.91),hit('gear','gear-4',0.84)];
+
+const family=(code:string,count=5)=>({
+ code,name:code+' gear',active:true,brand:'real',images:[],
+ variants:Array.from({length:count},(_,i)=>({
+  code:code+'-'+i,name:'gear '+i,model:'model-'+i,size:String(i+10),active:true,
+  images:[`/storage/products/catalog/e(${i+1}).png`],
+  technicalSpecs:[{key:'دندانه',value:String(20+i)}]
+ }))
+}) as unknown as Product;
+const hit=(familyCode:string,code:string|undefined,score:number,id=code||familyCode,url?:string)=>{
+ const index=code ? Number(code.split('-').pop())+1 : 1;
+ const photoUrl=url||'/storage/products/catalog/e('+index+').png';
+ return {score,row:{id,url:photoUrl,label:id,revision:'1',bindings:[{familyCode,code,verified:true}]}};
+};
+
+test('independent SKU photographs from one family are returned separately and nearest first',()=>{
+ const p=family('gear');
+ const hits=[hit('gear','gear-0',0.8),hit('gear','gear-1',0.94),hit('gear','gear-2',0.88),hit('gear','gear-3',0.91),hit('gear','gear-4',0.84)];
  const list=localModelSuggestions(hits,[p]);
  assert.deepEqual(list.map(item=>item.code),['gear-1','gear-3','gear-2','gear-4','gear-0']);
  assert.ok(list.every(item=>item.matchBasis==='visual'&&item.imageScope==='variant'));
  assert.deepEqual(list[0].specs,[{key:'دندانه',value:'21'}]);
  const result=localVisionResult(hits,[p],{total:5,indexed:5,ready:true},'/customer');
- assert.equal(result.modelSuggestions!.length,5);assert.deepEqual(result.matchedProducts,[]);
-});
-test('the best photograph wins when one real model has multiple candidate photos',()=>{
- const p=family('gear',1);const lower=hit('gear','gear-0',0.72,'lower'),best={...hit('gear','gear-0',0.93,'best'),row:{...hit('gear','gear-0',0.93,'best').row,url:'/storage/products/catalog/e(9).png'}};
- const list=localModelSuggestions([lower,best],[p]);
- assert.equal(list.length,1);assert.equal(list[0].image,best.row.url);assert.equal(list[0].visualScore,93);
-});
-test('family-only photos produce one family result and never fan out into sibling SKU cards',()=>{
- const p=family('gear',3);p.variants![0].images=[];p.variants![2].active=false;
- const list=localModelSuggestions([hit('gear',undefined,0.9)],[p]);
- assert.equal(list.length,1);
- assert.equal(list[0].code,undefined);assert.equal(list[0].familyCode,'gear');
- assert.equal(list[0].matchBasis,'visual');assert.equal(list[0].visualScore,90);
- assert.equal(list[0].image,'/storage/products/catalog/e(1).png');
- assert.equal(list[0].imageScope,'family');
-});
-test('a shared photo produces one family-level suggestion, not multiple SKU matches',()=>{
- const p=family('gear',2);const shared=hit('gear','gear-0',0.97);
- shared.row.bindings.push({familyCode:'gear',code:'gear-1',verified:false});
- const list=localModelSuggestions([shared],[p]);
- assert.equal(list.length,1);
- assert.equal(list[0].familyCode,'gear');assert.equal(list[0].code,undefined);
- assert.equal(list[0].matchBasis,'visual');assert.equal(list[0].imageScope,'family');
- assert.equal(list[0].visualScore,97);
+ assert.equal(result.modelSuggestions!.length,5);
+ assert.equal(result.similarCandidates!.length,5);
+ assert.ok(result.catalogImageMatches!.every(photo=>photo.bindings.length===1&&!!photo.bindings[0].code));
 });
 
-test('a photo shared between a SKU and another family is not assigned to the SKU',()=>{
- const p=family('gear',1),other=family('other',1);
- const shared=hit('gear','gear-0',0.95);
- shared.row.bindings.push({familyCode:'other',code:undefined,verified:false});
- const list=localModelSuggestions([shared],[p,other]);
- assert.deepEqual(list.map(item=>item.familyCode),['gear','other']);
- assert.ok(list.every(item=>!item.code&&item.imageScope==='family'));
+test('the best photograph wins when one real SKU has multiple candidate photos',()=>{
+ const p=family('gear',1);
+ p.variants![0].images=['/storage/products/catalog/e(2).png','/storage/products/catalog/e(9).png'];
+ const lower=hit('gear','gear-0',0.72,'lower','/storage/products/catalog/e(2).png');
+ const best=hit('gear','gear-0',0.93,'best','/storage/products/catalog/e(9).png');
+ const list=localModelSuggestions([lower,best],[p]);
+ assert.equal(list.length,1);
+ assert.equal(list[0].image,best.row.url);
+ assert.equal(list[0].visualScore,93);
 });
+
+test('family-only photos never create family cards or SKU suggestions',()=>{
+ const p=family('gear',3);
+ const familyPhoto=hit('gear',undefined,0.9,'family-photo');
+ const list=localModelSuggestions([familyPhoto],[p]);
+ assert.deepEqual(list,[]);
+ const result=localVisionResult([familyPhoto],[p],{total:1,indexed:1,ready:true},'/customer');
+ assert.deepEqual(result.catalogImageMatches,[]);
+ assert.deepEqual(result.modelSuggestions,[]);
+ assert.deepEqual(result.similarCandidates,[]);
+});
+
+test('a photo bound to multiple SKUs or multiple families is rejected as ambiguous',()=>{
+ const p=family('gear',2),other=family('other',1);
+ const shared=hit('gear','gear-0',0.97,'shared');
+ shared.row.bindings.push({familyCode:'gear',code:'gear-1',verified:true});
+ assert.deepEqual(localModelSuggestions([shared],[p]),[]);
+ const crossFamily=hit('gear','gear-0',0.95,'cross-family');
+ crossFamily.row.bindings.push({familyCode:'other',code:undefined,verified:true});
+ assert.deepEqual(localModelSuggestions([crossFamily],[p,other]),[]);
+});
+
+test('an exact SKU photo never fans out into sibling dimensions',()=>{
+ const p=family('gear',3);
+ const exact=hit('gear','gear-0',0.97,'sku-photo','/storage/products/catalog/e(1).png');
+ const list=localModelSuggestions([exact],[p]);
+ assert.deepEqual(list.map(item=>item.code),['gear-0']);
+ assert.equal(list[0].imageScope,'variant');
+ assert.equal(list[0].image,exact.row.url);
+});
+
+test('OCR can corroborate an already matched SKU but cannot create a sibling or family candidate',()=>{
+ const p=family('gear',3);
+ const exact=hit('gear','gear-0',0.85,'sku-photo','/storage/products/catalog/e(1).png');
+ const sameSku=localModelSuggestions([exact],[p],[{text:'gear-0',confidence:96}]);
+ assert.equal(sameSku.length,1);
+ assert.ok(sameSku[0].reason.includes('کد خوانده‌شده'));
+ const siblingOnly=localModelSuggestions([exact],[p],[{text:'gear-2',confidence:96}]);
+ assert.deepEqual(siblingOnly.map(item=>item.code),['gear-0']);
+ const familyOnly=localModelSuggestions([hit('gear',undefined,0.95,'family-photo')],[p],[{text:'gear-2',confidence:96}]);
+ assert.deepEqual(familyOnly,[]);
+});
+
 test('weak photos, inactive families and non-existent SKU bindings do not produce visual suggestions',()=>{
  const active=family('gear',2),inactive={...family('hidden'),active:false};
  assert.deepEqual(localModelSuggestions([hit('gear','gear-0',0.4)],[active]),[]);
  assert.deepEqual(localModelSuggestions([hit('hidden','hidden-0',0.99)],[inactive]),[]);
- const list=localModelSuggestions([hit('gear','invented',0.9)],[active]);
- assert.ok(!list.some(item=>item.code==='invented'));
- assert.ok(list.every(i=>i.matchBasis==='family'));
+ assert.deepEqual(localModelSuggestions([hit('gear','invented',0.9)],[active]),[]);
 });
-test('visual ranking precedes OCR-only and family alternatives; unique OCR codes remain unconfirmed suggestions',()=>{
+
+test('low-scoring sibling photos are not promoted by a family-only photo',()=>{
  const p=family('gear',3);
- const list=localModelSuggestions([hit('gear','gear-0',0.85)],[p],[{text:'gear-2',confidence:96}]);
- assert.deepEqual(list.map(i=>i.code),['gear-0','gear-2']);
- assert.equal(list[0].matchBasis,'visual');assert.equal(list[1].matchBasis,'read_code');
- assert.equal(list[1].visualScore,undefined);
-});
-test('family-level results are deduplicated once per family',()=>{
- const list=localModelSuggestions([hit('a',undefined,0.9),hit('b',undefined,0.87)],[family('a',100),family('b',100)]);
- assert.equal(list.length,2);
- assert.deepEqual(list.map(item=>item.familyCode),['a','b']);
- assert.ok(list.every(item=>!item.code&&item.imageScope==='family'));
-});
-test('lower-confidence sibling photos do not get promoted by a stronger family-only photo',()=>{
- const p=family('gear',3);
- const list=localModelSuggestions([hit('gear',undefined,0.9),hit('gear','gear-0',0.51),hit('gear','gear-1',0.62),hit('gear','gear-2',0.57)],[p]);
- assert.equal(list.length,1);
- assert.equal(list[0].code,undefined);assert.equal(list[0].matchBasis,'visual');assert.equal(list[0].visualScore,90);
+ const list=localModelSuggestions([
+  hit('gear',undefined,0.9,'family-photo'),
+  hit('gear','gear-0',0.51,'sku-0'),
+  hit('gear','gear-1',0.62,'sku-1'),
+  hit('gear','gear-2',0.57,'sku-2')
+ ],[p]);
+ assert.deepEqual(list,[]);
 });
 
-test('uncoded family-level products are included and ranked above lower-scoring coded products',()=>{
- const coded=family('coded',1);
- const uncoded=family('uncoded',0);uncoded.images=['e(30).png'];
- const uncodedPhoto=hit('uncoded',undefined,0.96,'uncoded-photo');
- const list=localModelSuggestions([hit('coded','coded-0',0.84),uncodedPhoto],[coded,uncoded]);
- assert.equal(list[0].familyCode,'uncoded');
- assert.equal(list[0].code,undefined);
- assert.equal(list[0].matchBasis,'visual');
- assert.equal(list[0].visualScore,96);
- assert.equal(list[0].image,uncodedPhoto.row.url);
- assert.ok(list[0].reason?.includes('کد SKU فعال ثبت نشده است'));
- assert.equal(list[1].code,'coded-0');
-});
-
-test('raw visual similarity remains the primary order when geometry or OCR bonuses differ',()=>{
- const p=family('gear',2);
- const highVisual={...hit('gear','gear-0',0.91),visualScore:0.91};
- const lowerVisual={...hit('gear','gear-1',0.96),visualScore:0.86};
- const list=localModelSuggestions([lowerVisual,highVisual],[p]);
- assert.deepEqual(list.slice(0,2).map(item=>item.code),['gear-0','gear-1']);
- assert.deepEqual(list.slice(0,2).map(item=>item.visualScore),[91,86]);
-});
-
-test('a family-only photo stays one family result even when the family contains coded SKUs',()=>{
- const coded=family('coded',1);
- const familyWithSkus=family('uncoded',1);
+test('unscoped family images cannot outrank or replace an exact SKU image',()=>{
+ const coded=family('coded',1),uncoded=family('uncoded',0);
  const familyPhoto=hit('uncoded',undefined,0.96,'uncoded-family-photo');
- const list=localModelSuggestions([hit('coded','coded-0',0.84),familyPhoto],[coded,familyWithSkus]);
- assert.equal(list[0].familyCode,'uncoded');
- assert.equal(list[0].code,undefined);
- assert.equal(list[0].matchBasis,'visual');
- assert.equal(list[0].visualScore,96);
- assert.ok(list[0].reason?.includes('نه به یک کد SKU مشخص'));
- assert.ok(!list.some(item=>item.code==='uncoded-0'));
+ const skuPhoto=hit('coded','coded-0',0.84,'coded-sku-photo');
+ const list=localModelSuggestions([skuPhoto,familyPhoto],[coded,uncoded]);
+ assert.deepEqual(list.map(item=>item.code),['coded-0']);
+ assert.equal(list[0].familyCode,'coded');
 });

@@ -152,12 +152,11 @@ export const PILLOW_BLOCK_OVERRIDE_SOURCE = Object.freeze({
   url: `https://raw.githubusercontent.com/javanwebi/POPD/${POPD_COMMIT}/deliverables/catalog-overrides/pillow-block-base-family.json`,
 });
 
-// Owner-confirmed on 2026-11-30: these three catalogue photographs all depict
-// the same pillow-block base family in different dimensions. They are shared
-// family references until an exact one-photo-to-one-size mapping is supplied.
-export const PILLOW_BLOCK_SHARED_FAMILY_IMAGES = Object.freeze([
-  { id: 'owner-pillow-e164', url: '/storage/products/catalog/e(164).png', fileName: 'e(164).png', title: 'کفی کامل یاتاقان — تصویر مرجع ابعاد مختلف (164)' },
-  { id: 'owner-pillow-e237', url: '/storage/products/catalog/e(237).png', fileName: 'e(237).png', title: 'کفی کامل یاتاقان — تصویر مرجع ابعاد مختلف (237)' },
+// Owner-confirmed on 2026-11-30: each photograph belongs to exactly one pillow-block SKU.
+export const PILLOW_BLOCK_SKU_IMAGE_ASSIGNMENTS = Object.freeze([
+  { code: '10042', size: '10×16', id: 'owner-pillow-e164-sku-10042', url: '/storage/products/catalog/e(164).png', fileName: 'e(164).png', title: 'کفی کامل یاتاقان — SKU 10042 — 10×16' },
+  { code: '37180', size: '12×12', id: 'owner-pillow-e236-sku-37180', url: '/storage/products/catalog/e(236).png', fileName: 'e(236).png', title: 'کفی کامل یاتاقان — SKU 37180 — 12×12' },
+  { code: '40078', size: '10×10', id: 'owner-pillow-e237-sku-40078', url: '/storage/products/catalog/e(237).png', fileName: 'e(237).png', title: 'کفی کامل یاتاقان — SKU 40078 — 10×10' },
 ]);
 
 export function applyPillowBlockFamilyOverride(engineered, e869, override) {
@@ -172,20 +171,14 @@ export function applyPillowBlockFamilyOverride(engineered, e869, override) {
     throw new Error('POPD_PILLOW_OVERRIDE_TARGET_CODE_ALREADY_EXISTS');
   }
 
-  const familyImage = override.familyImageToAssign;
-  const familyImageUrl = String(familyImage?.url || '');
   const familyImageToRemove = String(override.familyImageToRemove || '');
-  const familyImageSpecs = [
-    PILLOW_BLOCK_SHARED_FAMILY_IMAGES[0],
-    familyImage,
-    PILLOW_BLOCK_SHARED_FAMILY_IMAGES[1],
-  ];
-  const familyImageUrls = familyImageSpecs.map(image => String(image?.url || ''));
-  if (familyImageUrls.length !== 3 || new Set(familyImageUrls).size !== 3 ||
-      familyImageSpecs.some(image => !/^\/storage\/products\/catalog\/e\((164|236|237)\)\.png$/.test(String(image?.url || '')))) {
-    throw new Error('POPD_PILLOW_OVERRIDE_SHARED_IMAGE_SET_INVALID');
+  const skuImageSpecs = PILLOW_BLOCK_SKU_IMAGE_ASSIGNMENTS;
+  const skuImageUrls = skuImageSpecs.map(image => String(image.url));
+  if (skuImageSpecs.length !== 3 || new Set(skuImageUrls).size !== 3 ||
+      skuImageSpecs.some(image => !/^\/storage\/products\/catalog\/e\((164|236|237)\)\.png$/.test(image.url))) {
+    throw new Error('POPD_PILLOW_OVERRIDE_SKU_IMAGE_SET_INVALID');
   }
-  if (!familyImageUrl || !familyImageToRemove ||
+  if (!familyImageToRemove ||
       !(previousTarget.galleryImages || []).some(image =>
         image.scope === 'family' && image.url === familyImageToRemove && image.identityVerified === true
       )) {
@@ -215,7 +208,9 @@ export function applyPillowBlockFamilyOverride(engineered, e869, override) {
     if (code === '10042') variant.vitrinCode = String(override.vitrinCode || '1056');
     else delete variant.vitrinCode;
     delete variant.vitrinCodeAliases;
-    variant.images = [];
+    const imageSpec = skuImageSpecs.find(image => image.code === code);
+    if (!imageSpec) throw new Error('POPD_PILLOW_OVERRIDE_SKU_IMAGE_NOT_FOUND_' + code);
+    variant.images = [imageSpec.url];
     const existingSpecs = Array.isArray(variant.technicalSpecs) ? variant.technicalSpecs : [];
     variant.technicalSpecs = [
       ...existingSpecs.filter(spec => !['مدل', 'ابعاد'].includes(String(spec?.key || ''))),
@@ -234,19 +229,24 @@ export function applyPillowBlockFamilyOverride(engineered, e869, override) {
   target.description = 'کفی کامل یاتاقان؛ سه اندازه قابل انتخاب 10×16، 12×12 و 10×10 با مشخصات مستقل هر SKU.';
   target.variants = selectedVariants.sort((left, right) => Number(left.code) - Number(right.code));
   target.hasCatalogueImage = true;
-  target.images = familyImageUrls;
-  target.image = familyImageUrl;
-  target.imageScope = 'family-example';
-  target.galleryImages = familyImageSpecs.map((image, index) => ({
-    id: String(image.id || 'owner-family-pillow-block-' + index),
-    url: String(image.url),
-    fileName: String(image.fileName || image.url.split('/').pop()),
-    scope: 'family',
-    identityVerified: true,
-    title: String(image.title || 'کفی کامل یاتاقان — تصویر مرجع خانواده'),
-    order: index,
-    familyCode: targetFamilyCode,
-  }));
+  target.images = [];
+  target.image = '';
+  target.imageScope = 'variant-only';
+  target.galleryImages = selectedVariants.map((variant, index) => {
+    const image = skuImageSpecs.find(item => item.code === variant.code);
+    if (!image) throw new Error('POPD_PILLOW_OVERRIDE_SKU_IMAGE_NOT_FOUND_' + variant.code);
+    return {
+      id: image.id,
+      url: image.url,
+      fileName: image.fileName,
+      scope: 'variant',
+      variantCode: variant.code,
+      identityVerified: true,
+      title: image.title,
+      order: index,
+      familyCode: targetFamilyCode,
+    };
+  });
   target.tags = [...new Set([
     ...(Array.isArray(target.tags) ? target.tags : []).filter(tag =>
       !/1056|کد ویترین|کد حسابداری/i.test(String(tag))
@@ -259,7 +259,7 @@ export function applyPillowBlockFamilyOverride(engineered, e869, override) {
   target.technicalSpecs = [
     { key: 'نام محصول تأییدشده', value: String(override.newFamilyName) },
     { key: 'ابعاد قابل انتخاب', value: '10×16، 12×12، 10×10 میلی‌متر' },
-    { key: 'تصاویر مرجع خانواده', value: '164، 236، 237' },
+    { key: 'تصاویر اختصاصی SKU', value: '10042 ← e(164) · 37180 ← e(236) · 40078 ← e(237)' },
   ];
   target.resolvedAssignment = {
     ...(target.resolvedAssignment || {}),
@@ -277,16 +277,18 @@ export function applyPillowBlockFamilyOverride(engineered, e869, override) {
     !selectedCodes.includes(String(variant.code))
   );
   previousTarget.galleryImages = (previousTarget.galleryImages || []).filter(image =>
-    image.url !== familyImageToRemove
+    image.url !== familyImageToRemove && !skuImageUrls.includes(String(image.url))
   );
-  previousTarget.images = (previousTarget.images || []).filter(url => url !== familyImageToRemove);
+  previousTarget.images = (previousTarget.images || []).filter(url =>
+    url !== familyImageToRemove && !skuImageUrls.includes(String(url))
+  );
   previousTarget.image = previousTarget.images[0] || '';
   previousTarget.hasCatalogueImage = previousTarget.images.length > 0;
   previousTarget.legacyFamilyCodes = (previousTarget.legacyFamilyCodes || []).filter(code =>
     String(code) !== 'FAM-10042'
   );
   source.galleryImages = (source.galleryImages || []).filter(image =>
-    String(image.variantCode || '') !== '10042'
+    String(image.variantCode || '') !== '10042' && String(image.url || '') !== String(override.unassignImage?.url || '')
   );
   source.images = (source.images || []).filter(url =>
     String(url) !== String(override.unassignImage?.url || '')
@@ -311,7 +313,7 @@ export function applyPillowBlockFamilyOverride(engineered, e869, override) {
   if (familyAlias) familyAlias[1] = { ...(familyAlias[1] || {}), newFamilyCode: targetFamilyCode };
 
   const assignments = Array.isArray(e869.assignments) ? e869.assignments : [];
-  const familyImageAssignments = familyImageSpecs.map(image => {
+  const skuImageAssignments = skuImageSpecs.map(image => {
     const assignment = assignments.find(item => String(item.url || '') === String(image.url));
     if (!assignment) throw new Error('POPD_PILLOW_OVERRIDE_E869_IMAGE_ASSIGNMENT_NOT_FOUND_' + image.fileName);
     return { image, assignment };
@@ -321,9 +323,7 @@ export function applyPillowBlockFamilyOverride(engineered, e869, override) {
   );
   if (!wrongImageAssignment) throw new Error('POPD_PILLOW_OVERRIDE_E869_WRONG_IMAGE_NOT_FOUND');
 
-  for (const { image, assignment } of familyImageAssignments) {
-    // Remove the old SKU/family ownership before assigning this photograph to the
-    // owner-confirmed pillow-block family. No other product may retain the photo.
+  for (const { image, assignment } of skuImageAssignments) {
     for (const product of engineered.products) {
       if (String(product.code) === targetFamilyCode) continue;
       for (const variant of product.variants || []) {
@@ -337,26 +337,29 @@ export function applyPillowBlockFamilyOverride(engineered, e869, override) {
       product.hasCatalogueImage = Boolean(product.images.length || (product.galleryImages || []).some(entry => entry.identityVerified));
     }
 
-    clearE869Assignment(assignment, 'pillow-block-shared-family-image-owner-corrected');
+    const targetVariant = target.variants.find(variant => String(variant.code) === image.code);
+    if (!targetVariant || !(targetVariant.images || []).includes(image.url)) {
+      throw new Error('POPD_PILLOW_OVERRIDE_TARGET_SKU_IMAGE_MISMATCH_' + image.code);
+    }
+    clearE869Assignment(assignment, 'pillow-block-sku-image-owner-corrected');
     Object.assign(assignment, {
-      targetKind: 'family',
-      skuCode: null,
-      skuName: null,
+      targetKind: 'variant',
+      skuCode: image.code,
+      skuName: String(override.newFamilyName),
       familyCode: targetFamilyCode,
       familyName: String(override.newFamilyName),
       categorySlug: String(override.categorySlug),
-      scope: 'family',
+      scope: 'variant',
       identityVerified: true,
       score: 1,
-      matchReasons: ['owner-confirmed-family-image', 'owner-confirmed-shared-dimensions'],
+      matchReasons: ['owner-confirmed-sku-image', 'owner-confirmed-dimension-mapping'],
       partClass: 'pillow_block_base_plate',
-      titleFa: 'کفی کامل یاتاقان',
-      titleEn: 'Pillow block base plate — shared family reference',
-      noteFa: 'طبق تأیید مالک در 2026-11-30، تصویر مرجع خانواده کفی کامل یاتاقان در ابعاد مختلف است؛ این تصویر به‌تنهایی سایز SKU را اثبات نمی‌کند.',
-      googleRef: 'Owner-confirmed shared family image for pillow-block base plate',
+      titleFa: image.title,
+      titleEn: 'Pillow block base plate — SKU ' + image.code + ' — ' + image.size,
+      noteFa: 'تصویر اختصاصی SKU ' + image.code + ' برای ابعاد ' + image.size + ' است؛ تصویر خانواده یا SKU دیگر جایگزین نمی‌شود.',
+      googleRef: 'Owner-confirmed exact SKU image for pillow-block base plate',
     });
   }
-
   clearE869Assignment(wrongImageAssignment, 'wrong-visual-product-type');
   wrongImageAssignment.noteFa = 'تصویر 695 متعلق به حفاظ یاتاقان است و برای کفی کامل یاتاقان استفاده نمی‌شود.';
 
@@ -370,8 +373,8 @@ export function applyPillowBlockFamilyOverride(engineered, e869, override) {
     movedSkuCodes: selectedCodes,
     targetFamilyCode,
     targetFamilyVariantCount: target.variants.length,
-    familyImageUrl,
-    familyImageUrls,
+    skuImageUrls,
+    skuImageAssignments: skuImageAssignments.map(({ image }) => ({ code: image.code, size: image.size, url: image.url })),
     e869VariantLinks: e869.uniqueSkusLinked,
     e869FamilyImages: e869.familyImagesLinked,
     e869UnassignedImages: e869.unassignedImages,
