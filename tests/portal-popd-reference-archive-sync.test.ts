@@ -102,7 +102,7 @@ test('pillow-block override maps each owner-confirmed photo to its exact SKU and
   const image236 = '/storage/products/catalog/e(236).png';
   const image237 = '/storage/products/catalog/e(237).png';
   const image695 = '/storage/products/catalog/e(695).png';
-  const engineered = {
+  const engineered: any = {
     products: [
       {
         code: oldTargetCode,
@@ -144,7 +144,7 @@ test('pillow-block override maps each owner-confirmed photo to its exact SKU and
     ],
     aliases: [['10042', { newFamilyCode: sourceCode }], ['FAM-10042', { newFamilyCode: oldTargetCode }]],
   };
-  const e869 = {
+  const e869: any = {
     totalImages: 869,
     linkedImages: 869,
     uniqueSkusLinked: 869,
