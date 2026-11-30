@@ -115,10 +115,11 @@ export function corroborateLocalFamilies(hits:LocalVisualHit[],products:Product[
 export function localVisionResult(hits:LocalVisualHit[],products:Product[],coverage:{total:number;indexed:number;ready:boolean},customerImageUrl:string,minSimilarity=0.65,query?:QueryEvidence,includeNearest=false):AiPartAnalysisResult {
  const families=new Map(products.filter(p=>p.active!==false).map(p=>[p.code,p]));
  // Family-only, multi-owner, inactive and unknown-SKU photos are not candidates.
- hits=hits.filter(hit=>!!activeSkuBinding(hit,families));
- if(query?.model===localVisionProfile({LOCAL_VISION_ENCODER:'mobileclip2-s0'}).model)
-  hits=corroborateLocalFamilies(hits,products,minSimilarity);
- const eligible=hits.filter(hit=>hit.eligible!==false&&Number.isFinite(hit.score)&&
+ const ownedHits=hits.filter(hit=>!!activeSkuBinding(hit,families));
+ const corroborated=query?.model===localVisionProfile({LOCAL_VISION_ENCODER:'mobileclip2-s0'}).model
+  ? corroborateLocalFamilies(ownedHits,products,minSimilarity)
+  : ownedHits;
+ const eligible=corroborated.filter(hit=>hit.eligible!==false&&Number.isFinite(hit.score)&&
   (hit.visualScore??hit.score)>=minSimilarity&&!!activeSkuBinding(hit,families));
  const skuCounts=new Map<string,number>();
  const diversified=eligible.filter(hit=>{
@@ -167,7 +168,7 @@ export function localVisionResult(hits:LocalVisualHit[],products:Product[],cover
  const verifiedPool=new Set(eligible.map(hit=>hit.row.id)).size;
  const acceptedKeys=new Set(modelSuggestions.map(item=>item.code||''));
  const alternatives=includeNearest
-  ? nearestLocalSuggestions(eligible,products).filter(item=>!acceptedKeys.has(item.code||'')).slice(0,8)
+  ? nearestLocalSuggestions(ownedHits,products).filter(item=>!acceptedKeys.has(item.code||'')).slice(0,8)
   : [];
  const nearest=alternatives.length?alternatives:undefined;
  return {
