@@ -183,8 +183,6 @@ export const NonBeltFamilyGrid: React.FC<NonBeltFamilyGridProps> = ({
                   <p className="text-xs font-semibold text-slate-500">{categoryTitle} · {product.name}</p>
                   <h1 className="text-xl font-black leading-8 text-slate-900 sm:text-2xl">{displayTitle}</h1>
                   <div className="flex flex-wrap items-center gap-2 text-xs">
-                    <span className="rounded-lg bg-slate-100 px-3 py-2 text-slate-600">کد حسابداری</span>
-                    <strong className="rounded-lg bg-slate-50 px-3 py-2 font-mono text-slate-900" dir="ltr">{variant.accountingCode || variant.code}</strong>
                     {variant.vitrinCode && (
                       <>
                         <span className="rounded-lg bg-slate-100 px-3 py-2 text-slate-600">کد ویترین</span>
@@ -433,15 +431,6 @@ export const NonBeltFamilyGrid: React.FC<NonBeltFamilyGridProps> = ({
                         </button>
 
                         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
-                          <span className="truncate">
-                            کد حسابداری:{' '}
-                            <strong
-                              dir="ltr"
-                              className="font-mono tabular-nums font-semibold text-slate-700"
-                            >
-                              {variant.accountingCode || variant.code}
-                            </strong>
-                          </span>
                           {variant.vitrinCode && (
                             <span className="truncate">
                               کد ویترین:{' '}
@@ -457,11 +446,6 @@ export const NonBeltFamilyGrid: React.FC<NonBeltFamilyGridProps> = ({
                           )}
                         </div>
 
-                        {variant.vitrinCode && (
-                          <p className="text-[11px] text-slate-500">
-                            کد ویترین: <strong dir="ltr" className="font-mono text-[#C85612]">{variant.vitrinCode}</strong>
-                          </p>
-                        )}
                         {specSummary && (
                           <p className="text-[11px] text-slate-500 line-clamp-1">
                             {specSummary}
