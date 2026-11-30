@@ -485,23 +485,25 @@ assert.equal(storageImageFailures.length, 0,
   "POPD_REFERENCE_STORAGE_IMAGES_MISSING: " + JSON.stringify(storageImageFailures.slice(0, 12)));
 console.log("POPD_REFERENCE_STORAGE_IMAGES_OK", storageImageUrls.length);
 
-// FORZA recognition is deliberately restricted to the 19 owner-approved
-// references: 14 SKU-specific photos and five family references. All 869
-// archive photos stay indexed, but the other 850 cannot create customer results.
+// FORZA customer recognition is SKU-only: 14 exact SKU photos can be ranked.
+// Five family references remain attached to family pages for display, never to recognition.
 const forzaVisionStatus = await json(candidate, "/api/ai/local-vision-status");
 assert.equal(forzaVisionStatus.enabled, true, "FORZA_LOCAL_VISION_DISABLED");
 assert.equal(forzaVisionStatus.ready, true, "FORZA_LOCAL_VISION_NOT_READY");
 assert.equal(forzaVisionStatus.approvedFamilies, 14, "FORZA_APPROVED_FAMILY_COUNT_MISMATCH");
 assert.equal(forzaVisionStatus.approvedSkus, 26, "FORZA_APPROVED_SKU_COUNT_MISMATCH");
-assert.equal(forzaVisionStatus.approvedImages, 19, "FORZA_APPROVED_IMAGE_COUNT_MISMATCH");
+assert.equal(forzaVisionStatus.approvedImages, 14, "FORZA_APPROVED_IMAGE_COUNT_MISMATCH");
 assert.equal(forzaVisionStatus.approvedSkuImages, 14, "FORZA_APPROVED_SKU_IMAGE_COUNT_MISMATCH");
-assert.equal(forzaVisionStatus.approvedFamilyImages, 5, "FORZA_APPROVED_FAMILY_IMAGE_COUNT_MISMATCH");
+assert.equal(forzaVisionStatus.approvedFamilyImages, 5, "FORZA_FAMILY_DISPLAY_IMAGE_COUNT_MISMATCH");
+assert.equal(forzaVisionStatus.familyDisplayImages, 5, "FORZA_FAMILY_DISPLAY_ONLY_COUNT_MISMATCH");
+assert.equal(forzaVisionStatus.familyCandidateCount, 0, "FORZA_FAMILY_IMAGE_MUST_NOT_BE_A_CANDIDATE");
 assert.equal(forzaVisionStatus.searchOnlyImages, 850, "FORZA_SEARCH_ONLY_IMAGE_COUNT_MISMATCH");
-console.log("FORZA_VISION_19_IMAGE_ALLOWLIST_OK",
+assert.equal(forzaVisionStatus.nonRecognitionImages, 855, "FORZA_NON_RECOGNITION_IMAGE_COUNT_MISMATCH");
+console.log("FORZA_VISION_14_SKU_IMAGE_ALLOWLIST_OK",
   "families=" + forzaVisionStatus.approvedFamilies,
   "skus=" + forzaVisionStatus.approvedSkus,
-  "skuImages=" + forzaVisionStatus.approvedSkuImages,
-  "familyImages=" + forzaVisionStatus.approvedFamilyImages,
+  "skuRecognitionImages=" + forzaVisionStatus.approvedSkuImages,
+  "familyDisplayOnly=" + forzaVisionStatus.familyDisplayImages,
   "searchOnly=" + forzaVisionStatus.searchOnlyImages);
 
 assert.ok(sampleFamilyCode && sampleVariantCode, "POPD_REFERENCE_PRODUCT_DETAIL_SAMPLES_MISSING");
