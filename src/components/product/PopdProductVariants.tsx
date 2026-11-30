@@ -11,6 +11,11 @@ interface ProductVariantsProps {
   showPrices?: boolean;
   familyCode?: string;
   galleryImages?: ProductGalleryImage[];
+  showAccountingCode?: boolean;
+  heading?: string;
+  description?: string;
+  codeColumnLabel?: string;
+  variantColumnLabel?: string;
 }
 
 const DESKTOP_PAGE_SIZE = 14;
@@ -21,6 +26,11 @@ export const ProductVariants: React.FC<ProductVariantsProps> = ({
   selected,
   onSelect,
   showPrices = true,
+  showAccountingCode = true,
+  heading = 'انتخاب سایز و کد کالا',
+  description = 'روی هر سایز بزنید تا تصویر، مشخصات و سفارش همان کد فعال شود.',
+  codeColumnLabel = 'کد حسابداری / ویترین',
+  variantColumnLabel = 'سایز / پروفیل',
 }) => {
   const [query, setQuery] = useState('');
   const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() =>
@@ -84,10 +94,10 @@ export const ProductVariants: React.FC<ProductVariantsProps> = ({
         <div className="flex items-start sm:items-center justify-between gap-3">
           <div className="min-w-0">
             <h2 className="text-sm sm:text-base font-black text-slate-900">
-              انتخاب سایز و کد کالا
+              {heading}
             </h2>
             <p className="text-[11px] text-slate-500 mt-0.5 leading-5">
-              روی هر سایز بزنید تا تصویر، مشخصات و سفارش همان کد فعال شود.
+              {description}
             </p>
           </div>
           <span className="text-xs font-bold text-slate-500 tabular-nums shrink-0 pt-0.5 sm:pt-0">
@@ -143,7 +153,9 @@ export const ProductVariants: React.FC<ProductVariantsProps> = ({
             <button
               key={v.code}
               type="button"
-              aria-label={`انتخاب کد کالا ${v.code} — ${v.name} ${v.size || v.accountingCode || v.code}`}
+              aria-label={showAccountingCode
+                ? `انتخاب کد کالا ${v.code} — ${v.name} ${v.size || v.accountingCode || v.code}`
+                : `انتخاب مدل ${v.name} ${v.size || v.model || ''}`}
               aria-pressed={isSelected}
               onClick={() => onSelect(v.code)}
               className={`w-full min-h-[68px] px-4 py-3.5 text-right flex items-center justify-between gap-3 transition-colors active:bg-orange-50/90 cursor-pointer ${
@@ -163,12 +175,15 @@ export const ProductVariants: React.FC<ProductVariantsProps> = ({
                   <span aria-hidden="true" className="text-slate-300">
                     ·
                   </span>
-                  <span
-                    dir="ltr"
-                    className="font-mono tabular-nums font-semibold text-slate-500"
-                  >
-                    کد حسابداری {v.accountingCode || (v.code.startsWith('OWNER-') ? 'ثبت نشده' : v.code)}
-                  </span>
+                  {showAccountingCode ? (
+                    <span dir="ltr" className="font-mono tabular-nums font-semibold text-slate-500">
+                      کد حسابداری {v.accountingCode || (v.code.startsWith('OWNER-') ? 'ثبت نشده' : v.code)}
+                    </span>
+                  ) : v.vitrinCode ? (
+                    <span dir="ltr" className="font-mono tabular-nums font-semibold text-[#C65A16]">
+                      کد ویترین {v.vitrinCode}
+                    </span>
+                  ) : null}
                 </div>
                 {v.vitrinCode && (
                   <div className="text-[10px] font-mono text-[#C65A16]" dir="ltr">
@@ -231,8 +246,8 @@ export const ProductVariants: React.FC<ProductVariantsProps> = ({
         <table className="w-full text-xs text-right border-collapse">
           <thead className="sticky top-0 z-10 bg-slate-50/95 backdrop-blur-xs border-b border-slate-200/90 text-[11px] text-slate-500">
             <tr>
-              <th className="py-2.5 px-4 font-bold whitespace-nowrap">کد حسابداری / ویترین</th>
-              <th className="py-2.5 px-3 font-bold whitespace-nowrap">سایز / پروفیل</th>
+              <th className="py-2.5 px-4 font-bold whitespace-nowrap">{codeColumnLabel}</th>
+              <th className="py-2.5 px-3 font-bold whitespace-nowrap">{variantColumnLabel}</th>
               <th className="py-2.5 px-3 font-bold">شرح دقیق تسمه</th>
               <th className="py-2.5 px-4 font-bold text-left whitespace-nowrap">انتخاب</th>
             </tr>
@@ -260,9 +275,11 @@ export const ProductVariants: React.FC<ProductVariantsProps> = ({
                         isSelected ? 'text-[#E06518]' : 'text-slate-700'
                       }`}
                     >
-                      {v.accountingCode || (v.code.startsWith('OWNER-') ? 'ثبت نشده' : v.code)}
+                      {showAccountingCode
+                        ? (v.accountingCode || (v.code.startsWith('OWNER-') ? 'ثبت نشده' : v.code))
+                        : (v.vitrinCode || '—')}
                     </span>
-                    {v.vitrinCode && (
+                    {showAccountingCode && v.vitrinCode && (
                       <span className="block mt-1 text-[10px] font-mono text-[#C65A16]" dir="ltr">
                         ویترین: {v.vitrinCode}
                       </span>
@@ -289,7 +306,9 @@ export const ProductVariants: React.FC<ProductVariantsProps> = ({
                   <td className="py-3 px-4 text-left whitespace-nowrap">
                     <button
                       type="button"
-                      aria-label={`انتخاب کد کالا ${v.code} — ${v.name} ${v.size || v.accountingCode || v.code}`}
+                      aria-label={showAccountingCode
+                ? `انتخاب کد کالا ${v.code} — ${v.name} ${v.size || v.accountingCode || v.code}`
+                : `انتخاب مدل ${v.name} ${v.size || v.model || ''}`}
                       aria-pressed={isSelected}
                       onClick={(e) => {
                         e.stopPropagation();
