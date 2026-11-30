@@ -37,6 +37,7 @@ test('an unapproved archive photo can never generate a FORZA product suggestion'
   const { manifest, revisions, approvedImages } = makeInputs();
   const corpus = buildForzaVisionSearchCorpus(manifest, approvedImages, revisions);
   const { localModelSuggestions } = await import('../src/services/localModelSuggestions');
+  const { localVisionResult } = await import('../src/services/localVision');
   const product = {
     code: 'PFAM-TEST-APPROVED',
     name: 'قطعه آزمون تأییدشده',
@@ -49,6 +50,18 @@ test('an unapproved archive photo can never generate a FORZA product suggestion'
   assert.deepEqual(localModelSuggestions([{ row: unapproved, score: 0.99, visualScore: 0.99 }], [product], [], 0.65), []);
   const suggestions = localModelSuggestions([{ row: approved, score: 0.99, visualScore: 0.99 }], [product], [], 0.65);
   assert.deepEqual(suggestions.map(item => item.code), ['SKU-TEST-APPROVED']);
+
+  const result = localVisionResult(
+    corpus.map(row => ({ row, score: 0.99, visualScore: 0.99 })),
+    [product],
+    { total: 869, indexed: 869, ready: true },
+    '/customer-upload',
+  );
+  const approvedIds = new Set<string>(APPROVED_FORZA_VISION_IMAGES);
+  assert.ok(result.catalogImageMatches?.length);
+  assert.ok(result.catalogImageMatches?.every(match => approvedIds.has(match.imageId)));
+  assert.deepEqual(result.modelSuggestions?.map(item => item.code), ['SKU-TEST-APPROVED']);
+  assert.ok(result.similarCandidates?.every(item => item.code === 'SKU-TEST-APPROVED'));
 });
 
 test('FORZA refuses an incomplete, duplicated, or unversioned 869-photo corpus', () => {
