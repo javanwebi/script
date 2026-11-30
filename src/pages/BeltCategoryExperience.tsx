@@ -1434,7 +1434,7 @@ export const BeltCategoryExperience: React.FC = () => {
                   <CatalogCard
                     key={p.code}
                     product={p}
-                    detailPath={directSkuCodes.has(p.code) ? '/direct-product/' + encodeURIComponent(p.code) : undefined}
+                    detailPath={directSkuCodes.has(p.code) ? '/product/' + encodeURIComponent(p.code) : undefined}
                     disableFallbackImage={directSkuCodes.has(p.code)}
                     compareSelected={compareCodes.includes(p.code)}
                     compareDisabled={compareCodes.length >= 4}
@@ -1493,7 +1493,7 @@ export const BeltCategoryExperience: React.FC = () => {
 
         {featuredProduct && <FeaturedProductCard
             product={featuredProduct}
-            detailPath={directSkuCodes.has(featuredProduct.code) ? '/direct-product/' + encodeURIComponent(featuredProduct.code) : undefined}
+            detailPath={directSkuCodes.has(featuredProduct.code) ? '/product/' + encodeURIComponent(featuredProduct.code) : undefined}
             disableFallbackImage={directSkuCodes.has(featuredProduct.code)}
             compareSelected={compareCodes.includes(featuredProduct.code)}
             compareDisabled={compareCodes.length >= 4}
