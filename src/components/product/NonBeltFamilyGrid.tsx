@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import {
   Check,
   ChevronLeft,
@@ -44,6 +44,12 @@ export const NonBeltFamilyGrid: React.FC<NonBeltFamilyGridProps> = ({
 }) => {
   const { addToCart, cart } = useCart();
   const [panelMode] = useCatalogPanelMode();
+  const location = useLocation();
+  const productPathPrefix = location.pathname.startsWith('/consumer-dashboard/')
+    ? '/consumer-dashboard/product/'
+    : location.pathname.startsWith('/account/')
+      ? '/account/product/'
+      : '/product/';
   const [searchQuery, setSearchQuery] = useState('');
   const [visibleCount, setVisibleCount] = useState(PAGE_STEP);
   const [recentlyAddedCode, setRecentlyAddedCode] = useState<string | null>(null);
@@ -141,7 +147,7 @@ export const NonBeltFamilyGrid: React.FC<NonBeltFamilyGridProps> = ({
             <ChevronLeft className="w-3.5 h-3.5 shrink-0 text-slate-400" />
             <Link to={`/category/${encodeURIComponent(categorySlug)}`} className="hover:text-[#E06518]">{categoryTitle}</Link>
             <ChevronLeft className="w-3.5 h-3.5 shrink-0 text-slate-400" />
-            <Link to={`/product/${encodeURIComponent(product.code)}`} className="hover:text-[#E06518]">{product.name}</Link>
+            <Link to={productPathPrefix + encodeURIComponent(product.code)} className="hover:text-[#E06518]">{product.name}</Link>
             <ChevronLeft className="w-3.5 h-3.5 shrink-0 text-slate-400" />
             <span className="font-bold text-slate-900">{displayTitle}</span>
           </nav>
@@ -149,7 +155,7 @@ export const NonBeltFamilyGrid: React.FC<NonBeltFamilyGridProps> = ({
           <section className="rounded-2xl border border-slate-200 bg-white p-3.5 sm:p-6 shadow-xs">
             <div className="mb-4 flex items-center justify-between gap-3">
               <Link
-                to={`/product/${encodeURIComponent(product.code)}`}
+                to={productPathPrefix + encodeURIComponent(product.code)}
                 className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold text-slate-700 hover:border-[#E06518] hover:text-[#E06518]"
               >
                 <ChevronLeft className="h-4 w-4" />
@@ -463,9 +469,7 @@ export const NonBeltFamilyGrid: React.FC<NonBeltFamilyGridProps> = ({
 
                       <div className="mt-auto space-y-2 pt-1">
                         <Link
-                          to={panelMode
-                            ? `/consumer-dashboard/product/${encodeURIComponent(variant.code)}`
-                            : `/product/${encodeURIComponent(variant.code)}`}
+                          to={productPathPrefix + encodeURIComponent(variant.code)}
                           className="w-full h-10 rounded-xl border border-orange-200 bg-orange-50 hover:bg-orange-100 px-4 text-xs font-bold text-[#A84C14] flex items-center justify-center gap-2 transition-colors"
                         >
                           <span>مشاهده محصول و مشخصات این بُعد</span>
