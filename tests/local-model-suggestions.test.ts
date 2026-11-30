@@ -12,9 +12,11 @@ const family=(code:string,count=5)=>({
   technicalSpecs:[{key:'دندانه',value:String(20+i)}]
  }))
 }) as Product;
-const hit=(familyCode:string,code:string|undefined,score:number,id=code||familyCode,url='/storage/products/catalog/e(1).png')=>({
- score,row:{id,url,label:id,revision:'1',bindings:[{familyCode,code,verified:true}]}
-});
+const hit=(familyCode:string,code:string|undefined,score:number,id=code||familyCode,url?:string)=>{
+ const index=code ? Number(code.split('-').pop())+1 : 1;
+ const photoUrl=url||'/storage/products/catalog/e('+index+').png';
+ return {score,row:{id,url:photoUrl,label:id,revision:'1',bindings:[{familyCode,code,verified:true}]}};
+};
 
 test('independent SKU photographs from one family are returned separately and nearest first',()=>{
  const p=family('gear');
@@ -31,6 +33,7 @@ test('independent SKU photographs from one family are returned separately and ne
 
 test('the best photograph wins when one real SKU has multiple candidate photos',()=>{
  const p=family('gear',1);
+ p.variants![0].images=['/storage/products/catalog/e(2).png','/storage/products/catalog/e(9).png'];
  const lower=hit('gear','gear-0',0.72,'lower','/storage/products/catalog/e(2).png');
  const best=hit('gear','gear-0',0.93,'best','/storage/products/catalog/e(9).png');
  const list=localModelSuggestions([lower,best],[p]);
