@@ -418,10 +418,12 @@ and family assignments are used only to enumerate the files; they are **not**
 trusted as product-identity evidence.
 
 Only the 14 image IDs in `APPROVED_FORZA_VISION_SKU_IMAGES` retain owner-confirmed
-bindings, each to one exact SKU. Together they cover 14 approved families and 26
-active SKU variants. The five IDs in `APPROVED_FORZA_VISION_FAMILY_IMAGES` remain
-attached to family pages for display but are unbound in the retrieval corpus. The
-other 850 archive photos are indexed as search-only references with empty bindings.
+bindings, each to one exact SKU. They cover 9 families and 14 active SKU variants.
+The five IDs in `APPROVED_FORZA_VISION_FAMILY_IMAGES` belong to five additional
+families and remain attached to family pages for display only; they are unbound in
+the retrieval corpus. Across all 14 engineered families there are 26 active SKU
+variants. The other 850 archive photos are indexed as search-only references with
+empty bindings.
 Only the 14 exact SKU photos can enter customer recognition, crop selection or
 geometric reranking; family, shared, multi-owner and unassigned photos cannot.
 
@@ -460,10 +462,12 @@ results or be loaded for geometric comparison. An exact SKU result requires one
 active SKU binding and an above-threshold match to that SKU's own photo. The result
 may show sibling SKUs from the same approved family as separate dimension choices,
 but only the photographed SKU is labelled as visually matched. Shared, multi-owner,
-inactive, unbound and family-scope photos cannot create product cards. If no exact
-SKU reference passes the threshold, the customer sees no confirmed product match
-and is offered expert review. The UI explicitly disables the nearest-neighbour
-exploration list; it does not fill an empty result page with unrelated products.
+inactive, unbound and family-scope photos cannot create product cards. If no exact SKU reference passes the confirmed-match threshold, the API may show
+up to five nearest candidates drawn only from the same 14 SKU-owned photos. They
+are labelled «نزدیک‌ترین گزینه‌ها؛ تأیید نشده» and are not reported as visual
+matches. The customer can inspect their own SKU images and dimensions or request
+expert review. The five family photos and 850 unassigned photos never enter this
+fallback, so an empty confirmed-match result is not filled with unrelated images.
 
 An incomplete index still fails explicitly; missing/unindexed photos are never
 silently counted as compared. The query uses precomputed catalogue features
