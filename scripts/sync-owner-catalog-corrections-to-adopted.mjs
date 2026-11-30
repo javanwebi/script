@@ -72,10 +72,13 @@ export function selectOwnerCorrectionProducts(products, corrections = OWNER_CATA
       throw new Error('OWNER_CATALOG_PILLOW_SKU_IMAGE_MUST_REMAIN_EMPTY_' + expected.code);
     }
   }
-  if (!pillow.galleryImages?.some(image =>
-    image.scope === 'family' && image.identityVerified === true && image.url === imageUrl(236),
-  )) {
-    throw new Error('OWNER_CATALOG_PILLOW_FAMILY_IMAGE_236_MISSING');
+  const pillowFamilyImageUrls = [164, 236, 237].map(imageUrl);
+  for (const url of pillowFamilyImageUrls) {
+    if (!(pillow.images || []).includes(url) || !(pillow.galleryImages || []).some(image =>
+      image.scope === 'family' && image.identityVerified === true && image.url === url,
+    )) {
+      throw new Error('OWNER_CATALOG_PILLOW_FAMILY_IMAGE_MISSING_' + url.split('/').pop());
+    }
   }
 
   const targetFamilyCodes = [...new Set([
@@ -88,12 +91,12 @@ export function selectOwnerCorrectionProducts(products, corrections = OWNER_CATA
     throw new Error('OWNER_CATALOG_TARGET_FAMILY_TOTAL_INVALID');
   }
 
-  const expectedImageRows = [{
-    url: imageUrl(236),
+  const expectedImageRows = pillowFamilyImageUrls.map(url => ({
+    url,
     familyCode: pillow.code,
     scope: 'family',
     variantCode: null,
-  }];
+  }));
   const expectedSkuCodes = PILLOW_SKUS.map(item => item.code);
 
   for (const group of corrections) {
