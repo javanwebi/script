@@ -18,13 +18,7 @@ function ownerCorrectionFixture() {
     code: 'PFAM-TEST-PILLOW-BLOCK',
     name: 'کفی کامل یاتاقان',
     images: [],
-    galleryImages: [164, 236, 237].map((number, index) => ({
-      id: 'pillow-sku-image-' + number,
-      url: imageUrl(number),
-      scope: 'variant',
-      variantCode: ['10042', '37180', '40078'][index],
-      identityVerified: true,
-    })),
+    galleryImages: [],
     variants: [
       { code: '10042', name: 'کفی کامل یاتاقان', accountingCode: '10042', vitrinCode: '1056', size: '10×16', model: 'تلاویز', images: [imageUrl(164)] },
       { code: '37180', name: 'کفی کامل یاتاقان', accountingCode: '37180', size: '12×12', model: 'تلویز', images: [imageUrl(236)] },
@@ -69,6 +63,20 @@ test('owner correction selector returns the exact 14 families and 26 real SKUs',
   for (const imageNumber of [164, 236, 237]) {
     assert.ok(selection.imageUrls.includes(imageUrl(imageNumber)));
   }
+  // The real reference API exposes the three photos on variant.images and
+  // does not pre-populate variant gallery rows. The adopted sync creates them.
+  const pillow = selection.products.find(product => product.name === 'کفی کامل یاتاقان');
+  assert.ok(pillow);
+  assert.equal(pillow.galleryImages.length, 0);
+  const materialized = materializeVariantGalleryRows(pillow);
+  assert.deepEqual(
+    materialized.galleryImages.map(image => [image.scope, image.variantCode, image.url, image.identityVerified]),
+    [
+      ['variant', '10042', imageUrl(164), true],
+      ['variant', '37180', imageUrl(236), true],
+      ['variant', '40078', imageUrl(237), true],
+    ],
+  );
   assert.ok(selection.imageUrls.includes(imageUrl(695)));
   assert.equal(selection.wrongImageUrl, imageUrl(695));
 });
