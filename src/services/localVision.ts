@@ -83,8 +83,20 @@ export type LocalVisualHit={row:CatalogImageRecord;score:number;visualScore?:num
  */
 export function bestBoundQueryViewScores(hits:LocalVisualHit[],products:Product[]):number[]{
  const families=new Set(products.filter(product=>product.active!==false).map(product=>product.code));
- const best=hits.find(hit=>hit.row.bindings.some(binding=>families.has(binding.familyCode)));
- return best?.viewScores || [];
+ // Every indexed photo is a separate catalogue view. Do not take the view scores
+ // from only the first ranked photo: its full-frame score can hide a better crop
+ // match found in another approved angle of the same active catalogue.
+ const boundHits=hits.filter(hit=>hit.row.bindings.some(binding=>families.has(binding.familyCode)));
+ const viewCount=boundHits.reduce((count,hit)=>Math.max(count,hit.viewScores?.length || 0),0);
+ if(!viewCount)return [];
+ const bestScores=Array.from({length:viewCount},()=>Number.NEGATIVE_INFINITY);
+ for(const hit of boundHits){
+  for(let index=0;index<Math.min(viewCount,hit.viewScores?.length || 0);index++){
+   const score=hit.viewScores?.[index];
+   if(Number.isFinite(score))bestScores[index]=Math.max(bestScores[index],score!);
+  }
+ }
+ return bestScores.map(score=>Number.isFinite(score)?score:Number.NaN);
 }
 export function corroborateLocalFamilies(hits:LocalVisualHit[],products:Product[],minimum:number){
  const active=new Set(products.filter(p=>p.active!==false).map(p=>p.code));
