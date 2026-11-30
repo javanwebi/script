@@ -544,6 +544,6 @@ test("public API latency smoke respects the site-access lock without exposing th
   const smoke = file("scripts/performance/live-api-smoke.mjs");
   assert.ok(smoke.includes("'/api/site-access/status'"));
   assert.match(smoke, /siteAccess\?\.enabled === true && siteAccess\.authorized === false/);
-  assert.match(smoke, /SITE_ACCESS_REQUIRED/);
+  assert.match(smoke, /payload\?\.success === false && payload\?\.code === 'SITE_ACCESS_REQUIRED'/);
   assert.match(smoke, /public full catalogue unexpectedly bypassed the active site-access gate/);
 });

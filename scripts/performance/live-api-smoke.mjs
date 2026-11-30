@@ -34,7 +34,7 @@ for (const path of paths) {
         // The private deployment canary separately validates the complete catalogue.
         if (status === 423) {
           const payload = await response.json().catch(() => null);
-          if (payload?.success === true && payload?.code === 'SITE_ACCESS_REQUIRED') {
+          if (payload?.success === false && payload?.code === 'SITE_ACCESS_REQUIRED') {
             audit = 'full catalogue: correctly protected by active site-access gate';
           } else {
             error = 'full catalogue returned 423 without the expected site-access response';
