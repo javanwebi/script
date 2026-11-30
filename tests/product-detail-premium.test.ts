@@ -54,7 +54,7 @@ test('customer-specific prices and cart permissions are enforced in the unified 
   assert.ok(page.includes('const canPurchase = buyingAllowed && canViewCommercial && !isSelectedInquiryOnly && activeUnitPrice > 0;'));
   assert.ok(page.includes('if (!canPurchase) {'));
   assert.ok(page.includes('void handleGuestQuoteRequest();'));
-  assert.ok(familyGrid.includes('showPrices && unitPrice > 0'));
+  assert.ok(familyGrid.includes('canShowPrices && unitPrice > 0'));
   assert.ok(familyGrid.includes('canAddToCart && item.unitPrice > 0 && !item.variant.inquiryOnly'));
 });
 
