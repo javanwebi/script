@@ -1,4 +1,4 @@
-import {localModelSuggestions} from './localModelSuggestions';
+import {isSkuOwnedPhoto,localModelSuggestions} from './localModelSuggestions';
 import {validImageRegion} from '../utils/imageRegion';
 import type {CatalogImageRecord} from './catalogImageCorpus';
 import type {AiPartAnalysisResult} from './aiVisualSearchService';
@@ -85,7 +85,7 @@ function activeSkuBinding(hit:LocalVisualHit,families:Map<string,Product>){
  if(!binding.code)return undefined;
  const family=families.get(binding.familyCode);
  const variant=family?.variants?.find(item=>item.code===binding.code&&item.active!==false);
- if(!family||!variant)return undefined;
+ if(!family||!variant||!isSkuOwnedPhoto(family,variant,hit.row.url))return undefined;
  return {binding,family,variant,key:family.code+':'+variant.code};
 }
 /** Crop selection is grounded only in an exact, active SKU-owned catalogue photo. */
@@ -144,13 +144,10 @@ export function localVisionResult(hits:LocalVisualHit[],products:Product[],cover
   const family=families.get(binding.familyCode);
   const variant=family?.variants?.find(v=>v.code===binding.code&&v.active!==false);
   if(!family||!variant)return [];
-  const ownVariantImage=variant.images?.find(Boolean)||
-   family.galleryImages?.find(image=>image.scope==='variant'&&image.variantCode===variant.code)?.url;
-  if(!ownVariantImage)return [];
   seen.add(variant.code);
   return [{
    code:variant.code,name:variant.name||family.name,brand:variant.brand||family.brand||'',type:family.name,
-   image:ownVariantImage,imageScope:'variant' as const,similarityScore:photo.score,matchReason:photo.reason,
+   image:photo.image,imageScope:'variant' as const,similarityScore:photo.score,matchReason:photo.reason,
    matchType:'visual' as const,visualVerdict:'very_similar' as const,isVisualMatch:true,
    specs:variant.technicalSpecs||[],
    distinction:'تصویر اختصاصی همین SKU با عکس شما مقایسه شده است؛ ابعاد و سازگاری فنی را کنترل کنید.'
