@@ -116,7 +116,9 @@ test("full-screen identification hides storefront dock and floating actions acro
   assert.match(provider, /useIdentificationOverlayOpen/);
   assert.match(provider, /<IdentificationOverlayContext.Provider value=\{open\}>/);
   assert.match(layout, /const identificationOpen = useIdentificationOverlayOpen\(\)/);
-  assert.match(layout, /!identificationOpen && isStorefrontBottomNavRoute\(location.pathname\)/);
+  assert.match(layout, /const routeAllowsStorefrontDock = !identificationOpen && \(/);
+  assert.match(layout, /isStorefrontBottomNavRoute\(location.pathname\) \|\| isPortalProductDetailRoute/);
+  assert.match(layout, /const isPortalProductDetailRoute =/);
   assert.match(layout, /\{showStorefrontDock && \(/);
   assert.match(modal, /fullScreen \? "z-\[100\]" : "z-50"/);
 });
@@ -218,7 +220,8 @@ test("KIKI workspace uses catalog-guided automatic crop proof and read-only imag
   assert.match(modal, /<ImageRegionReview/);
   assert.match(modal, /results=\{workspaceResults\}/);
   assert.match(modal, /analysisBusy=\{inlineAnalysisBusy\}/);
-  assert.match(modal, /const primaryRegion = detection\.queryRegion/);
+  assert.match(modal, /const bestDetectedRegion = detection\.queryRegion/);
+  assert.match(modal, /const primaryRegion = bestDetectedRegion && \(detection\.queryRegionScore \?\? 0\) >= 0\.78/);
   assert.match(modal, /setFullImageSelected\(!primaryRegion\)/);
   assert.match(modal, /void handleAnalyze\('quick',region,localImageId,true\)/);
   assert.match(modal, /onSelectProduct=\{\(id\)/);
