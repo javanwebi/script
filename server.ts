@@ -8312,7 +8312,7 @@ async function start() {
     inventoryCodes.clear();for(const product of products)for(const variant of product.variants || [])inventoryCodes.add(variant.code);
   }
   refreshRecognitionCatalog();
-  console.log(`[Server] Loaded ${CATALOG_ITEMS.length} full-catalog SKUs; FORZA image identification is limited to ${APPROVED_FORZA_VISION_IMAGES.length} owner-approved references across ${APPROVED_FORZA_VISION_FAMILIES.length} families (${VISION_CATALOG_ITEMS.length} SKU models).`);
+  console.log(`[Server] Loaded ${CATALOG_ITEMS.length} full-catalog SKUs; FORZA image identification is limited to ${APPROVED_FORZA_VISION_IMAGES.length} owner-approved references across ${APPROVED_FORZA_VISION_FAMILIES.length} families (${APPROVED_FORZA_VISION_FAMILIES.reduce((sum,rule)=>sum+rule.variants.length,0)} SKU variants).`);
   if(databaseEnabled()){
     void buildImageFeatureIndex();
     void buildImageEmbeddingIndex();
