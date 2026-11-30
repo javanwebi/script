@@ -109,7 +109,7 @@ test('pillow-block override moves three owner-confirmed photos to the family and
         name: 'کفی یاتاقان صنعتی',
         description: 'توضیح قدیمی خانواده',
         subcategory: 'یاتاقان و انواع محافظ یاتاقان',
-        variants: ['37180', '38905', '38949', '40076', '40078', '90018'].map(code => ({ code, name: 'old name' })),
+        variants: ['37180', '38905', '38949', '40076', '40078', '90018'].map(code => ({ code, name: 'old name', images: [] })),
         images: [familyImage],
         image: familyImage,
         hasCatalogueImage: true,
@@ -208,10 +208,11 @@ test('pillow-block override moves three owner-confirmed photos to the family and
   assert.ok(unassigned, 'The wrong SKU image must be found in the unassigned archive');
   assert.ok(familyAssignments.every(Boolean), 'All three owner-confirmed family images must be found in the archive');
 
-  const familyGalleryEntry = target.galleryImages[0];
+  const targetGalleryImages = target.galleryImages || [];
+  const familyGalleryEntry = targetGalleryImages[0];
   assert.ok(familyGalleryEntry, 'The target family must have a gallery image');
-  assert.equal(target.galleryImages.length, 3);
-  assert.deepEqual(target.galleryImages.map(image => image.url), [image164, image236, image237]);
+  assert.equal(targetGalleryImages.length, 3);
+  assert.deepEqual(targetGalleryImages.map(image => image.url), [image164, image236, image237]);
   assert.equal(target.name, 'کفی کامل یاتاقان');
   assert.equal(target.variants.length, 3);
   assert.ok(target.variants.some(variant => variant.code === '10042'));
