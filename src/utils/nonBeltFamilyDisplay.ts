@@ -47,7 +47,7 @@ export function isUniqueRealPartPhoto(url?: string | null): boolean {
 const NOISE_SPEC_VALUE_RE =
   /NOT_APPLICABLE|UNKNOWN|UNSPECIFIED|N\/A|NONE|NULL|ثبت نشده|نامشخص|STANDARD_INDUSTRIAL/i;
 const DIMENSION_SPEC_KEY =
-  /سایز|ابعاد|طول|عرض|ارتفاع|قطر|ضخامت|گام|pitch|size|dimension|length|width|height|diameter|thickness|code|کد|مدل|model/i;
+  /سایز|ابعاد|طول|عرض|ارتفاع|عمق|قطر|ضخامت|گام|pitch|size|dimension|length|width|height|depth|diameter|thickness|code|کد|مدل|model/i;
 
 function normalizeEngineeringIdentity(value: string): string {
   return String(value || '').toLowerCase()
