@@ -2,7 +2,7 @@ import type {Product,ProductVariant} from '../types';
 import type {CatalogImageRecord} from './catalogImageCorpus';
 import type {CatalogModelSuggestion} from './aiVisualSearchService';
 import {getProductImageUrl} from '../assets/imagesproducts';
-import {approvedForzaVisionFamilyForImage} from '../utils/forzaVisionAllowlist';
+import {approvedForzaVisionFamilyForImage,approvedForzaVisionFamilyForSku} from '../utils/forzaVisionAllowlist';
 
 type Hit={row:CatalogImageRecord;score:number;visualScore?:number;eligible?:boolean};
 type Ranked={item:CatalogModelSuggestion;score:number;tieScore:number;priority:number;order:number};
@@ -48,9 +48,11 @@ export function localModelSuggestions(hits:Hit[],products:Product[],markings:{te
    cards.set(key,{item,score,tieScore,priority,order:previous?.order??order++});
   }
  };
- const addFamilyVariants=(family:Product,sourceImage:string,matchedSkuCode:string|undefined,visualRank:number,tieScore:number)=>{
+ const addFamilyVariants=(family:Product,sourceImage:string,matchedSkuCode:string|undefined,visualRank:number,tieScore:number,expandFamily:boolean)=>{
   const familyReference=familyImages(family)[0];
-  for(const variant of family.variants||[]){
+  const familyVariants=family.variants||[];
+  const candidateVariants=expandFamily?familyVariants:familyVariants.filter(variant=>variant.code===matchedSkuCode);
+  for(const variant of candidateVariants){
    if(variant.active===false||!variant.code?.trim())continue;
    const exact=matchedSkuCode===variant.code;
    const siblingImage=matchedSkuCode ? ownImages(family,variant)[0] : undefined;
@@ -82,10 +84,11 @@ export function localModelSuggestions(hits:Hit[],products:Product[],markings:{te
   if(binding.code){
    const owner=variants.get(family.code+':'+binding.code);
    if(!owner||!isSkuOwnedPhoto(family,owner.variant,hit.row.url))continue;
-   addFamilyVariants(family,image,owner.variant.code,visualRank,hit.score);
+   const approvedFamily=approvedForzaVisionFamilyForSku(owner.variant.code);
+   addFamilyVariants(family,image,owner.variant.code,visualRank,hit.score,approvedFamily?.familyCode===family.code);
   }else{
    if(!isFamilyOwnedPhoto(family,hit.row.url))continue;
-   addFamilyVariants(family,image,undefined,visualRank,hit.score);
+   addFamilyVariants(family,image,undefined,visualRank,hit.score,true);
   }
  }
  // OCR only corroborates a visually matched exact SKU; it never creates a result.
