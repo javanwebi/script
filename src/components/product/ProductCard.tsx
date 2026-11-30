@@ -157,7 +157,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
       : unavailablePriceLabel;
 
   const displayBrand = resolveDisplayBrand(product.brand, product.name) || getProductDisplayBrands(product)[0] || "";
-  const publicProductCode = product.accountingCode || (product.code.startsWith('OWNER-') ? 'ثبت نشده' : product.code);
+  const publicProductCode = hasVariants ? '' : (product.vitrinCode || '');
   const specRows = extractCardSpecs(product, hasVariants);
 
   const isInStock = product.stockKnown && product.stock > 0 && !product.inquiryOnly;
@@ -224,7 +224,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
 
           <div className="excel-card-footer">
             <span className="excel-card-meta-brand" dir="ltr">
-              {displayBrand ? `${displayBrand} · ` : ""}{publicProductCode}{product.vitrinCode ? ` · ${product.vitrinCode}` : ""}
+              {[displayBrand,publicProductCode].filter(Boolean).join(" · ")}
             </span>
             {compareControl}
           </div>
@@ -269,7 +269,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           {displayBrand && <span className="store-product-brand-pill" dir="ltr">{displayBrand}</span>}
           <span className="store-product-code-tag" dir="ltr">
             {publicProductCode}
-            {product.vitrinCode && <small className="mr-1 text-[9px] text-[#C65A16]">· {product.vitrinCode}</small>}
+            
           </span>
         </div>
 
