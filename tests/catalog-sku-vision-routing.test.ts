@@ -68,6 +68,10 @@ test('vision family and SKU navigation preserves the scan and uses a single cano
   assert.ok(visionModal.includes("navigate('/product/' + encodeURIComponent(target)"));
   assert.ok(visionModal.includes('Boolean(item.code || item.familyCode)'));
   assert.ok(visionModal.includes('includeNearest: false'));
+  assert.match(visionModal, /analysisResult\?\.nearestCatalogSuggestions/);
+  assert.match(visionModal, /matchBasis:'explore' as const/);
+  assert.match(imageReview, /نزدیک‌ترین گزینه‌ها؛ تأیید نشده/);
+  assert.match(source('server.ts'), /localVisionResult\(strictHits,products,coverage,'',threshold,query,true\)/);
 });
 
 
