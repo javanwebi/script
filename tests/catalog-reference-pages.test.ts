@@ -105,8 +105,8 @@ test('POPD e869 SKU images are attached by exact SKU code while family artwork s
   assert.match(api, /const displayImages = isBeltFamily/);
   assert.match(api, /product\.images = displayImages/);
   assert.match(api, /product\.image = displayImages\[0\] \|\| ''/);
-  assert.match(api, /function materializeReferenceVariantGalleryRows\\(product: Product\\)/);
-  assert.match(api, /product\\.galleryImages = materializeReferenceVariantGalleryRows\\(/);
+  assert.match(api, /function materializeReferenceVariantGalleryRows\(product: Product\)/);
+  assert.match(api, /product\.galleryImages = materializeReferenceVariantGalleryRows\(/);
   assert.match(api, /scope: 'variant'/);
   assert.match(api, /identityVerified: true/);
   assert.match(api, /variantCode,/);
