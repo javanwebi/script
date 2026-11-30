@@ -512,13 +512,13 @@ export const AiVisualPartSearchModal: React.FC<Props> = ({
       let detection = await aiVisualSearchService.detectImageRegions(imageUrl);
       if (sequence !== regionDetectionSequenceRef.current) return;
 
-      if (!detection.queryRegion) {
+      if (!detection.queryRegion || (detection.queryRegionScore ?? 0) < 0.78) {
         const segmentation = await segmentImageWithClientAi(imageUrl);
         if (sequence !== regionDetectionSequenceRef.current) return;
         const segmentationRegions = (segmentation?.regions || [])
           .filter(region => [region.x, region.y, region.width, region.height].every(Number.isFinite))
           .filter((region, index, all) => all.findIndex(candidate => sameImageRegion(candidate, region)) === index)
-          .slice(0, 3);
+          .slice(0, 2);
         if (segmentationRegions.length) {
           try {
             const catalogValidated = await aiVisualSearchService.detectImageRegions(imageUrl, segmentationRegions, detection.detectionId);
