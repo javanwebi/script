@@ -11,10 +11,11 @@ const routes = read('src/App.tsx');
 const preload = read('src/components/layout/RouteIntentPreload.tsx');
 
 test('public, account, consumer and legacy direct-SKU URLs use one product detail page', () => {
-  assert.match(routes, /path="\\/product\\/:code"\\s+element={<ProductDetailPage \/>}/);
-  assert.match(routes, /path="\\/account\\/product\\/:code"\\s+element={\\s*<ProtectedRoute portalType="high_volume">\\s*<ProductDetailPage \/>\\s*<\\/ProtectedRoute>\\s*}/);
-  assert.match(routes, /path="\\/consumer-dashboard\\/product\\/:code"\\s+element={\\s*<ProtectedRoute portalType="consumer">\\s*<ProductDetailPage \/>\\s*<\\/ProtectedRoute>\\s*}/);
-  assert.ok(routes.includes('path="/direct-product/:code" element={<ProductDetailPage />}'));
+  const compactRoutes = routes.replace(/\s+/g, ' ');
+  assert.ok(compactRoutes.includes('path="/product/:code" element={<ProductDetailPage />}'));
+  assert.ok(compactRoutes.includes('path="/account/product/:code" element={ <ProtectedRoute portalType="high_volume"> <ProductDetailPage /> </ProtectedRoute> }'));
+  assert.ok(compactRoutes.includes('path="/consumer-dashboard/product/:code" element={ <ProtectedRoute portalType="consumer"> <ProductDetailPage /> </ProtectedRoute> }'));
+  assert.ok(compactRoutes.includes('path="/direct-product/:code" element={<ProductDetailPage />}'));
   assert.ok(preload.includes("'/product/:code': () => import('../../pages/PopdProductDetailPage')"));
   assert.ok(preload.includes("'/direct-product/:code': () => import('../../pages/PopdProductDetailPage')"));
   assert.ok(preload.includes("if (path.startsWith('/direct-product/')) return '/product/:code';"));
