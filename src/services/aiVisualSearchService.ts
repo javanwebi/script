@@ -3,6 +3,8 @@ import { Product } from '../types';
 import { getProductByCode } from '../data/mockGenerator';
 import { getProductImageUrl } from '../assets/imagesproducts';
 import { apiUrl, assertBackendConfigured } from '../config/apiConfig';
+import { validImageRegion } from '../utils/imageRegion';
+import type { ImageRegion } from '../utils/imageRegion';
 
 // مرحله تحلیل:
 // quick   = شناسایی فوری فقط از روی تصویر (مرحله اول)
@@ -194,14 +196,20 @@ export const aiVisualSearchService = {
     return { imageUrl, fileName: '' };
   },
 
-  async detectImageRegions(imageData: string): Promise<ImageRegionDetectionResult> {
+  async detectImageRegions(imageData: string, candidateRegions: ImageRegion[] = []): Promise<ImageRegionDetectionResult> {
     assertBackendConfigured();
     const isDataUrl = /^data:image\/(?:jpeg|png|webp);base64,/i.test(imageData || "");
     if (!imageData || typeof imageData !== "string" || (isDataUrl ? imageData.length > 15 * 1024 * 1024 : imageData.length > 2048)) {
       throw new Error("تصویر برای تشخیص ناحیه معتبر نیست یا حجم آن بیش از حد مجاز است.");
     }
     const mimeType = imageData.match(/^data:([^;]+);base64,/i)?.[1] || "image/jpeg";
-    const body = isDataUrl ? { imageBase64: imageData, mimeType } : { imageUrl: imageData };
+    const safeCandidateRegions = Array.isArray(candidateRegions)
+      ? candidateRegions.filter(validImageRegion).slice(0, 3)
+      : [];
+    const candidatePayload = safeCandidateRegions.length ? { candidateRegions: safeCandidateRegions } : {};
+    const body = isDataUrl
+      ? { imageBase64: imageData, mimeType, ...candidatePayload }
+      : { imageUrl: imageData, ...candidatePayload };
     let response: Response | undefined;
     let data: any = null;
     for (let attempt = 0; attempt < 2; attempt++) {
