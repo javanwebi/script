@@ -27,7 +27,7 @@ import {
 } from '../components/product/BeltVisualMediaSection';
 import { Modal } from '../components/ui/Modal';
 import { useForzaProductAssistant } from '../components/common/AiFloatingButton';
-import { isNonBeltFamilyProduct } from '../utils/nonBeltFamilyDisplay';
+import { canShareNonBeltFamilyPhoto, isNonBeltFamilyProduct } from '../utils/nonBeltFamilyDisplay';
 
 export default function DirectSkuDetailPage() {
   const { code } = useParams<{ code: string }>();
@@ -75,9 +75,19 @@ export default function DirectSkuDetailPage() {
     if (!item) return [];
     if (isNonBeltDirectSku) {
       if (!item.sourceFamilyCode) return [];
-      return items
-        .filter(row => row.sourceFamilyCode === item.sourceFamilyCode && row.skuCode !== item.skuCode)
-        .slice(0, 6);
+      const siblings = items.filter(row => row.sourceFamilyCode === item.sourceFamilyCode);
+      const familyIdentity = {
+        categorySlug: item.categorySlug,
+        name: item.name,
+        variants: siblings.map(row => ({
+          code: row.skuCode,
+          name: row.name,
+          active: row.active,
+          technicalSpecs: row.technicalSpecs || [],
+        })),
+      };
+      if (!canShareNonBeltFamilyPhoto(familyIdentity as any)) return [];
+      return siblings.filter(row => row.skuCode !== item.skuCode).slice(0, 6);
     }
     return items
       .filter(row => row.categorySlug === item.categorySlug && row.skuCode !== item.skuCode)
