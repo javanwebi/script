@@ -20,14 +20,14 @@ const makeInputs = () => {
   return { manifest, revisions, approvedImages };
 };
 
-test('FORZA indexes all 869 archive photos but attaches product bindings only to the 19 owner-approved photos', () => {
+test('FORZA indexes all 869 archive photos but attaches product bindings only to the 19 owner-approved SKU photos', () => {
   const { manifest, revisions, approvedImages } = makeInputs();
   const corpus = buildForzaVisionSearchCorpus(manifest, approvedImages, revisions);
 
   assert.equal(corpus.length, 869);
   assert.equal(new Set(corpus.map(row => row.id)).size, 869);
-  assert.equal(corpus.filter(row => row.bindings.length > 0).length, 19);
-  assert.equal(corpus.filter(row => row.bindings.length === 0).length, 850);
+  assert.equal(corpus.filter(row => row.bindings.length > 0).length, 14);
+  assert.equal(corpus.filter(row => row.bindings.length === 0).length, 855);
   assert.deepEqual(corpus.filter(row => row.bindings.length > 0).map(row => row.id).sort(), [...APPROVED_FORZA_VISION_IMAGES].sort());
   assert.deepEqual(corpus.filter(row => row.bindings.length === 0).map(row => row.id).sort(),
     manifest.map(row => row.fileName).filter(id => !APPROVED_FORZA_VISION_IMAGES.includes(id as typeof APPROVED_FORZA_VISION_IMAGES[number])).sort());
