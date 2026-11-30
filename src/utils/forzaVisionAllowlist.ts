@@ -288,7 +288,7 @@ export const APPROVED_FORZA_VISION_FAMILIES: readonly ApprovedForzaVisionFamily[
       }
     ]
   }
-] as const;
+] as const);
 
 function imageIdFrom(value:unknown): string | undefined {
   return typeof value==='string' ? officialImageFile(value) : undefined;
