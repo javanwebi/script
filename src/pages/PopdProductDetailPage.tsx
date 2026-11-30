@@ -172,6 +172,7 @@ export const ProductDetailPage: React.FC = () => {
     () => (product?.variants || []).filter((v) => v.active !== false),
     [product],
   );
+  const hasSkuSelector = !nonBelt || visibleVariants.length > 1;
 
   // Sync initial selected SKU from ?sku= query param, URL code, or first variant
   useEffect(() => {
@@ -292,7 +293,7 @@ export const ProductDetailPage: React.FC = () => {
   };
 
   const scrollToSkuSelector = () => {
-    const el = document.getElementById('belt-sku-selector');
+    const el = document.getElementById(hasSkuSelector ? 'belt-sku-selector' : 'product-detail-specs');
     if (el) {
       el.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
@@ -540,16 +541,20 @@ export const ProductDetailPage: React.FC = () => {
       : `/product/${encodeURIComponent(famCode)}`;
 
   const resolveSimilarImage = (sim: Product): string => {
+    if (isNonBeltFamilyProduct(sim, sim.categorySlug)) {
+      const exactSkuImage = sim.variants
+        ?.filter(variant => variant.active !== false)
+        .flatMap(variant => variant.images || [])
+        .find(url => typeof url === 'string' && Boolean(url.trim()));
+      const verifiedFamilyImage = buildDefaultGalleryImages(sim)
+        .find(image => image.scope === 'family' && image.identityVerified === true)?.url;
+      return exactSkuImage || verifiedFamilyImage || '';
+    }
     const bm = getBeltFamilyMedia(sim.code, sim.images?.[0] || sim.image, {
       variants: sim.variants,
       legacyFamilyCodes: sim.legacyFamilyCodes,
     });
-    return (
-      bm?.primaryThumbnail ||
-      sim.images?.[0] ||
-      sim.image ||
-      ''
-    );
+    return bm?.primaryThumbnail || sim.images?.[0] || sim.image || '';
   };
 
   return (
@@ -765,12 +770,14 @@ export const ProductDetailPage: React.FC = () => {
                     setZoomModal({
                       title: displayTitle,
                       imageUrl: activeImageUrl,
-                      subtitle: selectedVariant?.size
-                        ? `کد ${activeSkuCode} · سایز ${selectedVariant.size}`
-                        : `کد ${activeSkuCode}`,
-                    })
-                  }
-                  aria-label="بزرگ‌نمایی تصویر تسمه"
+                       subtitle: nonBelt
+                         ? (selectedVariant?.vitrinCode ? `کد ویترین ${selectedVariant.vitrinCode} · ${selectedVariantLabel}` : selectedVariantLabel || 'تصویر قطعه')
+                         : selectedVariant?.size
+                           ? `کد ${activeSkuCode} · سایز ${selectedVariant.size}`
+                           : `کد ${activeSkuCode}`,
+                     })
+                   }
+                   aria-label={nonBelt ? 'بزرگ‌نمایی تصویر قطعه' : 'بزرگ‌نمایی تصویر تسمه'}
                   className="group w-full h-full flex items-center justify-center cursor-zoom-in focus-visible:outline-none"
                 >
                   <ProductImage
