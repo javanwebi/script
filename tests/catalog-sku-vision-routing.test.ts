@@ -241,6 +241,55 @@ test('three owner-confirmed pillow-block references map to one family and each d
   assert.deepEqual(conservative.map(item => item.code), ['10042']);
 });
 
+test('depth-only non-belt differences share the verified family photo and preserve owner SKU order', async () => {
+  const { canShareNonBeltFamilyPhoto } = await import('../src/utils/nonBeltFamilyDisplay');
+  const { localModelSuggestions } = await import('../src/services/localModelSuggestions');
+  const familyCode = 'PFAM-OWNER-IMAGE-276-UNDER-BELT-GUIDE-C';
+  const family = {
+    code: familyCode,
+    name: 'ریل راهنما زیر تسمه c',
+    categorySlug: 'excel-v2-6-1',
+    active: true,
+    variants: [
+      {
+        code: '33005',
+        name: 'ریل راهنما زیر تسمه c',
+        size: 'عمق زیر تسمه زیاد · ضخامت 1.5 میلی‌متر',
+        active: true,
+        technicalSpecs: [
+          { key: 'ضخامت', value: '1.5 میلی‌متر' },
+          { key: 'عمق زیر تسمه', value: 'زیاد' },
+        ],
+      },
+      {
+        code: '10812',
+        name: 'ریل راهنما زیر تسمه c',
+        size: 'عمق زیر تسمه کم · ضخامت 1.5 میلی‌متر',
+        active: true,
+        technicalSpecs: [
+          { key: 'ضخامت', value: '1.5 میلی‌متر' },
+          { key: 'عمق زیر تسمه', value: 'کم' },
+        ],
+      },
+    ],
+  } as any;
+  assert.equal(canShareNonBeltFamilyPhoto(family), true);
+  const row = {
+    id: 'e(276).png',
+    url: '/storage/products/catalog/e(276).png',
+    label: family.name,
+    revision: 'test',
+    bindings: [{ familyCode, code: undefined, verified: true }],
+  };
+  const results = localModelSuggestions([{ row, score: 0.92, visualScore: 0.92 }], [family], [], 0.65);
+  assert.deepEqual(results.map(item => item.code), ['33005', '10812']);
+  assert.deepEqual(results.map(item => item.size), [
+    'عمق زیر تسمه زیاد · ضخامت 1.5 میلی‌متر',
+    'عمق زیر تسمه کم · ضخامت 1.5 میلی‌متر',
+  ]);
+  assert.ok(results.every(item => item.imageScope === 'family' && item.image === row.url));
+});
+
 test('site access migration and anonymous lock probes are included before production promotion', () => {
   const deploy=source('ops/deploy-single-port-vps.sh');
   const canary=source('ops/verify-single-port-canary.mjs');
