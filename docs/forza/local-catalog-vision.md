@@ -427,11 +427,10 @@ Family-scoped and shared photos are excluded from product recognition. They cann
 reranking. This prevents a visually similar but unverified archive photo from
 turning into an invented product result.
 
-The 19 approved photos include both family-level references and independently
-bound SKU photos. A family-level reference may surface the family's real SKU
-dimensions as separate, explicitly labelled candidates; it does not claim that
-the shared photograph uniquely identifies a dimension. SKU-specific imagery is
-shown only when the corresponding approved image is independently bound.
+All 14 approved photos are bound to exactly one active SKU and are used
+only to rank that SKU. The five family-scoped references and the other 850
+unassigned archive photos remain outside the product-recognition candidate set.
+A photograph for one dimension can never identify or replace a sibling SKU.
 
 The status endpoint reports `total: 869`, `approvedImages: 14`,
 `searchOnlyImages: 855`, `approvedFamilies: 9`, and
