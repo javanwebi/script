@@ -31,8 +31,8 @@ test('standalone engineered SKUs resolve through verified archive images and com
   const api = read('server/catalogReferenceApi.ts');
   assert.match(api, /function directSkuVariant/);
   assert.match(api, /function directSkuProductPayload/);
-  assert.match(api, /const exactSku = snapshot\\.directSkus\\.find/);
-  assert.match(api, /canShareNonBeltFamilyPhoto\\(familyIdentity\\)/);
+  assert.ok(api.includes('const exactSku = snapshot.directSkus.find'));
+  assert.ok(api.includes('canShareNonBeltFamilyPhoto(familyIdentity)'));
   assert.match(api, /scope: 'variant'/);
 });
 
@@ -57,7 +57,7 @@ test('category appearance stays in SCRIPT while every SKU detail route uses the 
   const app = read('src/App.tsx');
   const wrapper = read('src/pages/CategoryPage.tsx');
   assert.match(app, /pages\/AllCategoriesPage/);
-  assert.match(app, /path="\\/direct-product\\/:code" element={<ProductDetailPage \/>}/);
+  assert.ok(app.includes('path="/direct-product/:code" element={<ProductDetailPage />}'));
   assert.doesNotMatch(app, /DirectSkuDetailPage/);
   assert.match(app, /pages\/PopdProductDetailPage/);
   assert.doesNotMatch(app, /PopdAllCategoriesPage/);
