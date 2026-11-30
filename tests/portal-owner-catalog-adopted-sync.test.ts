@@ -17,13 +17,13 @@ function ownerCorrectionFixture() {
   const pillow = {
     code: 'PFAM-TEST-PILLOW-BLOCK',
     name: 'کفی کامل یاتاقان',
-    images: [imageUrl(236)],
-    galleryImages: [{
-      id: 'pillow-family-image',
-      url: imageUrl(236),
+    images: [imageUrl(164), imageUrl(236), imageUrl(237)],
+    galleryImages: [164, 236, 237].map(number => ({
+      id: 'pillow-family-image-' + number,
+      url: imageUrl(number),
       scope: 'family',
       identityVerified: true,
-    }],
+    })),
     variants: [
       { code: '10042', name: 'کفی کامل یاتاقان', accountingCode: '10042', vitrinCode: '1056', size: '10×16', model: 'تلاویز', images: [] },
       { code: '37180', name: 'کفی کامل یاتاقان', accountingCode: '37180', size: '12×12', model: 'تلویز', images: [] },
@@ -64,8 +64,10 @@ test('owner correction selector returns the exact 14 families and 26 real SKUs',
   assert.ok(selection.publicCodes.includes('1273/20'));
   assert.ok(selection.publicCodes.includes('1056'));
   assert.ok(!selection.publicCodes.includes('1056/1'));
-  assert.equal(selection.expectedImageRows.length, 17);
-  assert.ok(selection.imageUrls.includes(imageUrl(236)));
+  assert.equal(selection.expectedImageRows.length, 19);
+  for (const imageNumber of [164, 236, 237]) {
+    assert.ok(selection.imageUrls.includes(imageUrl(imageNumber)));
+  }
   assert.ok(selection.imageUrls.includes(imageUrl(695)));
   assert.equal(selection.wrongImageUrl, imageUrl(695));
 });
@@ -75,6 +77,12 @@ test('owner correction selector rejects missing families, SKUs and incorrect nam
   assert.throws(
     () => selectOwnerCorrectionProducts(fixture.filter(product => product.name !== 'کفی کامل یاتاقان')),
     /OWNER_CATALOG_PILLOW_FAMILY_NOT_UNIQUE/,
+  );
+  const missingFamilyImage = ownerCorrectionFixture();
+  missingFamilyImage[0].galleryImages = missingFamilyImage[0].galleryImages.filter(image => image.url !== imageUrl(237));
+  assert.throws(
+    () => selectOwnerCorrectionProducts(missingFamilyImage),
+    /OWNER_CATALOG_PILLOW_FAMILY_IMAGE_MISSING_e\(237\)\.png/,
   );
   const wrongName = ownerCorrectionFixture();
   wrongName[1].name = 'نام اشتباه';
