@@ -14,3 +14,10 @@ export async function prepareLocalQuery(image:Buffer,region?:ImageRegion){
  }
  return pipeline.resize(512,512,{fit:'inside',withoutEnlargement:true}).flatten({background:'#fff'}).jpeg({quality:92}).toBuffer();
 }
+
+/** Return the exact crop plus a quarter-turn view so catalog matching is less sensitive to how a part is held or photographed. */
+export async function prepareLocalQueryOrientations(image:Buffer,region:ImageRegion){
+ const cropped=await prepareLocalQuery(image,region);
+ const rotated=await sharp(cropped).rotate(90).jpeg({quality:92}).toBuffer();
+ return [cropped,rotated];
+}
