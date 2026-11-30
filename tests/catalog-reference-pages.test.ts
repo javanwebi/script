@@ -180,7 +180,7 @@ test('reference catalog reports only attached artwork and preserves legacy produ
   assert.doesNotMatch(api, /for \(const url of product\.images \|\| \[\]\) \{\s*if \(url\) activeVerifiedFamilyImageUrls\.add\(url\)/);
   assert.doesNotMatch(detail, /LegacyProductDetailPage/);
   assert.match(detail, /export const ProductDetailPage/);
-  assert.match(detail, /status === 'not-found'/);
+  assert.match(detail, /setStatus\('not-found'\)/);
 });
 
 
