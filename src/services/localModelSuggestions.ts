@@ -49,14 +49,13 @@ export function localModelSuggestions(hits:Hit[],products:Product[],markings:{te
   }
  };
  const addFamilyVariants=(family:Product,sourceImage:string,matchedSkuCode:string|undefined,visualRank:number,tieScore:number)=>{
-  const familyReference=familyImages(family)[0]||sourceImage;
+  const familyReference=familyImages(family)[0];
   for(const variant of family.variants||[]){
    if(variant.active===false||!variant.code?.trim())continue;
    const exact=matchedSkuCode===variant.code;
    const siblingImage=matchedSkuCode ? ownImages(family,variant)[0] : undefined;
    const image=exact ? sourceImage : matchedSkuCode ? (siblingImage||familyReference) : familyReference;
-   if(!image)continue;
-   const imageScope:CatalogModelSuggestion['imageScope']=exact||siblingImage?'variant':'family';
+   const imageScope:CatalogModelSuggestion['imageScope']=exact||siblingImage?'variant':familyReference?'family':'none';
    const matchBasis:CatalogModelSuggestion['matchBasis']=exact?'visual':'family';
    const reason=exact
     ? 'تصویر اختصاصی همین SKU با عکس شما تطبیق تصویری دارد؛ کد، ابعاد و سازگاری فنی را کنترل کنید.'
@@ -65,7 +64,7 @@ export function localModelSuggestions(hits:Hit[],products:Product[],markings:{te
       : 'تصویر مرجع خانواده با عکس شما تطبیق دارد؛ همهٔ SKUهای فعال این خانواده نمایش داده شده‌اند. این تطبیق ابعاد هر SKU را به‌تنهایی تأیید نمی‌کند.';
    upsert({
     code:variant.code,name:variant.name||family.name,familyCode:family.code,familyName:family.name,
-    model:variant.model,size:variant.size,brand:variant.brand||family.brand,image,imageScope,matchBasis,
+    model:variant.model,size:variant.size,brand:variant.brand||family.brand,...(image?{image}:{}),imageScope,matchBasis,
     ...(exact?{visualScore:Math.round(Math.max(0,Math.min(1,visualRank))*100)}:{}),
     specs:(variant.technicalSpecs||[]).slice(0,6),reason,
    },visualRank,tieScore,exact?3:matchedSkuCode?2:1);
