@@ -63,27 +63,24 @@ test('a photo bound to multiple SKUs or multiple families is rejected as ambiguo
  assert.deepEqual(localModelSuggestions([crossFamily],[p,other]),[]);
 });
 
-test('an exact SKU photo returns all active family dimensions with honest match labels',()=>{
+test('an exact SKU photo does not borrow sibling dimensions outside the approved family set',()=>{
  const p=family('gear',3);
  const exact=hit('gear','gear-0',0.97,'sku-photo','/storage/products/catalog/e(1).png');
  const list=localModelSuggestions([exact],[p]);
- assert.deepEqual(list.map(item=>item.code),['gear-0','gear-1','gear-2']);
+ assert.deepEqual(list.map(item=>item.code),['gear-0']);
  assert.equal(list[0].matchBasis,'visual');
  assert.equal(list[0].imageScope,'variant');
  assert.equal(list[0].image,exact.row.url);
- assert.ok(list.slice(1).every(item=>item.matchBasis==='family'));
- assert.ok(list.slice(1).every(item=>item.imageScope==='variant'));
 });
 
 test('OCR can corroborate an already matched SKU but cannot create a sibling or family candidate',()=>{
  const p=family('gear',3);
  const exact=hit('gear','gear-0',0.85,'sku-photo','/storage/products/catalog/e(1).png');
  const sameSku=localModelSuggestions([exact],[p],[{text:'gear-0',confidence:96}]);
- assert.deepEqual(sameSku.map(item=>item.code),['gear-0','gear-1','gear-2']);
+ assert.equal(sameSku.length,1);
  assert.ok(sameSku[0].reason.includes('کد خوانده‌شده'));
- assert.ok(sameSku.slice(1).every(item=>!item.reason.includes('کد خوانده‌شده')));
  const siblingOnly=localModelSuggestions([exact],[p],[{text:'gear-2',confidence:96}]);
- assert.deepEqual(siblingOnly.map(item=>item.code),['gear-0','gear-1','gear-2']);
+ assert.deepEqual(siblingOnly.map(item=>item.code),['gear-0']);
  const familyOnly=localModelSuggestions([hit('gear',undefined,0.95,'family-photo')],[p],[{text:'gear-2',confidence:96}]);
  assert.deepEqual(familyOnly,[]);
 });
