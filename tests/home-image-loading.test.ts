@@ -42,28 +42,30 @@ test('storefront & company images are served locally from public/images as light
  }
 });
 
-test('desktop hero remains image-prioritized and mobile hero is a large four-slide image carousel with embedded copy and two CTAs',()=>{
+test('homepage hero uses the three supplied full-width 16:9 campaign banners',()=>{
  const hero=read('src/pages/HomePage.tsx');
- assert.ok(!hero.includes('backgroundImage: `url(${slide.image})`'));
- assert.equal(hero.split('src={isActive ? slide.image : undefined}').length-1,1);
- assert.ok(hero.includes('const mobileHeroSlides = ['));
- assert.ok(hero.includes('STORE_ASSETS.heroPulley'));
- assert.ok(hero.includes('STORE_ASSETS.heroSteelCoils'));
- assert.ok(hero.includes('STORE_ASSETS.whySanatExpressDelivery'));
- assert.ok(hero.includes('STORE_ASSETS.whySanatCadEngineering'));
- assert.ok(hero.includes('setMobileHeroSlideIndex'));
- assert.ok(hero.includes('mobile-home-hero'));
+ const slides=[
+  '/images/home/home-hero-01.jpg',
+  '/images/home/home-hero-02.jpg',
+  '/images/home/home-hero-03.jpg',
+ ];
+ assert.equal((hero.match(/id: "home-hero-0[1-3]"/g)||[]).length,3);
+ for(const src of slides) assert.ok(hero.includes(src),'missing homepage banner reference: '+src);
+ assert.ok(hero.includes('aspect-video'));
+ assert.ok(hero.includes('object-contain'));
+ assert.ok(hero.includes('aria-roledescription="carousel"'));
  assert.ok(hero.includes('aria-label="بنرهای اسلایدی صفحه اصلی"'));
- assert.ok(hero.includes('توقف خط تولید، هرگز!'));
- assert.ok(hero.includes('ارسال فوری در کمتر از ۲۴ ساعت'));
- assert.ok(hero.includes('پیگیری سفارش'));
- assert.ok(hero.includes('ساخت قطعات کمیاب'));
+ assert.ok(hero.includes('prefers-reduced-motion'));
+ assert.ok(hero.includes('width={1280}'));
+ assert.ok(hero.includes('height={720}'));
  assert.ok(hero.includes('شناسایی قطعه با هوش مصنوعی'));
  assert.ok(hero.includes('تماس با واحد فروش فوری'));
  assert.equal((hero.match(/className="mobile-hero-action /g)||[]).length,2);
- assert.ok(!hero.includes('sanatpish-mobile-hero.webp'));
- assert.ok(hero.includes('loading="eager"'));
- assert.ok(hero.includes('fetchPriority={isActive ? "high" : "low"}'));
+ for(const rel of slides){
+  const full=join(process.cwd(),'public',rel.replace(/^\//,''));
+  assert.ok(existsSync(full),'missing supplied homepage banner: '+full);
+  assert.ok(statSync(full).size < 350*1024,'homepage banner too heavy (>350KB): '+rel);
+ }
 });
 
 test('category marketing artwork bypasses catalog-only product URL resolver',()=>{
