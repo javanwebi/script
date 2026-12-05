@@ -80,7 +80,7 @@ test('belt family media can resolve canonical families through legacy family cod
 
 test('POPD e869 SKU images are attached by exact SKU code while family artwork stays identity-verified', () => {
   const api = read('server/catalogReferenceApi.ts');
-  const category = read('src/pages/PopdExcelMenuCategoryPage.tsx');
+  const category = read('src/pages/ExcelMenuCategoryPage.tsx');
   const detail = read('src/pages/PopdProductDetailPage.tsx');
   const media = read('src/utils/beltCatalogMedia.ts');
 
@@ -117,7 +117,7 @@ test('POPD e869 SKU images are attached by exact SKU code while family artwork s
   assert.doesNotMatch(api, /galleryByVariant/);
   assert.doesNotMatch(api, /product\.image = familyImages\[0\] \|\| product\.image/);
   assert.doesNotMatch(category, /resolveSiteProductImage/);
-  assert.match(category, /تصویر معتبر ثبت نشده/);
+  assert.match(category, /disableFallback/);
   assert.doesNotMatch(detail, /resolveSiteProductImage/);
   assert.match(detail, /تصویر مرجع خانواده/);
   assert.match(detail, /disableFallback=\{true\}/);
