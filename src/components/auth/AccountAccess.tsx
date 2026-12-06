@@ -7,6 +7,9 @@ import {
   Layers,
   CheckCircle2,
   ShieldCheck,
+  UserRound,
+  UserPlus,
+  MessageCircle,
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { IRAN_PROVINCES, ACTIVITY_FIELDS } from "../../data/iranLocations";
@@ -17,14 +20,39 @@ import { RegisterPayload } from "../../types";
 import { portalRequest, hydratePortal } from "../../services/portalRepository";
 import { PhoneLogin } from "./PhoneLogin";
 import { resolvePostLoginDestination } from "../../utils/accountRedirect";
+const ACCOUNT_REGISTER_STEPS = ["اطلاعات پایه", "اطلاعات کسب‌وکار", "تأیید موبایل", "ساخت حساب"];
+
+function AccountRegistrationProgress({ active }: { active: number }) {
+  return (
+    <div className="account-registration-progress" aria-label="مراحل ثبت‌نام">
+      {ACCOUNT_REGISTER_STEPS.map((label, index) => {
+        const number = index + 1;
+        const complete = number < active;
+        const current = number === active;
+        return (
+          <React.Fragment key={label}>
+            <div className={`account-registration-step ${complete ? "is-complete" : current ? "is-active" : ""}`}>
+              <span>{complete ? <CheckCircle2 size={15} /> : number.toLocaleString("fa-IR")}</span>
+              <small>{label}</small>
+            </div>
+            {number < ACCOUNT_REGISTER_STEPS.length && <i className={complete ? "is-complete" : ""} />}
+          </React.Fragment>
+        );
+      })}
+    </div>
+  );
+}
+
 export function AccountAccess({
   initial = "login",
   onDone,
   returnTo,
+  presentation = "modal",
 }: {
   initial?: "login" | "register";
   onDone?: () => void;
   returnTo?: string;
+  presentation?: "page" | "modal";
 }) {
   const auth = useAuth(),
     navigate = useNavigate();
@@ -39,11 +67,14 @@ export function AccountAccess({
   const [requiresVerification,setRequiresVerification]=useState(false);
   const [registrationDemoOnly,setRegistrationDemoOnly]=useState(false);
   const [details, setDetails] = useState<Partial<RegisterPayload>>({});
+  const [registerInfoStep, setRegisterInfoStep] = useState(1);
+  const [registrationComplete, setRegistrationComplete] = useState(false);
+  const [completedUser, setCompletedUser] = useState<any>(null);
   const [mustChange,setMustChange] = useState(false);
   useEffect(()=>{
     const user=auth.currentUser as ({registrationCredentialsPending?:boolean;mustChangePassword?:boolean}) | null;
     if(user?.mustChangePassword===true){setMustChange(true);setMode('login');setMethod('password');}
-    else if(user?.registrationCredentialsPending){setMode('register');setStep(2);setRequiresVerification(false);}
+    else if(user?.registrationCredentialsPending){setMode('register');setStep(2);setRegisterInfoStep(2);setRequiresVerification(false);}
   },[auth.currentUser]);
   const go = (user = auth.currentUser) => {
     onDone?.();
@@ -63,19 +94,39 @@ export function AccountAccess({
     e.preventDefault();
     setError("");
     const data = new FormData(e.currentTarget);
-    if (mode === "register" && step === 1) {
+
+    // The dedicated page follows the selected four-stage registration design.
+    // The modal keeps its existing single business-details step.
+    if (mode === "register" && step === 1 && presentation === "page" && registerInfoStep === 1) {
       const mobile = normalizeIranianMobile(String(data.get("mobile") || ""));
       if (!mobile.isValid) {
         setError("شماره موبایل معتبر وارد کنید.");
         return;
       }
-      const registrationDetails = {
+      setDetails({
         firstName: String(data.get("firstName") || ""),
         lastName: String(data.get("lastName") || ""),
         mobile: mobile.normalized,
-        companyName: String(data.get("companyName") || ""),
-        email: String(data.get("email") || ""),
-        activityField: String(data.get("activityField") || ""),
+      });
+      setRegisterInfoStep(2);
+      return;
+    }
+
+    if (mode === "register" && step === 1) {
+      const mobile = normalizeIranianMobile(
+        String(presentation === "page" ? details.mobile || "" : data.get("mobile") || ""),
+      );
+      if (!mobile.isValid) {
+        setError("شماره موبایل معتبر وارد کنید.");
+        return;
+      }
+      const registrationDetails = {
+        firstName: String(presentation === "page" ? details.firstName || "" : data.get("firstName") || ""),
+        lastName: String(presentation === "page" ? details.lastName || "" : data.get("lastName") || ""),
+        mobile: mobile.normalized,
+        companyName: String(data.get("companyName") || details.companyName || ""),
+        email: String(data.get("email") || details.email || ""),
+        activityField: String(data.get("activityField") || details.activityField || ""),
         provinceId: province,
         cityId: city,
         province: IRAN_PROVINCES.find((p) => p.id === province)?.name,
@@ -129,6 +180,11 @@ export function AccountAccess({
       if(r.requiresPhoneVerification){setRequiresVerification(true);setMode("login");setMethod("sms");return;}
       if((r as typeof r & {requiresPasswordChange?:boolean}).requiresPasswordChange){setMustChange(true);setMode('login');setMethod('password');return;}
       auth.setLatestCredentials(null);
+      if (mode === "register" && presentation === "page") {
+        setCompletedUser(r.user || auth.currentUser);
+        setRegistrationComplete(true);
+        return;
+      }
       go(r.user || null);
     } catch (e:any) {
       setError(e.message || "ارتباط برقرار نشد؛ دوباره تلاش کنید.");
@@ -152,6 +208,18 @@ export function AccountAccess({
     }catch(e:any){setError(e?.message||'تغییر رمز انجام نشد.');}
     finally{setBusy(false);}
   };
+  const finishRegistration = () => {
+    const user = completedUser || auth.currentUser;
+    if (user) go(user);
+    else {
+      onDone?.();
+      navigate("/consumer-dashboard");
+    }
+  };
+  const registrationStage = mode === "register"
+    ? (step === 2 ? 4 : registerInfoStep)
+    : requiresVerification ? 3 : 0;
+
   const password = (name: string, label: string, confirm = false) => (
     <label>
       {label}
@@ -205,25 +273,57 @@ export function AccountAccess({
       </form>
     </div>
   );
+  if (registrationComplete && presentation === "page") {
+    return (
+      <section className="account-success-screen" dir="rtl">
+        <div className="account-success-card">
+          <SanatPishLogo className="account-success-logo" alt="لوگوی صنعت پیش" priority />
+          <span className="account-success-mark"><CheckCircle2 size={42} /></span>
+          <span className="store-eyebrow">حساب کاربری شما آماده است</span>
+          <h1>ثبت‌نام با موفقیت انجام شد!</h1>
+          <p>اکنون می‌توانید وارد میزکار خود شوید و از کاتالوگ، استعلام قیمت و خدمات صنعت پیش استفاده کنید.</p>
+          <div className="account-success-benefits">
+            <span><CheckCircle2 size={16} /> دسترسی به کاتالوگ کامل</span>
+            <span><CheckCircle2 size={16} /> پیگیری استعلام و سفارش</span>
+            <span><CheckCircle2 size={16} /> خدمات هوشمند FORZA</span>
+          </div>
+          <button type="button" className="store-btn-primary account-submit" onClick={finishRegistration}>
+            ورود به میزکار <ArrowLeft size={18} />
+          </button>
+        </div>
+      </section>
+    );
+  }
+
+  const pageVisual = presentation === "page";
   return (
-    <div className="account-access">
+    <div className={`account-access ${pageVisual ? "account-access--page" : "account-access--modal"}`}>
       <aside className="account-access-story">
-        <img src={mode === "register" ? (A.bannerAuthRegister || A.authIndustrialHero) : (A.bannerAuthLogin || A.authIndustrialHero)} alt="" />
-        <div>
+        <img
+          src={pageVisual ? (A.authIndustrialComposite || A.authIndustrialHero) : (mode === "register" ? (A.bannerAuthRegister || A.authIndustrialHero) : (A.bannerAuthLogin || A.authIndustrialHero))}
+          alt=""
+          decoding="async"
+          loading={pageVisual ? "eager" : "lazy"}
+        />
+        <div className="account-story-inner">
           <span className="account-symbol" aria-hidden="true"><Layers size={26} /></span>
           <span className="inline-flex items-center justify-center w-36 h-14 rounded-xl bg-white/95 p-2">
             <SanatPishLogo className="w-full h-full object-contain" alt="لوگوی صنعت پیش" />
           </span>
+          <span className="account-story-kicker">پیش به صنعت؛ همراه خطوط تولید</span>
           <h2>
-            {mode === "register" ? "از اولین استعلام" : "خوش آمدید به صنعت پیش"}
-            <br />
-            {mode === "register" ? "تا تأمین مطمئن قطعات" : "از جست‌وجو تا خرید مطمئن"}
+            {mode === "register" ? "شروع یک همکاری مطمئن" : "دروازه هوشمند تأمین قطعات صنعتی"}
           </h2>
+          <p>
+            {mode === "register"
+              ? "با حساب اختصاصی صنعت پیش، استعلام‌ها و سفارش‌های مجموعه خود را ساده‌تر مدیریت کنید."
+              : "از شناسایی قطعه تا استعلام و تأمین؛ مسیر خرید صنعتی را یکپارچه و دقیق پیش ببرید."}
+          </p>
           <ul>
             {[
-              "قیمت و موجودی در پنل شما",
-              "استعلام با کد دقیق کالا",
-              "پیگیری سفارش و باشگاه مشتریان",
+              "دسترسی به کاتالوگ تخصصی قطعات",
+              "استعلام قیمت و پیگیری سفارش",
+              "خدمات هوشمند و مشاوره FORZA",
             ].map((t) => (
               <li key={t}>
                 <CheckCircle2 size={17} />
@@ -237,24 +337,26 @@ export function AccountAccess({
         </div>
       </aside>
       <section className="account-access-form">
+        {pageVisual && (
+          <div className="account-form-brand">
+            <SanatPishLogo className="account-form-brand-logo" alt="لوگوی صنعت پیش" priority />
+            <span>پیش به صنعت</span>
+          </div>
+        )}
         <div className="account-form-heading">
           <span className="store-eyebrow">
-            با صنعت پیش، هوشمندانه پیش بروید
+            {mode === "login" ? "میزکار اختصاصی مشتریان" : "همکاری با صنعت پیش"}
           </span>
           <h1>
-            {mode === "login" ? "ورود به حساب شما" : "شروع همکاری با صنعت پیش"}
+            {mode === "login" ? "ورود به حساب کاربری" : "ساخت حساب کاربری"}
           </h1>
           <p>
             {mode === "login"
-              ? "با شماره موبایل یا نام کاربری وارد شوید."
-              : "اطلاعات کسب‌وکار، تأیید موبایل، سپس انتخاب نام کاربری و رمز عبور."}
+              ? "به حساب اختصاصی خود در صنعت پیش وارد شوید."
+              : "برای دسترسی به خدمات و امکانات صنعت پیش، حساب خود را بسازید."}
           </p>
         </div>
-        <div
-          className="account-tabs"
-          role="group"
-          aria-label="انتخاب ورود یا ثبت‌نام"
-        >
+        <div className="account-tabs" role="group" aria-label="انتخاب ورود یا ثبت‌نام">
           {(["login", "register"] as const).map((m) => (
             <button
               key={m}
@@ -262,247 +364,216 @@ export function AccountAccess({
               onClick={() => {
                 setMode(m);
                 setStep(1);
+                setRegisterInfoStep(1);
+                setRegistrationComplete(false);
                 setRequiresVerification(false);
                 setRegistrationDemoOnly(false);
                 setError("");
               }}
             >
-              {m === "login" ? "ورود" : "ساخت حساب"}
+              {m === "login" ? <UserRound size={17} /> : <UserPlus size={17} />}
+              {m === "login" ? "ورود" : "ثبت‌نام"}
             </button>
           ))}
         </div>
-        {mode === "login" && (
+        {mode === "login" && presentation === "modal" && (
           <div className="login-methods" role="group" aria-label="روش ورود">
             <button
               aria-pressed={method === "password"}
-              onClick={() => {
-                setMethod("password");
-                setError("");
-              }}
-            >
-              با رمز عبور
-            </button>
+              onClick={() => { setMethod("password"); setError(""); }}
+            >با رمز عبور</button>
             <button
               aria-pressed={method === "sms"}
-              onClick={() => {
-                setMethod("sms");
-                setError("");
-              }}
-            >
-              با کد پیامکی
-            </button>
+              onClick={() => { setMethod("sms"); setError(""); }}
+            >با کد پیامکی</button>
           </div>
         )}
         {mode === "login" && method === "sms" ? (
-          <PhoneLogin initialPhone={requiresVerification?details.mobile:undefined} initialSent={requiresVerification&&!registrationDemoOnly} demoOnly={registrationDemoOnly} onSuccess={(user,pending)=>{if(pending){setRequiresVerification(false);setMode('register');setStep(2);}else if((user as typeof user & {mustChangePassword?:boolean}).mustChangePassword===true){setMustChange(true);setMode('login');setMethod('password');}else go(user);}} />
+          <div className="account-otp-panel">
+            {pageVisual && requiresVerification && <AccountRegistrationProgress active={3} />}
+            {pageVisual && (
+              <div className="account-otp-heading">
+                <h2>{requiresVerification ? "تأیید شماره موبایل" : "ورود با کد پیامکی"}</h2>
+                <p>{requiresVerification ? "کد شش‌رقمی ارسال‌شده را وارد کنید." : "برای ورود، شماره موبایل خود را تأیید کنید."}</p>
+              </div>
+            )}
+            <PhoneLogin
+              initialPhone={requiresVerification ? details.mobile : undefined}
+              initialSent={requiresVerification && !registrationDemoOnly}
+              demoOnly={registrationDemoOnly}
+              onSuccess={(user,pending)=>{
+                if(pending){
+                  setRequiresVerification(false);
+                  setMode("register");
+                  setStep(2);
+                  setRegisterInfoStep(2);
+                }else if((user as typeof user & {mustChangePassword?:boolean}).mustChangePassword===true){
+                  setMustChange(true);
+                  setMode("login");
+                  setMethod("password");
+                }else go(user);
+              }}
+            />
+            {pageVisual && (
+              <button type="button" className="account-otp-back" onClick={() => { setMethod("password"); setError(""); }}>
+                بازگشت به ورود با رمز عبور
+              </button>
+            )}
+          </div>
         ) : (
           <form onSubmit={submit} className="account-fields">
             {mode === "login" ? (
               <>
                 <label>
-                  موبایل یا نام کاربری
-                  <input
-                    name="identifier"
-                    autoComplete="username"
-                    dir="ltr"
-                    required
-                    placeholder="09123456789"
-                  />
+                  شماره موبایل یا نام کاربری
+                  <input name="identifier" autoComplete="username" dir="ltr" required placeholder="09123456789" />
                 </label>
                 {password("password", "رمز عبور")}
                 <p className="account-help">
-                  رمز عبور خود را وارد کنید؛ امکان ورود با کد پیامکی هم وجود
-                  دارد. برای راهنمایی با{" "}
-                  <Link to="/contact" onClick={onDone}>
-                    پشتیبانی
-                  </Link>{" "}
-                  تماس بگیرید.
+                  رمز عبور حساب خود را وارد کنید. در صورت نیاز می‌توانید با کد پیامکی هم وارد شوید.
                 </p>
               </>
             ) : (
               <>
-                <div className="registration-progress">
-                  <span data-active={step === 1}>۱. اطلاعات کسب‌وکار</span>
-                  <i />
-                  <span>۲. تأیید موبایل</span>
-                  <i />
-                  <span data-active={step === 2}>۳. اطلاعات ورود</span>
-                </div>
+                {pageVisual ? (
+                  <AccountRegistrationProgress active={registrationStage} />
+                ) : (
+                  <div className="registration-progress">
+                    <span data-active={step === 1}>۱. اطلاعات کسب‌وکار</span>
+                    <i />
+                    <span>۲. تأیید موبایل</span>
+                    <i />
+                    <span data-active={step === 2}>۳. اطلاعات ورود</span>
+                  </div>
+                )}
                 {step === 1 ? (
-                  <>
-                    <div className="account-field-pair">
-                      <label>
-                        نام
-                        <input
-                          name="firstName"
-                          autoComplete="given-name"
-                          defaultValue={details.firstName}
-                          required
-                        />
+                  pageVisual ? (
+                    registerInfoStep === 1 ? (
+                      <>
+                        <div className="account-field-pair">
+                          <label>نام
+                            <input name="firstName" autoComplete="given-name" defaultValue={details.firstName} required />
+                          </label>
+                          <label>نام خانوادگی
+                            <input name="lastName" autoComplete="family-name" defaultValue={details.lastName} required />
+                          </label>
+                        </div>
+                        <label>شماره موبایل
+                          <input name="mobile" type="tel" inputMode="tel" dir="ltr" autoComplete="tel" defaultValue={details.mobile} placeholder="09123456789" required />
+                        </label>
+                        <p className="account-help">شماره موبایل برای تأیید حساب و پیگیری درخواست‌های شما استفاده می‌شود.</p>
+                      </>
+                    ) : (
+                      <>
+                        <label>نام شرکت، کارخانه یا فروشگاه
+                          <input name="companyName" autoComplete="organization" defaultValue={details.companyName} required />
+                        </label>
+                        <div className="account-field-pair">
+                          <label>استان
+                            <select aria-label="استان" value={province} required onChange={(e) => { setProvince(e.target.value); setCity(""); }}>
+                              <option value="">انتخاب استان</option>
+                              {IRAN_PROVINCES.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                            </select>
+                          </label>
+                          <label>شهر
+                            <select aria-label="شهر" value={city} required disabled={!province} onChange={(e) => setCity(e.target.value)}>
+                              <option value="">انتخاب شهر</option>
+                              {IRAN_PROVINCES.find((p) => p.id === province)?.cities.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                            </select>
+                          </label>
+                        </div>
+                        <label>زمینه فعالیت
+                          <select aria-label="زمینه فعالیت" name="activityField" required defaultValue={details.activityField || ""}>
+                            <option value="">انتخاب زمینه فعالیت</option>
+                            {ACTIVITY_FIELDS.map((f) => <option key={f} value={f}>{f}</option>)}
+                          </select>
+                        </label>
+                        <label>ایمیل <small>اختیاری</small>
+                          <input name="email" type="email" dir="ltr" autoComplete="email" defaultValue={details.email} />
+                        </label>
+                        <button type="button" className="editorial-text-link" onClick={() => { setRegisterInfoStep(1); setError(""); }}>
+                          بازگشت به اطلاعات پایه
+                        </button>
+                      </>
+                    )
+                  ) : (
+                    <>
+                      <div className="account-field-pair">
+                        <label>نام
+                          <input name="firstName" autoComplete="given-name" defaultValue={details.firstName} required />
+                        </label>
+                        <label>نام خانوادگی
+                          <input name="lastName" autoComplete="family-name" defaultValue={details.lastName} required />
+                        </label>
+                      </div>
+                      <label>شماره موبایل
+                        <input name="mobile" type="tel" inputMode="tel" dir="ltr" autoComplete="tel" defaultValue={details.mobile} placeholder="09123456789" required />
                       </label>
-                      <label>
-                        نام خانوادگی
-                        <input
-                          name="lastName"
-                          autoComplete="family-name"
-                          defaultValue={details.lastName}
-                          required
-                        />
+                      <label>نام شرکت، کارخانه یا فروشگاه
+                        <input name="companyName" autoComplete="organization" defaultValue={details.companyName} required />
                       </label>
-                    </div>
-                    <label>
-                      شماره موبایل
-                      <input
-                        name="mobile"
-                        type="tel"
-                        inputMode="tel"
-                        dir="ltr"
-                        autoComplete="tel"
-                        defaultValue={details.mobile}
-                        placeholder="09123456789"
-                        required
-                      />
-                    </label>
-                    <label>
-                      نام شرکت، کارخانه یا فروشگاه
-                      <input
-                        name="companyName"
-                        autoComplete="organization"
-                        defaultValue={details.companyName}
-                        required
-                      />
-                    </label>
-                    <div className="account-field-pair">
-                      <label>
-                        استان
-                        <select
-                          aria-label="استان"
-                          value={province}
-                          required
-                          onChange={(e) => {
-                            setProvince(e.target.value);
-                            setCity("");
-                          }}
-                        >
-                          <option value="">انتخاب استان</option>
-                          {IRAN_PROVINCES.map((p) => (
-                            <option key={p.id} value={p.id}>
-                              {p.name}
-                            </option>
-                          ))}
+                      <div className="account-field-pair">
+                        <label>استان
+                          <select aria-label="استان" value={province} required onChange={(e) => { setProvince(e.target.value); setCity(""); }}>
+                            <option value="">انتخاب استان</option>
+                            {IRAN_PROVINCES.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                          </select>
+                        </label>
+                        <label>شهر
+                          <select aria-label="شهر" value={city} required disabled={!province} onChange={(e) => setCity(e.target.value)}>
+                            <option value="">انتخاب شهر</option>
+                            {IRAN_PROVINCES.find((p) => p.id === province)?.cities.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                          </select>
+                        </label>
+                      </div>
+                      <label>زمینه فعالیت
+                        <select aria-label="زمینه فعالیت" name="activityField" required defaultValue={details.activityField || ""}>
+                          <option value="">انتخاب زمینه فعالیت</option>
+                          {ACTIVITY_FIELDS.map((f) => <option key={f} value={f}>{f}</option>)}
                         </select>
                       </label>
-                      <label>
-                        شهر
-                        <select
-                          aria-label="شهر"
-                          value={city}
-                          required
-                          disabled={!province}
-                          onChange={(e) => setCity(e.target.value)}
-                        >
-                          <option value="">انتخاب شهر</option>
-                          {IRAN_PROVINCES.find(
-                            (p) => p.id === province,
-                          )?.cities.map((c) => (
-                            <option key={c.id} value={c.id}>
-                              {c.name}
-                            </option>
-                          ))}
-                        </select>
+                      <label>ایمیل <small>اختیاری</small>
+                        <input name="email" type="email" dir="ltr" autoComplete="email" defaultValue={details.email} />
                       </label>
-                    </div>
-                    <label>
-                      زمینه فعالیت
-                      <select
-                        aria-label="زمینه فعالیت"
-                        name="activityField"
-                        required
-                        defaultValue={details.activityField || ""}
-                      >
-                        <option value="">انتخاب زمینه فعالیت</option>
-                        {ACTIVITY_FIELDS.map((f) => (
-                          <option key={f} value={f}>
-                            {f}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <label>
-                      ایمیل <small>اختیاری</small>
-                      <input
-                        name="email"
-                        type="email"
-                        dir="ltr"
-                        autoComplete="email"
-                        defaultValue={details.email}
-                      />
-                    </label>
-                  </>
+                    </>
+                  )
                 ) : (
                   <>
-                    <label>
-                      نام کاربری
-                      <input
-                        name="username"
-                        autoComplete="username"
-                        dir="ltr"
-                        pattern="[a-zA-Z][a-zA-Z0-9_]{3,31}"
-                        minLength={4}
-                        maxLength={32}
-                        required
-                        placeholder="company_name"
-                      />
-                      <small>
-                        ۴ تا ۳۲ حرف انگلیسی، عدد یا زیرخط؛ شروع با حرف
-                      </small>
+                    <label>نام کاربری
+                      <input name="username" autoComplete="username" dir="ltr" pattern="[a-zA-Z][a-zA-Z0-9_]{3,31}" minLength={4} maxLength={32} required placeholder="company_name" />
+                      <small>۴ تا ۳۲ حرف انگلیسی، عدد یا زیرخط؛ شروع با حرف</small>
                     </label>
                     {password("password", "رمز عبور")}
-                    <p className="account-help">
-                      حداقل ۱۰ نویسه و متفاوت با شماره موبایل
-                    </p>
+                    <p className="account-help">حداقل ۱۰ نویسه و متفاوت با شماره موبایل</p>
                     {password("confirmPassword", "تکرار رمز عبور", true)}
-                    <button
-                      type="button"
-                      className="editorial-text-link"
-                      onClick={() => {
-                        setStep(1);
-                        setError("");
-                      }}
-                    >
+                    <button type="button" className="editorial-text-link" onClick={() => { setStep(1); setRegisterInfoStep(presentation === "page" ? 2 : 1); setError(""); }}>
                       اصلاح اطلاعات کسب‌وکار
                     </button>
                   </>
                 )}
               </>
             )}
-            {error && (
-              <p role="alert" className="account-error">
-                {error}
-              </p>
-            )}
-            <button
-              className="store-btn-primary account-submit"
-              disabled={busy}
-            >
-              {busy
-                ? "در حال بررسی…"
-                : mode === "login"
-                  ? "ورود به پنل"
-                  : step === 1
-                    ? "ادامه و دریافت کد تأیید"
-                    : "ذخیره اطلاعات ورود و ادامه"}
+            {error && <p role="alert" className="account-error">{error}</p>}
+            <button className="store-btn-primary account-submit" disabled={busy}>
+              {busy ? "در حال بررسی…" : mode === "login" ? "ورود به صنعت پیش" : step === 1 ? (pageVisual && registerInfoStep === 1 ? "ادامه" : pageVisual ? "ادامه و دریافت کد تأیید" : "ادامه و دریافت کد تأیید") : "ساخت حساب و ادامه"}
               <ArrowLeft size={17} />
             </button>
+            {pageVisual && mode === "login" && (
+              <button type="button" className="account-sms-switch" onClick={() => { setMethod("sms"); setError(""); }}>
+                <MessageCircle size={18} /> ورود سریع با کد پیامکی
+              </button>
+            )}
           </form>
         )}
         <div className="account-privacy">
           <ShieldCheck size={17} />
-          <p>
-            مشخصات محصولات برای همه قابل بررسی است؛ قیمت، موجودی و استعلام پس از
-            ورود در پنل نمایش داده می‌شود.
-          </p>
+          <p>مشخصات محصولات برای همه قابل بررسی است؛ قیمت، موجودی و استعلام پس از ورود در پنل نمایش داده می‌شود.</p>
         </div>
+        {pageVisual && (
+          <div className="account-mobile-product-art" aria-hidden="true">
+            <img src={A.authIndustrialComposite} alt="" loading="lazy" decoding="async" />
+          </div>
+        )}
       </section>
     </div>
   );
