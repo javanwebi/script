@@ -332,8 +332,10 @@ export const ApiIntegrationManager: React.FC = () => {
         <p>Token URL: <code dir="ltr">/api/v1/auth/token</code></p>
         <p>Identity: <code dir="ltr">GET /api/v1/integrations/me</code></p>
         <p>Health: <code dir="ltr">GET /api/v1/integrations/ping</code></p>
+        <p>استعلام‌ها: <code dir="ltr">GET /api/v1/inquiries</code></p>
+        <p>پاسخ قیمت: <code dir="ltr">POST /api/v1/inquiries/:id/response</code></p>
       </div>
-      <p className="mt-3 text-[10px] leading-6 text-blue-800">این نسخه، مدیریت کلید و احراز هویت سروربه‌سرور را فعال می‌کند. مجوزهای هر ماژول در همین بستر تعریف می‌شوند؛ endpointهای عملیاتی کاتالوگ، CRM، سفارش، انبار، استعلام و FORZA باید جداگانه به سرویس‌های واقعی متصل و تست شوند. کلید به‌تنهایی دسترسی خام به سورس کد یا دیتابیس ایجاد نمی‌کند.</p>
+      <p className="mt-3 text-[10px] leading-6 text-blue-800">در این نسخه، مدیریت کلید، احراز هویت سروربه‌سرور، دریافت صف استعلام‌ها و ثبت پاسخ قیمت/پیش‌فاکتور فعال است. endpointهای عملیاتی کاتالوگ، CRM، سفارش، انبار و FORZA در مراحل بعدی به سرویس‌های واقعی متصل و تست می‌شوند. کلید به‌تنهایی دسترسی خام به سورس کد یا دیتابیس ایجاد نمی‌کند.</p>
     </div>
   </section>;
 };
