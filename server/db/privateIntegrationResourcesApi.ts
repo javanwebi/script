@@ -214,10 +214,10 @@ function safeOrder(row: Record<string, any>, includeContact: boolean) {
     status: String(row.status || ''),
     paymentStatus: String(row.paymentStatus || ''),
     paymentMethod: String(row.paymentMethod || ''),
-    shippingAddress: String(row.shippingAddress || ''),
     createdAt: row.createdAt || null,
   };
   if (includeContact) {
+    result.shippingAddress = String(row.shippingAddress || '');
     result.recipientName = String(row.recipientName || '');
     result.recipientPhone = String(row.recipientPhone || '');
   }
@@ -490,6 +490,13 @@ export function registerPrivateIntegrationResourcesApi(app: Express, deps: Depen
     const carrier = clean(req.body?.carrier, 120);
     const trackingNumber = clean(req.body?.trackingNumber, 120);
     if (!id || !Number.isSafeInteger(expectedRevision) || expectedRevision < 0) throw deps.apiError(400, 'شناسه سفارش و expectedRevision معتبر الزامی است.');
+    const statusToDb: Record<string, string> = {
+      processing: 'confirmed',
+      shipped: 'shipped',
+      delivered: 'delivered',
+      cancelled: 'cancelled',
+    };
+    if (!statusToDb[status]) throw deps.apiError(400, 'وضعیت سفارش معتبر نیست.');
     const transitions: Record<string, string[]> = {
       registered: ['processing', 'cancelled'],
       processing: ['shipped', 'cancelled'],
@@ -497,22 +504,41 @@ export function registerPrivateIntegrationResourcesApi(app: Express, deps: Depen
       delivered: [],
       cancelled: [],
     };
-    if (!Object.prototype.hasOwnProperty.call(transitions, status) && !Object.values(transitions).some(values => values.includes(status))) {
-      throw deps.apiError(400, 'وضعیت سفارش معتبر نیست.');
-    }
-    const db = await readPortal();
-    if (db.revision !== expectedRevision) throw deps.apiError(409, 'اطلاعات از زمان دریافت تغییر کرده است؛ سفارش را دوباره دریافت کنید.');
-    const orders = Array.isArray(db.values.atlas_admin_orders_v1) ? db.values.atlas_admin_orders_v1 as Record<string, any>[] : [];
-    const index = orders.findIndex(item => String(item.id) === id || String(item.orderNumber) === id);
-    if (index < 0) throw deps.apiError(404, 'سفارش پیدا نشد.');
-    const currentStatus = String(orders[index].status || 'registered');
-    if (!transitions[currentStatus]?.includes(status)) throw deps.apiError(409, 'تغییر وضعیت سفارش با گردش فعلی مجاز نیست.');
-    orders[index] = { ...orders[index], status, carrier: carrier || orders[index].carrier || null, trackingNumber: trackingNumber || orders[index].trackingNumber || null };
-    db.values.atlas_admin_orders_v1 = orders;
-    await writePortal(db, db.revision, false, ['atlas_admin_orders_v1']);
+    const dbToStatus: Record<string, string> = {
+      pending: 'registered',
+      confirmed: 'processing',
+      packing: 'processing',
+      shipped: 'shipped',
+      delivered: 'delivered',
+      cancelled: 'cancelled',
+    };
+    const nextRevision = await transaction(async client => {
+      const version = (await client.query(
+        'update app_private.portal_version set revision=revision+1 where singleton=true and revision=$1 returning revision',
+        [expectedRevision]
+      )).rows[0];
+      if (!version) throw deps.apiError(409, 'اطلاعات از زمان دریافت تغییر کرده است؛ سفارش را دوباره دریافت کنید.');
+      const current = (await client.query(
+        "select id,status from public.orders where id::text=$1 or metadata->>'orderNumber'=$1 limit 1 for update",
+        [id]
+      )).rows[0];
+      if (!current) throw deps.apiError(404, 'سفارش پیدا نشد.');
+      const currentStatus = dbToStatus[String(current.status)] || String(current.status);
+      if (!transitions[currentStatus]?.includes(status)) throw deps.apiError(409, 'تغییر وضعیت سفارش با گردش فعلی مجاز نیست.');
+      const nextDbStatus = statusToDb[status];
+      await client.query(
+        'update public.orders set status=$2,carrier=$3,tracking_number=$4 where id=$1',
+        [current.id, nextDbStatus, carrier || null, trackingNumber || null]
+      );
+      await client.query(
+        'insert into public.order_status_events(order_id,from_status,to_status,note) values($1,$2,$3,$4)',
+        [current.id, current.status, nextDbStatus, 'External integration API status update']
+      );
+      return Number(version.revision);
+    });
     const updated = await adoptedOrders(database());
-    const order = updated.find((item: Record<string, any>) => String(item.id) === String(orders[index].id));
-    return { order: order ? safeOrder(order, false) : safeOrder(orders[index], false), revision: db.revision };
+    const order = updated.find((item: Record<string, any>) => String(item.id) === id || String(item.orderNumber) === id);
+    return { order: order ? safeOrder(order, false) : { id, status }, revision: nextRevision };
   });
 
   addRoute(app, 'get', '/api/v1/crm/customers/:key/followups', 'crm:read', 'crm_followups_read', deps, async req => {
@@ -661,25 +687,26 @@ export function registerPrivateIntegrationResourcesApi(app: Express, deps: Depen
     if (query.length < 2) throw deps.apiError(400, 'عبارت جست‌وجو باید حداقل دو نویسه داشته باشد.');
     const limit = Math.min(20, Math.max(1, Math.floor(Number(req.body?.limit) || 10)));
     const products = await readProducts();
-    const matches: Record<string, unknown>[] = [];
+    const exact: Record<string, unknown>[] = [];
+    const familyMatches: Record<string, unknown>[] = [];
+    const textMatches: Record<string, unknown>[] = [];
     for (const family of products as Record<string, any>[]) {
-      const familyText = [family.code, family.name, family.brand, family.categoryName].map(value => String(value || '').toLocaleLowerCase()).join(' ');
-      if (familyText.includes(query)) {
-        matches.push({ matchType: 'family', family: safeFamily({ ...family, variants: [] }) });
+      const familyFields = [family.code, family.name, family.brand, family.categoryName]
+        .map(value => String(value || '').toLocaleLowerCase());
+      if (familyFields.some(value => value === query)) {
+        familyMatches.push({ matchType: 'exact_family', family: safeFamily({ ...family, variants: [] }) });
+      } else if (familyFields.some(value => value.includes(query))) {
+        familyMatches.push({ matchType: 'family', family: safeFamily({ ...family, variants: [] }) });
       }
       for (const variant of (Array.isArray(family.variants) ? family.variants : []) as Record<string, any>[]) {
-        const fields = [variant.code, variant.accountingCode, variant.vitrinCode, variant.name, variant.size, variant.model, variant.brand]
+        const fields = [variant.code, variant.accountingCode, variant.vitrinCode, ...(Array.isArray(variant.vitrinCodeAliases) ? variant.vitrinCodeAliases : []), variant.name, variant.size, variant.model, variant.brand]
           .map(value => String(value || '').toLocaleLowerCase());
-        if (fields.some(value => value === query)) {
-          matches.push({ matchType: 'exact', familyCode: String(family.code || ''), familyName: String(family.name || ''), sku: safeSku(variant) });
-        } else if (fields.some(value => value.includes(query)) && matches.length < limit * 4) {
-          matches.push({ matchType: 'text', familyCode: String(family.code || ''), familyName: String(family.name || ''), sku: safeSku(variant) });
-        }
-        if (matches.length >= limit * 4) break;
+        const item = { familyCode: String(family.code || ''), familyName: String(family.name || ''), sku: safeSku(variant) };
+        if (fields.some(value => value === query)) exact.push({ matchType: 'exact', ...item });
+        else if (fields.some(value => value.includes(query))) textMatches.push({ matchType: 'text', ...item });
       }
-      if (matches.length >= limit * 4) break;
     }
-    const ranked = matches.sort((a, b) => Number(b.matchType === 'exact') - Number(a.matchType === 'exact'));
-    return { query, total: ranked.length, matches: ranked.slice(0, limit) };
-  });
+    const ranked = [...exact, ...familyMatches, ...textMatches].slice(0, limit);
+    return { query, total: exact.length + familyMatches.length + textMatches.length, matches: ranked };
+  });;
 }
