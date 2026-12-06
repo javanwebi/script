@@ -299,11 +299,16 @@ export const ApiIntegrationManager: React.FC = () => {
         </div>
         {editingId === client.id && <div className="mt-4 rounded-xl border border-orange-200 bg-orange-50/50 p-3">
           <h6 className="mb-3 text-xs font-black text-slate-700">ویرایش مجوزهای اتصال</h6>
-          <div className="grid gap-2 sm:grid-cols-2">
-            {API_INTEGRATION_SCOPE_GROUPS.flatMap(group => group.scopes).map(scope => <label key={scope.value} className="flex cursor-pointer items-center gap-2 text-xs text-slate-600">
-              <input type="checkbox" className="h-4 w-4 accent-[#E56B1E]" checked={editingScopes.includes(scope.value)} onChange={() => toggleScope(scope.value, editingScopes, setEditingScopes)}/>
-              {scope.value}
-            </label>)}
+          <div className="grid gap-3 sm:grid-cols-2">
+            {API_INTEGRATION_SCOPE_GROUPS.map(group => <div key={group.id} className="rounded-lg border border-orange-100 bg-white p-2">
+              <p className="mb-2 text-[10px] font-black text-slate-500">{group.label}</p>
+              <div className="space-y-2">
+                {group.scopes.map(scope => <label key={scope.value} className="flex cursor-pointer items-center gap-2 text-xs text-slate-600">
+                  <input type="checkbox" className="h-4 w-4 accent-[#E56B1E]" checked={editingScopes.includes(scope.value)} onChange={() => toggleScope(scope.value, editingScopes, setEditingScopes)}/>
+                  {scope.label}
+                </label>)}
+              </div>
+            </div>)}
           </div>
           <div className="mt-3 flex gap-2">
             <button type="button" disabled={busyId === client.id} onClick={() => void saveScopes(client)} className={primary}>ذخیره مجوزها</button>
