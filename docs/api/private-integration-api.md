@@ -56,6 +56,8 @@ The first business workflow is connected to the existing adopted portal inquiry 
 - Phone numbers are included only when the client also has `customers:read`.
 - `POST /api/v1/inquiries/{id}/response` requires `quotes:write`.
 
+For the end-to-end inquiry workflow, assign both `inquiries:read` and `quotes:write`. Other module scopes remain reserved until their corresponding business endpoints are implemented and tested.
+
 The list response includes the current global `revision`. Send that value as `expectedRevision` when posting a quote. If any portal document changes before the response is saved, the API returns HTTP 409 and the integration must reload the inquiry before retrying.
 
 Example response body for a single-item inquiry:
