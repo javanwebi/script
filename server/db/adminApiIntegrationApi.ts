@@ -189,7 +189,7 @@ export function registerAdminApiIntegrationRoutes(app: Express, deps: AdminDepen
       return res.json({
         success: true,
         client,
-        credentials: { clientId: credentials.clientId, clientSecret: credentials.clientSecret },
+        credentials: { clientId: client.clientId, clientSecret: credentials.clientSecret },
         secretShownOnce: true,
         tokenUrl: '/api/v1/auth/token',
       });
