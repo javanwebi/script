@@ -419,23 +419,6 @@ export function registerPrivateIntegrationResourcesApi(app: Express, deps: Depen
     return { id: key.source + ':' + key.id };
   });
 
-  addRoute(app, 'get', '/api/v1/inquiries', 'inquiries:read', 'inquiries_read_v1', deps, async req => {
-    const db = await readPortal();
-    const all = Array.isArray(db.values.atlas_admin_inquiries_v1) ? db.values.atlas_admin_inquiries_v1 as Record<string, any>[] : [];
-    const status = typeof req.query.status === 'string' ? req.query.status.trim() : 'pending';
-    const allowed = ['pending', 'reviewing', 'answered', 'quoted', 'approved', 'rejected', 'expired', 'converted_to_order', 'all'];
-    if (!allowed.includes(status)) throw deps.apiError(400, 'وضعیت استعلام معتبر نیست.');
-    const filtered = status === 'all' ? all : all.filter(item => String(item.status || 'pending') === status);
-    const { limit, offset } = pageArgs(req);
-    return {
-      revision: db.revision,
-      total: filtered.length,
-      limit,
-      offset,
-      inquiries: filtered.slice(offset, offset + limit).map(item => safeInquiry(item, identityHas(identityPlaceholder, 'customers:read'))),
-    };
-  });
-
   addRoute(app, 'patch', '/api/v1/inquiries/:id/status', 'inquiries:write', 'inquiry_status_write', deps, async req => {
     const id = clean(req.params.id, 120);
     const status = clean(req.body?.status, 40);
@@ -456,7 +439,7 @@ export function registerPrivateIntegrationResourcesApi(app: Express, deps: Depen
     return { inquiry: safeInquiry(rows[index], false), revision: db.revision };
   });
 
-  addRoute(app, 'get', '/api/v1/quotes', 'quotes:read', 'quotes_read', deps, async req => {
+  addRoute(app, 'get', '/api/v1/quotes', 'quotes:read', 'quotes_read', deps, async (req, identity) => {
     const db = await readPortal();
     const rows = Array.isArray(db.values.atlas_admin_inquiries_v1) ? db.values.atlas_admin_inquiries_v1 as Record<string, any>[] : [];
     const filtered = rows.filter(item => ['answered', 'quoted', 'approved', 'converted_to_order'].includes(String(item.status || '')));
@@ -466,20 +449,20 @@ export function registerPrivateIntegrationResourcesApi(app: Express, deps: Depen
       total: filtered.length,
       limit,
       offset,
-      quotes: filtered.slice(offset, offset + limit).map(item => safeInquiry(item, false)),
+      quotes: filtered.slice(offset, offset + limit).map(item => safeInquiry(item, identity.scopes.includes('customers:read'))),
     };
   });
 
-  addRoute(app, 'get', '/api/v1/quotes/:id', 'quotes:read', 'quote_read', deps, async req => {
+  addRoute(app, 'get', '/api/v1/quotes/:id', 'quotes:read', 'quote_read', deps, async (req, identity) => {
     const id = clean(req.params.id, 120);
     const db = await readPortal();
     const rows = Array.isArray(db.values.atlas_admin_inquiries_v1) ? db.values.atlas_admin_inquiries_v1 as Record<string, any>[] : [];
     const quote = rows.find(item => String(item.id) === id && ['answered', 'quoted', 'approved', 'converted_to_order'].includes(String(item.status || '')));
     if (!quote) throw deps.apiError(404, 'پیش‌فاکتور پیدا نشد.');
-    return { revision: db.revision, quote: safeInquiry(quote, false) };
+    return { revision: db.revision, quote: safeInquiry(quote, identity.scopes.includes('customers:read')) };
   });
 
-  addRoute(app, 'get', '/api/v1/orders', 'orders:read', 'orders_read', deps, async req => {
+  addRoute(app, 'get', '/api/v1/orders', 'orders:read', 'orders_read', deps, async (req, identity) => {
     const { limit, offset } = pageArgs(req);
     const status = clean(req.query.status, 40);
     const all = await adoptedOrders(database());
@@ -488,16 +471,16 @@ export function registerPrivateIntegrationResourcesApi(app: Express, deps: Depen
       total: filtered.length,
       limit,
       offset,
-      orders: filtered.slice(offset, offset + limit).map((item: Record<string, any>) => safeOrder(item, identityHas(item, 'customers:read'))),
+      orders: filtered.slice(offset, offset + limit).map((item: Record<string, any>) => safeOrder(item, identity.scopes.includes('customers:read'))),
     };
   });
 
-  addRoute(app, 'get', '/api/v1/orders/:id', 'orders:read', 'order_read', deps, async req => {
+  addRoute(app, 'get', '/api/v1/orders/:id', 'orders:read', 'order_read', deps, async (req, identity) => {
     const id = clean(req.params.id, 120);
     const all = await adoptedOrders(database());
     const order = all.find((item: Record<string, any>) => String(item.id) === id || String(item.orderNumber) === id);
     if (!order) throw deps.apiError(404, 'سفارش پیدا نشد.');
-    return { order: safeOrder(order, false) };
+    return { order: safeOrder(order, identity.scopes.includes('customers:read')) };
   });
 
   addRoute(app, 'patch', '/api/v1/orders/:id/status', 'orders:write', 'order_status_write', deps, async req => {
@@ -539,7 +522,7 @@ export function registerPrivateIntegrationResourcesApi(app: Express, deps: Depen
       ? { userId: key.id, crmId: null }
       : { userId: null, crmId: key.id };
     const result = await database().query(
-      'select f.id,f.user_id,f.crm_customer_id,f.title,f.notes,f.status,f.due_at,f.completed_at,f.created_at,f.updated_at,coalesce(u.full_name,u.username,\\'\\') as assigned_staff_name from public.customer_followups f left join public.user_profiles u on u.id=f.assigned_staff_id where ($1::uuid is not null and f.user_id=$1::uuid) or ($2::text is not null and f.crm_customer_id=$2::text) order by f.due_at asc nulls last,f.created_at desc limit 100',
+      'select f.id,f.user_id,f.crm_customer_id,f.title,f.notes,f.status,f.due_at,f.completed_at,f.created_at,f.updated_at,coalesce(u.full_name,u.username,\'\') as assigned_staff_name from public.customer_followups f left join public.user_profiles u on u.id=f.assigned_staff_id where ($1::uuid is not null and f.user_id=$1::uuid) or ($2::text is not null and f.crm_customer_id=$2::text) order by f.due_at asc nulls last,f.created_at desc limit 100',
       [target.userId, target.crmId]
     );
     return { followups: result.rows };
@@ -589,8 +572,11 @@ export function registerPrivateIntegrationResourcesApi(app: Express, deps: Depen
     if (!allowed.includes(status)) throw deps.apiError(400, 'وضعیت درخواست انبار معتبر نیست.');
     const where = status ? 'where r.status=$3' : 'where true';
     const values = status ? [limit, offset, status] : [limit, offset];
-    const result = await database().query(warehouseQuery(where), values);
-    return { total: result.rows.length, limit, offset, requests: result.rows };
+    const [result, count] = await Promise.all([
+      database().query(warehouseQuery(where), values),
+      database().query('select count(*)::int as total from public.guest_quote_requests r' + (status ? ' where r.status=$1' : ''), status ? [status] : []),
+    ]);
+    return { total: Number(count.rows[0]?.total || 0), limit, offset, requests: result.rows };
   });
 
   addRoute(app, 'patch', '/api/v1/warehouse/requests/:id/items', 'warehouse:write', 'warehouse_items_write', deps, async req => {
@@ -655,8 +641,8 @@ export function registerPrivateIntegrationResourcesApi(app: Express, deps: Depen
     const db = database();
     const [overview, topProducts, trend] = await Promise.all([
       db.query('select count(*)::int as order_count,coalesce(sum(' + amount + '),0) as revenue,coalesce(avg(' + amount + '),0) as avg_order from public.orders o where ' + eligible + ' and ' + dateCondition, [days]),
-      db.query('select oi.product_code as code,max(oi.product_name) as name,sum(oi.quantity)::numeric as quantity,sum(oi.total_price / case when o.currency=\\'IRR\\' then 10 else 1 end) as revenue,count(distinct o.id)::int as order_count from public.order_items oi join public.orders o on o.id=oi.order_id where ' + eligible + ' and ' + dateCondition + ' group by oi.product_code order by quantity desc,revenue desc limit 20', [days]),
-      db.query('select to_char(date_trunc(\\'day\\',o.created_at),\\'YYYY-MM-DD\\') as day,coalesce(sum(' + amount + '),0) as revenue,count(*)::int as orders from public.orders o where ' + eligible + ' and ' + dateCondition + ' group by 1 order by 1', [days]),
+      db.query('select oi.product_code as code,max(oi.product_name) as name,sum(oi.quantity)::numeric as quantity,sum(oi.total_price / case when o.currency=\'IRR\' then 10 else 1 end) as revenue,count(distinct o.id)::int as order_count from public.order_items oi join public.orders o on o.id=oi.order_id where ' + eligible + ' and ' + dateCondition + ' group by oi.product_code order by quantity desc,revenue desc limit 20', [days]),
+      db.query('select to_char(date_trunc(\'day\',o.created_at),\'YYYY-MM-DD\') as day,coalesce(sum(' + amount + '),0) as revenue,count(*)::int as orders from public.orders o where ' + eligible + ' and ' + dateCondition + ' group by 1 order by 1', [days]),
     ]);
     return { period, currency: 'TOMAN', source: 'supabase-postgresql', overview: overview.rows[0], topProducts: topProducts.rows, trend: trend.rows };
   });
