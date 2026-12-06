@@ -190,6 +190,7 @@ export function registerPrivateIntegrationApi(app: Express) {
     res.setHeader('Cache-Control', 'no-store');
     try {
       const identity = await authenticateIntegration(req);
+      requireScope(identity, 'integration:identity:read');
       await writeEvent(identity.id, 'identity_read', req.method, req.path, 200, requestIp(req));
       return res.json({
         success: true,
@@ -197,7 +198,6 @@ export function registerPrivateIntegrationApi(app: Express) {
         tokenExpiresAt: identity.expiresAt,
       });
     } catch (error) {
-      const status = Number((error as { status?: number })?.status || 503);
       return responseError(res, error);
     }
   });
