@@ -46,11 +46,55 @@ curl https://sanatpish.com/api/v1/integrations/ping \
 
 The ping endpoint requires `integration:health:read`.
 
+
+## Price inquiry and quote response workflow
+
+The first business workflow is connected to the existing adopted portal inquiry document:
+
+- `GET /api/v1/inquiries?status=pending&limit=50&offset=0` requires `inquiries:read`.
+- `GET /api/v1/inquiries/{id}` requires `inquiries:read`.
+- Phone numbers are included only when the client also has `customers:read`.
+- `POST /api/v1/inquiries/{id}/response` requires `quotes:write`.
+
+The list response includes the current global `revision`. Send that value as `expectedRevision` when posting a quote. If any portal document changes before the response is saved, the API returns HTTP 409 and the integration must reload the inquiry before retrying.
+
+Example response body for a single-item inquiry:
+
+```json
+{
+  "expectedRevision": 42,
+  "currency": "TOMAN",
+  "unitPrice": 1250000,
+  "discountPercent": 5,
+  "validityDays": 7,
+  "externalReference": "ACC-78521",
+  "note": "قیمت با شرایط همکاری محاسبه شده است."
+}
+```
+
+For multi-item inquiries, send one `items` entry for each requested product:
+
+```json
+{
+  "expectedRevision": 42,
+  "currency": "TOMAN",
+  "validityDays": 7,
+  "items": [
+    { "productCode": "SKU-1025", "unitPrice": 1250000, "discountPercent": 5 },
+    { "productCode": "SKU-2040", "unitPrice": 850000, "discountPercent": 0 }
+  ],
+  "externalReference": "ACC-78522",
+  "note": "پاسخ از نرم‌افزار حسابداری"
+}
+```
+
+Amounts are in Toman in this first release. The API calculates the net line prices and total from the original requested quantities, marks the inquiry as answered, and writes through the existing portal repository. It does not create an official invoice or an order.
+
 ## Available permission scopes
 
 The admin UI can assign scopes for catalog, customers, inquiries, quotes, orders, CRM, warehouse, FORZA and reports. Scopes are deny-by-default. A scope does not itself create a business endpoint: each module's read/write operations must be connected to the existing server service and tested before it is advertised as operational.
 
-The first release implements client creation, rotation, revocation, short-lived token exchange, client identity and API health verification. Business endpoints for the panel modules are the next integration phase.
+The first release implements client creation, rotation, revocation, short-lived token exchange, client identity, API health verification, inquiry listing and quote response. Remaining business endpoints for catalog, customers, orders, CRM, warehouse, FORZA and reports are the next integration phase.
 
 ## Security model
 
