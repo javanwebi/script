@@ -3,6 +3,7 @@ import { createHmac, randomBytes, scryptSync, timingSafeEqual } from 'node:crypt
 import type { IncomingMessage } from 'node:http';
 import { database, databaseEnabled } from './db/connection';
 import { getPortalIdentity } from '../api/portal';
+import {registerPrivateIntegrationApi} from './db/privateIntegrationApi';
 
 const ACCESS_COOKIE = 'sanat_site_access';
 const ACCESS_COOKIE_TTL_SECONDS = 7 * 24 * 60 * 60;
@@ -305,6 +306,9 @@ export function siteAccessGateMiddleware(): RequestHandler {
 }
 
 export async function registerSiteAccessGateRoutes(app: Express) {
+  // The private integration namespace authenticates its own bearer tokens and must
+  // be registered before the storefront preview gate. It never disables that gate.
+  registerPrivateIntegrationApi(app);
   app.get('/api/site-access/status', async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     try {

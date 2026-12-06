@@ -5,6 +5,7 @@ import {getPortalIdentity} from '../../api/portal';
 import {smsConfigured} from '../../api/sms';
 import {registerFullDataExport} from './adminFullDataExport';
 import {hashSiteAccessPassword,invalidateSiteAccessSettingsCache} from '../siteAccessGate';
+import {registerAdminApiIntegrationRoutes} from './adminApiIntegrationApi';
 
 export type SecurityOwner={id:string;name:string;email:string;phone:string};
 export const securityError=(status:number,message:string)=>Object.assign(new Error(message),{status});
@@ -197,4 +198,5 @@ export function registerAdminSecurityApi(app:Express){
   }catch(e){return securityFailure(res,e);}
  });
  registerFullDataExport(app);
+ registerAdminApiIntegrationRoutes(app,{securityOwner,securityAudit,securityFailure,securityError});
 }

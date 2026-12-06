@@ -1,0 +1,108 @@
+export const API_INTEGRATION_SCOPE_GROUPS = [
+  {
+    id: 'integration',
+    label: 'اتصال و سلامت',
+    description: 'بررسی اعتبار اتصال و مشخصات کلید',
+    scopes: [
+      { value: 'integration:health:read', label: 'بررسی سلامت API' },
+      { value: 'integration:identity:read', label: 'مشاهده مشخصات اتصال' },
+    ],
+  },
+  {
+    id: 'catalog',
+    label: 'کاتالوگ و فروشگاه',
+    description: 'اطلاعات محصولات، SKUها و تغییرات کاتالوگ',
+    scopes: [
+      { value: 'catalog:read', label: 'مشاهده کاتالوگ' },
+      { value: 'catalog:write', label: 'ثبت و ویرایش کاتالوگ' },
+    ],
+  },
+  {
+    id: 'customers',
+    label: 'مشتریان',
+    description: 'اطلاعات حساب و پرونده مشتریان',
+    scopes: [
+      { value: 'customers:read', label: 'مشاهده مشتریان' },
+      { value: 'customers:write', label: 'ثبت و ویرایش مشتریان' },
+    ],
+  },
+  {
+    id: 'inquiries',
+    label: 'استعلام قیمت',
+    description: 'دریافت استعلام‌ها و ارسال پاسخ',
+    scopes: [
+      { value: 'inquiries:read', label: 'دریافت استعلام‌ها' },
+      { value: 'inquiries:write', label: 'ویرایش وضعیت استعلام (مرحله بعد)' },
+    ],
+  },
+  {
+    id: 'quotes',
+    label: 'پیش‌فاکتورها',
+    description: 'دریافت درخواست و ثبت پیش‌فاکتور',
+    scopes: [
+      { value: 'quotes:read', label: 'مشاهده پیش‌فاکتورها' },
+      { value: 'quotes:write', label: 'ثبت و اصلاح پیش‌فاکتور' },
+    ],
+  },
+  {
+    id: 'orders',
+    label: 'سفارش‌ها',
+    description: 'مشاهده و به‌روزرسانی سفارش‌های مجاز',
+    scopes: [
+      { value: 'orders:read', label: 'مشاهده سفارش‌ها' },
+      { value: 'orders:write', label: 'به‌روزرسانی سفارش‌ها' },
+    ],
+  },
+  {
+    id: 'crm',
+    label: 'CRM',
+    description: 'پرونده مشتری، سرنخ‌ها و پیگیری‌ها',
+    scopes: [
+      { value: 'crm:read', label: 'مشاهده CRM' },
+      { value: 'crm:write', label: 'ثبت و ویرایش CRM' },
+    ],
+  },
+  {
+    id: 'warehouse',
+    label: 'انبار هوشمند',
+    description: 'درخواست‌های تأمین و اطلاعات موجودی مجاز',
+    scopes: [
+      { value: 'warehouse:read', label: 'مشاهده درخواست‌ها و موجودی' },
+      { value: 'warehouse:write', label: 'ثبت و به‌روزرسانی انبار' },
+    ],
+  },
+  {
+    id: 'forza',
+    label: 'FORZA',
+    description: 'استفاده از سرویس‌های هوش مصنوعی',
+    scopes: [
+      { value: 'forza:use', label: 'استفاده از FORZA' },
+    ],
+  },
+  {
+    id: 'reports',
+    label: 'گزارش‌ها',
+    description: 'گزارش‌های مدیریتی مجاز',
+    scopes: [
+      { value: 'reports:read', label: 'مشاهده گزارش‌ها' },
+    ],
+  },
+] as const;
+
+export const API_INTEGRATION_SCOPES = API_INTEGRATION_SCOPE_GROUPS.flatMap(group =>
+  group.scopes.map(scope => scope.value)
+);
+
+export type ApiIntegrationScope = typeof API_INTEGRATION_SCOPES[number];
+
+export function isApiIntegrationScope(value: unknown): value is ApiIntegrationScope {
+  return typeof value === 'string' && (API_INTEGRATION_SCOPES as readonly string[]).includes(value);
+}
+
+export function apiIntegrationScopeLabel(value: string): string {
+  for (const group of API_INTEGRATION_SCOPE_GROUPS) {
+    const found = group.scopes.find(scope => scope.value === value);
+    if (found) return group.label + ' · ' + found.label;
+  }
+  return value;
+}

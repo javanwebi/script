@@ -9,6 +9,7 @@ import {SecurityOverview,SecuritySettings,SecurityTab,faDate,panel,secondary,Sec
 import {SecurityCenterConfig} from './SecurityCenterConfig';
 import {SecurityCenterActivity} from './SecurityCenterActivity';
 import {SecurityCenterDataExport} from './SecurityCenterDataExport';
+import {ApiIntegrationManager} from './ApiIntegrationManager';
 
 const TABS:{id:SecurityTab;title:string;description:string;icon:React.ElementType}[]=[
  {id:'overview',title:'نمای کلی سامانه',description:'شاخص‌ها و وضعیت زنده',icon:LayoutDashboard},
@@ -126,15 +127,18 @@ export const SecurityCenterModule:React.FC=()=>{
     </section>}
     {(['payments','messaging','shipping','website'] as SecurityTab[]).includes(tab)&&<SecurityCenterConfig tab={tab as 'payments'|'messaging'|'shipping'|'website'} settings={settings} onSaved={v=>setSettings(v)} notify={notify}/>}
     {tab==='messaging'&&<SecurityCenterActivity mode="sms"/>}
-    {tab==='integrations'&&<section className={panel}>
-     <SectionTitle title="وضعیت اتصالات سرویس‌ها" subtitle="نمایش وضعیت مستند؛ اتصال‌های آزموده‌نشده سالم اعلام نمی‌شوند." icon={PlugZap}/>
-     <div className="grid gap-3 sm:grid-cols-2">
-      <Tile title="PostgreSQL اصلی" value={overview?'متصل':'نامشخص'} detail={overview?.db.name||'بدون پاسخ'} icon={Database}/>
-      <Tile title="درگاه احراز هویت پیامکی" value={overview?.sms.ready?'پیکربندی آماده':'نیازمند بررسی'} detail={overview?.sms.provider||'نامشخص'} icon={MessageSquare}/>
-      <Tile title="تعداد حساب‌های سازمانی" value={number(overview?.counts.staff)} detail="اطلاعات جدول اختصاصی" icon={Users}/>
-      <Tile title="اتصال بانکی" value="تأیید نشده" detail="بدون تراکنش واقعی، وضعیت اتصال قابل ادعا نیست" icon={CreditCard}/>
-     </div>
-    </section>}
+    {tab==='integrations'&&<>
+     <section className={panel}>
+      <SectionTitle title="وضعیت اتصالات سرویس‌ها" subtitle="نمایش وضعیت مستند؛ اتصال‌های آزموده‌نشده سالم اعلام نمی‌شوند." icon={PlugZap}/>
+      <div className="grid gap-3 sm:grid-cols-2">
+       <Tile title="PostgreSQL اصلی" value={overview?'متصل':'نامشخص'} detail={overview?.db.name||'بدون پاسخ'} icon={Database}/>
+       <Tile title="درگاه احراز هویت پیامکی" value={overview?.sms.ready?'پیکربندی آماده':'نیازمند بررسی'} detail={overview?.sms.provider||'نامشخص'} icon={MessageSquare}/>
+       <Tile title="تعداد حساب‌های سازمانی" value={number(overview?.counts.staff)} detail="اطلاعات جدول اختصاصی" icon={Users}/>
+       <Tile title="اتصال بانکی" value="تأیید نشده" detail="بدون تراکنش واقعی، وضعیت اتصال قابل ادعا نیست" icon={CreditCard}/>
+      </div>
+     </section>
+     <ApiIntegrationManager/>
+    </>}
     {tab==='activity'&&<SecurityCenterActivity mode="audit"/>}
     {tab==='backups'&&<SecurityCenterDataExport/>}
    </main>
