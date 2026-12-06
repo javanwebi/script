@@ -32,7 +32,7 @@ export const API_INTEGRATION_SCOPE_GROUPS = [
     description: 'دریافت استعلام‌ها و ارسال پاسخ',
     scopes: [
       { value: 'inquiries:read', label: 'دریافت استعلام‌ها' },
-      { value: 'inquiries:write', label: 'ثبت پاسخ استعلام' },
+      { value: 'inquiries:write', label: 'ویرایش وضعیت استعلام (مرحله بعد)' },
     ],
   },
   {
