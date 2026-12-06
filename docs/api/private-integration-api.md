@@ -78,7 +78,7 @@ curl https://sanatpish.com/api/v1/catalog/skus?limit=50&offset=0 \
 
 Customer phone and email are returned only to clients that have customers:read. A CRM contact created through the API is not automatically a login account. Follow-up operations require CUSTOMER_360_LOCAL_VAULT_ENABLED=true in the server environment.
 
-POST /customers accepts name, phone, and optional company, email, city, province, notes, and kind (retail or high_volume). Duplicate mobile numbers are rejected.
+POST /customers accepts name, phone, and optional company, email, city, province, and notes. New contacts always remain pending CRM contacts; the API cannot approve a high-volume account or create a login. Duplicate mobile numbers are rejected.
 
 ## Price inquiries and quotes
 
