@@ -2,6 +2,7 @@ import type { Express, Request, Response } from 'express';
 import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import { database, databaseEnabled, adoptedSchema } from './connection';
 import { readPortal, writePortal } from './repository';
+import { registerPrivateIntegrationResourcesApi } from './privateIntegrationResourcesApi';
 
 type IntegrationClient = {
   id: string;
@@ -399,6 +400,15 @@ export function registerPrivateIntegrationApi(app: Express) {
       await writeEvent(null, 'inquiry_response_failed', req.method, req.path, status, requestIp(req));
       return responseError(res, error);
     }
+  });
+
+  registerPrivateIntegrationResourcesApi(app, {
+    authenticateIntegration,
+    requireScope,
+    apiError,
+    responseError,
+    requestIp,
+    writeEvent,
   });
 
   // Keep the private namespace closed by default: every unimplemented route is a 404,

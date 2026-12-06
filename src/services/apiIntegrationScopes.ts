@@ -14,7 +14,7 @@ export const API_INTEGRATION_SCOPE_GROUPS = [
     description: 'اطلاعات محصولات، SKUها و تغییرات کاتالوگ',
     scopes: [
       { value: 'catalog:read', label: 'مشاهده کاتالوگ' },
-      { value: 'catalog:write', label: 'ثبت و ویرایش کاتالوگ' },
+      { value: 'catalog:write', label: 'ویرایش مشخصات فنی SKU' },
     ],
   },
   {
@@ -32,7 +32,7 @@ export const API_INTEGRATION_SCOPE_GROUPS = [
     description: 'دریافت استعلام‌ها و ارسال پاسخ',
     scopes: [
       { value: 'inquiries:read', label: 'دریافت استعلام‌ها' },
-      { value: 'inquiries:write', label: 'ویرایش وضعیت استعلام (مرحله بعد)' },
+      { value: 'inquiries:write', label: 'تغییر وضعیت استعلام' },
     ],
   },
   {
@@ -74,9 +74,9 @@ export const API_INTEGRATION_SCOPE_GROUPS = [
   {
     id: 'forza',
     label: 'FORZA',
-    description: 'استفاده از سرویس‌های هوش مصنوعی',
+    description: 'جست‌وجوی کاتالوگ؛ شناسایی تصویری و صوتی هنوز API خارجی ندارند',
     scopes: [
-      { value: 'forza:use', label: 'استفاده از FORZA' },
+      { value: 'forza:use', label: 'جست‌وجوی کاتالوگ برای FORZA' },
     ],
   },
   {
@@ -92,6 +92,9 @@ export const API_INTEGRATION_SCOPE_GROUPS = [
 export const API_INTEGRATION_SCOPES = API_INTEGRATION_SCOPE_GROUPS.flatMap(group =>
   group.scopes.map(scope => scope.value)
 );
+
+/** Scopes backed by tested, explicit REST operations in the private v1 API. */
+export const API_INTEGRATION_MASTER_SCOPES = [...API_INTEGRATION_SCOPES];
 
 export type ApiIntegrationScope = typeof API_INTEGRATION_SCOPES[number];
 

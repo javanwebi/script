@@ -1,28 +1,30 @@
-# Sanat Pish private Integration API
+# Sanat Pish private Integration API v1
 
-This document describes the first private API foundation. It does not claim that every admin/customer panel operation is already exposed.
+The private REST API exposes explicitly scoped business operations from the Sanat Pish platform. It is not a raw database, server filesystem, environment-variable, or source-code interface.
 
 ## Base URL
 
-`https://sanatpish.com/api/v1`
+**https://sanatpish.com/api/v1**
 
 ## Create a client
 
 Create clients only from the owner-only admin page:
 
-`/admin/settings` → `اتصالات و API` → `مدیریت کلیدهای API خصوصی`
+**/admin/settings → اتصالات و API → مدیریت کلیدهای API خصوصی**
 
-The admin page returns:
-- `clientId`
-- `clientSecret` (shown only once)
+The page returns:
+- **clientId**
+- **clientSecret** (shown only once)
 - selected scopes
-- optional IP allowlist and expiry
+- optional exact IPv4/IPv6 allowlist and expiry
+
+Use **انتخاب دسترسی جامع · Master API** to select all operational v1 scopes. A master client is still restricted to the operations listed below; it does not receive raw database, source-code, environment-secret, or third-party AI provider credentials.
 
 The server stores only a scrypt hash of the client secret. It never returns the secret from list or detail endpoints.
 
 ## Exchange client credentials for a short-lived token
 
-```bash
+~~~bash
 curl -X POST https://sanatpish.com/api/v1/auth/token \
   -H 'Content-Type: application/json' \
   -d '{
@@ -30,86 +32,127 @@ curl -X POST https://sanatpish.com/api/v1/auth/token \
     "client_id": "spc_REPLACE_ME",
     "client_secret": "spc_sec_REPLACE_ME"
   }'
-```
+~~~
 
-The access token expires after 900 seconds. The client secret must remain on the external server and must never be embedded in browser JavaScript or a mobile app.
+The bearer token expires after 900 seconds. Keep the client secret on the external server; never embed it in browser JavaScript or a mobile app.
 
-## Verify the connection
+## Connection and capability checks
 
-```bash
-curl https://sanatpish.com/api/v1/integrations/me \
+| Method | Endpoint | Scope |
+|---|---|---|
+| GET | /integrations/me | integration:identity:read |
+| GET | /integrations/ping | integration:health:read |
+| GET | /integrations/capabilities | integration:identity:read |
+
+The capabilities endpoint returns the operations currently exposed by this API version.
+
+## Catalog and store
+
+| Method | Endpoint | Scope | Purpose |
+|---|---|---|---|
+| GET | /catalog/families | catalog:read | Search and page through product families |
+| GET | /catalog/skus | catalog:read | Search and page through exact SKUs |
+| GET | /catalog/skus/{code} | catalog:read | Find a SKU by SKU, accounting, or storefront code |
+| PATCH | /catalog/skus/{code}/technical-specs | catalog:write | Replace the technical-specification object for an active SKU |
+
+Catalog responses intentionally omit customer-specific prices and stock balances. The catalog write operation is restricted to technicalSpecs; it cannot change SKU identity, family assignment, commercial prices, stock, images, or active status.
+
+Example:
+
+~~~bash
+curl https://sanatpish.com/api/v1/catalog/skus?limit=50&offset=0 \
   -H 'Authorization: Bearer spat_REPLACE_ME'
+~~~
 
-curl https://sanatpish.com/api/v1/integrations/ping \
-  -H 'Authorization: Bearer spat_REPLACE_ME'
-```
+## Customers and CRM
 
-The ping endpoint requires `integration:health:read`.
+| Method | Endpoint | Scope | Purpose |
+|---|---|---|---|
+| GET | /customers | customers:read | Search registered customers and CRM contacts |
+| GET | /customers/{crm:id-or-profile:id} | customers:read | Read one customer record |
+| POST | /customers | customers:write | Create a CRM contact; does not create an Auth login |
+| PATCH | /customers/{crm:id-or-profile:id} | customers:write | Update approved contact fields |
+| GET | /crm/customers/{key}/followups | crm:read | Read customer follow-ups |
+| POST | /crm/customers/{key}/followups | crm:write | Create a customer follow-up |
+| PATCH | /crm/followups/{id} | crm:write | Update follow-up status |
 
+Customer phone and email are returned only to clients that have customers:read. A CRM contact created through the API is not automatically a login account. Follow-up operations require CUSTOMER_360_LOCAL_VAULT_ENABLED=true in the server environment.
 
-## Price inquiry and quote response workflow
+POST /customers accepts name, phone, and optional company, email, city, province, and notes. New contacts always remain pending CRM contacts; the API cannot approve a high-volume account or create a login. Duplicate mobile numbers are rejected.
 
-The first business workflow is connected to the existing adopted portal inquiry document:
+## Price inquiries and quotes
 
-- `GET /api/v1/inquiries?status=pending&limit=50&offset=0` requires `inquiries:read`.
-- `GET /api/v1/inquiries/{id}` requires `inquiries:read`.
-- Phone numbers are included only when the client also has `customers:read`.
-- `POST /api/v1/inquiries/{id}/response` requires `quotes:write`.
+| Method | Endpoint | Scope | Purpose |
+|---|---|---|---|
+| GET | /inquiries?status=pending&limit=50&offset=0 | inquiries:read | List price inquiries |
+| GET | /inquiries/{id} | inquiries:read | Read one inquiry |
+| PATCH | /inquiries/{id}/status | inquiries:write | Move a pending/reviewing inquiry to reviewing, rejected, or expired |
+| GET | /quotes | quotes:read | List answered/approved quotes |
+| GET | /quotes/{id} | quotes:read | Read one quote |
+| POST | /inquiries/{id}/response | quotes:write | Submit a priced response to an inquiry |
 
-For the end-to-end inquiry workflow, assign both `inquiries:read` and `quotes:write`. Other module scopes remain reserved until their corresponding business endpoints are implemented and tested.
+For the two-way inquiry workflow, assign inquiries:read and quotes:write. Phone numbers are included only when the client also has customers:read.
 
-The list response includes the current global `revision`. Send that value as `expectedRevision` when posting a quote. If any portal document changes before the response is saved, the API returns HTTP 409 and the integration must reload the inquiry before retrying.
+Writes to inquiry status and quote responses require the latest revision returned by the relevant GET request as expectedRevision. A stale revision returns HTTP 409; reload the record before retrying.
 
-Example response body for a single-item inquiry:
+Amounts in the current quote-response workflow are in Toman. The API calculates line totals from the original requested quantities and stores the response in the existing inquiry record. It does not create an official invoice or an order.
 
-```json
-{
-  "expectedRevision": 42,
-  "currency": "TOMAN",
-  "unitPrice": 1250000,
-  "discountPercent": 5,
-  "validityDays": 7,
-  "externalReference": "ACC-78521",
-  "note": "قیمت با شرایط همکاری محاسبه شده است."
-}
-```
+## Orders
 
-For multi-item inquiries, send one `items` entry for each requested product:
+| Method | Endpoint | Scope | Purpose |
+|---|---|---|---|
+| GET | /orders | orders:read | List orders with pagination and optional status filter |
+| GET | /orders/{id-or-number} | orders:read | Read one order |
+| PATCH | /orders/{id}/status | orders:write | Update order status and carrier/tracking information |
 
-```json
-{
-  "expectedRevision": 42,
-  "currency": "TOMAN",
-  "validityDays": 7,
-  "items": [
-    { "productCode": "SKU-1025", "unitPrice": 1250000, "discountPercent": 5 },
-    { "productCode": "SKU-2040", "unitPrice": 850000, "discountPercent": 0 }
-  ],
-  "externalReference": "ACC-78522",
-  "note": "پاسخ از نرم‌افزار حسابداری"
-}
-```
+Order status writes require expectedRevision. Allowed transitions are:
+- registered → processing or cancelled
+- processing → shipped or cancelled
+- shipped → delivered
 
-Amounts are in Toman in this first release. The API calculates the net line prices and total from the original requested quantities, marks the inquiry as answered, and writes through the existing portal repository. It does not create an official invoice or an order.
+Delivered and cancelled orders are terminal in this API. This endpoint does not confirm payments, alter financial balances, or create orders. Customer recipient name and phone are returned only when the client also has customers:read.
 
-## Available permission scopes
+## Smart warehouse
 
-The admin UI can assign scopes for catalog, customers, inquiries, quotes, orders, CRM, warehouse, FORZA and reports. Scopes are deny-by-default. A scope does not itself create a business endpoint: each module's read/write operations must be connected to the existing server service and tested before it is advertised as operational.
+| Method | Endpoint | Scope | Purpose |
+|---|---|---|---|
+| GET | /warehouse/requests | warehouse:read | Read paginated supply/warehouse requests |
+| PATCH | /warehouse/requests/{id}/items | warehouse:write | Submit availability results for request items |
 
-The first release implements client creation, rotation, revocation, short-lived token exchange, client identity, API health verification, inquiry listing and quote response. Remaining business endpoints for catalog, customers, orders, CRM, warehouse, FORZA and reports are the next integration phase.
+Warehouse responses omit customer contact data. The API may submit availability results only while a request is in the warehouse queue and has not been assigned to a named warehouse operator. Requests already assigned to an operator remain controlled by the existing warehouse panel, preventing two operators from editing the same request concurrently.
+
+Each item must include its id, warehouseStatus (available, partial, or unavailable), availableQuantity, and optional warehouseNote. The quantity must be consistent with the requested quantity.
+
+## FORZA
+
+| Method | Endpoint | Scope | Purpose |
+|---|---|---|---|
+| GET | /forza/capabilities | forza:use | List externally available FORZA API capabilities |
+| POST | /forza/catalog-lookup | forza:use | Search the live catalog by product name/code/size |
+
+The current external API exposes catalog lookup for FORZA integrations. Image identification, belt-marking recognition, live voice, and AI consultation are not yet exposed as external v1 endpoints; /forza/capabilities reports them as unavailable rather than implying they work.
+
+## Reports
+
+| Method | Endpoint | Scope | Purpose |
+|---|---|---|---|
+| GET | /reports/summary?period=30 | reports:read | Read actual PostgreSQL sales summary, top products, and daily trend |
+
+Supported periods are 30, 90, 365, and all. Reports use completed/eligible orders from PostgreSQL; they do not return fabricated totals.
 
 ## Security model
 
-- Owner-only client management via the existing admin session.
+- Owner-only client management through the existing admin session.
 - Independent client ID and one-time client secret per external system.
-- Scrypt-hashed client secrets; SHA-256 hashes for opaque short-lived access tokens.
+- Scrypt-hashed client secrets and SHA-256 hashes for opaque bearer tokens.
 - 15-minute bearer token lifetime.
 - Optional exact IPv4/IPv6 allowlist.
-- Revoking or rotating a client revokes all issued tokens.
-- RLS enabled and direct `anon` / `authenticated` table access revoked.
-- Minimal audit events; request bodies, secrets and tokens are never logged.
-- The storefront preview gate remains enabled. Only the dedicated `/api/v1` token exchange and authenticated integration routes are registered before the gate; unknown `/api/v1` routes return 404.
+- Rotating, disabling, or revoking a client revokes all its issued tokens.
+- API scopes are checked server-side on every route.
+- Minimal audit events; request bodies, secrets, and bearer tokens are never logged.
+- Unknown /api/v1 paths fail closed with 404.
+- No raw database queries, SQL console, server filesystem, source-code, .env, or third-party provider-secret access is exposed.
 
-## Database migration
+## Database migration and release
 
-The migration is additive and isolated to `app_private.api_integration_*` tables. Production application must follow the repository's adopted migration plan, verified backup, restore review and explicit owner approval gates.
+The private API client/token/audit tables are an additive migration under app_private.api_integration_*. Production activation must follow the adopted migration plan, verified backup, restore review, passing release checks, and explicit owner approval. Do not deploy the code before confirming that the migration is applied to the intended production database.
