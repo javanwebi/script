@@ -369,7 +369,6 @@ export function registerPrivateIntegrationResourcesApi(app: Express, deps: Depen
     if (name.length < 2) throw deps.apiError(400, 'نام مشتری باید حداقل دو نویسه باشد.');
     if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw deps.apiError(400, 'ایمیل معتبر نیست.');
     const phone = normalizePhone(req.body?.phone, deps);
-    const kind = req.body?.kind === 'high_volume' ? 'high_volume' : 'retail';
     const id = 'crm-' + randomUUID();
     await transaction(async client => {
       await client.query('select pg_advisory_xact_lock(hashtext($1))', [phone.slice(-10)]);
@@ -380,7 +379,7 @@ export function registerPrivateIntegrationResourcesApi(app: Express, deps: Depen
       if (duplicate.rowCount) throw deps.apiError(409, 'این شماره قبلاً ثبت شده است؛ از پرونده موجود استفاده کنید.');
       await client.query(
         'insert into public.crm_customers(id,name,company,phone,email,city,province,approved_b2b,approval_status,notes) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',
-        [id, name, company || null, phone, email || null, city || null, province || null, kind === 'high_volume', kind === 'high_volume' ? 'approved' : 'pending', notes || null]
+        [id, name, company || null, phone, email || null, city || null, province || null, false, 'pending', notes || null]
       );
     });
     return { __status: 201, id: 'crm:' + id, hasLogin: false };
@@ -631,6 +630,7 @@ export function registerPrivateIntegrationResourcesApi(app: Express, deps: Depen
       }
       return { id: itemId, status, available, note };
     });
+    if (new Set(items.map((item: { id: string }) => item.id)).size !== items.length) throw deps.apiError(400, 'شناسه اقلام نباید تکراری باشد.');
     await transaction(async client => {
       const request = (await client.query(
         'select status,warehouse_assigned_to from public.guest_quote_requests where id=$1 for update',
