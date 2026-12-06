@@ -250,7 +250,7 @@ export const ApiIntegrationManager: React.FC = () => {
               </div>
             </div>)}
           </div>
-          <p className="mt-2 text-[10px] text-slate-400">اختصاص مجوز به‌تنهایی endpoint جدید ایجاد نمی‌کند؛ هر عملیات پس از اتصال و تست سرویس مربوطه فعال خواهد شد.</p>
+          <p className="mt-2 rounded-lg bg-blue-50 p-2 text-[10px] leading-6 text-blue-800">برای گردش فعلی استعلام قیمت، مجوز «دریافت استعلام‌ها» از بخش استعلام و «ثبت و اصلاح پیش‌فاکتور» از بخش پیش‌فاکتورها را با هم انتخاب کنید. مجوزهای دیگر تا زمان اتصال endpoint مربوطه صرفاً قابل تعریف هستند.</p>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <span className="text-[10px] text-slate-400">Client Secret به‌صورت هش ذخیره می‌شود و فقط یک‌بار نمایش داده می‌شود.</span>
