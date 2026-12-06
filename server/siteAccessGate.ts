@@ -3,6 +3,7 @@ import { createHmac, randomBytes, scryptSync, timingSafeEqual } from 'node:crypt
 import type { IncomingMessage } from 'node:http';
 import { database, databaseEnabled } from './db/connection';
 import { getPortalIdentity } from '../api/portal';
+import {registerPrivateIntegrationApi} from './db/privateIntegrationApi';
 
 const ACCESS_COOKIE = 'sanat_site_access';
 const ACCESS_COOKIE_TTL_SECONDS = 7 * 24 * 60 * 60;
