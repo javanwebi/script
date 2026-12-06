@@ -198,4 +198,5 @@ export function registerAdminSecurityApi(app:Express){
   }catch(e){return securityFailure(res,e);}
  });
  registerFullDataExport(app);
+ registerAdminApiIntegrationRoutes(app,{securityOwner,securityAudit,securityFailure,securityError});
 }
