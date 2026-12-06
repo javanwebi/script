@@ -12,6 +12,7 @@ import {filterApprovedForzaVisionCatalogItems,filterApprovedForzaVisionProducts}
 import {registerAdminStaffApi} from './server/db/adminStaffApi';
 import {registerGuestQuoteWarehouseApi} from './server/db/guestQuoteWarehouseApi';
 import {registerAdminSecurityApi} from './server/db/adminSecurityApi';
+import {registerPrivateIntegrationApi} from './server/db/privateIntegrationApi';
 import {registerSiteAccessGateRoutes,siteAccessGateMiddleware,isSiteAccessRequestAuthorized} from './server/siteAccessGate';
 import {registerAdminCustomersApi} from './server/db/adminCustomersApi';
 import {registerCustomerIntelligenceApi} from './server/db/customerIntelligenceApi';
@@ -420,6 +421,9 @@ app.use(express.urlencoded({ extended: true, limit: '30mb' }));
 // Public storefront access is password-gated in production; admin login and
 // owner-authorized security APIs remain reachable so the gate can be managed.
 registerSiteAccessGateRoutes(app);
+// Server-to-server API uses its own client credentials and must remain reachable
+// while the public storefront is behind the site-access gate.
+registerPrivateIntegrationApi(app);
 app.use(siteAccessGateMiddleware());
 app.get('/api/admin/catalog-image-audits',async(req,res)=>{
   res.setHeader('Cache-Control','private, no-store');
