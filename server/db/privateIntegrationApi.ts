@@ -1,6 +1,7 @@
 import type { Express, Request, Response } from 'express';
 import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import { database, databaseEnabled, adoptedSchema } from './connection';
+import { readPortal, writePortal } from './repository';
 
 type IntegrationClient = {
   id: string;
@@ -183,6 +184,150 @@ function requireScope(identity: AuthenticatedIntegration, scope: string) {
   if (!identity.scopes.includes(scope)) throw apiError(403, 'این کلید مجوز لازم برای این عملیات را ندارد: ' + scope);
 }
 
+
+type InquiryRow = Record<string, any>;
+
+function safeInquiry(inquiry: InquiryRow, includePhone: boolean) {
+  const result: InquiryRow = {
+    id: String(inquiry.id || ''),
+    inquiryNumber: String(inquiry.inquiryNumber || inquiry.id || ''),
+    customerId: inquiry.customerId ? String(inquiry.customerId) : null,
+    customerName: String(inquiry.customerName || ''),
+    companyName: String(inquiry.companyName || inquiry.company || ''),
+    productCode: String(inquiry.productCode || ''),
+    productName: String(inquiry.productName || ''),
+    requestedQty: Number(inquiry.requestedQty || 0),
+    notes: String(inquiry.notes || ''),
+    status: String(inquiry.status || 'pending'),
+    createdAt: inquiry.createdAt || null,
+    answeredPrice: inquiry.answeredPrice === undefined ? null : Number(inquiry.answeredPrice),
+    priceValidityDate: inquiry.priceValidityDate || null,
+    items: Array.isArray(inquiry.items) ? inquiry.items : [],
+  };
+  if (includePhone) result.phone = String(inquiry.phone || '');
+  return result;
+}
+
+async function listInquiries(req: Request, res: Response, identity: AuthenticatedIntegration) {
+  requireScope(identity, 'inquiries:read');
+  const db = await readPortal();
+  const all = Array.isArray(db.values.atlas_admin_inquiries_v1) ? db.values.atlas_admin_inquiries_v1 as InquiryRow[] : [];
+  const status = typeof req.query.status === 'string' ? req.query.status.trim() : 'pending';
+  const allowedStatuses = ['pending','reviewing','answered','quoted','approved','rejected','expired','converted_to_order','all'];
+  if (!allowedStatuses.includes(status)) throw apiError(400, 'وضعیت استعلام معتبر نیست.');
+  const filtered = status === 'all' ? all : all.filter(item => String(item.status || 'pending') === status);
+  const limit = Math.min(100, Math.max(1, Math.floor(Number(req.query.limit) || 50)));
+  const offset = Math.min(100000, Math.max(0, Math.floor(Number(req.query.offset) || 0)));
+  const includePhone = identity.scopes.includes('customers:read');
+  return res.json({
+    success: true,
+    revision: db.revision,
+    total: filtered.length,
+    limit,
+    offset,
+    inquiries: filtered.slice(offset, offset + limit).map(item => safeInquiry(item, includePhone)),
+  });
+}
+
+async function getInquiry(req: Request, res: Response, identity: AuthenticatedIntegration) {
+  requireScope(identity, 'inquiries:read');
+  const id = String(req.params.id || '').trim();
+  if (!id || id.length > 120) throw apiError(400, 'شناسه استعلام معتبر نیست.');
+  const db = await readPortal();
+  const all = Array.isArray(db.values.atlas_admin_inquiries_v1) ? db.values.atlas_admin_inquiries_v1 as InquiryRow[] : [];
+  const inquiry = all.find(item => String(item.id) === id);
+  if (!inquiry) throw apiError(404, 'استعلام موردنظر پیدا نشد.');
+  return res.json({
+    success: true,
+    revision: db.revision,
+    inquiry: safeInquiry(inquiry, identity.scopes.includes('customers:read')),
+  });
+}
+
+async function answerInquiry(req: Request, res: Response, identity: AuthenticatedIntegration) {
+  requireScope(identity, 'quotes:write');
+  const id = String(req.params.id || '').trim();
+  if (!id || id.length > 120) throw apiError(400, 'شناسه استعلام معتبر نیست.');
+  const expectedRevision = Number(req.body?.expectedRevision);
+  if (!Number.isSafeInteger(expectedRevision) || expectedRevision < 0) throw apiError(400, 'expectedRevision معتبر و الزامی است.');
+  const validityDays = Number(req.body?.validityDays ?? 7);
+  if (!Number.isInteger(validityDays) || validityDays < 1 || validityDays > 90) throw apiError(400, 'اعتبار پیش‌فاکتور باید بین ۱ تا ۹۰ روز باشد.');
+  const note = typeof req.body?.note === 'string' ? req.body.note.trim().slice(0, 1000) : '';
+  const externalReference = typeof req.body?.externalReference === 'string' ? req.body.externalReference.trim().slice(0, 100) : '';
+  if (req.body?.currency !== undefined && req.body.currency !== 'TOMAN') throw apiError(400, 'در این نسخه واحد مبلغ باید TOMAN باشد.');
+
+  const db = await readPortal();
+  if (db.revision !== expectedRevision) throw apiError(409, 'اطلاعات از زمان دریافت تغییر کرده است؛ استعلام را دوباره دریافت کنید.');
+  const all = Array.isArray(db.values.atlas_admin_inquiries_v1) ? db.values.atlas_admin_inquiries_v1 as InquiryRow[] : [];
+  const index = all.findIndex(item => String(item.id) === id);
+  if (index < 0) throw apiError(404, 'استعلام موردنظر پیدا نشد.');
+  const current = all[index];
+  if (!['pending','reviewing'].includes(String(current.status || 'pending'))) {
+    throw apiError(409, 'این استعلام دیگر در وضعیت قابل پاسخ‌گویی نیست.');
+  }
+
+  const sourceItems = Array.isArray(current.items) && current.items.length
+    ? current.items
+    : [{ productCode: current.productCode, productName: current.productName, quantity: current.requestedQty }];
+  const submittedItems = Array.isArray(req.body?.items) ? req.body.items : null;
+  let pricedItems: InquiryRow[];
+  if (submittedItems) {
+    if (submittedItems.length !== sourceItems.length) throw apiError(400, 'برای تمام اقلام استعلام باید قیمت ارسال شود.');
+    pricedItems = sourceItems.map((source: InquiryRow) => {
+      const match = submittedItems.find((item: InquiryRow) => String(item?.productCode || '') === String(source.productCode || ''));
+      if (!match) throw apiError(400, 'قیمت یکی از اقلام استعلام ارسال نشده است.');
+      const unitPrice = Number(match.unitPrice);
+      const discountPercent = Number(match.discountPercent ?? 0);
+      if (!Number.isFinite(unitPrice) || unitPrice <= 0 || unitPrice > 1000000000000 ||
+          !Number.isFinite(discountPercent) || discountPercent < 0 || discountPercent > 100) {
+        throw apiError(400, 'قیمت یا درصد تخفیف یکی از اقلام معتبر نیست.');
+      }
+      const suggestedPrice = Math.round(unitPrice * (1 - discountPercent / 100));
+      const quantity = Number(source.quantity || 1);
+      if (!Number.isSafeInteger(quantity) || quantity < 1 || !Number.isSafeInteger(suggestedPrice) || suggestedPrice < 0) {
+        throw apiError(400, 'تعداد یا مبلغ یکی از اقلام معتبر نیست.');
+      }
+      return { ...source, unitPriceToman: Math.round(unitPrice), discountPercent, suggestedPrice };
+    });
+  } else {
+    if (sourceItems.length !== 1) throw apiError(400, 'برای استعلام چندقلمی باید آرایه items ارسال شود.');
+    const unitPrice = Number(req.body?.unitPrice ?? req.body?.price);
+    const discountPercent = Number(req.body?.discountPercent ?? 0);
+    if (!Number.isFinite(unitPrice) || unitPrice <= 0 || unitPrice > 1000000000000 ||
+        !Number.isFinite(discountPercent) || discountPercent < 0 || discountPercent > 100) {
+      throw apiError(400, 'قیمت یا درصد تخفیف معتبر نیست.');
+    }
+    const suggestedPrice = Math.round(unitPrice * (1 - discountPercent / 100));
+    pricedItems = [{ ...sourceItems[0], unitPriceToman: Math.round(unitPrice), discountPercent, suggestedPrice }];
+  }
+
+  const total = pricedItems.reduce((sum, item) => sum + Number(item.suggestedPrice) * Number(item.quantity || 1), 0);
+  if (!Number.isSafeInteger(total) || total <= 0) throw apiError(400, 'مبلغ نهایی پیش‌فاکتور معتبر نیست.');
+  const answeredAt = new Date();
+  const updated: InquiryRow = {
+    ...current,
+    status: 'answered',
+    answeredPrice: total,
+    priceValidityDate: new Date(answeredAt.getTime() + validityDays * 86400000).toISOString(),
+    validityHours: validityDays * 24,
+    currency: 'TOMAN',
+    items: pricedItems,
+    adminReply: note || current.adminReply || null,
+    quoteExternalReference: externalReference || null,
+    answeredAt: answeredAt.toISOString(),
+  };
+  all[index] = updated;
+  db.values.atlas_admin_inquiries_v1 = all;
+  await writePortal(db, db.revision, false, ['atlas_admin_inquiries_v1']);
+  await writeEvent(identity.id, 'inquiry_quoted', req.method, req.path, 200, requestIp(req));
+  return res.json({
+    success: true,
+    inquiry: safeInquiry(updated, identity.scopes.includes('customers:read')),
+    quote: { currency: 'TOMAN', totalAmount: total, validUntil: updated.priceValidityDate, externalReference: externalReference || null },
+    revision: db.revision,
+  });
+}
+
 export function registerPrivateIntegrationApi(app: Express) {
   app.post('/api/v1/auth/token', (req, res) => { void exchangeCredentials(req, res); });
 
@@ -212,6 +357,46 @@ export function registerPrivateIntegrationApi(app: Express) {
     } catch (error) {
       const status = Number((error as { status?: number })?.status || 503);
       await writeEvent(null, 'request_failed', req.method, req.path, status, requestIp(req));
+      return responseError(res, error);
+    }
+  });
+
+
+  app.get('/api/v1/inquiries', async (req, res) => {
+    res.setHeader('Cache-Control', 'private,no-store');
+    try {
+      const identity = await authenticateIntegration(req);
+      const result = await listInquiries(req, res, identity);
+      await writeEvent(identity.id, 'inquiries_read', req.method, req.path, 200, requestIp(req));
+      return result;
+    } catch (error) {
+      const status = Number((error as { status?: number })?.status || 503);
+      await writeEvent(null, 'inquiries_read_failed', req.method, req.path, status, requestIp(req));
+      return responseError(res, error);
+    }
+  });
+
+  app.get('/api/v1/inquiries/:id', async (req, res) => {
+    res.setHeader('Cache-Control', 'private,no-store');
+    try {
+      const identity = await authenticateIntegration(req);
+      const result = await getInquiry(req, res, identity);
+      await writeEvent(identity.id, 'inquiry_read', req.method, req.path, 200, requestIp(req));
+      return result;
+    } catch (error) {
+      const status = Number((error as { status?: number })?.status || 503);
+      return responseError(res, error);
+    }
+  });
+
+  app.post('/api/v1/inquiries/:id/response', async (req, res) => {
+    res.setHeader('Cache-Control', 'private,no-store');
+    try {
+      const identity = await authenticateIntegration(req);
+      return await answerInquiry(req, res, identity);
+    } catch (error) {
+      const status = Number((error as { status?: number })?.status || 503);
+      await writeEvent(null, 'inquiry_response_failed', req.method, req.path, status, requestIp(req));
       return responseError(res, error);
     }
   });
