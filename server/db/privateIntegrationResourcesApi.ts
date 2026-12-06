@@ -4,6 +4,7 @@ import { database, transaction } from './connection';
 import { readPortal, writePortal, readProducts } from './repository';
 import { adoptedOrders } from './adoptedCheckout';
 import { invalidateAdminCatalogCache } from './adminCatalogCache';
+import { invalidatePublicCatalogCache } from './runtimeApi';
 
 type IntegrationIdentity = {
   id: string;
@@ -336,6 +337,7 @@ export function registerPrivateIntegrationResourcesApi(app: Express, deps: Depen
     );
     if (!result.rowCount) throw deps.apiError(404, 'SKU فعال موردنظر پیدا نشد.');
     invalidateAdminCatalogCache();
+    invalidatePublicCatalogCache();
     return { code, technicalSpecs: specs };
   });
 
@@ -465,9 +467,13 @@ export function registerPrivateIntegrationResourcesApi(app: Express, deps: Depen
   addRoute(app, 'get', '/api/v1/orders', 'orders:read', 'orders_read', deps, async (req, identity) => {
     const { limit, offset } = pageArgs(req);
     const status = clean(req.query.status, 40);
-    const all = await adoptedOrders(database());
+    const [all, version] = await Promise.all([
+      adoptedOrders(database()),
+      database().query('select revision from app_private.portal_version where singleton=true'),
+    ]);
     const filtered = status ? all.filter((item: Record<string, any>) => String(item.status || '') === status) : all;
     return {
+      revision: Number(version.rows[0]?.revision || 0),
       total: filtered.length,
       limit,
       offset,
@@ -477,13 +483,16 @@ export function registerPrivateIntegrationResourcesApi(app: Express, deps: Depen
 
   addRoute(app, 'get', '/api/v1/orders/:id', 'orders:read', 'order_read', deps, async (req, identity) => {
     const id = clean(req.params.id, 120);
-    const all = await adoptedOrders(database());
+    const [all, version] = await Promise.all([
+      adoptedOrders(database()),
+      database().query('select revision from app_private.portal_version where singleton=true'),
+    ]);
     const order = all.find((item: Record<string, any>) => String(item.id) === id || String(item.orderNumber) === id);
     if (!order) throw deps.apiError(404, 'سفارش پیدا نشد.');
-    return { order: safeOrder(order, identity.scopes.includes('customers:read')) };
+    return { revision: Number(version.rows[0]?.revision || 0), order: safeOrder(order, identity.scopes.includes('customers:read')) };
   });
 
-  addRoute(app, 'patch', '/api/v1/orders/:id/status', 'orders:write', 'order_status_write', deps, async req => {
+  addRoute(app, 'patch', '/api/v1/orders/:id/status', 'orders:write', 'order_status_write', deps, async (req, identity) => {
     const id = clean(req.params.id, 120);
     const status = clean(req.body?.status, 40);
     const expectedRevision = Number(req.body?.expectedRevision);
@@ -538,7 +547,7 @@ export function registerPrivateIntegrationResourcesApi(app: Express, deps: Depen
     });
     const updated = await adoptedOrders(database());
     const order = updated.find((item: Record<string, any>) => String(item.id) === id || String(item.orderNumber) === id);
-    return { order: order ? safeOrder(order, false) : { id, status }, revision: nextRevision };
+    return { order: order ? safeOrder(order, identity.scopes.includes('customers:read')) : { id, status }, revision: nextRevision };
   });
 
   addRoute(app, 'get', '/api/v1/crm/customers/:key/followups', 'crm:read', 'crm_followups_read', deps, async req => {
@@ -708,5 +717,5 @@ export function registerPrivateIntegrationResourcesApi(app: Express, deps: Depen
     }
     const ranked = [...exact, ...familyMatches, ...textMatches].slice(0, limit);
     return { query, total: exact.length + familyMatches.length + textMatches.length, matches: ranked };
-  });;
+  });
 }
