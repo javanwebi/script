@@ -3,7 +3,7 @@ import {
   Activity, AlertTriangle, CheckCircle2, Copy, KeyRound, Plus, RefreshCw,
   RotateCcw, ShieldCheck, Trash2, X
 } from 'lucide-react';
-import { API_INTEGRATION_SCOPE_GROUPS, apiIntegrationScopeLabel } from '../../services/apiIntegrationScopes';
+import { API_INTEGRATION_MASTER_SCOPES, API_INTEGRATION_SCOPE_GROUPS, apiIntegrationScopeLabel } from '../../services/apiIntegrationScopes';
 import { faDate, field, panel, primary, secondary, SectionTitle, securityApi } from './SecurityCenterShared';
 
 type ApiClient = {
@@ -236,7 +236,10 @@ export const ApiIntegrationManager: React.FC = () => {
         <div>
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
             <div><h5 className="text-xs font-black text-slate-700">مجوزهای این اتصال</h5><p className="mt-1 text-[10px] text-slate-400">فقط دسترسی‌های موردنیاز همان نرم‌افزار را انتخاب کنید.</p></div>
-            <button type="button" onClick={() => setScopes(API_INTEGRATION_SCOPE_GROUPS.flatMap(group => group.scopes.map(scope => scope.value)))} className="text-[11px] font-bold text-[#C45B18] hover:underline">انتخاب همه مجوزها</button>
+            <div className="flex flex-wrap items-center gap-3">
+              <button type="button" onClick={() => setScopes(API_INTEGRATION_SCOPE_GROUPS.flatMap(group => group.scopes.map(scope => scope.value)))} className="text-[11px] font-bold text-[#7B838F] hover:underline">انتخاب همه مجوزهای تعریف‌شده</button>
+              <button type="button" onClick={() => {setScopes([...API_INTEGRATION_MASTER_SCOPES]);if(!name.trim())setName('اتصال جامع صنعت پیش');setNotice('تمام مجوزهای عملیاتی API انتخاب شد.');setError('');}} className="rounded-lg bg-[#FFF0E5] px-3 py-2 text-[11px] font-black text-[#B34D10] hover:bg-[#FFE5D3]">انتخاب دسترسی جامع · Master API</button>
+            </div>
           </div>
           <div className="grid gap-3 md:grid-cols-2">
             {API_INTEGRATION_SCOPE_GROUPS.map(group => <div key={group.id} className="rounded-xl border border-[#E7E9ED] bg-white p-3">
@@ -250,7 +253,7 @@ export const ApiIntegrationManager: React.FC = () => {
               </div>
             </div>)}
           </div>
-          <p className="mt-2 rounded-lg bg-blue-50 p-2 text-[10px] leading-6 text-blue-800">برای گردش فعلی استعلام قیمت، مجوز «دریافت استعلام‌ها» از بخش استعلام و «ثبت و اصلاح پیش‌فاکتور» از بخش پیش‌فاکتورها را با هم انتخاب کنید. مجوزهای دیگر تا زمان اتصال endpoint مربوطه صرفاً قابل تعریف هستند.</p>
+          <p className="mt-2 rounded-lg bg-blue-50 p-2 text-[10px] leading-6 text-blue-800">دسترسی جامع، عملیات REST فعال کاتالوگ، مشتریان، استعلام، پیش‌فاکتور، سفارش، CRM، انبار، گزارش و جست‌وجوی کاتالوگ FORZA را پوشش می‌دهد. دسترسی مستقیم به دیتابیس، سورس کد، فایل‌های محرمانه و کلید سرویس‌های هوش مصنوعی ارائه نمی‌شود. به‌روزرسانی کاتالوگ در این نسخه فقط مشخصات فنی SKU را تغییر می‌دهد.</p>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <span className="text-[10px] text-slate-400">Client Secret به‌صورت هش ذخیره می‌شود و فقط یک‌بار نمایش داده می‌شود.</span>
