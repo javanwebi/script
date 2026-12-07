@@ -228,6 +228,8 @@ function safeOrder(row: Record<string, any>, includeContact: boolean) {
     paymentTerms: String(row.paymentTerms || ''),
     allowedPaymentMethods: Array.isArray(row.allowedPaymentMethods) ? row.allowedPaymentMethods : [],
     paymentAttemptId: row.paymentAttemptId || null,
+    customerReceiptNumber: row.customerReceiptNumber || null,
+    customerBankName: row.customerBankName || null,
     creditDecision: row.creditDecision || null,
     creditDecisionAt: row.creditDecisionAt || null,
     status: String(row.status || ''),
@@ -605,7 +607,8 @@ export function registerPrivateIntegrationResourcesApi(app: Express, deps: Depen
         source: 'crm-manual-transfer-review',
         crmClientId: identity.clientId,
         receiptNumber,
-        bankName,
+        customerReceiptNumber: String(order.metadata?.customerReceiptNumber || ''),
+        bankName: bankName || String(order.metadata?.customerBankName || ''),
         note,
         verifiedAt: new Date().toISOString(),
       };
