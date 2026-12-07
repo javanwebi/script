@@ -816,8 +816,8 @@ export function registerPrivateIntegrationResourcesApi(app: Express, deps: Depen
     return { order: order ? safeOrder(order, identity.scopes.includes('customers:read')) : { id, invoiceNumber, invoiceDocumentUrl: documentUrl, invoiceStamped }, revision };
   });
 
-  addRoute(app, 'get', '/api/v1/crm/customers/:key/360', 'crm:read', 'crm_customer_360_read', deps, async req => {
-    deps.requireScope({ id: '', clientId: '', name: '', scopes: [], expiresAt: '' } as IntegrationIdentity, 'crm:read');
+  addRoute(app, 'get', '/api/v1/crm/customers/:key/360', 'crm:read', 'crm_customer_360_read', deps, async (req, identity) => {
+    deps.requireScope(identity, 'customers:read');
     const key = validCustomerKey(req.params.key, deps);
     const customerResult = await database().query(
       'select b.* from (' + customerBaseSql + ') b where b.id=$1 limit 1',
@@ -959,7 +959,7 @@ export function registerPrivateIntegrationResourcesApi(app: Express, deps: Depen
     return { followup: result.rows[0] };
   });
 
-  addRoute(app, 'get', '/api/v1/support/tickets', 'support:read', 'support_tickets_read', deps, async req => {
+  addRoute(app, 'get', '/api/v1/support/tickets', 'support:read', 'support_tickets_read', deps, async (req, identity) => {
     const { limit, offset } = pageArgs(req);
     const status = clean(req.query.status, 40);
     const allowed = ['', 'new', 'open', 'pending', 'answered', 'in_progress', 'closed', 'resolved'];
@@ -970,11 +970,11 @@ export function registerPrivateIntegrationResourcesApi(app: Express, deps: Depen
       database().query('select id,user_id,customer_name,phone,subject,status,messages,created_at,updated_at from public.support_tickets ' + where + ' order by updated_at desc limit $1 offset $2', values),
       database().query('select count(*)::int as total from public.support_tickets ' + (status ? 'where status=$1' : ''), status ? [status] : []),
     ]);
-    const includeContact = String(req.headers.authorization || '').length > 0;
+    const includeContact = identity.scopes.includes('customers:read');
     return { total: Number(count.rows[0]?.total || 0), limit, offset, tickets: rows.rows.map((row: Record<string, any>) => safeTicket(row, includeContact)) };
   });
 
-  addRoute(app, 'get', '/api/v1/support/tickets/:id', 'support:read', 'support_ticket_read', deps, async req => {
+  addRoute(app, 'get', '/api/v1/support/tickets/:id', 'support:read', 'support_ticket_read', deps, async (req, identity) => {
     const id = clean(req.params.id, 120);
     if (!id) throw deps.apiError(400, 'شناسه تیکت معتبر نیست.');
     const row = (await database().query(
@@ -982,7 +982,7 @@ export function registerPrivateIntegrationResourcesApi(app: Express, deps: Depen
       [id]
     )).rows[0];
     if (!row) throw deps.apiError(404, 'تیکت پیدا نشد.');
-    return { ticket: safeTicket(row, true) };
+    return { ticket: safeTicket(row, identity.scopes.includes('customers:read')) };
   });
 
   addRoute(app, 'post', '/api/v1/support/tickets/:id/reply', 'support:write', 'support_ticket_reply', deps, async (req, identity) => {
