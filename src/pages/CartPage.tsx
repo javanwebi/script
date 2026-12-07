@@ -81,13 +81,19 @@ export const CartPage: React.FC = () => {
 
   const handleCartQuoteRequest = async () => {
     if (!quoteOnlyCartItems.length || quoteBusy) return;
+    if (!currentUser) {
+      openAuthModal("/cart");
+      setQuoteFeedback("برای ثبت درخواست پیش‌فاکتور اقلام، ابتدا وارد حساب کاربری شوید.");
+      setQuoteFeedbackError(true);
+      return;
+    }
     setQuoteBusy(true);
     setQuoteFeedback("");
     setQuoteFeedbackError(false);
     try {
       const result = await submitInquiryItems(quoteOnlyCartItems);
       quoteOnlyCartItems.forEach(item => removeFromCart(item.product.code));
-      setQuoteFeedback(`درخواست پیش‌فاکتور اقلام استعلامی ثبت شد. شماره پیگیری: RFQ-${result.requestNumber}.`);
+      setQuoteFeedback(`درخواست پیش‌فاکتور شما ثبت شد. شماره پیگیری: ${result.requestNumber}. وضعیت در سفارش‌های من قابل پیگیری است.`);
     } catch (error) {
       setQuoteFeedbackError(true);
       setQuoteFeedback(error instanceof Error ? error.message : "ثبت درخواست پیش‌فاکتور انجام نشد.");
@@ -727,7 +733,7 @@ export const CartPage: React.FC = () => {
                   {toPersianDigits(quoteOnlyCartItems.length)} قلم کالا نیازمند استعلام قیمت است
                 </div>
                 <p className="text-[11px] leading-6 text-amber-800">
-                  این اقلام پس از بررسی مشخصات و موجودی توسط کارشناسان، قیمت‌گذاری می‌شوند. می‌توانید درخواست پیش‌فاکتور همه آن‌ها را یکجا و بدون ثبت‌نام ارسال کنید.
+                  این اقلام پس از بررسی مشخصات و موجودی توسط کارشناسان، قیمت‌گذاری می‌شوند. پس از ورود به حساب کاربری، می‌توانید درخواست پیش‌فاکتور همه آن‌ها را یکجا ارسال و در سفارش‌های من پیگیری کنید.
                 </p>
                 <button
                   type="button"
