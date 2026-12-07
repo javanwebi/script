@@ -190,7 +190,7 @@ Use `decision: "rejected"` to release the credit hold and cancel the order. An a
 | GET | /support/tickets/{id} | support:read | Read one ticket |
 | POST | /support/tickets/{id}/reply | support:write | Append a CRM support reply |
 
-Ticket reads omit internal messages. Customer name and phone are returned only when the integration also has `customers:read`. Replies are appended transactionally; optionally send `expectedUpdatedAt` from the last read to reject stale replies with HTTP 409.
+Ticket reads omit internal messages. Customer name and phone are returned only when the integration also has `customers:read`. Replies are appended transactionally; optionally send `expectedUpdatedAt` from the last read to reject stale replies with HTTP 409. Send a stable `requestKey` to make retried replies idempotent.
 
 ## Smart warehouse
 
