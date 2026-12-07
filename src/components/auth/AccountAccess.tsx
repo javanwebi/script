@@ -300,7 +300,7 @@ export function AccountAccess({
     <div className={`account-access ${pageVisual ? "account-access--page" : "account-access--modal"}`}>
       <aside className="account-access-story">
         <img
-          src={pageVisual ? (A.authIndustrialComposite || A.authIndustrialHero) : (mode === "register" ? (A.bannerAuthRegister || A.authIndustrialHero) : (A.bannerAuthLogin || A.authIndustrialHero))}
+          src={pageVisual ? A.authIndustrialHero : (mode === "register" ? (A.bannerAuthRegister || A.authIndustrialHero) : (A.bannerAuthLogin || A.authIndustrialHero))}
           alt=""
           decoding="async"
           loading={pageVisual ? "eager" : "lazy"}
@@ -335,6 +335,11 @@ export function AccountAccess({
             آشنایی با صنعت پیش <ArrowLeft size={17} />
           </Link>
         </div>
+        {pageVisual && (
+          <div className="account-story-product-art" aria-hidden="true">
+            <img src={A.authHsForzaProducts} alt="" loading="eager" decoding="async" />
+          </div>
+        )}
       </aside>
       <section className="account-access-form">
         {pageVisual && (
@@ -571,7 +576,7 @@ export function AccountAccess({
         </div>
         {pageVisual && (
           <div className="account-mobile-product-art" aria-hidden="true">
-            <img src={A.authIndustrialComposite} alt="" loading="lazy" decoding="async" />
+            <img src={A.authHsForzaProducts} alt="" loading="lazy" decoding="async" />
           </div>
         )}
       </section>
