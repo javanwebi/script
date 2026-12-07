@@ -60,6 +60,8 @@ const formatPrice = (amount: number | undefined) =>
   new Intl.NumberFormat("fa-IR").format(amount ?? 0);
 
 interface HighVolumeOrderItem {
+  requestedDeliveryDate?: string;
+  deliveryNotes?: string;
   id: string;
   orderNumber: string;
   date: string;
@@ -292,6 +294,8 @@ export const AccountPage: React.FC = () => {
             : "در حال پردازش",
       trackingCode: o.trackingCode || "",
       carrier: o.shippingMethod || "",
+      requestedDeliveryDate: o.requestedDeliveryDate,
+      deliveryNotes: o.deliveryNotes,
       itemsCount: o.items.length,
       paymentStatus: o.paymentStatus || "pending_review",
       paymentMethod: o.paymentMethod || "",
@@ -695,7 +699,7 @@ export const AccountPage: React.FC = () => {
                         >
                           {ord.orderNumber}
                         </td>
-                        <td className="py-3 px-4">{ord.date}</td>
+                        <td className="py-3 px-4">{ord.date}{ord.requestedDeliveryDate && <small className="block">تحویل درخواستی: {new Date(ord.requestedDeliveryDate + "T12:00:00Z").toLocaleDateString("fa-IR", {timeZone:"Asia/Tehran"})}</small>}{ord.deliveryNotes && <small className="block break-words">{ord.deliveryNotes}</small>}</td>
                         <td className="py-3 px-4 font-mono">
                           {toPersianDigits(ord.itemsCount)}
                           {portalLabel("قلم کالا")}
