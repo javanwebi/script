@@ -54,7 +54,7 @@ test('customer-specific prices and cart permissions are enforced in the unified 
   assert.ok(page.includes('getCurrentCustomerSkuPrice'));
   assert.ok(page.includes('data-testid="belt-request-quote"'));
   assert.ok(page.includes("ثبت درخواست پیش‌فاکتور"));
-  assert.ok(page.includes('void handleQuoteRequest();'));
+  assert.ok(page.includes('onClick={() => void handleQuoteRequest()}'));
   assert.ok(page.includes('window.location.pathname.startsWith("/account") ? "/account?tab=orders_pricelist" : "/consumer-dashboard?tab=orders"'));
   assert.doesNotMatch(page, /handleAddToCart/);
   assert.ok(page.includes('if (!currentUser) {'));
