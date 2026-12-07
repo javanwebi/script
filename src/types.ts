@@ -264,6 +264,10 @@ export interface Order {
   paymentStatus?: 'paid' | 'pending_review' | 'awaiting_payment';
   receiptImage?: string;
   finalAmount: number;
+  taxAmount?: number;
+  quoteId?: string | null;
+  quoteNumber?: string | null;
+  paymentTerms?: string;
   status: OrderStatus;
   createdAt: string;
   trackingCode?: string;
