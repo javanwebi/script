@@ -94,14 +94,6 @@ export const NonBeltFamilyGrid: React.FC<NonBeltFamilyGridProps> = ({
     [filteredItems, visibleCount],
   );
 
-  const cartQtyByCode = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const entry of cart) {
-      map.set(entry.product.code, entry.quantity);
-    }
-    return map;
-  }, [cart]);
-
   const openSkuQuoteRequest = (item: NonBeltGridItem) => {
     navigate(productPathPrefix + encodeURIComponent(item.variant.code));
   };
@@ -336,8 +328,6 @@ export const NonBeltFamilyGrid: React.FC<NonBeltFamilyGridProps> = ({
                 const { variant, uniqueImageUrl, displayTitle, specSummary, unitPrice } = item;
                 const imgBroken = Boolean(failedImages[variant.code]);
                 const showPhoto = Boolean(uniqueImageUrl && !imgBroken);
-                const inCartQty = cartQtyByCode.get(variant.code) || 0;
-                const isJustAdded = recentlyAddedCode === variant.code;
                 const isHighlighted =
                   Boolean(initialHighlightCode) &&
                   variant.code.toLowerCase() === initialHighlightCode.toLowerCase();
