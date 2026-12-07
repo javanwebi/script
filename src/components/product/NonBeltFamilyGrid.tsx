@@ -101,8 +101,8 @@ export const NonBeltFamilyGrid: React.FC<NonBeltFamilyGridProps> = ({
   );
 
   const ordersPath = location.pathname.startsWith('/account/')
-    ? '/account?tab=orders_pricelist'
-    : '/consumer-dashboard?tab=orders';
+    ? '/account?tab=orders_pricelist&filter=quote_pending'
+    : '/consumer-dashboard?tab=orders&filter=quote_pending';
   const quantityFor = (code: string) => Math.max(1, Math.floor(Number(quantities[code] || 1)));
   const setSkuQuantity = (code: string, value: number) => {
     setQuantities((previous) => ({ ...previous, [code]: Math.max(1, Math.min(100000, Math.floor(value || 1))) }));
