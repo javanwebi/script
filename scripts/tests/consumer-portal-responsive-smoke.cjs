@@ -82,7 +82,7 @@ const customer = {
         assert.ok(await bottomNav.isVisible(), "mobile navigation should be visible");
         assert.ok(!(await sidebar.isVisible()), "desktop sidebar should be hidden on mobile");
         await bottomNav.locator("button").nth(1).click();
-        await page.getByRole("heading", { name: "سفارش‌های من" }).waitFor();
+        await page.locator("h1").filter({ hasText: "سفارش‌های من" }).waitFor();
         const orderSummary = await page.locator(".consumer-summary-duo > div").evaluateAll(cards =>
           cards.map(card => {
             const b = card.getBoundingClientRect();
