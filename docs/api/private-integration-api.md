@@ -80,6 +80,10 @@ Customer phone and email are returned only to clients that have customers:read. 
 
 POST /customers accepts name, phone, and optional company, email, city, province, and notes. New contacts always remain pending CRM contacts; the API cannot approve a high-volume account or create a login. Duplicate mobile numbers are rejected.
 
+## Storefront customer request creation
+
+Customers create price inquiries through their authenticated storefront session using `POST /api/portal` with `action: "inquiry"`. The backend owns customer identity, stores 1–30 SKU lines in the existing `atlas_admin_inquiries_v1` projection, and accepts a UUID `requestKey` for idempotent retries. The private API below is the CRM's server-to-server read/write interface for these requests. See [the complete CRM quote workflow](./crm-quote-workflow.md) for the polling, upsert, and manual-pricing contract.
+
 ## Price inquiries and quotes
 
 | Method | Endpoint | Scope | Purpose |
