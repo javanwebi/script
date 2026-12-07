@@ -88,7 +88,7 @@ Customers create price inquiries through their authenticated storefront session 
 
 | Method | Endpoint | Scope | Purpose |
 |---|---|---|---|
-| GET | /inquiries?status=pending&limit=50&offset=0 | inquiries:read | List price inquiries |
+| GET | /inquiries?status={pending\|reviewing\|answered\|quoted\|approved\|rejected\|expired\|converted_to_order\|all}&limit=50&offset=0 | inquiries:read | List inquiries by lifecycle status; omitted status defaults to pending |
 | GET | /inquiries/{id} | inquiries:read | Read one inquiry |
 | PATCH | /inquiries/{id}/status | inquiries:write | Move a pending/reviewing inquiry to reviewing, rejected, or expired |
 | GET | /quotes | quotes:read | List answered/approved quotes |
@@ -97,7 +97,7 @@ Customers create price inquiries through their authenticated storefront session 
 
 For the two-way inquiry workflow, assign inquiries:read and quotes:write. Phone numbers are included only when the client also has customers:read.
 
-Writes to inquiry status and quote responses require the latest revision returned by the relevant GET request as expectedRevision. A stale revision returns HTTP 409; reload the record before retrying.
+Writes to inquiry status and quote responses require the latest revision returned by the relevant GET request as expectedRevision. A stale revision returns HTTP 409; reload the record before retrying. The customer decision action updates the same inquiry; CRM reads customer acceptance/rejection by polling `status=approved`, `status=rejected`, and `status=converted_to_order` (or `status=all`).
 
 Amounts in the current quote-response workflow are in Toman. The API calculates line totals from the original requested quantities and stores the response in the existing inquiry record. It does not create an official invoice or an order.
 
