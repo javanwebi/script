@@ -1,17 +1,15 @@
 import React, { useMemo, useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
-  Check,
   ChevronLeft,
   Cog,
   RotateCcw,
   Search,
-  ShoppingCart,
+  FileText,
   X,
   ZoomIn,
 } from 'lucide-react';
 import type { Product } from '../../types';
-import { useCart } from '../../context/CartContext';
 import { useCatalogPanelMode } from '../../hooks/useCatalogPanelMode';
 import { Modal } from '../ui/Modal';
 import { formatPrice, toPersianDigits } from '../../utils/formatters';
@@ -32,7 +30,6 @@ interface NonBeltFamilyGridProps {
   /** Render only the addressed SKU when the URL itself is a SKU code. */
   singleSkuMode?: boolean;
   showPrices?: boolean;
-  canAddToCart?: boolean;
 }
 
 const PAGE_STEP = 24;
@@ -44,9 +41,8 @@ export const NonBeltFamilyGrid: React.FC<NonBeltFamilyGridProps> = ({
   initialHighlightCode = '',
   singleSkuMode = false,
   showPrices,
-  canAddToCart = true,
 }) => {
-  const { addToCart, cart } = useCart();
+  const navigate = useNavigate();
   const [panelMode] = useCatalogPanelMode();
   const canShowPrices = showPrices ?? panelMode;
   const location = useLocation();
@@ -57,7 +53,6 @@ export const NonBeltFamilyGrid: React.FC<NonBeltFamilyGridProps> = ({
       : '/product/';
   const [searchQuery, setSearchQuery] = useState('');
   const [visibleCount, setVisibleCount] = useState(PAGE_STEP);
-  const [recentlyAddedCode, setRecentlyAddedCode] = useState<string | null>(null);
   const [previewItem, setPreviewItem] = useState<NonBeltGridItem | null>(null);
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
 
@@ -107,34 +102,8 @@ export const NonBeltFamilyGrid: React.FC<NonBeltFamilyGridProps> = ({
     return map;
   }, [cart]);
 
-  const handleAddSkuToCart = (item: NonBeltGridItem) => {
-    const { variant, displayTitle, uniqueImageUrl, unitPrice } = item;
-    const cartProduct: Product = {
-      ...product,
-      code: variant.code,
-      name: displayTitle,
-      brand: variant.brand || product.brand,
-      unit: variant.unit || product.unit || 'عدد',
-      prices: {
-        base: unitPrice,
-        retail: unitPrice,
-        wholesale: variant.prices?.wholesale ?? unitPrice,
-        dealer: variant.prices?.dealer ?? unitPrice,
-      },
-      accountingCode: variant.accountingCode || (variant.code.startsWith('OWNER-') ? undefined : variant.code),
-      vitrinCode: variant.vitrinCode,
-      vitrinCodeAliases: variant.vitrinCodeAliases || [],
-      variantSize: variant.size,
-      technicalSpecs: variant.technicalSpecs || [],
-      // A family reference is allowed when no exact SKU photo exists; the SKU code and size remain independent.
-      images: uniqueImageUrl ? [uniqueImageUrl] : [],
-      image: uniqueImageUrl || undefined,
-    };
-    addToCart(cartProduct, 1);
-    setRecentlyAddedCode(variant.code);
-    window.setTimeout(() => {
-      setRecentlyAddedCode((curr) => (curr === variant.code ? null : curr));
-    }, 1700);
+  const openSkuQuoteRequest = (item: NonBeltGridItem) => {
+    navigate(productPathPrefix + encodeURIComponent(item.variant.code));
   };
 
   if (singleSkuMode && selectedSkuItem) {
@@ -224,14 +193,14 @@ export const NonBeltFamilyGrid: React.FC<NonBeltFamilyGridProps> = ({
                   </p>
                 )}
 
-                {canAddToCart && selectedSkuItem.unitPrice > 0 && !selectedSkuItem.variant.inquiryOnly && <button
+                <button
                   type="button"
-                  onClick={() => handleAddSkuToCart(selectedSkuItem)}
+                  onClick={() => openSkuQuoteRequest(selectedSkuItem)}
                   className="mt-auto inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#E06518] px-5 text-sm font-bold text-white hover:bg-[#c85612]"
                 >
-                  <ShoppingCart className="h-4 w-4" />
-                  افزودن همین SKU به سبد خرید
-                </button>}
+                  <FileText className="h-4 w-4" />
+                  ثبت درخواست پیش‌فاکتور
+                </button>
               </div>
             </div>
           </section>
@@ -450,11 +419,7 @@ export const NonBeltFamilyGrid: React.FC<NonBeltFamilyGridProps> = ({
                               </strong>
                             </span>
                           )}
-                          {inCartQty > 0 && (
-                            <span className="tabular-nums text-[11px] font-semibold text-emerald-700 shrink-0">
-                              در سبد: {toPersianDigits(inCartQty)}
-                            </span>
-                          )}
+
                         </div>
 
                         {specSummary && (
@@ -480,27 +445,13 @@ export const NonBeltFamilyGrid: React.FC<NonBeltFamilyGridProps> = ({
                           <span>مشاهده محصول مستقل و مشخصات SKU</span>
                           <ChevronLeft className="w-3.5 h-3.5" />
                         </Link>
-{canAddToCart && item.unitPrice > 0 && !item.variant.inquiryOnly && <button
-                          type="button"
-                          onClick={() => handleAddSkuToCart(item)}
-                          className={`w-full h-10 rounded-xl px-4 text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
-                            isJustAdded
-                              ? 'bg-emerald-600 text-white hover:bg-emerald-700'
-                              : 'bg-[#E06518] text-white hover:bg-[#c85612]'
-                          }`}
+<Link
+                          to={productPathPrefix + encodeURIComponent(variant.code)}
+                          className="w-full h-10 rounded-xl bg-[#E06518] px-4 text-xs font-bold text-white flex items-center justify-center gap-2 transition-colors hover:bg-[#c85612]"
                         >
-                          {isJustAdded ? (
-                            <>
-                              <Check className="w-4 h-4 shrink-0" />
-                              <span>به سبد خرید اضافه شد</span>
-                            </>
-                          ) : (
-                            <>
-                              <ShoppingCart className="w-4 h-4 shrink-0" />
-                              <span>افزودن به سبد خرید</span>
-                            </>
-                          )}
-                        </button>}
+                          <FileText className="w-4 h-4 shrink-0" />
+                          <span>ثبت درخواست پیش‌فاکتور</span>
+                        </Link>
                       </div>
                     </div>
                   </article>
@@ -589,14 +540,11 @@ export const NonBeltFamilyGrid: React.FC<NonBeltFamilyGridProps> = ({
 
             <button
               type="button"
-              onClick={() => {
-                handleAddSkuToCart(previewItem);
-                setPreviewItem(null);
-              }}
+              onClick={() => openSkuQuoteRequest(previewItem)}
               className="w-full h-11 rounded-xl bg-[#E06518] hover:bg-[#c85612] text-white text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer"
             >
-              <ShoppingCart className="w-4 h-4" />
-              <span>افزودن به سبد خرید</span>
+              <FileText className="w-4 h-4" />
+              <span>ثبت درخواست پیش‌فاکتور</span>
             </button>
           </div>
         </Modal>
