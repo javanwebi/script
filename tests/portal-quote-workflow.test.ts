@@ -28,7 +28,7 @@ test("customer quote lifecycle is visible and actionable in My Orders", () => {
   assert.match(cart, /quoteId:quoteCheckoutId/);
   assert.match(checkout, /quoteCheckout\?\.paymentMethods/);
   assert.match(checkout, /quoteCheckout\?\.answeredPrice/);
-  assert.match(checkout, /requestedPaymentMethods\.filter\(\(method\) => method !== 'online'\)/);
+  assert.match(checkout, /requestedPaymentMethods\.filter\(\(method\) => method !== 'online' &&/);
   assert.match(account, /submitInquiryItems\(\[/);
   assert.match(account, /سفارش‌های من/);
   assert.match(nonBelt, /submitInquiryItems/);
