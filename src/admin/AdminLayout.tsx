@@ -288,13 +288,6 @@ export const AdminLayout: React.FC = () => {
       badgeColor: 'bg-amber-500 text-white',
     },
     {
-      id: 'guest_quotes',
-      label: 'درخواست‌های پیش‌فاکتور مهمان',
-      icon: FileSpreadsheet,
-      badge: null,
-      badgeColor: 'bg-amber-500 text-white',
-    },
-    {
       id: 'orders',
       label: 'سفارش‌ها و لجستیک',
       icon: ShoppingBag,
@@ -330,12 +323,12 @@ export const AdminLayout: React.FC = () => {
   // Grouping and navigation are UI only. Never substitute menu visibility for server-side permissions.
   const groups=[
     {title:'نمای کلی',ids:['dashboard']},
-    {title:'فروش و مشتریان',ids:['orders','inquiries','guest_quotes','crm','customer_grading','agencies']},
+    {title:'فروش و مشتریان',ids:['orders','inquiries','crm','customer_grading','agencies']},
     {title:'کالا و محتوا',ids:['products','bulk_import','content_studio','announcements','clients']},
     {title:'سامانه',ids:['settings','staff_users','warehouse_accounts']},
   ];
   const descriptions:Record<string,string>={
-    dashboard:'نمای کلی و آمار فروش',orders:'سفارش‌ها، ارسال و بارنامه',inquiries:'پیگیری استعلام و پیش‌فاکتور',guest_quotes:'درخواست‌های بدون ثبت‌نام و ارجاع به انبارداری',
+    dashboard:'نمای کلی و آمار فروش',orders:'سفارش‌ها، ارسال و بارنامه',inquiries:'پیگیری استعلام و پیش‌فاکتور',
     crm:'ارتباط با مشتری و پشتیبانی',customer_grading:'سطوح خرید و قیمت‌گذاری',agencies:'مدیریت شبکه نمایندگی',
     products:'کاتالوگ و مشخصات کالا',bulk_import:'ورود اطلاعات از اکسل',content_studio:'محتوای صفحات و پنل‌ها',
     announcements:'اطلاعیه‌های سایت و کاربران',clients:'لوگوی مشتریان',settings:'تنظیمات و امنیت',staff_users:'ساخت کاربران واقعی و مدیریت مجوزها',warehouse_accounts:'ساخت حساب مستقل انباردار و مدیریت دسترسی',reports:'رتبه‌بندی فروش'
