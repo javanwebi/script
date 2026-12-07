@@ -854,6 +854,46 @@ export default async function handler(
       await writeDb(db, revision);
       return send(201, { success: true, inquiry, revision: db.revision });
     }
+    if (body.action === "quote_decision") {
+      if (!auth.user) fail(401, "برای تأیید پیش‌فاکتور وارد حساب شوید.");
+      if (!canSubmitCustomerInquiry(auth.user))
+        fail(403, "دسترسی حساب شما برای تأیید پیش‌فاکتور فعال نیست.");
+      const inquiryId = String(body.inquiryId || "").trim();
+      const decision = String(body.decision || "").trim();
+      if (!inquiryId || inquiryId.length > 120 || !["accept", "reject"].includes(decision))
+        fail(400, "شناسه پیش‌فاکتور یا تصمیم مشتری معتبر نیست.");
+      const inquiries = Array.isArray(db.values.atlas_admin_inquiries_v1)
+        ? db.values.atlas_admin_inquiries_v1
+        : [];
+      const index = inquiries.findIndex((row: Row) =>
+        String(row.id) === inquiryId && String(row.customerId) === String(auth.user!.id),
+      );
+      if (index < 0) fail(404, "پیش‌فاکتور متعلق به حساب شما پیدا نشد.");
+      const current = inquiries[index] as Row;
+      if (current.status === "approved" && current.customerDecision === "accepted" && decision === "accept")
+        return send(200, { success: true, duplicate: true, inquiry: current, revision: db.revision });
+      if (current.status === "rejected" && current.customerDecision === "rejected" && decision === "reject")
+        return send(200, { success: true, duplicate: true, inquiry: current, revision: db.revision });
+      if (!["answered", "quoted"].includes(String(current.status || "")))
+        fail(409, "این پیش‌فاکتور دیگر در انتظار تصمیم شما نیست.");
+      const validUntil = current.priceValidityDate ? Date.parse(String(current.priceValidityDate)) : NaN;
+      if (!Number.isFinite(validUntil) || validUntil <= Date.now()) {
+        inquiries[index] = { ...current, status: "expired", expiredAt: new Date().toISOString() };
+        db.values.atlas_admin_inquiries_v1 = inquiries;
+        await writeDb(db, revision, false, ["atlas_admin_inquiries_v1"]);
+        fail(409, "مهلت اعتبار پیش‌فاکتور پایان یافته است. برای دریافت قیمت جدید با فروش تماس بگیرید.");
+      }
+      const updated = {
+        ...current,
+        status: decision === "accept" ? "approved" : "rejected",
+        customerDecision: decision === "accept" ? "accepted" : "rejected",
+        customerDecisionAt: new Date().toISOString(),
+      };
+      inquiries[index] = updated;
+      db.values.atlas_admin_inquiries_v1 = inquiries;
+      await writeDb(db, revision, false, ["atlas_admin_inquiries_v1"]);
+      return send(200, { success: true, inquiry: updated, revision: db.revision });
+    }
     if (body.action === "profile") {
       if (!auth.user) fail(401, "ابتدا وارد حساب شوید.");
       const patch = body.payload || {};
