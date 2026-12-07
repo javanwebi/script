@@ -95,7 +95,7 @@ Customers create price inquiries through their authenticated storefront session 
 | GET | /quotes/{id} | quotes:read | Read one quote |
 | POST | /inquiries/{id}/response | quotes:write | Submit a priced response to an inquiry |
 
-For the two-way inquiry workflow, assign inquiries:read and quotes:write. Phone numbers are included only when the client also has customers:read.
+For quote intake and manual pricing, assign `inquiries:read` and `quotes:write`. Add `orders:read` and `orders:write` for order polling, transfer verification and credit decisions. Add `inquiries:write` only when CRM changes inquiry status, `quotes:read` when it uses the dedicated quote endpoints, and `customers:read` only when customer phone/contact details are required. Phone numbers are included only when the client also has `customers:read`.
 
 Writes to inquiry status and quote responses require the latest revision returned by the relevant GET request as expectedRevision. A stale revision returns HTTP 409; reload the record before retrying. The customer decision action updates the same inquiry; CRM reads customer acceptance/rejection by polling `status=approved`, `status=rejected`, and `status=converted_to_order` (or `status=all`).
 
