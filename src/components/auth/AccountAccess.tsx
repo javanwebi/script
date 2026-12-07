@@ -368,6 +368,7 @@ export function AccountAccess({
               aria-pressed={mode === m}
               onClick={() => {
                 setMode(m);
+                setMethod("password");
                 setStep(1);
                 setRegisterInfoStep(1);
                 setRegistrationComplete(false);
@@ -435,8 +436,14 @@ export function AccountAccess({
                 </label>
                 {password("password", "رمز عبور")}
                 <p className="account-help">
-                  رمز عبور حساب خود را وارد کنید. در صورت نیاز می‌توانید با کد پیامکی هم وارد شوید.
+                  رمز عبور حساب خود را وارد کنید.
                 </p>
+                {pageVisual && (
+                  <button type="button" className="account-sms-switch" onClick={() => { setMethod("sms"); setError(""); }}>
+                    <MessageCircle size={16} />
+                    ورود با کد پیامکی
+                  </button>
+                )}
               </>
             ) : (
               <>
