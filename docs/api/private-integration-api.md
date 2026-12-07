@@ -159,7 +159,7 @@ Content-Type: application/json
 }
 ```
 
-The API only accepts orders created with manual transfer, verifies the pending payment attempt against the server-side order total, records the CRM client and verification evidence, and marks payment as paid. Repeating the same receipt is idempotent. This is a manual bank-transfer review endpoint, not an online payment gateway.
+The API only accepts orders created with manual transfer. `receiptNumber` must exactly match the reference entered by the customer at checkout; a mismatch returns HTTP 409. The server verifies the pending manual-transfer attempt against the server-side order total, records the CRM client and verification evidence, and marks payment as paid. The order then exposes `verifiedReceiptNumber`, `paymentVerifiedAt`, and `paymentVerifiedBy`. Repeating the same receipt is idempotent. This is a manual bank-transfer review endpoint, not an online payment gateway.
 
 ### Credit decision
 
