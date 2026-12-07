@@ -54,13 +54,16 @@ test('customer-specific prices and cart permissions are enforced in the unified 
   assert.ok(page.includes('getCurrentCustomerSkuPrice'));
   assert.ok(page.includes('const canPurchase = buyingAllowed && canViewCommercial && !isSelectedInquiryOnly && activeUnitPrice > 0;'));
   assert.ok(page.includes('if (!canPurchase) {'));
-  assert.ok(page.includes('void handleGuestQuoteRequest();'));
+  assert.ok(page.includes('void handleQuoteRequest();'));
+  assert.ok(page.includes('if (!currentUser) {'));
+  assert.ok(page.includes('openAuthModal(window.location.pathname + window.location.search);'));
   assert.ok(familyGrid.includes('canShowPrices && unitPrice > 0'));
   assert.ok(familyGrid.includes('canAddToCart && item.unitPrice > 0 && !item.variant.inquiryOnly'));
 });
 
-test('guest proforma remains available without exposing public prices', () => {
-  assert.ok(page.includes('درخواست پیش‌فاکتور بدون ثبت‌نام'));
+test('customer-authenticated proforma request remains available without exposing public prices', () => {
+  assert.ok(page.includes('درخواست پیش‌فاکتور'));
+  assert.ok(page.includes('برای ثبت درخواست پیش‌فاکتور ابتدا وارد حساب کاربری شوید.'));
   assert.ok(page.includes("const showCommercial = panelMode && canViewCommercial;"));
   assert.ok(page.includes("disabled={quoteBusy}"));
 });
