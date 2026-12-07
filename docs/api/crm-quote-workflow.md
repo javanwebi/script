@@ -105,6 +105,17 @@ Content-Type: application/json
   "currency": "TOMAN",
   "note": "پیش‌فاکتور آماده بررسی است.",
   "externalReference": "CRM-PROFORMA-1042",
+  "taxEnabled": true,
+  "taxPercent": 10,
+  "paymentMethods": ["transfer", "credit"],
+  "paymentTerms": "طبق شرایط همکاری ثبت‌شده برای مشتری",
+  "sellerInfo": {
+    "legalName": "نام حقوقی فروشنده از تنظیمات CRM",
+    "bankName": "نام بانک از تنظیمات CRM",
+    "bankIban": "شماره شبای تأییدشده فروشنده",
+    "bankCard": "شماره کارت تأییدشده فروشنده",
+    "accountHolder": "نام صاحب حساب"
+  },
   "items": [
     {
       "productCode": "SKU-236",
@@ -122,6 +133,22 @@ If the endpoint returns HTTP 409, another write changed the portal revision. Re-
 The customer portal refreshes the customer's own scoped inquiry snapshot while the customer is viewing "سفارش‌های من". The customer sees line prices, tax, the final amount, payment terms and a print-ready unsigned proforma view that can be saved as PDF. The proforma is always shown without a stamp.
 
 The customer may accept or reject the quote through the authenticated `POST /api/portal` action `quote_decision`. The decision is stored on the same inquiry: `approved` means accepted by the customer, while `rejected` means rejected. CRM discovers the decision through the existing `GET /api/v1/inquiries` feed; it must not create a second quote record.
+
+
+### CRM order polling and payment decisions
+
+After a customer accepts a quote and completes checkout, poll:
+
+```http
+GET /api/v1/orders?limit=100&offset=0
+Authorization: Bearer <token>
+```
+
+For manual transfer, the order includes `paymentAttemptId`, `customerReceiptNumber`, `customerBankName`, `quoteId`, and the final amount. Finance staff must compare the customer's receipt reference with the actual bank statement, then call `POST /api/v1/orders/{id}/payment-confirmation` using the latest `revision`. This marks the payment paid only after the server-side verification function succeeds.
+
+For credit orders, CRM must call `POST /api/v1/orders/{id}/credit-decision` with `decision: "approved"` or `"rejected"`. Approval captures the reserved credit and confirms the order; rejection releases the hold and cancels the order.
+
+The integration client needs the `orders:read` and `orders:write` scopes for this stage. Online bank gateway payment is intentionally unavailable until a real payment provider adapter and verified callback are configured.
 
 ## 4. Quote acceptance and checkout
 
