@@ -352,7 +352,7 @@ export const DEFAULT_ANNOUNCEMENTS: PortalAnnouncementItem[] = [
     tag: "بروزرسانی لیست قیمت",
     priority: "important",
     highlightValue: "آماده دانلود (.xlsx)",
-    actionLabel: "بخش سفارشات و لیست قیمت من",
+    actionLabel: "بخش سفارش‌های من",
     actionTab: "orders_pricelist",
     showEndTimeToCustomer: false,
     archived: false,
@@ -454,7 +454,7 @@ export const DEFAULT_PORTAL_CONFIGS: Record<PortalTargetType, PortalLayoutConfig
       },
       {
         id: "orders_pricelist",
-        label: "سفارشات و لیست قیمت من",
+        label: "سفارش‌های من",
         enabled: true,
         order: 2,
       },
