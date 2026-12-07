@@ -41,12 +41,28 @@ export interface GuestQuoteSubmission {
 export interface InquiryItem {
   customerId?: string;
   id: string;
+  requestNumber?: string;
   product: Product;
   quantity: number;
+  items?: Array<{
+    productCode: string;
+    productName: string;
+    quantity: number;
+    unit?: string;
+    accountingCode?: string | null;
+    vitrinCode?: string | null;
+    brand?: string | null;
+    variantSize?: string | null;
+    unitPriceToman?: number;
+    suggestedPrice?: number;
+    discountPercent?: number;
+    notes?: string;
+  }>;
   notes?: string;
   date: string;
-  status: "pending" | "answered";
+  status: "pending" | "answered" | "approved" | "rejected" | "expired";
   answeredPrice?: number;
+  priceValidityDate?: string | null;
 }
 
 export interface ShippingMethod {
@@ -153,7 +169,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
   const { currentUser, priceLayer, activeRole, addClubPoints, openAuthModal } =
     useAuth();
   const checkoutRequest=useRef<{fingerprint:string;key:string}|null>(null);
-  const guestQuoteRequestKeys = useRef(new Map<string, string>());
+  const customerInquiryRequestKeys = useRef(new Map<string, string>());
   const quoteNoticeTimer = useRef<number | null>(null);
   const [quoteNotice, setQuoteNotice] = useState<{ message: string; error: boolean } | null>(null);
   const showQuoteNotice = (message: string, error = false) => {
@@ -257,20 +273,38 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
           setInquiries(
             rows
               .filter((r: any) => r.customerId === currentUser.id)
-              .map((r: any) => ({
-                id: r.id,
-                customerId: r.customerId,
-                product: {
-                  ...(getProductByCode(r.productCode) || {}),
-                  code: r.productCode,
-                  name: r.productName,
-                },
-                quantity: r.requestedQty,
-                notes: r.notes,
-                date: new Date(r.createdAt).toLocaleDateString("fa-IR"),
-                status: r.status === "pending" ? "pending" : "answered",
-                answeredPrice: r.answeredPrice,
-              })),
+              .map((r: any) => {
+                const sourceItems = Array.isArray(r.items) && r.items.length
+                  ? r.items
+                  : [{ productCode: r.productCode, productName: r.productName, quantity: r.requestedQty }];
+                const firstItem = sourceItems[0] || {};
+                const status = String(r.status || "pending");
+                return {
+                  id: r.id,
+                  requestNumber: r.inquiryNumber || r.id,
+                  customerId: r.customerId,
+                  product: {
+                    ...(getProductByCode(firstItem.productCode || r.productCode) || {}),
+                    code: firstItem.productCode || r.productCode,
+                    name: firstItem.productName || r.productName,
+                  },
+                  quantity: Number(r.requestedQty || sourceItems.reduce((sum: number, item: any) => sum + Number(item.quantity || 0), 0)),
+                  items: sourceItems,
+                  notes: r.notes,
+                  date: new Date(r.createdAt).toLocaleDateString("fa-IR"),
+                  status: status === "pending" || status === "reviewing"
+                    ? "pending"
+                    : status === "approved"
+                      ? "approved"
+                      : status === "rejected"
+                        ? "rejected"
+                        : status === "expired"
+                          ? "expired"
+                          : "answered",
+                  answeredPrice: r.answeredPrice == null ? undefined : Number(r.answeredPrice),
+                  priceValidityDate: r.priceValidityDate || null,
+                };
+              }),
           );
         else setInquiries([]);
       } catch {}
@@ -279,6 +313,26 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
     sync();
     return () =>
       window.removeEventListener("atlas-portal-content-updated", sync);
+  }, [currentUser?.id]);
+
+  // Keep the customer order workspace in sync with CRM price responses.
+  // CRM writes through the private API; this refreshes the customer's own scoped portal snapshot.
+  useEffect(() => {
+    if (!currentUser) return;
+    const path = window.location.pathname;
+    if (!path.startsWith("/consumer-dashboard") && !path.startsWith("/account")) return;
+    const refresh = () => { void hydratePortal().catch(() => {}); };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") refresh();
+    };
+    const timer = window.setInterval(refresh, 20000);
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
   }, [currentUser?.id]);
 
   // Orders
@@ -391,7 +445,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
     // explicitly add an inquiry-only SKU to the cart without silently submitting a quote.
     if (product.inquiryOnly && options?.forceCart !== true) {
       void submitInquiry(product, quantity)
-        .then((result) => showQuoteNotice(`درخواست پیش‌فاکتور بدون ثبت‌نام ثبت شد؛ شماره پیگیری RFQ-${result.requestNumber} است.`))
+        .then((result) => showQuoteNotice(`درخواست پیش‌فاکتور شما ثبت شد؛ شماره پیگیری ${result.requestNumber} است. وضعیت را در سفارش‌های من پیگیری کنید.`))
         .catch((error) => showQuoteNotice(
           error instanceof Error ? error.message : "ثبت درخواست پیش‌فاکتور انجام نشد.",
           true,
@@ -536,34 +590,43 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
   const submitInquiryItems = async (
     items: Array<{ product: Product; quantity: number }>,
   ): Promise<GuestQuoteSubmission> => {
+    if (!currentUser) {
+      openAuthModal(window.location.pathname + window.location.search);
+      throw new Error("برای ثبت درخواست پیش‌فاکتور ابتدا وارد حساب کاربری شوید.");
+    }
+
     const normalizedItems = items
       .map(({ product, quantity }) => ({
-        productCode: String(product?.code || '').trim(),
+        productCode: String(product?.code || "").trim(),
+        productName: String(product?.name || product?.code || "").trim(),
         quantity: Math.floor(Number(quantity)),
+        unit: String(product?.unit || "عدد").trim(),
+        accountingCode: product?.accountingCode ? String(product.accountingCode).trim() : undefined,
+        vitrinCode: product?.vitrinCode ? String(product.vitrinCode).trim() : undefined,
+        brand: product?.brand ? String(product.brand).trim() : undefined,
+        variantSize: product?.variantSize ? String(product.variantSize).trim() : undefined,
+        technicalSpecs: Array.isArray(product?.technicalSpecs) ? product.technicalSpecs : [],
       }))
       .filter(item => item.productCode && Number.isInteger(item.quantity) && item.quantity > 0)
       .sort((left, right) => left.productCode.localeCompare(right.productCode));
+
     if (!normalizedItems.length) throw new Error("برای ثبت پیش‌فاکتور، حداقل یک کالا و تعداد معتبر لازم است.");
     if (normalizedItems.length > 30) throw new Error("در هر درخواست پیش‌فاکتور حداکثر ۳۰ قلم کالا قابل ثبت است.");
 
-    // Stable idempotency key survives a network retry for the same SKU/quantity set.
-    // The request body intentionally excludes all customer identity/contact data.
     const fingerprint = JSON.stringify(normalizedItems);
-    const requestKey = guestQuoteRequestKeys.current.get(fingerprint) || crypto.randomUUID();
-    guestQuoteRequestKeys.current.set(fingerprint, requestKey);
-    const response = await fetch("/api/guest-quote-requests", {
-      method: "POST",
-      credentials: "same-origin",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ requestKey, items: normalizedItems }),
+    const requestKey = customerInquiryRequestKeys.current.get(fingerprint) || crypto.randomUUID();
+    customerInquiryRequestKeys.current.set(fingerprint, requestKey);
+
+    const data = await portalRequest({
+      action: "inquiry",
+      requestKey,
+      items: normalizedItems,
     });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok || !data.success)
-      throw new Error(data.message || "ثبت درخواست پیش‌فاکتور انجام نشد.");
-    const requestNumber = String(data.requestNumber || '').trim();
+    const requestNumber = String(data?.inquiry?.inquiryNumber || data?.inquiry?.id || "").trim();
     if (!requestNumber)
-      throw new Error("درخواست ثبت شد اما شماره پیگیری دریافت نشد؛ پیش از ارسال مجدد با مدیریت تماس بگیرید.");
-    guestQuoteRequestKeys.current.delete(fingerprint);
+      throw new Error("درخواست ارسال شد اما شماره پیگیری دریافت نشد؛ وضعیت را در سفارش‌های من بررسی کنید.");
+
+    customerInquiryRequestKeys.current.delete(fingerprint);
     return { requestNumber };
   };
 
