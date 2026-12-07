@@ -380,7 +380,7 @@ export const DEFAULT_PORTAL_CONFIGS: Record<PortalTargetType, PortalLayoutConfig
       { id: "overview", label: "پیشخوان کاربری", enabled: true, order: 1 },
       {
         id: "orders",
-        label: "سفارشات و رهگیری مرسوله",
+        label: "سفارش‌های من",
         enabled: true,
         order: 2,
       },
