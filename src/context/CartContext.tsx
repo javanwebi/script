@@ -153,6 +153,8 @@ interface CartContextType {
     shippingMethod: ShippingMethod;
     paymentMethod: "online" | "transfer" | "credit";
     receiptImage?: string;
+    receiptNumber?: string;
+    bankName?: string;
   }) => Promise<Order>;
   // Computed values
   itemCount: number;
@@ -824,11 +826,13 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
     shippingMethod: ShippingMethod;
     paymentMethod: "online" | "transfer" | "credit";
     receiptImage?: string;
+    receiptNumber?: string;
+    bankName?: string;
   }): Promise<Order> => {
     if(databaseStorageEnabled()){
-      const fingerprint=JSON.stringify({user:currentUser?.id,quoteId:quoteCheckoutId,items:cart.map(item=>({code:item.product.code,quantity:item.quantity})),address:params.address.id,shipping:params.shippingMethod.id,payment:params.paymentMethod});
+      const fingerprint=JSON.stringify({user:currentUser?.id,quoteId:quoteCheckoutId,items:cart.map(item=>({code:item.product.code,quantity:item.quantity})),address:params.address.id,shipping:params.shippingMethod.id,payment:params.paymentMethod,receiptNumber:params.receiptNumber || null,bankName:params.bankName || null});
       if(checkoutRequest.current?.fingerprint!==fingerprint)checkoutRequest.current={fingerprint,key:crypto.randomUUID()};
-      const res=await fetch('/api/checkout',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({requestKey:checkoutRequest.current.key,quoteId:quoteCheckoutId || undefined,items:cart.map(item=>({code:item.product.code,quantity:item.quantity})),addressId:params.address.id,shippingId:params.shippingMethod.id,paymentMethod:params.paymentMethod})});
+      const res=await fetch('/api/checkout',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({requestKey:checkoutRequest.current.key,quoteId:quoteCheckoutId || undefined,items:cart.map(item=>({code:item.product.code,quantity:item.quantity})),addressId:params.address.id,shippingId:params.shippingMethod.id,paymentMethod:params.paymentMethod,receiptNumber:params.receiptNumber,bankName:params.bankName})});
       const data=await res.json();if(!res.ok || !data.success)throw new Error(data.message || 'ثبت سفارش انجام نشد.');setOrders(previous=>[data.order,...previous]);clearCart();return data.order;
     }
     const orderNum = "ATLAS-1403-" + Math.floor(1000 + Math.random() * 9000);
