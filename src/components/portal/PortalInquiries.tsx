@@ -36,7 +36,7 @@ export function PortalInquiries({ labels }: { labels: Record<string, string> }) 
     switch (status) {
       case "pending": return "در حال پردازش پیش‌فاکتور";
       case "answered": return "پیش‌فاکتور آماده بررسی شما";
-      case "approved": return "پیش‌فاکتور تأیید شده";
+      case "approved": return "تأیید شما ثبت شد";
       case "rejected": return "پیش‌فاکتور رد شده";
       case "expired": return "اعتبار پیش‌فاکتور پایان یافته";
       case "converted_to_order": return "تبدیل‌شده به سفارش";
