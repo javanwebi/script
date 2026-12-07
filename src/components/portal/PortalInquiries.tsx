@@ -1,10 +1,11 @@
 import React from "react";
 import { Link } from "react-router-dom";
-import { MessageSquare, ArrowUpLeft } from "lucide-react";
+import { MessageSquare, ArrowUpLeft, FileText } from "lucide-react";
 import { useCart } from "../../context/CartContext";
 import { useAuth } from "../../context/AuthContext";
 import { memberPath } from "../storefront/MemberAccess";
 import { toPersianDigits, formatPrice } from "../../utils/formatters";
+
 export function PortalInquiries({
   labels,
 }: {
@@ -14,40 +15,68 @@ export function PortalInquiries({
   const { currentUser } = useAuth();
   const text = (s: string) => labels[s] || s;
   if (!inquiries.length) return null;
+
+  const statusLabel = (status: string) => {
+    if (status === "pending") return "در حال پردازش پیش‌فاکتور";
+    if (status === "approved") return "پیش‌فاکتور تأیید شده";
+    if (status === "rejected") return "درخواست رد شده";
+    if (status === "expired") return "اعتبار پیش‌فاکتور پایان یافته";
+    return "پیش‌فاکتور آماده بررسی";
+  };
+
   return (
     <section className="portal-inquiries">
       <div>
         <span>
-          <MessageSquare size={19} />
-          {text("استعلام‌های من")}
+          <FileText size={19} />
+          درخواست‌های پیش‌فاکتور من
         </span>
-        <small>{text("وضعیت درخواست‌های ثبت‌شده")}</small>
+        <small>وضعیت درخواست‌ها و قیمت‌های اعلام‌شده توسط کارشناسان فروش</small>
       </div>
-      {inquiries.slice(0, 5).map((item) => (
-        <article key={item.id}>
-          <div>
-            <strong>{item.product.name}</strong>
-            <span dir="ltr">{item.product.code}</span>
-            <small>
-              {toPersianDigits(item.quantity)} {text("عدد")} · {item.date}
-            </small>
-          </div>
-          <div>
-            <b>
-              {text(
-                item.status === "pending" ? "در انتظار بررسی" : "پاسخ داده شده",
+      {inquiries.slice(0, 10).map((item) => {
+        const lines = item.items?.length ? item.items : [{
+          productCode: item.product.code,
+          productName: item.product.name,
+          quantity: item.quantity,
+        }];
+        const totalQuantity = lines.reduce((sum, line) => sum + Number(line.quantity || 0), 0);
+        return (
+          <article key={item.id}>
+            <div>
+              <strong>{lines[0]?.productName || item.product.name}</strong>
+              <span dir="ltr">{item.requestNumber || item.id}</span>
+              <small>
+                {toPersianDigits(lines.length)} قلم کالا · {toPersianDigits(totalQuantity)} عدد · {item.date}
+              </small>
+              {lines.length > 1 && (
+                <ul className="mt-2 space-y-1 text-[11px] text-slate-500">
+                  {lines.slice(0, 3).map((line) => (
+                    <li key={line.productCode} className="flex flex-wrap gap-2">
+                      <bdi dir="ltr">{line.productCode}</bdi>
+                      <span>{line.productName}</span>
+                      <span>× {toPersianDigits(line.quantity)}</span>
+                    </li>
+                  ))}
+                  {lines.length > 3 && <li>و {toPersianDigits(lines.length - 3)} قلم دیگر</li>}
+                </ul>
               )}
-            </b>
-            {item.answeredPrice !== undefined && (
-              <span>{formatPrice(item.answeredPrice)}</span>
-            )}
-            <Link to={memberPath(currentUser, item.product.code)}>
-              {text("بررسی قطعه")}
-              <ArrowUpLeft size={16} />
-            </Link>
-          </div>
-        </article>
-      ))}
+            </div>
+            <div>
+              <b>{statusLabel(item.status)}</b>
+              {item.answeredPrice !== undefined && (
+                <span>{formatPrice(item.answeredPrice)} تومان</span>
+              )}
+              {item.priceValidityDate && (
+                <small>اعتبار تا {new Date(item.priceValidityDate).toLocaleDateString("fa-IR")}</small>
+              )}
+              <Link to={memberPath(currentUser, item.product.code)}>
+                مشاهده قطعه
+                <ArrowUpLeft size={16} />
+              </Link>
+            </div>
+          </article>
+        );
+      })}
     </section>
   );
 }
