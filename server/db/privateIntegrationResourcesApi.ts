@@ -988,6 +988,7 @@ export function registerPrivateIntegrationResourcesApi(app: Express, deps: Depen
   addRoute(app, 'post', '/api/v1/support/tickets/:id/reply', 'support:write', 'support_ticket_reply', deps, async (req, identity) => {
     const id = clean(req.params.id, 120);
     const message = clean(req.body?.message, 3000);
+    const requestKey = clean(req.body?.requestKey, 120);
     const expectedUpdatedAt = req.body?.expectedUpdatedAt ? new Date(String(req.body.expectedUpdatedAt)) : null;
     if (!id || message.length < 1) throw deps.apiError(400, 'شناسه تیکت و متن پاسخ الزامی است.');
     if (expectedUpdatedAt && !Number.isFinite(expectedUpdatedAt.getTime())) throw deps.apiError(400, 'نسخه زمانی تیکت معتبر نیست.');
@@ -997,11 +998,16 @@ export function registerPrivateIntegrationResourcesApi(app: Express, deps: Depen
         [id]
       )).rows[0];
       if (!row) throw deps.apiError(404, 'تیکت پیدا نشد.');
+      const previous = Array.isArray(row.messages) ? row.messages : [];
+      if (requestKey) {
+        const existing = previous.find((item: Record<string, any>) => String(item?.idempotencyKey || '') === requestKey);
+        if (existing) return row;
+      }
       if (expectedUpdatedAt && new Date(row.updated_at).getTime() !== expectedUpdatedAt.getTime())
         throw deps.apiError(409, 'تیکت هم‌زمان تغییر کرده است؛ ابتدا نسخه جدید را دریافت کنید.');
-      const previous = Array.isArray(row.messages) ? row.messages : [];
       const reply = {
         id: 'crm-reply-' + randomUUID(),
+        idempotencyKey: requestKey || undefined,
         sender: 'support',
         senderName: 'پشتیبانی صنعت پیش',
         message,
