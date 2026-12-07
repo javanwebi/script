@@ -869,6 +869,8 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
     receiptNumber?: string;
     bankName?: string;
   }): Promise<Order> => {
+    if (quoteCheckoutId && !databaseStorageEnabled())
+      throw new Error("خرید بر اساس پیش‌فاکتور تأییدشده فقط در پایگاه داده عملیاتی فعال است؛ سفارش آزمایشی ثبت نشد.");
     if(databaseStorageEnabled()){
       const fingerprint=JSON.stringify({user:currentUser?.id,quoteId:quoteCheckoutId,items:cart.map(item=>({code:item.product.code,quantity:item.quantity})),address:params.address.id,shipping:params.shippingMethod.id,payment:params.paymentMethod,receiptNumber:params.receiptNumber || null,bankName:params.bankName || null});
       if(checkoutRequest.current?.fingerprint!==fingerprint)checkoutRequest.current={fingerprint,key:crypto.randomUUID()};
