@@ -698,7 +698,7 @@ export const CheckoutPage: React.FC = () => {
                     />
                     <div className="space-y-1">
                       <div className="font-bold text-sm text-[#55565A]">
-                        کارت‌به‌کارت / حواله پایا / ساتنا به حساب بازرگانی اطلس
+                        انتقال بانکی طبق اطلاعات فروشنده در پیش‌فاکتور
                       </div>
                       <p className="text-[#777A7D] text-[11px]">
                         واریز طبق اطلاعات حسابی که کارشناس CRM در پیش‌فاکتور اعلام کرده و ثبت شماره پیگیری واقعی فیش
