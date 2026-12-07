@@ -149,7 +149,6 @@ export const CheckoutPage: React.FC = () => {
       shippingMethod: selectedShipping,
       paymentMethod: effectivePaymentMethod,
       receiptNumber: transferReceiptNumber.trim() || undefined,
-      bankName: sellerBankName || undefined,
     });
     setCompletedOrder(order); } catch(error:any){window.alert(error.message);}
   };
