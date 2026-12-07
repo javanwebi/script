@@ -33,6 +33,8 @@ export const CheckoutPage: React.FC = () => {
     clubPointsDiscount,
     finalTotalAmount,
     quoteCheckout,
+    selectedShippingId,
+    setSelectedShippingId,
     placeOrder,
   } = useCart();
 
@@ -47,22 +49,24 @@ export const CheckoutPage: React.FC = () => {
     addresses.length > 0 ? (addresses.find(a => a.isDefault)?.id || addresses[0].id) : ''
   );
 
-  const [selectedShipping, setSelectedShipping] = useState<ShippingMethod>(SHIPPING_METHODS[0]);
+  const [selectedShipping, setSelectedShipping] = useState<ShippingMethod>(
+    () => SHIPPING_METHODS.find((method) => method.id === selectedShippingId) || SHIPPING_METHODS[0],
+  );
   const [paymentMethod, setPaymentMethod] = useState<'online' | 'transfer' | 'credit'>('online');
   const requestedPaymentMethods = quoteCheckout?.paymentMethods?.length
     ? quoteCheckout.paymentMethods
     : ['online', 'transfer', 'credit'] as Array<'online' | 'transfer' | 'credit'>;
-  // The production website has no live bank adapter yet. Do not offer online
-  // payment for a CRM quote until the adapter is deployed.
-  const availablePaymentMethods = databaseStorageEnabled()
-    ? requestedPaymentMethods.filter((method) => method !== 'online')
-    : requestedPaymentMethods;
   const sellerBankInfo = quoteCheckout?.sellerInfo || {};
   const sellerIban = String(sellerBankInfo.bankIban || '').replace(/\s/g, '');
-  const sellerCard = String(sellerBankInfo.bankCard || '').trim();
+  const sellerCard = String(sellerBankInfo.bankCard || '').replace(/\s/g, '');
   const sellerBankName = String(sellerBankInfo.bankName || '').trim();
   const sellerAccountHolder = String(sellerBankInfo.accountHolder || sellerBankInfo.legalName || '').trim();
   const hasSellerBankDetails = Boolean(sellerIban || sellerCard);
+  // Never show a payment route that the production site cannot complete.
+  // Manual transfer is available only when the CRM quote supplies account details.
+  const availablePaymentMethods = databaseStorageEnabled()
+    ? requestedPaymentMethods.filter((method) => method !== 'online' && (method !== 'transfer' || hasSellerBankDetails))
+    : requestedPaymentMethods;
   const effectivePaymentMethod = availablePaymentMethods.includes(paymentMethod)
     ? paymentMethod
     : availablePaymentMethods[0] || 'transfer';
@@ -570,7 +574,10 @@ export const CheckoutPage: React.FC = () => {
                           type="radio"
                           name="shipping_method"
                           checked={selectedShipping.id === method.id}
-                          onChange={() => setSelectedShipping(method)}
+                          onChange={() => {
+                            setSelectedShipping(method);
+                            setSelectedShippingId(method.id);
+                          }}
                           className="mt-1 text-[#E06518]"
                         />
                         <div className="space-y-1">
@@ -679,7 +686,18 @@ export const CheckoutPage: React.FC = () => {
                   </div>
                 </label>
 
-                {/* 2. Card to Card / Transfer */}
+                {quoteCheckout && requestedPaymentMethods.includes('transfer') && !hasSellerBankDetails && (
+                <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-[11px] leading-6 text-amber-900">
+                  اطلاعات حساب بانکی در پیش‌فاکتور ثبت نشده است؛ روش انتقال بانکی تا تکمیل اطلاعات توسط CRM فعال نمی‌شود.
+                </div>
+              )}
+              {!availablePaymentMethods.length && (
+                <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-[11px] leading-6 text-amber-900">
+                  برای این پیش‌فاکتور روش پرداخت عملیاتی تنظیم نشده است. لطفاً با کارشناس فروش تماس بگیرید.
+                </div>
+              )}
+
+              {/* 2. Card to Card / Transfer */}
                 <label
                   hidden={!availablePaymentMethods.includes('transfer')}
                   className={`block p-4 rounded-xl border cursor-pointer transition-all ${
