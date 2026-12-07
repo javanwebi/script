@@ -59,7 +59,10 @@ test("customer portal price surfaces use server prices and never reapply browser
   assert.ok(productDetail.includes("if (!currentUser) {"));
   assert.ok(productDetail.includes("openAuthModal(window.location.pathname + window.location.search);"));
   assert.ok(nonBeltFamilyGrid.includes("canShowPrices && unitPrice > 0"));
-  assert.ok(nonBeltFamilyGrid.includes("canAddToCart && item.unitPrice > 0 && !item.variant.inquiryOnly"));
+  assert.ok(nonBeltFamilyGrid.includes("submitInquiryItems"));
+  assert.ok(nonBeltFamilyGrid.includes("ثبت درخواست پیش‌فاکتور"));
+  assert.ok(nonBeltFamilyGrid.includes("quantityFor"));
+  assert.doesNotMatch(nonBeltFamilyGrid, /addToCart/);
   // A customer with price access but without quick-order permission must still
   // be able to submit an inquiry on mobile when stock is unavailable.
   assert.ok(productDetail.includes("disabled={quoteBusy}"));
