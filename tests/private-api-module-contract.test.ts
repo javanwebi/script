@@ -38,6 +38,7 @@ test('each operational business module has a scoped REST route', () => {
     'inquiries:write', 'quotes:read',
     'orders:read', 'orders:write',
     'crm:read', 'crm:write',
+    'support:read', 'support:write',
     'warehouse:read', 'warehouse:write',
     'forza:use', 'reports:read',
   ]) {
@@ -52,6 +53,10 @@ test('each operational business module has a scoped REST route', () => {
     '/api/v1/orders',
     '/api/v1/orders/:id/status',
     '/api/v1/crm/customers/:key/followups',
+    '/api/v1/crm/customers/:key/360',
+    '/api/v1/support/tickets',
+    '/api/v1/support/tickets/:id',
+    '/api/v1/support/tickets/:id/reply',
     '/api/v1/warehouse/requests',
     '/api/v1/reports/summary',
     '/api/v1/forza/catalog-lookup',
