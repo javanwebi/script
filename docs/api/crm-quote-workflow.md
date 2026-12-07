@@ -126,7 +126,7 @@ Content-Type: application/json
 }
 ```
 
-The response validates that every requested SKU has a price, calculates line totals from the original quantities, applies 10% tax by default (or the explicit `taxEnabled` / `taxPercent` supplied by CRM), stores allowed `paymentMethods` (`online`, `transfer`, `credit`), payment terms and seller details, writes the answer to the same inquiry, changes its status to `answered`, and returns the new revision and quotation total.
+The response validates that every requested SKU has a price, calculates line totals from the original quantities, applies 10% tax by default (or the explicit `taxEnabled` / `taxPercent` supplied by CRM), stores allowed `paymentMethods` (`transfer`, `credit` only; online is rejected until a real gateway exists), payment terms and seller details, writes the answer to the same inquiry, changes its status to `answered`, and returns the new revision and quotation total. To make bank transfer available at checkout, include `sellerInfo.bankIban` or `sellerInfo.bankCard`; without either account identifier the storefront hides the transfer option.
 
 If the endpoint returns HTTP 409, another write changed the portal revision. Re-fetch the inquiry list/detail and retry with the latest revision. Do not retry the same stale payload blindly.
 
