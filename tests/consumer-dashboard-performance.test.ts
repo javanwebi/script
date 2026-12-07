@@ -68,7 +68,7 @@ test("dashboard does not repeatedly normalize catalog or render unopened detail 
   assert.match(page,/catalogProducts\.slice\(0, visibleProductCount\)/);
   assert.match(page,/submitInquiryItems\(requestedItems/);
   assert.match(page,/درخواست پیش‌فاکتور مجدد/);
-  assert.match(page,/navigate\("\/consumer-dashboard\?tab=orders"\)/);
+  assert.match(page,/navigate\("\/consumer-dashboard\?tab=orders&filter=quote_pending"\)/);
   assert.doesNotMatch(page,/addToCart\(current\.product/);
   assert.match(page,/const PortalTools = React\.lazy/);
   assert.match(page,/const PortalClub = React\.lazy/);
