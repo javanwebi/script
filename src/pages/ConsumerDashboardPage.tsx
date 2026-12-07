@@ -69,6 +69,10 @@ interface CustomerOrderItem {
   shippingMethod: string;
   trackingCode: string;
   totalAmount: number;
+  invoiceNumber?: string | null;
+  invoiceDate?: string | null;
+  invoiceDocumentUrl?: string | null;
+  invoiceStamped?: boolean;
   receiverName: string;
   receiverAddress: string;
   items: {
@@ -167,6 +171,10 @@ export const ConsumerDashboardPage: React.FC = () => {
       shippingMethod: o.shippingMethod || "",
       trackingCode: o.trackingCode || "",
       totalAmount: o.finalAmount,
+      invoiceNumber: o.invoiceNumber || null,
+      invoiceDate: o.invoiceDate || null,
+      invoiceDocumentUrl: o.invoiceDocumentUrl || null,
+      invoiceStamped: o.invoiceStamped === true,
       receiverName: o.recipientName || o.customerName,
       receiverAddress: o.shippingAddress,
       items: o.items.map((item) => ({
@@ -808,8 +816,11 @@ export const ConsumerDashboardPage: React.FC = () => {
                   <ConsumerOrderTimeline status={activeOrder.status}
                     shippingMethod={activeOrder.shippingMethod} trackingCode={activeOrder.trackingCode} />
                   <div className="consumer-order-highlight-actions">
-                    {resolvedConfig.permissions.allowInvoicePrint &&
-                      <button type="button" onClick={() => setSelectedReceiptOrder(activeOrder)}><FileText size={17}/> مشاهده فاکتور</button>}
+                    {resolvedConfig.permissions.allowInvoicePrint && (
+                      activeOrder.invoiceDocumentUrl
+                        ? <a href={activeOrder.invoiceDocumentUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2"><FileText size={17}/> دانلود فاکتور نهایی</a>
+                        : <button type="button" onClick={() => setSelectedReceiptOrder(activeOrder)}><FileText size={17}/> مشاهده رسید سفارش</button>
+                    )}
                     {resolvedConfig.permissions.allowQuickReorder &&
                       <button type="button" onClick={() => handleReorderItems(activeOrder)}><RefreshCw size={17}/> درخواست پیش‌فاکتور مجدد</button>}
                   </div>
@@ -844,7 +855,9 @@ export const ConsumerDashboardPage: React.FC = () => {
                       </span>
                       <div>
                         {resolvedConfig.permissions.allowInvoicePrint && (
-                          <button type="button" onClick={() => setSelectedReceiptOrder(order)}><FileText size={15} /> مشاهده فاکتور</button>
+                          order.invoiceDocumentUrl
+                            ? <a href={order.invoiceDocumentUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1"><FileText size={15} /> دانلود فاکتور نهایی</a>
+                            : <button type="button" onClick={() => setSelectedReceiptOrder(order)}><FileText size={15} /> مشاهده رسید سفارش</button>
                         )}
                         {resolvedConfig.permissions.allowQuickReorder && (
                           <button type="button" onClick={() => handleReorderItems(order)}><RefreshCw size={15} /> سفارش مجدد</button>
@@ -1134,13 +1147,13 @@ export const ConsumerDashboardPage: React.FC = () => {
 
         {/* Printable Invoice Modal */}
         {selectedReceiptOrder && (
-          <div ref={receiptDialogRef} role="dialog" aria-modal="true" aria-label="جزئیات و چاپ فاکتور"
+          <div ref={receiptDialogRef} role="dialog" aria-modal="true" aria-label="جزئیات و چاپ رسید سفارش"
             tabIndex={-1} onKeyDown={(e) => { if (e.key === "Escape") setSelectedReceiptOrder(null); }}
             className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
             <div className="bg-white w-full max-w-2xl rounded-3xl border border-slate-200 shadow-2xl overflow-hidden">
               <div className="px-5 py-4 bg-slate-900 text-white flex items-center justify-between">
                 <h4 className="text-sm font-black">
-                  {portalLabel("فاکتور و رسید خرید —")}
+                  {portalLabel("رسید سفارش —")}
                   {selectedReceiptOrder.orderNumber}
                 </h4>
                 <div className="flex items-center gap-2">
@@ -1149,7 +1162,7 @@ export const ConsumerDashboardPage: React.FC = () => {
                     onClick={() => window.print()}
                     className="px-3 py-1.5 rounded-lg bg-[#E06518] text-white text-xs font-bold cursor-pointer"
                   >
-                    {portalLabel("چاپ فاکتور")}
+                    {portalLabel("چاپ رسید سفارش")}
                   </button>
                   <button
                     type="button"
@@ -1176,6 +1189,12 @@ export const ConsumerDashboardPage: React.FC = () => {
                       {portalLabel("تاریخ:")}
                       {selectedReceiptOrder.date}
                     </div>
+                    {selectedReceiptOrder.invoiceNumber && (
+                      <div className="mt-1 font-bold text-emerald-700">
+                        شماره فاکتور نهایی: <bdi dir="ltr">{selectedReceiptOrder.invoiceNumber}</bdi>
+                        {selectedReceiptOrder.invoiceStamped ? " · مهر دیجیتال درج شده" : " · بدون مهر"}
+                      </div>
+                    )}
                     <div className={`font-bold mt-0.5 ${selectedReceiptOrder.paymentStatus === "paid" ? "text-emerald-700" : "text-amber-700"}`}>
                       {selectedReceiptOrder.paymentStatus === "paid" ? portalLabel("پرداخت تأییدشده")
                         : selectedReceiptOrder.paymentStatus === "credit_approved" ? portalLabel("اعتبار تأییدشده")
