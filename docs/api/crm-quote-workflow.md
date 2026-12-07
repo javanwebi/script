@@ -115,17 +115,43 @@ Content-Type: application/json
 }
 ```
 
-The response validates that every requested SKU has a price, calculates line totals from the original quantities, writes the answer to the same inquiry, changes its status to `answered`, and returns the new revision and quotation total.
+The response validates that every requested SKU has a price, calculates line totals from the original quantities, applies 10% tax by default (or the explicit `taxEnabled` / `taxPercent` supplied by CRM), stores allowed `paymentMethods` (`online`, `transfer`, `credit`), payment terms and seller details, writes the answer to the same inquiry, changes its status to `answered`, and returns the new revision and quotation total.
 
 If the endpoint returns HTTP 409, another write changed the portal revision. Re-fetch the inquiry list/detail and retry with the latest revision. Do not retry the same stale payload blindly.
 
-The customer portal refreshes the customer's own scoped inquiry snapshot while the customer is viewing their account/orders workspace. The customer sees the new price and the status "پیش‌فاکتور آماده بررسی".
+The customer portal refreshes the customer's own scoped inquiry snapshot while the customer is viewing "سفارش‌های من". The customer sees line prices, tax, the final amount, payment terms and a print-ready unsigned proforma view that can be saved as PDF. The proforma is always shown without a stamp.
 
-## 4. Important current boundary
+The customer may accept or reject the quote through the authenticated `POST /api/portal` action `quote_decision`. The decision is stored on the same inquiry: `approved` means accepted by the customer, while `rejected` means rejected. CRM discovers the decision through the existing `GET /api/v1/inquiries` feed; it must not create a second quote record.
 
-This connection delivers customer inquiries to the CRM and returns manual line pricing/status to the storefront.
+## 4. Quote acceptance and checkout
 
-The current `POST /api/v1/inquiries/:id/response` endpoint does **not** create an official invoice, create an order, confirm a payment, or convert the approved quotation into a checkout cart. Those are the next integration phase and require the CRM-side source code plus the website quote-acceptance/checkout contract. Do not tell customers that payment or order conversion is active until those endpoints and end-to-end tests are implemented.
+After the customer accepts the quote, the website customer portal enables "افزودن به سبد خرید و ادامه پرداخت". The customer-facing `/api/checkout` backend accepts the `quoteId`, verifies ownership, accepted status, validity, exact SKU/quantity set, CRM-approved payment method, tax and total, then creates the order using the server-stored quoted prices. Browser-submitted prices are ignored. The accepted quote is marked `converted_to_order` and linked to the new order.
+
+The quote-backed checkout is currently supported on the adopted PostgreSQL runtime. It does not silently fall back to current catalogue prices on the legacy JSON runtime.
+
+## 5. Payment and credit decisions
+
+The current production website does not yet have a live online bank-gateway adapter. For CRM quotes, online payment is therefore not offered by the production checkout until a real gateway adapter is configured and tested. Transfer and credit methods are supported:
+
+- Transfer orders create a pending manual payment attempt. After finance verifies the bank receipt, CRM calls `POST /api/v1/orders/{id}/payment-confirmation` with `orders:write` and the latest revision.
+- Credit orders reserve the available credit at checkout. CRM calls `POST /api/v1/orders/{id}/credit-decision` with `decision: "approved"` or `"rejected"`. Approval captures the credit reservation; rejection releases it and cancels the order.
+- CRM polls `GET /api/v1/orders` to receive the new order and subsequent payment/credit state.
+
+These are server-validated actions; browser-only payment success is never accepted.
+
+## 6. Important remaining boundary
+
+This connection now covers authenticated multi-SKU inquiry creation, CRM manual pricing, customer accept/reject, quote-backed locked-price checkout, manual transfer verification and credit approval/rejection.
+
+The following still require a separate implementation and CRM integration before the full commercial lifecycle is complete:
+
+- A real online payment gateway adapter and provider callback verification.
+- CRM-generated signed/unsigned PDF storage and secure publication. The website currently provides a printable, unsigned proforma view that customers can save as PDF; it does not yet host a CRM-generated PDF file.
+- Final invoice publication from CRM/accounting to the customer portal.
+- A dedicated API for CRM-managed B2B approval, grade, price-list assignment, credit limit and customer payment permissions.
+- Unified customer messages, support tickets and FORZA activity timeline.
+
+Do not claim these remaining capabilities are live until they are implemented and tested end-to-end.
 
 ## 5. Required CRM runtime configuration
 
