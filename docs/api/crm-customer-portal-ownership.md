@@ -86,7 +86,8 @@ These operations require website-side implementation, integration tests, and an 
 
 ## API delivery and synchronization rules
 
-- For the initial inquiry feed, CRM server polls `GET /api/v1/inquiries?status=pending&limit=100&offset=0` every 10–20 seconds and also re-reads on reconnect.
+- For new requests, CRM server polls `GET /api/v1/inquiries?status=pending&limit=100&offset=0` every 10–20 seconds and also re-reads on reconnect.
+- After sending a quote, CRM separately polls `status=approved`, `status=rejected`, and `status=converted_to_order` (or `status=all`) to receive the customer's decision and the order conversion reference. The default status is pending and does not include those later states.
 - Upsert by the stable pair `sourceSystem = "sanatpish.com"` and `externalId = inquiry.id`; never create a new CRM record on every poll.
 - Use the `revision` returned by the website as `expectedRevision` for revision-guarded writes. On HTTP 409, re-read before retrying.
 - Persist a CRM-side sync cursor, last successful poll, last error, and last processed external ID. A failed poll must not silently mark requests as imported.
