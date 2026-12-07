@@ -325,10 +325,10 @@ async function answerInquiry(req: Request, res: Response, identity: Authenticate
   const total = subtotal + taxAmount;
   if (!Number.isSafeInteger(total) || total <= 0) throw apiError(400, 'مبلغ نهایی پیش‌فاکتور معتبر نیست.');
   const allowedPaymentMethods = ['online', 'transfer', 'credit'];
-  const paymentMethods = Array.isArray(req.body?.paymentMethods)
-    ? [...new Set(req.body.paymentMethods.map((value: unknown) => String(value)))]
+  const paymentMethods: string[] = Array.isArray(req.body?.paymentMethods)
+    ? [...new Set<string>(req.body.paymentMethods.map((value: unknown) => String(value)))]
     : ['online', 'transfer'];
-  if (!paymentMethods.length || paymentMethods.some((method: string) => !allowedPaymentMethods.includes(method)))
+  if (!paymentMethods.length || paymentMethods.some(method => !allowedPaymentMethods.includes(method)))
     throw apiError(400, 'روش‌های پرداخت پیش‌فاکتور معتبر نیستند.');
   const paymentTerms = typeof req.body?.paymentTerms === 'string' ? req.body.paymentTerms.trim().slice(0, 1000) : '';
   const sellerSource = req.body?.sellerInfo && typeof req.body.sellerInfo === 'object' && !Array.isArray(req.body.sellerInfo)
