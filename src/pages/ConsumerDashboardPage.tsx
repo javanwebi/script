@@ -266,8 +266,29 @@ export const ConsumerDashboardPage: React.FC = () => {
   const handleReorderItems = async (order: CustomerOrderItem) => {
     if (!resolvedConfig.permissions.allowQuickReorder) return;
     const requestedItems = order.items.map((item) => {
-      const product = getProductByCode(item.code);
-      return product ? { product, quantity: item.quantity } : null;
+      const family = getProductByCode(item.code) || catalog.find((candidate) =>
+        (candidate.variants || []).some((variant: any) =>
+          [variant.code, variant.accountingCode, variant.vitrinCode]
+            .some((value) => String(value || "").trim().toLowerCase() === item.code.toLowerCase()),
+        ),
+      );
+      const variant = family?.variants?.find((candidate: any) =>
+        [candidate.code, candidate.accountingCode, candidate.vitrinCode]
+          .some((value) => String(value || "").trim().toLowerCase() === item.code.toLowerCase()),
+      );
+      if (!family || (family.code.toLowerCase() !== item.code.toLowerCase() && !variant)) return null;
+      const product = {
+        ...family,
+        code: item.code,
+        name: item.name || variant?.name || family.name,
+        brand: variant?.brand || family.brand,
+        unit: item.unit || variant?.unit || family.unit,
+        variantSize: variant?.size || variant?.variantSize,
+        accountingCode: variant?.accountingCode,
+        vitrinCode: variant?.vitrinCode,
+        technicalSpecs: variant?.technicalSpecs || family.technicalSpecs,
+      } as Product;
+      return { product, quantity: item.quantity };
     });
     if (!requestedItems.length || requestedItems.some((item) => item === null)) {
       showToast("برخی کدهای سفارش قبلی در کاتالوگ فعال نیستند؛ برای آن اقلام با فروش تماس بگیرید.");
