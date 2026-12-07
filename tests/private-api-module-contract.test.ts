@@ -76,6 +76,25 @@ test('customer contact and order shipping data require customers:read', () => {
   assert.match(api, /identity\.scopes\.includes\('customers:read'\)/);
 });
 
+test('customer 360 requires CRM and contact scopes and returns the existing source-of-truth records', () => {
+  assert.match(resources, /crm_customer_360_read[\s\S]*?deps\.requireScope\(identity, 'customers:read'\)/);
+  assert.match(resources, /customer_image_identifications/);
+  assert.match(resources, /customer_ai_consultations/);
+  assert.match(resources, /customer_product_interests/);
+  assert.match(resources, /monthlyPurchases/);
+  assert.match(resources, /yearlyPurchases/);
+  assert.match(resources, /orderDto\(row\)/);
+  assert.match(resources, /safeInquiry\(item, true\)/);
+});
+
+test('support API omits internal messages and gates customer contact details', () => {
+  assert.match(resources, /message\.internal !== true/);
+  assert.match(resources, /identity\.scopes\.includes\('customers:read'\)/);
+  assert.match(resources, /expectedUpdatedAt/);
+  assert.match(scopes, /support:read/);
+  assert.match(scopes, /support:write/);
+});
+
 test('warehouse API does not race a request already assigned to a warehouse operator', () => {
   assert.match(resources, /if \(request\.warehouse_assigned_to\) throw deps\.apiError\(409/);
   assert.match(resources, /reviewed_by=null/);
