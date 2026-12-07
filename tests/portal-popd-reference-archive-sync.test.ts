@@ -603,7 +603,8 @@ test('product detail sends authenticated quote requests and preserves legacy war
   assert.match(detail, /openAuthModal\(window\.location\.pathname \+ window\.location\.search\)/);
   assert.doesNotMatch(detail, /data-testid="product-forza-consult"/);
   assert.match(detail, /useForzaProductAssistant/);
-  assert.match(detail, /forceCart: true/);
+  assert.match(detail, /setProductContext\(productAssistantContext\)/);
+  assert.match(detail, /return \(\) => setProductContext\(null\)/);
   assert.match(cart, /submitInquiryItems/);
   assert.match(cart, /quote_decision/);
   assert.match(cart, /addAcceptedQuoteToCart/);
