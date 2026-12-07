@@ -4,7 +4,6 @@ import {
   ArrowUpLeft,
   CheckCircle2,
   Clock3,
-  Download,
   FileText,
   LoaderCircle,
   Printer,
@@ -277,7 +276,7 @@ export function PortalInquiries({ labels }: { labels: Record<string, string> }) 
                       </div>
                       <div className="text-left text-xs leading-6">
                         <p>شماره: {item.quoteExternalReference || item.requestNumber || item.id}</p>
-                        <p>تاریخ: {new Date(item.date).toLocaleDateString("fa-IR")}</p>
+                        <p>تاریخ: {item.date}</p>
                         {item.priceValidityDate && <p>اعتبار تا: {new Date(item.priceValidityDate).toLocaleDateString("fa-IR")}</p>}
                       </div>
                     </div>
@@ -311,7 +310,7 @@ export function PortalInquiries({ labels }: { labels: Record<string, string> }) 
                     </thead>
                     <tbody>
                       {lines.map((line, index) => {
-                        const priced = line as typeof line & { suggestedPrice?: number };
+                        const priced = line as typeof line & { suggestedPrice?: number; unitPriceToman?: number };
                         const price = Number(priced.suggestedPrice ?? priced.unitPriceToman ?? 0);
                         return (
                           <tr key={line.productCode}>
