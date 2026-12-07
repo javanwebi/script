@@ -10,6 +10,7 @@ import {
   ZoomIn,
 } from 'lucide-react';
 import type { Product } from '../../types';
+import { useCart } from '../../context/CartContext';
 import { useCatalogPanelMode } from '../../hooks/useCatalogPanelMode';
 import { Modal } from '../ui/Modal';
 import { formatPrice, toPersianDigits } from '../../utils/formatters';
@@ -43,6 +44,7 @@ export const NonBeltFamilyGrid: React.FC<NonBeltFamilyGridProps> = ({
   showPrices,
 }) => {
   const navigate = useNavigate();
+  const { submitInquiryItems } = useCart();
   const [panelMode] = useCatalogPanelMode();
   const canShowPrices = showPrices ?? panelMode;
   const location = useLocation();
@@ -55,6 +57,9 @@ export const NonBeltFamilyGrid: React.FC<NonBeltFamilyGridProps> = ({
   const [visibleCount, setVisibleCount] = useState(PAGE_STEP);
   const [previewItem, setPreviewItem] = useState<NonBeltGridItem | null>(null);
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
+  const [quantities, setQuantities] = useState<Record<string, number>>({});
+  const [busyCode, setBusyCode] = useState<string | null>(null);
+  const [quoteFeedback, setQuoteFeedback] = useState<string | null>(null);
 
   const familyReferenceImages = useMemo(
     () => getNonBeltFamilyReferenceImages(product),
@@ -94,8 +99,42 @@ export const NonBeltFamilyGrid: React.FC<NonBeltFamilyGridProps> = ({
     [filteredItems, visibleCount],
   );
 
-  const openSkuQuoteRequest = (item: NonBeltGridItem) => {
-    navigate(productPathPrefix + encodeURIComponent(item.variant.code));
+  const ordersPath = location.pathname.startsWith('/account/')
+    ? '/account?tab=orders_pricelist'
+    : '/consumer-dashboard?tab=orders';
+  const quantityFor = (code: string) => Math.max(1, Math.floor(Number(quantities[code] || 1)));
+  const setSkuQuantity = (code: string, value: number) => {
+    setQuantities((previous) => ({ ...previous, [code]: Math.max(1, Math.min(100000, Math.floor(value || 1))) }));
+  };
+  const handleRequestQuote = async (item: NonBeltGridItem, quantity: number) => {
+    const { variant, displayTitle, uniqueImageUrl } = item;
+    if (busyCode) return;
+    setBusyCode(variant.code);
+    setQuoteFeedback(null);
+    const quoteProduct: Product = {
+      ...product,
+      code: variant.code,
+      name: displayTitle,
+      brand: variant.brand || product.brand,
+      unit: variant.unit || product.unit || 'عدد',
+      accountingCode: variant.accountingCode || (variant.code.startsWith('OWNER-') ? undefined : variant.code),
+      vitrinCode: variant.vitrinCode,
+      vitrinCodeAliases: variant.vitrinCodeAliases || [],
+      variantSize: variant.size,
+      technicalSpecs: variant.technicalSpecs || [],
+      images: uniqueImageUrl ? [uniqueImageUrl] : [],
+      image: uniqueImageUrl || undefined,
+      inquiryOnly: true,
+    };
+    try {
+      const result = await submitInquiryItems([{ product: quoteProduct, quantity }]);
+      setQuoteFeedback(`درخواست پیش‌فاکتور ${result.requestNumber} ثبت شد.`);
+      navigate(ordersPath);
+    } catch (error) {
+      setQuoteFeedback(error instanceof Error ? error.message : 'ثبت درخواست پیش‌فاکتور انجام نشد.');
+    } finally {
+      setBusyCode(null);
+    }
   };
 
   if (singleSkuMode && selectedSkuItem) {
@@ -185,14 +224,21 @@ export const NonBeltFamilyGrid: React.FC<NonBeltFamilyGridProps> = ({
                   </p>
                 )}
 
-                <button
-                  type="button"
-                  onClick={() => openSkuQuoteRequest(selectedSkuItem)}
-                  className="mt-auto inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#E06518] px-5 text-sm font-bold text-white hover:bg-[#c85612]"
-                >
-                  <FileText className="h-4 w-4" />
-                  ثبت درخواست پیش‌فاکتور
-                </button>
+                <div className="mt-auto flex items-center gap-3">
+                  <label className="flex items-center gap-2 text-xs font-bold text-slate-600">
+                    تعداد
+                    <input type="number" min={1} max={100000} value={quantityFor(variant.code)}
+                      onChange={(event) => setSkuQuantity(variant.code, Number(event.target.value))}
+                      className="h-10 w-20 rounded-lg border border-slate-200 bg-white px-2 text-center font-bold" />
+                  </label>
+                  <button type="button" disabled={busyCode === variant.code}
+                    onClick={() => void handleRequestQuote(selectedSkuItem, quantityFor(variant.code))}
+                    className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-[#E56B1E] px-4 text-xs font-black text-white hover:bg-[#c85612] disabled:opacity-50">
+                    {busyCode === variant.code ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <FileText className="h-4 w-4" />}
+                    ثبت درخواست پیش‌فاکتور
+                  </button>
+                </div>
+                {quoteFeedback && <p role="status" className="mt-2 text-xs text-[#E56B1E]">{quoteFeedback}</p>}
               </div>
             </div>
           </section>
@@ -435,13 +481,20 @@ export const NonBeltFamilyGrid: React.FC<NonBeltFamilyGridProps> = ({
                           <span>مشاهده محصول مستقل و مشخصات SKU</span>
                           <ChevronLeft className="w-3.5 h-3.5" />
                         </Link>
-<Link
-                          to={productPathPrefix + encodeURIComponent(variant.code)}
-                          className="w-full h-10 rounded-xl bg-[#E06518] px-4 text-xs font-bold text-white flex items-center justify-center gap-2 transition-colors hover:bg-[#c85612]"
-                        >
-                          <FileText className="w-4 h-4 shrink-0" />
-                          <span>ثبت درخواست پیش‌فاکتور</span>
-                        </Link>
+<div className="flex items-center gap-2">
+                          <label className="flex items-center gap-1 text-[10px] font-bold text-slate-500">
+                            تعداد
+                            <input type="number" min={1} max={100000} value={quantityFor(variant.code)}
+                              onChange={(event) => setSkuQuantity(variant.code, Number(event.target.value))}
+                              className="h-9 w-16 rounded-lg border border-slate-200 bg-white px-1 text-center text-xs font-bold" />
+                          </label>
+                          <button type="button" disabled={busyCode === variant.code}
+                            onClick={() => void handleRequestQuote(item, quantityFor(variant.code))}
+                            className="flex h-10 flex-1 items-center justify-center gap-2 rounded-xl bg-[#E56B1E] px-3 text-[11px] font-black text-white transition-colors hover:bg-[#c85612] disabled:opacity-50">
+                            {busyCode === variant.code ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <FileText className="h-4 w-4" />}
+                            ثبت پیش‌فاکتور
+                          </button>
+                        </div>
                       </div>
                     </div>
                   </article>
@@ -528,14 +581,20 @@ export const NonBeltFamilyGrid: React.FC<NonBeltFamilyGridProps> = ({
               ))}
             </div>
 
-            <button
-              type="button"
-              onClick={() => openSkuQuoteRequest(previewItem)}
-              className="w-full h-11 rounded-xl bg-[#E06518] hover:bg-[#c85612] text-white text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer"
-            >
-              <FileText className="w-4 h-4" />
-              <span>ثبت درخواست پیش‌فاکتور</span>
-            </button>
+            <div className="flex items-center gap-3">
+              <label className="flex items-center gap-2 text-xs font-bold text-slate-600">
+                تعداد
+                <input type="number" min={1} max={100000} value={quantityFor(previewItem.variant.code)}
+                  onChange={(event) => setSkuQuantity(previewItem.variant.code, Number(event.target.value))}
+                  className="h-10 w-20 rounded-lg border border-slate-200 bg-white px-2 text-center font-bold" />
+              </label>
+              <button type="button" disabled={busyCode === previewItem.variant.code}
+                onClick={() => void handleRequestQuote(previewItem, quantityFor(previewItem.variant.code))}
+                className="h-11 flex-1 rounded-xl bg-[#E56B1E] hover:bg-[#c85612] text-white text-xs font-black flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50">
+                {busyCode === previewItem.variant.code ? <LoaderCircle className="w-4 h-4 animate-spin" /> : <FileText className="w-4 h-4" />}
+                <span>ثبت درخواست پیش‌فاکتور</span>
+              </button>
+            </div>
           </div>
         </Modal>
       )}
