@@ -67,6 +67,11 @@ interface HighVolumeOrderItem {
   trackingCode: string;
   carrier: string;
   itemsCount: number;
+  paymentStatus: string;
+  paymentMethod: string;
+  invoiceNumber?: string | null;
+  invoiceDocumentUrl?: string | null;
+  invoiceStamped?: boolean;
 }
 
 export const AccountPage: React.FC = () => {
@@ -289,6 +294,11 @@ export const AccountPage: React.FC = () => {
       trackingCode: o.trackingCode || "",
       carrier: o.shippingMethod || "",
       itemsCount: o.items.length,
+      paymentStatus: o.paymentStatus || "pending_review",
+      paymentMethod: o.paymentMethod || "",
+      invoiceNumber: o.invoiceNumber || null,
+      invoiceDocumentUrl: o.invoiceDocumentUrl || null,
+      invoiceStamped: o.invoiceStamped === true,
     }));
   const [toast, setToast] = useState<string | null>(null);
   const skusPerPage = 14;
@@ -659,13 +669,15 @@ export const AccountPage: React.FC = () => {
                       <th className="py-3 px-4 font-bold">
                         {portalLabel("وضعیت ارسال")}
                       </th>
+                      <th className="py-3 px-4 font-bold">وضعیت پرداخت</th>
+                      <th className="py-3 px-4 font-bold">فاکتور نهایی</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {orders.length === 0 && (
                       <tr>
                         <td
-                          colSpan={6}
+                          colSpan={8}
                           className="p-6 text-center text-sm text-slate-500"
                         >
                           هنوز سفارشی برای این حساب ثبت نشده است.
@@ -699,6 +711,25 @@ export const AccountPage: React.FC = () => {
                           <span className="text-emerald-700 font-bold text-xs">
                             {ord.statusText}
                           </span>
+                        </td>
+                        <td className="py-3 px-4 text-xs font-bold">
+                          {ord.paymentStatus === "paid" ? "پرداخت تأییدشده"
+                            : ord.paymentStatus === "credit_approved" ? "اعتبار تأییدشده"
+                            : ord.paymentStatus === "credit_rejected" ? "اعتبار ردشده"
+                            : "در انتظار تأیید"}
+                          {ord.paymentMethod === "credit" ? " · اعتباری" : ord.paymentMethod === "transfer" ? " · حواله" : ""}
+                        </td>
+                        <td className="py-3 px-4">
+                          {ord.invoiceDocumentUrl ? (
+                            <a href={ord.invoiceDocumentUrl} target="_blank" rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 rounded-lg bg-orange-50 px-2.5 py-1.5 font-bold text-[#E56B1E]">
+                              <FileText className="h-3.5 w-3.5" />
+                              دانلود PDF
+                            </a>
+                          ) : (
+                            <span className="text-[11px] text-slate-400">هنوز صادر نشده</span>
+                          )}
+                          {ord.invoiceNumber && <small className="mt-1 block font-mono text-slate-500" dir="ltr">{ord.invoiceNumber}</small>}
                         </td>
                       </tr>
                     ))}
