@@ -343,8 +343,8 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
                             : "answered",
                   answeredPrice: r.answeredPrice == null ? undefined : Number(r.answeredPrice),
                   subtotalAmount: r.subtotalAmount == null ? undefined : Number(r.subtotalAmount),
-                  taxEnabled: r.taxEnabled !== false,
-                  taxPercent: r.taxPercent == null ? 10 : Number(r.taxPercent),
+                  taxEnabled: r.taxEnabled === true,
+                  taxPercent: r.taxPercent == null ? 0 : Number(r.taxPercent),
                   taxAmount: r.taxAmount == null ? 0 : Number(r.taxAmount),
                   paymentMethods: Array.isArray(r.paymentMethods) ? r.paymentMethods : ["online", "transfer"],
                   paymentTerms: r.paymentTerms || "",
@@ -751,6 +751,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
       throw new Error("درخواست ارسال شد اما شماره پیگیری دریافت نشد؛ وضعیت را در سفارش‌های من بررسی کنید.");
 
     customerInquiryRequestKeys.current.delete(fingerprint);
+    await hydratePortal({ includeProducts: false }).catch(() => undefined);
     return { requestNumber };
   };
 
