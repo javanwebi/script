@@ -36,7 +36,7 @@ import {
 import { useAuth } from "../context/AuthContext";
 import { useCart } from "../context/CartContext";
 import { getManagedCatalogProducts, getProductByCode, subscribeCatalogChanges } from "../data/mockGenerator";
-import { searchConsumerProducts, resolveCurrentRetailReorder } from "../utils/consumerCatalogView";
+import { searchConsumerProducts } from "../utils/consumerCatalogView";
 
 import { toPersianDigits } from "../utils/formatters";
 import { getCurrentCustomerSkuPrice } from "../utils/customerPricing";
@@ -83,7 +83,7 @@ interface CustomerOrderItem {
 export const ConsumerDashboardPage: React.FC = () => {
   const { currentUser, logout, updateProfile } = useAuth();
   const user = currentUser;
-  const { addToCart, cart: cartItems = [], orders: customerOrders } = useCart();
+  const { submitInquiryItems, cart: cartItems = [], orders: customerOrders } = useCart();
   const navigate = useNavigate();
 
   // اگر کاربر متعلق به پنل خرید بالا (CRM) باشد، فقط به /account دسترسی دارد
@@ -263,19 +263,23 @@ export const ConsumerDashboardPage: React.FC = () => {
     return;
   };
 
-  const handleReorderItems = (order: CustomerOrderItem) => {
+  const handleReorderItems = async (order: CustomerOrderItem) => {
     if (!resolvedConfig.permissions.allowQuickReorder) return;
-    let added = 0;
-    for (const item of order.items) {
-      const current = resolveCurrentRetailReorder(item.code, item.quantity, getProductByCode);
-      if (!current) continue;
-      addToCart(current.product, current.quantity);
-      added += 1;
+    const requestedItems = order.items.map((item) => {
+      const product = getProductByCode(item.code);
+      return product ? { product, quantity: item.quantity } : null;
+    });
+    if (!requestedItems.length || requestedItems.some((item) => item === null)) {
+      showToast("برخی کدهای سفارش قبلی در کاتالوگ فعال نیستند؛ برای آن اقلام با فروش تماس بگیرید.");
+      return;
     }
-    const missing = order.items.length - added;
-    showToast(added
-      ? `${toPersianDigits(added)} قلم با قیمت فعلی کاتالوگ به سبد افزوده شد${missing ? `؛ ${toPersianDigits(missing)} قلم نیاز به انتخاب یا استعلام مجدد دارد.` : "."}`
-      : "کدهای این سفارش اکنون قابل خرید مستقیم نیستند؛ لطفاً کالاها را دوباره از کاتالوگ انتخاب کنید.");
+    try {
+      const result = await submitInquiryItems(requestedItems as Array<{ product: Product; quantity: number }>);
+      showToast(`درخواست پیش‌فاکتور مجدد ${result.requestNumber} ثبت شد؛ قیمت روز توسط کارشناسان بررسی می‌شود.`);
+      navigate("/consumer-dashboard?tab=orders");
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : "ثبت درخواست پیش‌فاکتور مجدد انجام نشد.");
+    }
   };
 
   const handleDownloadMyPriceListExcel = () => {
@@ -658,7 +662,7 @@ export const ConsumerDashboardPage: React.FC = () => {
                               className="consumer-home-add"
                             >
                               <Plus className="w-3.5 h-3.5" />
-                              <span>{portalLabel("انتخاب کد و سفارش")}</span>
+                              <span>{portalLabel("انتخاب کد و پیش‌فاکتور")}</span>
                             </button>
                           </div>
                         </div>
@@ -786,7 +790,7 @@ export const ConsumerDashboardPage: React.FC = () => {
                     {resolvedConfig.permissions.allowInvoicePrint &&
                       <button type="button" onClick={() => setSelectedReceiptOrder(activeOrder)}><FileText size={17}/> مشاهده فاکتور</button>}
                     {resolvedConfig.permissions.allowQuickReorder &&
-                      <button type="button" onClick={() => handleReorderItems(activeOrder)}><RefreshCw size={17}/> سفارش مجدد</button>}
+                      <button type="button" onClick={() => handleReorderItems(activeOrder)}><RefreshCw size={17}/> درخواست پیش‌فاکتور مجدد</button>}
                   </div>
                 </section>
               )}
@@ -907,7 +911,7 @@ export const ConsumerDashboardPage: React.FC = () => {
                         <button type="button" className="consumer-product-cta"
                           onClick={() => handleQuickAddProduct(prod)}>
                           <Plus size={16} />
-                          {needsSelection ? "انتخاب کد کالا" : "مشاهده و سفارش"}
+                          {needsSelection ? "انتخاب کد کالا" : "مشاهده و استعلام"}
                         </button>
                       </article>
                     );
