@@ -588,7 +588,7 @@ test('deployment imports the pinned archive into the active DB before starting t
   assert.match(canary, /OWNER_CATALOG_RUNTIME_SYNC_OK/);
 });
 
-test('product detail sends authenticated quote requests and retires anonymous intake with contextual floating FORZA', () => {
+test('product detail sends authenticated quote requests and preserves legacy warehouse intake with contextual floating FORZA', () => {
   const detail = readFileSync('src/pages/PopdProductDetailPage.tsx', 'utf8');
   const cart = readFileSync('src/context/CartContext.tsx', 'utf8');
   const cartPage = readFileSync('src/pages/CartPage.tsx', 'utf8');
@@ -602,8 +602,8 @@ test('product detail sends authenticated quote requests and retires anonymous in
   assert.match(detail, /forceCart: true/);
   assert.match(cart, /submitInquiryItems/);
   assert.match(cart, /action: "inquiry"/);
-  assert.match(guestQuoteApi, /GUEST_QUOTE_RETIRED/);
-  assert.match(guestQuoteApi, /status\(410\)/);
+  assert.match(guestQuoteApi, /app\.post\('\/api\/guest-quote-requests'/);
+  assert.match(guestQuoteApi, /app\.get\('\/api\/admin\/guest-quote-requests'/);
   assert.match(cartPage, /ثبت پیش‌فاکتور اقلام استعلامی/);
   assert.match(cartPage, /quoteOnlyCartItems\.length > 0/);
   const selector = readFileSync('src/components/product/PopdProductVariants.tsx', 'utf8');
