@@ -207,7 +207,7 @@ function safeInquiry(inquiry: InquiryRow, includePhone: boolean) {
     taxEnabled: inquiry.taxEnabled === true,
     taxPercent: inquiry.taxPercent === undefined ? 0 : Number(inquiry.taxPercent),
     taxAmount: inquiry.taxAmount === undefined ? 0 : Number(inquiry.taxAmount),
-    paymentMethods: Array.isArray(inquiry.paymentMethods) ? inquiry.paymentMethods : ['online', 'transfer'],
+    paymentMethods: Array.isArray(inquiry.paymentMethods) ? inquiry.paymentMethods : ['transfer'],
     paymentTerms: String(inquiry.paymentTerms || ''),
     sellerInfo: inquiry.sellerInfo && typeof inquiry.sellerInfo === 'object' ? inquiry.sellerInfo : null,
     customerDecision: inquiry.customerDecision || null,
@@ -324,10 +324,10 @@ async function answerInquiry(req: Request, res: Response, identity: Authenticate
   const taxAmount = taxEnabled ? Math.round(subtotal * taxPercent / 100) : 0;
   const total = subtotal + taxAmount;
   if (!Number.isSafeInteger(total) || total <= 0) throw apiError(400, 'مبلغ نهایی پیش‌فاکتور معتبر نیست.');
-  const allowedPaymentMethods = ['online', 'transfer', 'credit'];
+  const allowedPaymentMethods = ['transfer', 'credit'];
   const paymentMethods: string[] = Array.isArray(req.body?.paymentMethods)
     ? [...new Set<string>(req.body.paymentMethods.map((value: unknown) => String(value)))]
-    : ['online', 'transfer'];
+    : ['transfer'];
   if (!paymentMethods.length || paymentMethods.some(method => !allowedPaymentMethods.includes(method)))
     throw apiError(400, 'روش‌های پرداخت پیش‌فاکتور معتبر نیستند.');
   const paymentTerms = typeof req.body?.paymentTerms === 'string' ? req.body.paymentTerms.trim().slice(0, 1000) : '';
