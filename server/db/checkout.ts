@@ -9,6 +9,7 @@ const invalid=(message:string,status=400)=>Object.assign(new Error(message),{sta
 /** Pending order only. No browser callback can confirm payment or grant points. */
 export async function createOrder(client:SqlClient,profile:any,input:any){
  if(adoptedSchema())return createAdoptedOrder(client,profile,input);
+ if(input.quoteId)throw invalid('خرید با پیش‌فاکتور تأییدشده فقط روی پایگاه داده عملیاتی سایت پشتیبانی می‌شود.',503);
  const key=String(input.requestKey || '');if(!/^[0-9a-f-]{36}$/i.test(key))throw invalid('شناسه درخواست معتبر نیست.');
  if(!Array.isArray(input.items)||!input.items.length||input.items.length>200)throw invalid('سبد خرید معتبر نیست.');
  const items=input.items.map((i:any)=>({code:String(i.code),quantity:Number(i.quantity)})).sort((a:any,b:any)=>a.code.localeCompare(b.code));
