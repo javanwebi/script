@@ -437,7 +437,6 @@ export const ProductDetailPage: React.FC = () => {
         categorySlug={categorySlug}
         categoryTitle={categoryTitle}
         showPrices={showCommercial}
-        canAddToCart={buyingAllowed && canViewCommercial}
       />
     );
   }
