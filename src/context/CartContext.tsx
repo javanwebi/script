@@ -56,6 +56,7 @@ export interface InquiryItem {
     unitPriceToman?: number;
     suggestedPrice?: number;
     discountPercent?: number;
+    technicalSpecs?: string[];
     notes?: string;
   }>;
   notes?: string;
@@ -611,22 +612,44 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
       showQuoteNotice("اقلام پیش‌فاکتور قابل بازیابی نیستند.", true);
       return false;
     }
+    const catalog = getManagedCatalogProducts();
     const quotedCart = lines.map((line) => {
-      const product = getProductByCode(line.productCode);
+      const code = String(line.productCode || "").trim();
+      const family = getProductByCode(code) || catalog.find((candidate) =>
+        (candidate.variants || []).some((variant: any) =>
+          [variant.code, variant.accountingCode, variant.vitrinCode]
+            .some((value) => String(value || "").trim().toLowerCase() === code.toLowerCase()),
+        ),
+      );
+      const variant = family?.variants?.find((candidate: any) =>
+        [candidate.code, candidate.accountingCode, candidate.vitrinCode]
+          .some((value) => String(value || "").trim().toLowerCase() === code.toLowerCase()),
+      );
       const price = Number(line.suggestedPrice ?? line.unitPriceToman);
-      if (!product || !Number.isSafeInteger(price) || price < 0 || !Number.isInteger(Number(line.quantity)) || Number(line.quantity) < 1)
-        return null;
-      return {
-        product: {
-          ...product,
-          code: line.productCode,
-          name: line.productName || product.name,
-          inquiryOnly: false,
-          quotePriceLocked: true,
-          prices: { ...product.prices, base: price, retail: price, wholesale: price, dealer: price },
-        },
-        quantity: Number(line.quantity),
-      };
+      if (
+        !family ||
+        (String(family.code).toLowerCase() !== code.toLowerCase() && !variant) ||
+        !Number.isSafeInteger(price) ||
+        price < 0 ||
+        !Number.isInteger(Number(line.quantity)) ||
+        Number(line.quantity) < 1
+      ) return null;
+      const product = {
+        ...family,
+        code,
+        name: line.productName || variant?.name || family.name,
+        brand: line.brand || variant?.brand || family.brand,
+        unit: line.unit || variant?.unit || family.unit,
+        variantSize: line.variantSize || variant?.size || variant?.variantSize,
+        accountingCode: line.accountingCode || variant?.accountingCode,
+        vitrinCode: line.vitrinCode || variant?.vitrinCode,
+        technicalSpecs: line.technicalSpecs || variant?.technicalSpecs || family.technicalSpecs,
+        images: variant?.images?.length ? variant.images : family.images,
+        inquiryOnly: false,
+        quotePriceLocked: true,
+        prices: { ...family.prices, base: price, retail: price, wholesale: price, dealer: price },
+      } as Product;
+      return { product, quantity: Number(line.quantity) };
     });
     if (quotedCart.some((item) => item === null)) {
       showQuoteNotice("یکی از کالاهای پیش‌فاکتور در کاتالوگ فعلی قابل بازیابی نیست؛ با فروش تماس بگیرید.", true);
