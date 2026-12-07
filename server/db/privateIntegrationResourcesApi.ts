@@ -197,7 +197,7 @@ function safeInquiry(row: Record<string, any>, includePhone: boolean) {
     taxEnabled: row.taxEnabled === true,
     taxPercent: row.taxPercent === undefined ? 0 : Number(row.taxPercent),
     taxAmount: row.taxAmount === undefined ? 0 : Number(row.taxAmount),
-    paymentMethods: Array.isArray(row.paymentMethods) ? row.paymentMethods : ['online', 'transfer'],
+    paymentMethods: Array.isArray(row.paymentMethods) ? row.paymentMethods : ['transfer'],
     paymentTerms: String(row.paymentTerms || ''),
     sellerInfo: row.sellerInfo && typeof row.sellerInfo === 'object' ? row.sellerInfo : null,
     customerDecision: row.customerDecision || null,
