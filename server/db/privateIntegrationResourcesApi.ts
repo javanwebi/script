@@ -253,6 +253,9 @@ function safeOrder(row: Record<string, any>, includeContact: boolean) {
   };
   if (includeContact) {
     result.shippingAddress = String(row.shippingAddress || '');
+    result.requestedDeliveryDate = row.requestedDeliveryDate || null;
+    result.deliveryLocation = row.deliveryLocation || null;
+    result.deliveryNotes = String(row.deliveryNotes || '');
     result.recipientName = String(row.recipientName || '');
     result.recipientPhone = String(row.recipientPhone || '');
   }
