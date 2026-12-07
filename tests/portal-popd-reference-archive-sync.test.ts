@@ -588,20 +588,22 @@ test('deployment imports the pinned archive into the active DB before starting t
   assert.match(canary, /OWNER_CATALOG_RUNTIME_SYNC_OK/);
 });
 
-test('product detail exposes separate cart and guest quote actions with contextual floating FORZA', () => {
+test('product detail sends authenticated quote requests and retires anonymous intake with contextual floating FORZA', () => {
   const detail = readFileSync('src/pages/PopdProductDetailPage.tsx', 'utf8');
   const cart = readFileSync('src/context/CartContext.tsx', 'utf8');
   const cartPage = readFileSync('src/pages/CartPage.tsx', 'utf8');
   const guestQuoteApi = readFileSync('server/db/guestQuoteWarehouseApi.ts', 'utf8');
   assert.match(detail, /data-testid="belt-add-to-cart"/);
-  assert.match(detail, /درخواست پیش‌فاکتور بدون ثبت‌نام/);
+  assert.match(detail, /درخواست پیش‌فاکتور/);
+  assert.match(detail, /if \(!currentUser\)/);
+  assert.match(detail, /openAuthModal\(window\.location\.pathname \+ window\.location\.search\)/);
   assert.doesNotMatch(detail, /data-testid="product-forza-consult"/);
   assert.match(detail, /useForzaProductAssistant/);
   assert.match(detail, /forceCart: true/);
   assert.match(cart, /submitInquiryItems/);
-  assert.match(guestQuoteApi, /from app_private\.source_archives/);
-  assert.match(guestQuoteApi, /engineeredCatalog\.json/);
-  assert.match(guestQuoteApi, /variant_name|v->>'size'/);
+  assert.match(cart, /action: "inquiry"/);
+  assert.match(guestQuoteApi, /GUEST_QUOTE_RETIRED/);
+  assert.match(guestQuoteApi, /status\(410\)/);
   assert.match(cartPage, /ثبت پیش‌فاکتور اقلام استعلامی/);
   assert.match(cartPage, /quoteOnlyCartItems\.length > 0/);
   const selector = readFileSync('src/components/product/PopdProductVariants.tsx', 'utf8');
