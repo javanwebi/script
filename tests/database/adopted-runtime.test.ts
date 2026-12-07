@@ -78,8 +78,8 @@ test('approved CRM quotation creates a locked-price order and a verifiable manua
  assert.equal(order.finalAmount,2750);
  assert.equal(order.paymentMethod,'transfer');
  assert.equal(order.paymentStatus,'pending_review');
- assert.equal(order.items[0].unitPrice,1000);
- assert.equal(order.items[1].unitPrice,500);
+ assert.equal(order.items.find((item:any)=>item.productCode==='quote-part-z')?.unitPrice,1000);
+ assert.equal(order.items.find((item:any)=>item.productCode==='quote-part-a')?.unitPrice,500);
  assert.equal((await db.query<any>("select status::text as status,raw_payload->>'convertedOrderId' as order_id from public.price_inquiries where id='INQ-QUOTE-1'")).rows[0].status,'converted_to_order');
  assert.equal((await db.query<any>("select count(*)::int as n from public.payment_attempts where order_id=$1 and provider='manual_transfer' and state='pending'",[order.id])).rows[0].n,1);
  const attempt=(await db.query<any>('select id from public.payment_attempts where order_id=$1',[order.id])).rows[0];
