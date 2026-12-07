@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { readOrderDelivery, assertDeliveryDateNotPast } from './orderDelivery';
 import type { SqlClient } from './connection';
 import { toman } from './adopted';
 
@@ -80,8 +81,9 @@ export async function createAdoptedOrder(client: SqlClient, profile: Row, input:
   if (input.paymentMethod === 'transfer' && !receiptNumber)
     throw invalid('برای ثبت حواله، شماره پیگیری یا ارجاع فیش واریز را وارد کنید.');
 
+  const delivery = readOrderDelivery(input);
   const digest = crypto.createHash('sha256')
-    .update(JSON.stringify({ quoteId: quoteId || null, items, addressId: input.addressId, shippingId: input.shippingId, paymentMethod: input.paymentMethod, receiptNumber: receiptNumber || null, bankName: String(input.bankName || '').trim() || null }))
+    .update(JSON.stringify({ quoteId: quoteId || null, items, addressId: input.addressId, shippingId: input.shippingId, paymentMethod: input.paymentMethod, receiptNumber: receiptNumber || null, bankName: String(input.bankName || '').trim() || null, ...delivery }))
     .digest('hex');
 
   await client.query('select pg_advisory_xact_lock(hashtextextended($1,0))', ['checkout:' + authId]);
@@ -100,6 +102,7 @@ export async function createAdoptedOrder(client: SqlClient, profile: Row, input:
     return orderDto(previous);
   }
 
+  assertDeliveryDateNotPast(delivery);
   const owner = (await client.query(
     "select * from public.user_profiles where id=$1 and status='active'",
     [authId],
@@ -246,6 +249,7 @@ export async function createAdoptedOrder(client: SqlClient, profile: Row, input:
   const orderNumber = 'SP-' + id.slice(0, 8).toUpperCase();
   const paymentAttemptId = input.paymentMethod === 'transfer' ? crypto.randomUUID() : null;
   const metadata = {
+    ...delivery,
     orderNumber,
     customerId: profile.id,
     role: profile.role,
