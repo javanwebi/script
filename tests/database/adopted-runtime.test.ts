@@ -57,29 +57,33 @@ test('approved CRM quotation creates a locked-price order and a verifiable manua
  await db.query('insert into auth.users(id,phone,phone_confirmed_at) values($1,$2,now())',[id,'989120000001']);
  const profile={id:'legacy-quote-buyer',authUserId:id,fullName:'Quote Buyer',role:'retail',addresses:[{id:'factory',province:'Yazd',city:'Yazd',fullAddress:'Factory'}]};
  await persistAdoptedUsers(sql,[profile]);
- await saveAdoptedProducts(sql,[{code:'quote-family',name:'Quoted part',categorySlug:'parts',categoryName:'Parts',variants:[{code:'quote-part',name:'Quoted part'}]}]);
- await db.exec("update public.variant_commercial_specs set stock=8,stock_known=true,inquiry_only=true,retail_price=0,currency='IRT' where variant_code='quote-part'");
+ await saveAdoptedProducts(sql,[{code:'quote-family',name:'Quoted part',categorySlug:'parts',categoryName:'Parts',variants:[{code:'quote-part-z',name:'Quoted part Z'},{code:'quote-part-a',name:'Quoted part A'}]}]);
+ await db.exec("update public.variant_commercial_specs set stock=8,stock_known=true,inquiry_only=true,retail_price=0,currency='IRT' where variant_code in ('quote-part-z','quote-part-a')");
  await db.query('update public.user_profiles set can_view_prices=false,can_view_stock=false where id=$1',[id]);
  const validUntil=new Date(Date.now()+7*86400000).toISOString();
- const quoteItems=[{productCode:'quote-part',productName:'Quoted part',quantity:2,unit:'عدد',unitPriceToman:1100,suggestedPrice:1000,discountPercent:9.09}];
- const quotePayload={id:'INQ-QUOTE-1',inquiryNumber:'INQ-QUOTE-1',customerId:'legacy-quote-buyer',customerName:'Quote Buyer',status:'approved',customerDecision:'accepted',priceValidityDate:validUntil,items:quoteItems,subtotalAmount:2000,taxEnabled:true,taxPercent:10,taxAmount:200,answeredPrice:2200,paymentMethods:['transfer'],paymentTerms:'واریز بانکی پس از تأیید پیش‌فاکتور',quoteExternalReference:'CRM-PRO-001'};
+ const quoteItems=[
+  {productCode:'quote-part-z',productName:'Quoted part Z',quantity:2,unit:'عدد',unitPriceToman:1100,suggestedPrice:1000,discountPercent:9.09},
+  {productCode:'quote-part-a',productName:'Quoted part A',quantity:1,unit:'عدد',unitPriceToman:600,suggestedPrice:500,discountPercent:16.67},
+ ];
+ const quotePayload={id:'INQ-QUOTE-1',inquiryNumber:'INQ-QUOTE-1',customerId:'legacy-quote-buyer',customerName:'Quote Buyer',status:'approved',customerDecision:'accepted',priceValidityDate:validUntil,items:quoteItems,subtotalAmount:2500,taxEnabled:true,taxPercent:10,taxAmount:250,answeredPrice:2750,paymentMethods:['transfer'],paymentTerms:'واریز بانکی پس از تأیید پیش‌فاکتور',quoteExternalReference:'CRM-PRO-001'};
  await db.query(
   "insert into public.price_inquiries(id,user_id,customer_name,phone,product_code,product_name,quantity,status,quoted_total_price,validity_date,items,raw_payload) values($1,$2,$3,$4,$5,$6,$7,'approved',$8,$9,$10::jsonb,$11::jsonb)",
-  ['INQ-QUOTE-1',id,'Quote Buyer','09120000000','quote-part','Quoted part',2,2200,validUntil,JSON.stringify(quoteItems),JSON.stringify(quotePayload)]
+  ['INQ-QUOTE-1',id,'Quote Buyer','09120000000','quote-part-z','Quoted part Z',2,2750,validUntil,JSON.stringify(quoteItems),JSON.stringify(quotePayload)]
  );
- const input={requestKey:'dddddddd-dddd-4ddd-8ddd-dddddddddddd',quoteId:'INQ-QUOTE-1',items:[{code:'quote-part',quantity:2}],addressId:'factory',shippingId:'freight',paymentMethod:'transfer'};
+ const input={requestKey:'dddddddd-dddd-4ddd-8ddd-dddddddddddd',quoteId:'INQ-QUOTE-1',items:[{code:'quote-part-z',quantity:2},{code:'quote-part-a',quantity:1}],addressId:'factory',shippingId:'freight',paymentMethod:'transfer'};
  await db.exec('begin');const order=await createAdoptedOrder(sql,profile,input);await db.exec('commit');
  assert.equal(order.quoteId,'INQ-QUOTE-1');
- assert.equal(order.totalAmount,2000);
- assert.equal(order.taxAmount,200);
- assert.equal(order.finalAmount,2200);
+ assert.equal(order.totalAmount,2500);
+ assert.equal(order.taxAmount,250);
+ assert.equal(order.finalAmount,2750);
  assert.equal(order.paymentMethod,'transfer');
  assert.equal(order.paymentStatus,'pending_review');
  assert.equal(order.items[0].unitPrice,1000);
+ assert.equal(order.items[1].unitPrice,500);
  assert.equal((await db.query<any>("select status::text as status,raw_payload->>'convertedOrderId' as order_id from public.price_inquiries where id='INQ-QUOTE-1'")).rows[0].status,'converted_to_order');
  assert.equal((await db.query<any>("select count(*)::int as n from public.payment_attempts where order_id=$1 and provider='manual_transfer' and state='pending'",[order.id])).rows[0].n,1);
  const attempt=(await db.query<any>('select id from public.payment_attempts where order_id=$1',[order.id])).rows[0];
- await db.query("select app_private.record_verified_payment($1,'BANK-REC-001',2200,'IRT',$2::jsonb)",[attempt.id,JSON.stringify({source:'crm-manual-transfer-review',receiptNumber:'BANK-REC-001'})]);
+ await db.query("select app_private.record_verified_payment($1,'BANK-REC-001',2750,'IRT',$2::jsonb)",[attempt.id,JSON.stringify({source:'crm-manual-transfer-review',receiptNumber:'BANK-REC-001'})]);
  assert.equal((await adoptedOrders(sql,id)).find((item:any)=>item.id===order.id)?.paymentStatus,'paid');
  await db.exec('begin');assert.equal((await createAdoptedOrder(sql,profile,input)).id,order.id);await db.exec('commit');
  await db.exec('begin');await assert.rejects(createAdoptedOrder(sql,profile,{...input,requestKey:'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee'}),/پیش‌فاکتور/);await db.exec('rollback');
