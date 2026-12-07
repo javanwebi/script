@@ -996,6 +996,7 @@ export const ProductDetailPage: React.FC = () => {
                 <button
                   type="button"
                   data-testid="belt-request-quote"
+                  disabled={quoteBusy}
                   onClick={() => void handleQuoteRequest()}
                   className="w-full h-12 sm:h-11 rounded-xl px-4 text-sm font-bold flex items-center justify-center gap-2 transition-colors active:scale-[0.99] cursor-pointer bg-[#E06518] hover:bg-[#c85612] text-white"
                 >
@@ -1340,6 +1341,7 @@ export const ProductDetailPage: React.FC = () => {
           <button
             type="button"
             data-testid="belt-mobile-request-quote"
+            disabled={quoteBusy}
             onClick={() => void handleQuoteRequest()}
             className="h-11 px-5 rounded-xl text-xs font-bold shrink-0 inline-flex items-center justify-center gap-2 transition-colors active:scale-[0.98] cursor-pointer bg-[#E06518] active:bg-[#c85612] text-white shadow-xs"
           >
