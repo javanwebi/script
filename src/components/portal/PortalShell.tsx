@@ -165,7 +165,7 @@ export function PortalShell({
         .filter((m): m is PortalMenuItemConfig => Boolean(m))
     : menus.slice(0, 3);
   const consumerSectionTitles: Record<string, string> = {
-    orders: "سفارش‌ها و رهگیری مرسوله",
+    orders: "سفارش‌های من",
     quick_buy: "خرید سریع قطعات",
     club_rewards: "باشگاه مشتریان",
     receipts: "فاکتورها و رسیدها",
@@ -174,7 +174,7 @@ export function PortalShell({
     purchase_list: "لیست خرید چندکدی",
   };
   const consumerSectionDescriptions: Record<string, string> = {
-    orders: "پیگیری سفارش‌های ثبت‌شده، مرسوله‌ها و خرید مجدد",
+    orders: "پیگیری درخواست‌های پیش‌فاکتور، سفارش‌ها و وضعیت مرسوله‌ها",
     quick_buy: "جستجوی دقیق با نام یا کد فنی قطعه",
     club_rewards: "سطح عضویت، مسیر پیشرفت و مزایای منتشرشده",
     receipts: "سوابق خرید، جزئیات پرداخت و چاپ فاکتور",
