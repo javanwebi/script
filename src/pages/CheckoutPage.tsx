@@ -15,7 +15,6 @@ import {
   Building,
   ShieldCheck,
   FileText,
-  UploadCloud,
   FileCheck,
   AlertCircle,
   Copy,
@@ -55,9 +54,15 @@ export const CheckoutPage: React.FC = () => {
     : ['online', 'transfer', 'credit'] as Array<'online' | 'transfer' | 'credit'>;
   // The production website has no live bank adapter yet. Do not offer online
   // payment for a CRM quote until the adapter is deployed.
-  const availablePaymentMethods = quoteCheckout && databaseStorageEnabled()
+  const availablePaymentMethods = databaseStorageEnabled()
     ? requestedPaymentMethods.filter((method) => method !== 'online')
     : requestedPaymentMethods;
+  const sellerBankInfo = quoteCheckout?.sellerInfo || {};
+  const sellerIban = String(sellerBankInfo.bankIban || '').replace(/\s/g, '');
+  const sellerCard = String(sellerBankInfo.bankCard || '').trim();
+  const sellerBankName = String(sellerBankInfo.bankName || '').trim();
+  const sellerAccountHolder = String(sellerBankInfo.accountHolder || sellerBankInfo.legalName || '').trim();
+  const hasSellerBankDetails = Boolean(sellerIban || sellerCard);
   const effectivePaymentMethod = availablePaymentMethods.includes(paymentMethod)
     ? paymentMethod
     : availablePaymentMethods[0] || 'transfer';
@@ -79,7 +84,6 @@ export const CheckoutPage: React.FC = () => {
 
   // Card to Card fields
   const [transferReceiptNumber, setTransferReceiptNumber] = useState('');
-  const [receiptUploaded, setReceiptUploaded] = useState(false);
   const [copiedBankInfo, setCopiedBankInfo] = useState(false);
 
   // Bank Gateway Simulation State
@@ -117,7 +121,11 @@ export const CheckoutPage: React.FC = () => {
   const handleFinalOrderSubmit = async () => {
     if (!activeAddress) return;
     if (!availablePaymentMethods.length) {
-      window.alert("درگاه آنلاین هنوز به سرور متصل نشده است. از CRM بخواهید روش انتقال بانکی یا اعتبار مجاز را برای این پیش‌فاکتور فعال کند.");
+      window.alert("روش پرداخت قابل استفاده برای این سفارش در CRM تنظیم نشده است.");
+      return;
+    }
+    if (effectivePaymentMethod === 'transfer' && databaseStorageEnabled() && !transferReceiptNumber.trim()) {
+      window.alert("شماره پیگیری یا ارجاع فیش واریز را وارد کنید.");
       return;
     }
 
@@ -132,7 +140,8 @@ export const CheckoutPage: React.FC = () => {
       address: activeAddress,
       shippingMethod: selectedShipping,
       paymentMethod: effectivePaymentMethod,
-      receiptImage: receiptUploaded ? 'uploaded_receipt_slip.png' : undefined,
+      receiptNumber: transferReceiptNumber.trim() || undefined,
+      bankName: sellerBankName || undefined,
     });
     setCompletedOrder(order); } catch(error:any){window.alert(error.message);}
   };
@@ -692,7 +701,7 @@ export const CheckoutPage: React.FC = () => {
                         کارت‌به‌کارت / حواله پایا / ساتنا به حساب بازرگانی اطلس
                       </div>
                       <p className="text-[#777A7D] text-[11px]">
-                        واریز به حساب رسمی بانک ملی ایران و ثبت شماره فیش یا آپلود رسید ماک
+                        واریز طبق اطلاعات حسابی که کارشناس CRM در پیش‌فاکتور اعلام کرده و ثبت شماره پیگیری واقعی فیش
                       </p>
                     </div>
                   </div>
@@ -701,21 +710,29 @@ export const CheckoutPage: React.FC = () => {
                 {/* Sub-view for Card to Card */}
                 {effectivePaymentMethod === 'transfer' && (
                   <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-3 text-xs">
-                    <div className="flex items-center justify-between bg-white p-3 rounded-lg border border-slate-200">
-                      <div>
-                        <div className="text-[#777A7D]">شماره شبای بانک ملی بنام بازرگانی تسمه اطلس یزد:</div>
-                        <div className="font-mono font-bold text-sm text-[#55565A] mt-0.5" dir="ltr">
-                          IR45 0170 0000 0012 3456 7890 12
-                        </div>
-                        <div className="text-[11px] text-[#777A7D]">شماره کارت: ۶۰۳۷-۹۹۷۵-۸۲۱۱-۴۵۹۰</div>
+                    <div className="flex items-center justify-between bg-white p-3 rounded-lg border border-slate-200 gap-3">
+                      <div className="min-w-0">
+                        {hasSellerBankDetails ? (
+                          <>
+                            {sellerBankName && <div className="text-[#777A7D]">بانک: {sellerBankName}</div>}
+                            {sellerAccountHolder && <div className="text-[11px] text-slate-600 mt-0.5">به نام: {sellerAccountHolder}</div>}
+                            {sellerIban && <div className="font-mono font-bold text-sm text-[#55565A] mt-1 break-all" dir="ltr">{sellerIban}</div>}
+                            {sellerCard && <div className="text-[11px] text-[#777A7D] mt-1" dir="ltr">شماره کارت: {sellerCard}</div>}
+                          </>
+                        ) : (
+                          <div className="text-[11px] leading-6 text-amber-800">
+                            اطلاعات حساب بانکی هنوز از CRM دریافت نشده است. پیش از واریز، با کارشناس فروش تماس بگیرید.
+                          </div>
+                        )}
                       </div>
                       <button
                         type="button"
-                        onClick={() => copyToClipboard('IR450170000000123456789012')}
-                        className="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 rounded-lg text-slate-700 font-bold flex items-center gap-1 cursor-pointer"
+                        disabled={!hasSellerBankDetails}
+                        onClick={() => copyToClipboard(sellerIban || sellerCard)}
+                        className="shrink-0 px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 rounded-lg text-slate-700 font-bold flex items-center gap-1 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                       >
                         <Copy className="w-3.5 h-3.5" />
-                        <span>{copiedBankInfo ? 'کپی شد!' : 'کپی شبا'}</span>
+                        <span>{copiedBankInfo ? 'کپی شد!' : sellerIban ? 'کپی شبا' : 'کپی کارت'}</span>
                       </button>
                     </div>
 
@@ -734,22 +751,10 @@ export const CheckoutPage: React.FC = () => {
                         />
                       </div>
 
-                      <div>
-                        <label className="block text-[11px] font-medium text-[#55565A] mb-1">
-                          آپلود تصویر فیش / رسید واریز (ماک):
-                        </label>
-                        <button
-                          type="button"
-                          onClick={() => setReceiptUploaded(true)}
-                          className={`w-full px-3 py-2 rounded-lg border flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
-                            receiptUploaded
-                              ? 'bg-emerald-50 border-emerald-300 text-emerald-700 font-bold'
-                              : 'bg-white border-dashed border-slate-300 hover:bg-slate-50 text-slate-600'
-                          }`}
-                        >
-                          <UploadCloud className="w-4 h-4" />
-                          <span>{receiptUploaded ? 'رسید آپلود شد (تأیید)' : 'انتخاب تصویر فیش'}</span>
-                        </button>
+                      <div className="flex items-end">
+                        <p className="text-[10px] leading-5 text-slate-500">
+                          پس از ثبت سفارش، کارشناسان مالی شماره پیگیری را با گردش حساب تطبیق می‌دهند. ثبت این شماره به‌تنهایی به معنی تأیید پرداخت نیست.
+                        </p>
                       </div>
                     </div>
                   </div>
@@ -911,9 +916,11 @@ export const CheckoutPage: React.FC = () => {
             <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 text-[11px] text-[#777A7D] space-y-1">
               <div className="flex items-center gap-1 font-bold text-[#55565A]">
                 <FileCheck className="w-3.5 h-3.5 text-[#E06518]" />
-                <span>فاکتور رسمی دارای شماره اقتصادی</span>
+                <span>{quoteCheckout ? "سفارش بر اساس پیش‌فاکتور تأییدشده" : "صدور سند نهایی پس از تأیید سفارش"}</span>
               </div>
-              <p>پیش‌فاکتور رسمی بلافاصله پس از ثبت جهت بارگذاری در سامانه مؤدیان صادر می‌گردد.</p>
+              <p>{quoteCheckout
+                ? "پیش‌فاکتور بدون مهر است. فاکتور نهایی پس از تأیید پرداخت یا شرایط اعتباری در CRM صادر خواهد شد."
+                : "ثبت سفارش به معنی صدور فاکتور نهایی یا تأیید پرداخت نیست."}</p>
             </div>
           </div>
         </div>
@@ -934,13 +941,13 @@ export const CheckoutPage: React.FC = () => {
             <div className="py-2 space-y-2">
               <div className="text-xs text-[#777A7D]">مبلغ قابل پرداخت:</div>
               <div className="text-2xl font-black text-[#55565A]">
-                {formatPrice(finalTotalAmount)}
+                {formatPrice(quoteOrderTotal)}
               </div>
               <div className="text-[11px] text-slate-500">پذیرنده: شرکت صنعت پیش (بازرگانی تسمه اطلس یزد)</div>
             </div>
 
             <div className="p-3 bg-amber-50 rounded-xl border border-amber-200 text-[11px] text-amber-900 leading-relaxed">
-              این یک شبیه‌ساز واقعی درگاه شتاب است. برای ثبت سفارش روی دکمه «پرداخت موفق» کلیک کنید.
+              این فقط محیط آزمایشی است و پرداخت واقعی انجام نمی‌شود. درگاه بانکی عملیاتی باید جداگانه متصل و تأیید شود.
             </div>
 
             <div className="flex gap-3 pt-2">
