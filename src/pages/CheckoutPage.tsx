@@ -69,7 +69,9 @@ export const CheckoutPage: React.FC = () => {
   const availablePaymentMethods = quoteCheckoutUnavailable
     ? []
     : databaseStorageEnabled()
-      ? requestedPaymentMethods.filter((method) => method !== 'online' && (method !== 'transfer' || hasSellerBankDetails))
+      ? quoteCheckout
+        ? requestedPaymentMethods.filter((method) => method !== 'online' && (method !== 'transfer' || hasSellerBankDetails))
+        : requestedPaymentMethods.filter((method) => method !== 'transfer' || hasSellerBankDetails)
       : requestedPaymentMethods;
   const effectivePaymentMethod = availablePaymentMethods.includes(paymentMethod)
     ? paymentMethod
