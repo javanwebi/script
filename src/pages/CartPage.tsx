@@ -97,7 +97,7 @@ export const CartPage: React.FC = () => {
       const result = await submitInquiryItems(quoteOnlyCartItems);
       quoteOnlyCartItems.forEach(item => removeFromCart(item.product.code));
       setQuoteFeedback(`درخواست پیش‌فاکتور شما ثبت شد. شماره پیگیری: ${result.requestNumber}. وضعیت در سفارش‌های من قابل پیگیری است.`);
-      navigate(window.location.pathname.startsWith("/account") ? "/account?tab=orders_pricelist" : "/consumer-dashboard?tab=orders");
+      navigate(window.location.pathname.startsWith("/account") ? "/account?tab=orders_pricelist&filter=quote_pending" : "/consumer-dashboard?tab=orders&filter=quote_pending");
     } catch (error) {
       setQuoteFeedbackError(true);
       setQuoteFeedback(error instanceof Error ? error.message : "ثبت درخواست پیش‌فاکتور انجام نشد.");
