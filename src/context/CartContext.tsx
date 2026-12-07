@@ -644,7 +644,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
         name: line.productName || variant?.name || family.name,
         brand: line.brand || variant?.brand || family.brand,
         unit: line.unit || variant?.unit || family.unit,
-        variantSize: line.variantSize || variant?.size || variant?.variantSize,
+        variantSize: line.variantSize || variant?.size,
         accountingCode: line.accountingCode || variant?.accountingCode,
         vitrinCode: line.vitrinCode || variant?.vitrinCode,
         technicalSpecs: line.technicalSpecs || variant?.technicalSpecs || family.technicalSpecs,
