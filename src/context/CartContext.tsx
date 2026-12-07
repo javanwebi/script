@@ -156,6 +156,9 @@ interface CartContextType {
     receiptImage?: string;
     receiptNumber?: string;
     bankName?: string;
+    requestedDeliveryDate?: string;
+    deliveryLocation?: { latitude: number; longitude: number };
+    deliveryNotes?: string;
   }) => Promise<Order>;
   // Computed values
   itemCount: number;
@@ -868,15 +871,19 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
     receiptImage?: string;
     receiptNumber?: string;
     bankName?: string;
+    requestedDeliveryDate?: string;
+    deliveryLocation?: { latitude: number; longitude: number };
+    deliveryNotes?: string;
   }): Promise<Order> => {
     if (cart.some((item) => item.product.quotePriceLocked === true) && !quoteCheckoutId)
       throw new Error("شناسه پیش‌فاکتور تأییدشده در دسترس نیست؛ سفارش را از بخش سفارش‌های من دوباره به سبد خرید منتقل کنید.");
     if (quoteCheckoutId && !databaseStorageEnabled())
       throw new Error("خرید بر اساس پیش‌فاکتور تأییدشده فقط در پایگاه داده عملیاتی فعال است؛ سفارش آزمایشی ثبت نشد.");
+    const delivery = { requestedDeliveryDate: params.requestedDeliveryDate || undefined, deliveryLocation: params.deliveryLocation, deliveryNotes: params.deliveryNotes?.trim() || undefined };
     if(databaseStorageEnabled()){
-      const fingerprint=JSON.stringify({user:currentUser?.id,quoteId:quoteCheckoutId,items:cart.map(item=>({code:item.product.code,quantity:item.quantity})),address:params.address.id,shipping:params.shippingMethod.id,payment:params.paymentMethod,receiptNumber:params.receiptNumber || null,bankName:params.bankName || null});
+      const fingerprint=JSON.stringify({user:currentUser?.id,quoteId:quoteCheckoutId,items:cart.map(item=>({code:item.product.code,quantity:item.quantity})),address:params.address.id,shipping:params.shippingMethod.id,payment:params.paymentMethod,receiptNumber:params.receiptNumber || null,bankName:params.bankName || null,...delivery});
       if(checkoutRequest.current?.fingerprint!==fingerprint)checkoutRequest.current={fingerprint,key:crypto.randomUUID()};
-      const res=await fetch('/api/checkout',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({requestKey:checkoutRequest.current.key,quoteId:quoteCheckoutId || undefined,items:cart.map(item=>({code:item.product.code,quantity:item.quantity})),addressId:params.address.id,shippingId:params.shippingMethod.id,paymentMethod:params.paymentMethod,receiptNumber:params.receiptNumber,bankName:params.bankName})});
+      const res=await fetch('/api/checkout',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({requestKey:checkoutRequest.current.key,quoteId:quoteCheckoutId || undefined,items:cart.map(item=>({code:item.product.code,quantity:item.quantity})),addressId:params.address.id,shippingId:params.shippingMethod.id,paymentMethod:params.paymentMethod,receiptNumber:params.receiptNumber,bankName:params.bankName,...delivery})});
       const data=await res.json();if(!res.ok || !data.success)throw new Error(data.message || 'ثبت سفارش انجام نشد.');setOrders(previous=>[data.order,...previous]);clearCart();return data.order;
     }
     const orderNum = "ATLAS-1403-" + Math.floor(1000 + Math.random() * 9000);
@@ -902,6 +909,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
     const initialStatus: OrderStatus = isCredit ? "processing" : "registered";
 
     const newOrder: Order = {
+      ...delivery,
       id: "ord-" + Date.now(),
       orderNumber: orderNum,
       customerId: currentUser ? currentUser.id : "guest-user",
