@@ -155,10 +155,10 @@ export async function createAdoptedOrder(client: SqlClient, profile: Row, input:
       expectedItems.some((item: Row, index: number) => item.code !== submittedItems[index].code || item.quantity !== submittedItems[index].quantity)
     ) throw invalid('اقلام سبد خرید با پیش‌فاکتور تأییدشده یکسان نیستند.', 409);
 
-    allowedPaymentMethods = Array.isArray(quote.paymentMethods) && quote.paymentMethods.length
+    allowedPaymentMethods = (Array.isArray(quote.paymentMethods) && quote.paymentMethods.length
       ? quote.paymentMethods.map(String)
-      : ['transfer'];
-    if (!allowedPaymentMethods.includes(input.paymentMethod))
+      : ['transfer']).filter((method: string) => ['transfer', 'credit'].includes(method));
+    if (!allowedPaymentMethods.length || !allowedPaymentMethods.includes(input.paymentMethod))
       throw invalid('روش پرداخت انتخاب‌شده در شرایط این پیش‌فاکتور مجاز نیست.', 403);
     taxEnabled = quote.taxEnabled === true;
     taxPercent = taxEnabled ? Number(quote.taxPercent ?? 10) : 0;
