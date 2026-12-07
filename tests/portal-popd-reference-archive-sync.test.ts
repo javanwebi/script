@@ -593,7 +593,10 @@ test('product detail sends authenticated quote requests and preserves legacy war
   const cart = readFileSync('src/context/CartContext.tsx', 'utf8');
   const cartPage = readFileSync('src/pages/CartPage.tsx', 'utf8');
   const guestQuoteApi = readFileSync('server/db/guestQuoteWarehouseApi.ts', 'utf8');
-  assert.match(detail, /data-testid="belt-add-to-cart"/);
+  assert.match(detail, /data-testid="belt-request-quote"/);
+  assert.match(detail, /data-testid="belt-mobile-request-quote"/);
+  assert.match(detail, /navigate\("\/consumer-dashboard\?tab=orders"\)/);
+  assert.doesNotMatch(detail, /handleAddToCart/);
   assert.match(detail, /درخواست پیش‌فاکتور/);
   assert.match(detail, /if \(!currentUser\)/);
   assert.match(detail, /openAuthModal\(window\.location\.pathname \+ window\.location\.search\)/);
@@ -601,6 +604,9 @@ test('product detail sends authenticated quote requests and preserves legacy war
   assert.match(detail, /useForzaProductAssistant/);
   assert.match(detail, /forceCart: true/);
   assert.match(cart, /submitInquiryItems/);
+  assert.match(cart, /quote_decision/);
+  assert.match(cart, /addAcceptedQuoteToCart/);
+  assert.match(cart, /quoteId:quoteCheckoutId/);
   assert.match(cart, /action: "inquiry"/);
   assert.match(guestQuoteApi, /app\.post\('\/api\/guest-quote-requests'/);
   assert.match(guestQuoteApi, /app\.get\('\/api\/admin\/guest-quote-requests'/);
