@@ -678,21 +678,21 @@ export const CartPage: React.FC = () => {
                 </div>
               )}
 
-              {b2bSavings > 0 && (
+              {!quoteCheckoutId && b2bSavings > 0 && (
                 <div className="flex items-center justify-between text-emerald-600 font-bold">
                   <span>صرفه‌جویی خرید:</span>
                   <span>- {formatPrice(b2bSavings)}</span>
                 </div>
               )}
 
-              {discountAmount > 0 && (
+              {!quoteCheckoutId && discountAmount > 0 && (
                 <div className="flex items-center justify-between text-emerald-600 font-bold">
                   <span>تخفیف کوپن:</span>
                   <span>- {formatPrice(discountAmount)}</span>
                 </div>
               )}
 
-              {tierDiscountAmount > 0 && (
+              {!quoteCheckoutId && tierDiscountAmount > 0 && (
                 <div className="flex items-center justify-between text-emerald-600 font-bold">
                   <span>
                     تخفیف سبد خرید ({toPersianDigits(tierDiscountPercent)}٪):
@@ -701,7 +701,7 @@ export const CartPage: React.FC = () => {
                 </div>
               )}
 
-              {clubPointsDiscount > 0 && (
+              {!quoteCheckoutId && clubPointsDiscount > 0 && (
                 <div className="flex items-center justify-between text-orange-600 font-bold">
                   <span>تخفیف امتیاز باشگاه:</span>
                   <span>- {formatPrice(clubPointsDiscount)}</span>
@@ -728,7 +728,7 @@ export const CartPage: React.FC = () => {
                   مبلغ نهایی فاکتور:
                 </span>
                 <div className="text-xl font-black text-[#E06518]">
-                  {formatPrice(finalTotalAmount)}
+                  {formatPrice(quoteCheckout ? Number(quoteCheckout.answeredPrice || 0) + shippingCost : finalTotalAmount)}
                 </div>
               </div>
             </div>
