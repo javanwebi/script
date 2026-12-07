@@ -175,8 +175,8 @@ This connection now covers authenticated multi-SKU inquiry creation, CRM manual 
 The following still require a separate implementation and CRM integration before the full commercial lifecycle is complete:
 
 - A real online payment gateway adapter and provider callback verification.
-- CRM-generated signed/unsigned PDF storage and secure publication. The website currently provides a printable, unsigned proforma view that customers can save as PDF; it does not yet host a CRM-generated PDF file.
-- Final invoice publication from CRM/accounting to the customer portal.
+- CRM-generated signed/unsigned PDF storage and secure publication. The website provides a printable, unsigned proforma view and a final-invoice download link once CRM publishes a secure HTTPS PDF URL. The website does not generate or store the final invoice PDF itself.
+- CRM-side final invoice PDF generation/storage and calling `POST /api/v1/orders/{id}/invoice` after payment or credit approval.
 - A dedicated API for CRM-managed B2B approval, grade, price-list assignment, credit limit and customer payment permissions.
 - Unified customer messages, support tickets and FORZA activity timeline.
 
