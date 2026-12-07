@@ -979,8 +979,8 @@ export const ConsumerDashboardPage: React.FC = () => {
                       <div className="consumer-invoice-amount"><small>مبلغ کل</small><strong>{formatPrice(o.totalAmount)} تومان</strong></div>
                       <div className="consumer-invoice-state">
                         <span className={o.paymentStatus === "paid" ? "is-paid" : "is-pending"}>
-                          {o.paymentStatus === "paid" ? <CheckCircle2 size={15}/> : <Clock size={15}/>}
-                          {o.paymentStatus === "paid" ? "پرداخت تأییدشده" : o.paymentStatus === "awaiting_payment" ? "در انتظار پرداخت" : "در انتظار تأیید"}
+                          {o.paymentStatus === "paid" || o.paymentStatus === "credit_approved" ? <CheckCircle2 size={15}/> : <Clock size={15}/ >}
+                          {o.paymentStatus === "paid" ? "پرداخت تأییدشده" : o.paymentStatus === "credit_approved" ? "اعتبار تأییدشده" : o.paymentStatus === "credit_rejected" ? "درخواست اعتبار رد شد" : o.paymentStatus === "awaiting_payment" ? "در انتظار پرداخت" : "در انتظار تأیید"}
                         </span>
                       </div>
                       <button type="button" className="consumer-inline-action"
@@ -1153,7 +1153,9 @@ export const ConsumerDashboardPage: React.FC = () => {
                     </div>
                     <div className={`font-bold mt-0.5 ${selectedReceiptOrder.paymentStatus === "paid" ? "text-emerald-700" : "text-amber-700"}`}>
                       {selectedReceiptOrder.paymentStatus === "paid" ? portalLabel("پرداخت تأییدشده")
-                                        : portalLabel("پرداخت در انتظار تأیید")}
+                        : selectedReceiptOrder.paymentStatus === "credit_approved" ? portalLabel("اعتبار تأییدشده")
+                        : selectedReceiptOrder.paymentStatus === "credit_rejected" ? portalLabel("درخواست اعتبار رد شد")
+                        : portalLabel("پرداخت در انتظار تأیید")}
                     </div>
                   </div>
                 </div>
