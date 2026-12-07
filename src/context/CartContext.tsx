@@ -869,6 +869,8 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
     receiptNumber?: string;
     bankName?: string;
   }): Promise<Order> => {
+    if (cart.some((item) => item.product.quotePriceLocked === true) && !quoteCheckoutId)
+      throw new Error("شناسه پیش‌فاکتور تأییدشده در دسترس نیست؛ سفارش را از بخش سفارش‌های من دوباره به سبد خرید منتقل کنید.");
     if (quoteCheckoutId && !databaseStorageEnabled())
       throw new Error("خرید بر اساس پیش‌فاکتور تأییدشده فقط در پایگاه داده عملیاتی فعال است؛ سفارش آزمایشی ثبت نشد.");
     if(databaseStorageEnabled()){
