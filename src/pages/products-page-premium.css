@@ -1956,7 +1956,7 @@
 
 .catalogue-premium-page .catalogue-results-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 258px;
+  grid-template-columns: 258px minmax(0, 1fr);
   align-items: start;
   gap: 14px;
   min-width: 0;
@@ -2244,7 +2244,7 @@
 
 @media (max-width: 1200px) {
   .catalogue-premium-page .catalogue-results-layout {
-    grid-template-columns: minmax(0, 1fr) 235px;
+    grid-template-columns: 235px minmax(0, 1fr);
     gap: 11px;
   }
 
@@ -2282,7 +2282,7 @@
   }
 
   .catalogue-premium-page .catalogue-results-layout {
-    grid-template-columns: minmax(0, 1fr) 218px;
+    grid-template-columns: 218px minmax(0, 1fr);
     gap: 9px;
   }
 
