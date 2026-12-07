@@ -272,6 +272,13 @@ export interface Order {
   paymentTerms?: string;
   customerReceiptNumber?: string | null;
   customerBankName?: string | null;
+  invoiceNumber?: string | null;
+  invoiceDate?: string | null;
+  invoiceIssuedAt?: string | null;
+  invoiceDocumentUrl?: string | null;
+  invoiceStamped?: boolean;
+  invoiceTotalAmount?: number | null;
+  invoiceTaxAmount?: number | null;
   status: OrderStatus;
   createdAt: string;
   trackingCode?: string;
