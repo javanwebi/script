@@ -283,7 +283,7 @@ export const ConsumerDashboardPage: React.FC = () => {
         name: item.name || variant?.name || family.name,
         brand: variant?.brand || family.brand,
         unit: item.unit || variant?.unit || family.unit,
-        variantSize: variant?.size || variant?.variantSize,
+        variantSize: variant?.size,
         accountingCode: variant?.accountingCode,
         vitrinCode: variant?.vitrinCode,
         technicalSpecs: variant?.technicalSpecs || family.technicalSpecs,
