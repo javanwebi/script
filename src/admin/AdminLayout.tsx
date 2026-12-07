@@ -175,6 +175,14 @@ export const AdminLayout: React.FC = () => {
     return () => { mounted = false; };
   }, [currentUser]);
 
+  useEffect(() => {
+    if (currentUser?.role !== 'staff') return;
+    const visible = Object.entries(currentUser.permissions || {})
+      .filter(([, actions]) => actions.includes('view'))
+      .map(([section]) => section);
+    if (!visible.includes(activeTab)) setActiveTab(visible[0] || 'no_access');
+  }, [currentUser, activeTab]);
+
   // Scroll to top when active tab changes
   useEffect(() => {
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
