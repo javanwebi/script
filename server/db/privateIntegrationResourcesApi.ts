@@ -1110,7 +1110,8 @@ export function registerPrivateIntegrationResourcesApi(app: Express, deps: Depen
   addRoute(app, 'get', '/api/v1/forza/capabilities', 'forza:use', 'forza_capabilities_read', deps, async () => ({
     capabilities: [
       { id: 'catalog_lookup', available: true, description: 'جست‌وجوی کاتالوگ خانواده و SKU' },
-      { id: 'vision_identification', available: false, description: 'شناسایی تصویری از طریق API خارجی هنوز منتشر نشده است' },
+      { id: 'customer_event_history', available: true, endpoint: '/api/v1/crm/customers/{key}/360', description: 'تاریخچه متادیتای شناسایی تصویری و مشاوره FORZA در پرونده ۳۶۰ مشتری؛ مشروط به فعال بودن مخزن محلی مشتری' },
+      { id: 'vision_identification', available: false, description: 'اجرای شناسایی تصویری از طریق API خارجی هنوز منتشر نشده است' },
       { id: 'marking_recognition', available: false, description: 'خواندن مارکینگ تسمه از طریق API خارجی هنوز منتشر نشده است' },
       { id: 'voice_consultation', available: false, description: 'مکالمه صوتی FORZA از طریق API خارجی هنوز منتشر نشده است' },
     ],
