@@ -66,10 +66,11 @@ export const CheckoutPage: React.FC = () => {
   // Never show a payment route that the production site cannot complete.
   // Manual transfer is available only when the CRM quote supplies account details.
   const quoteCheckoutUnavailable = Boolean(quoteCheckoutId && !databaseStorageEnabled());
-  const availablePaymentMethods = quoteCheckoutUnavailable
+  const quoteCheckoutLoading = Boolean(quoteCheckoutId && !quoteCheckout);
+  const availablePaymentMethods = quoteCheckoutUnavailable || quoteCheckoutLoading
     ? []
     : databaseStorageEnabled()
-      ? quoteCheckout
+      ? quoteCheckoutId
         ? requestedPaymentMethods.filter((method) => method !== 'online' && (method !== 'transfer' || hasSellerBankDetails))
         : requestedPaymentMethods.filter((method) => method !== 'transfer' || hasSellerBankDetails)
       : requestedPaymentMethods;
@@ -701,7 +702,12 @@ export const CheckoutPage: React.FC = () => {
                   تبدیل پیش‌فاکتور به سفارش فقط روی پایگاه داده عملیاتی سایت انجام می‌شود؛ در این محیط هیچ سفارش آزمایشی ثبت نخواهد شد.
                 </div>
               )}
-              {!quoteCheckoutUnavailable && !availablePaymentMethods.length && (
+              {quoteCheckoutLoading && !quoteCheckoutUnavailable && (
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-[11px] leading-6 text-slate-700">
+                  در حال دریافت نسخه تأییدشده پیش‌فاکتور…
+                </div>
+              )}
+              {!quoteCheckoutUnavailable && !quoteCheckoutLoading && !availablePaymentMethods.length && (
                 <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-[11px] leading-6 text-amber-900">
                   برای این پیش‌فاکتور روش پرداخت عملیاتی تنظیم نشده است. لطفاً با کارشناس فروش تماس بگیرید.
                 </div>
