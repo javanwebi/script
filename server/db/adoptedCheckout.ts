@@ -65,7 +65,7 @@ export async function createAdoptedOrder(client: SqlClient, profile: Row, input:
     new Set(items.map((item: Row) => item.code)).size !== items.length
   ) throw invalid('تعداد کالا معتبر نیست.');
 
-  if (!['transfer', 'credit'].includes(input.paymentMethod))
+  if (!['online', 'transfer', 'credit'].includes(input.paymentMethod))
     throw invalid('روش پرداخت معتبر نیست.');
 
   const quoteId = typeof input.quoteId === 'string' ? input.quoteId.trim() : '';
