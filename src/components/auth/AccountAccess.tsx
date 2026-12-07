@@ -576,7 +576,7 @@ export function AccountAccess({
         </div>
         {pageVisual && (
           <div className="account-mobile-product-art" aria-hidden="true">
-            <img src={A.authHsForzaProducts} alt="" loading="lazy" decoding="async" />
+            <img src={A.authHsForzaProductsMobile} alt="" loading="lazy" decoding="async" />
           </div>
         )}
       </section>
