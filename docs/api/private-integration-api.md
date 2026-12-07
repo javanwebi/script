@@ -72,9 +72,12 @@ curl https://sanatpish.com/api/v1/catalog/skus?limit=50&offset=0 \
 | GET | /customers/{crm:id-or-profile:id} | customers:read | Read one customer record |
 | POST | /customers | customers:write | Create a CRM contact; does not create an Auth login |
 | PATCH | /customers/{crm:id-or-profile:id} | customers:write | Update approved contact fields |
+| GET | /crm/customers/{key}/360 | crm:read + customers:read | Read the unified customer 360 record |
 | GET | /crm/customers/{key}/followups | crm:read | Read customer follow-ups |
 | POST | /crm/customers/{key}/followups | crm:write | Create a customer follow-up |
 | PATCH | /crm/followups/{id} | crm:write | Update follow-up status |
+
+The 360 response joins the customer profile, quote/inquiry history, real orders, finance entries, support tickets, purchase analytics, follow-ups, FORZA image-identification metadata and FORZA consultation summaries. It never includes original customer image bytes, base64, or permanent image URLs. Contact fields require `customers:read`; the 360 route requires both `crm:read` and `customers:read`. FORZA image/consultation history and staff follow-ups are returned only when `CUSTOMER_360_LOCAL_VAULT_ENABLED=true` and the adopted migration is installed.
 
 Customer phone and email are returned only to clients that have customers:read. A CRM contact created through the API is not automatically a login account. Follow-up operations require CUSTOMER_360_LOCAL_VAULT_ENABLED=true in the server environment.
 
@@ -179,6 +182,16 @@ Content-Type: application/json
 
 Use `decision: "rejected"` to release the credit hold and cancel the order. An approved decision captures the credit reservation and confirms the order. Both endpoints require the `orders:write` scope and the latest `expectedRevision`.
 
+## Support tickets
+
+| Method | Endpoint | Scope | Purpose |
+|---|---|---|---|
+| GET | /support/tickets?status=&limit=50&offset=0 | support:read | List support tickets |
+| GET | /support/tickets/{id} | support:read | Read one ticket |
+| POST | /support/tickets/{id}/reply | support:write | Append a CRM support reply |
+
+Ticket reads omit internal messages. Customer name and phone are returned only when the integration also has `customers:read`. Replies are appended transactionally; optionally send `expectedUpdatedAt` from the last read to reject stale replies with HTTP 409.
+
 ## Smart warehouse
 
 | Method | Endpoint | Scope | Purpose |
@@ -197,7 +210,7 @@ Each item must include its id, warehouseStatus (available, partial, or unavailab
 | GET | /forza/capabilities | forza:use | List externally available FORZA API capabilities |
 | POST | /forza/catalog-lookup | forza:use | Search the live catalog by product name/code/size |
 
-The current external API exposes catalog lookup for FORZA integrations. Image identification, belt-marking recognition, live voice, and AI consultation are not yet exposed as external v1 endpoints; /forza/capabilities reports them as unavailable rather than implying they work.
+The current external API exposes catalog lookup and customer-specific FORZA history through the CRM 360 endpoint. The original image remains device-local; only metadata and sanitized recognition outcomes are returned. Remote image identification, belt-marking recognition, live voice, and live AI consultation are not yet exposed as external v1 processing endpoints; /forza/capabilities reports these as unavailable rather than implying they work.
 
 ## Reports
 
