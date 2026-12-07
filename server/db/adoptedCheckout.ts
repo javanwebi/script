@@ -143,12 +143,16 @@ export async function createAdoptedOrder(client: SqlClient, profile: Row, input:
 
     quoteItems = Array.isArray(quote.items) ? quote.items : [];
     if (!quoteItems.length) throw invalid('اقلام پیش‌فاکتور قابل بازیابی نیستند.', 409);
+    const sortByCode = (left: Row, right: Row) => String(left.code).localeCompare(String(right.code));
     const expectedItems = quoteItems
       .map((item: Row) => ({ code: String(item.productCode || '').trim(), quantity: Number(item.quantity) }))
-      .sort((left: Row, right: Row) => left.code.localeCompare(right.code));
+      .sort(sortByCode);
+    const submittedItems = items
+      .map((item: Row) => ({ code: String(item.code || '').trim(), quantity: Number(item.quantity) }))
+      .sort(sortByCode);
     if (
-      expectedItems.length !== items.length ||
-      expectedItems.some((item: Row, index: number) => item.code !== items[index].code || item.quantity !== items[index].quantity)
+      expectedItems.length !== submittedItems.length ||
+      expectedItems.some((item: Row, index: number) => item.code !== submittedItems[index].code || item.quantity !== submittedItems[index].quantity)
     ) throw invalid('اقلام سبد خرید با پیش‌فاکتور تأییدشده یکسان نیستند.', 409);
 
     allowedPaymentMethods = Array.isArray(quote.paymentMethods) && quote.paymentMethods.length
