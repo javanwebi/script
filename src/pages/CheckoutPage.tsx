@@ -735,7 +735,7 @@ export const CheckoutPage: React.FC = () => {
                 </label>
 
                 {/* Sub-view for Card to Card */}
-                {effectivePaymentMethod === 'transfer' && (
+                {effectivePaymentMethod === 'transfer' && availablePaymentMethods.includes('transfer') && (
                   <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-3 text-xs">
                     <div className="flex items-center justify-between bg-white p-3 rounded-lg border border-slate-200 gap-3">
                       <div className="min-w-0">
