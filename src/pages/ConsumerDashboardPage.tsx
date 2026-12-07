@@ -609,7 +609,7 @@ export const ConsumerDashboardPage: React.FC = () => {
                       </h3>
                       <p className="text-xs text-slate-500 mt-0.5">
                         {portalLabel(
-                          "قطعات و ملزومات پرمصرف صنعتی آماده افزودن مستقیم به سبد خرید شما",
+                          "قطعات و ملزومات پرمصرف صنعتی؛ مشاهده مشخصات و ثبت درخواست پیش‌فاکتور",
                         )}
                       </p>
                     </div>
