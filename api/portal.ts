@@ -779,44 +779,78 @@ export default async function handler(
       if (!auth.user) fail(401, "برای استعلام وارد حساب شوید.");
       if (!canSubmitCustomerInquiry(auth.user))
         fail(403, "برای ثبت استعلام، دسترسی حساب شما باید فعال باشد.");
-      const code = String(body.code || "").trim();
-      const quantity = Number(body.quantity);
-      const notes = String(body.notes || "").slice(0, 2000);
-      if (
-        !code ||
-        code.length > 100 ||
-        !Number.isInteger(quantity) ||
-        quantity < 1 ||
-        quantity > 9999
-      )
-        fail(400, "کد و تعداد معتبر وارد کنید.");
+
+      const requestKey = typeof body.requestKey === "string" && body.requestKey.trim()
+        ? body.requestKey.trim()
+        : crypto.randomUUID();
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestKey))
+        fail(400, "شناسه یکتای درخواست معتبر نیست.");
+
+      const rawItems = Array.isArray(body.items)
+        ? body.items
+        : [{ productCode: body.code, productName: body.productName, quantity: body.quantity, notes: body.notes }];
+      if (!rawItems.length || rawItems.length > 30)
+        fail(400, "در هر درخواست پیش‌فاکتور باید بین ۱ تا ۳۰ قلم کالا ثبت شود.");
+
+      const normalizedByCode = new Map<string, Record<string, any>>();
+      for (const raw of rawItems) {
+        const productCode = String(raw?.productCode || raw?.code || "").trim();
+        const quantity = Number(raw?.quantity);
+        if (!productCode || productCode.length > 100 || !Number.isInteger(quantity) || quantity < 1 || quantity > 9999)
+          fail(400, "کد کالا و تعداد تمام اقلام باید معتبر باشد.");
+        const item = {
+          productCode,
+          productName: String(raw?.productName || raw?.name || productCode).trim().slice(0, 200),
+          quantity,
+          unit: String(raw?.unit || "عدد").trim().slice(0, 40) || "عدد",
+          accountingCode: String(raw?.accountingCode || "").trim().slice(0, 100) || null,
+          vitrinCode: String(raw?.vitrinCode || "").trim().slice(0, 100) || null,
+          brand: String(raw?.brand || "").trim().slice(0, 120) || null,
+          variantSize: String(raw?.variantSize || "").trim().slice(0, 120) || null,
+          technicalSpecs: Array.isArray(raw?.technicalSpecs) ? raw.technicalSpecs.slice(0, 20) : [],
+          notes: String(raw?.notes || body.notes || "").trim().slice(0, 2000),
+        };
+        const previous = normalizedByCode.get(productCode);
+        if (previous) {
+          previous.quantity += quantity;
+          if (item.notes && !previous.notes) previous.notes = item.notes;
+        } else {
+          normalizedByCode.set(productCode, item);
+        }
+      }
+      const items = [...normalizedByCode.values()];
+      if (!items.length || items.length > 30)
+        fail(400, "تعداد اقلام درخواست معتبر نیست.");
+
+      const inquiries = Array.isArray(db.values.atlas_admin_inquiries_v1)
+        ? db.values.atlas_admin_inquiries_v1
+        : [];
+      const duplicate = inquiries.find(
+        (row: Row) => row.customerId === auth.user!.id && row.requestKey === requestKey,
+      );
+      if (duplicate)
+        return send(200, { success: true, duplicate: true, inquiry: duplicate, revision: db.revision });
+
+      const firstItem = items[0];
       const id = "INQ-" + crypto.randomUUID();
       const inquiry = {
         id,
         inquiryNumber: id,
+        requestKey,
+        source: "sanatpish.com",
         customerId: auth.user!.id,
         customerName: auth.user!.fullName,
         companyName: auth.user!.companyName,
         phone: auth.user!.phone,
-        productCode: code,
-        productName: String(body.productName || code).slice(0, 200),
-        requestedQty: quantity,
-        notes,
+        productCode: firstItem.productCode,
+        productName: firstItem.productName,
+        requestedQty: items.reduce((sum, item) => sum + Number(item.quantity), 0),
+        notes: String(body.notes || "").slice(0, 2000),
         status: "pending",
         createdAt: new Date().toISOString(),
-        items: [
-          {
-            productCode: code,
-            productName: String(body.productName || code).slice(0, 200),
-            quantity,
-            notes,
-          },
-        ],
+        items,
       };
-      db.values.atlas_admin_inquiries_v1 = [
-        inquiry,
-        ...(db.values.atlas_admin_inquiries_v1 || []),
-      ];
+      db.values.atlas_admin_inquiries_v1 = [inquiry, ...inquiries];
       await writeDb(db, revision);
       return send(201, { success: true, inquiry, revision: db.revision });
     }
