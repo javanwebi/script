@@ -979,7 +979,7 @@ export const ConsumerDashboardPage: React.FC = () => {
                       <div className="consumer-invoice-amount"><small>مبلغ کل</small><strong>{formatPrice(o.totalAmount)} تومان</strong></div>
                       <div className="consumer-invoice-state">
                         <span className={o.paymentStatus === "paid" ? "is-paid" : "is-pending"}>
-                          {o.paymentStatus === "paid" || o.paymentStatus === "credit_approved" ? <CheckCircle2 size={15}/> : <Clock size={15}/ >}
+                          {o.paymentStatus === "paid" || o.paymentStatus === "credit_approved" ? <CheckCircle2 size={15}/> : <Clock size={15} />}
                           {o.paymentStatus === "paid" ? "پرداخت تأییدشده" : o.paymentStatus === "credit_approved" ? "اعتبار تأییدشده" : o.paymentStatus === "credit_rejected" ? "درخواست اعتبار رد شد" : o.paymentStatus === "awaiting_payment" ? "در انتظار پرداخت" : "در انتظار تأیید"}
                         </span>
                       </div>
