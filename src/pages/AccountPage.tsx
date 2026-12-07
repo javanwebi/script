@@ -71,7 +71,7 @@ interface HighVolumeOrderItem {
 
 export const AccountPage: React.FC = () => {
   const { currentUser, logout } = useAuth();
-  const { addToCart, cart: cartItems = [], orders: customerOrders } = useCart();
+  const { submitInquiryItems, orders: customerOrders } = useCart();
   const navigate = useNavigate();
 
   // اگر کاربر عادی (ثبت‌نامی) باشد، اجازه ورود به پنل خرید بالا (/account) را ندارد و به /consumer-dashboard هدایت می‌شود
@@ -333,41 +333,37 @@ export const AccountPage: React.FC = () => {
     skuPage * skusPerPage,
   );
 
-  const handleAddSkuToCart = (skuItem: CatalogSkuPriceItem) => {
+  const handleRequestSkuQuote = async (skuItem: CatalogSkuPriceItem) => {
     if (
       !resolvedConfig.permissions.allowQuickSkuOrder ||
       !enabledMenus.some((m) => m.id === "orders_pricelist")
     )
       return;
-    if (!canViewCustomerPrices) {
-      showToast("دسترسی مشاهده قیمت برای این حساب فعال نیست؛ با پشتیبانی تماس بگیرید.");
+    const qty = Math.max(1, orderQuantities[skuItem.code] || 5);
+    const catalog = getManagedCatalogProducts();
+    const family = catalog.find((product) => product.code === skuItem.familyCode);
+    if (!family) {
+      showToast("اطلاعات خانواده این کالا در کاتالوگ پیدا نشد.");
       return;
     }
-    const qty = Math.max(1, orderQuantities[skuItem.code] || 5);
-    // basePrice is already resolved by /api/runtime for this signed-in customer.
-    const myUnitPrice = skuItem.basePrice;
-    const catalog = getManagedCatalogProducts();
-    const fam = catalog.find((p) => p.code === skuItem.familyCode);
-    if (!fam) return;
-
-    addToCart(
-      {
-        ...fam,
-        code: skuItem.code,
-        name: skuItem.name,
-        prices: {
-          base: myUnitPrice,
-          retail: myUnitPrice,
-          wholesale: myUnitPrice,
-          dealer: myUnitPrice,
+    try {
+      const result = await submitInquiryItems([{
+        product: {
+          ...family,
+          code: skuItem.code,
+          name: skuItem.name,
+          brand: skuItem.brand,
+          unit: skuItem.unit,
+          variantSize: skuItem.size,
+          inquiryOnly: true,
         },
-        inquiryOnly: myUnitPrice <= 0,
-      },
-      qty,
-    );
-    showToast(
-      `${toPersianDigits(qty)} ${skuItem.unit} از کد ${skuItem.code} (${formatPrice(myUnitPrice)} ت) به سبد سفارش شما اضافه شد.`,
-    );
+        quantity: qty,
+      }]);
+      showToast(`درخواست پیش‌فاکتور ${result.requestNumber} برای ${toPersianDigits(qty)} ${skuItem.unit} ثبت شد؛ نتیجه را در سفارش‌های من ببینید.`);
+      navigate("/account?tab=orders_pricelist");
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : "ثبت درخواست پیش‌فاکتور انجام نشد.");
+    }
   };
 
   // دانلود اکسل لیست قیمت من (بدون کلمه «اختصاصی» یا کدهای داخلی)
@@ -483,7 +479,7 @@ export const AccountPage: React.FC = () => {
               <>
                 <PortalInquiries labels={resolvedConfig.labels} />
                 <PortalRecentOrders
-                  title={resolvedConfig.uiTexts.ordersSectionTitle}
+                  title="سفارش‌های من"
                   labels={resolvedConfig.labels}
                   onOrders={() => setActiveTab("orders_pricelist")}
                 />
@@ -604,13 +600,14 @@ export const AccountPage: React.FC = () => {
            =================================================================== */}
         {activeTab === "orders_pricelist" && (
           <div className="space-y-6">
-            {/* بخش ۱: سفارشات ثبت‌شده و دکمه مستقیم دانلود «اکسل لیست قیمت من» */}
+            <PortalInquiries labels={resolvedConfig.labels} />
+            {/* بخش ۱: سفارش‌های ثبت‌شده و دانلود لیست قیمت در صورت انتشار */}
             <div className="bg-white rounded-3xl border border-slate-200 p-5 sm:p-6 shadow-xs space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-100">
                 <div>
                   <h3 className="font-black text-base text-slate-900 flex items-center gap-2">
                     <Package className="w-5 h-5 text-[#E06518]" />
-                    <span>{resolvedConfig.uiTexts.ordersSectionTitle}</span>
+                    <span>سفارش‌های من</span>
                   </h3>
                   <p className="text-xs text-slate-500 mt-0.5">
                     {portalLabel(
@@ -713,7 +710,7 @@ export const AccountPage: React.FC = () => {
                   </h2>
                   <p className="text-xs text-slate-500 mt-1">
                     {portalLabel(
-                      "می‌توانید فایل «اکسل لیست قیمت من» را دانلود کنید یا هر کد کالا را با تعداد دلخواه مستقیماً به سبد سفارش اضافه نمایید.",
+                      "برای هر کد کالا تعداد موردنیاز را انتخاب کنید و درخواست پیش‌فاکتور را ثبت نمایید؛ قیمت و شرایط خرید پس از بررسی کارشناسان در سفارش‌های من نمایش داده می‌شود.",
                     )}
                   </p>
                 </div>
@@ -859,11 +856,11 @@ export const AccountPage: React.FC = () => {
                                 />
                                 <button
                                   type="button"
-                                  onClick={() => handleAddSkuToCart(sku)}
+                                  onClick={() => void handleRequestSkuQuote(sku)}
                                   className="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-[#E06518] text-white font-bold text-[11px] flex items-center gap-1 cursor-pointer transition-colors"
                                 >
                                   <Plus className="w-3.5 h-3.5" />
-                                  <span>{portalLabel("افزودن")}</span>
+                                  <span>{portalLabel("ثبت پیش‌فاکتور")}</span>
                                 </button>
                               </div>
                             ) : (
