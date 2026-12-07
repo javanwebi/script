@@ -81,7 +81,7 @@ export async function createAdoptedOrder(client: SqlClient, profile: Row, input:
     throw invalid('برای ثبت حواله، شماره پیگیری یا ارجاع فیش واریز را وارد کنید.');
 
   const digest = crypto.createHash('sha256')
-    .update(JSON.stringify({ quoteId: quoteId || null, items, addressId: input.addressId, shippingId: input.shippingId, paymentMethod: input.paymentMethod }))
+    .update(JSON.stringify({ quoteId: quoteId || null, items, addressId: input.addressId, shippingId: input.shippingId, paymentMethod: input.paymentMethod, receiptNumber: receiptNumber || null, bankName: String(input.bankName || '').trim() || null }))
     .digest('hex');
 
   await client.query('select pg_advisory_xact_lock(hashtextextended($1,0))', ['checkout:' + authId]);
