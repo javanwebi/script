@@ -236,7 +236,7 @@ export interface OrderItem {
   unit: string;
   quantity: number;
   unitPrice: number;
-  priceLayerUsed: keyof PriceTiers;
+  priceLayerUsed: keyof PriceTiers | 'crm_quote';
   totalPrice: number;
   image: string;
 }
@@ -263,7 +263,7 @@ export interface Order {
   shippingCost?: number;
   shippingMethod?: string;
   paymentMethod?: 'online' | 'transfer' | 'credit';
-  paymentStatus?: 'paid' | 'pending_review' | 'awaiting_payment';
+  paymentStatus?: 'paid' | 'pending_review' | 'awaiting_payment' | 'credit_approved' | 'credit_rejected';
   receiptImage?: string;
   finalAmount: number;
   taxAmount?: number;
