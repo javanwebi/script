@@ -2,7 +2,7 @@ import type { Express, Request, Response } from 'express';
 import { randomUUID } from 'node:crypto';
 import { database, transaction } from './connection';
 import { readPortal, writePortal, readProducts } from './repository';
-import { adoptedOrders } from './adoptedCheckout';
+import { adoptedOrders, orderDto } from './adoptedCheckout';
 import { invalidateAdminCatalogCache } from './adminCatalogCache';
 import { invalidatePublicCatalogCache } from './runtimeApi';
 
@@ -259,6 +259,33 @@ function safeOrder(row: Record<string, any>, includeContact: boolean) {
   return result;
 }
 
+function safeTicket(row: Record<string, any>, includeContact: boolean) {
+  const messages = Array.isArray(row.messages) ? row.messages
+    .filter((message: Record<string, any>) => message && typeof message === 'object' && message.internal !== true && message.isInternal !== true)
+    .slice(-100)
+    .map((message: Record<string, any>) => ({
+      id: String(message.id || ''),
+      sender: String(message.sender || ''),
+      senderName: String(message.senderName || ''),
+      message: String(message.message || '').slice(0, 3000),
+      timestamp: message.timestamp || null,
+    })) : [];
+  const result: Record<string, unknown> = {
+    id: String(row.id || ''),
+    customerId: row.user_id ? 'profile:' + String(row.user_id) : null,
+    subject: String(row.subject || ''),
+    status: String(row.status || ''),
+    messages,
+    createdAt: row.created_at || null,
+    updatedAt: row.updated_at || null,
+  };
+  if (includeContact) {
+    result.customerName = String(row.customer_name || '');
+    result.phone = String(row.phone || '');
+  }
+  return result;
+}
+
 function warehouseQuery(where: string) {
   return [
     'select r.id,r.request_number as "requestNumber",r.status,',
@@ -282,10 +309,11 @@ export function registerPrivateIntegrationResourcesApi(app: Express, deps: Depen
       { id: 'customers', operations: ['customers.read', 'customers.create', 'customers.update'] },
       { id: 'inquiries', operations: ['inquiries.read', 'inquiries.status.write'] },
       { id: 'quotes', operations: ['quotes.read', 'quotes.respond'] },
-      { id: 'orders', operations: ['orders.read', 'orders.status.write'] },
-      { id: 'crm', operations: ['followups.read', 'followups.create', 'followups.status.write'] },
+      { id: 'orders', operations: ['orders.read', 'orders.status.write', 'payment.verify', 'credit.decide', 'invoice.publish'] },
+      { id: 'crm', operations: ['customer_360.read', 'followups.read', 'followups.create', 'followups.status.write'] },
+      { id: 'support', operations: ['tickets.read', 'tickets.reply'] },
       { id: 'warehouse', operations: ['requests.read', 'request_items.review'] },
-      { id: 'forza', operations: ['catalog_lookup'], notIncluded: ['vision', 'speech', 'live_consultation'] },
+      { id: 'forza', operations: ['catalog_lookup', 'customer_events.read'], notIncluded: ['remote_vision', 'remote_speech', 'live_consultation_api'] },
       { id: 'reports', operations: ['summary.read'] },
     ],
     security: { rawDatabaseAccess: false, sourceCodeAccess: false, environmentSecretsAccess: false },
@@ -788,6 +816,99 @@ export function registerPrivateIntegrationResourcesApi(app: Express, deps: Depen
     return { order: order ? safeOrder(order, identity.scopes.includes('customers:read')) : { id, invoiceNumber, invoiceDocumentUrl: documentUrl, invoiceStamped }, revision };
   });
 
+  addRoute(app, 'get', '/api/v1/crm/customers/:key/360', 'crm:read', 'crm_customer_360_read', deps, async req => {
+    deps.requireScope({ id: '', clientId: '', name: '', scopes: [], expiresAt: '' } as IntegrationIdentity, 'crm:read');
+    const key = validCustomerKey(req.params.key, deps);
+    const customerResult = await database().query(
+      'select b.* from (' + customerBaseSql + ') b where b.id=$1 limit 1',
+      [key.source + ':' + key.id]
+    );
+    const customerRow = customerResult.rows[0];
+    if (!customerRow) throw deps.apiError(404, 'مشتری پیدا نشد.');
+    const customer = safeCustomer(customerRow);
+    const userId = customerRow.user_id ? String(customerRow.user_id) : null;
+    const crmId = customerRow.crm_id ? String(customerRow.crm_id) : null;
+    const intelligenceEnabled = process.env.CUSTOMER_360_LOCAL_VAULT_ENABLED === 'true';
+    const purchaseOwner = "((o.user_id=$1::uuid and $1::uuid is not null) or (o.crm_customer_id=$2::text and $2::text is not null))";
+    const completed = "o.status::text in ('confirmed','packing','shipped','delivered') and coalesce(o.payment_status,'') not in ('failed','refunded','cancelled')";
+    const amount = "(coalesce(nullif(o.final_amount,0),o.total_amount,0) / case when o.currency='IRR' then 10 else 1 end)";
+    const [orderRows, finance, tickets, imageEvents, consultations, productInterests, monthlyPurchases, yearlyPurchases, topProducts, followups, portal] = await Promise.all([
+      database().query(
+        'select * from public.orders o where ' + purchaseOwner + ' order by o.created_at desc limit 50',
+        [userId, crmId]
+      ),
+      userId
+        ? database().query("select id,kind,debt_delta,wallet_delta,points_delta,reference,order_id,description,created_at from public.financial_entries where user_id=$1 order by created_at desc limit 40", [userId])
+        : Promise.resolve({ rows: [] }),
+      userId
+        ? database().query("select id,user_id,customer_name,phone,subject,status,messages,created_at,updated_at from public.support_tickets where user_id=$1 order by created_at desc limit 30", [userId])
+        : Promise.resolve({ rows: [] }),
+      userId && intelligenceEnabled
+        ? database().query("select id,device_image_id,image_sha256,mime_type,file_size,original_name,recognition_status,detected_part_type,recognized_summary,selected_product_code,matched_product_codes,similar_product_codes,recognition_result,created_at from public.customer_image_identifications where user_id=$1 order by created_at desc limit 100", [userId])
+        : Promise.resolve({ rows: [] }),
+      userId && intelligenceEnabled
+        ? database().query("select id,title,summary,status,messages,product_codes,message_count,started_at,last_message_at from public.customer_ai_consultations where user_id=$1 order by last_message_at desc limit 50", [userId])
+        : Promise.resolve({ rows: [] }),
+      userId && intelligenceEnabled
+        ? database().query("select product_code,product_name,interaction_count,first_seen_at,last_seen_at,last_consultation_id from public.customer_product_interests where user_id=$1 order by interaction_count desc,last_seen_at desc limit 30", [userId])
+        : Promise.resolve({ rows: [] }),
+      database().query(
+        "select to_char(date_trunc('month',o.created_at),'YYYY-MM') as period,count(*)::int as order_count,coalesce(sum(" + amount + "),0)::numeric as total from public.orders o where (" + completed + ") and " + purchaseOwner + " group by 1 order by 1 desc limit 24",
+        [userId, crmId]
+      ),
+      database().query(
+        "select to_char(date_trunc('year',o.created_at),'YYYY') as period,count(*)::int as order_count,coalesce(sum(" + amount + "),0)::numeric as total from public.orders o where (" + completed + ") and " + purchaseOwner + " group by 1 order by 1 desc limit 10",
+        [userId, crmId]
+      ),
+      database().query(
+        "select oi.product_code, max(oi.product_name) as product_name, sum(oi.quantity)::numeric as quantity, coalesce(sum(oi.total_price / case when o.currency='IRR' then 10 else 1 end),0)::numeric as revenue, count(distinct o.id)::int as order_count from public.order_items oi join public.orders o on o.id=oi.order_id where (" + completed + ") and " + purchaseOwner + " group by oi.product_code order by quantity desc,revenue desc limit 15",
+        [userId, crmId]
+      ),
+      intelligenceEnabled && (userId || crmId)
+        ? database().query("select f.id,f.title,f.notes,f.status,f.due_at,f.completed_at,f.created_at,f.assigned_staff_id,coalesce(u.full_name,u.username,'') as assigned_staff_name from public.customer_followups f left join public.user_profiles u on u.id=f.assigned_staff_id where ($1::uuid is not null and f.user_id=$1::uuid) or ($2::text is not null and f.crm_customer_id=$2::text) order by f.due_at asc nulls last,f.created_at desc limit 100", [userId, crmId])
+        : Promise.resolve({ rows: [] }),
+      readPortal(),
+    ]);
+    const customerIds = new Set([customer.id, key.id, userId || '', crmId || '', userId ? 'profile:' + userId : '', crmId ? 'crm:' + crmId : ''].filter(Boolean));
+    const inquiryRows = Array.isArray(portal.values.atlas_admin_inquiries_v1)
+      ? portal.values.atlas_admin_inquiries_v1 as Record<string, any>[]
+      : [];
+    const customerInquiries = inquiryRows.filter(item => customerIds.has(String(item.customerId || '')));
+    const quotes = customerInquiries.filter(item => ['answered', 'quoted', 'approved', 'converted_to_order'].includes(String(item.status || '')));
+    const inquiries = customerInquiries.filter(item => !['answered', 'quoted', 'approved', 'converted_to_order'].includes(String(item.status || '')));
+    const orders = orderRows.rows.map((row: Record<string, any>) =>
+      safeOrder({ ...orderDto(row), customerId: customer.id }, true)
+    );
+    return {
+      customer,
+      intelligenceEnabled,
+      source: 'sanatpish.com',
+      portalRevision: portal.revision,
+      orders,
+      inquiries: inquiries.map(item => safeInquiry(item, true)),
+      quotes: quotes.map(item => safeInquiry(item, true)),
+      finance: finance.rows,
+      tickets: tickets.rows.map((item: Record<string, any>) => safeTicket(item, true)),
+      imageEvents: imageEvents.rows,
+      consultations: consultations.rows,
+      productInterests: productInterests.rows,
+      monthlyPurchases: monthlyPurchases.rows,
+      yearlyPurchases: yearlyPurchases.rows,
+      topProducts: topProducts.rows,
+      followups: followups.rows,
+      dataAvailability: {
+        orders: true,
+        inquiries: true,
+        quotes: true,
+        finance: Boolean(userId),
+        tickets: Boolean(userId),
+        forzaImageHistory: intelligenceEnabled && Boolean(userId),
+        forzaConsultations: intelligenceEnabled && Boolean(userId),
+        followups: intelligenceEnabled,
+      },
+    };
+  });
+
   addRoute(app, 'get', '/api/v1/crm/customers/:key/followups', 'crm:read', 'crm_followups_read', deps, async req => {
     if (process.env.CUSTOMER_360_LOCAL_VAULT_ENABLED !== 'true') throw deps.apiError(503, 'قابلیت پیگیری CRM هنوز در این محیط فعال نشده است.');
     const key = validCustomerKey(req.params.key, deps);
@@ -836,6 +957,65 @@ export function registerPrivateIntegrationResourcesApi(app: Express, deps: Depen
     );
     if (!result.rowCount) throw deps.apiError(404, 'پیگیری پیدا نشد.');
     return { followup: result.rows[0] };
+  });
+
+  addRoute(app, 'get', '/api/v1/support/tickets', 'support:read', 'support_tickets_read', deps, async req => {
+    const { limit, offset } = pageArgs(req);
+    const status = clean(req.query.status, 40);
+    const allowed = ['', 'new', 'open', 'pending', 'answered', 'in_progress', 'closed', 'resolved'];
+    if (!allowed.includes(status)) throw deps.apiError(400, 'وضعیت تیکت معتبر نیست.');
+    const where = status ? 'where status=$3' : '';
+    const values = status ? [limit, offset, status] : [limit, offset];
+    const [rows, count] = await Promise.all([
+      database().query('select id,user_id,customer_name,phone,subject,status,messages,created_at,updated_at from public.support_tickets ' + where + ' order by updated_at desc limit $1 offset $2', values),
+      database().query('select count(*)::int as total from public.support_tickets ' + (status ? 'where status=$1' : ''), status ? [status] : []),
+    ]);
+    const includeContact = String(req.headers.authorization || '').length > 0;
+    return { total: Number(count.rows[0]?.total || 0), limit, offset, tickets: rows.rows.map((row: Record<string, any>) => safeTicket(row, includeContact)) };
+  });
+
+  addRoute(app, 'get', '/api/v1/support/tickets/:id', 'support:read', 'support_ticket_read', deps, async req => {
+    const id = clean(req.params.id, 120);
+    if (!id) throw deps.apiError(400, 'شناسه تیکت معتبر نیست.');
+    const row = (await database().query(
+      'select id,user_id,customer_name,phone,subject,status,messages,created_at,updated_at from public.support_tickets where id=$1 limit 1',
+      [id]
+    )).rows[0];
+    if (!row) throw deps.apiError(404, 'تیکت پیدا نشد.');
+    return { ticket: safeTicket(row, true) };
+  });
+
+  addRoute(app, 'post', '/api/v1/support/tickets/:id/reply', 'support:write', 'support_ticket_reply', deps, async (req, identity) => {
+    const id = clean(req.params.id, 120);
+    const message = clean(req.body?.message, 3000);
+    const expectedUpdatedAt = req.body?.expectedUpdatedAt ? new Date(String(req.body.expectedUpdatedAt)) : null;
+    if (!id || message.length < 1) throw deps.apiError(400, 'شناسه تیکت و متن پاسخ الزامی است.');
+    if (expectedUpdatedAt && !Number.isFinite(expectedUpdatedAt.getTime())) throw deps.apiError(400, 'نسخه زمانی تیکت معتبر نیست.');
+    const updated = await transaction(async client => {
+      const row = (await client.query(
+        'select id,user_id,customer_name,phone,subject,status,messages,created_at,updated_at from public.support_tickets where id=$1 for update',
+        [id]
+      )).rows[0];
+      if (!row) throw deps.apiError(404, 'تیکت پیدا نشد.');
+      if (expectedUpdatedAt && new Date(row.updated_at).getTime() !== expectedUpdatedAt.getTime())
+        throw deps.apiError(409, 'تیکت هم‌زمان تغییر کرده است؛ ابتدا نسخه جدید را دریافت کنید.');
+      const previous = Array.isArray(row.messages) ? row.messages : [];
+      const reply = {
+        id: 'crm-reply-' + randomUUID(),
+        sender: 'support',
+        senderName: 'پشتیبانی صنعت پیش',
+        message,
+        timestamp: new Date().toISOString(),
+        source: 'crm',
+        integrationClientId: identity.clientId,
+      };
+      const result = await client.query(
+        "update public.support_tickets set messages=$2::jsonb,status='answered',updated_at=now() where id=$1 returning id,user_id,customer_name,phone,subject,status,messages,created_at,updated_at",
+        [id, JSON.stringify([...previous, reply])]
+      );
+      return result.rows[0];
+    });
+    return { ticket: safeTicket(updated, identity.scopes.includes('customers:read')) };
   });
 
   addRoute(app, 'get', '/api/v1/warehouse/requests', 'warehouse:read', 'warehouse_requests_read', deps, async req => {
