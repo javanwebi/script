@@ -748,6 +748,9 @@ export const ConsumerDashboardPage: React.FC = () => {
                 )}
               </div>
 
+              <Suspense fallback={panelFallback}>
+                <PortalInquiries labels={resolvedConfig.labels} />
+              </Suspense>
               <div className="consumer-filter-pills" role="group" aria-label="فیلتر سفارش‌ها">
                 {[
                   { key: "all", title: "همه سفارش‌ها", Icon: Layers },
