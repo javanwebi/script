@@ -1,6 +1,6 @@
 import React from "react";
 import { Link } from "react-router-dom";
-import { MessageSquare, ArrowUpLeft, FileText } from "lucide-react";
+import { ArrowUpLeft, FileText } from "lucide-react";
 import { useCart } from "../../context/CartContext";
 import { useAuth } from "../../context/AuthContext";
 import { memberPath } from "../storefront/MemberAccess";
@@ -29,9 +29,9 @@ export function PortalInquiries({
       <div>
         <span>
           <FileText size={19} />
-          درخواست‌های پیش‌فاکتور من
+          {text("درخواست‌های پیش‌فاکتور من")}
         </span>
-        <small>وضعیت درخواست‌ها و قیمت‌های اعلام‌شده توسط کارشناسان فروش</small>
+        <small>{text("وضعیت درخواست‌ها و قیمت‌های اعلام‌شده توسط کارشناسان فروش")}</small>
       </div>
       {inquiries.slice(0, 10).map((item) => {
         const lines = item.items?.length ? item.items : [{
