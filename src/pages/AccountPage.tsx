@@ -37,6 +37,8 @@ import {
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { useCart } from "../context/CartContext";
+import { CustomerOrderFilters } from "../components/portal/CustomerOrderFilters";
+import { customerOrderFilters, matchesCustomerOrderFilter, matchesQuoteFilter, parseCustomerOrderFilter, type CustomerOrderFilter } from "../utils/customerOrderFilters";
 import {
   pricingCreditService,
   PriceListDefinition,
@@ -62,7 +64,7 @@ interface HighVolumeOrderItem {
   orderNumber: string;
   date: string;
   totalAmount: number;
-  status: "shipped" | "delivered" | "processing";
+  status: "registered" | "shipped" | "delivered" | "processing" | "cancelled";
   statusText: string;
   trackingCode: string;
   carrier: string;
@@ -76,7 +78,7 @@ interface HighVolumeOrderItem {
 
 export const AccountPage: React.FC = () => {
   const { currentUser, logout } = useAuth();
-  const { submitInquiryItems, orders: customerOrders } = useCart();
+  const { submitInquiryItems, orders: customerOrders, inquiries } = useCart();
   const navigate = useNavigate();
 
   // اگر کاربر عادی (ثبت‌نامی) باشد، اجازه ورود به پنل خرید بالا (/account) را ندارد و به /consumer-dashboard هدایت می‌شود
@@ -195,6 +197,8 @@ export const AccountPage: React.FC = () => {
   );
 
   const [entryParams] = useSearchParams();
+  const [orderFilter, setOrderFilter] = useState<CustomerOrderFilter>(() => parseCustomerOrderFilter(entryParams.get("filter")));
+  useEffect(() => { setOrderFilter(parseCustomerOrderFilter(entryParams.get("filter"))); }, [entryParams]);
   const [activeTab, setActiveTabState] = useState<string>("overview");
   useEffect(() => {
     const requested = entryParams.get("tab");
@@ -279,14 +283,9 @@ export const AccountPage: React.FC = () => {
       orderNumber: o.orderNumber,
       date: o.createdAt,
       totalAmount: o.finalAmount,
-      status:
-        o.status === "delivered"
-          ? "delivered"
-          : o.status === "shipped"
-            ? "shipped"
-            : "processing",
+      status: o.status,
       statusText:
-        o.status === "delivered"
+        o.status === "cancelled" ? "لغوشده" : o.status === "delivered"
           ? "تحویل شده"
           : o.status === "shipped"
             ? "ارسال شده"
@@ -300,6 +299,8 @@ export const AccountPage: React.FC = () => {
       invoiceDocumentUrl: o.invoiceDocumentUrl || null,
       invoiceStamped: o.invoiceStamped === true,
     }));
+  const filteredOrders = orders.filter((o) => matchesCustomerOrderFilter(o, orderFilter));
+  const filterCounts = Object.fromEntries(customerOrderFilters.map(([key]) => [key, orders.filter((o) => matchesCustomerOrderFilter(o, key)).length + inquiries.filter((q) => matchesQuoteFilter(q, key)).length])) as Record<CustomerOrderFilter, number>;
   const [toast, setToast] = useState<string | null>(null);
   const skusPerPage = 14;
 
@@ -377,7 +378,7 @@ export const AccountPage: React.FC = () => {
         quantity: qty,
       }]);
       showToast(`درخواست پیش‌فاکتور ${result.requestNumber} برای ${toPersianDigits(qty)} ${skuItem.unit} ثبت شد؛ نتیجه را در سفارش‌های من ببینید.`);
-      navigate("/account?tab=orders_pricelist");
+      navigate("/account?tab=orders_pricelist&filter=quote_pending");
     } catch (error) {
       showToast(error instanceof Error ? error.message : "ثبت درخواست پیش‌فاکتور انجام نشد.");
     }
@@ -617,7 +618,6 @@ export const AccountPage: React.FC = () => {
            =================================================================== */}
         {activeTab === "orders_pricelist" && (
           <div className="space-y-6">
-            <PortalInquiries labels={resolvedConfig.labels} />
             {/* بخش ۱: سفارش‌های ثبت‌شده و دانلود لیست قیمت در صورت انتشار */}
             <div className="bg-white rounded-3xl border border-slate-200 p-5 sm:p-6 shadow-xs space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-100">
@@ -647,7 +647,10 @@ export const AccountPage: React.FC = () => {
                 )}
               </div>
 
-              <div className="overflow-x-auto rounded-2xl border border-slate-200">
+              <CustomerOrderFilters value={orderFilter} onChange={setOrderFilter} counts={filterCounts} />
+              <PortalInquiries labels={resolvedConfig.labels} filter={orderFilter} hideHeader />
+              {filterCounts[orderFilter] === 0 && <p className="rounded-xl bg-slate-50 p-6 text-sm text-slate-500">درخواست یا سفارشی با این وضعیت یافت نشد.</p>}
+              {filteredOrders.length > 0 && <div className="overflow-x-auto rounded-2xl border border-slate-200">
                 <table className="w-full text-xs text-right border-collapse">
                   <thead className="bg-slate-50 border-b border-slate-200 text-slate-700">
                     <tr>
@@ -684,7 +687,7 @@ export const AccountPage: React.FC = () => {
                         </td>
                       </tr>
                     )}
-                    {orders.map((ord) => (
+                    {filteredOrders.map((ord) => (
                       <tr key={ord.id} className="hover:bg-slate-50">
                         <td
                           className="py-3 px-4 font-mono font-black text-slate-900"
@@ -735,7 +738,7 @@ export const AccountPage: React.FC = () => {
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </div>}
             </div>
 
             {/* بخش ۲: جدول کامل «لیست قیمت من» و ثبت سریع در سفارش */}
