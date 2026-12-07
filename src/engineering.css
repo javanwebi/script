@@ -1823,3 +1823,750 @@ button:disabled {
     transition: none;
   }
 }
+
+
+/* Dedicated account pages: responsive, calm B2B experience. Modal auth keeps its existing styling. */
+.account-page-shell {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 100svh;
+  padding: 22px 28px;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at 8% 8%, rgba(229, 107, 30, .09), transparent 32%),
+    radial-gradient(ellipse at 92% 92%, rgba(85, 86, 90, .07), transparent 34%),
+    #f4f1ec;
+}
+.account-page-shell::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  top: -190px;
+  right: 14%;
+  width: 1px;
+  height: 480px;
+  transform: rotate(34deg);
+  background: linear-gradient(180deg, transparent, rgba(229, 107, 30, .24), transparent);
+}
+.account-page-topline {
+  width: min(1480px, 100%);
+  margin: 0 auto 12px;
+  display: flex;
+  justify-content: flex-start;
+}
+.account-page-topline a {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  color: #6c6b68;
+  font-size: 12px;
+  font-weight: 650;
+  padding: 8px 12px;
+  border: 1px solid #e4ded7;
+  border-radius: 999px;
+  background: rgba(255,255,255,.72);
+  transition: color .18s ease, border-color .18s ease, background .18s ease;
+}
+.account-page-topline a:hover {
+  color: #c65d1b;
+  border-color: #edc7ab;
+  background: #fff;
+}
+.account-page-frame {
+  width: min(1480px, 100%);
+  margin: auto;
+}
+.account-access--page {
+  direction: rtl;
+  display: grid;
+  grid-template-columns: minmax(430px, .88fr) minmax(520px, 1.12fr);
+  width: 100%;
+  min-height: min(870px, calc(100svh - 76px));
+  overflow: hidden;
+  border: 1px solid #e7e0d8;
+  border-radius: 30px;
+  background: #fffaf5;
+  box-shadow: 0 28px 90px rgba(47, 43, 37, .13);
+}
+.account-access--page .account-access-form {
+  order: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 42px clamp(34px, 4vw, 66px) 30px;
+  overflow-y: auto;
+  background:
+    radial-gradient(ellipse at 100% 0%, rgba(229,107,30,.055), transparent 38%),
+    linear-gradient(150deg, #fffdfb 0%, #fff9f3 100%);
+}
+.account-access--page .account-access-story {
+  order: 2;
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: flex-start;
+  min-width: 0;
+  min-height: 760px;
+  padding: 48px 48px 36px;
+  overflow: hidden;
+  color: #fff;
+  background: #20262b;
+}
+.account-access--page .account-access-story > img {
+  position: absolute;
+  z-index: -2;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  filter: saturate(.72);
+}
+.account-access--page .account-access-story::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background:
+    linear-gradient(180deg, rgba(13,18,22,.72) 0%, rgba(13,18,22,.46) 44%, rgba(13,18,22,.12) 100%),
+    linear-gradient(90deg, rgba(13,18,22,.28), transparent 72%);
+}
+.account-access--page .account-story-inner {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  max-width: 560px;
+  padding-bottom: 310px;
+  text-align: right;
+}
+.account-access--page .account-story-inner .account-symbol {
+  display: none;
+}
+.account-access--page .account-story-inner .inline-flex {
+  width: 174px;
+  height: 66px;
+  padding: 9px 14px;
+  border: 1px solid rgba(255,255,255,.72);
+  border-radius: 14px;
+  background: rgba(255,255,255,.96);
+  box-shadow: 0 10px 28px rgba(0,0,0,.13);
+}
+.account-access--page .account-story-kicker {
+  display: block;
+  margin-top: 26px;
+  color: #ffc18f;
+  font-size: 12px;
+  font-weight: 750;
+  letter-spacing: .01em;
+}
+.account-access--page .account-story-inner h2 {
+  max-width: 520px;
+  margin: 12px 0 14px;
+  color: #fff;
+  font-size: clamp(30px, 3vw, 43px);
+  font-weight: 820;
+  line-height: 1.55;
+  letter-spacing: -.035em;
+}
+.account-access--page .account-story-inner p {
+  max-width: 470px;
+  margin: 0;
+  color: rgba(255,255,255,.82);
+  font-size: 14px;
+  line-height: 2.1;
+}
+.account-access--page .account-story-inner ul {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 9px;
+  max-width: 580px;
+  margin: 24px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.account-access--page .account-story-inner li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-height: 66px;
+  padding: 11px 10px;
+  border: 1px solid rgba(255,255,255,.17);
+  border-radius: 12px;
+  background: rgba(14,20,25,.38);
+  color: rgba(255,255,255,.92);
+  font-size: 10px;
+  line-height: 1.8;
+  backdrop-filter: blur(8px);
+}
+.account-access--page .account-story-inner li svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+  color: #ffb47d;
+}
+.account-access--page .account-story-inner a {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 20px;
+  color: #ffc18f;
+  font-size: 12px;
+  font-weight: 700;
+}
+.account-story-product-art {
+  position: absolute;
+  z-index: 1;
+  left: -18px;
+  bottom: -20px;
+  width: min(72%, 520px);
+  pointer-events: none;
+}
+.account-story-product-art img {
+  display: block;
+  width: 100%;
+  height: auto;
+  object-fit: contain;
+  filter: drop-shadow(0 18px 24px rgba(0,0,0,.3));
+}
+.account-access--page .account-form-brand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  margin: 0 auto 17px;
+}
+.account-form-brand-logo {
+  display: block;
+  width: 174px;
+  height: 58px;
+  object-fit: contain;
+}
+.account-form-brand > span {
+  color: #9a6b4d;
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: .04em;
+}
+.account-access--page .account-form-heading {
+  text-align: center;
+}
+.account-access--page .account-form-heading .store-eyebrow {
+  color: #b66a3a;
+  font-size: 11px;
+  font-weight: 750;
+}
+.account-access--page .account-form-heading h1 {
+  margin: 7px 0 5px;
+  color: #303238;
+  font-size: clamp(24px, 2.2vw, 30px);
+  font-weight: 820;
+  line-height: 1.55;
+}
+.account-access--page .account-form-heading p {
+  color: #85817c;
+  font-size: 12px;
+  line-height: 1.9;
+}
+.account-access--page .account-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  margin: 22px 0 21px;
+  padding: 4px;
+  border: 1px solid #e8e0d8;
+  border-radius: 15px;
+  background: #f3eee8;
+}
+.account-access--page .account-tabs button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 47px;
+  border-radius: 11px;
+  color: #74706b;
+  font-size: 13px;
+  font-weight: 750;
+  transition: color .18s ease, background .18s ease, box-shadow .18s ease;
+}
+.account-access--page .account-tabs button[aria-pressed="true"] {
+  color: #fff;
+  background: #e56b1e;
+  box-shadow: 0 5px 14px rgba(229,107,30,.2);
+}
+.account-access--page .account-fields {
+  display: grid;
+  gap: 13px;
+}
+.account-access--page .account-fields label {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+  color: #5f5d59;
+  font-size: 12px;
+  font-weight: 700;
+}
+.account-access--page .account-fields label small {
+  color: #aaa19a;
+  font-size: 10px;
+  font-weight: 500;
+}
+.account-access--page .account-fields input,
+.account-access--page .account-fields select {
+  width: 100%;
+  min-width: 0;
+  min-height: 51px;
+  padding: 10px 14px;
+  border: 1px solid #e4ddd5;
+  border-radius: 12px;
+  outline: none;
+  background: #fff;
+  color: #34363a;
+  font-size: 14px;
+  transition: border-color .18s ease, box-shadow .18s ease, background .18s ease;
+}
+.account-access--page .account-fields input:focus,
+.account-access--page .account-fields select:focus {
+  border-color: #e9a273;
+  background: #fff;
+  box-shadow: 0 0 0 3px rgba(229,107,30,.1);
+}
+.account-access--page .account-fields input[dir="ltr"] {
+  text-align: left;
+}
+.account-access--page .account-field-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 11px;
+}
+.account-access--page .account-password button {
+  top: 6px;
+  left: 6px;
+  width: 38px;
+  height: 38px;
+  border-radius: 9px;
+}
+.account-access--page .account-password input {
+  padding-left: 48px;
+}
+.account-access--page .account-help {
+  margin: -2px 0 0;
+  color: #8c8781;
+  font-size: 11px;
+  line-height: 1.9;
+}
+.account-access--page .account-submit {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 54px;
+  margin-top: 5px;
+  border-radius: 13px;
+  font-size: 14px;
+  font-weight: 800;
+}
+.account-access--page .account-submit:disabled {
+  opacity: .65;
+  cursor: wait;
+}
+.account-sms-switch,
+.account-otp-back {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 49px;
+  border: 1px solid #e6ded6;
+  border-radius: 12px;
+  background: rgba(255,255,255,.7);
+  color: #65615c;
+  font-size: 12px;
+  font-weight: 750;
+  transition: border-color .18s ease, color .18s ease, background .18s ease;
+}
+.account-sms-switch:hover,
+.account-otp-back:hover {
+  border-color: #e7b18c;
+  color: #c45c1b;
+  background: #fff;
+}
+.account-access--page .account-privacy {
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 18px;
+  color: #98928b;
+  font-size: 10px;
+  line-height: 1.9;
+}
+.account-access--page .account-privacy svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+  color: #b98560;
+}
+.account-access--page .account-privacy p {
+  margin: 0;
+}
+.account-access--page .account-error {
+  padding: 10px 12px;
+  border-radius: 11px;
+  font-size: 12px;
+}
+.account-registration-progress {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  width: 100%;
+  margin: 3px 0 18px;
+}
+.account-registration-step {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  color: #aaa39b;
+  text-align: center;
+}
+.account-registration-step > span {
+  display: grid;
+  place-items: center;
+  width: 29px;
+  height: 29px;
+  border: 1px solid #e5ddd5;
+  border-radius: 50%;
+  background: #fff;
+  color: #a29a92;
+  font-size: 11px;
+  font-weight: 800;
+}
+.account-registration-step small {
+  color: inherit;
+  font-size: 9px;
+  font-weight: 650;
+  line-height: 1.6;
+  white-space: nowrap;
+}
+.account-registration-step.is-active {
+  color: #d9651d;
+}
+.account-registration-step.is-active > span,
+.account-registration-step.is-complete > span {
+  border-color: #e56b1e;
+  background: #e56b1e;
+  color: #fff;
+}
+.account-registration-step.is-complete {
+  color: #9b6a49;
+}
+.account-registration-progress > i {
+  flex: 1 1 10px;
+  height: 1px;
+  margin-top: 14px;
+  background: #e6ded6;
+}
+.account-registration-progress > i.is-complete {
+  background: #e5a477;
+}
+.account-otp-panel {
+  width: 100%;
+}
+.account-otp-heading {
+  margin: 2px 0 16px;
+  text-align: center;
+}
+.account-otp-heading h2 {
+  margin: 0 0 5px;
+  color: #34363a;
+  font-size: 18px;
+  font-weight: 800;
+}
+.account-otp-heading p {
+  margin: 0;
+  color: #89837c;
+  font-size: 11px;
+  line-height: 1.8;
+}
+.account-otp-panel .account-fields input[autocomplete="one-time-code"] {
+  min-height: 58px;
+  text-align: center;
+  letter-spacing: .28em;
+  font-size: 22px;
+  font-weight: 800;
+}
+.account-otp-panel .account-submit {
+  margin-top: 8px;
+}
+.account-otp-back {
+  margin-top: 10px;
+}
+.account-mobile-product-art {
+  display: none;
+}
+.account-success-screen {
+  display: grid;
+  place-items: center;
+  min-height: 100svh;
+  padding: 24px;
+  background:
+    radial-gradient(ellipse at 8% 8%, rgba(229,107,30,.09), transparent 32%),
+    #f4f1ec;
+}
+.account-success-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: min(600px, 100%);
+  padding: 46px 42px;
+  border: 1px solid #e8e0d8;
+  border-radius: 28px;
+  background: #fffdfb;
+  box-shadow: 0 24px 70px rgba(47,43,37,.1);
+  text-align: center;
+}
+.account-success-logo {
+  width: 174px;
+  height: 58px;
+  object-fit: contain;
+  margin-bottom: 22px;
+}
+.account-success-mark {
+  display: grid;
+  place-items: center;
+  width: 76px;
+  height: 76px;
+  margin-bottom: 18px;
+  border-radius: 50%;
+  background: #fff0e5;
+  color: #e56b1e;
+}
+.account-success-card .store-eyebrow {
+  color: #b66a3a;
+  font-size: 11px;
+  font-weight: 750;
+}
+.account-success-card h1 {
+  margin: 8px 0;
+  color: #303238;
+  font-size: 25px;
+  font-weight: 850;
+}
+.account-success-card > p {
+  max-width: 440px;
+  margin: 0;
+  color: #817c76;
+  font-size: 13px;
+  line-height: 2;
+}
+.account-success-benefits {
+  display: grid;
+  gap: 10px;
+  width: min(360px, 100%);
+  margin: 22px 0;
+  text-align: right;
+}
+.account-success-benefits span {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: #625e58;
+  font-size: 12px;
+}
+.account-success-benefits svg {
+  flex: 0 0 auto;
+  color: #d87536;
+}
+
+@media (max-width: 1100px) and (min-width: 768px) {
+  .account-access--page {
+    grid-template-columns: minmax(360px, .9fr) minmax(420px, 1.1fr);
+  }
+  .account-access--page .account-access-form {
+    padding-inline: 30px;
+  }
+  .account-access--page .account-access-story {
+    padding: 38px 34px;
+  }
+  .account-access--page .account-story-inner ul {
+    grid-template-columns: 1fr;
+    max-width: 300px;
+    gap: 7px;
+  }
+  .account-access--page .account-story-inner li {
+    min-height: 0;
+  }
+  .account-story-product-art {
+    width: 86%;
+  }
+}
+
+@media (max-width: 767px) {
+  .account-page-shell {
+    min-height: 100svh;
+    justify-content: flex-start;
+    padding: 12px 11px 20px;
+    background:
+      radial-gradient(ellipse at 95% 0%, rgba(229,107,30,.12), transparent 34%),
+      linear-gradient(180deg, #f7f1ea 0%, #f4f0eb 100%);
+  }
+  .account-page-topline {
+    display: none;
+  }
+  .account-page-frame {
+    width: 100%;
+    margin: 0 auto;
+  }
+  .account-access--page {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    min-height: calc(100svh - 32px);
+    overflow: visible;
+    border: 0;
+    border-radius: 25px;
+    background: transparent;
+    box-shadow: none;
+  }
+  .account-access--page .account-access-story {
+    display: none;
+  }
+  .account-access--page .account-access-form {
+    flex: 1 0 auto;
+    width: 100%;
+    max-width: 520px;
+    margin: 0 auto;
+    padding: 22px 19px 0;
+    overflow: visible;
+    border: 1px solid rgba(255,255,255,.9);
+    border-radius: 25px;
+    background: rgba(255,253,250,.96);
+    box-shadow: 0 16px 42px rgba(55,45,35,.09);
+    backdrop-filter: blur(10px);
+  }
+  .account-access--page .account-form-brand {
+    margin-bottom: 13px;
+  }
+  .account-form-brand-logo {
+    width: 148px;
+    height: 51px;
+  }
+  .account-access--page .account-form-heading h1 {
+    margin-top: 5px;
+    font-size: 23px;
+  }
+  .account-access--page .account-form-heading p {
+    font-size: 11px;
+  }
+  .account-access--page .account-tabs {
+    margin: 16px 0 17px;
+  }
+  .account-access--page .account-tabs button {
+    min-height: 45px;
+    font-size: 12px;
+  }
+  .account-access--page .account-fields {
+    gap: 12px;
+  }
+  .account-access--page .account-fields label {
+    gap: 6px;
+    font-size: 11px;
+  }
+  .account-access--page .account-fields input,
+  .account-access--page .account-fields select {
+    min-height: 49px;
+    padding: 10px 12px;
+    border-radius: 11px;
+    font-size: 16px;
+  }
+  .account-access--page .account-field-pair {
+    gap: 8px;
+  }
+  .account-access--page .account-submit {
+    min-height: 52px;
+    font-size: 13px;
+  }
+  .account-sms-switch,
+  .account-otp-back {
+    min-height: 47px;
+    font-size: 11px;
+  }
+  .account-access--page .account-privacy {
+    margin-top: 14px;
+    font-size: 9px;
+  }
+  .account-registration-progress {
+    gap: 3px;
+    margin: 1px 0 15px;
+  }
+  .account-registration-step {
+    gap: 5px;
+  }
+  .account-registration-step > span {
+    width: 26px;
+    height: 26px;
+    font-size: 10px;
+  }
+  .account-registration-step small {
+    font-size: 8px;
+    white-space: normal;
+  }
+  .account-registration-progress > i {
+    margin-top: 12px;
+  }
+  .account-mobile-product-art {
+    display: block;
+    position: relative;
+    height: 154px;
+    margin: 14px -19px 0;
+    overflow: hidden;
+    border-radius: 0 0 24px 24px;
+    background:
+      radial-gradient(ellipse at 75% 80%, rgba(229,107,30,.13), transparent 40%),
+      #eee8e1;
+  }
+  .account-mobile-product-art img {
+    position: absolute;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center bottom;
+  }
+  .account-success-screen {
+    min-height: 100svh;
+    padding: 14px;
+  }
+  .account-success-card {
+    padding: 34px 22px 28px;
+    border-radius: 24px;
+  }
+  .account-success-card h1 {
+    font-size: 22px;
+  }
+  .account-success-card > p {
+    font-size: 12px;
+  }
+}
+
+@media (max-width: 380px) {
+  .account-access--page .account-access-form {
+    padding-inline: 14px;
+  }
+  .account-access--page .account-field-pair {
+    grid-template-columns: 1fr;
+  }
+  .account-registration-step small {
+    font-size: 7.5px;
+  }
+  .account-mobile-product-art {
+    height: 140px;
+    margin-inline: -14px;
+  }
+}
