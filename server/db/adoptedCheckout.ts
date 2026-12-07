@@ -65,7 +65,7 @@ export async function createAdoptedOrder(client: SqlClient, profile: Row, input:
     new Set(items.map((item: Row) => item.code)).size !== items.length
   ) throw invalid('تعداد کالا معتبر نیست.');
 
-  if (!['online', 'transfer', 'credit'].includes(input.paymentMethod))
+  if (!['transfer', 'credit'].includes(input.paymentMethod))
     throw invalid('روش پرداخت معتبر نیست.');
 
   const quoteId = typeof input.quoteId === 'string' ? input.quoteId.trim() : '';
@@ -124,7 +124,7 @@ export async function createAdoptedOrder(client: SqlClient, profile: Row, input:
   let taxAmount = 0;
   let paymentTerms = '';
   let sellerInfo: Row = {};
-  let allowedPaymentMethods = ['online', 'transfer'];
+  let allowedPaymentMethods = ['transfer'];
   if (quoteId) {
     const quoteRow = (await client.query(
       'select status,raw_payload from public.price_inquiries where id=$1 for update',
@@ -157,7 +157,7 @@ export async function createAdoptedOrder(client: SqlClient, profile: Row, input:
 
     allowedPaymentMethods = Array.isArray(quote.paymentMethods) && quote.paymentMethods.length
       ? quote.paymentMethods.map(String)
-      : ['online', 'transfer'];
+      : ['transfer'];
     if (!allowedPaymentMethods.includes(input.paymentMethod))
       throw invalid('روش پرداخت انتخاب‌شده در شرایط این پیش‌فاکتور مجاز نیست.', 403);
     taxEnabled = quote.taxEnabled === true;
