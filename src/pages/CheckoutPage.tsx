@@ -53,6 +53,16 @@ export const CheckoutPage: React.FC = () => {
   const [selectedShipping, setSelectedShipping] = useState<ShippingMethod>(
     () => SHIPPING_METHODS.find((method) => method.id === selectedShippingId) || SHIPPING_METHODS[0],
   );
+  const [requestedDeliveryDate, setRequestedDeliveryDate] = useState('');
+  const [deliveryLatitude, setDeliveryLatitude] = useState('');
+  const [deliveryLongitude, setDeliveryLongitude] = useState('');
+  const [deliveryNotes, setDeliveryNotes] = useState('');
+  const [deliveryError, setDeliveryError] = useState('');
+  const [submittingOrder, setSubmittingOrder] = useState(false);
+  const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Tehran', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  const deliveryLocation = deliveryLatitude.trim() && deliveryLongitude.trim() ? { latitude: Number(deliveryLatitude), longitude: Number(deliveryLongitude) } : undefined;
+  const invalidDelivery = (requestedDeliveryDate && requestedDeliveryDate < today) || ((deliveryLatitude.trim() || deliveryLongitude.trim()) && (!deliveryLocation || !Number.isFinite(deliveryLocation.latitude) || !Number.isFinite(deliveryLocation.longitude) || Math.abs(deliveryLocation.latitude) > 90 || Math.abs(deliveryLocation.longitude) > 180));
+  const delivery = { requestedDeliveryDate: requestedDeliveryDate || undefined, deliveryLocation, deliveryNotes: deliveryNotes.trim() || undefined };
   const [paymentMethod, setPaymentMethod] = useState<'online' | 'transfer' | 'credit'>('online');
   const requestedPaymentMethods = quoteCheckout?.paymentMethods?.length
     ? quoteCheckout.paymentMethods
@@ -130,7 +140,8 @@ export const CheckoutPage: React.FC = () => {
   };
 
   const handleFinalOrderSubmit = async () => {
-    if (!activeAddress) return;
+    if (!activeAddress || submittingOrder) return;
+    if (invalidDelivery) { setDeliveryError('تاریخ یا موقعیت محل تحویل را بررسی کنید.'); setCurrentStep(2); return; }
     if (!availablePaymentMethods.length) {
       window.alert("روش پرداخت قابل استفاده برای این سفارش در CRM تنظیم نشده است.");
       return;
@@ -147,13 +158,15 @@ export const CheckoutPage: React.FC = () => {
     }
 
     // Direct place order for transfer or credit
+    setSubmittingOrder(true);
     try { const order = await placeOrder({
       address: activeAddress,
       shippingMethod: selectedShipping,
       paymentMethod: effectivePaymentMethod,
       receiptNumber: transferReceiptNumber.trim() || undefined,
+      ...delivery,
     });
-    setCompletedOrder(order); } catch(error:any){window.alert(error.message);}
+    setCompletedOrder(order); } catch(error:any){window.alert(error.message);} finally { setSubmittingOrder(false); }
   };
 
   const handleBankSuccess = async () => {
@@ -164,6 +177,7 @@ export const CheckoutPage: React.FC = () => {
       address: activeAddress,
       shippingMethod: selectedShipping,
       paymentMethod: 'online',
+      ...delivery,
     });
     setCompletedOrder(order); } catch(error:any){window.alert(error.message);}
   };
@@ -619,6 +633,25 @@ export const CheckoutPage: React.FC = () => {
                 </p>
               </div>
 
+              <section className="space-y-3 rounded-xl border border-slate-200 p-4">
+                <h3 className="text-sm font-bold text-[#55565A]">زمان و موقعیت تحویل (اختیاری)</h3>
+                <label className="block text-xs font-bold text-slate-700">تاریخ درخواستی تحویل
+                  <input type="date" min={today} value={requestedDeliveryDate} onChange={(e) => setRequestedDeliveryDate(e.target.value)} className="mt-1 block w-full rounded-lg border border-slate-200 p-3" />
+                </label>
+                <p className="text-xs leading-5 text-slate-500">تاریخ درخواستی شما پس از بررسی کارشناسان تأیید می‌شود.</p>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <label className="text-xs font-bold text-slate-700">عرض جغرافیایی<input dir="ltr" type="number" step="any" min="-90" max="90" value={deliveryLatitude} onChange={e => setDeliveryLatitude(e.target.value)} className="mt-1 block w-full rounded-lg border border-slate-200 p-3" /></label>
+                  <label className="text-xs font-bold text-slate-700">طول جغرافیایی<input dir="ltr" type="number" step="any" min="-180" max="180" value={deliveryLongitude} onChange={e => setDeliveryLongitude(e.target.value)} className="mt-1 block w-full rounded-lg border border-slate-200 p-3" /></label>
+                </div>
+                <button type="button" className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold text-[#E06518]" onClick={() => {
+                  setDeliveryError('');
+                  if (!navigator.geolocation) { setDeliveryError('ثبت موقعیت خودکار در این مرورگر در دسترس نیست.'); return; }
+                  navigator.geolocation.getCurrentPosition(({coords}) => { setDeliveryLatitude(String(coords.latitude)); setDeliveryLongitude(String(coords.longitude)); }, () => setDeliveryError('موقعیت دریافت نشد؛ می‌توانید مختصات را دستی وارد کنید.'), {timeout: 10000});
+                }}>استفاده از موقعیت فعلی برای محل تحویل</button>
+                <p className="text-xs text-slate-500">فقط در صورتی موقعیت فعلی را ثبت کنید که همان محل تحویل سفارش باشد.</p>
+                <label className="block text-xs font-bold text-slate-700">توضیحات تحویل<textarea rows={3} maxLength={1000} value={deliveryNotes} onChange={e => setDeliveryNotes(e.target.value)} className="mt-1 block w-full rounded-lg border border-slate-200 p-3" placeholder="ساعت مناسب، ورودی کارخانه یا توضیحات باربری" /></label>
+                {(deliveryError || invalidDelivery) && <p role="alert" className="text-xs text-red-700">{deliveryError || 'تاریخ یا مختصات واردشده معتبر نیست.'}</p>}
+              </section>
               {/* Navigation buttons */}
               <div className="pt-4 flex items-center justify-between">
                 <button
@@ -631,7 +664,8 @@ export const CheckoutPage: React.FC = () => {
 
                 <button
                   type="button"
-                  onClick={() => setCurrentStep(3)}
+                  disabled={Boolean(invalidDelivery)}
+                  onClick={() => { setDeliveryError(''); setCurrentStep(3); }}
                   className="px-6 py-2.5 bg-[#E06518] hover:bg-[#C95210] text-white font-bold text-xs rounded-xl transition-colors shadow-sm flex items-center gap-2 cursor-pointer"
                 >
                   <span>ادامه به مرحله پرداخت و مرور</span>
@@ -865,7 +899,7 @@ export const CheckoutPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={handleFinalOrderSubmit}
-                  disabled={!availablePaymentMethods.length}
+                  disabled={!availablePaymentMethods.length || submittingOrder}
                   className="px-8 py-3 bg-[#16A34A] hover:bg-[#15803D] text-white font-black text-sm rounded-xl transition-all shadow-md flex items-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <CheckCircle2 className="w-5 h-5" />
