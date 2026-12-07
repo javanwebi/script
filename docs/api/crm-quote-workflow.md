@@ -43,7 +43,7 @@ Example body:
 
 Rules:
 
-- An authenticated, onboarded customer is required. Anonymous guest quote submission is not used for this workflow.
+- An authenticated, onboarded customer is required. The former anonymous `POST /api/guest-quote-requests` endpoint now returns HTTP 410; historical guest-request records and authorized legacy read access are retained, but no new guest quote requests are accepted.
 - Customer ID, customer name, company and phone are taken from the verified server session, never trusted from the request body.
 - One request can contain 1–30 distinct SKU lines.
 - Duplicate SKU lines are consolidated by SKU code.
