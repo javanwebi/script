@@ -709,8 +709,8 @@ export function registerPrivateIntegrationResourcesApi(app: Express, deps: Depen
     try { parsedUrl = new URL(documentUrl); } catch { throw deps.apiError(400, 'لینک سند فاکتور معتبر نیست.'); }
     if (parsedUrl.protocol !== 'https:' || parsedUrl.username || parsedUrl.password || ['localhost', '127.0.0.1', '::1'].includes(parsedUrl.hostname))
       throw deps.apiError(400, 'لینک فاکتور باید HTTPS و بدون اطلاعات ورود باشد.');
-    if (invoiceDate && Number.isNaN(Date.parse(invoiceDate)))
-      throw deps.apiError(400, 'تاریخ صدور فاکتور معتبر نیست.');
+    if (invoiceDate && (!/^\d{4}-\d{2}-\d{2}$/.test(invoiceDate) || Number.isNaN(Date.parse(invoiceDate))))
+      throw deps.apiError(400, 'تاریخ صدور فاکتور باید با قالب YYYY-MM-DD باشد.');
     if (!Number.isSafeInteger(invoiceTotalAmount) || invoiceTotalAmount < 0 || !Number.isSafeInteger(invoiceTaxAmount) || invoiceTaxAmount < 0)
       throw deps.apiError(400, 'مبالغ فاکتور معتبر نیستند.');
 
@@ -737,8 +737,13 @@ export function registerPrivateIntegrationResourcesApi(app: Express, deps: Depen
       )).rows[0];
       if (duplicate) throw deps.apiError(409, 'شماره فاکتور قبلاً برای سفارش دیگری استفاده شده است.');
       if (metadata.invoiceNumber) {
-        if (String(metadata.invoiceNumber) === invoiceNumber && String(metadata.invoiceDocumentUrl) === documentUrl)
-          return Number(currentVersion.revision);
+        const sameInvoice =
+          String(metadata.invoiceNumber) === invoiceNumber &&
+          String(metadata.invoiceDocumentUrl) === documentUrl &&
+          metadata.invoiceStamped === invoiceStamped &&
+          Number(metadata.invoiceTotalAmount) === invoiceTotalAmount &&
+          Number(metadata.invoiceTaxAmount) === invoiceTaxAmount;
+        if (sameInvoice) return Number(currentVersion.revision);
         throw deps.apiError(409, 'برای این سفارش قبلاً فاکتور نهایی صادر شده است؛ برای اصلاح باید فرایند اصلاح سند انجام شود.');
       }
       await client.query(
