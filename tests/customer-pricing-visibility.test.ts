@@ -51,9 +51,11 @@ test("customer portal price surfaces use server prices and never reapply browser
   assert.match(consumer, /getCurrentCustomerSkuPrice/);
   assert.ok(productDetail.includes("currentUser.canViewPrices === true"));
   assert.ok(productDetail.includes("getCurrentCustomerSkuPrice"));
-  assert.ok(productDetail.includes("const canPurchase = buyingAllowed && canViewCommercial && !isSelectedInquiryOnly && activeUnitPrice > 0;"));
-  assert.ok(productDetail.includes("if (!canPurchase) {"));
+  assert.ok(productDetail.includes('data-testid="belt-request-quote"'));
+  assert.ok(productDetail.includes("ثبت درخواست پیش‌فاکتور"));
   assert.ok(productDetail.includes("void handleQuoteRequest();"));
+  assert.ok(productDetail.includes('navigate("/consumer-dashboard?tab=orders")'));
+  assert.doesNotMatch(productDetail, /handleAddToCart/);
   assert.ok(productDetail.includes("if (!currentUser) {"));
   assert.ok(productDetail.includes("openAuthModal(window.location.pathname + window.location.search);"));
   assert.ok(nonBeltFamilyGrid.includes("canShowPrices && unitPrice > 0"));
