@@ -72,6 +72,7 @@ export const CartPage: React.FC = () => {
     activeRole === "dealer" ||
     activeRole === "admin";
   const quoteOnlyCartItems = cart.filter(item => item.product.inquiryOnly === true);
+  const quoteShippingCost = SHIPPING_METHODS.find((method) => method.id === selectedShippingId)?.cost ?? shippingCost;
 
   const handleDiscountSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -711,15 +712,17 @@ export const CartPage: React.FC = () => {
               <div className="flex items-center justify-between text-[#777A7D]">
                 <span>هزینه حمل و ارسال:</span>
                 <span className="font-bold text-[#55565A]">
-                  {isFreeShippingByTier ? (
-                    <span className="text-emerald-600 font-bold">
-                      رایگان (مزیت سطح طلایی باشگاه)
-                    </span>
-                  ) : shippingCost === 0 ? (
-                    "پس‌کرایه به مقصد"
-                  ) : (
-                    formatPrice(shippingCost)
-                  )}
+                  {quoteCheckoutId
+                    ? quoteShippingCost === 0 ? "پس‌کرایه به مقصد" : formatPrice(quoteShippingCost)
+                    : isFreeShippingByTier ? (
+                      <span className="text-emerald-600 font-bold">
+                        رایگان (مزیت سطح طلایی باشگاه)
+                      </span>
+                    ) : shippingCost === 0 ? (
+                      "پس‌کرایه به مقصد"
+                    ) : (
+                      formatPrice(shippingCost)
+                    )}
                 </span>
               </div>
 
@@ -728,7 +731,7 @@ export const CartPage: React.FC = () => {
                   مبلغ نهایی فاکتور:
                 </span>
                 <div className="text-xl font-black text-[#E06518]">
-                  {formatPrice(quoteCheckout ? Number(quoteCheckout.answeredPrice || 0) + shippingCost : finalTotalAmount)}
+                  {formatPrice(quoteCheckout ? Number(quoteCheckout.answeredPrice || 0) + quoteShippingCost : finalTotalAmount)}
                 </div>
               </div>
             </div>
