@@ -54,21 +54,33 @@ The following operations are present in the current website API contract/code:
 | PATCH | `/api/v1/inquiries/{id}/status` | Mark reviewing/rejected/expired |
 | POST | `/api/v1/inquiries/{id}/response` | Return manual per-line prices and validity to the inquiry |
 | GET | `/api/v1/quotes` and `/api/v1/quotes/{id}` | Read answered/approved quotes |
-| GET | `/api/v1/orders` and `/api/v1/orders/{id}` | Read orders |
+| GET | `/api/v1/orders` and `/api/v1/orders/{id}` | Read orders, quote references and payment/credit state |
 | PATCH | `/api/v1/orders/{id}/status` | Update permitted fulfillment status and tracking |
+| POST | `/api/v1/orders/{id}/payment-confirmation` | Verify a manual bank transfer receipt |
+| POST | `/api/v1/orders/{id}/credit-decision` | Approve or reject a reserved credit order |
 | GET/POST | `/api/v1/crm/customers/{key}/followups` | Read/create follow-up tasks when the local vault feature is enabled |
 
-## Missing website operations — do not assume they exist
+## Website operations implemented in this branch
 
-The current API does not yet expose these complete operations:
+The website-side code now provides:
 
-- Customer quote acceptance/rejection event and immutable quote-version confirmation.
-- Server-created cart/order draft from an accepted quote.
-- Quote-backed checkout that uses the CRM-approved price snapshot instead of current catalog price.
-- Payment provider confirmation webhook/event delivery to CRM.
-- CRM-to-website publication of final invoice number and secure PDF reference.
-- Dedicated customer commercial-profile write operation for B2B approval, grade, price-list assignment, credit limit, and permitted payment terms.
-- Unified customer interaction/timeline events for portal messages, support tickets, calls, and notifications.
+- Authenticated customer quote acceptance/rejection through `POST /api/portal` with `action: "quote_decision"`. The decision is attached to the original inquiry; CRM reads `approved` / `rejected` from the existing inquiry feed.
+- Quote-backed checkout through `POST /api/checkout` with `quoteId`. The backend verifies customer ownership, acceptance, validity, exact SKU/quantity set, permitted payment method, tax and total. It uses CRM-stored prices and rejects browser price changes.
+- A locked quote cart that prevents quantity and price edits before checkout.
+- Transfer payment attempts and CRM-side manual verification through `POST /api/v1/orders/{id}/payment-confirmation`.
+- Credit reservation and CRM approval/rejection through `POST /api/v1/orders/{id}/credit-decision`.
+- CRM order responses include quote reference, tax, payment attempt, credit decision and payment state.
+- The customer portal displays waiting, ready, accepted, rejected and converted-to-order states, plus an unsigned print-ready proforma that can be saved as PDF.
+
+These changes are in the feature branch and must pass CI and an end-to-end CRM test before production release.
+
+## Remaining website / integration operations — do not assume they exist
+
+- A real online payment gateway adapter and provider callback verification. The production quote checkout currently offers transfer and credit; it deliberately does not pretend an online gateway is active.
+- CRM-generated PDF file storage and secure publication. The website currently renders a print-ready unsigned proforma view; a CRM-generated file URL is not yet published.
+- CRM-to-website publication of final invoice number, stamped final invoice and secure PDF reference.
+- Dedicated API for CRM-managed B2B approval, grade, price-list assignment, credit limit and customer payment permissions.
+- Unified customer interaction/timeline events for portal messages, support tickets, calls, notifications and FORZA activity.
 
 These operations require website-side implementation, integration tests, and an additive migration only where necessary. They must be added as scoped, server-to-server endpoints or authenticated portal actions; do not write directly to production tables from the CRM.
 
@@ -78,7 +90,7 @@ These operations require website-side implementation, integration tests, and an 
 - Upsert by the stable pair `sourceSystem = "sanatpish.com"` and `externalId = inquiry.id`; never create a new CRM record on every poll.
 - Use the `revision` returned by the website as `expectedRevision` for revision-guarded writes. On HTTP 409, re-read before retrying.
 - Persist a CRM-side sync cursor, last successful poll, last error, and last processed external ID. A failed poll must not silently mark requests as imported.
-- Use an outbox/event table and signed webhook delivery for quote decisions, order creation, verified payment, invoice publication, and customer messages when those endpoints are implemented. Keep polling as recovery.
+- Until signed webhooks are implemented, poll inquiries and orders on a short interval and use the returned revision for writes. The quote decision and order payment/credit endpoints are revision-guarded. Keep polling as recovery.
 - Every external mutation must be idempotent and audited with actor, source system, external ID, timestamp, and result.
 - Never send Client Secret, bearer tokens, API keys, payment credentials, or private document storage keys to browser code or logs.
 - CRM must never create a website login or set a customer's password through this integration.
@@ -94,7 +106,7 @@ For the first live milestone, implement only:
 6. Show the quote status/total in the website customer portal.
 7. Add audit logs and a sync-health view in CRM.
 
-Do not claim quote acceptance, quote-backed checkout, payment synchronization, or final invoice publication is live until the missing endpoints above are implemented and tested end-to-end.
+Do not claim online gateway payment, CRM-generated PDF publication, final invoice publication, or unified support/FORZA timeline is live until the remaining operations above are implemented and tested end-to-end.
 
 ## Release gates
 
