@@ -250,7 +250,13 @@ export interface OrderTimelineStep {
   current: boolean;
 }
 
-export interface Order {
+export interface OrderDeliveryPreferences {
+  requestedDeliveryDate?: string;
+  deliveryLocation?: { latitude: number; longitude: number };
+  deliveryNotes?: string;
+}
+
+export interface Order extends OrderDeliveryPreferences {
   id: string;
   orderNumber: string;
   customerId: string;
