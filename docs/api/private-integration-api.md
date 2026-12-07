@@ -108,13 +108,52 @@ Amounts in the current quote-response workflow are in Toman. The API calculates 
 | GET | /orders | orders:read | List orders with pagination and optional status filter |
 | GET | /orders/{id-or-number} | orders:read | Read one order |
 | PATCH | /orders/{id}/status | orders:write | Update order status and carrier/tracking information |
+| POST | /orders/{id}/payment-confirmation | orders:write | Finance verifies a manual bank transfer receipt |
+| POST | /orders/{id}/credit-decision | orders:write | Approve or reject a reserved customer credit order |
 
 Order status writes require expectedRevision. Allowed transitions are:
 - registered → processing or cancelled
 - processing → shipped or cancelled
 - shipped → delivered
 
-Delivered and cancelled orders are terminal in this API. This endpoint does not confirm payments, alter financial balances, or create orders. Customer recipient name and phone are returned only when the client also has customers:read.
+Delivered and cancelled orders are terminal in the status endpoint. It does not confirm payments or create orders. Customer recipient name and phone are returned only when the client also has customers:read.
+
+### Manual transfer verification
+
+A transfer order includes a server-created `paymentAttemptId` and is returned with `paymentMethod: "transfer"`. After finance staff verify the bank receipt, CRM may call:
+
+```http
+POST /orders/{id}/payment-confirmation
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "expectedRevision": 456,
+  "receiptNumber": "BANK-REC-001",
+  "bankName": "Mellat",
+  "note": "رسید با گردش حساب تطبیق داده شد."
+}
+```
+
+The API only accepts orders created with manual transfer, verifies the pending payment attempt against the server-side order total, records the CRM client and verification evidence, and marks payment as paid. Repeating the same receipt is idempotent. This is a manual bank-transfer review endpoint, not an online payment gateway.
+
+### Credit decision
+
+A credit order reserves the customer's available credit when the order is created. CRM must explicitly decide the reserved credit:
+
+```http
+POST /orders/{id}/credit-decision
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "expectedRevision": 456,
+  "decision": "approved",
+  "note": "اعتبار مشتری بررسی و تأیید شد."
+}
+```
+
+Use `decision: "rejected"` to release the credit hold and cancel the order. An approved decision captures the credit reservation and confirms the order. Both endpoints require the `orders:write` scope and the latest `expectedRevision`.
 
 ## Smart warehouse
 
