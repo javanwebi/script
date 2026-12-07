@@ -132,7 +132,9 @@ If the endpoint returns HTTP 409, another write changed the portal revision. Re-
 
 The customer portal refreshes the customer's own scoped inquiry snapshot while the customer is viewing "سفارش‌های من". The customer sees line prices, tax, the final amount, payment terms and a print-ready unsigned proforma view that can be saved as PDF. The proforma is always shown without a stamp.
 
-The customer may accept or reject the quote through the authenticated `POST /api/portal` action `quote_decision`. The decision is stored on the same inquiry: `approved` means accepted by the customer, while `rejected` means rejected. CRM discovers the decision through the existing `GET /api/v1/inquiries` feed; it must not create a second quote record.
+The customer may accept or reject the quote through the authenticated `POST /api/portal` action `quote_decision`. The decision is stored on the same inquiry: `status=approved` with `customerDecision=accepted` means accepted by the customer; `status=rejected` with `customerDecision=rejected` means rejected. The response also stores `customerDecisionAt`.
+
+**Important polling rule:** `GET /api/v1/inquiries` defaults to `status=pending`, so polling it without a status change will not return decisions. After publishing a quote, CRM must also poll `GET /api/v1/inquiries?status=approved&limit=100&offset=0`, `status=rejected`, and `status=converted_to_order` (or use `status=all` and paginate). Read `customerDecision`, `customerDecisionAt`, and `convertedOrderId` from the same inquiry. Never create a second CRM quote record for a customer decision.
 
 
 ### CRM order polling and payment decisions
