@@ -150,11 +150,11 @@ For manual transfer, the order includes `paymentAttemptId`, `customerReceiptNumb
 
 For credit orders, CRM must call `POST /api/v1/orders/{id}/credit-decision` with `decision: "approved"` or `"rejected"`. Approval captures the reserved credit and confirms the order; rejection releases the hold and cancels the order.
 
-The integration client needs the `orders:read` and `orders:write` scopes for this stage. Online bank gateway payment is intentionally unavailable until a real payment provider adapter and verified callback are configured.
+The integration client needs `orders:read` and `orders:write` for this stage. For the complete quote lifecycle, grant `inquiries:read` and `quotes:write`; add `inquiries:write` only if CRM will manage inquiry status, `quotes:read` if it reads the dedicated quote endpoints, and `customers:read` only when it needs customer phone/contact details. Use the smallest required scope set. Online bank gateway payment is intentionally unavailable until a real payment provider adapter and verified callback are configured.
 
 ## 4. Quote acceptance and checkout
 
-After the customer accepts the quote, the website customer portal enables "افزودن به سبد خرید و ادامه پرداخت". The customer-facing `/api/checkout` backend accepts the `quoteId`, verifies ownership, accepted status, validity, exact SKU/quantity set, CRM-approved payment method, tax and total, then creates the order using the server-stored quoted prices. Browser-submitted prices are ignored. The accepted quote is marked `converted_to_order` and linked to the new order.
+After the customer accepts the quote, the website customer portal enables "ثبت سفارش با این پیش‌فاکتور". The customer-facing `/api/checkout` backend accepts the `quoteId`, verifies ownership, accepted status, validity, exact SKU/quantity set, CRM-approved payment method, tax and total, then creates the order using the server-stored quoted prices. Browser-submitted prices are ignored. The accepted quote is marked `converted_to_order` and linked to the new order.
 
 The quote-backed checkout is currently supported on the adopted PostgreSQL runtime. It does not silently fall back to current catalogue prices on the legacy JSON runtime.
 
@@ -197,10 +197,11 @@ The CRM server should cache the bearer token until shortly before expiry, refres
 Before enabling the workflow in production:
 
 1. Apply/verify the private API database migration on the intended production database.
-2. Confirm the integration client has `inquiries:read`, `quotes:write`, and (only if required) `customers:read`.
+2. Confirm the integration client has `inquiries:read`, `quotes:write`, `orders:read`, and `orders:write`; add `inquiries:write`, `quotes:read`, and `customers:read` only when the CRM actually uses those operations.
 3. Rotate any client secret previously pasted into chat or source code.
 4. Test one logged-in customer request containing multiple SKU lines.
 5. Confirm the CRM receives exactly one record after repeated polling.
 6. Price the request manually in CRM and confirm the same customer's portal displays the price.
 7. Test a retry, expired token, missing scope, and stale revision.
-8. Do not deploy until the release checks pass and the owner approves.
+8. Test manual transfer verification and both credit decisions (approve/reject); confirm the CRM sees updated payment/credit state.
+9. Do not deploy until the release checks pass and the owner approves.
