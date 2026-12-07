@@ -33,6 +33,7 @@ export const CheckoutPage: React.FC = () => {
     discountAmount,
     clubPointsDiscount,
     finalTotalAmount,
+    quoteCheckout,
     placeOrder,
   } = useCart();
 
@@ -49,6 +50,22 @@ export const CheckoutPage: React.FC = () => {
 
   const [selectedShipping, setSelectedShipping] = useState<ShippingMethod>(SHIPPING_METHODS[0]);
   const [paymentMethod, setPaymentMethod] = useState<'online' | 'transfer' | 'credit'>('online');
+  const requestedPaymentMethods = quoteCheckout?.paymentMethods?.length
+    ? quoteCheckout.paymentMethods
+    : ['online', 'transfer', 'credit'] as Array<'online' | 'transfer' | 'credit'>;
+  // The production website has no live bank adapter yet. Do not offer online
+  // payment for a CRM quote until the adapter is deployed.
+  const availablePaymentMethods = quoteCheckout && databaseStorageEnabled()
+    ? requestedPaymentMethods.filter((method) => method !== 'online')
+    : requestedPaymentMethods;
+  const effectivePaymentMethod = availablePaymentMethods.includes(paymentMethod)
+    ? paymentMethod
+    : availablePaymentMethods[0] || 'transfer';
+  const quoteSubtotal = quoteCheckout?.subtotalAmount ?? subtotalAmount;
+  const quoteTaxAmount = quoteCheckout?.taxAmount ?? 0;
+  const quoteOrderTotal = quoteCheckout
+    ? Number(quoteCheckout.answeredPrice || 0) + selectedShipping.cost
+    : finalTotalAmount;
 
   // New address modal / inline form
   const [isAddingAddress, setIsAddingAddress] = useState(false);
@@ -99,8 +116,12 @@ export const CheckoutPage: React.FC = () => {
 
   const handleFinalOrderSubmit = async () => {
     if (!activeAddress) return;
+    if (!availablePaymentMethods.length) {
+      window.alert("درگاه آنلاین هنوز به سرور متصل نشده است. از CRM بخواهید روش انتقال بانکی یا اعتبار مجاز را برای این پیش‌فاکتور فعال کند.");
+      return;
+    }
 
-    if (paymentMethod === 'online' && !databaseStorageEnabled()) {
+    if (effectivePaymentMethod === 'online' && !databaseStorageEnabled()) {
       // Open mock bank gateway
       setShowBankGatewayModal(true);
       return;
@@ -110,7 +131,7 @@ export const CheckoutPage: React.FC = () => {
     try { const order = await placeOrder({
       address: activeAddress,
       shippingMethod: selectedShipping,
-      paymentMethod,
+      paymentMethod: effectivePaymentMethod,
       receiptImage: receiptUploaded ? 'uploaded_receipt_slip.png' : undefined,
     });
     setCompletedOrder(order); } catch(error:any){window.alert(error.message);}
@@ -146,14 +167,18 @@ export const CheckoutPage: React.FC = () => {
           <div className="space-y-1">
             <h1 className="text-2xl font-black text-[#55565A]">سفارش شما با موفقیت ثبت گردید</h1>
             <p className="text-xs text-[#777A7D]">
-              {databaseStorageEnabled() ? 'درخواست سفارش ثبت شد؛ تأیید مبلغ نهایی و پرداخت از طرف کارشناسان انجام می‌شود.' : <>پیامک تأیید ثبت سفارش و صدور پیش‌فاکتور به شماره <span className="font-mono font-bold text-[#55565A]">{completedOrder.recipientPhone || currentUser?.phone}</span> ارسال شد.</>}
+              {completedOrder.quoteId
+                ? 'سفارش بر اساس پیش‌فاکتور تأییدشده ثبت شد. وضعیت پرداخت و آماده‌سازی را در بخش سفارش‌های من پیگیری کنید.'
+                : databaseStorageEnabled()
+                  ? 'درخواست سفارش ثبت شد؛ وضعیت پرداخت و تأیید سفارش در پنل شما به‌روزرسانی می‌شود.'
+                  : <>پیامک تأیید ثبت سفارش به شماره <span className="font-mono font-bold text-[#55565A]">{completedOrder.recipientPhone || currentUser?.phone}</span> ارسال شد.</>}
             </p>
           </div>
 
           {/* Order Details Card */}
           <div className="bg-slate-50 rounded-xl p-5 border border-slate-200 text-xs text-right space-y-3">
             <div className="flex items-center justify-between border-b border-slate-200 pb-2.5">
-              <span className="text-[#777A7D]">شماره فاکتور سفارش:</span>
+              <span className="text-[#777A7D]">شماره سفارش:</span>
               <span className="font-mono font-black text-sm text-[#55565A]">{completedOrder.orderNumber}</span>
             </div>
 
@@ -186,7 +211,7 @@ export const CheckoutPage: React.FC = () => {
             </div>
 
             <div className="flex items-center justify-between pt-1">
-              <span className="font-bold text-[#55565A]">مبلغ پرداخت‌شده:</span>
+              <span className="font-bold text-[#55565A]">مبلغ سفارش:</span>
               <span className="font-black text-base text-[#E06518]">{formatPrice(completedOrder.finalAmount)}</span>
             </div>
           </div>
@@ -617,8 +642,9 @@ export const CheckoutPage: React.FC = () => {
               <div className="space-y-3">
                 {/* 1. Online Gateway */}
                 <label
+                  hidden={!availablePaymentMethods.includes('online')}
                   className={`block p-4 rounded-xl border cursor-pointer transition-all ${
-                    paymentMethod === 'online'
+                    effectivePaymentMethod === 'online'
                       ? 'border-[#E06518] bg-orange-50/40 ring-1 ring-orange-200'
                       : 'border-[#CBD2D8] hover:bg-slate-50'
                   }`}
@@ -627,7 +653,7 @@ export const CheckoutPage: React.FC = () => {
                     <input
                       type="radio"
                       name="payment_method"
-                      checked={paymentMethod === 'online'}
+                      checked={effectivePaymentMethod === 'online'}
                       onChange={() => setPaymentMethod('online')}
                       className="mt-1 text-[#E06518]"
                     />
@@ -636,7 +662,9 @@ export const CheckoutPage: React.FC = () => {
                         درگاه پرداخت اینترنتی شاپرک (کلیه کارت‌های شتاب)
                       </div>
                       <p className="text-[#777A7D] text-[11px]">
-                        پرداخت آنلاین با رمز پویا از طریق درگاه امن شبیه‌سازی‌شده بانکی همراه با تأییدیه آنی سفارش.
+                        {databaseStorageEnabled()
+                          ? 'در نسخه فعلی، ثبت سفارش آنلاین به‌صورت «در انتظار پرداخت» انجام می‌شود و اتصال درگاه بانکی واقعی هنوز باید تکمیل شود.'
+                          : 'درگاه نمایشی محیط آزمایش برای بررسی مسیر پرداخت.'}
                       </p>
                     </div>
                   </div>
@@ -644,8 +672,9 @@ export const CheckoutPage: React.FC = () => {
 
                 {/* 2. Card to Card / Transfer */}
                 <label
+                  hidden={!availablePaymentMethods.includes('transfer')}
                   className={`block p-4 rounded-xl border cursor-pointer transition-all ${
-                    paymentMethod === 'transfer'
+                    effectivePaymentMethod === 'transfer'
                       ? 'border-[#E06518] bg-orange-50/40 ring-1 ring-orange-200'
                       : 'border-[#CBD2D8] hover:bg-slate-50'
                   }`}
@@ -654,7 +683,7 @@ export const CheckoutPage: React.FC = () => {
                     <input
                       type="radio"
                       name="payment_method"
-                      checked={paymentMethod === 'transfer'}
+                      checked={effectivePaymentMethod === 'transfer'}
                       onChange={() => setPaymentMethod('transfer')}
                       className="mt-1 text-[#E06518]"
                     />
@@ -670,7 +699,7 @@ export const CheckoutPage: React.FC = () => {
                 </label>
 
                 {/* Sub-view for Card to Card */}
-                {paymentMethod === 'transfer' && (
+                {effectivePaymentMethod === 'transfer' && (
                   <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-3 text-xs">
                     <div className="flex items-center justify-between bg-white p-3 rounded-lg border border-slate-200">
                       <div>
@@ -728,8 +757,9 @@ export const CheckoutPage: React.FC = () => {
 
                 {/* 3. Credit / Cheque (For B2B customers) */}
                 <label
+                  hidden={!availablePaymentMethods.includes('credit')}
                   className={`block p-4 rounded-xl border cursor-pointer transition-all ${
-                    paymentMethod === 'credit'
+                    effectivePaymentMethod === 'credit'
                       ? 'border-[#E06518] bg-orange-50/40 ring-1 ring-orange-200'
                       : 'border-[#CBD2D8] hover:bg-slate-50'
                   }`}
@@ -738,7 +768,7 @@ export const CheckoutPage: React.FC = () => {
                     <input
                       type="radio"
                       name="payment_method"
-                      checked={paymentMethod === 'credit'}
+                      checked={effectivePaymentMethod === 'credit'}
                       onChange={() => setPaymentMethod('credit')}
                       className="mt-1 text-[#E06518]"
                     />
@@ -796,13 +826,14 @@ export const CheckoutPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={handleFinalOrderSubmit}
-                  className="px-8 py-3 bg-[#16A34A] hover:bg-[#15803D] text-white font-black text-sm rounded-xl transition-all shadow-md flex items-center gap-2 cursor-pointer"
+                  disabled={!availablePaymentMethods.length}
+                  className="px-8 py-3 bg-[#16A34A] hover:bg-[#15803D] text-white font-black text-sm rounded-xl transition-all shadow-md flex items-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <CheckCircle2 className="w-5 h-5" />
                   <span>
-                    {paymentMethod === 'online'
-                      ? 'انتقال به درگاه بانک و پرداخت'
-                      : paymentMethod === 'credit'
+                    {effectivePaymentMethod === 'online'
+                      ? 'ثبت سفارش و ادامه فرایند پرداخت'
+                      : effectivePaymentMethod === 'credit'
                       ? 'ثبت نهایی سفارش اعتباری'
                       : 'تأیید فیش و ثبت نهایی سفارش'}
                   </span>
@@ -819,11 +850,25 @@ export const CheckoutPage: React.FC = () => {
               جزئیات صورتحساب
             </h3>
 
+            {quoteCheckout && (
+              <div className="rounded-xl border border-orange-100 bg-orange-50/60 p-3 text-[11px] leading-6 text-slate-700">
+                <div className="font-black text-[#E56B1E]">خرید بر اساس پیش‌فاکتور تأییدشده</div>
+                <div>شماره: <bdi dir="ltr">{quoteCheckout.quoteExternalReference || quoteCheckout.requestNumber}</bdi></div>
+                {quoteCheckout.paymentTerms && <div>شرایط: {quoteCheckout.paymentTerms}</div>}
+                <div>تعداد و قیمت اقلام از نسخه تأییدشده دریافت می‌شود و قابل تغییر نیست.</div>
+              </div>
+            )}
             <div className="space-y-2.5 text-xs text-[#777A7D]">
               <div className="flex justify-between">
                 <span>جمع اقلام سبد:</span>
-                <span className="font-bold text-[#55565A]">{formatPrice(subtotalAmount)}</span>
+                <span className="font-bold text-[#55565A]">{formatPrice(quoteCheckout ? quoteSubtotal : subtotalAmount)}</span>
               </div>
+              {quoteCheckout && (
+                <div className="flex justify-between">
+                  <span>{quoteCheckout.taxEnabled ? `مالیات ${quoteCheckout.taxPercent ?? 10}٪` : "مالیات"}</span>
+                  <span className="font-bold text-[#55565A]">{formatPrice(quoteTaxAmount)}</span>
+                </div>
+              )}
 
               {discountAmount > 0 && (
                 <div className="flex justify-between text-emerald-600 font-bold">
@@ -858,7 +903,7 @@ export const CheckoutPage: React.FC = () => {
               <div className="border-t border-[#CBD2D8] pt-3 flex items-baseline justify-between">
                 <span className="font-bold text-sm text-[#55565A]">مبلغ نهایی:</span>
                 <div className="text-xl font-black text-[#E06518]">
-                  {formatPrice(finalTotalAmount)}
+                  {formatPrice(quoteOrderTotal)}
                 </div>
               </div>
             </div>
