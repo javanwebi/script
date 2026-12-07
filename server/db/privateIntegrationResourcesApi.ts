@@ -236,6 +236,13 @@ function safeOrder(row: Record<string, any>, includeContact: boolean) {
     customerBankName: row.customerBankName || null,
     creditDecision: row.creditDecision || null,
     creditDecisionAt: row.creditDecisionAt || null,
+    invoiceNumber: row.invoiceNumber || null,
+    invoiceDate: row.invoiceDate || null,
+    invoiceIssuedAt: row.invoiceIssuedAt || null,
+    invoiceDocumentUrl: row.invoiceDocumentUrl || null,
+    invoiceStamped: row.invoiceStamped === true,
+    invoiceTotalAmount: row.invoiceTotalAmount === undefined ? null : Number(row.invoiceTotalAmount),
+    invoiceTaxAmount: row.invoiceTaxAmount === undefined ? null : Number(row.invoiceTaxAmount),
     status: String(row.status || ''),
     paymentStatus: String(row.paymentStatus || ''),
     paymentMethod: String(row.paymentMethod || ''),
@@ -684,6 +691,79 @@ export function registerPrivateIntegrationResourcesApi(app: Express, deps: Depen
     const updated = await adoptedOrders(database());
     const order = updated.find((item: Record<string, any>) => String(item.id) === id || String(item.orderNumber) === id);
     return { order: order ? safeOrder(order, identity.scopes.includes('customers:read')) : { id, creditDecision: decision }, revision };
+  });
+
+  addRoute(app, 'post', '/api/v1/orders/:id/invoice', 'orders:write', 'order_invoice_publish', deps, async (req, identity) => {
+    const id = clean(req.params.id, 120);
+    const expectedRevision = Number(req.body?.expectedRevision);
+    const invoiceNumber = clean(req.body?.invoiceNumber, 100);
+    const invoiceDate = clean(req.body?.invoiceDate, 30);
+    const documentUrl = clean(req.body?.documentUrl, 2048);
+    const invoiceStamped = req.body?.stamped === true;
+    const invoiceTotalAmount = Number(req.body?.totalAmount);
+    const invoiceTaxAmount = Number(req.body?.taxAmount || 0);
+    const note = clean(req.body?.note, 500);
+    if (!id || !Number.isSafeInteger(expectedRevision) || expectedRevision < 0 || !invoiceNumber || !documentUrl)
+      throw deps.apiError(400, 'شناسه سفارش، نسخه اطلاعات، شماره فاکتور و لینک سند الزامی است.');
+    let parsedUrl: URL;
+    try { parsedUrl = new URL(documentUrl); } catch { throw deps.apiError(400, 'لینک سند فاکتور معتبر نیست.'); }
+    if (parsedUrl.protocol !== 'https:' || parsedUrl.username || parsedUrl.password || ['localhost', '127.0.0.1', '::1'].includes(parsedUrl.hostname))
+      throw deps.apiError(400, 'لینک فاکتور باید HTTPS و بدون اطلاعات ورود باشد.');
+    if (invoiceDate && Number.isNaN(Date.parse(invoiceDate)))
+      throw deps.apiError(400, 'تاریخ صدور فاکتور معتبر نیست.');
+    if (!Number.isSafeInteger(invoiceTotalAmount) || invoiceTotalAmount < 0 || !Number.isSafeInteger(invoiceTaxAmount) || invoiceTaxAmount < 0)
+      throw deps.apiError(400, 'مبالغ فاکتور معتبر نیستند.');
+
+    const revision = await transaction(async client => {
+      const currentVersion = (await client.query(
+        'select revision from app_private.portal_version where singleton=true for update',
+      )).rows[0];
+      if (Number(currentVersion?.revision || 0) !== expectedRevision)
+        throw deps.apiError(409, 'اطلاعات از زمان دریافت تغییر کرده است؛ سفارش را دوباره دریافت کنید.');
+      const order = (await client.query(
+        'select * from public.orders where id::text=$1 or metadata->>\'orderNumber\'=$1 limit 1 for update',
+        [id],
+      )).rows[0];
+      if (!order) throw deps.apiError(404, 'سفارش پیدا نشد.');
+      const metadata = order.metadata || {};
+      const creditApproved = order.payment_method === 'credit' && metadata.creditDecision === 'approved';
+      if (order.payment_status !== 'paid' && !creditApproved)
+        throw deps.apiError(409, 'فاکتور نهایی فقط پس از تأیید پرداخت یا تأیید اعتبار قابل صدور است.');
+      if (invoiceTotalAmount !== Number(order.final_amount) || invoiceTaxAmount !== Number(order.tax_amount || 0))
+        throw deps.apiError(409, 'مبلغ یا مالیات فاکتور با سفارش تأییدشده مطابقت ندارد.');
+      const duplicate = (await client.query(
+        'select id from public.orders where metadata->>\'invoiceNumber\'=$1 and id<>$2 limit 1',
+        [invoiceNumber, order.id],
+      )).rows[0];
+      if (duplicate) throw deps.apiError(409, 'شماره فاکتور قبلاً برای سفارش دیگری استفاده شده است.');
+      if (metadata.invoiceNumber) {
+        if (String(metadata.invoiceNumber) === invoiceNumber && String(metadata.invoiceDocumentUrl) === documentUrl)
+          return Number(currentVersion.revision);
+        throw deps.apiError(409, 'برای این سفارش قبلاً فاکتور نهایی صادر شده است؛ برای اصلاح باید فرایند اصلاح سند انجام شود.');
+      }
+      await client.query(
+        'update public.orders set metadata=metadata || $2::jsonb,updated_at=now() where id=$1',
+        [order.id, JSON.stringify({
+          invoiceNumber,
+          invoiceDate: invoiceDate || new Date().toISOString().slice(0, 10),
+          invoiceIssuedAt: new Date().toISOString(),
+          invoiceDocumentUrl: documentUrl,
+          invoiceStamped,
+          invoiceTotalAmount,
+          invoiceTaxAmount,
+          invoiceNote: note,
+          invoiceSource: 'crm',
+          invoiceIssuedBy: identity.clientId,
+        })],
+      );
+      const next = (await client.query(
+        'update app_private.portal_version set revision=revision+1 where singleton=true returning revision',
+      )).rows[0];
+      return Number(next.revision);
+    });
+    const updated = await adoptedOrders(database());
+    const order = updated.find((item: Record<string, any>) => String(item.id) === id || String(item.orderNumber) === id);
+    return { order: order ? safeOrder(order, identity.scopes.includes('customers:read')) : { id, invoiceNumber, invoiceDocumentUrl: documentUrl, invoiceStamped }, revision };
   });
 
   addRoute(app, 'get', '/api/v1/crm/customers/:key/followups', 'crm:read', 'crm_followups_read', deps, async req => {
