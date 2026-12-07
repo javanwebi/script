@@ -78,7 +78,7 @@ These changes are in the feature branch and must pass CI and an end-to-end CRM t
 
 - A real online payment gateway adapter and provider callback verification. The production quote checkout currently offers transfer and credit; it deliberately does not pretend an online gateway is active.
 - CRM-generated PDF file storage and secure publication. The website currently renders a print-ready unsigned proforma view; a CRM-generated file URL is not yet published.
-- CRM-to-website publication of final invoice number, stamped final invoice and secure PDF reference.
+- CRM-side generation/storage of the final invoice PDF and calling the website's `POST /api/v1/orders/{id}/invoice` endpoint with invoice metadata and a secure HTTPS document URL. The website endpoint and customer download UI are now available.
 - Dedicated API for CRM-managed B2B approval, grade, price-list assignment, credit limit and customer payment permissions.
 - Unified customer interaction/timeline events for portal messages, support tickets, calls, notifications and FORZA activity.
 
