@@ -545,7 +545,7 @@ export const ProductDetailPage: React.FC = () => {
         unit: activeUnit || product.unit,
       }, quantity);
       setQuoteFeedback(`درخواست پیش‌فاکتور شما ثبت شد. شماره پیگیری: ${result.requestNumber}. تا آماده شدن قیمت منتظر بمانید؛ وضعیت در سفارش‌های من نمایش داده می‌شود.`);
-      navigate(window.location.pathname.startsWith("/account") ? "/account?tab=orders_pricelist" : "/consumer-dashboard?tab=orders");
+      navigate(window.location.pathname.startsWith("/account") ? "/account?tab=orders_pricelist&filter=quote_pending" : "/consumer-dashboard?tab=orders&filter=quote_pending");
     } catch (error) {
       setQuoteFeedbackError(true);
       setQuoteFeedback(error instanceof Error ? error.message : 'ثبت درخواست پیش‌فاکتور انجام نشد.');
