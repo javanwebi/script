@@ -21,8 +21,8 @@ test("customer quote lifecycle is visible and actionable in My Orders", () => {
   assert.match(cart, /action: "quote_decision"/);
   assert.match(cart, /quotePriceLocked: true/);
   assert.match(cart, /quoteId:quoteCheckoutId/);
-  assert.match(checkout, /quoteCheckout\.paymentMethods/);
-  assert.match(checkout, /quoteCheckout\.answeredPrice/);
+  assert.match(checkout, /quoteCheckout\?\.paymentMethods/);
+  assert.match(checkout, /quoteCheckout\?\.answeredPrice/);
   assert.doesNotMatch(admin, /GuestQuoteRequestsModule|guest_quotes/);
   assert.match(admin, /\/admin\/guest-quotes/);
 });
