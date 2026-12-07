@@ -365,6 +365,7 @@ export const NonBeltFamilyGrid: React.FC<NonBeltFamilyGridProps> = ({
           </div>
         ) : (
           <>
+            {quoteFeedback && <p role="alert" className="rounded-xl border border-red-100 bg-red-50 px-3 py-2 text-xs text-red-700">{quoteFeedback}</p>}
             <section
               aria-label={`کدهای کالای ${product.name}`}
               data-testid="nonbelt-sku-grid"
