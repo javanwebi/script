@@ -33,6 +33,7 @@ export const CheckoutPage: React.FC = () => {
     clubPointsDiscount,
     finalTotalAmount,
     quoteCheckout,
+    quoteCheckoutId,
     selectedShippingId,
     setSelectedShippingId,
     placeOrder,
@@ -64,9 +65,12 @@ export const CheckoutPage: React.FC = () => {
   const hasSellerBankDetails = Boolean(sellerIban || sellerCard);
   // Never show a payment route that the production site cannot complete.
   // Manual transfer is available only when the CRM quote supplies account details.
-  const availablePaymentMethods = databaseStorageEnabled()
-    ? requestedPaymentMethods.filter((method) => method !== 'online' && (method !== 'transfer' || hasSellerBankDetails))
-    : requestedPaymentMethods;
+  const quoteCheckoutUnavailable = Boolean(quoteCheckoutId && !databaseStorageEnabled());
+  const availablePaymentMethods = quoteCheckoutUnavailable
+    ? []
+    : databaseStorageEnabled()
+      ? requestedPaymentMethods.filter((method) => method !== 'online' && (method !== 'transfer' || hasSellerBankDetails))
+      : requestedPaymentMethods;
   const effectivePaymentMethod = availablePaymentMethods.includes(paymentMethod)
     ? paymentMethod
     : availablePaymentMethods[0] || 'transfer';
@@ -691,7 +695,12 @@ export const CheckoutPage: React.FC = () => {
                   اطلاعات حساب بانکی در پیش‌فاکتور ثبت نشده است؛ روش انتقال بانکی تا تکمیل اطلاعات توسط CRM فعال نمی‌شود.
                 </div>
               )}
-              {!availablePaymentMethods.length && (
+              {quoteCheckoutUnavailable && (
+                <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-[11px] leading-6 text-amber-900">
+                  تبدیل پیش‌فاکتور به سفارش فقط روی پایگاه داده عملیاتی سایت انجام می‌شود؛ در این محیط هیچ سفارش آزمایشی ثبت نخواهد شد.
+                </div>
+              )}
+              {!quoteCheckoutUnavailable && !availablePaymentMethods.length && (
                 <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-[11px] leading-6 text-amber-900">
                   برای این پیش‌فاکتور روش پرداخت عملیاتی تنظیم نشده است. لطفاً با کارشناس فروش تماس بگیرید.
                 </div>
