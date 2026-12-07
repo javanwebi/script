@@ -60,7 +60,10 @@ test('customer-specific prices and cart permissions are enforced in the unified 
   assert.ok(page.includes('if (!currentUser) {'));
   assert.ok(page.includes('openAuthModal(window.location.pathname + window.location.search);'));
   assert.ok(familyGrid.includes('canShowPrices && unitPrice > 0'));
-  assert.ok(familyGrid.includes('canAddToCart && item.unitPrice > 0 && !item.variant.inquiryOnly'));
+  assert.ok(familyGrid.includes('submitInquiryItems'));
+  assert.ok(familyGrid.includes('ثبت درخواست پیش‌فاکتور'));
+  assert.ok(familyGrid.includes('quantityFor'));
+  assert.doesNotMatch(familyGrid, /addToCart/);
 });
 
 test('customer-authenticated proforma request remains available without exposing public prices', () => {
