@@ -53,7 +53,9 @@ test("customer portal price surfaces use server prices and never reapply browser
   assert.ok(productDetail.includes("getCurrentCustomerSkuPrice"));
   assert.ok(productDetail.includes("const canPurchase = buyingAllowed && canViewCommercial && !isSelectedInquiryOnly && activeUnitPrice > 0;"));
   assert.ok(productDetail.includes("if (!canPurchase) {"));
-  assert.ok(productDetail.includes("void handleGuestQuoteRequest();"));
+  assert.ok(productDetail.includes("void handleQuoteRequest();"));
+  assert.ok(productDetail.includes("if (!currentUser) {"));
+  assert.ok(productDetail.includes("openAuthModal(window.location.pathname + window.location.search);"));
   assert.ok(nonBeltFamilyGrid.includes("canShowPrices && unitPrice > 0"));
   assert.ok(nonBeltFamilyGrid.includes("canAddToCart && item.unitPrice > 0 && !item.variant.inquiryOnly"));
   // A customer with price access but without quick-order permission must still
