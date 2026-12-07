@@ -346,6 +346,10 @@ export const AccountPage: React.FC = () => {
       showToast("اطلاعات خانواده این کالا در کاتالوگ پیدا نشد.");
       return;
     }
+    const variant = family.variants?.find((item: any) =>
+      [item.code, item.accountingCode, item.vitrinCode]
+        .some((value) => String(value || "").trim().toLowerCase() === skuItem.code.toLowerCase()),
+    );
     try {
       const result = await submitInquiryItems([{
         product: {
@@ -355,6 +359,9 @@ export const AccountPage: React.FC = () => {
           brand: skuItem.brand,
           unit: skuItem.unit,
           variantSize: skuItem.size,
+          accountingCode: variant?.accountingCode,
+          vitrinCode: variant?.vitrinCode,
+          technicalSpecs: variant?.technicalSpecs || [],
           inquiryOnly: true,
         },
         quantity: qty,
