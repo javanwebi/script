@@ -848,6 +848,14 @@ export const ConsumerDashboardPage: React.FC = () => {
                     <div className="consumer-order-ref-details">
                       <strong dir="ltr">{order.orderNumber}</strong>
                       <small>تاریخ ثبت: {new Date(order.date).toLocaleDateString("fa-IR")}</small>
+                      <small className="mt-1 block font-semibold text-slate-600">
+                        {order.paymentStatus === "paid" ? "پرداخت تأییدشده"
+                          : order.paymentStatus === "credit_approved" ? "اعتبار تأییدشده"
+                          : order.paymentStatus === "credit_rejected" ? "درخواست اعتبار رد شد"
+                          : order.paymentStatus === "awaiting_payment" ? "در انتظار پرداخت"
+                          : "در انتظار تأیید مالی"}
+                        {order.paymentMethod === "credit" ? " · خرید اعتباری" : order.paymentMethod === "transfer" ? " · حواله بانکی" : ""}
+                      </small>
                       <h3>{order.items[0]?.name || "سفارش ثبت‌شده"}</h3>
                       <span>{toPersianDigits(order.items.length)} قلم کالا</span>
                       <b>{formatPrice(order.totalAmount)} تومان</b>
