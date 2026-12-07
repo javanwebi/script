@@ -48,7 +48,6 @@ const AnnouncementsAdminModule = React.lazy(() => import('./modules/Announcement
 const SettingsSystemModule = React.lazy(() => import('./modules/SettingsSystemModule').then(module => ({ default: module.SettingsSystemModule })));
 const AdminStaffUsersModule = React.lazy(() => import('./modules/AdminStaffUsersModule').then(module => ({ default: module.AdminStaffUsersModule })));
 const ClientsAdminModule = React.lazy(() => import('./modules/ClientsAdminModule').then(module => ({ default: module.ClientsAdminModule })));
-const GuestQuoteRequestsModule = React.lazy(() => import('./modules/GuestQuoteRequestsModule').then(module => ({ default: module.GuestQuoteRequestsModule })));
 const WarehouseAccountsModule = React.lazy(() => import('./modules/WarehouseAccountsModule').then(module => ({ default: module.WarehouseAccountsModule })));
 
 export const AdminLayout: React.FC = () => {
@@ -114,7 +113,7 @@ export const AdminLayout: React.FC = () => {
     const path = location.pathname;
     if (path.includes('/admin/staff-users')) setActiveTab('staff_users');
     else if (path.includes('/admin/warehouse-accounts')) setActiveTab('warehouse_accounts');
-    else if (path.includes('/admin/guest-quotes')) setActiveTab('guest_quotes');
+    else if (path.includes('/admin/guest-quotes')) { setActiveTab('inquiries'); navigate('/admin/inquiries', { replace: true }); }
     else if (path.includes('/admin/reports/')) setActiveTab('reports');
     else if (path.includes('/admin/products')) setActiveTab('products');
     else if (path.includes('/admin/bulk-import')) setActiveTab('bulk_import');
@@ -181,16 +180,6 @@ export const AdminLayout: React.FC = () => {
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
   }, [activeTab]);
 
-  useEffect(()=>{
-    if(currentUser?.role!=='staff')return;
-    const visible=Object.entries(currentUser.permissions||{}).filter(([,actions])=>actions.includes('view')).map(([section])=>section);
-    // Quote requests can be granted independently, or inherited from the
-    // existing inquiries permission for staff who already manage quotations.
-    if((currentUser.permissions?.guest_quotes||[]).includes('view') ||
-       (currentUser.permissions?.inquiries||[]).includes('view'))visible.push('guest_quotes');
-    if(!visible.includes(activeTab))setActiveTab(visible[0]||'no_access');
-  },[currentUser,activeTab]);
-
   if (checking) return <div role="status" className="p-16 text-center">در حال بررسی دسترسی مدیریت…</div>;
   if (bootstrapError) return (
     <div dir="rtl" className="min-h-[60vh] flex items-center justify-center p-5">
@@ -206,8 +195,7 @@ export const AdminLayout: React.FC = () => {
   }
 
   const canView=(section:string)=>currentUser.role==='super_admin'
-    || (currentUser.permissions?.[section]||[]).includes('view')
-    || (section==='guest_quotes' && (currentUser.permissions?.inquiries||[]).includes('view'));
+    || (currentUser.permissions?.[section]||[]).includes('view');
 
   // Real-time notification counters
   const pendingInquiries = adminService.getInquiries().filter(i => i.status === 'pending');
@@ -345,11 +333,9 @@ export const AdminLayout: React.FC = () => {
       if(location.pathname!=='/admin/settings')navigate('/admin/settings');
     }else if(id==='staff_users'){
       if(location.pathname!=='/admin/staff-users')navigate('/admin/staff-users');
-    }else if(id==='guest_quotes'){
-      if(location.pathname!=='/admin/guest-quotes')navigate('/admin/guest-quotes');
     }else if(id==='warehouse_accounts'){
       if(location.pathname!=='/admin/warehouse-accounts')navigate('/admin/warehouse-accounts');
-    }else if(location.pathname.startsWith('/admin/reports/') || location.pathname.startsWith('/admin/settings') || location.pathname.startsWith('/admin/staff-users') || location.pathname.startsWith('/admin/guest-quotes') || location.pathname.startsWith('/admin/warehouse-accounts')){
+    }else if(location.pathname.startsWith('/admin/reports/') || location.pathname.startsWith('/admin/settings') || location.pathname.startsWith('/admin/staff-users') || location.pathname.startsWith('/admin/warehouse-accounts')){
       navigate('/admin',{state:{adminModule:id}});
     }
   };
@@ -395,10 +381,6 @@ export const AdminLayout: React.FC = () => {
         return <BulkImportModule />;
       case 'inquiries':
         return <PricingInquiriesModule />;
-      case 'guest_quotes':
-        return <GuestQuoteRequestsModule canEdit={currentUser.role === 'super_admin' ||
-          (currentUser.permissions?.guest_quotes || []).includes('edit') ||
-          (currentUser.permissions?.inquiries || []).includes('edit')} />;
       case 'warehouse_accounts':
         return <WarehouseAccountsModule />;
       case 'orders':
