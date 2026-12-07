@@ -7,7 +7,6 @@ import {
   FileText,
   LoaderCircle,
   Printer,
-  ShoppingCart,
   XCircle,
 } from "lucide-react";
 import { useCart } from "../../context/CartContext";
@@ -238,8 +237,8 @@ export function PortalInquiries({ labels }: { labels: Record<string, string> }) 
                     onClick={() => handleAddToCart(item.id)}
                     className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#E56B1E] px-4 py-2.5 text-xs font-black text-white transition hover:bg-[#c85612]"
                   >
-                    <ShoppingCart size={16} />
-                    {quoteCheckoutId === item.id ? "ادامه پرداخت پیش‌فاکتور" : "افزودن به سبد خرید و ادامه پرداخت"}
+                    <FileText size={16} />
+                    {quoteCheckoutId === item.id ? "ادامه پرداخت پیش‌فاکتور" : "ثبت سفارش با این پیش‌فاکتور"}
                   </button>
                 </div>
               )}
