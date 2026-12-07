@@ -262,7 +262,7 @@ export async function createAdoptedOrder(client: SqlClient, profile: Row, input:
     paymentAttemptId,
     creditReservationId: null,
     customerReceiptNumber: receiptNumber || null,
-    customerBankName: String(input.bankName || quote?.sellerInfo?.bankName || '').trim().slice(0, 100),
+    customerBankName: String(input.bankName || '').trim().slice(0, 100),
     shippingMethod: method.name,
     recipientName: address.recipient_name,
     recipientPhone: address.recipient_phone,
@@ -316,7 +316,7 @@ export async function createAdoptedOrder(client: SqlClient, profile: Row, input:
       'insert into public.payment_attempts(id,user_id,order_id,provider,amount,currency,request_key,evidence) values($1,$2,$3,$4,$5,$6,$7,$8::jsonb)',
       [paymentAttemptId, authId, id, 'manual_transfer', finalAmount, 'IRT', crypto.randomUUID(), JSON.stringify({
         customerReceiptNumber: receiptNumber || null,
-        customerBankName: String(input.bankName || quote?.sellerInfo?.bankName || '').trim().slice(0, 100),
+        customerBankName: String(input.bankName || '').trim().slice(0, 100),
       })],
     );
   }
