@@ -15,7 +15,6 @@ import {
   PackageCheck,
   PhoneCall,
   Share2,
-  ShoppingCart,
   Truck,
   ZoomIn,
 } from 'lucide-react';
@@ -116,7 +115,6 @@ export const ProductDetailPage: React.FC = () => {
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [failedThumbUrls, setFailedThumbUrls] = useState<Record<string, boolean>>({});
   const [quantity, setQuantity] = useState(1);
-  const [added, setAdded] = useState(false);
   const [quoteBusy, setQuoteBusy] = useState(false);
   const [quoteFeedback, setQuoteFeedback] = useState('');
   const [quoteFeedbackError, setQuoteFeedbackError] = useState(false);
@@ -464,7 +462,6 @@ export const ProductDetailPage: React.FC = () => {
       ? selectedVariant.inquiryOnly
       : activeUnitPrice <= 0
     : product.inquiryOnly || activeUnitPrice <= 0;
-  const canPurchase = buyingAllowed && canViewCommercial && !isSelectedInquiryOnly && activeUnitPrice > 0;
   const isStockKnown = selectedVariant
     ? selectedVariant.stockKnown !== undefined
       ? selectedVariant.stockKnown
@@ -999,13 +996,9 @@ export const ProductDetailPage: React.FC = () => {
               <div className="space-y-2.5">
                 <button
                   type="button"
-                  data-testid="belt-add-to-cart"
+                  data-testid="belt-request-quote"
                   onClick={() => void handleQuoteRequest()}
-                  className={`w-full h-12 sm:h-11 rounded-xl px-4 text-sm font-bold flex items-center justify-center gap-2 transition-colors active:scale-[0.99] cursor-pointer ${
-                    added
-                      ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
-                      : 'bg-[#E06518] hover:bg-[#c85612] text-white'
-                  }`}
+                  className="w-full h-12 sm:h-11 rounded-xl px-4 text-sm font-bold flex items-center justify-center gap-2 transition-colors active:scale-[0.99] cursor-pointer bg-[#E06518] hover:bg-[#c85612] text-white"
                 >
                   {quoteBusy ? <LoaderCircle className="w-4 h-4 shrink-0 animate-spin" /> : <FileSpreadsheet className="w-4 h-4 shrink-0" />}
                   <span>{quoteBusy ? 'در حال ثبت درخواست…' : 'ثبت درخواست پیش‌فاکتور'}</span>
@@ -1347,13 +1340,9 @@ export const ProductDetailPage: React.FC = () => {
 
           <button
             type="button"
-            data-testid="belt-mobile-sticky-add"
+            data-testid="belt-mobile-request-quote"
             onClick={() => void handleQuoteRequest()}
-            className={`h-11 px-5 rounded-xl text-xs font-bold shrink-0 inline-flex items-center justify-center gap-2 transition-colors active:scale-[0.98] cursor-pointer ${
-              added
-                ? 'bg-emerald-600 text-white'
-                : 'bg-[#E06518] active:bg-[#c85612] text-white shadow-xs'
-            }`}
+            className="h-11 px-5 rounded-xl text-xs font-bold shrink-0 inline-flex items-center justify-center gap-2 transition-colors active:scale-[0.98] cursor-pointer bg-[#E06518] active:bg-[#c85612] text-white shadow-xs"
           >
             {quoteBusy ? <LoaderCircle className="w-4 h-4 shrink-0 animate-spin" /> : <FileSpreadsheet className="w-4 h-4 shrink-0" />}
             <span>{quoteBusy ? 'در حال ثبت…' : 'ثبت درخواست پیش‌فاکتور'}</span>
