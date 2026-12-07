@@ -595,7 +595,8 @@ test('product detail sends authenticated quote requests and preserves legacy war
   const guestQuoteApi = readFileSync('server/db/guestQuoteWarehouseApi.ts', 'utf8');
   assert.match(detail, /data-testid="belt-request-quote"/);
   assert.match(detail, /data-testid="belt-mobile-request-quote"/);
-  assert.match(detail, /navigate\("\/consumer-dashboard\?tab=orders"\)/);
+  assert.match(detail, /\/consumer-dashboard\?tab=orders/);
+  assert.match(detail, /\/account\?tab=orders_pricelist/);
   assert.doesNotMatch(detail, /handleAddToCart/);
   assert.match(detail, /درخواست پیش‌فاکتور/);
   assert.match(detail, /if \(!currentUser\)/);
