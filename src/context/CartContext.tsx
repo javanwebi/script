@@ -349,7 +349,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
                   taxEnabled: r.taxEnabled === true,
                   taxPercent: r.taxPercent == null ? 0 : Number(r.taxPercent),
                   taxAmount: r.taxAmount == null ? 0 : Number(r.taxAmount),
-                  paymentMethods: Array.isArray(r.paymentMethods) ? r.paymentMethods : ["online", "transfer"],
+                  paymentMethods: Array.isArray(r.paymentMethods) ? r.paymentMethods : ["transfer"],
                   paymentTerms: r.paymentTerms || "",
                   sellerInfo: r.sellerInfo || undefined,
                   customerDecision: r.customerDecision || null,
