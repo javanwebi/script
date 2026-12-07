@@ -192,6 +192,7 @@ function safeInquiry(inquiry: InquiryRow, includePhone: boolean) {
   const result: InquiryRow = {
     id: String(inquiry.id || ''),
     inquiryNumber: String(inquiry.inquiryNumber || inquiry.id || ''),
+    source: String(inquiry.source || 'sanatpish.com'),
     customerId: inquiry.customerId ? String(inquiry.customerId) : null,
     customerName: String(inquiry.customerName || ''),
     companyName: String(inquiry.companyName || inquiry.company || ''),
