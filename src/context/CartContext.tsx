@@ -562,6 +562,10 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
   };
 
   const saveForLater = (productCode: string) => {
+    if (quoteCheckoutId) {
+      showQuoteNotice("اقلام پیش‌فاکتور تأییدشده قابل انتقال یا تغییر نیستند.", true);
+      return;
+    }
     const item = cart.find((c) => c.product.code === productCode);
     if (!item) return;
 
@@ -664,6 +668,9 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
         return false;
       }
     }
+    setAppliedDiscount(null);
+    setDiscountError(null);
+    setUsedClubPoints(0);
     setCart(quotedCart as CartItem[]);
     setQuoteCheckoutId(inquiryId);
     durableStorage.setItem(QUOTE_CHECKOUT_STORAGE_KEY, JSON.stringify({ customerId: currentUser?.id, inquiryId }));
@@ -673,6 +680,10 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const applyDiscountCode = (codeStr: string): boolean => {
     setDiscountError(null);
+    if (quoteCheckoutId) {
+      setDiscountError("قیمت پیش‌فاکتور قطعی است و کد تخفیف دیگری روی آن اعمال نمی‌شود.");
+      return false;
+    }
     const cleanCode = codeStr.trim().toUpperCase();
     const found = MOCK_DISCOUNT_CODES.find(
       (dc) => dc.code.toUpperCase() === cleanCode,
@@ -734,6 +745,10 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
   };
 
   const setClubPointsUsage = (points: number) => {
+    if (quoteCheckoutId) {
+      showQuoteNotice("مبلغ پیش‌فاکتور قطعی است و با امتیاز باشگاه تغییر نمی‌کند.", true);
+      return;
+    }
     setUsedClubPoints(Math.max(0, points));
   };
 
@@ -805,7 +820,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
 
   // Discount calculation
   let discountAmount = 0;
-  if (appliedDiscount) {
+  if (!quoteCheckoutId && appliedDiscount) {
     const rawDiscount = Math.round(
       (subtotalAmount * appliedDiscount.discountPercent) / 100,
     );
@@ -813,7 +828,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
   }
 
   // Tier auto-discounts (Silver: 2%, Gold: 5%)
-  const tierDiscountPercent = portalContentService.getCartDiscountPercent(
+  const tierDiscountPercent = quoteCheckoutId ? 0 : portalContentService.getCartDiscountPercent(
     currentUser,
     subtotalAmount,
   );
@@ -829,19 +844,21 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
   const shippingCost = isFreeShippingByTier ? 0 : currentShipping.cost;
 
   // Club points: Each 1 point = 1,000 Tomans
-  const clubPointsDiscount = Math.min(
+  const clubPointsDiscount = quoteCheckoutId ? 0 : Math.min(
     Math.max(0, subtotalAmount - discountAmount - tierDiscountAmount),
     usedClubPoints * 1000,
   );
 
-  const finalTotalAmount = Math.max(
-    0,
-    subtotalAmount -
-      discountAmount -
-      tierDiscountAmount -
-      clubPointsDiscount +
-      shippingCost,
-  );
+  const finalTotalAmount = quoteCheckoutId
+    ? Number(quoteCheckout?.answeredPrice ?? subtotalAmount) + shippingCost
+    : Math.max(
+        0,
+        subtotalAmount -
+          discountAmount -
+          tierDiscountAmount -
+          clubPointsDiscount +
+          shippingCost,
+      );
 
   // Place order function
   const placeOrder = async (params: {
