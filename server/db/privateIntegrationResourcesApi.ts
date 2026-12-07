@@ -227,6 +227,9 @@ function safeOrder(row: Record<string, any>, includeContact: boolean) {
     quoteNumber: row.quoteNumber || null,
     paymentTerms: String(row.paymentTerms || ''),
     allowedPaymentMethods: Array.isArray(row.allowedPaymentMethods) ? row.allowedPaymentMethods : [],
+    paymentAttemptId: row.paymentAttemptId || null,
+    creditDecision: row.creditDecision || null,
+    creditDecisionAt: row.creditDecisionAt || null,
     status: String(row.status || ''),
     paymentStatus: String(row.paymentStatus || ''),
     paymentMethod: String(row.paymentMethod || ''),
@@ -562,6 +565,118 @@ export function registerPrivateIntegrationResourcesApi(app: Express, deps: Depen
     const updated = await adoptedOrders(database());
     const order = updated.find((item: Record<string, any>) => String(item.id) === id || String(item.orderNumber) === id);
     return { order: order ? safeOrder(order, identity.scopes.includes('customers:read')) : { id, status }, revision: nextRevision };
+  });
+
+  addRoute(app, 'post', '/api/v1/orders/:id/payment-confirmation', 'orders:write', 'order_payment_confirm', deps, async (req, identity) => {
+    const id = clean(req.params.id, 120);
+    const expectedRevision = Number(req.body?.expectedRevision);
+    const receiptNumber = clean(req.body?.receiptNumber || req.body?.providerReference, 120);
+    const bankName = clean(req.body?.bankName, 100);
+    const note = clean(req.body?.note, 500);
+    if (!id || !Number.isSafeInteger(expectedRevision) || expectedRevision < 0 || !receiptNumber)
+      throw deps.apiError(400, 'شناسه سفارش، نسخه اطلاعات و شماره رسید معتبر الزامی است.');
+    const revision = await transaction(async client => {
+      const currentVersion = (await client.query(
+        'select revision from app_private.portal_version where singleton=true for update',
+      )).rows[0];
+      if (Number(currentVersion?.revision || 0) !== expectedRevision)
+        throw deps.apiError(409, 'اطلاعات از زمان دریافت تغییر کرده است؛ سفارش را دوباره دریافت کنید.');
+      const order = (await client.query(
+        'select * from public.orders where id::text=$1 or metadata->>\'orderNumber\'=$1 limit 1 for update',
+        [id],
+      )).rows[0];
+      if (!order) throw deps.apiError(404, 'سفارش پیدا نشد.');
+      if (order.payment_method !== 'receipt')
+        throw deps.apiError(409, 'تأیید دستی رسید فقط برای سفارش‌های انتقال بانکی مجاز است.');
+      const attemptId = String(order.metadata?.paymentAttemptId || '');
+      if (!attemptId) throw deps.apiError(409, 'برای این سفارش درخواست پرداخت قابل تأیید وجود ندارد.');
+      const attempt = (await client.query(
+        'select * from public.payment_attempts where id=$1 and order_id=$2 for update',
+        [attemptId, order.id],
+      )).rows[0];
+      if (!attempt) throw deps.apiError(404, 'درخواست پرداخت سفارش پیدا نشد.');
+      if (attempt.state === 'verified') {
+        if (String(attempt.provider_reference || '') !== receiptNumber)
+          throw deps.apiError(409, 'این سفارش با رسید دیگری تأیید شده است.');
+        return Number(currentVersion.revision);
+      }
+      if (attempt.state !== 'pending') throw deps.apiError(409, 'وضعیت درخواست پرداخت قابل تأیید نیست.');
+      const evidence = {
+        source: 'crm-manual-transfer-review',
+        crmClientId: identity.clientId,
+        receiptNumber,
+        bankName,
+        note,
+        verifiedAt: new Date().toISOString(),
+      };
+      await client.query(
+        'select app_private.record_verified_payment($1,$2,$3,$4,$5::jsonb)',
+        [attemptId, receiptNumber, Number(order.final_amount), String(order.currency), JSON.stringify(evidence)],
+      );
+      const next = (await client.query(
+        'update app_private.portal_version set revision=revision+1 where singleton=true returning revision',
+      )).rows[0];
+      return Number(next.revision);
+    });
+    const updated = await adoptedOrders(database());
+    const order = updated.find((item: Record<string, any>) => String(item.id) === id || String(item.orderNumber) === id);
+    return { order: order ? safeOrder(order, identity.scopes.includes('customers:read')) : { id, paymentStatus: 'paid' }, revision };
+  });
+
+  addRoute(app, 'post', '/api/v1/orders/:id/credit-decision', 'orders:write', 'order_credit_decision', deps, async (req, identity) => {
+    const id = clean(req.params.id, 120);
+    const expectedRevision = Number(req.body?.expectedRevision);
+    const decision = clean(req.body?.decision, 20);
+    const note = clean(req.body?.note, 500);
+    if (!id || !Number.isSafeInteger(expectedRevision) || expectedRevision < 0 || !['approved', 'rejected'].includes(decision))
+      throw deps.apiError(400, 'شناسه سفارش، نسخه اطلاعات و تصمیم اعتباری معتبر الزامی است.');
+    const revision = await transaction(async client => {
+      const currentVersion = (await client.query(
+        'select revision from app_private.portal_version where singleton=true for update',
+      )).rows[0];
+      if (Number(currentVersion?.revision || 0) !== expectedRevision)
+        throw deps.apiError(409, 'اطلاعات از زمان دریافت تغییر کرده است؛ سفارش را دوباره دریافت کنید.');
+      const order = (await client.query(
+        'select * from public.orders where id::text=$1 or metadata->>\'orderNumber\'=$1 limit 1 for update',
+        [id],
+      )).rows[0];
+      if (!order) throw deps.apiError(404, 'سفارش پیدا نشد.');
+      if (order.payment_method !== 'credit')
+        throw deps.apiError(409, 'این سفارش با روش اعتباری ثبت نشده است.');
+      const metadata = order.metadata || {};
+      if (metadata.creditDecision === decision) return Number(currentVersion.revision);
+      if (metadata.creditDecision)
+        throw deps.apiError(409, 'برای این سفارش قبلاً تصمیم اعتباری ثبت شده است.');
+      const reservationId = String(metadata.creditReservationId || '');
+      if (!reservationId) throw deps.apiError(409, 'رزرو اعتبار این سفارش پیدا نشد.');
+      await client.query(
+        'select app_private.finish_order_credit($1,$2)',
+        [reservationId, decision === 'approved'],
+      );
+      const nextStatus = decision === 'approved' ? 'confirmed' : 'cancelled';
+      if (decision === 'rejected')
+        await client.query('select app_private.finish_order_stock($1,false)', [order.id]);
+      await client.query(
+        'update public.orders set status=$2,metadata=metadata || $3::jsonb,updated_at=now() where id=$1',
+        [order.id, nextStatus, JSON.stringify({
+          creditDecision: decision,
+          creditDecisionAt: new Date().toISOString(),
+          creditDecisionNote: note,
+          creditDecisionBy: identity.clientId,
+        })],
+      );
+      await client.query(
+        'insert into public.order_status_events(order_id,from_status,to_status,note) values($1,$2,$3,$4)',
+        [order.id, order.status, nextStatus, note || ('CRM credit decision: ' + decision)],
+      );
+      const next = (await client.query(
+        'update app_private.portal_version set revision=revision+1 where singleton=true returning revision',
+      )).rows[0];
+      return Number(next.revision);
+    });
+    const updated = await adoptedOrders(database());
+    const order = updated.find((item: Record<string, any>) => String(item.id) === id || String(item.orderNumber) === id);
+    return { order: order ? safeOrder(order, identity.scopes.includes('customers:read')) : { id, creditDecision: decision }, revision };
   });
 
   addRoute(app, 'get', '/api/v1/crm/customers/:key/followups', 'crm:read', 'crm_followups_read', deps, async req => {
