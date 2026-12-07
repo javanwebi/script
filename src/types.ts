@@ -270,6 +270,8 @@ export interface Order {
   quoteId?: string | null;
   quoteNumber?: string | null;
   paymentTerms?: string;
+  customerReceiptNumber?: string | null;
+  customerBankName?: string | null;
   status: OrderStatus;
   createdAt: string;
   trackingCode?: string;
