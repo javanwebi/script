@@ -104,5 +104,7 @@ test('FORZA external capabilities do not claim vision, marking, or voice endpoin
   assert.match(resources, /vision_identification', available: false/);
   assert.match(resources, /marking_recognition', available: false/);
   assert.match(resources, /voice_consultation', available: false/);
+  assert.match(resources, /customer_event_history', available: true/);
+  assert.match(resources, /crm_customer_360_read/);
   assert.doesNotMatch(resources, /identityPlaceholder|identityHas/);
 });
