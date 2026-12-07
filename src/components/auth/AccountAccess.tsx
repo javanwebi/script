@@ -361,7 +361,8 @@ export function AccountAccess({
               : "برای دسترسی به خدمات و امکانات صنعت پیش، حساب خود را بسازید."}
           </p>
         </div>
-        <div className="account-tabs" role="group" aria-label="انتخاب ورود یا ثبت‌نام">
+        {!requiresVerification && (
+          <div className="account-tabs" role="group" aria-label="انتخاب ورود یا ثبت‌نام">
           {(["login", "register"] as const).map((m) => (
             <button
               key={m}
@@ -381,7 +382,8 @@ export function AccountAccess({
               {m === "login" ? "ورود" : "ثبت‌نام"}
             </button>
           ))}
-        </div>
+          </div>
+        )}
         {mode === "login" && presentation === "modal" && (
           <div className="login-methods" role="group" aria-label="روش ورود">
             <button
@@ -420,7 +422,7 @@ export function AccountAccess({
                 }else go(user);
               }}
             />
-            {pageVisual && (
+            {pageVisual && !requiresVerification && (
               <button type="button" className="account-otp-back" onClick={() => { setMethod("password"); setError(""); }}>
                 بازگشت به ورود با رمز عبور
               </button>
