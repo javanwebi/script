@@ -683,7 +683,7 @@ export const ConsumerDashboardPage: React.FC = () => {
                 <>
                   <PortalInquiries labels={resolvedConfig.labels} />
                   <PortalRecentOrders
-                    title={resolvedConfig.uiTexts.ordersSectionTitle}
+                    title="سفارش‌های من"
                     labels={resolvedConfig.labels}
                     onOrders={() => setActiveTab("orders")}
                   />
@@ -725,11 +725,11 @@ export const ConsumerDashboardPage: React.FC = () => {
                 <div>
                   <h3 className="font-black text-base text-slate-800 flex items-center gap-2">
                     <Truck className="w-5 h-5 text-[#E06518]" />
-                    <span>{resolvedConfig.uiTexts.ordersSectionTitle}</span>
+                    <span>سفارش‌های من</span>
                   </h3>
                   <p className="text-xs text-slate-500 mt-0.5">
                     {portalLabel(
-                      "پیگیری وضعیت مرسولات، دریافت فاکتور و دانلود فایل اکسل لیست قیمت من",
+                      "پیگیری درخواست‌های پیش‌فاکتور، خریدهای تأییدشده، سفارش‌ها و مرسوله‌ها",
                     )}
                   </p>
                 </div>
