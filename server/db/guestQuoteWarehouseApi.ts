@@ -162,131 +162,15 @@ async function audit(actor: string, action: string, target: string) {
 export function registerGuestQuoteWarehouseApi(app: Express) {
  // Public endpoint: only validated catalog codes and quantities are accepted.
  // It deliberately ignores customer name, phone, email, address and notes.
- app.post('/api/guest-quote-requests', async (req, res) => {
-  try {
-   ready();
-   checkOrigin(req);
-   rateLimitGuest(req);
-   if (String(req.body?.website || '').trim()) throw fail(400, 'درخواست معتبر نیست.');
-   const requestKey = String(req.body?.requestKey || '').trim();
-   if (!uuidPattern.test(requestKey)) throw fail(400, 'شناسه امن درخواست معتبر نیست.');
-   if (!Array.isArray(req.body?.items) || req.body.items.length < 1 || req.body.items.length > 30)
-    throw fail(400, 'حداقل یک و حداکثر ۳۰ قلم کالا انتخاب کنید.');
-   const quantities = new Map<string, number>();
-   for (const raw of req.body.items as GuestItemInput[]) {
-    const code = typeof raw?.productCode === 'string' ? raw.productCode.trim() : '';
-    const quantity = Number(raw?.quantity);
-    if (!code || code.length > 100 || /[\u0000-\u001f]/.test(code) ||
-        !Number.isInteger(quantity) || quantity < 1 || quantity > 9999)
-     throw fail(400, 'کد کالا یا تعداد یکی از اقلام معتبر نیست.');
-    const total = (quantities.get(code) || 0) + quantity;
-    if (total > 9999) throw fail(400, 'تعداد تجمیعی یک کالا نباید بیشتر از ۹۹۹۹ باشد.');
-    quantities.set(code, total);
-   }
-   const codes = [...quantities.keys()];
-   const catalog = await database().query(`
-    with candidates as (
-     select v.code,coalesce(nullif(v.name,''),f.name) as name,
-            coalesce(nullif(v.unit,''),nullif(f.unit,''),'عدد') as unit,
-            nullif(v.size,'') as size,nullif(v.model,'') as model,1 as priority
-       from public.catalog_variants v
-       join public.catalog_families f on f.code=v.family_code
-      where v.code=any($1::text[]) and v.active is true
-        and f.is_active is true and coalesce(f.is_deleted,false)=false
-     union all
-     select d.sku_code as code,d.name,'عدد'::text as unit,
-            null::text as size,null::text as model,2 as priority
-       from public.catalog_direct_skus d
-      where d.sku_code=any($1::text[]) and d.is_active is true
-     union all
-     select f.code,f.name,coalesce(nullif(f.unit,''),'عدد') as unit,
-            null::text as size,null::text as model,3 as priority
-       from public.catalog_families f
-      where f.code=any($1::text[]) and f.is_active is true
-        and coalesce(f.is_deleted,false)=false
-    )
-    select distinct on(code) code,
-           case when coalesce(nullif(concat_ws(' · ',size,model),''),'') <> ''
-             then name || ' — ' || concat_ws(' · ',size,model) else name end as name,
-           unit
-      from candidates order by code,priority
-   `, [codes]);
-   const byCode = new Map<string, { code: string; name: string; unit: string }>(
-    catalog.rows.map((row: any) => [String(row.code), {
-     code: String(row.code), name: String(row.name || row.code), unit: String(row.unit || 'عدد')
-    }] as const)
-   );
-
-   // The immutable POPD archive is the canonical source for owner-corrected
-   // families and SKUs. Prefer it over stale table projections, and use it for
-   // newly approved SKUs that have not yet been materialized in catalog_variants.
-   const archiveCatalog = await database().query(`
-    with latest as (
-     select payload
-       from app_private.source_archives
-      where source_path = 'github/javanwebi/POPD/server/data/engineeredCatalog.json'
-      order by imported_at desc
-      limit 1
-    ), variants as (
-     select v->>'code' as code,
-            coalesce(nullif(v->>'name',''),p->>'name') as name,
-            coalesce(nullif(v->>'unit',''),nullif(p->>'unit',''),'عدد') as unit,
-            nullif(v->>'size','') as size,
-             nullif(v->>'model','') as model
-       from latest l
-       cross join lateral jsonb_array_elements(coalesce(l.payload->'products','[]'::jsonb)) p
-       cross join lateral jsonb_array_elements(coalesce(p->'variants','[]'::jsonb)) v
-      where v->>'code'=any($1::text[])
-    )
-    select code,
-           case when coalesce(nullif(concat_ws(' · ',size,model),''),'') <> ''
-              then name || ' — ' || concat_ws(' · ',size,model) else name end as name,
-           unit
-      from variants
-   `, [codes]);
-   for (const row of archiveCatalog.rows) {
-    const code = String(row.code || '').trim();
-    if (!code) continue;
-    byCode.set(code, {
-     code,
-     name: String(row.name || code),
-     unit: String(row.unit || 'عدد')
-    });
-   }
-
-   const missing = codes.filter(code => !byCode.has(code));
-   if (missing.length) throw fail(400, 'یک یا چند کالا در کاتالوگ فعال صنعت پیش یافت نشد؛ فهرست کالاها را دوباره بررسی کنید.');
-   const result = await transaction(async client => {
-    const inserted = await client.query(
-     'insert into public.guest_quote_requests(request_key) values($1) on conflict(request_key) do nothing returning id,request_number',
-     [requestKey]
-    );
-    if (!inserted.rowCount) {
-     const existing = (await client.query(
-      'select id,request_number from public.guest_quote_requests where request_key=$1',
-      [requestKey]
-     )).rows[0];
-     if (!existing) throw fail(503, 'ثبت درخواست نهایی نشد؛ دوباره تلاش کنید.');
-     return { id: String(existing.id), requestNumber: String(existing.request_number), duplicate: true };
-    }
-    const request = inserted.rows[0];
-    for (const [code, quantity] of quantities) {
-     const product = byCode.get(code)!;
-     await client.query(
-      'insert into public.guest_quote_request_items(request_id,product_code,product_name,unit,quantity) values($1,$2,$3,$4,$5)',
-      [request.id, product.code, product.name, product.unit, quantity]
-     );
-    }
-    return { id: String(request.id), requestNumber: String(request.request_number), duplicate: false };
-   });
-   if (!result.duplicate) emit(adminListeners, 'guest-quote-updated');
-   res.setHeader('Cache-Control', 'no-store');
-   return res.status(result.duplicate ? 200 : 201).json({
-    success: true,
-    requestNumber: result.requestNumber,
-    message: 'درخواست پیش‌فاکتور ثبت شد.'
-   });
-  } catch (error) { return respond(res, error); }
+ // Anonymous quote intake is retired. Existing historical rows remain available
+ // to authorized staff, but all new quote requests must belong to a signed-in customer.
+ app.post('/api/guest-quote-requests', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  return res.status(410).json({
+   success: false,
+   code: 'GUEST_QUOTE_RETIRED',
+   message: 'برای ثبت درخواست پیش‌فاکتور وارد حساب کاربری شوید و از بخش سفارش‌های من پیگیری کنید.'
+  });
  });
 
  app.get('/api/admin/guest-quote-requests', async (req, res) => {
