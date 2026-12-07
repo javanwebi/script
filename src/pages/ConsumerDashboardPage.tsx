@@ -564,8 +564,12 @@ export const ConsumerDashboardPage: React.FC = () => {
                   </div>
                   <ConsumerOrderTimeline status={activeOrder.status} shippingMethod={activeOrder.shippingMethod} trackingCode={activeOrder.trackingCode} />
                   <div className="consumer-overview-tracker-actions">
-                    {resolvedConfig.permissions.allowInvoicePrint && <button type="button" onClick={() => setSelectedReceiptOrder(activeOrder)}><FileText size={15}/> مشاهده فاکتور</button>}
-                    {resolvedConfig.permissions.allowQuickReorder && <button type="button" onClick={() => handleReorderItems(activeOrder)}><RefreshCw size={15}/> سفارش مجدد</button>}
+                    {resolvedConfig.permissions.allowInvoicePrint && (
+                      activeOrder.invoiceDocumentUrl
+                        ? <a href={activeOrder.invoiceDocumentUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1"><FileText size={15}/> دانلود فاکتور نهایی</a>
+                        : <button type="button" onClick={() => setSelectedReceiptOrder(activeOrder)}><FileText size={15}/> مشاهده رسید سفارش</button>
+                    )}
+                    {resolvedConfig.permissions.allowQuickReorder && <button type="button" onClick={() => handleReorderItems(activeOrder)}><RefreshCw size={15}/> درخواست پیش‌فاکتور مجدد</button>}
                     <button type="button" onClick={() => setActiveTab("orders")}><Truck size={15}/> اطلاعات مرسوله</button>
                   </div>
                 </section>
