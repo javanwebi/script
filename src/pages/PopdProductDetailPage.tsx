@@ -92,7 +92,7 @@ export const ProductDetailPage: React.FC = () => {
   const decodedCode = decodeURIComponent(code).trim();
 
   const { addToCart, cart, submitInquiry } = useCart();
-  const { currentUser } = useAuth();
+  const { currentUser, openAuthModal } = useAuth();
   const { toggleWishlist, isInWishlist } = useWishlist();
   const [panelMode] = useCatalogPanelMode();
 
@@ -525,8 +525,14 @@ export const ProductDetailPage: React.FC = () => {
     window.setTimeout(() => setCopiedLink(false), 1800);
   };
 
-  const handleGuestQuoteRequest = async () => {
+  const handleQuoteRequest = async () => {
     if (!product || quoteBusy) return;
+    if (!currentUser) {
+      openAuthModal(window.location.pathname + window.location.search);
+      setQuoteFeedback("برای ثبت درخواست پیش‌فاکتور ابتدا وارد حساب کاربری شوید.");
+      setQuoteFeedbackError(true);
+      return;
+    }
     setQuoteBusy(true);
     setQuoteFeedback('');
     setQuoteFeedbackError(false);
@@ -541,7 +547,7 @@ export const ProductDetailPage: React.FC = () => {
         name: displayTitle || product.name,
         unit: activeUnit || product.unit,
       }, quantity);
-      setQuoteFeedback(`درخواست شما بدون ثبت‌نام و بدون دریافت اطلاعات شخصی ثبت شد. شماره پیگیری: RFQ-${result.requestNumber}. این شماره را برای پیگیری نزد خود نگه دارید.`);
+      setQuoteFeedback(`درخواست پیش‌فاکتور شما ثبت شد. شماره پیگیری: ${result.requestNumber}. وضعیت را در بخش سفارش‌های من دنبال کنید.`);
     } catch (error) {
       setQuoteFeedbackError(true);
       setQuoteFeedback(error instanceof Error ? error.message : 'ثبت درخواست پیش‌فاکتور انجام نشد.');
@@ -552,7 +558,7 @@ export const ProductDetailPage: React.FC = () => {
 
   const handleAddToCart = () => {
     if (!canPurchase) {
-      void handleGuestQuoteRequest();
+      void handleQuoteRequest();
       return;
     }
     const exactSkuImage = galleryImages.find(
@@ -1048,11 +1054,11 @@ export const ProductDetailPage: React.FC = () => {
                 {canPurchase && <button
                   type="button"
                   disabled={quoteBusy}
-                  onClick={() => void handleGuestQuoteRequest()}
+                  onClick={() => void handleQuoteRequest()}
                   className="w-full h-11 sm:h-10 rounded-xl border border-slate-200 bg-white hover:border-[#E06518] hover:text-[#E06518] px-4 text-xs font-bold text-slate-700 flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
                 >
                   <FileSpreadsheet className="w-4 h-4 text-[#E06518]" />
-                  <span>{quoteBusy ? 'در حال ثبت درخواست…' : 'درخواست پیش‌فاکتور بدون ثبت‌نام'}</span>
+                  <span>{quoteBusy ? 'در حال ثبت درخواست…' : 'درخواست پیش‌فاکتور'}</span>
                 </button>}
                 {quoteFeedback && <p role={quoteFeedbackError ? 'alert' : 'status'} className={`rounded-xl border p-3 text-[11px] leading-6 ${quoteFeedbackError ? 'border-red-200 bg-red-50 text-red-700' : 'border-emerald-200 bg-emerald-50 text-emerald-800'}`}>{quoteFeedback}</p>}
               </div>
