@@ -69,6 +69,7 @@ export async function createAdoptedOrder(client: SqlClient, profile: Row, input:
     throw invalid('روش پرداخت معتبر نیست.');
 
   const quoteId = typeof input.quoteId === 'string' ? input.quoteId.trim() : '';
+  const receiptNumber = String(input.receiptNumber || '').trim().slice(0, 120);
   const shipping: Row = {
     freight: { name: 'باربری صنعتی (پس‌کرایه به مقصد)', cost: 0 },
     tipax: { name: 'تیپاکس اکسپرس (درب به درب)', cost: 85000 },
@@ -76,6 +77,8 @@ export async function createAdoptedOrder(client: SqlClient, profile: Row, input:
   };
   const method = shipping[input.shippingId];
   if (!method) throw invalid('روش ارسال معتبر نیست.');
+  if (input.paymentMethod === 'transfer' && !receiptNumber)
+    throw invalid('برای ثبت حواله، شماره پیگیری یا ارجاع فیش واریز را وارد کنید.');
 
   const digest = crypto.createHash('sha256')
     .update(JSON.stringify({ quoteId: quoteId || null, items, addressId: input.addressId, shippingId: input.shippingId, paymentMethod: input.paymentMethod }))
@@ -254,6 +257,8 @@ export async function createAdoptedOrder(client: SqlClient, profile: Row, input:
     stockReservation: canReserveAllStock ? 'reserved' : 'manual_confirmation_required',
     paymentAttemptId,
     creditReservationId: null,
+    customerReceiptNumber: receiptNumber || null,
+    customerBankName: String(input.bankName || quote?.sellerInfo?.bankName || '').trim().slice(0, 100),
     shippingMethod: method.name,
     recipientName: address.recipient_name,
     recipientPhone: address.recipient_phone,
@@ -304,8 +309,11 @@ export async function createAdoptedOrder(client: SqlClient, profile: Row, input:
   }
   if (paymentAttemptId) {
     await client.query(
-      'insert into public.payment_attempts(id,user_id,order_id,provider,amount,currency,request_key) values($1,$2,$3,$4,$5,$6,$7)',
-      [paymentAttemptId, authId, id, 'manual_transfer', finalAmount, 'IRT', crypto.randomUUID()],
+      'insert into public.payment_attempts(id,user_id,order_id,provider,amount,currency,request_key,evidence) values($1,$2,$3,$4,$5,$6,$7,$8::jsonb)',
+      [paymentAttemptId, authId, id, 'manual_transfer', finalAmount, 'IRT', crypto.randomUUID(), JSON.stringify({
+        customerReceiptNumber: receiptNumber || null,
+        customerBankName: String(input.bankName || quote?.sellerInfo?.bankName || '').trim().slice(0, 100),
+      })],
     );
   }
   if (input.paymentMethod === 'credit') {
