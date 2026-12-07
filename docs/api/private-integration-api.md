@@ -110,6 +110,7 @@ Amounts in the current quote-response workflow are in Toman. The API calculates 
 | PATCH | /orders/{id}/status | orders:write | Update order status and carrier/tracking information |
 | POST | /orders/{id}/payment-confirmation | orders:write | Finance verifies a manual bank transfer receipt |
 | POST | /orders/{id}/credit-decision | orders:write | Approve or reject a reserved customer credit order |
+| POST | /orders/{id}/invoice | orders:write | Publish the final CRM invoice number, stamped state and secure HTTPS PDF link to the customer portal |
 
 Order status writes require expectedRevision. Allowed transitions are:
 - registered → processing or cancelled
@@ -117,6 +118,29 @@ Order status writes require expectedRevision. Allowed transitions are:
 - shipped → delivered
 
 Delivered and cancelled orders are terminal in the status endpoint. It does not confirm payments or create orders. Customer recipient name and phone are returned only when the client also has customers:read.
+
+### Publish final invoice
+
+After the order is paid or the CRM has approved the reserved credit, CRM publishes its final invoice:
+
+```http
+POST /orders/{id}/invoice
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "expectedRevision": 456,
+  "invoiceNumber": "SP-INV-1042",
+  "invoiceDate": "2026-12-07",
+  "totalAmount": 14500000,
+  "taxAmount": 1300000,
+  "stamped": true,
+  "documentUrl": "https://<crm-document-host>/<unguessable-document-token>",
+  "note": "فاکتور نهایی صادر شد."
+}
+```
+
+The order must already have a verified payment or an approved credit decision. The invoice total and tax must exactly match the server order. The URL must be HTTPS and must point to a private, unguessable, customer-downloadable PDF stored by CRM; do not send a public directory listing or a temporary preview URL. The website stores the invoice reference in the order and returns it through the customer portal and `GET /orders`. Repeating the same invoice payload is idempotent; changing an already-issued invoice requires a separate correction/credit-note workflow.
 
 ### Manual transfer verification
 
