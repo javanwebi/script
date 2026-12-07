@@ -61,6 +61,8 @@ const formatPrice = (amount: number | undefined) =>
   new Intl.NumberFormat("fa-IR").format(amount ?? 0);
 
 interface CustomerOrderItem {
+  requestedDeliveryDate?: string;
+  deliveryNotes?: string;
   id: string;
   orderNumber: string;
   date: string;
@@ -179,6 +181,8 @@ export const ConsumerDashboardPage: React.FC = () => {
       invoiceStamped: o.invoiceStamped === true,
       receiverName: o.recipientName || o.customerName,
       receiverAddress: o.shippingAddress,
+      requestedDeliveryDate: o.requestedDeliveryDate,
+      deliveryNotes: o.deliveryNotes,
       items: o.items.map((item) => ({
         code: item.productCode,
         name: item.productName,
@@ -838,6 +842,8 @@ export const ConsumerDashboardPage: React.FC = () => {
                     <div className="consumer-order-ref-details">
                       <strong dir="ltr">{order.orderNumber}</strong>
                       <small>تاریخ ثبت: {new Date(order.date).toLocaleDateString("fa-IR")}</small>
+                      {order.requestedDeliveryDate && <small className="block">تاریخ درخواستی تحویل: {new Date(order.requestedDeliveryDate + "T12:00:00Z").toLocaleDateString("fa-IR", {timeZone:"Asia/Tehran"})} (درخواست مشتری)</small>}
+                      {order.deliveryNotes && <small className="block break-words">توضیحات تحویل: {order.deliveryNotes}</small>}
                       <small className="mt-1 block font-semibold text-slate-600">
                         {order.paymentStatus === "paid" ? "پرداخت تأییدشده"
                           : order.paymentStatus === "credit_approved" ? "اعتبار تأییدشده"
