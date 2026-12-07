@@ -97,7 +97,9 @@ export async function createAdoptedOrder(client: SqlClient, profile: Row, input:
     "select * from public.user_profiles where id=$1 and status='active'",
     [authId],
   )).rows[0];
-  if (!owner?.can_view_prices || !owner?.can_view_stock)
+  if (!owner)
+    throw invalid('پرونده کاربری فعال پیدا نشد.', 403);
+  if (!quoteId && (!owner.can_view_prices || !owner.can_view_stock))
     throw invalid('قیمت و موجودی برای این حساب فعال نیست.', 403);
 
   const address = (await client.query(
