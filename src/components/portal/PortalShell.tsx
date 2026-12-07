@@ -154,7 +154,7 @@ export function PortalShell({
         className={`portal-nav-item ${activeTab === m.id ? "is-active" : ""} ${compact ? "compact" : ""}`}
       >
         <Icon size={19} aria-hidden="true" />
-        <span>{variant === "consumer" && m.id === "orders" ? "سفارش‌های من" : compact && variant === "consumer" ? ({ overview: "پیشخوان", orders: "سفارش‌های من", quick_buy: "خرید سریع", club_rewards: "باشگاه" } as Record<string, string>)[m.id] || m.label : m.label}</span>
+        <span>{m.id === "orders_pricelist" ? "سفارش‌های من" : variant === "consumer" && m.id === "orders" ? "سفارش‌های من" : compact && variant === "consumer" ? ({ overview: "پیشخوان", orders: "سفارش‌های من", quick_buy: "خرید سریع", club_rewards: "باشگاه" } as Record<string, string>)[m.id] || m.label : m.label}</span>
         {!compact && <ChevronLeft size={14} />}
       </button>
     );
@@ -230,7 +230,7 @@ export function PortalShell({
             {label("حساب من")}
             <ChevronLeft size={14} />
             <span>
-              {menus.find((m) => m.id === activeTab)?.label || "پیشخوان"}
+              {activeTab === "orders_pricelist" ? "سفارش‌های من" : menus.find((m) => m.id === activeTab)?.label || "پیشخوان"}
             </span>
           </div>
           <div className="portal-top-actions">
