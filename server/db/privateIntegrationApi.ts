@@ -334,7 +334,7 @@ async function answerInquiry(req: Request, res: Response, identity: Authenticate
   const sellerSource = req.body?.sellerInfo && typeof req.body.sellerInfo === 'object' && !Array.isArray(req.body.sellerInfo)
     ? req.body.sellerInfo : {};
   const sellerInfo: InquiryRow = {};
-  for (const field of ['legalName', 'companyName', 'nationalId', 'economicCode', 'registrationNumber', 'address', 'phone', 'postalCode'])
+  for (const field of ['legalName', 'companyName', 'nationalId', 'economicCode', 'registrationNumber', 'address', 'phone', 'postalCode', 'bankName', 'bankIban', 'bankCard', 'accountHolder'])
     if (typeof sellerSource[field] === 'string') sellerInfo[field] = sellerSource[field].trim().slice(0, 300);
   const answeredAt = new Date();
   const updated: InquiryRow = {
