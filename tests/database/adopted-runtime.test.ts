@@ -70,7 +70,7 @@ test('approved CRM quotation creates a locked-price order and a verifiable manua
   "insert into public.price_inquiries(id,user_id,customer_name,phone,product_code,product_name,quantity,status,quoted_total_price,validity_date,items,raw_payload) values($1,$2,$3,$4,$5,$6,$7,'approved',$8,$9,$10::jsonb,$11::jsonb)",
   ['INQ-QUOTE-1',id,'Quote Buyer','09120000000','quote-part-z','Quoted part Z',2,2750,validUntil,JSON.stringify(quoteItems),JSON.stringify(quotePayload)]
  );
- const input={requestKey:'dddddddd-dddd-4ddd-8ddd-dddddddddddd',quoteId:'INQ-QUOTE-1',items:[{code:'quote-part-z',quantity:2},{code:'quote-part-a',quantity:1}],addressId:'factory',shippingId:'freight',paymentMethod:'transfer'};
+ const input={requestKey:'dddddddd-dddd-4ddd-8ddd-dddddddddddd',quoteId:'INQ-QUOTE-1',items:[{code:'quote-part-z',quantity:2},{code:'quote-part-a',quantity:1}],addressId:'factory',shippingId:'freight',paymentMethod:'transfer',receiptNumber:'CUSTOMER-REC-001',bankName:'Mellat'};
  await db.exec('begin');const order=await createAdoptedOrder(sql,profile,input);await db.exec('commit');
  assert.equal(order.quoteId,'INQ-QUOTE-1');
  assert.equal(order.totalAmount,2500);
