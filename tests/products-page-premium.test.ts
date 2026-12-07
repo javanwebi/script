@@ -71,3 +71,13 @@ test('all-products brand options and filtering are scoped to real family and SKU
   assert.match(page, /productHasDisplayBrand\(product, selectedBrand\)/);
   assert.doesNotMatch(page, /p\.brand === selectedBrand/);
 });
+
+test('cinematic catalogue layout keeps real product filters and dedicated service entry points', () => {
+  assert.match(page, /catalogue-service-rail/);
+  assert.match(page, /catalogue-desktop-filters/);
+  assert.match(page, /catalogue-filter-brand-panel/);
+  assert.match(page, /catalogue-forza-cta/);
+  assert.match(page, /STORE_ASSETS\.productsCatalogHero \|\| STORE_ASSETS\.heroBanner/);
+  assert.match(styles, /catalogue-hero--cinematic/);
+  assert.match(styles, /@media \(max-width: 640px\)/);
+});

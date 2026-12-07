@@ -1,5 +1,6 @@
 // All storefront, company, industry, brand, and editorial assets served directly from `public/images/`
 const heroBannerImg = '/images/hero/hero-banner.webp';
+const productsCatalogHeroImg = '/images/hero/products-catalog-hero.webp';
 const atlasHeroPulleyImg = '/images/hero/hero-pulley.webp';
 const heroSteelCoilsImg = '/images/hero/hero-steel-coils.webp';
 const refineryDuskWideImg = '/images/hero/refinery-dusk-wide.webp';
@@ -159,6 +160,7 @@ export const STORE_ASSETS = {
   bannerAuthLogin: bannerAuthLoginImg,
   bannerAuthRegister: bannerAuthRegisterImg,
   heroBanner: heroBannerImg,
+  productsCatalogHero: productsCatalogHeroImg,
   heroPulley: atlasHeroPulleyImg,
   heroSteelCoils: heroSteelCoilsImg,
   forzaAiRobotHalo: forzaAiRobotHaloImg,

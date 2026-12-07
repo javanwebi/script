@@ -55,6 +55,11 @@ import {
   ShieldCheck,
   ArrowUpDown,
   Image as ImageIcon,
+  Calculator,
+  Camera,
+  FileText,
+  MessageCircle,
+  ClipboardList,
   X,
 } from "lucide-react";
 
@@ -505,26 +510,54 @@ export const ProductsPage: React.FC = () => {
           )}
         </nav>
 
-        {/* Industrial catalogue hero */}
-        <section className="catalogue-intro catalogue-hero">
+        {/* Cinematic industrial catalogue hero */}
+        <section className="catalogue-intro catalogue-hero catalogue-hero--cinematic">
           <div className="catalogue-hero-copy">
             <span className="store-eyebrow">کاتالوگ تخصصی صنعت پیش</span>
-            <h1>مرجع تأمین و انتخاب دقیق قطعات صنعتی</h1>
+            <h1>کاتالوگ جامع <em>قطعات صنعتی</em></h1>
             <p>
-              از خانواده و برند تا کد فنی و مشخصات مهندسی؛ قطعات خطوط تولید را در
-              کاتالوگ صنعت پیش سریع فیلتر، مقایسه و انتخاب کنید.
+              جست‌وجو، شناسایی و انتخاب سریع قطعات و تسمه‌های خطوط تولید؛ از نام و برند تا کد فنی و مشخصات مهندسی.
             </p>
-            <div className="catalogue-hero-actions">
-              <a href="#catalog-products-results" className="catalogue-hero-primary">
-                مشاهده فهرست کالاها
-              </a>
-              <Link to="/identify-part" className="catalogue-hero-secondary">
-                شناسایی تصویری قطعه
-              </Link>
-              <Link to="/ai-consult" className="catalogue-hero-secondary">
-                مشاوره فنی فورزا
+
+            <div className="catalogue-hero-search-row">
+              <div className="catalogue-search-field relative flex-1">
+                <Search className="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  aria-label="جست‌وجو بر اساس نام، کد فنی، برند یا مشخصات"
+                  value={searchQuery}
+                  onChange={(e) => {
+                    setSearchQuery(e.target.value);
+                    setCurrentPage(1);
+                    const nextParams = new URLSearchParams(searchParams);
+                    if (e.target.value.trim()) nextParams.set("q", e.target.value);
+                    else nextParams.delete("q");
+                    setSearchParams(nextParams, { replace: true });
+                  }}
+                  placeholder="نام قطعه، کد فنی، برند یا مشخصات را جست‌وجو کنید..."
+                  className="w-full pr-10 pl-24 h-10 bg-slate-50 text-xs text-slate-800 rounded-xl border border-slate-200 focus:border-orange-500 focus:bg-white focus:outline-none transition-all shadow-inner"
+                />
+                {searchQuery && (
+                  <button
+                    onClick={() => {
+                      setSearchQuery("");
+                      setCurrentPage(1);
+                      updateSearchParam("q", null);
+                    }}
+                    className="absolute left-14 top-1/2 -translate-y-1/2 text-[10px] text-slate-500 bg-slate-200 hover:bg-slate-300 px-2 py-0.5 rounded cursor-pointer"
+                  >
+                    پاک کردن
+                  </button>
+                )}
+              </div>
+
+              <Link to="/identify-part" className="catalogue-forza-cta">
+                <span className="catalogue-forza-mark"><Camera className="w-6 h-6" /></span>
+                <span className="catalogue-forza-copy"><strong>FORZA</strong><small>شناسایی قطعه با تصویر</small></span>
+                <ChevronLeft className="catalogue-forza-arrow w-4 h-4" />
               </Link>
             </div>
+
             <div className="catalogue-hero-metrics" aria-label="آمار کاتالوگ">
               <span><strong>{catalogReady ? toPersianDigits(allProducts.length) : "—"}</strong><small>خانواده محصول</small></span>
               <span><strong>{catalogReady ? toPersianDigits(CATALOGUE_SKU_COUNT) : "—"}</strong><small>کد فنی کالا</small></span>
@@ -532,13 +565,13 @@ export const ProductsPage: React.FC = () => {
             </div>
           </div>
           <div className="catalogue-hero-art" aria-hidden="true">
-            <img src={STORE_ASSETS.heroBanner} alt="" loading="eager" fetchPriority="high" decoding="async" />
-            <span className="catalogue-hero-art-label">تأمین مستقیم قطعات خطوط تولید</span>
+            <img src={STORE_ASSETS.productsCatalogHero || STORE_ASSETS.heroBanner} alt="" loading="eager" fetchPriority="high" decoding="async" />
+            <span className="catalogue-hero-art-label">تأمین قطعات خطوط تولید</span>
           </div>
         </section>
 
         {/* Minimal Category Selector Tabs */}
-        <section className="catalogue-category-rail">
+        <section className="catalogue-category-rail catalogue-category-rail--visual">
           <div className="catalogue-section-heading">
             <div>
               <span>دسته‌بندی کاتالوگ</span>
@@ -603,39 +636,34 @@ export const ProductsPage: React.FC = () => {
           </div>
         </section>
 
+        <section className="catalogue-service-rail" aria-label="ابزارهای خرید و انتخاب قطعه">
+          <Link to="/ai-consult" className="catalogue-service-action">
+            <span className="catalogue-service-icon"><Calculator className="w-5 h-5" /></span>
+            <span><strong>محاسبه و انتخاب تسمه</strong><small>محاسبه مهندسی و انتخاب مناسب</small></span>
+          </Link>
+          <Link to="/ai-consult" className="catalogue-service-action">
+            <span className="catalogue-service-icon"><MessageCircle className="w-5 h-5" /></span>
+            <span><strong>مشاوره فنی FORZA</strong><small>پاسخ‌گویی تخصصی به نیاز شما</small></span>
+          </Link>
+          <button type="button" className="catalogue-service-action" onClick={() => {
+            if (compareCodes.length > 0) setCompareModalOpen(true);
+            else window.requestAnimationFrame(() => scrollToSectionElement(resultsSectionRef.current, { behavior: "smooth" }));
+          }}>
+            <span className="catalogue-service-icon"><ClipboardList className="w-5 h-5" /></span>
+            <span><strong>مقایسه فنی محصولات</strong><small>مقایسه مشخصات کالاهای انتخابی</small></span>
+          </button>
+          <Link to="/inquiry" className="catalogue-service-action">
+            <span className="catalogue-service-icon"><FileText className="w-5 h-5" /></span>
+            <span><strong>درخواست پیش‌فاکتور</strong><small>ثبت درخواست تأمین قطعات</small></span>
+          </Link>
+        </section>
+
         {/* Search, Secondary Filters & View Controls Bar */}
         <section className="catalogue-toolbar bg-white rounded-2xl border border-slate-200/80 p-4 shadow-sm space-y-3">
           <div className="catalogue-toolbar-main flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
-            {/* Search Input */}
-            <div className="catalogue-search-field relative flex-1">
-              <Search className="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
-                type="text"
-                aria-label="جست‌وجو بر اساس نام، کد فنی، برند یا مشخصات"
-                value={searchQuery}
-                onChange={(e) => {
-                  setSearchQuery(e.target.value);
-                  setCurrentPage(1);
-                  const nextParams = new URLSearchParams(searchParams);
-                  if (e.target.value.trim()) nextParams.set("q", e.target.value);
-                  else nextParams.delete("q");
-                  setSearchParams(nextParams, { replace: true });
-                }}
-                placeholder="جستجوی کد فنی (مثلاً 8M-1200 یا AT-E045)، نام قطعه یا برند..."
-                className="w-full pr-10 pl-24 h-10 bg-slate-50 text-xs text-slate-800 rounded-xl border border-slate-200 focus:border-orange-500 focus:bg-white focus:outline-none transition-all shadow-inner"
-              />
-              {searchQuery && (
-                <button
-                  onClick={() => {
-                    setSearchQuery("");
-                    setCurrentPage(1);
-                    updateSearchParam("q", null);
-                  }}
-                  className="absolute left-3 top-1/2 -translate-y-1/2 text-[10px] text-slate-500 bg-slate-200 hover:bg-slate-300 px-2 py-0.5 rounded cursor-pointer"
-                >
-                  پاک کردن
-                </button>
-              )}
+            <div className="catalogue-toolbar-heading">
+              <span>فهرست محصولات</span>
+              <strong>{toPersianDigits(filteredProducts.length)} کالا</strong>
             </div>
 
             {/* Quick Accessible Filter Strip (Mobile horizontal pills + Desktop inline controls) */}
@@ -654,75 +682,6 @@ export const ProductsPage: React.FC = () => {
                   <option value="stock_desc">⇅ بیشترین موجودی</option>
                 </select>
               </div>
-
-              {/* Brand Filter (Accessible on both Mobile & Desktop!) */}
-              <div className="catalogue-filter-control catalogue-filter-brand relative">
-                <select
-                  value={selectedBrand}
-                  aria-label="فیلتر برند سازنده"
-                  onChange={(e) => {
-                    setSelectedBrand(e.target.value);
-                    setCurrentPage(1);
-                    updateSearchParam("brand", e.target.value === "all" ? null : e.target.value);
-                  }}
-                  className="h-10 px-3 bg-slate-50 text-xs font-bold text-slate-700 rounded-xl border border-slate-200 focus:border-orange-500 focus:bg-white focus:outline-none transition-all cursor-pointer"
-                >
-                  <option value="all">
-                    برندها ({toPersianDigits(allBrands.length)})
-                  </option>
-                  {allBrands.map((b) => (
-                    <option key={b} value={b}>
-                      {b}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {/* Category Quick Select on Mobile/Toolbar */}
-              <div className="catalogue-filter-control catalogue-filter-category relative">
-                <select
-                  value={selectedCategory}
-                  aria-label="انتخاب سریع دسته‌بندی"
-                  onChange={(e) => handleCategorySelect(e.target.value)}
-                  className="h-10 px-3 bg-slate-50 text-xs font-bold text-slate-700 rounded-xl border border-slate-200 focus:border-orange-500 focus:bg-white focus:outline-none transition-all cursor-pointer"
-                >
-                  <option value="all">همه دسته‌بندی‌ها</option>
-                  {managedCategories.map((cat) => (
-                    <option key={cat.slug} value={cat.slug}>
-                      {cat.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <label className={`catalogue-desktop-stock-filter flex items-center gap-2 h-10 px-3 rounded-xl border cursor-pointer text-xs font-bold select-none transition-all ${inStockOnly ? "is-active" : ""}`}>
-                <input type="checkbox" checked={inStockOnly} onChange={(e) => { setInStockOnly(e.target.checked); setCurrentPage(1); updateSearchParam("stock", e.target.checked ? "1" : null); }} />
-                <span>فقط موجود</span>
-              </label>
-
-              {/* Official Catalogue Image Toggle */}
-              <label
-                className={`catalogue-desktop-image-filter flex items-center gap-2 h-10 px-3 rounded-xl border cursor-pointer text-xs font-bold select-none transition-all ${
-                  hasCatalogueImageFilter
-                    ? "bg-emerald-50 border-emerald-300 text-emerald-800 shadow-xs"
-                    : "bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100"
-                }`}
-              >
-                <input
-                  type="checkbox"
-                  checked={hasCatalogueImageFilter}
-                  onChange={(e) => {
-                    setHasCatalogueImageFilter(e.target.checked);
-                    setCurrentPage(1);
-                    updateSearchParam("image", e.target.checked ? "1" : null);
-                  }}
-                  className="rounded text-emerald-600 focus:ring-emerald-500"
-                />
-                <ImageIcon className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                <span>
-                  دارای تصویر ({toPersianDigits(countWithImages)})
-                </span>
-              </label>
 
               <button type="button" className="catalogue-mobile-filter-trigger" onClick={() => setMobileFiltersOpen(true)} aria-haspopup="dialog" aria-expanded={mobileFiltersOpen}>
                 <SlidersHorizontal className="w-4 h-4" /> فیلترها {activeFiltersCount > 0 && <span>{toPersianDigits(activeFiltersCount)}</span>}
@@ -841,6 +800,69 @@ export const ProductsPage: React.FC = () => {
           </div>
         )}
 
+        <div className="catalogue-results-layout">
+          <aside className="catalogue-desktop-filters" aria-label="فیلترهای محصولات">
+            <div className="catalogue-filter-panel-heading">
+              <div><span>تنظیم نتایج</span><h2>فیلتر محصولات</h2></div>
+              <Filter className="w-5 h-5" />
+            </div>
+
+            <div className="catalogue-filter-panel-content">
+              <section className="catalogue-filter-group">
+                <h3>دسته‌بندی محصولات</h3>
+                <button
+                  type="button"
+                  className="catalogue-category-filter-option"
+                  aria-pressed={selectedCategory === "all"}
+                  onClick={() => handleCategorySelect("all")}
+                >
+                  <span>همه محصولات</span><small>{catalogReady ? toPersianDigits(allProducts.length) : "—"}</small>
+                </button>
+                {managedCategories.map((cat) => (
+                  <button
+                    key={cat.slug}
+                    type="button"
+                    className="catalogue-category-filter-option"
+                    aria-pressed={selectedCategory === cat.slug}
+                    onClick={() => handleCategorySelect(cat.slug)}
+                  >
+                    <span>{cat.name}</span><small>{toPersianDigits(cat.count)}</small>
+                  </button>
+                ))}
+              </section>
+
+              <label className="catalogue-filter-brand catalogue-filter-brand-panel">
+                <span>برند سازنده</span>
+                <select
+                  value={selectedBrand}
+                  aria-label="فیلتر برند سازنده"
+                  onChange={(e) => {
+                    setSelectedBrand(e.target.value);
+                    setCurrentPage(1);
+                    updateSearchParam("brand", e.target.value === "all" ? null : e.target.value);
+                  }}
+                >
+                  <option value="all">همه برندها ({toPersianDigits(allBrands.length)})</option>
+                  {allBrands.map((brand) => <option key={brand} value={brand}>{brand}</option>)}
+                </select>
+              </label>
+
+              <label className={`catalogue-desktop-stock-filter catalogue-filter-panel-check ${inStockOnly ? "is-active" : ""}`}>
+                <input type="checkbox" checked={inStockOnly} onChange={(e) => { setInStockOnly(e.target.checked); setCurrentPage(1); updateSearchParam("stock", e.target.checked ? "1" : null); }} />
+                <span>فقط موجود در انبار</span>
+              </label>
+
+              <label className={`catalogue-desktop-image-filter catalogue-filter-panel-check ${hasCatalogueImageFilter ? "is-active" : ""}`}>
+                <input type="checkbox" checked={hasCatalogueImageFilter} onChange={(e) => { setHasCatalogueImageFilter(e.target.checked); setCurrentPage(1); updateSearchParam("image", e.target.checked ? "1" : null); }} />
+                <span>دارای تصویر کاتالوگ ({toPersianDigits(countWithImages)})</span>
+              </label>
+
+              <button type="button" className="catalogue-filter-panel-reset" onClick={handleResetFilters}>
+                <RotateCcw className="w-4 h-4" /> پاکسازی فیلترها
+              </button>
+            </div>
+          </aside>
+          <div className="catalogue-results-main">
         {/* Active Filter Summary Chips */}
         {activeFiltersCount > 0 && (
           <div className="catalogue-active-chips flex flex-wrap items-center gap-2 px-1" aria-label="فیلترهای فعال">
@@ -1109,6 +1131,8 @@ export const ProductsPage: React.FC = () => {
             </div>
           </div>
         )}
+          </div>
+        </div>
       </div>
 
       {/* Floating Compare Dock */}
