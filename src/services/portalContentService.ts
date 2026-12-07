@@ -422,7 +422,7 @@ export const DEFAULT_PORTAL_CONFIGS: Record<PortalTargetType, PortalLayoutConfig
       clubChartTitle: "مسیر رشد شما",
       clubChartSubtitle: "با خریدهای ثبت‌شده، به مزایای بیشتری دست پیدا کنید.",
       clubDetailsButtonLabel: "مشاهده مزایا",
-      ordersSectionTitle: "سفارشات من و رهگیری مرسولات",
+      ordersSectionTitle: "سفارش‌های من",
       priceListSectionTitle: "ثبت سفارش سریع قطعات",
       kpi1Title: "وضعیت حساب کاربری",
       kpi2Title: "سفارشات ثبت‌شده",
@@ -496,7 +496,7 @@ export const DEFAULT_PORTAL_CONFIGS: Record<PortalTargetType, PortalLayoutConfig
         "بر اساس مجموع خریدهای ثبت‌شده، جایگاه فعلی شما و میزان خرید باقی‌مانده تا سطح بعدی و جوایز آن مشخص شده است.",
       clubDetailsButtonLabel:
         "مشاهده جوایز، مزایا و برنامه کامل باشگاه مشتریان",
-      ordersSectionTitle: "سفارشات و لیست قیمت من",
+      ordersSectionTitle: "سفارش‌های من",
       priceListSectionTitle: "جدول کامل «لیست قیمت من» و ثبت سریع در سفارش",
       kpi1Title: "سطح فعلی باشگاه مشتریان",
       kpi2Title: "حجم کل خرید ثبت‌شده",
