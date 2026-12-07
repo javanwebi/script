@@ -220,6 +220,12 @@ The current external API exposes catalog lookup and customer-specific FORZA hist
 
 Supported periods are 30, 90, 365, and all. Reports use completed/eligible orders from PostgreSQL; they do not return fabricated totals.
 
+## CRM outbound event webhooks
+
+The CRM application reports five signed receivers at `/api/v1/websites/sanatpish/events/{customer-decision,cart-checkout,payment,forza,support}`. The website-side delivery worker is not enabled by this API release. Until the CRM publishes the exact request envelope, HMAC canonical string, signature header names, timestamp/replay window, shared-secret provisioning and retry/acknowledgement rules, the website must not guess the signing format or claim these push events are live.
+
+The CRM may continue its configured 15-second polling against the REST resources above. Polling covers inquiry/quote/order/payment/invoice state; FORZA image and consultation history is available through the customer 360 endpoint only when the local-vault feature flag and migration are active. Signed push delivery remains a separate release gate.
+
 ## Security model
 
 - Owner-only client management through the existing admin session.
