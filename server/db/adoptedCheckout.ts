@@ -25,9 +25,13 @@ export function orderDto(row: Row) {
       ? 'paid'
       : row.payment_status === 'refunded'
         ? 'refunded'
-        : row.payment_method === 'online'
-          ? 'awaiting_payment'
-          : 'pending_review',
+        : data.creditDecision === 'approved'
+          ? 'credit_approved'
+          : data.creditDecision === 'rejected'
+            ? 'credit_rejected'
+            : row.payment_method === 'online'
+              ? 'awaiting_payment'
+              : 'pending_review',
     paymentMethod: row.payment_method === 'receipt' ? 'transfer' : row.payment_method,
     shippingAddress: row.shipping_address,
     createdAt: row.created_at,
@@ -233,6 +237,7 @@ export async function createAdoptedOrder(client: SqlClient, profile: Row, input:
 
   const id = crypto.randomUUID();
   const orderNumber = 'SP-' + id.slice(0, 8).toUpperCase();
+  const paymentAttemptId = input.paymentMethod === 'transfer' ? crypto.randomUUID() : null;
   const metadata = {
     orderNumber,
     customerId: profile.id,
@@ -247,6 +252,8 @@ export async function createAdoptedOrder(client: SqlClient, profile: Row, input:
     allowedPaymentMethods,
     sellerInfo,
     stockReservation: canReserveAllStock ? 'reserved' : 'manual_confirmation_required',
+    paymentAttemptId,
+    creditReservationId: null,
     shippingMethod: method.name,
     recipientName: address.recipient_name,
     recipientPhone: address.recipient_phone,
@@ -291,10 +298,27 @@ export async function createAdoptedOrder(client: SqlClient, profile: Row, input:
       [id, item.productCode, item.productName, item.quantity, item.unitPrice, item.totalPrice],
     );
   }
-  if (canReserveAllStock)
-    await client.query("select app_private.reserve_order_stock($1,now()+interval '30 minutes')", [id]);
-  if (input.paymentMethod === 'credit')
-    await client.query("select app_private.hold_order_credit($1,$2,now()+interval '30 minutes')", [authId, id]);
+  if (canReserveAllStock) {
+    const reservationExpiry = quote ? '24 hours' : '30 minutes';
+    await client.query(`select app_private.reserve_order_stock($1,now()+interval '${reservationExpiry}')`, [id]);
+  }
+  if (paymentAttemptId) {
+    await client.query(
+      'insert into public.payment_attempts(id,user_id,order_id,provider,amount,currency,request_key) values($1,$2,$3,$4,$5,$6,$7)',
+      [paymentAttemptId, authId, id, 'manual_transfer', finalAmount, 'IRT', crypto.randomUUID()],
+    );
+  }
+  if (input.paymentMethod === 'credit') {
+    const creditExpiry = quote ? '24 hours' : '30 minutes';
+    const hold = await client.query(
+      `select app_private.hold_order_credit($1,$2,now()+interval '${creditExpiry}') as id`,
+      [authId, id],
+    );
+    await client.query(
+      'update public.orders set metadata=metadata || $2::jsonb where id=$1',
+      [id, JSON.stringify({ creditReservationId: hold.rows[0]?.id || null })],
+    );
+  }
 
   await client.query(
     'insert into public.checkout_requests(user_id,request_key,order_id,request_sha256) values($1,$2,$3,$4)',
