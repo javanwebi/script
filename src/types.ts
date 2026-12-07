@@ -49,6 +49,8 @@ export interface Product {
   variants?: ProductVariant[];
   sourceRow?: number;
   stockKnown?: boolean;
+  /** A server-approved quote price snapshot; never trusted by checkout API. */
+  quotePriceLocked?: boolean;
   imageScope?: 'family-example' | 'mixed' | 'sku-verified';
   galleryImages?: ProductGalleryImage[];
   active?: boolean;
