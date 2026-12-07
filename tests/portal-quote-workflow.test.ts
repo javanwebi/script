@@ -10,6 +10,9 @@ test("customer quote lifecycle is visible and actionable in My Orders", () => {
   const cart = read("src/context/CartContext.tsx");
   const checkout = read("src/pages/CheckoutPage.tsx");
   const admin = read("src/admin/AdminLayout.tsx");
+  const staffAccess = read("src/admin/modules/AdminStaffUsersModule.tsx");
+  const customerOrders = read("src/pages/ConsumerDashboardPage.tsx");
+  const highVolumeOrders = read("src/pages/AccountPage.tsx");
   const account = read("src/pages/AccountPage.tsx");
   const nonBelt = read("src/components/product/NonBeltFamilyGrid.tsx");
   const productCard = read("src/components/product/ProductCard.tsx");
@@ -39,7 +42,12 @@ test("customer quote lifecycle is visible and actionable in My Orders", () => {
   assert.doesNotMatch(productCard, /افزودن به سبد خرید|افزودن به سبد/);
   assert.match(resources, /payment-confirmation/);
   assert.match(resources, /credit-decision/);
+  assert.match(resources, /\/invoice/);
+  assert.match(resources, /invoiceDocumentUrl/);
   assert.match(resources, /record_verified_payment/);
+  assert.match(customerOrders, /دانلود فاکتور نهایی/);
+  assert.match(highVolumeOrders, /invoiceDocumentUrl/);
+  assert.doesNotMatch(staffAccess, /guest_quotes|درخواست‌های پیش‌فاکتور مهمان/);
   assert.match(resources, /finish_order_credit/);
   assert.match(adoptedCheckout, /quoteId/);
   assert.match(adoptedCheckout, /paymentAttemptId/);
