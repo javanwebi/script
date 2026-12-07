@@ -321,7 +321,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
     if (!currentUser) return;
     const path = window.location.pathname;
     if (!path.startsWith("/consumer-dashboard") && !path.startsWith("/account")) return;
-    const refresh = () => { void hydratePortal().catch(() => {}); };
+    const refresh = () => { void hydratePortal({ includeProducts: false }).catch(() => {}); };
     const onVisibilityChange = () => {
       if (document.visibilityState === "visible") refresh();
     };
