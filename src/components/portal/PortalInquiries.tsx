@@ -14,10 +14,11 @@ import { useAuth } from "../../context/AuthContext";
 import { memberPath } from "../storefront/MemberAccess";
 import { toPersianDigits, formatPrice } from "../../utils/formatters";
 import "./PortalInquiries.css";
+import { matchesQuoteFilter, quoteDisplayStatus, type CustomerOrderFilter } from "../../utils/customerOrderFilters";
 
 type Decision = "accept" | "reject";
 
-export function PortalInquiries({ labels }: { labels: Record<string, string> }) {
+export function PortalInquiries({ labels, filter, hideHeader = false }: { labels: Record<string, string>; filter?: CustomerOrderFilter; hideHeader?: boolean }) {
   const {
     inquiries,
     decideInquiry,
@@ -30,7 +31,10 @@ export function PortalInquiries({ labels }: { labels: Record<string, string> }) 
   const [errors, setErrors] = useState<Record<string, string>>({});
   const text = (value: string) => labels[value] || value;
 
-  if (!inquiries.length) return null;
+  const [visibleCount, setVisibleCount] = useState(20);
+  React.useEffect(() => setVisibleCount(20), [filter]);
+  const visibleInquiries = filter ? inquiries.filter((item) => matchesQuoteFilter(item, filter)) : inquiries;
+  if (!visibleInquiries.length) return null;
 
   const statusLabel = (status: string) => {
     switch (status) {
@@ -69,7 +73,7 @@ export function PortalInquiries({ labels }: { labels: Record<string, string> }) 
   };
 
   const handleAddToCart = (inquiryId: string) => {
-    if (addAcceptedQuoteToCart(inquiryId)) navigate("/checkout");
+    if (addAcceptedQuoteToCart(inquiryId)) navigate("/cart");
   };
 
   const handlePrint = (inquiryId: string) => {
@@ -86,7 +90,7 @@ export function PortalInquiries({ labels }: { labels: Record<string, string> }) 
 
   return (
     <section className="portal-inquiries space-y-4" aria-label="درخواست‌های پیش‌فاکتور">
-      <header className="flex flex-col gap-1">
+      {!hideHeader && <header className="flex flex-col gap-1">
         <div className="flex items-center gap-2 text-sm font-black text-[#55565A]">
           <FileText size={19} className="text-[#E56B1E]" />
           {text("درخواست‌های پیش‌فاکتور من")}
@@ -94,18 +98,19 @@ export function PortalInquiries({ labels }: { labels: Record<string, string> }) 
         <p className="text-xs leading-6 text-slate-500">
           درخواست‌ها، قیمت‌های اعلام‌شده و پیش‌فاکتورهای آماده خرید را از همین بخش پیگیری کنید.
         </p>
-      </header>
+      </header>}
 
       <div className="space-y-3">
-        {inquiries.slice(0, 20).map((item) => {
+        {visibleInquiries.slice(0, visibleCount).map((item) => {
+          const displayStatus = quoteDisplayStatus(item);
           const lines = item.items?.length ? item.items : [{
             productCode: item.product.code,
             productName: item.product.name,
             quantity: item.quantity,
           }];
           const totalQuantity = lines.reduce((sum, line) => sum + Number(line.quantity || 0), 0);
-          const isReady = item.status === "answered";
-          const isAccepted = item.status === "approved";
+          const isReady = displayStatus === "answered";
+          const isAccepted = displayStatus === "approved";
           const isConverted = item.status === "converted_to_order";
           const canPrint = item.answeredPrice !== undefined && item.answeredPrice !== null;
           const isBusy = busyId === item.id;
@@ -121,7 +126,7 @@ export function PortalInquiries({ labels }: { labels: Record<string, string> }) 
                     <strong className="text-sm font-black text-[#55565A]">
                       {item.requestNumber || item.id}
                     </strong>
-                    <span className={statusClass(item.status)}>{statusLabel(item.status)}</span>
+                    <span className={statusClass(displayStatus)}>{statusLabel(displayStatus)}</span>
                   </div>
                   <p className="mt-1 text-[11px] text-slate-500">
                     ثبت {item.date} · {toPersianDigits(lines.length)} قلم کالا · {toPersianDigits(totalQuantity)} عدد
@@ -171,6 +176,7 @@ export function PortalInquiries({ labels }: { labels: Record<string, string> }) 
                 </div>
               )}
 
+              {displayStatus === "expired" && <p className="mt-3 rounded-xl bg-slate-50 p-3 text-xs text-slate-600">اعتبار این پیش‌فاکتور پایان یافته است. برای خرید، درخواست قیمت جدید ثبت کنید.</p>}
               {canPrint && (
                 <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-50 p-3">
                   <div>
@@ -336,6 +342,7 @@ export function PortalInquiries({ labels }: { labels: Record<string, string> }) 
           );
         })}
       </div>
+      {visibleCount < visibleInquiries.length && <button type="button" className="w-full rounded-xl border border-slate-200 p-3 text-sm font-bold text-slate-700" onClick={() => setVisibleCount((n) => n + 20)}>نمایش درخواست‌های بیشتر</button>}
     </section>
   );
 }
