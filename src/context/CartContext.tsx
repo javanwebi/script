@@ -238,6 +238,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
   useEffect(() => {
     const catalog = getManagedCatalogProducts().filter((product) => product.active !== false);
     const refreshCommercialSnapshot = (stored: Product): Product => {
+      if (stored.quotePriceLocked === true) return stored;
       const resolved = resolvePurchaseLines(stored.code, catalog)[0]?.product;
       const exactSku = Boolean(resolved && !resolved.variants?.length);
       const canViewPrices = currentUser?.canViewPrices === true;
@@ -284,7 +285,6 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
   useEffect(() => {
     if (!currentUser) {
       setQuoteCheckoutId(null);
-      durableStorage.removeItem(QUOTE_CHECKOUT_STORAGE_KEY);
       return;
     }
     try {
@@ -620,6 +620,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
           code: line.productCode,
           name: line.productName || product.name,
           inquiryOnly: false,
+          quotePriceLocked: true,
           prices: { ...product.prices, base: price, retail: price, wholesale: price, dealer: price },
         },
         quantity: Number(line.quantity),
