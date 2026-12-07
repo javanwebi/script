@@ -608,6 +608,11 @@ export function registerPrivateIntegrationResourcesApi(app: Express, deps: Depen
         [attemptId, order.id],
       )).rows[0];
       if (!attempt) throw deps.apiError(404, 'درخواست پرداخت سفارش پیدا نشد.');
+      if (attempt.provider !== 'manual_transfer')
+        throw deps.apiError(409, 'این درخواست پرداخت از نوع حواله بانکی دستی نیست.');
+      const customerReceiptNumber = String(order.metadata?.customerReceiptNumber || '');
+      if (!customerReceiptNumber || customerReceiptNumber !== receiptNumber)
+        throw deps.apiError(409, 'شماره رسید با شماره اعلام‌شده توسط مشتری مطابقت ندارد.');
       if (attempt.state === 'verified') {
         if (String(attempt.provider_reference || '') !== receiptNumber)
           throw deps.apiError(409, 'این سفارش با رسید دیگری تأیید شده است.');
@@ -626,6 +631,15 @@ export function registerPrivateIntegrationResourcesApi(app: Express, deps: Depen
       await client.query(
         'select app_private.record_verified_payment($1,$2,$3,$4,$5::jsonb)',
         [attemptId, receiptNumber, Number(order.final_amount), String(order.currency), JSON.stringify(evidence)],
+      );
+      await client.query(
+        'update public.orders set metadata=metadata || $2::jsonb,updated_at=now() where id=$1',
+        [order.id, JSON.stringify({
+          customerBankName: bankName || String(order.metadata?.customerBankName || ''),
+          paymentVerifiedAt: evidence.verifiedAt,
+          paymentVerifiedBy: identity.clientId,
+          verifiedReceiptNumber: receiptNumber,
+        })],
       );
       const next = (await client.query(
         'update app_private.portal_version set revision=revision+1 where singleton=true returning revision',
