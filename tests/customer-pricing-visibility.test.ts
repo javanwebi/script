@@ -54,7 +54,7 @@ test("customer portal price surfaces use server prices and never reapply browser
   assert.ok(productDetail.includes('data-testid="belt-request-quote"'));
   assert.ok(productDetail.includes("ثبت درخواست پیش‌فاکتور"));
   assert.ok(productDetail.includes("void handleQuoteRequest();"));
-  assert.ok(productDetail.includes('navigate("/consumer-dashboard?tab=orders")'));
+  assert.ok(productDetail.includes('window.location.pathname.startsWith("/account") ? "/account?tab=orders_pricelist" : "/consumer-dashboard?tab=orders"'));
   assert.doesNotMatch(productDetail, /handleAddToCart/);
   assert.ok(productDetail.includes("if (!currentUser) {"));
   assert.ok(productDetail.includes("openAuthModal(window.location.pathname + window.location.search);"));
