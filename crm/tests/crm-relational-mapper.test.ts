@@ -180,7 +180,7 @@ test('the complete 134-table migration and field map resolve without orphaned pa
   const mapping = fs.readFileSync(path.join(here, '../docs/POSTGRESQL_FIELD_MAPPING.md'), 'utf8');
   const rules = parseRelationalMapping(mapping);
   const tables = new Map<string, RelationalTableMeta>();
-  const blocks = [...migration.matchAll(/CREATE TABLE crm\."([^"]+)" \(([\s\S]*?)\n\\);/g)];
+  const blocks = [...migration.matchAll(/CREATE TABLE crm\."([^"]+)" \(([\s\S]*?)\n\);/g)];
   for (const match of blocks) {
     const name = match[1];
     const body = match[2];
@@ -198,9 +198,9 @@ test('the complete 134-table migration and field map resolve without orphaned pa
         });
         if (/\bPRIMARY KEY\b/i.test(definition)) primaryKey.push(column[1]);
       }
-      const fk = line.match(/FOREIGN KEY\s*\\("([^"]+)"\\)\s*REFERENCES\s+crm\\."([^"]+)"\s*\\("([^"]+)"\\)/i);
+      const fk = line.match(/FOREIGN KEY\s*\("([^"]+)"\)\s*REFERENCES\s+crm\\."([^"]+)"\s*\("([^"]+)"\)/i);
       if (fk) foreignKeys.push({ column: fk[1], referencedTable: fk[2], referencedColumn: fk[3] });
-      const pk = line.match(/PRIMARY KEY\s*\\("([^"]+)"\\)/i);
+      const pk = line.match(/PRIMARY KEY\s*\("([^"]+)"\)/i);
       if (pk && !primaryKey.includes(pk[1])) primaryKey.push(pk[1]);
     }
     tables.set(name, { name, columns, primaryKey, foreignKeys });
