@@ -76,6 +76,14 @@ async function main() {
   const migrationPath = path.join(root, 'crm', 'database', 'migrations', migrationName);
   const migrationSql = await fs.readFile(migrationPath, 'utf8');
   if (!migrationSql.trim()) throw new Error('فایل Migration خالی است.');
+  // CRM-owned relationships may use foreign keys inside crm only. Website/Auth
+  // identities are linked by the shared backend and validated in application code.
+  const externalReferenceSchemas = [...migrationSql.matchAll(/\\bREFERENCES\\s+([a-z_][a-z0-9_]*)\\s*\\./gi)]
+    .map((match) => match[1].toLowerCase())
+    .filter((schema) => schema !== 'crm');
+  if (externalReferenceSchemas.length) {
+    throw new Error('CRM migration must not declare foreign keys to website-owned schemas; use direct backend validation.');
+  }
   const db = database();
   try {
     const initial = await buildPlan(db, migrationSql, migrationName);
