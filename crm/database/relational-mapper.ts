@@ -261,7 +261,7 @@ function applyMappedValue(rule: MappingRule, value: any, env: NodeJS.ProcessEnv)
       : crypto.createHash('sha256').update(candidate).digest('hex');
   }
   if (rule.annotation?.includes('external secret reference; no plaintext')) {
-    if (value === '') return null;
+    if (value === '') return undefined;
     const envName = SECRET_ENV_BY_SOURCE[rule.source];
     if (!envName) throw new Error('مرجع متغیر محیطی برای راز ' + rule.source + ' تعریف نشده است.');
     if (!env[envName]) {
@@ -294,6 +294,10 @@ function typedCustomField(row: Record<string, unknown>, key: string, value: any)
 function customHeaderRow(row: Record<string, unknown>, key: string, value: any, env: NodeJS.ProcessEnv): void {
   row.header_name = key;
   const sensitive = /(authorization|token|secret|api[-_]?key|password|credential)/i.test(key);
+  if (sensitive && typeof value === 'string' && value.startsWith('env:')) {
+    row.secret_ref = value;
+    return;
+  }
   if (sensitive && value !== undefined && value !== null && value !== '') {
     const envName = 'SMS_CUSTOM_HEADER_' + key.replace(/[^A-Za-z0-9]+/g, '_').toUpperCase();
     if (!env[envName]) {
