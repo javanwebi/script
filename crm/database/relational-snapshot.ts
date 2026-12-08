@@ -130,10 +130,10 @@ function normaliseDatabaseValue(value: any, meta?: ColumnMeta): any {
   return value;
 }
 
-function resolveSecretReference(value: any): any {
+function resolveSecretReference(value: any, preserveMissing = false): any {
   if (typeof value !== 'string' || !value.startsWith('env:')) return value;
   const name = value.slice(4);
-  return process.env[name] || '';
+  return process.env[name] || (preserveMissing ? value : '');
 }
 
 function setPath(target: Record<string, any>, tokens: PathToken[], value: any): void {
@@ -248,7 +248,7 @@ function attachChildRecord(
       return;
     }
     if (table.columns.has('header_name')) {
-      const headerValue = row.secret_ref ? resolveSecretReference(row.secret_ref) : row.value_template;
+      const headerValue = row.secret_ref ? resolveSecretReference(row.secret_ref, true) : row.value_template;
       map[String(row.header_name)] = headerValue ?? '';
       return;
     }
