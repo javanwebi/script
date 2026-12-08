@@ -54,6 +54,7 @@ RELEASE_ROOT="$APP/.crm-preview/releases"
 STAGE="$RELEASE_ROOT/$STAMP"
 ENV_FILE="$(mktemp /tmp/sanatpish-crm-preview-env.XXXXXXXX)"
 MULTILINE_ENV_FILE="$(mktemp /tmp/sanatpish-crm-preview-env-args.XXXXXXXX)"
+AUTH_RESPONSE_FILE="$(mktemp /tmp/sanatpish-crm-preview-auth.XXXXXXXX)"
 NGINX_SNIPPET=/etc/nginx/snippets/sanatpish-crm-preview.conf
 CONF_DOMAIN=''
 CONF_BACKUP="/root/sanatpish-crm-preview-nginx-$STAMP.conf"
@@ -82,7 +83,7 @@ cleanup() {
     fi
     [[ -d "$STAGE" ]] && rm -rf -- "$STAGE"
   fi
-  rm -f -- "$ENV_FILE" "$MULTILINE_ENV_FILE"
+  rm -f -- "$ENV_FILE" "$MULTILINE_ENV_FILE" "$AUTH_RESPONSE_FILE"
   exit "$status"
 }
 trap cleanup EXIT
@@ -152,6 +153,18 @@ for attempt in $(seq 1 30); do
   fi
   sleep 2
 done
+
+echo "===== VERIFY CRM AUTH ROUTE DIRECTLY BEFORE NGINX ====="
+LOCAL_AUTH_STATUS="$(curl --noproxy '*' -sS --connect-timeout 3 --max-time 10 \
+  -o "$AUTH_RESPONSE_FILE" -w '%{http_code}' \
+  http://127.0.0.1:3021/api/crm-preview/auth/status)"
+if [[ "$LOCAL_AUTH_STATUS" != "200" ]] || ! grep -q '"preview":true' "$AUTH_RESPONSE_FILE"; then
+  echo "CRM_PREVIEW_LOCAL_AUTH_ROUTE_FAILED status=$LOCAL_AUTH_STATUS" >&2
+  cat "$AUTH_RESPONSE_FILE" >&2 || true
+  docker logs --tail 80 "$PREVIEW_NAME" >&2 || true
+  exit 1
+fi
+echo "CRM_PREVIEW_LOCAL_AUTH_ROUTE_OK status=$LOCAL_AUTH_STATUS"
 
 echo "===== PREPARE THE DOMAIN HTTPS NGINX ROUTES ====="
 # Discover the actual HTTPS vhost from Nginx's fully expanded configuration.
@@ -388,9 +401,19 @@ echo "===== VERIFY PUBLIC CRM PREVIEW ROUTE ====="
 curl --noproxy '*' -kfsS --connect-timeout 4 --max-time 15 \
   --resolve sanatpish.com:443:127.0.0.1 \
   https://sanatpish.com/crm/ | grep -qi '<html'
-curl --noproxy '*' -kfsS --connect-timeout 4 --max-time 15 \
+PUBLIC_AUTH_STATUS="$(curl --noproxy '*' -ksS --connect-timeout 4 --max-time 15 \
+  -o "$AUTH_RESPONSE_FILE" -w '%{http_code}' \
   --resolve sanatpish.com:443:127.0.0.1 \
-  https://sanatpish.com/api/crm-preview/auth/status | grep -q '"preview":true'
+  https://sanatpish.com/api/crm-preview/auth/status)"
+if [[ "$PUBLIC_AUTH_STATUS" != "200" ]] || ! grep -q '"preview":true' "$AUTH_RESPONSE_FILE"; then
+  echo "CRM_PREVIEW_PUBLIC_AUTH_ROUTE_FAILED status=$PUBLIC_AUTH_STATUS" >&2
+  cat "$AUTH_RESPONSE_FILE" >&2 || true
+  echo "===== EFFECTIVE NGINX CRM ROUTES =====" >&2
+  nginx -T 2>&1 | grep -nE 'sanatpish-crm-preview|api/crm-preview/auth|server_name sanatpish\.com' >&2 || true
+  docker logs --tail 80 "$PREVIEW_NAME" >&2 || true
+  exit 1
+fi
+echo "CRM_PREVIEW_PUBLIC_AUTH_ROUTE_OK status=$PUBLIC_AUTH_STATUS"
 AUTH_STATUS="$(curl --noproxy '*' -skS --connect-timeout 4 --max-time 15 -o /dev/null -w '%{http_code}' \
   --resolve sanatpish.com:443:127.0.0.1 https://sanatpish.com/api/crm-preview/auth/me)"
 test "$AUTH_STATUS" = "401"
