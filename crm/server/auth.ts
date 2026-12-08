@@ -249,6 +249,49 @@ async function loadAllDepartments() {
   return result.rows.map(mapDepartmentRow);
 }
 
+export async function loadStaffBootstrapData(context?: EffectiveStaffContext) {
+  const canViewStaff = !context || context.isSuperAdmin || hasStaffPermission(context, 'staff', 'view');
+  const canApproveAny = !context || context.isSuperAdmin ||
+    hasStaffPermission(context, 'proformas', 'approve') ||
+    hasStaffPermission(context, 'finance', 'approve');
+  const [staffRows, roles, departments, approvals, audit] = await Promise.all([
+    staffSelect('true ORDER BY su.full_name', []),
+    canViewStaff ? loadAllRoles() : Promise.resolve([]),
+    canViewStaff ? loadAllDepartments() : Promise.resolve([]),
+    database().query(
+      'SELECT * FROM crm.approval_requests WHERE ($1::boolean OR requested_by_user_id=$2) ORDER BY created_at DESC LIMIT 500',
+      [canApproveAny, context?.user.id || '']
+    ),
+    canViewStaff
+      ? database().query('SELECT * FROM crm.audit_logs ORDER BY created_at DESC LIMIT 120')
+      : Promise.resolve({ rows: [] as DbRow[] }),
+  ]);
+  const users = staffRows.map(mapStaffRow);
+  const approvalRequests = approvals.rows.map((row: DbRow) => ({
+    id: String(row.id), type: row.type, status: row.status, entityType: row.entity_type, entityId: row.entity_id,
+    entityTitle: row.entity_title, requestedByUserId: row.requested_by_user_id, requestedByName: row.requested_by_name,
+    reason: row.reason, requestedValue: row.requested_value === null ? undefined : Number(row.requested_value),
+    allowedLimit: row.allowed_limit === null ? undefined : Number(row.allowed_limit), decisionByUserId: row.decision_by_user_id,
+    decisionByName: row.decision_by_name, decisionNote: row.decision_note, decidedAt: row.decided_at,
+    createdAt: row.created_at, updatedAt: row.updated_at,
+  }));
+  const auditLogs = audit.rows.map((row: DbRow) => ({
+    id: row.id, timestamp: row.timestamp, createdAt: row.created_at, userId: row.user_id, userName: row.user_name,
+    action: row.action, module: row.module, entityType: row.entity_type, entityId: row.entity_id, status: row.status,
+    ipAddress: row.ip_address, reason: row.reason, details: row.details,
+  }));
+  return {
+    staffUsers: canViewStaff
+      ? users.map(sanitizeStaffUserForClient)
+      : users.map((user) => ({ id: user.id, fullName: user.fullName, jobTitle: user.jobTitle, departmentId: user.departmentId, isActive: user.isActive })),
+    roles,
+    departments,
+    approvalRequests,
+    auditLogs,
+    activeStaffNames: users.filter((user) => user.isActive).map((user) => user.fullName),
+  };
+}
+
 async function loadStaffContext(authUserId: string, sessionId: string): Promise<EffectiveStaffContext | undefined> {
   const user = await loadStaffRecordByAuthId(authUserId);
   if (!user || !user.isActive) return undefined;
