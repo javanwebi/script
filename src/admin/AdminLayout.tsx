@@ -206,7 +206,6 @@ export const AdminLayout: React.FC = () => {
   }
 
   const canView=(section:string)=>currentUser.role==='super_admin'
-    || (section==='crm_workspace' && (currentUser.permissions?.crm||[]).includes('view'))
     || (currentUser.permissions?.[section]||[]).includes('view')
     || (section==='guest_quotes' && (currentUser.permissions?.inquiries||[]).includes('view'));
 
