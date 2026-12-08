@@ -1,0 +1,364 @@
+import dotenv from 'dotenv';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { pathToFileURL } from 'node:url';
+import { database, closeDatabase, transaction } from '../../server/db/connection.ts';
+import { validateCrmSnapshot } from './preflight-json-migration.ts';
+import {
+  buildRelationalRows,
+  parseRelationalMapping,
+  ColumnMeta,
+  ForeignKeyMeta,
+  RelationalTableMeta,
+  PlannedRow,
+} from './relational-mapper.ts';
+
+const AUTH_OWNED_TABLES = new Set([
+  'schema_metadata', 'departments', 'roles', 'roles_permissions', 'staff_users', 'staff_users_role_ids',
+  'staff_users_permission_overrides', 'user_sessions', 'approval_requests', 'audit_logs',
+  'settings_lists_crm_users',
+]);
+const sha256 = (value: string | Buffer) => crypto.createHash('sha256').update(value).digest('hex');
+
+type Snapshot = Record<string, any>;
+type ImportPlan = {
+  target: { database: string; host: string | null; environment: string };
+  source: { file: string; bytes: number; sha256: string };
+  mapping: { fileSha256: string; rules: number; mappedTables: number };
+  rowCounts: Record<string, number>;
+  expectedBusinessRows: Record<string, number>;
+  staff: { count: number; linkedToSupabaseAuth: number };
+  blocked: string[];
+  warnings: string[];
+  writesPerformed: false;
+};
+
+async function loadEnvironment() {
+  const cwd = path.resolve(process.cwd());
+  const root = path.basename(cwd) === 'crm' ? path.resolve(cwd, '..') : cwd;
+  await dotenv.config({ path: path.join(root, '.env') });
+  await dotenv.config({ path: path.join(root, 'crm', '.env') });
+  if (!process.env.DATABASE_CA_CERT) {
+    const caPath = path.join(root, 'certs', 'supabase-root-2021-ca.crt');
+    try { process.env.DATABASE_CA_CERT = await fs.readFile(caPath, 'utf8'); } catch { /* connection helper reports missing CA */ }
+  }
+  return root;
+}
+
+async function loadTableMetadata(client: any): Promise<Map<string, RelationalTableMeta>> {
+  const [columnResult, primaryResult, foreignResult] = await Promise.all([
+    client.query(
+      "select table_name,column_name,is_nullable,column_default,is_identity from information_schema.columns where table_schema='crm' order by table_name,ordinal_position"
+    ),
+    client.query(
+      "select tc.table_name,kcu.column_name,kcu.ordinal_position from information_schema.table_constraints tc join information_schema.key_column_usage kcu on tc.constraint_name=kcu.constraint_name and tc.constraint_schema=kcu.constraint_schema where tc.table_schema='crm' and tc.constraint_type='PRIMARY KEY' order by tc.table_name,kcu.ordinal_position"
+    ),
+    client.query(
+      "select tc.table_name,kcu.column_name,ccu.table_name as referenced_table,ccu.column_name as referenced_column from information_schema.table_constraints tc join information_schema.key_column_usage kcu on tc.constraint_name=kcu.constraint_name and tc.constraint_schema=kcu.constraint_schema join information_schema.constraint_column_usage ccu on ccu.constraint_name=tc.constraint_name and ccu.constraint_schema=tc.constraint_schema where tc.table_schema='crm' and tc.constraint_type='FOREIGN KEY' order by tc.table_name,kcu.ordinal_position"
+    ),
+  ]);
+  const tables = new Map<string, RelationalTableMeta>();
+  for (const row of columnResult.rows) {
+    if (!tables.has(row.table_name)) {
+      tables.set(row.table_name, { name: row.table_name, columns: new Map<string, ColumnMeta>(), primaryKey: [], foreignKeys: [] });
+    }
+    tables.get(row.table_name)!.columns.set(row.column_name, {
+      nullable: row.is_nullable === 'YES',
+      hasDefault: row.column_default !== null,
+      identity: row.is_identity === 'YES',
+    });
+  }
+  for (const row of primaryResult.rows) {
+    const table = tables.get(row.table_name);
+    if (table) table.primaryKey.push(row.column_name);
+  }
+  for (const row of foreignResult.rows) {
+    const table = tables.get(row.table_name);
+    if (table) table.foreignKeys.push({
+      column: row.column_name,
+      referencedTable: row.referenced_table,
+      referencedColumn: row.referenced_column,
+    } as ForeignKeyMeta);
+  }
+  return tables;
+}
+
+async function inspectTarget(client: any, mappedTables: string[]) {
+  const checks = (await client.query(
+    "select current_database() as database,inet_server_addr()::text as host,to_regclass('public.user_profiles') is not null as user_profiles,to_regclass('auth.users') is not null as auth_users,exists(select 1 from information_schema.schemata where schema_name='crm') as crm_schema_exists"
+  )).rows[0];
+  const blocked: string[] = [];
+  if (!checks.crm_schema_exists) blocked.push('schema crm در دیتابیس مقصد نصب نشده است.');
+  if (!checks.user_profiles || !checks.auth_users) blocked.push('دیتابیس مقصد جداول Supabase سایت (public.user_profiles و auth.users) را ندارد.');
+  const metadata = checks.crm_schema_exists
+    ? (await client.query("select storage_engine from crm.schema_metadata where id=1")).rows[0]
+    : null;
+  if (checks.crm_schema_exists && metadata?.storage_engine !== 'postgresql') {
+    blocked.push('schema_metadata نشان نمی‌دهد که CRM روی PostgreSQL نصب شده باشد.');
+  }
+
+  const missingTables: string[] = [];
+  const occupied: Array<{ table: string; rows: number }> = [];
+  for (const table of mappedTables) {
+    const exists = await client.query(
+      "select exists(select 1 from information_schema.tables where table_schema='crm' and table_name=$1 and table_type='BASE TABLE') as ok",
+      [table],
+    );
+    if (!exists.rows[0]?.ok) {
+      missingTables.push(table);
+      continue;
+    }
+    if (AUTH_OWNED_TABLES.has(table)) continue;
+    const count = await client.query('select count(*)::int as n from crm."' + table.replaceAll('"', '""') + '"');
+    const rows = Number(count.rows[0]?.n || 0);
+    if (rows > 0) occupied.push({ table, rows });
+  }
+  if (missingTables.length) blocked.push('جدول‌های مقصد ناقص هستند: ' + missingTables.join(', '));
+  if (occupied.length) blocked.push('جداول عملیاتی مقصد خالی نیستند؛ مهاجرت خودکار برای جلوگیری از ادغام ناامن متوقف شد: ' + occupied.map((item) => item.table + '=' + item.rows).join(', '));
+  return { target: { database: checks.database, host: checks.host, environment: process.env.DATABASE_ENV || '' }, blocked };
+}
+
+async function validateStaffIdentities(client: any, snapshot: Snapshot) {
+  const users = Array.isArray(snapshot.users) ? snapshot.users : [];
+  if (!users.length) return { count: 0, linked: 0, blocked: [] as string[] };
+  const ids = users.map((user: any) => String(user?.authUserId || '').trim());
+  const blocked: string[] = [];
+  if (ids.some((id) => !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id))) {
+    blocked.push('برای یک یا چند کارمند، authUserId معتبر Supabase ثبت نشده است؛ رمزهای قدیمی CRM قابل انتقال نیستند.');
+    return { count: users.length, linked: 0, blocked };
+  }
+  if (new Set(ids.map((id) => id.toLowerCase())).size !== ids.length) {
+    blocked.push('شناسه Supabase تکراری بین کارکنان CRM وجود دارد.');
+    return { count: users.length, linked: 0, blocked };
+  }
+  const found = await client.query('select id::text as id from auth.users where id = any($1::uuid[])', [ids]);
+  const foundIds = new Set(found.rows.map((row: any) => String(row.id).toLowerCase()));
+  const linked = ids.filter((id) => foundIds.has(id.toLowerCase())).length;
+  if (linked !== ids.length) blocked.push('یک یا چند authUserId در auth.users پیدا نشد؛ ابتدا هویت کارکنان را با Supabase Auth تطبیق دهید.');
+  return { count: users.length, linked, blocked };
+}
+
+function expectedBusinessRows(snapshot: Snapshot) {
+  return {
+    contacts: (snapshot.contacts || []).length,
+    deals: (snapshot.deals || []).length,
+    inquiries: (snapshot.inquiries || []).length,
+    proformas: (snapshot.proformas || []).length,
+    final_invoices: (snapshot.finalInvoices || []).length,
+    orders: (snapshot.orders || []).length,
+    price_lists: (snapshot.priceLists || []).length,
+    price_list_items: (snapshot.priceListItems || []).length,
+  };
+}
+
+function sumAmounts(rows: any[], field: string): number {
+  return (rows || []).reduce((sum, row) => sum + (Number(row?.[field]) || 0), 0);
+}
+
+async function verifyImportedBusinessData(client: any, snapshot: Snapshot) {
+  const checks: Array<{ table: string; expected: number }> = [
+    { table: 'contacts', expected: (snapshot.contacts || []).length },
+    { table: 'deals', expected: (snapshot.deals || []).length },
+    { table: 'inquiries', expected: (snapshot.inquiries || []).length },
+    { table: 'proformas', expected: (snapshot.proformas || []).length },
+    { table: 'final_invoices', expected: (snapshot.finalInvoices || []).length },
+    { table: 'orders', expected: (snapshot.orders || []).length },
+    { table: 'price_lists', expected: (snapshot.priceLists || []).length },
+    { table: 'price_list_items', expected: (snapshot.priceListItems || []).length },
+  ];
+  for (const check of checks) {
+    const actual = Number((await client.query('select count(*)::int as n from crm."' + check.table + '"')).rows[0]?.n || 0);
+    if (actual !== check.expected) {
+      throw new Error('تعداد رکوردهای crm.' + check.table + ' پس از مهاجرت برابر منبع نیست؛ transaction لغو شد.');
+    }
+  }
+  const financialChecks = [
+    { table: 'proformas', field: 'payable_amount', source: snapshot.proformas || [], sourceField: 'payableAmount' },
+    { table: 'orders', field: 'payable_amount', source: snapshot.orders || [], sourceField: 'payableAmount' },
+    { table: 'final_invoices', field: 'payable_amount', source: snapshot.finalInvoices || [], sourceField: 'payableAmount' },
+  ];
+  for (const check of financialChecks) {
+    const actual = Number((await client.query('select coalesce(sum("' + check.field + '"),0)::text as total from crm."' + check.table + '"')).rows[0]?.total || 0);
+    const expected = sumAmounts(check.source, check.sourceField);
+    if (Math.abs(actual - expected) > 0.0001) {
+      throw new Error('جمع مالی crm.' + check.table + ' با منبع تطبیق ندارد؛ transaction لغو شد.');
+    }
+  }
+}
+
+function lookupColumns(table: RelationalTableMeta, row: Record<string, unknown>): string[] {
+  if (row.parent_id !== undefined && row.id !== undefined) return ['parent_id', 'id'];
+  if (row.id !== undefined) return ['id'];
+  if (row.parent_id !== undefined && row.map_key !== undefined) return ['parent_id', 'map_key'];
+  if (row.parent_id !== undefined && row.field_key !== undefined) return ['parent_id', 'field_key'];
+  if (row.parent_id !== undefined && row.header_name !== undefined) return ['parent_id', 'header_name'];
+  if (row.parent_id !== undefined && row.position !== undefined) return ['parent_id', 'position'];
+  return table.primaryKey;
+}
+
+async function insertPlannedRows(client: any, planned: PlannedRow[], tables: Map<string, RelationalTableMeta>) {
+  const databaseKeys = new Map<string, unknown>();
+  for (const plannedRow of planned) {
+    const table = tables.get(plannedRow.table);
+    if (!table) throw new Error('جدول مقصد ' + plannedRow.table + ' وجود ندارد.');
+    const row: Record<string, unknown> = { ...plannedRow.row };
+    if (plannedRow.parentTable) {
+      const parentKey = databaseKeys.get(plannedRow.parentTable + '|' + plannedRow.parentSourceKey);
+      if (parentKey === undefined || parentKey === null) {
+        throw new Error('کلید والد برای crm.' + plannedRow.table + ' پیدا نشد؛ transaction لغو شد.');
+      }
+      row.parent_id = parentKey;
+    }
+    const columns = Object.keys(row).filter((column) => table.columns.has(column) && row[column] !== undefined);
+    if (!columns.length) throw new Error('هیچ ستونی برای درج در crm.' + plannedRow.table + ' ساخته نشد.');
+    const primaryKey = table.primaryKey[0];
+    if (!primaryKey) throw new Error('کلید اصلی crm.' + plannedRow.table + ' مشخص نیست.');
+    const quotedColumns = columns.map((column) => '"' + column.replaceAll('"', '""') + '"').join(',');
+    const placeholders = columns.map((_, index) => '$' + (index + 1)).join(',');
+    const values = columns.map((column) => row[column]);
+    const result = await client.query(
+      'insert into crm."' + plannedRow.table.replaceAll('"', '""') + '" (' + quotedColumns + ') values (' + placeholders + ') on conflict do nothing returning "' + primaryKey + '"',
+      values,
+    );
+    let databaseKey = result.rows[0]?.[primaryKey];
+    if (databaseKey === undefined) {
+      if (primaryKey !== 'row_id' && row[primaryKey] !== undefined) {
+        databaseKey = row[primaryKey];
+      } else {
+        const whereColumns = lookupColumns(table, row).filter((column) => row[column] !== undefined);
+        if (!whereColumns.length) throw new Error('رکورد تکراری crm.' + plannedRow.table + ' قابل بازیابی نیست.');
+        const where = whereColumns.map((column, index) => '"' + column + '"=$' + (index + 1)).join(' and ');
+        const found = await client.query(
+          'select "' + primaryKey + '" from crm."' + plannedRow.table.replaceAll('"', '""') + '" where ' + where + ' limit 1',
+          whereColumns.map((column) => row[column]),
+        );
+        databaseKey = found.rows[0]?.[primaryKey];
+      }
+    }
+    if (databaseKey === undefined || databaseKey === null) {
+      throw new Error('کلید اصلی رکورد crm.' + plannedRow.table + ' پس از درج بازیابی نشد.');
+    }
+    databaseKeys.set(plannedRow.table + '|' + plannedRow.sourceKey, databaseKey);
+  }
+}
+
+async function verifyApproval(planSha: string) {
+  if (process.env.CRM_DATA_IMPORT_APPROVED !== 'yes') {
+    throw new Error('اجرای Import نیازمند تأیید صریح مالک است: CRM_DATA_IMPORT_APPROVED=yes');
+  }
+  const reviewed = String(process.env.CRM_REVIEWED_IMPORT_PLAN_SHA256 || '').trim().toLowerCase();
+  if (!/^[a-f0-9]{64}$/.test(reviewed) || reviewed !== planSha) {
+    throw new Error('CRM_REVIEWED_IMPORT_PLAN_SHA256 با برنامه فعلی تطبیق ندارد؛ ابتدا crm:db:import:plan را اجرا و خروجی را بازبینی کنید.');
+  }
+  const backupPath = String(process.env.VERIFIED_BACKUP_PATH || '').trim();
+  const expected = String(process.env.VERIFIED_BACKUP_SHA256 || '').trim().toLowerCase();
+  if (!path.isAbsolute(backupPath) || !/^[a-f0-9]{64}$/.test(expected)) {
+    throw new Error('برای Import باید مسیر مطلق نسخه پشتیبان دیتابیس و SHA-256 آن مشخص شود.');
+  }
+  const stat = await fs.stat(backupPath);
+  if (!stat.isFile() || stat.size === 0) throw new Error('نسخه پشتیبان خالی یا نامعتبر است.');
+  if (sha256(await fs.readFile(backupPath)) !== expected) throw new Error('SHA-256 نسخه پشتیبان معتبر نیست.');
+}
+
+async function createPlan(root: string) {
+  const sourcePath = path.resolve(process.env.CRM_JSON_SOURCE || path.join(root, 'crm', 'data', 'crm-db.json'));
+  const mappingPath = path.join(root, 'crm', 'docs', 'POSTGRESQL_FIELD_MAPPING.md');
+  if (!await fs.stat(sourcePath).then(() => true).catch(() => false)) {
+    throw new Error('فایل JSON مبنا پیدا نشد؛ مسیر واقعی را با CRM_JSON_SOURCE مشخص کنید.');
+  }
+  const sourceBytes = await fs.readFile(sourcePath);
+  const snapshot = JSON.parse(sourceBytes.toString('utf8')) as Snapshot;
+  const mappingBytes = await fs.readFile(mappingPath);
+  const mappingText = mappingBytes.toString('utf8');
+  const rules = parseRelationalMapping(mappingText);
+  const validation = validateCrmSnapshot(snapshot, rules);
+  if (validation.errors.length) {
+    throw new Error('اعتبارسنجی فایل CRM ناموفق است: ' + validation.errors.join(' | '));
+  }
+  const client = database();
+  const inspected = await inspectTarget(client, [...new Set(rules.map((rule) => rule.table))]);
+  const tables = await loadTableMetadata(client);
+  const mappedTables = [...new Set(rules.map((rule) => rule.table))];
+  const missingColumns: string[] = [];
+  for (const rule of rules) {
+    const table = tables.get(rule.table);
+    if (!table) continue;
+    if (rule.column && !table.columns.has(rule.column)) missingColumns.push(rule.table + '.' + rule.column);
+  }
+  if (missingColumns.length) inspected.blocked.push('ستون‌های نگاشت‌شده در مقصد وجود ندارند: ' + [...new Set(missingColumns)].join(', '));
+  const relational = buildRelationalRows(snapshot, rules, tables);
+  const staff = await validateStaffIdentities(client, snapshot);
+  inspected.blocked.push(...staff.blocked);
+  const plan: ImportPlan = {
+    target: inspected.target,
+    source: { file: path.basename(sourcePath), bytes: sourceBytes.length, sha256: sha256(sourceBytes) },
+    mapping: { fileSha256: sha256(mappingBytes), rules: rules.length, mappedTables: mappedTables.length },
+    rowCounts: relational.counts,
+    expectedBusinessRows: expectedBusinessRows(snapshot),
+    staff: { count: staff.count, linkedToSupabaseAuth: staff.linked },
+    blocked: [...new Set(inspected.blocked)],
+    warnings: validation.warnings,
+    writesPerformed: false,
+  };
+  return {
+    plan,
+    planSha256: sha256(JSON.stringify(plan)),
+    sourcePath,
+    snapshot,
+    rules,
+    tables,
+    relational,
+  };
+}
+
+async function main() {
+  const root = await loadEnvironment();
+  const command = process.argv[2] || 'plan';
+  if (!['plan', 'apply'].includes(command)) throw new Error('Usage: npm run crm:db:import:plan | npm run crm:db:import');
+  if (process.env.DATA_BACKEND !== 'postgres' || process.env.DATABASE_SCHEMA !== 'adopted') {
+    throw new Error('CRM Import فقط به همان دیتابیس PostgreSQL سایت مجاز است: DATA_BACKEND=postgres و DATABASE_SCHEMA=adopted الزامی است.');
+  }
+  if (!process.env.DATABASE_ENV) throw new Error('DATABASE_ENV باید صریحاً تنظیم شود.');
+  if (process.env.DATABASE_ENV === 'production' && process.env.DATABASE_SSL !== 'require') {
+    throw new Error('اتصال دیتابیس Production باید DATABASE_SSL=require داشته باشد.');
+  }
+
+  try {
+    const prepared = await createPlan(root);
+    console.log(JSON.stringify({ ...prepared.plan, planSha256: prepared.planSha256 }, null, 2));
+    if (prepared.plan.blocked.length) {
+      process.exitCode = 1;
+      return;
+    }
+    if (command === 'plan') return;
+    await verifyApproval(prepared.planSha256);
+    await transaction(async (client) => {
+      const current = await createPlan(root);
+      if (current.planSha256 !== prepared.planSha256) {
+        throw new Error('وضعیت دیتابیس یا فایل منبع پس از بازبینی تغییر کرده است؛ Import متوقف شد.');
+      }
+      if (current.plan.blocked.length) throw new Error(current.plan.blocked.join(' | '));
+      await insertPlannedRows(client, current.relational.rows, current.tables);
+      await verifyImportedBusinessData(client, current.snapshot);
+    });
+    console.log(JSON.stringify({
+      imported: true,
+      sourceSha256: prepared.plan.source.sha256,
+      importedTableCount: prepared.plan.mapping.mappedTables,
+      verifiedBusinessRows: prepared.plan.expectedBusinessRows,
+      financialTotalsVerified: true,
+      productionRuntimeSwitched: false,
+      jsonSourceDeleted: false,
+    }, null, 2));
+  } finally {
+    await closeDatabase().catch(() => undefined);
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+  main().catch((error) => {
+    console.error(error instanceof Error ? error.message : error);
+    process.exitCode = 1;
+  });
+}
