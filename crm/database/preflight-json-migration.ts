@@ -14,14 +14,14 @@ const AUTH_OWNED_TABLES = new Set([
   'settings_lists_crm_users',
 ]);
 
-const REQUIRED_ARRAYS = [
+export const REQUIRED_ARRAYS = [
   'priceLists', 'priceListItems', 'contacts', 'customerAddresses', 'customerRelatedPersons',
   'customerMergeLogs', 'pipelines', 'deals', 'inquiries', 'proformas', 'proformaVersions',
   'finalInvoices', 'customerEvents', 'orders', 'payments', 'cheques', 'creditReservations',
   'supplyRequests', 'shipments', 'returns', 'activities', 'notifications', 'supportTickets',
   'smsMessages', 'smsReceived', 'smsTemplates', 'smsLines', 'smsAutomationRules', 'dailyTasks',
   'cards', 'cardPipelines', 'automationRules', 'automationRuns', 'salesGoals', 'commissionRules',
-  'commissionRecords', 'factories', 'forzaRecords', 'departments', 'roles', 'users',
+  'commissionRecords', 'factories', 'forzaRecords', 'departments', 'roles', 'users', 'apiAuditLogs', 'accountingLogs', 'processedWebhookEventIds', 'customerSpecialPrices',
   'userSessions', 'approvalRequests', 'auditLogs', 'failedJobs', 'importLogs', 'exportLogs',
   'customFieldDefinitions', 'attachments', 'pinnedRecords', 'dossierNotes',
 ];
