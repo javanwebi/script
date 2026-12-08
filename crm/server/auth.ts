@@ -140,8 +140,6 @@ function mapStaffRow(row: DbRow): StaffUserRecord & { authUserId: string } {
     permissionOverrides: mapPermissionObject(row.permission_overrides),
     dataScope: (row.data_scope || 'own') as DataScopeType,
     commercialLimits: mapCommercialLimits(row),
-    // Credentials are owned by Supabase Auth and are deliberately never loaded from PostgreSQL.
-    passwordHash: '',
     isActive: Boolean(row.is_active),
     isPrimaryAdmin: Boolean(row.is_primary_admin),
     lastLoginAt: row.last_login_at ? String(row.last_login_at) : undefined,
