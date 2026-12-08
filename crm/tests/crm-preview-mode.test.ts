@@ -19,6 +19,9 @@ test('CRM preview is read-only and never falls through to CRM schema migration',
   assert.match(auth, /PREVIEW_ADMIN_ONLY/);
   assert.match(auth, /public\.user_profiles/);
   assert.match(auth, /if \(process\.env\.CRM_PREVIEW_MODE === '1'\)/);
+  assert.match(auth, /authBase = process\.env\.CRM_PREVIEW_MODE === '1' \? '\/api\/crm-preview\/auth' : '\/api\/auth'/);
+  const api = read('crm/src/services/crmApi.ts');
+  assert.match(api, /AUTH_BASE = import\.meta\.env\.VITE_CRM_PREVIEW_MODE === 'true' \? '\/api\/crm-preview\/auth' : '\/api\/auth'/);
   assert.match(auth, /preview_read_only|preview/);
 });
 
