@@ -1,6 +1,6 @@
 # مستند تحویل فنی، معماری و ممیزی عملیاتی CRM صنعت‌پیش / قطعه سرام (نسخه ۳.۰)
 
-> **وضعیت این سند:** این فایل توصیف نسخه مستقل و قدیمی CRM است و نباید به‌عنوان وضعیت عملیاتی CRM داخل مخزن `script` تلقی شود. در شاخه فعلی، `crm/server/db.ts` هنوز از JSON استفاده می‌کند و `crm/server/auth.ts` هنوز ورود و نشست مستقل دارد. معماری مقصد، یک دیتابیس Supabase مشترک با سایت و هویت واحد Supabase Auth است. تا پایان مهاجرت و عبور تست‌ها، هیچ‌یک از قابلیت‌های جدول‌های زیر را نباید «متصل به PostgreSQL» یا آماده Production اعلام کرد. مرجع وضعیت مهاجرت: `crm/database/README.md` و `crm/docs/SUPABASE_AUTH_UNIFICATION.md`.
+> **وضعیت این سند:** این فایل توصیف نسخه مستقل و قدیمی CRM است و نباید به‌عنوان وضعیت عملیاتی CRM داخل مخزن `script` تلقی شود. در شاخه فعلی، احراز هویت CRM در `crm/server/auth.ts` به Supabase Auth و جداول PostgreSQL در schema خصوصی `crm` متصل شده و فرانت‌اند از کوکی‌های HttpOnly مشترک استفاده می‌کند؛ اما `crm/server/db.ts` هنوز داده‌های عملیاتی را از JSON می‌خواند و می‌نویسد. معماری مقصد، یک دیتابیس Supabase مشترک با سایت و هویت واحد Supabase Auth است. تا پایان مهاجرت و عبور تست‌ها، هیچ‌یک از قابلیت‌های جدول‌های زیر را نباید «متصل به PostgreSQL» یا آماده Production اعلام کرد. مرجع وضعیت مهاجرت: `crm/database/README.md` و `crm/docs/SUPABASE_AUTH_UNIFICATION.md`.
 
 **تاریخ بروزرسانی:** ۱۴۰۵/۰۹/۱۶ (2026-12-07)  
 **پشته فنی:** React 19 + TypeScript + Vite 6 + Tailwind CSS v4 + Express 4 + ذخیره‌سازی اتمی JSON (`data/crm-db.json` با اسکیمای سازگار با PostgreSQL/Supabase)  
