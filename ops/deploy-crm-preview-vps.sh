@@ -154,15 +154,110 @@ for attempt in $(seq 1 30); do
 done
 
 echo "===== PREPARE THE DOMAIN HTTPS NGINX ROUTES ====="
-if [[ -f /etc/nginx/sites-enabled/sanatpish-domain-20261103.conf ]]; then
-  CONF_DOMAIN="$(readlink -f /etc/nginx/sites-enabled/sanatpish-domain-20261103.conf)"
-elif [[ -f /etc/nginx/conf.d/sanatpish-domain-http.conf ]]; then
-  CONF_DOMAIN="$(readlink -f /etc/nginx/conf.d/sanatpish-domain-http.conf)"
-else
-  echo "SANATPISH_DOMAIN_NGINX_VHOST_NOT_FOUND" >&2
-  exit 1
-fi
+# Discover the actual HTTPS vhost from Nginx's fully expanded configuration.
+# Do not assume a historical filename: the live domain may be defined in any
+# included sites-enabled/conf.d file or in a separately named TLS vhost.
+CONF_DOMAIN="$(python3 - <<'PYNGINXDISCOVER'
+from pathlib import Path
+import re, subprocess, sys
+
+result = subprocess.run(
+    ["nginx", "-T"],
+    stdout=subprocess.PIPE,
+    stderr=subprocess.STDOUT,
+    text=True,
+)
+if result.returncode != 0:
+    print("NGINX_CONFIG_DUMP_FAILED", file=sys.stderr)
+    print(result.stdout[-5000:], file=sys.stderr)
+    raise SystemExit(result.returncode)
+
+def code_line(line):
+    out = []
+    quote = None
+    escaped = False
+    for ch in line:
+        if escaped:
+            escaped = False
+            out.append(" ")
+            continue
+        if quote:
+            if ch == "\\\\": escaped = True
+            elif ch == quote: quote = None
+            out.append(" ")
+            continue
+        if ch in ('"', "'"):
+            quote = ch
+            out.append(" ")
+        elif ch == "#":
+            break
+        else:
+            out.append(ch)
+    return "".join(out)
+
+blocks = []
+current_file = None
+inside = False
+depth = 0
+buf = []
+start_line = 0
+file_line = 0
+
+for line in result.stdout.splitlines(keepends=True):
+    marker = re.match(r"^# configuration file (.+):\\s*$", line.rstrip("\\n"))
+    if marker:
+        current_file = marker.group(1)
+        inside = False
+        depth = 0
+        buf = []
+        file_line = 0
+        continue
+    if not current_file:
+        continue
+    file_line += 1
+    clean = code_line(line)
+    if not inside and re.match(r"^\\s*server\\s*\\{", clean):
+        inside = True
+        depth = 0
+        start_line = file_line
+        buf = []
+    if inside:
+        buf.append((file_line, line, clean))
+        depth += clean.count("{") - clean.count("}")
+        if depth == 0:
+            blocks.append((current_file, start_line, file_line, buf))
+            inside = False
+            buf = []
+
+domain_blocks = []
+https_blocks = []
+for filename, start, end, block in blocks:
+    clean_block = "\\n".join(item[2] for item in block)
+    names = []
+    for value in re.findall(r"(?m)^\\s*server_name\\s+([^;]+);", clean_block):
+        names.extend(value.split())
+    if "sanatpish.com" not in names and "www.sanatpish.com" not in names:
+        continue
+    listens = re.findall(r"(?m)^\\s*listen\\s+([^;]+);", clean_block)
+    item = (filename, start, end, listens)
+    domain_blocks.append(item)
+    if any(re.search(r"(?<!\\d)443(?!\\d)", value) for value in listens):
+        https_blocks.append(item)
+
+if len(https_blocks) != 1:
+    print("EXPECTED_EXACTLY_ONE_SANATPISH_HTTPS_SERVER_BLOCK found=" + str(len(https_blocks)), file=sys.stderr)
+    print("SANATPISH_DOMAIN_BLOCKS=" + repr(domain_blocks), file=sys.stderr)
+    raise SystemExit(1)
+
+path = Path(https_blocks[0][0]).resolve(strict=True)
+if not path.is_file():
+    print("SANATPISH_NGINX_VHOST_SOURCE_NOT_A_FILE=" + str(path), file=sys.stderr)
+    raise SystemExit(1)
+print(path)
+PYNGINXDISCOVER
+)"
 test -f "$CONF_DOMAIN"
+echo "CRM_PREVIEW_NGINX_VHOST_FILE=$CONF_DOMAIN"
 cp -p "$CONF_DOMAIN" "$CONF_BACKUP"
 install -d -m 755 /etc/nginx/snippets
 if [[ -f "$NGINX_SNIPPET" ]]; then
