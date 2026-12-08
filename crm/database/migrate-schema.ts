@@ -90,11 +90,11 @@ async function main() {
       const locked = await buildPlan(client, migrationSql, migrationName);
       if (locked.planSha256 !== initial.planSha256) throw new Error('برنامه Migration پس از قفل دیتابیس تغییر کرده است؛ دوباره plan بگیرید.');
       await verifyApproval(locked.planSha256);
-      const sqlLines = migrationSql.split(/\\r?\\n/);
+      const sqlLines = migrationSql.split(/\r?\n/);
       const executionSql = sqlLines.filter((line, index) => {
         const statement = line.trim().toUpperCase();
         return !(statement === 'BEGIN;' && index < 12) && !(statement === 'COMMIT;' && index > sqlLines.length - 4);
-      }).join('\\n');
+      }).join('\n');
       await client.query(executionSql);
       const actual = Number((await client.query("select count(*)::int as n from information_schema.tables where table_schema='crm' and table_type='BASE TABLE'")).rows[0]?.n || 0);
       if (actual !== locked.expectedTables.length) {
