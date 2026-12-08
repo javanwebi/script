@@ -6,9 +6,10 @@ CRM must use the **same existing Supabase PostgreSQL database** already used by 
 
 ## Current implementation status
 
-- The imported CRM server still reads and writes `crm/data/crm-db.json` through `JsonCrmRepository`.
-- CRM authentication still uses its legacy JSON user/session records and local `scrypt` password hashes.
-- The SQL file in `migrations/` is a proposed relational schema only. It is not proof that the CRM runtime uses PostgreSQL.
+- CRM business records still read and write `crm/data/crm-db.json` through `JsonCrmRepository`; operational modules have not yet been migrated.
+- The CRM auth runtime has been changed in the development branch to use the website's Supabase Auth cookies and PostgreSQL-backed staff, role, department, session-metadata, approval and audit queries. This code requires the `crm` schema migration before it can run.
+- Staff passwords, access tokens and refresh tokens are no longer part of the CRM target schema or browser API contract.
+- The SQL file in `migrations/` remains a proposed relational schema only. It is not proof that the CRM business-data runtime uses PostgreSQL.
 - No migration, data import, credential change, deployment, or production database operation has been performed.
 
 ## Target architecture
@@ -44,11 +45,11 @@ Never put `DATABASE_URL`, the service-role key, or any secret in Vite/browser va
 1. Review the existing website database schema, current migration history, role grants, and backup/restore procedure.
 2. Review the CRM relational migration against the existing database. It must be additive, private, and must not alter or recreate website tables.
 3. Apply the `crm` schema only after explicit approval and a verified backup. The migration must refuse to run if the expected Supabase website schema is absent or if a `crm` schema already exists.
-4. Implement a transactional PostgreSQL repository for CRM staff, roles, departments, and sessions/audit metadata.
-5. Link staff identities to `auth.users`; do not copy legacy `scrypt` password hashes into the new schema.
-6. Implement and test the Supabase Auth cookie flow, RBAC, data-scope checks, account disablement, and session revocation.
-7. Import and reconcile CRM operational data with row counts, foreign-key checks, and financial totals.
-8. Switch every CRM read/write path to PostgreSQL. Remove the JSON repository only after all compatibility tests pass.
+4. Rehearse and apply the reviewed schema only after explicit approval and a verified backup.
+5. Validate the new Supabase Auth login, shared HttpOnly cookie refresh, staff provisioning, PostgreSQL RBAC, data-scope checks, account disablement and CRM session deny-list against the migrated schema.
+6. Migrate legacy staff, roles and departments; reconcile identity links with `auth.users` and reject orphaned or duplicate accounts.
+7. Build transactional PostgreSQL repositories for CRM operational data, then import customers, inquiries, proformas, orders, finance, pricing, logistics and related records.
+8. Switch every CRM business-data read/write path to PostgreSQL. Remove the JSON repository only after row counts, foreign keys, financial totals and API compatibility tests pass.
 9. Deploy only after CI, migration rehearsal, rollback rehearsal, and owner approval.
 
 ## Explicitly prohibited at this stage
