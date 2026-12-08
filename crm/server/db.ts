@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
 import { generateApiKey, hashSecret, resolveSafeChildPath } from './security.ts';
+import { PostgresCrmRepository } from './postgresRepository.ts';
 import {
   ApprovalRequestRecord,
   AttachmentRecord,
@@ -1585,6 +1586,12 @@ class JsonCrmRepository {
     return parsed;
   }
 
+  public async initialize(): Promise<void> {}
+
+  public async refresh(): Promise<void> {}
+
+  public async flush(): Promise<void> {}
+
   public read(): CrmDatabase {
     if (this.cache) return this.cache;
     this.ensureDir();
@@ -1654,7 +1661,9 @@ class JsonCrmRepository {
   }
 }
 
-export const crmRepo = new JsonCrmRepository();
+export const crmRepo = process.env.DATA_BACKEND === 'postgres'
+  ? new PostgresCrmRepository()
+  : new JsonCrmRepository();
 
 export function convertCurrencyAmount(
   amount: number,
