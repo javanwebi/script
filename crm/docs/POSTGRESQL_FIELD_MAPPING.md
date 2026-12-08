@@ -2,7 +2,7 @@
 
 Source commit: `628ddbd2450286f9ce828de07bbce194cce3a310`. This draft maps all 65 root properties to 134 normalized tables in a private `crm` schema inside the **existing website Supabase PostgreSQL database**. It must not create or target a separate CRM database or Supabase project. No JSON or JSONB storage columns. Legacy IDs remain TEXT so existing records can be preserved; new IDs should be UUIDs encoded as text until migration is verified. Dates in the source mix ISO, Jalali and display strings; legacy string dates remain TEXT pending a field-by-field migration policy. Integration secrets are represented by external references, not plaintext. No sample/customer data is seeded.
 
-**Not a production migration or business-data runtime cutover.** The CRM auth and staff/RBAC endpoints in the development branch now query PostgreSQL tables in the proposed `crm` schema, but `crm/server/db.ts` and the operational modules still use `JsonCrmRepository` for business records. This schema has not been applied. Other undeclared runtime properties, duplicated IDs, required values, foreign keys, amount precision, timestamps, custom fields and polymorphic ownership must be audited against actual exported data. The remaining operational structures need asynchronous transactional PostgreSQL repositories, a migration importer, API compatibility tests, and permission enforcement. Apply only after a verified backup and explicit approval. Do not run this draft yet.
+**Production activation is still gated.** The runtime branch now includes a request-scoped PostgreSQL adapter for the existing CRM HTTP handlers. When `CRM_RUNTIME_BACKEND=postgres` is explicitly enabled, `/api/*` requests read a relational PostgreSQL snapshot and commit detected changes through `PostgresCrmRepository` before the response is sent; stale writes are rejected rather than silently overwriting newer records. The background Sanatpish synchronizer uses the same transaction boundary. The JSON repository remains only for local development and the isolated read-only preview; production startup refuses to run without the PostgreSQL runtime. This code path does not automatically apply migrations, import customer data, or deploy the service. Before production activation, the complete import plan, verified backup, full-schema CRUD/round-trip tests, route and RBAC tests, reconciliation, and load/performance checks must pass, followed by explicit owner approval.
 
 ## Source field mapping
 
@@ -1355,10 +1355,12 @@ Source commit: `628ddbd2450286f9ce828de07bbce194cce3a310`. This draft maps all 6
 
 ## Next
 
-- Review the migration against the existing Supabase database and its current grants; do not provision another database.
-- Validate SQL against a disposable Supabase-compatible PostgreSQL fixture in CI, including CRM-only foreign keys, the prohibition on references to website-owned schemas, and private-schema access controls.
-- Validate the implemented auth/staff SQL paths against the reviewed `crm` schema and a disposable Supabase-compatible PostgreSQL fixture.
-- Implement transactional PostgreSQL repositories for customers, inquiries, proformas, orders, finance, pricing, logistics and every other operational CRM collection; no browser database access and no JSON fallback in production.
-- Import and reconcile legacy CRM operational records only after backup; never copy legacy scrypt password hashes or CRM-generated bearer tokens into the new schema.
-- Validate all source fields and reconcile row counts, foreign keys, and financial totals; perform a one-time controlled import only after backup and review.
+- Review the migration and installed schema against the existing Supabase database and its current grants; do not provision another database.
+- Keep the disposable PostgreSQL schema/auth/runtime CI checks green, including CRM-only foreign keys and private-schema access controls.
+- Run the JSON import planner against the exact protected source and review every blocked item, row count, identity match, and financial total; apply only with the verified backup and the exact reviewed plan hash.
+- Complete full-schema CRUD and round-trip tests for all mapped roots, including nested items, approvals, webhook idempotency, append-only audit records, and rollback.
+- Exercise every existing CRM HTTP route through the request-scoped adapter, including authorization/data-scope behavior and conflict responses; verify no route reads or writes the JSON repository in production.
+- Verify that customer, price, inquiry, proforma, order, finance, logistics, and website integration flows use the intended live site data and do not create duplicate or divergent records.
+- Run load/performance tests for snapshot loading and transactional writes; optimize query batching/cache invalidation before production if latency is unacceptable.
+- Keep the legacy JSON source and its backups until row counts, relationships, and financial totals are reconciled and the owner explicitly approves the production cutover.
 - Keep CRM RBAC in the private `crm` schema while using Supabase Auth as the single credential and session authority.
