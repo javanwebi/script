@@ -2813,6 +2813,35 @@ CREATE INDEX "website_customer_links_contact_id_idx" ON crm."website_customer_li
 
 CREATE INDEX "integration_outbox_status_idx" ON crm."integration_outbox" ("status");
 
+CREATE OR REPLACE FUNCTION crm.touch_schema_revision()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $crm_revision$
+BEGIN
+  UPDATE crm.schema_metadata
+  SET updated_at = clock_timestamp()::text
+  WHERE id = 1;
+  RETURN NULL;
+END;
+$crm_revision$;
+
+DO $crm_revision_triggers$
+DECLARE
+  target_table record;
+BEGIN
+  FOR target_table IN
+    SELECT tablename
+    FROM pg_tables
+    WHERE schemaname = 'crm' AND tablename <> 'schema_metadata'
+  LOOP
+    EXECUTE format(
+      'CREATE TRIGGER crm_revision_touch AFTER INSERT OR UPDATE OR DELETE ON crm.%I FOR EACH STATEMENT EXECUTE FUNCTION crm.touch_schema_revision()',
+      target_table.tablename
+    );
+  END LOOP;
+END;
+$crm_revision_triggers$;
+
 REVOKE ALL ON ALL TABLES IN SCHEMA crm FROM PUBLIC;
 
 REVOKE ALL ON ALL SEQUENCES IN SCHEMA crm FROM PUBLIC;
