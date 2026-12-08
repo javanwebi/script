@@ -8,7 +8,17 @@ import {sanitizeStaffPermissions} from './staffPermissions';
 const error=(status:number,message:string)=>Object.assign(new Error(message),{status});
 function client(){const url=process.env.SUPABASE_URL,key=process.env.SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_ANON_KEY;if(!url || !key)throw error(503,'اتصال Supabase Auth هنوز کامل نشده است.');return createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});}
 const cookie=(req:IncomingMessage,name:string)=>(req.headers.cookie || '').split(';').map(value=>value.trim()).find(value=>value.startsWith(name+'='))?.slice(name.length+1);
-function cookies(req:IncomingMessage,res:ServerResponse,session:Session|null){const secure=process.env.NODE_ENV==='production'?'; Secure':'';const values=[`sp_access=${session?.access_token || ''}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${session?.expires_in || 0}${secure}`,`sp_refresh=${session?.refresh_token || ''}; Path=/api/portal; HttpOnly; SameSite=Lax; Max-Age=${session?2592000:0}${secure}`];res.setHeader('Set-Cookie',values);req.headers.cookie=[...(req.headers.cookie || '').split(';').filter(value=>!/^\s*sp_(access|refresh)=/.test(value)),`sp_access=${session?.access_token || ''}`,`sp_refresh=${session?.refresh_token || ''}`].join(';');}
+function cookies(req:IncomingMessage,res:ServerResponse,session:Session|null){
+ const secure=process.env.NODE_ENV==='production'?'; Secure':'';
+ const values=[
+  `sp_access=${session?.access_token || ''}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${session?.expires_in || 0}${secure}`,
+  `sp_refresh=${session?.refresh_token || ''}; Path=/api; HttpOnly; SameSite=Lax; Max-Age=${session?2592000:0}${secure}`,
+  // Expire the legacy portal-only cookie so browsers do not send two same-name refresh cookies.
+  `sp_refresh=; Path=/api/portal; HttpOnly; SameSite=Lax; Max-Age=0${secure}`,
+ ];
+ res.setHeader('Set-Cookie',values);
+ req.headers.cookie=[...(req.headers.cookie || '').split(';').filter(value=>!/^\\s*sp_(access|refresh)=/.test(value)),`sp_access=${session?.access_token || ''}`,`sp_refresh=${session?.refresh_token || ''}`].join(';');
+}
 async function warehouseAccountsTableReady():Promise<boolean>{
  const result=await database().query("select to_regclass('app_private.warehouse_operator_accounts') is not null as ready");
  return result.rows[0]?.ready===true;
