@@ -406,7 +406,12 @@ export function buildRelationalRows(
           throw new Error('مسیر فیلد ' + rule.source + ' با مسیر جدول crm.' + spec.name + ' هم‌خوان نیست.');
         }
         const suffix = rule.tokens.slice(spec.prefix.length);
-        const value = suffix.length ? getNestedValue(context.value, suffix) : context.value;
+        let value = suffix.length ? getNestedValue(context.value, suffix) : context.value;
+        if (value === undefined && rule.annotation?.includes('hash, never raw token') && suffix.length) {
+          const storedHashPath = suffix.map((token) => ({ ...token }));
+          storedHashPath[storedHashPath.length - 1].key += 'Hash';
+          value = getNestedValue(context.value, storedHashPath);
+        }
         if (value !== undefined) row[rule.column] = applyMappedValue(rule, value, env);
       }
 
