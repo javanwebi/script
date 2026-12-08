@@ -17,7 +17,8 @@ CRM must use the **same existing Supabase PostgreSQL database** already used by 
 - One Supabase PostgreSQL database, shared with the website.
 - Website-owned identity remains in Supabase Auth (`auth.users`) and `public.user_profiles`.
 - CRM operational data and staff RBAC live in the private `crm` schema.
-- Each CRM staff record maps to exactly one Supabase Auth identity through `crm.staff_users.auth_user_id`.
+- **No cross-schema foreign keys:** tables in `crm` must not declare foreign keys to `public` or `auth`. Website-owned identities and canonical site entities are linked through direct in-process backend/repository calls and validated in application code. Foreign keys are allowed only between CRM-owned tables.
+- Each CRM staff record stores a unique UUID in `crm.staff_users.auth_user_id`; the shared backend validates it against Supabase Auth. There is deliberately no database foreign key from CRM into `auth.users`.
 - Supabase Auth owns password verification, access tokens, refresh tokens, and session revocation. CRM must not store password hashes or raw access/refresh tokens.
 - The browser talks only to the CRM API. Database credentials and the Supabase service-role key remain server-side.
 - The CRM application runtime must use a restricted database role; schema migration privileges must not be available to the runtime.
