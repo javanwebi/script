@@ -1,6 +1,5 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import crypto from 'node:crypto';
-import { createClient, type Session, type User } from '@supabase/supabase-js';
 import {
   CommercialLimits,
   CrmActionKey,
@@ -12,7 +11,7 @@ import {
 } from './db.ts';
 import { checkApiRateLimit, checkLoginRateLimit, clearLoginFailures, recordLoginFailure } from './security.ts';
 import { database, transaction } from '../../server/db/connection.ts';
-import { refreshAuth, setSupabaseAuthCookies } from '../../server/db/supabaseAuth.ts';
+import { createSupabaseAuthUser, deleteSupabaseAuthUser, refreshAuth, setSupabaseAuthCookies, signInSupabaseWithPassword, signOutSupabaseSession, updateSupabaseAuthUserById, updateSupabasePassword, verifySupabaseAccessToken } from '../../server/db/supabaseAuth.ts';
 
 type DbRow = Record<string, any>;
 type AsyncHandler = (req: Request, res: Response, next: NextFunction) => Promise<unknown>;
@@ -46,23 +45,8 @@ class CrmAuthError extends Error {
   }
 }
 
-function authClient() {
-  const url = process.env.SUPABASE_URL;
-  const key = process.env.SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_ANON_KEY;
-  if (!url || !key) throw new CrmAuthError(503, 'اتصال Supabase Auth پیکربندی نشده است.');
-  return createClient(url, key, {
-    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-  });
-}
-
-function adminAuthClient() {
-  const url = process.env.SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key) throw new CrmAuthError(503, 'مدیریت حساب کارکنان به کلید مدیریتی Supabase در سمت سرور نیاز دارد.');
-  return createClient(url, key, {
-    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-  });
-}
+type Session = { access_token: string; refresh_token: string; expires_in: number; expires_at?: number };
+type User = { id: string };
 
 function cookieValue(req: Request, name: string): string {
   const prefix = name + '=';
@@ -511,7 +495,7 @@ export async function requireStaffAuth(req: Request, res: Response, next: NextFu
     await refreshAuth(req, res);
     const accessToken = cookieValue(req, 'sp_access');
     if (!accessToken) return res.status(401).json({ ok: false, code: 'AUTH_REQUIRED', requiresSetup: false, error: 'برای دسترسی به CRM وارد حساب کاربری شوید.' });
-    const verified = await authClient().auth.getUser(accessToken);
+    const verified = await verifySupabaseAccessToken(accessToken);
     if (verified.error || !verified.data.user) return res.status(401).json({ ok: false, code: 'SESSION_INVALID', error: 'نشست مشترک سایت معتبر نیست؛ دوباره وارد شوید.' });
     const claims = requireSessionId(accessToken);
     const context = await loadStaffContext(verified.data.user.id, claims.sessionId);
@@ -644,7 +628,7 @@ export function createAuthRouter(): Router {
     if (cleanPassword.length < 10 || cleanPassword.length > 128) throw new CrmAuthError(400, 'رمز حساب مدیر سایت باید حداقل ۱۰ نویسه باشد.');
     await ensureCrmSchemaReady();
     if (!(await isFirstRunSetupRequired())) throw new CrmAuthError(409, 'مدیر CRM قبلاً متصل شده است؛ از فرم ورود استفاده کنید.');
-    const signed = await authClient().auth.signInWithPassword({ email: cleanEmail, password: cleanPassword });
+    const signed = await signInSupabaseWithPassword(cleanEmail, cleanPassword);
     if (signed.error || !signed.data.user || !signed.data.session) throw new CrmAuthError(401, 'ورود به حساب مدیر موجود سایت ناموفق بود.');
     const profile = await database().query(
       "SELECT id,email,phone,full_name,role::text AS role,status::text AS status FROM public.user_profiles WHERE id=$1 LIMIT 1",
@@ -652,7 +636,7 @@ export function createAuthRouter(): Router {
     );
     const siteProfile = profile.rows[0];
     if (!siteProfile || siteProfile.role !== 'super_admin' || siteProfile.status !== 'active' || String(siteProfile.email || '').toLowerCase() !== cleanEmail) {
-      await authClient().auth.signOut({ scope: 'local' });
+      await signOutSupabaseSession(signed.data.session.access_token, signed.data.session.refresh_token);
       throw new CrmAuthError(403, 'این حساب، مدیر ارشد فعال سایت صنعت پیش نیست؛ حساب جدیدی در CRM ساخته نشد.');
     }
     const now = new Date().toISOString();
@@ -707,7 +691,7 @@ export function createAuthRouter(): Router {
       recordLoginFailure(rateKey);
       throw new CrmAuthError(401, 'نام کاربری یا رمز عبور معتبر نیست.');
     }
-    const signed = await authClient().auth.signInWithPassword({ email: String(staffRow.email), password });
+    const signed = await signInSupabaseWithPassword(String(staffRow.email), password);
     if (signed.error || !signed.data.user || !signed.data.session || signed.data.user.id !== staffRow.auth_user_id) {
       const failure = recordLoginFailure(rateKey);
       await writeAudit({ userId: String(staffRow.id), userName: identifier, action: 'login_failed', module: 'auth', status: 'failed', ipAddress: ip, reason: 'اعتبارنامه نامعتبر یا عدم تطابق شناسه Supabase' }).catch(() => undefined);
@@ -736,9 +720,7 @@ export function createAuthRouter(): Router {
     const refreshToken = cookieValue(req, 'sp_refresh');
     await database().query('UPDATE crm.user_sessions SET revoked_at=$3 WHERE auth_session_id=$1 AND user_id=$2 AND revoked_at IS NULL', [context.sessionId, context.user.id, new Date().toISOString()]);
     if (accessToken && refreshToken) {
-      const client = authClient();
-      await client.auth.setSession({ access_token: accessToken, refresh_token: refreshToken });
-      await client.auth.signOut({ scope: 'local' }).catch(() => undefined);
+      await signOutSupabaseSession(accessToken, refreshToken).catch(() => undefined);
     }
     setSupabaseAuthCookies(req, res, null);
     res.setHeader('Cache-Control', 'no-store');
@@ -750,10 +732,9 @@ export function createAuthRouter(): Router {
     const currentPassword = String(req.body?.currentPassword || '');
     const newPassword = String(req.body?.newPassword || '');
     if (newPassword.length < 12 || newPassword.length > 128) throw new CrmAuthError(400, 'رمز جدید باید حداقل ۱۲ نویسه باشد.');
-    const client = authClient();
-    const verified = await client.auth.signInWithPassword({ email: context.user.email, password: currentPassword });
+    const verified = await signInSupabaseWithPassword(context.user.email, currentPassword);
     if (verified.error || !verified.data.session || verified.data.user?.id !== context.user.authUserId) throw new CrmAuthError(400, 'رمز عبور فعلی معتبر نیست.');
-    const updated = await client.auth.updateUser({ password: newPassword });
+    const updated = await updateSupabasePassword(verified.data.session.access_token, verified.data.session.refresh_token, newPassword);
     if (updated.error) throw new CrmAuthError(400, 'تغییر رمز در Supabase Auth انجام نشد.');
     await database().query('UPDATE crm.user_sessions SET revoked_at=$2 WHERE user_id=$1 AND auth_session_id<>$3 AND revoked_at IS NULL', [context.user.id, new Date().toISOString(), context.sessionId]);
     setSupabaseAuthCookies(req, res, verified.data.session);
@@ -814,8 +795,7 @@ export function createAuthRouter(): Router {
     const roleResult = await database().query('SELECT * FROM crm.roles WHERE id=ANY($1::text[]) ORDER BY name', [roleIds]);
     if (roleResult.rowCount !== roleIds.length) throw new CrmAuthError(400, 'یکی از نقش‌های انتخاب‌شده وجود ندارد.');
     const firstRole = roleResult.rows[0];
-    const admin = adminAuthClient();
-    const created = await admin.auth.admin.createUser({
+    const created = await createSupabaseAuthUser({
       email,
       password,
       email_confirm: true,
@@ -849,7 +829,7 @@ export function createAuthRouter(): Router {
         );
       });
     } catch (error) {
-      await admin.auth.admin.deleteUser(created.data.user.id).catch(() => undefined);
+      await deleteSupabaseAuthUser(created.data.user.id).catch(() => undefined);
       throw error;
     }
     const user = await loadStaffRecordById(id);
@@ -862,17 +842,16 @@ export function createAuthRouter(): Router {
     if (!target) throw new CrmAuthError(404, 'کارمند یافت نشد.');
     const body = req.body || {};
     if (target.isPrimaryAdmin && body.isActive === false) throw new CrmAuthError(400, 'امکان غیرفعال کردن مدیر ارشد مجموعه وجود ندارد.');
-    const admin = adminAuthClient();
     if (body.email !== undefined) {
       const email = String(body.email || '').trim().toLowerCase();
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new CrmAuthError(400, 'ایمیل معتبر نیست.');
-      const updatedAuth = await admin.auth.admin.updateUserById(target.authUserId, { email, email_confirm: true });
+      const updatedAuth = await updateSupabaseAuthUserById(target.authUserId, { email, email_confirm: true });
       if (updatedAuth.error) throw new CrmAuthError(400, 'تغییر ایمیل در Supabase Auth انجام نشد.');
     }
     if (body.newPassword) {
       const newPassword = String(body.newPassword);
       if (newPassword.length < 12 || newPassword.length > 128) throw new CrmAuthError(400, 'رمز جدید باید حداقل ۱۲ نویسه باشد.');
-      const updatedAuth = await admin.auth.admin.updateUserById(target.authUserId, { password: newPassword });
+      const updatedAuth = await updateSupabaseAuthUserById(target.authUserId, { password: newPassword });
       if (updatedAuth.error) throw new CrmAuthError(400, 'تغییر رمز در Supabase Auth انجام نشد.');
     }
     const now = new Date().toISOString();
