@@ -1,5 +1,6 @@
 import express, { Request, Response, NextFunction } from 'express';
 import path from 'path';
+import { existsSync, readFileSync } from 'node:fs';
 import crypto from 'crypto';
 import { createServer as createViteServer } from 'vite';
 import dotenv from 'dotenv';
@@ -57,7 +58,16 @@ import { createFinanceSupplyRouter } from './server/routes/financeSupplyRoutes.t
 import { createCrmModulesRouter } from './server/routes/crmModulesRoutes.ts';
 import { createDossierRouter } from './server/routes/dossierRoutes.ts';
 
+// Load the monorepo's website environment first so CRM shares the same Supabase/PostgreSQL credentials.
+dotenv.config({ path: path.resolve(process.cwd(), '../.env') });
 dotenv.config();
+if (!process.env.DATABASE_CA_CERT) {
+  const caPath = [
+    path.resolve(process.cwd(), 'certs/supabase-root-2021-ca.crt'),
+    path.resolve(process.cwd(), '../certs/supabase-root-2021-ca.crt'),
+  ].find((candidate) => existsSync(candidate));
+  if (caPath) process.env.DATABASE_CA_CERT = readFileSync(caPath, 'utf8');
+}
 
 const app = express();
 const PORT = 3000;
