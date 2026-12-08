@@ -8,6 +8,7 @@ on:
       - 'crm/tests/crm-relational-snapshot.test.ts'
       - 'crm/tests/crm-postgres-runtime.integration.test.ts'
       - 'crm/tests/crm-postgres-contacts-routes.test.ts'
+      - 'crm/tests/crm-postgres-contacts-schema.integration.test.ts'
       - 'crm/server/routes/postgresContactsRoutes.ts'
       - 'crm/server/postgresRepository.ts'
       - '.github/workflows/crm-postgresql-schema.yml'
@@ -81,3 +82,8 @@ jobs:
         env:
           CRM_RUNTIME_TEST_DATABASE_URL: postgresql://postgres:ci_only_not_production@127.0.0.1:5432/sanatpish_crm_runtime_ci
         run: node --import tsx --test crm/tests/crm-postgres-runtime.integration.test.ts crm/tests/crm-relational-mapper.test.ts crm/tests/crm-relational-snapshot.test.ts crm/tests/crm-postgres-contacts-routes.test.ts
+
+      - name: Verify customer HTTP operations against the real CRM schema
+        env:
+          CRM_SCHEMA_TEST_DATABASE_URL: postgresql://postgres:ci_only_not_production@127.0.0.1:5432/sanatpish_crm_schema_ci
+        run: node --import tsx --test crm/tests/crm-postgres-contacts-schema.integration.test.ts
