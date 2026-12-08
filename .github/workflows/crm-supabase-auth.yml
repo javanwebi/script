@@ -43,5 +43,5 @@ jobs:
       - name: TypeScript validation for CRM
         run: npx tsc --noEmit -p crm/tsconfig.json
 
-      - name: Root production build
-        run: npm run build
+      - name: CRM frontend and server build
+        run: npm --prefix crm run build
