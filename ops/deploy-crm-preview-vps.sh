@@ -33,15 +33,15 @@ test -n "$MAIN" || { echo "LIVE_WEBSITE_CONTAINER_NOT_FOUND_ON_3013" >&2; exit 1
 NETWORK="$(docker inspect "$MAIN" --format '{{range $name, $_ := .NetworkSettings.Networks}}{{println $name}}{{end}}' | head -1)"
 test -n "$NETWORK"
 echo "LIVE_CONTAINER_FOUND=true"
-echo "CRM_PREVIEW_PORT=3014"
+echo "CRM_PREVIEW_PORT=3021"
 
 PREVIEW_NAME=sanatpish-crm-preview
 if docker ps -a --format '{{.Names}}' | grep -Fxq "$PREVIEW_NAME"; then
   echo "CRM_PREVIEW_ALREADY_EXISTS: refusing to replace it automatically." >&2
   exit 1
 fi
-if ss -H -ltn '( sport = :3014 )' | grep -q .; then
-  echo "CRM_PREVIEW_PORT_3014_ALREADY_IN_USE" >&2
+if ss -H -ltn '( sport = :3021 )' | grep -q .; then
+  echo "CRM_PREVIEW_PORT_3021_ALREADY_IN_USE" >&2
   exit 1
 fi
 
@@ -125,14 +125,14 @@ echo "CRM_PREVIEW_BUILD_OK"
 echo "===== START ISOLATED READ-ONLY CRM SERVICE ====="
 CID="$(docker run -d --name "$PREVIEW_NAME" --restart unless-stopped \
   --network "$NETWORK" --cpus=1.5 --memory=2g --memory-swap=2g \
-  -p 127.0.0.1:3014:3000 \
+  -p 127.0.0.1:3021:3000 \
   --mount "type=bind,source=$STAGE,target=/app" -w /app/crm \
   --env-file "$ENV_FILE" "${MULTILINE_ENV_ARGS[@]}" \
   -e NODE_ENV=production -e PORT=3000 -e CRM_PREVIEW_MODE=1 \
   -e APP_URL=https://sanatpish.com \
   node:22-bookworm node dist/server.cjs)"
 for attempt in $(seq 1 30); do
-  if curl --noproxy '*' -fsS --connect-timeout 2 --max-time 5 http://127.0.0.1:3014/healthz 2>/dev/null | grep -q '"mode":"read-only-preview"'; then
+  if curl --noproxy '*' -fsS --connect-timeout 2 --max-time 5 http://127.0.0.1:3021/healthz 2>/dev/null | grep -q '"mode":"read-only-preview"'; then
     echo "CRM_PREVIEW_LOCAL_HEALTH_OK attempt=$attempt"
     break
   fi
@@ -165,7 +165,7 @@ cat > "$NGINX_SNIPPET" <<'NGINX'
 # process; the website's catalog, AI, checkout and admin APIs remain upstream.
 location = /crm { return 301 /crm/; }
 location ^~ /crm/ {
-  proxy_pass http://127.0.0.1:3014/;
+  proxy_pass http://127.0.0.1:3021/;
   proxy_http_version 1.1;
   proxy_set_header Host $host;
   proxy_set_header X-Real-IP $remote_addr;
@@ -174,42 +174,42 @@ location ^~ /crm/ {
   proxy_read_timeout 60s;
 }
 location = /api/auth {
-  proxy_pass http://127.0.0.1:3014;
+  proxy_pass http://127.0.0.1:3021;
   proxy_set_header Host $host;
   proxy_set_header X-Real-IP $remote_addr;
   proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
   proxy_set_header X-Forwarded-Proto $scheme;
 }
 location ^~ /api/auth/ {
-  proxy_pass http://127.0.0.1:3014;
+  proxy_pass http://127.0.0.1:3021;
   proxy_set_header Host $host;
   proxy_set_header X-Real-IP $remote_addr;
   proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
   proxy_set_header X-Forwarded-Proto $scheme;
 }
 location ^~ /api/crm/ {
-  proxy_pass http://127.0.0.1:3014;
+  proxy_pass http://127.0.0.1:3021;
   proxy_set_header Host $host;
   proxy_set_header X-Real-IP $remote_addr;
   proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
   proxy_set_header X-Forwarded-Proto $scheme;
 }
 location ^~ /api/integrations/ {
-  proxy_pass http://127.0.0.1:3014;
+  proxy_pass http://127.0.0.1:3021;
   proxy_set_header Host $host;
   proxy_set_header X-Real-IP $remote_addr;
   proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
   proxy_set_header X-Forwarded-Proto $scheme;
 }
 location ^~ /api/v1/ {
-  proxy_pass http://127.0.0.1:3014;
+  proxy_pass http://127.0.0.1:3021;
   proxy_set_header Host $host;
   proxy_set_header X-Real-IP $remote_addr;
   proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
   proxy_set_header X-Forwarded-Proto $scheme;
 }
 location ^~ /api/didar/ {
-  proxy_pass http://127.0.0.1:3014;
+  proxy_pass http://127.0.0.1:3021;
   proxy_set_header Host $host;
   proxy_set_header X-Real-IP $remote_addr;
   proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
