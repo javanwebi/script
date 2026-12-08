@@ -42,7 +42,7 @@ async function verifyApproval(planSha: string) {
   if (await hashBackup(backupPath) !== expected) throw new Error('SHA-256 نسخه پشتیبان معتبر نیست.');
 }
 
-async function buildPlan(client: { query: (sql: string, values?: unknown[]) => Promise<any> }, migrationSql: string, migrationName: string) {
+async function buildPlan(client: any, migrationSql: string, migrationName: string) {
   const checks = (await client.query(
     "select current_database() as database,inet_server_addr()::text as host,to_regclass('public.user_profiles') is not null as user_profiles,to_regclass('auth.users') is not null as auth_users,exists(select 1 from information_schema.schemata where schema_name='crm') as crm_schema_exists"
   )).rows[0];
@@ -90,7 +90,11 @@ async function main() {
       const locked = await buildPlan(client, migrationSql, migrationName);
       if (locked.planSha256 !== initial.planSha256) throw new Error('برنامه Migration پس از قفل دیتابیس تغییر کرده است؛ دوباره plan بگیرید.');
       await verifyApproval(locked.planSha256);
-      const executionSql = migrationSql.replace(/^\s*BEGIN\s*;?/i, '').replace(/COMMIT\s*;?\s*$/i, '');
+      const sqlLines = migrationSql.split(/\\r?\\n/);
+      const executionSql = sqlLines.filter((line, index) => {
+        const statement = line.trim().toUpperCase();
+        return !(statement === 'BEGIN;' && index < 12) && !(statement === 'COMMIT;' && index > sqlLines.length - 4);
+      }).join('\\n');
       await client.query(executionSql);
       const actual = Number((await client.query("select count(*)::int as n from information_schema.tables where table_schema='crm' and table_type='BASE TABLE'")).rows[0]?.n || 0);
       if (actual !== locked.expectedTables.length) {
