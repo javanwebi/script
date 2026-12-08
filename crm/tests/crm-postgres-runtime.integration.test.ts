@@ -46,15 +46,21 @@ test('PostgreSQL CRM commits scoped mutations, preserves child identity and roll
     );
     const repo = new PostgresCrmRepository({mappingPath});
     const initial = await repo.read();
+    const initialRevision = (await repo.readVersioned()).revision;
     assert.deepEqual(initial.contacts.map(c=>[c.id,c.categories]), [['z',['textile']],['a',['food']],['empty',[]]]);
     assert.deepEqual(initial.processedWebhookEventIds,['done']);
     await repo.update(['contacts'], d => {
       d.contacts[0].name='Changed';
       d.contacts[0].categories![0]='steel';
     });
+    assert.notEqual((await repo.readVersioned()).revision, initialRevision);
     const children = await database().query('SELECT parent_id,value FROM crm.contacts_categories ORDER BY parent_id');
     assert.deepEqual(children.rows,[{parent_id:'a',value:'food'},{parent_id:'z',value:'steel'}]);
     assert.equal((await repo.read()).contacts[0].name,'Changed');
+    await repo.update(['processedWebhookEventIds'], d => {
+      d.processedWebhookEventIds.unshift('new-event');
+    });
+    assert.deepEqual((await repo.read()).processedWebhookEventIds,['new-event','done']);
     await assert.rejects(repo.update(['contacts'], d=>{
       d.contacts[0].name='Should not persist';
       d.deals[0].title='Outside scope';
