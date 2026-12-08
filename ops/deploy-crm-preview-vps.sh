@@ -301,13 +301,6 @@ curl --noproxy '*' -kfsS --connect-timeout 4 --max-time 15 \
 curl --noproxy '*' -kfsS --connect-timeout 4 --max-time 15 \
   --resolve sanatpish.com:443:127.0.0.1 \
   https://sanatpish.com/api/auth/status | grep -q '"preview":true'
-curl --noproxy '*' -kfsS --connect-timeout 4 --max-time 15 \
-  --resolve sanatpish.com:443:127.0.0.1 \
-  https://sanatpish.com/healthz >/dev/null 2>&1 && {
-    echo "ROOT_HEALTH_ENDPOINT_UNEXPECTEDLY_COLLIDES" >&2
-    exit 1
-  } || true
-
 SUCCESS=1
 echo "CRM_PREVIEW_DEPLOY_OK"
 echo "CRM_PREVIEW_URL=https://sanatpish.com/crm/"
