@@ -16,7 +16,7 @@ import {
 
 const AUTH_OWNED_TABLES = new Set([
   'schema_metadata', 'departments', 'roles', 'roles_permissions', 'staff_users', 'staff_users_role_ids',
-  'staff_users_permission_overrides', 'user_sessions', 'approval_requests', 'audit_logs',
+  'staff_users_permission_overrides', 'user_sessions', 'audit_logs',
   'settings_lists_crm_users',
 ]);
 const sha256 = (value: string | Buffer) => crypto.createHash('sha256').update(value).digest('hex');
