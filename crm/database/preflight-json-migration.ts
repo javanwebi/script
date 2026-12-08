@@ -9,7 +9,7 @@ type Snapshot = Record<string, any>;
 type MappingRule = { source: string; table: string; column?: string; annotation?: string };
 
 const AUTH_OWNED_TABLES = new Set([
-  'departments', 'roles', 'roles_permissions', 'staff_users', 'staff_users_role_ids',
+  'schema_metadata', 'departments', 'roles', 'roles_permissions', 'staff_users', 'staff_users_role_ids',
   'staff_users_permission_overrides', 'user_sessions', 'approval_requests', 'audit_logs',
   'settings_lists_crm_users',
 ]);
