@@ -81,6 +81,12 @@ jobs:
       - name: Install monorepo dependencies
         run: npm ci
 
+      - name: Type-check CRM application and server
+        run: npm --prefix crm run lint
+
+      - name: Build CRM application and server bundle
+        run: npm --prefix crm run build
+
       - name: Create isolated runtime integration database
         run: createdb sanatpish_crm_runtime_ci
 
