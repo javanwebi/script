@@ -202,8 +202,9 @@ export const AdminLayout: React.FC = () => {
     return <AdminLogin onLoginSuccess={user => setCurrentUser(user)} />;
   }
 
-  const canView=(section:string)=>currentUser.role==='super_admin'
-    || (currentUser.permissions?.[section]||[]).includes('view');
+  const canView=(section:string)=>section==='crm_workspace'
+    ? currentUser.role==='super_admin'
+    : currentUser.role==='super_admin' || (currentUser.permissions?.[section]||[]).includes('view');
 
   // Real-time notification counters
   const pendingInquiries = adminService.getInquiries().filter(i => i.status === 'pending');
@@ -249,6 +250,12 @@ export const AdminLayout: React.FC = () => {
       icon: Users,
       badge: openTickets.length > 0 ? toPersianDigits(openTickets.length) : null,
       badgeColor: 'bg-purple-500 text-white',
+    },
+    {
+      id: 'crm_workspace',
+      label: 'CRM صنعت پیش',
+      icon: Users,
+      badge: null,
     },
     {
       id: 'customer_grading',
@@ -319,13 +326,13 @@ export const AdminLayout: React.FC = () => {
   // Grouping and navigation are UI only. Never substitute menu visibility for server-side permissions.
   const groups=[
     {title:'نمای کلی',ids:['dashboard']},
-    {title:'فروش و مشتریان',ids:['orders','inquiries','crm','customer_grading','agencies']},
+    {title:'فروش و مشتریان',ids:['orders','inquiries','crm','crm_workspace','customer_grading','agencies']},
     {title:'کالا و محتوا',ids:['products','bulk_import','content_studio','announcements','clients']},
     {title:'سامانه',ids:['settings','staff_users','warehouse_accounts']},
   ];
   const descriptions:Record<string,string>={
     dashboard:'نمای کلی و آمار فروش',orders:'سفارش‌ها، ارسال و بارنامه',inquiries:'پیگیری استعلام و پیش‌فاکتور',
-    crm:'ارتباط با مشتری و پشتیبانی',customer_grading:'سطوح خرید و قیمت‌گذاری',agencies:'مدیریت شبکه نمایندگی',
+    crm:'ارتباط با مشتری و پشتیبانی',crm_workspace:'ورود به پیش‌نمایش یکپارچه فروش و مشتریان',customer_grading:'سطوح خرید و قیمت‌گذاری',agencies:'مدیریت شبکه نمایندگی',
     products:'کاتالوگ و مشخصات کالا',bulk_import:'ورود اطلاعات از اکسل',content_studio:'محتوای صفحات و پنل‌ها',
     announcements:'اطلاعیه‌های سایت و کاربران',clients:'لوگوی مشتریان',settings:'تنظیمات و امنیت',staff_users:'ساخت کاربران واقعی و مدیریت مجوزها',warehouse_accounts:'ساخت حساب مستقل انباردار و مدیریت دسترسی',reports:'رتبه‌بندی فروش'
   };
@@ -334,6 +341,10 @@ export const AdminLayout: React.FC = () => {
     .filter(item=>item && canView(item.id) && (item.label+' '+descriptions[item.id]).includes(globalSearchQuery.trim()))})).filter(g=>g.items.length);
   const selectModule=(id:string)=>{
     if(!canView(id))return;
+    if(id==='crm_workspace'){
+      window.location.assign('/crm/');
+      return;
+    }
     setActiveTab(id);
     setIsMobileSidebarOpen(false);
     setGlobalSearchQuery('');

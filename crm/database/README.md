@@ -1,20 +1,94 @@
-# Dedicated CRM database — VPS bootstrap (draft)
+# CRM database foundation — shared Supabase database
 
-This setup uses a separate PostgreSQL 17 Docker container on the existing VPS, a dedicated data volume and an internal-only Docker network. It is not a second Supabase Cloud project or a full Supabase Studio/Auth installation. It never uses the website PostgreSQL container or its credentials. No ports are published, and the website's tables, container, Nginx and deployment are untouched.
+**Status: design and migration draft. Do not run this migration yet.**
 
-The provisioning script intentionally refuses unknown existing resources, does not remove any data, generates a local admin secret, and does not print it. The CRM application must later have a separate restricted login, with the migration/admin role unavailable to the runtime. Never paste the password into chat or GitHub.
+CRM must use the **same existing Supabase PostgreSQL database** already used by `sanatpish.com`. The CRM data belongs in a private `crm` schema inside that database. Do not create a second PostgreSQL server, database, Docker container, network, volume, or independent Supabase project.
 
-## Phase A: isolated empty database only
-Review the script and VPS capacity first, then from a separate checkout of this branch run:
-`sudo bash database/scripts/provision-crm-db.sh init`
+## Current implementation status
 
-## Phase B: relational schema
-Only after reviewing the schema and successful isolated CI, run:
-`sudo bash database/scripts/provision-crm-db.sh apply`
+- CRM business records still read and write `crm/data/crm-db.json` through `JsonCrmRepository`; operational modules have not yet been migrated.
+- The CRM auth runtime has been changed in the development branch to use the website's Supabase Auth cookies and PostgreSQL-backed staff, role, department, session-metadata, approval and audit queries. This code requires the `crm` schema migration before it can run.
+- Staff passwords, access tokens and refresh tokens are no longer part of the CRM target schema or browser API contract.
+- The SQL file in `migrations/` remains a proposed relational schema only. It is not proof that the CRM business-data runtime uses PostgreSQL.
+- No migration, data import, credential change, deployment, or production database operation has been performed.
 
-Verify:
-`sudo bash database/scripts/provision-crm-db.sh verify`
+## Target architecture
 
-Expected schema table count: 134; JSON storage columns: 0. No data migration or CRM deployment occurs. A failed initialization is not automatically deleted/recreated. Do not remove any Docker volume to retry; inspect failure first.
+- One Supabase PostgreSQL database, shared with the website.
+- Website-owned identity remains in Supabase Auth (`auth.users`) and `public.user_profiles`.
+- CRM operational data and staff RBAC live in the private `crm` schema.
+- Each CRM staff record maps to exactly one Supabase Auth identity through `crm.staff_users.auth_user_id`.
+- Supabase Auth owns password verification, access tokens, refresh tokens, and session revocation. CRM must not store password hashes or raw access/refresh tokens.
+- The browser talks only to the CRM API. Database credentials and the Supabase service-role key remain server-side.
+- The CRM application runtime must use a restricted database role; schema migration privileges must not be available to the runtime.
 
-This is a relational schema foundation, not a fully migrated application. Real JSON data must be reconciled in an isolated migration run, and the Express backend must stop reading/writing JSON before cutover. No direct database access between the website and CRM; stable mapped IDs and authenticated API calls with durable inbox/outbox. The actual website integration remains out of scope here.
+## Required environment
+
+Use the existing server-side database configuration from the root application. In production, the root database guard expects:
+
+- `DATA_BACKEND=postgres`
+- `DATABASE_SCHEMA=adopted`
+- `DATABASE_ENV=production`
+- `DATABASE_URL` (server-only)
+- `DATABASE_SSL=require`
+
+Supabase Auth configuration is server-only:
+
+- `SUPABASE_URL`
+- `SUPABASE_PUBLISHABLE_KEY` (or the existing supported anon-key alias)
+- `SUPABASE_SERVICE_ROLE_KEY` only for server-side staff provisioning and administrative operations
+
+Never put `DATABASE_URL`, the service-role key, or any secret in Vite/browser variables.
+
+## Safe implementation sequence
+
+1. Review the existing website database schema, current migration history, role grants, and backup/restore procedure.
+2. Review the CRM relational migration against the existing database. It must be additive, private, and must not alter or recreate website tables.
+3. Apply the `crm` schema only after explicit approval and a verified backup. The migration must refuse to run if the expected Supabase website schema is absent or if a `crm` schema already exists.
+4. Rehearse and apply the reviewed schema only after explicit approval and a verified backup.
+5. Validate the new Supabase Auth login, shared HttpOnly cookie refresh, staff provisioning, PostgreSQL RBAC, data-scope checks, account disablement and CRM session deny-list against the migrated schema.
+6. Migrate legacy staff, roles and departments; reconcile identity links with `auth.users` and reject orphaned or duplicate accounts.
+7. Build transactional PostgreSQL repositories for CRM operational data, then import customers, inquiries, proformas, orders, finance, pricing, logistics and related records.
+8. Switch every CRM business-data read/write path to PostgreSQL. Remove the JSON repository only after row counts, foreign keys, financial totals and API compatibility tests pass.
+9. Deploy only after CI, migration rehearsal, rollback rehearsal, and owner approval.
+
+## CRM schema migration commands
+
+The CRM schema has a separate, guarded migration runner:
+
+```bash
+npm run crm:db:plan
+npm run crm:db:migrate
+```
+
+The plan command is read-only. The apply command refuses to proceed unless the target is the existing adopted Supabase database, the expected website identity tables exist, the CRM schema is not already present, and all of the following are supplied:
+
+- `CRM_SCHEMA_MIGRATION_APPROVED=yes`
+- `REVIEWED_PLAN_SHA256` exactly matching the latest reviewed plan
+- `VERIFIED_BACKUP_PATH` as an absolute path to a non-empty database backup
+- `VERIFIED_BACKUP_SHA256` matching that backup
+
+The apply runner takes a PostgreSQL advisory lock, recomputes the plan under the lock, runs the schema in one transaction, checks the resulting table count, and records the CRM schema version. It does **not** import customer or operational data and does **not** switch the CRM runtime from JSON to PostgreSQL. Do not supply the approval variables until the owner has reviewed the exact target and backup.
+
+## Read-only migration preflight
+
+The branch now includes a read-only source/database inspection command:
+
+```bash
+CRM_JSON_SOURCE=/absolute/path/to/crm-db.json npm run crm:db:preflight
+```
+
+It validates the CRM snapshot version and required collections, duplicate business identifiers, customer/deal references, mapping-document coverage, target table/column presence, and whether mapped business tables are empty. It reports row counts and a SHA-256 fingerprint, never customer names, phone numbers, passwords, API keys, or secret values. It performs **zero writes**.
+
+Run it first against a protected copy of the real CRM JSON backup and the existing Supabase database after the reviewed CRM schema has been installed in a non-production rehearsal environment. The command intentionally exits non-zero for invalid source references, missing schema/table/columns, or occupied business tables. Authentication-owned staff/role/session tables are excluded from the empty-table check because the new Supabase Auth setup creates those records.
+
+This is a preflight only; it is not the data importer and does not switch the CRM runtime away from JSON. Do not remove the JSON source or backups based on a successful preflight alone.
+
+## Explicitly prohibited at this stage
+
+- Do not run `provision-crm-db.sh`; it is intentionally disabled.
+- Do not create a separate `sanatpish_crm` database.
+- Do not apply the draft migration to production yet.
+- Do not point CRM at a different PostgreSQL URL or a different Supabase project.
+- Do not remove `crm-db.json` or any backup until data migration and reconciliation are complete.
+- Do not deploy or modify the live website as part of this foundation work.

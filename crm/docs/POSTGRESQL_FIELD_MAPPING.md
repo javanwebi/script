@@ -1,8 +1,8 @@
 # PostgreSQL relational foundation (draft)
 
-Source commit: `628ddbd2450286f9ce828de07bbce194cce3a310`. This draft maps all 65 root properties to relational structures and creates 134 tables, including child tables and website identity/outbox tables. No JSON or JSONB storage columns. Legacy IDs remain TEXT so existing records can be preserved; new IDs should be UUIDs encoded as text until migration is verified. Dates in the source mix ISO, Jalali and display strings; legacy string dates remain TEXT pending a field-by-field migration policy. Integration secrets are represented by external references, not plaintext. No sample/customer data is seeded.
+Source commit: `628ddbd2450286f9ce828de07bbce194cce3a310`. This draft maps all 65 root properties to 134 normalized tables in a private `crm` schema inside the **existing website Supabase PostgreSQL database**. It must not create or target a separate CRM database or Supabase project. No JSON or JSONB storage columns. Legacy IDs remain TEXT so existing records can be preserved; new IDs should be UUIDs encoded as text until migration is verified. Dates in the source mix ISO, Jalali and display strings; legacy string dates remain TEXT pending a field-by-field migration policy. Integration secrets are represented by external references, not plaintext. No sample/customer data is seeded.
 
-**Not a production migration or runtime cutover.** The current Express application still uses JsonCrmRepository. The existing `any` SMS and deal fields were mapped using UI types plus observed runtime fields; other undeclared runtime properties, duplicated IDs, required values, foreign keys, amount precision, timestamps, custom fields and polymorphic ownership must be audited against actual exported data. The normalized structures need a real asynchronous transactional PostgreSQL repository, migration importer, API compatibility tests, and permission enforcement. Never deploy this branch as a working CRM until those gates pass. Do not execute against the site's database.
+**Not a production migration or business-data runtime cutover.** The CRM auth and staff/RBAC endpoints in the development branch now query PostgreSQL tables in the proposed `crm` schema, but `crm/server/db.ts` and the operational modules still use `JsonCrmRepository` for business records. This schema has not been applied. Other undeclared runtime properties, duplicated IDs, required values, foreign keys, amount precision, timestamps, custom fields and polymorphic ownership must be audited against actual exported data. The remaining operational structures need asynchronous transactional PostgreSQL repositories, a migration importer, API compatibility tests, and permission enforcement. Apply only after a verified backup and explicit approval. Do not run this draft yet.
 
 ## Source field mapping
 
@@ -1148,6 +1148,8 @@ Source commit: `628ddbd2450286f9ce828de07bbce194cce3a310`. This draft maps all 6
 - roles[].defaultCommercialLimits.canViewCostAndProfit -> roles.default_commercial_limits_can_view_cost_and_profit
 - roles[].createdAt -> roles.created_at
 - roles[].updatedAt -> roles.updated_at
+- users[].id -> staff_users.id
+- users[].authUserId -> staff_users.auth_user_id (new link to auth.users.id; populated only after the staff account is linked to Supabase Auth)
 - users[].fullName -> staff_users.full_name
 - users[].username -> staff_users.username
 - users[].email -> staff_users.email
@@ -1165,17 +1167,19 @@ Source commit: `628ddbd2450286f9ce828de07bbce194cce3a310`. This draft maps all 6
 - users[].commercialLimits.canIssueFinalInvoice -> staff_users.commercial_limits_can_issue_final_invoice
 - users[].commercialLimits.canViewFinancials -> staff_users.commercial_limits_can_view_financials
 - users[].commercialLimits.canViewCostAndProfit -> staff_users.commercial_limits_can_view_cost_and_profit
-- users[].passwordHash -> staff_users.password_hash
-- users[].passwordResetTokenHash -> staff_users.password_reset_token_hash (hash, never raw token)
-- users[].passwordResetExpiresAt -> staff_users.password_reset_expires_at
+- users[].passwordHash -> NOT MIGRATED; credentials are owned by Supabase Auth and legacy scrypt hashes must never be copied into CRM tables
+- users[].passwordResetTokenHash -> NOT MIGRATED; password-reset tokens are owned by Supabase Auth
+- users[].passwordResetExpiresAt -> NOT MIGRATED; password-reset lifecycle is owned by Supabase Auth
 - users[].isActive -> staff_users.is_active
 - users[].isPrimaryAdmin -> staff_users.is_primary_admin
 - users[].lastLoginAt -> staff_users.last_login_at
 - users[].createdAt -> staff_users.created_at
 - users[].updatedAt -> staff_users.updated_at
 - users[].revision -> staff_users.revision
+- userSessions[].id -> user_sessions.id (legacy session audit identifier only)
 - userSessions[].userId -> user_sessions.user_id
-- userSessions[].tokenHash -> user_sessions.token_hash
+- userSessions[].tokenHash -> NOT MIGRATED; Supabase Auth owns access and refresh tokens
+- userSessions[].authSessionId -> user_sessions.auth_session_id (session_id claim from a server-verified Supabase access token; never the token itself)
 - userSessions[].userAgent -> user_sessions.user_agent
 - userSessions[].ipAddress -> user_sessions.ip_address
 - userSessions[].createdAt -> user_sessions.created_at
@@ -1351,8 +1355,10 @@ Source commit: `628ddbd2450286f9ce828de07bbce194cce3a310`. This draft maps all 6
 
 ## Next
 
-- Isolate a fresh PostgreSQL 17 database `sanatpish_crm`; no website database writes.
-- Validate SQL with a disposable database in CI.
-- Replace JSON repository and every direct file-based read/write with transactional SQL; no fallback to JSON.
-- Validate all actual source fields and reconcile row counts and financial totals; migrate one-time legacy exports offline only.
-- Use CRM API and website API with stable IDs; never grant the CRM application direct access to the site database.
+- Review the migration against the existing Supabase database and its current grants; do not provision another database.
+- Validate SQL against a disposable Supabase-compatible PostgreSQL fixture in CI, including the `auth.users` foreign key and private-schema access controls.
+- Validate the implemented auth/staff SQL paths against the reviewed `crm` schema and a disposable Supabase-compatible PostgreSQL fixture.
+- Implement transactional PostgreSQL repositories for customers, inquiries, proformas, orders, finance, pricing, logistics and every other operational CRM collection; no browser database access and no JSON fallback in production.
+- Import and reconcile legacy CRM operational records only after backup; never copy legacy scrypt password hashes or CRM-generated bearer tokens into the new schema.
+- Validate all source fields and reconcile row counts, foreign keys, and financial totals; perform a one-time controlled import only after backup and review.
+- Keep CRM RBAC in the private `crm` schema while using Supabase Auth as the single credential and session authority.
