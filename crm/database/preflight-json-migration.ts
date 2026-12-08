@@ -15,7 +15,7 @@ const AUTH_OWNED_TABLES = new Set([
 ]);
 
 export const REQUIRED_ARRAYS = [
-  'priceLists', 'priceListItems', 'contacts', 'customerAddresses', 'customerRelatedPersons',
+  'priceLists', 'priceListItems', 'priceHistory', 'contacts', 'customerAddresses', 'customerRelatedPersons',
   'customerMergeLogs', 'pipelines', 'deals', 'inquiries', 'proformas', 'proformaVersions',
   'finalInvoices', 'customerEvents', 'orders', 'payments', 'cheques', 'creditReservations',
   'supplyRequests', 'shipments', 'returns', 'activities', 'notifications', 'supportTickets',
@@ -65,6 +65,11 @@ export function validateCrmSnapshot(snapshot: Snapshot, rules: MappingRule[]) {
     if (!Array.isArray(snapshot[name])) errors.push('فیلد ' + name + ' باید آرایه باشد.');
     else counts[name] = snapshot[name].length;
   }
+  if (!snapshot.meta || typeof snapshot.meta !== 'object') {
+    errors.push('فیلد meta در فایل مبنا وجود ندارد.');
+  } else if (snapshot.meta.schemaVersion !== '3.0.0') {
+    errors.push('نسخه فایل CRM باید 3.0.0 باشد؛ ابتدا مهاجرت داخلی نسخه JSON را انجام دهید.');
+  }
   for (const name of ['sellerProfile', 'sanatpishConfig', 'syncState', 'settingsLists', 'smsGatewayConfig', 'systemSettings', 'accountingConfig', 'websiteIntegration']) {
     if (!snapshot[name] || typeof snapshot[name] !== 'object' || Array.isArray(snapshot[name])) {
       errors.push('فیلد ' + name + ' باید یک شیء معتبر باشد.');
@@ -86,6 +91,13 @@ export function validateCrmSnapshot(snapshot: Snapshot, rules: MappingRule[]) {
   if (Array.isArray(snapshot.priceLists)) {
     const duplicateCodes = uniqueDuplicates(snapshot.priceLists.map((row: any) => row?.code));
     if (duplicateCodes.length) errors.push('priceLists: کد لیست قیمت تکراری (' + duplicateCodes.length + ' مورد).');
+  }
+  for (const [collection, field] of [
+    ['orders', 'orderNumber'], ['proformas', 'proformaSerial'], ['finalInvoices', 'invoiceSerial'],
+  ] as Array<[string, string]>) {
+    if (!Array.isArray(snapshot[collection])) continue;
+    const duplicates = uniqueDuplicates(snapshot[collection].map((row: any) => row?.[field]));
+    if (duplicates.length) errors.push(collection + ': مقدار یکتای ' + field + ' تکراری است.');
   }
   if (Array.isArray(snapshot.contacts)) {
     const contactIds = new Set(snapshot.contacts.map((row: any) => String(row?.id || '')));
