@@ -1,8 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   buildRelationalRows,
+  buildRelationalTableSpecs,
   parseRelationalMapping,
   RelationalTableMeta,
 } from '../database/relational-mapper.ts';
@@ -167,4 +171,50 @@ test('expands role permission maps into one relational row per module action', (
     ['proformas', 'view', 2],
     ['proformas', 'approve', 3],
   ]);
+});
+
+
+test('the complete 134-table migration and field map resolve without orphaned parent paths', () => {
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  const migration = fs.readFileSync(path.join(here, '../database/migrations/0001_crm_relational_foundation.sql'), 'utf8');
+  const mapping = fs.readFileSync(path.join(here, '../docs/POSTGRESQL_FIELD_MAPPING.md'), 'utf8');
+  const rules = parseRelationalMapping(mapping);
+  const tables = new Map<string, RelationalTableMeta>();
+  const blocks = [...migration.matchAll(/CREATE TABLE crm\."([^"]+)" \(([\\s\\S]*?)\\n\\);/g)];
+  for (const match of blocks) {
+    const name = match[1];
+    const body = match[2];
+    const columns = new Map<string, { nullable: boolean; hasDefault: boolean; identity: boolean }>();
+    const primaryKey: string[] = [];
+    const foreignKeys: Array<{ column: string; referencedTable: string; referencedColumn: string }> = [];
+    for (const line of body.split('\\n')) {
+      const column = line.trim().match(/^"([^"]+)"\\s+(.+?)(?:,)?$/);
+      if (column && !/^(CONSTRAINT|FOREIGN|UNIQUE|CHECK|PRIMARY)/i.test(column[1])) {
+        const definition = column[2];
+        columns.set(column[1], {
+          nullable: !/\\bNOT NULL\\b/i.test(definition),
+          hasDefault: /\\bDEFAULT\\b/i.test(definition),
+          identity: /\\bIDENTITY\\b/i.test(definition),
+        });
+        if (/\\bPRIMARY KEY\\b/i.test(definition)) primaryKey.push(column[1]);
+      }
+      const fk = line.match(/FOREIGN KEY\\s*\\("([^"]+)"\\)\\s*REFERENCES\\s+crm\\."([^"]+)"\\s*\\("([^"]+)"\\)/i);
+      if (fk) foreignKeys.push({ column: fk[1], referencedTable: fk[2], referencedColumn: fk[3] });
+      const pk = line.match(/PRIMARY KEY\\s*\\("([^"]+)"\\)/i);
+      if (pk && !primaryKey.includes(pk[1])) primaryKey.push(pk[1]);
+    }
+    tables.set(name, { name, columns, primaryKey, foreignKeys });
+  }
+  const snapshot: Record<string, any> = {};
+  for (const rule of rules) {
+    const root = rule.tokens[0];
+    if (!root) continue;
+    if (snapshot[root.key] === undefined) snapshot[root.key] = root.each ? [] : {};
+  }
+  const specs = buildRelationalTableSpecs(rules, tables, snapshot);
+  assert.equal(blocks.length, 134);
+  assert.equal(specs.size, 131);
+  for (const spec of specs.values()) {
+    if (spec.parent) assert.ok(specs.has(spec.parent.referencedTable), 'missing mapped parent table for ' + spec.name);
+  }
 });
