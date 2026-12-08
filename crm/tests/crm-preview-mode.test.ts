@@ -38,6 +38,9 @@ test('CRM preview ships clearly marked demo records and a same-origin /crm asset
   assert.match(vite, /base: '\/crm\/'/);
   assert.match(app, /نسخه پیش‌نمایش CRM صنعت‌پیش/);
   assert.match(app, /VITE_CRM_PREVIEW_MODE/);
+  const authGate = read('crm/src/components/AuthGate.tsx');
+  assert.match(authGate, /ورود مدیر مجموعه به پیش‌نمایش CRM/);
+  assert.match(authGate, /href="\/admin"/);
 });
 
 test('admin CRM entry opens the same-origin CRM workspace', () => {
