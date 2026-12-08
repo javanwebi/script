@@ -49,6 +49,8 @@ export interface Product {
   variants?: ProductVariant[];
   sourceRow?: number;
   stockKnown?: boolean;
+  /** A server-approved quote price snapshot; never trusted by checkout API. */
+  quotePriceLocked?: boolean;
   imageScope?: 'family-example' | 'mixed' | 'sku-verified';
   galleryImages?: ProductGalleryImage[];
   active?: boolean;
@@ -234,7 +236,7 @@ export interface OrderItem {
   unit: string;
   quantity: number;
   unitPrice: number;
-  priceLayerUsed: keyof PriceTiers;
+  priceLayerUsed: keyof PriceTiers | 'crm_quote';
   totalPrice: number;
   image: string;
 }
@@ -248,7 +250,13 @@ export interface OrderTimelineStep {
   current: boolean;
 }
 
-export interface Order {
+export interface OrderDeliveryPreferences {
+  requestedDeliveryDate?: string;
+  deliveryLocation?: { latitude: number; longitude: number };
+  deliveryNotes?: string;
+}
+
+export interface Order extends OrderDeliveryPreferences {
   id: string;
   orderNumber: string;
   customerId: string;
@@ -261,9 +269,22 @@ export interface Order {
   shippingCost?: number;
   shippingMethod?: string;
   paymentMethod?: 'online' | 'transfer' | 'credit';
-  paymentStatus?: 'paid' | 'pending_review' | 'awaiting_payment';
+  paymentStatus?: 'paid' | 'pending_review' | 'awaiting_payment' | 'credit_approved' | 'credit_rejected';
   receiptImage?: string;
   finalAmount: number;
+  taxAmount?: number;
+  quoteId?: string | null;
+  quoteNumber?: string | null;
+  paymentTerms?: string;
+  customerReceiptNumber?: string | null;
+  customerBankName?: string | null;
+  invoiceNumber?: string | null;
+  invoiceDate?: string | null;
+  invoiceIssuedAt?: string | null;
+  invoiceDocumentUrl?: string | null;
+  invoiceStamped?: boolean;
+  invoiceTotalAmount?: number | null;
+  invoiceTaxAmount?: number | null;
   status: OrderStatus;
   createdAt: string;
   trackingCode?: string;

@@ -35,8 +35,10 @@ import {
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { useCart } from "../context/CartContext";
+import { CustomerOrderFilters } from "../components/portal/CustomerOrderFilters";
+import { customerOrderFilters, matchesCustomerOrderFilter, matchesQuoteFilter, parseCustomerOrderFilter, type CustomerOrderFilter } from "../utils/customerOrderFilters";
 import { getManagedCatalogProducts, getProductByCode, subscribeCatalogChanges } from "../data/mockGenerator";
-import { searchConsumerProducts, resolveCurrentRetailReorder } from "../utils/consumerCatalogView";
+import { searchConsumerProducts } from "../utils/consumerCatalogView";
 
 import { toPersianDigits } from "../utils/formatters";
 import { getCurrentCustomerSkuPrice } from "../utils/customerPricing";
@@ -59,6 +61,8 @@ const formatPrice = (amount: number | undefined) =>
   new Intl.NumberFormat("fa-IR").format(amount ?? 0);
 
 interface CustomerOrderItem {
+  requestedDeliveryDate?: string;
+  deliveryNotes?: string;
   id: string;
   orderNumber: string;
   date: string;
@@ -69,6 +73,10 @@ interface CustomerOrderItem {
   shippingMethod: string;
   trackingCode: string;
   totalAmount: number;
+  invoiceNumber?: string | null;
+  invoiceDate?: string | null;
+  invoiceDocumentUrl?: string | null;
+  invoiceStamped?: boolean;
   receiverName: string;
   receiverAddress: string;
   items: {
@@ -83,7 +91,7 @@ interface CustomerOrderItem {
 export const ConsumerDashboardPage: React.FC = () => {
   const { currentUser, logout, updateProfile } = useAuth();
   const user = currentUser;
-  const { addToCart, cart: cartItems = [], orders: customerOrders } = useCart();
+  const { submitInquiryItems, cart: cartItems = [], orders: customerOrders, inquiries } = useCart();
   const navigate = useNavigate();
 
   // اگر کاربر متعلق به پنل خرید بالا (CRM) باشد، فقط به /account دسترسی دارد
@@ -167,8 +175,14 @@ export const ConsumerDashboardPage: React.FC = () => {
       shippingMethod: o.shippingMethod || "",
       trackingCode: o.trackingCode || "",
       totalAmount: o.finalAmount,
+      invoiceNumber: o.invoiceNumber || null,
+      invoiceDate: o.invoiceDate || null,
+      invoiceDocumentUrl: o.invoiceDocumentUrl || null,
+      invoiceStamped: o.invoiceStamped === true,
       receiverName: o.recipientName || o.customerName,
       receiverAddress: o.shippingAddress,
+      requestedDeliveryDate: o.requestedDeliveryDate,
+      deliveryNotes: o.deliveryNotes,
       items: o.items.map((item) => ({
         code: item.productCode,
         name: item.productName,
@@ -177,7 +191,8 @@ export const ConsumerDashboardPage: React.FC = () => {
         unitPrice: item.unitPrice,
       })),
     })), [customerOrders, user?.id]);
-  const [orderFilter, setOrderFilter] = useState<"all" | "processing" | "shipped" | "delivered">("all");
+  const [orderFilter, setOrderFilter] = useState<CustomerOrderFilter>(() => parseCustomerOrderFilter(entryParams.get("filter")));
+  useEffect(() => { setOrderFilter(parseCustomerOrderFilter(entryParams.get("filter"))); }, [entryParams]);
   const [receiptFilter, setReceiptFilter] = useState<"all" | "paid" | "pending">("all");
   const orderImageByCode = useMemo(() => {
     const codes = new Set(orders.map((order) => order.items[0]?.code).filter((code): code is string => Boolean(code)));
@@ -263,19 +278,44 @@ export const ConsumerDashboardPage: React.FC = () => {
     return;
   };
 
-  const handleReorderItems = (order: CustomerOrderItem) => {
+  const handleReorderItems = async (order: CustomerOrderItem) => {
     if (!resolvedConfig.permissions.allowQuickReorder) return;
-    let added = 0;
-    for (const item of order.items) {
-      const current = resolveCurrentRetailReorder(item.code, item.quantity, getProductByCode);
-      if (!current) continue;
-      addToCart(current.product, current.quantity);
-      added += 1;
+    const requestedItems = order.items.map((item) => {
+      const family = getProductByCode(item.code) || catalog.find((candidate) =>
+        (candidate.variants || []).some((variant: any) =>
+          [variant.code, variant.accountingCode, variant.vitrinCode]
+            .some((value) => String(value || "").trim().toLowerCase() === item.code.toLowerCase()),
+        ),
+      );
+      const variant = family?.variants?.find((candidate: any) =>
+        [candidate.code, candidate.accountingCode, candidate.vitrinCode]
+          .some((value) => String(value || "").trim().toLowerCase() === item.code.toLowerCase()),
+      );
+      if (!family || (family.code.toLowerCase() !== item.code.toLowerCase() && !variant)) return null;
+      const product = {
+        ...family,
+        code: item.code,
+        name: item.name || variant?.name || family.name,
+        brand: variant?.brand || family.brand,
+        unit: item.unit || variant?.unit || family.unit,
+        variantSize: variant?.size,
+        accountingCode: variant?.accountingCode,
+        vitrinCode: variant?.vitrinCode,
+        technicalSpecs: variant?.technicalSpecs || family.technicalSpecs,
+      } as Product;
+      return { product, quantity: item.quantity };
+    });
+    if (!requestedItems.length || requestedItems.some((item) => item === null)) {
+      showToast("برخی کدهای سفارش قبلی در کاتالوگ فعال نیستند؛ برای آن اقلام با فروش تماس بگیرید.");
+      return;
     }
-    const missing = order.items.length - added;
-    showToast(added
-      ? `${toPersianDigits(added)} قلم با قیمت فعلی کاتالوگ به سبد افزوده شد${missing ? `؛ ${toPersianDigits(missing)} قلم نیاز به انتخاب یا استعلام مجدد دارد.` : "."}`
-      : "کدهای این سفارش اکنون قابل خرید مستقیم نیستند؛ لطفاً کالاها را دوباره از کاتالوگ انتخاب کنید.");
+    try {
+      const result = await submitInquiryItems(requestedItems as Array<{ product: Product; quantity: number }>);
+      showToast(`درخواست پیش‌فاکتور مجدد ${result.requestNumber} ثبت شد؛ قیمت روز توسط کارشناسان بررسی می‌شود.`);
+      navigate("/consumer-dashboard?tab=orders&filter=quote_pending");
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : "ثبت درخواست پیش‌فاکتور مجدد انجام نشد.");
+    }
   };
 
   const handleDownloadMyPriceListExcel = () => {
@@ -349,7 +389,8 @@ export const ConsumerDashboardPage: React.FC = () => {
   const totalSpent = useMemo(() => orders.filter((o) => o.paymentStatus === "paid")
     .reduce((acc, o) => acc + o.totalAmount, 0), [orders]);
   const activeOrder = orders.find((o) => o.status !== "cancelled" && o.status !== "delivered") || orders.find((o) => o.status === "delivered");
-  const filteredOrders = orders.filter((o) => orderFilter === "all" || (orderFilter === "processing" ? o.status === "registered" || o.status === "processing" : o.status === orderFilter));
+  const filteredOrders = orders.filter((o) => matchesCustomerOrderFilter(o, orderFilter));
+  const filterCounts = Object.fromEntries(customerOrderFilters.map(([key]) => [key, orders.filter((o) => matchesCustomerOrderFilter(o, key)).length + inquiries.filter((q) => matchesQuoteFilter(q, key)).length])) as Record<CustomerOrderFilter, number>;
   const filteredReceipts = orders.filter((o) => receiptFilter === "all" || (receiptFilter === "paid" ? o.paymentStatus === "paid" : o.paymentStatus !== "paid"));
   const paidCount = useMemo(() => orders.filter((o) => o.paymentStatus === "paid").length, [orders]);
 
@@ -531,8 +572,12 @@ export const ConsumerDashboardPage: React.FC = () => {
                   </div>
                   <ConsumerOrderTimeline status={activeOrder.status} shippingMethod={activeOrder.shippingMethod} trackingCode={activeOrder.trackingCode} />
                   <div className="consumer-overview-tracker-actions">
-                    {resolvedConfig.permissions.allowInvoicePrint && <button type="button" onClick={() => setSelectedReceiptOrder(activeOrder)}><FileText size={15}/> مشاهده فاکتور</button>}
-                    {resolvedConfig.permissions.allowQuickReorder && <button type="button" onClick={() => handleReorderItems(activeOrder)}><RefreshCw size={15}/> سفارش مجدد</button>}
+                    {resolvedConfig.permissions.allowInvoicePrint && (
+                      activeOrder.invoiceDocumentUrl
+                        ? <a href={activeOrder.invoiceDocumentUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1"><FileText size={15}/> دانلود فاکتور نهایی</a>
+                        : <button type="button" onClick={() => setSelectedReceiptOrder(activeOrder)}><FileText size={15}/> مشاهده رسید سفارش</button>
+                    )}
+                    {resolvedConfig.permissions.allowQuickReorder && <button type="button" onClick={() => handleReorderItems(activeOrder)}><RefreshCw size={15}/> درخواست پیش‌فاکتور مجدد</button>}
                     <button type="button" onClick={() => setActiveTab("orders")}><Truck size={15}/> اطلاعات مرسوله</button>
                   </div>
                 </section>
@@ -584,7 +629,7 @@ export const ConsumerDashboardPage: React.FC = () => {
                       </h3>
                       <p className="text-xs text-slate-500 mt-0.5">
                         {portalLabel(
-                          "قطعات و ملزومات پرمصرف صنعتی آماده افزودن مستقیم به سبد خرید شما",
+                          "قطعات و ملزومات پرمصرف صنعتی؛ مشاهده مشخصات و ثبت درخواست پیش‌فاکتور",
                         )}
                       </p>
                     </div>
@@ -658,7 +703,7 @@ export const ConsumerDashboardPage: React.FC = () => {
                               className="consumer-home-add"
                             >
                               <Plus className="w-3.5 h-3.5" />
-                              <span>{portalLabel("انتخاب کد و سفارش")}</span>
+                              <span>{portalLabel("انتخاب کد و پیش‌فاکتور")}</span>
                             </button>
                           </div>
                         </div>
@@ -683,7 +728,7 @@ export const ConsumerDashboardPage: React.FC = () => {
                 <>
                   <PortalInquiries labels={resolvedConfig.labels} />
                   <PortalRecentOrders
-                    title={resolvedConfig.uiTexts.ordersSectionTitle}
+                    title="سفارش‌های من"
                     labels={resolvedConfig.labels}
                     onOrders={() => setActiveTab("orders")}
                   />
@@ -725,11 +770,11 @@ export const ConsumerDashboardPage: React.FC = () => {
                 <div>
                   <h3 className="font-black text-base text-slate-800 flex items-center gap-2">
                     <Truck className="w-5 h-5 text-[#E06518]" />
-                    <span>{resolvedConfig.uiTexts.ordersSectionTitle}</span>
+                    <span>سفارش‌های من</span>
                   </h3>
                   <p className="text-xs text-slate-500 mt-0.5">
                     {portalLabel(
-                      "پیگیری وضعیت مرسولات، دریافت فاکتور و دانلود فایل اکسل لیست قیمت من",
+                      "پیگیری درخواست‌های پیش‌فاکتور، خریدهای تأییدشده، سفارش‌ها و مرسوله‌ها",
                     )}
                   </p>
                 </div>
@@ -748,24 +793,18 @@ export const ConsumerDashboardPage: React.FC = () => {
                 )}
               </div>
 
-              <div className="consumer-filter-pills" role="group" aria-label="فیلتر سفارش‌ها">
-                {[
-                  { key: "all", title: "همه سفارش‌ها", Icon: Layers },
-                  { key: "shipped", title: "در حال ارسال", Icon: Truck },
-                  { key: "delivered", title: "تحویل‌شده", Icon: CheckCircle2 },
-                  { key: "processing", title: "در حال پردازش", Icon: Clock },
-                ].map(({ key, title, Icon }) => (
-                  <button key={key} type="button" aria-pressed={orderFilter === key}
-                    onClick={() => setOrderFilter(key as typeof orderFilter)}>
-                    <Icon size={17} aria-hidden="true" />{title}
-                  </button>
-                ))}
-              </div>
+              <CustomerOrderFilters value={orderFilter} onChange={setOrderFilter} counts={filterCounts} />
+              <Suspense fallback={panelFallback}>
+                <PortalInquiries labels={resolvedConfig.labels} filter={orderFilter} hideHeader />
+              </Suspense>
+              {filterCounts[orderFilter] === 0 && <p className="rounded-xl bg-slate-50 p-6 text-sm text-slate-500">درخواست یا سفارشی با این وضعیت یافت نشد.</p>}
+              {orderFilter === "all" && (
               <div className="consumer-summary-duo">
                 <div><Package size={23}/><span>تعداد سفارش‌ها</span><strong>{toPersianDigits(orders.length)} سفارش</strong></div>
                 <div><ShoppingBag size={23}/><span>مجموع خریدهای پرداخت‌شده</span><strong>{formatPrice(totalSpent)} تومان</strong></div>
               </div>
-              {activeOrder && (
+              )}
+              {orderFilter === "all" && activeOrder && (
                 <section className="consumer-order-highlight" aria-label="آخرین سفارش">
                   <div className="consumer-order-highlight-head">
                     <div><span>سفارش ثبت‌شده</span><h3>آخرین سفارش شما</h3></div>
@@ -780,20 +819,18 @@ export const ConsumerDashboardPage: React.FC = () => {
                   <ConsumerOrderTimeline status={activeOrder.status}
                     shippingMethod={activeOrder.shippingMethod} trackingCode={activeOrder.trackingCode} />
                   <div className="consumer-order-highlight-actions">
-                    {resolvedConfig.permissions.allowInvoicePrint &&
-                      <button type="button" onClick={() => setSelectedReceiptOrder(activeOrder)}><FileText size={17}/> مشاهده فاکتور</button>}
+                    {resolvedConfig.permissions.allowInvoicePrint && (
+                      activeOrder.invoiceDocumentUrl
+                        ? <a href={activeOrder.invoiceDocumentUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2"><FileText size={17}/> دانلود فاکتور نهایی</a>
+                        : <button type="button" onClick={() => setSelectedReceiptOrder(activeOrder)}><FileText size={17}/> مشاهده رسید سفارش</button>
+                    )}
                     {resolvedConfig.permissions.allowQuickReorder &&
-                      <button type="button" onClick={() => handleReorderItems(activeOrder)}><RefreshCw size={17}/> سفارش مجدد</button>}
+                      <button type="button" onClick={() => handleReorderItems(activeOrder)}><RefreshCw size={17}/> درخواست پیش‌فاکتور مجدد</button>}
                   </div>
                 </section>
               )}
-              <div className="consumer-section-head"><div><span>تاریخچه حساب شما</span><h2>سفارش‌های اخیر</h2></div><strong>{toPersianDigits(filteredOrders.length)} مورد</strong></div>
+              {filteredOrders.length > 0 && <div className="consumer-section-head"><div><span>تاریخچه حساب شما</span><h2>سفارش‌های ثبت‌شده</h2></div><strong>{toPersianDigits(filteredOrders.length)} مورد</strong></div>}
               <div className="space-y-4">
-                {filteredOrders.length === 0 && (
-                  <p className="rounded-xl bg-slate-50 p-6 text-sm text-slate-500">
-                    سفارشی با این وضعیت یافت نشد.
-                  </p>
-                )}
                 {filteredOrders.map((order) => (
                   <article key={order.id} className="consumer-order-reference-card">
                     <div className="consumer-order-ref-photo">
@@ -805,6 +842,16 @@ export const ConsumerDashboardPage: React.FC = () => {
                     <div className="consumer-order-ref-details">
                       <strong dir="ltr">{order.orderNumber}</strong>
                       <small>تاریخ ثبت: {new Date(order.date).toLocaleDateString("fa-IR")}</small>
+                      {order.requestedDeliveryDate && <small className="block">تاریخ درخواستی تحویل: {new Date(order.requestedDeliveryDate + "T12:00:00Z").toLocaleDateString("fa-IR", {timeZone:"Asia/Tehran"})} (درخواست مشتری)</small>}
+                      {order.deliveryNotes && <small className="block break-words">توضیحات تحویل: {order.deliveryNotes}</small>}
+                      <small className="mt-1 block font-semibold text-slate-600">
+                        {order.paymentStatus === "paid" ? "پرداخت تأییدشده"
+                          : order.paymentStatus === "credit_approved" ? "اعتبار تأییدشده"
+                          : order.paymentStatus === "credit_rejected" ? "درخواست اعتبار رد شد"
+                          : order.paymentStatus === "awaiting_payment" ? "در انتظار پرداخت"
+                          : "در انتظار تأیید مالی"}
+                        {order.paymentMethod === "credit" ? " · خرید اعتباری" : order.paymentMethod === "transfer" ? " · حواله بانکی" : ""}
+                      </small>
                       <h3>{order.items[0]?.name || "سفارش ثبت‌شده"}</h3>
                       <span>{toPersianDigits(order.items.length)} قلم کالا</span>
                       <b>{formatPrice(order.totalAmount)} تومان</b>
@@ -816,7 +863,9 @@ export const ConsumerDashboardPage: React.FC = () => {
                       </span>
                       <div>
                         {resolvedConfig.permissions.allowInvoicePrint && (
-                          <button type="button" onClick={() => setSelectedReceiptOrder(order)}><FileText size={15} /> مشاهده فاکتور</button>
+                          order.invoiceDocumentUrl
+                            ? <a href={order.invoiceDocumentUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1"><FileText size={15} /> دانلود فاکتور نهایی</a>
+                            : <button type="button" onClick={() => setSelectedReceiptOrder(order)}><FileText size={15} /> مشاهده رسید سفارش</button>
                         )}
                         {resolvedConfig.permissions.allowQuickReorder && (
                           <button type="button" onClick={() => handleReorderItems(order)}><RefreshCw size={15} /> سفارش مجدد</button>
@@ -904,7 +953,7 @@ export const ConsumerDashboardPage: React.FC = () => {
                         <button type="button" className="consumer-product-cta"
                           onClick={() => handleQuickAddProduct(prod)}>
                           <Plus size={16} />
-                          {needsSelection ? "انتخاب کد کالا" : "مشاهده و سفارش"}
+                          {needsSelection ? "انتخاب کد کالا" : "مشاهده و استعلام"}
                         </button>
                       </article>
                     );
@@ -976,8 +1025,8 @@ export const ConsumerDashboardPage: React.FC = () => {
                       <div className="consumer-invoice-amount"><small>مبلغ کل</small><strong>{formatPrice(o.totalAmount)} تومان</strong></div>
                       <div className="consumer-invoice-state">
                         <span className={o.paymentStatus === "paid" ? "is-paid" : "is-pending"}>
-                          {o.paymentStatus === "paid" ? <CheckCircle2 size={15}/> : <Clock size={15}/>}
-                          {o.paymentStatus === "paid" ? "پرداخت تأییدشده" : o.paymentStatus === "awaiting_payment" ? "در انتظار پرداخت" : "در انتظار تأیید"}
+                          {o.paymentStatus === "paid" || o.paymentStatus === "credit_approved" ? <CheckCircle2 size={15}/> : <Clock size={15} />}
+                          {o.paymentStatus === "paid" ? "پرداخت تأییدشده" : o.paymentStatus === "credit_approved" ? "اعتبار تأییدشده" : o.paymentStatus === "credit_rejected" ? "درخواست اعتبار رد شد" : o.paymentStatus === "awaiting_payment" ? "در انتظار پرداخت" : "در انتظار تأیید"}
                         </span>
                       </div>
                       <button type="button" className="consumer-inline-action"
@@ -1106,13 +1155,13 @@ export const ConsumerDashboardPage: React.FC = () => {
 
         {/* Printable Invoice Modal */}
         {selectedReceiptOrder && (
-          <div ref={receiptDialogRef} role="dialog" aria-modal="true" aria-label="جزئیات و چاپ فاکتور"
+          <div ref={receiptDialogRef} role="dialog" aria-modal="true" aria-label="جزئیات و چاپ رسید سفارش"
             tabIndex={-1} onKeyDown={(e) => { if (e.key === "Escape") setSelectedReceiptOrder(null); }}
             className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
             <div className="bg-white w-full max-w-2xl rounded-3xl border border-slate-200 shadow-2xl overflow-hidden">
               <div className="px-5 py-4 bg-slate-900 text-white flex items-center justify-between">
                 <h4 className="text-sm font-black">
-                  {portalLabel("فاکتور و رسید خرید —")}
+                  {portalLabel("رسید سفارش —")}
                   {selectedReceiptOrder.orderNumber}
                 </h4>
                 <div className="flex items-center gap-2">
@@ -1121,7 +1170,7 @@ export const ConsumerDashboardPage: React.FC = () => {
                     onClick={() => window.print()}
                     className="px-3 py-1.5 rounded-lg bg-[#E06518] text-white text-xs font-bold cursor-pointer"
                   >
-                    {portalLabel("چاپ فاکتور")}
+                    {portalLabel("چاپ رسید سفارش")}
                   </button>
                   <button
                     type="button"
@@ -1148,9 +1197,17 @@ export const ConsumerDashboardPage: React.FC = () => {
                       {portalLabel("تاریخ:")}
                       {selectedReceiptOrder.date}
                     </div>
+                    {selectedReceiptOrder.invoiceNumber && (
+                      <div className="mt-1 font-bold text-emerald-700">
+                        شماره فاکتور نهایی: <bdi dir="ltr">{selectedReceiptOrder.invoiceNumber}</bdi>
+                        {selectedReceiptOrder.invoiceStamped ? " · مهر دیجیتال درج شده" : " · بدون مهر"}
+                      </div>
+                    )}
                     <div className={`font-bold mt-0.5 ${selectedReceiptOrder.paymentStatus === "paid" ? "text-emerald-700" : "text-amber-700"}`}>
                       {selectedReceiptOrder.paymentStatus === "paid" ? portalLabel("پرداخت تأییدشده")
-                                        : portalLabel("پرداخت در انتظار تأیید")}
+                        : selectedReceiptOrder.paymentStatus === "credit_approved" ? portalLabel("اعتبار تأییدشده")
+                        : selectedReceiptOrder.paymentStatus === "credit_rejected" ? portalLabel("درخواست اعتبار رد شد")
+                        : portalLabel("پرداخت در انتظار تأیید")}
                     </div>
                   </div>
                 </div>

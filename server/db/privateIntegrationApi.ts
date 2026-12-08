@@ -192,6 +192,7 @@ function safeInquiry(inquiry: InquiryRow, includePhone: boolean) {
   const result: InquiryRow = {
     id: String(inquiry.id || ''),
     inquiryNumber: String(inquiry.inquiryNumber || inquiry.id || ''),
+    source: String(inquiry.source || 'sanatpish.com'),
     customerId: inquiry.customerId ? String(inquiry.customerId) : null,
     customerName: String(inquiry.customerName || ''),
     companyName: String(inquiry.companyName || inquiry.company || ''),
@@ -202,6 +203,18 @@ function safeInquiry(inquiry: InquiryRow, includePhone: boolean) {
     status: String(inquiry.status || 'pending'),
     createdAt: inquiry.createdAt || null,
     answeredPrice: inquiry.answeredPrice === undefined ? null : Number(inquiry.answeredPrice),
+    subtotalAmount: inquiry.subtotalAmount === undefined ? null : Number(inquiry.subtotalAmount),
+    taxEnabled: inquiry.taxEnabled === true,
+    taxPercent: inquiry.taxPercent === undefined ? 0 : Number(inquiry.taxPercent),
+    taxAmount: inquiry.taxAmount === undefined ? 0 : Number(inquiry.taxAmount),
+    paymentMethods: Array.isArray(inquiry.paymentMethods) ? inquiry.paymentMethods : ['transfer'],
+    paymentTerms: String(inquiry.paymentTerms || ''),
+    sellerInfo: inquiry.sellerInfo && typeof inquiry.sellerInfo === 'object' ? inquiry.sellerInfo : null,
+    customerDecision: inquiry.customerDecision || null,
+    customerDecisionAt: inquiry.customerDecisionAt || null,
+    convertedOrderId: inquiry.convertedOrderId || null,
+    quoteExternalReference: inquiry.quoteExternalReference || null,
+    answeredAt: inquiry.answeredAt || null,
     priceValidityDate: inquiry.priceValidityDate || null,
     items: Array.isArray(inquiry.items) ? inquiry.items : [],
   };
@@ -302,13 +315,42 @@ async function answerInquiry(req: Request, res: Response, identity: Authenticate
     pricedItems = [{ ...sourceItems[0], unitPriceToman: Math.round(unitPrice), discountPercent, suggestedPrice }];
   }
 
-  const total = pricedItems.reduce((sum, item) => sum + Number(item.suggestedPrice) * Number(item.quantity || 1), 0);
+  const subtotal = pricedItems.reduce((sum, item) => sum + Number(item.suggestedPrice) * Number(item.quantity || 1), 0);
+  if (!Number.isSafeInteger(subtotal) || subtotal <= 0) throw apiError(400, 'مبلغ پایه پیش‌فاکتور معتبر نیست.');
+  const taxEnabled = req.body?.taxEnabled !== false;
+  const taxPercent = req.body?.taxPercent === undefined ? 10 : Number(req.body.taxPercent);
+  if (!Number.isFinite(taxPercent) || taxPercent < 0 || taxPercent > 100)
+    throw apiError(400, 'نرخ مالیات باید بین صفر تا صد باشد.');
+  const taxAmount = taxEnabled ? Math.round(subtotal * taxPercent / 100) : 0;
+  const total = subtotal + taxAmount;
   if (!Number.isSafeInteger(total) || total <= 0) throw apiError(400, 'مبلغ نهایی پیش‌فاکتور معتبر نیست.');
+  const allowedPaymentMethods = ['transfer', 'credit'];
+  const paymentMethods: string[] = Array.isArray(req.body?.paymentMethods)
+    ? [...new Set<string>(req.body.paymentMethods.map((value: unknown) => String(value)))]
+    : ['transfer'];
+  if (!paymentMethods.length || paymentMethods.some(method => !allowedPaymentMethods.includes(method)))
+    throw apiError(400, 'روش‌های پرداخت پیش‌فاکتور معتبر نیستند.');
+  const paymentTerms = typeof req.body?.paymentTerms === 'string' ? req.body.paymentTerms.trim().slice(0, 1000) : '';
+  const sellerSource = req.body?.sellerInfo && typeof req.body.sellerInfo === 'object' && !Array.isArray(req.body.sellerInfo)
+    ? req.body.sellerInfo : {};
+  const sellerInfo: InquiryRow = {};
+  for (const field of ['legalName', 'companyName', 'nationalId', 'economicCode', 'registrationNumber', 'address', 'phone', 'postalCode', 'bankName', 'bankIban', 'bankCard', 'accountHolder'])
+    if (typeof sellerSource[field] === 'string') sellerInfo[field] = sellerSource[field].trim().slice(0, 300);
   const answeredAt = new Date();
   const updated: InquiryRow = {
     ...current,
     status: 'answered',
     answeredPrice: total,
+    subtotalAmount: subtotal,
+    taxEnabled,
+    taxPercent,
+    taxAmount,
+    paymentMethods,
+    paymentTerms,
+    sellerInfo,
+    customerDecision: null,
+    customerDecisionAt: null,
+    convertedOrderId: null,
     priceValidityDate: new Date(answeredAt.getTime() + validityDays * 86400000).toISOString(),
     validityHours: validityDays * 24,
     currency: 'TOMAN',

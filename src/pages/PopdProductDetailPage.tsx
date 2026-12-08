@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
   AlertCircle,
+  LoaderCircle,
   ArrowLeft,
   Check,
   ChevronDown,
@@ -14,7 +15,6 @@ import {
   PackageCheck,
   PhoneCall,
   Share2,
-  ShoppingCart,
   Truck,
   ZoomIn,
 } from 'lucide-react';
@@ -91,8 +91,8 @@ export const ProductDetailPage: React.FC = () => {
   const navigate = useNavigate();
   const decodedCode = decodeURIComponent(code).trim();
 
-  const { addToCart, cart, submitInquiry } = useCart();
-  const { currentUser } = useAuth();
+  const { cart, submitInquiry } = useCart();
+  const { currentUser, openAuthModal } = useAuth();
   const { toggleWishlist, isInWishlist } = useWishlist();
   const [panelMode] = useCatalogPanelMode();
 
@@ -115,7 +115,6 @@ export const ProductDetailPage: React.FC = () => {
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [failedThumbUrls, setFailedThumbUrls] = useState<Record<string, boolean>>({});
   const [quantity, setQuantity] = useState(1);
-  const [added, setAdded] = useState(false);
   const [quoteBusy, setQuoteBusy] = useState(false);
   const [quoteFeedback, setQuoteFeedback] = useState('');
   const [quoteFeedbackError, setQuoteFeedbackError] = useState(false);
@@ -438,7 +437,6 @@ export const ProductDetailPage: React.FC = () => {
         categorySlug={categorySlug}
         categoryTitle={categoryTitle}
         showPrices={showCommercial}
-        canAddToCart={buyingAllowed && canViewCommercial}
       />
     );
   }
@@ -463,7 +461,6 @@ export const ProductDetailPage: React.FC = () => {
       ? selectedVariant.inquiryOnly
       : activeUnitPrice <= 0
     : product.inquiryOnly || activeUnitPrice <= 0;
-  const canPurchase = buyingAllowed && canViewCommercial && !isSelectedInquiryOnly && activeUnitPrice > 0;
   const isStockKnown = selectedVariant
     ? selectedVariant.stockKnown !== undefined
       ? selectedVariant.stockKnown
@@ -525,8 +522,14 @@ export const ProductDetailPage: React.FC = () => {
     window.setTimeout(() => setCopiedLink(false), 1800);
   };
 
-  const handleGuestQuoteRequest = async () => {
+  const handleQuoteRequest = async () => {
     if (!product || quoteBusy) return;
+    if (!currentUser) {
+      openAuthModal(window.location.pathname + window.location.search);
+      setQuoteFeedback("برای ثبت درخواست پیش‌فاکتور ابتدا وارد حساب کاربری شوید.");
+      setQuoteFeedbackError(true);
+      return;
+    }
     setQuoteBusy(true);
     setQuoteFeedback('');
     setQuoteFeedbackError(false);
@@ -541,55 +544,14 @@ export const ProductDetailPage: React.FC = () => {
         name: displayTitle || product.name,
         unit: activeUnit || product.unit,
       }, quantity);
-      setQuoteFeedback(`درخواست شما بدون ثبت‌نام و بدون دریافت اطلاعات شخصی ثبت شد. شماره پیگیری: RFQ-${result.requestNumber}. این شماره را برای پیگیری نزد خود نگه دارید.`);
+      setQuoteFeedback(`درخواست پیش‌فاکتور شما ثبت شد. شماره پیگیری: ${result.requestNumber}. تا آماده شدن قیمت منتظر بمانید؛ وضعیت در سفارش‌های من نمایش داده می‌شود.`);
+      navigate(window.location.pathname.startsWith("/account") ? "/account?tab=orders_pricelist&filter=quote_pending" : "/consumer-dashboard?tab=orders&filter=quote_pending");
     } catch (error) {
       setQuoteFeedbackError(true);
       setQuoteFeedback(error instanceof Error ? error.message : 'ثبت درخواست پیش‌فاکتور انجام نشد.');
     } finally {
       setQuoteBusy(false);
     }
-  };
-
-  const handleAddToCart = () => {
-    if (!canPurchase) {
-      void handleGuestQuoteRequest();
-      return;
-    }
-    const exactSkuImage = galleryImages.find(
-      (image) =>
-        image.scope === 'variant' &&
-        String(image.variantCode || '').toLowerCase() === activeSkuCode.toLowerCase(),
-    )?.url;
-    const familyReferenceImage = nonBelt
-      ? galleryImages.find(image => image.scope === 'family')?.url
-      : undefined;
-    const cartImage = exactSkuImage || familyReferenceImage;
-    const cartProduct: Product = {
-      ...product,
-      code: activeSkuCode,
-      accountingCode: selectedVariant?.accountingCode || (activeSkuCode.startsWith('OWNER-') ? undefined : activeSkuCode),
-      vitrinCode: selectedVariant?.vitrinCode,
-      vitrinCodeAliases: selectedVariant?.vitrinCodeAliases || [],
-      variantSize: selectedVariantLabel,
-      technicalSpecs: selectedVariant?.technicalSpecs || [],
-      name: displayTitle,
-      brand: activeBrand || product.brand,
-      unit: activeUnit,
-      prices: {
-        base: activeUnitPrice,
-        retail: activeUnitPrice,
-        wholesale: activeUnitPrice,
-        dealer: activeUnitPrice,
-      },
-      // Only an image audited for the exact selected variant code is eligible here.
-      images: cartImage ? [cartImage] : [],
-      image: cartImage || undefined,
-      inquiryOnly: isSelectedInquiryOnly || activeUnitPrice <= 0,
-    };
-    const addedToCart = addToCart(cartProduct, quantity, { forceCart: true });
-    if (!addedToCart) return;
-    setAdded(true);
-    window.setTimeout(() => setAdded(false), 1700);
   };
 
   const markThumbFailed = (url: string) => {
@@ -1033,27 +995,15 @@ export const ProductDetailPage: React.FC = () => {
               <div className="space-y-2.5">
                 <button
                   type="button"
-                  data-testid="belt-add-to-cart"
-                  onClick={handleAddToCart}
-                  className={`w-full h-12 sm:h-11 rounded-xl px-4 text-sm font-bold flex items-center justify-center gap-2 transition-colors active:scale-[0.99] cursor-pointer ${
-                    added
-                      ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
-                      : 'bg-[#E06518] hover:bg-[#c85612] text-white'
-                  }`}
+                  data-testid="belt-request-quote"
+                  disabled={quoteBusy}
+                  onClick={() => void handleQuoteRequest()}
+                  className="w-full h-12 sm:h-11 rounded-xl px-4 text-sm font-bold flex items-center justify-center gap-2 transition-colors active:scale-[0.99] cursor-pointer bg-[#E06518] hover:bg-[#c85612] text-white"
                 >
-                  {added ? <Check className="w-4 h-4 shrink-0" /> : canPurchase ? <ShoppingCart className="w-4 h-4 shrink-0" /> : <FileSpreadsheet className="w-4 h-4 shrink-0" />}
-                  <span>{added ? 'به سبد خرید اضافه شد' : canPurchase ? 'افزودن به سبد خرید' : 'ثبت درخواست پیش‌فاکتور'}</span>
+                  {quoteBusy ? <LoaderCircle className="w-4 h-4 shrink-0 animate-spin" /> : <FileSpreadsheet className="w-4 h-4 shrink-0" />}
+                  <span>{quoteBusy ? 'در حال ثبت درخواست…' : 'ثبت درخواست پیش‌فاکتور'}</span>
                 </button>
 
-                {canPurchase && <button
-                  type="button"
-                  disabled={quoteBusy}
-                  onClick={() => void handleGuestQuoteRequest()}
-                  className="w-full h-11 sm:h-10 rounded-xl border border-slate-200 bg-white hover:border-[#E06518] hover:text-[#E06518] px-4 text-xs font-bold text-slate-700 flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
-                >
-                  <FileSpreadsheet className="w-4 h-4 text-[#E06518]" />
-                  <span>{quoteBusy ? 'در حال ثبت درخواست…' : 'درخواست پیش‌فاکتور بدون ثبت‌نام'}</span>
-                </button>}
                 {quoteFeedback && <p role={quoteFeedbackError ? 'alert' : 'status'} className={`rounded-xl border p-3 text-[11px] leading-6 ${quoteFeedbackError ? 'border-red-200 bg-red-50 text-red-700' : 'border-emerald-200 bg-emerald-50 text-emerald-800'}`}>{quoteFeedback}</p>}
               </div>
 
@@ -1390,16 +1340,13 @@ export const ProductDetailPage: React.FC = () => {
 
           <button
             type="button"
-            data-testid="belt-mobile-sticky-add"
-            onClick={handleAddToCart}
-            className={`h-11 px-5 rounded-xl text-xs font-bold shrink-0 inline-flex items-center justify-center gap-2 transition-colors active:scale-[0.98] cursor-pointer ${
-              added
-                ? 'bg-emerald-600 text-white'
-                : 'bg-[#E06518] active:bg-[#c85612] text-white shadow-xs'
-            }`}
+            data-testid="belt-mobile-request-quote"
+            disabled={quoteBusy}
+            onClick={() => void handleQuoteRequest()}
+            className="h-11 px-5 rounded-xl text-xs font-bold shrink-0 inline-flex items-center justify-center gap-2 transition-colors active:scale-[0.98] cursor-pointer bg-[#E06518] active:bg-[#c85612] text-white shadow-xs"
           >
-            {added ? <Check className="w-4 h-4 shrink-0" /> : canPurchase ? <ShoppingCart className="w-4 h-4 shrink-0" /> : <FileSpreadsheet className="w-4 h-4 shrink-0" />}
-            <span>{added ? 'اضافه شد' : canPurchase ? 'افزودن به سبد خرید' : 'ثبت استعلام'}</span>
+            {quoteBusy ? <LoaderCircle className="w-4 h-4 shrink-0 animate-spin" /> : <FileSpreadsheet className="w-4 h-4 shrink-0" />}
+            <span>{quoteBusy ? 'در حال ثبت…' : 'ثبت درخواست پیش‌فاکتور'}</span>
           </button>
         </div>
       </div>
