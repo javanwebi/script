@@ -2870,27 +2870,28 @@ function handleCustomerProformaAction(
     updated = d.proformas[idx];
   });
 
-  if (!updated) {
+  const committedUpdated = updated as ProformaRecord | null;
+  if (!committedUpdated) {
     return { statusCode: 500, body: { ok: false, error: 'خطا در ثبت واکنش مشتری.' } };
   }
 
   if (action === 'revise') {
-    upsertLinkedDealForProforma(updated, 'negotiation', 'Pending');
+    upsertLinkedDealForProforma(committedUpdated, 'negotiation', 'Pending');
   }
 
-  const websitePayload = buildWebsiteProformaPayload(updated);
+  const websitePayload = buildWebsiteProformaPayload(committedUpdated);
   return {
     statusCode: 200,
     body: {
       ok: true,
-      data: updated,
+      data: committedUpdated,
       cartTransfer:
         action === 'approve'
           ? {
-              proformaId: updated.id,
-              proformaSerial: updated.proformaSerial,
+              proformaId: committedUpdated.id,
+              proformaSerial: committedUpdated.proformaSerial,
               lockedPricing: true,
-              items: updated.items.map((it) => ({
+              items: committedUpdated.items.map((it) => ({
                 sku: it.sku,
                 title: it.title,
                 quantity: it.quantity,
@@ -2898,8 +2899,8 @@ function handleCustomerProformaAction(
                 unitPrice: it.unitPrice,
                 totalPrice: it.totalPrice,
               })),
-              payableAmount: updated.payableAmount,
-              currency: updated.currency,
+              payableAmount: committedUpdated.payableAmount,
+              currency: committedUpdated.currency,
               paymentPolicy: websitePayload.paymentPolicy,
             }
           : null,
@@ -3334,11 +3335,12 @@ app.post('/api/v1/inquiries', requireWebsiteApiKey, (req, res) => {
     created = record;
   });
 
+  const committedCreated = created as ProformaRecord | null;
   res.status(201).json({
     ok: true,
-    proformaId: created?.id,
-    proformaSerial: created?.proformaSerial,
-    status: created?.status,
+    proformaId: committedCreated?.id,
+    proformaSerial: committedCreated?.proformaSerial,
+    status: committedCreated?.status,
     message: 'استعلام مشتری با موفقیت در CRM ثبت شد.',
   });
 });
