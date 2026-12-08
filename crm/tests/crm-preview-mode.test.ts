@@ -46,7 +46,8 @@ test('CRM preview ships clearly marked demo records and a same-origin /crm asset
 test('admin CRM entry opens the same-origin CRM workspace', () => {
   const admin = read('src/admin/AdminLayout.tsx');
   assert.match(admin, /window\.location\.assign\('\/crm\/'\)/);
-  assert.match(admin, /ورود به CRM/);
+  assert.match(admin, /id: 'crm_workspace'/);
+  assert.match(admin, /label: 'CRM صنعت پیش'/);
 });
 
 test('VPS preview deploy uses an isolated port and preserves the main website release', () => {
