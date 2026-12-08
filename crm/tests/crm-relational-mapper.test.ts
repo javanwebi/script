@@ -124,7 +124,7 @@ test('hashes one-time tokens and stores secret references, never raw values', ()
     ['sanatpish_config', table('sanatpish_config', [['id', false, true], ['client_secret_ref', true]], ['id'])],
   ]);
   const result = buildRelationalRows(snapshot, parseRelationalMapping(mapping), tables, {
-    SANATPISH_CLIENT_SECRET: 'configured-outside-the-database',
+    SANATPISH_CLIENT_SECRET: 'not-persisted-secret',
   });
   const proforma = result.rows.find((row) => row.table === 'proformas');
   const config = result.rows.find((row) => row.table === 'sanatpish_config');
@@ -217,4 +217,23 @@ test('the complete 134-table migration and field map resolve without orphaned pa
   for (const spec of specs.values()) {
     if (spec.parent) assert.ok(specs.has(spec.parent.referencedTable), 'missing mapped parent table for ' + spec.name);
   }
+});
+
+test('processed webhook IDs are individual rows with processed status', () => {
+  const rules = parseRelationalMapping('- processedWebhookEventIds -> webhook_inbox.id');
+  const tables = new Map([['webhook_inbox', table('webhook_inbox', [['id'], ['position', false, true], ['status', false, true]], ['id'])]]);
+  const result = buildRelationalRows({ processedWebhookEventIds: ['event-z', 'event-a'] }, rules, tables, {});
+  assert.deepEqual(result.rows.map(r => r.row), [
+    { id: 'event-z', position: 0, status: 'processed' },
+    { id: 'event-a', position: 1, status: 'processed' },
+  ]);
+});
+
+test('raw hex tokens are hashed but explicitly stored hashes are preserved', () => {
+  const raw = 'a'.repeat(64);
+  const rules = parseRelationalMapping('- proformas[].shareToken -> proformas.share_token_hash (hash, never raw token)');
+  const tables = new Map([['proformas', table('proformas', [['id'], ['share_token_hash', true]], ['id'])]]);
+  const result = buildRelationalRows({ proformas: [{ id: 'raw', shareToken: raw }, { id: 'stored', shareTokenHash: raw }] }, rules, tables, {});
+  assert.equal(result.rows[0].row.share_token_hash, crypto.createHash('sha256').update(raw).digest('hex'));
+  assert.equal(result.rows[1].row.share_token_hash, raw);
 });
