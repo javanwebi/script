@@ -72,9 +72,31 @@ if (!process.env.DATABASE_CA_CERT) {
 }
 
 const app = express();
-const PORT = 3000;
+const PORT = Number(process.env.PORT || 3000);
+const CRM_PREVIEW_MODE = process.env.CRM_PREVIEW_MODE === '1';
 
 app.use(express.json({ limit: '15mb' }));
+
+app.get('/healthz', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ ok: true, service: 'sanatpish-crm', mode: CRM_PREVIEW_MODE ? 'read-only-preview' : 'application' });
+});
+
+// The isolated VPS preview is intentionally read-only. It may inspect the
+// existing website super-admin session and public profile, but cannot mutate
+// CRM data, call integrations, or change the production website.
+if (CRM_PREVIEW_MODE) {
+  app.use((req, res, next) => {
+    if (req.path.startsWith('/api/') && !['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
+      return res.status(403).json({
+        ok: false,
+        code: 'CRM_PREVIEW_READ_ONLY',
+        error: 'این نسخه فقط برای مشاهده و بررسی رابط CRM است؛ عملیات ذخیره‌سازی در پیش‌نمایش غیرفعال است.',
+      });
+    }
+    next();
+  });
+}
 
 // Block any direct HTTP access to the server-side JSON database directory
 app.use('/data', (_req, res) => {
@@ -3653,7 +3675,8 @@ async function startServer() {
 
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`Sanatpish CRM Server running on port ${PORT}`);
-    startSanatpishBackgroundPoller();
+    if (!CRM_PREVIEW_MODE) startSanatpishBackgroundPoller();
+    else console.log('CRM_PREVIEW_READ_ONLY_ENABLED');
   });
 }
 
