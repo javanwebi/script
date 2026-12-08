@@ -58,6 +58,9 @@ test('VPS preview deploy uses an isolated port and preserves the main website re
   assert.match(deploy, /SUPABASE_PUBLISHABLE_KEY/);
   assert.doesNotMatch(deploy, /SUPABASE_SERVICE_ROLE_KEY|SANATPISH_CLIENT_SECRET|SMS_GATEWAY_API_KEY/);
   assert.match(deploy, /nginx -t/);
+  assert.match(deploy, /\[\"nginx\", \"-T\"\]/);
+  assert.match(deploy, /CRM_PREVIEW_NGINX_VHOST_FILE=/);
+  assert.doesNotMatch(deploy, /sanatpish-domain-20261103\.conf/);
   assert.match(deploy, /CRM_PREVIEW_DEPLOY_OK/);
   assert.match(deploy, /CRM_PREVIEW_AUTH_GATE_OK/);
   assert.match(deploy, /CRM_PREVIEW_WRITE_GUARD_OK/);
