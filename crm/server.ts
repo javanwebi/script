@@ -58,15 +58,16 @@ import { createFinanceSupplyRouter } from './server/routes/financeSupplyRoutes.t
 import { createCrmModulesRouter } from './server/routes/crmModulesRoutes.ts';
 import { createDossierRouter } from './server/routes/dossierRoutes.ts';
 
-// Load the monorepo's website environment first so CRM shares the same Supabase/PostgreSQL credentials.
-dotenv.config({ path: path.resolve(process.cwd(), '../.env') });
-dotenv.config();
+// Load one shared root environment whether the process starts from the repo root or /crm.
+const workingDirectory = path.resolve(process.cwd());
+const repositoryRoot = path.basename(workingDirectory) === 'crm'
+  ? path.resolve(workingDirectory, '..')
+  : workingDirectory;
+dotenv.config({ path: path.join(repositoryRoot, '.env') });
+dotenv.config({ path: path.join(repositoryRoot, 'crm', '.env') });
 if (!process.env.DATABASE_CA_CERT) {
-  const caPath = [
-    path.resolve(process.cwd(), 'certs/supabase-root-2021-ca.crt'),
-    path.resolve(process.cwd(), '../certs/supabase-root-2021-ca.crt'),
-  ].find((candidate) => existsSync(candidate));
-  if (caPath) process.env.DATABASE_CA_CERT = readFileSync(caPath, 'utf8');
+  const caPath = path.join(repositoryRoot, 'certs/supabase-root-2021-ca.crt');
+  if (existsSync(caPath)) process.env.DATABASE_CA_CERT = readFileSync(caPath, 'utf8');
 }
 
 const app = express();
