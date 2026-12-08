@@ -31,6 +31,7 @@ export type SourceContext = {
   index: number;
   mapKey?: string;
   ancestors: Map<string, SourceContext>;
+  indices: number[];
 };
 export type RelationalTableSpec = {
   name: string;
@@ -194,6 +195,7 @@ function walkPath(snapshot: Record<string, any>, tokens: PathToken[]): SourceCon
     sourceKey: 'root',
     index: 0,
     ancestors: new Map(),
+    indices: [],
   }];
   const consumed: PathToken[] = [];
   for (const token of tokens) {
@@ -209,12 +211,13 @@ function walkPath(snapshot: Record<string, any>, tokens: PathToken[]): SourceCon
         }
         value.forEach((item, index) => {
           const ancestors = new Map(current.ancestors);
-          const indices = [...(current as any).indices || [], index];
+          const indices = [...current.indices, index];
           const child: SourceContext = {
             value: item,
             sourceKey: contextKey(consumed, item, indices, current.sourceKey),
             index,
             ancestors,
+            indices,
           };
           ancestors.set(key, child);
           next.push(child);
@@ -223,9 +226,10 @@ function walkPath(snapshot: Record<string, any>, tokens: PathToken[]): SourceCon
         const ancestors = new Map(current.ancestors);
         const child: SourceContext = {
           value,
-          sourceKey: contextKey(consumed, value, (current as any).indices || [], current.sourceKey),
+          sourceKey: contextKey(consumed, value, current.indices, current.sourceKey),
           index: current.index,
           ancestors,
+          indices: current.indices,
         };
         ancestors.set(key, child);
         next.push(child);
@@ -328,6 +332,7 @@ export function resolveTableContexts(snapshot: Record<string, any>, spec: Relati
         index,
         mapKey,
         ancestors,
+        indices: [...container.indices, index],
       });
     });
   }
@@ -411,7 +416,7 @@ export function buildRelationalRows(
       }
 
       const requiredMissing = [...table.columns.entries()]
-        .filter(([column, meta]) => !meta.nullable && !meta.hasDefault && !meta.identity && row[column] === undefined)
+        .filter(([column, meta]) => column !== 'parent_id' && !meta.nullable && !meta.hasDefault && !meta.identity && row[column] === undefined)
         .map(([column]) => column);
       if (requiredMissing.length) {
         throw new Error('فیلدهای الزامی در منبع برای crm.' + spec.name + ' موجود نیستند: ' + requiredMissing.join(', '));
