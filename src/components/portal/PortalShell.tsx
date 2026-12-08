@@ -154,7 +154,7 @@ export function PortalShell({
         className={`portal-nav-item ${activeTab === m.id ? "is-active" : ""} ${compact ? "compact" : ""}`}
       >
         <Icon size={19} aria-hidden="true" />
-        <span>{compact && variant === "consumer" ? ({ overview: "پیشخوان", orders: "سفارش‌ها", quick_buy: "خرید سریع", club_rewards: "باشگاه" } as Record<string, string>)[m.id] || m.label : m.label}</span>
+        <span>{m.id === "orders_pricelist" ? "سفارش‌های من" : variant === "consumer" && m.id === "orders" ? "سفارش‌های من" : compact && variant === "consumer" ? ({ overview: "پیشخوان", orders: "سفارش‌های من", quick_buy: "خرید سریع", club_rewards: "باشگاه" } as Record<string, string>)[m.id] || m.label : m.label}</span>
         {!compact && <ChevronLeft size={14} />}
       </button>
     );
@@ -165,7 +165,7 @@ export function PortalShell({
         .filter((m): m is PortalMenuItemConfig => Boolean(m))
     : menus.slice(0, 3);
   const consumerSectionTitles: Record<string, string> = {
-    orders: "سفارش‌ها و رهگیری مرسوله",
+    orders: "سفارش‌های من",
     quick_buy: "خرید سریع قطعات",
     club_rewards: "باشگاه مشتریان",
     receipts: "فاکتورها و رسیدها",
@@ -174,7 +174,7 @@ export function PortalShell({
     purchase_list: "لیست خرید چندکدی",
   };
   const consumerSectionDescriptions: Record<string, string> = {
-    orders: "پیگیری سفارش‌های ثبت‌شده، مرسوله‌ها و خرید مجدد",
+    orders: "پیگیری درخواست‌های پیش‌فاکتور، سفارش‌ها و وضعیت مرسوله‌ها",
     quick_buy: "جستجوی دقیق با نام یا کد فنی قطعه",
     club_rewards: "سطح عضویت، مسیر پیشرفت و مزایای منتشرشده",
     receipts: "سوابق خرید، جزئیات پرداخت و چاپ فاکتور",
@@ -230,7 +230,7 @@ export function PortalShell({
             {label("حساب من")}
             <ChevronLeft size={14} />
             <span>
-              {menus.find((m) => m.id === activeTab)?.label || "پیشخوان"}
+              {activeTab === "orders_pricelist" ? "سفارش‌های من" : menus.find((m) => m.id === activeTab)?.label || "پیشخوان"}
             </span>
           </div>
           <div className="portal-top-actions">
@@ -281,7 +281,7 @@ export function PortalShell({
                 <button type="button" key={m.id} onClick={() => select(m.id)}
                   aria-current={activeTab === m.id ? "page" : undefined}>
                   {React.createElement(icons[m.id] || FileText, { size: 18, "aria-hidden": true })}
-                  <span>{({ overview: "پیشخوان", orders: "سفارش‌ها", addresses: "آدرس‌ها" } as Record<string, string>)[m.id] || m.label}</span>
+                  <span>{({ overview: "پیشخوان", orders: "سفارش‌های من", addresses: "آدرس‌ها" } as Record<string, string>)[m.id] || m.label}</span>
                 </button>
               ))}
             </nav>

@@ -1,6 +1,6 @@
 import React from "react";
 import { Link, useLocation } from "react-router-dom";
-import { Heart, ArrowUpLeft, Layers, ShoppingCart } from "lucide-react";
+import { Heart, ArrowUpLeft, Layers, FileText } from "lucide-react";
 import type { Product } from "../../types";
 import { ProductImage } from "./ProductImage";
 import { useWishlist } from "../../context/WishlistContext";
@@ -217,9 +217,9 @@ export const ProductCard: React.FC<ProductCardProps> = ({
             <span className="excel-card-price">{priceLabel}</span>
           </div>
 
-          <Link to={href} className="excel-card-cta" aria-label={`سفارش ${product.name}`}>
-            <ShoppingCart size={15} />
-            <span>{hasVariants ? "انتخاب سایز و خرید" : "افزودن به سبد خرید"}</span>
+          <Link to={href} className="excel-card-cta" aria-label={`ثبت پیش‌فاکتور ${product.name}`}>
+            <FileText size={15} />
+            <span>مشاهده و ثبت پیش‌فاکتور</span>
           </Link>
 
           <div className="excel-card-footer">
@@ -310,9 +310,9 @@ export const ProductCard: React.FC<ProductCardProps> = ({
             <span>مشاهده مشخصات</span>
             <ArrowUpLeft size={13} />
           </Link>
-          <Link to={href} className="store-btn-cart" aria-label={`سفارش ${product.name}`}>
-            <ShoppingCart size={14} />
-            <span>+ افزودن به سبد</span>
+          <Link to={href} className="store-btn-cart" aria-label={`ثبت پیش‌فاکتور ${product.name}`}>
+            <FileText size={14} />
+            <span>ثبت درخواست پیش‌فاکتور</span>
           </Link>
         </div>
       </div>

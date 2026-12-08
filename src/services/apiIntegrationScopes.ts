@@ -58,8 +58,17 @@ export const API_INTEGRATION_SCOPE_GROUPS = [
     label: 'CRM',
     description: 'پرونده مشتری، سرنخ‌ها و پیگیری‌ها',
     scopes: [
-      { value: 'crm:read', label: 'مشاهده CRM' },
+      { value: 'crm:read', label: 'مشاهده CRM و پرونده ۳۶۰ مشتری' },
       { value: 'crm:write', label: 'ثبت و ویرایش CRM' },
+    ],
+  },
+  {
+    id: 'support',
+    label: 'پشتیبانی',
+    description: 'مشاهده تیکت‌ها و پاسخ‌گویی به مشتریان',
+    scopes: [
+      { value: 'support:read', label: 'مشاهده تیکت‌های پشتیبانی' },
+      { value: 'support:write', label: 'ارسال پاسخ به تیکت‌ها' },
     ],
   },
   {

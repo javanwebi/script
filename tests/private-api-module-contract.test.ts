@@ -38,6 +38,7 @@ test('each operational business module has a scoped REST route', () => {
     'inquiries:write', 'quotes:read',
     'orders:read', 'orders:write',
     'crm:read', 'crm:write',
+    'support:read', 'support:write',
     'warehouse:read', 'warehouse:write',
     'forza:use', 'reports:read',
   ]) {
@@ -52,6 +53,10 @@ test('each operational business module has a scoped REST route', () => {
     '/api/v1/orders',
     '/api/v1/orders/:id/status',
     '/api/v1/crm/customers/:key/followups',
+    '/api/v1/crm/customers/:key/360',
+    '/api/v1/support/tickets',
+    '/api/v1/support/tickets/:id',
+    '/api/v1/support/tickets/:id/reply',
     '/api/v1/warehouse/requests',
     '/api/v1/reports/summary',
     '/api/v1/forza/catalog-lookup',
@@ -71,6 +76,25 @@ test('customer contact and order shipping data require customers:read', () => {
   assert.match(api, /identity\.scopes\.includes\('customers:read'\)/);
 });
 
+test('customer 360 requires CRM and contact scopes and returns the existing source-of-truth records', () => {
+  assert.match(resources, /crm_customer_360_read[\s\S]*?deps\.requireScope\(identity, 'customers:read'\)/);
+  assert.match(resources, /customer_image_identifications/);
+  assert.match(resources, /customer_ai_consultations/);
+  assert.match(resources, /customer_product_interests/);
+  assert.match(resources, /monthlyPurchases/);
+  assert.match(resources, /yearlyPurchases/);
+  assert.match(resources, /orderDto\(row\)/);
+  assert.match(resources, /safeInquiry\(item, true\)/);
+});
+
+test('support API omits internal messages and gates customer contact details', () => {
+  assert.match(resources, /message\.internal !== true/);
+  assert.match(resources, /identity\.scopes\.includes\('customers:read'\)/);
+  assert.match(resources, /expectedUpdatedAt/);
+  assert.match(scopes, /support:read/);
+  assert.match(scopes, /support:write/);
+});
+
 test('warehouse API does not race a request already assigned to a warehouse operator', () => {
   assert.match(resources, /if \(request\.warehouse_assigned_to\) throw deps\.apiError\(409/);
   assert.match(resources, /reviewed_by=null/);
@@ -80,5 +104,7 @@ test('FORZA external capabilities do not claim vision, marking, or voice endpoin
   assert.match(resources, /vision_identification', available: false/);
   assert.match(resources, /marking_recognition', available: false/);
   assert.match(resources, /voice_consultation', available: false/);
+  assert.match(resources, /customer_event_history', available: true/);
+  assert.match(resources, /crm_customer_360_read/);
   assert.doesNotMatch(resources, /identityPlaceholder|identityHas/);
 });

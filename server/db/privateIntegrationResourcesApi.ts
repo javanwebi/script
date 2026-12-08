@@ -2,7 +2,7 @@ import type { Express, Request, Response } from 'express';
 import { randomUUID } from 'node:crypto';
 import { database, transaction } from './connection';
 import { readPortal, writePortal, readProducts } from './repository';
-import { adoptedOrders } from './adoptedCheckout';
+import { adoptedOrders, orderDto } from './adoptedCheckout';
 import { invalidateAdminCatalogCache } from './adminCatalogCache';
 import { invalidatePublicCatalogCache } from './runtimeApi';
 
@@ -193,6 +193,20 @@ function safeInquiry(row: Record<string, any>, includePhone: boolean) {
     status: String(row.status || 'pending'),
     createdAt: row.createdAt || null,
     answeredPrice: row.answeredPrice === undefined ? null : Number(row.answeredPrice),
+    subtotalAmount: row.subtotalAmount === undefined ? null : Number(row.subtotalAmount),
+    taxEnabled: row.taxEnabled === true,
+    taxPercent: row.taxPercent === undefined ? 0 : Number(row.taxPercent),
+    taxAmount: row.taxAmount === undefined ? 0 : Number(row.taxAmount),
+    paymentMethods: Array.isArray(row.paymentMethods) ? row.paymentMethods : ['transfer'],
+    paymentTerms: String(row.paymentTerms || ''),
+    sellerInfo: row.sellerInfo && typeof row.sellerInfo === 'object' ? row.sellerInfo : null,
+    customerDecision: row.customerDecision || null,
+    customerDecisionAt: row.customerDecisionAt || null,
+    convertedOrderId: row.convertedOrderId || null,
+    quoteExternalReference: row.quoteExternalReference || null,
+    answeredAt: row.answeredAt || null,
+    currency: String(row.currency || 'TOMAN'),
+    source: String(row.source || 'sanatpish.com'),
     priceValidityDate: row.priceValidityDate || null,
     items: Array.isArray(row.items) ? row.items : [],
   };
@@ -210,8 +224,28 @@ function safeOrder(row: Record<string, any>, includeContact: boolean) {
     items: Array.isArray(row.items) ? row.items : [],
     totalAmount: Number(row.totalAmount || 0),
     discountAmount: Number(row.discountAmount || 0),
+    taxAmount: Number(row.taxAmount || 0),
     shippingCost: Number(row.shippingCost || 0),
     finalAmount: Number(row.finalAmount || 0),
+    quoteId: row.quoteId || null,
+    quoteNumber: row.quoteNumber || null,
+    paymentTerms: String(row.paymentTerms || ''),
+    allowedPaymentMethods: Array.isArray(row.allowedPaymentMethods) ? row.allowedPaymentMethods : [],
+    paymentAttemptId: row.paymentAttemptId || null,
+    customerReceiptNumber: row.customerReceiptNumber || null,
+    customerBankName: row.customerBankName || null,
+    verifiedReceiptNumber: row.verifiedReceiptNumber || null,
+    paymentVerifiedAt: row.paymentVerifiedAt || null,
+    paymentVerifiedBy: row.paymentVerifiedBy || null,
+    creditDecision: row.creditDecision || null,
+    creditDecisionAt: row.creditDecisionAt || null,
+    invoiceNumber: row.invoiceNumber || null,
+    invoiceDate: row.invoiceDate || null,
+    invoiceIssuedAt: row.invoiceIssuedAt || null,
+    invoiceDocumentUrl: row.invoiceDocumentUrl || null,
+    invoiceStamped: row.invoiceStamped === true,
+    invoiceTotalAmount: row.invoiceTotalAmount === undefined ? null : Number(row.invoiceTotalAmount),
+    invoiceTaxAmount: row.invoiceTaxAmount === undefined ? null : Number(row.invoiceTaxAmount),
     status: String(row.status || ''),
     paymentStatus: String(row.paymentStatus || ''),
     paymentMethod: String(row.paymentMethod || ''),
@@ -219,8 +253,38 @@ function safeOrder(row: Record<string, any>, includeContact: boolean) {
   };
   if (includeContact) {
     result.shippingAddress = String(row.shippingAddress || '');
+    result.requestedDeliveryDate = row.requestedDeliveryDate || null;
+    result.deliveryLocation = row.deliveryLocation || null;
+    result.deliveryNotes = String(row.deliveryNotes || '');
     result.recipientName = String(row.recipientName || '');
     result.recipientPhone = String(row.recipientPhone || '');
+  }
+  return result;
+}
+
+function safeTicket(row: Record<string, any>, includeContact: boolean) {
+  const messages = Array.isArray(row.messages) ? row.messages
+    .filter((message: Record<string, any>) => message && typeof message === 'object' && message.internal !== true && message.isInternal !== true)
+    .slice(-100)
+    .map((message: Record<string, any>) => ({
+      id: String(message.id || ''),
+      sender: String(message.sender || ''),
+      senderName: String(message.senderName || ''),
+      message: String(message.message || '').slice(0, 3000),
+      timestamp: message.timestamp || null,
+    })) : [];
+  const result: Record<string, unknown> = {
+    id: String(row.id || ''),
+    customerId: row.user_id ? 'profile:' + String(row.user_id) : null,
+    subject: String(row.subject || ''),
+    status: String(row.status || ''),
+    messages,
+    createdAt: row.created_at || null,
+    updatedAt: row.updated_at || null,
+  };
+  if (includeContact) {
+    result.customerName = String(row.customer_name || '');
+    result.phone = String(row.phone || '');
   }
   return result;
 }
@@ -248,10 +312,11 @@ export function registerPrivateIntegrationResourcesApi(app: Express, deps: Depen
       { id: 'customers', operations: ['customers.read', 'customers.create', 'customers.update'] },
       { id: 'inquiries', operations: ['inquiries.read', 'inquiries.status.write'] },
       { id: 'quotes', operations: ['quotes.read', 'quotes.respond'] },
-      { id: 'orders', operations: ['orders.read', 'orders.status.write'] },
-      { id: 'crm', operations: ['followups.read', 'followups.create', 'followups.status.write'] },
+      { id: 'orders', operations: ['orders.read', 'orders.status.write', 'payment.verify', 'credit.decide', 'invoice.publish'] },
+      { id: 'crm', operations: ['customer_360.read', 'followups.read', 'followups.create', 'followups.status.write'] },
+      { id: 'support', operations: ['tickets.read', 'tickets.reply'] },
       { id: 'warehouse', operations: ['requests.read', 'request_items.review'] },
-      { id: 'forza', operations: ['catalog_lookup'], notIncluded: ['vision', 'speech', 'live_consultation'] },
+      { id: 'forza', operations: ['catalog_lookup', 'customer_events.read'], notIncluded: ['remote_vision', 'remote_speech', 'live_consultation_api'] },
       { id: 'reports', operations: ['summary.read'] },
     ],
     security: { rawDatabaseAccess: false, sourceCodeAccess: false, environmentSecretsAccess: false },
@@ -549,6 +614,304 @@ export function registerPrivateIntegrationResourcesApi(app: Express, deps: Depen
     return { order: order ? safeOrder(order, identity.scopes.includes('customers:read')) : { id, status }, revision: nextRevision };
   });
 
+  addRoute(app, 'post', '/api/v1/orders/:id/payment-confirmation', 'orders:write', 'order_payment_confirm', deps, async (req, identity) => {
+    const id = clean(req.params.id, 120);
+    const expectedRevision = Number(req.body?.expectedRevision);
+    const receiptNumber = clean(req.body?.receiptNumber || req.body?.providerReference, 120);
+    const bankName = clean(req.body?.bankName, 100);
+    const note = clean(req.body?.note, 500);
+    if (!id || !Number.isSafeInteger(expectedRevision) || expectedRevision < 0 || !receiptNumber)
+      throw deps.apiError(400, 'شناسه سفارش، نسخه اطلاعات و شماره رسید معتبر الزامی است.');
+    const revision = await transaction(async client => {
+      const currentVersion = (await client.query(
+        'select revision from app_private.portal_version where singleton=true for update',
+      )).rows[0];
+      if (Number(currentVersion?.revision || 0) !== expectedRevision)
+        throw deps.apiError(409, 'اطلاعات از زمان دریافت تغییر کرده است؛ سفارش را دوباره دریافت کنید.');
+      const order = (await client.query(
+        'select * from public.orders where id::text=$1 or metadata->>\'orderNumber\'=$1 limit 1 for update',
+        [id],
+      )).rows[0];
+      if (!order) throw deps.apiError(404, 'سفارش پیدا نشد.');
+      if (order.payment_method !== 'receipt')
+        throw deps.apiError(409, 'تأیید دستی رسید فقط برای سفارش‌های انتقال بانکی مجاز است.');
+      const attemptId = String(order.metadata?.paymentAttemptId || '');
+      if (!attemptId) throw deps.apiError(409, 'برای این سفارش درخواست پرداخت قابل تأیید وجود ندارد.');
+      const attempt = (await client.query(
+        'select * from public.payment_attempts where id=$1 and order_id=$2 for update',
+        [attemptId, order.id],
+      )).rows[0];
+      if (!attempt) throw deps.apiError(404, 'درخواست پرداخت سفارش پیدا نشد.');
+      if (attempt.provider !== 'manual_transfer')
+        throw deps.apiError(409, 'این درخواست پرداخت از نوع حواله بانکی دستی نیست.');
+      const customerReceiptNumber = String(order.metadata?.customerReceiptNumber || '');
+      if (!customerReceiptNumber || customerReceiptNumber !== receiptNumber)
+        throw deps.apiError(409, 'شماره رسید با شماره اعلام‌شده توسط مشتری مطابقت ندارد.');
+      if (attempt.state === 'verified') {
+        if (String(attempt.provider_reference || '') !== receiptNumber)
+          throw deps.apiError(409, 'این سفارش با رسید دیگری تأیید شده است.');
+        return Number(currentVersion.revision);
+      }
+      if (attempt.state !== 'pending') throw deps.apiError(409, 'وضعیت درخواست پرداخت قابل تأیید نیست.');
+      const evidence = {
+        source: 'crm-manual-transfer-review',
+        crmClientId: identity.clientId,
+        receiptNumber,
+        customerReceiptNumber: String(order.metadata?.customerReceiptNumber || ''),
+        bankName: bankName || String(order.metadata?.customerBankName || ''),
+        note,
+        verifiedAt: new Date().toISOString(),
+      };
+      await client.query(
+        'select app_private.record_verified_payment($1,$2,$3,$4,$5::jsonb)',
+        [attemptId, receiptNumber, Number(order.final_amount), String(order.currency), JSON.stringify(evidence)],
+      );
+      await client.query(
+        'update public.orders set metadata=metadata || $2::jsonb,updated_at=now() where id=$1',
+        [order.id, JSON.stringify({
+          customerBankName: bankName || String(order.metadata?.customerBankName || ''),
+          paymentVerifiedAt: evidence.verifiedAt,
+          paymentVerifiedBy: identity.clientId,
+          verifiedReceiptNumber: receiptNumber,
+        })],
+      );
+      const next = (await client.query(
+        'update app_private.portal_version set revision=revision+1 where singleton=true returning revision',
+      )).rows[0];
+      return Number(next.revision);
+    });
+    const updated = await adoptedOrders(database());
+    const order = updated.find((item: Record<string, any>) => String(item.id) === id || String(item.orderNumber) === id);
+    return { order: order ? safeOrder(order, identity.scopes.includes('customers:read')) : { id, paymentStatus: 'paid' }, revision };
+  });
+
+  addRoute(app, 'post', '/api/v1/orders/:id/credit-decision', 'orders:write', 'order_credit_decision', deps, async (req, identity) => {
+    const id = clean(req.params.id, 120);
+    const expectedRevision = Number(req.body?.expectedRevision);
+    const decision = clean(req.body?.decision, 20);
+    const note = clean(req.body?.note, 500);
+    if (!id || !Number.isSafeInteger(expectedRevision) || expectedRevision < 0 || !['approved', 'rejected'].includes(decision))
+      throw deps.apiError(400, 'شناسه سفارش، نسخه اطلاعات و تصمیم اعتباری معتبر الزامی است.');
+    const revision = await transaction(async client => {
+      const currentVersion = (await client.query(
+        'select revision from app_private.portal_version where singleton=true for update',
+      )).rows[0];
+      if (Number(currentVersion?.revision || 0) !== expectedRevision)
+        throw deps.apiError(409, 'اطلاعات از زمان دریافت تغییر کرده است؛ سفارش را دوباره دریافت کنید.');
+      const order = (await client.query(
+        'select * from public.orders where id::text=$1 or metadata->>\'orderNumber\'=$1 limit 1 for update',
+        [id],
+      )).rows[0];
+      if (!order) throw deps.apiError(404, 'سفارش پیدا نشد.');
+      if (order.payment_method !== 'credit')
+        throw deps.apiError(409, 'این سفارش با روش اعتباری ثبت نشده است.');
+      const metadata = order.metadata || {};
+      if (metadata.creditDecision === decision) return Number(currentVersion.revision);
+      if (metadata.creditDecision)
+        throw deps.apiError(409, 'برای این سفارش قبلاً تصمیم اعتباری ثبت شده است.');
+      const reservationId = String(metadata.creditReservationId || '');
+      if (!reservationId) throw deps.apiError(409, 'رزرو اعتبار این سفارش پیدا نشد.');
+      await client.query(
+        'select app_private.finish_order_credit($1,$2)',
+        [reservationId, decision === 'approved'],
+      );
+      const nextStatus = decision === 'approved' ? 'confirmed' : 'cancelled';
+      if (decision === 'rejected')
+        await client.query('select app_private.finish_order_stock($1,false)', [order.id]);
+      await client.query(
+        'update public.orders set status=$2,metadata=metadata || $3::jsonb,updated_at=now() where id=$1',
+        [order.id, nextStatus, JSON.stringify({
+          creditDecision: decision,
+          creditDecisionAt: new Date().toISOString(),
+          creditDecisionNote: note,
+          creditDecisionBy: identity.clientId,
+        })],
+      );
+      await client.query(
+        'insert into public.order_status_events(order_id,from_status,to_status,note) values($1,$2,$3,$4)',
+        [order.id, order.status, nextStatus, note || ('CRM credit decision: ' + decision)],
+      );
+      const next = (await client.query(
+        'update app_private.portal_version set revision=revision+1 where singleton=true returning revision',
+      )).rows[0];
+      return Number(next.revision);
+    });
+    const updated = await adoptedOrders(database());
+    const order = updated.find((item: Record<string, any>) => String(item.id) === id || String(item.orderNumber) === id);
+    return { order: order ? safeOrder(order, identity.scopes.includes('customers:read')) : { id, creditDecision: decision }, revision };
+  });
+
+  addRoute(app, 'post', '/api/v1/orders/:id/invoice', 'orders:write', 'order_invoice_publish', deps, async (req, identity) => {
+    const id = clean(req.params.id, 120);
+    const expectedRevision = Number(req.body?.expectedRevision);
+    const invoiceNumber = clean(req.body?.invoiceNumber, 100);
+    const invoiceDate = clean(req.body?.invoiceDate, 30);
+    const documentUrl = clean(req.body?.documentUrl, 2048);
+    const invoiceStamped = req.body?.stamped === true;
+    const invoiceTotalAmount = Number(req.body?.totalAmount);
+    const invoiceTaxAmount = Number(req.body?.taxAmount || 0);
+    const note = clean(req.body?.note, 500);
+    if (!id || !Number.isSafeInteger(expectedRevision) || expectedRevision < 0 || !invoiceNumber || !documentUrl)
+      throw deps.apiError(400, 'شناسه سفارش، نسخه اطلاعات، شماره فاکتور و لینک سند الزامی است.');
+    let parsedUrl: URL;
+    try { parsedUrl = new URL(documentUrl); } catch { throw deps.apiError(400, 'لینک سند فاکتور معتبر نیست.'); }
+    if (parsedUrl.protocol !== 'https:' || parsedUrl.username || parsedUrl.password || ['localhost', '127.0.0.1', '::1'].includes(parsedUrl.hostname))
+      throw deps.apiError(400, 'لینک فاکتور باید HTTPS و بدون اطلاعات ورود باشد.');
+    if (invoiceDate && (!/^\d{4}-\d{2}-\d{2}$/.test(invoiceDate) || Number.isNaN(Date.parse(invoiceDate))))
+      throw deps.apiError(400, 'تاریخ صدور فاکتور باید با قالب YYYY-MM-DD باشد.');
+    if (!Number.isSafeInteger(invoiceTotalAmount) || invoiceTotalAmount < 0 || !Number.isSafeInteger(invoiceTaxAmount) || invoiceTaxAmount < 0)
+      throw deps.apiError(400, 'مبالغ فاکتور معتبر نیستند.');
+
+    const revision = await transaction(async client => {
+      const currentVersion = (await client.query(
+        'select revision from app_private.portal_version where singleton=true for update',
+      )).rows[0];
+      if (Number(currentVersion?.revision || 0) !== expectedRevision)
+        throw deps.apiError(409, 'اطلاعات از زمان دریافت تغییر کرده است؛ سفارش را دوباره دریافت کنید.');
+      const order = (await client.query(
+        'select * from public.orders where id::text=$1 or metadata->>\'orderNumber\'=$1 limit 1 for update',
+        [id],
+      )).rows[0];
+      if (!order) throw deps.apiError(404, 'سفارش پیدا نشد.');
+      const metadata = order.metadata || {};
+      const creditApproved = order.payment_method === 'credit' && metadata.creditDecision === 'approved';
+      if (order.payment_status !== 'paid' && !creditApproved)
+        throw deps.apiError(409, 'فاکتور نهایی فقط پس از تأیید پرداخت یا تأیید اعتبار قابل صدور است.');
+      if (invoiceTotalAmount !== Number(order.final_amount) || invoiceTaxAmount !== Number(order.tax_amount || 0))
+        throw deps.apiError(409, 'مبلغ یا مالیات فاکتور با سفارش تأییدشده مطابقت ندارد.');
+      const duplicate = (await client.query(
+        'select id from public.orders where metadata->>\'invoiceNumber\'=$1 and id<>$2 limit 1',
+        [invoiceNumber, order.id],
+      )).rows[0];
+      if (duplicate) throw deps.apiError(409, 'شماره فاکتور قبلاً برای سفارش دیگری استفاده شده است.');
+      if (metadata.invoiceNumber) {
+        const sameInvoice =
+          String(metadata.invoiceNumber) === invoiceNumber &&
+          String(metadata.invoiceDocumentUrl) === documentUrl &&
+          metadata.invoiceStamped === invoiceStamped &&
+          Number(metadata.invoiceTotalAmount) === invoiceTotalAmount &&
+          Number(metadata.invoiceTaxAmount) === invoiceTaxAmount;
+        if (sameInvoice) return Number(currentVersion.revision);
+        throw deps.apiError(409, 'برای این سفارش قبلاً فاکتور نهایی صادر شده است؛ برای اصلاح باید فرایند اصلاح سند انجام شود.');
+      }
+      await client.query(
+        'update public.orders set metadata=metadata || $2::jsonb,updated_at=now() where id=$1',
+        [order.id, JSON.stringify({
+          invoiceNumber,
+          invoiceDate: invoiceDate || new Date().toISOString().slice(0, 10),
+          invoiceIssuedAt: new Date().toISOString(),
+          invoiceDocumentUrl: documentUrl,
+          invoiceStamped,
+          invoiceTotalAmount,
+          invoiceTaxAmount,
+          invoiceNote: note,
+          invoiceSource: 'crm',
+          invoiceIssuedBy: identity.clientId,
+        })],
+      );
+      const next = (await client.query(
+        'update app_private.portal_version set revision=revision+1 where singleton=true returning revision',
+      )).rows[0];
+      return Number(next.revision);
+    });
+    const updated = await adoptedOrders(database());
+    const order = updated.find((item: Record<string, any>) => String(item.id) === id || String(item.orderNumber) === id);
+    return { order: order ? safeOrder(order, identity.scopes.includes('customers:read')) : { id, invoiceNumber, invoiceDocumentUrl: documentUrl, invoiceStamped }, revision };
+  });
+
+  addRoute(app, 'get', '/api/v1/crm/customers/:key/360', 'crm:read', 'crm_customer_360_read', deps, async (req, identity) => {
+    deps.requireScope(identity, 'customers:read');
+    const key = validCustomerKey(req.params.key, deps);
+    const customerResult = await database().query(
+      'select b.* from (' + customerBaseSql + ') b where b.id=$1 limit 1',
+      [key.source + ':' + key.id]
+    );
+    const customerRow = customerResult.rows[0];
+    if (!customerRow) throw deps.apiError(404, 'مشتری پیدا نشد.');
+    const customer = safeCustomer(customerRow);
+    const userId = customerRow.user_id ? String(customerRow.user_id) : null;
+    const crmId = customerRow.crm_id ? String(customerRow.crm_id) : null;
+    const intelligenceEnabled = process.env.CUSTOMER_360_LOCAL_VAULT_ENABLED === 'true';
+    const purchaseOwner = "((o.user_id=$1::uuid and $1::uuid is not null) or (o.crm_customer_id=$2::text and $2::text is not null))";
+    const completed = "o.status::text in ('confirmed','packing','shipped','delivered') and coalesce(o.payment_status,'') not in ('failed','refunded','cancelled')";
+    const amount = "(coalesce(nullif(o.final_amount,0),o.total_amount,0) / case when o.currency='IRR' then 10 else 1 end)";
+    const [orderRows, finance, tickets, imageEvents, consultations, productInterests, monthlyPurchases, yearlyPurchases, topProducts, followups, portal] = await Promise.all([
+      database().query(
+        'select * from public.orders o where ' + purchaseOwner + ' order by o.created_at desc limit 50',
+        [userId, crmId]
+      ),
+      userId
+        ? database().query("select id,kind,debt_delta,wallet_delta,points_delta,reference,order_id,description,created_at from public.financial_entries where user_id=$1 order by created_at desc limit 40", [userId])
+        : Promise.resolve({ rows: [] }),
+      userId
+        ? database().query("select id,user_id,customer_name,phone,subject,status,messages,created_at,updated_at from public.support_tickets where user_id=$1 order by created_at desc limit 30", [userId])
+        : Promise.resolve({ rows: [] }),
+      userId && intelligenceEnabled
+        ? database().query("select id,device_image_id,image_sha256,mime_type,file_size,original_name,recognition_status,detected_part_type,recognized_summary,selected_product_code,matched_product_codes,similar_product_codes,recognition_result,created_at from public.customer_image_identifications where user_id=$1 order by created_at desc limit 100", [userId])
+        : Promise.resolve({ rows: [] }),
+      userId && intelligenceEnabled
+        ? database().query("select id,title,summary,status,messages,product_codes,message_count,started_at,last_message_at from public.customer_ai_consultations where user_id=$1 order by last_message_at desc limit 50", [userId])
+        : Promise.resolve({ rows: [] }),
+      userId && intelligenceEnabled
+        ? database().query("select product_code,product_name,interaction_count,first_seen_at,last_seen_at,last_consultation_id from public.customer_product_interests where user_id=$1 order by interaction_count desc,last_seen_at desc limit 30", [userId])
+        : Promise.resolve({ rows: [] }),
+      database().query(
+        "select to_char(date_trunc('month',o.created_at),'YYYY-MM') as period,count(*)::int as order_count,coalesce(sum(" + amount + "),0)::numeric as total from public.orders o where (" + completed + ") and " + purchaseOwner + " group by 1 order by 1 desc limit 24",
+        [userId, crmId]
+      ),
+      database().query(
+        "select to_char(date_trunc('year',o.created_at),'YYYY') as period,count(*)::int as order_count,coalesce(sum(" + amount + "),0)::numeric as total from public.orders o where (" + completed + ") and " + purchaseOwner + " group by 1 order by 1 desc limit 10",
+        [userId, crmId]
+      ),
+      database().query(
+        "select oi.product_code, max(oi.product_name) as product_name, sum(oi.quantity)::numeric as quantity, coalesce(sum(oi.total_price / case when o.currency='IRR' then 10 else 1 end),0)::numeric as revenue, count(distinct o.id)::int as order_count from public.order_items oi join public.orders o on o.id=oi.order_id where (" + completed + ") and " + purchaseOwner + " group by oi.product_code order by quantity desc,revenue desc limit 15",
+        [userId, crmId]
+      ),
+      intelligenceEnabled && (userId || crmId)
+        ? database().query("select f.id,f.title,f.notes,f.status,f.due_at,f.completed_at,f.created_at,f.assigned_staff_id,coalesce(u.full_name,u.username,'') as assigned_staff_name from public.customer_followups f left join public.user_profiles u on u.id=f.assigned_staff_id where ($1::uuid is not null and f.user_id=$1::uuid) or ($2::text is not null and f.crm_customer_id=$2::text) order by f.due_at asc nulls last,f.created_at desc limit 100", [userId, crmId])
+        : Promise.resolve({ rows: [] }),
+      readPortal(),
+    ]);
+    const customerIds = new Set([customer.id, key.id, userId || '', crmId || '', userId ? 'profile:' + userId : '', crmId ? 'crm:' + crmId : ''].filter(Boolean));
+    const inquiryRows = Array.isArray(portal.values.atlas_admin_inquiries_v1)
+      ? portal.values.atlas_admin_inquiries_v1 as Record<string, any>[]
+      : [];
+    const customerInquiries = inquiryRows.filter(item => customerIds.has(String(item.customerId || '')));
+    const quotes = customerInquiries.filter(item => ['answered', 'quoted', 'approved', 'converted_to_order'].includes(String(item.status || '')));
+    const inquiries = customerInquiries.filter(item => !['answered', 'quoted', 'approved', 'converted_to_order'].includes(String(item.status || '')));
+    const orders = orderRows.rows.map((row: Record<string, any>) =>
+      safeOrder({ ...orderDto(row), customerId: customer.id }, true)
+    );
+    return {
+      customer,
+      intelligenceEnabled,
+      source: 'sanatpish.com',
+      portalRevision: portal.revision,
+      orders,
+      inquiries: inquiries.map(item => safeInquiry(item, true)),
+      quotes: quotes.map(item => safeInquiry(item, true)),
+      finance: finance.rows,
+      tickets: tickets.rows.map((item: Record<string, any>) => safeTicket(item, true)),
+      imageEvents: imageEvents.rows,
+      consultations: consultations.rows,
+      productInterests: productInterests.rows,
+      monthlyPurchases: monthlyPurchases.rows,
+      yearlyPurchases: yearlyPurchases.rows,
+      topProducts: topProducts.rows,
+      followups: followups.rows,
+      dataAvailability: {
+        orders: true,
+        inquiries: true,
+        quotes: true,
+        finance: Boolean(userId),
+        tickets: Boolean(userId),
+        forzaImageHistory: intelligenceEnabled && Boolean(userId),
+        forzaConsultations: intelligenceEnabled && Boolean(userId),
+        followups: intelligenceEnabled,
+      },
+    };
+  });
+
   addRoute(app, 'get', '/api/v1/crm/customers/:key/followups', 'crm:read', 'crm_followups_read', deps, async req => {
     if (process.env.CUSTOMER_360_LOCAL_VAULT_ENABLED !== 'true') throw deps.apiError(503, 'قابلیت پیگیری CRM هنوز در این محیط فعال نشده است.');
     const key = validCustomerKey(req.params.key, deps);
@@ -597,6 +960,71 @@ export function registerPrivateIntegrationResourcesApi(app: Express, deps: Depen
     );
     if (!result.rowCount) throw deps.apiError(404, 'پیگیری پیدا نشد.');
     return { followup: result.rows[0] };
+  });
+
+  addRoute(app, 'get', '/api/v1/support/tickets', 'support:read', 'support_tickets_read', deps, async (req, identity) => {
+    const { limit, offset } = pageArgs(req);
+    const status = clean(req.query.status, 40);
+    const allowed = ['', 'new', 'open', 'pending', 'answered', 'in_progress', 'closed', 'resolved'];
+    if (!allowed.includes(status)) throw deps.apiError(400, 'وضعیت تیکت معتبر نیست.');
+    const where = status ? 'where status=$3' : '';
+    const values = status ? [limit, offset, status] : [limit, offset];
+    const [rows, count] = await Promise.all([
+      database().query('select id,user_id,customer_name,phone,subject,status,messages,created_at,updated_at from public.support_tickets ' + where + ' order by updated_at desc limit $1 offset $2', values),
+      database().query('select count(*)::int as total from public.support_tickets ' + (status ? 'where status=$1' : ''), status ? [status] : []),
+    ]);
+    const includeContact = identity.scopes.includes('customers:read');
+    return { total: Number(count.rows[0]?.total || 0), limit, offset, tickets: rows.rows.map((row: Record<string, any>) => safeTicket(row, includeContact)) };
+  });
+
+  addRoute(app, 'get', '/api/v1/support/tickets/:id', 'support:read', 'support_ticket_read', deps, async (req, identity) => {
+    const id = clean(req.params.id, 120);
+    if (!id) throw deps.apiError(400, 'شناسه تیکت معتبر نیست.');
+    const row = (await database().query(
+      'select id,user_id,customer_name,phone,subject,status,messages,created_at,updated_at from public.support_tickets where id=$1 limit 1',
+      [id]
+    )).rows[0];
+    if (!row) throw deps.apiError(404, 'تیکت پیدا نشد.');
+    return { ticket: safeTicket(row, identity.scopes.includes('customers:read')) };
+  });
+
+  addRoute(app, 'post', '/api/v1/support/tickets/:id/reply', 'support:write', 'support_ticket_reply', deps, async (req, identity) => {
+    const id = clean(req.params.id, 120);
+    const message = clean(req.body?.message, 3000);
+    const requestKey = clean(req.body?.requestKey, 120);
+    const expectedUpdatedAt = req.body?.expectedUpdatedAt ? new Date(String(req.body.expectedUpdatedAt)) : null;
+    if (!id || message.length < 1) throw deps.apiError(400, 'شناسه تیکت و متن پاسخ الزامی است.');
+    if (expectedUpdatedAt && !Number.isFinite(expectedUpdatedAt.getTime())) throw deps.apiError(400, 'نسخه زمانی تیکت معتبر نیست.');
+    const updated = await transaction(async client => {
+      const row = (await client.query(
+        'select id,user_id,customer_name,phone,subject,status,messages,created_at,updated_at from public.support_tickets where id=$1 for update',
+        [id]
+      )).rows[0];
+      if (!row) throw deps.apiError(404, 'تیکت پیدا نشد.');
+      const previous = Array.isArray(row.messages) ? row.messages : [];
+      if (requestKey) {
+        const existing = previous.find((item: Record<string, any>) => String(item?.idempotencyKey || '') === requestKey);
+        if (existing) return row;
+      }
+      if (expectedUpdatedAt && new Date(row.updated_at).getTime() !== expectedUpdatedAt.getTime())
+        throw deps.apiError(409, 'تیکت هم‌زمان تغییر کرده است؛ ابتدا نسخه جدید را دریافت کنید.');
+      const reply = {
+        id: 'crm-reply-' + randomUUID(),
+        idempotencyKey: requestKey || undefined,
+        sender: 'support',
+        senderName: 'پشتیبانی صنعت پیش',
+        message,
+        timestamp: new Date().toISOString(),
+        source: 'crm',
+        integrationClientId: identity.clientId,
+      };
+      const result = await client.query(
+        "update public.support_tickets set messages=$2::jsonb,status='answered',updated_at=now() where id=$1 returning id,user_id,customer_name,phone,subject,status,messages,created_at,updated_at",
+        [id, JSON.stringify([...previous, reply])]
+      );
+      return result.rows[0];
+    });
+    return { ticket: safeTicket(updated, identity.scopes.includes('customers:read')) };
   });
 
   addRoute(app, 'get', '/api/v1/warehouse/requests', 'warehouse:read', 'warehouse_requests_read', deps, async req => {
@@ -685,7 +1113,8 @@ export function registerPrivateIntegrationResourcesApi(app: Express, deps: Depen
   addRoute(app, 'get', '/api/v1/forza/capabilities', 'forza:use', 'forza_capabilities_read', deps, async () => ({
     capabilities: [
       { id: 'catalog_lookup', available: true, description: 'جست‌وجوی کاتالوگ خانواده و SKU' },
-      { id: 'vision_identification', available: false, description: 'شناسایی تصویری از طریق API خارجی هنوز منتشر نشده است' },
+      { id: 'customer_event_history', available: true, endpoint: '/api/v1/crm/customers/{key}/360', description: 'تاریخچه متادیتای شناسایی تصویری و مشاوره FORZA در پرونده ۳۶۰ مشتری؛ مشروط به فعال بودن مخزن محلی مشتری' },
+      { id: 'vision_identification', available: false, description: 'اجرای شناسایی تصویری از طریق API خارجی هنوز منتشر نشده است' },
       { id: 'marking_recognition', available: false, description: 'خواندن مارکینگ تسمه از طریق API خارجی هنوز منتشر نشده است' },
       { id: 'voice_consultation', available: false, description: 'مکالمه صوتی FORZA از طریق API خارجی هنوز منتشر نشده است' },
     ],

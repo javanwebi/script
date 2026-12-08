@@ -48,7 +48,6 @@ const AnnouncementsAdminModule = React.lazy(() => import('./modules/Announcement
 const SettingsSystemModule = React.lazy(() => import('./modules/SettingsSystemModule').then(module => ({ default: module.SettingsSystemModule })));
 const AdminStaffUsersModule = React.lazy(() => import('./modules/AdminStaffUsersModule').then(module => ({ default: module.AdminStaffUsersModule })));
 const ClientsAdminModule = React.lazy(() => import('./modules/ClientsAdminModule').then(module => ({ default: module.ClientsAdminModule })));
-const GuestQuoteRequestsModule = React.lazy(() => import('./modules/GuestQuoteRequestsModule').then(module => ({ default: module.GuestQuoteRequestsModule })));
 const WarehouseAccountsModule = React.lazy(() => import('./modules/WarehouseAccountsModule').then(module => ({ default: module.WarehouseAccountsModule })));
 
 export const AdminLayout: React.FC = () => {
@@ -114,7 +113,7 @@ export const AdminLayout: React.FC = () => {
     const path = location.pathname;
     if (path.includes('/admin/staff-users')) setActiveTab('staff_users');
     else if (path.includes('/admin/warehouse-accounts')) setActiveTab('warehouse_accounts');
-    else if (path.includes('/admin/guest-quotes')) setActiveTab('guest_quotes');
+    else if (path.includes('/admin/guest-quotes')) { setActiveTab('inquiries'); navigate('/admin/inquiries', { replace: true }); }
     else if (path.includes('/admin/reports/')) setActiveTab('reports');
     else if (path.includes('/admin/products')) setActiveTab('products');
     else if (path.includes('/admin/bulk-import')) setActiveTab('bulk_import');
@@ -176,20 +175,18 @@ export const AdminLayout: React.FC = () => {
     return () => { mounted = false; };
   }, [currentUser]);
 
+  useEffect(() => {
+    if (currentUser?.role !== 'staff') return;
+    const visible = Object.entries(currentUser.permissions || {})
+      .filter(([, actions]) => actions.includes('view'))
+      .map(([section]) => section);
+    if (!visible.includes(activeTab)) setActiveTab(visible[0] || 'no_access');
+  }, [currentUser, activeTab]);
+
   // Scroll to top when active tab changes
   useEffect(() => {
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
   }, [activeTab]);
-
-  useEffect(()=>{
-    if(currentUser?.role!=='staff')return;
-    const visible=Object.entries(currentUser.permissions||{}).filter(([,actions])=>actions.includes('view')).map(([section])=>section);
-    // Quote requests can be granted independently, or inherited from the
-    // existing inquiries permission for staff who already manage quotations.
-    if((currentUser.permissions?.guest_quotes||[]).includes('view') ||
-       (currentUser.permissions?.inquiries||[]).includes('view'))visible.push('guest_quotes');
-    if(!visible.includes(activeTab))setActiveTab(visible[0]||'no_access');
-  },[currentUser,activeTab]);
 
   if (checking) return <div role="status" className="p-16 text-center">در حال بررسی دسترسی مدیریت…</div>;
   if (bootstrapError) return (
@@ -205,9 +202,9 @@ export const AdminLayout: React.FC = () => {
     return <AdminLogin onLoginSuccess={user => setCurrentUser(user)} />;
   }
 
-  const canView=(section:string)=>currentUser.role==='super_admin'
-    || (currentUser.permissions?.[section]||[]).includes('view')
-    || (section==='guest_quotes' && (currentUser.permissions?.inquiries||[]).includes('view'));
+  const canView=(section:string)=>section==='crm_workspace'
+    ? currentUser.role==='super_admin'
+    : currentUser.role==='super_admin' || (currentUser.permissions?.[section]||[]).includes('view');
 
   // Real-time notification counters
   const pendingInquiries = adminService.getInquiries().filter(i => i.status === 'pending');
@@ -294,13 +291,6 @@ export const AdminLayout: React.FC = () => {
       badgeColor: 'bg-amber-500 text-white',
     },
     {
-      id: 'guest_quotes',
-      label: 'درخواست‌های پیش‌فاکتور مهمان',
-      icon: FileSpreadsheet,
-      badge: null,
-      badgeColor: 'bg-amber-500 text-white',
-    },
-    {
       id: 'orders',
       label: 'سفارش‌ها و لجستیک',
       icon: ShoppingBag,
@@ -336,13 +326,13 @@ export const AdminLayout: React.FC = () => {
   // Grouping and navigation are UI only. Never substitute menu visibility for server-side permissions.
   const groups=[
     {title:'نمای کلی',ids:['dashboard']},
-    {title:'فروش و مشتریان',ids:['orders','inquiries','guest_quotes','crm','crm_workspace','customer_grading','agencies']},
+    {title:'فروش و مشتریان',ids:['orders','inquiries','crm','crm_workspace','customer_grading','agencies']},
     {title:'کالا و محتوا',ids:['products','bulk_import','content_studio','announcements','clients']},
     {title:'سامانه',ids:['settings','staff_users','warehouse_accounts']},
   ];
   const descriptions:Record<string,string>={
-    dashboard:'نمای کلی و آمار فروش',orders:'سفارش‌ها، ارسال و بارنامه',inquiries:'پیگیری استعلام و پیش‌فاکتور',guest_quotes:'درخواست‌های بدون ثبت‌نام و ارجاع به انبارداری',
-    crm:'ورود به مرکز یکپارچه فروش و مشتریان',customer_grading:'سطوح خرید و قیمت‌گذاری',agencies:'مدیریت شبکه نمایندگی',
+    dashboard:'نمای کلی و آمار فروش',orders:'سفارش‌ها، ارسال و بارنامه',inquiries:'پیگیری استعلام و پیش‌فاکتور',
+    crm:'ارتباط با مشتری و پشتیبانی',crm_workspace:'ورود به پیش‌نمایش یکپارچه فروش و مشتریان',customer_grading:'سطوح خرید و قیمت‌گذاری',agencies:'مدیریت شبکه نمایندگی',
     products:'کاتالوگ و مشخصات کالا',bulk_import:'ورود اطلاعات از اکسل',content_studio:'محتوای صفحات و پنل‌ها',
     announcements:'اطلاعیه‌های سایت و کاربران',clients:'لوگوی مشتریان',settings:'تنظیمات و امنیت',staff_users:'ساخت کاربران واقعی و مدیریت مجوزها',warehouse_accounts:'ساخت حساب مستقل انباردار و مدیریت دسترسی',reports:'رتبه‌بندی فروش'
   };
@@ -362,11 +352,9 @@ export const AdminLayout: React.FC = () => {
       if(location.pathname!=='/admin/settings')navigate('/admin/settings');
     }else if(id==='staff_users'){
       if(location.pathname!=='/admin/staff-users')navigate('/admin/staff-users');
-    }else if(id==='guest_quotes'){
-      if(location.pathname!=='/admin/guest-quotes')navigate('/admin/guest-quotes');
     }else if(id==='warehouse_accounts'){
       if(location.pathname!=='/admin/warehouse-accounts')navigate('/admin/warehouse-accounts');
-    }else if(location.pathname.startsWith('/admin/reports/') || location.pathname.startsWith('/admin/settings') || location.pathname.startsWith('/admin/staff-users') || location.pathname.startsWith('/admin/guest-quotes') || location.pathname.startsWith('/admin/warehouse-accounts')){
+    }else if(location.pathname.startsWith('/admin/reports/') || location.pathname.startsWith('/admin/settings') || location.pathname.startsWith('/admin/staff-users') || location.pathname.startsWith('/admin/warehouse-accounts')){
       navigate('/admin',{state:{adminModule:id}});
     }
   };
@@ -394,7 +382,7 @@ export const AdminLayout: React.FC = () => {
               else if (tab === 'customer_grading') setActiveTab('customer_grading');
               else if (tab === 'announcements') setActiveTab('announcements');
               else if (tab === 'content_studio') setActiveTab('content_studio');
-              else if (tab === 'crm') window.location.assign('/crm/');
+              else if (tab === 'crm') setActiveTab('crm');
               else if (tab === 'clients') setActiveTab('clients');
               else setActiveTab(tab);
             }}
@@ -412,24 +400,12 @@ export const AdminLayout: React.FC = () => {
         return <BulkImportModule />;
       case 'inquiries':
         return <PricingInquiriesModule />;
-      case 'guest_quotes':
-        return <GuestQuoteRequestsModule canEdit={currentUser.role === 'super_admin' ||
-          (currentUser.permissions?.guest_quotes || []).includes('edit') ||
-          (currentUser.permissions?.inquiries || []).includes('edit')} />;
       case 'warehouse_accounts':
         return <WarehouseAccountsModule />;
       case 'orders':
         return <OrdersModule />;
       case 'crm':
         return <RealCustomersCrmModule />;
-      case 'crm_workspace':
-        return (
-          <section className="rounded-2xl border border-[#E9EAEC] bg-white p-6 text-right" dir="rtl">
-            <h2 className="text-lg font-extrabold text-[#333438]">CRM صنعت پیش</h2>
-            <p className="mt-2 text-sm leading-7 text-[#77797E]">مرکز یکپارچه مدیریت مشتریان، پرونده ۳۶۰ درجه، فروش، استعلام، پیش‌فاکتور، سفارش‌ها، اعتبار، قیمت‌گذاری و نمایندگی‌ها.</p>
-            <a href="/crm/" className="mt-5 inline-flex items-center justify-center rounded-xl bg-[#E56B1E] px-5 py-3 text-sm font-bold text-white hover:bg-[#cc5b15]">ورود به CRM</a>
-          </section>
-        );
       case 'clients':
         return <ClientsAdminModule />;
       case 'agencies':

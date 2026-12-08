@@ -177,19 +177,38 @@ test("portal authentication, isolation, persistence and admin edits", async (t) 
           ).status,
           400,
         );
-        const result = await request(
-          {
-            action: "inquiry",
-            code: "80301",
-            quantity: 2,
-            customerId: "forged",
-            productName: "چرخ دنده",
-            notes: "نیاز به بررسی",
-          },
-          consumer,
-        );
+        const requestPayload = {
+          action: "inquiry",
+          requestKey: "123e4567-e89b-42d3-a456-426614174000",
+          customerId: "forged",
+          notes: "نیاز به بررسی",
+          items: [
+            {
+              productCode: "80301",
+              productName: "چرخ دنده",
+              quantity: 2,
+              accountingCode: "ACC-80301",
+              unit: "عدد",
+            },
+            {
+              productCode: "80302",
+              productName: "تسمه صنعتی",
+              quantity: 3,
+              accountingCode: "ACC-80302",
+              unit: "عدد",
+            },
+          ],
+        };
+        const result = await request(requestPayload, consumer);
         assert.equal(result.status, 201);
         assert.equal(result.data.inquiry.customerId, registration.data.user.id);
+        assert.equal(result.data.inquiry.source, "sanatpish.com");
+        assert.equal(result.data.inquiry.items.length, 2);
+        assert.equal(result.data.inquiry.requestedQty, 5);
+        assert.equal(result.data.inquiry.items[0].accountingCode, "ACC-80301");
+        const duplicate = await request(requestPayload, consumer);
+        assert.equal(duplicate.status, 200);
+        assert.equal(duplicate.data.duplicate, true);
         const snapshot = await request(undefined, consumer);
         assert.equal(snapshot.data.values.atlas_admin_inquiries_v1.length, 1);
         assert.equal(

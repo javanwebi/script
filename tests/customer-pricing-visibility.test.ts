@@ -51,11 +51,18 @@ test("customer portal price surfaces use server prices and never reapply browser
   assert.match(consumer, /getCurrentCustomerSkuPrice/);
   assert.ok(productDetail.includes("currentUser.canViewPrices === true"));
   assert.ok(productDetail.includes("getCurrentCustomerSkuPrice"));
-  assert.ok(productDetail.includes("const canPurchase = buyingAllowed && canViewCommercial && !isSelectedInquiryOnly && activeUnitPrice > 0;"));
-  assert.ok(productDetail.includes("if (!canPurchase) {"));
-  assert.ok(productDetail.includes("void handleGuestQuoteRequest();"));
+  assert.ok(productDetail.includes('data-testid="belt-request-quote"'));
+  assert.ok(productDetail.includes("ثبت درخواست پیش‌فاکتور"));
+  assert.ok(productDetail.includes("onClick={() => void handleQuoteRequest()}"));
+  assert.ok(productDetail.includes('window.location.pathname.startsWith("/account") ? "/account?tab=orders_pricelist&filter=quote_pending" : "/consumer-dashboard?tab=orders&filter=quote_pending"'));
+  assert.doesNotMatch(productDetail, /handleAddToCart/);
+  assert.ok(productDetail.includes("if (!currentUser) {"));
+  assert.ok(productDetail.includes("openAuthModal(window.location.pathname + window.location.search);"));
   assert.ok(nonBeltFamilyGrid.includes("canShowPrices && unitPrice > 0"));
-  assert.ok(nonBeltFamilyGrid.includes("canAddToCart && item.unitPrice > 0 && !item.variant.inquiryOnly"));
+  assert.ok(nonBeltFamilyGrid.includes("submitInquiryItems"));
+  assert.ok(nonBeltFamilyGrid.includes("ثبت درخواست پیش‌فاکتور"));
+  assert.ok(nonBeltFamilyGrid.includes("quantityFor"));
+  assert.doesNotMatch(nonBeltFamilyGrid, /addToCart/);
   // A customer with price access but without quick-order permission must still
   // be able to submit an inquiry on mobile when stock is unavailable.
   assert.ok(productDetail.includes("disabled={quoteBusy}"));
