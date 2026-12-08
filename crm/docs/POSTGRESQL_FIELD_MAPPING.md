@@ -2,7 +2,7 @@
 
 Source commit: `628ddbd2450286f9ce828de07bbce194cce3a310`. This draft maps all 65 root properties to 134 normalized tables in a private `crm` schema inside the **existing website Supabase PostgreSQL database**. It must not create or target a separate CRM database or Supabase project. No JSON or JSONB storage columns. Legacy IDs remain TEXT so existing records can be preserved; new IDs should be UUIDs encoded as text until migration is verified. Dates in the source mix ISO, Jalali and display strings; legacy string dates remain TEXT pending a field-by-field migration policy. Integration secrets are represented by external references, not plaintext. No sample/customer data is seeded.
 
-**Not a production migration or runtime cutover.** The current Express application still uses `JsonCrmRepository`; the CRM runtime is not yet PostgreSQL-backed. Other undeclared runtime properties, duplicated IDs, required values, foreign keys, amount precision, timestamps, custom fields and polymorphic ownership must be audited against actual exported data. The normalized structures need a real asynchronous transactional PostgreSQL repository, migration importer, API compatibility tests, and permission enforcement. Apply only after a verified backup and explicit approval. Do not run this draft yet.
+**Not a production migration or business-data runtime cutover.** The CRM auth and staff/RBAC endpoints in the development branch now query PostgreSQL tables in the proposed `crm` schema, but `crm/server/db.ts` and the operational modules still use `JsonCrmRepository` for business records. This schema has not been applied. Other undeclared runtime properties, duplicated IDs, required values, foreign keys, amount precision, timestamps, custom fields and polymorphic ownership must be audited against actual exported data. The remaining operational structures need asynchronous transactional PostgreSQL repositories, a migration importer, API compatibility tests, and permission enforcement. Apply only after a verified backup and explicit approval. Do not run this draft yet.
 
 ## Source field mapping
 
@@ -1357,7 +1357,8 @@ Source commit: `628ddbd2450286f9ce828de07bbce194cce3a310`. This draft maps all 6
 
 - Review the migration against the existing Supabase database and its current grants; do not provision another database.
 - Validate SQL against a disposable Supabase-compatible PostgreSQL fixture in CI, including the `auth.users` foreign key and private-schema access controls.
-- Implement a transactional PostgreSQL repository in the CRM server using the existing server-side database connection; no browser database access and no JSON fallback in production.
-- Link staff profiles to existing Supabase Auth identities. Never copy legacy scrypt password hashes or CRM-generated bearer tokens into the new schema.
+- Validate the implemented auth/staff SQL paths against the reviewed `crm` schema and a disposable Supabase-compatible PostgreSQL fixture.
+- Implement transactional PostgreSQL repositories for customers, inquiries, proformas, orders, finance, pricing, logistics and every other operational CRM collection; no browser database access and no JSON fallback in production.
+- Import and reconcile legacy CRM operational records only after backup; never copy legacy scrypt password hashes or CRM-generated bearer tokens into the new schema.
 - Validate all source fields and reconcile row counts, foreign keys, and financial totals; perform a one-time controlled import only after backup and review.
 - Keep CRM RBAC in the private `crm` schema while using Supabase Auth as the single credential and session authority.
