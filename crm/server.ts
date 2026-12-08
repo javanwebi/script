@@ -3659,6 +3659,11 @@ app.post('/api/didar/sms/send', (req, res) => {
 
 // Start Vite or Static Server
 async function startServer() {
+  // Do not start legacy mutable routes against a PostgreSQL-enabled deployment.
+  // Read-only previews remain available while routes are migrated and tested.
+  if (!CRM_PREVIEW_MODE && (process.env.DATA_BACKEND === 'postgres' || process.env.NODE_ENV === 'production')) {
+    throw new Error('CRM_RUNTIME_CUTOVER_NOT_READY: legacy mutable routes are disabled until PostgreSQL migration is complete.');
+  }
   if (process.env.NODE_ENV !== 'production') {
     const vite = await createViteServer({
       server: { middlewareMode: true },
@@ -3680,4 +3685,7 @@ async function startServer() {
   });
 }
 
-startServer();
+startServer().catch((error) => {
+  console.error('CRM_SERVER_STARTUP_FAILED', redactSensitiveText(error instanceof Error ? error.message : error));
+  process.exitCode = 1;
+});

@@ -1,7 +1,12 @@
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
+import dotenv from 'dotenv';
 import { generateApiKey, hashSecret, resolveSafeChildPath } from './security.ts';
+
+const CRM_ENV_ROOT = path.basename(process.cwd()) === 'crm' ? path.resolve(process.cwd(), '..') : path.resolve(process.cwd());
+dotenv.config({ path: path.join(CRM_ENV_ROOT, '.env') });
+dotenv.config({ path: path.join(CRM_ENV_ROOT, 'crm', '.env') });
 import {
   ApprovalRequestRecord,
   AttachmentRecord,
@@ -76,6 +81,7 @@ export interface CustomerPortalAccount {
   username: string;
   portalUserId?: string;
   inviteToken?: string;
+  inviteTokenHash?: string;
   inviteUrl?: string;
   status: 'not_created' | 'active' | 'suspended';
   activatedAt?: string;
@@ -440,6 +446,7 @@ export interface ProformaRecord {
   siteResponseMessage?: string;
   timeline: ProformaTimelineEntryRecord[];
   shareToken?: string;
+  shareTokenHash?: string;
   sharedAt?: string;
   customerDecisionNote?: string;
   customerDecidedAt?: string;
@@ -678,7 +685,7 @@ export interface CrmSettingsListsRecord {
 export interface CrmDatabase {
   meta: {
     schemaVersion: string;
-    storageEngine: 'json_repository' | 'preview_read_only';
+    storageEngine: 'json_repository' | 'preview_read_only' | 'postgresql';
     supabaseCompatible: true;
     updatedAt: string;
     adminClaimed?: boolean;
@@ -1583,6 +1590,12 @@ class JsonCrmRepository {
     return parsed;
   }
 
+  public async initialize(): Promise<void> {}
+
+  public async refresh(): Promise<void> {}
+
+  public async flush(): Promise<void> {}
+
   public read(): CrmDatabase {
     if (this.cache) return this.cache;
     this.ensureDir();
@@ -1652,6 +1665,7 @@ class JsonCrmRepository {
   }
 }
 
+// Legacy preview adapter only; the asynchronous PostgreSQL routes are staged separately.
 export const crmRepo = new JsonCrmRepository();
 
 export function convertCurrencyAmount(

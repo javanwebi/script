@@ -13,6 +13,8 @@ export type ColumnMeta = {
   nullable: boolean;
   hasDefault: boolean;
   identity: boolean;
+  dataType?: string;
+  udtName?: string;
 };
 export type ForeignKeyMeta = {
   column: string;
@@ -133,7 +135,7 @@ export function buildRelationalTableSpecs(
     if (!parent) {
       const first = tableRules[0].tokens[0];
       if (!first) throw new Error('ریشه نگاشت برای crm.' + name + ' مشخص نیست.');
-      const rootIsArray = Array.isArray(snapshot[first.key]);
+      const rootIsArray = name === 'webhook_inbox' || Array.isArray(snapshot[first.key]);
       prefix = [{ key: first.key, each: rootIsArray || first.each }];
     } else {
       const candidates = tableRules.map((rule) => prefixForRule(rule, table));
@@ -256,9 +258,10 @@ function applyMappedValue(rule: MappingRule, value: any, env: NodeJS.ProcessEnv)
     return crypto.createHash('sha256').update(String(value)).digest('hex');
   }
   if (rule.annotation?.includes('external secret reference; no plaintext')) {
+    if (value === '') return undefined;
     const envName = SECRET_ENV_BY_SOURCE[rule.source];
     if (!envName) throw new Error('مرجع متغیر محیطی برای راز ' + rule.source + ' تعریف نشده است.');
-    if (!env[envName]) {
+    if (!env[envName] || String(value) !== env[envName]) {
       throw new Error('راز ' + rule.source + ' باید پیش از مهاجرت در متغیر محیطی سمت سرور ' + envName + ' تنظیم شود.');
     }
     return 'env:' + envName;
@@ -288,6 +291,10 @@ function typedCustomField(row: Record<string, unknown>, key: string, value: any)
 function customHeaderRow(row: Record<string, unknown>, key: string, value: any, env: NodeJS.ProcessEnv): void {
   row.header_name = key;
   const sensitive = /(authorization|token|secret|api[-_]?key|password|credential)/i.test(key);
+  if (sensitive && typeof value === 'string' && value.startsWith('env:')) {
+    row.secret_ref = value;
+    return;
+  }
   if (sensitive && value !== undefined && value !== null && value !== '') {
     const envName = 'SMS_CUSTOM_HEADER_' + key.replace(/[^A-Za-z0-9]+/g, '_').toUpperCase();
     if (!env[envName]) {
@@ -322,7 +329,7 @@ export function resolveTableContexts(snapshot: Record<string, any>, spec: Relati
   const result: SourceContext[] = [];
   for (const container of walked) {
     const mapValue = parseMapValue(container.value, spec.name);
-    if (spec.name === 'roles_permissions') {
+    if (spec.name === 'roles_permissions' || spec.name === 'staff_users_permission_overrides') {
       let position = 0;
       for (const [mapKey, actions] of Object.entries(mapValue)) {
         if (!Array.isArray(actions)) {
@@ -396,16 +403,29 @@ export function buildRelationalRows(
       for (const rule of spec.rules) {
         if (!rule.column) continue;
         if (!table.columns.has(rule.column)) throw new Error('ستون crm.' + spec.name + '.' + rule.column + ' وجود ندارد.');
-        if (pathKey(rule.tokens.slice(0, spec.prefix.length)) !== pathKey(spec.prefix)) {
+        if (spec.name !== 'webhook_inbox' && pathKey(rule.tokens.slice(0, spec.prefix.length)) !== pathKey(spec.prefix)) {
           throw new Error('مسیر فیلد ' + rule.source + ' با مسیر جدول crm.' + spec.name + ' هم‌خوان نیست.');
         }
         const suffix = rule.tokens.slice(spec.prefix.length);
-        const value = suffix.length ? getNestedValue(context.value, suffix) : context.value;
-        if (value !== undefined) row[rule.column] = applyMappedValue(rule, value, env);
+        let value = suffix.length ? getNestedValue(context.value, suffix) : context.value;
+        let alreadyHashed = false;
+        if (value === undefined && rule.annotation?.includes('hash, never raw token') && suffix.length) {
+          const storedHashPath = suffix.map((token) => ({ ...token }));
+          storedHashPath[storedHashPath.length - 1].key += 'Hash';
+          value = getNestedValue(context.value, storedHashPath);
+          if (value !== undefined && value !== null) {
+            if (typeof value !== 'string' || !/^[a-f0-9]{64}$/i.test(value)) throw new Error('Invalid stored token hash: ' + rule.source);
+            alreadyHashed = true;
+          }
+        }
+        if (value !== undefined) row[rule.column] = alreadyHashed ? String(value).toLowerCase() : applyMappedValue(rule, value, env);
       }
 
       if (table.columns.has('id') && row.id === undefined && context.value && typeof context.value === 'object' && !Array.isArray(context.value) && context.value.id !== undefined) {
         row.id = String(context.value.id);
+      }
+      if (!spec.parent && spec.mode === 'records' && table.columns.has('id') && row.id === undefined && typeof context.value === 'string') {
+        row.id = String(context.value ?? '');
       }
       if (!spec.parent && table.columns.has('id') && row.id === undefined && spec.mode === 'single') row.id = 1;
 
@@ -420,6 +440,7 @@ export function buildRelationalRows(
       }
 
       if (table.columns.has('position')) row.position = context.index;
+      if (spec.name === 'webhook_inbox') row.status = 'processed';
 
       let parentTable: string | undefined;
       let parentSourceKey: string | undefined;

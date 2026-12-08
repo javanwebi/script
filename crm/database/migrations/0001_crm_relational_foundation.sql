@@ -90,6 +90,7 @@ CREATE TABLE crm."sync_state" (
 
 CREATE TABLE crm."proformas" (
   "id" text PRIMARY KEY NOT NULL,
+  "position" integer NOT NULL DEFAULT 0 CHECK ("position" >= 0),
   "source_system" text CHECK ("source_system" IN ('sanatpish', 'crm')),
   "external_id" text,
   "external_revision" bigint,
@@ -196,6 +197,7 @@ CREATE TABLE crm."proformas_timeline" (
 
 CREATE TABLE crm."proforma_versions" (
   "id" text PRIMARY KEY NOT NULL,
+  "position" integer NOT NULL DEFAULT 0 CHECK ("position" >= 0),
   "proforma_id" text NOT NULL,
   "version_number" bigint NOT NULL,
   "proforma_serial" bigint NOT NULL,
@@ -242,6 +244,7 @@ CREATE TABLE crm."proforma_versions_items" (
 
 CREATE TABLE crm."final_invoices" (
   "id" text PRIMARY KEY NOT NULL,
+  "position" integer NOT NULL DEFAULT 0 CHECK ("position" >= 0),
   "invoice_serial" bigint NOT NULL,
   "proforma_id" text NOT NULL,
   "proforma_serial" bigint NOT NULL,
@@ -312,6 +315,7 @@ CREATE TABLE crm."final_invoices_items" (
 
 CREATE TABLE crm."customer_events" (
   "id" text PRIMARY KEY NOT NULL,
+  "position" integer NOT NULL DEFAULT 0 CHECK ("position" >= 0),
   "contact_id" text NOT NULL,
   "external_customer_id" text,
   "event_type" text NOT NULL CHECK ("event_type" IN ('inquiry', 'proforma', 'customer_decision', 'order', 'payment', 'invoice', 'portal_message', 'call_request', 'support', 'sales_followup', 'correspondence', 'forza_event')),
@@ -329,6 +333,7 @@ CREATE TABLE crm."customer_events" (
 
 CREATE TABLE crm."api_audit_logs" (
   "id" text PRIMARY KEY NOT NULL,
+  "position" integer NOT NULL DEFAULT 0 CHECK ("position" >= 0),
   "timestamp" text NOT NULL,
   "created_at" text NOT NULL,
   "direction" text NOT NULL CHECK ("direction" IN ('OUTBOUND_SANATPISH', 'INBOUND_WEBHOOK', 'POLLER')),
@@ -598,6 +603,7 @@ CREATE TABLE crm."settings_lists_payment_settings_bank_accounts" (
 
 CREATE TABLE crm."price_lists" (
   "id" text PRIMARY KEY NOT NULL,
+  "position" integer NOT NULL DEFAULT 0 CHECK ("position" >= 0),
   "code" text NOT NULL,
   "name" text NOT NULL,
   "description" text NOT NULL,
@@ -613,6 +619,7 @@ CREATE TABLE crm."price_lists" (
 
 CREATE TABLE crm."price_list_items" (
   "id" text PRIMARY KEY NOT NULL,
+  "position" integer NOT NULL DEFAULT 0 CHECK ("position" >= 0),
   "sku" text NOT NULL,
   "accounting_code" text,
   "title" text NOT NULL,
@@ -639,6 +646,7 @@ CREATE TABLE crm."price_list_items_prices" (
 
 CREATE TABLE crm."customer_special_prices" (
   "id" text PRIMARY KEY NOT NULL,
+  "position" integer NOT NULL DEFAULT 0 CHECK ("position" >= 0),
   "contact_id" text NOT NULL,
   "sku" text NOT NULL,
   "title" text NOT NULL,
@@ -653,6 +661,7 @@ CREATE TABLE crm."customer_special_prices" (
 
 CREATE TABLE crm."price_history" (
   "id" text PRIMARY KEY NOT NULL,
+  "position" integer NOT NULL DEFAULT 0 CHECK ("position" >= 0),
   "sku" text NOT NULL,
   "price_list_id" text,
   "old_price" numeric NOT NULL,
@@ -665,6 +674,7 @@ CREATE TABLE crm."price_history" (
 
 CREATE TABLE crm."contacts" (
   "id" text PRIMARY KEY NOT NULL,
+  "position" integer NOT NULL DEFAULT 0 CHECK ("position" >= 0),
   "source_system" text CHECK ("source_system" IN ('sanatpish', 'crm', 'excel')),
   "external_id" text,
   "external_revision" bigint,
@@ -759,6 +769,7 @@ CREATE TABLE crm."contacts_custom_fields" (
 
 CREATE TABLE crm."customer_addresses" (
   "id" text PRIMARY KEY NOT NULL,
+  "position" integer NOT NULL DEFAULT 0 CHECK ("position" >= 0),
   "contact_id" text NOT NULL,
   "label" text NOT NULL,
   "city" text,
@@ -772,6 +783,7 @@ CREATE TABLE crm."customer_addresses" (
 
 CREATE TABLE crm."customer_related_persons" (
   "id" text PRIMARY KEY NOT NULL,
+  "position" integer NOT NULL DEFAULT 0 CHECK ("position" >= 0),
   "contact_id" text NOT NULL,
   "full_name" text NOT NULL,
   "role_title" text NOT NULL CHECK ("role_title" IN ('buyer', 'technical', 'finance_manager', 'ceo', 'warehouse', 'other')),
@@ -783,6 +795,7 @@ CREATE TABLE crm."customer_related_persons" (
 
 CREATE TABLE crm."customer_merge_logs" (
   "id" text PRIMARY KEY NOT NULL,
+  "position" integer NOT NULL DEFAULT 0 CHECK ("position" >= 0),
   "primary_contact_id" text NOT NULL,
   "merged_contact_id" text NOT NULL,
   "merged_contact_name" text NOT NULL,
@@ -798,6 +811,7 @@ CREATE TABLE crm."customer_merge_logs" (
 
 CREATE TABLE crm."pipelines" (
   "id" text PRIMARY KEY NOT NULL,
+  "position" integer NOT NULL DEFAULT 0 CHECK ("position" >= 0),
   "name" text NOT NULL,
   "deal_success_rate" boolean,
   "rotten_rate_all" boolean
@@ -821,6 +835,7 @@ CREATE TABLE crm."pipelines_stages" (
 
 CREATE TABLE crm."deals" (
   "id" text PRIMARY KEY NOT NULL,
+  "position" integer NOT NULL DEFAULT 0 CHECK ("position" >= 0),
   "code" numeric NOT NULL,
   "title" text NOT NULL,
   "contact_id" text,
@@ -979,6 +994,7 @@ CREATE TABLE crm."deals_related_users" (
 
 CREATE TABLE crm."inquiries" (
   "id" text PRIMARY KEY NOT NULL,
+  "position" integer NOT NULL DEFAULT 0 CHECK ("position" >= 0),
   "code" text NOT NULL,
   "source_system" text NOT NULL CHECK ("source_system" IN ('sanatpish', 'crm', 'forza')),
   "external_id" text,
@@ -1056,6 +1072,7 @@ CREATE TABLE crm."inquiries_history" (
 
 CREATE TABLE crm."orders" (
   "id" text PRIMARY KEY NOT NULL,
+  "position" integer NOT NULL DEFAULT 0 CHECK ("position" >= 0),
   "order_number" text NOT NULL,
   "source_system" text NOT NULL CHECK ("source_system" IN ('sanatpish', 'crm')),
   "external_order_id" text,
@@ -1163,6 +1180,7 @@ CREATE TABLE crm."orders_history" (
 
 CREATE TABLE crm."payments" (
   "id" text PRIMARY KEY NOT NULL,
+  "position" integer NOT NULL DEFAULT 0 CHECK ("position" >= 0),
   "code" text NOT NULL,
   "contact_id" text,
   "customer_name" text NOT NULL,
@@ -1208,6 +1226,7 @@ CREATE TABLE crm."payments_legs" (
 
 CREATE TABLE crm."cheques" (
   "id" text PRIMARY KEY NOT NULL,
+  "position" integer NOT NULL DEFAULT 0 CHECK ("position" >= 0),
   "kind" text NOT NULL CHECK ("kind" IN ('cheque', 'installment')),
   "contact_id" text,
   "customer_name" text NOT NULL,
@@ -1230,6 +1249,7 @@ CREATE TABLE crm."cheques" (
 
 CREATE TABLE crm."credit_reservations" (
   "id" text PRIMARY KEY NOT NULL,
+  "position" integer NOT NULL DEFAULT 0 CHECK ("position" >= 0),
   "contact_id" text NOT NULL,
   "customer_name" text NOT NULL,
   "order_id" text,
@@ -1245,6 +1265,7 @@ CREATE TABLE crm."credit_reservations" (
 
 CREATE TABLE crm."supply_requests" (
   "id" text PRIMARY KEY NOT NULL,
+  "position" integer NOT NULL DEFAULT 0 CHECK ("position" >= 0),
   "code" text NOT NULL,
   "order_id" text,
   "inquiry_id" text,
@@ -1268,6 +1289,7 @@ CREATE TABLE crm."supply_requests" (
 
 CREATE TABLE crm."shipments" (
   "id" text PRIMARY KEY NOT NULL,
+  "position" integer NOT NULL DEFAULT 0 CHECK ("position" >= 0),
   "code" text NOT NULL,
   "order_id" text NOT NULL,
   "order_number" text NOT NULL,
@@ -1308,6 +1330,7 @@ CREATE TABLE crm."shipments_items" (
 
 CREATE TABLE crm."returns" (
   "id" text PRIMARY KEY NOT NULL,
+  "position" integer NOT NULL DEFAULT 0 CHECK ("position" >= 0),
   "code" text NOT NULL,
   "type" text NOT NULL CHECK ("type" IN ('inquiry_cancel', 'proforma_cancel', 'order_cancel', 'partial_return', 'full_return', 'exchange')),
   "order_id" text,
@@ -1343,6 +1366,7 @@ CREATE TABLE crm."returns_items" (
 
 CREATE TABLE crm."activities" (
   "id" text PRIMARY KEY NOT NULL,
+  "position" integer NOT NULL DEFAULT 0 CHECK ("position" >= 0),
   "title" text NOT NULL,
   "type" text NOT NULL CHECK ("type" IN ('call', 'incoming_call', 'meeting', 'in_person_visit', 'price_followup', 'proforma_followup', 'payment_followup', 'credit_followup', 'supply_followup', 'shipping_followup', 'factory_visit', 'after_sales', 'internal_task', 'message', 'invoice', 'shipping', 'financial', 'note')),
   "date" text NOT NULL,
@@ -1373,6 +1397,7 @@ CREATE TABLE crm."activities" (
 
 CREATE TABLE crm."notifications" (
   "id" text PRIMARY KEY NOT NULL,
+  "position" integer NOT NULL DEFAULT 0 CHECK ("position" >= 0),
   "user_id" text,
   "title" text NOT NULL,
   "body" text,
@@ -1385,6 +1410,7 @@ CREATE TABLE crm."notifications" (
 
 CREATE TABLE crm."support_tickets" (
   "id" text PRIMARY KEY NOT NULL,
+  "position" integer NOT NULL DEFAULT 0 CHECK ("position" >= 0),
   "code" text NOT NULL,
   "contact_id" text,
   "customer_name" text NOT NULL,
@@ -1413,6 +1439,7 @@ CREATE TABLE crm."support_tickets_messages" (
 
 CREATE TABLE crm."sms_messages" (
   "id" text PRIMARY KEY NOT NULL,
+  "position" integer NOT NULL DEFAULT 0 CHECK ("position" >= 0),
   "recipient_name" text NOT NULL,
   "recipient_mobile" text NOT NULL,
   "recipient_company" text,
@@ -1436,6 +1463,7 @@ CREATE TABLE crm."sms_messages" (
 
 CREATE TABLE crm."sms_received" (
   "id" text PRIMARY KEY NOT NULL,
+  "position" integer NOT NULL DEFAULT 0 CHECK ("position" >= 0),
   "sender_mobile" text NOT NULL,
   "sender_name" text,
   "sender_company" text,
@@ -1454,6 +1482,7 @@ CREATE TABLE crm."sms_received" (
 
 CREATE TABLE crm."sms_templates" (
   "id" text PRIMARY KEY NOT NULL,
+  "position" integer NOT NULL DEFAULT 0 CHECK ("position" >= 0),
   "title" text NOT NULL,
   "category" text NOT NULL,
   "message" text NOT NULL,
@@ -1473,6 +1502,7 @@ CREATE TABLE crm."sms_templates_tags" (
 
 CREATE TABLE crm."sms_lines" (
   "id" text PRIMARY KEY NOT NULL,
+  "position" integer NOT NULL DEFAULT 0 CHECK ("position" >= 0),
   "number" text NOT NULL,
   "provider" text NOT NULL,
   "type" text NOT NULL CHECK ("type" IN ('service', 'promotional')),
@@ -1483,6 +1513,7 @@ CREATE TABLE crm."sms_lines" (
 
 CREATE TABLE crm."sms_automation_rules" (
   "id" text PRIMARY KEY NOT NULL,
+  "position" integer NOT NULL DEFAULT 0 CHECK ("position" >= 0),
   "title" text NOT NULL,
   "pipeline_id" text NOT NULL,
   "pipeline_name" text NOT NULL,
@@ -1533,6 +1564,7 @@ CREATE TABLE crm."sms_gateway_config_custom_headers_json_headers" (
 
 CREATE TABLE crm."daily_tasks" (
   "id" text PRIMARY KEY NOT NULL,
+  "position" integer NOT NULL DEFAULT 0 CHECK ("position" >= 0),
   "title" text NOT NULL,
   "description" text,
   "assigned_to_user_id" text NOT NULL,
@@ -1557,6 +1589,7 @@ CREATE TABLE crm."daily_tasks" (
 
 CREATE TABLE crm."cards" (
   "id" text PRIMARY KEY NOT NULL,
+  "position" integer NOT NULL DEFAULT 0 CHECK ("position" >= 0),
   "title" text NOT NULL,
   "description" text,
   "pipeline_id" text NOT NULL,
@@ -1578,6 +1611,7 @@ CREATE TABLE crm."cards" (
 
 CREATE TABLE crm."card_pipelines" (
   "id" text PRIMARY KEY NOT NULL,
+  "position" integer NOT NULL DEFAULT 0 CHECK ("position" >= 0),
   "name" text NOT NULL,
   "rotten_rate_all" boolean NOT NULL,
   "warning_limit" boolean NOT NULL,
@@ -1601,6 +1635,7 @@ CREATE TABLE crm."card_pipelines_stages" (
 
 CREATE TABLE crm."automation_rules" (
   "id" text PRIMARY KEY NOT NULL,
+  "position" integer NOT NULL DEFAULT 0 CHECK ("position" >= 0),
   "name" text NOT NULL,
   "description" text NOT NULL,
   "trigger_event" text NOT NULL CHECK ("trigger_event" IN ('site_inquiry_created', 'inquiry_sla_overdue', 'proforma_expiring_soon', 'inactive_customer', 'order_shortage_detected', 'payment_pending_verification', 'discount_over_limit', 'shipment_delayed', 'cheque_due_soon')),
@@ -1619,6 +1654,7 @@ CREATE TABLE crm."automation_rules" (
 
 CREATE TABLE crm."automation_runs" (
   "id" text PRIMARY KEY NOT NULL,
+  "position" integer NOT NULL DEFAULT 0 CHECK ("position" >= 0),
   "rule_id" text NOT NULL,
   "rule_name" text NOT NULL,
   "dedupe_key" text NOT NULL,
@@ -1632,6 +1668,7 @@ CREATE TABLE crm."automation_runs" (
 
 CREATE TABLE crm."sales_goals" (
   "id" text PRIMARY KEY NOT NULL,
+  "position" integer NOT NULL DEFAULT 0 CHECK ("position" >= 0),
   "user_id" text,
   "user_name" text NOT NULL,
   "department_id" text,
@@ -1648,6 +1685,7 @@ CREATE TABLE crm."sales_goals" (
 
 CREATE TABLE crm."commission_rules" (
   "id" text PRIMARY KEY NOT NULL,
+  "position" integer NOT NULL DEFAULT 0 CHECK ("position" >= 0),
   "name" text NOT NULL,
   "rate_percent" numeric NOT NULL,
   "basis" text NOT NULL CHECK ("basis" IN ('collected_sales', 'confirmed_sales', 'profit_margin')),
@@ -1660,6 +1698,7 @@ CREATE TABLE crm."commission_rules" (
 
 CREATE TABLE crm."commission_records" (
   "id" text PRIMARY KEY NOT NULL,
+  "position" integer NOT NULL DEFAULT 0 CHECK ("position" >= 0),
   "user_id" text,
   "user_name" text NOT NULL,
   "period_label" text NOT NULL,
@@ -1679,6 +1718,7 @@ CREATE TABLE crm."commission_records" (
 
 CREATE TABLE crm."factories" (
   "id" text PRIMARY KEY NOT NULL,
+  "position" integer NOT NULL DEFAULT 0 CHECK ("position" >= 0),
   "contact_id" text NOT NULL,
   "name" text NOT NULL,
   "branch_or_city" text,
@@ -1752,6 +1792,7 @@ CREATE TABLE crm."factories_machines_maintenance_logs" (
 
 CREATE TABLE crm."forza_records" (
   "id" text PRIMARY KEY NOT NULL,
+  "position" integer NOT NULL DEFAULT 0 CHECK ("position" >= 0),
   "contact_id" text,
   "customer_name" text,
   "machine_id" text,
@@ -1774,6 +1815,7 @@ CREATE TABLE crm."forza_records_recommended_skus" (
 
 CREATE TABLE crm."departments" (
   "id" text PRIMARY KEY NOT NULL,
+  "position" integer NOT NULL DEFAULT 0 CHECK ("position" >= 0),
   "name" text NOT NULL,
   "code" text NOT NULL,
   "manager_user_id" text,
@@ -1786,6 +1828,7 @@ CREATE TABLE crm."departments" (
 
 CREATE TABLE crm."roles" (
   "id" text PRIMARY KEY NOT NULL,
+  "position" integer NOT NULL DEFAULT 0 CHECK ("position" >= 0),
   "code" text NOT NULL,
   "name" text NOT NULL,
   "description" text NOT NULL,
@@ -1817,6 +1860,7 @@ CREATE TABLE crm."roles_permissions" (
 
 CREATE TABLE crm."staff_users" (
   "id" text PRIMARY KEY NOT NULL,
+  "position" integer NOT NULL DEFAULT 0 CHECK ("position" >= 0),
   "auth_user_id" uuid NOT NULL UNIQUE,
   "full_name" text NOT NULL,
   "username" text NOT NULL,
@@ -1865,6 +1909,7 @@ CREATE TABLE crm."staff_users_permission_overrides" (
 
 CREATE TABLE crm."user_sessions" (
   "id" text PRIMARY KEY NOT NULL,
+  "position" integer NOT NULL DEFAULT 0 CHECK ("position" >= 0),
   "user_id" text NOT NULL,
   "auth_session_id" uuid NOT NULL,
   "user_agent" text,
@@ -1878,6 +1923,7 @@ CREATE TABLE crm."user_sessions" (
 
 CREATE TABLE crm."approval_requests" (
   "id" text PRIMARY KEY NOT NULL,
+  "position" integer NOT NULL DEFAULT 0 CHECK ("position" >= 0),
   "type" text NOT NULL CHECK ("type" IN ('discount_limit', 'price_override', 'deal_amount_limit', 'credit_approval', 'payment_confirmation', 'final_invoice_request', 'return_approval')),
   "status" text NOT NULL CHECK ("status" IN ('pending', 'approved', 'rejected')),
   "entity_type" text NOT NULL CHECK ("entity_type" IN ('proforma', 'deal', 'order', 'payment', 'return', 'contact')),
@@ -1898,6 +1944,7 @@ CREATE TABLE crm."approval_requests" (
 
 CREATE TABLE crm."audit_logs" (
   "id" text PRIMARY KEY NOT NULL,
+  "position" integer NOT NULL DEFAULT 0 CHECK ("position" >= 0),
   "timestamp" text NOT NULL,
   "created_at" text NOT NULL,
   "user_id" text,
@@ -1914,6 +1961,7 @@ CREATE TABLE crm."audit_logs" (
 
 CREATE TABLE crm."failed_jobs" (
   "id" text PRIMARY KEY NOT NULL,
+  "position" integer NOT NULL DEFAULT 0 CHECK ("position" >= 0),
   "job_type" text NOT NULL CHECK ("job_type" IN ('sanatpish_sync', 'webhook_outbound', 'accounting_push', 'sms_dispatch')),
   "target" text NOT NULL,
   "payload_preview" text NOT NULL,
@@ -1927,6 +1975,7 @@ CREATE TABLE crm."failed_jobs" (
 
 CREATE TABLE crm."webhook_inbox" (
   "id" text PRIMARY KEY NOT NULL,
+  "position" integer NOT NULL DEFAULT 0 CHECK ("position" >= 0),
   "source_system" text DEFAULT 'sanatpish' NOT NULL,
   "status" text DEFAULT 'received' NOT NULL CHECK ("status" IN ('received','processing','processed','failed')),
   "received_at" timestamptz DEFAULT now() NOT NULL,
@@ -2029,6 +2078,7 @@ CREATE TABLE crm."accounting_config" (
 
 CREATE TABLE crm."accounting_logs" (
   "id" text PRIMARY KEY NOT NULL,
+  "position" integer NOT NULL DEFAULT 0 CHECK ("position" >= 0),
   "timestamp" text NOT NULL,
   "direction" text NOT NULL CHECK ("direction" IN ('INBOUND', 'OUTBOUND')),
   "resource" text NOT NULL CHECK ("resource" IN ('price_lists', 'customer', 'invoice', 'balance', 'connection_test')),
@@ -2101,6 +2151,7 @@ CREATE TABLE crm."website_integration_webhook_logs" (
 
 CREATE TABLE crm."import_logs" (
   "id" text PRIMARY KEY NOT NULL,
+  "position" integer NOT NULL DEFAULT 0 CHECK ("position" >= 0),
   "date" text NOT NULL,
   "row_count" bigint NOT NULL,
   "created_count" bigint NOT NULL,
@@ -2114,6 +2165,7 @@ CREATE TABLE crm."import_logs" (
 
 CREATE TABLE crm."export_logs" (
   "id" text PRIMARY KEY NOT NULL,
+  "position" integer NOT NULL DEFAULT 0 CHECK ("position" >= 0),
   "date" text NOT NULL,
   "entity_type" text NOT NULL,
   "count" bigint NOT NULL,
@@ -2124,6 +2176,7 @@ CREATE TABLE crm."export_logs" (
 
 CREATE TABLE crm."custom_field_definitions" (
   "id" text PRIMARY KEY NOT NULL,
+  "position" integer NOT NULL DEFAULT 0 CHECK ("position" >= 0),
   "entity_type" text NOT NULL CHECK ("entity_type" IN ('contact', 'deal', 'order')),
   "label" text NOT NULL,
   "key" text NOT NULL,
@@ -2145,6 +2198,7 @@ CREATE TABLE crm."custom_field_definitions_options" (
 
 CREATE TABLE crm."attachments" (
   "id" text PRIMARY KEY NOT NULL,
+  "position" integer NOT NULL DEFAULT 0 CHECK ("position" >= 0),
   "entity_type" text NOT NULL CHECK ("entity_type" IN ('contact', 'deal', 'order', 'proforma')),
   "entity_id" text NOT NULL,
   "file_name" text NOT NULL,
@@ -2160,6 +2214,7 @@ CREATE TABLE crm."attachments" (
 
 CREATE TABLE crm."pinned_records" (
   "id" text PRIMARY KEY NOT NULL,
+  "position" integer NOT NULL DEFAULT 0 CHECK ("position" >= 0),
   "user_id" text NOT NULL,
   "entity_type" text NOT NULL CHECK ("entity_type" IN ('contact', 'deal', 'order', 'proforma')),
   "entity_id" text NOT NULL,
@@ -2171,6 +2226,7 @@ CREATE TABLE crm."pinned_records" (
 
 CREATE TABLE crm."dossier_notes" (
   "id" text PRIMARY KEY NOT NULL,
+  "position" integer NOT NULL DEFAULT 0 CHECK ("position" >= 0),
   "entity_type" text NOT NULL CHECK ("entity_type" IN ('contact', 'deal', 'order', 'proforma')),
   "entity_id" text NOT NULL,
   "content" text NOT NULL,
@@ -2756,6 +2812,39 @@ CREATE INDEX "dossier_notes_author_user_id_idx" ON crm."dossier_notes" ("author_
 CREATE INDEX "website_customer_links_contact_id_idx" ON crm."website_customer_links" ("contact_id");
 
 CREATE INDEX "integration_outbox_status_idx" ON crm."integration_outbox" ("status");
+
+CREATE OR REPLACE FUNCTION crm.touch_schema_revision()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, crm
+AS $crm_revision$
+BEGIN
+  UPDATE crm.schema_metadata
+  SET updated_at = clock_timestamp()::text
+  WHERE id = 1;
+  RETURN NULL;
+END;
+$crm_revision$;
+
+DO $crm_revision_triggers$
+DECLARE
+  target_table record;
+BEGIN
+  FOR target_table IN
+    SELECT tablename
+    FROM pg_tables
+    WHERE schemaname = 'crm' AND tablename <> 'schema_metadata'
+  LOOP
+    EXECUTE format(
+      'CREATE TRIGGER crm_revision_touch AFTER INSERT OR UPDATE OR DELETE ON crm.%I FOR EACH STATEMENT EXECUTE FUNCTION crm.touch_schema_revision()',
+      target_table.tablename
+    );
+  END LOOP;
+END;
+$crm_revision_triggers$;
+
+REVOKE ALL ON FUNCTION crm.touch_schema_revision() FROM PUBLIC;
 
 REVOKE ALL ON ALL TABLES IN SCHEMA crm FROM PUBLIC;
 
