@@ -3,7 +3,6 @@ import path from 'path';
 import crypto from 'crypto';
 import dotenv from 'dotenv';
 import { generateApiKey, hashSecret, resolveSafeChildPath } from './security.ts';
-import { PostgresCrmRepository } from './postgresRepository.ts';
 
 const CRM_ENV_ROOT = path.basename(process.cwd()) === 'crm' ? path.resolve(process.cwd(), '..') : path.resolve(process.cwd());
 dotenv.config({ path: path.join(CRM_ENV_ROOT, '.env') });
@@ -1666,9 +1665,8 @@ class JsonCrmRepository {
   }
 }
 
-export const crmRepo = process.env.DATA_BACKEND === 'postgres'
-  ? new PostgresCrmRepository()
-  : new JsonCrmRepository();
+// Legacy preview adapter only; the asynchronous PostgreSQL routes are staged separately.
+export const crmRepo = new JsonCrmRepository();
 
 export function convertCurrencyAmount(
   amount: number,
