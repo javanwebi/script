@@ -17,7 +17,7 @@ function cookies(req:IncomingMessage,res:ServerResponse,session:Session|null){
   `sp_refresh=; Path=/api/portal; HttpOnly; SameSite=Lax; Max-Age=0${secure}`,
  ];
  res.setHeader('Set-Cookie',values);
- req.headers.cookie=[...(req.headers.cookie || '').split(';').filter(value=>!/^\\s*sp_(access|refresh)=/.test(value)),`sp_access=${session?.access_token || ''}`,`sp_refresh=${session?.refresh_token || ''}`].join(';');
+ req.headers.cookie=[...(req.headers.cookie || '').split(';').filter(value=>!/^\s*sp_(access|refresh)=/.test(value)),`sp_access=${session?.access_token || ''}`,`sp_refresh=${session?.refresh_token || ''}`].join(';');
 }
 async function warehouseAccountsTableReady():Promise<boolean>{
  const result=await database().query("select to_regclass('app_private.warehouse_operator_accounts') is not null as ready");
