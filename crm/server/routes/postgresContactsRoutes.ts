@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { Router, type Request, type Response, type NextFunction, type RequestHandler } from 'express';
-import type { ContactRecord, CrmDatabase } from '../db.ts';
+import type { ContactRecord, CrmDatabase, CustomerAddressRecord, CustomerRelatedPersonRecord, DossierNoteRecord, PaymentMethodType } from '../db.ts';
 import { formatPersianDateTime } from '../db.ts';
 import { filterRecordsByDataScope, requireStaffAuth, requirePermission } from '../auth.ts';
 import { normalizeDigits } from '../security.ts';
@@ -84,6 +84,55 @@ function route(fn: (req:Request,res:Response)=>Promise<unknown>): RequestHandler
     });
   };
 }
+
+function requireManager(req: Request) {
+  if (!req.staffAuth?.isSuperAdmin) throw new ContactError(403,'این تغییر نیازمند تأیید مدیر مجموعه است.');
+}
+function checkFields(b: Record<string,any>, allowed: readonly string[]) {
+  for (const k of Object.keys(b)) if (!allowed.includes(k)) throw new ContactError(400,'فیلد نامعتبر: '+k);
+}
+function nonnegative(value: unknown, integer = true): number {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || (integer && !Number.isSafeInteger(value))) throw new ContactError(400,'مقدار عددی نامعتبر است.');
+  return value;
+}
+function selectedContacts(req: Request, db: CrmDatabase, ids: unknown): ContactRecord[] {
+  if (!Array.isArray(ids) || !ids.length || ids.length > 200 || ids.some(id => typeof id !== 'string')) throw new ContactError(400,'فهرست مشتریان نامعتبر است.');
+  const allowed = new Map(visible(req,db).map(c=>[c.id,c]));
+  return [...new Set<string>(ids)].map(id=>{
+    const c=allowed.get(id);
+    if (!c) throw new ContactError(404,'یک یا چند مشتری یافت نشد.');
+    return c;
+  });
+}
+function applyCommercial(c: ContactRecord, db: CrmDatabase, b: Record<string,any>) {
+  checkFields(b,['priceListId','allowedMethods','defaultMethod','cashDiscountPercent','creditLimit','creditTermDays','checkLimit','checkMaxDays','notes']);
+  if (b.priceListId !== undefined) {
+    const price=db.priceLists.find(p=>p.id===b.priceListId&&p.isActive);
+    if(!price) throw new ContactError(400,'لیست قیمت فعال یافت نشد.');
+    c.priceListId=price.id; c.gradeCode=price.code;
+  }
+  const p={...c.paymentProfile};
+  if(b.allowedMethods!==undefined){
+    if(!Array.isArray(b.allowedMethods)||!b.allowedMethods.length||b.allowedMethods.some((x:unknown)=>!['cash','credit','check'].includes(String(x)))) throw new ContactError(400,'روش پرداخت نامعتبر است.');
+    p.allowedMethods=[...new Set<PaymentMethodType>(b.allowedMethods)];
+  }
+  if(b.defaultMethod!==undefined) p.defaultMethod=b.defaultMethod;
+  if(!p.allowedMethods.includes(p.defaultMethod)) throw new ContactError(400,'روش پیش‌فرض باید در روش‌های مجاز باشد.');
+  for(const key of ['creditLimit','creditTermDays','checkLimit','checkMaxDays'] as const) if(b[key]!==undefined) p[key]=nonnegative(b[key]);
+  if(b.cashDiscountPercent!==undefined){
+    p.cashDiscountPercent=nonnegative(b.cashDiscountPercent,false);
+    if(p.cashDiscountPercent>100) throw new ContactError(400,'درصد تخفیف نامعتبر است.');
+  }
+  if(p.creditLimit<p.creditUsed||p.checkLimit<p.activeChecksAmount) throw new ContactError(409,'سقف جدید کمتر از مبلغ استفاده‌شده است.');
+  if(b.notes!==undefined) p.notes=clean(b.notes,2000);
+  c.paymentProfile=p; c.updatedAt=new Date().toISOString();
+}
+function assertDeletable(db: CrmDatabase, c: ContactRecord) {
+  if (c.portalAccount.enabled || c.externalId || c.accountingCode || c.sourceSystem==='sanatpish') throw new ContactError(409,'مشتری متصل به سایت یا حسابداری باید از مسیر بایگانی مدیریت شود.');
+  const related: Array<{contactId?:string}[]> = [db.deals,db.inquiries,db.proformas,db.orders,db.finalInvoices,db.payments,db.cheques,db.creditReservations,db.shipments,db.returns,db.customerEvents,db.customerAddresses,db.customerRelatedPersons,db.customerSpecialPrices,db.activities,db.supportTickets,db.dailyTasks,db.factories,db.forzaRecords];
+  if(related.some(rows=>rows?.some(row=>row.contactId===c.id)) || db.dossierNotes?.some(n=>n.entityType==='contact'&&n.entityId===c.id) || db.attachments?.some(n=>n.entityType==='contact'&&n.entityId===c.id)) throw new ContactError(409,'مشتری دارای پرونده یا سابقه مرتبط است؛ حذف مجاز نیست.');
+}
+
 /** Staged PostgreSQL-only API. Mount in the unified app only after all legacy
  * writers are disabled. No fallback to JSON and no remote website webhooks. */
 export function createPostgresContactsRouter(
@@ -140,11 +189,111 @@ export function createPostgresContactsRouter(
   router.delete('/api/crm/contacts/:id',auth,permission('contacts','delete'),route(async(req,res)=>{
     await repo.update(['contacts','auditLogs'],d=>{
       const c=getContact(req,d);
-      if (c.portalAccount.enabled || c.externalId || c.accountingCode) throw new ContactError(409,'مشتری متصل به سایت یا حسابداری باید از مسیر بایگانی مدیریت شود.');
+      assertDeletable(d,c);
       d.contacts=d.contacts.filter(x=>x.id!==c.id);
       recordAudit(d,req,'contact_deleted',c.id);
     });
     res.json({ok:true});
+  }));
+
+  router.patch('/api/crm/contacts/:id/commercial',auth,permission('contacts','edit'),route(async(req,res)=>{
+    requireManager(req);
+    const b=body(req);
+    const saved=await repo.update(['contacts','auditLogs'],d=>{
+      const c=getContact(req,d);
+      applyCommercial(c,d,b);
+      recordAudit(d,req,'contact_commercial_updated',c.id);
+      return safeContact(c);
+    });
+    res.json({ok:true,data:saved});
+  }));
+  router.post('/api/crm/contacts/bulk-update',auth,permission('contacts','edit'),route(async(req,res)=>{
+    requireManager(req);
+    const b=body(req);
+    checkFields(b,['ids','owner','priceListId','allowedMethods','defaultMethod']);
+    const {ids,owner,...commercial}=b;
+    const updatedCount=await repo.update(['contacts','auditLogs'],d=>{
+      const contacts=selectedContacts(req,d,ids);
+      if(owner!==undefined && !d.users.some(u=>u.isActive&&u.fullName===owner)) throw new ContactError(400,'کارشناس فعال یافت نشد.');
+      for(const c of contacts){
+        if(owner!==undefined) c.owner=owner;
+        if(commercial.allowedMethods && commercial.defaultMethod===undefined && !commercial.allowedMethods.includes(c.paymentProfile.defaultMethod)) {
+          applyCommercial(c,d,{...commercial,defaultMethod:commercial.allowedMethods[0]});
+        } else applyCommercial(c,d,commercial);
+        recordAudit(d,req,'contact_bulk_updated',c.id);
+      }
+      return contacts.length;
+    });
+    res.json({ok:true,updatedCount});
+  }));
+  router.post('/api/crm/contacts/bulk-delete',auth,permission('contacts','delete'),route(async(req,res)=>{
+    const b=body(req);
+    checkFields(b,['ids']);
+    const deletedCount=await repo.update(['contacts','auditLogs'],d=>{
+      const contacts=selectedContacts(req,d,b.ids);
+      contacts.forEach(c=>assertDeletable(d,c));
+      const ids=new Set(contacts.map(c=>c.id));
+      d.contacts=d.contacts.filter(c=>!ids.has(c.id));
+      for(const id of ids) recordAudit(d,req,'contact_deleted',id);
+      return ids.size;
+    });
+    res.json({ok:true,deletedCount});
+  }));
+  router.get('/api/crm/contacts/:id/dossier',auth,permission('contacts','view'),route(async(req,res)=>{
+    const db=await repo.read();
+    const c=getContact(req,db);
+    res.json({ok:true,data:{
+      contact:safeContact(c),
+      addresses:db.customerAddresses.filter(x=>x.contactId===c.id),
+      relatedPersons:db.customerRelatedPersons.filter(x=>x.contactId===c.id),
+      notes:db.dossierNotes.filter(x=>x.entityType==='contact'&&x.entityId===c.id),
+    }});
+  }));
+  router.post('/api/crm/contacts/:id/addresses',auth,permission('contacts','edit'),route(async(req,res)=>{
+    const b=body(req);
+    checkFields(b,['label','city','address','postalCode','locationCoords','recipientName','recipientPhone','isDefault']);
+    const saved=await repo.update(['customerAddresses','auditLogs'],d=>{
+      const c=getContact(req,d);
+      const entry:CustomerAddressRecord={id:'addr-'+crypto.randomUUID(),contactId:c.id,label:clean(b.label,100),address:clean(b.address,2000)};
+      if(!entry.address||!entry.label) throw new ContactError(400,'عنوان و نشانی الزامی است.');
+      for(const key of ['city','postalCode','locationCoords','recipientName','recipientPhone'] as const) if(b[key]!==undefined) entry[key]=clean(b[key],250);
+      if(b.isDefault!==undefined&&typeof b.isDefault!=='boolean') throw new ContactError(400,'وضعیت نشانی نامعتبر است.');
+      entry.isDefault=b.isDefault===true;
+      if(entry.isDefault) for(const x of d.customerAddresses) if(x.contactId===c.id) x.isDefault=false;
+      d.customerAddresses.unshift(entry);
+      recordAudit(d,req,'contact_address_created',c.id);
+      return entry;
+    });
+    res.status(201).json({ok:true,data:saved});
+  }));
+  router.post('/api/crm/contacts/:id/related-persons',auth,permission('contacts','edit'),route(async(req,res)=>{
+    const b=body(req);
+    checkFields(b,['fullName','roleTitle','roleLabel','mobile','email','note']);
+    const saved=await repo.update(['customerRelatedPersons','auditLogs'],d=>{
+      const c=getContact(req,d);
+      if(!['buyer','technical','finance_manager','ceo','warehouse','other'].includes(b.roleTitle)) throw new ContactError(400,'سمت شخص نامعتبر است.');
+      const entry:CustomerRelatedPersonRecord={id:'person-'+crypto.randomUUID(),contactId:c.id,fullName:clean(b.fullName,250),roleTitle:b.roleTitle,roleLabel:clean(b.roleLabel||b.roleTitle,250)};
+      if(!entry.fullName) throw new ContactError(400,'نام شخص الزامی است.');
+      for(const key of ['mobile','email','note'] as const) if(b[key]!==undefined) entry[key]=clean(b[key],500);
+      d.customerRelatedPersons.unshift(entry);
+      recordAudit(d,req,'contact_related_person_created',c.id);
+      return entry;
+    });
+    res.status(201).json({ok:true,data:saved});
+  }));
+  router.post('/api/crm/contacts/:id/notes',auth,permission('contacts','edit'),route(async(req,res)=>{
+    const b=body(req);
+    checkFields(b,['content','isPinned']);
+    const saved=await repo.update(['dossierNotes','auditLogs'],d=>{
+      const c=getContact(req,d);
+      const now=new Date().toISOString();
+      const entry:DossierNoteRecord={id:'dnote-'+crypto.randomUUID(),entityType:'contact',entityId:c.id,content:clean(b.content,10000),isPinned:b.isPinned===true,authorUserId:req.staffAuth!.user.id,authorName:req.staffAuth!.user.fullName,createdAt:now,updatedAt:now};
+      if(!entry.content) throw new ContactError(400,'متن یادداشت الزامی است.');
+      d.dossierNotes.unshift(entry);
+      recordAudit(d,req,'contact_note_created',c.id);
+      return entry;
+    });
+    res.status(201).json({ok:true,data:saved});
   }));
   return router;
 }
