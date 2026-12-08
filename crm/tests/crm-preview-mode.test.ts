@@ -12,6 +12,8 @@ test('CRM preview is read-only and never falls through to CRM schema migration',
   const auth = read('crm/server/auth.ts');
   assert.match(server, /CRM_PREVIEW_MODE = process\.env\.CRM_PREVIEW_MODE === '1'/);
   assert.match(server, /CRM_PREVIEW_READ_ONLY/);
+  const connection = read('server/db/connection.ts');
+  assert.match(connection, /CRM_PREVIEW_MODE==='1'.*default_transaction_read_only=on/);
   assert.match(server, /!\['GET', 'HEAD', 'OPTIONS'\]\.includes\(req\.method\)/);
   assert.match(server, /if \(!CRM_PREVIEW_MODE\) startSanatpishBackgroundPoller\(\)/);
   assert.match(auth, /PREVIEW_ADMIN_ONLY/);
