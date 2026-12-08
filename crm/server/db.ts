@@ -852,6 +852,19 @@ function buildInitialDatabase(): CrmDatabase {
   const initialKey = generateApiKey('sp_live');
   const webhookSecret = `whsec_${crypto.randomBytes(16).toString('hex')}`;
   const accountingWebhookSecret = `accsec_${crypto.randomBytes(16).toString('hex')}`;
+  const sanatpishConfig = buildDefaultSanatpishConfig();
+  const syncState = buildDefaultSyncState();
+  const smsGatewayConfig = buildDefaultSmsGatewayConfig(now, `smswh_${crypto.randomBytes(12).toString('hex')}`);
+  if (previewMode) {
+    // Never copy website, accounting, or SMS credentials into the isolated preview store.
+    sanatpishConfig.clientId = '';
+    sanatpishConfig.clientSecret = '';
+    syncState.pollingEnabled = false;
+    smsGatewayConfig.apiKey = '';
+    smsGatewayConfig.username = '';
+    smsGatewayConfig.password = '';
+    smsGatewayConfig.isConnected = false;
+  }
 
   const priceLists: PriceListRecord[] = [
     {
@@ -1220,8 +1233,8 @@ function buildInitialDatabase(): CrmDatabase {
       adminClaimed: previewMode,
     },
     sellerProfile: buildDefaultSellerProfile(now),
-    sanatpishConfig: buildDefaultSanatpishConfig(),
-    syncState: buildDefaultSyncState(),
+    sanatpishConfig,
+    syncState,
     proformas: [],
     proformaVersions: [],
     finalInvoices: [],
@@ -1254,7 +1267,7 @@ function buildInitialDatabase(): CrmDatabase {
     smsTemplates: [],
     smsLines: [],
     smsAutomationRules: [],
-    smsGatewayConfig: buildDefaultSmsGatewayConfig(now, `smswh_${crypto.randomBytes(12).toString('hex')}`),
+    smsGatewayConfig,
     dailyTasks: [],
     cards: [],
     cardPipelines: buildDefaultCardPipelines(now),
@@ -1279,7 +1292,7 @@ function buildInitialDatabase(): CrmDatabase {
       baseUrl: '',
       authType: 'bearer',
       authHeaderName: 'X-API-Key',
-      apiKeyOrToken: process.env.ACCOUNTING_API_KEY || '',
+      apiKeyOrToken: previewMode ? '' : process.env.ACCOUNTING_API_KEY || '',
       endpoints: {
         pullPricesPath: '/api/items/prices',
         pullCustomerBalancePath: '/api/customers/balance',
