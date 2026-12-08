@@ -206,6 +206,7 @@ export const AdminLayout: React.FC = () => {
   }
 
   const canView=(section:string)=>currentUser.role==='super_admin'
+    || (section==='crm_workspace' && (currentUser.permissions?.crm||[]).includes('view'))
     || (currentUser.permissions?.[section]||[]).includes('view')
     || (section==='guest_quotes' && (currentUser.permissions?.inquiries||[]).includes('view'));
 
@@ -249,10 +250,16 @@ export const AdminLayout: React.FC = () => {
     },
     {
       id: 'crm',
-      label: 'CRM صنعت پیش',
+      label: 'مشتریان و CRM',
       icon: Users,
       badge: openTickets.length > 0 ? toPersianDigits(openTickets.length) : null,
       badgeColor: 'bg-purple-500 text-white',
+    },
+    {
+      id: 'crm_workspace',
+      label: 'CRM صنعت پیش',
+      icon: Users,
+      badge: null,
     },
     {
       id: 'customer_grading',
@@ -330,7 +337,7 @@ export const AdminLayout: React.FC = () => {
   // Grouping and navigation are UI only. Never substitute menu visibility for server-side permissions.
   const groups=[
     {title:'نمای کلی',ids:['dashboard']},
-    {title:'فروش و مشتریان',ids:['orders','inquiries','guest_quotes','crm','customer_grading','agencies']},
+    {title:'فروش و مشتریان',ids:['orders','inquiries','guest_quotes','crm','crm_workspace','customer_grading','agencies']},
     {title:'کالا و محتوا',ids:['products','bulk_import','content_studio','announcements','clients']},
     {title:'سامانه',ids:['settings','staff_users','warehouse_accounts']},
   ];
@@ -345,7 +352,7 @@ export const AdminLayout: React.FC = () => {
     .filter(item=>item && canView(item.id) && (item.label+' '+descriptions[item.id]).includes(globalSearchQuery.trim()))})).filter(g=>g.items.length);
   const selectModule=(id:string)=>{
     if(!canView(id))return;
-    if(id==='crm'){
+    if(id==='crm_workspace'){
       window.location.assign('/crm/');
       return;
     }
