@@ -11,6 +11,7 @@ import {
   redactSensitiveText,
 } from './db.ts';
 import { normalizeDigits, validateExternalHttpUrl } from './security.ts';
+import { runWithPostgresCrmSnapshot } from './postgresRuntime.ts';
 
 interface CachedToken {
   accessToken: string;
@@ -975,14 +976,22 @@ export function startSanatpishBackgroundPoller() {
   if (pollerIntervalHandle) return;
 
   const runTick = async () => {
-    try {
-      const db = crmRepo.read();
-      if (!db.syncState?.pollingEnabled || db.syncState?.isPaused) return;
-      const creds = getEffectiveSanatpishCredentials();
-      if (!creds.clientId || !creds.clientSecret) return;
-      await pollSanatpishNow({ trigger: 'poller' });
-    } catch {
-      // Errors are persisted inside syncState & apiAuditLogs
+    const run = async () => {
+      try {
+        const db = crmRepo.read();
+        if (!db.syncState?.pollingEnabled || db.syncState?.isPaused) return;
+        const creds = getEffectiveSanatpishCredentials();
+        if (!creds.clientId || !creds.clientSecret) return;
+        await pollSanatpishNow({ trigger: 'poller' });
+      } catch {
+        // Errors are persisted inside syncState & apiAuditLogs
+      }
+    };
+
+    if (process.env.CRM_RUNTIME_BACKEND === 'postgres') {
+      await runWithPostgresCrmSnapshot(run);
+    } else {
+      await run();
     }
   };
 
