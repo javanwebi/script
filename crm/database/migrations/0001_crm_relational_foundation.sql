@@ -1817,7 +1817,7 @@ CREATE TABLE crm."roles_permissions" (
 
 CREATE TABLE crm."staff_users" (
   "id" text PRIMARY KEY NOT NULL,
-  "auth_user_id" uuid NOT NULL UNIQUE REFERENCES auth.users(id) ON DELETE CASCADE,
+  "auth_user_id" uuid NOT NULL UNIQUE,
   "full_name" text NOT NULL,
   "username" text NOT NULL,
   "email" text NOT NULL,
