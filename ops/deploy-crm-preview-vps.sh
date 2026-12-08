@@ -182,14 +182,7 @@ location ^~ /crm/ {
   proxy_set_header X-Forwarded-Proto $scheme;
   proxy_read_timeout 60s;
 }
-location = /api/auth {
-  proxy_pass http://127.0.0.1:3021;
-  proxy_set_header Host $host;
-  proxy_set_header X-Real-IP $remote_addr;
-  proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-  proxy_set_header X-Forwarded-Proto $scheme;
-}
-location ^~ /api/auth/ {
+location ^~ /api/crm-preview/auth/ {
   proxy_pass http://127.0.0.1:3021;
   proxy_set_header Host $host;
   proxy_set_header X-Real-IP $remote_addr;
@@ -302,9 +295,9 @@ curl --noproxy '*' -kfsS --connect-timeout 4 --max-time 15 \
   https://sanatpish.com/crm/ | grep -qi '<html'
 curl --noproxy '*' -kfsS --connect-timeout 4 --max-time 15 \
   --resolve sanatpish.com:443:127.0.0.1 \
-  https://sanatpish.com/api/auth/status | grep -q '"preview":true'
+  https://sanatpish.com/api/crm-preview/auth/status | grep -q '"preview":true'
 AUTH_STATUS="$(curl --noproxy '*' -skS --connect-timeout 4 --max-time 15 -o /dev/null -w '%{http_code}' \
-  --resolve sanatpish.com:443:127.0.0.1 https://sanatpish.com/api/auth/me)"
+  --resolve sanatpish.com:443:127.0.0.1 https://sanatpish.com/api/crm-preview/auth/me)"
 test "$AUTH_STATUS" = "401"
 WRITE_STATUS="$(curl --noproxy '*' -skS --connect-timeout 4 --max-time 15 -o /dev/null -w '%{http_code}' \
   --resolve sanatpish.com:443:127.0.0.1 -X POST -H 'Origin: https://sanatpish.com' -H 'Content-Type: application/json' \
