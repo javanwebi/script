@@ -625,7 +625,7 @@ export function createAuthRouter(): Router {
     if (!cleanName || !/^[a-z][a-z0-9_]{3,31}$/.test(cleanUsername) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
       throw new CrmAuthError(400, 'نام، نام کاربری معتبر و ایمیل مدیر سایت الزامی است.');
     }
-    if (cleanPassword.length < 10 || cleanPassword.length > 128) throw new CrmAuthError(400, 'رمز حساب مدیر سایت باید حداقل ۱۰ نویسه باشد.');
+    if (!cleanPassword || cleanPassword.length > 128) throw new CrmAuthError(400, 'رمز عبور فعلی حساب مدیر سایت را وارد کنید.');
     await ensureCrmSchemaReady();
     if (!(await isFirstRunSetupRequired())) throw new CrmAuthError(409, 'مدیر CRM قبلاً متصل شده است؛ از فرم ورود استفاده کنید.');
     const signed = await signInSupabaseWithPassword(cleanEmail, cleanPassword);
