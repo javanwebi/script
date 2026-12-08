@@ -1665,8 +1665,38 @@ class JsonCrmRepository {
   }
 }
 
-// Legacy preview adapter only; the asynchronous PostgreSQL routes are staged separately.
-export const crmRepo = new JsonCrmRepository();
+export type CrmBackupRecord = { fileName: string; sizeBytes: number; createdAt: string };
+export type CrmBackupListItem = { fileName: string; sizeBytes: number; modifiedAt: string };
+
+export interface CrmRepositoryAdapter {
+  read(): CrmDatabase;
+  update(mutator: (db: CrmDatabase) => void): CrmDatabase;
+  createBackup(reason?: string): CrmBackupRecord | Promise<CrmBackupRecord>;
+  listBackups(): CrmBackupListItem[] | Promise<CrmBackupListItem[]>;
+  restoreBackup(fileName: string): CrmDatabase | Promise<CrmDatabase>;
+}
+
+const jsonCrmRepository = new JsonCrmRepository();
+let activeCrmRepository: CrmRepositoryAdapter = jsonCrmRepository;
+
+/** Install the production repository adapter before the HTTP server starts.
+ * The JSON implementation remains available only for local development and
+ * the isolated read-only preview; production startup requires PostgreSQL. */
+export function installCrmRepositoryAdapter(adapter: CrmRepositoryAdapter): () => void {
+  const previous = activeCrmRepository;
+  activeCrmRepository = adapter;
+  return () => {
+    activeCrmRepository = previous;
+  };
+}
+
+export const crmRepo: CrmRepositoryAdapter = {
+  read: () => activeCrmRepository.read(),
+  update: (mutator) => activeCrmRepository.update(mutator),
+  createBackup: (reason) => activeCrmRepository.createBackup(reason),
+  listBackups: () => activeCrmRepository.listBackups(),
+  restoreBackup: (fileName) => activeCrmRepository.restoreBackup(fileName),
+};
 
 export function convertCurrencyAmount(
   amount: number,
