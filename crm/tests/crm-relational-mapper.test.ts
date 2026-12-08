@@ -1,0 +1,147 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import {
+  buildRelationalRows,
+  parseRelationalMapping,
+  RelationalTableMeta,
+} from '../database/relational-mapper.ts';
+
+function table(
+  name: string,
+  columns: Array<[string, boolean?, boolean?, boolean?]>,
+  primaryKey: string[],
+  foreignKeys: Array<{ column: string; referencedTable: string; referencedColumn: string }> = [],
+): RelationalTableMeta {
+  return {
+    name,
+    columns: new Map(columns.map(([column, nullable = false, hasDefault = false, identity = false]) => [
+      column,
+      { nullable, hasDefault, identity },
+    ])),
+    primaryKey,
+    foreignKeys,
+  };
+}
+
+test('maps root records and scalar/custom-field child collections without JSON columns', () => {
+  const snapshot = {
+    contacts: [{
+      id: 'contact-1',
+      name: 'Factory A',
+      categories: ['textile', 'food'],
+      customFields: { industry: 'textile', machines: 12, approved: true },
+    }],
+  };
+  const mapping = [
+    '- contacts[].name -> contacts.name',
+    '- contacts[].categories -> contacts_categories',
+    '- contacts[].customFields -> contacts_custom_fields (typed custom field values)',
+  ].join('\n');
+  const tables = new Map<string, RelationalTableMeta>([
+    ['contacts', table('contacts', [['id'], ['name']], ['id'])],
+    ['contacts_categories', table('contacts_categories', [['row_id', false, true, true], ['parent_id'], ['position'], ['value']], ['row_id'], [
+      { column: 'parent_id', referencedTable: 'contacts', referencedColumn: 'id' },
+    ])],
+    ['contacts_custom_fields', table('contacts_custom_fields', [
+      ['row_id', false, true, true], ['parent_id'], ['position'], ['field_key'],
+      ['text_value', true], ['number_value', true], ['date_value', true], ['boolean_value', true],
+    ], ['row_id'], [
+      { column: 'parent_id', referencedTable: 'contacts', referencedColumn: 'id' },
+    ])],
+  ]);
+  const rules = parseRelationalMapping(mapping);
+  const result = buildRelationalRows(snapshot, rules, tables, {});
+  const contact = result.rows.find((row) => row.table === 'contacts');
+  const categories = result.rows.filter((row) => row.table === 'contacts_categories');
+  const customFields = result.rows.filter((row) => row.table === 'contacts_custom_fields');
+
+  assert.deepEqual(contact?.row, { name: 'Factory A', id: 'contact-1' });
+  assert.equal(categories.length, 2);
+  assert.deepEqual(categories.map((row) => [row.row.value, row.row.position]), [['textile', 0], ['food', 1]]);
+  assert.ok(categories.every((row) => row.parentTable === 'contacts' && row.parentSourceKey === contact?.sourceKey));
+  assert.equal(customFields.length, 3);
+  assert.deepEqual(
+    customFields.map((row) => [row.row.field_key, row.row.text_value, row.row.number_value, row.row.boolean_value]),
+    [['industry', 'textile', undefined, undefined], ['machines', undefined, 12, undefined], ['approved', undefined, undefined, true]],
+  );
+});
+
+test('maps nested arrays through generated row_id parent keys', () => {
+  const snapshot = {
+    websiteIntegration: {
+      siteName: 'Sanat Pish',
+      apiKeys: [{ id: 'key-1', name: 'Website', scopes: ['portal:read', 'orders:write'] }],
+    },
+  };
+  const mapping = [
+    '- websiteIntegration.siteName -> website_integration.site_name',
+    '- websiteIntegration.apiKeys -> website_integration_api_keys',
+    '- websiteIntegration.apiKeys[].id -> website_integration_api_keys.id',
+    '- websiteIntegration.apiKeys[].name -> website_integration_api_keys.name',
+    '- websiteIntegration.apiKeys[].scopes -> website_integration_api_keys_scopes',
+  ].join('\n');
+  const tables = new Map<string, RelationalTableMeta>([
+    ['website_integration', table('website_integration', [['id', false, true], ['site_name']], ['id'])],
+    ['website_integration_api_keys', table('website_integration_api_keys', [
+      ['row_id', false, true, true], ['parent_id'], ['position'], ['id'], ['name'],
+    ], ['row_id'], [
+      { column: 'parent_id', referencedTable: 'website_integration', referencedColumn: 'id' },
+    ])],
+    ['website_integration_api_keys_scopes', table('website_integration_api_keys_scopes', [
+      ['row_id', false, true, true], ['parent_id'], ['position'], ['value'],
+    ], ['row_id'], [
+      { column: 'parent_id', referencedTable: 'website_integration_api_keys', referencedColumn: 'row_id' },
+    ])],
+  ]);
+  const result = buildRelationalRows(snapshot, parseRelationalMapping(mapping), tables, {});
+  const apiKey = result.rows.find((row) => row.table === 'website_integration_api_keys');
+  const scopes = result.rows.filter((row) => row.table === 'website_integration_api_keys_scopes');
+
+  assert.equal(apiKey?.row.id, 'key-1');
+  assert.equal(apiKey?.parentTable, 'website_integration');
+  assert.equal(scopes.length, 2);
+  assert.ok(scopes.every((row) => row.parentTable === 'website_integration_api_keys'));
+  assert.ok(scopes.every((row) => row.parentSourceKey === apiKey?.sourceKey));
+  assert.deepEqual(scopes.map((row) => row.row.value), ['portal:read', 'orders:write']);
+});
+
+test('hashes one-time tokens and stores secret references, never raw values', () => {
+  const snapshot = {
+    proformas: [{ id: 'pf-1', shareToken: 'one-time-share-token' }],
+    sanatpishConfig: { clientSecret: 'not-persisted-secret' },
+  };
+  const mapping = [
+    '- proformas[].shareToken -> proformas.share_token_hash (hash, never raw token)',
+    '- sanatpishConfig.clientSecret -> sanatpish_config.client_secret_ref (external secret reference; no plaintext)',
+  ].join('\n');
+  const tables = new Map<string, RelationalTableMeta>([
+    ['proformas', table('proformas', [['id'], ['share_token_hash', true]], ['id'])],
+    ['sanatpish_config', table('sanatpish_config', [['id', false, true], ['client_secret_ref', true]], ['id'])],
+  ]);
+  const result = buildRelationalRows(snapshot, parseRelationalMapping(mapping), tables, {
+    SANATPISH_CLIENT_SECRET: 'configured-outside-the-database',
+  });
+  const proforma = result.rows.find((row) => row.table === 'proformas');
+  const config = result.rows.find((row) => row.table === 'sanatpish_config');
+
+  assert.equal(proforma?.row.share_token_hash, crypto.createHash('sha256').update('one-time-share-token').digest('hex'));
+  assert.notEqual(proforma?.row.share_token_hash, 'one-time-share-token');
+  assert.equal(config?.row.client_secret_ref, 'env:SANATPISH_CLIENT_SECRET');
+  assert.notEqual(config?.row.client_secret_ref, 'not-persisted-secret');
+});
+
+test('rejects missing mapped parent rows and unsupported nested arrays instead of silently dropping data', () => {
+  const snapshot = { contacts: [{ id: 'c1', categories: 'not-an-array' }] };
+  const mapping = '- contacts[].categories -> contacts_categories';
+  const tables = new Map<string, RelationalTableMeta>([
+    ['contacts', table('contacts', [['id']], ['id'])],
+    ['contacts_categories', table('contacts_categories', [['row_id', false, true, true], ['parent_id'], ['position'], ['value']], ['row_id'], [
+      { column: 'parent_id', referencedTable: 'contacts', referencedColumn: 'id' },
+    ])],
+  ]);
+  assert.throws(
+    () => buildRelationalRows(snapshot, parseRelationalMapping(mapping), tables, {}),
+    /فیلد آرایه‌ای در منبع، آرایه نیست/,
+  );
+});
