@@ -17,6 +17,7 @@ import {
 
 // CRM uses the website's HttpOnly Supabase cookies. No access or refresh token is
 // exposed to JavaScript, React state, localStorage, sessionStorage, or Authorization headers.
+const AUTH_BASE = import.meta.env.VITE_CRM_PREVIEW_MODE === 'true' ? '/api/crm-preview/auth' : '/api/auth';
 let onUnauthorizedHandler: (() => void) | null = null;
 
 export function setOnUnauthorizedHandler(handler: (() => void) | null) {
@@ -37,9 +38,9 @@ async function requestJson<T>(url: string, options?: RequestInit): Promise<T> {
 
   const data = await res.json().catch(() => ({}));
   const isPublicAuthRoute =
-    url.startsWith('/api/auth/login') ||
-    url.startsWith('/api/auth/setup-admin') ||
-    url.startsWith('/api/auth/status');
+    url.startsWith(`${AUTH_BASE}/login`) ||
+    url.startsWith(`${AUTH_BASE}/setup-admin`) ||
+    url.startsWith(`${AUTH_BASE}/status`);
   if (res.status === 401 && !isPublicAuthRoute && onUnauthorizedHandler) {
     onUnauthorizedHandler();
   }
@@ -53,24 +54,24 @@ export const crmApi = {
   // Authentication & Sessions
   authStatus: () =>
     requestJson<{ ok: boolean; requiresSetup: boolean; envAdminConfigured: boolean; companyName: string }>(
-      '/api/auth/status'
+      `${AUTH_BASE}/status`
     ),
   setupAdmin: (payload: { fullName: string; username: string; email: string; password: string }) =>
-    requestJson<any>('/api/auth/setup-admin', { method: 'POST', body: JSON.stringify(payload) }),
+    requestJson<any>(`${AUTH_BASE}/setup-admin`, { method: 'POST', body: JSON.stringify(payload) }),
   login: (identifier: string, password: string) =>
-    requestJson<any>('/api/auth/login', {
+    requestJson<any>(`${AUTH_BASE}/login`, {
       method: 'POST',
       body: JSON.stringify({ identifier, password }),
     }),
-  me: () => requestJson<any>('/api/auth/me'),
-  logout: () => requestJson<{ ok: boolean }>('/api/auth/logout', { method: 'POST' }),
+  me: () => requestJson<any>(`${AUTH_BASE}/me`),
+  logout: () => requestJson<{ ok: boolean }>(`${AUTH_BASE}/logout`, { method: 'POST' }),
   changePassword: (currentPassword: string, newPassword: string) =>
-    requestJson<{ ok: boolean }>('/api/auth/change-password', {
+    requestJson<{ ok: boolean }>(`${AUTH_BASE}/change-password`, {
       method: 'POST',
       body: JSON.stringify({ currentPassword, newPassword }),
     }),
-  listSessions: () => requestJson<{ ok: boolean; data: any[] }>('/api/auth/sessions'),
-  revokeSession: (id: string) => requestJson<{ ok: boolean }>(`/api/auth/sessions/${id}`, { method: 'DELETE' }),
+  listSessions: () => requestJson<{ ok: boolean; data: any[] }>(`${AUTH_BASE}/sessions`),
+  revokeSession: (id: string) => requestJson<{ ok: boolean }>(`${AUTH_BASE}/sessions/${id}`, { method: 'DELETE' }),
 
   // Staff, Roles, Departments & Approvals
   createStaffUser: (payload: Record<string, any>) =>
