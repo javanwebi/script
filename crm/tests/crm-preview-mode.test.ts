@@ -64,6 +64,9 @@ test('VPS preview deploy uses an isolated port and preserves the main website re
   assert.match(deploy, /CRM_PREVIEW_DEPLOY_OK/);
   assert.match(deploy, /CRM_PREVIEW_AUTH_GATE_OK/);
   assert.match(deploy, /CRM_PREVIEW_WRITE_GUARD_OK/);
+  assert.match(deploy, /CRM_PREVIEW_LOCAL_AUTH_ROUTE_OK/);
+  assert.match(deploy, /CRM_PREVIEW_PUBLIC_AUTH_ROUTE_OK/);
+  assert.match(deploy, /CRM_PREVIEW_PUBLIC_AUTH_ROUTE_FAILED/);
   assert.match(deploy, /MAIN_WEBSITE_HEALTH_UNCHANGED/);
   assert.match(deploy, /location \^~ \/api\/crm-preview\/auth\//);
   assert.doesNotMatch(deploy, /location \^~ \/api\/auth\//);
