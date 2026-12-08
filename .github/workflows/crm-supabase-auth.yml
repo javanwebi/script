@@ -9,6 +9,8 @@ on:
       - 'scripts/database/**'
       - 'package.json'
       - 'package-lock.json'
+      - 'ops/deploy-crm-preview-vps.sh'
+      - 'src/admin/AdminLayout.tsx'
       - '.github/workflows/crm-supabase-auth.yml'
   push:
     branches:
@@ -46,3 +48,6 @@ jobs:
 
       - name: CRM frontend and server build
         run: npm --prefix crm run build
+
+      - name: Validate isolated CRM preview deployment script
+        run: bash -n ops/deploy-crm-preview-vps.sh
