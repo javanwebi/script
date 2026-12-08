@@ -249,7 +249,7 @@ export const AdminLayout: React.FC = () => {
     },
     {
       id: 'crm',
-      label: 'مشتریان و CRM',
+      label: 'CRM صنعت پیش',
       icon: Users,
       badge: openTickets.length > 0 ? toPersianDigits(openTickets.length) : null,
       badgeColor: 'bg-purple-500 text-white',
@@ -336,7 +336,7 @@ export const AdminLayout: React.FC = () => {
   ];
   const descriptions:Record<string,string>={
     dashboard:'نمای کلی و آمار فروش',orders:'سفارش‌ها، ارسال و بارنامه',inquiries:'پیگیری استعلام و پیش‌فاکتور',guest_quotes:'درخواست‌های بدون ثبت‌نام و ارجاع به انبارداری',
-    crm:'ارتباط با مشتری و پشتیبانی',customer_grading:'سطوح خرید و قیمت‌گذاری',agencies:'مدیریت شبکه نمایندگی',
+    crm:'ورود به مرکز یکپارچه فروش و مشتریان',customer_grading:'سطوح خرید و قیمت‌گذاری',agencies:'مدیریت شبکه نمایندگی',
     products:'کاتالوگ و مشخصات کالا',bulk_import:'ورود اطلاعات از اکسل',content_studio:'محتوای صفحات و پنل‌ها',
     announcements:'اطلاعیه‌های سایت و کاربران',clients:'لوگوی مشتریان',settings:'تنظیمات و امنیت',staff_users:'ساخت کاربران واقعی و مدیریت مجوزها',warehouse_accounts:'ساخت حساب مستقل انباردار و مدیریت دسترسی',reports:'رتبه‌بندی فروش'
   };
@@ -345,6 +345,10 @@ export const AdminLayout: React.FC = () => {
     .filter(item=>item && canView(item.id) && (item.label+' '+descriptions[item.id]).includes(globalSearchQuery.trim()))})).filter(g=>g.items.length);
   const selectModule=(id:string)=>{
     if(!canView(id))return;
+    if(id==='crm'){
+      window.location.assign('/crm/');
+      return;
+    }
     setActiveTab(id);
     setIsMobileSidebarOpen(false);
     setGlobalSearchQuery('');
@@ -384,7 +388,7 @@ export const AdminLayout: React.FC = () => {
               else if (tab === 'customer_grading') setActiveTab('customer_grading');
               else if (tab === 'announcements') setActiveTab('announcements');
               else if (tab === 'content_studio') setActiveTab('content_studio');
-              else if (tab === 'crm') setActiveTab('crm');
+              else if (tab === 'crm') window.location.assign('/crm/');
               else if (tab === 'clients') setActiveTab('clients');
               else setActiveTab(tab);
             }}
@@ -411,7 +415,13 @@ export const AdminLayout: React.FC = () => {
       case 'orders':
         return <OrdersModule />;
       case 'crm':
-        return <RealCustomersCrmModule />;
+        return (
+          <section className="rounded-2xl border border-[#E9EAEC] bg-white p-6 text-right" dir="rtl">
+            <h2 className="text-lg font-extrabold text-[#333438]">CRM یکپارچه صنعت پیش</h2>
+            <p className="mt-2 text-sm leading-7 text-[#77797E]">مرکز مدیریت مشتریان، پرونده ۳۶۰ درجه، فروش، استعلام، پیش‌فاکتور، سفارش‌ها، اعتبار، قیمت‌گذاری و نمایندگی‌ها.</p>
+            <a href="/crm/" className="mt-5 inline-flex items-center justify-center rounded-xl bg-[#E56B1E] px-5 py-3 text-sm font-bold text-white hover:bg-[#cc5b15]">ورود به CRM</a>
+          </section>
+        );
       case 'clients':
         return <ClientsAdminModule />;
       case 'agencies':
