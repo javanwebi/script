@@ -9,7 +9,7 @@ import { loadRelationalSnapshot, RelationalSnapshot, SqlExecutor } from '../data
 
 const AUTH_OWNED_TABLES = new Set([
   'departments', 'roles', 'roles_permissions', 'staff_users', 'staff_users_role_ids',
-  'staff_users_permission_overrides', 'user_sessions', 'approval_requests', 'settings_lists_crm_users',
+  'staff_users_permission_overrides', 'user_sessions', 'settings_lists_crm_users',
 ]);
 
 function clone<T>(value: T): T {
@@ -133,14 +133,14 @@ export class PostgresCrmRepository {
     if (process.env.NODE_ENV === 'production') assertProductionDatabaseConfig();
   }
 
-  public async read(): Promise<CrmDatabase> {
+  public async readVersioned(): Promise<{ snapshot: CrmDatabase; revision: string }> {
     this.assertConfigured();
     const client = await database().connect();
     try {
       await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
       const loaded = await loadRelationalSnapshot(client as SqlExecutor, this.options);
       await client.query('COMMIT');
-      return loaded.snapshot as CrmDatabase;
+      return { snapshot: loaded.snapshot as CrmDatabase, revision: loaded.revision };
     } catch (error) {
       await client.query('ROLLBACK').catch(() => undefined);
       throw error;
@@ -149,13 +149,17 @@ export class PostgresCrmRepository {
     }
   }
 
+  public async read(): Promise<CrmDatabase> {
+    return (await this.readVersioned()).snapshot;
+  }
+
   // This method must be awaited by every migrated HTTP handler. No pending
   // in-memory writes, cache fallback or background flush is allowed.
   public async update<T>(roots: readonly (keyof CrmDatabase)[], mutator: (db: CrmDatabase) => T): Promise<T> {
     this.assertConfigured();
     if (this.readOnly) throw new Error('CRM preview mode is read-only.');
     const scope = new Set<string>(roots);
-    if (!scope.size || scope.has('meta') || scope.has('processedWebhookEventIds')) {
+    if (!scope.size || scope.has('meta')) {
       throw new Error('CRM mutation requires explicit business roots.');
     }
     return transaction(async client => {
@@ -176,7 +180,15 @@ export class PostgresCrmRepository {
         if (!scope.has(root)) throw new Error('CRM mutation outside declared scope: ' + root);
       }
       const changedRoots = new Set(changed);
-      if (changedRoots.size) await this.persistSnapshot(client as SqlExecutor, latest, next, changedRoots);
+      if (changedRoots.size) {
+        await this.persistSnapshot(client as SqlExecutor, latest, next, changedRoots);
+        // This revision is used by the request cache and is updated in the
+        // same transaction as the business records it describes.
+        await client.query(
+          'UPDATE crm.schema_metadata SET updated_at=$1 WHERE id=1',
+          [new Date().toISOString()],
+        );
+      }
       return result;
     });
   }
