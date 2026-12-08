@@ -122,7 +122,7 @@ function rowKeysForTable(snapshot: RelationalSnapshot, table: string): Map<strin
 
 export class PostgresCrmRepository {
   private readonly readOnly: boolean;
-  constructor() {
+  constructor(private readonly options: { mappingPath?: string } = {}) {
     this.readOnly = process.env.CRM_PREVIEW_MODE === '1';
   }
 
@@ -138,7 +138,7 @@ export class PostgresCrmRepository {
     const client = await database().connect();
     try {
       await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
-      const loaded = await loadRelationalSnapshot(client as SqlExecutor);
+      const loaded = await loadRelationalSnapshot(client as SqlExecutor, this.options);
       await client.query('COMMIT');
       return loaded.snapshot as CrmDatabase;
     } catch (error) {
@@ -162,7 +162,7 @@ export class PostgresCrmRepository {
       await client.query('SET TRANSACTION ISOLATION LEVEL SERIALIZABLE');
       await client.query("select pg_advisory_xact_lock(hashtextextended('sanatpish:crm_runtime_write',0))");
       await client.query('SELECT id FROM crm.schema_metadata WHERE id=1 FOR UPDATE');
-      const latest = await loadRelationalSnapshot(client as SqlExecutor);
+      const latest = await loadRelationalSnapshot(client as SqlExecutor, this.options);
       const before = latest.snapshot as CrmDatabase;
       const next = clone(before);
       const result = mutator(next);
@@ -188,6 +188,7 @@ export class PostgresCrmRepository {
     changedRoots: Set<string>,
   ): Promise<void> {
     const rules = latest.rules.filter(rule => changedRoots.has(rule.tokens[0].key));
+    for (const root of changedRoots) if (!rules.some(rule => rule.tokens[0].key === root)) throw new Error('Unmapped CRM root: ' + root);
     const selected = latest.orderedSpecs.filter(spec => changedRoots.has(spec.prefix[0].key));
     if (selected.some(spec => AUTH_OWNED_TABLES.has(spec.name))) {
       throw new Error('Auth-owned records must be changed through the Auth repository.');
@@ -256,7 +257,13 @@ export class PostgresCrmRepository {
             databaseKeys.set(key, oldPrimaryValue);
             continue;
           }
-          if (spec.name === 'audit_logs') throw new Error('Audit records are append-only.');
+          if (spec.name === 'audit_logs') {
+            const previous = {...previousRows.get(key)};
+            const next = {...planned.row};
+            delete previous.position;
+            delete next.position;
+            if (!isDeepStrictEqual(previous,next)) throw new Error('Audit records are append-only.');
+          }
           if (prepared[primaryKey] === undefined) prepared[primaryKey] = oldPrimaryValue;
           if (primaryKey === 'id' && String(prepared[primaryKey]) !== String(oldPrimaryValue)) {
             throw new Error('شناسه رکورد CRM در حین ذخیره‌سازی تغییر کرد: ' + spec.name);
