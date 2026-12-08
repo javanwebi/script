@@ -299,6 +299,19 @@ curl --noproxy '*' -kfsS --connect-timeout 4 --max-time 15 \
 curl --noproxy '*' -kfsS --connect-timeout 4 --max-time 15 \
   --resolve sanatpish.com:443:127.0.0.1 \
   https://sanatpish.com/api/auth/status | grep -q '"preview":true'
+AUTH_STATUS="$(curl --noproxy '*' -skS --connect-timeout 4 --max-time 15 -o /dev/null -w '%{http_code}' \
+  --resolve sanatpish.com:443:127.0.0.1 https://sanatpish.com/api/auth/me)"
+test "$AUTH_STATUS" = "401"
+WRITE_STATUS="$(curl --noproxy '*' -skS --connect-timeout 4 --max-time 15 -o /dev/null -w '%{http_code}' \
+  --resolve sanatpish.com:443:127.0.0.1 -X POST -H 'Origin: https://sanatpish.com' -H 'Content-Type: application/json' \
+  --data '{}' https://sanatpish.com/api/crm/contacts)"
+test "$WRITE_STATUS" = "403"
+curl --noproxy '*' -kfsS --connect-timeout 4 --max-time 15 \
+  --resolve sanatpish.com:443:127.0.0.1 \
+  https://sanatpish.com/api/health | grep -q '"database":"ok"'
+echo "CRM_PREVIEW_AUTH_GATE_OK status=$AUTH_STATUS"
+echo "CRM_PREVIEW_WRITE_GUARD_OK status=$WRITE_STATUS"
+echo "MAIN_WEBSITE_HEALTH_UNCHANGED"
 SUCCESS=1
 echo "CRM_PREVIEW_DEPLOY_OK"
 echo "CRM_PREVIEW_URL=https://sanatpish.com/crm/"
