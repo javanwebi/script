@@ -1,0 +1,1074 @@
+import { Router } from 'express';
+import crypto from 'crypto';
+import {
+  appendCustomerEventInDb,
+  appendSecurityAuditLogInDb,
+  ChequeInstallmentRecord,
+  CreditReservationRecord,
+  crmRepo,
+  FinalInvoiceRecord,
+  formatJalaliDate,
+  formatPersianDateTime,
+  PaymentAllocationLeg,
+  PaymentRecord,
+  ReturnRequestRecord,
+  ShipmentRecord,
+  SupplyRequestRecord,
+} from '../db.ts';
+import { hasStaffPermission, requirePermission, requireStaffAuth } from '../auth.ts';
+
+export function createFinanceSupplyRouter(): Router {
+  const router = Router();
+
+  // ==================== 1. FINANCE: PAYMENTS, MIXED SPLITS, CHEQUES & CREDIT ====================
+  router.get('/api/crm/finance/overview', requireStaffAuth, requirePermission('finance', 'view'), (_req, res) => {
+    const db = crmRepo.read();
+    res.json({
+      ok: true,
+      data: {
+        payments: db.payments,
+        cheques: db.cheques,
+        creditReservations: db.creditReservations,
+        accountingConnected: Boolean(db.accountingConfig?.baseUrl),
+        accountingStatusNote: db.accountingConfig?.baseUrl
+          ? 'تنظیمات اتصال حسابداری ثبت شده است (نیازمند بررسی آخرین همگام‌سازی).'
+          : 'نرم‌افزار حسابداری هنوز متصل نشده است؛ داده‌های مالی فعلی ثبت دستی/موقت CRM هستند.',
+        onlineGatewayStatus: 'contract_only_not_connected',
+      },
+    });
+  });
+
+  // Record a payment (supports single or mixed split payment; never marks verified without finance approval)
+  router.post('/api/crm/finance/payments', requireStaffAuth, (req, res) => {
+    const ctx = req.staffAuth!;
+    const canCreate =
+      ctx.isSuperAdmin ||
+      hasStaffPermission(ctx, 'finance', 'create') ||
+      hasStaffPermission(ctx, 'orders', 'create') ||
+      hasStaffPermission(ctx, 'proformas', 'edit');
+    if (!canCreate) {
+      return res.status(403).json({ ok: false, error: 'مجوز ثبت اطلاعات پرداخت را ندارید.' });
+    }
+
+    const {
+      contactId,
+      customerName,
+      orderId,
+      proformaId,
+      invoiceId,
+      method = 'cash',
+      legs = [],
+      amount,
+      currency = 'TOMAN',
+      referenceNumber,
+      bankName,
+      paidDateJalali,
+      notes,
+    } = req.body || {};
+
+    const numAmount = Math.round(Number(amount) || 0);
+    if (numAmount <= 0) {
+      return res.status(400).json({ ok: false, error: 'مبلغ پرداخت باید بزرگ‌تر از صفر باشد.' });
+    }
+
+    let normalizedLegs: PaymentAllocationLeg[] = [];
+    if (method === 'mixed' || (Array.isArray(legs) && legs.length > 0)) {
+      normalizedLegs = (legs as any[]).map((leg) => ({
+        id: `pleg-${crypto.randomUUID()}`,
+        method: leg.method || 'cash',
+        amount: Math.round(Number(leg.amount) || 0),
+        dueDateJalali: leg.dueDateJalali ? String(leg.dueDateJalali) : undefined,
+        referenceNo: leg.referenceNo ? String(leg.referenceNo) : undefined,
+        chequeNo: leg.chequeNo ? String(leg.chequeNo) : undefined,
+        bankName: leg.bankName ? String(leg.bankName) : undefined,
+        note: leg.note ? String(leg.note) : undefined,
+        status: 'pending',
+      }));
+      const legsSum = normalizedLegs.reduce((s, l) => s + l.amount, 0);
+      if (legsSum !== numAmount) {
+        return res.status(400).json({
+          ok: false,
+          error: `مجموع بخش‌های پرداخت ترکیبی (${legsSum.toLocaleString()}) با مبلغ کل (${numAmount.toLocaleString()}) برابر نیست.`,
+        });
+      }
+    } else {
+      normalizedLegs = [
+        {
+          id: `pleg-${crypto.randomUUID()}`,
+          method: method === 'mixed' ? 'cash' : method,
+          amount: numAmount,
+          referenceNo: referenceNumber ? String(referenceNumber) : undefined,
+          bankName: bankName ? String(bankName) : undefined,
+          status: 'pending',
+        },
+      ];
+    }
+
+    const now = new Date().toISOString();
+    let created!: PaymentRecord;
+
+    crmRepo.update((d) => {
+      const order = orderId ? d.orders.find((o) => o.id === orderId) : undefined;
+      const contact = contactId
+        ? d.contacts.find((c) => c.id === contactId)
+        : order?.contactId
+          ? d.contacts.find((c) => c.id === order.contactId)
+          : undefined;
+
+      const seq = d.payments.length + 5001;
+      created = {
+        id: `pay-${crypto.randomUUID()}`,
+        code: `PAY-${seq}`,
+        contactId: contact?.id,
+        customerName: String(customerName || contact?.name || order?.customerName || 'مشتری').trim(),
+        orderId: order?.id,
+        proformaId: proformaId || order?.proformaId,
+        invoiceId,
+        method,
+        legs: normalizedLegs,
+        amount: numAmount,
+        currency: currency === 'IRR' ? 'IRR' : 'TOMAN',
+        referenceNumber: referenceNumber ? String(referenceNumber).trim() : undefined,
+        bankName: bankName ? String(bankName).trim() : undefined,
+        paidDateJalali: paidDateJalali ? String(paidDateJalali) : formatJalaliDate(),
+        dataSource: 'crm_manual',
+        verificationStatus: 'pending',
+        notes: notes ? String(notes).trim() : undefined,
+        createdBy: ctx.user.fullName,
+        createdAt: now,
+        updatedAt: now,
+        revision: 1,
+      };
+      d.payments.unshift(created);
+
+      // Automatically register cheque/installment legs in the cheques ledger (still pending until verified)
+      for (const leg of normalizedLegs) {
+        if (leg.method === 'check' || leg.method === 'installment') {
+          d.cheques.unshift({
+            id: `chq-${crypto.randomUUID()}`,
+            kind: leg.method === 'check' ? 'cheque' : 'installment',
+            contactId: contact?.id,
+            customerName: created.customerName,
+            orderId: order?.id,
+            paymentId: created.id,
+            chequeNumber: leg.chequeNo || leg.referenceNo,
+            bankName: leg.bankName,
+            amount: leg.amount,
+            currency: created.currency,
+            dueDateJalali: leg.dueDateJalali || formatJalaliDate(),
+            dueDateIso: now,
+            status: 'pending',
+            dataSource: 'crm_manual',
+            notes: leg.note,
+            createdBy: ctx.user.fullName,
+            createdAt: now,
+            updatedAt: now,
+          });
+        }
+      }
+
+      if (order) {
+        order.financialStatus = 'pending_verification';
+        order.updatedAt = now;
+        order.history.unshift({
+          id: `ohist-${crypto.randomUUID()}`,
+          action: `ثبت سند پرداخت ${created.code} در انتظار تایید مالی`,
+          actor: ctx.user.fullName,
+          timestamp: formatPersianDateTime(),
+        });
+      }
+
+      d.notifications.unshift({
+        id: `ntf-${crypto.randomUUID()}`,
+        title: `پرداخت جدید ${created.code} در انتظار تایید مالی`,
+        body: `${created.customerName} — ${created.amount.toLocaleString()} ${created.currency === 'TOMAN' ? 'تومان' : 'ریال'}`,
+        severity: 'warning',
+        targetModule: 'finance',
+        relatedEntityId: created.id,
+        isRead: false,
+        createdAt: now,
+      });
+
+      if (contact) {
+        appendCustomerEventInDb(d, {
+          contactId: contact.id,
+          eventType: 'payment',
+          title: `ثبت پرداخت ${created.code} (در انتظار تایید مالی)`,
+          details: `${created.amount.toLocaleString()} ${created.currency === 'TOMAN' ? 'تومان' : 'ریال'} — روش: ${created.method}`,
+          actor: ctx.user.fullName,
+          sourceSystem: 'crm',
+          relatedProformaId: created.proformaId,
+        });
+      }
+    });
+
+    res.status(201).json({ ok: true, data: created });
+  });
+
+  // Financial approval / rejection (STRICT backend authorization: requires approve_payment or finance:approve)
+  router.post('/api/crm/finance/payments/:id/verify', requireStaffAuth, (req, res) => {
+    const ctx = req.staffAuth!;
+    const allowed =
+      ctx.isSuperAdmin ||
+      ctx.commercialLimits.canApprovePayment ||
+      hasStaffPermission(ctx, 'finance', 'approve_payment') ||
+      hasStaffPermission(ctx, 'finance', 'approve');
+    if (!allowed) {
+      crmRepo.update((d) => {
+        appendSecurityAuditLogInDb(d, {
+          userId: ctx.user.id,
+          userName: ctx.user.fullName,
+          action: 'payment_verify_denied',
+          module: 'finance',
+          entityId: req.params.id,
+          status: 'denied',
+          reason: 'تلاش کاربر فاقد مجوز مالی برای تایید پرداخت',
+        });
+      });
+      return res.status(403).json({
+        ok: false,
+        code: 'FINANCE_APPROVAL_FORBIDDEN',
+        error: 'شما مجوز تایید یا رد مالی پرداخت را ندارید.',
+      });
+    }
+
+    const { decision, reason } = req.body || {};
+    if (decision !== 'approved' && decision !== 'rejected') {
+      return res.status(400).json({ ok: false, error: 'تصمیم باید approved یا rejected باشد.' });
+    }
+
+    const db = crmRepo.read();
+    const target = db.payments.find((p) => p.id === req.params.id);
+    if (!target) return res.status(404).json({ ok: false, error: 'پرداخت یافت نشد.' });
+
+    const now = new Date().toISOString();
+    let updated!: PaymentRecord;
+
+    crmRepo.update((d) => {
+      const pay = d.payments.find((p) => p.id === req.params.id)!;
+      pay.verificationStatus = decision;
+      pay.verifiedByUserId = ctx.user.id;
+      pay.verifiedByName = ctx.user.fullName;
+      pay.verifiedAt = now;
+      pay.decisionReason = reason ? String(reason).trim() : '';
+      pay.updatedAt = now;
+      pay.revision = (pay.revision || 1) + 1;
+      for (const leg of pay.legs) {
+        leg.status = decision === 'approved' ? 'verified' : 'rejected';
+      }
+      updated = pay;
+
+      if (pay.orderId) {
+        const order = d.orders.find((o) => o.id === pay.orderId);
+        if (order) {
+          const verifiedTotal = d.payments
+            .filter((p) => p.orderId === order.id && p.verificationStatus === 'approved')
+            .reduce((s, p) => s + p.amount, 0);
+          order.financialStatus =
+            verifiedTotal >= order.payableAmount
+              ? 'paid'
+              : verifiedTotal > 0
+                ? 'partially_paid'
+                : 'unpaid';
+          order.updatedAt = now;
+          order.history.unshift({
+            id: `ohist-${crypto.randomUUID()}`,
+            action: `تصمیم مالی برای پرداخت ${pay.code}: ${decision === 'approved' ? 'تایید شد' : 'رد شد'}`,
+            actor: ctx.user.fullName,
+            timestamp: formatPersianDateTime(),
+            note: pay.decisionReason,
+          });
+        }
+      }
+
+      if (pay.proformaId && decision === 'approved') {
+        const pf = d.proformas.find((p) => p.id === pay.proformaId);
+        if (pf && pf.status !== 'final_invoice_issued') {
+          pf.status = 'payment_completed';
+          pf.paidAmount = pay.amount;
+          pf.paidAt = formatPersianDateTime();
+          pf.paymentReference = pay.referenceNumber || pay.code;
+          pf.updatedAt = now;
+        }
+      }
+
+      if (pay.contactId) {
+        const contact = d.contacts.find((c) => c.id === pay.contactId);
+        if (contact && decision === 'approved' && target.verificationStatus !== 'approved') {
+          contact.currentDebt = Math.max(0, (Number(contact.currentDebt) || 0) - pay.amount);
+          if (contact.paymentProfile) {
+            contact.paymentProfile.creditUsed = Math.max(
+              0,
+              (Number(contact.paymentProfile.creditUsed) || 0) - pay.amount
+            );
+          }
+          contact.updatedAt = now;
+        }
+        appendCustomerEventInDb(d, {
+          contactId: pay.contactId,
+          eventType: 'payment',
+          title: `پرداخت ${pay.code} ${decision === 'approved' ? 'تایید مالی شد و از بدهی/اعتبار مصرفی کسر گردید' : 'رد شد'}`,
+          details:
+            decision === 'approved'
+              ? `کسر خودکار ${pay.amount.toLocaleString()} ${pay.currency === 'TOMAN' ? 'تومان' : 'ریال'} از بدهی مشتری · ${pay.decisionReason || `توسط ${ctx.user.fullName}`}`
+              : pay.decisionReason || `توسط ${ctx.user.fullName}`,
+          actor: ctx.user.fullName,
+          sourceSystem: 'crm',
+          relatedProformaId: pay.proformaId,
+        });
+      }
+
+      appendSecurityAuditLogInDb(d, {
+        userId: ctx.user.id,
+        userName: ctx.user.fullName,
+        action: `payment_${decision}`,
+        module: 'finance',
+        entityType: 'payment',
+        entityId: pay.id,
+        status: 'success',
+        reason: pay.decisionReason,
+        details: `مبلغ ${pay.amount.toLocaleString()} ${pay.currency}`,
+      });
+    });
+
+    res.json({ ok: true, data: updated });
+  });
+
+  // Cheques & Installments create / status update
+  router.post('/api/crm/finance/cheques', requireStaffAuth, requirePermission('finance', 'create'), (req, res) => {
+    const ctx = req.staffAuth!;
+    const { contactId, customerName, orderId, kind = 'cheque', chequeNumber, sayyadId, bankName, amount, currency = 'TOMAN', dueDateJalali, dueDateIso, notes } = req.body || {};
+    if ((Number(amount) || 0) <= 0) {
+      return res.status(400).json({ ok: false, error: 'مبلغ چک یا قسط باید بزرگ‌تر از صفر باشد.' });
+    }
+    const now = new Date().toISOString();
+    const record: ChequeInstallmentRecord = {
+      id: `chq-${crypto.randomUUID()}`,
+      kind: kind === 'installment' ? 'installment' : 'cheque',
+      contactId,
+      customerName: String(customerName || 'مشتری').trim(),
+      orderId,
+      chequeNumber: chequeNumber ? String(chequeNumber).trim() : undefined,
+      sayyadId: sayyadId ? String(sayyadId).trim() : undefined,
+      bankName: bankName ? String(bankName).trim() : undefined,
+      amount: Math.round(Number(amount)),
+      currency: currency === 'IRR' ? 'IRR' : 'TOMAN',
+      dueDateJalali: dueDateJalali ? String(dueDateJalali) : formatJalaliDate(),
+      dueDateIso: dueDateIso || now,
+      status: 'pending',
+      dataSource: 'crm_manual',
+      notes: notes ? String(notes).trim() : undefined,
+      createdBy: ctx.user.fullName,
+      createdAt: now,
+      updatedAt: now,
+    };
+    crmRepo.update((d) => {
+      d.cheques.unshift(record);
+    });
+    res.status(201).json({ ok: true, data: record });
+  });
+
+  router.patch('/api/crm/finance/cheques/:id', requireStaffAuth, requirePermission('finance', 'approve'), (req, res) => {
+    const ctx = req.staffAuth!;
+    const db = crmRepo.read();
+    if (!db.cheques.some((c) => c.id === req.params.id)) {
+      return res.status(404).json({ ok: false, error: 'چک/قسط یافت نشد.' });
+    }
+    let updated!: ChequeInstallmentRecord;
+    crmRepo.update((d) => {
+      const ch = d.cheques.find((c) => c.id === req.params.id)!;
+      const prevStatus = ch.status;
+      if (req.body?.status) ch.status = req.body.status;
+      if (req.body?.notes !== undefined) ch.notes = String(req.body.notes);
+      ch.updatedAt = new Date().toISOString();
+      updated = ch;
+
+      // Auto-deduct customer debt & active cheque balance when cheque transitions to cleared
+      if (ch.status === 'cleared' && prevStatus !== 'cleared' && ch.contactId) {
+        const contact = d.contacts.find((c) => c.id === ch.contactId);
+        if (contact) {
+          contact.currentDebt = Math.max(0, (Number(contact.currentDebt) || 0) - ch.amount);
+          if (contact.paymentProfile) {
+            contact.paymentProfile.creditUsed = Math.max(
+              0,
+              (Number(contact.paymentProfile.creditUsed) || 0) - ch.amount
+            );
+            contact.paymentProfile.activeChecksCount = Math.max(
+              0,
+              (Number(contact.paymentProfile.activeChecksCount) || 1) - 1
+            );
+            contact.paymentProfile.activeChecksAmount = Math.max(
+              0,
+              (Number(contact.paymentProfile.activeChecksAmount) || 0) - ch.amount
+            );
+          }
+          contact.updatedAt = ch.updatedAt;
+        }
+        appendCustomerEventInDb(d, {
+          contactId: ch.contactId,
+          eventType: 'payment',
+          title: `پاس شدن چک/قسط ${ch.chequeNumber || ch.id.slice(0, 6)} و کسر خودکار از بدهی`,
+          details: `مبلغ ${ch.amount.toLocaleString()} ${ch.currency === 'TOMAN' ? 'تومان' : 'ریال'} از بدهی و چک‌های در جریان مشتری کسر شد.`,
+          actor: ctx.user.fullName,
+          sourceSystem: 'crm',
+        });
+      }
+
+      appendSecurityAuditLogInDb(d, {
+        userId: ctx.user.id,
+        userName: ctx.user.fullName,
+        action: 'cheque_status_updated',
+        module: 'finance',
+        entityId: ch.id,
+        status: 'success',
+        details: `وضعیت چک/قسط به ${ch.status} تغییر یافت.`,
+      });
+    });
+    res.json({ ok: true, data: updated });
+  });
+
+  // Credit check & credit reservation
+  router.post('/api/crm/finance/credit-check', requireStaffAuth, (req, res) => {
+    const { contactId, requestedAmount } = req.body || {};
+    const db = crmRepo.read();
+    const contact = db.contacts.find((c) => c.id === contactId);
+    if (!contact) return res.status(404).json({ ok: false, error: 'مشتری یافت نشد.' });
+
+    const accountingVerified = Boolean(db.accountingConfig?.baseUrl && db.accountingConfig?.lastSyncStatus === 'success');
+    const creditLimit = Number(contact.paymentProfile?.creditLimit) || 0;
+    const creditUsed = Number(contact.paymentProfile?.creditUsed) || 0;
+    const currentDebt = Number(contact.currentDebt) || 0;
+    const reservedActive = db.creditReservations
+      .filter((r) => r.contactId === contact.id && r.status === 'reserved')
+      .reduce((s, r) => s + r.amount, 0);
+    const availableCredit = Math.max(0, creditLimit - Math.max(creditUsed, currentDebt) - reservedActive);
+    const amountNum = Math.max(0, Number(requestedAmount) || 0);
+
+    const withinLimit = creditLimit > 0 && amountNum <= availableCredit;
+    const requiresManualFinanceApproval = !accountingVerified || !withinLimit;
+
+    res.json({
+      ok: true,
+      data: {
+        contactId: contact.id,
+        customerName: contact.name,
+        creditLimit,
+        creditUsed,
+        currentDebt,
+        reservedActive,
+        availableCredit,
+        requestedAmount: amountNum,
+        withinLimit,
+        accountingVerified,
+        requiresManualFinanceApproval,
+        note: !accountingVerified
+          ? 'اطلاعات مانده حسابداری متصل نیست؛ تصمیم اعتباری نیازمند تایید دستی مسئول مالی است.'
+          : withinLimit
+            ? 'درخواست در محدوده اعتبار قابل استفاده است.'
+            : 'مبلغ درخواستی بیش از اعتبار قابل استفاده است و نیازمند تایید مالی/مدیر است.',
+      },
+    });
+  });
+
+  router.post('/api/crm/finance/credit-reservations', requireStaffAuth, (req, res) => {
+    const ctx = req.staffAuth!;
+    const allowed =
+      ctx.isSuperAdmin ||
+      ctx.commercialLimits.canApproveCredit ||
+      hasStaffPermission(ctx, 'finance', 'approve_credit');
+    if (!allowed) {
+      return res.status(403).json({
+        ok: false,
+        error: 'تایید و رزرو اعتبار مشتری فقط توسط کاربران دارای مجوز تایید اعتبار مجاز است.',
+      });
+    }
+    const { contactId, orderId, proformaId, amount, currency = 'TOMAN', note } = req.body || {};
+    const db = crmRepo.read();
+    const contact = db.contacts.find((c) => c.id === contactId);
+    if (!contact) return res.status(404).json({ ok: false, error: 'مشتری یافت نشد.' });
+
+    const numAmt = Math.round(Number(amount) || 0);
+    if (numAmt <= 0) return res.status(400).json({ ok: false, error: 'مبلغ رزرو اعتبار نامعتبر است.' });
+
+    const now = new Date().toISOString();
+    const resv: CreditReservationRecord = {
+      id: `cred-${crypto.randomUUID()}`,
+      contactId: contact.id,
+      customerName: contact.name,
+      orderId,
+      proformaId,
+      amount: numAmt,
+      currency: currency === 'IRR' ? 'IRR' : 'TOMAN',
+      status: 'reserved',
+      approvedBy: ctx.user.fullName,
+      note: note ? String(note).trim() : undefined,
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    crmRepo.update((d) => {
+      d.creditReservations.unshift(resv);
+      if (orderId) {
+        const ord = d.orders.find((o) => o.id === orderId);
+        if (ord) {
+          ord.financialStatus = 'credit_approved';
+          ord.updatedAt = now;
+        }
+      }
+      appendSecurityAuditLogInDb(d, {
+        userId: ctx.user.id,
+        userName: ctx.user.fullName,
+        action: 'credit_reserved',
+        module: 'finance',
+        entityId: resv.id,
+        status: 'success',
+        details: `رزرو اعتبار ${numAmt.toLocaleString()} برای ${contact.name}`,
+      });
+    });
+
+    res.status(201).json({ ok: true, data: resv });
+  });
+
+  // Issue final invoice from an Order (strictly checks financial approval & prevents duplicate invoice)
+  router.post('/api/crm/orders/:id/issue-final-invoice', requireStaffAuth, (req, res) => {
+    const ctx = req.staffAuth!;
+    const allowed =
+      ctx.isSuperAdmin ||
+      ctx.commercialLimits.canIssueFinalInvoice ||
+      hasStaffPermission(ctx, 'invoices', 'issue_final_invoice');
+    if (!allowed) {
+      return res.status(403).json({
+        ok: false,
+        error: 'صدور فاکتور نهایی فروش فقط برای کاربران دارای مجوز صدور فاکتور قطعی مجاز است.',
+      });
+    }
+
+    const db = crmRepo.read();
+    const order = db.orders.find((o) => o.id === req.params.id);
+    if (!order) return res.status(404).json({ ok: false, error: 'سفارش یافت نشد.' });
+
+    const existingInv = db.finalInvoices.find((inv) => inv.orderId === order.id || (order.proformaId && inv.proformaId === order.proformaId));
+    if (existingInv) {
+      return res.status(409).json({
+        ok: false,
+        code: 'DUPLICATE_INVOICE_PREVENTED',
+        error: `برای این سفارش قبلاً فاکتور نهایی #${existingInv.invoiceSerial} صادر شده است.`,
+        existingInvoice: existingInv,
+      });
+    }
+
+    if (order.financialStatus !== 'paid' && order.financialStatus !== 'credit_approved') {
+      return res.status(400).json({
+        ok: false,
+        code: 'PAYMENT_OR_CREDIT_REQUIRED',
+        error: 'صدور فاکتور نهایی فقط پس از تایید پرداخت یا تایید اعتبار سفارش مجاز است.',
+      });
+    }
+
+    const now = new Date().toISOString();
+    let createdInv!: FinalInvoiceRecord;
+
+    crmRepo.update((d) => {
+      const targetOrd = d.orders.find((o) => o.id === order.id)!;
+      const serial = d.sellerProfile.nextInvoiceSerial++;
+      createdInv = {
+        id: `inv-${crypto.randomUUID()}`,
+        invoiceSerial: serial,
+        proformaId: targetOrd.proformaId || targetOrd.id,
+        proformaSerial: targetOrd.proformaSerial || 0,
+        orderId: targetOrd.id,
+        externalOrderId: targetOrd.externalOrderId,
+        contactId: targetOrd.contactId,
+        dealId: targetOrd.dealId,
+        assignedExpert: targetOrd.assignedExpert,
+        source: targetOrd.channel === 'website_sanatpish' ? 'website_sanatpish' : 'manual',
+        issueDateJalali: formatJalaliDate(),
+        buyer: {
+          name: targetOrd.customerName,
+          companyName: targetOrd.companyName,
+          phone: targetOrd.phone,
+          mobile: targetOrd.phone,
+          address: targetOrd.deliveryAddress,
+        },
+        items: JSON.parse(JSON.stringify(targetOrd.items)),
+        subtotal: targetOrd.subtotal,
+        additions: targetOrd.shippingCost,
+        discount: targetOrd.discount,
+        taxEnabled: targetOrd.taxEnabled,
+        taxPercent: targetOrd.taxPercent,
+        taxAmount: targetOrd.taxAmount,
+        payableAmount: targetOrd.payableAmount,
+        currency: targetOrd.currency,
+        paymentMethod: targetOrd.paymentMethod === 'credit' || targetOrd.paymentMethod === 'check' ? targetOrd.paymentMethod : 'cash',
+        paidAmount: targetOrd.payableAmount,
+        paidAt: formatPersianDateTime(),
+        includeStamp: Boolean(req.body?.includeStamp),
+        notes: req.body?.notes || targetOrd.notes || '',
+        publishedToSiteStatus: 'pending_site_api',
+        accountingStatus: d.accountingConfig?.baseUrl ? 'ready_for_accounting' : 'draft',
+        createdAt: now,
+        updatedAt: now,
+      };
+      d.finalInvoices.unshift(createdInv);
+      targetOrd.finalInvoiceId = createdInv.id;
+      targetOrd.updatedAt = now;
+      targetOrd.history.unshift({
+        id: `ohist-${crypto.randomUUID()}`,
+        action: `صدور فاکتور نهایی #${serial} و کسر خودکار موجودی انبار (وضعیت حسابداری: ${createdInv.accountingStatus})`,
+        actor: ctx.user.fullName,
+        timestamp: formatPersianDateTime(),
+      });
+
+      // Automatically deduct remaining unshipped item quantities from warehouse catalog stock
+      for (const item of targetOrd.items) {
+        const remainingToDeduct = Math.max(0, (Number(item.quantity) || 0) - (Number(item.shippedQuantity) || 0));
+        if (remainingToDeduct <= 0) continue;
+        const catIdx = d.priceListItems.findIndex(
+          (ci) =>
+            (item.sku && ci.sku.toLowerCase() === item.sku.toLowerCase()) ||
+            ci.title.trim() === item.title.trim()
+        );
+        if (catIdx >= 0) {
+          d.priceListItems[catIdx].stockQuantity = Math.max(
+            0,
+            (Number(d.priceListItems[catIdx].stockQuantity) || 0) - remainingToDeduct
+          );
+          d.priceListItems[catIdx].updatedAt = now;
+        }
+      }
+
+      if (targetOrd.proformaId) {
+        const pf = d.proformas.find((p) => p.id === targetOrd.proformaId);
+        if (pf) {
+          pf.status = 'final_invoice_issued';
+          pf.finalInvoiceId = createdInv.id;
+          pf.finalInvoiceSerial = serial;
+          pf.finalizedAt = now;
+        }
+      }
+
+      if (targetOrd.contactId) {
+        appendCustomerEventInDb(d, {
+          contactId: targetOrd.contactId,
+          eventType: 'invoice',
+          title: `صدور فاکتور نهایی #${serial} برای سفارش ${targetOrd.orderNumber}`,
+          details: 'سند CRM ثبت شد (ثبت قطعی در حسابداری پس از اتصال و تایید حسابداری انجام می‌شود).',
+          actor: ctx.user.fullName,
+          sourceSystem: 'crm',
+          relatedInvoiceId: createdInv.id,
+          relatedProformaId: targetOrd.proformaId,
+        });
+      }
+
+      appendSecurityAuditLogInDb(d, {
+        userId: ctx.user.id,
+        userName: ctx.user.fullName,
+        action: 'final_invoice_issued',
+        module: 'invoices',
+        entityType: 'final_invoice',
+        entityId: createdInv.id,
+        status: 'success',
+        details: `فاکتور #${serial} برای سفارش ${targetOrd.orderNumber}`,
+      });
+    });
+
+    res.status(201).json({ ok: true, data: createdInv });
+  });
+
+  // ==================== 2. WAREHOUSE & SUPPLY COORDINATION ====================
+  router.get('/api/crm/supply', requireStaffAuth, requirePermission('supply', 'view'), (_req, res) => {
+    res.json({ ok: true, data: crmRepo.read().supplyRequests });
+  });
+
+  router.post('/api/crm/supply', requireStaffAuth, requirePermission('supply', 'create'), (req, res) => {
+    const ctx = req.staffAuth!;
+    const { orderId, inquiryId, proformaId, sku, title, requestedQty, supplierName, responseNote } = req.body || {};
+    if (!title && !sku) {
+      return res.status(400).json({ ok: false, error: 'نام کالا یا کد SKU الزامی است.' });
+    }
+    const now = new Date().toISOString();
+    let created!: SupplyRequestRecord;
+    crmRepo.update((d) => {
+      const seq = d.supplyRequests.length + 7001;
+      created = {
+        id: `sup-${crypto.randomUUID()}`,
+        code: `SUP-${seq}`,
+        orderId,
+        inquiryId,
+        proformaId,
+        sku: String(sku || '').trim(),
+        title: String(title || sku).trim(),
+        requestedQty: Math.max(1, Number(requestedQty) || 1),
+        status: 'needs_check',
+        stockSource: 'crm_unverified',
+        supplierName: supplierName ? String(supplierName).trim() : undefined,
+        requestedBy: ctx.user.fullName,
+        responseNote: responseNote ? String(responseNote).trim() : undefined,
+        createdAt: now,
+        updatedAt: now,
+      };
+      d.supplyRequests.unshift(created);
+    });
+    res.status(201).json({ ok: true, data: created });
+  });
+
+  router.patch('/api/crm/supply/:id', requireStaffAuth, requirePermission('supply', 'edit'), (req, res) => {
+    const ctx = req.staffAuth!;
+    const db = crmRepo.read();
+    if (!db.supplyRequests.some((s) => s.id === req.params.id)) {
+      return res.status(404).json({ ok: false, error: 'درخواست تامین یافت نشد.' });
+    }
+    const now = new Date().toISOString();
+    let updated!: SupplyRequestRecord;
+    crmRepo.update((d) => {
+      const item = d.supplyRequests.find((s) => s.id === req.params.id)!;
+      const p = req.body || {};
+      if (p.status !== undefined) item.status = p.status;
+      if (p.availableQty !== undefined) item.availableQty = Math.max(0, Number(p.availableQty) || 0);
+      if (p.reservedQty !== undefined) item.reservedQty = Math.max(0, Number(p.reservedQty) || 0);
+      if (p.reservationExpiresAt !== undefined) item.reservationExpiresAt = String(p.reservationExpiresAt);
+      if (p.expectedSupplyDate !== undefined) item.expectedSupplyDate = String(p.expectedSupplyDate);
+      if (p.supplierName !== undefined) item.supplierName = String(p.supplierName);
+      if (p.responseNote !== undefined) item.responseNote = String(p.responseNote);
+      item.stockSource = 'warehouse_checked';
+      item.respondedBy = ctx.user.fullName;
+      item.updatedAt = now;
+      updated = item;
+
+      // Sync shortage/ready status back to parent Order
+      if (item.orderId) {
+        const ord = d.orders.find((o) => o.id === item.orderId);
+        if (ord) {
+          const matchingLine = ord.items.find((li) => (item.sku && li.sku === item.sku) || li.title === item.title);
+          if (matchingLine) {
+            matchingLine.supplyStatus = item.status;
+            if (item.reservedQty !== undefined) matchingLine.suppliedQuantity = item.reservedQty;
+          }
+          if (item.status === 'shortage' || item.status === 'out_of_stock' || item.status === 'needs_procurement') {
+            ord.supplyStatus = 'shortage';
+          } else if (item.status === 'procuring') {
+            ord.supplyStatus = 'procuring';
+          } else if (item.status === 'ready_for_delivery' || item.status === 'available' || item.status === 'reserved') {
+            const allReady = ord.items.every((li) =>
+              ['available', 'reserved', 'ready_for_delivery'].includes(li.supplyStatus)
+            );
+            ord.supplyStatus = allReady ? 'ready' : 'partial_ready';
+          }
+          ord.updatedAt = now;
+        }
+      }
+    });
+    res.json({ ok: true, data: updated });
+  });
+
+  // ==================== 3. SHIPPING & PARTIAL / FINAL DELIVERY ====================
+  router.get('/api/crm/shipments', requireStaffAuth, requirePermission('shipping', 'view'), (_req, res) => {
+    res.json({ ok: true, data: crmRepo.read().shipments });
+  });
+
+  router.post('/api/crm/shipments', requireStaffAuth, requirePermission('shipping', 'create'), (req, res) => {
+    const ctx = req.staffAuth!;
+    const {
+      orderId,
+      method = 'freight',
+      carrierName,
+      trackingCode,
+      parcelNumber,
+      shippingCost = 0,
+      recipientName,
+      recipientPhone,
+      deliveryAddress,
+      deliveryLocation,
+      requestedDeliveryDate,
+      agreedDeliveryDate,
+      items = [],
+    } = req.body || {};
+
+    const db = crmRepo.read();
+    const order = db.orders.find((o) => o.id === orderId);
+    if (!order) return res.status(404).json({ ok: false, error: 'سفارش جهت ثبت ارسال یافت نشد.' });
+
+    const shipItems =
+      Array.isArray(items) && items.length > 0
+        ? items.map((it: any) => ({
+            orderItemId: String(it.orderItemId || ''),
+            sku: String(it.sku || ''),
+            title: String(it.title || 'کالا'),
+            quantity: Math.max(1, Number(it.quantity) || 1),
+          }))
+        : order.items.map((it) => ({
+            orderItemId: it.id,
+            sku: it.sku,
+            title: it.title,
+            quantity: Math.max(1, it.quantity - (it.shippedQuantity || 0)),
+          }));
+
+    const now = new Date().toISOString();
+    let created!: ShipmentRecord;
+
+    crmRepo.update((d) => {
+      const targetOrd = d.orders.find((o) => o.id === order.id)!;
+      for (const sItem of shipItems) {
+        const line = targetOrd.items.find(
+          (li) => (sItem.orderItemId && li.id === sItem.orderItemId) || (sItem.sku && li.sku === sItem.sku)
+        );
+        if (line) {
+          line.shippedQuantity = Math.min(line.quantity, (line.shippedQuantity || 0) + sItem.quantity);
+        }
+        // Automatically deduct shipped quantity from warehouse catalog stock if final invoice hasn't already deducted it
+        if (!targetOrd.finalInvoiceId) {
+          const catIdx = d.priceListItems.findIndex(
+            (ci) =>
+              (sItem.sku && ci.sku.toLowerCase() === sItem.sku.toLowerCase()) ||
+              ci.title.trim() === sItem.title.trim()
+          );
+          if (catIdx >= 0) {
+            d.priceListItems[catIdx].stockQuantity = Math.max(
+              0,
+              (Number(d.priceListItems[catIdx].stockQuantity) || 0) - sItem.quantity
+            );
+            d.priceListItems[catIdx].updatedAt = now;
+          }
+        }
+      }
+      const isPartial = targetOrd.items.some((li) => (li.shippedQuantity || 0) < li.quantity);
+      const seq = d.shipments.length + 8001;
+
+      created = {
+        id: `shp-${crypto.randomUUID()}`,
+        code: `SHP-${seq}`,
+        orderId: targetOrd.id,
+        orderNumber: targetOrd.orderNumber,
+        contactId: targetOrd.contactId,
+        customerName: targetOrd.customerName,
+        method,
+        carrierName: carrierName ? String(carrierName).trim() : undefined,
+        trackingCode: trackingCode ? String(trackingCode).trim() : undefined,
+        parcelNumber: parcelNumber ? String(parcelNumber).trim() : undefined,
+        shippingCost: Math.max(0, Number(shippingCost) || 0),
+        recipientName: String(recipientName || targetOrd.recipientName || targetOrd.customerName).trim(),
+        recipientPhone: String(recipientPhone || targetOrd.recipientPhone || targetOrd.phone || '').trim(),
+        deliveryAddress: String(deliveryAddress || targetOrd.deliveryAddress || '').trim(),
+        deliveryLocation: deliveryLocation ? String(deliveryLocation).trim() : undefined,
+        requestedDeliveryDate: requestedDeliveryDate || targetOrd.requestedDeliveryDate,
+        agreedDeliveryDate: agreedDeliveryDate || targetOrd.agreedDeliveryDate,
+        status: 'in_transit',
+        isPartial,
+        items: shipItems,
+        createdBy: ctx.user.fullName,
+        createdAt: now,
+        updatedAt: now,
+      };
+      d.shipments.unshift(created);
+
+      targetOrd.shippingStatus = isPartial ? 'partially_shipped' : 'shipped';
+      targetOrd.status = 'in_progress';
+      targetOrd.updatedAt = now;
+      targetOrd.history.unshift({
+        id: `ohist-${crypto.randomUUID()}`,
+        action: `ثبت مرسوله ${created.code} (${isPartial ? 'ارسال جزئی' : 'ارسال کامل'})`,
+        actor: ctx.user.fullName,
+        timestamp: formatPersianDateTime(),
+        note: trackingCode ? `کد رهگیری: ${trackingCode}` : undefined,
+      });
+    });
+
+    res.status(201).json({ ok: true, data: created });
+  });
+
+  router.patch('/api/crm/shipments/:id', requireStaffAuth, requirePermission('shipping', 'edit'), (req, res) => {
+    const ctx = req.staffAuth!;
+    const db = crmRepo.read();
+    if (!db.shipments.some((s) => s.id === req.params.id)) {
+      return res.status(404).json({ ok: false, error: 'مرسوله یافت نشد.' });
+    }
+    const now = new Date().toISOString();
+    let updated!: ShipmentRecord;
+    crmRepo.update((d) => {
+      const shp = d.shipments.find((s) => s.id === req.params.id)!;
+      const p = req.body || {};
+      if (p.status !== undefined) shp.status = p.status;
+      if (p.trackingCode !== undefined) shp.trackingCode = String(p.trackingCode);
+      if (p.delayReason !== undefined) shp.delayReason = String(p.delayReason);
+      if (p.receiptNote !== undefined) shp.receiptNote = String(p.receiptNote);
+      if (p.actualDeliveredDate !== undefined) shp.actualDeliveredDate = String(p.actualDeliveredDate);
+      if (p.status === 'delivered' && !shp.actualDeliveredDate) {
+        shp.actualDeliveredDate = formatJalaliDate();
+      }
+      shp.updatedAt = now;
+      updated = shp;
+
+      const ord = d.orders.find((o) => o.id === shp.orderId);
+      if (ord) {
+        if (shp.status === 'delayed') {
+          ord.shippingStatus = 'delayed';
+        } else if (shp.status === 'delivered') {
+          const allShipped = ord.items.every((li) => (li.shippedQuantity || 0) >= li.quantity);
+          ord.shippingStatus = allShipped ? 'delivered' : 'partially_shipped';
+          if (allShipped) {
+            ord.actualDeliveryDate = shp.actualDeliveredDate;
+            if (ord.financialStatus === 'paid') ord.status = 'completed';
+          }
+        }
+        ord.updatedAt = now;
+      }
+    });
+    res.json({ ok: true, data: updated });
+  });
+
+  // ==================== 4. CANCELLATIONS, RETURNS & AFTER-SALES (NON-DESTRUCTIVE) ====================
+  router.get('/api/crm/returns', requireStaffAuth, requirePermission('returns', 'view'), (_req, res) => {
+    res.json({ ok: true, data: crmRepo.read().returns });
+  });
+
+  router.post('/api/crm/returns', requireStaffAuth, requirePermission('returns', 'create'), (req, res) => {
+    const ctx = req.staffAuth!;
+    const {
+      type = 'partial_return',
+      orderId,
+      proformaId,
+      invoiceId,
+      contactId,
+      customerName,
+      items = [],
+      reasonCategory = 'mismatch',
+      reasonDetails = '',
+      technicalInspectionNote,
+      refundAmount,
+    } = req.body || {};
+
+    if (!reasonDetails || !String(reasonDetails).trim()) {
+      return res.status(400).json({ ok: false, error: 'ثبت علت لغو یا مرجوعی الزامی است.' });
+    }
+
+    const now = new Date().toISOString();
+    let created!: ReturnRequestRecord;
+
+    crmRepo.update((d) => {
+      const ord = orderId ? d.orders.find((o) => o.id === orderId) : undefined;
+      const seq = d.returns.length + 9001;
+      const normalizedItems = Array.isArray(items)
+        ? items.map((it: any) => ({
+            sku: String(it.sku || ''),
+            title: String(it.title || 'کالا'),
+            quantity: Math.max(1, Number(it.quantity) || 1),
+            unitPrice: Math.max(0, Number(it.unitPrice) || 0),
+          }))
+        : [];
+
+      const computedRefund =
+        refundAmount !== undefined
+          ? Math.max(0, Number(refundAmount) || 0)
+          : normalizedItems.reduce((s, it) => s + it.quantity * it.unitPrice, 0);
+
+      created = {
+        id: `ret-${crypto.randomUUID()}`,
+        code: `RET-${seq}`,
+        type,
+        orderId: ord?.id,
+        orderNumber: ord?.orderNumber,
+        proformaId: proformaId || ord?.proformaId,
+        invoiceId: invoiceId || ord?.finalInvoiceId,
+        contactId: contactId || ord?.contactId,
+        customerName: String(customerName || ord?.customerName || 'مشتری').trim(),
+        items: normalizedItems,
+        reasonCategory,
+        reasonDetails: String(reasonDetails).trim(),
+        technicalInspectionNote: technicalInspectionNote ? String(technicalInspectionNote).trim() : undefined,
+        resolution: 'pending',
+        status: 'open',
+        refundAmount: computedRefund,
+        createdBy: ctx.user.fullName,
+        createdAt: now,
+        updatedAt: now,
+      };
+      d.returns.unshift(created);
+
+      // Non-destructive update: original order & invoice are NEVER deleted!
+      if (ord) {
+        for (const rItem of normalizedItems) {
+          const line = ord.items.find((li) => (rItem.sku && li.sku === rItem.sku) || li.title === rItem.title);
+          if (line) {
+            line.returnedQuantity = Math.min(line.quantity, (line.returnedQuantity || 0) + rItem.quantity);
+          }
+        }
+        ord.history.unshift({
+          id: `ohist-${crypto.randomUUID()}`,
+          action: `ثبت درخواست ${created.code} (${type}) — سابقه فروش حفظ شد`,
+          actor: ctx.user.fullName,
+          timestamp: formatPersianDateTime(),
+          note: created.reasonDetails,
+        });
+        ord.updatedAt = now;
+      }
+
+      if (created.contactId) {
+        appendCustomerEventInDb(d, {
+          contactId: created.contactId,
+          eventType: 'support',
+          title: `ثبت درخواست مرجوعی/لغو ${created.code}`,
+          details: created.reasonDetails,
+          actor: ctx.user.fullName,
+          sourceSystem: 'crm',
+        });
+      }
+    });
+
+    res.status(201).json({ ok: true, data: created });
+  });
+
+  router.patch('/api/crm/returns/:id', requireStaffAuth, requirePermission('returns', 'approve'), (req, res) => {
+    const ctx = req.staffAuth!;
+    const db = crmRepo.read();
+    if (!db.returns.some((r) => r.id === req.params.id)) {
+      return res.status(404).json({ ok: false, error: 'درخواست مرجوعی یافت نشد.' });
+    }
+    const now = new Date().toISOString();
+    let updated!: ReturnRequestRecord;
+
+    crmRepo.update((d) => {
+      const ret = d.returns.find((r) => r.id === req.params.id)!;
+      const p = req.body || {};
+      if (p.status !== undefined) ret.status = p.status;
+      if (p.resolution !== undefined) ret.resolution = p.resolution;
+      if (p.technicalInspectionNote !== undefined) ret.technicalInspectionNote = String(p.technicalInspectionNote);
+      if (p.satisfactionFollowupNote !== undefined) ret.satisfactionFollowupNote = String(p.satisfactionFollowupNote);
+      ret.decidedBy = ctx.user.fullName;
+      ret.updatedAt = now;
+      updated = ret;
+
+      // Void associated commissions if full/partial return is approved (non-destructive)
+      if ((ret.status === 'approved' || ret.status === 'completed') && ret.orderId) {
+        for (const comm of d.commissionRecords) {
+          if (comm.orderId === ret.orderId && comm.status !== 'paid') {
+            comm.status = 'voided_return';
+            comm.note = `تعدیل/ابطال به دلیل مرجوعی ${ret.code}`;
+            comm.updatedAt = now;
+          }
+        }
+        if (ret.invoiceId && ret.resolution !== 'exchange') {
+          const inv = d.finalInvoices.find((i) => i.id === ret.invoiceId);
+          if (inv) {
+            inv.accountingStatus = 'needs_revision';
+            inv.voidedReason = `درخواست سند اصلاحی/برگشتی (${ret.code})`;
+            inv.updatedAt = now;
+          }
+        }
+      }
+
+      appendSecurityAuditLogInDb(d, {
+        userId: ctx.user.id,
+        userName: ctx.user.fullName,
+        action: 'return_decided',
+        module: 'returns',
+        entityId: ret.id,
+        status: 'success',
+        details: `تصمیم مرجوعی ${ret.code}: ${ret.status} / ${ret.resolution}`,
+      });
+    });
+
+    res.json({ ok: true, data: updated });
+  });
+
+  return router;
+}

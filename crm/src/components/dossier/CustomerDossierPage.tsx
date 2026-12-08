@@ -1,0 +1,1577 @@
+import React, { useState, useMemo } from 'react';
+import {
+  User,
+  Building2,
+  Star,
+  Edit2,
+  Plus,
+  Repeat,
+  RefreshCw,
+  CreditCard,
+  Globe,
+  Briefcase,
+  FileText,
+  Package,
+  Factory,
+  Users,
+  MapPin,
+  CheckCircle2,
+  AlertTriangle,
+  Clock,
+  ShieldCheck,
+  Zap,
+  X,
+  Loader2,
+  Copy,
+} from 'lucide-react';
+import {
+  ContactItem,
+  CrmBootstrapData,
+  CustomerPaymentProfile,
+  DossierAttachment,
+  DossierEntityType,
+  DossierNote,
+  PaymentMethodType,
+} from '../../types';
+import { crmApi } from '../../services/crmApi';
+import { formatIRR, toPersianDigits } from '../../utils/persian';
+import {
+  CustomFieldsCard,
+  DossierInlineComposer,
+  DossierTopBar,
+  formatFileSizeFa,
+  QuickCommRow,
+  ScheduledActivitiesPanel,
+  UnifiedFeedItem,
+  UnifiedTimelineFeed,
+} from './DossierSharedBlocks';
+
+interface CustomerDossierPageProps {
+  contact: ContactItem;
+  bootstrap: CrmBootstrapData;
+  isPinned: boolean;
+  onTogglePin: () => void;
+  onBack: () => void;
+  onRefresh: () => Promise<void>;
+  onOpenDossier: (type: DossierEntityType, id: string) => void;
+  onOpenQuickSale: () => void;
+  onOpenAddDeal: () => void;
+  onShowToast: (msg: string, type?: 'success' | 'error') => void;
+}
+
+const DEFAULT_PAYMENT: CustomerPaymentProfile = {
+  allowedMethods: ['cash'],
+  defaultMethod: 'cash',
+  cashDiscountPercent: 0,
+  creditLimit: 0,
+  creditUsed: 0,
+  creditTermDays: 30,
+  checkLimit: 0,
+  checkMaxDays: 45,
+  activeChecksCount: 0,
+  activeChecksAmount: 0,
+  notes: '',
+};
+
+const METHOD_LABELS: Record<PaymentMethodType, string> = {
+  cash: 'نقدی',
+  credit: 'اعتباری (حساب باز)',
+  check: 'چکی',
+};
+
+export default function CustomerDossierPage({
+  contact,
+  bootstrap,
+  isPinned,
+  onTogglePin,
+  onBack,
+  onRefresh,
+  onOpenDossier,
+  onOpenQuickSale,
+  onOpenAddDeal,
+  onShowToast,
+}: CustomerDossierPageProps) {
+  // On-demand edit overlays (never cluttering default reading view!)
+  const [editModalMode, setEditModalMode] = useState<'profile' | 'pricing' | 'portal' | null>(null);
+  const [editingDescription, setEditingDescription] = useState(false);
+  const [descDraft, setDescDraft] = useState(contact.description || '');
+  const [showRecurringEditor, setShowRecurringEditor] = useState(false);
+  const [recEnabled, setRecEnabled] = useState(Boolean(contact.recurringFollowup?.enabled));
+  const [recDays, setRecDays] = useState(contact.recurringFollowup?.intervalDays || 30);
+  const [recNote, setRecNote] = useState(contact.recurringFollowup?.note || '');
+  const [savingRecurring, setSavingRecurring] = useState(false);
+
+  // Add colleague inline form
+  const [showAddColleague, setShowAddColleague] = useState(false);
+  const [colName, setColName] = useState('');
+  const [colRole, setColRole] = useState('');
+  const [colMobile, setColMobile] = useState('');
+
+  // Add address inline form
+  const [showAddAddress, setShowAddAddress] = useState(false);
+  const [addrLabel, setAddrLabel] = useState('دفتر مرکزی');
+  const [addrText, setAddrText] = useState('');
+  const [addrCity, setAddrCity] = useState(contact.city || '');
+
+  // Reorder state
+  const [reordering, setReordering] = useState(false);
+  const [composerKey, setComposerKey] = useState(0);
+  const [composerDefaultTab, setComposerDefaultTab] = useState<'activity' | 'note' | 'attachment' | null>(null);
+
+  // Edit profile/pricing form state
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [profileDraft, setProfileDraft] = useState({
+    name: contact.name || '',
+    companyName: contact.companyName || '',
+    mobile: contact.mobile || '',
+    phone: contact.phone || '',
+    email: contact.email || '',
+    customerCode: contact.customerCode || '',
+    accountingCode: contact.accountingCode || '',
+    nationalOrEconomicId: contact.nationalOrEconomicId || '',
+    city: contact.city || '',
+    address: contact.address || '',
+    fieldOfActivity: contact.fieldOfActivity || '',
+  });
+  const [priceListIdDraft, setPriceListIdDraft] = useState(
+    contact.priceListId || bootstrap.priceLists[0]?.id || 'pl-grade-e'
+  );
+  const [paymentDraft, setPaymentDraft] = useState<CustomerPaymentProfile>({
+    ...DEFAULT_PAYMENT,
+    ...(contact.paymentProfile || {}),
+  });
+  const [portalUsername, setPortalUsername] = useState(
+    contact.portalAccount?.username || contact.mobile || ''
+  );
+
+  // Related collections
+  const deals = useMemo(
+    () =>
+      bootstrap.deals.filter(
+        (d) =>
+          d.contactId === contact.id ||
+          d.customerName === contact.name ||
+          (contact.mobile && d.phone === contact.mobile)
+      ),
+    [bootstrap.deals, contact]
+  );
+
+  const proformas = useMemo(
+    () =>
+      bootstrap.proformas.filter(
+        (p) =>
+          p.contactId === contact.id ||
+          (contact.externalId && p.externalCustomerId === contact.externalId)
+      ),
+    [bootstrap.proformas, contact]
+  );
+
+  const orders = useMemo(
+    () =>
+      (bootstrap.orders || []).filter(
+        (o: any) => o.contactId === contact.id || o.customerName === contact.name
+      ),
+    [bootstrap.orders, contact]
+  );
+
+  const invoices = useMemo(
+    () =>
+      bootstrap.finalInvoices.filter(
+        (inv) =>
+          inv.contactId === contact.id ||
+          (contact.externalId && inv.externalCustomerId === contact.externalId)
+      ),
+    [bootstrap.finalInvoices, contact]
+  );
+
+  const activities = useMemo(
+    () =>
+      (bootstrap.activities || []).filter(
+        (a: any) => a.contactId === contact.id || a.personName === contact.name
+      ),
+    [bootstrap.activities, contact]
+  );
+
+  const colleagues = useMemo(
+    () => (bootstrap.customerRelatedPersons || []).filter((p: any) => p.contactId === contact.id),
+    [bootstrap.customerRelatedPersons, contact.id]
+  );
+
+  const addresses = useMemo(
+    () => (bootstrap.customerAddresses || []).filter((a: any) => a.contactId === contact.id),
+    [bootstrap.customerAddresses, contact.id]
+  );
+
+  const factories = useMemo(
+    () => (bootstrap.factories || []).filter((f: any) => f.contactId === contact.id),
+    [bootstrap.factories, contact.id]
+  );
+
+  const notes = useMemo(
+    () =>
+      (bootstrap.dossierNotes || []).filter(
+        (n) => n.entityType === 'contact' && n.entityId === contact.id
+      ),
+    [bootstrap.dossierNotes, contact.id]
+  );
+
+  const attachments = useMemo(
+    () =>
+      (bootstrap.attachments || []).filter(
+        (a) => a.entityType === 'contact' && a.entityId === contact.id
+      ),
+    [bootstrap.attachments, contact.id]
+  );
+
+  const events = useMemo(
+    () =>
+      bootstrap.customerEvents.filter(
+        (ev) =>
+          ev.contactId === contact.id ||
+          (contact.externalId && ev.externalCustomerId === contact.externalId)
+      ),
+    [bootstrap.customerEvents, contact]
+  );
+
+  const payments = useMemo(
+    () => (bootstrap.payments || []).filter((p: any) => p.contactId === contact.id),
+    [bootstrap.payments, contact.id]
+  );
+
+  // Honest Data-Driven Customer Health Calculation (zero hallucinated scores!)
+  const healthSummary = useMemo(() => {
+    const confirmedOrders = orders.filter((o: any) => o.status !== 'cancelled');
+    const totalSalesCount = confirmedOrders.length + invoices.length;
+    const totalAmount =
+      confirmedOrders.reduce((sum: number, o: any) => sum + (Number(o.payableAmount) || 0), 0) ||
+      invoices.reduce((sum, inv) => sum + (Number(inv.payableAmount) || 0), 0);
+
+    const latestOrderDate = confirmedOrders
+      .map((o: any) => Date.parse(o.createdAt || ''))
+      .filter((t: number) => Number.isFinite(t))
+      .sort((a: number, b: number) => b - a)[0];
+
+    const daysSinceLastBuy = latestOrderDate
+      ? Math.max(0, Math.floor((Date.now() - latestOrderDate) / (24 * 60 * 60 * 1000)))
+      : null;
+
+    if (totalSalesCount === 0) {
+      return {
+        tone: 'neutral' as const,
+        headline: 'این مشتری هنوز خرید موفقی ثبت نکرده است.',
+        detail:
+          proformas.length > 0
+            ? `${toPersianDigits(proformas.length)} پیش‌فاکتور در جریان دارد.`
+            : 'برای شروع همکاری می‌توانید فروش سریع یا پیش‌فاکتور ثبت کنید.',
+      };
+    }
+
+    if (daysSinceLastBuy !== null && daysSinceLastBuy > 60) {
+      return {
+        tone: 'warning' as const,
+        headline: `هشدار رکود خرید · ${toPersianDigits(daysSinceLastBuy)} روز از آخرین سفارش گذشته`,
+        detail: `مجموع خرید قطعی: ${formatIRR(totalAmount)} (${toPersianDigits(confirmedOrders.length)} سفارش)`,
+      };
+    }
+
+    return {
+      tone: 'healthy' as const,
+      headline: `مشتری فعال · ${toPersianDigits(confirmedOrders.length || invoices.length)} خرید ثبت‌شده`,
+      detail: `${daysSinceLastBuy !== null ? `آخرین خرید ${toPersianDigits(daysSinceLastBuy)} روز پیش · ` : ''}حجم کل: ${formatIRR(totalAmount)}`,
+    };
+  }, [orders, invoices, proformas.length]);
+
+  const activePriceList = bootstrap.priceLists.find((p) => p.id === contact.priceListId);
+
+  // Unified Timeline Feed
+  const unifiedFeed = useMemo<UnifiedFeedItem[]>(() => {
+    const out: UnifiedFeedItem[] = [];
+
+    for (const act of activities) {
+      out.push({
+        id: `act-${act.id}`,
+        category: 'activity',
+        title: `${act.isDone ? 'انجام شد: ' : 'برنامه‌ریزی‌شده: '}${act.title}`,
+        details: act.description || act.outcome,
+        actor: act.owner || 'کارشناس فروش',
+        timestamp: `${act.date || ''} ${act.time || ''}`.trim() || 'ثبت‌شده',
+        sortKey: act.createdAt || act.rawDate || '2000-01-01',
+        isDone: act.isDone,
+      });
+    }
+
+    for (const n of notes) {
+      out.push({
+        id: `note-${n.id}`,
+        category: 'note',
+        title: n.isPinned ? 'یادداشت پین‌شده' : 'یادداشت پرونده',
+        details: n.content,
+        actor: n.authorName,
+        timestamp: new Date(n.createdAt).toLocaleString('fa-IR'),
+        sortKey: n.createdAt,
+        isPinned: n.isPinned,
+        noteRecord: n,
+      });
+    }
+
+    for (const att of attachments) {
+      out.push({
+        id: `att-${att.id}`,
+        category: 'attachment',
+        title: `فایل پیوست: ${att.fileName}`,
+        details: `${formatFileSizeFa(att.sizeBytes)}${att.note ? ` · ${att.note}` : ''}`,
+        actor: att.uploadedByName,
+        timestamp: new Date(att.createdAt).toLocaleString('fa-IR'),
+        sortKey: att.createdAt,
+        attachmentRecord: att,
+      });
+    }
+
+    for (const pf of proformas) {
+      out.push({
+        id: `pf-${pf.id}`,
+        category: 'document',
+        title: `پیش‌فاکتور #${toPersianDigits(pf.proformaSerial)} — ${formatIRR(pf.payableAmount)} ${pf.currency === 'TOMAN' ? 'تومان' : 'ریال'}`,
+        details: pf.notes || `وضعیت: ${pf.status}`,
+        actor: pf.assignedExpert || 'فروش',
+        timestamp: pf.issueDateJalali || pf.createdAt,
+        sortKey: pf.createdAt,
+        onOpenTarget: () => onOpenDossier('proforma', pf.id),
+        actionLabel: 'باز کردن پیش‌فاکتور',
+      });
+    }
+
+    for (const ord of orders) {
+      out.push({
+        id: `ord-${ord.id}`,
+        category: 'document',
+        title: `سفارش ${ord.orderNumber} — ${formatIRR(ord.payableAmount)} ${ord.currency === 'TOMAN' ? 'تومان' : 'ریال'}`,
+        details: `مالی: ${ord.financialStatus} · ارسال: ${ord.shippingStatus}`,
+        actor: ord.assignedExpert || 'فروش',
+        timestamp: new Date(ord.createdAt).toLocaleDateString('fa-IR'),
+        sortKey: ord.createdAt,
+        onOpenTarget: () => onOpenDossier('order', ord.id),
+        actionLabel: 'باز کردن سفارش',
+      });
+    }
+
+    for (const pay of payments) {
+      out.push({
+        id: `pay-${pay.id}`,
+        category: 'finance',
+        title: `ثبت پرداخت ${formatIRR(pay.amount)} (${pay.method})`,
+        details: `وضعیت تایید مالی: ${pay.verificationStatus === 'approved' ? 'تاییدشده' : pay.verificationStatus === 'rejected' ? 'ردشده' : 'در انتظار تایید'}`,
+        actor: pay.recordedBy || 'مالی',
+        timestamp: new Date(pay.createdAt).toLocaleString('fa-IR'),
+        sortKey: pay.createdAt,
+      });
+    }
+
+    for (const ev of events) {
+      const cat: UnifiedFeedItem['category'] =
+        ev.eventType === 'forza_event' || ev.sourceSystem === 'sanatpish' || ev.sourceSystem === 'webhook'
+          ? 'site'
+          : ev.eventType === 'payment' || ev.eventType === 'invoice'
+          ? 'finance'
+          : ev.eventType === 'proforma' || ev.eventType === 'order'
+          ? 'document'
+          : 'activity';
+      out.push({
+        id: `ev-${ev.id}`,
+        category: cat,
+        title: ev.title,
+        details: ev.details,
+        actor: ev.actor,
+        timestamp: ev.timestamp,
+        sortKey: ev.occurredAt || '2000-01-01',
+      });
+    }
+
+    return out;
+  }, [activities, notes, attachments, proformas, orders, payments, events, onOpenDossier]);
+
+  // Handlers
+  const handleToggleStar = async () => {
+    try {
+      await crmApi.updateContact(contact.id, { isStarred: !contact.isStarred });
+      await onRefresh();
+    } catch {
+      onShowToast('خطا در تغییر وضعیت نشان‌دار', 'error');
+    }
+  };
+
+  const handleSaveDescription = async () => {
+    try {
+      await crmApi.updateContact(contact.id, { description: descDraft.trim() });
+      setEditingDescription(false);
+      await onRefresh();
+      onShowToast('توضیحات پرونده ذخیره شد.');
+    } catch (err: any) {
+      onShowToast(err?.message || 'خطا در ذخیره توضیحات', 'error');
+    }
+  };
+
+  const handleSaveRecurring = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingRecurring(true);
+    try {
+      await crmApi.updateRecurringFollowup(contact.id, {
+        enabled: recEnabled,
+        intervalDays: recDays,
+        note: recNote,
+        createScheduledActivity: true,
+      });
+      setShowRecurringEditor(false);
+      await onRefresh();
+      onShowToast(
+        recEnabled
+          ? `پیگیری دوره‌ای هر ${toPersianDigits(recDays)} روز فعال و زمان‌بندی شد.`
+          : 'پیگیری دوره‌ای غیرفعال شد.'
+      );
+    } catch (err: any) {
+      onShowToast(err?.message || 'خطا در ذخیره پیگیری دوره‌ای', 'error');
+    } finally {
+      setSavingRecurring(false);
+    }
+  };
+
+  const handleOneClickReorder = async (reprice = true) => {
+    setReordering(true);
+    try {
+      const res = await crmApi.reorderToProforma({
+        sourceType: 'contact_last',
+        sourceId: contact.id,
+        repriceWithCurrentList: reprice,
+      });
+      await onRefresh();
+      onShowToast(`پیش‌فاکتور جدید #${toPersianDigits(res.data.proformaSerial)} از آخرین خرید ساخته شد.`);
+      onOpenDossier('proforma', res.data.id);
+    } catch (err: any) {
+      onShowToast(err?.message || 'امکان تکرار خرید وجود ندارد.', 'error');
+    } finally {
+      setReordering(false);
+    }
+  };
+
+  const handleAddColleague = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!colName.trim()) return;
+    try {
+      await crmApi.addCustomerRelatedPerson(contact.id, {
+        name: colName.trim(),
+        role: colRole.trim() || 'همکار / رابط خرید',
+        mobile: colMobile.trim() || undefined,
+      });
+      setColName('');
+      setColRole('');
+      setColMobile('');
+      setShowAddColleague(false);
+      await onRefresh();
+      onShowToast('همکار مرتبط به پرونده اضافه شد.');
+    } catch (err: any) {
+      onShowToast(err?.message || 'خطا در ثبت همکار', 'error');
+    }
+  };
+
+  const handleAddAddress = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!addrText.trim()) return;
+    try {
+      await crmApi.addCustomerAddress(contact.id, {
+        label: addrLabel.trim() || 'آدرس',
+        city: addrCity.trim(),
+        fullAddress: addrText.trim(),
+      });
+      setAddrText('');
+      setShowAddAddress(false);
+      await onRefresh();
+      onShowToast('آدرس جدید ثبت شد.');
+    } catch (err: any) {
+      onShowToast(err?.message || 'خطا در ثبت آدرس', 'error');
+    }
+  };
+
+  const handleSaveProfileOrPricing = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingEdit(true);
+    try {
+      if (editModalMode === 'profile') {
+        await crmApi.updateContact(contact.id, profileDraft);
+        onShowToast('مشخصات هویتی مشتری ذخیره شد.');
+      } else if (editModalMode === 'pricing') {
+        await crmApi.updateContact(contact.id, {
+          priceListId: priceListIdDraft,
+          paymentProfile: paymentDraft,
+        });
+        onShowToast('گرید قیمت و شرایط اعتباری مشتری بروزرسانی شد.');
+      }
+      setEditModalMode(null);
+      await onRefresh();
+    } catch (err: any) {
+      onShowToast(err?.message || 'خطا در ذخیره تغییرات', 'error');
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
+  const handleProvisionPortal = async () => {
+    setSavingEdit(true);
+    try {
+      await crmApi.provisionCustomerPortal(contact.id, portalUsername.trim() || contact.mobile);
+      await onRefresh();
+      onShowToast('پنل کاربری مشتری در sanatpish.com آماده شد.');
+    } catch (err: any) {
+      onShowToast(err?.message || 'خطا در فعال‌سازی پنل سایت', 'error');
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
+  const openEditOverlay = (mode: 'profile' | 'pricing' | 'portal') => {
+    setProfileDraft({
+      name: contact.name || '',
+      companyName: contact.companyName || '',
+      mobile: contact.mobile || '',
+      phone: contact.phone || '',
+      email: contact.email || '',
+      customerCode: contact.customerCode || '',
+      accountingCode: contact.accountingCode || '',
+      nationalOrEconomicId: contact.nationalOrEconomicId || '',
+      city: contact.city || '',
+      address: contact.address || '',
+      fieldOfActivity: contact.fieldOfActivity || '',
+    });
+    setPriceListIdDraft(contact.priceListId || bootstrap.priceLists[0]?.id || 'pl-grade-e');
+    setPaymentDraft({ ...DEFAULT_PAYMENT, ...(contact.paymentProfile || {}) });
+    setPortalUsername(contact.portalAccount?.username || contact.mobile || '');
+    setEditModalMode(mode);
+  };
+
+  const creditLimit = contact.paymentProfile?.creditLimit || 0;
+  const creditUsed = contact.paymentProfile?.creditUsed || 0;
+  const creditPercent = creditLimit > 0 ? Math.min(100, Math.round((creditUsed / creditLimit) * 100)) : 0;
+
+  return (
+    <div className="flex-1 flex flex-col bg-[#f4f6f9] min-h-0 overflow-hidden" dir="rtl">
+      {/* Top Breadcrumb & Primary Actions Bar */}
+      <DossierTopBar
+        sectionLabel="اشخاص و شرکت‌ها"
+        title={contact.name}
+        subtitle={[
+          contact.companyName,
+          contact.customerCode ? `کد ${contact.customerCode}` : null,
+          `گرید ${contact.gradeCode || activePriceList?.code || 'E'}`,
+          contact.city,
+        ]
+          .filter(Boolean)
+          .join(' · ')}
+        isPinned={isPinned}
+        onTogglePin={onTogglePin}
+        onBack={onBack}
+        actions={
+          <>
+            {(orders.length > 0 || proformas.length > 0) && (
+              <button
+                type="button"
+                onClick={() => void handleOneClickReorder(true)}
+                disabled={reordering}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-slate-200 bg-white text-slate-700 hover:border-[#009688] hover:text-[#009688] text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50"
+                title="کپی اقلام آخرین سفارش یا پیش‌فاکتور مشتری با لیست قیمت فعلی"
+              >
+                {reordering ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Repeat className="w-3.5 h-3.5" />}
+                <span>تکرار آخرین خرید</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onOpenQuickSale}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[#009688] hover:bg-[#007f73] text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <Zap className="w-3.5 h-3.5" />
+              <span>فروش سریع / پیش‌فاکتور</span>
+            </button>
+          </>
+        }
+      />
+
+      {/* Full-Page 2-Column Dossier Layout */}
+      <div className="flex-1 overflow-y-auto p-4 md:p-6">
+        <div className="max-w-[1440px] mx-auto grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          {/* RIGHT CONTEXTUAL RAIL (360px / 4 cols) */}
+          <aside className="lg:col-span-4 xl:col-span-4 space-y-4">
+            {/* 1. Identity + Recurring Follow-up + Health Status Card */}
+            <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-4">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-14 h-14 rounded-full bg-[#1c2841] text-white flex items-center justify-center text-lg font-bold shrink-0">
+                    {contact.type === 'company' ? (
+                      <Building2 className="w-6 h-6 text-teal-300" />
+                    ) : (
+                      <span>{contact.name.slice(0, 1)}</span>
+                    )}
+                  </div>
+                  <div className="min-w-0">
+                    <h1 className="text-base font-bold text-slate-900 truncate">{contact.name}</h1>
+                    {contact.companyName && (
+                      <div className="text-xs text-slate-600 truncate mt-0.5">{contact.companyName}</div>
+                    )}
+                    <div className="text-[11px] text-slate-500 mt-1 flex items-center gap-1.5 flex-wrap tabular-nums">
+                      <span>گرید {contact.gradeCode || activePriceList?.code || 'E'}</span>
+                      <span aria-hidden="true">·</span>
+                      <span>مسئول: {contact.owner || 'تعیین‌نشده'}</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={handleToggleStar}
+                    className={`p-1.5 rounded-md border border-slate-200 hover:bg-slate-50 cursor-pointer ${
+                      contact.isStarred ? 'text-amber-500' : 'text-slate-400'
+                    }`}
+                    title="نشان‌دار کردن مشتری"
+                  >
+                    <Star className={`w-4 h-4 ${contact.isStarred ? 'fill-amber-400' : ''}`} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openEditOverlay('profile')}
+                    className="p-1.5 rounded-md border border-slate-200 text-slate-500 hover:text-slate-900 hover:bg-slate-50 cursor-pointer"
+                    title="ویرایش مشخصات هویتی"
+                  >
+                    <Edit2 className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+
+              {/* Recurring Follow-Up Trigger & Status */}
+              <div className="pt-2 border-t border-slate-100">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="text-xs text-slate-600 flex items-center gap-1.5">
+                    <RefreshCw
+                      className={`w-3.5 h-3.5 ${
+                        contact.recurringFollowup?.enabled ? 'text-[#009688]' : 'text-slate-400'
+                      }`}
+                    />
+                    {contact.recurringFollowup?.enabled ? (
+                      <span className="font-semibold text-slate-800">
+                        پیگیری دوره‌ای هر {toPersianDigits(contact.recurringFollowup.intervalDays)} روز
+                        {contact.recurringFollowup.nextDueDate
+                          ? ` · بعدی: ${toPersianDigits(contact.recurringFollowup.nextDueDate)}`
+                          : ''}
+                      </span>
+                    ) : (
+                      <span>پیگیری دوره‌ای فعال نیست</span>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowRecurringEditor((v) => !v)}
+                    className="text-[11px] font-semibold text-[#009688] hover:underline cursor-pointer whitespace-nowrap"
+                  >
+                    {contact.recurringFollowup?.enabled ? 'تنظیمات' : 'فعال‌سازی'}
+                  </button>
+                </div>
+
+                {showRecurringEditor && (
+                  <form
+                    onSubmit={handleSaveRecurring}
+                    className="mt-3 p-3 rounded-md bg-slate-50 border border-slate-200 space-y-2.5"
+                  >
+                    <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={recEnabled}
+                        onChange={(e) => setRecEnabled(e.target.checked)}
+                      />
+                      <span>فعال‌سازی پیگیری دوره‌ای خودکار برای این مشتری</span>
+                    </label>
+                    {recEnabled && (
+                      <>
+                        <div className="grid grid-cols-4 gap-1.5">
+                          {[15, 30, 60, 90].map((d) => (
+                            <button
+                              key={d}
+                              type="button"
+                              onClick={() => setRecDays(d)}
+                              className={`py-1 rounded text-xs font-medium border cursor-pointer ${
+                                recDays === d
+                                  ? 'bg-[#009688] text-white border-[#009688]'
+                                  : 'bg-white text-slate-600 border-slate-200'
+                              }`}
+                            >
+                              هر {toPersianDigits(d)} روز
+                            </button>
+                          ))}
+                        </div>
+                        <input
+                          type="text"
+                          value={recNote}
+                          onChange={(e) => setRecNote(e.target.value)}
+                          placeholder="یادداشت پیگیری دوره‌ای (مثلاً بررسی موجودی تسمه مصرفی)..."
+                          className="w-full text-xs bg-white border border-slate-200 rounded px-2.5 py-1.5"
+                        />
+                      </>
+                    )}
+                    <div className="flex justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setShowRecurringEditor(false)}
+                        className="text-xs text-slate-500 px-2 py-1 cursor-pointer"
+                      >
+                        انصراف
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={savingRecurring}
+                        className="px-3 py-1 rounded bg-[#1c2841] text-white text-xs font-semibold cursor-pointer"
+                      >
+                        {savingRecurring ? 'در حال ذخیره...' : 'ثبت برنامه'}
+                      </button>
+                    </div>
+                  </form>
+                )}
+              </div>
+
+              {/* Honest Data-Driven Purchase & Health Banner */}
+              <div
+                className={`rounded-md p-3 border text-xs ${
+                  healthSummary.tone === 'healthy'
+                    ? 'bg-emerald-50/70 border-emerald-200 text-emerald-900'
+                    : healthSummary.tone === 'warning'
+                    ? 'bg-amber-50/80 border-amber-200 text-amber-900'
+                    : 'bg-slate-50 border-slate-200 text-slate-700'
+                }`}
+              >
+                <div className="font-bold flex items-center gap-1.5">
+                  {healthSummary.tone === 'healthy' ? (
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                  ) : healthSummary.tone === 'warning' ? (
+                    <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+                  ) : (
+                    <Clock className="w-4 h-4 text-slate-400 shrink-0" />
+                  )}
+                  <span>{healthSummary.headline}</span>
+                </div>
+                <p className="text-[11px] opacity-85 mt-1 tabular-nums">{healthSummary.detail}</p>
+              </div>
+
+              {/* Inline Editable Description */}
+              <div className="pt-2 border-t border-slate-100">
+                <div className="flex items-center justify-between mb-1">
+                  <span className="text-xs font-bold text-slate-700">توضیحات پرونده</span>
+                  {!editingDescription && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDescDraft(contact.description || '');
+                        setEditingDescription(true);
+                      }}
+                      className="p-1 text-slate-400 hover:text-slate-800 cursor-pointer"
+                      title="ویرایش توضیحات"
+                    >
+                      <Edit2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+                {editingDescription ? (
+                  <div className="space-y-2">
+                    <textarea
+                      value={descDraft}
+                      onChange={(e) => setDescDraft(e.target.value)}
+                      rows={3}
+                      className="w-full text-xs border border-slate-200 rounded p-2 focus:outline-none focus:border-[#009688]"
+                      placeholder="خلاصه وضعیت همکاری، حساسیت‌ها یا نکات کلیدی مشتری..."
+                    />
+                    <div className="flex justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setEditingDescription(false)}
+                        className="text-xs text-slate-500 px-2 py-1 cursor-pointer"
+                      >
+                        انصراف
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleSaveDescription}
+                        className="px-3 py-1 rounded bg-[#009688] text-white text-xs font-semibold cursor-pointer"
+                      >
+                        ذخیره
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <p className="text-xs text-slate-600 leading-relaxed whitespace-pre-wrap">
+                    {contact.description || '— توضیحات تکمیلی ثبت نشده است.'}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {/* 2. Contact Info & Quick Communication Card */}
+            <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-1.5">
+                  <User className="w-4 h-4 text-slate-400" />
+                  <h3 className="text-xs font-bold text-slate-800">اطلاعات تماس و ارتباط سریع</h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => openEditOverlay('profile')}
+                  className="text-[11px] font-medium text-[#009688] hover:underline cursor-pointer"
+                >
+                  ویرایش
+                </button>
+              </div>
+
+              <QuickCommRow
+                mobile={contact.mobile}
+                recipientName={contact.name}
+                contactId={contact.id}
+                onQuickSmsSent={onRefresh}
+                onShowToast={onShowToast}
+              />
+
+              <div className="divide-y divide-slate-100 text-xs pt-1">
+                {contact.phone && (
+                  <div className="py-1.5 flex justify-between gap-2">
+                    <span className="text-slate-500">تلفن ثابت</span>
+                    <span className="font-medium text-slate-800 tabular-nums" dir="ltr">
+                      {toPersianDigits(contact.phone)}
+                    </span>
+                  </div>
+                )}
+                {contact.email && (
+                  <div className="py-1.5 flex justify-between gap-2">
+                    <span className="text-slate-500">ایمیل</span>
+                    <span className="font-medium text-slate-800 truncate" dir="ltr">
+                      {contact.email}
+                    </span>
+                  </div>
+                )}
+                {contact.accountingCode && (
+                  <div className="py-1.5 flex justify-between gap-2">
+                    <span className="text-slate-500">کد تفصیلی حسابداری</span>
+                    <span className="font-mono font-semibold text-slate-800">{contact.accountingCode}</span>
+                  </div>
+                )}
+                {contact.nationalOrEconomicId && (
+                  <div className="py-1.5 flex justify-between gap-2">
+                    <span className="text-slate-500">شناسه ملی / اقتصادی</span>
+                    <span className="font-medium text-slate-800 tabular-nums">
+                      {toPersianDigits(contact.nationalOrEconomicId)}
+                    </span>
+                  </div>
+                )}
+                {(contact.city || contact.address) && (
+                  <div className="py-1.5 space-y-0.5">
+                    <span className="text-slate-500 block">آدرس اصلی</span>
+                    <span className="text-slate-800 leading-relaxed block">
+                      {[contact.city, contact.address].filter(Boolean).join(' — ')}
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              {/* Additional Addresses */}
+              <div className="pt-2 border-t border-slate-100 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-semibold text-slate-500 flex items-center gap-1">
+                    <MapPin className="w-3.5 h-3.5" />
+                    آدرس‌های ارسال ({toPersianDigits(addresses.length)})
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowAddAddress((v) => !v)}
+                    className="text-[11px] font-medium text-[#009688] hover:underline cursor-pointer"
+                  >
+                    + آدرس جدید
+                  </button>
+                </div>
+                {showAddAddress && (
+                  <form onSubmit={handleAddAddress} className="bg-slate-50 border border-slate-200 rounded p-2.5 space-y-2">
+                    <div className="grid grid-cols-2 gap-2">
+                      <input
+                        type="text"
+                        value={addrLabel}
+                        onChange={(e) => setAddrLabel(e.target.value)}
+                        placeholder="عنوان (کارخانه/انبار)"
+                        className="text-xs bg-white border border-slate-200 rounded px-2 py-1"
+                      />
+                      <input
+                        type="text"
+                        value={addrCity}
+                        onChange={(e) => setAddrCity(e.target.value)}
+                        placeholder="شهر"
+                        className="text-xs bg-white border border-slate-200 rounded px-2 py-1"
+                      />
+                    </div>
+                    <input
+                      type="text"
+                      value={addrText}
+                      onChange={(e) => setAddrText(e.target.value)}
+                      placeholder="نشانی کامل پستی یا باربری..."
+                      className="w-full text-xs bg-white border border-slate-200 rounded px-2 py-1.5"
+                      required
+                    />
+                    <div className="flex justify-end gap-2">
+                      <button type="button" onClick={() => setShowAddAddress(false)} className="text-xs text-slate-500 cursor-pointer">
+                        انصراف
+                      </button>
+                      <button type="submit" className="px-2.5 py-1 rounded bg-[#009688] text-white text-xs font-semibold cursor-pointer">
+                        ثبت
+                      </button>
+                    </div>
+                  </form>
+                )}
+                {addresses.map((a: any) => (
+                  <div key={a.id} className="text-[11px] text-slate-600 bg-slate-50 rounded px-2.5 py-1.5">
+                    <span className="font-bold text-slate-800">{a.label}:</span>{' '}
+                    {[a.city, a.fullAddress].filter(Boolean).join('، ')}
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* 3. Pricing Grade, Credit & Website Portal Summary Card */}
+            <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-1.5">
+                  <CreditCard className="w-4 h-4 text-slate-400" />
+                  <h3 className="text-xs font-bold text-slate-800">گرید قیمت، اعتبار و پنل سایت</h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => openEditOverlay('pricing')}
+                  className="text-[11px] font-medium text-[#009688] hover:underline cursor-pointer"
+                >
+                  تنظیم شرایط
+                </button>
+              </div>
+
+              <div className="space-y-2 text-xs">
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-500">لیست قیمت فعال</span>
+                  <span className="font-bold text-slate-900">
+                    {activePriceList ? `${activePriceList.name} (گرید ${activePriceList.code})` : `گرید ${contact.gradeCode || 'E'}`}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-500">روش‌های مجاز فروش</span>
+                  <span className="font-medium text-slate-800">
+                    {(contact.paymentProfile?.allowedMethods || ['cash'])
+                      .map((m) => METHOD_LABELS[m] || m)
+                      .join(' · ')}
+                  </span>
+                </div>
+                {creditLimit > 0 && (
+                  <div className="pt-1 space-y-1">
+                    <div className="flex items-center justify-between text-[11px] tabular-nums">
+                      <span className="text-slate-500">مصرف سقف اعتبار</span>
+                      <span className="font-semibold text-slate-800">
+                        {formatIRR(creditUsed)} / {formatIRR(creditLimit)}
+                      </span>
+                    </div>
+                    <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                      <div
+                        className={`h-full rounded-full ${
+                          creditPercent >= 85 ? 'bg-rose-500' : 'bg-[#009688]'
+                        }`}
+                        style={{ width: `${creditPercent}%` }}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                <div className="pt-2 border-t border-slate-100 flex items-center justify-between">
+                  <span className="text-slate-500 flex items-center gap-1">
+                    <Globe className="w-3.5 h-3.5" />
+                    پنل سایت sanatpish.com
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => openEditOverlay('portal')}
+                    className="text-[11px] font-semibold text-[#009688] hover:underline cursor-pointer"
+                  >
+                    {contact.portalAccount?.enabled ? 'فعال · مدیریت' : 'فعال‌سازی پنل'}
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* 4. Dynamic Custom Fields Card */}
+            <CustomFieldsCard
+              entityType="contact"
+              entityId={contact.id}
+              definitions={bootstrap.customFieldDefinitions || []}
+              values={contact.customFields || {}}
+              onChanged={onRefresh}
+              onShowToast={onShowToast}
+            />
+
+            {/* 5. Active Deals Card */}
+            <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-1.5">
+                  <Briefcase className="w-4 h-4 text-slate-400" />
+                  <h3 className="text-xs font-bold text-slate-800">
+                    معاملات جاری ({toPersianDigits(deals.length)})
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={onOpenAddDeal}
+                  className="p-1 rounded border border-slate-200 text-slate-600 hover:bg-slate-50 cursor-pointer"
+                  title="افزودن معامله جدید"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                </button>
+              </div>
+              {deals.length === 0 ? (
+                <p className="text-xs text-slate-400">معامله‌ای برای این مشتری ثبت نشده است.</p>
+              ) : (
+                <div className="divide-y divide-slate-100">
+                  {deals.slice(0, 5).map((dl) => (
+                    <button
+                      key={dl.id}
+                      type="button"
+                      onClick={() => onOpenDossier('deal', dl.id)}
+                      className="w-full py-2 text-right hover:bg-slate-50 rounded px-1.5 -mx-1.5 transition-colors cursor-pointer block"
+                    >
+                      <div className="text-xs font-bold text-slate-800 truncate">{dl.title}</div>
+                      <div className="text-[11px] text-slate-500 mt-0.5 tabular-nums flex items-center gap-1.5">
+                        <span>{formatIRR(dl.amount)}</span>
+                        <span>·</span>
+                        <span>{dl.stageName || 'در جریان'}</span>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* 6. Colleagues / Related Persons Card */}
+            <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-1.5">
+                  <Users className="w-4 h-4 text-slate-400" />
+                  <h3 className="text-xs font-bold text-slate-800">
+                    همکاران و افراد مرتبط ({toPersianDigits(colleagues.length)})
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowAddColleague((v) => !v)}
+                  className="p-1 rounded border border-slate-200 text-slate-600 hover:bg-slate-50 cursor-pointer"
+                  title="افزودن همکار جدید"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                </button>
+              </div>
+
+              {showAddColleague && (
+                <form onSubmit={handleAddColleague} className="bg-slate-50 border border-slate-200 rounded p-2.5 space-y-2">
+                  <input
+                    type="text"
+                    value={colName}
+                    onChange={(e) => setColName(e.target.value)}
+                    placeholder="نام و نام خانوادگی همکار..."
+                    className="w-full text-xs bg-white border border-slate-200 rounded px-2.5 py-1.5"
+                    required
+                  />
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      type="text"
+                      value={colRole}
+                      onChange={(e) => setColRole(e.target.value)}
+                      placeholder="سمت (مثلاً مسئول خرید)"
+                      className="text-xs bg-white border border-slate-200 rounded px-2.5 py-1.5"
+                    />
+                    <input
+                      type="text"
+                      value={colMobile}
+                      onChange={(e) => setColMobile(e.target.value)}
+                      placeholder="موبایل"
+                      className="text-xs bg-white border border-slate-200 rounded px-2.5 py-1.5 tabular-nums"
+                    />
+                  </div>
+                  <div className="flex justify-end gap-2">
+                    <button type="button" onClick={() => setShowAddColleague(false)} className="text-xs text-slate-500 cursor-pointer">
+                      انصراف
+                    </button>
+                    <button type="submit" className="px-2.5 py-1 rounded bg-[#009688] text-white text-xs font-semibold cursor-pointer">
+                      ثبت همکار
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              {colleagues.length === 0 ? (
+                <p className="text-xs text-slate-400">
+                  همکاری برای این پرونده ثبت نشده است؛ با + افراد کلیدی شرکت را اضافه کنید.
+                </p>
+              ) : (
+                <div className="divide-y divide-slate-100">
+                  {colleagues.map((p: any) => (
+                    <div key={p.id} className="py-2 flex items-center justify-between gap-2 text-xs">
+                      <div className="min-w-0">
+                        <div className="font-bold text-slate-800 truncate">{p.name}</div>
+                        <div className="text-[11px] text-slate-500">{p.role || 'رابط سازمان'}</div>
+                      </div>
+                      {p.mobile && (
+                        <span className="text-[11px] text-slate-600 tabular-nums shrink-0" dir="ltr">
+                          {toPersianDigits(p.mobile)}
+                        </span>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* 7. Recent Proformas, Orders & Industrial Factories */}
+            <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-1.5">
+                  <Package className="w-4 h-4 text-slate-400" />
+                  <h3 className="text-xs font-bold text-slate-800">
+                    سفارش‌ها، پیش‌فاکتورها و کارخانه‌ها
+                  </h3>
+                </div>
+                <span className="text-[11px] text-slate-400 tabular-nums">
+                  {toPersianDigits(orders.length + proformas.length)} سند
+                </span>
+              </div>
+
+              {orders.length === 0 && proformas.length === 0 && factories.length === 0 ? (
+                <p className="text-xs text-slate-400">سفارش، پیش‌فاکتور یا کارخانه‌ای متصل نشده است.</p>
+              ) : (
+                <div className="space-y-2">
+                  {orders.slice(0, 3).map((ord: any) => (
+                    <button
+                      key={ord.id}
+                      type="button"
+                      onClick={() => onOpenDossier('order', ord.id)}
+                      className="w-full text-right p-2 rounded border border-slate-100 hover:border-[#009688] hover:bg-teal-50/30 transition-colors cursor-pointer flex items-center justify-between gap-2"
+                    >
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-slate-800">سفارش {ord.orderNumber}</div>
+                        <div className="text-[11px] text-slate-500 tabular-nums">
+                          {formatIRR(ord.payableAmount)} {ord.currency === 'TOMAN' ? 'تومان' : 'ریال'}
+                        </div>
+                      </div>
+                      <span className="text-[11px] font-semibold text-[#009688] shrink-0">مشاهده</span>
+                    </button>
+                  ))}
+
+                  {proformas.slice(0, 3).map((pf) => (
+                    <button
+                      key={pf.id}
+                      type="button"
+                      onClick={() => onOpenDossier('proforma', pf.id)}
+                      className="w-full text-right p-2 rounded border border-slate-100 hover:border-[#009688] hover:bg-teal-50/30 transition-colors cursor-pointer flex items-center justify-between gap-2"
+                    >
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                          <FileText className="w-3.5 h-3.5 text-amber-600" />
+                          <span>پیش‌فاکتور #{toPersianDigits(pf.proformaSerial)}</span>
+                        </div>
+                        <div className="text-[11px] text-slate-500 tabular-nums">
+                          {formatIRR(pf.payableAmount)} {pf.currency === 'TOMAN' ? 'تومان' : 'ریال'}
+                        </div>
+                      </div>
+                      <span className="text-[11px] font-semibold text-[#009688] shrink-0">مشاهده</span>
+                    </button>
+                  ))}
+
+                  {factories.map((fac: any) => (
+                    <div
+                      key={fac.id}
+                      className="p-2 rounded bg-slate-50 border border-slate-200/70 text-xs flex items-center justify-between"
+                    >
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <Factory className="w-3.5 h-3.5 text-[#1c2841] shrink-0" />
+                        <span className="font-semibold text-slate-800 truncate">{fac.name}</span>
+                      </div>
+                      <span className="text-[11px] text-slate-500 tabular-nums shrink-0">
+                        {toPersianDigits((fac.machines || []).length)} دستگاه
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </aside>
+
+          {/* LEFT INTERACTIVE WORKSPACE (70% / 8 cols) */}
+          <main className="lg:col-span-8 xl:col-span-8 space-y-5">
+            {/* Inline Activity / Note / Attachment Composer */}
+            <DossierInlineComposer
+              openSignal={composerKey}
+              entityType="contact"
+              entityId={contact.id}
+              contactId={contact.id}
+              personName={contact.name}
+              personMobile={contact.mobile}
+              companyName={contact.companyName}
+              defaultOpenTab={composerDefaultTab}
+              onChanged={onRefresh}
+              onShowToast={onShowToast}
+            />
+
+            {/* Scheduled Activities */}
+            <ScheduledActivitiesPanel
+              activities={activities}
+              onToggleDone={async (act) => {
+                await crmApi.updateActivity(act.id, { isDone: !act.isDone });
+                await onRefresh();
+                onShowToast('وضعیت فعالیت بروزرسانی شد.');
+              }}
+              onQuickAddClick={() => {
+                setComposerDefaultTab('activity');
+                setComposerKey((k) => k + 1);
+              }}
+            />
+
+            {/* Unified Filterable History & Timeline */}
+            <UnifiedTimelineFeed
+              items={unifiedFeed}
+              pinnedNotes={notes.filter((n) => n.isPinned)}
+              onTogglePinNote={async (note) => {
+                await crmApi.updateDossierNote(note.id, { isPinned: !note.isPinned });
+                await onRefresh();
+              }}
+              onDeleteNote={async (id) => {
+                await crmApi.deleteDossierNote(id);
+                await onRefresh();
+                onShowToast('یادداشت حذف شد.');
+              }}
+              onDownloadAttachment={async (att: DossierAttachment) => {
+                try {
+                  await crmApi.downloadAttachmentBlob(att.id, att.fileName);
+                } catch (err: any) {
+                  onShowToast(err?.message || 'خطا در دانلود فایل', 'error');
+                }
+              }}
+              onDeleteAttachment={async (id) => {
+                await crmApi.deleteAttachment(id);
+                await onRefresh();
+                onShowToast('فایل پیوست حذف شد.');
+              }}
+            />
+          </main>
+        </div>
+      </div>
+
+      {/* ON-DEMAND CLEAN EDIT MODAL (Profile / Pricing / Portal) */}
+      {editModalMode && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-lg border border-slate-200 shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden text-right">
+            <div className="bg-[#1c2841] text-white px-5 py-3.5 flex items-center justify-between">
+              <h3 className="text-sm font-bold">
+                {editModalMode === 'profile'
+                  ? `ویرایش مشخصات هویتی — ${contact.name}`
+                  : editModalMode === 'pricing'
+                  ? `تنظیم گرید قیمت و شرایط مالی — ${contact.name}`
+                  : `مدیریت پنل سایت sanatpish.com — ${contact.name}`}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setEditModalMode(null)}
+                className="p-1 text-slate-300 hover:text-white cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {editModalMode === 'portal' ? (
+              <div className="p-5 space-y-4 overflow-y-auto">
+                <div className="p-3.5 rounded-md bg-slate-50 border border-slate-200 flex items-center justify-between gap-3">
+                  <div>
+                    <div className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                      <ShieldCheck className="w-4 h-4 text-[#009688]" />
+                      وضعیت پنل کاربری در sanatpish.com
+                    </div>
+                    <p className="text-xs text-slate-500 mt-1">
+                      {contact.portalAccount?.enabled
+                        ? `فعال با نام کاربری ${contact.portalAccount.username}`
+                        : 'هنوز حساب پنل مشتری ایجاد نشده است.'}
+                    </p>
+                  </div>
+                  {contact.portalAccount?.inviteUrl && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard?.writeText(contact.portalAccount!.inviteUrl!);
+                        onShowToast('لینک دعوت پنل کپی شد.');
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                    >
+                      <Copy className="w-3.5 h-3.5" />
+                      <span>کپی لینک دعوت</span>
+                    </button>
+                  )}
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-slate-700 block">نام کاربری یا موبایل پنل</label>
+                  <input
+                    type="text"
+                    value={portalUsername}
+                    onChange={(e) => setPortalUsername(e.target.value)}
+                    className="w-full text-xs border border-slate-200 rounded-md px-3 py-2 tabular-nums"
+                    dir="ltr"
+                  />
+                </div>
+
+                <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                  <button
+                    type="button"
+                    onClick={() => setEditModalMode(null)}
+                    className="px-4 py-2 text-xs text-slate-600 hover:bg-slate-100 rounded-md cursor-pointer"
+                  >
+                    بستن
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleProvisionPortal}
+                    disabled={savingEdit}
+                    className="px-4 py-2 rounded-md bg-[#009688] text-white text-xs font-semibold hover:bg-[#007f73] cursor-pointer"
+                  >
+                    {savingEdit ? 'در حال ثبت...' : contact.portalAccount?.enabled ? 'بروزرسانی دسترسی پنل' : 'فعال‌سازی پنل مشتری'}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <form onSubmit={handleSaveProfileOrPricing} className="p-5 space-y-4 overflow-y-auto">
+                {editModalMode === 'profile' ? (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                    <div>
+                      <label className="block font-semibold text-slate-600 mb-1">نام و نام خانوادگی *</label>
+                      <input
+                        type="text"
+                        required
+                        value={profileDraft.name}
+                        onChange={(e) => setProfileDraft((p) => ({ ...p, name: e.target.value }))}
+                        className="w-full border border-slate-200 rounded px-3 py-2"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-semibold text-slate-600 mb-1">نام شرکت / کارخانه</label>
+                      <input
+                        type="text"
+                        value={profileDraft.companyName}
+                        onChange={(e) => setProfileDraft((p) => ({ ...p, companyName: e.target.value }))}
+                        className="w-full border border-slate-200 rounded px-3 py-2"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-semibold text-slate-600 mb-1">شماره موبایل</label>
+                      <input
+                        type="text"
+                        value={profileDraft.mobile}
+                        onChange={(e) => setProfileDraft((p) => ({ ...p, mobile: e.target.value }))}
+                        className="w-full border border-slate-200 rounded px-3 py-2 tabular-nums"
+                        dir="ltr"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-semibold text-slate-600 mb-1">تلفن ثابت</label>
+                      <input
+                        type="text"
+                        value={profileDraft.phone}
+                        onChange={(e) => setProfileDraft((p) => ({ ...p, phone: e.target.value }))}
+                        className="w-full border border-slate-200 rounded px-3 py-2 tabular-nums"
+                        dir="ltr"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-semibold text-slate-600 mb-1">کد مشتری در CRM</label>
+                      <input
+                        type="text"
+                        value={profileDraft.customerCode}
+                        onChange={(e) => setProfileDraft((p) => ({ ...p, customerCode: e.target.value }))}
+                        className="w-full border border-slate-200 rounded px-3 py-2"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-semibold text-slate-600 mb-1">کد تفصیلی حسابداری</label>
+                      <input
+                        type="text"
+                        value={profileDraft.accountingCode}
+                        onChange={(e) => setProfileDraft((p) => ({ ...p, accountingCode: e.target.value }))}
+                        className="w-full border border-slate-200 rounded px-3 py-2"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-semibold text-slate-600 mb-1">شناسه ملی / کد اقتصادی</label>
+                      <input
+                        type="text"
+                        value={profileDraft.nationalOrEconomicId}
+                        onChange={(e) =>
+                          setProfileDraft((p) => ({ ...p, nationalOrEconomicId: e.target.value }))
+                        }
+                        className="w-full border border-slate-200 rounded px-3 py-2 tabular-nums"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-semibold text-slate-600 mb-1">شهر / استان</label>
+                      <input
+                        type="text"
+                        value={profileDraft.city}
+                        onChange={(e) => setProfileDraft((p) => ({ ...p, city: e.target.value }))}
+                        className="w-full border border-slate-200 rounded px-3 py-2"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-semibold text-slate-600 mb-1">زمینه فعالیت</label>
+                      <input
+                        type="text"
+                        value={profileDraft.fieldOfActivity}
+                        onChange={(e) => setProfileDraft((p) => ({ ...p, fieldOfActivity: e.target.value }))}
+                        className="w-full border border-slate-200 rounded px-3 py-2"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-semibold text-slate-600 mb-1">ایمیل</label>
+                      <input
+                        type="email"
+                        value={profileDraft.email}
+                        onChange={(e) => setProfileDraft((p) => ({ ...p, email: e.target.value }))}
+                        className="w-full border border-slate-200 rounded px-3 py-2"
+                        dir="ltr"
+                      />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="block font-semibold text-slate-600 mb-1">آدرس کامل</label>
+                      <input
+                        type="text"
+                        value={profileDraft.address}
+                        onChange={(e) => setProfileDraft((p) => ({ ...p, address: e.target.value }))}
+                        className="w-full border border-slate-200 rounded px-3 py-2"
+                      />
+                    </div>
+                  </div>
+                ) : (
+                  <div className="space-y-4 text-xs">
+                    <div>
+                      <label className="block font-semibold text-slate-700 mb-1.5">گرید لیست قیمت مشتری</label>
+                      <select
+                        value={priceListIdDraft}
+                        onChange={(e) => setPriceListIdDraft(e.target.value)}
+                        className="w-full border border-slate-200 rounded px-3 py-2 bg-white"
+                      >
+                        {bootstrap.priceLists.map((pl) => (
+                          <option key={pl.id} value={pl.id}>
+                            گرید {pl.code} — {pl.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block font-semibold text-slate-700 mb-1.5">روش‌های مجاز فروش</label>
+                      <div className="flex items-center gap-3 flex-wrap">
+                        {(['cash', 'credit', 'check'] as PaymentMethodType[]).map((m) => {
+                          const checked = paymentDraft.allowedMethods.includes(m);
+                          return (
+                            <label key={m} className="inline-flex items-center gap-1.5 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={() => {
+                                  setPaymentDraft((prev) => {
+                                    const next = checked
+                                      ? prev.allowedMethods.filter((x) => x !== m)
+                                      : [...prev.allowedMethods, m];
+                                    const safe = next.length > 0 ? next : (['cash'] as PaymentMethodType[]);
+                                    return {
+                                      ...prev,
+                                      allowedMethods: safe,
+                                      defaultMethod: safe.includes(prev.defaultMethod) ? prev.defaultMethod : safe[0],
+                                    };
+                                  });
+                                }}
+                              />
+                              <span>{METHOD_LABELS[m]}</span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block font-semibold text-slate-600 mb-1">سقف اعتبار (تومان)</label>
+                        <input
+                          type="number"
+                          value={paymentDraft.creditLimit}
+                          onChange={(e) =>
+                            setPaymentDraft((p) => ({ ...p, creditLimit: Number(e.target.value) || 0 }))
+                          }
+                          className="w-full border border-slate-200 rounded px-3 py-2 tabular-nums"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-semibold text-slate-600 mb-1">مهلت تسویه اعتباری (روز)</label>
+                        <input
+                          type="number"
+                          value={paymentDraft.creditTermDays}
+                          onChange={(e) =>
+                            setPaymentDraft((p) => ({ ...p, creditTermDays: Number(e.target.value) || 0 }))
+                          }
+                          className="w-full border border-slate-200 rounded px-3 py-2 tabular-nums"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-semibold text-slate-600 mb-1">سقف چک (تومان)</label>
+                        <input
+                          type="number"
+                          value={paymentDraft.checkLimit}
+                          onChange={(e) =>
+                            setPaymentDraft((p) => ({ ...p, checkLimit: Number(e.target.value) || 0 }))
+                          }
+                          className="w-full border border-slate-200 rounded px-3 py-2 tabular-nums"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-semibold text-slate-600 mb-1">درصد تخفیف نقدی</label>
+                        <input
+                          type="number"
+                          value={paymentDraft.cashDiscountPercent}
+                          onChange={(e) =>
+                            setPaymentDraft((p) => ({
+                              ...p,
+                              cashDiscountPercent: Number(e.target.value) || 0,
+                            }))
+                          }
+                          className="w-full border border-slate-200 rounded px-3 py-2 tabular-nums"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+                  <button
+                    type="button"
+                    onClick={() => setEditModalMode(null)}
+                    className="px-4 py-2 text-xs text-slate-600 hover:bg-slate-100 rounded-md cursor-pointer"
+                  >
+                    انصراف
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={savingEdit}
+                    className="px-5 py-2 rounded-md bg-[#009688] text-white text-xs font-semibold hover:bg-[#007f73] cursor-pointer"
+                  >
+                    {savingEdit ? 'در حال ذخیره...' : 'ذخیره تغییرات'}
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

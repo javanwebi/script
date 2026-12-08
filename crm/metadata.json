@@ -1,0 +1,8 @@
+{
+  "name": "Remix Remix Remix کاریز معاملات دیدار",
+  "description": "سیستم کاریز و مدیریت معاملات نرم‌افزار CRM دیدار به همراه منوهای ناوبری کامل و کارتابل",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

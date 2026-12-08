@@ -1,0 +1,682 @@
+import React, { useMemo, useState } from 'react';
+import { X, Plus, Trash2, Zap, AlertCircle, CheckCircle2, ShieldAlert } from 'lucide-react';
+import { CrmBootstrapData } from '../types';
+import { crmApi } from '../services/crmApi';
+import { formatPersianNumber, toPersianDigits } from '../utils/persian';
+
+interface QuickSaleModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  bootstrap: CrmBootstrapData;
+  onSuccess: () => Promise<void>;
+}
+
+interface DraftItem {
+  id: string;
+  sku: string;
+  title: string;
+  quantity: number;
+  unit: string;
+  unitPrice: number;
+  priceSource: 'manual' | 'price_list';
+}
+
+interface PaymentLegDraft {
+  id: string;
+  method: 'cash' | 'bank_transfer' | 'credit' | 'check' | 'installment' | 'agreed';
+  amount: number;
+  referenceNo?: string;
+  dueDateJalali?: string;
+}
+
+export default function QuickSaleModal({
+  isOpen,
+  onClose,
+  bootstrap,
+  onSuccess,
+}: QuickSaleModalProps) {
+  const [channel, setChannel] = useState<'in_person' | 'phone' | 'exhibition' | 'messenger'>('in_person');
+  const [customerMode, setCustomerMode] = useState<'existing' | 'new'>('existing');
+  const [contactId, setContactId] = useState('');
+  const [newCustomerName, setNewCustomerName] = useState('');
+  const [newCompanyName, setNewCompanyName] = useState('');
+  const [newMobile, setNewMobile] = useState('');
+  const [currency, setCurrency] = useState<'TOMAN' | 'IRR'>('TOMAN');
+
+  const [items, setItems] = useState<DraftItem[]>([
+    {
+      id: 'row-1',
+      sku: '',
+      title: '',
+      quantity: 1,
+      unit: 'عدد',
+      unitPrice: 0,
+      priceSource: 'manual',
+    },
+  ]);
+
+  const [discountPercent, setDiscountPercent] = useState(0);
+  const [taxEnabled, setTaxEnabled] = useState(
+    bootstrap.sellerProfile?.defaultTaxEnabled ?? true
+  );
+  const [taxPercent, setTaxPercent] = useState(
+    bootstrap.sellerProfile?.defaultTaxPercent ?? 10
+  );
+  const [paymentMode, setPaymentMode] = useState<'single' | 'mixed'>('single');
+  const [singleMethod, setSingleMethod] = useState<'cash' | 'bank_transfer' | 'credit' | 'check' | 'installment' | 'agreed'>('cash');
+  const [legs, setLegs] = useState<PaymentLegDraft[]>([
+    { id: 'leg-1', method: 'cash', amount: 0 },
+    { id: 'leg-2', method: 'check', amount: 0 },
+  ]);
+  const [createOrderImmediately, setCreateOrderImmediately] = useState(true);
+  const [notes, setNotes] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [resultInfo, setResultInfo] = useState<any | null>(null);
+
+  const selectedContact = useMemo(
+    () => bootstrap.contacts.find((c) => c.id === contactId),
+    [bootstrap.contacts, contactId]
+  );
+
+  const totals = useMemo(() => {
+    const subtotal = items.reduce(
+      (sum, it) => sum + Math.max(0, Number(it.quantity) || 0) * Math.max(0, Number(it.unitPrice) || 0),
+      0
+    );
+    const discountAmount = Math.round((subtotal * Math.max(0, Number(discountPercent) || 0)) / 100);
+    const afterDiscount = Math.max(0, subtotal - discountAmount);
+    const taxAmount = taxEnabled ? Math.round((afterDiscount * (Number(taxPercent) || 0)) / 100) : 0;
+    const payable = afterDiscount + taxAmount;
+    return { subtotal, discountAmount, taxAmount, payable };
+  }, [items, discountPercent, taxEnabled, taxPercent]);
+
+  const legsSum = useMemo(
+    () => legs.reduce((s, l) => s + (Number(l.amount) || 0), 0),
+    [legs]
+  );
+
+  if (!isOpen) return null;
+
+  const pickCatalogItem = (rowIdx: number, itemId: string) => {
+    const found = bootstrap.priceListItems.find((p) => p.id === itemId);
+    if (!found) return;
+    const plId = selectedContact?.priceListId || bootstrap.priceLists[0]?.id;
+    const unitPrice = (plId && found.prices?.[plId]) || found.basePrice || 0;
+    setItems((prev) =>
+      prev.map((row, idx) =>
+        idx === rowIdx
+          ? {
+              ...row,
+              sku: found.sku,
+              title: found.title,
+              unit: found.unit || 'عدد',
+              unitPrice,
+              priceSource: 'price_list',
+            }
+          : row
+      )
+    );
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setResultInfo(null);
+
+    if (customerMode === 'existing' && !contactId) {
+      setError('لطفاً یک مشتری را انتخاب کنید یا حالت مشتری جدید حضوری را فعال نمایید.');
+      return;
+    }
+    if (customerMode === 'new' && !newCustomerName.trim()) {
+      setError('نام مشتری حضوری الزامی است.');
+      return;
+    }
+
+    const validItems = items.filter((it) => it.title.trim());
+    if (validItems.length === 0) {
+      setError('حداقل یک قلم کالا وارد کنید.');
+      return;
+    }
+    if (validItems.some((it) => Number(it.unitPrice) <= 0 || Number(it.quantity) <= 0)) {
+      setError('قیمت واحد و تعداد تمام اقلام باید بزرگتر از صفر باشد (کالای بدون قیمت قابل فروش نیست).');
+      return;
+    }
+
+    if (paymentMode === 'mixed' && Math.abs(legsSum - totals.payable) > 1) {
+      setError(
+        `جمع پرداخت‌های ترکیبی (${formatPersianNumber(legsSum)}) با مبلغ قابل پرداخت (${formatPersianNumber(
+          totals.payable
+        )}) برابر نیست.`
+      );
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const payload = {
+        channel,
+        contactId: customerMode === 'existing' ? contactId : undefined,
+        customerName: customerMode === 'new' ? newCustomerName.trim() : selectedContact?.name,
+        companyName: customerMode === 'new' ? newCompanyName.trim() : selectedContact?.companyName,
+        phone: customerMode === 'new' ? newMobile.trim() : selectedContact?.mobile || selectedContact?.phone,
+        currency,
+        items: validItems.map((it) => ({
+          sku: it.sku.trim() || 'INP',
+          title: it.title.trim(),
+          quantity: Number(it.quantity),
+          unit: it.unit || 'عدد',
+          unitPrice: Number(it.unitPrice),
+          priceSource: it.priceSource,
+        })),
+        discountPercent: Number(discountPercent) || 0,
+        taxEnabled,
+        taxPercent: Number(taxPercent) || 10,
+        paymentMethod: paymentMode === 'mixed' ? 'mixed' : singleMethod,
+        paymentLegs:
+          paymentMode === 'mixed'
+            ? legs.filter((l) => Number(l.amount) > 0)
+            : [{ method: singleMethod, amount: totals.payable }],
+        createOrder: createOrderImmediately,
+        notes: notes.trim() || undefined,
+      };
+      const res = await crmApi.createQuickSale(payload);
+      setResultInfo(res);
+      await onSuccess();
+    } catch (err: any) {
+      setError(err?.message || 'خطا در ثبت فروش سریع');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 bg-slate-900/55 z-50 flex items-center justify-center p-3 sm:p-4 overflow-y-auto" dir="rtl">
+      <div className="bg-white border border-slate-200 rounded-xl w-full max-w-4xl shadow-2xl overflow-hidden my-auto">
+        {/* Header */}
+        <div className="px-5 py-3.5 bg-[#1c2841] text-white flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <Zap className="w-4 h-4 text-teal-400" />
+            <h2 className="text-sm font-bold">ثبت فروش حضوری و چندکاناله سریع</h2>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="text-slate-300 hover:text-white cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="p-5 space-y-4 text-xs max-h-[82vh] overflow-y-auto">
+          {error && (
+            <div className="bg-rose-50 border border-rose-200 text-rose-800 rounded-lg p-3 flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 flex-shrink-0" />
+              <span>{error}</span>
+            </div>
+          )}
+
+          {resultInfo && (
+            <div className="bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-lg p-3.5 space-y-1.5">
+              <div className="font-bold flex items-center gap-1.5">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                <span>
+                  فروش سریع با موفقیت ثبت شد (پیش‌فاکتور #
+                  {toPersianDigits(resultInfo.proforma?.proformaSerial || '')}
+                  {resultInfo.order ? ` — سفارش ${resultInfo.order.orderNumber}` : ''})
+                </span>
+              </div>
+              {resultInfo.approvalRequest && (
+                <div className="text-amber-800 bg-amber-50 border border-amber-200 rounded p-2 flex items-center gap-1.5">
+                  <ShieldAlert className="w-4 h-4 flex-shrink-0" />
+                  <span>
+                    سقف اختیارات تجاری رد شده است؛ درخواست تایید مدیریتی ({resultInfo.approvalRequest.reason}) ثبت شد.
+                  </span>
+                </div>
+              )}
+              <div className="pt-1">
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="px-3 py-1.5 bg-emerald-700 text-white rounded-lg font-bold cursor-pointer"
+                >
+                  بستن پنجره
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Customer & Channel Row */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div>
+              <label className="block font-semibold text-slate-700 mb-1">کانال فروش</label>
+              <select
+                value={channel}
+                onChange={(e) => setChannel(e.target.value as any)}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white"
+              >
+                <option value="in_person">فروش حضوری (بدون نیاز به ثبت‌نام سایت)</option>
+                <option value="phone">تماس تلفنی</option>
+                <option value="exhibition">نمایشگاه</option>
+                <option value="messenger">پیام‌رسان‌ها</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block font-semibold text-slate-700 mb-1">نوع انتخاب مشتری</label>
+              <div className="grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setCustomerMode('existing')}
+                  className={`py-2 rounded-lg border font-semibold cursor-pointer ${
+                    customerMode === 'existing'
+                      ? 'bg-[#1c2841] text-white border-[#1c2841]'
+                      : 'bg-white text-slate-700 border-slate-300'
+                  }`}
+                >
+                  مشتری موجود
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCustomerMode('new')}
+                  className={`py-2 rounded-lg border font-semibold cursor-pointer ${
+                    customerMode === 'new'
+                      ? 'bg-[#1c2841] text-white border-[#1c2841]'
+                      : 'bg-white text-slate-700 border-slate-300'
+                  }`}
+                >
+                  مشتری جدید حضوری
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <label className="block font-semibold text-slate-700 mb-1">واحد پول سند</label>
+              <select
+                value={currency}
+                onChange={(e) => setCurrency(e.target.value as any)}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white"
+              >
+                <option value="TOMAN">تومان (پیش‌فرض)</option>
+                <option value="IRR">ریال</option>
+              </select>
+            </div>
+          </div>
+
+          {customerMode === 'existing' ? (
+            <div>
+              <label className="block font-semibold text-slate-700 mb-1">انتخاب مشتری</label>
+              <select
+                value={contactId}
+                onChange={(e) => setContactId(e.target.value)}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white"
+              >
+                <option value="">-- انتخاب مشتری از لیست --</option>
+                {bootstrap.contacts.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name} {c.companyName ? `— ${c.companyName}` : ''} ({c.mobile || c.phone || 'بدون شماره'})
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3 bg-slate-50 border border-slate-200 rounded-lg">
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">نام و نام خانوادگی *</label>
+                <input
+                  type="text"
+                  value={newCustomerName}
+                  onChange={(e) => setNewCustomerName(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white"
+                  placeholder="مثال: مهندس کریمی"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">نام کارخانه / شرکت</label>
+                <input
+                  type="text"
+                  value={newCompanyName}
+                  onChange={(e) => setNewCompanyName(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">موبایل</label>
+                <input
+                  type="text"
+                  dir="ltr"
+                  value={newMobile}
+                  onChange={(e) => setNewMobile(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white text-left font-mono"
+                  placeholder="0912..."
+                />
+              </div>
+            </div>
+          )}
+
+          {/* Line Items */}
+          <div className="border border-slate-200 rounded-lg overflow-hidden">
+            <div className="px-3 py-2 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+              <span className="font-bold text-slate-800">اقلام فروش (قیمت‌گذاری لیست یا دستی)</span>
+              <button
+                type="button"
+                onClick={() =>
+                  setItems((prev) => [
+                    ...prev,
+                    {
+                      id: `row-${Date.now()}`,
+                      sku: '',
+                      title: '',
+                      quantity: 1,
+                      unit: 'عدد',
+                      unitPrice: 0,
+                      priceSource: 'manual',
+                    },
+                  ])
+                }
+                className="px-2.5 py-1 bg-white border border-slate-300 hover:bg-slate-100 rounded text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>افزودن ردیف</span>
+              </button>
+            </div>
+            <div className="p-3 space-y-2.5">
+              {items.map((row, idx) => (
+                <div
+                  key={row.id}
+                  className="grid grid-cols-1 md:grid-cols-12 gap-2 items-center pb-2.5 border-b border-slate-100 last:border-0 last:pb-0"
+                >
+                  <select
+                    onChange={(e) => pickCatalogItem(idx, e.target.value)}
+                    defaultValue=""
+                    className="md:col-span-3 px-2 py-1.5 border border-slate-300 rounded bg-white text-[11px]"
+                  >
+                    <option value="">انتخاب از کاتالوگ...</option>
+                    {bootstrap.priceListItems.slice(0, 60).map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.sku} — {p.title}
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    type="text"
+                    placeholder="عنوان کالا *"
+                    value={row.title}
+                    onChange={(e) =>
+                      setItems((prev) =>
+                        prev.map((r, i) => (i === idx ? { ...r, title: e.target.value } : r))
+                      )
+                    }
+                    className="md:col-span-3 px-2.5 py-1.5 border border-slate-300 rounded"
+                  />
+                  <input
+                    type="text"
+                    placeholder="کد کالا"
+                    value={row.sku}
+                    onChange={(e) =>
+                      setItems((prev) =>
+                        prev.map((r, i) => (i === idx ? { ...r, sku: e.target.value } : r))
+                      )
+                    }
+                    className="md:col-span-2 px-2 py-1.5 border border-slate-300 rounded font-mono"
+                  />
+                  <input
+                    type="number"
+                    min={1}
+                    placeholder="تعداد"
+                    value={row.quantity}
+                    onChange={(e) =>
+                      setItems((prev) =>
+                        prev.map((r, i) => (i === idx ? { ...r, quantity: Number(e.target.value) } : r))
+                      )
+                    }
+                    className="md:col-span-1 px-2 py-1.5 border border-slate-300 rounded tabular-nums"
+                  />
+                  <input
+                    type="number"
+                    min={0}
+                    placeholder="قیمت واحد"
+                    value={row.unitPrice}
+                    onChange={(e) =>
+                      setItems((prev) =>
+                        prev.map((r, i) =>
+                          i === idx
+                            ? { ...r, unitPrice: Number(e.target.value), priceSource: 'manual' }
+                            : r
+                        )
+                      )
+                    }
+                    className="md:col-span-2 px-2 py-1.5 border border-slate-300 rounded tabular-nums"
+                  />
+                  <div className="md:col-span-1 flex items-center justify-end">
+                    {items.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => setItems((prev) => prev.filter((_, i) => i !== idx))}
+                        className="p-1.5 text-rose-600 hover:bg-rose-50 rounded cursor-pointer"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Discount, Tax & Totals */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-lg space-y-3">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">درصد تخفیف (%)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={100}
+                    value={discountPercent}
+                    onChange={(e) => setDiscountPercent(Number(e.target.value))}
+                    className="w-full px-3 py-1.5 border border-slate-300 rounded bg-white tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">مالیات ارزش افزوده</label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={taxEnabled}
+                      onChange={(e) => setTaxEnabled(e.target.checked)}
+                    />
+                    <input
+                      type="number"
+                      min={0}
+                      max={30}
+                      disabled={!taxEnabled}
+                      value={taxPercent}
+                      onChange={(e) => setTaxPercent(Number(e.target.value))}
+                      className="w-full px-2 py-1.5 border border-slate-300 rounded bg-white tabular-nums"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-2 pt-2 border-t border-slate-200">
+                <div className="flex items-center justify-between">
+                  <span className="font-semibold text-slate-700">روش تسویه:</span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setPaymentMode('single')}
+                      className={`px-2.5 py-1 rounded text-[11px] font-semibold cursor-pointer ${
+                        paymentMode === 'single'
+                          ? 'bg-teal-600 text-white'
+                          : 'bg-white border border-slate-300 text-slate-700'
+                      }`}
+                    >
+                      تک‌روشی
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPaymentMode('mixed')}
+                      className={`px-2.5 py-1 rounded text-[11px] font-semibold cursor-pointer ${
+                        paymentMode === 'mixed'
+                          ? 'bg-teal-600 text-white'
+                          : 'bg-white border border-slate-300 text-slate-700'
+                      }`}
+                    >
+                      پرداخت ترکیبی
+                    </button>
+                  </div>
+                </div>
+
+                {paymentMode === 'single' ? (
+                  <select
+                    value={singleMethod}
+                    onChange={(e) => setSingleMethod(e.target.value as any)}
+                    className="w-full px-3 py-1.5 border border-slate-300 rounded bg-white"
+                  >
+                    <option value="cash">نقدی</option>
+                    <option value="bank_transfer">کارت‌به‌کارت / حواله</option>
+                    <option value="credit">اعتباری / نسیه</option>
+                    <option value="check">چکی</option>
+                    <option value="installment">اقساطی</option>
+                    <option value="agreed">شرایط توافقی</option>
+                  </select>
+                ) : (
+                  <div className="space-y-2">
+                    {legs.map((leg, i) => (
+                      <div key={leg.id} className="grid grid-cols-12 gap-1.5">
+                        <select
+                          value={leg.method}
+                          onChange={(e) =>
+                            setLegs((prev) =>
+                              prev.map((l, idx) =>
+                                idx === i ? { ...l, method: e.target.value as any } : l
+                              )
+                            )
+                          }
+                          className="col-span-5 px-2 py-1 border border-slate-300 rounded bg-white"
+                        >
+                          <option value="cash">نقدی</option>
+                          <option value="bank_transfer">حواله بانکی</option>
+                          <option value="check">چک</option>
+                          <option value="credit">اعتباری</option>
+                          <option value="installment">قسط</option>
+                        </select>
+                        <input
+                          type="number"
+                          min={0}
+                          placeholder="مبلغ"
+                          value={leg.amount}
+                          onChange={(e) =>
+                            setLegs((prev) =>
+                              prev.map((l, idx) =>
+                                idx === i ? { ...l, amount: Number(e.target.value) } : l
+                              )
+                            )
+                          }
+                          className="col-span-6 px-2 py-1 border border-slate-300 rounded bg-white tabular-nums"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setLegs((prev) => prev.filter((_, idx) => idx !== i))}
+                          className="col-span-1 text-rose-600 cursor-pointer"
+                        >
+                          ×
+                        </button>
+                      </div>
+                    ))}
+                    <div className="flex items-center justify-between text-[11px]">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setLegs((prev) => [
+                            ...prev,
+                            { id: `leg-${Date.now()}`, method: 'credit', amount: 0 },
+                          ])
+                        }
+                        className="text-teal-700 font-semibold cursor-pointer"
+                      >
+                        + افزودن بخش پرداخت
+                      </button>
+                      <span
+                        className={
+                          Math.abs(legsSum - totals.payable) <= 1
+                            ? 'text-emerald-700 font-bold'
+                            : 'text-rose-600 font-bold'
+                        }
+                      >
+                        جمع ردیف‌ها: {formatPersianNumber(legsSum)}
+                      </span>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Summary Box */}
+            <div className="p-3.5 bg-white border border-slate-200 rounded-lg flex flex-col justify-between space-y-2">
+              <div className="space-y-1.5">
+                <div className="flex justify-between text-slate-600">
+                  <span>جمع کل اقلام:</span>
+                  <span className="tabular-nums font-medium">{formatPersianNumber(totals.subtotal)}</span>
+                </div>
+                <div className="flex justify-between text-slate-600">
+                  <span>تخفیف ({toPersianDigits(discountPercent)}٪):</span>
+                  <span className="tabular-nums text-rose-600">
+                    -{formatPersianNumber(totals.discountAmount)}
+                  </span>
+                </div>
+                <div className="flex justify-between text-slate-600">
+                  <span>مالیات ({taxEnabled ? `${toPersianDigits(taxPercent)}٪` : 'معاف'}):</span>
+                  <span className="tabular-nums">{formatPersianNumber(totals.taxAmount)}</span>
+                </div>
+                <div className="flex justify-between text-sm font-bold text-slate-900 pt-2 border-t border-slate-200">
+                  <span>مبلغ نهایی قابل پرداخت:</span>
+                  <span className="tabular-nums text-teal-700">
+                    {formatPersianNumber(totals.payable)} {currency === 'TOMAN' ? 'تومان' : 'ریال'}
+                  </span>
+                </div>
+              </div>
+
+              <div className="space-y-2 pt-2">
+                <label className="flex items-center gap-2 text-slate-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={createOrderImmediately}
+                    onChange={(e) => setCreateOrderImmediately(e.target.checked)}
+                  />
+                  <span>سفارش فروش نیز بلافاصله ایجاد شود</span>
+                </label>
+                <input
+                  type="text"
+                  placeholder="یادداشت فروش (شرایط تحویل، پیک، ...)"
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  className="w-full px-3 py-1.5 border border-slate-300 rounded"
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2 border border-slate-300 rounded-lg text-slate-700 cursor-pointer"
+            >
+              بستن
+            </button>
+            <button
+              type="submit"
+              disabled={submitting}
+              className="px-5 py-2 bg-[#009688] hover:bg-[#007f73] disabled:opacity-60 text-white font-bold rounded-lg cursor-pointer"
+            >
+              {submitting ? 'در حال ثبت...' : 'ثبت نهایی فروش سریع'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}

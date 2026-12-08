@@ -1,0 +1,48 @@
+name: CRM PostgreSQL schema verification
+on:
+  push:
+    branches:
+      - feat/crm-postgresql-foundation
+  pull_request:
+    paths:
+      - 'database/**'
+      - '.github/workflows/crm-postgresql.yml'
+permissions:
+  contents: read
+jobs:
+  relational-schema:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: sanatpish_crm
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: local_ci_only_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d sanatpish_crm"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 15
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: local_ci_only_password
+      PGDATABASE: sanatpish_crm
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply migration in disposable database
+        run: psql -X -v ON_ERROR_STOP=1 -f database/migrations/0001_crm_relational_foundation.sql
+      - name: Verify relational coverage, foreign keys and access boundary
+        run: psql -X -v ON_ERROR_STOP=1 -f database/tests/verify_foundation.sql
+      - name: Refuse wrong database
+        run: |
+          createdb wrong_database
+          if psql -X -v ON_ERROR_STOP=1 -d wrong_database -f database/migrations/0001_crm_relational_foundation.sql; then
+            echo "Unsafe migration accepted wrong database"
+            exit 1
+          fi
+          test "$(psql -X -At -d wrong_database -c "select count(*) from pg_namespace where nspname='crm'")" = 0

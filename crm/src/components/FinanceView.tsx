@@ -1,0 +1,1253 @@
+import React, { useMemo, useState } from 'react';
+import {
+  CreditCard,
+  CheckCircle2,
+  XCircle,
+  ShieldCheck,
+  Plus,
+  AlertTriangle,
+  Receipt,
+  Landmark,
+  X,
+  AlertCircle,
+  Printer,
+  FileText,
+} from 'lucide-react';
+import { AuthenticatedSession, CrmBootstrapData } from '../types';
+import { crmApi } from '../services/crmApi';
+import { formatPersianNumber, toPersianDigits } from '../utils/persian';
+
+interface FinanceViewProps {
+  bootstrap: CrmBootstrapData;
+  session: AuthenticatedSession;
+  onRefresh: () => Promise<void>;
+}
+
+export default function FinanceView({ bootstrap, session, onRefresh }: FinanceViewProps) {
+  const [tab, setTab] = useState<'payments' | 'cheques' | 'credit' | 'ledger'>('payments');
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+
+  // Customer Ledger (Cardex) state
+  const [ledgerContactId, setLedgerContactId] = useState<string>(
+    bootstrap.contacts?.[0]?.id || ''
+  );
+  const [showPrintLedgerModal, setShowPrintLedgerModal] = useState(false);
+
+  // Payment modal
+  const [showPayModal, setShowPayModal] = useState(false);
+  const [payOrderId, setPayOrderId] = useState('');
+  const [payMode, setPayMode] = useState<'single' | 'mixed'>('single');
+  const [payMethod, setPayMethod] = useState<'cash' | 'bank_transfer' | 'check' | 'credit' | 'installment'>('bank_transfer');
+  const [payAmount, setPayAmount] = useState(0);
+  const [payRef, setPayRef] = useState('');
+  const [payBank, setPayBank] = useState('');
+  const [payLegs, setPayLegs] = useState<{ method: string; amount: number }[]>([
+    { method: 'cash', amount: 0 },
+    { method: 'check', amount: 0 },
+  ]);
+
+  // Cheque modal
+  const [showChequeModal, setShowChequeModal] = useState(false);
+  const [chContactId, setChContactId] = useState('');
+  const [chKind, setChKind] = useState<'cheque' | 'installment'>('cheque');
+  const [chNumber, setChNumber] = useState('');
+  const [chSayyad, setChSayyad] = useState('');
+  const [chBank, setChBank] = useState('');
+  const [chAmount, setChAmount] = useState(0);
+  const [chDueDate, setChDueDate] = useState('');
+
+  // Credit check tool
+  const [creditContactId, setCreditContactId] = useState('');
+  const [creditAmount, setCreditAmount] = useState(0);
+  const [creditResult, setCreditResult] = useState<any | null>(null);
+
+  const canApprovePayment =
+    session.effective.isSuperAdmin || session.effective.commercialLimits.canApprovePayment;
+  const canApproveCredit =
+    session.effective.isSuperAdmin || session.effective.commercialLimits.canApproveCredit;
+
+  const payments = bootstrap.payments || [];
+  const cheques = bootstrap.cheques || [];
+  const reservations = bootstrap.creditReservations || [];
+  const orders = bootstrap.orders || [];
+  const finalInvoices = bootstrap.finalInvoices || [];
+  const returnsList = bootstrap.returns || [];
+  const seller = bootstrap.sellerProfile;
+
+  const selectedLedgerContact = useMemo(
+    () => bootstrap.contacts.find((c) => c.id === ledgerContactId) || null,
+    [bootstrap.contacts, ledgerContactId]
+  );
+
+  const ledgerData = useMemo(() => {
+    if (!selectedLedgerContact) {
+      return { rows: [], totalDebit: 0, totalCredit: 0, netBalance: 0, pendingChequesTotal: 0 };
+    }
+    const cid = selectedLedgerContact.id;
+    const cname = selectedLedgerContact.name;
+
+    const rawEntries: {
+      id: string;
+      date: string;
+      sortTime: number;
+      docType: string;
+      docNumber: string;
+      description: string;
+      debit: number;
+      credit: number;
+    }[] = [];
+
+    // 1. Final Invoices (Debit)
+    const invoicedOrderIds = new Set<string>();
+    finalInvoices.forEach((inv: any) => {
+      if (inv.contactId === cid || inv.customerName === cname) {
+        if (inv.orderId) invoicedOrderIds.add(inv.orderId);
+        rawEntries.push({
+          id: `inv-${inv.id}`,
+          date: inv.issueDateJalali || inv.issuedAt?.slice(0, 10) || '—',
+          sortTime: inv.issuedAt ? new Date(inv.issuedAt).getTime() : 1,
+          docType: 'فاکتور فروش نهایی',
+          docNumber: `INV-${inv.invoiceSerial || inv.code || ''}`,
+          description: `صدور فاکتور رسمی (${toPersianDigits((inv.items || []).length)} قلم کالا)`,
+          debit: Number(inv.payableAmount || 0),
+          credit: 0,
+        });
+      }
+    });
+
+    // 2. Confirmed Orders not yet invoiced (Debit)
+    orders.forEach((ord: any) => {
+      if (ord.status === 'cancelled') return;
+      if (ord.finalInvoiceId || invoicedOrderIds.has(ord.id)) return;
+      if (ord.contactId === cid || ord.customerName === cname) {
+        rawEntries.push({
+          id: `ord-${ord.id}`,
+          date: ord.orderDateJalali || ord.createdAt?.slice(0, 10) || '—',
+          sortTime: ord.createdAt ? new Date(ord.createdAt).getTime() : 2,
+          docType: 'سفارش فروش قطعی',
+          docNumber: ord.orderNumber || ord.id,
+          description: `ثبت سفارش تاییدشده (${toPersianDigits((ord.items || []).length)} قلم کالا)`,
+          debit: Number(ord.payableAmount || 0),
+          credit: 0,
+        });
+      }
+    });
+
+    // 3. Approved Payments (Credit)
+    payments.forEach((p: any) => {
+      if (p.verificationStatus !== 'approved') return;
+      if (p.contactId === cid || p.customerName === cname) {
+        rawEntries.push({
+          id: `pay-${p.id}`,
+          date: p.paidDateJalali || p.createdAt?.slice(0, 10) || '—',
+          sortTime: p.createdAt ? new Date(p.createdAt).getTime() : 3,
+          docType: 'دریافت وجه / حواله تاییدشده',
+          docNumber: p.code || p.referenceNumber || p.id,
+          description: `روش: ${p.method}${p.bankName ? ` — بانک ${p.bankName}` : ''}${p.referenceNumber ? ` (پیگیری: ${p.referenceNumber})` : ''}`,
+          debit: 0,
+          credit: Number(p.amount || 0),
+        });
+      }
+    });
+
+    // 4. Cleared Cheques (Credit)
+    let pendingChequesTotal = 0;
+    cheques.forEach((ch: any) => {
+      if (ch.contactId === cid || ch.customerName === cname) {
+        if (ch.status === 'cleared') {
+          rawEntries.push({
+            id: `ch-${ch.id}`,
+            date: ch.dueDateJalali || ch.createdAt?.slice(0, 10) || '—',
+            sortTime: ch.createdAt ? new Date(ch.createdAt).getTime() : 4,
+            docType: 'وصول چک / قسط',
+            docNumber: ch.chequeNumber ? `CHK-${ch.chequeNumber}` : ch.id,
+            description: `پاس شدن ${ch.kind === 'cheque' ? 'چک' : 'قسط'}${ch.bankName ? ` بانک ${ch.bankName}` : ''}${ch.sayyadId ? ` (صیادی: ${ch.sayyadId})` : ''}`,
+            debit: 0,
+            credit: Number(ch.amount || 0),
+          });
+        } else if (ch.status === 'pending' || ch.status === 'overdue') {
+          pendingChequesTotal += Number(ch.amount || 0);
+        }
+      }
+    });
+
+    // 5. Approved Returns (Credit)
+    returnsList.forEach((rt: any) => {
+      if (!['approved', 'completed'].includes(rt.status)) return;
+      if (Number(rt.refundAmount || 0) <= 0) return;
+      if (rt.contactId === cid || rt.customerName === cname) {
+        rawEntries.push({
+          id: `ret-${rt.id}`,
+          date: rt.createdAt?.slice(0, 10) || '—',
+          sortTime: rt.createdAt ? new Date(rt.createdAt).getTime() : 5,
+          docType: 'برگشت از فروش / مرجوعی',
+          docNumber: rt.code || rt.id,
+          description: `بستانکاری بابت مرجوعی (${rt.reasonDetails || rt.reasonCategory})`,
+          debit: 0,
+          credit: Number(rt.refundAmount || 0),
+        });
+      }
+    });
+
+    rawEntries.sort((a, b) => a.sortTime - b.sortTime);
+
+    let runningBalance = 0;
+    let totalDebit = 0;
+    let totalCredit = 0;
+
+    const rows = rawEntries.map((item, idx) => {
+      totalDebit += item.debit;
+      totalCredit += item.credit;
+      runningBalance += item.debit - item.credit;
+      return {
+        ...item,
+        rowNum: idx + 1,
+        runningBalance,
+      };
+    });
+
+    return {
+      rows,
+      totalDebit,
+      totalCredit,
+      netBalance: runningBalance,
+      pendingChequesTotal,
+    };
+  }, [selectedLedgerContact, finalInvoices, orders, payments, cheques, returnsList]);
+
+  const handleRecordPayment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setNotice(null);
+    const ord = orders.find((o: any) => o.id === payOrderId);
+    const total =
+      payMode === 'mixed'
+        ? payLegs.reduce((s, l) => s + (Number(l.amount) || 0), 0)
+        : Number(payAmount) || 0;
+    if (total <= 0) {
+      setNotice({ type: 'err', text: 'مبلغ پرداخت باید بزرگتر از صفر باشد.' });
+      return;
+    }
+    try {
+      await crmApi.recordPayment({
+        orderId: ord?.id,
+        contactId: ord?.contactId,
+        customerName: ord?.customerName || 'مشتری حضوری',
+        method: payMode === 'mixed' ? 'mixed' : payMethod,
+        amount: total,
+        legs:
+          payMode === 'mixed'
+            ? payLegs.filter((l) => Number(l.amount) > 0)
+            : [{ method: payMethod, amount: total, referenceNo: payRef }],
+        referenceNumber: payRef || undefined,
+        bankName: payBank || undefined,
+        currency: ord?.currency || 'TOMAN',
+      });
+      setShowPayModal(false);
+      setPayAmount(0);
+      setPayRef('');
+      setNotice({
+        type: 'ok',
+        text: 'پرداخت با وضعیت «در انتظار تایید مالی» ثبت شد (منبع: ثبت دستی CRM).',
+      });
+      await onRefresh();
+    } catch (err: any) {
+      setNotice({ type: 'err', text: err?.message || 'خطا در ثبت پرداخت' });
+    }
+  };
+
+  const handleVerifyPayment = async (id: string, decision: 'approved' | 'rejected') => {
+    setBusyId(id);
+    setNotice(null);
+    try {
+      await crmApi.verifyPayment(
+        id,
+        decision,
+        decision === 'approved' ? 'تایید توسط واحد مالی' : 'رد توسط واحد مالی'
+      );
+      setNotice({
+        type: 'ok',
+        text:
+          decision === 'approved'
+            ? 'پرداخت تایید مالی شد و مبلغ آن به‌صورت خودکار از بدهی و اعتبار مصرفی مشتری کسر گردید.'
+            : 'پرداخت رد شد.',
+      });
+      await onRefresh();
+    } catch (err: any) {
+      setNotice({ type: 'err', text: err?.message || 'خطا در تایید پرداخت' });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleCreateCheque = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const contact = bootstrap.contacts.find((c) => c.id === chContactId);
+    try {
+      await crmApi.createCheque({
+        kind: chKind,
+        contactId: contact?.id,
+        customerName: contact?.name || 'مشتری',
+        chequeNumber: chNumber || undefined,
+        sayyadId: chSayyad || undefined,
+        bankName: chBank || undefined,
+        amount: Number(chAmount) || 0,
+        dueDateJalali: chDueDate || '1404/03/01',
+      });
+      setShowChequeModal(false);
+      setChNumber('');
+      setChSayyad('');
+      setChAmount(0);
+      setNotice({ type: 'ok', text: 'چک / قسط جدید در پیگیری مالی ثبت شد.' });
+      await onRefresh();
+    } catch (err: any) {
+      setNotice({ type: 'err', text: err?.message || 'خطا در ثبت چک' });
+    }
+  };
+
+  const handleUpdateChequeStatus = async (id: string, status: string) => {
+    setBusyId(id);
+    try {
+      await crmApi.updateCheque(id, { status });
+      if (status === 'cleared') {
+        setNotice({
+          type: 'ok',
+          text: 'وضعیت چک به «پاس شده» تغییر یافت و مبلغ آن از بدهی و اعتبار مصرفی مشتری کسر شد.',
+        });
+      }
+      await onRefresh();
+    } catch (err: any) {
+      setNotice({ type: 'err', text: err?.message || 'خطا در تغییر وضعیت چک' });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleCheckCredit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!creditContactId) return;
+    setNotice(null);
+    try {
+      const res = await crmApi.checkCustomerCredit(creditContactId, Number(creditAmount) || 0);
+      setCreditResult(res.data);
+    } catch (err: any) {
+      setNotice({ type: 'err', text: err?.message || 'خطا در کنترل اعتبار مشتری' });
+    }
+  };
+
+  const handleReserveCredit = async () => {
+    if (!creditContactId || Number(creditAmount) <= 0) return;
+    try {
+      await crmApi.reserveCustomerCredit({
+        contactId: creditContactId,
+        amount: Number(creditAmount),
+        note: 'رزرو اعتبار از پنل مالی',
+      });
+      setNotice({ type: 'ok', text: 'رزرو اعتبار برای مشتری ثبت شد.' });
+      setCreditResult(null);
+      await onRefresh();
+    } catch (err: any) {
+      setNotice({ type: 'err', text: err?.message || 'خطا در رزرو اعتبار' });
+    }
+  };
+
+  return (
+    <div className="p-4 sm:p-6 space-y-4 max-w-[1600px] mx-auto" dir="rtl">
+      {/* Data Ownership Honesty Banner */}
+      <div className="bg-amber-50 border border-amber-200 rounded-xl p-3.5 text-xs text-amber-900 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div className="flex items-start gap-2">
+          <AlertTriangle className="w-4 h-4 text-amber-600 flex-shrink-0 mt-0.5" />
+          <div>
+            <span className="font-bold">چرخه حسابداری داخلی و کسر خودکار بدهی: </span>
+            با تایید هر پرداخت یا پاس شدن چک، بدهی باز و اعتبار مصرفی مشتری به‌صورت خودکار کسر می‌شود و در{' '}
+            <strong>کارتکس و صورت‌حساب معین مالی مشتری</strong> قابل مشاهده و چاپ رسمی (A4) است.
+          </div>
+        </div>
+      </div>
+
+      {/* Header + Tabs */}
+      <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div>
+          <h1 className="text-base sm:text-lg font-bold text-slate-900 flex items-center gap-2">
+            <CreditCard className="w-5 h-5 text-teal-600" />
+            <span>امور مالی، پرداخت‌ها، اعتبار، چک‌ها و کارتکس معین</span>
+          </h1>
+          <p className="text-xs text-slate-500 mt-0.5">
+            ثبت پرداخت‌های تک‌روشی و ترکیبی، تایید مالی با کسر خودکار بدهی، پیگیری چک/قسط و چاپ صورت‌حساب معین مشتری
+          </p>
+        </div>
+
+        <div className="flex items-center gap-1.5 flex-wrap">
+          {[
+            { id: 'payments', label: 'پرداخت‌ها', icon: Receipt, count: payments.length },
+            { id: 'cheques', label: 'چک‌ها و اقساط', icon: Landmark, count: cheques.length },
+            { id: 'credit', label: 'کنترل و رزرو اعتبار', icon: ShieldCheck, count: reservations.length },
+            { id: 'ledger', label: 'کارتکس و صورت‌حساب معین مشتری', icon: FileText, count: bootstrap.contacts.length },
+          ].map((t) => {
+            const Icon = t.icon;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setTab(t.id as any)}
+                className={`px-3 py-2 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer ${
+                  tab === t.id
+                    ? 'bg-[#1c2841] text-white'
+                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5" />
+                <span>{t.label}</span>
+                <span className="text-[11px] opacity-80">({toPersianDigits(t.count)})</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {notice && (
+        <div
+          className={`rounded-lg px-4 py-2.5 text-xs flex items-center justify-between border ${
+            notice.type === 'ok'
+              ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+              : 'bg-rose-50 border-rose-200 text-rose-800'
+          }`}
+        >
+          <span className="flex items-center gap-2">
+            {notice.type === 'ok' ? <CheckCircle2 className="w-4 h-4" /> : <AlertCircle className="w-4 h-4" />}
+            {notice.text}
+          </span>
+          <button type="button" onClick={() => setNotice(null)} className="font-bold cursor-pointer">
+            بستن
+          </button>
+        </div>
+      )}
+
+      {/* TAB 1: PAYMENTS */}
+      {tab === 'payments' && (
+        <div className="space-y-3">
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={() => setShowPayModal(true)}
+              className="px-3.5 py-2 bg-[#009688] hover:bg-[#007f73] text-white text-xs font-bold rounded-lg flex items-center gap-1.5 cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              <span>ثبت پرداخت جدید (نقدی / ترکیبی)</span>
+            </button>
+          </div>
+          <div className="bg-white border border-slate-200 rounded-xl overflow-x-auto">
+            <table className="w-full text-right text-xs">
+              <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
+                <tr>
+                  <th className="py-3 px-3">کد و تاریخ</th>
+                  <th className="py-3 px-3">مشتری</th>
+                  <th className="py-3 px-3">روش و منبع داده</th>
+                  <th className="py-3 px-3">مبلغ</th>
+                  <th className="py-3 px-3">وضعیت تایید مالی</th>
+                  <th className="py-3 px-3">اقدام مالی</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {payments.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="py-10 text-center text-slate-400">
+                      هنوز پرداختی ثبت نشده است.
+                    </td>
+                  </tr>
+                ) : (
+                  payments.map((p: any) => (
+                    <tr key={p.id}>
+                      <td className="py-3 px-3">
+                        <div className="font-mono font-bold text-slate-800">{p.code}</div>
+                        <div className="text-[11px] text-slate-500">{p.paidDateJalali}</div>
+                      </td>
+                      <td className="py-3 px-3 font-semibold text-slate-900">{p.customerName}</td>
+                      <td className="py-3 px-3">
+                        <div>{p.method}</div>
+                        <div className="text-[10px] text-slate-500">
+                          {p.dataSource === 'accounting_verified'
+                            ? 'تاییدشده از حسابداری'
+                            : 'ثبت دستی/موقت در CRM'}
+                        </div>
+                      </td>
+                      <td className="py-3 px-3 tabular-nums font-bold text-slate-900">
+                        {formatPersianNumber(p.amount)} {p.currency === 'IRR' ? 'ریال' : 'تومان'}
+                      </td>
+                      <td className="py-3 px-3">
+                        <span
+                          className={`px-2 py-0.5 rounded text-[11px] font-semibold border ${
+                            p.verificationStatus === 'approved'
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              : p.verificationStatus === 'rejected'
+                              ? 'bg-rose-50 text-rose-700 border-rose-200'
+                              : 'bg-amber-50 text-amber-700 border-amber-200'
+                          }`}
+                        >
+                          {p.verificationStatus === 'approved'
+                            ? 'تایید شده'
+                            : p.verificationStatus === 'rejected'
+                            ? 'رد شده'
+                            : 'در انتظار تایید مالی'}
+                        </span>
+                      </td>
+                      <td className="py-3 px-3">
+                        {p.verificationStatus === 'pending' ? (
+                          canApprovePayment ? (
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                disabled={busyId === p.id}
+                                onClick={() => handleVerifyPayment(p.id, 'approved')}
+                                className="px-2 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
+                              >
+                                <CheckCircle2 className="w-3.5 h-3.5" />
+                                تایید
+                              </button>
+                              <button
+                                type="button"
+                                disabled={busyId === p.id}
+                                onClick={() => handleVerifyPayment(p.id, 'rejected')}
+                                className="px-2 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
+                              >
+                                <XCircle className="w-3.5 h-3.5" />
+                                رد
+                              </button>
+                            </div>
+                          ) : (
+                            <span className="text-[11px] text-slate-400">نیازمند دسترسی مالی</span>
+                          )
+                        ) : (
+                          <span className="text-[11px] text-slate-500">{p.verifiedByName || '—'}</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 2: CHEQUES */}
+      {tab === 'cheques' && (
+        <div className="space-y-3">
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={() => setShowChequeModal(true)}
+              className="px-3.5 py-2 bg-[#009688] hover:bg-[#007f73] text-white text-xs font-bold rounded-lg flex items-center gap-1.5 cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              <span>ثبت چک / قسط جدید</span>
+            </button>
+          </div>
+          <div className="bg-white border border-slate-200 rounded-xl overflow-x-auto">
+            <table className="w-full text-right text-xs">
+              <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
+                <tr>
+                  <th className="py-3 px-3">نوع و شماره چک / صیادی</th>
+                  <th className="py-3 px-3">مشتری</th>
+                  <th className="py-3 px-3">بانک و سررسید</th>
+                  <th className="py-3 px-3">مبلغ</th>
+                  <th className="py-3 px-3">وضعیت</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {cheques.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="py-10 text-center text-slate-400">
+                      چک یا قسطی ثبت نشده است.
+                    </td>
+                  </tr>
+                ) : (
+                  cheques.map((c: any) => (
+                    <tr key={c.id}>
+                      <td className="py-3 px-3">
+                        <div className="font-bold text-slate-800">
+                          {c.kind === 'cheque' ? 'چک' : 'قسط'} {c.chequeNumber ? `#${c.chequeNumber}` : ''}
+                        </div>
+                        {c.sayyadId && (
+                          <div className="font-mono text-[11px] text-slate-500">صیادی: {c.sayyadId}</div>
+                        )}
+                      </td>
+                      <td className="py-3 px-3 font-semibold text-slate-900">{c.customerName}</td>
+                      <td className="py-3 px-3">
+                        <div>{c.bankName || '—'}</div>
+                        <div className="text-[11px] text-slate-500">سررسید: {c.dueDateJalali}</div>
+                      </td>
+                      <td className="py-3 px-3 tabular-nums font-bold">
+                        {formatPersianNumber(c.amount)} تومان
+                      </td>
+                      <td className="py-3 px-3">
+                        <select
+                          value={c.status}
+                          disabled={busyId === c.id || !canApprovePayment}
+                          onChange={(e) => handleUpdateChequeStatus(c.id, e.target.value)}
+                          className="px-2 py-1 border border-slate-200 rounded bg-white text-xs"
+                        >
+                          <option value="pending">در جریان</option>
+                          <option value="cleared">پاس شده</option>
+                          <option value="overdue">سررسید گذشته</option>
+                          <option value="bounced">برگشتی</option>
+                          <option value="cancelled">ابطال شده</option>
+                        </select>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 3: CREDIT CONTROL */}
+      {tab === 'credit' && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3 text-xs">
+            <h2 className="text-sm font-bold text-slate-800">استعلام و کنترل سقف اعتبار مشتری</h2>
+            <form onSubmit={handleCheckCredit} className="space-y-3">
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">انتخاب مشتری</label>
+                <select
+                  value={creditContactId}
+                  onChange={(e) => setCreditContactId(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white"
+                  required
+                >
+                  <option value="">-- انتخاب مشتری --</option>
+                  {bootstrap.contacts.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name} {c.companyName ? `(${c.companyName})` : ''}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">
+                  مبلغ سفارش اعتباری درخواستی (تومان)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  value={creditAmount}
+                  onChange={(e) => setCreditAmount(Number(e.target.value))}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg tabular-nums"
+                  required
+                />
+              </div>
+              <button
+                type="submit"
+                className="px-4 py-2 bg-[#1c2841] hover:bg-[#27385a] text-white font-bold rounded-lg cursor-pointer"
+              >
+                بررسی وضعیت اعتبار
+              </button>
+            </form>
+
+            {creditResult && (
+              <div
+                className={`p-3.5 rounded-lg border space-y-1.5 ${
+                  creditResult.withinLimit
+                    ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                    : 'bg-rose-50 border-rose-200 text-rose-900'
+                }`}
+              >
+                <div className="font-bold">{creditResult.note}</div>
+                <div>سقف اعتبار: {formatPersianNumber(creditResult.creditLimit || 0)} تومان</div>
+                <div>
+                  مصرف‌شده: {formatPersianNumber(creditResult.creditUsed || 0)} | رزرو فعال:{' '}
+                  {formatPersianNumber(creditResult.reservedActive || 0)} تومان
+                </div>
+                <div>مانده قابل استفاده: {formatPersianNumber(creditResult.availableCredit || 0)} تومان</div>
+                {canApproveCredit && creditResult.withinLimit && (
+                  <button
+                    type="button"
+                    onClick={handleReserveCredit}
+                    className="mt-2 px-3 py-1.5 bg-emerald-700 text-white rounded-lg font-bold cursor-pointer"
+                  >
+                    ثبت رزرو اعتبار
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+
+          <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3 text-xs">
+            <h2 className="text-sm font-bold text-slate-800">
+              رزروهای اعتبار ثبت‌شده ({toPersianDigits(reservations.length)})
+            </h2>
+            {reservations.length === 0 ? (
+              <div className="py-8 text-center text-slate-400">رزرو اعتباری ثبت نشده است.</div>
+            ) : (
+              <div className="divide-y divide-slate-100">
+                {reservations.map((r: any) => (
+                  <div key={r.id} className="py-2.5 flex items-center justify-between">
+                    <div>
+                      <div className="font-bold text-slate-800">{r.customerName}</div>
+                      <div className="text-[11px] text-slate-500">{r.note || 'رزرو اعتبار'}</div>
+                    </div>
+                    <div className="text-left">
+                      <div className="font-bold tabular-nums">{formatPersianNumber(r.amount)} تومان</div>
+                      <div className="text-[10px] text-slate-500">{r.status}</div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 4: CUSTOMER FINANCIAL LEDGER / CARDEX */}
+      {tab === 'ledger' && (
+        <div className="space-y-4">
+          <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+            <div className="flex flex-wrap items-center gap-3 flex-1">
+              <label className="font-bold text-slate-700">انتخاب مشتری جهت مشاهده کارتکس معین:</label>
+              <select
+                value={ledgerContactId}
+                onChange={(e) => setLedgerContactId(e.target.value)}
+                className="px-3 py-2 border border-slate-300 rounded-lg bg-white min-w-[260px] font-semibold"
+              >
+                <option value="">-- انتخاب مشتری --</option>
+                {bootstrap.contacts.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name} {c.companyName ? `(${c.companyName})` : ''}
+                  </option>
+                ))}
+              </select>
+            </div>
+            {selectedLedgerContact && (
+              <button
+                type="button"
+                onClick={() => setShowPrintLedgerModal(true)}
+                className="px-4 py-2 bg-[#1c2841] hover:bg-[#27385a] text-white font-bold rounded-lg flex items-center gap-1.5 cursor-pointer"
+              >
+                <Printer className="w-4 h-4" />
+                <span>پیش‌نمایش و چاپ رسمی صورت‌حساب معین (A4)</span>
+              </button>
+            )}
+          </div>
+
+          {selectedLedgerContact ? (
+            <>
+              <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs">
+                <div className="bg-white border border-slate-200 rounded-xl p-3.5">
+                  <div className="text-slate-500">جمع کل بدهکار (فاکتورها/سفارش‌ها)</div>
+                  <div className="text-base font-extrabold text-rose-700 tabular-nums mt-1">
+                    {formatPersianNumber(ledgerData.totalDebit)} تومان
+                  </div>
+                </div>
+                <div className="bg-white border border-slate-200 rounded-xl p-3.5">
+                  <div className="text-slate-500">جمع کل بستانکار (پرداخت‌ها/چک پاس‌شده)</div>
+                  <div className="text-base font-extrabold text-emerald-700 tabular-nums mt-1">
+                    {formatPersianNumber(ledgerData.totalCredit)} تومان
+                  </div>
+                </div>
+                <div className="bg-white border border-slate-200 rounded-xl p-3.5">
+                  <div className="text-slate-500">مانده نهایی کارتکس معین</div>
+                  <div
+                    className={`text-base font-extrabold tabular-nums mt-1 ${
+                      ledgerData.netBalance > 0
+                        ? 'text-rose-700'
+                        : ledgerData.netBalance < 0
+                        ? 'text-emerald-700'
+                        : 'text-slate-800'
+                    }`}
+                  >
+                    {formatPersianNumber(Math.abs(ledgerData.netBalance))} تومان{' '}
+                    <span className="text-xs font-bold">
+                      ({ledgerData.netBalance > 0 ? 'بدهکار' : ledgerData.netBalance < 0 ? 'بستانکار' : 'تسویه'})
+                    </span>
+                  </div>
+                </div>
+                <div className="bg-white border border-slate-200 rounded-xl p-3.5">
+                  <div className="text-slate-500">چک‌های در جریان (پاس‌نشده)</div>
+                  <div className="text-base font-extrabold text-amber-700 tabular-nums mt-1">
+                    {formatPersianNumber(ledgerData.pendingChequesTotal)} تومان
+                  </div>
+                </div>
+              </div>
+
+              <div className="bg-white border border-slate-200 rounded-xl overflow-x-auto">
+                <table className="w-full text-right text-xs">
+                  <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
+                    <tr>
+                      <th className="py-3 px-3 w-12">ردیف</th>
+                      <th className="py-3 px-3">تاریخ</th>
+                      <th className="py-3 px-3">نوع سند</th>
+                      <th className="py-3 px-3">شماره سند</th>
+                      <th className="py-3 px-3">شرح عملیات مالی</th>
+                      <th className="py-3 px-3">بدهکار (تومان)</th>
+                      <th className="py-3 px-3">بستانکار (تومان)</th>
+                      <th className="py-3 px-3">مانده لحظه‌ای</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {ledgerData.rows.length === 0 ? (
+                      <tr>
+                        <td colSpan={8} className="py-10 text-center text-slate-400">
+                          گردش مالی تاییدشده‌ای برای این مشتری ثبت نشده است.
+                        </td>
+                      </tr>
+                    ) : (
+                      ledgerData.rows.map((row) => (
+                        <tr key={row.id} className="hover:bg-slate-50">
+                          <td className="py-3 px-3 font-mono text-slate-500">{toPersianDigits(row.rowNum)}</td>
+                          <td className="py-3 px-3 font-mono">{toPersianDigits(row.date)}</td>
+                          <td className="py-3 px-3 font-bold text-slate-800">{row.docType}</td>
+                          <td className="py-3 px-3 font-mono text-slate-700">{row.docNumber}</td>
+                          <td className="py-3 px-3 text-slate-600">{row.description}</td>
+                          <td className="py-3 px-3 tabular-nums font-bold text-rose-700">
+                            {row.debit > 0 ? formatPersianNumber(row.debit) : '—'}
+                          </td>
+                          <td className="py-3 px-3 tabular-nums font-bold text-emerald-700">
+                            {row.credit > 0 ? formatPersianNumber(row.credit) : '—'}
+                          </td>
+                          <td className="py-3 px-3 tabular-nums font-extrabold text-slate-900">
+                            {formatPersianNumber(Math.abs(row.runningBalance))}{' '}
+                            <span className="text-[10px] font-semibold text-slate-500">
+                              {row.runningBalance > 0 ? 'بد' : row.runningBalance < 0 ? 'بس' : '۰'}
+                            </span>
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          ) : (
+            <div className="bg-white border border-slate-200 rounded-xl p-10 text-center text-xs text-slate-400">
+              لطفاً یک مشتری را جهت مشاهده کارتکس معین انتخاب نمایید.
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Printable Customer Financial Ledger Modal (A4) */}
+      {showPrintLedgerModal && selectedLedgerContact && (
+        <div className="fixed inset-0 bg-slate-900/60 z-50 flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-white rounded-xl border border-slate-200 w-full max-w-4xl overflow-hidden shadow-2xl my-6">
+            <div className="px-5 py-3 bg-[#1c2841] text-white flex items-center justify-between print:hidden">
+              <span className="text-sm font-bold">
+                چاپ رسمی کارتکس و صورت‌حساب معین مشتری — {selectedLedgerContact.name}
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="px-3.5 py-1.5 bg-[#009688] hover:bg-[#007f73] text-white text-xs font-bold rounded-lg flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                  <span>چاپ A4 / ذخیره PDF</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowPrintLedgerModal(false)}
+                  className="p-1.5 text-slate-300 hover:text-white cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="p-6 sm:p-8 space-y-5 text-xs text-slate-900 max-h-[82vh] overflow-y-auto print:max-h-none print:overflow-visible">
+              {/* Official Header */}
+              <div className="border-2 border-slate-800 rounded-lg p-4 flex flex-col sm:flex-row items-center justify-between gap-4">
+                <div className="flex items-center gap-3">
+                  {seller?.logoImageDataUrl && (
+                    <img
+                      src={seller.logoImageDataUrl}
+                      alt="لوگوی شرکت"
+                      className="h-14 w-auto object-contain"
+                    />
+                  )}
+                  <div>
+                    <div className="text-base font-extrabold text-slate-900">
+                      {seller?.name || 'صنعت پیشه / قطعه سرام'}
+                    </div>
+                    <div className="text-[11px] text-slate-600 mt-0.5">
+                      {seller?.address || ''} {seller?.phone ? `| تلفن: ${toPersianDigits(seller.phone)}` : ''}
+                    </div>
+                  </div>
+                </div>
+                <div className="text-center">
+                  <div className="text-sm font-extrabold bg-slate-900 text-white px-4 py-1.5 rounded">
+                    صورت‌حساب معین و کارتکس مالی مشتری
+                  </div>
+                  <div className="text-[11px] text-slate-600 mt-1">
+                    تاریخ استخراج:{' '}
+                    {new Intl.DateTimeFormat('fa-IR-u-ca-persian', {
+                      year: 'numeric',
+                      month: '2-digit',
+                      day: '2-digit',
+                    }).format(new Date())}
+                  </div>
+                </div>
+              </div>
+
+              {/* Customer Info Box */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-slate-50 border border-slate-300 rounded-lg p-3">
+                <div>
+                  <span className="text-slate-500">نام مشتری: </span>
+                  <strong className="text-slate-900">{selectedLedgerContact.name}</strong>
+                </div>
+                <div>
+                  <span className="text-slate-500">شرکت / کارخانه: </span>
+                  <strong className="text-slate-900">{selectedLedgerContact.companyName || '—'}</strong>
+                </div>
+                <div>
+                  <span className="text-slate-500">تلفن تماس: </span>
+                  <strong className="font-mono">
+                    {toPersianDigits(selectedLedgerContact.mobile || selectedLedgerContact.phone || '—')}
+                  </strong>
+                </div>
+                <div>
+                  <span className="text-slate-500">سقف اعتبار: </span>
+                  <strong className="tabular-nums">
+                    {formatPersianNumber(selectedLedgerContact.paymentProfile?.creditLimit || 0)} تومان
+                  </strong>
+                </div>
+              </div>
+
+              {/* Ledger Table */}
+              <table className="w-full text-right text-xs border-collapse border border-slate-800">
+                <thead>
+                  <tr className="bg-slate-100 border-b border-slate-800 font-bold">
+                    <th className="border border-slate-400 py-2 px-2 w-10 text-center">ردیف</th>
+                    <th className="border border-slate-400 py-2 px-2">تاریخ</th>
+                    <th className="border border-slate-400 py-2 px-2">نوع سند</th>
+                    <th className="border border-slate-400 py-2 px-2">شماره سند</th>
+                    <th className="border border-slate-400 py-2 px-2">شرح عملیات</th>
+                    <th className="border border-slate-400 py-2 px-2">بدهکار (تومان)</th>
+                    <th className="border border-slate-400 py-2 px-2">بستانکار (تومان)</th>
+                    <th className="border border-slate-400 py-2 px-2">مانده (تومان)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {ledgerData.rows.length === 0 ? (
+                    <tr>
+                      <td colSpan={8} className="py-6 text-center text-slate-500">
+                        گردش مالی ثبت نشده است.
+                      </td>
+                    </tr>
+                  ) : (
+                    ledgerData.rows.map((r) => (
+                      <tr key={r.id} className="border-b border-slate-300">
+                        <td className="border border-slate-300 py-2 px-2 text-center font-mono">
+                          {toPersianDigits(r.rowNum)}
+                        </td>
+                        <td className="border border-slate-300 py-2 px-2 font-mono">{toPersianDigits(r.date)}</td>
+                        <td className="border border-slate-300 py-2 px-2 font-semibold">{r.docType}</td>
+                        <td className="border border-slate-300 py-2 px-2 font-mono">{r.docNumber}</td>
+                        <td className="border border-slate-300 py-2 px-2">{r.description}</td>
+                        <td className="border border-slate-300 py-2 px-2 tabular-nums font-bold">
+                          {r.debit > 0 ? formatPersianNumber(r.debit) : '۰'}
+                        </td>
+                        <td className="border border-slate-300 py-2 px-2 tabular-nums font-bold">
+                          {r.credit > 0 ? formatPersianNumber(r.credit) : '۰'}
+                        </td>
+                        <td className="border border-slate-300 py-2 px-2 tabular-nums font-extrabold">
+                          {formatPersianNumber(Math.abs(r.runningBalance))}{' '}
+                          ({r.runningBalance > 0 ? 'بدهکار' : r.runningBalance < 0 ? 'بستانکار' : 'تسویه'})
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+                <tfoot>
+                  <tr className="bg-slate-100 font-extrabold border-t-2 border-slate-800">
+                    <td colSpan={5} className="border border-slate-400 py-2.5 px-3 text-left">
+                      جمع کل گردش و مانده نهایی کارتکس مشتری:
+                    </td>
+                    <td className="border border-slate-400 py-2.5 px-2 tabular-nums text-rose-800">
+                      {formatPersianNumber(ledgerData.totalDebit)}
+                    </td>
+                    <td className="border border-slate-400 py-2.5 px-2 tabular-nums text-emerald-800">
+                      {formatPersianNumber(ledgerData.totalCredit)}
+                    </td>
+                    <td className="border border-slate-400 py-2.5 px-2 tabular-nums">
+                      {formatPersianNumber(Math.abs(ledgerData.netBalance))}{' '}
+                      ({ledgerData.netBalance > 0 ? 'بدهکار' : ledgerData.netBalance < 0 ? 'بستانکار' : 'تسویه'})
+                    </td>
+                  </tr>
+                </tfoot>
+              </table>
+
+              {/* Signatures */}
+              <div className="grid grid-cols-2 gap-6 pt-4">
+                <div className="border border-slate-400 rounded-lg p-4 min-h-[110px] flex flex-col justify-between">
+                  <div className="font-bold text-slate-700">مهر و امضای واحد مالی فروشنده ({seller?.name})</div>
+                  {seller?.stampImageDataUrl && (
+                    <img
+                      src={seller.stampImageDataUrl}
+                      alt="مهر و امضای شرکت"
+                      className="h-16 w-auto object-contain self-center"
+                    />
+                  )}
+                  <div className="text-[10px] text-slate-400">تایید صورت‌حساب معین</div>
+                </div>
+                <div className="border border-slate-400 rounded-lg p-4 min-h-[110px] flex flex-col justify-between">
+                  <div className="font-bold text-slate-700">تایید، مهر و امضای مشتری ({selectedLedgerContact.name})</div>
+                  <div className="text-[10px] text-slate-400">تطبیق و تایید مانده حساب</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Payment Modal */}
+      {showPayModal && (
+        <div className="fixed inset-0 bg-slate-900/50 z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl border border-slate-200 w-full max-w-md overflow-hidden">
+            <div className="px-4 py-3 bg-[#1c2841] text-white flex justify-between items-center">
+              <span className="text-sm font-bold">ثبت پرداخت جدید</span>
+              <button type="button" onClick={() => setShowPayModal(false)} className="cursor-pointer">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form onSubmit={handleRecordPayment} className="p-4 space-y-3 text-xs">
+              <select
+                value={payOrderId}
+                onChange={(e) => {
+                  setPayOrderId(e.target.value);
+                  const found = orders.find((o: any) => o.id === e.target.value);
+                  if (found) setPayAmount(found.payableAmount || 0);
+                }}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white"
+              >
+                <option value="">سفارش مرتبط (اختیاری)</option>
+                {orders.map((o: any) => (
+                  <option key={o.id} value={o.id}>
+                    {o.orderNumber} — {o.customerName} ({formatPersianNumber(o.payableAmount)})
+                  </option>
+                ))}
+              </select>
+
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPayMode('single')}
+                  className={`flex-1 py-1.5 rounded border font-semibold cursor-pointer ${
+                    payMode === 'single' ? 'bg-teal-600 text-white border-teal-600' : 'border-slate-300'
+                  }`}
+                >
+                  پرداخت تک‌روشی
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPayMode('mixed')}
+                  className={`flex-1 py-1.5 rounded border font-semibold cursor-pointer ${
+                    payMode === 'mixed' ? 'bg-teal-600 text-white border-teal-600' : 'border-slate-300'
+                  }`}
+                >
+                  پرداخت ترکیبی
+                </button>
+              </div>
+
+              {payMode === 'single' ? (
+                <>
+                  <select
+                    value={payMethod}
+                    onChange={(e) => setPayMethod(e.target.value as any)}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white"
+                  >
+                    <option value="bank_transfer">کارت‌به‌کارت / حواله</option>
+                    <option value="cash">نقدی</option>
+                    <option value="check">چکی</option>
+                    <option value="credit">اعتباری</option>
+                    <option value="installment">اقساطی</option>
+                  </select>
+                  <input
+                    type="number"
+                    min={1}
+                    placeholder="مبلغ پرداخت *"
+                    value={payAmount}
+                    onChange={(e) => setPayAmount(Number(e.target.value))}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg tabular-nums"
+                    required
+                  />
+                </>
+              ) : (
+                <div className="space-y-2">
+                  {payLegs.map((leg, i) => (
+                    <div key={i} className="grid grid-cols-2 gap-2">
+                      <select
+                        value={leg.method}
+                        onChange={(e) =>
+                          setPayLegs((prev) =>
+                            prev.map((l, idx) => (idx === i ? { ...l, method: e.target.value } : l))
+                          )
+                        }
+                        className="px-2 py-1.5 border border-slate-300 rounded bg-white"
+                      >
+                        <option value="cash">نقدی</option>
+                        <option value="bank_transfer">حواله بانکی</option>
+                        <option value="check">چک</option>
+                        <option value="credit">اعتباری</option>
+                      </select>
+                      <input
+                        type="number"
+                        min={0}
+                        placeholder="مبلغ"
+                        value={leg.amount}
+                        onChange={(e) =>
+                          setPayLegs((prev) =>
+                            prev.map((l, idx) =>
+                              idx === i ? { ...l, amount: Number(e.target.value) } : l
+                            )
+                          )
+                        }
+                        className="px-2 py-1.5 border border-slate-300 rounded tabular-nums"
+                      />
+                    </div>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => setPayLegs((prev) => [...prev, { method: 'bank_transfer', amount: 0 }])}
+                    className="text-teal-700 font-semibold cursor-pointer"
+                  >
+                    + افزودن بخش پرداخت
+                  </button>
+                </div>
+              )}
+
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  type="text"
+                  placeholder="شماره پیگیری / فیش"
+                  value={payRef}
+                  onChange={(e) => setPayRef(e.target.value)}
+                  className="px-3 py-2 border border-slate-300 rounded-lg font-mono"
+                />
+                <input
+                  type="text"
+                  placeholder="نام بانک"
+                  value={payBank}
+                  onChange={(e) => setPayBank(e.target.value)}
+                  className="px-3 py-2 border border-slate-300 rounded-lg"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowPayModal(false)}
+                  className="px-3 py-2 border border-slate-300 rounded-lg cursor-pointer"
+                >
+                  انصراف
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 bg-[#009688] text-white font-bold rounded-lg cursor-pointer"
+                >
+                  ثبت پرداخت
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Cheque Modal */}
+      {showChequeModal && (
+        <div className="fixed inset-0 bg-slate-900/50 z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl border border-slate-200 w-full max-w-md overflow-hidden">
+            <div className="px-4 py-3 bg-[#1c2841] text-white flex justify-between items-center">
+              <span className="text-sm font-bold">ثبت چک / قسط</span>
+              <button type="button" onClick={() => setShowChequeModal(false)} className="cursor-pointer">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form onSubmit={handleCreateCheque} className="p-4 space-y-3 text-xs">
+              <select
+                required
+                value={chContactId}
+                onChange={(e) => setChContactId(e.target.value)}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white"
+              >
+                <option value="">انتخاب مشتری *</option>
+                {bootstrap.contacts.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+              <div className="grid grid-cols-2 gap-2">
+                <select
+                  value={chKind}
+                  onChange={(e) => setChKind(e.target.value as any)}
+                  className="px-3 py-2 border border-slate-300 rounded-lg bg-white"
+                >
+                  <option value="cheque">چک</option>
+                  <option value="installment">قسط</option>
+                </select>
+                <input
+                  type="text"
+                  placeholder="تاریخ سررسید (1404/03/15)"
+                  value={chDueDate}
+                  onChange={(e) => setChDueDate(e.target.value)}
+                  className="px-3 py-2 border border-slate-300 rounded-lg"
+                  required
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  type="text"
+                  placeholder="شماره چک"
+                  value={chNumber}
+                  onChange={(e) => setChNumber(e.target.value)}
+                  className="px-3 py-2 border border-slate-300 rounded-lg font-mono"
+                />
+                <input
+                  type="text"
+                  placeholder="شناسه صیادی"
+                  value={chSayyad}
+                  onChange={(e) => setChSayyad(e.target.value)}
+                  className="px-3 py-2 border border-slate-300 rounded-lg font-mono"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  type="text"
+                  placeholder="نام بانک"
+                  value={chBank}
+                  onChange={(e) => setChBank(e.target.value)}
+                  className="px-3 py-2 border border-slate-300 rounded-lg"
+                />
+                <input
+                  type="number"
+                  min={1}
+                  placeholder="مبلغ (تومان) *"
+                  value={chAmount}
+                  onChange={(e) => setChAmount(Number(e.target.value))}
+                  className="px-3 py-2 border border-slate-300 rounded-lg tabular-nums"
+                  required
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowChequeModal(false)}
+                  className="px-3 py-2 border border-slate-300 rounded-lg cursor-pointer"
+                >
+                  انصراف
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 bg-[#009688] text-white font-bold rounded-lg cursor-pointer"
+                >
+                  ثبت
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
