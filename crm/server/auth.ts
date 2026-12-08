@@ -8,6 +8,8 @@ import {
   DataScopeType,
   ModulePermissionMap,
   StaffUserRecord,
+  buildDefaultDepartments,
+  buildDefaultRoles,
 } from './db.ts';
 import { checkApiRateLimit, checkLoginRateLimit, clearLoginFailures, recordLoginFailure } from './security.ts';
 import { database, transaction } from '../../server/db/connection.ts';
@@ -686,16 +688,29 @@ export function createAuthRouter(): Router {
     await transaction(async (client) => {
       const count = await client.query('SELECT count(*)::int AS total FROM crm.staff_users');
       if (Number(count.rows[0]?.total || 0) !== 0) throw new CrmAuthError(409, 'مدیر CRM هم‌زمان توسط کاربر دیگری راه‌اندازی شده است.');
-      await client.query(
-        'INSERT INTO crm.roles (id,code,name,description,is_system,default_data_scope,default_commercial_limits_max_discount_percent,default_commercial_limits_min_price_percent_of_base,default_commercial_limits_max_deal_amount,default_commercial_limits_can_approve_credit,default_commercial_limits_can_approve_payment,default_commercial_limits_can_issue_final_invoice,default_commercial_limits_can_view_financials,default_commercial_limits_can_view_cost_and_profit,created_at,updated_at) ' +
-          "VALUES ('role-super-admin','super_admin','مدیر مجموعه','مدیر ارشد CRM',true,'all',100,0,0,true,true,true,true,true,$1,$1) ON CONFLICT (code) DO NOTHING",
-        [now]
-      );
+      for (const roleSeed of buildDefaultRoles(now)) {
+        const insertedRole = await client.query(
+          'INSERT INTO crm.roles (id,code,name,description,is_system,default_data_scope,default_commercial_limits_max_discount_percent,default_commercial_limits_min_price_percent_of_base,default_commercial_limits_max_deal_amount,default_commercial_limits_can_approve_credit,default_commercial_limits_can_approve_payment,default_commercial_limits_can_issue_final_invoice,default_commercial_limits_can_view_financials,default_commercial_limits_can_view_cost_and_profit,created_at,updated_at) ' +
+            'VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$15) ON CONFLICT (code) DO NOTHING RETURNING id',
+          [roleSeed.id, roleSeed.code, roleSeed.name, roleSeed.description, roleSeed.isSystem, roleSeed.defaultDataScope,
+            roleSeed.defaultCommercialLimits.maxDiscountPercent, roleSeed.defaultCommercialLimits.minPricePercentOfBase,
+            roleSeed.defaultCommercialLimits.maxDealAmount, roleSeed.defaultCommercialLimits.canApproveCredit,
+            roleSeed.defaultCommercialLimits.canApprovePayment, roleSeed.defaultCommercialLimits.canIssueFinalInvoice,
+            roleSeed.defaultCommercialLimits.canViewFinancials, roleSeed.defaultCommercialLimits.canViewCostAndProfit, now]
+        );
+        if (insertedRole.rowCount) await insertRolePermissions(client, roleSeed.id, roleSeed.permissions);
+      }
+      for (const departmentSeed of buildDefaultDepartments(now)) {
+        await client.query(
+          'INSERT INTO crm.departments (id,name,code,manager_user_id,description,is_active,created_at,updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$7) ON CONFLICT (code) DO NOTHING',
+          [departmentSeed.id, departmentSeed.name, departmentSeed.code, departmentSeed.managerUserId || null, departmentSeed.description || null, departmentSeed.isActive, now]
+        );
+      }
       const role = await client.query("SELECT id FROM crm.roles WHERE code='super_admin' LIMIT 1");
       if (!role.rowCount) throw new CrmAuthError(500, 'نقش مدیر ارشد CRM ایجاد نشد.');
       await client.query(
         'INSERT INTO crm.staff_users (id,auth_user_id,full_name,username,email,mobile,job_title,department_id,data_scope,commercial_limits_max_discount_percent,commercial_limits_min_price_percent_of_base,commercial_limits_max_deal_amount,commercial_limits_can_approve_credit,commercial_limits_can_approve_payment,commercial_limits_can_issue_final_invoice,commercial_limits_can_view_financials,commercial_limits_can_view_cost_and_profit,is_active,is_primary_admin,last_login_at,created_at,updated_at,revision) ' +
-          "VALUES ($1,$2,$3,$4,$5,$6,'مدیر مجموعه',NULL,'all',100,0,0,true,true,true,true,true,true,true,$7,$7,$7,1)",
+          "VALUES ($1,$2,$3,$4,$5,$6,'مدیر مجموعه','dept-management','all',100,0,0,true,true,true,true,true,true,true,$7,$7,$7,1)",
         [staffId, signed.data.user.id, cleanName, cleanUsername, cleanEmail, siteProfile.phone || '', now]
       );
       await client.query('INSERT INTO crm.staff_users_role_ids (parent_id,position,value) VALUES ($1,0,$2)', [staffId, String(role.rows[0].id)]);
