@@ -13,6 +13,8 @@ export type ColumnMeta = {
   nullable: boolean;
   hasDefault: boolean;
   identity: boolean;
+  dataType?: string;
+  udtName?: string;
 };
 export type ForeignKeyMeta = {
   column: string;
