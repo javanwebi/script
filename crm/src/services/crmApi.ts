@@ -15,17 +15,9 @@ import {
   SanatpishSyncState,
 } from '../types';
 
-// Auth token kept strictly in JS memory (never written to localStorage/sessionStorage)
-let inMemoryAuthToken: string | null = null;
+// CRM uses the website's HttpOnly Supabase cookies. No access or refresh token is
+// exposed to JavaScript, React state, localStorage, sessionStorage, or Authorization headers.
 let onUnauthorizedHandler: (() => void) | null = null;
-
-export function setAuthToken(token: string | null) {
-  inMemoryAuthToken = token;
-}
-
-export function getAuthToken(): string | null {
-  return inMemoryAuthToken;
-}
 
 export function setOnUnauthorizedHandler(handler: (() => void) | null) {
   onUnauthorizedHandler = handler;
@@ -36,19 +28,20 @@ async function requestJson<T>(url: string, options?: RequestInit): Promise<T> {
     'Content-Type': 'application/json',
     ...((options?.headers as Record<string, string>) || {}),
   };
-  if (inMemoryAuthToken && !headers['Authorization']) {
-    headers['Authorization'] = `Bearer ${inMemoryAuthToken}`;
-  }
-
   const res = await fetch(url, {
     ...options,
+    credentials: 'same-origin',
+    cache: 'no-store',
     headers,
   });
 
   const data = await res.json().catch(() => ({}));
-  if (res.status === 401 && inMemoryAuthToken && !url.startsWith('/api/auth/login')) {
-    inMemoryAuthToken = null;
-    if (onUnauthorizedHandler) onUnauthorizedHandler();
+  const isPublicAuthRoute =
+    url.startsWith('/api/auth/login') ||
+    url.startsWith('/api/auth/setup-admin') ||
+    url.startsWith('/api/auth/status');
+  if (res.status === 401 && !isPublicAuthRoute && onUnauthorizedHandler) {
+    onUnauthorizedHandler();
   }
   if (!res.ok) {
     throw new Error(data?.error || `خطای سرور (${res.status})`);
