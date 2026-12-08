@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import crypto from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { CrmDatabase } from './db.ts';
@@ -121,38 +121,26 @@ function rowKeysForTable(snapshot: RelationalSnapshot, table: string): Map<strin
 }
 
 export class PostgresCrmRepository {
-  private cache: CrmDatabase | null = null;
-  private revision = '';
-  private pendingSnapshot: CrmDatabase | null = null;
-  private flushPromise: Promise<void> | null = null;
-  private flushScheduled = false;
-  private exclusiveQueue: Promise<unknown> = Promise.resolve();
   private readonly readOnly: boolean;
-
   constructor() {
     this.readOnly = process.env.CRM_PREVIEW_MODE === '1';
   }
 
   private assertConfigured(): void {
-    if (process.env.DATA_BACKEND !== 'postgres') {
-      throw new Error('CRM PostgreSQL repository requires DATA_BACKEND=postgres.');
-    }
-    if (process.env.DATABASE_SCHEMA !== 'adopted') {
-      throw new Error('CRM must use the existing website database schema: DATABASE_SCHEMA=adopted.');
-    }
-    if (!process.env.DATABASE_ENV) {
-      throw new Error('DATABASE_ENV must be explicitly configured for CRM PostgreSQL runtime.');
+    if (process.env.DATA_BACKEND !== 'postgres' || process.env.DATABASE_SCHEMA !== 'adopted' || !process.env.DATABASE_ENV) {
+      throw new Error('CRM requires the existing website PostgreSQL database with an explicit environment.');
     }
     if (process.env.NODE_ENV === 'production') assertProductionDatabaseConfig();
   }
 
-  private async readConsistentSnapshot(): Promise<RelationalSnapshot> {
+  public async read(): Promise<CrmDatabase> {
+    this.assertConfigured();
     const client = await database().connect();
     try {
       await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
       const loaded = await loadRelationalSnapshot(client as SqlExecutor);
       await client.query('COMMIT');
-      return loaded;
+      return loaded.snapshot as CrmDatabase;
     } catch (error) {
       await client.query('ROLLBACK').catch(() => undefined);
       throw error;
@@ -161,135 +149,55 @@ export class PostgresCrmRepository {
     }
   }
 
-  private applyLoadedSnapshot(loaded: RelationalSnapshot): void {
-    const snapshot = loaded.snapshot as CrmDatabase;
-    snapshot.meta.storageEngine = 'postgresql';
-    this.cache = snapshot;
-    this.revision = loaded.revision;
-  }
-
-  public async initialize(): Promise<void> {
+  // This method must be awaited by every migrated HTTP handler. No pending
+  // in-memory writes, cache fallback or background flush is allowed.
+  public async update<T>(roots: readonly (keyof CrmDatabase)[], mutator: (db: CrmDatabase) => T): Promise<T> {
     this.assertConfigured();
-    const loaded = await this.readConsistentSnapshot();
-    this.applyLoadedSnapshot(loaded);
-    const mapped = loaded.specs.size;
-    console.log('CRM_POSTGRES_REPOSITORY_READY tables=' + mapped + ' revision=' + loaded.revision);
-  }
-
-  public read(): CrmDatabase {
-    if (!this.cache) {
-      throw new Error('CRM PostgreSQL repository is not initialized; server startup must await crmRepo.initialize().');
-    }
-    return this.cache;
-  }
-
-  public update(mutator: (db: CrmDatabase) => void): CrmDatabase {
     if (this.readOnly) throw new Error('CRM preview mode is read-only.');
-    const db = this.read();
-    const rollback = clone(db);
-    try {
-      mutator(db);
-      this.pendingSnapshot = clone(db);
-      this.scheduleFlush();
-      return db;
-    } catch (error) {
-      this.cache = rollback;
-      throw error;
+    const scope = new Set<string>(roots);
+    if (!scope.size || scope.has('meta') || scope.has('processedWebhookEventIds')) {
+      throw new Error('CRM mutation requires explicit business roots.');
     }
-  }
-
-  public write(db: CrmDatabase): CrmDatabase {
-    if (this.readOnly) throw new Error('CRM preview mode is read-only.');
-    if (!db || !db.meta || !Array.isArray(db.contacts) || !Array.isArray(db.priceLists)) {
-      throw new Error('CRM snapshot structure is invalid; PostgreSQL write was refused.');
-    }
-    this.cache = db;
-    this.pendingSnapshot = clone(db);
-    this.scheduleFlush();
-    return db;
-  }
-
-  public invalidateCache(): void {
-    this.cache = null;
-    this.revision = '';
-  }
-
-  private scheduleFlush(): void {
-    if (this.flushScheduled) return;
-    this.flushScheduled = true;
-    queueMicrotask(() => {
-      this.flushScheduled = false;
-      void this.flush().catch((error) => {
-        const message = error instanceof Error ? error.message : 'unknown error';
-        console.error('CRM_POSTGRES_ASYNC_FLUSH_FAILED', message.slice(0, 500));
-      });
-    });
-  }
-
-  public async refresh(): Promise<void> {
-    await this.flush();
-    this.assertConfigured();
-    const result = await database().query(
-      'SELECT updated_at FROM crm.schema_metadata WHERE id=1'
-    );
-    const currentRevision = String(result.rows[0]?.updated_at || '');
-    if (!this.cache || !currentRevision || currentRevision !== this.revision) {
-      const loaded = await this.readConsistentSnapshot();
-      this.applyLoadedSnapshot(loaded);
-    }
-  }
-
-  public async flush(): Promise<void> {
-    if (this.flushPromise) {
-      await this.flushPromise;
-      if (this.pendingSnapshot) await this.flush();
-      return;
-    }
-    if (!this.pendingSnapshot) return;
-    if (this.readOnly) throw new Error('CRM preview mode is read-only.');
-
-    const batch = this.pendingSnapshot;
-    this.pendingSnapshot = null;
-    const run = transaction(async (client) => {
+    return transaction(async client => {
       await client.query('SET TRANSACTION ISOLATION LEVEL SERIALIZABLE');
       await client.query("select pg_advisory_xact_lock(hashtextextended('sanatpish:crm_runtime_write',0))");
+      await client.query('SELECT id FROM crm.schema_metadata WHERE id=1 FOR UPDATE');
       const latest = await loadRelationalSnapshot(client as SqlExecutor);
-      if (latest.revision !== this.revision) {
-        throw new Error('CRM_CONCURRENT_DATABASE_CHANGE: داده CRM در اتصال دیگری تغییر کرده است؛ درخواست دوباره بارگذاری شود.');
+      const before = latest.snapshot as CrmDatabase;
+      const next = clone(before);
+      const result = mutator(next);
+      if (result && typeof (result as any).then === 'function') {
+        throw new Error('CRM mutation callbacks must be synchronous and must not perform external side effects.');
       }
-
-      batch.meta.storageEngine = 'postgresql';
-      batch.meta.updatedAt = new Date().toISOString();
-      await this.persistSnapshot(client as SqlExecutor, latest, batch);
-      await client.query(
-        'UPDATE crm.schema_metadata SET updated_at=$1 WHERE id=1',
-        [batch.meta.updatedAt],
+      const changed = Object.keys({...before,...next}).filter(key =>
+        !isDeepStrictEqual((before as any)[key], (next as any)[key])
       );
-      const revisionResult = await client.query('SELECT updated_at FROM crm.schema_metadata WHERE id=1');
-      return String(revisionResult.rows[0]?.updated_at || batch.meta.updatedAt);
-    }).then((revision) => {
-      this.revision = revision;
-      if (!this.pendingSnapshot) this.cache = batch;
+      for (const root of changed) {
+        if (!scope.has(root)) throw new Error('CRM mutation outside declared scope: ' + root);
+      }
+      const changedRoots = new Set(changed);
+      if (changedRoots.size) await this.persistSnapshot(client as SqlExecutor, latest, next, changedRoots);
+      return result;
     });
-
-    this.flushPromise = run;
-    try {
-      await run;
-    } catch (error) {
-      if (!this.pendingSnapshot) this.pendingSnapshot = clone(this.cache || batch);
-      throw error;
-    } finally {
-      this.flushPromise = null;
-    }
-    if (this.pendingSnapshot) await this.flush();
   }
 
   private async persistSnapshot(
     client: SqlExecutor,
     latest: RelationalSnapshot,
     snapshot: CrmDatabase,
+    changedRoots: Set<string>,
   ): Promise<void> {
-    const plan = buildRelationalRows(snapshot, latest.rules, latest.tables, process.env);
+    const rules = latest.rules.filter(rule => changedRoots.has(rule.tokens[0].key));
+    const selected = latest.orderedSpecs.filter(spec => changedRoots.has(spec.prefix[0].key));
+    if (selected.some(spec => AUTH_OWNED_TABLES.has(spec.name))) {
+      throw new Error('Auth-owned records must be changed through the Auth repository.');
+    }
+    const plan = buildRelationalRows(snapshot, rules, latest.tables, process.env);
+    const previous = buildRelationalRows(latest.snapshot, rules, latest.tables, process.env);
+    const previousRows = new Map(previous.rows.map(row => [rowKey(row.table,row.sourceKey),row.row]));
+    if (plan.rows.length !== new Set(plan.rows.map(row => rowKey(row.table,row.sourceKey))).size) {
+      throw new Error('Duplicate CRM record key; mutation refused.');
+    }
     const nextRowsByTable = groupPlannedRows(plan.rows);
     const nextKeysByTable = new Map<string, Set<string>>();
     for (const [table, rows] of nextRowsByTable) {
@@ -298,7 +206,7 @@ export class PostgresCrmRepository {
 
     // Delete removed child rows before their parents. Auth-owned tables are
     // exclusively managed by the Supabase Auth/RBAC repository.
-    for (const spec of [...latest.orderedSpecs].reverse()) {
+    for (const spec of [...selected].reverse()) {
       if (AUTH_OWNED_TABLES.has(spec.name)) continue;
       const table = latest.tables.get(spec.name)!;
       const primaryKey = table.primaryKey[0];
@@ -306,6 +214,7 @@ export class PostgresCrmRepository {
       const nextKeys = nextKeysByTable.get(spec.name) || new Set<string>();
       for (const [sourceKey, primaryValue] of oldKeys) {
         if (nextKeys.has(sourceKey)) continue;
+        if (spec.name === 'audit_logs') throw new Error('Audit records are append-only.');
         await client.query(
           'DELETE FROM crm.' + quoteIdentifier(spec.name) + ' WHERE ' + quoteIdentifier(primaryKey) + '=$1',
           [primaryValue],
@@ -314,7 +223,7 @@ export class PostgresCrmRepository {
     }
 
     const databaseKeys = new Map<string, unknown>();
-    for (const spec of latest.orderedSpecs) {
+    for (const spec of selected) {
       const table = latest.tables.get(spec.name)!;
       const primaryKey = table.primaryKey[0];
       const rows = nextRowsByTable.get(spec.name) || [];
@@ -343,6 +252,11 @@ export class PostgresCrmRepository {
 
         const prepared = prepareMappedRow(row, spec, table);
         if (oldPrimaryValue !== undefined && oldPrimaryValue !== null) {
+          if (isDeepStrictEqual(planned.row, previousRows.get(key))) {
+            databaseKeys.set(key, oldPrimaryValue);
+            continue;
+          }
+          if (spec.name === 'audit_logs') throw new Error('Audit records are append-only.');
           if (prepared[primaryKey] === undefined) prepared[primaryKey] = oldPrimaryValue;
           if (primaryKey === 'id' && String(prepared[primaryKey]) !== String(oldPrimaryValue)) {
             throw new Error('شناسه رکورد CRM در حین ذخیره‌سازی تغییر کرد: ' + spec.name);
@@ -381,20 +295,8 @@ export class PostgresCrmRepository {
     }
   }
 
-  public async runExclusive<T>(fn: () => Promise<T> | T): Promise<T> {
-    const next = this.exclusiveQueue.then(async () => {
-      await this.flush();
-      const value = await fn();
-      await this.flush();
-      return value;
-    });
-    this.exclusiveQueue = next.catch(() => undefined);
-    return next;
-  }
-
   public async createBackup(reason = 'manual'): Promise<{ fileName: string; sizeBytes: number; createdAt: string }> {
     this.assertConfigured();
-    await this.flush();
     const directory = path.join(repositoryRoot(), 'data', 'backups');
     await fs.mkdir(directory, { recursive: true, mode: 0o700 });
     const stamp = new Date().toISOString().replace(/[:.]/g, '-');
@@ -430,25 +332,7 @@ export class PostgresCrmRepository {
     return backups.sort((a, b) => b.modifiedAt.localeCompare(a.modifiedAt));
   }
 
-  public async restoreBackup(fileName: string): Promise<CrmDatabase> {
-    if (this.readOnly) throw new Error('CRM preview mode is read-only.');
-    const cleanName = path.basename(String(fileName || '').trim());
-    if (!cleanName || cleanName !== fileName || !cleanName.startsWith('crm-db-') || !cleanName.endsWith('.dump')) {
-      throw new Error('نام فایل پشتیبان PostgreSQL نامعتبر است.');
-    }
-    const directory = path.join(repositoryRoot(), 'data', 'backups');
-    const target = path.resolve(directory, cleanName);
-    if (!target.startsWith(path.resolve(directory) + path.sep)) throw new Error('مسیر پشتیبان نامعتبر است.');
-    const stat = await fs.stat(target).catch(() => null);
-    if (!stat?.isFile() || !stat.size) throw new Error('فایل پشتیبان PostgreSQL پیدا نشد یا خالی است.');
-
-    await this.createBackup('pre_restore');
-    await runPgTool('pg_restore', [
-      '--clean', '--if-exists', '--no-owner', '--no-acl', '--schema=crm', '--exit-on-error', '--single-transaction',
-      target,
-    ]);
-    this.invalidateCache();
-    await this.initialize();
-    return this.read();
+  public async restoreBackup(_fileName: string): Promise<never> {
+    throw new Error('CRM restore requires an offline verified maintenance procedure; HTTP restore is disabled.');
   }
 }
