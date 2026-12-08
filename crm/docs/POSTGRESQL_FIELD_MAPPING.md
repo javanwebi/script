@@ -1149,7 +1149,7 @@ Source commit: `628ddbd2450286f9ce828de07bbce194cce3a310`. This draft maps all 6
 - roles[].createdAt -> roles.created_at
 - roles[].updatedAt -> roles.updated_at
 - users[].id -> staff_users.id
-- users[].authUserId -> staff_users.auth_user_id (new link to auth.users.id; populated only after the staff account is linked to Supabase Auth)
+- users[].authUserId -> staff_users.auth_user_id (unique UUID identity link; validated by the shared backend against Supabase Auth; deliberately no cross-schema foreign key)
 - users[].fullName -> staff_users.full_name
 - users[].username -> staff_users.username
 - users[].email -> staff_users.email
@@ -1356,7 +1356,7 @@ Source commit: `628ddbd2450286f9ce828de07bbce194cce3a310`. This draft maps all 6
 ## Next
 
 - Review the migration against the existing Supabase database and its current grants; do not provision another database.
-- Validate SQL against a disposable Supabase-compatible PostgreSQL fixture in CI, including the `auth.users` foreign key and private-schema access controls.
+- Validate SQL against a disposable Supabase-compatible PostgreSQL fixture in CI, including CRM-only foreign keys, the prohibition on references to website-owned schemas, and private-schema access controls.
 - Validate the implemented auth/staff SQL paths against the reviewed `crm` schema and a disposable Supabase-compatible PostgreSQL fixture.
 - Implement transactional PostgreSQL repositories for customers, inquiries, proformas, orders, finance, pricing, logistics and every other operational CRM collection; no browser database access and no JSON fallback in production.
 - Import and reconcile legacy CRM operational records only after backup; never copy legacy scrypt password hashes or CRM-generated bearer tokens into the new schema.
