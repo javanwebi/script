@@ -96,11 +96,16 @@ docker inspect "$MAIN" | python3 -c '
 import json,sys
 env=json.load(sys.stdin)[0]["Config"].get("Env",[])
 env_path,args_path=sys.argv[1:]
+allowed={
+ "DATABASE_URL","DATABASE_SSL","DATABASE_CA_CERT","DATABASE_ENV",
+ "DATA_BACKEND","DATABASE_SCHEMA","SUPABASE_URL",
+ "SUPABASE_PUBLISHABLE_KEY","SUPABASE_ANON_KEY",
+}
 multiline=0
 with open(env_path,"w",encoding="utf-8") as env_out, open(args_path,"wb") as args_out:
  for entry in env:
   key,sep,_=entry.partition("=")
-  if not sep or key in {"PORT","CRM_PREVIEW_MODE"}: continue
+  if not sep or key not in allowed: continue
   if "\n" in entry or "\r" in entry:
    args_out.write(b"-e\0"+entry.encode("utf-8")+b"\0")
    multiline+=1
