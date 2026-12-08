@@ -253,9 +253,13 @@ function getNestedValue(root: any, tokens: PathToken[]): any {
 function applyMappedValue(rule: MappingRule, value: any, env: NodeJS.ProcessEnv): any {
   if (value === undefined || value === null) return value;
   if (rule.annotation?.includes('hash, never raw token')) {
-    return crypto.createHash('sha256').update(String(value)).digest('hex');
+    const candidate = String(value);
+    return /^[a-f0-9]{64}$/i.test(candidate)
+      ? candidate.toLowerCase()
+      : crypto.createHash('sha256').update(candidate).digest('hex');
   }
   if (rule.annotation?.includes('external secret reference; no plaintext')) {
+    if (value === '') return null;
     const envName = SECRET_ENV_BY_SOURCE[rule.source];
     if (!envName) throw new Error('مرجع متغیر محیطی برای راز ' + rule.source + ' تعریف نشده است.');
     if (!env[envName]) {
@@ -322,7 +326,7 @@ export function resolveTableContexts(snapshot: Record<string, any>, spec: Relati
   const result: SourceContext[] = [];
   for (const container of walked) {
     const mapValue = parseMapValue(container.value, spec.name);
-    if (spec.name === 'roles_permissions') {
+    if (spec.name === 'roles_permissions' || spec.name === 'staff_users_permission_overrides') {
       let position = 0;
       for (const [mapKey, actions] of Object.entries(mapValue)) {
         if (!Array.isArray(actions)) {
@@ -406,6 +410,9 @@ export function buildRelationalRows(
 
       if (table.columns.has('id') && row.id === undefined && context.value && typeof context.value === 'object' && !Array.isArray(context.value) && context.value.id !== undefined) {
         row.id = String(context.value.id);
+      }
+      if (table.columns.has('id') && row.id === undefined && (context.value === null || typeof context.value !== 'object')) {
+        row.id = String(context.value ?? '');
       }
       if (!spec.parent && table.columns.has('id') && row.id === undefined && spec.mode === 'single') row.id = 1;
 
