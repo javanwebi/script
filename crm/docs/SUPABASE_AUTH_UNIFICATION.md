@@ -10,7 +10,7 @@
 - شناسه اصلی هر هویت، `auth.users.id` است.
 - اطلاعات مشتریان سایت در `public.user_profiles` باقی می‌ماند.
 - اطلاعات سازمانی کارکنان و مجوزهای CRM در schema خصوصی `crm` نگهداری می‌شود.
-- هر رکورد `crm.staff_users` باید به‌وسیله `auth_user_id` به یک کاربر Supabase Auth متصل باشد.
+- هر رکورد `crm.staff_users` شناسه UUID یکتای `auth_user_id` را نگه می‌دارد؛ Backend مشترک آن را با Supabase Auth تطبیق می‌دهد و عمداً هیچ Foreign Key بین schemaهای CRM و Auth تعریف نمی‌شود.
 - نقش‌ها و مجوزهای CRM با نقش‌های سایت یکی نیستند: Supabase هویت را تأیید می‌کند و CRM مجوزهای سازمانی، سقف اختیارات و Data Scope را اعمال می‌کند.
 - CRM نباید رمز عبور، هش رمز مستقل، Access Token یا Refresh Token مستقل تولید یا ذخیره کند.
 - دیتابیس CRM یک دیتابیس جدا نیست؛ schema خصوصی `crm` در همان PostgreSQL فعلی سایت است.
@@ -24,7 +24,7 @@
 | `crm/server/db.ts` | `JsonCrmRepository` برای داده‌های عملیاتی هنوز فعال است | باید در فاز بعد به Repository تراکنشی PostgreSQL تبدیل شود |
 | `crm/src/services/crmApi.ts` | **در شاخه توسعه اصلاح شده**؛ بدون Bearer و بدون نگهداری توکن در JS | کوکی HttpOnly و `credentials: same-origin` |
 | `crm/src/components/AuthGate.tsx` | **در شاخه توسعه اصلاح شده**؛ اتصال حساب مدیر موجود سایت | ورود کارکنان با username/email و Supabase Auth |
-| `crm/database/migrations/0001_crm_relational_foundation.sql` | پیش‌نویس schema | staff identity با FK به `auth.users` و بدون password hash/token hash |
+| `crm/database/migrations/0001_crm_relational_foundation.sql` | پیش‌نویس schema | staff identity با UUID یکتا و اعتبارسنجی مستقیم Backend در برابر `auth.users`، بدون FK بین schemaها و بدون password hash/token hash |
 
 ## ۳. جریان ورود کارکنان
 

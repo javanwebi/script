@@ -1,0 +1,61 @@
+name: CRM PostgreSQL Schema Verification
+
+on:
+  pull_request:
+    paths:
+      - 'crm/database/**'
+      - 'crm/tests/crm-schema-migration.test.ts'
+      - '.github/workflows/crm-postgresql-schema.yml'
+  push:
+    branches:
+      - 'feat/crm-phase1-no-cross-schema-fk-20261208'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  relational-schema:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: sanatpish_crm_schema_ci
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci_only_not_production
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d sanatpish_crm_schema_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 15
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: ci_only_not_production
+      PGDATABASE: sanatpish_crm_schema_ci
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Create only the minimum website identity fixtures
+        run: |
+          psql -X -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE SCHEMA auth;
+          CREATE TABLE auth.users (id uuid PRIMARY KEY);
+          CREATE TABLE public.user_profiles (id uuid PRIMARY KEY);
+          SQL
+
+      - name: Apply CRM schema to disposable PostgreSQL
+        run: psql -X -v ON_ERROR_STOP=1 -f crm/database/migrations/0001_crm_relational_foundation.sql
+
+      - name: Verify normalized schema and private access boundary
+        run: psql -X -v ON_ERROR_STOP=1 -f crm/database/tests/verify_foundation.sql
+
+      - name: Verify no foreign key leaves CRM schema
+        run: |
+          count="$(psql -X -At -v ON_ERROR_STOP=1 -c "SELECT count(*) FROM pg_constraint c JOIN pg_namespace n ON n.oid=c.connamespace JOIN pg_class t ON t.oid=c.confrelid JOIN pg_namespace tn ON tn.oid=t.relnamespace WHERE c.contype='f' AND n.nspname='crm' AND tn.nspname <> 'crm'")"
+          test "$count" = "0"
