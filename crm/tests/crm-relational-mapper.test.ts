@@ -145,3 +145,26 @@ test('rejects missing mapped parent rows and unsupported nested arrays instead o
     /فیلد آرایه‌ای در منبع، آرایه نیست/,
   );
 });
+
+test('expands role permission maps into one relational row per module action', () => {
+  const snapshot = { roles: [{ id: 'sales', permissions: { contacts: ['view', 'create'], proformas: ['view', 'approve'] } }] };
+  const mapping = [
+    '- roles[].permissions -> roles_permissions',
+  ].join('\n');
+  const tables = new Map<string, RelationalTableMeta>([
+    ['roles', table('roles', [['id']], ['id'])],
+    ['roles_permissions', table('roles_permissions', [
+      ['row_id', false, true, true], ['parent_id'], ['position'], ['map_key'], ['value'],
+    ], ['row_id'], [
+      { column: 'parent_id', referencedTable: 'roles', referencedColumn: 'id' },
+    ])],
+  ]);
+  const result = buildRelationalRows(snapshot, parseRelationalMapping(mapping), tables, {});
+  const permissions = result.rows.filter((row) => row.table === 'roles_permissions');
+  assert.deepEqual(permissions.map((row) => [row.row.map_key, row.row.value, row.row.position]), [
+    ['contacts', 'view', 0],
+    ['contacts', 'create', 1],
+    ['proformas', 'view', 2],
+    ['proformas', 'approve', 3],
+  ]);
+});
