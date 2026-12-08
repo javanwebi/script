@@ -9,6 +9,7 @@ interface AuthGateProps {
 
 export default function AuthGate({ onAuthenticated }: AuthGateProps) {
   const [loadingStatus, setLoadingStatus] = useState(true);
+  const previewMode = import.meta.env.VITE_CRM_PREVIEW_MODE === 'true';
   const [requiresSetup, setRequiresSetup] = useState(false);
   const [companyName, setCompanyName] = useState('صنعت‌پیش / قطعه سرام');
   const [submitting, setSubmitting] = useState(false);
@@ -132,6 +133,27 @@ export default function AuthGate({ onAuthenticated }: AuthGateProps) {
             <div className="py-10 flex flex-col items-center justify-center gap-3 text-slate-500 text-sm">
               <Loader2 className="w-6 h-6 animate-spin text-teal-600" />
               <span>در حال بررسی وضعیت سامانه...</span>
+            </div>
+          ) : previewMode ? (
+            <div className="space-y-4 text-center">
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full border border-amber-200 bg-amber-50 text-amber-700">
+                <ShieldCheck className="h-6 w-6" />
+              </div>
+              <h2 className="text-base font-bold text-slate-800">ورود مدیر مجموعه به پیش‌نمایش CRM</h2>
+              <p className="text-sm leading-7 text-slate-600">
+                برای مشاهده این نسخه، ابتدا در همین مرورگر وارد پنل مدیریت سایت شوید. سپس دوباره به این صفحه برگردید.
+                دسترسی پیش‌نمایش فقط برای حساب فعال مدیر ارشد مجاز است.
+              </p>
+              <a
+                href="/admin"
+                className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#E56B1E] px-4 py-3 text-sm font-bold text-white transition-colors hover:bg-[#cc5b15]"
+              >
+                <Lock className="h-4 w-4" />
+                ورود به پنل مدیریت سایت
+              </a>
+              <p className="text-[11px] text-slate-400">
+                این محیط نمایشی و فقط‌خواندنی است؛ ورود مستقل CRM و تغییر اطلاعات در آن غیرفعال است.
+              </p>
             </div>
           ) : requiresSetup ? (
             <form onSubmit={handleSetupAdmin} className="space-y-4">
