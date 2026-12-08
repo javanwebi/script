@@ -81,7 +81,7 @@ function getClientIp(req: Request): string {
   return req.socket?.remoteAddress || 'unknown';
 }
 
-function isAllowedBrowserOrigin(req: Request): boolean {
+export function isAllowedBrowserOrigin(req: Request): boolean {
   const origin = String(req.headers.origin || '').trim();
   if (!origin) return false;
   try {
