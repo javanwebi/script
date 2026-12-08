@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { isDeepStrictEqual } from 'node:util';
-import type { RequestHandler, Response } from 'express';
+import type { RequestHandler } from 'express';
 import {
   CrmDatabase,
   CrmRepositoryAdapter,
@@ -49,7 +49,7 @@ export function createPostgresCrmRuntime(repository: RuntimeRepository = new Pos
   const storage = new AsyncLocalStorage<SnapshotStore>();
   const cacheTtlMs = 1_000;
   let cache: VersionedSnapshot | null = null;
-  let loadPromise: Promise<VersionedSnapshot> | null = null;
+  let loadPromise: { generation: number; promise: Promise<VersionedSnapshot> } | null = null;
   let cacheGeneration = 0;
 
   const invalidate = () => {
@@ -60,8 +60,8 @@ export function createPostgresCrmRuntime(repository: RuntimeRepository = new Pos
   async function loadCachedSnapshot(): Promise<VersionedSnapshot> {
     if (cache && Date.now() - cache.loadedAt < cacheTtlMs) return cache;
     const generationAtStart = cacheGeneration;
-    if (!loadPromise) {
-      loadPromise = repository.readVersioned()
+    if (!loadPromise || loadPromise.generation !== generationAtStart) {
+      const promise = repository.readVersioned()
         .then((loaded) => {
           const entry: VersionedSnapshot = {
             snapshot: loaded.snapshot,
@@ -72,10 +72,11 @@ export function createPostgresCrmRuntime(repository: RuntimeRepository = new Pos
           return entry;
         })
         .finally(() => {
-          loadPromise = null;
+          if (loadPromise?.promise === promise) loadPromise = null;
         });
+      loadPromise = { generation: generationAtStart, promise };
     }
-    const loaded = await loadPromise;
+    const loaded = await loadPromise.promise;
     // A write may have invalidated the cache while the read was in flight.
     if (cacheGeneration !== generationAtStart) return loadCachedSnapshot();
     return loaded;
