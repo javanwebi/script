@@ -321,9 +321,28 @@ export function resolveTableContexts(snapshot: Record<string, any>, spec: Relati
   if (spec.mode !== 'map') return walked;
   const result: SourceContext[] = [];
   for (const container of walked) {
-    const mapValue = spec.name === 'sms_gateway_config_custom_headers_json_headers'
-      ? parseMapValue(container.value, spec.name)
-      : parseMapValue(container.value, spec.name);
+    const mapValue = parseMapValue(container.value, spec.name);
+    if (spec.name === 'roles_permissions') {
+      let position = 0;
+      for (const [mapKey, actions] of Object.entries(mapValue)) {
+        if (!Array.isArray(actions)) {
+          throw new Error('مجوزهای هر نقش باید آرایه‌ای از actionها باشد.');
+        }
+        for (const action of actions) {
+          const ancestors = new Map(container.ancestors);
+          result.push({
+            value: action,
+            sourceKey: contextKey(spec.prefix, action, [position], container.sourceKey, mapKey + ':' + String(action)),
+            index: position,
+            mapKey,
+            ancestors,
+            indices: [...container.indices, position],
+          });
+          position += 1;
+        }
+      }
+      continue;
+    }
     Object.entries(mapValue).forEach(([mapKey, value], index) => {
       const ancestors = new Map(container.ancestors);
       result.push({
