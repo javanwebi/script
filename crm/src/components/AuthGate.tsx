@@ -72,7 +72,7 @@ export default function AuthGate({ onAuthenticated }: AuthGateProps) {
       };
       onAuthenticated(session);
     } catch (err: any) {
-      setError(err?.message || 'خطا در ایجاد حساب مدیر مجموعه');
+      setError(err?.message || 'خطا در اتصال حساب مدیر موجود سایت');
     } finally {
       setSubmitting(false);
     }
