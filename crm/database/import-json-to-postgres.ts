@@ -26,6 +26,7 @@ type ImportPlan = {
   target: { database: string; host: string | null; environment: string };
   source: { file: string; bytes: number; sha256: string };
   mapping: { fileSha256: string; rules: number; mappedTables: number };
+  schema: { sha256: string; tables: number };
   rowCounts: Record<string, number>;
   expectedBusinessRows: Record<string, number>;
   staff: { count: number; linkedToSupabaseAuth: number };
@@ -137,6 +138,20 @@ async function validateStaffIdentities(client: any, snapshot: Snapshot) {
   const linked = ids.filter((id) => foundIds.has(id.toLowerCase())).length;
   if (linked !== ids.length) blocked.push('یک یا چند authUserId در auth.users پیدا نشد؛ ابتدا هویت کارکنان را با Supabase Auth تطبیق دهید.');
   return { count: users.length, linked, blocked };
+}
+
+function schemaFingerprint(tables: Map<string, RelationalTableMeta>) {
+  const shape = [...tables.values()].sort((a, b) => a.name.localeCompare(b.name)).map((table) => ({
+    name: table.name,
+    columns: [...table.columns.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([name, meta]) => ({
+      name, nullable: meta.nullable, hasDefault: meta.hasDefault, identity: meta.identity,
+    })),
+    primaryKey: table.primaryKey,
+    foreignKeys: table.foreignKeys.map((fk) => ({
+      column: fk.column, referencedTable: fk.referencedTable, referencedColumn: fk.referencedColumn,
+    })).sort((a, b) => a.column.localeCompare(b.column)),
+  }));
+  return sha256(JSON.stringify(shape));
 }
 
 function expectedBusinessRows(snapshot: Snapshot) {
@@ -295,6 +310,7 @@ async function createPlan(root: string, clientOverride?: any) {
     target: inspected.target,
     source: { file: path.basename(sourcePath), bytes: sourceBytes.length, sha256: sha256(sourceBytes) },
     mapping: { fileSha256: sha256(mappingBytes), rules: rules.length, mappedTables: mappedTables.length },
+    schema: { sha256: schemaFingerprint(tables), tables: tables.size },
     rowCounts: relational.counts,
     expectedBusinessRows: expectedBusinessRows(snapshot),
     staff: { count: staff.count, linkedToSupabaseAuth: staff.linked },
