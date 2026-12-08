@@ -751,9 +751,9 @@ export const crmApi = {
   deleteAttachment: (id: string) =>
     requestJson<{ ok: boolean }>(`/api/crm/attachments/${id}`, { method: 'DELETE' }),
   downloadAttachmentBlob: async (id: string, fileName: string) => {
-    const token = getAuthToken();
     const res = await fetch(`/api/crm/attachments/${id}/download`, {
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      credentials: 'same-origin',
+      cache: 'no-store',
     });
     if (!res.ok) {
       throw new Error('خطا در دانلود فایل پیوست');
