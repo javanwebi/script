@@ -6,6 +6,7 @@ on:
       - 'crm/**'
       - 'server/db/supabaseAuth.ts'
       - 'server/db/connection.ts'
+      - 'scripts/database/**'
       - 'package.json'
       - 'package-lock.json'
       - '.github/workflows/crm-supabase-auth.yml'
