@@ -252,6 +252,18 @@ async function loadAllDepartments() {
 }
 
 export async function loadStaffBootstrapData(context?: EffectiveStaffContext) {
+  if (process.env.CRM_PREVIEW_MODE === '1') {
+    const now = new Date().toISOString();
+    const users = context ? [context.user] : [];
+    return {
+      staffUsers: users.map(sanitizeStaffUserForClient),
+      roles: buildDefaultRoles(now),
+      departments: buildDefaultDepartments(now),
+      approvalRequests: [],
+      auditLogs: [],
+      activeStaffNames: users.filter((user) => user.isActive).map((user) => user.fullName),
+    };
+  }
   const canViewStaff = !context || context.isSuperAdmin || hasStaffPermission(context, 'staff', 'view');
   const canApproveAny = !context || context.isSuperAdmin ||
     hasStaffPermission(context, 'proformas', 'approve') ||
@@ -534,6 +546,68 @@ export async function requireStaffAuth(req: Request, res: Response, next: NextFu
     }
     const rate = checkApiRateLimit('crm-api:' + getClientIp(req), 600, 60_000);
     if (!rate.allowed) return res.status(429).json({ ok: false, error: 'تعداد درخواست‌ها بیش از حد مجاز است.' });
+
+    if (process.env.CRM_PREVIEW_MODE === '1') {
+      await refreshAuth(req, res);
+      const previewToken = cookieValue(req, 'sp_access');
+      if (!previewToken) return res.status(401).json({ ok: false, code: 'AUTH_REQUIRED', error: 'برای مشاهده پیش‌نمایش، ابتدا از پنل مدیریت وارد شوید.' });
+      const previewIdentity = await verifySupabaseAccessToken(previewToken);
+      if (previewIdentity.error || !previewIdentity.data.user) {
+        return res.status(401).json({ ok: false, code: 'SESSION_INVALID', error: 'نشست پنل مدیریت معتبر نیست؛ دوباره وارد پنل شوید.' });
+      }
+      const siteProfile = await database().query(
+        "SELECT id,email,phone,full_name,role::text AS role,status::text AS status FROM public.user_profiles WHERE id=$1 LIMIT 1",
+        [previewIdentity.data.user.id]
+      );
+      const profile = siteProfile.rows[0];
+      if (!profile || profile.role !== 'super_admin' || profile.status !== 'active') {
+        return res.status(403).json({ ok: false, code: 'PREVIEW_ADMIN_ONLY', error: 'پیش‌نمایش CRM فعلاً فقط برای مدیر ارشد فعال است.' });
+      }
+      const now = new Date().toISOString();
+      const commercialLimits: CommercialLimits = {
+        maxDiscountPercent: 100,
+        minPricePercentOfBase: 0,
+        maxDealAmount: 0,
+        canApproveCredit: true,
+        canApprovePayment: true,
+        canIssueFinalInvoice: true,
+        canViewFinancials: true,
+        canViewCostAndProfit: true,
+      };
+      const previewUser = {
+        id: 'preview-super-admin',
+        authUserId: String(previewIdentity.data.user.id),
+        fullName: String(profile.full_name || 'مدیر مجموعه'),
+        username: 'preview-admin',
+        email: String(profile.email || ''),
+        mobile: String(profile.phone || ''),
+        jobTitle: 'مدیر مجموعه',
+        departmentId: 'dept-management',
+        roleIds: ['role-super-admin'],
+        permissionOverrides: {},
+        dataScope: 'all' as DataScopeType,
+        commercialLimits,
+        isActive: true,
+        isPrimaryAdmin: true,
+        createdAt: now,
+        updatedAt: now,
+        revision: 1,
+      };
+      req.staffAuth = {
+        user: previewUser,
+        sessionId: requireSessionId(previewToken).sessionId,
+        roleCodes: ['super_admin'],
+        roleNames: ['مدیر ارشد'],
+        isSuperAdmin: true,
+        permissions: {},
+        dataScope: 'all',
+        commercialLimits,
+        departmentUserIds: [],
+        departmentUserNames: [],
+      };
+      return next();
+    }
+
     await ensureCrmSchemaReady();
     await refreshAuth(req, res);
     const accessToken = cookieValue(req, 'sp_access');
@@ -653,6 +727,10 @@ export function createAuthRouter(): Router {
   router.use(requireSameOriginMutation);
 
   router.get('/api/auth/status', asyncRoute(async (_req, res) => {
+    if (process.env.CRM_PREVIEW_MODE === '1') {
+      res.setHeader('Cache-Control', 'no-store');
+      return res.json({ ok: true, requiresSetup: false, envAdminConfigured: true, preview: true, companyName: 'صنعت‌پیش / قطعه سرام' });
+    }
     await ensureCrmSchemaReady();
     const required = await isFirstRunSetupRequired();
     res.setHeader('Cache-Control', 'no-store');
