@@ -155,12 +155,13 @@ export class PostgresCrmRepository {
 
   // This method must be awaited by every migrated HTTP handler. No pending
   // in-memory writes, cache fallback or background flush is allowed.
-  public async update<T>(roots: readonly (keyof CrmDatabase)[], mutator: (db: CrmDatabase) => T): Promise<T> {
+  public async update<T>(roots: readonly (keyof CrmDatabase)[], mutator: (db: CrmDatabase) => T, options: { completeWebhookEventIds?: readonly string[] } = {}): Promise<T> {
     this.assertConfigured();
     if (this.readOnly) throw new Error('CRM preview mode is read-only.');
     const scope = new Set<string>(roots);
-    if (!scope.size || scope.has('meta')) {
-      throw new Error('CRM mutation requires explicit business roots.');
+    const completeWebhookEventIds = Array.from(new Set((options.completeWebhookEventIds || []).map((id) => String(id).trim()).filter(Boolean)));
+    if ((!scope.size && !completeWebhookEventIds.length) || scope.has('meta')) {
+      throw new Error('CRM mutation requires explicit business roots or claimed webhook IDs.');
     }
     return transaction(async client => {
       await client.query('SET TRANSACTION ISOLATION LEVEL SERIALIZABLE');
@@ -182,8 +183,17 @@ export class PostgresCrmRepository {
       const changedRoots = new Set(changed);
       if (changedRoots.size) {
         await this.persistSnapshot(client as SqlExecutor, latest, next, changedRoots);
-        // This revision is used by the request cache and is updated in the
-        // same transaction as the business records it describes.
+      }
+      for (const eventId of completeWebhookEventIds) {
+        const completed = await client.query(
+          "UPDATE crm.webhook_inbox SET status='processed',processed_at=now(),last_error=NULL WHERE id=$1 AND status='processing' RETURNING id",
+          [eventId],
+        );
+        if (!completed.rowCount) throw new Error('CRM_WEBHOOK_CLAIM_LOST: the webhook event could not be completed.');
+      }
+      if (changedRoots.size || completeWebhookEventIds.length) {
+        // This revision is updated in the same transaction as business records
+        // and webhook completion state.
         await client.query(
           'UPDATE crm.schema_metadata SET updated_at=$1 WHERE id=1',
           [new Date().toISOString()],
@@ -312,6 +322,44 @@ export class PostgresCrmRepository {
         databaseKeys.set(key, primaryValue);
       }
     }
+  }
+
+  /** Atomically reserve a webhook event before any business handler runs. */
+  public async claimWebhookEventId(eventId: string): Promise<boolean> {
+    this.assertConfigured();
+    if (this.readOnly) throw new Error('CRM preview mode is read-only.');
+    const id = String(eventId || '').trim();
+    if (!id || id.length > 500) throw new Error('CRM webhook event ID is invalid.');
+    return transaction(async (client) => {
+      const claimed = await client.query(
+        "INSERT INTO crm.webhook_inbox(id,source_system,status,received_at,attempts) VALUES($1,'sanatpish','processing',now(),1) " +
+        "ON CONFLICT(id) DO UPDATE SET status='processing',received_at=now(),attempts=crm.webhook_inbox.attempts+1,last_error=NULL " +
+        "WHERE crm.webhook_inbox.status IN ('failed','received') OR (crm.webhook_inbox.status='processing' AND crm.webhook_inbox.received_at < now() - interval '5 minutes') " +
+        'RETURNING id',
+        [id],
+      );
+      if (claimed.rowCount) {
+        await client.query('UPDATE crm.schema_metadata SET updated_at=$1 WHERE id=1', [new Date().toISOString()]);
+      }
+      return Boolean(claimed.rowCount);
+    });
+  }
+
+  /** Release failed claims so a valid sender can safely retry the event. */
+  public async failWebhookEventIds(eventIds: readonly string[], reason: string): Promise<void> {
+    this.assertConfigured();
+    if (this.readOnly) throw new Error('CRM preview mode is read-only.');
+    const ids = Array.from(new Set(eventIds.map((id) => String(id).trim()).filter(Boolean)));
+    if (!ids.length) return;
+    await transaction(async (client) => {
+      const failed = await client.query(
+        "UPDATE crm.webhook_inbox SET status='failed',last_error=$2 WHERE id=ANY($1::text[]) AND status='processing'",
+        [ids, String(reason || 'Webhook processing failed').slice(0, 500)],
+      );
+      if (failed.rowCount) {
+        await client.query('UPDATE crm.schema_metadata SET updated_at=$1 WHERE id=1', [new Date().toISOString()]);
+      }
+    });
   }
 
   public async createBackup(reason = 'manual'): Promise<{ fileName: string; sizeBytes: number; createdAt: string }> {
