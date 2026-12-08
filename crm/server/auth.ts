@@ -724,9 +724,10 @@ function cleanDataScope(value: unknown): DataScopeType {
 
 export function createAuthRouter(): Router {
   const router = Router();
+  const authBase = process.env.CRM_PREVIEW_MODE === '1' ? '/api/crm-preview/auth' : '/api/auth';
   router.use(requireSameOriginMutation);
 
-  router.get('/api/auth/status', asyncRoute(async (_req, res) => {
+  router.get(`${authBase}/status', asyncRoute(async (_req, res) => {
     if (process.env.CRM_PREVIEW_MODE === '1') {
       res.setHeader('Cache-Control', 'no-store');
       return res.json({ ok: true, requiresSetup: false, envAdminConfigured: true, preview: true, companyName: 'صنعت‌پیش / قطعه سرام' });
@@ -737,7 +738,7 @@ export function createAuthRouter(): Router {
     res.json({ ok: true, requiresSetup: required, envAdminConfigured: false, companyName: 'صنعت‌پیش / قطعه سرام' });
   }));
 
-  router.post('/api/auth/setup-admin', asyncRoute(async (req, res) => {
+  router.post(`${authBase}/setup-admin', asyncRoute(async (req, res) => {
     const { fullName, username, email, password } = req.body || {};
     const cleanName = String(fullName || '').trim();
     const cleanUsername = String(username || '').trim().toLowerCase();
@@ -807,7 +808,7 @@ export function createAuthRouter(): Router {
     res.status(201).json({ ok: true, expiresAt: sessionClaims.expiresAt, user: sanitizeStaffUserForClient(context.user), effective: effectivePayload(context) });
   }));
 
-  router.post('/api/auth/login', asyncRoute(async (req, res) => {
+  router.post(`${authBase}/login', asyncRoute(async (req, res) => {
     const identifier = String(req.body?.identifier || '').trim().toLowerCase();
     const password = String(req.body?.password || '');
     const ip = getClientIp(req);
@@ -841,14 +842,14 @@ export function createAuthRouter(): Router {
     res.json({ ok: true, expiresAt: claims.expiresAt, user: sanitizeStaffUserForClient(staff), effective: effectivePayload(context) });
   }));
 
-  router.get('/api/auth/me', requireStaffAuth, asyncRoute(async (req, res) => {
+  router.get(`${authBase}/me', requireStaffAuth, asyncRoute(async (req, res) => {
     const context = req.staffAuth!;
     const claims = requireSessionId(cookieValue(req, 'sp_access'));
     res.setHeader('Cache-Control', 'no-store');
     res.json({ ok: true, expiresAt: claims.expiresAt, user: sanitizeStaffUserForClient(context.user), sessionId: context.sessionId, effective: effectivePayload(context) });
   }));
 
-  router.post('/api/auth/logout', requireStaffAuth, asyncRoute(async (req, res) => {
+  router.post(`${authBase}/logout', requireStaffAuth, asyncRoute(async (req, res) => {
     const context = req.staffAuth!;
     const accessToken = cookieValue(req, 'sp_access');
     const refreshToken = cookieValue(req, 'sp_refresh');
@@ -861,7 +862,7 @@ export function createAuthRouter(): Router {
     res.json({ ok: true });
   }));
 
-  router.post('/api/auth/change-password', requireStaffAuth, asyncRoute(async (req, res) => {
+  router.post(`${authBase}/change-password', requireStaffAuth, asyncRoute(async (req, res) => {
     const context = req.staffAuth!;
     const currentPassword = String(req.body?.currentPassword || '');
     const newPassword = String(req.body?.newPassword || '');
@@ -877,7 +878,7 @@ export function createAuthRouter(): Router {
     res.json({ ok: true, expiresAt: claims.expiresAt });
   }));
 
-  router.get('/api/auth/sessions', requireStaffAuth, asyncRoute(async (req, res) => {
+  router.get(`${authBase}/sessions', requireStaffAuth, asyncRoute(async (req, res) => {
     if (process.env.CRM_PREVIEW_MODE === '1') return res.json({ ok: true, data: [] });
     const context = req.staffAuth!;
     const canManageAll = context.isSuperAdmin || hasStaffPermission(context, 'staff', 'edit');
@@ -894,7 +895,7 @@ export function createAuthRouter(): Router {
     })) });
   }));
 
-  router.delete('/api/auth/sessions/:id', requireStaffAuth, asyncRoute(async (req, res) => {
+  router.delete(`${authBase}/sessions/:id', requireStaffAuth, asyncRoute(async (req, res) => {
     const context = req.staffAuth!;
     const target = await database().query('SELECT id,user_id,auth_session_id FROM crm.user_sessions WHERE id=$1 LIMIT 1', [req.params.id]);
     if (!target.rowCount) throw new CrmAuthError(404, 'نشست یافت نشد.');
