@@ -915,7 +915,7 @@ export interface EffectiveAuthInfo {
 }
 
 export interface AuthenticatedSession {
-  token: string;
+  token?: never;
   expiresAt: string;
   user: StaffUserProfile;
   effective: EffectiveAuthInfo;
