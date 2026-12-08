@@ -50,6 +50,7 @@ import {
   EffectiveStaffContext,
   filterRecordsByDataScope,
   hasStaffPermission,
+  loadStaffBootstrapData,
   requireStaffAuth,
   sanitizeStaffUserForClient,
 } from './server/auth.ts';
@@ -484,8 +485,24 @@ app.get('/api/health', (_req, res) => {
   });
 });
 
-app.get('/api/crm/bootstrap', (req, res) => {
-  res.json({ ok: true, data: sanitizeDbForClient(req.staffAuth) });
+app.get('/api/crm/bootstrap', async (req, res, next) => {
+  try {
+    const data = sanitizeDbForClient(req.staffAuth);
+    const staffData = await loadStaffBootstrapData(req.staffAuth);
+    data.staffUsers = staffData.staffUsers;
+    data.roles = staffData.roles;
+    data.departments = staffData.departments;
+    data.approvalRequests = staffData.approvalRequests;
+    data.auditLogs = staffData.auditLogs;
+    data.settingsLists.salesReps = Array.from(new Set([
+      ...staffData.activeStaffNames,
+      ...(data.settingsLists.salesReps || []),
+    ]));
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ ok: true, data });
+  } catch (error) {
+    next(error);
+  }
 });
 
 app.get('/api/crm/supabase-schema', (req, res) => {
@@ -498,14 +515,29 @@ app.get('/api/crm/supabase-schema', (req, res) => {
   res.send(sql);
 });
 
-app.get('/api/crm/database-backup', (req, res) => {
+app.get('/api/crm/database-backup', async (req, res, next) => {
   if (!req.staffAuth?.isSuperAdmin) {
     return res.status(403).json({ ok: false, error: 'دانلود پشتیبان کامل دیتابیس فقط برای مدیر مجموعه مجاز است.' });
   }
-  const safe = sanitizeDbForClient(req.staffAuth);
-  res.setHeader('Content-Type', 'application/json; charset=utf-8');
-  res.setHeader('Content-Disposition', 'attachment; filename="sanatpish-crm-backup.json"');
-  res.send(JSON.stringify(safe, null, 2));
+  try {
+    const safe = sanitizeDbForClient(req.staffAuth);
+    const staffData = await loadStaffBootstrapData(req.staffAuth);
+    safe.staffUsers = staffData.staffUsers;
+    safe.roles = staffData.roles;
+    safe.departments = staffData.departments;
+    safe.approvalRequests = staffData.approvalRequests;
+    safe.auditLogs = staffData.auditLogs;
+    safe.settingsLists.salesReps = Array.from(new Set([
+      ...staffData.activeStaffNames,
+      ...(safe.settingsLists.salesReps || []),
+    ]));
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="sanatpish-crm-backup.json"');
+    res.send(JSON.stringify(safe, null, 2));
+  } catch (error) {
+    next(error);
+  }
 });
 
 // ==================== CONTACTS CRUD + BULK + PORTAL PROVISIONING ====================
