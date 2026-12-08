@@ -40,15 +40,14 @@
 
 ## ۴. کوکی‌ها و تمدید نشست
 
-سایت اکنون از `sp_access` با مسیر `/` و `sp_refresh` با مسیر `/api/portal` استفاده می‌کند. کوکی Refresh با مسیر فعلی به endpointهای CRM در `/api/crm/*` ارسال نمی‌شود؛ بنابراین اشتراک نشست قبل از تغییر مسیر کوکی کامل نیست.
+در شاخه حاضر helper سایت در `server/db/supabaseAuth.ts` اصلاح شده است تا:
 
-تغییر لازم در helper فعلی سایت:
+- `sp_access` با مسیر `Path=/; HttpOnly; SameSite=Lax` صادر شود.
+- `sp_refresh` با مسیر `Path=/api` صادر شود تا هم `/api/portal` و هم APIهای CRM آن را دریافت کنند.
+- کوکی قدیمی `sp_refresh` با مسیر `/api/portal` هنگام صدور/پاک‌سازی نشست با `Max-Age=0` منقضی شود.
+- در Production، هر دو کوکی `Secure` باشند.
 
-- `sp_access`: همان `Path=/; HttpOnly; SameSite=Lax`
-- `sp_refresh`: مسیر باید به `Path=/api` تغییر کند تا هم `/api/portal` و هم APIهای CRM آن را دریافت کنند.
-- هنگام اولین صدور کوکی جدید، کوکی قدیمی `sp_refresh` با مسیر `/api/portal` نیز باید با `Max-Age=0` منقضی شود تا دو کوکی هم‌نام با مسیرهای متفاوت باقی نماند.
-- در Production، هر دو کوکی باید `Secure` باشند.
-- پاسخ‌های احراز هویت و اطلاعات خصوصی باید `Cache-Control: no-store` داشته باشند.
+این تغییر فقط در شاخه توسعه انجام شده و هنوز با ورود واقعی سایت، endpointهای CRM یا Production یکپارچه و تست نشده است. پاسخ‌های احراز هویت و اطلاعات خصوصی باید `Cache-Control: no-store` داشته باشند.
 
 درخواست‌های CRM باید `credentials: 'same-origin'` داشته باشند. توکن در `localStorage`، `sessionStorage`، state React یا Header جاوااسکریپت قرار نمی‌گیرد. در صورت انقضای Access Token، سرور با Refresh Token موجود، نشست را تمدید و کوکی جدید را صادر می‌کند؛ در صورت شکست تمدید، پاسخ 401 و خروج امن انجام می‌شود.
 
