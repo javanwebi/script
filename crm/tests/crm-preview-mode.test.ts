@@ -27,6 +27,9 @@ test('CRM preview ships clearly marked demo records and a same-origin /crm asset
   assert.match(database, /preview-customer-1/);
   assert.match(database, /preview-deal-1/);
   assert.match(database, /preview-sku-hs-100/);
+  assert.match(database, /sanatpishConfig\.clientSecret = ''/);
+  assert.match(database, /smsGatewayConfig\.apiKey = ''/);
+  assert.match(database, /apiKeyOrToken: previewMode \? ''/);
   assert.match(vite, /base: '\/crm\/'/);
   assert.match(app, /نسخه پیش‌نمایش CRM صنعت‌پیش/);
   assert.match(app, /VITE_CRM_PREVIEW_MODE/);
