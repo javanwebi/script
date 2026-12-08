@@ -10,7 +10,11 @@ BRANCH=feat/crm-supabase-auth-20261208
 EXPECTED="${1:-}"
 [[ "$EXPECTED" =~ ^[a-f0-9]{40}$ ]] || { echo "INVALID_CRM_PREVIEW_SHA" >&2; exit 1; }
 test -d "$APP/.git"
-test "$(git -C "$APP" remote get-url origin)" = "https://github.com/javanwebi/script.git"
+ORIGIN="$(git -C "$APP" remote get-url origin)"
+case "$ORIGIN" in
+  https://github.com/javanwebi/script.git|git@github.com:javanwebi/script.git|ssh://git@github.com/javanwebi/script.git) ;;
+  *) echo "UNEXPECTED_ORIGIN_URL: refusing to deploy from $ORIGIN" >&2; exit 1 ;;
+esac
 
 echo "===== FETCH EXACT CRM PREVIEW RELEASE ====="
 git -C "$APP" fetch --no-tags origin "$BRANCH"
