@@ -26,7 +26,7 @@ import {
   normalizeIranMobileForSms,
   SMS_PROVIDER_LABELS,
 } from '../smsGateway.ts';
-import { maskSecret } from '../security.ts';
+import { hashOneTimeToken, maskSecret } from '../security.ts';
 
 export function createCrmModulesRouter(): Router {
   const router = Router();
@@ -1646,7 +1646,8 @@ export function createCrmModulesRouter(): Router {
       return res.status(404).json({ ok: false, error: 'لینک پیش‌فاکتور نامعتبر است.' });
     }
     const db = crmRepo.read();
-    const pf = db.proformas.find((p) => p.shareToken === token);
+    const tokenHash = hashOneTimeToken(token);
+    const pf = db.proformas.find((p) => p.shareToken === token || p.shareTokenHash === tokenHash);
     if (!pf) {
       return res.status(404).json({ ok: false, error: 'پیش‌فاکتور یافت نشد یا لینک منقضی شده است.' });
     }
