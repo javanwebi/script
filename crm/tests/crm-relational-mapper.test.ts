@@ -198,7 +198,7 @@ test('the complete 134-table migration and field map resolve without orphaned pa
         });
         if (/\bPRIMARY KEY\b/i.test(definition)) primaryKey.push(column[1]);
       }
-      const fk = line.match(/FOREIGN KEY\s*\("([^"]+)"\)\s*REFERENCES\s+crm\\."([^"]+)"\s*\("([^"]+)"\)/i);
+      const fk = line.match(/FOREIGN KEY\s*\("([^"]+)"\)\s*REFERENCES\s+crm\."([^"]+)"\s*\("([^"]+)"\)/i);
       if (fk) foreignKeys.push({ column: fk[1], referencedTable: fk[2], referencedColumn: fk[3] });
       const pk = line.match(/PRIMARY KEY\s*\("([^"]+)"\)/i);
       if (pk && !primaryKey.includes(pk[1])) primaryKey.push(pk[1]);
