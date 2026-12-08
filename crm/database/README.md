@@ -52,6 +52,24 @@ Never put `DATABASE_URL`, the service-role key, or any secret in Vite/browser va
 8. Switch every CRM business-data read/write path to PostgreSQL. Remove the JSON repository only after row counts, foreign keys, financial totals and API compatibility tests pass.
 9. Deploy only after CI, migration rehearsal, rollback rehearsal, and owner approval.
 
+## CRM schema migration commands
+
+The CRM schema has a separate, guarded migration runner:
+
+```bash
+npm run crm:db:plan
+npm run crm:db:migrate
+```
+
+The plan command is read-only. The apply command refuses to proceed unless the target is the existing adopted Supabase database, the expected website identity tables exist, the CRM schema is not already present, and all of the following are supplied:
+
+- `CRM_SCHEMA_MIGRATION_APPROVED=yes`
+- `REVIEWED_PLAN_SHA256` exactly matching the latest reviewed plan
+- `VERIFIED_BACKUP_PATH` as an absolute path to a non-empty database backup
+- `VERIFIED_BACKUP_SHA256` matching that backup
+
+The apply runner takes a PostgreSQL advisory lock, recomputes the plan under the lock, runs the schema in one transaction, checks the resulting table count, and records the CRM schema version. It does **not** import customer or operational data and does **not** switch the CRM runtime from JSON to PostgreSQL. Do not supply the approval variables until the owner has reviewed the exact target and backup.
+
 ## Read-only migration preflight
 
 The branch now includes a read-only source/database inspection command:
