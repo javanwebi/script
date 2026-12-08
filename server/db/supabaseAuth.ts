@@ -8,7 +8,7 @@ import {sanitizeStaffPermissions} from './staffPermissions';
 const error=(status:number,message:string)=>Object.assign(new Error(message),{status});
 function client(){const url=process.env.SUPABASE_URL,key=process.env.SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_ANON_KEY;if(!url || !key)throw error(503,'اتصال Supabase Auth هنوز کامل نشده است.');return createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});}
 const cookie=(req:IncomingMessage,name:string)=>(req.headers.cookie || '').split(';').map(value=>value.trim()).find(value=>value.startsWith(name+'='))?.slice(name.length+1);
-function cookies(req:IncomingMessage,res:ServerResponse,session:Session|null){
+export function setSupabaseAuthCookies(req:IncomingMessage,res:ServerResponse,session:Session|null){
  const secure=process.env.NODE_ENV==='production'?'; Secure':'';
  const values=[
   `sp_access=${session?.access_token || ''}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${session?.expires_in || 0}${secure}`,
@@ -79,7 +79,7 @@ export async function supabaseIdentity(req:IncomingMessage,db?:{users:any[]}){
  return {admin,staff,permissions,user:user?.active===false||!user?undefined:{...user,mustChangePassword:result.data.user.app_metadata?.crm_password_change_required===true}};
 
 }
-export async function refreshAuth(req:IncomingMessage,res:ServerResponse,force=false){const token=cookie(req,'sp_access'),refresh=cookie(req,'sp_refresh');if(!refresh)return;const auth=client();if(token && !force){const result=await auth.auth.getUser(token);if(!result.error)return;}const result=await auth.auth.refreshSession({refresh_token:refresh});if(!result.error && result.data.session)cookies(req,res,result.data.session);}
+export async function refreshAuth(req:IncomingMessage,res:ServerResponse,force=false){const token=cookie(req,'sp_access'),refresh=cookie(req,'sp_refresh');if(!refresh)return;const auth=client();if(token && !force){const result=await auth.auth.getUser(token);if(!result.error)return;}const result=await auth.auth.refreshSession({refresh_token:refresh});if(!result.error && result.data.session)setSupabaseAuthCookies(req,res,result.data.session);}
 export async function supabaseAuthAction(req:IncomingMessage,res:ServerResponse,body:any,safe:(value:any)=>any):Promise<boolean>{
  if(handleDevelopmentOtp(req,res,body))return true;
  if(!['register','login','admin_login','warehouse_login','warehouse_refresh','session_refresh','otp_request','otp_verify','registration_credentials','initial_password_change','logout'].includes(body.action))return false;
@@ -106,7 +106,7 @@ export async function supabaseAuthAction(req:IncomingMessage,res:ServerResponse,
   return true;
  }
  const auth=client();
- if(body.action==='logout'){const access=cookie(req,'sp_access'),refresh=cookie(req,'sp_refresh');if(access && refresh){const sdk=client();await sdk.auth.setSession({access_token:access,refresh_token:refresh});await sdk.auth.signOut({scope:'local'});}cookies(req,res,null);send(200,{success:true});return true;}
+ if(body.action==='logout'){const access=cookie(req,'sp_access'),refresh=cookie(req,'sp_refresh');if(access && refresh){const sdk=client();await sdk.auth.setSession({access_token:access,refresh_token:refresh});await sdk.auth.signOut({scope:'local'});}setSupabaseAuthCookies(req,res,null);send(200,{success:true});return true;}
  if(body.action==='register'){
   if(process.env.SUPABASE_SMS_READY!=='true')throw error(503,'سرویس پیامک هنوز فعال نشده است؛ ثبت‌نام پس از اتصال سرویس پیامک امکان‌پذیر است.');
   const p=body.payload || {},number=phone(p.mobile);
@@ -219,7 +219,7 @@ export async function supabaseAuthAction(req:IncomingMessage,res:ServerResponse,
   }
   session=result.data.session;
  }
- if(!session)throw error(401,'نشست ورود ایجاد نشد.');cookies(req,res,session);
+ if(!session)throw error(401,'نشست ورود ایجاد نشد.');setSupabaseAuthCookies(req,res,session);
  // Consume only the draft bound to the verified browser and matching verified phone.
  const draftId=cookie(req,'sp_registration');
  if(draftId && /^[0-9a-f-]{36}$/.test(draftId) && session.user.phone_confirmed_at){
@@ -250,7 +250,7 @@ export async function supabaseAuthAction(req:IncomingMessage,res:ServerResponse,
  if(!profile || !profile.active ||
     (body.action==='admin_login' && profile.role!=='admin' && !staff) ||
     (body.action==='warehouse_login' && !warehouse)){
-  cookies(req,res,null);throw error(403,'این حساب دسترسی لازم را ندارد.');
+  setSupabaseAuthCookies(req,res,null);throw error(403,'این حساب دسترسی لازم را ندارد.');
  }
  // Report actual successful staff and warehouse logins.
  if(staff || warehouse){
