@@ -13,3 +13,6 @@ android
 
 # Product uploads belong to the persistent Railway volume, never Git/Docker builds.
 storage/
+
+# CRM is excluded from website-only image until runtime integration is tested.
+crm/

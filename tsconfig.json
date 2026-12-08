@@ -24,5 +24,5 @@
     "allowImportingTsExtensions": true,
     "noEmit": true
   },
-  "exclude": ["node_modules", "dist", "temp_repo", "scripts/database", "tests/database", "tests/production-category-bootstrap.test.ts"]
+  "exclude": ["node_modules", "dist", "temp_repo", "crm", "scripts/database", "tests/database", "tests/production-category-bootstrap.test.ts"]
 }

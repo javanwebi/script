@@ -1,0 +1,1280 @@
+import { useState, useMemo, useEffect, useCallback, lazy, Suspense } from 'react';
+import {
+  Deal,
+  Pipeline,
+  ViewMode,
+  FilterTimeframe,
+  CrmBootstrapData,
+  ContactItem,
+  PriceList,
+  PriceListItem,
+  AuthenticatedSession,
+  ActiveDossierTarget,
+  DossierEntityType,
+  PinnedRecord,
+} from './types';
+import Sidebar from './components/Sidebar';
+import TopHeader, { TopNotificationItem } from './components/TopHeader';
+import AuthGate from './components/AuthGate';
+import { crmApi, setAuthToken, setOnUnauthorizedHandler } from './services/crmApi';
+import { CheckCircle2, AlertCircle, Loader2 } from 'lucide-react';
+
+// Route-level code splitting for all heavy CRM modules
+const MyWorkspaceView = lazy(() => import('./components/MyWorkspaceView'));
+const InquiriesInboxView = lazy(() => import('./components/InquiriesInboxView'));
+const QuickSaleModal = lazy(() => import('./components/QuickSaleModal'));
+const OrdersShippingView = lazy(() => import('./components/OrdersShippingView'));
+const FinanceView = lazy(() => import('./components/FinanceView'));
+const StaffRolesView = lazy(() => import('./components/StaffRolesView'));
+const AutomationView = lazy(() => import('./components/AutomationView'));
+const IndustrialProfileView = lazy(() => import('./components/IndustrialProfileView'));
+const PipelineToolbar = lazy(() => import('./components/PipelineToolbar'));
+const PipelineBoard = lazy(() => import('./components/PipelineBoard'));
+const PipelineEditView = lazy(() => import('./components/PipelineEditView'));
+const ListView = lazy(() => import('./components/ListView'));
+const ForecastView = lazy(() => import('./components/ForecastView'));
+const DealModal = lazy(() => import('./components/DealModal'));
+const DealDetailDrawer = lazy(() => import('./components/DealDetailDrawer'));
+const ActivityModal = lazy(() => import('./components/ActivityModal'));
+const FilterDrawer = lazy(() => import('./components/FilterDrawer'));
+const QuickAddModal = lazy(() => import('./components/QuickAddModal'));
+const OtherModulesView = lazy(() => import('./components/OtherModulesView'));
+const CardsView = lazy(() => import('./components/CardsView'));
+const ActivitiesView = lazy(() => import('./components/ActivitiesView'));
+const ContactsView = lazy(() => import('./components/ContactsView'));
+const PriceListsView = lazy(() => import('./components/PriceListsView'));
+const ProformasView = lazy(() => import('./components/ProformasView'));
+const IntegrationsView = lazy(() => import('./components/IntegrationsView'));
+const SMSView = lazy(() => import('./components/SMSView'));
+const AnalyticsView = lazy(() => import('./components/AnalyticsView'));
+const SettingsView = lazy(() => import('./components/settings/SettingsView'));
+const CustomerDossierPage = lazy(() => import('./components/dossier/CustomerDossierPage'));
+const DealDossierPage = lazy(() => import('./components/dossier/DealDossierPage'));
+const OrderDossierPage = lazy(() => import('./components/dossier/OrderDossierPage'));
+const ProformaDossierPage = lazy(() => import('./components/dossier/ProformaDossierPage'));
+const PublicProformaPortalView = lazy(() => import('./components/PublicProformaPortalView'));
+const QuickCallLogModal = lazy(() => import('./components/QuickCallLogModal'));
+
+function ModuleLoader() {
+  return (
+    <div className="flex-1 flex items-center justify-center py-16 text-slate-500 text-xs gap-2" dir="rtl">
+      <Loader2 className="w-5 h-5 animate-spin text-[#009688]" />
+      <span>در حال بارگذاری ماژول...</span>
+    </div>
+  );
+}
+
+export default function App() {
+  // In-memory authenticated staff session
+  const [session, setSession] = useState<AuthenticatedSession | null>(null);
+
+  // Navigation & Sidebar
+  const [isSidebarExpanded, setIsSidebarExpanded] = useState(true);
+  const [activeNavModule, setActiveNavModule] = useState('workspace');
+  const [activeDossier, setActiveDossier] = useState<ActiveDossierTarget | null>(null);
+
+  // Centralized persistent CRM database state (hydrated from /api/crm/bootstrap)
+  const [bootstrap, setBootstrap] = useState<CrmBootstrapData | null>(null);
+  const [isBootLoading, setIsBootLoading] = useState(false);
+  const [bootError, setBootError] = useState<string | null>(null);
+
+  // Local pipeline editing & view states
+  const [selectedPipelineId, setSelectedPipelineId] = useState('pipeline-site');
+  const [isEditingPipeline, setIsEditingPipeline] = useState(false);
+  const [isCreatingPipeline, setIsCreatingPipeline] = useState(false);
+  const [editingPipelineData, setEditingPipelineData] = useState<Pipeline | null>(null);
+
+  // Toolbar & View state
+  const [viewMode, setViewMode] = useState<ViewMode>('kanban');
+  const [filterTimeframe, setFilterTimeframe] = useState<FilterTimeframe>('all');
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+
+  // Modal & Drawer states
+  const [isQuickSaleOpen, setIsQuickSaleOpen] = useState(false);
+  const [isQuickCallLogOpen, setIsQuickCallLogOpen] = useState(false);
+  const [isAddDealModalOpen, setIsAddDealModalOpen] = useState(false);
+  const [editingDeal, setEditingDeal] = useState<Deal | null>(null);
+  const [selectedDealForDetail, setSelectedDealForDetail] = useState<Deal | null>(null);
+  const [selectedDealForActivity, setSelectedDealForActivity] = useState<Deal | null>(null);
+  const [smsTargetDeal, setSmsTargetDeal] = useState<Deal | null>(null);
+  const [isFilterDrawerOpen, setIsFilterDrawerOpen] = useState(false);
+  const [quickAddType, setQuickAddType] = useState<string | null>(null);
+
+  // Filter drawer options
+  const [warningOnly, setWarningOnly] = useState(false);
+  const [selectedStageFilter, setSelectedStageFilter] = useState('all');
+  const [minAmount, setMinAmount] = useState('');
+
+  // Global Toast notification
+  const [toast, setToast] = useState<{ msg: string; type: 'success' | 'error' } | null>(null);
+  const showToast = useCallback((msg: string, type: 'success' | 'error' = 'success') => {
+    setToast({ msg, type });
+    setTimeout(() => {
+      setToast((curr) => (curr?.msg === msg ? null : curr));
+    }, 3600);
+  }, []);
+
+  // Register global 401 handler to return cleanly to AuthGate
+  useEffect(() => {
+    setOnUnauthorizedHandler(() => {
+      setSession(null);
+      setBootstrap(null);
+      setActiveDossier(null);
+    });
+    return () => setOnUnauthorizedHandler(null);
+  }, []);
+
+  const openDossier = useCallback((entityType: DossierEntityType, entityId: string) => {
+    setActiveDossier({ entityType, entityId });
+    setSelectedDealForDetail(null);
+    setIsEditingPipeline(false);
+    if (entityType === 'contact') setActiveNavModule('contacts');
+    else if (entityType === 'deal') setActiveNavModule('deals');
+    else if (entityType === 'order') setActiveNavModule('orders');
+    else if (entityType === 'proforma') setActiveNavModule('proformas');
+  }, []);
+
+  const isRecordPinned = useCallback(
+    (entityType: DossierEntityType, entityId: string) =>
+      (bootstrap?.pinnedRecords || []).some(
+        (p) => p.entityType === entityType && p.entityId === entityId
+      ),
+    [bootstrap?.pinnedRecords]
+  );
+
+  // Load & refresh entire persistent CRM database
+  const refreshBootstrap = useCallback(async () => {
+    if (!session) return;
+    try {
+      const res = await crmApi.bootstrap();
+      setBootstrap(res.data);
+      setBootError(null);
+      if (res.data.pipelines.length > 0) {
+        setSelectedPipelineId((curr) =>
+          res.data.pipelines.some((p) => p.id === curr) ? curr : res.data.pipelines[0].id
+        );
+      }
+      setSelectedDealForDetail((curr) =>
+        curr ? res.data.deals.find((d) => d.id === curr.id) || null : null
+      );
+    } catch (err: any) {
+      setBootError(err?.message || 'خطا در اتصال به سرور CRM');
+    } finally {
+      setIsBootLoading(false);
+    }
+  }, [session]);
+
+  useEffect(() => {
+    if (!session) return;
+    setIsBootLoading(true);
+    void refreshBootstrap();
+  }, [session, refreshBootstrap]);
+
+  // Silent 15s background UI refresh
+  useEffect(() => {
+    if (!session) return;
+    const timer = setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+        void refreshBootstrap();
+      }
+    }, 15_000);
+    return () => clearInterval(timer);
+  }, [session, refreshBootstrap]);
+
+  const handleLogout = async () => {
+    try {
+      await crmApi.logout();
+    } catch {
+      // ignore
+    }
+    setAuthToken(null);
+    setSession(null);
+    setBootstrap(null);
+    setActiveNavModule('workspace');
+  };
+
+  // Derived data from bootstrap
+  const pipelines: Pipeline[] = bootstrap?.pipelines || [];
+  const deals: Deal[] = bootstrap?.deals || [];
+  const contacts: ContactItem[] = bootstrap?.contacts || [];
+  const priceLists: PriceList[] = bootstrap?.priceLists || [];
+  const priceListItems: PriceListItem[] = bootstrap?.priceListItems || [];
+  const proformas = bootstrap?.proformas || [];
+  const finalInvoices = bootstrap?.finalInvoices || [];
+  const customerEvents = bootstrap?.customerEvents || [];
+  const apiAuditLogs = bootstrap?.apiAuditLogs || [];
+
+  const proformasBadgeCount = useMemo(
+    () =>
+      proformas.filter(
+        (p) =>
+          p.status === 'inquiry_new' ||
+          p.status === 'revision_requested' ||
+          p.status === 'payment_completed'
+      ).length,
+    [proformas]
+  );
+
+  const inquiriesBadgeCount = useMemo(
+    () =>
+      (bootstrap?.inquiries || []).filter(
+        (i: any) => !['converted', 'cancelled'].includes(i.status)
+      ).length,
+    [bootstrap?.inquiries]
+  );
+
+  const approvalsBadgeCount = useMemo(
+    () => (bootstrap?.approvalRequests || []).filter((a: any) => a.status === 'pending').length,
+    [bootstrap?.approvalRequests]
+  );
+
+  const currentPipeline = useMemo(() => {
+    return pipelines.find((p) => p.id === selectedPipelineId) || pipelines[0];
+  }, [pipelines, selectedPipelineId]);
+
+  const stages = currentPipeline?.stages || [];
+
+  // Real dynamic notifications derived from backend notifications + live state
+  const liveNotifications = useMemo<TopNotificationItem[]>(() => {
+    const items: TopNotificationItem[] = [];
+    (bootstrap?.notifications || [])
+      .filter((n: any) => !n.isRead)
+      .slice(0, 6)
+      .forEach((n: any) => {
+        items.push({
+          id: n.id,
+          title: n.title,
+          time: n.createdAt ? new Date(n.createdAt).toLocaleTimeString('fa-IR') : 'اکنون',
+          targetModule: n.targetModule || 'workspace',
+        });
+      });
+
+    deals
+      .filter((d) => d.hasWarning)
+      .slice(0, 2)
+      .forEach((d) => {
+        items.push({
+          id: `warn-${d.id}`,
+          title: `معامله «${d.title}» بدون فعالیت پیگیری است`,
+          time: d.createdAt || 'نیاز به پیگیری',
+          targetModule: 'deals',
+        });
+      });
+
+    return items;
+  }, [deals, bootstrap?.notifications]);
+
+  const warningDealsCount = useMemo(
+    () => (bootstrap?.activities || []).filter((a: any) => !a.isDone).length,
+    [bootstrap?.activities]
+  );
+
+  const handleRefresh = async () => {
+    setIsRefreshing(true);
+    await refreshBootstrap();
+    setTimeout(() => setIsRefreshing(false), 350);
+  };
+
+  const handleMoveDeal = async (dealId: string, targetStageId: string) => {
+    const targetStage = stages.find((s) => s.id === targetStageId);
+    setBootstrap((prev) =>
+      prev
+        ? {
+            ...prev,
+            deals: prev.deals.map((d) =>
+              d.id === dealId
+                ? { ...d, stageId: targetStageId, stageName: targetStage?.title || d.stageName }
+                : d
+            ),
+          }
+        : prev
+    );
+    if (selectedDealForDetail?.id === dealId) {
+      setSelectedDealForDetail((prev) =>
+        prev ? { ...prev, stageId: targetStageId, stageName: targetStage?.title || prev.stageName } : null
+      );
+    }
+    try {
+      await crmApi.updateDeal(dealId, {
+        stageId: targetStageId,
+        stageName: targetStage?.title,
+      });
+    } catch (err: any) {
+      showToast(err?.message || 'خطا در تغییر مرحله معامله', 'error');
+      await refreshBootstrap();
+    }
+  };
+
+  const handleQuickAddDeal = async (stageId: string, title?: string, customerName?: string) => {
+    const stageObj = stages.find((s) => s.id === stageId) || stages[0];
+    try {
+      await crmApi.saveDeal({
+        title: title || 'معامله جدید',
+        customerName: customerName || 'مشتری جدید',
+        amount: 0,
+        currency: 'TOMAN',
+        stageId: stageObj?.id || 'negotiation',
+        stageName: stageObj?.title || 'مذاکره اولیه',
+        pipelineId: currentPipeline?.id || selectedPipelineId,
+        pipelineName: currentPipeline?.name || 'کاریز سایت',
+        hasWarning: true,
+        tags: currentPipeline ? [currentPipeline.name] : [],
+      });
+      await refreshBootstrap();
+      showToast('معامله جدید در دیتابیس ثبت شد.');
+    } catch (err: any) {
+      showToast(err?.message || 'خطا در ثبت معامله', 'error');
+    }
+  };
+
+  const handleSaveDeal = async (dealData: Partial<Deal>) => {
+    try {
+      await crmApi.saveDeal(dealData);
+      await refreshBootstrap();
+      showToast(dealData.id ? 'تغییرات معامله ذخیره شد.' : 'معامله جدید با موفقیت ثبت شد.');
+    } catch (err: any) {
+      showToast(err?.message || 'خطا در ذخیره معامله', 'error');
+    } finally {
+      setEditingDeal(null);
+    }
+  };
+
+  const handleSaveActivity = async (
+    dealId: string,
+    activity: { type: 'call' | 'meeting' | 'task' | 'email'; title: string; dueDate: string }
+  ) => {
+    try {
+      await crmApi.updateDeal(dealId, {
+        hasWarning: false,
+        nextActivity: { ...activity, overdue: false },
+      });
+      await crmApi.createActivity({
+        title: activity.title,
+        type: activity.type === 'task' ? 'internal_task' : activity.type === 'email' ? 'message' : activity.type,
+        date: activity.dueDate,
+        dealId,
+      });
+      await refreshBootstrap();
+      showToast('فعالیت پیگیری ثبت شد.');
+    } catch (err: any) {
+      showToast(err?.message || 'خطا در ثبت فعالیت', 'error');
+    } finally {
+      setSelectedDealForActivity(null);
+    }
+  };
+
+  const handleDeleteDeal = async (dealId: string) => {
+    try {
+      await crmApi.deleteDeal(dealId);
+      if (selectedDealForDetail?.id === dealId) {
+        setSelectedDealForDetail(null);
+      }
+      await refreshBootstrap();
+      showToast('معامله با موفقیت حذف شد.');
+    } catch (err: any) {
+      showToast(err?.message || 'خطا در حذف معامله', 'error');
+    }
+  };
+
+  const handleAddNote = async (dealId: string, noteText: string) => {
+    const existing = deals.find((d) => d.id === dealId);
+    const updatedNotes = existing?.notes ? `${existing.notes}\n\n• ${noteText}` : noteText;
+    try {
+      await crmApi.updateDeal(dealId, { notes: updatedNotes });
+      await refreshBootstrap();
+      showToast('یادداشت به پرونده معامله اضافه شد.');
+    } catch (err: any) {
+      showToast(err?.message || 'خطا در ثبت یادداشت', 'error');
+    }
+  };
+
+  const handlePushDealToAccounting = async (dealId: string) => {
+    try {
+      const res = await crmApi.pushDealToAccounting(dealId);
+      await refreshBootstrap();
+      showToast(res.summary || `پیش‌فاکتور ${res.invoiceNo} به حسابداری ارسال شد.`);
+    } catch (err: any) {
+      showToast(err?.message || 'خطا در ارسال به نرم‌افزار حسابداری', 'error');
+    }
+  };
+
+  const handleOpenEditPipeline = () => {
+    if (!currentPipeline) return;
+    setIsCreatingPipeline(false);
+    setEditingPipelineData(currentPipeline);
+    setIsEditingPipeline(true);
+  };
+
+  const handleCreateNewPipeline = () => {
+    const newId = `pipeline-${Date.now()}`;
+    const newPipeline: Pipeline = {
+      id: newId,
+      name: '',
+      dealSuccessRate: true,
+      rottenRateAll: true,
+      stages: [
+        {
+          id: `stage-${Date.now()}-1`,
+          title: 'مذاکره اولیه',
+          description: '',
+          order: 1,
+          successRate: 100,
+          stagnantIndicator: true,
+          rottenIndicator: true,
+        },
+        {
+          id: `stage-${Date.now()}-2`,
+          title: 'پیگیری',
+          description: '',
+          order: 2,
+          successRate: 100,
+          stagnantIndicator: false,
+          rottenIndicator: false,
+        },
+        {
+          id: `stage-${Date.now()}-3`,
+          title: 'قیمت و نهایی کردن',
+          description: '',
+          order: 3,
+          successRate: 100,
+          stagnantIndicator: true,
+          rottenIndicator: true,
+        },
+      ],
+    };
+
+    setIsCreatingPipeline(true);
+    setEditingPipelineData(newPipeline);
+    setIsEditingPipeline(true);
+  };
+
+  const handleCancelPipelineEdit = () => {
+    setIsEditingPipeline(false);
+    setIsCreatingPipeline(false);
+    setEditingPipelineData(null);
+  };
+
+  const handleSavePipeline = async (updatedPipeline: Pipeline) => {
+    try {
+      await crmApi.savePipeline(updatedPipeline);
+      setSelectedPipelineId(updatedPipeline.id);
+      setIsEditingPipeline(false);
+      setIsCreatingPipeline(false);
+      setEditingPipelineData(null);
+      await refreshBootstrap();
+      showToast('تنظیمات کاریز ذخیره شد.');
+    } catch (err: any) {
+      showToast(err?.message || 'خطا در ذخیره کاریز', 'error');
+    }
+  };
+
+  const handleDeletePipeline = async (pipelineId: string) => {
+    if (pipelines.length <= 1) {
+      showToast('نمی‌توانید تنها کاریز باقی‌مانده را حذف کنید.', 'error');
+      return;
+    }
+    try {
+      await crmApi.deletePipeline(pipelineId);
+      setIsEditingPipeline(false);
+      setIsCreatingPipeline(false);
+      setEditingPipelineData(null);
+      await refreshBootstrap();
+      showToast('کاریز حذف شد.');
+    } catch (err: any) {
+      showToast(err?.message || 'خطا در حذف کاریز', 'error');
+    }
+  };
+
+  const filteredDeals = useMemo(() => {
+    return deals.filter((deal) => {
+      if (deal.pipelineId && currentPipeline && deal.pipelineId !== currentPipeline.id) {
+        return false;
+      }
+      if (searchQuery.trim()) {
+        const query = searchQuery.trim().toLowerCase();
+        const matchTitle = deal.title.toLowerCase().includes(query);
+        const matchCustomer = deal.customerName.toLowerCase().includes(query);
+        if (!matchTitle && !matchCustomer) return false;
+      }
+      if (filterTimeframe === 'today_overdue' && !deal.hasWarning && !deal.nextActivity) {
+        return false;
+      }
+      if (warningOnly && !deal.hasWarning) {
+        return false;
+      }
+      if (selectedStageFilter !== 'all' && deal.stageId !== selectedStageFilter) {
+        return false;
+      }
+      if (minAmount && deal.amount < Number(minAmount)) {
+        return false;
+      }
+      return true;
+    });
+  }, [
+    deals,
+    currentPipeline,
+    searchQuery,
+    filterTimeframe,
+    warningOnly,
+    selectedStageFilter,
+    minAmount,
+  ]);
+
+  const handleResetFilters = () => {
+    setWarningOnly(false);
+    setSelectedStageFilter('all');
+    setMinAmount('');
+    setSearchQuery('');
+  };
+
+  // Public No-Login Customer Proforma Approval Link (?proformaShare=<token>)
+  const publicProformaShareToken = useMemo(() => {
+    if (typeof window === 'undefined') return null;
+    return new URLSearchParams(window.location.search).get('proformaShare');
+  }, []);
+
+  if (publicProformaShareToken) {
+    return (
+      <Suspense fallback={<ModuleLoader />}>
+        <PublicProformaPortalView shareToken={publicProformaShareToken} />
+      </Suspense>
+    );
+  }
+
+  // Gate entire CRM behind Staff Authentication (or first-run Admin Setup)
+  if (!session) {
+    return <AuthGate onAuthenticated={(s) => setSession(s)} />;
+  }
+
+  if (isBootLoading && !bootstrap) {
+    return (
+      <div
+        className="min-h-screen bg-[#f4f6f9] flex flex-col items-center justify-center gap-3 text-slate-700 font-sans"
+        dir="rtl"
+      >
+        <Loader2 className="w-8 h-8 animate-spin text-[#009688]" />
+        <p className="text-sm font-medium">در حال بارگذاری میزکار CRM صنعت‌پیش...</p>
+      </div>
+    );
+  }
+
+  if (bootError || !bootstrap) {
+    return (
+      <div
+        className="min-h-screen bg-[#f4f6f9] flex flex-col items-center justify-center gap-4 p-6 text-center font-sans"
+        dir="rtl"
+      >
+        <AlertCircle className="w-10 h-10 text-red-500" />
+        <div className="space-y-1">
+          <h1 className="text-base font-bold text-slate-900">عدم دسترسی به سرور CRM</h1>
+          <p className="text-xs text-slate-600">{bootError || 'خطای نامشخص'}</p>
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setIsBootLoading(true);
+              void refreshBootstrap();
+            }}
+            className="px-4 py-2 bg-[#009688] text-white rounded text-xs font-bold cursor-pointer"
+          >
+            تلاش مجدد
+          </button>
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="px-4 py-2 bg-white border border-slate-300 text-slate-700 rounded text-xs font-bold cursor-pointer"
+          >
+            خروج
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-[#f4f6f9] text-[#1e293b] flex flex-col font-sans antialiased selection:bg-teal-500 selection:text-white">
+      {/* Global Toast */}
+      {toast && (
+        <div
+          className={`fixed bottom-5 left-5 z-[70] px-4 py-3 rounded-lg shadow-xl border text-xs font-medium flex items-center gap-2.5 ${
+            toast.type === 'error'
+              ? 'bg-red-900 text-white border-red-700'
+              : 'bg-[#1c2841] text-white border-slate-700'
+          }`}
+          dir="rtl"
+        >
+          {toast.type === 'error' ? (
+            <AlertCircle className="w-4 h-4 text-red-300 shrink-0" />
+          ) : (
+            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+          )}
+          <span>{toast.msg}</span>
+        </div>
+      )}
+
+      {/* Right Navigation Sidebar */}
+      <Sidebar
+        isExpanded={isSidebarExpanded}
+        onToggleExpand={() => setIsSidebarExpanded(!isSidebarExpanded)}
+        activeItem={activeNavModule}
+        onSelectItem={(item) => {
+          setActiveNavModule(item);
+          setActiveDossier(null);
+          setIsEditingPipeline(false);
+        }}
+        effectiveAuth={session.effective}
+        warningDealsCount={warningDealsCount}
+        proformasBadgeCount={proformasBadgeCount}
+        inquiriesBadgeCount={inquiriesBadgeCount}
+        approvalsBadgeCount={approvalsBadgeCount}
+      />
+
+      {/* Main Content Area */}
+      <div
+        className={`flex-1 flex flex-col transition-all duration-300 ease-in-out ${
+          isSidebarExpanded ? 'mr-64' : 'mr-16'
+        }`}
+      >
+        <TopHeader
+          onToggleSidebar={() => setIsSidebarExpanded(!isSidebarExpanded)}
+          onOpenQuickAdd={(type) => {
+            if (type === 'deal') {
+              setEditingDeal(null);
+              setIsAddDealModalOpen(true);
+            } else {
+              setQuickAddType(type || 'deal');
+            }
+          }}
+          onOpenQuickSale={() => setIsQuickSaleOpen(true)}
+          onOpenQuickCallLog={() => setIsQuickCallLogOpen(true)}
+          onSearchQuery={(q) => setSearchQuery(q)}
+          searchQuery={searchQuery}
+          notifications={liveNotifications}
+          session={session}
+          onLogout={handleLogout}
+          onMarkAllRead={async () => {
+            try {
+              await crmApi.markAllNotificationsRead();
+              await refreshBootstrap();
+            } catch {
+              // ignore
+            }
+          }}
+          onNavigate={(mod) => {
+            setActiveNavModule(mod);
+            setActiveDossier(null);
+            setIsEditingPipeline(false);
+          }}
+          pinnedRecords={bootstrap.pinnedRecords || []}
+          onOpenPinnedRecord={(type, id) => openDossier(type, id)}
+          onUnpinRecord={async (pin: PinnedRecord) => {
+            try {
+              await crmApi.togglePin({
+                entityType: pin.entityType,
+                entityId: pin.entityId,
+                title: pin.title,
+                subtitle: pin.subtitle,
+              });
+              await refreshBootstrap();
+              showToast('از پین‌شده‌ها برداشته شد.');
+            } catch (err: any) {
+              showToast(err?.message || 'خطا در بروزرسانی پین', 'error');
+            }
+          }}
+        />
+
+        <Suspense fallback={<ModuleLoader />}>
+          {(() => {
+            if (activeDossier) {
+              const handleTogglePinEntity = async (
+                entityType: DossierEntityType,
+                entityId: string,
+                title: string,
+                subtitle?: string
+              ) => {
+                try {
+                  const res = await crmApi.togglePin({ entityType, entityId, title, subtitle });
+                  await refreshBootstrap();
+                  showToast(res.pinned ? 'در نوار بالا پین شد.' : 'از پین‌شده‌ها برداشته شد.');
+                } catch (err: any) {
+                  showToast(err?.message || 'خطا در تغییر وضعیت پین', 'error');
+                }
+              };
+
+              if (activeDossier.entityType === 'contact') {
+                const contact = contacts.find((c) => c.id === activeDossier.entityId);
+                if (contact) {
+                  return (
+                    <CustomerDossierPage
+                      contact={contact}
+                      bootstrap={bootstrap}
+                      isPinned={isRecordPinned('contact', contact.id)}
+                      onTogglePin={() =>
+                        void handleTogglePinEntity(
+                          'contact',
+                          contact.id,
+                          contact.name,
+                          contact.companyName || contact.mobile
+                        )
+                      }
+                      onBack={() => setActiveDossier(null)}
+                      onRefresh={refreshBootstrap}
+                      onOpenDossier={openDossier}
+                      onOpenQuickSale={() => setIsQuickSaleOpen(true)}
+                      onOpenAddDeal={() => {
+                        setEditingDeal(null);
+                        setIsAddDealModalOpen(true);
+                      }}
+                      onShowToast={showToast}
+                    />
+                  );
+                }
+              }
+
+              if (activeDossier.entityType === 'deal') {
+                const deal = deals.find((d) => d.id === activeDossier.entityId);
+                if (deal) {
+                  const dealPipe =
+                    pipelines.find((p) => p.id === deal.pipelineId) || currentPipeline;
+                  return (
+                    <DealDossierPage
+                      deal={deal}
+                      stages={dealPipe?.stages || stages}
+                      bootstrap={bootstrap}
+                      isPinned={isRecordPinned('deal', deal.id)}
+                      onTogglePin={() =>
+                        void handleTogglePinEntity(
+                          'deal',
+                          deal.id,
+                          deal.title,
+                          deal.customerName
+                        )
+                      }
+                      onBack={() => setActiveDossier(null)}
+                      onRefresh={refreshBootstrap}
+                      onMoveDeal={handleMoveDeal}
+                      onOpenEditModal={(d) => {
+                        setEditingDeal(d);
+                        setIsAddDealModalOpen(true);
+                      }}
+                      onDeleteDeal={async (id) => {
+                        await handleDeleteDeal(id);
+                        setActiveDossier(null);
+                      }}
+                      onPushToAccounting={handlePushDealToAccounting}
+                      onOpenDossier={openDossier}
+                      onShowToast={showToast}
+                    />
+                  );
+                }
+              }
+
+              if (activeDossier.entityType === 'order') {
+                const order = (bootstrap.orders || []).find(
+                  (o: any) => o.id === activeDossier.entityId
+                );
+                if (order) {
+                  return (
+                    <OrderDossierPage
+                      order={order}
+                      bootstrap={bootstrap}
+                      isPinned={isRecordPinned('order', order.id)}
+                      onTogglePin={() =>
+                        void handleTogglePinEntity(
+                          'order',
+                          order.id,
+                          `سفارش ${order.orderNumber}`,
+                          order.customerName
+                        )
+                      }
+                      onBack={() => setActiveDossier(null)}
+                      onRefresh={refreshBootstrap}
+                      onOpenDossier={openDossier}
+                      onShowToast={showToast}
+                    />
+                  );
+                }
+              }
+
+              if (activeDossier.entityType === 'proforma') {
+                const pf = proformas.find((p) => p.id === activeDossier.entityId);
+                if (pf) {
+                  return (
+                    <ProformaDossierPage
+                      proforma={pf}
+                      bootstrap={bootstrap}
+                      isPinned={isRecordPinned('proforma', pf.id)}
+                      onTogglePin={() =>
+                        void handleTogglePinEntity(
+                          'proforma',
+                          pf.id,
+                          `پیش‌فاکتور #${pf.proformaSerial}`,
+                          pf.buyer?.companyName || pf.buyer?.name
+                        )
+                      }
+                      onBack={() => setActiveDossier(null)}
+                      onRefresh={refreshBootstrap}
+                      onOpenDossier={openDossier}
+                      onShowToast={showToast}
+                    />
+                  );
+                }
+              }
+            }
+            return null;
+          })() || (
+          activeNavModule === 'workspace' ? (
+            <main className="flex-1 overflow-auto">
+              <MyWorkspaceView
+                bootstrap={bootstrap}
+                session={session}
+                onNavigate={(mod) => setActiveNavModule(mod)}
+                onOpenQuickSale={() => setIsQuickSaleOpen(true)}
+                onRefresh={refreshBootstrap}
+              />
+            </main>
+          ) : activeNavModule === 'inquiries' ? (
+            <main className="flex-1 overflow-auto">
+              <InquiriesInboxView
+                bootstrap={bootstrap}
+                onRefresh={refreshBootstrap}
+                onNavigate={(mod) => setActiveNavModule(mod)}
+              />
+            </main>
+          ) : activeNavModule === 'orders' || activeNavModule.startsWith('orders-') ? (
+            <main className="flex-1 overflow-auto">
+              <OrdersShippingView
+                bootstrap={bootstrap}
+                session={session}
+                initialTab={
+                  activeNavModule === 'orders-supply'
+                    ? 'supply'
+                    : activeNavModule === 'orders-shipping'
+                    ? 'shipping'
+                    : activeNavModule === 'orders-returns'
+                    ? 'returns'
+                    : 'orders'
+                }
+                onRefresh={refreshBootstrap}
+                onOpenOrderDossier={(orderId) => openDossier('order', orderId)}
+              />
+            </main>
+          ) : activeNavModule === 'finance' ? (
+            <main className="flex-1 overflow-auto">
+              <FinanceView
+                bootstrap={bootstrap}
+                session={session}
+                onRefresh={refreshBootstrap}
+              />
+            </main>
+          ) : activeNavModule === 'staff' ? (
+            <main className="flex-1 overflow-auto">
+              <StaffRolesView
+                bootstrap={bootstrap}
+                session={session}
+                onRefresh={refreshBootstrap}
+              />
+            </main>
+          ) : activeNavModule === 'automation' ? (
+            <main className="flex-1 overflow-auto">
+              <AutomationView bootstrap={bootstrap} onRefresh={refreshBootstrap} />
+            </main>
+          ) : activeNavModule === 'industrial' ? (
+            <main className="flex-1 overflow-auto">
+              <IndustrialProfileView bootstrap={bootstrap} onRefresh={refreshBootstrap} />
+            </main>
+          ) : activeNavModule === 'deals' ? (
+            isEditingPipeline && (editingPipelineData || currentPipeline) ? (
+              <PipelineEditView
+                pipeline={editingPipelineData || currentPipeline}
+                isNewPipeline={isCreatingPipeline}
+                onSave={handleSavePipeline}
+                onCancel={handleCancelPipelineEdit}
+                onDeletePipeline={handleDeletePipeline}
+              />
+            ) : (
+              <>
+                <PipelineToolbar
+                  viewMode={viewMode}
+                  onViewModeChange={(mode) => setViewMode(mode)}
+                  filterTimeframe={filterTimeframe}
+                  onFilterTimeframeChange={(tf) => setFilterTimeframe(tf)}
+                  onRefresh={handleRefresh}
+                  isRefreshing={isRefreshing}
+                  onOpenAddDeal={() => {
+                    setEditingDeal(null);
+                    setIsAddDealModalOpen(true);
+                  }}
+                  onOpenFilterDrawer={() => setIsFilterDrawerOpen(true)}
+                  selectedPipelineId={selectedPipelineId}
+                  onSelectPipelineId={(id) => setSelectedPipelineId(id)}
+                  pipelines={pipelines}
+                  onOpenEditPipeline={handleOpenEditPipeline}
+                  onCreateNewPipeline={handleCreateNewPipeline}
+                  onOpenAnalytics={() => setActiveNavModule('analytics')}
+                />
+
+                <main className="flex-1 overflow-auto flex flex-col">
+                  {viewMode === 'kanban' && (
+                    <PipelineBoard
+                      stages={stages}
+                      deals={filteredDeals}
+                      onDealClick={(deal) => openDossier('deal', deal.id)}
+                      onQuickAddDeal={handleQuickAddDeal}
+                      onMoveDeal={handleMoveDeal}
+                      onOpenActivityModal={(deal) => setSelectedDealForActivity(deal)}
+                      onDeleteDeal={handleDeleteDeal}
+                    />
+                  )}
+
+                  {viewMode === 'list' && (
+                    <ListView
+                      deals={deals}
+                      stages={stages}
+                      pipelines={pipelines}
+                      onDealClick={(deal) => openDossier('deal', deal.id)}
+                      onOpenActivityModal={(deal) => setSelectedDealForActivity(deal)}
+                      onOpenAddDeal={() => {
+                        setEditingDeal(null);
+                        setIsAddDealModalOpen(true);
+                      }}
+                      onOpenEditPipeline={handleOpenEditPipeline}
+                    />
+                  )}
+
+                  {viewMode === 'forecast' && (
+                    <ForecastView
+                      deals={deals}
+                      stages={stages}
+                      pipelines={pipelines}
+                      onDealClick={(deal) => openDossier('deal', deal.id)}
+                      onOpenAddDeal={() => {
+                        setEditingDeal(null);
+                        setIsAddDealModalOpen(true);
+                      }}
+                      onRefresh={handleRefresh}
+                      selectedPipelineId={selectedPipelineId}
+                      onSelectPipelineId={(id) => setSelectedPipelineId(id)}
+                    />
+                  )}
+                </main>
+              </>
+            )
+          ) : activeNavModule === 'contacts' ? (
+            <main className="flex-1 overflow-auto flex flex-col">
+              <ContactsView
+                contacts={contacts}
+                priceLists={priceLists}
+                deals={deals}
+                proformas={proformas}
+                finalInvoices={finalInvoices}
+                customerEvents={customerEvents}
+                onRefreshBootstrap={refreshBootstrap}
+                onOpenDeal={(deal) => openDossier('deal', deal.id)}
+                onOpenContactDossier={(contactId) => openDossier('contact', contactId)}
+                onShowToast={(msg, type) => showToast(msg, type)}
+                onBackToDeals={() => {
+                  setActiveNavModule('deals');
+                  setIsEditingPipeline(false);
+                }}
+              />
+            </main>
+          ) : activeNavModule === 'price-lists' ? (
+            <main className="flex-1 overflow-auto flex flex-col">
+              <PriceListsView
+                priceLists={priceLists}
+                items={priceListItems}
+                contacts={contacts}
+                onRefreshBootstrap={refreshBootstrap}
+                onOpenIntegrations={() => setActiveNavModule('integrations')}
+                onShowToast={(msg, type) => showToast(msg, type)}
+              />
+            </main>
+          ) : activeNavModule === 'proformas' ? (
+            <main className="flex-1 overflow-auto flex flex-col">
+              <ProformasView
+                proformas={proformas}
+                finalInvoices={finalInvoices}
+                sellerProfile={bootstrap.sellerProfile}
+                sanatpishConfig={bootstrap.sanatpishConfig}
+                syncState={bootstrap.syncState}
+                contacts={contacts}
+                priceLists={priceLists}
+                priceListItems={priceListItems}
+                salesReps={bootstrap.settingsLists?.salesReps}
+                onRefreshBootstrap={refreshBootstrap}
+                onOpenProformaDossier={(proformaId) => openDossier('proforma', proformaId)}
+                onShowToast={(msg, type) => showToast(msg, type)}
+              />
+            </main>
+          ) : activeNavModule === 'integrations' ? (
+            <main className="flex-1 overflow-auto flex flex-col">
+              <IntegrationsView
+                accountingConfig={bootstrap.accountingConfig}
+                accountingLogs={bootstrap.accountingLogs}
+                websiteIntegration={bootstrap.websiteIntegration}
+                sanatpishConfig={bootstrap.sanatpishConfig}
+                syncState={bootstrap.syncState}
+                apiAuditLogs={apiAuditLogs}
+                contacts={contacts}
+                priceListItems={priceListItems}
+                deals={deals}
+                dbMeta={bootstrap.meta}
+                onRefreshBootstrap={refreshBootstrap}
+                onShowToast={(msg, type) => showToast(msg, type)}
+              />
+            </main>
+          ) : activeNavModule === 'activities' ? (
+            <main className="flex-1 overflow-auto flex flex-col">
+              <ActivitiesView
+                deals={deals}
+                initialActivities={bootstrap.activities || []}
+                onRefreshBootstrap={refreshBootstrap}
+                onOpenDeal={(deal) => openDossier('deal', deal.id)}
+                onBackToDeals={() => {
+                  setActiveNavModule('deals');
+                  setIsEditingPipeline(false);
+                }}
+              />
+            </main>
+          ) : activeNavModule === 'cards' ? (
+            <main className="flex-1 overflow-auto flex flex-col">
+              <CardsView
+                deals={deals}
+                initialCards={bootstrap.cards || []}
+                initialPipelines={bootstrap.cardPipelines || []}
+                staffUsers={bootstrap.staffUsers || []}
+                onRefreshBootstrap={refreshBootstrap}
+                onOpenDeal={(deal) => openDossier('deal', deal.id)}
+                onBackToDeals={() => {
+                  setActiveNavModule('deals');
+                  setIsEditingPipeline(false);
+                }}
+              />
+            </main>
+          ) : activeNavModule === 'sms' ? (
+            <main className="flex-1 overflow-auto flex flex-col">
+              <SMSView
+                deals={deals}
+                contacts={contacts}
+                pipelines={pipelines}
+                initialSentSMS={bootstrap?.smsMessages || []}
+                initialTargetDeal={smsTargetDeal}
+                bootstrap={bootstrap}
+                onRefreshBootstrap={refreshBootstrap}
+                onBackToDeals={() => {
+                  setActiveNavModule('deals');
+                  setIsEditingPipeline(false);
+                  setSmsTargetDeal(null);
+                }}
+                onOpenDeal={(deal) => openDossier('deal', deal.id)}
+                onCreateDeal={async (dealData) => {
+                  await handleSaveDeal({
+                    ...dealData,
+                    stageId: stages[0]?.id || 'sms-lead',
+                    stageName: stages[0]?.title || 'دریافت پیامک',
+                    pipelineId: selectedPipelineId,
+                  });
+                }}
+              />
+            </main>
+          ) : activeNavModule.startsWith('analytics') ? (
+            <main className="flex-1 overflow-auto flex flex-col">
+              <AnalyticsView
+                deals={deals}
+                pipelines={pipelines}
+                stages={stages}
+                activities={bootstrap.activities || []}
+                salesGoals={bootstrap.salesGoals || []}
+                commissionRules={bootstrap.commissionRules || []}
+                commissionRecords={bootstrap.commissionRecords || []}
+                staffUsers={bootstrap.staffUsers || []}
+                onRefreshBootstrap={refreshBootstrap}
+                initialSubTab={
+                  activeNavModule === 'analytics-reports'
+                    ? 'reports'
+                    : activeNavModule === 'analytics-goals'
+                    ? 'goals'
+                    : 'dashboard'
+                }
+                onBackToDeals={() => {
+                  setActiveNavModule('deals');
+                  setIsEditingPipeline(false);
+                }}
+                onOpenDeal={(deal) => openDossier('deal', deal.id)}
+              />
+            </main>
+          ) : activeNavModule === 'settings' || activeNavModule.startsWith('settings') ? (
+            <main className="flex-1 overflow-auto flex flex-col">
+              <SettingsView
+                initialTab={
+                  activeNavModule === 'settings-import'
+                    ? 'import'
+                    : activeNavModule === 'settings-export'
+                    ? 'export'
+                    : activeNavModule === 'settings-lostReasons'
+                    ? 'lostReasons'
+                    : activeNavModule === 'settings-leadSources'
+                    ? 'leadSources'
+                    : activeNavModule === 'settings-contacts'
+                    ? 'contacts'
+                    : activeNavModule === 'settings-automation'
+                    ? 'automation'
+                    : activeNavModule === 'settings-reservation'
+                    ? 'reservation'
+                    : activeNavModule === 'settings-system'
+                    ? 'baseSettings'
+                    : 'sms'
+                }
+                bootstrap={bootstrap}
+                contacts={contacts}
+                priceLists={priceLists}
+                priceListItems={priceListItems}
+                deals={deals}
+                importLogs={bootstrap.importLogs}
+                exportLogs={bootstrap.exportLogs}
+                settingsLists={bootstrap.settingsLists}
+                onRefreshBootstrap={refreshBootstrap}
+                onShowToast={showToast}
+                onBackToDeals={() => {
+                  setActiveNavModule('deals');
+                  setIsEditingPipeline(false);
+                }}
+              />
+            </main>
+          ) : (
+            <main className="flex-1 overflow-auto">
+              <OtherModulesView
+                moduleId={activeNavModule}
+                deals={deals}
+                pipelines={pipelines}
+                stages={stages}
+                onBackToDeals={() => {
+                  setActiveNavModule('deals');
+                  setIsEditingPipeline(false);
+                }}
+                onOpenDeal={(deal) => openDossier('deal', deal.id)}
+                onOpenAddDeal={() => {
+                  setEditingDeal(null);
+                  setIsAddDealModalOpen(true);
+                }}
+              />
+            </main>
+          ))}
+
+          {/* Modals & Drawers */}
+          {isQuickSaleOpen && (
+            <QuickSaleModal
+              isOpen={isQuickSaleOpen}
+              onClose={() => setIsQuickSaleOpen(false)}
+              bootstrap={bootstrap}
+              onSuccess={refreshBootstrap}
+            />
+          )}
+
+          {isQuickCallLogOpen && (
+            <QuickCallLogModal
+              isOpen={isQuickCallLogOpen}
+              onClose={() => setIsQuickCallLogOpen(false)}
+              contacts={contacts}
+              deals={deals}
+              currentUserName={session.user.fullName}
+              onSaved={refreshBootstrap}
+              onShowToast={showToast}
+            />
+          )}
+
+          {isAddDealModalOpen && (
+            <DealModal
+              isOpen={isAddDealModalOpen}
+              onClose={() => {
+                setIsAddDealModalOpen(false);
+                setEditingDeal(null);
+              }}
+              stages={stages}
+              pipelines={pipelines}
+              selectedPipelineId={selectedPipelineId}
+              onSaveDeal={handleSaveDeal}
+              initialDeal={editingDeal}
+              contacts={contacts}
+              priceLists={priceLists}
+              priceListItems={priceListItems}
+              salesReps={bootstrap.settingsLists?.salesReps}
+            />
+          )}
+
+          {selectedDealForDetail && (
+            <DealDetailDrawer
+              deal={selectedDealForDetail}
+              isOpen={!!selectedDealForDetail}
+              onClose={() => setSelectedDealForDetail(null)}
+              stages={stages}
+              onMoveDeal={handleMoveDeal}
+              onOpenActivityModal={(deal) => setSelectedDealForActivity(deal)}
+              onOpenEditModal={(deal) => {
+                setEditingDeal(deal);
+                setIsAddDealModalOpen(true);
+              }}
+              onDeleteDeal={handleDeleteDeal}
+              onAddNote={handleAddNote}
+              onSendSMS={(deal) => {
+                setSmsTargetDeal(deal);
+                setSelectedDealForDetail(null);
+                setActiveNavModule('sms');
+              }}
+              onPushToAccounting={handlePushDealToAccounting}
+            />
+          )}
+
+          {selectedDealForActivity && (
+            <ActivityModal
+              deal={selectedDealForActivity}
+              isOpen={!!selectedDealForActivity}
+              onClose={() => setSelectedDealForActivity(null)}
+              onSaveActivity={handleSaveActivity}
+            />
+          )}
+
+          {isFilterDrawerOpen && (
+            <FilterDrawer
+              isOpen={isFilterDrawerOpen}
+              onClose={() => setIsFilterDrawerOpen(false)}
+              stages={stages}
+              warningOnly={warningOnly}
+              onToggleWarningOnly={setWarningOnly}
+              selectedStageFilter={selectedStageFilter}
+              onSelectStageFilter={setSelectedStageFilter}
+              minAmount={minAmount}
+              onMinAmountChange={setMinAmount}
+              onResetFilters={handleResetFilters}
+            />
+          )}
+
+          {quickAddType && (
+            <QuickAddModal
+              type={quickAddType}
+              isOpen={!!quickAddType}
+              onClose={() => setQuickAddType(null)}
+              stages={stages}
+              onAddDeal={(dealData) => {
+                void handleSaveDeal({
+                  title: dealData.title,
+                  customerName: dealData.customerName,
+                  amount: dealData.amount,
+                  currency: 'TOMAN',
+                  stageId: dealData.stageId,
+                  pipelineId: currentPipeline?.id || selectedPipelineId,
+                  pipelineName: currentPipeline?.name || 'کاریز سایت',
+                  hasWarning: true,
+                  tags: currentPipeline ? [currentPipeline.name] : [],
+                });
+              }}
+            />
+          )}
+        </Suspense>
+      </div>
+    </div>
+  );
+}

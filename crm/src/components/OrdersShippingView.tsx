@@ -1,0 +1,1135 @@
+import React, { useState } from 'react';
+import {
+  ShoppingCart,
+  Package,
+  Truck,
+  RotateCcw,
+  FileCheck2,
+  Plus,
+  AlertCircle,
+  CheckCircle2,
+  X,
+  Printer,
+} from 'lucide-react';
+import { AuthenticatedSession, CrmBootstrapData } from '../types';
+import { crmApi } from '../services/crmApi';
+import { formatPersianNumber, toPersianDigits } from '../utils/persian';
+
+interface OrdersShippingViewProps {
+  bootstrap: CrmBootstrapData;
+  session: AuthenticatedSession;
+  initialTab?: 'orders' | 'supply' | 'shipping' | 'returns';
+  onRefresh: () => Promise<void>;
+  onOpenOrderDossier?: (orderId: string) => void;
+}
+
+const SUPPLY_STATUS_MAP: Record<string, string> = {
+  needs_check: 'نیازمند بررسی موجودی',
+  available: 'موجود در انبار',
+  reserved: 'رزرو شده',
+  shortage: 'کسری موجودی',
+  needs_procurement: 'نیازمند تأمین / خرید',
+  procuring: 'در حال تأمین',
+  ready_for_delivery: 'آماده تحویل',
+  out_of_stock: 'ناموجود',
+};
+
+const SHIP_STATUS_MAP: Record<string, string> = {
+  preparing: 'در حال آماده‌سازی',
+  ready: 'آماده ارسال',
+  in_transit: 'در مسیر ارسال',
+  delivered: 'تحویل شده',
+  delayed: 'دارای تأخیر',
+  cancelled: 'لغوشده',
+};
+
+export default function OrdersShippingView({
+  bootstrap,
+  session,
+  initialTab = 'orders',
+  onRefresh,
+  onOpenOrderDossier,
+}: OrdersShippingViewProps) {
+  const [tab, setTab] = useState<'orders' | 'supply' | 'shipping' | 'returns'>(initialTab);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [exitSlipTarget, setExitSlipTarget] = useState<{ order: any; shipment?: any } | null>(null);
+
+  // Supply modal
+  const [showSupplyModal, setShowSupplyModal] = useState(false);
+  const [supOrderId, setSupOrderId] = useState('');
+  const [supSku, setSupSku] = useState('');
+  const [supTitle, setSupTitle] = useState('');
+  const [supQty, setSupQty] = useState(1);
+
+  // Shipment modal
+  const [showShipModal, setShowShipModal] = useState(false);
+  const [shipOrderId, setShipOrderId] = useState('');
+  const [shipMethod, setShipMethod] = useState<'in_person_pickup' | 'courier' | 'freight' | 'post' | 'company_van'>('freight');
+  const [shipCarrier, setShipCarrier] = useState('');
+  const [shipTracking, setShipTracking] = useState('');
+  const [shipRequestedDate, setShipRequestedDate] = useState('');
+  const [shipAgreedDate, setShipAgreedDate] = useState('');
+  const [shipRecipient, setShipRecipient] = useState('');
+  const [shipPhone, setShipPhone] = useState('');
+  const [shipAddress, setShipAddress] = useState('');
+  const [shipIsPartial, setShipIsPartial] = useState(false);
+
+  // Return modal
+  const [showReturnModal, setShowReturnModal] = useState(false);
+  const [retOrderId, setRetOrderId] = useState('');
+  const [retType, setRetType] = useState<'partial_return' | 'full_return' | 'order_cancel' | 'exchange'>('partial_return');
+  const [retReasonCat, setRetReasonCat] = useState<'defect' | 'mismatch' | 'customer_change' | 'shipping_damage' | 'delay' | 'other'>('mismatch');
+  const [retReason, setRetReason] = useState('');
+  const [retRefund, setRetRefund] = useState(0);
+
+  const orders = bootstrap.orders || [];
+  const supplyRequests = bootstrap.supplyRequests || [];
+  const shipments = bootstrap.shipments || [];
+  const returnsList = bootstrap.returns || [];
+  const approvedProformasWithoutOrder = (bootstrap.proformas || []).filter(
+    (p) =>
+      ['customer_approved', 'payment_completed'].includes(p.status) &&
+      !orders.some((o: any) => o.proformaId === p.id)
+  );
+
+  const canIssueInvoice =
+    session.effective.isSuperAdmin || session.effective.commercialLimits.canIssueFinalInvoice;
+
+  const handleCreateOrderFromProforma = async (proformaId: string) => {
+    setBusyId(proformaId);
+    setNotice(null);
+    try {
+      const res = await crmApi.createOrderFromProforma(proformaId);
+      setNotice({ type: 'ok', text: `سفارش ${res.data.orderNumber} از پیش‌فاکتور ایجاد شد.` });
+      await onRefresh();
+    } catch (err: any) {
+      setNotice({ type: 'err', text: err?.message || 'خطا در ایجاد سفارش' });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleIssueInvoice = async (orderId: string, includeStamp: boolean) => {
+    setBusyId(orderId);
+    setNotice(null);
+    try {
+      const res = await crmApi.issueOrderFinalInvoice(orderId, includeStamp);
+      setNotice({
+        type: 'ok',
+        text: `فاکتور نهایی #${toPersianDigits(res.data?.invoiceSerial || '')} با موفقیت صادر شد.`,
+      });
+      await onRefresh();
+    } catch (err: any) {
+      setNotice({ type: 'err', text: err?.message || 'خطا در صدور فاکتور نهایی' });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleCreateSupply = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      await crmApi.createSupplyRequest({
+        orderId: supOrderId || undefined,
+        sku: supSku || 'SKU',
+        title: supTitle,
+        requestedQty: Number(supQty) || 1,
+      });
+      setShowSupplyModal(false);
+      setSupSku('');
+      setSupTitle('');
+      setSupQty(1);
+      setNotice({ type: 'ok', text: 'درخواست بررسی موجودی / تأمین ثبت شد.' });
+      await onRefresh();
+    } catch (err: any) {
+      setNotice({ type: 'err', text: err?.message || 'خطا در ثبت درخواست تأمین' });
+    }
+  };
+
+  const handleUpdateSupplyStatus = async (id: string, status: string) => {
+    setBusyId(id);
+    try {
+      await crmApi.updateSupplyRequest(id, { status });
+      await onRefresh();
+    } catch (err: any) {
+      setNotice({ type: 'err', text: err?.message || 'خطا در بروزرسانی وضعیت تأمین' });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleCreateShipment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!shipOrderId) {
+      setNotice({ type: 'err', text: 'انتخاب سفارش الزامی است.' });
+      return;
+    }
+    try {
+      await crmApi.createShipment({
+        orderId: shipOrderId,
+        method: shipMethod,
+        carrierName: shipCarrier || undefined,
+        trackingCode: shipTracking || undefined,
+        requestedDeliveryDate: shipRequestedDate || undefined,
+        agreedDeliveryDate: shipAgreedDate || undefined,
+        recipientName: shipRecipient || undefined,
+        recipientPhone: shipPhone || undefined,
+        deliveryAddress: shipAddress || undefined,
+        isPartial: shipIsPartial,
+      });
+      setShowShipModal(false);
+      setShipTracking('');
+      setNotice({ type: 'ok', text: 'مرسوله ارسال با موفقیت ثبت شد.' });
+      await onRefresh();
+    } catch (err: any) {
+      setNotice({ type: 'err', text: err?.message || 'خطا در ثبت مرسوله' });
+    }
+  };
+
+  const handleUpdateShipment = async (id: string, status: string) => {
+    setBusyId(id);
+    try {
+      await crmApi.updateShipment(id, {
+        status,
+        actualDeliveredDate:
+          status === 'delivered' ? new Date().toISOString().slice(0, 10) : undefined,
+      });
+      await onRefresh();
+    } catch (err: any) {
+      setNotice({ type: 'err', text: err?.message || 'خطا در بروزرسانی وضعیت ارسال' });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleCreateReturn = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const ord = orders.find((o: any) => o.id === retOrderId);
+    if (!ord) {
+      setNotice({ type: 'err', text: 'سفارش مرتبط را انتخاب کنید.' });
+      return;
+    }
+    try {
+      await crmApi.createReturn({
+        type: retType,
+        orderId: ord.id,
+        orderNumber: ord.orderNumber,
+        contactId: ord.contactId,
+        customerName: ord.customerName,
+        reasonCategory: retReasonCat,
+        reasonDetails: retReason,
+        refundAmount: Number(retRefund) || 0,
+        items: (ord.items || []).slice(0, 1).map((i: any) => ({
+          sku: i.sku,
+          title: i.title,
+          quantity: 1,
+          unitPrice: i.unitPrice,
+        })),
+      });
+      setShowReturnModal(false);
+      setRetReason('');
+      setNotice({ type: 'ok', text: 'درخواست لغو / مرجوعی بدون حذف سند فروش ثبت شد.' });
+      await onRefresh();
+    } catch (err: any) {
+      setNotice({ type: 'err', text: err?.message || 'خطا در ثبت مرجوعی' });
+    }
+  };
+
+  const handleUpdateReturn = async (id: string, status: string) => {
+    setBusyId(id);
+    try {
+      await crmApi.updateReturn(id, { status });
+      setNotice({ type: 'ok', text: 'وضعیت مرجوعی بروزرسانی شد.' });
+      await onRefresh();
+    } catch (err: any) {
+      setNotice({ type: 'err', text: err?.message || 'خطا در بروزرسانی مرجوعی' });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  return (
+    <div className="p-4 sm:p-6 space-y-4 max-w-[1600px] mx-auto" dir="rtl">
+      {/* Header + Tabs */}
+      <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div>
+          <h1 className="text-base sm:text-lg font-bold text-slate-900">
+            مدیریت سفارش‌ها، انبار و تأمین، ارسال و مرجوعی
+          </h1>
+          <p className="text-xs text-slate-500 mt-0.5">
+            چرخه کامل پس از تایید پیش‌فاکتور تا تأمین کالا، ارسال جزئی/کامل، صدور فاکتور نهایی و خدمات پس از فروش
+          </p>
+        </div>
+
+        <div className="flex items-center gap-1.5 flex-wrap">
+          {[
+            { id: 'orders', label: 'سفارش‌ها', icon: ShoppingCart, count: orders.length },
+            { id: 'supply', label: 'انبار و تأمین', icon: Package, count: supplyRequests.length },
+            { id: 'shipping', label: 'ارسال و تحویل', icon: Truck, count: shipments.length },
+            { id: 'returns', label: 'لغو و مرجوعی', icon: RotateCcw, count: returnsList.length },
+          ].map((t) => {
+            const Icon = t.icon;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setTab(t.id as any)}
+                className={`px-3 py-2 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors ${
+                  tab === t.id
+                    ? 'bg-[#1c2841] text-white'
+                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5" />
+                <span>{t.label}</span>
+                <span className="text-[11px] opacity-80">({toPersianDigits(t.count)})</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {notice && (
+        <div
+          className={`rounded-lg px-4 py-2.5 text-xs flex items-center justify-between border ${
+            notice.type === 'ok'
+              ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+              : 'bg-rose-50 border-rose-200 text-rose-800'
+          }`}
+        >
+          <span className="flex items-center gap-2">
+            {notice.type === 'ok' ? <CheckCircle2 className="w-4 h-4" /> : <AlertCircle className="w-4 h-4" />}
+            {notice.text}
+          </span>
+          <button type="button" onClick={() => setNotice(null)} className="font-bold cursor-pointer">
+            بستن
+          </button>
+        </div>
+      )}
+
+      {/* TAB 1: ORDERS */}
+      {tab === 'orders' && (
+        <div className="space-y-4">
+          {approvedProformasWithoutOrder.length > 0 && (
+            <div className="bg-teal-50 border border-teal-200 rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="text-teal-900 font-semibold">
+                {toPersianDigits(approvedProformasWithoutOrder.length)} پیش‌فاکتور تاییدشده آماده تبدیل به سفارش هستند:
+              </span>
+              <div className="flex flex-wrap gap-2">
+                {approvedProformasWithoutOrder.slice(0, 4).map((pf) => (
+                  <button
+                    key={pf.id}
+                    type="button"
+                    disabled={busyId === pf.id}
+                    onClick={() => handleCreateOrderFromProforma(pf.id)}
+                    className="px-2.5 py-1.5 bg-[#009688] hover:bg-[#007f73] text-white rounded-lg font-bold cursor-pointer"
+                  >
+                    ایجاد سفارش از پیش‌فاکتور #{toPersianDigits(pf.proformaSerial)}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="bg-white border border-slate-200 rounded-xl overflow-x-auto">
+            <table className="w-full text-right text-xs">
+              <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
+                <tr>
+                  <th className="py-3 px-3">شماره سفارش</th>
+                  <th className="py-3 px-3">مشتری و کانال</th>
+                  <th className="py-3 px-3">مبلغ نهایی</th>
+                  <th className="py-3 px-3">وضعیت مالی</th>
+                  <th className="py-3 px-3">تأمین و ارسال</th>
+                  <th className="py-3 px-3">فاکتور نهایی</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {orders.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="py-10 text-center text-slate-400">
+                      هنوز سفارشی ثبت نشده است.
+                    </td>
+                  </tr>
+                ) : (
+                  orders.map((ord: any) => (
+                    <tr key={ord.id} className="hover:bg-slate-50/70">
+                      <td className="py-3 px-3 font-mono font-bold text-slate-800">
+                        {onOpenOrderDossier ? (
+                          <button
+                            type="button"
+                            onClick={() => onOpenOrderDossier(ord.id)}
+                            className="text-[#1c2841] hover:text-[#009688] underline decoration-slate-300 underline-offset-2 cursor-pointer"
+                          >
+                            {ord.orderNumber}
+                          </button>
+                        ) : (
+                          ord.orderNumber
+                        )}
+                        {ord.priceLocked && (
+                          <span className="block text-[10px] font-sans text-slate-400">قیمت قفل‌شده</span>
+                        )}
+                      </td>
+                      <td className="py-3 px-3">
+                        <div className="font-bold text-slate-900">{ord.customerName}</div>
+                        <div className="text-[11px] text-slate-500">
+                          {ord.companyName || ord.channel} — {toPersianDigits((ord.items || []).length)} قلم
+                        </div>
+                      </td>
+                      <td className="py-3 px-3 tabular-nums font-bold text-slate-900">
+                        {formatPersianNumber(ord.payableAmount)}{' '}
+                        <span className="text-[11px] font-normal text-slate-500">
+                          {ord.currency === 'IRR' ? 'ریال' : 'تومان'}
+                        </span>
+                      </td>
+                      <td className="py-3 px-3">
+                        <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 text-[11px]">
+                          {ord.financialStatus}
+                        </span>
+                      </td>
+                      <td className="py-3 px-3 text-[11px] text-slate-600 space-y-0.5">
+                        <div>تأمین: {ord.supplyStatus}</div>
+                        <div>ارسال: {ord.shippingStatus}</div>
+                      </td>
+                      <td className="py-3 px-3">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          {onOpenOrderDossier && (
+                            <button
+                              type="button"
+                              onClick={() => onOpenOrderDossier(ord.id)}
+                              className="px-2.5 py-1.5 bg-teal-50 hover:bg-[#009688] text-teal-800 hover:text-white border border-teal-200 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer"
+                            >
+                              پرونده کامل
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const relatedShip = shipments.find((s: any) => s.orderId === ord.id);
+                              setExitSlipTarget({ order: ord, shipment: relatedShip });
+                            }}
+                            className="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 rounded-lg text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
+                          >
+                            <Printer className="w-3.5 h-3.5" />
+                            <span>برگ خروج انبار</span>
+                          </button>
+                          {ord.finalInvoiceId ? (
+                            <span className="text-emerald-700 font-bold flex items-center gap-1 text-[11px]">
+                              <FileCheck2 className="w-3.5 h-3.5" />
+                              فاکتور صادر شده
+                            </span>
+                          ) : canIssueInvoice ? (
+                            <button
+                              type="button"
+                              disabled={busyId === ord.id}
+                              onClick={() => handleIssueInvoice(ord.id, true)}
+                              className="px-2.5 py-1.5 bg-[#1c2841] hover:bg-[#27385a] text-white rounded-lg text-[11px] font-semibold cursor-pointer"
+                            >
+                              صدور فاکتور نهایی
+                            </button>
+                          ) : (
+                            <span className="text-slate-400 text-[11px]">نیازمند مجوز مالی</span>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 2: SUPPLY / WAREHOUSE */}
+      {tab === 'supply' && (
+        <div className="space-y-3">
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={() => setShowSupplyModal(true)}
+              className="px-3.5 py-2 bg-[#009688] hover:bg-[#007f73] text-white text-xs font-bold rounded-lg flex items-center gap-1.5 cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              <span>ثبت درخواست بررسی موجودی / تأمین</span>
+            </button>
+          </div>
+          <div className="bg-white border border-slate-200 rounded-xl overflow-x-auto">
+            <table className="w-full text-right text-xs">
+              <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
+                <tr>
+                  <th className="py-3 px-3">کد</th>
+                  <th className="py-3 px-3">کالا و کد فنی</th>
+                  <th className="py-3 px-3">تعداد درخواستی</th>
+                  <th className="py-3 px-3">منبع موجودی</th>
+                  <th className="py-3 px-3">وضعیت تأمین</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {supplyRequests.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="py-10 text-center text-slate-400">
+                      درخواست تأمینی ثبت نشده است.
+                    </td>
+                  </tr>
+                ) : (
+                  supplyRequests.map((s: any) => (
+                    <tr key={s.id}>
+                      <td className="py-3 px-3 font-mono font-bold text-slate-700">{s.code}</td>
+                      <td className="py-3 px-3">
+                        <div className="font-bold text-slate-900">{s.title}</div>
+                        <div className="text-[11px] font-mono text-slate-500">{s.sku}</div>
+                      </td>
+                      <td className="py-3 px-3 tabular-nums font-semibold">
+                        {toPersianDigits(s.requestedQty)}
+                      </td>
+                      <td className="py-3 px-3 text-[11px] text-slate-500">{s.stockSource}</td>
+                      <td className="py-3 px-3">
+                        <select
+                          value={s.status}
+                          disabled={busyId === s.id}
+                          onChange={(e) => handleUpdateSupplyStatus(s.id, e.target.value)}
+                          className="px-2 py-1 border border-slate-200 rounded text-xs bg-white"
+                        >
+                          {Object.entries(SUPPLY_STATUS_MAP).map(([k, v]) => (
+                            <option key={k} value={k}>
+                              {v}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 3: SHIPPING */}
+      {tab === 'shipping' && (
+        <div className="space-y-3">
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={() => setShowShipModal(true)}
+              className="px-3.5 py-2 bg-[#009688] hover:bg-[#007f73] text-white text-xs font-bold rounded-lg flex items-center gap-1.5 cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              <span>ثبت مرسوله / ارسال سفارش</span>
+            </button>
+          </div>
+          <div className="bg-white border border-slate-200 rounded-xl overflow-x-auto">
+            <table className="w-full text-right text-xs">
+              <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
+                <tr>
+                  <th className="py-3 px-3">کد مرسوله و سفارش</th>
+                  <th className="py-3 px-3">مشتری و گیرنده</th>
+                  <th className="py-3 px-3">باربری / کد رهگیری</th>
+                  <th className="py-3 px-3">تاریخ‌های تحویل</th>
+                  <th className="py-3 px-3">وضعیت و چاپ حواله</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {shipments.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="py-10 text-center text-slate-400">
+                      مرسوله‌ای ثبت نشده است.
+                    </td>
+                  </tr>
+                ) : (
+                  shipments.map((sh: any) => (
+                    <tr key={sh.id}>
+                      <td className="py-3 px-3">
+                        <div className="font-mono font-bold text-slate-800">{sh.code}</div>
+                        <div className="text-[11px] text-slate-500">
+                          سفارش: {sh.orderNumber} {sh.isPartial ? '(ارسال جزئی)' : '(کامل)'}
+                        </div>
+                      </td>
+                      <td className="py-3 px-3">
+                        <div className="font-bold text-slate-900">{sh.customerName}</div>
+                        <div className="text-[11px] text-slate-500">
+                          تحویل‌گیرنده: {sh.recipientName || '—'}
+                        </div>
+                      </td>
+                      <td className="py-3 px-3">
+                        <div>{sh.carrierName || sh.method}</div>
+                        {sh.trackingCode && (
+                          <div className="font-mono text-[11px] text-teal-700">{sh.trackingCode}</div>
+                        )}
+                      </td>
+                      <td className="py-3 px-3 text-[11px] text-slate-600 space-y-0.5">
+                        <div>درخواستی: {sh.requestedDeliveryDate || '—'}</div>
+                        <div>توافقی: {sh.agreedDeliveryDate || '—'}</div>
+                        <div>واقعی: {sh.actualDeliveredDate || '—'}</div>
+                      </td>
+                      <td className="py-3 px-3">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <select
+                            value={sh.status}
+                            disabled={busyId === sh.id}
+                            onChange={(e) => handleUpdateShipment(sh.id, e.target.value)}
+                            className="px-2 py-1 border border-slate-200 rounded text-xs bg-white"
+                          >
+                            {Object.entries(SHIP_STATUS_MAP).map(([k, v]) => (
+                              <option key={k} value={k}>
+                                {v}
+                              </option>
+                            ))}
+                          </select>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const ord = orders.find((o: any) => o.id === sh.orderId) || {
+                                orderNumber: sh.orderNumber,
+                                customerName: sh.customerName,
+                                items: [],
+                              };
+                              setExitSlipTarget({ order: ord, shipment: sh });
+                            }}
+                            className="px-2.5 py-1 bg-[#1c2841] hover:bg-[#27385a] text-white rounded text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                          >
+                            <Printer className="w-3.5 h-3.5" />
+                            <span>چاپ برگ خروج / بارنامه</span>
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 4: RETURNS */}
+      {tab === 'returns' && (
+        <div className="space-y-3">
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={() => setShowReturnModal(true)}
+              className="px-3.5 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-lg flex items-center gap-1.5 cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              <span>ثبت درخواست لغو / مرجوعی</span>
+            </button>
+          </div>
+          <div className="bg-white border border-slate-200 rounded-xl overflow-x-auto">
+            <table className="w-full text-right text-xs">
+              <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
+                <tr>
+                  <th className="py-3 px-3">کد و نوع</th>
+                  <th className="py-3 px-3">مشتری و سفارش</th>
+                  <th className="py-3 px-3">علت</th>
+                  <th className="py-3 px-3">مبلغ بازگشت</th>
+                  <th className="py-3 px-3">وضعیت رسیدگی</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {returnsList.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="py-10 text-center text-slate-400">
+                      مورد لغو یا مرجوعی ثبت نشده است.
+                    </td>
+                  </tr>
+                ) : (
+                  returnsList.map((rt: any) => (
+                    <tr key={rt.id}>
+                      <td className="py-3 px-3">
+                        <div className="font-mono font-bold text-slate-800">{rt.code}</div>
+                        <div className="text-[11px] text-slate-500">{rt.type}</div>
+                      </td>
+                      <td className="py-3 px-3">
+                        <div className="font-bold text-slate-900">{rt.customerName}</div>
+                        <div className="text-[11px] text-slate-500">{rt.orderNumber || '—'}</div>
+                      </td>
+                      <td className="py-3 px-3">
+                        <div className="font-medium text-slate-800">{rt.reasonCategory}</div>
+                        <div className="text-[11px] text-slate-500">{rt.reasonDetails}</div>
+                      </td>
+                      <td className="py-3 px-3 tabular-nums font-semibold">
+                        {formatPersianNumber(rt.refundAmount || 0)}
+                      </td>
+                      <td className="py-3 px-3">
+                        <select
+                          value={rt.status}
+                          disabled={busyId === rt.id}
+                          onChange={(e) => handleUpdateReturn(rt.id, e.target.value)}
+                          className="px-2 py-1 border border-slate-200 rounded text-xs bg-white"
+                        >
+                          <option value="open">ثبت شده</option>
+                          <option value="inspecting">در حال بررسی فنی</option>
+                          <option value="approved">تایید شده (اصلاح پورسانت/سند)</option>
+                          <option value="rejected">رد شده</option>
+                          <option value="completed">تکمیل شده</option>
+                        </select>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* Printable Official Warehouse Exit Slip & Waybill Modal (A4) */}
+      {exitSlipTarget && (
+        <div className="fixed inset-0 bg-slate-900/60 z-50 flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-white rounded-xl border border-slate-200 w-full max-w-4xl overflow-hidden shadow-2xl my-6">
+            <div className="px-5 py-3 bg-[#1c2841] text-white flex items-center justify-between print:hidden">
+              <span className="text-sm font-bold">
+                چاپ رسمی برگ خروج کالا از انبار و رسید تحویل باربری — سفارش {exitSlipTarget.order?.orderNumber}
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="px-3.5 py-1.5 bg-[#009688] hover:bg-[#007f73] text-white text-xs font-bold rounded-lg flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                  <span>چاپ A4 / ذخیره PDF</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setExitSlipTarget(null)}
+                  className="p-1.5 text-slate-300 hover:text-white cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="p-6 sm:p-8 space-y-5 text-xs text-slate-900 max-h-[82vh] overflow-y-auto print:max-h-none print:overflow-visible">
+              {/* Header */}
+              <div className="border-2 border-slate-800 rounded-lg p-4 flex flex-col sm:flex-row items-center justify-between gap-4">
+                <div className="flex items-center gap-3">
+                  {bootstrap.sellerProfile?.logoImageDataUrl && (
+                    <img
+                      src={bootstrap.sellerProfile.logoImageDataUrl}
+                      alt="لوگوی شرکت"
+                      className="h-14 w-auto object-contain"
+                    />
+                  )}
+                  <div>
+                    <div className="text-base font-extrabold text-slate-900">
+                      {bootstrap.sellerProfile?.name || 'صنعت پیشه / قطعه سرام'}
+                    </div>
+                    <div className="text-[11px] text-slate-600 mt-0.5">
+                      {bootstrap.sellerProfile?.address || ''}{' '}
+                      {bootstrap.sellerProfile?.phone
+                        ? `| تلفن: ${toPersianDigits(bootstrap.sellerProfile.phone)}`
+                        : ''}
+                    </div>
+                  </div>
+                </div>
+                <div className="text-center">
+                  <div className="text-sm font-extrabold bg-slate-900 text-white px-4 py-1.5 rounded">
+                    برگ رسمی خروج کالا از انبار و رسید تحویل باربری
+                  </div>
+                  <div className="text-[11px] text-slate-700 mt-1 font-mono">
+                    شماره سفارش: <strong>{exitSlipTarget.order?.orderNumber || '—'}</strong> | شماره حواله:{' '}
+                    <strong>{exitSlipTarget.shipment?.code || `WH-${exitSlipTarget.order?.orderNumber || ''}`}</strong>
+                  </div>
+                </div>
+              </div>
+
+              {/* Recipient & Carrier Details */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-slate-50 border border-slate-400 rounded-lg p-3.5">
+                <div>
+                  <span className="text-slate-500">خریدار / شرکت: </span>
+                  <strong className="text-slate-900">
+                    {exitSlipTarget.order?.customerName}{' '}
+                    {exitSlipTarget.order?.companyName ? `(${exitSlipTarget.order.companyName})` : ''}
+                  </strong>
+                </div>
+                <div>
+                  <span className="text-slate-500">نام تحویل‌گیرنده: </span>
+                  <strong className="text-slate-900">
+                    {exitSlipTarget.shipment?.recipientName || exitSlipTarget.order?.customerName || '—'}
+                  </strong>
+                </div>
+                <div>
+                  <span className="text-slate-500">تلفن هماهنگی: </span>
+                  <strong className="font-mono">
+                    {toPersianDigits(
+                      exitSlipTarget.shipment?.recipientPhone || exitSlipTarget.order?.phone || '—'
+                    )}
+                  </strong>
+                </div>
+                <div>
+                  <span className="text-slate-500">روش ارسال و باربری: </span>
+                  <strong className="text-slate-900">
+                    {exitSlipTarget.shipment?.carrierName || exitSlipTarget.shipment?.method || 'تحویل انبار / باربری'}
+                  </strong>
+                </div>
+                <div>
+                  <span className="text-slate-500">شماره بارنامه / رهگیری: </span>
+                  <strong className="font-mono text-teal-800">
+                    {exitSlipTarget.shipment?.trackingCode || '—'}
+                  </strong>
+                </div>
+                <div>
+                  <span className="text-slate-500">تاریخ صدور برگ خروج: </span>
+                  <strong className="font-mono">
+                    {new Intl.DateTimeFormat('fa-IR-u-ca-persian', {
+                      year: 'numeric',
+                      month: '2-digit',
+                      day: '2-digit',
+                    }).format(new Date())}
+                  </strong>
+                </div>
+                <div className="sm:col-span-3">
+                  <span className="text-slate-500">آدرس مقصد تحویل: </span>
+                  <strong className="text-slate-900">
+                    {exitSlipTarget.shipment?.deliveryAddress || 'طبق آدرس ثبت‌شده در پرونده مشتری'}
+                  </strong>
+                </div>
+              </div>
+
+              {/* Items Table */}
+              <table className="w-full text-right text-xs border-collapse border border-slate-800">
+                <thead>
+                  <tr className="bg-slate-100 border-b border-slate-800 font-bold">
+                    <th className="border border-slate-400 py-2 px-2 w-12 text-center">ردیف</th>
+                    <th className="border border-slate-400 py-2 px-2">کد فنی / SKU</th>
+                    <th className="border border-slate-400 py-2 px-2">شرح کامل کالا / قطعه</th>
+                    <th className="border border-slate-400 py-2 px-2 text-center">واحد</th>
+                    <th className="border border-slate-400 py-2 px-2 text-center">تعداد کل سفارش</th>
+                    <th className="border border-slate-400 py-2 px-2 text-center">تعداد تحویلی در این حواله</th>
+                    <th className="border border-slate-400 py-2 px-2">کنترل کیفی (QC) و ملاحظات بسته‌بندی</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(exitSlipTarget.order?.items || []).length === 0 ? (
+                    <tr>
+                      <td colSpan={7} className="py-6 text-center text-slate-500">
+                        اقلام سفارش در شرح پرونده ثبت شده است.
+                      </td>
+                    </tr>
+                  ) : (
+                    (exitSlipTarget.order?.items || []).map((item: any, idx: number) => (
+                      <tr key={idx} className="border-b border-slate-300">
+                        <td className="border border-slate-300 py-2.5 px-2 text-center font-mono">
+                          {toPersianDigits(idx + 1)}
+                        </td>
+                        <td className="border border-slate-300 py-2.5 px-2 font-mono">{item.sku || '—'}</td>
+                        <td className="border border-slate-300 py-2.5 px-2 font-bold">{item.title}</td>
+                        <td className="border border-slate-300 py-2.5 px-2 text-center">{item.unit || 'عدد'}</td>
+                        <td className="border border-slate-300 py-2.5 px-2 text-center font-mono font-bold">
+                          {toPersianDigits(item.quantity || 1)}
+                        </td>
+                        <td className="border border-slate-300 py-2.5 px-2 text-center font-mono font-extrabold text-teal-800">
+                          {toPersianDigits(item.quantity || 1)}
+                        </td>
+                        <td className="border border-slate-300 py-2.5 px-2 text-slate-600">
+                          سالم و کنترل‌شده — آماده بارگیری
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+
+              {/* 3 Official Signature Boxes */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-4">
+                <div className="border border-slate-400 rounded-lg p-3.5 min-h-[115px] flex flex-col justify-between">
+                  <div className="font-bold text-slate-800">۱. مهر و امضای مسئول انبار / تحویل‌دهنده</div>
+                  {bootstrap.sellerProfile?.stampImageDataUrl && (
+                    <img
+                      src={bootstrap.sellerProfile.stampImageDataUrl}
+                      alt="مهر انبار"
+                      className="h-14 w-auto object-contain self-center"
+                    />
+                  )}
+                  <div className="text-[10px] text-slate-500">تایید خروج فیزیکی و سلامت اقلام</div>
+                </div>
+                <div className="border border-slate-400 rounded-lg p-3.5 min-h-[115px] flex flex-col justify-between">
+                  <div className="font-bold text-slate-800">۲. نام، تاریخ و امضای راننده / مامور باربری</div>
+                  <div className="text-[10px] text-slate-500">
+                    اقلام فوق صحیح و سالم جهت حمل تحویل گرفته شد.
+                  </div>
+                </div>
+                <div className="border border-slate-400 rounded-lg p-3.5 min-h-[115px] flex flex-col justify-between">
+                  <div className="font-bold text-slate-800">۳. نام، تاریخ، مهر و امضای تحویل‌گیرنده (مشتری)</div>
+                  <div className="text-[10px] text-slate-500">
+                    اقلام فوق منطبق با سفارش، صحیح و سالم تحویل گردید.
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Supply Modal */}
+      {showSupplyModal && (
+        <div className="fixed inset-0 bg-slate-900/50 z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl border border-slate-200 w-full max-w-md overflow-hidden">
+            <div className="px-4 py-3 bg-[#1c2841] text-white flex justify-between items-center">
+              <span className="text-sm font-bold">درخواست بررسی موجودی / تأمین</span>
+              <button type="button" onClick={() => setShowSupplyModal(false)} className="cursor-pointer">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form onSubmit={handleCreateSupply} className="p-4 space-y-3 text-xs">
+              <div>
+                <label className="block font-semibold mb-1">سفارش مرتبط (اختیاری)</label>
+                <select
+                  value={supOrderId}
+                  onChange={(e) => setSupOrderId(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white"
+                >
+                  <option value="">بدون ارتباط مستقیم</option>
+                  {orders.map((o: any) => (
+                    <option key={o.id} value={o.id}>
+                      {o.orderNumber} — {o.customerName}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <input
+                type="text"
+                required
+                placeholder="عنوان کالا *"
+                value={supTitle}
+                onChange={(e) => setSupTitle(e.target.value)}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+              />
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  type="text"
+                  placeholder="کد فنی / SKU"
+                  value={supSku}
+                  onChange={(e) => setSupSku(e.target.value)}
+                  className="px-3 py-2 border border-slate-300 rounded-lg font-mono"
+                />
+                <input
+                  type="number"
+                  min={1}
+                  placeholder="تعداد"
+                  value={supQty}
+                  onChange={(e) => setSupQty(Number(e.target.value))}
+                  className="px-3 py-2 border border-slate-300 rounded-lg"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowSupplyModal(false)}
+                  className="px-3 py-2 border border-slate-300 rounded-lg cursor-pointer"
+                >
+                  انصراف
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 bg-[#009688] text-white font-bold rounded-lg cursor-pointer"
+                >
+                  ثبت درخواست
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Shipment Modal */}
+      {showShipModal && (
+        <div className="fixed inset-0 bg-slate-900/50 z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl border border-slate-200 w-full max-w-lg overflow-hidden">
+            <div className="px-4 py-3 bg-[#1c2841] text-white flex justify-between items-center">
+              <span className="text-sm font-bold">ثبت مرسوله ارسال</span>
+              <button type="button" onClick={() => setShowShipModal(false)} className="cursor-pointer">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form onSubmit={handleCreateShipment} className="p-4 space-y-3 text-xs">
+              <select
+                required
+                value={shipOrderId}
+                onChange={(e) => setShipOrderId(e.target.value)}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white"
+              >
+                <option value="">انتخاب سفارش *</option>
+                {orders.map((o: any) => (
+                  <option key={o.id} value={o.id}>
+                    {o.orderNumber} — {o.customerName}
+                  </option>
+                ))}
+              </select>
+              <div className="grid grid-cols-2 gap-2">
+                <select
+                  value={shipMethod}
+                  onChange={(e) => setShipMethod(e.target.value as any)}
+                  className="px-3 py-2 border border-slate-300 rounded-lg bg-white"
+                >
+                  <option value="freight">باربری</option>
+                  <option value="courier">پیک</option>
+                  <option value="post">پست / تیپاکس</option>
+                  <option value="in_person_pickup">تحویل حضوری</option>
+                  <option value="company_van">خودرو شرکت</option>
+                </select>
+                <input
+                  type="text"
+                  placeholder="نام باربری / شرکت حمل"
+                  value={shipCarrier}
+                  onChange={(e) => setShipCarrier(e.target.value)}
+                  className="px-3 py-2 border border-slate-300 rounded-lg"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  type="text"
+                  placeholder="کد رهگیری / شماره بارنامه"
+                  value={shipTracking}
+                  onChange={(e) => setShipTracking(e.target.value)}
+                  className="px-3 py-2 border border-slate-300 rounded-lg font-mono"
+                />
+                <input
+                  type="text"
+                  placeholder="تحویل‌گیرنده"
+                  value={shipRecipient}
+                  onChange={(e) => setShipRecipient(e.target.value)}
+                  className="px-3 py-2 border border-slate-300 rounded-lg"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  type="text"
+                  placeholder="تاریخ تحویل درخواستی (مثال: 1404/02/15)"
+                  value={shipRequestedDate}
+                  onChange={(e) => setShipRequestedDate(e.target.value)}
+                  className="px-3 py-2 border border-slate-300 rounded-lg"
+                />
+                <input
+                  type="text"
+                  placeholder="تاریخ تحویل توافقی"
+                  value={shipAgreedDate}
+                  onChange={(e) => setShipAgreedDate(e.target.value)}
+                  className="px-3 py-2 border border-slate-300 rounded-lg"
+                />
+              </div>
+              <input
+                type="text"
+                placeholder="آدرس مقصد"
+                value={shipAddress}
+                onChange={(e) => setShipAddress(e.target.value)}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+              />
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={shipIsPartial}
+                  onChange={(e) => setShipIsPartial(e.target.checked)}
+                />
+                <span>این مرسوله ارسال جزئی (بخشی از سفارش) است</span>
+              </label>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowShipModal(false)}
+                  className="px-3 py-2 border border-slate-300 rounded-lg cursor-pointer"
+                >
+                  انصراف
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 bg-[#009688] text-white font-bold rounded-lg cursor-pointer"
+                >
+                  ثبت مرسوله
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Return Modal */}
+      {showReturnModal && (
+        <div className="fixed inset-0 bg-slate-900/50 z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl border border-slate-200 w-full max-w-md overflow-hidden">
+            <div className="px-4 py-3 bg-[#1c2841] text-white flex justify-between items-center">
+              <span className="text-sm font-bold">ثبت لغو یا مرجوعی (غیرمخرب)</span>
+              <button type="button" onClick={() => setShowReturnModal(false)} className="cursor-pointer">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form onSubmit={handleCreateReturn} className="p-4 space-y-3 text-xs">
+              <select
+                required
+                value={retOrderId}
+                onChange={(e) => setRetOrderId(e.target.value)}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white"
+              >
+                <option value="">انتخاب سفارش مرتبط *</option>
+                {orders.map((o: any) => (
+                  <option key={o.id} value={o.id}>
+                    {o.orderNumber} — {o.customerName}
+                  </option>
+                ))}
+              </select>
+              <div className="grid grid-cols-2 gap-2">
+                <select
+                  value={retType}
+                  onChange={(e) => setRetType(e.target.value as any)}
+                  className="px-3 py-2 border border-slate-300 rounded-lg bg-white"
+                >
+                  <option value="partial_return">مرجوعی جزئی</option>
+                  <option value="full_return">مرجوعی کامل</option>
+                  <option value="order_cancel">لغو سفارش</option>
+                  <option value="exchange">تعویض کالا</option>
+                </select>
+                <select
+                  value={retReasonCat}
+                  onChange={(e) => setRetReasonCat(e.target.value as any)}
+                  className="px-3 py-2 border border-slate-300 rounded-lg bg-white"
+                >
+                  <option value="mismatch">عدم تطابق فنی</option>
+                  <option value="defect">خرابی / نقص</option>
+                  <option value="shipping_damage">آسیب در حمل</option>
+                  <option value="delay">تأخیر در تحویل</option>
+                  <option value="customer_change">انصراف مشتری</option>
+                  <option value="other">سایر</option>
+                </select>
+              </div>
+              <input
+                type="number"
+                min={0}
+                placeholder="مبلغ بازگشتی / بستانکاری (تومان)"
+                value={retRefund}
+                onChange={(e) => setRetRefund(Number(e.target.value))}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg tabular-nums"
+              />
+              <textarea
+                rows={2}
+                required
+                placeholder="شرح دقیق علت مرجوعی یا لغو *"
+                value={retReason}
+                onChange={(e) => setRetReason(e.target.value)}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+              />
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowReturnModal(false)}
+                  className="px-3 py-2 border border-slate-300 rounded-lg cursor-pointer"
+                >
+                  انصراف
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 bg-rose-600 text-white font-bold rounded-lg cursor-pointer"
+                >
+                  ثبت سند مرجوعی
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

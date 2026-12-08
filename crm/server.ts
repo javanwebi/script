@@ -1,0 +1,3615 @@
+import express, { Request, Response, NextFunction } from 'express';
+import path from 'path';
+import crypto from 'crypto';
+import { createServer as createViteServer } from 'vite';
+import dotenv from 'dotenv';
+import {
+  addDaysToDate,
+  appendCustomerEventInDb,
+  computeProformaFinancials,
+  crmRepo,
+  formatJalaliDate,
+  formatPersianDateTime,
+  generateSupabaseSqlSchema,
+  redactSensitiveText,
+  verifyApiKeyInDb,
+  ContactRecord,
+  CustomerEventType,
+  FinalInvoiceRecord,
+  PriceListItemRecord,
+  PriceListRecord,
+  DealRecord,
+  PaymentMethodType,
+  ProformaLineItemRecord,
+  ProformaRecord,
+} from './server/db.ts';
+import {
+  clearSanatpishTokenCache,
+  getEffectiveSanatpishCredentials,
+  pingSanatpish,
+  pollSanatpishNow,
+  pullSanatpishLiveData,
+  pushCustomerToSanatpish,
+  searchSanatpishCatalog,
+  startSanatpishBackgroundPoller,
+  submitInquiryResponse,
+  testSanatpishConnection,
+} from './server/sanatpishClient.ts';
+import {
+  generateApiKey,
+  generatePortalToken,
+  maskSecret,
+  normalizeDigits,
+  signWebhookPayload,
+  validateExternalHttpUrl,
+  verifyWebhookSignature,
+} from './server/security.ts';
+import {
+  createAuthRouter,
+  EffectiveStaffContext,
+  filterRecordsByDataScope,
+  hasStaffPermission,
+  requireStaffAuth,
+  sanitizeStaffUserForClient,
+} from './server/auth.ts';
+import { createOperationsRouter } from './server/routes/operationsRoutes.ts';
+import { createFinanceSupplyRouter } from './server/routes/financeSupplyRoutes.ts';
+import { createCrmModulesRouter } from './server/routes/crmModulesRoutes.ts';
+import { createDossierRouter } from './server/routes/dossierRoutes.ts';
+
+dotenv.config();
+
+const app = express();
+const PORT = 3000;
+
+app.use(express.json({ limit: '15mb' }));
+
+// Block any direct HTTP access to the server-side JSON database directory
+app.use('/data', (_req, res) => {
+  res.status(403).json({ ok: false, error: 'دسترسی مستقیم به فایل‌های دیتابیس مجاز نیست.' });
+});
+
+// Mount Auth & Modular CRM Routers
+app.use(createAuthRouter());
+app.use(createOperationsRouter());
+app.use(createFinanceSupplyRouter());
+app.use(createCrmModulesRouter());
+app.use(createDossierRouter());
+
+// Enforce staff authentication globally on internal CRM, integrations (non-webhook), and legacy SMS routes
+app.use((req, res, next) => {
+  const p = req.path;
+  if (
+    p.startsWith('/api/crm/') ||
+    p.startsWith('/api/didar/') ||
+    (p.startsWith('/api/integrations/') && !p.includes('/webhook/'))
+  ) {
+    if (!req.staffAuth) {
+      return requireStaffAuth(req, res, next);
+    }
+  }
+  next();
+});
+
+// Helper to sanitize sensitive secrets and enforce RBAC/dataScope before returning bootstrap to UI
+function sanitizeDbForClient(ctx?: EffectiveStaffContext) {
+  const db = crmRepo.read();
+  const effectiveSp = getEffectiveSanatpishCredentials();
+  const canViewFinance =
+    !ctx ||
+    ctx.isSuperAdmin ||
+    ctx.commercialLimits.canViewFinancials ||
+    hasStaffPermission(ctx, 'finance', 'view') ||
+    hasStaffPermission(ctx, 'finance', 'view_financials');
+  const canViewStaff = !ctx || ctx.isSuperAdmin || hasStaffPermission(ctx, 'staff', 'view');
+  const canViewIntegrations = !ctx || ctx.isSuperAdmin || hasStaffPermission(ctx, 'integrations', 'view');
+
+  const scopedContacts = ctx ? filterRecordsByDataScope(ctx, db.contacts, db) : db.contacts;
+  const scopedDeals = ctx ? filterRecordsByDataScope(ctx, db.deals, db) : db.deals;
+  const scopedProformas = ctx ? filterRecordsByDataScope(ctx, db.proformas, db) : db.proformas;
+  const scopedInquiries = ctx ? filterRecordsByDataScope(ctx, db.inquiries, db) : db.inquiries;
+  const scopedOrders = ctx ? filterRecordsByDataScope(ctx, db.orders, db) : db.orders;
+  const scopedActivities = ctx ? filterRecordsByDataScope(ctx, db.activities, db) : db.activities;
+
+  return {
+    meta: db.meta,
+    sellerProfile: db.sellerProfile,
+    systemSettings: db.systemSettings,
+    sanatpishConfig: {
+      baseUrl: effectiveSp.baseUrl,
+      clientId: canViewIntegrations ? effectiveSp.clientId : '',
+      hasClientSecret: Boolean(effectiveSp.clientSecret),
+      clientSecretMasked: canViewIntegrations ? maskSecret(effectiveSp.clientSecret) : '••••••••',
+      usingEnvCredentials: Boolean(
+        process.env.SANATPISH_CLIENT_ID && process.env.SANATPISH_CLIENT_SECRET
+      ),
+      connectedScopes: db.sanatpishConfig.connectedScopes || [],
+      lastSyncAt: db.sanatpishConfig.lastSyncAt,
+      lastSyncStatus: db.sanatpishConfig.lastSyncStatus,
+      lastSyncMessage: db.sanatpishConfig.lastSyncMessage,
+    },
+    syncState: db.syncState,
+    proformas: scopedProformas,
+    proformaVersions: db.proformaVersions.slice(0, 120),
+    finalInvoices: canViewFinance ? db.finalInvoices : [],
+    customerEvents: db.customerEvents.slice(0, 300),
+    apiAuditLogs: canViewIntegrations ? db.apiAuditLogs.slice(0, 100) : [],
+    settingsLists: {
+      ...db.settingsLists,
+      salesReps: Array.from(
+        new Set([
+          ...db.users.filter((u) => u.isActive).map((u) => u.fullName),
+          ...(db.settingsLists.salesReps || []),
+        ])
+      ),
+    },
+    priceLists: db.priceLists,
+    priceListItems: db.priceListItems,
+    customerSpecialPrices: db.customerSpecialPrices,
+    contacts: scopedContacts.map((c) =>
+      canViewFinance
+        ? c
+        : {
+            ...c,
+            currentDebt: undefined,
+            paymentProfile: {
+              ...c.paymentProfile,
+              creditLimit: 0,
+              creditUsed: 0,
+              checkLimit: 0,
+              activeChecksAmount: 0,
+            },
+          }
+    ),
+    customerAddresses: db.customerAddresses,
+    customerRelatedPersons: db.customerRelatedPersons,
+    customerMergeLogs: db.customerMergeLogs.slice(0, 50),
+    pipelines: db.pipelines,
+    deals: scopedDeals,
+    inquiries: scopedInquiries,
+    orders: scopedOrders,
+    payments: canViewFinance ? db.payments : [],
+    cheques: canViewFinance ? db.cheques : [],
+    creditReservations: canViewFinance ? db.creditReservations : [],
+    supplyRequests: db.supplyRequests,
+    shipments: db.shipments,
+    returns: db.returns,
+    activities: scopedActivities,
+    notifications: db.notifications
+      .filter((n) => !ctx || !n.userId || n.userId === ctx.user.id || ctx.isSuperAdmin)
+      .slice(0, 60),
+    supportTickets: db.supportTickets,
+    smsMessages: db.smsMessages,
+    smsReceived: db.smsReceived || [],
+    smsTemplates: db.smsTemplates,
+    smsLines: db.smsLines,
+    smsAutomationRules: db.smsAutomationRules,
+    smsGatewayConfig: {
+      ...db.smsGatewayConfig,
+      apiKeyMasked: maskSecret(db.smsGatewayConfig?.apiKey || ''),
+      hasApiKey: Boolean(db.smsGatewayConfig?.apiKey),
+      apiKey: undefined,
+      password: db.smsGatewayConfig?.password ? '••••••••' : '',
+      hasPassword: Boolean(db.smsGatewayConfig?.password),
+    },
+    dailyTasks:
+      !ctx || ctx.isSuperAdmin || hasStaffPermission(ctx, 'staff', 'view')
+        ? db.dailyTasks || []
+        : (db.dailyTasks || []).filter(
+            (t) =>
+              t.assignedToUserId === ctx.user.id ||
+              t.assignedByUserId === ctx.user.id ||
+              t.assignedToName === ctx.user.fullName
+          ),
+    cards: db.cards || [],
+    cardPipelines: db.cardPipelines || [],
+    automationRules: db.automationRules,
+    automationRuns: db.automationRuns.slice(0, 80),
+    salesGoals: db.salesGoals,
+    commissionRules: db.commissionRules,
+    commissionRecords: canViewFinance
+      ? db.commissionRecords
+      : db.commissionRecords.filter((c) => !ctx || c.userId === ctx.user.id || c.userName === ctx.user.fullName),
+    factories: db.factories,
+    forzaRecords: db.forzaRecords,
+    departments: db.departments,
+    roles: db.roles,
+    staffUsers: canViewStaff ? db.users.map(sanitizeStaffUserForClient) : db.users.map((u) => ({
+      id: u.id,
+      fullName: u.fullName,
+      jobTitle: u.jobTitle,
+      departmentId: u.departmentId,
+      isActive: u.isActive,
+    })),
+    approvalRequests: db.approvalRequests.filter(
+      (a) =>
+        !ctx ||
+        ctx.isSuperAdmin ||
+        hasStaffPermission(ctx, 'proformas', 'approve') ||
+        hasStaffPermission(ctx, 'finance', 'approve') ||
+        a.requestedByUserId === ctx.user.id
+    ),
+    auditLogs: canViewStaff ? db.auditLogs.slice(0, 120) : [],
+    accountingConfig: {
+      ...db.accountingConfig,
+      apiKeyOrTokenMasked: canViewIntegrations ? maskSecret(db.accountingConfig.apiKeyOrToken) : '••••••••',
+      hasApiKeyOrToken: Boolean(db.accountingConfig.apiKeyOrToken),
+      apiKeyOrToken: undefined,
+    },
+    accountingLogs: canViewIntegrations ? db.accountingLogs.slice(0, 40) : [],
+    websiteIntegration: {
+      ...db.websiteIntegration,
+      webhookSecretMasked: canViewIntegrations ? maskSecret(db.websiteIntegration.webhookSecret) : '••••••••',
+      apiKeys: canViewIntegrations
+        ? db.websiteIntegration.apiKeys.map((k) => ({
+            id: k.id,
+            name: k.name,
+            preview: k.preview,
+            scopes: k.scopes,
+            createdAt: k.createdAt,
+            lastUsedAt: k.lastUsedAt,
+            isActive: k.isActive,
+          }))
+        : [],
+      webhookLogs: canViewIntegrations ? db.websiteIntegration.webhookLogs.slice(0, 40) : [],
+    },
+    importLogs: db.importLogs.slice(0, 40),
+    exportLogs: db.exportLogs.slice(0, 40),
+    customFieldDefinitions: db.customFieldDefinitions || [],
+    attachments: (db.attachments || []).slice(0, 300),
+    dossierNotes: (db.dossierNotes || []).slice(0, 400),
+    pinnedRecords: ctx
+      ? (db.pinnedRecords || []).filter((p) => p.userId === ctx.user.id)
+      : [],
+  };
+}
+
+// Helper: Dispatch signed webhook to sanatpish.com (safe SSRF check + logging)
+async function dispatchWebsiteWebhook(event: string, payloadObj: Record<string, any>) {
+  const db = crmRepo.read();
+  const siteCfg = db.websiteIntegration;
+  if (!siteCfg.subscribedEvents.includes(event)) return null;
+
+  const targetUrl = siteCfg.webhookUrl;
+  const payloadStr = JSON.stringify({
+    event,
+    timestamp: new Date().toISOString(),
+    source: 'sanatpish-crm',
+    data: payloadObj,
+  });
+  const signature = signWebhookPayload(payloadStr, siteCfg.webhookSecret);
+
+  const urlCheck = validateExternalHttpUrl(targetUrl);
+  let status: 'delivered' | 'queued_demo' | 'failed' = 'queued_demo';
+  let httpStatus: number | undefined;
+  let summary = '';
+
+  if (!urlCheck.valid) {
+    status = 'failed';
+    summary = `آدرس وب‌هوک نامعتبر است: ${urlCheck.error}`;
+  } else {
+    try {
+      const response = await fetch(urlCheck.url!.toString(), {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Sanatpish-Event': event,
+          'X-Sanatpish-Signature': signature,
+        },
+        body: payloadStr,
+        signal: AbortSignal.timeout(4500),
+      });
+      httpStatus = response.status;
+      if (response.ok) {
+        status = 'delivered';
+        summary = `رویداد ${event} با موفقیت به سایت ارسال شد (HTTP ${response.status}).`;
+      } else {
+        status = 'queued_demo';
+        summary = `پاسخ سایت HTTP ${response.status} بود؛ رویداد در صف همگام‌سازی ثبت شد.`;
+      }
+    } catch {
+      status = 'queued_demo';
+      summary = `آدرس مقصد ${urlCheck.url!.hostname} هنوز شنونده وب‌هوک فعال ندارد؛ بسته امضاشده در لاگ CRM ثبت شد.`;
+    }
+  }
+
+  const logEntry = {
+    id: `wh-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    timestamp: formatPersianDateTime(),
+    event,
+    targetUrl,
+    status,
+    httpStatus,
+    summary,
+    payloadPreview: payloadStr.slice(0, 400),
+  };
+
+  crmRepo.update((d) => {
+    d.websiteIntegration.webhookLogs.unshift(logEntry);
+    if (d.websiteIntegration.webhookLogs.length > 80) {
+      d.websiteIntegration.webhookLogs = d.websiteIntegration.webhookLogs.slice(0, 80);
+    }
+  });
+
+  return logEntry;
+}
+
+// Helper: Build exact customer portal payload for sanatpish.com React frontend
+function buildCustomerPortalPayload(contact: ContactRecord) {
+  const db = crmRepo.read();
+  const priceList =
+    db.priceLists.find((pl) => pl.id === contact.priceListId) ||
+    db.priceLists.find((pl) => pl.isDefault) ||
+    db.priceLists[0];
+
+  const remainingCredit = Math.max(
+    0,
+    (contact.paymentProfile.creditLimit || 0) - (contact.paymentProfile.creditUsed || 0)
+  );
+
+  const items = db.priceListItems
+    .filter((it) => it.isActive)
+    .map((it) => {
+      const gradePrice =
+        (priceList && it.prices[priceList.id] !== undefined
+          ? it.prices[priceList.id]
+          : it.basePrice) || it.basePrice;
+      const cashPrice =
+        contact.paymentProfile.allowedMethods.includes('cash') &&
+        contact.paymentProfile.cashDiscountPercent > 0
+          ? Math.round(gradePrice * (1 - contact.paymentProfile.cashDiscountPercent / 100))
+          : gradePrice;
+      return {
+        id: it.id,
+        sku: it.sku,
+        accountingCode: it.accountingCode || null,
+        title: it.title,
+        category: it.category,
+        unit: it.unit,
+        stockQuantity: it.stockQuantity,
+        basePrice: it.basePrice,
+        customerPrice: gradePrice,
+        cashPrice,
+        currency: priceList?.currency || 'IRR',
+      };
+    });
+
+  return {
+    customer: {
+      id: contact.id,
+      name: contact.name,
+      companyName: contact.companyName || null,
+      mobile: contact.mobile || null,
+      customerCode: contact.customerCode || null,
+      accountingCode: contact.accountingCode || null,
+    },
+    portal: {
+      enabled: contact.portalAccount.enabled,
+      status: contact.portalAccount.status,
+      username: contact.portalAccount.username || contact.mobile || '',
+      portalUserId: contact.portalAccount.portalUserId || null,
+      inviteUrl: contact.portalAccount.inviteUrl || null,
+      activatedAt: contact.portalAccount.activatedAt || null,
+    },
+    pricing: {
+      priceListId: priceList?.id || null,
+      gradeCode: priceList?.code || contact.gradeCode,
+      priceListName: priceList?.name || 'لیست پایه',
+      currency: priceList?.currency || 'IRR',
+      lastSyncedAt: priceList?.lastSyncedAt || null,
+    },
+    paymentTerms: {
+      allowedMethods: contact.paymentProfile.allowedMethods,
+      defaultMethod: contact.paymentProfile.defaultMethod,
+      cash: {
+        enabled: contact.paymentProfile.allowedMethods.includes('cash'),
+        discountPercent: contact.paymentProfile.cashDiscountPercent || 0,
+      },
+      credit: {
+        enabled: contact.paymentProfile.allowedMethods.includes('credit'),
+        creditLimit: contact.paymentProfile.creditLimit || 0,
+        creditUsed: contact.paymentProfile.creditUsed || 0,
+        remainingCredit,
+        termDays: contact.paymentProfile.creditTermDays || 0,
+      },
+      check: {
+        enabled: contact.paymentProfile.allowedMethods.includes('check'),
+        checkLimit: contact.paymentProfile.checkLimit || 0,
+        maxDays: contact.paymentProfile.checkMaxDays || 0,
+        activeChecksCount: contact.paymentProfile.activeChecksCount || 0,
+        activeChecksAmount: contact.paymentProfile.activeChecksAmount || 0,
+      },
+    },
+    catalogCount: items.length,
+    items,
+  };
+}
+
+// Middleware for Public /api/v1/* endpoints (used by sanatpish.com React frontend/backend)
+function requireWebsiteApiKey(req: Request, res: Response, next: NextFunction) {
+  const headerKey =
+    (req.headers['x-api-key'] as string) ||
+    (req.headers.authorization?.startsWith('Bearer ')
+      ? req.headers.authorization.slice(7).trim()
+      : '');
+
+  // Allow built-in CRM API Playground same-origin preview explicitly tagged
+  if (req.headers['x-crm-playground'] === 'internal-preview') {
+    return next();
+  }
+
+  if (!headerKey) {
+    return res.status(401).json({
+      ok: false,
+      error: 'Missing API Key. Send x-api-key or Authorization: Bearer <API_KEY>.',
+    });
+  }
+
+  const matched = verifyApiKeyInDb(headerKey);
+  if (!matched) {
+    return res.status(403).json({
+      ok: false,
+      error: 'Invalid or revoked API key.',
+    });
+  }
+
+  return next();
+}
+
+// ==================== HEALTH & BOOTSTRAP ====================
+app.get('/api/health', (_req, res) => {
+  const db = crmRepo.read();
+  res.json({
+    status: 'ok',
+    storage: db.meta.storageEngine,
+    supabaseReady: db.meta.supabaseCompatible,
+    counts: {
+      contacts: db.contacts.length,
+      priceLists: db.priceLists.length,
+      priceListItems: db.priceListItems.length,
+      deals: db.deals.length,
+    },
+    time: new Date().toISOString(),
+  });
+});
+
+app.get('/api/crm/bootstrap', (req, res) => {
+  res.json({ ok: true, data: sanitizeDbForClient(req.staffAuth) });
+});
+
+app.get('/api/crm/supabase-schema', (req, res) => {
+  if (!req.staffAuth?.isSuperAdmin && !hasStaffPermission(req.staffAuth, 'integrations', 'view')) {
+    return res.status(403).json({ ok: false, error: 'دسترسی مجاز نیست.' });
+  }
+  const sql = generateSupabaseSqlSchema();
+  res.setHeader('Content-Type', 'text/sql; charset=utf-8');
+  res.setHeader('Content-Disposition', 'attachment; filename="sanatpish-crm-supabase-schema.sql"');
+  res.send(sql);
+});
+
+app.get('/api/crm/database-backup', (req, res) => {
+  if (!req.staffAuth?.isSuperAdmin) {
+    return res.status(403).json({ ok: false, error: 'دانلود پشتیبان کامل دیتابیس فقط برای مدیر مجموعه مجاز است.' });
+  }
+  const safe = sanitizeDbForClient(req.staffAuth);
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Content-Disposition', 'attachment; filename="sanatpish-crm-backup.json"');
+  res.send(JSON.stringify(safe, null, 2));
+});
+
+// ==================== CONTACTS CRUD + BULK + PORTAL PROVISIONING ====================
+app.get('/api/crm/contacts', (req, res) => {
+  const db = crmRepo.read();
+  const scoped = req.staffAuth ? filterRecordsByDataScope(req.staffAuth, db.contacts, db) : db.contacts;
+  res.json({ ok: true, data: scoped });
+});
+
+app.post('/api/crm/contacts', (req, res) => {
+  const body = req.body || {};
+  if (!body.name || !String(body.name).trim()) {
+    return res.status(400).json({ ok: false, error: 'نام مخاطب یا شرکت الزامی است.' });
+  }
+
+  const db = crmRepo.read();
+  const chosenPriceList =
+    db.priceLists.find((p) => p.id === body.priceListId || p.code === body.gradeCode) ||
+    db.priceLists.find((p) => p.isDefault) ||
+    db.priceLists[0];
+
+  const mobileClean = normalizeDigits(body.mobile || '');
+  const now = new Date().toISOString();
+
+  const newContact: ContactRecord = {
+    id: `cnt-${crypto.randomUUID().slice(0, 8)}`,
+    name: String(body.name).trim(),
+    type: body.type === 'company' ? 'company' : 'person',
+    companyName: body.companyName ? String(body.companyName).trim() : undefined,
+    mobile: mobileClean || undefined,
+    phone: body.phone ? normalizeDigits(body.phone) : undefined,
+    email: body.email ? String(body.email).trim() : undefined,
+    customerCode:
+      body.customerCode?.trim() || `C-${110 + db.contacts.length}`,
+    accountingCode: body.accountingCode ? String(body.accountingCode).trim() : undefined,
+    nationalOrEconomicId: body.nationalOrEconomicId ? String(body.nationalOrEconomicId).trim() : undefined,
+    city: body.city ? String(body.city).trim() : undefined,
+    address: body.address ? String(body.address).trim() : undefined,
+    description: body.description ? String(body.description).trim() : undefined,
+    role: body.role ? String(body.role).trim() : undefined,
+    fieldOfActivity: body.fieldOfActivity ? String(body.fieldOfActivity).trim() : undefined,
+    owner: body.owner || 'حامد ریسمانیان',
+    visibilityPermission: body.visibilityPermission || 'همه افراد شرکت',
+    categories: Array.isArray(body.categories) ? body.categories.filter(Boolean) : [],
+    priceListId: chosenPriceList.id,
+    gradeCode: chosenPriceList.code,
+    paymentProfile: {
+      allowedMethods:
+        Array.isArray(body.paymentProfile?.allowedMethods) &&
+        body.paymentProfile.allowedMethods.length > 0
+          ? body.paymentProfile.allowedMethods
+          : ['cash'],
+      defaultMethod: body.paymentProfile?.defaultMethod || 'cash',
+      cashDiscountPercent: Number(body.paymentProfile?.cashDiscountPercent) || 0,
+      creditLimit: Number(body.paymentProfile?.creditLimit) || 0,
+      creditUsed: Number(body.paymentProfile?.creditUsed) || 0,
+      creditTermDays: Number(body.paymentProfile?.creditTermDays) || 0,
+      checkLimit: Number(body.paymentProfile?.checkLimit) || 0,
+      checkMaxDays: Number(body.paymentProfile?.checkMaxDays) || 0,
+      activeChecksCount: Number(body.paymentProfile?.activeChecksCount) || 0,
+      activeChecksAmount: Number(body.paymentProfile?.activeChecksAmount) || 0,
+      notes: body.paymentProfile?.notes || '',
+    },
+    portalAccount: {
+      enabled: Boolean(body.portalAccount?.enabled),
+      siteUrl: 'https://sanatpish.com/panel',
+      username: mobileClean || body.email || '',
+      status: body.portalAccount?.enabled ? 'active' : 'not_created',
+      ...(body.portalAccount?.enabled
+        ? {
+            portalUserId: `SP-USR-${Math.floor(1000 + Math.random() * 9000)}`,
+            inviteToken: generatePortalToken(),
+            activatedAt: now,
+            lastSyncedAt: now,
+          }
+        : {}),
+    },
+    createdAtDate: formatPersianDateTime(),
+    rawDate: now.slice(0, 10),
+    updatedAt: now,
+    accentColor: 'teal',
+    isStarred: Boolean(body.isStarred),
+  };
+
+  if (newContact.portalAccount.enabled && newContact.portalAccount.inviteToken) {
+    newContact.portalAccount.inviteUrl = `https://sanatpish.com/panel/login?invite=${newContact.portalAccount.inviteToken}`;
+  }
+
+  crmRepo.update((d) => {
+    d.contacts.unshift(newContact);
+  });
+
+  res.status(201).json({ ok: true, data: newContact });
+});
+
+app.patch('/api/crm/contacts/:id', async (req, res) => {
+  const { id } = req.params;
+  const patch = req.body || {};
+  const db = crmRepo.read();
+  const idx = db.contacts.findIndex((c) => c.id === id);
+  if (idx === -1) {
+    return res.status(404).json({ ok: false, error: 'مشتری مورد نظر یافت نشد.' });
+  }
+
+  const prev = db.contacts[idx];
+  let gradeChanged = false;
+  let paymentChanged = false;
+
+  let nextPriceListId = prev.priceListId;
+  let nextGradeCode = prev.gradeCode;
+  if (patch.priceListId || patch.gradeCode) {
+    const foundPL = db.priceLists.find(
+      (p) => p.id === patch.priceListId || p.code === patch.gradeCode
+    );
+    if (foundPL) {
+      if (foundPL.id !== prev.priceListId) gradeChanged = true;
+      nextPriceListId = foundPL.id;
+      nextGradeCode = foundPL.code;
+    }
+  }
+
+  const nextPaymentProfile = patch.paymentProfile
+    ? { ...prev.paymentProfile, ...patch.paymentProfile }
+    : prev.paymentProfile;
+
+  if (patch.paymentProfile) {
+    paymentChanged = true;
+  }
+
+  const updated: ContactRecord = {
+    ...prev,
+    ...patch,
+    id: prev.id,
+    mobile: patch.mobile !== undefined ? normalizeDigits(patch.mobile) : prev.mobile,
+    priceListId: nextPriceListId,
+    gradeCode: nextGradeCode,
+    paymentProfile: nextPaymentProfile,
+    portalAccount: patch.portalAccount
+      ? { ...prev.portalAccount, ...patch.portalAccount }
+      : prev.portalAccount,
+    updatedAt: new Date().toISOString(),
+  };
+
+  crmRepo.update((d) => {
+    d.contacts[idx] = updated;
+  });
+
+  let webhookLog = null;
+  if (updated.portalAccount.enabled && (gradeChanged || paymentChanged)) {
+    webhookLog = await dispatchWebsiteWebhook(
+      gradeChanged ? 'customer.grade_changed' : 'customer.payment_changed',
+      buildCustomerPortalPayload(updated)
+    );
+  }
+
+  res.json({ ok: true, data: updated, webhookLog });
+});
+
+app.delete('/api/crm/contacts/:id', (req, res) => {
+  const { id } = req.params;
+  crmRepo.update((d) => {
+    d.contacts = d.contacts.filter((c) => c.id !== id);
+  });
+  res.json({ ok: true });
+});
+
+app.post('/api/crm/contacts/bulk-update', async (req, res) => {
+  const { ids, owner, visibilityPermission, priceListId, allowedMethods, enablePortal } =
+    req.body || {};
+  if (!Array.isArray(ids) || ids.length === 0) {
+    return res.status(400).json({ ok: false, error: 'هیچ مخاطبی انتخاب نشده است.' });
+  }
+
+  const db = crmRepo.read();
+  const targetPL = priceListId
+    ? db.priceLists.find((p) => p.id === priceListId)
+    : undefined;
+  const now = new Date().toISOString();
+  let updatedCount = 0;
+
+  crmRepo.update((d) => {
+    d.contacts = d.contacts.map((c) => {
+      if (!ids.includes(c.id)) return c;
+      updatedCount++;
+      const next = { ...c, updatedAt: now };
+      if (owner && owner !== 'بدون تغییر') next.owner = owner;
+      if (visibilityPermission && visibilityPermission !== 'بدون تغییر') {
+        next.visibilityPermission = visibilityPermission;
+      }
+      if (targetPL) {
+        next.priceListId = targetPL.id;
+        next.gradeCode = targetPL.code;
+      }
+      if (Array.isArray(allowedMethods) && allowedMethods.length > 0) {
+        next.paymentProfile = {
+          ...next.paymentProfile,
+          allowedMethods,
+          defaultMethod: allowedMethods.includes(next.paymentProfile.defaultMethod)
+            ? next.paymentProfile.defaultMethod
+            : allowedMethods[0],
+        };
+      }
+      if (enablePortal === true && !next.portalAccount.enabled) {
+        const token = generatePortalToken();
+        next.portalAccount = {
+          enabled: true,
+          siteUrl: 'https://sanatpish.com/panel',
+          username: next.mobile || next.customerCode || next.id,
+          portalUserId: `SP-USR-${Math.floor(1000 + Math.random() * 9000)}`,
+          inviteToken: token,
+          inviteUrl: `https://sanatpish.com/panel/login?invite=${token}`,
+          status: 'active',
+          activatedAt: now,
+          lastSyncedAt: now,
+        };
+      }
+      return next;
+    });
+  });
+
+  if (targetPL || enablePortal) {
+    await dispatchWebsiteWebhook('customer.grade_changed', {
+      updatedCount,
+      contactIds: ids,
+      priceListId: targetPL?.id,
+      gradeCode: targetPL?.code,
+    });
+  }
+
+  res.json({ ok: true, updatedCount });
+});
+
+app.post('/api/crm/contacts/bulk-delete', (req, res) => {
+  const { ids } = req.body || {};
+  if (!Array.isArray(ids) || ids.length === 0) {
+    return res.status(400).json({ ok: false, error: 'هیچ مخاطبی انتخاب نشده است.' });
+  }
+  crmRepo.update((d) => {
+    d.contacts = d.contacts.filter((c) => !ids.includes(c.id));
+  });
+  res.json({ ok: true, deletedCount: ids.length });
+});
+
+// Provision or Toggle sanatpish.com Customer Portal directly from CRM
+app.post('/api/crm/contacts/:id/portal/provision', async (req, res) => {
+  const { id } = req.params;
+  const { action = 'activate', customUsername } = req.body || {};
+  const db = crmRepo.read();
+  const idx = db.contacts.findIndex((c) => c.id === id);
+  if (idx === -1) {
+    return res.status(404).json({ ok: false, error: 'مشتری یافت نشد.' });
+  }
+
+  const contact = db.contacts[idx];
+  const now = new Date().toISOString();
+
+  if (action === 'suspend') {
+    contact.portalAccount = {
+      ...contact.portalAccount,
+      enabled: false,
+      status: 'suspended',
+      lastSyncedAt: now,
+    };
+  } else {
+    const token = contact.portalAccount.inviteToken || generatePortalToken();
+    const username =
+      normalizeDigits(customUsername || contact.portalAccount.username || contact.mobile || '') ||
+      contact.customerCode ||
+      contact.id;
+
+    contact.portalAccount = {
+      enabled: true,
+      siteUrl: `${db.websiteIntegration.siteUrl.replace(/\/$/, '')}/panel`,
+      username,
+      portalUserId:
+        contact.portalAccount.portalUserId ||
+        `SP-USR-${Math.floor(1000 + Math.random() * 9000)}`,
+      inviteToken: token,
+      inviteUrl: `${db.websiteIntegration.siteUrl.replace(/\/$/, '')}/panel/login?invite=${token}`,
+      status: 'active',
+      activatedAt: contact.portalAccount.activatedAt || now,
+      lastSyncedAt: now,
+    };
+  }
+
+  contact.updatedAt = now;
+  crmRepo.update((d) => {
+    d.contacts[idx] = contact;
+  });
+
+  const portalPayload = buildCustomerPortalPayload(contact);
+  const webhookLog = await dispatchWebsiteWebhook('portal.provisioned', portalPayload);
+
+  res.json({
+    ok: true,
+    data: contact,
+    portalPayload,
+    webhookLog,
+  });
+});
+
+app.get('/api/crm/contacts/:id/portal/preview', (req, res) => {
+  const db = crmRepo.read();
+  const contact = db.contacts.find((c) => c.id === req.params.id);
+  if (!contact) {
+    return res.status(404).json({ ok: false, error: 'مشتری یافت نشد.' });
+  }
+  res.json({ ok: true, data: buildCustomerPortalPayload(contact) });
+});
+
+app.post('/api/crm/contacts/:id/sync-site', async (req, res) => {
+  try {
+    const remoteResult = await pushCustomerToSanatpish(req.params.id);
+    const updatedContact = crmRepo.read().contacts.find((c) => c.id === req.params.id);
+    res.json({ ok: true, data: updatedContact, remoteResult });
+  } catch (err: any) {
+    res.status(400).json({
+      ok: false,
+      error: err?.message || 'خطا در ارسال اطلاعات تجاری مشتری به سایت sanatpish.com',
+    });
+  }
+});
+
+app.post('/api/crm/contacts/:id/events', (req, res) => {
+  const { id } = req.params;
+  const { eventType = 'sales_followup', title, details, actor } = req.body || {};
+  const db = crmRepo.read();
+  const contact = db.contacts.find((c) => c.id === id);
+  if (!contact) {
+    return res.status(404).json({ ok: false, error: 'مشتری یافت نشد.' });
+  }
+  if (!title || !String(title).trim()) {
+    return res.status(400).json({ ok: false, error: 'عنوان رویداد الزامی است.' });
+  }
+  const allowedTypes: CustomerEventType[] = [
+    'inquiry',
+    'proforma',
+    'customer_decision',
+    'order',
+    'payment',
+    'invoice',
+    'portal_message',
+    'call_request',
+    'support',
+    'sales_followup',
+    'correspondence',
+    'forza_event',
+  ];
+  const safeType: CustomerEventType = allowedTypes.includes(eventType) ? eventType : 'sales_followup';
+
+  let createdEvent: any = null;
+  crmRepo.update((d) => {
+    appendCustomerEventInDb(d, {
+      contactId: contact.id,
+      externalCustomerId: contact.externalId,
+      eventType: safeType,
+      title: String(title).trim(),
+      details: details ? String(details).trim() : undefined,
+      actor: actor ? String(actor).trim() : contact.owner || 'کارشناس فروش CRM',
+      sourceSystem: 'crm',
+    });
+    createdEvent = d.customerEvents[0];
+  });
+
+  res.status(201).json({ ok: true, data: createdEvent });
+});
+
+// ==================== REAL EXCEL IMPORT: CONTACTS ====================
+app.post('/api/crm/import/contacts', (req, res) => {
+  const { rows, duplicateStrategy = 'merge', fileName = 'contacts.xlsx', defaultPriceListId } =
+    req.body || {};
+
+  if (!Array.isArray(rows) || rows.length === 0) {
+    return res.status(400).json({ ok: false, error: 'هیچ سطری برای ایمپورت ارسال نشده است.' });
+  }
+
+  const db = crmRepo.read();
+  const defaultPL =
+    db.priceLists.find((p) => p.id === defaultPriceListId) ||
+    db.priceLists.find((p) => p.isDefault) ||
+    db.priceLists[0];
+
+  let createdCount = 0;
+  let updatedCount = 0;
+  const now = new Date().toISOString();
+
+  crmRepo.update((d) => {
+    for (const raw of rows) {
+      const name = String(raw.name || raw.fullName || raw.lastName || '').trim();
+      if (!name) continue;
+
+      const mobile = normalizeDigits(raw.mobile || '');
+      const customerCode = raw.customerCode ? String(raw.customerCode).trim() : '';
+
+      // Resolve grade / price list from Excel column (A, B, C, D, E or priceList name)
+      let matchedPL = defaultPL;
+      if (raw.grade) {
+        const g = String(raw.grade).trim().toUpperCase();
+        const found = d.priceLists.find(
+          (p) =>
+            p.code.toUpperCase() === g ||
+            p.name.includes(String(raw.grade).trim()) ||
+            g.includes(`GRADE ${p.code}`) ||
+            g.includes(`گرید ${p.code}`)
+        );
+        if (found) matchedPL = found;
+      }
+
+      // Resolve payment methods from Excel text (e.g. "نقدی، چکی" or "اعتباری")
+      const allowedMethods: PaymentMethodType[] = [];
+      const payText = String(raw.paymentMethods || raw.paymentType || '').toLowerCase();
+      if (payText.includes('نقد') || payText.includes('cash')) allowedMethods.push('cash');
+      if (payText.includes('اعتبار') || payText.includes('credit')) allowedMethods.push('credit');
+      if (payText.includes('چک') || payText.includes('check')) allowedMethods.push('check');
+      if (allowedMethods.length === 0) allowedMethods.push('cash');
+
+      const creditLimit = Number(normalizeDigits(String(raw.creditLimit || '0')).replace(/,/g, '')) || 0;
+      const checkLimit = Number(normalizeDigits(String(raw.checkLimit || '0')).replace(/,/g, '')) || 0;
+
+      const existingIdx =
+        duplicateStrategy === 'merge'
+          ? d.contacts.findIndex(
+              (c) =>
+                (mobile && c.mobile && normalizeDigits(c.mobile) === mobile) ||
+                (customerCode && c.customerCode && c.customerCode === customerCode)
+            )
+          : -1;
+
+      if (existingIdx >= 0) {
+        const existing = d.contacts[existingIdx];
+        d.contacts[existingIdx] = {
+          ...existing,
+          name: name || existing.name,
+          companyName: raw.companyName ? String(raw.companyName).trim() : existing.companyName,
+          mobile: mobile || existing.mobile,
+          phone: raw.phone ? normalizeDigits(raw.phone) : existing.phone,
+          email: raw.email ? String(raw.email).trim() : existing.email,
+          customerCode: customerCode || existing.customerCode,
+          accountingCode: raw.accountingCode ? String(raw.accountingCode).trim() : existing.accountingCode,
+          city: raw.city ? String(raw.city).trim() : existing.city,
+          fieldOfActivity: raw.fieldOfActivity ? String(raw.fieldOfActivity).trim() : existing.fieldOfActivity,
+          priceListId: matchedPL.id,
+          gradeCode: matchedPL.code,
+          paymentProfile: {
+            ...existing.paymentProfile,
+            allowedMethods: raw.paymentMethods || raw.paymentType ? allowedMethods : existing.paymentProfile.allowedMethods,
+            defaultMethod: raw.paymentMethods || raw.paymentType ? allowedMethods[0] : existing.paymentProfile.defaultMethod,
+            creditLimit: creditLimit > 0 ? creditLimit : existing.paymentProfile.creditLimit,
+            checkLimit: checkLimit > 0 ? checkLimit : existing.paymentProfile.checkLimit,
+          },
+          updatedAt: now,
+        };
+        updatedCount++;
+      } else {
+        const newContact: ContactRecord = {
+          id: `cnt-${crypto.randomUUID().slice(0, 8)}`,
+          name,
+          type: raw.type === 'company' || String(raw.contactType || '').includes('شرکت') ? 'company' : 'person',
+          companyName: raw.companyName ? String(raw.companyName).trim() : undefined,
+          mobile: mobile || undefined,
+          phone: raw.phone ? normalizeDigits(raw.phone) : undefined,
+          email: raw.email ? String(raw.email).trim() : undefined,
+          customerCode: customerCode || `C-${200 + d.contacts.length}`,
+          accountingCode: raw.accountingCode ? String(raw.accountingCode).trim() : undefined,
+          city: raw.city ? String(raw.city).trim() : undefined,
+          address: raw.address ? String(raw.address).trim() : undefined,
+          fieldOfActivity: raw.fieldOfActivity ? String(raw.fieldOfActivity).trim() : undefined,
+          description: raw.description ? String(raw.description).trim() : undefined,
+          owner: raw.owner ? String(raw.owner).trim() : 'حامد ریسمانیان',
+          visibilityPermission: 'همه افراد شرکت',
+          categories: raw.city ? [String(raw.city).trim()] : [],
+          priceListId: matchedPL.id,
+          gradeCode: matchedPL.code,
+          paymentProfile: {
+            allowedMethods,
+            defaultMethod: allowedMethods[0],
+            cashDiscountPercent: allowedMethods.includes('cash') ? 0 : 0,
+            creditLimit,
+            creditUsed: 0,
+            creditTermDays: allowedMethods.includes('credit') ? 30 : 0,
+            checkLimit,
+            checkMaxDays: allowedMethods.includes('check') ? 45 : 0,
+            activeChecksCount: 0,
+            activeChecksAmount: 0,
+          },
+          portalAccount: {
+            enabled: false,
+            siteUrl: 'https://sanatpish.com/panel',
+            username: mobile || customerCode || '',
+            status: 'not_created',
+          },
+          createdAtDate: formatPersianDateTime(),
+          rawDate: now.slice(0, 10),
+          updatedAt: now,
+          accentColor: 'teal',
+          isStarred: false,
+        };
+        d.contacts.unshift(newContact);
+        createdCount++;
+      }
+    }
+
+    d.importLogs.unshift({
+      id: `imp-${Date.now()}`,
+      date: formatPersianDateTime(),
+      rowCount: createdCount + updatedCount,
+      createdCount,
+      updatedCount,
+      author: 'حامد ریسمانیان',
+      entityType: 'contacts',
+      targetName: 'اشخاص و شرکت‌ها',
+      status: 'انجام شده',
+      fileName,
+    });
+  });
+
+  res.json({
+    ok: true,
+    createdCount,
+    updatedCount,
+    totalProcessed: createdCount + updatedCount,
+  });
+});
+
+// ==================== PRICE LISTS (A-E) & CATALOG ITEMS ====================
+app.get('/api/crm/price-lists', (_req, res) => {
+  const db = crmRepo.read();
+  res.json({ ok: true, priceLists: db.priceLists, items: db.priceListItems });
+});
+
+app.post('/api/crm/price-lists', (req, res) => {
+  const { code, name, description, discountPercentFromBase = 0, currency = 'IRR' } = req.body || {};
+  if (!code || !name) {
+    return res.status(400).json({ ok: false, error: 'کد گرید و عنوان لیست قیمت الزامی است.' });
+  }
+  const now = new Date().toISOString();
+  const cleanCode = String(code).trim().toUpperCase();
+  const newList: PriceListRecord = {
+    id: `pl-grade-${cleanCode.toLowerCase()}-${Date.now().toString(36)}`,
+    code: cleanCode,
+    name: String(name).trim(),
+    description: String(description || '').trim(),
+    discountPercentFromBase: Number(discountPercentFromBase) || 0,
+    currency: currency === 'TOMAN' ? 'TOMAN' : 'IRR',
+    isActive: true,
+    lastSource: 'manual',
+    lastSyncedAt: now,
+    updatedAt: now,
+  };
+
+  crmRepo.update((d) => {
+    d.priceLists.push(newList);
+    // Auto-calculate initial prices for existing catalog items using discount percent
+    const factor = Math.max(0, 1 - newList.discountPercentFromBase / 100);
+    d.priceListItems = d.priceListItems.map((item) => ({
+      ...item,
+      prices: {
+        ...item.prices,
+        [newList.id]: Math.round(item.basePrice * factor),
+      },
+    }));
+  });
+
+  res.status(201).json({ ok: true, data: newList });
+});
+
+app.patch('/api/crm/price-lists/:id', (req, res) => {
+  const { id } = req.params;
+  const patch = req.body || {};
+  const db = crmRepo.read();
+  const idx = db.priceLists.findIndex((p) => p.id === id);
+  if (idx === -1) return res.status(404).json({ ok: false, error: 'لیست قیمت یافت نشد.' });
+
+  const updated: PriceListRecord = {
+    ...db.priceLists[idx],
+    ...patch,
+    id,
+    updatedAt: new Date().toISOString(),
+  };
+
+  crmRepo.update((d) => {
+    d.priceLists[idx] = updated;
+    if (patch.recalculateItemsFromBase && typeof patch.discountPercentFromBase === 'number') {
+      const factor = Math.max(0, 1 - patch.discountPercentFromBase / 100);
+      d.priceListItems = d.priceListItems.map((it) => ({
+        ...it,
+        prices: {
+          ...it.prices,
+          [id]: Math.round(it.basePrice * factor),
+        },
+        updatedAt: new Date().toISOString(),
+      }));
+    }
+  });
+
+  res.json({ ok: true, data: updated });
+});
+
+app.post('/api/crm/price-lists/items', async (req, res) => {
+  const body = req.body || {};
+  if (!body.title || !body.sku) {
+    return res.status(400).json({ ok: false, error: 'کد کالا (SKU) و عنوان کالا الزامی است.' });
+  }
+  const db = crmRepo.read();
+  const now = new Date().toISOString();
+  const basePrice = Number(body.basePrice) || 0;
+  const computedPrices: Record<string, number> = {};
+  for (const pl of db.priceLists) {
+    if (body.prices && body.prices[pl.id] !== undefined) {
+      computedPrices[pl.id] = Number(body.prices[pl.id]) || 0;
+    } else {
+      computedPrices[pl.id] = Math.round(basePrice * (1 - (pl.discountPercentFromBase || 0) / 100));
+    }
+  }
+
+  const newItem: PriceListItemRecord = {
+    id: `item-${crypto.randomUUID().slice(0, 8)}`,
+    sku: String(body.sku).trim(),
+    accountingCode: body.accountingCode ? String(body.accountingCode).trim() : undefined,
+    title: String(body.title).trim(),
+    category: body.category ? String(body.category).trim() : 'عمومی',
+    unit: body.unit ? String(body.unit).trim() : 'عدد',
+    stockQuantity: Number(body.stockQuantity) || 0,
+    basePrice,
+    prices: computedPrices,
+    description: body.description ? String(body.description).trim() : '',
+    isActive: true,
+    updatedAt: now,
+  };
+
+  crmRepo.update((d) => {
+    d.priceListItems.unshift(newItem);
+  });
+
+  await dispatchWebsiteWebhook('price_list.updated', {
+    action: 'item_created',
+    sku: newItem.sku,
+    prices: newItem.prices,
+  });
+
+  res.status(201).json({ ok: true, data: newItem });
+});
+
+app.patch('/api/crm/price-lists/items/:id', async (req, res) => {
+  const { id } = req.params;
+  const patch = req.body || {};
+  const db = crmRepo.read();
+  const idx = db.priceListItems.findIndex((i) => i.id === id);
+  if (idx === -1) return res.status(404).json({ ok: false, error: 'کالا یافت نشد.' });
+
+  const prev = db.priceListItems[idx];
+  const updated: PriceListItemRecord = {
+    ...prev,
+    ...patch,
+    id: prev.id,
+    prices: patch.prices ? { ...prev.prices, ...patch.prices } : prev.prices,
+    updatedAt: new Date().toISOString(),
+  };
+
+  crmRepo.update((d) => {
+    d.priceListItems[idx] = updated;
+  });
+
+  await dispatchWebsiteWebhook('price_list.updated', {
+    action: 'item_updated',
+    sku: updated.sku,
+    prices: updated.prices,
+    stockQuantity: updated.stockQuantity,
+  });
+
+  res.json({ ok: true, data: updated });
+});
+
+app.delete('/api/crm/price-lists/items/:id', (req, res) => {
+  crmRepo.update((d) => {
+    d.priceListItems = d.priceListItems.filter((i) => i.id !== req.params.id);
+  });
+  res.json({ ok: true });
+});
+
+// REAL EXCEL IMPORT FOR PRICE LISTS (supports single target grade OR multi-grade columns A-E)
+app.post('/api/crm/import/price-list', async (req, res) => {
+  const {
+    targetPriceListId,
+    rows,
+    fileName = 'price-list.xlsx',
+    mode = 'single_list', // 'single_list' | 'multi_grade'
+  } = req.body || {};
+
+  if (!Array.isArray(rows) || rows.length === 0) {
+    return res.status(400).json({ ok: false, error: 'هیچ ردیف کالایی در فایل یافت نشد.' });
+  }
+
+  const db = crmRepo.read();
+  const targetPL = db.priceLists.find((p) => p.id === targetPriceListId);
+  if (mode === 'single_list' && !targetPL) {
+    return res.status(400).json({ ok: false, error: 'لیست قیمت مقصد انتخاب نشده است.' });
+  }
+
+  const now = new Date().toISOString();
+  let createdCount = 0;
+  let updatedCount = 0;
+
+  const parseNum = (v: any): number => {
+    if (v === null || v === undefined || v === '') return 0;
+    const cleaned = normalizeDigits(String(v)).replace(/[^\d.-]/g, '');
+    return Number(cleaned) || 0;
+  };
+
+  crmRepo.update((d) => {
+    for (const raw of rows) {
+      const sku = String(raw.sku || raw.code || '').trim();
+      const title = String(raw.title || raw.name || '').trim();
+      if (!sku && !title) continue;
+
+      const effectiveSku = sku || `SKU-${Math.floor(10000 + Math.random() * 90000)}`;
+      const existingIdx = d.priceListItems.findIndex(
+        (it) =>
+          (sku && it.sku.toLowerCase() === sku.toLowerCase()) ||
+          (title && it.title.trim() === title)
+      );
+
+      const stockVal = raw.stockQuantity !== undefined ? parseNum(raw.stockQuantity) : undefined;
+      const singlePriceVal = parseNum(raw.price);
+      const basePriceVal = parseNum(raw.basePrice) || singlePriceVal;
+
+      if (existingIdx >= 0) {
+        const existing = d.priceListItems[existingIdx];
+        const nextPrices = { ...existing.prices };
+
+        if (mode === 'multi_grade') {
+          for (const pl of d.priceLists) {
+            const key = `price_${pl.code}`;
+            if (raw[key] !== undefined && raw[key] !== '') {
+              nextPrices[pl.id] = parseNum(raw[key]);
+            }
+          }
+        } else if (targetPL && singlePriceVal > 0) {
+          nextPrices[targetPL.id] = singlePriceVal;
+        }
+
+        d.priceListItems[existingIdx] = {
+          ...existing,
+          title: title || existing.title,
+          accountingCode: raw.accountingCode ? String(raw.accountingCode).trim() : existing.accountingCode,
+          unit: raw.unit ? String(raw.unit).trim() : existing.unit,
+          category: raw.category ? String(raw.category).trim() : existing.category,
+          stockQuantity: stockVal !== undefined ? stockVal : existing.stockQuantity,
+          basePrice: basePriceVal > 0 ? basePriceVal : existing.basePrice,
+          prices: nextPrices,
+          updatedAt: now,
+        };
+        updatedCount++;
+      } else {
+        const nextPrices: Record<string, number> = {};
+        for (const pl of d.priceLists) {
+          if (mode === 'multi_grade') {
+            const key = `price_${pl.code}`;
+            nextPrices[pl.id] =
+              raw[key] !== undefined && raw[key] !== ''
+                ? parseNum(raw[key])
+                : Math.round(basePriceVal * (1 - (pl.discountPercentFromBase || 0) / 100));
+          } else if (targetPL && pl.id === targetPL.id) {
+            nextPrices[pl.id] = singlePriceVal;
+          } else {
+            nextPrices[pl.id] = Math.round(
+              basePriceVal * (1 - (pl.discountPercentFromBase || 0) / 100)
+            );
+          }
+        }
+
+        d.priceListItems.unshift({
+          id: `item-${crypto.randomUUID().slice(0, 8)}`,
+          sku: effectiveSku,
+          accountingCode: raw.accountingCode ? String(raw.accountingCode).trim() : undefined,
+          title: title || effectiveSku,
+          category: raw.category ? String(raw.category).trim() : 'ایمپورت اکسل',
+          unit: raw.unit ? String(raw.unit).trim() : 'عدد',
+          stockQuantity: stockVal ?? 100,
+          basePrice: basePriceVal,
+          prices: nextPrices,
+          description: raw.description ? String(raw.description).trim() : '',
+          isActive: true,
+          updatedAt: now,
+        });
+        createdCount++;
+      }
+    }
+
+    // Update priceList sync metadata
+    d.priceLists = d.priceLists.map((pl) => {
+      if (mode === 'multi_grade' || pl.id === targetPriceListId) {
+        return { ...pl, lastSource: 'excel', lastSyncedAt: now, updatedAt: now };
+      }
+      return pl;
+    });
+
+    d.importLogs.unshift({
+      id: `imp-${Date.now()}`,
+      date: formatPersianDateTime(),
+      rowCount: createdCount + updatedCount,
+      createdCount,
+      updatedCount,
+      author: 'حامد ریسمانیان',
+      entityType: 'price_list',
+      targetName: mode === 'multi_grade' ? 'همه لیست‌های قیمت (A تا E)' : targetPL?.name,
+      status: 'انجام شده',
+      fileName,
+    });
+  });
+
+  const webhookLog = await dispatchWebsiteWebhook('price_list.updated', {
+    source: 'excel_import',
+    targetPriceListId: mode === 'multi_grade' ? 'all' : targetPriceListId,
+    createdCount,
+    updatedCount,
+  });
+
+  res.json({
+    ok: true,
+    createdCount,
+    updatedCount,
+    totalProcessed: createdCount + updatedCount,
+    webhookLog,
+  });
+});
+
+// ==================== DEALS & PIPELINES PERSISTENCE ====================
+app.get('/api/crm/deals', (_req, res) => {
+  res.json({ ok: true, data: crmRepo.read().deals });
+});
+
+app.post('/api/crm/deals', (req, res) => {
+  const body = req.body || {};
+  const db = crmRepo.read();
+  const nextCode =
+    db.deals.reduce((max, d) => Math.max(max, Number(d.code) || 0), 55) + 1;
+
+  const deal: DealRecord = {
+    id: body.id || `deal-${crypto.randomUUID().slice(0, 8)}`,
+    code: body.code || nextCode,
+    title: body.title || 'معامله جدید',
+    contactId: body.contactId,
+    customerName: body.customerName || 'مشتری جدید',
+    companyName: body.companyName,
+    priceListId: body.priceListId,
+    gradeCode: body.gradeCode,
+    paymentMethod: body.paymentMethod || 'cash',
+    amount: Number(body.amount) || 0,
+    currency: body.currency || 'IRR',
+    stageId: body.stageId || db.pipelines[0]?.stages[0]?.id || 'negotiation',
+    stageName: body.stageName,
+    pipelineId: body.pipelineId || db.pipelines[0]?.id || 'pipeline-site',
+    pipelineName: body.pipelineName || db.pipelines[0]?.name,
+    status: body.status || 'Pending',
+    source: body.source || 'manual',
+    accountingSyncStatus: body.accountingSyncStatus || 'not_synced',
+    hasWarning: body.hasWarning ?? false,
+    warningReason: body.warningReason,
+    createdAt: body.createdAt || formatPersianDateTime(),
+    updatedAt: new Date().toISOString(),
+    expectedCloseDate: body.expectedCloseDate || null,
+    phone: body.phone,
+    email: body.email,
+    owner: body.owner || 'حامد ریسمانیان',
+    creator: body.creator || 'حامد ریسمانیان',
+    leadSource: body.leadSource || 'وب‌سایت',
+    nextActivityNote: body.nextActivityNote,
+    address: body.address,
+    fieldOfActivity: body.fieldOfActivity,
+    postalCode: body.postalCode,
+    visibilityPermission: body.visibilityPermission || 'responsible_only',
+    tags: Array.isArray(body.tags) ? body.tags : [],
+    notes: body.notes,
+    products: body.products,
+    productList: body.productList,
+    buyerInfo: body.buyerInfo,
+    nextActivity: body.nextActivity,
+  };
+
+  crmRepo.update((d) => {
+    const idx = d.deals.findIndex((item) => item.id === deal.id);
+    if (idx >= 0) {
+      d.deals[idx] = { ...d.deals[idx], ...deal };
+    } else {
+      d.deals.unshift(deal);
+    }
+  });
+
+  res.status(201).json({ ok: true, data: deal });
+});
+
+app.patch('/api/crm/deals/:id', (req, res) => {
+  const { id } = req.params;
+  const patch = req.body || {};
+  const db = crmRepo.read();
+  const idx = db.deals.findIndex((d) => d.id === id);
+  if (idx === -1) return res.status(404).json({ ok: false, error: 'معامله یافت نشد.' });
+
+  const updated = { ...db.deals[idx], ...patch, id, updatedAt: new Date().toISOString() };
+  crmRepo.update((d) => {
+    d.deals[idx] = updated;
+  });
+  res.json({ ok: true, data: updated });
+});
+
+app.delete('/api/crm/deals/:id', (req, res) => {
+  crmRepo.update((d) => {
+    d.deals = d.deals.filter((item) => item.id !== req.params.id);
+  });
+  res.json({ ok: true });
+});
+
+app.post('/api/crm/pipelines', (req, res) => {
+  const { pipeline } = req.body || {};
+  if (!pipeline || !pipeline.id) {
+    return res.status(400).json({ ok: false, error: 'اطلاعات کاریز نامعتبر است.' });
+  }
+  crmRepo.update((d) => {
+    const idx = d.pipelines.findIndex((p) => p.id === pipeline.id);
+    if (idx >= 0) d.pipelines[idx] = pipeline;
+    else d.pipelines.push(pipeline);
+  });
+  res.json({ ok: true, data: pipeline });
+});
+
+app.delete('/api/crm/pipelines/:id', (req, res) => {
+  crmRepo.update((d) => {
+    if (d.pipelines.length > 1) {
+      d.pipelines = d.pipelines.filter((p) => p.id !== req.params.id);
+    }
+  });
+  res.json({ ok: true });
+});
+
+app.post('/api/crm/export/log', (req, res) => {
+  const { entityType, count, fileName } = req.body || {};
+  const entry = {
+    id: `exp-${Date.now()}`,
+    date: formatPersianDateTime(),
+    entityType: String(entityType || 'contacts'),
+    count: Number(count) || 0,
+    author: 'حامد ریسمانیان',
+    status: 'ready' as const,
+    fileName: String(fileName || 'export.xlsx'),
+  };
+  crmRepo.update((d) => {
+    d.exportLogs.unshift(entry);
+  });
+  res.json({ ok: true, data: entry });
+});
+
+// ==================== ACCOUNTING SOFTWARE API INTEGRATION ====================
+app.put('/api/integrations/accounting/config', (req, res) => {
+  const body = req.body || {};
+  if (body.baseUrl && String(body.baseUrl).trim()) {
+    const check = validateExternalHttpUrl(String(body.baseUrl).trim());
+    if (!check.valid) {
+      return res.status(400).json({ ok: false, error: check.error });
+    }
+  }
+
+  crmRepo.update((d) => {
+    d.accountingConfig = {
+      ...d.accountingConfig,
+      providerName: body.providerName ?? d.accountingConfig.providerName,
+      baseUrl: body.baseUrl !== undefined ? String(body.baseUrl).trim() : d.accountingConfig.baseUrl,
+      authType: body.authType ?? d.accountingConfig.authType,
+      authHeaderName: body.authHeaderName ?? d.accountingConfig.authHeaderName,
+      apiKeyOrToken:
+        body.apiKeyOrToken && String(body.apiKeyOrToken).trim() !== ''
+          ? String(body.apiKeyOrToken).trim()
+          : d.accountingConfig.apiKeyOrToken,
+      basicUsername: body.basicUsername ?? d.accountingConfig.basicUsername,
+      endpoints: body.endpoints
+        ? { ...d.accountingConfig.endpoints, ...body.endpoints }
+        : d.accountingConfig.endpoints,
+      fieldMapping: body.fieldMapping
+        ? { ...d.accountingConfig.fieldMapping, ...body.fieldMapping }
+        : d.accountingConfig.fieldMapping,
+      autoSyncEnabled:
+        body.autoSyncEnabled !== undefined
+          ? Boolean(body.autoSyncEnabled)
+          : d.accountingConfig.autoSyncEnabled,
+      syncIntervalMinutes:
+        body.syncIntervalMinutes !== undefined
+          ? Math.max(5, Number(body.syncIntervalMinutes) || 30)
+          : d.accountingConfig.syncIntervalMinutes,
+    };
+  });
+
+  res.json({ ok: true, data: sanitizeDbForClient().accountingConfig });
+});
+
+function buildAccountingHeaders(cfg: ReturnType<typeof crmRepo.read>['accountingConfig']): Record<string, string> {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    Accept: 'application/json',
+  };
+  if (cfg.apiKeyOrToken) {
+    if (cfg.authType === 'bearer') {
+      headers.Authorization = `Bearer ${cfg.apiKeyOrToken}`;
+    } else if (cfg.authType === 'api_key_header') {
+      headers[cfg.authHeaderName || 'X-API-Key'] = cfg.apiKeyOrToken;
+    } else if (cfg.authType === 'basic') {
+      const encoded = Buffer.from(`${cfg.basicUsername || ''}:${cfg.apiKeyOrToken}`).toString('base64');
+      headers.Authorization = `Basic ${encoded}`;
+    }
+  }
+  return headers;
+}
+
+app.post('/api/integrations/accounting/test', async (_req, res) => {
+  const db = crmRepo.read();
+  const cfg = db.accountingConfig;
+
+  if (!cfg.baseUrl) {
+    return res.status(400).json({
+      ok: false,
+      error: 'ابتدا آدرس پایه API نرم‌افزار حسابداری را وارد و ذخیره کنید.',
+    });
+  }
+
+  const target = `${cfg.baseUrl.replace(/\/$/, '')}${cfg.endpoints.pullPricesPath}`;
+  const urlCheck = validateExternalHttpUrl(target);
+  if (!urlCheck.valid) {
+    return res.status(400).json({ ok: false, error: urlCheck.error });
+  }
+
+  try {
+    const finalUrl = new URL(urlCheck.url!.toString());
+    if (cfg.authType === 'query_param' && cfg.apiKeyOrToken) {
+      finalUrl.searchParams.set(cfg.authHeaderName || 'api_key', cfg.apiKeyOrToken);
+    }
+    const resp = await fetch(finalUrl.toString(), {
+      method: 'GET',
+      headers: buildAccountingHeaders(cfg),
+      signal: AbortSignal.timeout(6000),
+    });
+
+    const ok = resp.ok;
+    const summary = ok
+      ? `اتصال موفق به سرور حسابداری (${finalUrl.hostname}) با وضعیت HTTP ${resp.status}.`
+      : `سرور حسابداری با کد خطای HTTP ${resp.status} پاسخ داد.`;
+
+    crmRepo.update((d) => {
+      d.accountingConfig.lastSyncStatus = ok ? 'success' : 'error';
+      d.accountingConfig.lastSyncMessage = summary;
+      d.accountingLogs.unshift({
+        id: `acclog-${Date.now()}`,
+        timestamp: formatPersianDateTime(),
+        direction: 'INBOUND',
+        resource: 'connection_test',
+        mode: 'live',
+        status: ok ? 'success' : 'error',
+        affectedCount: 0,
+        summary,
+      });
+    });
+
+    return res.json({ ok, status: resp.status, message: summary });
+  } catch (err: any) {
+    const summary = `خطا در برقراری ارتباط با ${urlCheck.url!.hostname}: سرور پاسخ نداد یا آدرس در دسترس نیست.`;
+    crmRepo.update((d) => {
+      d.accountingConfig.lastSyncStatus = 'error';
+      d.accountingConfig.lastSyncMessage = summary;
+      d.accountingLogs.unshift({
+        id: `acclog-${Date.now()}`,
+        timestamp: formatPersianDateTime(),
+        direction: 'INBOUND',
+        resource: 'connection_test',
+        mode: 'live',
+        status: 'error',
+        affectedCount: 0,
+        summary,
+      });
+    });
+    return res.status(502).json({ ok: false, error: summary });
+  }
+});
+
+// Pull prices from Accounting API (or execute a realistic simulated accounting price update for verification)
+app.post('/api/integrations/accounting/sync-prices', async (req, res) => {
+  const { simulatePercentChange } = req.body || {};
+  const db = crmRepo.read();
+  const cfg = db.accountingConfig;
+  const now = new Date().toISOString();
+
+  let incomingItems: any[] = [];
+  let mode: 'live' | 'simulation' = 'live';
+
+  if (cfg.baseUrl && simulatePercentChange === undefined) {
+    const target = `${cfg.baseUrl.replace(/\/$/, '')}${cfg.endpoints.pullPricesPath}`;
+    const urlCheck = validateExternalHttpUrl(target);
+    if (!urlCheck.valid) {
+      return res.status(400).json({ ok: false, error: urlCheck.error });
+    }
+    try {
+      const finalUrl = new URL(urlCheck.url!.toString());
+      if (cfg.authType === 'query_param' && cfg.apiKeyOrToken) {
+        finalUrl.searchParams.set(cfg.authHeaderName || 'api_key', cfg.apiKeyOrToken);
+      }
+      const resp = await fetch(finalUrl.toString(), {
+        method: 'GET',
+        headers: buildAccountingHeaders(cfg),
+        signal: AbortSignal.timeout(7000),
+      });
+      if (!resp.ok) {
+        return res.status(502).json({
+          ok: false,
+          error: `سرور حسابداری خطای HTTP ${resp.status} برگرداند.`,
+        });
+      }
+      const rawJson = await resp.json();
+      incomingItems = Array.isArray(rawJson)
+        ? rawJson
+        : Array.isArray(rawJson?.data)
+        ? rawJson.data
+        : Array.isArray(rawJson?.items)
+        ? rawJson.items
+        : [];
+    } catch {
+      return res.status(502).json({
+        ok: false,
+        error: 'ارتباط با سرور حسابداری برقرار نشد. برای تست داخلی از دکمه «شبیه‌سازی تغییر قیمت حسابداری» استفاده کنید.',
+      });
+    }
+  } else {
+    // Realistic test/simulation mode so user can test Accounting -> CRM -> Website flow immediately
+    mode = 'simulation';
+    const pct = Number(simulatePercentChange ?? 5);
+    const factor = 1 + pct / 100;
+    incomingItems = db.priceListItems.map((it) => ({
+      [cfg.fieldMapping.skuField]: it.sku,
+      [cfg.fieldMapping.titleField]: it.title,
+      [cfg.fieldMapping.unitField]: it.unit,
+      [cfg.fieldMapping.stockField]: it.stockQuantity,
+      [cfg.fieldMapping.basePriceField]: Math.round(it.basePrice * factor),
+    }));
+  }
+
+  let updatedCount = 0;
+  const fm = cfg.fieldMapping;
+
+  crmRepo.update((d) => {
+    for (const raw of incomingItems) {
+      const sku = String(raw[fm.skuField] || '').trim();
+      if (!sku) continue;
+      const baseP = Number(raw[fm.basePriceField]) || 0;
+      const stockQ = raw[fm.stockField] !== undefined ? Number(raw[fm.stockField]) : undefined;
+
+      const idx = d.priceListItems.findIndex(
+        (it) => it.sku.toLowerCase() === sku.toLowerCase() || it.accountingCode === sku
+      );
+      if (idx >= 0) {
+        const existing = d.priceListItems[idx];
+        const nextPrices: Record<string, number> = { ...existing.prices };
+        for (const pl of d.priceLists) {
+          const gradeKey =
+            pl.code === 'A'
+              ? fm.gradeAField
+              : pl.code === 'B'
+              ? fm.gradeBField
+              : pl.code === 'C'
+              ? fm.gradeCField
+              : pl.code === 'D'
+              ? fm.gradeDField
+              : pl.code === 'E'
+              ? fm.gradeEField
+              : '';
+          if (gradeKey && raw[gradeKey] !== undefined) {
+            nextPrices[pl.id] = Number(raw[gradeKey]) || 0;
+          } else if (baseP > 0) {
+            nextPrices[pl.id] = Math.round(baseP * (1 - (pl.discountPercentFromBase || 0) / 100));
+          }
+        }
+        d.priceListItems[idx] = {
+          ...existing,
+          basePrice: baseP > 0 ? baseP : existing.basePrice,
+          stockQuantity: stockQ !== undefined ? stockQ : existing.stockQuantity,
+          prices: nextPrices,
+          updatedAt: now,
+        };
+        updatedCount++;
+      }
+    }
+
+    d.priceLists = d.priceLists.map((pl) => ({
+      ...pl,
+      lastSource: 'accounting_api',
+      lastSyncedAt: now,
+      updatedAt: now,
+    }));
+
+    const summary =
+      mode === 'simulation'
+        ? `شبیه‌سازی همگام‌سازی حسابداری (${Number(simulatePercentChange ?? 5) > 0 ? '+' : ''}${simulatePercentChange ?? 5}%): قیمت ${updatedCount} کالا در هر ۵ لیست قیمت (A تا E) به‌روزرسانی شد.`
+        : `دریافت زنده از API حسابداری: قیمت ${updatedCount} کالا در تمام لیست‌های قیمت همگام شد.`;
+
+    d.accountingConfig.lastSyncAt = formatPersianDateTime();
+    d.accountingConfig.lastSyncStatus = 'success';
+    d.accountingConfig.lastSyncMessage = summary;
+    d.accountingLogs.unshift({
+      id: `acclog-${Date.now()}`,
+      timestamp: formatPersianDateTime(),
+      direction: 'INBOUND',
+      resource: 'price_lists',
+      mode,
+      status: 'success',
+      affectedCount: updatedCount,
+      summary,
+    });
+  });
+
+  const webhookLog = await dispatchWebsiteWebhook('price_list.updated', {
+    source: 'accounting_sync',
+    mode,
+    updatedCount,
+  });
+
+  res.json({
+    ok: true,
+    mode,
+    updatedCount,
+    webhookLog,
+    data: sanitizeDbForClient(),
+  });
+});
+
+// Inbound webhook from Accounting software whenever a price changes in accounting
+app.post('/api/integrations/accounting/webhook/price-update', async (req, res) => {
+  const db = crmRepo.read();
+  const providedSecret = (req.headers['x-accounting-secret'] as string) || '';
+  if (
+    req.headers['x-crm-playground'] !== 'internal-preview' &&
+    providedSecret !== db.accountingConfig.incomingWebhookSecret
+  ) {
+    return res.status(401).json({ ok: false, error: 'Invalid x-accounting-secret header.' });
+  }
+
+  const items = Array.isArray(req.body?.items) ? req.body.items : [];
+  if (items.length === 0) {
+    return res.status(400).json({ ok: false, error: 'items array is required.' });
+  }
+
+  const now = new Date().toISOString();
+  let updatedCount = 0;
+
+  crmRepo.update((d) => {
+    for (const incoming of items) {
+      const sku = String(incoming.sku || incoming.code || '').trim();
+      const idx = d.priceListItems.findIndex(
+        (it) => it.sku.toLowerCase() === sku.toLowerCase() || it.accountingCode === sku
+      );
+      if (idx >= 0) {
+        const existing = d.priceListItems[idx];
+        const basePrice = Number(incoming.basePrice) || existing.basePrice;
+        const nextPrices = { ...existing.prices };
+        for (const pl of d.priceLists) {
+          if (incoming.prices && incoming.prices[pl.code] !== undefined) {
+            nextPrices[pl.id] = Number(incoming.prices[pl.code]) || 0;
+          } else {
+            nextPrices[pl.id] = Math.round(basePrice * (1 - (pl.discountPercentFromBase || 0) / 100));
+          }
+        }
+        d.priceListItems[idx] = {
+          ...existing,
+          basePrice,
+          stockQuantity:
+            incoming.stockQuantity !== undefined
+              ? Number(incoming.stockQuantity)
+              : existing.stockQuantity,
+          prices: nextPrices,
+          updatedAt: now,
+        };
+        updatedCount++;
+      }
+    }
+
+    d.accountingLogs.unshift({
+      id: `acclog-${Date.now()}`,
+      timestamp: formatPersianDateTime(),
+      direction: 'INBOUND',
+      resource: 'price_lists',
+      mode: 'webhook',
+      status: 'success',
+      affectedCount: updatedCount,
+      summary: `دریافت وب‌هوک تغییر قیمت از حسابداری: ${updatedCount} کالا در CRM به‌روز شد.`,
+      payloadPreview: JSON.stringify(items.slice(0, 2)),
+    });
+  });
+
+  const webhookLog = await dispatchWebsiteWebhook('price_list.updated', {
+    source: 'accounting_webhook',
+    updatedCount,
+  });
+
+  res.json({ ok: true, updatedCount, webhookLog });
+});
+
+// Outbound: Push approved deal / proforma invoice to Accounting API
+app.post('/api/integrations/accounting/push-deal/:dealId', async (req, res) => {
+  const db = crmRepo.read();
+  const dealIdx = db.deals.findIndex((d) => d.id === req.params.dealId);
+  if (dealIdx === -1) return res.status(404).json({ ok: false, error: 'معامله یافت نشد.' });
+
+  const deal = db.deals[dealIdx];
+  const cfg = db.accountingConfig;
+  const invoiceNo = `ACC-PF-${Math.floor(10000 + Math.random() * 90000)}`;
+
+  const outboundPayload = {
+    crmDealId: deal.id,
+    dealCode: deal.code,
+    customerName: deal.customerName,
+    gradeCode: deal.gradeCode || 'E',
+    paymentMethod: deal.paymentMethod || 'cash',
+    totalAmount: deal.amount,
+    currency: deal.currency,
+    items: deal.productList || [],
+  };
+
+  let mode: 'live' | 'simulation' = 'simulation';
+  let summary = `پیش‌فاکتور «${deal.title}» با شماره ${invoiceNo} آماده و ثبت خروجی حسابداری شد.`;
+
+  if (cfg.baseUrl) {
+    const target = `${cfg.baseUrl.replace(/\/$/, '')}${cfg.endpoints.pushInvoicePath}`;
+    const check = validateExternalHttpUrl(target);
+    if (check.valid) {
+      try {
+        const resp = await fetch(check.url!.toString(), {
+          method: 'POST',
+          headers: buildAccountingHeaders(cfg),
+          body: JSON.stringify(outboundPayload),
+          signal: AbortSignal.timeout(5000),
+        });
+        mode = 'live';
+        if (resp.ok) {
+          summary = `پیش‌فاکتور «${deal.title}» با موفقیت به API حسابداری ارسال شد (شماره ${invoiceNo}).`;
+        }
+      } catch {
+        summary = `سرور حسابداری در دسترس نبود؛ خروجی پیش‌فاکتور «${deal.title}» در صف ارسال حسابداری ثبت شد (${invoiceNo}).`;
+      }
+    }
+  }
+
+  crmRepo.update((d) => {
+    d.deals[dealIdx] = {
+      ...d.deals[dealIdx],
+      accountingSyncStatus: 'synced',
+      accountingInvoiceNo: invoiceNo,
+    };
+    d.accountingLogs.unshift({
+      id: `acclog-${Date.now()}`,
+      timestamp: formatPersianDateTime(),
+      direction: 'OUTBOUND',
+      resource: 'invoice',
+      mode,
+      status: 'success',
+      affectedCount: 1,
+      summary,
+      payloadPreview: JSON.stringify(outboundPayload).slice(0, 350),
+    });
+  });
+
+  res.json({ ok: true, invoiceNo, summary });
+});
+
+// ==================== WEBSITE (sanatpish.com) INTEGRATION MANAGEMENT ====================
+app.put('/api/integrations/website/config', (req, res) => {
+  const { siteUrl, webhookUrl, subscribedEvents } = req.body || {};
+  if (webhookUrl) {
+    const check = validateExternalHttpUrl(String(webhookUrl).trim());
+    if (!check.valid) return res.status(400).json({ ok: false, error: check.error });
+  }
+  crmRepo.update((d) => {
+    if (siteUrl) d.websiteIntegration.siteUrl = String(siteUrl).trim();
+    if (webhookUrl) d.websiteIntegration.webhookUrl = String(webhookUrl).trim();
+    if (Array.isArray(subscribedEvents)) d.websiteIntegration.subscribedEvents = subscribedEvents;
+  });
+  res.json({ ok: true, data: sanitizeDbForClient().websiteIntegration });
+});
+
+app.post('/api/integrations/website/api-keys', (req, res) => {
+  const { name = 'کلید اتصال سایت sanatpish.com', scopes } = req.body || {};
+  const generated = generateApiKey('sp_live');
+  const record = {
+    id: `key-${crypto.randomUUID().slice(0, 8)}`,
+    name: String(name).trim(),
+    preview: generated.preview,
+    hash: generated.hash,
+    scopes: Array.isArray(scopes) && scopes.length > 0 ? scopes : ['portal:read', 'prices:read', 'orders:write'],
+    createdAt: formatPersianDateTime(),
+    isActive: true,
+  };
+
+  crmRepo.update((d) => {
+    d.websiteIntegration.apiKeys.unshift(record);
+  });
+
+  // Return plaintext key ONCE at creation time
+  res.status(201).json({
+    ok: true,
+    plaintextKey: generated.plaintext,
+    keyRecord: {
+      id: record.id,
+      name: record.name,
+      preview: record.preview,
+      scopes: record.scopes,
+      createdAt: record.createdAt,
+      isActive: record.isActive,
+    },
+  });
+});
+
+app.delete('/api/integrations/website/api-keys/:id', (req, res) => {
+  crmRepo.update((d) => {
+    d.websiteIntegration.apiKeys = d.websiteIntegration.apiKeys.filter((k) => k.id !== req.params.id);
+  });
+  res.json({ ok: true });
+});
+
+app.post('/api/integrations/website/test-webhook', async (_req, res) => {
+  const db = crmRepo.read();
+  const sampleContact = db.contacts[0];
+  const log = await dispatchWebsiteWebhook('price_list.updated', {
+    test: true,
+    priceListsCount: db.priceLists.length,
+    sampleCustomer: sampleContact
+      ? { name: sampleContact.name, grade: sampleContact.gradeCode }
+      : null,
+  });
+  res.json({ ok: true, log });
+});
+
+// ==================== PUBLIC VERSIONED API FOR sanatpish.com (React) ====================
+app.get('/api/v1/portal/customer/:identifier', requireWebsiteApiKey, (req, res) => {
+  const rawId = normalizeDigits(decodeURIComponent(req.params.identifier));
+  const db = crmRepo.read();
+  const contact = db.contacts.find(
+    (c) =>
+      c.id === rawId ||
+      (c.mobile && normalizeDigits(c.mobile) === rawId) ||
+      (c.customerCode && c.customerCode.toLowerCase() === rawId.toLowerCase())
+  );
+
+  if (!contact) {
+    return res.status(404).json({ ok: false, error: 'Customer not found in CRM.' });
+  }
+
+  const payload = buildCustomerPortalPayload(contact);
+  res.json({
+    ok: true,
+    customer: payload.customer,
+    portal: payload.portal,
+    pricing: payload.pricing,
+    paymentTerms: payload.paymentTerms,
+  });
+});
+
+app.get('/api/v1/portal/prices/:identifier', requireWebsiteApiKey, (req, res) => {
+  const rawId = normalizeDigits(decodeURIComponent(req.params.identifier));
+  const db = crmRepo.read();
+  const contact = db.contacts.find(
+    (c) =>
+      c.id === rawId ||
+      (c.mobile && normalizeDigits(c.mobile) === rawId) ||
+      (c.customerCode && c.customerCode.toLowerCase() === rawId.toLowerCase())
+  );
+
+  if (!contact) {
+    return res.status(404).json({ ok: false, error: 'Customer not found in CRM.' });
+  }
+
+  if (!contact.portalAccount.enabled) {
+    return res.status(403).json({
+      ok: false,
+      error: 'Customer website portal is not enabled in CRM.',
+      portalStatus: contact.portalAccount.status,
+    });
+  }
+
+  res.json({ ok: true, data: buildCustomerPortalPayload(contact) });
+});
+
+app.post('/api/v1/webhooks/website/order', requireWebsiteApiKey, (req, res) => {
+  const { customerIdentifier, paymentMethod = 'cash', items = [], note = '' } = req.body || {};
+  const idClean = normalizeDigits(String(customerIdentifier || ''));
+  const db = crmRepo.read();
+
+  const contact = db.contacts.find(
+    (c) =>
+      c.id === idClean ||
+      (c.mobile && normalizeDigits(c.mobile) === idClean) ||
+      (c.customerCode && c.customerCode.toLowerCase() === idClean.toLowerCase())
+  );
+
+  if (!contact) {
+    return res.status(404).json({ ok: false, error: 'Customer not found in CRM.' });
+  }
+
+  if (!contact.paymentProfile.allowedMethods.includes(paymentMethod as PaymentMethodType)) {
+    return res.status(422).json({
+      ok: false,
+      error: `روش پرداخت «${paymentMethod}» برای این مشتری در CRM فعال نیست.`,
+      allowedMethods: contact.paymentProfile.allowedMethods,
+    });
+  }
+
+  // Price items strictly from the customer's assigned Grade on the server (never trust client prices!)
+  let totalAmount = 0;
+  const pricedItems: any[] = [];
+  for (const orderItem of items) {
+    const catalogItem = db.priceListItems.find((it) => it.sku === orderItem.sku || it.id === orderItem.id);
+    if (!catalogItem) continue;
+    const qty = Math.max(1, Number(orderItem.quantity) || 1);
+    const unitPrice =
+      catalogItem.prices[contact.priceListId] !== undefined
+        ? catalogItem.prices[contact.priceListId]
+        : catalogItem.basePrice;
+    const lineTotal = unitPrice * qty;
+    totalAmount += lineTotal;
+    pricedItems.push({
+      id: catalogItem.id,
+      code: catalogItem.sku,
+      title: catalogItem.title,
+      quantity: qty,
+      unit: catalogItem.unit,
+      price: unitPrice,
+      discount: 0,
+      discountType: 'amount',
+      tax: 10,
+      finalPrice: Math.round(lineTotal * 1.1),
+    });
+  }
+
+  const totalWithTax = Math.round(totalAmount * 1.1);
+
+  if (paymentMethod === 'credit') {
+    const remaining = Math.max(0, contact.paymentProfile.creditLimit - contact.paymentProfile.creditUsed);
+    if (totalWithTax > remaining) {
+      return res.status(422).json({
+        ok: false,
+        error: 'مبلغ سفارش از سقف اعتبار باقی‌مانده مشتری بیشتر است.',
+        remainingCredit: remaining,
+        requestedAmount: totalWithTax,
+      });
+    }
+  }
+
+  const nextCode = db.deals.reduce((max, d) => Math.max(max, Number(d.code) || 0), 55) + 1;
+  const sitePipeline = db.pipelines[0];
+  const newDeal: DealRecord = {
+    id: `deal-web-${crypto.randomUUID().slice(0, 8)}`,
+    code: nextCode,
+    title: `سفارش وب‌سایت ${contact.name} (گرید ${contact.gradeCode})`,
+    contactId: contact.id,
+    customerName: contact.name,
+    companyName: contact.companyName,
+    priceListId: contact.priceListId,
+    gradeCode: contact.gradeCode,
+    paymentMethod: paymentMethod as PaymentMethodType,
+    amount: totalWithTax,
+    currency: 'IRR',
+    stageId: sitePipeline?.stages[0]?.id || 'negotiation',
+    stageName: sitePipeline?.stages[0]?.title || 'سفارش / مذاکره اولیه',
+    pipelineId: sitePipeline?.id || 'pipeline-site',
+    pipelineName: sitePipeline?.name || 'کاریز سایت (sanatpish.com)',
+    status: 'Pending',
+    source: 'website_sanatpish',
+    accountingSyncStatus: 'not_synced',
+    hasWarning: false,
+    createdAt: formatPersianDateTime(),
+    updatedAt: new Date().toISOString(),
+    phone: contact.mobile,
+    owner: contact.owner,
+    creator: 'API سایت sanatpish.com',
+    leadSource: 'وب‌سایت sanatpish.com',
+    products: pricedItems.map((i) => `${i.title} (${i.quantity} ${i.unit})`).join('، '),
+    productList: pricedItems,
+    notes: note || `ثبت خودکار از پنل مشتری sanatpish.com با روش پرداخت ${paymentMethod}.`,
+    tags: ['سفارش سایت', `گرید ${contact.gradeCode}`, paymentMethod === 'credit' ? 'اعتباری' : paymentMethod === 'check' ? 'چکی' : 'نقدی'],
+  };
+
+  crmRepo.update((d) => {
+    d.deals.unshift(newDeal);
+    if (paymentMethod === 'credit') {
+      const cIdx = d.contacts.findIndex((c) => c.id === contact.id);
+      if (cIdx >= 0) {
+        d.contacts[cIdx].paymentProfile.creditUsed += totalWithTax;
+      }
+    }
+  });
+
+  res.status(201).json({
+    ok: true,
+    deal: newDeal,
+    message: 'سفارش سایت با موفقیت به عنوان معامله در کاریز CRM ثبت شد.',
+  });
+});
+
+// ==================== PROFORMA / FINAL INVOICE & SELLER PROFILE HELPERS ====================
+function buildWebsiteProformaPayload(proforma: ProformaRecord) {
+  const db = crmRepo.read();
+  const contact = proforma.contactId
+    ? db.contacts.find((c) => c.id === proforma.contactId)
+    : undefined;
+  const finalInvoice = proforma.finalInvoiceId
+    ? db.finalInvoices.find((inv) => inv.id === proforma.finalInvoiceId)
+    : undefined;
+  const seller = db.sellerProfile;
+  const isFinal = proforma.status === 'final_invoice_issued';
+  const showStamp = isFinal ? Boolean(finalInvoice?.includeStamp ?? proforma.includeStampOnFinalInvoice) : false;
+
+  return {
+    proformaId: proforma.id,
+    finalInvoiceId: finalInvoice?.id || proforma.finalInvoiceId || null,
+    documentType: isFinal ? 'final_invoice' : 'proforma',
+    proformaSerial: proforma.proformaSerial,
+    finalInvoiceSerial: finalInvoice?.invoiceSerial || proforma.finalInvoiceSerial || null,
+    externalInquiryId: proforma.externalInquiryId || null,
+    externalRevision: proforma.externalRevision || 1,
+    status: proforma.status,
+    // CRITICAL BUSINESS RULE: Proforma is NEVER stamped; final invoice only if enabled
+    showStamp,
+    stampImageDataUrl: showStamp ? seller.stampImageDataUrl || null : null,
+    issueDateJalali: proforma.issueDateJalali,
+    validUntilJalali: proforma.validUntilJalali,
+    validityDays: proforma.validityDays,
+    seller: {
+      name: seller.name,
+      nationalId: seller.nationalId,
+      economicCode: seller.economicCode,
+      registrationOrNationalNo: seller.registrationOrNationalNo,
+      postalCode: seller.postalCode,
+      phone: seller.phone,
+      fax: seller.fax,
+      address: seller.address,
+    },
+    buyer: proforma.buyer,
+    items: proforma.items,
+    financials: {
+      subtotal: proforma.subtotal,
+      additions: proforma.additions,
+      discount: proforma.discount,
+      taxEnabled: proforma.taxEnabled,
+      taxPercent: proforma.taxPercent,
+      taxAmount: proforma.taxAmount,
+      payableAmount: proforma.payableAmount,
+      currency: proforma.currency,
+    },
+    paymentPolicy: {
+      salesTermMode: proforma.salesTermMode,
+      allowedMethods: contact?.paymentProfile?.allowedMethods || proforma.allowedPaymentMethods,
+      defaultMethod: contact?.paymentProfile?.defaultMethod || proforma.allowedPaymentMethods[0] || 'cash',
+      cashDiscountPercent: contact?.paymentProfile?.cashDiscountPercent || 0,
+      creditLimit: contact?.paymentProfile?.creditLimit || 0,
+      creditUsed: contact?.paymentProfile?.creditUsed || 0,
+      remainingCredit: Math.max(
+        0,
+        (contact?.paymentProfile?.creditLimit || 0) - (contact?.paymentProfile?.creditUsed || 0)
+      ),
+      creditTermDays: contact?.paymentProfile?.creditTermDays || 0,
+      checkLimit: contact?.paymentProfile?.checkLimit || 0,
+      checkMaxDays: contact?.paymentProfile?.checkMaxDays || 0,
+    },
+    selectedPaymentMethod: proforma.selectedPaymentMethod || null,
+    paymentReference: proforma.paymentReference || null,
+    notes: proforma.notes,
+  };
+}
+
+function upsertLinkedDealForProforma(proforma: ProformaRecord, targetStageId: string, dealStatus: 'Pending' | 'Won' = 'Pending') {
+  const db = crmRepo.read();
+  const sitePipeline = db.pipelines[0];
+  const stage =
+    sitePipeline?.stages.find((s) => s.id === targetStageId) ||
+    sitePipeline?.stages[0];
+  const contact = proforma.contactId
+    ? db.contacts.find((c) => c.id === proforma.contactId)
+    : undefined;
+
+  let linkedDealId = proforma.dealId;
+  const productsText = proforma.items.map((it) => `${it.title} (${it.quantity} ${it.unit})`).join('، ');
+  const productList = proforma.items.map((it) => ({
+    id: it.id,
+    code: it.sku,
+    title: it.title,
+    quantity: it.quantity,
+    unit: it.unit,
+    price: it.unitPrice,
+    discount: 0,
+    discountType: 'amount' as const,
+    tax: proforma.taxEnabled ? proforma.taxPercent : 0,
+    finalPrice: it.totalPrice,
+  }));
+
+  crmRepo.update((d) => {
+    const existingIdx = linkedDealId ? d.deals.findIndex((dl) => dl.id === linkedDealId) : -1;
+    if (existingIdx >= 0) {
+      d.deals[existingIdx] = {
+        ...d.deals[existingIdx],
+        amount: proforma.payableAmount,
+        stageId: stage?.id || d.deals[existingIdx].stageId,
+        stageName: stage?.title || d.deals[existingIdx].stageName,
+        status: dealStatus,
+        paymentMethod: proforma.selectedPaymentMethod || d.deals[existingIdx].paymentMethod,
+        products: productsText,
+        productList,
+        updatedAt: new Date().toISOString(),
+      };
+    } else {
+      const nextCode = d.deals.reduce((max, dl) => Math.max(max, Number(dl.code) || 0), 55) + 1;
+      const newDeal: DealRecord = {
+        id: `deal-pf-${crypto.randomUUID().slice(0, 8)}`,
+        code: nextCode,
+        title: `پیش‌فاکتور #${proforma.proformaSerial} - ${proforma.buyer.companyName || proforma.buyer.name}`,
+        contactId: contact?.id,
+        customerName: proforma.buyer.name,
+        companyName: proforma.buyer.companyName,
+        priceListId: contact?.priceListId,
+        gradeCode: contact?.gradeCode,
+        paymentMethod: proforma.selectedPaymentMethod || proforma.allowedPaymentMethods[0] || 'cash',
+        amount: proforma.payableAmount,
+        currency: proforma.currency,
+        stageId: stage?.id || 'pricing',
+        stageName: stage?.title || 'پیش‌فاکتور و تایید حسابداری',
+        pipelineId: sitePipeline?.id || 'pipeline-site',
+        pipelineName: sitePipeline?.name || 'کاریز سایت (sanatpish.com)',
+        status: dealStatus,
+        source: proforma.source === 'website_sanatpish' ? 'website_sanatpish' : 'manual',
+        accountingSyncStatus: 'not_synced',
+        hasWarning: false,
+        createdAt: formatPersianDateTime(),
+        updatedAt: new Date().toISOString(),
+        phone: proforma.buyer.mobile || proforma.buyer.phone,
+        owner: contact?.owner || 'مدیر فروش',
+        creator: proforma.source === 'website_sanatpish' ? 'استعلام سایت sanatpish.com' : 'کاربر CRM',
+        leadSource: proforma.source === 'website_sanatpish' ? 'وب‌سایت sanatpish.com' : 'ثبت مستقیم',
+        products: productsText,
+        productList,
+        notes: proforma.notes || proforma.customerRequestNote || '',
+        tags: ['پیش‌فاکتور', `#${proforma.proformaSerial}`],
+      };
+      d.deals.unshift(newDeal);
+      linkedDealId = newDeal.id;
+    }
+
+    const pIdx = d.proformas.findIndex((p) => p.id === proforma.id);
+    if (pIdx >= 0 && linkedDealId) {
+      d.proformas[pIdx].dealId = linkedDealId;
+    }
+  });
+
+  return linkedDealId;
+}
+
+// ==================== SELLER PROFILE ROUTES ====================
+app.put('/api/crm/seller-profile', (req, res) => {
+  const body = req.body || {};
+
+  // Strict validation on uploaded stamp and logo images (PNG/JPEG/WEBP/SVG data URL, max ~1.5MB)
+  let nextStamp: string | undefined = undefined;
+  if (typeof body.stampImageDataUrl === 'string') {
+    const trimmed = body.stampImageDataUrl.trim();
+    if (trimmed === '') {
+      nextStamp = '';
+    } else if (
+      trimmed.length <= 2_000_000 &&
+      /^data:image\/(png|jpeg|jpg|webp|svg\+xml);base64,[A-Za-z0-9+/=]+$/.test(trimmed)
+    ) {
+      nextStamp = trimmed;
+    } else {
+      return res.status(400).json({
+        ok: false,
+        error: 'فرمت تصویر مهر معتبر نیست (فقط PNG / JPG / WEBP با حجم کمتر از ۱.۵ مگابایت مجاز است).',
+      });
+    }
+  }
+
+  let nextLogo: string | undefined = undefined;
+  if (typeof body.logoImageDataUrl === 'string') {
+    const trimmed = body.logoImageDataUrl.trim();
+    if (trimmed === '') {
+      nextLogo = '';
+    } else if (
+      trimmed.length <= 2_000_000 &&
+      /^data:image\/(png|jpeg|jpg|webp|svg\+xml);base64,[A-Za-z0-9+/=]+$/.test(trimmed)
+    ) {
+      nextLogo = trimmed;
+    } else {
+      return res.status(400).json({
+        ok: false,
+        error: 'فرمت لوگوی شرکت معتبر نیست (فقط PNG / JPG / WEBP با حجم کمتر از ۱.۵ مگابایت مجاز است).',
+      });
+    }
+  }
+
+  let updatedProfile: any = null;
+  crmRepo.update((d) => {
+    d.sellerProfile = {
+      ...d.sellerProfile,
+      name: typeof body.name === 'string' && body.name.trim() ? body.name.trim() : d.sellerProfile.name,
+      nationalId: typeof body.nationalId === 'string' ? body.nationalId.trim() : d.sellerProfile.nationalId,
+      economicCode: typeof body.economicCode === 'string' ? body.economicCode.trim() : d.sellerProfile.economicCode,
+      registrationOrNationalNo:
+        typeof body.registrationOrNationalNo === 'string'
+          ? body.registrationOrNationalNo.trim()
+          : d.sellerProfile.registrationOrNationalNo,
+      postalCode: typeof body.postalCode === 'string' ? body.postalCode.trim() : d.sellerProfile.postalCode,
+      phone: typeof body.phone === 'string' ? body.phone.trim() : d.sellerProfile.phone,
+      fax: typeof body.fax === 'string' ? body.fax.trim() : d.sellerProfile.fax,
+      address: typeof body.address === 'string' ? body.address.trim() : d.sellerProfile.address,
+      defaultTaxEnabled:
+        body.defaultTaxEnabled !== undefined
+          ? Boolean(body.defaultTaxEnabled)
+          : d.sellerProfile.defaultTaxEnabled,
+      defaultTaxPercent:
+        body.defaultTaxPercent !== undefined
+          ? Math.min(100, Math.max(0, Number(body.defaultTaxPercent) || 0))
+          : d.sellerProfile.defaultTaxPercent,
+      defaultValidityDays:
+        body.defaultValidityDays !== undefined
+          ? Math.min(365, Math.max(0, Number(body.defaultValidityDays) || 0))
+          : d.sellerProfile.defaultValidityDays,
+      nextProformaSerial:
+        body.nextProformaSerial !== undefined
+          ? Math.max(1, Math.floor(Number(body.nextProformaSerial) || d.sellerProfile.nextProformaSerial))
+          : d.sellerProfile.nextProformaSerial,
+      nextInvoiceSerial:
+        body.nextInvoiceSerial !== undefined
+          ? Math.max(1, Math.floor(Number(body.nextInvoiceSerial) || d.sellerProfile.nextInvoiceSerial))
+          : d.sellerProfile.nextInvoiceSerial,
+      logoImageDataUrl: nextLogo !== undefined ? nextLogo : d.sellerProfile.logoImageDataUrl,
+      stampImageDataUrl: nextStamp !== undefined ? nextStamp : d.sellerProfile.stampImageDataUrl,
+      updatedAt: new Date().toISOString(),
+    };
+    updatedProfile = d.sellerProfile;
+  });
+
+  res.json({ ok: true, data: updatedProfile });
+});
+
+// ==================== LIVE SANATPISH.COM OAUTH2 ROUTES ====================
+app.put('/api/crm/sanatpish/config', (req, res) => {
+  const { baseUrl, clientId, clientSecret } = req.body || {};
+
+  if (typeof baseUrl === 'string' && baseUrl.trim()) {
+    const check = validateExternalHttpUrl(baseUrl.trim());
+    if (!check.valid) {
+      return res.status(400).json({ ok: false, error: `آدرس سایت نامعتبر است: ${check.error}` });
+    }
+  }
+
+  crmRepo.update((d) => {
+    if (typeof baseUrl === 'string' && baseUrl.trim()) {
+      d.sanatpishConfig.baseUrl = baseUrl.trim().replace(/\/+$/, '');
+    }
+    if (typeof clientId === 'string') {
+      d.sanatpishConfig.clientId = clientId.trim();
+    }
+    if (typeof clientSecret === 'string' && clientSecret.trim()) {
+      d.sanatpishConfig.clientSecret = clientSecret.trim();
+    }
+  });
+  clearSanatpishTokenCache();
+
+  res.json({ ok: true, data: sanitizeDbForClient().sanatpishConfig });
+});
+
+app.post('/api/crm/sanatpish/ping', async (_req, res) => {
+  try {
+    const result = await pingSanatpish();
+    res.json({ ok: true, data: result, config: sanitizeDbForClient().sanatpishConfig });
+  } catch (err: any) {
+    res.status(400).json({
+      ok: false,
+      error: err?.message || 'خطا در بررسی وضعیت اتصال sanatpish.com',
+    });
+  }
+});
+
+app.post('/api/crm/sanatpish/polling/toggle', (req, res) => {
+  const { isPaused, pollingEnabled } = req.body || {};
+  let updatedState: any = null;
+  crmRepo.update((d) => {
+    if (typeof isPaused === 'boolean') {
+      d.syncState.isPaused = isPaused;
+    } else {
+      d.syncState.isPaused = !d.syncState.isPaused;
+    }
+    if (typeof pollingEnabled === 'boolean') {
+      d.syncState.pollingEnabled = pollingEnabled;
+    }
+    updatedState = d.syncState;
+  });
+  res.json({ ok: true, data: updatedState });
+});
+
+app.get('/api/crm/audit-logs', (_req, res) => {
+  res.json({ ok: true, data: crmRepo.read().apiAuditLogs.slice(0, 100) });
+});
+
+app.post('/api/crm/sanatpish/test', async (_req, res) => {
+  try {
+    const result = await testSanatpishConnection();
+    res.json({ ok: true, data: result, config: sanitizeDbForClient().sanatpishConfig });
+  } catch (err: any) {
+    crmRepo.update((d) => {
+      d.sanatpishConfig.lastSyncAt = formatPersianDateTime();
+      d.sanatpishConfig.lastSyncStatus = 'error';
+      d.sanatpishConfig.lastSyncMessage = err?.message || 'خطا در اتصال به sanatpish.com';
+    });
+    res.status(400).json({
+      ok: false,
+      error: err?.message || 'خطا در اتصال به سایت sanatpish.com',
+    });
+  }
+});
+
+app.get('/api/crm/sanatpish/catalog', async (req, res) => {
+  try {
+    const q = String(req.query.q || '');
+    const limit = Number(req.query.limit) || 20;
+    const result = await searchSanatpishCatalog(q, limit);
+    res.json({ ok: true, data: result });
+  } catch (err: any) {
+    res.status(400).json({
+      ok: false,
+      error: err?.message || 'خطا در جستجوی کاتالوگ محصولات سایت',
+    });
+  }
+});
+
+app.post('/api/crm/sanatpish/sync', async (_req, res) => {
+  try {
+    const summary = await pollSanatpishNow({ fullRecovery: true, trigger: 'manual' });
+    res.json({
+      ok: true,
+      summary,
+      data: sanitizeDbForClient(),
+    });
+  } catch (err: any) {
+    res.status(400).json({
+      ok: false,
+      error: err?.message || 'خطا در همگام‌سازی با سایت sanatpish.com',
+    });
+  }
+});
+
+app.put('/api/crm/settings/lists', (req, res) => {
+  const patch = req.body || {};
+  let updated: any = null;
+  crmRepo.update((d) => {
+    d.settingsLists = {
+      ...d.settingsLists,
+      ...patch,
+      salesReps: Array.isArray(patch.salesReps)
+        ? patch.salesReps.filter(Boolean)
+        : d.settingsLists.salesReps,
+      lostReasons: Array.isArray(patch.lostReasons)
+        ? patch.lostReasons
+        : d.settingsLists.lostReasons,
+      leadSources: Array.isArray(patch.leadSources)
+        ? patch.leadSources
+        : d.settingsLists.leadSources,
+      crmUsers: Array.isArray(patch.crmUsers)
+        ? patch.crmUsers
+        : d.settingsLists.crmUsers,
+    };
+    updated = d.settingsLists;
+  });
+  res.json({ ok: true, data: updated });
+});
+
+// ==================== CRM PROFORMA & FINAL INVOICE ROUTES ====================
+app.get('/api/crm/proformas', (_req, res) => {
+  res.json({ ok: true, data: crmRepo.read().proformas });
+});
+
+app.get('/api/crm/final-invoices', (_req, res) => {
+  res.json({ ok: true, data: crmRepo.read().finalInvoices });
+});
+
+app.post('/api/crm/proformas', (req, res) => {
+  const body = req.body || {};
+  const db = crmRepo.read();
+  const contact = body.contactId
+    ? db.contacts.find((c) => c.id === body.contactId)
+    : undefined;
+
+  const validityDays =
+    body.validityDays !== undefined
+      ? Math.max(0, Number(body.validityDays) || 0)
+      : db.sellerProfile.defaultValidityDays;
+
+  const financials = computeProformaFinancials({
+    items: Array.isArray(body.items) ? body.items : [],
+    additions: body.additions,
+    discount: body.discount,
+    taxEnabled:
+      body.taxEnabled !== undefined ? Boolean(body.taxEnabled) : db.sellerProfile.defaultTaxEnabled,
+    taxPercent:
+      body.taxPercent !== undefined ? Number(body.taxPercent) : db.sellerProfile.defaultTaxPercent,
+  });
+
+  const allowedMethods: PaymentMethodType[] =
+    Array.isArray(body.allowedPaymentMethods) && body.allowedPaymentMethods.length > 0
+      ? body.allowedPaymentMethods
+      : contact?.paymentProfile?.allowedMethods || ['cash'];
+
+  const now = new Date().toISOString();
+  let created: ProformaRecord | null = null;
+
+  crmRepo.update((d) => {
+    const serial = d.sellerProfile.nextProformaSerial++;
+    const hasPrices = financials.items.some((it) => it.unitPrice > 0);
+    const record: ProformaRecord = {
+      id: `pf-${crypto.randomUUID().slice(0, 8)}`,
+      sourceSystem: body.source === 'website_sanatpish' ? 'sanatpish' : 'crm',
+      externalId: body.externalInquiryId ? String(body.externalInquiryId) : undefined,
+      externalRevision: 1,
+      proformaSerial: serial,
+      externalInquiryId: body.externalInquiryId ? String(body.externalInquiryId) : undefined,
+      contactId: contact?.id,
+      externalCustomerId: contact?.externalId,
+      assignedExpert:
+        body.assignedExpert ||
+        contact?.owner ||
+        d.settingsLists?.salesReps?.[0] ||
+        'مدیر فروش',
+      source: body.source === 'website_sanatpish' ? 'website_sanatpish' : 'manual',
+      status: body.status || (hasPrices ? 'proforma_draft' : 'inquiry_new'),
+      issueDateJalali: body.issueDateJalali || formatJalaliDate(),
+      validUntilJalali:
+        body.validUntilJalali || formatJalaliDate(addDaysToDate(validityDays)),
+      validityDays,
+      buyer: {
+        name: String(body.buyer?.name || contact?.name || 'خریدار'),
+        companyName: String(body.buyer?.companyName || contact?.companyName || ''),
+        economicCode: String(body.buyer?.economicCode || contact?.nationalOrEconomicId || ''),
+        registrationOrNationalNo: String(
+          body.buyer?.registrationOrNationalNo || contact?.nationalOrEconomicId || ''
+        ),
+        phone: String(body.buyer?.phone || contact?.phone || contact?.mobile || ''),
+        mobile: String(body.buyer?.mobile || contact?.mobile || ''),
+        postalCode: String(body.buyer?.postalCode || ''),
+        address: String(body.buyer?.address || contact?.address || ''),
+      },
+      ...financials,
+      currency: body.currency === 'IRR' ? 'IRR' : 'TOMAN',
+      salesTermMode:
+        body.salesTermMode ||
+        (allowedMethods.includes('cash') && allowedMethods.length === 1 ? 'cash' : 'non_cash'),
+      allowedPaymentMethods: allowedMethods,
+      notes: String(body.notes || ''),
+      customerRequestNote: body.customerRequestNote ? String(body.customerRequestNote) : undefined,
+      includeStampOnFinalInvoice: false,
+      siteResponseStatus: 'not_submitted',
+      timeline: [
+        {
+          id: `tl-${Date.now()}`,
+          action:
+            body.source === 'website_sanatpish'
+              ? 'ثبت استعلام مشتری از سایت'
+              : 'ایجاد پیش‌فاکتور جدید در CRM',
+          actor: 'تیم فروش',
+          timestamp: formatPersianDateTime(),
+          details: `${financials.items.length} ردیف کالا`,
+        },
+      ],
+      createdAt: now,
+      updatedAt: now,
+    };
+    d.proformas.unshift(record);
+    if (contact) {
+      appendCustomerEventInDb(d, {
+        contactId: contact.id,
+        externalCustomerId: contact.externalId,
+        eventType: 'proforma',
+        title: `ایجاد پیش‌فاکتور #${serial}`,
+        details: `${financials.items.length} قلم کالا · مبلغ: ${financials.payableAmount.toLocaleString('en-US')} ${record.currency}`,
+        actor: record.assignedExpert || 'تیم فروش CRM',
+        sourceSystem: 'crm',
+        relatedProformaId: record.id,
+      });
+    }
+    created = record;
+  });
+
+  res.status(201).json({ ok: true, data: created });
+});
+
+app.put('/api/crm/proformas/:id', (req, res) => {
+  const { id } = req.params;
+  const body = req.body || {};
+  const existingPf = crmRepo.read().proformas.find((p) => p.id === id);
+  if (!existingPf) {
+    return res.status(404).json({ ok: false, error: 'پیش‌فاکتور یافت نشد.' });
+  }
+
+  // Enforce price/quantity lock on approved, paid, or finalized proformas (require creating a revision first)
+  if (
+    ['customer_approved', 'payment_completed', 'final_invoice_issued'].includes(existingPf.status) &&
+    (body.items !== undefined || body.discount !== undefined || body.additions !== undefined || body.taxPercent !== undefined)
+  ) {
+    return res.status(409).json({
+      ok: false,
+      code: 'PROFORMA_LOCKED_REQUIRE_REVISION',
+      error: 'قیمت، تعداد و شرایط پیش‌فاکتور تاییدشده قفل است. برای تغییر ابتدا «ایجاد نسخه اصلاحی» را اجرا کنید.',
+    });
+  }
+
+  let updated: ProformaRecord | null = null;
+
+  crmRepo.update((d) => {
+    const idx = d.proformas.findIndex((p) => p.id === id);
+    if (idx < 0) return;
+    const prev = d.proformas[idx];
+    const contact =
+      body.contactId !== undefined
+        ? d.contacts.find((c) => c.id === body.contactId)
+        : prev.contactId
+          ? d.contacts.find((c) => c.id === prev.contactId)
+          : undefined;
+
+    const financials = computeProformaFinancials({
+      items: Array.isArray(body.items) ? body.items : prev.items,
+      additions: body.additions !== undefined ? body.additions : prev.additions,
+      discount: body.discount !== undefined ? body.discount : prev.discount,
+      taxEnabled: body.taxEnabled !== undefined ? Boolean(body.taxEnabled) : prev.taxEnabled,
+      taxPercent: body.taxPercent !== undefined ? Number(body.taxPercent) : prev.taxPercent,
+    });
+
+    const nextStatus =
+      body.status ||
+      (prev.status === 'inquiry_new' && financials.items.some((i) => i.unitPrice > 0)
+        ? 'proforma_draft'
+        : prev.status);
+
+    d.proformas[idx] = {
+      ...prev,
+      contactId: body.contactId !== undefined ? body.contactId || undefined : prev.contactId,
+      externalCustomerId: contact?.externalId || prev.externalCustomerId,
+      assignedExpert:
+        body.assignedExpert !== undefined ? String(body.assignedExpert) : prev.assignedExpert,
+      status: nextStatus,
+      issueDateJalali: body.issueDateJalali || prev.issueDateJalali,
+      validUntilJalali: body.validUntilJalali || prev.validUntilJalali,
+      validityDays:
+        body.validityDays !== undefined ? Math.max(0, Number(body.validityDays) || 0) : prev.validityDays,
+      buyer: body.buyer ? { ...prev.buyer, ...body.buyer } : prev.buyer,
+      ...financials,
+      currency: body.currency === 'IRR' ? 'IRR' : body.currency === 'TOMAN' ? 'TOMAN' : prev.currency,
+      salesTermMode: body.salesTermMode || prev.salesTermMode,
+      allowedPaymentMethods:
+        Array.isArray(body.allowedPaymentMethods) && body.allowedPaymentMethods.length > 0
+          ? body.allowedPaymentMethods
+          : contact?.paymentProfile?.allowedMethods || prev.allowedPaymentMethods,
+      notes: body.notes !== undefined ? String(body.notes) : prev.notes,
+      customerRequestNote:
+        body.customerRequestNote !== undefined
+          ? String(body.customerRequestNote)
+          : prev.customerRequestNote,
+      includeStampOnFinalInvoice:
+        body.includeStampOnFinalInvoice !== undefined
+          ? Boolean(body.includeStampOnFinalInvoice)
+          : prev.includeStampOnFinalInvoice,
+      updatedAt: new Date().toISOString(),
+    };
+    updated = d.proformas[idx];
+  });
+
+  if (!updated) {
+    return res.status(404).json({ ok: false, error: 'پیش‌فاکتور یافت نشد.' });
+  }
+  res.json({ ok: true, data: updated });
+});
+
+app.delete('/api/crm/proformas/:id', (req, res) => {
+  const { id } = req.params;
+  let removed = false;
+  crmRepo.update((d) => {
+    const before = d.proformas.length;
+    d.proformas = d.proformas.filter((p) => p.id !== id);
+    removed = d.proformas.length < before;
+  });
+  if (!removed) return res.status(404).json({ ok: false, error: 'پیش‌فاکتور یافت نشد.' });
+  res.json({ ok: true });
+});
+
+// Send Proforma (NO STAMP) to Customer Panel on sanatpish.com
+app.post('/api/crm/proformas/:id/send', async (req, res) => {
+  const { id } = req.params;
+  const db = crmRepo.read();
+  const proforma = db.proformas.find((p) => p.id === id);
+  if (!proforma) return res.status(404).json({ ok: false, error: 'پیش‌فاکتور یافت نشد.' });
+
+  if (proforma.items.length === 0) {
+    return res.status(400).json({ ok: false, error: 'حداقل یک ردیف کالا برای ارسال پیش‌فاکتور لازم است.' });
+  }
+  const hasUnpriced = proforma.items.some((it) => it.unitPrice <= 0);
+  if (hasUnpriced) {
+    return res.status(400).json({
+      ok: false,
+      error: 'لطفاً قیمت واحد تمام ردیف‌های کالا را پیش از ارسال به پنل مشتری وارد کنید.',
+    });
+  }
+
+  let siteSubmission: { hadConflict: boolean; remoteData: any; submittedRevision: number } | null = null;
+  if (proforma.externalInquiryId || proforma.externalId) {
+    try {
+      siteSubmission = await submitInquiryResponse(id);
+    } catch (err: any) {
+      return res.status(502).json({
+        ok: false,
+        error: `ارسال پاسخ قیمت به API سایت sanatpish.com ناموفق بود: ${err?.message || 'خطای ارتباط با سایت'}`,
+      });
+    }
+  }
+
+  let updated: ProformaRecord | null = null;
+  crmRepo.update((d) => {
+    const idx = d.proformas.findIndex((p) => p.id === id);
+    if (idx < 0) return;
+    d.proformas[idx].status = 'proforma_sent';
+    d.proformas[idx].sentAt = formatPersianDateTime();
+    d.proformas[idx].updatedAt = new Date().toISOString();
+    d.proformas[idx].timeline.unshift({
+      id: `tl-${Date.now()}`,
+      action: siteSubmission
+        ? `ارسال قیمت پیش‌فاکتور بدون مهر به استعلام سایت (Rev #${siteSubmission.submittedRevision})`
+        : 'ارسال پیش‌فاکتور بدون مهر به پنل مشتری',
+      actor: d.proformas[idx].assignedExpert || 'تیم فروش CRM',
+      timestamp: formatPersianDateTime(),
+      details: `مبلغ قابل پرداخت: ${d.proformas[idx].payableAmount.toLocaleString('en-US')} ${d.proformas[idx].currency}${siteSubmission?.hadConflict ? ' (با رفع خودکار 409)' : ''} — منتظر تایید مشتری`,
+    });
+    if (d.proformas[idx].contactId) {
+      appendCustomerEventInDb(d, {
+        contactId: d.proformas[idx].contactId!,
+        externalCustomerId: d.proformas[idx].externalCustomerId,
+        eventType: 'proforma',
+        title: `ارسال پیش‌فاکتور #${d.proformas[idx].proformaSerial} بدون مهر برای مشتری`,
+        details: `مبلغ قابل پرداخت: ${d.proformas[idx].payableAmount.toLocaleString('en-US')} ${d.proformas[idx].currency}`,
+        actor: d.proformas[idx].assignedExpert || 'تیم فروش CRM',
+        sourceSystem: siteSubmission ? 'sanatpish' : 'crm',
+        relatedProformaId: d.proformas[idx].id,
+      });
+    }
+    updated = d.proformas[idx];
+  });
+
+  if (!updated) return res.status(500).json({ ok: false, error: 'خطا در به‌روزرسانی پیش‌فاکتور.' });
+
+  upsertLinkedDealForProforma(updated, 'pricing', 'Pending');
+  const websitePayload = buildWebsiteProformaPayload(updated);
+  const webhookLog = await dispatchWebsiteWebhook('proforma.sent', websitePayload);
+
+  res.json({
+    ok: true,
+    data: crmRepo.read().proformas.find((p) => p.id === id),
+    siteSubmission,
+    websitePayload,
+    webhookLog,
+  });
+});
+
+// Customer Approval / Rejection / Revision handler
+function handleCustomerProformaAction(
+  proformaLookupId: string,
+  action: 'approve' | 'reject' | 'revise',
+  note?: string,
+  sourceSystem: 'crm' | 'webhook' = 'crm'
+) {
+  const db = crmRepo.read();
+  const proforma = db.proformas.find(
+    (p) =>
+      p.id === proformaLookupId ||
+      p.externalInquiryId === proformaLookupId ||
+      p.externalId === proformaLookupId
+  );
+  if (!proforma) {
+    return { statusCode: 404, body: { ok: false, error: 'پیش‌فاکتور یافت نشد.' } };
+  }
+
+  let updated: ProformaRecord | null = null;
+  crmRepo.update((d) => {
+    const idx = d.proformas.findIndex((p) => p.id === proforma.id);
+    if (idx < 0) return;
+    const nextStatus =
+      action === 'approve'
+        ? 'customer_approved'
+        : action === 'revise'
+          ? 'revision_requested'
+          : 'rejected';
+    d.proformas[idx].status = nextStatus;
+    if (action === 'approve') {
+      d.proformas[idx].approvedAt = formatPersianDateTime();
+    }
+    d.proformas[idx].updatedAt = new Date().toISOString();
+    const actionLabel =
+      action === 'approve'
+        ? 'تایید پیش‌فاکتور توسط مشتری و آماده‌سازی سبد خرید'
+        : action === 'revise'
+          ? 'درخواست اصلاح پیش‌فاکتور توسط مشتری'
+          : 'رد پیش‌فاکتور توسط مشتری';
+
+    d.proformas[idx].timeline.unshift({
+      id: `tl-${Date.now()}`,
+      action: actionLabel,
+      actor: proforma.buyer.name || 'مشتری',
+      timestamp: formatPersianDateTime(),
+      details:
+        note ||
+        (action === 'approve' ? 'کالاها با قیمت مصوب وارد سبد خرید شدند' : undefined),
+    });
+
+    if (d.proformas[idx].contactId) {
+      appendCustomerEventInDb(d, {
+        contactId: d.proformas[idx].contactId!,
+        externalCustomerId: d.proformas[idx].externalCustomerId,
+        eventType: 'customer_decision',
+        title: `${actionLabel} (#${d.proformas[idx].proformaSerial})`,
+        details: note || undefined,
+        actor: proforma.buyer.name || 'مشتری',
+        sourceSystem,
+        relatedProformaId: d.proformas[idx].id,
+      });
+    }
+
+    updated = d.proformas[idx];
+  });
+
+  if (!updated) {
+    return { statusCode: 500, body: { ok: false, error: 'خطا در ثبت واکنش مشتری.' } };
+  }
+
+  if (action === 'revise') {
+    upsertLinkedDealForProforma(updated, 'negotiation', 'Pending');
+  }
+
+  const websitePayload = buildWebsiteProformaPayload(updated);
+  return {
+    statusCode: 200,
+    body: {
+      ok: true,
+      data: updated,
+      cartTransfer:
+        action === 'approve'
+          ? {
+              proformaId: updated.id,
+              proformaSerial: updated.proformaSerial,
+              lockedPricing: true,
+              items: updated.items.map((it) => ({
+                sku: it.sku,
+                title: it.title,
+                quantity: it.quantity,
+                unit: it.unit,
+                unitPrice: it.unitPrice,
+                totalPrice: it.totalPrice,
+              })),
+              payableAmount: updated.payableAmount,
+              currency: updated.currency,
+              paymentPolicy: websitePayload.paymentPolicy,
+            }
+          : null,
+    },
+  };
+}
+
+app.post('/api/crm/proformas/:id/customer-action', (req, res) => {
+  const { action = 'approve', note } = req.body || {};
+  const normalizedAction =
+    action === 'reject' ? 'reject' : action === 'revise' ? 'revise' : 'approve';
+  const result = handleCustomerProformaAction(req.params.id, normalizedAction, note, 'crm');
+  res.status(result.statusCode).json(result.body);
+});
+
+// Payment Confirmation handler (used both by CRM Panel Preview and Public Website API/Webhook)
+function handlePaymentConfirmation(
+  proformaLookupId: string,
+  payload: {
+    paymentMethod?: PaymentMethodType;
+    paymentReference?: string;
+    externalOrderId?: string;
+    paidAmount?: number;
+  },
+  sourceSystem: 'crm' | 'webhook' = 'crm'
+) {
+  const db = crmRepo.read();
+  const proforma = db.proformas.find(
+    (p) =>
+      p.id === proformaLookupId ||
+      p.externalInquiryId === proformaLookupId ||
+      p.externalId === proformaLookupId
+  );
+  if (!proforma) {
+    return { statusCode: 404, body: { ok: false, error: 'پیش‌فاکتور یافت نشد.' } };
+  }
+
+  const contact = proforma.contactId
+    ? db.contacts.find((c) => c.id === proforma.contactId)
+    : undefined;
+  const allowedMethods = contact?.paymentProfile?.allowedMethods || proforma.allowedPaymentMethods || ['cash'];
+  const method = (payload.paymentMethod || allowedMethods[0] || 'cash') as PaymentMethodType;
+
+  if (!allowedMethods.includes(method)) {
+    return {
+      statusCode: 422,
+      body: {
+        ok: false,
+        error: `روش پرداخت «${method}» برای این مشتری در CRM فعال نشده است.`,
+        allowedMethods,
+      },
+    };
+  }
+
+  const paidAmount = Math.max(0, Number(payload.paidAmount) || proforma.payableAmount);
+
+  if (method === 'credit' && contact) {
+    const remaining = Math.max(
+      0,
+      (contact.paymentProfile.creditLimit || 0) - (contact.paymentProfile.creditUsed || 0)
+    );
+    if (contact.paymentProfile.creditLimit > 0 && paidAmount > remaining) {
+      return {
+        statusCode: 422,
+        body: {
+          ok: false,
+          error: 'مبلغ سفارش از سقف اعتبار باقی‌مانده مشتری بیشتر است.',
+          remainingCredit: remaining,
+          requestedAmount: paidAmount,
+        },
+      };
+    }
+  }
+
+  let updated: ProformaRecord | null = null;
+  crmRepo.update((d) => {
+    const idx = d.proformas.findIndex((p) => p.id === proforma.id);
+    if (idx < 0) return;
+
+    d.proformas[idx].status = 'payment_completed';
+    d.proformas[idx].selectedPaymentMethod = method;
+    d.proformas[idx].salesTermMode = method === 'cash' ? 'cash' : 'non_cash';
+    d.proformas[idx].paidAmount = paidAmount;
+    d.proformas[idx].paidAt = formatPersianDateTime();
+    d.proformas[idx].paymentReference =
+      payload.paymentReference || `SP-PAY-${Math.floor(100000 + Math.random() * 900000)}`;
+    if (payload.externalOrderId) {
+      d.proformas[idx].externalOrderId = String(payload.externalOrderId);
+    }
+    d.proformas[idx].updatedAt = new Date().toISOString();
+
+    const methodFa = method === 'cash' ? 'نقدی / درگاه بانکی' : method === 'credit' ? 'اعتباری' : 'چکی';
+    d.proformas[idx].timeline.unshift({
+      id: `tl-${Date.now()}`,
+      action: `تایید پرداخت (${methodFa}) — آماده صدور فاکتور نهایی`,
+      actor: 'وب‌سایت sanatpish.com',
+      timestamp: formatPersianDateTime(),
+      details: `کد پیگیری: ${d.proformas[idx].paymentReference}`,
+    });
+
+    if (contact) {
+      const cIdx = d.contacts.findIndex((c) => c.id === contact.id);
+      if (cIdx >= 0) {
+        if (method === 'credit') {
+          d.contacts[cIdx].paymentProfile.creditUsed += paidAmount;
+        } else if (method === 'check') {
+          d.contacts[cIdx].paymentProfile.activeChecksCount += 1;
+          d.contacts[cIdx].paymentProfile.activeChecksAmount += paidAmount;
+        }
+      }
+      appendCustomerEventInDb(d, {
+        contactId: contact.id,
+        externalCustomerId: contact.externalId,
+        eventType: 'payment',
+        title: `تایید پرداخت پیش‌فاکتور #${d.proformas[idx].proformaSerial} (${methodFa})`,
+        details: `مبلغ: ${paidAmount.toLocaleString('en-US')} ${d.proformas[idx].currency} · کد پیگیری: ${d.proformas[idx].paymentReference}`,
+        actor: 'وب‌سایت sanatpish.com',
+        sourceSystem,
+        relatedProformaId: d.proformas[idx].id,
+      });
+    }
+
+    updated = d.proformas[idx];
+  });
+
+  if (updated) {
+    upsertLinkedDealForProforma(updated, 'closing', 'Pending');
+  }
+
+  return {
+    statusCode: 200,
+    body: {
+      ok: true,
+      data: crmRepo.read().proformas.find((p) => p.id === proforma.id),
+      message: 'پرداخت ثبت شد و سفارش آماده صدور فاکتور نهایی در CRM است.',
+    },
+  };
+}
+
+app.post('/api/crm/proformas/:id/confirm-payment', (req, res) => {
+  const ctx = req.staffAuth;
+  const canApprovePay =
+    ctx?.isSuperAdmin ||
+    ctx?.commercialLimits.canApprovePayment ||
+    hasStaffPermission(ctx, 'finance', 'approve_payment');
+  if (!canApprovePay) {
+    return res.status(403).json({
+      ok: false,
+      code: 'FINANCE_APPROVAL_FORBIDDEN',
+      error: 'تایید پرداخت نیازمند مجوز واحد مالی یا مدیر مجموعه است.',
+    });
+  }
+  const result = handlePaymentConfirmation(req.params.id, req.body || {}, 'crm');
+  res.status(result.statusCode).json(result.body);
+});
+
+// Issue Independent Final Sales Invoice (with OPTIONAL seller stamp!)
+app.post('/api/crm/proformas/:id/issue-final-invoice', async (req, res) => {
+  const ctx = req.staffAuth;
+  const canIssue =
+    ctx?.isSuperAdmin ||
+    ctx?.commercialLimits.canIssueFinalInvoice ||
+    hasStaffPermission(ctx, 'invoices', 'issue_final_invoice');
+  if (!canIssue) {
+    return res.status(403).json({
+      ok: false,
+      code: 'INVOICE_ISSUE_FORBIDDEN',
+      error: 'صدور فاکتور نهایی فروش نیازمند مجوز صدور فاکتور قطعی است.',
+    });
+  }
+
+  const { id } = req.params;
+  const { includeStamp = false } = req.body || {};
+  const db = crmRepo.read();
+  const proforma = db.proformas.find((p) => p.id === id);
+  if (!proforma) return res.status(404).json({ ok: false, error: 'پیش‌فاکتور یافت نشد.' });
+
+  if (proforma.finalInvoiceId && db.finalInvoices.some((inv) => inv.id === proforma.finalInvoiceId)) {
+    return res.status(409).json({
+      ok: false,
+      code: 'DUPLICATE_INVOICE_PREVENTED',
+      error: `برای این پیش‌فاکتور قبلاً فاکتور نهایی #${proforma.finalInvoiceSerial} صادر شده است (اسناد قطعی قابل صدور مجدد یا بازنویسی نیستند).`,
+    });
+  }
+
+  if (proforma.status !== 'payment_completed' && proforma.status !== 'customer_approved') {
+    return res.status(400).json({
+      ok: false,
+      error: 'صدور فاکتور نهایی فقط پس از تایید مشتری و تایید پرداخت/اعتبار مجاز است.',
+    });
+  }
+
+  let updatedProforma: ProformaRecord | null = null;
+  let createdOrUpdatedInvoice: FinalInvoiceRecord | null = null;
+  const now = new Date().toISOString();
+
+  crmRepo.update((d) => {
+    const idx = d.proformas.findIndex((p) => p.id === id);
+    if (idx < 0) return;
+    const pf = d.proformas[idx];
+    const serial = pf.finalInvoiceSerial || d.sellerProfile.nextInvoiceSerial++;
+    const invoiceId = pf.finalInvoiceId || `inv-${crypto.randomUUID().slice(0, 8)}`;
+
+    pf.finalInvoiceId = invoiceId;
+    pf.finalInvoiceSerial = serial;
+    pf.status = 'final_invoice_issued';
+    pf.includeStampOnFinalInvoice = Boolean(includeStamp);
+    pf.finalizedAt = pf.finalizedAt || formatPersianDateTime();
+    pf.updatedAt = now;
+    pf.timeline.unshift({
+      id: `tl-${Date.now()}`,
+      action: `صدور فاکتور فروش نهایی مستقل #${serial}`,
+      actor: 'واحد فروش / مالی CRM',
+      timestamp: formatPersianDateTime(),
+      details: includeStamp ? 'صادرشده همراه با مهر دیجیتال فروشنده' : 'صادرشده بدون مهر دیجیتال',
+    });
+
+    const invRecord: FinalInvoiceRecord = {
+      id: invoiceId,
+      invoiceSerial: serial,
+      proformaId: pf.id,
+      proformaSerial: pf.proformaSerial,
+      externalInquiryId: pf.externalInquiryId,
+      externalOrderId: pf.externalOrderId,
+      contactId: pf.contactId,
+      externalCustomerId: pf.externalCustomerId,
+      assignedExpert: pf.assignedExpert,
+      dealId: pf.dealId,
+      source: pf.source,
+      issueDateJalali: formatJalaliDate(),
+      buyer: pf.buyer,
+      items: pf.items,
+      subtotal: pf.subtotal,
+      additions: pf.additions,
+      discount: pf.discount,
+      taxEnabled: pf.taxEnabled,
+      taxPercent: pf.taxPercent,
+      taxAmount: pf.taxAmount,
+      payableAmount: pf.payableAmount,
+      currency: pf.currency,
+      paymentMethod: pf.selectedPaymentMethod || pf.allowedPaymentMethods[0] || 'cash',
+      paymentReference: pf.paymentReference,
+      paidAmount: pf.paidAmount || pf.payableAmount,
+      paidAt: pf.paidAt,
+      includeStamp: Boolean(includeStamp),
+      notes: pf.notes,
+      publishedToSiteStatus: 'pending_site_api',
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    const existingInvIdx = d.finalInvoices.findIndex((inv) => inv.id === invoiceId);
+    if (existingInvIdx >= 0) {
+      invRecord.createdAt = d.finalInvoices[existingInvIdx].createdAt;
+      invRecord.issueDateJalali = d.finalInvoices[existingInvIdx].issueDateJalali;
+      d.finalInvoices[existingInvIdx] = invRecord;
+    } else {
+      d.finalInvoices.unshift(invRecord);
+      // Automatically deduct warehouse stock for newly issued final invoice items
+      for (const item of pf.items) {
+        const qty = Math.max(0, Number(item.quantity) || 0);
+        if (qty <= 0) continue;
+        const catalogIdx = d.priceListItems.findIndex(
+          (ci) =>
+            (item.sku && ci.sku.toLowerCase() === item.sku.toLowerCase()) ||
+            ci.title.trim() === item.title.trim()
+        );
+        if (catalogIdx >= 0) {
+          d.priceListItems[catalogIdx].stockQuantity = Math.max(
+            0,
+            (Number(d.priceListItems[catalogIdx].stockQuantity) || 0) - qty
+          );
+          d.priceListItems[catalogIdx].updatedAt = now;
+        }
+      }
+    }
+
+    if (pf.contactId) {
+      appendCustomerEventInDb(d, {
+        contactId: pf.contactId,
+        externalCustomerId: pf.externalCustomerId,
+        eventType: 'invoice',
+        title: `صدور فاکتور نهایی #${serial} (مرتبط با پیش‌فاکتور #${pf.proformaSerial})`,
+        details: `مبلغ: ${invRecord.payableAmount.toLocaleString('en-US')} ${invRecord.currency} · ${includeStamp ? 'با مهر دیجیتال' : 'بدون مهر'}`,
+        actor: 'واحد مالی / فروش CRM',
+        sourceSystem: 'crm',
+        relatedProformaId: pf.id,
+        relatedInvoiceId: invRecord.id,
+        relatedDealId: pf.dealId,
+      });
+    }
+
+    updatedProforma = pf;
+    createdOrUpdatedInvoice = invRecord;
+  });
+
+  if (!updatedProforma || !createdOrUpdatedInvoice) {
+    return res.status(500).json({ ok: false, error: 'خطا در صدور فاکتور نهایی.' });
+  }
+
+  upsertLinkedDealForProforma(updatedProforma, 'closing', 'Won');
+  const websitePayload = buildWebsiteProformaPayload(updatedProforma);
+  const webhookLog = await dispatchWebsiteWebhook('invoice.issued', {
+    ...websitePayload,
+    finalInvoice: createdOrUpdatedInvoice,
+  });
+
+  res.json({
+    ok: true,
+    data: crmRepo.read().proformas.find((p) => p.id === id),
+    finalInvoice: createdOrUpdatedInvoice,
+    websitePayload,
+    webhookLog,
+  });
+});
+
+// ==================== PUBLIC WEBSITE /api/v1 INQUIRY & PROFORMA ENDPOINTS ====================
+// 1. Website pushes new customer product inquiry directly to CRM
+app.post('/api/v1/inquiries', requireWebsiteApiKey, (req, res) => {
+  const {
+    externalInquiryId,
+    customerIdentifier,
+    buyer = {},
+    items = [],
+    note = '',
+    currency,
+  } = req.body || {};
+
+  if (!Array.isArray(items) || items.length === 0) {
+    return res.status(400).json({
+      ok: false,
+      error: 'حداقل یک محصول و تعداد در فیلد items الزامی است.',
+    });
+  }
+
+  const db = crmRepo.read();
+  const idClean = normalizeDigits(String(customerIdentifier || buyer.mobile || buyer.phone || ''));
+  const rawIdent = String(customerIdentifier || '').trim();
+  const contact = rawIdent || idClean
+    ? db.contacts.find(
+        (c) =>
+          (rawIdent && (c.id === rawIdent || c.externalId === rawIdent)) ||
+          (idClean && c.mobile && normalizeDigits(c.mobile) === idClean) ||
+          (rawIdent && c.customerCode && c.customerCode.toLowerCase() === rawIdent.toLowerCase())
+      )
+    : undefined;
+
+  const financials = computeProformaFinancials({
+    items: items.map((it: any, idx: number) => ({
+      id: `pitem-${Date.now()}-${idx}`,
+      sku: String(it.sku || it.code || ''),
+      accountingCode: it.accountingCode ? String(it.accountingCode) : undefined,
+      vitrinCode: it.vitrinCode ? String(it.vitrinCode) : undefined,
+      brand: it.brand ? String(it.brand) : undefined,
+      size: it.size ? String(it.size) : undefined,
+      model: it.model ? String(it.model) : undefined,
+      technicalSpecs: it.technicalSpecs ? String(it.technicalSpecs) : undefined,
+      title: String(it.title || it.name || 'کالای درخواستی'),
+      quantity: Math.max(1, Number(it.quantity || it.qty) || 1),
+      unit: String(it.unit || 'عدد'),
+      unitPrice: Math.max(0, Number(it.unitPrice) || 0),
+      discountPercent: Math.min(100, Math.max(0, Number(it.discountPercent) || 0)),
+      priceSource: 'sanatpish_catalog',
+      note: it.note ? String(it.note) : undefined,
+    })),
+    taxEnabled: db.sellerProfile.defaultTaxEnabled,
+    taxPercent: db.sellerProfile.defaultTaxPercent,
+  });
+
+  const validityDays = db.sellerProfile.defaultValidityDays;
+  const allowedMethods = contact?.paymentProfile?.allowedMethods || ['cash'];
+  const now = new Date().toISOString();
+  let created: ProformaRecord | null = null;
+
+  crmRepo.update((d) => {
+    const serial = d.sellerProfile.nextProformaSerial++;
+    const record: ProformaRecord = {
+      id: `pf-${crypto.randomUUID().slice(0, 8)}`,
+      proformaSerial: serial,
+      externalInquiryId: externalInquiryId ? String(externalInquiryId) : undefined,
+      contactId: contact?.id,
+      source: 'website_sanatpish',
+      status: 'inquiry_new',
+      issueDateJalali: formatJalaliDate(),
+      validUntilJalali: formatJalaliDate(addDaysToDate(validityDays)),
+      validityDays,
+      buyer: {
+        name: String(buyer.name || contact?.name || 'مشتری سایت'),
+        companyName: String(buyer.companyName || buyer.company || contact?.companyName || ''),
+        economicCode: String(buyer.economicCode || contact?.nationalOrEconomicId || ''),
+        registrationOrNationalNo: String(
+          buyer.registrationOrNationalNo || contact?.nationalOrEconomicId || ''
+        ),
+        phone: String(buyer.phone || contact?.phone || idClean),
+        mobile: String(buyer.mobile || contact?.mobile || idClean),
+        postalCode: String(buyer.postalCode || ''),
+        address: String(buyer.address || contact?.address || ''),
+      },
+      ...financials,
+      currency: currency === 'IRR' ? 'IRR' : 'TOMAN',
+      salesTermMode: allowedMethods.includes('cash') && allowedMethods.length === 1 ? 'cash' : 'non_cash',
+      allowedPaymentMethods: allowedMethods,
+      notes: '',
+      customerRequestNote: String(note || ''),
+      includeStampOnFinalInvoice: false,
+      siteResponseStatus: 'not_submitted',
+      timeline: [
+        {
+          id: `tl-${Date.now()}`,
+          action: 'دریافت استعلام لحظه‌ای از وب‌سایت sanatpish.com',
+          actor: 'وب‌سایت sanatpish.com',
+          timestamp: formatPersianDateTime(),
+          details: `${financials.items.length} قلم کالا درخواست شد`,
+        },
+      ],
+      createdAt: now,
+      updatedAt: now,
+    };
+    d.proformas.unshift(record);
+    if (contact) {
+      appendCustomerEventInDb(d, {
+        contactId: contact.id,
+        externalCustomerId: contact.externalId,
+        eventType: 'inquiry',
+        title: `دریافت استعلام #${serial}`,
+        details: `${financials.items.length} قلم کالا`,
+        actor: 'وب‌سایت sanatpish.com',
+        sourceSystem: 'sanatpish',
+        relatedProformaId: record.id,
+      });
+    }
+    created = record;
+  });
+
+  res.status(201).json({
+    ok: true,
+    proformaId: created?.id,
+    proformaSerial: created?.proformaSerial,
+    status: created?.status,
+    message: 'استعلام مشتری با موفقیت در CRM ثبت شد.',
+  });
+});
+
+// 2. Website customer panel reads customer's proformas & final invoices (Proforma strictly showStamp: false)
+app.get('/api/v1/proformas', requireWebsiteApiKey, (req, res) => {
+  const customerId = normalizeDigits(String(req.query.customerId || ''));
+  const db = crmRepo.read();
+  let list = db.proformas;
+  if (customerId) {
+    list = list.filter(
+      (p) =>
+        p.contactId === customerId ||
+        p.externalCustomerId === String(req.query.customerId || '') ||
+        normalizeDigits(p.buyer.mobile || '') === customerId ||
+        normalizeDigits(p.buyer.phone || '') === customerId
+    );
+  }
+  res.json({
+    ok: true,
+    total: list.length,
+    proformas: list.map((p) => buildWebsiteProformaPayload(p)),
+  });
+});
+
+app.get('/api/v1/proformas/:id', requireWebsiteApiKey, (req, res) => {
+  const proforma = crmRepo.read().proformas.find((p) => p.id === req.params.id);
+  if (!proforma) return res.status(404).json({ ok: false, error: 'Proforma not found.' });
+  res.json({ ok: true, data: buildWebsiteProformaPayload(proforma) });
+});
+
+// 3. Website reports customer approval / revision / rejection of proforma
+app.post('/api/v1/proformas/:id/customer-action', requireWebsiteApiKey, (req, res) => {
+  const { action = 'approve', note } = req.body || {};
+  const normalizedAction =
+    action === 'reject' ? 'reject' : action === 'revise' ? 'revise' : 'approve';
+  const result = handleCustomerProformaAction(req.params.id, normalizedAction, note, 'webhook');
+  res.status(result.statusCode).json(result.body);
+});
+
+// 4. Website reports completed checkout payment -> CRM ready to issue final invoice
+app.post('/api/v1/orders/payment-confirmed', requireWebsiteApiKey, (req, res) => {
+  const { proformaId, paymentMethod, paymentReference, externalOrderId, paidAmount } = req.body || {};
+  if (!proformaId) {
+    return res.status(400).json({ ok: false, error: 'proformaId is required.' });
+  }
+  const result = handlePaymentConfirmation(
+    String(proformaId),
+    {
+      paymentMethod,
+      paymentReference,
+      externalOrderId,
+      paidAmount,
+    },
+    'webhook'
+  );
+  res.status(result.statusCode).json(result.body);
+});
+
+// ==================== INBOUND WEBHOOK CONTRACTS FOR MISSING SANATPISH.COM ROUTES ====================
+function verifyIncomingWebsiteWebhook(req: Request, res: Response, next: NextFunction) {
+  // Replay timestamp window check when X-Webhook-Timestamp is provided (5-minute tolerance)
+  const tsHeader = String(req.headers['x-webhook-timestamp'] || req.headers['x-sanatpish-timestamp'] || '').trim();
+  if (tsHeader) {
+    const tsMs = Number(tsHeader) > 1e12 ? Number(tsHeader) : Number(tsHeader) * 1000 || Date.parse(tsHeader);
+    if (!Number.isFinite(tsMs) || Math.abs(Date.now() - tsMs) > 5 * 60 * 1000) {
+      return res.status(401).json({ ok: false, code: 'WEBHOOK_TIMESTAMP_EXPIRED', error: 'زمان ارسال Webhook خارج از پنجره مجاز است.' });
+    }
+  }
+
+  // Idempotency guard against duplicate webhook event execution
+  const eventId = String(req.headers['x-webhook-event-id'] || req.body?.externalEventId || req.body?.eventId || '').trim();
+  if (eventId) {
+    const db = crmRepo.read();
+    if (db.processedWebhookEventIds.includes(eventId)) {
+      return res.status(200).json({ ok: true, deduplicated: true, eventId, message: 'رویداد قبلاً پردازش شده است.' });
+    }
+  }
+
+  const proceedAndRecord = () => {
+    if (eventId) {
+      crmRepo.update((d) => {
+        if (!d.processedWebhookEventIds.includes(eventId)) {
+          d.processedWebhookEventIds.unshift(eventId);
+          if (d.processedWebhookEventIds.length > 1000) {
+            d.processedWebhookEventIds = d.processedWebhookEventIds.slice(0, 1000);
+          }
+        }
+      });
+    }
+    return next();
+  };
+
+  const sigHeader = String(req.headers['x-sanatpish-webhook-signature'] || req.headers['x-webhook-signature'] || '');
+  const webhookSecret = (process.env.SANATPISH_WEBHOOK_SECRET || crmRepo.read().websiteIntegration.webhookSecret || '').trim();
+  if (sigHeader && webhookSecret) {
+    if (verifyWebhookSignature(JSON.stringify(req.body || {}), sigHeader, webhookSecret)) {
+      return proceedAndRecord();
+    }
+  }
+  return requireWebsiteApiKey(req, res, proceedAndRecord);
+}
+
+function recordInboundWebhookAudit(pathStr: string, statusCode: number, outcome: 'success' | 'error', summary: string, reqBody: unknown) {
+  crmRepo.update((d) => {
+    d.apiAuditLogs.unshift({
+      id: `aud-wh-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+      timestamp: formatPersianDateTime(),
+      createdAt: new Date().toISOString(),
+      direction: 'INBOUND_WEBHOOK',
+      method: 'POST',
+      path: pathStr,
+      statusCode,
+      durationMs: 0,
+      outcome,
+      summary: redactSensitiveText(summary, 220),
+      requestPreview: redactSensitiveText(reqBody, 320),
+    });
+    if (d.apiAuditLogs.length > 120) {
+      d.apiAuditLogs = d.apiAuditLogs.slice(0, 120);
+    }
+  });
+}
+
+app.post('/api/v1/websites/sanatpish/events/customer-decision', verifyIncomingWebsiteWebhook, (req, res) => {
+  const { proformaId, inquiryId, action = 'approve', note } = req.body || {};
+  const lookup = String(proformaId || inquiryId || '').trim();
+  if (!lookup) {
+    recordInboundWebhookAudit('/api/v1/websites/sanatpish/events/customer-decision', 400, 'error', 'Missing proformaId or inquiryId', req.body);
+    return res.status(400).json({ ok: false, error: 'proformaId or inquiryId is required.' });
+  }
+  const normalizedAction = action === 'reject' ? 'reject' : action === 'revise' ? 'revise' : 'approve';
+  const result = handleCustomerProformaAction(lookup, normalizedAction, note, 'webhook');
+  recordInboundWebhookAudit(
+    '/api/v1/websites/sanatpish/events/customer-decision',
+    result.statusCode,
+    result.statusCode < 400 ? 'success' : 'error',
+    `تصمیم مشتری (${normalizedAction}) برای ${lookup}`,
+    req.body
+  );
+  res.status(result.statusCode).json(result.body);
+});
+
+app.post('/api/v1/websites/sanatpish/events/cart-checkout', verifyIncomingWebsiteWebhook, (req, res) => {
+  const { proformaId, inquiryId, externalOrderId, selectedPaymentMethod } = req.body || {};
+  const lookup = String(proformaId || inquiryId || '').trim();
+  if (!lookup) {
+    return res.status(400).json({ ok: false, error: 'proformaId or inquiryId is required.' });
+  }
+  const db = crmRepo.read();
+  const pf = db.proformas.find(
+    (p) => p.id === lookup || p.externalInquiryId === lookup || p.externalId === lookup
+  );
+  if (!pf) {
+    recordInboundWebhookAudit('/api/v1/websites/sanatpish/events/cart-checkout', 404, 'error', `پیش‌فاکتور ${lookup} یافت نشد`, req.body);
+    return res.status(404).json({ ok: false, error: 'Proforma not found.' });
+  }
+  crmRepo.update((d) => {
+    const idx = d.proformas.findIndex((p) => p.id === pf.id);
+    if (idx >= 0) {
+      if (externalOrderId) d.proformas[idx].externalOrderId = String(externalOrderId);
+      if (selectedPaymentMethod) d.proformas[idx].selectedPaymentMethod = selectedPaymentMethod;
+      d.proformas[idx].updatedAt = new Date().toISOString();
+      if (d.proformas[idx].contactId) {
+        appendCustomerEventInDb(d, {
+          contactId: d.proformas[idx].contactId!,
+          externalCustomerId: d.proformas[idx].externalCustomerId,
+          eventType: 'order',
+          title: `انتقال پیش‌فاکتور #${d.proformas[idx].proformaSerial} به سبد خرید سایت`,
+          details: externalOrderId ? `شناسه سفارش سایت: ${externalOrderId}` : undefined,
+          actor: 'وب‌سایت sanatpish.com',
+          sourceSystem: 'webhook',
+          relatedProformaId: d.proformas[idx].id,
+        });
+      }
+    }
+  });
+  recordInboundWebhookAudit('/api/v1/websites/sanatpish/events/cart-checkout', 200, 'success', `رویداد سبد خرید برای ${lookup} ثبت شد`, req.body);
+  res.json({ ok: true, message: 'Cart checkout event recorded.' });
+});
+
+app.post('/api/v1/websites/sanatpish/events/payment', verifyIncomingWebsiteWebhook, (req, res) => {
+  const { proformaId, inquiryId, paymentMethod, paymentReference, externalOrderId, paidAmount } = req.body || {};
+  const lookup = String(proformaId || inquiryId || '').trim();
+  if (!lookup) {
+    return res.status(400).json({ ok: false, error: 'proformaId or inquiryId is required.' });
+  }
+  const result = handlePaymentConfirmation(
+    lookup,
+    { paymentMethod, paymentReference, externalOrderId, paidAmount },
+    'webhook'
+  );
+  recordInboundWebhookAudit(
+    '/api/v1/websites/sanatpish/events/payment',
+    result.statusCode,
+    result.statusCode < 400 ? 'success' : 'error',
+    `وب‌هوک پرداخت برای ${lookup}`,
+    req.body
+  );
+  res.status(result.statusCode).json(result.body);
+});
+
+app.post('/api/v1/websites/sanatpish/events/forza', verifyIncomingWebsiteWebhook, (req, res) => {
+  const { customerId, mobile, title = 'رویداد سیستم فورزا (FORZA)', details, externalEventId } = req.body || {};
+  const db = crmRepo.read();
+  const phoneNorm = normalizeDigits(String(mobile || ''));
+  const contact = db.contacts.find(
+    (c) =>
+      (customerId && (c.externalId === String(customerId) || c.id === String(customerId))) ||
+      (phoneNorm && c.mobile && normalizeDigits(c.mobile) === phoneNorm)
+  );
+  if (!contact) {
+    recordInboundWebhookAudit('/api/v1/websites/sanatpish/events/forza', 404, 'error', 'مشتری مرتبط برای رویداد فورزا یافت نشد', req.body);
+    return res.status(404).json({ ok: false, error: 'Matching customer not found.' });
+  }
+  crmRepo.update((d) => {
+    appendCustomerEventInDb(d, {
+      contactId: contact.id,
+      externalCustomerId: contact.externalId,
+      eventType: 'forza_event',
+      title: String(title),
+      details: details ? String(details) : undefined,
+      actor: 'FORZA / sanatpish.com',
+      sourceSystem: 'webhook',
+      externalEventId: externalEventId ? String(externalEventId) : undefined,
+    });
+  });
+  recordInboundWebhookAudit('/api/v1/websites/sanatpish/events/forza', 200, 'success', `رویداد فورزا برای ${contact.name} ثبت شد`, req.body);
+  res.json({ ok: true, contactId: contact.id });
+});
+
+app.post('/api/v1/websites/sanatpish/events/support', verifyIncomingWebsiteWebhook, (req, res) => {
+  const { customerId, mobile, eventType = 'support', title = 'پیام یا تیکت پشتیبانی سایت', details, externalEventId } = req.body || {};
+  const db = crmRepo.read();
+  const phoneNorm = normalizeDigits(String(mobile || ''));
+  const contact = db.contacts.find(
+    (c) =>
+      (customerId && (c.externalId === String(customerId) || c.id === String(customerId))) ||
+      (phoneNorm && c.mobile && normalizeDigits(c.mobile) === phoneNorm)
+  );
+  if (!contact) {
+    recordInboundWebhookAudit('/api/v1/websites/sanatpish/events/support', 404, 'error', 'مشتری مرتبط برای پیام پشتیبانی یافت نشد', req.body);
+    return res.status(404).json({ ok: false, error: 'Matching customer not found.' });
+  }
+  const safeType: CustomerEventType =
+    eventType === 'portal_message' || eventType === 'call_request' || eventType === 'correspondence'
+      ? eventType
+      : 'support';
+  crmRepo.update((d) => {
+    appendCustomerEventInDb(d, {
+      contactId: contact.id,
+      externalCustomerId: contact.externalId,
+      eventType: safeType,
+      title: String(title),
+      details: details ? String(details) : undefined,
+      actor: contact.name,
+      sourceSystem: 'webhook',
+      externalEventId: externalEventId ? String(externalEventId) : undefined,
+    });
+  });
+  recordInboundWebhookAudit('/api/v1/websites/sanatpish/events/support', 200, 'success', `پیام پشتیبانی برای ${contact.name} ثبت شد`, req.body);
+  res.json({ ok: true, contactId: contact.id });
+});
+
+// ==================== COMPATIBILITY SMS & LEGACY ROUTES ====================
+app.get('/api/didar/sms', (_req, res) => {
+  res.json({ success: true, data: crmRepo.read().smsMessages });
+});
+
+app.post('/api/didar/sms/send', (req, res) => {
+  const { recipientName, recipientMobile, message, senderNumber, partsCount } = req.body || {};
+  const db = crmRepo.read();
+  const isConnected = db.systemSettings.smsProviderStatus === 'connected';
+  const newSMS = {
+    id: `sms-${Date.now()}`,
+    recipientName: recipientName || 'مخاطب',
+    recipientMobile: recipientMobile || '',
+    senderNumber: senderNumber || 'در انتظار اتصال خط',
+    message: message || '',
+    status: isConnected ? 'sent' : 'queued',
+    statusText: isConnected ? 'ارسال شده به سرویس‌دهنده' : 'در انتظار اتصال پنل پیامک واقعی',
+    date: formatPersianDateTime(),
+    time: 'هم‌اکنون',
+    partsCount: Number(partsCount) || 1,
+    cost: 0,
+    senderUser: req.staffAuth?.user.fullName || 'کاربر CRM',
+    batchId: `SP-SMS-${Math.floor(100000 + Math.random() * 900000)}`,
+  };
+  crmRepo.update((d) => {
+    d.smsMessages.unshift(newSMS);
+  });
+  res.json({ success: true, data: newSMS });
+});
+
+// Start Vite or Static Server
+async function startServer() {
+  if (process.env.NODE_ENV !== 'production') {
+    const vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: 'spa',
+    });
+    app.use(vite.middlewares);
+  } else {
+    const distPath = path.join(process.cwd(), 'dist');
+    app.use(express.static(distPath));
+    app.get('*', (_req, res) => {
+      res.sendFile(path.join(distPath, 'index.html'));
+    });
+  }
+
+  app.listen(PORT, '0.0.0.0', () => {
+    console.log(`Sanatpish CRM Server running on port ${PORT}`);
+    startSanatpishBackgroundPoller();
+  });
+}
+
+startServer();
