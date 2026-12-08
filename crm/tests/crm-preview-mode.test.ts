@@ -40,7 +40,7 @@ test('admin CRM entry opens the same-origin CRM workspace', () => {
 
 test('VPS preview deploy uses an isolated port and preserves the main website release', () => {
   const deploy = read('ops/deploy-crm-preview-vps.sh');
-  assert.match(deploy, /127\.0\.0\.1:3014:3000/);
+  assert.match(deploy, /127\.0\.0\.1:3021:3000/);
   assert.match(deploy, /127\.0\.0\.1:3013/);
   assert.match(deploy, /CRM_PREVIEW_MODE=1/);
   assert.match(deploy, /nginx -t/);
