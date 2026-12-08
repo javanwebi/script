@@ -28,6 +28,8 @@ export const CartPage: React.FC = () => {
     cart,
     savedForLater,
     inquiries,
+    quoteCheckoutId,
+    quoteCheckout,
     removeFromCart,
     updateQuantity,
     saveForLater,
@@ -70,6 +72,7 @@ export const CartPage: React.FC = () => {
     activeRole === "dealer" ||
     activeRole === "admin";
   const quoteOnlyCartItems = cart.filter(item => item.product.inquiryOnly === true);
+  const quoteShippingCost = SHIPPING_METHODS.find((method) => method.id === selectedShippingId)?.cost ?? shippingCost;
 
   const handleDiscountSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -81,13 +84,20 @@ export const CartPage: React.FC = () => {
 
   const handleCartQuoteRequest = async () => {
     if (!quoteOnlyCartItems.length || quoteBusy) return;
+    if (!currentUser) {
+      openAuthModal("/cart");
+      setQuoteFeedback("برای ثبت درخواست پیش‌فاکتور اقلام، ابتدا وارد حساب کاربری شوید.");
+      setQuoteFeedbackError(true);
+      return;
+    }
     setQuoteBusy(true);
     setQuoteFeedback("");
     setQuoteFeedbackError(false);
     try {
       const result = await submitInquiryItems(quoteOnlyCartItems);
       quoteOnlyCartItems.forEach(item => removeFromCart(item.product.code));
-      setQuoteFeedback(`درخواست پیش‌فاکتور اقلام استعلامی ثبت شد. شماره پیگیری: RFQ-${result.requestNumber}.`);
+      setQuoteFeedback(`درخواست پیش‌فاکتور شما ثبت شد. شماره پیگیری: ${result.requestNumber}. وضعیت در سفارش‌های من قابل پیگیری است.`);
+      navigate(window.location.pathname.startsWith("/account") ? "/account?tab=orders_pricelist&filter=quote_pending" : "/consumer-dashboard?tab=orders&filter=quote_pending");
     } catch (error) {
       setQuoteFeedbackError(true);
       setQuoteFeedback(error instanceof Error ? error.message : "ثبت درخواست پیش‌فاکتور انجام نشد.");
@@ -172,7 +182,7 @@ export const CartPage: React.FC = () => {
           </nav>
           <h1 className="text-xl font-black text-[#55565A] flex items-center gap-2">
             <ShoppingBag className="w-6 h-6 text-[#E06518]" />
-            <span>سبد خرید شما</span>
+            <span>{quoteCheckoutId ? "اقلام پیش‌فاکتور تأییدشده" : "سبد خرید شما"}</span>
             <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-orange-100 text-[#C95210]">
               {toPersianDigits(itemCount)} قلم کالا
             </span>
@@ -185,26 +195,34 @@ export const CartPage: React.FC = () => {
             className="text-xs text-red-600 hover:text-red-700 hover:underline flex items-center gap-1 cursor-pointer self-start sm:self-auto"
           >
             <Trash2 className="w-3.5 h-3.5" />
-            <span>خالی کردن کل سبد</span>
+            <span>{quoteCheckoutId ? "لغو خرید از پیش‌فاکتور" : "خالی کردن کل سبد"}</span>
           </button>
         )}
       </div>
 
-      {/* B2B Layer Banner */}
-      <div className="cart-savings-info flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <Award className="w-4 h-4 text-[#E06518] shrink-0" />
-          <span>
-            قیمت‌های فعال حساب شما:{" "}
-            <strong className="text-[#A96536] font-bold">لیست قیمت من</strong>
-          </span>
+      {quoteCheckoutId ? (
+        <div className="rounded-xl border border-orange-200 bg-orange-50/70 px-4 py-3 text-xs leading-6 text-slate-700">
+          <div className="font-black text-[#E06518]">خرید بر اساس پیش‌فاکتور تأییدشده</div>
+          <div>شماره: <bdi dir="ltr">{quoteCheckout?.quoteExternalReference || quoteCheckout?.requestNumber || quoteCheckoutId}</bdi></div>
+          <div>تعداد و قیمت اقلام ثابت است؛ تخفیف، کوپن و امتیاز باشگاه روی این پیش‌فاکتور اعمال نمی‌شود.</div>
+          {quoteCheckout?.paymentTerms && <div>شرایط پرداخت: {quoteCheckout.paymentTerms}</div>}
         </div>
-        {b2bSavings > 0 && (
-          <div className="text-emerald-400 font-bold bg-emerald-950/80 px-3 py-1 rounded border border-emerald-800 self-start sm:self-auto">
-            صرفه‌جویی خرید: {formatPrice(b2bSavings)}
+      ) : (
+        <div className="cart-savings-info flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <Award className="w-4 h-4 text-[#E06518] shrink-0" />
+            <span>
+              قیمت‌های فعال حساب شما:{" "}
+              <strong className="text-[#A96536] font-bold">لیست قیمت من</strong>
+            </span>
           </div>
-        )}
-      </div>
+          {!quoteCheckoutId && b2bSavings > 0 && (
+            <div className="text-emerald-400 font-bold bg-emerald-950/80 px-3 py-1 rounded border border-emerald-800 self-start sm:self-auto">
+              صرفه‌جویی خرید: {formatPrice(b2bSavings)}
+            </div>
+          )}
+        </div>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Main Column: Cart Items & Inquiries & Saved For Later */}
@@ -287,8 +305,13 @@ export const CartPage: React.FC = () => {
 
                       {/* Quantity control + Line Total */}
                       <div className="flex items-center justify-between sm:justify-end gap-5 w-full sm:w-auto pt-3 sm:pt-0 border-t sm:border-t-0 border-slate-100">
-                        {/* Numerical input and +/- */}
-                        <div className="flex items-center border border-[#CBD2D8] rounded-xl overflow-hidden bg-slate-50">
+                        {quoteCheckoutId ? (
+                          <div className="inline-flex items-center gap-2 rounded-xl border border-orange-200 bg-orange-50 px-3 py-2 text-xs font-bold text-[#A84D13]">
+                            تعداد قطعی: {toPersianDigits(item.quantity)} {item.product.unit}
+                            <span className="rounded bg-white px-2 py-0.5 text-[10px]">قفل‌شده</span>
+                          </div>
+                        ) : (
+                          <div className="flex items-center border border-[#CBD2D8] rounded-xl overflow-hidden bg-slate-50">
                           <button
                             aria-label={`کاهش تعداد ${item.product.code}`}
                             onClick={() =>
@@ -329,6 +352,7 @@ export const CartPage: React.FC = () => {
                             +
                           </button>
                         </div>
+                        )}
 
                         {/* Line total */}
                         <div className="text-left min-w-[110px]">
@@ -359,26 +383,27 @@ export const CartPage: React.FC = () => {
                       </div>
                     )}
 
-                    {/* Action links: Save for later & Delete */}
-                    <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-xs">
-                      <button
-                        type="button"
-                        onClick={() => saveForLater(item.product.code)}
-                        className="flex items-center gap-1 text-[#777A7D] hover:text-[#E06518] transition-colors cursor-pointer"
-                      >
-                        <Bookmark className="w-3.5 h-3.5" />
-                        <span>ذخیره برای بعد</span>
-                      </button>
+                    {!quoteCheckoutId && (
+                      <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-xs">
+                        <button
+                          type="button"
+                          onClick={() => saveForLater(item.product.code)}
+                          className="flex items-center gap-1 text-[#777A7D] hover:text-[#E06518] transition-colors cursor-pointer"
+                        >
+                          <Bookmark className="w-3.5 h-3.5" />
+                          <span>ذخیره برای بعد</span>
+                        </button>
 
-                      <button
-                        type="button"
-                        onClick={() => removeFromCart(item.product.code)}
-                        className="flex items-center gap-1 text-slate-400 hover:text-red-600 transition-colors cursor-pointer"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                        <span>حذف از سبد</span>
-                      </button>
-                    </div>
+                        <button
+                          type="button"
+                          onClick={() => removeFromCart(item.product.code)}
+                          className="flex items-center gap-1 text-slate-400 hover:text-red-600 transition-colors cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>حذف از سبد</span>
+                        </button>
+                      </div>
+                    )}
                   </div>
                 );
               })}
@@ -516,66 +541,48 @@ export const CartPage: React.FC = () => {
 
         {/* Sidebar Summary & Discount / Shipping */}
         <div className="cart-summary-column lg:col-span-4 space-y-4">
-          {/* Discount Code Box */}
-          <div className="bg-white rounded-[12px] border border-[#CBD2D8] p-4 shadow-sm space-y-3">
-            <h3 className="font-bold text-xs text-[#55565A] flex items-center gap-1.5">
-              <Tag className="w-4 h-4 text-[#E06518]" />
-              <span>کد تخفیف همکاری / جشنواره</span>
-            </h3>
-
-            {appliedDiscount ? (
-              <div className="p-3 bg-emerald-50 rounded-xl border border-emerald-200 flex items-center justify-between text-xs">
-                <div>
-                  <div className="font-bold text-emerald-800 flex items-center gap-1">
-                    <CheckCircle2 className="w-3.5 h-3.5" />
-                    <span>کد {appliedDiscount.code} اعمال شد</span>
+          {quoteCheckoutId ? (
+            <div className="rounded-xl border border-orange-200 bg-orange-50/70 p-4 text-xs leading-6 text-slate-700">
+              <div className="font-bold text-[#E06518]">قیمت پیش‌فاکتور قطعی است</div>
+              کد تخفیف یا امتیاز باشگاه نمی‌تواند مبلغ تأییدشده CRM را تغییر دهد.
+            </div>
+          ) : (
+            <>
+              <div className="bg-white rounded-[12px] border border-[#CBD2D8] p-4 shadow-sm space-y-3">
+                <h3 className="font-bold text-xs text-[#55565A] flex items-center gap-1.5">
+                  <Tag className="w-4 h-4 text-[#E06518]" />
+                  <span>کد تخفیف همکاری / جشنواره</span>
+                </h3>
+                {appliedDiscount ? (
+                  <div className="p-3 bg-emerald-50 rounded-xl border border-emerald-200 flex items-center justify-between text-xs">
+                    <div>
+                      <div className="font-bold text-emerald-800 flex items-center gap-1">
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        <span>کد {appliedDiscount.code} اعمال شد</span>
+                      </div>
+                      <div className="text-[11px] text-emerald-700 mt-0.5">
+                        {appliedDiscount.discountPercent}٪ تخفیف (تا سقف{" "}
+                        {formatPrice(appliedDiscount.maxDiscount)})
+                      </div>
+                    </div>
+                    <button type="button" onClick={removeDiscountCode} className="text-xs text-red-600 hover:underline cursor-pointer">حذف کد</button>
                   </div>
-                  <div className="text-[11px] text-emerald-700 mt-0.5">
-                    {appliedDiscount.discountPercent}٪ تخفیف (تا سقف{" "}
-                    {formatPrice(appliedDiscount.maxDiscount)})
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={removeDiscountCode}
-                  className="text-xs text-red-600 hover:underline cursor-pointer"
-                >
-                  حذف کد
-                </button>
-              </div>
-            ) : (
-              <form
-                onSubmit={handleDiscountSubmit}
-                className="cart-discount-form space-y-2"
-              >
-                <div className="flex gap-1.5">
-                  <input
-                    type="text"
-                    dir="ltr"
-                    value={discountInput}
-                    onChange={(e) => setDiscountInput(e.target.value)}
-                    placeholder="مثلاً ATLAS1366"
-                    className="flex-1 h-9 px-3 text-xs font-mono border border-[#CBD2D8] rounded-lg focus:outline-none focus:border-[#E06518] bg-slate-50 focus:bg-white uppercase"
-                  />
-                  <button
-                    type="submit"
-                    className="px-3.5 h-9 bg-slate-800 hover:bg-slate-900 text-white font-bold text-xs rounded-lg transition-colors cursor-pointer"
-                  >
-                    ثبت
-                  </button>
-                </div>
-                {discountError && (
-                  <p className="text-[11px] text-red-600">{discountError}</p>
+                ) : (
+                  <form onSubmit={handleDiscountSubmit} className="cart-discount-form space-y-2">
+                    <div className="flex gap-1.5">
+                      <input type="text" dir="ltr" value={discountInput} onChange={(e) => setDiscountInput(e.target.value)} placeholder="مثلاً ATLAS1366" className="flex-1 h-9 px-3 text-xs font-mono border border-[#CBD2D8] rounded-lg focus:outline-none focus:border-[#E06518] bg-slate-50 focus:bg-white uppercase" />
+                      <button type="submit" className="px-3.5 h-9 bg-slate-800 hover:bg-slate-900 text-white font-bold text-xs rounded-lg transition-colors cursor-pointer">ثبت</button>
+                    </div>
+                    {discountError && <p className="text-[11px] text-red-600">{discountError}</p>}
+                    <p className="cart-discount-hint">اگر کد تخفیف دارید، اینجا وارد کنید.</p>
+                  </form>
                 )}
-                <p className="cart-discount-hint">
-                  اگر کد تخفیف دارید، اینجا وارد کنید.
-                </p>
-              </form>
-            )}
-          </div>
+              </div>
+            </>
+          )}
 
           {/* Club Points Redemption Box */}
-          {currentUser && currentUser.clubPoints > 0 && (
+          {!quoteCheckoutId && currentUser && currentUser.clubPoints > 0 && (
             <div className="bg-white rounded-[12px] border border-[#CBD2D8] p-4 shadow-sm space-y-2.5 text-xs">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-1.5 font-bold text-[#55565A]">
@@ -653,11 +660,17 @@ export const CartPage: React.FC = () => {
               <div className="flex items-center justify-between text-[#777A7D]">
                 <span>جمع اقلام سبد:</span>
                 <span className="font-bold text-[#55565A]">
-                  {formatPrice(subtotalAmount)}
+                  {formatPrice(quoteCheckout?.subtotalAmount ?? subtotalAmount)}
                 </span>
               </div>
+              {quoteCheckoutId && quoteCheckout && (
+                <div className="flex items-center justify-between text-[#777A7D]">
+                  <span>{quoteCheckout.taxEnabled ? `مالیات ${quoteCheckout.taxPercent ?? 10}٪` : "مالیات"}</span>
+                  <span className="font-bold text-[#55565A]">{formatPrice(quoteCheckout.taxAmount ?? 0)}</span>
+                </div>
+              )}
 
-              {isB2B && (
+              {!quoteCheckoutId && isB2B && (
                 <div className="flex items-center justify-between text-[#777A7D]">
                   <span>مجموع طبق نرخ مصرف‌کننده:</span>
                   <span className="font-mono line-through">
@@ -666,21 +679,21 @@ export const CartPage: React.FC = () => {
                 </div>
               )}
 
-              {b2bSavings > 0 && (
+              {!quoteCheckoutId && b2bSavings > 0 && (
                 <div className="flex items-center justify-between text-emerald-600 font-bold">
                   <span>صرفه‌جویی خرید:</span>
                   <span>- {formatPrice(b2bSavings)}</span>
                 </div>
               )}
 
-              {discountAmount > 0 && (
+              {!quoteCheckoutId && discountAmount > 0 && (
                 <div className="flex items-center justify-between text-emerald-600 font-bold">
                   <span>تخفیف کوپن:</span>
                   <span>- {formatPrice(discountAmount)}</span>
                 </div>
               )}
 
-              {tierDiscountAmount > 0 && (
+              {!quoteCheckoutId && tierDiscountAmount > 0 && (
                 <div className="flex items-center justify-between text-emerald-600 font-bold">
                   <span>
                     تخفیف سبد خرید ({toPersianDigits(tierDiscountPercent)}٪):
@@ -689,7 +702,7 @@ export const CartPage: React.FC = () => {
                 </div>
               )}
 
-              {clubPointsDiscount > 0 && (
+              {!quoteCheckoutId && clubPointsDiscount > 0 && (
                 <div className="flex items-center justify-between text-orange-600 font-bold">
                   <span>تخفیف امتیاز باشگاه:</span>
                   <span>- {formatPrice(clubPointsDiscount)}</span>
@@ -699,15 +712,17 @@ export const CartPage: React.FC = () => {
               <div className="flex items-center justify-between text-[#777A7D]">
                 <span>هزینه حمل و ارسال:</span>
                 <span className="font-bold text-[#55565A]">
-                  {isFreeShippingByTier ? (
-                    <span className="text-emerald-600 font-bold">
-                      رایگان (مزیت سطح طلایی باشگاه)
-                    </span>
-                  ) : shippingCost === 0 ? (
-                    "پس‌کرایه به مقصد"
-                  ) : (
-                    formatPrice(shippingCost)
-                  )}
+                  {quoteCheckoutId
+                    ? quoteShippingCost === 0 ? "پس‌کرایه به مقصد" : formatPrice(quoteShippingCost)
+                    : isFreeShippingByTier ? (
+                      <span className="text-emerald-600 font-bold">
+                        رایگان (مزیت سطح طلایی باشگاه)
+                      </span>
+                    ) : shippingCost === 0 ? (
+                      "پس‌کرایه به مقصد"
+                    ) : (
+                      formatPrice(shippingCost)
+                    )}
                 </span>
               </div>
 
@@ -716,7 +731,7 @@ export const CartPage: React.FC = () => {
                   مبلغ نهایی فاکتور:
                 </span>
                 <div className="text-xl font-black text-[#E06518]">
-                  {formatPrice(finalTotalAmount)}
+                  {formatPrice(quoteCheckout ? Number(quoteCheckout.answeredPrice || 0) + quoteShippingCost : finalTotalAmount)}
                 </div>
               </div>
             </div>
@@ -727,7 +742,7 @@ export const CartPage: React.FC = () => {
                   {toPersianDigits(quoteOnlyCartItems.length)} قلم کالا نیازمند استعلام قیمت است
                 </div>
                 <p className="text-[11px] leading-6 text-amber-800">
-                  این اقلام پس از بررسی مشخصات و موجودی توسط کارشناسان، قیمت‌گذاری می‌شوند. می‌توانید درخواست پیش‌فاکتور همه آن‌ها را یکجا و بدون ثبت‌نام ارسال کنید.
+                  این اقلام پس از بررسی مشخصات و موجودی توسط کارشناسان، قیمت‌گذاری می‌شوند. پس از ورود به حساب کاربری، می‌توانید درخواست پیش‌فاکتور همه آن‌ها را یکجا ارسال و در سفارش‌های من پیگیری کنید.
                 </p>
                 <button
                   type="button"

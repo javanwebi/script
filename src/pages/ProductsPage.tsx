@@ -26,8 +26,6 @@ import {
 import { CategoryNavigation } from "../components/catalog/CategoryNavigation";
 import { Product } from "../types";
 import { toPersianDigits } from "../utils/formatters";
-import { useAuth } from "../context/AuthContext";
-import { useCart } from "../context/CartContext";
 import { useWishlist } from "../context/WishlistContext";
 import {
   Search,
@@ -36,7 +34,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Heart,
-  ShoppingCart,
   Eye,
   Check,
   Package,
@@ -144,8 +141,6 @@ const CATEGORY_ARTWORK: Record<string, string> = {
 export const ProductsPage: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const { currentUser, openAuthModal } = useAuth();
-  const { addToCart } = useCart();
   const { toggleWishlist, isInWishlist } = useWishlist();
   const directSkuRecords = useDirectSkus();
 
@@ -175,7 +170,6 @@ export const ProductsPage: React.FC = () => {
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const mobileFilterCloseRef = useRef<HTMLButtonElement>(null);
   const [currentPage, setCurrentPage] = useState<number>(1);
-  const [addedItemCode, setAddedItemCode] = useState<string | null>(null);
   const [compareCodes, setCompareCodes] = useState<string[]>([]);
   const [compareModalOpen, setCompareModalOpen] = useState<boolean>(false);
   const resultsSectionRef = useRef<HTMLDivElement>(null);
@@ -434,22 +428,6 @@ export const ProductsPage: React.FC = () => {
     window.requestAnimationFrame(() => {
       scrollToSectionElement(resultsSectionRef.current, { behavior: "smooth" });
     });
-  };
-
-  const handleAddToCart = (product: Product, e: React.MouseEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    if (product.variants?.length) {
-      navigate(`/product/${encodeURIComponent(product.code)}`);
-      return;
-    }
-    if (!currentUser) {
-      openAuthModal();
-      return;
-    }
-    addToCart(product, 1);
-    setAddedItemCode(product.code);
-    setTimeout(() => setAddedItemCode(null), 1500);
   };
 
   const clearAdvancedFilters = () => {

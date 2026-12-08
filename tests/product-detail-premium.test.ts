@@ -52,15 +52,23 @@ test('belts retain their family size selector while non-belt SKU pages do not sh
 test('customer-specific prices and cart permissions are enforced in the unified product page', () => {
   assert.ok(page.includes('currentUser.canViewPrices === true'));
   assert.ok(page.includes('getCurrentCustomerSkuPrice'));
-  assert.ok(page.includes('const canPurchase = buyingAllowed && canViewCommercial && !isSelectedInquiryOnly && activeUnitPrice > 0;'));
-  assert.ok(page.includes('if (!canPurchase) {'));
-  assert.ok(page.includes('void handleGuestQuoteRequest();'));
+  assert.ok(page.includes('data-testid="belt-request-quote"'));
+  assert.ok(page.includes("ثبت درخواست پیش‌فاکتور"));
+  assert.ok(page.includes('onClick={() => void handleQuoteRequest()}'));
+  assert.ok(page.includes('window.location.pathname.startsWith("/account") ? "/account?tab=orders_pricelist&filter=quote_pending" : "/consumer-dashboard?tab=orders&filter=quote_pending"'));
+  assert.doesNotMatch(page, /handleAddToCart/);
+  assert.ok(page.includes('if (!currentUser) {'));
+  assert.ok(page.includes('openAuthModal(window.location.pathname + window.location.search);'));
   assert.ok(familyGrid.includes('canShowPrices && unitPrice > 0'));
-  assert.ok(familyGrid.includes('canAddToCart && item.unitPrice > 0 && !item.variant.inquiryOnly'));
+  assert.ok(familyGrid.includes('submitInquiryItems'));
+  assert.ok(familyGrid.includes('ثبت درخواست پیش‌فاکتور'));
+  assert.ok(familyGrid.includes('quantityFor'));
+  assert.doesNotMatch(familyGrid, /addToCart/);
 });
 
-test('guest proforma remains available without exposing public prices', () => {
-  assert.ok(page.includes('درخواست پیش‌فاکتور بدون ثبت‌نام'));
+test('customer-authenticated proforma request remains available without exposing public prices', () => {
+  assert.ok(page.includes('درخواست پیش‌فاکتور'));
+  assert.ok(page.includes('برای ثبت درخواست پیش‌فاکتور ابتدا وارد حساب کاربری شوید.'));
   assert.ok(page.includes("const showCommercial = panelMode && canViewCommercial;"));
   assert.ok(page.includes("disabled={quoteBusy}"));
 });
@@ -70,6 +78,6 @@ test('FORZA floating prompt and chat are raised above the mobile purchase bar', 
   assert.ok(styles.includes('body.sanat-popd-product-detail-open .storefront .store-ai-quick-actions'));
   assert.ok(styles.includes('body.sanat-popd-product-detail-open .sp-forza-product-assistant'));
   assert.ok(styles.includes('inset-block-end: calc(172px + env(safe-area-inset-bottom))'));
-  assert.ok(page.includes('data-testid="belt-mobile-sticky-add"'));
+  assert.ok(page.includes('data-testid="belt-mobile-request-quote"'));
   assert.ok(styles.includes('@media (max-width: 1023px)'));
 });
