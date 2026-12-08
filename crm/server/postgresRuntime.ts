@@ -1,0 +1,234 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { isDeepStrictEqual } from 'node:util';
+import type { RequestHandler, Response } from 'express';
+import {
+  CrmDatabase,
+  CrmRepositoryAdapter,
+  redactSensitiveText,
+} from './db.ts';
+import { PostgresCrmRepository } from './postgresRepository.ts';
+
+type SnapshotStore = {
+  snapshot: CrmDatabase;
+  original: CrmDatabase;
+  committed: boolean;
+  flushPromise?: Promise<void>;
+};
+
+type VersionedSnapshot = {
+  snapshot: CrmDatabase;
+  revision: string;
+  loadedAt: number;
+};
+
+type RuntimeRepository = Pick<
+  PostgresCrmRepository,
+  'readVersioned' | 'update' | 'createBackup' | 'listBackups' | 'restoreBackup'
+>;
+
+export class CrmPostgresWriteConflict extends Error {
+  public readonly statusCode = 409;
+
+  constructor() {
+    super('اطلاعات این پرونده هم‌زمان توسط کاربر دیگری تغییر کرده است. صفحه را تازه‌سازی کنید و دوباره تلاش کنید.');
+    this.name = 'CrmPostgresWriteConflict';
+  }
+}
+
+function clone<T>(value: T): T {
+  return structuredClone(value);
+}
+
+/**
+ * Adapts the legacy synchronous CRM domain handlers to an awaited PostgreSQL
+ * transaction at the HTTP boundary. Every request receives an isolated
+ * snapshot; writes are committed before its response is sent. No JSON fallback
+ * is available when this adapter is installed.
+ */
+export function createPostgresCrmRuntime(repository: RuntimeRepository = new PostgresCrmRepository()) {
+  const storage = new AsyncLocalStorage<SnapshotStore>();
+  const cacheTtlMs = 1_000;
+  let cache: VersionedSnapshot | null = null;
+  let loadPromise: Promise<VersionedSnapshot> | null = null;
+  let cacheGeneration = 0;
+
+  const invalidate = () => {
+    cacheGeneration += 1;
+    cache = null;
+  };
+
+  async function loadCachedSnapshot(): Promise<VersionedSnapshot> {
+    if (cache && Date.now() - cache.loadedAt < cacheTtlMs) return cache;
+    const generationAtStart = cacheGeneration;
+    if (!loadPromise) {
+      loadPromise = repository.readVersioned()
+        .then((loaded) => {
+          const entry: VersionedSnapshot = {
+            snapshot: loaded.snapshot,
+            revision: loaded.revision,
+            loadedAt: Date.now(),
+          };
+          if (cacheGeneration === generationAtStart) cache = entry;
+          return entry;
+        })
+        .finally(() => {
+          loadPromise = null;
+        });
+    }
+    const loaded = await loadPromise;
+    // A write may have invalidated the cache while the read was in flight.
+    if (cacheGeneration !== generationAtStart) return loadCachedSnapshot();
+    return loaded;
+  }
+
+  async function createStore(): Promise<SnapshotStore> {
+    const loaded = await loadCachedSnapshot();
+    const snapshot = clone(loaded.snapshot);
+    return {
+      snapshot,
+      original: clone(snapshot),
+      committed: false,
+    };
+  }
+
+  function currentStore(): SnapshotStore {
+    const store = storage.getStore();
+    if (!store) {
+      throw new Error('CRM_POSTGRES_REQUEST_CONTEXT_REQUIRED: business data must be accessed inside an HTTP request or an explicit background transaction.');
+    }
+    if (store.committed) {
+      throw new Error('CRM_POSTGRES_REQUEST_ALREADY_COMMITTED: writes after the response boundary are not allowed.');
+    }
+    return store;
+  }
+
+  async function flush(store: SnapshotStore): Promise<void> {
+    if (store.flushPromise) return store.flushPromise;
+    store.flushPromise = (async () => {
+      const roots = (Object.keys(store.snapshot) as (keyof CrmDatabase)[])
+        .filter((root) => root !== 'meta' && !isDeepStrictEqual(store.original[root], store.snapshot[root]));
+
+      if (!roots.length) {
+        store.committed = true;
+        return;
+      }
+
+      await repository.update(roots, (latest) => {
+        for (const root of roots) {
+          if (!isDeepStrictEqual(latest[root], store.original[root])) {
+            throw new CrmPostgresWriteConflict();
+          }
+          (latest as any)[root] = clone((store.snapshot as any)[root]);
+        }
+      });
+
+      invalidate();
+      store.committed = true;
+    })().catch((error) => {
+      invalidate();
+      throw error;
+    });
+    return store.flushPromise;
+  }
+
+  const adapter: CrmRepositoryAdapter = {
+    read: () => currentStore().snapshot,
+    update: (mutator) => {
+      const store = currentStore();
+      const before = clone(store.snapshot);
+      try {
+        mutator(store.snapshot);
+      } catch (error) {
+        store.snapshot = before;
+        throw error;
+      }
+      return store.snapshot;
+    },
+    createBackup: (reason) => repository.createBackup(reason),
+    listBackups: () => repository.listBackups(),
+    restoreBackup: (fileName) => repository.restoreBackup(fileName),
+  };
+
+  const middleware: RequestHandler = (req, res, next) => {
+    if (!req.path.startsWith('/api/')) return next();
+
+    void createStore().then((store) => {
+      const originalEnd = res.end.bind(res);
+      let endStarted = false;
+
+      (res as any).end = (...args: any[]) => {
+        if (endStarted) return res;
+        endStarted = true;
+        void flush(store)
+          .then(() => originalEnd(...args))
+          .catch((error: unknown) => {
+            invalidate();
+            const conflict = error instanceof CrmPostgresWriteConflict;
+            const statusCode = conflict ? 409 : 500;
+            console.error(
+              'CRM_POSTGRES_RUNTIME_COMMIT_FAILED',
+              redactSensitiveText(error instanceof Error ? error.message : String(error), 240),
+            );
+
+            if (res.headersSent) {
+              (res as any).destroy(error instanceof Error ? error : undefined);
+              return;
+            }
+
+            res.statusCode = statusCode;
+            res.removeHeader('Content-Length');
+            res.removeHeader('ETag');
+            res.setHeader('Content-Type', 'application/json; charset=utf-8');
+            res.setHeader('Cache-Control', 'no-store');
+            const body = conflict
+              ? { ok: false, code: 'CRM_WRITE_CONFLICT', error: 'اطلاعات هم‌زمان تغییر کرده است؛ صفحه را تازه‌سازی کنید و دوباره تلاش کنید.' }
+              : { ok: false, code: 'CRM_DATABASE_COMMIT_FAILED', error: 'ذخیره اطلاعات در دیتابیس CRM انجام نشد؛ تغییری به‌عنوان موفق ثبت نشده است.' };
+            originalEnd(JSON.stringify(body));
+          });
+        return res;
+      };
+
+      const invalidateAfterResponse = () => {
+        if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method.toUpperCase())) invalidate();
+      };
+      res.once('finish', invalidateAfterResponse);
+      res.once('close', invalidateAfterResponse);
+
+      storage.run(store, () => next());
+    }).catch(next);
+  };
+
+  async function runWithSnapshot<T>(operation: () => Promise<T> | T): Promise<T> {
+    if (storage.getStore()) return await operation();
+    const store = await createStore();
+    return storage.run(store, async () => {
+      try {
+        const result = await operation();
+        await flush(store);
+        return result;
+      } catch (error) {
+        await flush(store);
+        throw error;
+      }
+    });
+  }
+
+  async function warm(): Promise<void> {
+    await loadCachedSnapshot();
+  }
+
+  const runtime = { adapter, middleware, warm, invalidate, runWithSnapshot };
+  activeRuntime = runtime;
+  return runtime;
+}
+
+type ActiveRuntime = ReturnType<typeof createPostgresCrmRuntime>;
+let activeRuntime: ActiveRuntime | null = null;
+
+/** Run poller/background work through the same PostgreSQL snapshot and commit boundary. */
+export async function runWithPostgresCrmSnapshot<T>(operation: () => Promise<T> | T): Promise<T> {
+  if (!activeRuntime) {
+    throw new Error('CRM_POSTGRES_RUNTIME_NOT_INSTALLED');
+  }
+  return activeRuntime.runWithSnapshot(operation);
+}
