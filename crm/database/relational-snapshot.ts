@@ -38,7 +38,7 @@ const ARRAY_ROOTS = new Set([
 
 const AUTH_OWNED_TABLES = new Set([
   'departments', 'roles', 'roles_permissions', 'staff_users', 'staff_users_role_ids',
-  'staff_users_permission_overrides', 'user_sessions', 'approval_requests', 'settings_lists_crm_users',
+  'staff_users_permission_overrides', 'user_sessions', 'settings_lists_crm_users',
 ]);
 
 const APPEND_ONLY_TABLES = new Set(['audit_logs']);
