@@ -15,7 +15,6 @@ import {
   Building,
   ShieldCheck,
   FileText,
-  UploadCloud,
   FileCheck,
   AlertCircle,
   Copy,
@@ -33,6 +32,10 @@ export const CheckoutPage: React.FC = () => {
     discountAmount,
     clubPointsDiscount,
     finalTotalAmount,
+    quoteCheckout,
+    quoteCheckoutId,
+    selectedShippingId,
+    setSelectedShippingId,
     placeOrder,
   } = useCart();
 
@@ -47,8 +50,48 @@ export const CheckoutPage: React.FC = () => {
     addresses.length > 0 ? (addresses.find(a => a.isDefault)?.id || addresses[0].id) : ''
   );
 
-  const [selectedShipping, setSelectedShipping] = useState<ShippingMethod>(SHIPPING_METHODS[0]);
+  const [selectedShipping, setSelectedShipping] = useState<ShippingMethod>(
+    () => SHIPPING_METHODS.find((method) => method.id === selectedShippingId) || SHIPPING_METHODS[0],
+  );
+  const [requestedDeliveryDate, setRequestedDeliveryDate] = useState('');
+  const [deliveryLatitude, setDeliveryLatitude] = useState('');
+  const [deliveryLongitude, setDeliveryLongitude] = useState('');
+  const [deliveryNotes, setDeliveryNotes] = useState('');
+  const [deliveryError, setDeliveryError] = useState('');
+  const [submittingOrder, setSubmittingOrder] = useState(false);
+  const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Tehran', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  const deliveryLocation = deliveryLatitude.trim() && deliveryLongitude.trim() ? { latitude: Number(deliveryLatitude), longitude: Number(deliveryLongitude) } : undefined;
+  const invalidDelivery = (requestedDeliveryDate && requestedDeliveryDate < today) || ((deliveryLatitude.trim() || deliveryLongitude.trim()) && (!deliveryLocation || !Number.isFinite(deliveryLocation.latitude) || !Number.isFinite(deliveryLocation.longitude) || Math.abs(deliveryLocation.latitude) > 90 || Math.abs(deliveryLocation.longitude) > 180));
+  const delivery = { requestedDeliveryDate: requestedDeliveryDate || undefined, deliveryLocation, deliveryNotes: deliveryNotes.trim() || undefined };
   const [paymentMethod, setPaymentMethod] = useState<'online' | 'transfer' | 'credit'>('online');
+  const requestedPaymentMethods = quoteCheckout?.paymentMethods?.length
+    ? quoteCheckout.paymentMethods
+    : ['online', 'transfer', 'credit'] as Array<'online' | 'transfer' | 'credit'>;
+  const sellerBankInfo = quoteCheckout?.sellerInfo || {};
+  const sellerIban = String(sellerBankInfo.bankIban || '').replace(/\s/g, '');
+  const sellerCard = String(sellerBankInfo.bankCard || '').replace(/\s/g, '');
+  const sellerBankName = String(sellerBankInfo.bankName || '').trim();
+  const sellerAccountHolder = String(sellerBankInfo.accountHolder || sellerBankInfo.legalName || '').trim();
+  const hasSellerBankDetails = Boolean(sellerIban || sellerCard);
+  // Never show a payment route that the production site cannot complete.
+  // Manual transfer is available only when the CRM quote supplies account details.
+  const quoteCheckoutUnavailable = Boolean(quoteCheckoutId && !databaseStorageEnabled());
+  const quoteCheckoutLoading = Boolean(quoteCheckoutId && !quoteCheckout);
+  const availablePaymentMethods = quoteCheckoutUnavailable || quoteCheckoutLoading
+    ? []
+    : databaseStorageEnabled()
+      ? quoteCheckoutId
+        ? requestedPaymentMethods.filter((method) => method !== 'online' && (method !== 'transfer' || hasSellerBankDetails))
+        : requestedPaymentMethods.filter((method) => method !== 'transfer' || hasSellerBankDetails)
+      : requestedPaymentMethods;
+  const effectivePaymentMethod = availablePaymentMethods.includes(paymentMethod)
+    ? paymentMethod
+    : availablePaymentMethods[0] || 'transfer';
+  const quoteSubtotal = quoteCheckout?.subtotalAmount ?? subtotalAmount;
+  const quoteTaxAmount = quoteCheckout?.taxAmount ?? 0;
+  const quoteOrderTotal = quoteCheckout
+    ? Number(quoteCheckout.answeredPrice || 0) + selectedShipping.cost
+    : finalTotalAmount;
 
   // New address modal / inline form
   const [isAddingAddress, setIsAddingAddress] = useState(false);
@@ -62,7 +105,6 @@ export const CheckoutPage: React.FC = () => {
 
   // Card to Card fields
   const [transferReceiptNumber, setTransferReceiptNumber] = useState('');
-  const [receiptUploaded, setReceiptUploaded] = useState(false);
   const [copiedBankInfo, setCopiedBankInfo] = useState(false);
 
   // Bank Gateway Simulation State
@@ -98,22 +140,33 @@ export const CheckoutPage: React.FC = () => {
   };
 
   const handleFinalOrderSubmit = async () => {
-    if (!activeAddress) return;
+    if (!activeAddress || submittingOrder) return;
+    if (invalidDelivery) { setDeliveryError('تاریخ یا موقعیت محل تحویل را بررسی کنید.'); setCurrentStep(2); return; }
+    if (!availablePaymentMethods.length) {
+      window.alert("روش پرداخت قابل استفاده برای این سفارش در CRM تنظیم نشده است.");
+      return;
+    }
+    if (effectivePaymentMethod === 'transfer' && databaseStorageEnabled() && !transferReceiptNumber.trim()) {
+      window.alert("شماره پیگیری یا ارجاع فیش واریز را وارد کنید.");
+      return;
+    }
 
-    if (paymentMethod === 'online' && !databaseStorageEnabled()) {
+    if (effectivePaymentMethod === 'online' && !databaseStorageEnabled()) {
       // Open mock bank gateway
       setShowBankGatewayModal(true);
       return;
     }
 
     // Direct place order for transfer or credit
+    setSubmittingOrder(true);
     try { const order = await placeOrder({
       address: activeAddress,
       shippingMethod: selectedShipping,
-      paymentMethod,
-      receiptImage: receiptUploaded ? 'uploaded_receipt_slip.png' : undefined,
+      paymentMethod: effectivePaymentMethod,
+      receiptNumber: transferReceiptNumber.trim() || undefined,
+      ...delivery,
     });
-    setCompletedOrder(order); } catch(error:any){window.alert(error.message);}
+    setCompletedOrder(order); } catch(error:any){window.alert(error.message);} finally { setSubmittingOrder(false); }
   };
 
   const handleBankSuccess = async () => {
@@ -124,6 +177,7 @@ export const CheckoutPage: React.FC = () => {
       address: activeAddress,
       shippingMethod: selectedShipping,
       paymentMethod: 'online',
+      ...delivery,
     });
     setCompletedOrder(order); } catch(error:any){window.alert(error.message);}
   };
@@ -146,14 +200,18 @@ export const CheckoutPage: React.FC = () => {
           <div className="space-y-1">
             <h1 className="text-2xl font-black text-[#55565A]">سفارش شما با موفقیت ثبت گردید</h1>
             <p className="text-xs text-[#777A7D]">
-              {databaseStorageEnabled() ? 'درخواست سفارش ثبت شد؛ تأیید مبلغ نهایی و پرداخت از طرف کارشناسان انجام می‌شود.' : <>پیامک تأیید ثبت سفارش و صدور پیش‌فاکتور به شماره <span className="font-mono font-bold text-[#55565A]">{completedOrder.recipientPhone || currentUser?.phone}</span> ارسال شد.</>}
+              {completedOrder.quoteId
+                ? 'سفارش بر اساس پیش‌فاکتور تأییدشده ثبت شد. وضعیت پرداخت و آماده‌سازی را در بخش سفارش‌های من پیگیری کنید.'
+                : databaseStorageEnabled()
+                  ? 'درخواست سفارش ثبت شد؛ وضعیت پرداخت و تأیید سفارش در پنل شما به‌روزرسانی می‌شود.'
+                  : <>پیامک تأیید ثبت سفارش به شماره <span className="font-mono font-bold text-[#55565A]">{completedOrder.recipientPhone || currentUser?.phone}</span> ارسال شد.</>}
             </p>
           </div>
 
           {/* Order Details Card */}
           <div className="bg-slate-50 rounded-xl p-5 border border-slate-200 text-xs text-right space-y-3">
             <div className="flex items-center justify-between border-b border-slate-200 pb-2.5">
-              <span className="text-[#777A7D]">شماره فاکتور سفارش:</span>
+              <span className="text-[#777A7D]">شماره سفارش:</span>
               <span className="font-mono font-black text-sm text-[#55565A]">{completedOrder.orderNumber}</span>
             </div>
 
@@ -186,7 +244,7 @@ export const CheckoutPage: React.FC = () => {
             </div>
 
             <div className="flex items-center justify-between pt-1">
-              <span className="font-bold text-[#55565A]">مبلغ پرداخت‌شده:</span>
+              <span className="font-bold text-[#55565A]">مبلغ سفارش:</span>
               <span className="font-black text-base text-[#E06518]">{formatPrice(completedOrder.finalAmount)}</span>
             </div>
           </div>
@@ -536,7 +594,10 @@ export const CheckoutPage: React.FC = () => {
                           type="radio"
                           name="shipping_method"
                           checked={selectedShipping.id === method.id}
-                          onChange={() => setSelectedShipping(method)}
+                          onChange={() => {
+                            setSelectedShipping(method);
+                            setSelectedShippingId(method.id);
+                          }}
                           className="mt-1 text-[#E06518]"
                         />
                         <div className="space-y-1">
@@ -572,6 +633,25 @@ export const CheckoutPage: React.FC = () => {
                 </p>
               </div>
 
+              <section className="space-y-3 rounded-xl border border-slate-200 p-4">
+                <h3 className="text-sm font-bold text-[#55565A]">زمان و موقعیت تحویل (اختیاری)</h3>
+                <label className="block text-xs font-bold text-slate-700">تاریخ درخواستی تحویل
+                  <input type="date" min={today} value={requestedDeliveryDate} onChange={(e) => setRequestedDeliveryDate(e.target.value)} className="mt-1 block w-full rounded-lg border border-slate-200 p-3" />
+                </label>
+                <p className="text-xs leading-5 text-slate-500">تاریخ درخواستی شما پس از بررسی کارشناسان تأیید می‌شود.</p>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <label className="text-xs font-bold text-slate-700">عرض جغرافیایی<input dir="ltr" type="number" step="any" min="-90" max="90" value={deliveryLatitude} onChange={e => setDeliveryLatitude(e.target.value)} className="mt-1 block w-full rounded-lg border border-slate-200 p-3" /></label>
+                  <label className="text-xs font-bold text-slate-700">طول جغرافیایی<input dir="ltr" type="number" step="any" min="-180" max="180" value={deliveryLongitude} onChange={e => setDeliveryLongitude(e.target.value)} className="mt-1 block w-full rounded-lg border border-slate-200 p-3" /></label>
+                </div>
+                <button type="button" className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold text-[#E06518]" onClick={() => {
+                  setDeliveryError('');
+                  if (!navigator.geolocation) { setDeliveryError('ثبت موقعیت خودکار در این مرورگر در دسترس نیست.'); return; }
+                  navigator.geolocation.getCurrentPosition(({coords}) => { setDeliveryLatitude(String(coords.latitude)); setDeliveryLongitude(String(coords.longitude)); }, () => setDeliveryError('موقعیت دریافت نشد؛ می‌توانید مختصات را دستی وارد کنید.'), {timeout: 10000});
+                }}>استفاده از موقعیت فعلی برای محل تحویل</button>
+                <p className="text-xs text-slate-500">فقط در صورتی موقعیت فعلی را ثبت کنید که همان محل تحویل سفارش باشد.</p>
+                <label className="block text-xs font-bold text-slate-700">توضیحات تحویل<textarea rows={3} maxLength={1000} value={deliveryNotes} onChange={e => setDeliveryNotes(e.target.value)} className="mt-1 block w-full rounded-lg border border-slate-200 p-3" placeholder="ساعت مناسب، ورودی کارخانه یا توضیحات باربری" /></label>
+                {(deliveryError || invalidDelivery) && <p role="alert" className="text-xs text-red-700">{deliveryError || 'تاریخ یا مختصات واردشده معتبر نیست.'}</p>}
+              </section>
               {/* Navigation buttons */}
               <div className="pt-4 flex items-center justify-between">
                 <button
@@ -584,7 +664,8 @@ export const CheckoutPage: React.FC = () => {
 
                 <button
                   type="button"
-                  onClick={() => setCurrentStep(3)}
+                  disabled={Boolean(invalidDelivery)}
+                  onClick={() => { setDeliveryError(''); setCurrentStep(3); }}
                   className="px-6 py-2.5 bg-[#E06518] hover:bg-[#C95210] text-white font-bold text-xs rounded-xl transition-colors shadow-sm flex items-center gap-2 cursor-pointer"
                 >
                   <span>ادامه به مرحله پرداخت و مرور</span>
@@ -617,8 +698,9 @@ export const CheckoutPage: React.FC = () => {
               <div className="space-y-3">
                 {/* 1. Online Gateway */}
                 <label
+                  hidden={!availablePaymentMethods.includes('online')}
                   className={`block p-4 rounded-xl border cursor-pointer transition-all ${
-                    paymentMethod === 'online'
+                    effectivePaymentMethod === 'online'
                       ? 'border-[#E06518] bg-orange-50/40 ring-1 ring-orange-200'
                       : 'border-[#CBD2D8] hover:bg-slate-50'
                   }`}
@@ -627,7 +709,7 @@ export const CheckoutPage: React.FC = () => {
                     <input
                       type="radio"
                       name="payment_method"
-                      checked={paymentMethod === 'online'}
+                      checked={effectivePaymentMethod === 'online'}
                       onChange={() => setPaymentMethod('online')}
                       className="mt-1 text-[#E06518]"
                     />
@@ -636,16 +718,40 @@ export const CheckoutPage: React.FC = () => {
                         درگاه پرداخت اینترنتی شاپرک (کلیه کارت‌های شتاب)
                       </div>
                       <p className="text-[#777A7D] text-[11px]">
-                        پرداخت آنلاین با رمز پویا از طریق درگاه امن شبیه‌سازی‌شده بانکی همراه با تأییدیه آنی سفارش.
+                        {databaseStorageEnabled()
+                          ? 'در نسخه فعلی، ثبت سفارش آنلاین به‌صورت «در انتظار پرداخت» انجام می‌شود و اتصال درگاه بانکی واقعی هنوز باید تکمیل شود.'
+                          : 'درگاه نمایشی محیط آزمایش برای بررسی مسیر پرداخت.'}
                       </p>
                     </div>
                   </div>
                 </label>
 
-                {/* 2. Card to Card / Transfer */}
+                {quoteCheckout && requestedPaymentMethods.includes('transfer') && !hasSellerBankDetails && (
+                <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-[11px] leading-6 text-amber-900">
+                  اطلاعات حساب بانکی در پیش‌فاکتور ثبت نشده است؛ روش انتقال بانکی تا تکمیل اطلاعات توسط CRM فعال نمی‌شود.
+                </div>
+              )}
+              {quoteCheckoutUnavailable && (
+                <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-[11px] leading-6 text-amber-900">
+                  تبدیل پیش‌فاکتور به سفارش فقط روی پایگاه داده عملیاتی سایت انجام می‌شود؛ در این محیط هیچ سفارش آزمایشی ثبت نخواهد شد.
+                </div>
+              )}
+              {quoteCheckoutLoading && !quoteCheckoutUnavailable && (
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-[11px] leading-6 text-slate-700">
+                  در حال دریافت نسخه تأییدشده پیش‌فاکتور…
+                </div>
+              )}
+              {!quoteCheckoutUnavailable && !quoteCheckoutLoading && !availablePaymentMethods.length && (
+                <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-[11px] leading-6 text-amber-900">
+                  برای این پیش‌فاکتور روش پرداخت عملیاتی تنظیم نشده است. لطفاً با کارشناس فروش تماس بگیرید.
+                </div>
+              )}
+
+              {/* 2. Card to Card / Transfer */}
                 <label
+                  hidden={!availablePaymentMethods.includes('transfer')}
                   className={`block p-4 rounded-xl border cursor-pointer transition-all ${
-                    paymentMethod === 'transfer'
+                    effectivePaymentMethod === 'transfer'
                       ? 'border-[#E06518] bg-orange-50/40 ring-1 ring-orange-200'
                       : 'border-[#CBD2D8] hover:bg-slate-50'
                   }`}
@@ -654,39 +760,47 @@ export const CheckoutPage: React.FC = () => {
                     <input
                       type="radio"
                       name="payment_method"
-                      checked={paymentMethod === 'transfer'}
+                      checked={effectivePaymentMethod === 'transfer'}
                       onChange={() => setPaymentMethod('transfer')}
                       className="mt-1 text-[#E06518]"
                     />
                     <div className="space-y-1">
                       <div className="font-bold text-sm text-[#55565A]">
-                        کارت‌به‌کارت / حواله پایا / ساتنا به حساب بازرگانی اطلس
+                        انتقال بانکی طبق اطلاعات فروشنده در پیش‌فاکتور
                       </div>
                       <p className="text-[#777A7D] text-[11px]">
-                        واریز به حساب رسمی بانک ملی ایران و ثبت شماره فیش یا آپلود رسید ماک
+                        واریز طبق اطلاعات حسابی که کارشناس CRM در پیش‌فاکتور اعلام کرده و ثبت شماره پیگیری واقعی فیش
                       </p>
                     </div>
                   </div>
                 </label>
 
                 {/* Sub-view for Card to Card */}
-                {paymentMethod === 'transfer' && (
+                {effectivePaymentMethod === 'transfer' && availablePaymentMethods.includes('transfer') && (
                   <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-3 text-xs">
-                    <div className="flex items-center justify-between bg-white p-3 rounded-lg border border-slate-200">
-                      <div>
-                        <div className="text-[#777A7D]">شماره شبای بانک ملی بنام بازرگانی تسمه اطلس یزد:</div>
-                        <div className="font-mono font-bold text-sm text-[#55565A] mt-0.5" dir="ltr">
-                          IR45 0170 0000 0012 3456 7890 12
-                        </div>
-                        <div className="text-[11px] text-[#777A7D]">شماره کارت: ۶۰۳۷-۹۹۷۵-۸۲۱۱-۴۵۹۰</div>
+                    <div className="flex items-center justify-between bg-white p-3 rounded-lg border border-slate-200 gap-3">
+                      <div className="min-w-0">
+                        {hasSellerBankDetails ? (
+                          <>
+                            {sellerBankName && <div className="text-[#777A7D]">بانک: {sellerBankName}</div>}
+                            {sellerAccountHolder && <div className="text-[11px] text-slate-600 mt-0.5">به نام: {sellerAccountHolder}</div>}
+                            {sellerIban && <div className="font-mono font-bold text-sm text-[#55565A] mt-1 break-all" dir="ltr">{sellerIban}</div>}
+                            {sellerCard && <div className="text-[11px] text-[#777A7D] mt-1" dir="ltr">شماره کارت: {sellerCard}</div>}
+                          </>
+                        ) : (
+                          <div className="text-[11px] leading-6 text-amber-800">
+                            اطلاعات حساب بانکی هنوز از CRM دریافت نشده است. پیش از واریز، با کارشناس فروش تماس بگیرید.
+                          </div>
+                        )}
                       </div>
                       <button
                         type="button"
-                        onClick={() => copyToClipboard('IR450170000000123456789012')}
-                        className="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 rounded-lg text-slate-700 font-bold flex items-center gap-1 cursor-pointer"
+                        disabled={!hasSellerBankDetails}
+                        onClick={() => copyToClipboard(sellerIban || sellerCard)}
+                        className="shrink-0 px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 rounded-lg text-slate-700 font-bold flex items-center gap-1 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                       >
                         <Copy className="w-3.5 h-3.5" />
-                        <span>{copiedBankInfo ? 'کپی شد!' : 'کپی شبا'}</span>
+                        <span>{copiedBankInfo ? 'کپی شد!' : sellerIban ? 'کپی شبا' : 'کپی کارت'}</span>
                       </button>
                     </div>
 
@@ -705,22 +819,10 @@ export const CheckoutPage: React.FC = () => {
                         />
                       </div>
 
-                      <div>
-                        <label className="block text-[11px] font-medium text-[#55565A] mb-1">
-                          آپلود تصویر فیش / رسید واریز (ماک):
-                        </label>
-                        <button
-                          type="button"
-                          onClick={() => setReceiptUploaded(true)}
-                          className={`w-full px-3 py-2 rounded-lg border flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
-                            receiptUploaded
-                              ? 'bg-emerald-50 border-emerald-300 text-emerald-700 font-bold'
-                              : 'bg-white border-dashed border-slate-300 hover:bg-slate-50 text-slate-600'
-                          }`}
-                        >
-                          <UploadCloud className="w-4 h-4" />
-                          <span>{receiptUploaded ? 'رسید آپلود شد (تأیید)' : 'انتخاب تصویر فیش'}</span>
-                        </button>
+                      <div className="flex items-end">
+                        <p className="text-[10px] leading-5 text-slate-500">
+                          پس از ثبت سفارش، کارشناسان مالی شماره پیگیری را با گردش حساب تطبیق می‌دهند. ثبت این شماره به‌تنهایی به معنی تأیید پرداخت نیست.
+                        </p>
                       </div>
                     </div>
                   </div>
@@ -728,8 +830,9 @@ export const CheckoutPage: React.FC = () => {
 
                 {/* 3. Credit / Cheque (For B2B customers) */}
                 <label
+                  hidden={!availablePaymentMethods.includes('credit')}
                   className={`block p-4 rounded-xl border cursor-pointer transition-all ${
-                    paymentMethod === 'credit'
+                    effectivePaymentMethod === 'credit'
                       ? 'border-[#E06518] bg-orange-50/40 ring-1 ring-orange-200'
                       : 'border-[#CBD2D8] hover:bg-slate-50'
                   }`}
@@ -738,7 +841,7 @@ export const CheckoutPage: React.FC = () => {
                     <input
                       type="radio"
                       name="payment_method"
-                      checked={paymentMethod === 'credit'}
+                      checked={effectivePaymentMethod === 'credit'}
                       onChange={() => setPaymentMethod('credit')}
                       className="mt-1 text-[#E06518]"
                     />
@@ -796,13 +899,14 @@ export const CheckoutPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={handleFinalOrderSubmit}
-                  className="px-8 py-3 bg-[#16A34A] hover:bg-[#15803D] text-white font-black text-sm rounded-xl transition-all shadow-md flex items-center gap-2 cursor-pointer"
+                  disabled={!availablePaymentMethods.length || submittingOrder}
+                  className="px-8 py-3 bg-[#16A34A] hover:bg-[#15803D] text-white font-black text-sm rounded-xl transition-all shadow-md flex items-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <CheckCircle2 className="w-5 h-5" />
                   <span>
-                    {paymentMethod === 'online'
-                      ? 'انتقال به درگاه بانک و پرداخت'
-                      : paymentMethod === 'credit'
+                    {effectivePaymentMethod === 'online'
+                      ? 'ثبت سفارش و ادامه فرایند پرداخت'
+                      : effectivePaymentMethod === 'credit'
                       ? 'ثبت نهایی سفارش اعتباری'
                       : 'تأیید فیش و ثبت نهایی سفارش'}
                   </span>
@@ -819,11 +923,25 @@ export const CheckoutPage: React.FC = () => {
               جزئیات صورتحساب
             </h3>
 
+            {quoteCheckout && (
+              <div className="rounded-xl border border-orange-100 bg-orange-50/60 p-3 text-[11px] leading-6 text-slate-700">
+                <div className="font-black text-[#E56B1E]">خرید بر اساس پیش‌فاکتور تأییدشده</div>
+                <div>شماره: <bdi dir="ltr">{quoteCheckout.quoteExternalReference || quoteCheckout.requestNumber}</bdi></div>
+                {quoteCheckout.paymentTerms && <div>شرایط: {quoteCheckout.paymentTerms}</div>}
+                <div>تعداد و قیمت اقلام از نسخه تأییدشده دریافت می‌شود و قابل تغییر نیست.</div>
+              </div>
+            )}
             <div className="space-y-2.5 text-xs text-[#777A7D]">
               <div className="flex justify-between">
                 <span>جمع اقلام سبد:</span>
-                <span className="font-bold text-[#55565A]">{formatPrice(subtotalAmount)}</span>
+                <span className="font-bold text-[#55565A]">{formatPrice(quoteCheckout ? quoteSubtotal : subtotalAmount)}</span>
               </div>
+              {quoteCheckout && (
+                <div className="flex justify-between">
+                  <span>{quoteCheckout.taxEnabled ? `مالیات ${quoteCheckout.taxPercent ?? 10}٪` : "مالیات"}</span>
+                  <span className="font-bold text-[#55565A]">{formatPrice(quoteTaxAmount)}</span>
+                </div>
+              )}
 
               {discountAmount > 0 && (
                 <div className="flex justify-between text-emerald-600 font-bold">
@@ -858,7 +976,7 @@ export const CheckoutPage: React.FC = () => {
               <div className="border-t border-[#CBD2D8] pt-3 flex items-baseline justify-between">
                 <span className="font-bold text-sm text-[#55565A]">مبلغ نهایی:</span>
                 <div className="text-xl font-black text-[#E06518]">
-                  {formatPrice(finalTotalAmount)}
+                  {formatPrice(quoteOrderTotal)}
                 </div>
               </div>
             </div>
@@ -866,9 +984,11 @@ export const CheckoutPage: React.FC = () => {
             <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 text-[11px] text-[#777A7D] space-y-1">
               <div className="flex items-center gap-1 font-bold text-[#55565A]">
                 <FileCheck className="w-3.5 h-3.5 text-[#E06518]" />
-                <span>فاکتور رسمی دارای شماره اقتصادی</span>
+                <span>{quoteCheckout ? "سفارش بر اساس پیش‌فاکتور تأییدشده" : "صدور سند نهایی پس از تأیید سفارش"}</span>
               </div>
-              <p>پیش‌فاکتور رسمی بلافاصله پس از ثبت جهت بارگذاری در سامانه مؤدیان صادر می‌گردد.</p>
+              <p>{quoteCheckout
+                ? "پیش‌فاکتور بدون مهر است. فاکتور نهایی پس از تأیید پرداخت یا شرایط اعتباری در CRM صادر خواهد شد."
+                : "ثبت سفارش به معنی صدور فاکتور نهایی یا تأیید پرداخت نیست."}</p>
             </div>
           </div>
         </div>
@@ -889,13 +1009,13 @@ export const CheckoutPage: React.FC = () => {
             <div className="py-2 space-y-2">
               <div className="text-xs text-[#777A7D]">مبلغ قابل پرداخت:</div>
               <div className="text-2xl font-black text-[#55565A]">
-                {formatPrice(finalTotalAmount)}
+                {formatPrice(quoteOrderTotal)}
               </div>
               <div className="text-[11px] text-slate-500">پذیرنده: شرکت صنعت پیش (بازرگانی تسمه اطلس یزد)</div>
             </div>
 
             <div className="p-3 bg-amber-50 rounded-xl border border-amber-200 text-[11px] text-amber-900 leading-relaxed">
-              این یک شبیه‌ساز واقعی درگاه شتاب است. برای ثبت سفارش روی دکمه «پرداخت موفق» کلیک کنید.
+              این فقط محیط آزمایشی است و پرداخت واقعی انجام نمی‌شود. درگاه بانکی عملیاتی باید جداگانه متصل و تأیید شود.
             </div>
 
             <div className="flex gap-3 pt-2">

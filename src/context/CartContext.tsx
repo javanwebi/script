@@ -41,12 +41,40 @@ export interface GuestQuoteSubmission {
 export interface InquiryItem {
   customerId?: string;
   id: string;
+  requestNumber?: string;
   product: Product;
   quantity: number;
+  items?: Array<{
+    productCode: string;
+    productName: string;
+    quantity: number;
+    unit?: string;
+    accountingCode?: string | null;
+    vitrinCode?: string | null;
+    brand?: string | null;
+    variantSize?: string | null;
+    unitPriceToman?: number;
+    suggestedPrice?: number;
+    discountPercent?: number;
+    technicalSpecs?: string[];
+    notes?: string;
+  }>;
   notes?: string;
   date: string;
-  status: "pending" | "answered";
+  status: "pending" | "answered" | "approved" | "rejected" | "expired" | "converted_to_order";
   answeredPrice?: number;
+  subtotalAmount?: number;
+  taxEnabled?: boolean;
+  taxPercent?: number;
+  taxAmount?: number;
+  paymentMethods?: Array<"online" | "transfer" | "credit">;
+  paymentTerms?: string;
+  sellerInfo?: Record<string, string>;
+  customerDecision?: "accepted" | "rejected" | null;
+  customerDecisionAt?: string | null;
+  quoteExternalReference?: string | null;
+  convertedOrderId?: string | null;
+  priceValidityDate?: string | null;
 }
 
 export interface ShippingMethod {
@@ -89,6 +117,10 @@ interface CartContextType {
   cart: CartItem[];
   savedForLater: Product[];
   inquiries: InquiryItem[];
+  quoteCheckoutId: string | null;
+  quoteCheckout: InquiryItem | null;
+  decideInquiry: (inquiryId: string, decision: "accept" | "reject") => Promise<InquiryItem>;
+  addAcceptedQuoteToCart: (inquiryId: string) => boolean;
   orders: Order[];
   smsLogs: SmsLog[];
   appliedDiscount: DiscountCode | null;
@@ -122,6 +154,11 @@ interface CartContextType {
     shippingMethod: ShippingMethod;
     paymentMethod: "online" | "transfer" | "credit";
     receiptImage?: string;
+    receiptNumber?: string;
+    bankName?: string;
+    requestedDeliveryDate?: string;
+    deliveryLocation?: { latitude: number; longitude: number };
+    deliveryNotes?: string;
   }) => Promise<Order>;
   // Computed values
   itemCount: number;
@@ -146,6 +183,7 @@ const ORDERS_STORAGE_KEY = "hyper_sanat_orders_v2";
 const SMS_STORAGE_KEY = "hyper_sanat_sms_v2";
 const STOCK_STORAGE_KEY = "hyper_sanat_stock_v2";
 const INQUIRY_STORAGE_KEY = "hyper_sanat_inquiries_v2";
+const QUOTE_CHECKOUT_STORAGE_KEY = "atlas_quote_checkout_v1";
 
 export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
   children,
@@ -153,7 +191,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
   const { currentUser, priceLayer, activeRole, addClubPoints, openAuthModal } =
     useAuth();
   const checkoutRequest=useRef<{fingerprint:string;key:string}|null>(null);
-  const guestQuoteRequestKeys = useRef(new Map<string, string>());
+  const customerInquiryRequestKeys = useRef(new Map<string, string>());
   const quoteNoticeTimer = useRef<number | null>(null);
   const [quoteNotice, setQuoteNotice] = useState<{ message: string; error: boolean } | null>(null);
   const showQuoteNotice = (message: string, error = false) => {
@@ -206,6 +244,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
   useEffect(() => {
     const catalog = getManagedCatalogProducts().filter((product) => product.active !== false);
     const refreshCommercialSnapshot = (stored: Product): Product => {
+      if (stored.quotePriceLocked === true) return stored;
       const resolved = resolvePurchaseLines(stored.code, catalog)[0]?.product;
       const exactSku = Boolean(resolved && !resolved.variants?.length);
       const canViewPrices = currentUser?.canViewPrices === true;
@@ -246,6 +285,27 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
   const inquiries = allInquiries.filter(
     (i) => i.customerId === (currentUser?.id || "guest"),
   );
+  const [quoteCheckoutId, setQuoteCheckoutId] = useState<string | null>(null);
+  const quoteCheckout = inquiries.find((inquiry) => inquiry.id === quoteCheckoutId) || null;
+
+  useEffect(() => {
+    if (!currentUser) {
+      setQuoteCheckoutId(null);
+      return;
+    }
+    try {
+      const saved = JSON.parse(durableStorage.getItem(QUOTE_CHECKOUT_STORAGE_KEY) || "null");
+      if (saved?.customerId === currentUser.id && typeof saved?.inquiryId === "string")
+        setQuoteCheckoutId(saved.inquiryId);
+      else {
+        setQuoteCheckoutId(null);
+        durableStorage.removeItem(QUOTE_CHECKOUT_STORAGE_KEY);
+      }
+    } catch {
+      setQuoteCheckoutId(null);
+      durableStorage.removeItem(QUOTE_CHECKOUT_STORAGE_KEY);
+    }
+  }, [currentUser?.id]);
 
   useEffect(() => {
     const sync = () => {
@@ -257,20 +317,51 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
           setInquiries(
             rows
               .filter((r: any) => r.customerId === currentUser.id)
-              .map((r: any) => ({
-                id: r.id,
-                customerId: r.customerId,
-                product: {
-                  ...(getProductByCode(r.productCode) || {}),
-                  code: r.productCode,
-                  name: r.productName,
-                },
-                quantity: r.requestedQty,
-                notes: r.notes,
-                date: new Date(r.createdAt).toLocaleDateString("fa-IR"),
-                status: r.status === "pending" ? "pending" : "answered",
-                answeredPrice: r.answeredPrice,
-              })),
+              .map((r: any) => {
+                const sourceItems = Array.isArray(r.items) && r.items.length
+                  ? r.items
+                  : [{ productCode: r.productCode, productName: r.productName, quantity: r.requestedQty }];
+                const firstItem = sourceItems[0] || {};
+                const status = String(r.status || "pending");
+                return {
+                  id: r.id,
+                  requestNumber: r.inquiryNumber || r.id,
+                  customerId: r.customerId,
+                  product: {
+                    ...(getProductByCode(firstItem.productCode || r.productCode) || {}),
+                    code: firstItem.productCode || r.productCode,
+                    name: firstItem.productName || r.productName,
+                  },
+                  quantity: Number(r.requestedQty || sourceItems.reduce((sum: number, item: any) => sum + Number(item.quantity || 0), 0)),
+                  items: sourceItems,
+                  notes: r.notes,
+                  date: new Date(r.createdAt).toLocaleDateString("fa-IR"),
+                  status: status === "pending" || status === "reviewing"
+                    ? "pending"
+                    : status === "approved"
+                      ? "approved"
+                      : status === "rejected"
+                        ? "rejected"
+                        : status === "expired"
+                          ? "expired"
+                          : status === "converted_to_order"
+                            ? "converted_to_order"
+                            : "answered",
+                  answeredPrice: r.answeredPrice == null ? undefined : Number(r.answeredPrice),
+                  subtotalAmount: r.subtotalAmount == null ? undefined : Number(r.subtotalAmount),
+                  taxEnabled: r.taxEnabled === true,
+                  taxPercent: r.taxPercent == null ? 0 : Number(r.taxPercent),
+                  taxAmount: r.taxAmount == null ? 0 : Number(r.taxAmount),
+                  paymentMethods: Array.isArray(r.paymentMethods) ? r.paymentMethods : ["transfer"],
+                  paymentTerms: r.paymentTerms || "",
+                  sellerInfo: r.sellerInfo || undefined,
+                  customerDecision: r.customerDecision || null,
+                  customerDecisionAt: r.customerDecisionAt || null,
+                  quoteExternalReference: r.quoteExternalReference || null,
+                  convertedOrderId: r.convertedOrderId || null,
+                  priceValidityDate: r.priceValidityDate || null,
+                };
+              }),
           );
         else setInquiries([]);
       } catch {}
@@ -279,6 +370,26 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
     sync();
     return () =>
       window.removeEventListener("atlas-portal-content-updated", sync);
+  }, [currentUser?.id]);
+
+  // Keep the customer order workspace in sync with CRM price responses.
+  // CRM writes through the private API; this refreshes the customer's own scoped portal snapshot.
+  useEffect(() => {
+    if (!currentUser) return;
+    const path = window.location.pathname;
+    if (!path.startsWith("/consumer-dashboard") && !path.startsWith("/account")) return;
+    const refresh = () => { void hydratePortal({ includeProducts: false }).catch(() => {}); };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") refresh();
+    };
+    const timer = window.setInterval(refresh, 20000);
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
   }, [currentUser?.id]);
 
   // Orders
@@ -387,11 +498,15 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
     quantity = 1,
     options?: { forceCart?: boolean },
   ): boolean => {
+    if (quoteCheckoutId) {
+      showQuoteNotice("اقلام پیش‌فاکتور تأییدشده قفل هستند. برای تغییر اقلام، درخواست پیش‌فاکتور جدید ثبت کنید.", true);
+      return false;
+    }
     // Keep the legacy quick-action behaviour, but let the product detail page
     // explicitly add an inquiry-only SKU to the cart without silently submitting a quote.
     if (product.inquiryOnly && options?.forceCart !== true) {
       void submitInquiry(product, quantity)
-        .then((result) => showQuoteNotice(`درخواست پیش‌فاکتور بدون ثبت‌نام ثبت شد؛ شماره پیگیری RFQ-${result.requestNumber} است.`))
+        .then((result) => showQuoteNotice(`درخواست پیش‌فاکتور شما ثبت شد؛ شماره پیگیری ${result.requestNumber} است. وضعیت را در سفارش‌های من پیگیری کنید.`))
         .catch((error) => showQuoteNotice(
           error instanceof Error ? error.message : "ثبت درخواست پیش‌فاکتور انجام نشد.",
           true,
@@ -426,10 +541,18 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
   };
 
   const removeFromCart = (productCode: string) => {
+    if (quoteCheckoutId) {
+      showQuoteNotice("اقلام پیش‌فاکتور تأییدشده قابل حذف یا تغییر نیستند.", true);
+      return;
+    }
     setCart((prev) => prev.filter((item) => item.product.code !== productCode));
   };
 
   const updateQuantity = (productCode: string, quantity: number) => {
+    if (quoteCheckoutId) {
+      showQuoteNotice("تعداد اقلام پیش‌فاکتور تأییدشده ثابت است.", true);
+      return;
+    }
     if (quantity <= 0) {
       removeFromCart(productCode);
       return;
@@ -442,6 +565,10 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
   };
 
   const saveForLater = (productCode: string) => {
+    if (quoteCheckoutId) {
+      showQuoteNotice("اقلام پیش‌فاکتور تأییدشده قابل انتقال یا تغییر نیستند.", true);
+      return;
+    }
     const item = cart.find((c) => c.product.code === productCode);
     if (!item) return;
 
@@ -465,10 +592,101 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
     setCart([]);
     setAppliedDiscount(null);
     setUsedClubPoints(0);
+    setQuoteCheckoutId(null);
+    durableStorage.removeItem(QUOTE_CHECKOUT_STORAGE_KEY);
+  };
+
+  const decideInquiry = async (inquiryId: string, decision: "accept" | "reject") => {
+    if (!currentUser) throw new Error("برای پاسخ به پیش‌فاکتور وارد حساب شوید.");
+    const result = await portalRequest({ action: "quote_decision", inquiryId, decision });
+    await hydratePortal({ includeProducts: false });
+    return result.inquiry as InquiryItem;
+  };
+
+  const addAcceptedQuoteToCart = (inquiryId: string): boolean => {
+    const quote = inquiries.find((item) => item.id === inquiryId);
+    if (!quote || quote.status !== "approved" || quote.customerDecision !== "accepted") {
+      showQuoteNotice("ابتدا پیش‌فاکتور را تأیید کنید.", true);
+      return false;
+    }
+    const validUntil = quote.priceValidityDate ? Date.parse(quote.priceValidityDate) : NaN;
+    if (!Number.isFinite(validUntil) || validUntil <= Date.now()) {
+      showQuoteNotice("اعتبار پیش‌فاکتور پایان یافته است. درخواست قیمت جدید ثبت کنید.", true);
+      return false;
+    }
+    const lines = quote.items || [];
+    if (!lines.length) {
+      showQuoteNotice("اقلام پیش‌فاکتور قابل بازیابی نیستند.", true);
+      return false;
+    }
+    const catalog = getManagedCatalogProducts();
+    const quotedCart = lines.map((line) => {
+      const code = String(line.productCode || "").trim();
+      const family = getProductByCode(code) || catalog.find((candidate) =>
+        (candidate.variants || []).some((variant: any) =>
+          [variant.code, variant.accountingCode, variant.vitrinCode]
+            .some((value) => String(value || "").trim().toLowerCase() === code.toLowerCase()),
+        ),
+      );
+      const variant = family?.variants?.find((candidate: any) =>
+        [candidate.code, candidate.accountingCode, candidate.vitrinCode]
+          .some((value) => String(value || "").trim().toLowerCase() === code.toLowerCase()),
+      );
+      const price = Number(line.suggestedPrice ?? line.unitPriceToman);
+      if (
+        !family ||
+        (String(family.code).toLowerCase() !== code.toLowerCase() && !variant) ||
+        !Number.isSafeInteger(price) ||
+        price < 0 ||
+        !Number.isInteger(Number(line.quantity)) ||
+        Number(line.quantity) < 1
+      ) return null;
+      const product = {
+        ...family,
+        code,
+        name: line.productName || variant?.name || family.name,
+        brand: line.brand || variant?.brand || family.brand,
+        unit: line.unit || variant?.unit || family.unit,
+        variantSize: line.variantSize || variant?.size,
+        accountingCode: line.accountingCode || variant?.accountingCode,
+        vitrinCode: line.vitrinCode || variant?.vitrinCode,
+        technicalSpecs: line.technicalSpecs || variant?.technicalSpecs || family.technicalSpecs,
+        images: variant?.images?.length ? variant.images : family.images,
+        inquiryOnly: false,
+        quotePriceLocked: true,
+        prices: { ...family.prices, base: price, retail: price, wholesale: price, dealer: price },
+      } as Product;
+      return { product, quantity: Number(line.quantity) };
+    });
+    if (quotedCart.some((item) => item === null)) {
+      showQuoteNotice("یکی از کالاهای پیش‌فاکتور در کاتالوگ فعلی قابل بازیابی نیست؛ با فروش تماس بگیرید.", true);
+      return false;
+    }
+    if (cart.length) {
+      const sameCart = cart.length === quotedCart.length && cart.every((item) =>
+        quotedCart.some((quoted) => quoted!.product.code === item.product.code && quoted!.quantity === item.quantity),
+      );
+      if (!sameCart || (quoteCheckoutId && quoteCheckoutId !== inquiryId)) {
+        showQuoteNotice("برای حفظ قیمت قطعی، ابتدا سفارش فعلی را ثبت کنید یا سبد خرید را خالی کنید.", true);
+        return false;
+      }
+    }
+    setAppliedDiscount(null);
+    setDiscountError(null);
+    setUsedClubPoints(0);
+    setCart(quotedCart as CartItem[]);
+    setQuoteCheckoutId(inquiryId);
+    durableStorage.setItem(QUOTE_CHECKOUT_STORAGE_KEY, JSON.stringify({ customerId: currentUser?.id, inquiryId }));
+    showQuoteNotice("اقلام با قیمت قطعی پیش‌فاکتور به سبد خرید اضافه شدند.");
+    return true;
   };
 
   const applyDiscountCode = (codeStr: string): boolean => {
     setDiscountError(null);
+    if (quoteCheckoutId) {
+      setDiscountError("قیمت پیش‌فاکتور قطعی است و کد تخفیف دیگری روی آن اعمال نمی‌شود.");
+      return false;
+    }
     const cleanCode = codeStr.trim().toUpperCase();
     const found = MOCK_DISCOUNT_CODES.find(
       (dc) => dc.code.toUpperCase() === cleanCode,
@@ -530,40 +748,54 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
   };
 
   const setClubPointsUsage = (points: number) => {
+    if (quoteCheckoutId) {
+      showQuoteNotice("مبلغ پیش‌فاکتور قطعی است و با امتیاز باشگاه تغییر نمی‌کند.", true);
+      return;
+    }
     setUsedClubPoints(Math.max(0, points));
   };
 
   const submitInquiryItems = async (
     items: Array<{ product: Product; quantity: number }>,
   ): Promise<GuestQuoteSubmission> => {
+    if (!currentUser) {
+      openAuthModal(window.location.pathname + window.location.search);
+      throw new Error("برای ثبت درخواست پیش‌فاکتور ابتدا وارد حساب کاربری شوید.");
+    }
+
     const normalizedItems = items
       .map(({ product, quantity }) => ({
-        productCode: String(product?.code || '').trim(),
+        productCode: String(product?.code || "").trim(),
+        productName: String(product?.name || product?.code || "").trim(),
         quantity: Math.floor(Number(quantity)),
+        unit: String(product?.unit || "عدد").trim(),
+        accountingCode: product?.accountingCode ? String(product.accountingCode).trim() : undefined,
+        vitrinCode: product?.vitrinCode ? String(product.vitrinCode).trim() : undefined,
+        brand: product?.brand ? String(product.brand).trim() : undefined,
+        variantSize: product?.variantSize ? String(product.variantSize).trim() : undefined,
+        technicalSpecs: Array.isArray(product?.technicalSpecs) ? product.technicalSpecs : [],
       }))
       .filter(item => item.productCode && Number.isInteger(item.quantity) && item.quantity > 0)
       .sort((left, right) => left.productCode.localeCompare(right.productCode));
+
     if (!normalizedItems.length) throw new Error("برای ثبت پیش‌فاکتور، حداقل یک کالا و تعداد معتبر لازم است.");
     if (normalizedItems.length > 30) throw new Error("در هر درخواست پیش‌فاکتور حداکثر ۳۰ قلم کالا قابل ثبت است.");
 
-    // Stable idempotency key survives a network retry for the same SKU/quantity set.
-    // The request body intentionally excludes all customer identity/contact data.
     const fingerprint = JSON.stringify(normalizedItems);
-    const requestKey = guestQuoteRequestKeys.current.get(fingerprint) || crypto.randomUUID();
-    guestQuoteRequestKeys.current.set(fingerprint, requestKey);
-    const response = await fetch("/api/guest-quote-requests", {
-      method: "POST",
-      credentials: "same-origin",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ requestKey, items: normalizedItems }),
+    const requestKey = customerInquiryRequestKeys.current.get(fingerprint) || crypto.randomUUID();
+    customerInquiryRequestKeys.current.set(fingerprint, requestKey);
+
+    const data = await portalRequest({
+      action: "inquiry",
+      requestKey,
+      items: normalizedItems,
     });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok || !data.success)
-      throw new Error(data.message || "ثبت درخواست پیش‌فاکتور انجام نشد.");
-    const requestNumber = String(data.requestNumber || '').trim();
+    const requestNumber = String(data?.inquiry?.inquiryNumber || data?.inquiry?.id || "").trim();
     if (!requestNumber)
-      throw new Error("درخواست ثبت شد اما شماره پیگیری دریافت نشد؛ پیش از ارسال مجدد با مدیریت تماس بگیرید.");
-    guestQuoteRequestKeys.current.delete(fingerprint);
+      throw new Error("درخواست ارسال شد اما شماره پیگیری دریافت نشد؛ وضعیت را در سفارش‌های من بررسی کنید.");
+
+    customerInquiryRequestKeys.current.delete(fingerprint);
+    await hydratePortal({ includeProducts: false }).catch(() => undefined);
     return { requestNumber };
   };
 
@@ -591,7 +823,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
 
   // Discount calculation
   let discountAmount = 0;
-  if (appliedDiscount) {
+  if (!quoteCheckoutId && appliedDiscount) {
     const rawDiscount = Math.round(
       (subtotalAmount * appliedDiscount.discountPercent) / 100,
     );
@@ -599,7 +831,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
   }
 
   // Tier auto-discounts (Silver: 2%, Gold: 5%)
-  const tierDiscountPercent = portalContentService.getCartDiscountPercent(
+  const tierDiscountPercent = quoteCheckoutId ? 0 : portalContentService.getCartDiscountPercent(
     currentUser,
     subtotalAmount,
   );
@@ -615,19 +847,21 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
   const shippingCost = isFreeShippingByTier ? 0 : currentShipping.cost;
 
   // Club points: Each 1 point = 1,000 Tomans
-  const clubPointsDiscount = Math.min(
+  const clubPointsDiscount = quoteCheckoutId ? 0 : Math.min(
     Math.max(0, subtotalAmount - discountAmount - tierDiscountAmount),
     usedClubPoints * 1000,
   );
 
-  const finalTotalAmount = Math.max(
-    0,
-    subtotalAmount -
-      discountAmount -
-      tierDiscountAmount -
-      clubPointsDiscount +
-      shippingCost,
-  );
+  const finalTotalAmount = quoteCheckoutId
+    ? Number(quoteCheckout?.answeredPrice ?? subtotalAmount) + shippingCost
+    : Math.max(
+        0,
+        subtotalAmount -
+          discountAmount -
+          tierDiscountAmount -
+          clubPointsDiscount +
+          shippingCost,
+      );
 
   // Place order function
   const placeOrder = async (params: {
@@ -635,11 +869,21 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
     shippingMethod: ShippingMethod;
     paymentMethod: "online" | "transfer" | "credit";
     receiptImage?: string;
+    receiptNumber?: string;
+    bankName?: string;
+    requestedDeliveryDate?: string;
+    deliveryLocation?: { latitude: number; longitude: number };
+    deliveryNotes?: string;
   }): Promise<Order> => {
+    if (cart.some((item) => item.product.quotePriceLocked === true) && !quoteCheckoutId)
+      throw new Error("شناسه پیش‌فاکتور تأییدشده در دسترس نیست؛ سفارش را از بخش سفارش‌های من دوباره به سبد خرید منتقل کنید.");
+    if (quoteCheckoutId && !databaseStorageEnabled())
+      throw new Error("خرید بر اساس پیش‌فاکتور تأییدشده فقط در پایگاه داده عملیاتی فعال است؛ سفارش آزمایشی ثبت نشد.");
+    const delivery = { requestedDeliveryDate: params.requestedDeliveryDate || undefined, deliveryLocation: params.deliveryLocation, deliveryNotes: params.deliveryNotes?.trim() || undefined };
     if(databaseStorageEnabled()){
-      const fingerprint=JSON.stringify({user:currentUser?.id,items:cart.map(item=>({code:item.product.code,quantity:item.quantity})),address:params.address.id,shipping:params.shippingMethod.id,payment:params.paymentMethod});
+      const fingerprint=JSON.stringify({user:currentUser?.id,quoteId:quoteCheckoutId,items:cart.map(item=>({code:item.product.code,quantity:item.quantity})),address:params.address.id,shipping:params.shippingMethod.id,payment:params.paymentMethod,receiptNumber:params.receiptNumber || null,bankName:params.bankName || null,...delivery});
       if(checkoutRequest.current?.fingerprint!==fingerprint)checkoutRequest.current={fingerprint,key:crypto.randomUUID()};
-      const res=await fetch('/api/checkout',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({requestKey:checkoutRequest.current.key,items:cart.map(item=>({code:item.product.code,quantity:item.quantity})),addressId:params.address.id,shippingId:params.shippingMethod.id,paymentMethod:params.paymentMethod})});
+      const res=await fetch('/api/checkout',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({requestKey:checkoutRequest.current.key,quoteId:quoteCheckoutId || undefined,items:cart.map(item=>({code:item.product.code,quantity:item.quantity})),addressId:params.address.id,shippingId:params.shippingMethod.id,paymentMethod:params.paymentMethod,receiptNumber:params.receiptNumber,bankName:params.bankName,...delivery})});
       const data=await res.json();if(!res.ok || !data.success)throw new Error(data.message || 'ثبت سفارش انجام نشد.');setOrders(previous=>[data.order,...previous]);clearCart();return data.order;
     }
     const orderNum = "ATLAS-1403-" + Math.floor(1000 + Math.random() * 9000);
@@ -665,6 +909,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
     const initialStatus: OrderStatus = isCredit ? "processing" : "registered";
 
     const newOrder: Order = {
+      ...delivery,
       id: "ord-" + Date.now(),
       orderNumber: orderNum,
       customerId: currentUser ? currentUser.id : "guest-user",
@@ -785,6 +1030,10 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
         cart,
         savedForLater,
         inquiries,
+        quoteCheckoutId,
+        quoteCheckout,
+        decideInquiry,
+        addAcceptedQuoteToCart,
         orders,
         smsLogs,
         appliedDiscount,

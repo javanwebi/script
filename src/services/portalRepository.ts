@@ -62,21 +62,21 @@ export function clearPortalCache() {
 // Without single-flight protection each caller issues /api/portal and /api/runtime,
 // multiplying the most expensive requests while data is unchanged.
 let hydrationInFlight: Promise<Awaited<ReturnType<typeof loadPortal>>> | null = null;
-export function hydratePortal() {
+export function hydratePortal(options: { includeProducts?: boolean } = {}) {
   if (hydrationInFlight) return hydrationInFlight;
-  const request = loadPortal();
+  const request = loadPortal(options);
   hydrationInFlight = request;
   void request.finally(() => {
     if (hydrationInFlight === request) hydrationInFlight = null;
   }).catch(() => {});
   return request;
 }
-async function loadPortal() {
+async function loadPortal(options: { includeProducts?: boolean } = {}) {
   if (saving) await saving;
   if (saveError) throw saveError;
   const pathname=typeof window!=="undefined" ? window.location?.pathname || "" : "";
   const isAdminRoute=/^\/admin(?:\/|$)/.test(pathname);
-  const includeProducts=!isAdminRoute;
+  const includeProducts=options.includeProducts ?? !isAdminRoute;
   // The admin shell must wait for runtime authorization/data before rendering.
   // Public/customer routes retain their non-blocking bootstrap when the app-shell
   // runtime request has not completed yet.

@@ -588,20 +588,30 @@ test('deployment imports the pinned archive into the active DB before starting t
   assert.match(canary, /OWNER_CATALOG_RUNTIME_SYNC_OK/);
 });
 
-test('product detail exposes separate cart and guest quote actions with contextual floating FORZA', () => {
+test('product detail sends authenticated quote requests and preserves legacy warehouse intake with contextual floating FORZA', () => {
   const detail = readFileSync('src/pages/PopdProductDetailPage.tsx', 'utf8');
   const cart = readFileSync('src/context/CartContext.tsx', 'utf8');
   const cartPage = readFileSync('src/pages/CartPage.tsx', 'utf8');
   const guestQuoteApi = readFileSync('server/db/guestQuoteWarehouseApi.ts', 'utf8');
-  assert.match(detail, /data-testid="belt-add-to-cart"/);
-  assert.match(detail, /درخواست پیش‌فاکتور بدون ثبت‌نام/);
+  assert.match(detail, /data-testid="belt-request-quote"/);
+  assert.match(detail, /data-testid="belt-mobile-request-quote"/);
+  assert.match(detail, /\/consumer-dashboard\?tab=orders/);
+  assert.match(detail, /\/account\?tab=orders_pricelist/);
+  assert.doesNotMatch(detail, /handleAddToCart/);
+  assert.match(detail, /درخواست پیش‌فاکتور/);
+  assert.match(detail, /if \(!currentUser\)/);
+  assert.match(detail, /openAuthModal\(window\.location\.pathname \+ window\.location\.search\)/);
   assert.doesNotMatch(detail, /data-testid="product-forza-consult"/);
   assert.match(detail, /useForzaProductAssistant/);
-  assert.match(detail, /forceCart: true/);
+  assert.match(detail, /setProductContext\(productAssistantContext\)/);
+  assert.match(detail, /return \(\) => setProductContext\(null\)/);
   assert.match(cart, /submitInquiryItems/);
-  assert.match(guestQuoteApi, /from app_private\.source_archives/);
-  assert.match(guestQuoteApi, /engineeredCatalog\.json/);
-  assert.match(guestQuoteApi, /variant_name|v->>'size'/);
+  assert.match(cart, /quote_decision/);
+  assert.match(cart, /addAcceptedQuoteToCart/);
+  assert.match(cart, /quoteId:quoteCheckoutId/);
+  assert.match(cart, /action: "inquiry"/);
+  assert.match(guestQuoteApi, /app\.post\('\/api\/guest-quote-requests'/);
+  assert.match(guestQuoteApi, /app\.get\('\/api\/admin\/guest-quote-requests'/);
   assert.match(cartPage, /ثبت پیش‌فاکتور اقلام استعلامی/);
   assert.match(cartPage, /quoteOnlyCartItems\.length > 0/);
   const selector = readFileSync('src/components/product/PopdProductVariants.tsx', 'utf8');

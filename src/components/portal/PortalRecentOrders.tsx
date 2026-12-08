@@ -1,5 +1,5 @@
 import React from "react";
-import { ArrowUpLeft, Package, ArrowLeft } from "lucide-react";
+import { ArrowUpLeft, Package, ArrowLeft, FileText } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { useCart } from "../../context/CartContext";
 import { toPersianDigits, formatPrice } from "../../utils/formatters";
@@ -11,6 +11,8 @@ const statusLabels: Record<string, string> = {
   cancelled: "لغوشده",
   awaiting_payment: "در انتظار پرداخت",
   paid: "پرداخت‌شده",
+  credit_approved: "اعتبار تأییدشده",
+  credit_rejected: "اعتبار ردشده",
 };
 export function PortalRecentOrders({
   title,
@@ -44,7 +46,8 @@ export function PortalRecentOrders({
       {recent.length ? (
         <div className="portal-order-rows">
           {recent.map((o) => (
-            <button type="button" onClick={onOrders} key={o.id}>
+            <div key={o.id} className="flex min-w-0 items-center gap-2">
+            <button type="button" onClick={onOrders} className="min-w-0 flex-1">
               <span className="portal-order-icon">
                 <Package size={22} />
               </span>
@@ -52,6 +55,7 @@ export function PortalRecentOrders({
                 <strong>{o.orderNumber}</strong>
                 <small>
                   {toPersianDigits(o.items.length)} {label("قلم کالا")}
+                  {o.invoiceNumber ? ` · فاکتور ${o.invoiceNumber}` : ""}
                 </small>
               </span>
               <span className={`portal-order-status status-${o.status}`}>
@@ -62,6 +66,13 @@ export function PortalRecentOrders({
               </strong>
               <ArrowLeft size={16} />
             </button>
+            {o.invoiceDocumentUrl && (
+              <a href={o.invoiceDocumentUrl} target="_blank" rel="noopener noreferrer"
+                className="shrink-0 inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-[10px] font-bold text-[#E56B1E]">
+                <FileText size={14} /> PDF
+              </a>
+            )}
+            </div>
           ))}
         </div>
       ) : (

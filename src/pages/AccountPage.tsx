@@ -37,6 +37,8 @@ import {
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { useCart } from "../context/CartContext";
+import { CustomerOrderFilters } from "../components/portal/CustomerOrderFilters";
+import { customerOrderFilters, matchesCustomerOrderFilter, matchesQuoteFilter, parseCustomerOrderFilter, type CustomerOrderFilter } from "../utils/customerOrderFilters";
 import {
   pricingCreditService,
   PriceListDefinition,
@@ -58,20 +60,27 @@ const formatPrice = (amount: number | undefined) =>
   new Intl.NumberFormat("fa-IR").format(amount ?? 0);
 
 interface HighVolumeOrderItem {
+  requestedDeliveryDate?: string;
+  deliveryNotes?: string;
   id: string;
   orderNumber: string;
   date: string;
   totalAmount: number;
-  status: "shipped" | "delivered" | "processing";
+  status: "registered" | "shipped" | "delivered" | "processing" | "cancelled";
   statusText: string;
   trackingCode: string;
   carrier: string;
   itemsCount: number;
+  paymentStatus: string;
+  paymentMethod: string;
+  invoiceNumber?: string | null;
+  invoiceDocumentUrl?: string | null;
+  invoiceStamped?: boolean;
 }
 
 export const AccountPage: React.FC = () => {
   const { currentUser, logout } = useAuth();
-  const { addToCart, cart: cartItems = [], orders: customerOrders } = useCart();
+  const { submitInquiryItems, orders: customerOrders, inquiries } = useCart();
   const navigate = useNavigate();
 
   // اگر کاربر عادی (ثبت‌نامی) باشد، اجازه ورود به پنل خرید بالا (/account) را ندارد و به /consumer-dashboard هدایت می‌شود
@@ -190,6 +199,8 @@ export const AccountPage: React.FC = () => {
   );
 
   const [entryParams] = useSearchParams();
+  const [orderFilter, setOrderFilter] = useState<CustomerOrderFilter>(() => parseCustomerOrderFilter(entryParams.get("filter")));
+  useEffect(() => { setOrderFilter(parseCustomerOrderFilter(entryParams.get("filter"))); }, [entryParams]);
   const [activeTab, setActiveTabState] = useState<string>("overview");
   useEffect(() => {
     const requested = entryParams.get("tab");
@@ -274,22 +285,26 @@ export const AccountPage: React.FC = () => {
       orderNumber: o.orderNumber,
       date: o.createdAt,
       totalAmount: o.finalAmount,
-      status:
-        o.status === "delivered"
-          ? "delivered"
-          : o.status === "shipped"
-            ? "shipped"
-            : "processing",
+      status: o.status,
       statusText:
-        o.status === "delivered"
+        o.status === "cancelled" ? "لغوشده" : o.status === "delivered"
           ? "تحویل شده"
           : o.status === "shipped"
             ? "ارسال شده"
             : "در حال پردازش",
       trackingCode: o.trackingCode || "",
       carrier: o.shippingMethod || "",
+      requestedDeliveryDate: o.requestedDeliveryDate,
+      deliveryNotes: o.deliveryNotes,
       itemsCount: o.items.length,
+      paymentStatus: o.paymentStatus || "pending_review",
+      paymentMethod: o.paymentMethod || "",
+      invoiceNumber: o.invoiceNumber || null,
+      invoiceDocumentUrl: o.invoiceDocumentUrl || null,
+      invoiceStamped: o.invoiceStamped === true,
     }));
+  const filteredOrders = orders.filter((o) => matchesCustomerOrderFilter(o, orderFilter));
+  const filterCounts = Object.fromEntries(customerOrderFilters.map(([key]) => [key, orders.filter((o) => matchesCustomerOrderFilter(o, key)).length + inquiries.filter((q) => matchesQuoteFilter(q, key)).length])) as Record<CustomerOrderFilter, number>;
   const [toast, setToast] = useState<string | null>(null);
   const skusPerPage = 14;
 
@@ -333,41 +348,44 @@ export const AccountPage: React.FC = () => {
     skuPage * skusPerPage,
   );
 
-  const handleAddSkuToCart = (skuItem: CatalogSkuPriceItem) => {
+  const handleRequestSkuQuote = async (skuItem: CatalogSkuPriceItem) => {
     if (
       !resolvedConfig.permissions.allowQuickSkuOrder ||
       !enabledMenus.some((m) => m.id === "orders_pricelist")
     )
       return;
-    if (!canViewCustomerPrices) {
-      showToast("دسترسی مشاهده قیمت برای این حساب فعال نیست؛ با پشتیبانی تماس بگیرید.");
+    const qty = Math.max(1, orderQuantities[skuItem.code] || 5);
+    const catalog = getManagedCatalogProducts();
+    const family = catalog.find((product) => product.code === skuItem.familyCode);
+    if (!family) {
+      showToast("اطلاعات خانواده این کالا در کاتالوگ پیدا نشد.");
       return;
     }
-    const qty = Math.max(1, orderQuantities[skuItem.code] || 5);
-    // basePrice is already resolved by /api/runtime for this signed-in customer.
-    const myUnitPrice = skuItem.basePrice;
-    const catalog = getManagedCatalogProducts();
-    const fam = catalog.find((p) => p.code === skuItem.familyCode);
-    if (!fam) return;
-
-    addToCart(
-      {
-        ...fam,
-        code: skuItem.code,
-        name: skuItem.name,
-        prices: {
-          base: myUnitPrice,
-          retail: myUnitPrice,
-          wholesale: myUnitPrice,
-          dealer: myUnitPrice,
+    const variant = family.variants?.find((item: any) =>
+      [item.code, item.accountingCode, item.vitrinCode]
+        .some((value) => String(value || "").trim().toLowerCase() === skuItem.code.toLowerCase()),
+    );
+    try {
+      const result = await submitInquiryItems([{
+        product: {
+          ...family,
+          code: skuItem.code,
+          name: skuItem.name,
+          brand: skuItem.brand,
+          unit: skuItem.unit,
+          variantSize: skuItem.size,
+          accountingCode: variant?.accountingCode,
+          vitrinCode: variant?.vitrinCode,
+          technicalSpecs: variant?.technicalSpecs || [],
+          inquiryOnly: true,
         },
-        inquiryOnly: myUnitPrice <= 0,
-      },
-      qty,
-    );
-    showToast(
-      `${toPersianDigits(qty)} ${skuItem.unit} از کد ${skuItem.code} (${formatPrice(myUnitPrice)} ت) به سبد سفارش شما اضافه شد.`,
-    );
+        quantity: qty,
+      }]);
+      showToast(`درخواست پیش‌فاکتور ${result.requestNumber} برای ${toPersianDigits(qty)} ${skuItem.unit} ثبت شد؛ نتیجه را در سفارش‌های من ببینید.`);
+      navigate("/account?tab=orders_pricelist&filter=quote_pending");
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : "ثبت درخواست پیش‌فاکتور انجام نشد.");
+    }
   };
 
   // دانلود اکسل لیست قیمت من (بدون کلمه «اختصاصی» یا کدهای داخلی)
@@ -483,7 +501,7 @@ export const AccountPage: React.FC = () => {
               <>
                 <PortalInquiries labels={resolvedConfig.labels} />
                 <PortalRecentOrders
-                  title={resolvedConfig.uiTexts.ordersSectionTitle}
+                  title="سفارش‌های من"
                   labels={resolvedConfig.labels}
                   onOrders={() => setActiveTab("orders_pricelist")}
                 />
@@ -604,13 +622,13 @@ export const AccountPage: React.FC = () => {
            =================================================================== */}
         {activeTab === "orders_pricelist" && (
           <div className="space-y-6">
-            {/* بخش ۱: سفارشات ثبت‌شده و دکمه مستقیم دانلود «اکسل لیست قیمت من» */}
+            {/* بخش ۱: سفارش‌های ثبت‌شده و دانلود لیست قیمت در صورت انتشار */}
             <div className="bg-white rounded-3xl border border-slate-200 p-5 sm:p-6 shadow-xs space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-100">
                 <div>
                   <h3 className="font-black text-base text-slate-900 flex items-center gap-2">
                     <Package className="w-5 h-5 text-[#E06518]" />
-                    <span>{resolvedConfig.uiTexts.ordersSectionTitle}</span>
+                    <span>سفارش‌های من</span>
                   </h3>
                   <p className="text-xs text-slate-500 mt-0.5">
                     {portalLabel(
@@ -633,7 +651,10 @@ export const AccountPage: React.FC = () => {
                 )}
               </div>
 
-              <div className="overflow-x-auto rounded-2xl border border-slate-200">
+              <CustomerOrderFilters value={orderFilter} onChange={setOrderFilter} counts={filterCounts} />
+              <PortalInquiries labels={resolvedConfig.labels} filter={orderFilter} hideHeader />
+              {filterCounts[orderFilter] === 0 && <p className="rounded-xl bg-slate-50 p-6 text-sm text-slate-500">درخواست یا سفارشی با این وضعیت یافت نشد.</p>}
+              {filteredOrders.length > 0 && <div className="overflow-x-auto rounded-2xl border border-slate-200">
                 <table className="w-full text-xs text-right border-collapse">
                   <thead className="bg-slate-50 border-b border-slate-200 text-slate-700">
                     <tr>
@@ -655,20 +676,22 @@ export const AccountPage: React.FC = () => {
                       <th className="py-3 px-4 font-bold">
                         {portalLabel("وضعیت ارسال")}
                       </th>
+                      <th className="py-3 px-4 font-bold">وضعیت پرداخت</th>
+                      <th className="py-3 px-4 font-bold">فاکتور نهایی</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {orders.length === 0 && (
                       <tr>
                         <td
-                          colSpan={6}
+                          colSpan={8}
                           className="p-6 text-center text-sm text-slate-500"
                         >
                           هنوز سفارشی برای این حساب ثبت نشده است.
                         </td>
                       </tr>
                     )}
-                    {orders.map((ord) => (
+                    {filteredOrders.map((ord) => (
                       <tr key={ord.id} className="hover:bg-slate-50">
                         <td
                           className="py-3 px-4 font-mono font-black text-slate-900"
@@ -676,7 +699,7 @@ export const AccountPage: React.FC = () => {
                         >
                           {ord.orderNumber}
                         </td>
-                        <td className="py-3 px-4">{ord.date}</td>
+                        <td className="py-3 px-4">{ord.date}{ord.requestedDeliveryDate && <small className="block">تحویل درخواستی: {new Date(ord.requestedDeliveryDate + "T12:00:00Z").toLocaleDateString("fa-IR", {timeZone:"Asia/Tehran"})}</small>}{ord.deliveryNotes && <small className="block break-words">{ord.deliveryNotes}</small>}</td>
                         <td className="py-3 px-4 font-mono">
                           {toPersianDigits(ord.itemsCount)}
                           {portalLabel("قلم کالا")}
@@ -696,11 +719,30 @@ export const AccountPage: React.FC = () => {
                             {ord.statusText}
                           </span>
                         </td>
+                        <td className="py-3 px-4 text-xs font-bold">
+                          {ord.paymentStatus === "paid" ? "پرداخت تأییدشده"
+                            : ord.paymentStatus === "credit_approved" ? "اعتبار تأییدشده"
+                            : ord.paymentStatus === "credit_rejected" ? "اعتبار ردشده"
+                            : "در انتظار تأیید"}
+                          {ord.paymentMethod === "credit" ? " · اعتباری" : ord.paymentMethod === "transfer" ? " · حواله" : ""}
+                        </td>
+                        <td className="py-3 px-4">
+                          {ord.invoiceDocumentUrl ? (
+                            <a href={ord.invoiceDocumentUrl} target="_blank" rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 rounded-lg bg-orange-50 px-2.5 py-1.5 font-bold text-[#E56B1E]">
+                              <FileText className="h-3.5 w-3.5" />
+                              دانلود PDF
+                            </a>
+                          ) : (
+                            <span className="text-[11px] text-slate-400">هنوز صادر نشده</span>
+                          )}
+                          {ord.invoiceNumber && <small className="mt-1 block font-mono text-slate-500" dir="ltr">{ord.invoiceNumber}</small>}
+                        </td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </div>}
             </div>
 
             {/* بخش ۲: جدول کامل «لیست قیمت من» و ثبت سریع در سفارش */}
@@ -713,7 +755,7 @@ export const AccountPage: React.FC = () => {
                   </h2>
                   <p className="text-xs text-slate-500 mt-1">
                     {portalLabel(
-                      "می‌توانید فایل «اکسل لیست قیمت من» را دانلود کنید یا هر کد کالا را با تعداد دلخواه مستقیماً به سبد سفارش اضافه نمایید.",
+                      "برای هر کد کالا تعداد موردنیاز را انتخاب کنید و درخواست پیش‌فاکتور را ثبت نمایید؛ قیمت و شرایط خرید پس از بررسی کارشناسان در سفارش‌های من نمایش داده می‌شود.",
                     )}
                   </p>
                 </div>
@@ -859,11 +901,11 @@ export const AccountPage: React.FC = () => {
                                 />
                                 <button
                                   type="button"
-                                  onClick={() => handleAddSkuToCart(sku)}
+                                  onClick={() => void handleRequestSkuQuote(sku)}
                                   className="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-[#E06518] text-white font-bold text-[11px] flex items-center gap-1 cursor-pointer transition-colors"
                                 >
                                   <Plus className="w-3.5 h-3.5" />
-                                  <span>{portalLabel("افزودن")}</span>
+                                  <span>{portalLabel("ثبت پیش‌فاکتور")}</span>
                                 </button>
                               </div>
                             ) : (
