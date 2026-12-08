@@ -202,6 +202,7 @@ async function insertPlannedRows(client: any, planned: PlannedRow[], tables: Map
   for (const plannedRow of planned) {
     const table = tables.get(plannedRow.table);
     if (!table) throw new Error('جدول مقصد ' + plannedRow.table + ' وجود ندارد.');
+    if (plannedRow.table === 'schema_metadata') continue; // Installed and versioned by the guarded schema migration.
     const row: Record<string, unknown> = { ...plannedRow.row };
     if (plannedRow.parentTable) {
       const parentKey = databaseKeys.get(plannedRow.parentTable + '|' + plannedRow.parentSourceKey);
@@ -261,7 +262,7 @@ async function verifyApproval(planSha: string) {
   if (sha256(await fs.readFile(backupPath)) !== expected) throw new Error('SHA-256 نسخه پشتیبان معتبر نیست.');
 }
 
-async function createPlan(root: string) {
+async function createPlan(root: string, clientOverride?: any) {
   const sourcePath = path.resolve(process.env.CRM_JSON_SOURCE || path.join(root, 'crm', 'data', 'crm-db.json'));
   const mappingPath = path.join(root, 'crm', 'docs', 'POSTGRESQL_FIELD_MAPPING.md');
   if (!await fs.stat(sourcePath).then(() => true).catch(() => false)) {
@@ -276,7 +277,7 @@ async function createPlan(root: string) {
   if (validation.errors.length) {
     throw new Error('اعتبارسنجی فایل CRM ناموفق است: ' + validation.errors.join(' | '));
   }
-  const client = database();
+  const client = clientOverride || database();
   const inspected = await inspectTarget(client, [...new Set(rules.map((rule) => rule.table))]);
   const tables = await loadTableMetadata(client);
   const mappedTables = [...new Set(rules.map((rule) => rule.table))];
@@ -334,11 +335,13 @@ async function main() {
     if (command === 'plan') return;
     await verifyApproval(prepared.planSha256);
     await transaction(async (client) => {
-      const current = await createPlan(root);
+      await client.query("select pg_advisory_xact_lock(hashtextextended('sanatpish:crm_data_import',0))");
+      const current = await createPlan(root, client);
       if (current.planSha256 !== prepared.planSha256) {
         throw new Error('وضعیت دیتابیس یا فایل منبع پس از بازبینی تغییر کرده است؛ Import متوقف شد.');
       }
       if (current.plan.blocked.length) throw new Error(current.plan.blocked.join(' | '));
+      await verifyApproval(current.planSha256);
       await insertPlannedRows(client, current.relational.rows, current.tables);
       await verifyImportedBusinessData(client, current.snapshot);
     });
