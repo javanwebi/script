@@ -98,6 +98,50 @@ if (CRM_PREVIEW_MODE) {
   });
 }
 
+// Load a coherent PostgreSQL view before every API request and do not acknowledge
+// a mutation until its relational transaction has committed.
+app.use(async (req, res, next) => {
+  if (!req.path.startsWith('/api/')) return next();
+  try {
+    await crmRepo.refresh();
+  } catch (error: any) {
+    console.error('CRM_POSTGRES_REFRESH_FAILED', redactSensitiveText(error?.message || error));
+    return res.status(503).json({
+      ok: false,
+      code: 'CRM_DATABASE_UNAVAILABLE',
+      error: 'دیتابیس CRM در دسترس نیست؛ عملیات انجام نشد.',
+    });
+  }
+
+  const originalEnd = res.end.bind(res) as (...args: any[]) => any;
+  let ending = false;
+  (res as any).end = (...args: any[]) => {
+    if (ending) return originalEnd(...args);
+    ending = true;
+    void crmRepo.flush().then(
+      () => originalEnd(...args),
+      (error: any) => {
+        const message = String(error?.message || error);
+        console.error('CRM_POSTGRES_COMMIT_FAILED', redactSensitiveText(message));
+        res.statusCode = message.startsWith('CRM_CONCURRENT_DATABASE_CHANGE') ? 409 : 503;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.removeHeader('Content-Length');
+        return originalEnd(JSON.stringify({
+          ok: false,
+          code: message.startsWith('CRM_CONCURRENT_DATABASE_CHANGE')
+            ? 'CRM_CONCURRENT_DATABASE_CHANGE'
+            : 'CRM_DATABASE_COMMIT_FAILED',
+          error: message.startsWith('CRM_CONCURRENT_DATABASE_CHANGE')
+            ? 'اطلاعات هم‌زمان در دیتابیس تغییر کرده است؛ صفحه را تازه‌سازی و دوباره تلاش کنید.'
+            : 'ذخیره‌سازی در دیتابیس انجام نشد؛ درخواست با موفقیت ثبت نشده است.',
+        }));
+      },
+    );
+    return res;
+  };
+  next();
+});
+
 // Block any direct HTTP access to the server-side JSON database directory
 app.use('/data', (_req, res) => {
   res.status(403).json({ ok: false, error: 'دسترسی مستقیم به فایل‌های دیتابیس مجاز نیست.' });
@@ -3659,6 +3703,8 @@ app.post('/api/didar/sms/send', (req, res) => {
 
 // Start Vite or Static Server
 async function startServer() {
+  await crmRepo.initialize();
+  console.log('CRM_REPOSITORY_INITIALIZED');
   if (process.env.NODE_ENV !== 'production') {
     const vite = await createViteServer({
       server: { middlewareMode: true },
@@ -3680,4 +3726,7 @@ async function startServer() {
   });
 }
 
-startServer();
+startServer().catch((error) => {
+  console.error('CRM_SERVER_STARTUP_FAILED', redactSensitiveText(error instanceof Error ? error.message : error));
+  process.exitCode = 1;
+});
