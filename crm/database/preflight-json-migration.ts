@@ -2,6 +2,7 @@ import 'dotenv/config';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { pathToFileURL } from 'node:url';
 import { database, closeDatabase } from '../../server/db/connection.ts';
 
 type Snapshot = Record<string, any>;
@@ -209,9 +210,11 @@ async function main() {
   if (databaseReport.checked && (databaseReport.missing.length || databaseReport.occupied.length)) process.exitCode = 1;
 }
 
-main().catch((error) => {
-  console.error(error instanceof Error ? error.message : error);
-  process.exitCode = 1;
-}).finally(async () => {
-  await closeDatabase().catch(() => undefined);
-});
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+  main().catch((error) => {
+    console.error(error instanceof Error ? error.message : error);
+    process.exitCode = 1;
+  }).finally(async () => {
+    await closeDatabase().catch(() => undefined);
+  });
+}
