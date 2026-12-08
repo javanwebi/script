@@ -878,6 +878,7 @@ export function createAuthRouter(): Router {
   }));
 
   router.get('/api/auth/sessions', requireStaffAuth, asyncRoute(async (req, res) => {
+    if (process.env.CRM_PREVIEW_MODE === '1') return res.json({ ok: true, data: [] });
     const context = req.staffAuth!;
     const canManageAll = context.isSuperAdmin || hasStaffPermission(context, 'staff', 'edit');
     const result = await database().query(
@@ -908,7 +909,11 @@ export function createAuthRouter(): Router {
     res.json({ ok: true });
   }));
 
-  router.get('/api/crm/staff', requireStaffAuth, requirePermission('staff', 'view'), asyncRoute(async (_req, res) => {
+  router.get('/api/crm/staff', requireStaffAuth, requirePermission('staff', 'view'), asyncRoute(async (req, res) => {
+    if (process.env.CRM_PREVIEW_MODE === '1') {
+      const preview = await loadStaffBootstrapData(req.staffAuth);
+      return res.json({ ok: true, data: { users: preview.staffUsers, roles: preview.roles, departments: preview.departments } });
+    }
     const staffRows = await staffSelect('true ORDER BY su.full_name', []);
     const users = staffRows.map(mapStaffRow);
     const [roles, departments] = await Promise.all([loadAllRoles(), loadAllDepartments()]);
@@ -1088,6 +1093,7 @@ export function createAuthRouter(): Router {
   }));
 
   router.get('/api/crm/approvals', requireStaffAuth, asyncRoute(async (req, res) => {
+    if (process.env.CRM_PREVIEW_MODE === '1') return res.json({ ok: true, data: [] });
     const context = req.staffAuth!;
     const canApproveAny = context.isSuperAdmin || hasStaffPermission(context, 'proformas', 'approve') || hasStaffPermission(context, 'finance', 'approve');
     const result = await database().query(
@@ -1127,6 +1133,7 @@ export function createAuthRouter(): Router {
   }));
 
   router.get('/api/crm/security-audit-logs', requireStaffAuth, requirePermission('staff', 'view'), asyncRoute(async (_req, res) => {
+    if (process.env.CRM_PREVIEW_MODE === '1') return res.json({ ok: true, data: [] });
     const result = await database().query('SELECT * FROM crm.audit_logs ORDER BY created_at DESC LIMIT 200');
     res.json({ ok: true, data: result.rows.map((row: DbRow) => ({
       id: row.id, timestamp: row.timestamp, createdAt: row.created_at, userId: row.user_id, userName: row.user_name,
