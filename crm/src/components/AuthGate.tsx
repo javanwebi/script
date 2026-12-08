@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Lock, ShieldCheck, User, KeyRound, Mail, Building2, AlertCircle, Loader2, Eye, EyeOff } from 'lucide-react';
-import { crmApi, setAuthToken } from '../services/crmApi';
+import { crmApi } from '../services/crmApi';
 import { AuthenticatedSession } from '../types';
 
 interface AuthGateProps {
@@ -20,9 +20,9 @@ export default function AuthGate({ onAuthenticated }: AuthGateProps) {
   const [password, setPassword] = useState('');
 
   // First-run admin setup form state
-  const [fullName, setFullName] = useState('مدیر مجموعه صنعت‌پیش');
+  const [fullName, setFullName] = useState('');
   const [username, setUsername] = useState('admin');
-  const [email, setEmail] = useState('admin@sanatpish.com');
+  const [email, setEmail] = useState('');
   const [setupPassword, setSetupPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
 
@@ -50,12 +50,12 @@ export default function AuthGate({ onAuthenticated }: AuthGateProps) {
   const handleSetupAdmin = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    if (!fullName.trim() || !username.trim()) {
-      setError('نام کامل و نام کاربری الزامی است.');
+    if (!fullName.trim() || !username.trim() || !email.trim()) {
+      setError('نام کامل، نام کاربری و ایمیل حساب مدیر سایت الزامی است.');
       return;
     }
-    if (setupPassword.length < 8) {
-      setError('رمز عبور مدیر باید حداقل ۸ کاراکتر باشد.');
+    if (setupPassword.length < 10) {
+      setError('رمز عبور حساب مدیر سایت باید حداقل ۱۰ نویسه باشد.');
       return;
     }
     if (setupPassword !== confirmPassword) {
@@ -71,12 +71,10 @@ export default function AuthGate({ onAuthenticated }: AuthGateProps) {
         password: setupPassword,
       });
       const session: AuthenticatedSession = {
-        token: res.token,
         expiresAt: res.expiresAt,
         user: res.user,
         effective: res.effective,
       };
-      setAuthToken(session.token);
       onAuthenticated(session);
     } catch (err: any) {
       setError(err?.message || 'خطا در ایجاد حساب مدیر مجموعه');
@@ -149,8 +147,7 @@ export default function AuthGate({ onAuthenticated }: AuthGateProps) {
                 <div>
                   <div className="font-bold mb-1">راه‌اندازی اولیه حساب مدیر مجموعه</div>
                   <p>
-                    هنوز حساب مدیریتی ثبت نشده است. این مرحله فقط یک‌بار اجرا می‌شود و پس از ثبت،
-                    ورود همه کارکنان از طریق نام کاربری و رمز عبور اختصاصی انجام خواهد شد.
+                    این مرحله فقط حساب مدیر ارشد موجود در سایت را به CRM متصل می‌کند. حساب جدید یا رمز مستقل CRM ساخته نمی‌شود.
                   </p>
                 </div>
               </div>
@@ -204,6 +201,7 @@ export default function AuthGate({ onAuthenticated }: AuthGateProps) {
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       className="w-full pr-8 pl-2.5 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-teal-600 font-mono text-left"
+                    required
                     />
                   </div>
                 </div>
@@ -211,7 +209,7 @@ export default function AuthGate({ onAuthenticated }: AuthGateProps) {
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  رمز عبور (حداقل ۸ کاراکتر)
+                  رمز حساب مدیر سایت (حداقل ۱۰ نویسه)
                 </label>
                 <div className="relative">
                   <KeyRound className="w-4 h-4 text-slate-400 absolute right-3 top-2.5" />
@@ -256,7 +254,7 @@ export default function AuthGate({ onAuthenticated }: AuthGateProps) {
                 className="w-full py-2.5 px-4 bg-[#009688] hover:bg-[#007f73] disabled:opacity-60 text-white text-sm font-bold rounded-lg transition-colors flex items-center justify-center gap-2 cursor-pointer"
               >
                 {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4" />}
-                <span>ثبت حساب مدیر و ورود به CRM</span>
+                <span>اتصال حساب مدیر سایت و ورود به CRM</span>
               </button>
             </form>
           ) : (
@@ -330,7 +328,7 @@ export default function AuthGate({ onAuthenticated }: AuthGateProps) {
               </button>
 
               <p className="text-[11px] text-slate-400 text-center pt-2 border-t border-slate-100">
-                نشست کاربری به صورت امن در حافظه نگهداری می‌شود و پس از خروج یا بستن صفحه پاک می‌گردد.
+                نشست با کوکی‌های امن HttpOnly مدیریت می‌شود؛ توکن ورود در کد مرورگر قابل خواندن نیست.
               </p>
             </form>
           )}
