@@ -76,6 +76,7 @@ export interface CustomerPortalAccount {
   username: string;
   portalUserId?: string;
   inviteToken?: string;
+  inviteTokenHash?: string;
   inviteUrl?: string;
   status: 'not_created' | 'active' | 'suspended';
   activatedAt?: string;
@@ -440,6 +441,7 @@ export interface ProformaRecord {
   siteResponseMessage?: string;
   timeline: ProformaTimelineEntryRecord[];
   shareToken?: string;
+  shareTokenHash?: string;
   sharedAt?: string;
   customerDecisionNote?: string;
   customerDecidedAt?: string;
@@ -678,7 +680,7 @@ export interface CrmSettingsListsRecord {
 export interface CrmDatabase {
   meta: {
     schemaVersion: string;
-    storageEngine: 'json_repository' | 'preview_read_only';
+    storageEngine: 'json_repository' | 'preview_read_only' | 'postgresql';
     supabaseCompatible: true;
     updatedAt: string;
     adminClaimed?: boolean;
