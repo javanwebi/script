@@ -52,6 +52,20 @@ Never put `DATABASE_URL`, the service-role key, or any secret in Vite/browser va
 8. Switch every CRM business-data read/write path to PostgreSQL. Remove the JSON repository only after row counts, foreign keys, financial totals and API compatibility tests pass.
 9. Deploy only after CI, migration rehearsal, rollback rehearsal, and owner approval.
 
+## Read-only migration preflight
+
+The branch now includes a read-only source/database inspection command:
+
+```bash
+CRM_JSON_SOURCE=/absolute/path/to/crm-db.json npm run crm:db:preflight
+```
+
+It validates the CRM snapshot version and required collections, duplicate business identifiers, customer/deal references, mapping-document coverage, target table/column presence, and whether mapped business tables are empty. It reports row counts and a SHA-256 fingerprint, never customer names, phone numbers, passwords, API keys, or secret values. It performs **zero writes**.
+
+Run it first against a protected copy of the real CRM JSON backup and the existing Supabase database after the reviewed CRM schema has been installed in a non-production rehearsal environment. The command intentionally exits non-zero for invalid source references, missing schema/table/columns, or occupied business tables. Authentication-owned staff/role/session tables are excluded from the empty-table check because the new Supabase Auth setup creates those records.
+
+This is a preflight only; it is not the data importer and does not switch the CRM runtime away from JSON. Do not remove the JSON source or backups based on a successful preflight alone.
+
 ## Explicitly prohibited at this stage
 
 - Do not run `provision-crm-db.sh`; it is intentionally disabled.
