@@ -1,12 +1,21 @@
--- DRAFT: relational foundation, derived from source commit 628ddbd2450286f9ce828de07bbce194cce3a310
-
--- Apply only to the independent CRM database, never to the website database.
-
--- No source data or secrets included. Review importer and field semantics before production.
+-- DRAFT: additive CRM schema for the EXISTING sanatpish.com Supabase database.
+-- Never create or target a separate CRM database/project.
+-- No source data or secrets are included. Review grants, identity mapping and importer before production.
 
 BEGIN;
 
-DO $$ BEGIN IF current_database() <> 'sanatpish_crm' THEN RAISE EXCEPTION 'Wrong database: %', current_database(); END IF; END $$;
+DO $
+BEGIN
+  IF to_regclass('public.user_profiles') IS NULL THEN
+    RAISE EXCEPTION 'Refusing CRM migration: expected public.user_profiles is missing; wrong database?';
+  END IF;
+  IF to_regclass('auth.users') IS NULL THEN
+    RAISE EXCEPTION 'Refusing CRM migration: expected Supabase auth.users is missing; wrong database?';
+  END IF;
+  IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'crm') THEN
+    RAISE EXCEPTION 'Refusing CRM migration: schema crm already exists; inspect it before proceeding.';
+  END IF;
+END $;
 
 CREATE SCHEMA crm;
 
@@ -1808,6 +1817,7 @@ CREATE TABLE crm."roles_permissions" (
 
 CREATE TABLE crm."staff_users" (
   "id" text PRIMARY KEY NOT NULL,
+  "auth_user_id" uuid NOT NULL UNIQUE REFERENCES auth.users(id) ON DELETE CASCADE,
   "full_name" text NOT NULL,
   "username" text NOT NULL,
   "email" text NOT NULL,
@@ -1823,16 +1833,14 @@ CREATE TABLE crm."staff_users" (
   "commercial_limits_can_issue_final_invoice" boolean NOT NULL,
   "commercial_limits_can_view_financials" boolean NOT NULL,
   "commercial_limits_can_view_cost_and_profit" boolean NOT NULL,
-  "password_hash" text NOT NULL,
-  "password_reset_token_hash" text,
-  "password_reset_expires_at" text,
   "is_active" boolean NOT NULL,
   "is_primary_admin" boolean,
   "last_login_at" text,
   "created_at" text NOT NULL,
   "updated_at" text NOT NULL,
   "revision" bigint NOT NULL,
-  UNIQUE ("username")
+  UNIQUE ("username"),
+  UNIQUE ("email")
 );
 
 CREATE TABLE crm."staff_users_role_ids" (
@@ -1858,14 +1866,14 @@ CREATE TABLE crm."staff_users_permission_overrides" (
 CREATE TABLE crm."user_sessions" (
   "id" text PRIMARY KEY NOT NULL,
   "user_id" text NOT NULL,
-  "token_hash" text NOT NULL,
+  "auth_session_id" uuid NOT NULL,
   "user_agent" text,
   "ip_address" text,
   "created_at" text NOT NULL,
   "last_active_at" text NOT NULL,
   "expires_at" text NOT NULL,
   "revoked_at" text,
-  UNIQUE ("token_hash")
+  UNIQUE ("auth_session_id")
 );
 
 CREATE TABLE crm."approval_requests" (
