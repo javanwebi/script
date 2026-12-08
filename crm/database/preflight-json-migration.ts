@@ -1,4 +1,4 @@
-import 'dotenv/config';
+import dotenv from 'dotenv';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -192,6 +192,12 @@ async function inspectDatabase(rules: MappingRule[]) {
 async function main() {
   const cwd = path.resolve(process.cwd());
   const repoRoot = path.basename(cwd) === 'crm' ? path.resolve(cwd, '..') : cwd;
+  dotenv.config({ path: path.join(repoRoot, '.env') });
+  dotenv.config({ path: path.join(repoRoot, 'crm', '.env') });
+  if (!process.env.DATABASE_CA_CERT) {
+    const caPath = path.join(repoRoot, 'certs', 'supabase-root-2021-ca.crt');
+    if (fs.existsSync(caPath)) process.env.DATABASE_CA_CERT = fs.readFileSync(caPath, 'utf8');
+  }
   const sourcePath = path.resolve(process.env.CRM_JSON_SOURCE || path.join(repoRoot, 'crm', 'data', 'crm-db.json'));
   const mappingPath = path.join(repoRoot, 'crm', 'docs', 'POSTGRESQL_FIELD_MAPPING.md');
   if (!fs.existsSync(sourcePath)) throw new Error('فایل JSON مبنا پیدا نشد: ' + sourcePath + '. مسیر واقعی را با CRM_JSON_SOURCE مشخص کنید.');
