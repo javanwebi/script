@@ -10,7 +10,7 @@ test('staged contact HTTP handlers await commits, enforce scope and reject prote
   let state = {
     contacts: [],
     priceLists: [{id:'grade-a',code:'A',isDefault:true,isActive:true}],
-    auditLogs: [],
+    auditLogs: [], customerAddresses: [], customerRelatedPersons: [], dossierNotes: [], users: [],
   } as unknown as CrmDatabase;
   let refuseCommit = false;
   const repo = {
@@ -25,7 +25,7 @@ test('staged contact HTTP handlers await commits, enforce scope and reject prote
   };
   const auth: RequestHandler = (req,res,next)=>{
     const name=String(req.headers['x-test-actor']||'Alice');
-    req.staffAuth={user:{id:name,fullName:name},isSuperAdmin:false,dataScope:'own'} as any;
+    req.staffAuth={user:{id:name,fullName:name},isSuperAdmin:name==='Manager',dataScope:'own'} as any;
     next();
   };
   const app=express();
@@ -67,6 +67,35 @@ test('staged contact HTTP handlers await commits, enforce scope and reject prote
     assert.equal(response.status,200);
     assert.equal(state.contacts.length,0);
     assert.equal(state.auditLogs.length,3);
+    const created2=await call('POST','/api/crm/contacts',{name:'Second factory'});
+    const second=(await created2.json()).data;
+    const endpoint2='/api/crm/contacts/'+second.id;
+    response=await call('PATCH',endpoint2+'/commercial',{creditLimit:100},'Alice');
+    assert.equal(response.status,403);
+    response=await call('PATCH',endpoint2+'/commercial',{allowedMethods:['cash','credit'],defaultMethod:'credit',creditLimit:100,creditTermDays:30},'Manager');
+    assert.equal(response.status,200);
+    assert.equal(state.contacts[0].paymentProfile.creditLimit,100);
+    response=await call('PATCH',endpoint2+'/commercial',{creditUsed:1},'Manager');
+    assert.equal(response.status,400);
+    response=await call('POST','/api/crm/contacts/bulk-update',{ids:[second.id,'missing'],priceListId:'grade-a'},'Manager');
+    assert.equal(response.status,404);
+    response=await call('POST',endpoint2+'/addresses',{label:'Factory',address:'Address',isDefault:true});
+    assert.equal(response.status,201);
+    response=await call('POST',endpoint2+'/related-persons',{fullName:'Buyer',roleTitle:'buyer'});
+    assert.equal(response.status,201);
+    response=await call('POST',endpoint2+'/notes',{content:'Contacted today'});
+    assert.equal(response.status,201);
+    response=await call('GET',endpoint2+'/dossier');
+    const dossier=(await response.json()).data;
+    assert.equal(dossier.addresses.length,1);
+    assert.equal(dossier.relatedPersons.length,1);
+    assert.equal(dossier.notes.length,1);
+    response=await call('GET',endpoint2+'/dossier',undefined,'Bob');
+    assert.equal(response.status,404);
+    response=await call('POST','/api/crm/contacts/bulk-delete',{ids:[second.id]},'Manager');
+    assert.equal(response.status,409);
+    assert.equal(state.contacts.length,1);
+
   } finally {
     await new Promise<void>((resolve,reject)=>server.close(error=>error?reject(error):resolve()));
   }
