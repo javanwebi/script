@@ -93,3 +93,15 @@ This is a preflight only; it is not the data importer and does not switch the CR
 - Do not point CRM at a different PostgreSQL URL or a different Supabase project.
 - Do not remove `crm-db.json` or any backup until data migration and reconciliation are complete.
 - Do not deploy or modify the live website as part of this foundation work.
+
+## Guarded relational data import (new draft tooling)
+
+The branch adds a separate import planner and a guarded one-time importer for the normalized tables described in \`POSTGRESQL_FIELD_MAPPING.md\`.
+
+- \`npm run crm:db:import:plan\` reads the protected CRM JSON source, validates the complete mapping against the installed private schema, checks staff UUIDs against \`auth.users\`, reports row counts, and verifies that operational target tables are empty. It performs zero writes.
+- \`npm run crm:db:import\` is the apply command. It refuses to run unless \`CRM_DATA_IMPORT_APPROVED=yes\`, \`CRM_REVIEWED_IMPORT_PLAN_SHA256\` exactly matches the reviewed plan, and \`VERIFIED_BACKUP_PATH\` plus \`VERIFIED_BACKUP_SHA256\` identify a non-empty, hash-verified database backup.
+- Secrets are never copied from the JSON source. Secret fields are converted to server-side \`env:VARIABLE_NAME\` references and the required environment variables must already exist. One-time share/invite tokens are stored only as SHA-256 hashes. Legacy password hashes and CRM bearer-token hashes are excluded.
+- The importer inserts into normalized CRM tables in foreign-key order, uses a single transaction, and verifies key record counts plus proforma/order/final-invoice financial totals before commit.
+- Existing auth-owned staff/RBAC rows are merged with \`ON CONFLICT DO NOTHING\`; staff identities must already match real \`auth.users\` UUIDs.
+
+**Important:** this importer does not switch the CRM runtime from \`JsonCrmRepository\` to PostgreSQL, does not delete the JSON source or backups, and does not deploy the application. Runtime repository cutover and read/write integration tests remain separate required work. Do not run the apply command against production until the exact plan and backup have been reviewed and explicitly approved.
