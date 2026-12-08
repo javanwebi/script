@@ -24,7 +24,6 @@ export default function AuthGate({ onAuthenticated }: AuthGateProps) {
   const [username, setUsername] = useState('admin');
   const [email, setEmail] = useState('');
   const [setupPassword, setSetupPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -54,12 +53,8 @@ export default function AuthGate({ onAuthenticated }: AuthGateProps) {
       setError('نام کامل، نام کاربری و ایمیل حساب مدیر سایت الزامی است.');
       return;
     }
-    if (setupPassword.length < 10) {
-      setError('رمز عبور حساب مدیر سایت باید حداقل ۱۰ نویسه باشد.');
-      return;
-    }
-    if (setupPassword !== confirmPassword) {
-      setError('رمز عبور و تکرار آن یکسان نیستند.');
+    if (!setupPassword || setupPassword.length > 128) {
+      setError('رمز عبور فعلی حساب مدیر سایت را وارد کنید.');
       return;
     }
     setSubmitting(true);
@@ -207,7 +202,7 @@ export default function AuthGate({ onAuthenticated }: AuthGateProps) {
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  رمز حساب مدیر سایت (حداقل ۱۰ نویسه)
+                  رمز عبور فعلی حساب مدیر سایت
                 </label>
                 <div className="relative">
                   <KeyRound className="w-4 h-4 text-slate-400 absolute right-3 top-2.5" />
@@ -229,21 +224,6 @@ export default function AuthGate({ onAuthenticated }: AuthGateProps) {
                     {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
                 </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  تکرار رمز عبور
-                </label>
-                <input
-                  type={showPassword ? 'text' : 'password'}
-                  dir="ltr"
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-teal-600 text-left"
-                  placeholder="••••••••"
-                  required
-                />
               </div>
 
               <button
