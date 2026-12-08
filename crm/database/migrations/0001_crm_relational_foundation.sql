@@ -4,7 +4,7 @@
 
 BEGIN;
 
-DO $
+DO $crm$
 BEGIN
   IF to_regclass('public.user_profiles') IS NULL THEN
     RAISE EXCEPTION 'Refusing CRM migration: expected public.user_profiles is missing; wrong database?';
@@ -15,7 +15,7 @@ BEGIN
   IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'crm') THEN
     RAISE EXCEPTION 'Refusing CRM migration: schema crm already exists; inspect it before proceeding.';
   END IF;
-END $;
+END $crm$;
 
 CREATE SCHEMA crm;
 
