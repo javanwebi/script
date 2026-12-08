@@ -25,7 +25,7 @@ export type RelationalSnapshot = {
 };
 
 const ARRAY_ROOTS = new Set([
-  'proformas', 'proformaVersions', 'finalInvoices', 'customerEvents', 'apiAuditLogs', 'settingsLists',
+  'proformas', 'proformaVersions', 'finalInvoices', 'customerEvents', 'apiAuditLogs',
   'priceLists', 'priceListItems', 'customerSpecialPrices', 'priceHistory', 'contacts', 'customerAddresses',
   'customerRelatedPersons', 'customerMergeLogs', 'pipelines', 'deals', 'inquiries', 'orders', 'payments',
   'cheques', 'creditReservations', 'supplyRequests', 'shipments', 'returns', 'activities', 'notifications',
