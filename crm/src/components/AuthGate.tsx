@@ -94,12 +94,10 @@ export default function AuthGate({ onAuthenticated }: AuthGateProps) {
     try {
       const res = await crmApi.login(identifier.trim(), password);
       const session: AuthenticatedSession = {
-        token: res.token,
         expiresAt: res.expiresAt,
         user: res.user,
         effective: res.effective,
       };
-      setAuthToken(session.token);
       onAuthenticated(session);
     } catch (err: any) {
       setError(err?.message || 'نام کاربری یا رمز عبور نادرست است.');
