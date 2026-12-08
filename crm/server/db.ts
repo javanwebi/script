@@ -678,7 +678,7 @@ export interface CrmSettingsListsRecord {
 export interface CrmDatabase {
   meta: {
     schemaVersion: string;
-    storageEngine: 'json_repository';
+    storageEngine: 'json_repository' | 'preview_read_only';
     supabaseCompatible: true;
     updatedAt: string;
     adminClaimed?: boolean;
