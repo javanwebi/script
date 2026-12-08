@@ -201,6 +201,7 @@ function mappedRecordValue(
   table: RelationalTableMeta,
 ): any {
   const hasMappedColumns = spec.rules.some((rule) => Boolean(rule.column));
+  if (spec.name === 'webhook_inbox') return String(row.id);
   if (!hasMappedColumns) {
     if (table.columns.has('value')) return normaliseDatabaseValue(row.value, table.columns.get('value'));
     if (table.columns.has('id') && spec.name === 'webhook_inbox') return String(row.id);
@@ -208,7 +209,7 @@ function mappedRecordValue(
   }
 
   const value: Record<string, any> = {};
-  if (table.columns.has('id') && row.id !== undefined && row.id !== null) {
+  if (spec.mode !== 'single' && table.columns.has('id') && row.id !== undefined && row.id !== null) {
     value.id = String(row.id);
   }
   for (const rule of spec.rules) {
@@ -332,7 +333,7 @@ export async function loadRelationalSnapshot(
     if (!table) throw new Error('جدول CRM در schema مقصد وجود ندارد: ' + spec.name);
     const primaryKey = table.primaryKey[0];
     if (!primaryKey) throw new Error('کلید اصلی جدول CRM مشخص نیست: ' + spec.name);
-    const query = 'SELECT * FROM crm.' + quoteIdentifier(spec.name) + orderByForTable(spec, table);
+    const query = 'SELECT * FROM crm.' + quoteIdentifier(spec.name) + (spec.name === 'webhook_inbox' ? " WHERE status='processed'" : '') + orderByForTable(spec, table);
     const result = await client.query(query);
     const rows = result.rows;
     rowsByTable.set(spec.name, rows);
@@ -343,6 +344,13 @@ export async function loadRelationalSnapshot(
       const parentContexts = contextsByTable.get(spec.parent.referencedTable);
       const parentSpec = specs.get(spec.parent.referencedTable);
       if (!parentContexts || !parentSpec) throw new Error('جدول والد CRM بارگذاری نشده است: ' + spec.parent.referencedTable);
+      // Empty child collections must remain usable by existing CRM domain logic.
+      const suffix = spec.prefix.slice(parentSpec.prefix.length);
+      for (const parent of parentContexts.values()) {
+        if (parent === undefined || parent === null || typeof parent !== 'object') continue;
+        if (spec.mode === 'map') ensureObjectPath(parent, suffix);
+        else if (suffix.at(-1)?.each) ensureArrayPath(parent, suffix);
+      }
       for (const row of rows) {
         const parentValue = parentContexts.get(String(row[spec.parent.column]));
         if (parentValue === undefined) {
@@ -371,17 +379,47 @@ export async function loadRelationalSnapshot(
     }
   }
 
+  // Match children within the actual database parent, not the global query order.
+  // Source parent order and lexical SQL parent-ID order are not equivalent.
   for (const spec of orderedSpecs) {
     const table = tables.get(spec.name)!;
     const primaryKey = table.primaryKey[0];
     const rows = rowsByTable.get(spec.name) || [];
     const contexts = resolveTableContexts(snapshot, spec);
     if (contexts.length !== rows.length) {
-      throw new Error('تعداد ردیف‌های جدول CRM با مسیرهای بازسازی‌شده برابر نیست: ' + spec.name + ' (' + rows.length + ' / ' + contexts.length + ')');
+      throw new Error('CRM row count mismatch: ' + spec.name);
     }
-    contexts.forEach((context, index) => {
-      rowKeys.set(spec.name + '|' + context.sourceKey, rows[index][primaryKey]);
-    });
+    const remaining = new Set(rows);
+    const parentSpec = spec.parent ? specs.get(spec.parent.referencedTable)! : undefined;
+    for (const context of contexts) {
+      const parentContext = parentSpec ? context.ancestors.get(sourcePathForDebug(parentSpec.prefix)) : undefined;
+      const parentKey = parentContext && parentSpec ? rowKeys.get(parentSpec.name + '|' + parentContext.sourceKey) : undefined;
+      if (spec.parent && parentKey === undefined) throw new Error('CRM parent key missing: ' + spec.name);
+      const candidates = [...remaining].filter(row => !spec.parent || String(row[spec.parent.column]) === String(parentKey));
+      let match: Record<string, any> | undefined;
+      if (spec.mode === 'map') {
+        match = candidates.find(row => {
+          const key = row.field_key ?? row.header_name ?? row.map_key;
+          if (String(key) !== context.mapKey) return false;
+          if (spec.name === 'roles_permissions' || spec.name === 'staff_users_permission_overrides') return row.value === context.value;
+          return true;
+        });
+      } else if (spec.name === 'webhook_inbox') {
+        match = candidates.find(row => String(row.id) === String(context.value));
+      } else if (spec.mode === 'single') {
+        match = candidates[0];
+      } else if (context.value && typeof context.value === 'object' && context.value.id !== undefined) {
+        match = candidates.find(row => String(row.id) === String(context.value.id));
+      } else {
+        match = candidates[0]; // already ordered by position within parent
+      }
+      if (!match) throw new Error('CRM source key could not be matched: ' + spec.name);
+      const key = spec.name + '|' + context.sourceKey;
+      if (rowKeys.has(key)) throw new Error('Duplicate CRM source key: ' + spec.name);
+      rowKeys.set(key, match[primaryKey]);
+      remaining.delete(match);
+    }
+    if (remaining.size) throw new Error('Unmatched CRM rows: ' + spec.name);
   }
 
   const expectedTableNames = new Set(rules.map((rule) => rule.table));
