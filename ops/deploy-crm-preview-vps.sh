@@ -182,7 +182,7 @@ def code_line(line):
             out.append(" ")
             continue
         if quote:
-            if ch == "\\\\": escaped = True
+            if ch == "\\": escaped = True
             elif ch == quote: quote = None
             out.append(" ")
             continue
@@ -204,7 +204,7 @@ start_line = 0
 file_line = 0
 
 for line in result.stdout.splitlines(keepends=True):
-    marker = re.match(r"^# configuration file (.+):\\s*$", line.rstrip("\\n"))
+    marker = re.match(r"^# configuration file (.+):\s*$", line.rstrip("\n"))
     if marker:
         current_file = marker.group(1)
         inside = False
@@ -216,7 +216,7 @@ for line in result.stdout.splitlines(keepends=True):
         continue
     file_line += 1
     clean = code_line(line)
-    if not inside and re.match(r"^\\s*server\\s*\\{", clean):
+    if not inside and re.match(r"^\s*server\s*\{", clean):
         inside = True
         depth = 0
         start_line = file_line
@@ -232,16 +232,16 @@ for line in result.stdout.splitlines(keepends=True):
 domain_blocks = []
 https_blocks = []
 for filename, start, end, block in blocks:
-    clean_block = "\\n".join(item[2] for item in block)
+    clean_block = "\n".join(item[2] for item in block)
     names = []
-    for value in re.findall(r"(?m)^\\s*server_name\\s+([^;]+);", clean_block):
+    for value in re.findall(r"(?m)^\s*server_name\s+([^;]+);", clean_block):
         names.extend(value.split())
     if "sanatpish.com" not in names and "www.sanatpish.com" not in names:
         continue
-    listens = re.findall(r"(?m)^\\s*listen\\s+([^;]+);", clean_block)
+    listens = re.findall(r"(?m)^\s*listen\s+([^;]+);", clean_block)
     item = (filename, start, end, listens)
     domain_blocks.append(item)
-    if any(re.search(r"(?<!\\d)443(?!\\d)", value) for value in listens):
+    if any(re.search(r"(?<!\d)443(?!\d)", value) for value in listens):
         https_blocks.append(item)
 
 if len(https_blocks) != 1:
