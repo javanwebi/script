@@ -1,29 +1,24 @@
 import { Router, Request, Response, NextFunction } from 'express';
-import crypto from 'crypto';
+import crypto from 'node:crypto';
+import { createClient, type Session, type User } from '@supabase/supabase-js';
 import {
-  appendSecurityAuditLogInDb,
   CommercialLimits,
   CrmActionKey,
   CrmDatabase,
   CrmModuleKey,
-  crmRepo,
   DataScopeType,
   ModulePermissionMap,
   StaffUserRecord,
 } from './db.ts';
-import {
-  checkApiRateLimit,
-  checkLoginRateLimit,
-  clearLoginFailures,
-  generateSessionToken,
-  hashPassword,
-  hashSessionToken,
-  recordLoginFailure,
-  verifyPassword,
-} from './security.ts';
+import { checkApiRateLimit, checkLoginRateLimit, clearLoginFailures, recordLoginFailure } from './security.ts';
+import { database, transaction } from '../../server/db/connection.ts';
+import { refreshAuth, setSupabaseAuthCookies } from '../../server/db/supabaseAuth.ts';
+
+type DbRow = Record<string, any>;
+type AsyncHandler = (req: Request, res: Response, next: NextFunction) => Promise<unknown>;
 
 export interface EffectiveStaffContext {
-  user: StaffUserRecord;
+  user: StaffUserRecord & { authUserId: string };
   sessionId: string;
   roleCodes: string[];
   roleNames: string[];
@@ -31,6 +26,8 @@ export interface EffectiveStaffContext {
   permissions: ModulePermissionMap;
   dataScope: DataScopeType;
   commercialLimits: CommercialLimits;
+  departmentUserIds: string[];
+  departmentUserNames: string[];
 }
 
 declare global {
@@ -41,225 +38,298 @@ declare global {
   }
 }
 
-export function computeEffectiveStaffContext(
-  db: CrmDatabase,
-  user: StaffUserRecord,
-  sessionId: string
-): EffectiveStaffContext {
-  const userRoles = db.roles.filter((r) => user.roleIds.includes(r.id));
-  const roleCodes = userRoles.map((r) => r.code);
-  const roleNames = userRoles.map((r) => r.name);
-  const isSuperAdmin = Boolean(user.isPrimaryAdmin) || roleCodes.includes('super_admin');
+class CrmAuthError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
 
-  const mergedPermissions: ModulePermissionMap = {};
-  const addActions = (map?: ModulePermissionMap) => {
-    if (!map) return;
-    for (const [mod, acts] of Object.entries(map) as [CrmModuleKey, CrmActionKey[]][]) {
-      if (!Array.isArray(acts)) continue;
-      const existing = new Set<CrmActionKey>(mergedPermissions[mod] || []);
-      for (const a of acts) existing.add(a);
-      mergedPermissions[mod] = Array.from(existing);
+function authClient() {
+  const url = process.env.SUPABASE_URL;
+  const key = process.env.SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_ANON_KEY;
+  if (!url || !key) throw new CrmAuthError(503, 'اتصال Supabase Auth پیکربندی نشده است.');
+  return createClient(url, key, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+  });
+}
+
+function adminAuthClient() {
+  const url = process.env.SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !key) throw new CrmAuthError(503, 'مدیریت حساب کارکنان به کلید مدیریتی Supabase در سمت سرور نیاز دارد.');
+  return createClient(url, key, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+  });
+}
+
+function cookieValue(req: Request, name: string): string {
+  const prefix = name + '=';
+  const part = String(req.headers.cookie || '').split(';').map((item) => item.trim()).find((item) => item.startsWith(prefix));
+  return part ? part.slice(prefix.length) : '';
+}
+
+function jwtClaims(token: string): { sub?: string; session_id?: string; exp?: number } {
+  const parts = token.split('.');
+  if (parts.length !== 3) throw new CrmAuthError(401, 'توکن نشست معتبر نیست.');
+  try {
+    return JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
+  } catch {
+    throw new CrmAuthError(401, 'ساختار توکن نشست معتبر نیست.');
+  }
+}
+
+function requireSessionId(token: string): { sessionId: string; expiresAt: string } {
+  const claims = jwtClaims(token);
+  if (!claims.session_id || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(claims.session_id)) {
+    throw new CrmAuthError(401, 'شناسه نشست Supabase در توکن موجود نیست.');
+  }
+  if (!claims.exp || claims.exp * 1000 <= Date.now()) {
+    throw new CrmAuthError(401, 'نشست ورود منقضی شده است.');
+  }
+  return { sessionId: claims.session_id, expiresAt: new Date(claims.exp * 1000).toISOString() };
+}
+
+function getClientIp(req: Request): string {
+  const forwarded = req.headers['x-forwarded-for'];
+  if (typeof forwarded === 'string' && forwarded.trim()) return forwarded.split(',')[0].trim();
+  return req.socket?.remoteAddress || 'unknown';
+}
+
+function mapCommercialLimits(row: DbRow, prefix = 'commercial_limits_'): CommercialLimits {
+  return {
+    maxDiscountPercent: Number(row[prefix + 'max_discount_percent'] ?? 0),
+    minPricePercentOfBase: Number(row[prefix + 'min_price_percent_of_base'] ?? 100),
+    maxDealAmount: Number(row[prefix + 'max_deal_amount'] ?? 0),
+    canApproveCredit: Boolean(row[prefix + 'can_approve_credit']),
+    canApprovePayment: Boolean(row[prefix + 'can_approve_payment']),
+    canIssueFinalInvoice: Boolean(row[prefix + 'can_issue_final_invoice']),
+    canViewFinancials: Boolean(row[prefix + 'can_view_financials']),
+    canViewCostAndProfit: Boolean(row[prefix + 'can_view_cost_and_profit']),
+  };
+}
+
+function mapPermissionObject(value: unknown): ModulePermissionMap {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  const output: ModulePermissionMap = {};
+  for (const [moduleKey, actions] of Object.entries(value as Record<string, unknown>)) {
+    if (Array.isArray(actions)) output[moduleKey as CrmModuleKey] = actions.map(String) as CrmActionKey[];
+  }
+  return output;
+}
+
+function mapStaffRow(row: DbRow): StaffUserRecord & { authUserId: string } {
+  return {
+    id: String(row.id),
+    authUserId: String(row.auth_user_id),
+    fullName: String(row.full_name || ''),
+    username: String(row.username || ''),
+    email: String(row.email || ''),
+    mobile: row.mobile ? String(row.mobile) : '',
+    jobTitle: row.job_title ? String(row.job_title) : '',
+    departmentId: row.department_id ? String(row.department_id) : undefined,
+    roleIds: Array.isArray(row.role_ids) ? row.role_ids.map(String) : [],
+    permissionOverrides: mapPermissionObject(row.permission_overrides),
+    dataScope: (row.data_scope || 'own') as DataScopeType,
+    commercialLimits: mapCommercialLimits(row),
+    // Credentials are owned by Supabase Auth and are deliberately never loaded from PostgreSQL.
+    passwordHash: '',
+    isActive: Boolean(row.is_active),
+    isPrimaryAdmin: Boolean(row.is_primary_admin),
+    lastLoginAt: row.last_login_at ? String(row.last_login_at) : undefined,
+    createdAt: String(row.created_at || ''),
+    updatedAt: String(row.updated_at || ''),
+    revision: Number(row.revision || 1),
+  };
+}
+
+function mapRoleRow(row: DbRow) {
+  return {
+    id: String(row.id),
+    code: String(row.code),
+    name: String(row.name),
+    description: String(row.description || ''),
+    isSystem: Boolean(row.is_system),
+    defaultDataScope: (row.default_data_scope || 'own') as DataScopeType,
+    permissions: mapPermissionObject(row.permissions),
+    defaultCommercialLimits: mapCommercialLimits(row, 'default_commercial_limits_'),
+    createdAt: String(row.created_at || ''),
+    updatedAt: String(row.updated_at || ''),
+  };
+}
+
+function mapDepartmentRow(row: DbRow) {
+  return {
+    id: String(row.id),
+    name: String(row.name),
+    code: String(row.code),
+    managerUserId: row.manager_user_id ? String(row.manager_user_id) : undefined,
+    description: row.description ? String(row.description) : '',
+    isActive: Boolean(row.is_active),
+    createdAt: String(row.created_at || ''),
+    updatedAt: String(row.updated_at || ''),
+  };
+}
+
+export function sanitizeStaffUserForClient(user: StaffUserRecord) {
+  return {
+    id: user.id,
+    fullName: user.fullName,
+    username: user.username,
+    email: user.email,
+    mobile: user.mobile,
+    jobTitle: user.jobTitle,
+    departmentId: user.departmentId,
+    roleIds: user.roleIds,
+    permissionOverrides: user.permissionOverrides || {},
+    dataScope: user.dataScope,
+    commercialLimits: user.commercialLimits,
+    isActive: user.isActive,
+    isPrimaryAdmin: Boolean(user.isPrimaryAdmin),
+    lastLoginAt: user.lastLoginAt,
+    createdAt: user.createdAt,
+    updatedAt: user.updatedAt,
+    revision: user.revision,
+  };
+}
+
+async function staffSelect(where: string, values: unknown[]) {
+  const result = await database().query(
+    'SELECT su.*, ' +
+      "COALESCE((SELECT jsonb_agg(value ORDER BY position) FROM crm.staff_users_role_ids WHERE parent_id=su.id), '[]'::jsonb) AS role_ids, " +
+      "COALESCE((SELECT jsonb_object_agg(p.map_key,p.actions) FROM (SELECT map_key,jsonb_agg(value ORDER BY position) AS actions FROM crm.staff_users_permission_overrides WHERE parent_id=su.id GROUP BY map_key) p), '{}'::jsonb) AS permission_overrides " +
+      'FROM crm.staff_users su WHERE ' + where,
+    values
+  );
+  return result.rows;
+}
+
+async function loadStaffRecordByAuthId(authUserId: string) {
+  const rows = await staffSelect('su.auth_user_id=$1 LIMIT 1', [authUserId]);
+  return rows[0] ? mapStaffRow(rows[0]) : undefined;
+}
+
+async function loadStaffRecordById(staffId: string) {
+  const rows = await staffSelect('su.id=$1 LIMIT 1', [staffId]);
+  return rows[0] ? mapStaffRow(rows[0]) : undefined;
+}
+
+async function loadRolesForStaff(staffId: string) {
+  const result = await database().query(
+    "SELECT r.*, COALESCE((SELECT jsonb_object_agg(p.map_key,p.actions) FROM (SELECT map_key,jsonb_agg(value ORDER BY position) AS actions FROM crm.roles_permissions WHERE parent_id=r.id GROUP BY map_key) p), '{}'::jsonb) AS permissions " +
+      'FROM crm.roles r JOIN crm.staff_users_role_ids sr ON sr.value=r.id WHERE sr.parent_id=$1 ORDER BY sr.position',
+    [staffId]
+  );
+  return result.rows.map(mapRoleRow);
+}
+
+async function loadRoleById(roleId: string) {
+  const result = await database().query(
+    "SELECT r.*, COALESCE((SELECT jsonb_object_agg(p.map_key,p.actions) FROM (SELECT map_key,jsonb_agg(value ORDER BY position) AS actions FROM crm.roles_permissions WHERE parent_id=r.id GROUP BY map_key) p), '{}'::jsonb) AS permissions FROM crm.roles r WHERE r.id=$1 LIMIT 1",
+    [roleId]
+  );
+  return result.rows[0] ? mapRoleRow(result.rows[0]) : undefined;
+}
+
+async function loadAllRoles() {
+  const result = await database().query(
+    "SELECT r.*, COALESCE((SELECT jsonb_object_agg(p.map_key,p.actions) FROM (SELECT map_key,jsonb_agg(value ORDER BY position) AS actions FROM crm.roles_permissions WHERE parent_id=r.id GROUP BY map_key) p), '{}'::jsonb) AS permissions FROM crm.roles r ORDER BY r.name"
+  );
+  return result.rows.map(mapRoleRow);
+}
+
+async function loadAllDepartments() {
+  const result = await database().query('SELECT * FROM crm.departments ORDER BY name');
+  return result.rows.map(mapDepartmentRow);
+}
+
+async function loadStaffContext(authUserId: string, sessionId: string): Promise<EffectiveStaffContext | undefined> {
+  const user = await loadStaffRecordByAuthId(authUserId);
+  if (!user || !user.isActive) return undefined;
+  const roles = await loadRolesForStaff(user.id);
+  const roleCodes = roles.map((role) => role.code);
+  const roleNames = roles.map((role) => role.name);
+  const isSuperAdmin = Boolean(user.isPrimaryAdmin) || roleCodes.includes('super_admin');
+  const permissions: ModulePermissionMap = {};
+  const addPermissions = (source?: ModulePermissionMap) => {
+    if (!source) return;
+    for (const [moduleKey, actions] of Object.entries(source) as [CrmModuleKey, CrmActionKey[]][]) {
+      const current = new Set<CrmActionKey>(permissions[moduleKey] || []);
+      for (const action of actions) current.add(action);
+      permissions[moduleKey] = Array.from(current);
     }
   };
-
-  for (const r of userRoles) addActions(r.permissions);
-  addActions(user.permissionOverrides);
-
-  const limits: CommercialLimits = {
-    maxDiscountPercent: user.commercialLimits?.maxDiscountPercent ?? 0,
-    minPricePercentOfBase: user.commercialLimits?.minPricePercentOfBase ?? 100,
-    maxDealAmount: user.commercialLimits?.maxDealAmount ?? 0,
-    canApproveCredit: Boolean(user.commercialLimits?.canApproveCredit || isSuperAdmin),
-    canApprovePayment: Boolean(user.commercialLimits?.canApprovePayment || isSuperAdmin),
-    canIssueFinalInvoice: Boolean(user.commercialLimits?.canIssueFinalInvoice || isSuperAdmin),
-    canViewFinancials: Boolean(user.commercialLimits?.canViewFinancials || isSuperAdmin),
-    canViewCostAndProfit: Boolean(user.commercialLimits?.canViewCostAndProfit || isSuperAdmin),
+  for (const role of roles) addPermissions(role.permissions);
+  addPermissions(user.permissionOverrides);
+  const commercialLimits: CommercialLimits = {
+    ...user.commercialLimits,
+    canApproveCredit: Boolean(user.commercialLimits.canApproveCredit || isSuperAdmin),
+    canApprovePayment: Boolean(user.commercialLimits.canApprovePayment || isSuperAdmin),
+    canIssueFinalInvoice: Boolean(user.commercialLimits.canIssueFinalInvoice || isSuperAdmin),
+    canViewFinancials: Boolean(user.commercialLimits.canViewFinancials || isSuperAdmin),
+    canViewCostAndProfit: Boolean(user.commercialLimits.canViewCostAndProfit || isSuperAdmin),
   };
-
+  const departmentRows = user.departmentId
+    ? await database().query('SELECT id,full_name FROM crm.staff_users WHERE department_id=$1 AND is_active=true', [user.departmentId])
+    : { rows: [] as DbRow[] };
   return {
     user,
     sessionId,
     roleCodes,
     roleNames,
     isSuperAdmin,
-    permissions: mergedPermissions,
+    permissions,
     dataScope: isSuperAdmin ? 'all' : user.dataScope || 'own',
-    commercialLimits: limits,
+    commercialLimits,
+    departmentUserIds: departmentRows.rows.map((row: DbRow) => String(row.id)),
+    departmentUserNames: departmentRows.rows.map((row: DbRow) => String(row.full_name || '').trim()),
   };
 }
 
-export function hasStaffPermission(
-  ctx: EffectiveStaffContext | undefined,
-  moduleKey: CrmModuleKey,
-  action: CrmActionKey
-): boolean {
+export function computeEffectiveStaffContext(db: CrmDatabase, user: StaffUserRecord, sessionId: string): EffectiveStaffContext {
+  const userRoles = db.roles.filter((role) => user.roleIds.includes(role.id));
+  const roleCodes = userRoles.map((role) => role.code);
+  const roleNames = userRoles.map((role) => role.name);
+  const isSuperAdmin = Boolean(user.isPrimaryAdmin) || roleCodes.includes('super_admin');
+  const permissions: ModulePermissionMap = {};
+  const addPermissions = (source?: ModulePermissionMap) => {
+    if (!source) return;
+    for (const [moduleKey, actions] of Object.entries(source) as [CrmModuleKey, CrmActionKey[]][]) {
+      const current = new Set<CrmActionKey>(permissions[moduleKey] || []);
+      for (const action of actions) current.add(action);
+      permissions[moduleKey] = Array.from(current);
+    }
+  };
+  for (const role of userRoles) addPermissions(role.permissions);
+  addPermissions(user.permissionOverrides);
+  const commercialLimits: CommercialLimits = {
+    ...user.commercialLimits,
+    canApproveCredit: Boolean(user.commercialLimits.canApproveCredit || isSuperAdmin),
+    canApprovePayment: Boolean(user.commercialLimits.canApprovePayment || isSuperAdmin),
+    canIssueFinalInvoice: Boolean(user.commercialLimits.canIssueFinalInvoice || isSuperAdmin),
+    canViewFinancials: Boolean(user.commercialLimits.canViewFinancials || isSuperAdmin),
+    canViewCostAndProfit: Boolean(user.commercialLimits.canViewCostAndProfit || isSuperAdmin),
+  };
+  const departmentUsers = db.users.filter((item) => item.departmentId === user.departmentId && item.isActive);
+  return {
+    user: user as StaffUserRecord & { authUserId: string },
+    sessionId,
+    roleCodes,
+    roleNames,
+    isSuperAdmin,
+    permissions,
+    dataScope: isSuperAdmin ? 'all' : user.dataScope || 'own',
+    commercialLimits,
+    departmentUserIds: departmentUsers.map((item) => item.id),
+    departmentUserNames: departmentUsers.map((item) => item.fullName.trim()),
+  };
+}
+
+export function hasStaffPermission(ctx: EffectiveStaffContext | undefined, moduleKey: CrmModuleKey, action: CrmActionKey): boolean {
   if (!ctx) return false;
   if (ctx.isSuperAdmin) return true;
-  const actions = ctx.permissions[moduleKey] || [];
-  return actions.includes(action);
-}
-
-export function sanitizeStaffUserForClient(u: StaffUserRecord) {
-  return {
-    id: u.id,
-    fullName: u.fullName,
-    username: u.username,
-    email: u.email,
-    mobile: u.mobile,
-    jobTitle: u.jobTitle,
-    departmentId: u.departmentId,
-    roleIds: u.roleIds,
-    permissionOverrides: u.permissionOverrides || {},
-    dataScope: u.dataScope,
-    commercialLimits: u.commercialLimits,
-    isActive: u.isActive,
-    isPrimaryAdmin: Boolean(u.isPrimaryAdmin),
-    lastLoginAt: u.lastLoginAt,
-    createdAt: u.createdAt,
-    updatedAt: u.updatedAt,
-    revision: u.revision,
-  };
-}
-
-function getClientIp(req: Request): string {
-  const fwd = req.headers['x-forwarded-for'];
-  if (typeof fwd === 'string' && fwd.trim()) {
-    return fwd.split(',')[0].trim();
-  }
-  return req.socket?.remoteAddress || 'unknown';
-}
-
-function ensureEnvAdminIfConfigured() {
-  const envPass = (process.env.CRM_ADMIN_INITIAL_PASSWORD || '').trim();
-  if (!envPass) return;
-  const db = crmRepo.read();
-  const existingAdmin = db.users.find((u) => u.isPrimaryAdmin || u.username === 'admin');
-  if (!existingAdmin) {
-    const now = new Date().toISOString();
-    crmRepo.update((d) => {
-      d.users.push({
-        id: 'usr-primary-admin',
-        fullName: 'مدیر مجموعه (صنعت‌پیش)',
-        username: 'admin',
-        email: 'admin@sanatpish.com',
-        mobile: d.sellerProfile.phone || '',
-        jobTitle: 'مدیر مجموعه',
-        departmentId: 'dept-management',
-        roleIds: ['role-super-admin'],
-        dataScope: 'all',
-        commercialLimits: {
-          maxDiscountPercent: 100,
-          minPricePercentOfBase: 0,
-          maxDealAmount: 0,
-          canApproveCredit: true,
-          canApprovePayment: true,
-          canIssueFinalInvoice: true,
-          canViewFinancials: true,
-          canViewCostAndProfit: true,
-        },
-        passwordHash: hashPassword(envPass),
-        isActive: true,
-        isPrimaryAdmin: true,
-        createdAt: now,
-        updatedAt: now,
-        revision: 1,
-      });
-      d.meta.adminClaimed = true;
-    });
-  }
-}
-
-export function isFirstRunSetupRequired(): boolean {
-  ensureEnvAdminIfConfigured();
-  const db = crmRepo.read();
-  if ((process.env.CRM_ADMIN_INITIAL_PASSWORD || '').trim()) {
-    return false;
-  }
-  return db.users.length === 0;
-}
-
-export function requireStaffAuth(req: Request, res: Response, next: NextFunction) {
-  ensureEnvAdminIfConfigured();
-
-  const ip = getClientIp(req);
-  const rate = checkApiRateLimit(`api:${ip}`, 360, 60_000);
-  if (!rate.allowed) {
-    return res.status(429).json({
-      ok: false,
-      error: 'تعداد درخواست‌ها بیش از حد مجاز است. لطفاً کمی صبر کنید.',
-    });
-  }
-
-  const authHeader = String(req.headers.authorization || '').trim();
-  if (!authHeader.startsWith('Bearer ')) {
-    return res.status(401).json({
-      ok: false,
-      code: 'AUTH_REQUIRED',
-      requiresSetup: isFirstRunSetupRequired(),
-      error: 'برای دسترسی به سامانه CRM ابتدا وارد حساب کاربری خود شوید.',
-    });
-  }
-
-  const token = authHeader.slice(7).trim();
-  if (!token) {
-    return res.status(401).json({ ok: false, code: 'AUTH_REQUIRED', error: 'توکن نشست نامعتبر است.' });
-  }
-
-  const tokenHash = hashSessionToken(token);
-  const db = crmRepo.read();
-  const session = db.userSessions.find(
-    (s) => s.tokenHash === tokenHash && !s.revokedAt && new Date(s.expiresAt).getTime() > Date.now()
-  );
-
-  if (!session) {
-    return res.status(401).json({
-      ok: false,
-      code: 'SESSION_INVALID',
-      error: 'نشست شما منقضی یا لغو شده است. لطفاً مجدداً وارد شوید.',
-    });
-  }
-
-  const user = db.users.find((u) => u.id === session.userId);
-  if (!user || !user.isActive) {
-    return res.status(403).json({
-      ok: false,
-      code: 'ACCOUNT_DISABLED',
-      error: 'حساب کاربری غیرفعال است. با مدیر مجموعه تماس بگیرید.',
-    });
-  }
-
-  // Lightweight sliding lastActiveAt touch (in memory, persisted on mutations)
-  session.lastActiveAt = new Date().toISOString();
-  req.staffAuth = computeEffectiveStaffContext(db, user, session.id);
-  next();
-}
-
-export function requirePermission(moduleKey: CrmModuleKey, action: CrmActionKey) {
-  return (req: Request, res: Response, next: NextFunction) => {
-    const ctx = req.staffAuth;
-    if (!ctx) {
-      return res.status(401).json({ ok: false, error: 'احراز هویت انجام نشده است.' });
-    }
-    if (!hasStaffPermission(ctx, moduleKey, action)) {
-      crmRepo.update((d) => {
-        appendSecurityAuditLogInDb(d, {
-          userId: ctx.user.id,
-          userName: ctx.user.fullName,
-          action: `${moduleKey}:${action}`,
-          module: moduleKey,
-          status: 'denied',
-          ipAddress: getClientIp(req),
-          reason: 'عدم وجود مجوز در نقش یا دسترسی کاربر',
-        });
-      });
-      return res.status(403).json({
-        ok: false,
-        code: 'FORBIDDEN',
-        error: `شما مجوز انجام این عملیات (${moduleKey} / ${action}) را ندارید.`,
-      });
-    }
-    next();
-  };
+  return (ctx.permissions[moduleKey] || []).includes(action);
 }
 
 export function checkCommercialAuthority(
@@ -267,24 +337,24 @@ export function checkCommercialAuthority(
   opts: { discountPercent?: number; dealAmount?: number }
 ): { allowed: boolean; violationType?: 'discount_limit' | 'deal_amount_limit'; allowedLimit?: number; requestedValue?: number; message?: string } {
   if (ctx.isSuperAdmin) return { allowed: true };
-  const maxDisc = ctx.commercialLimits.maxDiscountPercent ?? 0;
-  if (opts.discountPercent !== undefined && opts.discountPercent > maxDisc) {
+  const maxDiscount = ctx.commercialLimits.maxDiscountPercent ?? 0;
+  if (opts.discountPercent !== undefined && opts.discountPercent > maxDiscount) {
     return {
       allowed: false,
       violationType: 'discount_limit',
-      allowedLimit: maxDisc,
+      allowedLimit: maxDiscount,
       requestedValue: opts.discountPercent,
-      message: `درصد تخفیف (${opts.discountPercent}%) از سقف مجاز شما (${maxDisc}%) بیشتر است و نیازمند تایید مدیر است.`,
+      message: 'درصد تخفیف از سقف مجاز شما بیشتر است و نیازمند تأیید مدیر است.',
     };
   }
-  const maxAmt = ctx.commercialLimits.maxDealAmount ?? 0;
-  if (maxAmt > 0 && opts.dealAmount !== undefined && opts.dealAmount > maxAmt) {
+  const maxAmount = ctx.commercialLimits.maxDealAmount ?? 0;
+  if (maxAmount > 0 && opts.dealAmount !== undefined && opts.dealAmount > maxAmount) {
     return {
       allowed: false,
       violationType: 'deal_amount_limit',
-      allowedLimit: maxAmt,
+      allowedLimit: maxAmount,
       requestedValue: opts.dealAmount,
-      message: `مبلغ معامله از سقف اختیار تجاری شما بیشتر است و نیازمند تایید مدیر است.`,
+      message: 'مبلغ معامله از سقف اختیار تجاری شما بیشتر است و نیازمند تأیید مدیر است.',
     };
   }
   return { allowed: true };
@@ -293,766 +363,636 @@ export function checkCommercialAuthority(
 export function filterRecordsByDataScope<T extends { owner?: string; assignedExpert?: string; assignedUserId?: string; createdBy?: string }>(
   ctx: EffectiveStaffContext,
   records: T[],
-  db: CrmDatabase
+  _db: CrmDatabase
 ): T[] {
   if (ctx.isSuperAdmin || ctx.dataScope === 'all') return records;
   const myName = ctx.user.fullName.trim();
   const myId = ctx.user.id;
-
   if (ctx.dataScope === 'department' && ctx.user.departmentId) {
-    const deptUsers = db.users.filter((u) => u.departmentId === ctx.user.departmentId);
-    const deptIds = new Set(deptUsers.map((u) => u.id));
-    const deptNames = new Set(deptUsers.map((u) => u.fullName.trim()));
-    return records.filter(
-      (r) =>
-        (r.assignedUserId && deptIds.has(r.assignedUserId)) ||
-        (r.owner && deptNames.has(r.owner.trim())) ||
-        (r.assignedExpert && deptNames.has(r.assignedExpert.trim())) ||
-        (r.createdBy && deptNames.has(r.createdBy.trim()))
+    const ids = new Set(ctx.departmentUserIds);
+    const names = new Set(ctx.departmentUserNames);
+    return records.filter((record) =>
+      (record.assignedUserId && ids.has(record.assignedUserId)) ||
+      (record.owner && names.has(record.owner.trim())) ||
+      (record.assignedExpert && names.has(record.assignedExpert.trim())) ||
+      (record.createdBy && names.has(record.createdBy.trim()))
     );
   }
-
-  return records.filter(
-    (r) =>
-      r.assignedUserId === myId ||
-      r.owner?.trim() === myName ||
-      r.assignedExpert?.trim() === myName ||
-      r.createdBy?.trim() === myName
+  return records.filter((record) =>
+    record.assignedUserId === myId ||
+    record.owner?.trim() === myName ||
+    record.assignedExpert?.trim() === myName ||
+    record.createdBy?.trim() === myName
   );
+}
+
+function asyncRoute(handler: AsyncHandler) {
+  return (req: Request, res: Response, next: NextFunction) => {
+    void handler(req, res, next).catch((error: any) => {
+      const status = Number(error?.status) || 500;
+      if (res.headersSent) return next(error);
+      res.status(status).json({
+        ok: false,
+        error: status >= 500 && status !== 503 ? 'خطای داخلی سرور رخ داد.' : String(error?.message || 'درخواست انجام نشد.'),
+      });
+    });
+  };
+}
+
+async function writeAudit(input: {
+  userId?: string;
+  userName: string;
+  action: string;
+  module: string;
+  status: 'success' | 'denied' | 'failed';
+  ipAddress?: string;
+  entityType?: string;
+  entityId?: string;
+  reason?: string;
+  details?: string;
+}) {
+  await database().query(
+    'INSERT INTO crm.audit_logs (id,timestamp,created_at,user_id,user_name,action,module,entity_type,entity_id,status,ip_address,reason,details) ' +
+      'VALUES ($1,$2,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)',
+    [
+      'audit-' + crypto.randomUUID(),
+      new Date().toISOString(),
+      input.userId || null,
+      input.userName,
+      input.action,
+      input.module,
+      input.entityType || null,
+      input.entityId || null,
+      input.status,
+      input.ipAddress || null,
+      input.reason || null,
+      input.details || null,
+    ]
+  );
+}
+
+async function ensureCrmSchemaReady() {
+  const result = await database().query("SELECT to_regclass('crm.staff_users') IS NOT NULL AS ready");
+  if (result.rows[0]?.ready !== true) {
+    throw new CrmAuthError(503, 'ساختار دیتابیس CRM هنوز روی Supabase نصب نشده است؛ ابتدا Migration تأییدشده باید اجرا شود.');
+  }
+}
+
+export async function isFirstRunSetupRequired(): Promise<boolean> {
+  await ensureCrmSchemaReady();
+  const result = await database().query('SELECT count(*)::int AS total FROM crm.staff_users');
+  return Number(result.rows[0]?.total || 0) === 0;
+}
+
+async function saveSessionMetadata(user: StaffUserRecord & { authUserId: string }, session: Session, req: Request) {
+  const claims = requireSessionId(session.access_token);
+  const now = new Date().toISOString();
+  await transaction(async (client) => {
+    await client.query(
+      'INSERT INTO crm.user_sessions (id,user_id,auth_session_id,user_agent,ip_address,created_at,last_active_at,expires_at,revoked_at) ' +
+        'VALUES ($1,$2,$3,$4,$5,$6,$6,$7,NULL) ' +
+        'ON CONFLICT (auth_session_id) DO UPDATE SET user_id=EXCLUDED.user_id,user_agent=EXCLUDED.user_agent,ip_address=EXCLUDED.ip_address,last_active_at=EXCLUDED.last_active_at,expires_at=EXCLUDED.expires_at,revoked_at=NULL',
+      [
+        'crm-session-' + claims.sessionId,
+        user.id,
+        claims.sessionId,
+        String(req.headers['user-agent'] || '').slice(0, 180),
+        getClientIp(req),
+        now,
+        claims.expiresAt,
+      ]
+    );
+    await client.query('UPDATE crm.staff_users SET last_login_at=$2,updated_at=$2 WHERE id=$1', [user.id, now]);
+    await client.query(
+      'INSERT INTO crm.audit_logs (id,timestamp,created_at,user_id,user_name,action,module,status,ip_address) VALUES ($1,$2,$2,$3,$4,$5,$6,$7,$8)',
+      ['audit-' + crypto.randomUUID(), now, user.id, user.fullName, 'login_success', 'auth', 'success', getClientIp(req)]
+    );
+  });
+}
+
+async function saveSessionForExistingStaff(authUser: User, session: Session, req: Request) {
+  const staff = await loadStaffRecordByAuthId(authUser.id);
+  if (!staff || !staff.isActive) throw new CrmAuthError(403, 'حساب کارکنان در CRM فعال نیست.');
+  await saveSessionMetadata(staff, session, req);
+  return staff;
+}
+
+export async function requireStaffAuth(req: Request, res: Response, next: NextFunction) {
+  try {
+    const rate = checkApiRateLimit('crm-api:' + getClientIp(req), 600, 60_000);
+    if (!rate.allowed) return res.status(429).json({ ok: false, error: 'تعداد درخواست‌ها بیش از حد مجاز است.' });
+    await ensureCrmSchemaReady();
+    await refreshAuth(req, res);
+    const accessToken = cookieValue(req, 'sp_access');
+    if (!accessToken) return res.status(401).json({ ok: false, code: 'AUTH_REQUIRED', requiresSetup: false, error: 'برای دسترسی به CRM وارد حساب کاربری شوید.' });
+    const verified = await authClient().auth.getUser(accessToken);
+    if (verified.error || !verified.data.user) return res.status(401).json({ ok: false, code: 'SESSION_INVALID', error: 'نشست مشترک سایت معتبر نیست؛ دوباره وارد شوید.' });
+    const claims = requireSessionId(accessToken);
+    const context = await loadStaffContext(verified.data.user.id, claims.sessionId);
+    if (!context) return res.status(403).json({ ok: false, code: 'ACCOUNT_DISABLED', error: 'حساب کارمند در CRM وجود ندارد یا غیرفعال است.' });
+    const session = await database().query(
+      'SELECT id FROM crm.user_sessions WHERE auth_session_id=$1 AND user_id=$2 AND revoked_at IS NULL AND expires_at::timestamptz > now() LIMIT 1',
+      [claims.sessionId, context.user.id]
+    );
+    if (!session.rowCount) return res.status(401).json({ ok: false, code: 'SESSION_REVOKED', error: 'دسترسی این نشست CRM لغو شده است؛ دوباره وارد شوید.' });
+    await database().query(
+      "UPDATE crm.user_sessions SET last_active_at=$3 WHERE auth_session_id=$1 AND user_id=$2 AND revoked_at IS NULL AND last_active_at::timestamptz < now() - interval '1 minute'",
+      [claims.sessionId, context.user.id, new Date().toISOString()]
+    );
+    req.staffAuth = context;
+    return next();
+  } catch (error: any) {
+    const status = Number(error?.status) || 503;
+    return res.status(status).json({
+      ok: false,
+      error: status >= 500 ? 'سرویس احراز هویت یا دیتابیس CRM در دسترس نیست.' : String(error?.message || 'احراز هویت انجام نشد.'),
+    });
+  }
+}
+
+export function requirePermission(moduleKey: CrmModuleKey, action: CrmActionKey) {
+  return (req: Request, res: Response, next: NextFunction) => {
+    const context = req.staffAuth;
+    if (!context) return res.status(401).json({ ok: false, error: 'احراز هویت انجام نشده است.' });
+    if (!hasStaffPermission(context, moduleKey, action)) {
+      void writeAudit({
+        userId: context.user.id,
+        userName: context.user.fullName,
+        action: moduleKey + ':' + action,
+        module: moduleKey,
+        status: 'denied',
+        ipAddress: getClientIp(req),
+        reason: 'عدم وجود مجوز در نقش یا دسترسی کاربر',
+      }).catch(() => undefined);
+      return res.status(403).json({ ok: false, code: 'FORBIDDEN', error: 'مجوز انجام این عملیات را ندارید.' });
+    }
+    return next();
+  };
+}
+
+async function loadSessionUser(authUserId: string, sessionId: string) {
+  const context = await loadStaffContext(authUserId, sessionId);
+  if (!context) throw new CrmAuthError(403, 'حساب کارمند در CRM فعال نیست.');
+  return context;
+}
+
+function effectivePayload(context: EffectiveStaffContext) {
+  return {
+    roleCodes: context.roleCodes,
+    roleNames: context.roleNames,
+    isSuperAdmin: context.isSuperAdmin,
+    permissions: context.permissions,
+    dataScope: context.dataScope,
+    commercialLimits: context.commercialLimits,
+  };
+}
+
+async function insertRolePermissions(client: { query: (sql: string, values?: unknown[]) => Promise<any> }, roleId: string, permissions: ModulePermissionMap) {
+  let position = 0;
+  for (const [moduleKey, actions] of Object.entries(permissions) as [CrmModuleKey, CrmActionKey[]][]) {
+    for (const action of Array.from(new Set(actions || []))) {
+      await client.query(
+        'INSERT INTO crm.roles_permissions (parent_id,position,map_key,value) VALUES ($1,$2,$3,$4) ON CONFLICT (parent_id,map_key,value) DO NOTHING',
+        [roleId, position++, moduleKey, action]
+      );
+    }
+  }
+}
+
+async function insertStaffOverrides(client: { query: (sql: string, values?: unknown[]) => Promise<any> }, staffId: string, permissions: ModulePermissionMap) {
+  let position = 0;
+  for (const [moduleKey, actions] of Object.entries(permissions) as [CrmModuleKey, CrmActionKey[]][]) {
+    for (const action of Array.from(new Set(actions || []))) {
+      await client.query(
+        'INSERT INTO crm.staff_users_permission_overrides (parent_id,position,map_key,value) VALUES ($1,$2,$3,$4) ON CONFLICT (parent_id,map_key,value) DO NOTHING',
+        [staffId, position++, moduleKey, action]
+      );
+    }
+  }
+}
+
+async function replaceStaffRoles(client: { query: (sql: string, values?: unknown[]) => Promise<any> }, staffId: string, roleIds: string[]) {
+  const valid = await client.query('SELECT id FROM crm.roles WHERE id = ANY($1::text[])', [roleIds]);
+  if (valid.rowCount !== roleIds.length) throw new CrmAuthError(400, 'یکی از نقش‌های انتخاب‌شده وجود ندارد.');
+  await client.query('DELETE FROM crm.staff_users_role_ids WHERE parent_id=$1', [staffId]);
+  for (let index = 0; index < roleIds.length; index++) {
+    await client.query(
+      'INSERT INTO crm.staff_users_role_ids (parent_id,position,value) VALUES ($1,$2,$3)',
+      [staffId, index, roleIds[index]]
+    );
+  }
+}
+
+async function replaceStaffOverrides(client: { query: (sql: string, values?: unknown[]) => Promise<any> }, staffId: string, permissions: ModulePermissionMap) {
+  await client.query('DELETE FROM crm.staff_users_permission_overrides WHERE parent_id=$1', [staffId]);
+  await insertStaffOverrides(client, staffId, permissions);
+}
+
+function cleanDataScope(value: unknown): DataScopeType {
+  const scope = String(value || 'own');
+  if (!['own', 'department', 'assigned', 'all'].includes(scope)) throw new CrmAuthError(400, 'محدوده دسترسی داده معتبر نیست.');
+  return scope as DataScopeType;
 }
 
 export function createAuthRouter(): Router {
   const router = Router();
 
-  // Public auth status check
-  router.get('/api/auth/status', (_req, res) => {
-    const requiresSetup = isFirstRunSetupRequired();
-    const db = crmRepo.read();
-    res.json({
-      ok: true,
-      requiresSetup,
-      envAdminConfigured: Boolean((process.env.CRM_ADMIN_INITIAL_PASSWORD || '').trim()),
-      companyName: db.systemSettings?.companyName || 'صنعت‌پیش / قطعه سرام',
-    });
-  });
+  router.get('/api/auth/status', asyncRoute(async (_req, res) => {
+    await ensureCrmSchemaReady();
+    const required = await isFirstRunSetupRequired();
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ ok: true, requiresSetup: required, envAdminConfigured: false, companyName: 'صنعت‌پیش / قطعه سرام' });
+  }));
 
-  // One-time first-run admin setup/claim route (locks permanently once claimed or env secret is set)
-  router.post('/api/auth/setup-admin', (req, res) => {
-    if (!isFirstRunSetupRequired()) {
-      return res.status(409).json({
-        ok: false,
-        error: 'حساب مدیر ارشد قبلاً راه‌اندازی شده است. لطفاً از صفحه ورود استفاده کنید.',
-      });
-    }
-
+  router.post('/api/auth/setup-admin', asyncRoute(async (req, res) => {
     const { fullName, username, email, password } = req.body || {};
-    const cleanName = String(fullName || 'حامد ریسمانیان').trim();
-    const cleanUsername = String(username || 'admin').trim().toLowerCase();
-    const cleanEmail = String(email || 'admin@sanatpish.com').trim().toLowerCase();
-    const cleanPassword = String(password || '');
-
-    if (cleanPassword.length < 8) {
-      return res.status(400).json({
-        ok: false,
-        error: 'رمز عبور مدیر باید حداقل ۸ کاراکتر باشد.',
-      });
-    }
-
-    const now = new Date().toISOString();
-    const { plaintext, tokenHash } = generateSessionToken();
-    const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
-
-    let createdUser!: StaffUserRecord;
-    let sessionId = `sess-${crypto.randomUUID()}`;
-
-    crmRepo.update((d) => {
-      if (d.users.length > 0) {
-        throw new Error('حساب مدیر قبلاً ایجاد شده است.');
-      }
-      createdUser = {
-        id: 'usr-primary-admin',
-        fullName: cleanName,
-        username: cleanUsername,
-        email: cleanEmail,
-        mobile: d.sellerProfile.phone || '',
-        jobTitle: 'مدیر مجموعه',
-        departmentId: 'dept-management',
-        roleIds: ['role-super-admin'],
-        dataScope: 'all',
-        commercialLimits: {
-          maxDiscountPercent: 100,
-          minPricePercentOfBase: 0,
-          maxDealAmount: 0,
-          canApproveCredit: true,
-          canApprovePayment: true,
-          canIssueFinalInvoice: true,
-          canViewFinancials: true,
-          canViewCostAndProfit: true,
-        },
-        passwordHash: hashPassword(cleanPassword),
-        isActive: true,
-        isPrimaryAdmin: true,
-        lastLoginAt: now,
-        createdAt: now,
-        updatedAt: now,
-        revision: 1,
-      };
-      d.users.push(createdUser);
-      if (!d.settingsLists.salesReps.includes(cleanName)) {
-        d.settingsLists.salesReps.unshift(cleanName);
-      }
-      d.meta.adminClaimed = true;
-      d.userSessions.unshift({
-        id: sessionId,
-        userId: createdUser.id,
-        tokenHash,
-        userAgent: String(req.headers['user-agent'] || '').slice(0, 180),
-        ipAddress: getClientIp(req),
-        createdAt: now,
-        lastActiveAt: now,
-        expiresAt,
-      });
-      appendSecurityAuditLogInDb(d, {
-        userId: createdUser.id,
-        userName: createdUser.fullName,
-        action: 'admin_first_run_setup',
-        module: 'auth',
-        status: 'success',
-        ipAddress: getClientIp(req),
-        details: `حساب مدیر ارشد (${cleanUsername}) با موفقیت ایجاد و فعال شد.`,
-      });
-    });
-
-    const db = crmRepo.read();
-    const ctx = computeEffectiveStaffContext(db, createdUser, sessionId);
-    res.status(201).json({
-      ok: true,
-      token: plaintext,
-      expiresAt,
-      user: sanitizeStaffUserForClient(createdUser),
-      effective: {
-        roleCodes: ctx.roleCodes,
-        roleNames: ctx.roleNames,
-        isSuperAdmin: ctx.isSuperAdmin,
-        permissions: ctx.permissions,
-        dataScope: ctx.dataScope,
-        commercialLimits: ctx.commercialLimits,
-      },
-    });
-  });
-
-  // Login
-  router.post('/api/auth/login', (req, res) => {
-    ensureEnvAdminIfConfigured();
-    const { identifier, password } = req.body || {};
-    const cleanId = String(identifier || '').trim().toLowerCase();
-    const cleanPass = String(password || '');
-    const ip = getClientIp(req);
-    const rateKey = `${ip}:${cleanId || 'empty'}`;
-
-    const rateCheck = checkLoginRateLimit(rateKey);
-    if (!rateCheck.allowed) {
-      return res.status(429).json({
-        ok: false,
-        error: `تلاش‌های ناموفق بیش از حد مجاز بوده است. لطفاً ${rateCheck.retryAfterSec} ثانیه دیگر مجدداً تلاش کنید.`,
-      });
-    }
-
-    if (!cleanId || !cleanPass) {
-      return res.status(400).json({ ok: false, error: 'نام کاربری/ایمیل و رمز عبور الزامی است.' });
-    }
-
-    const db = crmRepo.read();
-    const user = db.users.find(
-      (u) => u.username.toLowerCase() === cleanId || u.email.toLowerCase() === cleanId
-    );
-
-    const envPass = (process.env.CRM_ADMIN_INITIAL_PASSWORD || '').trim();
-    const isEnvOverrideMatch =
-      Boolean(user?.isPrimaryAdmin) && Boolean(envPass) && cleanPass === envPass;
-    const isHashMatch = user ? verifyPassword(cleanPass, user.passwordHash) : false;
-
-    if (!user || (!isHashMatch && !isEnvOverrideMatch)) {
-      const fail = recordLoginFailure(rateKey);
-      crmRepo.update((d) => {
-        appendSecurityAuditLogInDb(d, {
-          userId: user?.id,
-          userName: user?.fullName || cleanId,
-          action: 'login_failed',
-          module: 'auth',
-          status: 'failed',
-          ipAddress: ip,
-          reason: fail.locked ? 'قفل موقت به دلیل تلاش‌های ناموفق متوالی' : 'رمز عبور یا نام کاربری نادرست',
-        });
-      });
-      return res.status(401).json({
-        ok: false,
-        error: fail.locked
-          ? 'حساب به دلیل ۵ تلاش ناموفق به مدت ۱۵ دقیقه محدود شد.'
-          : `نام کاربری یا رمز عبور نادرست است (${fail.attemptsLeft} تلاش باقی‌مانده).`,
-      });
-    }
-
-    if (!user.isActive) {
-      return res.status(403).json({ ok: false, error: 'حساب کاربری غیرفعال است.' });
-    }
-
-    clearLoginFailures(rateKey);
-    const now = new Date().toISOString();
-    const { plaintext, tokenHash } = generateSessionToken();
-    const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
-    const sessionId = `sess-${crypto.randomUUID()}`;
-
-    crmRepo.update((d) => {
-      const target = d.users.find((u) => u.id === user.id);
-      if (target) target.lastLoginAt = now;
-      d.userSessions.unshift({
-        id: sessionId,
-        userId: user.id,
-        tokenHash,
-        userAgent: String(req.headers['user-agent'] || '').slice(0, 180),
-        ipAddress: ip,
-        createdAt: now,
-        lastActiveAt: now,
-        expiresAt,
-      });
-      if (d.userSessions.length > 200) {
-        d.userSessions = d.userSessions.slice(0, 200);
-      }
-      appendSecurityAuditLogInDb(d, {
-        userId: user.id,
-        userName: user.fullName,
-        action: 'login_success',
-        module: 'auth',
-        status: 'success',
-        ipAddress: ip,
-      });
-    });
-
-    const freshDb = crmRepo.read();
-    const ctx = computeEffectiveStaffContext(freshDb, user, sessionId);
-    res.json({
-      ok: true,
-      token: plaintext,
-      expiresAt,
-      user: sanitizeStaffUserForClient(user),
-      effective: {
-        roleCodes: ctx.roleCodes,
-        roleNames: ctx.roleNames,
-        isSuperAdmin: ctx.isSuperAdmin,
-        permissions: ctx.permissions,
-        dataScope: ctx.dataScope,
-        commercialLimits: ctx.commercialLimits,
-      },
-    });
-  });
-
-  // Current authenticated profile
-  router.get('/api/auth/me', requireStaffAuth, (req, res) => {
-    const ctx = req.staffAuth!;
-    res.json({
-      ok: true,
-      user: sanitizeStaffUserForClient(ctx.user),
-      sessionId: ctx.sessionId,
-      effective: {
-        roleCodes: ctx.roleCodes,
-        roleNames: ctx.roleNames,
-        isSuperAdmin: ctx.isSuperAdmin,
-        permissions: ctx.permissions,
-        dataScope: ctx.dataScope,
-        commercialLimits: ctx.commercialLimits,
-      },
-    });
-  });
-
-  // Logout current session
-  router.post('/api/auth/logout', requireStaffAuth, (req, res) => {
-    const ctx = req.staffAuth!;
-    crmRepo.update((d) => {
-      const s = d.userSessions.find((item) => item.id === ctx.sessionId);
-      if (s) s.revokedAt = new Date().toISOString();
-      appendSecurityAuditLogInDb(d, {
-        userId: ctx.user.id,
-        userName: ctx.user.fullName,
-        action: 'logout',
-        module: 'auth',
-        status: 'success',
-        ipAddress: getClientIp(req),
-      });
-    });
-    res.json({ ok: true });
-  });
-
-  // Change own password
-  router.post('/api/auth/change-password', requireStaffAuth, (req, res) => {
-    const ctx = req.staffAuth!;
-    const { currentPassword, newPassword } = req.body || {};
-    if (!verifyPassword(String(currentPassword || ''), ctx.user.passwordHash)) {
-      return res.status(400).json({ ok: false, error: 'رمز عبور فعلی نادرست است.' });
-    }
-    if (String(newPassword || '').length < 8) {
-      return res.status(400).json({ ok: false, error: 'رمز عبور جدید باید حداقل ۸ کاراکتر باشد.' });
-    }
-    crmRepo.update((d) => {
-      const u = d.users.find((item) => item.id === ctx.user.id);
-      if (u) {
-        u.passwordHash = hashPassword(String(newPassword));
-        u.updatedAt = new Date().toISOString();
-        u.revision = (u.revision || 1) + 1;
-      }
-      appendSecurityAuditLogInDb(d, {
-        userId: ctx.user.id,
-        userName: ctx.user.fullName,
-        action: 'password_changed',
-        module: 'auth',
-        status: 'success',
-        ipAddress: getClientIp(req),
-      });
-    });
-    res.json({ ok: true });
-  });
-
-  // List active sessions (admin sees all, user sees own)
-  router.get('/api/auth/sessions', requireStaffAuth, (req, res) => {
-    const ctx = req.staffAuth!;
-    const db = crmRepo.read();
-    const canManageAll = ctx.isSuperAdmin || hasStaffPermission(ctx, 'staff', 'edit');
-    const sessions = db.userSessions
-      .filter((s) => !s.revokedAt && new Date(s.expiresAt).getTime() > Date.now())
-      .filter((s) => canManageAll || s.userId === ctx.user.id)
-      .map((s) => {
-        const owner = db.users.find((u) => u.id === s.userId);
-        return {
-          id: s.id,
-          userId: s.userId,
-          userName: owner?.fullName || 'نامشخص',
-          username: owner?.username || '',
-          userAgent: s.userAgent,
-          ipAddress: s.ipAddress,
-          createdAt: s.createdAt,
-          lastActiveAt: s.lastActiveAt,
-          expiresAt: s.expiresAt,
-          isCurrent: s.id === ctx.sessionId,
-        };
-      });
-    res.json({ ok: true, data: sessions });
-  });
-
-  // Revoke session
-  router.delete('/api/auth/sessions/:id', requireStaffAuth, (req, res) => {
-    const ctx = req.staffAuth!;
-    const db = crmRepo.read();
-    const target = db.userSessions.find((s) => s.id === req.params.id);
-    if (!target) return res.status(404).json({ ok: false, error: 'نشست یافت نشد.' });
-    const canManageAll = ctx.isSuperAdmin || hasStaffPermission(ctx, 'staff', 'edit');
-    if (!canManageAll && target.userId !== ctx.user.id) {
-      return res.status(403).json({ ok: false, error: 'مجوز لغو نشست کاربر دیگر را ندارید.' });
-    }
-    crmRepo.update((d) => {
-      const s = d.userSessions.find((item) => item.id === req.params.id);
-      if (s) s.revokedAt = new Date().toISOString();
-      appendSecurityAuditLogInDb(d, {
-        userId: ctx.user.id,
-        userName: ctx.user.fullName,
-        action: 'session_revoked',
-        module: 'staff',
-        entityId: target.id,
-        status: 'success',
-        ipAddress: getClientIp(req),
-      });
-    });
-    res.json({ ok: true });
-  });
-
-  // ==================== STAFF, ROLES & DEPARTMENTS ====================
-  router.get('/api/crm/staff', requireStaffAuth, requirePermission('staff', 'view'), (_req, res) => {
-    const db = crmRepo.read();
-    res.json({
-      ok: true,
-      data: {
-        users: db.users.map(sanitizeStaffUserForClient),
-        roles: db.roles,
-        departments: db.departments,
-      },
-    });
-  });
-
-  router.post('/api/crm/staff/users', requireStaffAuth, requirePermission('staff', 'create'), (req, res) => {
-    const ctx = req.staffAuth!;
-    const {
-      fullName,
-      username,
-      email,
-      mobile,
-      jobTitle,
-      departmentId,
-      roleIds,
-      permissionOverrides,
-      dataScope,
-      commercialLimits,
-      password,
-    } = req.body || {};
-
     const cleanName = String(fullName || '').trim();
     const cleanUsername = String(username || '').trim().toLowerCase();
     const cleanEmail = String(email || '').trim().toLowerCase();
-    const cleanPass = String(password || '');
-
-    if (!cleanName || !cleanUsername || !cleanEmail) {
-      return res.status(400).json({ ok: false, error: 'نام، نام کاربری و ایمیل الزامی است.' });
+    const cleanPassword = String(password || '');
+    if (!cleanName || !/^[a-z][a-z0-9_]{3,31}$/.test(cleanUsername) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      throw new CrmAuthError(400, 'نام، نام کاربری معتبر و ایمیل مدیر سایت الزامی است.');
     }
-    if (cleanPass.length < 8) {
-      return res.status(400).json({ ok: false, error: 'رمز عبور کارمند باید حداقل ۸ کاراکتر باشد.' });
-    }
-
-    const db = crmRepo.read();
-    if (
-      db.users.some(
-        (u) => u.username.toLowerCase() === cleanUsername || u.email.toLowerCase() === cleanEmail
-      )
-    ) {
-      return res.status(409).json({ ok: false, error: 'نام کاربری یا ایمیل قبلاً ثبت شده است.' });
-    }
-
-    const selectedRoles = Array.isArray(roleIds) && roleIds.length > 0 ? roleIds : ['role-inperson-sales'];
-    const firstRole = db.roles.find((r) => r.id === selectedRoles[0]);
-    const now = new Date().toISOString();
-
-    const newUser: StaffUserRecord = {
-      id: `usr-${crypto.randomUUID()}`,
-      fullName: cleanName,
-      username: cleanUsername,
-      email: cleanEmail,
-      mobile: mobile ? String(mobile).trim() : '',
-      jobTitle: jobTitle ? String(jobTitle).trim() : firstRole?.name || 'کارشناس',
-      departmentId: departmentId || 'dept-sales-inperson',
-      roleIds: selectedRoles,
-      permissionOverrides: permissionOverrides || {},
-      dataScope: dataScope || firstRole?.defaultDataScope || 'own',
-      commercialLimits: {
-        ...(firstRole?.defaultCommercialLimits || {
-          maxDiscountPercent: 5,
-          minPricePercentOfBase: 90,
-          maxDealAmount: 500_000_000,
-          canApproveCredit: false,
-          canApprovePayment: false,
-          canIssueFinalInvoice: false,
-          canViewFinancials: false,
-          canViewCostAndProfit: false,
-        }),
-        ...(commercialLimits || {}),
-      },
-      passwordHash: hashPassword(cleanPass),
-      isActive: true,
-      createdAt: now,
-      updatedAt: now,
-      revision: 1,
-    };
-
-    crmRepo.update((d) => {
-      d.users.push(newUser);
-      if (!d.settingsLists.salesReps.includes(cleanName)) {
-        d.settingsLists.salesReps.push(cleanName);
-      }
-      appendSecurityAuditLogInDb(d, {
-        userId: ctx.user.id,
-        userName: ctx.user.fullName,
-        action: 'staff_user_created',
-        module: 'staff',
-        entityType: 'user',
-        entityId: newUser.id,
-        status: 'success',
-        ipAddress: getClientIp(req),
-        details: `کاربر ${cleanName} (${cleanUsername}) با نقش‌های ${selectedRoles.join(', ')} ایجاد شد.`,
-      });
-    });
-
-    res.status(201).json({ ok: true, data: sanitizeStaffUserForClient(newUser) });
-  });
-
-  router.patch('/api/crm/staff/users/:id', requireStaffAuth, requirePermission('staff', 'edit'), (req, res) => {
-    const ctx = req.staffAuth!;
-    const db = crmRepo.read();
-    const target = db.users.find((u) => u.id === req.params.id);
-    if (!target) return res.status(404).json({ ok: false, error: 'کارمند یافت نشد.' });
-
-    const {
-      fullName,
-      email,
-      mobile,
-      jobTitle,
-      departmentId,
-      roleIds,
-      permissionOverrides,
-      dataScope,
-      commercialLimits,
-      isActive,
-      newPassword,
-    } = req.body || {};
-
-    if (target.isPrimaryAdmin && isActive === false) {
-      return res.status(400).json({ ok: false, error: 'امکان غیرفعال کردن مدیر ارشد مجموعه وجود ندارد.' });
-    }
-
-    let updated!: StaffUserRecord;
-    crmRepo.update((d) => {
-      const u = d.users.find((item) => item.id === req.params.id)!;
-      if (fullName !== undefined) u.fullName = String(fullName).trim() || u.fullName;
-      if (email !== undefined) u.email = String(email).trim().toLowerCase() || u.email;
-      if (mobile !== undefined) u.mobile = String(mobile).trim();
-      if (jobTitle !== undefined) u.jobTitle = String(jobTitle).trim();
-      if (departmentId !== undefined) u.departmentId = String(departmentId);
-      if (Array.isArray(roleIds) && roleIds.length > 0 && !u.isPrimaryAdmin) {
-        u.roleIds = roleIds;
-      }
-      if (permissionOverrides !== undefined) u.permissionOverrides = permissionOverrides;
-      if (dataScope !== undefined && !u.isPrimaryAdmin) u.dataScope = dataScope;
-      if (commercialLimits !== undefined) {
-        u.commercialLimits = { ...u.commercialLimits, ...commercialLimits };
-      }
-      if (isActive !== undefined && !u.isPrimaryAdmin) {
-        u.isActive = Boolean(isActive);
-        if (!u.isActive) {
-          for (const s of d.userSessions) {
-            if (s.userId === u.id && !s.revokedAt) s.revokedAt = new Date().toISOString();
-          }
-        }
-      }
-      if (newPassword && String(newPassword).length >= 8) {
-        u.passwordHash = hashPassword(String(newPassword));
-      }
-      u.updatedAt = new Date().toISOString();
-      u.revision = (u.revision || 1) + 1;
-      updated = u;
-
-      appendSecurityAuditLogInDb(d, {
-        userId: ctx.user.id,
-        userName: ctx.user.fullName,
-        action: 'staff_user_updated',
-        module: 'staff',
-        entityType: 'user',
-        entityId: u.id,
-        status: 'success',
-        ipAddress: getClientIp(req),
-        details: `اطلاعات/دسترسی کاربر ${u.fullName} بروزرسانی شد.`,
-      });
-    });
-
-    res.json({ ok: true, data: sanitizeStaffUserForClient(updated) });
-  });
-
-  // Roles CRUD
-  router.post('/api/crm/staff/roles', requireStaffAuth, requirePermission('staff', 'create'), (req, res) => {
-    const ctx = req.staffAuth!;
-    const { name, code, description, defaultDataScope, permissions, defaultCommercialLimits } = req.body || {};
-    if (!name || !String(name).trim()) {
-      return res.status(400).json({ ok: false, error: 'نام نقش الزامی است.' });
+    if (cleanPassword.length < 10 || cleanPassword.length > 128) throw new CrmAuthError(400, 'رمز حساب مدیر سایت باید حداقل ۱۰ نویسه باشد.');
+    await ensureCrmSchemaReady();
+    if (!(await isFirstRunSetupRequired())) throw new CrmAuthError(409, 'مدیر CRM قبلاً متصل شده است؛ از فرم ورود استفاده کنید.');
+    const signed = await authClient().auth.signInWithPassword({ email: cleanEmail, password: cleanPassword });
+    if (signed.error || !signed.data.user || !signed.data.session) throw new CrmAuthError(401, 'ورود به حساب مدیر موجود سایت ناموفق بود.');
+    const profile = await database().query(
+      "SELECT id,email,phone,full_name,role::text AS role,status::text AS status FROM public.user_profiles WHERE id=$1 LIMIT 1",
+      [signed.data.user.id]
+    );
+    const siteProfile = profile.rows[0];
+    if (!siteProfile || siteProfile.role !== 'super_admin' || siteProfile.status !== 'active' || String(siteProfile.email || '').toLowerCase() !== cleanEmail) {
+      await authClient().auth.signOut({ scope: 'local' });
+      throw new CrmAuthError(403, 'این حساب، مدیر ارشد فعال سایت صنعت پیش نیست؛ حساب جدیدی در CRM ساخته نشد.');
     }
     const now = new Date().toISOString();
-    const role = {
-      id: `role-${crypto.randomUUID()}`,
-      code: String(code || name).trim().toLowerCase().replace(/\s+/g, '_'),
-      name: String(name).trim(),
-      description: String(description || '').trim(),
-      isSystem: false,
-      defaultDataScope: (defaultDataScope || 'own') as DataScopeType,
-      permissions: permissions || { workspace: ['view'] },
-      defaultCommercialLimits: {
-        maxDiscountPercent: 5,
-        minPricePercentOfBase: 90,
-        maxDealAmount: 300_000_000,
-        canApproveCredit: false,
-        canApprovePayment: false,
-        canIssueFinalInvoice: false,
-        canViewFinancials: false,
-        canViewCostAndProfit: false,
-        ...(defaultCommercialLimits || {}),
-      },
-      createdAt: now,
-      updatedAt: now,
-    };
-    crmRepo.update((d) => {
-      d.roles.push(role);
-      appendSecurityAuditLogInDb(d, {
-        userId: ctx.user.id,
-        userName: ctx.user.fullName,
-        action: 'role_created',
-        module: 'staff',
-        entityId: role.id,
-        status: 'success',
-        details: `نقش جدید «${role.name}» ایجاد شد.`,
-      });
+    const staffId = 'usr-primary-admin';
+    const sessionClaims = requireSessionId(signed.data.session.access_token);
+    await transaction(async (client) => {
+      const count = await client.query('SELECT count(*)::int AS total FROM crm.staff_users');
+      if (Number(count.rows[0]?.total || 0) !== 0) throw new CrmAuthError(409, 'مدیر CRM هم‌زمان توسط کاربر دیگری راه‌اندازی شده است.');
+      await client.query(
+        'INSERT INTO crm.roles (id,code,name,description,is_system,default_data_scope,default_commercial_limits_max_discount_percent,default_commercial_limits_min_price_percent_of_base,default_commercial_limits_max_deal_amount,default_commercial_limits_can_approve_credit,default_commercial_limits_can_approve_payment,default_commercial_limits_can_issue_final_invoice,default_commercial_limits_can_view_financials,default_commercial_limits_can_view_cost_and_profit,created_at,updated_at) ' +
+          "VALUES ('role-super-admin','super_admin','مدیر مجموعه','مدیر ارشد CRM',true,'all',100,0,0,true,true,true,true,true,$1,$1) ON CONFLICT (code) DO NOTHING",
+        [now]
+      );
+      const role = await client.query("SELECT id FROM crm.roles WHERE code='super_admin' LIMIT 1");
+      if (!role.rowCount) throw new CrmAuthError(500, 'نقش مدیر ارشد CRM ایجاد نشد.');
+      await client.query(
+        'INSERT INTO crm.staff_users (id,auth_user_id,full_name,username,email,mobile,job_title,department_id,data_scope,commercial_limits_max_discount_percent,commercial_limits_min_price_percent_of_base,commercial_limits_max_deal_amount,commercial_limits_can_approve_credit,commercial_limits_can_approve_payment,commercial_limits_can_issue_final_invoice,commercial_limits_can_view_financials,commercial_limits_can_view_cost_and_profit,is_active,is_primary_admin,last_login_at,created_at,updated_at,revision) ' +
+          "VALUES ($1,$2,$3,$4,$5,$6,'مدیر مجموعه',NULL,'all',100,0,0,true,true,true,true,true,true,true,$7,$7,$7,1)",
+        [staffId, signed.data.user.id, cleanName, cleanUsername, cleanEmail, siteProfile.phone || '', now]
+      );
+      await client.query('INSERT INTO crm.staff_users_role_ids (parent_id,position,value) VALUES ($1,0,$2)', [staffId, String(role.rows[0].id)]);
+      await client.query(
+        'INSERT INTO crm.user_sessions (id,user_id,auth_session_id,user_agent,ip_address,created_at,last_active_at,expires_at,revoked_at) VALUES ($1,$2,$3,$4,$5,$6,$6,$7,NULL) ON CONFLICT (auth_session_id) DO NOTHING',
+        ['crm-session-' + sessionClaims.sessionId, staffId, sessionClaims.sessionId, String(req.headers['user-agent'] || '').slice(0, 180), getClientIp(req), now, sessionClaims.expiresAt]
+      );
+      await client.query(
+        'INSERT INTO crm.audit_logs (id,timestamp,created_at,user_id,user_name,action,module,status,ip_address,details) VALUES ($1,$2,$2,$3,$4,$5,$6,$7,$8,$9)',
+        ['audit-' + crypto.randomUUID(), now, staffId, cleanName, 'admin_first_run_linked', 'auth', 'success', getClientIp(req), 'حساب مدیر ارشد موجود سایت به CRM متصل شد.']
+      );
     });
-    res.status(201).json({ ok: true, data: role });
-  });
+    setSupabaseAuthCookies(req, res, signed.data.session);
+    const context = await loadSessionUser(signed.data.user.id, sessionClaims.sessionId);
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(201).json({ ok: true, expiresAt: sessionClaims.expiresAt, user: sanitizeStaffUserForClient(context.user), effective: effectivePayload(context) });
+  }));
 
-  router.patch('/api/crm/staff/roles/:id', requireStaffAuth, requirePermission('staff', 'edit'), (req, res) => {
-    const ctx = req.staffAuth!;
-    const db = crmRepo.read();
-    const target = db.roles.find((r) => r.id === req.params.id);
-    if (!target) return res.status(404).json({ ok: false, error: 'نقش یافت نشد.' });
-    if (target.code === 'super_admin') {
-      return res.status(400).json({ ok: false, error: 'مجوزهای نقش مدیر مجموعه قابل محدودسازی نیست.' });
+  router.post('/api/auth/login', asyncRoute(async (req, res) => {
+    const identifier = String(req.body?.identifier || '').trim().toLowerCase();
+    const password = String(req.body?.password || '');
+    const ip = getClientIp(req);
+    const rateKey = ip + ':' + (identifier || 'empty');
+    const rate = checkLoginRateLimit(rateKey);
+    if (!rate.allowed) throw new CrmAuthError(429, 'تلاش‌های ناموفق بیش از حد مجاز بوده است؛ کمی بعد دوباره تلاش کنید.');
+    if (!identifier || !password) throw new CrmAuthError(400, 'نام کاربری یا ایمیل و رمز عبور الزامی است.');
+    await ensureCrmSchemaReady();
+    const lookup = await database().query(
+      'SELECT id,auth_user_id,email,is_active FROM crm.staff_users WHERE lower(username)=$1 OR lower(email)=$1 LIMIT 1',
+      [identifier]
+    );
+    const staffRow = lookup.rows[0];
+    if (!staffRow || staffRow.is_active !== true) {
+      recordLoginFailure(rateKey);
+      throw new CrmAuthError(401, 'نام کاربری یا رمز عبور معتبر نیست.');
     }
-    let updated: any;
-    crmRepo.update((d) => {
-      const r = d.roles.find((item) => item.id === req.params.id)!;
-      if (req.body.name !== undefined) r.name = String(req.body.name).trim() || r.name;
-      if (req.body.description !== undefined) r.description = String(req.body.description);
-      if (req.body.defaultDataScope !== undefined) r.defaultDataScope = req.body.defaultDataScope;
-      if (req.body.permissions !== undefined) r.permissions = req.body.permissions;
-      if (req.body.defaultCommercialLimits !== undefined) {
-        r.defaultCommercialLimits = { ...r.defaultCommercialLimits, ...req.body.defaultCommercialLimits };
-      }
-      r.updatedAt = new Date().toISOString();
-      updated = r;
-      appendSecurityAuditLogInDb(d, {
-        userId: ctx.user.id,
-        userName: ctx.user.fullName,
-        action: 'role_updated',
-        module: 'staff',
-        entityId: r.id,
-        status: 'success',
-        details: `نقش «${r.name}» بروزرسانی شد.`,
-      });
-    });
-    res.json({ ok: true, data: updated });
-  });
+    const signed = await authClient().auth.signInWithPassword({ email: String(staffRow.email), password });
+    if (signed.error || !signed.data.user || !signed.data.session || signed.data.user.id !== staffRow.auth_user_id) {
+      const failure = recordLoginFailure(rateKey);
+      await writeAudit({ userId: String(staffRow.id), userName: identifier, action: 'login_failed', module: 'auth', status: 'failed', ipAddress: ip, reason: 'اعتبارنامه نامعتبر یا عدم تطابق شناسه Supabase' }).catch(() => undefined);
+      if (signed.error?.status === 429) throw new CrmAuthError(429, 'تعداد تلاش‌ها بیش از حد مجاز است.');
+      throw new CrmAuthError(401, failure.locked ? 'حساب به دلیل تلاش‌های ناموفق موقتاً محدود شد.' : 'نام کاربری یا رمز عبور معتبر نیست.');
+    }
+    clearLoginFailures(rateKey);
+    const staff = await saveSessionForExistingStaff(signed.data.user, signed.data.session, req);
+    setSupabaseAuthCookies(req, res, signed.data.session);
+    const claims = requireSessionId(signed.data.session.access_token);
+    const context = await loadSessionUser(signed.data.user.id, claims.sessionId);
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ ok: true, expiresAt: claims.expiresAt, user: sanitizeStaffUserForClient(staff), effective: effectivePayload(context) });
+  }));
 
-  router.delete('/api/crm/staff/roles/:id', requireStaffAuth, requirePermission('staff', 'delete'), (req, res) => {
-    const ctx = req.staffAuth!;
-    const db = crmRepo.read();
-    const target = db.roles.find((r) => r.id === req.params.id);
-    if (!target) return res.status(404).json({ ok: false, error: 'نقش یافت نشد.' });
-    if (target.isSystem || target.code === 'super_admin') {
-      return res.status(400).json({ ok: false, error: 'نقش‌های پایه سیستمی قابل حذف نیستند (می‌توانید مجوزهای آن‌ها را ویرایش کنید).' });
+  router.get('/api/auth/me', requireStaffAuth, asyncRoute(async (req, res) => {
+    const context = req.staffAuth!;
+    const claims = requireSessionId(cookieValue(req, 'sp_access'));
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ ok: true, expiresAt: claims.expiresAt, user: sanitizeStaffUserForClient(context.user), sessionId: context.sessionId, effective: effectivePayload(context) });
+  }));
+
+  router.post('/api/auth/logout', requireStaffAuth, asyncRoute(async (req, res) => {
+    const context = req.staffAuth!;
+    const accessToken = cookieValue(req, 'sp_access');
+    const refreshToken = cookieValue(req, 'sp_refresh');
+    await database().query('UPDATE crm.user_sessions SET revoked_at=$3 WHERE auth_session_id=$1 AND user_id=$2 AND revoked_at IS NULL', [context.sessionId, context.user.id, new Date().toISOString()]);
+    if (accessToken && refreshToken) {
+      const client = authClient();
+      await client.auth.setSession({ access_token: accessToken, refresh_token: refreshToken });
+      await client.auth.signOut({ scope: 'local' }).catch(() => undefined);
     }
-    const assignedUsers = db.users.filter((u) => (u.roleIds || []).includes(target.id));
-    if (assignedUsers.length > 0) {
-      return res.status(400).json({
-        ok: false,
-        error: `این نقش به ${assignedUsers.length} کارمند اختصاص دارد. ابتدا نقش آن کارکنان را تغییر دهید.`,
-      });
-    }
-    crmRepo.update((d) => {
-      d.roles = d.roles.filter((r) => r.id !== req.params.id);
-      appendSecurityAuditLogInDb(d, {
-        userId: ctx.user.id,
-        userName: ctx.user.fullName,
-        action: 'role_deleted',
-        module: 'staff',
-        entityId: target.id,
-        status: 'success',
-        details: `نقش سفارشی «${target.name}» حذف شد.`,
-      });
-    });
+    setSupabaseAuthCookies(req, res, null);
+    res.setHeader('Cache-Control', 'no-store');
     res.json({ ok: true });
-  });
+  }));
 
-  // Departments CRUD
-  router.post('/api/crm/staff/departments', requireStaffAuth, requirePermission('staff', 'create'), (req, res) => {
-    const { name, code, description } = req.body || {};
-    if (!name || !String(name).trim()) {
-      return res.status(400).json({ ok: false, error: 'نام واحد سازمانی الزامی است.' });
+  router.post('/api/auth/change-password', requireStaffAuth, asyncRoute(async (req, res) => {
+    const context = req.staffAuth!;
+    const currentPassword = String(req.body?.currentPassword || '');
+    const newPassword = String(req.body?.newPassword || '');
+    if (newPassword.length < 12 || newPassword.length > 128) throw new CrmAuthError(400, 'رمز جدید باید حداقل ۱۲ نویسه باشد.');
+    const client = authClient();
+    const verified = await client.auth.signInWithPassword({ email: context.user.email, password: currentPassword });
+    if (verified.error || !verified.data.session || verified.data.user?.id !== context.user.authUserId) throw new CrmAuthError(400, 'رمز عبور فعلی معتبر نیست.');
+    const updated = await client.auth.updateUser({ password: newPassword });
+    if (updated.error) throw new CrmAuthError(400, 'تغییر رمز در Supabase Auth انجام نشد.');
+    await database().query('UPDATE crm.user_sessions SET revoked_at=$2 WHERE user_id=$1 AND auth_session_id<>$3 AND revoked_at IS NULL', [context.user.id, new Date().toISOString(), context.sessionId]);
+    setSupabaseAuthCookies(req, res, verified.data.session);
+    const claims = requireSessionId(verified.data.session.access_token);
+    await saveSessionMetadata(context.user, verified.data.session, req);
+    res.json({ ok: true, expiresAt: claims.expiresAt });
+  }));
+
+  router.get('/api/auth/sessions', requireStaffAuth, asyncRoute(async (req, res) => {
+    const context = req.staffAuth!;
+    const canManageAll = context.isSuperAdmin || hasStaffPermission(context, 'staff', 'edit');
+    const result = await database().query(
+      'SELECT s.id,s.user_id,u.full_name,u.username,s.user_agent,s.ip_address,s.created_at,s.last_active_at,s.expires_at,s.auth_session_id ' +
+        'FROM crm.user_sessions s JOIN crm.staff_users u ON u.id=s.user_id ' +
+        'WHERE s.revoked_at IS NULL AND s.expires_at::timestamptz > now() AND ($1::boolean OR s.user_id=$2) ORDER BY s.last_active_at DESC',
+      [canManageAll, context.user.id]
+    );
+    res.json({ ok: true, data: result.rows.map((row: DbRow) => ({
+      id: String(row.id), userId: String(row.user_id), userName: String(row.full_name), username: String(row.username),
+      userAgent: row.user_agent, ipAddress: row.ip_address, createdAt: row.created_at, lastActiveAt: row.last_active_at,
+      expiresAt: row.expires_at, isCurrent: String(row.auth_session_id) === context.sessionId,
+    })) });
+  }));
+
+  router.delete('/api/auth/sessions/:id', requireStaffAuth, asyncRoute(async (req, res) => {
+    const context = req.staffAuth!;
+    const target = await database().query('SELECT id,user_id,auth_session_id FROM crm.user_sessions WHERE id=$1 LIMIT 1', [req.params.id]);
+    if (!target.rowCount) throw new CrmAuthError(404, 'نشست یافت نشد.');
+    const row = target.rows[0];
+    const canManageAll = context.isSuperAdmin || hasStaffPermission(context, 'staff', 'edit');
+    if (!canManageAll && String(row.user_id) !== context.user.id) throw new CrmAuthError(403, 'مجوز لغو نشست کاربر دیگر را ندارید.');
+    await database().query('UPDATE crm.user_sessions SET revoked_at=$2 WHERE id=$1 AND revoked_at IS NULL', [req.params.id, new Date().toISOString()]);
+    if (String(row.auth_session_id) === context.sessionId) {
+      setSupabaseAuthCookies(req, res, null);
+    }
+    await writeAudit({ userId: context.user.id, userName: context.user.fullName, action: 'session_revoked', module: 'staff', status: 'success', ipAddress: getClientIp(req), entityId: String(req.params.id) });
+    res.json({ ok: true });
+  }));
+
+  router.get('/api/crm/staff', requireStaffAuth, requirePermission('staff', 'view'), asyncRoute(async (_req, res) => {
+    const staffRows = await staffSelect('true ORDER BY su.full_name', []);
+    const users = staffRows.map(mapStaffRow);
+    const [roles, departments] = await Promise.all([loadAllRoles(), loadAllDepartments()]);
+    res.json({ ok: true, data: { users: users.map(sanitizeStaffUserForClient), roles, departments } });
+  }));
+
+  router.post('/api/crm/staff/users', requireStaffAuth, requirePermission('staff', 'create'), asyncRoute(async (req, res) => {
+    const context = req.staffAuth!;
+    const body = req.body || {};
+    const fullName = String(body.fullName || '').trim();
+    const username = String(body.username || '').trim().toLowerCase();
+    const email = String(body.email || '').trim().toLowerCase();
+    const password = String(body.password || '');
+    if (!fullName || !/^[a-z][a-z0-9_]{3,31}$/.test(username) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new CrmAuthError(400, 'نام، نام کاربری معتبر و ایمیل الزامی است.');
+    if (password.length < 12 || password.length > 128) throw new CrmAuthError(400, 'رمز اولیه کارمند باید حداقل ۱۲ نویسه باشد.');
+    const roleIds = Array.isArray(body.roleIds) ? body.roleIds.map(String) : [];
+    if (!roleIds.length) throw new CrmAuthError(400, 'حداقل یک نقش برای کارمند انتخاب کنید.');
+    const roleResult = await database().query('SELECT * FROM crm.roles WHERE id=ANY($1::text[]) ORDER BY name', [roleIds]);
+    if (roleResult.rowCount !== roleIds.length) throw new CrmAuthError(400, 'یکی از نقش‌های انتخاب‌شده وجود ندارد.');
+    const firstRole = roleResult.rows[0];
+    const admin = adminAuthClient();
+    const created = await admin.auth.admin.createUser({
+      email,
+      password,
+      email_confirm: true,
+      user_metadata: { full_name: fullName, crm_username: username },
+    });
+    if (created.error || !created.data.user) throw new CrmAuthError(created.error?.status === 422 ? 409 : 400, 'ساخت حساب کارمند در Supabase Auth انجام نشد.');
+    const now = new Date().toISOString();
+    const id = 'usr-' + crypto.randomUUID();
+    const limits = {
+      maxDiscountPercent: Number(body.commercialLimits?.maxDiscountPercent ?? firstRole.default_commercial_limits_max_discount_percent ?? 5),
+      minPricePercentOfBase: Number(body.commercialLimits?.minPricePercentOfBase ?? firstRole.default_commercial_limits_min_price_percent_of_base ?? 90),
+      maxDealAmount: Number(body.commercialLimits?.maxDealAmount ?? firstRole.default_commercial_limits_max_deal_amount ?? 300000000),
+      canApproveCredit: Boolean(body.commercialLimits?.canApproveCredit ?? firstRole.default_commercial_limits_can_approve_credit),
+      canApprovePayment: Boolean(body.commercialLimits?.canApprovePayment ?? firstRole.default_commercial_limits_can_approve_payment),
+      canIssueFinalInvoice: Boolean(body.commercialLimits?.canIssueFinalInvoice ?? firstRole.default_commercial_limits_can_issue_final_invoice),
+      canViewFinancials: Boolean(body.commercialLimits?.canViewFinancials ?? firstRole.default_commercial_limits_can_view_financials),
+      canViewCostAndProfit: Boolean(body.commercialLimits?.canViewCostAndProfit ?? firstRole.default_commercial_limits_can_view_cost_and_profit),
+    };
+    try {
+      await transaction(async (client) => {
+        await client.query(
+          'INSERT INTO crm.staff_users (id,auth_user_id,full_name,username,email,mobile,job_title,department_id,data_scope,commercial_limits_max_discount_percent,commercial_limits_min_price_percent_of_base,commercial_limits_max_deal_amount,commercial_limits_can_approve_credit,commercial_limits_can_approve_payment,commercial_limits_can_issue_final_invoice,commercial_limits_can_view_financials,commercial_limits_can_view_cost_and_profit,is_active,is_primary_admin,created_at,updated_at,revision) ' +
+            'VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,true,false,$18,$18,1)',
+          [id, created.data.user.id, fullName, username, email, String(body.mobile || ''), String(body.jobTitle || firstRole.name), body.departmentId || null, cleanDataScope(body.dataScope || firstRole.default_data_scope), limits.maxDiscountPercent, limits.minPricePercentOfBase, limits.maxDealAmount, limits.canApproveCredit, limits.canApprovePayment, limits.canIssueFinalInvoice, limits.canViewFinancials, limits.canViewCostAndProfit, now]
+        );
+        await replaceStaffRoles(client, id, roleIds);
+        await insertStaffOverrides(client, id, mapPermissionObject(body.permissionOverrides));
+        await client.query(
+          'INSERT INTO crm.audit_logs (id,timestamp,created_at,user_id,user_name,action,module,entity_type,entity_id,status,ip_address,details) VALUES ($1,$2,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)',
+          ['audit-' + crypto.randomUUID(), now, context.user.id, context.user.fullName, 'staff_user_created', 'staff', 'user', id, 'success', getClientIp(req), 'کارمند جدید در Supabase Auth و CRM ثبت شد.']
+        );
+      });
+    } catch (error) {
+      await admin.auth.admin.deleteUser(created.data.user.id).catch(() => undefined);
+      throw error;
+    }
+    const user = await loadStaffRecordById(id);
+    res.status(201).json({ ok: true, data: user ? sanitizeStaffUserForClient(user) : null });
+  }));
+
+  router.patch('/api/crm/staff/users/:id', requireStaffAuth, requirePermission('staff', 'edit'), asyncRoute(async (req, res) => {
+    const context = req.staffAuth!;
+    const target = await loadStaffRecordById(String(req.params.id));
+    if (!target) throw new CrmAuthError(404, 'کارمند یافت نشد.');
+    const body = req.body || {};
+    if (target.isPrimaryAdmin && body.isActive === false) throw new CrmAuthError(400, 'امکان غیرفعال کردن مدیر ارشد مجموعه وجود ندارد.');
+    const admin = adminAuthClient();
+    if (body.email !== undefined) {
+      const email = String(body.email || '').trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new CrmAuthError(400, 'ایمیل معتبر نیست.');
+      const updatedAuth = await admin.auth.admin.updateUserById(target.authUserId, { email, email_confirm: true });
+      if (updatedAuth.error) throw new CrmAuthError(400, 'تغییر ایمیل در Supabase Auth انجام نشد.');
+    }
+    if (body.newPassword) {
+      const newPassword = String(body.newPassword);
+      if (newPassword.length < 12 || newPassword.length > 128) throw new CrmAuthError(400, 'رمز جدید باید حداقل ۱۲ نویسه باشد.');
+      const updatedAuth = await admin.auth.admin.updateUserById(target.authUserId, { password: newPassword });
+      if (updatedAuth.error) throw new CrmAuthError(400, 'تغییر رمز در Supabase Auth انجام نشد.');
     }
     const now = new Date().toISOString();
-    const dept = {
-      id: `dept-${crypto.randomUUID()}`,
-      name: String(name).trim(),
-      code: String(code || name).trim().toUpperCase().slice(0, 12),
-      description: description ? String(description).trim() : '',
-      isActive: true,
-      createdAt: now,
-      updatedAt: now,
+    await transaction(async (client) => {
+      await client.query(
+        'UPDATE crm.staff_users SET full_name=COALESCE($2,full_name),email=COALESCE($3,email),mobile=COALESCE($4,mobile),job_title=COALESCE($5,job_title),department_id=CASE WHEN $6::boolean THEN $7 ELSE department_id END,data_scope=COALESCE($8,data_scope),commercial_limits_max_discount_percent=COALESCE($9,commercial_limits_max_discount_percent),commercial_limits_min_price_percent_of_base=COALESCE($10,commercial_limits_min_price_percent_of_base),commercial_limits_max_deal_amount=COALESCE($11,commercial_limits_max_deal_amount),commercial_limits_can_approve_credit=COALESCE($12,commercial_limits_can_approve_credit),commercial_limits_can_approve_payment=COALESCE($13,commercial_limits_can_approve_payment),commercial_limits_can_issue_final_invoice=COALESCE($14,commercial_limits_can_issue_final_invoice),commercial_limits_can_view_financials=COALESCE($15,commercial_limits_can_view_financials),commercial_limits_can_view_cost_and_profit=COALESCE($16,commercial_limits_can_view_cost_and_profit),is_active=COALESCE($17,is_active),updated_at=$18,revision=revision+1 WHERE id=$1',
+        [target.id, body.fullName !== undefined ? String(body.fullName).trim() : null, body.email !== undefined ? String(body.email).trim().toLowerCase() : null, body.mobile !== undefined ? String(body.mobile).trim() : null, body.jobTitle !== undefined ? String(body.jobTitle).trim() : null, body.departmentId !== undefined, body.departmentId || null, body.dataScope !== undefined ? cleanDataScope(body.dataScope) : null, body.commercialLimits?.maxDiscountPercent ?? null, body.commercialLimits?.minPricePercentOfBase ?? null, body.commercialLimits?.maxDealAmount ?? null, body.commercialLimits?.canApproveCredit ?? null, body.commercialLimits?.canApprovePayment ?? null, body.commercialLimits?.canIssueFinalInvoice ?? null, body.commercialLimits?.canViewFinancials ?? null, body.commercialLimits?.canViewCostAndProfit ?? null, body.isActive !== undefined && !target.isPrimaryAdmin ? Boolean(body.isActive) : null, now]
+      );
+      if (Array.isArray(body.roleIds) && body.roleIds.length && !target.isPrimaryAdmin) await replaceStaffRoles(client, target.id, body.roleIds.map(String));
+      if (body.permissionOverrides !== undefined) await replaceStaffOverrides(client, target.id, mapPermissionObject(body.permissionOverrides));
+      if (body.isActive === false) await client.query('UPDATE crm.user_sessions SET revoked_at=$2 WHERE user_id=$1 AND revoked_at IS NULL', [target.id, now]);
+      await client.query(
+        'INSERT INTO crm.audit_logs (id,timestamp,created_at,user_id,user_name,action,module,entity_type,entity_id,status,ip_address,details) VALUES ($1,$2,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)',
+        ['audit-' + crypto.randomUUID(), now, context.user.id, context.user.fullName, 'staff_user_updated', 'staff', 'user', target.id, 'success', getClientIp(req), 'اطلاعات و مجوزهای کارمند بروزرسانی شد.']
+      );
+    });
+    const updated = await loadStaffRecordById(target.id);
+    res.json({ ok: true, data: updated ? sanitizeStaffUserForClient(updated) : null });
+  }));
+
+  router.post('/api/crm/staff/roles', requireStaffAuth, requirePermission('staff', 'create'), asyncRoute(async (req, res) => {
+    const context = req.staffAuth!;
+    const body = req.body || {};
+    const name = String(body.name || '').trim();
+    if (!name) throw new CrmAuthError(400, 'نام نقش الزامی است.');
+    const code = String(body.code || name).trim().toLowerCase().replace(/\s+/g, '_').slice(0, 64);
+    const id = 'role-' + crypto.randomUUID();
+    const now = new Date().toISOString();
+    const limits = body.defaultCommercialLimits || {};
+    await transaction(async (client) => {
+      await client.query(
+        'INSERT INTO crm.roles (id,code,name,description,is_system,default_data_scope,default_commercial_limits_max_discount_percent,default_commercial_limits_min_price_percent_of_base,default_commercial_limits_max_deal_amount,default_commercial_limits_can_approve_credit,default_commercial_limits_can_approve_payment,default_commercial_limits_can_issue_final_invoice,default_commercial_limits_can_view_financials,default_commercial_limits_can_view_cost_and_profit,created_at,updated_at) VALUES ($1,$2,$3,$4,false,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$14)',
+        [id, code, name, String(body.description || ''), cleanDataScope(body.defaultDataScope), Number(limits.maxDiscountPercent ?? 5), Number(limits.minPricePercentOfBase ?? 90), Number(limits.maxDealAmount ?? 300000000), Boolean(limits.canApproveCredit), Boolean(limits.canApprovePayment), Boolean(limits.canIssueFinalInvoice), Boolean(limits.canViewFinancials), Boolean(limits.canViewCostAndProfit), now]
+      );
+      await insertRolePermissions(client, id, mapPermissionObject(body.permissions));
+      await client.query(
+        'INSERT INTO crm.audit_logs (id,timestamp,created_at,user_id,user_name,action,module,status,ip_address,details) VALUES ($1,$2,$2,$3,$4,$5,$6,$7,$8,$9)',
+        ['audit-' + crypto.randomUUID(), now, context.user.id, context.user.fullName, 'role_created', 'staff', 'success', getClientIp(req), 'نقش جدید «' + name + '» ایجاد شد.']
+      );
+    });
+    const role = await loadRoleById(id);
+    res.status(201).json({ ok: true, data: role });
+  }));
+
+  router.patch('/api/crm/staff/roles/:id', requireStaffAuth, requirePermission('staff', 'edit'), asyncRoute(async (req, res) => {
+    const context = req.staffAuth!;
+    const role = await loadRoleById(String(req.params.id));
+    if (!role) throw new CrmAuthError(404, 'نقش یافت نشد.');
+    if (role.code === 'super_admin') throw new CrmAuthError(400, 'مجوزهای نقش مدیر مجموعه قابل محدودسازی نیست.');
+    const body = req.body || {};
+    const limits = body.defaultCommercialLimits || {};
+    const now = new Date().toISOString();
+    await transaction(async (client) => {
+      await client.query(
+        'UPDATE crm.roles SET name=COALESCE($2,name),description=COALESCE($3,description),default_data_scope=COALESCE($4,default_data_scope),default_commercial_limits_max_discount_percent=COALESCE($5,default_commercial_limits_max_discount_percent),default_commercial_limits_min_price_percent_of_base=COALESCE($6,default_commercial_limits_min_price_percent_of_base),default_commercial_limits_max_deal_amount=COALESCE($7,default_commercial_limits_max_deal_amount),default_commercial_limits_can_approve_credit=COALESCE($8,default_commercial_limits_can_approve_credit),default_commercial_limits_can_approve_payment=COALESCE($9,default_commercial_limits_can_approve_payment),default_commercial_limits_can_issue_final_invoice=COALESCE($10,default_commercial_limits_can_issue_final_invoice),default_commercial_limits_can_view_financials=COALESCE($11,default_commercial_limits_can_view_financials),default_commercial_limits_can_view_cost_and_profit=COALESCE($12,default_commercial_limits_can_view_cost_and_profit),updated_at=$13 WHERE id=$1',
+        [role.id, body.name !== undefined ? String(body.name).trim() : null, body.description !== undefined ? String(body.description) : null, body.defaultDataScope !== undefined ? cleanDataScope(body.defaultDataScope) : null, limits.maxDiscountPercent ?? null, limits.minPricePercentOfBase ?? null, limits.maxDealAmount ?? null, limits.canApproveCredit ?? null, limits.canApprovePayment ?? null, limits.canIssueFinalInvoice ?? null, limits.canViewFinancials ?? null, limits.canViewCostAndProfit ?? null, now]
+      );
+      if (body.permissions !== undefined) {
+        await client.query('DELETE FROM crm.roles_permissions WHERE parent_id=$1', [role.id]);
+        await insertRolePermissions(client, role.id, mapPermissionObject(body.permissions));
+      }
+      await client.query(
+        'INSERT INTO crm.audit_logs (id,timestamp,created_at,user_id,user_name,action,module,status,ip_address,details) VALUES ($1,$2,$2,$3,$4,$5,$6,$7,$8,$9)',
+        ['audit-' + crypto.randomUUID(), now, context.user.id, context.user.fullName, 'role_updated', 'staff', 'success', getClientIp(req), 'نقش «' + role.name + '» بروزرسانی شد.']
+      );
+    });
+    res.json({ ok: true, data: await loadRoleById(role.id) });
+  }));
+
+  router.delete('/api/crm/staff/roles/:id', requireStaffAuth, requirePermission('staff', 'delete'), asyncRoute(async (req, res) => {
+    const context = req.staffAuth!;
+    const role = await loadRoleById(String(req.params.id));
+    if (!role) throw new CrmAuthError(404, 'نقش یافت نشد.');
+    if (role.isSystem || role.code === 'super_admin') throw new CrmAuthError(400, 'نقش سیستمی قابل حذف نیست.');
+    const assigned = await database().query('SELECT count(*)::int AS total FROM crm.staff_users_role_ids WHERE value=$1', [role.id]);
+    if (Number(assigned.rows[0]?.total || 0) > 0) throw new CrmAuthError(409, 'این نقش به کارکنان اختصاص دارد؛ ابتدا نقش آن‌ها را تغییر دهید.');
+    await database().query('DELETE FROM crm.roles WHERE id=$1', [role.id]);
+    await writeAudit({ userId: context.user.id, userName: context.user.fullName, action: 'role_deleted', module: 'staff', status: 'success', ipAddress: getClientIp(req), entityId: role.id, details: 'نقش سفارشی حذف شد.' });
+    res.json({ ok: true });
+  }));
+
+  router.post('/api/crm/staff/departments', requireStaffAuth, requirePermission('staff', 'create'), asyncRoute(async (req, res) => {
+    const context = req.staffAuth!;
+    const body = req.body || {};
+    const name = String(body.name || '').trim();
+    if (!name) throw new CrmAuthError(400, 'نام واحد سازمانی الزامی است.');
+    const now = new Date().toISOString();
+    const department = {
+      id: 'dept-' + crypto.randomUUID(),
+      name,
+      code: String(body.code || name).trim().toUpperCase().slice(0, 12),
+      description: String(body.description || '').trim(),
     };
-    crmRepo.update((d) => {
-      d.departments.push(dept);
-    });
-    res.status(201).json({ ok: true, data: dept });
-  });
+    await database().query(
+      'INSERT INTO crm.departments (id,name,code,description,is_active,created_at,updated_at) VALUES ($1,$2,$3,$4,true,$5,$5)',
+      [department.id, department.name, department.code, department.description, now]
+    );
+    await writeAudit({ userId: context.user.id, userName: context.user.fullName, action: 'department_created', module: 'staff', status: 'success', ipAddress: getClientIp(req), entityId: department.id });
+    res.status(201).json({ ok: true, data: { ...department, isActive: true, createdAt: now, updatedAt: now } });
+  }));
 
-  // Approval Requests Queue
-  router.get('/api/crm/approvals', requireStaffAuth, (req, res) => {
-    const ctx = req.staffAuth!;
-    const db = crmRepo.read();
-    const canApproveAny =
-      ctx.isSuperAdmin ||
-      hasStaffPermission(ctx, 'proformas', 'approve') ||
-      hasStaffPermission(ctx, 'finance', 'approve');
-    const list = canApproveAny
-      ? db.approvalRequests
-      : db.approvalRequests.filter((a) => a.requestedByUserId === ctx.user.id);
-    res.json({ ok: true, data: list });
-  });
+  router.get('/api/crm/approvals', requireStaffAuth, asyncRoute(async (req, res) => {
+    const context = req.staffAuth!;
+    const canApproveAny = context.isSuperAdmin || hasStaffPermission(context, 'proformas', 'approve') || hasStaffPermission(context, 'finance', 'approve');
+    const result = await database().query(
+      'SELECT * FROM crm.approval_requests WHERE ($1::boolean OR requested_by_user_id=$2) ORDER BY created_at DESC LIMIT 500',
+      [canApproveAny, context.user.id]
+    );
+    res.json({ ok: true, data: result.rows.map((row: DbRow) => ({
+      id: String(row.id), type: row.type, status: row.status, entityType: row.entity_type, entityId: row.entity_id,
+      entityTitle: row.entity_title, requestedByUserId: row.requested_by_user_id, requestedByName: row.requested_by_name,
+      reason: row.reason, requestedValue: row.requested_value === null ? undefined : Number(row.requested_value),
+      allowedLimit: row.allowed_limit === null ? undefined : Number(row.allowed_limit), decisionByUserId: row.decision_by_user_id,
+      decisionByName: row.decision_by_name, decisionNote: row.decision_note, decidedAt: row.decided_at,
+      createdAt: row.created_at, updatedAt: row.updated_at,
+    })) });
+  }));
 
-  router.post('/api/crm/approvals/:id/decide', requireStaffAuth, (req, res) => {
-    const ctx = req.staffAuth!;
-    const { decision, note } = req.body || {};
-    if (decision !== 'approved' && decision !== 'rejected') {
-      return res.status(400).json({ ok: false, error: 'تصمیم باید approved یا rejected باشد.' });
-    }
-
-    const db = crmRepo.read();
-    const target = db.approvalRequests.find((a) => a.id === req.params.id);
-    if (!target) return res.status(404).json({ ok: false, error: 'درخواست تایید یافت نشد.' });
-
-    const needsFinance =
-      target.type === 'credit_approval' ||
-      target.type === 'payment_confirmation' ||
-      target.type === 'final_invoice_request';
-
+  router.post('/api/crm/approvals/:id/decide', requireStaffAuth, asyncRoute(async (req, res) => {
+    const context = req.staffAuth!;
+    const decision = req.body?.decision;
+    if (decision !== 'approved' && decision !== 'rejected') throw new CrmAuthError(400, 'تصمیم باید approved یا rejected باشد.');
+    const target = await database().query('SELECT * FROM crm.approval_requests WHERE id=$1 LIMIT 1', [req.params.id]);
+    if (!target.rowCount) throw new CrmAuthError(404, 'درخواست تأیید یافت نشد.');
+    const row = target.rows[0];
+    const needsFinance = ['credit_approval', 'payment_confirmation', 'final_invoice_request'].includes(String(row.type));
     const allowed = needsFinance
-      ? ctx.isSuperAdmin || ctx.commercialLimits.canApprovePayment || ctx.commercialLimits.canApproveCredit || hasStaffPermission(ctx, 'finance', 'approve')
-      : ctx.isSuperAdmin || hasStaffPermission(ctx, 'proformas', 'approve') || hasStaffPermission(ctx, 'deals', 'approve');
+      ? context.isSuperAdmin || context.commercialLimits.canApprovePayment || context.commercialLimits.canApproveCredit || hasStaffPermission(context, 'finance', 'approve')
+      : context.isSuperAdmin || hasStaffPermission(context, 'proformas', 'approve') || hasStaffPermission(context, 'deals', 'approve');
+    if (!allowed) throw new CrmAuthError(403, 'شما مجوز تأیید یا رد این درخواست را ندارید.');
+    const now = new Date().toISOString();
+    const result = await database().query(
+      "UPDATE crm.approval_requests SET status=$2,decision_by_user_id=$3,decision_by_name=$4,decision_note=$5,decided_at=$6,updated_at=$6 WHERE id=$1 AND status='pending' RETURNING *",
+      [req.params.id, decision, context.user.id, context.user.fullName, String(req.body?.note || '').trim(), now]
+    );
+    if (!result.rowCount) throw new CrmAuthError(409, 'این درخواست قبلاً تعیین تکلیف شده است.');
+    await writeAudit({ userId: context.user.id, userName: context.user.fullName, action: 'approval_' + decision, module: 'approvals', status: 'success', ipAddress: getClientIp(req), entityType: String(row.entity_type), entityId: String(row.entity_id), reason: String(req.body?.note || '') });
+    res.json({ ok: true, data: result.rows[0] });
+  }));
 
-    if (!allowed) {
-      return res.status(403).json({ ok: false, error: 'شما مجوز تایید یا رد این درخواست را ندارید.' });
-    }
-
-    let updated: any;
-    crmRepo.update((d) => {
-      const item = d.approvalRequests.find((a) => a.id === req.params.id)!;
-      item.status = decision;
-      item.decisionByUserId = ctx.user.id;
-      item.decisionByName = ctx.user.fullName;
-      item.decisionNote = note ? String(note).trim() : '';
-      item.decidedAt = new Date().toISOString();
-      item.updatedAt = item.decidedAt;
-      updated = item;
-
-      d.notifications.unshift({
-        id: `ntf-${crypto.randomUUID()}`,
-        userId: item.requestedByUserId,
-        title: `درخواست «${item.entityTitle}» ${decision === 'approved' ? 'تایید شد' : 'رد شد'}`,
-        body: item.decisionNote || undefined,
-        severity: decision === 'approved' ? 'info' : 'warning',
-        targetModule: 'staff',
-        relatedEntityId: item.entityId,
-        isRead: false,
-        createdAt: new Date().toISOString(),
-      });
-
-      appendSecurityAuditLogInDb(d, {
-        userId: ctx.user.id,
-        userName: ctx.user.fullName,
-        action: `approval_${decision}`,
-        module: 'approvals',
-        entityType: item.entityType,
-        entityId: item.entityId,
-        status: 'success',
-        ipAddress: getClientIp(req),
-        reason: item.decisionNote,
-      });
-    });
-
-    res.json({ ok: true, data: updated });
-  });
-
-  // Security Audit Logs
-  router.get('/api/crm/security-audit-logs', requireStaffAuth, requirePermission('staff', 'view'), (_req, res) => {
-    const db = crmRepo.read();
-    res.json({ ok: true, data: db.auditLogs.slice(0, 200) });
-  });
+  router.get('/api/crm/security-audit-logs', requireStaffAuth, requirePermission('staff', 'view'), asyncRoute(async (_req, res) => {
+    const result = await database().query('SELECT * FROM crm.audit_logs ORDER BY created_at DESC LIMIT 200');
+    res.json({ ok: true, data: result.rows.map((row: DbRow) => ({
+      id: row.id, timestamp: row.timestamp, createdAt: row.created_at, userId: row.user_id, userName: row.user_name,
+      action: row.action, module: row.module, entityType: row.entity_type, entityId: row.entity_id, status: row.status,
+      ipAddress: row.ip_address, reason: row.reason, details: row.details,
+    })) });
+  }));
 
   return router;
 }
