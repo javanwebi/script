@@ -9,6 +9,7 @@ import {
   appendCustomerEventInDb,
   computeProformaFinancials,
   crmRepo,
+  installCrmRepositoryAdapter,
   formatJalaliDate,
   formatPersianDateTime,
   generateSupabaseSqlSchema,
@@ -58,6 +59,7 @@ import { createOperationsRouter } from './server/routes/operationsRoutes.ts';
 import { createFinanceSupplyRouter } from './server/routes/financeSupplyRoutes.ts';
 import { createCrmModulesRouter } from './server/routes/crmModulesRoutes.ts';
 import { createDossierRouter } from './server/routes/dossierRoutes.ts';
+import { createPostgresCrmRuntime } from './server/postgresRuntime.ts';
 
 // Load one shared root environment whether the process starts from the repo root or /crm.
 const workingDirectory = path.resolve(process.cwd());
@@ -74,6 +76,7 @@ if (!process.env.DATABASE_CA_CERT) {
 const app = express();
 const PORT = Number(process.env.PORT || 3000);
 const CRM_PREVIEW_MODE = process.env.CRM_PREVIEW_MODE === '1';
+const CRM_POSTGRES_RUNTIME = process.env.CRM_RUNTIME_BACKEND === 'postgres';
 
 app.use(express.json({ limit: '15mb' }));
 
@@ -102,6 +105,15 @@ if (CRM_PREVIEW_MODE) {
 app.use('/data', (_req, res) => {
   res.status(403).json({ ok: false, error: 'دسترسی مستقیم به فایل‌های دیتابیس مجاز نیست.' });
 });
+
+// Production CRM routes use a request-scoped PostgreSQL snapshot adapter.
+// The legacy JSON repository remains available only to local development and
+// the explicitly isolated read-only preview.
+const postgresCrmRuntime = CRM_POSTGRES_RUNTIME ? createPostgresCrmRuntime() : null;
+if (postgresCrmRuntime) {
+  installCrmRepositoryAdapter(postgresCrmRuntime.adapter);
+  app.use(postgresCrmRuntime.middleware);
+}
 
 // Mount Auth & Modular CRM Routers
 app.use(createAuthRouter());
@@ -3659,10 +3671,23 @@ app.post('/api/didar/sms/send', (req, res) => {
 
 // Start Vite or Static Server
 async function startServer() {
-  // Do not start legacy mutable routes against a PostgreSQL-enabled deployment.
-  // Read-only previews remain available while routes are migrated and tested.
-  if (!CRM_PREVIEW_MODE && (process.env.DATA_BACKEND === 'postgres' || process.env.NODE_ENV === 'production')) {
-    throw new Error('CRM_RUNTIME_CUTOVER_NOT_READY: legacy mutable routes are disabled until PostgreSQL migration is complete.');
+  if (CRM_PREVIEW_MODE && CRM_POSTGRES_RUNTIME) {
+    throw new Error('CRM_PREVIEW_AND_POSTGRES_RUNTIME_CANNOT_BE_ENABLED_TOGETHER.');
+  }
+  if (!CRM_PREVIEW_MODE && (process.env.DATA_BACKEND === 'postgres' || process.env.NODE_ENV === 'production') && !CRM_POSTGRES_RUNTIME) {
+    throw new Error('CRM_RUNTIME_BACKEND_REQUIRED: production CRM must use the PostgreSQL repository; JSON fallback is disabled.');
+  }
+  if (CRM_POSTGRES_RUNTIME && (
+    process.env.DATA_BACKEND !== 'postgres' ||
+    process.env.DATABASE_SCHEMA !== 'adopted' ||
+    !process.env.DATABASE_ENV
+  )) {
+    throw new Error('CRM_POSTGRES_RUNTIME_CONFIGURATION_INVALID: use the existing website PostgreSQL database with an explicit environment.');
+  }
+  if (postgresCrmRuntime) {
+    // Refuse to serve traffic until the relational schema and imported data can
+    // be reconstructed successfully from PostgreSQL.
+    await postgresCrmRuntime.warm();
   }
   if (process.env.NODE_ENV !== 'production') {
     const vite = await createViteServer({
