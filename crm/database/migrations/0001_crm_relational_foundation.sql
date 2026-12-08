@@ -2816,6 +2816,8 @@ CREATE INDEX "integration_outbox_status_idx" ON crm."integration_outbox" ("statu
 CREATE OR REPLACE FUNCTION crm.touch_schema_revision()
 RETURNS trigger
 LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, crm
 AS $crm_revision$
 BEGIN
   UPDATE crm.schema_metadata
@@ -2841,6 +2843,8 @@ BEGIN
   END LOOP;
 END;
 $crm_revision_triggers$;
+
+REVOKE ALL ON FUNCTION crm.touch_schema_revision() FROM PUBLIC;
 
 REVOKE ALL ON ALL TABLES IN SCHEMA crm FROM PUBLIC;
 
