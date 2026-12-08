@@ -1,0 +1,60 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { parseMappingDocument, REQUIRED_ARRAYS, validateCrmSnapshot } from '../database/preflight-json-migration.ts';
+
+function validSnapshot() {
+  const snapshot: Record<string, any> = {};
+  for (const key of REQUIRED_ARRAYS) snapshot[key] = [];
+  for (const key of ['sellerProfile', 'sanatpishConfig', 'syncState', 'settingsLists', 'smsGatewayConfig', 'systemSettings', 'accountingConfig', 'websiteIntegration']) snapshot[key] = {};
+  snapshot.meta = { schemaVersion: '3.0.0' };
+  return snapshot;
+}
+
+test('CRM mapping parser reads table/column mappings and excludes Supabase-owned credentials', () => {
+  const rules = parseMappingDocument([
+    '- contacts[].name -> contacts.name',
+    '- contacts[].categories -> contacts_categories',
+    '- users[].passwordHash -> NOT MIGRATED; Supabase Auth owns credentials',
+    '- proformas[].shareToken -> proformas.share_token_hash (hash, never raw token)',
+  ].join('\n'));
+  assert.equal(rules.length, 3);
+  assert.deepEqual(rules[0], { source: 'contacts[].name', table: 'contacts', column: 'name', annotation: undefined });
+  assert.deepEqual(rules[1], { source: 'contacts[].categories', table: 'contacts_categories', column: undefined, annotation: undefined });
+  assert.equal(rules[2].annotation, 'hash, never raw token');
+});
+
+test('CRM snapshot preflight accepts complete empty collections and counts them', () => {
+  const snapshot = validSnapshot();
+  snapshot.contacts = [{ id: 'c1', name: 'Customer One', priceListId: 'pl1' }];
+  snapshot.priceLists = [{ id: 'pl1', code: 'A' }];
+  snapshot.pipelines = [{ id: 'pipe1' }];
+  snapshot.deals = [{ id: 'd1', contactId: 'c1', pipelineId: 'pipe1' }];
+  const rules = parseMappingDocument('- contacts[].name -> contacts.name\n- priceLists[].code -> price_lists.code');
+  const result = validateCrmSnapshot(snapshot, rules);
+  assert.deepEqual(result.errors, []);
+  assert.equal(result.counts.contacts, 1);
+  assert.equal(result.counts.priceLists, 1);
+});
+
+test('CRM snapshot preflight blocks duplicate IDs and broken customer references', () => {
+  const snapshot = validSnapshot();
+  snapshot.contacts = [{ id: 'c1', name: 'One' }];
+  snapshot.deals = [
+    { id: 'd1', contactId: 'missing', pipelineId: 'pipe1' },
+    { id: 'd1', contactId: 'c1', pipelineId: 'pipe1' },
+  ];
+  snapshot.pipelines = [{ id: 'pipe1' }];
+  const rules = parseMappingDocument('- contacts[].name -> contacts.name');
+  const result = validateCrmSnapshot(snapshot, rules);
+  assert.ok(result.errors.some((error) => error.includes('شناسه تکراری')));
+  assert.ok(result.errors.some((error) => error.includes('ارجاع به پرونده مشتری ناموجود')));
+});
+
+test('CRM snapshot preflight warns about secrets without exposing their values', () => {
+  const snapshot = validSnapshot();
+  snapshot.sanatpishConfig.clientSecret = 'never-print-this-secret';
+  const rules = parseMappingDocument('- sanatpishConfig.clientSecret -> sanatpish_config.client_secret_ref (external secret reference; no plaintext)');
+  const result = validateCrmSnapshot(snapshot, rules);
+  assert.ok(result.warnings.some((warning) => warning.includes('secret manager')));
+  assert.equal(JSON.stringify(result).includes('never-print-this-secret'), false);
+});
