@@ -206,6 +206,7 @@ export const AdminLayout: React.FC = () => {
   }
 
   const canView=(section:string)=>currentUser.role==='super_admin'
+    || (section==='crm_workspace' && (currentUser.permissions?.crm||[]).includes('view'))
     || (currentUser.permissions?.[section]||[]).includes('view')
     || (section==='guest_quotes' && (currentUser.permissions?.inquiries||[]).includes('view'));
 
@@ -249,10 +250,16 @@ export const AdminLayout: React.FC = () => {
     },
     {
       id: 'crm',
-      label: 'CRM صنعت پیش',
+      label: 'مشتریان و CRM',
       icon: Users,
       badge: openTickets.length > 0 ? toPersianDigits(openTickets.length) : null,
       badgeColor: 'bg-purple-500 text-white',
+    },
+    {
+      id: 'crm_workspace',
+      label: 'CRM صنعت پیش',
+      icon: Users,
+      badge: null,
     },
     {
       id: 'customer_grading',
@@ -330,7 +337,7 @@ export const AdminLayout: React.FC = () => {
   // Grouping and navigation are UI only. Never substitute menu visibility for server-side permissions.
   const groups=[
     {title:'نمای کلی',ids:['dashboard']},
-    {title:'فروش و مشتریان',ids:['orders','inquiries','guest_quotes','crm','customer_grading','agencies']},
+    {title:'فروش و مشتریان',ids:['orders','inquiries','guest_quotes','crm','crm_workspace','customer_grading','agencies']},
     {title:'کالا و محتوا',ids:['products','bulk_import','content_studio','announcements','clients']},
     {title:'سامانه',ids:['settings','staff_users','warehouse_accounts']},
   ];
@@ -345,7 +352,7 @@ export const AdminLayout: React.FC = () => {
     .filter(item=>item && canView(item.id) && (item.label+' '+descriptions[item.id]).includes(globalSearchQuery.trim()))})).filter(g=>g.items.length);
   const selectModule=(id:string)=>{
     if(!canView(id))return;
-    if(id==='crm'){
+    if(id==='crm_workspace'){
       window.location.assign('/crm/');
       return;
     }
@@ -415,10 +422,12 @@ export const AdminLayout: React.FC = () => {
       case 'orders':
         return <OrdersModule />;
       case 'crm':
+        return <RealCustomersCrmModule />;
+      case 'crm_workspace':
         return (
           <section className="rounded-2xl border border-[#E9EAEC] bg-white p-6 text-right" dir="rtl">
-            <h2 className="text-lg font-extrabold text-[#333438]">CRM یکپارچه صنعت پیش</h2>
-            <p className="mt-2 text-sm leading-7 text-[#77797E]">مرکز مدیریت مشتریان، پرونده ۳۶۰ درجه، فروش، استعلام، پیش‌فاکتور، سفارش‌ها، اعتبار، قیمت‌گذاری و نمایندگی‌ها.</p>
+            <h2 className="text-lg font-extrabold text-[#333438]">CRM صنعت پیش</h2>
+            <p className="mt-2 text-sm leading-7 text-[#77797E]">مرکز یکپارچه مدیریت مشتریان، پرونده ۳۶۰ درجه، فروش، استعلام، پیش‌فاکتور، سفارش‌ها، اعتبار، قیمت‌گذاری و نمایندگی‌ها.</p>
             <a href="/crm/" className="mt-5 inline-flex items-center justify-center rounded-xl bg-[#E56B1E] px-5 py-3 text-sm font-bold text-white hover:bg-[#cc5b15]">ورود به CRM</a>
           </section>
         );
