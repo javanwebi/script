@@ -1,11 +1,8 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { isDeepStrictEqual } from 'node:util';
 import type { RequestHandler } from 'express';
-import {
-  CrmDatabase,
-  CrmRepositoryAdapter,
-  redactSensitiveText,
-} from './db.ts';
+import { redactSensitiveText } from './db.ts';
+import type { CrmDatabase, CrmRepositoryAdapter } from './db.ts';
 import { PostgresCrmRepository } from './postgresRepository.ts';
 
 type SnapshotStore = {
@@ -105,7 +102,7 @@ export function createPostgresCrmRuntime(repository: RuntimeRepository = new Pos
 
   async function flush(store: SnapshotStore): Promise<void> {
     if (store.flushPromise) return store.flushPromise;
-    store.flushPromise = (async () => {
+    const pending = (async () => {
       const roots = (Object.keys(store.snapshot) as (keyof CrmDatabase)[])
         .filter((root) => root !== 'meta' && !isDeepStrictEqual(store.original[root], store.snapshot[root]));
 
@@ -129,7 +126,8 @@ export function createPostgresCrmRuntime(repository: RuntimeRepository = new Pos
       invalidate();
       throw error;
     });
-    return store.flushPromise;
+    store.flushPromise = pending;
+    return pending;
   }
 
   const adapter: CrmRepositoryAdapter = {
@@ -138,7 +136,10 @@ export function createPostgresCrmRuntime(repository: RuntimeRepository = new Pos
       const store = currentStore();
       const before = clone(store.snapshot);
       try {
-        mutator(store.snapshot);
+        const result = mutator(store.snapshot) as unknown;
+        if (result && typeof (result as any).then === 'function') {
+          throw new Error('CRM mutation callbacks must be synchronous; await external work before calling crmRepo.update().');
+        }
       } catch (error) {
         store.snapshot = before;
         throw error;
