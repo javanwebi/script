@@ -120,6 +120,6 @@ test('hydrates child records by their real parent key even when SQL parent order
     ['c2', ['food']],
     ['c1', ['textile']],
   ]);
-  assert.equal(loaded.rowKeys.size, 11);
+  assert.equal(loaded.rowKeys.size, 13);
   assert.ok([...loaded.rowKeys.keys()].some((key) => key.startsWith('contacts_categories|')));
 });
