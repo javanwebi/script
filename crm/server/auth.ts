@@ -45,7 +45,7 @@ class CrmAuthError extends Error {
   }
 }
 
-type Session = { access_token: string; refresh_token: string; expires_in: number; expires_at?: number };
+type Session = any;
 type User = { id: string };
 
 function cookieValue(req: Request, name: string): string {
