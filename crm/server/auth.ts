@@ -97,6 +97,29 @@ function getClientIp(req: Request): string {
   return req.socket?.remoteAddress || 'unknown';
 }
 
+function isAllowedBrowserOrigin(req: Request): boolean {
+  const origin = String(req.headers.origin || '').trim();
+  if (!origin) return false;
+  try {
+    const actual = new URL(origin).origin;
+    const configured = new URL(process.env.APP_URL || 'https://sanatpish.com').origin;
+    if (actual === configured) return true;
+    if (process.env.NODE_ENV !== 'production') {
+      return /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(actual);
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+function requireSameOriginMutation(req: Request, res: Response, next: NextFunction) {
+  if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method) && !isAllowedBrowserOrigin(req)) {
+    return res.status(403).json({ ok: false, code: 'CSRF_ORIGIN_REJECTED', error: 'مبدأ درخواست معتبر نیست؛ صفحه را تازه‌سازی کنید.' });
+  }
+  return next();
+}
+
 function mapCommercialLimits(row: DbRow, prefix = 'commercial_limits_'): CommercialLimits {
   return {
     maxDiscountPercent: Number(row[prefix + 'max_discount_percent'] ?? 0),
@@ -479,6 +502,9 @@ async function saveSessionForExistingStaff(authUser: User, session: Session, req
 
 export async function requireStaffAuth(req: Request, res: Response, next: NextFunction) {
   try {
+    if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method) && !isAllowedBrowserOrigin(req)) {
+      return res.status(403).json({ ok: false, code: 'CSRF_ORIGIN_REJECTED', error: 'مبدأ درخواست معتبر نیست؛ صفحه را تازه‌سازی کنید.' });
+    }
     const rate = checkApiRateLimit('crm-api:' + getClientIp(req), 600, 60_000);
     if (!rate.allowed) return res.status(429).json({ ok: false, error: 'تعداد درخواست‌ها بیش از حد مجاز است.' });
     await ensureCrmSchemaReady();
@@ -547,7 +573,7 @@ function effectivePayload(context: EffectiveStaffContext) {
   };
 }
 
-async function insertRolePermissions(client: { query: (sql: string, values?: unknown[]) => Promise<any> }, roleId: string, permissions: ModulePermissionMap) {
+async function insertRolePermissions(client: any, roleId: string, permissions: ModulePermissionMap) {
   let position = 0;
   for (const [moduleKey, actions] of Object.entries(permissions) as [CrmModuleKey, CrmActionKey[]][]) {
     for (const action of Array.from(new Set(actions || []))) {
@@ -559,7 +585,7 @@ async function insertRolePermissions(client: { query: (sql: string, values?: unk
   }
 }
 
-async function insertStaffOverrides(client: { query: (sql: string, values?: unknown[]) => Promise<any> }, staffId: string, permissions: ModulePermissionMap) {
+async function insertStaffOverrides(client: any, staffId: string, permissions: ModulePermissionMap) {
   let position = 0;
   for (const [moduleKey, actions] of Object.entries(permissions) as [CrmModuleKey, CrmActionKey[]][]) {
     for (const action of Array.from(new Set(actions || []))) {
@@ -571,19 +597,20 @@ async function insertStaffOverrides(client: { query: (sql: string, values?: unkn
   }
 }
 
-async function replaceStaffRoles(client: { query: (sql: string, values?: unknown[]) => Promise<any> }, staffId: string, roleIds: string[]) {
-  const valid = await client.query('SELECT id FROM crm.roles WHERE id = ANY($1::text[])', [roleIds]);
-  if (valid.rowCount !== roleIds.length) throw new CrmAuthError(400, 'یکی از نقش‌های انتخاب‌شده وجود ندارد.');
+async function replaceStaffRoles(client: any, staffId: string, roleIds: string[]) {
+  const uniqueRoleIds = Array.from(new Set(roleIds));
+  const valid = await client.query('SELECT id FROM crm.roles WHERE id = ANY($1::text[])', [uniqueRoleIds]);
+  if (valid.rowCount !== uniqueRoleIds.length) throw new CrmAuthError(400, 'یکی از نقش‌های انتخاب‌شده وجود ندارد.');
   await client.query('DELETE FROM crm.staff_users_role_ids WHERE parent_id=$1', [staffId]);
-  for (let index = 0; index < roleIds.length; index++) {
+  for (let index = 0; index < uniqueRoleIds.length; index++) {
     await client.query(
       'INSERT INTO crm.staff_users_role_ids (parent_id,position,value) VALUES ($1,$2,$3)',
-      [staffId, index, roleIds[index]]
+      [staffId, index, uniqueRoleIds[index]]
     );
   }
 }
 
-async function replaceStaffOverrides(client: { query: (sql: string, values?: unknown[]) => Promise<any> }, staffId: string, permissions: ModulePermissionMap) {
+async function replaceStaffOverrides(client: any, staffId: string, permissions: ModulePermissionMap) {
   await client.query('DELETE FROM crm.staff_users_permission_overrides WHERE parent_id=$1', [staffId]);
   await insertStaffOverrides(client, staffId, permissions);
 }
@@ -596,6 +623,7 @@ function cleanDataScope(value: unknown): DataScopeType {
 
 export function createAuthRouter(): Router {
   const router = Router();
+  router.use(requireSameOriginMutation);
 
   router.get('/api/auth/status', asyncRoute(async (_req, res) => {
     await ensureCrmSchemaReady();
