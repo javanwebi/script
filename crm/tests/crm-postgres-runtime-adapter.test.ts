@@ -1,0 +1,133 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import express from 'express';
+import { once } from 'node:events';
+import type { AddressInfo } from 'node:net';
+import type { CrmDatabase } from '../server/db.ts';
+import { crmRepo, installCrmRepositoryAdapter } from '../server/db.ts';
+import { createPostgresCrmRuntime, CrmPostgresWriteConflict } from '../server/postgresRuntime.ts';
+
+function makeRepository() {
+  let state = {
+    meta: { schemaVersion: '3.0.0', storageEngine: 'postgresql', supabaseCompatible: true, updatedAt: 'initial' },
+    contacts: [{ id: 'contact-1', name: 'Original' }],
+  } as unknown as CrmDatabase;
+  let revision = 1;
+
+  const repository = {
+    async readVersioned() {
+      return { snapshot: structuredClone(state), revision: String(revision) };
+    },
+    async update<T>(_roots: readonly (keyof CrmDatabase)[], mutator: (db: CrmDatabase) => T): Promise<T> {
+      const next = structuredClone(state);
+      const result = mutator(next);
+      state = next;
+      revision += 1;
+      return result;
+    },
+    async createBackup() {
+      return { fileName: 'crm-test.dump', sizeBytes: 10, createdAt: new Date().toISOString() };
+    },
+    async listBackups() {
+      return [];
+    },
+    async restoreBackup() {
+      throw new Error('restore disabled in test');
+    },
+    getState() {
+      return state;
+    },
+    replaceState(next: CrmDatabase) {
+      state = structuredClone(next);
+      revision += 1;
+    },
+  };
+  return repository;
+}
+
+test('PostgreSQL runtime commits legacy synchronous CRM mutations and forbids access outside a transaction', async () => {
+  const repository = makeRepository();
+  const runtime = createPostgresCrmRuntime(repository);
+  const restore = installCrmRepositoryAdapter(runtime.adapter);
+  try {
+    assert.throws(() => crmRepo.read(), /CRM_POSTGRES_REQUEST_CONTEXT_REQUIRED/);
+    await runtime.runWithSnapshot(() => {
+      assert.equal(crmRepo.read().contacts[0].name, 'Original');
+      crmRepo.update((db) => {
+        db.contacts[0].name = 'Persisted';
+      });
+    });
+    assert.equal(repository.getState().contacts[0].name, 'Persisted');
+
+    await runtime.runWithSnapshot(() => {
+      assert.equal(crmRepo.read().contacts[0].name, 'Persisted');
+    });
+  } finally {
+    restore();
+  }
+});
+
+test('PostgreSQL runtime rolls back a failed mutator and rejects stale writes instead of overwriting newer data', async () => {
+  const repository = makeRepository();
+  const runtime = createPostgresCrmRuntime(repository);
+  const restore = installCrmRepositoryAdapter(runtime.adapter);
+  try {
+    await assert.rejects(
+      runtime.runWithSnapshot(() => {
+        crmRepo.update((db) => {
+          db.contacts[0].name = 'Must roll back';
+          throw new Error('mutator failed');
+        });
+      }),
+      /mutator failed/,
+    );
+    assert.equal(repository.getState().contacts[0].name, 'Original');
+
+    await assert.rejects(
+      runtime.runWithSnapshot(() => {
+        crmRepo.update((db) => {
+          db.contacts[0].name = 'Local stale edit';
+        });
+        const newer = structuredClone(repository.getState());
+        newer.contacts[0].name = 'Newer database value';
+        repository.replaceState(newer);
+      }),
+      CrmPostgresWriteConflict,
+    );
+    assert.equal(repository.getState().contacts[0].name, 'Newer database value');
+  } finally {
+    restore();
+  }
+});
+
+test('PostgreSQL HTTP middleware waits for the database commit before returning success', async () => {
+  const repository = makeRepository();
+  const runtime = createPostgresCrmRuntime(repository);
+  const restore = installCrmRepositoryAdapter(runtime.adapter);
+  const app = express();
+  app.use(express.json());
+  app.use(runtime.middleware);
+  app.post('/api/crm/test-write', (req, res) => {
+    crmRepo.update((db) => {
+      db.contacts[0].name = String(req.body?.name || 'Updated');
+    });
+    res.json({ ok: true });
+  });
+
+  const server = app.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const address = server.address() as AddressInfo;
+  try {
+    const response = await fetch('http://127.0.0.1:' + address.port + '/api/crm/test-write', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Committed before response' }),
+    });
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { ok: true });
+    assert.equal(repository.getState().contacts[0].name, 'Committed before response');
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    restore();
+  }
+});
