@@ -131,6 +131,66 @@ app.use(createFinanceSupplyRouter());
 app.use(createCrmModulesRouter());
 app.use(createDossierRouter());
 
+const requireSepidarReadAccess = (req: Request, res: Response, next: NextFunction) => {
+  const ctx = req.staffAuth;
+  if (!ctx || (!ctx.isSuperAdmin && !hasStaffPermission(ctx, 'integrations', 'view'))) {
+    return res.status(403).json({ ok: false, code: 'SEPIDAR_READ_FORBIDDEN', error: 'دسترسی مشاهده اطلاعات سپیدار مجاز نیست.' });
+  }
+  next();
+};
+
+async function sendSepidarRead(res: Response, read: () => Promise<unknown>) {
+  try {
+    const data = await read();
+    res.setHeader('Cache-Control', 'private, no-store');
+    return res.json({ ok: true, source: 'sepidar', readOnly: true, data });
+  } catch (error) {
+    if (error instanceof SepidarReadOnlyUnavailableError) {
+      return res.status(503).json({ ok: false, code: error.code, error: error.message, data: null });
+    }
+    return res.status(502).json({ ok: false, code: 'SEPIDAR_READ_FAILED', error: 'دریافت اطلاعات از سپیدار ناموفق بود.' });
+  }
+}
+
+app.get('/api/crm/sepidar/status', requireStaffAuth, requireSepidarReadAccess, async (_req, res) => {
+  try {
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.json({ ok: true, data: await sepidarReadOnly.status() });
+  } catch {
+    res.status(502).json({ ok: false, code: 'SEPIDAR_STATUS_FAILED' });
+  }
+});
+app.get('/api/crm/sepidar/products', requireStaffAuth, requireSepidarReadAccess, (req, res) =>
+  sendSepidarRead(res, () => sepidarReadOnly.listProducts({
+    query: String(req.query.q || ''),
+    limit: Math.min(100, Math.max(1, Number(req.query.limit) || 50)),
+    offset: Math.max(0, Number(req.query.offset) || 0),
+  }))
+);
+app.get('/api/crm/sepidar/prices', requireStaffAuth, requireSepidarReadAccess, (req, res) => {
+  const customerCode = String(req.query.customerCode || '').trim();
+  if (!customerCode) return res.status(400).json({ ok: false, code: 'SEPIDAR_CUSTOMER_CODE_REQUIRED' });
+  return sendSepidarRead(res, () => sepidarReadOnly.listCustomerPrices({ customerCode }));
+});
+app.get('/api/crm/sepidar/stock/:sku', requireStaffAuth, requireSepidarReadAccess, (req, res) =>
+  sendSepidarRead(res, () => sepidarReadOnly.getStock({ sku: String(req.params.sku), warehouseCode: req.query.warehouse ? String(req.query.warehouse) : undefined }))
+);
+app.get('/api/crm/sepidar/proformas', requireStaffAuth, requireSepidarReadAccess, (req, res) =>
+  sendSepidarRead(res, () => sepidarReadOnly.listProformas({
+    customerCode: req.query.customerCode ? String(req.query.customerCode) : undefined,
+    limit: Math.min(100, Math.max(1, Number(req.query.limit) || 50)),
+    offset: Math.max(0, Number(req.query.offset) || 0),
+  }))
+);
+app.get('/api/crm/sepidar/invoices', requireStaffAuth, requireSepidarReadAccess, (req, res) =>
+  sendSepidarRead(res, () => sepidarReadOnly.listInvoices({
+    customerCode: req.query.customerCode ? String(req.query.customerCode) : undefined,
+    limit: Math.min(100, Math.max(1, Number(req.query.limit) || 50)),
+    offset: Math.max(0, Number(req.query.offset) || 0),
+  }))
+);
+
+
 // Enforce staff authentication globally on internal CRM, integrations (non-webhook), and legacy SMS routes
 app.use((req, res, next) => {
   const p = req.path;
