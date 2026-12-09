@@ -13,17 +13,38 @@ function makeRepository() {
     contacts: [{ id: 'contact-1', name: 'Original' }],
   } as unknown as CrmDatabase;
   let revision = 1;
+  const webhookStatuses = new Map<string, 'processing' | 'processed' | 'failed'>();
 
   const repository = {
     async readVersioned() {
       return { snapshot: structuredClone(state), revision: String(revision) };
     },
-    async update<T>(_roots: readonly (keyof CrmDatabase)[], mutator: (db: CrmDatabase) => T): Promise<T> {
+    async update<T>(
+      _roots: readonly (keyof CrmDatabase)[],
+      mutator: (db: CrmDatabase) => T,
+      options: { completeWebhookEventIds?: readonly string[] } = {},
+    ): Promise<T> {
       const next = structuredClone(state);
       const result = mutator(next);
+      for (const eventId of options.completeWebhookEventIds || []) {
+        if (webhookStatuses.get(eventId) !== 'processing') throw new Error('claim lost');
+      }
       state = next;
-      revision += 1;
+      for (const eventId of options.completeWebhookEventIds || []) webhookStatuses.set(eventId, 'processed');
+      if (_roots.length || options.completeWebhookEventIds?.length) revision += 1;
       return result;
+    },
+    async claimWebhookEventId(eventId: string) {
+      if (webhookStatuses.has(eventId) && webhookStatuses.get(eventId) !== 'failed') return false;
+      webhookStatuses.set(eventId, 'processing');
+      revision += 1;
+      return true;
+    },
+    async failWebhookEventIds(eventIds: readonly string[]) {
+      for (const eventId of eventIds) {
+        if (webhookStatuses.get(eventId) === 'processing') webhookStatuses.set(eventId, 'failed');
+      }
+      revision += 1;
     },
     async createBackup() {
       return { fileName: 'crm-test.dump', sizeBytes: 10, createdAt: new Date().toISOString() };
@@ -165,6 +186,37 @@ test('PostgreSQL HTTP middleware discards mutations for 400 and 500 responses', 
       assert.deepEqual(await response.json(), { ok: false });
       assert.equal(repository.getState().contacts[0].name, 'Original');
     }
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+  }
+});
+
+test('PostgreSQL webhook claims complete only with successful writes and are released after failed responses', async () => {
+  const repository = makeRepository();
+  const runtime = createPostgresCrmRuntime(repository);
+  const app = express();
+  app.use(runtime.middleware);
+  app.post('/api/webhook/success', async (_req, res) => {
+    assert.equal(await runtime.claimWebhookEventId('event-success'), true);
+    res.json({ ok: true });
+  });
+  app.post('/api/webhook/failure', async (_req, res) => {
+    assert.equal(await runtime.claimWebhookEventId('event-failure'), true);
+    res.status(500).json({ ok: false });
+  });
+  const server = app.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  try {
+    const address = server.address() as AddressInfo;
+    const success = await fetch('http://127.0.0.1:' + address.port + '/api/webhook/success', { method: 'POST' });
+    assert.equal(success.status, 200);
+    assert.deepEqual(await success.json(), { ok: true });
+    assert.equal(await runtime.claimWebhookEventId('event-success'), false);
+
+    const failure = await fetch('http://127.0.0.1:' + address.port + '/api/webhook/failure', { method: 'POST' });
+    assert.equal(failure.status, 500);
+    assert.deepEqual(await failure.json(), { ok: false });
+    assert.equal(await runtime.claimWebhookEventId('event-failure'), true);
   } finally {
     await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
   }
