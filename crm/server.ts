@@ -204,6 +204,23 @@ app.get('/api/v1/site/customers/:customerKey/catalog/products/:sku/price', requi
   }
 });
 
+app.get('/api/v1/site/customers/:customerKey/catalog/prices', requireSiteIntegrationScope('prices:read'), async (req, res) => {
+  try {
+    const customer = await resolveSiteCustomerAccountingCode(String(req.params.customerKey));
+    const data = await sepidarReadOnly.listCustomerPrices({
+      customerCode: customer.accountingCode,
+      query: String(req.query.q || ''),
+      limit: Math.min(100, Math.max(1, Number(req.query.limit) || 50)),
+      offset: Math.max(0, Number(req.query.offset) || 0),
+    });
+    const items = data.items.filter((item) => item.customerCode === customer.accountingCode);
+    res.json({ ok: true, source: 'sepidar', readOnly: true, data: { ...data, items } });
+  } catch (error: any) {
+    if (error instanceof SepidarReadOnlyUnavailableError) return res.status(503).json({ ok: false, code: error.code });
+    res.status(error?.status || 502).json({ ok: false, code: error?.code || 'SEPIDAR_CUSTOMER_PRICES_READ_FAILED' });
+  }
+});
+
 app.get('/api/v1/site/catalog/products/:sku/stock', requireSiteIntegrationScope('stock:read'), async (req, res) => {
   try {
     const data = await sepidarReadOnly.getStock(String(req.params.sku),req.query.warehouseCode ? String(req.query.warehouseCode) : undefined);
