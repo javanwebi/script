@@ -294,7 +294,7 @@ export const ProductsPage: React.FC = () => {
     setSelectedSubcategory(subParam);
     setSearchQuery(queryParam);
     setSelectedBrand(brandParam);
-    setInStockOnly(stockParam);
+    setInStockOnly(false);
     setHasCatalogueImageFilter(imageParam);
     setCurrentPage(1);
   }, [categoryParam, subParam, queryParam, brandParam, stockParam, imageParam]);
@@ -339,11 +339,6 @@ export const ProductsPage: React.FC = () => {
       result = result.filter((product) => productHasDisplayBrand(product, selectedBrand));
     }
 
-    // 4. In-Stock Filter
-    if (inStockOnly) {
-      result = result.filter((p) => p.stockKnown === true && p.stock > 0 && !p.inquiryOnly);
-    }
-
     // 5. Official Catalogue Image Filter
     if (hasCatalogueImageFilter) {
       result = result.filter((p) => p.hasCatalogueImage);
@@ -381,11 +376,6 @@ export const ProductsPage: React.FC = () => {
       }
       if (sortBy === "rating_desc") {
         return (b.rating || 0) - (a.rating || 0);
-      }
-      if (sortBy === "stock_desc") {
-        const aStock = a.stockKnown === true && !a.inquiryOnly ? a.stock : -1;
-        const bStock = b.stockKnown === true && !b.inquiryOnly ? b.stock : -1;
-        return bStock - aStock;
       }
       return 0;
     });
@@ -657,7 +647,6 @@ export const ProductsPage: React.FC = () => {
                   <option value="code_asc">⇅ مرتب‌سازی: کد فنی</option>
                   <option value="name_asc">⇅ نام قطعه (الفبا)</option>
                   <option value="rating_desc">⇅ بیشترین امتیاز</option>
-                  <option value="stock_desc">⇅ بیشترین موجودی</option>
                 </select>
               </div>
 
@@ -767,7 +756,7 @@ export const ProductsPage: React.FC = () => {
                     {allBrands.map((brand) => <option key={brand} value={brand}>{brand}</option>)}
                   </select>
                 </label>
-                <label className="catalogue-sheet-check"><span><strong>موجودی تأییدشده</strong><small>فقط کالاهایی که موجودی آن‌ها ثبت شده است</small></span><input type="checkbox" checked={inStockOnly} onChange={(event) => { setInStockOnly(event.target.checked); setCurrentPage(1); updateSearchParam("stock", event.target.checked ? "1" : null); }}/></label>
+                <div className="catalogue-sheet-check opacity-70"><span><strong>موجودی انبار</strong><small>وضعیت موجودی فقط از سپیدار دریافت می‌شود.</small></span><span className="text-[10px] font-bold text-slate-500">سپیدار</span></div>
                 <label className="catalogue-sheet-check"><span><strong>دارای تصویر کاتالوگ</strong><small>{toPersianDigits(countWithImages)} خانواده دارای تصویر ثبت‌شده</small></span><input type="checkbox" checked={hasCatalogueImageFilter} onChange={(event) => { setHasCatalogueImageFilter(event.target.checked); setCurrentPage(1); updateSearchParam("image", event.target.checked ? "1" : null); }}/></label>
               </div>
               <footer>
@@ -825,10 +814,9 @@ export const ProductsPage: React.FC = () => {
                 </select>
               </label>
 
-              <label className={`catalogue-desktop-stock-filter catalogue-filter-panel-check ${inStockOnly ? "is-active" : ""}`}>
-                <input type="checkbox" checked={inStockOnly} onChange={(e) => { setInStockOnly(e.target.checked); setCurrentPage(1); updateSearchParam("stock", e.target.checked ? "1" : null); }} />
-                <span>فقط موجود در انبار</span>
-              </label>
+              <div className="catalogue-desktop-stock-filter catalogue-filter-panel-check opacity-70" aria-label="موجودی از سپیدار دریافت می‌شود">
+                <span>موجودی فقط از سپیدار</span>
+              </div>
 
               <label className={`catalogue-desktop-image-filter catalogue-filter-panel-check ${hasCatalogueImageFilter ? "is-active" : ""}`}>
                 <input type="checkbox" checked={hasCatalogueImageFilter} onChange={(e) => { setHasCatalogueImageFilter(e.target.checked); setCurrentPage(1); updateSearchParam("image", e.target.checked ? "1" : null); }} />
@@ -1245,9 +1233,7 @@ export const ProductsPage: React.FC = () => {
                           <th>وضعیت موجودی</th>
                           {comparedItems.map((item) => (
                             <td key={item.code}>
-                              {item.stockKnown && item.stock > 0 && !item.inquiryOnly
-                                ? `موجودی تأییدشده (${toPersianDigits(item.stock)})`
-                                : "استعلام موجودی و قیمت"}
+                              موجودی از سپیدار استعلام می‌شود
                             </td>
                           ))}
                         </tr>
