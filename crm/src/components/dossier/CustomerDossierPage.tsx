@@ -1488,7 +1488,7 @@ export default function CustomerDossierPage({
                                     return {
                                       ...prev,
                                       allowedMethods: safe,
-                                      defaultMethod: safe.includes(prev.defaultMethod) ? prev.defaultMethod : safe[0],
+                                      defaultMethod: prev.defaultMethod !== null && safe.includes(prev.defaultMethod) ? prev.defaultMethod : safe[0],
                                     };
                                   });
                                 }}
