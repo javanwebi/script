@@ -3452,9 +3452,19 @@ function verifyIncomingWebsiteWebhook(req: Request, res: Response, next: NextFun
     void (async () => {
       if (eventId) {
         if (CRM_POSTGRES_RUNTIME) {
-          const claimed = await claimPostgresCrmWebhookEvent(eventId);
-          if (!claimed) {
-            return res.status(200).json({ ok: true, deduplicated: true, eventId, message: 'رویداد قبلاً دریافت یا پردازش شده است.' });
+          const claim = await claimPostgresCrmWebhookEvent(eventId);
+          if (claim === 'processed') {
+            return res.status(200).json({ ok: true, deduplicated: true, eventId, message: 'رویداد قبلاً پردازش شده است.' });
+          }
+          if (claim === 'processing') {
+            res.setHeader('Retry-After', '5');
+            return res.status(409).json({
+              ok: false,
+              code: 'WEBHOOK_ALREADY_PROCESSING',
+              retryable: true,
+              eventId,
+              message: 'این رویداد هم‌اکنون در حال پردازش است؛ چند لحظه بعد دوباره ارسال کنید.',
+            });
           }
         } else {
           if (crmRepo.read().processedWebhookEventIds.includes(eventId)) {
