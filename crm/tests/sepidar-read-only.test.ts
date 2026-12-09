@@ -14,6 +14,7 @@ test('Sepidar never falls back to local CRM data when no API adapter exists',asy
   assert.equal(status.connected,false);
   assert.equal(status.state,'awaiting_api_contract');
   await assert.rejects(service.listProducts({}),e=>e instanceof SepidarReadOnlyUnavailableError&&e.code==='SEPIDAR_READ_ONLY_NOT_CONFIGURED');
+  await assert.rejects(service.listCustomers({query:'مشتری'}),SepidarReadOnlyUnavailableError);
   await assert.rejects(service.listCustomerPrices({customerCode:'C-1'}),SepidarReadOnlyUnavailableError);
   await assert.rejects(service.getStock({sku:'SKU-1'}),SepidarReadOnlyUnavailableError);
   await assert.rejects(service.listProformas({customerCode:'C-1'}),SepidarReadOnlyUnavailableError);
@@ -23,8 +24,9 @@ test('Sepidar never falls back to local CRM data when no API adapter exists',asy
 test('Sepidar adapter exposes read-only resources only',async()=>{
   const calls:string[]=[];
   const gateway:SepidarReadOnlyGateway={
-    async status(){return {provider:'sepidar',mode:'read_only',connected:true,state:'connected',capabilities:{products:true,customerPrices:true,stock:true,proformas:true,invoices:true},message:'connected'};},
+    async status(){return {provider:'sepidar',mode:'read_only',connected:true,state:'connected',capabilities:{products:true,customers:true,customerPrices:true,stock:true,proformas:true,invoices:true},message:'connected'};},
     async listProducts(){calls.push('products');return {items:[]};},
+    async listCustomers(){calls.push('customers');return {items:[]};},
     async listCustomerPrices(){calls.push('prices');return {items:[]};},
     async getStock(){calls.push('stock');return {items:[]};},
     async listProformas(){calls.push('proformas');return {items:[]};},
@@ -32,12 +34,14 @@ test('Sepidar adapter exposes read-only resources only',async()=>{
   };
   const service=createSepidarReadOnlyService(gateway);
   assert.equal((await service.status()).connected,true);
+  assert.equal(service.statusSnapshot().connected,true);
   await service.listProducts({});
+  await service.listCustomers({query:'مشتری'});
   await service.listCustomerPrices({customerCode:'C-1'});
   await service.getStock({sku:'SKU-1'});
   await service.listProformas({customerCode:'C-1'});
   await service.listInvoices({customerCode:'C-1'});
-  assert.deepEqual(calls,['products','prices','stock','proformas','invoices']);
+  assert.deepEqual(calls,['products','customers','prices','stock','proformas','invoices']);
 });
 
 test('Sepidar adapter cannot advertise a write-capable authority mode',async()=>{
