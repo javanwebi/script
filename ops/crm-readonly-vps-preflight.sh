@@ -198,6 +198,77 @@ PY
   done
 fi
 
+printf '%s\n' "===== CRM JSON INSIDE RUNNING CONTAINERS (SANITIZED METADATA ONLY) ====="
+for container in "$MAIN" "$PREVIEW"; do
+  [[ -n "$container" ]] || continue
+  if CONTAINER_FILES="$(docker exec -i "$container" node - 2>/dev/null <<'NODE'
+const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const roots = [
+  process.cwd(),
+  path.resolve(process.cwd(), '..'),
+  '/app/crm',
+  '/app',
+  '/opt/sanatpish/crm',
+];
+const candidates = new Set([
+  '/app/crm/data/crm-db.json',
+  '/app/data/crm-db.json',
+  '/opt/sanatpish/crm/data/crm-db.json',
+  '/opt/sanatpish/data/crm-db.json',
+]);
+for (const root of roots) candidates.add(path.join(root, 'data', 'crm-db.json'));
+const required = [
+  'contacts','priceLists','priceListItems','deals','inquiries','proformas',
+  'orders','finalInvoices','payments','cheques','shipments','activities',
+  'users','roles','departments','processedWebhookEventIds'
+];
+const files = [];
+for (const file of candidates) {
+  try {
+    if (!fs.statSync(file).isFile()) continue;
+    const raw = fs.readFileSync(file);
+    const db = JSON.parse(raw.toString('utf8').replace(/^\uFEFF/, ''));
+    const meta = db && db.meta && typeof db.meta === 'object' ? db.meta : {};
+    const counts = {};
+    for (const key of required) counts[key] = Array.isArray(db[key]) ? db[key].length : null;
+    const contacts = Array.isArray(db.contacts) ? db.contacts : [];
+    const items = Array.isArray(db.priceListItems) ? db.priceListItems : [];
+    const previewIds = contacts.filter(x => String(x && x.id || '').startsWith('preview-customer-')).length +
+      items.filter(x => String(x && x.id || '').startsWith('preview-sku-')).length;
+    const demoCodes = contacts.filter(x => /DEMO-/.test(String(x && (x.customerCode || x.accountingCode) || ''))).length;
+    const exampleEmails = contacts.filter(x => String(x && x.email || '').includes('.example.invalid')).length;
+    const preview = meta.storageEngine === 'preview_read_only' || previewIds > 0 || demoCodes > 0 || exampleEmails > 0;
+    files.push({
+      path: file,
+      bytes: raw.length,
+      sha256: crypto.createHash('sha256').update(raw).digest('hex'),
+      jsonValid: true,
+      schemaVersion: meta.schemaVersion || '',
+      storageEngine: meta.storageEngine || '',
+      counts,
+      previewOrDemoIndicators: { previewIds, demoCodes, exampleEmails },
+      classification: preview ? 'PREVIEW_OR_SAMPLE_NOT_IMPORTABLE' :
+        (meta.schemaVersion === '3.0.0' && meta.storageEngine === 'json_repository'
+          ? 'JSON_REPOSITORY_CANDIDATE_REQUIRES_OWNER_RECONCILIATION'
+          : 'UNKNOWN_REQUIRES_MANUAL_REVIEW')
+    });
+  } catch (error) {
+    if (error && error.code !== 'ENOENT') {
+      files.push({ path: file, inspectionError: error && error.code ? String(error.code) : 'UNCLASSIFIED' });
+    }
+  }
+}
+console.log(JSON.stringify({ files }));
+NODE
+)"; then
+    printf 'CONTAINER=%s %s\n' "$container" "$CONTAINER_FILES"
+  else
+    printf 'CONTAINER=%s JSON_INSPECTION=UNAVAILABLE\n' "$container"
+  fi
+done
+
 printf '%s\n' "===== CRM BACKUP INVENTORY (METADATA ONLY) ====="
 declare -a BACKUP_DIRS=()
 declare -A BACKUP_SEEN=()
