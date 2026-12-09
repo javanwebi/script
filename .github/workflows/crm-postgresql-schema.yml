@@ -45,6 +45,9 @@ on:
       - 'src/services/adminService.ts'
       - 'src/services/apiIntegrationScopes.ts'
       - 'crm/tests/sepidar-read-only.test.ts'
+      - 'crm/tests/stock-read-policy.test.ts'
+      - 'crm/server/stockReadPolicy.ts'
+      - 'crm/src/components/InventoryLookupView.tsx'
       - 'crm/tests/quote-payment-policy.test.ts'
       - 'crm/server/quotePaymentPolicy.ts'
       - 'src/utils/approvedQuoteCart.ts'
@@ -229,7 +232,7 @@ jobs:
         run: node --import tsx --test crm/tests/crm-canonical-customer-links.integration.test.ts
 
       - name: Verify Sepidar read-only boundary and CRM payment offers
-        run: node --import tsx --test crm/tests/sepidar-read-only.test.ts crm/tests/quote-payment-policy.test.ts tests/approved-quote-cart.test.ts tests/quote-checkout.test.ts tests/quote-settlement.test.ts tests/quote-fulfillment.test.ts
+        run: node --import tsx --test crm/tests/sepidar-read-only.test.ts crm/tests/stock-read-policy.test.ts crm/tests/quote-payment-policy.test.ts tests/approved-quote-cart.test.ts tests/quote-checkout.test.ts tests/quote-settlement.test.ts tests/quote-fulfillment.test.ts
 
       - name: Verify website bridge token scopes
         run: node --import tsx --test crm/tests/site-integration-auth.test.ts
