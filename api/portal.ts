@@ -870,16 +870,16 @@ export default async function handler(
       );
       if (index < 0) fail(404, "پیش‌فاکتور متعلق به حساب شما پیدا نشد.");
       const current = inquiries[index] as Row;
-      if (current.status === "approved" && current.customerDecision === "accepted" && decision === "accept")
-        return send(200, { success: true, duplicate: true, inquiry: current, revision: db.revision });
-      if (current.status === "rejected" && current.customerDecision === "rejected" && decision === "reject")
-        return send(200, { success: true, duplicate: true, inquiry: current, revision: db.revision });
       const document = current.sepidarDocument;
       if (!document || document.source !== "sepidar" || document.type !== "proforma" ||
           String(document.relatedInquiryReference || "") !== String(current.id) ||
           !String(document.id || "").trim() || !String(document.customerCode || "").trim()) {
         fail(409, "برای این درخواست هنوز پیش‌فاکتور رسمی و معتبر سپیدار ثبت نشده است.");
       }
+      if (current.status === "approved" && current.customerDecision === "accepted" && decision === "accept")
+        return send(200, { success: true, duplicate: true, inquiry: current, revision: db.revision });
+      if (current.status === "rejected" && current.customerDecision === "rejected" && decision === "reject")
+        return send(200, { success: true, duplicate: true, inquiry: current, revision: db.revision });
       if (!["answered", "quoted"].includes(String(current.status || "")))
         fail(409, "این پیش‌فاکتور دیگر در انتظار تصمیم شما نیست.");
       const dueDate = String(document.dueDate || "");
