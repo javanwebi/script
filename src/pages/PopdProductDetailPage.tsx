@@ -231,8 +231,10 @@ export const ProductDetailPage: React.FC = () => {
       return;
     }
     let active = true;
+    let loadingCommercial = false;
+    const controller = new AbortController();
     const read = async (url: string) => {
-      const response = await fetch(url, { credentials: 'same-origin', cache: 'no-store' });
+      const response = await fetch(url, { credentials: 'same-origin', cache: 'no-store', signal:controller.signal });
       const body = await response.json().catch(() => ({}));
       if (!response.ok || !body.success) {
         const error = new Error(body.message || body.error || 'اطلاعات تجاری سپیدار در دسترس نیست.');
@@ -243,27 +245,25 @@ export const ProductDetailPage: React.FC = () => {
       return body.data;
     };
     const load = async () => {
+      if(!active || loadingCommercial) return;
+      loadingCommercial=true;
       setSepidarCommercialLoading(true);
       setSepidarCommercialError('');
-      setSepidarCommercial(null);
       try {
         let price: any = null;
         let stock: any = null;
-        if (canReadPrice && canReadStock) {
-          const data = await read('/api/portal/sepidar/products/' + encodeURIComponent(sku) + '/commercial');
-          price = data?.price || null;
-          stock = data?.stock || null;
-        } else {
-          const [priceData, stockData] = await Promise.all([
-            canReadPrice ? read('/api/portal/sepidar/products/' + encodeURIComponent(sku) + '/price') : Promise.resolve(null),
-            canReadStock ? read('/api/portal/sepidar/products/' + encodeURIComponent(sku) + '/stock') : Promise.resolve(null),
-          ]);
-          price = priceData;
-          stock = stockData;
-        }
+        // Independent reads: an unmapped customer price must not hide valid stock.
+        const [priceResult, stockResult] = await Promise.allSettled([
+          canReadPrice ? read('/api/portal/sepidar/products/' + encodeURIComponent(sku) + '/price') : Promise.resolve(null),
+          canReadStock ? read('/api/portal/sepidar/products/' + encodeURIComponent(sku) + '/stock') : Promise.resolve(null),
+        ]);
+        price=priceResult.status==='fulfilled'?priceResult.value:null;
+        stock=stockResult.status==='fulfilled'?stockResult.value:null;
+        if(!price && !stock){if(stockResult.status==='rejected')throw stockResult.reason;if(priceResult.status==='rejected')throw priceResult.reason;}
         if (active) setSepidarCommercial({ price, stock });
       } catch (error: any) {
         if (!active) return;
+        setSepidarCommercial(null);
         const code = String(error?.code || '');
         setSepidarCommercialError(code === 'SEPIDAR_READ_ONLY_NOT_CONFIGURED'
           ? 'اتصال API سپیدار هنوز پیکربندی نشده است.'
@@ -271,11 +271,15 @@ export const ProductDetailPage: React.FC = () => {
             ? 'برای نمایش اطلاعات تجاری، حساب مشتری باید در CRM به کد حساب سپیدار متصل شود.'
             : 'دریافت قیمت و موجودی از سپیدار انجام نشد.');
       } finally {
+        loadingCommercial=false;
         if (active) setSepidarCommercialLoading(false);
       }
     };
+    setSepidarCommercial(null);
     void load();
-    return () => { active = false; };
+    const timer=setInterval(()=>{if(document.visibilityState==='visible')void load();},15000);
+    const expire=setInterval(()=>{if(active)setSepidarCommercial(old=>old?.stock&&Date.now()-Date.parse(old.stock.asOf)>60000?{...old,stock:null}:old);},1000);
+    return () => { active = false; controller.abort(); clearInterval(timer); clearInterval(expire); };
   }, [detail, status, selectedVariantCode, currentUser?.id, currentUser?.canViewPrices, currentUser?.canViewStock, isPortalRoute]);
 
   useEffect(() => {
@@ -527,7 +531,9 @@ export const ProductDetailPage: React.FC = () => {
     : 0;
   const activeCurrency = sepidarCommercial?.price?.currency === 'TOMAN' ? 'تومان' : 'ریال';
   const isSelectedInquiryOnly = !sepidarCommercial?.price || activeUnitPrice <= 0;
-  const isStockKnown = Boolean(sepidarCommercial?.stock && Number.isFinite(Number(sepidarCommercial.stock.availableQuantity)));
+  const stockRecord=sepidarCommercial?.stock;
+  const expectedStockSku=String(selectedVariant?.accountingCode || selectedVariant?.code || '').trim();
+  const isStockKnown = Boolean(stockRecord && stockRecord.sku===expectedStockSku && typeof stockRecord.availableQuantity==='number' && Number.isFinite(stockRecord.availableQuantity) && stockRecord.availableQuantity>=0 && Number.isFinite(Date.parse(stockRecord.asOf)) && Date.now()-Date.parse(stockRecord.asOf)<=60000 && Date.parse(stockRecord.asOf)<=Date.now()+5000);
   const activeStockCount = isStockKnown ? Number(sepidarCommercial?.stock?.availableQuantity || 0) : 0;
 
   const activeBrand = resolveDisplayBrand(
