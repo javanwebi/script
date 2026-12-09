@@ -42,6 +42,15 @@ export function registerCrmReadOnlyApi(app: Express) {
     }catch(error){return sendError(res,error);}
   });
 
+  app.get('/api/portal/sepidar/products/:sku/commercial',async(req,res)=>{
+    res.setHeader('Cache-Control','private, no-store');
+    try{
+      const key=await websiteCustomerKey(req);
+      const data=await crmReadOnlyClient.getCommercialProduct(String(req.params.sku),key);
+      return res.json({success:true,source:'sepidar',readOnly:true,data});
+    }catch(error){return sendError(res,error);}
+  });
+
   app.get('/api/portal/sepidar/products/:sku/price',async(req,res)=>{
     res.setHeader('Cache-Control','private, no-store');
     try{
