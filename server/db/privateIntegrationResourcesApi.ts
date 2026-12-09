@@ -627,10 +627,11 @@ export function registerPrivateIntegrationResourcesApi(app: Express, deps: Depen
       )).rows[0];
       if (!version) throw deps.apiError(409, 'اطلاعات از زمان دریافت تغییر کرده است؛ سفارش را دوباره دریافت کنید.');
       const current = (await client.query(
-        "select id,status from public.orders where id::text=$1 or metadata->>'orderNumber'=$1 limit 1 for update",
+        "select id,status,metadata from public.orders where id::text=$1 or metadata->>'orderNumber'=$1 limit 1 for update",
         [id]
       )).rows[0];
       if (!current) throw deps.apiError(404, 'سفارش پیدا نشد.');
+      if(current.metadata?.quoteCheckoutId) throw deps.apiError(409,'وضعیت این سفارش فقط از کارتابل اختصاصی CRM قابل تغییر است.');
       const currentStatus = dbToStatus[String(current.status)] || String(current.status);
       if (!transitions[currentStatus]?.includes(status)) throw deps.apiError(409, 'تغییر وضعیت سفارش با گردش فعلی مجاز نیست.');
       const nextDbStatus = statusToDb[status];
