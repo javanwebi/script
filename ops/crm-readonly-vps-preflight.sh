@@ -1,0 +1,397 @@
+#!/usr/bin/env bash
+# Read-only CRM VPS preflight. It inspects the existing website DB connection,
+# CRM containers, JSON snapshots and backup metadata. It never writes or deploys.
+set -Eeuo pipefail
+umask 077
+
+APP="\${SANATPISH_APP_DIR:-/opt/sanatpish}"
+PREVIEW_NAME="sanatpish-crm-preview"
+
+fail() {
+  printf 'PREFLIGHT_ABORTED=%s\n' "$1" >&2
+  exit 2
+}
+
+[[ "$EUID" == 0 ]] || fail "run with sudo"
+[[ -d "$APP/.git" ]] || fail "repository_not_found_at_$APP"
+command -v docker >/dev/null 2>&1 || fail "docker_not_available"
+command -v python3 >/dev/null 2>&1 || fail "python3_not_available"
+
+ORIGIN="$(git -C "$APP" remote get-url origin 2>/dev/null || true)"
+case "$ORIGIN" in
+  https://github.com/javanwebi/script.git|git@github.com:javanwebi/script.git|ssh://git@github.com:javanwebi/script.git) ;;
+  *) fail "unexpected_repository_origin" ;;
+esac
+
+printf '%s\n' "===== SANAT PISH CRM READ-ONLY VPS PREFLIGHT ====="
+printf 'APP_DIRECTORY=%s\n' "$APP"
+printf 'REPOSITORY_ORIGIN=verified\n'
+printf 'PREFLIGHT_MODE=read-only\n'
+printf 'MIGRATIONS_RUN=0\n'
+printf 'DATA_IMPORTS_RUN=0\n'
+printf 'FILES_CHANGED=0\n'
+printf 'SERVICES_RESTARTED=0\n'
+printf 'NGINX_CHANGED=0\n'
+
+MAIN=""
+while read -r name; do
+  [[ -n "$name" ]] || continue
+  ports="$(docker port "$name" 3000/tcp 2>/dev/null || true)"
+  if grep -Fxq '127.0.0.1:3013' <<<"$ports"; then
+    MAIN="$name"
+    break
+  fi
+done < <(docker ps --format '{{.Names}}')
+
+if [[ -n "$MAIN" ]]; then
+  printf 'WEBSITE_CONTAINER=%s\n' "$MAIN"
+  docker inspect "$MAIN" | python3 -c '
+import json,sys
+d=json.load(sys.stdin)[0]
+env=dict(x.split("=",1) for x in d.get("Config",{}).get("Env",[]) if "=" in x)
+keys=["DATA_BACKEND","DATABASE_SCHEMA","DATABASE_ENV","DATABASE_SSL","CRM_RUNTIME_BACKEND","CRM_PREVIEW_MODE"]
+out={
+ "state":d.get("State",{}).get("Status"),
+ "image":d.get("Config",{}).get("Image"),
+ "workingDirectory":d.get("Config",{}).get("WorkingDir"),
+ "environment":{k:env.get(k,"") for k in keys},
+ "databaseUrlConfigured":bool(env.get("DATABASE_URL")),
+ "databaseCaConfigured":bool(env.get("DATABASE_CA_CERT")),
+ "supabaseUrlConfigured":bool(env.get("SUPABASE_URL")),
+ "mounts":[{"type":m.get("Type"),"source":m.get("Source"),"destination":m.get("Destination"),"readWrite":bool(m.get("RW"))} for m in d.get("Mounts",[])]
+}
+print(json.dumps(out,ensure_ascii=False))
+'
+else
+  printf '%s\n' "WEBSITE_CONTAINER=NOT_FOUND_ON_127.0.0.1:3013"
+fi
+
+PREVIEW=""
+if docker inspect "$PREVIEW_NAME" >/dev/null 2>&1; then
+  PREVIEW="$PREVIEW_NAME"
+  printf 'CRM_PREVIEW_CONTAINER=%s\n' "$PREVIEW"
+  docker inspect "$PREVIEW" | python3 -c '
+import json,sys
+d=json.load(sys.stdin)[0]
+env=dict(x.split("=",1) for x in d.get("Config",{}).get("Env",[]) if "=" in x)
+keys=["CRM_PREVIEW_MODE","CRM_RUNTIME_BACKEND","DATA_BACKEND","DATABASE_SCHEMA","DATABASE_ENV","DATABASE_SSL"]
+out={
+ "state":d.get("State",{}).get("Status"),
+ "image":d.get("Config",{}).get("Image"),
+ "workingDirectory":d.get("Config",{}).get("WorkingDir"),
+ "environment":{k:env.get(k,"") for k in keys},
+ "databaseUrlConfigured":bool(env.get("DATABASE_URL")),
+ "mounts":[{"type":m.get("Type"),"source":m.get("Source"),"destination":m.get("Destination"),"readWrite":bool(m.get("RW"))} for m in d.get("Mounts",[])]
+}
+print(json.dumps(out,ensure_ascii=False))
+'
+else
+  printf '%s\n' "CRM_PREVIEW_CONTAINER=NOT_FOUND"
+fi
+
+printf '%s\n' "===== HOST CRM JSON SNAPSHOT DISCOVERY ====="
+declare -a SNAPSHOTS=()
+declare -A SEEN=()
+add_snapshot() {
+  local candidate="$1"
+  [[ -f "$candidate" ]] || return 0
+  [[ -n "\${SEEN[$candidate]:-}" ]] && return 0
+  SEEN["$candidate"]=1
+  SNAPSHOTS+=("$candidate")
+}
+add_snapshot "$APP/crm/data/crm-db.json"
+add_snapshot "$APP/data/crm-db.json"
+
+while IFS= read -r candidate; do
+  [[ -n "$candidate" ]] && add_snapshot "$candidate"
+done < <(
+  find /opt -maxdepth 9 -type f -name 'crm-db.json' \
+    -not -path '*/node_modules/*' \
+    -not -path '*/.git/*' \
+    -not -path '*/dist/*' \
+    -print 2>/dev/null | sort -u
+)
+
+for container in "$MAIN" "$PREVIEW"; do
+  [[ -n "$container" ]] || continue
+  while IFS= read -r source; do
+    [[ -n "$source" ]] || continue
+    add_snapshot "$source/crm/data/crm-db.json"
+    add_snapshot "$source/data/crm-db.json"
+    add_snapshot "$source/crm-db.json"
+  done < <(
+    docker inspect "$container" | python3 -c '
+import json,sys
+d=json.load(sys.stdin)[0]
+for m in d.get("Mounts",[]):
+    if m.get("Source"):
+        print(m["Source"])
+' 2>/dev/null || true
+  )
+done
+
+if (("\${#SNAPSHOTS[@]}" == 0)); then
+  printf '%s\n' "CRM_JSON_SNAPSHOTS=NOT_FOUND"
+else
+  printf 'CRM_JSON_SNAPSHOT_CANDIDATES=%s\n' "\${#SNAPSHOTS[@]}"
+  for snapshot in "\${SNAPSHOTS[@]}"; do
+    python3 - "$snapshot" <<'PY'
+import os,sys,json,hashlib,datetime
+p=sys.argv[1]
+out={"path":p,"exists":os.path.isfile(p)}
+try:
+    st=os.stat(p)
+    raw=open(p,"rb").read()
+    out.update({
+      "bytes":st.st_size,
+      "mode":oct(st.st_mode & 0o777),
+      "modifiedUtc":datetime.datetime.fromtimestamp(st.st_mtime,datetime.timezone.utc).isoformat(),
+      "sha256":hashlib.sha256(raw).hexdigest()
+    })
+    try:
+        db=json.loads(raw.decode("utf-8-sig"))
+    except Exception:
+        out["jsonValid"]=False
+        print(json.dumps(out,ensure_ascii=False))
+        raise SystemExit(0)
+    out["jsonValid"]=isinstance(db,dict)
+    if not isinstance(db,dict):
+        print(json.dumps(out,ensure_ascii=False))
+        raise SystemExit(0)
+    meta=db.get("meta") if isinstance(db.get("meta"),dict) else {}
+    out["schemaVersion"]=meta.get("schemaVersion","")
+    out["storageEngine"]=meta.get("storageEngine","")
+    required="""priceLists priceListItems priceHistory contacts customerAddresses customerRelatedPersons customerMergeLogs pipelines deals inquiries proformas proformaVersions finalInvoices customerEvents orders payments cheques creditReservations supplyRequests shipments returns activities notifications supportTickets smsMessages smsReceived smsTemplates smsLines smsAutomationRules dailyTasks cards cardPipelines automationRules automationRuns salesGoals commissionRules commissionRecords factories forzaRecords departments roles users apiAuditLogs accountingLogs processedWebhookEventIds customerSpecialPrices userSessions approvalRequests auditLogs failedJobs importLogs customFieldDefinitions attachments pinnedRecords dossierNotes""".split()
+    out["counts"]={k:len(db[k]) for k in required if isinstance(db.get(k),list)}
+    out["missingRequiredArrays"]=[k for k in required if not isinstance(db.get(k),list)]
+    duplicate={}
+    for key in required:
+        rows=db.get(key)
+        if not isinstance(rows,list): continue
+        ids=[str(row.get("id")) for row in rows if isinstance(row,dict) and row.get("id") not in (None,"")]
+        dup=len(ids)-len(set(ids))
+        if dup: duplicate[key]=dup
+    out["duplicateIdCollections"]=duplicate
+    contacts=db.get("contacts") if isinstance(db.get("contacts"),list) else []
+    items=db.get("priceListItems") if isinstance(db.get("priceListItems"),list) else []
+    preview_ids=sum(1 for row in contacts if isinstance(row,dict) and str(row.get("id","")).startswith("preview-customer-"))
+    preview_ids+=sum(1 for row in items if isinstance(row,dict) and str(row.get("id","")).startswith("preview-sku-"))
+    demo_codes=sum(1 for row in contacts if isinstance(row,dict) and ("DEMO-" in str(row.get("customerCode","")) or "DEMO-" in str(row.get("accountingCode",""))))
+    demo_emails=sum(1 for row in contacts if isinstance(row,dict) and ".example.invalid" in str(row.get("email","")))
+    out["previewOrDemoIndicators"]={"previewIds":preview_ids,"demoCodes":demo_codes,"exampleEmails":demo_emails}
+    out["secretPresence"]={
+      "sanatpishClientSecret":bool((db.get("sanatpishConfig") or {}).get("clientSecret")) if isinstance(db.get("sanatpishConfig"),dict) else False,
+      "smsApiKey":bool((db.get("smsGatewayConfig") or {}).get("apiKey")) if isinstance(db.get("smsGatewayConfig"),dict) else False,
+      "accountingApiToken":bool((db.get("accountingConfig") or {}).get("apiKeyOrToken")) if isinstance(db.get("accountingConfig"),dict) else False
+    }
+    preview=(out["storageEngine"]=="preview_read_only" or preview_ids>0 or demo_codes>0 or demo_emails>0)
+    if preview:
+        out["classification"]="PREVIEW_OR_SAMPLE_NOT_IMPORTABLE"
+    elif out["schemaVersion"]=="3.0.0" and out["storageEngine"]=="json_repository":
+        out["classification"]="JSON_REPOSITORY_CANDIDATE_REQUIRES_OWNER_RECONCILIATION"
+    else:
+        out["classification"]="UNKNOWN_REQUIRES_MANUAL_REVIEW"
+except Exception:
+    out["inspectionError"]="FILE_READ_OR_STAT_FAILED"
+print(json.dumps(out,ensure_ascii=False))
+PY
+  done
+fi
+
+printf '%s\n' "===== CRM BACKUP INVENTORY (METADATA ONLY) ====="
+declare -a BACKUP_DIRS=()
+declare -A BACKUP_SEEN=()
+add_backup_dir() {
+  local candidate="$1"
+  [[ -d "$candidate" ]] || return 0
+  [[ -n "\${BACKUP_SEEN[$candidate]:-}" ]] && return 0
+  BACKUP_SEEN["$candidate"]=1
+  BACKUP_DIRS+=("$candidate")
+}
+add_backup_dir "$APP/crm/data/backups"
+add_backup_dir "$APP/data/backups"
+while IFS= read -r dir; do
+  [[ -n "$dir" ]] && add_backup_dir "$dir"
+done < <(
+  find /opt -maxdepth 9 -type d \( -path '*/crm/data/backups' -o -path '*/data/backups' \) \
+    -not -path '*/node_modules/*' -not -path '*/.git/*' -print 2>/dev/null | sort -u
+)
+if (("\${#BACKUP_DIRS[@]}" == 0)); then
+  printf '%s\n' "CRM_BACKUP_DIRECTORIES=NOT_FOUND"
+else
+  for dir in "\${BACKUP_DIRS[@]}"; do
+    python3 - "$dir" <<'PY'
+import os,sys,datetime
+p=sys.argv[1]
+files=[]
+for name in os.listdir(p):
+    full=os.path.join(p,name)
+    if os.path.isfile(full):
+        try:
+            st=os.stat(full)
+            files.append((st.st_mtime,st.st_size))
+        except OSError:
+            pass
+files.sort()
+total=sum(x[1] for x in files)
+latest=datetime.datetime.fromtimestamp(files[-1][0],datetime.timezone.utc).isoformat() if files else None
+print({"directory":p,"fileCount":len(files),"totalBytes":total,"latestModifiedUtc":latest})
+PY
+  done
+fi
+
+printf '%s\n' "===== WEBSITE POSTGRESQL INSPECTION (READ-ONLY TRANSACTION) ====="
+if [[ -z "$MAIN" ]]; then
+  printf '%s\n' "DATABASE_INSPECTION=SKIPPED_WEBSITE_CONTAINER_NOT_FOUND"
+else
+  if DB_REPORT="$(docker exec -i "$MAIN" node - 2>/dev/null <<'NODE'
+const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const env = process.env;
+const report = {
+  status: 'not_checked',
+  config: {
+    dataBackend: env.DATA_BACKEND || '',
+    databaseSchema: env.DATABASE_SCHEMA || '',
+    databaseEnvironment: env.DATABASE_ENV || '',
+    databaseSsl: env.DATABASE_SSL || '',
+    crmRuntimeBackend: env.CRM_RUNTIME_BACKEND || '',
+    databaseUrlConfigured: Boolean(env.DATABASE_URL),
+    caCertificateConfigured: Boolean(env.DATABASE_CA_CERT),
+  },
+};
+if (env.DATABASE_URL) {
+  let pool;
+  let client;
+  try {
+    const endpoint = new URL(env.DATABASE_URL);
+    const endpointKey = endpoint.hostname + ':' + (endpoint.port || '5432') + endpoint.pathname;
+    report.databaseEndpointFingerprint = crypto.createHash('sha256').update(endpointKey).digest('hex').slice(0,16);
+    const { Pool } = require('pg');
+    let ssl;
+    if (env.DATABASE_SSL === 'require') {
+      let ca = env.DATABASE_CA_CERT || '';
+      if (!ca) {
+        const candidates = [
+          path.join(process.cwd(), 'certs', 'supabase-root-2021-ca.crt'),
+          '/app/certs/supabase-root-2021-ca.crt',
+        ];
+        for (const file of candidates) {
+          if (fs.existsSync(file)) { ca = fs.readFileSync(file, 'utf8'); break; }
+        }
+      }
+      ssl = ca ? { rejectUnauthorized: true, ca } : { rejectUnauthorized: true };
+    }
+    pool = new Pool({
+      connectionString: env.DATABASE_URL,
+      max: 1,
+      connectionTimeoutMillis: 7000,
+      idleTimeoutMillis: 3000,
+      ssl,
+      options: '-c default_transaction_read_only=on -c statement_timeout=15000',
+    });
+    client = await pool.connect();
+    await client.query('BEGIN READ ONLY');
+    const identity = await client.query(
+      "SELECT current_database() AS database_name, current_setting('transaction_read_only') AS read_only"
+    );
+    report.status = 'connected';
+    report.databaseName = identity.rows[0].database_name;
+    report.transactionReadOnly = identity.rows[0].read_only === 'on';
+    const schema = await client.query(
+      "SELECT EXISTS(SELECT 1 FROM information_schema.schemata WHERE schema_name='crm') AS present"
+    );
+    report.crmSchemaExists = Boolean(schema.rows[0].present);
+    if (report.crmSchemaExists) {
+      const tableResult = await client.query(
+        "SELECT table_name FROM information_schema.tables WHERE table_schema='crm' AND table_type='BASE TABLE' ORDER BY table_name"
+      );
+      const tables = tableResult.rows.map(row => row.table_name);
+      report.crmTableCount = tables.length;
+      report.crmTables = tables;
+      const core = [
+        'schema_metadata','contacts','price_lists','price_list_items','inquiries','deals',
+        'proformas','orders','final_invoices','staff_users','roles','departments',
+        'website_customer_links','website_catalog_links','integration_outbox','webhook_inbox'
+      ];
+      report.crmCoreRowCounts = {};
+      for (const name of core) {
+        if (!tables.includes(name)) continue;
+        const quoted = '"' + name.replace(/"/g, '""') + '"';
+        const count = await client.query('SELECT count(*)::text AS n FROM crm.' + quoted);
+        report.crmCoreRowCounts[name] = Number(count.rows[0].n);
+      }
+      if (tables.includes('schema_metadata')) {
+        const metadata = await client.query(
+          'SELECT schema_version, storage_engine, supabase_compatible, updated_at, admin_claimed FROM crm.schema_metadata WHERE id=1'
+        );
+        report.crmSchemaMetadata = metadata.rows[0] || null;
+      }
+      report.crmSchemaPrivileges = (await client.query(
+        "SELECT has_schema_privilege(current_user,'crm','USAGE') AS usage, has_schema_privilege(current_user,'crm','CREATE') AS create"
+      )).rows[0];
+      if (tables.includes('contacts')) {
+        report.contactsTablePrivileges = (await client.query(
+          "SELECT has_table_privilege(current_user,'crm.contacts','SELECT') AS select, has_table_privilege(current_user,'crm.contacts','INSERT') AS insert, has_table_privilege(current_user,'crm.contacts','UPDATE') AS update, has_table_privilege(current_user,'crm.contacts','DELETE') AS delete"
+        )).rows[0];
+      }
+    }
+    await client.query('ROLLBACK');
+    report.readOnlyTransactionCompleted = true;
+  } catch (error) {
+    report.status = 'connection_or_query_failed';
+    report.errorCode = error && error.code ? String(error.code) : 'UNCLASSIFIED';
+  } finally {
+    if (client) {
+      try { await client.query('ROLLBACK'); } catch (_) {}
+      client.release();
+    }
+    if (pool) {
+      try { await pool.end(); } catch (_) {}
+    }
+  }
+} else {
+  report.status = 'database_url_not_configured';
+}
+console.log(JSON.stringify(report));
+NODE
+)"; then
+    printf '%s\n' "$DB_REPORT"
+  else
+    printf '%s\n' "DATABASE_INSPECTION=UNAVAILABLE_NODE_OR_POSTGRES_CLIENT"
+  fi
+fi
+
+printf '%s\n' "===== CRM CONTAINER ENVIRONMENT INVENTORY ====="
+mapfile -t CRM_CONTAINERS < <(
+  docker ps --format '{{.Names}}' | while read -r name; do
+    [[ "$name" == *crm* || "$name" == *CRM* ]] && printf '%s\n' "$name"
+  done
+)
+if (("\${#CRM_CONTAINERS[@]}" == 0)); then
+  printf '%s\n' "CRM_CONTAINERS=NOT_FOUND"
+else
+  for container in "\${CRM_CONTAINERS[@]}"; do
+    docker inspect "$container" | python3 -c '
+import json,sys
+d=json.load(sys.stdin)[0]
+env=dict(x.split("=",1) for x in d.get("Config",{}).get("Env",[]) if "=" in x)
+keys=["CRM_PREVIEW_MODE","CRM_RUNTIME_BACKEND","DATA_BACKEND","DATABASE_SCHEMA","DATABASE_ENV","DATABASE_SSL"]
+print(json.dumps({
+ "container":d.get("Name","").lstrip("/"),
+ "state":d.get("State",{}).get("Status"),
+ "environment":{k:env.get(k,"") for k in keys},
+ "databaseUrlConfigured":bool(env.get("DATABASE_URL")),
+ "workingDirectory":d.get("Config",{}).get("WorkingDir")
+},ensure_ascii=False))
+'
+  done
+fi
+
+printf '%s\n' "===== PREFLIGHT CONCLUSION ====="
+printf '%s\n' "CUTOVER_STATUS=NOT_PERFORMED"
+printf '%s\n' "MIGRATION_STATUS=NOT_RUN"
+printf '%s\n' "IMPORT_STATUS=NOT_RUN"
+printf '%s\n' "DECISION=REVIEW_OUTPUT_AND_RECONCILE_REAL_SOURCE_BEFORE_ANY_PRODUCTION_CHANGE"
+printf '%s\n' "SAFETY=NO_FILES_OR_DATABASE_ROWS_WERE_MODIFIED_BY_THIS_SCRIPT"
