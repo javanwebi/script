@@ -6,10 +6,10 @@ CRM must use the **same existing Supabase PostgreSQL database** already used by 
 
 ## Current implementation status
 
-- CRM business records still read and write `crm/data/crm-db.json` through `JsonCrmRepository`; operational modules have not yet been migrated.
+- Existing CRM route handlers retain the synchronous `CrmRepositoryAdapter` domain interface. The draft operational branch installs a request-scoped PostgreSQL adapter at the HTTP boundary: it loads an isolated relational snapshot, commits changes in an awaited PostgreSQL transaction before a success response, and rejects stale concurrent writes. Production activation and deployment remain gated; local development and the isolated read-only preview still use the JSON repository.
 - The CRM auth runtime has been changed in the development branch to use the website's Supabase Auth cookies and PostgreSQL-backed staff, role, department, session-metadata, approval and audit queries. This code requires the `crm` schema migration before it can run.
 - Staff passwords, access tokens and refresh tokens are no longer part of the CRM target schema or browser API contract.
-- The SQL file in `migrations/` remains a proposed relational schema only. It is not proof that the CRM business-data runtime uses PostgreSQL.
+- The SQL file in `migrations/` remains a guarded relational schema migration. The draft runtime adapter is code-reviewed and CI-tested, but it is not proof that the live CRM service has switched to PostgreSQL; that requires a verified source import and an explicit production cutover.
 - No migration, data import, credential change, deployment, or production database operation has been performed.
 
 ## Target architecture
@@ -49,9 +49,9 @@ Never put `DATABASE_URL`, the service-role key, or any secret in Vite/browser va
 4. Rehearse and apply the reviewed schema only after explicit approval and a verified backup.
 5. Validate the new Supabase Auth login, shared HttpOnly cookie refresh, staff provisioning, PostgreSQL RBAC, data-scope checks, account disablement and CRM session deny-list against the migrated schema.
 6. Migrate legacy staff, roles and departments; reconcile identity links with `auth.users` and reject orphaned or duplicate accounts.
-7. Build transactional PostgreSQL repositories for CRM operational data, then import customers, inquiries, proformas, orders, finance, pricing, logistics and related records.
-8. Switch every CRM business-data read/write path to PostgreSQL. Remove the JSON repository only after row counts, foreign keys, financial totals and API compatibility tests pass.
-9. Deploy only after CI, migration rehearsal, rollback rehearsal, and owner approval.
+7. Rehearse the guarded import against a protected copy of the real CRM source. The draft importer now checks every mapped table, verifies a full normalized source-to-PostgreSQL round-trip, and confirms that direct-runtime tables are preserved.
+8. Validate every CRM HTTP route, Supabase Auth/RBAC boundary, webhook idempotency, concurrent-write handling, financial totals, backup/restore procedure and performance before switching the live service to `CRM_RUNTIME_BACKEND=postgres`.
+9. Keep JSON files and backups intact until reconciliation is signed off. Deploy only after CI, migration rehearsal, rollback rehearsal, and explicit owner approval.
 
 ## CRM schema migration commands
 
@@ -101,7 +101,8 @@ The branch adds a separate import planner and a guarded one-time importer for th
 - \`npm run crm:db:import:plan\` reads the protected CRM JSON source, validates the complete mapping against the installed private schema, checks staff UUIDs against \`auth.users\`, reports row counts, and verifies that operational target tables are empty. It performs zero writes.
 - \`npm run crm:db:import\` is the apply command. It refuses to run unless \`CRM_DATA_IMPORT_APPROVED=yes\`, \`CRM_REVIEWED_IMPORT_PLAN_SHA256\` exactly matches the reviewed plan, and \`VERIFIED_BACKUP_PATH\` plus \`VERIFIED_BACKUP_SHA256\` identify a non-empty, hash-verified database backup.
 - Secrets are never copied from the JSON source. Secret fields are converted to server-side \`env:VARIABLE_NAME\` references and the required environment variables must already exist. One-time share/invite tokens are stored only as SHA-256 hashes. Legacy password hashes and CRM bearer-token hashes are excluded.
-- The importer inserts into normalized CRM tables in foreign-key order, uses a single transaction, and verifies key record counts plus proforma/order/final-invoice financial totals before commit.
+- The importer inserts into normalized CRM tables in foreign-key order, uses a single transaction, verifies row counts for every mapped table, rehydrates and compares all mapped fields, and reconciles proforma/order/final-invoice financial totals before commit.
+- The 134-table schema is classified as 131 legacy-snapshot-mapped tables plus three direct-runtime-managed tables (`website_customer_links`, `website_catalog_links`, `integration_outbox`). The importer inventories and preserves the latter; it never invents them from legacy JSON.
 - Existing auth-owned staff/RBAC rows are merged with \`ON CONFLICT DO NOTHING\`; staff identities must already match real \`auth.users\` UUIDs.
 
 **Important:** this importer does not switch the CRM runtime from \`JsonCrmRepository\` to PostgreSQL, does not delete the JSON source or backups, and does not deploy the application. Runtime repository cutover and read/write integration tests remain separate required work. Do not run the apply command against production until the exact plan and backup have been reviewed and explicitly approved.
