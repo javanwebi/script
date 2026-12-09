@@ -84,6 +84,11 @@ test('VPS read-only preflight inspects non-history source archives without expos
   assert.match(querySection, /WHEN jsonb_typeof\(payload\)='array' THEN CASE WHEN jsonb_array_length\(payload\)>0/);
   assert.match(querySection, /first_array_item_keys/);
   assert.match(querySection, /WHEN jsonb_typeof\(v\)='array' THEN CASE WHEN jsonb_array_length\(v\)>0/);
+  assert.match(querySection, /recognized_top_level_keys/);
+  assert.match(querySection, /recognized_nested_keys/);
+  assert.match(querySection, /top_level_key_count/);
+  assert.match(querySection, /WHERE k = ANY\\(ARRAY\\[/);
+  assert.match(querySection, /WHERE nk = ANY\\(ARRAY\\[/);
   assert.match(querySection, /top_level_value_metadata/);
   assert.doesNotMatch(querySection, /SELECT\s+payload\s*(?:,|FROM)/i, 'raw archive payload must never be selected');
 });
