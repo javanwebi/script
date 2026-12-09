@@ -68,6 +68,8 @@ export const crmReadOnlyClient = {
     crmRead<SepidarPage<any>>('/api/v1/site/catalog/products?q=' + encodeURIComponent(query) + '&limit=' + encodeURIComponent(String(limit)) + '&offset=' + encodeURIComponent(String(offset))),
   listCustomerPrices: (websiteCustomerKey: string, query = '', limit = 50, offset = 0) =>
     crmRead<SepidarPage<any>>('/api/v1/site/customers/' + encodeURIComponent(websiteCustomerKey) + '/catalog/prices?q=' + encodeURIComponent(query) + '&limit=' + encodeURIComponent(String(limit)) + '&offset=' + encodeURIComponent(String(offset))),
+  getCommercialProduct: (sku: string, websiteCustomerKey: string) =>
+    crmRead<any>('/api/v1/site/customers/' + encodeURIComponent(websiteCustomerKey) + '/catalog/products/' + encodeURIComponent(sku) + '/commercial'),
   getCustomerPrice: (sku: string, websiteCustomerKey: string) =>
     crmRead<any>('/api/v1/site/customers/' + encodeURIComponent(websiteCustomerKey) + '/catalog/products/' + encodeURIComponent(sku) + '/price'),
   getStock: (sku: string, warehouseCode?: string) =>
