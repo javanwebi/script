@@ -93,11 +93,12 @@ export async function createCanonicalCustomerDossier(client: SqlClient, input: u
     SELECT x.id FROM crm.contacts x WHERE
       (x.source_system='sanatpish' AND x.external_id=ANY($1::text[]))
       OR ($2::text IS NOT NULL AND x.portal_account_portal_user_id=$2)
-      OR ($3::text<>'' AND right(regexp_replace(coalesce(x.mobile,''),'[^0-9]','','g'),10)=$3)
-      OR ($3::text<>'' AND right(regexp_replace(coalesce(x.phone,''),'[^0-9]','','g'),10)=$3)
+      OR ($3::text<>'' AND right(regexp_replace(translate(coalesce(x.mobile,''),'۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩','01234567890123456789'),'[^0-9]','','g'),10)=$3)
+      OR ($3::text<>'' AND right(regexp_replace(translate(coalesce(x.phone,''),'۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩','01234567890123456789'),'[^0-9]','','g'),10)=$3)
       OR ($4::text<>'' AND lower(btrim(coalesce(x.email,'')))=$4)
-      LIMIT 1`,[[websiteCustomerKey,websiteCustomerKey.slice(websiteCustomerKey.indexOf(':')+1),c.user_id].filter(Boolean),c.user_id||null,String(c.phone||'').replace(/[^0-9]/g,'').slice(-10),String(c.email||'').trim().toLowerCase()]);
+      LIMIT 1`,[[websiteCustomerKey,websiteCustomerKey.slice(websiteCustomerKey.indexOf(':')+1),c.user_id].filter(Boolean),c.user_id||null,String(c.phone||'').replace(/[۰-۹]/g,x=>String('۰۱۲۳۴۵۶۷۸۹'.indexOf(x))).replace(/[٠-٩]/g,x=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(x))).replace(/[^0-9]/g,'').slice(-10),String(c.email||'').trim().toLowerCase()]);
   if(possible.rowCount)throw new CanonicalLinkError(409,'CRM_CANONICAL_EXISTING_DOSSIER');
+  if(c.has_login||c.user_id)throw new CanonicalLinkError(409,'CRM_CANONICAL_PORTAL_REVIEW_REQUIRED');
   if(!String(c.name||'').trim())throw new CanonicalLinkError(409,'CRM_CANONICAL_NAME_REQUIRED');
   // Require exact existing price-list ID, grade and currency in both schemas.
   // Never invent a default or assume an unmatched A/B/C code is equivalent.
