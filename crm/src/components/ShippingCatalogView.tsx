@@ -34,7 +34,7 @@ export default function ShippingCatalogView(){
  <label className="block text-xs">نام شرکت<input required maxLength={120} className={field} value={carrier.name} onChange={e=>setCarrier({...carrier,name:e.target.value})}/></label>
  <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={carrier.active} onChange={e=>setCarrier({...carrier,active:e.target.checked})}/>فعال در سایت</label>
  <button disabled={busy} className="rounded-lg bg-teal-700 text-white px-3 py-2 text-xs">ذخیره شرکت</button><button type="button" onClick={()=>setCarrier({name:'',active:false})} className="mr-2 text-xs underline">جدید</button>
- <div className="divide-y">{carriers.map(c=><div key={c.id} className="flex items-center justify-between py-2 text-xs"><span>{c.name} · {c.active?'فعال':'غیرفعال'}</span><button type="button" onClick={()=>setCarrier(c)} className="underline">ویرایش</button></div>)}</div>
+ <div className="divide-y">{carriers.map(c=><div key={c.id} className="flex items-center justify-between py-2 text-xs"><span>{c.name} · {c.active?'فعال':'غیرفعال'}</span><button type="button" onClick={()=>setCarrier({id:c.id,revision:c.revision,name:c.name,active:c.active})} className="underline">ویرایش</button></div>)}</div>
  </form>
  <form onSubmit={e=>{e.preventDefault();void save('services');}} className="border rounded-xl p-3 space-y-2">
  <h3 className="text-sm font-bold">{service.id?'ویرایش خدمت':'افزودن خدمت و تعرفه'}</h3>
@@ -45,7 +45,7 @@ export default function ShippingCatalogView(){
  {service.feeMode==='fixed'&&<label className="block text-xs">هزینه به تومان<input type="number" min={0} max={1000000000} step={1} required className={field} value={service.feeToman} onChange={e=>setService({...service,feeToman:Number(e.target.value)})}/></label>}
  <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={service.active} onChange={e=>setService({...service,active:e.target.checked})}/>فعال در سایت</label>
  <button disabled={busy} className="rounded-lg bg-teal-700 text-white px-3 py-2 text-xs">ذخیره خدمت</button><button type="button" onClick={()=>setService(blank)} className="mr-2 text-xs underline">جدید</button>
- <div className="divide-y">{services.map(s=><div key={s.id} className="flex items-center justify-between gap-2 py-2 text-xs"><span>{carriers.find(c=>c.id===s.carrierId)?.name} / {s.name} · {s.feeMode==='collect'?'پس‌کرایه':s.feeToman.toLocaleString('fa-IR')+' تومان'} · {s.active?'فعال':'غیرفعال'}</span><button type="button" onClick={()=>setService(s)} className="underline">ویرایش</button></div>)}</div>
+ <div className="divide-y">{services.map(s=><div key={s.id} className="flex items-center justify-between gap-2 py-2 text-xs"><span>{carriers.find(c=>c.id===s.carrierId)?.name} / {s.name} · {s.feeMode==='collect'?'پس‌کرایه':s.feeToman.toLocaleString('fa-IR')+' تومان'} · {s.active?'فعال':'غیرفعال'}</span><button type="button" onClick={()=>setService({id:s.id,revision:s.revision,carrierId:s.carrierId,name:s.name,description:s.description,feeMode:s.feeMode,feeToman:s.feeToman,active:s.active})} className="underline">ویرایش</button></div>)}</div>
  </form></div>}
  </section>;
 }
