@@ -283,8 +283,10 @@ export interface ContactItem {
   owner: string;
   visibilityPermission?: string;
   categories?: string[];
-  priceListId?: string;
-  gradeCode?: string;
+  priceListId?: string | null;
+  gradeCode?: string | null;
+  commercialDataStatus?: 'not_linked' | 'linked' | 'needs_review';
+  commercialDataSyncedAt?: string;
   paymentProfile?: CustomerPaymentProfile;
   portalAccount?: CustomerPortalAccount;
   createdAtDate: string;
@@ -960,6 +962,20 @@ export interface SepidarProduct {
   warehouseCode?: string;
   asOf?: string;
 }
+export interface SepidarCustomer {
+  id: string;
+  customerCode: string;
+  name: string;
+  companyName?: string;
+  mobile?: string;
+  phone?: string;
+  nationalOrEconomicId?: string;
+  isActive: boolean;
+  priceListCode?: string;
+  currentDebt?: number;
+  asOf: string;
+}
+
 export interface SepidarCommercialDocument {
   id: string;
   number: string;
