@@ -991,7 +991,7 @@ app.post('/api/crm/deals', (req, res) => {
     pipelineName: body.pipelineName || db.pipelines[0]?.name,
     status: body.status || 'Pending',
     source: body.source || 'manual',
-    accountingSyncStatus: body.accountingSyncStatus || 'not_synced',
+    accountingSyncStatus: 'not_synced',
     hasWarning: body.hasWarning ?? false,
     warningReason: body.warningReason,
     createdAt: body.createdAt || formatPersianDateTime(),
@@ -1009,8 +1009,6 @@ app.post('/api/crm/deals', (req, res) => {
     visibilityPermission: body.visibilityPermission || 'responsible_only',
     tags: Array.isArray(body.tags) ? body.tags : [],
     notes: body.notes,
-    products: body.products,
-    productList: body.productList,
     buyerInfo: body.buyerInfo,
     nextActivity: body.nextActivity,
   };
@@ -1038,7 +1036,7 @@ app.patch('/api/crm/deals/:id', (req, res) => {
   const idx = db.deals.findIndex((d) => d.id === id);
   if (idx === -1) return res.status(404).json({ ok: false, error: 'معامله یافت نشد.' });
 
-  const allowed = ['title','contactId','customerName','companyName','stageId','stageName','pipelineId','pipelineName','status','source','hasWarning','warningReason','expectedCloseDate','phone','email','owner','creator','leadSource','nextActivityNote','address','fieldOfActivity','postalCode','visibilityPermission','tags','notes','description','products','productList','buyerInfo','nextActivity'];
+  const allowed = ['title','contactId','customerName','companyName','stageId','stageName','pipelineId','pipelineName','status','source','hasWarning','warningReason','expectedCloseDate','phone','email','owner','creator','leadSource','nextActivityNote','address','fieldOfActivity','postalCode','visibilityPermission','tags','notes','description','buyerInfo','nextActivity'];
   const safePatch: Record<string, any> = {};
   for (const key of allowed) if (Object.prototype.hasOwnProperty.call(patch, key)) safePatch[key] = patch[key];
   const updated = { ...db.deals[idx], ...safePatch, id, updatedAt: new Date().toISOString() };
