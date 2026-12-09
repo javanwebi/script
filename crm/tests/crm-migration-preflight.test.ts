@@ -71,6 +71,18 @@ test('CRM production import preflight rejects preview customers and sample catal
 });
 
 
+test('VPS read-only preflight never emits arbitrary keys from known-path archive objects', () => {
+  const scriptPath = path.resolve(process.cwd(), 'ops/crm-readonly-vps-preflight.sh');
+  const source = readFileSync(scriptPath, 'utf8');
+  const start = source.indexOf('report.sourceArchiveOperationalCandidates = (await client.query(');
+  const end = source.indexOf('      )).rows;', start);
+  assert.ok(start >= 0 && end > start, 'known-path archive metadata query must be present');
+  const querySection = source.slice(start, end);
+  assert.match(querySection, /top_level_key_count/);
+  assert.match(querySection, /recognized_top_level_keys/);
+  assert.doesNotMatch(querySection, /AS top_level_keys/);
+});
+
 test('VPS read-only preflight inspects non-history source archives without exposing payload values', () => {
   const scriptPath = path.resolve(process.cwd(), 'ops/crm-readonly-vps-preflight.sh');
   const source = readFileSync(scriptPath, 'utf8');
