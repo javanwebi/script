@@ -731,7 +731,6 @@ export default function CustomerDetailDrawer({
 
           {/* ================= TAB 2: WEBSITE PORTAL PROVISIONING (sanatpish.com) ================= */}
 
-          )}
           {activeTab === 'portal' && (
             <div className="space-y-4">
               <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2">
@@ -938,7 +937,6 @@ export default function CustomerDetailDrawer({
 
           {/* ================= TAB 3: PROFILE & ACCOUNTING CODING ================= */}
 
-          )}
           {activeTab === 'profile' && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               <div>
