@@ -1701,9 +1701,10 @@ app.post('/api/v1/inquiries', requireWebsiteApiKey, (req, res) => {
   }
   const rawIdentifier = String(customerIdentifier || buyer.customerId || '').trim();
   const phone = normalizeDigits(String(buyer.mobile || buyer.phone || ''));
+  // Link only by exact canonical CRM/site identity. Phone is retained as inquiry
+  // contact data but never used to merge or attach a customer dossier.
   const contact = db.contacts.find((c) =>
-    (rawIdentifier && (c.id === rawIdentifier || c.externalId === rawIdentifier || c.portalAccount?.portalUserId === rawIdentifier)) ||
-    (phone && c.mobile && normalizeDigits(c.mobile) === phone)
+    rawIdentifier && (c.id === rawIdentifier || c.externalId === rawIdentifier || c.portalAccount?.portalUserId === rawIdentifier)
   );
   const mappedItems = items.map((item: any, index: number) => ({
     id: 'inq-item-' + crypto.randomUUID(),
