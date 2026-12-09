@@ -127,7 +127,6 @@ export default function ContactsView({
 
   // Active 360° Customer Drawer
   const [activeContactId, setActiveContactId] = useState<string | null>(null);
-  const [provisioningId, setProvisioningId] = useState<string | null>(null);
 
   // Create Contact Modal
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -271,21 +270,6 @@ export default function ContactsView({
       setSelectedIds((prev) => prev.filter((id) => !pageIds.includes(id)));
     } else {
       setSelectedIds((prev) => Array.from(new Set([...prev, ...pageIds])));
-    }
-  };
-
-  const handleQuickProvisionPortal = async (contact: ContactItem) => {
-    setProvisioningId(contact.id);
-    try {
-      await crmApi.provisionCustomerPortal(contact.id, 'activate');
-      await onRefreshBootstrap();
-      onShowToast(
-        `پنل سایت sanatpish.com برای «${contact.name}» با لیست قیمت گرید ${contact.gradeCode || 'E'} فعال شد.`
-      );
-    } catch (err: any) {
-      onShowToast(err.message || 'خطا در فعال‌سازی پنل سایت');
-    } finally {
-      setProvisioningId(null);
     }
   };
 
@@ -754,7 +738,7 @@ export default function ContactsView({
                 <tbody className="divide-y divide-slate-100">
                   {paginatedContacts.length === 0 ? (
                     <tr>
-                      <td colSpan={7} className="py-12 text-center text-slate-500 space-y-2">
+                      <td colSpan={6} className="py-12 text-center text-slate-500 space-y-2">
                         <div>مشتری مطابق فیلتر انتخابی یافت نشد.</div>
                         <button
                           type="button"
@@ -853,30 +837,13 @@ export default function ContactsView({
 
                           {/* Portal Status + One-click Provision */}
                           <td className="py-3 px-3 whitespace-nowrap">
-                            {c.portalAccount?.enabled ? (
+                            {c.portalAccount?.enabled && c.portalAccount?.portalUserId && /^[0-9a-f-]{36}$/i.test(c.portalAccount.portalUserId) ? (
                               <div className="space-y-0.5">
-                                <div className="text-emerald-700 font-bold flex items-center gap-1">
-                                  <Check className="w-3.5 h-3.5" />
-                                  <span>پنل فعال</span>
-                                </div>
-                                <div className="text-[10px] font-mono text-slate-500" dir="ltr">
-                                  {c.portalAccount.portalUserId || c.portalAccount.username}
-                                </div>
+                                <div className="text-emerald-700 font-bold flex items-center gap-1"><Check className="w-3.5 h-3.5" /><span>حساب سایت متصل</span></div>
+                                <div className="text-[10px] text-slate-500">هویت تأییدشده</div>
                               </div>
                             ) : (
-                              <button
-                                type="button"
-                                disabled={provisioningId === c.id}
-                                onClick={() => handleQuickProvisionPortal(c)}
-                                className="px-2.5 py-1 bg-white border border-[#009688] text-[#009688] hover:bg-teal-50 rounded text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
-                              >
-                                {provisioningId === c.id ? (
-                                  <Loader2 className="w-3 h-3 animate-spin" />
-                                ) : (
-                                  <Globe className="w-3 h-3" />
-                                )}
-                                <span>افتتاح پنل سایت</span>
-                              </button>
+                              <span className="text-[11px] text-amber-700">اتصال حساب پس از تکمیل API امن سایت</span>
                             )}
                           </td>
 
