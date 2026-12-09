@@ -41,6 +41,7 @@ on:
       - 'src/services/adminService.ts'
       - 'src/services/apiIntegrationScopes.ts'
       - 'crm/tests/sepidar-read-only.test.ts'
+      - 'crm/tests/site-integration-auth.test.ts'
       - 'server/db/canonicalCustomerDirectory.ts'
       - 'crm/server/postgresRepository.ts'
       - 'crm/server/postgresRuntime.ts'
@@ -197,3 +198,6 @@ jobs:
 
       - name: Verify Sepidar read-only boundary
         run: node --import tsx --test crm/tests/sepidar-read-only.test.ts
+
+      - name: Verify website bridge token scopes
+        run: node --import tsx --test crm/tests/site-integration-auth.test.ts
