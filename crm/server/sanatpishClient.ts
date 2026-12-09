@@ -556,21 +556,12 @@ export async function pollSanatpishNow(options: {
     });
 
     try {
-      const [remoteCustomers, pendingInquiries, recoveryInquiries] = await Promise.all([
+      const [remoteCustomers, mergedInquiries] = await Promise.all([
         fetchAllPaginated<any>('/api/v1/customers', 'customers', auditDirection),
-        fetchAllPaginated<any>('/api/v1/inquiries?status=pending', 'inquiries', auditDirection),
-        doFullSweep
-          ? fetchAllPaginated<any>('/api/v1/inquiries', 'inquiries', auditDirection).catch(() => [])
-          : Promise.resolve([]),
+        // Read every status so customer decisions and Sepidar document references
+        // flow back into the CRM, not just newly pending requests.
+        fetchAllPaginated<any>('/api/v1/inquiries?status=all', 'inquiries', auditDirection),
       ]);
-
-      // Merge pending + recovery inquiries uniquely by id
-      const inquiryById = new Map<string, any>();
-      for (const item of [...recoveryInquiries, ...pendingInquiries]) {
-        const extId = String(item?.id || item?.code || '').trim();
-        if (extId) inquiryById.set(extId, item);
-      }
-      const mergedInquiries = Array.from(inquiryById.values());
 
       // Enrich only NEW or revision-changed inquiries with GET /api/v1/inquiries/{id}
       const currentDb = crmRepo.read();
@@ -712,6 +703,13 @@ export async function pollSanatpishNow(options: {
               existing.companyName = String(inq.company || inq.companyName || matchedContact?.companyName || existing.companyName || '') || undefined;
               existing.phone = phoneNorm || existing.phone;
               existing.items = mappedItems;
+              existing.status = crmStatus;
+              existing.customerDecision = inq.customerDecision === 'accepted' || inq.customerDecision === 'rejected' ? inq.customerDecision : existing.customerDecision;
+              existing.customerDecisionAt = inq.customerDecisionAt ? String(inq.customerDecisionAt) : existing.customerDecisionAt;
+              existing.sepidarDocumentId = sepidarDocument?.id ? String(sepidarDocument.id) : existing.sepidarDocumentId;
+              existing.sepidarDocumentNumber = sepidarDocument?.number ? String(sepidarDocument.number) : existing.sepidarDocumentNumber;
+              existing.sepidarPdfUrl = sepidarDocument?.pdfUrl ? String(sepidarDocument.pdfUrl) : existing.sepidarPdfUrl;
+              existing.sepidarDocumentSyncedAt = sepidarDocument?.asOf ? String(sepidarDocument.asOf) : existing.sepidarDocumentSyncedAt;
               existing.notes = String(inq.message || inq.note || inq.description || existing.notes || '');
               existing.revision = remoteRevision;
               existing.updatedAt = now;
@@ -744,7 +742,13 @@ export async function pollSanatpishNow(options: {
             phone: phoneNorm || matchedContact?.mobile || matchedContact?.phone || undefined,
             assignedExpert: matchedContact?.owner || 'مدیر فروش',
             priority: 'normal',
-            status: 'new',
+            status: crmStatus,
+            customerDecision: inq.customerDecision === 'accepted' || inq.customerDecision === 'rejected' ? inq.customerDecision : undefined,
+            customerDecisionAt: inq.customerDecisionAt ? String(inq.customerDecisionAt) : undefined,
+            sepidarDocumentId: sepidarDocument?.id ? String(sepidarDocument.id) : undefined,
+            sepidarDocumentNumber: sepidarDocument?.number ? String(sepidarDocument.number) : undefined,
+            sepidarPdfUrl: sepidarDocument?.pdfUrl ? String(sepidarDocument.pdfUrl) : undefined,
+            sepidarDocumentSyncedAt: sepidarDocument?.asOf ? String(sepidarDocument.asOf) : undefined,
             items: mappedItems,
             notes: String(inq.message || inq.note || inq.description || ''),
             slaDeadlineAt,
