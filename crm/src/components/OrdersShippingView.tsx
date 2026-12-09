@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import ShippingCatalogView from './ShippingCatalogView';
+import QuoteFulfillmentView from './QuoteFulfillmentView';
 import QuoteCheckoutQueue from './QuoteCheckoutQueue';
 import {
   ShoppingCart,
@@ -514,6 +515,7 @@ export default function OrdersShippingView({
       {tab === 'shipping' && (
         <div className="space-y-3">
           <ShippingCatalogView />
+          {(session.effective.isSuperAdmin || session.effective.dataScope==='all') && <QuoteFulfillmentView />}
           <div className="flex justify-end">
             <button
               type="button"
