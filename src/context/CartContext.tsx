@@ -295,6 +295,20 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
   const [quoteCheckoutId, setQuoteCheckoutId] = useState<string | null>(null);
   const quoteCheckout = inquiries.find((inquiry) => inquiry.id === quoteCheckoutId) || null;
 
+  // Legacy local-price quote checkouts are no longer valid. Official Sepidar
+  // proformas are reviewed in the portal; order handling remains with CRM.
+  useEffect(() => {
+    if (!quoteCheckoutId) return;
+    const quote = inquiries.find((item) => item.id === quoteCheckoutId);
+    if (!quote?.sepidarDocument) {
+      setQuoteCheckoutId(null);
+      setCart([]);
+      durableStorage.removeItem(QUOTE_CHECKOUT_STORAGE_KEY);
+      durableStorage.removeItem(CART_STORAGE_KEY);
+    }
+  }, [quoteCheckoutId, inquiries]);
+
+
   useEffect(() => {
     if (!currentUser) {
       setQuoteCheckoutId(null);
@@ -613,80 +627,12 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const addAcceptedQuoteToCart = (inquiryId: string): boolean => {
     const quote = inquiries.find((item) => item.id === inquiryId);
-    if (!quote || quote.status !== "approved" || quote.customerDecision !== "accepted") {
-      showQuoteNotice("ابتدا پیش‌فاکتور را تأیید کنید.", true);
+    if (!quote?.sepidarDocument || quote.status !== 'approved' || quote.customerDecision !== 'accepted') {
+      showQuoteNotice('فقط پیش‌فاکتور رسمی سپیدار قابل بررسی است. درخواست خرید پس از تأیید در CRM پیگیری می‌شود.', true);
       return false;
     }
-    const validUntil = quote.priceValidityDate ? Date.parse(quote.priceValidityDate) : NaN;
-    if (!Number.isFinite(validUntil) || validUntil <= Date.now()) {
-      showQuoteNotice("اعتبار پیش‌فاکتور پایان یافته است. درخواست قیمت جدید ثبت کنید.", true);
-      return false;
-    }
-    const lines = quote.items || [];
-    if (!lines.length) {
-      showQuoteNotice("اقلام پیش‌فاکتور قابل بازیابی نیستند.", true);
-      return false;
-    }
-    const catalog = getManagedCatalogProducts();
-    const quotedCart = lines.map((line) => {
-      const code = String(line.productCode || "").trim();
-      const family = getProductByCode(code) || catalog.find((candidate) =>
-        (candidate.variants || []).some((variant: any) =>
-          [variant.code, variant.accountingCode, variant.vitrinCode]
-            .some((value) => String(value || "").trim().toLowerCase() === code.toLowerCase()),
-        ),
-      );
-      const variant = family?.variants?.find((candidate: any) =>
-        [candidate.code, candidate.accountingCode, candidate.vitrinCode]
-          .some((value) => String(value || "").trim().toLowerCase() === code.toLowerCase()),
-      );
-      const price = Number(line.suggestedPrice ?? line.unitPriceToman);
-      if (
-        !family ||
-        (String(family.code).toLowerCase() !== code.toLowerCase() && !variant) ||
-        !Number.isSafeInteger(price) ||
-        price < 0 ||
-        !Number.isInteger(Number(line.quantity)) ||
-        Number(line.quantity) < 1
-      ) return null;
-      const product = {
-        ...family,
-        code,
-        name: line.productName || variant?.name || family.name,
-        brand: line.brand || variant?.brand || family.brand,
-        unit: line.unit || variant?.unit || family.unit,
-        variantSize: line.variantSize || variant?.size,
-        accountingCode: line.accountingCode || variant?.accountingCode,
-        vitrinCode: line.vitrinCode || variant?.vitrinCode,
-        technicalSpecs: line.technicalSpecs || variant?.technicalSpecs || family.technicalSpecs,
-        images: variant?.images?.length ? variant.images : family.images,
-        inquiryOnly: false,
-        quotePriceLocked: true,
-        prices: { ...family.prices, base: price, retail: price, wholesale: price, dealer: price },
-      } as Product;
-      return { product, quantity: Number(line.quantity) };
-    });
-    if (quotedCart.some((item) => item === null)) {
-      showQuoteNotice("یکی از کالاهای پیش‌فاکتور در کاتالوگ فعلی قابل بازیابی نیست؛ با فروش تماس بگیرید.", true);
-      return false;
-    }
-    if (cart.length) {
-      const sameCart = cart.length === quotedCart.length && cart.every((item) =>
-        quotedCart.some((quoted) => quoted!.product.code === item.product.code && quoted!.quantity === item.quantity),
-      );
-      if (!sameCart || (quoteCheckoutId && quoteCheckoutId !== inquiryId)) {
-        showQuoteNotice("برای حفظ قیمت قطعی، ابتدا سفارش فعلی را ثبت کنید یا سبد خرید را خالی کنید.", true);
-        return false;
-      }
-    }
-    setAppliedDiscount(null);
-    setDiscountError(null);
-    setUsedClubPoints(0);
-    setCart(quotedCart as CartItem[]);
-    setQuoteCheckoutId(inquiryId);
-    durableStorage.setItem(QUOTE_CHECKOUT_STORAGE_KEY, JSON.stringify({ customerId: currentUser?.id, inquiryId }));
-    showQuoteNotice("اقلام با قیمت قطعی پیش‌فاکتور به سبد خرید اضافه شدند.");
-    return true;
+    showQuoteNotice('تأیید پیش‌فاکتور ثبت شده است؛ ادامه سفارش توسط واحد فروش در CRM پیگیری می‌شود.', false);
+    return false;
   };
 
   const applyDiscountCode = (codeStr: string): boolean => {
