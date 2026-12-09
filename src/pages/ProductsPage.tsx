@@ -151,7 +151,6 @@ export const ProductsPage: React.FC = () => {
   const subParam = searchParams.get("sub") || "all";
   const queryParam = searchParams.get("q") || "";
   const brandParam = searchParams.get("brand") || "all";
-  const stockParam = searchParams.get("stock") === "1";
   const imageParam = searchParams.get("image") === "1";
 
   const [selectedCategory, setSelectedCategory] =
@@ -164,7 +163,6 @@ export const ProductsPage: React.FC = () => {
     "code_asc" | "name_asc" | "rating_desc"
   >("code_asc");
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
-  const [inStockOnly, setInStockOnly] = useState<boolean>(false);
   const [hasCatalogueImageFilter, setHasCatalogueImageFilter] =
     useState<boolean>(imageParam);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
@@ -294,10 +292,9 @@ export const ProductsPage: React.FC = () => {
     setSelectedSubcategory(subParam);
     setSearchQuery(queryParam);
     setSelectedBrand(brandParam);
-    setInStockOnly(false);
     setHasCatalogueImageFilter(imageParam);
     setCurrentPage(1);
-  }, [categoryParam, subParam, queryParam, brandParam, stockParam, imageParam]);
+  }, [categoryParam, subParam, queryParam, brandParam, imageParam]);
 
   // Legacy category-query URLs for belts should land on the dedicated, canonical belt page.
   useEffect(() => {
@@ -386,7 +383,6 @@ export const ProductsPage: React.FC = () => {
     selectedCategory,
     selectedSubcategory,
     selectedBrand,
-    inStockOnly,
     hasCatalogueImageFilter,
     searchQuery,
     sortBy,
@@ -448,7 +444,6 @@ export const ProductsPage: React.FC = () => {
     (selectedCategory !== "all" ? 1 : 0) +
     (selectedSubcategory !== "all" ? 1 : 0) +
     (selectedBrand !== "all" ? 1 : 0) +
-    (inStockOnly ? 1 : 0) +
     (hasCatalogueImageFilter ? 1 : 0) +
     (searchQuery.trim() ? 1 : 0);
 
