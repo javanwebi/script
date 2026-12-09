@@ -127,9 +127,8 @@ export async function createCanonicalCustomerDossier(client: SqlClient, input: u
       portal_account_enabled,portal_account_site_url,portal_account_username,portal_account_status,
       created_at_date,raw_date,updated_at,accent_color
     ) VALUES($1,'sanatpish',$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,NULL,NULL,'not_linked',NULL,
-      NULL,0,0,0,0,0,0,0,0,false,'https://sanatpish.com/panel','','not_created',$12,$13,$14,'teal')`,
+      NULL,0,0,0,0,0,0,0,0,false,'https://sanatpish.com/panel','','not_created',$13,$14,$15,'teal')`,
       [id,websiteCustomerKey,c.approved_b2b,c.approval_status,c.name,c.company?'company':'person',c.company,c.phone,c.email,c.city,'C-'+crypto.randomUUID(),actor.fullName,date,now.slice(0,10),now]);
-  await client.query("INSERT INTO crm.contacts_payment_profile_allowed_methods(parent_id,position,value) VALUES($1,0,'cash')",[id]);
   await client.query("INSERT INTO crm.website_customer_links(contact_id,website_customer_key,link_status,verified_at) VALUES($1,$2,'verified',now())",[id,websiteCustomerKey]);
   await client.query("INSERT INTO crm.audit_logs(id,timestamp,created_at,user_id,user_name,action,module,entity_type,entity_id,status) VALUES($1,$2,$2,$3,$4,'canonical_customer_dossier_created','contacts','contact',$5,'success')",['audit-'+crypto.randomUUID(),now,actor.id,actor.fullName,id]);
   await client.query('UPDATE crm.schema_metadata SET updated_at=$1 WHERE id=1',[now]);
