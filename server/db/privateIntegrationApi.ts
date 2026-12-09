@@ -189,42 +189,77 @@ function requireScope(identity: AuthenticatedIntegration, scope: string) {
 type InquiryRow = Record<string, any>;
 
 function safeInquiry(inquiry: InquiryRow, includePhone: boolean) {
-  const result: InquiryRow = {
-    id: String(inquiry.id || ''),
-    revision: Math.max(1, Number(inquiry.revision) || 1),
-    inquiryNumber: String(inquiry.inquiryNumber || inquiry.id || ''),
-    source: String(inquiry.source || 'sanatpish.com'),
-    customerId: inquiry.customerId ? String(inquiry.customerId) : null,
-    customerName: String(inquiry.customerName || ''),
-    companyName: String(inquiry.companyName || inquiry.company || ''),
-    productCode: String(inquiry.productCode || ''),
-    productName: String(inquiry.productName || ''),
-    requestedQty: Number(inquiry.requestedQty || 0),
-    notes: String(inquiry.notes || ''),
-    status: String(inquiry.status || 'pending'),
-    createdAt: inquiry.createdAt || null,
-    // Legacy site-local quote values are deliberately not exposed to CRM.
+  const source = inquiry;
+  const items = Array.isArray(source.items) ? source.items.slice(0, 100).map((item: any) => ({
+    productCode: String(item?.productCode || item?.sku || ''),
+    productName: String(item?.productName || item?.title || ''),
+    quantity: Number.isSafeInteger(Number(item?.quantity)) && Number(item.quantity) > 0 ? Number(item.quantity) : 0,
+    unit: String(item?.unit || 'عدد').slice(0, 30),
+    brand: item?.brand ? String(item.brand).slice(0, 100) : undefined,
+  })) : [];
+  const rawDocument = source.sepidarDocument && typeof source.sepidarDocument === 'object' ? source.sepidarDocument : null;
+  const document = rawDocument && rawDocument.source === 'sepidar' && rawDocument.type === 'proforma' ? {
+    source: 'sepidar',
+    type: 'proforma',
+    id: String(rawDocument.id || ''),
+    number: String(rawDocument.number || ''),
+    customerCode: String(rawDocument.customerCode || ''),
+    customerName: String(rawDocument.customerName || ''),
+    issueDate: String(rawDocument.issueDate || ''),
+    dueDate: rawDocument.dueDate ? String(rawDocument.dueDate) : null,
+    status: String(rawDocument.status || ''),
+    currency: rawDocument.currency === 'IRR' ? 'IRR' : 'TOMAN',
+    subtotal: Number(rawDocument.subtotal || 0),
+    taxAmount: Number(rawDocument.taxAmount || 0),
+    totalAmount: Number(rawDocument.totalAmount || 0),
+    paymentStatus: rawDocument.paymentStatus ? String(rawDocument.paymentStatus) : null,
+    pdfUrl: typeof rawDocument.pdfUrl === 'string' && rawDocument.pdfUrl.startsWith('https://') ? rawDocument.pdfUrl : null,
+    lines: Array.isArray(rawDocument.lines) ? rawDocument.lines.slice(0, 100).map((line: any) => ({
+      sku: String(line?.sku || ''),
+      title: String(line?.title || ''),
+      quantity: Number(line?.quantity || 0),
+      unit: String(line?.unit || 'عدد'),
+      unitPrice: Number(line?.unitPrice || 0),
+      totalAmount: Number(line?.totalAmount || 0),
+    })) : [],
+    relatedInquiryReference: String(rawDocument.relatedInquiryReference || ''),
+    asOf: String(rawDocument.asOf || ''),
+  } : null;
+  const result: Record<string, unknown> = {
+    id: String(source.id || ''),
+    revision: Math.max(1, Number(source.revision) || 1),
+    inquiryNumber: String(source.inquiryNumber || source.id || ''),
+    source: String(source.source || 'sanatpish.com'),
+    customerId: source.customerId ? String(source.customerId) : null,
+    customerName: String(source.customerName || ''),
+    companyName: String(source.companyName || source.company || ''),
+    productCode: String(source.productCode || items[0]?.productCode || ''),
+    productName: String(source.productName || items[0]?.productName || ''),
+    requestedQty: Number(source.requestedQty || items.reduce((sum: number, item: any) => sum + item.quantity, 0)),
+    notes: String(source.notes || ''),
+    status: String(source.status || 'pending'),
+    createdAt: source.createdAt || null,
+    // Legacy site-local quote amounts and payment terms are never an API source of truth.
     answeredPrice: null,
     subtotalAmount: null,
     taxEnabled: false,
     taxPercent: 0,
-    taxAmount: 0,
+    taxAmount: null,
     paymentMethods: [],
     paymentTerms: '',
     sellerInfo: null,
-    customerDecision: inquiry.customerDecision || null,
-    customerDecisionAt: inquiry.customerDecisionAt || null,
-    convertedOrderId: inquiry.convertedOrderId || null,
-    quoteExternalReference: inquiry.quoteExternalReference || null,
-    sepidarDocument: inquiry.sepidarDocument && typeof inquiry.sepidarDocument === 'object' ? inquiry.sepidarDocument : null,
-    answeredAt: inquiry.answeredAt || null,
-    priceValidityDate: inquiry.priceValidityDate || null,
-    items: Array.isArray(inquiry.items) ? inquiry.items : [],
+    customerDecision: source.customerDecision || null,
+    customerDecisionAt: source.customerDecisionAt || null,
+    convertedOrderId: null,
+    quoteExternalReference: document?.number || null,
+    sepidarDocument: document,
+    answeredAt: document?.asOf || null,
+    priceValidityDate: document?.dueDate || null,
+    items,
   };
-  if (includePhone) result.phone = String(inquiry.phone || '');
+  if (includePhone) result.phone = String(source.phone || '');
   return result;
 }
-
 async function listInquiries(req: Request, res: Response, identity: AuthenticatedIntegration) {
   requireScope(identity, 'inquiries:read');
   const db = await readPortal();
