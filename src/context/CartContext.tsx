@@ -63,6 +63,8 @@ export interface InquiryItem {
   date: string;
   status: "pending" | "answered" | "approved" | "rejected" | "expired" | "converted_to_order";
   answeredPrice?: number;
+  revision?: number;
+  crmPaymentPolicy?: import('../../crm/server/quotePaymentPolicy').QuotePaymentPolicy | null;
   sepidarDocument?: {
     source: 'sepidar'; type: 'proforma'; id: string; number: string; customerCode: string; customerName: string;
     issueDate: string; dueDate?: string | null; status: string; currency: 'IRR' | 'TOMAN'; totalAmount: number;
@@ -370,6 +372,8 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
                             : "answered",
                   answeredPrice: r.answeredPrice == null ? undefined : Number(r.answeredPrice),
                   sepidarDocument: r.sepidarDocument || null,
+                  revision: Number(r.revision || 1),
+                  crmPaymentPolicy: r.crmPaymentPolicy || null,
                   subtotalAmount: r.subtotalAmount == null ? undefined : Number(r.subtotalAmount),
                   taxEnabled: r.taxEnabled === true,
                   taxPercent: r.taxPercent == null ? 0 : Number(r.taxPercent),
@@ -620,7 +624,9 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const decideInquiry = async (inquiryId: string, decision: "accept" | "reject") => {
     if (!currentUser) throw new Error("برای پاسخ به پیش‌فاکتور وارد حساب شوید.");
-    const result = await portalRequest({ action: "quote_decision", inquiryId, decision });
+    const quote = inquiries.find(item => item.id === inquiryId);
+    if (!quote || !Number.isSafeInteger(quote.revision)) throw new Error('اطلاعات پیش‌فاکتور را دوباره دریافت کنید.');
+    const result = await portalRequest({ action: "quote_decision", inquiryId, decision, expectedRevision: quote.revision });
     await hydratePortal({ includeProducts: false });
     return result.inquiry as InquiryItem;
   };
