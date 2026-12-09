@@ -41,6 +41,7 @@ test('canonical bridge uses actual PostgreSQL constraints and rolls back atomica
     `);
     await client.query(await fs.readFile('crm/database/migrations/0001_crm_relational_foundation.sql','utf8'));
     await client.query("INSERT INTO crm.schema_metadata(id,schema_version,storage_engine,supabase_compatible,updated_at,admin_claimed) VALUES(1,'3.0.0','postgresql',true,'initial',false)");
+    await client.query("INSERT INTO crm.staff_users(id,auth_user_id,full_name,username,email,data_scope,commercial_limits_max_discount_percent,commercial_limits_min_price_percent_of_base,commercial_limits_max_deal_amount,commercial_limits_can_approve_credit,commercial_limits_can_approve_payment,commercial_limits_can_issue_final_invoice,commercial_limits_can_view_financials,commercial_limits_can_view_cost_and_profit,is_active,created_at,updated_at,revision) VALUES('ci-manager','11111111-1111-4111-8111-111111111111','CI Manager','manager','manager@example.invalid','all',100,0,1000000,true,true,true,true,true,true,'initial','initial',1)");
     await client.query("INSERT INTO crm.price_lists(id,code,name,description,discount_percent_from_base,currency,is_active,last_source,last_synced_at,updated_at) VALUES('ci-a','A','A','fixture',0,'IRR',true,'manual','initial','initial')");
     await client.query(`
       INSERT INTO crm.contacts(
