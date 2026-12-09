@@ -1608,140 +1608,23 @@ export function createCrmModulesRouter(): Router {
   });
 
   // ==================== 12. PUBLIC TOKEN-GUARDED PROFORMA VIEW & ONLINE CUSTOMER APPROVAL ====================
-  router.post('/api/crm/proformas/:id/share-token', requireStaffAuth, (req, res) => {
-    const ctx = req.staffAuth!;
-    const db = crmRepo.read();
-    const pf = db.proformas.find((p) => p.id === req.params.id);
-    if (!pf) return res.status(404).json({ ok: false, error: 'پیش‌فاکتور یافت نشد.' });
+  router.post('/api/crm/proformas/:id/share-token', requireStaffAuth, (_req, res) => res.status(410).json({
+    ok: false,
+    code: 'LOCAL_PROFORMA_SHARING_RETIRED',
+    error: 'لینک و تصمیم مشتری برای پیش‌فاکتور محلی غیرفعال است؛ سند رسمی از سپیدار در پنل مشتری نمایش داده می‌شود.',
+  }));
 
-    let token = pf.shareToken;
-    const now = new Date().toISOString();
-    crmRepo.update((d) => {
-      const target = d.proformas.find((p) => p.id === req.params.id)!;
-      if (!target.shareToken) {
-        target.shareToken = `pfshare_${crypto.randomBytes(18).toString('hex')}`;
-      }
-      token = target.shareToken;
-      target.sharedAt = now;
-      if (target.status === 'proforma_draft' || target.status === 'inquiry_new') {
-        target.status = 'proforma_sent';
-      }
-      target.timeline.unshift({
-        id: `ptl-${crypto.randomUUID()}`,
-        action: 'ایجاد لینک اختصاصی مشاهده و تایید آنلاین مشتری',
-        actor: ctx.user.fullName,
-        timestamp: formatPersianDateTime(),
-      });
-    });
+  router.get('/api/public/proformas/:token', (_req, res) => res.status(410).json({
+    ok: false,
+    code: 'LOCAL_PROFORMA_SHARING_RETIRED',
+    error: 'پیش‌فاکتور محلی دیگر ارائه نمی‌شود؛ برای مشاهده سند رسمی وارد پنل مشتری شوید.',
+  }));
 
-    res.json({
-      ok: true,
-      shareToken: token,
-      sharePath: `/?proformaShare=${encodeURIComponent(token!)}`,
-    });
-  });
-
-  router.get('/api/public/proformas/:token', (req, res) => {
-    const token = String(req.params.token || '').trim();
-    if (!token || token.length < 16) {
-      return res.status(404).json({ ok: false, error: 'لینک پیش‌فاکتور نامعتبر است.' });
-    }
-    const db = crmRepo.read();
-    const tokenHash = hashOneTimeToken(token);
-    const pf = db.proformas.find((p) => p.shareToken === token || p.shareTokenHash === tokenHash);
-    if (!pf) {
-      return res.status(404).json({ ok: false, error: 'پیش‌فاکتور یافت نشد یا لینک منقضی شده است.' });
-    }
-    res.json({
-      ok: true,
-      data: {
-        proforma: pf,
-        sellerProfile: db.sellerProfile,
-        companyName: db.systemSettings.companyName,
-      },
-    });
-  });
-
-  router.post('/api/public/proformas/:token/decision', (req, res) => {
-    const token = String(req.params.token || '').trim();
-    const { decision, note, selectedPaymentMethod } = req.body || {};
-    if (decision !== 'approve' && decision !== 'request_revision') {
-      return res.status(400).json({ ok: false, error: 'نوع تصمیم نامعتبر است.' });
-    }
-    const db = crmRepo.read();
-    const tokenHash = hashOneTimeToken(token);
-    const pf = db.proformas.find((p) => p.shareToken === token || p.shareTokenHash === tokenHash);
-    if (!pf) {
-      return res.status(404).json({ ok: false, error: 'پیش‌فاکتور یافت نشد.' });
-    }
-
-    const now = new Date().toISOString();
-    let updatedPf: any;
-    crmRepo.update((d) => {
-      const target = d.proformas.find((p) => p.id === pf.id)!;
-      const cleanNote = note ? String(note).trim() : '';
-      target.customerDecisionNote = cleanNote;
-      target.customerDecidedAt = now;
-      if (selectedPaymentMethod && ['cash', 'credit', 'check'].includes(selectedPaymentMethod)) {
-        target.selectedPaymentMethod = selectedPaymentMethod;
-      }
-
-      if (decision === 'approve') {
-        target.status = 'customer_approved';
-        target.approvedAt = formatPersianDateTime();
-        target.timeline.unshift({
-          id: `ptl-${crypto.randomUUID()}`,
-          action: 'تایید آنلاین پیش‌فاکتور توسط مشتری از طریق لینک اختصاصی',
-          actor: target.buyer.name || 'مشتری',
-          timestamp: formatPersianDateTime(),
-          details: cleanNote || undefined,
-        });
-      } else {
-        target.status = 'revision_requested';
-        target.customerRequestNote = cleanNote || target.customerRequestNote;
-        target.timeline.unshift({
-          id: `ptl-${crypto.randomUUID()}`,
-          action: 'ثبت درخواست اصلاح پیش‌فاکتور توسط مشتری (لینک آنلاین)',
-          actor: target.buyer.name || 'مشتری',
-          timestamp: formatPersianDateTime(),
-          details: cleanNote || undefined,
-        });
-      }
-      target.updatedAt = now;
-      updatedPf = target;
-
-      if (target.contactId) {
-        appendCustomerEventInDb(d, {
-          contactId: target.contactId,
-          eventType: 'customer_decision',
-          title:
-            decision === 'approve'
-              ? `تایید آنلاین پیش‌فاکتور #${target.proformaSerial} توسط مشتری`
-              : `درخواست اصلاح پیش‌فاکتور #${target.proformaSerial} توسط مشتری`,
-          details: cleanNote || undefined,
-          actor: target.buyer.name || 'مشتری',
-          sourceSystem: 'crm',
-          relatedProformaId: target.id,
-        });
-      }
-
-      d.notifications.unshift({
-        id: `ntf-${crypto.randomUUID()}`,
-        title:
-          decision === 'approve'
-            ? `پیش‌فاکتور #${target.proformaSerial} توسط ${target.buyer.name} تایید شد`
-            : `درخواست اصلاح روی پیش‌فاکتور #${target.proformaSerial} (${target.buyer.name})`,
-        body: cleanNote || undefined,
-        severity: decision === 'approve' ? 'info' : 'warning',
-        targetModule: 'proformas',
-        relatedEntityId: target.id,
-        isRead: false,
-        createdAt: now,
-      });
-    });
-
-    res.json({ ok: true, data: updatedPf });
-  });
+  router.post('/api/public/proformas/:token/decision', (_req, res) => res.status(410).json({
+    ok: false,
+    code: 'LOCAL_PROFORMA_DECISION_RETIRED',
+    error: 'تصمیم مشتری باید روی مرجع پیش‌فاکتور سپیدار در پنل سایت ثبت شود.',
+  }));
 
   return router;
 }
