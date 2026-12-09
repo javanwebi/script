@@ -168,32 +168,20 @@ export function downloadSamplePriceListTemplate(
   }
 }
 
-export function exportContactsToExcel(contacts: ContactItem[], priceLists: PriceList[]) {
-  const plMap = new Map(priceLists.map((p) => [p.id, p]));
-  const rows = contacts.map((c) => {
-    const pl = c.priceListId ? plMap.get(c.priceListId) : undefined;
-    const payMethods = (c.paymentProfile?.allowedMethods || ['cash'])
-      .map((m) => (m === 'cash' ? 'نقدی' : m === 'credit' ? 'اعتباری' : 'چکی'))
-      .join('، ');
-    return {
-      'کد مشتری': c.customerCode || '',
-      'نام': c.name,
-      'نوع': c.type === 'company' ? 'شرکت' : 'شخص',
-      'نام شرکت': c.companyName || '',
-      'موبایل': c.mobile || '',
-      'تلفن ثابت': c.phone || '',
-      'کد تفضیلی حسابداری': c.accountingCode || '',
-      'شهر': c.city || '',
-      'گرید': c.gradeCode || pl?.code || 'E',
-      'لیست قیمت': pl?.name || '',
-      'روش‌های پرداخت مجاز': payMethods,
-      'سقف اعتبار': c.paymentProfile?.creditLimit || 0,
-      'اعتبار مصرف‌شده': c.paymentProfile?.creditUsed || 0,
-      'سقف چک': c.paymentProfile?.checkLimit || 0,
-      'وضعیت پنل سایت': c.portalAccount?.enabled ? 'فعال' : 'غیرفعال',
-      'مسئول': c.owner,
-    };
-  });
+export function exportContactsToExcel(contacts: ContactItem[], _priceLists: PriceList[]) {
+  const rows = contacts.map((c) => ({
+    'کد مشتری CRM': c.customerCode || '',
+    'نام': c.name,
+    'نوع': c.type === 'company' ? 'شرکت' : 'شخص',
+    'نام شرکت': c.companyName || '',
+    'موبایل': c.mobile || '',
+    'تلفن ثابت': c.phone || '',
+    'کد حساب سپیدار': c.accountingCode || '',
+    'وضعیت اتصال تجاری سپیدار': c.commercialDataStatus || 'not_linked',
+    'شهر': c.city || '',
+    'مسئول CRM': c.owner || '',
+    'وضعیت پنل سایت': c.portalAccount?.enabled ? 'متصل' : 'بدون حساب',
+  }));
   downloadExcelFile('خروجی_مشتریان_صنعت_پیش.xlsx', 'مشتریان', rows);
 }
 
@@ -202,30 +190,24 @@ export function exportPriceListsToExcel(
   priceLists: PriceList[],
   singlePriceList?: PriceList
 ) {
-  const rows = items.map((it) => {
+  const sepidarItems = items.filter((item: any) => item.sourceSystem === 'sepidar');
+  const sepidarLists = priceLists.filter((list: any) => list.lastSource === 'sepidar');
+  const lists = singlePriceList ? sepidarLists.filter((list) => list.id === singlePriceList.id) : sepidarLists;
+  const rows = sepidarItems.map((it) => {
     const base: Record<string, any> = {
       'کد کالا (SKU)': it.sku,
-      'کد حسابداری': it.accountingCode || '',
+      'کد حسابداری سپیدار': it.accountingCode || '',
       'عنوان کالا': it.title,
       'دسته‌بندی': it.category,
       'واحد': it.unit,
-      'موجودی انبار': it.stockQuantity,
-      'قیمت پایه': it.basePrice,
+      'موجودی سپیدار': it.stockQuantity ?? '',
+      'قیمت پایه سپیدار': it.basePrice ?? '',
     };
-    if (singlePriceList) {
-      base[`قیمت (${singlePriceList.name})`] = it.prices[singlePriceList.id] ?? it.basePrice;
-    } else {
-      for (const pl of priceLists) {
-        base[`گرید ${pl.code} (${pl.name})`] = it.prices[pl.id] ?? it.basePrice;
-      }
-    }
+    for (const pl of lists) base['قیمت (' + pl.name + ')'] = it.prices[pl.id] ?? '';
     return base;
   });
-
-  const fileName = singlePriceList
-    ? `لیست_قیمت_گرید_${singlePriceList.code}.xlsx`
-    : 'ماتریس_۵_لیست_قیمت_صنعت_پیش.xlsx';
-  downloadExcelFile(fileName, 'لیست قیمت', rows);
+  const fileName = singlePriceList ? 'سپیدار_قیمت_' + singlePriceList.code + '.xlsx' : 'کاتالوگ_و_قیمت_سپیدار.xlsx';
+  downloadExcelFile(fileName, 'سپیدار', rows);
 }
 
 export function exportDealsToExcel(deals: Deal[]) {
@@ -234,18 +216,10 @@ export function exportDealsToExcel(deals: Deal[]) {
     'عنوان معامله': d.title,
     'مشتری': d.customerName,
     'شرکت': d.companyName || '',
-    'گرید قیمت': d.gradeCode || '-',
-    'روش پرداخت':
-      d.paymentMethod === 'credit'
-        ? 'اعتباری'
-        : d.paymentMethod === 'check'
-        ? 'چکی'
-        : 'نقدی',
-    'مبلغ': d.amount,
-    'واحد پول': d.currency,
+    'مبلغ رسمی سپیدار': '',
+    'وضعیت سند سپیدار': 'در انتظار دریافت از سپیدار',
     'مرحله': d.stageName || d.stageId,
     'کاریز': d.pipelineName || d.pipelineId || '',
-    'وضعیت حسابداری': d.accountingSyncStatus === 'synced' ? 'ارسال شده' : 'ارسال نشده',
     'مسئول': d.owner || '',
     'تاریخ ثبت': d.createdAt,
   }));
