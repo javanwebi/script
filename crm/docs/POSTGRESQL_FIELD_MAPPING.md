@@ -1364,3 +1364,16 @@ Source commit: `628ddbd2450286f9ce828de07bbce194cce3a310`. This draft maps all 6
 - Run load/performance tests for snapshot loading and transactional writes; optimize query batching/cache invalidation before production if latency is unacceptable.
 - Keep the legacy JSON source and its backups until row counts, relationships, and financial totals are reconciled and the owner explicitly approves the production cutover.
 - Keep CRM RBAC in the private `crm` schema while using Supabase Auth as the single credential and session authority.
+
+
+## Direct-runtime tables (not sourced from legacy JSON)
+
+The schema intentionally contains three additional operational tables that do not have a legacy `CrmDatabase` root and must not be fabricated during JSON import:
+
+| Table | Owner | Purpose |
+|---|---|---|
+| `website_customer_links` | Direct website/CRM identity-link repository | Verified mapping between a CRM contact and the canonical website customer key. |
+| `website_catalog_links` | Direct website catalog-link repository | Verified mapping between a CRM price-list item and the canonical website SKU, including accounting/vitrin codes. |
+| `integration_outbox` | PostgreSQL integration dispatcher | Durable, idempotent queue for outbound website/accounting events and retry state. |
+
+These tables are classified in `CRM_RUNTIME_MANAGED_TABLES`. The migration planner must inventory them, preserve any existing rows, and verify their row counts after import. They are deliberately excluded from the legacy snapshot reconstruction; they are not missing mappings. No import operation may truncate, replace, or synthesize records in these tables.
