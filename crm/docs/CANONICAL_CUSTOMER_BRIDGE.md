@@ -1,12 +1,36 @@
-# Canonical customer bridge (staged)
+# Canonical customer bridge and Sepidar authority
 
 PR #568 is stacked on PR #567. Keep CRM_CANONICAL_LINKS_ENABLED=0 in production until all gates pass.
 
-- The existing public customer directory is authoritative. The CRM-only dossier projection and one-to-one link are committed in the same serializable transaction as the audit entry. The website customer and Supabase Auth account are not changed.
-- Manager-only create is restricted to unlinked manual website contacts with no login, no approved B2B status, zero recorded credit limit/usage, no known nonzero debt, and an existing active price list with the same ID/currency and matching CRM grade code. This is a conservative cash-only initial dossier, not a financial reconciliation or price-list synchronization.
-- If the commercial mapping is missing, duplicate identity is suspected (including normalized Persian/Arabic digits), an account exists, or existing balances need mapping, refuse without writes. A repeated verified create returns the existing contact.
-- Existing links and directory reads are revalidated. Link conflicts are not silently reassigned.
-- Do not import preview JSON. Do not initialize live prices, grant credit, approve customers or create accounts as a side effect of this endpoint.
-- CI uses disposable PostgreSQL only. The previous integration fixture failed on an audit foreign key because the test actor was absent; seed a real test staff row, never remove the constraint.
-- Before enabling: reconcile actual pricing and units, implement verified customer account mapping and canonical write-through, eliminate conflicting legacy CRM and remote polling writers, validate dossier UI refresh and complete production-like portal workflow tests. Exact price ID/currency alone does not establish parity of price-list items; reconcile those separately.
-- Live website and Nginx remain unchanged. No deployment approval is implied.
+## Ownership boundaries
+
+- Sepidar is the sole source of truth for product master, accounting SKU, customer-specific price, stock, proforma, invoice, payment and commercial balance data.
+- The website owns presentation metadata (technical descriptions/images) and customer-facing inquiry capture. CRM owns customer relationships, identity links, inquiry/deal pipeline, tasks, communications and follow-up.
+- CRM reads Sepidar through a dedicated read-only gateway. There are deliberately no create/update/delete methods in that gateway. No CRM or website process writes commercial data to Sepidar.
+- CRM may write customer/inquiry events and Sepidar document references back to the website. That is a website/CRM operation, not a write to Sepidar.
+
+## Customer identity
+
+- The website customer directory remains authoritative for website identity and portal access. CRM dossiers link to website customers using exact canonical IDs, never name/phone guessing.
+- A basic CRM dossier may be created without any price list, grade, credit, payment method, balance or other commercial default. These fields remain unmapped until the Sepidar API provides the customer's exact accounting code and read-only commercial profile.
+- Duplicate website identities, existing portal accounts, ambiguous CRM matches or mismatched portal-user IDs fail closed and require review.
+- A verified link is one-to-one and audited. Repeated verification is idempotent. No website customer or Supabase Auth account is created, modified or deleted by the bridge.
+
+## Inquiry and official document flow
+
+1. Website sends an inquiry to CRM with exact SKU and quantity only. Client-supplied prices, discounts, stock and totals are discarded.
+2. CRM creates/updates a sales opportunity. It does not create a proforma, invoice, accounting order or payment status.
+3. Sales staff creates the official proforma in Sepidar itself.
+4. After the Sepidar read-only adapter retrieves it, CRM verifies the exact inquiry reference and customer accounting code, then publishes a read-only document reference/PDF URL to the website inquiry.
+5. The customer may accept/reject the document on the website. That decision is stored as a CRM/site event; it does not change the Sepidar document.
+6. CRM later reads the invoice/payment state from Sepidar. The website displays the official document and status without generating a local substitute.
+
+## API and deployment gates
+
+- The concrete Sepidar HTTP adapter is intentionally not guessed. Obtain the actual API base URL, authentication flow, endpoint catalogue, response schemas, pagination, customer account identifier, PDF/document access rules and rate limits first.
+- Until then, all Sepidar read endpoints return SEPIDAR_READ_ONLY_NOT_CONFIGURED; there is no fallback to CRM-local/demo prices, stock or documents.
+- Legacy generic accounting writes, local price-list CRUD/import, CRM-local proforma/invoice issuance and CRM quick-sale are disabled.
+- Website polling reads customer identities and all inquiry statuses only. It does not import website-side prices, orders, quotes or payment states as accounting truth.
+- CI uses disposable PostgreSQL only. The previous canonical bridge test failure was caused by a missing staff fixture; seed a real test staff row, never remove the audit foreign key.
+- Before enabling: implement the exact Sepidar adapter; map every website SKU to Sepidar item code; map each CRM contact to a Sepidar customer ledger code; validate customer-specific prices, warehouse stock, units, taxes, document totals and PDFs; test inquiry/document correlation and portal visibility; reconcile customer decisions; then perform production-like tests.
+- No live data, VPS configuration or Nginx route is changed by this branch.
