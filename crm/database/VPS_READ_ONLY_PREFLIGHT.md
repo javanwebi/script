@@ -21,7 +21,7 @@ The script expects the website repository at `/opt/sanatpish`. Set `SANATPISH_AP
 - CRM backup directory counts, aggregate sizes, and latest modification time; it never opens or prints backup contents.
 - The website's configured PostgreSQL endpoint using a transaction forced to read-only mode. If the private `crm` schema exists, it checks table inventory, required singleton runtime roots (`seller_profile`, `sanatpish_config`, `sync_state`, `settings_lists`, `sms_gateway_config`, `system_settings`, `accounting_config`, and `website_integration`), selected operational row counts, schema metadata, and the current database role's effective CRM privileges.
 - Canonical `public` table counts, `portal_kv_store` key names and item counts, user-profile role/status groups, aggregate linkage counts between `crm_customers` and `user_profiles`, Auth user count, and grouped `app_private.scoped_documents` namespace counts.
-- `app_private.source_archives` grouped metadata and sanitized operational source candidates. Archive payloads are never emitted; only source labels, hashes, timestamps, JSON types, top-level key names, and contained-item counts are reported.
+- `app_private.source_archives` grouped metadata and sanitized operational source candidates. For the previously unclassified `other` group, the preflight now reports only top-level and one-level nested JSON key names, value types, array/object item counts, hashes, timestamps, and payload byte sizes. Archive payload values are never emitted or imported.
 - Whether a running CRM container points at the same database endpoint as the website, using a one-way fingerprint that excludes username and password.
 
 ## Safety guarantees
