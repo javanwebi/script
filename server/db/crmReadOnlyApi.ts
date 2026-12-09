@@ -1,7 +1,7 @@
 import type { Express, Request, Response } from 'express';
 import { getPortalIdentity } from '../../api/portal';
 import { database, databaseEnabled } from './connection';
-import { crmReadOnlyClient, CrmReadOnlyApiError } from './crmReadOnlyClient';
+import { crmReadOnlyClient } from './crmReadOnlyClient';
 
 function sendError(res: Response,error: unknown) {
   const e=error as {status?:number;code?:string;message?:string};
@@ -11,6 +11,7 @@ function sendError(res: Response,error: unknown) {
 async function websiteCustomerKey(req: Request): Promise<string> {
   const identity=await getPortalIdentity(req);
   if(!identity.user)throw Object.assign(new Error('ابتدا وارد حساب مشتری شوید.'),{status:401,code:'PORTAL_LOGIN_REQUIRED'});
+  if(identity.user.mustChangePassword===true)throw Object.assign(new Error('ابتدا رمز اولیه حساب را تغییر دهید.'),{status:403,code:'PORTAL_PASSWORD_CHANGE_REQUIRED'});
   if(!databaseEnabled())throw Object.assign(new Error('اتصال به پایگاه داده اصلی در دسترس نیست.'),{status:503,code:'PORTAL_DATABASE_UNAVAILABLE'});
   const userId=String(identity.user.authUserId || identity.user.id || '');
   if(!userId)throw Object.assign(new Error('شناسه حساب مشتری معتبر نیست.'),{status:401,code:'PORTAL_IDENTITY_INVALID'});
@@ -26,7 +27,8 @@ export function registerCrmReadOnlyApi(app: Express) {
     res.setHeader('Cache-Control','public, max-age=60, stale-while-revalidate=30');
     try{
       const data=await crmReadOnlyClient.listProducts(String(req.query.q||''),Math.min(100,Math.max(1,Number(req.query.limit)||50)),Math.max(0,Number(req.query.offset)||0));
-      return res.json({success:true,source:'sepidar',readOnly:true,data});
+      const items=data.items.map((item:any)=>{const {basePrice,price,prices,stockQuantity,availableQuantity,...publicItem}=item;return publicItem;});
+      return res.json({success:true,source:'sepidar',readOnly:true,data:{...data,items}});
     }catch(error){return sendError(res,error);}
   });
 
