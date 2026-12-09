@@ -81,7 +81,7 @@ export function createSepidarReadOnlyService(gateway: SepidarReadOnlyGateway | n
     return gateway;
   };
   return {
-    async status(): Promise<SepidarAuthorityStatus> {
+    statusSnapshot(): SepidarAuthorityStatus {\n      return gateway ? { ...structuredClone(unavailableStatus), connected: true, state: 'connected', capabilities: { products: true, customerPrices: true, stock: true, proformas: true, invoices: true }, message: 'اتصال سپیدار از طریق درگاه فقط‌خواندنی فعال است.' } : structuredClone(unavailableStatus);\n    },\n    async status(): Promise<SepidarAuthorityStatus> {
       if (!gateway) return structuredClone(unavailableStatus);
       const status = await gateway.status();
       if (status.provider !== 'sepidar' || status.mode !== 'read_only') {
