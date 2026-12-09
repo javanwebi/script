@@ -79,6 +79,9 @@ test('VPS read-only preflight never emits arbitrary keys from known-path archive
   assert.ok(start >= 0 && end > start, 'known-path archive metadata query must be present');
   const querySection = source.slice(start, end);
   assert.match(querySection, /top_level_key_count/);
+  assert.match(querySection, /source_group/);
+  assert.match(querySection, /WHERE k = ANY\\(ARRAY\\[/);
+  assert.doesNotMatch(querySection, /AS safe_source_path/);
   assert.match(querySection, /recognized_top_level_keys/);
   assert.doesNotMatch(querySection, /AS top_level_keys/);
   assert.doesNotMatch(querySection, /SELECT\s+payload\s*(?:,|FROM)/i, 'raw archive payload must never be selected');
