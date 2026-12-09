@@ -980,11 +980,11 @@ app.post('/api/crm/deals', (req, res) => {
     contactId: body.contactId,
     customerName: body.customerName || 'مشتری جدید',
     companyName: body.companyName,
-    priceListId: body.priceListId,
-    gradeCode: body.gradeCode,
-    paymentMethod: body.paymentMethod || 'cash',
-    amount: Number(body.amount) || 0,
-    currency: body.currency || 'IRR',
+    priceListId: null,
+    gradeCode: null,
+    paymentMethod: null,
+    amount: 0,
+    currency: 'IRR',
     stageId: body.stageId || db.pipelines[0]?.stages[0]?.id || 'negotiation',
     stageName: body.stageName,
     pipelineId: body.pipelineId || db.pipelines[0]?.id || 'pipeline-site',
@@ -1030,11 +1030,18 @@ app.post('/api/crm/deals', (req, res) => {
 app.patch('/api/crm/deals/:id', (req, res) => {
   const { id } = req.params;
   const patch = req.body || {};
+  const commercialKeys = ['priceListId','gradeCode','paymentMethod','amount','currency','accountingInvoiceNo','accountingSyncStatus'];
+  if (commercialKeys.some((key) => Object.prototype.hasOwnProperty.call(patch, key))) {
+    return res.status(405).json({ ok: false, code: 'SEPIDAR_COMMERCIAL_DATA_READ_ONLY', error: 'مبلغ، قیمت، شرایط پرداخت و شماره سند معامله فقط از سپیدار خوانده می‌شوند.' });
+  }
   const db = crmRepo.read();
   const idx = db.deals.findIndex((d) => d.id === id);
   if (idx === -1) return res.status(404).json({ ok: false, error: 'معامله یافت نشد.' });
 
-  const updated = { ...db.deals[idx], ...patch, id, updatedAt: new Date().toISOString() };
+  const allowed = ['title','contactId','customerName','companyName','stageId','stageName','pipelineId','pipelineName','status','source','hasWarning','warningReason','expectedCloseDate','phone','email','owner','creator','leadSource','nextActivityNote','address','fieldOfActivity','postalCode','visibilityPermission','tags','notes','description','products','productList','buyerInfo','nextActivity'];
+  const safePatch: Record<string, any> = {};
+  for (const key of allowed) if (Object.prototype.hasOwnProperty.call(patch, key)) safePatch[key] = patch[key];
+  const updated = { ...db.deals[idx], ...safePatch, id, updatedAt: new Date().toISOString() };
   crmRepo.update((d) => {
     d.deals[idx] = updated;
   });
