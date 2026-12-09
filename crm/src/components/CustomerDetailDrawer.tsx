@@ -142,15 +142,6 @@ export default function CustomerDetailDrawer({
     setPortalPreview(null);
   }, [contact, priceLists]);
 
-  useEffect(() => {
-    if (contact && activeTab === 'portal') {
-      crmApi
-        .previewCustomerPortal(contact.id)
-        .then((res) => setPortalPreview(res.data))
-        .catch(() => {});
-    }
-  }, [contact, activeTab]);
-
   if (!contact) return null;
 
   const customerDeals = deals.filter(
@@ -254,10 +245,6 @@ export default function CustomerDetailDrawer({
         owner,
       });
       await onUpdated();
-      if (activeTab === 'portal') {
-        const preview = await crmApi.previewCustomerPortal(contact.id);
-        setPortalPreview(preview.data);
-      }
       onShowToast(
         res.webhookLog
           ? 'اطلاعات پایه مشتری به سایت همگام شد.'
@@ -996,9 +983,8 @@ export default function CustomerDetailDrawer({
                   value={accountingCode}
                   readOnly
                   placeholder="پس از اتصال API سپیدار دریافت می‌شود"
-                  className="w-full px-3 py-2 border border-slate-300 rounded-md font-mono text-left"
-                  dir="ltr"
                   className="w-full px-3 py-2 border border-slate-200 bg-slate-50 rounded-md font-mono text-left text-slate-500"
+                  dir="ltr"
                 />
                 <p className="mt-1 text-[10px] text-slate-500">کد حساب فقط از اطلاعات خوانده‌شده سپیدار ثبت می‌شود.</p>
               </div>
@@ -1193,13 +1179,7 @@ export default function CustomerDetailDrawer({
         {/* Bottom Sticky Footer */}
         <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3">
           <div className="text-[11px] text-slate-500 flex items-center gap-1.5">
-            {paymentProfile.allowedMethods.includes('credit') &&
-              paymentProfile.creditUsed > paymentProfile.creditLimit && (
-                <>
-                  <AlertTriangle className="w-4 h-4 text-red-600" />
-                  <span className="text-red-600 font-semibold">اعتبار مصرف‌شده از سقف بیشتر است</span>
-                </>
-              )}
+            اطلاعات اعتبار و مانده پس از اتصال فقط‌خواندنی سپیدار نمایش داده می‌شود.
           </div>
           <div className="flex items-center gap-2 flex-wrap">
             {canSyncToSite && (
@@ -1210,7 +1190,7 @@ export default function CustomerDetailDrawer({
                 className="px-3.5 py-2 bg-white border border-teal-300 text-teal-700 hover:bg-teal-50 rounded-md text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${isSyncingSite ? 'animate-spin' : ''}`} />
-                <span>ارسال گرید/اعتبار به سایت</span>
+                <span>همگام‌سازی وضعیت همکاری با سایت</span>
               </button>
             )}
             <button
