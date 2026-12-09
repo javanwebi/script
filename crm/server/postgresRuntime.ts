@@ -115,10 +115,10 @@ export function createPostgresCrmRuntime(repository: RuntimeRepository = new Pos
     }
   }
 
-  async function claimWebhookEventId(eventId: string): Promise<boolean> {
+  async function claimWebhookEventId(eventId: string): Promise<'claimed' | 'processed' | 'processing'> {
     const store = currentStore();
     const claimed = await repository.claimWebhookEventId(eventId);
-    if (claimed) {
+    if (claimed === 'claimed') {
       store.claimedWebhookEventIds.push(eventId);
       invalidate();
     }
@@ -264,7 +264,7 @@ type ActiveRuntime = ReturnType<typeof createPostgresCrmRuntime>;
 let activeRuntime: ActiveRuntime | null = null;
 
 /** Run poller/background work through the same PostgreSQL snapshot and commit boundary. */
-export async function claimPostgresCrmWebhookEvent(eventId: string): Promise<boolean> {
+export async function claimPostgresCrmWebhookEvent(eventId: string): Promise<'claimed' | 'processed' | 'processing'> {
   if (!activeRuntime) throw new Error('CRM_POSTGRES_RUNTIME_NOT_INSTALLED');
   return activeRuntime.claimWebhookEventId(eventId);
 }
