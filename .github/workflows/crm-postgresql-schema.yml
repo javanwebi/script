@@ -52,6 +52,13 @@ on:
       - 'src/pages/CartPage.tsx'
       - 'src/pages/CheckoutPage.tsx'
       - 'server/db/adoptedCheckout.ts'
+      - 'crm/database/migrations/0002_crm_shipping_catalog.sql'
+      - 'crm/database/tests/verify_shipping_catalog.sql'
+      - 'crm/server/routes/shippingCatalogRoutes.ts'
+      - 'server/db/shippingCatalog.ts'
+      - 'crm/src/components/ShippingCatalogView.tsx'
+      - 'crm/src/components/OrdersShippingView.tsx'
+      - 'src/components/portal/QuoteShippingSelector.tsx'
       - 'crm/tests/site-integration-auth.test.ts'
       - 'server/db/canonicalCustomerDirectory.ts'
       - 'crm/server/postgresRepository.ts'
@@ -218,3 +225,8 @@ jobs:
 
       - name: Verify private API and CRM portal bridge contracts
         run: node --import tsx --test tests/private-api-module-contract.test.ts
+
+      - name: Verify local CRM shipping catalog migration and constraints
+        run: |
+          psql -X -v ON_ERROR_STOP=1 -f crm/database/migrations/0002_crm_shipping_catalog.sql
+          psql -X -v ON_ERROR_STOP=1 -f crm/database/tests/verify_shipping_catalog.sql
