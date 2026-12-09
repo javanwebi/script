@@ -224,7 +224,6 @@ export const SearchPage: React.FC = () => {
   const hasActiveFilters =
     selectedCategory !== 'all' ||
     selectedBrand !== 'all' ||
-    onlyInStock ||
     onlyWithImage ||
     sortBy !== 'relevance';
 
