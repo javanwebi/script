@@ -33,6 +33,7 @@ on:
       - 'server/db/privateIntegrationApi.ts'
       - 'server/db/crmReadOnlyClient.ts'
       - 'server/db/crmReadOnlyClient.test.ts'
+      - 'tests/private-api-module-contract.test.ts'
       - 'server/db/privateIntegrationResourcesApi.ts'
       - 'server/db/canonicalCustomerDirectory.ts'
       - 'api/portal.ts'
@@ -205,3 +206,6 @@ jobs:
 
       - name: Verify website CRM read-only client
         run: node --import tsx --test server/db/crmReadOnlyClient.test.ts
+
+      - name: Verify private API and CRM portal bridge contracts
+        run: node --import tsx --test tests/private-api-module-contract.test.ts
