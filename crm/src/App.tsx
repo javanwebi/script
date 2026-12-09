@@ -1027,6 +1027,7 @@ export default function App() {
                 priceLists={priceLists}
                 items={priceListItems}
                 contacts={contacts}
+                sepidarAuthority={bootstrap.sepidarAuthority}
                 onRefreshBootstrap={refreshBootstrap}
                 onOpenIntegrations={() => setActiveNavModule('integrations')}
                 onShowToast={(msg, type) => showToast(msg, type)}
@@ -1043,6 +1044,7 @@ export default function App() {
                 contacts={contacts}
                 priceLists={priceLists}
                 priceListItems={priceListItems}
+                sepidarAuthority={bootstrap.sepidarAuthority}
                 salesReps={bootstrap.settingsLists?.salesReps}
                 onRefreshBootstrap={refreshBootstrap}
                 onOpenProformaDossier={(proformaId) => openDossier('proforma', proformaId)}
@@ -1062,6 +1064,7 @@ export default function App() {
                 priceListItems={priceListItems}
                 deals={deals}
                 dbMeta={bootstrap.meta}
+                sepidarAuthority={bootstrap.sepidarAuthority}
                 onRefreshBootstrap={refreshBootstrap}
                 onShowToast={(msg, type) => showToast(msg, type)}
               />
