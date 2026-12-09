@@ -88,7 +88,7 @@ export function createCanonicalCustomerLinksRouter(auth:RequestHandler=requireSt
       SELECT c.id,c.name,c.company,c.has_login,c.approved_b2b,c.approval_status,c.grade_code,
              c.assigned_price_list_id,l.contact_id,l.link_status,
              (SELECT count(*)::int FROM crm.contacts x WHERE x.source_system='sanatpish' AND x.external_id=c.id) AS exact_candidates,
-             (SELECT CASE WHEN count(*)=1 THEN min(x.id) END FROM crm.contacts x WHERE x.source_system='sanatpish' AND x.external_id=c.id) AS exact_candidate_id
+             (SELECT CASE WHEN count(*)=1 AND bool_and(x.portal_account_portal_user_id IS NULL OR coalesce(x.portal_account_portal_user_id=c.user_id::text,false)) THEN min(x.id) END FROM crm.contacts x WHERE x.source_system='sanatpish' AND x.external_id=c.id) AS exact_candidate_id
       FROM (${canonicalCustomerDirectorySql}) c
       LEFT JOIN crm.website_customer_links l ON l.website_customer_key=c.id
       ORDER BY c.id LIMIT 51 OFFSET $1`, [(page-1)*50]);
