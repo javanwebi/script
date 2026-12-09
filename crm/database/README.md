@@ -108,3 +108,9 @@ The branch adds a separate import planner and a guarded one-time importer for th
 - Existing auth-owned staff/RBAC rows are merged with \`ON CONFLICT DO NOTHING\`; staff identities must already match real \`auth.users\` UUIDs.
 
 **Important:** this importer does not switch the CRM runtime from \`JsonCrmRepository\` to PostgreSQL, does not delete the JSON source or backups, and does not deploy the application. Runtime repository cutover and read/write integration tests remain separate required work. Do not run the apply command against production until the exact plan and backup have been reviewed and explicitly approved.
+
+## Shipping catalog (migration 0002)
+
+`0002_crm_shipping_catalog.sql` is an additive migration for the existing CRM schema, separate from the guarded initial 134-table import. It creates private normalized carrier and service tables with no seeded rates. Review the migration, verify the local website/CRM database backup and rehearse it against a disposable copy before production. It is not automatically run by the 0001 migration runner. The website runtime role needs SELECT on both tables, and the authorized CRM runtime role needs SELECT, INSERT, UPDATE; neither needs DELETE or DDL. Keep PUBLIC and browser database roles denied. Do not apply to a Sepidar database.
+
+CRM staff manage services under Orders / Shipping. The website reads active services only from `GET /api/shipping-catalog` after authentication. Fixed tariffs use integer toman; collect-on-delivery has a zero website shipping charge but does not mean delivery is free. The quote cart estimate is not a payment or order. The order creation gate remains closed for official quotes until server-side rate/revision validation, payment verification and fulfillment handling are implemented.
