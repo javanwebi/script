@@ -53,6 +53,8 @@ Never put `DATABASE_URL`, the service-role key, or any secret in Vite/browser va
 8. Validate every CRM HTTP route, Supabase Auth/RBAC boundary, webhook idempotency, concurrent-write handling, financial totals, backup/restore procedure and performance before switching the live service to `CRM_RUNTIME_BACKEND=postgres`.
 9. Keep JSON files and backups intact until reconciliation is signed off. Deploy only after CI, migration rehearsal, rollback rehearsal, and explicit owner approval.
 
+Before any VPS data migration or cutover discussion, run the [read-only VPS preflight](./VPS_READ_ONLY_PREFLIGHT.md). It inspects source candidates and the shared website database without changing files, containers, services, or database rows.
+
 ## CRM schema migration commands
 
 The CRM schema has a separate, guarded migration runner:
