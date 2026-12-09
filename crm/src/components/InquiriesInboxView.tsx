@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import { CrmBootstrapData, SepidarAuthorityStatus, SepidarProduct } from '../types';
 import { crmApi } from '../services/crmApi';
-import { formatPersianNumber, toPersianDigits } from '../utils/persian';
+import { toPersianDigits } from '../utils/persian';
 
 interface InquiryDraftItem {
   id: string;
@@ -22,7 +22,6 @@ interface InquiryDraftItem {
   title: string;
   quantity: number;
   unit: string;
-  unitPrice: number;
 }
 
 interface InquiriesInboxViewProps {
@@ -103,11 +102,6 @@ export default function InquiriesInboxView({
     }).finally(() => { if (active) setCatalogLoading(false); });
     return () => { active = false; };
   }, [sepidarAuthority.connected, catalogSearch]);
-
-  const selectedContact = useMemo(
-    () => bootstrap.contacts.find((c) => c.id === contactId) || null,
-    [bootstrap.contacts, contactId]
-  );
 
   const filteredCatalog = useMemo(() => {
     const q = catalogSearch.trim().toLowerCase();
