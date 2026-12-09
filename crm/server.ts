@@ -33,6 +33,7 @@ import {
   pollSanatpishNow,
   pullSanatpishLiveData,
   pushCustomerToSanatpish,
+  publishSepidarProformaToSanatpish,
   searchSanatpishCatalog,
   startSanatpishBackgroundPoller,
   submitInquiryResponse,
@@ -189,6 +190,57 @@ app.get('/api/crm/sepidar/invoices', requireStaffAuth, requireSepidarReadAccess,
     offset: Math.max(0, Number(req.query.offset) || 0),
   }))
 );
+
+app.post('/api/crm/sepidar/proformas/:id/publish-to-site', requireStaffAuth, (req, res, next) => {
+  const ctx = req.staffAuth;
+  if (!ctx || (!ctx.isSuperAdmin && !hasStaffPermission(ctx, 'integrations', 'edit'))) {
+    return res.status(403).json({ ok: false, code: 'SEPIDAR_PUBLISH_FORBIDDEN' });
+  }
+  next();
+}, async (req, res) => {
+  try {
+    const response = await sepidarReadOnly.listProformas({ documentId: String(req.params.id), limit: 1, offset: 0 });
+    const document = response.items.find((item) => item.id === String(req.params.id));
+    if (!document) return res.status(404).json({ ok: false, code: 'SEPIDAR_PROFORMA_NOT_FOUND' });
+    if (!document.relatedInquiryReference) return res.status(409).json({ ok: false, code: 'SEPIDAR_INQUIRY_REFERENCE_REQUIRED', error: 'برای اتصال خودکار، شماره/شناسه استعلام CRM باید در مرجع سند سپیدار ثبت شده باشد.' });
+    const db = crmRepo.read();
+    const inquiry = db.inquiries.find((item) => item.externalId === document.relatedInquiryReference || item.code === document.relatedInquiryReference);
+    if (!inquiry || !inquiry.externalId) return res.status(404).json({ ok: false, code: 'CRM_INQUIRY_NOT_FOUND' });
+    if (!inquiry.contactId) return res.status(409).json({ ok: false, code: 'CRM_CUSTOMER_LINK_REQUIRED' });
+    const contact = db.contacts.find((item) => item.id === inquiry.contactId);
+    if (!contact?.accountingCode || contact.accountingCode !== document.customerCode) {
+      return res.status(409).json({ ok: false, code: 'SEPIDAR_CUSTOMER_ACCOUNT_MISMATCH', error: 'کد حساب مشتری سند با پرونده CRM مطابقت ندارد.' });
+    }
+    if (inquiry.sepidarDocumentId && inquiry.sepidarDocumentId !== document.id) {
+      return res.status(409).json({ ok: false, code: 'CRM_INQUIRY_ALREADY_HAS_PROFORMA' });
+    }
+    const result = await publishSepidarProformaToSanatpish(inquiry.externalId, document);
+    const actor = ctx.user.fullName;
+    crmRepo.update((d) => {
+      const current = d.inquiries.find((item) => item.id === inquiry.id);
+      if (!current) return;
+      current.status = 'proforma_ready';
+      current.sepidarDocumentId = document.id;
+      current.sepidarDocumentNumber = document.number;
+      current.sepidarPdfUrl = document.pdfUrl;
+      current.sepidarDocumentSyncedAt = document.asOf;
+      current.updatedAt = new Date().toISOString();
+      current.revision = (current.revision || 1) + 1;
+      current.history.unshift({
+        id: 'hist-' + crypto.randomUUID(),
+        action: 'پیش‌فاکتور رسمی سپیدار به پنل مشتری در سایت ارسال شد',
+        actor,
+        timestamp: formatPersianDateTime(),
+        note: document.number + (result.duplicate ? ' · ارسال قبلی تأیید شد' : ''),
+      });
+    });
+    res.json({ ok: true, source: 'sepidar', readOnlyDocument: true, duplicate: result.duplicate, inquiryId: inquiry.id, documentNumber: document.number });
+  } catch (error) {
+    if (error instanceof SepidarReadOnlyUnavailableError) return res.status(503).json({ ok: false, code: error.code, error: error.message });
+    if (error instanceof SanatpishHttpError) return res.status(error.status).json({ ok: false, code: 'SANATPISH_DOCUMENT_PUBLISH_FAILED', error: error.message });
+    next(error);
+  }
+});
 
 
 // Enforce staff authentication globally on internal CRM, integrations (non-webhook), and legacy SMS routes
