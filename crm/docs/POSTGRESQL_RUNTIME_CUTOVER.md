@@ -36,6 +36,17 @@ The VPS inspection supplied by the owner established:
 
 No production data import or runtime cutover has been performed.
 
+## Canonical website customer data — do not duplicate
+
+The existing operational customer directory already has real PostgreSQL-backed sources:
+- `public.crm_customers` stores manually managed CRM contacts and customer/commercial fields.
+- `public.user_profiles` stores verified website identities and account/customer profile fields.
+- `public.orders`, `public.financial_entries`, and `public.support_tickets` are authoritative for orders, ledger entries, and support history.
+
+The existing website endpoint `/api/admin/crm/customers` joins `public.crm_customers` and `public.user_profiles` and derives purchase totals from real orders. This is the current customer source of truth. Do not bulk-copy these rows into `crm.contacts` or create a second customer master.
+
+The relational CRM schema includes `crm.website_customer_links`, but the current integration branch does not yet implement a production bridge that reads/writes those links or synchronizes canonical website customer changes. That bridge, plus a shared customer-directory UI/API, is required before the new CRM can replace the existing website customer module. Until then, preserve the current website customer module and its APIs.
+
 ## Required production gates
 
 1. **Identify the authoritative CRM source.** Inspect sanitized metadata for `app_private.source_archives`, existing website customer records, and any verified CRM backup. Do not import the preview JSON or duplicate canonical website customers.
