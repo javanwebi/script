@@ -79,7 +79,7 @@ The branch now includes a read-only source/database inspection command:
 CRM_JSON_SOURCE=/absolute/path/to/crm-db.json npm run crm:db:preflight
 ```
 
-It validates the CRM snapshot version and required collections, duplicate business identifiers, customer/deal references, mapping-document coverage, target table/column presence, and whether mapped business tables are empty. It reports row counts and a SHA-256 fingerprint, never customer names, phone numbers, passwords, API keys, or secret values. It performs **zero writes**.
+It validates the CRM snapshot version and required collections, duplicate business identifiers, customer/deal references, mapping-document coverage, target table/column presence, and whether mapped business tables are empty. It separately inventories the three direct-runtime tables and reports their existing row counts without overwriting them. It reports row counts and a SHA-256 fingerprint, never customer names, phone numbers, passwords, API keys, or secret values. It performs **zero writes**.
 
 Run it first against a protected copy of the real CRM JSON backup and the existing Supabase database after the reviewed CRM schema has been installed in a non-production rehearsal environment. The command intentionally exits non-zero for invalid source references, missing schema/table/columns, or occupied business tables. Authentication-owned staff/role/session tables are excluded from the empty-table check because the new Supabase Auth setup creates those records.
 
