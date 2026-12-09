@@ -145,7 +145,7 @@ test('stores sensitive header templates without mistaking placeholders for raw c
   const mapping = [
     '- smsGatewayConfig.provider -> sms_gateway_config.provider',
     '- smsGatewayConfig.customHeadersJson -> sms_gateway_config_custom_headers_json_headers (parsed headers; secret refs)',
-  ].join('\\n');
+  ].join('\n');
   const tables = new Map<string, RelationalTableMeta>([
     ['sms_gateway_config', table('sms_gateway_config', [['id', false, true], ['provider']], ['id'])],
     ['sms_gateway_config_custom_headers_json_headers', table('sms_gateway_config_custom_headers_json_headers', [
