@@ -61,6 +61,7 @@ import { createCrmModulesRouter } from './server/routes/crmModulesRoutes.ts';
 import { createDossierRouter } from './server/routes/dossierRoutes.ts';
 import { claimPostgresCrmWebhookEvent, createPostgresCrmRuntime } from './server/postgresRuntime.ts';
 import { createCanonicalCustomerLinksRouter } from './server/routes/canonicalCustomerLinksRoutes.ts';
+import { sepidarReadOnly, SepidarReadOnlyUnavailableError } from './server/sepidarReadOnly.ts';
 
 // Load one shared root environment whether the process starts from the repo root or /crm.
 const workingDirectory = path.resolve(process.cwd());
@@ -167,6 +168,7 @@ function sanitizeDbForClient(ctx?: EffectiveStaffContext) {
   return {
     meta: db.meta,
     canonicalCustomerLinksEnabled: Boolean(ctx?.isSuperAdmin && CRM_POSTGRES_RUNTIME && !CRM_PREVIEW_MODE && process.env.CRM_CANONICAL_LINKS_ENABLED === '1'),
+    sepidarAuthority: sepidarReadOnly.statusSnapshot(),
     sellerProfile: db.sellerProfile,
     systemSettings: db.systemSettings,
     sanatpishConfig: {
@@ -183,9 +185,9 @@ function sanitizeDbForClient(ctx?: EffectiveStaffContext) {
       lastSyncMessage: db.sanatpishConfig.lastSyncMessage,
     },
     syncState: db.syncState,
-    proformas: scopedProformas,
+    proformas: scopedProformas.filter((p) => (p as any).sourceSystem === 'sepidar'),
     proformaVersions: db.proformaVersions.slice(0, 120),
-    finalInvoices: canViewFinance ? db.finalInvoices : [],
+    finalInvoices: canViewFinance ? db.finalInvoices.filter((p) => (p as any).sourceSystem === 'sepidar') : [],
     customerEvents: db.customerEvents.slice(0, 300),
     apiAuditLogs: canViewIntegrations ? db.apiAuditLogs.slice(0, 100) : [],
     settingsLists: {
@@ -197,9 +199,9 @@ function sanitizeDbForClient(ctx?: EffectiveStaffContext) {
         ])
       ),
     },
-    priceLists: db.priceLists,
-    priceListItems: db.priceListItems,
-    customerSpecialPrices: db.customerSpecialPrices,
+    priceLists: sepidarReadOnly.statusSnapshot().connected ? db.priceLists.filter((p) => (p as any).lastSource === 'sepidar') : [],
+    priceListItems: sepidarReadOnly.statusSnapshot().connected ? db.priceListItems.filter((p) => (p as any).sourceSystem === 'sepidar') : [],
+    customerSpecialPrices: [],
     contacts: scopedContacts.map((c) =>
       canViewFinance
         ? c
