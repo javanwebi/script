@@ -49,7 +49,7 @@ const STATUS_LABELS: Record<string, { label: string; cls: string }> = {
   reviewing: { label: 'در حال بررسی', cls: 'bg-amber-50 text-amber-700 border-amber-200' },
   technical_check: { label: 'بررسی فنی', cls: 'bg-purple-50 text-purple-700 border-purple-200' },
   supply_check: { label: 'بررسی تأمین', cls: 'bg-orange-50 text-orange-700 border-orange-200' },
-  pricing: { label: 'قیمت‌گذاری', cls: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
+  pricing: { label: 'در انتظار اطلاعات سپیدار', cls: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
   proforma_ready: { label: 'سند سپیدار دریافت شد', cls: 'bg-teal-50 text-teal-700 border-teal-200' },
   converted: { label: 'ایجاد فرصت فروش', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
   cancelled: { label: 'لغوشده', cls: 'bg-slate-100 text-slate-600 border-slate-200' },
@@ -493,12 +493,12 @@ export default function InquiriesInboxView({
                           className="px-2.5 py-1.5 bg-[#009688] hover:bg-[#007f73] text-white text-[11px] font-bold rounded-lg flex items-center gap-1 cursor-pointer"
                         >
                           <ArrowUpLeft className="w-3.5 h-3.5" />
-                          <span>تبدیل به پیش‌فاکتور</span>
+                          <span>تبدیل به فرصت فروش</span>
                         </button>
-                      ) : inq.proformaId ? (
+                      ) : inq.dealId ? (
                         <button
                           type="button"
-                          onClick={() => onNavigate('proformas')}
+                          onClick={() => onNavigate('deals')}
                           className="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold rounded-lg cursor-pointer"
                         >
                           مشاهده فرصت فروش
@@ -668,7 +668,7 @@ export default function InquiriesInboxView({
                     </div>
                   </div>
                 )}
-                {!sepidarAuthority.connected && <div className="text-[11px] text-amber-700">اتصال API سپیدار هنوز فعال نیست؛ کد و مشخصات کالا را دستی وارد کنید. قیمت‌گذاری در این فرم وجود ندارد.</div>}
+                {!sepidarAuthority.connected && <div className="text-[11px] text-amber-700">اتصال API سپیدار هنوز فعال نیست؛ درخواست را می‌توان با شرح کالا ثبت کرد، اما SKU رسمی، قیمت و موجودی فقط پس از تطبیق با سپیدار تأیید می‌شوند.</div>}
 
                 {/* Rows Table */}
                 <div className="space-y-2">
