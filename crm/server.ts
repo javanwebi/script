@@ -3458,7 +3458,7 @@ function verifyIncomingWebsiteWebhook(req: Request, res: Response, next: NextFun
           }
           if (claim === 'processing') {
             res.setHeader('Retry-After', '5');
-            return res.status(409).json({
+            return res.status(503).json({
               ok: false,
               code: 'WEBHOOK_ALREADY_PROCESSING',
               retryable: true,
