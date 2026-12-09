@@ -2,8 +2,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import express from 'express';
+import { once } from 'node:events';
+import type { AddressInfo } from 'node:net';
 import { database, closeDatabase, transaction } from '../../server/db/connection.ts';
-import { buildInitialDatabase } from '../server/db.ts';
+import { buildInitialDatabase, crmRepo, installCrmRepositoryAdapter } from '../server/db.ts';
+import { PostgresCrmRepository } from '../server/postgresRepository.ts';
+import { createPostgresCrmRuntime } from '../server/postgresRuntime.ts';
 import { buildRelationalRows, CRM_RUNTIME_MANAGED_TABLES, parseRelationalMapping } from '../database/relational-mapper.ts';
 import { loadRelationalSnapshot, loadRelationalTableMetadata } from '../database/relational-snapshot.ts';
 import { insertPlannedRows, verifyImportedBusinessData } from '../database/import-json-to-postgres.ts';
@@ -68,6 +73,59 @@ test('full CRM source snapshot imports and round-trips across every normalized P
     assert.equal(reloaded.snapshot.priceLists.length, source.priceLists.length);
     assert.equal(reloaded.snapshot.priceListItems.length, source.priceListItems.length);
     assert.deepEqual(reloaded.snapshot.processedWebhookEventIds, source.processedWebhookEventIds);
+
+    // Verify real PostgreSQL webhook claim states and retry semantics.
+    const repository = new PostgresCrmRepository({ mappingPath });
+    const eventId = 'crm-roundtrip-webhook-event';
+    assert.equal(await repository.claimWebhookEventId(eventId), 'claimed');
+    assert.equal(await repository.claimWebhookEventId(eventId), 'processing');
+    await repository.failWebhookEventIds([eventId], 'integration test retry');
+    assert.equal(await repository.claimWebhookEventId(eventId), 'claimed');
+    await repository.update([], () => undefined, { completeWebhookEventIds: [eventId] });
+    assert.equal(await repository.claimWebhookEventId(eventId), 'processed');
+
+    // Exercise the actual request-scoped adapter against the complete CRM schema.
+    const runtime = createPostgresCrmRuntime(repository);
+    const restoreAdapter = installCrmRepositoryAdapter(runtime.adapter);
+    const originalCompanyName = (await loadRelationalSnapshot(database(), { mappingPath })).snapshot.systemSettings.companyName;
+    const app = express();
+    app.use(express.json());
+    app.use(runtime.middleware);
+    app.patch('/api/crm/runtime-test', (req, res) => {
+      crmRepo.update((db) => { db.systemSettings.companyName = String(req.body.companyName); });
+      res.json({ ok: true });
+    });
+    app.post('/api/crm/runtime-test-failure', (_req, res) => {
+      crmRepo.update((db) => { db.systemSettings.companyName = 'MUST_ROLL_BACK'; });
+      res.status(500).json({ ok: false });
+    });
+    const server = app.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    const address = server.address() as AddressInfo;
+    try {
+      const success = await fetch('http://127.0.0.1:' + address.port + '/api/crm/runtime-test', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ companyName: 'CRM PostgreSQL Runtime Test' }),
+      });
+      assert.equal(success.status, 200);
+      assert.deepEqual(await success.json(), { ok: true });
+      let afterWrite = await loadRelationalSnapshot(database(), { mappingPath });
+      assert.equal(afterWrite.snapshot.systemSettings.companyName, 'CRM PostgreSQL Runtime Test');
+
+      const failure = await fetch('http://127.0.0.1:' + address.port + '/api/crm/runtime-test-failure', { method: 'POST' });
+      assert.equal(failure.status, 500);
+      assert.deepEqual(await failure.json(), { ok: false });
+      afterWrite = await loadRelationalSnapshot(database(), { mappingPath });
+      assert.equal(afterWrite.snapshot.systemSettings.companyName, 'CRM PostgreSQL Runtime Test');
+
+      await repository.update(['systemSettings'], (db) => {
+        db.systemSettings.companyName = originalCompanyName;
+      });
+    } finally {
+      await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+      restoreAdapter();
+    }
   } finally {
     await closeDatabase().catch(() => undefined);
   }
