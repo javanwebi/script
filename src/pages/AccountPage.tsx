@@ -4,6 +4,7 @@ import { PortalTools } from "../components/portal/PortalTools";
 import { PortalShell } from "../components/portal/PortalShell";
 import { PortalClub } from "../components/portal/PortalClub";
 import React, { useState, useMemo, useEffect } from "react";
+import * as XLSX from "xlsx";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
   Award,
@@ -53,11 +54,18 @@ import {
 } from "../services/portalContentService";
 import { getManagedCatalogProducts, subscribeCatalogChanges } from "../data/mockGenerator";
 import { CATEGORIES } from "../data/categories";
-import { Customer } from "../types";
+import { Customer, Product } from "../types";
 import { toPersianDigits } from "../utils/formatters";
 
 const formatPrice = (amount: number | undefined) =>
   new Intl.NumberFormat("fa-IR").format(amount ?? 0);
+
+type AccountSepidarSku = CatalogSkuPriceItem & {
+  currency: 'IRR' | 'TOMAN';
+  availableQuantity: number | null;
+  priceAvailable: boolean;
+  stockAvailable: boolean;
+};
 
 interface HighVolumeOrderItem {
   requestedDeliveryDate?: string;
@@ -93,40 +101,29 @@ export const AccountPage: React.FC = () => {
     }
   }, [currentUser, navigate]);
 
-  // Sync with pricingCreditService & portalContentService
-  const [priceLists, setPriceLists] = useState<PriceListDefinition[]>(() =>
-    pricingCreditService.getPriceLists(),
+  // Commercial data is never read from local price lists. Product master,
+  // customer prices and stock are loaded from the authenticated Sepidar bridge.
+  const [catalogSkus, setCatalogSkus] = useState<AccountSepidarSku[]>([]);
+  const [catalogTotal, setCatalogTotal] = useState(0);
+  const [catalogLoading, setCatalogLoading] = useState(false);
+  const [catalogError, setCatalogError] = useState('');
+  const [sepidarInvoices, setSepidarInvoices] = useState<any[]>([]);
+  const [sepidarInvoicesError, setSepidarInvoicesError] = useState('');
+  const [clubMilestones, setClubMilestones] = useState<ClubTierMilestoneConfig[]>(
+    () => portalContentService.getClubMilestones(),
   );
-  const [allCustomers, setAllCustomers] = useState<Customer[]>(() =>
-    pricingCreditService.getAllCustomers(),
-  );
-  const [catalogSkus, setCatalogSkus] = useState<CatalogSkuPriceItem[]>(() =>
-    pricingCreditService.getAllCatalogSkuItems(),
-  );
-  const [clubMilestones, setClubMilestones] = useState<
-    ClubTierMilestoneConfig[]
-  >(() => portalContentService.getClubMilestones());
   const [portalTick, setPortalTick] = useState(0);
 
   const refreshData = () => {
-    setPriceLists(pricingCreditService.getPriceLists());
-    setAllCustomers(pricingCreditService.getAllCustomers());
-    setCatalogSkus(pricingCreditService.getAllCatalogSkuItems());
     setClubMilestones(portalContentService.getClubMilestones());
     setPortalTick((t) => t + 1);
   };
 
   useEffect(() => {
-    window.addEventListener("atlas-pricing-updated", refreshData);
-    window.addEventListener("atlas-catalog-updated", refreshData);
     window.addEventListener("atlas-portal-content-updated", refreshData);
     const unsubscribeCatalog = subscribeCatalogChanges(refreshData);
-    const unsubscribePricing = pricingCreditService.subscribe(refreshData);
     return () => {
       unsubscribeCatalog();
-      unsubscribePricing();
-      window.removeEventListener("atlas-pricing-updated", refreshData);
-      window.removeEventListener("atlas-catalog-updated", refreshData);
       window.removeEventListener("atlas-portal-content-updated", refreshData);
     };
   }, []);
@@ -135,25 +132,7 @@ export const AccountPage: React.FC = () => {
   const currentCustomer = currentUser!;
   const canViewCustomerPrices = currentCustomer.canViewPrices === true;
 
-  const activePriceList: PriceListDefinition = useMemo(() => {
-    const pl = pricingCreditService.getPriceListForCustomer(currentCustomer);
-    return (
-      pl || {
-        id: "pl-default",
-        code: "UNASSIGNED",
-        name: "لیست قیمت من",
-        adminTitle: "لیست قیمت B",
-        clubTier: "silver",
-        clubTierLabel: "سطح نقره‌ای",
-        customerTierLabel: "سطح نقره‌ای",
-        customerTier: "silver",
-        minPurchaseVolume: 0,
-        discountPercent: 0,
-        defaultDiscountPercent: 0,
-        description: "",
-      }
-    );
-  }, [currentCustomer, priceLists]);
+  const activePriceListCode = 'SEPIDAR';
 
   // تنظیمات محتوا و دسترسی‌های پنل (ترکیب عمومی + تکی برای این مشتری)
   const resolvedConfig = useMemo(
@@ -172,9 +151,9 @@ export const AccountPage: React.FC = () => {
       portalContentService.getBannersForCustomer(
         "high_volume",
         currentCustomer.id,
-        activePriceList.code,
+        activePriceListCode,
       ),
-    [currentCustomer.id, activePriceList.code, portalTick],
+    [currentCustomer.id, activePriceListCode, portalTick],
   );
 
   const activeAnnouncements: PortalAnnouncementItem[] = useMemo(
@@ -220,14 +199,12 @@ export const AccountPage: React.FC = () => {
   const myRewards: CustomerRewardAssignment[] = useMemo(() => {
     const res = pricingCreditService.getRewardsForCustomer(currentCustomer);
     return Array.isArray(res) ? res : [];
-  }, [currentCustomer, priceLists, portalTick]);
+  }, [currentCustomer, portalTick]);
 
   // محاسبه دقیق وضعیت حجم خرید و نمودار میله‌ای باشگاه مشتریان (بدون امکان تغییر دستی سطح توسط مشتری)
   const clubChartData = useMemo(() => {
-    const vol = Math.max(
-      0,
-      currentCustomer.totalPurchases ?? currentCustomer.totalOrdersAmount ?? 0,
-    );
+    // Purchase volume is financial data; do not use stale website-local values.
+    const vol = 0;
     const milestones = [...clubMilestones].sort(
       (a, b) => a.minPurchaseVolume - b.minPurchaseVolume,
     );
@@ -268,7 +245,7 @@ export const AccountPage: React.FC = () => {
       remainingToNext,
       overallProgressPercent,
     };
-  }, [currentCustomer, clubMilestones, activePriceList.code]);
+  }, [currentCustomer, clubMilestones, activePriceListCode]);
 
   // Search, Category Filter & Pagination for "لیست قیمت من"
   const [skuSearch, setSkuSearch] = useState("");
@@ -477,10 +454,8 @@ export const AccountPage: React.FC = () => {
           },
           {
             label: resolvedConfig.uiTexts.kpi3Title,
-            value: `${formatPrice(currentCustomer.creditLimit)} تومان`,
-            visible:
-              resolvedConfig.permissions.showKpi3 &&
-              resolvedConfig.permissions.showCreditLimitCard,
+            value: 'در انتظار دریافت از سپیدار',
+            visible: false,
           },
           {
             label: resolvedConfig.uiTexts.kpi4Title,
