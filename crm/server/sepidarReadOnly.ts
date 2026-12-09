@@ -155,7 +155,8 @@ export function createSepidarReadOnlyService(gateway: SepidarReadOnlyGateway | n
     statusSnapshot(): SepidarAuthorityStatus {
       // Bootstrap is synchronous. The concrete adapter must be verified via status().
       return structuredClone(unavailableStatus);
-    },\n    async status(): Promise<SepidarAuthorityStatus> {
+    },
+    async status(): Promise<SepidarAuthorityStatus> {
       if (!gateway) return structuredClone(unavailableStatus);
       const status = await gateway.status();
       if (status.provider !== 'sepidar' || status.mode !== 'read_only') {
