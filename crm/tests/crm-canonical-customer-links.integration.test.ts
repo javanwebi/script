@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import pg from 'pg';
-import { verifyCanonicalCustomerLink, CanonicalLinkError } from '../server/routes/canonicalCustomerLinksRoutes.ts';
+import { verifyCanonicalCustomerLink, createCanonicalCustomerDossier, CanonicalLinkError } from '../server/routes/canonicalCustomerLinksRoutes.ts';
 import { canonicalCustomerDirectorySql, canonicalCustomerLinkReconciliationSql } from '../../server/db/canonicalCustomerDirectory.ts';
 
 test('canonical bridge uses actual PostgreSQL constraints and rolls back atomically',async()=>{
@@ -34,6 +34,7 @@ test('canonical bridge uses actual PostgreSQL constraints and rolls back atomica
         approved_b2b boolean,grade_code text,assigned_price_list_id text,credit_limit numeric,used_credit numeric,
         notes text,approval_status text,created_at timestamptz
       );
+      CREATE TABLE public.price_lists(id text PRIMARY KEY,currency text,is_active boolean);
       INSERT INTO public.user_profiles(id,full_name,role) VALUES
         ('11111111-1111-4111-8111-111111111111','Staff','super_admin'),
         ('22222222-2222-4222-8222-222222222222','Retail','customer');
@@ -74,5 +75,28 @@ test('canonical bridge uses actual PostgreSQL constraints and rolls back atomica
     assert.equal(await count('audit_logs'),1);
     assert.deepEqual((await client.query('SELECT * FROM public.crm_customers ORDER BY id')).rows,before);
     assert.deepEqual((await client.query('SELECT * FROM crm.contacts ORDER BY id')).rows,contactsBefore);
+    // A real unlinked manual website customer cannot get a commercial dossier
+    // until the exact shared price assignment exists.
+    await client.query("INSERT INTO public.crm_customers(id,name,phone,approved_b2b,approval_status,credit_limit,used_credit) VALUES('website-2','New customer','09120000000',false,'pending',0,0)");
+    const input={websiteCustomerKey:'crm:website-2'};
+    const create=()=>createCanonicalCustomerDossier(client,input,actor);
+    await assert.rejects(inTx(create),e=>e instanceof CanonicalLinkError&&e.code==='CRM_CANONICAL_PRICE_MAPPING_REQUIRED');
+    await client.query("INSERT INTO public.price_lists VALUES('ci-a','IRR',true)");
+    await client.query("UPDATE public.crm_customers SET grade_code='A',assigned_price_list_id='ci-a' WHERE id='website-2'");
+    const original=(await client.query("SELECT * FROM public.crm_customers WHERE id='website-2'")).rows;
+    assert.equal((await inTx(create,false)).created,true);
+    assert.equal(await count('website_customer_links'),1);
+    assert.equal(await count('audit_logs'),1);
+    const created=await inTx(create);
+    assert.equal(created.created,true);
+    assert.deepEqual(await inTx(create),{...created,created:false});
+    assert.equal(await count('website_customer_links'),2);
+    assert.equal(await count('audit_logs'),2);
+    const dossier=(await client.query("SELECT external_id,approval_status,approved_b2_b,price_list_id,portal_account_enabled FROM crm.contacts WHERE id=$1",[created.contactId])).rows[0];
+    assert.deepEqual(dossier,{external_id:'crm:website-2',approval_status:'pending',approved_b2_b:false,price_list_id:'ci-a',portal_account_enabled:false});
+    assert.deepEqual((await client.query("SELECT * FROM public.crm_customers WHERE id='website-2'")).rows,original);
+    await client.query("INSERT INTO public.crm_customers(id,name,phone,approved_b2b,approval_status,credit_limit,used_credit,grade_code,assigned_price_list_id) VALUES('website-3','Potential duplicate','۰۹۱۲۰۰۰۰۰۰۰',false,'pending',0,0,'A','ci-a')");
+    await assert.rejects(inTx(()=>createCanonicalCustomerDossier(client,{websiteCustomerKey:'crm:website-3'},actor)),e=>e instanceof CanonicalLinkError&&e.code==='CRM_CANONICAL_EXISTING_DOSSIER');
+    assert.equal(await count('website_customer_links'),2);
   }finally{await client.end();}
 });
