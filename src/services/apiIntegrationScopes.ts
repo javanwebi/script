@@ -38,10 +38,10 @@ export const API_INTEGRATION_SCOPE_GROUPS = [
   {
     id: 'quotes',
     label: 'پیش‌فاکتورها',
-    description: 'دریافت درخواست و ثبت پیش‌فاکتور',
+    description: 'دریافت درخواست و اتصال مرجع سند رسمی سپیدار به سایت',
     scopes: [
       { value: 'quotes:read', label: 'مشاهده پیش‌فاکتورها' },
-      { value: 'quotes:write', label: 'ثبت و اصلاح پیش‌فاکتور' },
+      { value: 'quotes:write', label: 'اتصال سند پیش‌فاکتور سپیدار به درخواست سایت' },
     ],
   },
   {
