@@ -845,12 +845,13 @@ export const AccountPage: React.FC = () => {
                   {resolvedConfig.permissions.allowExcelPriceListDownload && (
                     <button
                       type="button"
-                      onClick={handleDownloadMyPriceListExcel}
-                      className="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                      disabled={isDownloadingPriceList || !canViewCustomerPrices}
+                      onClick={() => void handleDownloadMyPriceListExcel()}
+                      className="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
                     >
                       <Download className="w-4 h-4" />
                       <span>
-                        {resolvedConfig.uiTexts.excelDownloadButtonLabel}
+                        {isDownloadingPriceList ? 'در حال دریافت از سپیدار…' : resolvedConfig.uiTexts.excelDownloadButtonLabel}
                       </span>
                     </button>
                   )}
@@ -872,7 +873,7 @@ export const AccountPage: React.FC = () => {
                   }`}
                 >
                   {portalLabel("همه دسته‌بندی‌ها (")}
-                  {toPersianDigits(catalogSkus.length)})
+                  {toPersianDigits(catalogTotal)})
                 </button>
                 {availableFamilyCategories.map((catName) => (
                   <button
@@ -893,6 +894,9 @@ export const AccountPage: React.FC = () => {
                 ))}
               </div>
 
+              {catalogCommercialWarning && <p className="mx-5 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-6 text-amber-800">{catalogCommercialWarning}</p>}
+              {catalogError && <p role="alert" className="mx-5 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs leading-6 text-rose-700">{catalogError}</p>}
+              {catalogLoading && <p className="mx-5 rounded-xl bg-slate-50 p-3 text-xs text-slate-500">در حال دریافت کالا، قیمت و موجودی از سپیدار…</p>}
               <div className="overflow-x-auto">
                 <table className="w-full text-xs text-right border-collapse">
                   <thead className="bg-slate-100 border-b border-slate-200 text-slate-700">
@@ -909,6 +913,7 @@ export const AccountPage: React.FC = () => {
                       <th className="py-3 px-4 font-bold">
                         {portalLabel("واحد")}
                       </th>
+                      <th className="py-3 px-4 font-bold">موجودی قابل فروش سپیدار</th>
                       <th className="py-3 px-4 font-bold">
                         {portalLabel("قیمت واحد فعلی حساب شما")}
                       </th>
@@ -918,8 +923,9 @@ export const AccountPage: React.FC = () => {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
+                    {!catalogLoading && !catalogError && paginatedSkus.length === 0 && <tr><td colSpan={7} className="p-8 text-center text-sm text-slate-500">کالایی از سپیدار برای این جست‌وجو دریافت نشد.</td></tr>}
                     {paginatedSkus.map((sku) => {
-                      const myPrice = canViewCustomerPrices ? sku.basePrice : 0;
+                      const myPrice = canViewCustomerPrices && sku.priceAvailable ? sku.basePrice : 0;
                       const qty = orderQuantities[sku.code] ?? 5;
 
                       return (
@@ -944,10 +950,15 @@ export const AccountPage: React.FC = () => {
                           <td className="py-3 px-4 text-slate-600">
                             {sku.unit}
                           </td>
+                          <td className="py-3 px-4 font-mono text-slate-700">
+                            {sku.stockAvailable && sku.availableQuantity !== null
+                              ? toPersianDigits(sku.availableQuantity)
+                              : currentCustomer.canViewStock === true ? "استعلام موجودی" : "دسترسی موجودی فعال نیست"}
+                          </td>
                           <td className="py-3 px-4 font-mono font-black text-emerald-700 text-sm">
                             {myPrice > 0
-                              ? `${formatPrice(myPrice)} تومان`
-                              : canViewCustomerPrices ? "استعلام قیمت" : "دسترسی قیمت فعال نیست"}
+                              ? `${formatPrice(myPrice)} ${sku.currency === 'TOMAN' ? 'تومان' : 'ریال'}`
+                              : canViewCustomerPrices ? "در انتظار قیمت سپیدار" : "دسترسی قیمت فعال نیست"}
                           </td>
                           <td className="py-3 px-4">
                             {resolvedConfig.permissions.allowQuickSkuOrder ? (
@@ -973,7 +984,7 @@ export const AccountPage: React.FC = () => {
                                   className="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-[#E06518] text-white font-bold text-[11px] flex items-center gap-1 cursor-pointer transition-colors"
                                 >
                                   <Plus className="w-3.5 h-3.5" />
-                                  <span>{portalLabel("ثبت پیش‌فاکتور")}</span>
+                                  <span>{portalLabel("ثبت درخواست پیش‌فاکتور")}</span>
                                 </button>
                               </div>
                             ) : (
@@ -996,7 +1007,7 @@ export const AccountPage: React.FC = () => {
                   {portalLabel("از")}
                   {toPersianDigits(totalSkuPages)}
                   {portalLabel("(کل کدهای کالا:")}{" "}
-                  {toPersianDigits(filteredSkus.length)})
+                  {toPersianDigits(catalogTotal)})
                 </span>
                 <div className="flex items-center gap-2">
                   <button
