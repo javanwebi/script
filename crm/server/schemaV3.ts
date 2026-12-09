@@ -204,6 +204,12 @@ export interface UnifiedInquiryRecord {
   slaDeadlineAt: string;
   dealId?: string;
   proformaId?: string;
+  sepidarDocumentId?: string;
+  sepidarDocumentNumber?: string;
+  sepidarPdfUrl?: string;
+  sepidarDocumentSyncedAt?: string;
+  customerDecision?: 'accepted' | 'rejected';
+  customerDecisionAt?: string;
   history: { id: string; action: string; actor: string; timestamp: string; note?: string }[];
   createdBy?: string;
   createdAt: string;
