@@ -82,7 +82,8 @@ test('VPS read-only preflight inspects non-history source archives without expos
   assert.match(querySection, /jsonb_object_keys\(payload\)/);
   assert.match(querySection, /jsonb_each\(payload\)/);
   assert.match(querySection, /WHEN jsonb_typeof\(payload\)='array' THEN CASE WHEN jsonb_array_length\(payload\)>0/);
-  assert.match(querySection, /first_array_item_keys/);
+  assert.match(querySection, /first_array_item_key_count/);
+  assert.doesNotMatch(querySection, /first_array_item_keys/, 'arbitrary array object keys must not be emitted');
   assert.match(querySection, /WHEN jsonb_typeof\(v\)='array' THEN CASE WHEN jsonb_array_length\(v\)>0/);
   assert.match(querySection, /recognized_top_level_keys/);
   assert.match(querySection, /recognized_nested_keys/);
