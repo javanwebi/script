@@ -193,6 +193,26 @@ async function resolveSiteCustomerAccountingCode(customerKey: string) {
   return { contactId:String(result.rows[0].id), accountingCode:String(result.rows[0].accounting_code) };
 }
 
+app.get('/api/v1/site/customers/:customerKey/catalog/products/:sku/commercial', requireSiteIntegrationScope('prices:read'), async (req, res) => {
+  try {
+    const customer = await resolveSiteCustomerAccountingCode(String(req.params.customerKey));
+    const sku = String(req.params.sku || '').trim();
+    if (!sku) return res.status(400).json({ ok: false, code: 'SEPIDAR_SKU_REQUIRED' });
+    const [productPage, price, stock] = await Promise.all([
+      sepidarReadOnly.listProducts({ query: sku, limit: 20, offset: 0 }),
+      sepidarReadOnly.getCustomerPrice(sku, customer.accountingCode),
+      sepidarReadOnly.getStock({ sku }),
+    ]);
+    const product = productPage.items.find((item) => item.sku === sku);
+    if (!product) return res.status(404).json({ ok: false, code: 'SEPIDAR_PRODUCT_NOT_FOUND' });
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.json({ ok: true, source: 'sepidar', readOnly: true, data: { product, price, stock, asOf: new Date().toISOString() } });
+  } catch (error: any) {
+    if (error instanceof SepidarReadOnlyUnavailableError) return res.status(503).json({ ok: false, code: error.code });
+    res.status(error?.status || 502).json({ ok: false, code: error?.code || 'SEPIDAR_COMMERCIAL_PRODUCT_READ_FAILED' });
+  }
+});
+
 app.get('/api/v1/site/customers/:customerKey/catalog/products/:sku/price', requireSiteIntegrationScope('prices:read'), async (req, res) => {
   try {
     const customer = await resolveSiteCustomerAccountingCode(String(req.params.customerKey));
