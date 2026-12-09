@@ -2049,114 +2049,53 @@ function handlePaymentConfirmation(
   sourceSystem: 'crm' | 'webhook' = 'crm'
 ) {
   const db = crmRepo.read();
-  const proforma = db.proformas.find(
-    (p) =>
-      p.id === proformaLookupId ||
-      p.externalInquiryId === proformaLookupId ||
-      p.externalId === proformaLookupId
+  const proforma = db.proformas.find((p) =>
+    p.id === proformaLookupId || p.externalInquiryId === proformaLookupId || p.externalId === proformaLookupId
   );
-  if (!proforma) {
-    return { statusCode: 404, body: { ok: false, error: 'پیش‌فاکتور یافت نشد.' } };
+  if (!proforma || (proforma as any).sourceSystem !== 'sepidar') {
+    return { statusCode: 404, body: { ok: false, code: 'SEPIDAR_DOCUMENT_NOT_FOUND', error: 'سند رسمی متناظر سپیدار یافت نشد.' } };
   }
-
-  const contact = proforma.contactId
-    ? db.contacts.find((c) => c.id === proforma.contactId)
-    : undefined;
-  const allowedMethods = contact?.paymentProfile?.allowedMethods || proforma.allowedPaymentMethods || ['cash'];
-  const method = (payload.paymentMethod || allowedMethods[0] || 'cash') as PaymentMethodType;
-
-  if (!allowedMethods.includes(method)) {
-    return {
-      statusCode: 422,
-      body: {
-        ok: false,
-        error: `روش پرداخت «${method}» برای این مشتری در CRM فعال نشده است.`,
-        allowedMethods,
-      },
-    };
-  }
-
-  const paidAmount = Math.max(0, Number(payload.paidAmount) || proforma.payableAmount);
-
-  if (method === 'credit' && contact) {
-    const remaining = Math.max(
-      0,
-      (contact.paymentProfile.creditLimit || 0) - (contact.paymentProfile.creditUsed || 0)
-    );
-    if (contact.paymentProfile.creditLimit > 0 && paidAmount > remaining) {
-      return {
-        statusCode: 422,
-        body: {
-          ok: false,
-          error: 'مبلغ سفارش از سقف اعتبار باقی‌مانده مشتری بیشتر است.',
-          remainingCredit: remaining,
-          requestedAmount: paidAmount,
-        },
-      };
-    }
-  }
-
-  let updated: ProformaRecord | null = null;
+  const contact = proforma.contactId ? db.contacts.find((c) => c.id === proforma.contactId) : undefined;
+  const reportedAmount = Math.max(0, Number(payload.paidAmount) || 0);
+  const reference = String(payload.paymentReference || '').trim();
+  const externalOrderId = String(payload.externalOrderId || '').trim();
   crmRepo.update((d) => {
-    const idx = d.proformas.findIndex((p) => p.id === proforma.id);
-    if (idx < 0) return;
-
-    d.proformas[idx].status = 'payment_completed';
-    d.proformas[idx].selectedPaymentMethod = method;
-    d.proformas[idx].salesTermMode = method === 'cash' ? 'cash' : 'non_cash';
-    d.proformas[idx].paidAmount = paidAmount;
-    d.proformas[idx].paidAt = formatPersianDateTime();
-    d.proformas[idx].paymentReference =
-      payload.paymentReference || `SP-PAY-${Math.floor(100000 + Math.random() * 900000)}`;
-    if (payload.externalOrderId) {
-      d.proformas[idx].externalOrderId = String(payload.externalOrderId);
-    }
-    d.proformas[idx].updatedAt = new Date().toISOString();
-
-    const methodFa = method === 'cash' ? 'نقدی / درگاه بانکی' : method === 'credit' ? 'اعتباری' : 'چکی';
-    d.proformas[idx].timeline.unshift({
-      id: `tl-${Date.now()}`,
-      action: `تایید پرداخت (${methodFa}) — آماده صدور فاکتور نهایی`,
-      actor: 'وب‌سایت sanatpish.com',
-      timestamp: formatPersianDateTime(),
-      details: `کد پیگیری: ${d.proformas[idx].paymentReference}`,
-    });
-
-    if (contact) {
-      const cIdx = d.contacts.findIndex((c) => c.id === contact.id);
-      if (cIdx >= 0) {
-        if (method === 'credit') {
-          d.contacts[cIdx].paymentProfile.creditUsed += paidAmount;
-        } else if (method === 'check') {
-          d.contacts[cIdx].paymentProfile.activeChecksCount += 1;
-          d.contacts[cIdx].paymentProfile.activeChecksAmount += paidAmount;
-        }
-      }
-      appendCustomerEventInDb(d, {
-        contactId: contact.id,
-        externalCustomerId: contact.externalId,
-        eventType: 'payment',
-        title: `تایید پرداخت پیش‌فاکتور #${d.proformas[idx].proformaSerial} (${methodFa})`,
-        details: `مبلغ: ${paidAmount.toLocaleString('en-US')} ${d.proformas[idx].currency} · کد پیگیری: ${d.proformas[idx].paymentReference}`,
+    const current = d.proformas.find((p) => p.id === proforma.id);
+    if (current) {
+      current.timeline.unshift({
+        id: 'tl-' + crypto.randomUUID(),
+        action: 'اعلام پرداخت از وب‌سایت؛ در انتظار تطبیق با سپیدار',
         actor: 'وب‌سایت sanatpish.com',
-        sourceSystem,
-        relatedProformaId: d.proformas[idx].id,
+        timestamp: formatPersianDateTime(),
+        details: [
+          payload.paymentMethod ? 'روش اعلامی: ' + payload.paymentMethod : '',
+          reference ? 'شناسه پیگیری اعلامی: ' + reference : '',
+          externalOrderId ? 'شناسه سفارش سایت: ' + externalOrderId : '',
+          reportedAmount ? 'مبلغ اعلامی مشتری: ' + reportedAmount.toLocaleString('en-US') : '',
+        ].filter(Boolean).join(' · '),
       });
     }
-
-    updated = d.proformas[idx];
+    if (contact) appendCustomerEventInDb(d, {
+      contactId: contact.id,
+      externalCustomerId: contact.externalId,
+      eventType: 'payment',
+      title: 'اعلام پرداخت مشتری؛ نیازمند تایید سپیدار',
+      details: [
+        reference ? 'شناسه پیگیری: ' + reference : '',
+        externalOrderId ? 'سفارش سایت: ' + externalOrderId : '',
+        reportedAmount ? 'مبلغ اعلامی: ' + reportedAmount.toLocaleString('en-US') : '',
+      ].filter(Boolean).join(' · ') || undefined,
+      actor: 'وب‌سایت sanatpish.com',
+      sourceSystem,
+      relatedProformaId: proforma.id,
+    });
   });
-
-  if (updated) {
-    upsertLinkedDealForProforma(updated, 'closing', 'Pending');
-  }
-
   return {
-    statusCode: 200,
+    statusCode: 202,
     body: {
       ok: true,
-      data: crmRepo.read().proformas.find((p) => p.id === proforma.id),
-      message: 'پرداخت ثبت شد و سفارش آماده صدور فاکتور نهایی در CRM است.',
+      status: 'awaiting_sepidar_confirmation',
+      message: 'اعلام پرداخت در پرونده CRM ثبت شد؛ وضعیت قطعی پرداخت فقط از سپیدار خوانده می‌شود.',
     },
   };
 }
