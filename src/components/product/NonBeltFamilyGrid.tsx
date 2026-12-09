@@ -12,7 +12,6 @@ import {
 } from 'lucide-react';
 import type { Product } from '../../types';
 import { useCart } from '../../context/CartContext';
-import { useCatalogPanelMode } from '../../hooks/useCatalogPanelMode';
 import { Modal } from '../ui/Modal';
 import { formatPrice, toPersianDigits } from '../../utils/formatters';
 import {
@@ -46,7 +45,7 @@ export const NonBeltFamilyGrid: React.FC<NonBeltFamilyGridProps> = ({
 }) => {
   const navigate = useNavigate();
   const { submitInquiryItems } = useCart();
-  const [panelMode] = useCatalogPanelMode();
+  void showPrices;
   const canShowPrices = false; // Local catalog prices are not authoritative; Sepidar API will supply commercial data.
   const location = useLocation();
   const productPathPrefix = location.pathname.startsWith('/consumer-dashboard/')
