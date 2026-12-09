@@ -1,13 +1,9 @@
 import crypto from 'crypto';
 import {
-  addDaysToDate,
   appendCustomerEventInDb,
-  computeProformaFinancials,
   ContactRecord,
   crmRepo,
-  formatJalaliDate,
   formatPersianDateTime,
-  PaymentMethodType,
   redactSensitiveText,
 } from './db.ts';
 import { normalizeDigits, validateExternalHttpUrl } from './security.ts';
@@ -466,14 +462,13 @@ async function fetchAllPaginated<T = any>(
 }
 
 export async function pullSanatpishLiveData() {
-  const [customers, inquiries, quotes, orders] = await Promise.all([
+  const [customers, inquiries] = await Promise.all([
     fetchAllPaginated('/api/v1/customers', 'customers', 'OUTBOUND_SANATPISH').catch(() => []),
     fetchAllPaginated('/api/v1/inquiries', 'inquiries', 'OUTBOUND_SANATPISH').catch(() => []),
-    fetchAllPaginated('/api/v1/quotes', 'quotes', 'OUTBOUND_SANATPISH').catch(() => []),
-    fetchAllPaginated('/api/v1/orders', 'orders', 'OUTBOUND_SANATPISH').catch(() => []),
   ]);
-
-  return { customers, inquiries, quotes, orders };
+  // Official products, prices, stock, proformas and invoices are not pulled
+  // from the website; they belong to the Sepidar read-only integration.
+  return { customers, inquiries, quotes: [], orders: [] };
 }
 
 export interface PollSanatpishResult {
@@ -505,7 +500,6 @@ function mapRemoteInquiryItems(inq: any) {
           title: inq.productName || inq.title || inq.subject || 'کالای استعلام‌شده از سایت',
           quantity: Number(inq.quantity) || 1,
           unit: inq.unit || 'عدد',
-          unitPrice: Number(inq.unitPrice) || 0,
           note: inq.itemNote || inq.note,
         },
       ];
@@ -608,7 +602,6 @@ export async function pollSanatpishNow(options: {
       let updatedOrders = 0;
 
       crmRepo.update((d) => {
-        const defaultPl = d.priceLists.find((p) => p.isDefault) || d.priceLists[0];
         const now = new Date().toISOString();
 
         // 1. Import only customer identity/profile data from the website.
