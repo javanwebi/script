@@ -767,62 +767,11 @@ app.post('/api/crm/contacts/bulk-delete', (req, res) => {
 });
 
 // Provision or Toggle sanatpish.com Customer Portal directly from CRM
-app.post('/api/crm/contacts/:id/portal/provision', async (req, res) => {
-  const { id } = req.params;
-  const { action = 'activate', customUsername } = req.body || {};
-  const db = crmRepo.read();
-  const idx = db.contacts.findIndex((c) => c.id === id);
-  if (idx === -1) {
-    return res.status(404).json({ ok: false, error: 'مشتری یافت نشد.' });
-  }
-
-  const contact = db.contacts[idx];
-  const now = new Date().toISOString();
-
-  if (action === 'suspend') {
-    contact.portalAccount = {
-      ...contact.portalAccount,
-      enabled: false,
-      status: 'suspended',
-      lastSyncedAt: now,
-    };
-  } else {
-    const token = contact.portalAccount.inviteToken || generatePortalToken();
-    const username =
-      normalizeDigits(customUsername || contact.portalAccount.username || contact.mobile || '') ||
-      contact.customerCode ||
-      contact.id;
-
-    contact.portalAccount = {
-      enabled: true,
-      siteUrl: `${db.websiteIntegration.siteUrl.replace(/\/$/, '')}/panel`,
-      username,
-      portalUserId:
-        contact.portalAccount.portalUserId ||
-        `SP-USR-${Math.floor(1000 + Math.random() * 9000)}`,
-      inviteToken: token,
-      inviteUrl: `${db.websiteIntegration.siteUrl.replace(/\/$/, '')}/panel/login?invite=${token}`,
-      status: 'active',
-      activatedAt: contact.portalAccount.activatedAt || now,
-      lastSyncedAt: now,
-    };
-  }
-
-  contact.updatedAt = now;
-  crmRepo.update((d) => {
-    d.contacts[idx] = contact;
-  });
-
-  const portalPayload = buildCustomerPortalPayload(contact);
-  const webhookLog = await dispatchWebsiteWebhook('portal.provisioned', portalPayload);
-
-  res.json({
-    ok: true,
-    data: contact,
-    portalPayload,
-    webhookLog,
-  });
-});
+app.post('/api/crm/contacts/:id/portal/provision', requireStaffAuth, (_req, res) => res.status(503).json({
+  ok: false,
+  code: 'SITE_PORTAL_PROVISIONING_NOT_CONNECTED',
+  error: 'ساخت یا بازنشانی حساب واقعی سایت باید از سرویس امن Supabase Auth وب‌سایت انجام شود. اتصال سرویس CRM به این عملیات هنوز تکمیل نشده است؛ شناسه یا حساب آزمایشی ساخته نمی‌شود.',
+}));
 
 app.get('/api/crm/contacts/:id/portal/preview', (req, res) => {
   const db = crmRepo.read();
