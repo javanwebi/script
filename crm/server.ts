@@ -1888,220 +1888,43 @@ app.put('/api/crm/settings/lists', (req, res) => {
 });
 
 // ==================== CRM PROFORMA & FINAL INVOICE ROUTES ====================
-app.get('/api/crm/proformas', (_req, res) => {
-  res.json({ ok: true, data: crmRepo.read().proformas });
-});
-
-app.get('/api/crm/final-invoices', (_req, res) => {
-  res.json({ ok: true, data: crmRepo.read().finalInvoices });
-});
-
-app.post('/api/crm/proformas', (req, res) => {
-  const body = req.body || {};
-  const db = crmRepo.read();
-  const contact = body.contactId
-    ? db.contacts.find((c) => c.id === body.contactId)
-    : undefined;
-
-  const validityDays =
-    body.validityDays !== undefined
-      ? Math.max(0, Number(body.validityDays) || 0)
-      : db.sellerProfile.defaultValidityDays;
-
-  const financials = computeProformaFinancials({
-    items: Array.isArray(body.items) ? body.items : [],
-    additions: body.additions,
-    discount: body.discount,
-    taxEnabled:
-      body.taxEnabled !== undefined ? Boolean(body.taxEnabled) : db.sellerProfile.defaultTaxEnabled,
-    taxPercent:
-      body.taxPercent !== undefined ? Number(body.taxPercent) : db.sellerProfile.defaultTaxPercent,
-  });
-
-  const allowedMethods: PaymentMethodType[] =
-    Array.isArray(body.allowedPaymentMethods) && body.allowedPaymentMethods.length > 0
-      ? body.allowedPaymentMethods
-      : contact?.paymentProfile?.allowedMethods || ['cash'];
-
-  const now = new Date().toISOString();
-  let created: ProformaRecord | null = null;
-
-  crmRepo.update((d) => {
-    const serial = d.sellerProfile.nextProformaSerial++;
-    const hasPrices = financials.items.some((it) => it.unitPrice > 0);
-    const record: ProformaRecord = {
-      id: `pf-${crypto.randomUUID().slice(0, 8)}`,
-      sourceSystem: body.source === 'website_sanatpish' ? 'sanatpish' : 'crm',
-      externalId: body.externalInquiryId ? String(body.externalInquiryId) : undefined,
-      externalRevision: 1,
-      proformaSerial: serial,
-      externalInquiryId: body.externalInquiryId ? String(body.externalInquiryId) : undefined,
-      contactId: contact?.id,
-      externalCustomerId: contact?.externalId,
-      assignedExpert:
-        body.assignedExpert ||
-        contact?.owner ||
-        d.settingsLists?.salesReps?.[0] ||
-        'مدیر فروش',
-      source: body.source === 'website_sanatpish' ? 'website_sanatpish' : 'manual',
-      status: body.status || (hasPrices ? 'proforma_draft' : 'inquiry_new'),
-      issueDateJalali: body.issueDateJalali || formatJalaliDate(),
-      validUntilJalali:
-        body.validUntilJalali || formatJalaliDate(addDaysToDate(validityDays)),
-      validityDays,
-      buyer: {
-        name: String(body.buyer?.name || contact?.name || 'خریدار'),
-        companyName: String(body.buyer?.companyName || contact?.companyName || ''),
-        economicCode: String(body.buyer?.economicCode || contact?.nationalOrEconomicId || ''),
-        registrationOrNationalNo: String(
-          body.buyer?.registrationOrNationalNo || contact?.nationalOrEconomicId || ''
-        ),
-        phone: String(body.buyer?.phone || contact?.phone || contact?.mobile || ''),
-        mobile: String(body.buyer?.mobile || contact?.mobile || ''),
-        postalCode: String(body.buyer?.postalCode || ''),
-        address: String(body.buyer?.address || contact?.address || ''),
-      },
-      ...financials,
-      currency: body.currency === 'IRR' ? 'IRR' : 'TOMAN',
-      salesTermMode:
-        body.salesTermMode ||
-        (allowedMethods.includes('cash') && allowedMethods.length === 1 ? 'cash' : 'non_cash'),
-      allowedPaymentMethods: allowedMethods,
-      notes: String(body.notes || ''),
-      customerRequestNote: body.customerRequestNote ? String(body.customerRequestNote) : undefined,
-      includeStampOnFinalInvoice: false,
-      siteResponseStatus: 'not_submitted',
-      timeline: [
-        {
-          id: `tl-${Date.now()}`,
-          action:
-            body.source === 'website_sanatpish'
-              ? 'ثبت استعلام مشتری از سایت'
-              : 'ایجاد پیش‌فاکتور جدید در CRM',
-          actor: 'تیم فروش',
-          timestamp: formatPersianDateTime(),
-          details: `${financials.items.length} ردیف کالا`,
-        },
-      ],
-      createdAt: now,
-      updatedAt: now,
-    };
-    d.proformas.unshift(record);
-    if (contact) {
-      appendCustomerEventInDb(d, {
-        contactId: contact.id,
-        externalCustomerId: contact.externalId,
-        eventType: 'proforma',
-        title: `ایجاد پیش‌فاکتور #${serial}`,
-        details: `${financials.items.length} قلم کالا · مبلغ: ${financials.payableAmount.toLocaleString('en-US')} ${record.currency}`,
-        actor: record.assignedExpert || 'تیم فروش CRM',
-        sourceSystem: 'crm',
-        relatedProformaId: record.id,
-      });
+app.get('/api/crm/proformas', async (_req, res) => {
+  try {
+    const data = await sepidarReadOnly.listProformas({});
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.json({ ok: true, source: 'sepidar', readOnly: true, data });
+  } catch (error) {
+    if (error instanceof SepidarReadOnlyUnavailableError) {
+      return res.status(503).json({ ok: false, code: error.code, error: error.message, data: [] });
     }
-    created = record;
-  });
-
-  res.status(201).json({ ok: true, data: created });
+    res.status(502).json({ ok: false, code: 'SEPIDAR_READ_FAILED', error: 'دریافت پیش‌فاکتورهای سپیدار ناموفق بود.' });
+  }
 });
 
-app.put('/api/crm/proformas/:id', (req, res) => {
-  const { id } = req.params;
-  const body = req.body || {};
-  const existingPf = crmRepo.read().proformas.find((p) => p.id === id);
-  if (!existingPf) {
-    return res.status(404).json({ ok: false, error: 'پیش‌فاکتور یافت نشد.' });
+app.get('/api/crm/final-invoices', async (_req, res) => {
+  try {
+    const data = await sepidarReadOnly.listInvoices({});
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.json({ ok: true, source: 'sepidar', readOnly: true, data });
+  } catch (error) {
+    if (error instanceof SepidarReadOnlyUnavailableError) {
+      return res.status(503).json({ ok: false, code: error.code, error: error.message, data: [] });
+    }
+    res.status(502).json({ ok: false, code: 'SEPIDAR_READ_FAILED', error: 'دریافت فاکتورهای سپیدار ناموفق بود.' });
   }
-
-  // Enforce price/quantity lock on approved, paid, or finalized proformas (require creating a revision first)
-  if (
-    ['customer_approved', 'payment_completed', 'final_invoice_issued'].includes(existingPf.status) &&
-    (body.items !== undefined || body.discount !== undefined || body.additions !== undefined || body.taxPercent !== undefined)
-  ) {
-    return res.status(409).json({
-      ok: false,
-      code: 'PROFORMA_LOCKED_REQUIRE_REVISION',
-      error: 'قیمت، تعداد و شرایط پیش‌فاکتور تاییدشده قفل است. برای تغییر ابتدا «ایجاد نسخه اصلاحی» را اجرا کنید.',
-    });
-  }
-
-  let updated: ProformaRecord | null = null;
-
-  crmRepo.update((d) => {
-    const idx = d.proformas.findIndex((p) => p.id === id);
-    if (idx < 0) return;
-    const prev = d.proformas[idx];
-    const contact =
-      body.contactId !== undefined
-        ? d.contacts.find((c) => c.id === body.contactId)
-        : prev.contactId
-          ? d.contacts.find((c) => c.id === prev.contactId)
-          : undefined;
-
-    const financials = computeProformaFinancials({
-      items: Array.isArray(body.items) ? body.items : prev.items,
-      additions: body.additions !== undefined ? body.additions : prev.additions,
-      discount: body.discount !== undefined ? body.discount : prev.discount,
-      taxEnabled: body.taxEnabled !== undefined ? Boolean(body.taxEnabled) : prev.taxEnabled,
-      taxPercent: body.taxPercent !== undefined ? Number(body.taxPercent) : prev.taxPercent,
-    });
-
-    const nextStatus =
-      body.status ||
-      (prev.status === 'inquiry_new' && financials.items.some((i) => i.unitPrice > 0)
-        ? 'proforma_draft'
-        : prev.status);
-
-    d.proformas[idx] = {
-      ...prev,
-      contactId: body.contactId !== undefined ? body.contactId || undefined : prev.contactId,
-      externalCustomerId: contact?.externalId || prev.externalCustomerId,
-      assignedExpert:
-        body.assignedExpert !== undefined ? String(body.assignedExpert) : prev.assignedExpert,
-      status: nextStatus,
-      issueDateJalali: body.issueDateJalali || prev.issueDateJalali,
-      validUntilJalali: body.validUntilJalali || prev.validUntilJalali,
-      validityDays:
-        body.validityDays !== undefined ? Math.max(0, Number(body.validityDays) || 0) : prev.validityDays,
-      buyer: body.buyer ? { ...prev.buyer, ...body.buyer } : prev.buyer,
-      ...financials,
-      currency: body.currency === 'IRR' ? 'IRR' : body.currency === 'TOMAN' ? 'TOMAN' : prev.currency,
-      salesTermMode: body.salesTermMode || prev.salesTermMode,
-      allowedPaymentMethods:
-        Array.isArray(body.allowedPaymentMethods) && body.allowedPaymentMethods.length > 0
-          ? body.allowedPaymentMethods
-          : contact?.paymentProfile?.allowedMethods || prev.allowedPaymentMethods,
-      notes: body.notes !== undefined ? String(body.notes) : prev.notes,
-      customerRequestNote:
-        body.customerRequestNote !== undefined
-          ? String(body.customerRequestNote)
-          : prev.customerRequestNote,
-      includeStampOnFinalInvoice:
-        body.includeStampOnFinalInvoice !== undefined
-          ? Boolean(body.includeStampOnFinalInvoice)
-          : prev.includeStampOnFinalInvoice,
-      updatedAt: new Date().toISOString(),
-    };
-    updated = d.proformas[idx];
-  });
-
-  if (!updated) {
-    return res.status(404).json({ ok: false, error: 'پیش‌فاکتور یافت نشد.' });
-  }
-  res.json({ ok: true, data: updated });
 });
 
-app.delete('/api/crm/proformas/:id', (req, res) => {
-  const { id } = req.params;
-  let removed = false;
-  crmRepo.update((d) => {
-    const before = d.proformas.length;
-    d.proformas = d.proformas.filter((p) => p.id !== id);
-    removed = d.proformas.length < before;
-  });
-  if (!removed) return res.status(404).json({ ok: false, error: 'پیش‌فاکتور یافت نشد.' });
-  res.json({ ok: true });
+const sepidarDocumentReadOnly = (_req: Request, res: Response) => res.status(405).json({
+  ok: false,
+  code: 'SEPIDAR_DOCUMENT_READ_ONLY',
+  error: 'صدور، ویرایش، حذف، اصلاح و تبدیل پیش‌فاکتور یا فاکتور در CRM غیرفعال است؛ سند رسمی فقط در سپیدار ایجاد می‌شود و CRM آن را می‌خواند.',
 });
+app.post('/api/crm/proformas', sepidarDocumentReadOnly);
+app.put('/api/crm/proformas/:id', sepidarDocumentReadOnly);
+app.delete('/api/crm/proformas/:id', sepidarDocumentReadOnly);
+app.post('/api/crm/proformas/:id/revision', sepidarDocumentReadOnly);
+app.post('/api/crm/proformas/:id/convert-currency', sepidarDocumentReadOnly);
+app.post('/api/crm/proformas/:id/issue-final-invoice', sepidarDocumentReadOnly);
 
 // Send Proforma (NO STAMP) to Customer Panel on sanatpish.com
 app.post('/api/crm/proformas/:id/send', async (req, res) => {
