@@ -227,7 +227,7 @@ export function exportDealsToExcel(deals: Deal[]) {
 }
 
 export function exportProformasToExcel(proformas: ProformaItem[]) {
-  const rows = proformas.map((p) => ({
+  const rows = proformas.filter((p: any) => p.sourceSystem === 'sepidar' || p.source === 'sepidar').map((p) => ({
     'شماره پیش‌فاکتور': p.proformaSerial,
     'شماره فاکتور نهایی': p.finalInvoiceSerial || '',
     'نام خریدار': p.buyer?.name || '',
