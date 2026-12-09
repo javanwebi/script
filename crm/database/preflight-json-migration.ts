@@ -10,8 +10,7 @@ type MappingRule = { source: string; table: string; column?: string; annotation?
 
 const AUTH_OWNED_TABLES = new Set([
   'schema_metadata', 'departments', 'roles', 'roles_permissions', 'staff_users', 'staff_users_role_ids',
-  'staff_users_permission_overrides', 'user_sessions', 'approval_requests', 'audit_logs',
-  'settings_lists_crm_users',
+  'staff_users_permission_overrides', 'user_sessions', 'settings_lists_crm_users',
 ]);
 
 export const REQUIRED_ARRAYS = [
@@ -69,6 +68,11 @@ export function validateCrmSnapshot(snapshot: Snapshot, rules: MappingRule[]) {
     errors.push('فیلد meta در فایل مبنا وجود ندارد.');
   } else if (snapshot.meta.schemaVersion !== '3.0.0') {
     errors.push('نسخه فایل CRM باید 3.0.0 باشد؛ ابتدا مهاجرت داخلی نسخه JSON را انجام دهید.');
+  }
+  if (snapshot.meta?.storageEngine === 'preview_read_only' ||
+      (snapshot.contacts || []).some((row: any) => String(row?.id || '').startsWith('preview-customer-')) ||
+      (snapshot.priceListItems || []).some((row: any) => String(row?.id || '').startsWith('preview-sku-'))) {
+    errors.push('فایل منبع شامل داده‌های پیش‌نمایش CRM است؛ واردکردن مشتریان و کالاهای نمونه به دیتابیس عملیاتی ممنوع است.');
   }
   for (const name of ['sellerProfile', 'sanatpishConfig', 'syncState', 'settingsLists', 'smsGatewayConfig', 'systemSettings', 'accountingConfig', 'websiteIntegration']) {
     if (!snapshot[name] || typeof snapshot[name] !== 'object' || Array.isArray(snapshot[name])) {
