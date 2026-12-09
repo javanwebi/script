@@ -79,14 +79,16 @@ test('VPS read-only preflight never emits arbitrary keys from known-path archive
   assert.ok(start >= 0 && end > start, 'known-path archive metadata query must be present');
   const querySection = source.slice(start, end);
   assert.match(querySection, /top_level_key_count/);
+  assert.match(querySection, /source_group/);
   assert.match(querySection, /recognized_top_level_keys/);
+  assert.match(querySection, /recognized_array_item_keys/);
   assert.doesNotMatch(querySection, /AS top_level_keys/);
 });
 
-test('VPS read-only preflight inspects non-history source archives without exposing payload values', () => {
+test('VPS read-only preflight inspects scoped and other archives without exposing payload values or source paths', () => {
   const scriptPath = path.resolve(process.cwd(), 'ops/crm-readonly-vps-preflight.sh');
   const source = readFileSync(scriptPath, 'utf8');
-  const start = source.indexOf('report.sourceArchiveOtherMetadata = (await client.query(');
+  const start = source.indexOf('report.sourceArchiveUnclassifiedMetadata = (await client.query(');
   const end = source.indexOf('      )).rows;', start);
   assert.ok(start >= 0 && end > start, 'other archive metadata query must be present');
   const querySection = source.slice(start, end);
