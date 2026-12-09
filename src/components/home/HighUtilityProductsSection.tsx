@@ -170,7 +170,6 @@ export const HighUtilityProductsSection: React.FC = () => {
             const fullProduct=hydratedProductsByCode.get(product.code.toLowerCase());
             const actionsOpen=expandedActionsCode===product.code;
             const isFav=fullProduct ? isInWishlist(fullProduct.code) : false;
-            const isJustAdded=quickAddedCode===product.code;
             const detailUrl=`/product/${encodeURIComponent(product.code)}`;
             return (
               <div key={product.code}
@@ -214,7 +213,7 @@ export const HighUtilityProductsSection: React.FC = () => {
                     <button type="button"
                       onClick={()=>{navigate('/product/' + encodeURIComponent(fullProduct.code));setExpandedActionsCode(null);}}
                       className="flex items-center justify-center gap-2 rounded-lg p-2 bg-[#F8F9FA] text-[#55565A] text-xs font-bold hover:bg-orange-50">
-                      <Calculator className="w-4 h-4 text-[#E06518]" />
+                      <FileText className="w-4 h-4 text-[#E06518]" />
                       ثبت درخواست پیش‌فاکتور
                     </button>
                     <div className="flex gap-2">
