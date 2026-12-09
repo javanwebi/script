@@ -94,7 +94,7 @@ export function createPostgresCrmRuntime(repository: RuntimeRepository = new Pos
     if (!store) {
       throw new Error('CRM_POSTGRES_REQUEST_CONTEXT_REQUIRED: business data must be accessed inside an HTTP request or an explicit background transaction.');
     }
-    if (store.committed) {
+    if (store.committed || store.flushPromise) {
       throw new Error('CRM_POSTGRES_REQUEST_ALREADY_COMMITTED: writes after the response boundary are not allowed.');
     }
     return store;
@@ -161,6 +161,12 @@ export function createPostgresCrmRuntime(repository: RuntimeRepository = new Pos
       (res as any).end = (...args: any[]) => {
         if (endStarted) return res;
         endStarted = true;
+        // Failed responses must discard staged business mutations.
+        if (res.statusCode >= 400 || res.destroyed || req.aborted) {
+          store.committed = true;
+          invalidate();
+          return originalEnd(...args);
+        }
         void flush(store)
           .then(() => originalEnd(...args))
           .catch((error: unknown) => {
@@ -194,7 +200,10 @@ export function createPostgresCrmRuntime(repository: RuntimeRepository = new Pos
         if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method.toUpperCase())) invalidate();
       };
       res.once('finish', invalidateAfterResponse);
-      res.once('close', invalidateAfterResponse);
+      res.once('close', () => {
+        if (!endStarted) store.committed = true;
+        invalidateAfterResponse();
+      });
 
       storage.run(store, () => next());
     }).catch(next);
@@ -209,7 +218,9 @@ export function createPostgresCrmRuntime(repository: RuntimeRepository = new Pos
         await flush(store);
         return result;
       } catch (error) {
-        await flush(store);
+        // Never commit staged changes when an enclosing operation fails.
+        store.committed = true;
+        invalidate();
         throw error;
       }
     });

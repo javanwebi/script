@@ -131,3 +131,41 @@ test('PostgreSQL HTTP middleware waits for the database commit before returning 
     restore();
   }
 });
+
+test('PostgreSQL runtime discards staged mutations when the enclosing operation later throws', async () => {
+  const repository = makeRepository();
+  const runtime = createPostgresCrmRuntime(repository);
+  await assert.rejects(runtime.runWithSnapshot(async () => {
+    runtime.adapter.update(db => { db.contacts[0].name = 'Uncommitted'; });
+    await Promise.resolve();
+    throw new Error('operation failed after mutation');
+  }), /operation failed after mutation/);
+  assert.equal(repository.getState().contacts[0].name, 'Original');
+  await runtime.runWithSnapshot(() => {
+    assert.equal(runtime.adapter.read().contacts[0].name, 'Original');
+  });
+});
+
+test('PostgreSQL HTTP middleware discards mutations for 400 and 500 responses', async () => {
+  const repository = makeRepository();
+  const runtime = createPostgresCrmRuntime(repository);
+  const app = express();
+  app.use(runtime.middleware);
+  app.post('/api/crm/rejected/:status', (req, res) => {
+    runtime.adapter.update(db => { db.contacts[0].name = 'Must not persist'; });
+    res.status(Number(req.params.status)).json({ ok: false });
+  });
+  const server = app.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  try {
+    const address = server.address() as AddressInfo;
+    for (const status of [400, 500]) {
+      const response = await fetch('http://127.0.0.1:' + address.port + '/api/crm/rejected/' + status, { method: 'POST' });
+      assert.equal(response.status, status);
+      assert.deepEqual(await response.json(), { ok: false });
+      assert.equal(repository.getState().contacts[0].name, 'Original');
+    }
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+  }
+});
