@@ -207,11 +207,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           <div className="excel-card-status-block">
             <span className={`excel-card-stock ${isInStock ? "is-instock" : "is-supply"}`}>
               <i aria-hidden="true" />
-              {isInStock
-                ? "موجود در انبار"
-                : hasVariants
-                  ? `آماده تأمین (${toPersianDigits(product.variants?.length || 0)} کد)`
-                  : "آماده تأمین"}
+              {isInStock ? "موجود در انبار" : "موجودی از سپیدار استعلام می‌شود"}
             </span>
             <span className="excel-card-price">{priceLabel}</span>
           </div>
