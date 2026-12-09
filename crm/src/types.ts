@@ -35,13 +35,14 @@ export interface PriceList {
   currency: 'IRR' | 'TOMAN';
   isDefault?: boolean;
   isActive: boolean;
-  lastSource: 'manual' | 'excel' | 'accounting_api';
+  lastSource: 'manual' | 'excel' | 'accounting_api' | 'sepidar';
   lastSyncedAt: string;
   updatedAt: string;
 }
 
 export interface PriceListItem {
   id: string;
+  sourceSystem?: 'sepidar';
   sku: string;
   accountingCode?: string;
   title: string;
@@ -553,7 +554,7 @@ export interface ProformaLineItem {
   unitPrice: number;
   discountPercent?: number;
   totalPrice: number;
-  priceSource: 'manual' | 'price_list' | 'sanatpish_catalog';
+  priceSource: 'manual' | 'price_list' | 'sanatpish_catalog' | 'sepidar';
   note?: string;
 }
 
