@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import ShippingCatalogView from './ShippingCatalogView';
 import {
   ShoppingCart,
   Package,
@@ -510,6 +511,7 @@ export default function OrdersShippingView({
       {/* TAB 3: SHIPPING */}
       {tab === 'shipping' && (
         <div className="space-y-3">
+          <ShippingCatalogView />
           <div className="flex justify-end">
             <button
               type="button"
