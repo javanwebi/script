@@ -1,0 +1,100 @@
+/**
+ * Sepidar is the commercial system of record for product, price, stock,
+ * proforma and invoice data. CRM deliberately exposes read methods only.
+ *
+ * The concrete HTTP adapter is intentionally not guessed here: it must be
+ * implemented against the actual Sepidar API contract, auth flow and response
+ * schemas supplied by the account owner. Until then every read fails closed;
+ * there is no fallback to CRM-local/demo prices or documents.
+ */
+export type SepidarDocumentKind = 'proforma' | 'invoice';
+
+export interface SepidarAuthorityStatus {
+  provider: 'sepidar';
+  mode: 'read_only';
+  connected: boolean;
+  state: 'awaiting_api_contract' | 'connected' | 'error';
+  capabilities: {
+    products: boolean;
+    customerPrices: boolean;
+    stock: boolean;
+    proformas: boolean;
+    invoices: boolean;
+  };
+  lastSuccessfulReadAt?: string;
+  message: string;
+}
+
+export interface SepidarCatalogQuery {
+  query?: string;
+  limit?: number;
+  offset?: number;
+}
+
+export interface SepidarCustomerQuery {
+  customerCode: string;
+  limit?: number;
+  offset?: number;
+}
+
+export interface SepidarStockQuery {
+  sku: string;
+  warehouseCode?: string;
+}
+
+export interface SepidarReadOnlyGateway {
+  status(): Promise<SepidarAuthorityStatus>;
+  listProducts(query: SepidarCatalogQuery): Promise<unknown>;
+  listCustomerPrices(query: SepidarCustomerQuery): Promise<unknown>;
+  getStock(query: SepidarStockQuery): Promise<unknown>;
+  listProformas(query: SepidarCustomerQuery): Promise<unknown>;
+  listInvoices(query: SepidarCustomerQuery): Promise<unknown>;
+}
+
+export class SepidarReadOnlyUnavailableError extends Error {
+  readonly statusCode = 503;
+  readonly code = 'SEPIDAR_READ_ONLY_NOT_CONFIGURED';
+  constructor() {
+    super('اتصال فقط‌خواندنی سپیدار هنوز با مستندات و مشخصات API واقعی پیکربندی نشده است.');
+    this.name = 'SepidarReadOnlyUnavailableError';
+  }
+}
+
+const unavailableStatus: SepidarAuthorityStatus = {
+  provider: 'sepidar',
+  mode: 'read_only',
+  connected: false,
+  state: 'awaiting_api_contract',
+  capabilities: {
+    products: false,
+    customerPrices: false,
+    stock: false,
+    proformas: false,
+    invoices: false,
+  },
+  message: 'در انتظار دریافت مستندات و دسترسی رسمی API سپیدار؛ هیچ داده محلی یا آزمایشی جایگزین نمی‌شود.',
+};
+
+export function createSepidarReadOnlyService(gateway: SepidarReadOnlyGateway | null = null) {
+  const requireGateway = () => {
+    if (!gateway) throw new SepidarReadOnlyUnavailableError();
+    return gateway;
+  };
+  return {
+    async status(): Promise<SepidarAuthorityStatus> {
+      if (!gateway) return structuredClone(unavailableStatus);
+      const status = await gateway.status();
+      if (status.provider !== 'sepidar' || status.mode !== 'read_only') {
+        throw new Error('SEPIDAR_PROVIDER_MUST_BE_READ_ONLY');
+      }
+      return status;
+    },
+    listProducts: (query: SepidarCatalogQuery = {}) => requireGateway().listProducts(query),
+    listCustomerPrices: (query: SepidarCustomerQuery) => requireGateway().listCustomerPrices(query),
+    getStock: (query: SepidarStockQuery) => requireGateway().getStock(query),
+    listProformas: (query: SepidarCustomerQuery) => requireGateway().listProformas(query),
+    listInvoices: (query: SepidarCustomerQuery) => requireGateway().listInvoices(query),
+  };
+}
+
+export const sepidarReadOnly = createSepidarReadOnlyService();
