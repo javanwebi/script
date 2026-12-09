@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { X, BriefcaseBusiness, UserRound, CalendarClock, Save } from 'lucide-react';
+import { X, BriefcaseBusiness, Save } from 'lucide-react';
 import type { Stage, Deal, Pipeline, ContactItem, PriceList, PriceListItem } from '../types';
 
 interface DealModalProps {
@@ -47,7 +47,6 @@ export default function DealModal({
 
   const activePipeline=useMemo(()=>pipelines.find(p=>p.id===pipelineId),[pipelines,pipelineId]);
   const activeStages=activePipeline?.stages?.length?activePipeline.stages:stages;
-  const selectedContact=useMemo(()=>contacts.find(c=>c.id===contactId),[contacts,contactId]);
 
   useEffect(()=>{
     if(!isOpen)return;
