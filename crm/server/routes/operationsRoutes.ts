@@ -153,7 +153,7 @@ export function createOperationsRouter(): Router {
       if (patch.assignedUserId !== undefined) inq.assignedUserId = String(patch.assignedUserId);
       if (patch.notes !== undefined) inq.notes = String(patch.notes);
       if (Array.isArray(patch.items)) {
-        inq.items = computeProformaFinancials({ items: patch.items, taxEnabled: false }).items;
+        inq.items = patch.items.map((item: any) => ({ ...item, unitPrice: 0, discountPercent: 0, totalPrice: 0, priceSource: 'sepidar' as const }));
       }
       inq.updatedAt = new Date().toISOString();
       inq.revision = (inq.revision || 1) + 1;
