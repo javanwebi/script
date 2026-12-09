@@ -66,17 +66,17 @@ function buildSnapshotSkeleton(rules: MappingRule[]): Record<string, any> {
 }
 
 async function loadTableMetadata(client: SqlExecutor): Promise<Map<string, RelationalTableMeta>> {
-  const [columnResult, primaryResult, foreignResult] = await Promise.all([
-    client.query(
-      "select table_name,column_name,is_nullable,column_default,is_identity,data_type,udt_name from information_schema.columns where table_schema='crm' order by table_name,ordinal_position"
-    ),
-    client.query(
-      "select tc.table_name,kcu.column_name,kcu.ordinal_position from information_schema.table_constraints tc join information_schema.key_column_usage kcu on tc.constraint_name=kcu.constraint_name and tc.constraint_schema=kcu.constraint_schema where tc.table_schema='crm' and tc.constraint_type='PRIMARY KEY' order by tc.table_name,kcu.ordinal_position"
-    ),
-    client.query(
-      "select tc.table_name,kcu.column_name,ccu.table_name as referenced_table,ccu.column_name as referenced_column from information_schema.table_constraints tc join information_schema.key_column_usage kcu on tc.constraint_name=kcu.constraint_name and tc.constraint_schema=kcu.constraint_schema join information_schema.constraint_column_usage ccu on ccu.constraint_name=tc.constraint_name and ccu.constraint_schema=tc.constraint_schema where tc.table_schema='crm' and tc.constraint_type='FOREIGN KEY' order by tc.table_name,kcu.ordinal_position"
-    ),
-  ]);
+  // node-postgres clients serialize queries; run these sequentially to avoid
+  // queuing concurrent client.query() calls on the same connection.
+  const columnResult = await client.query(
+    "select table_name,column_name,is_nullable,column_default,is_identity,data_type,udt_name from information_schema.columns where table_schema='crm' order by table_name,ordinal_position"
+  );
+  const primaryResult = await client.query(
+    "select tc.table_name,kcu.column_name,kcu.ordinal_position from information_schema.table_constraints tc join information_schema.key_column_usage kcu on tc.constraint_name=kcu.constraint_name and tc.constraint_schema=kcu.constraint_schema where tc.table_schema='crm' and tc.constraint_type='PRIMARY KEY' order by tc.table_name,kcu.ordinal_position"
+  );
+  const foreignResult = await client.query(
+    "select tc.table_name,kcu.column_name,ccu.table_name as referenced_table,ccu.column_name as referenced_column from information_schema.table_constraints tc join information_schema.key_column_usage kcu on tc.constraint_name=kcu.constraint_name and tc.constraint_schema=kcu.constraint_schema join information_schema.constraint_column_usage ccu on ccu.constraint_name=tc.constraint_name and ccu.constraint_schema=tc.constraint_schema where tc.table_schema='crm' and tc.constraint_type='FOREIGN KEY' order by tc.table_name,kcu.ordinal_position"
+  );
   const tables = new Map<string, RelationalTableMeta>();
   for (const row of columnResult.rows) {
     if (!tables.has(row.table_name)) {
