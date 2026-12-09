@@ -193,7 +193,7 @@ async function resolveSiteCustomerAccountingCode(customerKey: string) {
   return { contactId:String(result.rows[0].id), accountingCode:String(result.rows[0].accounting_code) };
 }
 
-app.get('/api/v1/site/customers/:customerKey/catalog/products/:sku/commercial', requireSiteIntegrationScope('prices:read'), async (req, res) => {
+app.get('/api/v1/site/customers/:customerKey/catalog/products/:sku/commercial', requireSiteIntegrationScope('prices:read'), requireSiteIntegrationScope('stock:read'), async (req, res) => {
   try {
     const customer = await resolveSiteCustomerAccountingCode(String(req.params.customerKey));
     const sku = String(req.params.sku || '').trim();
