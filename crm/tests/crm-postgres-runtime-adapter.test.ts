@@ -34,11 +34,13 @@ function makeRepository() {
       if (_roots.length || options.completeWebhookEventIds?.length) revision += 1;
       return result;
     },
-    async claimWebhookEventId(eventId: string) {
-      if (webhookStatuses.has(eventId) && webhookStatuses.get(eventId) !== 'failed') return false;
+    async claimWebhookEventId(eventId: string): Promise<'claimed' | 'processed' | 'processing'> {
+      const current = webhookStatuses.get(eventId);
+      if (current === 'processed') return 'processed';
+      if (current === 'processing') return 'processing';
       webhookStatuses.set(eventId, 'processing');
       revision += 1;
-      return true;
+      return 'claimed';
     },
     async failWebhookEventIds(eventIds: readonly string[]) {
       for (const eventId of eventIds) {
@@ -61,6 +63,9 @@ function makeRepository() {
     replaceState(next: CrmDatabase) {
       state = structuredClone(next);
       revision += 1;
+    },
+    setWebhookStatus(eventId: string, status: 'processing' | 'processed' | 'failed') {
+      webhookStatuses.set(eventId, status);
     },
   };
   return repository;
@@ -197,18 +202,22 @@ test('PostgreSQL webhook claims complete only with successful writes and are rel
   const app = express();
   app.use(runtime.middleware);
   app.post('/api/webhook/success', async (_req, res) => {
-    assert.equal(await runtime.claimWebhookEventId('event-success'), true);
+    assert.equal(await runtime.claimWebhookEventId('event-success'), 'claimed');
     res.json({ ok: true });
   });
   app.post('/api/webhook/duplicate', async (_req, res) => {
     res.json({ claimed: await runtime.claimWebhookEventId('event-success') });
   });
   app.post('/api/webhook/failure', async (_req, res) => {
-    assert.equal(await runtime.claimWebhookEventId('event-failure'), true);
+    assert.equal(await runtime.claimWebhookEventId('event-failure'), 'claimed');
     res.status(500).json({ ok: false });
   });
   app.post('/api/webhook/retry', async (_req, res) => {
     res.json({ claimed: await runtime.claimWebhookEventId('event-failure') });
+  });
+  repository.setWebhookStatus('event-in-progress', 'processing');
+  app.post('/api/webhook/in-progress', async (_req, res) => {
+    res.json({ claimed: await runtime.claimWebhookEventId('event-in-progress') });
   });
   const server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');
@@ -218,13 +227,15 @@ test('PostgreSQL webhook claims complete only with successful writes and are rel
     assert.equal(success.status, 200);
     assert.deepEqual(await success.json(), { ok: true });
     const duplicate = await fetch('http://127.0.0.1:' + address.port + '/api/webhook/duplicate', { method: 'POST' });
-    assert.deepEqual(await duplicate.json(), { claimed: false });
+    assert.deepEqual(await duplicate.json(), { claimed: 'processed' });
 
     const failure = await fetch('http://127.0.0.1:' + address.port + '/api/webhook/failure', { method: 'POST' });
     assert.equal(failure.status, 500);
     assert.deepEqual(await failure.json(), { ok: false });
     const retry = await fetch('http://127.0.0.1:' + address.port + '/api/webhook/retry', { method: 'POST' });
-    assert.deepEqual(await retry.json(), { claimed: true });
+    assert.deepEqual(await retry.json(), { claimed: 'claimed' });
+    const inProgress = await fetch('http://127.0.0.1:' + address.port + '/api/webhook/in-progress', { method: 'POST' });
+    assert.deepEqual(await inProgress.json(), { claimed: 'processing' });
   } finally {
     await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
   }
