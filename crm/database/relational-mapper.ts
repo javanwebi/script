@@ -21,6 +21,18 @@ export type ForeignKeyMeta = {
   referencedTable: string;
   referencedColumn: string;
 };
+/**
+ * These tables are deliberately not reconstructed from the legacy CrmDatabase
+ * snapshot. They are owned by direct PostgreSQL integration services:
+ * website identity/catalog links and the transactional integration outbox.
+ * Importers must preserve and verify them, never synthesize them from JSON.
+ */
+export const CRM_RUNTIME_MANAGED_TABLES = new Set([
+  'website_customer_links',
+  'website_catalog_links',
+  'integration_outbox',
+]);
+
 export type RelationalTableMeta = {
   name: string;
   columns: Map<string, ColumnMeta>;
