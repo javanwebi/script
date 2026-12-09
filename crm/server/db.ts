@@ -853,7 +853,7 @@ export function buildDefaultSettingsLists(): CrmSettingsListsRecord {
   };
 }
 
-function buildInitialDatabase(): CrmDatabase {
+export function buildInitialDatabase(): CrmDatabase {
   const now = nowIso();
   const previewMode = process.env.CRM_PREVIEW_MODE === '1';
   const initialKey = generateApiKey('sp_live');
