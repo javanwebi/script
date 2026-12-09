@@ -312,7 +312,7 @@ export async function loadRelationalSnapshot(
     throw new Error('رکورد schema_metadata پیدا نشد؛ ابتدا Migration و Import کنترل‌شده CRM را اجرا کنید.');
   }
   const revision = String(metadataResult.rows[0].updated_at || '');
-  const tables = await loadTableMetadata(client);
+  const tables = await loadRelationalTableMetadata(client);
   const jsonColumns = [...tables.values()].flatMap((table) =>
     [...table.columns.entries()]
       .filter(([, column]) => column.dataType === 'json' || column.dataType === 'jsonb')
