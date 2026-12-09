@@ -95,7 +95,7 @@ export default function DealModal({
         stageId:stageId||activeStages[0]?.id||'lead',
         stageName:activeStages.find(stage=>stage.id===stageId)?.title,
         owner,
-        expectedCloseDate:expectedCloseDate||null,
+        expectedCloseDate:expectedCloseDate||undefined,
         leadSource,
         notes,
         nextActivityNote,
