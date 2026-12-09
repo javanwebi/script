@@ -568,7 +568,7 @@ export interface ProformaTimelineEntry {
 
 export interface ProformaItem {
   id: string;
-  sourceSystem?: 'sanatpish' | 'crm';
+  sourceSystem?: 'sanatpish' | 'crm' | 'sepidar';
   externalId?: string;
   externalRevision?: number;
   proformaSerial: number;
@@ -581,7 +581,7 @@ export interface ProformaItem {
   contactId?: string;
   externalCustomerId?: string;
   assignedExpert?: string;
-  source: 'website_sanatpish' | 'manual';
+  source: 'website_sanatpish' | 'manual' | 'sepidar';
   status: ProformaStatus;
   issueDateJalali: string;
   validUntilJalali: string;
@@ -622,6 +622,8 @@ export interface ProformaItem {
 
 export interface FinalInvoiceItem {
   id: string;
+  sourceSystem?: 'sepidar';
+  externalId?: string;
   invoiceSerial: number;
   proformaId: string;
   proformaSerial: number;
@@ -631,7 +633,7 @@ export interface FinalInvoiceItem {
   externalCustomerId?: string;
   dealId?: string;
   assignedExpert?: string;
-  source: 'website_sanatpish' | 'manual';
+  source: 'website_sanatpish' | 'manual' | 'sepidar';
   issueDateJalali: string;
   buyer: ProformaBuyerInfo;
   items: ProformaLineItem[];
