@@ -2434,59 +2434,93 @@ app.post('/api/v1/inquiries', requireWebsiteApiKey, (req, res) => {
 });
 
 // 2. Website customer panel reads customer's proformas & final invoices (Proforma strictly showStamp: false)
-app.get('/api/v1/proformas', requireWebsiteApiKey, (req, res) => {
-  const customerId = normalizeDigits(String(req.query.customerId || ''));
-  const db = crmRepo.read();
-  let list = db.proformas;
-  if (customerId) {
-    list = list.filter(
-      (p) =>
-        p.contactId === customerId ||
-        p.externalCustomerId === String(req.query.customerId || '') ||
-        normalizeDigits(p.buyer.mobile || '') === customerId ||
-        normalizeDigits(p.buyer.phone || '') === customerId
-    );
+function resolveSepidarCustomerCode(customerIdentifier: string, res: Response): string | null {
+  const contact = findPortalContact(customerIdentifier);
+  if (!contact) {
+    res.status(404).json({ ok: false, code: 'CRM_CUSTOMER_NOT_FOUND', error: 'پرونده مشتری در CRM یافت نشد.' });
+    return null;
   }
-  res.json({
-    ok: true,
-    total: list.length,
-    proformas: list.map((p) => buildWebsiteProformaPayload(p)),
-  });
-});
-
-app.get('/api/v1/proformas/:id', requireWebsiteApiKey, (req, res) => {
-  const proforma = crmRepo.read().proformas.find((p) => p.id === req.params.id);
-  if (!proforma) return res.status(404).json({ ok: false, error: 'Proforma not found.' });
-  res.json({ ok: true, data: buildWebsiteProformaPayload(proforma) });
-});
-
-// 3. Website reports customer approval / revision / rejection of proforma
-app.post('/api/v1/proformas/:id/customer-action', requireWebsiteApiKey, (req, res) => {
-  const { action = 'approve', note } = req.body || {};
-  const normalizedAction =
-    action === 'reject' ? 'reject' : action === 'revise' ? 'revise' : 'approve';
-  const result = handleCustomerProformaAction(req.params.id, normalizedAction, note, 'webhook');
-  res.status(result.statusCode).json(result.body);
-});
-
-// 4. Website reports completed checkout payment -> CRM ready to issue final invoice
-app.post('/api/v1/orders/payment-confirmed', requireWebsiteApiKey, (req, res) => {
-  const { proformaId, paymentMethod, paymentReference, externalOrderId, paidAmount } = req.body || {};
-  if (!proformaId) {
-    return res.status(400).json({ ok: false, error: 'proformaId is required.' });
+  if (!contact.accountingCode) {
+    res.status(409).json({ ok: false, code: 'SEPIDAR_CUSTOMER_CODE_REQUIRED', error: 'کد حساب مشتری در سپیدار به پرونده CRM متصل نشده است.' });
+    return null;
   }
-  const result = handlePaymentConfirmation(
-    String(proformaId),
-    {
-      paymentMethod,
-      paymentReference,
-      externalOrderId,
-      paidAmount,
-    },
-    'webhook'
-  );
-  res.status(result.statusCode).json(result.body);
+  return contact.accountingCode;
+}
+
+// Website customer portal reads official documents directly through the
+// CRM's Sepidar read-only boundary. CRM never creates or edits these documents.
+app.get('/api/v1/proformas', requireWebsiteApiKey, async (req, res) => {
+  const customerIdentifier = String(req.query.customerId || '').trim();
+  if (!customerIdentifier) return res.status(400).json({ ok: false, code: 'CUSTOMER_ID_REQUIRED', error: 'customerId الزامی است.' });
+  const customerCode = resolveSepidarCustomerCode(customerIdentifier, res);
+  if (!customerCode) return;
+  try {
+    const data = await sepidarReadOnly.listProformas({ customerCode, limit: 100, offset: 0 });
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.json({ ok: true, source: 'sepidar', readOnly: true, total: Array.isArray((data as any)?.items) ? (data as any).items.length : undefined, proformas: data });
+  } catch (error) {
+    if (error instanceof SepidarReadOnlyUnavailableError) return res.status(503).json({ ok: false, code: error.code, error: error.message, proformas: [] });
+    res.status(502).json({ ok: false, code: 'SEPIDAR_READ_FAILED', error: 'دریافت پیش‌فاکتورهای مشتری از سپیدار ناموفق بود.' });
+  }
 });
+
+app.get('/api/v1/proformas/:id', requireWebsiteApiKey, async (req, res) => {
+  const customerIdentifier = String(req.query.customerId || '').trim();
+  if (!customerIdentifier) return res.status(400).json({ ok: false, code: 'CUSTOMER_ID_REQUIRED', error: 'customerId الزامی است.' });
+  const customerCode = resolveSepidarCustomerCode(customerIdentifier, res);
+  if (!customerCode) return;
+  try {
+    const data = await sepidarReadOnly.listProformas({ customerCode, documentId: String(req.params.id), limit: 1, offset: 0 });
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.json({ ok: true, source: 'sepidar', readOnly: true, data });
+  } catch (error) {
+    if (error instanceof SepidarReadOnlyUnavailableError) return res.status(503).json({ ok: false, code: error.code, error: error.message });
+    res.status(502).json({ ok: false, code: 'SEPIDAR_READ_FAILED', error: 'دریافت پیش‌فاکتور از سپیدار ناموفق بود.' });
+  }
+});
+
+app.get('/api/v1/invoices', requireWebsiteApiKey, async (req, res) => {
+  const customerIdentifier = String(req.query.customerId || '').trim();
+  if (!customerIdentifier) return res.status(400).json({ ok: false, code: 'CUSTOMER_ID_REQUIRED', error: 'customerId الزامی است.' });
+  const customerCode = resolveSepidarCustomerCode(customerIdentifier, res);
+  if (!customerCode) return;
+  try {
+    const data = await sepidarReadOnly.listInvoices({ customerCode, limit: 100, offset: 0 });
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.json({ ok: true, source: 'sepidar', readOnly: true, data });
+  } catch (error) {
+    if (error instanceof SepidarReadOnlyUnavailableError) return res.status(503).json({ ok: false, code: error.code, error: error.message, data: [] });
+    res.status(502).json({ ok: false, code: 'SEPIDAR_READ_FAILED', error: 'دریافت فاکتورهای مشتری از سپیدار ناموفق بود.' });
+  }
+});
+
+app.get('/api/v1/invoices/:id', requireWebsiteApiKey, async (req, res) => {
+  const customerIdentifier = String(req.query.customerId || '').trim();
+  if (!customerIdentifier) return res.status(400).json({ ok: false, code: 'CUSTOMER_ID_REQUIRED', error: 'customerId الزامی است.' });
+  const customerCode = resolveSepidarCustomerCode(customerIdentifier, res);
+  if (!customerCode) return;
+  try {
+    const data = await sepidarReadOnly.listInvoices({ customerCode, documentId: String(req.params.id), limit: 1, offset: 0 });
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.json({ ok: true, source: 'sepidar', readOnly: true, data });
+  } catch (error) {
+    if (error instanceof SepidarReadOnlyUnavailableError) return res.status(503).json({ ok: false, code: error.code, error: error.message });
+    res.status(502).json({ ok: false, code: 'SEPIDAR_READ_FAILED', error: 'دریافت فاکتور از سپیدار ناموفق بود.' });
+  }
+});
+
+// Customer decisions and checkout/payment events are operational CRM events;
+// they must not alter official Sepidar documents or accounting balances.
+app.post('/api/v1/proformas/:id/customer-action', requireWebsiteApiKey, (_req, res) => res.status(503).json({
+  ok: false,
+  code: 'SEPIDAR_DOCUMENT_LINK_PENDING',
+  error: 'ثبت تصمیم مشتری پس از اتصال شناسه سند سپیدار به درخواست CRM فعال می‌شود.',
+}));
+app.post('/api/v1/orders/payment-confirmed', requireWebsiteApiKey, (_req, res) => res.status(410).json({
+  ok: false,
+  code: 'SEPIDAR_PAYMENT_STATUS_AUTHORITATIVE',
+  error: 'وضعیت پرداخت و تسویه باید فقط از اطلاعات خواندنی سپیدار دریافت شود.',
+}));
 
 // ==================== INBOUND WEBHOOK CONTRACTS FOR MISSING SANATPISH.COM ROUTES ====================
 function verifyIncomingWebsiteWebhook(req: Request, res: Response, next: NextFunction) {
