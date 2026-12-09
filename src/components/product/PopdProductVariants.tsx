@@ -137,7 +137,7 @@ export const ProductVariants: React.FC<ProductVariantsProps> = ({
       <div className="md:hidden divide-y divide-slate-100" data-testid="belt-sku-mobile-list">
         {visibleRows.map((v) => {
           const isSelected = selected === v.code;
-          const unitPrice = v.price ?? v.prices?.retail ?? 0;
+          const unitPrice = 0;
           const hasPrice = showPrices && v.inquiryOnly !== true && unitPrice > 0;
           const sizeLabel = v.size && v.model ? `${v.size} · ${v.model}` : v.size || v.model || '—';
 
@@ -245,7 +245,7 @@ export const ProductVariants: React.FC<ProductVariantsProps> = ({
           <tbody className="divide-y divide-slate-100">
             {visibleRows.map((v) => {
               const isSelected = selected === v.code;
-              const unitPrice = v.price ?? v.prices?.retail ?? 0;
+              const unitPrice = 0;
               const hasPrice = showPrices && v.inquiryOnly !== true && unitPrice > 0;
 
               return (
