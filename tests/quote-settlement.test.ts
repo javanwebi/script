@@ -20,11 +20,13 @@ test('credit and cheque must carry their own authorization rather than cash evid
 });
 test('a repeated identical settlement returns existing order without further writes',async()=>{
  const statements:string[]=[];
+ const liveEvidence={...evidence,verifiedAt:new Date(Date.now()-1000).toISOString()};
+ const liveRow={...row,created_at:new Date(Date.now()-2000).toISOString()};
  const client={query:async(sql:string)=>{statements.push(sql);if(sql.includes('SELECT inquiry_id'))return {rows:[{inquiry_id:'q-1'}],rowCount:1};
- if(sql.includes('FROM crm.quote_checkout_requests WHERE id=$1 FOR UPDATE'))return {rows:[{...row,auth_user_id:'u-1'}],rowCount:1};
- if(sql.includes('FROM crm.quote_checkout_settlements'))return {rows:[{...evidence,order_id:'order-1'}],rowCount:1};
+ if(sql.includes('FROM crm.quote_checkout_requests WHERE id=$1 FOR UPDATE'))return {rows:[{...liveRow,auth_user_id:'u-1'}],rowCount:1};
+ if(sql.includes('FROM crm.quote_checkout_settlements'))return {rows:[{...liveEvidence,order_id:'order-1'}],rowCount:1};
  if(sql.includes('FROM public.orders'))return {rows:[{id:'order-1'}],rowCount:1};
  return {rows:[],rowCount:0};}} as unknown as SqlClient;
- assert.deepEqual(await promoteVerifiedQuoteCheckout(client,evidence),{orderId:'order-1',duplicate:true});
+ assert.deepEqual(await promoteVerifiedQuoteCheckout(client,liveEvidence),{orderId:'order-1',duplicate:true});
  assert.ok(statements.every(s=>!/^\s*(insert|update|delete)/i.test(s)));
 });
