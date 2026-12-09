@@ -16,6 +16,14 @@ PR #568 is stacked on PR #567. Keep CRM_CANONICAL_LINKS_ENABLED=0 in production 
 - Duplicate website identities, existing portal accounts, ambiguous CRM matches or mismatched portal-user IDs fail closed and require review.
 - A verified link is one-to-one and audited. Repeated verification is idempotent. No website customer or Supabase Auth account is created, modified or deleted by the bridge.
 
+## Website read-through bridge
+
+- The website server has a server-only client for CRM. It obtains a short-lived scoped token using the existing private site client credentials; no credential is exposed to browser code.
+- CRM exposes GET-only product, customer-specific price, stock, proforma and invoice projections.
+- Customer prices and documents require a canonical website customer key. CRM resolves that key through a verified one-to-one website_customer_links row and uses the linked contact's Sepidar accounting code. The website/browser cannot choose an arbitrary ledger code.
+- Website portal routes require a signed-in customer with commerce permission before returning customer-specific price, stock or documents.
+- Configure CRM_SITE_API_BASE_URL on the website server only after the operational CRM URL is cut over. Until then the routes fail closed with CRM_SITE_BRIDGE_NOT_CONFIGURED.
+
 ## Inquiry and official document flow
 
 1. Website sends an inquiry to CRM with exact SKU and quantity only. Client-supplied prices, discounts, stock and totals are discarded.
