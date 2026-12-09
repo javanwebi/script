@@ -16,6 +16,7 @@ export interface SepidarAuthorityStatus {
   state: 'awaiting_api_contract' | 'connected' | 'error';
   capabilities: {
     products: boolean;
+    customers: boolean;
     customerPrices: boolean;
     stock: boolean;
     proformas: boolean;
@@ -32,6 +33,7 @@ export interface SepidarCatalogQuery {
 }
 
 export interface SepidarCustomerQuery {
+  query?: string;
   customerCode?: string;
   documentId?: string;
   limit?: number;
@@ -62,6 +64,32 @@ export interface SepidarProduct {
   availableQuantity?: number;
   warehouseCode?: string;
   asOf?: string;
+}
+
+export interface SepidarCustomer {
+  id: string;
+  customerCode: string;
+  name: string;
+  companyName?: string;
+  mobile?: string;
+  phone?: string;
+  nationalOrEconomicId?: string;
+  isActive: boolean;
+  priceListCode?: string;
+  currentDebt?: number;
+  paymentProfile?: {
+    allowedMethods?: Array<'cash' | 'credit' | 'check'>;
+    defaultMethod?: 'cash' | 'credit' | 'check' | null;
+    cashDiscountPercent?: number;
+    creditLimit?: number;
+    creditUsed?: number;
+    creditTermDays?: number;
+    checkLimit?: number;
+    checkMaxDays?: number;
+    activeChecksCount?: number;
+    activeChecksAmount?: number;
+  };
+  asOf: string;
 }
 
 export interface SepidarCustomerPrice {
@@ -116,6 +144,7 @@ export interface SepidarCommercialDocument {
 export interface SepidarReadOnlyGateway {
   status(): Promise<SepidarAuthorityStatus>;
   listProducts(query: SepidarCatalogQuery): Promise<SepidarReadPage<SepidarProduct>>;
+  listCustomers(query: SepidarCustomerQuery): Promise<SepidarReadPage<SepidarCustomer>>;
   listCustomerPrices(query: SepidarCustomerQuery): Promise<SepidarReadPage<SepidarCustomerPrice>>;
   getStock(query: SepidarStockQuery): Promise<SepidarStock>;
   listProformas(query: SepidarCustomerQuery): Promise<SepidarReadPage<SepidarCommercialDocument>>;
@@ -138,6 +167,7 @@ const unavailableStatus: SepidarAuthorityStatus = {
   state: 'awaiting_api_contract',
   capabilities: {
     products: false,
+    customers: false,
     customerPrices: false,
     stock: false,
     proformas: false,
@@ -147,6 +177,7 @@ const unavailableStatus: SepidarAuthorityStatus = {
 };
 
 export function createSepidarReadOnlyService(gateway: SepidarReadOnlyGateway | null = null) {
+  let latestStatus = structuredClone(unavailableStatus);
   const requireGateway = () => {
     if (!gateway) throw new SepidarReadOnlyUnavailableError();
     return gateway;
@@ -154,7 +185,7 @@ export function createSepidarReadOnlyService(gateway: SepidarReadOnlyGateway | n
   return {
     statusSnapshot(): SepidarAuthorityStatus {
       // Bootstrap is synchronous. The concrete adapter must be verified via status().
-      return structuredClone(unavailableStatus);
+      return structuredClone(latestStatus);
     },
     async status(): Promise<SepidarAuthorityStatus> {
       if (!gateway) return structuredClone(unavailableStatus);
@@ -162,9 +193,11 @@ export function createSepidarReadOnlyService(gateway: SepidarReadOnlyGateway | n
       if (status.provider !== 'sepidar' || status.mode !== 'read_only') {
         throw new Error('SEPIDAR_PROVIDER_MUST_BE_READ_ONLY');
       }
+      latestStatus = structuredClone(status);
       return status;
     },
     listProducts: (query: SepidarCatalogQuery = {}) => requireGateway().listProducts(query),
+    listCustomers: (query: SepidarCustomerQuery = {}) => requireGateway().listCustomers(query),
     listCustomerPrices: (query: SepidarCustomerQuery) => requireGateway().listCustomerPrices(query),
     getStock: (query: SepidarStockQuery) => requireGateway().getStock(query),
     listProformas: (query: SepidarCustomerQuery) => requireGateway().listProformas(query),
