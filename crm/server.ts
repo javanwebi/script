@@ -35,7 +35,6 @@ import {
   pullSanatpishLiveData,
   pushCustomerToSanatpish,
   publishSepidarProformaToSanatpish,
-  searchSanatpishCatalog,
   startSanatpishBackgroundPoller,
   submitInquiryResponse,
   testSanatpishConnection,
@@ -1583,17 +1582,18 @@ app.post('/api/crm/sanatpish/test', async (_req, res) => {
   }
 });
 
-app.get('/api/crm/sanatpish/catalog', async (req, res) => {
+app.get('/api/crm/sanatpish/catalog', requireStaffAuth, requireSepidarReadAccess, async (req, res) => {
   try {
-    const q = String(req.query.q || '');
-    const limit = Number(req.query.limit) || 20;
-    const result = await searchSanatpishCatalog(q, limit);
-    res.json({ ok: true, data: result });
-  } catch (err: any) {
-    res.status(400).json({
-      ok: false,
-      error: err?.message || 'خطا در جستجوی کاتالوگ محصولات سایت',
+    const result = await sepidarReadOnly.listProducts({
+      query: String(req.query.q || ''),
+      limit: Math.min(50, Math.max(1, Number(req.query.limit) || 20)),
+      offset: 0,
     });
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.json({ ok: true, source: 'sepidar', readOnly: true, data: { total: result.total ?? result.items.length, items: result.items } });
+  } catch (error) {
+    if (error instanceof SepidarReadOnlyUnavailableError) return res.status(503).json({ ok: false, code: error.code, error: error.message, data: { total: 0, items: [] } });
+    res.status(502).json({ ok: false, code: 'SEPIDAR_CATALOG_READ_FAILED', data: { total: 0, items: [] } });
   }
 });
 
