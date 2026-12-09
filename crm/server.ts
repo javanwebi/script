@@ -710,68 +710,50 @@ app.post('/api/crm/contacts', (req, res) => {
   if (!body.name || !String(body.name).trim()) {
     return res.status(400).json({ ok: false, error: 'نام مخاطب یا شرکت الزامی است.' });
   }
-
   const db = crmRepo.read();
-  const chosenPriceList =
-    db.priceLists.find((p) => p.id === body.priceListId || p.code === body.gradeCode) ||
-    db.priceLists.find((p) => p.isDefault) ||
-    db.priceLists[0];
-
   const mobileClean = normalizeDigits(body.mobile || '');
   const now = new Date().toISOString();
-
   const newContact: ContactRecord = {
-    id: `cnt-${crypto.randomUUID().slice(0, 8)}`,
+    id: 'cnt-' + crypto.randomUUID().slice(0, 8),
     name: String(body.name).trim(),
     type: body.type === 'company' ? 'company' : 'person',
     companyName: body.companyName ? String(body.companyName).trim() : undefined,
     mobile: mobileClean || undefined,
     phone: body.phone ? normalizeDigits(body.phone) : undefined,
     email: body.email ? String(body.email).trim() : undefined,
-    customerCode:
-      body.customerCode?.trim() || `C-${110 + db.contacts.length}`,
-    accountingCode: body.accountingCode ? String(body.accountingCode).trim() : undefined,
+    customerCode: body.customerCode?.trim() || 'C-' + (110 + db.contacts.length),
+    // Sepidar owns the accounting customer code and all commercial terms.
+    accountingCode: undefined,
     nationalOrEconomicId: body.nationalOrEconomicId ? String(body.nationalOrEconomicId).trim() : undefined,
     city: body.city ? String(body.city).trim() : undefined,
     address: body.address ? String(body.address).trim() : undefined,
     description: body.description ? String(body.description).trim() : undefined,
     role: body.role ? String(body.role).trim() : undefined,
     fieldOfActivity: body.fieldOfActivity ? String(body.fieldOfActivity).trim() : undefined,
-    owner: body.owner || 'حامد ریسمانیان',
+    owner: body.owner || 'مدیر فروش',
     visibilityPermission: body.visibilityPermission || 'همه افراد شرکت',
     categories: Array.isArray(body.categories) ? body.categories.filter(Boolean) : [],
-    priceListId: chosenPriceList.id,
-    gradeCode: chosenPriceList.code,
+    priceListId: null,
+    gradeCode: null,
+    commercialDataStatus: 'not_linked',
     paymentProfile: {
-      allowedMethods:
-        Array.isArray(body.paymentProfile?.allowedMethods) &&
-        body.paymentProfile.allowedMethods.length > 0
-          ? body.paymentProfile.allowedMethods
-          : ['cash'],
-      defaultMethod: body.paymentProfile?.defaultMethod || 'cash',
-      cashDiscountPercent: Number(body.paymentProfile?.cashDiscountPercent) || 0,
-      creditLimit: Number(body.paymentProfile?.creditLimit) || 0,
-      creditUsed: Number(body.paymentProfile?.creditUsed) || 0,
-      creditTermDays: Number(body.paymentProfile?.creditTermDays) || 0,
-      checkLimit: Number(body.paymentProfile?.checkLimit) || 0,
-      checkMaxDays: Number(body.paymentProfile?.checkMaxDays) || 0,
-      activeChecksCount: Number(body.paymentProfile?.activeChecksCount) || 0,
-      activeChecksAmount: Number(body.paymentProfile?.activeChecksAmount) || 0,
-      notes: body.paymentProfile?.notes || '',
+      allowedMethods: [],
+      defaultMethod: null,
+      cashDiscountPercent: 0,
+      creditLimit: 0,
+      creditUsed: 0,
+      creditTermDays: 0,
+      checkLimit: 0,
+      checkMaxDays: 0,
+      activeChecksCount: 0,
+      activeChecksAmount: 0,
+      notes: '',
     },
     portalAccount: {
-      enabled: Boolean(body.portalAccount?.enabled),
+      enabled: false,
       siteUrl: 'https://sanatpish.com/panel',
       username: mobileClean || body.email || '',
-      status: body.portalAccount?.enabled ? 'active' : 'not_created',
-      ...(body.portalAccount?.enabled
-        ? {
-            portalUserId: `SP-USR-${Math.floor(1000 + Math.random() * 9000)}`,
-            inviteToken: generatePortalToken(),
-            activatedAt: now,
-            lastSyncedAt: now,
-          }
-        : {}),
+      status: 'not_created',
     },
     createdAtDate: formatPersianDateTime(),
     rawDate: now.slice(0, 10),
@@ -779,79 +761,38 @@ app.post('/api/crm/contacts', (req, res) => {
     accentColor: 'teal',
     isStarred: Boolean(body.isStarred),
   };
-
-  if (newContact.portalAccount.enabled && newContact.portalAccount.inviteToken) {
-    newContact.portalAccount.inviteUrl = `https://sanatpish.com/panel/login?invite=${newContact.portalAccount.inviteToken}`;
-  }
-
-  crmRepo.update((d) => {
-    d.contacts.unshift(newContact);
-  });
-
+  crmRepo.update((d) => { d.contacts.unshift(newContact); });
   res.status(201).json({ ok: true, data: newContact });
 });
 
 app.patch('/api/crm/contacts/:id', async (req, res) => {
   const { id } = req.params;
   const patch = req.body || {};
+  const commercialKeys = ['priceListId','gradeCode','paymentProfile','accountingCode','commercialDataStatus','commercialDataSyncedAt','portalAccount'];
+  if (commercialKeys.some((key) => Object.prototype.hasOwnProperty.call(patch, key))) {
+    return res.status(405).json({
+      ok: false,
+      code: 'SEPIDAR_COMMERCIAL_DATA_READ_ONLY',
+      error: 'قیمت‌نامه، گرید، اعتبار، روش پرداخت و کد حساب از سپیدار خوانده می‌شوند و در CRM قابل ویرایش نیستند.',
+    });
+  }
   const db = crmRepo.read();
   const idx = db.contacts.findIndex((c) => c.id === id);
-  if (idx === -1) {
-    return res.status(404).json({ ok: false, error: 'مشتری مورد نظر یافت نشد.' });
-  }
-
+  if (idx === -1) return res.status(404).json({ ok: false, error: 'مشتری مورد نظر یافت نشد.' });
   const prev = db.contacts[idx];
-  let gradeChanged = false;
-  let paymentChanged = false;
-
-  let nextPriceListId = prev.priceListId;
-  let nextGradeCode = prev.gradeCode;
-  if (patch.priceListId || patch.gradeCode) {
-    const foundPL = db.priceLists.find(
-      (p) => p.id === patch.priceListId || p.code === patch.gradeCode
-    );
-    if (foundPL) {
-      if (foundPL.id !== prev.priceListId) gradeChanged = true;
-      nextPriceListId = foundPL.id;
-      nextGradeCode = foundPL.code;
-    }
-  }
-
-  const nextPaymentProfile = patch.paymentProfile
-    ? { ...prev.paymentProfile, ...patch.paymentProfile }
-    : prev.paymentProfile;
-
-  if (patch.paymentProfile) {
-    paymentChanged = true;
-  }
-
+  const allowed = ['name','type','companyName','mobile','phone','email','nationalOrEconomicId','city','address','description','role','fieldOfActivity','owner','visibilityPermission','categories','isStarred'];
+  const safePatch: Record<string, any> = {};
+  for (const key of allowed) if (Object.prototype.hasOwnProperty.call(patch, key)) safePatch[key] = patch[key];
   const updated: ContactRecord = {
     ...prev,
-    ...patch,
+    ...safePatch,
     id: prev.id,
-    mobile: patch.mobile !== undefined ? normalizeDigits(patch.mobile) : prev.mobile,
-    priceListId: nextPriceListId,
-    gradeCode: nextGradeCode,
-    paymentProfile: nextPaymentProfile,
-    portalAccount: patch.portalAccount
-      ? { ...prev.portalAccount, ...patch.portalAccount }
-      : prev.portalAccount,
+    mobile: safePatch.mobile !== undefined ? normalizeDigits(safePatch.mobile) : prev.mobile,
+    phone: safePatch.phone !== undefined ? normalizeDigits(safePatch.phone) : prev.phone,
     updatedAt: new Date().toISOString(),
   };
-
-  crmRepo.update((d) => {
-    d.contacts[idx] = updated;
-  });
-
-  let webhookLog = null;
-  if (updated.portalAccount.enabled && (gradeChanged || paymentChanged)) {
-    webhookLog = await dispatchWebsiteWebhook(
-      gradeChanged ? 'customer.grade_changed' : 'customer.payment_changed',
-      buildCustomerPortalPayload(updated)
-    );
-  }
-
-  res.json({ ok: true, data: updated, webhookLog });
+  crmRepo.update((d) => { d.contacts[idx] = updated; });
+  res.json({ ok: true, data: updated });
 });
 
 app.delete('/api/crm/contacts/:id', (req, res) => {
@@ -862,69 +803,24 @@ app.delete('/api/crm/contacts/:id', (req, res) => {
   res.json({ ok: true });
 });
 
-app.post('/api/crm/contacts/bulk-update', async (req, res) => {
-  const { ids, owner, visibilityPermission, priceListId, allowedMethods, enablePortal } =
-    req.body || {};
-  if (!Array.isArray(ids) || ids.length === 0) {
-    return res.status(400).json({ ok: false, error: 'هیچ مخاطبی انتخاب نشده است.' });
+app.post('/api/crm/contacts/bulk-update', (req, res) => {
+  const { ids, owner, visibilityPermission, priceListId, allowedMethods, enablePortal } = req.body || {};
+  if (priceListId !== undefined || allowedMethods !== undefined || enablePortal !== undefined) {
+    return res.status(405).json({ ok: false, code: 'SEPIDAR_COMMERCIAL_DATA_READ_ONLY', error: 'تغییر گروه قیمت، شرایط پرداخت و ایجاد پنل از مسیر گروهی غیرفعال است.' });
   }
-
-  const db = crmRepo.read();
-  const targetPL = priceListId
-    ? db.priceLists.find((p) => p.id === priceListId)
-    : undefined;
+  if (!Array.isArray(ids) || ids.length === 0) return res.status(400).json({ ok: false, error: 'هیچ مخاطبی انتخاب نشده است.' });
   const now = new Date().toISOString();
   let updatedCount = 0;
-
   crmRepo.update((d) => {
     d.contacts = d.contacts.map((c) => {
       if (!ids.includes(c.id)) return c;
       updatedCount++;
       const next = { ...c, updatedAt: now };
       if (owner && owner !== 'بدون تغییر') next.owner = owner;
-      if (visibilityPermission && visibilityPermission !== 'بدون تغییر') {
-        next.visibilityPermission = visibilityPermission;
-      }
-      if (targetPL) {
-        next.priceListId = targetPL.id;
-        next.gradeCode = targetPL.code;
-      }
-      if (Array.isArray(allowedMethods) && allowedMethods.length > 0) {
-        next.paymentProfile = {
-          ...next.paymentProfile,
-          allowedMethods,
-          defaultMethod: allowedMethods.includes(next.paymentProfile.defaultMethod)
-            ? next.paymentProfile.defaultMethod
-            : allowedMethods[0],
-        };
-      }
-      if (enablePortal === true && !next.portalAccount.enabled) {
-        const token = generatePortalToken();
-        next.portalAccount = {
-          enabled: true,
-          siteUrl: 'https://sanatpish.com/panel',
-          username: next.mobile || next.customerCode || next.id,
-          portalUserId: `SP-USR-${Math.floor(1000 + Math.random() * 9000)}`,
-          inviteToken: token,
-          inviteUrl: `https://sanatpish.com/panel/login?invite=${token}`,
-          status: 'active',
-          activatedAt: now,
-          lastSyncedAt: now,
-        };
-      }
+      if (visibilityPermission && visibilityPermission !== 'بدون تغییر') next.visibilityPermission = visibilityPermission;
       return next;
     });
   });
-
-  if (targetPL || enablePortal) {
-    await dispatchWebsiteWebhook('customer.grade_changed', {
-      updatedCount,
-      contactIds: ids,
-      priceListId: targetPL?.id,
-      gradeCode: targetPL?.code,
-    });
-  }
-
   res.json({ ok: true, updatedCount });
 });
 
