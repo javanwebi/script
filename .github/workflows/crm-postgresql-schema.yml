@@ -7,6 +7,7 @@ on:
       - 'crm/tests/crm-schema-migration.test.ts'
       - 'crm/tests/crm-relational-snapshot.test.ts'
       - 'crm/tests/crm-postgres-runtime.integration.test.ts'
+      - 'crm/tests/crm-postgres-full-schema-roundtrip.integration.test.ts'
       - 'crm/tests/crm-postgres-runtime-adapter.test.ts'
       - 'crm/tests/crm-postgres-contacts-routes.test.ts'
       - 'crm/tests/crm-postgres-contacts-schema.integration.test.ts'
@@ -89,6 +90,17 @@ jobs:
 
       - name: Create isolated runtime integration database
         run: createdb sanatpish_crm_runtime_ci
+
+      - name: Create isolated full-schema round-trip database
+        run: |
+          createdb sanatpish_crm_roundtrip_ci
+          psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm_roundtrip_ci -f crm/database/migrations/0001_crm_relational_foundation.sql
+          psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm_roundtrip_ci -c "INSERT INTO crm.schema_metadata(id,schema_version,storage_engine,supabase_compatible,updated_at,admin_claimed) VALUES(1,'3.0.0','postgresql',true,now()::text,false)"
+
+      - name: Verify full 134-table CRM source import and relational round-trip
+        env:
+          CRM_ROUNDTRIP_TEST_DATABASE_URL: postgresql://postgres:ci_only_not_production@127.0.0.1:5432/sanatpish_crm_roundtrip_ci
+        run: node --import tsx --test crm/tests/crm-postgres-full-schema-roundtrip.integration.test.ts
 
       - name: Verify runtime CRUD and rollback
         env:
