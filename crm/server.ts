@@ -1349,170 +1349,92 @@ app.post('/api/integrations/website/test-webhook', async (_req, res) => {
 });
 
 // ==================== PUBLIC VERSIONED API FOR sanatpish.com (React) ====================
-app.get('/api/v1/portal/customer/:identifier', requireWebsiteApiKey, (req, res) => {
-  const rawId = normalizeDigits(decodeURIComponent(req.params.identifier));
-  const db = crmRepo.read();
-  const contact = db.contacts.find(
-    (c) =>
-      c.id === rawId ||
-      (c.mobile && normalizeDigits(c.mobile) === rawId) ||
-      (c.customerCode && c.customerCode.toLowerCase() === rawId.toLowerCase())
+function findPortalContact(identifier: string) {
+  const rawId = normalizeDigits(decodeURIComponent(identifier));
+  return crmRepo.read().contacts.find((c) =>
+    c.id === rawId ||
+    c.externalId === rawId ||
+    c.portalAccount?.portalUserId === rawId ||
+    (c.mobile && normalizeDigits(c.mobile) === rawId) ||
+    (c.customerCode && c.customerCode.toLowerCase() === rawId.toLowerCase())
   );
+}
 
-  if (!contact) {
-    return res.status(404).json({ ok: false, error: 'Customer not found in CRM.' });
-  }
-
-  const payload = buildCustomerPortalPayload(contact);
+app.get('/api/v1/portal/customer/:identifier', requireWebsiteApiKey, (req, res) => {
+  const contact = findPortalContact(req.params.identifier);
+  if (!contact) return res.status(404).json({ ok: false, error: 'Customer not found in CRM.' });
+  res.setHeader('Cache-Control', 'private, no-store');
   res.json({
     ok: true,
-    customer: payload.customer,
-    portal: payload.portal,
-    pricing: payload.pricing,
-    paymentTerms: payload.paymentTerms,
+    customer: {
+      id: contact.id,
+      externalId: contact.externalId || null,
+      name: contact.name,
+      companyName: contact.companyName || null,
+      mobile: contact.mobile || null,
+      email: contact.email || null,
+    },
+    portal: contact.portalAccount,
+    commercialDataSource: 'sepidar',
+    commercialDataAvailable: false,
+    pricing: null,
+    paymentTerms: null,
   });
 });
 
-app.get('/api/v1/portal/prices/:identifier', requireWebsiteApiKey, (req, res) => {
-  const rawId = normalizeDigits(decodeURIComponent(req.params.identifier));
-  const db = crmRepo.read();
-  const contact = db.contacts.find(
-    (c) =>
-      c.id === rawId ||
-      (c.mobile && normalizeDigits(c.mobile) === rawId) ||
-      (c.customerCode && c.customerCode.toLowerCase() === rawId.toLowerCase())
-  );
-
-  if (!contact) {
-    return res.status(404).json({ ok: false, error: 'Customer not found in CRM.' });
-  }
-
-  if (!contact.portalAccount.enabled) {
-    return res.status(403).json({
-      ok: false,
-      error: 'Customer website portal is not enabled in CRM.',
-      portalStatus: contact.portalAccount.status,
+app.get('/api/v1/portal/catalog', requireWebsiteApiKey, async (req, res) => {
+  try {
+    const data = await sepidarReadOnly.listProducts({
+      query: String(req.query.q || ''),
+      limit: Math.min(100, Math.max(1, Number(req.query.limit) || 50)),
+      offset: Math.max(0, Number(req.query.offset) || 0),
     });
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.json({ ok: true, source: 'sepidar', readOnly: true, data });
+  } catch (error) {
+    if (error instanceof SepidarReadOnlyUnavailableError) return res.status(503).json({ ok: false, code: error.code, error: error.message });
+    res.status(502).json({ ok: false, code: 'SEPIDAR_READ_FAILED', error: 'دریافت کاتالوگ سپیدار ناموفق بود.' });
   }
-
-  res.json({ ok: true, data: buildCustomerPortalPayload(contact) });
 });
 
-app.post('/api/v1/webhooks/website/order', requireWebsiteApiKey, (req, res) => {
-  const { customerIdentifier, paymentMethod = 'cash', items = [], note = '' } = req.body || {};
-  const idClean = normalizeDigits(String(customerIdentifier || ''));
-  const db = crmRepo.read();
-
-  const contact = db.contacts.find(
-    (c) =>
-      c.id === idClean ||
-      (c.mobile && normalizeDigits(c.mobile) === idClean) ||
-      (c.customerCode && c.customerCode.toLowerCase() === idClean.toLowerCase())
-  );
-
-  if (!contact) {
-    return res.status(404).json({ ok: false, error: 'Customer not found in CRM.' });
+app.get('/api/v1/portal/prices/:identifier', requireWebsiteApiKey, async (req, res) => {
+  const contact = findPortalContact(req.params.identifier);
+  if (!contact) return res.status(404).json({ ok: false, error: 'Customer not found in CRM.' });
+  if (!contact.portalAccount?.enabled) {
+    return res.status(403).json({ ok: false, error: 'Customer website portal is not enabled in CRM.', portalStatus: contact.portalAccount?.status });
   }
-
-  if (!contact.paymentProfile.allowedMethods.includes(paymentMethod as PaymentMethodType)) {
-    return res.status(422).json({
-      ok: false,
-      error: `روش پرداخت «${paymentMethod}» برای این مشتری در CRM فعال نیست.`,
-      allowedMethods: contact.paymentProfile.allowedMethods,
-    });
+  if (!contact.accountingCode) {
+    return res.status(409).json({ ok: false, code: 'SEPIDAR_CUSTOMER_CODE_REQUIRED', error: 'کد حساب مشتری در سپیدار هنوز به پرونده CRM متصل نشده است.' });
   }
-
-  // Price items strictly from the customer's assigned Grade on the server (never trust client prices!)
-  let totalAmount = 0;
-  const pricedItems: any[] = [];
-  for (const orderItem of items) {
-    const catalogItem = db.priceListItems.find((it) => it.sku === orderItem.sku || it.id === orderItem.id);
-    if (!catalogItem) continue;
-    const qty = Math.max(1, Number(orderItem.quantity) || 1);
-    const unitPrice =
-      catalogItem.prices[contact.priceListId] !== undefined
-        ? catalogItem.prices[contact.priceListId]
-        : catalogItem.basePrice;
-    const lineTotal = unitPrice * qty;
-    totalAmount += lineTotal;
-    pricedItems.push({
-      id: catalogItem.id,
-      code: catalogItem.sku,
-      title: catalogItem.title,
-      quantity: qty,
-      unit: catalogItem.unit,
-      price: unitPrice,
-      discount: 0,
-      discountType: 'amount',
-      tax: 10,
-      finalPrice: Math.round(lineTotal * 1.1),
-    });
+  try {
+    const data = await sepidarReadOnly.listCustomerPrices({ customerCode: contact.accountingCode });
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.json({ ok: true, source: 'sepidar', readOnly: true, customerCode: contact.accountingCode, data });
+  } catch (error) {
+    if (error instanceof SepidarReadOnlyUnavailableError) return res.status(503).json({ ok: false, code: error.code, error: error.message });
+    res.status(502).json({ ok: false, code: 'SEPIDAR_READ_FAILED', error: 'دریافت قیمت اختصاصی مشتری از سپیدار ناموفق بود.' });
   }
-
-  const totalWithTax = Math.round(totalAmount * 1.1);
-
-  if (paymentMethod === 'credit') {
-    const remaining = Math.max(0, contact.paymentProfile.creditLimit - contact.paymentProfile.creditUsed);
-    if (totalWithTax > remaining) {
-      return res.status(422).json({
-        ok: false,
-        error: 'مبلغ سفارش از سقف اعتبار باقی‌مانده مشتری بیشتر است.',
-        remainingCredit: remaining,
-        requestedAmount: totalWithTax,
-      });
-    }
-  }
-
-  const nextCode = db.deals.reduce((max, d) => Math.max(max, Number(d.code) || 0), 55) + 1;
-  const sitePipeline = db.pipelines[0];
-  const newDeal: DealRecord = {
-    id: `deal-web-${crypto.randomUUID().slice(0, 8)}`,
-    code: nextCode,
-    title: `سفارش وب‌سایت ${contact.name} (گرید ${contact.gradeCode})`,
-    contactId: contact.id,
-    customerName: contact.name,
-    companyName: contact.companyName,
-    priceListId: contact.priceListId,
-    gradeCode: contact.gradeCode,
-    paymentMethod: paymentMethod as PaymentMethodType,
-    amount: totalWithTax,
-    currency: 'IRR',
-    stageId: sitePipeline?.stages[0]?.id || 'negotiation',
-    stageName: sitePipeline?.stages[0]?.title || 'سفارش / مذاکره اولیه',
-    pipelineId: sitePipeline?.id || 'pipeline-site',
-    pipelineName: sitePipeline?.name || 'کاریز سایت (sanatpish.com)',
-    status: 'Pending',
-    source: 'website_sanatpish',
-    accountingSyncStatus: 'not_synced',
-    hasWarning: false,
-    createdAt: formatPersianDateTime(),
-    updatedAt: new Date().toISOString(),
-    phone: contact.mobile,
-    owner: contact.owner,
-    creator: 'API سایت sanatpish.com',
-    leadSource: 'وب‌سایت sanatpish.com',
-    products: pricedItems.map((i) => `${i.title} (${i.quantity} ${i.unit})`).join('، '),
-    productList: pricedItems,
-    notes: note || `ثبت خودکار از پنل مشتری sanatpish.com با روش پرداخت ${paymentMethod}.`,
-    tags: ['سفارش سایت', `گرید ${contact.gradeCode}`, paymentMethod === 'credit' ? 'اعتباری' : paymentMethod === 'check' ? 'چکی' : 'نقدی'],
-  };
-
-  crmRepo.update((d) => {
-    d.deals.unshift(newDeal);
-    if (paymentMethod === 'credit') {
-      const cIdx = d.contacts.findIndex((c) => c.id === contact.id);
-      if (cIdx >= 0) {
-        d.contacts[cIdx].paymentProfile.creditUsed += totalWithTax;
-      }
-    }
-  });
-
-  res.status(201).json({
-    ok: true,
-    deal: newDeal,
-    message: 'سفارش سایت با موفقیت به عنوان معامله در کاریز CRM ثبت شد.',
-  });
 });
+
+app.get('/api/v1/portal/stock/:sku', requireWebsiteApiKey, async (req, res) => {
+  try {
+    const data = await sepidarReadOnly.getStock({ sku: String(req.params.sku), warehouseCode: req.query.warehouse ? String(req.query.warehouse) : undefined });
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.json({ ok: true, source: 'sepidar', readOnly: true, data });
+  } catch (error) {
+    if (error instanceof SepidarReadOnlyUnavailableError) return res.status(503).json({ ok: false, code: error.code, error: error.message });
+    res.status(502).json({ ok: false, code: 'SEPIDAR_READ_FAILED', error: 'دریافت موجودی از سپیدار ناموفق بود.' });
+  }
+});
+
+// Legacy order endpoint used CRM-local price/stock/credit calculations.
+// New website submissions must create an inquiry only; official values are
+// resolved from Sepidar after the API adapter is configured.
+app.post('/api/v1/webhooks/website/order', requireWebsiteApiKey, (_req, res) => res.status(410).json({
+  ok: false,
+  code: 'WEBSITE_ORDER_ENDPOINT_RETIRED',
+  error: 'ثبت درخواست از مسیر استعلام انجام می‌شود. قیمت، موجودی و پیش‌فاکتور باید از سپیدار دریافت شوند؛ محاسبه محلی CRM غیرفعال است.',
+}));
 
 // ==================== PROFORMA / FINAL INVOICE & SELLER PROFILE HELPERS ====================
 function buildWebsiteProformaPayload(proforma: ProformaRecord) {
