@@ -7,6 +7,7 @@ import dotenv from 'dotenv';
 import {
   addDaysToDate,
   appendCustomerEventInDb,
+  appendSecurityAuditLogInDb,
   computeProformaFinancials,
   crmRepo,
   installCrmRepositoryAdapter,
@@ -246,6 +247,118 @@ app.get('/api/crm/sepidar/products', requireStaffAuth, requireSepidarReadAccess,
     offset: Math.max(0, Number(req.query.offset) || 0),
   }))
 );
+app.get('/api/crm/sepidar/customers', requireStaffAuth, requireSepidarReadAccess, async (req, res) => {
+  try {
+    const page = await sepidarReadOnly.listCustomers({
+      query: String(req.query.q || ''),
+      limit: Math.min(100, Math.max(1, Number(req.query.limit) || 30)),
+      offset: Math.max(0, Number(req.query.offset) || 0),
+    });
+    const items = page.items.map((item) => ({
+      id: item.id,
+      customerCode: item.customerCode,
+      name: item.name,
+      companyName: item.companyName || null,
+      mobile: item.mobile || null,
+      phone: item.phone || null,
+      nationalOrEconomicId: item.nationalOrEconomicId || null,
+      isActive: item.isActive === true,
+      priceListCode: item.priceListCode || null,
+      asOf: item.asOf,
+    }));
+    res.setHeader('Cache-Control', 'private, no-store');
+    return res.json({ ok: true, source: 'sepidar', readOnly: true, data: { ...page, items } });
+  } catch (error) {
+    if (error instanceof SepidarReadOnlyUnavailableError) return res.status(503).json({ ok: false, code: error.code, data: null });
+    return res.status(502).json({ ok: false, code: 'SEPIDAR_CUSTOMERS_READ_FAILED', data: null });
+  }
+});
+
+app.post('/api/crm/contacts/:id/sepidar-customer-link', requireStaffAuth, (req, res, next) => {
+  const ctx = req.staffAuth;
+  if (!ctx || (!ctx.isSuperAdmin && (!hasStaffPermission(ctx, 'contacts', 'edit') || !hasStaffPermission(ctx, 'finance', 'view_financials')))) {
+    return res.status(403).json({ ok: false, code: 'SEPIDAR_CUSTOMER_LINK_FORBIDDEN', error: 'برای اتصال کد حساب سپیدار، مجوز ویرایش مشتری و مشاهده اطلاعات مالی لازم است.' });
+  }
+  next();
+}, async (req, res) => {
+  const contactId = String(req.params.id || '').trim();
+  const customerCode = String(req.body?.customerCode || '').trim();
+  if (!contactId || !customerCode || customerCode.length > 100) {
+    return res.status(400).json({ ok: false, code: 'SEPIDAR_CUSTOMER_CODE_REQUIRED' });
+  }
+  try {
+    const db = crmRepo.read();
+    const contact = db.contacts.find((item) => item.id === contactId);
+    if (!contact) return res.status(404).json({ ok: false, code: 'CRM_CONTACT_NOT_FOUND' });
+    const page = await sepidarReadOnly.listCustomers({ customerCode, limit: 10, offset: 0 });
+    const matches = page.items.filter((item) => String(item.customerCode).trim() === customerCode);
+    if (matches.length !== 1) return res.status(matches.length ? 409 : 404).json({ ok: false, code: matches.length ? 'SEPIDAR_CUSTOMER_CODE_AMBIGUOUS' : 'SEPIDAR_CUSTOMER_NOT_FOUND' });
+    const customer = matches[0];
+    if (!customer.isActive) return res.status(409).json({ ok: false, code: 'SEPIDAR_CUSTOMER_INACTIVE', error: 'حساب مشتری در سپیدار غیرفعال است.' });
+    const duplicate = db.contacts.find((item) => item.id !== contactId && item.accountingCode === customer.customerCode);
+    if (duplicate) return res.status(409).json({ ok: false, code: 'SEPIDAR_CUSTOMER_ALREADY_LINKED', error: 'این کد حساب قبلاً به پرونده دیگری در CRM متصل شده است.' });
+
+    const sourcePayment = customer.paymentProfile || {};
+    const allowedMethods = Array.isArray(sourcePayment.allowedMethods)
+      ? Array.from(new Set(sourcePayment.allowedMethods.filter((method): method is PaymentMethodType => ['cash', 'credit', 'check'].includes(String(method))))
+      : [];
+    const defaultMethod = allowedMethods.includes(sourcePayment.defaultMethod as PaymentMethodType)
+      ? sourcePayment.defaultMethod as PaymentMethodType
+      : null;
+    const numeric = (value: unknown) => Number.isFinite(Number(value)) && Number(value) >= 0 ? Number(value) : 0;
+    const syncedAt = new Date().toISOString();
+    let updated: ContactRecord | null = null;
+    crmRepo.update((d) => {
+      const current = d.contacts.find((item) => item.id === contactId);
+      if (!current) throw new Error('CRM_CONTACT_NOT_FOUND_DURING_SEPIDAR_LINK');
+      current.accountingCode = customer.customerCode;
+      current.priceListId = null;
+      current.gradeCode = customer.priceListCode || null;
+      current.commercialDataStatus = 'linked';
+      current.commercialDataSyncedAt = syncedAt;
+      if (customer.currentDebt !== undefined) current.currentDebt = numeric(customer.currentDebt);
+      current.paymentProfile = {
+        allowedMethods,
+        defaultMethod,
+        cashDiscountPercent: numeric(sourcePayment.cashDiscountPercent),
+        creditLimit: numeric(sourcePayment.creditLimit),
+        creditUsed: numeric(sourcePayment.creditUsed),
+        creditTermDays: numeric(sourcePayment.creditTermDays),
+        checkLimit: numeric(sourcePayment.checkLimit),
+        checkMaxDays: numeric(sourcePayment.checkMaxDays),
+        activeChecksCount: numeric(sourcePayment.activeChecksCount),
+        activeChecksAmount: numeric(sourcePayment.activeChecksAmount),
+        notes: current.paymentProfile?.notes || '',
+      };
+      current.updatedAt = syncedAt;
+      updated = { ...current, paymentProfile: { ...current.paymentProfile } };
+      appendCustomerEventInDb(d, {
+        contactId,
+        eventType: 'correspondence',
+        title: 'کد حساب و شرایط تجاری مشتری از سپیدار متصل شد',
+        details: 'کد حساب ' + customer.customerCode + ' · منبع: سپیدار · فقط‌خواندنی',
+        actor: req.staffAuth?.user.fullName || 'مدیر CRM',
+        sourceSystem: 'sepidar',
+      });
+      appendSecurityAuditLogInDb(d, {
+        userId: req.staffAuth?.user.id,
+        userName: req.staffAuth?.user.fullName || 'مدیر CRM',
+        action: 'link_sepidar_customer',
+        module: 'contacts',
+        entityType: 'contact',
+        entityId: contactId,
+        status: 'success',
+        reason: 'Exact Sepidar customer ledger code selected by staff',
+        details: 'accountingCode=' + customer.customerCode,
+      });
+    });
+    return res.json({ ok: true, source: 'sepidar', readOnly: true, data: updated });
+  } catch (error) {
+    if (error instanceof SepidarReadOnlyUnavailableError) return res.status(503).json({ ok: false, code: error.code, error: error.message });
+    return res.status(502).json({ ok: false, code: 'SEPIDAR_CUSTOMER_LINK_FAILED', error: 'اتصال پرونده به حساب سپیدار انجام نشد.' });
+  }
+});
+
 app.get('/api/crm/sepidar/prices', requireStaffAuth, requireSepidarReadAccess, (req, res) => {
   const customerCode = String(req.query.customerCode || '').trim();
   if (!customerCode) return res.status(400).json({ ok: false, code: 'SEPIDAR_CUSTOMER_CODE_REQUIRED' });
