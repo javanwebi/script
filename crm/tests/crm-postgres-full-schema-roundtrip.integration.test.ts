@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { database, closeDatabase, transaction } from '../../server/db/connection.ts';
 import { buildInitialDatabase } from '../server/db.ts';
-import { buildRelationalRows, parseRelationalMapping } from '../database/relational-mapper.ts';
+import { buildRelationalRows, CRM_RUNTIME_MANAGED_TABLES, parseRelationalMapping } from '../database/relational-mapper.ts';
 import { loadRelationalSnapshot, loadRelationalTableMetadata } from '../database/relational-snapshot.ts';
 import { insertPlannedRows, verifyImportedBusinessData } from '../database/import-json-to-postgres.ts';
 
@@ -45,15 +45,22 @@ test('full CRM source snapshot imports and round-trips across every normalized P
     const rules = parseRelationalMapping(await fs.readFile(mappingPath, 'utf8'));
     const tables = await loadRelationalTableMetadata(database());
     const planned = buildRelationalRows(source, rules, tables);
-    assert.equal(planned.orderedTables.length, 134);
+    assert.equal(planned.orderedTables.length, 131);
+    assert.equal(CRM_RUNTIME_MANAGED_TABLES.size, 3);
+    assert.equal(planned.orderedTables.length + CRM_RUNTIME_MANAGED_TABLES.size, 134);
+    assert.equal(tables.size, 134);
+    const runtimeManagedRows: Record<string, number> = {};
+    for (const table of CRM_RUNTIME_MANAGED_TABLES) {
+      runtimeManagedRows[table] = Number((await database().query('select count(*)::int as n from crm."' + table + '"')).rows[0]?.n || 0);
+    }
 
     await transaction(async (client) => {
       await insertPlannedRows(client, planned.rows, tables);
-      await verifyImportedBusinessData(client, source, planned.counts, rules, tables, mappingPath);
+      await verifyImportedBusinessData(client, source, planned.counts, rules, tables, mappingPath, runtimeManagedRows);
     });
 
     const reloaded = await loadRelationalSnapshot(database(), { mappingPath });
-    assert.equal(reloaded.orderedSpecs.length, 134);
+    assert.equal(reloaded.orderedSpecs.length + CRM_RUNTIME_MANAGED_TABLES.size, 134);
     assert.equal(reloaded.snapshot.contacts.length, source.contacts.length);
     assert.equal(reloaded.snapshot.priceLists.length, source.priceLists.length);
     assert.equal(reloaded.snapshot.priceListItems.length, source.priceListItems.length);
