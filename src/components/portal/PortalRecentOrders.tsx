@@ -1,19 +1,18 @@
-import React from "react";
-import { ArrowUpLeft, Package, ArrowLeft, FileText } from "lucide-react";
-import { useAuth } from "../../context/AuthContext";
-import { useCart } from "../../context/CartContext";
-import { toPersianDigits, formatPrice } from "../../utils/formatters";
-const statusLabels: Record<string, string> = {
-  pending: "در انتظار بررسی",
-  processing: "در حال پردازش",
-  shipped: "در مسیر ارسال",
-  delivered: "تحویل‌شده",
-  cancelled: "لغوشده",
-  awaiting_payment: "در انتظار پرداخت",
-  paid: "پرداخت‌شده",
-  credit_approved: "اعتبار تأییدشده",
-  credit_rejected: "اعتبار ردشده",
+import React, { useEffect, useState } from "react";
+import { ArrowUpLeft, FileText, LoaderCircle, ReceiptText } from "lucide-react";
+import { toPersianDigits } from "../../utils/formatters";
+
+type SepidarInvoice = {
+  id: string;
+  number: string;
+  issueDate: string;
+  currency: "IRR" | "TOMAN";
+  totalAmount: number;
+  status?: string;
+  paymentStatus?: string | null;
+  pdfUrl?: string | null;
 };
+
 export function PortalRecentOrders({
   title,
   onOrders,
@@ -23,69 +22,95 @@ export function PortalRecentOrders({
   onOrders: () => void;
   labels: Record<string, string>;
 }) {
-  const { orders } = useCart();
-  const { currentUser } = useAuth();
-  const label = (s: string) => labels[s] ?? s;
-  const recent = orders
-    .filter((o) => o.customerId === currentUser?.id)
-    .slice(0, 4);
+  const [invoices, setInvoices] = useState<SepidarInvoice[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const label = (value: string) => labels[value] ?? value;
+  useEffect(() => {
+    let active = true;
+    const load = async () => {
+      setLoading(true);
+      setError("");
+      try {
+        const response = await fetch("/api/portal/sepidar/invoices?limit=4&offset=0", {
+          credentials: "same-origin",
+          cache: "no-store",
+        });
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok || !payload.success) {
+          throw new Error(payload.message || "فاکتورهای سپیدار هنوز در دسترس نیستند.");
+        }
+        if (active) setInvoices(Array.isArray(payload.data?.items) ? payload.data.items : []);
+      } catch (cause) {
+        if (active) {
+          setInvoices([]);
+          setError(cause instanceof Error ? cause.message : "دریافت فاکتورهای سپیدار ناموفق بود.");
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    void load();
+    return () => { active = false; };
+  }, []);
+
+  const formatPrice = (amount: number) => new Intl.NumberFormat("fa-IR").format(amount || 0);
   return (
     <section className="portal-recent-orders portal-glass">
       <div className="portal-recent-heading">
         <div>
-          <span className="store-eyebrow">
-            {label("آخرین فعالیت‌های خرید شما")}
-          </span>
+          <span className="store-eyebrow">{label("اسناد رسمی دریافت‌شده از سپیدار")}</span>
           <h2>{title}</h2>
         </div>
         <button type="button" onClick={onOrders}>
-          {label("همه سفارش‌ها")}
+          {label("همه درخواست‌ها و اسناد")}
           <ArrowUpLeft size={16} />
         </button>
       </div>
-      {recent.length ? (
+      {loading && (
+        <div className="portal-orders-empty" role="status">
+          <LoaderCircle size={24} className="animate-spin" />
+          <p>در حال دریافت فاکتورها از سپیدار…</p>
+        </div>
+      )}
+      {!loading && error && (
+        <div className="portal-orders-empty" role="status">
+          <ReceiptText size={28} />
+          <p>{error}</p>
+          <small>پس از اتصال حساب مشتری به سپیدار، اسناد رسمی در این بخش نمایش داده می‌شوند.</small>
+        </div>
+      )}
+      {!loading && !error && invoices.length === 0 && (
+        <div className="portal-orders-empty">
+          <ReceiptText size={28} />
+          <div>
+            <h3>{label("هنوز فاکتور رسمی در سپیدار ثبت نشده است")}</h3>
+            <p>{label("پیش‌فاکتورها و درخواست‌های شما در بخش درخواست‌های من قابل پیگیری هستند.")}</p>
+          </div>
+        </div>
+      )}
+      {!loading && !error && invoices.length > 0 && (
         <div className="portal-order-rows">
-          {recent.map((o) => (
-            <div key={o.id} className="flex min-w-0 items-center gap-2">
-            <button type="button" onClick={onOrders} className="min-w-0 flex-1">
-              <span className="portal-order-icon">
-                <Package size={22} />
-              </span>
-              <span>
-                <strong>{o.orderNumber}</strong>
-                <small>
-                  {toPersianDigits(o.items.length)} {label("قلم کالا")}
-                  {o.invoiceNumber ? ` · فاکتور ${o.invoiceNumber}` : ""}
-                </small>
-              </span>
-              <span className={`portal-order-status status-${o.status}`}>
-                {label(statusLabels[o.status] || "در حال بررسی")}
-              </span>
-              <strong className="portal-order-amount">
-                {formatPrice(o.finalAmount)}
-              </strong>
-              <ArrowLeft size={16} />
-            </button>
-            {o.invoiceDocumentUrl && (
-              <a href={o.invoiceDocumentUrl} target="_blank" rel="noopener noreferrer"
-                className="shrink-0 inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-[10px] font-bold text-[#E56B1E]">
-                <FileText size={14} /> PDF
-              </a>
-            )}
+          {invoices.map((invoice) => (
+            <div key={invoice.id} className="flex min-w-0 items-center gap-2">
+              <button type="button" onClick={onOrders} className="min-w-0 flex-1">
+                <span className="portal-order-icon"><ReceiptText size={22} /></span>
+                <span>
+                  <strong>{invoice.number}</strong>
+                  <small>{toPersianDigits(invoice.issueDate)} · {invoice.paymentStatus || invoice.status || "ثبت‌شده در سپیدار"}</small>
+                </span>
+                <strong className="portal-order-amount">
+                  {formatPrice(Number(invoice.totalAmount || 0))} {invoice.currency === "TOMAN" ? "تومان" : "ریال"}
+                </strong>
+              </button>
+              {invoice.pdfUrl && invoice.pdfUrl.startsWith("https://") && (
+                <a href={invoice.pdfUrl} target="_blank" rel="noopener noreferrer"
+                  className="shrink-0 inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-[10px] font-bold text-[#E56B1E]">
+                  <FileText size={14} /> PDF
+                </a>
+              )}
             </div>
           ))}
-        </div>
-      ) : (
-        <div className="portal-orders-empty">
-          <Package size={30} />
-          <div>
-            <h3>{label("سفارش‌های شما از اینجا شروع می‌شوند")}</h3>
-            <p>
-              {label(
-                "بعد از ثبت خرید، وضعیت سفارش و جزئیات ارسال را در همین بخش می‌بینید.",
-              )}
-            </p>
-          </div>
         </div>
       )}
     </section>
