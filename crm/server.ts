@@ -1914,7 +1914,7 @@ app.post('/api/crm/proformas/:id/send', async (req, res) => {
   const { id } = req.params;
   const db = crmRepo.read();
   const proforma = db.proformas.find((p) => p.id === id);
-  if (!proforma) return res.status(404).json({ ok: false, error: 'پیش‌فاکتور یافت نشد.' });
+  if (!proforma || (proforma as any).sourceSystem !== 'sepidar') return res.status(404).json({ ok: false, code: 'SEPIDAR_DOCUMENT_NOT_FOUND', error: 'سند رسمی سپیدار یافت نشد.' });
 
   if (proforma.items.length === 0) {
     return res.status(400).json({ ok: false, error: 'حداقل یک ردیف کالا برای ارسال پیش‌فاکتور لازم است.' });
@@ -1999,8 +1999,8 @@ function handleCustomerProformaAction(
       p.externalInquiryId === proformaLookupId ||
       p.externalId === proformaLookupId
   );
-  if (!proforma) {
-    return { statusCode: 404, body: { ok: false, error: 'پیش‌فاکتور یافت نشد.' } };
+  if (!proforma || (proforma as any).sourceSystem !== 'sepidar') {
+    return { statusCode: 404, body: { ok: false, code: 'SEPIDAR_DOCUMENT_NOT_FOUND', error: 'سند رسمی سپیدار یافت نشد.' } };
   }
 
   let updated: ProformaRecord | null = null;
