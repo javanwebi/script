@@ -624,6 +624,12 @@ Source commit: `628ddbd2450286f9ce828de07bbce194cce3a310`. This draft maps all 6
 - inquiries[].slaDeadlineAt -> inquiries.sla_deadline_at
 - inquiries[].dealId -> inquiries.deal_id
 - inquiries[].proformaId -> inquiries.proforma_id
+- inquiries[].sepidarDocumentId -> inquiries.sepidar_document_id
+- inquiries[].sepidarDocumentNumber -> inquiries.sepidar_document_number
+- inquiries[].sepidarPdfUrl -> inquiries.sepidar_pdf_url
+- inquiries[].sepidarDocumentSyncedAt -> inquiries.sepidar_document_synced_at
+- inquiries[].customerDecision -> inquiries.customer_decision
+- inquiries[].customerDecisionAt -> inquiries.customer_decision_at
 - inquiries[].history[].id -> inquiries_history.id
 - inquiries[].history[].action -> inquiries_history.action
 - inquiries[].history[].actor -> inquiries_history.actor
