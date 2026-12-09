@@ -21,6 +21,8 @@ test('full CRM source snapshot imports and round-trips across every normalized P
 
   try {
     const source = buildInitialDatabase();
+    assert.equal(source.contacts.some((row) => row.id.startsWith('preview-customer-')), false);
+    assert.equal(source.priceListItems.some((row) => row.id.startsWith('preview-sku-')), false);
     const secretEnv: Record<string, string | undefined> = {
       SANATPISH_CLIENT_SECRET: source.sanatpishConfig.clientSecret,
       SMS_GATEWAY_API_KEY: source.smsGatewayConfig.apiKey,
