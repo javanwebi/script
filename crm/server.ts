@@ -299,8 +299,8 @@ app.post('/api/crm/contacts/:id/sepidar-customer-link', requireStaffAuth, (req, 
     if (duplicate) return res.status(409).json({ ok: false, code: 'SEPIDAR_CUSTOMER_ALREADY_LINKED', error: 'این کد حساب قبلاً به پرونده دیگری در CRM متصل شده است.' });
 
     const sourcePayment = customer.paymentProfile || {};
-    const allowedMethods = Array.isArray(sourcePayment.allowedMethods)
-      ? Array.from(new Set(sourcePayment.allowedMethods.filter((method): method is PaymentMethodType => ['cash', 'credit', 'check'].includes(String(method))))
+    const allowedMethods: PaymentMethodType[] = Array.isArray(sourcePayment.allowedMethods)
+      ? sourcePayment.allowedMethods.filter((method): method is PaymentMethodType => ['cash', 'credit', 'check'].includes(String(method)))
       : [];
     const defaultMethod = allowedMethods.includes(sourcePayment.defaultMethod as PaymentMethodType)
       ? sourcePayment.defaultMethod as PaymentMethodType
@@ -316,7 +316,7 @@ app.post('/api/crm/contacts/:id/sepidar-customer-link', requireStaffAuth, (req, 
       current.gradeCode = customer.priceListCode || null;
       current.commercialDataStatus = 'linked';
       current.commercialDataSyncedAt = syncedAt;
-      if (customer.currentDebt !== undefined) current.currentDebt = numeric(customer.currentDebt);
+      current.currentDebt = customer.currentDebt !== undefined ? numeric(customer.currentDebt) : undefined;
       current.paymentProfile = {
         allowedMethods,
         defaultMethod,
