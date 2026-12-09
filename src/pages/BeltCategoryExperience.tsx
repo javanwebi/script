@@ -20,7 +20,7 @@ import {
   Search,
   Settings2,
   ShieldCheck,
-  ShoppingCart,
+  FileText,
   SlidersHorizontal,
   Truck,
   X,
@@ -1673,7 +1673,7 @@ export const BeltCategoryExperience: React.FC = () => {
                       <th>وضعیت تأمین</th>
                       {compareProducts.map(product => (
                         <td key={product.code}>
-                          {product.stockKnown && product.stock > 0 ? 'موجودی ثبت‌شده' : 'نیازمند تأیید'}
+                          موجودی از سپیدار استعلام می‌شود
                         </td>
                       ))}
                     </tr>
