@@ -275,6 +275,7 @@ async function attachSepidarDocument(req: Request, res: Response, identity: Auth
   const customerName = String(source.customerName || '').trim();
   const currency = source.currency;
   const totalAmount = Number(source.totalAmount);
+  const dueDate = String(source.dueDate || '').trim();
   const relatedInquiryReference = String(source.relatedInquiryReference || '').trim();
   if (!documentId || documentId.length > 160 || !number || number.length > 100 || !customerCode || customerCode.length > 100 ||
       !customerName || customerName.length > 200 || !['IRR','TOMAN'].includes(currency) ||
@@ -341,7 +342,7 @@ async function attachSepidarDocument(req: Request, res: Response, identity: Auth
     customerCode,
     customerName,
     issueDate: String(source.issueDate || ''),
-    dueDate: source.dueDate ? String(source.dueDate) : null,
+    dueDate,
     status: String(source.status || ''),
     currency,
     subtotal,
