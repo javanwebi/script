@@ -438,7 +438,11 @@ app.get('/api/crm/sepidar/prices', requireStaffAuth, requireSepidarReadAccess, (
   if (!customerCode) return res.status(400).json({ ok: false, code: 'SEPIDAR_CUSTOMER_CODE_REQUIRED' });
   return sendSepidarRead(res, () => sepidarReadOnly.listCustomerPrices({ customerCode }));
 });
-app.get('/api/crm/sepidar/stock/:sku', requireStaffAuth, requireSepidarReadAccess, (req, res) =>
+app.get('/api/crm/sepidar/stock/:sku', requireStaffAuth, (req,res,next)=>{
+  const ctx=req.staffAuth;
+  if(!ctx||(!ctx.isSuperAdmin&&!hasStaffPermission(ctx,'supply','view')&&!hasStaffPermission(ctx,'integrations','view')))return res.status(403).json({ok:false,code:'SEPIDAR_STOCK_FORBIDDEN'});
+  next();
+}, (req, res) =>
   sendSepidarRead(res, () => sepidarReadOnly.getStock({ sku: String(req.params.sku), warehouseCode: req.query.warehouse ? String(req.query.warehouse) : undefined }))
 );
 app.get('/api/crm/sepidar/proformas', requireStaffAuth, requireSepidarReadAccess, (req, res) =>
