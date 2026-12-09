@@ -34,6 +34,7 @@ import {
   SanatpishClientConfig,
   SanatpishSyncState,
   WebsiteIntegration,
+  SepidarAuthorityStatus,
 } from '../types';
 import { crmApi } from '../services/crmApi';
 import { formatIRR, toPersianDigits } from '../utils/persian';
@@ -48,6 +49,7 @@ interface IntegrationsViewProps {
   contacts: ContactItem[];
   priceListItems: PriceListItem[];
   deals: Deal[];
+  sepidarAuthority: SepidarAuthorityStatus;
   dbMeta: {
     schemaVersion: string;
     storageEngine: string;
@@ -69,6 +71,7 @@ export default function IntegrationsView({
   priceListItems,
   deals,
   dbMeta,
+  sepidarAuthority,
   onRefreshBootstrap,
   onShowToast,
 }: IntegrationsViewProps) {
@@ -405,29 +408,29 @@ export default function IntegrationsView({
 
   const originUrl = typeof window !== 'undefined' ? window.location.origin : 'https://crm.sanatpish.com';
 
-  const reactHookSnippet = `// فایل نمونه جهت اتصال سایت React شما (sanatpish.com) به API مستقل CRM
-const CRM_BASE = '${originUrl}';
+  const reactHookSnippet = `// این کد فقط در سرور وب‌سایت اجرا شود؛ کلید API هرگز به مرورگر ارسال نشود.
+const CRM_BASE = process.env.CRM_BASE_URL || '${originUrl}';
+const CRM_API_KEY = process.env.CRM_WEBSITE_API_KEY;
 
-export async function fetchCustomerPortalPrices(customerMobile: string, apiKey: string) {
-  const res = await fetch(\`\${CRM_BASE}/api/v1/portal/prices/\${encodeURIComponent(customerMobile)}\`, {
-    headers: { 'x-api-key': apiKey }
+async function crmRequest(path: string, init: RequestInit = {}) {
+  const response = await fetch(new URL(path, CRM_BASE), {
+    ...init,
+    headers: { 'x-api-key': CRM_API_KEY!, ...(init.headers || {}) },
+    cache: 'no-store',
   });
-  if (!res.ok) throw new Error('دسترسی پنل مشتری تایید نشد');
-  return res.json(); // شامل gradeCode، شرایط نقدی/اعتباری/چکی و قیمت اختصاصی کالاها
+  if (!response.ok) throw new Error('CRM API ' + response.status);
+  return response.json();
 }
 
-export async function submitWebsiteOrderToCrm(payload: {
-  customerIdentifier: string;
-  paymentMethod: 'cash' | 'credit' | 'check';
-  items: { sku: string; quantity: number }[];
-}, apiKey: string) {
-  const res = await fetch(\`\${CRM_BASE}/api/v1/webhooks/website/order\`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-api-key': apiKey },
-    body: JSON.stringify(payload),
-  });
-  return res.json(); // ثبت خودکار در کاریز سایت CRM + کسر اعتبار
-}`;
+// کاتالوگ، موجودی، قیمت مشتری و اسناد رسمی؛ همگی فقط خواندنی از سپیدار
+export const getCatalog = () => crmRequest('/api/v1/portal/catalog');
+export const getStock = (sku: string) => crmRequest('/api/v1/portal/stock/' + encodeURIComponent(sku));
+export const getCustomerPrices = (crmCustomerId: string) => crmRequest('/api/v1/portal/prices/' + encodeURIComponent(crmCustomerId));
+export const getCustomerProformas = (crmCustomerId: string) => crmRequest('/api/v1/proformas?customerId=' + encodeURIComponent(crmCustomerId));
+export const getCustomerInvoices = (crmCustomerId: string) => crmRequest('/api/v1/invoices?customerId=' + encodeURIComponent(crmCustomerId));
+
+// سایت فقط درخواست مشتری را به CRM می‌فرستد؛ قیمت و موجودی از مرورگر پذیرفته نمی‌شود.
+export const submitPriceInquiry = (payload: { externalInquiryId: string; customerIdentifier: string; buyer: { name?: string; mobile?: string; companyName?: string }; items: { sku: string; quantity: number; unit?: string; title?: string }[]; note?: string }) => crmRequest('/api/v1/inquiries', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });`;
 
   return (
     <div className="flex-1 bg-[#f4f6f9] p-5 text-right overflow-y-auto" dir="rtl">
@@ -438,7 +441,7 @@ export async function submitWebsiteOrderToCrm(payload: {
             <div>
               <h1 className="text-base font-bold text-slate-900 flex items-center gap-2">
                 <ArrowLeftRight className="w-5 h-5 text-[#009688]" />
-                <span>مرکز اتصالات API: نرم‌افزار حسابداری، سایت sanatpish.com و دیتابیس Supabase</span>
+                <span>مرکز اتصالات: سپیدار، سایت sanatpish.com و PostgreSQL</span>
               </h1>
               <p className="text-xs text-slate-500 mt-1">
                 پیکربندی دقیق ورودی‌ها و خروجی‌های CRM به صورت مستقل با REST API و وب‌هوک‌های امضاشده
@@ -448,7 +451,7 @@ export async function submitWebsiteOrderToCrm(payload: {
 
           <div className="px-4 bg-slate-50 flex items-center gap-1 overflow-x-auto">
             {[
-              { id: 'accounting', label: '۱. اتصال API حسابداری (ورودی / خروجی)', icon: ArrowLeftRight },
+              { id: 'accounting', label: '۱. سپیدار (فقط خواندنی)', icon: ArrowLeftRight },
               { id: 'website', label: '۲. اتصال سایت React (sanatpish.com) و تست زنده API', icon: Globe },
               { id: 'database', label: '۳. دیتابیس JSON و انتقال به Supabase', icon: Database },
             ].map((t) => {
@@ -475,6 +478,22 @@ export async function submitWebsiteOrderToCrm(payload: {
 
         {/* ==================== TAB 1: ACCOUNTING SOFTWARE API ==================== */}
         {activeTab === 'accounting' && (
+          <div className="space-y-4 text-xs">
+            <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div><h2 className="text-sm font-bold text-slate-900">سپیدار؛ مرجع قطعی اطلاعات تجاری</h2><p className="text-xs text-slate-500 mt-1">CRM فقط درخواست خواندن اطلاعات را ارسال می‌کند و هیچ داده‌ای در سپیدار ایجاد یا اصلاح نمی‌کند.</p></div>
+                <span className={sepidarAuthority.connected ? 'rounded-full px-3 py-1.5 bg-emerald-50 text-emerald-700' : 'rounded-full px-3 py-1.5 bg-amber-50 text-amber-800'}>{sepidarAuthority.connected ? 'متصل · فقط خواندنی' : 'در انتظار دریافت API'}</span>
+              </div>
+              <p className="text-sm text-slate-700 leading-7">{sepidarAuthority.message}</p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
+                {[[ 'کالاها', sepidarAuthority.capabilities.products ],[ 'قیمت مشتری', sepidarAuthority.capabilities.customerPrices ],[ 'موجودی', sepidarAuthority.capabilities.stock ],[ 'پیش‌فاکتورها', sepidarAuthority.capabilities.proformas ],[ 'فاکتورها', sepidarAuthority.capabilities.invoices ]].map(([label,enabled]) => <div key={String(label)} className="rounded-lg border border-slate-200 p-3 flex items-center justify-between gap-2"><span className="font-semibold">{label}</span><span className={enabled ? 'text-emerald-700' : 'text-slate-400'}>{enabled ? 'فعال' : 'منتظر API'}</span></div>)}
+              </div>
+              <div className="rounded-lg bg-slate-50 p-4 space-y-2"><div className="font-bold text-slate-800">قواعد اتصال</div><ul className="list-disc pr-5 space-y-1.5 text-slate-600 leading-6"><li>کالا، قیمت و موجودی از سپیدار خوانده می‌شود؛ قیمت اختصاصی با کد حساب مشتری.</li><li>پیش‌فاکتور و فاکتور رسمی در سپیدار صادر می‌شود؛ CRM فقط نمایش و پیگیری می‌کند.</li><li>CRM اطلاعات مشتری، درخواست‌ها، فرصت فروش، فعالیت‌ها، پیامک و ارتباط با سایت را مدیریت می‌کند.</li><li>ارسال اطلاعات از CRM به سپیدار، صدور سند محلی و محاسبه قیمت در CRM ممنوع است.</li></ul></div>
+            </div>
+          </div>
+        )}
+
+        {false && activeTab === 'accounting' && (
           <div className="space-y-5 text-xs">
             {/* Clear Input/Output Architecture Map */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
