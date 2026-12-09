@@ -66,12 +66,12 @@ async function crmRead<T>(path: string, retried = false): Promise<T> {
 export const crmReadOnlyClient = {
   listProducts: (query = '', limit = 50, offset = 0) =>
     crmRead<SepidarPage<any>>('/api/v1/site/catalog/products?q=' + encodeURIComponent(query) + '&limit=' + encodeURIComponent(String(limit)) + '&offset=' + encodeURIComponent(String(offset))),
-  getCustomerPrice: (sku: string, customerCode: string) =>
-    crmRead<any>('/api/v1/site/catalog/products/' + encodeURIComponent(sku) + '/prices?customerCode=' + encodeURIComponent(customerCode)),
+  getCustomerPrice: (sku: string, websiteCustomerKey: string) =>
+    crmRead<any>('/api/v1/site/customers/' + encodeURIComponent(websiteCustomerKey) + '/catalog/products/' + encodeURIComponent(sku) + '/price'),
   getStock: (sku: string, warehouseCode?: string) =>
     crmRead<any>('/api/v1/site/catalog/products/' + encodeURIComponent(sku) + '/stock' + (warehouseCode ? '?warehouseCode=' + encodeURIComponent(warehouseCode) : '')),
-  getProforma: (documentId: string) =>
-    crmRead<any>('/api/v1/site/documents/proformas/' + encodeURIComponent(documentId)),
-  getInvoice: (documentId: string) =>
-    crmRead<any>('/api/v1/site/documents/invoices/' + encodeURIComponent(documentId)),
+  getProforma: (websiteCustomerKey: string, documentId: string) =>
+    crmRead<any>('/api/v1/site/customers/' + encodeURIComponent(websiteCustomerKey) + '/documents/proformas/' + encodeURIComponent(documentId)),
+  getInvoice: (websiteCustomerKey: string, documentId: string) =>
+    crmRead<any>('/api/v1/site/customers/' + encodeURIComponent(websiteCustomerKey) + '/documents/invoices/' + encodeURIComponent(documentId)),
 };
