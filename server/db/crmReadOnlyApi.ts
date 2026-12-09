@@ -33,6 +33,15 @@ export function registerCrmReadOnlyApi(app: Express) {
     }catch(error){return sendError(res,error);}
   });
 
+  app.get('/api/portal/sepidar/prices',async(req,res)=>{
+    res.setHeader('Cache-Control','private, no-store');
+    try{
+      const key=await websiteCustomerKey(req);
+      const data=await crmReadOnlyClient.listCustomerPrices(key,String(req.query.q||''),Math.min(100,Math.max(1,Number(req.query.limit)||50)),Math.max(0,Number(req.query.offset)||0));
+      return res.json({success:true,source:'sepidar',readOnly:true,data});
+    }catch(error){return sendError(res,error);}
+  });
+
   app.get('/api/portal/sepidar/products/:sku/price',async(req,res)=>{
     res.setHeader('Cache-Control','private, no-store');
     try{
