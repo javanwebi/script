@@ -700,7 +700,7 @@ export default function ContactsView({
               <span>
                 <strong className="text-slate-800">ورودی:</strong> ثبت دستی یا ایمپورت اکسل
                 <span className="mx-2 text-slate-300">·</span>
-                <strong className="text-slate-800">خروجی:</strong> قیمت اختصاصی گرید و شرایط پرداخت در معاملات، حسابداری و پنل سایت sanatpish.com
+                <strong className="text-slate-800">خروجی:</strong> پرونده مشتری و پیگیری فروش؛ اطلاعات تجاری و اسناد رسمی از سپیدار خوانده می‌شوند
               </span>
               <span className="font-mono tabular-nums text-slate-500">
                 نمایش {toPersianDigits(filteredContacts.length)} مشتری
