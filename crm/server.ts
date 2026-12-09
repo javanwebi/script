@@ -36,7 +36,6 @@ import {
   pushCustomerToSanatpish,
   publishSepidarProformaToSanatpish,
   startSanatpishBackgroundPoller,
-  submitInquiryResponse,
   testSanatpishConnection,
 } from './server/sanatpishClient.ts';
 import {
@@ -1677,256 +1676,11 @@ app.post('/api/crm/proformas/:id/revision', sepidarDocumentReadOnly);
 app.post('/api/crm/proformas/:id/convert-currency', sepidarDocumentReadOnly);
 app.post('/api/crm/proformas/:id/issue-final-invoice', sepidarDocumentReadOnly);
 
-// Send Proforma (NO STAMP) to Customer Panel on sanatpish.com
-app.post('/api/crm/proformas/:id/send', async (req, res) => {
-  const { id } = req.params;
-  const db = crmRepo.read();
-  const proforma = db.proformas.find((p) => p.id === id);
-  if (!proforma || (proforma as any).sourceSystem !== 'sepidar') return res.status(404).json({ ok: false, code: 'SEPIDAR_DOCUMENT_NOT_FOUND', error: 'سند رسمی سپیدار یافت نشد.' });
+// Local CRM proforma issuance is retired. Use the Sepidar read-only publish route above.
+app.post('/api/crm/proformas/:id/send', sepidarDocumentReadOnly);
 
-  if (proforma.items.length === 0) {
-    return res.status(400).json({ ok: false, error: 'حداقل یک ردیف کالا برای ارسال پیش‌فاکتور لازم است.' });
-  }
-  const hasUnpriced = proforma.items.some((it) => it.unitPrice <= 0);
-  if (hasUnpriced) {
-    return res.status(400).json({
-      ok: false,
-      error: 'لطفاً قیمت واحد تمام ردیف‌های کالا را پیش از ارسال به پنل مشتری وارد کنید.',
-    });
-  }
-
-  let siteSubmission: { hadConflict: boolean; remoteData: any; submittedRevision: number } | null = null;
-  if (proforma.externalInquiryId || proforma.externalId) {
-    try {
-      siteSubmission = await submitInquiryResponse(id);
-    } catch (err: any) {
-      return res.status(502).json({
-        ok: false,
-        error: `ارسال پاسخ قیمت به API سایت sanatpish.com ناموفق بود: ${err?.message || 'خطای ارتباط با سایت'}`,
-      });
-    }
-  }
-
-  let updated: ProformaRecord | null = null;
-  crmRepo.update((d) => {
-    const idx = d.proformas.findIndex((p) => p.id === id);
-    if (idx < 0) return;
-    d.proformas[idx].status = 'proforma_sent';
-    d.proformas[idx].sentAt = formatPersianDateTime();
-    d.proformas[idx].updatedAt = new Date().toISOString();
-    d.proformas[idx].timeline.unshift({
-      id: `tl-${Date.now()}`,
-      action: siteSubmission
-        ? `ارسال قیمت پیش‌فاکتور بدون مهر به استعلام سایت (Rev #${siteSubmission.submittedRevision})`
-        : 'ارسال پیش‌فاکتور بدون مهر به پنل مشتری',
-      actor: d.proformas[idx].assignedExpert || 'تیم فروش CRM',
-      timestamp: formatPersianDateTime(),
-      details: `مبلغ قابل پرداخت: ${d.proformas[idx].payableAmount.toLocaleString('en-US')} ${d.proformas[idx].currency}${siteSubmission?.hadConflict ? ' (با رفع خودکار 409)' : ''} — منتظر تایید مشتری`,
-    });
-    if (d.proformas[idx].contactId) {
-      appendCustomerEventInDb(d, {
-        contactId: d.proformas[idx].contactId!,
-        externalCustomerId: d.proformas[idx].externalCustomerId,
-        eventType: 'proforma',
-        title: `ارسال پیش‌فاکتور #${d.proformas[idx].proformaSerial} بدون مهر برای مشتری`,
-        details: `مبلغ قابل پرداخت: ${d.proformas[idx].payableAmount.toLocaleString('en-US')} ${d.proformas[idx].currency}`,
-        actor: d.proformas[idx].assignedExpert || 'تیم فروش CRM',
-        sourceSystem: siteSubmission ? 'sanatpish' : 'crm',
-        relatedProformaId: d.proformas[idx].id,
-      });
-    }
-    updated = d.proformas[idx];
-  });
-
-  if (!updated) return res.status(500).json({ ok: false, error: 'خطا در به‌روزرسانی پیش‌فاکتور.' });
-
-  upsertLinkedDealForProforma(updated, 'pricing', 'Pending');
-  const websitePayload = buildWebsiteProformaPayload(updated);
-  const webhookLog = await dispatchWebsiteWebhook('proforma.sent', websitePayload);
-
-  res.json({
-    ok: true,
-    data: crmRepo.read().proformas.find((p) => p.id === id),
-    siteSubmission,
-    websitePayload,
-    webhookLog,
-  });
-});
-
-// Customer Approval / Rejection / Revision handler
-function handleCustomerProformaAction(
-  proformaLookupId: string,
-  action: 'approve' | 'reject' | 'revise',
-  note?: string,
-  sourceSystem: 'crm' | 'webhook' = 'crm'
-) {
-  const db = crmRepo.read();
-  const proforma = db.proformas.find(
-    (p) =>
-      p.id === proformaLookupId ||
-      p.externalInquiryId === proformaLookupId ||
-      p.externalId === proformaLookupId
-  );
-  if (!proforma || (proforma as any).sourceSystem !== 'sepidar') {
-    return { statusCode: 404, body: { ok: false, code: 'SEPIDAR_DOCUMENT_NOT_FOUND', error: 'سند رسمی سپیدار یافت نشد.' } };
-  }
-
-  let updated: ProformaRecord | null = null;
-  crmRepo.update((d) => {
-    const idx = d.proformas.findIndex((p) => p.id === proforma.id);
-    if (idx < 0) return;
-    const nextStatus =
-      action === 'approve'
-        ? 'customer_approved'
-        : action === 'revise'
-          ? 'revision_requested'
-          : 'rejected';
-    d.proformas[idx].status = nextStatus;
-    if (action === 'approve') {
-      d.proformas[idx].approvedAt = formatPersianDateTime();
-    }
-    d.proformas[idx].updatedAt = new Date().toISOString();
-    const actionLabel =
-      action === 'approve'
-        ? 'تایید پیش‌فاکتور توسط مشتری و آماده‌سازی سبد خرید'
-        : action === 'revise'
-          ? 'درخواست اصلاح پیش‌فاکتور توسط مشتری'
-          : 'رد پیش‌فاکتور توسط مشتری';
-
-    d.proformas[idx].timeline.unshift({
-      id: `tl-${Date.now()}`,
-      action: actionLabel,
-      actor: proforma.buyer.name || 'مشتری',
-      timestamp: formatPersianDateTime(),
-      details:
-        note ||
-        (action === 'approve' ? 'کالاها با قیمت مصوب وارد سبد خرید شدند' : undefined),
-    });
-
-    if (d.proformas[idx].contactId) {
-      appendCustomerEventInDb(d, {
-        contactId: d.proformas[idx].contactId!,
-        externalCustomerId: d.proformas[idx].externalCustomerId,
-        eventType: 'customer_decision',
-        title: `${actionLabel} (#${d.proformas[idx].proformaSerial})`,
-        details: note || undefined,
-        actor: proforma.buyer.name || 'مشتری',
-        sourceSystem,
-        relatedProformaId: d.proformas[idx].id,
-      });
-    }
-
-    updated = d.proformas[idx];
-  });
-
-  const committedUpdated = updated as ProformaRecord | null;
-  if (!committedUpdated) {
-    return { statusCode: 500, body: { ok: false, error: 'خطا در ثبت واکنش مشتری.' } };
-  }
-
-  if (action === 'revise') {
-    upsertLinkedDealForProforma(committedUpdated, 'negotiation', 'Pending');
-  }
-
-  const websitePayload = buildWebsiteProformaPayload(committedUpdated);
-  return {
-    statusCode: 200,
-    body: {
-      ok: true,
-      data: committedUpdated,
-      cartTransfer:
-        action === 'approve'
-          ? {
-              proformaId: committedUpdated.id,
-              proformaSerial: committedUpdated.proformaSerial,
-              lockedPricing: true,
-              items: committedUpdated.items.map((it) => ({
-                sku: it.sku,
-                title: it.title,
-                quantity: it.quantity,
-                unit: it.unit,
-                unitPrice: it.unitPrice,
-                totalPrice: it.totalPrice,
-              })),
-              payableAmount: committedUpdated.payableAmount,
-              currency: committedUpdated.currency,
-              paymentPolicy: websitePayload.paymentPolicy,
-            }
-          : null,
-    },
-  };
-}
-
-app.post('/api/crm/proformas/:id/customer-action', (req, res) => {
-  const { action = 'approve', note } = req.body || {};
-  const normalizedAction =
-    action === 'reject' ? 'reject' : action === 'revise' ? 'revise' : 'approve';
-  const result = handleCustomerProformaAction(req.params.id, normalizedAction, note, 'crm');
-  res.status(result.statusCode).json(result.body);
-});
-
-// Payment Confirmation handler (used both by CRM Panel Preview and Public Website API/Webhook)
-function handlePaymentConfirmation(
-  proformaLookupId: string,
-  payload: {
-    paymentMethod?: PaymentMethodType;
-    paymentReference?: string;
-    externalOrderId?: string;
-    paidAmount?: number;
-  },
-  sourceSystem: 'crm' | 'webhook' = 'crm'
-) {
-  const db = crmRepo.read();
-  const proforma = db.proformas.find((p) =>
-    p.id === proformaLookupId || p.externalInquiryId === proformaLookupId || p.externalId === proformaLookupId
-  );
-  if (!proforma || (proforma as any).sourceSystem !== 'sepidar') {
-    return { statusCode: 404, body: { ok: false, code: 'SEPIDAR_DOCUMENT_NOT_FOUND', error: 'سند رسمی متناظر سپیدار یافت نشد.' } };
-  }
-  const contact = proforma.contactId ? db.contacts.find((c) => c.id === proforma.contactId) : undefined;
-  const reportedAmount = Math.max(0, Number(payload.paidAmount) || 0);
-  const reference = String(payload.paymentReference || '').trim();
-  const externalOrderId = String(payload.externalOrderId || '').trim();
-  crmRepo.update((d) => {
-    const current = d.proformas.find((p) => p.id === proforma.id);
-    if (current) {
-      current.timeline.unshift({
-        id: 'tl-' + crypto.randomUUID(),
-        action: 'اعلام پرداخت از وب‌سایت؛ در انتظار تطبیق با سپیدار',
-        actor: 'وب‌سایت sanatpish.com',
-        timestamp: formatPersianDateTime(),
-        details: [
-          payload.paymentMethod ? 'روش اعلامی: ' + payload.paymentMethod : '',
-          reference ? 'شناسه پیگیری اعلامی: ' + reference : '',
-          externalOrderId ? 'شناسه سفارش سایت: ' + externalOrderId : '',
-          reportedAmount ? 'مبلغ اعلامی مشتری: ' + reportedAmount.toLocaleString('en-US') : '',
-        ].filter(Boolean).join(' · '),
-      });
-    }
-    if (contact) appendCustomerEventInDb(d, {
-      contactId: contact.id,
-      externalCustomerId: contact.externalId,
-      eventType: 'payment',
-      title: 'اعلام پرداخت مشتری؛ نیازمند تایید سپیدار',
-      details: [
-        reference ? 'شناسه پیگیری: ' + reference : '',
-        externalOrderId ? 'سفارش سایت: ' + externalOrderId : '',
-        reportedAmount ? 'مبلغ اعلامی: ' + reportedAmount.toLocaleString('en-US') : '',
-      ].filter(Boolean).join(' · ') || undefined,
-      actor: 'وب‌سایت sanatpish.com',
-      sourceSystem,
-      relatedProformaId: proforma.id,
-    });
-  });
-  return {
-    statusCode: 202,
-    body: {
-      ok: true,
-      status: 'awaiting_sepidar_confirmation',
-      message: 'اعلام پرداخت در پرونده CRM ثبت شد؛ وضعیت قطعی پرداخت فقط از سپیدار خوانده می‌شود.',
-    },
-  };
-}
+// Customer decisions are captured by the website inquiry and synchronized by polling.
+app.post('/api/crm/proformas/:id/customer-action', sepidarDocumentReadOnly);
 
 app.post('/api/crm/proformas/:id/confirm-payment', sepidarDocumentReadOnly);
 app.post('/api/crm/proformas/:id/issue-final-invoice', sepidarDocumentReadOnly);
@@ -2196,83 +1950,18 @@ function recordInboundWebhookAudit(pathStr: string, statusCode: number, outcome:
   });
 }
 
-app.post('/api/v1/websites/sanatpish/events/customer-decision', verifyIncomingWebsiteWebhook, (req, res) => {
-  const { proformaId, inquiryId, action = 'approve', note } = req.body || {};
-  const lookup = String(proformaId || inquiryId || '').trim();
-  if (!lookup) {
-    recordInboundWebhookAudit('/api/v1/websites/sanatpish/events/customer-decision', 400, 'error', 'Missing proformaId or inquiryId', req.body);
-    return res.status(400).json({ ok: false, error: 'proformaId or inquiryId is required.' });
-  }
-  const normalizedAction = action === 'reject' ? 'reject' : action === 'revise' ? 'revise' : 'approve';
-  const result = handleCustomerProformaAction(lookup, normalizedAction, note, 'webhook');
-  recordInboundWebhookAudit(
-    '/api/v1/websites/sanatpish/events/customer-decision',
-    result.statusCode,
-    result.statusCode < 400 ? 'success' : 'error',
-    `تصمیم مشتری (${normalizedAction}) برای ${lookup}`,
-    req.body
-  );
-  res.status(result.statusCode).json(result.body);
-});
-
-app.post('/api/v1/websites/sanatpish/events/cart-checkout', verifyIncomingWebsiteWebhook, (req, res) => {
-  const { proformaId, inquiryId, externalOrderId, selectedPaymentMethod } = req.body || {};
-  const lookup = String(proformaId || inquiryId || '').trim();
-  if (!lookup) {
-    return res.status(400).json({ ok: false, error: 'proformaId or inquiryId is required.' });
-  }
-  const db = crmRepo.read();
-  const pf = db.proformas.find(
-    (p) => p.id === lookup || p.externalInquiryId === lookup || p.externalId === lookup
-  );
-  if (!pf) {
-    recordInboundWebhookAudit('/api/v1/websites/sanatpish/events/cart-checkout', 404, 'error', `پیش‌فاکتور ${lookup} یافت نشد`, req.body);
-    return res.status(404).json({ ok: false, error: 'Proforma not found.' });
-  }
-  crmRepo.update((d) => {
-    const idx = d.proformas.findIndex((p) => p.id === pf.id);
-    if (idx >= 0) {
-      if (externalOrderId) d.proformas[idx].externalOrderId = String(externalOrderId);
-      if (selectedPaymentMethod) d.proformas[idx].selectedPaymentMethod = selectedPaymentMethod;
-      d.proformas[idx].updatedAt = new Date().toISOString();
-      if (d.proformas[idx].contactId) {
-        appendCustomerEventInDb(d, {
-          contactId: d.proformas[idx].contactId!,
-          externalCustomerId: d.proformas[idx].externalCustomerId,
-          eventType: 'order',
-          title: `انتقال پیش‌فاکتور #${d.proformas[idx].proformaSerial} به سبد خرید سایت`,
-          details: externalOrderId ? `شناسه سفارش سایت: ${externalOrderId}` : undefined,
-          actor: 'وب‌سایت sanatpish.com',
-          sourceSystem: 'webhook',
-          relatedProformaId: d.proformas[idx].id,
-        });
-      }
-    }
-  });
-  recordInboundWebhookAudit('/api/v1/websites/sanatpish/events/cart-checkout', 200, 'success', `رویداد سبد خرید برای ${lookup} ثبت شد`, req.body);
-  res.json({ ok: true, message: 'Cart checkout event recorded.' });
-});
-
-app.post('/api/v1/websites/sanatpish/events/payment', verifyIncomingWebsiteWebhook, (req, res) => {
-  const { proformaId, inquiryId, paymentMethod, paymentReference, externalOrderId, paidAmount } = req.body || {};
-  const lookup = String(proformaId || inquiryId || '').trim();
-  if (!lookup) {
-    return res.status(400).json({ ok: false, error: 'proformaId or inquiryId is required.' });
-  }
-  const result = handlePaymentConfirmation(
-    lookup,
-    { paymentMethod, paymentReference, externalOrderId, paidAmount },
-    'webhook'
-  );
-  recordInboundWebhookAudit(
-    '/api/v1/websites/sanatpish/events/payment',
-    result.statusCode,
-    result.statusCode < 400 ? 'success' : 'error',
-    `وب‌هوک پرداخت برای ${lookup}`,
-    req.body
-  );
-  res.status(result.statusCode).json(result.body);
-});
+app.post('/api/v1/websites/sanatpish/events/customer-decision', (_req, res) => res.status(410).json({
+  ok: false, code: 'CUSTOMER_DECISION_POLLING_ONLY',
+  error: 'تصمیم مشتری از وضعیت درخواست سایت خوانده و با Polling همگام می‌شود؛ وب‌هوک قدیمی غیرفعال است.',
+}));
+app.post('/api/v1/websites/sanatpish/events/cart-checkout', (_req, res) => res.status(410).json({
+  ok: false, code: 'LOCAL_ORDER_FLOW_RETIRED',
+  error: 'تبدیل پیش‌فاکتور محلی به سفارش غیرفعال است؛ گردش سفارش باید بر مبنای سند سپیدار تعریف شود.',
+}));
+app.post('/api/v1/websites/sanatpish/events/payment', (_req, res) => res.status(410).json({
+  ok: false, code: 'SEPIDAR_PAYMENT_STATUS_AUTHORITATIVE',
+  error: 'وضعیت پرداخت فقط از سپیدار خوانده می‌شود.',
+}));
 
 app.post('/api/v1/websites/sanatpish/events/forza', verifyIncomingWebsiteWebhook, (req, res) => {
   const { customerId, mobile, title = 'رویداد سیستم فورزا (FORZA)', details, externalEventId } = req.body || {};
