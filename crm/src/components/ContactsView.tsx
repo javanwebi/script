@@ -432,20 +432,14 @@ export default function ContactsView({
         phone: getVal(r, 'phone'),
         email: getVal(r, 'email'),
         customerCode: getVal(r, 'customerCode'),
-        accountingCode: getVal(r, 'accountingCode'),
         city: getVal(r, 'city'),
         fieldOfActivity: getVal(r, 'fieldOfActivity'),
-        grade: getVal(r, 'grade'),
-        paymentMethods: getVal(r, 'paymentMethods'),
-        creditLimit: getVal(r, 'creditLimit'),
-        checkLimit: getVal(r, 'checkLimit'),
       }));
 
       const res = await crmApi.importContacts({
         rows,
         duplicateStrategy,
         fileName: parsedWorkbook.fileName,
-        defaultPriceListId: importDefaultListId,
       });
 
       await onRefreshBootstrap();
