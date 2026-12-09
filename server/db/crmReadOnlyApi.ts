@@ -12,6 +12,7 @@ async function websiteCustomerKey(req: Request): Promise<string> {
   const identity=await getPortalIdentity(req);
   if(!identity.user)throw Object.assign(new Error('ابتدا وارد حساب مشتری شوید.'),{status:401,code:'PORTAL_LOGIN_REQUIRED'});
   if(identity.user.mustChangePassword===true)throw Object.assign(new Error('ابتدا رمز اولیه حساب را تغییر دهید.'),{status:403,code:'PORTAL_PASSWORD_CHANGE_REQUIRED'});
+  if(!identity.canReadCommerce)throw Object.assign(new Error('دسترسی مشاهده اطلاعات تجاری برای این حساب فعال نیست.'),{status:403,code:'PORTAL_COMMERCE_ACCESS_REQUIRED'});
   if(!databaseEnabled())throw Object.assign(new Error('اتصال به پایگاه داده اصلی در دسترس نیست.'),{status:503,code:'PORTAL_DATABASE_UNAVAILABLE'});
   const userId=String(identity.user.authUserId || identity.user.id || '');
   if(!userId)throw Object.assign(new Error('شناسه حساب مشتری معتبر نیست.'),{status:401,code:'PORTAL_IDENTITY_INVALID'});
