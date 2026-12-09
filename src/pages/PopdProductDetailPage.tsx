@@ -22,7 +22,6 @@ import type { Product, ProductGalleryImage } from '../types';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
 import { portalContentService } from '../services/portalContentService';
-import { getCurrentCustomerSkuPrice } from '../utils/customerPricing';
 import { useCatalogPanelMode } from '../hooks/useCatalogPanelMode';
 import { useWishlist } from '../context/WishlistContext';
 import { ProductImage } from '../components/product/ProductImage';
@@ -123,6 +122,9 @@ export const ProductDetailPage: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'specs' | 'delivery'>('specs');
   const [zoomModal, setZoomModal] = useState<ZoomModalPayload | null>(null);
   const [lazyReviews, setLazyReviews] = useState<Record<string, TechnicalReviewPayload | null>>({});
+  const [sepidarCommercial, setSepidarCommercial] = useState<{ price?: any; stock?: any } | null>(null);
+  const [sepidarCommercialLoading, setSepidarCommercialLoading] = useState(false);
+  const [sepidarCommercialError, setSepidarCommercialError] = useState('');
 
   const pendingVariantFocusRef = useRef<string | null>(null);
 
@@ -195,17 +197,90 @@ export const ProductDetailPage: React.FC = () => {
   );
   const familyGridProduct = useMemo(() => {
     if (!product) return undefined;
-    const familyPrice = getCurrentCustomerSkuPrice(product, currentUser, canViewCommercial);
     return {
       ...product,
-      prices: { base: familyPrice, retail: familyPrice, wholesale: familyPrice, dealer: familyPrice },
+      prices: { base: 0, retail: 0, wholesale: 0, dealer: 0 },
+      stock: 0,
+      stockKnown: false,
       variants: visibleVariants.map((variant) => ({
         ...variant,
-        price: getCurrentCustomerSkuPrice(variant, currentUser, canViewCommercial),
+        price: 0,
         prices: undefined,
+        stock: 0,
+        stockKnown: false,
+        inquiryOnly: true,
       })),
     };
-  }, [product, visibleVariants, currentUser, canViewCommercial]);
+  }, [product, visibleVariants]);
+
+  useEffect(() => {
+    const currentProduct = detail?.product;
+    if (status !== 'ready' || !currentProduct) {
+      setSepidarCommercial(null);
+      setSepidarCommercialError('');
+      return;
+    }
+    const selected = currentProduct.variants?.find((variant) => variant.code === selectedVariantCode) ||
+      currentProduct.variants?.filter((variant) => variant.active !== false)[0];
+    const sku = String(selected?.accountingCode || selected?.code || '').trim();
+    const canReadPrice = Boolean(currentUser && currentUser.canViewPrices === true && isPortalRoute);
+    const canReadStock = Boolean(currentUser && currentUser.canViewStock === true && isPortalRoute);
+    if (!sku || (!canReadPrice && !canReadStock)) {
+      setSepidarCommercial(null);
+      setSepidarCommercialError('');
+      return;
+    }
+    let active = true;
+    let loadingCommercial = false;
+    const controller = new AbortController();
+    const read = async (url: string) => {
+      const response = await fetch(url, { credentials: 'same-origin', cache: 'no-store', signal:controller.signal });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok || !body.success) {
+        const error = new Error(body.message || body.error || 'اطلاعات تجاری سپیدار در دسترس نیست.');
+        (error as any).code = body.code || 'SEPIDAR_READ_FAILED';
+        (error as any).status = response.status;
+        throw error;
+      }
+      return body.data;
+    };
+    const load = async () => {
+      if(!active || loadingCommercial) return;
+      loadingCommercial=true;
+      setSepidarCommercialLoading(true);
+      setSepidarCommercialError('');
+      try {
+        let price: any = null;
+        let stock: any = null;
+        // Independent reads: an unmapped customer price must not hide valid stock.
+        const [priceResult, stockResult] = await Promise.allSettled([
+          canReadPrice ? read('/api/portal/sepidar/products/' + encodeURIComponent(sku) + '/price') : Promise.resolve(null),
+          canReadStock ? read('/api/portal/sepidar/products/' + encodeURIComponent(sku) + '/stock') : Promise.resolve(null),
+        ]);
+        price=priceResult.status==='fulfilled'?priceResult.value:null;
+        stock=stockResult.status==='fulfilled'?stockResult.value:null;
+        if(!price && !stock){if(stockResult.status==='rejected')throw stockResult.reason;if(priceResult.status==='rejected')throw priceResult.reason;}
+        if (active) setSepidarCommercial({ price, stock });
+      } catch (error: any) {
+        if (!active) return;
+        setSepidarCommercial(null);
+        const code = String(error?.code || '');
+        setSepidarCommercialError(code === 'SEPIDAR_READ_ONLY_NOT_CONFIGURED'
+          ? 'اتصال API سپیدار هنوز پیکربندی نشده است.'
+          : code.includes('CUSTOMER') || code.includes('LINK')
+            ? 'برای نمایش اطلاعات تجاری، حساب مشتری باید در CRM به کد حساب سپیدار متصل شود.'
+            : 'دریافت قیمت و موجودی از سپیدار انجام نشد.');
+      } finally {
+        loadingCommercial=false;
+        if (active) setSepidarCommercialLoading(false);
+      }
+    };
+    setSepidarCommercial(null);
+    void load();
+    const timer=setInterval(()=>{if(document.visibilityState==='visible')void load();},15000);
+    const expire=setInterval(()=>{if(active)setSepidarCommercial(old=>old?.stock&&Date.now()-Date.parse(old.stock.asOf)>60000?{...old,stock:null}:old);},1000);
+    return () => { active = false; controller.abort(); clearInterval(timer); clearInterval(expire); };
+  }, [detail, status, selectedVariantCode, currentUser?.id, currentUser?.canViewPrices, currentUser?.canViewStock, isPortalRoute]);
 
   useEffect(() => {
     const currentProduct = detail?.product;
@@ -451,22 +526,15 @@ export const ProductDetailPage: React.FC = () => {
     : '';
   const activeSkuCode = selectedVariant?.code || product.code;
   const displaySkuCode = nonBelt ? String(selectedVariant?.vitrinCode || '') : activeSkuCode;
-  const activeUnitPrice = getCurrentCustomerSkuPrice(
-    selectedVariant ?? product,
-    currentUser,
-    canViewCommercial,
-  );
-  const isSelectedInquiryOnly = selectedVariant
-    ? selectedVariant.inquiryOnly !== undefined
-      ? selectedVariant.inquiryOnly
-      : activeUnitPrice <= 0
-    : product.inquiryOnly || activeUnitPrice <= 0;
-  const isStockKnown = selectedVariant
-    ? selectedVariant.stockKnown !== undefined
-      ? selectedVariant.stockKnown
-      : typeof selectedVariant.stock === 'number' && !isSelectedInquiryOnly
-    : product.stockKnown !== false;
-  const activeStockCount = selectedVariant ? (selectedVariant.stock ?? 0) : (product.stock ?? 0);
+  const activeUnitPrice = canViewCommercial && sepidarCommercial?.price
+    ? Number(sepidarCommercial.price.unitPrice || 0)
+    : 0;
+  const activeCurrency = sepidarCommercial?.price?.currency === 'TOMAN' ? 'تومان' : 'ریال';
+  const isSelectedInquiryOnly = !sepidarCommercial?.price || activeUnitPrice <= 0;
+  const stockRecord=sepidarCommercial?.stock;
+  const expectedStockSku=String(selectedVariant?.accountingCode || selectedVariant?.code || '').trim();
+  const isStockKnown = Boolean(currentUser?.canViewStock === true && isPortalRoute && stockRecord && stockRecord.sku===expectedStockSku && typeof stockRecord.availableQuantity==='number' && Number.isFinite(stockRecord.availableQuantity) && stockRecord.availableQuantity>=0 && Number.isFinite(Date.parse(stockRecord.asOf)) && Date.now()-Date.parse(stockRecord.asOf)<=60000 && Date.parse(stockRecord.asOf)<=Date.now()+5000);
+  const activeStockCount = isStockKnown ? Number(sepidarCommercial?.stock?.availableQuantity || 0) : 0;
 
   const activeBrand = resolveDisplayBrand(
     selectedVariant?.brand || product.brand,
@@ -937,14 +1005,16 @@ export const ProductDetailPage: React.FC = () => {
                         {formatPrice(activeUnitPrice)}
                       </strong>
                       <span className="text-xs font-semibold text-slate-500">
-                        تومان / {activeUnit}
+                        {activeCurrency} / {activeUnit}
                       </span>
                     </div>
                   ) : (
                     <div className="text-sm font-black text-slate-900">
-                      استعلام قیمت و ثبت در سبد سفارش
+                      قیمت از سپیدار دریافت می‌شود؛ برای این کالا درخواست پیش‌فاکتور ثبت کنید
                     </div>
                   )}
+                  {sepidarCommercialLoading && <p className="text-[10px] text-slate-500">در حال دریافت قیمت و موجودی از سپیدار…</p>}
+                  {sepidarCommercialError && <p className="text-[10px] leading-5 text-amber-700">{sepidarCommercialError}</p>}
                 </div>
 
                 <div
@@ -954,7 +1024,10 @@ export const ProductDetailPage: React.FC = () => {
                 >
                   {isStockKnown && activeStockCount > 0
                     ? `موجود (${toPersianDigits(activeStockCount)} ${activeUnit})`
-                    : 'تأمین و استعلام سریع'}
+                    : isStockKnown
+                      ? 'ناموجود در انبار سپیدار'
+                      : 'موجودی از سپیدار استعلام می‌شود'}
+                  {isStockKnown && <div className="font-normal text-[10px] text-slate-500 mt-1">زمان داده: {new Date(stockRecord.asOf).toLocaleTimeString('fa-IR')}</div>}
                 </div>
               </div>
 
@@ -1028,8 +1101,11 @@ export const ProductDetailPage: React.FC = () => {
               <ProductVariants
                 variants={visibleVariants.map((variant) => ({
                   ...variant,
-                  price: getCurrentCustomerSkuPrice(variant, currentUser, canViewCommercial),
+                  price: 0,
                   prices: undefined,
+                  stock: 0,
+                  stockKnown: false,
+                  inquiryOnly: true,
                 }))}
                 selected={activeSkuCode}
                 onSelect={handleSelectVariant}
@@ -1331,7 +1407,7 @@ export const ProductDetailPage: React.FC = () => {
             </div>
             <div className="text-[11px] font-semibold text-slate-500 truncate mt-0.5 tabular-nums">
               {hasVisiblePrice
-                ? `${formatPrice(activeUnitPrice)} تومان`
+                ? `${formatPrice(activeUnitPrice)} ${activeCurrency}`
                 : inCartQty > 0
                   ? `در سبد: ${toPersianDigits(inCartQty)} ${activeUnit}`
                   : `تعداد: ${toPersianDigits(quantity)} ${activeUnit} · ${isNonBeltSkuRoute ? 'مشاهده محصولات مشابه' : 'تغییر سایز'}`}

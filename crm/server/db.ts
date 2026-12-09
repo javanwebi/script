@@ -63,7 +63,7 @@ export type PaymentMethodType = 'cash' | 'credit' | 'check';
 
 export interface CustomerPaymentProfile {
   allowedMethods: PaymentMethodType[];
-  defaultMethod: PaymentMethodType;
+  defaultMethod: PaymentMethodType | null;
   cashDiscountPercent: number;
   creditLimit: number;
   creditUsed: number;
@@ -114,8 +114,10 @@ export interface ContactRecord {
   owner: string;
   visibilityPermission?: string;
   categories?: string[];
-  priceListId: string;
-  gradeCode: string;
+  priceListId: string | null;
+  gradeCode: string | null;
+  commercialDataStatus?: 'not_linked' | 'linked' | 'needs_review';
+  commercialDataSyncedAt?: string;
   paymentProfile: CustomerPaymentProfile;
   portalAccount: CustomerPortalAccount;
   createdAtDate: string;
@@ -136,13 +138,14 @@ export interface PriceListRecord {
   currency: 'IRR' | 'TOMAN';
   isDefault?: boolean;
   isActive: boolean;
-  lastSource: 'manual' | 'excel' | 'accounting_api';
+  lastSource: 'manual' | 'excel' | 'accounting_api' | 'sepidar';
   lastSyncedAt: string;
   updatedAt: string;
 }
 
 export interface PriceListItemRecord {
   id: string;
+  sourceSystem?: 'sepidar';
   sku: string;
   accountingCode?: string;
   title: string;
@@ -181,9 +184,9 @@ export interface DealRecord {
   contactId?: string;
   customerName: string;
   companyName?: string;
-  priceListId?: string;
-  gradeCode?: string;
-  paymentMethod?: PaymentMethodType;
+  priceListId?: string | null;
+  gradeCode?: string | null;
+  paymentMethod?: PaymentMethodType | null;
   amount: number;
   currency: string;
   stageId: string;
@@ -390,7 +393,7 @@ export interface ProformaLineItemRecord {
   unitPrice: number;
   discountPercent?: number;
   totalPrice: number;
-  priceSource: 'manual' | 'price_list' | 'sanatpish_catalog';
+  priceSource: 'manual' | 'price_list' | 'sanatpish_catalog' | 'sepidar';
   note?: string;
 }
 
@@ -404,7 +407,7 @@ export interface ProformaTimelineEntryRecord {
 
 export interface ProformaRecord {
   id: string;
-  sourceSystem?: 'sanatpish' | 'crm';
+  sourceSystem?: 'sanatpish' | 'crm' | 'sepidar';
   externalId?: string;
   externalRevision?: number;
   proformaSerial: number;
@@ -417,7 +420,7 @@ export interface ProformaRecord {
   contactId?: string;
   externalCustomerId?: string;
   assignedExpert?: string;
-  source: 'website_sanatpish' | 'manual';
+  source: 'website_sanatpish' | 'manual' | 'sepidar';
   status: ProformaStatus;
   issueDateJalali: string;
   validUntilJalali: string;
@@ -459,6 +462,8 @@ export interface ProformaRecord {
 
 export interface FinalInvoiceRecord {
   id: string;
+  sourceSystem?: 'sepidar';
+  externalId?: string;
   invoiceSerial: number;
   proformaId: string;
   proformaSerial: number;
@@ -468,7 +473,7 @@ export interface FinalInvoiceRecord {
   externalCustomerId?: string;
   dealId?: string;
   assignedExpert?: string;
-  source: 'website_sanatpish' | 'manual';
+  source: 'website_sanatpish' | 'manual' | 'sepidar';
   issueDateJalali: string;
   buyer: ProformaBuyerInfoRecord;
   items: ProformaLineItemRecord[];

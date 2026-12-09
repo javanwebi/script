@@ -2,7 +2,7 @@ export type PaymentMethodType = 'cash' | 'credit' | 'check';
 
 export interface CustomerPaymentProfile {
   allowedMethods: PaymentMethodType[];
-  defaultMethod: PaymentMethodType;
+  defaultMethod: PaymentMethodType | null;
   cashDiscountPercent: number;
   creditLimit: number;
   creditUsed: number;
@@ -35,13 +35,14 @@ export interface PriceList {
   currency: 'IRR' | 'TOMAN';
   isDefault?: boolean;
   isActive: boolean;
-  lastSource: 'manual' | 'excel' | 'accounting_api';
+  lastSource: 'manual' | 'excel' | 'accounting_api' | 'sepidar';
   lastSyncedAt: string;
   updatedAt: string;
 }
 
 export interface PriceListItem {
   id: string;
+  sourceSystem?: 'sepidar';
   sku: string;
   accountingCode?: string;
   title: string;
@@ -71,8 +72,10 @@ export interface BuyerInfo {
   role?: string;
   fieldOfActivity?: string;
   owner?: string;
-  priceListId?: string;
-  gradeCode?: string;
+  priceListId?: string | null;
+  gradeCode?: string | null;
+  commercialDataStatus?: 'not_linked' | 'linked' | 'needs_review';
+  commercialDataSyncedAt?: string;
   paymentProfile?: CustomerPaymentProfile;
 }
 
@@ -97,9 +100,9 @@ export interface Deal {
   contactId?: string;
   customerName: string;
   companyName?: string;
-  priceListId?: string;
-  gradeCode?: string;
-  paymentMethod?: PaymentMethodType;
+  priceListId?: string | null;
+  gradeCode?: string | null;
+  paymentMethod?: PaymentMethodType | null;
   amount: number;
   currency: string;
   stageId: string;
@@ -280,8 +283,10 @@ export interface ContactItem {
   owner: string;
   visibilityPermission?: string;
   categories?: string[];
-  priceListId?: string;
-  gradeCode?: string;
+  priceListId?: string | null;
+  gradeCode?: string | null;
+  commercialDataStatus?: 'not_linked' | 'linked' | 'needs_review';
+  commercialDataSyncedAt?: string;
   paymentProfile?: CustomerPaymentProfile;
   portalAccount?: CustomerPortalAccount;
   createdAtDate: string;
@@ -553,7 +558,7 @@ export interface ProformaLineItem {
   unitPrice: number;
   discountPercent?: number;
   totalPrice: number;
-  priceSource: 'manual' | 'price_list' | 'sanatpish_catalog';
+  priceSource: 'manual' | 'price_list' | 'sanatpish_catalog' | 'sepidar';
   note?: string;
 }
 
@@ -567,7 +572,7 @@ export interface ProformaTimelineEntry {
 
 export interface ProformaItem {
   id: string;
-  sourceSystem?: 'sanatpish' | 'crm';
+  sourceSystem?: 'sanatpish' | 'crm' | 'sepidar';
   externalId?: string;
   externalRevision?: number;
   proformaSerial: number;
@@ -580,7 +585,7 @@ export interface ProformaItem {
   contactId?: string;
   externalCustomerId?: string;
   assignedExpert?: string;
-  source: 'website_sanatpish' | 'manual';
+  source: 'website_sanatpish' | 'manual' | 'sepidar';
   status: ProformaStatus;
   issueDateJalali: string;
   validUntilJalali: string;
@@ -621,6 +626,8 @@ export interface ProformaItem {
 
 export interface FinalInvoiceItem {
   id: string;
+  sourceSystem?: 'sepidar';
+  externalId?: string;
   invoiceSerial: number;
   proformaId: string;
   proformaSerial: number;
@@ -630,7 +637,7 @@ export interface FinalInvoiceItem {
   externalCustomerId?: string;
   dealId?: string;
   assignedExpert?: string;
-  source: 'website_sanatpish' | 'manual';
+  source: 'website_sanatpish' | 'manual' | 'sepidar';
   issueDateJalali: string;
   buyer: ProformaBuyerInfo;
   items: ProformaLineItem[];
@@ -920,7 +927,80 @@ export interface AuthenticatedSession {
   effective: EffectiveAuthInfo;
 }
 
+export interface SepidarAuthorityStatus {
+  provider: 'sepidar';
+  mode: 'read_only';
+  connected: boolean;
+  state: 'awaiting_api_contract' | 'connected' | 'error';
+  capabilities: {
+    products: boolean;
+    customers: boolean;
+    customerPrices: boolean;
+    stock: boolean;
+    proformas: boolean;
+    invoices: boolean;
+  };
+  lastSuccessfulReadAt?: string;
+  message: string;
+}
+
+export interface SepidarReadPage<T> {
+  items: T[];
+  total?: number;
+  nextOffset?: number;
+  asOf?: string;
+}
+export interface SepidarProduct {
+  id: string;
+  sku: string;
+  accountingCode?: string;
+  name: string;
+  unit: string;
+  category?: string;
+  isActive: boolean;
+  stockQuantity?: number;
+  availableQuantity?: number;
+  warehouseCode?: string;
+  asOf?: string;
+}
+export interface SepidarCustomer {
+  id: string;
+  customerCode: string;
+  name: string;
+  companyName?: string;
+  mobile?: string;
+  phone?: string;
+  nationalOrEconomicId?: string;
+  isActive: boolean;
+  priceListCode?: string;
+  currentDebt?: number;
+  asOf: string;
+}
+
+export type { SepidarCustomerPrice, SepidarStock } from '../server/sepidarReadOnly';
+
+export interface SepidarCommercialDocument {
+  id: string;
+  number: string;
+  customerCode: string;
+  customerName: string;
+  issueDate: string;
+  dueDate?: string;
+  status: string;
+  currency: 'IRR' | 'TOMAN';
+  subtotal: number;
+  taxAmount?: number;
+  totalAmount: number;
+  paymentStatus?: string;
+  pdfUrl?: string;
+  lines: { sku: string; title: string; quantity: number; unit: string; unitPrice: number; discountAmount?: number; totalAmount: number }[];
+  relatedInquiryReference?: string;
+  asOf: string;
+}
+
 export interface CrmBootstrapData {
+  canonicalCustomerLinksEnabled?: boolean;
+  sepidarAuthority: SepidarAuthorityStatus;
   meta: {
     schemaVersion: string;
     storageEngine: string;

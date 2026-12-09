@@ -5,6 +5,8 @@ import { readFileSync } from 'node:fs';
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
 const api = read('../server/db/privateIntegrationApi.ts');
 const resources = read('../server/db/privateIntegrationResourcesApi.ts');
+const crmReadOnlyApi = read('../server/db/crmReadOnlyApi.ts');
+const crmReadOnlyClient = read('../server/db/crmReadOnlyClient.ts');
 const scopes = read('../src/services/apiIntegrationScopes.ts');
 const manager = read('../src/admin/modules/ApiIntegrationManager.tsx');
 const siteGate = read('../server/siteAccessGate.ts');
@@ -23,6 +25,17 @@ test('the private API is registered once through the site access setup before th
   assert.ok(siteGate.indexOf('registerPrivateIntegrationApi(app)') < siteGate.indexOf("app.get('/api/site-access/status'"));
   assert.ok(server.indexOf('registerSiteAccessGateRoutes(app)') < server.indexOf('app.use(siteAccessGateMiddleware())'));
   assert.doesNotMatch(server, /registerPrivateIntegrationApi\(app\)/, 'do not register duplicate /api/v1 handlers in server.ts');
+});
+
+test('website portal reads Sepidar through CRM with customer-scoped price and document routes', () => {
+  assert.match(siteGate, /registerCrmReadOnlyApi\(app\)/);
+  assert.ok(siteGate.indexOf('registerCrmReadOnlyApi(app)') < siteGate.indexOf("app.get('/api/site-access/status'"));
+  assert.match(crmReadOnlyApi, /getPortalIdentity\(req\)/);
+  assert.match(crmReadOnlyApi, /getCustomerPrice\(String\(req.params.sku\),key\)/);
+  assert.match(crmReadOnlyApi, /getProforma\(key,String\(req.params.id\)\)/);
+  assert.match(crmReadOnlyApi, /getInvoice\(key,String\(req.params.id\)\)/);
+  assert.match(crmReadOnlyClient, /CRM_SITE_API_BASE_URL/);
+  assert.doesNotMatch(crmReadOnlyClient, /VITE_/);
 });
 
 test('master preset is available in the owner API manager and includes the defined scopes', () => {

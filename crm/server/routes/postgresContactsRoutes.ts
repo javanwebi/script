@@ -117,7 +117,7 @@ function applyCommercial(c: ContactRecord, db: CrmDatabase, b: Record<string,any
     p.allowedMethods=[...new Set<PaymentMethodType>(b.allowedMethods)];
   }
   if(b.defaultMethod!==undefined) p.defaultMethod=b.defaultMethod;
-  if(!p.allowedMethods.includes(p.defaultMethod)) throw new ContactError(400,'روش پیش‌فرض باید در روش‌های مجاز باشد.');
+  if(p.defaultMethod===null || !p.allowedMethods.includes(p.defaultMethod)) throw new ContactError(400,'روش پیش‌فرض باید در روش‌های مجاز باشد.');
   for(const key of ['creditLimit','creditTermDays','checkLimit','checkMaxDays'] as const) if(b[key]!==undefined) p[key]=nonnegative(b[key]);
   if(b.cashDiscountPercent!==undefined){
     p.cashDiscountPercent=nonnegative(b.cashDiscountPercent,false);

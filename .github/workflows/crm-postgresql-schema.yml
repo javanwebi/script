@@ -15,6 +15,69 @@ on:
       - 'crm/tests/crm-postgres-contacts-routes.test.ts'
       - 'crm/tests/crm-postgres-contacts-schema.integration.test.ts'
       - 'crm/server/routes/postgresContactsRoutes.ts'
+      - 'crm/server/routes/canonicalCustomerLinksRoutes.ts'
+      - 'crm/tests/crm-canonical-customer-links.test.ts'
+      - 'crm/tests/crm-canonical-customer-links.integration.test.ts'
+      - 'crm/server/sanatpishClient.ts'
+      - 'crm/server/routes/operationsRoutes.ts'
+      - 'crm/server/sepidarReadOnly.ts'
+      - 'crm/server/siteIntegrationAuth.ts'
+      - 'crm/src/components/ContactsView.tsx'
+      - 'crm/src/components/CustomerDetailDrawer.tsx'
+      - 'crm/src/components/PriceListsView.tsx'
+      - 'crm/src/components/ProformasView.tsx'
+      - 'crm/src/components/InquiriesInboxView.tsx'
+      - 'crm/src/components/IntegrationsView.tsx'
+      - 'crm/src/context/CartContext.tsx'
+      - 'crm/src/services/crmApi.ts'
+      - 'server/db/privateIntegrationApi.ts'
+      - 'server/db/crmReadOnlyClient.ts'
+      - 'server/db/crmReadOnlyApi.ts'
+      - 'server/siteAccessGate.ts'
+      - 'server/db/crmReadOnlyClient.test.ts'
+      - 'tests/private-api-module-contract.test.ts'
+      - 'server/db/privateIntegrationResourcesApi.ts'
+      - 'server/db/canonicalCustomerDirectory.ts'
+      - 'api/portal.ts'
+      - 'src/components/portal/PortalInquiries.tsx'
+      - 'src/context/CartContext.tsx'
+      - 'src/types.ts'
+      - 'src/services/adminService.ts'
+      - 'src/services/apiIntegrationScopes.ts'
+      - 'crm/tests/sepidar-read-only.test.ts'
+      - 'crm/tests/stock-read-policy.test.ts'
+      - 'crm/server/stockReadPolicy.ts'
+      - 'crm/src/components/InventoryLookupView.tsx'
+      - 'crm/tests/quote-payment-policy.test.ts'
+      - 'crm/server/quotePaymentPolicy.ts'
+      - 'src/utils/approvedQuoteCart.ts'
+      - 'tests/approved-quote-cart.test.ts'
+      - 'src/pages/CartPage.tsx'
+      - 'src/pages/CheckoutPage.tsx'
+      - 'server/db/adoptedCheckout.ts'
+      - 'crm/database/migrations/0002_crm_shipping_catalog.sql'
+      - 'crm/database/tests/verify_shipping_catalog.sql'
+      - 'crm/server/routes/shippingCatalogRoutes.ts'
+      - 'server/db/shippingCatalog.ts'
+      - 'crm/src/components/ShippingCatalogView.tsx'
+      - 'crm/src/components/OrdersShippingView.tsx'
+      - 'src/components/portal/QuoteShippingSelector.tsx'
+      - 'crm/database/migrations/0003_crm_quote_checkout.sql'
+      - 'crm/database/tests/verify_quote_checkout.sql'
+      - 'server/db/quoteCheckout.ts'
+      - 'tests/quote-checkout.test.ts'
+      - 'tests/quote-settlement.test.ts'
+      - 'tests/quote-fulfillment.test.ts'
+      - 'server/db/quoteFulfillment.ts'
+      - 'crm/server/routes/quoteFulfillmentRoutes.ts'
+      - 'crm/src/components/QuoteFulfillmentView.tsx'
+      - 'server/db/quoteSettlement.ts'
+      - 'crm/database/migrations/0004_crm_checkout_settlement.sql'
+      - 'crm/server/routes/quoteCheckoutRoutes.ts'
+      - 'crm/src/components/QuoteCheckoutQueue.tsx'
+      - 'crm/src/components/FinanceView.tsx'
+      - 'crm/tests/site-integration-auth.test.ts'
+      - 'server/db/canonicalCustomerDirectory.ts'
       - 'crm/server/postgresRepository.ts'
       - 'crm/server/postgresRuntime.ts'
       - 'crm/server.ts'
@@ -153,9 +216,37 @@ jobs:
       - name: Verify runtime CRUD and rollback
         env:
           CRM_RUNTIME_TEST_DATABASE_URL: postgresql://postgres:ci_only_not_production@127.0.0.1:5432/sanatpish_crm_runtime_ci
-        run: node --import tsx --test crm/tests/crm-postgres-runtime.integration.test.ts crm/tests/crm-postgres-runtime-adapter.test.ts crm/tests/crm-relational-mapper.test.ts crm/tests/crm-relational-snapshot.test.ts crm/tests/crm-migration-preflight.test.ts crm/tests/crm-preview-mode.test.ts crm/tests/crm-postgres-contacts-routes.test.ts
+        run: node --import tsx --test crm/tests/crm-postgres-runtime.integration.test.ts crm/tests/crm-postgres-runtime-adapter.test.ts crm/tests/crm-relational-mapper.test.ts crm/tests/crm-relational-snapshot.test.ts crm/tests/crm-migration-preflight.test.ts crm/tests/crm-preview-mode.test.ts crm/tests/crm-postgres-contacts-routes.test.ts crm/tests/crm-canonical-customer-links.test.ts
 
       - name: Verify customer HTTP operations against the real CRM schema
         env:
           CRM_SCHEMA_TEST_DATABASE_URL: postgresql://postgres:ci_only_not_production@127.0.0.1:5432/sanatpish_crm_schema_ci
         run: node --import tsx --test crm/tests/crm-postgres-contacts-schema.integration.test.ts
+
+      - name: Create isolated canonical customer bridge database
+        run: createdb sanatpish_crm_canonical_ci
+
+      - name: Verify canonical customer identity, link idempotency and rollback
+        env:
+          CRM_CANONICAL_TEST_DATABASE_URL: postgresql://postgres:ci_only_not_production@127.0.0.1:5432/sanatpish_crm_canonical_ci
+        run: node --import tsx --test crm/tests/crm-canonical-customer-links.integration.test.ts
+
+      - name: Verify Sepidar read-only boundary and CRM payment offers
+        run: node --import tsx --test crm/tests/sepidar-read-only.test.ts crm/tests/stock-read-policy.test.ts crm/tests/quote-payment-policy.test.ts tests/approved-quote-cart.test.ts tests/quote-checkout.test.ts tests/quote-settlement.test.ts tests/quote-fulfillment.test.ts
+
+      - name: Verify website bridge token scopes
+        run: node --import tsx --test crm/tests/site-integration-auth.test.ts
+
+      - name: Verify website CRM read-only client
+        run: node --import tsx --test server/db/crmReadOnlyClient.test.ts
+
+      - name: Verify private API and CRM portal bridge contracts
+        run: node --import tsx --test tests/private-api-module-contract.test.ts
+
+      - name: Verify local CRM shipping catalog migration and constraints
+        run: |
+          psql -X -v ON_ERROR_STOP=1 -f crm/database/migrations/0002_crm_shipping_catalog.sql
+          psql -X -v ON_ERROR_STOP=1 -f crm/database/tests/verify_shipping_catalog.sql
+          psql -X -v ON_ERROR_STOP=1 -f crm/database/migrations/0003_crm_quote_checkout.sql
+          psql -X -v ON_ERROR_STOP=1 -f crm/database/tests/verify_quote_checkout.sql
+          psql -X -v ON_ERROR_STOP=1 -f crm/database/migrations/0004_crm_checkout_settlement.sql

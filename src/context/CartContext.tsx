@@ -5,6 +5,7 @@ import {
   subscribeCatalogChanges,
 } from "../data/mockGenerator";
 import { resolvePurchaseLines } from "../utils/purchaseList";
+import { approvedQuoteCart } from '../utils/approvedQuoteCart';
 import { getCurrentCustomerSkuPrice } from "../utils/customerPricing";
 import { portalRequest, hydratePortal } from "../services/portalRepository";
 import React, { createContext, useContext, useState, useEffect, useRef } from "react";
@@ -63,6 +64,15 @@ export interface InquiryItem {
   date: string;
   status: "pending" | "answered" | "approved" | "rejected" | "expired" | "converted_to_order";
   answeredPrice?: number;
+  revision?: number;
+  crmPaymentPolicy?: import('../../crm/server/quotePaymentPolicy').QuotePaymentPolicy | null;
+  sepidarDocument?: {
+    source: 'sepidar'; type: 'proforma'; id: string; number: string; customerCode: string; customerName: string;
+    issueDate: string; dueDate?: string | null; status: string; currency: 'IRR' | 'TOMAN'; subtotal: number; taxAmount: number; totalAmount: number;
+    paymentStatus?: string | null; pdfUrl?: string | null;
+    lines: { sku: string; title: string; quantity: number; unit: string; unitPrice: number; totalAmount: number }[];
+    relatedInquiryReference?: string; asOf: string;
+  } | null;
   subtotalAmount?: number;
   taxEnabled?: boolean;
   taxPercent?: number;
@@ -288,6 +298,10 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
   const [quoteCheckoutId, setQuoteCheckoutId] = useState<string | null>(null);
   const quoteCheckout = inquiries.find((inquiry) => inquiry.id === quoteCheckoutId) || null;
 
+  // The official quote is a separate, locked cart. Only its reference is stored;
+  // the ordinary inquiry basket is never cleared or repurposed by hydration.
+
+
   useEffect(() => {
     if (!currentUser) {
       setQuoteCheckoutId(null);
@@ -348,6 +362,9 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
                             ? "converted_to_order"
                             : "answered",
                   answeredPrice: r.answeredPrice == null ? undefined : Number(r.answeredPrice),
+                  sepidarDocument: r.sepidarDocument || null,
+                  revision: Number(r.revision || 1),
+                  crmPaymentPolicy: r.crmPaymentPolicy || null,
                   subtotalAmount: r.subtotalAmount == null ? undefined : Number(r.subtotalAmount),
                   taxEnabled: r.taxEnabled === true,
                   taxPercent: r.taxPercent == null ? 0 : Number(r.taxPercent),
@@ -589,6 +606,11 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
   };
 
   const clearCart = () => {
+    if (quoteCheckoutId) {
+      setQuoteCheckoutId(null);
+      durableStorage.removeItem(QUOTE_CHECKOUT_STORAGE_KEY);
+      return;
+    }
     setCart([]);
     setAppliedDiscount(null);
     setUsedClubPoints(0);
@@ -598,86 +620,26 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const decideInquiry = async (inquiryId: string, decision: "accept" | "reject") => {
     if (!currentUser) throw new Error("برای پاسخ به پیش‌فاکتور وارد حساب شوید.");
-    const result = await portalRequest({ action: "quote_decision", inquiryId, decision });
+    const quote = inquiries.find(item => item.id === inquiryId);
+    if (!quote || !Number.isSafeInteger(quote.revision)) throw new Error('اطلاعات پیش‌فاکتور را دوباره دریافت کنید.');
+    const result = await portalRequest({ action: "quote_decision", inquiryId, decision, expectedRevision: quote.revision });
     await hydratePortal({ includeProducts: false });
     return result.inquiry as InquiryItem;
   };
 
   const addAcceptedQuoteToCart = (inquiryId: string): boolean => {
     const quote = inquiries.find((item) => item.id === inquiryId);
-    if (!quote || quote.status !== "approved" || quote.customerDecision !== "accepted") {
-      showQuoteNotice("ابتدا پیش‌فاکتور را تأیید کنید.", true);
+    if (!approvedQuoteCart(quote, currentUser?.id)) {
+      showQuoteNotice('پیش‌فاکتور تأییدشده، معتبر و متعلق به حساب شما پیدا نشد.', true);
       return false;
     }
-    const validUntil = quote.priceValidityDate ? Date.parse(quote.priceValidityDate) : NaN;
-    if (!Number.isFinite(validUntil) || validUntil <= Date.now()) {
-      showQuoteNotice("اعتبار پیش‌فاکتور پایان یافته است. درخواست قیمت جدید ثبت کنید.", true);
+    if (quoteCheckoutId && quoteCheckoutId !== inquiryId) {
+      showQuoteNotice('ابتدا پیش‌فاکتور قبلی را از سبد خرید خارج کنید.', true);
       return false;
     }
-    const lines = quote.items || [];
-    if (!lines.length) {
-      showQuoteNotice("اقلام پیش‌فاکتور قابل بازیابی نیستند.", true);
-      return false;
-    }
-    const catalog = getManagedCatalogProducts();
-    const quotedCart = lines.map((line) => {
-      const code = String(line.productCode || "").trim();
-      const family = getProductByCode(code) || catalog.find((candidate) =>
-        (candidate.variants || []).some((variant: any) =>
-          [variant.code, variant.accountingCode, variant.vitrinCode]
-            .some((value) => String(value || "").trim().toLowerCase() === code.toLowerCase()),
-        ),
-      );
-      const variant = family?.variants?.find((candidate: any) =>
-        [candidate.code, candidate.accountingCode, candidate.vitrinCode]
-          .some((value) => String(value || "").trim().toLowerCase() === code.toLowerCase()),
-      );
-      const price = Number(line.suggestedPrice ?? line.unitPriceToman);
-      if (
-        !family ||
-        (String(family.code).toLowerCase() !== code.toLowerCase() && !variant) ||
-        !Number.isSafeInteger(price) ||
-        price < 0 ||
-        !Number.isInteger(Number(line.quantity)) ||
-        Number(line.quantity) < 1
-      ) return null;
-      const product = {
-        ...family,
-        code,
-        name: line.productName || variant?.name || family.name,
-        brand: line.brand || variant?.brand || family.brand,
-        unit: line.unit || variant?.unit || family.unit,
-        variantSize: line.variantSize || variant?.size,
-        accountingCode: line.accountingCode || variant?.accountingCode,
-        vitrinCode: line.vitrinCode || variant?.vitrinCode,
-        technicalSpecs: line.technicalSpecs || variant?.technicalSpecs || family.technicalSpecs,
-        images: variant?.images?.length ? variant.images : family.images,
-        inquiryOnly: false,
-        quotePriceLocked: true,
-        prices: { ...family.prices, base: price, retail: price, wholesale: price, dealer: price },
-      } as Product;
-      return { product, quantity: Number(line.quantity) };
-    });
-    if (quotedCart.some((item) => item === null)) {
-      showQuoteNotice("یکی از کالاهای پیش‌فاکتور در کاتالوگ فعلی قابل بازیابی نیست؛ با فروش تماس بگیرید.", true);
-      return false;
-    }
-    if (cart.length) {
-      const sameCart = cart.length === quotedCart.length && cart.every((item) =>
-        quotedCart.some((quoted) => quoted!.product.code === item.product.code && quoted!.quantity === item.quantity),
-      );
-      if (!sameCart || (quoteCheckoutId && quoteCheckoutId !== inquiryId)) {
-        showQuoteNotice("برای حفظ قیمت قطعی، ابتدا سفارش فعلی را ثبت کنید یا سبد خرید را خالی کنید.", true);
-        return false;
-      }
-    }
-    setAppliedDiscount(null);
-    setDiscountError(null);
-    setUsedClubPoints(0);
-    setCart(quotedCart as CartItem[]);
     setQuoteCheckoutId(inquiryId);
-    durableStorage.setItem(QUOTE_CHECKOUT_STORAGE_KEY, JSON.stringify({ customerId: currentUser?.id, inquiryId }));
-    showQuoteNotice("اقلام با قیمت قطعی پیش‌فاکتور به سبد خرید اضافه شدند.");
+    durableStorage.setItem(QUOTE_CHECKOUT_STORAGE_KEY, JSON.stringify({customerId:currentUser!.id,inquiryId}));
+    showQuoteNotice('پیش‌فاکتور تأییدشده به سبد مستقل شما منتقل شد.');
     return true;
   };
 
@@ -806,7 +768,8 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
   ): Promise<GuestQuoteSubmission> => submitInquiryItems([{ product, quantity }]);
 
   // Computations
-  const itemCount = cart.reduce((acc, item) => acc + item.quantity, 0);
+  const officialCart = approvedQuoteCart(quoteCheckout,currentUser?.id);
+  const itemCount = quoteCheckoutId ? (officialCart?.document.lines.reduce((acc,item)=>acc+item.quantity,0) || 0) : cart.reduce((acc, item) => acc + item.quantity, 0);
 
   const subtotalAmount = cart.reduce((acc, item) => {
     const unitPrice =
@@ -877,8 +840,8 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
   }): Promise<Order> => {
     if (cart.some((item) => item.product.quotePriceLocked === true) && !quoteCheckoutId)
       throw new Error("شناسه پیش‌فاکتور تأییدشده در دسترس نیست؛ سفارش را از بخش سفارش‌های من دوباره به سبد خرید منتقل کنید.");
-    if (quoteCheckoutId && !databaseStorageEnabled())
-      throw new Error("خرید بر اساس پیش‌فاکتور تأییدشده فقط در پایگاه داده عملیاتی فعال است؛ سفارش آزمایشی ثبت نشد.");
+    if (quoteCheckoutId)
+      throw new Error('ثبت نهایی سفارش سپیدار تا تکمیل پرداخت و تعرفه حمل تأییدشده فعال نیست. هیچ پرداختی انجام نشده است.');
     const delivery = { requestedDeliveryDate: params.requestedDeliveryDate || undefined, deliveryLocation: params.deliveryLocation, deliveryNotes: params.deliveryNotes?.trim() || undefined };
     if(databaseStorageEnabled()){
       const fingerprint=JSON.stringify({user:currentUser?.id,quoteId:quoteCheckoutId,items:cart.map(item=>({code:item.product.code,quantity:item.quantity})),address:params.address.id,shipping:params.shippingMethod.id,payment:params.paymentMethod,receiptNumber:params.receiptNumber || null,bankName:params.bankName || null,...delivery});

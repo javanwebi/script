@@ -1,4 +1,8 @@
 import React, { useState } from 'react';
+import ShippingCatalogView from './ShippingCatalogView';
+import InventoryLookupView from './InventoryLookupView';
+import QuoteFulfillmentView from './QuoteFulfillmentView';
+import QuoteCheckoutQueue from './QuoteCheckoutQueue';
 import {
   ShoppingCart,
   Package,
@@ -311,6 +315,7 @@ export default function OrdersShippingView({
       {/* TAB 1: ORDERS */}
       {tab === 'orders' && (
         <div className="space-y-4">
+          {session.effective.isSuperAdmin && <QuoteCheckoutQueue ordersOnly />}
           {approvedProformasWithoutOrder.length > 0 && (
             <div className="bg-teal-50 border border-teal-200 rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-2 text-xs">
               <span className="text-teal-900 font-semibold">
@@ -444,6 +449,7 @@ export default function OrdersShippingView({
       {/* TAB 2: SUPPLY / WAREHOUSE */}
       {tab === 'supply' && (
         <div className="space-y-3">
+          <InventoryLookupView />
           <div className="flex justify-end">
             <button
               type="button"
@@ -510,6 +516,8 @@ export default function OrdersShippingView({
       {/* TAB 3: SHIPPING */}
       {tab === 'shipping' && (
         <div className="space-y-3">
+          <ShippingCatalogView />
+          {(session.effective.isSuperAdmin || session.effective.dataScope==='all') && <QuoteFulfillmentView />}
           <div className="flex justify-end">
             <button
               type="button"

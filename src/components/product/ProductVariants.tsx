@@ -149,9 +149,8 @@ export const ProductVariants: React.FC<ProductVariantsProps> = ({
             {results.slice((page - 1) * 20, page * 20).map((v) => {
               const isSelected = selected === v.code;
               const linkedImages = getVariantLinkedImages(v);
-              const unitPrice = v.price ?? v.prices?.retail ?? 0;
-              const isInquiry =
-                v.inquiryOnly !== undefined ? v.inquiryOnly : unitPrice <= 0;
+              const unitPrice = 0;
+              const isInquiry = true;
 
               return (
                 <tr

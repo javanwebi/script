@@ -1,4 +1,5 @@
 import {database as postgresDatabase} from '../server/db/connection';
+import { parseQuotePaymentPolicy } from '../crm/server/quotePaymentPolicy';
 import {supabaseIdentity,supabaseAuthAction,refreshAuth} from "../server/db/supabaseAuth";
 import {canStaff,namespacePermission,assertStaffDocumentChange} from "../server/db/staffPermissions";
 import {domainFor} from "../server/db/namespaces";
@@ -870,21 +871,35 @@ export default async function handler(
       );
       if (index < 0) fail(404, "پیش‌فاکتور متعلق به حساب شما پیدا نشد.");
       const current = inquiries[index] as Row;
+      const document = current.sepidarDocument;
+      if (!document || document.source !== "sepidar" || document.type !== "proforma" ||
+          String(document.relatedInquiryReference || "") !== String(current.id) ||
+          !String(document.id || "").trim() || !String(document.customerCode || "").trim()) {
+        fail(409, "برای این درخواست هنوز پیش‌فاکتور رسمی و معتبر سپیدار ثبت نشده است.");
+      }
       if (current.status === "approved" && current.customerDecision === "accepted" && decision === "accept")
         return send(200, { success: true, duplicate: true, inquiry: current, revision: db.revision });
       if (current.status === "rejected" && current.customerDecision === "rejected" && decision === "reject")
         return send(200, { success: true, duplicate: true, inquiry: current, revision: db.revision });
       if (!["answered", "quoted"].includes(String(current.status || "")))
         fail(409, "این پیش‌فاکتور دیگر در انتظار تصمیم شما نیست.");
-      const validUntil = current.priceValidityDate ? Date.parse(String(current.priceValidityDate)) : NaN;
+      if (!Number.isSafeInteger(body.expectedRevision) || body.expectedRevision !== Math.max(1, Number(current.revision) || 1))
+        fail(409, "نسخه پیش‌فاکتور تغییر کرده است؛ پیش از تأیید دوباره اطلاعات را دریافت کنید.");
+      if (decision === 'accept' && !parseQuotePaymentPolicy(current.crmPaymentPolicy))
+        fail(409, 'شرایط پرداخت هنوز توسط CRM تعیین نشده است.');
+      const dueDate = String(document.dueDate || "");
+      const validUntil = /^\\d{4}-\\d{2}-\\d{2}$/.test(dueDate)
+        ? Date.parse(dueDate + "T23:59:59Z")
+        : Date.parse(dueDate);
       if (!Number.isFinite(validUntil) || validUntil <= Date.now()) {
-        inquiries[index] = { ...current, status: "expired", expiredAt: new Date().toISOString() };
+        inquiries[index] = { ...current, revision: Math.max(1, Number(current.revision) || 1) + 1, status: "expired", expiredAt: new Date().toISOString() };
         db.values.atlas_admin_inquiries_v1 = inquiries;
         await writeDb(db, revision, false, ["atlas_admin_inquiries_v1"]);
         fail(409, "مهلت اعتبار پیش‌فاکتور پایان یافته است. برای دریافت قیمت جدید با فروش تماس بگیرید.");
       }
       const updated = {
         ...current,
+        revision: Math.max(1, Number(current.revision) || 1) + 1,
         status: decision === "accept" ? "approved" : "rejected",
         customerDecision: decision === "accept" ? "accepted" : "rejected",
         customerDecisionAt: new Date().toISOString(),
