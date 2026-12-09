@@ -552,7 +552,7 @@ if (env.DATABASE_URL) {
         [legacyKeys]
       )).rows;
       report.portalKvAllKeys = (await client.query(
-        "SELECT key, jsonb_typeof(value) AS value_type, CASE WHEN jsonb_typeof(value)='array' THEN jsonb_array_length(value) WHEN jsonb_typeof(value)='object' THEN jsonb_object_length(value) ELSE NULL END AS item_count FROM public.portal_kv_store ORDER BY key"
+        "SELECT k.key, jsonb_typeof(k.value) AS value_type, CASE WHEN jsonb_typeof(k.value)='array' THEN jsonb_array_length(k.value) WHEN jsonb_typeof(k.value)='object' THEN (SELECT count(*) FROM jsonb_object_keys(k.value)) ELSE NULL END AS item_count FROM public.portal_kv_store AS k ORDER BY k.key"
       )).rows;
     }
     if (publicTables.includes('user_profiles')) {
