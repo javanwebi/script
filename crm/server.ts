@@ -214,6 +214,38 @@ app.get('/api/v1/site/catalog/products/:sku/stock', requireSiteIntegrationScope(
   }
 });
 
+app.get('/api/v1/site/customers/:customerKey/documents/proformas', requireSiteIntegrationScope('documents:read'), async (req, res) => {
+  try {
+    const customer = await resolveSiteCustomerAccountingCode(String(req.params.customerKey));
+    const page = await sepidarReadOnly.listProformas({
+      customerCode: customer.accountingCode,
+      limit: Math.min(100, Math.max(1, Number(req.query.limit) || 50)),
+      offset: Math.max(0, Number(req.query.offset) || 0),
+    });
+    const items = page.items.filter((item) => item.customerCode === customer.accountingCode);
+    res.json({ ok: true, source: 'sepidar', readOnly: true, data: { ...page, items } });
+  } catch (error: any) {
+    if (error instanceof SepidarReadOnlyUnavailableError) return res.status(503).json({ ok: false, code: error.code });
+    res.status(error?.status || 502).json({ ok: false, code: error?.code || 'SEPIDAR_PROFORMAS_READ_FAILED' });
+  }
+});
+
+app.get('/api/v1/site/customers/:customerKey/documents/invoices', requireSiteIntegrationScope('documents:read'), async (req, res) => {
+  try {
+    const customer = await resolveSiteCustomerAccountingCode(String(req.params.customerKey));
+    const page = await sepidarReadOnly.listInvoices({
+      customerCode: customer.accountingCode,
+      limit: Math.min(100, Math.max(1, Number(req.query.limit) || 50)),
+      offset: Math.max(0, Number(req.query.offset) || 0),
+    });
+    const items = page.items.filter((item) => item.customerCode === customer.accountingCode);
+    res.json({ ok: true, source: 'sepidar', readOnly: true, data: { ...page, items } });
+  } catch (error: any) {
+    if (error instanceof SepidarReadOnlyUnavailableError) return res.status(503).json({ ok: false, code: error.code });
+    res.status(error?.status || 502).json({ ok: false, code: error?.code || 'SEPIDAR_INVOICES_READ_FAILED' });
+  }
+});
+
 app.get('/api/v1/site/customers/:customerKey/documents/proformas/:id', requireSiteIntegrationScope('documents:read'), async (req, res) => {
   try {
     const customer = await resolveSiteCustomerAccountingCode(String(req.params.customerKey));
