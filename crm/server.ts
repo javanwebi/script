@@ -65,7 +65,7 @@ import { createDossierRouter } from './server/routes/dossierRoutes.ts';
 import { claimPostgresCrmWebhookEvent, createPostgresCrmRuntime } from './server/postgresRuntime.ts';
 import { createCanonicalCustomerLinksRouter } from './server/routes/canonicalCustomerLinksRoutes.ts';
 import { createSiteIntegrationTokenHandler, requireSiteIntegrationScope } from './server/siteIntegrationAuth.ts';
-import { database } from './server/db/connection.ts';
+import { database } from '../server/db/connection.ts';
 import { sepidarReadOnly, SepidarReadOnlyUnavailableError } from './server/sepidarReadOnly.ts';
 
 // Load one shared root environment whether the process starts from the repo root or /crm.
@@ -244,7 +244,7 @@ app.get('/api/v1/site/customers/:customerKey/catalog/prices', requireSiteIntegra
 
 app.get('/api/v1/site/catalog/products/:sku/stock', requireSiteIntegrationScope('stock:read'), async (req, res) => {
   try {
-    const data = await sepidarReadOnly.getStock(String(req.params.sku),req.query.warehouseCode ? String(req.query.warehouseCode) : undefined);
+    const data = await sepidarReadOnly.getStock({sku:String(req.params.sku),warehouseCode:req.query.warehouseCode ? String(req.query.warehouseCode) : undefined});
     res.json({ ok:true,source:'sepidar',readOnly:true,data });
   } catch (error) {
     if (error instanceof SepidarReadOnlyUnavailableError) return res.status(503).json({ ok:false,code:error.code });
@@ -408,7 +408,7 @@ app.post('/api/crm/contacts/:id/sepidar-customer-link', requireStaffAuth, (req, 
         title: 'کد حساب و شرایط تجاری مشتری از سپیدار متصل شد',
         details: 'کد حساب ' + customer.customerCode + ' · منبع: سپیدار · فقط‌خواندنی',
         actor: req.staffAuth?.user.fullName || 'مدیر CRM',
-        sourceSystem: 'sepidar',
+        sourceSystem: 'crm',
       });
       appendSecurityAuditLogInDb(d, {
         userId: req.staffAuth?.user.id,
