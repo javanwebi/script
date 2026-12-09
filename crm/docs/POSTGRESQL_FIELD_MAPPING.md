@@ -420,6 +420,8 @@ Source commit: `628ddbd2450286f9ce828de07bbce194cce3a310`. This draft maps all 6
 - contacts[].visibilityPermission -> contacts.visibility_permission
 - contacts[].categories -> contacts_categories
 - contacts[].priceListId -> contacts.price_list_id
+- contacts[].commercialDataStatus -> contacts.commercial_data_status
+- contacts[].commercialDataSyncedAt -> contacts.commercial_data_synced_at
 - contacts[].gradeCode -> contacts.grade_code
 - contacts[].paymentProfile.allowedMethods -> contacts_payment_profile_allowed_methods
 - contacts[].paymentProfile.defaultMethod -> contacts.payment_profile_default_method
