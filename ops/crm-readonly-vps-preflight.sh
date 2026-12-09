@@ -105,16 +105,24 @@ add_snapshot() {
   SEEN["$candidate"]=1
   SNAPSHOTS+=("$candidate")
 }
+SEARCH_ROOTS=()
+for root in /opt /tmp /root /srv /var/backups; do
+  [[ -d "$root" ]] && SEARCH_ROOTS+=("$root")
+done
+
 add_snapshot "$APP/crm/data/crm-db.json"
 add_snapshot "$APP/data/crm-db.json"
 
 while IFS= read -r candidate; do
   [[ -n "$candidate" ]] && add_snapshot "$candidate"
 done < <(
-  find /opt -maxdepth 9 -type f -name 'crm-db.json' \
+  find "${SEARCH_ROOTS[@]}" -maxdepth 10 -type f -name 'crm-db.json' \
     -not -path '*/node_modules/*' \
     -not -path '*/.git/*' \
     -not -path '*/dist/*' \
+    -not -path '*/.cache/*' \
+    -not -path '*/.npm/*' \
+    -not -path '*/.local/*' \
     -print 2>/dev/null | sort -u
 )
 
@@ -203,6 +211,81 @@ print(json.dumps(out,ensure_ascii=False))
 PY
   done
 fi
+
+printf '%s\n' "===== CRM SOURCE ARCHIVES (NAMES, HASHES AND SAFE METADATA ONLY) ====="
+while IFS= read -r archive; do
+  [[ -n "$archive" ]] || continue
+  python3 - "$archive" <<'PY'
+import os,sys,hashlib,json,zipfile,tarfile
+p=sys.argv[1]
+out={"path":p}
+try:
+    h=hashlib.sha256()
+    with open(p,"rb") as f:
+        for chunk in iter(lambda:f.read(1024*1024),b""): h.update(chunk)
+    out["bytes"]=os.path.getsize(p)
+    out["sha256"]=h.hexdigest()
+    members=[]
+    payloads=[]
+    if zipfile.is_zipfile(p):
+        out["archiveType"]="zip"
+        with zipfile.ZipFile(p) as z:
+            for info in z.infolist():
+                name=info.filename
+                base=os.path.basename(name).lower()
+                if base=="crm-db.json" or ("/backups/" in ("/"+name.lower()) and name.lower().endswith((".dump",".json",".bak"))):
+                    members.append({"name":name,"bytes":info.file_size})
+                    if base=="crm-db.json" and info.file_size<=50*1024*1024:
+                        payloads.append((name,z.read(info)))
+    elif tarfile.is_tarfile(p):
+        out["archiveType"]="tar"
+        with tarfile.open(p,"r:*") as t:
+            for info in t.getmembers():
+                name=info.name
+                base=os.path.basename(name).lower()
+                if base=="crm-db.json" or ("/backups/" in ("/"+name.lower()) and name.lower().endswith((".dump",".json",".bak"))):
+                    members.append({"name":name,"bytes":info.size})
+                    if base=="crm-db.json" and info.isfile() and info.size<=50*1024*1024:
+                        stream=t.extractfile(info)
+                        if stream: payloads.append((name,stream.read()))
+    else:
+        out["archiveType"]="unrecognized"
+    out["relevantMembers"]=members[:100]
+    out["relevantMemberCount"]=len(members)
+    summaries=[]
+    for name,raw in payloads:
+        item={"member":name,"sha256":hashlib.sha256(raw).hexdigest(),"bytes":len(raw)}
+        try:
+            db=json.loads(raw.decode("utf-8-sig"))
+            meta=db.get("meta") if isinstance(db,dict) and isinstance(db.get("meta"),dict) else {}
+            keys="""contacts priceLists priceListItems deals inquiries proformas finalInvoices orders payments shipments activities users roles departments supportTickets smsMessages auditLogs""".split()
+            item["jsonValid"]=isinstance(db,dict)
+            item["schemaVersion"]=meta.get("schemaVersion","")
+            item["storageEngine"]=meta.get("storageEngine","")
+            item["counts"]={k:len(db[k]) for k in keys if isinstance(db.get(k),list)}
+            contacts=db.get("contacts") if isinstance(db.get("contacts"),list) else []
+            items=db.get("priceListItems") if isinstance(db.get("priceListItems"),list) else []
+            preview_ids=sum(1 for x in contacts if isinstance(x,dict) and str(x.get("id","")).startswith("preview-customer-"))
+            preview_ids+=sum(1 for x in items if isinstance(x,dict) and str(x.get("id","")).startswith("preview-sku-"))
+            demo_codes=sum(1 for x in contacts if isinstance(x,dict) and "DEMO-" in str(x.get("customerCode","")))
+            demo_emails=sum(1 for x in contacts if isinstance(x,dict) and ".example.invalid" in str(x.get("email","")))
+            is_preview=meta.get("storageEngine")=="preview_read_only" or preview_ids>0 or demo_codes>0 or demo_emails>0
+            item["previewOrDemoIndicators"]={"previewIds":preview_ids,"demoCodes":demo_codes,"exampleEmails":demo_emails}
+            item["classification"]="PREVIEW_OR_SAMPLE_NOT_IMPORTABLE" if is_preview else "SOURCE_CANDIDATE_REQUIRES_OWNER_RECONCILIATION"
+        except Exception:
+            item["jsonValid"]=False
+        summaries.append(item)
+    out["crmJsonSummaries"]=summaries
+except Exception:
+    out["inspectionError"]="ARCHIVE_READ_FAILED"
+print(json.dumps(out,ensure_ascii=False))
+PY
+done < <(
+  find "${SEARCH_ROOTS[@]}" -maxdepth 10 -type f \
+    \( -iname '*crm*.zip' -o -iname '*crm*.tar' -o -iname '*crm*.tar.gz' -o -iname '*sanatpish*.zip' \) \
+    -not -path '*/node_modules/*' -not -path '*/.git/*' -not -path '*/.cache/*' -not -path '*/.npm/*' -not -path '*/.local/*' \
+    -print 2>/dev/null | sort -u
+)
 
 printf '%s\n' "===== CRM JSON INSIDE RUNNING CONTAINERS (SANITIZED METADATA ONLY) ====="
 declare -A CONTAINER_FILES_SEEN=()
@@ -433,6 +516,62 @@ if (env.DATABASE_URL) {
         report.contactsTablePrivileges = (await client.query(
           "SELECT has_table_privilege(current_user,'crm.contacts','SELECT') AS can_select, has_table_privilege(current_user,'crm.contacts','INSERT') AS can_insert, has_table_privilege(current_user,'crm.contacts','UPDATE') AS can_update, has_table_privilege(current_user,'crm.contacts','DELETE') AS can_delete"
         )).rows[0];
+      }
+    }
+    const publicResult = await client.query(
+      "SELECT table_name FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE' ORDER BY table_name"
+    );
+    const publicTables = publicResult.rows.map(row => row.table_name);
+    report.publicSchemaTableCount = publicTables.length;
+    report.publicCoreRowCounts = {};
+    const publicCore = [
+      'user_profiles','crm_customers','orders','price_inquiries','price_lists','price_list_items',
+      'financial_entries','support_tickets','user_addresses','portal_kv_store','catalog_families',
+      'catalog_variants','variant_commercial_specs','audit_logs','agencies','agency_applications',
+      'official_invoices','sms_logs','price_change_history','customer_grade_configs',
+      'portal_banners','static_pages','blog_posts','sms_templates','marketing_campaigns',
+      'customer_image_identifications'
+    ];
+    for (const name of publicCore) {
+      if (!publicTables.includes(name)) continue;
+      const quoted = '"' + name.replace(/"/g, '""') + '"';
+      const count = await client.query('SELECT count(*)::text AS n FROM public.' + quoted);
+      report.publicCoreRowCounts[name] = Number(count.rows[0].n);
+    }
+    if (publicTables.includes('portal_kv_store')) {
+      const legacyKeys = [
+        'atlas_admin_customers_v1','atlas_legacy_customers_v1','atlas_customers_approval_v2',
+        'atlas_admin_inquiries_v1','hyper_sanat_inquiries_v2','atlas_price_lists_v2',
+        'atlas_admin_orders_v1','hyper_sanat_orders_v2','atlas_admin_tickets_v1',
+        'atlas_admin_dealers_v1','atlas_admin_active_agencies_v1',
+        'atlas_admin_official_invoices_v1','atlas_admin_sms_logs_v1',
+        'hyper_sanat_sms_v2','atlas_admin_price_logs_v1'
+      ];
+      report.portalKvInventory = (await client.query(
+        "SELECT key, jsonb_typeof(value) AS value_type, CASE WHEN jsonb_typeof(value)='array' THEN jsonb_array_length(value) ELSE NULL END AS array_count FROM public.portal_kv_store WHERE key = ANY($1::text[]) ORDER BY key",
+        [legacyKeys]
+      )).rows;
+    }
+    const privateResult = await client.query(
+      "SELECT table_name FROM information_schema.tables WHERE table_schema='app_private' AND table_type='BASE TABLE' ORDER BY table_name"
+    );
+    const privateTables = privateResult.rows.map(row => row.table_name);
+    report.appPrivateTables = privateTables;
+    if (privateTables.includes('scoped_documents')) {
+      report.privateScopedDocumentsByNamespace = (await client.query(
+        "SELECT namespace, count(*)::text AS records, count(DISTINCT scope_id)::text AS scopes FROM app_private.scoped_documents GROUP BY namespace ORDER BY namespace"
+      )).rows;
+    }
+    const authUsers = await client.query(
+      "SELECT EXISTS(SELECT 1 FROM information_schema.tables WHERE table_schema='auth' AND table_name='users') AS present"
+    );
+    report.authUsersTableExists = Boolean(authUsers.rows[0].present);
+    if (report.authUsersTableExists) {
+      try {
+        const count = await client.query('SELECT count(*)::text AS n FROM auth.users');
+        report.authUserCount = Number(count.rows[0].n);
+      } catch (error) {
+        report.authUserCount = 'not_readable';
       }
     }
     await client.query('ROLLBACK');
