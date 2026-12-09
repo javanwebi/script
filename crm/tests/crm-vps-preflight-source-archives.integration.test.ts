@@ -69,13 +69,13 @@ test('VPS archive inventory SQL reports safe structure metadata without leaking 
     const global = known.rows.find((row: any) => row.source_group === 'history/global');
     assert.ok(global.recognized_top_level_keys.includes('contacts'));
     assert.ok(global.recognized_top_level_keys.includes('orders'));
-    assert.equal(global.top_level_key_count, 2);
+    assert.equal(Number(global.top_level_key_count), 2);
 
     const scoped = unclassified.rows.find((row: any) => row.source_group === 'history/scoped');
     assert.ok(scoped.recognized_array_item_keys.includes('contactId'));
     assert.ok(scoped.recognized_array_item_keys.includes('customerName'));
     assert.ok(scoped.recognized_array_item_keys.includes('phone'));
-    assert.equal(scoped.first_array_item_key_count, 4);
+    assert.equal(Number(scoped.first_array_item_key_count), 4);
 
     const nested = unclassified.rows.find((row: any) => row.source_group === 'other' && row.top_level_value_metadata?.data);
     assert.ok(nested.recognized_top_level_keys.includes('data'));
@@ -83,13 +83,13 @@ test('VPS archive inventory SQL reports safe structure metadata without leaking 
     assert.equal(nested.top_level_value_metadata.data.nested_collection_metadata.contacts.item_count, 1);
     assert.equal(nested.top_level_value_metadata.data.nested_collection_metadata.orders.item_count, 1);
 
-    const idMap = unclassified.rows.find((row: any) => row.source_group === 'other' && row.top_level_key_count === 1 && row.top_level_value_metadata === null);
-    assert.equal(idMap.top_level_key_count, 1);
+    const idMap = unclassified.rows.find((row: any) => row.source_group === 'other' && Number(row.top_level_key_count) === 1 && row.top_level_value_metadata === null);
+    assert.equal(Number(idMap.top_level_key_count), 1);
     assert.equal(idMap.recognized_top_level_keys, null);
 
     const array = unclassified.rows.find((row: any) => row.source_group === 'other' && row.payload_type === 'array');
     assert.equal(array.contained_items, 1);
-    assert.equal(array.first_array_item_key_count, 2);
+    assert.equal(Number(array.first_array_item_key_count), 2);
     assert.ok(array.recognized_array_item_keys.includes('id'));
     assert.ok(array.recognized_array_item_keys.includes('name'));
 
