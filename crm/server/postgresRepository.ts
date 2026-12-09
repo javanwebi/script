@@ -325,7 +325,7 @@ export class PostgresCrmRepository {
   }
 
   /** Atomically reserve a webhook event before any business handler runs. */
-  public async claimWebhookEventId(eventId: string): Promise<boolean> {
+  public async claimWebhookEventId(eventId: string): Promise<'claimed' | 'processed' | 'processing'> {
     this.assertConfigured();
     if (this.readOnly) throw new Error('CRM preview mode is read-only.');
     const id = String(eventId || '').trim();
@@ -340,8 +340,10 @@ export class PostgresCrmRepository {
       );
       if (claimed.rowCount) {
         await client.query('UPDATE crm.schema_metadata SET updated_at=$1 WHERE id=1', [new Date().toISOString()]);
+        return 'claimed';
       }
-      return Boolean(claimed.rowCount);
+      const existing = await client.query('SELECT status FROM crm.webhook_inbox WHERE id=$1', [id]);
+      return existing.rows[0]?.status === 'processed' ? 'processed' : 'processing';
     });
   }
 
