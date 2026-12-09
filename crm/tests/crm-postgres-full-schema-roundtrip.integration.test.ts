@@ -49,9 +49,12 @@ test('full CRM source snapshot imports and round-trips across every normalized P
     assert.equal(CRM_RUNTIME_MANAGED_TABLES.size, 3);
     assert.equal(planned.orderedTables.length + CRM_RUNTIME_MANAGED_TABLES.size, 134);
     assert.equal(tables.size, 134);
+    const classifiedTables = new Set([...planned.orderedTables, ...CRM_RUNTIME_MANAGED_TABLES]);
+    assert.deepEqual([...tables.keys()].filter(table => !classifiedTables.has(table)), []);
     const runtimeManagedRows: Record<string, number> = {};
     for (const table of CRM_RUNTIME_MANAGED_TABLES) {
       runtimeManagedRows[table] = Number((await database().query('select count(*)::int as n from crm."' + table + '"')).rows[0]?.n || 0);
+      assert.equal(runtimeManagedRows[table], 0);
     }
 
     await transaction(async (client) => {
