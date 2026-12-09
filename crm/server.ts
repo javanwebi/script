@@ -1,5 +1,6 @@
 import express, { Request, Response, NextFunction } from 'express';
 import path from 'path';
+import { existsSync, readFileSync } from 'node:fs';
 import crypto from 'crypto';
 import { createServer as createViteServer } from 'vite';
 import dotenv from 'dotenv';
@@ -8,6 +9,7 @@ import {
   appendCustomerEventInDb,
   computeProformaFinancials,
   crmRepo,
+  installCrmRepositoryAdapter,
   formatJalaliDate,
   formatPersianDateTime,
   generateSupabaseSqlSchema,
@@ -49,6 +51,7 @@ import {
   EffectiveStaffContext,
   filterRecordsByDataScope,
   hasStaffPermission,
+  loadStaffBootstrapData,
   requireStaffAuth,
   sanitizeStaffUserForClient,
 } from './server/auth.ts';
@@ -56,18 +59,61 @@ import { createOperationsRouter } from './server/routes/operationsRoutes.ts';
 import { createFinanceSupplyRouter } from './server/routes/financeSupplyRoutes.ts';
 import { createCrmModulesRouter } from './server/routes/crmModulesRoutes.ts';
 import { createDossierRouter } from './server/routes/dossierRoutes.ts';
+import { claimPostgresCrmWebhookEvent, createPostgresCrmRuntime } from './server/postgresRuntime.ts';
 
-dotenv.config();
+// Load one shared root environment whether the process starts from the repo root or /crm.
+const workingDirectory = path.resolve(process.cwd());
+const repositoryRoot = path.basename(workingDirectory) === 'crm'
+  ? path.resolve(workingDirectory, '..')
+  : workingDirectory;
+dotenv.config({ path: path.join(repositoryRoot, '.env') });
+dotenv.config({ path: path.join(repositoryRoot, 'crm', '.env') });
+if (!process.env.DATABASE_CA_CERT) {
+  const caPath = path.join(repositoryRoot, 'certs/supabase-root-2021-ca.crt');
+  if (existsSync(caPath)) process.env.DATABASE_CA_CERT = readFileSync(caPath, 'utf8');
+}
 
 const app = express();
-const PORT = 3000;
+const PORT = Number(process.env.PORT || 3000);
+const CRM_PREVIEW_MODE = process.env.CRM_PREVIEW_MODE === '1';
+const CRM_POSTGRES_RUNTIME = process.env.CRM_RUNTIME_BACKEND === 'postgres';
 
 app.use(express.json({ limit: '15mb' }));
+
+app.get('/healthz', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ ok: true, service: 'sanatpish-crm', mode: CRM_PREVIEW_MODE ? 'read-only-preview' : 'application' });
+});
+
+// The isolated VPS preview is intentionally read-only. It may inspect the
+// existing website super-admin session and public profile, but cannot mutate
+// CRM data, call integrations, or change the production website.
+if (CRM_PREVIEW_MODE) {
+  app.use((req, res, next) => {
+    if (req.path.startsWith('/api/') && !['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
+      return res.status(403).json({
+        ok: false,
+        code: 'CRM_PREVIEW_READ_ONLY',
+        error: 'این نسخه فقط برای مشاهده و بررسی رابط CRM است؛ عملیات ذخیره‌سازی در پیش‌نمایش غیرفعال است.',
+      });
+    }
+    next();
+  });
+}
 
 // Block any direct HTTP access to the server-side JSON database directory
 app.use('/data', (_req, res) => {
   res.status(403).json({ ok: false, error: 'دسترسی مستقیم به فایل‌های دیتابیس مجاز نیست.' });
 });
+
+// Production CRM routes use a request-scoped PostgreSQL snapshot adapter.
+// The legacy JSON repository remains available only to local development and
+// the explicitly isolated read-only preview.
+const postgresCrmRuntime = CRM_POSTGRES_RUNTIME ? createPostgresCrmRuntime() : null;
+if (postgresCrmRuntime) {
+  installCrmRepositoryAdapter(postgresCrmRuntime.adapter);
+  app.use(postgresCrmRuntime.middleware);
+}
 
 // Mount Auth & Modular CRM Routers
 app.use(createAuthRouter());
@@ -473,8 +519,24 @@ app.get('/api/health', (_req, res) => {
   });
 });
 
-app.get('/api/crm/bootstrap', (req, res) => {
-  res.json({ ok: true, data: sanitizeDbForClient(req.staffAuth) });
+app.get('/api/crm/bootstrap', async (req, res, next) => {
+  try {
+    const data = sanitizeDbForClient(req.staffAuth);
+    const staffData = await loadStaffBootstrapData(req.staffAuth);
+    data.staffUsers = staffData.staffUsers;
+    data.roles = staffData.roles;
+    data.departments = staffData.departments;
+    data.approvalRequests = staffData.approvalRequests;
+    data.auditLogs = staffData.auditLogs;
+    data.settingsLists.salesReps = Array.from(new Set([
+      ...staffData.activeStaffNames,
+      ...(data.settingsLists.salesReps || []),
+    ]));
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ ok: true, data });
+  } catch (error) {
+    next(error);
+  }
 });
 
 app.get('/api/crm/supabase-schema', (req, res) => {
@@ -487,14 +549,29 @@ app.get('/api/crm/supabase-schema', (req, res) => {
   res.send(sql);
 });
 
-app.get('/api/crm/database-backup', (req, res) => {
+app.get('/api/crm/database-backup', async (req, res, next) => {
   if (!req.staffAuth?.isSuperAdmin) {
     return res.status(403).json({ ok: false, error: 'دانلود پشتیبان کامل دیتابیس فقط برای مدیر مجموعه مجاز است.' });
   }
-  const safe = sanitizeDbForClient(req.staffAuth);
-  res.setHeader('Content-Type', 'application/json; charset=utf-8');
-  res.setHeader('Content-Disposition', 'attachment; filename="sanatpish-crm-backup.json"');
-  res.send(JSON.stringify(safe, null, 2));
+  try {
+    const safe = sanitizeDbForClient(req.staffAuth);
+    const staffData = await loadStaffBootstrapData(req.staffAuth);
+    safe.staffUsers = staffData.staffUsers;
+    safe.roles = staffData.roles;
+    safe.departments = staffData.departments;
+    safe.approvalRequests = staffData.approvalRequests;
+    safe.auditLogs = staffData.auditLogs;
+    safe.settingsLists.salesReps = Array.from(new Set([
+      ...staffData.activeStaffNames,
+      ...(safe.settingsLists.salesReps || []),
+    ]));
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="sanatpish-crm-backup.json"');
+    res.send(JSON.stringify(safe, null, 2));
+  } catch (error) {
+    next(error);
+  }
 });
 
 // ==================== CONTACTS CRUD + BULK + PORTAL PROVISIONING ====================
@@ -2827,27 +2904,28 @@ function handleCustomerProformaAction(
     updated = d.proformas[idx];
   });
 
-  if (!updated) {
+  const committedUpdated = updated as ProformaRecord | null;
+  if (!committedUpdated) {
     return { statusCode: 500, body: { ok: false, error: 'خطا در ثبت واکنش مشتری.' } };
   }
 
   if (action === 'revise') {
-    upsertLinkedDealForProforma(updated, 'negotiation', 'Pending');
+    upsertLinkedDealForProforma(committedUpdated, 'negotiation', 'Pending');
   }
 
-  const websitePayload = buildWebsiteProformaPayload(updated);
+  const websitePayload = buildWebsiteProformaPayload(committedUpdated);
   return {
     statusCode: 200,
     body: {
       ok: true,
-      data: updated,
+      data: committedUpdated,
       cartTransfer:
         action === 'approve'
           ? {
-              proformaId: updated.id,
-              proformaSerial: updated.proformaSerial,
+              proformaId: committedUpdated.id,
+              proformaSerial: committedUpdated.proformaSerial,
               lockedPricing: true,
-              items: updated.items.map((it) => ({
+              items: committedUpdated.items.map((it) => ({
                 sku: it.sku,
                 title: it.title,
                 quantity: it.quantity,
@@ -2855,8 +2933,8 @@ function handleCustomerProformaAction(
                 unitPrice: it.unitPrice,
                 totalPrice: it.totalPrice,
               })),
-              payableAmount: updated.payableAmount,
-              currency: updated.currency,
+              payableAmount: committedUpdated.payableAmount,
+              currency: committedUpdated.currency,
               paymentPolicy: websitePayload.paymentPolicy,
             }
           : null,
@@ -3291,11 +3369,12 @@ app.post('/api/v1/inquiries', requireWebsiteApiKey, (req, res) => {
     created = record;
   });
 
+  const committedCreated = created as ProformaRecord | null;
   res.status(201).json({
     ok: true,
-    proformaId: created?.id,
-    proformaSerial: created?.proformaSerial,
-    status: created?.status,
+    proformaId: committedCreated?.id,
+    proformaSerial: committedCreated?.proformaSerial,
+    status: committedCreated?.status,
     message: 'استعلام مشتری با موفقیت در CRM ثبت شد.',
   });
 });
@@ -3366,27 +3445,43 @@ function verifyIncomingWebsiteWebhook(req: Request, res: Response, next: NextFun
     }
   }
 
-  // Idempotency guard against duplicate webhook event execution
+  // Claim the event only after authentication. PostgreSQL uses a dedicated
+  // inbox row so concurrent deliveries cannot execute the same event twice.
   const eventId = String(req.headers['x-webhook-event-id'] || req.body?.externalEventId || req.body?.eventId || '').trim();
-  if (eventId) {
-    const db = crmRepo.read();
-    if (db.processedWebhookEventIds.includes(eventId)) {
-      return res.status(200).json({ ok: true, deduplicated: true, eventId, message: 'رویداد قبلاً پردازش شده است.' });
-    }
-  }
-
   const proceedAndRecord = () => {
-    if (eventId) {
-      crmRepo.update((d) => {
-        if (!d.processedWebhookEventIds.includes(eventId)) {
-          d.processedWebhookEventIds.unshift(eventId);
-          if (d.processedWebhookEventIds.length > 1000) {
-            d.processedWebhookEventIds = d.processedWebhookEventIds.slice(0, 1000);
+    void (async () => {
+      if (eventId) {
+        if (CRM_POSTGRES_RUNTIME) {
+          const claim = await claimPostgresCrmWebhookEvent(eventId);
+          if (claim === 'processed') {
+            return res.status(200).json({ ok: true, deduplicated: true, eventId, message: 'رویداد قبلاً پردازش شده است.' });
           }
+          if (claim === 'processing') {
+            res.setHeader('Retry-After', '5');
+            return res.status(503).json({
+              ok: false,
+              code: 'WEBHOOK_ALREADY_PROCESSING',
+              retryable: true,
+              eventId,
+              message: 'این رویداد هم‌اکنون در حال پردازش است؛ چند لحظه بعد دوباره ارسال کنید.',
+            });
+          }
+        } else {
+          if (crmRepo.read().processedWebhookEventIds.includes(eventId)) {
+            return res.status(200).json({ ok: true, deduplicated: true, eventId, message: 'رویداد قبلاً پردازش شده است.' });
+          }
+          crmRepo.update((d) => {
+            if (!d.processedWebhookEventIds.includes(eventId)) {
+              d.processedWebhookEventIds.unshift(eventId);
+              if (d.processedWebhookEventIds.length > 1000) {
+                d.processedWebhookEventIds = d.processedWebhookEventIds.slice(0, 1000);
+              }
+            }
+          });
         }
-      });
-    }
-    return next();
+      }
+      return next();
+    })().catch(next);
   };
 
   const sigHeader = String(req.headers['x-sanatpish-webhook-signature'] || req.headers['x-webhook-signature'] || '');
@@ -3592,6 +3687,24 @@ app.post('/api/didar/sms/send', (req, res) => {
 
 // Start Vite or Static Server
 async function startServer() {
+  if (CRM_PREVIEW_MODE && CRM_POSTGRES_RUNTIME) {
+    throw new Error('CRM_PREVIEW_AND_POSTGRES_RUNTIME_CANNOT_BE_ENABLED_TOGETHER.');
+  }
+  if (!CRM_PREVIEW_MODE && (process.env.DATA_BACKEND === 'postgres' || process.env.NODE_ENV === 'production') && !CRM_POSTGRES_RUNTIME) {
+    throw new Error('CRM_RUNTIME_BACKEND_REQUIRED: production CRM must use the PostgreSQL repository; JSON fallback is disabled.');
+  }
+  if (CRM_POSTGRES_RUNTIME && (
+    process.env.DATA_BACKEND !== 'postgres' ||
+    process.env.DATABASE_SCHEMA !== 'adopted' ||
+    !process.env.DATABASE_ENV
+  )) {
+    throw new Error('CRM_POSTGRES_RUNTIME_CONFIGURATION_INVALID: use the existing website PostgreSQL database with an explicit environment.');
+  }
+  if (postgresCrmRuntime) {
+    // Refuse to serve traffic until the relational schema and imported data can
+    // be reconstructed successfully from PostgreSQL.
+    await postgresCrmRuntime.warm();
+  }
   if (process.env.NODE_ENV !== 'production') {
     const vite = await createViteServer({
       server: { middlewareMode: true },
@@ -3608,8 +3721,12 @@ async function startServer() {
 
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`Sanatpish CRM Server running on port ${PORT}`);
-    startSanatpishBackgroundPoller();
+    if (!CRM_PREVIEW_MODE) startSanatpishBackgroundPoller();
+    else console.log('CRM_PREVIEW_READ_ONLY_ENABLED');
   });
 }
 
-startServer();
+startServer().catch((error) => {
+  console.error('CRM_SERVER_STARTUP_FAILED', redactSensitiveText(error instanceof Error ? error.message : error));
+  process.exitCode = 1;
+});

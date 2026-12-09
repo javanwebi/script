@@ -517,7 +517,7 @@ export default function CustomerDossierPage({
   const handleProvisionPortal = async () => {
     setSavingEdit(true);
     try {
-      await crmApi.provisionCustomerPortal(contact.id, portalUsername.trim() || contact.mobile);
+      await crmApi.provisionCustomerPortal(contact.id, 'activate', portalUsername.trim() || contact.mobile);
       await onRefresh();
       onShowToast('پنل کاربری مشتری در sanatpish.com آماده شد.');
     } catch (err: any) {
