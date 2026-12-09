@@ -159,463 +159,91 @@ export function createOperationsRouter(): Router {
     res.json({ ok: true, data: updated });
   });
 
-  // Convert inquiry directly into Deal + Draft Proforma
-  router.post('/api/crm/inquiries/:id/convert', requireStaffAuth, requirePermission('proformas', 'create'), (req, res) => {
+  // Convert an inquiry into a CRM sales opportunity only. The official
+  // proforma and its amounts are created in Sepidar and later read into CRM.
+  router.post('/api/crm/inquiries/:id/convert', requireStaffAuth, requirePermission('deals', 'create'), (req, res) => {
     const ctx = req.staffAuth!;
     const db = crmRepo.read();
-    const target = db.inquiries.find((i) => i.id === req.params.id);
+    const target = db.inquiries.find((item) => item.id === req.params.id);
     if (!target) return res.status(404).json({ ok: false, error: 'درخواست یافت نشد.' });
-
-    if (target.proformaId) {
-      const existingPf = db.proformas.find((p) => p.id === target.proformaId);
-      return res.json({ ok: true, alreadyConverted: true, proforma: existingPf, inquiry: target });
+    if (target.dealId) {
+      const existingDeal = db.deals.find((item) => item.id === target.dealId);
+      return res.json({ ok: true, alreadyConverted: true, deal: existingDeal, inquiry: target, proformaCreated: false });
     }
-
     const now = new Date().toISOString();
-    const currency = (req.body?.currency || db.systemSettings.defaultCurrency || 'TOMAN') as 'TOMAN' | 'IRR';
-    const taxEnabled = db.sellerProfile.defaultTaxEnabled;
-    const taxPercent = db.sellerProfile.defaultTaxPercent ?? 10;
-    const calc = computeProformaFinancials({
-      items: target.items,
-      taxEnabled,
-      taxPercent,
-    });
-
-    let createdProforma!: ProformaRecord;
-    let createdDeal!: DealRecord;
-
+    const pipeline = db.pipelines[0];
+    const stage = pipeline?.stages.find((item) => /price|pricing|proforma/i.test(item.id + ' ' + item.title)) || pipeline?.stages[0];
+    const code = db.deals.reduce((max, item) => Math.max(max, Number(item.code) || 0), 55) + 1;
+    const productList = target.items.map((item) => ({
+      id: item.id,
+      code: item.sku,
+      title: item.title,
+      price: 0,
+      quantity: item.quantity,
+      unit: item.unit,
+      finalPrice: 0,
+    }));
+    const deal: DealRecord = {
+      id: 'deal-' + crypto.randomUUID(),
+      code,
+      title: 'درخواست ' + target.code + ' - ' + target.customerName,
+      contactId: target.contactId,
+      customerName: target.customerName,
+      companyName: target.companyName,
+      amount: 0,
+      currency: db.systemSettings.defaultCurrency || 'TOMAN',
+      stageId: stage?.id || 'pricing',
+      stageName: stage?.title || 'دریافت پیش‌فاکتور از سپیدار',
+      pipelineId: pipeline?.id || 'pipeline-site',
+      pipelineName: pipeline?.name || 'کاریز فروش',
+      status: 'Pending',
+      source: target.channel === 'website_sanatpish' ? 'website_sanatpish' : 'manual',
+      accountingSyncStatus: 'not_synced',
+      hasWarning: true,
+      warningReason: 'مبلغ، قیمت و موجودی تا دریافت اطلاعات رسمی سپیدار تعیین نمی‌شود.',
+      createdAt: formatPersianDateTime(),
+      updatedAt: now,
+      phone: target.phone,
+      owner: target.assignedExpert || ctx.user.fullName,
+      creator: ctx.user.fullName,
+      leadSource: target.channel,
+      products: target.items.map((item) => item.title + ' (' + item.quantity + ' ' + item.unit + ')').join('، '),
+      productList,
+      notes: target.notes || '',
+      nextActivityNote: 'پیگیری دریافت پیش‌فاکتور رسمی از سپیدار',
+    };
     crmRepo.update((d) => {
-      const inq = d.inquiries.find((i) => i.id === req.params.id)!;
-      const serial = d.sellerProfile.nextProformaSerial++;
-      const validityDays = d.sellerProfile.defaultValidityDays || 3;
-      const pipeline = d.pipelines[0];
-      const stage = pipeline?.stages[0];
-
-      createdDeal = {
-        id: `deal-${crypto.randomUUID()}`,
-        code: Math.floor(10000 + Math.random() * 89999),
-        title: `معامله ${inq.code} - ${inq.customerName}`,
-        contactId: inq.contactId,
-        customerName: inq.customerName,
-        companyName: inq.companyName,
-        amount: calc.payableAmount,
-        currency,
-        stageId: stage?.id || 'negotiation',
-        stageName: stage?.title || 'بررسی نیاز مشتری',
-        pipelineId: pipeline?.id || 'pipeline-site',
-        pipelineName: pipeline?.name || 'کاریز فروش',
-        status: 'Pending',
-        source: inq.channel === 'website_sanatpish' ? 'website_sanatpish' : 'manual',
-        createdAt: formatPersianDateTime(),
-        updatedAt: now,
-        phone: inq.phone,
-        owner: inq.assignedExpert || ctx.user.fullName,
-        creator: ctx.user.fullName,
-        notes: inq.notes,
-      };
-      d.deals.unshift(createdDeal);
-
-      createdProforma = {
-        id: `pf-${crypto.randomUUID()}`,
-        sourceSystem: 'crm',
-        proformaSerial: serial,
-        dealId: createdDeal.id,
-        contactId: inq.contactId,
-        assignedExpert: inq.assignedExpert || ctx.user.fullName,
-        source: inq.channel === 'website_sanatpish' ? 'website_sanatpish' : 'manual',
-        status: 'proforma_draft',
-        issueDateJalali: formatJalaliDate(),
-        validUntilJalali: formatJalaliDate(addDaysToDate(validityDays)),
-        validityDays,
-        buyer: {
-          name: inq.customerName,
-          companyName: inq.companyName,
-          phone: inq.phone,
-          mobile: inq.phone,
-        },
-        ...calc,
-        currency,
-        salesTermMode: 'cash',
-        allowedPaymentMethods: ['cash'],
-        notes: inq.notes || '',
-        includeStampOnFinalInvoice: false,
-        timeline: [
-          {
-            id: `ptl-${crypto.randomUUID()}`,
-            action: `ایجاد پیش‌فاکتور #${serial} از درخواست ${inq.code}`,
-            actor: ctx.user.fullName,
-            timestamp: formatPersianDateTime(),
-          },
-        ],
-        createdAt: now,
-        updatedAt: now,
-      };
-      d.proformas.unshift(createdProforma);
-
-      inq.dealId = createdDeal.id;
-      inq.proformaId = createdProforma.id;
-      inq.status = 'converted';
-      inq.updatedAt = now;
-      inq.history.unshift({
-        id: `hist-${crypto.randomUUID()}`,
-        action: `تبدیل به معامله و پیش‌فاکتور #${serial}`,
+      d.deals.unshift(deal);
+      const inquiry = d.inquiries.find((item) => item.id === target.id)!;
+      inquiry.dealId = deal.id;
+      inquiry.status = 'pricing';
+      inquiry.updatedAt = now;
+      inquiry.revision = (inquiry.revision || 1) + 1;
+      inquiry.history.unshift({
+        id: 'hist-' + crypto.randomUUID(),
+        action: 'تبدیل درخواست به فرصت فروش CRM؛ پیش‌فاکتور رسمی باید از سپیدار دریافت شود',
         actor: ctx.user.fullName,
         timestamp: formatPersianDateTime(),
       });
+      if (inquiry.contactId) appendCustomerEventInDb(d, {
+        contactId: inquiry.contactId,
+        eventType: 'inquiry',
+        title: 'فرصت فروش ' + deal.code + '؛ در انتظار سند سپیدار',
+        details: inquiry.code + ' · ' + inquiry.items.length + ' قلم',
+        actor: ctx.user.fullName,
+        sourceSystem: 'crm',
+        relatedDealId: deal.id,
+      });
     });
-
-    res.status(201).json({ ok: true, proforma: createdProforma, deal: createdDeal });
+    res.status(201).json({ ok: true, deal, inquiry: crmRepo.read().inquiries.find((item) => item.id === target.id), proformaCreated: false, officialDocumentSource: 'sepidar' });
   });
 
   // ==================== 2. QUICK IN-PERSON SALE & UNIFIED ORDERS ====================
-  router.post('/api/crm/quick-sale', requireStaffAuth, requirePermission('orders', 'create'), (req, res) => {
-    const ctx = req.staffAuth!;
-    const {
-      contactId,
-      newCustomer,
-      channel = 'in_person',
-      items = [],
-      currency = 'TOMAN',
-      discount = 0,
-      discountPercent = 0,
-      taxEnabled,
-      taxPercent,
-      shippingCost = 0,
-      paymentMethod = 'cash',
-      paymentLegs = [],
-      requestedDeliveryDate,
-      deliveryAddress,
-      notes = '',
-      createOrderDirectly = true,
-    } = req.body || {};
-
-    if (!Array.isArray(items) || items.length === 0) {
-      return res.status(400).json({ ok: false, error: 'حداقل یک قلم کالا باید در فروش ثبت شود.' });
-    }
-
-    // Never allow zero-price items to be sold as free
-    for (const item of items) {
-      if ((Number(item.unitPrice) || 0) <= 0 || (Number(item.quantity) || 0) <= 0) {
-        return res.status(400).json({
-          ok: false,
-          error: `کالای «${item.title || item.sku || 'بدون نام'}» فاقد قیمت یا تعداد معتبر است (فروش با قیمت صفر مجاز نیست).`,
-        });
-      }
-    }
-
-    const db = crmRepo.read();
-    const effTaxEnabled = taxEnabled !== undefined ? Boolean(taxEnabled) : db.sellerProfile.defaultTaxEnabled;
-    const effTaxPercent = taxPercent !== undefined ? Number(taxPercent) : db.sellerProfile.defaultTaxPercent ?? 10;
-
-    // Enforce tax change permission if deviating from seller default
-    if (
-      (effTaxEnabled !== db.sellerProfile.defaultTaxEnabled || effTaxPercent !== db.sellerProfile.defaultTaxPercent) &&
-      !ctx.isSuperAdmin &&
-      !hasStaffPermission(ctx, 'proformas', 'approve')
-    ) {
-      return res.status(403).json({
-        ok: false,
-        error: 'تغییر یا حذف نرخ مالیات پیش‌فرض نیازمند مجوز مدیریتی است.',
-      });
-    }
-
-    const calc = computeProformaFinancials({
-      items,
-      discount: Number(discount) || 0,
-      taxEnabled: effTaxEnabled,
-      taxPercent: effTaxPercent,
-    });
-    const effShipping = Math.max(0, Number(shippingCost) || 0);
-    const totalPayable = calc.payableAmount + effShipping;
-
-    // Effective discount percentage check against employee's commercial authority
-    const effectiveDiscPct =
-      Number(discountPercent) > 0
-        ? Number(discountPercent)
-        : calc.subtotal > 0
-          ? Math.round(((calc.discount || 0) / calc.subtotal) * 1000) / 10
-          : 0;
-    const maxItemDisc = Math.max(0, ...calc.items.map((it) => it.discountPercent || 0));
-    const highestDisc = Math.max(effectiveDiscPct, maxItemDisc);
-
-    const authCheck = checkCommercialAuthority(ctx, {
-      discountPercent: highestDisc,
-      dealAmount: totalPayable,
-    });
-
-    // Mixed payment exact-sum validation
-    let normalizedLegs: PaymentAllocationLeg[] = [];
-    if (paymentMethod === 'mixed' || (Array.isArray(paymentLegs) && paymentLegs.length > 0)) {
-      normalizedLegs = (paymentLegs as any[]).map((leg) => ({
-        id: `pleg-${crypto.randomUUID()}`,
-        method: leg.method || 'cash',
-        amount: Math.round(Number(leg.amount) || 0),
-        dueDateJalali: leg.dueDateJalali ? String(leg.dueDateJalali) : undefined,
-        referenceNo: leg.referenceNo ? String(leg.referenceNo) : undefined,
-        chequeNo: leg.chequeNo ? String(leg.chequeNo) : undefined,
-        bankName: leg.bankName ? String(leg.bankName) : undefined,
-        note: leg.note ? String(leg.note) : undefined,
-        status: 'pending',
-      }));
-      const legsSum = normalizedLegs.reduce((s, l) => s + l.amount, 0);
-      if (legsSum !== totalPayable) {
-        return res.status(400).json({
-          ok: false,
-          error: `جمع بخش‌های پرداخت ترکیبی (${legsSum.toLocaleString()}) باید دقیقاً برابر مبلغ قابل پرداخت (${totalPayable.toLocaleString()}) باشد.`,
-        });
-      }
-    } else {
-      normalizedLegs = [
-        {
-          id: `pleg-${crypto.randomUUID()}`,
-          method: paymentMethod === 'mixed' ? 'cash' : paymentMethod,
-          amount: totalPayable,
-          status: 'pending',
-        },
-      ];
-    }
-
-    const now = new Date().toISOString();
-    let createdContact: ContactRecord | undefined;
-    let createdDeal!: DealRecord;
-    let createdProforma!: ProformaRecord;
-    let createdOrder: OrderRecord | undefined;
-    let approvalRequest: any = null;
-
-    crmRepo.update((d) => {
-      let contact = contactId ? d.contacts.find((c) => c.id === contactId) : undefined;
-      if (!contact && newCustomer && newCustomer.name) {
-        const defaultPl = d.priceLists.find((p) => p.isDefault) || d.priceLists[0];
-        contact = {
-          id: `cnt-${crypto.randomUUID()}`,
-          sourceSystem: 'crm',
-          name: String(newCustomer.name).trim(),
-          type: newCustomer.companyName ? 'company' : 'person',
-          companyName: newCustomer.companyName ? String(newCustomer.companyName).trim() : undefined,
-          mobile: normalizeDigits(String(newCustomer.mobile || '')),
-          phone: normalizeDigits(String(newCustomer.phone || '')),
-          nationalOrEconomicId: normalizeDigits(String(newCustomer.nationalOrEconomicId || '')),
-          city: newCustomer.city ? String(newCustomer.city).trim() : undefined,
-          address: newCustomer.address ? String(newCustomer.address).trim() : undefined,
-          owner: ctx.user.fullName,
-          categories: ['فروش حضوری'],
-          priceListId: defaultPl?.id || 'pl-grade-e',
-          gradeCode: defaultPl?.code || 'E',
-          paymentProfile: {
-            allowedMethods: ['cash'],
-            defaultMethod: 'cash',
-            cashDiscountPercent: 0,
-            creditLimit: 0,
-            creditUsed: 0,
-            creditTermDays: 0,
-            checkLimit: 0,
-            checkMaxDays: 0,
-            activeChecksCount: 0,
-            activeChecksAmount: 0,
-          },
-          portalAccount: {
-            enabled: false,
-            siteUrl: d.websiteIntegration.siteUrl,
-            username: '',
-            status: 'not_created',
-          },
-          createdAtDate: formatJalaliDate(),
-          rawDate: now,
-          updatedAt: now,
-        };
-        d.contacts.unshift(contact);
-        createdContact = contact;
-      }
-
-      const buyerName = contact?.name || String(newCustomer?.name || 'مشتری حضوری');
-      const pipeline = d.pipelines[0];
-      const stage = pipeline?.stages[Math.min(2, (pipeline?.stages.length || 1) - 1)] || pipeline?.stages[0];
-
-      createdDeal = {
-        id: `deal-${crypto.randomUUID()}`,
-        code: Math.floor(10000 + Math.random() * 89999),
-        title: `فروش ${channel === 'in_person' ? 'حضوری' : 'سریع'} — ${buyerName}`,
-        contactId: contact?.id,
-        customerName: buyerName,
-        companyName: contact?.companyName,
-        priceListId: contact?.priceListId,
-        gradeCode: contact?.gradeCode,
-        paymentMethod: paymentMethod === 'credit' || paymentMethod === 'check' ? paymentMethod : 'cash',
-        amount: totalPayable,
-        currency,
-        stageId: stage?.id || 'pricing',
-        stageName: stage?.title || 'پیش‌فاکتور',
-        pipelineId: pipeline?.id || 'pipeline-site',
-        pipelineName: pipeline?.name || 'کاریز فروش',
-        status: 'Pending',
-        source: 'manual',
-        createdAt: formatPersianDateTime(),
-        updatedAt: now,
-        phone: contact?.mobile || contact?.phone,
-        owner: ctx.user.fullName,
-        creator: ctx.user.fullName,
-        notes,
-      };
-      d.deals.unshift(createdDeal);
-
-      const serial = d.sellerProfile.nextProformaSerial++;
-      const validityDays = d.sellerProfile.defaultValidityDays || 3;
-
-      createdProforma = {
-        id: `pf-${crypto.randomUUID()}`,
-        sourceSystem: 'crm',
-        proformaSerial: serial,
-        dealId: createdDeal.id,
-        contactId: contact?.id,
-        assignedExpert: ctx.user.fullName,
-        source: 'manual',
-        status: authCheck.allowed ? 'customer_approved' : 'proforma_draft',
-        issueDateJalali: formatJalaliDate(),
-        validUntilJalali: formatJalaliDate(addDaysToDate(validityDays)),
-        validityDays,
-        buyer: {
-          name: buyerName,
-          companyName: contact?.companyName,
-          economicCode: contact?.nationalOrEconomicId,
-          phone: contact?.phone,
-          mobile: contact?.mobile,
-          address: deliveryAddress || contact?.address,
-        },
-        ...calc,
-        additions: effShipping,
-        payableAmount: totalPayable,
-        currency: currency === 'IRR' ? 'IRR' : 'TOMAN',
-        salesTermMode: paymentMethod === 'cash' || paymentMethod === 'bank_transfer' ? 'cash' : 'non_cash',
-        allowedPaymentMethods: ['cash', 'credit', 'check'],
-        selectedPaymentMethod: paymentMethod === 'credit' || paymentMethod === 'check' ? paymentMethod : 'cash',
-        notes,
-        includeStampOnFinalInvoice: false,
-        timeline: [
-          {
-            id: `ptl-${crypto.randomUUID()}`,
-            action: `ثبت فروش سریع و پیش‌فاکتور #${serial}`,
-            actor: ctx.user.fullName,
-            timestamp: formatPersianDateTime(),
-          },
-        ],
-        createdAt: now,
-        updatedAt: now,
-      };
-      d.proformas.unshift(createdProforma);
-
-      if (!authCheck.allowed) {
-        approvalRequest = {
-          id: `apr-${crypto.randomUUID()}`,
-          type: authCheck.violationType || 'discount_limit',
-          status: 'pending',
-          entityType: 'proforma',
-          entityId: createdProforma.id,
-          entityTitle: `پیش‌فاکتور #${serial} — ${buyerName}`,
-          requestedByUserId: ctx.user.id,
-          requestedByName: ctx.user.fullName,
-          reason: authCheck.message || 'تجاوز از سقف اختیار تجاری کارشناس',
-          requestedValue: authCheck.requestedValue,
-          allowedLimit: authCheck.allowedLimit,
-          createdAt: now,
-          updatedAt: now,
-        };
-        d.approvalRequests.unshift(approvalRequest);
-        d.notifications.unshift({
-          id: `ntf-${crypto.randomUUID()}`,
-          title: `نیاز به تایید مدیریتی: ${approvalRequest.entityTitle}`,
-          body: approvalRequest.reason,
-          severity: 'urgent',
-          targetModule: 'staff',
-          relatedEntityId: approvalRequest.id,
-          isRead: false,
-          createdAt: now,
-        });
-      } else if (createOrderDirectly) {
-        const orderSeq = d.orders.length + 3001;
-        const orderItems: OrderItemRecord[] = calc.items.map((it) => ({
-          ...it,
-          suppliedQuantity: 0,
-          shippedQuantity: 0,
-          returnedQuantity: 0,
-          supplyStatus: 'needs_check',
-        }));
-
-        createdOrder = {
-          id: `ord-${crypto.randomUUID()}`,
-          orderNumber: `ORD-${orderSeq}`,
-          sourceSystem: 'crm',
-          channel: channel as SalesChannelType,
-          contactId: contact?.id,
-          customerName: buyerName,
-          companyName: contact?.companyName,
-          phone: contact?.mobile || contact?.phone,
-          dealId: createdDeal.id,
-          proformaId: createdProforma.id,
-          proformaSerial: serial,
-          assignedUserId: ctx.user.id,
-          assignedExpert: ctx.user.fullName,
-          items: orderItems,
-          currency: currency === 'IRR' ? 'IRR' : 'TOMAN',
-          subtotal: calc.subtotal,
-          discount: calc.discount,
-          taxEnabled: calc.taxEnabled,
-          taxPercent: calc.taxPercent,
-          taxAmount: calc.taxAmount,
-          shippingCost: effShipping,
-          payableAmount: totalPayable,
-          paymentTermsSummary: `${paymentMethod} (${normalizedLegs.length} بخش)`,
-          paymentMethod,
-          paymentLegs: normalizedLegs,
-          financialStatus: 'unpaid',
-          supplyStatus: 'pending_check',
-          shippingStatus: 'not_shipped',
-          status: 'confirmed',
-          priceLocked: true,
-          requestedDeliveryDate: requestedDeliveryDate || undefined,
-          deliveryAddress: deliveryAddress || contact?.address || '',
-          notes,
-          history: [
-            {
-              id: `ohist-${crypto.randomUUID()}`,
-              action: `ایجاد سفارش ${`ORD-${orderSeq}`} از مسیر فروش سریع`,
-              actor: ctx.user.fullName,
-              timestamp: formatPersianDateTime(),
-            },
-          ],
-          createdBy: ctx.user.fullName,
-          createdAt: now,
-          updatedAt: now,
-          revision: 1,
-        };
-        d.orders.unshift(createdOrder);
-      }
-
-      if (contact) {
-        appendCustomerEventInDb(d, {
-          contactId: contact.id,
-          eventType: createdOrder ? 'order' : 'proforma',
-          title: createdOrder
-            ? `ثبت سفارش ${createdOrder.orderNumber} (پیش‌فاکتور #${serial})`
-            : `پیش‌فاکتور #${serial} در انتظار تایید مدیر`,
-          details: `مبلغ قابل پرداخت: ${totalPayable.toLocaleString()} ${currency === 'TOMAN' ? 'تومان' : 'ریال'}`,
-          actor: ctx.user.fullName,
-          sourceSystem: 'crm',
-          relatedProformaId: createdProforma.id,
-          relatedDealId: createdDeal.id,
-        });
-      }
-    });
-
-    res.status(approvalRequest ? 202 : 201).json({
-      ok: true,
-      requiresManagerApproval: Boolean(approvalRequest),
-      approvalRequest,
-      contact: createdContact,
-      deal: createdDeal,
-      proforma: createdProforma,
-      order: createdOrder,
-    });
-  });
+  router.post('/api/crm/quick-sale', requireStaffAuth, requirePermission('orders', 'create'), (_req, res) => res.status(405).json({
+    ok: false,
+    code: 'SEPIDAR_DOCUMENT_READ_ONLY',
+    error: 'فروش قطعی، قیمت‌گذاری، موجودی و صدور اسناد رسمی باید در سپیدار انجام شود. CRM فقط فرصت فروش و پیگیری مشتری را مدیریت می‌کند.',
+  }));
 
   // ==================== 3. ORDERS MANAGEMENT ====================
   router.get('/api/crm/orders', requireStaffAuth, requirePermission('orders', 'view'), (req, res) => {
@@ -624,118 +252,11 @@ export function createOperationsRouter(): Router {
     res.json({ ok: true, data: filterRecordsByDataScope(ctx, db.orders, db) });
   });
 
-  // Create order from approved proforma (strictly prevents duplicate orders for same proforma)
-  router.post('/api/crm/orders/from-proforma/:proformaId', requireStaffAuth, requirePermission('orders', 'create'), (req, res) => {
-    const ctx = req.staffAuth!;
-    const db = crmRepo.read();
-    const pf = db.proformas.find((p) => p.id === req.params.proformaId);
-    if (!pf) return res.status(404).json({ ok: false, error: 'پیش‌فاکتور یافت نشد.' });
-
-    const existingOrder = db.orders.find((o) => o.proformaId === pf.id && o.status !== 'cancelled');
-    if (existingOrder) {
-      return res.status(409).json({
-        ok: false,
-        code: 'DUPLICATE_ORDER_PREVENTED',
-        error: `برای پیش‌فاکتور #${pf.proformaSerial} قبلاً سفارش ${existingOrder.orderNumber} ثبت شده است.`,
-        existingOrder,
-      });
-    }
-
-    if (pf.status === 'expired' || pf.status === 'rejected') {
-      return res.status(400).json({ ok: false, error: 'امکان تبدیل پیش‌فاکتور منقضی یا ردشده به سفارش وجود ندارد.' });
-    }
-
-    const now = new Date().toISOString();
-    let createdOrder!: OrderRecord;
-
-    crmRepo.update((d) => {
-      const targetPf = d.proformas.find((p) => p.id === pf.id)!;
-      const orderSeq = d.orders.length + 3001;
-      const orderItems: OrderItemRecord[] = targetPf.items.map((it) => ({
-        ...it,
-        suppliedQuantity: 0,
-        shippedQuantity: 0,
-        returnedQuantity: 0,
-        supplyStatus: 'needs_check',
-      }));
-      const paymentMethod = req.body?.paymentMethod || targetPf.selectedPaymentMethod || 'cash';
-      const shippingCost = Math.max(0, Number(req.body?.shippingCost) || 0);
-      const totalPayable = targetPf.payableAmount + shippingCost;
-
-      createdOrder = {
-        id: `ord-${crypto.randomUUID()}`,
-        orderNumber: `ORD-${orderSeq}`,
-        sourceSystem: targetPf.source === 'website_sanatpish' ? 'sanatpish' : 'crm',
-        externalOrderId: targetPf.externalOrderId,
-        channel: targetPf.source === 'website_sanatpish' ? 'website_sanatpish' : 'in_person',
-        contactId: targetPf.contactId,
-        customerName: targetPf.buyer.name,
-        companyName: targetPf.buyer.companyName,
-        phone: targetPf.buyer.mobile || targetPf.buyer.phone,
-        dealId: targetPf.dealId,
-        proformaId: targetPf.id,
-        proformaSerial: targetPf.proformaSerial,
-        assignedUserId: ctx.user.id,
-        assignedExpert: targetPf.assignedExpert || ctx.user.fullName,
-        items: orderItems,
-        currency: targetPf.currency,
-        subtotal: targetPf.subtotal,
-        discount: targetPf.discount,
-        taxEnabled: targetPf.taxEnabled,
-        taxPercent: targetPf.taxPercent,
-        taxAmount: targetPf.taxAmount,
-        shippingCost,
-        payableAmount: totalPayable,
-        paymentTermsSummary: paymentMethod,
-        paymentMethod,
-        paymentLegs: [
-          {
-            id: `pleg-${crypto.randomUUID()}`,
-            method: paymentMethod === 'mixed' ? 'cash' : paymentMethod,
-            amount: totalPayable,
-            status: 'pending',
-          },
-        ],
-        financialStatus: targetPf.status === 'payment_completed' ? 'paid' : 'unpaid',
-        supplyStatus: 'pending_check',
-        shippingStatus: 'not_shipped',
-        status: 'confirmed',
-        priceLocked: true,
-        requestedDeliveryDate: req.body?.requestedDeliveryDate,
-        agreedDeliveryDate: req.body?.agreedDeliveryDate,
-        deliveryAddress: req.body?.deliveryAddress || targetPf.buyer.address || '',
-        notes: req.body?.notes || targetPf.notes,
-        history: [
-          {
-            id: `ohist-${crypto.randomUUID()}`,
-            action: `تبدیل پیش‌فاکتور #${targetPf.proformaSerial} به سفارش ${`ORD-${orderSeq}`}`,
-            actor: ctx.user.fullName,
-            timestamp: formatPersianDateTime(),
-          },
-        ],
-        createdBy: ctx.user.fullName,
-        createdAt: now,
-        updatedAt: now,
-        revision: 1,
-      };
-      d.orders.unshift(createdOrder);
-
-      if (targetPf.contactId) {
-        appendCustomerEventInDb(d, {
-          contactId: targetPf.contactId,
-          eventType: 'order',
-          title: `ثبت سفارش ${createdOrder.orderNumber}`,
-          details: `ایجادشده از پیش‌فاکتور #${targetPf.proformaSerial}`,
-          actor: ctx.user.fullName,
-          sourceSystem: 'crm',
-          relatedProformaId: targetPf.id,
-          relatedDealId: targetPf.dealId,
-        });
-      }
-    });
-
-    res.status(201).json({ ok: true, data: createdOrder });
-  });
+  router.post('/api/crm/orders/from-proforma/:proformaId', requireStaffAuth, requirePermission('orders', 'create'), (_req, res) => res.status(405).json({
+    ok: false,
+    code: 'SEPIDAR_ORDER_READ_ONLY',
+    error: 'سفارش و سند رسمی از سپیدار دریافت می‌شود؛ CRM مجاز به ایجاد سفارش حسابداری نیست.',
+  }));
 
   router.patch('/api/crm/orders/:id', requireStaffAuth, requirePermission('orders', 'edit'), (req, res) => {
     const ctx = req.staffAuth!;
