@@ -309,8 +309,8 @@ export const crmApi = {
     }),
   getSepidarCustomerPrices: (customerCode: string) =>
     requestJson<{ ok: boolean; source: 'sepidar'; readOnly: true; data: SepidarReadPage<SepidarCustomerPrice> }>('/api/crm/sepidar/prices?customerCode=' + encodeURIComponent(customerCode)),
-  getSepidarStock: (sku: string) =>
-    requestJson<{ ok: boolean; source: 'sepidar'; readOnly: true; data: SepidarStock }>('/api/crm/sepidar/stock/' + encodeURIComponent(sku)),
+  getSepidarStock: (sku: string, warehouse?: string) =>
+    requestJson<{ ok: boolean; source: 'sepidar'; readOnly: true; data: SepidarStock }>('/api/crm/sepidar/stock/' + encodeURIComponent(sku) + (warehouse ? '?warehouse=' + encodeURIComponent(warehouse) : '')),
   getSepidarProformas: (customerCode?: string) =>
     requestJson<{ ok: boolean; source: 'sepidar'; readOnly: true; data: SepidarReadPage<SepidarCommercialDocument> }>('/api/crm/sepidar/proformas' + (customerCode ? '?customerCode=' + encodeURIComponent(customerCode) : '')),
   getSepidarInvoices: (customerCode?: string) =>
