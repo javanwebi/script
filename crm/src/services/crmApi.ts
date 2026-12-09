@@ -45,7 +45,7 @@ async function requestJson<T>(url: string, options?: RequestInit): Promise<T> {
     onUnauthorizedHandler();
   }
   if (!res.ok) {
-    throw new Error(data?.error || `خطای سرور (${res.status})`);
+    throw Object.assign(new Error(data?.error || `خطای سرور (${res.status})`),{code:data?.code});
   }
   return data as T;
 }
@@ -74,6 +74,8 @@ export interface CanonicalCustomerReconciliation {
 }
 
 export const crmApi = {
+  createCanonicalCustomerDossier: (websiteCustomerKey:string) =>
+    requestJson<{ok:boolean;data:{contactId:string;status:string;created:boolean}}>('/api/crm/canonical-customers/dossiers',{method:'POST',body:JSON.stringify({websiteCustomerKey})}),
   listCanonicalCustomers: (page = 1) =>
     requestJson<{ok:boolean;data:CanonicalCustomerRow[];page:number;hasMore:boolean}>('/api/crm/canonical-customers?page='+encodeURIComponent(String(page))),
   canonicalCustomerReconciliation: () =>
