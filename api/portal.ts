@@ -1,4 +1,5 @@
 import {database as postgresDatabase} from '../server/db/connection';
+import { parseQuotePaymentPolicy } from '../crm/server/quotePaymentPolicy';
 import {supabaseIdentity,supabaseAuthAction,refreshAuth} from "../server/db/supabaseAuth";
 import {canStaff,namespacePermission,assertStaffDocumentChange} from "../server/db/staffPermissions";
 import {domainFor} from "../server/db/namespaces";
@@ -882,6 +883,10 @@ export default async function handler(
         return send(200, { success: true, duplicate: true, inquiry: current, revision: db.revision });
       if (!["answered", "quoted"].includes(String(current.status || "")))
         fail(409, "این پیش‌فاکتور دیگر در انتظار تصمیم شما نیست.");
+      if (!Number.isSafeInteger(body.expectedRevision) || body.expectedRevision !== Math.max(1, Number(current.revision) || 1))
+        fail(409, "نسخه پیش‌فاکتور تغییر کرده است؛ پیش از تأیید دوباره اطلاعات را دریافت کنید.");
+      if (decision === 'accept' && !parseQuotePaymentPolicy(current.crmPaymentPolicy))
+        fail(409, 'شرایط پرداخت هنوز توسط CRM تعیین نشده است.');
       const dueDate = String(document.dueDate || "");
       const validUntil = /^\\d{4}-\\d{2}-\\d{2}$/.test(dueDate)
         ? Date.parse(dueDate + "T23:59:59Z")
