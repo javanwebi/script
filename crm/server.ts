@@ -63,6 +63,7 @@ import { createDossierRouter } from './server/routes/dossierRoutes.ts';
 import { claimPostgresCrmWebhookEvent, createPostgresCrmRuntime } from './server/postgresRuntime.ts';
 import { createCanonicalCustomerLinksRouter } from './server/routes/canonicalCustomerLinksRoutes.ts';
 import { createSiteIntegrationTokenHandler, requireSiteIntegrationScope } from './server/siteIntegrationAuth.ts';
+import { database } from './server/db/connection.ts';
 import { sepidarReadOnly, SepidarReadOnlyUnavailableError } from './server/sepidarReadOnly.ts';
 
 // Load one shared root environment whether the process starts from the repo root or /crm.
@@ -178,15 +179,27 @@ app.get('/api/v1/site/catalog/products', requireSiteIntegrationScope('catalog:re
   }
 });
 
-app.get('/api/v1/site/catalog/products/:sku/prices', requireSiteIntegrationScope('prices:read'), async (req, res) => {
+async function resolveSiteCustomerAccountingCode(customerKey: string) {
+  const result = await database().query(`
+    SELECT c.id,c.accounting_code
+    FROM crm.website_customer_links l
+    JOIN crm.contacts c ON c.id=l.contact_id
+    WHERE l.website_customer_key=$1 AND l.link_status='verified'
+  `,[customerKey]);
+  if (result.rows.length !== 1 || !result.rows[0].accounting_code) {
+    throw Object.assign(new Error('پرونده مشتری به کد حساب سپیدار متصل نشده است.'),{ status:409, code:'SEPIDAR_CUSTOMER_MAPPING_REQUIRED' });
+  }
+  return { contactId:String(result.rows[0].id), accountingCode:String(result.rows[0].accounting_code) };
+}
+
+app.get('/api/v1/site/customers/:customerKey/catalog/products/:sku/price', requireSiteIntegrationScope('prices:read'), async (req, res) => {
   try {
-    const customerCode = String(req.query.customerCode || '').trim();
-    if (!customerCode) return res.status(400).json({ ok:false,code:'SEPIDAR_CUSTOMER_CODE_REQUIRED' });
-    const data = await sepidarReadOnly.getCustomerPrice(String(req.params.sku),customerCode);
+    const customer = await resolveSiteCustomerAccountingCode(String(req.params.customerKey));
+    const data = await sepidarReadOnly.getCustomerPrice(String(req.params.sku),customer.accountingCode);
     res.json({ ok:true,source:'sepidar',readOnly:true,data });
-  } catch (error) {
+  } catch (error: any) {
     if (error instanceof SepidarReadOnlyUnavailableError) return res.status(503).json({ ok:false,code:error.code });
-    res.status(502).json({ ok:false,code:'SEPIDAR_CUSTOMER_PRICE_READ_FAILED' });
+    res.status(error?.status || 502).json({ ok:false,code:error?.code || 'SEPIDAR_CUSTOMER_PRICE_READ_FAILED' });
   }
 });
 
@@ -200,27 +213,29 @@ app.get('/api/v1/site/catalog/products/:sku/stock', requireSiteIntegrationScope(
   }
 });
 
-app.get('/api/v1/site/documents/proformas/:id', requireSiteIntegrationScope('documents:read'), async (req, res) => {
+app.get('/api/v1/site/customers/:customerKey/documents/proformas/:id', requireSiteIntegrationScope('documents:read'), async (req, res) => {
   try {
+    const customer = await resolveSiteCustomerAccountingCode(String(req.params.customerKey));
     const page = await sepidarReadOnly.listProformas({ documentId:String(req.params.id),limit:1,offset:0 });
-    const document = page.items.find(item => item.id === String(req.params.id));
+    const document = page.items.find(item => item.id === String(req.params.id) && item.customerCode === customer.accountingCode);
     if (!document) return res.status(404).json({ ok:false,code:'SEPIDAR_PROFORMA_NOT_FOUND' });
     res.json({ ok:true,source:'sepidar',readOnly:true,data:document });
-  } catch (error) {
+  } catch (error: any) {
     if (error instanceof SepidarReadOnlyUnavailableError) return res.status(503).json({ ok:false,code:error.code });
-    res.status(502).json({ ok:false,code:'SEPIDAR_PROFORMA_READ_FAILED' });
+    res.status(error?.status || 502).json({ ok:false,code:error?.code || 'SEPIDAR_PROFORMA_READ_FAILED' });
   }
 });
 
-app.get('/api/v1/site/documents/invoices/:id', requireSiteIntegrationScope('documents:read'), async (req, res) => {
+app.get('/api/v1/site/customers/:customerKey/documents/invoices/:id', requireSiteIntegrationScope('documents:read'), async (req, res) => {
   try {
+    const customer = await resolveSiteCustomerAccountingCode(String(req.params.customerKey));
     const page = await sepidarReadOnly.listInvoices({ documentId:String(req.params.id),limit:1,offset:0 });
-    const document = page.items.find(item => item.id === String(req.params.id));
+    const document = page.items.find(item => item.id === String(req.params.id) && item.customerCode === customer.accountingCode);
     if (!document) return res.status(404).json({ ok:false,code:'SEPIDAR_INVOICE_NOT_FOUND' });
     res.json({ ok:true,source:'sepidar',readOnly:true,data:document });
-  } catch (error) {
+  } catch (error: any) {
     if (error instanceof SepidarReadOnlyUnavailableError) return res.status(503).json({ ok:false,code:error.code });
-    res.status(502).json({ ok:false,code:'SEPIDAR_INVOICE_READ_FAILED' });
+    res.status(error?.status || 502).json({ ok:false,code:error?.code || 'SEPIDAR_INVOICE_READ_FAILED' });
   }
 });
 
