@@ -50,7 +50,37 @@ async function requestJson<T>(url: string, options?: RequestInit): Promise<T> {
   return data as T;
 }
 
+export interface CanonicalCustomerRow {
+  id: string;
+  name: string | null;
+  company: string | null;
+  has_login: boolean;
+  approved_b2b: boolean;
+  approval_status: string | null;
+  grade_code: string | null;
+  assigned_price_list_id: string | null;
+  contact_id: string | null;
+  link_status: 'pending' | 'verified' | 'suspended' | null;
+  exact_candidates: number;
+  exact_candidate_id: string | null;
+}
+export interface CanonicalCustomerReconciliation {
+  canonical_customers: number;
+  verified_links: number;
+  unlinked_customers: number;
+  nonverified_links: number;
+  stale_links: number;
+  unlinked_website_contacts: number;
+}
+
 export const crmApi = {
+  listCanonicalCustomers: (page = 1) =>
+    requestJson<{ok:boolean;data:CanonicalCustomerRow[];page:number;hasMore:boolean}>('/api/crm/canonical-customers?page='+encodeURIComponent(String(page))),
+  canonicalCustomerReconciliation: () =>
+    requestJson<{ok:boolean;data:CanonicalCustomerReconciliation}>('/api/crm/canonical-customers/reconciliation'),
+  verifyCanonicalCustomerLink: (websiteCustomerKey:string,contactId:string) =>
+    requestJson<{ok:boolean;data:{status:string;created:boolean}}>('/api/crm/canonical-customers/links',{method:'POST',body:JSON.stringify({websiteCustomerKey,contactId})}),
+
   // Authentication & Sessions
   authStatus: () =>
     requestJson<{ ok: boolean; requiresSetup: boolean; envAdminConfigured: boolean; companyName: string }>(
