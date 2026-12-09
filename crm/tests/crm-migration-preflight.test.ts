@@ -100,7 +100,7 @@ test('VPS read-only preflight inspects non-history source archives without expos
   assert.match(querySection, /recognized_top_level_keys/);
   assert.match(querySection, /recognized_nested_keys/);
   assert.match(querySection, /nested_collection_metadata/);
-  assert.match(querySection, /jsonb_each\\(v\\)/);
+  assert.match(querySection, /jsonb_each\(v\)/);
   assert.match(querySection, /top_level_key_count/);
   assert.match(querySection, /WHERE k = ANY\(ARRAY\[/);
   assert.match(querySection, /WHERE nk = ANY\(ARRAY\[/);
