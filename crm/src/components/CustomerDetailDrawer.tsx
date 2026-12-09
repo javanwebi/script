@@ -188,7 +188,7 @@ export default function CustomerDetailDrawer({
     try {
       await crmApi.syncContactToSite(contact.id);
       await onUpdated();
-      onShowToast('گرید و شرایط اعتباری مشتری با موفقیت به سایت sanatpish.com ارسال شد.');
+      onShowToast('اطلاعات هویتی و وضعیت همکاری مشتری با سایت همگام شد.');
     } catch (err: any) {
       onShowToast(err?.message || 'خطا در ارسال تغییرات مشتری به سایت');
     } finally {
@@ -991,16 +991,18 @@ export default function CustomerDetailDrawer({
               </div>
               <div>
                 <label className="block font-semibold text-slate-700 mb-1">
-                  کد تفضیلی در نرم‌افزار حسابداری
+                  کد حساب سپیدار (فقط‌خواندنی)
                 </label>
                 <input
                   type="text"
                   value={accountingCode}
-                  onChange={(e) => setAccountingCode(e.target.value)}
-                  placeholder="مثال: TAF-20105"
+                  readOnly
+                  placeholder="پس از اتصال API سپیدار دریافت می‌شود"
                   className="w-full px-3 py-2 border border-slate-300 rounded-md font-mono text-left"
                   dir="ltr"
+                  className="w-full px-3 py-2 border border-slate-200 bg-slate-50 rounded-md font-mono text-left text-slate-500"
                 />
+                <p className="mt-1 text-[10px] text-slate-500">کد حساب فقط از اطلاعات خوانده‌شده سپیدار ثبت می‌شود.</p>
               </div>
               <div>
                 <label className="block font-semibold text-slate-700 mb-1">شناسه ملی / کد اقتصادی</label>
