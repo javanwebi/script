@@ -17,10 +17,12 @@ export function PortalRecentOrders({
   title,
   onOrders,
   labels,
+  limit = 4,
 }: {
   title: string;
   onOrders: () => void;
   labels: Record<string, string>;
+  limit?: number;
 }) {
   const [invoices, setInvoices] = useState<SepidarInvoice[]>([]);
   const [loading, setLoading] = useState(true);
@@ -32,7 +34,7 @@ export function PortalRecentOrders({
       setLoading(true);
       setError("");
       try {
-        const response = await fetch("/api/portal/sepidar/invoices?limit=4&offset=0", {
+        const response = await fetch("/api/portal/sepidar/invoices?limit=" + Math.min(100, Math.max(1, limit)) + "&offset=0", {
           credentials: "same-origin",
           cache: "no-store",
         });
@@ -52,7 +54,7 @@ export function PortalRecentOrders({
     };
     void load();
     return () => { active = false; };
-  }, []);
+  }, [limit]);
 
   const formatPrice = (amount: number) => new Intl.NumberFormat("fa-IR").format(amount || 0);
   return (
