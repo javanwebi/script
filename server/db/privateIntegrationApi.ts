@@ -214,6 +214,7 @@ function safeInquiry(inquiry: InquiryRow, includePhone: boolean) {
     customerDecisionAt: inquiry.customerDecisionAt || null,
     convertedOrderId: inquiry.convertedOrderId || null,
     quoteExternalReference: inquiry.quoteExternalReference || null,
+    sepidarDocument: inquiry.sepidarDocument && typeof inquiry.sepidarDocument === 'object' ? inquiry.sepidarDocument : null,
     answeredAt: inquiry.answeredAt || null,
     priceValidityDate: inquiry.priceValidityDate || null,
     items: Array.isArray(inquiry.items) ? inquiry.items : [],
@@ -258,115 +259,118 @@ async function getInquiry(req: Request, res: Response, identity: AuthenticatedIn
   });
 }
 
-async function answerInquiry(req: Request, res: Response, identity: AuthenticatedIntegration) {
+async function attachSepidarDocument(req: Request, res: Response, identity: AuthenticatedIntegration) {
   requireScope(identity, 'quotes:write');
   const id = String(req.params.id || '').trim();
   if (!id || id.length > 120) throw apiError(400, 'شناسه استعلام معتبر نیست.');
   const expectedRevision = Number(req.body?.expectedRevision);
   if (!Number.isSafeInteger(expectedRevision) || expectedRevision < 0) throw apiError(400, 'expectedRevision معتبر و الزامی است.');
-  const validityDays = Number(req.body?.validityDays ?? 7);
-  if (!Number.isInteger(validityDays) || validityDays < 1 || validityDays > 90) throw apiError(400, 'اعتبار پیش‌فاکتور باید بین ۱ تا ۹۰ روز باشد.');
-  const note = typeof req.body?.note === 'string' ? req.body.note.trim().slice(0, 1000) : '';
-  const externalReference = typeof req.body?.externalReference === 'string' ? req.body.externalReference.trim().slice(0, 100) : '';
-  if (req.body?.currency !== undefined && req.body.currency !== 'TOMAN') throw apiError(400, 'در این نسخه واحد مبلغ باید TOMAN باشد.');
-
+  const source = req.body?.document;
+  if (!source || typeof source !== 'object' || Array.isArray(source) || source.source !== 'sepidar' || source.type !== 'proforma')
+    throw apiError(400, 'فقط سند پیش‌فاکتور خوانده‌شده از سپیدار قابل اتصال است.');
+  const documentId = String(source.id || '').trim();
+  const number = String(source.number || '').trim();
+  const customerCode = String(source.customerCode || '').trim();
+  const customerName = String(source.customerName || '').trim();
+  const currency = source.currency;
+  const totalAmount = Number(source.totalAmount);
+  const relatedInquiryReference = String(source.relatedInquiryReference || '').trim();
+  if (!documentId || documentId.length > 160 || !number || number.length > 100 || !customerCode || customerCode.length > 100 ||
+      !customerName || customerName.length > 200 || !['IRR','TOMAN'].includes(currency) ||
+      !Number.isSafeInteger(totalAmount) || totalAmount < 0 ||
+      ![id].includes(relatedInquiryReference) && relatedInquiryReference !== String(source.inquiryNumber || '')) {
+    throw apiError(400, 'مشخصات سند سپیدار یا شناسه استعلام متناظر معتبر نیست.');
+  }
+  let pdfUrl: string | null = null;
+  if (source.pdfUrl) {
+    try {
+      const parsed = new URL(String(source.pdfUrl));
+      if (parsed.protocol !== 'https:' || parsed.username || parsed.password) throw new Error('invalid');
+      pdfUrl = parsed.toString();
+    } catch {
+      throw apiError(400, 'نشانی PDF سپیدار باید HTTPS معتبر باشد.');
+    }
+  }
+  const lines = Array.isArray(source.lines) ? source.lines.slice(0, 100).map((line: any) => {
+    const quantity = Number(line?.quantity);
+    const unitPrice = Number(line?.unitPrice);
+    const lineTotal = Number(line?.totalAmount);
+    if (!String(line?.sku || '').trim() || !String(line?.title || '').trim() ||
+        !Number.isSafeInteger(quantity) || quantity <= 0 ||
+        !Number.isSafeInteger(unitPrice) || unitPrice < 0 ||
+        !Number.isSafeInteger(lineTotal) || lineTotal < 0) {
+      throw apiError(400, 'ردیف‌های سند سپیدار معتبر نیستند.');
+    }
+    return {
+      sku: String(line.sku).slice(0, 120),
+      title: String(line.title).slice(0, 300),
+      quantity,
+      unit: String(line.unit || 'عدد').slice(0, 30),
+      unitPrice,
+      discountAmount: Math.max(0, Number(line.discountAmount) || 0),
+      totalAmount: lineTotal,
+    };
+  }) : [];
   const db = await readPortal();
   if (db.revision !== expectedRevision) throw apiError(409, 'اطلاعات از زمان دریافت تغییر کرده است؛ استعلام را دوباره دریافت کنید.');
   const all = Array.isArray(db.values.atlas_admin_inquiries_v1) ? db.values.atlas_admin_inquiries_v1 as InquiryRow[] : [];
   const index = all.findIndex(item => String(item.id) === id);
   if (index < 0) throw apiError(404, 'استعلام موردنظر پیدا نشد.');
   const current = all[index];
-  if (!['pending','reviewing'].includes(String(current.status || 'pending'))) {
-    throw apiError(409, 'این استعلام دیگر در وضعیت قابل پاسخ‌گویی نیست.');
+  if (!['pending','reviewing','answered'].includes(String(current.status || 'pending'))) {
+    throw apiError(409, 'این استعلام در وضعیت قابل اتصال سند نیست.');
   }
-
-  const sourceItems = Array.isArray(current.items) && current.items.length
-    ? current.items
-    : [{ productCode: current.productCode, productName: current.productName, quantity: current.requestedQty }];
-  const submittedItems = Array.isArray(req.body?.items) ? req.body.items : null;
-  let pricedItems: InquiryRow[];
-  if (submittedItems) {
-    if (submittedItems.length !== sourceItems.length) throw apiError(400, 'برای تمام اقلام استعلام باید قیمت ارسال شود.');
-    pricedItems = sourceItems.map((source: InquiryRow) => {
-      const match = submittedItems.find((item: InquiryRow) => String(item?.productCode || '') === String(source.productCode || ''));
-      if (!match) throw apiError(400, 'قیمت یکی از اقلام استعلام ارسال نشده است.');
-      const unitPrice = Number(match.unitPrice);
-      const discountPercent = Number(match.discountPercent ?? 0);
-      if (!Number.isFinite(unitPrice) || unitPrice <= 0 || unitPrice > 1000000000000 ||
-          !Number.isFinite(discountPercent) || discountPercent < 0 || discountPercent > 100) {
-        throw apiError(400, 'قیمت یا درصد تخفیف یکی از اقلام معتبر نیست.');
-      }
-      const suggestedPrice = Math.round(unitPrice * (1 - discountPercent / 100));
-      const quantity = Number(source.quantity || 1);
-      if (!Number.isSafeInteger(quantity) || quantity < 1 || !Number.isSafeInteger(suggestedPrice) || suggestedPrice < 0) {
-        throw apiError(400, 'تعداد یا مبلغ یکی از اقلام معتبر نیست.');
-      }
-      return { ...source, unitPriceToman: Math.round(unitPrice), discountPercent, suggestedPrice };
-    });
-  } else {
-    if (sourceItems.length !== 1) throw apiError(400, 'برای استعلام چندقلمی باید آرایه items ارسال شود.');
-    const unitPrice = Number(req.body?.unitPrice ?? req.body?.price);
-    const discountPercent = Number(req.body?.discountPercent ?? 0);
-    if (!Number.isFinite(unitPrice) || unitPrice <= 0 || unitPrice > 1000000000000 ||
-        !Number.isFinite(discountPercent) || discountPercent < 0 || discountPercent > 100) {
-      throw apiError(400, 'قیمت یا درصد تخفیف معتبر نیست.');
-    }
-    const suggestedPrice = Math.round(unitPrice * (1 - discountPercent / 100));
-    pricedItems = [{ ...sourceItems[0], unitPriceToman: Math.round(unitPrice), discountPercent, suggestedPrice }];
+  if (current.sepidarDocument?.id && String(current.sepidarDocument.id) !== documentId) {
+    throw apiError(409, 'برای این استعلام قبلاً سند سپیدار دیگری ثبت شده است.');
   }
-
-  const subtotal = pricedItems.reduce((sum, item) => sum + Number(item.suggestedPrice) * Number(item.quantity || 1), 0);
-  if (!Number.isSafeInteger(subtotal) || subtotal <= 0) throw apiError(400, 'مبلغ پایه پیش‌فاکتور معتبر نیست.');
-  const taxEnabled = req.body?.taxEnabled !== false;
-  const taxPercent = req.body?.taxPercent === undefined ? 10 : Number(req.body.taxPercent);
-  if (!Number.isFinite(taxPercent) || taxPercent < 0 || taxPercent > 100)
-    throw apiError(400, 'نرخ مالیات باید بین صفر تا صد باشد.');
-  const taxAmount = taxEnabled ? Math.round(subtotal * taxPercent / 100) : 0;
-  const total = subtotal + taxAmount;
-  if (!Number.isSafeInteger(total) || total <= 0) throw apiError(400, 'مبلغ نهایی پیش‌فاکتور معتبر نیست.');
-  const allowedPaymentMethods = ['transfer', 'credit'];
-  const paymentMethods: string[] = Array.isArray(req.body?.paymentMethods)
-    ? [...new Set<string>(req.body.paymentMethods.map((value: unknown) => String(value)))]
-    : ['transfer'];
-  if (!paymentMethods.length || paymentMethods.some(method => !allowedPaymentMethods.includes(method)))
-    throw apiError(400, 'روش‌های پرداخت پیش‌فاکتور معتبر نیستند.');
-  const paymentTerms = typeof req.body?.paymentTerms === 'string' ? req.body.paymentTerms.trim().slice(0, 1000) : '';
-  const sellerSource = req.body?.sellerInfo && typeof req.body.sellerInfo === 'object' && !Array.isArray(req.body.sellerInfo)
-    ? req.body.sellerInfo : {};
-  const sellerInfo: InquiryRow = {};
-  for (const field of ['legalName', 'companyName', 'nationalId', 'economicCode', 'registrationNumber', 'address', 'phone', 'postalCode', 'bankName', 'bankIban', 'bankCard', 'accountHolder'])
-    if (typeof sellerSource[field] === 'string') sellerInfo[field] = sellerSource[field].trim().slice(0, 300);
-  const answeredAt = new Date();
+  const document = {
+    source: 'sepidar',
+    type: 'proforma',
+    id: documentId,
+    number,
+    customerCode,
+    customerName,
+    issueDate: String(source.issueDate || ''),
+    dueDate: source.dueDate ? String(source.dueDate) : null,
+    status: String(source.status || ''),
+    currency,
+    totalAmount,
+    paymentStatus: source.paymentStatus ? String(source.paymentStatus) : null,
+    pdfUrl,
+    lines,
+    relatedInquiryReference,
+    asOf: String(source.asOf || new Date().toISOString()),
+  };
   const updated: InquiryRow = {
     ...current,
     status: 'answered',
-    answeredPrice: total,
-    subtotalAmount: subtotal,
-    taxEnabled,
-    taxPercent,
-    taxAmount,
-    paymentMethods,
-    paymentTerms,
-    sellerInfo,
+    answeredPrice: null,
+    subtotalAmount: null,
+    taxEnabled: false,
+    taxPercent: 0,
+    taxAmount: 0,
+    paymentMethods: [],
+    paymentTerms: '',
+    sellerInfo: null,
     customerDecision: null,
     customerDecisionAt: null,
     convertedOrderId: null,
-    priceValidityDate: new Date(answeredAt.getTime() + validityDays * 86400000).toISOString(),
-    validityHours: validityDays * 24,
-    currency: 'TOMAN',
-    items: pricedItems,
-    adminReply: note || current.adminReply || null,
-    quoteExternalReference: externalReference || null,
-    answeredAt: answeredAt.toISOString(),
+    quoteExternalReference: number,
+    sepidarDocument: document,
+    adminReply: 'پیش‌فاکتور رسمی از سپیدار دریافت شد.',
+    answeredAt: new Date().toISOString(),
+    priceValidityDate: document.dueDate,
   };
   all[index] = updated;
   db.values.atlas_admin_inquiries_v1 = all;
   await writePortal(db, db.revision, false, ['atlas_admin_inquiries_v1']);
-  await writeEvent(identity.id, 'inquiry_quoted', req.method, req.path, 200, requestIp(req));
+  await writeEvent(identity.id, 'sepidar_proforma_attached_to_inquiry', req.method, req.path, 200, requestIp(req));
   return res.json({
     success: true,
+    source: 'sepidar',
+    readOnlyDocument: true,
     inquiry: safeInquiry(updated, identity.scopes.includes('customers:read')),
-    quote: { currency: 'TOMAN', totalAmount: total, validUntil: updated.priceValidityDate, externalReference: externalReference || null },
+    document,
     revision: db.revision,
   });
 }
@@ -432,14 +436,20 @@ export function registerPrivateIntegrationApi(app: Express) {
     }
   });
 
-  app.post('/api/v1/inquiries/:id/response', async (req, res) => {
+  app.post('/api/v1/inquiries/:id/response', (_req, res) => res.status(410).json({
+    success: false,
+    code: 'LOCAL_QUOTE_ISSUANCE_RETIRED',
+    message: 'قیمت‌گذاری و صدور پیش‌فاکتور در سایت غیرفعال است؛ سند رسمی فقط از سپیدار دریافت می‌شود.',
+  }));
+
+  app.post('/api/v1/inquiries/:id/sepidar-document', async (req, res) => {
     res.setHeader('Cache-Control', 'private,no-store');
     try {
       const identity = await authenticateIntegration(req);
-      return await answerInquiry(req, res, identity);
+      return await attachSepidarDocument(req, res, identity);
     } catch (error) {
       const status = Number((error as { status?: number })?.status || 503);
-      await writeEvent(null, 'inquiry_response_failed', req.method, req.path, status, requestIp(req));
+      await writeEvent(null, 'sepidar_document_attach_failed', req.method, req.path, status, requestIp(req));
       return responseError(res, error);
     }
   });
