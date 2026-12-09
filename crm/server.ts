@@ -59,7 +59,7 @@ import { createOperationsRouter } from './server/routes/operationsRoutes.ts';
 import { createFinanceSupplyRouter } from './server/routes/financeSupplyRoutes.ts';
 import { createCrmModulesRouter } from './server/routes/crmModulesRoutes.ts';
 import { createDossierRouter } from './server/routes/dossierRoutes.ts';
-import { createPostgresCrmRuntime } from './server/postgresRuntime.ts';
+import { claimPostgresCrmWebhookEvent, createPostgresCrmRuntime } from './server/postgresRuntime.ts';
 
 // Load one shared root environment whether the process starts from the repo root or /crm.
 const workingDirectory = path.resolve(process.cwd());
@@ -3445,24 +3445,33 @@ function verifyIncomingWebsiteWebhook(req: Request, res: Response, next: NextFun
     }
   }
 
-  // Idempotency guard against duplicate webhook event execution
+  // Claim the event only after authentication. PostgreSQL uses a dedicated
+  // inbox row so concurrent deliveries cannot execute the same event twice.
   const eventId = String(req.headers['x-webhook-event-id'] || req.body?.externalEventId || req.body?.eventId || '').trim();
-  // Authenticate before disclosing whether an event has been processed.
   const proceedAndRecord = () => {
-    if (eventId) {
-      if (crmRepo.read().processedWebhookEventIds.includes(eventId)) {
-        return res.status(200).json({ ok: true, deduplicated: true, eventId, message: 'رویداد قبلاً پردازش شده است.' });
-      }
-      crmRepo.update((d) => {
-        if (!d.processedWebhookEventIds.includes(eventId)) {
-          d.processedWebhookEventIds.unshift(eventId);
-          if (d.processedWebhookEventIds.length > 1000) {
-            d.processedWebhookEventIds = d.processedWebhookEventIds.slice(0, 1000);
+    void (async () => {
+      if (eventId) {
+        if (CRM_POSTGRES_RUNTIME) {
+          const claimed = await claimPostgresCrmWebhookEvent(eventId);
+          if (!claimed) {
+            return res.status(200).json({ ok: true, deduplicated: true, eventId, message: 'رویداد قبلاً دریافت یا پردازش شده است.' });
           }
+        } else {
+          if (crmRepo.read().processedWebhookEventIds.includes(eventId)) {
+            return res.status(200).json({ ok: true, deduplicated: true, eventId, message: 'رویداد قبلاً پردازش شده است.' });
+          }
+          crmRepo.update((d) => {
+            if (!d.processedWebhookEventIds.includes(eventId)) {
+              d.processedWebhookEventIds.unshift(eventId);
+              if (d.processedWebhookEventIds.length > 1000) {
+                d.processedWebhookEventIds = d.processedWebhookEventIds.slice(0, 1000);
+              }
+            }
+          });
         }
-      });
-    }
-    return next();
+      }
+      return next();
+    })().catch(next);
   };
 
   const sigHeader = String(req.headers['x-sanatpish-webhook-signature'] || req.headers['x-webhook-signature'] || '');
