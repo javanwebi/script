@@ -370,6 +370,9 @@ async function createPlan(root: string, clientOverride?: any) {
 async function main() {
   const root = await loadEnvironment();
   const command = process.argv[2] || 'plan';
+  if (process.env.CRM_PREVIEW_MODE === '1') {
+    throw new Error('CRM data import is disabled in the read-only preview environment.');
+  }
   if (!['plan', 'apply'].includes(command)) throw new Error('Usage: npm run crm:db:import:plan | npm run crm:db:import');
   if (process.env.DATA_BACKEND !== 'postgres' || process.env.DATABASE_SCHEMA !== 'adopted') {
     throw new Error('CRM Import فقط به همان دیتابیس PostgreSQL سایت مجاز است: DATA_BACKEND=postgres و DATABASE_SCHEMA=adopted الزامی است.');
