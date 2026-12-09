@@ -551,12 +551,36 @@ if (env.DATABASE_URL) {
         "SELECT key, jsonb_typeof(value) AS value_type, CASE WHEN jsonb_typeof(value)='array' THEN jsonb_array_length(value) ELSE NULL END AS array_count FROM public.portal_kv_store WHERE key = ANY($1::text[]) ORDER BY key",
         [legacyKeys]
       )).rows;
+      report.portalKvAllKeys = (await client.query(
+        "SELECT key, jsonb_typeof(value) AS value_type, CASE WHEN jsonb_typeof(value)='array' THEN jsonb_array_length(value) WHEN jsonb_typeof(value)='object' THEN jsonb_object_length(value) ELSE NULL END AS item_count FROM public.portal_kv_store ORDER BY key"
+      )).rows;
+    }
+    if (publicTables.includes('user_profiles')) {
+      report.userProfileGroups = (await client.query(
+        "SELECT role::text AS role, status::text AS status, approved_b2b, count(*)::text AS records FROM public.user_profiles GROUP BY role::text,status::text,approved_b2b ORDER BY role::text,status::text,approved_b2b"
+      )).rows;
+    }
+    if (publicTables.includes('crm_customers') && publicTables.includes('user_profiles')) {
+      report.crmCustomerProfileLinkage = (await client.query(
+        "SELECT count(*)::text AS crm_customers, count(*) FILTER (WHERE c.auth_user_id IS NOT NULL)::text AS with_auth_user_id, count(*) FILTER (WHERE p.id IS NOT NULL)::text AS linked_profile_by_auth_id, count(*) FILTER (WHERE c.phone IS NOT NULL AND EXISTS (SELECT 1 FROM public.user_profiles u WHERE u.phone=c.phone))::text AS phone_match_any_profile, count(*) FILTER (WHERE c.auth_user_id IS NULL AND NOT EXISTS (SELECT 1 FROM public.user_profiles u WHERE u.phone=c.phone))::text AS no_auth_or_phone_match FROM public.crm_customers c LEFT JOIN public.user_profiles p ON p.id=c.auth_user_id"
+      )).rows[0] || null;
+      report.userProfileCrmCoverage = (await client.query(
+        "SELECT count(*)::text AS user_profiles, count(*) FILTER (WHERE EXISTS (SELECT 1 FROM public.crm_customers c WHERE c.auth_user_id=p.id))::text AS linked_by_auth_id, count(*) FILTER (WHERE p.phone IS NOT NULL AND EXISTS (SELECT 1 FROM public.crm_customers c WHERE c.phone=p.phone))::text AS phone_match_any_crm_customer, count(*) FILTER (WHERE NOT EXISTS (SELECT 1 FROM public.crm_customers c WHERE c.auth_user_id=p.id) AND NOT EXISTS (SELECT 1 FROM public.crm_customers c WHERE c.phone=p.phone))::text AS no_auth_or_phone_match FROM public.user_profiles p"
+      )).rows[0] || null;
+      report.crmCustomerGroups = (await client.query(
+        "SELECT is_legacy, approval_status, approved_b2b, count(*)::text AS records FROM public.crm_customers GROUP BY is_legacy,approval_status,approved_b2b ORDER BY is_legacy,approval_status,approved_b2b"
+      )).rows;
     }
     const privateResult = await client.query(
       "SELECT table_name FROM information_schema.tables WHERE table_schema='app_private' AND table_type='BASE TABLE' ORDER BY table_name"
     );
     const privateTables = privateResult.rows.map(row => row.table_name);
     report.appPrivateTables = privateTables;
+    if (privateTables.includes('source_archives')) {
+      report.sourceArchiveRowCount = Number((await client.query(
+        'SELECT count(*)::text AS n FROM app_private.source_archives'
+      )).rows[0].n);
+    }
     if (privateTables.includes('scoped_documents')) {
       report.privateScopedDocumentsByNamespace = (await client.query(
         "SELECT namespace, count(*)::text AS records, count(DISTINCT scope_id)::text AS scopes FROM app_private.scoped_documents GROUP BY namespace ORDER BY namespace"
