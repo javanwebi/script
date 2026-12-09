@@ -17,6 +17,7 @@ import {
   Clock,
   FileText,
   Plus,
+  Search,
 } from 'lucide-react';
 import {
   ContactItem,
@@ -29,6 +30,7 @@ import {
   PriceList,
   ProformaItem,
   SepidarAuthorityStatus,
+  SepidarCustomer,
 } from '../types';
 import { crmApi } from '../services/crmApi';
 import { formatIRR, toPersianDigits } from '../utils/persian';
@@ -99,6 +101,12 @@ export default function CustomerDetailDrawer({
   const [newEventTitle, setNewEventTitle] = useState('');
   const [newEventDetails, setNewEventDetails] = useState('');
   const [isAddingEvent, setIsAddingEvent] = useState(false);
+  const [showSepidarCustomerPicker, setShowSepidarCustomerPicker] = useState(false);
+  const [sepidarCustomerSearch, setSepidarCustomerSearch] = useState('');
+  const [sepidarCustomerResults, setSepidarCustomerResults] = useState<SepidarCustomer[]>([]);
+  const [isSearchingSepidarCustomers, setIsSearchingSepidarCustomers] = useState(false);
+  const [linkingSepidarCustomerCode, setLinkingSepidarCustomerCode] = useState<string | null>(null);
+  const [sepidarCustomerError, setSepidarCustomerError] = useState('');
 
   // Editable Profile fields
   const [name, setName] = useState('');
@@ -275,6 +283,43 @@ export default function CustomerDetailDrawer({
     }
   };
 
+  const handleSearchSepidarCustomers = async () => {
+    const query = sepidarCustomerSearch.trim();
+    if (!query) {
+      setSepidarCustomerError('نام، شماره موبایل یا کد حساب مشتری را وارد کنید.');
+      return;
+    }
+    setIsSearchingSepidarCustomers(true);
+    setSepidarCustomerError('');
+    try {
+      const result = await crmApi.getSepidarCustomers(query);
+      setSepidarCustomerResults(result.data?.items || []);
+      if (!result.data?.items?.length) setSepidarCustomerError('مشتری‌ای با این مشخصات در سپیدار پیدا نشد.');
+    } catch (error: any) {
+      setSepidarCustomerResults([]);
+      setSepidarCustomerError(error?.message || 'جست‌وجوی مشتریان سپیدار ناموفق بود.');
+    } finally {
+      setIsSearchingSepidarCustomers(false);
+    }
+  };
+
+  const handleLinkSepidarCustomer = async (customer: SepidarCustomer) => {
+    if (!customer.isActive || linkingSepidarCustomerCode) return;
+    setLinkingSepidarCustomerCode(customer.customerCode);
+    setSepidarCustomerError('');
+    try {
+      await crmApi.linkSepidarCustomer(contact.id, customer.customerCode);
+      await onUpdated();
+      setShowSepidarCustomerPicker(false);
+      setSepidarCustomerResults([]);
+      onShowToast('کد حساب و اطلاعات تجاری فقط‌خواندنی از سپیدار به پرونده مشتری متصل شد.');
+    } catch (error: any) {
+      setSepidarCustomerError(error?.message || 'اتصال کد حساب سپیدار انجام نشد.');
+    } finally {
+      setLinkingSepidarCustomerCode(null);
+    }
+  };
+
   const copyText = (text: string, label: string) => {
     navigator.clipboard?.writeText(text);
     onShowToast(`${label} کپی شد.`);
@@ -383,6 +428,19 @@ export default function CustomerDetailDrawer({
                 <div className="grid grid-cols-2 gap-3 text-xs">
                   <div className="rounded-lg bg-white border border-slate-200 p-3"><span className="block text-slate-500">کد حساب سپیدار</span><strong className="mt-1 block font-mono">{contact.accountingCode || 'هنوز تطبیق نشده'}</strong></div>
                   <div className="rounded-lg bg-white border border-slate-200 p-3"><span className="block text-slate-500">وضعیت اتصال تجاری</span><strong className="mt-1 block">{contact.commercialDataStatus === 'linked' ? 'متصل' : contact.commercialDataStatus === 'needs_review' ? 'نیازمند بررسی' : 'در انتظار اتصال'}</strong></div>
+                </div>
+                {contact.commercialDataStatus === 'linked' && (
+                  <div className="grid grid-cols-2 gap-3 text-xs">
+                    <div className="rounded-lg bg-white border border-slate-200 p-3"><span className="block text-slate-500">گروه قیمت سپیدار</span><strong className="mt-1 block">{contact.gradeCode || 'در سند سپیدار تعیین نشده'}</strong></div>
+                    {contact.currentDebt !== undefined && <div className="rounded-lg bg-white border border-slate-200 p-3"><span className="block text-slate-500">مانده حساب (خوانده‌شده)</span><strong className="mt-1 block font-mono">{toPersianDigits(formatIRR(contact.currentDebt))} ریال</strong></div>}
+                    <div className="col-span-2 text-[10px] text-slate-500">آخرین دریافت از سپیدار: {contact.commercialDataSyncedAt ? new Date(contact.commercialDataSyncedAt).toLocaleString('fa-IR') : 'ثبت نشده'}</div>
+                  </div>
+                )}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-[11px] text-slate-500">اتصال فقط با انتخاب کد حساب دقیق از سپیدار انجام می‌شود؛ تطبیق خودکار بر اساس نام یا موبایل نداریم.</p>
+                  <button type="button" disabled={!sepidarAuthority.connected} onClick={() => { setSepidarCustomerSearch(contact.companyName || contact.name || ''); setSepidarCustomerError(''); setSepidarCustomerResults([]); setShowSepidarCustomerPicker(true); }} className="inline-flex items-center gap-2 rounded-lg bg-[#E56B1E] px-3 py-2 text-xs font-bold text-white disabled:cursor-not-allowed disabled:opacity-40">
+                    <Search className="h-3.5 w-3.5" /> {contact.commercialDataStatus === 'linked' ? 'بازبینی / تغییر اتصال سپیدار' : 'اتصال حساب مشتری از سپیدار'}
+                  </button>
                 </div>
               </div>
             </div>
@@ -1176,7 +1234,45 @@ export default function CustomerDetailDrawer({
           )}
         </div>
 
-        {/* Bottom Sticky Footer */}
+        {showSepidarCustomerPicker && (
+        <div className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/50 p-4" role="dialog" aria-modal="true" aria-label="جست‌وجوی مشتری در سپیدار">
+          <div className="w-full max-w-2xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+            <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+              <div>
+                <h3 className="text-sm font-black text-slate-900">انتخاب حساب مشتری از سپیدار</h3>
+                <p className="mt-1 text-[11px] text-slate-500">نتیجه‌ها فقط از حسابداری سپیدار خوانده می‌شوند.</p>
+              </div>
+              <button type="button" onClick={() => setShowSepidarCustomerPicker(false)} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100" aria-label="بستن"><X className="h-4 w-4" /></button>
+            </div>
+            <div className="space-y-3 p-5">
+              <div className="flex gap-2">
+                <input value={sepidarCustomerSearch} onChange={(event) => setSepidarCustomerSearch(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); void handleSearchSepidarCustomers(); } }} placeholder="نام، شماره موبایل یا کد حساب سپیدار" className="min-w-0 flex-1 rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+                <button type="button" onClick={() => void handleSearchSepidarCustomers()} disabled={isSearchingSepidarCustomers} className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white disabled:opacity-50">
+                  {isSearchingSepidarCustomers ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />} جست‌وجو
+                </button>
+              </div>
+              {sepidarCustomerError && <p role="alert" className="rounded-lg bg-amber-50 p-3 text-xs text-amber-800">{sepidarCustomerError}</p>}
+              <div className="max-h-[45vh] space-y-2 overflow-y-auto">
+                {sepidarCustomerResults.map((customer) => (
+                  <div key={customer.id || customer.customerCode} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 p-3">
+                    <div className="min-w-0">
+                      <div className="text-sm font-bold text-slate-800">{customer.name}</div>
+                      <div className="mt-1 text-[11px] text-slate-500">{customer.companyName || ''} {customer.mobile || customer.phone || ''}</div>
+                      <div className="mt-1 font-mono text-[11px] text-slate-600" dir="ltr">کد حساب: {customer.customerCode}</div>
+                      {customer.priceListCode && <div className="mt-1 text-[10px] text-slate-500">گروه قیمت: {customer.priceListCode}</div>}
+                    </div>
+                    <button type="button" disabled={!customer.isActive || Boolean(linkingSepidarCustomerCode)} onClick={() => void handleLinkSepidarCustomer(customer)} className="rounded-lg border border-[#E56B1E] px-3 py-2 text-[11px] font-bold text-[#C65A16] disabled:cursor-not-allowed disabled:opacity-40">
+                      {linkingSepidarCustomerCode === customer.customerCode ? 'در حال اتصال…' : customer.isActive ? 'اتصال این حساب' : 'حساب غیرفعال'}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Bottom Sticky Footer */}
         <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3">
           <div className="text-[11px] text-slate-500 flex items-center gap-1.5">
             اطلاعات اعتبار و مانده پس از اتصال فقط‌خواندنی سپیدار نمایش داده می‌شود.
