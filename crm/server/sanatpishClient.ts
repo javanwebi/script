@@ -649,7 +649,7 @@ export async function pollSanatpishNow(options: {
           const phoneNorm = normalizeDigits(String(rc.phone || rc.mobile || ''));
           const existingIdx = d.contacts.findIndex((c) =>
             (c.sourceSystem === 'sanatpish' && c.externalId === extCustomerId) ||
-            (c.portalAccount?.portalUserId && c.portalAccount.portalUserId === extCustomerId)
+            (rc.authUserId && c.portalAccount?.portalUserId && c.portalAccount.portalUserId === String(rc.authUserId))
           );
           if (existingIdx < 0) {
             const newContact: ContactRecord = {
@@ -686,7 +686,7 @@ export async function pollSanatpishNow(options: {
                 enabled: Boolean(rc.hasLogin),
                 siteUrl: d.sanatpishConfig.baseUrl || 'https://sanatpish.com',
                 username: phoneNorm || String(rc.email || extCustomerId),
-                portalUserId: extCustomerId,
+                portalUserId: rc.authUserId ? String(rc.authUserId) : undefined,
                 status: rc.hasLogin ? 'active' : 'not_created',
                 lastSyncedAt: formatPersianDateTime(),
               },
@@ -712,7 +712,7 @@ export async function pollSanatpishNow(options: {
               lastExternalSyncAt: formatPersianDateTime(),
               portalAccount: {
                 ...prev.portalAccount,
-                portalUserId: extCustomerId,
+                portalUserId: rc.authUserId ? String(rc.authUserId) : prev.portalAccount.portalUserId,
                 enabled: rc.hasLogin !== undefined ? Boolean(rc.hasLogin) : prev.portalAccount.enabled,
                 status: rc.hasLogin === true ? 'active' : rc.hasLogin === false ? 'not_created' : prev.portalAccount.status,
                 lastSyncedAt: formatPersianDateTime(),
