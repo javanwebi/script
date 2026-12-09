@@ -90,7 +90,7 @@ interface CustomerOrderItem {
 export const ConsumerDashboardPage: React.FC = () => {
   const { currentUser, logout, updateProfile } = useAuth();
   const user = currentUser;
-  const { submitInquiryItems, cart: cartItems = [], orders: customerOrders, inquiries } = useCart();
+  const { submitInquiryItems, cart: cartItems = [], inquiries } = useCart();
   const navigate = useNavigate();
 
   // اگر کاربر متعلق به پنل خرید بالا (CRM) باشد، فقط به /account دسترسی دارد
@@ -165,7 +165,6 @@ export const ConsumerDashboardPage: React.FC = () => {
   const orders: CustomerOrderItem[] = [];
   const [orderFilter, setOrderFilter] = useState<CustomerOrderFilter>(() => parseCustomerOrderFilter(entryParams.get("filter")));
   useEffect(() => { setOrderFilter(parseCustomerOrderFilter(entryParams.get("filter"))); }, [entryParams]);
-  const [receiptFilter, setReceiptFilter] = useState<"all" | "paid" | "pending">("all");
   const orderImageByCode = useMemo(() => {
     const codes = new Set(orders.map((order) => order.items[0]?.code).filter((code): code is string => Boolean(code)));
     const images = new Map<string, string>();
@@ -390,8 +389,6 @@ export const ConsumerDashboardPage: React.FC = () => {
   const activeOrder = orders.find((o) => o.status !== "cancelled" && o.status !== "delivered") || orders.find((o) => o.status === "delivered");
   const filteredOrders = orders.filter((o) => matchesCustomerOrderFilter(o, orderFilter));
   const filterCounts = Object.fromEntries(customerOrderFilters.map(([key]) => [key, orders.filter((o) => matchesCustomerOrderFilter(o, key)).length + inquiries.filter((q) => matchesQuoteFilter(q, key)).length])) as Record<CustomerOrderFilter, number>;
-  const filteredReceipts = orders.filter((o) => receiptFilter === "all" || (receiptFilter === "paid" ? o.paymentStatus === "paid" : o.paymentStatus !== "paid"));
-  const paidCount = useMemo(() => orders.filter((o) => o.paymentStatus === "paid").length, [orders]);
 
   return (
     <div dir="rtl">
@@ -439,8 +436,8 @@ export const ConsumerDashboardPage: React.FC = () => {
           },
           {
             label: resolvedConfig.uiTexts.kpi3Title,
-            value: `${formatPrice(totalSpent)} تومان`,
-            visible: resolvedConfig.permissions.showKpi3,
+            value: "فقط از سپیدار",
+            visible: false,
           },
           {
             label: resolvedConfig.uiTexts.kpi4Title,
@@ -559,7 +556,7 @@ export const ConsumerDashboardPage: React.FC = () => {
                   <Package size={29} aria-hidden="true" /><span><b>سفارش‌های من</b><small>{toPersianDigits(orders.filter((o) => o.status !== "cancelled" && o.status !== "delivered").length)} سفارش فعال</small></span><ChevronLeft size={16} />
                 </button>
                 <button type="button" onClick={() => setActiveTab("receipts")}>
-                  <ShoppingCart size={29} aria-hidden="true" /><span><b>مجموع خرید</b><small>{formatPrice(totalSpent)} تومان پرداخت‌شده</small></span><ChevronLeft size={16} />
+                  <ShoppingCart size={29} aria-hidden="true" /><span><b>وضعیت مالی حساب</b><small>از سپیدار دریافت می‌شود</small></span><ChevronLeft size={16} />
                 </button>
               </section>
 
@@ -799,7 +796,7 @@ export const ConsumerDashboardPage: React.FC = () => {
               {orderFilter === "all" && (
               <div className="consumer-summary-duo">
                 <div><Package size={23}/><span>تعداد سفارش‌ها</span><strong>{toPersianDigits(orders.length)} سفارش</strong></div>
-                <div><ShoppingBag size={23}/><span>مجموع خریدهای پرداخت‌شده</span><strong>{formatPrice(totalSpent)} تومان</strong></div>
+                <div><ShoppingBag size={23}/><span>وضعیت مالی حساب</span><strong>از سپیدار دریافت می‌شود</strong></div>
               </div>
               )}
               {orderFilter === "all" && activeOrder && (
