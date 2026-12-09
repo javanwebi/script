@@ -363,7 +363,7 @@ export async function publishSepidarProformaToSanatpish(
   if (currentInquiry?.sepidarDocument?.id === document.id) {
     return { duplicate: true, remoteData: current };
   }
-  const expectedRevision = Math.max(0, Number(currentInquiry?.revision ?? current?.revision) || 0);
+  const expectedRevision = Math.max(1, Number(currentInquiry?.revision) || 1);
   try {
     return { duplicate: false, remoteData: await attach(expectedRevision) };
   } catch (error) {
@@ -373,7 +373,7 @@ export async function publishSepidarProformaToSanatpish(
     if (refreshedInquiry?.sepidarDocument?.id === document.id) {
       return { duplicate: true, remoteData: refreshed };
     }
-    const refreshedRevision = Math.max(0, Number(refreshedInquiry?.revision ?? refreshed?.revision) || 0);
+    const refreshedRevision = Math.max(1, Number(refreshedInquiry?.revision) || 1);
     return { duplicate: false, remoteData: await attach(refreshedRevision) };
   }
 }
