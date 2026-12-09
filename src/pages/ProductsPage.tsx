@@ -161,10 +161,10 @@ export const ProductsPage: React.FC = () => {
   const [selectedBrand, setSelectedBrand] = useState<string>(brandParam);
   const [searchQuery, setSearchQuery] = useState<string>(queryParam);
   const [sortBy, setSortBy] = useState<
-    "code_asc" | "name_asc" | "rating_desc" | "stock_desc"
+    "code_asc" | "name_asc" | "rating_desc"
   >("code_asc");
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
-  const [inStockOnly, setInStockOnly] = useState<boolean>(stockParam);
+  const [inStockOnly, setInStockOnly] = useState<boolean>(false);
   const [hasCatalogueImageFilter, setHasCatalogueImageFilter] =
     useState<boolean>(imageParam);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
