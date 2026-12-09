@@ -306,6 +306,8 @@ export const crmApi = {
     requestJson<{ ok: boolean; source: 'sepidar'; readOnly: true; data: SepidarReadPage<SepidarCommercialDocument> }>('/api/crm/sepidar/proformas' + (customerCode ? '?customerCode=' + encodeURIComponent(customerCode) : '')),
   getSepidarInvoices: (customerCode?: string) =>
     requestJson<{ ok: boolean; source: 'sepidar'; readOnly: true; data: SepidarReadPage<SepidarCommercialDocument> }>('/api/crm/sepidar/invoices' + (customerCode ? '?customerCode=' + encodeURIComponent(customerCode) : '')),
+  publishSepidarProformaToWebsite: (documentId: string) =>
+    requestJson<{ ok: boolean; duplicate: boolean; inquiryId: string; documentNumber: string }>('/api/crm/sepidar/proformas/' + encodeURIComponent(documentId) + '/publish-to-site', { method: 'POST' }),
 
   // Legacy accounting mutation methods remain typed for migration compatibility.
   // The server intentionally rejects them with SEPIDAR_READ_ONLY_ONLY.
