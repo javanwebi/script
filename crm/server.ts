@@ -24,6 +24,7 @@ import {
   PaymentMethodType,
   ProformaLineItemRecord,
   ProformaRecord,
+  UnifiedInquiryRecord,
 } from './server/db.ts';
 import {
   clearSanatpishTokenCache,
@@ -2418,128 +2419,95 @@ app.post('/api/crm/proformas/:id/issue-final-invoice', async (req, res) => {
 // ==================== PUBLIC WEBSITE /api/v1 INQUIRY & PROFORMA ENDPOINTS ====================
 // 1. Website pushes new customer product inquiry directly to CRM
 app.post('/api/v1/inquiries', requireWebsiteApiKey, (req, res) => {
-  const {
-    externalInquiryId,
-    customerIdentifier,
-    buyer = {},
-    items = [],
-    note = '',
-    currency,
-  } = req.body || {};
-
-  if (!Array.isArray(items) || items.length === 0) {
-    return res.status(400).json({
-      ok: false,
-      error: 'حداقل یک محصول و تعداد در فیلد items الزامی است.',
-    });
+  const { externalInquiryId, customerIdentifier, buyer = {}, items = [], note = '' } = req.body || {};
+  if (!Array.isArray(items) || items.length === 0 || items.length > 30) {
+    return res.status(400).json({ ok: false, code: 'CRM_INQUIRY_ITEMS_INVALID', error: 'درخواست باید بین ۱ تا ۳۰ قلم کالا داشته باشد.' });
   }
-
   const db = crmRepo.read();
-  const idClean = normalizeDigits(String(customerIdentifier || buyer.mobile || buyer.phone || ''));
-  const rawIdent = String(customerIdentifier || '').trim();
-  const contact = rawIdent || idClean
-    ? db.contacts.find(
-        (c) =>
-          (rawIdent && (c.id === rawIdent || c.externalId === rawIdent)) ||
-          (idClean && c.mobile && normalizeDigits(c.mobile) === idClean) ||
-          (rawIdent && c.customerCode && c.customerCode.toLowerCase() === rawIdent.toLowerCase())
-      )
-    : undefined;
-
-  const financials = computeProformaFinancials({
-    items: items.map((it: any, idx: number) => ({
-      id: `pitem-${Date.now()}-${idx}`,
-      sku: String(it.sku || it.code || ''),
-      accountingCode: it.accountingCode ? String(it.accountingCode) : undefined,
-      vitrinCode: it.vitrinCode ? String(it.vitrinCode) : undefined,
-      brand: it.brand ? String(it.brand) : undefined,
-      size: it.size ? String(it.size) : undefined,
-      model: it.model ? String(it.model) : undefined,
-      technicalSpecs: it.technicalSpecs ? String(it.technicalSpecs) : undefined,
-      title: String(it.title || it.name || 'کالای درخواستی'),
-      quantity: Math.max(1, Number(it.quantity || it.qty) || 1),
-      unit: String(it.unit || 'عدد'),
-      unitPrice: Math.max(0, Number(it.unitPrice) || 0),
-      discountPercent: Math.min(100, Math.max(0, Number(it.discountPercent) || 0)),
-      priceSource: 'sanatpish_catalog',
-      note: it.note ? String(it.note) : undefined,
-    })),
-    taxEnabled: db.sellerProfile.defaultTaxEnabled,
-    taxPercent: db.sellerProfile.defaultTaxPercent,
-  });
-
-  const validityDays = db.sellerProfile.defaultValidityDays;
-  const allowedMethods = contact?.paymentProfile?.allowedMethods || ['cash'];
+  const externalId = String(externalInquiryId || '').trim();
+  const dedupeKey = externalId ? 'sanatpish.inquiry:' + externalId : undefined;
+  if (dedupeKey) {
+    const existing = db.inquiries.find((item) => item.dedupeKey === dedupeKey || (item.sourceSystem === 'sanatpish' && item.externalId === externalId));
+    if (existing) return res.json({ ok: true, deduplicated: true, inquiryId: existing.id, code: existing.code, status: existing.status, data: existing });
+  }
+  const rawIdentifier = String(customerIdentifier || buyer.customerId || '').trim();
+  const phone = normalizeDigits(String(buyer.mobile || buyer.phone || ''));
+  const contact = db.contacts.find((c) =>
+    (rawIdentifier && (c.id === rawIdentifier || c.externalId === rawIdentifier || c.portalAccount?.portalUserId === rawIdentifier)) ||
+    (phone && c.mobile && normalizeDigits(c.mobile) === phone)
+  );
+  const mappedItems = items.map((item: any, index: number) => ({
+    id: 'inq-item-' + crypto.randomUUID(),
+    sku: String(item.sku || item.productCode || item.code || '').trim(),
+    accountingCode: item.accountingCode ? String(item.accountingCode).trim() : undefined,
+    vitrinCode: item.vitrinCode ? String(item.vitrinCode).trim() : undefined,
+    brand: item.brand ? String(item.brand).trim() : undefined,
+    size: item.variantSize || item.size ? String(item.variantSize || item.size).trim() : undefined,
+    model: item.model ? String(item.model).trim() : undefined,
+    technicalSpecs: item.technicalSpecs ? String(item.technicalSpecs).trim() : undefined,
+    title: String(item.productName || item.title || item.name || 'کالای درخواستی').trim(),
+    quantity: Math.max(1, Number(item.quantity || item.qty) || 1),
+    unit: String(item.unit || 'عدد').trim() || 'عدد',
+    unitPrice: 0,
+    discountPercent: 0,
+    totalPrice: 0,
+    priceSource: 'sepidar' as const,
+    note: item.note ? String(item.note).trim() : undefined,
+  }));
+  if (mappedItems.some((item) => !item.sku)) {
+    return res.status(400).json({ ok: false, code: 'CRM_INQUIRY_SKU_REQUIRED', error: 'کد دقیق SKU برای تمام اقلام درخواست الزامی است.' });
+  }
   const now = new Date().toISOString();
-  let created: ProformaRecord | null = null;
-
+  const code = externalId ? 'WEB-' + externalId.slice(-16) : 'WEB-' + crypto.randomUUID().slice(0, 8).toUpperCase();
+  const inquiry: UnifiedInquiryRecord = {
+    id: 'inq-' + crypto.randomUUID(),
+    code,
+    sourceSystem: 'sanatpish',
+    externalId: externalId || undefined,
+    dedupeKey,
+    channel: 'website_sanatpish',
+    contactId: contact?.id,
+    customerName: String(buyer.name || buyer.customerName || contact?.name || 'مشتری وب‌سایت').trim(),
+    companyName: String(buyer.companyName || buyer.company || contact?.companyName || '').trim() || undefined,
+    phone: phone || contact?.mobile || contact?.phone || undefined,
+    assignedExpert: contact?.owner || 'مدیر فروش',
+    priority: 'normal',
+    status: 'new',
+    items: mappedItems,
+    notes: String(note || buyer.note || '').trim(),
+    slaDeadlineAt: new Date(Date.now() + 4 * 60 * 60 * 1000).toISOString(),
+    history: [{
+      id: 'hist-' + crypto.randomUUID(),
+      action: 'دریافت درخواست قیمت از وب‌سایت؛ بدون قیمت‌گذاری یا صدور سند',
+      actor: 'وب‌سایت sanatpish.com',
+      timestamp: formatPersianDateTime(),
+      note: 'قیمت، موجودی و اسناد رسمی باید فقط از سپیدار خوانده شوند.',
+    }],
+    createdBy: 'وب‌سایت sanatpish.com',
+    createdAt: now,
+    updatedAt: now,
+    revision: Math.max(1, Number(req.body?.revision) || 1),
+  };
   crmRepo.update((d) => {
-    const serial = d.sellerProfile.nextProformaSerial++;
-    const record: ProformaRecord = {
-      id: `pf-${crypto.randomUUID().slice(0, 8)}`,
-      proformaSerial: serial,
-      externalInquiryId: externalInquiryId ? String(externalInquiryId) : undefined,
-      contactId: contact?.id,
-      source: 'website_sanatpish',
-      status: 'inquiry_new',
-      issueDateJalali: formatJalaliDate(),
-      validUntilJalali: formatJalaliDate(addDaysToDate(validityDays)),
-      validityDays,
-      buyer: {
-        name: String(buyer.name || contact?.name || 'مشتری سایت'),
-        companyName: String(buyer.companyName || buyer.company || contact?.companyName || ''),
-        economicCode: String(buyer.economicCode || contact?.nationalOrEconomicId || ''),
-        registrationOrNationalNo: String(
-          buyer.registrationOrNationalNo || contact?.nationalOrEconomicId || ''
-        ),
-        phone: String(buyer.phone || contact?.phone || idClean),
-        mobile: String(buyer.mobile || contact?.mobile || idClean),
-        postalCode: String(buyer.postalCode || ''),
-        address: String(buyer.address || contact?.address || ''),
-      },
-      ...financials,
-      currency: currency === 'IRR' ? 'IRR' : 'TOMAN',
-      salesTermMode: allowedMethods.includes('cash') && allowedMethods.length === 1 ? 'cash' : 'non_cash',
-      allowedPaymentMethods: allowedMethods,
-      notes: '',
-      customerRequestNote: String(note || ''),
-      includeStampOnFinalInvoice: false,
-      siteResponseStatus: 'not_submitted',
-      timeline: [
-        {
-          id: `tl-${Date.now()}`,
-          action: 'دریافت استعلام لحظه‌ای از وب‌سایت sanatpish.com',
-          actor: 'وب‌سایت sanatpish.com',
-          timestamp: formatPersianDateTime(),
-          details: `${financials.items.length} قلم کالا درخواست شد`,
-        },
-      ],
-      createdAt: now,
-      updatedAt: now,
-    };
-    d.proformas.unshift(record);
-    if (contact) {
-      appendCustomerEventInDb(d, {
-        contactId: contact.id,
-        externalCustomerId: contact.externalId,
-        eventType: 'inquiry',
-        title: `دریافت استعلام #${serial}`,
-        details: `${financials.items.length} قلم کالا`,
-        actor: 'وب‌سایت sanatpish.com',
-        sourceSystem: 'sanatpish',
-        relatedProformaId: record.id,
-      });
-    }
-    created = record;
+    d.inquiries.unshift(inquiry);
+    if (contact) appendCustomerEventInDb(d, {
+      contactId: contact.id,
+      externalCustomerId: contact.externalId,
+      eventType: 'inquiry',
+      title: 'درخواست قیمت وب‌سایت ' + inquiry.code,
+      details: mappedItems.length + ' قلم کالا؛ در انتظار بررسی و دریافت پیش‌فاکتور از سپیدار',
+      actor: 'وب‌سایت sanatpish.com',
+      sourceSystem: 'sanatpish',
+      externalEventId: externalId ? 'sp-inq-' + externalId : undefined,
+    });
   });
-
-  const committedCreated = created as ProformaRecord | null;
   res.status(201).json({
     ok: true,
-    proformaId: committedCreated?.id,
-    proformaSerial: committedCreated?.proformaSerial,
-    status: committedCreated?.status,
-    message: 'استعلام مشتری با موفقیت در CRM ثبت شد.',
+    inquiryId: inquiry.id,
+    code: inquiry.code,
+    status: inquiry.status,
+    message: 'درخواست مشتری در CRM ثبت شد؛ قیمت و پیش‌فاکتور از سپیدار دریافت خواهد شد.',
+    data: inquiry,
   });
 });
 
