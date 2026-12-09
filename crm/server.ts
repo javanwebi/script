@@ -62,6 +62,7 @@ import { createCrmModulesRouter } from './server/routes/crmModulesRoutes.ts';
 import { createDossierRouter } from './server/routes/dossierRoutes.ts';
 import { claimPostgresCrmWebhookEvent, createPostgresCrmRuntime } from './server/postgresRuntime.ts';
 import { createCanonicalCustomerLinksRouter } from './server/routes/canonicalCustomerLinksRoutes.ts';
+import { createSiteIntegrationTokenHandler, requireSiteIntegrationScope } from './server/siteIntegrationAuth.ts';
 import { sepidarReadOnly, SepidarReadOnlyUnavailableError } from './server/sepidarReadOnly.ts';
 
 // Load one shared root environment whether the process starts from the repo root or /crm.
@@ -160,6 +161,69 @@ app.get('/api/crm/sepidar/status', requireStaffAuth, requireSepidarReadAccess, a
     res.status(502).json({ ok: false, code: 'SEPIDAR_STATUS_FAILED' });
   }
 });
+// Website server-to-server API. These endpoints expose only read-only Sepidar projections.
+app.post('/api/v1/site/oauth/token', createSiteIntegrationTokenHandler());
+
+app.get('/api/v1/site/catalog/products', requireSiteIntegrationScope('catalog:read'), async (req, res) => {
+  try {
+    const data = await sepidarReadOnly.listProducts({
+      query: String(req.query.q || ''),
+      limit: Math.min(100, Math.max(1, Number(req.query.limit) || 50)),
+      offset: Math.max(0, Number(req.query.offset) || 0),
+    });
+    res.json({ ok:true, source:'sepidar', readOnly:true, data });
+  } catch (error) {
+    if (error instanceof SepidarReadOnlyUnavailableError) return res.status(503).json({ ok:false,code:error.code });
+    res.status(502).json({ ok:false,code:'SEPIDAR_PRODUCTS_READ_FAILED' });
+  }
+});
+
+app.get('/api/v1/site/catalog/products/:sku/prices', requireSiteIntegrationScope('prices:read'), async (req, res) => {
+  try {
+    const customerCode = String(req.query.customerCode || '').trim();
+    if (!customerCode) return res.status(400).json({ ok:false,code:'SEPIDAR_CUSTOMER_CODE_REQUIRED' });
+    const data = await sepidarReadOnly.getCustomerPrice(String(req.params.sku),customerCode);
+    res.json({ ok:true,source:'sepidar',readOnly:true,data });
+  } catch (error) {
+    if (error instanceof SepidarReadOnlyUnavailableError) return res.status(503).json({ ok:false,code:error.code });
+    res.status(502).json({ ok:false,code:'SEPIDAR_CUSTOMER_PRICE_READ_FAILED' });
+  }
+});
+
+app.get('/api/v1/site/catalog/products/:sku/stock', requireSiteIntegrationScope('stock:read'), async (req, res) => {
+  try {
+    const data = await sepidarReadOnly.getStock(String(req.params.sku),req.query.warehouseCode ? String(req.query.warehouseCode) : undefined);
+    res.json({ ok:true,source:'sepidar',readOnly:true,data });
+  } catch (error) {
+    if (error instanceof SepidarReadOnlyUnavailableError) return res.status(503).json({ ok:false,code:error.code });
+    res.status(502).json({ ok:false,code:'SEPIDAR_STOCK_READ_FAILED' });
+  }
+});
+
+app.get('/api/v1/site/documents/proformas/:id', requireSiteIntegrationScope('documents:read'), async (req, res) => {
+  try {
+    const page = await sepidarReadOnly.listProformas({ documentId:String(req.params.id),limit:1,offset:0 });
+    const document = page.items.find(item => item.id === String(req.params.id));
+    if (!document) return res.status(404).json({ ok:false,code:'SEPIDAR_PROFORMA_NOT_FOUND' });
+    res.json({ ok:true,source:'sepidar',readOnly:true,data:document });
+  } catch (error) {
+    if (error instanceof SepidarReadOnlyUnavailableError) return res.status(503).json({ ok:false,code:error.code });
+    res.status(502).json({ ok:false,code:'SEPIDAR_PROFORMA_READ_FAILED' });
+  }
+});
+
+app.get('/api/v1/site/documents/invoices/:id', requireSiteIntegrationScope('documents:read'), async (req, res) => {
+  try {
+    const page = await sepidarReadOnly.listInvoices({ documentId:String(req.params.id),limit:1,offset:0 });
+    const document = page.items.find(item => item.id === String(req.params.id));
+    if (!document) return res.status(404).json({ ok:false,code:'SEPIDAR_INVOICE_NOT_FOUND' });
+    res.json({ ok:true,source:'sepidar',readOnly:true,data:document });
+  } catch (error) {
+    if (error instanceof SepidarReadOnlyUnavailableError) return res.status(503).json({ ok:false,code:error.code });
+    res.status(502).json({ ok:false,code:'SEPIDAR_INVOICE_READ_FAILED' });
+  }
+});
+
 app.get('/api/crm/sepidar/products', requireStaffAuth, requireSepidarReadAccess, (req, res) =>
   sendSepidarRead(res, () => sepidarReadOnly.listProducts({
     query: String(req.query.q || ''),
