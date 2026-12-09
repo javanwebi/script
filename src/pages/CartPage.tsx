@@ -1,4 +1,5 @@
 import { ProductImage } from "../components/product/ProductImage";
+import { approvedQuoteCart } from "../utils/approvedQuoteCart";
 import React, { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useCart, SHIPPING_METHODS } from "../context/CartContext";
@@ -135,6 +136,24 @@ export const CartPage: React.FC = () => {
 
   const isEmpty =
     cart.length === 0 && savedForLater.length === 0 && inquiries.length === 0;
+
+  if (quoteCheckoutId) {
+    const official = approvedQuoteCart(quoteCheckout,currentUser?.id);
+    const currencyLabel = official?.document.currency === 'IRR' ? 'ریال' : 'تومان';
+    const money = (amount: number) => amount.toLocaleString('fa-IR') + ' ' + currencyLabel;
+    return <section dir="rtl" className="max-w-3xl mx-auto my-6 space-y-4">
+      <header className="flex items-center justify-between gap-3"><h1 className="text-lg font-black text-[#55565A]">سبد خرید پیش‌فاکتور</h1><button type="button" onClick={clearCart} className="text-xs text-red-700 underline">خارج کردن پیش‌فاکتور از سبد</button></header>
+      {!official ? <div role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm">پیش‌فاکتور در حال دریافت است یا اعتبار آن پایان یافته است. برای بررسی مجدد به سفارش‌های من مراجعه کنید.</div> :
+      <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-4">
+        <div><p className="text-xs text-slate-500">سند رسمی سپیدار</p><p className="font-bold">شماره {official.document.number}</p></div>
+        <div className="divide-y divide-slate-100">{official.document.lines.map((line,i)=><div key={line.sku+'-'+i} className="py-3 flex flex-wrap items-center justify-between gap-2 text-sm"><div><p className="font-bold">{line.title}</p><p className="text-xs text-slate-500">{line.sku} · {line.quantity.toLocaleString('fa-IR')} {line.unit}</p></div><b className="tabular-nums">{money(line.totalAmount)}</b></div>)}</div>
+        <div className="space-y-2 border-t pt-3 text-sm"><div className="flex justify-between"><span>جمع اقلام</span><span>{money(official.document.subtotal)}</span></div><div className="flex justify-between"><span>مالیات</span><span>{money(official.document.taxAmount)}</span></div><div className="flex justify-between font-black text-[#E56B1E]"><span>مبلغ رسمی پیش‌فاکتور</span><span>{money(official.document.totalAmount)}</span></div><p className="text-xs text-slate-500">هزینه ارسال هنوز محاسبه نشده است؛ مبلغ سند رسمی تغییر نمی‌کند.</p></div>
+        <div className="rounded-lg bg-slate-50 p-3 text-xs leading-6"><strong>روش‌های پرداخت مجاز</strong><p>نقدی آنلاین</p>{official.policy.methods.includes('credit') && <p>اعتباری، مهلت {official.policy.creditDays} روز</p>}{official.policy.methods.includes('check') && <p>چکی، مهلت {official.policy.checkDays} روز</p>}</div>
+        <p role="status" className="rounded-lg bg-amber-50 p-3 text-xs text-amber-900">ثبت نهایی سفارش و پرداخت تا تکمیل تعرفه‌های حمل و اتصال درگاه واقعی فعال نیست.</p>
+      </div>}
+      <p className="text-xs text-slate-500">سبد درخواست‌های قبلی شما بدون تغییر حفظ شده است.</p>
+    </section>;
+  }
 
   if (isEmpty) {
     return (
