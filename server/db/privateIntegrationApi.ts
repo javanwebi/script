@@ -318,9 +318,18 @@ async function attachSepidarDocument(req: Request, res: Response, identity: Auth
   const index = all.findIndex(item => String(item.id) === id);
   if (index < 0) throw apiError(404, 'استعلام موردنظر پیدا نشد.');
   const current = all[index];
+  const acceptedReferences = [id, String(current.inquiryNumber || current.id || '')];
+  if (!acceptedReferences.includes(relatedInquiryReference)) throw apiError(409, 'مرجع سند سپیدار با شناسه همین استعلام مطابقت ندارد.');
   if (!['pending','reviewing','answered'].includes(String(current.status || 'pending'))) {
     throw apiError(409, 'این استعلام در وضعیت قابل اتصال سند نیست.');
   }
+  const requestedItems = Array.isArray(current.items) && current.items.length ? current.items : [{ productCode: current.productCode, quantity: current.requestedQty }];
+  if (lines.length !== requestedItems.length || requestedItems.some((item: any) => {
+    const line = lines.find((candidate: any) => candidate.sku === String(item.productCode || item.sku || '').trim());
+    return !line || line.quantity !== Number(item.quantity || 1);
+  })) throw apiError(409, 'اقلام و تعداد سند سپیدار با درخواست مشتری مطابقت ندارد.');
+  const lineSubtotal = lines.reduce((sum: number, line: any) => sum + line.totalAmount, 0);
+  if (lineSubtotal !== subtotal) throw apiError(409, 'جمع ردیف‌های سند سپیدار با مبلغ پایه سند مطابقت ندارد.');
   if (current.sepidarDocument?.id && String(current.sepidarDocument.id) !== documentId) {
     throw apiError(409, 'برای این استعلام قبلاً سند سپیدار دیگری ثبت شده است.');
   }
@@ -335,6 +344,8 @@ async function attachSepidarDocument(req: Request, res: Response, identity: Auth
     dueDate: source.dueDate ? String(source.dueDate) : null,
     status: String(source.status || ''),
     currency,
+    subtotal,
+    taxAmount,
     totalAmount,
     paymentStatus: source.paymentStatus ? String(source.paymentStatus) : null,
     pdfUrl,
@@ -361,6 +372,7 @@ async function attachSepidarDocument(req: Request, res: Response, identity: Auth
     adminReply: 'پیش‌فاکتور رسمی از سپیدار دریافت شد.',
     answeredAt: new Date().toISOString(),
     priceValidityDate: document.dueDate,
+    revision: Math.max(1, Number(current.revision) || 1) + 1,
   };
   all[index] = updated;
   db.values.atlas_admin_inquiries_v1 = all;
