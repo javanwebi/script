@@ -20,6 +20,7 @@ import {registerAdminCustomerCredentialsApi} from './server/db/adminCustomerCred
 import {canStaff,catalogMutationPermission,assertStaffCommercialFields,preserveStaffCommercialFields,assertStaffCatalogStructure} from './server/db/staffPermissions';
 import {checkoutApi} from './server/db/checkout';
 import {runtimeApi,adminCatalogApi,primePublicCatalogCache,publicVariantReviewApi,publicHomePreviewApi,invalidatePublicCatalogCache} from './server/db/runtimeApi';
+import {customerShippingCatalogApi} from './server/db/shippingCatalog';
 import {databaseEnabled,database,adoptedSchema,assertProductionDatabaseConfig} from './server/db/connection';
 import {readProducts,readDocument,writeDocument,saveProducts} from './server/db/repository';
 import {transaction} from './server/db/connection';
@@ -468,6 +469,7 @@ registerCustomerIntelligenceApi(app);
 registerCustomPartRequestsApi(app);
 registerAdminCustomerCredentialsApi(app);
 app.get('/api/admin/reports',adminReportsApi);
+app.get('/api/shipping-catalog',customerShippingCatalogApi);
 app.post('/api/checkout',checkoutApi);
 app.get('/api/admin/catalog',adminCatalogApi);
 app.get('/api/runtime',runtimeApi);app.post('/api/runtime',runtimeApi);
