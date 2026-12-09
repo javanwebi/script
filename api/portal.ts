@@ -878,7 +878,7 @@ export default async function handler(
         fail(409, "این پیش‌فاکتور دیگر در انتظار تصمیم شما نیست.");
       const validUntil = current.priceValidityDate ? Date.parse(String(current.priceValidityDate)) : NaN;
       if (!Number.isFinite(validUntil) || validUntil <= Date.now()) {
-        inquiries[index] = { ...current, status: "expired", expiredAt: new Date().toISOString() };
+        inquiries[index] = { ...current, revision: Math.max(1, Number(current.revision) || 1) + 1, status: "expired", expiredAt: new Date().toISOString() };
         db.values.atlas_admin_inquiries_v1 = inquiries;
         await writeDb(db, revision, false, ["atlas_admin_inquiries_v1"]);
         fail(409, "مهلت اعتبار پیش‌فاکتور پایان یافته است. برای دریافت قیمت جدید با فروش تماس بگیرید.");
