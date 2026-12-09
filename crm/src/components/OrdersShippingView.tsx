@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import ShippingCatalogView from './ShippingCatalogView';
+import InventoryLookupView from './InventoryLookupView';
 import QuoteFulfillmentView from './QuoteFulfillmentView';
 import QuoteCheckoutQueue from './QuoteCheckoutQueue';
 import {
@@ -448,6 +449,7 @@ export default function OrdersShippingView({
       {/* TAB 2: SUPPLY / WAREHOUSE */}
       {tab === 'supply' && (
         <div className="space-y-3">
+          <InventoryLookupView />
           <div className="flex justify-end">
             <button
               type="button"
