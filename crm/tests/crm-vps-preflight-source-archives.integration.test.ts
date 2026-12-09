@@ -8,7 +8,7 @@ function extractQuery(source: string, variable: string): string {
   const start = source.indexOf(`report.${variable} = (await client.query(`);
   assert.ok(start >= 0, variable + ' query must exist');
   const quoteStart = source.indexOf('"', start);
-  const quoteEnd = source.indexOf('"\\n      )).rows;', quoteStart + 1);
+  const quoteEnd = source.indexOf('"\n      )).rows;', quoteStart + 1);
   assert.ok(quoteStart > start && quoteEnd > quoteStart, variable + ' SQL string must be extractable');
   return source.slice(quoteStart + 1, quoteEnd);
 }
