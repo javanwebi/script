@@ -492,9 +492,11 @@ if (env.DATABASE_URL) {
       report.crmTableCount = tables.length;
       report.crmTables = tables;
       const core = [
-        'schema_metadata','contacts','price_lists','price_list_items','inquiries','deals',
-        'proformas','orders','final_invoices','staff_users','roles','departments',
-        'website_customer_links','website_catalog_links','integration_outbox','webhook_inbox'
+        'schema_metadata','seller_profile','sanatpish_config','sync_state','settings_lists',
+        'sms_gateway_config','system_settings','accounting_config','website_integration',
+        'contacts','price_lists','price_list_items','inquiries','deals','proformas','orders',
+        'final_invoices','staff_users','roles','departments','website_customer_links',
+        'website_catalog_links','integration_outbox','webhook_inbox'
       ];
       report.crmCoreRowCounts = {};
       for (const name of core) {
