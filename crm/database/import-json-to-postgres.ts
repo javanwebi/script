@@ -185,7 +185,7 @@ function canonicalRows(rows: PlannedRow[]) {
     .sort((a, b) => a.table.localeCompare(b.table) || a.sourceKey.localeCompare(b.sourceKey));
 }
 
-async function verifyImportedBusinessData(
+export async function verifyImportedBusinessData(
   client: any,
   snapshot: Snapshot,
   expectedTableRows: Record<string, number>,
