@@ -136,9 +136,9 @@ export async function createAdoptedOrder(client: SqlClient, profile: Row, input:
     quote = quoteRow?.raw_payload || null;
     // The official Sepidar basket must not fall through to the older local-price
     // checkout before CRM shipping and verified payment handling are implemented.
-    if (quote?.sepidarDocument) throw invalid('ثبت نهایی سفارش سپیدار تا تکمیل پرداخت و تعرفه حمل تأییدشده فعال نیست.', 409);
     if (!quote || String(quote.customerId || '') !== String(profile.id))
       throw invalid('پیش‌فاکتور متعلق به حساب شما پیدا نشد.', 404);
+    if (quote.sepidarDocument) throw invalid('ثبت نهایی سفارش سپیدار تا تکمیل پرداخت و تعرفه حمل تأییدشده فعال نیست.', 409);
     if (quoteRow.status !== 'approved' || quote.status !== 'approved' || quote.customerDecision !== 'accepted')
       throw invalid('ابتدا باید همین پیش‌فاکتور را در پنل مشتری تأیید کنید.', 409);
     if (quote.convertedOrderId || quote.status === 'converted_to_order')
