@@ -79,10 +79,9 @@ test('VPS read-only preflight never emits arbitrary keys from known-path archive
   assert.ok(start >= 0 && end > start, 'known-path archive metadata query must be present');
   const querySection = source.slice(start, end);
   assert.match(querySection, /top_level_key_count/);
-  assert.match(querySection, /source_group/);
   assert.match(querySection, /recognized_top_level_keys/);
-  assert.match(querySection, /recognized_array_item_keys/);
   assert.doesNotMatch(querySection, /AS top_level_keys/);
+  assert.doesNotMatch(querySection, /SELECT\s+payload\s*(?:,|FROM)/i, 'raw archive payload must never be selected');
 });
 
 test('VPS read-only preflight inspects scoped and other archives without exposing payload values or source paths', () => {
@@ -90,22 +89,21 @@ test('VPS read-only preflight inspects scoped and other archives without exposin
   const source = readFileSync(scriptPath, 'utf8');
   const start = source.indexOf('report.sourceArchiveUnclassifiedMetadata = (await client.query(');
   const end = source.indexOf('      )).rows;', start);
-  assert.ok(start >= 0 && end > start, 'other archive metadata query must be present');
+  assert.ok(start >= 0 && end > start, 'unclassified archive metadata query must be present');
   const querySection = source.slice(start, end);
-  assert.match(querySection, /source_path NOT LIKE 'history\/%' AND source_path NOT LIKE 'volume-images\/%'/);
-  assert.match(querySection, /jsonb_object_keys\(payload\)/);
-  assert.match(querySection, /jsonb_each\(payload\)/);
-  assert.match(querySection, /WHEN jsonb_typeof\(payload\)='array' THEN CASE WHEN jsonb_array_length\(payload\)>0/);
-  assert.match(querySection, /first_array_item_key_count/);
-  assert.doesNotMatch(querySection, /first_array_item_keys/, 'arbitrary array object keys must not be emitted');
-  assert.match(querySection, /WHEN jsonb_typeof\(v\)='array' THEN CASE WHEN jsonb_array_length\(v\)>0/);
+  assert.match(querySection, /source_group/);
+  assert.match(querySection, /archive\.source_path NOT LIKE 'history\/global\/%' AND archive\.source_path NOT LIKE 'volume-images\/%'/);
+  assert.match(querySection, /jsonb_object_keys\(archive\.payload\)/);
+  assert.match(querySection, /jsonb_each\(archive\.payload\)/);
+  assert.match(querySection, /jsonb_each\(v\)/);
   assert.match(querySection, /recognized_top_level_keys/);
+  assert.match(querySection, /recognized_array_item_keys/);
   assert.match(querySection, /recognized_nested_keys/);
   assert.match(querySection, /nested_collection_metadata/);
-  assert.match(querySection, /jsonb_each\(v\)/);
-  assert.match(querySection, /top_level_key_count/);
-  assert.match(querySection, /WHERE k = ANY\(ARRAY\[/);
-  assert.match(querySection, /WHERE nk = ANY\(ARRAY\[/);
-  assert.match(querySection, /top_level_value_metadata/);
-  assert.doesNotMatch(querySection, /SELECT\s+payload\s*(?:,|FROM)/i, 'raw archive payload must never be selected');
+  assert.match(querySection, /first_array_item_key_count/);
+  assert.match(querySection, /WHERE k = ANY\(allowed\.collection_keys\)/);
+  assert.match(querySection, /WHERE nk = ANY\(allowed\.collection_keys\)/);
+  assert.match(querySection, /WHERE fk = ANY\(allowed\.field_keys\)/);
+  assert.doesNotMatch(querySection, /SELECT\s+archive\.source_path\s*(?:,|FROM)/i, 'raw archive source paths must never be selected');
+  assert.doesNotMatch(querySection, /SELECT\s+archive\.payload\s*(?:,|FROM)/i, 'raw archive payload must never be selected');
 });
