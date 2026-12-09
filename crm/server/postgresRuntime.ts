@@ -9,6 +9,7 @@ type SnapshotStore = {
   snapshot: CrmDatabase;
   original: CrmDatabase;
   committed: boolean;
+  claimedWebhookEventIds: string[];
   flushPromise?: Promise<void>;
 };
 
@@ -20,7 +21,7 @@ type VersionedSnapshot = {
 
 type RuntimeRepository = Pick<
   PostgresCrmRepository,
-  'readVersioned' | 'update' | 'createBackup' | 'listBackups' | 'restoreBackup'
+  'readVersioned' | 'update' | 'createBackup' | 'listBackups' | 'restoreBackup' | 'claimWebhookEventId' | 'failWebhookEventIds'
 >;
 
 export class CrmPostgresWriteConflict extends Error {
@@ -86,6 +87,7 @@ export function createPostgresCrmRuntime(repository: RuntimeRepository = new Pos
       snapshot,
       original: clone(snapshot),
       committed: false,
+      claimedWebhookEventIds: [],
     };
   }
 
@@ -100,13 +102,36 @@ export function createPostgresCrmRuntime(repository: RuntimeRepository = new Pos
     return store;
   }
 
+  async function rollback(store: SnapshotStore, reason: string): Promise<void> {
+    if (store.committed) return;
+    store.committed = true;
+    invalidate();
+    const claimed = [...store.claimedWebhookEventIds];
+    store.claimedWebhookEventIds = [];
+    if (claimed.length) {
+      await repository.failWebhookEventIds(claimed, reason).catch((error) => {
+        console.error('CRM_WEBHOOK_CLAIM_RELEASE_FAILED', redactSensitiveText(error instanceof Error ? error.message : String(error), 200));
+      });
+    }
+  }
+
+  async function claimWebhookEventId(eventId: string): Promise<boolean> {
+    const store = currentStore();
+    const claimed = await repository.claimWebhookEventId(eventId);
+    if (claimed) {
+      store.claimedWebhookEventIds.push(eventId);
+      invalidate();
+    }
+    return claimed;
+  }
+
   async function flush(store: SnapshotStore): Promise<void> {
     if (store.flushPromise) return store.flushPromise;
     const pending = (async () => {
       const roots = (Object.keys(store.snapshot) as (keyof CrmDatabase)[])
         .filter((root) => root !== 'meta' && !isDeepStrictEqual(store.original[root], store.snapshot[root]));
 
-      if (!roots.length) {
+      if (!roots.length && !store.claimedWebhookEventIds.length) {
         store.committed = true;
         return;
       }
@@ -118,12 +143,13 @@ export function createPostgresCrmRuntime(repository: RuntimeRepository = new Pos
           }
           (latest as any)[root] = clone((store.snapshot as any)[root]);
         }
-      });
+      }, { completeWebhookEventIds: store.claimedWebhookEventIds });
+      store.claimedWebhookEventIds = [];
 
       invalidate();
       store.committed = true;
-    })().catch((error) => {
-      invalidate();
+    })().catch(async (error) => {
+      await rollback(store, error instanceof Error ? error.message : 'CRM transaction failed');
       throw error;
     });
     store.flushPromise = pending;
@@ -163,9 +189,9 @@ export function createPostgresCrmRuntime(repository: RuntimeRepository = new Pos
         endStarted = true;
         // Failed responses must discard staged business mutations.
         if (res.statusCode >= 400 || res.destroyed || req.aborted) {
-          store.committed = true;
-          invalidate();
-          return originalEnd(...args);
+          void rollback(store, 'HTTP ' + res.statusCode + ' response; webhook business operation was not committed')
+            .finally(() => originalEnd(...args));
+          return res;
         }
         void flush(store)
           .then(() => originalEnd(...args))
@@ -201,7 +227,7 @@ export function createPostgresCrmRuntime(repository: RuntimeRepository = new Pos
       };
       res.once('finish', invalidateAfterResponse);
       res.once('close', () => {
-        if (!endStarted) store.committed = true;
+        if (!endStarted) void rollback(store, 'Client connection closed before CRM response commit');
         invalidateAfterResponse();
       });
 
@@ -219,8 +245,7 @@ export function createPostgresCrmRuntime(repository: RuntimeRepository = new Pos
         return result;
       } catch (error) {
         // Never commit staged changes when an enclosing operation fails.
-        store.committed = true;
-        invalidate();
+        await rollback(store, error instanceof Error ? error.message : 'CRM background operation failed');
         throw error;
       }
     });
@@ -230,7 +255,7 @@ export function createPostgresCrmRuntime(repository: RuntimeRepository = new Pos
     await loadCachedSnapshot();
   }
 
-  const runtime = { adapter, middleware, warm, invalidate, runWithSnapshot };
+  const runtime = { adapter, middleware, warm, invalidate, runWithSnapshot, claimWebhookEventId };
   activeRuntime = runtime;
   return runtime;
 }
@@ -239,6 +264,11 @@ type ActiveRuntime = ReturnType<typeof createPostgresCrmRuntime>;
 let activeRuntime: ActiveRuntime | null = null;
 
 /** Run poller/background work through the same PostgreSQL snapshot and commit boundary. */
+export async function claimPostgresCrmWebhookEvent(eventId: string): Promise<boolean> {
+  if (!activeRuntime) throw new Error('CRM_POSTGRES_RUNTIME_NOT_INSTALLED');
+  return activeRuntime.claimWebhookEventId(eventId);
+}
+
 export async function runWithPostgresCrmSnapshot<T>(operation: () => Promise<T> | T): Promise<T> {
   if (!activeRuntime) {
     throw new Error('CRM_POSTGRES_RUNTIME_NOT_INSTALLED');
