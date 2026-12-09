@@ -581,95 +581,10 @@ if (env.DATABASE_URL) {
         'SELECT count(*)::text AS n FROM app_private.source_archives'
       )).rows[0].n);
       report.sourceArchiveGroups = (await client.query(
-        "SELECT CASE WHEN source_path LIKE 'volume-images/%' THEN 'volume-images' WHEN source_path LIKE 'history/global/%' THEN 'history/global' WHEN source_path LIKE 'history/%' THEN 'history/scoped' ELSE 'other' END AS source_group, jsonb_typeof(payload) AS payload_type, count(*)::text AS archive_rows, coalesce(sum(CASE WHEN jsonb_typeof(payload)='array' THEN jsonb_array_length(payload) WHEN jsonb_typeof(payload)='object' AND jsonb_typeof(payload->'entries')='array' THEN jsonb_array_length(payload->'entries') ELSE 0 END),0)::text AS contained_items, coalesce(sum(octet_length(payload::text)),0)::text AS payload_bytes, min(imported_at) AS first_imported_at, max(imported_at) AS last_imported_at FROM app_private.source_archives GROUP BY 1,2 ORDER BY 1,2"
+        "SELECT CASE WHEN source_path LIKE 'volume-images/%' THEN 'volume-images' WHEN source_path IN ('history/global/atlas_admin_customers_v1','history/global/atlas_legacy_customers_v1','history/global/atlas_customers_approval_v2','history/global/atlas_admin_inquiries_v1','history/global/hyper_sanat_inquiries_v2','history/global/atlas_price_lists_v2','history/global/atlas_admin_orders_v1','history/global/hyper_sanat_orders_v2','history/global/atlas_admin_tickets_v1','history/global/atlas_admin_dealers_v1','history/global/atlas_admin_active_agencies_v1','history/global/atlas_admin_official_invoices_v1','history/global/atlas_admin_sms_logs_v1','history/global/hyper_sanat_sms_v2','history/global/atlas_admin_price_logs_v1') THEN source_path WHEN source_path LIKE 'history/global/%' THEN 'history/global/other' WHEN source_path LIKE 'history/%' THEN 'history/scoped' ELSE 'other' END AS source_group, jsonb_typeof(payload) AS payload_type, count(*)::text AS archive_rows, coalesce(sum(CASE WHEN jsonb_typeof(payload)='array' THEN jsonb_array_length(payload) WHEN jsonb_typeof(payload)='object' AND jsonb_typeof(payload->'entries')='array' THEN jsonb_array_length(payload->'entries') ELSE 0 END),0)::text AS contained_items, coalesce(sum(octet_length(payload::text)),0)::text AS payload_bytes, min(imported_at) AS first_imported_at, max(imported_at) AS last_imported_at FROM app_private.source_archives GROUP BY 1,2 ORDER BY 1,2"
       )).rows;
       report.sourceArchiveOperationalCandidates = (await client.query(
-        "SELECT CASE WHEN source_path LIKE 'volume-images/%' THEN source_path WHEN source_path LIKE 'history/global/%' THEN regexp_replace(source_path,'^history/global/','history/global/') WHEN source_path LIKE 'history/%' THEN regexp_replace(source_path,'^history/[^/]+/','history/<scope>/') ELSE regexp_replace(source_path,'/[^/]+    if (privateTables.includes('scoped_documents')) {
-      report.privateScopedDocumentsByNamespace = (await client.query(
-        "SELECT namespace, count(*)::text AS records, count(DISTINCT scope_id)::text AS scopes FROM app_private.scoped_documents GROUP BY namespace ORDER BY namespace"
-      )).rows;
-    }
-    const authUsers = await client.query(
-      "SELECT EXISTS(SELECT 1 FROM information_schema.tables WHERE table_schema='auth' AND table_name='users') AS present"
-    );
-    report.authUsersTableExists = Boolean(authUsers.rows[0].present);
-    if (report.authUsersTableExists) {
-      try {
-        const count = await client.query('SELECT count(*)::text AS n FROM auth.users');
-        report.authUserCount = Number(count.rows[0].n);
-      } catch (error) {
-        report.authUserCount = 'not_readable';
-      }
-    }
-    await client.query('ROLLBACK');
-    report.readOnlyTransactionCompleted = true;
-  } catch (error) {
-    report.status = 'connection_or_query_failed';
-    report.errorCode = error && error.code ? String(error.code) : 'UNCLASSIFIED';
-  } finally {
-    if (client) {
-      try { await client.query('ROLLBACK'); } catch (_) {}
-      client.release();
-    }
-    if (pool) {
-      try { await pool.end(); } catch (_) {}
-    }
-  }
-} else {
-  report.status = 'database_url_not_configured';
-}
-console.log(JSON.stringify(report));
-})().catch((error) => {
-  console.log(JSON.stringify({ status: 'inspection_failed', errorCode: error && error.code ? String(error.code) : 'UNCLASSIFIED' }));
-});
-NODE
-)"; then
-    printf '%s\n' "$DB_REPORT"
-    WEBSITE_DB_FP="$(python3 -c 'import json,sys; print(json.load(sys.stdin).get("databaseEndpointFingerprint",""))' <<<"$DB_REPORT" 2>/dev/null || true)"
-  else
-    printf '%s\n' "DATABASE_INSPECTION=UNAVAILABLE_NODE_OR_POSTGRES_CLIENT"
-  fi
-fi
-
-printf '%s\n' "===== CRM CONTAINER ENVIRONMENT INVENTORY ====="
-if ((${#CRM_CONTAINERS[@]} == 0)); then
-  printf '%s\n' "CRM_CONTAINERS=NOT_FOUND"
-else
-  for container in "${CRM_CONTAINERS[@]}"; do
-    docker inspect "$container" | python3 -c '
-import json,sys,hashlib
-from urllib.parse import urlparse
-d=json.load(sys.stdin)[0]
-env=dict(x.split("=",1) for x in d.get("Config",{}).get("Env",[]) if "=" in x)
-keys=["CRM_PREVIEW_MODE","CRM_RUNTIME_BACKEND","DATA_BACKEND","DATABASE_SCHEMA","DATABASE_ENV","DATABASE_SSL"]
-fp=""
-try:
- u=urlparse(env.get("DATABASE_URL",""))
- if u.hostname:
-  fp=hashlib.sha256((u.hostname+":"+(str(u.port or 5432))+u.path).encode()).hexdigest()[:16]
-except Exception:
- pass
-website_fp=sys.argv[1]
-print(json.dumps({
- "container":d.get("Name","").lstrip("/"),
- "state":d.get("State",{}).get("Status"),
- "environment":{k:env.get(k,"") for k in keys},
- "databaseUrlConfigured":bool(env.get("DATABASE_URL")),
- "databaseEndpointFingerprint":fp,
- "sameDatabaseEndpointAsWebsite":bool(fp and website_fp and fp==website_fp),
- "workingDirectory":d.get("Config",{}).get("WorkingDir")
-},ensure_ascii=False))
-' "$WEBSITE_DB_FP"
-  done
-fi
-
-printf '%s\n' "===== PREFLIGHT CONCLUSION ====="
-printf '%s\n' "CUTOVER_STATUS=NOT_PERFORMED"
-printf '%s\n' "MIGRATION_STATUS=NOT_RUN"
-printf '%s\n' "IMPORT_STATUS=NOT_RUN"
-printf '%s\n' "DECISION=REVIEW_OUTPUT_AND_RECONCILE_REAL_SOURCE_BEFORE_ANY_PRODUCTION_CHANGE"
-printf '%s\n' "SAFETY=NO_FILES_OR_DATABASE_ROWS_WERE_MODIFIED_BY_THIS_SCRIPT"
-,'/<redacted>') END AS safe_source_path, sha256, imported_at, jsonb_typeof(payload) AS payload_type, CASE WHEN jsonb_typeof(payload)='array' THEN jsonb_array_length(payload) WHEN jsonb_typeof(payload)='object' AND jsonb_typeof(payload->'entries')='array' THEN jsonb_array_length(payload->'entries') ELSE NULL END AS contained_items, CASE WHEN jsonb_typeof(payload)='object' THEN (SELECT array_agg(k ORDER BY k) FROM jsonb_object_keys(payload) AS keys(k)) ELSE NULL END AS top_level_keys FROM app_private.source_archives WHERE source_path ~* '(customer|contact|order|inquir|price|deal|proforma|invoice|payment|cheque|sms|ticket|warehouse|agency|user|cart|wishlist|saved)' OR source_path LIKE 'volume-images/%' ORDER BY source_path"
+        "SELECT source_path AS safe_source_path, sha256, imported_at, jsonb_typeof(payload) AS payload_type, CASE WHEN jsonb_typeof(payload)='array' THEN jsonb_array_length(payload) WHEN jsonb_typeof(payload)='object' AND jsonb_typeof(payload->'entries')='array' THEN jsonb_array_length(payload->'entries') ELSE NULL END AS contained_items, CASE WHEN jsonb_typeof(payload)='object' THEN (SELECT array_agg(k ORDER BY k) FROM jsonb_object_keys(payload) AS keys(k)) ELSE NULL END AS top_level_keys FROM app_private.source_archives WHERE source_path IN ('history/global/atlas_admin_customers_v1','history/global/atlas_legacy_customers_v1','history/global/atlas_customers_approval_v2','history/global/atlas_admin_inquiries_v1','history/global/hyper_sanat_inquiries_v2','history/global/atlas_price_lists_v2','history/global/atlas_admin_orders_v1','history/global/hyper_sanat_orders_v2','history/global/atlas_admin_tickets_v1','history/global/atlas_admin_dealers_v1','history/global/atlas_admin_active_agencies_v1','history/global/atlas_admin_official_invoices_v1','history/global/atlas_admin_sms_logs_v1','history/global/hyper_sanat_sms_v2','history/global/atlas_admin_price_logs_v1') OR source_path LIKE 'volume-images/%' ORDER BY source_path"
       )).rows;
     }
     if (privateTables.includes('scoped_documents')) {
