@@ -4,7 +4,6 @@ import {
   addDaysToDate,
   appendCustomerEventInDb,
   appendSecurityAuditLogInDb,
-  computeProformaFinancials,
   ContactRecord,
   convertCurrencyAmount,
   crmRepo,
@@ -79,7 +78,13 @@ export function createOperationsRouter(): Router {
     const contact = contactId ? db.contacts.find((c) => c.id === contactId) : undefined;
     const now = new Date().toISOString();
     const slaDeadlineAt = new Date(Date.now() + Math.max(1, Number(slaHours) || 4) * 3600_000).toISOString();
-    const calc = computeProformaFinancials({ items, taxEnabled: false, taxPercent: 0 });
+    const requestItems = (Array.isArray(items) ? items : []).map((item: any) => ({
+      ...item,
+      unitPrice: 0,
+      discountPercent: 0,
+      totalPrice: 0,
+      priceSource: 'sepidar' as const,
+    }));
     const seq = db.inquiries.length + 1001;
 
     const inquiry: UnifiedInquiryRecord = {
@@ -97,7 +102,7 @@ export function createOperationsRouter(): Router {
       assignedExpert: String(assignedExpert || ctx.user.fullName).trim(),
       priority,
       status: 'new',
-      items: calc.items,
+      items: requestItems,
       notes: String(notes || '').trim(),
       slaDeadlineAt,
       history: [
