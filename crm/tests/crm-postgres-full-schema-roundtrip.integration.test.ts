@@ -21,7 +21,7 @@ test('full CRM source snapshot imports and round-trips across every normalized P
 
   try {
     const source = buildInitialDatabase();
-    const secretEnv: Record<string, string> = {
+    const secretEnv: Record<string, string | undefined> = {
       SANATPISH_CLIENT_SECRET: source.sanatpishConfig.clientSecret,
       SMS_GATEWAY_API_KEY: source.smsGatewayConfig.apiKey,
       SMS_GATEWAY_PASSWORD: source.smsGatewayConfig.password,
