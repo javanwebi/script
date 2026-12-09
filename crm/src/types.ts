@@ -934,6 +934,7 @@ export interface SepidarAuthorityStatus {
   state: 'awaiting_api_contract' | 'connected' | 'error';
   capabilities: {
     products: boolean;
+    customers: boolean;
     customerPrices: boolean;
     stock: boolean;
     proformas: boolean;
