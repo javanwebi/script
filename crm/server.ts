@@ -1106,308 +1106,34 @@ app.post('/api/crm/import/contacts', (req, res) => {
   });
 });
 
-// ==================== PRICE LISTS (A-E) & CATALOG ITEMS ====================
-app.get('/api/crm/price-lists', (_req, res) => {
-  const db = crmRepo.read();
-  res.json({ ok: true, priceLists: db.priceLists, items: db.priceListItems });
-});
-
-app.post('/api/crm/price-lists', (req, res) => {
-  const { code, name, description, discountPercentFromBase = 0, currency = 'IRR' } = req.body || {};
-  if (!code || !name) {
-    return res.status(400).json({ ok: false, error: 'کد گرید و عنوان لیست قیمت الزامی است.' });
-  }
-  const now = new Date().toISOString();
-  const cleanCode = String(code).trim().toUpperCase();
-  const newList: PriceListRecord = {
-    id: `pl-grade-${cleanCode.toLowerCase()}-${Date.now().toString(36)}`,
-    code: cleanCode,
-    name: String(name).trim(),
-    description: String(description || '').trim(),
-    discountPercentFromBase: Number(discountPercentFromBase) || 0,
-    currency: currency === 'TOMAN' ? 'TOMAN' : 'IRR',
-    isActive: true,
-    lastSource: 'manual',
-    lastSyncedAt: now,
-    updatedAt: now,
-  };
-
-  crmRepo.update((d) => {
-    d.priceLists.push(newList);
-    // Auto-calculate initial prices for existing catalog items using discount percent
-    const factor = Math.max(0, 1 - newList.discountPercentFromBase / 100);
-    d.priceListItems = d.priceListItems.map((item) => ({
-      ...item,
-      prices: {
-        ...item.prices,
-        [newList.id]: Math.round(item.basePrice * factor),
-      },
-    }));
-  });
-
-  res.status(201).json({ ok: true, data: newList });
-});
-
-app.patch('/api/crm/price-lists/:id', (req, res) => {
-  const { id } = req.params;
-  const patch = req.body || {};
-  const db = crmRepo.read();
-  const idx = db.priceLists.findIndex((p) => p.id === id);
-  if (idx === -1) return res.status(404).json({ ok: false, error: 'لیست قیمت یافت نشد.' });
-
-  const updated: PriceListRecord = {
-    ...db.priceLists[idx],
-    ...patch,
-    id,
-    updatedAt: new Date().toISOString(),
-  };
-
-  crmRepo.update((d) => {
-    d.priceLists[idx] = updated;
-    if (patch.recalculateItemsFromBase && typeof patch.discountPercentFromBase === 'number') {
-      const factor = Math.max(0, 1 - patch.discountPercentFromBase / 100);
-      d.priceListItems = d.priceListItems.map((it) => ({
-        ...it,
-        prices: {
-          ...it.prices,
-          [id]: Math.round(it.basePrice * factor),
-        },
-        updatedAt: new Date().toISOString(),
-      }));
-    }
-  });
-
-  res.json({ ok: true, data: updated });
-});
-
-app.post('/api/crm/price-lists/items', async (req, res) => {
-  const body = req.body || {};
-  if (!body.title || !body.sku) {
-    return res.status(400).json({ ok: false, error: 'کد کالا (SKU) و عنوان کالا الزامی است.' });
+// ==================== READ-ONLY COMMERCIAL CATALOG (SEPIDAR) ====================
+app.get('/api/crm/price-lists', async (_req, res) => {
+  const authority = await sepidarReadOnly.status();
+  if (!authority.connected) {
+    return res.json({ ok: true, source: 'sepidar', readOnly: true, connected: false, priceLists: [], items: [], message: authority.message });
   }
   const db = crmRepo.read();
-  const now = new Date().toISOString();
-  const basePrice = Number(body.basePrice) || 0;
-  const computedPrices: Record<string, number> = {};
-  for (const pl of db.priceLists) {
-    if (body.prices && body.prices[pl.id] !== undefined) {
-      computedPrices[pl.id] = Number(body.prices[pl.id]) || 0;
-    } else {
-      computedPrices[pl.id] = Math.round(basePrice * (1 - (pl.discountPercentFromBase || 0) / 100));
-    }
-  }
-
-  const newItem: PriceListItemRecord = {
-    id: `item-${crypto.randomUUID().slice(0, 8)}`,
-    sku: String(body.sku).trim(),
-    accountingCode: body.accountingCode ? String(body.accountingCode).trim() : undefined,
-    title: String(body.title).trim(),
-    category: body.category ? String(body.category).trim() : 'عمومی',
-    unit: body.unit ? String(body.unit).trim() : 'عدد',
-    stockQuantity: Number(body.stockQuantity) || 0,
-    basePrice,
-    prices: computedPrices,
-    description: body.description ? String(body.description).trim() : '',
-    isActive: true,
-    updatedAt: now,
-  };
-
-  crmRepo.update((d) => {
-    d.priceListItems.unshift(newItem);
-  });
-
-  await dispatchWebsiteWebhook('price_list.updated', {
-    action: 'item_created',
-    sku: newItem.sku,
-    prices: newItem.prices,
-  });
-
-  res.status(201).json({ ok: true, data: newItem });
-});
-
-app.patch('/api/crm/price-lists/items/:id', async (req, res) => {
-  const { id } = req.params;
-  const patch = req.body || {};
-  const db = crmRepo.read();
-  const idx = db.priceListItems.findIndex((i) => i.id === id);
-  if (idx === -1) return res.status(404).json({ ok: false, error: 'کالا یافت نشد.' });
-
-  const prev = db.priceListItems[idx];
-  const updated: PriceListItemRecord = {
-    ...prev,
-    ...patch,
-    id: prev.id,
-    prices: patch.prices ? { ...prev.prices, ...patch.prices } : prev.prices,
-    updatedAt: new Date().toISOString(),
-  };
-
-  crmRepo.update((d) => {
-    d.priceListItems[idx] = updated;
-  });
-
-  await dispatchWebsiteWebhook('price_list.updated', {
-    action: 'item_updated',
-    sku: updated.sku,
-    prices: updated.prices,
-    stockQuantity: updated.stockQuantity,
-  });
-
-  res.json({ ok: true, data: updated });
-});
-
-app.delete('/api/crm/price-lists/items/:id', (req, res) => {
-  crmRepo.update((d) => {
-    d.priceListItems = d.priceListItems.filter((i) => i.id !== req.params.id);
-  });
-  res.json({ ok: true });
-});
-
-// REAL EXCEL IMPORT FOR PRICE LISTS (supports single target grade OR multi-grade columns A-E)
-app.post('/api/crm/import/price-list', async (req, res) => {
-  const {
-    targetPriceListId,
-    rows,
-    fileName = 'price-list.xlsx',
-    mode = 'single_list', // 'single_list' | 'multi_grade'
-  } = req.body || {};
-
-  if (!Array.isArray(rows) || rows.length === 0) {
-    return res.status(400).json({ ok: false, error: 'هیچ ردیف کالایی در فایل یافت نشد.' });
-  }
-
-  const db = crmRepo.read();
-  const targetPL = db.priceLists.find((p) => p.id === targetPriceListId);
-  if (mode === 'single_list' && !targetPL) {
-    return res.status(400).json({ ok: false, error: 'لیست قیمت مقصد انتخاب نشده است.' });
-  }
-
-  const now = new Date().toISOString();
-  let createdCount = 0;
-  let updatedCount = 0;
-
-  const parseNum = (v: any): number => {
-    if (v === null || v === undefined || v === '') return 0;
-    const cleaned = normalizeDigits(String(v)).replace(/[^\d.-]/g, '');
-    return Number(cleaned) || 0;
-  };
-
-  crmRepo.update((d) => {
-    for (const raw of rows) {
-      const sku = String(raw.sku || raw.code || '').trim();
-      const title = String(raw.title || raw.name || '').trim();
-      if (!sku && !title) continue;
-
-      const effectiveSku = sku || `SKU-${Math.floor(10000 + Math.random() * 90000)}`;
-      const existingIdx = d.priceListItems.findIndex(
-        (it) =>
-          (sku && it.sku.toLowerCase() === sku.toLowerCase()) ||
-          (title && it.title.trim() === title)
-      );
-
-      const stockVal = raw.stockQuantity !== undefined ? parseNum(raw.stockQuantity) : undefined;
-      const singlePriceVal = parseNum(raw.price);
-      const basePriceVal = parseNum(raw.basePrice) || singlePriceVal;
-
-      if (existingIdx >= 0) {
-        const existing = d.priceListItems[existingIdx];
-        const nextPrices = { ...existing.prices };
-
-        if (mode === 'multi_grade') {
-          for (const pl of d.priceLists) {
-            const key = `price_${pl.code}`;
-            if (raw[key] !== undefined && raw[key] !== '') {
-              nextPrices[pl.id] = parseNum(raw[key]);
-            }
-          }
-        } else if (targetPL && singlePriceVal > 0) {
-          nextPrices[targetPL.id] = singlePriceVal;
-        }
-
-        d.priceListItems[existingIdx] = {
-          ...existing,
-          title: title || existing.title,
-          accountingCode: raw.accountingCode ? String(raw.accountingCode).trim() : existing.accountingCode,
-          unit: raw.unit ? String(raw.unit).trim() : existing.unit,
-          category: raw.category ? String(raw.category).trim() : existing.category,
-          stockQuantity: stockVal !== undefined ? stockVal : existing.stockQuantity,
-          basePrice: basePriceVal > 0 ? basePriceVal : existing.basePrice,
-          prices: nextPrices,
-          updatedAt: now,
-        };
-        updatedCount++;
-      } else {
-        const nextPrices: Record<string, number> = {};
-        for (const pl of d.priceLists) {
-          if (mode === 'multi_grade') {
-            const key = `price_${pl.code}`;
-            nextPrices[pl.id] =
-              raw[key] !== undefined && raw[key] !== ''
-                ? parseNum(raw[key])
-                : Math.round(basePriceVal * (1 - (pl.discountPercentFromBase || 0) / 100));
-          } else if (targetPL && pl.id === targetPL.id) {
-            nextPrices[pl.id] = singlePriceVal;
-          } else {
-            nextPrices[pl.id] = Math.round(
-              basePriceVal * (1 - (pl.discountPercentFromBase || 0) / 100)
-            );
-          }
-        }
-
-        d.priceListItems.unshift({
-          id: `item-${crypto.randomUUID().slice(0, 8)}`,
-          sku: effectiveSku,
-          accountingCode: raw.accountingCode ? String(raw.accountingCode).trim() : undefined,
-          title: title || effectiveSku,
-          category: raw.category ? String(raw.category).trim() : 'ایمپورت اکسل',
-          unit: raw.unit ? String(raw.unit).trim() : 'عدد',
-          stockQuantity: stockVal ?? 100,
-          basePrice: basePriceVal,
-          prices: nextPrices,
-          description: raw.description ? String(raw.description).trim() : '',
-          isActive: true,
-          updatedAt: now,
-        });
-        createdCount++;
-      }
-    }
-
-    // Update priceList sync metadata
-    d.priceLists = d.priceLists.map((pl) => {
-      if (mode === 'multi_grade' || pl.id === targetPriceListId) {
-        return { ...pl, lastSource: 'excel', lastSyncedAt: now, updatedAt: now };
-      }
-      return pl;
-    });
-
-    d.importLogs.unshift({
-      id: `imp-${Date.now()}`,
-      date: formatPersianDateTime(),
-      rowCount: createdCount + updatedCount,
-      createdCount,
-      updatedCount,
-      author: 'حامد ریسمانیان',
-      entityType: 'price_list',
-      targetName: mode === 'multi_grade' ? 'همه لیست‌های قیمت (A تا E)' : targetPL?.name,
-      status: 'انجام شده',
-      fileName,
-    });
-  });
-
-  const webhookLog = await dispatchWebsiteWebhook('price_list.updated', {
-    source: 'excel_import',
-    targetPriceListId: mode === 'multi_grade' ? 'all' : targetPriceListId,
-    createdCount,
-    updatedCount,
-  });
-
-  res.json({
+  return res.json({
     ok: true,
-    createdCount,
-    updatedCount,
-    totalProcessed: createdCount + updatedCount,
-    webhookLog,
+    source: 'sepidar',
+    readOnly: true,
+    connected: true,
+    priceLists: db.priceLists.filter((p) => (p as any).lastSource === 'sepidar'),
+    items: db.priceListItems.filter((p) => (p as any).sourceSystem === 'sepidar'),
   });
 });
+
+const commercialMasterReadOnly = (_req: Request, res: Response) => res.status(405).json({
+  ok: false,
+  code: 'SEPIDAR_READ_ONLY_ONLY',
+  error: 'کالا، قیمت، گریدهای قیمت و موجودی در سپیدار مرجع اصلی دارند و از CRM قابل ایجاد، ویرایش، حذف یا ایمپورت نیستند.',
+});
+app.post('/api/crm/price-lists', commercialMasterReadOnly);
+app.patch('/api/crm/price-lists/:id', commercialMasterReadOnly);
+app.post('/api/crm/price-lists/items', commercialMasterReadOnly);
+app.patch('/api/crm/price-lists/items/:id', commercialMasterReadOnly);
+app.delete('/api/crm/price-lists/items/:id', commercialMasterReadOnly);
+app.post('/api/crm/import/price-list', commercialMasterReadOnly);
 
 // ==================== DEALS & PIPELINES PERSISTENCE ====================
 app.get('/api/crm/deals', (_req, res) => {
