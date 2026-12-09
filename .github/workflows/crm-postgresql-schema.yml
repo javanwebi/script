@@ -111,7 +111,7 @@ jobs:
                   subprocess.run(["node", "--check", filename], check=True)
               finally:
                   os.unlink(filename)
-          if len(snippets["NODE"]) != 2 or len(snippets["PY"]) != 2:
+          if len(snippets["NODE"]) != 2 or len(snippets["PY"]) != 3:
               raise SystemExit("unexpected preflight snippet count: " + repr({k: len(v) for k,v in snippets.items()}))
           print("PREFLIGHT_EMBEDDED_SNIPPETS_SYNTAX_OK")
           PY
