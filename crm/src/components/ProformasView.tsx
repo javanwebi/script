@@ -669,6 +669,8 @@ export default function ProformasView({
   const [sepidarInvoices, setSepidarInvoices] = useState<SepidarCommercialDocument[]>([]);
   const [sepidarLoading, setSepidarLoading] = useState(false);
   const [sepidarError, setSepidarError] = useState('');
+  const [publishingId, setPublishingId] = useState<string | null>(null);
+  const [publishMessage, setPublishMessage] = useState('');
 
   useEffect(() => {
     if (!sepidarAuthority.connected) {
@@ -698,6 +700,21 @@ export default function ProformasView({
   }, [sepidarAuthority.connected]);
 
 
+  const publishSepidarDocument = async (document: SepidarCommercialDocument) => {
+    if (!document.relatedInquiryReference || publishingId) return;
+    setPublishingId(document.id);
+    setPublishMessage('');
+    setSepidarError('');
+    try {
+      const result = await crmApi.publishSepidarProformaToWebsite(document.id);
+      setPublishMessage(result.duplicate ? 'این سند قبلاً با موفقیت به پنل سایت متصل شده است.' : 'پیش‌فاکتور سپیدار به درخواست مشتری در سایت متصل شد.');
+    } catch (error: any) {
+      setSepidarError(error?.message || 'ارسال مرجع سند به سایت ناموفق بود.');
+    } finally {
+      setPublishingId(null);
+    }
+  };
+
   // Official commercial documents are projections from Sepidar only.
   // This view intentionally contains no create/edit/delete/issue actions.
   return (
@@ -725,13 +742,14 @@ export default function ProformasView({
               <button type="button" onClick={()=>setListSubTab('final_invoices')} className={listSubTab==='final_invoices'?'px-3 py-2 rounded-lg bg-slate-900 text-white text-xs':'px-3 py-2 rounded-lg border border-slate-200 text-xs'}>فاکتورها ({sepidarInvoices.length.toLocaleString('fa-IR')})</button>
               <span className="mr-auto text-[11px] text-slate-500">منبع قطعی: سپیدار</span>
             </div>
+            {publishMessage && <div role="status" className="m-3 rounded-lg bg-emerald-50 p-3 text-xs text-emerald-800">{publishMessage}</div>}
             {sepidarLoading ? <div className="p-8 text-center text-sm text-slate-500">در حال دریافت اسناد از سپیدار…</div>
             : sepidarError ? <div role="alert" className="p-5 text-sm text-rose-700">{sepidarError}</div>
             : (listSubTab==='proformas'?sepidarProformas:sepidarInvoices).length===0 ? <div className="p-8 text-center text-sm text-slate-500">سندی از سپیدار دریافت نشد.</div>
             : <div className="overflow-x-auto"><table className="w-full text-sm">
-                <thead className="bg-slate-50 text-slate-600"><tr><th className="text-right p-3">شماره سند</th><th className="text-right p-3">مشتری</th><th className="text-right p-3">تاریخ</th><th className="text-right p-3">مبلغ</th><th className="text-right p-3">وضعیت</th><th className="text-right p-3">سند</th></tr></thead>
+                <thead className="bg-slate-50 text-slate-600"><tr><th className="text-right p-3">شماره سند</th><th className="text-right p-3">مشتری</th><th className="text-right p-3">تاریخ</th><th className="text-right p-3">مبلغ</th><th className="text-right p-3">وضعیت</th><th className="text-right p-3">سند</th><th className="text-right p-3">ارسال به سایت</th></tr></thead>
                 <tbody>{(listSubTab==='proformas'?sepidarProformas:sepidarInvoices).map((doc)=><tr key={doc.id} className="border-t border-slate-100">
-                  <td className="p-3 font-mono">{doc.number}</td><td className="p-3">{doc.customerName}</td><td className="p-3">{doc.issueDate}</td><td className="p-3 tabular-nums">{Number(doc.totalAmount||0).toLocaleString('fa-IR')} {doc.currency==='TOMAN'?'تومان':'ریال'}</td><td className="p-3">{doc.paymentStatus || doc.status}</td><td className="p-3">{doc.pdfUrl && doc.pdfUrl.startsWith('https://') ? <a href={doc.pdfUrl} target="_blank" rel="noreferrer" className="text-teal-700 underline">مشاهده PDF</a> : '—'}</td>
+                  <td className="p-3 font-mono">{doc.number}</td><td className="p-3">{doc.customerName}</td><td className="p-3">{doc.issueDate}</td><td className="p-3 tabular-nums">{Number(doc.totalAmount||0).toLocaleString('fa-IR')} {doc.currency==='TOMAN'?'تومان':'ریال'}</td><td className="p-3">{doc.paymentStatus || doc.status}</td><td className="p-3">{doc.pdfUrl && doc.pdfUrl.startsWith('https://') ? <a href={doc.pdfUrl} target="_blank" rel="noreferrer" className="text-teal-700 underline">مشاهده PDF</a> : '—'}</td><td className="p-3">{listSubTab==='proformas' && doc.relatedInquiryReference ? <button type="button" disabled={Boolean(publishingId)} onClick={()=>void publishSepidarDocument(doc)} className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-[11px] disabled:opacity-50">{publishingId===doc.id?'در حال ارسال…':'نمایش در پنل مشتری'}</button> : '—'}</td>
                 </tr>)}</tbody>
               </table></div>}
             <div className="p-3 border-t border-slate-200 text-xs text-slate-500">قیمت، مبلغ، مالیات، وضعیت پرداخت و شماره سند در CRM قابل تغییر نیست.</div>
