@@ -205,8 +205,11 @@ PY
 fi
 
 printf '%s\n' "===== CRM JSON INSIDE RUNNING CONTAINERS (SANITIZED METADATA ONLY) ====="
+declare -A CONTAINER_FILES_SEEN=()
 for container in "$MAIN" "$PREVIEW" "${CRM_CONTAINERS[@]}"; do
   [[ -n "$container" ]] || continue
+  [[ -n "${CONTAINER_FILES_SEEN[$container]:-}" ]] && continue
+  CONTAINER_FILES_SEEN["$container"]=1
   if CONTAINER_FILES="$(docker exec -i "$container" node - 2>/dev/null <<'NODE'
 const fs = require('node:fs');
 const path = require('node:path');
