@@ -702,7 +702,7 @@ CREATE TABLE crm."contacts" (
   "grade_code" text,
   "commercial_data_status" text NOT NULL DEFAULT 'not_linked' CHECK ("commercial_data_status" IN ('not_linked', 'linked', 'needs_review')),
   "commercial_data_synced_at" text,
-  "payment_profile_default_method" text NOT NULL CHECK ("payment_profile_default_method" IN ('cash', 'credit', 'check')),
+  "payment_profile_default_method" text CHECK ("payment_profile_default_method" IN ('cash', 'credit', 'check')),
   "payment_profile_cash_discount_percent" numeric NOT NULL,
   "payment_profile_credit_limit" numeric NOT NULL,
   "payment_profile_credit_used" numeric NOT NULL,
