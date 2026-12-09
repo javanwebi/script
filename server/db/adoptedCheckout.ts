@@ -35,6 +35,9 @@ export function orderDto(row: Row) {
               : 'pending_review',
     paymentMethod: row.payment_method === 'receipt' ? 'transfer' : row.payment_method,
     shippingAddress: row.shipping_address,
+    carrier: row.carrier ?? data.carrier,
+    trackingNumber: row.tracking_number ?? data.trackingNumber,
+    trackingCode: row.tracking_number ?? data.trackingCode,
     createdAt: row.created_at,
   };
 }
