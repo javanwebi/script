@@ -1,4 +1,5 @@
 import express, { Request, Response, NextFunction } from 'express';
+import { parseQuotePaymentPolicy } from './server/quotePaymentPolicy.ts';
 import path from 'path';
 import { existsSync, readFileSync } from 'node:fs';
 import crypto from 'crypto';
@@ -459,12 +460,17 @@ app.post('/api/crm/sepidar/proformas/:id/publish-to-site', requireStaffAuth, (re
   next();
 }, async (req, res) => {
   try {
+    const paymentPolicy = parseQuotePaymentPolicy(req.body?.paymentPolicy);
+    if (!paymentPolicy) return res.status(400).json({ok:false,code:'CRM_PAYMENT_POLICY_INVALID',error:'روش‌های پرداخت و مهلت تسویه را مشخص کنید؛ پرداخت نقدی آنلاین الزامی است.'});
+    if (paymentPolicy.methods.some(m=>m!=='online') && !ctx.isSuperAdmin && !ctx.commercialLimits.canApproveCredit) {
+      return res.status(403).json({ok:false,code:'CRM_PAYMENT_POLICY_FORBIDDEN',error:'تعیین شرایط اعتباری و چکی نیازمند مجوز تأیید اعتبار است.'});
+    }
     const response = await sepidarReadOnly.listProformas({ documentId: String(req.params.id), limit: 1, offset: 0 });
     const document = response.items.find((item) => item.id === String(req.params.id));
     if (!document) return res.status(404).json({ ok: false, code: 'SEPIDAR_PROFORMA_NOT_FOUND' });
     if (!document.relatedInquiryReference) return res.status(409).json({ ok: false, code: 'SEPIDAR_INQUIRY_REFERENCE_REQUIRED', error: 'برای اتصال خودکار، شماره/شناسه استعلام CRM باید در مرجع سند سپیدار ثبت شده باشد.' });
     const db = crmRepo.read();
-    const inquiry = db.inquiries.find((item) => item.externalId === document.relatedInquiryReference || item.code === document.relatedInquiryReference);
+    const inquiry = db.inquiries.find((item) => item.sourceSystem === 'sanatpish' && item.externalId === document.relatedInquiryReference);
     if (!inquiry || !inquiry.externalId) return res.status(404).json({ ok: false, code: 'CRM_INQUIRY_NOT_FOUND' });
     if (!inquiry.contactId) return res.status(409).json({ ok: false, code: 'CRM_CUSTOMER_LINK_REQUIRED' });
     const contact = db.contacts.find((item) => item.id === inquiry.contactId);
@@ -474,7 +480,10 @@ app.post('/api/crm/sepidar/proformas/:id/publish-to-site', requireStaffAuth, (re
     if (inquiry.sepidarDocumentId && inquiry.sepidarDocumentId !== document.id) {
       return res.status(409).json({ ok: false, code: 'CRM_INQUIRY_ALREADY_HAS_PROFORMA' });
     }
-    const result = await publishSepidarProformaToSanatpish(inquiry.externalId, document);
+    if (paymentPolicy.methods.some(m=>m!=='online') && !ctx.isSuperAdmin && !filterRecordsByDataScope(ctx, [inquiry], db).length) {
+      return res.status(403).json({ok:false,code:'CRM_PAYMENT_POLICY_SCOPE_FORBIDDEN'});
+    }
+    const result = await publishSepidarProformaToSanatpish(inquiry.externalId, document, paymentPolicy);
     const actor = ctx.user.fullName;
     crmRepo.update((d) => {
       const current = d.inquiries.find((item) => item.id === inquiry.id);
@@ -491,7 +500,7 @@ app.post('/api/crm/sepidar/proformas/:id/publish-to-site', requireStaffAuth, (re
         action: 'پیش‌فاکتور رسمی سپیدار به پنل مشتری در سایت ارسال شد',
         actor,
         timestamp: formatPersianDateTime(),
-        note: document.number + (result.duplicate ? ' · ارسال قبلی تأیید شد' : ''),
+        note: document.number + ' · روش‌های پرداخت: ' + paymentPolicy.methods.join(', ') + (paymentPolicy.creditDays ? ' · مهلت اعتبار: '+paymentPolicy.creditDays : '') + (paymentPolicy.checkDays ? ' · سررسید چک: '+paymentPolicy.checkDays : '') + (result.duplicate ? ' · ارسال قبلی تأیید شد' : ''),
       });
     });
     res.json({ ok: true, source: 'sepidar', readOnlyDocument: true, duplicate: result.duplicate, inquiryId: inquiry.id, documentNumber: document.number });
