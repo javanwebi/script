@@ -361,15 +361,10 @@ async function attachSepidarDocument(req: Request, res: Response, identity: Auth
   if (index < 0) throw apiError(404, 'استعلام موردنظر پیدا نشد.');
   const current = all[index];
   if (Math.max(1, Number(current.revision) || 1) !== expectedRevision) throw apiError(409, 'اطلاعات استعلام از زمان دریافت تغییر کرده است؛ استعلام را دوباره دریافت کنید.');
-  const all = Array.isArray(db.values.atlas_admin_inquiries_v1) ? db.values.atlas_admin_inquiries_v1 as InquiryRow[] : [];
-  const index = all.findIndex(item => String(item.id) === id);
-  if (index < 0) throw apiError(404, 'استعلام موردنظر پیدا نشد.');
-  const current = all[index];
   if (!['pending','reviewing','answered'].includes(String(current.status || 'pending'))) {
     throw apiError(409, 'این استعلام در وضعیت قابل اتصال سند نیست.');
   }
-  const acceptedReferences = [id, String(current.inquiryNumber || current.id || '')];
-  if (!acceptedReferences.includes(relatedInquiryReference)) throw apiError(409, 'مرجع سند سپیدار با شناسه همین استعلام مطابقت ندارد.');
+  if (relatedInquiryReference !== id) throw apiError(409, 'مرجع سند سپیدار باید دقیقاً با شناسه همین استعلام مطابقت داشته باشد.');
   const requestedItems = Array.isArray(current.items) && current.items.length ? current.items : [{ productCode: current.productCode, quantity: current.requestedQty }];
   const expectedLines = requestedItems.map((item: any) => ({ sku: String(item.productCode || item.sku || '').trim(), quantity: Number(item.quantity || 1) })).sort((a: any, b: any) => a.sku.localeCompare(b.sku) || a.quantity - b.quantity);
   const actualLines = lines.map((line: any) => ({ sku: line.sku, quantity: line.quantity })).sort((a: any, b: any) => a.sku.localeCompare(b.sku) || a.quantity - b.quantity);
