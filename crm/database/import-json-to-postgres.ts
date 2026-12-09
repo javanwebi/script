@@ -16,7 +16,7 @@ import {
 
 const AUTH_OWNED_TABLES = new Set([
   'schema_metadata', 'departments', 'roles', 'roles_permissions', 'staff_users', 'staff_users_role_ids',
-  'staff_users_permission_overrides', 'user_sessions', 'audit_logs',
+  'staff_users_permission_overrides', 'user_sessions',
   'settings_lists_crm_users',
 ]);
 const sha256 = (value: string | Buffer) => crypto.createHash('sha256').update(value).digest('hex');
@@ -171,7 +171,15 @@ function sumAmounts(rows: any[], field: string): number {
   return (rows || []).reduce((sum, row) => sum + (Number(row?.[field]) || 0), 0);
 }
 
-async function verifyImportedBusinessData(client: any, snapshot: Snapshot) {
+async function verifyImportedBusinessData(client: any, snapshot: Snapshot, expectedTableRows: Record<string, number>) {
+  // Verify every mapped table, not only the headline customer/order tables.
+  // This catches silently skipped child rows, audit events and settings.
+  for (const [table, expected] of Object.entries(expectedTableRows).sort(([a], [b]) => a.localeCompare(b))) {
+    const actual = Number((await client.query('select count(*)::int as n from crm."' + table.replaceAll('"', '""') + '"')).rows[0]?.n || 0);
+    if (actual !== expected) {
+      throw new Error('تعداد رکوردهای crm.' + table + ' پس از مهاجرت برابر منبع نیست؛ transaction لغو شد.');
+    }
+  }
   const checks: Array<{ table: string; expected: number }> = [
     { table: 'contacts', expected: (snapshot.contacts || []).length },
     { table: 'deals', expected: (snapshot.deals || []).length },
@@ -359,12 +367,14 @@ async function main() {
       if (current.plan.blocked.length) throw new Error(current.plan.blocked.join(' | '));
       await verifyApproval(current.planSha256);
       await insertPlannedRows(client, current.relational.rows, current.tables);
-      await verifyImportedBusinessData(client, current.snapshot);
+      await verifyImportedBusinessData(client, current.snapshot, current.relational.counts);
     });
     console.log(JSON.stringify({
       imported: true,
       sourceSha256: prepared.plan.source.sha256,
       importedTableCount: prepared.plan.mapping.mappedTables,
+      verifiedTableCount: Object.keys(prepared.plan.rowCounts).length,
+      verifiedTableRows: prepared.plan.rowCounts,
       verifiedBusinessRows: prepared.plan.expectedBusinessRows,
       financialTotalsVerified: true,
       productionRuntimeSwitched: false,
