@@ -210,6 +210,22 @@ add_backup_dir() {
 }
 add_backup_dir "$APP/crm/data/backups"
 add_backup_dir "$APP/data/backups"
+for container in "$MAIN" "$PREVIEW"; do
+  [[ -n "$container" ]] || continue
+  while IFS= read -r source; do
+    [[ -n "$source" ]] || continue
+    add_backup_dir "$source/crm/data/backups"
+    add_backup_dir "$source/data/backups"
+  done < <(
+    docker inspect "$container" | python3 -c '
+import json,sys
+d=json.load(sys.stdin)[0]
+for m in d.get("Mounts",[]):
+    if m.get("Source"):
+        print(m["Source"])
+' 2>/dev/null || true
+  )
+done
 while IFS= read -r dir; do
   [[ -n "$dir" ]] && add_backup_dir "$dir"
 done < <(
@@ -331,11 +347,11 @@ if (env.DATABASE_URL) {
         report.crmSchemaMetadata = metadata.rows[0] || null;
       }
       report.crmSchemaPrivileges = (await client.query(
-        "SELECT has_schema_privilege(current_user,'crm','USAGE') AS usage, has_schema_privilege(current_user,'crm','CREATE') AS create"
+        "SELECT has_schema_privilege(current_user,'crm','USAGE') AS schema_usage, has_schema_privilege(current_user,'crm','CREATE') AS schema_create"
       )).rows[0];
       if (tables.includes('contacts')) {
         report.contactsTablePrivileges = (await client.query(
-          "SELECT has_table_privilege(current_user,'crm.contacts','SELECT') AS select, has_table_privilege(current_user,'crm.contacts','INSERT') AS insert, has_table_privilege(current_user,'crm.contacts','UPDATE') AS update, has_table_privilege(current_user,'crm.contacts','DELETE') AS delete"
+          "SELECT has_table_privilege(current_user,'crm.contacts','SELECT') AS can_select, has_table_privilege(current_user,'crm.contacts','INSERT') AS can_insert, has_table_privilege(current_user,'crm.contacts','UPDATE') AS can_update, has_table_privilege(current_user,'crm.contacts','DELETE') AS can_delete"
         )).rows[0];
       }
     }
