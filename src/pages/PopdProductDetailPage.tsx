@@ -533,7 +533,7 @@ export const ProductDetailPage: React.FC = () => {
   const isSelectedInquiryOnly = !sepidarCommercial?.price || activeUnitPrice <= 0;
   const stockRecord=sepidarCommercial?.stock;
   const expectedStockSku=String(selectedVariant?.accountingCode || selectedVariant?.code || '').trim();
-  const isStockKnown = Boolean(stockRecord && stockRecord.sku===expectedStockSku && typeof stockRecord.availableQuantity==='number' && Number.isFinite(stockRecord.availableQuantity) && stockRecord.availableQuantity>=0 && Number.isFinite(Date.parse(stockRecord.asOf)) && Date.now()-Date.parse(stockRecord.asOf)<=60000 && Date.parse(stockRecord.asOf)<=Date.now()+5000);
+  const isStockKnown = Boolean(currentUser?.canViewStock === true && isPortalRoute && stockRecord && stockRecord.sku===expectedStockSku && typeof stockRecord.availableQuantity==='number' && Number.isFinite(stockRecord.availableQuantity) && stockRecord.availableQuantity>=0 && Number.isFinite(Date.parse(stockRecord.asOf)) && Date.now()-Date.parse(stockRecord.asOf)<=60000 && Date.parse(stockRecord.asOf)<=Date.now()+5000);
   const activeStockCount = isStockKnown ? Number(sepidarCommercial?.stock?.availableQuantity || 0) : 0;
 
   const activeBrand = resolveDisplayBrand(
@@ -1027,6 +1027,7 @@ export const ProductDetailPage: React.FC = () => {
                     : isStockKnown
                       ? 'ناموجود در انبار سپیدار'
                       : 'موجودی از سپیدار استعلام می‌شود'}
+                  {isStockKnown && <div className="font-normal text-[10px] text-slate-500 mt-1">زمان داده: {new Date(stockRecord.asOf).toLocaleTimeString('fa-IR')}</div>}
                 </div>
               </div>
 
