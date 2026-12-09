@@ -100,7 +100,7 @@ jobs:
                           end += 1
                       if end >= len(lines):
                           raise SystemExit("unterminated " + marker + " heredoc")
-                      snippets[marker].append("\\n".join(lines[index + 1:end]) + "\\n")
+                      snippets[marker].append("\n".join(lines[index + 1:end]) + "\n")
           for snippet in snippets["PY"]:
               ast.parse(snippet)
           for snippet in snippets["NODE"]:
