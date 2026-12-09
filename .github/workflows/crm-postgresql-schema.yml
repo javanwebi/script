@@ -32,6 +32,7 @@ on:
       - 'crm/src/services/crmApi.ts'
       - 'server/db/privateIntegrationApi.ts'
       - 'server/db/crmReadOnlyClient.ts'
+      - 'server/db/crmReadOnlyClient.test.ts'
       - 'server/db/privateIntegrationResourcesApi.ts'
       - 'server/db/canonicalCustomerDirectory.ts'
       - 'api/portal.ts'
@@ -201,3 +202,6 @@ jobs:
 
       - name: Verify website bridge token scopes
         run: node --import tsx --test crm/tests/site-integration-auth.test.ts
+
+      - name: Verify website CRM read-only client
+        run: node --import tsx --test server/db/crmReadOnlyClient.test.ts
