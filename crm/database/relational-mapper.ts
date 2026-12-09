@@ -295,6 +295,12 @@ function customHeaderRow(row: Record<string, unknown>, key: string, value: any, 
     row.secret_ref = value;
     return;
   }
+  // Placeholders such as "Bearer {apiKey}" are templates, not credentials.
+  // Keep the template in the database; the actual secret remains in env.
+  if (sensitive && typeof value === 'string' && /\\{[A-Za-z0-9_]+\\}/.test(value)) {
+    row.value_template = value;
+    return;
+  }
   if (sensitive && value !== undefined && value !== null && value !== '') {
     const envName = 'SMS_CUSTOM_HEADER_' + key.replace(/[^A-Za-z0-9]+/g, '_').toUpperCase();
     if (!env[envName]) {
