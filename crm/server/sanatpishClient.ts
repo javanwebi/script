@@ -527,9 +527,12 @@ function mapRemoteInquiryItems(inq: any) {
       title: String(it.title || it.productName || it.name || 'کالای درخواستی').trim(),
       quantity: Math.max(1, Number(it.quantity || it.qty) || 1),
       unit: String(it.unit || 'عدد').trim() || 'عدد',
-      unitPrice: Math.max(0, Number(it.unitPrice || it.price) || 0),
-      discountPercent: Math.min(100, Math.max(0, Number(it.discountPercent) || 0)),
-      priceSource: 'sanatpish_catalog' as const,
+      // Website inquiries contain requested quantities only. Never trust
+      // client-submitted prices, stock or discount as commercial truth.
+      unitPrice: 0,
+      discountPercent: 0,
+      totalPrice: 0,
+      priceSource: 'sepidar' as const,
       note: it.note ? String(it.note) : undefined,
     };
   });
