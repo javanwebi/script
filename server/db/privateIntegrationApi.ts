@@ -191,6 +191,7 @@ type InquiryRow = Record<string, any>;
 function safeInquiry(inquiry: InquiryRow, includePhone: boolean) {
   const result: InquiryRow = {
     id: String(inquiry.id || ''),
+    revision: Math.max(1, Number(inquiry.revision) || 1),
     inquiryNumber: String(inquiry.inquiryNumber || inquiry.id || ''),
     source: String(inquiry.source || 'sanatpish.com'),
     customerId: inquiry.customerId ? String(inquiry.customerId) : null,
