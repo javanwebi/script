@@ -297,7 +297,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
         <div className="store-product-status-row">
           <span className={`store-product-stock-pill ${isInStock ? "is-instock" : "is-supply"}`}>
             <i aria-hidden="true" />
-            {isInStock ? "موجود در انبار" : "آماده تأمین"}
+            {isInStock ? "موجود در انبار" : "موجودی از سپیدار استعلام می‌شود"}
           </span>
           <span className={price > 0 ? "store-product-price store-product-price--visible" : "store-product-price"}>
             {priceLabel}
