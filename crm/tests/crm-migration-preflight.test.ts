@@ -1,5 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { parseMappingDocument, REQUIRED_ARRAYS, validateCrmSnapshot } from '../database/preflight-json-migration.ts';
 
 function validSnapshot() {
@@ -66,4 +68,19 @@ test('CRM production import preflight rejects preview customers and sample catal
   snapshot.priceListItems = [{ id: 'preview-sku-hs-100', sku: 'HS-100' }];
   const result = validateCrmSnapshot(snapshot, parseMappingDocument('- contacts[].name -> contacts.name'));
   assert.ok(result.errors.some(error => error.includes('داده‌های پیش‌نمایش CRM')));
+});
+
+
+test('VPS read-only preflight inspects non-history source archives without exposing payload values', () => {
+  const scriptPath = path.resolve(process.cwd(), 'ops/crm-readonly-vps-preflight.sh');
+  const source = readFileSync(scriptPath, 'utf8');
+  const start = source.indexOf('report.sourceArchiveOtherMetadata = (await client.query(');
+  const end = source.indexOf('      )).rows;', start);
+  assert.ok(start >= 0 && end > start, 'other archive metadata query must be present');
+  const querySection = source.slice(start, end);
+  assert.match(querySection, /source_path NOT LIKE 'history\/%' AND source_path NOT LIKE 'volume-images\/%'/);
+  assert.match(querySection, /jsonb_object_keys\(payload\)/);
+  assert.match(querySection, /jsonb_each\(payload\)/);
+  assert.match(querySection, /top_level_value_metadata/);
+  assert.doesNotMatch(querySection, /SELECT\s+payload\s*(?:,|FROM)/i, 'raw archive payload must never be selected');
 });
