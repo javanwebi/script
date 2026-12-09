@@ -41,15 +41,14 @@ import { getManagedCatalogProducts, getProductByCode, subscribeCatalogChanges } 
 import { searchConsumerProducts } from "../utils/consumerCatalogView";
 
 import { toPersianDigits } from "../utils/formatters";
-import { getCurrentCustomerSkuPrice } from "../utils/customerPricing";
 import { ProductImage } from "../components/product/ProductImage";
 import {
   portalContentService,
   PortalBannerItem,
   PortalAnnouncementItem,
 } from "../services/portalContentService";
-import { pricingCreditService } from "../services/pricingCreditService";
 import type { Product } from "../types";
+import * as XLSX from "xlsx";
 const PortalInquiries = React.lazy(() => import("../components/portal/PortalInquiries").then((m) => ({ default: m.PortalInquiries })));
 const PortalRecentOrders = React.lazy(() => import("../components/portal/PortalRecentOrders").then((m) => ({ default: m.PortalRecentOrders })));
 const PortalTools = React.lazy(() => import("../components/portal/PortalTools").then((m) => ({ default: m.PortalTools })));
@@ -161,36 +160,9 @@ export const ConsumerDashboardPage: React.FC = () => {
     }
   }, [enabledMenus, activeTab]);
 
-  const orders: CustomerOrderItem[] = useMemo(() => customerOrders
-    .filter((o) => o.customerId === user?.id)
-    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
-    .map((o) => ({
-      id: o.id,
-      orderNumber: o.orderNumber,
-      date: o.createdAt,
-      status: o.status,
-      paymentStatus: o.paymentStatus || "pending_review",
-      paymentMethod: o.paymentMethod || "",
-      paymentRef: "",
-      shippingMethod: o.shippingMethod || "",
-      trackingCode: o.trackingCode || "",
-      totalAmount: o.finalAmount,
-      invoiceNumber: o.invoiceNumber || null,
-      invoiceDate: o.invoiceDate || null,
-      invoiceDocumentUrl: o.invoiceDocumentUrl || null,
-      invoiceStamped: o.invoiceStamped === true,
-      receiverName: o.recipientName || o.customerName,
-      receiverAddress: o.shippingAddress,
-      requestedDeliveryDate: o.requestedDeliveryDate,
-      deliveryNotes: o.deliveryNotes,
-      items: o.items.map((item) => ({
-        code: item.productCode,
-        name: item.productName,
-        quantity: item.quantity,
-        unit: item.unit,
-        unitPrice: item.unitPrice,
-      })),
-    })), [customerOrders, user?.id]);
+  // Local website orders and amounts are not official accounting records.
+  // Until CRM logistics sync is enabled, this list stays empty; invoices come from Sepidar.
+  const orders: CustomerOrderItem[] = [];
   const [orderFilter, setOrderFilter] = useState<CustomerOrderFilter>(() => parseCustomerOrderFilter(entryParams.get("filter")));
   useEffect(() => { setOrderFilter(parseCustomerOrderFilter(entryParams.get("filter"))); }, [entryParams]);
   const [receiptFilter, setReceiptFilter] = useState<"all" | "paid" | "pending">("all");
@@ -318,14 +290,41 @@ export const ConsumerDashboardPage: React.FC = () => {
     }
   };
 
-  const handleDownloadMyPriceListExcel = () => {
+  const handleDownloadMyPriceListExcel = async () => {
     if (!resolvedConfig.permissions.allowExcelPriceListDownload) return;
     if (user?.canViewPrices !== true) {
       showToast("دسترسی مشاهده قیمت برای این حساب فعال نیست؛ با پشتیبانی تماس بگیرید.");
       return;
     }
-    pricingCreditService.downloadCurrentCustomerPriceListExcel("xlsx");
-    showToast("فایل «اکسل قیمت‌های به‌روز حساب شما» (.xlsx) با موفقیت آماده شد.");
+    try {
+      const rows: any[] = [];
+      let offset = 0;
+      const limit = 100;
+      for (let pageIndex = 0; pageIndex < 100; pageIndex++) {
+        const response = await fetch('/api/portal/sepidar/prices?limit=' + limit + '&offset=' + offset, { credentials: 'same-origin', cache: 'no-store' });
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok || !payload.success) throw new Error(payload.message || 'دریافت قیمت‌های سپیدار ناموفق بود.');
+        const items = Array.isArray(payload.data?.items) ? payload.data.items : [];
+        rows.push(...items.map((item: any) => ({
+          'کد کالا': item.sku,
+          'قیمت واحد': item.unitPrice,
+          'واحد پول': item.currency === 'TOMAN' ? 'تومان' : 'ریال',
+          'گروه قیمت سپیدار': item.priceListCode || '',
+          'اعتبار از': item.validFrom || '',
+          'اعتبار تا': item.validUntil || '',
+        })));
+        if (!items.length || items.length < limit || rows.length >= Number(payload.data?.total || 0)) break;
+        offset += items.length;
+      }
+      if (!rows.length) throw new Error('قیمت فعالی برای این حساب در سپیدار پیدا نشد.');
+      const sheet = XLSX.utils.json_to_sheet(rows);
+      const book = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(book, sheet, 'Sepidar Prices');
+      XLSX.writeFile(book, 'Sepidar-Customer-Prices.xlsx');
+      showToast("فایل قیمت اختصاصی از سپیدار دریافت و آماده شد.");
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : "دریافت فایل قیمت سپیدار ناموفق بود.");
+    }
   };
 
   const handleBannerAction = (banner: PortalBannerItem) => {
@@ -651,9 +650,8 @@ export const ConsumerDashboardPage: React.FC = () => {
                       // A family with many SKUs must not advertise the first SKU's price
                       // as though it were the customer's chosen technical variant.
                       const needsSkuSelection = Boolean(prod.variants?.length);
-                      const unitPrice = !needsSkuSelection
-                        ? getCurrentCustomerSkuPrice(prod, user, true)
-                        : 0;
+                      // Prices are never read from website-local pricing tables.
+                      const unitPrice = 0;
                       return (
                         <div
                           key={prod.code}
@@ -927,9 +925,8 @@ export const ConsumerDashboardPage: React.FC = () => {
                   {catalogProducts.slice(0, visibleProductCount).map((prod) => {
                     const firstVar = (prod.variants || [])[0];
                     const needsSelection = Boolean(prod.variants?.length);
-                    const unitPrice = !needsSelection
-                      ? getCurrentCustomerSkuPrice(prod, user, true)
-                      : 0;
+                    // Prices are never read from website-local pricing tables.
+                    const unitPrice = 0;
                     return (
                       <article key={prod.code} className="consumer-quickbuy-card">
                         <Link className="consumer-quickbuy-media"
@@ -991,78 +988,12 @@ export const ConsumerDashboardPage: React.FC = () => {
               TAB 4: RECEIPTS & INVOICES
              =============================================================== */}
           {activeTab === "receipts" && (
-            <section className="consumer-invoices-panel">
-              <div className="consumer-section-head">
-                <div><span>اسناد سفارش‌های شما</span><h2>فاکتورها و رسیدهای خرید</h2></div>
-                {resolvedConfig.permissions.allowExcelPriceListDownload &&
-                  <button type="button" className="consumer-inline-action" onClick={handleDownloadMyPriceListExcel}>
-                    <FileSpreadsheet size={17}/> اکسل لیست قیمت من
-                  </button>}
-              </div>
-              <div className="consumer-invoices-summary">
-                <div className="consumer-invoice-illustration"><InvoiceArt /></div>
-                <div><FileText size={21}/><span>کل فاکتورها</span><strong>{toPersianDigits(orders.length)}</strong></div>
-                <div><CheckCircle2 size={21}/><span>پرداخت تأییدشده</span><strong>{toPersianDigits(paidCount)}</strong></div>
-                <div><Clock size={21}/><span>در انتظار پرداخت یا تأیید</span><strong>{toPersianDigits(orders.length - paidCount)}</strong></div>
-              </div>
-              <div className="consumer-filter-pills" role="group" aria-label="فیلتر فاکتورها">
-                {[
-                  { id: "all", title: "همه فاکتورها" },
-                  { id: "paid", title: "پرداخت‌شده" },
-                  { id: "pending", title: "در انتظار تأیید" },
-                ].map((item) => (
-                  <button type="button" key={item.id} aria-pressed={receiptFilter === item.id}
-                    onClick={() => setReceiptFilter(item.id as typeof receiptFilter)}>{item.title}</button>
-                ))}
-              </div>
-              {filteredReceipts.length ? (
-                <div className="consumer-invoice-rows">
-                  {filteredReceipts.map((o) => (
-                    <article className="consumer-invoice-row" key={o.id}>
-                      <div className="consumer-invoice-row-icon"><FileText size={23} /></div>
-                      <div className="consumer-invoice-identity"><small>شماره فاکتور / سفارش</small><strong dir="ltr">{o.orderNumber}</strong></div>
-                      <div className="consumer-invoice-date"><small>تاریخ ثبت</small><span>{new Date(o.date).toLocaleDateString("fa-IR")}</span></div>
-                      <div className="consumer-invoice-amount"><small>مبلغ کل</small><strong>{formatPrice(o.totalAmount)} تومان</strong></div>
-                      <div className="consumer-invoice-state">
-                        <span className={o.paymentStatus === "paid" ? "is-paid" : "is-pending"}>
-                          {o.paymentStatus === "paid" || o.paymentStatus === "credit_approved" ? <CheckCircle2 size={15}/> : <Clock size={15} />}
-                          {o.paymentStatus === "paid" ? "پرداخت تأییدشده" : o.paymentStatus === "credit_approved" ? "اعتبار تأییدشده" : o.paymentStatus === "credit_rejected" ? "درخواست اعتبار رد شد" : o.paymentStatus === "awaiting_payment" ? "در انتظار پرداخت" : "در انتظار تأیید"}
-                        </span>
-                      </div>
-                      <button type="button" className="consumer-inline-action"
-                        onClick={() => setSelectedReceiptOrder(o)}><FileText size={17}/> مشاهده و چاپ</button>
-                    </article>
-                  ))}
-                </div>
-              ) : (
-                <div className="consumer-empty"><FileText size={29}/><h3>فاکتوری در این وضعیت وجود ندارد</h3><p>پس از ثبت سفارش، جزئیات خرید را اینجا می‌بینید.</p></div>
-              )}
-              {orders[0] && (
-                <section className="consumer-invoice-preview" aria-label="پیش‌نمایش آخرین فاکتور">
-                  <div className="consumer-section-head">
-                    <div><span>بر اساس سفارش ثبت‌شده</span><h2><FileText size={21} aria-hidden="true" /> پیش‌نمایش فاکتور</h2></div>
-                    <button type="button" onClick={() => setSelectedReceiptOrder(orders[0])}>مشاهده کامل <ChevronLeft size={16} /></button>
-                  </div>
-                  <div className="consumer-invoice-paper">
-                    <header><div><strong><Layers size={24} /> صنعت پیش</strong><small>Sanat Pish</small></div><div><b>فاکتور فروش</b><span>Invoice</span></div></header>
-                    <div className="consumer-invoice-paper-meta">
-                      <span>شماره سفارش: <bdi dir="ltr">{orders[0].orderNumber}</bdi></span>
-                      <span>تاریخ: {new Date(orders[0].date).toLocaleDateString("fa-IR")}</span>
-                      <span>خریدار: {user?.fullName || "مشتری صنعت پیش"}</span>
-                    </div>
-                    <div className="consumer-invoice-paper-scroll">
-                      <table><thead><tr><th>شرح کالا</th><th>تعداد</th><th>قیمت واحد</th><th>مبلغ</th></tr></thead>
-                        <tbody>{orders[0].items.map((item, i) => (
-                          <tr key={i}><td>{item.name}<small dir="ltr">{item.code}</small></td><td>{toPersianDigits(item.quantity)}</td><td>{formatPrice(item.unitPrice)}</td><td>{formatPrice(item.unitPrice * item.quantity)}</td></tr>
-                        ))}</tbody>
-                      </table>
-                    </div>
-                    <footer><strong>مبلغ ثبت‌شده: {formatPrice(orders[0].totalAmount)} تومان</strong><span className={orders[0].paymentStatus === "paid" ? "is-paid" : "is-pending"}>{orders[0].paymentStatus === "paid" ? "پرداخت تأییدشده" : "در انتظار تأیید پرداخت"}</span></footer>
-                  </div>
-                </section>
-              )}
-              <p className="consumer-document-note">اطلاعات نمایش‌داده‌شده از سفارش‌های ثبت‌شده حساب شما خوانده می‌شوند؛ تأیید پرداخت فقط مطابق وضعیت ثبت‌شده در سامانه نمایش داده می‌شود.</p>
-            </section>
+            <PortalRecentOrders
+              title="فاکتورهای رسمی سپیدار"
+              labels={resolvedConfig.labels}
+              onOrders={() => setActiveTab("orders")}
+              limit={100}
+            />
           )}
 
           {/* ===============================================================
