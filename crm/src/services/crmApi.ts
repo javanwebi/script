@@ -1,6 +1,9 @@
 import {
   AccountingConfig,
   SepidarAuthorityStatus,
+  SepidarReadPage,
+  SepidarProduct,
+  SepidarCommercialDocument,
   ApiAuditLog,
   ContactItem,
   CrmBootstrapData,
@@ -294,15 +297,15 @@ export const crmApi = {
   getSepidarStatus: () =>
     requestJson<{ ok: boolean; data: SepidarAuthorityStatus }>('/api/crm/sepidar/status'),
   getSepidarProducts: (query = '') =>
-    requestJson<{ ok: boolean; source: 'sepidar'; readOnly: true; data: unknown }>('/api/crm/sepidar/products?q=' + encodeURIComponent(query)),
+    requestJson<{ ok: boolean; source: 'sepidar'; readOnly: true; data: SepidarReadPage<SepidarProduct> }>('/api/crm/sepidar/products?q=' + encodeURIComponent(query)),
   getSepidarCustomerPrices: (customerCode: string) =>
     requestJson<{ ok: boolean; source: 'sepidar'; readOnly: true; data: unknown }>('/api/crm/sepidar/prices?customerCode=' + encodeURIComponent(customerCode)),
   getSepidarStock: (sku: string) =>
     requestJson<{ ok: boolean; source: 'sepidar'; readOnly: true; data: unknown }>('/api/crm/sepidar/stock/' + encodeURIComponent(sku)),
   getSepidarProformas: (customerCode?: string) =>
-    requestJson<{ ok: boolean; source: 'sepidar'; readOnly: true; data: unknown }>('/api/crm/sepidar/proformas' + (customerCode ? '?customerCode=' + encodeURIComponent(customerCode) : '')),
+    requestJson<{ ok: boolean; source: 'sepidar'; readOnly: true; data: SepidarReadPage<SepidarCommercialDocument> }>('/api/crm/sepidar/proformas' + (customerCode ? '?customerCode=' + encodeURIComponent(customerCode) : '')),
   getSepidarInvoices: (customerCode?: string) =>
-    requestJson<{ ok: boolean; source: 'sepidar'; readOnly: true; data: unknown }>('/api/crm/sepidar/invoices' + (customerCode ? '?customerCode=' + encodeURIComponent(customerCode) : '')),
+    requestJson<{ ok: boolean; source: 'sepidar'; readOnly: true; data: SepidarReadPage<SepidarCommercialDocument> }>('/api/crm/sepidar/invoices' + (customerCode ? '?customerCode=' + encodeURIComponent(customerCode) : '')),
 
   // Legacy accounting mutation methods remain typed for migration compatibility.
   // The server intentionally rejects them with SEPIDAR_READ_ONLY_ONLY.
