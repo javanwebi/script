@@ -1012,6 +1012,7 @@ export default function App() {
                 proformas={proformas}
                 finalInvoices={finalInvoices}
                 customerEvents={customerEvents}
+                sepidarAuthority={bootstrap.sepidarAuthority}
                 onRefreshBootstrap={refreshBootstrap}
                 onOpenDeal={(deal) => openDossier('deal', deal.id)}
                 onOpenContactDossier={(contactId) => openDossier('contact', contactId)}
