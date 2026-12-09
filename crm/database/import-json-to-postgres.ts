@@ -250,7 +250,7 @@ function lookupColumns(table: RelationalTableMeta, row: Record<string, unknown>)
   return table.primaryKey;
 }
 
-async function insertPlannedRows(client: any, planned: PlannedRow[], tables: Map<string, RelationalTableMeta>) {
+export async function insertPlannedRows(client: any, planned: PlannedRow[], tables: Map<string, RelationalTableMeta>) {
   const databaseKeys = new Map<string, unknown>();
   for (const plannedRow of planned) {
     const table = tables.get(plannedRow.table);
