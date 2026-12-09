@@ -693,215 +693,93 @@ export async function pollSanatpishNow(options: {
           }
         }
 
-        // 2. Idempotent upsert of website inquiries -> ProformaRecord
+        // 2. Idempotent upsert of website requests into the CRM inquiry inbox.
+        // An inquiry is not a proforma: it carries quantities/specifications
+        // only. Official prices, stock and documents are read from Sepidar.
         for (const [extId, inq] of enrichedInquiries.entries()) {
           const extCustomerId = inq.customerId ? String(inq.customerId).trim() : undefined;
-          let matchedContact = extCustomerId
-            ? d.contacts.find(
-                (c) =>
-                  (c.sourceSystem === 'sanatpish' && c.externalId === extCustomerId) ||
-                  c.portalAccount?.portalUserId === extCustomerId
+          const matchedContact = extCustomerId
+            ? d.contacts.find((c) =>
+                (c.sourceSystem === 'sanatpish' && c.externalId === extCustomerId) ||
+                c.portalAccount?.portalUserId === extCustomerId
               )
             : undefined;
-
-          // If inquiry includes customer info and customerId wasn't in the first customers page, create safely
-          if (!matchedContact && extCustomerId) {
-            const phoneNorm = normalizeDigits(String(inq.phone || inq.customerPhone || inq.mobile || ''));
-            matchedContact = {
-              id: `cnt-sp-${crypto.randomUUID().slice(0, 8)}`,
-              sourceSystem: 'sanatpish',
-              externalId: extCustomerId,
-              lastExternalSyncAt: formatPersianDateTime(),
-              name: String(inq.customerName || inq.name || inq.company || 'مشتری سایت'),
-              type: inq.company || inq.companyName ? 'company' : 'person',
-              companyName: inq.company || inq.companyName ? String(inq.company || inq.companyName) : undefined,
-              mobile: phoneNorm || undefined,
-              owner: 'وب‌سایت sanatpish.com',
-              priceListId: defaultPl?.id || 'pl-grade-e',
-              gradeCode: defaultPl?.code || 'E',
-              paymentProfile: {
-                allowedMethods: ['cash'],
-                defaultMethod: 'cash',
-                cashDiscountPercent: 0,
-                creditLimit: 0,
-                creditUsed: 0,
-                creditTermDays: 0,
-                checkLimit: 0,
-                checkMaxDays: 0,
-                activeChecksCount: 0,
-                activeChecksAmount: 0,
-              },
-              portalAccount: {
-                enabled: true,
-                siteUrl: d.sanatpishConfig.baseUrl || 'https://sanatpish.com',
-                username: phoneNorm || extCustomerId,
-                portalUserId: extCustomerId,
-                status: 'active',
-                lastSyncedAt: formatPersianDateTime(),
-              },
-              createdAtDate: formatPersianDateTime(),
-              rawDate: now,
-              updatedAt: now,
-            };
-            d.contacts.unshift(matchedContact);
-            newCustomers += 1;
-          }
-
-          const existingPfIdx = d.proformas.findIndex(
-            (p) =>
-              (p.sourceSystem === 'sanatpish' && p.externalId === extId) ||
-              p.externalInquiryId === extId
-          );
+          const phoneNorm = normalizeDigits(String(inq.phone || inq.customerPhone || inq.mobile || ''));
+          const mappedItems = mapRemoteInquiryItems(inq);
           const remoteRevision = Math.max(1, Number(inq.revision || inq.externalRevision) || 1);
-
-          if (existingPfIdx >= 0) {
-            const existingPf = d.proformas[existingPfIdx];
-            if (remoteRevision > (existingPf.externalRevision || 1)) {
-              existingPf.externalRevision = remoteRevision;
-              if (['inquiry_new', 'proforma_draft'].includes(existingPf.status)) {
-                const updatedFinancials = computeProformaFinancials({
-                  items: mapRemoteInquiryItems(inq),
-                  additions: existingPf.additions,
-                  discount: existingPf.discount,
-                  taxEnabled: existingPf.taxEnabled,
-                  taxPercent: existingPf.taxPercent,
-                });
-                Object.assign(existingPf, updatedFinancials);
-              }
-              existingPf.updatedAt = now;
-              existingPf.timeline.unshift({
-                id: `tl-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
-                action: `به‌روزرسانی ویرایش استعلام از سایت (Revision #${remoteRevision})`,
+          const existingIdx = d.inquiries.findIndex((item) =>
+            (item.sourceSystem === 'sanatpish' && item.externalId === extId) ||
+            item.dedupeKey === 'sanatpish.inquiry:' + extId
+          );
+          if (existingIdx >= 0) {
+            const existing = d.inquiries[existingIdx];
+            if (remoteRevision > (existing.revision || 1)) {
+              existing.customerName = String(inq.customerName || inq.name || matchedContact?.name || existing.customerName);
+              existing.companyName = String(inq.company || inq.companyName || matchedContact?.companyName || existing.companyName || '') || undefined;
+              existing.phone = phoneNorm || existing.phone;
+              existing.items = mappedItems;
+              existing.notes = String(inq.message || inq.note || inq.description || existing.notes || '');
+              existing.revision = remoteRevision;
+              existing.updatedAt = now;
+              existing.history.unshift({
+                id: 'hist-' + crypto.randomUUID(),
+                action: 'به‌روزرسانی درخواست مشتری از وب‌سایت',
                 actor: 'همگام‌سازی خودکار سایت',
                 timestamp: formatPersianDateTime(),
+                note: 'ویرایش ' + remoteRevision + '؛ بدون تغییر قیمت یا سند حسابداری',
               });
               updatedInquiries += 1;
             }
             continue;
           }
 
-          const phoneNorm = normalizeDigits(String(inq.phone || inq.customerPhone || inq.mobile || ''));
-          const mappedItems = mapRemoteInquiryItems(inq);
-          const financials = computeProformaFinancials({
-            items: mappedItems,
-            taxEnabled: d.sellerProfile.defaultTaxEnabled,
-            taxPercent: d.sellerProfile.defaultTaxPercent,
-          });
-          const validityDays = d.sellerProfile.defaultValidityDays;
-          const serial = d.sellerProfile.nextProformaSerial++;
-          const allowedMethods = matchedContact?.paymentProfile?.allowedMethods || ['cash'];
-          const pfId = `pf-${crypto.randomUUID().slice(0, 8)}`;
-
-          d.proformas.unshift({
-            id: pfId,
+          const createdAt = inq.createdAt && Number.isFinite(Date.parse(String(inq.createdAt)))
+            ? String(inq.createdAt)
+            : now;
+          const slaDeadlineAt = new Date(Date.parse(createdAt) + 4 * 60 * 60 * 1000).toISOString();
+          const inquiry: UnifiedInquiryRecord = {
+            id: 'inq-' + crypto.randomUUID(),
+            code: String(inq.code || ('WEB-' + extId.slice(-16))),
             sourceSystem: 'sanatpish',
             externalId: extId,
-            externalRevision: remoteRevision,
-            proformaSerial: serial,
-            externalInquiryId: extId,
+            dedupeKey: 'sanatpish.inquiry:' + extId,
+            channel: 'website_sanatpish',
             contactId: matchedContact?.id,
-            externalCustomerId: extCustomerId,
-            assignedExpert: matchedContact?.owner || d.settingsLists?.salesReps?.[0] || 'مدیر فروش',
-            source: 'website_sanatpish',
-            status: 'inquiry_new',
-            issueDateJalali: formatJalaliDate(),
-            validUntilJalali: formatJalaliDate(addDaysToDate(validityDays)),
-            validityDays,
-            buyer: {
-              name: String(inq.customerName || inq.name || matchedContact?.name || 'مشتری سایت'),
-              companyName: String(inq.company || inq.companyName || matchedContact?.companyName || ''),
-              economicCode: matchedContact?.nationalOrEconomicId || '',
-              registrationOrNationalNo: matchedContact?.nationalOrEconomicId || '',
-              phone: matchedContact?.phone || phoneNorm,
-              mobile: phoneNorm || matchedContact?.mobile || '',
-              postalCode: '',
-              address: matchedContact?.address || '',
-            },
-            ...financials,
-            currency: inq.currency === 'IRR' ? 'IRR' : 'TOMAN',
-            salesTermMode:
-              allowedMethods.includes('cash') && allowedMethods.length === 1 ? 'cash' : 'non_cash',
-            allowedPaymentMethods: allowedMethods,
-            notes: '',
-            customerRequestNote: String(inq.message || inq.note || inq.description || ''),
-            includeStampOnFinalInvoice: false,
-            siteResponseStatus: 'not_submitted',
-            timeline: [
-              {
-                id: `tl-${Date.now()}`,
-                action: `دریافت استعلام جدید از سایت sanatpish.com (Rev #${remoteRevision})`,
-                actor: 'همگام‌سازی خودکار سایت',
-                timestamp: formatPersianDateTime(),
-                details: `${financials.items.length} قلم کالا دریافت شد`,
-              },
-            ],
-            createdAt: inq.createdAt ? String(inq.createdAt) : now,
+            customerName: String(inq.customerName || inq.name || inq.company || matchedContact?.name || 'مشتری سایت'),
+            companyName: String(inq.company || inq.companyName || matchedContact?.companyName || '') || undefined,
+            phone: phoneNorm || matchedContact?.mobile || matchedContact?.phone || undefined,
+            assignedExpert: matchedContact?.owner || 'مدیر فروش',
+            priority: 'normal',
+            status: 'new',
+            items: mappedItems,
+            notes: String(inq.message || inq.note || inq.description || ''),
+            slaDeadlineAt,
+            history: [{
+              id: 'hist-' + crypto.randomUUID(),
+              action: 'دریافت درخواست از وب‌سایت؛ در انتظار بررسی CRM و استعلام سپیدار',
+              actor: 'وب‌سایت sanatpish.com',
+              timestamp: formatPersianDateTime(),
+              note: mappedItems.length + ' قلم درخواست؛ قیمت و موجودی در CRM محاسبه نمی‌شود.',
+            }],
+            createdBy: 'وب‌سایت sanatpish.com',
+            createdAt,
             updatedAt: now,
-          });
-
+            revision: remoteRevision,
+          };
+          d.inquiries.unshift(inquiry);
           if (matchedContact) {
             appendCustomerEventInDb(d, {
               contactId: matchedContact.id,
               externalCustomerId: extCustomerId,
               eventType: 'inquiry',
-              title: `ثبت استعلام جدید #${serial} از سایت`,
-              details: `${financials.items.length} قلم کالا · شناسه استعلام: ${extId}`,
+              title: 'درخواست جدید ' + inquiry.code + ' از سایت',
+              details: mappedItems.length + ' قلم؛ در انتظار دریافت پیش‌فاکتور از سپیدار',
               actor: 'وب‌سایت sanatpish.com',
               sourceSystem: 'sanatpish',
-              relatedProformaId: pfId,
-              externalEventId: `sp-inq-${extId}`,
+              externalEventId: 'sp-inq-' + extId,
             });
           }
-
           newInquiries += 1;
-        }
-
-        // 3. Reconcile paid website orders linked to CRM proformas
-        for (const ord of remoteOrders) {
-          const ordStatus = String(ord.status || ord.paymentStatus || '').toLowerCase();
-          const isPaid =
-            ord.paid === true ||
-            ['paid', 'completed', 'settled', 'payment_completed'].includes(ordStatus);
-          if (!isPaid) continue;
-
-          const pf = d.proformas.find(
-            (p) =>
-              (ord.proformaId && p.id === ord.proformaId) ||
-              (ord.inquiryId && (p.externalInquiryId === String(ord.inquiryId) || p.externalId === String(ord.inquiryId))) ||
-              (ord.quoteId && p.externalQuoteId === String(ord.quoteId)) ||
-              (ord.id && p.externalOrderId === String(ord.id))
-          );
-          if (pf && ['proforma_sent', 'customer_approved'].includes(pf.status)) {
-            pf.status = 'payment_completed';
-            pf.externalOrderId = String(ord.id || ord.orderNumber || '');
-            pf.paidAmount = Number(ord.total || ord.amount) || pf.payableAmount;
-            pf.paidAt = formatPersianDateTime();
-            pf.paymentReference = String(ord.trackingCode || ord.reference || ord.id || '');
-            pf.updatedAt = now;
-            pf.timeline.unshift({
-              id: `tl-${Date.now()}`,
-              action: 'تایید پرداخت از سفارش سایت',
-              actor: 'sanatpish.com',
-              timestamp: formatPersianDateTime(),
-              details: `سفارش ${pf.externalOrderId} تسویه شد`,
-            });
-
-            if (pf.contactId) {
-              appendCustomerEventInDb(d, {
-                contactId: pf.contactId,
-                externalCustomerId: pf.externalCustomerId,
-                eventType: 'payment',
-                title: `تایید پرداخت سفارش سایت (${pf.externalOrderId})`,
-                details: `مبلغ: ${(pf.paidAmount || pf.payableAmount).toLocaleString('en-US')} ${pf.currency}`,
-                actor: 'وب‌سایت sanatpish.com',
-                sourceSystem: 'sanatpish',
-                relatedProformaId: pf.id,
-                externalEventId: `sp-ord-paid-${pf.externalOrderId}`,
-              });
-            }
-
-            updatedOrders += 1;
-          }
         }
 
         // Update syncState & sanatpishConfig
@@ -921,7 +799,7 @@ export async function pollSanatpishNow(options: {
 
         d.sanatpishConfig.lastSyncAt = formatPersianDateTime();
         d.sanatpishConfig.lastSyncStatus = 'success';
-        d.sanatpishConfig.lastSyncMessage = `همگام‌سازی موفق: ${newInquiries} استعلام جدید، ${newCustomers} مشتری جدید، ${updatedOrders} پرداخت جدید (در انتظار پاسخ در سایت: ${pendingInquiries.length})`;
+        d.sanatpishConfig.lastSyncMessage = `همگام‌سازی موفق: ${newInquiries} درخواست جدید، ${updatedInquiries} درخواست به‌روزشده، ${newCustomers} مشتری جدید؛ قیمت و اسناد رسمی از سپیدار خوانده می‌شوند.`;
       });
 
       return {
@@ -934,7 +812,7 @@ export async function pollSanatpishNow(options: {
           customers: remoteCustomers.length,
           pendingInquiries: pendingInquiries.length,
           totalFetchedInquiries: mergedInquiries.length,
-          orders: remoteOrders.length,
+          orders: 0,
         },
       };
     } catch (err: any) {
