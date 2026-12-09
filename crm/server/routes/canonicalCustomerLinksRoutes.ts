@@ -111,33 +111,24 @@ export async function createCanonicalCustomerDossier(client: SqlClient, input: u
 
   if(c.has_login||c.user_id)throw new CanonicalLinkError(409,'CRM_CANONICAL_PORTAL_REVIEW_REQUIRED');
   if(!String(c.name||'').trim())throw new CanonicalLinkError(409,'CRM_CANONICAL_NAME_REQUIRED');
-  // Require exact existing price-list ID, grade and currency in both schemas.
-  // Never invent a default or assume an unmatched A/B/C code is equivalent.
-  if(!c.assigned_price_list_id||!c.grade_code)throw new CanonicalLinkError(409,'CRM_CANONICAL_PRICE_MAPPING_REQUIRED');
-  const price=await client.query(`
-    SELECT p.id,p.code FROM crm.price_lists p JOIN public.price_lists w ON w.id::text=p.id
-    WHERE p.id=$1 AND p.code=$2 AND p.is_active AND w.is_active AND w.currency::text=p.currency
-    FOR SHARE OF p,w`,[c.assigned_price_list_id,c.grade_code]);
-  if(price.rows.length!==1)throw new CanonicalLinkError(409,'CRM_CANONICAL_PRICE_MAPPING_REQUIRED');
-  // Existing balances must not be fabricated or rounded between currencies.
-  if(c.credit_limit==null||c.credit_used==null||Number(c.credit_limit)!==0||Number(c.credit_used)!==0||
-      (c.current_debt!=null&&Number(c.current_debt)!==0)||c.approved_b2b===true)
-    throw new CanonicalLinkError(409,'CRM_CANONICAL_COMMERCIAL_REVIEW_REQUIRED');
+  // No price list, credit or payment terms are copied from the website.
+  // These fields remain unmapped until the Sepidar read-only adapter provides
+  // the customer's actual accounting identity and commercial profile.
   const id='cnt-'+crypto.randomUUID();
   const now=new Date().toISOString();
   const date=new Intl.DateTimeFormat('fa-IR-u-ca-persian',{dateStyle:'short',timeStyle:'short',timeZone:'Asia/Tehran'}).format(new Date(now));
   await client.query(`
     INSERT INTO crm.contacts(
       id,source_system,external_id,approved_b2_b,approval_status,name,type,company_name,mobile,email,city,
-      customer_code,owner,price_list_id,grade_code,payment_profile_default_method,
+      customer_code,owner,price_list_id,grade_code,commercial_data_status,commercial_data_synced_at,payment_profile_default_method,
       payment_profile_cash_discount_percent,payment_profile_credit_limit,payment_profile_credit_used,
       payment_profile_credit_term_days,payment_profile_check_limit,payment_profile_check_max_days,
       payment_profile_active_checks_count,payment_profile_active_checks_amount,
       portal_account_enabled,portal_account_site_url,portal_account_username,portal_account_status,
       created_at_date,raw_date,updated_at,accent_color
-    ) VALUES($1,'sanatpish',$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,
-      'cash',0,0,0,0,0,0,0,0,false,'https://sanatpish.com/panel','','not_created',$15,$16,$17,'teal')`,
-      [id,websiteCustomerKey,c.approved_b2b,c.approval_status,c.name,c.company?'company':'person',c.company,c.phone,c.email,c.city,'C-'+crypto.randomUUID(),actor.fullName,price.rows[0].id,price.rows[0].code,date,now.slice(0,10),now]);
+    ) VALUES($1,'sanatpish',$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,NULL,NULL,'not_linked',NULL,
+      NULL,0,0,0,0,0,0,0,0,false,'https://sanatpish.com/panel','','not_created',$12,$13,$14,'teal')`,
+      [id,websiteCustomerKey,c.approved_b2b,c.approval_status,c.name,c.company?'company':'person',c.company,c.phone,c.email,c.city,'C-'+crypto.randomUUID(),actor.fullName,date,now.slice(0,10),now]);
   await client.query("INSERT INTO crm.contacts_payment_profile_allowed_methods(parent_id,position,value) VALUES($1,0,'cash')",[id]);
   await client.query("INSERT INTO crm.website_customer_links(contact_id,website_customer_key,link_status,verified_at) VALUES($1,$2,'verified',now())",[id,websiteCustomerKey]);
   await client.query("INSERT INTO crm.audit_logs(id,timestamp,created_at,user_id,user_name,action,module,entity_type,entity_id,status) VALUES($1,$2,$2,$3,$4,'canonical_customer_dossier_created','contacts','contact',$5,'success')",['audit-'+crypto.randomUUID(),now,actor.id,actor.fullName,id]);
