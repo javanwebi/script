@@ -672,7 +672,7 @@ export async function pollSanatpishNow(options: {
               commercialDataStatus: 'not_linked',
               paymentProfile: {
                 allowedMethods: [],
-                defaultMethod: 'cash',
+                defaultMethod: null,
                 cashDiscountPercent: 0,
                 creditLimit: 0,
                 creditUsed: 0,
