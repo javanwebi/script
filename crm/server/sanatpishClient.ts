@@ -561,13 +561,12 @@ export async function pollSanatpishNow(options: {
     });
 
     try {
-      const [remoteCustomers, pendingInquiries, recoveryInquiries, remoteOrders] = await Promise.all([
+      const [remoteCustomers, pendingInquiries, recoveryInquiries] = await Promise.all([
         fetchAllPaginated<any>('/api/v1/customers', 'customers', auditDirection),
         fetchAllPaginated<any>('/api/v1/inquiries?status=pending', 'inquiries', auditDirection),
         doFullSweep
           ? fetchAllPaginated<any>('/api/v1/inquiries', 'inquiries', auditDirection).catch(() => [])
           : Promise.resolve([]),
-        fetchAllPaginated<any>('/api/v1/orders', 'orders', auditDirection).catch(() => []),
       ]);
 
       // Merge pending + recovery inquiries uniquely by id
@@ -584,13 +583,11 @@ export async function pollSanatpishNow(options: {
       for (const summaryInq of mergedInquiries) {
         const extId = String(summaryInq.id || summaryInq.code || '').trim();
         if (!extId) continue;
-        const existingPf = currentDb.proformas.find(
-          (p) =>
-            (p.sourceSystem === 'sanatpish' && p.externalId === extId) ||
-            p.externalInquiryId === extId
+        const existingInquiry = currentDb.inquiries.find(
+          (item) => item.sourceSystem === 'sanatpish' && item.externalId === extId
         );
         const remoteRev = Number(summaryInq.revision || summaryInq.externalRevision || 1);
-        if (!existingPf || remoteRev > (existingPf.externalRevision || 1)) {
+        if (!existingInquiry || remoteRev > (existingInquiry.revision || 1)) {
           const detailRes = await sanatpishFetch<any>(
             `/api/v1/inquiries/${encodeURIComponent(extId)}`,
             {
