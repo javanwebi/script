@@ -5,6 +5,7 @@ import {
   crmRepo,
   formatPersianDateTime,
   redactSensitiveText,
+  UnifiedInquiryRecord,
 } from './db.ts';
 import { normalizeDigits, validateExternalHttpUrl } from './security.ts';
 import { runWithPostgresCrmSnapshot } from './postgresRuntime.ts';
