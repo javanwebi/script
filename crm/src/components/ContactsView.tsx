@@ -1027,7 +1027,6 @@ export default function ContactsView({
               </div>
 
               {false && (
-              {/* Grade & Payment Setup */}
               <div className="pt-3 border-t border-slate-200 space-y-3">
                 <div>
                   <label className="block font-bold text-slate-800 mb-1">
