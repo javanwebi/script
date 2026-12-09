@@ -977,6 +977,8 @@ export interface SepidarCustomer {
   asOf: string;
 }
 
+export type { SepidarCustomerPrice, SepidarStock } from '../server/sepidarReadOnly';
+
 export interface SepidarCommercialDocument {
   id: string;
   number: string;
