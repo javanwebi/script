@@ -65,7 +65,7 @@ function buildSnapshotSkeleton(rules: MappingRule[]): Record<string, any> {
   return snapshot;
 }
 
-async function loadTableMetadata(client: SqlExecutor): Promise<Map<string, RelationalTableMeta>> {
+export async function loadRelationalTableMetadata(client: SqlExecutor): Promise<Map<string, RelationalTableMeta>> {
   // node-postgres clients serialize queries; run these sequentially to avoid
   // queuing concurrent client.query() calls on the same connection.
   const columnResult = await client.query(
