@@ -766,6 +766,7 @@ app.get('/api/health', (_req, res) => {
 
 app.get('/api/crm/bootstrap', async (req, res, next) => {
   try {
+    await sepidarReadOnly.status().catch(() => undefined);
     const data = sanitizeDbForClient(req.staffAuth);
     const staffData = await loadStaffBootstrapData(req.staffAuth);
     data.staffUsers = staffData.staffUsers;
