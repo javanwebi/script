@@ -58,3 +58,12 @@ test('CRM snapshot preflight warns about secrets without exposing their values',
   assert.ok(result.warnings.some((warning) => warning.includes('secret manager')));
   assert.equal(JSON.stringify(result).includes('never-print-this-secret'), false);
 });
+
+test('CRM production import preflight rejects preview customers and sample catalog rows', () => {
+  const snapshot = validSnapshot();
+  snapshot.meta.storageEngine = 'preview_read_only';
+  snapshot.contacts = [{ id: 'preview-customer-1', name: 'Factory sample' }];
+  snapshot.priceListItems = [{ id: 'preview-sku-hs-100', sku: 'HS-100' }];
+  const result = validateCrmSnapshot(snapshot, parseMappingDocument('- contacts[].name -> contacts.name'));
+  assert.ok(result.errors.some(error => error.includes('داده‌های پیش‌نمایش CRM')));
+});
