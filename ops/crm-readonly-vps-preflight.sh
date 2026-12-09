@@ -89,6 +89,12 @@ else
   printf '%s\n' "CRM_PREVIEW_CONTAINER=NOT_FOUND"
 fi
 
+mapfile -t CRM_CONTAINERS < <(
+  docker ps --format '{{.Names}}' | while read -r name; do
+    [[ "$name" == *crm* || "$name" == *CRM* ]] && printf '%s\n' "$name"
+  done
+)
+
 printf '%s\n' "===== HOST CRM JSON SNAPSHOT DISCOVERY ====="
 declare -a SNAPSHOTS=()
 declare -A SEEN=()
@@ -112,7 +118,7 @@ done < <(
     -print 2>/dev/null | sort -u
 )
 
-for container in "$MAIN" "$PREVIEW"; do
+for container in "$MAIN" "$PREVIEW" "${CRM_CONTAINERS[@]}"; do
   [[ -n "$container" ]] || continue
   while IFS= read -r source; do
     [[ -n "$source" ]] || continue
@@ -199,7 +205,7 @@ PY
 fi
 
 printf '%s\n' "===== CRM JSON INSIDE RUNNING CONTAINERS (SANITIZED METADATA ONLY) ====="
-for container in "$MAIN" "$PREVIEW"; do
+for container in "$MAIN" "$PREVIEW" "${CRM_CONTAINERS[@]}"; do
   [[ -n "$container" ]] || continue
   if CONTAINER_FILES="$(docker exec -i "$container" node - 2>/dev/null <<'NODE'
 const fs = require('node:fs');
@@ -281,7 +287,7 @@ add_backup_dir() {
 }
 add_backup_dir "$APP/crm/data/backups"
 add_backup_dir "$APP/data/backups"
-for container in "$MAIN" "$PREVIEW"; do
+for container in "$MAIN" "$PREVIEW" "${CRM_CONTAINERS[@]}"; do
   [[ -n "$container" ]] || continue
   while IFS= read -r source; do
     [[ -n "$source" ]] || continue
@@ -457,11 +463,6 @@ NODE
 fi
 
 printf '%s\n' "===== CRM CONTAINER ENVIRONMENT INVENTORY ====="
-mapfile -t CRM_CONTAINERS < <(
-  docker ps --format '{{.Names}}' | while read -r name; do
-    [[ "$name" == *crm* || "$name" == *CRM* ]] && printf '%s\n' "$name"
-  done
-)
 if ((${#CRM_CONTAINERS[@]} == 0)); then
   printf '%s\n' "CRM_CONTAINERS=NOT_FOUND"
 else
