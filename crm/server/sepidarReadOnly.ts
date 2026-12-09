@@ -32,7 +32,7 @@ export interface SepidarCatalogQuery {
 }
 
 export interface SepidarCustomerQuery {
-  customerCode: string;
+  customerCode?: string;
   limit?: number;
   offset?: number;
 }
