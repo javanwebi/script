@@ -1988,9 +1988,15 @@ export function verifyApiKeyInDb(candidateKey: string): ApiKeyRecord | null {
     (k) => k.isActive && k.hash === candidateHash
   );
   if (found) {
-    found.lastUsedAt = formatPersianDateTime();
-    crmRepo.write(db);
-    return found;
+    const updated = crmRepo.update((current) => {
+      const activeKey = current.websiteIntegration.apiKeys.find(
+        (key) => key.isActive && key.hash === candidateHash,
+      );
+      if (activeKey) activeKey.lastUsedAt = formatPersianDateTime();
+    });
+    return updated.websiteIntegration.apiKeys.find(
+      (key) => key.isActive && key.hash === candidateHash,
+    ) ?? null;
   }
   return null;
 }
