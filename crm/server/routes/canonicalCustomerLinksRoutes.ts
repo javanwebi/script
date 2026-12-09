@@ -98,6 +98,17 @@ export async function createCanonicalCustomerDossier(client: SqlClient, input: u
       OR ($4::text<>'' AND lower(btrim(coalesce(x.email,'')))=$4)
       LIMIT 1`,[[websiteCustomerKey,websiteCustomerKey.slice(websiteCustomerKey.indexOf(':')+1),c.user_id].filter(Boolean),c.user_id||null,String(c.phone||'').replace(/[۰-۹]/g,x=>String('۰۱۲۳۴۵۶۷۸۹'.indexOf(x))).replace(/[٠-٩]/g,x=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(x))).replace(/[^0-9]/g,'').slice(-10),String(c.email||'').trim().toLowerCase()]);
   if(possible.rowCount)throw new CanonicalLinkError(409,'CRM_CANONICAL_EXISTING_DOSSIER');
+  const phone=String(c.phone||'').replace(/[۰-۹]/g,x=>String('۰۱۲۳۴۵۶۷۸۹'.indexOf(x))).replace(/[٠-٩]/g,x=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(x))).replace(/[^0-9]/g,'').slice(-10);
+  const email=String(c.email||'').trim().toLowerCase();
+  const duplicate=await client.query(`
+    SELECT d.id FROM (${canonicalCustomerDirectorySql}) d
+    WHERE d.id<>$1 AND (
+      ($2::text<>'' AND right(regexp_replace(translate(coalesce(d.phone,''),'۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩','01234567890123456789'),'[^0-9]','','g'),10)=$2)
+      OR ($3::text<>'' AND lower(btrim(coalesce(d.email,'')))=$3)
+      OR ($4::uuid IS NOT NULL AND d.user_id=$4::uuid)
+    ) LIMIT 1`,[websiteCustomerKey,phone,email,c.user_id||null]);
+  if(duplicate.rowCount)throw new CanonicalLinkError(409,'CRM_CANONICAL_DUPLICATE_SOURCE');
+
   if(c.has_login||c.user_id)throw new CanonicalLinkError(409,'CRM_CANONICAL_PORTAL_REVIEW_REQUIRED');
   if(!String(c.name||'').trim())throw new CanonicalLinkError(409,'CRM_CANONICAL_NAME_REQUIRED');
   // Require exact existing price-list ID, grade and currency in both schemas.
