@@ -8,6 +8,7 @@ import {
   UnifiedInquiryRecord,
 } from './db.ts';
 import { normalizeDigits, validateExternalHttpUrl } from './security.ts';
+import type { SepidarCommercialDocument } from './sepidarReadOnly.ts';
 import { runWithPostgresCrmSnapshot } from './postgresRuntime.ts';
 
 interface CachedToken {
@@ -331,6 +332,50 @@ async function sanatpishFetch<T = any>(
   }
 
   throw new Error('خطای غیرمنتظره در برقراری ارتباط با sanatpish.com');
+}
+
+export async function publishSepidarProformaToSanatpish(
+  inquiryExternalId: string,
+  document: SepidarCommercialDocument,
+): Promise<{ duplicate: boolean; remoteData: any }> {
+  const inquiryId = String(inquiryExternalId || '').trim();
+  if (!inquiryId || inquiryId.length > 120) throw new Error('شناسه استعلام سایت برای اتصال سند سپیدار معتبر نیست.');
+  if (!document || !document.id || !document.number || document.relatedInquiryReference !== inquiryId)
+    throw new Error('سند سپیدار باید شناسه استعلام متناظر دقیق داشته باشد.');
+
+  const readInquiry = async () => sanatpishFetch<any>(`/api/v1/inquiries/${encodeURIComponent(inquiryId)}`, {
+    auditSummary: 'خواندن نسخه استعلام پیش از اتصال سند سپیدار',
+  });
+  const attach = async (expectedRevision: number) => sanatpishFetch<any>(
+    `/api/v1/inquiries/${encodeURIComponent(inquiryId)}/sepidar-document`,
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        expectedRevision,
+        document: { ...document, source: 'sepidar', type: 'proforma', relatedInquiryReference: inquiryId },
+      }),
+      auditSummary: 'اتصال مرجع پیش‌فاکتور فقط‌خواندنی سپیدار به استعلام سایت',
+    },
+  );
+
+  const current = await readInquiry();
+  const currentInquiry = current?.inquiry || current?.data || current;
+  if (currentInquiry?.sepidarDocument?.id === document.id) {
+    return { duplicate: true, remoteData: current };
+  }
+  const expectedRevision = Math.max(0, Number(currentInquiry?.revision ?? current?.revision) || 0);
+  try {
+    return { duplicate: false, remoteData: await attach(expectedRevision) };
+  } catch (error) {
+    if (!(error instanceof SanatpishHttpError) || error.status !== 409) throw error;
+    const refreshed = await readInquiry();
+    const refreshedInquiry = refreshed?.inquiry || refreshed?.data || refreshed;
+    if (refreshedInquiry?.sepidarDocument?.id === document.id) {
+      return { duplicate: true, remoteData: refreshed };
+    }
+    const refreshedRevision = Math.max(0, Number(refreshedInquiry?.revision ?? refreshed?.revision) || 0);
+    return { duplicate: false, remoteData: await attach(refreshedRevision) };
+  }
 }
 
 export async function pingSanatpish() {
