@@ -35,6 +35,7 @@ export interface SepidarCatalogQuery {
 export interface SepidarCustomerQuery {
   query?: string;
   customerCode?: string;
+  sku?: string;
   documentId?: string;
   limit?: number;
   offset?: number;
@@ -208,6 +209,13 @@ export function createSepidarReadOnlyService(gateway: SepidarReadOnlyGateway | n
     listProducts: (query: SepidarCatalogQuery = {}) => requireGateway().listProducts(query),
     listCustomers: (query: SepidarCustomerQuery = {}) => requireGateway().listCustomers(query),
     listCustomerPrices: (query: SepidarCustomerQuery) => requireGateway().listCustomerPrices(query),
+    async getCustomerPrice(sku: string, customerCode: string): Promise<SepidarCustomerPrice> {
+      const page = await requireGateway().listCustomerPrices({sku, customerCode, limit: 100, offset: 0});
+      const matches = page.items.filter(item => item.sku === sku && item.customerCode === customerCode);
+      if (matches.length !== 1 || page.nextOffset != null || (page.total != null && page.total > page.items.length))
+        throw Object.assign(new Error('SEPIDAR_CUSTOMER_PRICE_UNVERIFIED'), {status: 409, code: 'SEPIDAR_CUSTOMER_PRICE_UNVERIFIED'});
+      return matches[0];
+    },
     getStock: (query: SepidarStockQuery) => requireGateway().getStock(query),
     listProformas: (query: SepidarCustomerQuery) => requireGateway().listProformas(query),
     listInvoices: (query: SepidarCustomerQuery) => requireGateway().listInvoices(query),
