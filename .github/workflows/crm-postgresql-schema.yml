@@ -59,6 +59,13 @@ on:
       - 'crm/src/components/ShippingCatalogView.tsx'
       - 'crm/src/components/OrdersShippingView.tsx'
       - 'src/components/portal/QuoteShippingSelector.tsx'
+      - 'crm/database/migrations/0003_crm_quote_checkout.sql'
+      - 'crm/database/tests/verify_quote_checkout.sql'
+      - 'server/db/quoteCheckout.ts'
+      - 'tests/quote-checkout.test.ts'
+      - 'crm/server/routes/quoteCheckoutRoutes.ts'
+      - 'crm/src/components/QuoteCheckoutQueue.tsx'
+      - 'crm/src/components/FinanceView.tsx'
       - 'crm/tests/site-integration-auth.test.ts'
       - 'server/db/canonicalCustomerDirectory.ts'
       - 'crm/server/postgresRepository.ts'
@@ -215,7 +222,7 @@ jobs:
         run: node --import tsx --test crm/tests/crm-canonical-customer-links.integration.test.ts
 
       - name: Verify Sepidar read-only boundary and CRM payment offers
-        run: node --import tsx --test crm/tests/sepidar-read-only.test.ts crm/tests/quote-payment-policy.test.ts tests/approved-quote-cart.test.ts
+        run: node --import tsx --test crm/tests/sepidar-read-only.test.ts crm/tests/quote-payment-policy.test.ts tests/approved-quote-cart.test.ts tests/quote-checkout.test.ts
 
       - name: Verify website bridge token scopes
         run: node --import tsx --test crm/tests/site-integration-auth.test.ts
@@ -230,3 +237,5 @@ jobs:
         run: |
           psql -X -v ON_ERROR_STOP=1 -f crm/database/migrations/0002_crm_shipping_catalog.sql
           psql -X -v ON_ERROR_STOP=1 -f crm/database/tests/verify_shipping_catalog.sql
+          psql -X -v ON_ERROR_STOP=1 -f crm/database/migrations/0003_crm_quote_checkout.sql
+          psql -X -v ON_ERROR_STOP=1 -f crm/database/tests/verify_quote_checkout.sql
