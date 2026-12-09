@@ -874,9 +874,18 @@ export default async function handler(
         return send(200, { success: true, duplicate: true, inquiry: current, revision: db.revision });
       if (current.status === "rejected" && current.customerDecision === "rejected" && decision === "reject")
         return send(200, { success: true, duplicate: true, inquiry: current, revision: db.revision });
+      const document = current.sepidarDocument;
+      if (!document || document.source !== "sepidar" || document.type !== "proforma" ||
+          String(document.relatedInquiryReference || "") !== String(current.id) ||
+          !String(document.id || "").trim() || !String(document.customerCode || "").trim()) {
+        fail(409, "برای این درخواست هنوز پیش‌فاکتور رسمی و معتبر سپیدار ثبت نشده است.");
+      }
       if (!["answered", "quoted"].includes(String(current.status || "")))
         fail(409, "این پیش‌فاکتور دیگر در انتظار تصمیم شما نیست.");
-      const validUntil = current.priceValidityDate ? Date.parse(String(current.priceValidityDate)) : NaN;
+      const dueDate = String(document.dueDate || "");
+      const validUntil = /^\\d{4}-\\d{2}-\\d{2}$/.test(dueDate)
+        ? Date.parse(dueDate + "T23:59:59Z")
+        : Date.parse(dueDate);
       if (!Number.isFinite(validUntil) || validUntil <= Date.now()) {
         inquiries[index] = { ...current, revision: Math.max(1, Number(current.revision) || 1) + 1, status: "expired", expiredAt: new Date().toISOString() };
         db.values.atlas_admin_inquiries_v1 = inquiries;
@@ -885,6 +894,7 @@ export default async function handler(
       }
       const updated = {
         ...current,
+        revision: Math.max(1, Number(current.revision) || 1) + 1,
         status: decision === "accept" ? "approved" : "rejected",
         customerDecision: decision === "accept" ? "accepted" : "rejected",
         customerDecisionAt: new Date().toISOString(),
