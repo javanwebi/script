@@ -135,6 +135,8 @@ export default function InquiriesInboxView({
       if (!q) return true;
       return (
         String(inq.code || '').toLowerCase().includes(q) ||
+        String(inq.externalId || '').toLowerCase().includes(q) ||
+        (inq.items || []).some((it: any) => String(it.sku || '').toLowerCase().includes(q)) ||
         String(inq.customerName || '').toLowerCase().includes(q) ||
         String(inq.companyName || '').toLowerCase().includes(q) ||
         String(inq.phone || '').toLowerCase().includes(q)
@@ -251,6 +253,15 @@ export default function InquiriesInboxView({
     }
   };
 
+  const copyWebsiteReference = async (reference: string) => {
+    try {
+      await navigator.clipboard.writeText(reference);
+      setNotice({ type: 'ok', text: 'شناسه دقیق درخواست سایت کپی شد؛ همین شناسه را در مرجع پیش‌فاکتور سپیدار وارد کنید.' });
+    } catch {
+      setNotice({ type: 'err', text: 'کپی خودکار ممکن نیست؛ شناسه نمایش‌داده‌شده را دستی کپی کنید.' });
+    }
+  };
+
   const handleAssign = async (id: string, expertName: string) => {
     setBusyId(id);
     try {
@@ -340,7 +351,7 @@ export default function InquiriesInboxView({
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="جستجو بر اساس کد، نام مشتری، شرکت یا شماره..."
+            placeholder="جستجو با شناسه درخواست، کد کالا، مشتری یا شماره..."
             className="w-full pr-9 pl-3 py-2 text-xs border border-slate-200 rounded-lg focus:outline-none focus:border-teal-600"
           />
         </div>
@@ -409,6 +420,13 @@ export default function InquiriesInboxView({
                       <div className="text-[11px] text-slate-500 mt-0.5">
                         {CHANNEL_LABELS[inq.channel] || inq.channel}
                       </div>
+                      {inq.sourceSystem === 'sanatpish' && inq.externalId && (
+                        <div className="mt-2 space-y-1">
+                          <span className="block text-[10px] text-slate-500">مرجع دقیق درخواست برای سپیدار</span>
+                          <code dir="ltr" className="block break-all select-all text-[10px] text-slate-700">{inq.externalId}</code>
+                          <button type="button" className="text-[11px] font-semibold text-teal-700 underline" onClick={() => void copyWebsiteReference(String(inq.externalId))}>کپی شناسه</button>
+                        </div>
+                      )}
                     </td>
                     <td className="py-3 px-3 align-top">
                       <div className="font-bold text-slate-900">{inq.customerName}</div>
@@ -426,22 +444,21 @@ export default function InquiriesInboxView({
                         <span className="text-slate-400">شرح در یادداشت</span>
                       ) : (
                         <div className="space-y-0.5">
-                          {(inq.items || []).slice(0, 2).map((it: any, idx: number) => (
-                            <div key={idx} className="text-slate-700">
-                              {it.title} ({toPersianDigits(it.quantity)}{' '}
-                              قیمت از سپیدار
-                              )
+                          <details>
+                            <summary className="cursor-pointer font-semibold text-slate-700">{toPersianDigits((inq.items || []).length)} قلم — مشاهده همه اقلام</summary>
+                            <div className="mt-2 space-y-2">
+                              {(inq.items || []).map((it: any, idx: number) => (
+                                <div key={it.id || idx} className="text-slate-700 border-b border-slate-100 pb-1">
+                                  <div>{it.title} — {toPersianDigits(it.quantity)} {it.unit || ''}</div>
+                                  {it.sku && <div dir="ltr" className="font-mono text-[11px] text-slate-500 text-right select-all">{it.sku}</div>}
+                                </div>
+                              ))}
                             </div>
-                          ))}
-                          {(inq.items || []).length > 2 && (
-                            <div className="text-[11px] text-slate-400">
-                              +{toPersianDigits((inq.items || []).length - 2)} قلم دیگر
-                            </div>
-                          )}
+                          </details>
                         </div>
                       )}
                       {inq.notes && (
-                        <div className="text-[11px] text-slate-500 mt-1 max-w-xs truncate">
+                        <div className="text-[11px] text-slate-500 mt-1 max-w-xs whitespace-pre-wrap break-words">
                           {inq.notes}
                         </div>
                       )}
