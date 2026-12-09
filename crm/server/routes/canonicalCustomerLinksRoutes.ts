@@ -60,6 +60,79 @@ export async function verifyCanonicalCustomerLink(client: SqlClient, input: unkn
   return { contactId, websiteCustomerKey, status: 'verified', created: true };
 }
 
+/** Create a CRM-only dossier projection, never a second website customer.
+ * Commercial mapping must already be reconciled in both schemas. No implicit
+ * price list or new account; nonzero or unknown credit needs a separate mapping.
+ * Caller owns the transaction and must have verified manager authorization. */
+export async function createCanonicalCustomerDossier(client: SqlClient, input: unknown, actor: Actor) {
+  const b=input as Record<string,unknown>|null;
+  if(!b||typeof b!=='object'||Array.isArray(b)||Object.keys(b).length!==1)
+    throw new CanonicalLinkError(400,'CRM_CANONICAL_BAD_INPUT');
+  const {websiteCustomerKey}=validateCanonicalLinkInput({websiteCustomerKey:b.websiteCustomerKey,contactId:'new-dossier'});
+  await client.query('SET TRANSACTION ISOLATION LEVEL SERIALIZABLE');
+  await client.query("SELECT pg_advisory_xact_lock(hashtextextended('sanatpish:crm_runtime_write',0))");
+  const metadata=await client.query('SELECT id FROM crm.schema_metadata WHERE id=1 FOR UPDATE');
+  if(!metadata.rowCount)throw new CanonicalLinkError(503,'CRM_CANONICAL_SCHEMA_NOT_READY');
+  const customers=await client.query('SELECT * FROM ('+canonicalCustomerDirectorySql+') c WHERE c.id=$1',[websiteCustomerKey]);
+  if(customers.rows.length!==1)throw new CanonicalLinkError(404,'CRM_CANONICAL_CUSTOMER_NOT_FOUND');
+  const c=customers.rows[0];
+  const links=await client.query(`
+    SELECT l.contact_id,l.link_status,x.source_system,x.external_id,x.portal_account_portal_user_id
+    FROM crm.website_customer_links l JOIN crm.contacts x ON x.id=l.contact_id
+    WHERE l.website_customer_key=$1 FOR UPDATE OF l,x`,[websiteCustomerKey]);
+  const exact=await client.query("SELECT count(*)::int AS n FROM crm.contacts WHERE source_system='sanatpish' AND external_id=$1",[websiteCustomerKey]);
+  if(links.rows.length){
+    const l=links.rows[0];
+    if(links.rows.length!==1||l.link_status!=='verified')throw new CanonicalLinkError(409,'CRM_CANONICAL_LINK_CONFLICT');
+    assertCanonicalLinkIdentity(c,{...l,id:l.contact_id},exact.rows[0].n);
+    return {contactId:String(l.contact_id),websiteCustomerKey,status:'verified',created:false};
+  }
+  // Existing CRM records with matching raw/prefixed identity, account ID,
+  // phone or email are sent for reconciliation, never automatically merged.
+  const possible=await client.query(`
+    SELECT x.id FROM crm.contacts x WHERE
+      (x.source_system='sanatpish' AND x.external_id=ANY($1::text[]))
+      OR ($2::text IS NOT NULL AND x.portal_account_portal_user_id=$2)
+      OR ($3::text<>'' AND right(regexp_replace(coalesce(x.mobile,''),'[^0-9]','','g'),10)=$3)
+      OR ($3::text<>'' AND right(regexp_replace(coalesce(x.phone,''),'[^0-9]','','g'),10)=$3)
+      OR ($4::text<>'' AND lower(btrim(coalesce(x.email,'')))=$4)
+      LIMIT 1`,[[websiteCustomerKey,websiteCustomerKey.slice(websiteCustomerKey.indexOf(':')+1),c.user_id].filter(Boolean),c.user_id||null,String(c.phone||'').replace(/[^0-9]/g,'').slice(-10),String(c.email||'').trim().toLowerCase()]);
+  if(possible.rowCount)throw new CanonicalLinkError(409,'CRM_CANONICAL_EXISTING_DOSSIER');
+  if(!String(c.name||'').trim())throw new CanonicalLinkError(409,'CRM_CANONICAL_NAME_REQUIRED');
+  // Require exact existing price-list ID, grade and currency in both schemas.
+  // Never invent a default or assume an unmatched A/B/C code is equivalent.
+  if(!c.assigned_price_list_id||!c.grade_code)throw new CanonicalLinkError(409,'CRM_CANONICAL_PRICE_MAPPING_REQUIRED');
+  const price=await client.query(`
+    SELECT p.id,p.code FROM crm.price_lists p JOIN public.price_lists w ON w.id::text=p.id
+    WHERE p.id=$1 AND p.code=$2 AND p.is_active AND w.is_active AND w.currency::text=p.currency
+    FOR SHARE OF p,w`,[c.assigned_price_list_id,c.grade_code]);
+  if(price.rows.length!==1)throw new CanonicalLinkError(409,'CRM_CANONICAL_PRICE_MAPPING_REQUIRED');
+  // Existing balances must not be fabricated or rounded between currencies.
+  if(c.credit_limit==null||c.credit_used==null||Number(c.credit_limit)!==0||Number(c.credit_used)!==0||
+      (c.current_debt!=null&&Number(c.current_debt)!==0)||c.approved_b2b===true)
+    throw new CanonicalLinkError(409,'CRM_CANONICAL_COMMERCIAL_REVIEW_REQUIRED');
+  const id='cnt-'+crypto.randomUUID();
+  const now=new Date().toISOString();
+  const date=new Intl.DateTimeFormat('fa-IR-u-ca-persian',{dateStyle:'short',timeStyle:'short',timeZone:'Asia/Tehran'}).format(new Date(now));
+  await client.query(`
+    INSERT INTO crm.contacts(
+      id,source_system,external_id,approved_b2_b,approval_status,name,type,company_name,mobile,email,city,
+      customer_code,owner,price_list_id,grade_code,payment_profile_default_method,
+      payment_profile_cash_discount_percent,payment_profile_credit_limit,payment_profile_credit_used,
+      payment_profile_credit_term_days,payment_profile_check_limit,payment_profile_check_max_days,
+      payment_profile_active_checks_count,payment_profile_active_checks_amount,
+      portal_account_enabled,portal_account_site_url,portal_account_username,portal_account_status,
+      created_at_date,raw_date,updated_at,accent_color
+    ) VALUES($1,'sanatpish',$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,
+      'cash',0,0,0,0,0,0,0,0,false,'https://sanatpish.com/panel','','not_created',$15,$16,$17,'teal')`,
+      [id,websiteCustomerKey,c.approved_b2b,c.approval_status,c.name,c.company?'company':'person',c.company,c.phone,c.email,c.city,'C-'+crypto.randomUUID(),actor.fullName,price.rows[0].id,price.rows[0].code,date,now.slice(0,10),now]);
+  await client.query("INSERT INTO crm.contacts_payment_profile_allowed_methods(parent_id,position,value) VALUES($1,0,'cash')",[id]);
+  await client.query("INSERT INTO crm.website_customer_links(contact_id,website_customer_key,link_status,verified_at) VALUES($1,$2,'verified',now())",[id,websiteCustomerKey]);
+  await client.query("INSERT INTO crm.audit_logs(id,timestamp,created_at,user_id,user_name,action,module,entity_type,entity_id,status) VALUES($1,$2,$2,$3,$4,'canonical_customer_dossier_created','contacts','contact',$5,'success')",['audit-'+crypto.randomUUID(),now,actor.id,actor.fullName,id]);
+  await client.query('UPDATE crm.schema_metadata SET updated_at=$1 WHERE id=1',[now]);
+  return {contactId:id,websiteCustomerKey,status:'verified',created:true};
+}
+
 const manager: RequestHandler = (req,res,next) => {
   if (!req.staffAuth?.isSuperAdmin) return res.status(403).json({ok:false,code:'CRM_CANONICAL_MANAGER_ONLY'});
   res.setHeader('Cache-Control','private, no-store');
@@ -98,6 +171,11 @@ export function createCanonicalCustomerLinksRouter(auth:RequestHandler=requireSt
     if (!req.is('application/json')) throw new CanonicalLinkError(415,'CRM_CANONICAL_BAD_INPUT');
     const actor=req.staffAuth!.user;
     const data=await transaction(client=>verifyCanonicalCustomerLink(client,req.body,actor));
+    res.status(data.created?201:200).json({ok:true,data});
+  }));
+  router.post('/api/crm/canonical-customers/dossiers',auth,manager,handle(async(req,res)=>{
+    if(!req.is('application/json'))throw new CanonicalLinkError(415,'CRM_CANONICAL_BAD_INPUT');
+    const data=await transaction(client=>createCanonicalCustomerDossier(client,req.body,req.staffAuth!.user));
     res.status(data.created?201:200).json({ok:true,data});
   }));
   return router;
