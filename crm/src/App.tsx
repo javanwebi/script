@@ -878,6 +878,7 @@ export default function App() {
             <main className="flex-1 overflow-auto">
               <InquiriesInboxView
                 bootstrap={bootstrap}
+                sepidarAuthority={bootstrap.sepidarAuthority}
                 onRefresh={refreshBootstrap}
                 onNavigate={(mod) => setActiveNavModule(mod)}
               />
