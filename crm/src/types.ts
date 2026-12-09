@@ -2,7 +2,7 @@ export type PaymentMethodType = 'cash' | 'credit' | 'check';
 
 export interface CustomerPaymentProfile {
   allowedMethods: PaymentMethodType[];
-  defaultMethod: PaymentMethodType;
+  defaultMethod: PaymentMethodType | null;
   cashDiscountPercent: number;
   creditLimit: number;
   creditUsed: number;
