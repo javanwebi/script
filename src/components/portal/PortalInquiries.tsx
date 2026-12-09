@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { parseQuotePaymentPolicy } from '../../../crm/server/quotePaymentPolicy';
 import { Link } from "react-router-dom";
 import { ArrowUpLeft, CheckCircle2, Clock3, FileText, LoaderCircle, XCircle } from "lucide-react";
 import { useCart } from "../../context/CartContext";
@@ -87,6 +88,7 @@ export function PortalInquiries({ labels, filter, hideHeader = false }: { labels
                 quantity: item.quantity,
               }]);
           const totalQuantity = sourceLines.reduce((sum, line) => sum + Number(line.quantity || 0), 0);
+          const paymentPolicy = parseQuotePaymentPolicy(item.crmPaymentPolicy);
           const isReady = Boolean(document) && item.status === "answered";
           const isAccepted = Boolean(document) && item.status === "approved";
           const isBusy = busyId === item.id;
@@ -158,11 +160,20 @@ export function PortalInquiries({ labels, filter, hideHeader = false }: { labels
                   <div className="text-left text-[10px] leading-5 text-slate-500">
                     <p>وضعیت سند: {document.status || "ثبت‌شده در سپیدار"}</p>
                     {document.paymentStatus && <p>وضعیت پرداخت: {document.paymentStatus}</p>}
-                    <p>منبع مبلغ و شرایط: سپیدار</p>
+                    <p>منبع مبلغ رسمی: سپیدار</p>
                   </div>
                 </div>
               )}
 
+              {document && <div className="mt-3 rounded-xl border border-slate-200 p-3 text-xs leading-6">
+                <strong>شرایط پرداخت تعیین‌شده توسط CRM</strong>
+                {paymentPolicy ? <div className="mt-1 space-y-1 text-slate-700">
+                  <p>نقدی — درگاه پرداخت آنلاین</p>
+                  {paymentPolicy.methods.includes('credit') && <p>اعتباری — مهلت تسویه {toPersianDigits(paymentPolicy.creditDays || 0)} روز</p>}
+                  {paymentPolicy.methods.includes('check') && <p>چکی — مهلت {toPersianDigits(paymentPolicy.checkDays || 0)} روز</p>}
+                  <p className="text-[10px] text-slate-500">انتخاب روش پرداخت در مرحله تکمیل سفارش و پس از کنترل اعتبار انجام می‌شود.</p>
+                </div> : <p className="text-amber-800">در انتظار تعیین شرایط پرداخت از سوی واحد فروش</p>}
+              </div>}
               {isReady && (
                 <div className="mt-4 flex flex-col gap-3 rounded-xl border border-orange-100 bg-orange-50/40 p-3">
                   <div className="flex items-start gap-2 text-xs leading-6 text-slate-700">
@@ -170,7 +181,7 @@ export function PortalInquiries({ labels, filter, hideHeader = false }: { labels
                     <p>سند رسمی سپیدار آماده بررسی است. تأیید یا رد شما در پرونده CRM ثبت می‌شود و سند حسابداری تغییر نمی‌کند.</p>
                   </div>
                   <div className="flex flex-wrap gap-2">
-                    <button type="button" disabled={isBusy} onClick={() => void handleDecision(item.id, "accept")} className="inline-flex min-h-10 flex-1 items-center justify-center gap-2 rounded-xl bg-[#E56B1E] px-4 py-2 text-xs font-black text-white transition hover:bg-[#c85612] disabled:opacity-50">
+                    <button type="button" disabled={isBusy || !paymentPolicy} onClick={() => void handleDecision(item.id, "accept")} className="inline-flex min-h-10 flex-1 items-center justify-center gap-2 rounded-xl bg-[#E56B1E] px-4 py-2 text-xs font-black text-white transition hover:bg-[#c85612] disabled:opacity-50">
                       {isBusy ? <LoaderCircle size={15} className="animate-spin" /> : <CheckCircle2 size={15} />} تأیید پیش‌فاکتور
                     </button>
                     <button type="button" disabled={isBusy} onClick={() => void handleDecision(item.id, "reject")} className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-600 transition hover:border-red-200 hover:text-red-600 disabled:opacity-50">
