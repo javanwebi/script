@@ -691,6 +691,14 @@ export async function pollSanatpishNow(options: {
             : undefined;
           const phoneNorm = normalizeDigits(String(inq.phone || inq.customerPhone || inq.mobile || ''));
           const mappedItems = mapRemoteInquiryItems(inq);
+          const remoteStatus = String(inq.status || 'pending');
+          const crmStatus: UnifiedInquiryRecord['status'] = remoteStatus === 'pending' ? 'new'
+            : remoteStatus === 'reviewing' ? 'reviewing'
+            : ['answered','quoted','approved','rejected'].includes(remoteStatus) ? (inq.sepidarDocument ? 'proforma_ready' : 'pricing')
+            : remoteStatus === 'converted_to_order' ? 'converted'
+            : remoteStatus === 'expired' ? 'cancelled'
+            : 'new';
+          const sepidarDocument = inq.sepidarDocument && typeof inq.sepidarDocument === 'object' ? inq.sepidarDocument : null;
           const remoteRevision = Math.max(1, Number(inq.revision || inq.externalRevision) || 1);
           const existingIdx = d.inquiries.findIndex((item) =>
             (item.sourceSystem === 'sanatpish' && item.externalId === extId) ||
@@ -808,7 +816,7 @@ export async function pollSanatpishNow(options: {
         updatedOrders,
         remoteTotals: {
           customers: remoteCustomers.length,
-          pendingInquiries: pendingInquiries.length,
+          pendingInquiries: mergedInquiries.filter((item: any) => ['pending','reviewing'].includes(String(item.status || 'pending'))).length,
           totalFetchedInquiries: mergedInquiries.length,
           orders: 0,
         },
