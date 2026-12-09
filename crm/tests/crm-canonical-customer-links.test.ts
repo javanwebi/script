@@ -75,7 +75,7 @@ test('non-manager cannot read reconciliation or create links',async()=>{
   await once(server,'listening');
   try {
     const base='http://127.0.0.1:'+(server.address() as AddressInfo).port;
-    for(const [method,path] of [['GET','/api/crm/canonical-customers'],['GET','/api/crm/canonical-customers/reconciliation'],['POST','/api/crm/canonical-customers/links']]){
+    for(const [method,path] of [['GET','/api/crm/canonical-customers'],['GET','/api/crm/canonical-customers/reconciliation'],['POST','/api/crm/canonical-customers/links'],['POST','/api/crm/canonical-customers/dossiers']]){
       const res=await fetch(base+path,{method,headers:{'content-type':'application/json'},...(method==='POST'?{body:JSON.stringify(input)}:{})});
       assert.equal(res.status,403);
     }
