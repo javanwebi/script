@@ -109,6 +109,7 @@ export const AccountPage: React.FC = () => {
   const [catalogCommercialWarning, setCatalogCommercialWarning] = useState('');
   const [isDownloadingPriceList, setIsDownloadingPriceList] = useState(false);
   const [sepidarInvoices, setSepidarInvoices] = useState<any[]>([]);
+  const [sepidarInvoicesLoading, setSepidarInvoicesLoading] = useState(false);
   const [sepidarInvoicesError, setSepidarInvoicesError] = useState('');
   const [clubMilestones, setClubMilestones] = useState<ClubTierMilestoneConfig[]>(
     () => portalContentService.getClubMilestones(),
@@ -350,6 +351,33 @@ export const AccountPage: React.FC = () => {
     void loadSepidarCatalogPage();
     return () => { active = false; };
   }, [skuSearch, skuPage, currentCustomer.id, canViewCustomerPrices, currentCustomer.canViewStock]);
+
+  useEffect(() => {
+    if (activeTab !== 'orders_pricelist' && activeTab !== 'overview') return;
+    let active = true;
+    const loadSepidarInvoices = async () => {
+      setSepidarInvoicesLoading(true);
+      setSepidarInvoicesError('');
+      try {
+        const response = await fetch('/api/portal/sepidar/invoices?limit=20&offset=0', {
+          credentials: 'same-origin',
+          cache: 'no-store',
+        });
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok || !payload.success) throw new Error(payload.message || 'فاکتورهای سپیدار در دسترس نیستند.');
+        if (active) setSepidarInvoices(Array.isArray(payload.data?.items) ? payload.data.items : []);
+      } catch (error) {
+        if (active) {
+          setSepidarInvoices([]);
+          setSepidarInvoicesError(error instanceof Error ? error.message : 'دریافت فاکتورهای سپیدار ناموفق بود.');
+        }
+      } finally {
+        if (active) setSepidarInvoicesLoading(false);
+      }
+    };
+    void loadSepidarInvoices();
+    return () => { active = false; };
+  }, [activeTab, currentCustomer.id]);
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -722,6 +750,30 @@ export const AccountPage: React.FC = () => {
               <CustomerOrderFilters value={orderFilter} onChange={setOrderFilter} counts={filterCounts} />
               <PortalInquiries labels={resolvedConfig.labels} filter={orderFilter} hideHeader />
               {filterCounts[orderFilter] === 0 && <p className="rounded-xl bg-slate-50 p-6 text-sm text-slate-500">درخواست یا سفارشی با این وضعیت یافت نشد.</p>}
+              <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 space-y-3">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <h3 className="text-sm font-black text-slate-800">فاکتورهای رسمی سپیدار</h3>
+                    <p className="mt-1 text-[11px] text-slate-500">شماره، مبلغ، وضعیت پرداخت و PDF مستقیماً از حسابداری سپیدار خوانده می‌شوند.</p>
+                  </div>
+                  <span className="text-[10px] font-bold text-slate-400">{toPersianDigits(sepidarInvoices.length)} سند</span>
+                </div>
+                {sepidarInvoicesLoading && <p className="rounded-lg bg-slate-50 p-3 text-xs text-slate-500">در حال دریافت فاکتورها از سپیدار…</p>}
+                {sepidarInvoicesError && <p role="alert" className="rounded-lg bg-amber-50 p-3 text-xs leading-6 text-amber-800">{sepidarInvoicesError}</p>}
+                {!sepidarInvoicesLoading && !sepidarInvoicesError && sepidarInvoices.length === 0 && <p className="rounded-lg bg-slate-50 p-4 text-xs text-slate-500">فاکتور رسمی برای این حساب در سپیدار پیدا نشد.</p>}
+                {sepidarInvoices.map((invoice) => (
+                  <div key={invoice.id} className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-3">
+                    <div>
+                      <strong className="font-mono text-sm text-slate-800" dir="ltr">{invoice.number}</strong>
+                      <p className="mt-1 text-[11px] text-slate-500">{invoice.issueDate} · {invoice.paymentStatus || invoice.status || 'ثبت‌شده در سپیدار'}</p>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <strong className="text-sm font-black text-[#E56B1E]">{formatPrice(Number(invoice.totalAmount || 0))} {invoice.currency === 'TOMAN' ? 'تومان' : 'ریال'}</strong>
+                      {invoice.pdfUrl && String(invoice.pdfUrl).startsWith('https://') && <a href={invoice.pdfUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-2 text-[11px] font-bold text-slate-600"><FileText className="h-3.5 w-3.5" /> PDF</a>}
+                    </div>
+                  </div>
+                ))}
+              </section>
               {filteredOrders.length > 0 && <div className="overflow-x-auto rounded-2xl border border-slate-200">
                 <table className="w-full text-xs text-right border-collapse">
                   <thead className="bg-slate-50 border-b border-slate-200 text-slate-700">
