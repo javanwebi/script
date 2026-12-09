@@ -1004,9 +1004,11 @@ export const ProductDetailPage: React.FC = () => {
                     </div>
                   ) : (
                     <div className="text-sm font-black text-slate-900">
-                      استعلام قیمت و ثبت در سبد سفارش
+                      قیمت از سپیدار دریافت می‌شود؛ برای این کالا درخواست پیش‌فاکتور ثبت کنید
                     </div>
                   )}
+                  {sepidarCommercialLoading && <p className="text-[10px] text-slate-500">در حال دریافت قیمت و موجودی از سپیدار…</p>}
+                  {sepidarCommercialError && <p className="text-[10px] leading-5 text-amber-700">{sepidarCommercialError}</p>}
                 </div>
 
                 <div
@@ -1016,7 +1018,9 @@ export const ProductDetailPage: React.FC = () => {
                 >
                   {isStockKnown && activeStockCount > 0
                     ? `موجود (${toPersianDigits(activeStockCount)} ${activeUnit})`
-                    : 'تأمین و استعلام سریع'}
+                    : isStockKnown
+                      ? 'ناموجود در انبار سپیدار'
+                      : 'موجودی از سپیدار استعلام می‌شود'}
                 </div>
               </div>
 
