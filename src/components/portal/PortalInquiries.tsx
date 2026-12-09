@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { parseQuotePaymentPolicy } from '../../../crm/server/quotePaymentPolicy';
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { ArrowUpLeft, CheckCircle2, Clock3, FileText, LoaderCircle, XCircle } from "lucide-react";
 import { useCart } from "../../context/CartContext";
 import { useAuth } from "../../context/AuthContext";
@@ -12,7 +12,8 @@ import { matchesQuoteFilter, type CustomerOrderFilter } from "../../utils/custom
 type Decision = "accept" | "reject";
 
 export function PortalInquiries({ labels, filter, hideHeader = false }: { labels: Record<string, string>; filter?: CustomerOrderFilter; hideHeader?: boolean }) {
-  const { inquiries, decideInquiry } = useCart();
+  const { inquiries, decideInquiry, addAcceptedQuoteToCart } = useCart();
+  const navigate = useNavigate();
   const { currentUser } = useAuth();
   const [busyId, setBusyId] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -194,7 +195,10 @@ export function PortalInquiries({ labels, filter, hideHeader = false }: { labels
               {isAccepted && (
                 <div className="mt-4 flex items-start gap-2 rounded-xl border border-emerald-100 bg-emerald-50/60 p-3 text-xs leading-6 text-emerald-900">
                   <CheckCircle2 size={17} className="mt-0.5 shrink-0" />
-                  <p>تأیید شما در پرونده CRM ثبت شد. ادامه فرایند سفارش توسط واحد فروش پیگیری می‌شود؛ وضعیت قطعی سفارش و پرداخت از سپیدار دریافت خواهد شد.</p>
+                  <div className="flex-1 space-y-2">
+                    <p>تأیید شما در پرونده CRM ثبت شد. اقلام و مبالغ رسمی این پیش‌فاکتور بدون تغییر به سبد خرید منتقل می‌شوند.</p>
+                    <button type="button" className="rounded-lg bg-[#E56B1E] px-4 py-2 text-white font-bold" onClick={()=>{if(addAcceptedQuoteToCart(item.id)) navigate('/cart');}}>افزودن به سبد خرید</button>
+                  </div>
                 </div>
               )}
 
