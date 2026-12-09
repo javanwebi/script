@@ -1039,12 +1039,9 @@ export async function pushCustomerToSanatpish(contactId: string) {
   }
 
   const payload = {
-    gradeCode: contact.gradeCode,
-    priceListId: contact.priceListId,
-    creditLimit: contact.paymentProfile?.creditLimit || 0,
-    approvedB2B: contact.approvedB2B ?? contact.portalAccount?.enabled ?? false,
-    approvalStatus: contact.approvalStatus || (contact.portalAccount?.enabled ? 'approved' : 'pending'),
-    notes: contact.paymentProfile?.notes || contact.description || '',
+    approvedB2B: contact.approvedB2B ?? false,
+    approvalStatus: contact.approvalStatus || 'pending',
+    notes: contact.description || '',
   };
 
   const result = await sanatpishFetch<any>(
@@ -1065,8 +1062,8 @@ export async function pushCustomerToSanatpish(contactId: string) {
         contactId,
         externalCustomerId: externalId,
         eventType: 'correspondence',
-        title: 'همگام‌سازی گرید و شرایط اعتباری با پنل سایت',
-        details: `گرید: ${contact.gradeCode} · سقف اعتبار: ${(contact.paymentProfile?.creditLimit || 0).toLocaleString('en-US')}`,
+        title: 'همگام‌سازی وضعیت همکاری و اطلاعات CRM با سایت',
+        details: `وضعیت همکاری: ${contact.approvalStatus || 'pending'}`,
         actor: 'تیم فروش CRM',
         sourceSystem: 'crm',
       });
