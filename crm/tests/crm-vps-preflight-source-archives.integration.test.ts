@@ -66,7 +66,7 @@ test('VPS archive inventory SQL reports safe structure metadata without leaking 
     assert.equal(known.rowCount, 2);
     assert.equal(unclassified.rowCount, 4);
 
-    const global = known.rows.find((row: any) => row.safe_source_path === 'history/global/crm-snapshot.json');
+    const global = known.rows.find((row: any) => row.source_group === 'history/global');
     assert.ok(global.recognized_top_level_keys.includes('contacts'));
     assert.ok(global.recognized_top_level_keys.includes('orders'));
     assert.equal(global.top_level_key_count, 2);
@@ -95,6 +95,9 @@ test('VPS archive inventory SQL reports safe structure metadata without leaking 
 
     const serialized = JSON.stringify({ known: known.rows, unclassified: unclassified.rows });
     for (const secret of [
+      'history/global/crm-snapshot.json', 'volume-images/catalog.json',
+      'history/scoped/private-tenant-scope-id-secret/events.json', 'legacy/export.json',
+      'legacy/id-map.json', 'legacy/array.json',
       'secret-contact-id', 'SECRET CUSTOMER NAME', 'secret-order-id',
       'secret-image-id', 'private/image.png', 'private-tenant-scope-id-secret',
       'scoped-secret-contact-id', 'SCOPED SECRET CUSTOMER', 'SCOPED SECRET PHONE',
