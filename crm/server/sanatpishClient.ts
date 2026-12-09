@@ -9,6 +9,7 @@ import {
 } from './db.ts';
 import { normalizeDigits, validateExternalHttpUrl } from './security.ts';
 import type { SepidarCommercialDocument } from './sepidarReadOnly.ts';
+import { parseQuotePaymentPolicy, sameQuotePaymentPolicy, type QuotePaymentPolicy } from './quotePaymentPolicy.ts';
 import { runWithPostgresCrmSnapshot } from './postgresRuntime.ts';
 
 interface CachedToken {
@@ -337,7 +338,9 @@ async function sanatpishFetch<T = any>(
 export async function publishSepidarProformaToSanatpish(
   inquiryExternalId: string,
   document: SepidarCommercialDocument,
+  paymentPolicy: QuotePaymentPolicy,
 ): Promise<{ duplicate: boolean; remoteData: any }> {
+  if (!parseQuotePaymentPolicy(paymentPolicy)) throw new Error('شرایط پرداخت CRM معتبر نیست.');
   const inquiryId = String(inquiryExternalId || '').trim();
   if (!inquiryId || inquiryId.length > 120) throw new Error('شناسه استعلام سایت برای اتصال سند سپیدار معتبر نیست.');
   if (!document || !document.id || !document.number || document.relatedInquiryReference !== inquiryId)
@@ -352,6 +355,7 @@ export async function publishSepidarProformaToSanatpish(
       method: 'POST',
       body: JSON.stringify({
         expectedRevision,
+        paymentPolicy,
         document: { ...document, source: 'sepidar', type: 'proforma', relatedInquiryReference: inquiryId },
       }),
       auditSummary: 'اتصال مرجع پیش‌فاکتور فقط‌خواندنی سپیدار به استعلام سایت',
@@ -360,7 +364,7 @@ export async function publishSepidarProformaToSanatpish(
 
   const current = await readInquiry();
   const currentInquiry = current?.inquiry || current?.data || current;
-  if (currentInquiry?.sepidarDocument?.id === document.id) {
+  if (currentInquiry?.sepidarDocument?.id === document.id && sameQuotePaymentPolicy(currentInquiry.crmPaymentPolicy, paymentPolicy)) {
     return { duplicate: true, remoteData: current };
   }
   const expectedRevision = Math.max(1, Number(currentInquiry?.revision) || 1);
@@ -370,11 +374,11 @@ export async function publishSepidarProformaToSanatpish(
     if (!(error instanceof SanatpishHttpError) || error.status !== 409) throw error;
     const refreshed = await readInquiry();
     const refreshedInquiry = refreshed?.inquiry || refreshed?.data || refreshed;
-    if (refreshedInquiry?.sepidarDocument?.id === document.id) {
+    if (refreshedInquiry?.sepidarDocument?.id === document.id && sameQuotePaymentPolicy(refreshedInquiry.crmPaymentPolicy, paymentPolicy)) {
       return { duplicate: true, remoteData: refreshed };
     }
-    const refreshedRevision = Math.max(1, Number(refreshedInquiry?.revision) || 1);
-    return { duplicate: false, remoteData: await attach(refreshedRevision) };
+    // Do not overwrite another operator's concurrent offer or customer decision.
+    throw error;
   }
 }
 
