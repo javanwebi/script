@@ -163,9 +163,9 @@ export const AccountPage: React.FC = () => {
       portalContentService.getAnnouncementsForCustomer(
         "high_volume",
         currentCustomer.id,
-        activePriceList.code,
+        activePriceListCode,
       ),
-    [currentCustomer.id, activePriceList.code, portalTick],
+    [currentCustomer.id, activePriceListCode, portalTick],
   );
 
   const enabledMenus = useMemo(
