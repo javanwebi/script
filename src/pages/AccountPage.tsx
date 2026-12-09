@@ -42,7 +42,6 @@ import { CustomerOrderFilters } from "../components/portal/CustomerOrderFilters"
 import { customerOrderFilters, matchesCustomerOrderFilter, matchesQuoteFilter, parseCustomerOrderFilter, type CustomerOrderFilter } from "../utils/customerOrderFilters";
 import {
   pricingCreditService,
-  PriceListDefinition,
   CatalogSkuPriceItem,
   CustomerRewardAssignment,
 } from "../services/pricingCreditService";
@@ -88,7 +87,7 @@ interface HighVolumeOrderItem {
 
 export const AccountPage: React.FC = () => {
   const { currentUser, logout } = useAuth();
-  const { submitInquiryItems, orders: customerOrders, inquiries } = useCart();
+  const { submitInquiryItems, inquiries } = useCart();
   const navigate = useNavigate();
 
   // اگر کاربر عادی (ثبت‌نامی) باشد، اجازه ورود به پنل خرید بالا (/account) را ندارد و به /consumer-dashboard هدایت می‌شود
@@ -107,6 +106,8 @@ export const AccountPage: React.FC = () => {
   const [catalogTotal, setCatalogTotal] = useState(0);
   const [catalogLoading, setCatalogLoading] = useState(false);
   const [catalogError, setCatalogError] = useState('');
+  const [catalogCommercialWarning, setCatalogCommercialWarning] = useState('');
+  const [isDownloadingPriceList, setIsDownloadingPriceList] = useState(false);
   const [sepidarInvoices, setSepidarInvoices] = useState<any[]>([]);
   const [sepidarInvoicesError, setSepidarInvoicesError] = useState('');
   const [clubMilestones, setClubMilestones] = useState<ClubTierMilestoneConfig[]>(
@@ -255,35 +256,100 @@ export const AccountPage: React.FC = () => {
   const [orderQuantities, setOrderQuantities] = useState<
     Record<string, number>
   >({});
-  const orders: HighVolumeOrderItem[] = customerOrders
-    .filter((o) => o.customerId === currentCustomer.id)
-    .map((o) => ({
-      id: o.id,
-      orderNumber: o.orderNumber,
-      date: o.createdAt,
-      totalAmount: o.finalAmount,
-      status: o.status,
-      statusText:
-        o.status === "cancelled" ? "لغوشده" : o.status === "delivered"
-          ? "تحویل شده"
-          : o.status === "shipped"
-            ? "ارسال شده"
-            : "در حال پردازش",
-      trackingCode: o.trackingCode || "",
-      carrier: o.shippingMethod || "",
-      requestedDeliveryDate: o.requestedDeliveryDate,
-      deliveryNotes: o.deliveryNotes,
-      itemsCount: o.items.length,
-      paymentStatus: o.paymentStatus || "pending_review",
-      paymentMethod: o.paymentMethod || "",
-      invoiceNumber: o.invoiceNumber || null,
-      invoiceDocumentUrl: o.invoiceDocumentUrl || null,
-      invoiceStamped: o.invoiceStamped === true,
-    }));
+  // Website-local order totals and invoice fields are not accounting truth.
+  // Official commercial documents are loaded from Sepidar below.
+  const orders: HighVolumeOrderItem[] = [];
   const filteredOrders = orders.filter((o) => matchesCustomerOrderFilter(o, orderFilter));
   const filterCounts = Object.fromEntries(customerOrderFilters.map(([key]) => [key, orders.filter((o) => matchesCustomerOrderFilter(o, key)).length + inquiries.filter((q) => matchesQuoteFilter(q, key)).length])) as Record<CustomerOrderFilter, number>;
   const [toast, setToast] = useState<string | null>(null);
   const skusPerPage = 14;
+
+  useEffect(() => {
+    let active = true;
+    const loadSepidarCatalogPage = async () => {
+      setCatalogLoading(true);
+      setCatalogError('');
+      setCatalogCommercialWarning('');
+      try {
+        const params = new URLSearchParams({
+          q: skuSearch.trim(),
+          limit: String(skusPerPage),
+          offset: String((skuPage - 1) * skusPerPage),
+        });
+        const response = await fetch('/api/portal/sepidar/products?' + params.toString(), {
+          credentials: 'same-origin',
+          cache: 'no-store',
+        });
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok || !payload.success) {
+          throw new Error(payload.message || 'فهرست کالا از سپیدار در دسترس نیست.');
+        }
+        const products = Array.isArray(payload.data?.items) ? payload.data.items : [];
+        const total = Math.max(0, Number(payload.data?.total) || products.length);
+        const localMetadata = pricingCreditService.getAllCatalogSkuItems();
+        let mappingRequired = false;
+        const enriched: AccountSepidarSku[] = await Promise.all(products.map(async (product: any) => {
+          let price: any = null;
+          let stock: any = null;
+          const readJson = async (url: string) => {
+            try {
+              const result = await fetch(url, { credentials: 'same-origin', cache: 'no-store' });
+              const body = await result.json().catch(() => ({}));
+              if (!result.ok || !body.success) {
+                if (['CRM_SITE_CUSTOMER_NOT_LINKED','SEPIDAR_CUSTOMER_MAPPING_REQUIRED','PORTAL_CUSTOMER_LINK_REQUIRED'].includes(String(body.code || ''))) mappingRequired = true;
+                return null;
+              }
+              return body.data;
+            } catch {
+              return null;
+            }
+          };
+          if (canViewCustomerPrices && currentCustomer.canViewStock === true) {
+            const commercial = await readJson('/api/portal/sepidar/products/' + encodeURIComponent(String(product.sku)) + '/commercial');
+            price = commercial?.price || null;
+            stock = commercial?.stock || null;
+          } else {
+            const [priceResult, stockResult] = await Promise.all([
+              canViewCustomerPrices ? readJson('/api/portal/sepidar/products/' + encodeURIComponent(String(product.sku)) + '/price') : Promise.resolve(null),
+              currentCustomer.canViewStock === true ? readJson('/api/portal/sepidar/products/' + encodeURIComponent(String(product.sku)) + '/stock') : Promise.resolve(null),
+            ]);
+            price = priceResult;
+            stock = stockResult;
+          }
+          const meta = localMetadata.find((item) => item.code === String(product.sku) || item.code === String(product.accountingCode || ''));
+          return {
+            code: String(product.sku || ''),
+            name: String(product.name || meta?.name || product.sku || ''),
+            familyCode: meta?.familyCode || String(product.sku || ''),
+            familyName: meta?.familyName || String(product.name || ''),
+            categoryName: meta?.categoryName || String(product.category || 'سایر'),
+            size: meta?.size || '',
+            brand: meta?.brand || '',
+            unit: String(product.unit || meta?.unit || 'عدد'),
+            baseRetailPrice: 0,
+            basePrice: price && Number.isFinite(Number(price.unitPrice)) ? Number(price.unitPrice) : 0,
+            currency: price?.currency === 'TOMAN' ? 'TOMAN' as const : 'IRR' as const,
+            availableQuantity: stock && Number.isFinite(Number(stock.availableQuantity)) ? Number(stock.availableQuantity) : null,
+            priceAvailable: Boolean(price),
+            stockAvailable: Boolean(stock),
+          };
+        }));
+        if (!active) return;
+        setCatalogTotal(total);
+        setCatalogSkus(enriched);
+        if (mappingRequired) setCatalogCommercialWarning('برای نمایش قیمت و موجودی، پرونده مشتری باید در CRM به کد حساب دقیق سپیدار متصل شود.');
+      } catch (error) {
+        if (!active) return;
+        setCatalogSkus([]);
+        setCatalogTotal(0);
+        setCatalogError(error instanceof Error ? error.message : 'دریافت کالاهای سپیدار ناموفق بود.');
+      } finally {
+        if (active) setCatalogLoading(false);
+      }
+    };
+    void loadSepidarCatalogPage();
+    return () => { active = false; };
+  }, [skuSearch, skuPage, currentCustomer.id, canViewCustomerPrices, currentCustomer.canViewStock]);
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -298,64 +364,63 @@ export const AccountPage: React.FC = () => {
     return Array.from(set);
   }, [catalogSkus]);
 
-  const filteredSkus = useMemo(() => {
-    const byCat =
-      selectedCategoryName === "all"
-        ? catalogSkus
-        : catalogSkus.filter((s) => s.categoryName === selectedCategoryName);
-    const q = skuSearch.trim().toLowerCase();
-    if (!q) return byCat;
-    return byCat.filter(
-      (s) =>
-        s.code.toLowerCase().includes(q) ||
-        s.name.toLowerCase().includes(q) ||
-        s.familyName.toLowerCase().includes(q),
-    );
-  }, [catalogSkus, skuSearch, selectedCategoryName]);
+  const filteredSkus = useMemo(() =>
+    selectedCategoryName === "all"
+      ? catalogSkus
+      : catalogSkus.filter((s) => s.categoryName === selectedCategoryName),
+  [catalogSkus, selectedCategoryName]);
 
   useEffect(() => {
     setSkuPage(1);
   }, [skuSearch, selectedCategoryName]);
-  const totalSkuPages = Math.max(
-    1,
-    Math.ceil(filteredSkus.length / skusPerPage),
-  );
-  const paginatedSkus = filteredSkus.slice(
-    (skuPage - 1) * skusPerPage,
-    skuPage * skusPerPage,
-  );
+  const totalSkuPages = Math.max(1, Math.ceil(catalogTotal / skusPerPage));
+  const paginatedSkus = filteredSkus;
 
   const handleRequestSkuQuote = async (skuItem: CatalogSkuPriceItem) => {
     if (
       !resolvedConfig.permissions.allowQuickSkuOrder ||
       !enabledMenus.some((m) => m.id === "orders_pricelist")
-    )
-      return;
+    ) return;
     const qty = Math.max(1, orderQuantities[skuItem.code] || 5);
     const catalog = getManagedCatalogProducts();
     const family = catalog.find((product) => product.code === skuItem.familyCode);
-    if (!family) {
-      showToast("اطلاعات خانواده این کالا در کاتالوگ پیدا نشد.");
-      return;
-    }
-    const variant = family.variants?.find((item: any) =>
+    const variant = family?.variants?.find((item: any) =>
       [item.code, item.accountingCode, item.vitrinCode]
         .some((value) => String(value || "").trim().toLowerCase() === skuItem.code.toLowerCase()),
     );
+    const inquiryProduct: Product = family ? {
+      ...family,
+      code: skuItem.code,
+      name: skuItem.name,
+      brand: skuItem.brand || family.brand,
+      unit: skuItem.unit,
+      variantSize: skuItem.size,
+      accountingCode: variant?.accountingCode || skuItem.code,
+      vitrinCode: variant?.vitrinCode,
+      technicalSpecs: variant?.technicalSpecs || [],
+      inquiryOnly: true,
+      stock: 0,
+      prices: { base: 0, retail: 0, wholesale: 0, dealer: 0 },
+    } : {
+      code: skuItem.code,
+      name: skuItem.name,
+      brand: skuItem.brand || '',
+      categorySlug: 'sepidar',
+      categoryName: skuItem.categoryName || 'سایر',
+      subcategory: '',
+      technicalSpecs: [],
+      prices: { base: 0, retail: 0, wholesale: 0, dealer: 0 },
+      stock: 0,
+      inquiryOnly: true,
+      images: [],
+      tags: [],
+      unit: skuItem.unit || 'عدد',
+      accountingCode: skuItem.code,
+      variantSize: skuItem.size,
+    };
     try {
       const result = await submitInquiryItems([{
-        product: {
-          ...family,
-          code: skuItem.code,
-          name: skuItem.name,
-          brand: skuItem.brand,
-          unit: skuItem.unit,
-          variantSize: skuItem.size,
-          accountingCode: variant?.accountingCode,
-          vitrinCode: variant?.vitrinCode,
-          technicalSpecs: variant?.technicalSpecs || [],
-          inquiryOnly: true,
-        },
+        product: inquiryProduct,
         quantity: qty,
       }]);
       showToast(`درخواست پیش‌فاکتور ${result.requestNumber} برای ${toPersianDigits(qty)} ${skuItem.unit} ثبت شد؛ نتیجه را در سفارش‌های من ببینید.`);
@@ -366,20 +431,48 @@ export const AccountPage: React.FC = () => {
   };
 
   // دانلود اکسل لیست قیمت من (بدون کلمه «اختصاصی» یا کدهای داخلی)
-  const handleDownloadMyPriceListExcel = () => {
-    if (
-      !resolvedConfig.permissions.allowExcelPriceListDownload ||
-      !enabledMenus.some((m) => m.id === "orders_pricelist")
-    )
-      return;
+  const handleDownloadMyPriceListExcel = async () => {
+    if (!resolvedConfig.permissions.allowExcelPriceListDownload || !enabledMenus.some((m) => m.id === "orders_pricelist")) return;
     if (!canViewCustomerPrices) {
       showToast("دسترسی مشاهده قیمت برای این حساب فعال نیست؛ با پشتیبانی تماس بگیرید.");
       return;
     }
-    pricingCreditService.downloadCurrentCustomerPriceListExcel("xlsx");
-    showToast(
-      "فایل «اکسل لیست قیمت من» (.xlsx) شامل تمامی کدهای کالا با موفقیت دانلود شد.",
-    );
+    setIsDownloadingPriceList(true);
+    try {
+      const rows: any[] = [];
+      let offset = 0;
+      const limit = 100;
+      for (let pageIndex = 0; pageIndex < 100; pageIndex++) {
+        const response = await fetch('/api/portal/sepidar/prices?limit=' + limit + '&offset=' + offset, {
+          credentials: 'same-origin',
+          cache: 'no-store',
+        });
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok || !payload.success) throw new Error(payload.message || 'دریافت قیمت‌های سپیدار ناموفق بود.');
+        const items = Array.isArray(payload.data?.items) ? payload.data.items : [];
+        rows.push(...items.map((item: any) => ({
+          'کد کالا': item.sku,
+          'قیمت واحد': item.unitPrice,
+          'واحد پول': item.currency === 'TOMAN' ? 'تومان' : 'ریال',
+          'گروه قیمت سپیدار': item.priceListCode || '',
+          'اعتبار از': item.validFrom || '',
+          'اعتبار تا': item.validUntil || '',
+          'زمان دریافت': item.asOf || '',
+        })));
+        if (!items.length || items.length < limit || rows.length >= Number(payload.data?.total || 0)) break;
+        offset += items.length;
+      }
+      if (!rows.length) throw new Error('قیمت فعالی برای این حساب در سپیدار پیدا نشد.');
+      const sheet = XLSX.utils.json_to_sheet(rows);
+      const book = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(book, sheet, 'Sepidar Prices');
+      XLSX.writeFile(book, 'Sepidar-Customer-Prices.xlsx');
+      showToast('فایل قیمت اختصاصی از سپیدار دریافت و آماده شد.');
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'دریافت فایل قیمت سپیدار ناموفق بود.');
+    } finally {
+      setIsDownloadingPriceList(false);
+    }
   };
 
   const handleBannerAction = (banner: PortalBannerItem) => {
