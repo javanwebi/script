@@ -1,0 +1,68 @@
+import type { Express, Request, Response } from 'express';
+import { getPortalIdentity } from '../../api/portal';
+import { database, databaseEnabled } from './connection';
+import { crmReadOnlyClient, CrmReadOnlyApiError } from './crmReadOnlyClient';
+
+function sendError(res: Response,error: unknown) {
+  const e=error as {status?:number;code?:string;message?:string};
+  return res.status(e.status || 503).json({success:false,code:e.code || 'SEPIDAR_READ_FAILED',message:e.message || 'دریافت اطلاعات سپیدار انجام نشد.'});
+}
+
+async function websiteCustomerKey(req: Request): Promise<string> {
+  const identity=await getPortalIdentity(req);
+  if(!identity.user)throw Object.assign(new Error('ابتدا وارد حساب مشتری شوید.'),{status:401,code:'PORTAL_LOGIN_REQUIRED'});
+  if(!databaseEnabled())throw Object.assign(new Error('اتصال به پایگاه داده اصلی در دسترس نیست.'),{status:503,code:'PORTAL_DATABASE_UNAVAILABLE'});
+  const userId=String(identity.user.authUserId || identity.user.id || '');
+  if(!userId)throw Object.assign(new Error('شناسه حساب مشتری معتبر نیست.'),{status:401,code:'PORTAL_IDENTITY_INVALID'});
+  const result=await database().query('SELECT id FROM public.crm_customers WHERE auth_user_id=$1 LIMIT 1',[userId]);
+  if(result.rows.length===1)return 'crm:'+String(result.rows[0].id);
+  return 'profile:'+userId;
+}
+
+/** Browser-facing routes. CRM credentials remain server-only; prices and documents
+ * are resolved against the signed-in customer's exact canonical CRM link. */
+export function registerCrmReadOnlyApi(app: Express) {
+  app.get('/api/portal/sepidar/products',async(req,res)=>{
+    res.setHeader('Cache-Control','public, max-age=60, stale-while-revalidate=30');
+    try{
+      const data=await crmReadOnlyClient.listProducts(String(req.query.q||''),Math.min(100,Math.max(1,Number(req.query.limit)||50)),Math.max(0,Number(req.query.offset)||0));
+      return res.json({success:true,source:'sepidar',readOnly:true,data});
+    }catch(error){return sendError(res,error);}
+  });
+
+  app.get('/api/portal/sepidar/products/:sku/price',async(req,res)=>{
+    res.setHeader('Cache-Control','private, no-store');
+    try{
+      const key=await websiteCustomerKey(req);
+      const data=await crmReadOnlyClient.getCustomerPrice(String(req.params.sku),key);
+      return res.json({success:true,source:'sepidar',readOnly:true,data});
+    }catch(error){return sendError(res,error);}
+  });
+
+  app.get('/api/portal/sepidar/products/:sku/stock',async(req,res)=>{
+    res.setHeader('Cache-Control','private, no-store');
+    try{
+      await websiteCustomerKey(req);
+      const data=await crmReadOnlyClient.getStock(String(req.params.sku),req.query.warehouseCode?String(req.query.warehouseCode):undefined);
+      return res.json({success:true,source:'sepidar',readOnly:true,data});
+    }catch(error){return sendError(res,error);}
+  });
+
+  app.get('/api/portal/sepidar/proformas/:id',async(req,res)=>{
+    res.setHeader('Cache-Control','private, no-store');
+    try{
+      const key=await websiteCustomerKey(req);
+      const data=await crmReadOnlyClient.getProforma(key,String(req.params.id));
+      return res.json({success:true,source:'sepidar',readOnly:true,data});
+    }catch(error){return sendError(res,error);}
+  });
+
+  app.get('/api/portal/sepidar/invoices/:id',async(req,res)=>{
+    res.setHeader('Cache-Control','private, no-store');
+    try{
+      const key=await websiteCustomerKey(req);
+      const data=await crmReadOnlyClient.getInvoice(key,String(req.params.id));
+      return res.json({success:true,source:'sepidar',readOnly:true,data});
+    }catch(error){return sendError(res,error);}
+  });
+}
