@@ -200,7 +200,6 @@ export const crmApi = {
     rows: Record<string, any>[];
     duplicateStrategy: 'merge' | 'duplicate';
     fileName: string;
-    defaultPriceListId?: string;
   }) =>
     requestJson<{
       ok: boolean;
