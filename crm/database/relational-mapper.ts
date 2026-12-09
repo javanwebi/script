@@ -297,7 +297,7 @@ function customHeaderRow(row: Record<string, unknown>, key: string, value: any, 
   }
   // Placeholders such as "Bearer {apiKey}" are templates, not credentials.
   // Keep the template in the database; the actual secret remains in env.
-  if (sensitive && typeof value === 'string' && /\\{[A-Za-z0-9_]+\\}/.test(value)) {
+  if (sensitive && typeof value === 'string' && /\{[A-Za-z0-9_]+\}/.test(value)) {
     row.value_template = value;
     return;
   }
