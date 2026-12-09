@@ -177,6 +177,8 @@ const unavailableStatus: SepidarAuthorityStatus = {
   message: 'در انتظار دریافت مستندات و دسترسی رسمی API سپیدار؛ هیچ داده محلی یا آزمایشی جایگزین نمی‌شود.',
 };
 
+import { createStockReader } from './stockReadPolicy.ts';
+
 export function createSepidarReadOnlyService(gateway: SepidarReadOnlyGateway | null = null) {
   let latestStatus = structuredClone(unavailableStatus);
   const requireGateway = () => {
@@ -216,7 +218,7 @@ export function createSepidarReadOnlyService(gateway: SepidarReadOnlyGateway | n
         throw Object.assign(new Error('SEPIDAR_CUSTOMER_PRICE_UNVERIFIED'), {status: 409, code: 'SEPIDAR_CUSTOMER_PRICE_UNVERIFIED'});
       return matches[0];
     },
-    getStock: (query: SepidarStockQuery) => requireGateway().getStock(query),
+    getStock: createStockReader(query => requireGateway().getStock(query)),
     listProformas: (query: SepidarCustomerQuery) => requireGateway().listProformas(query),
     listInvoices: (query: SepidarCustomerQuery) => requireGateway().listInvoices(query),
   };
