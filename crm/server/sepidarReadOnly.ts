@@ -43,13 +43,83 @@ export interface SepidarStockQuery {
   warehouseCode?: string;
 }
 
+export interface SepidarReadPage<T> {
+  items: T[];
+  total?: number;
+  nextOffset?: number;
+  asOf?: string;
+}
+
+export interface SepidarProduct {
+  id: string;
+  sku: string;
+  accountingCode?: string;
+  name: string;
+  unit: string;
+  category?: string;
+  isActive: boolean;
+  stockQuantity?: number;
+  availableQuantity?: number;
+  warehouseCode?: string;
+  asOf?: string;
+}
+
+export interface SepidarCustomerPrice {
+  sku: string;
+  customerCode: string;
+  unitPrice: number;
+  currency: 'IRR' | 'TOMAN';
+  priceListCode?: string;
+  validFrom?: string;
+  validUntil?: string;
+  asOf: string;
+}
+
+export interface SepidarStock {
+  sku: string;
+  warehouseCode?: string;
+  quantity: number;
+  reservedQuantity?: number;
+  availableQuantity: number;
+  asOf: string;
+}
+
+export interface SepidarDocumentLine {
+  sku: string;
+  title: string;
+  quantity: number;
+  unit: string;
+  unitPrice: number;
+  discountAmount?: number;
+  totalAmount: number;
+}
+
+export interface SepidarCommercialDocument {
+  id: string;
+  number: string;
+  customerCode: string;
+  customerName: string;
+  issueDate: string;
+  dueDate?: string;
+  status: string;
+  currency: 'IRR' | 'TOMAN';
+  subtotal: number;
+  taxAmount?: number;
+  totalAmount: number;
+  paymentStatus?: string;
+  pdfUrl?: string;
+  lines: SepidarDocumentLine[];
+  relatedInquiryReference?: string;
+  asOf: string;
+}
+
 export interface SepidarReadOnlyGateway {
   status(): Promise<SepidarAuthorityStatus>;
-  listProducts(query: SepidarCatalogQuery): Promise<unknown>;
-  listCustomerPrices(query: SepidarCustomerQuery): Promise<unknown>;
-  getStock(query: SepidarStockQuery): Promise<unknown>;
-  listProformas(query: SepidarCustomerQuery): Promise<unknown>;
-  listInvoices(query: SepidarCustomerQuery): Promise<unknown>;
+  listProducts(query: SepidarCatalogQuery): Promise<SepidarReadPage<SepidarProduct>>;
+  listCustomerPrices(query: SepidarCustomerQuery): Promise<SepidarReadPage<SepidarCustomerPrice>>;
+  getStock(query: SepidarStockQuery): Promise<SepidarStock>;
+  listProformas(query: SepidarCustomerQuery): Promise<SepidarReadPage<SepidarCommercialDocument>>;
+  listInvoices(query: SepidarCustomerQuery): Promise<SepidarReadPage<SepidarCommercialDocument>>;
 }
 
 export class SepidarReadOnlyUnavailableError extends Error {
