@@ -614,35 +614,24 @@ export async function pollSanatpishNow(options: {
         const defaultPl = d.priceLists.find((p) => p.isDefault) || d.priceLists[0];
         const now = new Date().toISOString();
 
-        // 1. Upsert customers strictly by composite externalId (never merge on phone/name collision)
+        // 1. Import only customer identity/profile data from the website.
+        // Price list, credit, balances and payment terms belong to Sepidar and
+        // are never copied from the website or defaulted in CRM.
         for (const rc of remoteCustomers) {
           const extCustomerId = rc?.id ? String(rc.id).trim() : '';
           if (!extCustomerId) continue;
-
           const phoneNorm = normalizeDigits(String(rc.phone || rc.mobile || ''));
-          const existingIdx = d.contacts.findIndex(
-            (c) =>
-              (c.sourceSystem === 'sanatpish' && c.externalId === extCustomerId) ||
-              (c.portalAccount?.portalUserId && c.portalAccount.portalUserId === extCustomerId)
+          const existingIdx = d.contacts.findIndex((c) =>
+            (c.sourceSystem === 'sanatpish' && c.externalId === extCustomerId) ||
+            (c.portalAccount?.portalUserId && c.portalAccount.portalUserId === extCustomerId)
           );
-
-          const matchedPl =
-            d.priceLists.find(
-              (pl) =>
-                pl.id === rc.priceListId ||
-                (rc.gradeCode && pl.code.toUpperCase() === String(rc.gradeCode).toUpperCase())
-            ) || defaultPl;
-
           if (existingIdx < 0) {
-            const creditLimit = Math.max(0, Number(rc.creditLimit) || 0);
-            const allowedMethods: PaymentMethodType[] = creditLimit > 0 ? ['cash', 'credit'] : ['cash'];
             const newContact: ContactRecord = {
-              id: `cnt-sp-${crypto.randomUUID().slice(0, 8)}`,
+              id: 'cnt-sp-' + crypto.randomUUID(),
               sourceSystem: 'sanatpish',
               externalId: extCustomerId,
               approvedB2B: rc.approvedB2B !== undefined ? Boolean(rc.approvedB2B) : undefined,
               approvalStatus: rc.approvalStatus ? String(rc.approvalStatus) : undefined,
-              currentDebt: Number(rc.currentDebt) || 0,
               lastExternalSyncAt: formatPersianDateTime(),
               name: String(rc.name || rc.company || 'مشتری سایت'),
               type: rc.company ? 'company' : 'person',
@@ -652,26 +641,26 @@ export async function pollSanatpishNow(options: {
               city: rc.city ? String(rc.city) : undefined,
               description: rc.notes ? String(rc.notes) : undefined,
               owner: 'وب‌سایت sanatpish.com',
-              priceListId: matchedPl?.id || 'pl-grade-e',
-              gradeCode: matchedPl?.code || String(rc.gradeCode || 'E'),
+              priceListId: '',
+              gradeCode: '',
               paymentProfile: {
-                allowedMethods,
-                defaultMethod: allowedMethods[0],
+                allowedMethods: [],
+                defaultMethod: 'cash',
                 cashDiscountPercent: 0,
-                creditLimit,
-                creditUsed: Math.max(0, Number(rc.creditUsed) || 0),
-                creditTermDays: creditLimit > 0 ? 30 : 0,
+                creditLimit: 0,
+                creditUsed: 0,
+                creditTermDays: 0,
                 checkLimit: 0,
                 checkMaxDays: 0,
                 activeChecksCount: 0,
                 activeChecksAmount: 0,
               },
               portalAccount: {
-                enabled: Boolean(rc.hasLogin || rc.approvedB2B),
+                enabled: Boolean(rc.hasLogin),
                 siteUrl: d.sanatpishConfig.baseUrl || 'https://sanatpish.com',
                 username: phoneNorm || String(rc.email || extCustomerId),
                 portalUserId: extCustomerId,
-                status: rc.hasLogin || rc.approvedB2B ? 'active' : 'not_created',
+                status: rc.hasLogin ? 'active' : 'not_created',
                 lastSyncedAt: formatPersianDateTime(),
               },
               createdAtDate: formatPersianDateTime(),
@@ -686,24 +675,19 @@ export async function pollSanatpishNow(options: {
               ...prev,
               sourceSystem: 'sanatpish',
               externalId: extCustomerId,
+              name: rc.name ? String(rc.name) : prev.name,
+              companyName: rc.company ? String(rc.company) : prev.companyName,
+              mobile: phoneNorm || prev.mobile,
+              email: rc.email ? String(rc.email) : prev.email,
+              city: rc.city ? String(rc.city) : prev.city,
               approvedB2B: rc.approvedB2B !== undefined ? Boolean(rc.approvedB2B) : prev.approvedB2B,
               approvalStatus: rc.approvalStatus ? String(rc.approvalStatus) : prev.approvalStatus,
-              currentDebt: rc.currentDebt !== undefined ? Number(rc.currentDebt) || 0 : prev.currentDebt,
               lastExternalSyncAt: formatPersianDateTime(),
-              paymentProfile: {
-                ...prev.paymentProfile,
-                creditUsed:
-                  rc.creditUsed !== undefined
-                    ? Math.max(0, Number(rc.creditUsed) || 0)
-                    : prev.paymentProfile.creditUsed,
-              },
               portalAccount: {
                 ...prev.portalAccount,
                 portalUserId: extCustomerId,
-                enabled:
-                  rc.hasLogin !== undefined || rc.approvedB2B !== undefined
-                    ? Boolean(rc.hasLogin || rc.approvedB2B)
-                    : prev.portalAccount.enabled,
+                enabled: rc.hasLogin !== undefined ? Boolean(rc.hasLogin) : prev.portalAccount.enabled,
+                status: rc.hasLogin === true ? 'active' : rc.hasLogin === false ? 'not_created' : prev.portalAccount.status,
                 lastSyncedAt: formatPersianDateTime(),
               },
               updatedAt: now,
