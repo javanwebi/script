@@ -937,6 +937,44 @@ export interface SepidarAuthorityStatus {
   message: string;
 }
 
+export interface SepidarReadPage<T> {
+  items: T[];
+  total?: number;
+  nextOffset?: number;
+  asOf?: string;
+}
+export interface SepidarProduct {
+  id: string;
+  sku: string;
+  accountingCode?: string;
+  name: string;
+  unit: string;
+  category?: string;
+  isActive: boolean;
+  stockQuantity?: number;
+  availableQuantity?: number;
+  warehouseCode?: string;
+  asOf?: string;
+}
+export interface SepidarCommercialDocument {
+  id: string;
+  number: string;
+  customerCode: string;
+  customerName: string;
+  issueDate: string;
+  dueDate?: string;
+  status: string;
+  currency: 'IRR' | 'TOMAN';
+  subtotal: number;
+  taxAmount?: number;
+  totalAmount: number;
+  paymentStatus?: string;
+  pdfUrl?: string;
+  lines: { sku: string; title: string; quantity: number; unit: string; unitPrice: number; discountAmount?: number; totalAmount: number }[];
+  relatedInquiryReference?: string;
+  asOf: string;
+}
+
 export interface CrmBootstrapData {
   canonicalCustomerLinksEnabled?: boolean;
   sepidarAuthority: SepidarAuthorityStatus;
