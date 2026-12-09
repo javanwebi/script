@@ -100,9 +100,9 @@ export interface Deal {
   contactId?: string;
   customerName: string;
   companyName?: string;
-  priceListId?: string;
-  gradeCode?: string;
-  paymentMethod?: PaymentMethodType;
+  priceListId?: string | null;
+  gradeCode?: string | null;
+  paymentMethod?: PaymentMethodType | null;
   amount: number;
   currency: string;
   stageId: string;
