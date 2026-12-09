@@ -995,8 +995,8 @@ export default function ContactsView({
                     dir="ltr"
                   />
                 </div>
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">کد تفضیلی حسابداری</label>
+                {false && <div>
+                  <label className="block font-semibold text-slate-700 mb-1">کد حساب سپیدار (فقط‌خواندنی)</label>
                   <input
                     type="text"
                     value={newAccountingCode}
@@ -1005,7 +1005,7 @@ export default function ContactsView({
                     className="w-full px-3 py-2 border border-slate-300 rounded-md font-mono text-left"
                     dir="ltr"
                   />
-                </div>
+                </div>}
                 <div>
                   <label className="block font-semibold text-slate-700 mb-1">شهر</label>
                   <input
@@ -1026,6 +1026,7 @@ export default function ContactsView({
                 </div>
               </div>
 
+              {false && (
               {/* Grade & Payment Setup */}
               <div className="pt-3 border-t border-slate-200 space-y-3">
                 <div>
@@ -1120,6 +1121,7 @@ export default function ContactsView({
                   </span>
                 </label>
               </div>
+              )}
             </div>
 
             <div className="px-5 py-3 bg-slate-50 border-t border-slate-200 flex justify-end gap-2">
@@ -1179,7 +1181,7 @@ export default function ContactsView({
                       : 'فایل اکسل مشتریان خود را انتخاب کنید'}
                   </div>
                   <div className="text-[11px] text-slate-500 mt-1">
-                    پشتیبانی از ستون‌های گرید (A تا E)، روش پرداخت (نقدی، اعتباری، چکی)، سقف اعتبار و کد تفضیلی حسابداری
+                    ایمپورت فقط اطلاعات هویتی و ارتباطی را وارد CRM می‌کند؛ اطلاعات تجاری از سپیدار خوانده می‌شود.
                   </div>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
@@ -1228,6 +1230,7 @@ export default function ContactsView({
                       </select>
                     </div>
 
+                    {false && (
                     <div>
                       <label className="block text-[11px] font-semibold text-slate-700 mb-1">
                         گرید پیش‌فرض (اگر در اکسل خالی بود)
@@ -1245,6 +1248,7 @@ export default function ContactsView({
                       </select>
                     </div>
 
+                    )}
                     <div>
                       <label className="block text-[11px] font-semibold text-slate-700 mb-1">
                         مدیریت موارد تکراری (موبایل / کد مشتری)
@@ -1272,13 +1276,8 @@ export default function ContactsView({
                         { key: 'mobile', label: 'شماره موبایل' },
                         { key: 'phone', label: 'تلفن ثابت' },
                         { key: 'customerCode', label: 'کد مشتری' },
-                        { key: 'accountingCode', label: 'کد تفضیلی حسابداری' },
                         { key: 'city', label: 'شهر / استان' },
                         { key: 'fieldOfActivity', label: 'زمینه فعالیت' },
-                        { key: 'grade', label: 'ستون گرید (A تا E)' },
-                        { key: 'paymentMethods', label: 'ستون روش پرداخت (نقدی/اعتباری/چکی)' },
-                        { key: 'creditLimit', label: 'ستون سقف اعتبار' },
-                        { key: 'checkLimit', label: 'ستون سقف چک' },
                       ].map((f) => (
                         <div key={f.key}>
                           <label className="block text-[11px] text-slate-700 font-semibold mb-1">
