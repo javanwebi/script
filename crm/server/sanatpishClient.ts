@@ -667,8 +667,9 @@ export async function pollSanatpishNow(options: {
               city: rc.city ? String(rc.city) : undefined,
               description: rc.notes ? String(rc.notes) : undefined,
               owner: 'وب‌سایت sanatpish.com',
-              priceListId: '',
-              gradeCode: '',
+              priceListId: null,
+              gradeCode: null,
+              commercialDataStatus: 'not_linked',
               paymentProfile: {
                 allowedMethods: [],
                 defaultMethod: 'cash',
