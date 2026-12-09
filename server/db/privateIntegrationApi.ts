@@ -333,7 +333,11 @@ async function attachSepidarDocument(req: Request, res: Response, identity: Auth
       throw apiError(400, 'نشانی PDF سپیدار باید HTTPS معتبر باشد.');
     }
   }
-  const lines = Array.isArray(source.lines) ? source.lines.slice(0, 100).map((line: any) => {
+  // Reject incomplete/oversized documents rather than silently dropping line items.
+  if (!Array.isArray(source.lines) || source.lines.length === 0 || source.lines.length > 100) {
+    throw apiError(400, 'تعداد ردیف‌های سند سپیدار باید بین ۱ تا ۱۰۰ باشد. سند ناقص قابل اتصال نیست.');
+  }
+  const lines = source.lines.map((line: any) => {
     const quantity = Number(line?.quantity);
     const unitPrice = Number(line?.unitPrice);
     const lineTotal = Number(line?.totalAmount);
@@ -354,12 +358,15 @@ async function attachSepidarDocument(req: Request, res: Response, identity: Auth
       discountAmount,
       totalAmount: lineTotal,
     };
-  }) : [];
+  });
   const db = await readPortal();
   const all = Array.isArray(db.values.atlas_admin_inquiries_v1) ? db.values.atlas_admin_inquiries_v1 as InquiryRow[] : [];
   const index = all.findIndex(item => String(item.id) === id);
   if (index < 0) throw apiError(404, 'استعلام موردنظر پیدا نشد.');
   const current = all[index];
+  if (all.some((item, i) => i !== index && item.sepidarDocument?.source === 'sepidar' && String(item.sepidarDocument.id) === documentId)) {
+    throw apiError(409, 'این سند سپیدار قبلاً به استعلام دیگری متصل شده است.');
+  }
   if (Math.max(1, Number(current.revision) || 1) !== expectedRevision) throw apiError(409, 'اطلاعات استعلام از زمان دریافت تغییر کرده است؛ استعلام را دوباره دریافت کنید.');
   if (!['pending','reviewing','answered'].includes(String(current.status || 'pending'))) {
     throw apiError(409, 'این استعلام در وضعیت قابل اتصال سند نیست.');
@@ -370,7 +377,7 @@ async function attachSepidarDocument(req: Request, res: Response, identity: Auth
   const actualLines = lines.map((line: any) => ({ sku: line.sku, quantity: line.quantity })).sort((a: any, b: any) => a.sku.localeCompare(b.sku) || a.quantity - b.quantity);
   if (JSON.stringify(actualLines) !== JSON.stringify(expectedLines)) throw apiError(409, 'اقلام و تعداد سند سپیدار با درخواست مشتری مطابقت ندارد.');
   const lineSubtotal = lines.reduce((sum: number, line: any) => sum + line.totalAmount, 0);
-  if (lineSubtotal !== subtotal) throw apiError(409, 'جمع ردیف‌های سند سپیدار با مبلغ پایه سند مطابقت ندارد.');
+  if (!Number.isSafeInteger(lineSubtotal) || lineSubtotal !== subtotal) throw apiError(409, 'جمع ردیف‌های سند سپیدار با مبلغ پایه سند مطابقت ندارد.');
   if (current.sepidarDocument?.id && String(current.sepidarDocument.id) !== documentId) {
     throw apiError(409, 'برای این استعلام قبلاً سند سپیدار دیگری ثبت شده است.');
   }
@@ -385,8 +392,6 @@ async function attachSepidarDocument(req: Request, res: Response, identity: Auth
     dueDate,
     status: String(source.status || ''),
     currency,
-    subtotal,
-    taxAmount,
     subtotal,
     taxAmount,
     totalAmount,
@@ -415,7 +420,6 @@ async function attachSepidarDocument(req: Request, res: Response, identity: Auth
     adminReply: 'پیش‌فاکتور رسمی از سپیدار دریافت شد.',
     answeredAt: new Date().toISOString(),
     priceValidityDate: document.dueDate,
-    revision: Math.max(1, Number(current.revision) || 1) + 1,
     revision: Math.max(1, Number(current.revision) || 1) + 1,
   };
   all[index] = updated;
