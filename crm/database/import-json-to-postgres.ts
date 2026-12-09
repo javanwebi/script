@@ -13,6 +13,7 @@ import {
   RelationalTableMeta,
   PlannedRow,
 } from './relational-mapper.ts';
+import { loadRelationalSnapshot } from './relational-snapshot.ts';
 
 const AUTH_OWNED_TABLES = new Set([
   'schema_metadata', 'departments', 'roles', 'roles_permissions', 'staff_users', 'staff_users_role_ids',
@@ -171,7 +172,27 @@ function sumAmounts(rows: any[], field: string): number {
   return (rows || []).reduce((sum, row) => sum + (Number(row?.[field]) || 0), 0);
 }
 
-async function verifyImportedBusinessData(client: any, snapshot: Snapshot, expectedTableRows: Record<string, number>) {
+function canonicalRows(rows: PlannedRow[]) {
+  return rows
+    .filter((row) => row.table !== 'schema_metadata')
+    .map((planned) => ({
+      table: planned.table,
+      sourceKey: planned.sourceKey,
+      parentTable: planned.parentTable || null,
+      parentSourceKey: planned.parentSourceKey || null,
+      row: Object.fromEntries(Object.entries(planned.row).sort(([a], [b]) => a.localeCompare(b))),
+    }))
+    .sort((a, b) => a.table.localeCompare(b.table) || a.sourceKey.localeCompare(b.sourceKey));
+}
+
+async function verifyImportedBusinessData(
+  client: any,
+  snapshot: Snapshot,
+  expectedTableRows: Record<string, number>,
+  rules: ReturnType<typeof parseRelationalMapping>,
+  tables: Map<string, RelationalTableMeta>,
+  mappingPath: string,
+) {
   // Verify every mapped table, not only the headline customer/order tables.
   // This catches silently skipped child rows, audit events and settings.
   for (const [table, expected] of Object.entries(expectedTableRows).sort(([a], [b]) => a.localeCompare(b))) {
@@ -207,6 +228,15 @@ async function verifyImportedBusinessData(client: any, snapshot: Snapshot, expec
     if (Math.abs(actual - expected) > 0.0001) {
       throw new Error('جمع مالی crm.' + check.table + ' با منبع تطبیق ندارد؛ transaction لغو شد.');
     }
+  }
+
+  // Rehydrate the entire normalized schema and compare every mapped business
+  // field against the source plan. This detects same-count but wrong-value rows.
+  const reloaded = await loadRelationalSnapshot(client, { mappingPath });
+  const expectedRows = canonicalRows(buildRelationalRows(snapshot, rules, tables).rows);
+  const actualRows = canonicalRows(buildRelationalRows(reloaded.snapshot, rules, tables).rows);
+  if (sha256(JSON.stringify(actualRows)) !== sha256(JSON.stringify(expectedRows))) {
+    throw new Error('تطبیق کامل رفت‌وبرگشت ۱۳۴ جدول CRM با فایل منبع ناموفق بود؛ transaction لغو شد.');
   }
 }
 
@@ -367,7 +397,7 @@ async function main() {
       if (current.plan.blocked.length) throw new Error(current.plan.blocked.join(' | '));
       await verifyApproval(current.planSha256);
       await insertPlannedRows(client, current.relational.rows, current.tables);
-      await verifyImportedBusinessData(client, current.snapshot, current.relational.counts);
+      await verifyImportedBusinessData(client, current.snapshot, current.relational.counts, current.rules, current.tables, path.join(root, 'crm', 'docs', 'POSTGRESQL_FIELD_MAPPING.md'));
     });
     console.log(JSON.stringify({
       imported: true,
