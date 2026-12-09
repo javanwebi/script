@@ -325,6 +325,22 @@ function parseMapValue(value: any, table: string): Record<string, any> {
 
 export function resolveTableContexts(snapshot: Record<string, any>, spec: RelationalTableSpec): SourceContext[] {
   const walked = walkPath(snapshot, spec.prefix);
+  // Webhook event IDs are scalar values whose identity is the event ID, not
+  // their current array position. A newly prepended event must not inherit the
+  // database key of the event that previously occupied that position.
+  if (spec.name === 'webhook_inbox') {
+    const seen = new Set<string>();
+    return walked.map((context) => {
+      const eventId = String(context.value ?? '').trim();
+      if (!eventId) throw new Error('شناسه رویداد وب‌هوک CRM خالی است.');
+      if (seen.has(eventId)) throw new Error('شناسه رویداد وب‌هوک CRM تکراری است.');
+      seen.add(eventId);
+      return {
+        ...context,
+        sourceKey: pathKey(spec.prefix) + '|' + eventId,
+      };
+    });
+  }
   if (spec.mode !== 'map') return walked;
   const result: SourceContext[] = [];
   for (const container of walked) {
