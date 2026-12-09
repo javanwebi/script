@@ -72,8 +72,8 @@ export interface BuyerInfo {
   role?: string;
   fieldOfActivity?: string;
   owner?: string;
-  priceListId?: string;
-  gradeCode?: string;
+  priceListId?: string | null;
+  gradeCode?: string | null;
   commercialDataStatus?: 'not_linked' | 'linked' | 'needs_review';
   commercialDataSyncedAt?: string;
   paymentProfile?: CustomerPaymentProfile;
