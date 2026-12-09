@@ -881,6 +881,7 @@ export default function ContactsView({
         proformas={proformas}
         finalInvoices={finalInvoices}
         customerEvents={customerEvents}
+        sepidarAuthority={sepidarAuthority}
         onClose={() => setActiveContactId(null)}
         onUpdated={onRefreshBootstrap}
         onOpenDeal={onOpenDeal}
