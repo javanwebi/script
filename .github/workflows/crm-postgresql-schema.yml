@@ -33,6 +33,7 @@ on:
       - 'server/db/privateIntegrationApi.ts'
       - 'server/db/crmReadOnlyClient.ts'
       - 'server/db/crmReadOnlyApi.ts'
+      - 'server/siteAccessGate.ts'
       - 'server/db/crmReadOnlyClient.test.ts'
       - 'tests/private-api-module-contract.test.ts'
       - 'server/db/privateIntegrationResourcesApi.ts'
