@@ -11,7 +11,7 @@ export function parseQuoteCheckoutInput(v:unknown):Input|null{
  const x=v as Record<string,unknown>;
  if(Object.keys(x).some(k=>!['inquiryId','quoteRevision','addressId','serviceId','shippingRevision','carrierRevision','paymentMethod'].includes(k)))return null;
  const revision=(n:unknown)=>typeof n==='number'&&Number.isSafeInteger(n)&&n>0&&n<=2147483647;
- if(typeof x.inquiryId!=='string'||!x.inquiryId.trim()||x.inquiryId.length>120||typeof x.addressId!=='string'||!x.addressId.trim()||x.addressId.length>120||!shippingUuid(x.serviceId)||!revision(x.quoteRevision)||!revision(x.shippingRevision)||!revision(x.carrierRevision)||!['online','credit','check'].includes(String(x.paymentMethod)))return null;
+ if(typeof x.inquiryId!=='string'||!x.inquiryId.trim()||x.inquiryId.length>120||typeof x.addressId!=='string'||!x.addressId.trim()||x.addressId.length>120||!shippingUuid(x.serviceId)||!revision(x.quoteRevision)||!revision(x.shippingRevision)||!revision(x.carrierRevision)||(typeof x.paymentMethod!=='string'||!['online','credit','check'].includes(x.paymentMethod)))return null;
  return x as Input;
 }
 export function checkoutAmounts(documentTotal:number,currency:'IRR'|'TOMAN',feeToman:number,feeMode:'fixed'|'collect'){
@@ -29,9 +29,14 @@ export async function createQuoteCheckout(client:SqlClient,user:{id:string;authU
  if(!active)throw invalid('حساب فعال نیست.',403);
  const q=(await client.query('SELECT status,raw_payload FROM public.price_inquiries WHERE id::text=$1 FOR UPDATE',[input.inquiryId])).rows[0];
  if(!q||String(q.raw_payload?.customerId||'')!==String(user.id))throw invalid('پیش‌فاکتور پیدا نشد.',404);
- const existing=(await client.query('SELECT '+fields+' FROM crm.quote_checkout_requests WHERE inquiry_id=$1 AND auth_user_id=$2',[input.inquiryId,authId])).rows[0];
+ const existing=(await client.query('SELECT '+fields+',customer_id,quote_revision,shipping_service_id,shipping_revision,carrier_revision FROM crm.quote_checkout_requests WHERE inquiry_id=$1 AND auth_user_id=$2',[input.inquiryId,authId])).rows[0];
  // One pending checkout per accepted quote. Retry returns the stored snapshot, never mutates it.
- if(existing)return {checkout:existing,duplicate:true};
+ if(existing){
+  if(existing.customer_id!==user.id)throw invalid('مالک درخواست معتبر نیست.',403);
+  const {customer_id,quote_revision,shipping_service_id,shipping_revision,carrier_revision,...checkout}=existing;
+  if(quote_revision!==input.quoteRevision||shipping_service_id!==input.serviceId||shipping_revision!==input.shippingRevision||carrier_revision!==input.carrierRevision||checkout.paymentMethod!==input.paymentMethod)throw invalid('برای این پیش‌فاکتور قبلاً درخواست پرداخت ثبت شده است؛ تغییر شرایط نیازمند بررسی حسابداری است.',409);
+  return {checkout,duplicate:true};
+ }
  const quote=q.raw_payload;
  const verified=approvedQuoteCart({...quote,status:q.status},user.id);
  if(!verified||q.status!=='approved'||Number(quote.revision)!==input.quoteRevision)throw invalid('نسخه یا اعتبار پیش‌فاکتور تغییر کرده است.',409);
