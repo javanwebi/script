@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   FileText,
   Plus,
@@ -39,6 +39,8 @@ import {
   SanatpishClientConfig,
   SanatpishSyncState,
   SellerProfile,
+  SepidarAuthorityStatus,
+  SepidarCommercialDocument,
 } from '../types';
 import {
   addDaysJalaliClient,
@@ -63,6 +65,7 @@ interface ProformasViewProps {
   priceLists: PriceList[];
   priceListItems: PriceListItem[];
   salesReps?: string[];
+  sepidarAuthority: SepidarAuthorityStatus;
   onRefreshBootstrap: () => Promise<void>;
   onOpenProformaDossier?: (proformaId: string) => void;
   onShowToast: (msg: string, type?: 'success' | 'error') => void;
@@ -660,6 +663,82 @@ export default function ProformasView({
   const linkedContact = useMemo(
     () => contacts.find((c) => c.id === draftContactId),
     [contacts, draftContactId]
+  );
+
+  const [sepidarProformas, setSepidarProformas] = useState<SepidarCommercialDocument[]>([]);
+  const [sepidarInvoices, setSepidarInvoices] = useState<SepidarCommercialDocument[]>([]);
+  const [sepidarLoading, setSepidarLoading] = useState(false);
+  const [sepidarError, setSepidarError] = useState('');
+
+  useEffect(() => {
+    if (!sepidarAuthority.connected) {
+      setSepidarProformas([]);
+      setSepidarInvoices([]);
+      setSepidarError('');
+      return;
+    }
+    let active = true;
+    setSepidarLoading(true);
+    setSepidarError('');
+    Promise.all([crmApi.getSepidarProformas(), crmApi.getSepidarInvoices()])
+      .then(([proformasResponse, invoicesResponse]) => {
+        if (!active) return;
+        setSepidarProformas(proformasResponse.data?.items || []);
+        setSepidarInvoices(invoicesResponse.data?.items || []);
+      })
+      .catch((error: any) => {
+        if (active) {
+          setSepidarProformas([]);
+          setSepidarInvoices([]);
+          setSepidarError(error?.message || 'دریافت اسناد سپیدار ناموفق بود.');
+        }
+      })
+      .finally(() => { if (active) setSepidarLoading(false); });
+    return () => { active = false; };
+  }, [sepidarAuthority.connected]);
+
+
+  // Official commercial documents are projections from Sepidar only.
+  // This view intentionally contains no create/edit/delete/issue actions.
+  return (
+    <div className="flex-1 bg-slate-50 p-4 md:p-6 overflow-y-auto" dir="rtl">
+      <div className="max-w-[1400px] mx-auto space-y-4">
+        <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 className="font-bold text-base text-slate-900">پیش‌فاکتورها و فاکتورهای سپیدار</h1>
+            <p className="text-xs text-slate-500 mt-1">اسناد رسمی فقط در سپیدار صادر می‌شوند؛ CRM آن‌ها را می‌خواند و به پرونده مشتری و سایت متصل می‌کند.</p>
+          </div>
+          <span className={sepidarAuthority.connected ? 'rounded-full px-3 py-1.5 bg-emerald-50 text-emerald-700 text-xs' : 'rounded-full px-3 py-1.5 bg-amber-50 text-amber-800 text-xs'}>
+            {sepidarAuthority.connected ? 'اتصال سپیدار فعال · فقط خواندنی' : 'در انتظار API سپیدار'}
+          </span>
+        </div>
+        {!sepidarAuthority.connected ? (
+          <div className="bg-white border border-amber-200 rounded-xl p-5 space-y-2">
+            <h2 className="font-bold text-slate-800">اسناد آزمایشی یا محلی نمایش داده نمی‌شوند</h2>
+            <p className="text-sm text-slate-600 leading-7">{sepidarAuthority.message}</p>
+            <p className="text-xs text-slate-500">پس از دریافت API، فهرست پیش‌فاکتورها و فاکتورهای واقعی مشتریان از سپیدار دریافت می‌شود.</p>
+          </div>
+        ) : (
+          <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+            <div className="p-3 border-b border-slate-200 flex items-center gap-2">
+              <button type="button" onClick={()=>setListSubTab('proformas')} className={listSubTab==='proformas'?'px-3 py-2 rounded-lg bg-slate-900 text-white text-xs':'px-3 py-2 rounded-lg border border-slate-200 text-xs'}>پیش‌فاکتورها ({sepidarProformas.length.toLocaleString('fa-IR')})</button>
+              <button type="button" onClick={()=>setListSubTab('final_invoices')} className={listSubTab==='final_invoices'?'px-3 py-2 rounded-lg bg-slate-900 text-white text-xs':'px-3 py-2 rounded-lg border border-slate-200 text-xs'}>فاکتورها ({sepidarInvoices.length.toLocaleString('fa-IR')})</button>
+              <span className="mr-auto text-[11px] text-slate-500">منبع قطعی: سپیدار</span>
+            </div>
+            {sepidarLoading ? <div className="p-8 text-center text-sm text-slate-500">در حال دریافت اسناد از سپیدار…</div>
+            : sepidarError ? <div role="alert" className="p-5 text-sm text-rose-700">{sepidarError}</div>
+            : (listSubTab==='proformas'?sepidarProformas:sepidarInvoices).length===0 ? <div className="p-8 text-center text-sm text-slate-500">سندی از سپیدار دریافت نشد.</div>
+            : <div className="overflow-x-auto"><table className="w-full text-sm">
+                <thead className="bg-slate-50 text-slate-600"><tr><th className="text-right p-3">شماره سند</th><th className="text-right p-3">مشتری</th><th className="text-right p-3">تاریخ</th><th className="text-right p-3">مبلغ</th><th className="text-right p-3">وضعیت</th><th className="text-right p-3">سند</th></tr></thead>
+                <tbody>{(listSubTab==='proformas'?sepidarProformas:sepidarInvoices).map((doc)=><tr key={doc.id} className="border-t border-slate-100">
+                  <td className="p-3 font-mono">{doc.number}</td><td className="p-3">{doc.customerName}</td><td className="p-3">{doc.issueDate}</td><td className="p-3 tabular-nums">{Number(doc.totalAmount||0).toLocaleString('fa-IR')} {doc.currency==='TOMAN'?'تومان':'ریال'}</td><td className="p-3">{doc.paymentStatus || doc.status}</td><td className="p-3">{doc.pdfUrl && doc.pdfUrl.startsWith('https://') ? <a href={doc.pdfUrl} target="_blank" rel="noreferrer" className="text-teal-700 underline">مشاهده PDF</a> : '—'}</td>
+                </tr>)}</tbody>
+              </table></div>}
+            <div className="p-3 border-t border-slate-200 text-xs text-slate-500">قیمت، مبلغ، مالیات، وضعیت پرداخت و شماره سند در CRM قابل تغییر نیست.</div>
+          </div>
+        )}
+      </div>
+    </div>
   );
 
   // ==================== DETAIL / EDITOR VIEW ====================
