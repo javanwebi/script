@@ -28,7 +28,7 @@ test('Sepidar adapter exposes read-only resources only',async()=>{
     async listProducts(){calls.push('products');return {items:[]};},
     async listCustomers(){calls.push('customers');return {items:[]};},
     async listCustomerPrices(){calls.push('prices');return {items:[]};},
-    async getStock(query){calls.push('stock');return {sku:query.sku,quantity:0,availableQuantity:0,asOf:'2026-12-09T00:00:00Z'};},
+    async getStock(query){calls.push('stock');return {sku:query.sku,quantity:0,availableQuantity:0,asOf:new Date().toISOString()};},
     async listProformas(){calls.push('proformas');return {items:[]};},
     async listInvoices(){calls.push('invoices');return {items:[]};},
   };
