@@ -4,7 +4,7 @@
 set -Eeuo pipefail
 umask 077
 
-APP="\${SANATPISH_APP_DIR:-/opt/sanatpish}"
+APP="${SANATPISH_APP_DIR:-/opt/sanatpish}"
 PREVIEW_NAME="sanatpish-crm-preview"
 
 fail() {
@@ -95,7 +95,7 @@ declare -A SEEN=()
 add_snapshot() {
   local candidate="$1"
   [[ -f "$candidate" ]] || return 0
-  [[ -n "\${SEEN[$candidate]:-}" ]] && return 0
+  [[ -n "${SEEN[$candidate]:-}" ]] && return 0
   SEEN["$candidate"]=1
   SNAPSHOTS+=("$candidate")
 }
@@ -130,11 +130,11 @@ for m in d.get("Mounts",[]):
   )
 done
 
-if (("\${#SNAPSHOTS[@]}" == 0)); then
+if ((${#SNAPSHOTS[@]} == 0)); then
   printf '%s\n' "CRM_JSON_SNAPSHOTS=NOT_FOUND"
 else
-  printf 'CRM_JSON_SNAPSHOT_CANDIDATES=%s\n' "\${#SNAPSHOTS[@]}"
-  for snapshot in "\${SNAPSHOTS[@]}"; do
+  printf 'CRM_JSON_SNAPSHOT_CANDIDATES=%s\n' "${#SNAPSHOTS[@]}"
+  for snapshot in "${SNAPSHOTS[@]}"; do
     python3 - "$snapshot" <<'PY'
 import os,sys,json,hashlib,datetime
 p=sys.argv[1]
@@ -204,7 +204,7 @@ declare -A BACKUP_SEEN=()
 add_backup_dir() {
   local candidate="$1"
   [[ -d "$candidate" ]] || return 0
-  [[ -n "\${BACKUP_SEEN[$candidate]:-}" ]] && return 0
+  [[ -n "${BACKUP_SEEN[$candidate]:-}" ]] && return 0
   BACKUP_SEEN["$candidate"]=1
   BACKUP_DIRS+=("$candidate")
 }
@@ -216,10 +216,10 @@ done < <(
   find /opt -maxdepth 9 -type d \( -path '*/crm/data/backups' -o -path '*/data/backups' \) \
     -not -path '*/node_modules/*' -not -path '*/.git/*' -print 2>/dev/null | sort -u
 )
-if (("\${#BACKUP_DIRS[@]}" == 0)); then
+if ((${#BACKUP_DIRS[@]} == 0)); then
   printf '%s\n' "CRM_BACKUP_DIRECTORIES=NOT_FOUND"
 else
-  for dir in "\${BACKUP_DIRS[@]}"; do
+  for dir in "${BACKUP_DIRS[@]}"; do
     python3 - "$dir" <<'PY'
 import os,sys,datetime
 p=sys.argv[1]
@@ -244,6 +244,7 @@ printf '%s\n' "===== WEBSITE POSTGRESQL INSPECTION (READ-ONLY TRANSACTION) =====
 if [[ -z "$MAIN" ]]; then
   printf '%s\n' "DATABASE_INSPECTION=SKIPPED_WEBSITE_CONTAINER_NOT_FOUND"
 else
+  WEBSITE_DB_FP=""
   if DB_REPORT="$(docker exec -i "$MAIN" node - 2>/dev/null <<'NODE'
 const fs = require('node:fs');
 const path = require('node:path');
@@ -261,6 +262,7 @@ const report = {
     caCertificateConfigured: Boolean(env.DATABASE_CA_CERT),
   },
 };
+(async () => {
 if (env.DATABASE_URL) {
   let pool;
   let client;
@@ -355,9 +357,13 @@ if (env.DATABASE_URL) {
   report.status = 'database_url_not_configured';
 }
 console.log(JSON.stringify(report));
+})().catch((error) => {
+  console.log(JSON.stringify({ status: 'inspection_failed', errorCode: error && error.code ? String(error.code) : 'UNCLASSIFIED' }));
+});
 NODE
 )"; then
     printf '%s\n' "$DB_REPORT"
+    WEBSITE_DB_FP="$(python3 -c 'import json,sys; print(json.load(sys.stdin).get("databaseEndpointFingerprint",""))' <<<"$DB_REPORT" 2>/dev/null || true)"
   else
     printf '%s\n' "DATABASE_INSPECTION=UNAVAILABLE_NODE_OR_POSTGRES_CLIENT"
   fi
@@ -369,23 +375,34 @@ mapfile -t CRM_CONTAINERS < <(
     [[ "$name" == *crm* || "$name" == *CRM* ]] && printf '%s\n' "$name"
   done
 )
-if (("\${#CRM_CONTAINERS[@]}" == 0)); then
+if ((${#CRM_CONTAINERS[@]} == 0)); then
   printf '%s\n' "CRM_CONTAINERS=NOT_FOUND"
 else
-  for container in "\${CRM_CONTAINERS[@]}"; do
+  for container in "${CRM_CONTAINERS[@]}"; do
     docker inspect "$container" | python3 -c '
-import json,sys
+import json,sys,hashlib
+from urllib.parse import urlparse
 d=json.load(sys.stdin)[0]
 env=dict(x.split("=",1) for x in d.get("Config",{}).get("Env",[]) if "=" in x)
 keys=["CRM_PREVIEW_MODE","CRM_RUNTIME_BACKEND","DATA_BACKEND","DATABASE_SCHEMA","DATABASE_ENV","DATABASE_SSL"]
+fp=""
+try:
+ u=urlparse(env.get("DATABASE_URL",""))
+ if u.hostname:
+  fp=hashlib.sha256((u.hostname+":"+(str(u.port or 5432))+u.path).encode()).hexdigest()[:16]
+except Exception:
+ pass
+website_fp=sys.argv[1]
 print(json.dumps({
  "container":d.get("Name","").lstrip("/"),
  "state":d.get("State",{}).get("Status"),
  "environment":{k:env.get(k,"") for k in keys},
  "databaseUrlConfigured":bool(env.get("DATABASE_URL")),
+ "databaseEndpointFingerprint":fp,
+ "sameDatabaseEndpointAsWebsite":bool(fp and website_fp and fp==website_fp),
  "workingDirectory":d.get("Config",{}).get("WorkingDir")
 },ensure_ascii=False))
-'
+' "$WEBSITE_DB_FP"
   done
 fi
 
