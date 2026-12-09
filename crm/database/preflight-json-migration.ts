@@ -4,14 +4,14 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { database, closeDatabase } from '../../server/db/connection.ts';
+import { CRM_RUNTIME_MANAGED_TABLES } from './relational-mapper.ts';
 
 type Snapshot = Record<string, any>;
 type MappingRule = { source: string; table: string; column?: string; annotation?: string };
 
 const AUTH_OWNED_TABLES = new Set([
   'schema_metadata', 'departments', 'roles', 'roles_permissions', 'staff_users', 'staff_users_role_ids',
-  'staff_users_permission_overrides', 'user_sessions', 'approval_requests', 'audit_logs',
-  'settings_lists_crm_users',
+  'staff_users_permission_overrides', 'user_sessions', 'settings_lists_crm_users',
 ]);
 
 export const REQUIRED_ARRAYS = [
@@ -69,6 +69,11 @@ export function validateCrmSnapshot(snapshot: Snapshot, rules: MappingRule[]) {
     errors.push('فیلد meta در فایل مبنا وجود ندارد.');
   } else if (snapshot.meta.schemaVersion !== '3.0.0') {
     errors.push('نسخه فایل CRM باید 3.0.0 باشد؛ ابتدا مهاجرت داخلی نسخه JSON را انجام دهید.');
+  }
+  if (snapshot.meta?.storageEngine === 'preview_read_only' ||
+      (snapshot.contacts || []).some((row: any) => String(row?.id || '').startsWith('preview-customer-')) ||
+      (snapshot.priceListItems || []).some((row: any) => String(row?.id || '').startsWith('preview-sku-'))) {
+    errors.push('فایل منبع شامل داده‌های پیش‌نمایش CRM است؛ واردکردن مشتریان و کالاهای نمونه به دیتابیس عملیاتی ممنوع است.');
   }
   for (const name of ['sellerProfile', 'sanatpishConfig', 'syncState', 'settingsLists', 'smsGatewayConfig', 'systemSettings', 'accountingConfig', 'websiteIntegration']) {
     if (!snapshot[name] || typeof snapshot[name] !== 'object' || Array.isArray(snapshot[name])) {
@@ -178,15 +183,28 @@ async function inspectDatabase(rules: MappingRule[]) {
     }
     if (rule.column && !tableColumns.has(rule.column)) missing.push('ستون crm.' + rule.table + '.' + rule.column + ' وجود ندارد.');
   }
-  const tableNames = [...new Set(rules.map((rule) => rule.table))];
+  const mappedTables = [...new Set(rules.map((rule) => rule.table))];
+  const runtimeManagedTables = [...CRM_RUNTIME_MANAGED_TABLES];
+  const tableNames = [...new Set([...mappedTables, ...runtimeManagedTables])];
   const occupied: Array<{ table: string; rows: number }> = [];
+  const runtimeManagedRows: Record<string, number> = {};
   for (const table of tableNames) {
     if (AUTH_OWNED_TABLES.has(table) || !byTable.has(table)) continue;
     const count = await db.query('select count(*)::int as n from crm."' + table.replaceAll('"', '""') + '"');
     const rows = Number(count.rows[0]?.n || 0);
-    if (rows > 0) occupied.push({ table, rows });
+    if (CRM_RUNTIME_MANAGED_TABLES.has(table)) runtimeManagedRows[table] = rows;
+    else if (rows > 0) occupied.push({ table, rows });
   }
-  return { tableCount: byTable.size, mappedTableCount: tableNames.length, missing, occupied };
+  const unclassifiedTables = [...byTable.keys()].filter((table) => !tableNames.includes(table));
+  return {
+    tableCount: byTable.size,
+    mappedTableCount: mappedTables.length,
+    runtimeManagedTables,
+    runtimeManagedRows,
+    missing,
+    occupied,
+    unclassifiedTables,
+  };
 }
 
 async function main() {
@@ -225,7 +243,7 @@ async function main() {
   };
   console.log(JSON.stringify(report, null, 2));
   if (validation.errors.length) process.exitCode = 1;
-  if (databaseReport.checked && (databaseReport.missing.length || databaseReport.occupied.length)) process.exitCode = 1;
+  if (databaseReport.checked && (databaseReport.missing.length || databaseReport.occupied.length || databaseReport.unclassifiedTables.length)) process.exitCode = 1;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {

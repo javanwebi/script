@@ -853,7 +853,7 @@ export function buildDefaultSettingsLists(): CrmSettingsListsRecord {
   };
 }
 
-function buildInitialDatabase(): CrmDatabase {
+export function buildInitialDatabase(): CrmDatabase {
   const now = nowIso();
   const previewMode = process.env.CRM_PREVIEW_MODE === '1';
   const initialKey = generateApiKey('sp_live');
@@ -878,48 +878,48 @@ function buildInitialDatabase(): CrmDatabase {
       id: 'pl-grade-a',
       code: 'A',
       name: 'لیست قیمت A (نمایندگی و پخش ویژه)',
-      description: 'بالاترین سطح تخفیف برای نمایندگان رسمی و خریدهای تیراژ بالا',
+      description: 'بالاترین سطح تخفیف برای نمایندگان رسمی و توزیع‌کنندگان قطعات صنعتی با خریدهای حجمی',
       discountPercentFromBase: 20,
       currency: 'IRR',
       isActive: true,
-      lastSource: 'excel',
-      lastSyncedAt: now,
+      lastSource: 'manual',
+      lastSyncedAt: '',
       updatedAt: now,
     },
     {
       id: 'pl-grade-b',
       code: 'B',
       name: 'لیست قیمت B (عمده‌فروشی)',
-      description: 'ویژه عمده‌فروشان و شرکت‌های پخش استانی',
+      description: 'ویژه عمده‌فروشان، تأمین‌کنندگان و شرکت‌های پخش قطعات صنعتی',
       discountPercentFromBase: 14,
       currency: 'IRR',
       isActive: true,
-      lastSource: 'excel',
-      lastSyncedAt: now,
+      lastSource: 'manual',
+      lastSyncedAt: '',
       updatedAt: now,
     },
     {
       id: 'pl-grade-c',
       code: 'C',
       name: 'لیست قیمت C (همکار و فروشگاه)',
-      description: 'مناسب فروشگاه‌های کالای پزشکی، کلینیک‌ها و همکاران فروش',
+      description: 'ویژه همکاران صنعتی، تعمیرکاران، پیمانکاران و فروشندگان قطعات',
       discountPercentFromBase: 8,
       currency: 'IRR',
       isActive: true,
-      lastSource: 'excel',
-      lastSyncedAt: now,
+      lastSource: 'manual',
+      lastSyncedAt: '',
       updatedAt: now,
     },
     {
       id: 'pl-grade-d',
       code: 'D',
       name: 'لیست قیمت D (مصرف‌کننده سازمانی)',
-      description: 'بیمارستان‌ها، آرایشگاه‌ها و سازمان‌های مصرف‌کننده مستقیم',
+      description: 'ویژه کارخانه‌ها، واحدهای تولیدی و مصرف‌کنندگان صنعتی مستقیم',
       discountPercentFromBase: 4,
       currency: 'IRR',
       isActive: true,
       lastSource: 'manual',
-      lastSyncedAt: now,
+      lastSyncedAt: '',
       updatedAt: now,
     },
     {
@@ -931,8 +931,8 @@ function buildInitialDatabase(): CrmDatabase {
       currency: 'IRR',
       isDefault: true,
       isActive: true,
-      lastSource: 'accounting_api',
-      lastSyncedAt: now,
+      lastSource: 'manual',
+      lastSyncedAt: '',
       updatedAt: now,
     },
   ];
@@ -1665,8 +1665,38 @@ class JsonCrmRepository {
   }
 }
 
-// Legacy preview adapter only; the asynchronous PostgreSQL routes are staged separately.
-export const crmRepo = new JsonCrmRepository();
+export type CrmBackupRecord = { fileName: string; sizeBytes: number; createdAt: string };
+export type CrmBackupListItem = { fileName: string; sizeBytes: number; modifiedAt: string };
+
+export interface CrmRepositoryAdapter {
+  read(): CrmDatabase;
+  update(mutator: (db: CrmDatabase) => void): CrmDatabase;
+  createBackup(reason?: string): CrmBackupRecord | Promise<CrmBackupRecord>;
+  listBackups(): CrmBackupListItem[] | Promise<CrmBackupListItem[]>;
+  restoreBackup(fileName: string): CrmDatabase | Promise<CrmDatabase>;
+}
+
+const jsonCrmRepository = new JsonCrmRepository();
+let activeCrmRepository: CrmRepositoryAdapter = jsonCrmRepository;
+
+/** Install the production repository adapter before the HTTP server starts.
+ * The JSON implementation remains available only for local development and
+ * the isolated read-only preview; production startup requires PostgreSQL. */
+export function installCrmRepositoryAdapter(adapter: CrmRepositoryAdapter): () => void {
+  const previous = activeCrmRepository;
+  activeCrmRepository = adapter;
+  return () => {
+    activeCrmRepository = previous;
+  };
+}
+
+export const crmRepo: CrmRepositoryAdapter = {
+  read: () => activeCrmRepository.read(),
+  update: (mutator) => activeCrmRepository.update(mutator),
+  createBackup: (reason) => activeCrmRepository.createBackup(reason),
+  listBackups: () => activeCrmRepository.listBackups(),
+  restoreBackup: (fileName) => activeCrmRepository.restoreBackup(fileName),
+};
 
 export function convertCurrencyAmount(
   amount: number,
@@ -1958,9 +1988,15 @@ export function verifyApiKeyInDb(candidateKey: string): ApiKeyRecord | null {
     (k) => k.isActive && k.hash === candidateHash
   );
   if (found) {
-    found.lastUsedAt = formatPersianDateTime();
-    crmRepo.write(db);
-    return found;
+    const updated = crmRepo.update((current) => {
+      const activeKey = current.websiteIntegration.apiKeys.find(
+        (key) => key.isActive && key.hash === candidateHash,
+      );
+      if (activeKey) activeKey.lastUsedAt = formatPersianDateTime();
+    });
+    return updated.websiteIntegration.apiKeys.find(
+      (key) => key.isActive && key.hash === candidateHash,
+    ) ?? null;
   }
   return null;
 }

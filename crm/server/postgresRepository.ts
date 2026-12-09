@@ -9,7 +9,7 @@ import { loadRelationalSnapshot, RelationalSnapshot, SqlExecutor } from '../data
 
 const AUTH_OWNED_TABLES = new Set([
   'departments', 'roles', 'roles_permissions', 'staff_users', 'staff_users_role_ids',
-  'staff_users_permission_overrides', 'user_sessions', 'approval_requests', 'settings_lists_crm_users',
+  'staff_users_permission_overrides', 'user_sessions', 'settings_lists_crm_users',
 ]);
 
 function clone<T>(value: T): T {
@@ -133,14 +133,14 @@ export class PostgresCrmRepository {
     if (process.env.NODE_ENV === 'production') assertProductionDatabaseConfig();
   }
 
-  public async read(): Promise<CrmDatabase> {
+  public async readVersioned(): Promise<{ snapshot: CrmDatabase; revision: string }> {
     this.assertConfigured();
     const client = await database().connect();
     try {
       await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
       const loaded = await loadRelationalSnapshot(client as SqlExecutor, this.options);
       await client.query('COMMIT');
-      return loaded.snapshot as CrmDatabase;
+      return { snapshot: loaded.snapshot as CrmDatabase, revision: loaded.revision };
     } catch (error) {
       await client.query('ROLLBACK').catch(() => undefined);
       throw error;
@@ -149,14 +149,19 @@ export class PostgresCrmRepository {
     }
   }
 
+  public async read(): Promise<CrmDatabase> {
+    return (await this.readVersioned()).snapshot;
+  }
+
   // This method must be awaited by every migrated HTTP handler. No pending
   // in-memory writes, cache fallback or background flush is allowed.
-  public async update<T>(roots: readonly (keyof CrmDatabase)[], mutator: (db: CrmDatabase) => T): Promise<T> {
+  public async update<T>(roots: readonly (keyof CrmDatabase)[], mutator: (db: CrmDatabase) => T, options: { completeWebhookEventIds?: readonly string[] } = {}): Promise<T> {
     this.assertConfigured();
     if (this.readOnly) throw new Error('CRM preview mode is read-only.');
     const scope = new Set<string>(roots);
-    if (!scope.size || scope.has('meta') || scope.has('processedWebhookEventIds')) {
-      throw new Error('CRM mutation requires explicit business roots.');
+    const completeWebhookEventIds = Array.from(new Set((options.completeWebhookEventIds || []).map((id) => String(id).trim()).filter(Boolean)));
+    if ((!scope.size && !completeWebhookEventIds.length) || scope.has('meta')) {
+      throw new Error('CRM mutation requires explicit business roots or claimed webhook IDs.');
     }
     return transaction(async client => {
       await client.query('SET TRANSACTION ISOLATION LEVEL SERIALIZABLE');
@@ -176,7 +181,24 @@ export class PostgresCrmRepository {
         if (!scope.has(root)) throw new Error('CRM mutation outside declared scope: ' + root);
       }
       const changedRoots = new Set(changed);
-      if (changedRoots.size) await this.persistSnapshot(client as SqlExecutor, latest, next, changedRoots);
+      if (changedRoots.size) {
+        await this.persistSnapshot(client as SqlExecutor, latest, next, changedRoots);
+      }
+      for (const eventId of completeWebhookEventIds) {
+        const completed = await client.query(
+          "UPDATE crm.webhook_inbox SET status='processed',processed_at=now(),last_error=NULL WHERE id=$1 AND status='processing' RETURNING id",
+          [eventId],
+        );
+        if (!completed.rowCount) throw new Error('CRM_WEBHOOK_CLAIM_LOST: the webhook event could not be completed.');
+      }
+      if (changedRoots.size || completeWebhookEventIds.length) {
+        // This revision is updated in the same transaction as business records
+        // and webhook completion state.
+        await client.query(
+          'UPDATE crm.schema_metadata SET updated_at=$1 WHERE id=1',
+          [new Date().toISOString()],
+        );
+      }
       return result;
     });
   }
@@ -300,6 +322,46 @@ export class PostgresCrmRepository {
         databaseKeys.set(key, primaryValue);
       }
     }
+  }
+
+  /** Atomically reserve a webhook event before any business handler runs. */
+  public async claimWebhookEventId(eventId: string): Promise<'claimed' | 'processed' | 'processing'> {
+    this.assertConfigured();
+    if (this.readOnly) throw new Error('CRM preview mode is read-only.');
+    const id = String(eventId || '').trim();
+    if (!id || id.length > 500) throw new Error('CRM webhook event ID is invalid.');
+    return transaction(async (client) => {
+      const claimed = await client.query(
+        "INSERT INTO crm.webhook_inbox(id,source_system,status,received_at,attempts) VALUES($1,'sanatpish','processing',now(),1) " +
+        "ON CONFLICT(id) DO UPDATE SET status='processing',received_at=now(),attempts=crm.webhook_inbox.attempts+1,last_error=NULL " +
+        "WHERE crm.webhook_inbox.status IN ('failed','received') OR (crm.webhook_inbox.status='processing' AND crm.webhook_inbox.received_at < now() - interval '5 minutes') " +
+        'RETURNING id',
+        [id],
+      );
+      if (claimed.rowCount) {
+        await client.query('UPDATE crm.schema_metadata SET updated_at=$1 WHERE id=1', [new Date().toISOString()]);
+        return 'claimed';
+      }
+      const existing = await client.query('SELECT status FROM crm.webhook_inbox WHERE id=$1', [id]);
+      return existing.rows[0]?.status === 'processed' ? 'processed' : 'processing';
+    });
+  }
+
+  /** Release failed claims so a valid sender can safely retry the event. */
+  public async failWebhookEventIds(eventIds: readonly string[], reason: string): Promise<void> {
+    this.assertConfigured();
+    if (this.readOnly) throw new Error('CRM preview mode is read-only.');
+    const ids = Array.from(new Set(eventIds.map((id) => String(id).trim()).filter(Boolean)));
+    if (!ids.length) return;
+    await transaction(async (client) => {
+      const failed = await client.query(
+        "UPDATE crm.webhook_inbox SET status='failed',last_error=$2 WHERE id=ANY($1::text[]) AND status='processing'",
+        [ids, String(reason || 'Webhook processing failed').slice(0, 500)],
+      );
+      if (failed.rowCount) {
+        await client.query('UPDATE crm.schema_metadata SET updated_at=$1 WHERE id=1', [new Date().toISOString()]);
+      }
+    });
   }
 
   public async createBackup(reason = 'manual'): Promise<{ fileName: string; sizeBytes: number; createdAt: string }> {

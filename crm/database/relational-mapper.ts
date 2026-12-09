@@ -21,6 +21,18 @@ export type ForeignKeyMeta = {
   referencedTable: string;
   referencedColumn: string;
 };
+/**
+ * These tables are deliberately not reconstructed from the legacy CrmDatabase
+ * snapshot. They are owned by direct PostgreSQL integration services:
+ * website identity/catalog links and the transactional integration outbox.
+ * Importers must preserve and verify them, never synthesize them from JSON.
+ */
+export const CRM_RUNTIME_MANAGED_TABLES = new Set([
+  'website_customer_links',
+  'website_catalog_links',
+  'integration_outbox',
+]);
+
 export type RelationalTableMeta = {
   name: string;
   columns: Map<string, ColumnMeta>;
@@ -295,6 +307,12 @@ function customHeaderRow(row: Record<string, unknown>, key: string, value: any, 
     row.secret_ref = value;
     return;
   }
+  // Placeholders such as "Bearer {apiKey}" are templates, not credentials.
+  // Keep the template in the database; the actual secret remains in env.
+  if (sensitive && typeof value === 'string' && /\{[A-Za-z0-9_]+\}/.test(value)) {
+    row.value_template = value;
+    return;
+  }
   if (sensitive && value !== undefined && value !== null && value !== '') {
     const envName = 'SMS_CUSTOM_HEADER_' + key.replace(/[^A-Za-z0-9]+/g, '_').toUpperCase();
     if (!env[envName]) {
@@ -325,6 +343,22 @@ function parseMapValue(value: any, table: string): Record<string, any> {
 
 export function resolveTableContexts(snapshot: Record<string, any>, spec: RelationalTableSpec): SourceContext[] {
   const walked = walkPath(snapshot, spec.prefix);
+  // Webhook event IDs are scalar values whose identity is the event ID, not
+  // their current array position. A newly prepended event must not inherit the
+  // database key of the event that previously occupied that position.
+  if (spec.name === 'webhook_inbox') {
+    const seen = new Set<string>();
+    return walked.map((context) => {
+      const eventId = String(context.value ?? '').trim();
+      if (!eventId) throw new Error('شناسه رویداد وب‌هوک CRM خالی است.');
+      if (seen.has(eventId)) throw new Error('شناسه رویداد وب‌هوک CRM تکراری است.');
+      seen.add(eventId);
+      return {
+        ...context,
+        sourceKey: pathKey(spec.prefix) + '|' + eventId,
+      };
+    });
+  }
   if (spec.mode !== 'map') return walked;
   const result: SourceContext[] = [];
   for (const container of walked) {

@@ -135,6 +135,40 @@ test('hashes one-time tokens and stores secret references, never raw values', ()
   assert.notEqual(config?.row.client_secret_ref, 'not-persisted-secret');
 });
 
+test('stores sensitive header templates without mistaking placeholders for raw credentials', () => {
+  const snapshot = {
+    smsGatewayConfig: {
+      provider: 'kavenegar',
+      customHeadersJson: '{"Authorization":"Bearer {apiKey}"}',
+    },
+  };
+  const mapping = [
+    '- smsGatewayConfig.provider -> sms_gateway_config.provider',
+    '- smsGatewayConfig.customHeadersJson -> sms_gateway_config_custom_headers_json_headers (parsed headers; secret refs)',
+  ].join('\n');
+  const tables = new Map<string, RelationalTableMeta>([
+    ['sms_gateway_config', table('sms_gateway_config', [['id', false, true], ['provider']], ['id'])],
+    ['sms_gateway_config_custom_headers_json_headers', table('sms_gateway_config_custom_headers_json_headers', [
+      ['row_id', false, true, true], ['parent_id'], ['position'], ['header_name'], ['value_template', true], ['secret_ref', true],
+    ], ['row_id'], [{ column: 'parent_id', referencedTable: 'sms_gateway_config', referencedColumn: 'id' }])],
+  ]);
+  const rules = parseRelationalMapping(mapping);
+  const templateRows = buildRelationalRows(snapshot, rules, tables, {});
+  const template = templateRows.rows.find(row => row.table === 'sms_gateway_config_custom_headers_json_headers');
+  assert.equal(template?.row.value_template, 'Bearer {apiKey}');
+  assert.equal(template?.row.secret_ref, undefined);
+
+  const literalSnapshot = {
+    smsGatewayConfig: { provider: 'kavenegar', customHeadersJson: '{"Authorization":"Bearer live-secret"}' },
+  };
+  const secretRows = buildRelationalRows(literalSnapshot, rules, tables, {
+    SMS_CUSTOM_HEADER_AUTHORIZATION: 'Bearer live-secret',
+  });
+  const secret = secretRows.rows.find(row => row.table === 'sms_gateway_config_custom_headers_json_headers');
+  assert.equal(secret?.row.secret_ref, 'env:SMS_CUSTOM_HEADER_AUTHORIZATION');
+  assert.notEqual(secret?.row.secret_ref, 'Bearer live-secret');
+});
+
 test('rejects missing mapped parent rows and unsupported nested arrays instead of silently dropping data', () => {
   const snapshot = { contacts: [{ id: 'c1', categories: 'not-an-array' }] };
   const mapping = '- contacts[].categories -> contacts_categories';

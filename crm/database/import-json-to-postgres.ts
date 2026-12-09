@@ -7,16 +7,18 @@ import { database, closeDatabase, transaction } from '../../server/db/connection
 import { validateCrmSnapshot } from './preflight-json-migration.ts';
 import {
   buildRelationalRows,
+  CRM_RUNTIME_MANAGED_TABLES,
   parseRelationalMapping,
   ColumnMeta,
   ForeignKeyMeta,
   RelationalTableMeta,
   PlannedRow,
 } from './relational-mapper.ts';
+import { loadRelationalSnapshot } from './relational-snapshot.ts';
 
 const AUTH_OWNED_TABLES = new Set([
   'schema_metadata', 'departments', 'roles', 'roles_permissions', 'staff_users', 'staff_users_role_ids',
-  'staff_users_permission_overrides', 'user_sessions', 'approval_requests', 'audit_logs',
+  'staff_users_permission_overrides', 'user_sessions',
   'settings_lists_crm_users',
 ]);
 const sha256 = (value: string | Buffer) => crypto.createHash('sha256').update(value).digest('hex');
@@ -26,6 +28,8 @@ type ImportPlan = {
   target: { database: string; host: string | null; environment: string };
   source: { file: string; bytes: number; sha256: string };
   mapping: { fileSha256: string; rules: number; mappedTables: number };
+  runtimeManagedTables: string[];
+  runtimeManagedRows: Record<string, number>;
   schema: { sha256: string; tables: number };
   rowCounts: Record<string, number>;
   expectedBusinessRows: Record<string, number>;
@@ -48,17 +52,17 @@ async function loadEnvironment() {
 }
 
 async function loadTableMetadata(client: any): Promise<Map<string, RelationalTableMeta>> {
-  const [columnResult, primaryResult, foreignResult] = await Promise.all([
-    client.query(
-      "select table_name,column_name,is_nullable,column_default,is_identity from information_schema.columns where table_schema='crm' order by table_name,ordinal_position"
-    ),
-    client.query(
-      "select tc.table_name,kcu.column_name,kcu.ordinal_position from information_schema.table_constraints tc join information_schema.key_column_usage kcu on tc.constraint_name=kcu.constraint_name and tc.constraint_schema=kcu.constraint_schema where tc.table_schema='crm' and tc.constraint_type='PRIMARY KEY' order by tc.table_name,kcu.ordinal_position"
-    ),
-    client.query(
-      "select tc.table_name,kcu.column_name,ccu.table_name as referenced_table,ccu.column_name as referenced_column from information_schema.table_constraints tc join information_schema.key_column_usage kcu on tc.constraint_name=kcu.constraint_name and tc.constraint_schema=kcu.constraint_schema join information_schema.constraint_column_usage ccu on ccu.constraint_name=tc.constraint_name and ccu.constraint_schema=tc.constraint_schema where tc.table_schema='crm' and tc.constraint_type='FOREIGN KEY' order by tc.table_name,kcu.ordinal_position"
-    ),
-  ]);
+  // node-postgres clients serialize queries; run these sequentially to avoid
+  // queuing concurrent client.query() calls on the same connection.
+  const columnResult = await client.query(
+    "select table_name,column_name,is_nullable,column_default,is_identity from information_schema.columns where table_schema='crm' order by table_name,ordinal_position"
+  );
+  const primaryResult = await client.query(
+    "select tc.table_name,kcu.column_name,kcu.ordinal_position from information_schema.table_constraints tc join information_schema.key_column_usage kcu on tc.constraint_name=kcu.constraint_name and tc.constraint_schema=kcu.constraint_schema where tc.table_schema='crm' and tc.constraint_type='PRIMARY KEY' order by tc.table_name,kcu.ordinal_position"
+  );
+  const foreignResult = await client.query(
+    "select tc.table_name,kcu.column_name,ccu.table_name as referenced_table,ccu.column_name as referenced_column from information_schema.table_constraints tc join information_schema.key_column_usage kcu on tc.constraint_name=kcu.constraint_name and tc.constraint_schema=kcu.constraint_schema join information_schema.constraint_column_usage ccu on ccu.constraint_name=tc.constraint_name and ccu.constraint_schema=tc.constraint_schema where tc.table_schema='crm' and tc.constraint_type='FOREIGN KEY' order by tc.table_name,kcu.ordinal_position"
+  );
   const tables = new Map<string, RelationalTableMeta>();
   for (const row of columnResult.rows) {
     if (!tables.has(row.table_name)) {
@@ -85,7 +89,7 @@ async function loadTableMetadata(client: any): Promise<Map<string, RelationalTab
   return tables;
 }
 
-async function inspectTarget(client: any, mappedTables: string[]) {
+async function inspectTarget(client: any, managedTables: string[]) {
   const checks = (await client.query(
     "select current_database() as database,inet_server_addr()::text as host,to_regclass('public.user_profiles') is not null as user_profiles,to_regclass('auth.users') is not null as auth_users,exists(select 1 from information_schema.schemata where schema_name='crm') as crm_schema_exists"
   )).rows[0];
@@ -101,7 +105,8 @@ async function inspectTarget(client: any, mappedTables: string[]) {
 
   const missingTables: string[] = [];
   const occupied: Array<{ table: string; rows: number }> = [];
-  for (const table of mappedTables) {
+  const runtimeManagedRows: Record<string, number> = {};
+  for (const table of managedTables) {
     const exists = await client.query(
       "select exists(select 1 from information_schema.tables where table_schema='crm' and table_name=$1 and table_type='BASE TABLE') as ok",
       [table],
@@ -113,11 +118,15 @@ async function inspectTarget(client: any, mappedTables: string[]) {
     if (AUTH_OWNED_TABLES.has(table)) continue;
     const count = await client.query('select count(*)::int as n from crm."' + table.replaceAll('"', '""') + '"');
     const rows = Number(count.rows[0]?.n || 0);
+    if (CRM_RUNTIME_MANAGED_TABLES.has(table)) {
+      runtimeManagedRows[table] = rows;
+      continue;
+    }
     if (rows > 0) occupied.push({ table, rows });
   }
   if (missingTables.length) blocked.push('جدول‌های مقصد ناقص هستند: ' + missingTables.join(', '));
   if (occupied.length) blocked.push('جداول عملیاتی مقصد خالی نیستند؛ مهاجرت خودکار برای جلوگیری از ادغام ناامن متوقف شد: ' + occupied.map((item) => item.table + '=' + item.rows).join(', '));
-  return { target: { database: checks.database, host: checks.host, environment: process.env.DATABASE_ENV || '' }, blocked };
+  return { target: { database: checks.database, host: checks.host, environment: process.env.DATABASE_ENV || '' }, blocked, runtimeManagedRows };
 }
 
 async function validateStaffIdentities(client: any, snapshot: Snapshot) {
@@ -171,7 +180,42 @@ function sumAmounts(rows: any[], field: string): number {
   return (rows || []).reduce((sum, row) => sum + (Number(row?.[field]) || 0), 0);
 }
 
-async function verifyImportedBusinessData(client: any, snapshot: Snapshot) {
+function canonicalRows(rows: PlannedRow[]) {
+  return rows
+    .filter((row) => row.table !== 'schema_metadata')
+    .map((planned) => ({
+      table: planned.table,
+      sourceKey: planned.sourceKey,
+      parentTable: planned.parentTable || null,
+      parentSourceKey: planned.parentSourceKey || null,
+      row: Object.fromEntries(Object.entries(planned.row).sort(([a], [b]) => a.localeCompare(b))),
+    }))
+    .sort((a, b) => a.table.localeCompare(b.table) || a.sourceKey.localeCompare(b.sourceKey));
+}
+
+export async function verifyImportedBusinessData(
+  client: any,
+  snapshot: Snapshot,
+  expectedTableRows: Record<string, number>,
+  rules: ReturnType<typeof parseRelationalMapping>,
+  tables: Map<string, RelationalTableMeta>,
+  mappingPath: string,
+  expectedRuntimeManagedRows: Record<string, number>,
+) {
+  // Verify every mapped table, not only the headline customer/order tables.
+  // This catches silently skipped child rows, audit events and settings.
+  for (const [table, expected] of Object.entries(expectedTableRows).sort(([a], [b]) => a.localeCompare(b))) {
+    const actual = Number((await client.query('select count(*)::int as n from crm."' + table.replaceAll('"', '""') + '"')).rows[0]?.n || 0);
+    if (actual !== expected) {
+      throw new Error('تعداد رکوردهای crm.' + table + ' پس از مهاجرت برابر منبع نیست؛ transaction لغو شد.');
+    }
+  }
+  for (const [table, expected] of Object.entries(expectedRuntimeManagedRows)) {
+    const actual = Number((await client.query('select count(*)::int as n from crm."' + table.replaceAll('"', '""') + '"')).rows[0]?.n || 0);
+    if (actual !== expected) {
+      throw new Error('تعداد رکوردهای جدول عملیاتی ' + table + ' در حین مهاجرت تغییر کرد؛ transaction لغو شد.');
+    }
+  }
   const checks: Array<{ table: string; expected: number }> = [
     { table: 'contacts', expected: (snapshot.contacts || []).length },
     { table: 'deals', expected: (snapshot.deals || []).length },
@@ -200,6 +244,15 @@ async function verifyImportedBusinessData(client: any, snapshot: Snapshot) {
       throw new Error('جمع مالی crm.' + check.table + ' با منبع تطبیق ندارد؛ transaction لغو شد.');
     }
   }
+
+  // Rehydrate the entire normalized schema and compare every mapped business
+  // field against the source plan. This detects same-count but wrong-value rows.
+  const reloaded = await loadRelationalSnapshot(client, { mappingPath });
+  const expectedRows = canonicalRows(buildRelationalRows(snapshot, rules, tables).rows);
+  const actualRows = canonicalRows(buildRelationalRows(reloaded.snapshot, rules, tables).rows);
+  if (sha256(JSON.stringify(actualRows)) !== sha256(JSON.stringify(expectedRows))) {
+    throw new Error('تطبیق کامل رفت‌وبرگشت ۱۳۴ جدول CRM با فایل منبع ناموفق بود؛ transaction لغو شد.');
+  }
 }
 
 function lookupColumns(table: RelationalTableMeta, row: Record<string, unknown>): string[] {
@@ -212,7 +265,7 @@ function lookupColumns(table: RelationalTableMeta, row: Record<string, unknown>)
   return table.primaryKey;
 }
 
-async function insertPlannedRows(client: any, planned: PlannedRow[], tables: Map<string, RelationalTableMeta>) {
+export async function insertPlannedRows(client: any, planned: PlannedRow[], tables: Map<string, RelationalTableMeta>) {
   const databaseKeys = new Map<string, unknown>();
   for (const plannedRow of planned) {
     const table = tables.get(plannedRow.table);
@@ -293,9 +346,13 @@ async function createPlan(root: string, clientOverride?: any) {
     throw new Error('اعتبارسنجی فایل CRM ناموفق است: ' + validation.errors.join(' | '));
   }
   const client = clientOverride || database();
-  const inspected = await inspectTarget(client, [...new Set(rules.map((rule) => rule.table))]);
-  const tables = await loadTableMetadata(client);
   const mappedTables = [...new Set(rules.map((rule) => rule.table))];
+  const runtimeManagedTables = [...CRM_RUNTIME_MANAGED_TABLES];
+  const managedTables = [...new Set([...mappedTables, ...runtimeManagedTables])];
+  const inspected = await inspectTarget(client, managedTables);
+  const tables = await loadTableMetadata(client);
+  const unclassifiedTables = [...tables.keys()].filter((table) => !managedTables.includes(table));
+  if (unclassifiedTables.length) inspected.blocked.push('جدول‌های CRM فاقد مالکیت نگاشت یا runtime هستند: ' + unclassifiedTables.join(', '));
   const missingColumns: string[] = [];
   for (const rule of rules) {
     const table = tables.get(rule.table);
@@ -310,6 +367,8 @@ async function createPlan(root: string, clientOverride?: any) {
     target: inspected.target,
     source: { file: path.basename(sourcePath), bytes: sourceBytes.length, sha256: sha256(sourceBytes) },
     mapping: { fileSha256: sha256(mappingBytes), rules: rules.length, mappedTables: mappedTables.length },
+    runtimeManagedTables,
+    runtimeManagedRows: inspected.runtimeManagedRows,
     schema: { sha256: schemaFingerprint(tables), tables: tables.size },
     rowCounts: relational.counts,
     expectedBusinessRows: expectedBusinessRows(snapshot),
@@ -332,6 +391,9 @@ async function createPlan(root: string, clientOverride?: any) {
 async function main() {
   const root = await loadEnvironment();
   const command = process.argv[2] || 'plan';
+  if (process.env.CRM_PREVIEW_MODE === '1') {
+    throw new Error('CRM data import is disabled in the read-only preview environment.');
+  }
   if (!['plan', 'apply'].includes(command)) throw new Error('Usage: npm run crm:db:import:plan | npm run crm:db:import');
   if (process.env.DATA_BACKEND !== 'postgres' || process.env.DATABASE_SCHEMA !== 'adopted') {
     throw new Error('CRM Import فقط به همان دیتابیس PostgreSQL سایت مجاز است: DATA_BACKEND=postgres و DATABASE_SCHEMA=adopted الزامی است.');
@@ -359,12 +421,16 @@ async function main() {
       if (current.plan.blocked.length) throw new Error(current.plan.blocked.join(' | '));
       await verifyApproval(current.planSha256);
       await insertPlannedRows(client, current.relational.rows, current.tables);
-      await verifyImportedBusinessData(client, current.snapshot);
+      await verifyImportedBusinessData(client, current.snapshot, current.relational.counts, current.rules, current.tables, path.join(root, 'crm', 'docs', 'POSTGRESQL_FIELD_MAPPING.md'), current.plan.runtimeManagedRows);
     });
     console.log(JSON.stringify({
       imported: true,
       sourceSha256: prepared.plan.source.sha256,
       importedTableCount: prepared.plan.mapping.mappedTables,
+      verifiedTableCount: Object.keys(prepared.plan.rowCounts).length,
+      verifiedTableRows: prepared.plan.rowCounts,
+      preservedRuntimeManagedTables: prepared.plan.runtimeManagedTables,
+      preservedRuntimeManagedRows: prepared.plan.runtimeManagedRows,
       verifiedBusinessRows: prepared.plan.expectedBusinessRows,
       financialTotalsVerified: true,
       productionRuntimeSwitched: false,
