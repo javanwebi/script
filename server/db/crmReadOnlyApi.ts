@@ -51,6 +51,24 @@ export function registerCrmReadOnlyApi(app: Express) {
     }catch(error){return sendError(res,error);}
   });
 
+  app.get('/api/portal/sepidar/proformas',async(req,res)=>{
+    res.setHeader('Cache-Control','private, no-store');
+    try{
+      const key=await websiteCustomerKey(req);
+      const data=await crmReadOnlyClient.listProformas(key,Math.min(100,Math.max(1,Number(req.query.limit)||50)),Math.max(0,Number(req.query.offset)||0));
+      return res.json({success:true,source:'sepidar',readOnly:true,data});
+    }catch(error){return sendError(res,error);}
+  });
+
+  app.get('/api/portal/sepidar/invoices',async(req,res)=>{
+    res.setHeader('Cache-Control','private, no-store');
+    try{
+      const key=await websiteCustomerKey(req);
+      const data=await crmReadOnlyClient.listInvoices(key,Math.min(100,Math.max(1,Number(req.query.limit)||50)),Math.max(0,Number(req.query.offset)||0));
+      return res.json({success:true,source:'sepidar',readOnly:true,data});
+    }catch(error){return sendError(res,error);}
+  });
+
   app.get('/api/portal/sepidar/proformas/:id',async(req,res)=>{
     res.setHeader('Cache-Control','private, no-store');
     try{
