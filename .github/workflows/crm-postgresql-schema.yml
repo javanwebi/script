@@ -1,0 +1,161 @@
+name: CRM PostgreSQL Schema Verification
+
+on:
+  pull_request:
+    paths:
+      - 'crm/database/**'
+      - 'ops/crm-readonly-vps-preflight.sh'
+      - 'crm/tests/crm-schema-migration.test.ts'
+      - 'crm/tests/crm-relational-snapshot.test.ts'
+      - 'crm/tests/crm-postgres-runtime.integration.test.ts'
+      - 'crm/tests/crm-migration-preflight.test.ts'
+      - 'crm/tests/crm-preview-mode.test.ts'
+      - 'crm/tests/crm-postgres-full-schema-roundtrip.integration.test.ts'
+      - 'crm/tests/crm-postgres-runtime-adapter.test.ts'
+      - 'crm/tests/crm-postgres-contacts-routes.test.ts'
+      - 'crm/tests/crm-postgres-contacts-schema.integration.test.ts'
+      - 'crm/server/routes/postgresContactsRoutes.ts'
+      - 'crm/server/postgresRepository.ts'
+      - 'crm/server/postgresRuntime.ts'
+      - 'crm/server.ts'
+      - 'crm/server/db.ts'
+      - 'crm/server/sanatpishClient.ts'
+      - 'crm/database/import-json-to-postgres.ts'
+      - '.github/workflows/crm-postgresql-schema.yml'
+  push:
+    branches:
+      - 'feat/crm-phase1-no-cross-schema-fk-20261208'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  relational-schema:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: sanatpish_crm_schema_ci
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci_only_not_production
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d sanatpish_crm_schema_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 15
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: ci_only_not_production
+      PGDATABASE: sanatpish_crm_schema_ci
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Create only the minimum website identity fixtures
+        run: |
+          psql -X -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE SCHEMA auth;
+          CREATE TABLE auth.users (id uuid PRIMARY KEY);
+          CREATE TABLE public.user_profiles (id uuid PRIMARY KEY);
+          SQL
+
+      - name: Apply CRM schema to disposable PostgreSQL
+        run: psql -X -v ON_ERROR_STOP=1 -f crm/database/migrations/0001_crm_relational_foundation.sql
+
+      - name: Verify normalized schema and private access boundary
+        run: psql -X -v ON_ERROR_STOP=1 -f crm/database/tests/verify_foundation.sql
+
+      - name: Verify no foreign key leaves CRM schema
+        run: |
+          count="$(psql -X -At -v ON_ERROR_STOP=1 -c "SELECT count(*) FROM pg_constraint c JOIN pg_namespace n ON n.oid=c.connamespace JOIN pg_class t ON t.oid=c.confrelid JOIN pg_namespace tn ON tn.oid=t.relnamespace WHERE c.contype='f' AND n.nspname='crm' AND tn.nspname <> 'crm'")"
+          test "$count" = "0"
+
+      - name: Validate read-only VPS preflight shell syntax
+        run: bash -n ops/crm-readonly-vps-preflight.sh
+
+      - name: Validate embedded Node and Python snippets in preflight
+        run: |
+          python3 - <<'PY'
+          import ast
+          import os
+          import pathlib
+          import re
+          import subprocess
+          import tempfile
+
+          source = pathlib.Path("ops/crm-readonly-vps-preflight.sh").read_text()
+          lines = source.splitlines()
+          snippets = {"NODE": [], "PY": []}
+          for index, line in enumerate(lines):
+              for marker in snippets:
+                  if "<<'" + marker + "'" in line:
+                      end = index + 1
+                      while end < len(lines) and lines[end].strip() != marker:
+                          end += 1
+                      if end >= len(lines):
+                          raise SystemExit("unterminated " + marker + " heredoc")
+                      snippets[marker].append("\n".join(lines[index + 1:end]) + "\n")
+          for snippet in snippets["PY"]:
+              ast.parse(snippet)
+          for snippet in snippets["NODE"]:
+              with tempfile.NamedTemporaryFile("w", suffix=".cjs", delete=False) as handle:
+                  handle.write(snippet)
+                  filename = handle.name
+              try:
+                  subprocess.run(["node", "--check", filename], check=True)
+              finally:
+                  os.unlink(filename)
+          if len(snippets["NODE"]) != 2 or len(snippets["PY"]) != 3:
+              raise SystemExit("unexpected preflight snippet count: " + repr({k: len(v) for k,v in snippets.items()}))
+          print("PREFLIGHT_EMBEDDED_SNIPPETS_SYNTAX_OK")
+          PY
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install monorepo dependencies
+        run: npm ci
+
+      - name: Type-check CRM application and server
+        run: npm --prefix crm run lint
+
+      - name: Build CRM application and server bundle
+        run: npm --prefix crm run build
+
+      - name: Create isolated runtime integration database
+        run: createdb sanatpish_crm_runtime_ci
+
+      - name: Create isolated full-schema round-trip database
+        run: |
+          createdb sanatpish_crm_roundtrip_ci
+          psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm_roundtrip_ci <<'SQL'
+          CREATE SCHEMA auth;
+          CREATE TABLE auth.users (id uuid PRIMARY KEY);
+          CREATE TABLE public.user_profiles (id uuid PRIMARY KEY);
+          SQL
+          psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm_roundtrip_ci -f crm/database/migrations/0001_crm_relational_foundation.sql
+          psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm_roundtrip_ci -c "INSERT INTO crm.schema_metadata(id,schema_version,storage_engine,supabase_compatible,updated_at,admin_claimed) VALUES(1,'3.0.0','postgresql',true,now()::text,false)"
+
+      - name: Verify full 134-table CRM source import and relational round-trip
+        env:
+          CRM_ROUNDTRIP_TEST_DATABASE_URL: postgresql://postgres:ci_only_not_production@127.0.0.1:5432/sanatpish_crm_roundtrip_ci
+        run: node --import tsx --test crm/tests/crm-postgres-full-schema-roundtrip.integration.test.ts crm/tests/crm-vps-preflight-source-archives.integration.test.ts
+
+      - name: Verify runtime CRUD and rollback
+        env:
+          CRM_RUNTIME_TEST_DATABASE_URL: postgresql://postgres:ci_only_not_production@127.0.0.1:5432/sanatpish_crm_runtime_ci
+        run: node --import tsx --test crm/tests/crm-postgres-runtime.integration.test.ts crm/tests/crm-postgres-runtime-adapter.test.ts crm/tests/crm-relational-mapper.test.ts crm/tests/crm-relational-snapshot.test.ts crm/tests/crm-migration-preflight.test.ts crm/tests/crm-preview-mode.test.ts crm/tests/crm-postgres-contacts-routes.test.ts
+
+      - name: Verify customer HTTP operations against the real CRM schema
+        env:
+          CRM_SCHEMA_TEST_DATABASE_URL: postgresql://postgres:ci_only_not_production@127.0.0.1:5432/sanatpish_crm_schema_ci
+        run: node --import tsx --test crm/tests/crm-postgres-contacts-schema.integration.test.ts

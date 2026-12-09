@@ -16,7 +16,7 @@ import {
 import Sidebar from './components/Sidebar';
 import TopHeader, { TopNotificationItem } from './components/TopHeader';
 import AuthGate from './components/AuthGate';
-import { crmApi, setAuthToken, setOnUnauthorizedHandler } from './services/crmApi';
+import { crmApi, setOnUnauthorizedHandler } from './services/crmApi';
 import { CheckCircle2, AlertCircle, Loader2 } from 'lucide-react';
 
 // Route-level code splitting for all heavy CRM modules
@@ -67,6 +67,7 @@ function ModuleLoader() {
 export default function App() {
   // In-memory authenticated staff session
   const [session, setSession] = useState<AuthenticatedSession | null>(null);
+  const [authChecking, setAuthChecking] = useState(true);
 
   // Navigation & Sidebar
   const [isSidebarExpanded, setIsSidebarExpanded] = useState(true);
@@ -123,6 +124,29 @@ export default function App() {
       setActiveDossier(null);
     });
     return () => setOnUnauthorizedHandler(null);
+  }, []);
+
+  // Restore the shared Supabase session from HttpOnly cookies after a page reload.
+  useEffect(() => {
+    let active = true;
+    crmApi.me()
+      .then((result) => {
+        if (!active) return;
+        setSession({
+          expiresAt: result.expiresAt,
+          user: result.user,
+          effective: result.effective,
+        });
+      })
+      .catch(() => {
+        if (active) setSession(null);
+      })
+      .finally(() => {
+        if (active) setAuthChecking(false);
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
   const openDossier = useCallback((entityType: DossierEntityType, entityId: string) => {
@@ -188,7 +212,6 @@ export default function App() {
     } catch {
       // ignore
     }
-    setAuthToken(null);
     setSession(null);
     setBootstrap(null);
     setActiveNavModule('workspace');
@@ -543,6 +566,15 @@ export default function App() {
   }
 
   // Gate entire CRM behind Staff Authentication (or first-run Admin Setup)
+  if (authChecking) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#f4f6f9] text-slate-500 text-sm gap-3" dir="rtl">
+        <Loader2 className="w-5 h-5 animate-spin text-[#009688]" />
+        <span>در حال بررسی نشست امن...</span>
+      </div>
+    );
+  }
+
   if (!session) {
     return <AuthGate onAuthenticated={(s) => setSession(s)} />;
   }
@@ -595,6 +627,12 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[#f4f6f9] text-[#1e293b] flex flex-col font-sans antialiased selection:bg-teal-500 selection:text-white">
+      {import.meta.env.VITE_CRM_PREVIEW_MODE === 'true' && (
+        <div className="sticky top-0 z-[90] flex flex-wrap items-center justify-center gap-2 border-b border-amber-300 bg-amber-50 px-4 py-2 text-center text-[11px] font-bold text-amber-900" dir="rtl">
+          <span>نسخه پیش‌نمایش CRM صنعت‌پیش</span>
+          <span className="font-normal">داده‌های این محیط کاملاً نمونه هستند؛ اطلاعات سایت و دیتابیس عملیاتی تغییر نمی‌کند و عملیات ذخیره‌سازی غیرفعال است.</span>
+        </div>
+      )}
       {/* Global Toast */}
       {toast && (
         <div

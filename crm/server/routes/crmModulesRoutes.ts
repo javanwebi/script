@@ -26,7 +26,7 @@ import {
   normalizeIranMobileForSms,
   SMS_PROVIDER_LABELS,
 } from '../smsGateway.ts';
-import { maskSecret } from '../security.ts';
+import { hashOneTimeToken, maskSecret } from '../security.ts';
 
 export function createCrmModulesRouter(): Router {
   const router = Router();
@@ -1245,13 +1245,14 @@ export function createCrmModulesRouter(): Router {
     res.json({ ok: true, data: updated });
   });
 
-  router.get('/api/crm/backups', requireStaffAuth, requirePermission('settings', 'view'), (_req, res) => {
-    res.json({ ok: true, data: crmRepo.listBackups() });
+  router.get('/api/crm/backups', requireStaffAuth, requirePermission('settings', 'view'), async (_req, res) => {
+    const backups = await crmRepo.listBackups();
+    res.json({ ok: true, data: backups });
   });
 
-  router.post('/api/crm/backups', requireStaffAuth, requirePermission('settings', 'edit'), (req, res) => {
+  router.post('/api/crm/backups', requireStaffAuth, requirePermission('settings', 'edit'), async (req, res) => {
     const ctx = req.staffAuth!;
-    const bk = crmRepo.createBackup(String(req.body?.reason || 'manual'));
+    const bk = await crmRepo.createBackup(String(req.body?.reason || 'manual'));
     crmRepo.update((d) => {
       appendSecurityAuditLogInDb(d, {
         userId: ctx.user.id,
@@ -1265,7 +1266,7 @@ export function createCrmModulesRouter(): Router {
     res.status(201).json({ ok: true, data: bk });
   });
 
-  router.post('/api/crm/backups/restore', requireStaffAuth, requirePermission('settings', 'approve'), (req, res) => {
+  router.post('/api/crm/backups/restore', requireStaffAuth, requirePermission('settings', 'approve'), async (req, res) => {
     const ctx = req.staffAuth!;
     if (!ctx.isSuperAdmin) {
       return res.status(403).json({ ok: false, error: 'بازیابی نسخه پشتیبان فقط توسط مدیر مجموعه مجاز است.' });
@@ -1273,7 +1274,7 @@ export function createCrmModulesRouter(): Router {
     const { fileName } = req.body || {};
     if (!fileName) return res.status(400).json({ ok: false, error: 'نام فایل پشتیبان الزامی است.' });
     try {
-      crmRepo.restoreBackup(String(fileName));
+      await crmRepo.restoreBackup(String(fileName));
       crmRepo.update((d) => {
         appendSecurityAuditLogInDb(d, {
           userId: ctx.user.id,
@@ -1291,7 +1292,7 @@ export function createCrmModulesRouter(): Router {
   });
 
   // Safe Factory Reset: wipes all operational/test records while preserving users, roles, settings, and price list structures
-  router.post('/api/crm/system/factory-reset', requireStaffAuth, (req, res) => {
+  router.post('/api/crm/system/factory-reset', requireStaffAuth, async (req, res) => {
     const ctx = req.staffAuth!;
     if (!ctx.isSuperAdmin && !hasStaffPermission(ctx, 'settings', 'approve')) {
       return res.status(403).json({
@@ -1302,7 +1303,7 @@ export function createCrmModulesRouter(): Router {
 
     const { keepCatalog = true, nextSerial = 1001 } = req.body || {};
     const serialStart = Math.max(1, Math.floor(Number(nextSerial) || 1001));
-    const bk = crmRepo.createBackup('pre_factory_reset');
+    const bk = await crmRepo.createBackup('pre_factory_reset');
     const now = new Date().toISOString();
 
     crmRepo.update((d) => {
@@ -1646,7 +1647,8 @@ export function createCrmModulesRouter(): Router {
       return res.status(404).json({ ok: false, error: 'لینک پیش‌فاکتور نامعتبر است.' });
     }
     const db = crmRepo.read();
-    const pf = db.proformas.find((p) => p.shareToken === token);
+    const tokenHash = hashOneTimeToken(token);
+    const pf = db.proformas.find((p) => p.shareToken === token || p.shareTokenHash === tokenHash);
     if (!pf) {
       return res.status(404).json({ ok: false, error: 'پیش‌فاکتور یافت نشد یا لینک منقضی شده است.' });
     }
@@ -1667,7 +1669,8 @@ export function createCrmModulesRouter(): Router {
       return res.status(400).json({ ok: false, error: 'نوع تصمیم نامعتبر است.' });
     }
     const db = crmRepo.read();
-    const pf = db.proformas.find((p) => p.shareToken === token);
+    const tokenHash = hashOneTimeToken(token);
+    const pf = db.proformas.find((p) => p.shareToken === token || p.shareTokenHash === tokenHash);
     if (!pf) {
       return res.status(404).json({ ok: false, error: 'پیش‌فاکتور یافت نشد.' });
     }

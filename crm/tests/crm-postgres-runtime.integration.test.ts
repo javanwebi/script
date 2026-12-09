@@ -1,0 +1,85 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { database, closeDatabase } from '../../server/db/connection.ts';
+import { PostgresCrmRepository } from '../server/postgresRepository.ts';
+
+test('PostgreSQL CRM commits scoped mutations, preserves child identity and rolls back failures', async () => {
+  const url = new URL(process.env.CRM_RUNTIME_TEST_DATABASE_URL || 'postgresql://invalid/invalid');
+  assert.ok(['127.0.0.1','localhost'].includes(url.hostname));
+  assert.equal(url.pathname, '/sanatpish_crm_runtime_ci');
+  process.env.DATABASE_URL = url.toString();
+  process.env.DATA_BACKEND = 'postgres';
+  process.env.DATABASE_SCHEMA = 'adopted';
+  process.env.DATABASE_ENV = 'test';
+  process.env.DATABASE_SSL = 'disable';
+  process.env.CRM_PREVIEW_MODE = '0';
+
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'crm-runtime-test-'));
+  const mappingPath = path.join(directory, 'map.md');
+  await fs.writeFile(mappingPath, [
+    '- meta.schemaVersion -> schema_metadata.schema_version',
+    '- meta.storageEngine -> schema_metadata.storage_engine',
+    '- meta.supabaseCompatible -> schema_metadata.supabase_compatible',
+    '- meta.updatedAt -> schema_metadata.updated_at',
+    '- meta.adminClaimed -> schema_metadata.admin_claimed',
+    '- contacts[].name -> contacts.name',
+    '- contacts[].categories -> contacts_categories',
+    '- deals[].title -> deals.title',
+    '- processedWebhookEventIds -> webhook_inbox.id',
+  ].join('\n'));
+  try {
+    await database().query(
+      "CREATE SCHEMA crm; " +
+      "CREATE TABLE crm.schema_metadata(id smallint PRIMARY KEY, schema_version text NOT NULL, storage_engine text NOT NULL, supabase_compatible boolean NOT NULL, updated_at text NOT NULL, admin_claimed boolean); " +
+      "CREATE TABLE crm.contacts(id text PRIMARY KEY, position int NOT NULL, name text NOT NULL); " +
+      "CREATE TABLE crm.contacts_categories(row_id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, parent_id text NOT NULL REFERENCES crm.contacts(id), position int NOT NULL, value text NOT NULL, UNIQUE(parent_id,position)); " +
+      "CREATE TABLE crm.deals(id text PRIMARY KEY, position int NOT NULL, title text NOT NULL); " +
+      "CREATE TABLE crm.webhook_inbox(id text PRIMARY KEY, position int NOT NULL, status text NOT NULL); " +
+      "INSERT INTO crm.schema_metadata VALUES(1,'3.0.0','postgresql',true,'initial',false); " +
+      "INSERT INTO crm.contacts VALUES('z',0,'Z'),('a',1,'A'),('empty',2,'Empty'); " +
+      "INSERT INTO crm.contacts_categories(parent_id,position,value) VALUES('a',0,'food'),('z',0,'textile'); " +
+      "INSERT INTO crm.deals VALUES('d',0,'Original'); " +
+      "INSERT INTO crm.webhook_inbox VALUES('done',0,'processed'),('pending',1,'received');"
+    );
+    const repo = new PostgresCrmRepository({mappingPath});
+    const initial = await repo.read();
+    const initialRevision = (await repo.readVersioned()).revision;
+    assert.deepEqual(initial.contacts.map(c=>[c.id,c.categories]), [['z',['textile']],['a',['food']],['empty',[]]]);
+    assert.deepEqual(initial.processedWebhookEventIds,['done']);
+    await repo.update(['contacts'], d => {
+      d.contacts[0].name='Changed';
+      d.contacts[0].categories![0]='steel';
+    });
+    assert.notEqual((await repo.readVersioned()).revision, initialRevision);
+    const children = await database().query('SELECT parent_id,value FROM crm.contacts_categories ORDER BY parent_id');
+    assert.deepEqual(children.rows,[{parent_id:'a',value:'food'},{parent_id:'z',value:'steel'}]);
+    assert.equal((await repo.read()).contacts[0].name,'Changed');
+    await repo.update(['processedWebhookEventIds'], d => {
+      d.processedWebhookEventIds.unshift('new-event');
+    });
+    assert.deepEqual((await repo.read()).processedWebhookEventIds,['new-event','done']);
+    await assert.rejects(repo.update(['contacts'], d=>{
+      d.contacts[0].name='Should not persist';
+      d.deals[0].title='Outside scope';
+    }), /outside declared scope/);
+    await assert.rejects(repo.update(['contacts'], d=>{
+      d.contacts[0].name='Should not persist';
+      d.contacts[1].name=null as any;
+    }));
+    assert.equal((await repo.read()).contacts[0].name,'Changed');
+    assert.equal((await repo.read()).deals[0].title,'Original');
+    assert.equal((await database().query("SELECT status FROM crm.webhook_inbox WHERE id='pending'")).rows[0].status,'received');
+    await repo.update(['contacts'], d=>{
+      d.contacts.push({id:'new',name:'New',categories:['industrial']} as any);
+    });
+    assert.equal((await repo.read()).contacts.at(-1)?.name,'New');
+    await repo.update(['contacts'], d=>{d.contacts=d.contacts.filter(c=>c.id!=='new');});
+    assert.equal((await repo.read()).contacts.length,3);
+  } finally {
+    await closeDatabase();
+    await fs.rm(directory,{recursive:true,force:true});
+  }
+});
