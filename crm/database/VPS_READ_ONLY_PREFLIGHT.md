@@ -16,7 +16,7 @@ The script expects the website repository at `/opt/sanatpish`. Set `SANATPISH_AP
 
 - The running website container bound to `127.0.0.1:3013`, without printing database URLs or secret values.
 - CRM/preview container state and only the relevant non-secret runtime flags.
-- Candidate `crm-db.json` files in the checkout, mounted release directories, and running containers.
+- Candidate `crm-db.json` files in `/opt`, `/tmp`, `/root`, `/srv`, `/var/backups`, mounted release directories, and running containers; it also inspects matching CRM/Sanat Pish ZIP and TAR archives without extracting them.
 - JSON schema version, storage engine, array row counts, duplicate-ID counts, preview/demo markers, file size, SHA-256, and secret-presence booleans. It never prints customer names, phone numbers, emails, addresses, record IDs, or credential values.
 - CRM backup directory counts, aggregate sizes, and latest modification time; it never opens or prints backup contents.
 - The website's configured PostgreSQL endpoint using a transaction forced to read-only mode. If the private `crm` schema exists, it checks table inventory, selected operational row counts, schema metadata, and the current database role's effective CRM privileges.
