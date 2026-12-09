@@ -6,7 +6,7 @@ import { ProductImage } from "./ProductImage";
 import { useWishlist } from "../../context/WishlistContext";
 import { useAuth } from "../../context/AuthContext";
 import { memberPath } from "../storefront/MemberAccess";
-import { getCurrentCustomerSkuPrice, hasCustomerPriceAccess } from "../../utils/customerPricing";
+import { hasCustomerPriceAccess } from "../../utils/customerPricing";
 import { toPersianDigits, formatPrice } from "../../utils/formatters";
 import { resolveSiteProductImage } from "../../utils/siteProductImages";
 import { getBeltFamilyMedia } from "../../utils/beltCatalogMedia";
@@ -138,9 +138,8 @@ export const ProductCard: React.FC<ProductCardProps> = ({
     location.pathname.startsWith("/consumer-dashboard/");
   const canViewPrices = hasPricePermission && isCustomerPortalRoute;
   const hasVariants = Boolean(product.variants?.length);
-  const price = !hasVariants
-    ? getCurrentCustomerSkuPrice(product, currentUser, canViewPrices)
-    : 0;
+  // Never show cached website prices; official prices are read from Sepidar on exact SKU detail.
+  const price = 0;
   const href = detailPath || (hasPricePermission
     ? memberPath(currentUser, product.code)
     : `/product/${encodeURIComponent(product.code)}`);
@@ -153,14 +152,14 @@ export const ProductCard: React.FC<ProductCardProps> = ({
   const priceLabel = hasVariants
     ? canViewPrices ? "انتخاب سایز برای قیمت" : unavailablePriceLabel
     : canViewPrices
-      ? price > 0 ? `${formatPrice(price)} تومان` : "استعلام قیمت در پنل"
+      ? price > 0 ? `${formatPrice(price)} تومان` : "قیمت از سپیدار استعلام می‌شود"
       : unavailablePriceLabel;
 
   const displayBrand = resolveDisplayBrand(product.brand, product.name) || getProductDisplayBrands(product)[0] || "";
   const publicProductCode = hasVariants ? '' : (product.vitrinCode || '');
   const specRows = extractCardSpecs(product, hasVariants);
 
-  const isInStock = product.stockKnown && product.stock > 0 && !product.inquiryOnly;
+  const isInStock = false;
   const rawPrimaryImage = product.images?.[0] || product.image || "";
   const beltFamilyMedia = getBeltFamilyMedia(product.code, rawPrimaryImage);
   const isPopdCatalogProduct = String(product.categorySlug || '').startsWith('excel-v2-');
