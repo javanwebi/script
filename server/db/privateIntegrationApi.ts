@@ -275,12 +275,15 @@ async function attachSepidarDocument(req: Request, res: Response, identity: Auth
   const customerName = String(source.customerName || '').trim();
   const currency = source.currency;
   const totalAmount = Number(source.totalAmount);
+  const subtotal = Number(source.subtotal);
+  const taxAmount = Number(source.taxAmount || 0);
   const dueDate = String(source.dueDate || '').trim();
   const relatedInquiryReference = String(source.relatedInquiryReference || '').trim();
   if (!documentId || documentId.length > 160 || !number || number.length > 100 || !customerCode || customerCode.length > 100 ||
       !customerName || customerName.length > 200 || !['IRR','TOMAN'].includes(currency) ||
       !Number.isSafeInteger(totalAmount) || totalAmount < 0 ||
-      ![id].includes(relatedInquiryReference) && relatedInquiryReference !== String(source.inquiryNumber || '')) {
+      !Number.isSafeInteger(subtotal) || subtotal < 0 || !Number.isSafeInteger(taxAmount) || taxAmount < 0 || subtotal + taxAmount !== totalAmount ||
+      !Number.isFinite(Date.parse(dueDate)) || !relatedInquiryReference) {
     throw apiError(400, 'مشخصات سند سپیدار یا شناسه استعلام متناظر معتبر نیست.');
   }
   let pdfUrl: string | null = null;
@@ -321,6 +324,12 @@ async function attachSepidarDocument(req: Request, res: Response, identity: Auth
   const current = all[index];
   const acceptedReferences = [id, String(current.inquiryNumber || current.id || '')];
   if (!acceptedReferences.includes(relatedInquiryReference)) throw apiError(409, 'مرجع سند سپیدار با شناسه همین استعلام مطابقت ندارد.');
+  if (lines.length !== requestedItems.length || requestedItems.some((item: any) => {
+    const line = lines.find((candidate: any) => candidate.sku === String(item.productCode || item.sku || '').trim());
+    return !line || line.quantity !== Number(item.quantity || 1);
+  })) throw apiError(409, 'اقلام و تعداد سند سپیدار با درخواست مشتری مطابقت ندارد.');
+  const lineSubtotal = lines.reduce((sum: number, line: any) => sum + line.totalAmount, 0);
+  if (lineSubtotal !== subtotal) throw apiError(409, 'جمع ردیف‌های سند سپیدار با مبلغ پایه سند مطابقت ندارد.');
   if (!['pending','reviewing','answered'].includes(String(current.status || 'pending'))) {
     throw apiError(409, 'این استعلام در وضعیت قابل اتصال سند نیست.');
   }
@@ -345,6 +354,8 @@ async function attachSepidarDocument(req: Request, res: Response, identity: Auth
     dueDate,
     status: String(source.status || ''),
     currency,
+    subtotal,
+    taxAmount,
     subtotal,
     taxAmount,
     totalAmount,
@@ -373,6 +384,7 @@ async function attachSepidarDocument(req: Request, res: Response, identity: Auth
     adminReply: 'پیش‌فاکتور رسمی از سپیدار دریافت شد.',
     answeredAt: new Date().toISOString(),
     priceValidityDate: document.dueDate,
+    revision: Math.max(1, Number(current.revision) || 1) + 1,
     revision: Math.max(1, Number(current.revision) || 1) + 1,
   };
   all[index] = updated;
