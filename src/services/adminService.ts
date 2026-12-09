@@ -788,35 +788,8 @@ ERR-001,تسمه بدون قیمت تستی,نامشخص,ناشناخته,0,-5`;
     return [];
   },
 
-  answerInquiry(inquiryId: string, price: number, validityDays: number | string = 7): void {
-    const inquiries = this.getInquiries();
-    const idx = inquiries.findIndex(i => i.id === inquiryId);
-    if (idx >= 0) {
-      const inq = inquiries[idx];
-      const validUntil = typeof validityDays === 'string' && !/^\d+$/.test(validityDays.trim())
-        ? validityDays
-        : new Date(Date.now() + (Number(validityDays) || 7) * 24 * 60 * 60 * 1000).toLocaleDateString('fa-IR');
-      inquiries[idx] = {
-        ...inq,
-        status: 'answered',
-        answeredPrice: price,
-        priceValidityDate: validUntil,
-      };
-
-      try {
-        persistPortalCache(STORAGE_KEYS.INQUIRIES, JSON.stringify(inquiries));
-      } catch {
-        // ignore
-      }
-
-      // Mock SMS to customer
-      this.sendMockSms(
-        inq.phone,
-        `مشتری گرامی ${inq.customerName}، استعلام شما برای کالای «${inq.productName}» پاسخ داده شد: قیمت پیشنهادی: ${price.toLocaleString('fa-IR')} تومان (معتبر تا ${validUntil}). ورود به سایت: hypersanat.ir`
-      );
-
-      this.logAction('پاسخ استعلام قیمت', `شماره ${inq.inquiryNumber}`, `قیمت ${price.toLocaleString('fa-IR')} ت اعلام گردید.`);
-    }
+  answerInquiry(_inquiryId: string, _price: number, _validityDays: number | string = 7): void {
+    throw new Error('قیمت‌گذاری و صدور پیش‌فاکتور محلی غیرفعال است. پاسخ رسمی باید از سپیدار دریافت و از طریق CRM به سایت متصل شود.');
   },
 
   // --- Orders Management ---
