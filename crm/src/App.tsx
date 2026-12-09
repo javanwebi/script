@@ -42,6 +42,7 @@ const OtherModulesView = lazy(() => import('./components/OtherModulesView'));
 const CardsView = lazy(() => import('./components/CardsView'));
 const ActivitiesView = lazy(() => import('./components/ActivitiesView'));
 const ContactsView = lazy(() => import('./components/ContactsView'));
+const CanonicalCustomerDirectory = lazy(() => import('./components/CanonicalCustomerDirectory'));
 const PriceListsView = lazy(() => import('./components/PriceListsView'));
 const ProformasView = lazy(() => import('./components/ProformasView'));
 const IntegrationsView = lazy(() => import('./components/IntegrationsView'));
@@ -1002,6 +1003,7 @@ export default function App() {
             )
           ) : activeNavModule === 'contacts' ? (
             <main className="flex-1 overflow-auto flex flex-col">
+              {bootstrap?.canonicalCustomerLinksEnabled && <CanonicalCustomerDirectory onOpenDossier={(id) => openDossier('contact', id)} />}
               <ContactsView
                 contacts={contacts}
                 priceLists={priceLists}
