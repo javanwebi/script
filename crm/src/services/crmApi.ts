@@ -1,5 +1,6 @@
 import {
   AccountingConfig,
+  SepidarAuthorityStatus,
   ApiAuditLog,
   ContactItem,
   CrmBootstrapData,
@@ -289,7 +290,23 @@ export const crmApi = {
       body: JSON.stringify({ entityType, count, fileName }),
     }),
 
-  // Accounting Integration
+  // Sepidar commercial authority: read-only endpoints only.
+  getSepidarStatus: () =>
+    requestJson<{ ok: boolean; data: SepidarAuthorityStatus }>('/api/crm/sepidar/status'),
+  getSepidarProducts: (query = '') =>
+    requestJson<{ ok: boolean; source: 'sepidar'; readOnly: true; data: unknown }>('/api/crm/sepidar/products?q=' + encodeURIComponent(query)),
+  getSepidarCustomerPrices: (customerCode: string) =>
+    requestJson<{ ok: boolean; source: 'sepidar'; readOnly: true; data: unknown }>('/api/crm/sepidar/prices?customerCode=' + encodeURIComponent(customerCode)),
+  getSepidarStock: (sku: string) =>
+    requestJson<{ ok: boolean; source: 'sepidar'; readOnly: true; data: unknown }>('/api/crm/sepidar/stock/' + encodeURIComponent(sku)),
+  getSepidarProformas: (customerCode?: string) =>
+    requestJson<{ ok: boolean; source: 'sepidar'; readOnly: true; data: unknown }>('/api/crm/sepidar/proformas' + (customerCode ? '?customerCode=' + encodeURIComponent(customerCode) : '')),
+  getSepidarInvoices: (customerCode?: string) =>
+    requestJson<{ ok: boolean; source: 'sepidar'; readOnly: true; data: unknown }>('/api/crm/sepidar/invoices' + (customerCode ? '?customerCode=' + encodeURIComponent(customerCode) : '')),
+
+  // Legacy accounting mutation methods remain typed for migration compatibility.
+  // The server intentionally rejects them with SEPIDAR_READ_ONLY_ONLY.
+
   saveAccountingConfig: (payload: Partial<AccountingConfig> & { apiKeyOrToken?: string }) =>
     requestJson<{ ok: boolean; data: AccountingConfig }>('/api/integrations/accounting/config', {
       method: 'PUT',
