@@ -79,6 +79,43 @@ jobs:
       - name: Validate read-only VPS preflight shell syntax
         run: bash -n ops/crm-readonly-vps-preflight.sh
 
+      - name: Validate embedded Node and Python snippets in preflight
+        run: |
+          python3 - <<'PY'
+          import ast
+          import os
+          import pathlib
+          import re
+          import subprocess
+          import tempfile
+
+          source = pathlib.Path("ops/crm-readonly-vps-preflight.sh").read_text()
+          lines = source.splitlines()
+          snippets = {"NODE": [], "PY": []}
+          for index, line in enumerate(lines):
+              for marker in snippets:
+                  if "<<'" + marker + "'" in line:
+                      end = index + 1
+                      while end < len(lines) and lines[end].strip() != marker:
+                          end += 1
+                      if end >= len(lines):
+                          raise SystemExit("unterminated " + marker + " heredoc")
+                      snippets[marker].append("\\n".join(lines[index + 1:end]) + "\\n")
+          for snippet in snippets["PY"]:
+              ast.parse(snippet)
+          for snippet in snippets["NODE"]:
+              with tempfile.NamedTemporaryFile("w", suffix=".cjs", delete=False) as handle:
+                  handle.write(snippet)
+                  filename = handle.name
+              try:
+                  subprocess.run(["node", "--check", filename], check=True)
+              finally:
+                  os.unlink(filename)
+          if len(snippets["NODE"]) != 2 or len(snippets["PY"]) != 2:
+              raise SystemExit("unexpected preflight snippet count: " + repr({k: len(v) for k,v in snippets.items()}))
+          print("PREFLIGHT_EMBEDDED_SNIPPETS_SYNTAX_OK")
+          PY
+
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
