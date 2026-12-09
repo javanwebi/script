@@ -61,6 +61,7 @@ import {
 import { createOperationsRouter } from './server/routes/operationsRoutes.ts';
 import { createShippingCatalogRouter } from './server/routes/shippingCatalogRoutes.ts';
 import { createQuoteCheckoutRouter } from './server/routes/quoteCheckoutRoutes.ts';
+import { createQuoteFulfillmentRouter } from './server/routes/quoteFulfillmentRoutes.ts';
 import { createFinanceSupplyRouter } from './server/routes/financeSupplyRoutes.ts';
 import { createCrmModulesRouter } from './server/routes/crmModulesRoutes.ts';
 import { createDossierRouter } from './server/routes/dossierRoutes.ts';
@@ -124,7 +125,7 @@ if (CRM_POSTGRES_RUNTIME && !CRM_PREVIEW_MODE && process.env.CRM_CANONICAL_LINKS
 // Production CRM routes use a request-scoped PostgreSQL snapshot adapter.
 // The legacy JSON repository remains available only to local development and
 // the explicitly isolated read-only preview.
-if (CRM_POSTGRES_RUNTIME && !CRM_PREVIEW_MODE) { app.use(createShippingCatalogRouter()); app.use(createQuoteCheckoutRouter()); }
+if (CRM_POSTGRES_RUNTIME && !CRM_PREVIEW_MODE) { app.use(createShippingCatalogRouter()); app.use(createQuoteCheckoutRouter()); app.use(createQuoteFulfillmentRouter()); }
 const postgresCrmRuntime = CRM_POSTGRES_RUNTIME ? createPostgresCrmRuntime() : null;
 if (postgresCrmRuntime) {
   installCrmRepositoryAdapter(postgresCrmRuntime.adapter);
