@@ -47,6 +47,11 @@ on:
       - 'crm/tests/sepidar-read-only.test.ts'
       - 'crm/tests/quote-payment-policy.test.ts'
       - 'crm/server/quotePaymentPolicy.ts'
+      - 'src/utils/approvedQuoteCart.ts'
+      - 'tests/approved-quote-cart.test.ts'
+      - 'src/pages/CartPage.tsx'
+      - 'src/pages/CheckoutPage.tsx'
+      - 'server/db/adoptedCheckout.ts'
       - 'crm/tests/site-integration-auth.test.ts'
       - 'server/db/canonicalCustomerDirectory.ts'
       - 'crm/server/postgresRepository.ts'
@@ -203,7 +208,7 @@ jobs:
         run: node --import tsx --test crm/tests/crm-canonical-customer-links.integration.test.ts
 
       - name: Verify Sepidar read-only boundary and CRM payment offers
-        run: node --import tsx --test crm/tests/sepidar-read-only.test.ts crm/tests/quote-payment-policy.test.ts
+        run: node --import tsx --test crm/tests/sepidar-read-only.test.ts crm/tests/quote-payment-policy.test.ts tests/approved-quote-cart.test.ts
 
       - name: Verify website bridge token scopes
         run: node --import tsx --test crm/tests/site-integration-auth.test.ts
