@@ -63,6 +63,13 @@ export interface InquiryItem {
   date: string;
   status: "pending" | "answered" | "approved" | "rejected" | "expired" | "converted_to_order";
   answeredPrice?: number;
+  sepidarDocument?: {
+    source: 'sepidar'; type: 'proforma'; id: string; number: string; customerCode: string; customerName: string;
+    issueDate: string; dueDate?: string | null; status: string; currency: 'IRR' | 'TOMAN'; totalAmount: number;
+    paymentStatus?: string | null; pdfUrl?: string | null;
+    lines: { sku: string; title: string; quantity: number; unit: string; unitPrice: number; totalAmount: number }[];
+    relatedInquiryReference?: string; asOf: string;
+  } | null;
   subtotalAmount?: number;
   taxEnabled?: boolean;
   taxPercent?: number;
@@ -348,6 +355,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
                             ? "converted_to_order"
                             : "answered",
                   answeredPrice: r.answeredPrice == null ? undefined : Number(r.answeredPrice),
+                  sepidarDocument: r.sepidarDocument || null,
                   subtotalAmount: r.subtotalAmount == null ? undefined : Number(r.subtotalAmount),
                   taxEnabled: r.taxEnabled === true,
                   taxPercent: r.taxPercent == null ? 0 : Number(r.taxPercent),
