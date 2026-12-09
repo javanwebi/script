@@ -506,95 +506,26 @@ async function dispatchWebsiteWebhook(event: string, payloadObj: Record<string, 
 
 // Helper: Build exact customer portal payload for sanatpish.com React frontend
 function buildCustomerPortalPayload(contact: ContactRecord) {
-  const db = crmRepo.read();
-  const priceList =
-    db.priceLists.find((pl) => pl.id === contact.priceListId) ||
-    db.priceLists.find((pl) => pl.isDefault) ||
-    db.priceLists[0];
-
-  const remainingCredit = Math.max(
-    0,
-    (contact.paymentProfile.creditLimit || 0) - (contact.paymentProfile.creditUsed || 0)
-  );
-
-  const items = db.priceListItems
-    .filter((it) => it.isActive)
-    .map((it) => {
-      const gradePrice =
-        (priceList && it.prices[priceList.id] !== undefined
-          ? it.prices[priceList.id]
-          : it.basePrice) || it.basePrice;
-      const cashPrice =
-        contact.paymentProfile.allowedMethods.includes('cash') &&
-        contact.paymentProfile.cashDiscountPercent > 0
-          ? Math.round(gradePrice * (1 - contact.paymentProfile.cashDiscountPercent / 100))
-          : gradePrice;
-      return {
-        id: it.id,
-        sku: it.sku,
-        accountingCode: it.accountingCode || null,
-        title: it.title,
-        category: it.category,
-        unit: it.unit,
-        stockQuantity: it.stockQuantity,
-        basePrice: it.basePrice,
-        customerPrice: gradePrice,
-        cashPrice,
-        currency: priceList?.currency || 'IRR',
-      };
-    });
-
   return {
     customer: {
       id: contact.id,
+      externalId: contact.externalId || null,
+      customerCode: contact.customerCode,
+      accountingCode: contact.accountingCode || null,
       name: contact.name,
       companyName: contact.companyName || null,
       mobile: contact.mobile || null,
-      customerCode: contact.customerCode || null,
-      accountingCode: contact.accountingCode || null,
+      email: contact.email || null,
     },
-    portal: {
-      enabled: contact.portalAccount.enabled,
-      status: contact.portalAccount.status,
-      username: contact.portalAccount.username || contact.mobile || '',
-      portalUserId: contact.portalAccount.portalUserId || null,
-      inviteUrl: contact.portalAccount.inviteUrl || null,
-      activatedAt: contact.portalAccount.activatedAt || null,
-    },
-    pricing: {
-      priceListId: priceList?.id || null,
-      gradeCode: priceList?.code || contact.gradeCode,
-      priceListName: priceList?.name || 'لیست پایه',
-      currency: priceList?.currency || 'IRR',
-      lastSyncedAt: priceList?.lastSyncedAt || null,
-    },
-    paymentTerms: {
-      allowedMethods: contact.paymentProfile.allowedMethods,
-      defaultMethod: contact.paymentProfile.defaultMethod,
-      cash: {
-        enabled: contact.paymentProfile.allowedMethods.includes('cash'),
-        discountPercent: contact.paymentProfile.cashDiscountPercent || 0,
-      },
-      credit: {
-        enabled: contact.paymentProfile.allowedMethods.includes('credit'),
-        creditLimit: contact.paymentProfile.creditLimit || 0,
-        creditUsed: contact.paymentProfile.creditUsed || 0,
-        remainingCredit,
-        termDays: contact.paymentProfile.creditTermDays || 0,
-      },
-      check: {
-        enabled: contact.paymentProfile.allowedMethods.includes('check'),
-        checkLimit: contact.paymentProfile.checkLimit || 0,
-        maxDays: contact.paymentProfile.checkMaxDays || 0,
-        activeChecksCount: contact.paymentProfile.activeChecksCount || 0,
-        activeChecksAmount: contact.paymentProfile.activeChecksAmount || 0,
-      },
-    },
-    catalogCount: items.length,
-    items,
+    portal: contact.portalAccount,
+    commercialDataSource: 'sepidar',
+    commercialDataStatus: contact.commercialDataStatus || 'not_linked',
+    pricing: null,
+    paymentTerms: null,
+    catalogCount: 0,
+    items: [],
   };
 }
-
 // Middleware for Public /api/v1/* endpoints (used by sanatpish.com React frontend/backend)
 function requireWebsiteApiKey(req: Request, res: Response, next: NextFunction) {
   const headerKey =
