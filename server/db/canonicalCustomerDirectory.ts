@@ -36,11 +36,20 @@ export const canonicalCustomerDirectorySql = [
  * accounts or assign price lists. A stale/suspended link is not a verified link.
  */
 export const canonicalCustomerLinkReconciliationSql = `
-WITH canonical AS (${canonicalCustomerDirectorySql})
+WITH canonical AS (${canonicalCustomerDirectorySql}), valid_links AS (
+  SELECT l.contact_id,l.website_customer_key
+  FROM crm.website_customer_links l
+  JOIN canonical c ON c.id=l.website_customer_key
+  JOIN crm.contacts x ON x.id=l.contact_id
+  WHERE x.source_system='sanatpish' AND x.external_id=c.id
+    AND (x.portal_account_portal_user_id IS NULL OR x.portal_account_portal_user_id=c.user_id::text)
+    AND (SELECT count(*) FROM crm.contacts d WHERE d.source_system='sanatpish' AND d.external_id=c.id)=1
+)
 SELECT
   (SELECT count(*)::int FROM canonical) AS canonical_customers,
   (SELECT count(*)::int FROM canonical c
    JOIN crm.website_customer_links l ON l.website_customer_key = c.id
+   JOIN valid_links v ON v.contact_id=l.contact_id
    WHERE l.link_status = 'verified') AS verified_links,
   (SELECT count(*)::int FROM canonical c
    WHERE NOT EXISTS (SELECT 1 FROM crm.website_customer_links l
@@ -48,8 +57,8 @@ SELECT
   (SELECT count(*)::int FROM crm.website_customer_links l
    WHERE l.link_status <> 'verified') AS nonverified_links,
   (SELECT count(*)::int FROM crm.website_customer_links l
-   WHERE NOT EXISTS (SELECT 1 FROM canonical c
-                     WHERE c.id = l.website_customer_key)) AS stale_links,
+   WHERE NOT EXISTS (SELECT 1 FROM valid_links v
+                     WHERE v.contact_id=l.contact_id)) AS stale_links,
   (SELECT count(*)::int FROM crm.contacts c
    WHERE c.source_system = 'sanatpish'
    AND NOT EXISTS (SELECT 1 FROM crm.website_customer_links l
