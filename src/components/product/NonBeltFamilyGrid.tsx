@@ -47,7 +47,7 @@ export const NonBeltFamilyGrid: React.FC<NonBeltFamilyGridProps> = ({
   const navigate = useNavigate();
   const { submitInquiryItems } = useCart();
   const [panelMode] = useCatalogPanelMode();
-  const canShowPrices = showPrices ?? panelMode;
+  const canShowPrices = false; // Local catalog prices are not authoritative; Sepidar API will supply commercial data.
   const location = useLocation();
   const productPathPrefix = location.pathname.startsWith('/consumer-dashboard/')
     ? '/consumer-dashboard/product/'
@@ -72,11 +72,11 @@ export const NonBeltFamilyGrid: React.FC<NonBeltFamilyGridProps> = ({
       buildNonBeltGridItems(
         product.variants || [],
         product.name,
-        product.prices?.retail || 0,
+        0,
         familyReferenceImages,
         allowSiblingPhotoFallback,
       ),
-    [product.variants, product.name, product.prices?.retail, familyReferenceImages, allowSiblingPhotoFallback],
+    [product.variants, product.name, familyReferenceImages, allowSiblingPhotoFallback],
   );
   const selectedSkuItem = useMemo(
     () => allItems.find(item => item.variant.code.toLowerCase() === initialHighlightCode.toLowerCase()) || null,
@@ -141,9 +141,7 @@ export const NonBeltFamilyGrid: React.FC<NonBeltFamilyGridProps> = ({
   if (singleSkuMode && selectedSkuItem) {
     const { variant, uniqueImageUrl, displayTitle, specSummary, unitPrice } = selectedSkuItem;
     const specs = getCleanVariantSpecs(variant);
-    const stockLabel = variant.stockKnown === true
-      ? (Number(variant.stock || 0) > 0 ? 'موجود در انبار' : 'ناموجود')
-      : 'موجودی نیازمند استعلام';
+    const stockLabel = 'موجودی از سپیدار استعلام می‌شود';
 
     return (
       <div className="min-h-[70vh] bg-[#F8FAFC] py-4 pb-[190px] sm:py-8 lg:pb-12" dir="rtl" data-testid="nonbelt-sku-detail">
