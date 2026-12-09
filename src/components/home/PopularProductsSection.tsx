@@ -133,7 +133,6 @@ export const PopularProductsSection: React.FC = () => {
         >
           {popularProducts.map(product => {
             const isFav = isInWishlist(product.code);
-            const isJustAdded = quickAddedCode === product.code;
 
             return (
               <div
@@ -192,7 +191,7 @@ export const PopularProductsSection: React.FC = () => {
                     className="inline-flex items-center justify-center gap-1.5 w-full py-1.5 px-2 bg-[#F8F9FA] hover:bg-[#E06518] text-[#55565A] hover:text-white text-xs font-black rounded-lg border border-slate-200 hover:border-[#E06518] transition-all cursor-pointer shadow-2xs"
                   >
                     <span>ثبت درخواست پیش‌فاکتور</span>
-                    <Calculator className="w-3.5 h-3.5 text-[#E06518] group-hover:text-white" />
+                    <FileText className="w-3.5 h-3.5 text-[#E06518] group-hover:text-white" />
                   </button>
                 </div>
 
