@@ -458,7 +458,9 @@ app.post('/api/crm/sepidar/proformas/:id/publish-to-site', requireStaffAuth, (re
     return res.status(403).json({ ok: false, code: 'SEPIDAR_PUBLISH_FORBIDDEN' });
   }
   next();
-}, async (req, res) => {
+}, async (req, res, next) => {
+  const ctx = req.staffAuth;
+  if (!ctx) return res.status(401).json({ok:false,code:'SEPIDAR_PUBLISH_FORBIDDEN'});
   try {
     const paymentPolicy = parseQuotePaymentPolicy(req.body?.paymentPolicy);
     if (!paymentPolicy) return res.status(400).json({ok:false,code:'CRM_PAYMENT_POLICY_INVALID',error:'روش‌های پرداخت و مهلت تسویه را مشخص کنید؛ پرداخت نقدی آنلاین الزامی است.'});
@@ -480,7 +482,7 @@ app.post('/api/crm/sepidar/proformas/:id/publish-to-site', requireStaffAuth, (re
     if (inquiry.sepidarDocumentId && inquiry.sepidarDocumentId !== document.id) {
       return res.status(409).json({ ok: false, code: 'CRM_INQUIRY_ALREADY_HAS_PROFORMA' });
     }
-    if (paymentPolicy.methods.some(m=>m!=='online') && !ctx.isSuperAdmin && !filterRecordsByDataScope(ctx, [inquiry], db).length) {
+    if (!ctx.isSuperAdmin && !filterRecordsByDataScope(ctx, [inquiry], db).length) {
       return res.status(403).json({ok:false,code:'CRM_PAYMENT_POLICY_SCOPE_FORBIDDEN'});
     }
     const result = await publishSepidarProformaToSanatpish(inquiry.externalId, document, paymentPolicy);
