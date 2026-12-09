@@ -3,6 +3,7 @@ import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypt
 import { database, databaseEnabled, adoptedSchema } from './connection';
 import { readPortal, writePortal } from './repository';
 import { registerPrivateIntegrationResourcesApi } from './privateIntegrationResourcesApi';
+import { parseQuotePaymentPolicy } from '../../crm/server/quotePaymentPolicy';
 
 type IntegrationClient = {
   id: string;
@@ -247,6 +248,7 @@ function safeInquiry(inquiry: InquiryRow, includePhone: boolean) {
     taxAmount: null,
     paymentMethods: [],
     paymentTerms: '',
+    crmPaymentPolicy: document ? parseQuotePaymentPolicy(source.crmPaymentPolicy) : null,
     sellerInfo: null,
     customerDecision: source.customerDecision || null,
     customerDecisionAt: source.customerDecisionAt || null,
@@ -302,6 +304,8 @@ async function attachSepidarDocument(req: Request, res: Response, identity: Auth
   if (!id || id.length > 120) throw apiError(400, 'شناسه استعلام معتبر نیست.');
   const expectedRevision = Number(req.body?.expectedRevision);
   if (!Number.isSafeInteger(expectedRevision) || expectedRevision < 1) throw apiError(400, 'expectedRevision معتبر و الزامی است.');
+  const paymentPolicy = parseQuotePaymentPolicy(req.body?.paymentPolicy);
+  if (!paymentPolicy) throw apiError(400, 'شرایط پرداخت CRM معتبر نیست؛ پرداخت نقدی آنلاین الزامی است.');
   const source = req.body?.document;
   if (!source || typeof source !== 'object' || Array.isArray(source) || source.source !== 'sepidar' || source.type !== 'proforma')
     throw apiError(400, 'فقط سند پیش‌فاکتور خوانده‌شده از سپیدار قابل اتصال است.');
@@ -411,6 +415,7 @@ async function attachSepidarDocument(req: Request, res: Response, identity: Auth
     taxAmount: 0,
     paymentMethods: [],
     paymentTerms: '',
+    crmPaymentPolicy: paymentPolicy,
     sellerInfo: null,
     customerDecision: null,
     customerDecisionAt: null,
