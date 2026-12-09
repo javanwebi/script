@@ -166,6 +166,7 @@ function sanitizeDbForClient(ctx?: EffectiveStaffContext) {
 
   return {
     meta: db.meta,
+    canonicalCustomerLinksEnabled: Boolean(ctx?.isSuperAdmin && CRM_POSTGRES_RUNTIME && !CRM_PREVIEW_MODE && process.env.CRM_CANONICAL_LINKS_ENABLED === '1'),
     sellerProfile: db.sellerProfile,
     systemSettings: db.systemSettings,
     sanatpishConfig: {
