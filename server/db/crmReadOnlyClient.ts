@@ -70,6 +70,10 @@ export const crmReadOnlyClient = {
     crmRead<any>('/api/v1/site/customers/' + encodeURIComponent(websiteCustomerKey) + '/catalog/products/' + encodeURIComponent(sku) + '/price'),
   getStock: (sku: string, warehouseCode?: string) =>
     crmRead<any>('/api/v1/site/catalog/products/' + encodeURIComponent(sku) + '/stock' + (warehouseCode ? '?warehouseCode=' + encodeURIComponent(warehouseCode) : '')),
+  listProformas: (websiteCustomerKey: string, limit = 50, offset = 0) =>
+    crmRead<SepidarPage<any>>('/api/v1/site/customers/' + encodeURIComponent(websiteCustomerKey) + '/documents/proformas?limit=' + encodeURIComponent(String(limit)) + '&offset=' + encodeURIComponent(String(offset))),
+  listInvoices: (websiteCustomerKey: string, limit = 50, offset = 0) =>
+    crmRead<SepidarPage<any>>('/api/v1/site/customers/' + encodeURIComponent(websiteCustomerKey) + '/documents/invoices?limit=' + encodeURIComponent(String(limit)) + '&offset=' + encodeURIComponent(String(offset))),
   getProforma: (websiteCustomerKey: string, documentId: string) =>
     crmRead<any>('/api/v1/site/customers/' + encodeURIComponent(websiteCustomerKey) + '/documents/proformas/' + encodeURIComponent(documentId)),
   getInvoice: (websiteCustomerKey: string, documentId: string) =>
