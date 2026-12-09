@@ -102,12 +102,7 @@ const number = (raw: string) =>
       .replace(/[۰-۹]/g, digit => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)))
       .replace(/[٬,]/g, ''),
   );
-const priceOf = (p: Product): number | null => {
-  const retail = p.prices?.retail;
-  return typeof retail === 'number' && Number.isFinite(retail) && retail > 0 && !p.inquiryOnly
-    ? retail
-    : null;
-};
+const priceOf = (_product: Product): number | null => null; // Commercial prices are exclusively read from Sepidar.
 const lengthMm = (p: Product): number | null => {
   const spec =
     p.technicalSpecs?.find(item => /طول|length/i.test(item.key)) ||
@@ -392,40 +387,10 @@ function FilterFields({
 
       <section className="bce-filter-group bce-toggles">
         <div className="bce-filter-group-head">
-          <h3>فیلتر موجودی</h3>
+          <h3>اطلاعات تجاری</h3>
           <ChevronUp size={15} />
         </div>
-        <label className="bce-stock-switch-row">
-          <span className="bce-stock-check-label">
-            <input
-              type="checkbox"
-              checked={value.inStock}
-              onChange={e =>
-                change({
-                  inStock: e.target.checked,
-                  quoteOnly: e.target.checked ? false : value.quoteOnly,
-                })
-              }
-            />
-            <strong>موجود در انبار</strong>
-          </span>
-          <span className={`bce-switch-pill ${value.inStock ? 'on' : ''}`} aria-hidden="true">
-            <i />
-          </span>
-        </label>
-        <label>
-          <span>فقط نیازمند استعلام قیمت</span>
-          <input
-            type="checkbox"
-            checked={value.quoteOnly}
-            onChange={e =>
-              change({
-                quoteOnly: e.target.checked,
-                inStock: e.target.checked ? false : value.inStock,
-              })
-            }
-          />
-        </label>
+        <p className="text-xs leading-6 text-slate-500">قیمت و موجودی قطعی فقط از حسابداری سپیدار دریافت می‌شود. در این فهرست از مقادیر محلی استفاده نمی‌کنیم.</p>
       </section>
 
       <div className="bce-sidebar-cta-stack">
@@ -564,8 +529,8 @@ function CatalogCard({
 
         <div className="bce-row-meta">
           <div className="bce-product-availability">
-            <span className={`dot ${product.stockKnown && product.stock > 0 && !product.inquiryOnly ? 'in-stock' : ''}`} />
-            {product.stockKnown && product.stock > 0 && !product.inquiryOnly ? 'موجود در انبار' : 'استعلام موجودی'}
+            <span className="dot" />
+            موجودی از سپیدار استعلام می‌شود
           </div>
           <div className="bce-mobile-price-tag">
             {retailPrice ? `${formatPrice(retailPrice)} تومان` : 'استعلام قیمت'}
@@ -578,8 +543,8 @@ function CatalogCard({
               مشاهده جزئیات
             </Link>
             <Link className="bce-quote-cta" to={href}>
-              <ShoppingCart size={14} />
-              <span>افزودن به سبد خرید</span>
+              <FileText size={14} />
+              <span>ثبت درخواست پیش‌فاکتور</span>
             </Link>
           </div>
           <div className="bce-member-access">
@@ -671,8 +636,8 @@ function FeaturedProductCard({
           )}
         </div>
         <div className="bce-featured-status">
-          <span className={`dot ${product.stockKnown && product.stock > 0 && !product.inquiryOnly ? 'in-stock' : ''}`} />
-          {product.stockKnown && product.stock > 0 && !product.inquiryOnly ? 'موجود در انبار' : 'استعلام موجودی'}
+          <span className="dot" />
+          موجودی از سپیدار استعلام می‌شود
         </div>
         <div className="bce-featured-actions">
           <div className="bce-member-access">
@@ -843,7 +808,6 @@ export const BeltCategoryExperience: React.FC = () => {
       if (search.trim() && !matchesProductSearch(product, search.trim())) return false;
       if (filters.brands.length && !filters.brands.some(brand => productHasDisplayBrand(product, brand))) return false;
       if (filters.profile !== 'all' && !matchesProfile(product, filters.profile)) return false;
-      if (filters.inStock && !(product.stockKnown && product.stock > 0)) return false;
       if (filters.quoteOnly && !product.inquiryOnly && priceOf(product) !== null) return false;
       if (minLength !== null || maxLength !== null) {
         const length = lengthMm(product);
