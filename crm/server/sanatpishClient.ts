@@ -547,7 +547,6 @@ export async function pollSanatpishNow(options: {
   activePollPromise = (async () => {
     const preDb = crmRepo.read();
     const hadPriorFailures = (preDb.syncState?.consecutiveFailures || 0) > 0;
-    const doFullSweep = Boolean(options.fullRecovery || hadPriorFailures);
 
     crmRepo.update((d) => {
       d.syncState.isCurrentlyPolling = true;
