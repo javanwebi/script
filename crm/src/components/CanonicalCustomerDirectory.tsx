@@ -40,7 +40,7 @@ export default function CanonicalCustomerDirectory({ onOpenDossier }: { onOpenDo
     finally{setBusy(null);}
   }
   async function createDossier(row:CanonicalCustomerRow){
-    if(busy||loading||row.link_status||row.exact_candidates!==0||row.has_login||row.approved_b2b||!row.assigned_price_list_id||!row.grade_code)return;
+    if(busy||loading||row.link_status||row.exact_candidates!==0||row.has_login)return;
     setBusy(row.id);
     setError('');
     try{
@@ -70,13 +70,13 @@ export default function CanonicalCustomerDirectory({ onOpenDossier }: { onOpenDo
       {!loading&&rows.map(row=>{
         const linked=row.link_status==='verified'&&row.contact_id&&row.contact_id===row.exact_candidate_id;
         const eligible=!row.link_status&&row.exact_candidates===1&&row.exact_candidate_id;
-        const canCreate=!row.link_status&&row.exact_candidates===0&&!row.has_login&&!row.approved_b2b&&row.assigned_price_list_id&&row.grade_code;
+        const canCreate=!row.link_status&&row.exact_candidates===0&&!row.has_login;
         return <div key={row.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-100 p-3">
           <div className="min-w-0">
             <div className="break-words font-medium">{row.name||row.company||'بدون نام'}</div>
             {row.company&&row.company!==row.name&&<div className="text-xs text-slate-500">{row.company}</div>}
             <p className="mt-1 text-xs text-slate-500">{row.has_login?'دارای حساب سایت':'مخاطب بدون حساب'} · {row.approved_b2b?'همکاری تأییدشده':row.approval_status==='pending'?'در انتظار تأیید':'همکاری تأیید نشده'}</p>
-            <p className="mt-1 text-xs text-slate-500">{linked?'پرونده متصل':row.link_status?'نیازمند بازبینی پیوند':eligible?'شناسه منطبق؛ آماده تأیید':row.exact_candidates>1?'چند پرونده منطبق؛ نیازمند رفع تکرار':canCreate?'آماده درخواست ساخت پرونده':!row.assigned_price_list_id||!row.grade_code?'نیازمند تعیین قیمت‌نامه و گرید':'نیازمند بررسی حساب یا شرایط تجاری'}</p>
+            <p className="mt-1 text-xs text-slate-500">{linked?'پرونده متصل · اطلاعات مالی فقط از سپیدار':row.link_status?'نیازمند بازبینی پیوند':eligible?'شناسه منطبق؛ آماده تأیید':row.exact_candidates>1?'چند پرونده منطبق؛ نیازمند رفع تکرار':canCreate?'آماده ساخت پرونده پایه CRM':'نیازمند بررسی هویت یا حساب کاربری'}</p>
           </div>
           {linked?<button type="button" className="rounded-lg border border-slate-200 px-3 py-2" onClick={()=>onOpenDossier(row.contact_id!)}>مشاهده پرونده</button>:eligible?<button type="button" disabled={Boolean(busy)} className="rounded-lg bg-slate-800 px-3 py-2 text-white disabled:opacity-50" onClick={()=>void link(row)}>{busy===row.id?'در حال ثبت…':'تأیید اتصال'}</button>:canCreate?<button type="button" disabled={Boolean(busy)} className="rounded-lg bg-slate-800 px-3 py-2 text-white disabled:opacity-50" onClick={()=>void createDossier(row)}>{busy===row.id?'در حال ثبت…':'ساخت پرونده'}</button>:null}
         </div>;
