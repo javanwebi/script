@@ -28,6 +28,7 @@ import {
   PaymentMethodType,
   PriceList,
   ProformaItem,
+  SepidarAuthorityStatus,
 } from '../types';
 import { crmApi } from '../services/crmApi';
 import { formatIRR, toPersianDigits } from '../utils/persian';
@@ -43,11 +44,12 @@ interface CustomerDetailDrawerProps {
   onUpdated: () => Promise<void>;
   onOpenDeal?: (deal: Deal) => void;
   onShowToast: (msg: string) => void;
+  sepidarAuthority: SepidarAuthorityStatus;
 }
 
 const DEFAULT_PAYMENT: CustomerPaymentProfile = {
-  allowedMethods: ['cash'],
-  defaultMethod: 'cash',
+  allowedMethods: [],
+  defaultMethod: null,
   cashDiscountPercent: 0,
   creditLimit: 0,
   creditUsed: 0,
@@ -85,6 +87,7 @@ export default function CustomerDetailDrawer({
   onUpdated,
   onOpenDeal,
   onShowToast,
+  sepidarAuthority,
 }: CustomerDetailDrawerProps) {
   const [activeTab, setActiveTab] = useState<'pricing' | 'portal' | 'profile' | 'deals' | 'timeline'>('pricing');
   const [isSaving, setIsSaving] = useState(false);
@@ -244,14 +247,11 @@ export default function CustomerDetailDrawer({
         phone: phone.trim() || undefined,
         email: email.trim() || undefined,
         customerCode: customerCode.trim() || undefined,
-        accountingCode: accountingCode.trim() || undefined,
         nationalOrEconomicId: nationalOrEconomicId.trim() || undefined,
         city: city.trim() || undefined,
         address: address.trim() || undefined,
         fieldOfActivity: fieldOfActivity.trim() || undefined,
         owner,
-        priceListId,
-        paymentProfile,
       });
       await onUpdated();
       if (activeTab === 'portal') {
@@ -260,7 +260,7 @@ export default function CustomerDetailDrawer({
       }
       onShowToast(
         res.webhookLog
-          ? 'پرونده مشتری ذخیره شد و تغییرات گرید/پرداخت به وب‌هوک sanatpish.com ارسال گردید.'
+          ? 'اطلاعات پایه مشتری به سایت همگام شد.'
           : 'تغییرات پرونده مشتری با موفقیت ذخیره شد.'
       );
     } catch (err: any) {
@@ -324,7 +324,7 @@ export default function CustomerDetailDrawer({
               )}
               <span aria-hidden="true">·</span>
               <span className="text-[#00796b] font-semibold">
-                گرید {selectedPL?.code || contact.gradeCode || 'E'}
+                اطلاعات تجاری: سپیدار
               </span>
               {contact.approvedB2B !== undefined && (
                 <>
@@ -334,7 +334,7 @@ export default function CustomerDetailDrawer({
                   </span>
                 </>
               )}
-              {(contact.currentDebt || 0) > 0 && (
+              {false && (
                 <>
                   <span aria-hidden="true">·</span>
                   <span className="text-rose-700 font-semibold">
@@ -356,7 +356,7 @@ export default function CustomerDetailDrawer({
         {/* Navigation Tabs */}
         <div className="px-5 bg-slate-50 border-b border-slate-200 flex items-center gap-1 overflow-x-auto">
           {[
-            { id: 'pricing', label: 'گرید و شرایط پرداخت', icon: CreditCard },
+            { id: 'pricing', label: 'اطلاعات تجاری سپیدار', icon: CreditCard },
             { id: 'timeline', label: `تایم‌لاین ۳۶۰° و اسناد (${toPersianDigits(timelineEvents.length)})`, icon: Clock },
             { id: 'portal', label: 'پنل سایت sanatpish.com', icon: Globe },
             { id: 'profile', label: 'مشخصات و کدینگ', icon: User },
@@ -386,6 +386,23 @@ export default function CustomerDetailDrawer({
         <div className="flex-1 overflow-y-auto p-5 space-y-5 text-xs">
           {/* ================= TAB 1: GRADE & PAYMENT TERMS ================= */}
           {activeTab === 'pricing' && (
+            <div className="space-y-4">
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-2">
+                <h3 className="font-bold text-slate-900">اطلاعات تجاری از سپیدار</h3>
+                <p className="text-xs leading-6 text-slate-600">قیمت‌نامه، گرید، روش پرداخت، سقف اعتبار، مانده و بدهی فقط از حسابداری سپیدار خوانده می‌شوند. CRM اجازه ثبت یا تغییر این اطلاعات را ندارد.</p>
+                <div className={sepidarAuthority.connected ? 'rounded-lg bg-emerald-50 p-3 text-xs text-emerald-800' : 'rounded-lg bg-amber-50 p-3 text-xs text-amber-800'}>
+                  {sepidarAuthority.connected ? 'اتصال سپیدار فعال است؛ داده‌های تجاری از منبع اصلی خوانده می‌شوند.' : 'اتصال API سپیدار هنوز انجام نشده؛ هیچ مقدار محلی یا آزمایشی به‌عنوان اطلاعات مالی نمایش داده نمی‌شود.'}
+                </div>
+                <div className="grid grid-cols-2 gap-3 text-xs">
+                  <div className="rounded-lg bg-white border border-slate-200 p-3"><span className="block text-slate-500">کد حساب سپیدار</span><strong className="mt-1 block font-mono">{contact.accountingCode || 'هنوز تطبیق نشده'}</strong></div>
+                  <div className="rounded-lg bg-white border border-slate-200 p-3"><span className="block text-slate-500">وضعیت اتصال تجاری</span><strong className="mt-1 block">{contact.commercialDataStatus === 'linked' ? 'متصل' : contact.commercialDataStatus === 'needs_review' ? 'نیازمند بررسی' : 'در انتظار اتصال'}</strong></div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {false && activeTab === 'pricing' && (
+
             <>
               <div className="p-3 bg-slate-50 border border-slate-200 rounded-md text-[11px] text-slate-600 leading-relaxed">
                 <strong className="text-slate-800">خروجی این تنظیمات:</strong> انتخاب گرید و روش پرداخت در اینجا، به‌صورت خودکار قیمت کالاها را در <strong className="text-slate-800">پیش‌فاکتور معاملات CRM</strong> و همچنین در <strong className="text-slate-800">پنل اختصاصی مشتری روی سایت sanatpish.com</strong> تعیین می‌کند.
@@ -713,7 +730,21 @@ export default function CustomerDetailDrawer({
           )}
 
           {/* ================= TAB 2: WEBSITE PORTAL PROVISIONING (sanatpish.com) ================= */}
+
+          )}
           {activeTab === 'portal' && (
+            <div className="space-y-4">
+              <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2">
+                <h3 className="font-bold text-slate-900">پنل مشتری در وب‌سایت</h3>
+                <p className="text-xs leading-6 text-slate-600">CRM پرونده مشتری را مدیریت می‌کند؛ ایجاد حساب ورود باید از سرویس امن Supabase Auth وب‌سایت انجام شود. تا تکمیل این اتصال، هیچ حساب یا شناسه آزمایشی ساخته نمی‌شود.</p>
+                <div className="rounded-lg bg-amber-50 p-3 text-xs text-amber-800">سرویس امن ساخت/بازنشانی حساب هنوز به CRM متصل نشده است.</div>
+                <div className="text-xs text-slate-500">وضعیت ثبت‌شده: {contact.portalAccount?.enabled ? 'حساب متصل قبلی؛ نیازمند اعتبارسنجی شناسه' : 'بدون حساب ورود'}</div>
+              </div>
+            </div>
+          )}
+
+          {false && activeTab === 'portal' && (
+
             <div className="space-y-4">
               <div className="p-4 rounded-lg border border-slate-200 bg-slate-50 space-y-3">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -906,6 +937,8 @@ export default function CustomerDetailDrawer({
           )}
 
           {/* ================= TAB 3: PROFILE & ACCOUNTING CODING ================= */}
+
+          )}
           {activeTab === 'profile' && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               <div>
