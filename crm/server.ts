@@ -3447,15 +3447,12 @@ function verifyIncomingWebsiteWebhook(req: Request, res: Response, next: NextFun
 
   // Idempotency guard against duplicate webhook event execution
   const eventId = String(req.headers['x-webhook-event-id'] || req.body?.externalEventId || req.body?.eventId || '').trim();
-  if (eventId) {
-    const db = crmRepo.read();
-    if (db.processedWebhookEventIds.includes(eventId)) {
-      return res.status(200).json({ ok: true, deduplicated: true, eventId, message: 'رویداد قبلاً پردازش شده است.' });
-    }
-  }
-
+  // Authenticate before disclosing whether an event has been processed.
   const proceedAndRecord = () => {
     if (eventId) {
+      if (crmRepo.read().processedWebhookEventIds.includes(eventId)) {
+        return res.status(200).json({ ok: true, deduplicated: true, eventId, message: 'رویداد قبلاً پردازش شده است.' });
+      }
       crmRepo.update((d) => {
         if (!d.processedWebhookEventIds.includes(eventId)) {
           d.processedWebhookEventIds.unshift(eventId);
