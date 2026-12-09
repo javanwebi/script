@@ -322,17 +322,11 @@ async function attachSepidarDocument(req: Request, res: Response, identity: Auth
   const index = all.findIndex(item => String(item.id) === id);
   if (index < 0) throw apiError(404, 'استعلام موردنظر پیدا نشد.');
   const current = all[index];
-  const acceptedReferences = [id, String(current.inquiryNumber || current.id || '')];
-  if (!acceptedReferences.includes(relatedInquiryReference)) throw apiError(409, 'مرجع سند سپیدار با شناسه همین استعلام مطابقت ندارد.');
-  if (lines.length !== requestedItems.length || requestedItems.some((item: any) => {
-    const line = lines.find((candidate: any) => candidate.sku === String(item.productCode || item.sku || '').trim());
-    return !line || line.quantity !== Number(item.quantity || 1);
-  })) throw apiError(409, 'اقلام و تعداد سند سپیدار با درخواست مشتری مطابقت ندارد.');
-  const lineSubtotal = lines.reduce((sum: number, line: any) => sum + line.totalAmount, 0);
-  if (lineSubtotal !== subtotal) throw apiError(409, 'جمع ردیف‌های سند سپیدار با مبلغ پایه سند مطابقت ندارد.');
   if (!['pending','reviewing','answered'].includes(String(current.status || 'pending'))) {
     throw apiError(409, 'این استعلام در وضعیت قابل اتصال سند نیست.');
   }
+  const acceptedReferences = [id, String(current.inquiryNumber || current.id || '')];
+  if (!acceptedReferences.includes(relatedInquiryReference)) throw apiError(409, 'مرجع سند سپیدار با شناسه همین استعلام مطابقت ندارد.');
   const requestedItems = Array.isArray(current.items) && current.items.length ? current.items : [{ productCode: current.productCode, quantity: current.requestedQty }];
   if (lines.length !== requestedItems.length || requestedItems.some((item: any) => {
     const line = lines.find((candidate: any) => candidate.sku === String(item.productCode || item.sku || '').trim());
