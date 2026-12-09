@@ -182,6 +182,7 @@ function safeFamily(row: Record<string, any>) {
 function safeInquiry(row: Record<string, any>, includePhone: boolean) {
   const result: Record<string, unknown> = {
     id: String(row.id || ''),
+    revision: Math.max(1, Number(row.revision) || 1),
     inquiryNumber: String(row.inquiryNumber || row.id || ''),
     customerId: row.customerId ? String(row.customerId) : null,
     customerName: String(row.customerName || ''),
@@ -204,6 +205,7 @@ function safeInquiry(row: Record<string, any>, includePhone: boolean) {
     customerDecisionAt: row.customerDecisionAt || null,
     convertedOrderId: row.convertedOrderId || null,
     quoteExternalReference: row.quoteExternalReference || null,
+    sepidarDocument: row.sepidarDocument && typeof row.sepidarDocument === 'object' ? row.sepidarDocument : null,
     answeredAt: row.answeredAt || null,
     currency: String(row.currency || 'TOMAN'),
     source: String(row.source || 'sanatpish.com'),
