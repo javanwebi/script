@@ -921,6 +921,7 @@ export interface AuthenticatedSession {
 }
 
 export interface CrmBootstrapData {
+  canonicalCustomerLinksEnabled?: boolean;
   meta: {
     schemaVersion: string;
     storageEngine: string;
