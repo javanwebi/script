@@ -301,7 +301,7 @@ async function attachSepidarDocument(req: Request, res: Response, identity: Auth
   const id = String(req.params.id || '').trim();
   if (!id || id.length > 120) throw apiError(400, 'شناسه استعلام معتبر نیست.');
   const expectedRevision = Number(req.body?.expectedRevision);
-  if (!Number.isSafeInteger(expectedRevision) || expectedRevision < 0) throw apiError(400, 'expectedRevision معتبر و الزامی است.');
+  if (!Number.isSafeInteger(expectedRevision) || expectedRevision < 1) throw apiError(400, 'expectedRevision معتبر و الزامی است.');
   const source = req.body?.document;
   if (!source || typeof source !== 'object' || Array.isArray(source) || source.source !== 'sepidar' || source.type !== 'proforma')
     throw apiError(400, 'فقط سند پیش‌فاکتور خوانده‌شده از سپیدار قابل اتصال است.');
@@ -313,13 +313,14 @@ async function attachSepidarDocument(req: Request, res: Response, identity: Auth
   const totalAmount = Number(source.totalAmount);
   const subtotal = Number(source.subtotal);
   const taxAmount = Number(source.taxAmount || 0);
+  const issueDate = String(source.issueDate || '').trim();
   const dueDate = String(source.dueDate || '').trim();
   const relatedInquiryReference = String(source.relatedInquiryReference || '').trim();
   if (!documentId || documentId.length > 160 || !number || number.length > 100 || !customerCode || customerCode.length > 100 ||
       !customerName || customerName.length > 200 || !['IRR','TOMAN'].includes(currency) ||
       !Number.isSafeInteger(totalAmount) || totalAmount < 0 ||
       !Number.isSafeInteger(subtotal) || subtotal < 0 || !Number.isSafeInteger(taxAmount) || taxAmount < 0 || subtotal + taxAmount !== totalAmount ||
-      !Number.isFinite(Date.parse(dueDate)) || !relatedInquiryReference) {
+      !Number.isFinite(Date.parse(issueDate)) || !Number.isFinite(Date.parse(dueDate)) || !relatedInquiryReference) {
     throw apiError(400, 'مشخصات سند سپیدار یا شناسه استعلام متناظر معتبر نیست.');
   }
   let pdfUrl: string | null = null;
@@ -336,10 +337,12 @@ async function attachSepidarDocument(req: Request, res: Response, identity: Auth
     const quantity = Number(line?.quantity);
     const unitPrice = Number(line?.unitPrice);
     const lineTotal = Number(line?.totalAmount);
+    const discountAmount = Number(line?.discountAmount || 0);
     if (!String(line?.sku || '').trim() || !String(line?.title || '').trim() ||
         !Number.isSafeInteger(quantity) || quantity <= 0 ||
         !Number.isSafeInteger(unitPrice) || unitPrice < 0 ||
-        !Number.isSafeInteger(lineTotal) || lineTotal < 0) {
+        !Number.isSafeInteger(discountAmount) || discountAmount < 0 || discountAmount > quantity * unitPrice ||
+        !Number.isSafeInteger(lineTotal) || lineTotal < 0 || lineTotal !== quantity * unitPrice - discountAmount) {
       throw apiError(400, 'ردیف‌های سند سپیدار معتبر نیستند.');
     }
     return {
@@ -348,12 +351,16 @@ async function attachSepidarDocument(req: Request, res: Response, identity: Auth
       quantity,
       unit: String(line.unit || 'عدد').slice(0, 30),
       unitPrice,
-      discountAmount: Math.max(0, Number(line.discountAmount) || 0),
+      discountAmount,
       totalAmount: lineTotal,
     };
   }) : [];
   const db = await readPortal();
-  if (db.revision !== expectedRevision) throw apiError(409, 'اطلاعات از زمان دریافت تغییر کرده است؛ استعلام را دوباره دریافت کنید.');
+  const all = Array.isArray(db.values.atlas_admin_inquiries_v1) ? db.values.atlas_admin_inquiries_v1 as InquiryRow[] : [];
+  const index = all.findIndex(item => String(item.id) === id);
+  if (index < 0) throw apiError(404, 'استعلام موردنظر پیدا نشد.');
+  const current = all[index];
+  if (Math.max(1, Number(current.revision) || 1) !== expectedRevision) throw apiError(409, 'اطلاعات استعلام از زمان دریافت تغییر کرده است؛ استعلام را دوباره دریافت کنید.');
   const all = Array.isArray(db.values.atlas_admin_inquiries_v1) ? db.values.atlas_admin_inquiries_v1 as InquiryRow[] : [];
   const index = all.findIndex(item => String(item.id) === id);
   if (index < 0) throw apiError(404, 'استعلام موردنظر پیدا نشد.');
@@ -364,10 +371,9 @@ async function attachSepidarDocument(req: Request, res: Response, identity: Auth
   const acceptedReferences = [id, String(current.inquiryNumber || current.id || '')];
   if (!acceptedReferences.includes(relatedInquiryReference)) throw apiError(409, 'مرجع سند سپیدار با شناسه همین استعلام مطابقت ندارد.');
   const requestedItems = Array.isArray(current.items) && current.items.length ? current.items : [{ productCode: current.productCode, quantity: current.requestedQty }];
-  if (lines.length !== requestedItems.length || requestedItems.some((item: any) => {
-    const line = lines.find((candidate: any) => candidate.sku === String(item.productCode || item.sku || '').trim());
-    return !line || line.quantity !== Number(item.quantity || 1);
-  })) throw apiError(409, 'اقلام و تعداد سند سپیدار با درخواست مشتری مطابقت ندارد.');
+  const expectedLines = requestedItems.map((item: any) => ({ sku: String(item.productCode || item.sku || '').trim(), quantity: Number(item.quantity || 1) })).sort((a: any, b: any) => a.sku.localeCompare(b.sku) || a.quantity - b.quantity);
+  const actualLines = lines.map((line: any) => ({ sku: line.sku, quantity: line.quantity })).sort((a: any, b: any) => a.sku.localeCompare(b.sku) || a.quantity - b.quantity);
+  if (JSON.stringify(actualLines) !== JSON.stringify(expectedLines)) throw apiError(409, 'اقلام و تعداد سند سپیدار با درخواست مشتری مطابقت ندارد.');
   const lineSubtotal = lines.reduce((sum: number, line: any) => sum + line.totalAmount, 0);
   if (lineSubtotal !== subtotal) throw apiError(409, 'جمع ردیف‌های سند سپیدار با مبلغ پایه سند مطابقت ندارد.');
   if (current.sepidarDocument?.id && String(current.sepidarDocument.id) !== documentId) {
@@ -380,7 +386,7 @@ async function attachSepidarDocument(req: Request, res: Response, identity: Auth
     number,
     customerCode,
     customerName,
-    issueDate: String(source.issueDate || ''),
+    issueDate,
     dueDate,
     status: String(source.status || ''),
     currency,
