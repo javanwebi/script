@@ -190,7 +190,6 @@ export const SearchPage: React.FC = () => {
     } else if (sortBy === 'name_asc') {
       items.sort((a, b) => a.product.name.localeCompare(b.product.name, 'fa'));
     }
-    }
     return items;
   }, [filteredResults, matchingDirectSkus, sortBy]);
 
@@ -215,7 +214,6 @@ export const SearchPage: React.FC = () => {
   const handleResetFilters = () => {
     setSelectedCategory('all');
     setSelectedBrand('all');
-    setOnlyInStock(false);
     setOnlyWithImage(false);
     setSortBy('relevance');
     const params: Record<string, string> = {};
