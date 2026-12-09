@@ -839,130 +839,76 @@ app.post('/api/crm/contacts/:id/events', (req, res) => {
   res.status(201).json({ ok: true, data: createdEvent });
 });
 
-// ==================== REAL EXCEL IMPORT: CONTACTS ====================
+// ==================== REAL EXCEL IMPORT: CONTACT IDENTITY ONLY ====================
 app.post('/api/crm/import/contacts', (req, res) => {
-  const { rows, duplicateStrategy = 'merge', fileName = 'contacts.xlsx', defaultPriceListId } =
-    req.body || {};
-
-  if (!Array.isArray(rows) || rows.length === 0) {
-    return res.status(400).json({ ok: false, error: 'هیچ سطری برای ایمپورت ارسال نشده است.' });
-  }
-
-  const db = crmRepo.read();
-  const defaultPL =
-    db.priceLists.find((p) => p.id === defaultPriceListId) ||
-    db.priceLists.find((p) => p.isDefault) ||
-    db.priceLists[0];
-
+  const { rows, duplicateStrategy = 'merge', fileName = 'contacts.xlsx' } = req.body || {};
+  if (!Array.isArray(rows) || rows.length === 0) return res.status(400).json({ ok: false, error: 'هیچ سطری برای ایمپورت ارسال نشده است.' });
   let createdCount = 0;
   let updatedCount = 0;
   const now = new Date().toISOString();
-
   crmRepo.update((d) => {
     for (const raw of rows) {
       const name = String(raw.name || raw.fullName || raw.lastName || '').trim();
       if (!name) continue;
-
       const mobile = normalizeDigits(raw.mobile || '');
       const customerCode = raw.customerCode ? String(raw.customerCode).trim() : '';
-
-      // Resolve grade / price list from Excel column (A, B, C, D, E or priceList name)
-      let matchedPL = defaultPL;
-      if (raw.grade) {
-        const g = String(raw.grade).trim().toUpperCase();
-        const found = d.priceLists.find(
-          (p) =>
-            p.code.toUpperCase() === g ||
-            p.name.includes(String(raw.grade).trim()) ||
-            g.includes(`GRADE ${p.code}`) ||
-            g.includes(`گرید ${p.code}`)
-        );
-        if (found) matchedPL = found;
-      }
-
-      // Resolve payment methods from Excel text (e.g. "نقدی، چکی" or "اعتباری")
-      const allowedMethods: PaymentMethodType[] = [];
-      const payText = String(raw.paymentMethods || raw.paymentType || '').toLowerCase();
-      if (payText.includes('نقد') || payText.includes('cash')) allowedMethods.push('cash');
-      if (payText.includes('اعتبار') || payText.includes('credit')) allowedMethods.push('credit');
-      if (payText.includes('چک') || payText.includes('check')) allowedMethods.push('check');
-      if (allowedMethods.length === 0) allowedMethods.push('cash');
-
-      const creditLimit = Number(normalizeDigits(String(raw.creditLimit || '0')).replace(/,/g, '')) || 0;
-      const checkLimit = Number(normalizeDigits(String(raw.checkLimit || '0')).replace(/,/g, '')) || 0;
-
-      const existingIdx =
-        duplicateStrategy === 'merge'
-          ? d.contacts.findIndex(
-              (c) =>
-                (mobile && c.mobile && normalizeDigits(c.mobile) === mobile) ||
-                (customerCode && c.customerCode && c.customerCode === customerCode)
-            )
-          : -1;
-
+      const existingIdx = duplicateStrategy === 'merge'
+        ? d.contacts.findIndex((c) =>
+            (mobile && c.mobile && normalizeDigits(c.mobile) === mobile) ||
+            (customerCode && c.customerCode && c.customerCode === customerCode))
+        : -1;
       if (existingIdx >= 0) {
         const existing = d.contacts[existingIdx];
         d.contacts[existingIdx] = {
           ...existing,
-          name: name || existing.name,
+          name,
           companyName: raw.companyName ? String(raw.companyName).trim() : existing.companyName,
           mobile: mobile || existing.mobile,
           phone: raw.phone ? normalizeDigits(raw.phone) : existing.phone,
           email: raw.email ? String(raw.email).trim() : existing.email,
           customerCode: customerCode || existing.customerCode,
-          accountingCode: raw.accountingCode ? String(raw.accountingCode).trim() : existing.accountingCode,
           city: raw.city ? String(raw.city).trim() : existing.city,
+          address: raw.address ? String(raw.address).trim() : existing.address,
           fieldOfActivity: raw.fieldOfActivity ? String(raw.fieldOfActivity).trim() : existing.fieldOfActivity,
-          priceListId: matchedPL.id,
-          gradeCode: matchedPL.code,
-          paymentProfile: {
-            ...existing.paymentProfile,
-            allowedMethods: raw.paymentMethods || raw.paymentType ? allowedMethods : existing.paymentProfile.allowedMethods,
-            defaultMethod: raw.paymentMethods || raw.paymentType ? allowedMethods[0] : existing.paymentProfile.defaultMethod,
-            creditLimit: creditLimit > 0 ? creditLimit : existing.paymentProfile.creditLimit,
-            checkLimit: checkLimit > 0 ? checkLimit : existing.paymentProfile.checkLimit,
-          },
+          description: raw.description ? String(raw.description).trim() : existing.description,
           updatedAt: now,
         };
         updatedCount++;
       } else {
         const newContact: ContactRecord = {
-          id: `cnt-${crypto.randomUUID().slice(0, 8)}`,
+          id: 'cnt-' + crypto.randomUUID().slice(0, 8),
+          sourceSystem: 'crm',
           name,
           type: raw.type === 'company' || String(raw.contactType || '').includes('شرکت') ? 'company' : 'person',
           companyName: raw.companyName ? String(raw.companyName).trim() : undefined,
           mobile: mobile || undefined,
           phone: raw.phone ? normalizeDigits(raw.phone) : undefined,
           email: raw.email ? String(raw.email).trim() : undefined,
-          customerCode: customerCode || `C-${200 + d.contacts.length}`,
-          accountingCode: raw.accountingCode ? String(raw.accountingCode).trim() : undefined,
+          customerCode: customerCode || 'C-' + (200 + d.contacts.length),
+          accountingCode: undefined,
           city: raw.city ? String(raw.city).trim() : undefined,
           address: raw.address ? String(raw.address).trim() : undefined,
           fieldOfActivity: raw.fieldOfActivity ? String(raw.fieldOfActivity).trim() : undefined,
           description: raw.description ? String(raw.description).trim() : undefined,
-          owner: raw.owner ? String(raw.owner).trim() : 'حامد ریسمانیان',
+          owner: raw.owner ? String(raw.owner).trim() : 'مدیر فروش',
           visibilityPermission: 'همه افراد شرکت',
           categories: raw.city ? [String(raw.city).trim()] : [],
-          priceListId: matchedPL.id,
-          gradeCode: matchedPL.code,
+          priceListId: null,
+          gradeCode: null,
+          commercialDataStatus: 'not_linked',
           paymentProfile: {
-            allowedMethods,
-            defaultMethod: allowedMethods[0],
-            cashDiscountPercent: allowedMethods.includes('cash') ? 0 : 0,
-            creditLimit,
+            allowedMethods: [],
+            defaultMethod: null,
+            cashDiscountPercent: 0,
+            creditLimit: 0,
             creditUsed: 0,
-            creditTermDays: allowedMethods.includes('credit') ? 30 : 0,
-            checkLimit,
-            checkMaxDays: allowedMethods.includes('check') ? 45 : 0,
+            creditTermDays: 0,
+            checkLimit: 0,
+            checkMaxDays: 0,
             activeChecksCount: 0,
             activeChecksAmount: 0,
           },
-          portalAccount: {
-            enabled: false,
-            siteUrl: 'https://sanatpish.com/panel',
-            username: mobile || customerCode || '',
-            status: 'not_created',
-          },
+          portalAccount: { enabled: false, siteUrl: 'https://sanatpish.com/panel', username: mobile || customerCode || '', status: 'not_created' },
           createdAtDate: formatPersianDateTime(),
           rawDate: now.slice(0, 10),
           updatedAt: now,
@@ -973,27 +919,20 @@ app.post('/api/crm/import/contacts', (req, res) => {
         createdCount++;
       }
     }
-
     d.importLogs.unshift({
-      id: `imp-${Date.now()}`,
+      id: 'imp-' + Date.now(),
       date: formatPersianDateTime(),
       rowCount: createdCount + updatedCount,
       createdCount,
       updatedCount,
-      author: 'حامد ریسمانیان',
+      author: 'CRM',
       entityType: 'contacts',
       targetName: 'اشخاص و شرکت‌ها',
       status: 'انجام شده',
       fileName,
     });
   });
-
-  res.json({
-    ok: true,
-    createdCount,
-    updatedCount,
-    totalProcessed: createdCount + updatedCount,
-  });
+  res.json({ ok: true, createdCount, updatedCount, totalProcessed: createdCount + updatedCount, commercialDataSource: 'sepidar', commercialDataStatus: 'not_linked' });
 });
 
 // ==================== READ-ONLY COMMERCIAL CATALOG (SEPIDAR) ====================
