@@ -189,12 +189,21 @@ export function createSepidarReadOnlyService(gateway: SepidarReadOnlyGateway | n
     },
     async status(): Promise<SepidarAuthorityStatus> {
       if (!gateway) return structuredClone(unavailableStatus);
-      const status = await gateway.status();
-      if (status.provider !== 'sepidar' || status.mode !== 'read_only') {
-        throw new Error('SEPIDAR_PROVIDER_MUST_BE_READ_ONLY');
+      try {
+        const status = await gateway.status();
+        if (status.provider !== 'sepidar' || status.mode !== 'read_only') {
+          throw new Error('SEPIDAR_PROVIDER_MUST_BE_READ_ONLY');
+        }
+        latestStatus = structuredClone(status);
+        return status;
+      } catch (error) {
+        latestStatus = {
+          ...structuredClone(unavailableStatus),
+          state: 'error',
+          message: 'خواندن وضعیت اتصال سپیدار ناموفق بود؛ داده محلی جایگزین نمی‌شود.',
+        };
+        throw error;
       }
-      latestStatus = structuredClone(status);
-      return status;
     },
     listProducts: (query: SepidarCatalogQuery = {}) => requireGateway().listProducts(query),
     listCustomers: (query: SepidarCustomerQuery = {}) => requireGateway().listCustomers(query),
