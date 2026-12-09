@@ -921,8 +921,25 @@ export interface AuthenticatedSession {
   effective: EffectiveAuthInfo;
 }
 
+export interface SepidarAuthorityStatus {
+  provider: 'sepidar';
+  mode: 'read_only';
+  connected: boolean;
+  state: 'awaiting_api_contract' | 'connected' | 'error';
+  capabilities: {
+    products: boolean;
+    customerPrices: boolean;
+    stock: boolean;
+    proformas: boolean;
+    invoices: boolean;
+  };
+  lastSuccessfulReadAt?: string;
+  message: string;
+}
+
 export interface CrmBootstrapData {
   canonicalCustomerLinksEnabled?: boolean;
+  sepidarAuthority: SepidarAuthorityStatus;
   meta: {
     schemaVersion: string;
     storageEngine: string;
