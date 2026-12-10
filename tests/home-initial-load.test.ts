@@ -27,7 +27,7 @@ test('all industry details share one lazy template and canonical route handling'
 
 test('non-home routes are loaded only when requested',()=>{
  const text=source('src/App.tsx');
- for(const name of ['AllCategoriesPage','CartPage','ClubPage','AgencyPage','AboutUsPage','ContactUsPage']){
+ for(const name of ['AllCategoriesPage','CartPage','AgencyPage','ContactUsPage']){
   assert.match(text,new RegExp('const '+name+' = lazy\\('));
   assert.doesNotMatch(text,new RegExp('^import \\{ '+name+' \\} from','m'));
  }

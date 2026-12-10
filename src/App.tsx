@@ -48,7 +48,6 @@ const AccountPage = lazy(() =>
     default: module.AccountPage,
   })),
 );
-const ClubPage = lazy(() => import("./pages/ClubPage").then(m => ({default:m.ClubPage})));
 const AgencyPage = lazy(() => import("./pages/AgencyPage").then(m => ({default:m.AgencyPage})));
 const AiForzaPage = lazy(() =>
   import("./pages/AiForzaPage").then((module) => ({
@@ -73,7 +72,6 @@ const IndustryTemplatePage = lazy(() =>
     default: module.IndustryTemplatePage,
   })),
 );
-const AboutUsPage = lazy(() => import("./pages/AboutUsPage").then(m => ({default:m.AboutUsPage})));
 const ContactUsPage = lazy(() => import("./pages/ContactUsPage").then(m => ({default:m.ContactUsPage})));
 const ServicesPage = lazy(() => import("./pages/ServicesPage").then(m => ({default:m.ServicesPage})));
 const AdminLayout = lazy(() =>

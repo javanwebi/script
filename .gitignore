@@ -9,3 +9,5 @@ coverage/
 .aistudio/
 .cache/
 temp_repo/
+
+.playwright-cli/
