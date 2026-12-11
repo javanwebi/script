@@ -1,3 +1,4 @@
+import { getPublishedCustomerProforma, listPublishedCustomerProformas } from './customerPublishedProformas';
 import type { Express, Request, Response } from 'express';
 import { getPortalIdentity } from '../../api/portal';
 import { database, databaseEnabled } from './connection';
@@ -6,6 +7,14 @@ import { crmReadOnlyClient } from './crmReadOnlyClient';
 function sendError(res: Response,error: unknown) {
   const e=error as {status?:number;code?:string;message?:string};
   return res.status(e.status || 503).json({success:false,code:e.code || 'SEPIDAR_READ_FAILED',message:e.message || 'دریافت اطلاعات سپیدار انجام نشد.'});
+}
+
+async function publishedProformaCustomerId(req: Request): Promise<string> {
+  const { user } = await getPortalIdentity(req);
+  if (!user?.id) throw Object.assign(new Error('ابتدا وارد حساب مشتری شوید.'), { status: 401, code: 'PORTAL_LOGIN_REQUIRED' });
+  if (user.mustChangePassword === true) throw Object.assign(new Error('ابتدا رمز اولیه حساب را تغییر دهید.'), { status: 403, code: 'PORTAL_PASSWORD_CHANGE_REQUIRED' });
+  if (!databaseEnabled()) throw Object.assign(new Error('اتصال به پایگاه داده اصلی در دسترس نیست.'), { status: 503, code: 'PORTAL_DATABASE_UNAVAILABLE' });
+  return String(user.id);
 }
 
 async function websiteCustomerKey(req: Request, capability: 'commerce' | 'prices' | 'stock' | 'documents' | 'both' = 'commerce'): Promise<string> {
@@ -74,8 +83,10 @@ export function registerCrmReadOnlyApi(app: Express) {
   app.get('/api/portal/sepidar/proformas',async(req,res)=>{
     res.setHeader('Cache-Control','private, no-store');
     try{
-      const key=await websiteCustomerKey(req,'documents');
-      const data=await crmReadOnlyClient.listProformas(key,Math.min(100,Math.max(1,Number(req.query.limit)||50)),Math.max(0,Number(req.query.offset)||0));
+      const customerId=await publishedProformaCustomerId(req);
+      const limit=Math.min(100,Math.max(1,Math.floor(Number(req.query.limit)||50)));
+      const offset=Math.min(100000,Math.max(0,Math.floor(Number(req.query.offset)||0)));
+      const data=await listPublishedCustomerProformas(database(),customerId,limit,offset);
       return res.json({success:true,source:'sepidar',readOnly:true,data});
     }catch(error){return sendError(res,error);}
   });
@@ -92,8 +103,10 @@ export function registerCrmReadOnlyApi(app: Express) {
   app.get('/api/portal/sepidar/proformas/:id',async(req,res)=>{
     res.setHeader('Cache-Control','private, no-store');
     try{
-      const key=await websiteCustomerKey(req,'documents');
-      const data=await crmReadOnlyClient.getProforma(key,String(req.params.id));
+      const customerId=await publishedProformaCustomerId(req);
+      const documentId=String(req.params.id).trim();
+      const data=documentId.length <= 160 ? await getPublishedCustomerProforma(database(),customerId,documentId) : null;
+      if (!data) return res.status(404).json({ success:false,code:'PORTAL_PROFORMA_NOT_FOUND' });
       return res.json({success:true,source:'sepidar',readOnly:true,data});
     }catch(error){return sendError(res,error);}
   });

@@ -32,7 +32,8 @@ test('website portal reads Sepidar through CRM with customer-scoped price and do
   assert.ok(siteGate.indexOf('registerCrmReadOnlyApi(app)') < siteGate.indexOf("app.get('/api/site-access/status'"));
   assert.match(crmReadOnlyApi, /getPortalIdentity\(req\)/);
   assert.match(crmReadOnlyApi, /getCustomerPrice\(String\(req.params.sku\),key\)/);
-  assert.match(crmReadOnlyApi, /getProforma\(key,String\(req.params.id\)\)/);
+  assert.match(crmReadOnlyApi, /getPublishedCustomerProforma\(database\(\),customerId,documentId\)/);
+  assert.doesNotMatch(crmReadOnlyApi, /crmReadOnlyClient\.(?:getProforma|listProformas)\(/);
   assert.match(crmReadOnlyApi, /getInvoice\(key,String\(req.params.id\)\)/);
   assert.match(crmReadOnlyClient, /CRM_SITE_API_BASE_URL/);
   assert.doesNotMatch(crmReadOnlyClient, /VITE_/);

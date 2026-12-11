@@ -1,3 +1,5 @@
+import { getPublishedCustomerProforma, listPublishedCustomerProformas } from '../../server/db/customerPublishedProformas';
+import type { SqlClient } from '../../server/db/connection';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -54,6 +56,7 @@ test('approved fixture changes only the matching website request and appears to 
     let payload: any;
     const res = { setHeader() {}, status(n:number){ code=n; return this; },json(body:unknown){ payload=body; return this; } } as unknown as Response;
     assert.equal(resolveCustomerProforma(state.values[key][0],'buyer-a').document, null);
+    assert.equal(await getPublishedCustomerProforma(db as unknown as SqlClient,'buyer-a','FIXTURE-SEP-1'),null);
     await publish({...req,body:{...req.body,document:{...req.body.document,relatedInquiryReference:'INQ-OTHER'}}} as unknown as Request,res);
     assert.equal(code,409,JSON.stringify(payload));
     code=200;
@@ -67,6 +70,11 @@ test('approved fixture changes only the matching website request and appears to 
     assert.equal(resolveCustomerProforma(mine,'buyer-a',now).document?.id,'FIXTURE-SEP-1');
     assert.equal(resolveCustomerProforma(mine,'buyer-a',now).actionable,true);
     assert.equal(resolveCustomerProforma(mine,'buyer-b',now).document,null);
+    const clientSql = db as unknown as SqlClient;
+    assert.equal((await getPublishedCustomerProforma(clientSql,'buyer-a','FIXTURE-SEP-1'))?.id,'FIXTURE-SEP-1');
+    assert.equal(await getPublishedCustomerProforma(clientSql,'buyer-b','FIXTURE-SEP-1'),null);
+    assert.deepEqual((await listPublishedCustomerProformas(clientSql,'buyer-b',50,0)).items,[]);
+    assert.equal((await listPublishedCustomerProformas(clientSql,'buyer-a',50,0)).total,1);
     assert.equal(other.status,'pending');
     assert.equal(String(other.sepidarDocument?.id || ''),'');
   } finally {
