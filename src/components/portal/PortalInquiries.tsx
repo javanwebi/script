@@ -7,6 +7,7 @@ import { useAuth } from "../../context/AuthContext";
 import { memberPath } from "../storefront/MemberAccess";
 import { toPersianDigits, formatPrice } from "../../utils/formatters";
 import "./PortalInquiries.css";
+import { resolveCustomerProforma } from "../../utils/customerProformaPresentation";
 import { matchesQuoteFilter, type CustomerOrderFilter } from "../../utils/customerOrderFilters";
 
 type Decision = "accept" | "reject";
@@ -22,7 +23,13 @@ export function PortalInquiries({ labels, filter, hideHeader = false }: { labels
   const text = (value: string) => labels[value] || value;
 
   useEffect(() => setVisibleCount(20), [filter]);
-  const visibleInquiries = filter ? inquiries.filter((item) => matchesQuoteFilter(item, filter)) : inquiries;
+  const visibleInquiries = filter ? inquiries.filter((item) => {
+    const presentation = resolveCustomerProforma(item, currentUser?.id);
+    const status = presentation.status === "awaiting_validity" ||
+      (!presentation.document && ["answered", "approved"].includes(presentation.status))
+      ? "pending" : presentation.status;
+    return matchesQuoteFilter({ status }, filter);
+  }) : inquiries;
   if (!visibleInquiries.length) return null;
 
   const handleDecision = async (inquiryId: string, decision: Decision) => {
@@ -44,7 +51,7 @@ export function PortalInquiries({ labels, filter, hideHeader = false }: { labels
   const statusLabel = (status: string, hasSepidarDocument: boolean) => {
     if (isQuoteAwaitingReview(status)) return "در حال پردازش پیش‌فاکتور";
     if (status === "answered" && hasSepidarDocument) return "پیش‌فاکتور سپیدار آماده بررسی";
-    if (status === "answered") return "در انتظار دریافت سند رسمی سپیدار";
+    if (status === "answered" || status === "awaiting_validity") return "در انتظار تکمیل پیش‌فاکتور";
     if (status === "approved") return "تأیید شما ثبت شد";
     if (status === "rejected") return "درخواست رد شده";
     if (status === "expired") return "اعتبار سند پایان یافته";
@@ -68,13 +75,13 @@ export function PortalInquiries({ labels, filter, hideHeader = false }: { labels
           {text("درخواست‌های من")}
         </div>
         <p className="text-xs leading-6 text-slate-500">
-          درخواست‌ها در CRM پیگیری می‌شوند؛ قیمت، موجودی، پیش‌فاکتور و فاکتور رسمی از سپیدار دریافت می‌شود.
+          وضعیت درخواست و سند رسمی را اینجا دنبال کنید.
         </p>
       </header>}
 
       <div className="space-y-3">
         {visibleInquiries.slice(0, visibleCount).map((item) => {
-          const document = item.sepidarDocument;
+          const { document, status: displayStatus, actionable } = resolveCustomerProforma(item, currentUser?.id);
           const sourceLines = document?.lines?.length
             ? document.lines.map((line) => ({
                 productCode: line.sku,
@@ -91,18 +98,18 @@ export function PortalInquiries({ labels, filter, hideHeader = false }: { labels
               }]);
           const totalQuantity = sourceLines.reduce((sum, line) => sum + Number(line.quantity || 0), 0);
           const paymentPolicy = parseQuotePaymentPolicy(item.crmPaymentPolicy);
-          const isReady = Boolean(document) && item.status === "answered";
-          const isAccepted = Boolean(document) && item.status === "approved";
+          const isReady = actionable && displayStatus === "answered";
+          const isAccepted = actionable && displayStatus === "approved";
           const isBusy = busyId === item.id;
           const currencyLabel = document?.currency === "TOMAN" ? "تومان" : "ریال";
 
           return (
-            <article key={item.id} className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-sm">
+            <article key={item.id} className="portal-proforma-card rounded-2xl border border-[#eee6dc] bg-white p-4 sm:p-5">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <strong className="text-sm font-black text-[#55565A]">{item.requestNumber || item.id}</strong>
-                    <span className={statusClass(item.status)}>{statusLabel(item.status, Boolean(document))}</span>
+                    <strong className="break-all text-sm font-black text-[#55565A]">{item.requestNumber || item.id}</strong>
+                    <span className={statusClass(displayStatus)}>{statusLabel(displayStatus, Boolean(document))}</span>
                   </div>
                   <p className="mt-1 text-[11px] text-slate-500">
                     ثبت {item.date} · {toPersianDigits(sourceLines.length)} قلم کالا · {toPersianDigits(totalQuantity)} عدد
@@ -115,7 +122,19 @@ export function PortalInquiries({ labels, filter, hideHeader = false }: { labels
                 )}
               </div>
 
-              <div className="mt-4 divide-y divide-slate-100 rounded-xl border border-slate-100">
+              {(!document && ["pending", "reviewing", "answered", "approved"].includes(displayStatus)) && (
+                <div className="portal-proforma-next mt-3 rounded-xl border border-orange-100 bg-[#fff9f3] p-3 text-xs leading-6 text-slate-700">
+                  <Clock3 size={17} className="shrink-0 text-[#b74a14]" aria-hidden="true" />
+                  <div>
+                    <strong className="text-slate-900">درخواست شما ثبت شده</strong>
+                    <p>فعلاً کاری لازم نیست. پیش‌فاکتور رسمی پس از بررسی و تأیید فروش، همین‌جا نمایش داده می‌شود.</p>
+                  </div>
+                </div>
+              )}
+
+              <details className="mt-4 rounded-xl border border-[#eee6dc]" open={sourceLines.length === 1}>
+                <summary className="cursor-pointer rounded-xl px-3 py-2 text-xs font-semibold text-slate-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#b74a14]">اقلام درخواست</summary>
+                <div className="divide-y divide-slate-100 border-t border-[#eee6dc]">
                 {sourceLines.map((line) => (
                   <div key={line.productCode} className="flex flex-wrap items-center justify-between gap-2 px-3 py-3">
                     <div className="min-w-0">
@@ -132,23 +151,8 @@ export function PortalInquiries({ labels, filter, hideHeader = false }: { labels
                     )}
                   </div>
                 ))}
-              </div>
-
-              {!document && isQuoteAwaitingReview(item.status) && (
-                <div className="mt-3 flex items-start gap-2 rounded-xl border border-orange-100 bg-orange-50/70 p-3 text-xs leading-6 text-orange-900">
-                  <Clock3 size={17} className="mt-0.5 shrink-0 text-[#E56B1E]" />
-                  <div>
-                    <strong>درخواست شما در CRM ثبت شده است.</strong>
-                    <p>کارشناس فروش درخواست را پیگیری می‌کند و پیش‌فاکتور رسمی پس از صدور در سپیدار، در همین بخش نمایش داده می‌شود.</p>
-                  </div>
                 </div>
-              )}
-
-              {!document && item.status === "answered" && (
-                <div className="mt-3 rounded-xl border border-amber-100 bg-amber-50/70 p-3 text-xs leading-6 text-amber-900">
-                  پاسخ قدیمی یا قیمت محلی نمایش داده نمی‌شود. منتظر دریافت سند رسمی از سپیدار باشید.
-                </div>
-              )}
+              </details>
 
               {document && (
                 <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-50 p-3">
@@ -176,13 +180,14 @@ export function PortalInquiries({ labels, filter, hideHeader = false }: { labels
                   <p className="text-[10px] text-slate-500">انتخاب روش پرداخت در مرحله تکمیل سفارش و پس از کنترل اعتبار انجام می‌شود.</p>
                 </div> : <p className="text-amber-800">در انتظار تعیین شرایط پرداخت از سوی واحد فروش</p>}
               </div>}
+              {displayStatus === "awaiting_validity" && <p className="mt-3 rounded-lg bg-orange-50 p-3 text-xs text-slate-700">مهلت اعتبار سند هنوز تأیید نشده است. فعلاً اقدامی لازم نیست.</p>}
               {isReady && (
                 <div className="mt-4 flex flex-col gap-3 rounded-xl border border-orange-100 bg-orange-50/40 p-3">
                   <div className="flex items-start gap-2 text-xs leading-6 text-slate-700">
                     <CheckCircle2 size={17} className="mt-0.5 shrink-0 text-[#E56B1E]" />
                     <p>سند رسمی سپیدار آماده بررسی است. تأیید یا رد شما در پرونده CRM ثبت می‌شود و سند حسابداری تغییر نمی‌کند.</p>
                   </div>
-                  <div className="flex flex-wrap gap-2">
+                  <div className="flex flex-col gap-2 sm:flex-row">
                     <button type="button" disabled={isBusy || !paymentPolicy} onClick={() => void handleDecision(item.id, "accept")} className="inline-flex min-h-10 flex-1 items-center justify-center gap-2 rounded-xl bg-[#E56B1E] px-4 py-2 text-xs font-black text-white transition hover:bg-[#c85612] disabled:opacity-50">
                       {isBusy ? <LoaderCircle size={15} className="animate-spin" /> : <CheckCircle2 size={15} />} تأیید پیش‌فاکتور
                     </button>
@@ -197,8 +202,8 @@ export function PortalInquiries({ labels, filter, hideHeader = false }: { labels
                 <div className="mt-4 flex items-start gap-2 rounded-xl border border-emerald-100 bg-emerald-50/60 p-3 text-xs leading-6 text-emerald-900">
                   <CheckCircle2 size={17} className="mt-0.5 shrink-0" />
                   <div className="flex-1 space-y-2">
-                    <p>تأیید شما در پرونده CRM ثبت شد. اقلام و مبالغ رسمی این پیش‌فاکتور بدون تغییر به سبد خرید منتقل می‌شوند.</p>
-                    <button type="button" className="rounded-lg bg-[#E56B1E] px-4 py-2 text-white font-bold" onClick={()=>{if(addAcceptedQuoteToCart(item.id)) navigate('/cart');}}>افزودن به سبد خرید</button>
+                    <p>تأیید شما در پرونده CRM ثبت شد. قدم بعدی: پیش‌فاکتور تأییدشده را برای تکمیل خرید به سبد ببرید.</p>
+                    <button type="button" className="rounded-lg bg-[#E56B1E] px-4 py-2 text-white font-bold" onClick={()=>{if(addAcceptedQuoteToCart(item.id)) navigate("/cart");}}>افزودن به سبد خرید</button>
                   </div>
                 </div>
               )}

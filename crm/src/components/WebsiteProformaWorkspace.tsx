@@ -24,6 +24,7 @@ export default function WebsiteProformaWorkspace({
 }) {
   const [section, setSection] = useState<'requests' | 'documents'>('requests');
   const [notice, setNotice] = useState('');
+  const [copyState, setCopyState] = useState<{ reference: string; ok: boolean } | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   if (!access.requests) return <p role="status" className="p-6 text-sm" dir="rtl">دسترسی مشاهدهٔ پیش‌فاکتورها برای این حساب فعال نیست.</p>;
 
@@ -57,7 +58,22 @@ export default function WebsiteProformaWorkspace({
           <h3 className="font-bold text-slate-900">{row.customerName || 'مشتری سایت'}{row.companyName ? ` · ${row.companyName}` : ''}</h3>
           <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs">{statuses[row.status] || 'وضعیت ثبت‌شده'}</span>
         </div>
-        <p className="text-xs text-slate-600">مرجع ثبت در سپیدار: <code dir="ltr" className="select-all break-all">{row.externalId}</code></p>
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-50 p-2" dir="rtl">
+          <div className="min-w-0 text-xs text-slate-600">مرجع ثبت در سپیدار: <code dir="ltr" className="select-all break-all font-semibold text-slate-800">{row.externalId}</code></div>
+          <button type="button" className="min-h-10 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-700" onClick={async () => {
+            try {
+              await navigator.clipboard.writeText(row.externalId);
+              setCopyState({ reference: row.externalId, ok: true });
+            } catch {
+              setCopyState({ reference: row.externalId, ok: false });
+            }
+          }}>کپی مرجع</button>
+        </div>
+        {copyState && copyState.reference === row.externalId && <p role="status" className="text-xs text-slate-700">{copyState.ok ? 'مرجع کپی شد.' : 'کپی خودکار انجام نشد؛ شماره را انتخاب و کپی کنید.'}</p>}
+        {['new', 'reviewing', 'technical_check', 'supply_check', 'pricing'].includes(row.status) &&
+          <p className="text-xs text-slate-700"><strong>قدم بعد:</strong> درخواست را بررسی و هنگام صدور سند در سپیدار همین مرجع را وارد کنید.</p>}
+        {row.status === 'proforma_ready' && <p className="text-xs text-slate-700"><strong>قدم بعد:</strong> سند را در «اسناد سپیدار» بررسی کنید. انتشار فقط با مجوز تأیید انجام می‌شود.</p>}
+
         {row.assignedExpert && <p className="text-xs text-slate-600">کارشناس: {row.assignedExpert}</p>}
         {Array.isArray(row.items) && row.items.length > 0 && <details>
           <summary className="cursor-pointer text-xs font-semibold">اقلام درخواست</summary>
