@@ -1,3 +1,4 @@
+import { applySepidarCustomerLedger } from './server/sepidarCustomerLink.ts';
 import { filterWebsiteProformaDocuments, getProformaWorkspaceAccess } from './proformaWorkspaceAccess.ts';
 import express, { Request, Response, NextFunction } from 'express';
 import { parseQuotePaymentPolicy } from './server/quotePaymentPolicy.ts';
@@ -24,7 +25,6 @@ import {
   PriceListItemRecord,
   PriceListRecord,
   DealRecord,
-  PaymentMethodType,
   ProformaLineItemRecord,
   ProformaRecord,
   UnifiedInquiryRecord,
@@ -365,6 +365,10 @@ app.post('/api/crm/contacts/:id/sepidar-customer-link', requireStaffAuth, (req, 
     const db = crmRepo.read();
     const contact = db.contacts.find((item) => item.id === contactId);
     if (!contact) return res.status(404).json({ ok: false, code: 'CRM_CONTACT_NOT_FOUND' });
+    const actor = req.staffAuth!;
+    if (!filterRecordsByDataScope(actor, [contact], db).length) {
+      return res.status(403).json({ ok: false, code: 'CRM_CONTACT_SCOPE_FORBIDDEN' });
+    }
     const page = await sepidarReadOnly.listCustomers({ customerCode, limit: 10, offset: 0 });
     const matches = page.items.filter((item) => String(item.customerCode).trim() === customerCode);
     if (matches.length !== 1) return res.status(matches.length ? 409 : 404).json({ ok: false, code: matches.length ? 'SEPIDAR_CUSTOMER_CODE_AMBIGUOUS' : 'SEPIDAR_CUSTOMER_NOT_FOUND' });
@@ -373,39 +377,12 @@ app.post('/api/crm/contacts/:id/sepidar-customer-link', requireStaffAuth, (req, 
     const duplicate = db.contacts.find((item) => item.id !== contactId && item.accountingCode === customer.customerCode);
     if (duplicate) return res.status(409).json({ ok: false, code: 'SEPIDAR_CUSTOMER_ALREADY_LINKED', error: 'این کد حساب قبلاً به پرونده دیگری در CRM متصل شده است.' });
 
-    const sourcePayment = customer.paymentProfile || {};
-    const allowedMethods: PaymentMethodType[] = Array.isArray(sourcePayment.allowedMethods)
-      ? sourcePayment.allowedMethods.filter((method): method is PaymentMethodType => ['cash', 'credit', 'check'].includes(String(method)))
-      : [];
-    const defaultMethod = allowedMethods.includes(sourcePayment.defaultMethod as PaymentMethodType)
-      ? sourcePayment.defaultMethod as PaymentMethodType
-      : null;
-    const numeric = (value: unknown) => Number.isFinite(Number(value)) && Number(value) >= 0 ? Number(value) : 0;
     const syncedAt = new Date().toISOString();
     let updated: ContactRecord | null = null;
     crmRepo.update((d) => {
       const current = d.contacts.find((item) => item.id === contactId);
       if (!current) throw new Error('CRM_CONTACT_NOT_FOUND_DURING_SEPIDAR_LINK');
-      current.accountingCode = customer.customerCode;
-      current.priceListId = null;
-      current.gradeCode = customer.priceListCode || null;
-      current.commercialDataStatus = 'linked';
-      current.commercialDataSyncedAt = syncedAt;
-      current.currentDebt = customer.currentDebt !== undefined ? numeric(customer.currentDebt) : undefined;
-      current.paymentProfile = {
-        allowedMethods,
-        defaultMethod,
-        cashDiscountPercent: numeric(sourcePayment.cashDiscountPercent),
-        creditLimit: numeric(sourcePayment.creditLimit),
-        creditUsed: numeric(sourcePayment.creditUsed),
-        creditTermDays: numeric(sourcePayment.creditTermDays),
-        checkLimit: numeric(sourcePayment.checkLimit),
-        checkMaxDays: numeric(sourcePayment.checkMaxDays),
-        activeChecksCount: numeric(sourcePayment.activeChecksCount),
-        activeChecksAmount: numeric(sourcePayment.activeChecksAmount),
-        notes: current.paymentProfile?.notes || '',
-      };
-      current.updatedAt = syncedAt;
+      applySepidarCustomerLedger(current, customer, syncedAt);
       updated = { ...current, paymentProfile: { ...current.paymentProfile } };
       appendCustomerEventInDb(d, {
         contactId,
