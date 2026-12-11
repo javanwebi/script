@@ -14,6 +14,7 @@ import {
   PinnedRecord,
 } from './types';
 import Sidebar from './components/Sidebar';
+import { getProformaWorkspaceAccess } from '../proformaWorkspaceAccess.ts';
 import TopHeader, { TopNotificationItem } from './components/TopHeader';
 import AuthGate from './components/AuthGate';
 import { crmApi, setOnUnauthorizedHandler } from './services/crmApi';
@@ -21,7 +22,7 @@ import { CheckCircle2, AlertCircle, Loader2 } from 'lucide-react';
 
 // Route-level code splitting for all heavy CRM modules
 const MyWorkspaceView = lazy(() => import('./components/MyWorkspaceView'));
-const InquiriesInboxView = lazy(() => import('./components/InquiriesInboxView'));
+const WebsiteProformaWorkspace = lazy(() => import('./components/WebsiteProformaWorkspace'));
 const QuickSaleModal = lazy(() => import('./components/QuickSaleModal'));
 const OrdersShippingView = lazy(() => import('./components/OrdersShippingView'));
 const FinanceView = lazy(() => import('./components/FinanceView'));
@@ -243,7 +244,8 @@ export default function App() {
   const inquiriesBadgeCount = useMemo(
     () =>
       (bootstrap?.inquiries || []).filter(
-        (i: any) => !['converted', 'cancelled'].includes(i.status)
+        (i: any) => i.sourceSystem === 'sanatpish' && i.externalId &&
+          ['new', 'reviewing', 'technical_check', 'supply_check', 'pricing'].includes(i.status)
       ).length,
     [bootstrap?.inquiries]
   );
@@ -626,6 +628,7 @@ export default function App() {
     );
   }
 
+  const proformaAccess = getProformaWorkspaceAccess(session.effective);
   return (
     <div className="min-h-screen bg-[#f4f6f9] text-[#1e293b] flex flex-col font-sans antialiased selection:bg-teal-500 selection:text-white">
       {import.meta.env.VITE_CRM_PREVIEW_MODE === 'true' && (
@@ -665,8 +668,7 @@ export default function App() {
         }}
         effectiveAuth={session.effective}
         warningDealsCount={warningDealsCount}
-        proformasBadgeCount={proformasBadgeCount}
-        inquiriesBadgeCount={inquiriesBadgeCount}
+        proformasBadgeCount={inquiriesBadgeCount + (proformaAccess.docs ? proformasBadgeCount : 0)}
         approvalsBadgeCount={approvalsBadgeCount}
       />
 
@@ -874,15 +876,6 @@ export default function App() {
                 onRefresh={refreshBootstrap}
               />
             </main>
-          ) : activeNavModule === 'inquiries' ? (
-            <main className="flex-1 overflow-auto">
-              <InquiriesInboxView
-                bootstrap={bootstrap}
-                sepidarAuthority={bootstrap.sepidarAuthority}
-                onRefresh={refreshBootstrap}
-                onNavigate={(mod) => setActiveNavModule(mod)}
-              />
-            </main>
           ) : activeNavModule === 'orders' || activeNavModule.startsWith('orders-') ? (
             <main className="flex-1 overflow-auto">
               <OrdersShippingView
@@ -1035,9 +1028,13 @@ export default function App() {
                 onShowToast={(msg, type) => showToast(msg, type)}
               />
             </main>
-          ) : activeNavModule === 'proformas' ? (
+          ) : activeNavModule === 'proformas' || activeNavModule === 'inquiries' ? (
             <main className="flex-1 overflow-auto flex flex-col">
-              <ProformasView
+              <WebsiteProformaWorkspace
+                inquiries={bootstrap.inquiries}
+                access={proformaAccess}
+                onRefresh={refreshBootstrap}
+                documents={<ProformasView
                 proformas={proformas}
                 finalInvoices={finalInvoices}
                 sellerProfile={bootstrap.sellerProfile}
@@ -1048,9 +1045,12 @@ export default function App() {
                 priceListItems={priceListItems}
                 sepidarAuthority={bootstrap.sepidarAuthority}
                 salesReps={bootstrap.settingsLists?.salesReps}
+                mayPublish={proformaAccess.publish}
+                mayViewInvoices={proformaAccess.invoices}
                 onRefreshBootstrap={refreshBootstrap}
                 onOpenProformaDossier={(proformaId) => openDossier('proforma', proformaId)}
                 onShowToast={(msg, type) => showToast(msg, type)}
+                />}
               />
             </main>
           ) : activeNavModule === 'integrations' ? (

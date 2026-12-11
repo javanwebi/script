@@ -311,10 +311,10 @@ export const crmApi = {
     requestJson<{ ok: boolean; source: 'sepidar'; readOnly: true; data: SepidarReadPage<SepidarCustomerPrice> }>('/api/crm/sepidar/prices?customerCode=' + encodeURIComponent(customerCode)),
   getSepidarStock: (sku: string, warehouse?: string) =>
     requestJson<{ ok: boolean; source: 'sepidar'; readOnly: true; data: SepidarStock }>('/api/crm/sepidar/stock/' + encodeURIComponent(sku) + (warehouse ? '?warehouse=' + encodeURIComponent(warehouse) : '')),
-  getSepidarProformas: (customerCode?: string) =>
-    requestJson<{ ok: boolean; source: 'sepidar'; readOnly: true; data: SepidarReadPage<SepidarCommercialDocument> }>('/api/crm/sepidar/proformas' + (customerCode ? '?customerCode=' + encodeURIComponent(customerCode) : '')),
-  getSepidarInvoices: (customerCode?: string) =>
-    requestJson<{ ok: boolean; source: 'sepidar'; readOnly: true; data: SepidarReadPage<SepidarCommercialDocument> }>('/api/crm/sepidar/invoices' + (customerCode ? '?customerCode=' + encodeURIComponent(customerCode) : '')),
+  getSepidarProformas: (customerCode?: string, offset = 0) =>
+    requestJson<{ ok: boolean; source: 'sepidar'; readOnly: true; data: SepidarReadPage<SepidarCommercialDocument> }>('/api/crm/sepidar/proformas' + '?' + new URLSearchParams({ offset: String(offset), ...(customerCode ? { customerCode } : {}) }).toString()),
+  getSepidarInvoices: (customerCode?: string, offset = 0) =>
+    requestJson<{ ok: boolean; source: 'sepidar'; readOnly: true; data: SepidarReadPage<SepidarCommercialDocument> }>('/api/crm/sepidar/invoices' + '?' + new URLSearchParams({ offset: String(offset), ...(customerCode ? { customerCode } : {}) }).toString()),
   publishSepidarProformaToWebsite: (documentId: string, paymentPolicy: import('../../server/quotePaymentPolicy').QuotePaymentPolicy) =>
     requestJson<{ ok: boolean; duplicate: boolean; inquiryId: string; documentNumber: string }>('/api/crm/sepidar/proformas/' + encodeURIComponent(documentId) + '/publish-to-site', { method: 'POST', body: JSON.stringify({ paymentPolicy }) }),
 

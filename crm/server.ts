@@ -1,3 +1,4 @@
+import { filterWebsiteProformaDocuments, getProformaWorkspaceAccess } from './proformaWorkspaceAccess.ts';
 import express, { Request, Response, NextFunction } from 'express';
 import { parseQuotePaymentPolicy } from './server/quotePaymentPolicy.ts';
 import path from 'path';
@@ -445,24 +446,36 @@ app.get('/api/crm/sepidar/stock/:sku', requireStaffAuth, (req,res,next)=>{
 }, (req, res) =>
   sendSepidarRead(res, () => sepidarReadOnly.getStock({ sku: String(req.params.sku), warehouseCode: req.query.warehouse ? String(req.query.warehouse) : undefined }))
 );
-app.get('/api/crm/sepidar/proformas', requireStaffAuth, requireSepidarReadAccess, (req, res) =>
-  sendSepidarRead(res, () => sepidarReadOnly.listProformas({
-    customerCode: req.query.customerCode ? String(req.query.customerCode) : undefined,
-    limit: Math.min(100, Math.max(1, Number(req.query.limit) || 50)),
-    offset: Math.max(0, Number(req.query.offset) || 0),
-  }))
-);
-app.get('/api/crm/sepidar/invoices', requireStaffAuth, requireSepidarReadAccess, (req, res) =>
-  sendSepidarRead(res, () => sepidarReadOnly.listInvoices({
-    customerCode: req.query.customerCode ? String(req.query.customerCode) : undefined,
-    limit: Math.min(100, Math.max(1, Number(req.query.limit) || 50)),
-    offset: Math.max(0, Number(req.query.offset) || 0),
-  }))
-);
+function staffSepidarDocuments(kind: 'proforma' | 'invoice') {
+  return (req: Request, res: Response) => {
+    const ctx = req.staffAuth;
+    const access = getProformaWorkspaceAccess(ctx);
+    if (!ctx || !(kind === 'proforma' ? access.docs : access.invoices)) {
+      return res.status(403).json({ ok: false, code: 'SEPIDAR_DOCUMENT_READ_FORBIDDEN' });
+    }
+    return sendSepidarRead(res, async () => {
+      const read = kind === 'proforma' ? sepidarReadOnly.listProformas : sepidarReadOnly.listInvoices;
+      const data = await read({
+        customerCode: typeof req.query.customerCode === 'string' ? req.query.customerCode : undefined,
+        limit: Math.min(100, Math.max(1, Number(req.query.limit) || 50)),
+        offset: Math.max(0, Number(req.query.offset) || 0),
+      });
+      if (ctx.isSuperAdmin) return data;
+      const db = crmRepo.read();
+      const scoped = filterRecordsByDataScope(ctx, db.inquiries, db);
+      return {
+        items: filterWebsiteProformaDocuments(data.items, scoped, db.contacts),
+        nextOffset: data.nextOffset,
+      };
+    });
+  };
+}
+app.get('/api/crm/sepidar/proformas', requireStaffAuth, staffSepidarDocuments('proforma'));
+app.get('/api/crm/sepidar/invoices', requireStaffAuth, staffSepidarDocuments('invoice'));
 
 app.post('/api/crm/sepidar/proformas/:id/publish-to-site', requireStaffAuth, (req, res, next) => {
   const ctx = req.staffAuth;
-  if (!ctx || (!ctx.isSuperAdmin && !hasStaffPermission(ctx, 'integrations', 'edit'))) {
+  if (!ctx || !getProformaWorkspaceAccess(ctx).publish) {
     return res.status(403).json({ ok: false, code: 'SEPIDAR_PUBLISH_FORBIDDEN' });
   }
   next();
@@ -476,11 +489,14 @@ app.post('/api/crm/sepidar/proformas/:id/publish-to-site', requireStaffAuth, (re
       return res.status(403).json({ok:false,code:'CRM_PAYMENT_POLICY_FORBIDDEN',error:'تعیین شرایط اعتباری و چکی نیازمند مجوز تأیید اعتبار است.'});
     }
     const response = await sepidarReadOnly.listProformas({ documentId: String(req.params.id), limit: 1, offset: 0 });
-    const document = response.items.find((item) => item.id === String(req.params.id));
-    if (!document) return res.status(404).json({ ok: false, code: 'SEPIDAR_PROFORMA_NOT_FOUND' });
+    const documents = response.items.filter((item) => item.id === String(req.params.id));
+    if (documents.length !== 1 || response.nextOffset != null) return res.status(documents.length === 0 ? 404 : 409).json({ ok: false, code: documents.length === 0 ? 'SEPIDAR_PROFORMA_NOT_FOUND' : 'SEPIDAR_PROFORMA_NOT_UNIQUE' });
+    const [document] = documents;
     if (!document.relatedInquiryReference) return res.status(409).json({ ok: false, code: 'SEPIDAR_INQUIRY_REFERENCE_REQUIRED', error: 'برای اتصال خودکار، شماره/شناسه استعلام CRM باید در مرجع سند سپیدار ثبت شده باشد.' });
     const db = crmRepo.read();
-    const inquiry = db.inquiries.find((item) => item.sourceSystem === 'sanatpish' && item.externalId === document.relatedInquiryReference);
+    const matches = db.inquiries.filter((item) => item.sourceSystem === 'sanatpish' && item.externalId === document.relatedInquiryReference);
+    if (matches.length > 1) return res.status(409).json({ ok: false, code: 'CRM_INQUIRY_REFERENCE_NOT_UNIQUE' });
+    const [inquiry] = matches;
     if (!inquiry || !inquiry.externalId) return res.status(404).json({ ok: false, code: 'CRM_INQUIRY_NOT_FOUND' });
     if (!inquiry.contactId) return res.status(409).json({ ok: false, code: 'CRM_CUSTOMER_LINK_REQUIRED' });
     const contact = db.contacts.find((item) => item.id === inquiry.contactId);
@@ -1924,31 +1940,8 @@ app.put('/api/crm/settings/lists', (req, res) => {
 });
 
 // ==================== CRM PROFORMA & FINAL INVOICE ROUTES ====================
-app.get('/api/crm/proformas', async (_req, res) => {
-  try {
-    const data = await sepidarReadOnly.listProformas({});
-    res.setHeader('Cache-Control', 'private, no-store');
-    res.json({ ok: true, source: 'sepidar', readOnly: true, data });
-  } catch (error) {
-    if (error instanceof SepidarReadOnlyUnavailableError) {
-      return res.status(503).json({ ok: false, code: error.code, error: error.message, data: [] });
-    }
-    res.status(502).json({ ok: false, code: 'SEPIDAR_READ_FAILED', error: 'دریافت پیش‌فاکتورهای سپیدار ناموفق بود.' });
-  }
-});
-
-app.get('/api/crm/final-invoices', async (_req, res) => {
-  try {
-    const data = await sepidarReadOnly.listInvoices({});
-    res.setHeader('Cache-Control', 'private, no-store');
-    res.json({ ok: true, source: 'sepidar', readOnly: true, data });
-  } catch (error) {
-    if (error instanceof SepidarReadOnlyUnavailableError) {
-      return res.status(503).json({ ok: false, code: error.code, error: error.message, data: [] });
-    }
-    res.status(502).json({ ok: false, code: 'SEPIDAR_READ_FAILED', error: 'دریافت فاکتورهای سپیدار ناموفق بود.' });
-  }
-});
+app.get('/api/crm/proformas', requireStaffAuth, staffSepidarDocuments('proforma'));
+app.get('/api/crm/final-invoices', requireStaffAuth, staffSepidarDocuments('invoice'));
 
 const sepidarDocumentReadOnly = (_req: Request, res: Response) => res.status(405).json({
   ok: false,
