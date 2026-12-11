@@ -1,3 +1,4 @@
+import WebsitePriceSettings from './WebsitePriceSettings';
 import { useState, useEffect } from 'react';
 import { SettingsTabId, SMSSubTabId } from './types';
 import SettingsSidebar from './SettingsSidebar';
@@ -22,6 +23,7 @@ import {
 
 interface SettingsViewProps {
   initialTab?: SettingsTabId;
+  canManageWebsitePrices?: boolean;
   initialSMSSubTab?: SMSSubTabId;
   onBackToDeals?: () => void;
   bootstrap?: CrmBootstrapData | null;
@@ -38,6 +40,7 @@ interface SettingsViewProps {
 
 export default function SettingsView({
   initialTab = 'import',
+  canManageWebsitePrices = false,
   initialSMSSubTab = 'smsAnswer',
   bootstrap,
   contacts = [],
@@ -63,6 +66,7 @@ export default function SettingsView({
     >
       <SettingsSidebar
         activeTab={activeTab}
+        canManageWebsitePrices={canManageWebsitePrices}
         onSelectTab={(tab) => setActiveTab(tab)}
       />
 
@@ -119,7 +123,8 @@ export default function SettingsView({
             onShowToast={onShowToast}
           />
         )}
-        {activeTab !== 'sms' &&
+        {activeTab === 'websitePrices' && canManageWebsitePrices && <WebsitePriceSettings contacts={contacts} />}
+        {activeTab !== 'websitePrices' && activeTab !== 'sms' &&
           activeTab !== 'contacts' &&
           activeTab !== 'lostReasons' &&
           activeTab !== 'leadSources' &&

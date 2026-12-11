@@ -1,3 +1,4 @@
+import { createWebsitePricePolicyRouter } from './server/routes/websitePricePolicyRoutes.ts';
 import { applySepidarCustomerLedger } from './server/sepidarCustomerLink.ts';
 import { filterWebsiteProformaDocuments, getProformaWorkspaceAccess } from './proformaWorkspaceAccess.ts';
 import express, { Request, Response, NextFunction } from 'express';
@@ -126,7 +127,7 @@ if (CRM_POSTGRES_RUNTIME && !CRM_PREVIEW_MODE && process.env.CRM_CANONICAL_LINKS
 // Production CRM routes use a request-scoped PostgreSQL snapshot adapter.
 // The legacy JSON repository remains available only to local development and
 // the explicitly isolated read-only preview.
-if (CRM_POSTGRES_RUNTIME && !CRM_PREVIEW_MODE) { app.use(createShippingCatalogRouter()); app.use(createQuoteCheckoutRouter()); app.use(createQuoteFulfillmentRouter()); }
+if (CRM_POSTGRES_RUNTIME && !CRM_PREVIEW_MODE) { app.use(createShippingCatalogRouter()); app.use(createQuoteCheckoutRouter()); app.use(createQuoteFulfillmentRouter()); app.use(createWebsitePricePolicyRouter()); }
 const postgresCrmRuntime = CRM_POSTGRES_RUNTIME ? createPostgresCrmRuntime() : null;
 if (postgresCrmRuntime) {
   installCrmRepositoryAdapter(postgresCrmRuntime.adapter);

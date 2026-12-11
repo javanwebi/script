@@ -127,6 +127,7 @@ export interface ImportHistoryItem {
 }
 
 export type SettingsTabId =
+  | 'websitePrices'
   | 'ticketing'
   | 'automation'
   | 'reservation'

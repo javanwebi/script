@@ -1,9 +1,10 @@
-import { useState, useMemo } from 'react';
+import React, { useState, useMemo } from 'react';
 import { Search } from 'lucide-react';
 import { SettingsTabId } from './types';
 
 interface SettingsSidebarProps {
   activeTab: SettingsTabId;
+  canManageWebsitePrices?: boolean;
   onSelectTab: (tab: SettingsTabId) => void;
 }
 
@@ -16,6 +17,7 @@ interface MenuItem {
 
 export default function SettingsSidebar({
   activeTab,
+  canManageWebsitePrices = false,
   onSelectTab,
 }: SettingsSidebarProps) {
   const [searchTerm, setSearchTerm] = useState('');
@@ -33,6 +35,7 @@ export default function SettingsSidebar({
     { id: 'activities', title: 'فعالیت ها' },
     { id: 'surveys', title: 'نظرسنجی' },
     { id: 'products', title: 'محصولات و خدمات' },
+    ...(canManageWebsitePrices ? [{ id: 'websitePrices' as const, title: 'قیمت‌گذاری سایت' }] : []),
     { id: 'users', title: 'کاربران و امنیت' },
     { id: 'notes', title: 'یادداشت ها' },
     { id: 'baseSettings', title: 'تنظیمات پایه' },

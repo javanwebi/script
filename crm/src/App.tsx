@@ -1154,6 +1154,7 @@ export default function App() {
           ) : activeNavModule === 'settings' || activeNavModule.startsWith('settings') ? (
             <main className="flex-1 overflow-auto flex flex-col">
               <SettingsView
+                canManageWebsitePrices={session.effective.isSuperAdmin === true}
                 initialTab={
                   activeNavModule === 'settings-import'
                     ? 'import'
