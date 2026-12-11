@@ -1,3 +1,4 @@
+import DossierForzaSummary from './DossierForzaSummary';
 import React, { useState, useMemo } from 'react';
 import {
   User,
@@ -1235,6 +1236,7 @@ export default function CustomerDossierPage({
             />
 
             {/* Unified Filterable History & Timeline */}
+            <DossierForzaSummary key={contact.id} contactId={contact.id} />
             <UnifiedTimelineFeed
               items={unifiedFeed}
               pinnedNotes={notes.filter((n) => n.isPinned)}

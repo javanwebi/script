@@ -1,3 +1,5 @@
+import { databaseEnabled, transaction } from '../../../server/db/connection.ts';
+import { readDossierForzaSummary } from '../dossierForzaSummary.ts';
 import { Router } from 'express';
 import crypto from 'crypto';
 import fs from 'fs';
@@ -17,7 +19,7 @@ import {
   ProformaRecord,
   RecurringFollowupConfig,
 } from '../db.ts';
-import { requireStaffAuth } from '../auth.ts';
+import { filterRecordsByDataScope, requirePermission, requireStaffAuth } from '../auth.ts';
 import { resolveSafeChildPath } from '../security.ts';
 
 const UPLOADS_DIR = path.resolve(process.cwd(), 'data', 'uploads');
@@ -59,6 +61,28 @@ function getSafeExtension(fileName: string, mimeType: string): string {
 
 export function createDossierRouter(): Router {
   const router = Router();
+
+  router.get('/api/crm/contacts/:id/forza-summary',requireStaffAuth,requirePermission('contacts','view'),async(req,res)=>{
+    res.setHeader('Cache-Control','private, no-store');
+    if(process.env.CRM_RUNTIME_BACKEND!=='postgres'||process.env.CRM_PREVIEW_MODE==='1'||
+      process.env.CUSTOMER_360_LOCAL_VAULT_ENABLED!=='true'||!databaseEnabled()) {
+      return res.json({ok:true,data:{status:'disabled',consultations:[],imageIdentifications:[]}});
+    }
+    const contactId=String(req.params.id || '').trim();
+    if(!contactId||contactId.length>200)return res.status(400).json({ok:false,error:'شناسهٔ پرونده معتبر نیست.'});
+    try{
+      const ctx=req.staffAuth!;
+      const db=crmRepo.read();
+      const contact=db.contacts.find(row=>row.id===contactId);
+      if(!contact||!filterRecordsByDataScope(ctx,[contact],db).length)
+        return res.status(404).json({ok:false,error:'پرونده در دسترس نیست.'});
+      const data=await transaction(async client=>{
+        await client.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
+        return readDossierForzaSummary(client,contact.id);
+      });
+      return res.json({ok:true,data});
+    }catch{return res.status(503).json({ok:false,error:'سابقهٔ فورزا در دسترس نیست.'});}
+  });
 
   // ==================== 1. PINNED RECORDS (PER STAFF USER) ====================
   router.get('/api/crm/pins', requireStaffAuth, (req, res) => {
