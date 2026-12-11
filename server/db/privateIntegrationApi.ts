@@ -1,3 +1,4 @@
+import { serializeWebsiteInquiryItems } from './websiteInquiryItems';
 import type { Express, Request, Response } from 'express';
 import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import { database, databaseEnabled, adoptedSchema } from './connection';
@@ -191,13 +192,7 @@ type InquiryRow = Record<string, any>;
 
 function safeInquiry(inquiry: InquiryRow, includePhone: boolean) {
   const source = inquiry;
-  const items = Array.isArray(source.items) ? source.items.slice(0, 100).map((item: any) => ({
-    productCode: String(item?.productCode || item?.sku || ''),
-    productName: String(item?.productName || item?.title || ''),
-    quantity: Number.isSafeInteger(Number(item?.quantity)) && Number(item.quantity) > 0 ? Number(item.quantity) : 0,
-    unit: String(item?.unit || 'عدد').slice(0, 30),
-    brand: item?.brand ? String(item.brand).slice(0, 100) : undefined,
-  })) : [];
+  const items = serializeWebsiteInquiryItems(source.items);
   const rawDocument = source.sepidarDocument && typeof source.sepidarDocument === 'object' ? source.sepidarDocument : null;
   const document = rawDocument && rawDocument.source === 'sepidar' && rawDocument.type === 'proforma' ? {
     source: 'sepidar',
