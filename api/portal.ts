@@ -813,6 +813,7 @@ export default async function handler(
         };
         const previous = normalizedByCode.get(productCode);
         if (previous) {
+          if (previous.quantity + quantity > 9999) fail(400, "جمع تعداد هر کد باید حداکثر ۹۹۹۹ باشد.");
           previous.quantity += quantity;
           if (item.notes && !previous.notes) previous.notes = item.notes;
         } else {
