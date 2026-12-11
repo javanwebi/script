@@ -62,17 +62,19 @@ export async function quoteCheckoutApi(req:Request,res:Response){
  try{
   if(!databaseEnabled()||!adoptedSchema())throw invalid('زیرساخت ثبت درخواست پرداخت فعال نیست.',503);
   const identity=await getPortalIdentity(req);
-  if(!identity.user||identity.staff||!identity.user.authUserId)throw invalid('ابتدا وارد حساب مشتری شوید.',401);
-  if(identity.user.mustChangePassword===true)throw invalid('ابتدا رمز اولیه خود را تغییر دهید.',403);
+  const user=identity.user;
+  if(!user||identity.staff||typeof user.id!=='string'||!user.id.trim()||typeof user.authUserId!=='string'||!user.authUserId.trim())throw invalid('ابتدا وارد حساب مشتری شوید.',401);
+  if(user.mustChangePassword===true)throw invalid('ابتدا رمز اولیه خود را تغییر دهید.',403);
   if(req.method==='GET'){
-   const rows=(await database().query('SELECT '+fields+' FROM crm.quote_checkout_requests WHERE auth_user_id=$1 AND customer_id=$2 ORDER BY created_at DESC LIMIT 100',[identity.user.authUserId,identity.user.id])).rows;
+   const rows=(await database().query('SELECT '+fields+' FROM crm.quote_checkout_requests WHERE auth_user_id=$1 AND customer_id=$2 ORDER BY created_at DESC LIMIT 100',[user.authUserId,user.id])).rows;
    return res.json({success:true,checkouts:rows});
   }
   const origin=req.get('origin');
   if(!origin||new URL(origin).host!==req.get('host'))throw invalid('مبدأ درخواست معتبر نیست.',403);
   const input=parseQuoteCheckoutInput(req.body);
   if(!input)throw invalid('اطلاعات درخواست پرداخت معتبر نیست.');
-  const result=await transaction(client=>createQuoteCheckout(client,identity.user!,input));
+  const checkoutUser={id:user.id,authUserId:user.authUserId};
+  const result=await transaction(client=>createQuoteCheckout(client,checkoutUser,input));
   return res.status(result.duplicate?200:201).json({success:true,...result});
  }catch(e){const error=e as Error&{status?:number};return res.status(error.status||503).json({success:false,message:error.status?error.message:'ثبت یا دریافت درخواست پرداخت انجام نشد.'});}
 }

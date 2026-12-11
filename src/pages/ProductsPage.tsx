@@ -152,6 +152,7 @@ export const ProductsPage: React.FC = () => {
   const queryParam = searchParams.get("q") || "";
   const brandParam = searchParams.get("brand") || "all";
   const imageParam = searchParams.get("image") === "1";
+  const hasLegacyStockFilter = searchParams.get("stock") === "1";
 
   const [selectedCategory, setSelectedCategory] =
     useState<string>(categoryParam);
@@ -418,7 +419,6 @@ export const ProductsPage: React.FC = () => {
 
   const clearAdvancedFilters = () => {
     setSelectedBrand("all");
-    setInStockOnly(false);
     setHasCatalogueImageFilter(false);
     setCurrentPage(1);
     const nextParams = new URLSearchParams(searchParams);
@@ -431,7 +431,6 @@ export const ProductsPage: React.FC = () => {
     setSelectedSubcategory("all");
     setSelectedBrand("all");
     setSearchQuery("");
-    setInStockOnly(false);
     setHasCatalogueImageFilter(false);
     setSortBy("code_asc");
     setCurrentPage(1);
@@ -863,16 +862,14 @@ export const ProductsPage: React.FC = () => {
                 <X className="w-3 h-3" />
               </button>
             )}
-            {inStockOnly && (
+            {hasLegacyStockFilter && (
               <button
                 type="button"
-                onClick={() => {
-                  setInStockOnly(false);
-                  updateSearchParam("stock", null);
-                }}
+                onClick={() => updateSearchParam("stock", null)}
+                aria-label="حذف فیلتر قدیمی موجودی"
                 className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-800 hover:bg-emerald-100"
               >
-                <span>فقط موجودی تأییدشده</span>
+                <span>فیلتر موجودی در دسترس نیست</span>
                 <X className="w-3 h-3" />
               </button>
             )}

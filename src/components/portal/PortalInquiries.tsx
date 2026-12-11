@@ -10,6 +10,7 @@ import "./PortalInquiries.css";
 import { matchesQuoteFilter, type CustomerOrderFilter } from "../../utils/customerOrderFilters";
 
 type Decision = "accept" | "reject";
+const isQuoteAwaitingReview = (status: string) => status === "pending" || status === "reviewing";
 
 export function PortalInquiries({ labels, filter, hideHeader = false }: { labels: Record<string, string>; filter?: CustomerOrderFilter; hideHeader?: boolean }) {
   const { inquiries, decideInquiry, addAcceptedQuoteToCart } = useCart();
@@ -41,7 +42,7 @@ export function PortalInquiries({ labels, filter, hideHeader = false }: { labels
   };
 
   const statusLabel = (status: string, hasSepidarDocument: boolean) => {
-    if (status === "pending" || status === "reviewing") return "در حال بررسی درخواست در CRM";
+    if (isQuoteAwaitingReview(status)) return "در حال پردازش پیش‌فاکتور";
     if (status === "answered" && hasSepidarDocument) return "پیش‌فاکتور سپیدار آماده بررسی";
     if (status === "answered") return "در انتظار دریافت سند رسمی سپیدار";
     if (status === "approved") return "تأیید شما ثبت شد";
@@ -52,7 +53,7 @@ export function PortalInquiries({ labels, filter, hideHeader = false }: { labels
   };
 
   const statusClass = (status: string) => {
-    if (status === "pending" || status === "reviewing") return "portal-quote-status portal-quote-status-pending";
+    if (isQuoteAwaitingReview(status)) return "portal-quote-status portal-quote-status-pending";
     if (status === "answered") return "portal-quote-status portal-quote-status-ready";
     if (status === "approved" || status === "converted_to_order") return "portal-quote-status portal-quote-status-approved";
     if (status === "rejected" || status === "expired") return "portal-quote-status portal-quote-status-rejected";
@@ -133,7 +134,7 @@ export function PortalInquiries({ labels, filter, hideHeader = false }: { labels
                 ))}
               </div>
 
-              {!document && (item.status === "pending" || item.status === "reviewing") && (
+              {!document && isQuoteAwaitingReview(item.status) && (
                 <div className="mt-3 flex items-start gap-2 rounded-xl border border-orange-100 bg-orange-50/70 p-3 text-xs leading-6 text-orange-900">
                   <Clock3 size={17} className="mt-0.5 shrink-0 text-[#E56B1E]" />
                   <div>
