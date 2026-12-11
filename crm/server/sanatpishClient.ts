@@ -1,3 +1,4 @@
+import { linkPreviouslyUnassignedWebsiteInquiry, resolveWebsiteInquiryOwner } from './websiteInquiryOwner.ts';
 import { mapRemoteInquiryItems } from './websiteInquiryItems.ts';
 import crypto from 'crypto';
 import {
@@ -686,12 +687,7 @@ export async function pollSanatpishNow(options: {
         // only. Official prices, stock and documents are read from Sepidar.
         for (const [extId, inq] of enrichedInquiries.entries()) {
           const extCustomerId = inq.customerId ? String(inq.customerId).trim() : undefined;
-          const matchedContact = extCustomerId
-            ? d.contacts.find((c) =>
-                (c.sourceSystem === 'sanatpish' && c.externalId === extCustomerId) ||
-                c.portalAccount?.portalUserId === extCustomerId
-              )
-            : undefined;
+          const matchedContact = resolveWebsiteInquiryOwner(d.contacts, extCustomerId);
           const phoneNorm = normalizeDigits(String(inq.phone || inq.customerPhone || inq.mobile || ''));
           const mappedItems = mapRemoteInquiryItems(inq);
           const remoteStatus = String(inq.status || 'pending');
@@ -707,9 +703,25 @@ export async function pollSanatpishNow(options: {
             (item.sourceSystem === 'sanatpish' && item.externalId === extId) ||
             item.dedupeKey === 'sanatpish.inquiry:' + extId
           );
+          const recordWebsiteRequestInDossier = (request: UnifiedInquiryRecord, contactId: string) => {
+            appendCustomerEventInDb(d, {
+              contactId,
+              externalCustomerId: extCustomerId,
+              eventType: 'inquiry',
+              title: 'درخواست جدید ' + request.code + ' از سایت',
+              details: mappedItems.length + ' قلم؛ در انتظار دریافت پیش‌فاکتور از سپیدار',
+              actor: 'وب‌سایت sanatpish.com',
+              sourceSystem: 'sanatpish',
+              externalEventId: 'sp-inq-' + extId,
+            });
+          };
           if (existingIdx >= 0) {
             const existing = d.inquiries[existingIdx];
-            if (remoteRevision > (existing.revision || 1)) {
+            // The dossier can be imported later without the site request changing.
+            const linked = linkPreviouslyUnassignedWebsiteInquiry(existing, matchedContact, now);
+            if (linked && matchedContact) recordWebsiteRequestInDossier(existing, matchedContact.id);
+            const previousRevision = existing.revision || 1;
+            if (remoteRevision > previousRevision) {
               existing.customerName = String(inq.customerName || inq.name || matchedContact?.name || existing.customerName);
               existing.companyName = String(inq.company || inq.companyName || matchedContact?.companyName || existing.companyName || '') || undefined;
               existing.phone = phoneNorm || existing.phone;
@@ -731,8 +743,8 @@ export async function pollSanatpishNow(options: {
                 timestamp: formatPersianDateTime(),
                 note: 'ویرایش ' + remoteRevision + '؛ بدون تغییر قیمت یا سند حسابداری',
               });
-              updatedInquiries += 1;
             }
+            if (linked || remoteRevision > previousRevision) updatedInquiries += 1;
             continue;
           }
 
@@ -776,18 +788,7 @@ export async function pollSanatpishNow(options: {
             revision: remoteRevision,
           };
           d.inquiries.unshift(inquiry);
-          if (matchedContact) {
-            appendCustomerEventInDb(d, {
-              contactId: matchedContact.id,
-              externalCustomerId: extCustomerId,
-              eventType: 'inquiry',
-              title: 'درخواست جدید ' + inquiry.code + ' از سایت',
-              details: mappedItems.length + ' قلم؛ در انتظار دریافت پیش‌فاکتور از سپیدار',
-              actor: 'وب‌سایت sanatpish.com',
-              sourceSystem: 'sanatpish',
-              externalEventId: 'sp-inq-' + extId,
-            });
-          }
+          if (matchedContact) recordWebsiteRequestInDossier(inquiry, matchedContact.id);
           newInquiries += 1;
         }
 
