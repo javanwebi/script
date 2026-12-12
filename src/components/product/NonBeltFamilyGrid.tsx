@@ -12,6 +12,8 @@ import {
 } from 'lucide-react';
 import type { Product } from '../../types';
 import { useCart } from '../../context/CartContext';
+import { useAuth } from '../../context/AuthContext';
+import { customerQuoteOrdersPath, MAX_QUOTE_QUANTITY } from '../../utils/customerQuoteNavigation';
 import { Modal } from '../ui/Modal';
 import { formatPrice, toPersianDigits } from '../../utils/formatters';
 import {
@@ -45,6 +47,7 @@ export const NonBeltFamilyGrid: React.FC<NonBeltFamilyGridProps> = ({
 }) => {
   const navigate = useNavigate();
   const { submitInquiryItems } = useCart();
+  const { currentUser } = useAuth();
   void showPrices;
   const canShowPrices = false; // Local catalog prices are not authoritative; Sepidar API will supply commercial data.
   const location = useLocation();
@@ -99,12 +102,9 @@ export const NonBeltFamilyGrid: React.FC<NonBeltFamilyGridProps> = ({
     [filteredItems, visibleCount],
   );
 
-  const ordersPath = location.pathname.startsWith('/account/')
-    ? '/account?tab=orders_pricelist&filter=quote_pending'
-    : '/consumer-dashboard?tab=orders&filter=quote_pending';
   const quantityFor = (code: string) => Math.max(1, Math.floor(Number(quantities[code] || 1)));
   const setSkuQuantity = (code: string, value: number) => {
-    setQuantities((previous) => ({ ...previous, [code]: Math.max(1, Math.min(100000, Math.floor(value || 1))) }));
+    setQuantities((previous) => ({ ...previous, [code]: Math.max(1, Math.min(MAX_QUOTE_QUANTITY, Math.floor(value || 1))) }));
   };
   const handleRequestQuote = async (item: NonBeltGridItem, quantity: number) => {
     const { variant, displayTitle, uniqueImageUrl } = item;
@@ -129,7 +129,7 @@ export const NonBeltFamilyGrid: React.FC<NonBeltFamilyGridProps> = ({
     try {
       const result = await submitInquiryItems([{ product: quoteProduct, quantity }]);
       setQuoteFeedback(`درخواست پیش‌فاکتور ${result.requestNumber} ثبت شد.`);
-      navigate(ordersPath);
+      navigate(customerQuoteOrdersPath(currentUser));
     } catch (error) {
       setQuoteFeedback(error instanceof Error ? error.message : 'ثبت درخواست پیش‌فاکتور انجام نشد.');
     } finally {
@@ -225,7 +225,7 @@ export const NonBeltFamilyGrid: React.FC<NonBeltFamilyGridProps> = ({
                 <div className="mt-auto flex items-center gap-3">
                   <label className="flex items-center gap-2 text-xs font-bold text-slate-600">
                     تعداد
-                    <input type="number" min={1} max={100000} value={quantityFor(variant.code)}
+                    <input type="number" min={1} max={MAX_QUOTE_QUANTITY} value={quantityFor(variant.code)}
                       onChange={(event) => setSkuQuantity(variant.code, Number(event.target.value))}
                       className="h-10 w-20 rounded-lg border border-slate-200 bg-white px-2 text-center font-bold" />
                   </label>
@@ -483,7 +483,7 @@ export const NonBeltFamilyGrid: React.FC<NonBeltFamilyGridProps> = ({
 <div className="flex items-center gap-2">
                           <label className="flex items-center gap-1 text-[10px] font-bold text-slate-500">
                             تعداد
-                            <input type="number" min={1} max={100000} value={quantityFor(variant.code)}
+                            <input type="number" min={1} max={MAX_QUOTE_QUANTITY} value={quantityFor(variant.code)}
                               onChange={(event) => setSkuQuantity(variant.code, Number(event.target.value))}
                               className="h-9 w-16 rounded-lg border border-slate-200 bg-white px-1 text-center text-xs font-bold" />
                           </label>
@@ -583,7 +583,7 @@ export const NonBeltFamilyGrid: React.FC<NonBeltFamilyGridProps> = ({
             <div className="flex items-center gap-3">
               <label className="flex items-center gap-2 text-xs font-bold text-slate-600">
                 تعداد
-                <input type="number" min={1} max={100000} value={quantityFor(previewItem.variant.code)}
+                <input type="number" min={1} max={MAX_QUOTE_QUANTITY} value={quantityFor(previewItem.variant.code)}
                   onChange={(event) => setSkuQuantity(previewItem.variant.code, Number(event.target.value))}
                   className="h-10 w-20 rounded-lg border border-slate-200 bg-white px-2 text-center font-bold" />
               </label>

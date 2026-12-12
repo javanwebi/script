@@ -163,20 +163,9 @@
 .portal-sidebar-bottom {
   margin-top: auto;
   border-top: 1px solid var(--portal-line);
-  padding-top: 18px;
+  padding-top: 10px;
   display: grid;
-  gap: 12px;
-}
-.portal-sidebar-bottom > a,
-.portal-sidebar-bottom > button {
-  display: flex;
-  gap: 9px;
-  align-items: center;
-  font-size: 11px;
-  padding: 8px;
-}
-.portal-sidebar-bottom > button {
-  color: #a55d53;
+  gap: 2px;
 }
 .portal-workspace {
   margin-right: 244px;
@@ -445,12 +434,33 @@
 .portal-logout {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 14px 10px;
-  font-size: 12px;
+  min-height: 44px;
+  padding: 8px 10px;
+  width: 100%;
+  border-radius: 8px;
+  background: transparent;
+  text-align: start;
+  font-size: 13px;
+}
+.portal-store-link {
+  color: #55565a;
+  font-weight: 650;
 }
 .portal-logout {
-  color: #ae6052;
+  color: #914b42;
+}
+.portal-store-link:hover,
+.portal-logout:not(:disabled):hover {
+  background: #f7f3ef;
+}
+.portal-store-link:focus-visible,
+.portal-logout:focus-visible {
+  outline: 2px solid #b74a14;
+  outline-offset: 2px;
+}
+.portal-logout:disabled {
+  opacity: .6;
+  cursor: wait;
 }
 .portal-skip {
   position: fixed;

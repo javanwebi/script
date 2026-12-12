@@ -1,14 +1,15 @@
 import React, { useEffect, useState } from "react";
 import { parseQuotePaymentPolicy } from '../../../crm/server/quotePaymentPolicy';
 import { Link, useNavigate } from "react-router-dom";
-import { ArrowUpLeft, CheckCircle2, Clock3, FileText, LoaderCircle, XCircle } from "lucide-react";
+import { ArrowUpLeft, FileText, LoaderCircle } from "lucide-react";
 import { useCart } from "../../context/CartContext";
 import { useAuth } from "../../context/AuthContext";
 import { memberPath } from "../storefront/MemberAccess";
 import { toPersianDigits, formatPrice } from "../../utils/formatters";
 import "./PortalInquiries.css";
 import { resolveCustomerProforma } from "../../utils/customerProformaPresentation";
-import { matchesQuoteFilter, type CustomerOrderFilter } from "../../utils/customerOrderFilters";
+import type { CustomerOrderFilter } from "../../utils/customerOrderFilters";
+import { matchesVisibleCustomerQuote } from "./customerOrdersView";
 
 type Decision = "accept" | "reject";
 const isQuoteAwaitingReview = (status: string) => status === "pending" || status === "reviewing";
@@ -23,13 +24,9 @@ export function PortalInquiries({ labels, filter, hideHeader = false }: { labels
   const text = (value: string) => labels[value] || value;
 
   useEffect(() => setVisibleCount(20), [filter]);
-  const visibleInquiries = filter ? inquiries.filter((item) => {
-    const presentation = resolveCustomerProforma(item, currentUser?.id);
-    const status = presentation.status === "awaiting_validity" ||
-      (!presentation.document && ["answered", "approved"].includes(presentation.status))
-      ? "pending" : presentation.status;
-    return matchesQuoteFilter({ status }, filter);
-  }) : inquiries;
+  const visibleInquiries = inquiries.filter(item =>
+    filter ? matchesVisibleCustomerQuote(item, currentUser?.id, filter)
+      : Boolean(currentUser?.id && item.customerId === currentUser.id));
   if (!visibleInquiries.length) return null;
 
   const handleDecision = async (inquiryId: string, decision: Decision) => {
@@ -50,9 +47,10 @@ export function PortalInquiries({ labels, filter, hideHeader = false }: { labels
 
   const statusLabel = (status: string, hasSepidarDocument: boolean) => {
     if (isQuoteAwaitingReview(status)) return "در حال پردازش پیش‌فاکتور";
-    if (status === "answered" && hasSepidarDocument) return "پیش‌فاکتور سپیدار آماده بررسی";
+    if (status === "answered" && hasSepidarDocument) return "در انتظار تأیید شما";
     if (status === "answered" || status === "awaiting_validity") return "در انتظار تکمیل پیش‌فاکتور";
-    if (status === "approved") return "تأیید شما ثبت شد";
+    if (status === "approved" && hasSepidarDocument) return "در انتظار پرداخت";
+    if (status === "approved") return "در حال پردازش پیش‌فاکتور";
     if (status === "rejected") return "درخواست رد شده";
     if (status === "expired") return "اعتبار سند پایان یافته";
     if (status === "converted_to_order") return "درخواست خرید برای پیگیری ارسال شد";
@@ -99,7 +97,7 @@ export function PortalInquiries({ labels, filter, hideHeader = false }: { labels
           const totalQuantity = sourceLines.reduce((sum, line) => sum + Number(line.quantity || 0), 0);
           const paymentPolicy = parseQuotePaymentPolicy(item.crmPaymentPolicy);
           const isReady = actionable && displayStatus === "answered";
-          const isAccepted = actionable && displayStatus === "approved";
+          const isAccepted = actionable && displayStatus === "approved" && Boolean(paymentPolicy);
           const isBusy = busyId === item.id;
           const currencyLabel = document?.currency === "TOMAN" ? "تومان" : "ریال";
 
@@ -109,7 +107,7 @@ export function PortalInquiries({ labels, filter, hideHeader = false }: { labels
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <strong className="break-all text-sm font-black text-[#55565A]">{item.requestNumber || item.id}</strong>
-                    <span className={statusClass(displayStatus)}>{statusLabel(displayStatus, Boolean(document))}</span>
+                    <span className={statusClass(displayStatus)}>{statusLabel(displayStatus, Boolean(document) && (displayStatus !== "approved" || isAccepted))}</span>
                   </div>
                   <p className="mt-1 text-[11px] text-slate-500">
                     ثبت {item.date} · {toPersianDigits(sourceLines.length)} قلم کالا · {toPersianDigits(totalQuantity)} عدد
@@ -124,7 +122,7 @@ export function PortalInquiries({ labels, filter, hideHeader = false }: { labels
 
               {(!document && ["pending", "reviewing", "answered", "approved"].includes(displayStatus)) && (
                 <div className="portal-proforma-next mt-3 rounded-xl border border-orange-100 bg-[#fff9f3] p-3 text-xs leading-6 text-slate-700">
-                  <Clock3 size={17} className="shrink-0 text-[#b74a14]" aria-hidden="true" />
+
                   <div>
                     <strong className="text-slate-900">درخواست شما ثبت شده</strong>
                     <p>فعلاً کاری لازم نیست. پیش‌فاکتور رسمی پس از بررسی و تأیید فروش، همین‌جا نمایش داده می‌شود.</p>
@@ -165,7 +163,7 @@ export function PortalInquiries({ labels, filter, hideHeader = false }: { labels
                   </div>
                   <div className="text-left text-[10px] leading-5 text-slate-500">
                     <p>وضعیت سند: {document.status || "ثبت‌شده در سپیدار"}</p>
-                    {document.paymentStatus && <p>وضعیت پرداخت: {document.paymentStatus}</p>}
+                    {isAccepted && document.paymentStatus && <p>وضعیت پرداخت: {document.paymentStatus}</p>}
                     <p>منبع مبلغ رسمی: سپیدار</p>
                   </div>
                 </div>
@@ -184,15 +182,15 @@ export function PortalInquiries({ labels, filter, hideHeader = false }: { labels
               {isReady && (
                 <div className="mt-4 flex flex-col gap-3 rounded-xl border border-orange-100 bg-orange-50/40 p-3">
                   <div className="flex items-start gap-2 text-xs leading-6 text-slate-700">
-                    <CheckCircle2 size={17} className="mt-0.5 shrink-0 text-[#E56B1E]" />
+
                     <p>سند رسمی سپیدار آماده بررسی است. تأیید یا رد شما در پرونده CRM ثبت می‌شود و سند حسابداری تغییر نمی‌کند.</p>
                   </div>
                   <div className="flex flex-col gap-2 sm:flex-row">
                     <button type="button" disabled={isBusy || !paymentPolicy} onClick={() => void handleDecision(item.id, "accept")} className="inline-flex min-h-10 flex-1 items-center justify-center gap-2 rounded-xl bg-[#E56B1E] px-4 py-2 text-xs font-black text-white transition hover:bg-[#c85612] disabled:opacity-50">
-                      {isBusy ? <LoaderCircle size={15} className="animate-spin" /> : <CheckCircle2 size={15} />} تأیید پیش‌فاکتور
+                      {isBusy && <LoaderCircle size={15} className="animate-spin" aria-hidden="true" />} تأیید پیش‌فاکتور
                     </button>
                     <button type="button" disabled={isBusy} onClick={() => void handleDecision(item.id, "reject")} className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-600 transition hover:border-red-200 hover:text-red-600 disabled:opacity-50">
-                      <XCircle size={15} /> رد پیش‌فاکتور
+                      رد پیش‌فاکتور
                     </button>
                   </div>
                 </div>
@@ -200,10 +198,10 @@ export function PortalInquiries({ labels, filter, hideHeader = false }: { labels
 
               {isAccepted && (
                 <div className="mt-4 flex items-start gap-2 rounded-xl border border-emerald-100 bg-emerald-50/60 p-3 text-xs leading-6 text-emerald-900">
-                  <CheckCircle2 size={17} className="mt-0.5 shrink-0" />
+
                   <div className="flex-1 space-y-2">
-                    <p>تأیید شما در پرونده CRM ثبت شد. قدم بعدی: پیش‌فاکتور تأییدشده را برای تکمیل خرید به سبد ببرید.</p>
-                    <button type="button" className="rounded-lg bg-[#E56B1E] px-4 py-2 text-white font-bold" onClick={()=>{if(addAcceptedQuoteToCart(item.id)) navigate("/cart");}}>افزودن به سبد خرید</button>
+                    <p>پیش‌فاکتور تأیید شد. برای انتخاب روش پرداخت و تکمیل سفارش ادامه دهید.</p>
+                    <button type="button" className="rounded-lg bg-[#E56B1E] px-4 py-2 text-white font-bold" onClick={()=>{if(addAcceptedQuoteToCart(item.id)) navigate("/cart");}}>ادامه برای پرداخت</button>
                   </div>
                 </div>
               )}
