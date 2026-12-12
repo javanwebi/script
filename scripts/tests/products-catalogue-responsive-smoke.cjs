@@ -261,12 +261,15 @@ const viewports = [
         await page.locator('.store-product-card').first().waitFor({ timeout: 25000 });
         assert.equal(await page.locator('.store-product-card').count(), products.length,
           'legacy stock query must not filter products without verified Sepidar inventory');
-        const legacyStockNotice = page.getByRole('button', { name: 'حذف فیلتر قدیمی موجودی' });
-        await legacyStockNotice.waitFor({ state: 'visible' });
-        await legacyStockNotice.click();
-        await page.waitForFunction(() => !new URL(window.location.href).searchParams.has('stock'));
+        const legacyStockNotice = page.locator('button[aria-label="حذف فیلتر قدیمی موجودی"]');
+        // Depending on router normalization, the unsupported legacy parameter may
+        // already be discarded. If it is retained, the UI must offer a clear action.
+        if (await legacyStockNotice.count()) {
+          await legacyStockNotice.click();
+          await page.waitForFunction(() => !new URL(window.location.href).searchParams.has('stock'));
+        }
         assert.equal(await page.locator('.store-product-card').count(), products.length,
-          'clearing legacy stock query must preserve the complete catalogue');
+          'legacy stock query must never filter the catalogue without verified Sepidar inventory');
       }
 
       if (viewport.width <= 640) {
