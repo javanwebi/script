@@ -8,12 +8,26 @@ import { once } from 'node:events';
 import type { AddressInfo } from 'node:net';
 import { database, closeDatabase } from '../../server/db/connection.ts';
 import { PostgresCrmRepository } from '../server/postgresRepository.ts';
+import pg from 'pg';
+import { adoptedDatabase } from '../../tests/database/adopted.fixture';
 import { createPostgresContactsRouter } from '../server/routes/postgresContactsRoutes.ts';
 
-test('customer HTTP flow commits against the real CRM migration schema', async () => {
-  const url = new URL(process.env.CRM_SCHEMA_TEST_DATABASE_URL || 'postgresql://invalid/invalid');
+test('customer HTTP flow commits against the CRM migration schema', async t => {
+  const externalUrl = process.env.CRM_SCHEMA_TEST_DATABASE_URL;
+  const url = new URL(externalUrl || 'postgresql://fixture:fixture@127.0.0.1:1/sanatpish_crm_schema_ci');
   assert.ok(['127.0.0.1','localhost'].includes(url.hostname));
   assert.equal(url.pathname, '/sanatpish_crm_schema_ci');
+  if (!externalUrl) {
+    const db = await adoptedDatabase();
+    t.after(() => db.close());
+    await db.exec(await fs.readFile('crm/database/migrations/0001_crm_relational_foundation.sql','utf8'));
+    const query = async (statement: string, values?: unknown[]) => {
+      const result = await db.query(statement, values);
+      return { ...result, rowCount: result.rows.length || result.affectedRows || 0 };
+    };
+    t.mock.method(pg.Pool.prototype,'query',query);
+    t.mock.method(pg.Pool.prototype,'connect',async () => ({query,release() {}}));
+  }
   process.env.DATABASE_URL=url.toString();
   process.env.DATA_BACKEND='postgres';
   process.env.DATABASE_SCHEMA='adopted';
@@ -61,6 +75,9 @@ test('customer HTTP flow commits against the real CRM migration schema', async (
     assert.equal(dossier.status,200,JSON.stringify(dossier.body));
     assert.equal(dossier.body.data.addresses.length,1);
     assert.equal(dossier.body.data.notes.length,1);
+    const reopened = await new PostgresCrmRepository({mappingPath}).read();
+    assert.equal(reopened.contacts.find(contact => contact.id === id)?.name, 'CI Factory');
+    assert.equal(reopened.dossierNotes.find(note => note.entityType === 'contact' && note.entityId === id)?.content,'CI note');
     assert.equal((await call('GET',endpoint+'/dossier',undefined,'Other')).status,404);
     assert.equal((await call('DELETE',endpoint)).status,409);
     assert.equal((await database().query("SELECT count(*)::int AS n FROM crm.audit_logs WHERE entity_id=$1",[id])).rows[0].n,4);
