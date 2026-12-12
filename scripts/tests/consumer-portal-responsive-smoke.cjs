@@ -123,11 +123,16 @@ const customer = {
           const panelSelectors = {
             orders: ".consumer-orders-section", quick_buy: ".consumer-quickbuy-panel",
             club_rewards: ".consumer-club-page", saved_products: ".consumer-saved-reference",
-            purchase_list: ".consumer-multicode-panel", receipts: ".consumer-invoices-panel",
+            purchase_list: ".consumer-multicode-panel", receipts: ".portal-recent-orders",
             addresses: ".consumer-address-panel",
           };
           // The four secondary portal panels are lazy-loaded, so wait for their real UI.
           await page.locator(panelSelectors[screen.id]).waitFor({ timeout: 30000 });
+          if (screen.id === "receipts") {
+            await page.getByText(/فاکتورهای نهایی فقط از سپیدار دریافت می‌شوند/).waitFor();
+            assert.equal(await page.locator(".consumer-invoices-panel").count(), 0,
+              "legacy local invoice panel must stay absent; official invoices use the Sepidar-backed panel");
+          }
           const title = await page.locator(".portal-heading h1").textContent();
           assert.equal(title?.trim(), screen.title, `incorrect page title for ${screen.id}`);
           const bounds = await page.evaluate(() => ({
