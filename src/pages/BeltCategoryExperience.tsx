@@ -161,7 +161,6 @@ type Filters = {
   maximumLength: string;
   minimumPrice: string;
   maximumPrice: string;
-  inStock: boolean;
   quoteOnly: boolean;
 };
 
@@ -172,7 +171,6 @@ const blankFilters = (): Filters => ({
   maximumLength: '',
   minimumPrice: '',
   maximumPrice: '',
-  inStock: false,
   quoteOnly: false,
 });
 
@@ -877,7 +875,6 @@ export const BeltCategoryExperience: React.FC = () => {
     [filters.minimumLength, filters.maximumLength, filters.minimumPrice, filters.maximumPrice].filter(
       Boolean,
     ).length +
-    Number(filters.inStock) +
     Number(filters.quoteOnly);
 
   const chooseFamily = (family: string) => {
@@ -1278,16 +1275,9 @@ export const BeltCategoryExperience: React.FC = () => {
                     <X size={12} />
                   </button>
                 ))}
-                {filters.inStock && (
-                  <button type="button" onClick={() => changeFilters({ ...filters, inStock: false })}>
-                    <span>موجود در انبار</span>
-                    <X size={12} />
-                  </button>
-                )}
                 {selectedFamily === 'all' &&
                   filters.profile === 'all' &&
                   filters.brands.length === 0 &&
-                  !filters.inStock && (
                     <span className="bce-default-pill">همه گام‌ها و برندهای صنعتی</span>
                   )}
               </div>
