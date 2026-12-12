@@ -6,6 +6,7 @@ import test from "node:test";
 const read=(file:string)=>fs.readFileSync(path.resolve(process.cwd(),file),"utf8");
 const shell=read("src/components/portal/PortalShell.tsx");
 const page=read("src/pages/ConsumerDashboardPage.tsx");
+const invoices=read("src/components/portal/PortalRecentOrders.tsx");
 const tools=read("src/components/portal/PortalTools.tsx");
 const club=read("src/components/portal/PortalClub.tsx");
 const art=read("src/components/portal/ConsumerReferenceArt.tsx");
@@ -30,7 +31,7 @@ test("reference art is lightweight source SVG, not static fake orders or product
   }
   assert.match(art,/useId/);
   assert.match(page,/<ParcelArt \/>/);
-  assert.match(page,/<InvoiceArt \/>/);
+  assert.match(page,/<InvoiceArt className="h-24 w-full" \/>);
   assert.match(page,/<LocationArt \/>/);
   assert.match(club,/<MedalArt \/>/);
   assert.match(page,/!activeOrder &&/);
@@ -61,7 +62,12 @@ test("eight screens keep real data while using reference composition and correct
   assert.match(page,/suggestedProducts\.map\(\(prod\)/);
   assert.match(page,/catalog\.slice\(0, 2\)/);
   assert.match(page,/orders\.filter/);
-  assert.match(page,/formatPrice\(totalSpent\)/);
+  assert.match(page,/اسناد رسمی حساب شما/);
+  assert.match(page,/فاکتورهای نهایی فقط از سپیدار دریافت می‌شوند/);
+  assert.match(page,/وضعیت مالی حساب/);
+  assert.match(page,/از سپیدار دریافت می‌شود/);
+  assert.doesNotMatch(page,/const totalSpent\s*=/);
+  assert.match(invoices,/\/api\/portal\/sepidar\/invoices/);
   assert.match(page,/user\?\.addresses/);
   assert.match(club,/cms\.getClubMilestones\(portal\)/);
   assert.match(css,/consumer-address-panel > \.consumer-address-add \{order:3/);
