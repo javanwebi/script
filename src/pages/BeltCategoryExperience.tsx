@@ -1277,7 +1277,7 @@ export const BeltCategoryExperience: React.FC = () => {
                 ))}
                 {selectedFamily === 'all' &&
                   filters.profile === 'all' &&
-                  filters.brands.length === 0 &&
+                  filters.brands.length === 0 && (
                     <span className="bce-default-pill">همه گام‌ها و برندهای صنعتی</span>
                   )}
               </div>
