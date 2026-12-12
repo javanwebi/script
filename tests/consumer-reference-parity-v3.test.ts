@@ -38,7 +38,7 @@ test("reference art is lightweight source SVG, not static fake orders or product
   assert.match(page,/consumer-empty-timeline/);
   assert.match(page,/orderImageByCode\.get/);
   assert.match(page,/handleQuickAddProduct\(prod\)/);
-  assert.match(page,/setSelectedReceiptOrder\(o\)/);
+  assert.match(page,/setSelectedReceiptOrder\((?:activeOrder|order)\)/);
   assert.match(page,/handleSetDefaultAddress\(address\.id\)/);
   assert.match(tools,/resolvePurchaseLines\(text, catalog\)/);
   assert.match(tools,/consumer-saved-reference-grid/);
