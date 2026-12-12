@@ -31,7 +31,7 @@ test("reference art is lightweight source SVG, not static fake orders or product
   }
   assert.match(art,/useId/);
   assert.match(page,/<ParcelArt \/>/);
-  assert.match(page,/<InvoiceArt className="h-24 w-full" \/>);
+  assert.ok(page.includes('<InvoiceArt className="h-24 w-full" />'));
   assert.match(page,/<LocationArt \/>/);
   assert.match(club,/<MedalArt \/>/);
   assert.match(page,/!activeOrder &&/);
