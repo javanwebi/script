@@ -1,3 +1,4 @@
+import { crmAuthBase } from '../authPaths.ts';
 import { Router, Request, Response, NextFunction } from 'express';
 import crypto from 'node:crypto';
 import {
@@ -724,7 +725,7 @@ function cleanDataScope(value: unknown): DataScopeType {
 
 export function createAuthRouter(): Router {
   const router = Router();
-  const authBase = process.env.CRM_PREVIEW_MODE === '1' ? '/api/crm-preview/auth' : '/api/auth';
+  const authBase = crmAuthBase(process.env.CRM_PREVIEW_MODE === '1');
   router.use(requireSameOriginMutation);
 
   router.get(`${authBase}/status`, asyncRoute(async (_req, res) => {

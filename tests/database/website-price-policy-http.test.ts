@@ -6,6 +6,8 @@ import express from 'express';
 import pg from 'pg';
 import { adoptedDatabase } from './adopted.fixture';
 import { closeDatabase } from '../../server/db/connection';
+import { createAuthRouter } from '../../crm/server/auth';
+import { crmAuthBase } from '../../crm/authPaths';
 import { createWebsitePricePolicyRouter } from '../../crm/server/routes/websitePricePolicyRoutes';
 
 test('CRM price settings authorize real HTTP requests and persist only manager-approved quote-only settings', async t => {
@@ -68,6 +70,7 @@ test('CRM price settings authorize real HTTP requests and persist only manager-a
     CRM_PREVIEW_MODE: '0' };
   const existing = Object.fromEntries(Object.keys(settings).map(key => [key, process.env[key]]));
   Object.assign(process.env, settings);
+  app.use(createAuthRouter());
   t.after(async () => {
     await closeDatabase();
     for (const [key, value] of Object.entries(existing)) {
@@ -88,6 +91,13 @@ test('CRM price settings authorize real HTTP requests and persist only manager-a
     return data.data;
   }
 
+  assert.ok(crmAuthBase(false).startsWith('/api/crm/'));
+  assert.equal(crmAuthBase(true), '/api/crm-preview/auth');
+  const authStatus = await fetch(origin + crmAuthBase(false) + '/status');
+  assert.equal(authStatus.status, 200);
+  assert.equal((await authStatus.json()).requiresSetup, false);
+  assert.equal((await fetch(origin + '/api/auth/status')).status, 404);
+  assert.equal((await fetch(origin + crmAuthBase(true) + '/status')).status, 404);
   const [manager, sales] = fixture;
   const grade = { adjustmentBasisPoints: -500, active: true, expectedRevision: 0 };
   const assignment = { gradeCode: 'B', expectedRevision: 0 };

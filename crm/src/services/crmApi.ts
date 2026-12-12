@@ -1,3 +1,4 @@
+import { crmAuthBase } from '../../authPaths';
 import {
   AccountingConfig,
   SepidarAuthorityStatus,
@@ -24,7 +25,7 @@ import {
 
 // CRM uses the website's HttpOnly Supabase cookies. No access or refresh token is
 // exposed to JavaScript, React state, localStorage, sessionStorage, or Authorization headers.
-const AUTH_BASE = import.meta.env.VITE_CRM_PREVIEW_MODE === 'true' ? '/api/crm-preview/auth' : '/api/auth';
+const AUTH_BASE = crmAuthBase(import.meta.env.VITE_CRM_PREVIEW_MODE === 'true');
 let onUnauthorizedHandler: (() => void) | null = null;
 
 export function setOnUnauthorizedHandler(handler: (() => void) | null) {
