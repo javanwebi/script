@@ -43,7 +43,7 @@ export default function ListView({
 
   // Compute metrics matching Image 1
   const totalCount = deals.length;
-  const wonDeals = deals.filter((d) => d.status === 'Won' || (d.amount > 0 && d.title.includes('محصولات')));
+  const wonDeals = deals.filter((d) => d.status === 'Won');
   const lostDeals = deals.filter((d) => d.status === 'Lost');
   const activeDeals = deals.filter((d) => !wonDeals.includes(d) && !lostDeals.includes(d));
 
@@ -65,8 +65,8 @@ export default function ListView({
       }
 
       // Status filter
-      if (statusFilter === 'won' && d.status !== 'Won' && d.amount === 0) return false;
-      if (statusFilter === 'pending' && (d.status === 'Won' || d.amount > 0)) return false;
+      if (statusFilter === 'won' && d.status !== 'Won') return false;
+      if (statusFilter === 'pending' && d.status === 'Won') return false;
       if (statusFilter === 'lost' && d.status !== 'Lost') return false;
 
       // Search term
@@ -185,7 +185,7 @@ export default function ListView({
               }`}
             >
               <span>{toPersianDigits(activeDeals.length)} معامله جاری</span>{' '}
-              <span className="text-slate-500">({toPersianDigits(activeVolume)})</span>
+              <span className="text-slate-500">({activeVolume > 0 ? toPersianDigits(formatIRR(activeVolume)) : 'در انتظار سپیدار'})</span>
             </button>
 
             <div className="h-4 w-px bg-slate-300 hidden sm:block" />
@@ -198,7 +198,7 @@ export default function ListView({
               }`}
             >
               <span>{toPersianDigits(lostDeals.length)} معامله ناموفق</span>{' '}
-              <span className="text-slate-500">({toPersianDigits(lostVolume)})</span>
+              <span className="text-slate-500">({lostVolume > 0 ? toPersianDigits(formatIRR(lostVolume)) : '—'})</span>
             </button>
 
             <div className="h-4 w-px bg-slate-300 hidden sm:block" />
@@ -211,7 +211,7 @@ export default function ListView({
               }`}
             >
               <span className="text-emerald-700 font-bold">{toPersianDigits(wonDeals.length)} معامله موفق</span>{' '}
-              <span className="text-emerald-800 font-medium">({toPersianDigits(formatIRR(wonVolume))})</span>
+              <span className="text-emerald-800 font-medium">({wonVolume > 0 ? toPersianDigits(formatIRR(wonVolume)) : 'در انتظار سپیدار'})</span>
             </button>
 
             <div className="h-4 w-px bg-slate-300 hidden sm:block" />
@@ -224,7 +224,7 @@ export default function ListView({
               }`}
             >
               <span>{toPersianDigits(totalCount)} تعداد کل</span>{' '}
-              <span className="text-slate-500">({toPersianDigits(formatIRR(totalVolume))})</span>
+              <span className="text-slate-500">({totalVolume > 0 ? toPersianDigits(formatIRR(totalVolume)) : 'در انتظار سپیدار'})</span>
             </button>
           </div>
         </div>
@@ -378,7 +378,7 @@ export default function ListView({
                           isWon ? 'text-emerald-600' : 'text-slate-700'
                         }`}
                       >
-                        {formatIRR(deal.amount)}
+                        {deal.amount > 0 ? formatIRR(deal.amount) : 'مبلغ پس از دریافت از سپیدار'}
                       </div>
                     </div>
                   </div>

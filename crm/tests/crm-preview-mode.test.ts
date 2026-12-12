@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { crmAuthBase } from '../authPaths';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const read = (file: string) => fs.readFileSync(path.join(root, file), 'utf8');
@@ -19,9 +20,11 @@ test('CRM preview is read-only and never falls through to CRM schema migration',
   assert.match(auth, /PREVIEW_ADMIN_ONLY/);
   assert.match(auth, /public\.user_profiles/);
   assert.match(auth, /if \(process\.env\.CRM_PREVIEW_MODE === '1'\)/);
-  assert.match(auth, /authBase = process\.env\.CRM_PREVIEW_MODE === '1' \? '\/api\/crm-preview\/auth' : '\/api\/auth'/);
+  assert.match(auth, /authBase = crmAuthBase\(process\.env\.CRM_PREVIEW_MODE === '1'\)/);
+  assert.equal(crmAuthBase(true), '/api/crm-preview/auth');
+  assert.equal(crmAuthBase(false), '/api/crm/auth');
   const api = read('crm/src/services/crmApi.ts');
-  assert.match(api, /AUTH_BASE = import\.meta\.env\.VITE_CRM_PREVIEW_MODE === 'true' \? '\/api\/crm-preview\/auth' : '\/api\/auth'/);
+  assert.match(api, /AUTH_BASE = crmAuthBase\(import\.meta\.env\.VITE_CRM_PREVIEW_MODE === 'true'\)/);
   assert.match(auth, /preview_read_only|preview/);
 });
 
@@ -43,11 +46,10 @@ test('CRM preview ships clearly marked demo records and a same-origin /crm asset
   assert.match(authGate, /href="\/admin"/);
 });
 
-test('admin CRM entry opens the same-origin CRM workspace', () => {
+test('admin does not expose the CRM preview as an operational workspace before cutover', () => {
   const admin = read('src/admin/AdminLayout.tsx');
-  assert.match(admin, /window\.location\.assign\('\/crm\/'\)/);
-  assert.match(admin, /id: 'crm_workspace'/);
-  assert.match(admin, /label: 'CRM صنعت پیش'/);
+  assert.doesNotMatch(admin, /window\.location\.assign\('\/crm\/'\)/);
+  assert.doesNotMatch(admin, /id: 'crm_workspace'/);
 });
 
 test('VPS preview deploy uses an isolated port and preserves the main website release', () => {

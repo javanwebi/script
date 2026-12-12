@@ -1199,8 +1199,8 @@ export default function StaffRolesView({ bootstrap, session, onRefresh }: StaffR
                 type="password"
                 dir="ltr"
                 required
-                minLength={8}
-                placeholder="رمز عبور اولیه (حداقل ۸ کاراکتر) *"
+                minLength={12}
+                placeholder="رمز اولیه کارمند (حداقل ۱۲ نویسه) *"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg text-left"
@@ -1394,8 +1394,8 @@ export default function StaffRolesView({ bootstrap, session, onRefresh }: StaffR
                 <input
                   type="password"
                   dir="ltr"
-                  minLength={8}
-                  placeholder="رمز عبور جدید (حداقل ۸ کاراکتر)"
+                  minLength={12}
+                  placeholder="رمز عبور جدید (حداقل ۱۲ نویسه)"
                   value={editNewPassword}
                   onChange={(e) => setEditNewPassword(e.target.value)}
                   className="w-full px-3 py-2 border border-slate-300 rounded-lg text-left"

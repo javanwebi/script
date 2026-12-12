@@ -188,6 +188,10 @@ export const CheckoutPage: React.FC = () => {
     setTimeout(() => setCopiedBankInfo(false), 2000);
   };
 
+  // Official quote checkout remains gated until actual payment verification and
+  // CRM-managed shipping rates are connected. Do not mix it with the ordinary cart.
+  if (quoteCheckoutId) return <section dir="rtl" className="mx-auto max-w-xl my-6 rounded-xl border border-amber-200 bg-white p-5 space-y-3"><h1 className="font-bold">تکمیل سفارش پیش‌فاکتور</h1><p className="text-sm text-slate-600">پرداخت و ثبت سفارش پس از تکمیل اتصال درگاه و تعرفه حمل فعال می‌شود. هیچ مبلغی از شما کسر نشده است.</p><Link to="/cart" className="text-sm font-bold text-[#E56B1E]">بازگشت به سبد پیش‌فاکتور</Link></section>;
+
   // If completed order, show Success Screen
   if (completedOrder) {
     return (

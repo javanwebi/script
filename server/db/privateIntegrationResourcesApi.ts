@@ -104,6 +104,7 @@ function safeCustomer(row: Record<string, any>) {
   return {
     id: String(row.id || ''),
     source: row.source === 'profile' ? 'profile' : 'crm',
+    authUserId: row.user_id ? String(row.user_id) : null,
     name: String(row.name || ''),
     company: String(row.company || ''),
     phone: String(row.phone || ''),
@@ -112,11 +113,8 @@ function safeCustomer(row: Record<string, any>) {
     province: String(row.province || ''),
     approvedB2B: row.approved_b2b === true,
     approvalStatus: String(row.approval_status || 'pending'),
-    gradeCode: row.grade_code ? String(row.grade_code) : null,
-    priceListId: row.assigned_price_list_id ? String(row.assigned_price_list_id) : null,
-    creditLimit: Number(row.credit_limit || 0),
-    creditUsed: Number(row.credit_used || 0),
-    currentDebt: Number(row.current_debt || 0),
+    commercialDataSource: 'sepidar',
+    commercialDataStatus: 'not_linked',
     notes: String(row.notes || ''),
     hasLogin: row.has_login === true,
     createdAt: row.created_at || null,
@@ -180,40 +178,77 @@ function safeFamily(row: Record<string, any>) {
 }
 
 function safeInquiry(row: Record<string, any>, includePhone: boolean) {
+  const source = row;
+  const items = Array.isArray(source.items) ? source.items.slice(0, 100).map((item: any) => ({
+    productCode: String(item?.productCode || item?.sku || ''),
+    productName: String(item?.productName || item?.title || ''),
+    quantity: Number.isSafeInteger(Number(item?.quantity)) && Number(item.quantity) > 0 ? Number(item.quantity) : 0,
+    unit: String(item?.unit || 'عدد').slice(0, 30),
+    brand: item?.brand ? String(item.brand).slice(0, 100) : undefined,
+  })) : [];
+  const rawDocument = source.sepidarDocument && typeof source.sepidarDocument === 'object' ? source.sepidarDocument : null;
+  const document = rawDocument && rawDocument.source === 'sepidar' && rawDocument.type === 'proforma' ? {
+    source: 'sepidar',
+    type: 'proforma',
+    id: String(rawDocument.id || ''),
+    number: String(rawDocument.number || ''),
+    customerCode: String(rawDocument.customerCode || ''),
+    customerName: String(rawDocument.customerName || ''),
+    issueDate: String(rawDocument.issueDate || ''),
+    dueDate: rawDocument.dueDate ? String(rawDocument.dueDate) : null,
+    status: String(rawDocument.status || ''),
+    currency: rawDocument.currency === 'IRR' ? 'IRR' : 'TOMAN',
+    subtotal: Number(rawDocument.subtotal || 0),
+    taxAmount: Number(rawDocument.taxAmount || 0),
+    totalAmount: Number(rawDocument.totalAmount || 0),
+    paymentStatus: rawDocument.paymentStatus ? String(rawDocument.paymentStatus) : null,
+    pdfUrl: typeof rawDocument.pdfUrl === 'string' && rawDocument.pdfUrl.startsWith('https://') ? rawDocument.pdfUrl : null,
+    lines: Array.isArray(rawDocument.lines) ? rawDocument.lines.slice(0, 100).map((line: any) => ({
+      sku: String(line?.sku || ''),
+      title: String(line?.title || ''),
+      quantity: Number(line?.quantity || 0),
+      unit: String(line?.unit || 'عدد'),
+      unitPrice: Number(line?.unitPrice || 0),
+      totalAmount: Number(line?.totalAmount || 0),
+    })) : [],
+    relatedInquiryReference: String(rawDocument.relatedInquiryReference || ''),
+    asOf: String(rawDocument.asOf || ''),
+  } : null;
   const result: Record<string, unknown> = {
-    id: String(row.id || ''),
-    inquiryNumber: String(row.inquiryNumber || row.id || ''),
-    customerId: row.customerId ? String(row.customerId) : null,
-    customerName: String(row.customerName || ''),
-    companyName: String(row.companyName || row.company || ''),
-    productCode: String(row.productCode || ''),
-    productName: String(row.productName || ''),
-    requestedQty: Number(row.requestedQty || 0),
-    notes: String(row.notes || ''),
-    status: String(row.status || 'pending'),
-    createdAt: row.createdAt || null,
-    answeredPrice: row.answeredPrice === undefined ? null : Number(row.answeredPrice),
-    subtotalAmount: row.subtotalAmount === undefined ? null : Number(row.subtotalAmount),
-    taxEnabled: row.taxEnabled === true,
-    taxPercent: row.taxPercent === undefined ? 0 : Number(row.taxPercent),
-    taxAmount: row.taxAmount === undefined ? 0 : Number(row.taxAmount),
-    paymentMethods: Array.isArray(row.paymentMethods) ? row.paymentMethods : ['transfer'],
-    paymentTerms: String(row.paymentTerms || ''),
-    sellerInfo: row.sellerInfo && typeof row.sellerInfo === 'object' ? row.sellerInfo : null,
-    customerDecision: row.customerDecision || null,
-    customerDecisionAt: row.customerDecisionAt || null,
-    convertedOrderId: row.convertedOrderId || null,
-    quoteExternalReference: row.quoteExternalReference || null,
-    answeredAt: row.answeredAt || null,
-    currency: String(row.currency || 'TOMAN'),
-    source: String(row.source || 'sanatpish.com'),
-    priceValidityDate: row.priceValidityDate || null,
-    items: Array.isArray(row.items) ? row.items : [],
+    id: String(source.id || ''),
+    revision: Math.max(1, Number(source.revision) || 1),
+    inquiryNumber: String(source.inquiryNumber || source.id || ''),
+    source: String(source.source || 'sanatpish.com'),
+    customerId: source.customerId ? String(source.customerId) : null,
+    customerName: String(source.customerName || ''),
+    companyName: String(source.companyName || source.company || ''),
+    productCode: String(source.productCode || items[0]?.productCode || ''),
+    productName: String(source.productName || items[0]?.productName || ''),
+    requestedQty: Number(source.requestedQty || items.reduce((sum: number, item: any) => sum + item.quantity, 0)),
+    notes: String(source.notes || ''),
+    status: String(source.status || 'pending'),
+    createdAt: source.createdAt || null,
+    // Legacy site-local quote amounts and payment terms are never an API source of truth.
+    answeredPrice: null,
+    subtotalAmount: null,
+    taxEnabled: false,
+    taxPercent: 0,
+    taxAmount: null,
+    paymentMethods: [],
+    paymentTerms: '',
+    sellerInfo: null,
+    customerDecision: source.customerDecision || null,
+    customerDecisionAt: source.customerDecisionAt || null,
+    convertedOrderId: null,
+    quoteExternalReference: document?.number || null,
+    sepidarDocument: document,
+    answeredAt: document?.asOf || null,
+    priceValidityDate: document?.dueDate || null,
+    items,
   };
-  if (includePhone) result.phone = String(row.phone || '');
+  if (includePhone) result.phone = String(source.phone || '');
   return result;
 }
-
 function safeOrder(row: Record<string, any>, includeContact: boolean) {
   const result: Record<string, unknown> = {
     id: String(row.id || ''),
@@ -592,10 +627,11 @@ export function registerPrivateIntegrationResourcesApi(app: Express, deps: Depen
       )).rows[0];
       if (!version) throw deps.apiError(409, 'اطلاعات از زمان دریافت تغییر کرده است؛ سفارش را دوباره دریافت کنید.');
       const current = (await client.query(
-        "select id,status from public.orders where id::text=$1 or metadata->>'orderNumber'=$1 limit 1 for update",
+        "select id,status,metadata from public.orders where id::text=$1 or metadata->>'orderNumber'=$1 limit 1 for update",
         [id]
       )).rows[0];
       if (!current) throw deps.apiError(404, 'سفارش پیدا نشد.');
+      if(current.metadata?.quoteCheckoutId) throw deps.apiError(409,'وضعیت این سفارش فقط از کارتابل اختصاصی CRM قابل تغییر است.');
       const currentStatus = dbToStatus[String(current.status)] || String(current.status);
       if (!transitions[currentStatus]?.includes(status)) throw deps.apiError(409, 'تغییر وضعیت سفارش با گردش فعلی مجاز نیست.');
       const nextDbStatus = statusToDb[status];

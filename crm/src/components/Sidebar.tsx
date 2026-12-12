@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { toPersianDigits } from '../utils/persian';
 import { CrmModuleKey, EffectiveAuthInfo } from '../types';
+import { getProformaWorkspaceAccess } from '../../proformaWorkspaceAccess.ts';
 
 interface SidebarProps {
   isExpanded: boolean;
@@ -31,7 +32,6 @@ interface SidebarProps {
   effectiveAuth?: EffectiveAuthInfo;
   warningDealsCount?: number;
   proformasBadgeCount?: number;
-  inquiriesBadgeCount?: number;
   approvalsBadgeCount?: number;
 }
 
@@ -57,7 +57,6 @@ export default function Sidebar({
   effectiveAuth,
   warningDealsCount = 0,
   proformasBadgeCount = 0,
-  inquiriesBadgeCount = 0,
   approvalsBadgeCount = 0,
 }: SidebarProps) {
   const [hoveredItem, setHoveredItem] = useState<string | null>(null);
@@ -71,18 +70,11 @@ export default function Sidebar({
 
   const allMenuItems: MenuItem[] = [
     { id: 'workspace', title: 'میزکار من', icon: LayoutDashboard, badge: null, moduleKey: 'workspace' },
-    {
-      id: 'inquiries',
-      title: 'صندوق استعلام‌ها',
-      icon: Inbox,
-      badge: inquiriesBadgeCount > 0 ? inquiriesBadgeCount : null,
-      moduleKey: 'inquiries',
-    },
     { id: 'contacts', title: 'مشتریان و شرکت‌ها', icon: Smile, badge: null, moduleKey: 'contacts' },
     { id: 'deals', title: 'معاملات و کاریز', icon: DollarSign, badge: null, moduleKey: 'deals' },
     {
       id: 'proformas',
-      title: 'پیش‌فاکتور و فاکتور',
+      title: 'پیش‌فاکتورها',
       icon: FileText,
       badge: proformasBadgeCount > 0 ? proformasBadgeCount : null,
       moduleKey: 'proformas',
@@ -151,7 +143,9 @@ export default function Sidebar({
     },
   ];
 
-  const menuItems = allMenuItems.filter((m) => canSee(m.moduleKey));
+  const menuItems = allMenuItems.filter((m) => m.id === 'proformas'
+    ? getProformaWorkspaceAccess(effectiveAuth).requests
+    : canSee(m.moduleKey));
 
   return (
     <aside

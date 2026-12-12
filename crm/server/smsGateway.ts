@@ -237,6 +237,18 @@ export async function fetchSmsProviderBalance(
 /**
  * Dispatches a real SMS via the configured provider (Kavenegar, MeliPayamak, FarazSMS, SMS.ir, or Custom HTTP).
  */
+function confirmedSmsId(value: unknown): string | undefined {
+  if (typeof value !== 'string' && typeof value !== 'number') return;
+  if (typeof value === 'number' && (!Number.isSafeInteger(value) || value <= 0)) return;
+  const id = String(value).trim();
+  return id && id.length <= 160 && !/^(?:0+|-\d+|false|null|undefined)$/i.test(id) ? id : undefined;
+}
+
+function unconfirmedSms(): SmsSendResult {
+  return { ok: false, status: 'failed', statusText: 'تأیید ارسال از سرویس‌دهنده دریافت نشد',
+    error: 'سرویس‌دهنده شناسهٔ معتبر تأیید ارسال برنگرداند.' };
+}
+
 export async function dispatchRealSmsViaGateway(
   cfg: SmsGatewayConfigRecord,
   params: {
@@ -287,7 +299,7 @@ export async function dispatchRealSmsViaGateway(
       });
       const data: any = await res.json().catch(() => ({}));
       const entry = Array.isArray(data?.entries) ? data.entries[0] : null;
-      if (!res.ok || (data?.return?.status && data.return.status !== 200)) {
+      if (!res.ok || data?.return?.status !== 200) {
         return {
           ok: false,
           status: 'failed',
@@ -295,9 +307,11 @@ export async function dispatchRealSmsViaGateway(
           error: data?.return?.message || 'ارسال پیامک از طریق کاوه‌نگار ناموفق بود.',
         };
       }
+      const providerMessageId = confirmedSmsId(entry?.messageid);
+      if (!providerMessageId) return unconfirmedSms();
       return {
         ok: true,
-        providerMessageId: String(entry?.messageid || Date.now()),
+        providerMessageId,
         costRials: Number(entry?.cost || estCost),
         status: 'sent',
         statusText: entry?.statustext || 'ارسال شده از طریق کاوه‌نگار',
@@ -328,9 +342,11 @@ export async function dispatchRealSmsViaGateway(
           error: data?.message || 'ارسال از طریق SMS.ir ناموفق بود.',
         };
       }
+      const providerMessageId = confirmedSmsId(data?.data?.packId) || confirmedSmsId(data?.data?.messageIds?.[0]);
+      if (!providerMessageId) return unconfirmedSms();
       return {
         ok: true,
-        providerMessageId: String(data?.data?.packId || data?.data?.messageIds?.[0] || Date.now()),
+        providerMessageId,
         costRials: Number(data?.data?.cost ? data.data.cost * (cfg.estimatedCostPerPartRials || 1650) : estCost),
         status: 'sent',
         statusText: 'ارسال شده از طریق SMS.ir',
@@ -371,9 +387,11 @@ export async function dispatchRealSmsViaGateway(
           error: data?.errorMessage || data?.message || 'خطا در ارسال پیامک فراز اس‌ام‌اس',
         };
       }
+      const providerMessageId = confirmedSmsId(data?.data?.message_id);
+      if (!providerMessageId) return unconfirmedSms();
       return {
         ok: true,
-        providerMessageId: String(data?.data?.message_id || Date.now()),
+        providerMessageId,
         costRials: estCost,
         status: 'sent',
         statusText: 'ارسال شده از طریق فراز اس‌ام‌اس',
@@ -403,9 +421,11 @@ export async function dispatchRealSmsViaGateway(
           error: data?.StrRetStatus || 'خطا در ارسال از طریق ملی‌پیامک',
         };
       }
+      const providerMessageId = confirmedSmsId(data?.Value);
+      if (!providerMessageId) return unconfirmedSms();
       return {
         ok: true,
-        providerMessageId: String(data?.Value || Date.now()),
+        providerMessageId,
         costRials: estCost,
         status: 'sent',
         statusText: 'ارسال شده از طریق ملی‌پیامک',
@@ -491,9 +511,11 @@ export async function dispatchRealSmsViaGateway(
           error: data?.message || `کد وضعیت ${res.status}`,
         };
       }
+      const providerMessageId = data?.success === true && (confirmedSmsId(data?.id) || confirmedSmsId(data?.messageId) || confirmedSmsId(data?.data?.id));
+      if (!providerMessageId) return unconfirmedSms();
       return {
         ok: true,
-        providerMessageId: String(data?.id || data?.messageId || data?.data?.id || Date.now()),
+        providerMessageId,
         costRials: estCost,
         status: 'sent',
         statusText: 'ارسال شده از طریق وب‌سرویس اختصاصی',

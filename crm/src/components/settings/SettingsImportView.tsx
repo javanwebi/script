@@ -227,7 +227,6 @@ export default function SettingsImportView({
           rows: mappedRows,
           duplicateStrategy,
           fileName: workbook.fileName,
-          defaultPriceListId: defaultCustomerPriceListId || undefined,
         });
         if (onRefreshBootstrap) await onRefreshBootstrap();
         notify(

@@ -23,9 +23,8 @@ import { useCart } from "../../context/CartContext";
 import { PortalProductCard } from "./PortalProductCard";
 import { ProductImage } from "../product/ProductImage";
 import { ParcelArt } from "./ConsumerReferenceArt";
-import { resolvePurchaseLines } from "../../utils/purchaseList";
-import { toPersianDigits, formatPrice } from "../../utils/formatters";
-import { getCurrentCustomerSkuPrice, hasCustomerPriceAccess } from "../../utils/customerPricing";
+import { prepareBulkProformaRequest, resolvePurchaseLines } from "../../utils/purchaseList";
+import { toPersianDigits } from "../../utils/formatters";
 import { memberPath } from "../storefront/MemberAccess";
 export function PortalTools({
   tab,
@@ -39,13 +38,15 @@ export function PortalTools({
   const label = (s: string) => labels[s] ?? s;
   const { wishlist, toggleWishlist } = useWishlist();
   const { currentUser } = useAuth();
-  const { cart, addToCart } = useCart();
+  const { cart, submitInquiryItems } = useCart();
   const [entryParams]=useSearchParams();
   const [text, setText] = useState(()=>entryParams.get("sku")?`${entryParams.get("sku")}, 1`:"");
   const [preview, setPreview] = useState(false);
   const [selectedRows, setSelectedRows] = useState<Record<number, boolean>>({});
   const [savedFilter, setSavedFilter] = useState<"all" | "variants" | "single">("all");
   const [message, setMessage] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [requestNumber, setRequestNumber] = useState("");
   const [catalogTick, setCatalogTick] = useState(0);
   useEffect(
     () => subscribeCatalogChanges(() => setCatalogTick((t) => t + 1)),
@@ -68,27 +69,24 @@ export function PortalTools({
     () => tab === "purchase_list" ? resolvePurchaseLines(text, catalog) : [],
     [text, catalog, tab],
   );
-  // /api/runtime has already resolved this exact SKU against the signed-in
-  // customer's active price list. Never apply another browser-side discount.
-  const rows = parsedRows.map((row) => {
-    if (!row.product || row.error) return row;
-    const price = getCurrentCustomerSkuPrice(row.product, currentUser, true);
-    return {
-      ...row,
-      product: {
-        ...row.product,
-        prices: { base: price, retail: price, wholesale: price, dealer: price },
-        inquiryOnly: row.product.inquiryOnly || price <= 0,
-      },
-    };
-  });
-  const priced = rows.filter(
-    (r) =>
-      r.product &&
-      !r.error &&
-      !r.product.inquiryOnly &&
-      r.product.prices.retail > 0,
-  );
+  const rows = parsedRows;
+  const validRowCount = rows.filter((row) => row.product && !row.error).length;
+  const submitSelected = async () => {
+    if (submitting) return;
+    if (!currentUser) { setMessage("برای ثبت درخواست وارد حساب کاربری شوید."); return; }
+    setSubmitting(true);
+    setMessage("");
+    setRequestNumber("");
+    try {
+      const selected = prepareBulkProformaRequest(rows, selectedRows);
+      const result = await submitInquiryItems(selected);
+      setRequestNumber(result.requestNumber);
+      setMessage(`درخواست پیش‌فاکتور با شمارهٔ ${result.requestNumber} ثبت شد.`);
+      setPreview(false);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "ثبت درخواست انجام نشد. دوباره تلاش کنید.");
+    } finally { setSubmitting(false); }
+  };
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(
@@ -114,10 +112,6 @@ export function PortalTools({
         {visibleSaved.length ? (
           <div className="consumer-saved-reference-grid">
             {visibleSaved.map((p) => {
-              const price = !p.variants?.length
-                ? getCurrentCustomerSkuPrice(p, currentUser, true)
-                : 0;
-              const directOrder = hasCustomerPriceAccess(currentUser) && !p.variants?.length && !p.inquiryOnly && price > 0;
               const detailPath = memberPath(currentUser, p.code);
               return (
                 <article className="consumer-saved-reference-card" key={p.code}>
@@ -129,15 +123,11 @@ export function PortalTools({
                     <span className="consumer-sku" dir="ltr">{p.code}</span>
                     <h3><Link to={detailPath}>{p.name}</Link></h3>
                     <small>{p.categoryName || "قطعه صنعتی"}</small>
-                    <strong>{directOrder
-                      ? `${formatPrice(price)} تومان`
-                      : !hasCustomerPriceAccess(currentUser)
-                        ? "دسترسی قیمت فعال نیست"
-                        : p.variants?.length ? "انتخاب کد / استعلام قیمت" : "استعلام قیمت"}</strong>
+                    <strong>{p.variants?.length ? "انتخاب کد دقیق کالا" : "درخواست پیش‌فاکتور از صفحه کالا"}</strong>
                   </div>
                   <div className="consumer-saved-reference-actions">
                     <Link to={detailPath}><Eye size={15} /> مشاهده محصول</Link>
-                    {directOrder ? <button type="button" onClick={() => {addToCart(p,1);setMessage(`${p.name} به سبد خرید افزوده شد.`);}}><ShoppingCart size={15}/> افزودن به سبد</button> : <Link className="consumer-saved-add" to={detailPath}><ShoppingCart size={15}/> انتخاب کالا</Link>}
+                    <Link className="consumer-saved-add" to={detailPath}><ArrowUpLeft size={15}/> درخواست پیش‌فاکتور</Link>
                   </div>
                 </article>
               );
@@ -193,7 +183,7 @@ export function PortalTools({
       <div className="consumer-bulk-hero">
         <span className="consumer-bulk-illustration"><ParcelArt /></span>
         <div><span className="consumer-eyebrow">ثبت سفارش گروهی</span><h2>{label("لیست خرید چندکدی")}</h2>
-          <p>کدهای واقعی کاتالوگ و تعداد موردنیاز را خط‌به‌خط وارد کنید؛ نتیجه را پیش از اضافه کردن به سبد بررسی کنید.</p></div>
+          <p>کدهای واقعی کاتالوگ و تعداد موردنیاز را خط‌به‌خط وارد کنید؛ نتیجه را پیش از ثبت درخواست پیش‌فاکتور بررسی کنید.</p></div>
       </div>
       <div className="portal-bulk-layout">
         <div className="portal-bulk-form portal-glass">
@@ -205,18 +195,21 @@ export function PortalTools({
             placeholder={"CODE-1, 2\nCODE-2, 5"}
             value={text}
             maxLength={15000}
+            disabled={submitting}
             onChange={(e) => {
               setText(e.target.value);
+              setSelectedRows({});
+              setRequestNumber("");
               setPreview(false);
               setMessage("");
             }}
           />
-          <p>{label("حداکثر ۱۰۰ ردیف؛ تعداد پیش‌فرض برای هر کد، یک است.")}</p>
+          <p>{label("تعداد پیش‌فرض هر کد یک است؛ در هر درخواست حداکثر ۳۰ کد جداگانه ثبت می‌شود.")}</p>
           <button
             type="button"
             className="store-btn-primary"
             onClick={() => setPreview(true)}
-            disabled={!text.trim()}
+            disabled={submitting || !text.trim()}
           >
             <Search size={18} />
             {label("بررسی لیست خرید")}
@@ -249,10 +242,10 @@ export function PortalTools({
           <div className="consumer-bulk-summary"><CheckCircle2 size={20}/><span>نتیجه پردازش لیست</span><strong>{toPersianDigits(rows.length)} ردیف بررسی‌شده</strong></div>
           <div className="consumer-bulk-table-scroll">
             <table className="consumer-bulk-table">
-              <thead><tr><th>ردیف</th><th>کد محصول</th><th>نام محصول</th><th>تعداد</th><th>وضعیت</th><th>افزودن</th></tr></thead>
+              <thead><tr><th>ردیف</th><th>کد محصول</th><th>نام محصول</th><th>تعداد</th><th>وضعیت</th><th>انتخاب</th></tr></thead>
               <tbody>
                 {rows.map((r, i) => {
-                  const ready = Boolean(r.product && !r.error && !r.product.inquiryOnly && r.product.prices.retail > 0);
+                  const ready = Boolean(r.product && !r.error);
                   return (
                     <tr key={i}>
                       <td>{toPersianDigits(i + 1)}</td>
@@ -265,8 +258,8 @@ export function PortalTools({
                       <td>{r.error ? <span className="consumer-bulk-status is-inquiry">{r.error}</span> :
                         ready ? <span className="consumer-bulk-status is-ready"><CheckCircle2 size={13}/> معتبر</span> :
                         <Link className="consumer-bulk-status is-inquiry" to={memberPath(currentUser, r.code)}>نیاز به استعلام</Link>}</td>
-                      <td><input type="checkbox" aria-label={`افزودن ردیف ${i + 1} به سبد`}
-                        disabled={!ready} checked={ready && selectedRows[i] !== false}
+                      <td><input type="checkbox" aria-label={`انتخاب ردیف ${i + 1} برای پیش‌فاکتور`}
+                        disabled={submitting || !ready} checked={ready && selectedRows[i] !== false}
                         onChange={(e) => setSelectedRows((prev) => ({...prev,[i]:e.target.checked}))} /></td>
                     </tr>
                   );
@@ -274,23 +267,20 @@ export function PortalTools({
               </tbody>
             </table>
           </div>
-          <p className="consumer-bulk-table-note">{toPersianDigits(rows.filter((r) => r.product && !r.error && !r.product.inquiryOnly && r.product.prices.retail > 0).length)} ردیف دارای قیمت برای افزودن به سبد آماده است؛ برای سایر ردیف‌ها استعلام بگیرید.</p>
-          {priced.length > 0 && (
-            <button type="button" className="store-btn-primary" onClick={() => {
-              const chosen = rows.filter((r,i) => r.product && !r.error && !r.product.inquiryOnly && r.product.prices.retail > 0 && selectedRows[i] !== false);
-              if (!chosen.length) { setMessage("ابتدا ردیف‌های موردنظر را انتخاب کنید."); return; }
-              chosen.forEach((r) => addToCart(r.product!,r.quantity));
-              setMessage(`${toPersianDigits(chosen.length)} ردیف انتخاب‌شده به سبد خرید افزوده شد.`);
-              setPreview(false);
-            }}>
-              <ShoppingCart size={17} /> افزودن ردیف‌های انتخابی به سبد
+          <p className="consumer-bulk-table-note">{toPersianDigits(validRowCount)} ردیف معتبر است. قیمت پس از بررسی فروش در پیش‌فاکتور رسمی اعلام می‌شود.</p>
+          {validRowCount > 0 && (
+            <button type="button" className="store-btn-primary" disabled={submitting || !currentUser}
+              onClick={() => void submitSelected()}>
+              <ClipboardList size={17} /> {submitting ? 'در حال ثبت…' : 'درخواست پیش‌فاکتور اقلام انتخابی'}
             </button>
           )}
+
         </section>
       )}
       {message && (
         <p role="status" className="portal-tool-status">
           {message}
+          {requestNumber && <Link className="ms-2 font-semibold underline" to={referenceConsumer ? "/consumer-dashboard?tab=orders&filter=quote_pending" : "/account?tab=orders_pricelist&filter=quote_pending"}>پیگیری در سفارش‌های من</Link>}
         </p>
       )}
     </section>

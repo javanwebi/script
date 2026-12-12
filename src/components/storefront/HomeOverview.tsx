@@ -262,7 +262,7 @@ export function WhySanatPish({ variant = 'home' }: { variant?: 'home' | 'about' 
     {
       id: "fast-supply",
       title: "تامین سریع و مطمئن",
-      subtitle: "دسترسی به هزاران قطعه صنعتی با موجودی واقعی و ارسال سریع",
+      subtitle: "دسترسی به کاتالوگ فنی قطعات و استعلام موجودی رسمی از سپیدار",
       image: STORE_ASSETS.whySanatExpressDelivery,
       Icon: Package,
       link: "/products",

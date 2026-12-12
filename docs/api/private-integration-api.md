@@ -87,22 +87,63 @@ POST /customers accepts name, phone, and optional company, email, city, province
 
 Customers create price inquiries through their authenticated storefront session using `POST /api/portal` with `action: "inquiry"`. The backend owns customer identity, stores 1–30 SKU lines in the existing `atlas_admin_inquiries_v1` projection, and accepts a UUID `requestKey` for idempotent retries. The private API below is the CRM's server-to-server read/write interface for these requests. See [the complete CRM quote workflow](./crm-quote-workflow.md) for the polling, upsert, and manual-pricing contract.
 
-## Price inquiries and quotes
+## Website inquiry intake and Sepidar document references
 
 | Method | Endpoint | Scope | Purpose |
 |---|---|---|---|
-| GET | /inquiries?status={pending\|reviewing\|answered\|quoted\|approved\|rejected\|expired\|converted_to_order\|all}&limit=50&offset=0 | inquiries:read | List inquiries by lifecycle status; omitted status defaults to pending |
-| GET | /inquiries/{id} | inquiries:read | Read one inquiry |
-| PATCH | /inquiries/{id}/status | inquiries:write | Move a pending/reviewing inquiry to reviewing, rejected, or expired |
-| GET | /quotes | quotes:read | List answered/approved quotes |
-| GET | /quotes/{id} | quotes:read | Read one quote |
-| POST | /inquiries/{id}/response | quotes:write | Submit a priced response to an inquiry |
+| GET | /inquiries?status={pending\|reviewing\|answered\|quoted\|approved\|rejected\|expired\|converted_to_order\|all}&limit=50&offset=0 | inquiries:read | Read inquiries and their current customer decision/document reference |
+| GET | /inquiries/{id} | inquiries:read | Read one inquiry and its revision |
+| PATCH | /inquiries/{id}/status | inquiries:write | Update operational CRM-facing inquiry status |
+| POST | /inquiries/{id}/sepidar-document | quotes:write | Attach a read-only Sepidar proforma reference/PDF to the same inquiry |
 
-For quote intake and manual pricing, assign `inquiries:read` and `quotes:write`. Add `orders:read` and `orders:write` for order polling, transfer verification and credit decisions. Add `inquiries:write` only when CRM changes inquiry status, `quotes:read` when it uses the dedicated quote endpoints, and `customers:read` only when customer phone/contact details are required. Phone numbers are included only when the client also has `customers:read`.
+The CRM receives website inquiries containing requested SKU and quantity only. Browser-supplied prices, discounts, stock and totals are not trusted. CRM creates an operational inquiry/deal, not an official proforma.
 
-Writes to inquiry status and quote responses require the latest revision returned by the relevant GET request as expectedRevision. A stale revision returns HTTP 409; reload the record before retrying. The customer decision action updates the same inquiry; CRM reads customer acceptance/rejection by polling `status=approved`, `status=rejected`, and `status=converted_to_order` (or `status=all`).
+After a salesperson issues the official proforma in Sepidar and CRM reads it through the separate Sepidar read-only adapter, CRM may publish the normalized document reference back to the website:
 
-Amounts in the current quote-response workflow are in Toman. The API calculates line totals from the original requested quantities and stores the response in the existing inquiry record. It does not create an official invoice or an order.
+~~~http
+POST /api/v1/inquiries/INQ-.../sepidar-document
+Authorization: Bearer spat_...
+Content-Type: application/json
+
+{
+  "expectedRevision": 123,
+  "document": {
+    "source": "sepidar",
+    "type": "proforma",
+    "id": "SEPIDAR-DOCUMENT-ID",
+    "number": "PROFORMA-NUMBER",
+    "customerCode": "SEPIDAR-CUSTOMER-LEDGER-CODE",
+    "customerName": "Customer",
+    "relatedInquiryReference": "INQ-...",
+    "issueDate": "2026-12-09",
+    "dueDate": "2026-12-16",
+    "status": "issued",
+    "currency": "IRR",
+    "subtotal": 1000000,
+    "taxAmount": 100000,
+    "totalAmount": 1100000,
+    "pdfUrl": "https://sepidar-document-host.example/document.pdf",
+    "asOf": "2026-12-09T12:00:00Z",
+    "lines": [
+      { "sku": "SKU-236", "title": "Product", "quantity": 2, "unit": "عدد", "unitPrice": 500000, "totalAmount": 1000000 }
+    ]
+  }
+}
+~~~
+
+The website validates the exact inquiry reference, requested SKU/quantity set, document totals and HTTPS PDF URL, then stores only the Sepidar document projection on the inquiry. It does not create or edit an accounting document. Customer accept/reject decisions are recorded as website/CRM events and do not mutate Sepidar.
+
+The legacy `POST /inquiries/{id}/response` endpoint for CRM-entered manual prices is retired and returns HTTP 410 (`LOCAL_QUOTE_ISSUANCE_RETIRED`). Do not use it.
+
+The integration client's `quotes:write` scope now authorizes only publication of the Sepidar document reference to the website; it does not authorize CRM-side quote creation or any write to Sepidar.
+
+## Sepidar authority boundary
+
+Products, accounting SKU identities, customer-specific prices, warehouse stock, proformas, invoices and payment/balance status must be read from Sepidar through the CRM's dedicated read-only gateway. The website private API does not provide authoritative commercial values. CRM's Sepidar adapter exposes GET-only resource operations; it has no create/update/delete methods.
+
+Until the actual Sepidar API base URL, authentication contract, endpoint catalogue and response schemas are supplied, CRM Sepidar read endpoints return `SEPIDAR_READ_ONLY_NOT_CONFIGURED`. There is no fallback to CRM-local/demo prices, stock, proformas or invoices.
+
+The catalog endpoints below expose website presentation metadata and technical specifications only; they must not be used as price or stock authority.
 
 ## Orders
 

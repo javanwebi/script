@@ -19,6 +19,11 @@ export function resolvePurchaseLines(
       index.set(v.code.toLowerCase(), {
         ...product,
         code: v.code,
+        accountingCode: v.accountingCode,
+        vitrinCode: v.vitrinCode,
+        vitrinCodeAliases: v.vitrinCodeAliases,
+        variantSize: v.size,
+        brand: v.brand || product.brand,
         name: v.name,
         images: v.images?.length ? v.images : product.images,
         technicalSpecs: [
@@ -69,4 +74,25 @@ export function resolvePurchaseLines(
                 : undefined,
       };
     });
+}
+
+/** Prepare exact-SKU requests, never prices, and match the website API's limits. */
+export function prepareBulkProformaRequest(
+  rows: PurchaseLine[],
+  selected: Record<number, boolean> = {},
+): Array<{ product: Product; quantity: number }> {
+  const unique = new Map<string, { product: Product; quantity: number }>();
+  for (const [index, row] of rows.entries()) {
+    if (selected[index] === false || row.error || !row.product || row.product.variants?.length) continue;
+    if (!Number.isSafeInteger(row.quantity) || row.quantity < 1 || row.quantity > 9999) {
+      throw new Error("تعداد کالا باید بین ۱ تا ۹۹۹۹ باشد.");
+    }
+    const key = row.product.code.toLowerCase();
+    const previous = unique.get(key);
+    const quantity = (previous?.quantity ?? 0) + row.quantity;
+    if (quantity > 9999) throw new Error("جمع تعداد یک کد نباید بیشتر از ۹۹۹۹ باشد.");
+    unique.set(key, { product: previous?.product ?? row.product, quantity });
+  }
+  if (!unique.size || unique.size > 30) throw new Error("بین ۱ تا ۳۰ کد معتبر انتخاب کنید.");
+  return [...unique.values()];
 }

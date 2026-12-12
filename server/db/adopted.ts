@@ -247,8 +247,8 @@ export async function writeAdoptedDocument(client:SqlClient,key:string,value:unk
   if(key==='atlas_admin_orders_v1'){
    if(!Array.isArray(value))throw new Error('Invalid orders document');
    for(const order of value){const status=({registered:'pending',processing:'confirmed',shipped:'shipped',delivered:'delivered',cancelled:'cancelled'} as Row)[order.status];if(!status)throw new Error('Invalid order status');
-    const existing=(await client.query('select status from public.orders where id=$1 for update',[order.id])).rows[0];if(!existing)throw new Error('Orders must be created through authoritative checkout');
-    if(existing.status!==status){await client.query('update public.orders set status=$2,carrier=$3,tracking_number=$4 where id=$1',[order.id,status,order.carrier || null,order.trackingNumber || null]);await client.query('insert into public.order_status_events(order_id,from_status,to_status,note) values($1,$2,$3,$4)',[order.id,existing.status,status,'Administrator status change']);}
+    const existing=(await client.query('select status,metadata from public.orders where id=$1 for update',[order.id])).rows[0];if(!existing)throw new Error('Orders must be created through authoritative checkout');
+    if(existing.status!==status){if(existing.metadata?.quoteCheckoutId)throw new Error('Official quote orders must use CRM fulfillment');await client.query('update public.orders set status=$2,carrier=$3,tracking_number=$4 where id=$1',[order.id,status,order.carrier || null,order.trackingNumber || null]);await client.query('insert into public.order_status_events(order_id,from_status,to_status,note) values($1,$2,$3,$4)',[order.id,existing.status,status,'Administrator status change']);}
    }
   }
   await projectDocument(client,key,value);

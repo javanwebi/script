@@ -317,6 +317,24 @@ export interface PriceInquiry {
   status: 'pending' | 'answered' | 'converted_to_order' | 'rejected' | 'quoted' | 'expired';
   createdAt: string;
   answeredPrice?: number;
+  sepidarDocument?: {
+    source: 'sepidar';
+    type: 'proforma';
+    id: string;
+    number: string;
+    customerCode: string;
+    customerName: string;
+    issueDate: string;
+    dueDate?: string | null;
+    status: string;
+    currency: 'IRR' | 'TOMAN';
+    totalAmount: number;
+    paymentStatus?: string | null;
+    pdfUrl?: string | null;
+    lines: { sku: string; title: string; quantity: number; unit: string; unitPrice: number; totalAmount: number }[];
+    relatedInquiryReference?: string;
+    asOf: string;
+  } | null;
   priceValidityDate?: string;
   validityHours?: number;
   items: InquiryItem[];

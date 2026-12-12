@@ -1,4 +1,4 @@
-import { getCurrentCustomerSkuPrice, hasCustomerPriceAccess } from "../../utils/customerPricing";
+import { hasCustomerPriceAccess } from "../../utils/customerPricing";
 import { memberPath } from "../storefront/MemberAccess";
 import { useAuth } from "../../context/AuthContext";
 import React from "react";
@@ -18,9 +18,7 @@ export const PortalProductCard: React.FC<PortalProductCardProps> = ({
   const { isInWishlist, toggleWishlist } = useWishlist();
   const selected = isInWishlist(product.code);
   const canViewPrices = hasCustomerPriceAccess(currentUser);
-  const price = product.variants?.length
-    ? 0
-    : getCurrentCustomerSkuPrice(product, currentUser, canViewPrices);
+  const price = 0; // No website-local commercial price is authoritative.
   const href = currentUser
     ? memberPath(currentUser, product.code)
     : `/product/${encodeURIComponent(product.code)}`;
@@ -73,10 +71,10 @@ export const PortalProductCard: React.FC<PortalProductCardProps> = ({
               ? `${formatPrice(price)} تومان`
               : product.variants?.length
                 ? canViewPrices ? "انتخاب کد و استعلام" : "دسترسی قیمت فعال نیست"
-                : canViewPrices ? "استعلام قیمت" : "دسترسی قیمت فعال نیست"}
+                : canViewPrices ? "قیمت از سپیدار استعلام می‌شود" : "قیمت نیازمند استعلام"}
           </span>
           <Link to={href} aria-label={`مشاهده ${product.name}`}>
-            <span>{canViewPrices ? "مشاهده در پنل" : "مشاهده محصول"}</span>
+            <span>{"مشاهده محصول و ثبت درخواست پیش‌فاکتور"}</span>
             <ArrowUpLeft size={17} />
           </Link>
         </div>
