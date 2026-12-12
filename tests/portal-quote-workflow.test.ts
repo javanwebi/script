@@ -27,7 +27,7 @@ test("customer quote lifecycle is visible and actionable in My Orders", () => {
   assert.match(panel, /رد پیش‌فاکتور/);
   assert.match(panel, /resolveCustomerProforma/);
   assert.match(panel, /addAcceptedQuoteToCart\(item\.id\)/);
-  assert.match(panel, /افزودن به سبد خرید/);
+  assert.match(panel, /ادامه برای پرداخت/);
   assert.match(panel, /پیش‌فاکتور رسمی سپیدار/);
   assert.doesNotMatch(panel, /فاقد مهر/);
   assert.match(api, /body\.action === "quote_decision"/);

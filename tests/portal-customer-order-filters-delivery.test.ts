@@ -91,3 +91,40 @@ test("customer status distinguishes verified online payment, authorized checks a
   assert.equal(matchesCustomerOrderFilter(refunded, "closed"), true);
   assert.equal(matchesCustomerOrderFilter(refunded, "payment"), false);
 });
+
+test("the order view default and quote phases follow the current customer's verified publication and approval", async () => {
+  const { countCustomerOrders, matchesVisibleCustomerQuote, parseMyOrderFilter } =
+    await import("../src/components/portal/customerOrdersView");
+  const now=Date.parse("2026-12-10T12:00:00Z");
+  const tomorrow=new Date(Date.now()+86400000).toISOString();
+  const document={ source:"sepidar", type:"proforma", id:"d1", number:"P01", customerCode:"A1", customerName:"Owner",
+    issueDate:"2026-12-10", dueDate:"2026-12-11", status:"valid", currency:"IRR", subtotal:100, taxAmount:0, totalAmount:100,
+    lines:[], relatedInquiryReference:"q1", asOf:"2026-12-10" } as const;
+  const quote={ id:"q1", customerId:"owner",
+    status:"pending", sepidarDocument:{...document,lines:[]}, crmPaymentPolicy:{methods:["online"],creditDays:null,checkDays:null} } satisfies Parameters<typeof matchesVisibleCustomerQuote>[0];
+  assert.equal(parseMyOrderFilter(null),"all");
+  assert.equal(parseMyOrderFilter("quote_approved"),"payment");
+  assert.equal(matchesVisibleCustomerQuote(quote,"owner","quote_pending",now),true);
+  assert.equal(matchesVisibleCustomerQuote(quote,"owner","payment",now),false);
+  assert.equal(matchesVisibleCustomerQuote({...quote,status:"answered"},"owner","quote_ready",now),true);
+  assert.equal(matchesVisibleCustomerQuote({...quote,status:"answered"},"owner","payment",now),false);
+  assert.equal(matchesVisibleCustomerQuote({...quote,status:"approved"},"owner","payment",now),true);
+  assert.equal(matchesVisibleCustomerQuote({...quote,status:"approved",crmPaymentPolicy:null},"owner","payment",now),false);
+  assert.equal(matchesVisibleCustomerQuote({...quote,status:"approved",sepidarDocument:null},"owner","payment",now),false);
+  assert.equal(matchesVisibleCustomerQuote({...quote,status:"approved"},"different","payment",now),false);
+  assert.equal(matchesVisibleCustomerQuote({...quote,status:"approved"},"owner","payment",Date.parse("2026-12-20")),false);
+  const counts=countCustomerOrders([],[{...quote,status:"approved",sepidarDocument:{...quote.sepidarDocument!,dueDate:tomorrow}}],"owner");
+  assert.equal(counts.all,1);
+  assert.equal(counts.payment,1);
+  assert.equal(counts.quote_ready,0);
+});
+
+test("customer panel sign out must await real server logout, while back-to-shop remains a separate link", () => {
+  const shell=readFileSync("src/components/portal/PortalShell.tsx","utf8");
+  assert.match(shell, /await logout\(\)[\s\S]*?window\.location\.replace\("\/products"\);/);
+  const auth = readFileSync(new URL("../src/context/AuthContext.tsx", import.meta.url), "utf8");
+  assert.match(auth, /await portalRequest\(\{ action: 'logout' \}\)[\s\S]*?result\?\.success !== true[\s\S]*?clearPortalCache\(\);/);
+  assert.match(shell, /disabled=\{isSigningOut\} onClick=\{\(\) => void signOut\(\)\}/);
+  assert.match(shell, /signOutError && <p role="alert"/);
+  assert.match(shell, /<Link to="\/products"[^>]*>[\s\S]{0,135}بازگشت به فروشگاه/);
+});

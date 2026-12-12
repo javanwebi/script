@@ -24,8 +24,6 @@ import {
   Sparkles,
   User,
   LogOut,
-  Download,
-  FileSpreadsheet,
   Tag,
   Heart,
   ChevronLeft,
@@ -38,7 +36,8 @@ import { useCart } from "../context/CartContext";
 import { databaseStorageEnabled } from "../services/durableStorage";
 import { projectCustomerCrmOrders, type CustomerOrderItem } from "../utils/customerCrmOrders";
 import { CustomerOrderFilters } from "../components/portal/CustomerOrderFilters";
-import { customerOrderFilters, matchesCustomerOrderFilter, matchesQuoteFilter, parseCustomerOrderFilter, type CustomerOrderFilter } from "../utils/customerOrderFilters";
+import { countCustomerOrders, parseMyOrderFilter } from "../components/portal/customerOrdersView";
+import { matchesCustomerOrderFilter, type CustomerOrderFilter } from "../utils/customerOrderFilters";
 import { getManagedCatalogProducts, getProductByCode, subscribeCatalogChanges } from "../data/mockGenerator";
 import { searchConsumerProducts } from "../utils/consumerCatalogView";
 
@@ -50,7 +49,6 @@ import {
   PortalAnnouncementItem,
 } from "../services/portalContentService";
 import type { Product } from "../types";
-import * as XLSX from "xlsx";
 const PortalInquiries = React.lazy(() => import("../components/portal/PortalInquiries").then((m) => ({ default: m.PortalInquiries })));
 const PortalRecentOrders = React.lazy(() => import("../components/portal/PortalRecentOrders").then((m) => ({ default: m.PortalRecentOrders })));
 const PortalTools = React.lazy(() => import("../components/portal/PortalTools").then((m) => ({ default: m.PortalTools })));
@@ -62,7 +60,7 @@ const formatPrice = (amount: number | undefined) =>
   new Intl.NumberFormat("fa-IR").format(amount ?? 0);
 
 export const ConsumerDashboardPage: React.FC = () => {
-  const { currentUser, logout, updateProfile } = useAuth();
+  const { currentUser, updateProfile } = useAuth();
   const user = currentUser;
   const { submitInquiryItems, cart: cartItems = [], inquiries, orders: portalOrders } = useCart();
   const navigate = useNavigate();
@@ -136,8 +134,8 @@ export const ConsumerDashboardPage: React.FC = () => {
 
   // Show only owner-matched CRM settlements from the authenticated runtime.
   const orders = useMemo(() => projectCustomerCrmOrders(portalOrders, user?.id, databaseStorageEnabled()), [portalOrders, user?.id]);
-  const [orderFilter, setOrderFilter] = useState<CustomerOrderFilter>(() => parseCustomerOrderFilter(entryParams.get("filter")));
-  useEffect(() => { setOrderFilter(parseCustomerOrderFilter(entryParams.get("filter"))); }, [entryParams]);
+  const [orderFilter, setOrderFilter] = useState<CustomerOrderFilter>(() => parseMyOrderFilter(entryParams.get("filter")));
+  useEffect(() => { setOrderFilter(parseMyOrderFilter(entryParams.get("filter"))); }, [entryParams]);
   const orderImageByCode = useMemo(() => {
     const codes = new Set(orders.map((order) => order.items[0]?.code).filter((code): code is string => Boolean(code)));
     const images = new Map<string, string>();
@@ -262,43 +260,6 @@ export const ConsumerDashboardPage: React.FC = () => {
     }
   };
 
-  const handleDownloadMyPriceListExcel = async () => {
-    if (!resolvedConfig.permissions.allowExcelPriceListDownload) return;
-    if (user?.canViewPrices !== true) {
-      showToast("دسترسی مشاهده قیمت برای این حساب فعال نیست؛ با پشتیبانی تماس بگیرید.");
-      return;
-    }
-    try {
-      const rows: any[] = [];
-      let offset = 0;
-      const limit = 100;
-      for (let pageIndex = 0; pageIndex < 100; pageIndex++) {
-        const response = await fetch('/api/portal/sepidar/prices?limit=' + limit + '&offset=' + offset, { credentials: 'same-origin', cache: 'no-store' });
-        const payload = await response.json().catch(() => ({}));
-        if (!response.ok || !payload.success) throw new Error(payload.message || 'دریافت قیمت‌های سپیدار ناموفق بود.');
-        const items = Array.isArray(payload.data?.items) ? payload.data.items : [];
-        rows.push(...items.map((item: any) => ({
-          'کد کالا': item.sku,
-          'قیمت واحد': item.unitPrice,
-          'واحد پول': item.currency === 'TOMAN' ? 'تومان' : 'ریال',
-          'گروه قیمت سپیدار': item.priceListCode || '',
-          'اعتبار از': item.validFrom || '',
-          'اعتبار تا': item.validUntil || '',
-        })));
-        if (!items.length || items.length < limit || rows.length >= Number(payload.data?.total || 0)) break;
-        offset += items.length;
-      }
-      if (!rows.length) throw new Error('قیمت فعالی برای این حساب در سپیدار پیدا نشد.');
-      const sheet = XLSX.utils.json_to_sheet(rows);
-      const book = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(book, sheet, 'Sepidar Prices');
-      XLSX.writeFile(book, 'Sepidar-Customer-Prices.xlsx');
-      showToast("فایل قیمت اختصاصی از سپیدار دریافت و آماده شد.");
-    } catch (error) {
-      showToast(error instanceof Error ? error.message : "دریافت فایل قیمت سپیدار ناموفق بود.");
-    }
-  };
-
   const handleBannerAction = (banner: PortalBannerItem) => {
     if (banner.ctaLinkOrTab.startsWith("/")) {
       navigate(banner.ctaLinkOrTab);
@@ -361,7 +322,7 @@ export const ConsumerDashboardPage: React.FC = () => {
     .reduce((acc, o) => acc + o.totalAmount, 0), [orders]);
   const activeOrder = orders.find((o) => o.status !== "cancelled" && o.status !== "delivered") || orders.find((o) => o.status === "delivered");
   const filteredOrders = orders.filter((o) => matchesCustomerOrderFilter(o, orderFilter));
-  const filterCounts = Object.fromEntries(customerOrderFilters.map(([key]) => [key, orders.filter((o) => matchesCustomerOrderFilter(o, key)).length + inquiries.filter((q) => matchesQuoteFilter(q, key)).length])) as Record<CustomerOrderFilter, number>;
+  const filterCounts = countCustomerOrders(orders, inquiries, user?.id);
 
   return (
     <div dir="rtl">
@@ -379,10 +340,6 @@ export const ConsumerDashboardPage: React.FC = () => {
         menus={enabledMenus}
         activeTab={activeTab}
         onTab={setActiveTab}
-        onLogout={() => {
-          logout();
-          navigate("/");
-        }}
         texts={resolvedConfig.uiTexts}
         labels={resolvedConfig.labels}
         appearance={resolvedConfig.appearance}
@@ -737,28 +694,15 @@ export const ConsumerDashboardPage: React.FC = () => {
               <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-100">
                 <div>
                   <h3 className="font-black text-base text-slate-800 flex items-center gap-2">
-                    <Truck className="w-5 h-5 text-[#E06518]" />
-                    <span>سفارش‌های من</span>
+                    سفارش‌های من
                   </h3>
                   <p className="text-xs text-slate-500 mt-0.5">
                     {portalLabel(
-                      "پیگیری درخواست‌های پیش‌فاکتور، خریدهای تأییدشده، سفارش‌ها و مرسوله‌ها",
+                      "وضعیت درخواست‌ها و سفارش‌هایتان را اینجا دنبال کنید.",
                     )}
                   </p>
                 </div>
 
-                {resolvedConfig.permissions.allowExcelPriceListDownload && (
-                  <button
-                    type="button"
-                    onClick={handleDownloadMyPriceListExcel}
-                    className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black flex items-center gap-2 cursor-pointer shadow-sm transition"
-                  >
-                    <Download className="w-4 h-4" />
-                    <span>
-                      {resolvedConfig.uiTexts.excelDownloadButtonLabel} (.xlsx)
-                    </span>
-                  </button>
-                )}
               </div>
 
               <CustomerOrderFilters value={orderFilter} onChange={setOrderFilter} counts={filterCounts} />
@@ -766,37 +710,6 @@ export const ConsumerDashboardPage: React.FC = () => {
                 <PortalInquiries labels={resolvedConfig.labels} filter={orderFilter} hideHeader />
               </Suspense>
               {filterCounts[orderFilter] === 0 && <p className="rounded-xl bg-slate-50 p-6 text-sm text-slate-500">درخواست یا سفارشی با این وضعیت یافت نشد.</p>}
-              {orderFilter === "all" && (
-              <div className="consumer-summary-duo">
-                <div><Package size={23}/><span>تعداد سفارش‌ها</span><strong>{toPersianDigits(orders.length)} سفارش</strong></div>
-                <div><ShoppingBag size={23}/><span>وضعیت مالی حساب</span><strong>از سپیدار دریافت می‌شود</strong></div>
-              </div>
-              )}
-              {orderFilter === "all" && activeOrder && (
-                <section className="consumer-order-highlight" aria-label="آخرین سفارش">
-                  <div className="consumer-order-highlight-head">
-                    <div><span>سفارش ثبت‌شده</span><h3>آخرین سفارش شما</h3></div>
-                    <span className="consumer-order-chip" dir="ltr">{activeOrder.orderNumber}</span>
-                  </div>
-                  <span className="consumer-order-parcel"><ParcelArt /></span>
-                  <div className="consumer-order-highlight-details">
-                    <span><Truck size={16} /> روش ارسال: {activeOrder.shippingMethod || "ثبت نشده"}</span>
-                    {activeOrder.trackingCode &&
-                      <span><FileText size={16}/> کد رهگیری: <bdi dir="ltr">{activeOrder.trackingCode}</bdi></span>}
-                  </div>
-                  <ConsumerOrderTimeline status={activeOrder.status}
-                    shippingMethod={activeOrder.shippingMethod} trackingCode={activeOrder.trackingCode} />
-                  <div className="consumer-order-highlight-actions">
-                    {resolvedConfig.permissions.allowInvoicePrint && (
-                      activeOrder.invoiceDocumentUrl
-                        ? <a href={activeOrder.invoiceDocumentUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2"><FileText size={17}/> دانلود فاکتور نهایی</a>
-                        : <button type="button" onClick={() => setSelectedReceiptOrder(activeOrder)}><FileText size={17}/> مشاهده رسید سفارش</button>
-                    )}
-                    {resolvedConfig.permissions.allowQuickReorder &&
-                      <button type="button" onClick={() => handleReorderItems(activeOrder)}><RefreshCw size={17}/> درخواست پیش‌فاکتور مجدد</button>}
-                  </div>
-                </section>
-              )}
               {filteredOrders.length > 0 && <div className="consumer-section-head"><div><span>تاریخچه حساب شما</span><h2>سفارش‌های ثبت‌شده</h2></div><strong>{toPersianDigits(filteredOrders.length)} مورد</strong></div>}
               <div className="space-y-4">
                 {filteredOrders.map((order) => (
@@ -942,11 +855,7 @@ export const ConsumerDashboardPage: React.FC = () => {
                 </button>
               )}
               <div className="consumer-quickbuy-footer">
-                {resolvedConfig.permissions.allowExcelPriceListDownload && (
-                  <button type="button" className="consumer-excel-shortcut" onClick={handleDownloadMyPriceListExcel}>
-                    <FileSpreadsheet size={29}/><span><strong>دانلود اکسل لیست قیمت من</strong><small>در صورت انتشار لیست قیمت برای حساب شما</small></span><ChevronLeft size={19}/>
-                  </button>
-                )}
+
                 {enabledMenus.some((m) => m.id === "purchase_list") && (
                   <button type="button" className="consumer-multicode-shortcut" onClick={() => setActiveTab("purchase_list")}>
                     <Layers size={29}/><span><strong>سفارش سریع با چند کد کالا</strong><small>کدها و تعدادها را یکجا وارد و بررسی کنید</small></span><ChevronLeft size={19}/>

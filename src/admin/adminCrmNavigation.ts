@@ -11,3 +11,8 @@ export function isLegacySalesAdminPath(pathname: string): boolean {
 export function isLegacySalesAdminTab(tab: string): boolean {
   return legacyTabs.has(tab);
 }
+
+/** The website's retired agency workspace and ranking never mount. */
+export function isRetiredAgencyAdminPath(pathname: string): boolean {
+  return /^\/admin\/(?:agencies|demo-agencies|reports\/top-agencies)(?:\/|$)/i.test(pathname);
+}

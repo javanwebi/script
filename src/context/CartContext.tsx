@@ -5,6 +5,7 @@ import {
   subscribeCatalogChanges,
 } from "../data/mockGenerator";
 import { resolvePurchaseLines } from "../utils/purchaseList";
+import { isValidQuoteQuantity } from "../utils/customerQuoteNavigation";
 import { approvedQuoteCart } from '../utils/approvedQuoteCart';
 import { getCurrentCustomerSkuPrice } from "../utils/customerPricing";
 import { portalRequest, hydratePortal } from "../services/portalRepository";
@@ -725,11 +726,14 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
       throw new Error("برای ثبت درخواست پیش‌فاکتور ابتدا وارد حساب کاربری شوید.");
     }
 
+    if (items.some(({ product, quantity }) => !String(product?.code || '').trim() || !isValidQuoteQuantity(quantity)))
+      throw new Error("کد کالا و تعداد تمام اقلام باید معتبر باشد؛ تعداد بین ۱ تا ۹۹۹۹ است.");
+
     const normalizedItems = items
       .map(({ product, quantity }) => ({
         productCode: String(product?.code || "").trim(),
         productName: String(product?.name || product?.code || "").trim(),
-        quantity: Math.floor(Number(quantity)),
+        quantity,
         unit: String(product?.unit || "عدد").trim(),
         accountingCode: product?.accountingCode ? String(product.accountingCode).trim() : undefined,
         vitrinCode: product?.vitrinCode ? String(product.vitrinCode).trim() : undefined,

@@ -77,9 +77,8 @@ export const ProductVariants: React.FC<ProductVariantsProps> = ({
 
   return (
     <div
-      id="belt-sku-selector"
       data-testid="belt-sku-selector"
-      className="scroll-mt-28 rounded-2xl border border-slate-200/90 bg-white overflow-hidden shadow-2xs"
+      className="rounded-xl border border-slate-200 bg-white overflow-hidden"
     >
       {/* Clean Header + Touch-Friendly Inline Search */}
       <div className="px-4 py-3.5 sm:px-5 sm:py-4 border-b border-slate-100 space-y-3">
@@ -89,7 +88,7 @@ export const ProductVariants: React.FC<ProductVariantsProps> = ({
               انتخاب سایز و کد کالا
             </h2>
             <p className="text-[11px] text-slate-500 mt-0.5 leading-5">
-              روی هر سایز بزنید تا تصویر، مشخصات و سفارش همان کد فعال شود.
+              برای دیدن مشخصات همان کد، یک سایز را انتخاب کنید.
             </p>
           </div>
           <span className="text-xs font-bold text-slate-500 tabular-nums shrink-0 pt-0.5 sm:pt-0">
@@ -113,7 +112,7 @@ export const ProductVariants: React.FC<ProductVariantsProps> = ({
                 setPage(1);
               }}
               aria-label="جستجو در سایز، مدل یا کد کالا"
-              placeholder="جستجوی سریع سایز، پروفیل یا کد کالا (مثلاً B37 یا 11614)..."
+              placeholder="مثلاً B37 یا 11614"
               className="h-11 md:h-10 w-full rounded-xl border border-slate-200 bg-slate-50/70 pr-10 pl-11 text-sm md:text-xs font-medium text-slate-900 placeholder:text-slate-400 focus:border-[#E06518] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#E06518]/15 transition-colors"
             />
             {query && (
@@ -150,12 +149,12 @@ export const ProductVariants: React.FC<ProductVariantsProps> = ({
                 : `انتخاب مدل ${v.name} ${v.size || ''} ${v.vitrinCode || ''}`}
               aria-pressed={isSelected}
               onClick={() => onSelect(v.code)}
-              className={`w-full min-h-[68px] px-4 py-3.5 text-right flex items-center justify-between gap-3 transition-colors active:bg-orange-50/90 cursor-pointer ${
+              className={`w-full min-h-14 px-3.5 py-2.5 text-right flex items-center justify-between gap-2 transition-colors active:bg-orange-50/90 cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] ${
                 isSelected ? 'bg-orange-50/80' : 'bg-white hover:bg-slate-50/80'
               }`}
             >
               <div className="min-w-0 flex-1 space-y-1">
-                <div className="flex items-center gap-2 text-xs">
+                <div className="flex flex-wrap items-center gap-1.5 text-xs">
                   <span
                     dir="ltr"
                     className={`font-mono font-black text-sm tracking-tight ${
@@ -192,22 +191,9 @@ export const ProductVariants: React.FC<ProductVariantsProps> = ({
                 )}
               </div>
 
-              <span
-                className={`shrink-0 h-9 min-w-[82px] px-3 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1 transition-colors ${
-                  isSelected
-                    ? 'bg-[#E06518] text-white shadow-2xs'
-                    : 'border border-slate-200 bg-white text-slate-700'
-                }`}
-              >
-                {isSelected ? (
-                  <>
-                    <Check className="w-3.5 h-3.5 shrink-0" />
-                    <span>انتخاب شد</span>
-                  </>
-                ) : (
-                  <span>انتخاب</span>
-                )}
-              </span>
+              {isSelected && (
+                <span className="shrink-0 text-[11px] font-bold text-[#A8450B]">انتخاب‌شده</span>
+              )}
             </button>
           );
         })}

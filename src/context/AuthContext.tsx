@@ -25,7 +25,7 @@ interface AuthContextType {
   saveOnboardingStep1: (brands: string[]) => Promise<boolean>;
   saveOnboardingStep2: (businessType: string) => Promise<boolean>;
   loginAs: (role: UserRole) => void;
-  logout: () => void;
+  logout: () => Promise<boolean>;
   switchRole: (role: UserRole) => void;
   addClubPoints: (pts: number) => void;
   updateProfile: (data: Partial<Customer>) => void;
@@ -192,15 +192,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   // OTP requires a real SMS verification provider. Never authenticate by phone alone.
-  const loginAs = (role: UserRole) => { if (role === 'guest') logout(); };
+  const loginAs = (role: UserRole) => { if (role === 'guest') void logout(); };
 
-  const logout = () => {
-    void portalRequest({ action: 'logout' });
+  const logout = async (): Promise<boolean> => {
+    try {
+      const result = await portalRequest({ action: 'logout' });
+      if (result?.success !== true) return false;
+    } catch { return false; }
     clearPortalCache();
     setCurrentUser(null);
     setActiveRole('guest');
     setLatestCredentials(null);
     durableStorage.removeItem(STORAGE_KEY);
+    return true;
   };
 
   const switchRole = (role: UserRole) => {

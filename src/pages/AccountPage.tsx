@@ -4,12 +4,10 @@ import { PortalTools } from "../components/portal/PortalTools";
 import { PortalShell } from "../components/portal/PortalShell";
 import { PortalClub } from "../components/portal/PortalClub";
 import React, { useState, useMemo, useEffect } from "react";
-import * as XLSX from "xlsx";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
   Award,
   FileSpreadsheet,
-  Download,
   ShoppingCart,
   Search,
   Gift,
@@ -42,7 +40,8 @@ import { databaseStorageEnabled } from "../services/durableStorage";
 import { projectCustomerCrmOrders } from "../utils/customerCrmOrders";
 import { orderStatusLabels } from "../components/portal/ConsumerOrderTimeline";
 import { CustomerOrderFilters } from "../components/portal/CustomerOrderFilters";
-import { customerOrderFilters, matchesCustomerOrderFilter, matchesQuoteFilter, parseCustomerOrderFilter, type CustomerOrderFilter } from "../utils/customerOrderFilters";
+import { countCustomerOrders, parseMyOrderFilter } from "../components/portal/customerOrdersView";
+import { matchesCustomerOrderFilter, type CustomerOrderFilter } from "../utils/customerOrderFilters";
 import {
   pricingCreditService,
   CatalogSkuPriceItem,
@@ -70,7 +69,7 @@ type AccountSepidarSku = CatalogSkuPriceItem & {
 };
 
 export const AccountPage: React.FC = () => {
-  const { currentUser, logout } = useAuth();
+  const { currentUser } = useAuth();
   const { submitInquiryItems, inquiries, orders: portalOrders } = useCart();
   const navigate = useNavigate();
 
@@ -91,7 +90,6 @@ export const AccountPage: React.FC = () => {
   const [catalogLoading, setCatalogLoading] = useState(false);
   const [catalogError, setCatalogError] = useState('');
   const [catalogCommercialWarning, setCatalogCommercialWarning] = useState('');
-  const [isDownloadingPriceList, setIsDownloadingPriceList] = useState(false);
   const [sepidarInvoices, setSepidarInvoices] = useState<any[]>([]);
   const [sepidarInvoicesLoading, setSepidarInvoicesLoading] = useState(false);
   const [sepidarInvoicesError, setSepidarInvoicesError] = useState('');
@@ -164,8 +162,8 @@ export const AccountPage: React.FC = () => {
   );
 
   const [entryParams] = useSearchParams();
-  const [orderFilter, setOrderFilter] = useState<CustomerOrderFilter>(() => parseCustomerOrderFilter(entryParams.get("filter")));
-  useEffect(() => { setOrderFilter(parseCustomerOrderFilter(entryParams.get("filter"))); }, [entryParams]);
+  const [orderFilter, setOrderFilter] = useState<CustomerOrderFilter>(() => parseMyOrderFilter(entryParams.get("filter")));
+  useEffect(() => { setOrderFilter(parseMyOrderFilter(entryParams.get("filter"))); }, [entryParams]);
   const [activeTab, setActiveTabState] = useState<string>("overview");
   useEffect(() => {
     const requested = entryParams.get("tab");
@@ -244,7 +242,7 @@ export const AccountPage: React.FC = () => {
   // The order list is operational; official documents require a verified Sepidar match.
   const orders = useMemo(() => projectCustomerCrmOrders(portalOrders, currentUser?.id, databaseStorageEnabled()), [portalOrders, currentUser?.id]);
   const filteredOrders = orders.filter((o) => matchesCustomerOrderFilter(o, orderFilter));
-  const filterCounts = Object.fromEntries(customerOrderFilters.map(([key]) => [key, orders.filter((o) => matchesCustomerOrderFilter(o, key)).length + inquiries.filter((q) => matchesQuoteFilter(q, key)).length])) as Record<CustomerOrderFilter, number>;
+  const filterCounts = countCustomerOrders(orders, inquiries, currentUser?.id);
   const [toast, setToast] = useState<string | null>(null);
   const skusPerPage = 14;
 
@@ -441,51 +439,6 @@ export const AccountPage: React.FC = () => {
     }
   };
 
-  // دانلود اکسل لیست قیمت من (بدون کلمه «اختصاصی» یا کدهای داخلی)
-  const handleDownloadMyPriceListExcel = async () => {
-    if (!resolvedConfig.permissions.allowExcelPriceListDownload || !enabledMenus.some((m) => m.id === "orders_pricelist")) return;
-    if (!canViewCustomerPrices) {
-      showToast("دسترسی مشاهده قیمت برای این حساب فعال نیست؛ با پشتیبانی تماس بگیرید.");
-      return;
-    }
-    setIsDownloadingPriceList(true);
-    try {
-      const rows: any[] = [];
-      let offset = 0;
-      const limit = 100;
-      for (let pageIndex = 0; pageIndex < 100; pageIndex++) {
-        const response = await fetch('/api/portal/sepidar/prices?limit=' + limit + '&offset=' + offset, {
-          credentials: 'same-origin',
-          cache: 'no-store',
-        });
-        const payload = await response.json().catch(() => ({}));
-        if (!response.ok || !payload.success) throw new Error(payload.message || 'دریافت قیمت‌های سپیدار ناموفق بود.');
-        const items = Array.isArray(payload.data?.items) ? payload.data.items : [];
-        rows.push(...items.map((item: any) => ({
-          'کد کالا': item.sku,
-          'قیمت واحد': item.unitPrice,
-          'واحد پول': item.currency === 'TOMAN' ? 'تومان' : 'ریال',
-          'گروه قیمت سپیدار': item.priceListCode || '',
-          'اعتبار از': item.validFrom || '',
-          'اعتبار تا': item.validUntil || '',
-          'زمان دریافت': item.asOf || '',
-        })));
-        if (!items.length || items.length < limit || rows.length >= Number(payload.data?.total || 0)) break;
-        offset += items.length;
-      }
-      if (!rows.length) throw new Error('قیمت فعالی برای این حساب در سپیدار پیدا نشد.');
-      const sheet = XLSX.utils.json_to_sheet(rows);
-      const book = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(book, sheet, 'Sepidar Prices');
-      XLSX.writeFile(book, 'Sepidar-Customer-Prices.xlsx');
-      showToast('فایل قیمت اختصاصی از سپیدار دریافت و آماده شد.');
-    } catch (error) {
-      showToast(error instanceof Error ? error.message : 'دریافت فایل قیمت سپیدار ناموفق بود.');
-    } finally {
-      setIsDownloadingPriceList(false);
-    }
-  };
-
   const handleBannerAction = (banner: PortalBannerItem) => {
     if (banner.ctaLinkOrTab.startsWith("/")) {
       navigate(banner.ctaLinkOrTab);
@@ -528,10 +481,6 @@ export const AccountPage: React.FC = () => {
         menus={enabledMenus}
         activeTab={activeTab}
         onTab={setActiveTab}
-        onLogout={() => {
-          logout();
-          navigate("/");
-        }}
         texts={resolvedConfig.uiTexts}
         labels={resolvedConfig.labels}
         appearance={resolvedConfig.appearance}
@@ -655,40 +604,29 @@ export const AccountPage: React.FC = () => {
             {resolvedConfig.permissions.showClubBarChart &&
               renderClubMilestoneBarChart(true)}
 
-            {/* Quick Access Card to Orders & My Price List Excel */}
+            {/* Quick Access to Orders */}
             <div className="bg-white rounded-3xl border border-slate-200 p-5 sm:p-6 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
               <div className="space-y-1">
                 <h3 className="font-black text-base text-slate-900 flex items-center gap-2">
                   <FileSpreadsheet className="w-5 h-5 text-emerald-600" />
                   <span>
-                    {portalLabel("بخش سفارشات و «اکسل لیست قیمت من»")}
+                    {portalLabel("سفارش‌های من")}
                   </span>
                 </h3>
                 <p className="text-xs text-slate-500">
                   {portalLabel(
-                    "در بخش سفارشات می‌توانید فایل اکسل کامل لیست قیمت من را دانلود کرده و اقلام مورد نیاز خود را به صورت سریع ثبت نمایید.",
+                    "وضعیت درخواست‌های پیش‌فاکتور و سفارش‌هایتان را یکجا پیگیری کنید.",
                   )}
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-                {resolvedConfig.permissions.allowExcelPriceListDownload && (
-                  <button
-                    type="button"
-                    onClick={handleDownloadMyPriceListExcel}
-                    className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black flex items-center gap-2 cursor-pointer transition"
-                  >
-                    <Download className="w-4 h-4" />
-                    <span>
-                      {resolvedConfig.uiTexts.excelDownloadButtonLabel}
-                    </span>
-                  </button>
-                )}
+
                 <button
                   type="button"
                   onClick={() => setActiveTab("orders_pricelist")}
                   className="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-[#E06518] text-white text-xs font-black flex items-center gap-2 cursor-pointer transition"
                 >
-                  <span>{portalLabel("ورود به سفارشات و لیست قیمت من")}</span>
+                  <span>{portalLabel("مشاهدهٔ سفارش‌های من")}</span>
                   <ArrowLeft className="w-4 h-4" />
                 </button>
               </div>
@@ -697,48 +635,34 @@ export const AccountPage: React.FC = () => {
         )}
 
         {/* ===================================================================
-            TAB 2: ORDERS & MY PRICE LIST (سفارشات و لیست قیمت من + دانلود اکسل لیست قیمت من در همینجا)
+            TAB 2: ORDERS
            =================================================================== */}
         {activeTab === "orders_pricelist" && (
           <div className="space-y-6">
-            {/* بخش ۱: سفارش‌های ثبت‌شده و دانلود لیست قیمت در صورت انتشار */}
+            {/* سفارش‌ها و درخواست‌های پیش‌فاکتور */}
             <div className="bg-white rounded-3xl border border-slate-200 p-5 sm:p-6 shadow-xs space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-100">
                 <div>
                   <h3 className="font-black text-base text-slate-900 flex items-center gap-2">
-                    <Package className="w-5 h-5 text-[#E06518]" />
-                    <span>سفارش‌های من</span>
+                    سفارش‌های من
                   </h3>
                   <p className="text-xs text-slate-500 mt-0.5">
                     {portalLabel(
-                      "مشاهده وضعیت سفارش‌های ثبت‌شده، پیش‌فاکتورها و دریافت مستقیم فایل اکسل لیست قیمت من",
+                      "وضعیت درخواست‌ها و سفارش‌هایتان را اینجا دنبال کنید.",
                     )}
                   </p>
                 </div>
 
-                {resolvedConfig.permissions.allowExcelPriceListDownload && (
-                  <button
-                    type="button"
-                    onClick={handleDownloadMyPriceListExcel}
-                    className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black flex items-center gap-2 cursor-pointer shadow-md transition"
-                  >
-                    <Download className="w-4 h-4" />
-                    <span>
-                      {resolvedConfig.uiTexts.excelDownloadButtonLabel} (.xlsx)
-                    </span>
-                  </button>
-                )}
               </div>
 
               <CustomerOrderFilters value={orderFilter} onChange={setOrderFilter} counts={filterCounts} />
               <PortalInquiries labels={resolvedConfig.labels} filter={orderFilter} hideHeader />
               {filterCounts[orderFilter] === 0 && <p className="rounded-xl bg-slate-50 p-6 text-sm text-slate-500">درخواست یا سفارشی با این وضعیت یافت نشد.</p>}
-              <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 space-y-3">
+              {orderFilter === "all" && (
+              <details className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 space-y-3">
+                <summary className="cursor-pointer text-sm font-bold text-slate-700">فاکتورهای رسمی سپیدار</summary>
                 <div className="flex items-center justify-between gap-3">
-                  <div>
-                    <h3 className="text-sm font-black text-slate-800">فاکتورهای رسمی سپیدار</h3>
-                    <p className="mt-1 text-[11px] text-slate-500">شماره، مبلغ، وضعیت پرداخت و PDF مستقیماً از حسابداری سپیدار خوانده می‌شوند.</p>
-                  </div>
+                  <p className="mt-1 text-[11px] text-slate-500">شماره، مبلغ، وضعیت پرداخت و PDF مستقیماً از حسابداری سپیدار خوانده می‌شوند.</p>
                   <span className="text-[10px] font-bold text-slate-400">{toPersianDigits(sepidarInvoices.length)} سند</span>
                 </div>
                 {sepidarInvoicesLoading && <p className="rounded-lg bg-slate-50 p-3 text-xs text-slate-500">در حال دریافت فاکتورها از سپیدار…</p>}
@@ -756,7 +680,8 @@ export const AccountPage: React.FC = () => {
                     </div>
                   </div>
                 ))}
-              </section>
+              </details>
+              )}
               {filteredOrders.length > 0 && <div className="overflow-x-auto rounded-2xl border border-slate-200">
                 <table className="w-full text-xs text-right border-collapse">
                   <thead className="bg-slate-50 border-b border-slate-200 text-slate-700">
@@ -879,19 +804,7 @@ export const AccountPage: React.FC = () => {
                       className="w-full pr-9 pl-3 py-2 rounded-xl border border-slate-300 bg-white text-xs focus:border-[#E06518] focus:outline-none"
                     />
                   </div>
-                  {resolvedConfig.permissions.allowExcelPriceListDownload && (
-                    <button
-                      type="button"
-                      disabled={isDownloadingPriceList || !canViewCustomerPrices}
-                      onClick={() => void handleDownloadMyPriceListExcel()}
-                      className="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
-                    >
-                      <Download className="w-4 h-4" />
-                      <span>
-                        {isDownloadingPriceList ? 'در حال دریافت از سپیدار…' : resolvedConfig.uiTexts.excelDownloadButtonLabel}
-                      </span>
-                    </button>
-                  )}
+
                 </div>
               </div>
 

@@ -58,7 +58,7 @@ test("customer portal uses read-only price projections and bulk lists request qu
   assert.ok(productDetail.includes('data-testid="belt-request-quote"'));
   assert.ok(productDetail.includes("ثبت درخواست پیش‌فاکتور"));
   assert.ok(productDetail.includes("onClick={() => void handleQuoteRequest()}"));
-  assert.ok(productDetail.includes('window.location.pathname.startsWith("/account") ? "/account?tab=orders_pricelist&filter=quote_pending" : "/consumer-dashboard?tab=orders&filter=quote_pending"'));
+  assert.ok(productDetail.includes('navigate(customerQuoteOrdersPath(currentUser))'));
   assert.doesNotMatch(productDetail, /handleAddToCart/);
   assert.ok(productDetail.includes("if (!currentUser) {"));
   assert.ok(productDetail.includes("openAuthModal(window.location.pathname + window.location.search);"));

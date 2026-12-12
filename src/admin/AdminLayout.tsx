@@ -8,10 +8,8 @@ import {
   Package,
   FileSpreadsheet,
   Users,
-  ShieldCheck,
   Settings,
   Search,
-  Bell,
   LogOut,
   ExternalLink,
   Menu,
@@ -27,14 +25,13 @@ import { SanatPishLogo } from '../components/common/BrandIdentity';
 import { portalContentService } from '../services/portalContentService';
 import { AdminLogin } from './AdminLogin';
 import { AdminDashboard } from './AdminDashboard';
-import { CRM_WORKSPACE_PATH, isLegacySalesAdminPath, isLegacySalesAdminTab } from './adminCrmNavigation';
+import { CRM_WORKSPACE_PATH, isLegacySalesAdminPath, isLegacySalesAdminTab, isRetiredAgencyAdminPath } from './adminCrmNavigation';
 import { toPersianDigits } from '../utils/formatters';
 
 // Keep the initial admin bundle small. Each workspace is loaded only when opened.
 const AdminRankingPage = React.lazy(() => import('./AdminReports').then(module => ({ default: module.AdminRankingPage })));
 const ProductsModule = React.lazy(() => import('./modules/ProductsModule').then(module => ({ default: module.ProductsModule })));
 const BulkImportModule = React.lazy(() => import('./modules/BulkImportModule').then(module => ({ default: module.BulkImportModule })));
-const AgenciesAdminModule = React.lazy(() => import('./modules/AgenciesAdminModule').then(module => ({ default: module.AgenciesAdminModule })));
 const ContentStudioModule = React.lazy(() => import('./modules/ContentStudioModule').then(module => ({ default: module.ContentStudioModule })));
 const AnnouncementsAdminModule = React.lazy(() => import('./modules/AnnouncementsAdminModule').then(module => ({ default: module.AnnouncementsAdminModule })));
 const SettingsSystemModule = React.lazy(() => import('./modules/SettingsSystemModule').then(module => ({ default: module.SettingsSystemModule })));
@@ -94,7 +91,6 @@ export const AdminLayout: React.FC = () => {
   // Active module tab
   const [activeTab, setActiveTab] = useState<string>('dashboard');
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
-  const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
   const [globalSearchQuery, setGlobalSearchQuery] = useState('');
   const [showModuleGuide,setShowModuleGuide]=useState(false);
   const [collapsedGroups,setCollapsedGroups]=useState<string[]>([]);
@@ -102,6 +98,10 @@ export const AdminLayout: React.FC = () => {
   // Sync tab with URL if needed
   useEffect(() => {
     const path = location.pathname;
+    if (isRetiredAgencyAdminPath(path)) {
+      navigate('/admin', { replace: true });
+      return;
+    }
     if (isLegacySalesAdminPath(path)) {
       if (currentUser) window.location.replace(CRM_WORKSPACE_PATH);
       return;
@@ -114,13 +114,12 @@ export const AdminLayout: React.FC = () => {
     else if (path.includes('/admin/announcements')) setActiveTab('announcements');
     else if (path.includes('/admin/content')) setActiveTab('content_studio');
     else if (path.includes('/admin/clients')) setActiveTab('clients');
-    else if (path.includes('/admin/agencies')) setActiveTab('agencies');
     else if (path.includes('/admin/settings')) setActiveTab('settings');
     else if (path === '/admin' || path === '/admin/') {
       const pendingModule = (location.state as {adminModule?: unknown} | null)?.adminModule;
-      setActiveTab(typeof pendingModule === 'string' && !isLegacySalesAdminTab(pendingModule) ? pendingModule : 'dashboard');
+      setActiveTab(typeof pendingModule === 'string' && pendingModule !== 'agencies' && !isLegacySalesAdminTab(pendingModule) ? pendingModule : 'dashboard');
     }
-  }, [location.pathname, location.state, currentUser]);
+  }, [location.pathname, location.state, currentUser, navigate]);
 
   // The dashboard only needs lightweight portal documents. Load the full
   // catalogue on demand when an authorized user opens products or bulk import.
@@ -153,7 +152,7 @@ export const AdminLayout: React.FC = () => {
   useEffect(() => {
     if (currentUser?.role !== 'staff') return;
     const visible = Object.entries(currentUser.permissions || {})
-      .filter(([section, actions]) => !isLegacySalesAdminTab(section) && actions.includes('view'))
+      .filter(([section, actions]) => section !== 'agencies' && !isLegacySalesAdminTab(section) && actions.includes('view'))
       .map(([section]) => section);
     if (!visible.includes(activeTab)) setActiveTab(visible[0] || 'no_access');
   }, [currentUser, activeTab]);
@@ -181,11 +180,9 @@ export const AdminLayout: React.FC = () => {
     || (currentUser.permissions?.[section]||[]).includes('view');
 
   // Real-time notification counters
-  const pendingAgencies = canView('agencies') ? adminService.getAgencyApplications().filter(a => a.status === 'pending') : [];
   const activeAnnouncementsCount = portalContentService
     .getAnnouncements()
     .filter(a => portalContentService.getAnnouncementLifecycleStatus(a) === 'active').length;
-  const totalAlerts = pendingAgencies.length;
 
   const handleLogout = async () => {
     try { await flushPortalChanges(); } catch { return; }
@@ -213,13 +210,6 @@ export const AdminLayout: React.FC = () => {
       icon: Sparkles,
       badge: '۲ پنل',
       badgeColor: 'bg-[#E06518] text-white',
-    },
-    {
-      id: 'agencies',
-      label: 'نمایندگی‌ها',
-      icon: ShieldCheck,
-      badge: pendingAgencies.length > 0 ? toPersianDigits(pendingAgencies.length) : null,
-      badgeColor: 'bg-emerald-500 text-white',
     },
     {
       id: 'products',
@@ -263,12 +253,11 @@ export const AdminLayout: React.FC = () => {
   const groups=[
     {title:'نمای کلی',ids:['dashboard']},
     {title:'فروش و مشتریان',ids:[]},
-    {title:'نمایندگی',ids:['agencies']},
     {title:'کالا و محتوا',ids:['products','bulk_import','content_studio','announcements','clients']},
     {title:'سامانه',ids:['settings','staff_users','warehouse_accounts']},
   ];
   const descriptions:Record<string,string>={
-    dashboard:'نمای کلی و آمار فروش',agencies:'مدیریت شبکه نمایندگی',
+    dashboard:'نمای کلی و آمار فروش',
     products:'کاتالوگ و مشخصات کالا',bulk_import:'ورود اطلاعات از اکسل',content_studio:'محتوای صفحات و پنل‌ها',
     announcements:'اطلاعیه‌های سایت و کاربران',clients:'لوگوی مشتریان',settings:'تنظیمات و امنیت',staff_users:'ساخت کاربران واقعی و مدیریت مجوزها',warehouse_accounts:'ساخت حساب مستقل انباردار و مدیریت دسترسی',reports:'رتبه‌بندی فروش'
   };
@@ -277,7 +266,7 @@ export const AdminLayout: React.FC = () => {
   const visibleGroups=groups.map(g=>({...g,items:g.ids.map(id=>navItems.find(item=>item.id===id)!)
     .filter(item=>item && canView(item.id) && (item.label+' '+descriptions[item.id]).includes(globalSearchQuery.trim()))})).filter(g=>g.items.length || (g.title === 'فروش و مشتریان' && showCrmLink));
   const selectModule=(id:string)=>{
-    if(isLegacySalesAdminTab(id)||!canView(id))return;
+    if(id==='agencies'||isLegacySalesAdminTab(id)||!canView(id))return;
     setActiveTab(id);
     setIsMobileSidebarOpen(false);
     setGlobalSearchQuery('');
@@ -302,11 +291,11 @@ export const AdminLayout: React.FC = () => {
     switch (activeTab) {
       case 'reports': {
         const path=location.pathname;
-        const kind=path.endsWith('/top-products')?'products':path.endsWith('/top-customers')?'customers':'agencies';
+        const kind=path.endsWith('/top-customers')?'customers':'products';
         return <AdminRankingPage kind={kind} />;
       }
       case 'dashboard':
-        return <AdminDashboard onNavigateAgency={canView('agencies') ? () => selectModule('agencies') : undefined} />;
+        return <AdminDashboard />;
       case 'announcements':
         return <AnnouncementsAdminModule />;
       case 'content_studio':
@@ -319,14 +308,12 @@ export const AdminLayout: React.FC = () => {
         return <WarehouseAccountsModule />;
       case 'clients':
         return <ClientsAdminModule />;
-      case 'agencies':
-        return <AgenciesAdminModule />;
       case 'settings':
         return <SettingsSystemModule />;
       case 'staff_users':
         return <AdminStaffUsersModule />;
       default:
-        return <AdminDashboard onNavigateAgency={canView('agencies') ? () => selectModule('agencies') : undefined} />;
+        return <AdminDashboard />;
     }
   };
 
@@ -455,55 +442,6 @@ export const AdminLayout: React.FC = () => {
             <div className="hidden lg:flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-100 border border-slate-200 text-[11px] text-slate-600 font-medium">
               <span className="w-2 h-2 rounded-full bg-emerald-500" />
               <span>پایگاه داده: آنلاین و سینک</span>
-            </div>
-
-            {/* Notifications Popover */}
-            <div className="relative">
-              <button
-                onClick={() => setIsNotificationsOpen(!isNotificationsOpen)}
-                className="p-2.5 rounded-2xl bg-slate-50 hover:bg-slate-100 text-slate-600 relative transition-colors cursor-pointer border border-slate-200"
-              >
-                <Bell className="w-4 h-4" />
-                {totalAlerts > 0 && (
-                  <span className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-[#C95210] text-white text-[10px] font-bold font-mono flex items-center justify-center shadow-xs animate-pulse">
-                    {toPersianDigits(totalAlerts)}
-                  </span>
-                )}
-              </button>
-
-              {isNotificationsOpen && (
-                <div className="absolute left-0 mt-2 w-80 bg-white rounded-3xl border border-slate-200 shadow-2xl p-4 z-50 space-y-3">
-                  <div className="flex items-center justify-between border-b border-slate-100 pb-2">
-                    <span className="font-black text-xs text-[#55565A]">اعلان‌های نیازمند اقدام فوری</span>
-                    <span className="text-[10px] text-slate-400 font-mono">
-                      {toPersianDigits(totalAlerts)} مورد
-                    </span>
-                  </div>
-
-                  <div className="space-y-2 text-xs">
-                    {pendingAgencies.length > 0 && (
-                      <div
-                        onClick={() => {
-                          setActiveTab('agencies');
-                          setIsNotificationsOpen(false);
-                        }}
-                        className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 transition-colors cursor-pointer flex items-center gap-2"
-                      >
-                        <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
-                        <span className="text-emerald-900 font-medium">
-                          {toPersianDigits(pendingAgencies.length)} تقاضای جدید نمایندگی
-                        </span>
-                      </div>
-                    )}
-
-                    {totalAlerts === 0 && (
-                      <div className="py-6 text-center text-slate-400 text-xs">
-                        تمام هشدارها و موارد بررسی شده‌اند!
-                      </div>
-                    )}
-                  </div>
-                </div>
-              )}
             </div>
 
             {/* Quick Profile Pill */}

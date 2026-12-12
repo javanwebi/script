@@ -49,7 +49,6 @@ const AccountPage = lazy(() =>
   })),
 );
 const ClubPage = lazy(() => import("./pages/ClubPage").then(m => ({default:m.ClubPage})));
-const AgencyPage = lazy(() => import("./pages/AgencyPage").then(m => ({default:m.AgencyPage})));
 const AiForzaPage = lazy(() =>
   import("./pages/AiForzaPage").then((module) => ({
     default: module.AiForzaPage,
@@ -291,12 +290,7 @@ export default function App() {
                       }
                     />
 
-                    {/* 8. Agency, Dealer, and Admin Portals */}
-                    <Route path="/agency/*" element={<AgencyPage />} />
-                    <Route
-                      path="/dealer/*"
-                      element={<Navigate to="/account" replace />}
-                    />
+                    {/* 8. Admin and warehouse portals */}
                     <Route
                       path="/admin/demo-agencies"
                       element={<Navigate to="/admin" replace />}

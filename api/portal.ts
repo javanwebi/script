@@ -2,7 +2,7 @@ import {database as postgresDatabase} from '../server/db/connection';
 import { parseQuotePaymentPolicy } from '../crm/server/quotePaymentPolicy';
 import {supabaseIdentity,supabaseAuthAction,refreshAuth} from "../server/db/supabaseAuth";
 import {canStaff,namespacePermission,assertStaffDocumentChange} from "../server/db/staffPermissions";
-import {domainFor} from "../server/db/namespaces";
+import {domainFor,isRetiredAgencyNamespace,omitRetiredAgencyNamespaces} from "../server/db/namespaces";
 import {databaseEnabled,adoptedSchema} from "../server/db/connection";
 import {readPortal,writePortal,readDocument} from "../server/db/repository";
 import crypto from "node:crypto";
@@ -252,9 +252,18 @@ export function canReadCustomerCommerce(user?: Row): boolean {
   return Boolean(user && user.mustChangePassword !== true && user.canViewPrices === true);
 }
 
-/** Authenticated customers may request a quote even when quick ordering is disabled. */
+/** Quote intake is not a pricing, credit, or quick-order privilege. */
 export function canSubmitCustomerInquiry(user?: Row): boolean {
-  return Boolean(user && user.mustChangePassword !== true && user.onboardingCompleted === true);
+  if (!user || user.active === false || user.mustChangePassword === true ||
+      user.registrationCredentialsPending === true) return false;
+  const customerRoles = ['retail', 'wholesale', 'dealer'];
+  if (user.role && !customerRoles.includes(user.role)) return false;
+  if (user.authUserId) {
+    // These are populated by the server from the authenticated Supabase user's profile.
+    // Brand/business preferences are optional for a verified, active customer.
+    return user.active === true && ['client', 'club', 'agency'].includes(user.dbRole);
+  }
+  return user.onboardingCompleted === true;
 }
 function scopedState(db: Database, user: Row) {
   const result: Record<string, any> = { [CUSTOMER_KEY]: [safeUser(user)] };
@@ -474,7 +483,7 @@ export default async function handler(
         return send(403, { success: false, message: 'این حساب فقط به پنل اختصاصی انبارداری دسترسی دارد.' });
       // Staff receive only the admin modules explicitly granted by the owner.
       if(auth.staff){
-        const wanted=keys.filter(key=>namespacePermission(auth,domainFor(key)||'',false,key));
+        const wanted=keys.filter(key=>!isRetiredAgencyNamespace(key) && namespacePermission(auth,domainFor(key)||'',false,key));
         const [revisionRow,documents]=await Promise.all([
           postgresDatabase().query("select revision from app_private.portal_version where singleton=true"),
           Promise.all(wanted.map(async key=>[key,await readDocument(postgresDatabase(),key,'global')] as const))
@@ -490,7 +499,7 @@ export default async function handler(
       // Administrators require the full editable portal. Customer sessions do not.
       if (!auth.admin) {
         const wanted = auth.user
-          ? keys.filter(key => key !== CUSTOMER_KEY && key !== "atlas_legacy_customers_v1")
+          ? keys.filter(key => !isRetiredAgencyNamespace(key) && key !== CUSTOMER_KEY && key !== "atlas_legacy_customers_v1")
           : ["atlas_portal_content_announcements_v1"];
         const [revisionRow, documents] = await Promise.all([
           postgresDatabase().query("select revision from app_private.portal_version where singleton=true"),
@@ -498,7 +507,7 @@ export default async function handler(
         ]);
         const values = Object.fromEntries(documents.filter(([,value]) => value !== undefined));
         const scopedDb:Database = {revision:Number(revisionRow.rows[0]?.revision || 0),users:[],values};
-        const scopedValues = auth.user ? scopedState(scopedDb,auth.user) : {};
+        const scopedValues = auth.user ? omitRetiredAgencyNamespaces(scopedState(scopedDb,auth.user)) : {};
         // Guest announcements remain public-only and respect time visibility.
         if (!auth.user) {
           const now=Date.now();
@@ -546,9 +555,9 @@ export default async function handler(
         user: auth.user ? safeUser(auth.user) : null,
         admin: auth.admin,
         values: auth.admin
-          ? { ...db.values, [CUSTOMER_KEY]: db.users.map(safeUser) }
+          ? { ...omitRetiredAgencyNamespaces(db.values), [CUSTOMER_KEY]: db.users.map(safeUser) }
           : auth.user
-            ? scopedState(db, auth.user)
+            ? omitRetiredAgencyNamespaces(scopedState(db, auth.user))
             : guestAnnouncements.length > 0
               ? { atlas_portal_content_announcements_v1: guestAnnouncements }
               : {},
@@ -960,6 +969,8 @@ export default async function handler(
       return send(200, { success: true, user: safeUser(auth.user!) });
     }
     if (body.action === "save") {
+      if (Object.keys(body.values || {}).some(isRetiredAgencyNamespace))
+        return send(410, { success: false, code: "AGENCY_DISABLED" });
       if (!auth.admin && !auth.staff) fail(403, "دسترسی ویرایش مدیریت لازم است.");
       if(auth.staff){
         for(const key of Object.keys(body.values||{})){

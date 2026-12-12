@@ -7,14 +7,20 @@ export function CustomerOrderFilters({ value, onChange, counts }: {
   onChange: (value: CustomerOrderFilter) => void;
   counts: Record<CustomerOrderFilter, number>;
 }) {
+  const selected = value === "quote_approved" ? "payment" : value;
+  const titles: Partial<Record<CustomerOrderFilter, string>> = { all:"همه سفارش‌ها", quote_ready:"در انتظار تأیید شما", payment:"در انتظار پرداخت" };
+  const options = customerOrderFilters.filter(([key]) => key !== "quote_approved" && (key === "all" || key === selected || counts[key] > 0));
+  if (options.length === 1) return <p className="text-sm font-bold text-slate-700">همه سفارش‌ها</p>;
   return (
-    <div className="flex flex-wrap gap-2" role="group" aria-label="فیلتر سفارش‌ها و پیش‌فاکتورها">
-      {customerOrderFilters.map(([key, title]) => (
-        <button key={key} type="button" aria-pressed={value === key} onClick={() => onChange(key)}
-          className={`inline-flex min-h-11 items-center gap-2 rounded-xl border px-3 py-2 text-xs font-bold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#E56B1E] ${value === key ? "border-[#E56B1E] bg-orange-50 text-[#B84D10]" : "border-slate-200 bg-white text-slate-600 hover:border-orange-200"}`}>
-          {title}<span className="rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] tabular-nums">{toPersianDigits(counts[key])}</span>
-        </button>
-      ))}
-    </div>
+    <label className="flex flex-col gap-1 text-xs font-semibold text-slate-600 sm:max-w-xs">
+      وضعیت
+      <select aria-label="فیلتر وضعیت سفارش‌ها و پیش‌فاکتورها" value={selected}
+        onChange={event => onChange(event.target.value as CustomerOrderFilter)}
+        className="min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#E56B1E]">
+        {options.map(([key, title]) => (
+          <option key={key} value={key}>{titles[key] || title}{counts[key] > 0 ? ' (' + toPersianDigits(counts[key]) + ')' : ''}</option>
+        ))}
+      </select>
+    </label>
   );
 }
