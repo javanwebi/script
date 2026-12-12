@@ -1,3 +1,4 @@
+import { createRetiredSmsRouter } from './server/routes/retiredSmsRoutes.ts';
 import { createWebsitePricePolicyRouter } from './server/routes/websitePricePolicyRoutes.ts';
 import { applySepidarCustomerLedger } from './server/sepidarCustomerLink.ts';
 import { filterWebsiteProformaDocuments, getProformaWorkspaceAccess } from './proformaWorkspaceAccess.ts';
@@ -112,6 +113,8 @@ if (CRM_PREVIEW_MODE) {
     next();
   });
 }
+
+app.use(createRetiredSmsRouter());
 
 // Block any direct HTTP access to the server-side JSON database directory
 app.use('/data', (_req, res) => {
@@ -2281,36 +2284,6 @@ app.post('/api/v1/websites/sanatpish/events/support', verifyIncomingWebsiteWebho
   });
   recordInboundWebhookAudit('/api/v1/websites/sanatpish/events/support', 200, 'success', `پیام پشتیبانی برای ${contact.name} ثبت شد`, req.body);
   res.json({ ok: true, contactId: contact.id });
-});
-
-// ==================== COMPATIBILITY SMS & LEGACY ROUTES ====================
-app.get('/api/didar/sms', (_req, res) => {
-  res.json({ success: true, data: crmRepo.read().smsMessages });
-});
-
-app.post('/api/didar/sms/send', (req, res) => {
-  const { recipientName, recipientMobile, message, senderNumber, partsCount } = req.body || {};
-  const db = crmRepo.read();
-  const isConnected = db.systemSettings.smsProviderStatus === 'connected';
-  const newSMS = {
-    id: `sms-${Date.now()}`,
-    recipientName: recipientName || 'مخاطب',
-    recipientMobile: recipientMobile || '',
-    senderNumber: senderNumber || 'در انتظار اتصال خط',
-    message: message || '',
-    status: isConnected ? 'sent' : 'queued',
-    statusText: isConnected ? 'ارسال شده به سرویس‌دهنده' : 'در انتظار اتصال پنل پیامک واقعی',
-    date: formatPersianDateTime(),
-    time: 'هم‌اکنون',
-    partsCount: Number(partsCount) || 1,
-    cost: 0,
-    senderUser: req.staffAuth?.user.fullName || 'کاربر CRM',
-    batchId: `SP-SMS-${Math.floor(100000 + Math.random() * 900000)}`,
-  };
-  crmRepo.update((d) => {
-    d.smsMessages.unshift(newSMS);
-  });
-  res.json({ success: true, data: newSMS });
 });
 
 // Start Vite or Static Server
