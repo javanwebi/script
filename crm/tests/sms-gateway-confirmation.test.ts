@@ -32,5 +32,17 @@ test('SMS send only returns sent with provider-specific confirmation and a real 
     assert.equal(result.status,'sent',provider);
     assert.equal(result.providerMessageId,'12345',provider);
   }
-  assert.equal((globalThis.fetch as any).mock.callCount(),25);
+  const kavenegar = { ...buildDefaultSmsGatewayConfig(new Date().toISOString(), 'fixture'),
+    provider:'kavenegar' as const, apiKey:'fixture', defaultSenderLine:'10000' };
+  for (const body of [
+    { entries:[{messageid:12345}] },
+    { return:{status:400}, entries:[{messageid:12345}] },
+  ]) {
+    response = Response.json(body);
+    const result = await dispatchRealSmsViaGateway(kavenegar,{to:'09120000000',message:'fixture'});
+    assert.equal(result.ok,false);
+    assert.notEqual(result.status,'sent');
+    assert.equal(result.providerMessageId,undefined);
+  }
+  assert.equal((globalThis.fetch as any).mock.callCount(),27);
 });

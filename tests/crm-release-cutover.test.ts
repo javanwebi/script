@@ -22,6 +22,7 @@ function fixture(fail?: string, options: { badBackup?: boolean; differentCrmSha?
       async captureLiveRouting() { step('capture'); return { ...live }; },
       async prepareArtifacts(actual:string) { assert.equal(actual, releaseSha); step('prepare'); return { ...candidate, ...(options.differentCrmSha ? {crmSha:'c'.repeat(40)} : {}) }; },
       async createVerifiedBackup() { step('backup'); return { ...backup, restoreVerified:!options.badBackup }; },
+      async rehearseCandidateWithMigrations(next: typeof candidate, old: typeof previous, actual: string) { assert.deepEqual(next, candidate); assert.deepEqual(old, previous); assert.equal(actual, releaseSha); step('rehearsal'); },
       async assertPreviousRoutesCompatibleWithMigrations(old: typeof previous, actual:string) { assert.deepEqual(old, previous); assert.equal(actual,releaseSha); step('compatibility'); },
       async applyOrderedMigrations(actual:string) { assert.equal(actual, releaseSha); step('migrate'); },
       async checkCandidate() { step('candidate'); assert.deepEqual(live, previous); },
@@ -35,7 +36,7 @@ function fixture(fail?: string, options: { badBackup?: boolean; differentCrmSha?
 test('pairs the website and CRM release and verifies with the lock held', async () => {
   const f = fixture();
   assert.deepEqual(await cutoverCrmRelease(f.ops, releaseSha), { status:'verified_cutover', releaseSha, backupRef:backup.ref });
-  assert.deepEqual(f.events, ['lock','evidence','capture','prepare','backup','compatibility','migrate','candidate','switch','live-new','unlock']);
+  assert.deepEqual(f.events, ['lock','evidence','capture','prepare','backup','rehearsal','compatibility','migrate','candidate','switch','live-new','unlock']);
 });
 
 test('refuses mismatched artifacts or unverified backup before changing schema or routing', async () => {
@@ -45,10 +46,10 @@ test('refuses mismatched artifacts or unverified backup before changing schema o
     assert.deepEqual(f.live, previous);
     assert.ok(!f.events.includes('migrate') && !f.events.includes('switch'));
   }
-  const f = fixture('candidate');
-  await assert.rejects(cutoverCrmRelease(f.ops, releaseSha), /candidate/);
+  const f = fixture('rehearsal');
+  await assert.rejects(cutoverCrmRelease(f.ops, releaseSha), /rehearsal/);
   assert.deepEqual(f.live, previous);
-  assert.ok(!f.events.includes('switch'));
+  assert.ok(!f.events.includes('migrate') && !f.events.includes('switch'));
 });
 
 test('restores both routes after a partial switch or post-switch health failure', async () => {
@@ -63,5 +64,34 @@ test('restores both routes after a partial switch or post-switch health failure'
 test('does not report successful rollback when old routes cannot be verified', async () => {
   const f = fixture('live-new');
   f.ops.restorePreviousRouting = async () => { throw new Error('rollback failed'); };
-  await assert.rejects(cutoverCrmRelease(f.ops, releaseSha), /ROLLBACK_NOT_VERIFIED/);
+  await assert.rejects(cutoverCrmRelease(f.ops, releaseSha), /PREVIOUS_SERVICE_NOT_VERIFIED/);
+});
+
+
+test('rechecks old services after migration or candidate failure with no switch or automatic database restore', async () => {
+  for (const failure of ['migrate', 'candidate']) {
+    const f = fixture(failure);
+    await assert.rejects(cutoverCrmRelease(f.ops, releaseSha), (error: Error & { backupRef?: string; databaseRollback?: string }) => {
+      assert.match(error.message, /BEFORE_SWITCH_PREVIOUS_SERVICE_VERIFIED/);
+      assert.equal(error.backupRef, backup.ref);
+      assert.equal(error.databaseRollback, 'not_attempted');
+      return true;
+    });
+    assert.deepEqual(f.live, previous);
+    assert.deepEqual(f.events.slice(-2), ['live-old','unlock']);
+    assert.ok(!f.events.includes('switch') && !f.events.includes('rollback'));
+  }
+});
+
+test('escalates a failed old-service check even if no route was switched', async () => {
+  const f = fixture('candidate');
+  f.ops.checkLiveRoutes = async () => { throw new Error('previous services unhealthy'); };
+  await assert.rejects(cutoverCrmRelease(f.ops, releaseSha), (error: AggregateError & { backupRef?: string; databaseRollback?: string }) => {
+    assert.match(error.message, /PREVIOUS_SERVICE_NOT_VERIFIED/);
+    assert.equal(error.backupRef,backup.ref);
+    assert.equal(error.databaseRollback,'not_attempted');
+    assert.equal(error.errors.length,2);
+    return true;
+  });
+  assert.ok(!f.events.includes('switch'));
 });

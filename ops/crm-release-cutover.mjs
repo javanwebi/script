@@ -21,23 +21,37 @@ export async function cutoverCrmRelease(ops, releaseSha) {
     if (typeof backup?.ref !== 'string' || !backup.ref || !hash.test(backup.sha256 || '') || backup.restoreVerified !== true) {
       throw new Error('VERIFIED_RESTORABLE_BACKUP_REQUIRED');
     }
-    // Old releases keep serving until cutover, and must remain usable after rollback.
+    // Verify the exact candidate and old-build compatibility in an isolated
+    // rehearsal before touching the database that the old routes still use.
+    await ops.rehearseCandidateWithMigrations(candidate, previous, releaseSha);
     await ops.assertPreviousRoutesCompatibleWithMigrations(previous, releaseSha);
-    await ops.applyOrderedMigrations(releaseSha);
-    await ops.checkCandidate(candidate);
+    let switchStarted = false;
     try {
+      await ops.applyOrderedMigrations(releaseSha);
+      await ops.checkCandidate(candidate);
       // Treat the switch as started even if the adapter throws halfway through.
+      switchStarted = true;
       await ops.switchBothRoutes(candidate);
       await ops.checkLiveRoutes(candidate);
     } catch (releaseError) {
+      // A failure before switching still needs a post-migration check of the
+      // previous release, because some or all SQL could have been committed.
       try {
-        await ops.restorePreviousRouting(previous);
+        if (switchStarted) await ops.restorePreviousRouting(previous);
         await ops.checkLiveRoutes(previous);
       } catch (rollbackError) {
-        throw new AggregateError([releaseError, rollbackError], 'RELEASE_FAILED_AND_ROUTING_ROLLBACK_NOT_VERIFIED');
+        const error = new AggregateError([releaseError, rollbackError], 'RELEASE_FAILED_AND_PREVIOUS_SERVICE_NOT_VERIFIED');
+        error.backupRef = backup.ref;
+        error.databaseRollback = 'not_attempted';
+        throw error;
       }
       // Never restore the whole database automatically: that can lose new writes.
-      throw new Error('RELEASE_FAILED_PREVIOUS_ROUTING_RESTORED', { cause: releaseError });
+      const error = new Error(switchStarted
+        ? 'RELEASE_FAILED_PREVIOUS_ROUTING_RESTORED'
+        : 'RELEASE_FAILED_BEFORE_SWITCH_PREVIOUS_SERVICE_VERIFIED', { cause: releaseError });
+      error.backupRef = backup.ref;
+      error.databaseRollback = 'not_attempted';
+      throw error;
     }
     return { status: 'verified_cutover', releaseSha, backupRef: backup.ref };
   });

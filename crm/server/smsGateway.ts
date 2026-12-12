@@ -62,7 +62,7 @@ export async function fetchSmsProviderBalance(
       const url = `https://api.kavenegar.com/v1/${encodeURIComponent(apiKey)}/account/info.json`;
       const res = await fetch(url, { method: 'GET', signal: AbortSignal.timeout(9000) });
       const data: any = await res.json().catch(() => ({}));
-      if (!res.ok || data?.return?.status !== 200) {
+      if (!res.ok || (data?.return?.status && data.return.status !== 200)) {
         return {
           ok: false,
           message: data?.return?.message || `خطا از سرور کاوه‌نگار (کد ${res.status})`,
@@ -299,7 +299,7 @@ export async function dispatchRealSmsViaGateway(
       });
       const data: any = await res.json().catch(() => ({}));
       const entry = Array.isArray(data?.entries) ? data.entries[0] : null;
-      if (!res.ok || (data?.return?.status && data.return.status !== 200)) {
+      if (!res.ok || data?.return?.status !== 200) {
         return {
           ok: false,
           status: 'failed',
