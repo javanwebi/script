@@ -384,8 +384,6 @@ export const ConsumerDashboardPage: React.FC = () => {
     })));
   }, [user?.addresses]);
 
-  const totalSpent = useMemo(() => orders.filter((o) => o.paymentStatus === "paid")
-    .reduce((acc, o) => acc + o.totalAmount, 0), [orders]);
   const activeOrder = orders.find((o) => o.status !== "cancelled" && o.status !== "delivered") || orders.find((o) => o.status === "delivered");
   const filteredOrders = orders.filter((o) => matchesCustomerOrderFilter(o, orderFilter));
   const filterCounts = Object.fromEntries(customerOrderFilters.map(([key]) => [key, orders.filter((o) => matchesCustomerOrderFilter(o, key)).length + inquiries.filter((q) => matchesQuoteFilter(q, key)).length])) as Record<CustomerOrderFilter, number>;
@@ -985,12 +983,25 @@ export const ConsumerDashboardPage: React.FC = () => {
               TAB 4: RECEIPTS & INVOICES
              =============================================================== */}
           {activeTab === "receipts" && (
-            <PortalRecentOrders
-              title="فاکتورهای رسمی سپیدار"
-              labels={resolvedConfig.labels}
-              onOrders={() => setActiveTab("orders")}
-              limit={100}
-            />
+            <>
+              <section className="mb-4 flex items-center gap-4 rounded-2xl border border-orange-100 bg-white p-4 shadow-sm">
+                <div className="w-28 shrink-0" aria-hidden="true">
+                  <InvoiceArt className="h-24 w-full" />
+                </div>
+                <div className="min-w-0">
+                  <h2 className="font-black text-slate-900">اسناد رسمی حساب شما</h2>
+                  <p className="mt-1 text-sm leading-6 text-slate-600">
+                    فاکتورهای نهایی فقط از سپیدار دریافت می‌شوند؛ سفارش‌ها و درخواست‌های ثبت‌شده در سایت جایگزین سند حسابداری نیستند.
+                  </p>
+                </div>
+              </section>
+              <PortalRecentOrders
+                title="فاکتورهای رسمی سپیدار"
+                labels={resolvedConfig.labels}
+                onOrders={() => setActiveTab("orders")}
+                limit={100}
+              />
+            </>
           )}
 
           {/* ===============================================================
