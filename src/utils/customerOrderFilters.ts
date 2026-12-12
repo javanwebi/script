@@ -39,13 +39,13 @@ export function matchesQuoteFilter(quote: QuoteState, filter: CustomerOrderFilte
 }
 
 export function matchesCustomerOrderFilter(order: OrderState, filter: CustomerOrderFilter): boolean {
-  const settled = order.paymentStatus === "paid" || order.paymentStatus === "credit_approved";
+  const settled = ["paid", "credit_approved", "check_approved"].includes(order.paymentStatus ?? "");
   switch (filter) {
     case "all": return true;
-    case "closed": return order.status === "cancelled" || order.paymentStatus === "credit_rejected";
+    case "closed": return order.status === "cancelled" || ["credit_rejected", "refunded"].includes(order.paymentStatus ?? "");
     case "shipped": return order.status === "shipped";
     case "delivered": return order.status === "delivered";
-    case "payment": return ["registered", "processing"].includes(order.status) && !settled && order.paymentStatus !== "credit_rejected";
+    case "payment": return ["registered", "processing"].includes(order.status) && !settled && !["credit_rejected", "refunded"].includes(order.paymentStatus ?? "");
     case "processing": return ["registered", "processing"].includes(order.status) && settled;
     default: return false;
   }

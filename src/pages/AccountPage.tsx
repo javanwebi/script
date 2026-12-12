@@ -38,6 +38,9 @@ import {
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { useCart } from "../context/CartContext";
+import { databaseStorageEnabled } from "../services/durableStorage";
+import { projectCustomerCrmOrders } from "../utils/customerCrmOrders";
+import { orderStatusLabels } from "../components/portal/ConsumerOrderTimeline";
 import { CustomerOrderFilters } from "../components/portal/CustomerOrderFilters";
 import { customerOrderFilters, matchesCustomerOrderFilter, matchesQuoteFilter, parseCustomerOrderFilter, type CustomerOrderFilter } from "../utils/customerOrderFilters";
 import {
@@ -66,28 +69,9 @@ type AccountSepidarSku = CatalogSkuPriceItem & {
   stockAvailable: boolean;
 };
 
-interface HighVolumeOrderItem {
-  requestedDeliveryDate?: string;
-  deliveryNotes?: string;
-  id: string;
-  orderNumber: string;
-  date: string;
-  totalAmount: number;
-  status: "registered" | "shipped" | "delivered" | "processing" | "cancelled";
-  statusText: string;
-  trackingCode: string;
-  carrier: string;
-  itemsCount: number;
-  paymentStatus: string;
-  paymentMethod: string;
-  invoiceNumber?: string | null;
-  invoiceDocumentUrl?: string | null;
-  invoiceStamped?: boolean;
-}
-
 export const AccountPage: React.FC = () => {
   const { currentUser, logout } = useAuth();
-  const { submitInquiryItems, inquiries } = useCart();
+  const { submitInquiryItems, inquiries, orders: portalOrders } = useCart();
   const navigate = useNavigate();
 
   // اگر کاربر عادی (ثبت‌نامی) باشد، اجازه ورود به پنل خرید بالا (/account) را ندارد و به /consumer-dashboard هدایت می‌شود
@@ -257,9 +241,8 @@ export const AccountPage: React.FC = () => {
   const [orderQuantities, setOrderQuantities] = useState<
     Record<string, number>
   >({});
-  // Website-local order totals and invoice fields are not accounting truth.
-  // Official commercial documents are loaded from Sepidar below.
-  const orders: HighVolumeOrderItem[] = [];
+  // The order list is operational; official documents require a verified Sepidar match.
+  const orders = useMemo(() => projectCustomerCrmOrders(portalOrders, currentUser?.id, databaseStorageEnabled()), [portalOrders, currentUser?.id]);
   const filteredOrders = orders.filter((o) => matchesCustomerOrderFilter(o, orderFilter));
   const filterCounts = Object.fromEntries(customerOrderFilters.map(([key]) => [key, orders.filter((o) => matchesCustomerOrderFilter(o, key)).length + inquiries.filter((q) => matchesQuoteFilter(q, key)).length])) as Record<CustomerOrderFilter, number>;
   const [toast, setToast] = useState<string | null>(null);
@@ -819,9 +802,9 @@ export const AccountPage: React.FC = () => {
                         >
                           {ord.orderNumber}
                         </td>
-                        <td className="py-3 px-4">{ord.date}{ord.requestedDeliveryDate && <small className="block">تحویل درخواستی: {new Date(ord.requestedDeliveryDate + "T12:00:00Z").toLocaleDateString("fa-IR", {timeZone:"Asia/Tehran"})}</small>}{ord.deliveryNotes && <small className="block break-words">{ord.deliveryNotes}</small>}</td>
+                        <td className="py-3 px-4">{new Date(ord.date).toLocaleDateString("fa-IR")}{ord.requestedDeliveryDate && <small className="block">تحویل درخواستی: {new Date(ord.requestedDeliveryDate + "T12:00:00Z").toLocaleDateString("fa-IR", {timeZone:"Asia/Tehran"})}</small>}{ord.deliveryNotes && <small className="block break-words">{ord.deliveryNotes}</small>}</td>
                         <td className="py-3 px-4 font-mono">
-                          {toPersianDigits(ord.itemsCount)}
+                          {toPersianDigits(ord.items.length)}
                           {portalLabel("قلم کالا")}
                         </td>
                         <td className="py-3 px-4 font-mono font-black text-emerald-700">
@@ -836,15 +819,17 @@ export const AccountPage: React.FC = () => {
                         </td>
                         <td className="py-3 px-4">
                           <span className="text-emerald-700 font-bold text-xs">
-                            {ord.statusText}
+                            {orderStatusLabels[ord.status]}
                           </span>
                         </td>
                         <td className="py-3 px-4 text-xs font-bold">
                           {ord.paymentStatus === "paid" ? "پرداخت تأییدشده"
                             : ord.paymentStatus === "credit_approved" ? "اعتبار تأییدشده"
+                            : ord.paymentStatus === "check_approved" ? "شرایط چکی تأییدشده"
+                            : ord.paymentStatus === "refunded" ? "وجه برگشت داده شده"
                             : ord.paymentStatus === "credit_rejected" ? "اعتبار ردشده"
                             : "در انتظار تأیید"}
-                          {ord.paymentMethod === "credit" ? " · اعتباری" : ord.paymentMethod === "transfer" ? " · حواله" : ""}
+                          {ord.paymentMethod === "credit" ? " · اعتباری" : ord.paymentMethod === "transfer" ? " · حواله" : ord.paymentMethod === "check" ? " · چکی" : ""}
                         </td>
                         <td className="py-3 px-4">
                           {ord.invoiceDocumentUrl ? (

@@ -1,18 +1,14 @@
 import React,{useState} from 'react';
-import {useNavigate} from 'react-router-dom';
-import {Clock,ShoppingBag,ShieldAlert,Users,RefreshCw} from 'lucide-react';
+import {ShieldAlert,RefreshCw} from 'lucide-react';
 import {adminService} from '../services/adminService';
 import {RealReportTable,MiniSalesTrend,ReportLink,useRealAdminReports,nf,currency} from './AdminReports';
 
-export const AdminDashboard:React.FC<{onNavigateTab:(tab:string)=>void}>=({onNavigateTab})=>{
+export const AdminDashboard:React.FC<{onNavigateAgency?:()=>void}>=({onNavigateAgency})=>{
  const [period,setPeriod]=useState('30');
  const {report,loading,error,reload}=useRealAdminReports(period);
- const inquiries=adminService.getInquiries().filter(i=>i.status==='pending');
- const pendingOrders=adminService.getOrders().filter(o=>o.status==='registered'||o.status==='processing'||o.status==='pending');
- const pendingAgencies=adminService.getAgencyApplications().filter(a=>a.status==='pending');
- const alerts=[{title:'استعلام‌های بدون پاسخ',count:inquiries.length,tab:'pricing_inquiries',icon:Clock},{title:'سفارش‌های در انتظار ارسال',count:pendingOrders.length,tab:'orders',icon:ShoppingBag},{title:'درخواست‌های عاملیت',count:pendingAgencies.length,tab:'agencies',icon:ShieldAlert}];
+ const pendingAgencies=onNavigateAgency ? adminService.getAgencyApplications().filter(a=>a.status==='pending') : [];
  return <div className="space-y-6 text-right" dir="rtl">
-  <div className="grid md:grid-cols-3 gap-4">{alerts.map(a=><button key={a.title} onClick={()=>onNavigateTab(a.tab)} className="bg-white border border-slate-200 rounded-2xl p-5 text-right flex items-center gap-3 hover:border-[#E06518]"><a.icon className="text-[#E06518]"/><span><strong className="block text-sm">{a.title}</strong><small className="text-slate-500">{nf(a.count)} مورد</small></span></button>)}</div>
+  {onNavigateAgency && <button type="button" onClick={onNavigateAgency} className="bg-white border border-slate-200 rounded-2xl p-5 text-right flex items-center gap-3 hover:border-[#E06518]"><ShieldAlert className="text-[#E06518]"/><span><strong className="block text-sm">درخواست‌های عاملیت</strong><small className="text-slate-500">{nf(pendingAgencies.length)} مورد</small></span></button>}
   <div className="bg-white border border-slate-200 rounded-2xl p-5 flex flex-wrap gap-3 justify-between items-center">
    <div><h2 className="text-lg font-black text-[#55565A]">داشبورد و تحلیل فروش واقعی</h2><p className="text-xs text-slate-500 mt-1">مبنای آمار: سفارش‌های قطعی ذخیره‌شده در Supabase PostgreSQL؛ بدون اعداد نمایشی</p></div>
    <div className="flex gap-2 items-center"><select aria-label="بازه زمانی گزارش" value={period} onChange={e=>setPeriod(e.target.value)} className="border rounded-xl p-2 text-sm"><option value="30">۳۰ روز اخیر</option><option value="90">۹۰ روز اخیر</option><option value="365">یک سال اخیر</option><option value="all">تمام زمان‌ها</option></select><button aria-label="به‌روزرسانی" onClick={reload} className="p-2 border rounded-xl"><RefreshCw size={16}/></button></div>

@@ -35,6 +35,8 @@ import {
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { useCart } from "../context/CartContext";
+import { databaseStorageEnabled } from "../services/durableStorage";
+import { projectCustomerCrmOrders, type CustomerOrderItem } from "../utils/customerCrmOrders";
 import { CustomerOrderFilters } from "../components/portal/CustomerOrderFilters";
 import { customerOrderFilters, matchesCustomerOrderFilter, matchesQuoteFilter, parseCustomerOrderFilter, type CustomerOrderFilter } from "../utils/customerOrderFilters";
 import { getManagedCatalogProducts, getProductByCode, subscribeCatalogChanges } from "../data/mockGenerator";
@@ -59,38 +61,10 @@ const panelFallback = <div className="consumer-panel-skeleton" role="status" ari
 const formatPrice = (amount: number | undefined) =>
   new Intl.NumberFormat("fa-IR").format(amount ?? 0);
 
-interface CustomerOrderItem {
-  requestedDeliveryDate?: string;
-  deliveryNotes?: string;
-  id: string;
-  orderNumber: string;
-  date: string;
-  status: "registered" | "processing" | "shipped" | "delivered" | "cancelled";
-  paymentStatus: string;
-  paymentMethod: string;
-  paymentRef: string;
-  shippingMethod: string;
-  trackingCode: string;
-  totalAmount: number;
-  invoiceNumber?: string | null;
-  invoiceDate?: string | null;
-  invoiceDocumentUrl?: string | null;
-  invoiceStamped?: boolean;
-  receiverName: string;
-  receiverAddress: string;
-  items: {
-    code: string;
-    name: string;
-    quantity: number;
-    unit: string;
-    unitPrice: number;
-  }[];
-}
-
 export const ConsumerDashboardPage: React.FC = () => {
   const { currentUser, logout, updateProfile } = useAuth();
   const user = currentUser;
-  const { submitInquiryItems, cart: cartItems = [], inquiries } = useCart();
+  const { submitInquiryItems, cart: cartItems = [], inquiries, orders: portalOrders } = useCart();
   const navigate = useNavigate();
 
   // اگر کاربر متعلق به پنل خرید بالا (CRM) باشد، فقط به /account دسترسی دارد
@@ -160,9 +134,8 @@ export const ConsumerDashboardPage: React.FC = () => {
     }
   }, [enabledMenus, activeTab]);
 
-  // Local website orders and amounts are not official accounting records.
-  // Until CRM logistics sync is enabled, this list stays empty; invoices come from Sepidar.
-  const orders: CustomerOrderItem[] = [];
+  // Show only owner-matched CRM settlements from the authenticated runtime.
+  const orders = useMemo(() => projectCustomerCrmOrders(portalOrders, user?.id, databaseStorageEnabled()), [portalOrders, user?.id]);
   const [orderFilter, setOrderFilter] = useState<CustomerOrderFilter>(() => parseCustomerOrderFilter(entryParams.get("filter")));
   useEffect(() => { setOrderFilter(parseCustomerOrderFilter(entryParams.get("filter"))); }, [entryParams]);
   const orderImageByCode = useMemo(() => {
@@ -842,10 +815,12 @@ export const ConsumerDashboardPage: React.FC = () => {
                       <small className="mt-1 block font-semibold text-slate-600">
                         {order.paymentStatus === "paid" ? "پرداخت تأییدشده"
                           : order.paymentStatus === "credit_approved" ? "اعتبار تأییدشده"
+                          : order.paymentStatus === "check_approved" ? "شرایط چکی تأییدشده"
+                          : order.paymentStatus === "refunded" ? "وجه برگشت داده شده"
                           : order.paymentStatus === "credit_rejected" ? "درخواست اعتبار رد شد"
                           : order.paymentStatus === "awaiting_payment" ? "در انتظار پرداخت"
                           : "در انتظار تأیید مالی"}
-                        {order.paymentMethod === "credit" ? " · خرید اعتباری" : order.paymentMethod === "transfer" ? " · حواله بانکی" : ""}
+                        {order.paymentMethod === "credit" ? " · خرید اعتباری" : order.paymentMethod === "transfer" ? " · حواله بانکی" : order.paymentMethod === "check" ? " · خرید چکی" : ""}
                       </small>
                       <h3>{order.items[0]?.name || "سفارش ثبت‌شده"}</h3>
                       <span>{toPersianDigits(order.items.length)} قلم کالا</span>
@@ -1134,6 +1109,8 @@ export const ConsumerDashboardPage: React.FC = () => {
                     <div className={`font-bold mt-0.5 ${selectedReceiptOrder.paymentStatus === "paid" ? "text-emerald-700" : "text-amber-700"}`}>
                       {selectedReceiptOrder.paymentStatus === "paid" ? portalLabel("پرداخت تأییدشده")
                         : selectedReceiptOrder.paymentStatus === "credit_approved" ? portalLabel("اعتبار تأییدشده")
+                        : selectedReceiptOrder.paymentStatus === "check_approved" ? portalLabel("شرایط چکی تأییدشده")
+                        : selectedReceiptOrder.paymentStatus === "refunded" ? portalLabel("وجه برگشت داده شده")
                         : selectedReceiptOrder.paymentStatus === "credit_rejected" ? portalLabel("درخواست اعتبار رد شد")
                         : portalLabel("پرداخت در انتظار تأیید")}
                     </div>

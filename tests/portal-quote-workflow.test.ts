@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { CRM_WORKSPACE_PATH, isLegacySalesAdminPath } from "../src/admin/adminCrmNavigation";
 
 const read = (path: string) => readFileSync(path, "utf8");
 
@@ -61,5 +62,7 @@ test("customer quote lifecycle is visible and actionable in My Orders", () => {
   assert.match(adoptedCheckout, /quoteId/);
   assert.match(adoptedCheckout, /paymentAttemptId/);
   assert.doesNotMatch(admin, /GuestQuoteRequestsModule|guest_quotes/);
-  assert.match(admin, /\/admin\/guest-quotes/);
+  assert.equal(isLegacySalesAdminPath("/admin/guest-quotes"), true);
+  assert.equal(CRM_WORKSPACE_PATH, "/crm/");
+  assert.match(admin, /window\.location\.replace\(CRM_WORKSPACE_PATH\)/);
 });

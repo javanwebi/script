@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { projectCustomerCrmOrders } from "../src/utils/customerCrmOrders";
 import { matchesQuoteFilter, matchesCustomerOrderFilter, parseCustomerOrderFilter, quoteDisplayStatus } from "../src/utils/customerOrderFilters";
 import { readOrderDelivery, assertDeliveryDateNotPast } from "../server/db/orderDelivery";
 
@@ -45,4 +46,48 @@ test("customer portal uses the same filters and checkout carries validated deliv
   assert.match(read("src/context/CartContext.tsx"),/bankName:params.bankName,\.\.\.delivery/);
   assert.match(read("server/db/adoptedCheckout.ts"),/const metadata = \{\s*\.\.\.delivery/);
   assert.match(read("server/db/privateIntegrationResourcesApi.ts"),/result.requestedDeliveryDate = row.requestedDeliveryDate/);
+});
+
+test("owner-scoped settled CRM orders populate both customer panels without trusting local/demo orders", () => {
+  const valid = {
+    id:"o1", customerId:"owner", orderNumber:"SP-1", createdAt:"2026-12-11T00:00:00Z",
+    quoteCheckoutId:"checkout", sourceDocumentId:"document", paymentVerifiedAt:"2026-12-11T00:01:00Z",
+    finalAmount:120, totalAmount:100, status:"processing", paymentMethod:"online", paymentStatus:"paid",
+    trackingCode:"TRACK-1", invoiceNumber:"pending", invoiceDocumentUrl:"https://invoice.example/file",
+    items:[{productCode:"SKU", productName:"Part", quantity:1, unit:"عدد", unitPrice:100}],
+  };
+  assert.deepEqual(projectCustomerCrmOrders([valid], "owner", false), []);
+  assert.deepEqual(projectCustomerCrmOrders([valid], "other", true), []);
+  assert.deepEqual(projectCustomerCrmOrders([{...valid, quoteCheckoutId:undefined}], "owner", true), []);
+  assert.deepEqual(projectCustomerCrmOrders([{...valid, paymentVerifiedAt:undefined}], "owner", true), []);
+  const [processing] = projectCustomerCrmOrders([valid], "owner", true);
+  assert.equal(processing.totalAmount, 120);
+  assert.deepEqual(processing.items, [{code:"SKU", name:"Part", quantity:1, unit:"عدد", unitPrice:100}]);
+  assert.equal(processing.trackingCode, "");
+  assert.equal(processing.invoiceDocumentUrl, null);
+  const shipped = {...valid, status:"shipped", invoiceWorkflow:"sepidar_invoice_verified", sepidarInvoiceId:"verified"};
+  const [fulfilled] = projectCustomerCrmOrders([shipped], "owner", true);
+  assert.equal(fulfilled.trackingCode, "TRACK-1");
+  assert.equal(fulfilled.invoiceDocumentUrl, valid.invoiceDocumentUrl);
+  const [unsafeUrl] = projectCustomerCrmOrders([{...shipped, invoiceDocumentUrl:"javascript:alert(1)"}], "owner", true);
+  assert.equal(unsafeUrl.invoiceDocumentUrl, null);
+  for (const p of ["src/pages/ConsumerDashboardPage.tsx", "src/pages/AccountPage.tsx"]) {
+    assert.match(readFileSync(p,"utf8"), /projectCustomerCrmOrders\(portalOrders, .*databaseStorageEnabled\(\)\)/);
+  }
+});
+
+test("customer status distinguishes verified online payment, authorized checks and refunds", () => {
+  const order = { id:"o1", customerId:"owner", orderNumber:"SP-1", createdAt:"2026-12-11T00:00:00Z",
+    quoteCheckoutId:"checkout", sourceDocumentId:"document", paymentVerifiedAt:"2026-12-11T00:01:00Z",
+    finalAmount:120, status:"processing", paymentMethod:"online", paymentStatus:"awaiting_payment" };
+  const [waiting] = projectCustomerCrmOrders([order], "owner", true);
+  assert.equal(waiting.paymentStatus, "pending_review");
+  assert.equal(matchesCustomerOrderFilter(waiting, "payment"), true);
+  const [check] = projectCustomerCrmOrders([{...order, paymentMethod:"check", checkDecision:"approved"}], "owner", true);
+  assert.equal(check.paymentStatus, "check_approved");
+  assert.equal(matchesCustomerOrderFilter(check, "processing"), true);
+  assert.equal(matchesCustomerOrderFilter(check, "payment"), false);
+  const [refunded] = projectCustomerCrmOrders([{...order, paymentStatus:"refunded"}], "owner", true);
+  assert.equal(matchesCustomerOrderFilter(refunded, "closed"), true);
+  assert.equal(matchesCustomerOrderFilter(refunded, "payment"), false);
 });
