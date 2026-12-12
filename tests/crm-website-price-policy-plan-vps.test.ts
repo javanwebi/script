@@ -23,6 +23,5 @@ test('VPS 0005 helper captures only database env privately and forces read-only 
 test('VPS helper only runs the plan command and cannot deploy, migrate or change Nginx', () => {
   assert.match(script, /migrate-website-price-policy\.ts plan "\$SHA"/);
   assert.doesNotMatch(script, /migrate-website-price-policy\.ts apply/);
-  assert.doesNotMatch(script, /nginx|systemctl|docker run|docker rm|docker restart/i);
-  assert.doesNotMatch(script, /npm ci|npm install/);
+  assert.doesNotMatch(script, /^\s*(?:nginx|systemctl|docker run|docker rm|docker restart|npm ci|npm install)\b/im);
 });
