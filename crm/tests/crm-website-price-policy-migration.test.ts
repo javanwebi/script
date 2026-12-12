@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import {
   classifyWebsitePricePolicySchema,
   parseCrmMigrationTables,
+  stripMigrationTransactionWrapper,
 } from '../database/migrate-website-price-policy.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -61,4 +62,14 @@ test('duplicate migration table declarations are rejected', () => {
     () => classifyWebsitePricePolicySchema(baseTables, [...baseTables, baseTables[0]], targetTables),
     /CRM_SCHEMA_TABLE_SET_HAS_DUPLICATES/,
   );
+});
+
+test('migration runner removes the SQL transaction wrapper before using its outer transaction', () => {
+  const wrapped = '-- migration comment\nBEGIN;\nCREATE TABLE crm.example(id text);\nCOMMIT;\n';
+  assert.equal(stripMigrationTransactionWrapper(wrapped), 'CREATE TABLE crm.example(id text);');
+  const actualMigration = fs.readFileSync(path.join(migrationDir, '0005_crm_website_price_policy.sql'), 'utf8');
+  const executable = stripMigrationTransactionWrapper(actualMigration);
+  assert.match(executable, /CREATE TABLE crm\.website_sale_policy/);
+  assert.doesNotMatch(executable, /^\s*BEGIN;\s*$/im);
+  assert.doesNotMatch(executable, /^\s*COMMIT;\s*$/im);
 });

@@ -39,7 +39,7 @@ Migration 0005 defaults the website sale mode to quote_only. It creates no sampl
 
 A dedicated incremental runner is now included:
 - npm run crm:db:website-pricing:plan -- EXACT_RELEASE_SHA — read-only; verifies the exact 139-table baseline, confirms the three 0005 tables are absent, prints a deterministic plan SHA-256, and performs no writes.
-- npm run crm:db:website-pricing:apply -- EXACT_RELEASE_SHA — applies only 0005, and only after explicit approval, exact reviewed plan SHA, a non-empty backup whose SHA-256 matches, and a declared successful backup restore rehearsal. It rechecks the schema under a PostgreSQL advisory transaction lock and verifies the 142-table result, quote_only default and empty grade/assignment tables. Partial or unexpected schemas fail closed.
+- npm run crm:db:website-pricing:apply -- EXACT_RELEASE_SHA — applies only 0005, and only after explicit approval, exact reviewed plan SHA, a non-empty backup whose SHA-256 matches, and a declared successful backup restore rehearsal. It rechecks the schema under a PostgreSQL advisory transaction lock, verifies schema USAGE/CREATE and REFERENCES permission on crm.contacts, strips the SQL file's own BEGIN/COMMIT wrapper so the outer transaction remains atomic, and verifies the 142-table result, quote_only default and empty grade/assignment tables. Partial or unexpected schemas fail closed.
 
 The incremental runner has not been executed against the VPS. No production migration is being performed by this code change.
 

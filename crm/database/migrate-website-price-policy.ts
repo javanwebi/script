@@ -47,6 +47,15 @@ export function classifyWebsitePricePolicySchema(
   throw new Error('CRM_INCREMENTAL_MIGRATION_PARTIAL: ' + presentTarget.join(','));
 }
 
+export function stripMigrationTransactionWrapper(sql: string): string {
+  const withoutBegin = sql.replace(/^\s*(?:--[^\r\n]*\r?\n\s*)*BEGIN;\s*/i, '');
+  const withoutCommit = withoutBegin.replace(/\s*COMMIT;\s*$/i, '').trim();
+  if (/^\s*BEGIN;\s*$/im.test(withoutCommit) || /^\s*COMMIT;\s*$/im.test(withoutCommit)) {
+    throw new Error('CRM_MIGRATION_TRANSACTION_WRAPPER_NOT_REMOVED');
+  }
+  return withoutCommit;
+}
+
 async function loadEnvironment() {
   const cwd = path.resolve(process.cwd());
   const root = path.basename(cwd) === 'crm' ? path.resolve(cwd, '..') : cwd;
@@ -122,7 +131,9 @@ async function buildPlan(client: any, root: string) {
   )).rows.map((row: any) => String(row.table_name));
   const action = classifyWebsitePricePolicySchema(actualTables, baseTables, targetTables);
   const privileges = (await client.query(
-    "SELECT has_schema_privilege(current_user,'crm','CREATE') AS can_create"
+    "SELECT has_schema_privilege(current_user,'crm','USAGE') AS can_use," +
+    "has_schema_privilege(current_user,'crm','CREATE') AS can_create," +
+    "has_table_privilege(current_user,'crm.contacts','REFERENCES') AS can_reference_contacts"
   )).rows[0];
 
   const plan = {
@@ -145,7 +156,11 @@ async function buildPlan(client: any, root: string) {
       storageEngine: metadata.storage_engine,
       schemaVersion: metadata.schema_version,
     },
-    databaseRoleCanCreate: privileges?.can_create === true,
+    databasePrivileges: {
+      canUseSchema: privileges?.can_use === true,
+      canCreateSchema: privileges?.can_create === true,
+      canReferenceContacts: privileges?.can_reference_contacts === true,
+    },
     action,
     productionWritePerformed: false,
   };
@@ -181,7 +196,10 @@ async function main() {
       return;
     }
     if (initial.plan.action !== 'apply-0005-only') throw new Error('UNEXPECTED_INCREMENTAL_MIGRATION_ACTION');
-    if (!initial.plan.databaseRoleCanCreate) throw new Error('DATABASE_ROLE_LACKS_CRM_SCHEMA_CREATE_PRIVILEGE');
+    const privileges = initial.plan.databasePrivileges;
+    if (!privileges.canUseSchema || !privileges.canCreateSchema || !privileges.canReferenceContacts) {
+      throw new Error('DATABASE_ROLE_LACKS_REQUIRED_CRM_SCHEMA_OR_CONTACT_REFERENCE_PRIVILEGES');
+    }
     await verifyApproval(initial.planSha256);
 
     await transaction(async (client) => {
@@ -191,9 +209,7 @@ async function main() {
         throw new Error('CRM_SCHEMA_CHANGED_AFTER_PLAN; re-run plan and review its new SHA-256.');
       }
       await verifyApproval(locked.planSha256);
-      const executableSql = locked.migrationSql
-        .replace(/^\s*BEGIN;\s*/i, '')
-        .replace(/\s*COMMIT;\s*$/i, '');
+      const executableSql = stripMigrationTransactionWrapper(locked.migrationSql);
       await client.query(executableSql);
 
       const after = await buildPlan(client, root);
@@ -223,7 +239,7 @@ async function main() {
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   main().catch((error) => {
     process.stderr.write('CRM_WEBSITE_PRICE_POLICY_MIGRATION_FAILED: ' +
       String(error instanceof Error ? error.message : error) + '\n');
