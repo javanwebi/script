@@ -70,7 +70,6 @@ test('the belt page defaults to the complete live catalogue and retains real cat
   assert.match(page, /filters\.maximumLength/);
   assert.match(page, /filters\.minimumPrice/);
   assert.match(page, /filters\.maximumPrice/);
-  assert.match(page, /filters\.inStock/);
   assert.doesNotMatch(page, /inStock/);
   assert.match(page, /استعلام موجودی/);
   assert.match(page, /filters\.quoteOnly/);
