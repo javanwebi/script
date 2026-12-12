@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 
 const page = readFileSync('src/pages/ProductsPage.tsx', 'utf8');
+const pulleyPage = readFileSync('src/pages/PulleyCatalogPage.tsx', 'utf8');
 const styles = readFileSync('src/pages/products-page-premium.css', 'utf8');
 const routes = readFileSync('src/App.tsx', 'utf8');
 
@@ -29,8 +30,12 @@ test('search and advanced filters remain shareable through URL query parameters'
   assert.match(page, /updateSearchParam\("q", null\)/);
 });
 
-test('stock-only results require a confirmed stock record, not an inquiry-only item', () => {
-  assert.match(page, /p\.stockKnown === true && p\.stock > 0 && !p\.inquiryOnly/);
+test('catalogue never claims stock before a verified read-only Sepidar stock record is available', () => {
+  assert.match(page, /فیلتر موجودی در دسترس نیست/);
+  assert.match(page, /موجودی فقط از سپیدار/);
+  assert.match(pulleyPage, /const inStock = \(_p: Product\) => false; \/\/ Stock is read from Sepidar only\./);
+  assert.match(pulleyPage, /availableOnly && !inStock\(p\)/);
+  assert.match(pulleyPage, /knownStockCount > 0/);
 });
 
 test('mobile filter sheet exposes a modal dialog, escape handling and focus containment', () => {
