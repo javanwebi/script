@@ -20,6 +20,7 @@ import {registerAdminCustomerCredentialsApi} from './server/db/adminCustomerCred
 import {canStaff,catalogMutationPermission,assertStaffCommercialFields,preserveStaffCommercialFields,assertStaffCatalogStructure} from './server/db/staffPermissions';
 import {checkoutApi} from './server/db/checkout';
 import {runtimeApi,adminCatalogApi,primePublicCatalogCache,publicVariantReviewApi,publicHomePreviewApi,invalidatePublicCatalogCache} from './server/db/runtimeApi';
+import {catalogSummaryApi,catalogProductsApi,catalogProductDetailApi} from './server/db/catalogApi';
 import {databaseEnabled,database,adoptedSchema,assertProductionDatabaseConfig} from './server/db/connection';
 import {readProducts,readDocument,writeDocument,saveProducts} from './server/db/repository';
 import {transaction} from './server/db/connection';
@@ -473,6 +474,10 @@ app.get('/api/admin/catalog',adminCatalogApi);
 app.get('/api/runtime',runtimeApi);app.post('/api/runtime',runtimeApi);
 app.get('/api/catalog/variant-review/:code',publicVariantReviewApi);
 app.get('/api/catalog/home-preview',publicHomePreviewApi);
+app.get('/api/catalog/summary',catalogSummaryApi);
+app.get('/api/catalog/products',catalogProductsApi);
+app.get('/api/catalog/search',catalogProductsApi);
+app.get('/api/catalog/products/:id',catalogProductDetailApi);
 app.all('/api/portal', (req, res) => { void portalHandler(req, res); });
 app.use('/api/catalog', (req, res, next) => {
   if(req.method==='GET' || req.method==='HEAD')return next();
