@@ -251,8 +251,22 @@ export async function catalogProductDetailApi(req: Request, res: Response) {
         [family.code]
       ),
       db.query(
-        'select id,url,file_name,scope,variant_code,identity_verified,title,sort_order ' +
-        'from public.catalog_gallery_images where family_code=$1 order by sort_order,id',
+        `select gi.id,gi.url,gi.file_name,gi.scope,gi.variant_code,gi.identity_verified,gi.title,gi.sort_order
+         from public.catalog_gallery_images gi
+         inner join public.catalog_image_audits ia
+           on lower(ia.image_url)=lower(gi.url)
+         where gi.family_code=$1
+           and gi.identity_verified=true
+           and ia.review_status='approved'
+           and ia.identity_status='verified'
+           and (
+             (gi.scope in ('family','family-example') and ia.sku_verified=false
+               and upper(ia.family_code)=upper(gi.family_code))
+             or (gi.scope='variant' and ia.sku_verified=true
+               and upper(ia.family_code)=upper(gi.family_code)
+               and upper(ia.exact_sku)=upper(gi.variant_code))
+           )
+         order by gi.sort_order,gi.id`,
         [family.code]
       ),
     ]);
