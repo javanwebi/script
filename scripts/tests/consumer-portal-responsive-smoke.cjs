@@ -83,16 +83,18 @@ const customer = {
         assert.ok(!(await sidebar.isVisible()), "desktop sidebar should be hidden on mobile");
         await bottomNav.locator("button").nth(1).click();
         await page.locator("h1").filter({ hasText: "سفارش‌های من" }).waitFor();
-        const orderSummary = await page.locator(".consumer-summary-duo > div").evaluateAll(cards =>
-          cards.map(card => {
-            const b = card.getBoundingClientRect();
-            return { left: b.left, right: b.right, width: b.width };
-          }));
-        assert.equal(orderSummary.length, 2, "retail order overview needs two summary tiles");
-        for (const card of orderSummary) {
-          assert.ok(card.left >= -3 && card.right <= width + 3,
-            "order summary clipped outside mobile viewport: " + JSON.stringify({width, card}));
-        }
+        const orders = page.locator(".consumer-orders-section");
+        const allOrders = orders.getByText("همه سفارش‌ها", { exact: true });
+        await allOrders.waitFor({ state: "visible" });
+        assert.equal(await orders.locator(".consumer-summary-duo").count(), 0,
+          "retail orders must not show the old summary tiles");
+        assert.equal(await orders.getByRole("combobox", { name: "فیلتر وضعیت سفارش‌ها و پیش‌فاکتورها" }).count(), 0,
+          "a customer with no order activity must not see unused status filters");
+        assert.equal(await orders.getByText("در انتظار پرداخت", { exact: true }).count(), 0,
+          "payment stage must not appear without an approved customer quote");
+        const orderBounds = await orders.boundingBox();
+        assert.ok(orderBounds && orderBounds.x >= -3 && orderBounds.x + orderBounds.width <= width + 3,
+          "orders panel clipped outside mobile viewport: " + JSON.stringify({ width, orderBounds }));
 
         await bottomNav.locator("button").last().click();
         await page.locator("dialog[open]").waitFor();
