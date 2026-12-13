@@ -347,6 +347,8 @@ export const AdminLayout: React.FC = () => {
 
             {/* Mobile close button */}
             <button
+              type="button"
+              aria-label="بستن منوی مدیریت"
               onClick={() => setIsMobileSidebarOpen(false)}
               className="p-1 rounded-lg text-slate-400 hover:text-white md:hidden"
             >
@@ -417,6 +419,8 @@ export const AdminLayout: React.FC = () => {
           <div className="flex items-center gap-3">
             {/* Mobile Hamburger */}
             <button
+              type="button"
+              aria-label="باز کردن منوی مدیریت"
               onClick={() => setIsMobileSidebarOpen(true)}
               className="p-2 rounded-xl text-slate-600 hover:bg-slate-100 md:hidden cursor-pointer"
             >
