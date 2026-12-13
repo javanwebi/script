@@ -12,7 +12,6 @@ import {
   Zap,
   Gift,
   ArrowUpLeft,
-  LogOut,
   Menu,
   X,
   ShoppingBag,
@@ -26,6 +25,7 @@ import {
   ArrowRight,
 } from "lucide-react";
 import type { Customer } from "../../types";
+import { useAuth } from "../../context/AuthContext";
 import type {
   PortalMenuItemConfig,
   PortalBannerItem,
@@ -58,7 +58,6 @@ interface Props {
   menus: PortalMenuItemConfig[];
   activeTab: string;
   onTab: (id: string) => void;
-  onLogout: () => void;
   texts: PortalUiTextsConfig;
   appearance: PortalAppearanceConfig;
   discountRule?: CustomerIndividualOverride["customCartDiscountRule"];
@@ -75,7 +74,6 @@ export function PortalShell({
   menus,
   activeTab,
   onTab,
-  onLogout,
   texts,
   appearance,
   labels,
@@ -91,6 +89,25 @@ export function PortalShell({
     (b.id.startsWith("bnr-discover-") ? STORE_ASSETS.categories.pulleys : "");
   const label = (s: string) => labels[s] ?? s;
   const [more, setMore] = useState(false);
+  const { logout } = useAuth();
+  const logoutPending = useRef(false);
+  const [isSigningOut, setIsSigningOut] = useState(false);
+  const [signOutError, setSignOutError] = useState(false);
+  const signOut = async () => {
+    if (logoutPending.current) return;
+    logoutPending.current = true;
+    setIsSigningOut(true);
+    setSignOutError(false);
+    try {
+      if (!(await logout())) throw new Error("logout_not_confirmed");
+      // Drop the authenticated JavaScript runtime only after HTTP-only cookies are cleared.
+      window.location.replace("/products");
+    } catch {
+      logoutPending.current = false;
+      setIsSigningOut(false);
+      setSignOutError(true);
+    }
+  };
   const ref = useRef<HTMLDivElement>(null);
   const moreButton = useRef<HTMLButtonElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -208,15 +225,13 @@ export function PortalShell({
         </div>
         <nav aria-label="منوی پنل مشتری">{menus.map((m) => navButton(m))}</nav>
         <div className="portal-sidebar-bottom">
-          <Link to="/products">
-            <ShoppingBag size={17} />
+          <Link to="/products" className="portal-store-link">
             {label("بازگشت به فروشگاه")}
-            <ArrowUpLeft size={15} />
           </Link>
-          <button type="button" onClick={onLogout}>
-            <LogOut size={17} />
-            {label("خروج از حساب")}
+          <button className="portal-logout" type="button" disabled={isSigningOut} onClick={() => void signOut()}>
+            {label(isSigningOut ? "در حال خروج…" : "خروج از حساب")}
           </button>
+          {signOutError && <p role="alert" className="px-3 text-xs text-red-700">خروج تأیید نشد؛ دوباره تلاش کنید.</p>}
         </div>
       </aside>
       <div className="portal-workspace">
@@ -470,12 +485,11 @@ export function PortalShell({
         </nav>
         <Link to="/products" className="portal-store-link">
           {label("بازگشت به فروشگاه")}
-          <ArrowUpLeft size={17} />
         </Link>
-        <button className="portal-logout" type="button" onClick={onLogout}>
-          <LogOut size={18} />
-          {label("خروج از حساب")}
+        <button className="portal-logout" type="button" disabled={isSigningOut} onClick={() => void signOut()}>
+          {label(isSigningOut ? "در حال خروج…" : "خروج از حساب")}
         </button>
+        {signOutError && <p role="alert" className="px-3 text-xs text-red-700">خروج تأیید نشد؛ دوباره تلاش کنید.</p>}
       </dialog>
     </div>
   );
