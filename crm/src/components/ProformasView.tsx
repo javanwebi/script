@@ -1,3 +1,4 @@
+import { SepidarResourcesPreviewPanel } from './SepidarResourcesPreviewPanel';
 import React, { useEffect, useState } from 'react';
 import { parseQuotePaymentPolicy } from '../../server/quotePaymentPolicy';
 import type { ContactItem, FinalInvoiceItem, PriceList, PriceListItem, ProformaItem, SanatpishClientConfig, SanatpishSyncState, SellerProfile, SepidarAuthorityStatus, SepidarCommercialDocument } from '../types';
@@ -118,6 +119,7 @@ export default function ProformasView({sepidarAuthority, mayPublish, mayViewInvo
   return (
     <div className="flex-1 bg-slate-50 p-4 md:p-6 overflow-y-auto" dir="rtl">
       <div className="max-w-[1400px] mx-auto space-y-4">
+        <SepidarResourcesPreviewPanel kinds={['proformas']} />
         <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="font-bold text-base text-slate-900">پیش‌فاکتورها و فاکتورهای سپیدار</h1>

@@ -1,3 +1,4 @@
+import { SepidarResourcesPreviewPanel } from './SepidarResourcesPreviewPanel';
 import React, { useMemo, useState } from 'react';
 import QuoteCheckoutQueue from './QuoteCheckoutQueue';
 import {
@@ -354,6 +355,7 @@ export default function FinanceView({ bootstrap, session, onRefresh }: FinanceVi
 
   return (
     <div className="p-4 sm:p-6 space-y-4 max-w-[1600px] mx-auto" dir="rtl">
+      <SepidarResourcesPreviewPanel kinds={['invoices']} />
       {/* Data Ownership Honesty Banner */}
       <div className="bg-amber-50 border border-amber-200 rounded-xl p-3.5 text-xs text-amber-900 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
         <div className="flex items-start gap-2">

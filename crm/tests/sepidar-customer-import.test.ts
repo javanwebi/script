@@ -1,3 +1,4 @@
+import { previewSepidarV101Resource } from '../server/sepidarV101Customer.ts';
 import { generateKeyPairSync } from 'node:crypto';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -98,4 +99,32 @@ test('v101 list is opt-in, uses the documented GET collection, rejects duplicate
  await assert.rejects(collectSepidarCustomers(input,on,read([...rows,{...rows[0],CustomerID:33}])),/MAPPING_INVALID/);
  await assert.rejects(collectSepidarCustomers(input,on,read(Array.from({length:1001},(_,i)=>({...rows[0],CustomerID:i+1,Code:String(i+1)})))),/BATCH_TOO_LARGE/);
  assert.equal(calls,3);
+});
+
+test('v101 product, price, warehouse, stock and sales resources use exact documented GET paths and safe projections',async()=>{
+ const {publicKey}=generateKeyPairSync('rsa',{modulusLength:2048});
+ const cfg={CRM_SEPIDAR_CUSTOMER_PROTOCOL:'v101',CRM_SEPIDAR_V101_ORIGIN:'https://example.test',CRM_SEPIDAR_V101_INTEGRATION_ID:'7',
+  CRM_SEPIDAR_V101_AUTH_SCHEME:'raw',CRM_SEPIDAR_V101_PUBLIC_KEY_PEM:publicKey.export({type:'spki',format:'pem'}).toString(),
+  CRM_SEPIDAR_V101_RESOURCES_PREVIEW:'1'};
+ const scenarios=[
+   ['products','/api/Items',{ItemID:1,Code:'P1',Title:'Belt',UnitID:1,IsActive:true,Thumbnail:'private'}],
+   ['prices','/api/PriceNoteItems',{PriceNoteItemID:1,ItemRef:1,UnitRef:1,SaleTypeRef:1,Fee:125,CustomerGroupingRef:null}],
+   ['warehouses','/api/Stocks',{StockID:1,Code:41,Title:'Warehouse',IsActive:true}],
+   ['stock','/api/Items/Inventories/',{ItemRef:1,StockeRef:1,TracingRef:null,Quantity:12.5}],
+   ['proformas','/api/Quotations',{ID:1,Number:18,Date:'2026-12-01',CustomerRef:4,CurrencyRef:1,Price:100}],
+   ['invoices','/api/invoices/',{InvoiceID:1,Number:19,Date:'2026-12-01',CustomerRef:4,CurrencyRef:1,Price:125,NetPrice:120,PaymentStatus:'not imported'}],
+ ] as const;
+ let calls=0;
+ for(const [resource,path,row] of scenarios) {
+   const result=await previewSepidarV101Resource(cfg,{resource,loginToken:'abc.def.ghi'},async(url,init)=>{
+     calls++;assert.equal(String(url),'https://example.test'+path);assert.equal(init?.method,'GET');
+     assert.equal(init?.body,undefined);assert.equal(init?.redirect,'manual');
+     return Response.json(Array.from({length:21},()=>row));
+   });
+   assert.equal(result.total,21);assert.equal(result.sample.length,20);assert.equal(result.truncated,true);
+   assert.ok(!JSON.stringify(result).includes('not imported'));assert.ok(!JSON.stringify(result).includes('private'));
+ }
+ await assert.rejects(previewSepidarV101Resource(cfg,{resource:'/api/Receipts/BasedOnInvoice/',loginToken:'abc.def.ghi'},async()=>{calls++;throw Error();}),/RESOURCE_UNKNOWN/);
+ await assert.rejects(previewSepidarV101Resource(cfg,{resource:'stock',loginToken:'abc.def.ghi'},async()=>Response.json([{ItemRef:1,Quantity:22}])),/RESOURCE_MAPPING_INVALID/);
+ assert.equal(calls,6);
 });

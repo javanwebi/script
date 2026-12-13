@@ -1,3 +1,4 @@
+import { SepidarResourcesPreviewPanel } from './SepidarResourcesPreviewPanel';
 import { useState, useEffect } from 'react';
 import { Search } from 'lucide-react';
 import type { ContactItem, PriceList, PriceListItem, SepidarAuthorityStatus, SepidarProduct } from '../types';
@@ -42,6 +43,7 @@ export default function PriceListsView({sepidarAuthority,onOpenIntegrations}: Pr
   return (
     <div className="flex-1 bg-slate-50 p-4 md:p-6 text-right overflow-y-auto" dir="rtl">
       <div className="max-w-[1400px] mx-auto space-y-4">
+        <SepidarResourcesPreviewPanel kinds={['products','prices']} />
         <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-base font-bold text-slate-900">کاتالوگ و موجودی سپیدار</h1>

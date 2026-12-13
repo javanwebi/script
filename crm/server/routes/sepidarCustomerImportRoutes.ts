@@ -1,4 +1,4 @@
-import { SepidarV101Error } from '../sepidarV101Customer.ts';
+import { previewSepidarV101Resource, SepidarV101Error } from '../sepidarV101Customer.ts';
 import { Router } from 'express';
 import { database, transaction } from '../../../server/db/connection.ts';
 import { requireStaffAuth } from '../auth.ts';
@@ -14,6 +14,27 @@ export function createSepidarCustomerImportRouter() {
     const policy = sepidarCustomerFeaturePolicy(process.env);
     if (!policy.allowPreview) return res.status(403).json({ok:false});
     return res.json({ok:true,allowApply:policy.allowApply, v101:process.env.CRM_SEPIDAR_CUSTOMER_PROTOCOL==='v101', batchEnabled:process.env.CRM_SEPIDAR_CUSTOMER_PROTOCOL==='v101'&&process.env.CRM_SEPIDAR_V101_BATCH_READ==='1'});
+  });
+  const resourcesPath='/api/crm/sepidar/resource-preview';
+  const canPreviewResources=()=>sepidarCustomerFeaturePolicy(process.env).allowPreview &&
+    process.env.CRM_SEPIDAR_CUSTOMER_PROTOCOL==='v101' && process.env.CRM_SEPIDAR_V101_RESOURCES_PREVIEW==='1';
+  router.get(resourcesPath,requireStaffAuth,(req,res)=>{
+    res.set('Cache-Control','no-store');
+    return res.json({ok:true,enabled:Boolean(req.staffAuth?.isSuperAdmin&&canPreviewResources())});
+  });
+  router.post(resourcesPath,requireStaffAuth,async(req,res)=>{
+    res.set('Cache-Control','no-store');
+    if(!req.staffAuth?.isSuperAdmin||!canPreviewResources())return res.status(403).json({ok:false,code:'SEPIDAR_RESOURCE_PREVIEW_DISABLED'});
+    if(!req.is('application/json'))return res.status(415).json({ok:false,code:'SEPIDAR_JSON_REQUIRED'});
+    if(active||Date.now()<availableAt)return res.status(429).json({ok:false,code:'SEPIDAR_IMPORT_BUSY'});
+    active=true;
+    try {
+      const data=await previewSepidarV101Resource(process.env,req.body);
+      return res.json({ok:true,data});
+    } catch(error) {
+      if(error instanceof SepidarV101Error)return res.status(error.status).json({ok:false,code:error.code});
+      return res.status(502).json({ok:false,code:'SEPIDAR_RESOURCE_READ_FAILED'});
+    } finally {active=false;availableAt=Date.now()+1500;}
   });
   router.post('/api/crm/sepidar/customer-import', requireStaffAuth, async (req, res) => {
     res.set('Cache-Control', 'no-store');
