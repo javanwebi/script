@@ -1,16 +1,18 @@
+import { linkPreviouslyUnassignedWebsiteInquiry, resolveWebsiteInquiryOwner } from './websiteInquiryOwner.ts';
+import { mapRemoteInquiryItems } from './websiteInquiryItems.ts';
 import crypto from 'crypto';
 import {
-  addDaysToDate,
   appendCustomerEventInDb,
-  computeProformaFinancials,
   ContactRecord,
   crmRepo,
-  formatJalaliDate,
   formatPersianDateTime,
-  PaymentMethodType,
   redactSensitiveText,
+  UnifiedInquiryRecord,
 } from './db.ts';
 import { normalizeDigits, validateExternalHttpUrl } from './security.ts';
+import type { SepidarCommercialDocument } from './sepidarReadOnly.ts';
+import { parseQuotePaymentPolicy, sameQuotePaymentPolicy, type QuotePaymentPolicy } from './quotePaymentPolicy.ts';
+import { runWithPostgresCrmSnapshot } from './postgresRuntime.ts';
 
 interface CachedToken {
   accessToken: string;
@@ -335,6 +337,53 @@ async function sanatpishFetch<T = any>(
   throw new Error('خطای غیرمنتظره در برقراری ارتباط با sanatpish.com');
 }
 
+export async function publishSepidarProformaToSanatpish(
+  inquiryExternalId: string,
+  document: SepidarCommercialDocument,
+  paymentPolicy: QuotePaymentPolicy,
+): Promise<{ duplicate: boolean; remoteData: any }> {
+  if (!parseQuotePaymentPolicy(paymentPolicy)) throw new Error('شرایط پرداخت CRM معتبر نیست.');
+  const inquiryId = String(inquiryExternalId || '').trim();
+  if (!inquiryId || inquiryId.length > 120) throw new Error('شناسه استعلام سایت برای اتصال سند سپیدار معتبر نیست.');
+  if (!document || !document.id || !document.number || document.relatedInquiryReference !== inquiryId)
+    throw new Error('سند سپیدار باید شناسه استعلام متناظر دقیق داشته باشد.');
+
+  const readInquiry = async () => sanatpishFetch<any>(`/api/v1/inquiries/${encodeURIComponent(inquiryId)}`, {
+    auditSummary: 'خواندن نسخه استعلام پیش از اتصال سند سپیدار',
+  });
+  const attach = async (expectedRevision: number) => sanatpishFetch<any>(
+    `/api/v1/inquiries/${encodeURIComponent(inquiryId)}/sepidar-document`,
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        expectedRevision,
+        paymentPolicy,
+        document: { ...document, source: 'sepidar', type: 'proforma', relatedInquiryReference: inquiryId },
+      }),
+      auditSummary: 'اتصال مرجع پیش‌فاکتور فقط‌خواندنی سپیدار به استعلام سایت',
+    },
+  );
+
+  const current = await readInquiry();
+  const currentInquiry = current?.inquiry || current?.data || current;
+  if (currentInquiry?.sepidarDocument?.id === document.id && sameQuotePaymentPolicy(currentInquiry.crmPaymentPolicy, paymentPolicy)) {
+    return { duplicate: true, remoteData: current };
+  }
+  const expectedRevision = Math.max(1, Number(currentInquiry?.revision) || 1);
+  try {
+    return { duplicate: false, remoteData: await attach(expectedRevision) };
+  } catch (error) {
+    if (!(error instanceof SanatpishHttpError) || error.status !== 409) throw error;
+    const refreshed = await readInquiry();
+    const refreshedInquiry = refreshed?.inquiry || refreshed?.data || refreshed;
+    if (refreshedInquiry?.sepidarDocument?.id === document.id && sameQuotePaymentPolicy(refreshedInquiry.crmPaymentPolicy, paymentPolicy)) {
+      return { duplicate: true, remoteData: refreshed };
+    }
+    // Do not overwrite another operator's concurrent offer or customer decision.
+    throw error;
+  }
+}
+
 export async function pingSanatpish() {
   const { scopes, baseUrl } = await getSanatpishAccessToken(true);
   const me = await sanatpishFetch<any>('/api/v1/integrations/me', {
@@ -465,14 +514,13 @@ async function fetchAllPaginated<T = any>(
 }
 
 export async function pullSanatpishLiveData() {
-  const [customers, inquiries, quotes, orders] = await Promise.all([
+  const [customers, inquiries] = await Promise.all([
     fetchAllPaginated('/api/v1/customers', 'customers', 'OUTBOUND_SANATPISH').catch(() => []),
     fetchAllPaginated('/api/v1/inquiries', 'inquiries', 'OUTBOUND_SANATPISH').catch(() => []),
-    fetchAllPaginated('/api/v1/quotes', 'quotes', 'OUTBOUND_SANATPISH').catch(() => []),
-    fetchAllPaginated('/api/v1/orders', 'orders', 'OUTBOUND_SANATPISH').catch(() => []),
   ]);
-
-  return { customers, inquiries, quotes, orders };
+  // Official products, prices, stock, proformas and invoices are not pulled
+  // from the website; they belong to the Sepidar read-only integration.
+  return { customers, inquiries, quotes: [], orders: [] };
 }
 
 export interface PollSanatpishResult {
@@ -489,51 +537,6 @@ export interface PollSanatpishResult {
   };
 }
 
-function mapRemoteInquiryItems(inq: any) {
-  const rawItems: any[] = Array.isArray(inq?.items) && inq.items.length > 0
-    ? inq.items
-    : [
-        {
-          sku: inq.sku || inq.productCode || '',
-          accountingCode: inq.accountingCode,
-          vitrinCode: inq.vitrinCode,
-          brand: inq.brand,
-          size: inq.size,
-          model: inq.model,
-          technicalSpecs: inq.technicalSpecs || inq.specs,
-          title: inq.productName || inq.title || inq.subject || 'کالای استعلام‌شده از سایت',
-          quantity: Number(inq.quantity) || 1,
-          unit: inq.unit || 'عدد',
-          unitPrice: Number(inq.unitPrice) || 0,
-          note: inq.itemNote || inq.note,
-        },
-      ];
-
-  return rawItems.map((it: any, idx: number) => {
-    const specsParts = [
-      it.technicalSpecs || it.specs || '',
-      it.model ? `مدل: ${it.model}` : '',
-    ].filter(Boolean);
-    return {
-      id: `pitem-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 5)}`,
-      sku: String(it.sku || it.productCode || it.code || '').trim(),
-      accountingCode: it.accountingCode ? String(it.accountingCode).trim() : undefined,
-      vitrinCode: it.vitrinCode ? String(it.vitrinCode).trim() : undefined,
-      brand: it.brand || it.familyBrand ? String(it.brand || it.familyBrand).trim() : undefined,
-      size: it.size ? String(it.size).trim() : undefined,
-      model: it.model ? String(it.model).trim() : undefined,
-      technicalSpecs: specsParts.length > 0 ? specsParts.join(' · ') : undefined,
-      title: String(it.title || it.productName || it.name || 'کالای درخواستی').trim(),
-      quantity: Math.max(1, Number(it.quantity || it.qty) || 1),
-      unit: String(it.unit || 'عدد').trim() || 'عدد',
-      unitPrice: Math.max(0, Number(it.unitPrice || it.price) || 0),
-      discountPercent: Math.min(100, Math.max(0, Number(it.discountPercent) || 0)),
-      priceSource: 'sanatpish_catalog' as const,
-      note: it.note ? String(it.note) : undefined,
-    };
-  });
-}
-
 export async function pollSanatpishNow(options: {
   fullRecovery?: boolean;
   trigger?: 'poller' | 'manual';
@@ -548,7 +551,6 @@ export async function pollSanatpishNow(options: {
   activePollPromise = (async () => {
     const preDb = crmRepo.read();
     const hadPriorFailures = (preDb.syncState?.consecutiveFailures || 0) > 0;
-    const doFullSweep = Boolean(options.fullRecovery || hadPriorFailures);
 
     crmRepo.update((d) => {
       d.syncState.isCurrentlyPolling = true;
@@ -557,22 +559,12 @@ export async function pollSanatpishNow(options: {
     });
 
     try {
-      const [remoteCustomers, pendingInquiries, recoveryInquiries, remoteOrders] = await Promise.all([
+      const [remoteCustomers, mergedInquiries] = await Promise.all([
         fetchAllPaginated<any>('/api/v1/customers', 'customers', auditDirection),
-        fetchAllPaginated<any>('/api/v1/inquiries?status=pending', 'inquiries', auditDirection),
-        doFullSweep
-          ? fetchAllPaginated<any>('/api/v1/inquiries', 'inquiries', auditDirection).catch(() => [])
-          : Promise.resolve([]),
-        fetchAllPaginated<any>('/api/v1/orders', 'orders', auditDirection).catch(() => []),
+        // Read every status so customer decisions and Sepidar document references
+        // flow back into the CRM, not just newly pending requests.
+        fetchAllPaginated<any>('/api/v1/inquiries?status=all', 'inquiries', auditDirection),
       ]);
-
-      // Merge pending + recovery inquiries uniquely by id
-      const inquiryById = new Map<string, any>();
-      for (const item of [...recoveryInquiries, ...pendingInquiries]) {
-        const extId = String(item?.id || item?.code || '').trim();
-        if (extId) inquiryById.set(extId, item);
-      }
-      const mergedInquiries = Array.from(inquiryById.values());
 
       // Enrich only NEW or revision-changed inquiries with GET /api/v1/inquiries/{id}
       const currentDb = crmRepo.read();
@@ -580,13 +572,11 @@ export async function pollSanatpishNow(options: {
       for (const summaryInq of mergedInquiries) {
         const extId = String(summaryInq.id || summaryInq.code || '').trim();
         if (!extId) continue;
-        const existingPf = currentDb.proformas.find(
-          (p) =>
-            (p.sourceSystem === 'sanatpish' && p.externalId === extId) ||
-            p.externalInquiryId === extId
+        const existingInquiry = currentDb.inquiries.find(
+          (item) => item.sourceSystem === 'sanatpish' && item.externalId === extId
         );
         const remoteRev = Number(summaryInq.revision || summaryInq.externalRevision || 1);
-        if (!existingPf || remoteRev > (existingPf.externalRevision || 1)) {
+        if (!existingInquiry || remoteRev > (existingInquiry.revision || 1)) {
           const detailRes = await sanatpishFetch<any>(
             `/api/v1/inquiries/${encodeURIComponent(extId)}`,
             {
@@ -607,38 +597,26 @@ export async function pollSanatpishNow(options: {
       let updatedOrders = 0;
 
       crmRepo.update((d) => {
-        const defaultPl = d.priceLists.find((p) => p.isDefault) || d.priceLists[0];
         const now = new Date().toISOString();
 
-        // 1. Upsert customers strictly by composite externalId (never merge on phone/name collision)
+        // 1. Import only customer identity/profile data from the website.
+        // Price list, credit, balances and payment terms belong to Sepidar and
+        // are never copied from the website or defaulted in CRM.
         for (const rc of remoteCustomers) {
           const extCustomerId = rc?.id ? String(rc.id).trim() : '';
           if (!extCustomerId) continue;
-
           const phoneNorm = normalizeDigits(String(rc.phone || rc.mobile || ''));
-          const existingIdx = d.contacts.findIndex(
-            (c) =>
-              (c.sourceSystem === 'sanatpish' && c.externalId === extCustomerId) ||
-              (c.portalAccount?.portalUserId && c.portalAccount.portalUserId === extCustomerId)
+          const existingIdx = d.contacts.findIndex((c) =>
+            (c.sourceSystem === 'sanatpish' && c.externalId === extCustomerId) ||
+            (rc.authUserId && c.portalAccount?.portalUserId && c.portalAccount.portalUserId === String(rc.authUserId))
           );
-
-          const matchedPl =
-            d.priceLists.find(
-              (pl) =>
-                pl.id === rc.priceListId ||
-                (rc.gradeCode && pl.code.toUpperCase() === String(rc.gradeCode).toUpperCase())
-            ) || defaultPl;
-
           if (existingIdx < 0) {
-            const creditLimit = Math.max(0, Number(rc.creditLimit) || 0);
-            const allowedMethods: PaymentMethodType[] = creditLimit > 0 ? ['cash', 'credit'] : ['cash'];
             const newContact: ContactRecord = {
-              id: `cnt-sp-${crypto.randomUUID().slice(0, 8)}`,
+              id: 'cnt-sp-' + crypto.randomUUID(),
               sourceSystem: 'sanatpish',
               externalId: extCustomerId,
               approvedB2B: rc.approvedB2B !== undefined ? Boolean(rc.approvedB2B) : undefined,
               approvalStatus: rc.approvalStatus ? String(rc.approvalStatus) : undefined,
-              currentDebt: Number(rc.currentDebt) || 0,
               lastExternalSyncAt: formatPersianDateTime(),
               name: String(rc.name || rc.company || 'مشتری سایت'),
               type: rc.company ? 'company' : 'person',
@@ -648,26 +626,27 @@ export async function pollSanatpishNow(options: {
               city: rc.city ? String(rc.city) : undefined,
               description: rc.notes ? String(rc.notes) : undefined,
               owner: 'وب‌سایت sanatpish.com',
-              priceListId: matchedPl?.id || 'pl-grade-e',
-              gradeCode: matchedPl?.code || String(rc.gradeCode || 'E'),
+              priceListId: null,
+              gradeCode: null,
+              commercialDataStatus: 'not_linked',
               paymentProfile: {
-                allowedMethods,
-                defaultMethod: allowedMethods[0],
+                allowedMethods: [],
+                defaultMethod: null,
                 cashDiscountPercent: 0,
-                creditLimit,
-                creditUsed: Math.max(0, Number(rc.creditUsed) || 0),
-                creditTermDays: creditLimit > 0 ? 30 : 0,
+                creditLimit: 0,
+                creditUsed: 0,
+                creditTermDays: 0,
                 checkLimit: 0,
                 checkMaxDays: 0,
                 activeChecksCount: 0,
                 activeChecksAmount: 0,
               },
               portalAccount: {
-                enabled: Boolean(rc.hasLogin || rc.approvedB2B),
+                enabled: Boolean(rc.hasLogin),
                 siteUrl: d.sanatpishConfig.baseUrl || 'https://sanatpish.com',
                 username: phoneNorm || String(rc.email || extCustomerId),
-                portalUserId: extCustomerId,
-                status: rc.hasLogin || rc.approvedB2B ? 'active' : 'not_created',
+                portalUserId: rc.authUserId ? String(rc.authUserId) : undefined,
+                status: rc.hasLogin ? 'active' : 'not_created',
                 lastSyncedAt: formatPersianDateTime(),
               },
               createdAtDate: formatPersianDateTime(),
@@ -682,24 +661,19 @@ export async function pollSanatpishNow(options: {
               ...prev,
               sourceSystem: 'sanatpish',
               externalId: extCustomerId,
+              name: rc.name ? String(rc.name) : prev.name,
+              companyName: rc.company ? String(rc.company) : prev.companyName,
+              mobile: phoneNorm || prev.mobile,
+              email: rc.email ? String(rc.email) : prev.email,
+              city: rc.city ? String(rc.city) : prev.city,
               approvedB2B: rc.approvedB2B !== undefined ? Boolean(rc.approvedB2B) : prev.approvedB2B,
               approvalStatus: rc.approvalStatus ? String(rc.approvalStatus) : prev.approvalStatus,
-              currentDebt: rc.currentDebt !== undefined ? Number(rc.currentDebt) || 0 : prev.currentDebt,
               lastExternalSyncAt: formatPersianDateTime(),
-              paymentProfile: {
-                ...prev.paymentProfile,
-                creditUsed:
-                  rc.creditUsed !== undefined
-                    ? Math.max(0, Number(rc.creditUsed) || 0)
-                    : prev.paymentProfile.creditUsed,
-              },
               portalAccount: {
                 ...prev.portalAccount,
-                portalUserId: extCustomerId,
-                enabled:
-                  rc.hasLogin !== undefined || rc.approvedB2B !== undefined
-                    ? Boolean(rc.hasLogin || rc.approvedB2B)
-                    : prev.portalAccount.enabled,
+                portalUserId: rc.authUserId ? String(rc.authUserId) : prev.portalAccount.portalUserId,
+                enabled: rc.hasLogin !== undefined ? Boolean(rc.hasLogin) : prev.portalAccount.enabled,
+                status: rc.hasLogin === true ? 'active' : rc.hasLogin === false ? 'not_created' : prev.portalAccount.status,
                 lastSyncedAt: formatPersianDateTime(),
               },
               updatedAt: now,
@@ -708,215 +682,114 @@ export async function pollSanatpishNow(options: {
           }
         }
 
-        // 2. Idempotent upsert of website inquiries -> ProformaRecord
+        // 2. Idempotent upsert of website requests into the CRM inquiry inbox.
+        // An inquiry is not a proforma: it carries quantities/specifications
+        // only. Official prices, stock and documents are read from Sepidar.
         for (const [extId, inq] of enrichedInquiries.entries()) {
           const extCustomerId = inq.customerId ? String(inq.customerId).trim() : undefined;
-          let matchedContact = extCustomerId
-            ? d.contacts.find(
-                (c) =>
-                  (c.sourceSystem === 'sanatpish' && c.externalId === extCustomerId) ||
-                  c.portalAccount?.portalUserId === extCustomerId
-              )
-            : undefined;
-
-          // If inquiry includes customer info and customerId wasn't in the first customers page, create safely
-          if (!matchedContact && extCustomerId) {
-            const phoneNorm = normalizeDigits(String(inq.phone || inq.customerPhone || inq.mobile || ''));
-            matchedContact = {
-              id: `cnt-sp-${crypto.randomUUID().slice(0, 8)}`,
-              sourceSystem: 'sanatpish',
-              externalId: extCustomerId,
-              lastExternalSyncAt: formatPersianDateTime(),
-              name: String(inq.customerName || inq.name || inq.company || 'مشتری سایت'),
-              type: inq.company || inq.companyName ? 'company' : 'person',
-              companyName: inq.company || inq.companyName ? String(inq.company || inq.companyName) : undefined,
-              mobile: phoneNorm || undefined,
-              owner: 'وب‌سایت sanatpish.com',
-              priceListId: defaultPl?.id || 'pl-grade-e',
-              gradeCode: defaultPl?.code || 'E',
-              paymentProfile: {
-                allowedMethods: ['cash'],
-                defaultMethod: 'cash',
-                cashDiscountPercent: 0,
-                creditLimit: 0,
-                creditUsed: 0,
-                creditTermDays: 0,
-                checkLimit: 0,
-                checkMaxDays: 0,
-                activeChecksCount: 0,
-                activeChecksAmount: 0,
-              },
-              portalAccount: {
-                enabled: true,
-                siteUrl: d.sanatpishConfig.baseUrl || 'https://sanatpish.com',
-                username: phoneNorm || extCustomerId,
-                portalUserId: extCustomerId,
-                status: 'active',
-                lastSyncedAt: formatPersianDateTime(),
-              },
-              createdAtDate: formatPersianDateTime(),
-              rawDate: now,
-              updatedAt: now,
-            };
-            d.contacts.unshift(matchedContact);
-            newCustomers += 1;
-          }
-
-          const existingPfIdx = d.proformas.findIndex(
-            (p) =>
-              (p.sourceSystem === 'sanatpish' && p.externalId === extId) ||
-              p.externalInquiryId === extId
-          );
+          const matchedContact = resolveWebsiteInquiryOwner(d.contacts, extCustomerId);
+          const phoneNorm = normalizeDigits(String(inq.phone || inq.customerPhone || inq.mobile || ''));
+          const mappedItems = mapRemoteInquiryItems(inq);
+          const remoteStatus = String(inq.status || 'pending');
+          const crmStatus: UnifiedInquiryRecord['status'] = remoteStatus === 'pending' ? 'new'
+            : remoteStatus === 'reviewing' ? 'reviewing'
+            : ['answered','quoted','approved','rejected'].includes(remoteStatus) ? (inq.sepidarDocument ? 'proforma_ready' : 'pricing')
+            : remoteStatus === 'converted_to_order' ? 'converted'
+            : remoteStatus === 'expired' ? 'cancelled'
+            : 'new';
+          const sepidarDocument = inq.sepidarDocument && typeof inq.sepidarDocument === 'object' ? inq.sepidarDocument : null;
           const remoteRevision = Math.max(1, Number(inq.revision || inq.externalRevision) || 1);
-
-          if (existingPfIdx >= 0) {
-            const existingPf = d.proformas[existingPfIdx];
-            if (remoteRevision > (existingPf.externalRevision || 1)) {
-              existingPf.externalRevision = remoteRevision;
-              if (['inquiry_new', 'proforma_draft'].includes(existingPf.status)) {
-                const updatedFinancials = computeProformaFinancials({
-                  items: mapRemoteInquiryItems(inq),
-                  additions: existingPf.additions,
-                  discount: existingPf.discount,
-                  taxEnabled: existingPf.taxEnabled,
-                  taxPercent: existingPf.taxPercent,
-                });
-                Object.assign(existingPf, updatedFinancials);
-              }
-              existingPf.updatedAt = now;
-              existingPf.timeline.unshift({
-                id: `tl-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
-                action: `به‌روزرسانی ویرایش استعلام از سایت (Revision #${remoteRevision})`,
+          const existingIdx = d.inquiries.findIndex((item) =>
+            (item.sourceSystem === 'sanatpish' && item.externalId === extId) ||
+            item.dedupeKey === 'sanatpish.inquiry:' + extId
+          );
+          const recordWebsiteRequestInDossier = (request: UnifiedInquiryRecord, contactId: string) => {
+            appendCustomerEventInDb(d, {
+              contactId,
+              externalCustomerId: extCustomerId,
+              eventType: 'inquiry',
+              title: 'درخواست جدید ' + request.code + ' از سایت',
+              details: mappedItems.length + ' قلم؛ در انتظار دریافت پیش‌فاکتور از سپیدار',
+              actor: 'وب‌سایت sanatpish.com',
+              sourceSystem: 'sanatpish',
+              externalEventId: 'sp-inq-' + extId,
+            });
+          };
+          if (existingIdx >= 0) {
+            const existing = d.inquiries[existingIdx];
+            // The dossier can be imported later without the site request changing.
+            const linked = linkPreviouslyUnassignedWebsiteInquiry(existing, matchedContact, now);
+            if (linked && matchedContact) recordWebsiteRequestInDossier(existing, matchedContact.id);
+            const previousRevision = existing.revision || 1;
+            if (remoteRevision > previousRevision) {
+              existing.customerName = String(inq.customerName || inq.name || matchedContact?.name || existing.customerName);
+              existing.companyName = String(inq.company || inq.companyName || matchedContact?.companyName || existing.companyName || '') || undefined;
+              existing.phone = phoneNorm || existing.phone;
+              existing.items = mappedItems;
+              existing.status = crmStatus;
+              existing.customerDecision = inq.customerDecision === 'accepted' || inq.customerDecision === 'rejected' ? inq.customerDecision : existing.customerDecision;
+              existing.customerDecisionAt = inq.customerDecisionAt ? String(inq.customerDecisionAt) : existing.customerDecisionAt;
+              existing.sepidarDocumentId = sepidarDocument?.id ? String(sepidarDocument.id) : existing.sepidarDocumentId;
+              existing.sepidarDocumentNumber = sepidarDocument?.number ? String(sepidarDocument.number) : existing.sepidarDocumentNumber;
+              existing.sepidarPdfUrl = sepidarDocument?.pdfUrl ? String(sepidarDocument.pdfUrl) : existing.sepidarPdfUrl;
+              existing.sepidarDocumentSyncedAt = sepidarDocument?.asOf ? String(sepidarDocument.asOf) : existing.sepidarDocumentSyncedAt;
+              existing.notes = String(inq.message || inq.note || inq.description || existing.notes || '');
+              existing.revision = remoteRevision;
+              existing.updatedAt = now;
+              existing.history.unshift({
+                id: 'hist-' + crypto.randomUUID(),
+                action: 'به‌روزرسانی درخواست مشتری از وب‌سایت',
                 actor: 'همگام‌سازی خودکار سایت',
                 timestamp: formatPersianDateTime(),
+                note: 'ویرایش ' + remoteRevision + '؛ بدون تغییر قیمت یا سند حسابداری',
               });
-              updatedInquiries += 1;
             }
+            if (linked || remoteRevision > previousRevision) updatedInquiries += 1;
             continue;
           }
 
-          const phoneNorm = normalizeDigits(String(inq.phone || inq.customerPhone || inq.mobile || ''));
-          const mappedItems = mapRemoteInquiryItems(inq);
-          const financials = computeProformaFinancials({
-            items: mappedItems,
-            taxEnabled: d.sellerProfile.defaultTaxEnabled,
-            taxPercent: d.sellerProfile.defaultTaxPercent,
-          });
-          const validityDays = d.sellerProfile.defaultValidityDays;
-          const serial = d.sellerProfile.nextProformaSerial++;
-          const allowedMethods = matchedContact?.paymentProfile?.allowedMethods || ['cash'];
-          const pfId = `pf-${crypto.randomUUID().slice(0, 8)}`;
-
-          d.proformas.unshift({
-            id: pfId,
+          const createdAt = inq.createdAt && Number.isFinite(Date.parse(String(inq.createdAt)))
+            ? String(inq.createdAt)
+            : now;
+          const slaDeadlineAt = new Date(Date.parse(createdAt) + 4 * 60 * 60 * 1000).toISOString();
+          const inquiry: UnifiedInquiryRecord = {
+            id: 'inq-' + crypto.randomUUID(),
+            code: String(inq.code || ('WEB-' + extId.slice(-16))),
             sourceSystem: 'sanatpish',
             externalId: extId,
-            externalRevision: remoteRevision,
-            proformaSerial: serial,
-            externalInquiryId: extId,
+            dedupeKey: 'sanatpish.inquiry:' + extId,
+            channel: 'website_sanatpish',
             contactId: matchedContact?.id,
-            externalCustomerId: extCustomerId,
-            assignedExpert: matchedContact?.owner || d.settingsLists?.salesReps?.[0] || 'مدیر فروش',
-            source: 'website_sanatpish',
-            status: 'inquiry_new',
-            issueDateJalali: formatJalaliDate(),
-            validUntilJalali: formatJalaliDate(addDaysToDate(validityDays)),
-            validityDays,
-            buyer: {
-              name: String(inq.customerName || inq.name || matchedContact?.name || 'مشتری سایت'),
-              companyName: String(inq.company || inq.companyName || matchedContact?.companyName || ''),
-              economicCode: matchedContact?.nationalOrEconomicId || '',
-              registrationOrNationalNo: matchedContact?.nationalOrEconomicId || '',
-              phone: matchedContact?.phone || phoneNorm,
-              mobile: phoneNorm || matchedContact?.mobile || '',
-              postalCode: '',
-              address: matchedContact?.address || '',
-            },
-            ...financials,
-            currency: inq.currency === 'IRR' ? 'IRR' : 'TOMAN',
-            salesTermMode:
-              allowedMethods.includes('cash') && allowedMethods.length === 1 ? 'cash' : 'non_cash',
-            allowedPaymentMethods: allowedMethods,
-            notes: '',
-            customerRequestNote: String(inq.message || inq.note || inq.description || ''),
-            includeStampOnFinalInvoice: false,
-            siteResponseStatus: 'not_submitted',
-            timeline: [
-              {
-                id: `tl-${Date.now()}`,
-                action: `دریافت استعلام جدید از سایت sanatpish.com (Rev #${remoteRevision})`,
-                actor: 'همگام‌سازی خودکار سایت',
-                timestamp: formatPersianDateTime(),
-                details: `${financials.items.length} قلم کالا دریافت شد`,
-              },
-            ],
-            createdAt: inq.createdAt ? String(inq.createdAt) : now,
-            updatedAt: now,
-          });
-
-          if (matchedContact) {
-            appendCustomerEventInDb(d, {
-              contactId: matchedContact.id,
-              externalCustomerId: extCustomerId,
-              eventType: 'inquiry',
-              title: `ثبت استعلام جدید #${serial} از سایت`,
-              details: `${financials.items.length} قلم کالا · شناسه استعلام: ${extId}`,
+            customerName: String(inq.customerName || inq.name || inq.company || matchedContact?.name || 'مشتری سایت'),
+            companyName: String(inq.company || inq.companyName || matchedContact?.companyName || '') || undefined,
+            phone: phoneNorm || matchedContact?.mobile || matchedContact?.phone || undefined,
+            assignedExpert: matchedContact?.owner || 'مدیر فروش',
+            priority: 'normal',
+            status: crmStatus,
+            customerDecision: inq.customerDecision === 'accepted' || inq.customerDecision === 'rejected' ? inq.customerDecision : undefined,
+            customerDecisionAt: inq.customerDecisionAt ? String(inq.customerDecisionAt) : undefined,
+            sepidarDocumentId: sepidarDocument?.id ? String(sepidarDocument.id) : undefined,
+            sepidarDocumentNumber: sepidarDocument?.number ? String(sepidarDocument.number) : undefined,
+            sepidarPdfUrl: sepidarDocument?.pdfUrl ? String(sepidarDocument.pdfUrl) : undefined,
+            sepidarDocumentSyncedAt: sepidarDocument?.asOf ? String(sepidarDocument.asOf) : undefined,
+            items: mappedItems,
+            notes: String(inq.message || inq.note || inq.description || ''),
+            slaDeadlineAt,
+            history: [{
+              id: 'hist-' + crypto.randomUUID(),
+              action: 'دریافت درخواست از وب‌سایت؛ در انتظار بررسی CRM و استعلام سپیدار',
               actor: 'وب‌سایت sanatpish.com',
-              sourceSystem: 'sanatpish',
-              relatedProformaId: pfId,
-              externalEventId: `sp-inq-${extId}`,
-            });
-          }
-
-          newInquiries += 1;
-        }
-
-        // 3. Reconcile paid website orders linked to CRM proformas
-        for (const ord of remoteOrders) {
-          const ordStatus = String(ord.status || ord.paymentStatus || '').toLowerCase();
-          const isPaid =
-            ord.paid === true ||
-            ['paid', 'completed', 'settled', 'payment_completed'].includes(ordStatus);
-          if (!isPaid) continue;
-
-          const pf = d.proformas.find(
-            (p) =>
-              (ord.proformaId && p.id === ord.proformaId) ||
-              (ord.inquiryId && (p.externalInquiryId === String(ord.inquiryId) || p.externalId === String(ord.inquiryId))) ||
-              (ord.quoteId && p.externalQuoteId === String(ord.quoteId)) ||
-              (ord.id && p.externalOrderId === String(ord.id))
-          );
-          if (pf && ['proforma_sent', 'customer_approved'].includes(pf.status)) {
-            pf.status = 'payment_completed';
-            pf.externalOrderId = String(ord.id || ord.orderNumber || '');
-            pf.paidAmount = Number(ord.total || ord.amount) || pf.payableAmount;
-            pf.paidAt = formatPersianDateTime();
-            pf.paymentReference = String(ord.trackingCode || ord.reference || ord.id || '');
-            pf.updatedAt = now;
-            pf.timeline.unshift({
-              id: `tl-${Date.now()}`,
-              action: 'تایید پرداخت از سفارش سایت',
-              actor: 'sanatpish.com',
               timestamp: formatPersianDateTime(),
-              details: `سفارش ${pf.externalOrderId} تسویه شد`,
-            });
-
-            if (pf.contactId) {
-              appendCustomerEventInDb(d, {
-                contactId: pf.contactId,
-                externalCustomerId: pf.externalCustomerId,
-                eventType: 'payment',
-                title: `تایید پرداخت سفارش سایت (${pf.externalOrderId})`,
-                details: `مبلغ: ${(pf.paidAmount || pf.payableAmount).toLocaleString('en-US')} ${pf.currency}`,
-                actor: 'وب‌سایت sanatpish.com',
-                sourceSystem: 'sanatpish',
-                relatedProformaId: pf.id,
-                externalEventId: `sp-ord-paid-${pf.externalOrderId}`,
-              });
-            }
-
-            updatedOrders += 1;
-          }
+              note: mappedItems.length + ' قلم درخواست؛ قیمت و موجودی در CRM محاسبه نمی‌شود.',
+            }],
+            createdBy: 'وب‌سایت sanatpish.com',
+            createdAt,
+            updatedAt: now,
+            revision: remoteRevision,
+          };
+          d.inquiries.unshift(inquiry);
+          if (matchedContact) recordWebsiteRequestInDossier(inquiry, matchedContact.id);
+          newInquiries += 1;
         }
 
         // Update syncState & sanatpishConfig
@@ -936,7 +809,7 @@ export async function pollSanatpishNow(options: {
 
         d.sanatpishConfig.lastSyncAt = formatPersianDateTime();
         d.sanatpishConfig.lastSyncStatus = 'success';
-        d.sanatpishConfig.lastSyncMessage = `همگام‌سازی موفق: ${newInquiries} استعلام جدید، ${newCustomers} مشتری جدید، ${updatedOrders} پرداخت جدید (در انتظار پاسخ در سایت: ${pendingInquiries.length})`;
+        d.sanatpishConfig.lastSyncMessage = `همگام‌سازی موفق: ${newInquiries} درخواست جدید، ${updatedInquiries} درخواست به‌روزشده، ${newCustomers} مشتری جدید؛ قیمت و اسناد رسمی از سپیدار خوانده می‌شوند.`;
       });
 
       return {
@@ -947,9 +820,9 @@ export async function pollSanatpishNow(options: {
         updatedOrders,
         remoteTotals: {
           customers: remoteCustomers.length,
-          pendingInquiries: pendingInquiries.length,
+          pendingInquiries: mergedInquiries.filter((item: any) => ['pending','reviewing'].includes(String(item.status || 'pending'))).length,
           totalFetchedInquiries: mergedInquiries.length,
-          orders: remoteOrders.length,
+          orders: 0,
         },
       };
     } catch (err: any) {
@@ -975,14 +848,22 @@ export function startSanatpishBackgroundPoller() {
   if (pollerIntervalHandle) return;
 
   const runTick = async () => {
-    try {
-      const db = crmRepo.read();
-      if (!db.syncState?.pollingEnabled || db.syncState?.isPaused) return;
-      const creds = getEffectiveSanatpishCredentials();
-      if (!creds.clientId || !creds.clientSecret) return;
-      await pollSanatpishNow({ trigger: 'poller' });
-    } catch {
-      // Errors are persisted inside syncState & apiAuditLogs
+    const run = async () => {
+      try {
+        const db = crmRepo.read();
+        if (!db.syncState?.pollingEnabled || db.syncState?.isPaused) return;
+        const creds = getEffectiveSanatpishCredentials();
+        if (!creds.clientId || !creds.clientSecret) return;
+        await pollSanatpishNow({ trigger: 'poller' });
+      } catch {
+        // Errors are persisted inside syncState & apiAuditLogs
+      }
+    };
+
+    if (process.env.CRM_RUNTIME_BACKEND === 'postgres') {
+      await runWithPostgresCrmSnapshot(run);
+    } else {
+      await run();
     }
   };
 
@@ -1117,12 +998,9 @@ export async function pushCustomerToSanatpish(contactId: string) {
   }
 
   const payload = {
-    gradeCode: contact.gradeCode,
-    priceListId: contact.priceListId,
-    creditLimit: contact.paymentProfile?.creditLimit || 0,
-    approvedB2B: contact.approvedB2B ?? contact.portalAccount?.enabled ?? false,
-    approvalStatus: contact.approvalStatus || (contact.portalAccount?.enabled ? 'approved' : 'pending'),
-    notes: contact.paymentProfile?.notes || contact.description || '',
+    approvedB2B: contact.approvedB2B ?? false,
+    approvalStatus: contact.approvalStatus || 'pending',
+    notes: contact.description || '',
   };
 
   const result = await sanatpishFetch<any>(
@@ -1143,8 +1021,8 @@ export async function pushCustomerToSanatpish(contactId: string) {
         contactId,
         externalCustomerId: externalId,
         eventType: 'correspondence',
-        title: 'همگام‌سازی گرید و شرایط اعتباری با پنل سایت',
-        details: `گرید: ${contact.gradeCode} · سقف اعتبار: ${(contact.paymentProfile?.creditLimit || 0).toLocaleString('en-US')}`,
+        title: 'همگام‌سازی وضعیت همکاری و اطلاعات CRM با سایت',
+        details: `وضعیت همکاری: ${contact.approvalStatus || 'pending'}`,
         actor: 'تیم فروش CRM',
         sourceSystem: 'crm',
       });

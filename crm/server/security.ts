@@ -85,6 +85,10 @@ export function generatePortalToken(): string {
   return `prt_${crypto.randomBytes(16).toString('hex')}`;
 }
 
+export function hashOneTimeToken(token: string): string {
+  return crypto.createHash('sha256').update(String(token || '')).digest('hex');
+}
+
 const RUNTIME_SESSION_SECRET =
   process.env.CRM_SESSION_SECRET || crypto.randomBytes(32).toString('hex');
 

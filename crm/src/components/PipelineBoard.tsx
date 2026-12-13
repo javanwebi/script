@@ -125,7 +125,7 @@ export default function PipelineBoard({
                 <div className="relative z-10 px-4 text-center flex items-center justify-center gap-1.5 text-xs text-slate-800 font-bold">
                   <span>{stage.title}</span>
                   <span className="text-[11px] font-normal text-slate-500">
-                    ({toPersianDigits(stageDeals.length)} عدد ، {formatIRR(totalAmount)})
+                    ({toPersianDigits(stageDeals.length)} عدد ، {totalAmount > 0 ? formatIRR(totalAmount) : '—'})
                   </span>
                 </div>
               </div>
@@ -291,7 +291,7 @@ export default function PipelineBoard({
                     <div className="flex items-center justify-between pt-1 text-xs">
                       {/* Price / Amount */}
                       <span className="font-semibold text-slate-800 text-[11px] tracking-wide">
-                        {formatIRR(deal.amount)}
+                        {deal.amount > 0 ? formatIRR(deal.amount) : 'در انتظار سپیدار'}
                       </span>
 
                       {/* Warning Triangle or Next Activity Indicator */}

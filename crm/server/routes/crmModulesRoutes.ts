@@ -26,7 +26,7 @@ import {
   normalizeIranMobileForSms,
   SMS_PROVIDER_LABELS,
 } from '../smsGateway.ts';
-import { maskSecret } from '../security.ts';
+import { hashOneTimeToken, maskSecret } from '../security.ts';
 
 export function createCrmModulesRouter(): Router {
   const router = Router();
@@ -1245,13 +1245,14 @@ export function createCrmModulesRouter(): Router {
     res.json({ ok: true, data: updated });
   });
 
-  router.get('/api/crm/backups', requireStaffAuth, requirePermission('settings', 'view'), (_req, res) => {
-    res.json({ ok: true, data: crmRepo.listBackups() });
+  router.get('/api/crm/backups', requireStaffAuth, requirePermission('settings', 'view'), async (_req, res) => {
+    const backups = await crmRepo.listBackups();
+    res.json({ ok: true, data: backups });
   });
 
-  router.post('/api/crm/backups', requireStaffAuth, requirePermission('settings', 'edit'), (req, res) => {
+  router.post('/api/crm/backups', requireStaffAuth, requirePermission('settings', 'edit'), async (req, res) => {
     const ctx = req.staffAuth!;
-    const bk = crmRepo.createBackup(String(req.body?.reason || 'manual'));
+    const bk = await crmRepo.createBackup(String(req.body?.reason || 'manual'));
     crmRepo.update((d) => {
       appendSecurityAuditLogInDb(d, {
         userId: ctx.user.id,
@@ -1265,7 +1266,7 @@ export function createCrmModulesRouter(): Router {
     res.status(201).json({ ok: true, data: bk });
   });
 
-  router.post('/api/crm/backups/restore', requireStaffAuth, requirePermission('settings', 'approve'), (req, res) => {
+  router.post('/api/crm/backups/restore', requireStaffAuth, requirePermission('settings', 'approve'), async (req, res) => {
     const ctx = req.staffAuth!;
     if (!ctx.isSuperAdmin) {
       return res.status(403).json({ ok: false, error: 'بازیابی نسخه پشتیبان فقط توسط مدیر مجموعه مجاز است.' });
@@ -1273,7 +1274,7 @@ export function createCrmModulesRouter(): Router {
     const { fileName } = req.body || {};
     if (!fileName) return res.status(400).json({ ok: false, error: 'نام فایل پشتیبان الزامی است.' });
     try {
-      crmRepo.restoreBackup(String(fileName));
+      await crmRepo.restoreBackup(String(fileName));
       crmRepo.update((d) => {
         appendSecurityAuditLogInDb(d, {
           userId: ctx.user.id,
@@ -1291,7 +1292,7 @@ export function createCrmModulesRouter(): Router {
   });
 
   // Safe Factory Reset: wipes all operational/test records while preserving users, roles, settings, and price list structures
-  router.post('/api/crm/system/factory-reset', requireStaffAuth, (req, res) => {
+  router.post('/api/crm/system/factory-reset', requireStaffAuth, async (req, res) => {
     const ctx = req.staffAuth!;
     if (!ctx.isSuperAdmin && !hasStaffPermission(ctx, 'settings', 'approve')) {
       return res.status(403).json({
@@ -1302,7 +1303,7 @@ export function createCrmModulesRouter(): Router {
 
     const { keepCatalog = true, nextSerial = 1001 } = req.body || {};
     const serialStart = Math.max(1, Math.floor(Number(nextSerial) || 1001));
-    const bk = crmRepo.createBackup('pre_factory_reset');
+    const bk = await crmRepo.createBackup('pre_factory_reset');
     const now = new Date().toISOString();
 
     crmRepo.update((d) => {
@@ -1607,138 +1608,23 @@ export function createCrmModulesRouter(): Router {
   });
 
   // ==================== 12. PUBLIC TOKEN-GUARDED PROFORMA VIEW & ONLINE CUSTOMER APPROVAL ====================
-  router.post('/api/crm/proformas/:id/share-token', requireStaffAuth, (req, res) => {
-    const ctx = req.staffAuth!;
-    const db = crmRepo.read();
-    const pf = db.proformas.find((p) => p.id === req.params.id);
-    if (!pf) return res.status(404).json({ ok: false, error: 'پیش‌فاکتور یافت نشد.' });
+  router.post('/api/crm/proformas/:id/share-token', requireStaffAuth, (_req, res) => res.status(410).json({
+    ok: false,
+    code: 'LOCAL_PROFORMA_SHARING_RETIRED',
+    error: 'لینک و تصمیم مشتری برای پیش‌فاکتور محلی غیرفعال است؛ سند رسمی از سپیدار در پنل مشتری نمایش داده می‌شود.',
+  }));
 
-    let token = pf.shareToken;
-    const now = new Date().toISOString();
-    crmRepo.update((d) => {
-      const target = d.proformas.find((p) => p.id === req.params.id)!;
-      if (!target.shareToken) {
-        target.shareToken = `pfshare_${crypto.randomBytes(18).toString('hex')}`;
-      }
-      token = target.shareToken;
-      target.sharedAt = now;
-      if (target.status === 'proforma_draft' || target.status === 'inquiry_new') {
-        target.status = 'proforma_sent';
-      }
-      target.timeline.unshift({
-        id: `ptl-${crypto.randomUUID()}`,
-        action: 'ایجاد لینک اختصاصی مشاهده و تایید آنلاین مشتری',
-        actor: ctx.user.fullName,
-        timestamp: formatPersianDateTime(),
-      });
-    });
+  router.get('/api/public/proformas/:token', (_req, res) => res.status(410).json({
+    ok: false,
+    code: 'LOCAL_PROFORMA_SHARING_RETIRED',
+    error: 'پیش‌فاکتور محلی دیگر ارائه نمی‌شود؛ برای مشاهده سند رسمی وارد پنل مشتری شوید.',
+  }));
 
-    res.json({
-      ok: true,
-      shareToken: token,
-      sharePath: `/?proformaShare=${encodeURIComponent(token!)}`,
-    });
-  });
-
-  router.get('/api/public/proformas/:token', (req, res) => {
-    const token = String(req.params.token || '').trim();
-    if (!token || token.length < 16) {
-      return res.status(404).json({ ok: false, error: 'لینک پیش‌فاکتور نامعتبر است.' });
-    }
-    const db = crmRepo.read();
-    const pf = db.proformas.find((p) => p.shareToken === token);
-    if (!pf) {
-      return res.status(404).json({ ok: false, error: 'پیش‌فاکتور یافت نشد یا لینک منقضی شده است.' });
-    }
-    res.json({
-      ok: true,
-      data: {
-        proforma: pf,
-        sellerProfile: db.sellerProfile,
-        companyName: db.systemSettings.companyName,
-      },
-    });
-  });
-
-  router.post('/api/public/proformas/:token/decision', (req, res) => {
-    const token = String(req.params.token || '').trim();
-    const { decision, note, selectedPaymentMethod } = req.body || {};
-    if (decision !== 'approve' && decision !== 'request_revision') {
-      return res.status(400).json({ ok: false, error: 'نوع تصمیم نامعتبر است.' });
-    }
-    const db = crmRepo.read();
-    const pf = db.proformas.find((p) => p.shareToken === token);
-    if (!pf) {
-      return res.status(404).json({ ok: false, error: 'پیش‌فاکتور یافت نشد.' });
-    }
-
-    const now = new Date().toISOString();
-    let updatedPf: any;
-    crmRepo.update((d) => {
-      const target = d.proformas.find((p) => p.id === pf.id)!;
-      const cleanNote = note ? String(note).trim() : '';
-      target.customerDecisionNote = cleanNote;
-      target.customerDecidedAt = now;
-      if (selectedPaymentMethod && ['cash', 'credit', 'check'].includes(selectedPaymentMethod)) {
-        target.selectedPaymentMethod = selectedPaymentMethod;
-      }
-
-      if (decision === 'approve') {
-        target.status = 'customer_approved';
-        target.approvedAt = formatPersianDateTime();
-        target.timeline.unshift({
-          id: `ptl-${crypto.randomUUID()}`,
-          action: 'تایید آنلاین پیش‌فاکتور توسط مشتری از طریق لینک اختصاصی',
-          actor: target.buyer.name || 'مشتری',
-          timestamp: formatPersianDateTime(),
-          details: cleanNote || undefined,
-        });
-      } else {
-        target.status = 'revision_requested';
-        target.customerRequestNote = cleanNote || target.customerRequestNote;
-        target.timeline.unshift({
-          id: `ptl-${crypto.randomUUID()}`,
-          action: 'ثبت درخواست اصلاح پیش‌فاکتور توسط مشتری (لینک آنلاین)',
-          actor: target.buyer.name || 'مشتری',
-          timestamp: formatPersianDateTime(),
-          details: cleanNote || undefined,
-        });
-      }
-      target.updatedAt = now;
-      updatedPf = target;
-
-      if (target.contactId) {
-        appendCustomerEventInDb(d, {
-          contactId: target.contactId,
-          eventType: 'customer_decision',
-          title:
-            decision === 'approve'
-              ? `تایید آنلاین پیش‌فاکتور #${target.proformaSerial} توسط مشتری`
-              : `درخواست اصلاح پیش‌فاکتور #${target.proformaSerial} توسط مشتری`,
-          details: cleanNote || undefined,
-          actor: target.buyer.name || 'مشتری',
-          sourceSystem: 'crm',
-          relatedProformaId: target.id,
-        });
-      }
-
-      d.notifications.unshift({
-        id: `ntf-${crypto.randomUUID()}`,
-        title:
-          decision === 'approve'
-            ? `پیش‌فاکتور #${target.proformaSerial} توسط ${target.buyer.name} تایید شد`
-            : `درخواست اصلاح روی پیش‌فاکتور #${target.proformaSerial} (${target.buyer.name})`,
-        body: cleanNote || undefined,
-        severity: decision === 'approve' ? 'info' : 'warning',
-        targetModule: 'proformas',
-        relatedEntityId: target.id,
-        isRead: false,
-        createdAt: now,
-      });
-    });
-
-    res.json({ ok: true, data: updatedPf });
-  });
+  router.post('/api/public/proformas/:token/decision', (_req, res) => res.status(410).json({
+    ok: false,
+    code: 'LOCAL_PROFORMA_DECISION_RETIRED',
+    error: 'تصمیم مشتری باید روی مرجع پیش‌فاکتور سپیدار در پنل سایت ثبت شود.',
+  }));
 
   return router;
 }

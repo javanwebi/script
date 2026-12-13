@@ -359,13 +359,7 @@ export const Footer: React.FC = () => {
                   </Link>
                 </li>
                 <li>
-                  <Link to="/dealer" className="hover:text-[#E06518] transition-colors flex items-center justify-between group">
-                    <span>پنل عاملیت و نمایندگی</span>
-                    <ChevronLeft className="w-3 h-3 text-[#777A7D] group-hover:text-[#E06518] transition-colors" />
-                  </Link>
-                </li>
-                <li>
-                  <Link to="/agency" className="hover:text-[#E06518] transition-colors flex items-center justify-between group">
+                  <Link to="/contact" className="hover:text-[#E06518] transition-colors flex items-center justify-between group">
                     <span>تأمین سفارشی خطوط</span>
                     <ChevronLeft className="w-3 h-3 text-[#777A7D] group-hover:text-[#E06518] transition-colors" />
                   </Link>

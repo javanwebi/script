@@ -234,26 +234,43 @@ const viewports = [
       }
       assert.equal(await page.locator('.store-product-card').count(), products.length, 'clearing brand should restore all products');
 
+      // Inventory remains informational until verified read-only Sepidar data is available.
       if (viewport.width <= 640) {
         await page.locator('.catalogue-mobile-filter-trigger').click();
         const sheet = page.locator('.catalogue-filter-sheet');
-        await sheet.locator('.catalogue-sheet-check').first().locator('input').check();
+        const inventoryNotice = sheet.locator('.catalogue-sheet-check').filter({ hasText: 'موجودی انبار' });
+        await inventoryNotice.waitFor({ state: 'visible' });
+        assert.equal(await inventoryNotice.locator('input').count(), 0,
+          'mobile inventory notice must not expose an unverified stock toggle');
+        assert.match(await inventoryNotice.innerText(), /وضعیت موجودی فقط از سپیدار دریافت می‌شود/);
         await sheet.locator('.catalogue-sheet-apply').click();
       } else {
-        await page.locator('.catalogue-desktop-stock-filter input').check();
+        const inventoryNotice = page.locator('.catalogue-desktop-stock-filter');
+        await inventoryNotice.waitFor({ state: 'visible' });
+        assert.equal(await inventoryNotice.locator('input').count(), 0,
+          'desktop inventory notice must not expose an unverified stock toggle');
+        assert.match(await inventoryNotice.innerText(), /موجودی فقط از سپیدار/);
       }
-      assert.equal(await page.locator('.store-product-card').count(), 1, 'confirmed-stock filter must exclude unknown and inquiry-only inventory');
-      assert.equal(new URL(page.url()).searchParams.get('stock'), '1', 'stock filter should be reflected in the URL');
+      assert.equal(await page.locator('.store-product-card').count(), products.length,
+        'inventory must remain unfiltered until Sepidar confirms stock');
 
-      if (viewport.width <= 640) {
-        await page.locator('.catalogue-mobile-filter-trigger').click();
-        const sheet = page.locator('.catalogue-filter-sheet');
-        await sheet.locator('.catalogue-sheet-clear').click();
-        await sheet.locator('.catalogue-sheet-apply').click();
-      } else {
-        await page.locator('.catalogue-desktop-stock-filter input').uncheck();
+      // Old shared links may still contain stock=1. Keep them harmless and offer a clear action.
+      if (viewport.width === 1440) {
+        await page.goto(baseUrl + '/products?stock=1', { waitUntil: 'domcontentloaded' });
+        await page.locator('.catalogue-premium-page').waitFor();
+        await page.locator('.store-product-card').first().waitFor({ timeout: 25000 });
+        assert.equal(await page.locator('.store-product-card').count(), products.length,
+          'legacy stock query must not filter products without verified Sepidar inventory');
+        const legacyStockNotice = page.locator('button[aria-label="حذف فیلتر قدیمی موجودی"]');
+        // Depending on router normalization, the unsupported legacy parameter may
+        // already be discarded. If it is retained, the UI must offer a clear action.
+        if (await legacyStockNotice.count()) {
+          await legacyStockNotice.click();
+          await page.waitForFunction(() => !new URL(window.location.href).searchParams.has('stock'));
+        }
+        assert.equal(await page.locator('.store-product-card').count(), products.length,
+          'legacy stock query must never filter the catalogue without verified Sepidar inventory');
       }
-      assert.equal(await page.locator('.store-product-card').count(), products.length, 'clearing stock filter should restore all products');
 
       if (viewport.width <= 640) {
         await page.locator('.catalogue-mobile-filter-trigger').click();

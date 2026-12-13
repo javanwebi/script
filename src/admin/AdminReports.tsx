@@ -2,13 +2,12 @@ import React,{useEffect,useState} from 'react';
 import {useNavigate} from 'react-router-dom';
 import {ArrowRight,Download,RefreshCw,Search,BarChart3} from 'lucide-react';
 
-export type RankingKind='products'|'customers'|'agencies';
+export type RankingKind='products'|'customers';
 export type DashboardReport={
  success:boolean;period:string;currency:string;
  overview:{order_count:number;revenue:string;avg_order:string};
  topProducts:Array<{code:string;name:string;quantity:string;revenue:string;order_count:number}>;
  topCustomers:Array<{id:string;name:string;company:string;city:string;revenue:string;order_count:number;last_order:string|null}>;
- topAgencies:Array<{id:string;code:string;name:string;company_name:string;city:string;province:string;revenue:string;order_count:number;last_order:string|null;contract_status:string}>;
  trend:Array<{day:string;revenue:string;orders:number}>;
  categories:Array<{category:string;revenue:string}>;
 };
@@ -30,27 +29,27 @@ export function useRealAdminReports(period:string){
  },[period,refresh]);
  return {report,loading,error,reload:()=>setRefresh(x=>x+1)};
 }
-export const reportPaths={products:'/admin/reports/top-products',customers:'/admin/reports/top-customers',agencies:'/admin/reports/top-agencies'} as const;
-const titles={products:'پرفروش‌ترین کالاها',customers:'مشتریان برتر سازمانی',agencies:'عامل‌های فعال شبکه پخش'};
+export const reportPaths={products:'/admin/reports/top-products',customers:'/admin/reports/top-customers'} as const;
+const titles={products:'پرفروش‌ترین کالاها',customers:'مشتریان برتر سازمانی'};
 export function ReportLink({kind}:{kind:RankingKind}){
  const navigate=useNavigate();
  return <button type="button" className="text-[#E06518] font-bold text-sm hover:underline" onClick={()=>navigate(reportPaths[kind])}>مشاهده همه و رتبه‌بندی ←</button>;
 }
 export const RealReportTable:React.FC<{kind:RankingKind;report:DashboardReport;limit?:number;search?:string}> =({kind,report,limit,search=''})=>{
- const rows=kind==='products'?report.topProducts:kind==='customers'?report.topCustomers:report.topAgencies;
+ const rows=kind==='products'?report.topProducts:report.topCustomers;
  const filtered=rows.filter((r)=>Object.values(r).some(v=>String(v??'').toLocaleLowerCase().includes(search.toLocaleLowerCase())));
  const shown=limit?filtered.slice(0,limit):filtered;
  if(!shown.length)return <div className="py-12 text-center text-slate-500 bg-slate-50 rounded-xl">هنوز داده واقعی برای این رتبه‌بندی ثبت نشده است.</div>;
- return <div className="overflow-x-auto"><table className="w-full text-sm text-right"><thead className="text-slate-500 bg-slate-50"><tr><th className="p-3">رتبه</th><th className="p-3">{kind==='products'?'کالا':kind==='customers'?'مشتری':'عاملیت'}</th><th className="p-3">{kind==='products'?'تعداد فروش':'سفارش‌های قطعی'}</th><th className="p-3">ارزش فروش (تومان)</th></tr></thead><tbody>{shown.map((item,index)=>{
- const name=kind==='products'?(item as DashboardReport['topProducts'][number]).name:kind==='customers'?((item as DashboardReport['topCustomers'][number]).company||(item as DashboardReport['topCustomers'][number]).name):((item as DashboardReport['topAgencies'][number]).company_name||(item as DashboardReport['topAgencies'][number]).name);
+ return <div className="overflow-x-auto"><table className="w-full text-sm text-right"><thead className="text-slate-500 bg-slate-50"><tr><th className="p-3">رتبه</th><th className="p-3">{kind==='products'?'کالا':'مشتری'}</th><th className="p-3">{kind==='products'?'تعداد فروش':'سفارش‌های قطعی'}</th><th className="p-3">ارزش فروش (تومان)</th></tr></thead><tbody>{shown.map((item,index)=>{
+ const name=kind==='products'?(item as DashboardReport['topProducts'][number]).name:((item as DashboardReport['topCustomers'][number]).company||(item as DashboardReport['topCustomers'][number]).name);
  const count=kind==='products'?(item as DashboardReport['topProducts'][number]).quantity:(item as DashboardReport['topCustomers'][number]).order_count;
  const key='code' in item?item.code:item.id;
  return <tr key={key} className="border-b border-slate-100"><td className="p-3 font-bold text-[#E06518]">{nf(index+1)}</td><td className="p-3 font-medium">{name||'بدون عنوان'}<p className="text-xs text-slate-400">{'code' in item?item.code:'city' in item?item.city:''}</p></td><td className="p-3">{nf(count)}</td><td className="p-3 font-bold">{currency(item.revenue)}</td></tr>;
  })}</tbody></table></div>;
 };
 function downloadCsv(kind:RankingKind,report:DashboardReport){
- const rows=kind==='products'?report.topProducts:kind==='customers'?report.topCustomers:report.topAgencies;
- const csv=['\uFEFF'+['rank','name','code','quantity_or_orders','sales_irt'].join(','),...rows.map((item,i)=>{const name='company_name'in item?item.company_name||item.name:'company'in item?item.company||item.name:item.name;const code='code'in item?item.code:item.id;const count='quantity'in item?item.quantity:item.order_count;return [i+1,name,code,count,item.revenue].map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')})].join('\r\n');
+ const rows=kind==='products'?report.topProducts:report.topCustomers;
+ const csv=['\uFEFF'+['rank','name','code','quantity_or_orders','sales_irt'].join(','),...rows.map((item,i)=>{const name='company'in item?item.company||item.name:item.name;const code='code'in item?item.code:item.id;const count='quantity'in item?item.quantity:item.order_count;return [i+1,name,code,count,item.revenue].map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')})].join('\r\n');
  const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));const anchor=document.createElement('a');anchor.href=url;anchor.download='sanatpish-'+kind+'-'+report.period+'.csv';anchor.click();URL.revokeObjectURL(url);
 }
 export function AdminRankingPage({kind}:{kind:RankingKind}){

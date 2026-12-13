@@ -1,30 +1,24 @@
 import { ProductImage } from '../product/ProductImage';
 import React, { useRef, useState, useMemo } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   ChevronLeft,
   ChevronRight,
   Heart,
-  ShoppingCart,
   ArrowLeft,
-  Check,
-  Phone,
-  Calculator,
+  FileText,
   Flame,
-  Send,
   Eye,
 } from 'lucide-react';
 import { USER_PRODUCTS } from '../../data/userProducts';
 import { useWishlist } from '../../context/WishlistContext';
-import { useCart } from '../../context/CartContext';
-import { Modal } from '../ui/Modal';
 import { Product } from '../../types';
 import { resolveSiteProductImage } from '../../utils/siteProductImages';
 
 export const PopularProductsSection: React.FC = () => {
   const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const navigate = useNavigate();
   const { isInWishlist, toggleWishlist } = useWishlist();
-  const { addToCart } = useCart();
 
   const popularProducts = useMemo(() => {
     const featuredCodes = [
@@ -49,11 +43,6 @@ export const PopularProductsSection: React.FC = () => {
     return USER_PRODUCTS.slice(0, 12);
   }, []);
 
-  const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
-  const [quantity, setQuantity] = useState(1);
-  const [customerPhone, setCustomerPhone] = useState('');
-  const [inquirySubmitted, setInquirySubmitted] = useState(false);
-  const [quickAddedCode, setQuickAddedCode] = useState<string | null>(null);
 
   const [canScrollRight, setCanScrollRight] = useState(false);
 
@@ -80,26 +69,10 @@ export const PopularProductsSection: React.FC = () => {
     }
   };
 
-  const handleInquirySubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!customerPhone.trim() || !selectedProduct) return;
-
-    setInquirySubmitted(true);
-    setTimeout(() => {
-      setInquirySubmitted(false);
-      setSelectedProduct(null);
-      setCustomerPhone('');
-      setQuantity(1);
-    }, 2000);
-  };
-
   const handleQuickInquiry = (product: Product, e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
-
-    addToCart(product, 1);
-    setQuickAddedCode(product.code);
-    setTimeout(() => setQuickAddedCode(null), 1800);
+    navigate('/product/' + encodeURIComponent(product.code));
   };
 
   return (
@@ -160,7 +133,6 @@ export const PopularProductsSection: React.FC = () => {
         >
           {popularProducts.map(product => {
             const isFav = isInWishlist(product.code);
-            const isJustAdded = quickAddedCode === product.code;
 
             return (
               <div
@@ -215,11 +187,11 @@ export const PopularProductsSection: React.FC = () => {
                 <div className="pt-2 pb-2 text-center border-t border-[#CBD2D8] mt-2">
                   <button
                     type="button"
-                    onClick={() => setSelectedProduct(product)}
+                    onClick={() => navigate('/product/' + encodeURIComponent(product.code))}
                     className="inline-flex items-center justify-center gap-1.5 w-full py-1.5 px-2 bg-[#F8F9FA] hover:bg-[#E06518] text-[#55565A] hover:text-white text-xs font-black rounded-lg border border-slate-200 hover:border-[#E06518] transition-all cursor-pointer shadow-2xs"
                   >
-                    <span>استعلام قیمت رسمی</span>
-                    <Calculator className="w-3.5 h-3.5 text-[#E06518] group-hover:text-white" />
+                    <span>ثبت درخواست پیش‌فاکتور</span>
+                    <FileText className="w-3.5 h-3.5 text-[#E06518] group-hover:text-white" />
                   </button>
                 </div>
 
@@ -254,18 +226,10 @@ export const PopularProductsSection: React.FC = () => {
                     <button
                       type="button"
                       onClick={e => handleQuickInquiry(product, e)}
-                      className={`p-1.5 rounded-lg transition-all cursor-pointer ${
-                        isJustAdded
-                          ? 'bg-[#55565A] text-white'
-                          : 'hover:bg-[#F8F9FA] hover:text-[#E06518] text-[#55565A]'
-                      }`}
-                      title="افزودن به لیست استعلام"
+                      className="p-1.5 rounded-lg transition-all cursor-pointer hover:bg-[#F8F9FA] hover:text-[#E06518] text-[#55565A]"
+                      title="ثبت درخواست پیش‌فاکتور"
                     >
-                      {isJustAdded ? (
-                        <Check className="w-4 h-4" />
-                      ) : (
-                        <ShoppingCart className="w-4 h-4" />
-                      )}
+                      <FileText className="w-4 h-4" />
                     </button>
                   </div>
                 </div>
@@ -275,93 +239,6 @@ export const PopularProductsSection: React.FC = () => {
         </div>
       </div>
 
-      {/* Quick Inquiry Modal */}
-      {selectedProduct && (
-        <Modal
-          isOpen={Boolean(selectedProduct)}
-          onClose={() => {
-            setSelectedProduct(null);
-            setInquirySubmitted(false);
-          }}
-          title={`استعلام سریع: ${selectedProduct.name}`}
-        >
-          {inquirySubmitted ? (
-            <div className="text-center py-8 space-y-3" dir="rtl">
-              <div className="w-12 h-12 rounded-full bg-[#DEE2E5] border border-[#CBD2D8] text-[#E06518] mx-auto flex items-center justify-center">
-                <Check className="w-6 h-6 text-[#E06518]" />
-              </div>
-              <h4 className="font-bold text-base text-[#55565A]">درخواست استعلام ثبت شد</h4>
-              <p className="text-xs text-[#777A7D]">
-                کارشناسان واحد فروش و مهندسی صنعت پیش در کوتاه‌ترین زمان با شما تماس خواهند گرفت.
-              </p>
-            </div>
-          ) : (
-            <form onSubmit={handleInquirySubmit} className="space-y-4" dir="rtl">
-              <div className="flex items-center gap-3 p-3 bg-[#DEE2E5] rounded-xl border border-[#CBD2D8]">
-                <ProductImage
-                  src={selectedProduct.images[0]}
-                  fallbackSrc={resolveSiteProductImage(selectedProduct)}
-                  alt={selectedProduct.name}
-                  className="w-14 h-14 object-contain bg-white rounded-lg p-1 border border-[#CBD2D8]"
-                />
-                <div>
-                  <div className="font-bold text-xs text-[#55565A]">{selectedProduct.name}</div>
-                  <div className="text-[11px] text-[#777A7D] font-mono">کد: {selectedProduct.code}</div>
-                  <div className="text-[11px] text-[#E06518] font-semibold">{selectedProduct.categoryName}</div>
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-[#55565A] mb-1">
-                  تعداد مورد نیاز:
-                </label>
-                <input
-                  type="number"
-                  min="1"
-                  value={quantity}
-                  onChange={e => setQuantity(Math.max(1, parseInt(e.target.value) || 1))}
-                  className="w-full h-10 px-3 text-xs bg-[#FFFFFF] border border-[#CBD2D8] text-[#55565A] rounded-xl focus:outline-none focus:border-[#E06518]"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-[#55565A] mb-1">
-                  شماره موبایل جهت دریافت پیش‌فاکتور:
-                </label>
-                <div className="relative">
-                  <Phone className="w-4 h-4 text-[#777A7D] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <input
-                    type="tel"
-                    required
-                    placeholder="۰۹۱۲۳۴۵۶۷۸۹"
-                    value={customerPhone}
-                    onChange={e => setCustomerPhone(e.target.value)}
-                    className="w-full h-10 pr-9 pl-3 text-xs bg-[#FFFFFF] border border-[#CBD2D8] text-[#55565A] rounded-xl focus:outline-none focus:border-[#E06518] font-mono"
-                    dir="ltr"
-                  />
-                </div>
-              </div>
-
-              <div className="pt-2 flex items-center gap-2">
-                <button
-                  type="submit"
-                  className="flex-1 h-10 bg-[#E06518] hover:bg-[#C95210] text-white font-bold text-xs rounded-xl flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-                >
-                  <Send className="w-3.5 h-3.5" />
-                  <span>ارسال فوری استعلام</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSelectedProduct(null)}
-                  className="h-10 px-4 border border-[#CBD2D8] text-[#55565A] hover:bg-[#DEE2E5] font-bold text-xs rounded-xl transition-colors cursor-pointer"
-                >
-                  انصراف
-                </button>
-              </div>
-            </form>
-          )}
-        </Modal>
-      )}
     </section>
   );
 };

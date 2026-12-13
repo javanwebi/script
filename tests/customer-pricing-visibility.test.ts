@@ -30,7 +30,7 @@ test("SKU inquiry-only and missing or invalid prices stay on the inquiry path", 
   assert.equal(getCurrentCustomerSkuPrice({ prices: { retail: 73000 } }, customer, true), 73000);
 });
 
-test("customer portal price surfaces use server prices and never reapply browser price-list discounts", () => {
+test("customer portal uses read-only price projections and bulk lists request quotes without local pricing", () => {
   const read = (path: string) => readFileSync(new URL("../" + path, import.meta.url), "utf8");
   const portalTools = read("src/components/portal/PortalTools.tsx");
   const portalCard = read("src/components/portal/PortalProductCard.tsx");
@@ -41,24 +41,28 @@ test("customer portal price surfaces use server prices and never reapply browser
   const publicCard = read("src/components/product/ProductCard.tsx");
   const cart = read("src/context/CartContext.tsx");
 
-  assert.match(portalTools, /getCurrentCustomerSkuPrice/);
-  assert.doesNotMatch(portalTools, /getSkuPriceForList/);
+  assert.match(portalTools, /prepareBulkProformaRequest/);
+  assert.match(portalTools, /await submitInquiryItems\(selected\)/);
+  assert.doesNotMatch(portalTools, /getCurrentCustomerSkuPrice|getSkuPriceForList|addToCart/);
   assert.match(portalTools, /memberPath\(currentUser, p\.code\)/);
-  assert.match(portalCard, /getCurrentCustomerSkuPrice/);
-  assert.doesNotMatch(portalCard, /getSkuPriceForList/);
+  assert.match(portalCard, /ثبت درخواست پیش‌فاکتور/);
+  assert.doesNotMatch(portalCard, /getCurrentCustomerSkuPrice|getSkuPriceForList|addToCart/);
   assert.match(account, /canViewCustomerPrices/);
   assert.match(account, /sku\.basePrice/);
-  assert.match(consumer, /getCurrentCustomerSkuPrice/);
+  assert.doesNotMatch(consumer, /getCurrentCustomerSkuPrice|getSkuPriceForList/);
   assert.ok(productDetail.includes("currentUser.canViewPrices === true"));
-  assert.ok(productDetail.includes("getCurrentCustomerSkuPrice"));
+  assert.match(productDetail, /currentUser\.canViewPrices === true && isPortalRoute/);
+  assert.match(productDetail, /api\/portal\/sepidar\/products\//);
+  assert.match(productDetail, /canReadPrice \? read\(/);
+  assert.doesNotMatch(productDetail, /getCurrentCustomerSkuPrice|getSkuPriceForList/);
   assert.ok(productDetail.includes('data-testid="belt-request-quote"'));
   assert.ok(productDetail.includes("ثبت درخواست پیش‌فاکتور"));
   assert.ok(productDetail.includes("onClick={() => void handleQuoteRequest()}"));
-  assert.ok(productDetail.includes('window.location.pathname.startsWith("/account") ? "/account?tab=orders_pricelist&filter=quote_pending" : "/consumer-dashboard?tab=orders&filter=quote_pending"'));
+  assert.ok(productDetail.includes('navigate(customerQuoteOrdersPath(currentUser))'));
   assert.doesNotMatch(productDetail, /handleAddToCart/);
   assert.ok(productDetail.includes("if (!currentUser) {"));
   assert.ok(productDetail.includes("openAuthModal(window.location.pathname + window.location.search);"));
-  assert.ok(nonBeltFamilyGrid.includes("canShowPrices && unitPrice > 0"));
+  assert.match(nonBeltFamilyGrid, /const canShowPrices = false/);
   assert.ok(nonBeltFamilyGrid.includes("submitInquiryItems"));
   assert.ok(nonBeltFamilyGrid.includes("ثبت درخواست پیش‌فاکتور"));
   assert.ok(nonBeltFamilyGrid.includes("quantityFor"));

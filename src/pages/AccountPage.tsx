@@ -8,7 +8,6 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
   Award,
   FileSpreadsheet,
-  Download,
   ShoppingCart,
   Search,
   Gift,
@@ -37,11 +36,14 @@ import {
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { useCart } from "../context/CartContext";
+import { databaseStorageEnabled } from "../services/durableStorage";
+import { projectCustomerCrmOrders } from "../utils/customerCrmOrders";
+import { orderStatusLabels } from "../components/portal/ConsumerOrderTimeline";
 import { CustomerOrderFilters } from "../components/portal/CustomerOrderFilters";
-import { customerOrderFilters, matchesCustomerOrderFilter, matchesQuoteFilter, parseCustomerOrderFilter, type CustomerOrderFilter } from "../utils/customerOrderFilters";
+import { countCustomerOrders, parseMyOrderFilter } from "../components/portal/customerOrdersView";
+import { matchesCustomerOrderFilter, type CustomerOrderFilter } from "../utils/customerOrderFilters";
 import {
   pricingCreditService,
-  PriceListDefinition,
   CatalogSkuPriceItem,
   CustomerRewardAssignment,
 } from "../services/pricingCreditService";
@@ -53,34 +55,22 @@ import {
 } from "../services/portalContentService";
 import { getManagedCatalogProducts, subscribeCatalogChanges } from "../data/mockGenerator";
 import { CATEGORIES } from "../data/categories";
-import { Customer } from "../types";
+import { Customer, Product } from "../types";
 import { toPersianDigits } from "../utils/formatters";
 
 const formatPrice = (amount: number | undefined) =>
   new Intl.NumberFormat("fa-IR").format(amount ?? 0);
 
-interface HighVolumeOrderItem {
-  requestedDeliveryDate?: string;
-  deliveryNotes?: string;
-  id: string;
-  orderNumber: string;
-  date: string;
-  totalAmount: number;
-  status: "registered" | "shipped" | "delivered" | "processing" | "cancelled";
-  statusText: string;
-  trackingCode: string;
-  carrier: string;
-  itemsCount: number;
-  paymentStatus: string;
-  paymentMethod: string;
-  invoiceNumber?: string | null;
-  invoiceDocumentUrl?: string | null;
-  invoiceStamped?: boolean;
-}
+type AccountSepidarSku = CatalogSkuPriceItem & {
+  currency: 'IRR' | 'TOMAN';
+  availableQuantity: number | null;
+  priceAvailable: boolean;
+  stockAvailable: boolean;
+};
 
 export const AccountPage: React.FC = () => {
-  const { currentUser, logout } = useAuth();
-  const { submitInquiryItems, orders: customerOrders, inquiries } = useCart();
+  const { currentUser } = useAuth();
+  const { submitInquiryItems, inquiries, orders: portalOrders } = useCart();
   const navigate = useNavigate();
 
   // اگر کاربر عادی (ثبت‌نامی) باشد، اجازه ورود به پنل خرید بالا (/account) را ندارد و به /consumer-dashboard هدایت می‌شود
@@ -93,40 +83,31 @@ export const AccountPage: React.FC = () => {
     }
   }, [currentUser, navigate]);
 
-  // Sync with pricingCreditService & portalContentService
-  const [priceLists, setPriceLists] = useState<PriceListDefinition[]>(() =>
-    pricingCreditService.getPriceLists(),
+  // Commercial data is never read from local price lists. Product master,
+  // customer prices and stock are loaded from the authenticated Sepidar bridge.
+  const [catalogSkus, setCatalogSkus] = useState<AccountSepidarSku[]>([]);
+  const [catalogTotal, setCatalogTotal] = useState(0);
+  const [catalogLoading, setCatalogLoading] = useState(false);
+  const [catalogError, setCatalogError] = useState('');
+  const [catalogCommercialWarning, setCatalogCommercialWarning] = useState('');
+  const [sepidarInvoices, setSepidarInvoices] = useState<any[]>([]);
+  const [sepidarInvoicesLoading, setSepidarInvoicesLoading] = useState(false);
+  const [sepidarInvoicesError, setSepidarInvoicesError] = useState('');
+  const [clubMilestones, setClubMilestones] = useState<ClubTierMilestoneConfig[]>(
+    () => portalContentService.getClubMilestones(),
   );
-  const [allCustomers, setAllCustomers] = useState<Customer[]>(() =>
-    pricingCreditService.getAllCustomers(),
-  );
-  const [catalogSkus, setCatalogSkus] = useState<CatalogSkuPriceItem[]>(() =>
-    pricingCreditService.getAllCatalogSkuItems(),
-  );
-  const [clubMilestones, setClubMilestones] = useState<
-    ClubTierMilestoneConfig[]
-  >(() => portalContentService.getClubMilestones());
   const [portalTick, setPortalTick] = useState(0);
 
   const refreshData = () => {
-    setPriceLists(pricingCreditService.getPriceLists());
-    setAllCustomers(pricingCreditService.getAllCustomers());
-    setCatalogSkus(pricingCreditService.getAllCatalogSkuItems());
     setClubMilestones(portalContentService.getClubMilestones());
     setPortalTick((t) => t + 1);
   };
 
   useEffect(() => {
-    window.addEventListener("atlas-pricing-updated", refreshData);
-    window.addEventListener("atlas-catalog-updated", refreshData);
     window.addEventListener("atlas-portal-content-updated", refreshData);
     const unsubscribeCatalog = subscribeCatalogChanges(refreshData);
-    const unsubscribePricing = pricingCreditService.subscribe(refreshData);
     return () => {
       unsubscribeCatalog();
-      unsubscribePricing();
-      window.removeEventListener("atlas-pricing-updated", refreshData);
-      window.removeEventListener("atlas-catalog-updated", refreshData);
       window.removeEventListener("atlas-portal-content-updated", refreshData);
     };
   }, []);
@@ -135,25 +116,7 @@ export const AccountPage: React.FC = () => {
   const currentCustomer = currentUser!;
   const canViewCustomerPrices = currentCustomer.canViewPrices === true;
 
-  const activePriceList: PriceListDefinition = useMemo(() => {
-    const pl = pricingCreditService.getPriceListForCustomer(currentCustomer);
-    return (
-      pl || {
-        id: "pl-default",
-        code: "UNASSIGNED",
-        name: "لیست قیمت من",
-        adminTitle: "لیست قیمت B",
-        clubTier: "silver",
-        clubTierLabel: "سطح نقره‌ای",
-        customerTierLabel: "سطح نقره‌ای",
-        customerTier: "silver",
-        minPurchaseVolume: 0,
-        discountPercent: 0,
-        defaultDiscountPercent: 0,
-        description: "",
-      }
-    );
-  }, [currentCustomer, priceLists]);
+  const activePriceListCode = 'SEPIDAR';
 
   // تنظیمات محتوا و دسترسی‌های پنل (ترکیب عمومی + تکی برای این مشتری)
   const resolvedConfig = useMemo(
@@ -172,9 +135,9 @@ export const AccountPage: React.FC = () => {
       portalContentService.getBannersForCustomer(
         "high_volume",
         currentCustomer.id,
-        activePriceList.code,
+        activePriceListCode,
       ),
-    [currentCustomer.id, activePriceList.code, portalTick],
+    [currentCustomer.id, activePriceListCode, portalTick],
   );
 
   const activeAnnouncements: PortalAnnouncementItem[] = useMemo(
@@ -182,9 +145,9 @@ export const AccountPage: React.FC = () => {
       portalContentService.getAnnouncementsForCustomer(
         "high_volume",
         currentCustomer.id,
-        activePriceList.code,
+        activePriceListCode,
       ),
-    [currentCustomer.id, activePriceList.code, portalTick],
+    [currentCustomer.id, activePriceListCode, portalTick],
   );
 
   const enabledMenus = useMemo(
@@ -199,8 +162,8 @@ export const AccountPage: React.FC = () => {
   );
 
   const [entryParams] = useSearchParams();
-  const [orderFilter, setOrderFilter] = useState<CustomerOrderFilter>(() => parseCustomerOrderFilter(entryParams.get("filter")));
-  useEffect(() => { setOrderFilter(parseCustomerOrderFilter(entryParams.get("filter"))); }, [entryParams]);
+  const [orderFilter, setOrderFilter] = useState<CustomerOrderFilter>(() => parseMyOrderFilter(entryParams.get("filter")));
+  useEffect(() => { setOrderFilter(parseMyOrderFilter(entryParams.get("filter"))); }, [entryParams]);
   const [activeTab, setActiveTabState] = useState<string>("overview");
   useEffect(() => {
     const requested = entryParams.get("tab");
@@ -220,14 +183,12 @@ export const AccountPage: React.FC = () => {
   const myRewards: CustomerRewardAssignment[] = useMemo(() => {
     const res = pricingCreditService.getRewardsForCustomer(currentCustomer);
     return Array.isArray(res) ? res : [];
-  }, [currentCustomer, priceLists, portalTick]);
+  }, [currentCustomer, portalTick]);
 
   // محاسبه دقیق وضعیت حجم خرید و نمودار میله‌ای باشگاه مشتریان (بدون امکان تغییر دستی سطح توسط مشتری)
   const clubChartData = useMemo(() => {
-    const vol = Math.max(
-      0,
-      currentCustomer.totalPurchases ?? currentCustomer.totalOrdersAmount ?? 0,
-    );
+    // Purchase volume is financial data; do not use stale website-local values.
+    const vol = 0;
     const milestones = [...clubMilestones].sort(
       (a, b) => a.minPurchaseVolume - b.minPurchaseVolume,
     );
@@ -268,7 +229,7 @@ export const AccountPage: React.FC = () => {
       remainingToNext,
       overallProgressPercent,
     };
-  }, [currentCustomer, clubMilestones, activePriceList.code]);
+  }, [currentCustomer, clubMilestones, activePriceListCode]);
 
   // Search, Category Filter & Pagination for "لیست قیمت من"
   const [skuSearch, setSkuSearch] = useState("");
@@ -278,35 +239,126 @@ export const AccountPage: React.FC = () => {
   const [orderQuantities, setOrderQuantities] = useState<
     Record<string, number>
   >({});
-  const orders: HighVolumeOrderItem[] = customerOrders
-    .filter((o) => o.customerId === currentCustomer.id)
-    .map((o) => ({
-      id: o.id,
-      orderNumber: o.orderNumber,
-      date: o.createdAt,
-      totalAmount: o.finalAmount,
-      status: o.status,
-      statusText:
-        o.status === "cancelled" ? "لغوشده" : o.status === "delivered"
-          ? "تحویل شده"
-          : o.status === "shipped"
-            ? "ارسال شده"
-            : "در حال پردازش",
-      trackingCode: o.trackingCode || "",
-      carrier: o.shippingMethod || "",
-      requestedDeliveryDate: o.requestedDeliveryDate,
-      deliveryNotes: o.deliveryNotes,
-      itemsCount: o.items.length,
-      paymentStatus: o.paymentStatus || "pending_review",
-      paymentMethod: o.paymentMethod || "",
-      invoiceNumber: o.invoiceNumber || null,
-      invoiceDocumentUrl: o.invoiceDocumentUrl || null,
-      invoiceStamped: o.invoiceStamped === true,
-    }));
+  // The order list is operational; official documents require a verified Sepidar match.
+  const orders = useMemo(() => projectCustomerCrmOrders(portalOrders, currentUser?.id, databaseStorageEnabled()), [portalOrders, currentUser?.id]);
   const filteredOrders = orders.filter((o) => matchesCustomerOrderFilter(o, orderFilter));
-  const filterCounts = Object.fromEntries(customerOrderFilters.map(([key]) => [key, orders.filter((o) => matchesCustomerOrderFilter(o, key)).length + inquiries.filter((q) => matchesQuoteFilter(q, key)).length])) as Record<CustomerOrderFilter, number>;
+  const filterCounts = countCustomerOrders(orders, inquiries, currentUser?.id);
   const [toast, setToast] = useState<string | null>(null);
   const skusPerPage = 14;
+
+  useEffect(() => {
+    let active = true;
+    const loadSepidarCatalogPage = async () => {
+      setCatalogLoading(true);
+      setCatalogError('');
+      setCatalogCommercialWarning('');
+      try {
+        const params = new URLSearchParams({
+          q: skuSearch.trim(),
+          limit: String(skusPerPage),
+          offset: String((skuPage - 1) * skusPerPage),
+        });
+        const response = await fetch('/api/portal/sepidar/products?' + params.toString(), {
+          credentials: 'same-origin',
+          cache: 'no-store',
+        });
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok || !payload.success) {
+          throw new Error(payload.message || 'فهرست کالا از سپیدار در دسترس نیست.');
+        }
+        const products = Array.isArray(payload.data?.items) ? payload.data.items : [];
+        const total = Math.max(0, Number(payload.data?.total) || products.length);
+        const localMetadata = pricingCreditService.getAllCatalogSkuItems();
+        let mappingRequired = false;
+        const enriched: AccountSepidarSku[] = await Promise.all(products.map(async (product: any) => {
+          let price: any = null;
+          let stock: any = null;
+          const readJson = async (url: string) => {
+            try {
+              const result = await fetch(url, { credentials: 'same-origin', cache: 'no-store' });
+              const body = await result.json().catch(() => ({}));
+              if (!result.ok || !body.success) {
+                if (['CRM_SITE_CUSTOMER_NOT_LINKED','SEPIDAR_CUSTOMER_MAPPING_REQUIRED','PORTAL_CUSTOMER_LINK_REQUIRED'].includes(String(body.code || ''))) mappingRequired = true;
+                return null;
+              }
+              return body.data;
+            } catch {
+              return null;
+            }
+          };
+          if (canViewCustomerPrices && currentCustomer.canViewStock === true) {
+            const commercial = await readJson('/api/portal/sepidar/products/' + encodeURIComponent(String(product.sku)) + '/commercial');
+            price = commercial?.price || null;
+            stock = commercial?.stock || null;
+          } else {
+            const [priceResult, stockResult] = await Promise.all([
+              canViewCustomerPrices ? readJson('/api/portal/sepidar/products/' + encodeURIComponent(String(product.sku)) + '/price') : Promise.resolve(null),
+              currentCustomer.canViewStock === true ? readJson('/api/portal/sepidar/products/' + encodeURIComponent(String(product.sku)) + '/stock') : Promise.resolve(null),
+            ]);
+            price = priceResult;
+            stock = stockResult;
+          }
+          const meta = localMetadata.find((item) => item.code === String(product.sku) || item.code === String(product.accountingCode || ''));
+          return {
+            code: String(product.sku || ''),
+            name: String(product.name || meta?.name || product.sku || ''),
+            familyCode: meta?.familyCode || String(product.sku || ''),
+            familyName: meta?.familyName || String(product.name || ''),
+            categoryName: meta?.categoryName || String(product.category || 'سایر'),
+            size: meta?.size || '',
+            brand: meta?.brand || '',
+            unit: String(product.unit || meta?.unit || 'عدد'),
+            baseRetailPrice: 0,
+            basePrice: price && Number.isFinite(Number(price.unitPrice)) ? Number(price.unitPrice) : 0,
+            currency: price?.currency === 'TOMAN' ? 'TOMAN' as const : 'IRR' as const,
+            availableQuantity: stock && Number.isFinite(Number(stock.availableQuantity)) ? Number(stock.availableQuantity) : null,
+            priceAvailable: Boolean(price),
+            stockAvailable: Boolean(stock),
+          };
+        }));
+        if (!active) return;
+        setCatalogTotal(total);
+        setCatalogSkus(enriched);
+        if (mappingRequired) setCatalogCommercialWarning('برای نمایش قیمت و موجودی، پرونده مشتری باید در CRM به کد حساب دقیق سپیدار متصل شود.');
+      } catch (error) {
+        if (!active) return;
+        setCatalogSkus([]);
+        setCatalogTotal(0);
+        setCatalogError(error instanceof Error ? error.message : 'دریافت کالاهای سپیدار ناموفق بود.');
+      } finally {
+        if (active) setCatalogLoading(false);
+      }
+    };
+    void loadSepidarCatalogPage();
+    return () => { active = false; };
+  }, [skuSearch, skuPage, currentCustomer.id, canViewCustomerPrices, currentCustomer.canViewStock]);
+
+  useEffect(() => {
+    if (activeTab !== 'orders_pricelist' && activeTab !== 'overview') return;
+    let active = true;
+    const loadSepidarInvoices = async () => {
+      setSepidarInvoicesLoading(true);
+      setSepidarInvoicesError('');
+      try {
+        const response = await fetch('/api/portal/sepidar/invoices?limit=20&offset=0', {
+          credentials: 'same-origin',
+          cache: 'no-store',
+        });
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok || !payload.success) throw new Error(payload.message || 'فاکتورهای سپیدار در دسترس نیستند.');
+        if (active) setSepidarInvoices(Array.isArray(payload.data?.items) ? payload.data.items : []);
+      } catch (error) {
+        if (active) {
+          setSepidarInvoices([]);
+          setSepidarInvoicesError(error instanceof Error ? error.message : 'دریافت فاکتورهای سپیدار ناموفق بود.');
+        }
+      } finally {
+        if (active) setSepidarInvoicesLoading(false);
+      }
+    };
+    void loadSepidarInvoices();
+    return () => { active = false; };
+  }, [activeTab, currentCustomer.id]);
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -321,64 +373,63 @@ export const AccountPage: React.FC = () => {
     return Array.from(set);
   }, [catalogSkus]);
 
-  const filteredSkus = useMemo(() => {
-    const byCat =
-      selectedCategoryName === "all"
-        ? catalogSkus
-        : catalogSkus.filter((s) => s.categoryName === selectedCategoryName);
-    const q = skuSearch.trim().toLowerCase();
-    if (!q) return byCat;
-    return byCat.filter(
-      (s) =>
-        s.code.toLowerCase().includes(q) ||
-        s.name.toLowerCase().includes(q) ||
-        s.familyName.toLowerCase().includes(q),
-    );
-  }, [catalogSkus, skuSearch, selectedCategoryName]);
+  const filteredSkus = useMemo(() =>
+    selectedCategoryName === "all"
+      ? catalogSkus
+      : catalogSkus.filter((s) => s.categoryName === selectedCategoryName),
+  [catalogSkus, selectedCategoryName]);
 
   useEffect(() => {
     setSkuPage(1);
   }, [skuSearch, selectedCategoryName]);
-  const totalSkuPages = Math.max(
-    1,
-    Math.ceil(filteredSkus.length / skusPerPage),
-  );
-  const paginatedSkus = filteredSkus.slice(
-    (skuPage - 1) * skusPerPage,
-    skuPage * skusPerPage,
-  );
+  const totalSkuPages = Math.max(1, Math.ceil(catalogTotal / skusPerPage));
+  const paginatedSkus = filteredSkus;
 
   const handleRequestSkuQuote = async (skuItem: CatalogSkuPriceItem) => {
     if (
       !resolvedConfig.permissions.allowQuickSkuOrder ||
       !enabledMenus.some((m) => m.id === "orders_pricelist")
-    )
-      return;
+    ) return;
     const qty = Math.max(1, orderQuantities[skuItem.code] || 5);
     const catalog = getManagedCatalogProducts();
     const family = catalog.find((product) => product.code === skuItem.familyCode);
-    if (!family) {
-      showToast("اطلاعات خانواده این کالا در کاتالوگ پیدا نشد.");
-      return;
-    }
-    const variant = family.variants?.find((item: any) =>
+    const variant = family?.variants?.find((item: any) =>
       [item.code, item.accountingCode, item.vitrinCode]
         .some((value) => String(value || "").trim().toLowerCase() === skuItem.code.toLowerCase()),
     );
+    const inquiryProduct: Product = family ? {
+      ...family,
+      code: skuItem.code,
+      name: skuItem.name,
+      brand: skuItem.brand || family.brand,
+      unit: skuItem.unit,
+      variantSize: skuItem.size,
+      accountingCode: variant?.accountingCode || skuItem.code,
+      vitrinCode: variant?.vitrinCode,
+      technicalSpecs: variant?.technicalSpecs || [],
+      inquiryOnly: true,
+      stock: 0,
+      prices: { base: 0, retail: 0, wholesale: 0, dealer: 0 },
+    } : {
+      code: skuItem.code,
+      name: skuItem.name,
+      brand: skuItem.brand || '',
+      categorySlug: 'sepidar',
+      categoryName: skuItem.categoryName || 'سایر',
+      subcategory: '',
+      technicalSpecs: [],
+      prices: { base: 0, retail: 0, wholesale: 0, dealer: 0 },
+      stock: 0,
+      inquiryOnly: true,
+      images: [],
+      tags: [],
+      unit: skuItem.unit || 'عدد',
+      accountingCode: skuItem.code,
+      variantSize: skuItem.size,
+    };
     try {
       const result = await submitInquiryItems([{
-        product: {
-          ...family,
-          code: skuItem.code,
-          name: skuItem.name,
-          brand: skuItem.brand,
-          unit: skuItem.unit,
-          variantSize: skuItem.size,
-          accountingCode: variant?.accountingCode,
-          vitrinCode: variant?.vitrinCode,
-          technicalSpecs: variant?.technicalSpecs || [],
-          inquiryOnly: true,
-        },
+        product: inquiryProduct,
         quantity: qty,
       }]);
       showToast(`درخواست پیش‌فاکتور ${result.requestNumber} برای ${toPersianDigits(qty)} ${skuItem.unit} ثبت شد؛ نتیجه را در سفارش‌های من ببینید.`);
@@ -386,23 +437,6 @@ export const AccountPage: React.FC = () => {
     } catch (error) {
       showToast(error instanceof Error ? error.message : "ثبت درخواست پیش‌فاکتور انجام نشد.");
     }
-  };
-
-  // دانلود اکسل لیست قیمت من (بدون کلمه «اختصاصی» یا کدهای داخلی)
-  const handleDownloadMyPriceListExcel = () => {
-    if (
-      !resolvedConfig.permissions.allowExcelPriceListDownload ||
-      !enabledMenus.some((m) => m.id === "orders_pricelist")
-    )
-      return;
-    if (!canViewCustomerPrices) {
-      showToast("دسترسی مشاهده قیمت برای این حساب فعال نیست؛ با پشتیبانی تماس بگیرید.");
-      return;
-    }
-    pricingCreditService.downloadCurrentCustomerPriceListExcel("xlsx");
-    showToast(
-      "فایل «اکسل لیست قیمت من» (.xlsx) شامل تمامی کدهای کالا با موفقیت دانلود شد.",
-    );
   };
 
   const handleBannerAction = (banner: PortalBannerItem) => {
@@ -447,10 +481,6 @@ export const AccountPage: React.FC = () => {
         menus={enabledMenus}
         activeTab={activeTab}
         onTab={setActiveTab}
-        onLogout={() => {
-          logout();
-          navigate("/");
-        }}
         texts={resolvedConfig.uiTexts}
         labels={resolvedConfig.labels}
         appearance={resolvedConfig.appearance}
@@ -477,10 +507,8 @@ export const AccountPage: React.FC = () => {
           },
           {
             label: resolvedConfig.uiTexts.kpi3Title,
-            value: `${formatPrice(currentCustomer.creditLimit)} تومان`,
-            visible:
-              resolvedConfig.permissions.showKpi3 &&
-              resolvedConfig.permissions.showCreditLimitCard,
+            value: 'در انتظار دریافت از سپیدار',
+            visible: false,
           },
           {
             label: resolvedConfig.uiTexts.kpi4Title,
@@ -576,40 +604,29 @@ export const AccountPage: React.FC = () => {
             {resolvedConfig.permissions.showClubBarChart &&
               renderClubMilestoneBarChart(true)}
 
-            {/* Quick Access Card to Orders & My Price List Excel */}
+            {/* Quick Access to Orders */}
             <div className="bg-white rounded-3xl border border-slate-200 p-5 sm:p-6 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
               <div className="space-y-1">
                 <h3 className="font-black text-base text-slate-900 flex items-center gap-2">
                   <FileSpreadsheet className="w-5 h-5 text-emerald-600" />
                   <span>
-                    {portalLabel("بخش سفارشات و «اکسل لیست قیمت من»")}
+                    {portalLabel("سفارش‌های من")}
                   </span>
                 </h3>
                 <p className="text-xs text-slate-500">
                   {portalLabel(
-                    "در بخش سفارشات می‌توانید فایل اکسل کامل لیست قیمت من را دانلود کرده و اقلام مورد نیاز خود را به صورت سریع ثبت نمایید.",
+                    "وضعیت درخواست‌های پیش‌فاکتور و سفارش‌هایتان را یکجا پیگیری کنید.",
                   )}
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-                {resolvedConfig.permissions.allowExcelPriceListDownload && (
-                  <button
-                    type="button"
-                    onClick={handleDownloadMyPriceListExcel}
-                    className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black flex items-center gap-2 cursor-pointer transition"
-                  >
-                    <Download className="w-4 h-4" />
-                    <span>
-                      {resolvedConfig.uiTexts.excelDownloadButtonLabel}
-                    </span>
-                  </button>
-                )}
+
                 <button
                   type="button"
                   onClick={() => setActiveTab("orders_pricelist")}
                   className="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-[#E06518] text-white text-xs font-black flex items-center gap-2 cursor-pointer transition"
                 >
-                  <span>{portalLabel("ورود به سفارشات و لیست قیمت من")}</span>
+                  <span>{portalLabel("مشاهدهٔ سفارش‌های من")}</span>
                   <ArrowLeft className="w-4 h-4" />
                 </button>
               </div>
@@ -618,42 +635,53 @@ export const AccountPage: React.FC = () => {
         )}
 
         {/* ===================================================================
-            TAB 2: ORDERS & MY PRICE LIST (سفارشات و لیست قیمت من + دانلود اکسل لیست قیمت من در همینجا)
+            TAB 2: ORDERS
            =================================================================== */}
         {activeTab === "orders_pricelist" && (
           <div className="space-y-6">
-            {/* بخش ۱: سفارش‌های ثبت‌شده و دانلود لیست قیمت در صورت انتشار */}
+            {/* سفارش‌ها و درخواست‌های پیش‌فاکتور */}
             <div className="bg-white rounded-3xl border border-slate-200 p-5 sm:p-6 shadow-xs space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-100">
                 <div>
                   <h3 className="font-black text-base text-slate-900 flex items-center gap-2">
-                    <Package className="w-5 h-5 text-[#E06518]" />
-                    <span>سفارش‌های من</span>
+                    سفارش‌های من
                   </h3>
                   <p className="text-xs text-slate-500 mt-0.5">
                     {portalLabel(
-                      "مشاهده وضعیت سفارش‌های ثبت‌شده، پیش‌فاکتورها و دریافت مستقیم فایل اکسل لیست قیمت من",
+                      "وضعیت درخواست‌ها و سفارش‌هایتان را اینجا دنبال کنید.",
                     )}
                   </p>
                 </div>
 
-                {resolvedConfig.permissions.allowExcelPriceListDownload && (
-                  <button
-                    type="button"
-                    onClick={handleDownloadMyPriceListExcel}
-                    className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black flex items-center gap-2 cursor-pointer shadow-md transition"
-                  >
-                    <Download className="w-4 h-4" />
-                    <span>
-                      {resolvedConfig.uiTexts.excelDownloadButtonLabel} (.xlsx)
-                    </span>
-                  </button>
-                )}
               </div>
 
               <CustomerOrderFilters value={orderFilter} onChange={setOrderFilter} counts={filterCounts} />
               <PortalInquiries labels={resolvedConfig.labels} filter={orderFilter} hideHeader />
               {filterCounts[orderFilter] === 0 && <p className="rounded-xl bg-slate-50 p-6 text-sm text-slate-500">درخواست یا سفارشی با این وضعیت یافت نشد.</p>}
+              {orderFilter === "all" && (
+              <details className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 space-y-3">
+                <summary className="cursor-pointer text-sm font-bold text-slate-700">فاکتورهای رسمی سپیدار</summary>
+                <div className="flex items-center justify-between gap-3">
+                  <p className="mt-1 text-[11px] text-slate-500">شماره، مبلغ، وضعیت پرداخت و PDF مستقیماً از حسابداری سپیدار خوانده می‌شوند.</p>
+                  <span className="text-[10px] font-bold text-slate-400">{toPersianDigits(sepidarInvoices.length)} سند</span>
+                </div>
+                {sepidarInvoicesLoading && <p className="rounded-lg bg-slate-50 p-3 text-xs text-slate-500">در حال دریافت فاکتورها از سپیدار…</p>}
+                {sepidarInvoicesError && <p role="alert" className="rounded-lg bg-amber-50 p-3 text-xs leading-6 text-amber-800">{sepidarInvoicesError}</p>}
+                {!sepidarInvoicesLoading && !sepidarInvoicesError && sepidarInvoices.length === 0 && <p className="rounded-lg bg-slate-50 p-4 text-xs text-slate-500">فاکتور رسمی برای این حساب در سپیدار پیدا نشد.</p>}
+                {sepidarInvoices.map((invoice) => (
+                  <div key={invoice.id} className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-3">
+                    <div>
+                      <strong className="font-mono text-sm text-slate-800" dir="ltr">{invoice.number}</strong>
+                      <p className="mt-1 text-[11px] text-slate-500">{invoice.issueDate} · {invoice.paymentStatus || invoice.status || 'ثبت‌شده در سپیدار'}</p>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <strong className="text-sm font-black text-[#E56B1E]">{formatPrice(Number(invoice.totalAmount || 0))} {invoice.currency === 'TOMAN' ? 'تومان' : 'ریال'}</strong>
+                      {invoice.pdfUrl && String(invoice.pdfUrl).startsWith('https://') && <a href={invoice.pdfUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-2 text-[11px] font-bold text-slate-600"><FileText className="h-3.5 w-3.5" /> PDF</a>}
+                    </div>
+                  </div>
+                ))}
+              </details>
+              )}
               {filteredOrders.length > 0 && <div className="overflow-x-auto rounded-2xl border border-slate-200">
                 <table className="w-full text-xs text-right border-collapse">
                   <thead className="bg-slate-50 border-b border-slate-200 text-slate-700">
@@ -699,9 +727,9 @@ export const AccountPage: React.FC = () => {
                         >
                           {ord.orderNumber}
                         </td>
-                        <td className="py-3 px-4">{ord.date}{ord.requestedDeliveryDate && <small className="block">تحویل درخواستی: {new Date(ord.requestedDeliveryDate + "T12:00:00Z").toLocaleDateString("fa-IR", {timeZone:"Asia/Tehran"})}</small>}{ord.deliveryNotes && <small className="block break-words">{ord.deliveryNotes}</small>}</td>
+                        <td className="py-3 px-4">{new Date(ord.date).toLocaleDateString("fa-IR")}{ord.requestedDeliveryDate && <small className="block">تحویل درخواستی: {new Date(ord.requestedDeliveryDate + "T12:00:00Z").toLocaleDateString("fa-IR", {timeZone:"Asia/Tehran"})}</small>}{ord.deliveryNotes && <small className="block break-words">{ord.deliveryNotes}</small>}</td>
                         <td className="py-3 px-4 font-mono">
-                          {toPersianDigits(ord.itemsCount)}
+                          {toPersianDigits(ord.items.length)}
                           {portalLabel("قلم کالا")}
                         </td>
                         <td className="py-3 px-4 font-mono font-black text-emerald-700">
@@ -716,15 +744,17 @@ export const AccountPage: React.FC = () => {
                         </td>
                         <td className="py-3 px-4">
                           <span className="text-emerald-700 font-bold text-xs">
-                            {ord.statusText}
+                            {orderStatusLabels[ord.status]}
                           </span>
                         </td>
                         <td className="py-3 px-4 text-xs font-bold">
                           {ord.paymentStatus === "paid" ? "پرداخت تأییدشده"
                             : ord.paymentStatus === "credit_approved" ? "اعتبار تأییدشده"
+                            : ord.paymentStatus === "check_approved" ? "شرایط چکی تأییدشده"
+                            : ord.paymentStatus === "refunded" ? "وجه برگشت داده شده"
                             : ord.paymentStatus === "credit_rejected" ? "اعتبار ردشده"
                             : "در انتظار تأیید"}
-                          {ord.paymentMethod === "credit" ? " · اعتباری" : ord.paymentMethod === "transfer" ? " · حواله" : ""}
+                          {ord.paymentMethod === "credit" ? " · اعتباری" : ord.paymentMethod === "transfer" ? " · حواله" : ord.paymentMethod === "check" ? " · چکی" : ""}
                         </td>
                         <td className="py-3 px-4">
                           {ord.invoiceDocumentUrl ? (
@@ -774,18 +804,7 @@ export const AccountPage: React.FC = () => {
                       className="w-full pr-9 pl-3 py-2 rounded-xl border border-slate-300 bg-white text-xs focus:border-[#E06518] focus:outline-none"
                     />
                   </div>
-                  {resolvedConfig.permissions.allowExcelPriceListDownload && (
-                    <button
-                      type="button"
-                      onClick={handleDownloadMyPriceListExcel}
-                      className="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
-                    >
-                      <Download className="w-4 h-4" />
-                      <span>
-                        {resolvedConfig.uiTexts.excelDownloadButtonLabel}
-                      </span>
-                    </button>
-                  )}
+
                 </div>
               </div>
 
@@ -804,7 +823,7 @@ export const AccountPage: React.FC = () => {
                   }`}
                 >
                   {portalLabel("همه دسته‌بندی‌ها (")}
-                  {toPersianDigits(catalogSkus.length)})
+                  {toPersianDigits(catalogTotal)})
                 </button>
                 {availableFamilyCategories.map((catName) => (
                   <button
@@ -825,6 +844,9 @@ export const AccountPage: React.FC = () => {
                 ))}
               </div>
 
+              {catalogCommercialWarning && <p className="mx-5 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-6 text-amber-800">{catalogCommercialWarning}</p>}
+              {catalogError && <p role="alert" className="mx-5 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs leading-6 text-rose-700">{catalogError}</p>}
+              {catalogLoading && <p className="mx-5 rounded-xl bg-slate-50 p-3 text-xs text-slate-500">در حال دریافت کالا، قیمت و موجودی از سپیدار…</p>}
               <div className="overflow-x-auto">
                 <table className="w-full text-xs text-right border-collapse">
                   <thead className="bg-slate-100 border-b border-slate-200 text-slate-700">
@@ -841,6 +863,7 @@ export const AccountPage: React.FC = () => {
                       <th className="py-3 px-4 font-bold">
                         {portalLabel("واحد")}
                       </th>
+                      <th className="py-3 px-4 font-bold">موجودی قابل فروش سپیدار</th>
                       <th className="py-3 px-4 font-bold">
                         {portalLabel("قیمت واحد فعلی حساب شما")}
                       </th>
@@ -850,8 +873,9 @@ export const AccountPage: React.FC = () => {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
+                    {!catalogLoading && !catalogError && paginatedSkus.length === 0 && <tr><td colSpan={7} className="p-8 text-center text-sm text-slate-500">کالایی از سپیدار برای این جست‌وجو دریافت نشد.</td></tr>}
                     {paginatedSkus.map((sku) => {
-                      const myPrice = canViewCustomerPrices ? sku.basePrice : 0;
+                      const myPrice = canViewCustomerPrices && sku.priceAvailable ? sku.basePrice : 0;
                       const qty = orderQuantities[sku.code] ?? 5;
 
                       return (
@@ -876,10 +900,15 @@ export const AccountPage: React.FC = () => {
                           <td className="py-3 px-4 text-slate-600">
                             {sku.unit}
                           </td>
+                          <td className="py-3 px-4 font-mono text-slate-700">
+                            {sku.stockAvailable && sku.availableQuantity !== null
+                              ? toPersianDigits(sku.availableQuantity)
+                              : currentCustomer.canViewStock === true ? "استعلام موجودی" : "دسترسی موجودی فعال نیست"}
+                          </td>
                           <td className="py-3 px-4 font-mono font-black text-emerald-700 text-sm">
                             {myPrice > 0
-                              ? `${formatPrice(myPrice)} تومان`
-                              : canViewCustomerPrices ? "استعلام قیمت" : "دسترسی قیمت فعال نیست"}
+                              ? `${formatPrice(myPrice)} ${sku.currency === 'TOMAN' ? 'تومان' : 'ریال'}`
+                              : canViewCustomerPrices ? "در انتظار قیمت سپیدار" : "دسترسی قیمت فعال نیست"}
                           </td>
                           <td className="py-3 px-4">
                             {resolvedConfig.permissions.allowQuickSkuOrder ? (
@@ -905,7 +934,7 @@ export const AccountPage: React.FC = () => {
                                   className="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-[#E06518] text-white font-bold text-[11px] flex items-center gap-1 cursor-pointer transition-colors"
                                 >
                                   <Plus className="w-3.5 h-3.5" />
-                                  <span>{portalLabel("ثبت پیش‌فاکتور")}</span>
+                                  <span>{portalLabel("ثبت درخواست پیش‌فاکتور")}</span>
                                 </button>
                               </div>
                             ) : (
@@ -928,7 +957,7 @@ export const AccountPage: React.FC = () => {
                   {portalLabel("از")}
                   {toPersianDigits(totalSkuPages)}
                   {portalLabel("(کل کدهای کالا:")}{" "}
-                  {toPersianDigits(filteredSkus.length)})
+                  {toPersianDigits(catalogTotal)})
                 </span>
                 <div className="flex items-center gap-2">
                   <button

@@ -14,14 +14,15 @@ import {
   PinnedRecord,
 } from './types';
 import Sidebar from './components/Sidebar';
+import { getProformaWorkspaceAccess } from '../proformaWorkspaceAccess.ts';
 import TopHeader, { TopNotificationItem } from './components/TopHeader';
 import AuthGate from './components/AuthGate';
-import { crmApi, setAuthToken, setOnUnauthorizedHandler } from './services/crmApi';
+import { crmApi, setOnUnauthorizedHandler } from './services/crmApi';
 import { CheckCircle2, AlertCircle, Loader2 } from 'lucide-react';
 
 // Route-level code splitting for all heavy CRM modules
 const MyWorkspaceView = lazy(() => import('./components/MyWorkspaceView'));
-const InquiriesInboxView = lazy(() => import('./components/InquiriesInboxView'));
+const WebsiteProformaWorkspace = lazy(() => import('./components/WebsiteProformaWorkspace'));
 const QuickSaleModal = lazy(() => import('./components/QuickSaleModal'));
 const OrdersShippingView = lazy(() => import('./components/OrdersShippingView'));
 const FinanceView = lazy(() => import('./components/FinanceView'));
@@ -42,6 +43,7 @@ const OtherModulesView = lazy(() => import('./components/OtherModulesView'));
 const CardsView = lazy(() => import('./components/CardsView'));
 const ActivitiesView = lazy(() => import('./components/ActivitiesView'));
 const ContactsView = lazy(() => import('./components/ContactsView'));
+const CanonicalCustomerDirectory = lazy(() => import('./components/CanonicalCustomerDirectory'));
 const PriceListsView = lazy(() => import('./components/PriceListsView'));
 const ProformasView = lazy(() => import('./components/ProformasView'));
 const IntegrationsView = lazy(() => import('./components/IntegrationsView'));
@@ -67,6 +69,7 @@ function ModuleLoader() {
 export default function App() {
   // In-memory authenticated staff session
   const [session, setSession] = useState<AuthenticatedSession | null>(null);
+  const [authChecking, setAuthChecking] = useState(true);
 
   // Navigation & Sidebar
   const [isSidebarExpanded, setIsSidebarExpanded] = useState(true);
@@ -123,6 +126,29 @@ export default function App() {
       setActiveDossier(null);
     });
     return () => setOnUnauthorizedHandler(null);
+  }, []);
+
+  // Restore the shared Supabase session from HttpOnly cookies after a page reload.
+  useEffect(() => {
+    let active = true;
+    crmApi.me()
+      .then((result) => {
+        if (!active) return;
+        setSession({
+          expiresAt: result.expiresAt,
+          user: result.user,
+          effective: result.effective,
+        });
+      })
+      .catch(() => {
+        if (active) setSession(null);
+      })
+      .finally(() => {
+        if (active) setAuthChecking(false);
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
   const openDossier = useCallback((entityType: DossierEntityType, entityId: string) => {
@@ -188,7 +214,6 @@ export default function App() {
     } catch {
       // ignore
     }
-    setAuthToken(null);
     setSession(null);
     setBootstrap(null);
     setActiveNavModule('workspace');
@@ -219,7 +244,8 @@ export default function App() {
   const inquiriesBadgeCount = useMemo(
     () =>
       (bootstrap?.inquiries || []).filter(
-        (i: any) => !['converted', 'cancelled'].includes(i.status)
+        (i: any) => i.sourceSystem === 'sanatpish' && i.externalId &&
+          ['new', 'reviewing', 'technical_check', 'supply_check', 'pricing'].includes(i.status)
       ).length,
     [bootstrap?.inquiries]
   );
@@ -543,6 +569,15 @@ export default function App() {
   }
 
   // Gate entire CRM behind Staff Authentication (or first-run Admin Setup)
+  if (authChecking) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#f4f6f9] text-slate-500 text-sm gap-3" dir="rtl">
+        <Loader2 className="w-5 h-5 animate-spin text-[#009688]" />
+        <span>در حال بررسی نشست امن...</span>
+      </div>
+    );
+  }
+
   if (!session) {
     return <AuthGate onAuthenticated={(s) => setSession(s)} />;
   }
@@ -593,8 +628,15 @@ export default function App() {
     );
   }
 
+  const proformaAccess = getProformaWorkspaceAccess(session.effective);
   return (
     <div className="min-h-screen bg-[#f4f6f9] text-[#1e293b] flex flex-col font-sans antialiased selection:bg-teal-500 selection:text-white">
+      {import.meta.env.VITE_CRM_PREVIEW_MODE === 'true' && (
+        <div className="sticky top-0 z-[90] flex flex-wrap items-center justify-center gap-2 border-b border-amber-300 bg-amber-50 px-4 py-2 text-center text-[11px] font-bold text-amber-900" dir="rtl">
+          <span>نسخه پیش‌نمایش CRM صنعت‌پیش</span>
+          <span className="font-normal">داده‌های این محیط کاملاً نمونه هستند؛ اطلاعات سایت و دیتابیس عملیاتی تغییر نمی‌کند و عملیات ذخیره‌سازی غیرفعال است.</span>
+        </div>
+      )}
       {/* Global Toast */}
       {toast && (
         <div
@@ -626,8 +668,7 @@ export default function App() {
         }}
         effectiveAuth={session.effective}
         warningDealsCount={warningDealsCount}
-        proformasBadgeCount={proformasBadgeCount}
-        inquiriesBadgeCount={inquiriesBadgeCount}
+        proformasBadgeCount={inquiriesBadgeCount + (proformaAccess.docs ? proformasBadgeCount : 0)}
         approvalsBadgeCount={approvalsBadgeCount}
       />
 
@@ -835,14 +876,6 @@ export default function App() {
                 onRefresh={refreshBootstrap}
               />
             </main>
-          ) : activeNavModule === 'inquiries' ? (
-            <main className="flex-1 overflow-auto">
-              <InquiriesInboxView
-                bootstrap={bootstrap}
-                onRefresh={refreshBootstrap}
-                onNavigate={(mod) => setActiveNavModule(mod)}
-              />
-            </main>
           ) : activeNavModule === 'orders' || activeNavModule.startsWith('orders-') ? (
             <main className="flex-1 overflow-auto">
               <OrdersShippingView
@@ -964,6 +997,7 @@ export default function App() {
             )
           ) : activeNavModule === 'contacts' ? (
             <main className="flex-1 overflow-auto flex flex-col">
+              {bootstrap?.canonicalCustomerLinksEnabled && <CanonicalCustomerDirectory onOpenDossier={(id) => openDossier('contact', id)} />}
               <ContactsView
                 contacts={contacts}
                 priceLists={priceLists}
@@ -971,6 +1005,7 @@ export default function App() {
                 proformas={proformas}
                 finalInvoices={finalInvoices}
                 customerEvents={customerEvents}
+                sepidarAuthority={bootstrap.sepidarAuthority}
                 onRefreshBootstrap={refreshBootstrap}
                 onOpenDeal={(deal) => openDossier('deal', deal.id)}
                 onOpenContactDossier={(contactId) => openDossier('contact', contactId)}
@@ -987,14 +1022,19 @@ export default function App() {
                 priceLists={priceLists}
                 items={priceListItems}
                 contacts={contacts}
+                sepidarAuthority={bootstrap.sepidarAuthority}
                 onRefreshBootstrap={refreshBootstrap}
                 onOpenIntegrations={() => setActiveNavModule('integrations')}
                 onShowToast={(msg, type) => showToast(msg, type)}
               />
             </main>
-          ) : activeNavModule === 'proformas' ? (
+          ) : activeNavModule === 'proformas' || activeNavModule === 'inquiries' ? (
             <main className="flex-1 overflow-auto flex flex-col">
-              <ProformasView
+              <WebsiteProformaWorkspace
+                inquiries={bootstrap.inquiries}
+                access={proformaAccess}
+                onRefresh={refreshBootstrap}
+                documents={<ProformasView
                 proformas={proformas}
                 finalInvoices={finalInvoices}
                 sellerProfile={bootstrap.sellerProfile}
@@ -1003,10 +1043,14 @@ export default function App() {
                 contacts={contacts}
                 priceLists={priceLists}
                 priceListItems={priceListItems}
+                sepidarAuthority={bootstrap.sepidarAuthority}
                 salesReps={bootstrap.settingsLists?.salesReps}
+                mayPublish={proformaAccess.publish}
+                mayViewInvoices={proformaAccess.invoices}
                 onRefreshBootstrap={refreshBootstrap}
                 onOpenProformaDossier={(proformaId) => openDossier('proforma', proformaId)}
                 onShowToast={(msg, type) => showToast(msg, type)}
+                />}
               />
             </main>
           ) : activeNavModule === 'integrations' ? (
@@ -1022,6 +1066,7 @@ export default function App() {
                 priceListItems={priceListItems}
                 deals={deals}
                 dbMeta={bootstrap.meta}
+                sepidarAuthority={bootstrap.sepidarAuthority}
                 onRefreshBootstrap={refreshBootstrap}
                 onShowToast={(msg, type) => showToast(msg, type)}
               />
@@ -1109,6 +1154,7 @@ export default function App() {
           ) : activeNavModule === 'settings' || activeNavModule.startsWith('settings') ? (
             <main className="flex-1 overflow-auto flex flex-col">
               <SettingsView
+                canManageWebsitePrices={session.effective.isSuperAdmin === true}
                 initialTab={
                   activeNavModule === 'settings-import'
                     ? 'import'

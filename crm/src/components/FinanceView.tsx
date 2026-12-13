@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import QuoteCheckoutQueue from './QuoteCheckoutQueue';
 import {
   CreditCard,
   CheckCircle2,
@@ -426,6 +427,7 @@ export default function FinanceView({ bootstrap, session, onRefresh }: FinanceVi
       {/* TAB 1: PAYMENTS */}
       {tab === 'payments' && (
         <div className="space-y-3">
+          {session.effective.isSuperAdmin && <QuoteCheckoutQueue />}
           <div className="flex justify-end">
             <button
               type="button"

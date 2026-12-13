@@ -1,3 +1,4 @@
+import DossierForzaSummary from './DossierForzaSummary';
 import React, { useState, useMemo } from 'react';
 import {
   User,
@@ -517,7 +518,7 @@ export default function CustomerDossierPage({
   const handleProvisionPortal = async () => {
     setSavingEdit(true);
     try {
-      await crmApi.provisionCustomerPortal(contact.id, portalUsername.trim() || contact.mobile);
+      await crmApi.provisionCustomerPortal(contact.id, 'activate', portalUsername.trim() || contact.mobile);
       await onRefresh();
       onShowToast('پنل کاربری مشتری در sanatpish.com آماده شد.');
     } catch (err: any) {
@@ -1235,6 +1236,7 @@ export default function CustomerDossierPage({
             />
 
             {/* Unified Filterable History & Timeline */}
+            <DossierForzaSummary key={contact.id} contactId={contact.id} />
             <UnifiedTimelineFeed
               items={unifiedFeed}
               pinnedNotes={notes.filter((n) => n.isPinned)}
@@ -1488,7 +1490,7 @@ export default function CustomerDossierPage({
                                     return {
                                       ...prev,
                                       allowedMethods: safe,
-                                      defaultMethod: safe.includes(prev.defaultMethod) ? prev.defaultMethod : safe[0],
+                                      defaultMethod: prev.defaultMethod !== null && safe.includes(prev.defaultMethod) ? prev.defaultMethod : safe[0],
                                     };
                                   });
                                 }}

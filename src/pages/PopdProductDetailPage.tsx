@@ -3,7 +3,6 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
   AlertCircle,
   LoaderCircle,
-  ArrowLeft,
   Check,
   ChevronDown,
   ChevronLeft,
@@ -11,7 +10,6 @@ import {
   Copy,
   FileSpreadsheet,
   Heart,
-  Layers,
   PackageCheck,
   PhoneCall,
   Share2,
@@ -20,9 +18,9 @@ import {
 } from 'lucide-react';
 import type { Product, ProductGalleryImage } from '../types';
 import { useCart } from '../context/CartContext';
+import { customerQuoteOrdersPath, MAX_QUOTE_QUANTITY } from '../utils/customerQuoteNavigation';
 import { useAuth } from '../context/AuthContext';
 import { portalContentService } from '../services/portalContentService';
-import { getCurrentCustomerSkuPrice } from '../utils/customerPricing';
 import { useCatalogPanelMode } from '../hooks/useCatalogPanelMode';
 import { useWishlist } from '../context/WishlistContext';
 import { ProductImage } from '../components/product/ProductImage';
@@ -123,6 +121,9 @@ export const ProductDetailPage: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'specs' | 'delivery'>('specs');
   const [zoomModal, setZoomModal] = useState<ZoomModalPayload | null>(null);
   const [lazyReviews, setLazyReviews] = useState<Record<string, TechnicalReviewPayload | null>>({});
+  const [sepidarCommercial, setSepidarCommercial] = useState<{ price?: any; stock?: any } | null>(null);
+  const [sepidarCommercialLoading, setSepidarCommercialLoading] = useState(false);
+  const [sepidarCommercialError, setSepidarCommercialError] = useState('');
 
   const pendingVariantFocusRef = useRef<string | null>(null);
 
@@ -195,17 +196,90 @@ export const ProductDetailPage: React.FC = () => {
   );
   const familyGridProduct = useMemo(() => {
     if (!product) return undefined;
-    const familyPrice = getCurrentCustomerSkuPrice(product, currentUser, canViewCommercial);
     return {
       ...product,
-      prices: { base: familyPrice, retail: familyPrice, wholesale: familyPrice, dealer: familyPrice },
+      prices: { base: 0, retail: 0, wholesale: 0, dealer: 0 },
+      stock: 0,
+      stockKnown: false,
       variants: visibleVariants.map((variant) => ({
         ...variant,
-        price: getCurrentCustomerSkuPrice(variant, currentUser, canViewCommercial),
+        price: 0,
         prices: undefined,
+        stock: 0,
+        stockKnown: false,
+        inquiryOnly: true,
       })),
     };
-  }, [product, visibleVariants, currentUser, canViewCommercial]);
+  }, [product, visibleVariants]);
+
+  useEffect(() => {
+    const currentProduct = detail?.product;
+    if (status !== 'ready' || !currentProduct) {
+      setSepidarCommercial(null);
+      setSepidarCommercialError('');
+      return;
+    }
+    const selected = currentProduct.variants?.find((variant) => variant.code === selectedVariantCode) ||
+      currentProduct.variants?.filter((variant) => variant.active !== false)[0];
+    const sku = String(selected?.accountingCode || selected?.code || '').trim();
+    const canReadPrice = Boolean(currentUser && currentUser.canViewPrices === true && isPortalRoute);
+    const canReadStock = Boolean(currentUser && currentUser.canViewStock === true && isPortalRoute);
+    if (!sku || (!canReadPrice && !canReadStock)) {
+      setSepidarCommercial(null);
+      setSepidarCommercialError('');
+      return;
+    }
+    let active = true;
+    let loadingCommercial = false;
+    const controller = new AbortController();
+    const read = async (url: string) => {
+      const response = await fetch(url, { credentials: 'same-origin', cache: 'no-store', signal:controller.signal });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok || !body.success) {
+        const error = new Error(body.message || body.error || 'اطلاعات تجاری سپیدار در دسترس نیست.');
+        (error as any).code = body.code || 'SEPIDAR_READ_FAILED';
+        (error as any).status = response.status;
+        throw error;
+      }
+      return body.data;
+    };
+    const load = async () => {
+      if(!active || loadingCommercial) return;
+      loadingCommercial=true;
+      setSepidarCommercialLoading(true);
+      setSepidarCommercialError('');
+      try {
+        let price: any = null;
+        let stock: any = null;
+        // Independent reads: an unmapped customer price must not hide valid stock.
+        const [priceResult, stockResult] = await Promise.allSettled([
+          canReadPrice ? read('/api/portal/sepidar/products/' + encodeURIComponent(sku) + '/price') : Promise.resolve(null),
+          canReadStock ? read('/api/portal/sepidar/products/' + encodeURIComponent(sku) + '/stock') : Promise.resolve(null),
+        ]);
+        price=priceResult.status==='fulfilled'?priceResult.value:null;
+        stock=stockResult.status==='fulfilled'?stockResult.value:null;
+        if(!price && !stock){if(stockResult.status==='rejected')throw stockResult.reason;if(priceResult.status==='rejected')throw priceResult.reason;}
+        if (active) setSepidarCommercial({ price, stock });
+      } catch (error: any) {
+        if (!active) return;
+        setSepidarCommercial(null);
+        const code = String(error?.code || '');
+        setSepidarCommercialError(code === 'SEPIDAR_READ_ONLY_NOT_CONFIGURED'
+          ? 'اتصال API سپیدار هنوز پیکربندی نشده است.'
+          : code.includes('CUSTOMER') || code.includes('LINK')
+            ? 'برای نمایش اطلاعات تجاری، حساب مشتری باید در CRM به کد حساب سپیدار متصل شود.'
+            : 'دریافت قیمت و موجودی از سپیدار انجام نشد.');
+      } finally {
+        loadingCommercial=false;
+        if (active) setSepidarCommercialLoading(false);
+      }
+    };
+    setSepidarCommercial(null);
+    void load();
+    const timer=setInterval(()=>{if(document.visibilityState==='visible')void load();},15000);
+    const expire=setInterval(()=>{if(active)setSepidarCommercial(old=>old?.stock&&Date.now()-Date.parse(old.stock.asOf)>60000?{...old,stock:null}:old);},1000);
+    return () => { active = false; controller.abort(); clearInterval(timer); clearInterval(expire); };
+  }, [detail, status, selectedVariantCode, currentUser?.id, currentUser?.canViewPrices, currentUser?.canViewStock, isPortalRoute]);
 
   useEffect(() => {
     const currentProduct = detail?.product;
@@ -451,22 +525,15 @@ export const ProductDetailPage: React.FC = () => {
     : '';
   const activeSkuCode = selectedVariant?.code || product.code;
   const displaySkuCode = nonBelt ? String(selectedVariant?.vitrinCode || '') : activeSkuCode;
-  const activeUnitPrice = getCurrentCustomerSkuPrice(
-    selectedVariant ?? product,
-    currentUser,
-    canViewCommercial,
-  );
-  const isSelectedInquiryOnly = selectedVariant
-    ? selectedVariant.inquiryOnly !== undefined
-      ? selectedVariant.inquiryOnly
-      : activeUnitPrice <= 0
-    : product.inquiryOnly || activeUnitPrice <= 0;
-  const isStockKnown = selectedVariant
-    ? selectedVariant.stockKnown !== undefined
-      ? selectedVariant.stockKnown
-      : typeof selectedVariant.stock === 'number' && !isSelectedInquiryOnly
-    : product.stockKnown !== false;
-  const activeStockCount = selectedVariant ? (selectedVariant.stock ?? 0) : (product.stock ?? 0);
+  const activeUnitPrice = canViewCommercial && sepidarCommercial?.price
+    ? Number(sepidarCommercial.price.unitPrice || 0)
+    : 0;
+  const activeCurrency = sepidarCommercial?.price?.currency === 'TOMAN' ? 'تومان' : 'ریال';
+  const isSelectedInquiryOnly = !sepidarCommercial?.price || activeUnitPrice <= 0;
+  const stockRecord=sepidarCommercial?.stock;
+  const expectedStockSku=String(selectedVariant?.accountingCode || selectedVariant?.code || '').trim();
+  const isStockKnown = Boolean(currentUser?.canViewStock === true && isPortalRoute && stockRecord && stockRecord.sku===expectedStockSku && typeof stockRecord.availableQuantity==='number' && Number.isFinite(stockRecord.availableQuantity) && stockRecord.availableQuantity>=0 && Number.isFinite(Date.parse(stockRecord.asOf)) && Date.now()-Date.parse(stockRecord.asOf)<=60000 && Date.parse(stockRecord.asOf)<=Date.now()+5000);
+  const activeStockCount = isStockKnown ? Number(sepidarCommercial?.stock?.availableQuantity || 0) : 0;
 
   const activeBrand = resolveDisplayBrand(
     selectedVariant?.brand || product.brand,
@@ -545,7 +612,7 @@ export const ProductDetailPage: React.FC = () => {
         unit: activeUnit || product.unit,
       }, quantity);
       setQuoteFeedback(`درخواست پیش‌فاکتور شما ثبت شد. شماره پیگیری: ${result.requestNumber}. تا آماده شدن قیمت منتظر بمانید؛ وضعیت در سفارش‌های من نمایش داده می‌شود.`);
-      navigate(window.location.pathname.startsWith("/account") ? "/account?tab=orders_pricelist&filter=quote_pending" : "/consumer-dashboard?tab=orders&filter=quote_pending");
+      navigate(customerQuoteOrdersPath(currentUser));
     } catch (error) {
       setQuoteFeedbackError(true);
       setQuoteFeedback(error instanceof Error ? error.message : 'ثبت درخواست پیش‌فاکتور انجام نشد.');
@@ -937,14 +1004,16 @@ export const ProductDetailPage: React.FC = () => {
                         {formatPrice(activeUnitPrice)}
                       </strong>
                       <span className="text-xs font-semibold text-slate-500">
-                        تومان / {activeUnit}
+                        {activeCurrency} / {activeUnit}
                       </span>
                     </div>
                   ) : (
                     <div className="text-sm font-black text-slate-900">
-                      استعلام قیمت و ثبت در سبد سفارش
+                      قیمت از سپیدار دریافت می‌شود؛ برای این کالا درخواست پیش‌فاکتور ثبت کنید
                     </div>
                   )}
+                  {sepidarCommercialLoading && <p className="text-[10px] text-slate-500">در حال دریافت قیمت و موجودی از سپیدار…</p>}
+                  {sepidarCommercialError && <p className="text-[10px] leading-5 text-amber-700">{sepidarCommercialError}</p>}
                 </div>
 
                 <div
@@ -954,7 +1023,10 @@ export const ProductDetailPage: React.FC = () => {
                 >
                   {isStockKnown && activeStockCount > 0
                     ? `موجود (${toPersianDigits(activeStockCount)} ${activeUnit})`
-                    : 'تأمین و استعلام سریع'}
+                    : isStockKnown
+                      ? 'ناموجود در انبار سپیدار'
+                      : 'موجودی از سپیدار استعلام می‌شود'}
+                  {isStockKnown && <div className="font-normal text-[10px] text-slate-500 mt-1">زمان داده: {new Date(stockRecord.asOf).toLocaleTimeString('fa-IR')}</div>}
                 </div>
               </div>
 
@@ -976,7 +1048,7 @@ export const ProductDetailPage: React.FC = () => {
                     </span>
                     <button
                       type="button"
-                      onClick={() => setQuantity((q) => q + 1)}
+                      onClick={() => setQuantity((q) => Math.min(MAX_QUOTE_QUANTITY, q + 1))}
                       aria-label="افزایش تعداد"
                       className="w-11 h-11 sm:w-9 sm:h-9 text-base sm:text-sm font-bold text-slate-700 hover:bg-white hover:text-[#E06518] rounded-l-xl transition-colors cursor-pointer"
                     >
@@ -1023,13 +1095,16 @@ export const ProductDetailPage: React.FC = () => {
             </div>
           </div>
 
-          <div className="min-w-0" id="belt-sku-selector">
+          <div className="min-w-0 scroll-mt-28" id="belt-sku-selector">
             {!isNonBeltSkuRoute && (
               <ProductVariants
                 variants={visibleVariants.map((variant) => ({
                   ...variant,
-                  price: getCurrentCustomerSkuPrice(variant, currentUser, canViewCommercial),
+                  price: 0,
                   prices: undefined,
+                  stock: 0,
+                  stockKnown: false,
+                  inquiryOnly: true,
                 }))}
                 selected={activeSkuCode}
                 onSelect={handleSelectVariant}
@@ -1042,17 +1117,16 @@ export const ProductDetailPage: React.FC = () => {
           </div>
         </section>
 
-        {/* Clean 2-Tab Technical Specs & Delivery Section (No bloated 4-photo or SKU-marking blocks) */}
-        <section className="rounded-2xl border border-slate-200/90 bg-white overflow-hidden shadow-2xs">
+        {/* Specifications stay first; delivery details are secondary. */}
+        <section className="rounded-xl border border-slate-200 bg-white overflow-hidden">
           <div
-            className="grid grid-cols-2 sm:flex border-b border-slate-100 bg-slate-50/60"
+            className="grid grid-cols-2 sm:flex border-b border-slate-200"
             role="tablist"
           >
             {[
-              { id: 'specs' as const, shortLabel: 'مشخصات فنی', label: 'مشخصات فنی کد و خانواده', icon: Layers },
-              { id: 'delivery' as const, shortLabel: 'برش و ارسال', label: 'شرایط تأمین، برش و ارسال', icon: PackageCheck },
+              { id: 'specs' as const, shortLabel: 'مشخصات فنی', label: 'مشخصات فنی کد و خانواده' },
+              { id: 'delivery' as const, shortLabel: 'برش و ارسال', label: 'شرایط تأمین، برش و ارسال' },
             ].map((tab) => {
-              const Icon = tab.icon;
               const isActive = activeTab === tab.id;
               return (
                 <button
@@ -1062,13 +1136,12 @@ export const ProductDetailPage: React.FC = () => {
                   aria-selected={isActive}
                   aria-label={tab.label}
                   onClick={() => setActiveTab(tab.id)}
-                  className={`min-h-[46px] flex items-center justify-center sm:justify-start gap-2 px-3 sm:px-5 py-3 text-xs font-black border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
+                  className={`min-h-11 flex items-center justify-center sm:justify-start px-3 sm:px-5 py-2 text-xs font-bold border-b-2 transition-colors cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] ${
                     isActive
                       ? 'border-[#E06518] text-[#E06518] bg-white'
                       : 'border-transparent text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  <Icon className="w-4 h-4 shrink-0" />
                   <span className="sm:hidden">{tab.shortLabel}</span>
                   <span className="hidden sm:inline">{tab.label}</span>
                 </button>
@@ -1076,7 +1149,7 @@ export const ProductDetailPage: React.FC = () => {
             })}
           </div>
 
-          <div className="p-4 sm:p-6">
+          <div className="p-3.5 sm:p-5">
             {activeTab === 'specs' && (
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 sm:gap-6">
                 {selectedVariant && (
@@ -1084,48 +1157,48 @@ export const ProductDetailPage: React.FC = () => {
                     <h3 className="text-xs sm:text-sm font-black text-slate-900">
                       {nonBelt ? 'مشخصات مدل انتخاب‌شده' : `مشخصات کد انتخاب‌شده (${toPersianDigits(selectedVariant.code)})`}
                     </h3>
-                    <div className="overflow-hidden rounded-xl border border-slate-200/90">
+                    <div className="overflow-x-auto">
                       <table className="w-full text-xs text-right">
                         <tbody className="divide-y divide-slate-100">
                           {!nonBelt && (
                           <tr className="bg-white">
-                            <td className="py-2.5 px-3.5 sm:px-4 font-semibold text-slate-500 w-2/5">کد حسابداری</td>
-                            <td className="py-2.5 px-3.5 sm:px-4 font-mono font-bold text-[#E06518]" dir="ltr">
+                            <td className="py-2 px-2.5 sm:px-3 font-semibold text-slate-500 w-2/5">کد حسابداری</td>
+                            <td className="py-2 px-2.5 sm:px-3 font-mono font-bold text-[#E06518]" dir="ltr">
                               {selectedVariant.accountingCode || (selectedVariant.code.startsWith('OWNER-') ? 'ثبت نشده' : selectedVariant.code)}
                             </td>
                           </tr>
                           )}
                           {selectedVariant.vitrinCode && (
-                            <tr className="bg-slate-50/50">
-                              <td className="py-2.5 px-3.5 sm:px-4 font-semibold text-slate-500">کد ویترین</td>
-                              <td className="py-2.5 px-3.5 sm:px-4 font-mono font-bold text-slate-900" dir="ltr">
+                            <tr className="bg-white">
+                              <td className="py-2 px-2.5 sm:px-3 font-semibold text-slate-500">کد ویترین</td>
+                              <td className="py-2 px-2.5 sm:px-3 font-mono font-bold text-slate-900" dir="ltr">
                                 {selectedVariant.vitrinCode}
                               </td>
                             </tr>
                           )}
-                          <tr className="bg-slate-50/50">
-                            <td className="py-2.5 px-3.5 sm:px-4 font-semibold text-slate-500">شرح کالا</td>
-                            <td className="py-2.5 px-3.5 sm:px-4 font-bold text-slate-900">{selectedVariant.name}</td>
+                          <tr className="bg-white">
+                            <td className="py-2 px-2.5 sm:px-3 font-semibold text-slate-500">شرح کالا</td>
+                            <td className="py-2 px-2.5 sm:px-3 font-bold text-slate-900">{selectedVariant.name}</td>
                           </tr>
                           <tr className="bg-white">
-                            <td className="py-2.5 px-3.5 sm:px-4 font-semibold text-slate-500">{nonBelt ? 'ابعاد / مشخصه مدل' : 'سایز / پروفیل'}</td>
-                            <td className="py-2.5 px-3.5 sm:px-4 font-mono font-bold text-slate-900" dir="ltr">
+                            <td className="py-2 px-2.5 sm:px-3 font-semibold text-slate-500">{nonBelt ? 'ابعاد / مشخصه مدل' : 'سایز / پروفیل'}</td>
+                            <td className="py-2 px-2.5 sm:px-3 font-mono font-bold text-slate-900" dir="ltr">
                               {selectedVariant.size || '—'}
                             </td>
                           </tr>
                           {activeBrand && (
-                            <tr className="bg-slate-50/50">
-                              <td className="py-2.5 px-3.5 sm:px-4 font-semibold text-slate-500">برند سازنده</td>
-                              <td className="py-2.5 px-3.5 sm:px-4 font-bold text-slate-900">{activeBrand}</td>
+                            <tr className="bg-white">
+                              <td className="py-2 px-2.5 sm:px-3 font-semibold text-slate-500">برند سازنده</td>
+                              <td className="py-2 px-2.5 sm:px-3 font-bold text-slate-900">{activeBrand}</td>
                             </tr>
                           )}
                           {cleanVariantSpecs.map((spec, idx) => (
                             <tr
                               key={`${spec.key}-${idx}`}
-                              className={idx % 2 === 0 ? 'bg-white' : 'bg-slate-50/50'}
+                              className="bg-white"
                             >
-                              <td className="py-2.5 px-3.5 sm:px-4 font-semibold text-slate-500">{spec.key}</td>
-                              <td className="py-2.5 px-3.5 sm:px-4 font-bold text-slate-800">{spec.value}</td>
+                              <td className="py-2 px-2.5 sm:px-3 font-semibold text-slate-500">{spec.key}</td>
+                              <td className="py-2 px-2.5 sm:px-3 font-bold text-slate-800">{spec.value}</td>
                             </tr>
                           ))}
                         </tbody>
@@ -1139,29 +1212,29 @@ export const ProductDetailPage: React.FC = () => {
                     مشخصات مشترک خانواده
                   </h3>
                   {cleanFamilySpecs.length > 0 ? (
-                    <div className="overflow-hidden rounded-xl border border-slate-200/90">
+                    <div className="overflow-x-auto">
                       <table className="w-full text-xs text-right">
                         <tbody className="divide-y divide-slate-100">
                           {cleanFamilySpecs.map((spec, idx) => (
                             <tr
                               key={`${spec.key}-${idx}`}
-                              className={idx % 2 === 0 ? 'bg-white' : 'bg-slate-50/50'}
+                              className="bg-white"
                             >
-                              <td className="py-2.5 px-3.5 sm:px-4 font-semibold text-slate-500 w-2/5">{spec.key}</td>
-                              <td className="py-2.5 px-3.5 sm:px-4 font-bold text-slate-900">{spec.value}</td>
+                              <td className="py-2 px-2.5 sm:px-3 font-semibold text-slate-500 w-2/5">{spec.key}</td>
+                              <td className="py-2 px-2.5 sm:px-3 font-bold text-slate-900">{spec.value}</td>
                             </tr>
                           ))}
                         </tbody>
                       </table>
                     </div>
                   ) : (
-                    <div className="rounded-xl border border-slate-200/90 bg-slate-50/50 p-4 text-xs text-slate-600 leading-6">
+                    <div className="border-r-2 border-slate-200 pr-3 text-xs text-slate-600 leading-6">
                       مشخصات مشترک مهندسی این خانواده در دسترس نیست؛ مشخصات اختصاصی هر SKU در جدول مربوط به همان محصول نمایش داده می‌شود.
                     </div>
                   )}
 
                   {selectedTechnicalReview?.note && (
-                    <div className="rounded-xl border border-slate-200/90 bg-slate-50/60 p-4 text-xs text-slate-700 leading-6 space-y-1">
+                    <div className="border-r-2 border-slate-200 pr-3 text-xs text-slate-700 leading-6 space-y-1">
                       <h4 className="font-black text-slate-900">یادداشت فنی</h4>
                       <p>{selectedTechnicalReview.note}</p>
                     </div>
@@ -1171,20 +1244,20 @@ export const ProductDetailPage: React.FC = () => {
             )}
 
             {activeTab === 'delivery' && (
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 sm:gap-4 text-xs">
-                <div className="rounded-xl border border-slate-200/80 bg-slate-50/60 p-4 space-y-1.5">
+              <div className="divide-y divide-slate-100 text-xs">
+                <div className="py-3 first:pt-0 last:pb-0 space-y-1">
                   <strong className="text-slate-900 block">ارسال فوری از انبار مرکزی یزد</strong>
                   <p className="text-slate-600 leading-6">
                     سفارش‌های تأییدشده تا ساعت ۱۶ در همان روز کاری از طریق باربری، تیپاکس یا پست پیشتاز ارسال می‌شوند.
                   </p>
                 </div>
-                <div className="rounded-xl border border-slate-200/80 bg-slate-50/60 p-4 space-y-1.5">
+                <div className="py-3 first:pt-0 last:pb-0 space-y-1">
                   <strong className="text-slate-900 block">{nonBelt ? 'تأمین متناسب با نیاز خط تولید' : 'برش و آپارات سفارشی تسمه'}</strong>
                   <p className="text-slate-600 leading-6">
                     {nonBelt ? 'برای انتخاب دقیق قطعه، ابعاد، جنس، ساختار و شرایط کاری دستگاه در زمان استعلام بررسی می‌شود.' : 'امکان برش تسمه در عرض دلخواه و اتصال حرارتی یا مکانیکی مطابق نقشه دستگاه وجود دارد.'}
                   </p>
                 </div>
-                <div className="rounded-xl border border-slate-200/80 bg-slate-50/60 p-4 space-y-1.5">
+                <div className="py-3 first:pt-0 last:pb-0 space-y-1">
                   <strong className="text-slate-900 block">تطبیق فنی و معادل‌یابی دقیق</strong>
                   <p className="text-slate-600 leading-6">
                     {nonBelt ? 'کدهای فنی با تطبیق ابعاد، جنس، ساختار و برند موردنیاز کارخانه بررسی و تأمین می‌شوند.' : 'کلیه کدهای فنی با تطبیق دقیق ابعاد، پروفیل، گام و برند کارخانه تأمین و ارسال می‌گردند.'}
@@ -1199,12 +1272,12 @@ export const ProductDetailPage: React.FC = () => {
           <section
             id="related-sku-products"
             data-testid="nonbelt-related-sku-links"
-            className="rounded-2xl border border-slate-200/90 bg-white p-4 sm:p-5 space-y-4"
+            className="space-y-3"
           >
             <div className="space-y-1">
               <h2 className="text-sm font-black text-slate-900">محصولات مشابه</h2>
               <p className="text-[11px] leading-6 text-slate-500">
-                هر محصول، SKU و صفحه مستقل خودش را دارد. برای دیدن مشخصات و ثبت سفارش، محصول موردنظر را جداگانه باز کنید.
+                برای دیدن مشخصات یا درخواست پیش‌فاکتور، محصول موردنظر را باز کنید.
               </p>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2.5">
@@ -1222,9 +1295,9 @@ export const ProductDetailPage: React.FC = () => {
                   <Link
                     key={variant.code}
                     to={basePath + encodeURIComponent(variant.code)}
-                    className="group flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-3 hover:border-[#E06518] hover:bg-orange-50/30 transition-colors"
+                    className="group flex items-center gap-2.5 rounded-lg border border-slate-200 bg-white p-2.5 hover:border-[#E06518] transition-colors"
                   >
-                    <span className="w-[76px] h-[68px] shrink-0 rounded-lg border border-slate-100 bg-slate-50 flex items-center justify-center overflow-hidden">
+                    <span className="w-14 h-14 shrink-0 rounded-md bg-slate-50 flex items-center justify-center overflow-hidden">
                       {cardImage ? <img src={cardImage} alt="" loading="lazy" className="w-full h-full object-contain p-1.5" /> : <PackageCheck className="w-5 h-5 text-slate-300" />}
                     </span>
                     <span className="min-w-0 flex-1">
@@ -1233,7 +1306,6 @@ export const ProductDetailPage: React.FC = () => {
                       {variant.vitrinCode && <span className="block mt-1 text-[10px] text-slate-500">کد ویترین: <b dir="ltr" className="font-mono">{variant.vitrinCode}</b></span>}
                       {!exactImage && familyReferenceImage && <span className="block mt-1 text-[9px] text-slate-400">تصویر مرجع خانواده</span>}
                     </span>
-                    <ChevronLeft className="w-4 h-4 shrink-0 text-slate-400 group-hover:text-[#E06518]" />
                   </Link>
                 );
               })}
@@ -1257,47 +1329,33 @@ export const ProductDetailPage: React.FC = () => {
                 </Link>
               )}
             </div>
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-4">
               {similarProducts.map((sim) => {
                 const href = detailHrefFor(sim.code);
                 const countVal = Math.max(1, sim.variants?.length || 0);
                 return (
-                  <article
+                  <Link
                     key={sim.code}
-                    className="group flex flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white transition-all duration-200 hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-md"
+                    to={href}
+                    className="group flex items-center gap-3 min-w-0 px-2 py-3 border-b border-slate-200 hover:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#E06518] transition-colors"
                   >
-                    <Link
-                      to={href}
-                      className="aspect-[4/3] w-full bg-white border-b border-slate-100 p-3 sm:p-5 flex items-center justify-center overflow-hidden"
-                    >
+                    <span className="w-14 h-14 shrink-0 rounded-md bg-white p-1.5 flex items-center justify-center overflow-hidden">
                       <ProductImage
                         src={resolveSimilarImage(sim)}
-                        alt={sim.name}
+                        alt=""
                         disableFallback={true}
-                        className="w-full h-full object-contain transition-transform duration-200 group-hover:scale-[1.04]"
+                        className="w-full h-full object-contain"
                       />
-                    </Link>
-                    <div className="flex flex-1 flex-col p-3 sm:p-4 gap-2.5 sm:gap-3">
-                      <div className="space-y-1">
-                        <Link
-                          to={href}
-                          className="block text-xs sm:text-sm font-bold text-slate-900 leading-5 sm:leading-6 line-clamp-2 min-h-[2.5rem] sm:min-h-[3rem] hover:text-[#E06518] transition-colors"
-                        >
-                          {sim.name}
-                        </Link>
-                        <p className="text-[11px] sm:text-xs text-slate-500 tabular-nums">
-                          {toPersianDigits(countVal)} کد کالا
-                        </p>
-                      </div>
-                      <Link
-                        to={href}
-                        className="mt-auto h-9 w-full rounded-xl bg-[#E06518] hover:bg-[#c85612] text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
-                      >
-                        <span>مشاهده</span>
-                        <ArrowLeft size={14} />
-                      </Link>
-                    </div>
-                  </article>
+                    </span>
+                    <span className="min-w-0 space-y-1">
+                      <span className="block text-xs sm:text-sm font-bold text-slate-900 line-clamp-2 group-hover:text-[#C85612]">
+                        {sim.name}
+                      </span>
+                      <span className="block text-[11px] text-slate-600 tabular-nums">
+                        {toPersianDigits(countVal)} کد کالا
+                      </span>
+                    </span>
+                  </Link>
                 );
               })}
             </div>
@@ -1331,7 +1389,7 @@ export const ProductDetailPage: React.FC = () => {
             </div>
             <div className="text-[11px] font-semibold text-slate-500 truncate mt-0.5 tabular-nums">
               {hasVisiblePrice
-                ? `${formatPrice(activeUnitPrice)} تومان`
+                ? `${formatPrice(activeUnitPrice)} ${activeCurrency}`
                 : inCartQty > 0
                   ? `در سبد: ${toPersianDigits(inCartQty)} ${activeUnit}`
                   : `تعداد: ${toPersianDigits(quantity)} ${activeUnit} · ${isNonBeltSkuRoute ? 'مشاهده محصولات مشابه' : 'تغییر سایز'}`}

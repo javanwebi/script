@@ -16,3 +16,9 @@
   }
   body.portal-printing-quote .portal-quote-print[data-print-active="true"] *{color:#111!important}
 }
+
+.portal-proforma-card{box-shadow:0 6px 24px rgba(38,28,21,.045)}
+.portal-proforma-next{display:grid;grid-template-columns:17px minmax(0,1fr);align-items:start;gap:8px}
+.portal-proforma-next svg{margin-top:3px}
+.portal-proforma-card button:focus-visible,.portal-proforma-card a:focus-visible{outline:2px solid #b74a14;outline-offset:3px}
+@media (max-width:480px){.portal-proforma-card button,.portal-proforma-card a{min-height:44px}}

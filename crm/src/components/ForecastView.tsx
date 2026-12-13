@@ -233,7 +233,7 @@ export default function ForecastView({
                     </div>
                   ) : (
                     monthDeals.map((deal) => {
-                      const isWon = deal.status === 'Won' || deal.amount > 0;
+                      const isWon = deal.status === 'Won';
 
                       return (
                         <div
@@ -271,7 +271,7 @@ export default function ForecastView({
                           <div className="flex items-center justify-between text-xs pt-0.5">
                             <span className="text-slate-400 text-[10px]">مبلغ:</span>
                             <span className="font-bold font-mono text-slate-800">
-                              IRR {formatIRR(deal.amount)}
+                              {deal.amount > 0 ? 'IRR ' + formatIRR(deal.amount) : 'در انتظار پیش‌فاکتور سپیدار'}
                             </span>
                           </div>
 

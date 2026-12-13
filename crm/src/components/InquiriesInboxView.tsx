@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Inbox,
   Plus,
@@ -12,9 +12,9 @@ import {
   Trash2,
   Package,
 } from 'lucide-react';
-import { CrmBootstrapData } from '../types';
+import { CrmBootstrapData, SepidarAuthorityStatus, SepidarProduct } from '../types';
 import { crmApi } from '../services/crmApi';
-import { formatPersianNumber, toPersianDigits } from '../utils/persian';
+import { toPersianDigits } from '../utils/persian';
 
 interface InquiryDraftItem {
   id: string;
@@ -22,14 +22,13 @@ interface InquiryDraftItem {
   title: string;
   quantity: number;
   unit: string;
-  unitPrice: number;
-  priceSource: 'catalog' | 'manual';
 }
 
 interface InquiriesInboxViewProps {
   bootstrap: CrmBootstrapData;
   onRefresh: () => Promise<void>;
   onNavigate: (moduleId: string) => void;
+  sepidarAuthority: SepidarAuthorityStatus;
 }
 
 const CHANNEL_LABELS: Record<string, string> = {
@@ -50,9 +49,9 @@ const STATUS_LABELS: Record<string, { label: string; cls: string }> = {
   reviewing: { label: 'در حال بررسی', cls: 'bg-amber-50 text-amber-700 border-amber-200' },
   technical_check: { label: 'بررسی فنی', cls: 'bg-purple-50 text-purple-700 border-purple-200' },
   supply_check: { label: 'بررسی تأمین', cls: 'bg-orange-50 text-orange-700 border-orange-200' },
-  pricing: { label: 'قیمت‌گذاری', cls: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
-  proforma_ready: { label: 'آماده پیش‌فاکتور', cls: 'bg-teal-50 text-teal-700 border-teal-200' },
-  converted: { label: 'تبدیل به پیش‌فاکتور', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+  pricing: { label: 'در انتظار اطلاعات سپیدار', cls: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
+  proforma_ready: { label: 'سند سپیدار دریافت شد', cls: 'bg-teal-50 text-teal-700 border-teal-200' },
+  converted: { label: 'ایجاد فرصت فروش', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
   cancelled: { label: 'لغوشده', cls: 'bg-slate-100 text-slate-600 border-slate-200' },
 };
 
@@ -60,6 +59,7 @@ export default function InquiriesInboxView({
   bootstrap,
   onRefresh,
   onNavigate,
+  sepidarAuthority,
 }: InquiriesInboxViewProps) {
   const [search, setSearch] = useState('');
   const [channelFilter, setChannelFilter] = useState('all');
@@ -77,27 +77,31 @@ export default function InquiriesInboxView({
   const [priority, setPriority] = useState<'low' | 'normal' | 'high' | 'urgent'>('normal');
   const [assignedExpert, setAssignedExpert] = useState('');
   const [catalogSearch, setCatalogSearch] = useState('');
+  const [sepidarCatalogItems, setSepidarCatalogItems] = useState<SepidarProduct[]>([]);
+  const [catalogLoading, setCatalogLoading] = useState(false);
+  const [catalogError, setCatalogError] = useState('');
   const [inquiryItems, setInquiryItems] = useState<InquiryDraftItem[]>([
-    { id: 'row-1', sku: '', title: '', quantity: 1, unit: 'عدد', unitPrice: 0, priceSource: 'manual' },
+    { id: 'row-1', sku: '', title: '', quantity: 1, unit: 'عدد' },
   ]);
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
 
   const inquiries = bootstrap.inquiries || [];
   const staffOptions = (bootstrap.staffUsers || []).filter((u) => u.isActive);
-  const catalogItems = bootstrap.priceListItems || [];
+  const catalogItems = sepidarCatalogItems;
 
-  const selectedContact = useMemo(
-    () => bootstrap.contacts.find((c) => c.id === contactId) || null,
-    [bootstrap.contacts, contactId]
-  );
-
-  const resolveCatalogPrice = (catItem: any, targetContact?: any) => {
-    const plId = targetContact?.priceListId || selectedContact?.priceListId || 'pl-enduser';
-    const gp = catItem?.gradePrices?.[plId];
-    if (typeof gp === 'number' && gp > 0) return gp;
-    return Number(catItem?.basePrice || 0);
-  };
+  useEffect(() => {
+    if (!sepidarAuthority.connected) { setSepidarCatalogItems([]); return; }
+    let active = true;
+    setCatalogLoading(true);
+    setCatalogError('');
+    crmApi.getSepidarProducts(catalogSearch).then((response) => {
+      if (active) setSepidarCatalogItems(response.data?.items || []);
+    }).catch((error: any) => {
+      if (active) { setSepidarCatalogItems([]); setCatalogError(error?.message || 'دریافت کاتالوگ سپیدار ناموفق بود.'); }
+    }).finally(() => { if (active) setCatalogLoading(false); });
+    return () => { active = false; };
+  }, [sepidarAuthority.connected, catalogSearch]);
 
   const filteredCatalog = useMemo(() => {
     const q = catalogSearch.trim().toLowerCase();
@@ -105,7 +109,7 @@ export default function InquiriesInboxView({
     return catalogItems
       .filter(
         (it: any) =>
-          String(it.title || '').toLowerCase().includes(q) ||
+          String(it.name || '').toLowerCase().includes(q) ||
           String(it.sku || '').toLowerCase().includes(q) ||
           String(it.category || '').toLowerCase().includes(q)
       )
@@ -131,6 +135,8 @@ export default function InquiriesInboxView({
       if (!q) return true;
       return (
         String(inq.code || '').toLowerCase().includes(q) ||
+        String(inq.externalId || '').toLowerCase().includes(q) ||
+        (inq.items || []).some((it: any) => String(it.sku || '').toLowerCase().includes(q)) ||
         String(inq.customerName || '').toLowerCase().includes(q) ||
         String(inq.companyName || '').toLowerCase().includes(q) ||
         String(inq.phone || '').toLowerCase().includes(q)
@@ -145,53 +151,16 @@ export default function InquiriesInboxView({
       setCustomerName(found.name);
       setCompanyName(found.companyName || '');
       setPhone(found.mobile || found.phone || '');
-      // Recalculate catalog prices if items were chosen from catalog
-      setInquiryItems((prev) =>
-        prev.map((row) => {
-          if (row.priceSource !== 'catalog' || !row.sku) return row;
-          const cat = catalogItems.find((c: any) => c.sku === row.sku);
-          if (!cat) return row;
-          return { ...row, unitPrice: resolveCatalogPrice(cat, found) };
-        })
-      );
     }
   };
 
-  const handleAddCatalogItem = (catItem: any) => {
-    const price = resolveCatalogPrice(catItem);
+  const handleAddCatalogItem = (catItem: SepidarProduct) => {
     setInquiryItems((prev) => {
       const existingIdx = prev.findIndex((r) => r.sku && r.sku === catItem.sku);
-      if (existingIdx >= 0) {
-        return prev.map((r, i) =>
-          i === existingIdx ? { ...r, quantity: r.quantity + 1 } : r
-        );
-      }
-      // If first row is empty, replace it
-      if (prev.length === 1 && !prev[0].title.trim() && !prev[0].sku.trim()) {
-        return [
-          {
-            id: prev[0].id,
-            sku: catItem.sku || '',
-            title: catItem.title || '',
-            quantity: 1,
-            unit: catItem.unit || 'عدد',
-            unitPrice: price,
-            priceSource: 'catalog',
-          },
-        ];
-      }
-      return [
-        ...prev,
-        {
-          id: `row-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-          sku: catItem.sku || '',
-          title: catItem.title || '',
-          quantity: 1,
-          unit: catItem.unit || 'عدد',
-          unitPrice: price,
-          priceSource: 'catalog',
-        },
-      ];
+      if (existingIdx >= 0) return prev.map((r, i) => i === existingIdx ? { ...r, quantity: r.quantity + 1 } : r);
+      const next = { id: 'row-' + crypto.randomUUID(), sku: catItem.sku, title: catItem.name, quantity: 1, unit: catItem.unit || 'عدد' };
+      if (prev.length === 1 && !prev[0].title.trim() && !prev[0].sku.trim()) return [ { ...next, id: prev[0].id } ];
+      return [...prev, next];
     });
     setCatalogSearch('');
   };
@@ -205,8 +174,6 @@ export default function InquiriesInboxView({
         title: '',
         quantity: 1,
         unit: 'عدد',
-        unitPrice: 0,
-        priceSource: 'manual',
       },
     ]);
   };
@@ -218,20 +185,11 @@ export default function InquiriesInboxView({
   const handleRemoveRow = (id: string) => {
     setInquiryItems((prev) => {
       if (prev.length <= 1) {
-        return [{ id: 'row-1', sku: '', title: '', quantity: 1, unit: 'عدد', unitPrice: 0, priceSource: 'manual' }];
+        return [{ id: 'row-1', sku: '', title: '', quantity: 1, unit: 'عدد' }];
       }
       return prev.filter((r) => r.id !== id);
     });
   };
-
-  const inquiryDraftTotal = useMemo(
-    () =>
-      inquiryItems.reduce(
-        (sum, r) => sum + Math.max(0, Number(r.quantity) || 0) * Math.max(0, Number(r.unitPrice) || 0),
-        0
-      ),
-    [inquiryItems]
-  );
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -246,15 +204,11 @@ export default function InquiriesInboxView({
         .filter((r) => r.title.trim())
         .map((r) => {
           const qty = Math.max(1, Number(r.quantity) || 1);
-          const up = Math.max(0, Number(r.unitPrice) || 0);
           return {
             sku: r.sku.trim() || 'MANUAL',
             title: r.title.trim(),
             quantity: qty,
             unit: r.unit.trim() || 'عدد',
-            unitPrice: up,
-            totalPrice: qty * up,
-            priceSource: r.priceSource || 'manual',
           };
         });
       await crmApi.createInquiry({
@@ -275,7 +229,7 @@ export default function InquiriesInboxView({
       setContactId('');
       setCatalogSearch('');
       setInquiryItems([
-        { id: 'row-1', sku: '', title: '', quantity: 1, unit: 'عدد', unitPrice: 0, priceSource: 'manual' },
+        { id: 'row-1', sku: '', title: '', quantity: 1, unit: 'عدد' },
       ]);
       setNotes('');
       setNotice({ type: 'ok', text: 'استعلام جدید با اقلام انتخابی در صندوق یکپارچه ثبت شد.' });
@@ -299,6 +253,15 @@ export default function InquiriesInboxView({
     }
   };
 
+  const copyWebsiteReference = async (reference: string) => {
+    try {
+      await navigator.clipboard.writeText(reference);
+      setNotice({ type: 'ok', text: 'شناسه دقیق درخواست سایت کپی شد؛ همین شناسه را در مرجع پیش‌فاکتور سپیدار وارد کنید.' });
+    } catch {
+      setNotice({ type: 'err', text: 'کپی خودکار ممکن نیست؛ شناسه نمایش‌داده‌شده را دستی کپی کنید.' });
+    }
+  };
+
   const handleAssign = async (id: string, expertName: string) => {
     setBusyId(id);
     try {
@@ -318,11 +281,11 @@ export default function InquiriesInboxView({
       const res = await crmApi.convertInquiry(id, 'TOMAN');
       setNotice({
         type: 'ok',
-        text: `استعلام با موفقیت به پیش‌فاکتور #${toPersianDigits(res.proforma?.proformaSerial || '')} و معامله تبدیل شد.`,
+        text: `فرصت فروش ${toPersianDigits(res.deal?.code || '')} ایجاد شد؛ پیش‌فاکتور رسمی از سپیدار دریافت می‌شود.`,
       });
       await onRefresh();
     } catch (err: any) {
-      setNotice({ type: 'err', text: err?.message || 'خطا در تبدیل استعلام به پیش‌فاکتور' });
+      setNotice({ type: 'err', text: err?.message || 'خطا در ایجاد فرصت فروش' });
     } finally {
       setBusyId(null);
     }
@@ -338,7 +301,7 @@ export default function InquiriesInboxView({
             <span>صندوق یکپارچه استعلام‌های چندکاناله</span>
           </h1>
           <p className="text-xs text-slate-500 mt-0.5">
-            درخواست‌های سایت sanatpish.com، حضوری، تلفن، نمایشگاه، پیام‌رسان و FORZA با کنترل SLA و تبدیل یک‌کلیکی به پیش‌فاکتور
+            درخواست‌های سایت، حضوری، تلفن، نمایشگاه، پیام‌رسان و FORZA؛ ایجاد فرصت فروش در CRM و دریافت سند رسمی از سپیدار
           </p>
         </div>
         <button
@@ -367,10 +330,10 @@ export default function InquiriesInboxView({
             {notice.type === 'ok' && (
               <button
                 type="button"
-                onClick={() => onNavigate('proformas')}
+                onClick={() => onNavigate('deals')}
                 className="underline font-bold cursor-pointer"
               >
-                رفتن به پیش‌فاکتورها
+                رفتن به فرصت‌های فروش
               </button>
             )}
             <button type="button" onClick={() => setNotice(null)} className="cursor-pointer font-bold">
@@ -388,7 +351,7 @@ export default function InquiriesInboxView({
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="جستجو بر اساس کد، نام مشتری، شرکت یا شماره..."
+            placeholder="جستجو با شناسه درخواست، کد کالا، مشتری یا شماره..."
             className="w-full pr-9 pl-3 py-2 text-xs border border-slate-200 rounded-lg focus:outline-none focus:border-teal-600"
           />
         </div>
@@ -457,6 +420,13 @@ export default function InquiriesInboxView({
                       <div className="text-[11px] text-slate-500 mt-0.5">
                         {CHANNEL_LABELS[inq.channel] || inq.channel}
                       </div>
+                      {inq.sourceSystem === 'sanatpish' && inq.externalId && (
+                        <div className="mt-2 space-y-1">
+                          <span className="block text-[10px] text-slate-500">مرجع دقیق درخواست برای سپیدار</span>
+                          <code dir="ltr" className="block break-all select-all text-[10px] text-slate-700">{inq.externalId}</code>
+                          <button type="button" className="text-[11px] font-semibold text-teal-700 underline" onClick={() => void copyWebsiteReference(String(inq.externalId))}>کپی شناسه</button>
+                        </div>
+                      )}
                     </td>
                     <td className="py-3 px-3 align-top">
                       <div className="font-bold text-slate-900">{inq.customerName}</div>
@@ -474,24 +444,21 @@ export default function InquiriesInboxView({
                         <span className="text-slate-400">شرح در یادداشت</span>
                       ) : (
                         <div className="space-y-0.5">
-                          {(inq.items || []).slice(0, 2).map((it: any, idx: number) => (
-                            <div key={idx} className="text-slate-700">
-                              {it.title} ({toPersianDigits(it.quantity)}{' '}
-                              {it.unitPrice > 0
-                                ? `× ${formatPersianNumber(it.unitPrice)}`
-                                : 'بدون قیمت'}
-                              )
+                          <details>
+                            <summary className="cursor-pointer font-semibold text-slate-700">{toPersianDigits((inq.items || []).length)} قلم — مشاهده همه اقلام</summary>
+                            <div className="mt-2 space-y-2">
+                              {(inq.items || []).map((it: any, idx: number) => (
+                                <div key={it.id || idx} className="text-slate-700 border-b border-slate-100 pb-1">
+                                  <div>{it.title} — {toPersianDigits(it.quantity)} {it.unit || ''}</div>
+                                  {it.sku && <div dir="ltr" className="font-mono text-[11px] text-slate-500 text-right select-all">{it.sku}</div>}
+                                </div>
+                              ))}
                             </div>
-                          ))}
-                          {(inq.items || []).length > 2 && (
-                            <div className="text-[11px] text-slate-400">
-                              +{toPersianDigits((inq.items || []).length - 2)} قلم دیگر
-                            </div>
-                          )}
+                          </details>
                         </div>
                       )}
                       {inq.notes && (
-                        <div className="text-[11px] text-slate-500 mt-1 max-w-xs truncate">
+                        <div className="text-[11px] text-slate-500 mt-1 max-w-xs whitespace-pre-wrap break-words">
                           {inq.notes}
                         </div>
                       )}
@@ -543,15 +510,15 @@ export default function InquiriesInboxView({
                           className="px-2.5 py-1.5 bg-[#009688] hover:bg-[#007f73] text-white text-[11px] font-bold rounded-lg flex items-center gap-1 cursor-pointer"
                         >
                           <ArrowUpLeft className="w-3.5 h-3.5" />
-                          <span>تبدیل به پیش‌فاکتور</span>
+                          <span>تبدیل به فرصت فروش</span>
                         </button>
-                      ) : inq.proformaId ? (
+                      ) : inq.dealId ? (
                         <button
                           type="button"
-                          onClick={() => onNavigate('proformas')}
+                          onClick={() => onNavigate('deals')}
                           className="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold rounded-lg cursor-pointer"
                         >
-                          مشاهده پیش‌فاکتور
+                          مشاهده فرصت فروش
                         </button>
                       ) : (
                         <span className="text-slate-400">—</span>
@@ -612,7 +579,7 @@ export default function InquiriesInboxView({
 
               <div>
                 <label className="block font-semibold text-slate-700 mb-1">
-                  انتخاب از مشتریان موجود (اختیاری — محاسبه خودکار قیمت گرید مشتری)
+                  انتخاب از مشتریان موجود (اختیاری)
                 </label>
                 <select
                   value={contactId}
@@ -665,7 +632,7 @@ export default function InquiriesInboxView({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="font-bold text-slate-800 flex items-center gap-1.5">
                     <Package className="w-4 h-4 text-teal-600" />
-                    <span>اقلام درخواستی استعلام (انتخاب زنده از کاتالوگ یا ثبت دستی)</span>
+                    <span>اقلام درخواستی (انتخاب از کاتالوگ سپیدار یا ثبت دستی)</span>
                   </div>
                   <button
                     type="button"
@@ -676,8 +643,8 @@ export default function InquiriesInboxView({
                   </button>
                 </div>
 
-                {/* Live Catalog Search Bar */}
-                {catalogItems.length > 0 && (
+                {/* Read-only Sepidar Catalog Search */}
+                {sepidarAuthority.connected && (
                   <div className="space-y-1.5">
                     <div className="relative">
                       <Search className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-2.5" />
@@ -689,9 +656,10 @@ export default function InquiriesInboxView({
                         className="w-full pr-8 pl-3 py-1.5 border border-teal-300 rounded-lg bg-white focus:outline-none focus:border-teal-600"
                       />
                     </div>
+                    {catalogLoading && <div className="text-[11px] text-slate-500">در حال دریافت کالاها از سپیدار…</div>}
+                    {catalogError && <div className="text-[11px] text-rose-700">{catalogError}</div>}
                     <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto pt-0.5">
                       {filteredCatalog.map((cat: any) => {
-                        const unitPrice = resolveCatalogPrice(cat);
                         return (
                           <button
                             key={cat.id || cat.sku}
@@ -699,16 +667,16 @@ export default function InquiriesInboxView({
                             onClick={() => handleAddCatalogItem(cat)}
                             className="px-2.5 py-1 bg-white hover:bg-teal-50 border border-slate-200 hover:border-teal-400 rounded-lg text-[11px] flex items-center gap-1.5 transition-colors cursor-pointer"
                           >
-                            <span className="font-bold text-slate-800">{cat.title}</span>
+                            <span className="font-bold text-slate-800">{cat.name}</span>
                             {cat.sku && (
                               <span className="font-mono text-[10px] text-slate-500">[{cat.sku}]</span>
                             )}
                             <span className="text-teal-700 font-semibold">
-                              {formatPersianNumber(unitPrice)} تومان
+                              قیمت از سپیدار
                             </span>
-                            {typeof cat.stockQuantity === 'number' && (
+                            {typeof cat.availableQuantity === 'number' || typeof cat.stockQuantity === 'number' && (
                               <span className="text-[10px] text-slate-400">
-                                (موجودی: {toPersianDigits(cat.stockQuantity)})
+                                (موجودی: {toPersianDigits(cat.availableQuantity ?? cat.stockQuantity ?? 0)})
                               </span>
                             )}
                           </button>
@@ -717,6 +685,7 @@ export default function InquiriesInboxView({
                     </div>
                   </div>
                 )}
+                {!sepidarAuthority.connected && <div className="text-[11px] text-amber-700">اتصال API سپیدار هنوز فعال نیست؛ درخواست را می‌توان با شرح کالا ثبت کرد، اما SKU رسمی، قیمت و موجودی فقط پس از تطبیق با سپیدار تأیید می‌شوند.</div>}
 
                 {/* Rows Table */}
                 <div className="space-y-2">
@@ -753,21 +722,7 @@ export default function InquiriesInboxView({
                           className="w-full px-2 py-1.5 border border-slate-300 rounded tabular-nums"
                         />
                       </div>
-                      <div className="col-span-4 sm:col-span-3">
-                        <input
-                          type="number"
-                          min={0}
-                          placeholder="قیمت واحد (تومان)"
-                          value={row.unitPrice}
-                          onChange={(e) =>
-                            handleUpdateRow(row.id, {
-                              unitPrice: Number(e.target.value),
-                              priceSource: 'manual',
-                            })
-                          }
-                          className="w-full px-2 py-1.5 border border-slate-300 rounded tabular-nums"
-                        />
-                      </div>
+                      <div className="col-span-4 sm:col-span-3 text-[11px] text-slate-500 text-center">قیمت و موجودی از سپیدار دریافت می‌شود</div>
                       <div className="col-span-12 sm:col-span-1 flex justify-end">
                         <button
                           type="button"
@@ -789,7 +744,7 @@ export default function InquiriesInboxView({
                   </span>
                   <span>
                     جمع برآوردی استعلام:{' '}
-                    <strong className="text-teal-800">{formatPersianNumber(inquiryDraftTotal)} تومان</strong>
+                    <strong className="text-teal-800">قیمت پس از دریافت از سپیدار</strong>
                   </span>
                 </div>
               </div>

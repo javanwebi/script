@@ -101,12 +101,12 @@ async function main() {
 
     // 2. First-run Admin Setup + Repeat Lock + Rate Limit + Session Revoke
     await runCase('2. First-run Admin Setup, Repeat Lock, Login & Session Revoke', async () => {
-      const st = await api('GET', '/api/auth/status');
+      const st = await api('GET', '/api/crm/auth/status');
       assert(st.status === 200, `auth/status failed: ${st.status}`);
 
       const testAdminPass = 'TestAdmin#2026!';
       if (st.json.requiresSetup) {
-        const setup = await api('POST', '/api/auth/setup-admin', {
+        const setup = await api('POST', '/api/crm/auth/setup-admin', {
           body: {
             fullName: 'مدیر تست صنعت‌پیش',
             username: 'admin_test',
@@ -118,7 +118,7 @@ async function main() {
         adminToken = setup.json.token;
 
         // Second setup attempt must be rejected
-        const repeat = await api('POST', '/api/auth/setup-admin', {
+        const repeat = await api('POST', '/api/crm/auth/setup-admin', {
           body: {
             fullName: 'Hacker',
             username: 'hacker',
@@ -128,7 +128,7 @@ async function main() {
         });
         assert(repeat.status === 409 || repeat.status === 403, `Repeat setup allowed: ${repeat.status}`);
       } else {
-        const login = await api('POST', '/api/auth/login', {
+        const login = await api('POST', '/api/crm/auth/login', {
           body: {
             identifier: 'admin',
             password: process.env.CRM_ADMIN_INITIAL_PASSWORD || testAdminPass,
@@ -139,24 +139,24 @@ async function main() {
       }
 
       // Login a second session & revoke it
-      const s2 = await api('POST', '/api/auth/login', {
+      const s2 = await api('POST', '/api/crm/auth/login', {
         body: { identifier: 'admin_test', password: testAdminPass },
       });
       if (s2.status === 200 && s2.json?.token) {
-        const sessionsRes = await api('GET', '/api/auth/sessions', { token: adminToken });
+        const sessionsRes = await api('GET', '/api/crm/auth/sessions', { token: adminToken });
         assert(sessionsRes.status === 200 && sessionsRes.json.data.length >= 2, 'Expected >=2 sessions');
         const other = sessionsRes.json.data.find((x: any) => !x.isCurrent);
         if (other) {
-          const rev = await api('DELETE', `/api/auth/sessions/${other.id}`, { token: adminToken });
+          const rev = await api('DELETE', `/api/crm/auth/sessions/${other.id}`, { token: adminToken });
           assert(rev.status === 200, 'Session revoke failed');
-          const afterRev = await api('GET', '/api/auth/me', { token: s2.json.token });
+          const afterRev = await api('GET', '/api/crm/auth/me', { token: s2.json.token });
           assert(afterRev.status === 401, `Revoked token still worked: ${afterRev.status}`);
         }
       }
 
       // Login rate limit check on a dummy identifier
       for (let i = 0; i < 6; i++) {
-        const fail = await api('POST', '/api/auth/login', {
+        const fail = await api('POST', '/api/crm/auth/login', {
           body: { identifier: 'rate_limit_probe_user', password: 'wrongpassword' },
         });
         if (i === 5) {
@@ -184,7 +184,7 @@ async function main() {
       });
       assert(createRep.status === 201, `Create rep failed: ${createRep.status} ${createRep.text}`);
 
-      const loginRep = await api('POST', '/api/auth/login', {
+      const loginRep = await api('POST', '/api/crm/auth/login', {
         body: { identifier: 'sales_test_1', password: 'SalesUser#2026' },
       });
       assert(loginRep.status === 200 && loginRep.json?.token, 'Sales rep login failed');

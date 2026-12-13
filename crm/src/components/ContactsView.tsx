@@ -30,6 +30,7 @@ import {
   PaymentMethodType,
   PriceList,
   ProformaItem,
+  SepidarAuthorityStatus,
 } from '../types';
 import { crmApi } from '../services/crmApi';
 import {
@@ -90,6 +91,7 @@ interface ContactsViewProps {
   onOpenContactDossier?: (contactId: string) => void;
   onShowToast: (msg: string, type?: 'success' | 'error') => void;
   onBackToDeals?: () => void;
+  sepidarAuthority: SepidarAuthorityStatus;
 }
 
 export default function ContactsView({
@@ -103,6 +105,7 @@ export default function ContactsView({
   onOpenDeal,
   onOpenContactDossier,
   onShowToast,
+  sepidarAuthority,
 }: ContactsViewProps) {
   const [entityFilter, setEntityFilter] = useState<'all' | 'person' | 'company'>('all');
   const [gradeFilter, setGradeFilter] = useState<string>('all');
@@ -124,7 +127,6 @@ export default function ContactsView({
 
   // Active 360° Customer Drawer
   const [activeContactId, setActiveContactId] = useState<string | null>(null);
-  const [provisioningId, setProvisioningId] = useState<string | null>(null);
 
   // Create Contact Modal
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -271,21 +273,6 @@ export default function ContactsView({
     }
   };
 
-  const handleQuickProvisionPortal = async (contact: ContactItem) => {
-    setProvisioningId(contact.id);
-    try {
-      await crmApi.provisionCustomerPortal(contact.id, 'activate');
-      await onRefreshBootstrap();
-      onShowToast(
-        `پنل سایت sanatpish.com برای «${contact.name}» با لیست قیمت گرید ${contact.gradeCode || 'E'} فعال شد.`
-      );
-    } catch (err: any) {
-      onShowToast(err.message || 'خطا در فعال‌سازی پنل سایت');
-    } finally {
-      setProvisioningId(null);
-    }
-  };
-
   const handleToggleStar = async (contact: ContactItem) => {
     try {
       await crmApi.updateContact(contact.id, { isStarred: !contact.isStarred });
@@ -349,8 +336,6 @@ export default function ContactsView({
     }
     setIsCreating(true);
     try {
-      const methods: PaymentMethodType[] =
-        newAllowedMethods.length > 0 ? newAllowedMethods : ['cash'];
       await crmApi.createContact({
         name: newName.trim(),
         type: newType,
@@ -358,28 +343,8 @@ export default function ContactsView({
         mobile: newMobile.trim() || undefined,
         phone: newPhone.trim() || undefined,
         customerCode: newCustomerCode.trim() || undefined,
-        accountingCode: newAccountingCode.trim() || undefined,
         city: newCity.trim() || undefined,
         fieldOfActivity: newFieldOfActivity.trim() || undefined,
-        priceListId: newPriceListId,
-        paymentProfile: {
-          allowedMethods: methods,
-          defaultMethod: methods[0],
-          cashDiscountPercent: 0,
-          creditLimit: Number(newCreditLimit) || 0,
-          creditUsed: 0,
-          creditTermDays: methods.includes('credit') ? 30 : 0,
-          checkLimit: Number(newCheckLimit) || 0,
-          checkMaxDays: methods.includes('check') ? 45 : 0,
-          activeChecksCount: 0,
-          activeChecksAmount: 0,
-        },
-        portalAccount: {
-          enabled: newOpenPortalImmediately,
-          siteUrl: 'https://sanatpish.com/panel',
-          username: newMobile.trim(),
-          status: newOpenPortalImmediately ? 'active' : 'not_created',
-        },
       });
       await onRefreshBootstrap();
       setIsAddModalOpen(false);
@@ -392,7 +357,7 @@ export default function ContactsView({
       setNewCreditLimit('');
       setNewCheckLimit('');
       setNewOpenPortalImmediately(false);
-      onShowToast('مشتری جدید با گرید و شرایط پرداخت انتخابی در دیتابیس ذخیره شد.');
+      onShowToast('پرونده پایه مشتری ایجاد شد؛ اطلاعات تجاری پس از اتصال به سپیدار خوانده می‌شود.');
     } catch (err: any) {
       onShowToast(err.message || 'خطا در ایجاد مشتری');
     } finally {
@@ -467,20 +432,14 @@ export default function ContactsView({
         phone: getVal(r, 'phone'),
         email: getVal(r, 'email'),
         customerCode: getVal(r, 'customerCode'),
-        accountingCode: getVal(r, 'accountingCode'),
         city: getVal(r, 'city'),
         fieldOfActivity: getVal(r, 'fieldOfActivity'),
-        grade: getVal(r, 'grade'),
-        paymentMethods: getVal(r, 'paymentMethods'),
-        creditLimit: getVal(r, 'creditLimit'),
-        checkLimit: getVal(r, 'checkLimit'),
       }));
 
       const res = await crmApi.importContacts({
         rows,
         duplicateStrategy,
         fileName: parsedWorkbook.fileName,
-        defaultPriceListId: importDefaultListId,
       });
 
       await onRefreshBootstrap();
@@ -531,86 +490,10 @@ export default function ContactsView({
         </div>
 
         <div className="p-3 space-y-4">
-          {/* Grade Filter */}
-          <div className="space-y-1.5">
-            <div className="font-bold text-slate-800 flex items-center gap-1.5">
-              <Layers className="w-3.5 h-3.5 text-[#009688]" />
-              <span>گرید لیست قیمت</span>
-            </div>
-            <div className="space-y-0.5">
-              <button
-                type="button"
-                onClick={() => {
-                  setGradeFilter('all');
-                  setCurrentPage(1);
-                }}
-                className={`w-full text-right px-2.5 py-1.5 rounded flex items-center justify-between cursor-pointer ${
-                  gradeFilter === 'all'
-                    ? 'bg-teal-50 text-[#00796b] font-bold'
-                    : 'text-slate-600 hover:bg-slate-50'
-                }`}
-              >
-                <span>همه گریدها</span>
-                <span className="font-mono tabular-nums text-[11px]">
-                  {toPersianDigits(contacts.length)}
-                </span>
-              </button>
-              {priceLists.map((pl) => {
-                const count = contacts.filter((c) => c.priceListId === pl.id).length;
-                return (
-                  <button
-                    key={pl.id}
-                    type="button"
-                    onClick={() => {
-                      setGradeFilter(pl.id);
-                      setCurrentPage(1);
-                    }}
-                    className={`w-full text-right px-2.5 py-1.5 rounded flex items-center justify-between cursor-pointer ${
-                      gradeFilter === pl.id
-                        ? 'bg-teal-50 text-[#00796b] font-bold'
-                        : 'text-slate-600 hover:bg-slate-50'
-                    }`}
-                  >
-                    <span>گرید {pl.code}</span>
-                    <span className="font-mono tabular-nums text-[11px]">
-                      {toPersianDigits(count)}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Payment Method Filter */}
-          <div className="space-y-1.5 pt-3 border-t border-slate-100">
-            <div className="font-bold text-slate-800 flex items-center gap-1.5">
-              <CreditCard className="w-3.5 h-3.5 text-[#009688]" />
-              <span>روش همکاری مالی</span>
-            </div>
-            <div className="space-y-0.5">
-              {[
-                { id: 'all', label: 'همه روش‌ها' },
-                { id: 'cash', label: 'نقدی' },
-                { id: 'credit', label: 'اعتباری (مدت‌دار)' },
-                { id: 'check', label: 'چکی (صیادی)' },
-              ].map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => {
-                    setPaymentFilter(opt.id as any);
-                    setCurrentPage(1);
-                  }}
-                  className={`w-full text-right px-2.5 py-1.5 rounded cursor-pointer ${
-                    paymentFilter === opt.id
-                      ? 'bg-teal-50 text-[#00796b] font-bold'
-                      : 'text-slate-600 hover:bg-slate-50'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
+          <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 space-y-1.5">
+            <div className="font-bold text-slate-800">اطلاعات تجاری مشتری</div>
+            <p className="text-[11px] leading-5 text-slate-500">گرید، قیمت اختصاصی، اعتبار و روش پرداخت فقط از سپیدار خوانده می‌شوند و در CRM قابل ویرایش نیستند.</p>
+            <span className={sepidarAuthority.connected ? 'text-emerald-700 font-semibold' : 'text-amber-700 font-semibold'}>{sepidarAuthority.connected ? 'اتصال سپیدار فعال' : 'در انتظار API سپیدار'}</span>
           </div>
 
           {/* Portal Status Filter */}
@@ -779,75 +662,12 @@ export default function ContactsView({
           </div>
         </div>
 
-        {/* Bulk Action Bar (Shown when rows selected) */}
         {selectedIds.length > 0 && (
           <div className="bg-[#1c2841] text-white px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 shrink-0">
-            <div className="flex items-center gap-2 font-semibold">
-              <span>{toPersianDigits(selectedIds.length)} مشتری انتخاب شده</span>
-              <button
-                type="button"
-                onClick={() => setSelectedIds([])}
-                className="text-slate-300 hover:text-white underline text-[11px] cursor-pointer"
-              >
-                لغو انتخاب
-              </button>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <select
-                value={bulkPriceListId}
-                onChange={(e) => setBulkPriceListId(e.target.value)}
-                className="bg-slate-800 border border-slate-600 text-white rounded px-2.5 py-1 text-xs"
-              >
-                <option value="">تغییر گرید لیست قیمت...</option>
-                {priceLists.map((pl) => (
-                  <option key={pl.id} value={pl.id}>
-                    تخصیص گرید {pl.code}
-                  </option>
-                ))}
-              </select>
-
-              <select
-                value={bulkPaymentMode}
-                onChange={(e) => setBulkPaymentMode(e.target.value)}
-                className="bg-slate-800 border border-slate-600 text-white rounded px-2.5 py-1 text-xs"
-              >
-                <option value="">تغییر روش پرداخت...</option>
-                <option value="cash">فقط نقدی</option>
-                <option value="cash_credit">نقدی + اعتباری</option>
-                <option value="cash_check">نقدی + چکی</option>
-                <option value="all_three">نقدی + اعتباری + چکی</option>
-              </select>
-
-              <label className="flex items-center gap-1.5 text-xs bg-slate-800 border border-slate-600 rounded px-2.5 py-1 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={bulkEnablePortal}
-                  onChange={(e) => setBulkEnablePortal(e.target.checked)}
-                  className="accent-teal-500"
-                />
-                <span>فعال‌سازی پنل سایت</span>
-              </label>
-
-              <button
-                type="button"
-                disabled={isBulkSaving}
-                onClick={handleBulkApply}
-                className="px-3.5 py-1 bg-[#00a86b] hover:bg-[#008f5a] text-white rounded font-semibold cursor-pointer flex items-center gap-1"
-              >
-                {isBulkSaving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                <span>اعمال گروهی</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={handleBulkDelete}
-                className="px-2.5 py-1 bg-red-600 hover:bg-red-700 text-white rounded font-semibold cursor-pointer flex items-center gap-1"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                <span>حذف</span>
-              </button>
-            </div>
+            <span>{toPersianDigits(selectedIds.length)} مشتری انتخاب شده</span>
+            <span className="text-[11px] text-slate-300">اطلاعات مالی و پنل از این بخش به‌صورت گروهی تغییر نمی‌کند.</span>
+            <button type="button" onClick={handleBulkDelete} className="px-2.5 py-1 bg-red-600 hover:bg-red-700 text-white rounded font-semibold flex items-center gap-1"><Trash2 className="w-3.5 h-3.5"/>حذف</button>
+            <button type="button" onClick={()=>setSelectedIds([])} className="text-slate-300 hover:text-white underline text-[11px]">لغو انتخاب</button>
           </div>
         )}
 
@@ -880,7 +700,7 @@ export default function ContactsView({
               <span>
                 <strong className="text-slate-800">ورودی:</strong> ثبت دستی یا ایمپورت اکسل
                 <span className="mx-2 text-slate-300">·</span>
-                <strong className="text-slate-800">خروجی:</strong> قیمت اختصاصی گرید و شرایط پرداخت در معاملات، حسابداری و پنل سایت sanatpish.com
+                <strong className="text-slate-800">خروجی:</strong> پرونده مشتری و پیگیری فروش؛ اطلاعات تجاری و اسناد رسمی از سپیدار خوانده می‌شوند
               </span>
               <span className="font-mono tabular-nums text-slate-500">
                 نمایش {toPersianDigits(filteredContacts.length)} مشتری
@@ -904,8 +724,7 @@ export default function ContactsView({
                     </th>
                     <th className="py-2.5 px-3 min-w-[200px]">مشتری و شرکت</th>
                     <th className="py-2.5 px-3 whitespace-nowrap">تماس و کدینگ</th>
-                    <th className="py-2.5 px-3 whitespace-nowrap">گرید لیست قیمت</th>
-                    <th className="py-2.5 px-3 min-w-[180px]">شرایط پرداخت (نقدی / اعتباری / چکی)</th>
+                    <th className="py-2.5 px-3 min-w-[180px]">اطلاعات تجاری سپیدار</th>
                     <th className="py-2.5 px-3 whitespace-nowrap">پنل سایت sanatpish.com</th>
                     <th className="py-2.5 px-3 text-center whitespace-nowrap">مدیریت</th>
                   </tr>
@@ -913,7 +732,7 @@ export default function ContactsView({
                 <tbody className="divide-y divide-slate-100">
                   {paginatedContacts.length === 0 ? (
                     <tr>
-                      <td colSpan={7} className="py-12 text-center text-slate-500 space-y-2">
+                      <td colSpan={6} className="py-12 text-center text-slate-500 space-y-2">
                         <div>مشتری مطابق فیلتر انتخابی یافت نشد.</div>
                         <button
                           type="button"
@@ -1001,66 +820,24 @@ export default function ContactsView({
                             )}
                             <div className="text-[11px] text-slate-500 mt-0.5">
                               {c.customerCode || '-'}
-                              {c.accountingCode ? ` · تفضیلی: ${c.accountingCode}` : ''}
+                              {c.accountingCode ? ` · کد حساب سپیدار: ${c.accountingCode}` : ' · کد حساب سپیدار متصل نشده'}
                             </div>
                           </td>
 
-                          {/* Assigned Grade / Price List */}
-                          <td className="py-3 px-3 whitespace-nowrap">
-                            <div className="font-bold text-[#00796b]">
-                              گرید {pl?.code || c.gradeCode || 'E'}
-                            </div>
-                            <div className="text-[11px] text-slate-500 truncate max-w-[160px]">
-                              {pl?.name || 'لیست پایه'}
-                            </div>
-                          </td>
-
-                          {/* Payment Profile (Cash / Credit / Check) */}
                           <td className="py-3 px-3">
-                            <div className="font-semibold text-slate-800">
-                              {methods
-                                .map((m) =>
-                                  m === 'cash' ? 'نقدی' : m === 'credit' ? 'اعتباری' : 'چکی'
-                                )
-                                .join(' · ')}
-                            </div>
-                            <div className="text-[11px] text-slate-500 mt-0.5 font-mono tabular-nums">
-                              {methods.includes('credit') && (c.paymentProfile?.creditLimit || 0) > 0
-                                ? `اعتبار باقیمانده: ${toPersianDigits(formatIRR(creditRem))}`
-                                : methods.includes('check') && (c.paymentProfile?.checkLimit || 0) > 0
-                                ? `سقف چک: ${toPersianDigits(
-                                    formatIRR(c.paymentProfile?.checkLimit || 0)
-                                  )}`
-                                : 'تسویه نقدی'}
-                            </div>
+                            <div className="font-semibold text-slate-700">{c.commercialDataStatus === 'linked' ? 'متصل به سپیدار' : 'در انتظار اتصال سپیدار'}</div>
+                            <div className="text-[11px] text-slate-500 mt-0.5">قیمت، اعتبار و شرایط پرداخت فقط‌خواندنی</div>
                           </td>
 
                           {/* Portal Status + One-click Provision */}
                           <td className="py-3 px-3 whitespace-nowrap">
-                            {c.portalAccount?.enabled ? (
+                            {c.portalAccount?.enabled && c.portalAccount?.portalUserId && /^[0-9a-f-]{36}$/i.test(c.portalAccount.portalUserId) ? (
                               <div className="space-y-0.5">
-                                <div className="text-emerald-700 font-bold flex items-center gap-1">
-                                  <Check className="w-3.5 h-3.5" />
-                                  <span>پنل فعال</span>
-                                </div>
-                                <div className="text-[10px] font-mono text-slate-500" dir="ltr">
-                                  {c.portalAccount.portalUserId || c.portalAccount.username}
-                                </div>
+                                <div className="text-emerald-700 font-bold flex items-center gap-1"><Check className="w-3.5 h-3.5" /><span>حساب سایت متصل</span></div>
+                                <div className="text-[10px] text-slate-500">هویت تأییدشده</div>
                               </div>
                             ) : (
-                              <button
-                                type="button"
-                                disabled={provisioningId === c.id}
-                                onClick={() => handleQuickProvisionPortal(c)}
-                                className="px-2.5 py-1 bg-white border border-[#009688] text-[#009688] hover:bg-teal-50 rounded text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
-                              >
-                                {provisioningId === c.id ? (
-                                  <Loader2 className="w-3 h-3 animate-spin" />
-                                ) : (
-                                  <Globe className="w-3 h-3" />
-                                )}
-                                <span>افتتاح پنل سایت</span>
-                              </button>
+                              <span className="text-[11px] text-amber-700">اتصال حساب پس از تکمیل API امن سایت</span>
                             )}
                           </td>
 
@@ -1098,6 +875,7 @@ export default function ContactsView({
         proformas={proformas}
         finalInvoices={finalInvoices}
         customerEvents={customerEvents}
+        sepidarAuthority={sepidarAuthority}
         onClose={() => setActiveContactId(null)}
         onUpdated={onRefreshBootstrap}
         onOpenDeal={onOpenDeal}
@@ -1113,7 +891,7 @@ export default function ContactsView({
           >
             <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
               <h2 className="text-sm font-bold text-slate-900">
-                ثبت مشتری جدید (همراه با گرید قیمت، شرایط پرداخت و پنل سایت)
+                ثبت پرونده پایه مشتری در CRM
               </h2>
               <button
                 type="button"
@@ -1179,8 +957,8 @@ export default function ContactsView({
                     dir="ltr"
                   />
                 </div>
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">کد تفضیلی حسابداری</label>
+                {false && <div>
+                  <label className="block font-semibold text-slate-700 mb-1">کد حساب سپیدار (فقط‌خواندنی)</label>
                   <input
                     type="text"
                     value={newAccountingCode}
@@ -1189,7 +967,7 @@ export default function ContactsView({
                     className="w-full px-3 py-2 border border-slate-300 rounded-md font-mono text-left"
                     dir="ltr"
                   />
-                </div>
+                </div>}
                 <div>
                   <label className="block font-semibold text-slate-700 mb-1">شهر</label>
                   <input
@@ -1210,7 +988,7 @@ export default function ContactsView({
                 </div>
               </div>
 
-              {/* Grade & Payment Setup */}
+              {false && (
               <div className="pt-3 border-t border-slate-200 space-y-3">
                 <div>
                   <label className="block font-bold text-slate-800 mb-1">
@@ -1304,6 +1082,7 @@ export default function ContactsView({
                   </span>
                 </label>
               </div>
+              )}
             </div>
 
             <div className="px-5 py-3 bg-slate-50 border-t border-slate-200 flex justify-end gap-2">
@@ -1363,7 +1142,7 @@ export default function ContactsView({
                       : 'فایل اکسل مشتریان خود را انتخاب کنید'}
                   </div>
                   <div className="text-[11px] text-slate-500 mt-1">
-                    پشتیبانی از ستون‌های گرید (A تا E)، روش پرداخت (نقدی، اعتباری، چکی)، سقف اعتبار و کد تفضیلی حسابداری
+                    ایمپورت فقط اطلاعات هویتی و ارتباطی را وارد CRM می‌کند؛ اطلاعات تجاری از سپیدار خوانده می‌شود.
                   </div>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
@@ -1412,6 +1191,7 @@ export default function ContactsView({
                       </select>
                     </div>
 
+                    {false && (
                     <div>
                       <label className="block text-[11px] font-semibold text-slate-700 mb-1">
                         گرید پیش‌فرض (اگر در اکسل خالی بود)
@@ -1429,6 +1209,7 @@ export default function ContactsView({
                       </select>
                     </div>
 
+                    )}
                     <div>
                       <label className="block text-[11px] font-semibold text-slate-700 mb-1">
                         مدیریت موارد تکراری (موبایل / کد مشتری)
@@ -1456,13 +1237,8 @@ export default function ContactsView({
                         { key: 'mobile', label: 'شماره موبایل' },
                         { key: 'phone', label: 'تلفن ثابت' },
                         { key: 'customerCode', label: 'کد مشتری' },
-                        { key: 'accountingCode', label: 'کد تفضیلی حسابداری' },
                         { key: 'city', label: 'شهر / استان' },
                         { key: 'fieldOfActivity', label: 'زمینه فعالیت' },
-                        { key: 'grade', label: 'ستون گرید (A تا E)' },
-                        { key: 'paymentMethods', label: 'ستون روش پرداخت (نقدی/اعتباری/چکی)' },
-                        { key: 'creditLimit', label: 'ستون سقف اعتبار' },
-                        { key: 'checkLimit', label: 'ستون سقف چک' },
                       ].map((f) => (
                         <div key={f.key}>
                           <label className="block text-[11px] text-slate-700 font-semibold mb-1">

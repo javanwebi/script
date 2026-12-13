@@ -51,15 +51,17 @@ test('belts retain their family size selector while non-belt SKU pages do not sh
 
 test('customer-specific prices and cart permissions are enforced in the unified product page', () => {
   assert.ok(page.includes('currentUser.canViewPrices === true'));
-  assert.ok(page.includes('getCurrentCustomerSkuPrice'));
+  assert.match(page, /currentUser\.canViewPrices === true && isPortalRoute/);
+  assert.match(page, /canReadPrice \? read\('\/api\/portal\/sepidar\/products\//);
+  assert.doesNotMatch(page, /getCurrentCustomerSkuPrice|getSkuPriceForList/);
   assert.ok(page.includes('data-testid="belt-request-quote"'));
   assert.ok(page.includes("ثبت درخواست پیش‌فاکتور"));
   assert.ok(page.includes('onClick={() => void handleQuoteRequest()}'));
-  assert.ok(page.includes('window.location.pathname.startsWith("/account") ? "/account?tab=orders_pricelist&filter=quote_pending" : "/consumer-dashboard?tab=orders&filter=quote_pending"'));
+  assert.ok(page.includes('navigate(customerQuoteOrdersPath(currentUser))'));
   assert.doesNotMatch(page, /handleAddToCart/);
   assert.ok(page.includes('if (!currentUser) {'));
   assert.ok(page.includes('openAuthModal(window.location.pathname + window.location.search);'));
-  assert.ok(familyGrid.includes('canShowPrices && unitPrice > 0'));
+  assert.match(familyGrid, /const canShowPrices = false/);
   assert.ok(familyGrid.includes('submitInquiryItems'));
   assert.ok(familyGrid.includes('ثبت درخواست پیش‌فاکتور'));
   assert.ok(familyGrid.includes('quantityFor'));

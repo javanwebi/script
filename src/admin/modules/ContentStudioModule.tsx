@@ -30,7 +30,7 @@ const permissions: Record<keyof PortalPermissionsConfig, string> = {
   showKpi3: "نمایش کادر سوم",
   showKpi4: "نمایش کادر چهارم",
   showAnnouncements: "نمایش اطلاعیه‌ها",
-  allowExcelPriceListDownload: "دانلود اکسل در سفارشات",
+
   showClubBarChart: "نمودار باشگاه",
   allowQuickSkuOrder: "ثبت سفارش با کد کالا",
   showCreditLimitCard: "نمایش اعتبار",
@@ -42,7 +42,7 @@ const textLabels: Record<string, string> = {
   heroWelcomePrefix: "عنوان بالای پنل",
   heroSubtitle: "توضیح پنل",
   primaryCtaLabel: "دکمه اصلی",
-  excelDownloadButtonLabel: "دکمه دانلود اکسل",
+
   clubChartTitle: "عنوان نمودار",
   clubChartSubtitle: "توضیح نمودار",
   clubDetailsButtonLabel: "دکمه جوایز",

@@ -22,8 +22,8 @@ const nf = (n: number) => toPersianDigits(n.toLocaleString("en-US"));
 const clean = (s?: string) => (s || "").trim();
 const normalize = (s: string) => s.toLocaleLowerCase("fa").replace(/ي/g, "ی").replace(/ك/g, "ک").replace(/\s+/g, " ").trim();
 const realImage = (p: Product) => Boolean(p.hasCatalogueImage && p.images?.[0]);
-const priceOf = (p: Product) => (!p.inquiryOnly && Number(p.prices?.retail || 0) > 0) ? Number(p.prices.retail) : 0;
-const inStock = (p: Product) => p.stockKnown === true && p.stock > 0 && !p.inquiryOnly;
+const priceOf = (_p: Product) => 0; // No local catalogue price is authoritative.
+const inStock = (_p: Product) => false; // Stock is read from Sepidar only.
 const skuCount = (p: Product) => p.variants?.length || 0;
 const values = (products: Product[]) => Array.from(new Set(products.flatMap(getProductDisplayBrands))).sort((a, b) => a.localeCompare(b, "fa"));
 
@@ -182,7 +182,7 @@ export const PulleyCatalogPage: React.FC<Props> = ({ products, directSkuCodes = 
         <label className="pc-option"><input type="checkbox" checked={photoOnly} onChange={e => { setPhotoOnly(e.target.checked); setPage(1); }}/><span>دارای تصویر تأییدشده</span><small>{nf(imageCount)}</small></label>
         {knownStockCount > 0 && <label className="pc-option"><input type="checkbox" checked={availableOnly} onChange={e => { setAvailableOnly(e.target.checked); setPage(1); }}/><span>موجودی تأییدشده</span><small>{nf(knownStockCount)}</small></label>}
       </div>
-      <div className="pc-filter-note"><Info size={16}/><span>فقط مشخصات ثبت‌شده نمایش داده می‌شوند. قیمت و موجودی نامشخص، قابل استعلام هستند.</span></div>
+      <div className="pc-filter-note"><Info size={16}/><span>مشخصات فنی از کاتالوگ سایت؛ قیمت و موجودی رسمی فقط از سپیدار خوانده می‌شوند.</span></div>
     </div>
   );
 

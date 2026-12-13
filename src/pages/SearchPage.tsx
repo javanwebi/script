@@ -41,7 +41,7 @@ const POPULAR_TERMS = [
   'کاسه نمد',
 ];
 
-type SortMode = 'relevance' | 'code_asc' | 'name_asc' | 'stock_desc';
+type SortMode = 'relevance' | 'code_asc' | 'name_asc';
 
 export const SearchPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -52,7 +52,6 @@ export const SearchPage: React.FC = () => {
   const [localQuery, setLocalQuery] = useState(queryParam);
   const [selectedCategory, setSelectedCategory] = useState<string>(categoryParam);
   const [selectedBrand, setSelectedBrand] = useState<string>(brandParam);
-  const [onlyInStock, setOnlyInStock] = useState(false);
   const [onlyWithImage, setOnlyWithImage] = useState(false);
   const [sortBy, setSortBy] = useState<SortMode>('relevance');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
@@ -111,7 +110,6 @@ export const SearchPage: React.FC = () => {
     return directSkus.filter(item => {
       if (selectedCategory !== 'all' && item.categorySlug !== selectedCategory) return false;
       if (onlyWithImage && !item.imageUrl) return false;
-      if (onlyInStock) return false; // Direct SKU endpoint has no authoritative stock field.
       const specText = (item.technicalSpecs || []).map(spec => `${spec.key} ${spec.value}`).join(' ');
       const haystack = [
         item.skuCode, item.name, item.categoryName, item.submenu,
@@ -119,7 +117,7 @@ export const SearchPage: React.FC = () => {
       ].filter(Boolean).join(' ').toLowerCase();
       return (isCodeQuery && normalizeSkuCodeForSearch(item.skuCode).includes(queryCode)) || haystack.includes(q);
     }).slice(0, 24);
-  }, [directSkus, queryParam, selectedCategory, onlyWithImage, onlyInStock]);
+  }, [directSkus, queryParam, selectedCategory, onlyWithImage]);
 
   const availableBrands = useMemo(() => {
     const counts = new Map<string, number>();
@@ -149,9 +147,6 @@ export const SearchPage: React.FC = () => {
       if (selectedBrand !== 'all' && !productHasDisplayBrand(product, selectedBrand)) {
         return false;
       }
-      if (onlyInStock && !(product.stockKnown === true && product.stock > 0 && !product.inquiryOnly)) {
-        return false;
-      }
       if (onlyWithImage && !product.hasCatalogueImage) {
         return false;
       }
@@ -164,15 +159,8 @@ export const SearchPage: React.FC = () => {
     if (sortBy === 'name_asc') {
       return [...list].sort((a, b) => a.name.localeCompare(b.name, 'fa'));
     }
-    if (sortBy === 'stock_desc') {
-      return [...list].sort((a, b) => {
-        const aStock = a.stockKnown && !a.inquiryOnly ? a.stock : -1;
-        const bStock = b.stockKnown && !b.inquiryOnly ? b.stock : -1;
-        return bStock - aStock;
-      });
-    }
     return list;
-  }, [rawResults, selectedCategory, selectedBrand, onlyInStock, onlyWithImage, sortBy]);
+  }, [rawResults, selectedCategory, selectedBrand, onlyWithImage, sortBy]);
 
   const matchingDirectSkus = useMemo(
     () => directSkuQueryMatches.filter(item =>
@@ -201,12 +189,6 @@ export const SearchPage: React.FC = () => {
       items.sort((a, b) => a.product.code.localeCompare(b.product.code, 'en', { numeric: true }));
     } else if (sortBy === 'name_asc') {
       items.sort((a, b) => a.product.name.localeCompare(b.product.name, 'fa'));
-    } else if (sortBy === 'stock_desc') {
-      items.sort((a, b) => {
-        const aStock = a.product.stockKnown && !a.product.inquiryOnly ? a.product.stock : -1;
-        const bStock = b.product.stockKnown && !b.product.inquiryOnly ? b.product.stock : -1;
-        return bStock - aStock;
-      });
     }
     return items;
   }, [filteredResults, matchingDirectSkus, sortBy]);
@@ -232,7 +214,6 @@ export const SearchPage: React.FC = () => {
   const handleResetFilters = () => {
     setSelectedCategory('all');
     setSelectedBrand('all');
-    setOnlyInStock(false);
     setOnlyWithImage(false);
     setSortBy('relevance');
     const params: Record<string, string> = {};
@@ -243,7 +224,6 @@ export const SearchPage: React.FC = () => {
   const hasActiveFilters =
     selectedCategory !== 'all' ||
     selectedBrand !== 'all' ||
-    onlyInStock ||
     onlyWithImage ||
     sortBy !== 'relevance';
 
@@ -464,18 +444,10 @@ export const SearchPage: React.FC = () => {
             </select>
 
             {/* Quick Toggles */}
-            <button
-              type="button"
-              onClick={() => setOnlyInStock(prev => !prev)}
-              className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-xs font-bold transition-colors cursor-pointer ${
-                onlyInStock
-                  ? 'border-emerald-600 bg-emerald-50 text-emerald-800'
-                  : 'border-[#CBD2D8] bg-white text-[#55565A] hover:border-slate-400'
-              }`}
-            >
+            <span className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs font-bold text-slate-500">
               <CheckCircle2 className="h-3.5 w-3.5" />
-              فقط موجودی قطعی
-            </button>
+              موجودی فقط از سپیدار دریافت می‌شود
+            </span>
 
             <button
               type="button"
@@ -505,7 +477,6 @@ export const SearchPage: React.FC = () => {
               <option value="relevance">مرتبط‌ترین نتیجه</option>
               <option value="code_asc">کد فنی (صعودی)</option>
               <option value="name_asc">نام قطعه (الفبایی)</option>
-              <option value="stock_desc">بیشترین موجودی</option>
             </select>
 
             <div className="inline-flex rounded-lg border border-[#CBD2D8] bg-[#F8FAFC] p-0.5">
@@ -571,17 +542,6 @@ export const SearchPage: React.FC = () => {
                 >
                   برند: {selectedBrand}
                   <X className="h-3 w-3 text-slate-500" />
-                </button>
-              )}
-
-              {onlyInStock && (
-                <button
-                  type="button"
-                  onClick={() => setOnlyInStock(false)}
-                  className="inline-flex items-center gap-1 rounded-md border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-800 cursor-pointer"
-                >
-                  فقط موجودی قطعی
-                  <X className="h-3 w-3" />
                 </button>
               )}
 
