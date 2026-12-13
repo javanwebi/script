@@ -98,3 +98,16 @@ Until the adapter is verified:
 - No Sepidar request is sent.
 - No Nginx, port 3013, port 3021, service or live website route is changed.
 - No merge to main or deployment is authorized.
+
+
+## Live schema checkpoint and Sepidar credential staging (2026-12-14)
+
+The latest owner-supplied read-only VPS query reported 142 CRM base tables and all three 0005 website price-policy tables present. No migration ledger table was found. This proves the expected 0005 table shape is present, but does not prove which command applied it. Do not run the old 0005 apply command against this 142-table schema.
+
+The first-staff read-only query reported one staff row, one matching auth.users identity, an active primary-admin flag, and the super_admin role. The schema_metadata.admin_claimed flag remains false. In the current PostgreSQL auth code, first-run setup is determined by the count of crm.staff_users, not by admin_claimed; the flag is not an authoritative login test. A real staff login and /api/auth/me check are still required.
+
+Migration 0006 adds only crm.sepidar_connection_settings to the exact 142-table baseline. Its plan command is read-only. Apply requires the exact release SHA, a freshly reviewed plan hash, a non-empty backup with matching SHA-256, a successful isolated restore rehearsal, explicit approval, and an advisory lock. The expected post-migration schema is 143 tables. It fails closed on any missing or unexpected table.
+
+The CRM now has a super-admin-only form to save the Sepidar base URL, API Key, and a pre-issued login token. The two secret values are encrypted with AES-256-GCM before PostgreSQL storage; the 32-byte Base64 key is supplied only through CRM_SEPIDAR_CREDENTIALS_ENCRYPTION_KEY. The browser never receives stored secret values. Blank secret inputs preserve existing credentials.
+
+Credential storage is not a live Sepidar connection. No Sepidar HTTP request is made by saving credentials. There is no login/token-acquisition request, no POST to Sepidar, and no test-connection request until the official API contract and GET endpoints are supplied. The header names and token prefix are stored as owner-configurable metadata and must be matched to the official documentation before the gateway is enabled.

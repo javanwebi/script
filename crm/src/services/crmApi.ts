@@ -299,6 +299,46 @@ export const crmApi = {
   // Sepidar commercial authority: read-only endpoints only.
   getSepidarStatus: () =>
     requestJson<{ ok: boolean; data: SepidarAuthorityStatus }>('/api/crm/sepidar/status'),
+  getSepidarCredentialConfig: () =>
+    requestJson<{
+      ok: boolean;
+      data: {
+        configured: boolean;
+        baseUrl: string;
+        apiKeyHeaderName: string;
+        loginTokenHeaderName: string;
+        loginTokenPrefix: string;
+        apiKeyConfigured: boolean;
+        loginTokenConfigured: boolean;
+        encryptionReady: boolean;
+        updatedAt: string | null;
+      };
+    }>('/api/crm/sepidar/config'),
+  saveSepidarCredentialConfig: (payload: {
+    baseUrl: string;
+    apiKeyHeaderName: string;
+    loginTokenHeaderName: string;
+    loginTokenPrefix: string;
+    apiKey?: string;
+    loginToken?: string;
+  }) =>
+    requestJson<{
+      ok: boolean;
+      data: {
+        configured: boolean;
+        baseUrl: string;
+        apiKeyHeaderName: string;
+        loginTokenHeaderName: string;
+        loginTokenPrefix: string;
+        apiKeyConfigured: boolean;
+        loginTokenConfigured: boolean;
+        encryptionReady: boolean;
+        updatedAt: string | null;
+      };
+    }>('/api/crm/sepidar/config', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
   getSepidarProducts: (query = '') =>
     requestJson<{ ok: boolean; source: 'sepidar'; readOnly: true; data: SepidarReadPage<SepidarProduct> }>('/api/crm/sepidar/products?q=' + encodeURIComponent(query)),
   getSepidarCustomers: (query = '') =>
