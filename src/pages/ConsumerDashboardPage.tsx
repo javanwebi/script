@@ -24,8 +24,6 @@ import {
   Sparkles,
   User,
   LogOut,
-  Download,
-  FileSpreadsheet,
   Tag,
   Heart,
   ChevronLeft,
@@ -48,7 +46,6 @@ import {
   PortalBannerItem,
   PortalAnnouncementItem,
 } from "../services/portalContentService";
-import { pricingCreditService } from "../services/pricingCreditService";
 import type { Product } from "../types";
 const PortalInquiries = React.lazy(() => import("../components/portal/PortalInquiries").then((m) => ({ default: m.PortalInquiries })));
 const PortalRecentOrders = React.lazy(() => import("../components/portal/PortalRecentOrders").then((m) => ({ default: m.PortalRecentOrders })));
@@ -89,7 +86,7 @@ interface CustomerOrderItem {
 }
 
 export const ConsumerDashboardPage: React.FC = () => {
-  const { currentUser, logout, updateProfile } = useAuth();
+  const { currentUser, updateProfile } = useAuth();
   const user = currentUser;
   const { submitInquiryItems, cart: cartItems = [], orders: customerOrders, inquiries } = useCart();
   const navigate = useNavigate();
@@ -318,16 +315,6 @@ export const ConsumerDashboardPage: React.FC = () => {
     }
   };
 
-  const handleDownloadMyPriceListExcel = () => {
-    if (!resolvedConfig.permissions.allowExcelPriceListDownload) return;
-    if (user?.canViewPrices !== true) {
-      showToast("دسترسی مشاهده قیمت برای این حساب فعال نیست؛ با پشتیبانی تماس بگیرید.");
-      return;
-    }
-    pricingCreditService.downloadCurrentCustomerPriceListExcel("xlsx");
-    showToast("فایل «اکسل قیمت‌های به‌روز حساب شما» (.xlsx) با موفقیت آماده شد.");
-  };
-
   const handleBannerAction = (banner: PortalBannerItem) => {
     if (banner.ctaLinkOrTab.startsWith("/")) {
       navigate(banner.ctaLinkOrTab);
@@ -390,7 +377,7 @@ export const ConsumerDashboardPage: React.FC = () => {
     .reduce((acc, o) => acc + o.totalAmount, 0), [orders]);
   const activeOrder = orders.find((o) => o.status !== "cancelled" && o.status !== "delivered") || orders.find((o) => o.status === "delivered");
   const filteredOrders = orders.filter((o) => matchesCustomerOrderFilter(o, orderFilter));
-  const filterCounts = Object.fromEntries(customerOrderFilters.map(([key]) => [key, orders.filter((o) => matchesCustomerOrderFilter(o, key)).length + inquiries.filter((q) => matchesQuoteFilter(q, key)).length])) as Record<CustomerOrderFilter, number>;
+  const filterCounts = Object.fromEntries(customerOrderFilters.map(([key]) => [key, orders.filter((o) => matchesCustomerOrderFilter(o, key)).length + inquiries.filter((q) => Boolean(currentUser?.id && q.customerId === currentUser.id) && matchesQuoteFilter(q, key)).length])) as Record<CustomerOrderFilter, number>;
   const filteredReceipts = orders.filter((o) => receiptFilter === "all" || (receiptFilter === "paid" ? o.paymentStatus === "paid" : o.paymentStatus !== "paid"));
   const paidCount = useMemo(() => orders.filter((o) => o.paymentStatus === "paid").length, [orders]);
 
@@ -410,10 +397,6 @@ export const ConsumerDashboardPage: React.FC = () => {
         menus={enabledMenus}
         activeTab={activeTab}
         onTab={setActiveTab}
-        onLogout={() => {
-          logout();
-          navigate("/");
-        }}
         texts={resolvedConfig.uiTexts}
         labels={resolvedConfig.labels}
         appearance={resolvedConfig.appearance}
@@ -779,18 +762,6 @@ export const ConsumerDashboardPage: React.FC = () => {
                   </p>
                 </div>
 
-                {resolvedConfig.permissions.allowExcelPriceListDownload && (
-                  <button
-                    type="button"
-                    onClick={handleDownloadMyPriceListExcel}
-                    className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black flex items-center gap-2 cursor-pointer shadow-sm transition"
-                  >
-                    <Download className="w-4 h-4" />
-                    <span>
-                      {resolvedConfig.uiTexts.excelDownloadButtonLabel} (.xlsx)
-                    </span>
-                  </button>
-                )}
               </div>
 
               <CustomerOrderFilters value={orderFilter} onChange={setOrderFilter} counts={filterCounts} />
@@ -798,12 +769,6 @@ export const ConsumerDashboardPage: React.FC = () => {
                 <PortalInquiries labels={resolvedConfig.labels} filter={orderFilter} hideHeader />
               </Suspense>
               {filterCounts[orderFilter] === 0 && <p className="rounded-xl bg-slate-50 p-6 text-sm text-slate-500">درخواست یا سفارشی با این وضعیت یافت نشد.</p>}
-              {orderFilter === "all" && (
-              <div className="consumer-summary-duo">
-                <div><Package size={23}/><span>تعداد سفارش‌ها</span><strong>{toPersianDigits(orders.length)} سفارش</strong></div>
-                <div><ShoppingBag size={23}/><span>مجموع خریدهای پرداخت‌شده</span><strong>{formatPrice(totalSpent)} تومان</strong></div>
-              </div>
-              )}
               {orderFilter === "all" && activeOrder && (
                 <section className="consumer-order-highlight" aria-label="آخرین سفارش">
                   <div className="consumer-order-highlight-head">
@@ -973,11 +938,6 @@ export const ConsumerDashboardPage: React.FC = () => {
                 </button>
               )}
               <div className="consumer-quickbuy-footer">
-                {resolvedConfig.permissions.allowExcelPriceListDownload && (
-                  <button type="button" className="consumer-excel-shortcut" onClick={handleDownloadMyPriceListExcel}>
-                    <FileSpreadsheet size={29}/><span><strong>دانلود اکسل لیست قیمت من</strong><small>در صورت انتشار لیست قیمت برای حساب شما</small></span><ChevronLeft size={19}/>
-                  </button>
-                )}
                 {enabledMenus.some((m) => m.id === "purchase_list") && (
                   <button type="button" className="consumer-multicode-shortcut" onClick={() => setActiveTab("purchase_list")}>
                     <Layers size={29}/><span><strong>سفارش سریع با چند کد کالا</strong><small>کدها و تعدادها را یکجا وارد و بررسی کنید</small></span><ChevronLeft size={19}/>
@@ -994,10 +954,6 @@ export const ConsumerDashboardPage: React.FC = () => {
             <section className="consumer-invoices-panel">
               <div className="consumer-section-head">
                 <div><span>اسناد سفارش‌های شما</span><h2>فاکتورها و رسیدهای خرید</h2></div>
-                {resolvedConfig.permissions.allowExcelPriceListDownload &&
-                  <button type="button" className="consumer-inline-action" onClick={handleDownloadMyPriceListExcel}>
-                    <FileSpreadsheet size={17}/> اکسل لیست قیمت من
-                  </button>}
               </div>
               <div className="consumer-invoices-summary">
                 <div className="consumer-invoice-illustration"><InvoiceArt /></div>

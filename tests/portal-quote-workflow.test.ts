@@ -52,5 +52,6 @@ test("customer quote lifecycle is visible and actionable in My Orders", () => {
   assert.match(adoptedCheckout, /quoteId/);
   assert.match(adoptedCheckout, /paymentAttemptId/);
   assert.doesNotMatch(admin, /GuestQuoteRequestsModule|guest_quotes/);
-  assert.match(admin, /\/admin\/guest-quotes/);
+  assert.match(admin, /isLegacySalesAdminPath\(path\)/);
+  assert.match(admin, /window\.location\.replace\(CRM_WORKSPACE_PATH\)/);
 });

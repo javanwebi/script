@@ -8,7 +8,6 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
   Award,
   FileSpreadsheet,
-  Download,
   ShoppingCart,
   Search,
   Gift,
@@ -79,7 +78,7 @@ interface HighVolumeOrderItem {
 }
 
 export const AccountPage: React.FC = () => {
-  const { currentUser, logout } = useAuth();
+  const { currentUser } = useAuth();
   const { submitInquiryItems, orders: customerOrders, inquiries } = useCart();
   const navigate = useNavigate();
 
@@ -304,7 +303,7 @@ export const AccountPage: React.FC = () => {
       invoiceStamped: o.invoiceStamped === true,
     }));
   const filteredOrders = orders.filter((o) => matchesCustomerOrderFilter(o, orderFilter));
-  const filterCounts = Object.fromEntries(customerOrderFilters.map(([key]) => [key, orders.filter((o) => matchesCustomerOrderFilter(o, key)).length + inquiries.filter((q) => matchesQuoteFilter(q, key)).length])) as Record<CustomerOrderFilter, number>;
+  const filterCounts = Object.fromEntries(customerOrderFilters.map(([key]) => [key, orders.filter((o) => matchesCustomerOrderFilter(o, key)).length + inquiries.filter((q) => Boolean(currentUser?.id && q.customerId === currentUser.id) && matchesQuoteFilter(q, key)).length])) as Record<CustomerOrderFilter, number>;
   const [toast, setToast] = useState<string | null>(null);
   const skusPerPage = 14;
 
@@ -388,23 +387,6 @@ export const AccountPage: React.FC = () => {
     }
   };
 
-  // دانلود اکسل لیست قیمت من (بدون کلمه «اختصاصی» یا کدهای داخلی)
-  const handleDownloadMyPriceListExcel = () => {
-    if (
-      !resolvedConfig.permissions.allowExcelPriceListDownload ||
-      !enabledMenus.some((m) => m.id === "orders_pricelist")
-    )
-      return;
-    if (!canViewCustomerPrices) {
-      showToast("دسترسی مشاهده قیمت برای این حساب فعال نیست؛ با پشتیبانی تماس بگیرید.");
-      return;
-    }
-    pricingCreditService.downloadCurrentCustomerPriceListExcel("xlsx");
-    showToast(
-      "فایل «اکسل لیست قیمت من» (.xlsx) شامل تمامی کدهای کالا با موفقیت دانلود شد.",
-    );
-  };
-
   const handleBannerAction = (banner: PortalBannerItem) => {
     if (banner.ctaLinkOrTab.startsWith("/")) {
       navigate(banner.ctaLinkOrTab);
@@ -447,10 +429,6 @@ export const AccountPage: React.FC = () => {
         menus={enabledMenus}
         activeTab={activeTab}
         onTab={setActiveTab}
-        onLogout={() => {
-          logout();
-          navigate("/");
-        }}
         texts={resolvedConfig.uiTexts}
         labels={resolvedConfig.labels}
         appearance={resolvedConfig.appearance}
@@ -576,7 +554,7 @@ export const AccountPage: React.FC = () => {
             {resolvedConfig.permissions.showClubBarChart &&
               renderClubMilestoneBarChart(true)}
 
-            {/* Quick Access Card to Orders & My Price List Excel */}
+            {/* Quick Access Card to Orders */}
             <div className="bg-white rounded-3xl border border-slate-200 p-5 sm:p-6 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
               <div className="space-y-1">
                 <h3 className="font-black text-base text-slate-900 flex items-center gap-2">
@@ -592,18 +570,6 @@ export const AccountPage: React.FC = () => {
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-                {resolvedConfig.permissions.allowExcelPriceListDownload && (
-                  <button
-                    type="button"
-                    onClick={handleDownloadMyPriceListExcel}
-                    className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black flex items-center gap-2 cursor-pointer transition"
-                  >
-                    <Download className="w-4 h-4" />
-                    <span>
-                      {resolvedConfig.uiTexts.excelDownloadButtonLabel}
-                    </span>
-                  </button>
-                )}
                 <button
                   type="button"
                   onClick={() => setActiveTab("orders_pricelist")}
@@ -637,18 +603,6 @@ export const AccountPage: React.FC = () => {
                   </p>
                 </div>
 
-                {resolvedConfig.permissions.allowExcelPriceListDownload && (
-                  <button
-                    type="button"
-                    onClick={handleDownloadMyPriceListExcel}
-                    className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black flex items-center gap-2 cursor-pointer shadow-md transition"
-                  >
-                    <Download className="w-4 h-4" />
-                    <span>
-                      {resolvedConfig.uiTexts.excelDownloadButtonLabel} (.xlsx)
-                    </span>
-                  </button>
-                )}
               </div>
 
               <CustomerOrderFilters value={orderFilter} onChange={setOrderFilter} counts={filterCounts} />
@@ -774,18 +728,6 @@ export const AccountPage: React.FC = () => {
                       className="w-full pr-9 pl-3 py-2 rounded-xl border border-slate-300 bg-white text-xs focus:border-[#E06518] focus:outline-none"
                     />
                   </div>
-                  {resolvedConfig.permissions.allowExcelPriceListDownload && (
-                    <button
-                      type="button"
-                      onClick={handleDownloadMyPriceListExcel}
-                      className="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
-                    >
-                      <Download className="w-4 h-4" />
-                      <span>
-                        {resolvedConfig.uiTexts.excelDownloadButtonLabel}
-                      </span>
-                    </button>
-                  )}
                 </div>
               </div>
 
