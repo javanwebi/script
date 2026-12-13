@@ -87,8 +87,7 @@ test('Persian and Arabic digits normalize for family, SKU, accounting and storef
     const exactCodeIndex = filter.params.indexOf('41068') + 1;
     assert.ok(codeLikeIndex > 0, 'normalized code LIKE parameter must exist');
     assert.ok(exactCodeIndex > 0, 'normalized exact alias parameter must exist');
-    for (const column of ['f.code', 'v.code', 'v.accounting_code', 'v.vitrin_code']) {
-      assert.match(filter.where, new RegExp(column.replace('.', '\\\\.') + ' ilike \\\\
+    const codeParameter = 'test('lightweight family DTO preserves real SKU identifiers and omits unrelated payload fields', () => {
   const family = {
     code: 'BELT-REAL-01',
     name: 'تسمه صنعتی',
@@ -197,9 +196,12 @@ test('catalog endpoints fail closed when PostgreSQL is unavailable', async () =>
     else process.env.DATA_BACKEND = previous;
   }
 });
- + codeLikeIndex));
-    }
-    assert.match(filter.where, new RegExp('v\\\\.vitrin_code_aliases @> jsonb_build_array\\\\(\\\\
+ + codeLikeIndex;
+    assert.ok(filter.where.includes('f.code ilike ' + codeParameter));
+    assert.ok(filter.where.includes('v.code ilike ' + codeParameter));
+    assert.ok(filter.where.includes("coalesce(v.accounting_code, '') ilike " + codeParameter));
+    assert.ok(filter.where.includes("coalesce(v.vitrin_code, '') ilike " + codeParameter));
+    assert.ok(filter.where.includes('v.vitrin_code_aliases @> jsonb_build_array(test('lightweight family DTO preserves real SKU identifiers and omits unrelated payload fields', () => {
   const family = {
     code: 'BELT-REAL-01',
     name: 'تسمه صنعتی',
@@ -308,7 +310,7 @@ test('catalog endpoints fail closed when PostgreSQL is unavailable', async () =>
     else process.env.DATA_BACKEND = previous;
   }
 });
- + exactCodeIndex + '\\\\)'));
+ + exactCodeIndex + ')'));
   }
 });
 
