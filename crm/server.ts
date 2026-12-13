@@ -73,6 +73,7 @@ import { createCanonicalCustomerLinksRouter } from './server/routes/canonicalCus
 import { createSiteIntegrationTokenHandler, requireSiteIntegrationScope } from './server/siteIntegrationAuth.ts';
 import { database } from '../server/db/connection.ts';
 import { sepidarReadOnly, SepidarReadOnlyUnavailableError } from './server/sepidarReadOnly.ts';
+import { getSepidarCredentialSettings, saveSepidarCredentialSettings, SepidarCredentialError } from './server/sepidarCredentials.ts';
 
 // Load one shared root environment whether the process starts from the repo root or /crm.
 const workingDirectory = path.resolve(process.cwd());
@@ -171,6 +172,47 @@ app.get('/api/crm/sepidar/status', requireStaffAuth, requireSepidarReadAccess, a
     res.json({ ok: true, data: await sepidarReadOnly.status() });
   } catch {
     res.status(502).json({ ok: false, code: 'SEPIDAR_STATUS_FAILED' });
+  }
+});
+
+const requireSepidarCredentialAdmin = (req: Request, res: Response, next: NextFunction) => {
+  if (!req.staffAuth?.isSuperAdmin) {
+    return res.status(403).json({
+      ok: false,
+      code: 'SEPIDAR_CREDENTIALS_ADMIN_ONLY',
+      error: 'مدیریت کلیدها و توکن سپیدار فقط برای مدیر ارشد مجاز است.',
+    });
+  }
+  next();
+};
+
+app.get('/api/crm/sepidar/config', requireStaffAuth, requireSepidarCredentialAdmin, async (_req, res) => {
+  try {
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.json({ ok: true, data: await getSepidarCredentialSettings() });
+  } catch {
+    res.status(503).json({
+      ok: false,
+      code: 'SEPIDAR_CREDENTIAL_SETTINGS_UNAVAILABLE',
+      error: 'جدول امن مشخصات سپیدار هنوز نصب نشده است.',
+    });
+  }
+});
+
+app.put('/api/crm/sepidar/config', requireStaffAuth, requireSepidarCredentialAdmin, async (req, res) => {
+  try {
+    const data = await saveSepidarCredentialSettings(req.body || {}, req.staffAuth!.user.id);
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.json({ ok: true, data });
+  } catch (error: any) {
+    if (error instanceof SepidarCredentialError) {
+      return res.status(error.statusCode).json({ ok: false, code: error.code, error: error.message });
+    }
+    res.status(503).json({
+      ok: false,
+      code: 'SEPIDAR_CREDENTIAL_SAVE_FAILED',
+      error: 'ذخیره امن مشخصات سپیدار انجام نشد.',
+    });
   }
 });
 // Website server-to-server API. These endpoints expose only read-only Sepidar projections.
