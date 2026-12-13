@@ -7,6 +7,8 @@ const refineryDuskWideImg = '/images/hero/refinery-dusk-wide.webp';
 const footerConveyorImg = '/images/hero/footer-conveyor.webp';
 const ctaConsultBannerImg = '/images/hero/cta-consult-banner.webp';
 const authIndustrialHeroImg = '/images/hero/auth-industrial-hero.webp';
+const authHsForzaProductsImg = '/images/hero/banner-forza.webp';
+const authHsForzaProductsMobileImg = authHsForzaProductsImg;
 const bannerAuthLoginImg = '/images/hero/banner-auth-login.webp';
 const bannerAuthRegisterImg = '/images/hero/banner-auth-register.webp';
 const forzaSwrDualBannerImg = '/images/hero/forza-swr-dual-banner.webp';
@@ -157,6 +159,8 @@ export const STORE_ASSETS = {
   swrSubPipes: swrSubPipesImg,
   swrSubFlanges: swrSubFlangesImg,
   authIndustrialHero: authIndustrialHeroImg,
+  authHsForzaProducts: authHsForzaProductsImg,
+  authHsForzaProductsMobile: authHsForzaProductsMobileImg,
   bannerAuthLogin: bannerAuthLoginImg,
   bannerAuthRegister: bannerAuthRegisterImg,
   heroBanner: heroBannerImg,
