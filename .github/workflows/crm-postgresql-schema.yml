@@ -1,9 +1,6 @@
 name: CRM PostgreSQL Schema Verification
 
 on:
-  push:
-    branches:
-      - 'review/crm-*'
   pull_request:
     paths:
       - 'crm/database/**'
@@ -91,6 +88,7 @@ on:
   push:
     branches:
       - 'feat/crm-phase1-no-cross-schema-fk-20261208'
+      - 'review/crm-*'
   workflow_dispatch:
 
 permissions:
