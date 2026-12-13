@@ -9,6 +9,7 @@ import {
   Search,
   ShoppingCart,
   User,
+  LogOut,
   Camera,
   X,
   ChevronDown,
@@ -67,6 +68,22 @@ export const Header: React.FC = () => {
   const { currentUser, authLoading, logout, openAuthModal } = useAuth();
   const { itemCount } = useCart();
   const { wishlist } = useWishlist();
+  const signingOut = useRef(false);
+  const [logoutBusy, setLogoutBusy] = useState(false);
+  const [logoutFailed, setLogoutFailed] = useState(false);
+  const handleSignOut = async () => {
+    if (signingOut.current) return;
+    signingOut.current = true;
+    setLogoutBusy(true);
+    setLogoutFailed(false);
+    if (await logout()) {
+      window.location.replace('/products');
+      return;
+    }
+    signingOut.current = false;
+    setLogoutBusy(false);
+    setLogoutFailed(true);
+  };
 
   // Search state
   const [searchQuery, setSearchQuery] = useState('');
@@ -114,14 +131,12 @@ export const Header: React.FC = () => {
 
   // Modals
   const [isCameraModalOpen, setIsCameraModalOpen] = useState(false);
-  const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
 
   const searchContainerRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const announcementsRef = useRef<HTMLDivElement>(null);
   const megaMenuRef = useRef<HTMLDivElement>(null);
   const navBarRef = useRef<HTMLDivElement>(null);
-  const userMenuRef = useRef<HTMLDivElement>(null);
 
   // Load & auto-sync active announcements (website + current user's retail/high_volume panel)
   useEffect(() => {
@@ -172,9 +187,6 @@ export const Header: React.FC = () => {
       if (navBarRef.current && !navBarRef.current.contains(event.target as Node)) {
         setActiveDropdown(null);
       }
-      if (userMenuRef.current && !userMenuRef.current.contains(event.target as Node)) {
-        setIsUserMenuOpen(false);
-      }
     };
 
     const handleOpenSearch = () => {
@@ -191,7 +203,6 @@ export const Header: React.FC = () => {
         setActiveDropdown(null);
         setIsSearchDropdownOpen(false);
         setIsAnnouncementsOpen(false);
-        setIsUserMenuOpen(false);
       }
     };
     document.addEventListener('keydown', handleEscape);
@@ -529,7 +540,6 @@ export const Header: React.FC = () => {
                 onClick={() => {
                   setIsAnnouncementsOpen(prev => !prev);
                   setIsSearchDropdownOpen(false);
-                  setIsUserMenuOpen(false);
                 }}
                 className={`relative w-9 h-9 sm:w-10.5 sm:h-10.5 rounded-xl border flex items-center justify-center transition-all cursor-pointer shadow-2xs shrink-0 active:scale-95 group ${
                   isAnnouncementsOpen
@@ -696,68 +706,30 @@ export const Header: React.FC = () => {
 
             {/* دکمه ورود و پروفایل (نمایش در دسکتاپ؛ در موبایل در نوار پایین صفحه قرار دارد) */}
             {currentUser ? (
-              <div className="hidden md:block relative" ref={userMenuRef}>
-                <button
-                  onClick={() => setIsUserMenuOpen(prev => !prev)}
-                  className="flex items-center gap-2 h-10.5 px-3 rounded-xl border border-[#B5BDC6] bg-white hover:border-[#E06518] hover:bg-orange-50/40 transition-all text-xs font-medium text-[#2B313A] cursor-pointer shadow-2xs group active:scale-95"
+              <div className="hidden md:flex items-center gap-1.5">
+                <Link
+                  to={currentUser.approvedB2B === true ? "/account" : "/consumer-dashboard"}
+                  className="flex items-center gap-2 h-10.5 px-3 rounded-xl border border-[#B5BDC6] bg-white hover:border-[#E06518] hover:bg-orange-50/40 transition-all text-xs font-medium text-[#2B313A] shadow-2xs group active:scale-95"
+                  aria-label="پنل کاربری و سفارش‌های من"
                 >
-                  <div className="w-6.5 h-6.5 rounded-lg bg-[#E06518]/12 text-[#E06518] font-black text-xs flex items-center justify-center shrink-0">
-                    {currentUser.fullName ? currentUser.fullName.slice(0, 1) : 'ک'}
-                  </div>
-                  <span className="font-bold truncate max-w-[110px] text-[#2B313A] group-hover:text-[#E06518] transition-colors">
-                    {currentUser.fullName.split(' ')[0]}
+                  <span className="w-6.5 h-6.5 rounded-lg bg-[#E06518]/12 text-[#E06518] font-black text-xs flex items-center justify-center shrink-0" aria-hidden="true">
+                    {currentUser.fullName?.trim().slice(0, 1) || 'ک'}
                   </span>
-                  <ChevronDown className="w-3.5 h-3.5 text-slate-400 group-hover:text-[#E06518] transition-colors" />
+                  <span className="font-bold truncate max-w-[110px] text-[#2B313A] group-hover:text-[#E06518] transition-colors">
+                    {currentUser.fullName?.trim().split(/\s+/)[0] || 'پنل کاربری'}
+                  </span>
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => void handleSignOut()}
+                  disabled={logoutBusy}
+                  className="flex items-center justify-center w-10.5 h-10.5 rounded-xl border border-[#B5BDC6] bg-white text-[#4A4E54] hover:border-red-300 hover:bg-red-50 hover:text-red-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-red-600 shrink-0"
+                  title="خروج از حساب"
+                  aria-label="خروج از حساب"
+                >
+                  <LogOut className="w-4 h-4" aria-hidden="true" />
                 </button>
-
-                {/* User Dropdown */}
-                {isUserMenuOpen && (
-                  <div className="absolute left-0 mt-2 w-64 bg-white text-[#2B313A] rounded-2xl shadow-xl border border-[#CBD2D8] py-2 z-50 animate-in fade-in text-right">
-                    <div className="px-4 py-3 border-b border-[#CBD2D8] bg-[#DEE2E5]/50">
-                      <p className="text-xs font-bold text-[#2B313A]">مشتری گرامی: {currentUser?.fullName}</p>
-                      <p className="text-[11px] text-[#777A7D] font-mono mt-0.5">{currentUser?.phone}</p>
-                    </div>
-                    <div className="py-1 text-xs">
-                      {currentUser?.approvedB2B === true ? (
-                        <Link
-                          to="/account"
-                          onClick={() => setIsUserMenuOpen(false)}
-                          className="flex items-center gap-2 px-4 py-2.5 hover:bg-orange-50 text-[#E06518] font-bold"
-                        >
-                          <Building className="w-4 h-4 text-[#E06518]" />
-                          <span>پنل کاربری و سفارشات من</span>
-                        </Link>
-                      ) : (
-                        <Link
-                          to="/consumer-dashboard"
-                          onClick={() => setIsUserMenuOpen(false)}
-                          className="flex items-center gap-2 px-4 py-2.5 hover:bg-slate-50 text-[#2B313A] font-bold"
-                        >
-                          <User className="w-4 h-4 text-[#E06518]" />
-                          <span>پنل کاربری و سفارشات من</span>
-                        </Link>
-                      )}
-
-                      <Link
-                        to="/agency"
-                        onClick={() => setIsUserMenuOpen(false)}
-                        className="block px-4 py-2 hover:bg-slate-50 text-[#55565A]"
-                      >
-                        درخواست اخذ نمایندگی و عاملیت
-                      </Link>
-
-                      <button
-                        onClick={() => {
-                          logout();
-                          setIsUserMenuOpen(false);
-                        }}
-                        className="w-full text-right px-4 py-2 hover:bg-red-50 text-red-600 font-bold mt-1 border-t border-slate-100 cursor-pointer"
-                      >
-                        خروج از حساب
-                      </button>
-                    </div>
-                  </div>
-                )}
+                {logoutFailed && <span role="alert" className="text-xs text-red-700">خروج تأیید نشد</span>}
               </div>
             ) : (
               <button
@@ -927,7 +899,7 @@ export const Header: React.FC = () => {
                     </Link>
 
                     <Link
-                      to="/dealer"
+                      to="/contact"
                       onClick={() => setActiveDropdown(null)}
                       className="block p-2 rounded-lg hover:bg-orange-50 hover:text-[#E06518] text-xs transition-colors group"
                     >

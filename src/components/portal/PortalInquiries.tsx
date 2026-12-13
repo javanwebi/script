@@ -33,13 +33,13 @@ export function PortalInquiries({ labels, filter, hideHeader = false }: { labels
 
   const [visibleCount, setVisibleCount] = useState(20);
   React.useEffect(() => setVisibleCount(20), [filter]);
-  const visibleInquiries = filter ? inquiries.filter((item) => matchesQuoteFilter(item, filter)) : inquiries;
+  const visibleInquiries = inquiries.filter((item) => Boolean(currentUser?.id && item.customerId === currentUser.id) && (!filter || matchesQuoteFilter(item, filter)));
   if (!visibleInquiries.length) return null;
 
   const statusLabel = (status: string) => {
     switch (status) {
       case "pending": return "در حال پردازش پیش‌فاکتور";
-      case "answered": return "پیش‌فاکتور آماده بررسی شما";
+      case "answered": return "در انتظار تأیید شما";
       case "approved": return "تأیید شما ثبت شد";
       case "rejected": return "پیش‌فاکتور رد شده";
       case "expired": return "اعتبار پیش‌فاکتور پایان یافته";

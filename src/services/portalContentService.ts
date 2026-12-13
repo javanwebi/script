@@ -90,7 +90,7 @@ export interface PortalPermissionsConfig {
   showKpi3: boolean;
   showKpi4: boolean;
   showAnnouncements: boolean;
-  allowExcelPriceListDownload: boolean; // دانلود اکسل لیست قیمت من در بخش سفارشات
+
   showClubBarChart: boolean; // نمایش نمودار میله‌ای باشگاه مشتریان
   allowQuickSkuOrder: boolean; // ثبت سفارش سریع با کد فنی
   showCreditLimitCard: boolean; // نمایش کادر سقف خرید
@@ -103,7 +103,7 @@ export interface PortalUiTextsConfig {
   heroWelcomePrefix: string;
   heroSubtitle: string;
   primaryCtaLabel: string;
-  excelDownloadButtonLabel: string; // پیش‌فرض: «دانلود اکسل لیست قیمت من»
+
   clubChartTitle: string;
   clubChartSubtitle: string;
   clubDetailsButtonLabel: string; // دکمه زیر نمودار میله‌ای
@@ -176,7 +176,6 @@ export const DEFAULT_CLUB_MILESTONES: ClubTierMilestoneConfig[] = [
       "بسته‌بندی صنعتی تقویت‌شده رایگان جهت حمل باربری",
     ],
     specialEvents: [
-      "دریافت فایل اکسل لیست قیمت به‌روزرسانی‌شده در بخش سفارشات",
       "مشاوره فنی رایگان انتخاب تسمه و قطعات جایگزین",
     ],
   },
@@ -343,22 +342,6 @@ export const DEFAULT_ANNOUNCEMENTS: PortalAnnouncementItem[] = [
     active: true,
     createdAt: "2026-10-19T09:30:00.000Z",
   },
-  {
-    id: "ann-highvol-1",
-    portal: "high_volume",
-    scope: "collective",
-    title: "به‌روزرسانی فایل «اکسل لیست قیمت من» ویژه مشتریان خرید بالا",
-    body: "جدول قیمت کدهای کالا به‌روزرسانی گردید. هم‌اکنون می‌توانید نسخه جدید اکسل لیست قیمت من را از بخش سفارشات دانلود نمایید.",
-    tag: "بروزرسانی لیست قیمت",
-    priority: "important",
-    highlightValue: "آماده دانلود (.xlsx)",
-    actionLabel: "بخش سفارش‌های من",
-    actionTab: "orders_pricelist",
-    showEndTimeToCustomer: false,
-    archived: false,
-    active: true,
-    createdAt: "2026-10-20T10:00:00.000Z",
-  },
 ];
 
 export const DEFAULT_PORTAL_CONFIGS: Record<PortalTargetType, PortalLayoutConfig> = {
@@ -405,7 +388,7 @@ export const DEFAULT_PORTAL_CONFIGS: Record<PortalTargetType, PortalLayoutConfig
       showKpi3: true,
       showKpi4: true,
       showAnnouncements: true,
-      allowExcelPriceListDownload: true,
+
       showClubBarChart: true,
       allowQuickSkuOrder: true,
       showCreditLimitCard: false,
@@ -418,7 +401,7 @@ export const DEFAULT_PORTAL_CONFIGS: Record<PortalTargetType, PortalLayoutConfig
       heroSubtitle:
         "سفارش‌ها، فاکتورها و آدرس‌های خود را از اینجا مدیریت کنید.",
       primaryCtaLabel: "مشاهده کاتالوگ محصولات",
-      excelDownloadButtonLabel: "دانلود اکسل لیست قیمت من",
+
       clubChartTitle: "مسیر رشد شما",
       clubChartSubtitle: "با خریدهای ثبت‌شده، به مزایای بیشتری دست پیدا کنید.",
       clubDetailsButtonLabel: "مشاهده مزایا",
@@ -477,7 +460,7 @@ export const DEFAULT_PORTAL_CONFIGS: Record<PortalTargetType, PortalLayoutConfig
       showKpi3: true,
       showKpi4: true,
       showAnnouncements: true,
-      allowExcelPriceListDownload: true,
+
       showClubBarChart: true,
       allowQuickSkuOrder: true,
       showCreditLimitCard: true,
@@ -490,7 +473,7 @@ export const DEFAULT_PORTAL_CONFIGS: Record<PortalTargetType, PortalLayoutConfig
       heroSubtitle:
         "دسترسی مستقیم به لیست قیمت من، ثبت سفارش سریع بر اساس کد فنی کالا، پیگیری مرسولات و مشاهده نمودار پیشرفت و جوایز باشگاه مشتریان.",
       primaryCtaLabel: "ثبت سفارش جدید",
-      excelDownloadButtonLabel: "دانلود اکسل لیست قیمت من",
+
       clubChartTitle: "نمودار حجم خرید و مراحل ارتقای سطح باشگاه مشتریان",
       clubChartSubtitle:
         "بر اساس مجموع خریدهای ثبت‌شده، جایگاه فعلی شما و میزان خرید باقی‌مانده تا سطح بعدی و جوایز آن مشخص شده است.",
@@ -731,7 +714,7 @@ export const portalContentService = {
   ): PortalAnnouncementItem[] {
     const now = Date.now();
     return this.getAnnouncements().filter((a) => {
-      if (a.portal !== portal) return false;
+      if (a.portal !== portal || a.id === "ann-highvol-1") return false;
       if (this.getAnnouncementLifecycleStatus(a, now) !== "active") return false;
       if (portal === "storefront") {
         return !a.scope || a.scope === "collective";
