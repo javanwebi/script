@@ -69,6 +69,8 @@ import { createFinanceSupplyRouter } from './server/routes/financeSupplyRoutes.t
 import { createCrmModulesRouter } from './server/routes/crmModulesRoutes.ts';
 import { createDossierRouter } from './server/routes/dossierRoutes.ts';
 import { claimPostgresCrmWebhookEvent, createPostgresCrmRuntime } from './server/postgresRuntime.ts';
+import { sepidarCustomerFeaturePolicy } from './server/sepidarCustomerImport.ts';
+import { createSepidarCustomerImportRouter } from './server/routes/sepidarCustomerImportRoutes.ts';
 import { createCanonicalCustomerLinksRouter } from './server/routes/canonicalCustomerLinksRoutes.ts';
 import { createSiteIntegrationTokenHandler, requireSiteIntegrationScope } from './server/siteIntegrationAuth.ts';
 import { database } from '../server/db/connection.ts';
@@ -126,6 +128,9 @@ app.use('/data', (_req, res) => {
 if (CRM_POSTGRES_RUNTIME && !CRM_PREVIEW_MODE && process.env.CRM_CANONICAL_LINKS_ENABLED === '1') {
   app.use(createCanonicalCustomerLinksRouter());
 }
+
+// An opt-in read-only sample in the existing CRM; writing stays limited to isolated test/staging.
+if (sepidarCustomerFeaturePolicy(process.env).allowPreview) app.use(createSepidarCustomerImportRouter());
 
 // Production CRM routes use a request-scoped PostgreSQL snapshot adapter.
 // The legacy JSON repository remains available only to local development and
