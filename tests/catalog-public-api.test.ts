@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import {
   buildCatalogFilter,
   catalogListFields,
+  catalogSummaryCountSql,
   positive,
 } from '../server/db/catalogApi';
 import { sendCatalogJson } from '../server/db/compactJson';
@@ -63,6 +64,12 @@ test('pagination caps page size and offset inputs', () => {
   assert.equal(positive('-9', 24, 100), 24);
   assert.equal(positive('1.2', 24, 100), 24);
   assert.equal(positive('NaN', 24, 100), 24);
+});
+
+test('catalog summary counts canonical families and variants without the legacy direct-SKU projection', () => {
+  assert.match(catalogSummaryCountSql, /catalog_families/);
+  assert.match(catalogSummaryCountSql, /catalog_variants/);
+  assert.doesNotMatch(catalogSummaryCountSql, /catalog_direct_skus/);
 });
 
 test('catalog filters keep user input in bound parameters and normalize Persian SKU digits', () => {

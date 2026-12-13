@@ -20,7 +20,7 @@ The main branch already:
    - Does not change the JSON payload contract.
 
 2. **Read-only, SQL-paginated public catalogue API**
-   - `GET /api/catalog/summary`: active family, SKU-variant, direct-SKU counts and active categories.
+   - `GET /api/catalog/summary`: active family and SKU-variant counts plus active categories. It deliberately does not count rows in the legacy `catalog_direct_skus` projection, which can contain stale/quarantined rows; the canonical standalone-SKU count remains available from `/api/catalog/reference/status` as `standaloneDirectSkuRows`.
    - `GET /api/catalog/products?page=1&limit=24`: returns at most 100 families and their lightweight SKU identity fields.
    - `GET /api/catalog/search?q=...`: same bounded SQL path with family/SKU names and accounting/storefront code matching. Direct-SKU records remain on the existing direct-SKU endpoint.
    - `GET /api/catalog/products/:id`: resolves a family, internal SKU, accounting code, storefront code or exact storefront alias.

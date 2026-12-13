@@ -106,18 +106,18 @@ const ready = (res: Response) => {
   return false;
 };
 
+export const catalogSummaryCountSql =
+  'select ' +
+  '(select count(*)::int from public.catalog_families where is_active and not is_deleted) as "familyCount", ' +
+  '(select count(*)::int from public.catalog_variants v join public.catalog_families f on f.code=v.family_code ' +
+    'where v.active and f.is_active and not f.is_deleted) as "skuCount"';
+
 export async function catalogSummaryApi(req: Request, res: Response) {
   if (!ready(res)) return;
   try {
     const db = database();
     const [counts, categories] = await Promise.all([
-      db.query(
-        'select ' +
-        '(select count(*)::int from public.catalog_families where is_active and not is_deleted) as "familyCount", ' +
-        '(select count(*)::int from public.catalog_variants v join public.catalog_families f on f.code=v.family_code ' +
-          'where v.active and f.is_active and not f.is_deleted) as "skuCount", ' +
-        '(select count(*)::int from public.catalog_direct_skus where is_active) as "directSkuCount"'
-      ),
+      db.query(catalogSummaryCountSql),
       db.query(
         'select slug,name,description,image_url as "imageUrl",sort_order as "sortOrder" ' +
         'from public.catalog_categories where is_active order by sort_order,name'
@@ -126,7 +126,7 @@ export async function catalogSummaryApi(req: Request, res: Response) {
     cacheHeaders(res);
     return sendCatalogJson(req, res, {
       success: true,
-      ...(counts.rows[0] || { familyCount: 0, skuCount: 0, directSkuCount: 0 }),
+      ...(counts.rows[0] || { familyCount: 0, skuCount: 0 }),
       categories: categories.rows,
     });
   } catch (error) {
