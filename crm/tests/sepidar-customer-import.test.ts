@@ -77,3 +77,25 @@ test('v101 one-customer request uses registered device GET contract and never re
  await assert.rejects(collectSepidarCustomers({...input,customerId:'../login'},cfg,mock),/CUSTOMER_ID_REQUIRED/);
  assert.equal(calls,2);
 });
+
+test('v101 list is opt-in, uses the documented GET collection, rejects duplicate IDs/codes and strips personal fields',async()=>{
+ const {publicKey}=generateKeyPairSync('rsa',{modulusLength:2048});
+ const cfg={CRM_SEPIDAR_CUSTOMER_PROTOCOL:'v101',CRM_SEPIDAR_V101_ORIGIN:'https://example.test',CRM_SEPIDAR_V101_INTEGRATION_ID:'7',
+  CRM_SEPIDAR_V101_AUTH_SCHEME:'raw',CRM_SEPIDAR_V101_PUBLIC_KEY_PEM:publicKey.export({type:'spki',format:'pem'}).toString(),CRM_SEPIDAR_TENANT:'device-a'};
+ const input={batch:true,loginToken:'abc.def.ghi'};
+ let calls=0;
+ const read=(rows:object[]):typeof fetch=>async(url,init)=>{
+   calls++;assert.equal(String(url),'https://example.test/api/Customers');assert.equal(init?.method,'GET');
+   assert.equal(init?.body,undefined);assert.equal(init?.redirect,'manual');return Response.json(rows);
+ };
+ const rows=[{CustomerID:22,Code:'0002',Title:'Fixture B',CustomerType:2,NationalID:'not copied'},
+  {CustomerID:11,Code:'0001',Title:'Fixture A',CustomerType:1,Addresses:['not copied']}];
+ await assert.rejects(collectSepidarCustomers(input,cfg,read(rows)),/BATCH_DISABLED/);assert.equal(calls,0);
+ const on={...cfg,CRM_SEPIDAR_V101_BATCH_READ:'1'};
+ assert.deepEqual(await collectSepidarCustomers(input,on,read(rows)),[
+   {externalId:'sepidar:device-a:11',accountingCode:'0001',name:'Fixture A',type:'person'},
+   {externalId:'sepidar:device-a:22',accountingCode:'0002',name:'Fixture B',type:'company'}]);
+ await assert.rejects(collectSepidarCustomers(input,on,read([...rows,{...rows[0],CustomerID:33}])),/MAPPING_INVALID/);
+ await assert.rejects(collectSepidarCustomers(input,on,read(Array.from({length:1001},(_,i)=>({...rows[0],CustomerID:i+1,Code:String(i+1)})))),/BATCH_TOO_LARGE/);
+ assert.equal(calls,3);
+});

@@ -23,21 +23,32 @@ export function readSepidarV101Settings(env: NodeJS.ProcessEnv): Config|null {
   } catch { throw new SepidarV101Error(503, 'SEPIDAR_V101_DEVICE_SETUP_REQUIRED'); }
 }
 
-export async function fetchSepidarV101Customer(env: NodeJS.ProcessEnv, input: unknown, request: typeof fetch = fetch) {
+type Customer = { id:string; code:string; title:string; type:'person'|'company' };
+function normalizeCustomer(row: any, expectedId?: number): Customer {
+  if (!row || typeof row!=='object' || Array.isArray(row) || !Number.isSafeInteger(row.CustomerID) ||
+      row.CustomerID < 1 || row.CustomerID > 2147483647 ||
+      (expectedId !== undefined && row.CustomerID !== expectedId) ||
+      typeof row.Code!=='string' || typeof row.Title!=='string' ||
+      (row.CustomerType!==1 && row.CustomerType!==2))
+    throw new SepidarV101Error(422,'SEPIDAR_CUSTOMER_MAPPING_INVALID');
+  return {id:String(row.CustomerID),code:row.Code,title:row.Title,type:row.CustomerType===1?'person':'company'};
+}
+async function requestCustomerJson(env: NodeJS.ProcessEnv, input: unknown, request: typeof fetch, batch: boolean) {
   const cfg = readSepidarV101Settings(env);
   if (!cfg) throw new SepidarV101Error(503,'SEPIDAR_V101_DEVICE_SETUP_REQUIRED');
   const body = input as {loginToken?: unknown; customerId?: unknown} | null;
   const token = body?.loginToken;
   const id = typeof body?.customerId === 'string' ? body.customerId.trim() : '';
-  if (!/^[1-9][0-9]{0,9}$/.test(id) || Number(id) > 2147483647)
+  if (batch && env.CRM_SEPIDAR_V101_BATCH_READ !== '1') throw new SepidarV101Error(403,'SEPIDAR_V101_BATCH_DISABLED');
+  if (!batch && (!/^[1-9][0-9]{0,9}$/.test(id) || Number(id) > 2147483647))
     throw new SepidarV101Error(400,'SEPIDAR_V101_CUSTOMER_ID_REQUIRED');
   if (typeof token !== 'string' || token.length > 4096 || !/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(token))
     throw new SepidarV101Error(400,'SEPIDAR_V101_PREISSUED_TOKEN_REQUIRED');
   try {
     const nonce = randomUUID();
     const encrypted = publicEncrypt({ key:cfg.publicKey, padding:constants.RSA_PKCS1_PADDING },Buffer.from(nonce,'utf8')).toString('base64');
-    const response = await request(new URL('/api/Customers/' + id,cfg.origin),{
-      method:'GET', redirect:'manual', cache:'no-store', signal:AbortSignal.timeout(6000),
+    const response = await request(new URL(batch?'/api/Customers':'/api/Customers/'+id,cfg.origin),{
+      method:'GET', redirect:'manual', cache:'no-store', signal:AbortSignal.timeout(batch?12000:6000),
       headers:{Accept:'application/json', GenerationVersion:'101', IntegrationID:cfg.deviceId,
         Authorization:cfg.authorization === 'bearer' ? 'Bearer ' + token : token, ArbitraryCode:nonce, EncArbitraryCode:encrypted},
     });
@@ -55,18 +66,29 @@ export async function fetchSepidarV101Customer(env: NodeJS.ProcessEnv, input: un
         const {value,done}=await reader.read();
         if(done)break;
         size+=value.byteLength;
-        if(size>65536)throw Error();
+        if(size>(batch?5*1024*1024:65536))throw new SepidarV101Error(413,'SEPIDAR_CUSTOMER_BATCH_TOO_LARGE');
         json+=decoder.decode(value,{stream:true});
       }
-      const row=JSON.parse(json+decoder.decode());
-      if (!row || typeof row!=='object' || Array.isArray(row) || !Number.isSafeInteger(row.CustomerID) ||
-          row.CustomerID!==Number(id) || typeof row.Code!=='string' || typeof row.Title!=='string' ||
-          (row.CustomerType!==1 && row.CustomerType!==2))
-        throw new SepidarV101Error(422,'SEPIDAR_CUSTOMER_MAPPING_INVALID');
-      return {id,code:row.Code as string,title:row.Title as string,type:row.CustomerType===1?'person' as const:'company' as const};
+      const data=JSON.parse(json+decoder.decode());
+      if(!batch)return [normalizeCustomer(data,Number(id))];
+      if(!Array.isArray(data))throw new SepidarV101Error(422,'SEPIDAR_CUSTOMER_MAPPING_INVALID');
+      if(data.length>1000)throw new SepidarV101Error(413,'SEPIDAR_CUSTOMER_BATCH_TOO_LARGE');
+      const ids=new Set<string>(),codes=new Set<string>();
+      return data.map(value=>{
+        const row=normalizeCustomer(value),code=row.code.trim();
+        if(!code||ids.has(row.id)||codes.has(code))throw new SepidarV101Error(422,'SEPIDAR_CUSTOMER_MAPPING_INVALID');
+        ids.add(row.id);codes.add(code);return row;
+      });
     } finally { await reader.cancel().catch(()=>undefined); }
   } catch (error) {
     if(error instanceof SepidarV101Error)throw error;
     throw new SepidarV101Error(502,'SEPIDAR_CUSTOMER_READ_FAILED');
   }
+}
+
+export async function fetchSepidarV101Customer(env: NodeJS.ProcessEnv,input: unknown,request:typeof fetch=fetch) {
+  return (await requestCustomerJson(env,input,request,false))[0];
+}
+export async function fetchSepidarV101CustomerBatch(env: NodeJS.ProcessEnv,input: unknown,request:typeof fetch=fetch) {
+  return requestCustomerJson(env,input,request,true);
 }

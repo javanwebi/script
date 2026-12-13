@@ -1,4 +1,4 @@
-import { fetchSepidarV101Customer } from './sepidarV101Customer.ts';
+import { fetchSepidarV101Customer, fetchSepidarV101CustomerBatch } from './sepidarV101Customer.ts';
 import { createHash, randomUUID } from 'node:crypto';
 import { readSepidarProbeSettings, runSepidarGetProbe } from './sepidarGetProbe.ts';
 
@@ -29,10 +29,15 @@ export async function collectSepidarCustomers(body: any, env: NodeJS.ProcessEnv,
   if (env.CRM_SEPIDAR_CUSTOMER_PROTOCOL === 'v101') {
     const tenant=env.CRM_SEPIDAR_TENANT;
     if(!tenant||!/^[A-Za-z0-9_-]{1,40}$/.test(tenant)) throw new CustomerImportError(503,'SEPIDAR_CUSTOMER_IMPORT_NOT_CONFIGURED');
-    const row=await fetchSepidarV101Customer(env,body,request);
-    const accountingCode=identifier(row.code),name=strictText(row.title,200);
-    if(!accountingCode||!name) throw new CustomerImportError(422,'SEPIDAR_CUSTOMER_MAPPING_INVALID');
-    return [{externalId:'sepidar:'+tenant+':'+row.id,accountingCode,name,type:row.type}];
+
+    const rows=body?.batch===true
+      ? await fetchSepidarV101CustomerBatch(env,body,request)
+      : [await fetchSepidarV101Customer(env,body,request)];
+    return rows.map(row=>{
+      const accountingCode=identifier(row.code),name=strictText(row.title,200);
+      if(!accountingCode||!name)throw new CustomerImportError(422,'SEPIDAR_CUSTOMER_MAPPING_INVALID');
+      return {externalId:'sepidar:'+tenant+':'+row.id,accountingCode,name,type:row.type};
+    }).sort((a,b)=>a.externalId<b.externalId?-1:a.externalId>b.externalId?1:0);
   }
   const cfg = readSepidarProbeSettings(env);
   const fields = [env.CRM_SEPIDAR_CUSTOMER_CODE_FIELD, env.CRM_SEPIDAR_CUSTOMER_NAME_FIELD, env.CRM_SEPIDAR_CUSTOMER_TYPE_FIELD];
@@ -83,6 +88,7 @@ export async function planSepidarCustomers(client: Sql, customers: Customer[]) {
 }
 
 export async function applySepidarCustomerPlan(client: Sql, customers: Customer[], expectedDigest: string, actor: Actor) {
+  if(customers.length>100)throw new CustomerImportError(413,'SEPIDAR_CUSTOMER_APPLY_LIMIT');
   const { digest, plan } = await planSepidarCustomers(client, customers);
   if (digest !== expectedDigest) throw new CustomerImportError(409, 'SEPIDAR_CUSTOMER_PREVIEW_CHANGED');
   if (plan.some(row => row.action === 'conflict')) throw new CustomerImportError(409, 'SEPIDAR_CUSTOMER_REQUIRES_REVIEW');

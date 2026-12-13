@@ -13,7 +13,7 @@ export function createSepidarCustomerImportRouter() {
     if (!req.staffAuth?.isSuperAdmin) return res.status(403).json({ok:false});
     const policy = sepidarCustomerFeaturePolicy(process.env);
     if (!policy.allowPreview) return res.status(403).json({ok:false});
-    return res.json({ok:true,allowApply:policy.allowApply, v101:process.env.CRM_SEPIDAR_CUSTOMER_PROTOCOL==='v101'});
+    return res.json({ok:true,allowApply:policy.allowApply, v101:process.env.CRM_SEPIDAR_CUSTOMER_PROTOCOL==='v101', batchEnabled:process.env.CRM_SEPIDAR_CUSTOMER_PROTOCOL==='v101'&&process.env.CRM_SEPIDAR_V101_BATCH_READ==='1'});
   });
   router.post('/api/crm/sepidar/customer-import', requireStaffAuth, async (req, res) => {
     res.set('Cache-Control', 'no-store');
@@ -34,8 +34,13 @@ export function createSepidarCustomerImportRouter() {
       const customers = await collectSepidarCustomers(req.body, process.env);
       if (mode === 'preview') {
         const { digest, plan } = await planSepidarCustomers(database(), customers);
-        const allowApply = sepidarCustomerFeaturePolicy(process.env).allowApply;
-        return res.json({ok:true,data:{...(allowApply ? {digest} : {}), customers:plan.map(({name,accountingCode,action})=>({name,accountingCode,action}))}});
+
+        const summary = {total:plan.length,create:0,existing:0,conflict:0};
+        for(const row of plan) summary[row.action]++;
+        const allowApply = sepidarCustomerFeaturePolicy(process.env).allowApply && plan.length<=100 && summary.conflict===0;
+        const sorted=[...plan].sort((a,b)=>Number(b.action==='conflict')-Number(a.action==='conflict'));
+        return res.json({ok:true,data:{...(allowApply ? {digest} : {}), summary,
+          customers:sorted.slice(0,20).map(({name,accountingCode,action})=>({name,accountingCode,action}))}});
       }
       const result = await transaction(async client => {
         await client.query('SET TRANSACTION ISOLATION LEVEL SERIALIZABLE');
