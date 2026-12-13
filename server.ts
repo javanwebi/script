@@ -1226,7 +1226,7 @@ async function jinaEmbedImages(buffers: Buffer[], task: 'retrieval.query' | 'ret
 
 // Load the catalog embedding cache; build it in the background when missing
 // and a Jina key is configured.
-async function buildImageEmbeddingIndex(): Promise<void> {
+async function buildImageEmbeddingIndex(backfill = true): Promise<void> {
  if(!databaseEnabled())return;
  try {
   const saved=(await database().query(
@@ -1247,7 +1247,7 @@ async function buildImageEmbeddingIndex(): Promise<void> {
   }
   embIndexReady=IMAGE_EMB_INDEX.size>0;
   console.log('[AI index] Loaded Jina vectors from PostgreSQL:',saved.length);
-  if(!JINA_API_KEY)return;
+  if(!backfill || !JINA_API_KEY)return;
   const missing=(await database().query(
    `with photos as (
      select distinct on(file_name) file_name,image_url from (
@@ -1817,7 +1817,7 @@ function gridDistance(a: ImageFeatures, b: ImageFeatures): number {
   return Math.min(1, sum / 2);
 }
 
-async function buildImageFeatureIndex(): Promise<void> {
+async function buildImageFeatureIndex(backfill = true): Promise<void> {
  if(!databaseEnabled())return;
  try {
   buildCatalogImageAliases();
@@ -1844,6 +1844,7 @@ async function buildImageFeatureIndex(): Promise<void> {
   }
   visualIndexReady=IMAGE_FEATURE_INDEX.size>0;
   console.log('[AI index] Loaded visual hashes from PostgreSQL:',records.length);
+  if(!backfill)return;
   const missing=(await database().query(
    `with photos as (
      select distinct on(file_name) file_name,image_url from (
@@ -8309,6 +8310,7 @@ function setupGeminiLiveWebSocket(server: http.Server) {
 
 // Vite middleware setup
 async function start() {
+  const suppressBootMaintenance = process.env.SANATPISH_SUPPRESS_BOOT_MAINTENANCE === '1';
   await prepareProductStorage();
   // The UI and static assets are bundled from src/. Customer, order, inventory
   // and price state must never silently fall back to local files in production.
@@ -8337,8 +8339,8 @@ async function start() {
   refreshRecognitionCatalog();
   console.log(`[Server] Loaded ${CATALOG_ITEMS.length} full-catalog SKUs; FORZA recognition uses ${APPROVED_FORZA_VISION_SKU_IMAGES.length} exact SKU photos across ${APPROVED_FORZA_VISION_FAMILIES.length} families (${APPROVED_FORZA_VISION_FAMILIES.reduce((sum,rule)=>sum+rule.variants.length,0)} SKU variants); ${APPROVED_FORZA_VISION_FAMILY_IMAGES.length} family photos are display-only.`);
   if(databaseEnabled()){
-    void buildImageFeatureIndex();
-    void buildImageEmbeddingIndex();
+    void buildImageFeatureIndex(!suppressBootMaintenance);
+    void buildImageEmbeddingIndex(!suppressBootMaintenance);
   }
 
   // The self-hosted VPS uses a private Docker-network PostgreSQL connection
@@ -8414,11 +8416,11 @@ async function start() {
       ? 'SET'
       : 'MISSING - AI features will use offline fallback until GEMINI_API_KEY is set in .env';
     console.log(`Server running on http://localhost:${PORT}`);
-    if(localVisionEnabled && process.env.SANATPISH_DISABLE_LOCAL_VISION_WARMUP!=='1')retryVisionWarmup(localImagePublisher,0);
+    if(localVisionEnabled && process.env.SANATPISH_DISABLE_LOCAL_VISION_WARMUP!=='1' && !suppressBootMaintenance)retryVisionWarmup(localImagePublisher,0);
     console.log(`[Server] Gemini Live Audio WebSocket ready on /api/live`);
     console.log(`[Server] FORZA Live provider: ${String(process.env.FORZA_REALTIME_PROVIDER || 'qwen').trim().toLowerCase() === 'qwen' ? 'Gisoo Qwen (default)' : 'Gemini (explicit override)'}`);
     console.log(`[Server] Gemini key: ${keyStatus}`);
-    void (internalForzaVoiceUrl?privateServiceGreeting():getForzaGreeting()).catch(()=>{});
+    if(!suppressBootMaintenance)void (internalForzaVoiceUrl?privateServiceGreeting():getForzaGreeting()).catch(()=>{});
     // The app container never runs ONNX inference. The private voice service
     // is always kept separate from the database and web catalog.
     console.info(internalForzaVoiceUrl
@@ -8426,7 +8428,7 @@ async function start() {
       : '[FORZA Pocket] private voice URL missing; voice requests will fail closed');
     // One-time opt-in smoke check: exercise the REAL configured Cloudflare
     // Worker with its bound Gemini secret, without exposing credentials.
-    if (process.env.FORZA_PROVIDER_PROBE_ON_BOOT === 'true' && configuredForzaWorkerUrl()) {
+    if (!suppressBootMaintenance && process.env.FORZA_PROVIDER_PROBE_ON_BOOT === 'true' && configuredForzaWorkerUrl()) {
       const probe = setTimeout(() => {
         void callAtlasAiWorkerChat([
           { role: 'system', content: 'به زبان فارسی، بسیار کوتاه و دوستانه پاسخ بده.' },
@@ -8441,7 +8443,7 @@ async function start() {
     // Normal requests must never depend on GitHub, local source images or
     // background catalog URL rewrites. Enable this only for a planned,
     // operator-controlled migration after verifying mounted storage.
-    if (process.env.CATALOG_IMAGE_VOLUME_MIGRATE_ON_BOOT === 'true')
+    if (!suppressBootMaintenance && process.env.CATALOG_IMAGE_VOLUME_MIGRATE_ON_BOOT === 'true')
       void beginImageVolumeMigration(productStorageDirectory(),async()=>{
       const [images,photos,products]=await Promise.all([
         database().query('select file_name,image_url,sha256,observed_description from public.catalog_image_audits order by file_name'),
