@@ -46,18 +46,20 @@ export function buildCatalogFilter(query: Record<string, unknown> = {}) {
   if (brand) predicates.push('f.brand = ' + bind(brand));
   if (search) {
     const like = bind('%' + escapeLike(search) + '%');
-    const exactCode = bind(normalizeCodeQuery(search));
+    const normalizedCode = normalizeCodeQuery(search);
+    const codeLike = bind('%' + escapeLike(normalizedCode) + '%');
+    const exactCode = bind(normalizedCode);
     predicates.push(
-      '(f.code ilike ' + like +
+      '(f.code ilike ' + codeLike +
       ' or f.name ilike ' + like +
       ' or coalesce(f.brand, \'\') ilike ' + like +
       ' or exists (select 1 from public.catalog_variants v ' +
         'where v.family_code=f.code and v.active=true and (' +
-          'v.code ilike ' + like +
+          'v.code ilike ' + codeLike +
           ' or coalesce(v.name, \'\') ilike ' + like +
           ' or coalesce(v.size, \'\') ilike ' + like +
-          ' or coalesce(v.accounting_code, \'\') ilike ' + like +
-          ' or coalesce(v.vitrin_code, \'\') ilike ' + like +
+          ' or coalesce(v.accounting_code, \'\') ilike ' + codeLike +
+          ' or coalesce(v.vitrin_code, \'\') ilike ' + codeLike +
           ' or v.vitrin_code_aliases @> jsonb_build_array(' + exactCode + ')' +
         '))' +
       ')'
