@@ -80,6 +80,238 @@ test('catalog filters keep user input in bound parameters and normalize Persian 
   assert.ok(filter.params.some(value => String(value).includes('\\%\\_')));
 });
 
+test('Persian and Arabic digits normalize for family, SKU, accounting and storefront code search', () => {
+  for (const digits of ['۴۱۰۶۸', '٤١٠٦٨']) {
+    const filter = buildCatalogFilter({ q: digits });
+    const codeLikeIndex = filter.params.indexOf('%41068%') + 1;
+    const exactCodeIndex = filter.params.indexOf('41068') + 1;
+    assert.ok(codeLikeIndex > 0, 'normalized code LIKE parameter must exist');
+    assert.ok(exactCodeIndex > 0, 'normalized exact alias parameter must exist');
+    for (const column of ['f.code', 'v.code', 'v.accounting_code', 'v.vitrin_code']) {
+      assert.match(filter.where, new RegExp(column.replace('.', '\\\\.') + ' ilike \\\\
+  const family = {
+    code: 'BELT-REAL-01',
+    name: 'تسمه صنعتی',
+    brand: 'TEST',
+    category_slug: 'belts',
+    category_name: 'تسمه',
+    images: ['/storage/products/example.webp'],
+    technical_specs: [],
+    tags: [],
+    has_catalogue_image: true,
+    is_active: true,
+    runtime_payload: { oversized: true },
+    dealer_price: 900,
+  };
+  const product = catalogListFields(family, [{
+    code: 'REAL-SKU-01',
+    accountingCode: 'ACC-01',
+    vitrinCode: 'VIT-01',
+    vitrinCodeAliases: ['VIT-OLD-01'],
+    size: 'A',
+    active: true,
+  }]);
+  assert.equal(product.code, family.code);
+  assert.equal(product.variants[0].code, 'REAL-SKU-01');
+  assert.equal(product.variants[0].accountingCode, 'ACC-01');
+  assert.equal(product.variants[0].vitrinCode, 'VIT-01');
+  assert.deepEqual(product.variants[0].vitrinCodeAliases, ['VIT-OLD-01']);
+  assert.ok(!('runtime_payload' in product));
+  assert.ok(!('dealer_price' in product));
+});
+
+test('public projection removes commercial fields recursively without changing SKU identity', () => {
+  const product = catalogListFields({
+    code: 'BELT-REAL-01',
+    name: 'تسمه',
+    images: [],
+    technical_specs: [],
+    tags: [],
+  }, [{ code: 'SKU', size: 'A', prices: { retail: 10 }, stock: 20 }]);
+  const safe = publicCatalog({ product, price: 500, stock: 5 });
+  assert.equal(safe.price, undefined);
+  assert.equal(safe.stock, undefined);
+  assert.equal(safe.product.variants[0].prices, undefined);
+  assert.equal(safe.product.variants[0].stock, undefined);
+  assert.equal(safe.product.variants[0].code, 'SKU');
+});
+
+test('Brotli preserves private cache policy and existing Vary headers', async () => {
+  const mock = responseMock({
+    'cache-control': 'private, no-store',
+    vary: 'Cookie',
+  });
+  const payload = { result: 'تسمه صنعتی '.repeat(4000) };
+  await sendCatalogJson({
+    get: () => 'br, gzip',
+  } as any, mock.response, payload);
+
+  assert.equal(mock.headers.get('content-encoding'), 'br');
+  assert.equal(mock.headers.get('cache-control'), 'private, no-store');
+  assert.match(mock.headers.get('vary') || '', /Cookie/);
+  assert.match(mock.headers.get('vary') || '', /Accept-Encoding/);
+  assert.deepEqual(
+    JSON.parse(brotliDecompressSync(mock.getBody()!).toString()),
+    payload
+  );
+});
+
+test('Gzip is selected when Brotli is explicitly disabled by q=0', async () => {
+  const mock = responseMock();
+  const payload = { result: 'catalog '.repeat(3000) };
+  await sendCatalogJson({
+    get: () => 'br;q=0, gzip;q=1',
+  } as any, mock.response, payload);
+
+  assert.equal(mock.headers.get('content-encoding'), 'gzip');
+  assert.deepEqual(
+    JSON.parse(gunzipSync(mock.getBody()!).toString()),
+    payload
+  );
+});
+
+test('small JSON and clients refusing compression receive identity JSON', async () => {
+  const small = responseMock();
+  await sendCatalogJson({ get: () => 'br, gzip' } as any, small.response, { ok: true });
+  assert.equal(small.headers.get('content-encoding'), undefined);
+  assert.deepEqual(JSON.parse(small.getBody()!.toString()), { ok: true });
+
+  const identity = responseMock();
+  const payload = { result: 'plain '.repeat(1000) };
+  await sendCatalogJson({ get: () => 'br;q=0, gzip;q=0' } as any, identity.response, payload);
+  assert.equal(identity.headers.get('content-encoding'), undefined);
+  assert.deepEqual(JSON.parse(identity.getBody()!.toString()), payload);
+});
+
+test('catalog endpoints fail closed when PostgreSQL is unavailable', async () => {
+  const { catalogSummaryApi } = await import('../server/db/catalogApi');
+  const previous = process.env.DATA_BACKEND;
+  process.env.DATA_BACKEND = 'none';
+  const mock = responseMock();
+  try {
+    await catalogSummaryApi({} as any, mock.response);
+    assert.equal(mock.response.statusCode, 503);
+    assert.equal(mock.getBody()!.toString().includes('"success":false'), true);
+  } finally {
+    if (previous === undefined) delete process.env.DATA_BACKEND;
+    else process.env.DATA_BACKEND = previous;
+  }
+});
+ + codeLikeIndex));
+    }
+    assert.match(filter.where, new RegExp('v\\\\.vitrin_code_aliases @> jsonb_build_array\\\\(\\\\
+  const family = {
+    code: 'BELT-REAL-01',
+    name: 'تسمه صنعتی',
+    brand: 'TEST',
+    category_slug: 'belts',
+    category_name: 'تسمه',
+    images: ['/storage/products/example.webp'],
+    technical_specs: [],
+    tags: [],
+    has_catalogue_image: true,
+    is_active: true,
+    runtime_payload: { oversized: true },
+    dealer_price: 900,
+  };
+  const product = catalogListFields(family, [{
+    code: 'REAL-SKU-01',
+    accountingCode: 'ACC-01',
+    vitrinCode: 'VIT-01',
+    vitrinCodeAliases: ['VIT-OLD-01'],
+    size: 'A',
+    active: true,
+  }]);
+  assert.equal(product.code, family.code);
+  assert.equal(product.variants[0].code, 'REAL-SKU-01');
+  assert.equal(product.variants[0].accountingCode, 'ACC-01');
+  assert.equal(product.variants[0].vitrinCode, 'VIT-01');
+  assert.deepEqual(product.variants[0].vitrinCodeAliases, ['VIT-OLD-01']);
+  assert.ok(!('runtime_payload' in product));
+  assert.ok(!('dealer_price' in product));
+});
+
+test('public projection removes commercial fields recursively without changing SKU identity', () => {
+  const product = catalogListFields({
+    code: 'BELT-REAL-01',
+    name: 'تسمه',
+    images: [],
+    technical_specs: [],
+    tags: [],
+  }, [{ code: 'SKU', size: 'A', prices: { retail: 10 }, stock: 20 }]);
+  const safe = publicCatalog({ product, price: 500, stock: 5 });
+  assert.equal(safe.price, undefined);
+  assert.equal(safe.stock, undefined);
+  assert.equal(safe.product.variants[0].prices, undefined);
+  assert.equal(safe.product.variants[0].stock, undefined);
+  assert.equal(safe.product.variants[0].code, 'SKU');
+});
+
+test('Brotli preserves private cache policy and existing Vary headers', async () => {
+  const mock = responseMock({
+    'cache-control': 'private, no-store',
+    vary: 'Cookie',
+  });
+  const payload = { result: 'تسمه صنعتی '.repeat(4000) };
+  await sendCatalogJson({
+    get: () => 'br, gzip',
+  } as any, mock.response, payload);
+
+  assert.equal(mock.headers.get('content-encoding'), 'br');
+  assert.equal(mock.headers.get('cache-control'), 'private, no-store');
+  assert.match(mock.headers.get('vary') || '', /Cookie/);
+  assert.match(mock.headers.get('vary') || '', /Accept-Encoding/);
+  assert.deepEqual(
+    JSON.parse(brotliDecompressSync(mock.getBody()!).toString()),
+    payload
+  );
+});
+
+test('Gzip is selected when Brotli is explicitly disabled by q=0', async () => {
+  const mock = responseMock();
+  const payload = { result: 'catalog '.repeat(3000) };
+  await sendCatalogJson({
+    get: () => 'br;q=0, gzip;q=1',
+  } as any, mock.response, payload);
+
+  assert.equal(mock.headers.get('content-encoding'), 'gzip');
+  assert.deepEqual(
+    JSON.parse(gunzipSync(mock.getBody()!).toString()),
+    payload
+  );
+});
+
+test('small JSON and clients refusing compression receive identity JSON', async () => {
+  const small = responseMock();
+  await sendCatalogJson({ get: () => 'br, gzip' } as any, small.response, { ok: true });
+  assert.equal(small.headers.get('content-encoding'), undefined);
+  assert.deepEqual(JSON.parse(small.getBody()!.toString()), { ok: true });
+
+  const identity = responseMock();
+  const payload = { result: 'plain '.repeat(1000) };
+  await sendCatalogJson({ get: () => 'br;q=0, gzip;q=0' } as any, identity.response, payload);
+  assert.equal(identity.headers.get('content-encoding'), undefined);
+  assert.deepEqual(JSON.parse(identity.getBody()!.toString()), payload);
+});
+
+test('catalog endpoints fail closed when PostgreSQL is unavailable', async () => {
+  const { catalogSummaryApi } = await import('../server/db/catalogApi');
+  const previous = process.env.DATA_BACKEND;
+  process.env.DATA_BACKEND = 'none';
+  const mock = responseMock();
+  try {
+    await catalogSummaryApi({} as any, mock.response);
+    assert.equal(mock.response.statusCode, 503);
+    assert.equal(mock.getBody()!.toString().includes('"success":false'), true);
+  } finally {
+    if (previous === undefined) delete process.env.DATA_BACKEND;
+    else process.env.DATA_BACKEND = previous;
+  }
+});
+ + exactCodeIndex + '\\\\)'));
+  }
+});
+
 test('lightweight family DTO preserves real SKU identifiers and omits unrelated payload fields', () => {
   const family = {
     code: 'BELT-REAL-01',
