@@ -23,13 +23,13 @@ test('tampered Sepidar ciphertext fails closed', () => {
   );
   const tampered = { ...encrypted, ciphertext: Buffer.from(encrypted.ciphertext) };
   tampered.ciphertext[0] ^= 1;
-  assert.throws(() => decryptSepidarCredentialBundle(tampered, key), /SEPIDAR_CREDENTIALS_DECRYPT_FAILED/);
+  assert.throws(() => decryptSepidarCredentialBundle(tampered, key), (error: any) => error?.code === 'SEPIDAR_CREDENTIALS_DECRYPT_FAILED');
 });
 
 test('encryption key must be a valid base64-encoded 32-byte value', () => {
   assert.equal(parseSepidarEncryptionKey(key.toString('base64')).length, 32);
-  assert.throws(() => parseSepidarEncryptionKey('short'), /SEPIDAR_ENCRYPTION_KEY_INVALID/);
-  assert.throws(() => parseSepidarEncryptionKey(''), /SEPIDAR_ENCRYPTION_KEY_REQUIRED/);
+  assert.throws(() => parseSepidarEncryptionKey('short'), (error: any) => error?.code === 'SEPIDAR_ENCRYPTION_KEY_INVALID');
+  assert.throws(() => parseSepidarEncryptionKey(''), (error: any) => error?.code === 'SEPIDAR_ENCRYPTION_KEY_REQUIRED');
 });
 
 test('Sepidar base URL and auth header names are validated before storage', () => {
@@ -45,17 +45,17 @@ test('Sepidar base URL and auth header names are validated before storage', () =
     apiKeyHeaderName: 'X-API-Key',
     loginTokenHeaderName: 'Authorization',
     loginTokenPrefix: 'Bearer',
-  }), /SEPIDAR_BASE_URL_INVALID/);
+  }), (error: any) => error?.code === 'SEPIDAR_BASE_URL_INVALID');
   assert.throws(() => validateSepidarCredentialSettings({
     baseUrl: 'https://example.test/api',
     apiKeyHeaderName: 'X-API-Key\r\nX-Evil: true',
     loginTokenHeaderName: 'Authorization',
     loginTokenPrefix: 'Bearer',
-  }), /SEPIDAR_API_KEY_HEADER_INVALID/);
+  }), (error: any) => error?.code === 'SEPIDAR_API_KEY_HEADER_INVALID');
   assert.throws(() => validateSepidarCredentialSettings({
     baseUrl: 'https://example.test/api',
     apiKeyHeaderName: 'Authorization',
     loginTokenHeaderName: 'authorization',
     loginTokenPrefix: 'Bearer',
-  }), /SEPIDAR_AUTH_HEADERS_MUST_DIFFER/);
+  }), (error: any) => error?.code === 'SEPIDAR_AUTH_HEADERS_MUST_DIFFER');
 });
