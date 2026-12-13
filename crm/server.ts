@@ -1,3 +1,4 @@
+import { readCrmReleaseRevision } from './server/releaseRevision.ts';
 import { createRetiredSmsRouter } from './server/routes/retiredSmsRoutes.ts';
 import { createWebsitePricePolicyRouter } from './server/routes/websitePricePolicyRoutes.ts';
 import { applySepidarCustomerLedger } from './server/sepidarCustomerLink.ts';
@@ -95,9 +96,11 @@ const CRM_POSTGRES_RUNTIME = process.env.CRM_RUNTIME_BACKEND === 'postgres';
 
 app.use(express.json({ limit: '15mb' }));
 
+const crmReleaseRevision=readCrmReleaseRevision(typeof __dirname==='string'?__dirname:null);
+
 app.get('/healthz', (_req, res) => {
   res.setHeader('Cache-Control', 'no-store');
-  res.json({ ok: true, service: 'sanatpish-crm', mode: CRM_PREVIEW_MODE ? 'read-only-preview' : 'application' });
+  res.json({ ok: true, service: 'sanatpish-crm', mode: CRM_PREVIEW_MODE ? 'read-only-preview' : 'application', revision: crmReleaseRevision });
 });
 
 // The isolated VPS preview is intentionally read-only. It may inspect the

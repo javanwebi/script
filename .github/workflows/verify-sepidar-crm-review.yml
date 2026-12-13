@@ -18,7 +18,7 @@ jobs:
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
       - name: Test GET-only customer preview and CRM safeguards
-        run: node --import tsx --test crm/tests/sepidar-customer-import.test.ts
+        run: node --import tsx --test crm/tests/sepidar-customer-import.test.ts crm/tests/crm-release-revision.test.ts
       - name: Build CRM
         run: npm --prefix crm --ignore-scripts run build
       - name: Install pinned vision runtime used by the website
@@ -30,3 +30,26 @@ jobs:
           node scripts/prepare-vision-assets.mjs
       - name: Build website
         run: npm --ignore-scripts run build
+      - name: Package immutable CRM build for review
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]]
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test -s crm/dist/index.html
+          test -s crm/dist/server.cjs
+          node --check crm/dist/server.cjs
+          printf '{"scope":"sanatpish-crm","revision":"%s"}\n' "$GITHUB_SHA" > crm/dist/release-revision.json
+          bundle="sanatpish-crm-$GITHUB_SHA.tgz"
+          tar --exclude='*.map' -C crm -czf "$RUNNER_TEMP/$bundle" dist
+          (cd "$RUNNER_TEMP" && sha256sum "$bundle" > "$bundle.sha256" && sha256sum -c "$bundle.sha256")
+          tar -tzf "$RUNNER_TEMP/$bundle" | awk 'BEGIN{n=0} /^dist\/(index\.html|server\.cjs|release-revision\.json)$/{n++} END{exit(n==3?0:1)}'
+      - name: Upload review artifact (does not deploy)
+        uses: actions/upload-artifact@v4
+        with:
+          name: sanatpish-crm-review-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/sanatpish-crm-${{ github.sha }}.tgz
+            ${{ runner.temp }}/sanatpish-crm-${{ github.sha }}.tgz.sha256
+          if-no-files-found: error
+          retention-days: 7
