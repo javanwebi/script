@@ -58,9 +58,9 @@ async function requestJson<T>(url: string, options?: RequestInit): Promise<T> {
 
 export const crmApi = {
   sepidarGetTestStatus: () =>
-    requestJson<{ ok: boolean; data: { enabled: boolean; apiKey: boolean; loginToken: boolean } }>('/api/crm/sepidar/get-test'),
-  sepidarRunGetTest: (payload: { apiKey?: string; loginToken?: string }) =>
-    requestJson<{ ok: boolean; data: { outcome: string; httpStatus?: number } }>('/api/crm/sepidar/get-test', {
+    requestJson<{ ok: boolean; data: { enabled: boolean; apiKey: boolean; loginToken: boolean; datasets: string[] } }>('/api/crm/sepidar/get-test'),
+  sepidarRunGetTest: (payload: { apiKey?: string; loginToken?: string; dataset?: string }) =>
+    requestJson<{ ok: boolean; data: { outcome: string; httpStatus?: number; sampleCount?: number } }>('/api/crm/sepidar/get-test', {
       method: 'POST', body: JSON.stringify(payload), cache: 'no-store',
     }),
 
@@ -948,6 +948,3 @@ export const crmApi = {
     return data as { ok: boolean; data: any };
   },
 };
-
-
-

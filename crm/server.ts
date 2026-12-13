@@ -56,7 +56,7 @@ import { createOperationsRouter } from './server/routes/operationsRoutes.ts';
 import { createFinanceSupplyRouter } from './server/routes/financeSupplyRoutes.ts';
 import { createCrmModulesRouter } from './server/routes/crmModulesRoutes.ts';
 import { createDossierRouter } from './server/routes/dossierRoutes.ts';
-import { isSepidarInLegacyAccounting, readSepidarProbeSettings, runSepidarGetProbe } from './server/sepidarGetProbe.ts';
+import { configuredSepidarSamples, isSepidarInLegacyAccounting, readSepidarProbeSettings, runSepidarGetProbe } from './server/sepidarGetProbe.ts';
 
 dotenv.config();
 
@@ -1456,7 +1456,7 @@ app.get(sepidarTestPath, requireStaffAuth, (req, res) => {
   res.set('Cache-Control', 'no-store');
   if (!req.staffAuth?.isSuperAdmin) return res.status(403).json({ ok: false });
   const cfg = readSepidarProbeSettings();
-  return res.json({ ok: true, data: { enabled: Boolean(cfg), apiKey: Boolean(cfg?.apiKeyHeader), loginToken: Boolean(cfg?.tokenHeader) } });
+  return res.json({ ok: true, data: { enabled: Boolean(cfg), apiKey: Boolean(cfg?.apiKeyHeader), loginToken: Boolean(cfg?.tokenHeader), datasets: configuredSepidarSamples(cfg) } });
 });
 app.post(sepidarTestPath, requireStaffAuth, async (req, res) => {
   res.set('Cache-Control', 'no-store');
