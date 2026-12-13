@@ -1,0 +1,25 @@
+name: Sepidar CRM review build
+on:
+  push:
+    branches:
+      - review/sepidar-pg-customer-import-20261214
+permissions:
+  contents: read
+jobs:
+  verify-sepidar-crm-review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Test GET-only customer preview and CRM safeguards
+        run: node --import tsx --test crm/tests/sepidar-customer-import.test.ts
+      - name: Build website
+        run: npm --ignore-scripts run build
+      - name: Build CRM
+        run: npm --prefix crm --ignore-scripts run build
