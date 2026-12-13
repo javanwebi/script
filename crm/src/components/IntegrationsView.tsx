@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { SepidarCustomerImportPanel } from './SepidarCustomerImportPanel';
 import {
   ArrowLeftRight,
   Globe,
@@ -435,6 +436,7 @@ export const submitPriceInquiry = (payload: { externalInquiryId: string; custome
   return (
     <div className="flex-1 bg-[#f4f6f9] p-5 text-right overflow-y-auto" dir="rtl">
       <div className="max-w-[1400px] mx-auto space-y-5">
+        <SepidarCustomerImportPanel />
         {/* Top Header + Tabs */}
         <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
           <div className="p-4 flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-slate-200">
