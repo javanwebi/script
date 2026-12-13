@@ -1,3 +1,4 @@
+import { fetchSepidarV101Customer } from './sepidarV101Customer.ts';
 import { createHash, randomUUID } from 'node:crypto';
 import { readSepidarProbeSettings, runSepidarGetProbe } from './sepidarGetProbe.ts';
 
@@ -25,6 +26,14 @@ const strictText = (value: unknown, max: number) => typeof value === 'string' &&
 const identifier = (v: unknown) => Number.isSafeInteger(v) ? String(v) : strictText(v, 100);
 
 export async function collectSepidarCustomers(body: any, env: NodeJS.ProcessEnv, request: typeof fetch = fetch) {
+  if (env.CRM_SEPIDAR_CUSTOMER_PROTOCOL === 'v101') {
+    const tenant=env.CRM_SEPIDAR_TENANT;
+    if(!tenant||!/^[A-Za-z0-9_-]{1,40}$/.test(tenant)) throw new CustomerImportError(503,'SEPIDAR_CUSTOMER_IMPORT_NOT_CONFIGURED');
+    const row=await fetchSepidarV101Customer(env,body,request);
+    const accountingCode=identifier(row.code),name=strictText(row.title,200);
+    if(!accountingCode||!name) throw new CustomerImportError(422,'SEPIDAR_CUSTOMER_MAPPING_INVALID');
+    return [{externalId:'sepidar:'+tenant+':'+row.id,accountingCode,name,type:row.type}];
+  }
   const cfg = readSepidarProbeSettings(env);
   const fields = [env.CRM_SEPIDAR_CUSTOMER_CODE_FIELD, env.CRM_SEPIDAR_CUSTOMER_NAME_FIELD, env.CRM_SEPIDAR_CUSTOMER_TYPE_FIELD];
   const tenant = env.CRM_SEPIDAR_TENANT;

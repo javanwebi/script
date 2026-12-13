@@ -1,0 +1,72 @@
+import { constants, createPublicKey, publicEncrypt, randomUUID, type KeyObject } from 'node:crypto';
+
+type Config = { origin: string; deviceId: string; authorization: 'raw'|'bearer'; publicKey: KeyObject };
+export class SepidarV101Error extends Error {
+  constructor(public status: number, public code: string) { super(code); }
+}
+
+export function readSepidarV101Settings(env: NodeJS.ProcessEnv): Config|null {
+  if (env.CRM_SEPIDAR_CUSTOMER_PROTOCOL !== 'v101') return null;
+  try {
+    const url = new URL(env.CRM_SEPIDAR_V101_ORIGIN ?? '');
+    const deviceId = env.CRM_SEPIDAR_V101_INTEGRATION_ID ?? '';
+    const auth = env.CRM_SEPIDAR_V101_AUTH_SCHEME;
+    const pem = (env.CRM_SEPIDAR_V101_PUBLIC_KEY_PEM ?? '').replace(/\\n/g, '\n').trim();
+    if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash || url.pathname !== '/' ||
+      !/^[1-9][0-9]{0,9}$/.test(deviceId) || Number(deviceId) > 2147483647 ||
+      (auth !== 'raw' && auth !== 'bearer') ||
+      pem.length > 8192 || !/^-----BEGIN (RSA )?PUBLIC KEY-----[\s\S]+-----END (RSA )?PUBLIC KEY-----$/.test(pem))
+      throw Error();
+    const publicKey = createPublicKey(pem);
+    if (publicKey.asymmetricKeyType !== 'rsa') throw Error();
+    return {origin:url.origin,deviceId,authorization:auth,publicKey};
+  } catch { throw new SepidarV101Error(503, 'SEPIDAR_V101_DEVICE_SETUP_REQUIRED'); }
+}
+
+export async function fetchSepidarV101Customer(env: NodeJS.ProcessEnv, input: unknown, request: typeof fetch = fetch) {
+  const cfg = readSepidarV101Settings(env);
+  if (!cfg) throw new SepidarV101Error(503,'SEPIDAR_V101_DEVICE_SETUP_REQUIRED');
+  const body = input as {loginToken?: unknown; customerId?: unknown} | null;
+  const token = body?.loginToken;
+  const id = typeof body?.customerId === 'string' ? body.customerId.trim() : '';
+  if (!/^[1-9][0-9]{0,9}$/.test(id) || Number(id) > 2147483647)
+    throw new SepidarV101Error(400,'SEPIDAR_V101_CUSTOMER_ID_REQUIRED');
+  if (typeof token !== 'string' || token.length > 4096 || !/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(token))
+    throw new SepidarV101Error(400,'SEPIDAR_V101_PREISSUED_TOKEN_REQUIRED');
+  try {
+    const nonce = randomUUID();
+    const encrypted = publicEncrypt({ key:cfg.publicKey, padding:constants.RSA_PKCS1_PADDING },Buffer.from(nonce,'utf8')).toString('base64');
+    const response = await request(new URL('/api/Customers/' + id,cfg.origin),{
+      method:'GET', redirect:'manual', cache:'no-store', signal:AbortSignal.timeout(6000),
+      headers:{Accept:'application/json', GenerationVersion:'101', IntegrationID:cfg.deviceId,
+        Authorization:cfg.authorization === 'bearer' ? 'Bearer ' + token : token, ArbitraryCode:nonce, EncArbitraryCode:encrypted},
+    });
+    if (!response.ok || response.status===204 || !/\bjson\b/i.test(response.headers.get('content-type')||'')) {
+      await response.body?.cancel().catch(()=>undefined);
+      throw new SepidarV101Error(response.status===401||response.status===403?401:502,
+        response.status===401||response.status===403?'SEPIDAR_V101_TOKEN_OR_ACCESS_REJECTED':'SEPIDAR_CUSTOMER_READ_FAILED');
+    }
+    const reader=response.body?.getReader();
+    if (!reader) throw Error();
+    let size=0, json='';
+    const decoder=new TextDecoder('utf-8',{fatal:true});
+    try {
+      while(true) {
+        const {value,done}=await reader.read();
+        if(done)break;
+        size+=value.byteLength;
+        if(size>65536)throw Error();
+        json+=decoder.decode(value,{stream:true});
+      }
+      const row=JSON.parse(json+decoder.decode());
+      if (!row || typeof row!=='object' || Array.isArray(row) || !Number.isSafeInteger(row.CustomerID) ||
+          row.CustomerID!==Number(id) || typeof row.Code!=='string' || typeof row.Title!=='string' ||
+          (row.CustomerType!==1 && row.CustomerType!==2))
+        throw new SepidarV101Error(422,'SEPIDAR_CUSTOMER_MAPPING_INVALID');
+      return {id,code:row.Code as string,title:row.Title as string,type:row.CustomerType===1?'person' as const:'company' as const};
+    } finally { await reader.cancel().catch(()=>undefined); }
+  } catch (error) {
+    if(error instanceof SepidarV101Error)throw error;
+    throw new SepidarV101Error(502,'SEPIDAR_CUSTOMER_READ_FAILED');
+  }
+}

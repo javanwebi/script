@@ -1,0 +1,7 @@
+# Sepidar e-commerce Web Service v1.0.0 (API 101)
+
+This adds the documented one-customer GET only. Configure CRM_SEPIDAR_CUSTOMER_PROTOCOL=v101, CRM_SEPIDAR_V101_ORIGIN (exact HTTPS origin), CRM_SEPIDAR_V101_INTEGRATION_ID, CRM_SEPIDAR_V101_PUBLIC_KEY_PEM (the already registered device's RSA public key in PEM), CRM_SEPIDAR_V101_AUTH_SCHEME (raw or bearer as verified for this service) and stable CRM_SEPIDAR_TENANT. The documentation identifies Authorization as JWT but does not state the prefix. There is no ordinary API-key header in the documented customer GET. Consult the vendor if using another gateway. Do not copy the example registration key from the manual.
+
+The administrator enters one CustomerID and a valid token already issued for that device. The client sends GenerationVersion, IntegrationID, Authorization and a fresh UUID plus RSA-encrypted UUID per request. It does not register devices, call login, renew tokens, follow redirects, or make writes to Sepidar. The preview keeps only CustomerID, Code, Title and CustomerType and does not display personal identifiers or account balances. If an existing token cannot be supplied, no authentication fallback runs. Never paste the token or a private key into chat or GitHub.
+
+This version does not retrieve the full customer list or other datasets. Production remains preview-only and off by default. No server deployment or live account test is included.

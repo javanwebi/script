@@ -1,3 +1,4 @@
+import { generateKeyPairSync } from 'node:crypto';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -54,4 +55,25 @@ test('the single live CRM can enable read-only preview, but never persistence',(
  assert.equal(sepidarCustomerFeaturePolicy({...prod,CRM_SEPIDAR_CUSTOMER_PREVIEW:'1',CRM_PREVIEW_MODE:'1'}).allowPreview,false);
  assert.equal(sepidarCustomerFeaturePolicy({...prod,CRM_SEPIDAR_CUSTOMER_PREVIEW:'1',DATA_BACKEND:'json'}).allowPreview,false);
  assert.deepEqual(sepidarCustomerFeaturePolicy({...prod,DATABASE_ENV:'test',NODE_ENV:'test',CRM_SEPIDAR_CUSTOMER_IMPORT:'1'}),{allowPreview:true,allowApply:true});
+});
+
+test('v101 one-customer request uses registered device GET contract and never refreshes an invalid token',async()=>{
+ const {publicKey}=generateKeyPairSync('rsa',{modulusLength:2048});
+ const cfg={CRM_SEPIDAR_CUSTOMER_PROTOCOL:'v101',CRM_SEPIDAR_V101_ORIGIN:'https://example.test',CRM_SEPIDAR_V101_INTEGRATION_ID:'7',
+  CRM_SEPIDAR_V101_AUTH_SCHEME:'raw',CRM_SEPIDAR_V101_PUBLIC_KEY_PEM:publicKey.export({type:'spki',format:'pem'}).toString(),CRM_SEPIDAR_TENANT:'device-a'};
+ const nonces=new Set<string>(); let calls=0;
+ const mock:typeof fetch=async(url,init)=>{
+   calls++; assert.equal(String(url),'https://example.test/api/Customers/123');
+   assert.equal(init?.method,'GET');assert.equal(init?.body,undefined);assert.equal(init?.redirect,'manual');
+   const h=new Headers(init?.headers);assert.equal(h.get('GenerationVersion'),'101');assert.equal(h.get('IntegrationID'),'7');
+   assert.equal(h.get('Authorization'),'abc.def.ghi');assert.equal(h.get('X-API-Key'),null);
+   const nonce=h.get('ArbitraryCode')!;assert.match(nonce,/^[a-f0-9-]{36}$/);assert.ok(!nonces.has(nonce));nonces.add(nonce);
+   assert.equal(Buffer.from(h.get('EncArbitraryCode')!,'base64').length,256);
+   return calls===1?Response.json({CustomerID:123,Code:'0012',Title:'Fixture Co.',CustomerType:2,NationalID:'not returned'}):new Response(null,{status:401});
+ };
+ const input={customerId:'123',loginToken:'abc.def.ghi',apiKey:'ignored'};
+ assert.deepEqual(await collectSepidarCustomers(input,cfg,mock),[{externalId:'sepidar:device-a:123',accountingCode:'0012',name:'Fixture Co.',type:'company'}]);
+ await assert.rejects(collectSepidarCustomers(input,cfg,mock),/TOKEN_OR_ACCESS_REJECTED/);
+ await assert.rejects(collectSepidarCustomers({...input,customerId:'../login'},cfg,mock),/CUSTOMER_ID_REQUIRED/);
+ assert.equal(calls,2);
 });

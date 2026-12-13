@@ -1,3 +1,4 @@
+import { SepidarV101Error } from '../sepidarV101Customer.ts';
 import { Router } from 'express';
 import { database, transaction } from '../../../server/db/connection.ts';
 import { requireStaffAuth } from '../auth.ts';
@@ -12,7 +13,7 @@ export function createSepidarCustomerImportRouter() {
     if (!req.staffAuth?.isSuperAdmin) return res.status(403).json({ok:false});
     const policy = sepidarCustomerFeaturePolicy(process.env);
     if (!policy.allowPreview) return res.status(403).json({ok:false});
-    return res.json({ok:true,allowApply:policy.allowApply});
+    return res.json({ok:true,allowApply:policy.allowApply, v101:process.env.CRM_SEPIDAR_CUSTOMER_PROTOCOL==='v101'});
   });
   router.post('/api/crm/sepidar/customer-import', requireStaffAuth, async (req, res) => {
     res.set('Cache-Control', 'no-store');
@@ -24,7 +25,7 @@ export function createSepidarCustomerImportRouter() {
       return res.status(400).json({ok:false,code:'SEPIDAR_PREVIEW_REQUIRED'});
     try { assertSepidarCustomerAction(sepidarCustomerFeaturePolicy(process.env), mode); }
     catch (error) {
-      if (error instanceof CustomerImportError) return res.status(error.status).json({ok:false,code:error.code});
+      if (error instanceof CustomerImportError || error instanceof SepidarV101Error) return res.status(error.status).json({ok:false,code:error.code});
       throw error;
     }
     if (active || Date.now() < availableAt) return res.status(429).json({ok:false,code:'SEPIDAR_IMPORT_BUSY'});
