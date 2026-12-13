@@ -219,6 +219,7 @@ export async function catalogProductDetailApi(req: Request, res: Response) {
 
   try {
     const db = database();
+    const lookupCode = normalizeCodeQuery(code);
     const families = await db.query(
       'select f.code,f.name,f.brand,f.category_slug,f.category_name,f.submenu,f.subcategory,' +
         'f.unit,f.description,f.images,f.has_catalogue_image,f.technical_specs,f.tags,f.is_active ' +
@@ -231,7 +232,7 @@ export async function catalogProductDetailApi(req: Request, res: Response) {
           ')' +
         ')' +
       ') order by (lower(f.code)=lower($1)) desc limit 1',
-      [code]
+      [lookupCode]
     );
 
     if (!families.rows.length) {

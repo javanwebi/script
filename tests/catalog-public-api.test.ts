@@ -35,7 +35,8 @@ function responseMock(initialHeaders: Record<string, string> = {}) {
     type() {
       return response;
     },
-    status() {
+    status(code: number) {
+      response.statusCode = code;
       return response;
     },
     json(value: unknown) {
@@ -181,7 +182,7 @@ test('catalog endpoints fail closed when PostgreSQL is unavailable', async () =>
   const mock = responseMock();
   try {
     await catalogSummaryApi({} as any, mock.response);
-    assert.equal(mock.response.statusCode, undefined);
+    assert.equal(mock.response.statusCode, 503);
     assert.equal(mock.getBody()!.toString().includes('"success":false'), true);
   } finally {
     if (previous === undefined) delete process.env.DATA_BACKEND;
