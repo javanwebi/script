@@ -12,6 +12,8 @@ import {
 } from 'lucide-react';
 import type { Product } from '../../types';
 import { useCart } from '../../context/CartContext';
+import { useAuth } from '../../context/AuthContext';
+import { customerQuoteOrdersPath, isValidQuoteQuantity, MAX_QUOTE_QUANTITY } from '../../utils/customerQuoteNavigation';
 import { useCatalogPanelMode } from '../../hooks/useCatalogPanelMode';
 import { Modal } from '../ui/Modal';
 import { formatPrice, toPersianDigits } from '../../utils/formatters';
@@ -46,6 +48,7 @@ export const NonBeltFamilyGrid: React.FC<NonBeltFamilyGridProps> = ({
 }) => {
   const navigate = useNavigate();
   const { submitInquiryItems } = useCart();
+  const { currentUser } = useAuth();
   const [panelMode] = useCatalogPanelMode();
   const canShowPrices = showPrices ?? panelMode;
   const location = useLocation();
@@ -100,16 +103,17 @@ export const NonBeltFamilyGrid: React.FC<NonBeltFamilyGridProps> = ({
     [filteredItems, visibleCount],
   );
 
-  const ordersPath = location.pathname.startsWith('/account/')
-    ? '/account?tab=orders_pricelist&filter=quote_pending'
-    : '/consumer-dashboard?tab=orders&filter=quote_pending';
   const quantityFor = (code: string) => Math.max(1, Math.floor(Number(quantities[code] || 1)));
   const setSkuQuantity = (code: string, value: number) => {
-    setQuantities((previous) => ({ ...previous, [code]: Math.max(1, Math.min(100000, Math.floor(value || 1))) }));
+    setQuantities((previous) => ({ ...previous, [code]: Math.max(1, Math.min(MAX_QUOTE_QUANTITY, Math.floor(value || 1))) }));
   };
   const handleRequestQuote = async (item: NonBeltGridItem, quantity: number) => {
     const { variant, displayTitle, uniqueImageUrl } = item;
     if (busyCode) return;
+    if (!isValidQuoteQuantity(quantity)) {
+      setQuoteFeedback('تعداد کالا معتبر نیست.');
+      return;
+    }
     setBusyCode(variant.code);
     setQuoteFeedback(null);
     const quoteProduct: Product = {
@@ -130,7 +134,7 @@ export const NonBeltFamilyGrid: React.FC<NonBeltFamilyGridProps> = ({
     try {
       const result = await submitInquiryItems([{ product: quoteProduct, quantity }]);
       setQuoteFeedback(`درخواست پیش‌فاکتور ${result.requestNumber} ثبت شد.`);
-      navigate(ordersPath);
+      navigate(customerQuoteOrdersPath(currentUser));
     } catch (error) {
       setQuoteFeedback(error instanceof Error ? error.message : 'ثبت درخواست پیش‌فاکتور انجام نشد.');
     } finally {

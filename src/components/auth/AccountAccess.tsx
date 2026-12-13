@@ -201,7 +201,7 @@ export function AccountAccess({
           {busy?'در حال ذخیره...':'تغییر رمز و ورود به پنل'}
         </button>
         <button type="button" className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm text-slate-600"
-          onClick={()=>{auth.logout();setMustChange(false);setMode('login');}}>خروج از حساب</button>
+          onClick={()=>{void auth.logout().then(ok=>{if(ok){setMustChange(false);setMode('login');}});}}>خروج از حساب</button>
       </form>
     </div>
   );

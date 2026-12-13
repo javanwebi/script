@@ -72,7 +72,7 @@ const capabilities = [
     inputs: "فهرست اقلام مصرفی و برنامه تأمین دوره‌ای",
     image: A.companyPages.industriesHero,
     Icon: Factory,
-    to: "/dealer",
+    to: "/contact",
     action: "بررسی همکاری",
   },
   {
