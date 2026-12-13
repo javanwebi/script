@@ -7,6 +7,18 @@ type Sql = { query(sql: string, values?: any[]): Promise<{ rows: any[]; rowCount
 export class CustomerImportError extends Error {
   constructor(public status: number, public code: string) { super(code); }
 }
+export function sepidarCustomerFeaturePolicy(env: NodeJS.ProcessEnv) {
+  const hasDatabase = env.CRM_RUNTIME_BACKEND === 'postgres' && env.DATA_BACKEND === 'postgres' &&
+    env.DATABASE_SCHEMA === 'adopted' && env.CRM_PREVIEW_MODE !== '1' && Boolean(env.DATABASE_ENV);
+  const allowApply = hasDatabase && env.CRM_SEPIDAR_CUSTOMER_IMPORT === '1' &&
+    env.NODE_ENV !== 'production' && ['test', 'staging'].includes(env.DATABASE_ENV!);
+  const allowPreview = hasDatabase && (env.CRM_SEPIDAR_CUSTOMER_PREVIEW === '1' || allowApply);
+  return { allowPreview, allowApply };
+}
+export function assertSepidarCustomerAction(policy: ReturnType<typeof sepidarCustomerFeaturePolicy>, mode: unknown) {
+  if (!policy.allowPreview || (mode === 'apply' && !policy.allowApply))
+    throw new CustomerImportError(403, 'SEPIDAR_CUSTOMER_READ_ONLY');
+}
 const safeField = /^(?!constructor$|prototype$|__proto__$)[A-Za-z][A-Za-z0-9_]{0,62}$/;
 const strictText = (value: unknown, max: number) => typeof value === 'string' && value.trim().length && value.trim().length <= max &&
   !/[\x00-\x1f\x7f]/.test(value.trim()) ? value.trim() : null;

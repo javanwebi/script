@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { database, transaction } from '../../../server/db/connection.ts';
 import { requireStaffAuth } from '../auth.ts';
-import { applySepidarCustomerPlan, collectSepidarCustomers, CustomerImportError, planSepidarCustomers } from '../sepidarCustomerImport.ts';
+import { applySepidarCustomerPlan, assertSepidarCustomerAction, collectSepidarCustomers, CustomerImportError, planSepidarCustomers, sepidarCustomerFeaturePolicy } from '../sepidarCustomerImport.ts';
 
 export function createSepidarCustomerImportRouter() {
   const router = Router();
@@ -10,7 +10,9 @@ export function createSepidarCustomerImportRouter() {
   router.get('/api/crm/sepidar/customer-import', requireStaffAuth, (req,res) => {
     res.set('Cache-Control', 'no-store');
     if (!req.staffAuth?.isSuperAdmin) return res.status(403).json({ok:false});
-    return res.json({ok:true});
+    const policy = sepidarCustomerFeaturePolicy(process.env);
+    if (!policy.allowPreview) return res.status(403).json({ok:false});
+    return res.json({ok:true,allowApply:policy.allowApply});
   });
   router.post('/api/crm/sepidar/customer-import', requireStaffAuth, async (req, res) => {
     res.set('Cache-Control', 'no-store');
@@ -20,13 +22,19 @@ export function createSepidarCustomerImportRouter() {
     const digest = req.body?.digest;
     if (mode !== 'preview' && (mode !== 'apply' || typeof digest !== 'string' || !/^[0-9a-f]{64}$/.test(digest)))
       return res.status(400).json({ok:false,code:'SEPIDAR_PREVIEW_REQUIRED'});
+    try { assertSepidarCustomerAction(sepidarCustomerFeaturePolicy(process.env), mode); }
+    catch (error) {
+      if (error instanceof CustomerImportError) return res.status(error.status).json({ok:false,code:error.code});
+      throw error;
+    }
     if (active || Date.now() < availableAt) return res.status(429).json({ok:false,code:'SEPIDAR_IMPORT_BUSY'});
     active = true;
     try {
       const customers = await collectSepidarCustomers(req.body, process.env);
       if (mode === 'preview') {
         const { digest, plan } = await planSepidarCustomers(database(), customers);
-        return res.json({ok:true,data:{digest, customers:plan.map(({name,accountingCode,action})=>({name,accountingCode,action}))}});
+        const allowApply = sepidarCustomerFeaturePolicy(process.env).allowApply;
+        return res.json({ok:true,data:{...(allowApply ? {digest} : {}), customers:plan.map(({name,accountingCode,action})=>({name,accountingCode,action}))}});
       }
       const result = await transaction(async client => {
         await client.query('SET TRANSACTION ISOLATION LEVEL SERIALIZABLE');

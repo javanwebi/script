@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
-import { applySepidarCustomerPlan, collectSepidarCustomers, planSepidarCustomers } from '../server/sepidarCustomerImport.ts';
+import { applySepidarCustomerPlan, assertSepidarCustomerAction, collectSepidarCustomers, planSepidarCustomers, sepidarCustomerFeaturePolicy } from '../server/sepidarCustomerImport.ts';
 const env = { CRM_SEPIDAR_GET_TEST:'1', CRM_SEPIDAR_GET_TEST_URL:'https://example.test/health', CRM_SEPIDAR_API_KEY_HEADER:'X-API-Key',
  CRM_SEPIDAR_LOGIN_TOKEN_HEADER:'Authorization', CRM_SEPIDAR_LOGIN_TOKEN_SCHEME:'bearer',
  CRM_SEPIDAR_SAMPLE_READS_JSON:'{"customers":{"path":"/fixture-customers?limit=2","listPath":"items","identityField":"id"}}',
@@ -42,4 +42,16 @@ test('reads credentials using GET and persists a confirmed batch in the actual C
   await assert.rejects(database.transaction(tx=>applySepidarCustomerPlan(tx,conflictRows,conflict.digest,actor)),/REQUIRES_REVIEW/);
   assert.equal((await database.query('SELECT id FROM crm.contacts')).rows.length,1);
  } finally {await database.close();}
+});
+
+test('the single live CRM can enable read-only preview, but never persistence',()=>{
+ const prod={CRM_RUNTIME_BACKEND:'postgres',DATA_BACKEND:'postgres',DATABASE_SCHEMA:'adopted',DATABASE_ENV:'production',NODE_ENV:'production'};
+ assert.deepEqual(sepidarCustomerFeaturePolicy(prod),{allowPreview:false,allowApply:false});
+ const policy=sepidarCustomerFeaturePolicy({...prod,CRM_SEPIDAR_CUSTOMER_PREVIEW:'1',CRM_SEPIDAR_CUSTOMER_IMPORT:'1'});
+ assert.deepEqual(policy,{allowPreview:true,allowApply:false});
+ assert.doesNotThrow(()=>assertSepidarCustomerAction(policy,'preview'));
+ assert.throws(()=>assertSepidarCustomerAction(policy,'apply'),/SEPIDAR_CUSTOMER_READ_ONLY/);
+ assert.equal(sepidarCustomerFeaturePolicy({...prod,CRM_SEPIDAR_CUSTOMER_PREVIEW:'1',CRM_PREVIEW_MODE:'1'}).allowPreview,false);
+ assert.equal(sepidarCustomerFeaturePolicy({...prod,CRM_SEPIDAR_CUSTOMER_PREVIEW:'1',DATA_BACKEND:'json'}).allowPreview,false);
+ assert.deepEqual(sepidarCustomerFeaturePolicy({...prod,DATABASE_ENV:'test',NODE_ENV:'test',CRM_SEPIDAR_CUSTOMER_IMPORT:'1'}),{allowPreview:true,allowApply:true});
 });

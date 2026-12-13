@@ -69,6 +69,7 @@ import { createFinanceSupplyRouter } from './server/routes/financeSupplyRoutes.t
 import { createCrmModulesRouter } from './server/routes/crmModulesRoutes.ts';
 import { createDossierRouter } from './server/routes/dossierRoutes.ts';
 import { claimPostgresCrmWebhookEvent, createPostgresCrmRuntime } from './server/postgresRuntime.ts';
+import { sepidarCustomerFeaturePolicy } from './server/sepidarCustomerImport.ts';
 import { createSepidarCustomerImportRouter } from './server/routes/sepidarCustomerImportRoutes.ts';
 import { createCanonicalCustomerLinksRouter } from './server/routes/canonicalCustomerLinksRoutes.ts';
 import { createSiteIntegrationTokenHandler, requireSiteIntegrationScope } from './server/siteIntegrationAuth.ts';
@@ -128,10 +129,8 @@ if (CRM_POSTGRES_RUNTIME && !CRM_PREVIEW_MODE && process.env.CRM_CANONICAL_LINKS
   app.use(createCanonicalCustomerLinksRouter());
 }
 
-// Explicit test/staging import, never mounted in JSON, read-only preview, or production.
-if (CRM_POSTGRES_RUNTIME && !CRM_PREVIEW_MODE && process.env.NODE_ENV !== 'production' &&
-    ['test', 'staging'].includes(process.env.DATABASE_ENV ?? '') &&
-    process.env.CRM_SEPIDAR_CUSTOMER_IMPORT === '1') app.use(createSepidarCustomerImportRouter());
+// An opt-in read-only sample in the existing CRM; writing stays limited to isolated test/staging.
+if (sepidarCustomerFeaturePolicy(process.env).allowPreview) app.use(createSepidarCustomerImportRouter());
 
 // Production CRM routes use a request-scoped PostgreSQL snapshot adapter.
 // The legacy JSON repository remains available only to local development and
