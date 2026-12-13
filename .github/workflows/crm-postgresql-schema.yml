@@ -1,6 +1,9 @@
 name: CRM PostgreSQL Schema Verification
 
 on:
+  push:
+    branches:
+      - 'review/crm-*'
   pull_request:
     paths:
       - 'crm/database/**'
