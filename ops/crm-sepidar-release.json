@@ -1,0 +1,86 @@
+{
+  "schemaVersion": 1,
+  "scope": "crm-sepidar-read-only",
+  "operationalBase": "17b7aeeda018cfdeef5c583f97137ba1dbbaa51f",
+  "sourceCandidate": "fa25206ccbd292c2dce0cd5142155dc2603607e0",
+  "allowMigrations": false,
+  "allowNginxChanges": false,
+  "files": [
+    {
+      "path": "crm/docs/SEPIDAR_CUSTOMER_IMPORT_TEST.md",
+      "blob": "27d4d54713d90ed9ccbb926f0e3e5f0faa8a3fbe"
+    },
+    {
+      "path": "crm/docs/SEPIDAR_REVIEW_ARTIFACT.md",
+      "blob": "3bdb7477cb6a461695ec6daf777ce6a0ba2051f6"
+    },
+    {
+      "path": "crm/docs/SEPIDAR_V101_CUSTOMER.md",
+      "blob": "7038b1c3e21c3375c0e7a74ff04d1800952f7f34"
+    },
+    {
+      "path": "crm/docs/SEPIDAR_V101_RESOURCES.md",
+      "blob": "280aa086a19a1665336b8a20b9b50a456b29d6f3"
+    },
+    {
+      "path": "crm/server.ts",
+      "blob": "b56fc444ea61b328654287133b2de709fd189c0f"
+    },
+    {
+      "path": "crm/server/releaseRevision.ts",
+      "blob": "9cfc6d09835dadf26748c7bba7f05e5e9b5d5a2e"
+    },
+    {
+      "path": "crm/server/routes/sepidarCustomerImportRoutes.ts",
+      "blob": "dc7daeaa9f83ced2f5a5741151ca3958610e4317"
+    },
+    {
+      "path": "crm/server/sepidarCustomerImport.ts",
+      "blob": "ff6015e909fa48c57d500a965ceab95040660720"
+    },
+    {
+      "path": "crm/server/sepidarGetProbe.ts",
+      "blob": "e78d5cdbe4609a12940b497a247cf3a1d4b5c2e2"
+    },
+    {
+      "path": "crm/server/sepidarV101Customer.ts",
+      "blob": "b8ea01cd0682136fbfbaa380ba3ca302a7daa7ac"
+    },
+    {
+      "path": "crm/src/components/FinanceView.tsx",
+      "blob": "67b6b7c53bc2bd588da7b7108122ded1c449cd66"
+    },
+    {
+      "path": "crm/src/components/IntegrationsView.tsx",
+      "blob": "5796a6603ff5f716f15106b15c07580f10614b08"
+    },
+    {
+      "path": "crm/src/components/InventoryLookupView.tsx",
+      "blob": "4515af9d4f05c9f843a925022170e90e164c5793"
+    },
+    {
+      "path": "crm/src/components/PriceListsView.tsx",
+      "blob": "8a6c4b0f8210a46905332a51c7bacd9dd0697284"
+    },
+    {
+      "path": "crm/src/components/ProformasView.tsx",
+      "blob": "244c4a634e3462e9814852dc1ca85aace9fd5eb7"
+    },
+    {
+      "path": "crm/src/components/SepidarCustomerImportPanel.tsx",
+      "blob": "6561b317e2526afedaae10f5665fc298a44f28d9"
+    },
+    {
+      "path": "crm/src/components/SepidarResourcesPreviewPanel.tsx",
+      "blob": "fcb89333ac9534ddd5051be35bafb71eb5f56179"
+    },
+    {
+      "path": "crm/tests/crm-release-revision.test.ts",
+      "blob": "d1bb35b41638d98f5b168b53fb080724c93a8358"
+    },
+    {
+      "path": "crm/tests/sepidar-customer-import.test.ts",
+      "blob": "8ffbb25617e491b6a6d24fd302bbf8ab11069b84"
+    }
+  ]
+}
