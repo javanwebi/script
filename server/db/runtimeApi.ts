@@ -4,7 +4,7 @@ import {database,databaseEnabled,transaction,adoptedSchema} from './connection';
 import {adoptedOrders} from './adoptedCheckout';
 import {adoptedNamespaces,readAdoptedProducts,toman} from './adopted';
 import {readDocument,writeDocument,readProducts,conflict} from './repository';
-import {domainFor,canWriteCustomerNamespace,publicReadable} from './namespaces';
+import {domainFor,canWriteCustomerNamespace,publicReadable,isRetiredAgencyNamespace} from './namespaces';
 import {getPortalIdentity} from '../../api/portal';
 import {canStaff,namespacePermission,assertStaffDocumentChange} from './staffPermissions';
 import {publicCatalog,compactCatalogReviews} from '../../src/utils/catalogPrivacy';
@@ -117,6 +117,7 @@ export async function publicVariantReviewApi(req:Request,res:Response){
 
 export async function runtimeApi(req:Request,res:Response){
  res.setHeader('Cache-Control','private, no-store');res.setHeader('Vary','Cookie');
+ if(req.method!=='GET' && isRetiredAgencyNamespace(String(req.body?.key || '')))return res.status(410).json({success:false,code:'AGENCY_DISABLED'});
  if(!databaseEnabled())return res.json({success:true,database:false});
  try{
   const identity=await getPortalIdentity(req);const scope=identity.user ? 'user:'+identity.user.id : guestScope(req,res);
@@ -126,11 +127,11 @@ export async function runtimeApi(req:Request,res:Response){
    const includeProducts=String(req.query.includeProducts ?? '1')!=='0';
    const metadata=(await database().query('select namespace,scope_id,version from app_private.document_versions where scope_id=$1 or scope_id=$2',[scope,'global'])).rows;
    const values:Record<string,unknown>={},versions:Record<string,number>={};
-   const permitted=metadata.filter(row=>domainFor(row.namespace) && (identity.staff
+   const permitted=metadata.filter(row=>!isRetiredAgencyNamespace(row.namespace) && domainFor(row.namespace) && (identity.staff
      ? (row.scope_id==='global' && namespacePermission(identity,domainFor(row.namespace)||'',false,row.namespace))
      : (row.scope_id!== 'global' || identity.admin || publicReadable.has(row.namespace))));
    const seen=new Set(permitted.map(row=>row.namespace));
-   const supplemental=adoptedSchema()?adoptedNamespaces().filter(key=>!seen.has(key) && (identity.staff?namespacePermission(identity,domainFor(key)||'',false,key):(identity.admin || publicReadable.has(key)))):[];
+   const supplemental=adoptedSchema()?adoptedNamespaces().filter(key=>!isRetiredAgencyNamespace(key) && !seen.has(key) && (identity.staff?namespacePermission(identity,domainFor(key)||'',false,key):(identity.admin || publicReadable.has(key)))):[];
    // Parallel reads eliminate sequential cross-region round trips. Cache only
    // public global documents, never private user or admin datasets.
    let guestProducts:unknown;

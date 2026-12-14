@@ -1,0 +1,226 @@
+#!/usr/bin/env python3
+"""Guarded code-only swap of the existing CRM bundle. Default mode never changes the host."""
+import argparse, ctypes, hashlib, json, os, re, secrets, shutil, stat, subprocess, sys, tarfile, tempfile, time
+from pathlib import Path, PurePosixPath
+from urllib.request import build_opener, HTTPRedirectHandler
+
+ROOT = Path('/opt/sanatpish')
+CRM_ROOT = Path('/opt/sanatpish-review-17b7aee')
+CRM_CONTAINER = 'sanatpish-crm-postgres-17b7aee'
+CRM_BASE = '17b7aeeda018cfdeef5c583f97137ba1dbbaa51f'
+LOCAL_HEALTH = 'http://127.0.0.1:3022/healthz'
+HEX40 = re.compile(r'[a-f0-9]{40}\Z')
+HEX64 = re.compile(r'[a-f0-9]{64}\Z')
+WANTED = {'dist/index.html','dist/server.cjs','dist/release-revision.json'}
+MAX_FILE = 64 * 1024 * 1024
+MAX_SUM = 256 * 1024 * 1024
+
+class Halt(RuntimeError):
+    pass
+
+def need(ok, message):
+    if not ok:
+        raise Halt(message)
+
+def command(*args, deadline=12):
+    result = subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False,
+                            timeout=deadline, text=True, env={**os.environ,'GIT_TERMINAL_PROMPT':'0'})
+    if result.returncode:
+        # Docker inspection and subprocess diagnostics can contain secrets. Never echo them.
+        raise Halt(f'CHECK_COMMAND_FAILED:{Path(args[0]).name}')
+    return result.stdout.strip()
+
+def git_head(path):
+    return command('git', '-C', str(path), 'rev-parse', 'HEAD')
+
+def main_head():
+    remote=command('git', '-C', str(ROOT), 'remote', 'get-url', 'origin')
+    need(remote in {'git@github.com:javanwebi/script.git','ssh://git@github.com/javanwebi/script.git',
+                    'https://github.com/javanwebi/script.git','https://github.com/javanwebi/script'}, 'UNEXPECTED_ORIGIN')
+    line=command('git', '-C', str(ROOT), 'ls-remote', '--exit-code', 'origin', 'refs/heads/main').split()
+    need(len(line)==2 and line[1]=='refs/heads/main' and HEX40.fullmatch(line[0]), 'UNVERIFIED_REMOTE_MAIN')
+    return line[0]
+
+def inspect_runtime(d):
+    config=d.get('Config') or {}; host=d.get('HostConfig') or {}
+    settings=d.get('NetworkSettings') or {}
+    need(d.get('Name')=='/'+CRM_CONTAINER and (d.get('State') or {}).get('Running') is True, 'WRONG_CONTAINER_STATE')
+    need(isinstance(d.get('Id'),str) and HEX64.fullmatch(d['Id']), 'UNVERIFIED_CONTAINER_ID')
+    need(config.get('WorkingDir')=='/workspace/crm', 'UNEXPECTED_WORKDIR')
+    args=' '.join((config.get('Entrypoint') or [])+(config.get('Cmd') or []))
+    need(re.search(r'(?:^|[/ ])dist/server\.cjs(?:$|[ ;])',args) and
+         not re.search(r'migrat|psql|db:apply|(?:npm|pnpm|yarn)\s+(?:run\s+)?build\b',args,re.I), 'UNSAFE_START_COMMAND')
+    need(settings.get('Ports',{}).get('3000/tcp')==[{'HostIp':'127.0.0.1','HostPort':'3022'}], 'UNEXPECTED_PORT')
+    need(len(settings.get('Networks') or {})==1 and not host.get('Privileged'), 'UNEXPECTED_CONTAINER_NETWORK_OR_PRIVILEGE')
+    mounts=[m for m in d.get('Mounts',[]) if m.get('Destination')=='/workspace']
+    need(len(mounts)==1 and mounts[0].get('Type')=='bind' and mounts[0].get('RW') is False and mounts[0].get('Source')==str(CRM_ROOT), 'UNEXPECTED_CRM_BIND')
+    need(not any(m.get('Destination','').startswith('/workspace/crm/dist') for m in d.get('Mounts',[])), 'DIST_HAS_SEPARATE_MOUNT')
+    env=dict(e.split('=',1) for e in config.get('Env',[]) if '=' in e)
+    need(env.get('CRM_RUNTIME_BACKEND')=='postgres' and env.get('DATA_BACKEND')=='postgres' and
+         env.get('DATABASE_SCHEMA')=='adopted' and env.get('NODE_ENV')=='production' and
+         env.get('CRM_PREVIEW_MODE')!='1', 'UNEXPECTED_CRM_RUNTIME')
+    return d['Id']
+
+def runtime_id():
+    records=json.loads(command('docker','inspect',CRM_CONTAINER))
+    need(isinstance(records,list) and len(records)==1, 'CONTAINER_AMBIGUOUS')
+    return inspect_runtime(records[0])
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self,*args,**kwargs):
+        return None
+
+def healthy(revision=None, seconds=35):
+    end=time.monotonic()+seconds
+    while time.monotonic()<end:
+        try:
+            with build_opener(NoRedirect()).open(LOCAL_HEALTH,timeout=2) as response:
+                data=json.loads(response.read(4096))
+            if (data.get('ok') is True and data.get('service')=='sanatpish-crm' and data.get('mode')=='application' and
+                (revision is None or data.get('revision')==revision)):
+                return True
+        except Exception:
+            pass
+        time.sleep(1)
+    return False
+
+def member_path(member):
+    original=member.name
+    path=PurePosixPath(original)
+    need(not path.is_absolute() and not any(p in ('.','..') for p in original.split('/')) and
+         path.parts and path.parts[0]=='dist' and not any(p.startswith('.') for p in path.parts) and
+         not any(re.search(r'[^A-Za-z0-9_@.+ -]',p) for p in path.parts), 'UNSAFE_ARCHIVE_PATH')
+    need(member.isdir() or member.isfile(), 'UNSAFE_ARCHIVE_MEMBER')
+    return path
+
+def verify_archive(archive, digest, revision, dest=None):
+    need(HEX64.fullmatch(digest) and HEX40.fullmatch(revision), 'PINNED_HASHES_REQUIRED')
+    with archive.open('rb') as raw:
+        need(stat.S_ISREG(os.fstat(raw.fileno()).st_mode) and not archive.is_symlink() and
+             os.fstat(raw.fileno()).st_size <= MAX_SUM, 'UNSAFE_ARCHIVE_INPUT')
+        need(secrets.compare_digest(hashlib.file_digest(raw,'sha256').hexdigest(),digest), 'ARCHIVE_CHECKSUM_MISMATCH')
+        raw.seek(0)
+        seen=set(); regular=set(); size=0; marker=None
+        with tarfile.open(fileobj=raw,mode='r:gz') as tar:
+            for member in tar:
+                path=member_path(member); name=str(path)
+                need(name not in seen and len(seen)<15000,'DUPLICATE_OR_OVERSIZED_ARCHIVE')
+                seen.add(name)
+                target=dest.joinpath(*path.parts) if dest is not None else None
+                if member.isdir():
+                    if target is not None: target.mkdir(parents=True,exist_ok=True)
+                    continue
+                need(member.size<=MAX_FILE and path.name not in ('.env','credentials.json'),'UNSAFE_ARCHIVE_FILE')
+                regular.add(name);size+=member.size
+                need(size<=MAX_SUM,'ARCHIVE_TOO_LARGE')
+                if name in WANTED: need(member.size>0,'EMPTY_REQUIRED_FILE')
+                stream=tar.extractfile(member)
+                need(stream is not None,'UNREADABLE_ARCHIVE_MEMBER')
+                if name=='dist/release-revision.json':
+                    need(member.size<=256,'INVALID_REVISION_MARKER')
+                    data=stream.read();marker=json.loads(data)
+                    if target is not None:
+                        target.parent.mkdir(parents=True,exist_ok=True)
+                        with target.open('xb') as f:f.write(data)
+                elif target is not None:
+                    target.parent.mkdir(parents=True,exist_ok=True)
+                    with target.open('xb') as f:shutil.copyfileobj(stream,f)
+        need(WANTED.issubset(regular),'MISSING_REQUIRED_BUILD_FILES')
+        need(marker=={'scope':'sanatpish-crm','revision':revision},'ARCHIVE_REVISION_MISMATCH')
+
+def exchange(a,b):
+    fn=ctypes.CDLL(None,use_errno=True).renameat2
+    fn.argtypes=(ctypes.c_int,ctypes.c_char_p,ctypes.c_int,ctypes.c_char_p,ctypes.c_uint)
+    fn.restype=ctypes.c_int
+    if fn(-100,os.fsencode(a),-100,os.fsencode(b),2)!=0:
+        raise Halt('ATOMIC_EXCHANGE_FAILED')
+
+def release(archive,digest,revision):
+    need(os.geteuid()==0,'ROOT_REQUIRED')
+    import fcntl
+    lock=Path('/run/lock/sanatpish-crm-code-only.lock')
+    with lock.open('a') as f:
+        try:fcntl.flock(f,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        except BlockingIOError:raise Halt('CRM_RELEASE_ALREADY_RUNNING')
+        need(main_head()==revision,'TARGET_NOT_CURRENT_MAIN')
+        cid=runtime_id()
+        need(git_head(CRM_ROOT)==CRM_BASE,'CRM_BASE_CHANGED')
+        parent=CRM_ROOT/'crm'; active=parent/'dist'
+        need(parent.resolve()==parent and active.is_dir() and not active.is_symlink(),'UNEXPECTED_DIST_PATH')
+        need(command('git','-C',str(CRM_ROOT),'ls-files','--','crm/dist')=='','DIST_IS_TRACKED')
+        need(healthy(seconds=5),'CURRENT_CRM_UNHEALTHY')
+        # A temporary sibling allows a single atomic exchange. It is not a second CRM.
+        work=Path(tempfile.mkdtemp(prefix='.crm-release-tx-',dir=parent))
+        keep_work=False
+        try:
+            staged=work/'dist'
+            verify_archive(archive,digest,revision,work)
+            need(runtime_id()==cid and main_head()==revision,'RUNTIME_OR_MAIN_MOVED')
+            activate_staged(cid,active,staged,revision)
+            keep_work=True
+            print('CRM_RUNNING_LOOPBACK_REVISION='+revision)
+            print('PREVIOUS_COMPILED_BUNDLE_RETAINED='+str(staged))
+        except RollbackUnverified:
+            keep_work=True
+            print('CRM_ROLLBACK_REQUIRES_OPERATOR_PREVIOUS_BUNDLE_NOT_REMOVED='+str(staged),file=sys.stderr)
+            raise
+        finally:
+            if not keep_work: shutil.rmtree(work)
+
+class RollbackUnverified(Halt):
+    pass
+
+def activate_staged(cid, active, staged, revision, run=command, check=healthy, flip=exchange):
+    attempted_stop=False; swapped=False
+    try:
+        # The only service touched is the already-running CRM container.
+        attempted_stop=True
+        run('docker','stop','--time','15',cid,deadline=30)
+        flip(active,staged);swapped=True
+        run('docker','start',cid,deadline=25)
+        need(check(revision), 'NEW_CRM_HEALTH_OR_REVISION_FAILED')
+    except BaseException as original:
+        try:
+            if swapped:
+                rollback_records=json.loads(run('docker','inspect',cid))
+                if rollback_records[0].get('State',{}).get('Running'):
+                    run('docker','stop','--time','15',cid,deadline=30)
+                flip(active,staged)
+            if attempted_stop:
+                run('docker','start',cid,deadline=25)
+                need(check(), 'CRM_ROLLBACK_HEALTH_UNVERIFIED')
+                print('CRM_PREVIOUS_BUNDLE_RESTORED',file=sys.stderr)
+        except BaseException as rollback_error:
+            raise RollbackUnverified('CRM_ROLLBACK_UNVERIFIED') from rollback_error
+        raise original
+
+def probe_current_crm():
+    need(os.geteuid()==0,'ROOT_REQUIRED')
+    runtime_id()
+    need(git_head(CRM_ROOT)==CRM_BASE,'CRM_BASE_CHANGED')
+    need(healthy(seconds=5),'CURRENT_CRM_UNHEALTHY')
+    print('CRM_PROBE_OK container='+CRM_CONTAINER+' base='+CRM_BASE+' port=3022')
+
+def main():
+    parser=argparse.ArgumentParser()
+    parser.add_argument('--probe',action='store_true')
+    parser.add_argument('--artifact',type=Path)
+    parser.add_argument('--sha256')
+    parser.add_argument('--revision')
+    parser.add_argument('--apply-crm-only',action='store_true')
+    o=parser.parse_args()
+    try:
+        if o.probe:
+            need(not (o.artifact or o.sha256 or o.revision or o.apply_crm_only),'PROBE_CANNOT_APPLY')
+            probe_current_crm()
+            return 0
+        need(o.artifact is not None and o.sha256 and o.revision,'PINNED_ARTIFACT_AND_HASH_REQUIRED')
+        verify_archive(o.artifact,o.sha256,o.revision)
+        if o.apply_crm_only: release(o.artifact,o.sha256,o.revision)
+        else: print('CRM_ARTIFACT_VERIFIED_ONLY='+o.revision)
+        return 0
+    except (Halt,OSError,ValueError,TypeError,tarfile.TarError,subprocess.TimeoutExpired) as e:
+        print(str(e) if isinstance(e,Halt) else 'CRM_RELEASE_INPUT_OR_HOST_CHECK_FAILED',file=sys.stderr)
+        return 1
+
+if __name__=='__main__': sys.exit(main())
