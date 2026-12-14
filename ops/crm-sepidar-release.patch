@@ -1120,7 +1120,7 @@ new file mode 100644
 +   assert.equal(Buffer.from(h.get('EncArbitraryCode')!,'base64').length,256);
 +   return calls===1?Response.json({CustomerID:123,Code:'0012',Title:'Fixture Co.',CustomerType:2,NationalID:'not returned'}):new Response(null,{status:401});
 + };
-+ const input={customerId:'123',loginToken:'abc.def.ghi',apiKey:'ignored'};
++ const input={customerId:'123',loginToken:'abc.def.ghi'};
 + assert.deepEqual(await collectSepidarCustomers(input,cfg,mock),[{externalId:'sepidar:device-a:123',accountingCode:'0012',name:'Fixture Co.',type:'company'}]);
 + await assert.rejects(collectSepidarCustomers(input,cfg,mock),/TOKEN_OR_ACCESS_REJECTED/);
 + await assert.rejects(collectSepidarCustomers({...input,customerId:'../login'},cfg,mock),/CUSTOMER_ID_REQUIRED/);
