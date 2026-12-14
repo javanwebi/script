@@ -1,0 +1,101 @@
+name: CRM owner-approved release
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Probe only or publish the approved CRM artifact
+        required: true
+        type: choice
+        default: probe
+        options: [probe, release]
+      release_sha:
+        description: Exact current main SHA built by the scoped CRM workflow
+        required: false
+        type: string
+      build_run_id:
+        description: Successful CRM scoped release workflow run ID from main
+        required: false
+        type: string
+permissions:
+  actions: read
+  contents: read
+concurrency:
+  group: sanatpish-crm-production
+  cancel-in-progress: false
+jobs:
+  publish-existing-crm:
+    if: github.ref == 'refs/heads/main'
+    environment: crm-production
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Verify the exact main release and artifact
+        if: inputs.operation == 'release'
+        id: verify
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_SHA: ${{ inputs.release_sha }}
+          BUILD_RUN: ${{ inputs.build_run_id }}
+          CRM_BRIDGE_ENABLED: ${{ vars.CRM_DEPLOY_BRIDGE_ENABLED }}
+        run: |
+          set -Eeuo pipefail
+          [[ "$CRM_BRIDGE_ENABLED" == 'true' ]]
+          [[ "$RELEASE_SHA" =~ ^[0-9a-f]{40}$ && "$BUILD_RUN" =~ ^[0-9]{1,14}$ ]]
+          [[ "$GITHUB_SHA" == "$RELEASE_SHA" ]]
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" == "$RELEASE_SHA" ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN" |
+            jq -e --arg sha "$RELEASE_SHA" --arg repo "$GITHUB_REPOSITORY" '
+              .name=="CRM Sepidar scoped release verification" and
+              .path==".github/workflows/crm-sepidar-scoped-release.yml" and
+              .head_sha==$sha and .head_branch=="main" and
+              (.event=="push" or .event=="workflow_dispatch") and
+              .conclusion=="success" and .head_repository.full_name==$repo' >/dev/null
+          id="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN/artifacts" |
+            jq -er --arg name "sanatpish-crm-scoped-$RELEASE_SHA" '
+              [.artifacts[]|select(.name==$name and .expired==false)] |
+              if length==1 then .[0].id else error("Expected one exact verified archive") end')"
+          [[ "$id" =~ ^[0-9]+$ ]]
+          echo "artifact_id=$id" >> "$GITHUB_OUTPUT"
+      - name: Download the verified release artifact
+        if: inputs.operation == 'release'
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.build_run_id }}
+          artifact-ids: ${{ steps.verify.outputs.artifact_id }}
+          path: ${{ runner.temp }}/crm-release-input
+      - name: Probe existing CRM or deliver its verified archive
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_SHA: ${{ inputs.release_sha }}
+          OPERATION: ${{ inputs.operation }}
+          CRM_HOST: ${{ secrets.CRM_DEPLOY_HOST }}
+          CRM_HOST_KEY: ${{ secrets.CRM_DEPLOY_KNOWN_HOSTS }}
+          CRM_SSH_KEY: ${{ secrets.CRM_DEPLOY_PRIVATE_KEY }}
+        run: |
+          set -Eeuo pipefail
+          umask 077
+          [[ "$CRM_HOST" =~ ^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$ && -n "$CRM_HOST_KEY" && -n "$CRM_SSH_KEY" ]]
+          tmp="$(mktemp -d "$RUNNER_TEMP/crm-ssh.XXXXXX")"
+          trap 'rm -rf -- "$tmp"' EXIT
+          printf '%s\n' "$CRM_SSH_KEY" > "$tmp/key"
+          printf '%s\n' "$CRM_HOST_KEY" > "$tmp/known_hosts"
+          if [[ "$OPERATION" == 'probe' ]]; then
+            ssh -T -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+              -o "UserKnownHostsFile=$tmp/known_hosts" -o ConnectTimeout=10 -i "$tmp/key" \
+              -- "sanatpish-crm-deploy@$CRM_HOST" crm-probe-v1
+            exit
+          fi
+          [[ "$OPERATION" == 'release' && "$RELEASE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" == "$RELEASE_SHA" ]]
+          cd "$RUNNER_TEMP/crm-release-input"
+          bundle="sanatpish-crm-$RELEASE_SHA.tgz"
+          test -f "$bundle" && test -f "$bundle.sha256"
+          read -r hash declared extra < "$bundle.sha256"
+          [[ "$hash" =~ ^[a-f0-9]{64}$ && "$declared" == "$bundle" && -z "${extra:-}" ]]
+          printf '%s  %s\n' "$hash" "$bundle" | sha256sum --strict -c -
+          ssh -T -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            -o "UserKnownHostsFile=$tmp/known_hosts" -o ConnectTimeout=10 -i "$tmp/key" \
+            -- "sanatpish-crm-deploy@$CRM_HOST" "crm-release-v1 $RELEASE_SHA $hash" < "$bundle"

@@ -6,12 +6,16 @@ on:
       - 'ops/crm-sepidar-release.patch'
       - 'ops/crm-sepidar-release.json'
       - '.github/workflows/crm-sepidar-scoped-release.yml'
+      - '.github/workflows/crm-owner-approved-release.yml'
+      - 'ops/deploy-crm-bundle.py'
   push:
     branches: [main]
     paths:
       - 'ops/crm-sepidar-release.patch'
       - 'ops/crm-sepidar-release.json'
       - '.github/workflows/crm-sepidar-scoped-release.yml'
+      - '.github/workflows/crm-owner-approved-release.yml'
+      - 'ops/deploy-crm-bundle.py'
   workflow_dispatch:
 permissions:
   contents: read
