@@ -1,0 +1,7 @@
+# Code-only CRM bundle swap (review; not authorization)
+
+Based on the observed single live CRM: container sanatpish-crm-postgres-17b7aee, workdir /workspace/crm, loopback 3022, PostgreSQL runtime, and a read-only container bind of the existing host checkout at /opt/sanatpish-review-17b7aee with base 17b7aee.
+
+This draft adds a host-specific preflight and atomic exchange of the existing compiled dist folder only. It never changes the website, rewrites source files, mutates database configuration, calls migrations, edits Nginx, clones a project, or starts a parallel CRM. Once activated by the owner after approval, only the one CRM container is stopped/started. If versioned health fails the script exchanges back and restarts the previous bundle; if rollback itself fails it does not delete the previous bundle. On success it retains the previous compiled bundle in the exchange directory for operator recovery rather than deleting local files. The temporary directory and retained compiled bundle require release approval; no separate project or extra CRM is created.
+
+Default mode only verifies a supplied local archive and trusted checksum. An approved release must still establish how the exact current main artifact and SHA-256 reach the VPS securely, verify the active runtime and public CRM route, and approve a brief restart. Use the same dependency tree already mounted in the CRM; this tool does not install anything. This is not a command to run now. The feature remains off without provider configuration.
