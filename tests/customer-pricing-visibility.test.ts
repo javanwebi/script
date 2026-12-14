@@ -56,7 +56,7 @@ test("customer portal price surfaces use server prices and never reapply browser
   assert.ok(productDetail.includes("onClick={() => void handleQuoteRequest()}"));
   assert.ok(productDetail.includes('navigate(customerQuoteOrdersPath(currentUser))'));
   assert.doesNotMatch(productDetail, /handleAddToCart/);
-  assert.ok(productDetail.includes("if (!currentUser) {"));
+  assert.match(productDetail, /error\.status === 401\)\s*openAuthModal/);
   assert.ok(productDetail.includes("openAuthModal(window.location.pathname + window.location.search);"));
   assert.ok(nonBeltFamilyGrid.includes("canShowPrices && unitPrice > 0"));
   assert.ok(nonBeltFamilyGrid.includes("submitInquiryItems"));

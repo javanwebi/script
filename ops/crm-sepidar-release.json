@@ -32,7 +32,7 @@
     },
     {
       "path": "crm/server/routes/sepidarCustomerImportRoutes.ts",
-      "blob": "dc7daeaa9f83ced2f5a5741151ca3958610e4317"
+      "blob": "388189b65c1f574e5e3336be2d4ff9200a25e1c7"
     },
     {
       "path": "crm/server/sepidarCustomerImport.ts",
@@ -52,7 +52,7 @@
     },
     {
       "path": "crm/src/components/IntegrationsView.tsx",
-      "blob": "5796a6603ff5f716f15106b15c07580f10614b08"
+      "blob": "40fd1fa796d14070f2e40b94a84ddcb8e970861f"
     },
     {
       "path": "crm/src/components/InventoryLookupView.tsx",
@@ -72,7 +72,7 @@
     },
     {
       "path": "crm/src/components/SepidarResourcesPreviewPanel.tsx",
-      "blob": "fcb89333ac9534ddd5051be35bafb71eb5f56179"
+      "blob": "ca820bb3a54a2563b49822f364d9f9bcb61f0541"
     },
     {
       "path": "crm/tests/crm-release-revision.test.ts",
@@ -81,6 +81,10 @@
     {
       "path": "crm/tests/sepidar-customer-import.test.ts",
       "blob": "8ffbb25617e491b6a6d24fd302bbf8ab11069b84"
+    },
+    {
+      "path": "crm/src/App.tsx",
+      "blob": "a80e2bf0d9c0f42e65d60c3e72d04056c1c89932"
     }
   ]
 }

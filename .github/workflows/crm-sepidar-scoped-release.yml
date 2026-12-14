@@ -61,7 +61,7 @@ jobs:
           const files=manifest.files.map(x=>x.path);
           assert.equal(new Set(files).size,files.length);
           for(const row of manifest.files){
-            assert.match(row.path,/^crm\/(server(?:\.ts|\/)|src\/components\/|docs\/|tests\/)/);
+            assert.match(row.path,/^crm\/(server(?:\.ts|\/)|src\/(?:App\.tsx$|components\/)|docs\/|tests\/)/);
             assert.match(row.path,/^[A-Za-z0-9_./-]+$/);
             assert.ok(!row.path.split('/').includes('..'));
             assert.match(row.blob,/^[a-f0-9]{40}$/);

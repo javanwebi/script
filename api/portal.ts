@@ -264,6 +264,14 @@ export function canSubmitCustomerInquiry(user?: Row): boolean {
   }
   return user.onboardingCompleted === true;
 }
+/** Inquiry intake accepts all identified active accounts, not just customer roles. */
+export function canCreateSignedInInquiry(user?: Row): boolean {
+  if (!user || typeof user.id !== 'string' || !user.id.trim() ||
+      user.active === false || user.mustChangePassword === true ||
+      user.registrationCredentialsPending === true) return false;
+  if (typeof user.authUserId === 'string' && user.authUserId.trim()) return user.active === true;
+  return canSubmitCustomerInquiry(user);
+}
 function scopedState(db: Database, user: Row) {
   const result: Record<string, any> = { [CUSTOMER_KEY]: [safeUser(user)] };
   const p = portal(user);
@@ -786,8 +794,8 @@ export default async function handler(
     }
     if (body.action === "inquiry") {
       if (!auth.user) fail(401, "برای استعلام وارد حساب شوید.");
-      if (!canSubmitCustomerInquiry(auth.user))
-        fail(403, "برای ثبت استعلام، دسترسی حساب شما باید فعال باشد.");
+      if (!canCreateSignedInInquiry(auth.user))
+        fail(403, "برای ثبت استعلام، با حساب فعال و شناسایی‌شده وارد شوید.");
 
       const requestKey = typeof body.requestKey === "string" && body.requestKey.trim()
         ? body.requestKey.trim()
