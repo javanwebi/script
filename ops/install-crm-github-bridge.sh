@@ -41,7 +41,7 @@ done
 bash -n "$stage/sanatpish-github-crm-gate.sh"
 python3 -m py_compile "$stage/sanatpish-crm-approved-receiver.py" "$stage/deploy-crm-bundle.py"
 cat > "$stage/sudoers" <<'SUDOERS'
-sanatpish-crm-deploy ALL=(root) NOPASSWD: /usr/local/sbin/sanatpish-crm-approved-receiver --probe, /usr/local/sbin/sanatpish-crm-approved-receiver ^[a-f0-9]{40}\ [1-9][0-9]{0,15}\ [1-9][0-9]{0,15}$
+sanatpish-crm-deploy ALL=(root) NOPASSWD: /usr/local/sbin/sanatpish-crm-approved-receiver --probe, /usr/local/sbin/sanatpish-crm-approved-receiver ^[a-f0-9]{40}\ [1-9][0-9]*\ [1-9][0-9]*$
 SUDOERS
 chmod 0440 "$stage/sudoers"
 visudo -cf "$stage/sudoers" >/dev/null

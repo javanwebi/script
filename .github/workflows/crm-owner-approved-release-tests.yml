@@ -24,6 +24,11 @@ jobs:
           set -Eeuo pipefail
           bash -n ops/sanatpish-github-crm-gate.sh
           bash -n ops/install-crm-github-bridge.sh
+          temp_sudoers="$(mktemp)"
+          trap 'rm -f -- "$temp_sudoers"' EXIT
+          sed -n '/^sanatpish-crm-deploy ALL=/p' ops/install-crm-github-bridge.sh > "$temp_sudoers"
+          test -s "$temp_sudoers"
+          sudo -n visudo -cf "$temp_sudoers"
           python3 -m py_compile ops/sanatpish-crm-approved-receiver.py ops/deploy-crm-bundle.py
           python3 ops/test_deploy_crm_bundle.py
           python3 ops/test_crm_approved_receiver.py
