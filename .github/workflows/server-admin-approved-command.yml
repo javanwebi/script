@@ -69,7 +69,11 @@ jobs:
             echo
             printf '%s\n' "$OPERATION_SUMMARY"
             echo
-            echo "The exact command was supplied as a workflow input and is intentionally not echoed into logs."
+            echo "## Exact command queued for approval"
+            echo
+            printf '<pre>\\n'
+            printf '%s\\n' "$REMOTE_COMMAND" | sed -e 's/\\&/\\&amp;/g' -e 's/</\\&lt;/g' -e 's/>/\\&gt;/g'
+            printf '</pre>\\n'
             echo
             echo "The privileged job is restricted to workflow_dispatch on the main branch and requires approval through the production-admin environment."
           } >> "$GITHUB_STEP_SUMMARY"
