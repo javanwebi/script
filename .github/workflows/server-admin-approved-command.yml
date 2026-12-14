@@ -1,0 +1,150 @@
+name: Server Admin - Approved VPS Command
+
+run-name: Server Admin - Manual approved operation
+
+on:
+  workflow_dispatch:
+    inputs:
+      operation_summary:
+        description: "Short description of the exact server operation"
+        required: true
+        type: string
+      command:
+        description: "Exact Bash script to run on the VPS as root after approval"
+        required: true
+        type: string
+      confirm:
+        description: "Explicit confirmation that this command may change production"
+        required: true
+        type: choice
+        options:
+          - NO
+          - RUN
+        default: NO
+
+permissions: {}
+
+concurrency:
+  group: sanatpish-production-admin
+  cancel-in-progress: false
+
+jobs:
+  validate-request:
+    name: Validate requested operation
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Validate inputs without exposing server credentials
+        shell: bash
+        env:
+          OPERATION_SUMMARY: ${{ inputs.operation_summary }}
+          REMOTE_COMMAND: ${{ inputs.command }}
+          CONFIRM: ${{ inputs.confirm }}
+        run: |
+          set -Eeuo pipefail
+
+          if [[ "$CONFIRM" != "RUN" ]]; then
+            echo "::error::Select RUN only after reviewing the exact operation."
+            exit 1
+          fi
+
+          if [[ -z "${OPERATION_SUMMARY//[[:space:]]/}" ]]; then
+            echo "::error::An operation summary is required."
+            exit 1
+          fi
+
+          if [[ -z "${REMOTE_COMMAND//[[:space:]]/}" ]]; then
+            echo "::error::A non-empty Bash command is required."
+            exit 1
+          fi
+
+          if (( ${#REMOTE_COMMAND} > 20000 )); then
+            echo "::error::Command is longer than the 20000-character safety limit."
+            exit 1
+          fi
+
+          {
+            echo "## Requested VPS operation"
+            echo
+            printf '%s\n' "$OPERATION_SUMMARY"
+            echo
+            echo "The exact command was supplied as a workflow input and is intentionally not echoed into logs."
+            echo
+            echo "The privileged job is restricted to workflow_dispatch on the main branch and requires approval through the production-admin environment."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  execute-approved-command:
+    name: Execute approved command on VPS
+    needs: validate-request
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: production-admin
+    steps:
+      - name: Validate SSH material and execute the submitted script
+        shell: bash
+        env:
+          SSH_HOST: ${{ secrets.SANATPISH_ADMIN_HOST }}
+          SSH_USER: ${{ secrets.SANATPISH_ADMIN_USER }}
+          SSH_PRIVATE_KEY: ${{ secrets.SANATPISH_ADMIN_PRIVATE_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SANATPISH_ADMIN_KNOWN_HOSTS }}
+          REMOTE_COMMAND: ${{ inputs.command }}
+        run: |
+          set -Eeuo pipefail
+          umask 077
+
+          KEY_FILE="$RUNNER_TEMP/sanatpish_admin_ed25519"
+          KNOWN_HOSTS_FILE="$RUNNER_TEMP/sanatpish_known_hosts"
+
+          cleanup() {
+            rm -f "$KEY_FILE" "$KNOWN_HOSTS_FILE"
+          }
+          trap cleanup EXIT
+
+          for name in SSH_HOST SSH_USER SSH_PRIVATE_KEY SSH_KNOWN_HOSTS REMOTE_COMMAND; do
+            if [[ -z "${!name:-}" ]]; then
+              echo "::error::Required connection value is missing: $name"
+              exit 1
+            fi
+          done
+
+          printf '%s' "$SSH_PRIVATE_KEY" | tr -d '\r' > "$KEY_FILE"
+          printf '%s' "$SSH_KNOWN_HOSTS" | tr -d '\r' > "$KNOWN_HOSTS_FILE"
+          chmod 600 "$KEY_FILE" "$KNOWN_HOSTS_FILE"
+
+          if ! ssh-keygen -y -P '' -f "$KEY_FILE" >/dev/null 2>&1; then
+            echo "::error::The configured SSH private key is invalid or is passphrase-protected."
+            exit 1
+          fi
+
+          if ! ssh-keygen -F "[$SSH_HOST]:22" -f "$KNOWN_HOSTS_FILE" >/dev/null 2>&1; then
+            echo "::error::The configured known_hosts file does not contain the expected host and port."
+            exit 1
+          fi
+
+          echo "Connecting to the verified VPS. The command text will not be printed."
+          printf '%s\n' "$REMOTE_COMMAND" |
+            ssh \
+              -i "$KEY_FILE" \
+              -p 22 \
+              -o BatchMode=yes \
+              -o IdentitiesOnly=yes \
+              -o StrictHostKeyChecking=yes \
+              -o UserKnownHostsFile="$KNOWN_HOSTS_FILE" \
+              -o GlobalKnownHostsFile=/dev/null \
+              -o ConnectTimeout=15 \
+              -o ServerAliveInterval=30 \
+              -o ServerAliveCountMax=3 \
+              "$SSH_USER@$SSH_HOST" \
+              'sudo -n /bin/bash -s'
+
+          {
+            echo "## VPS execution result"
+            echo
+            echo "- Host: `$SSH_HOST`"
+            echo "- SSH account: `$SSH_USER`"
+            echo "- Remote privilege: root via sudo"
+            echo "- Result: command completed successfully"
+          } >> "$GITHUB_STEP_SUMMARY"
