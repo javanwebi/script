@@ -1,0 +1,990 @@
+diff --git a/crm/docs/SEPIDAR_CUSTOMER_IMPORT_TEST.md b/crm/docs/SEPIDAR_CUSTOMER_IMPORT_TEST.md
+new file mode 100644
+--- /dev/null
++++ b/crm/docs/SEPIDAR_CUSTOMER_IMPORT_TEST.md
+@@ -0,0 +1,11 @@
++# Staged Sepidar customer import
++
++This candidate uses the CRM PostgreSQL runtime, not the standalone JSON CRM. It is not mounted in read-only preview, JSON mode, or production. To mount on a verified isolated staging/test PostgreSQL database set CRM_SEPIDAR_CUSTOMER_IMPORT=1, DATABASE_ENV=test or staging, CRM_RUNTIME_BACKEND=postgres and existing adopted PostgreSQL runtime configuration. NODE_ENV must not equal production. Do not point staging at operational data.
++
++Configure the operator-pinned HTTPS origin and header contract via CRM_SEPIDAR_GET_TEST=1, CRM_SEPIDAR_GET_TEST_URL, CRM_SEPIDAR_API_KEY_HEADER and/or CRM_SEPIDAR_LOGIN_TOKEN_HEADER with CRM_SEPIDAR_LOGIN_TOKEN_SCHEME=raw or bearer when a token header is in use. Set CRM_SEPIDAR_SAMPLE_READS_JSON to a documented, bounded customers GET mapping: each customers entry has path, listPath and identityField. No endpoint is guessed. Set CRM_SEPIDAR_TENANT to a unique stable account identifier, and CRM_SEPIDAR_CUSTOMER_CODE_FIELD, CRM_SEPIDAR_CUSTOMER_NAME_FIELD, CRM_SEPIDAR_CUSTOMER_TYPE_FIELD, CRM_SEPIDAR_CUSTOMER_PERSON_VALUE and CRM_SEPIDAR_CUSTOMER_COMPANY_VALUE to the documented payload fields and type values.
++
++The existing Integrations screen offers the tool to authenticated super-admins in the enabled environment. Enter credentials, preview, then re-enter credentials and confirm the exact unchanged preview to apply. This explicit action writes only CRM contacts and audit rows; Sepidar only receives GET. Credentials are not persisted. A replay will not create duplicates. Conflicting accounting codes require review rather than automatic linking; existing contacts and portal accounts are not modified. No migration, automatic sync, raw body display, finance values, invoice or inventory import in this step.
++
++## Optional read-only customer sample in the existing CRM
++
++A single operational CRM instance can expose the same manager form for reading only. After release approval and confirmation of the provider contract, the server operator can set CRM_SEPIDAR_CUSTOMER_PREVIEW=1 together with the verified configuration above. It is off by default. It does not create another CRM or a test service. The real CRM reads linked contact IDs solely for conflict checks and never writes when this is the only flag. The apply action is rejected before contacting Sepidar in the operational environment; the API does not return a confirmation digest and the UI has no apply action. Do not configure or enable this on production without separate approval.
+diff --git a/crm/docs/SEPIDAR_REVIEW_ARTIFACT.md b/crm/docs/SEPIDAR_REVIEW_ARTIFACT.md
+new file mode 100644
+--- /dev/null
++++ b/crm/docs/SEPIDAR_REVIEW_ARTIFACT.md
+@@ -0,0 +1,7 @@
++# Pinned CRM review artifact (not production authorization)
++
++The CI review job tests customer and module GET previews, builds the website and CRM, checks the CRM server bundle, and uploads a CRM-only archive with a SHA-256 checksum. It does not publish an image, run an SSH command, move traffic or make configuration changes. The archive has the built CRM frontend and server with a sidecar tied to the exact Git checkout. It contains neither operational database configuration nor credentials and relies on a compatible Node runtime and external dependencies.
++
++Once this bundle eventually runs, the existing CRM health endpoint can return the full revision stamped at build time. An absent/invalid stamp returns null, never a guess from an environment variable or checkout. Health revision verifies the artifact, not the business behavior or database compatibility.
++
++Do not deploy the review branch to production. Reconcile the operational PostgreSQL CRM source with main explicitly and verify that the applied database schema, runtime dependencies, traffic route, and rollback procedure match before release. Keep all existing VPS files and service settings, with no silent migrations or Nginx changes. No change in this PR reads real credentials or writes customer data.
+diff --git a/crm/docs/SEPIDAR_V101_CUSTOMER.md b/crm/docs/SEPIDAR_V101_CUSTOMER.md
+new file mode 100644
+--- /dev/null
++++ b/crm/docs/SEPIDAR_V101_CUSTOMER.md
+@@ -0,0 +1,7 @@
++# Sepidar e-commerce Web Service v1.0.0 (API 101)
++
++This adds the documented one-customer GET only. Configure CRM_SEPIDAR_CUSTOMER_PROTOCOL=v101, CRM_SEPIDAR_V101_ORIGIN (exact HTTPS origin), CRM_SEPIDAR_V101_INTEGRATION_ID, CRM_SEPIDAR_V101_PUBLIC_KEY_PEM (the already registered device's RSA public key in PEM), CRM_SEPIDAR_V101_AUTH_SCHEME (raw or bearer as verified for this service) and stable CRM_SEPIDAR_TENANT. The documentation identifies Authorization as JWT but does not state the prefix. There is no ordinary API-key header in the documented customer GET. Consult the vendor if using another gateway. Do not copy the example registration key from the manual.
++
++The administrator enters one CustomerID and a valid token already issued for that device. The client sends GenerationVersion, IntegrationID, Authorization and a fresh UUID plus RSA-encrypted UUID per request. It does not register devices, call login, renew tokens, follow redirects, or make writes to Sepidar. The preview keeps only CustomerID, Code, Title and CustomerType and does not display personal identifiers or account balances. If an existing token cannot be supplied, no authentication fallback runs. Never paste the token or a private key into chat or GitHub.
++
++Optional CRM_SEPIDAR_V101_BATCH_READ=1 exposes the documented GET /api/Customers list. The v101 manual documents no paging for it. A response exceeding 5 MiB or 1,000 records is rejected completely. The admin sees summary counts and up to 20 rows; other sensitive fields are never projected. Staging apply is confirmed and limited to 100 records; production preview cannot apply. Invoices, products, prices and stock remain outside this change. Production remains preview-only and off by default. No server deployment or live account test is included.
+diff --git a/crm/docs/SEPIDAR_V101_RESOURCES.md b/crm/docs/SEPIDAR_V101_RESOURCES.md
+new file mode 100644
+--- /dev/null
++++ b/crm/docs/SEPIDAR_V101_RESOURCES.md
+@@ -0,0 +1,11 @@
++# Sepidar API 101: department previews
++
++Source: Sepidar e-commerce web service v1.0.0, PDF physical pages 25–32, 38–39 and 51–52.
++After release approval and verification of the account connection, enable the existing v101 setup in SEPIDAR_V101_CUSTOMER.md plus CRM_SEPIDAR_V101_RESOURCES_PREVIEW=1 and CRM_SEPIDAR_CUSTOMER_PREVIEW=1. These controls are off by default. Only PostgreSQL CRM super-admins can read. No extra service is installed.
++
++- Catalog/price: GET /api/Items and /api/PriceNoteItems.
++- Warehouse: GET /api/Stocks and /api/Items/Inventories/. StockeRef is the documented inventory field.
++- Sales proforma: GET /api/Quotations.
++- Finance final invoices: GET /api/invoices/.
++
++Each read accepts one existing JWT, never stores it, requests only a fixed documented path, times out and caps the response at 5 MiB. It shows a maximum of 20 projected rows. There is no persisted sync, no account linking, no sending or publication, no modification of existing workflow or price book, and no outbound POST. CurrencyRef is displayed as an identifier, not guessed as rial/toman. Payment status is not inferred; this manual does not document reading per-invoice receipt allocations via GET. If the response shape is different or too large, no results are assumed or stored.
+diff --git a/crm/server.ts b/crm/server.ts
+--- a/crm/server.ts
++++ b/crm/server.ts
+@@ -1,3 +1,4 @@
++import { readCrmReleaseRevision } from './server/releaseRevision.ts';
+ import { createRetiredSmsRouter } from './server/routes/retiredSmsRoutes.ts';
+ import { createWebsitePricePolicyRouter } from './server/routes/websitePricePolicyRoutes.ts';
+ import { applySepidarCustomerLedger } from './server/sepidarCustomerLink.ts';
+@@ -69,6 +70,8 @@ import { createFinanceSupplyRouter } from './server/routes/financeSupplyRoutes.t
+ import { createCrmModulesRouter } from './server/routes/crmModulesRoutes.ts';
+ import { createDossierRouter } from './server/routes/dossierRoutes.ts';
+ import { claimPostgresCrmWebhookEvent, createPostgresCrmRuntime } from './server/postgresRuntime.ts';
++import { sepidarCustomerFeaturePolicy } from './server/sepidarCustomerImport.ts';
++import { createSepidarCustomerImportRouter } from './server/routes/sepidarCustomerImportRoutes.ts';
+ import { createCanonicalCustomerLinksRouter } from './server/routes/canonicalCustomerLinksRoutes.ts';
+ import { createSiteIntegrationTokenHandler, requireSiteIntegrationScope } from './server/siteIntegrationAuth.ts';
+ import { database } from '../server/db/connection.ts';
+@@ -93,9 +96,11 @@ const CRM_POSTGRES_RUNTIME = process.env.CRM_RUNTIME_BACKEND === 'postgres';
+ 
+ app.use(express.json({ limit: '15mb' }));
+ 
++const crmReleaseRevision=readCrmReleaseRevision(typeof __dirname==='string'?__dirname:null);
++
+ app.get('/healthz', (_req, res) => {
+   res.setHeader('Cache-Control', 'no-store');
+-  res.json({ ok: true, service: 'sanatpish-crm', mode: CRM_PREVIEW_MODE ? 'read-only-preview' : 'application' });
++  res.json({ ok: true, service: 'sanatpish-crm', mode: CRM_PREVIEW_MODE ? 'read-only-preview' : 'application', revision: crmReleaseRevision });
+ });
+ 
+ // The isolated VPS preview is intentionally read-only. It may inspect the
+@@ -127,6 +132,9 @@ if (CRM_POSTGRES_RUNTIME && !CRM_PREVIEW_MODE && process.env.CRM_CANONICAL_LINKS
+   app.use(createCanonicalCustomerLinksRouter());
+ }
+ 
++// An opt-in read-only sample in the existing CRM; writing stays limited to isolated test/staging.
++if (sepidarCustomerFeaturePolicy(process.env).allowPreview) app.use(createSepidarCustomerImportRouter());
++
+ // Production CRM routes use a request-scoped PostgreSQL snapshot adapter.
+ // The legacy JSON repository remains available only to local development and
+ // the explicitly isolated read-only preview.
+diff --git a/crm/server/releaseRevision.ts b/crm/server/releaseRevision.ts
+new file mode 100644
+--- /dev/null
++++ b/crm/server/releaseRevision.ts
+@@ -0,0 +1,13 @@
++import { readFileSync } from 'node:fs';
++import { join } from 'node:path';
++
++export function readCrmReleaseRevision(distDirectory: string | null, readFile=readFileSync): string | null {
++  if (!distDirectory) return null;
++  try {
++    const raw=readFile(join(distDirectory,'release-revision.json'),'utf8') as string;
++    if(raw.length>256)return null;
++    const value=JSON.parse(raw);
++    return value?.scope==='sanatpish-crm' && typeof value.revision==='string' && /^[a-f0-9]{40}$/.test(value.revision)
++      ? value.revision : null;
++  } catch { return null; }
++}
+diff --git a/crm/server/routes/sepidarCustomerImportRoutes.ts b/crm/server/routes/sepidarCustomerImportRoutes.ts
+new file mode 100644
+--- /dev/null
++++ b/crm/server/routes/sepidarCustomerImportRoutes.ts
+@@ -0,0 +1,80 @@
++import { previewSepidarV101Resource, SepidarV101Error } from '../sepidarV101Customer.ts';
++import { Router } from 'express';
++import { database, transaction } from '../../../server/db/connection.ts';
++import { requireStaffAuth } from '../auth.ts';
++import { applySepidarCustomerPlan, assertSepidarCustomerAction, collectSepidarCustomers, CustomerImportError, planSepidarCustomers, sepidarCustomerFeaturePolicy } from '../sepidarCustomerImport.ts';
++
++export function createSepidarCustomerImportRouter() {
++  const router = Router();
++  let active = false;
++  let availableAt = 0;
++  router.get('/api/crm/sepidar/customer-import', requireStaffAuth, (req,res) => {
++    res.set('Cache-Control', 'no-store');
++    if (!req.staffAuth?.isSuperAdmin) return res.status(403).json({ok:false});
++    const policy = sepidarCustomerFeaturePolicy(process.env);
++    if (!policy.allowPreview) return res.status(403).json({ok:false});
++    return res.json({ok:true,allowApply:policy.allowApply, v101:process.env.CRM_SEPIDAR_CUSTOMER_PROTOCOL==='v101', batchEnabled:process.env.CRM_SEPIDAR_CUSTOMER_PROTOCOL==='v101'&&process.env.CRM_SEPIDAR_V101_BATCH_READ==='1'});
++  });
++  const resourcesPath='/api/crm/sepidar/resource-preview';
++  const canPreviewResources=()=>sepidarCustomerFeaturePolicy(process.env).allowPreview &&
++    process.env.CRM_SEPIDAR_CUSTOMER_PROTOCOL==='v101' && process.env.CRM_SEPIDAR_V101_RESOURCES_PREVIEW==='1';
++  router.get(resourcesPath,requireStaffAuth,(req,res)=>{
++    res.set('Cache-Control','no-store');
++    return res.json({ok:true,enabled:Boolean(req.staffAuth?.isSuperAdmin&&canPreviewResources())});
++  });
++  router.post(resourcesPath,requireStaffAuth,async(req,res)=>{
++    res.set('Cache-Control','no-store');
++    if(!req.staffAuth?.isSuperAdmin||!canPreviewResources())return res.status(403).json({ok:false,code:'SEPIDAR_RESOURCE_PREVIEW_DISABLED'});
++    if(!req.is('application/json'))return res.status(415).json({ok:false,code:'SEPIDAR_JSON_REQUIRED'});
++    if(active||Date.now()<availableAt)return res.status(429).json({ok:false,code:'SEPIDAR_IMPORT_BUSY'});
++    active=true;
++    try {
++      const data=await previewSepidarV101Resource(process.env,req.body);
++      return res.json({ok:true,data});
++    } catch(error) {
++      if(error instanceof SepidarV101Error)return res.status(error.status).json({ok:false,code:error.code});
++      return res.status(502).json({ok:false,code:'SEPIDAR_RESOURCE_READ_FAILED'});
++    } finally {active=false;availableAt=Date.now()+1500;}
++  });
++  router.post('/api/crm/sepidar/customer-import', requireStaffAuth, async (req, res) => {
++    res.set('Cache-Control', 'no-store');
++    if (!req.staffAuth?.isSuperAdmin) return res.status(403).json({ ok:false,code:'SEPIDAR_CUSTOMER_IMPORT_FORBIDDEN' });
++    if (!req.is('application/json')) return res.status(415).json({ ok:false,code:'SEPIDAR_JSON_REQUIRED' });
++    const mode = req.body?.mode;
++    const digest = req.body?.digest;
++    if (mode !== 'preview' && (mode !== 'apply' || typeof digest !== 'string' || !/^[0-9a-f]{64}$/.test(digest)))
++      return res.status(400).json({ok:false,code:'SEPIDAR_PREVIEW_REQUIRED'});
++    try { assertSepidarCustomerAction(sepidarCustomerFeaturePolicy(process.env), mode); }
++    catch (error) {
++      if (error instanceof CustomerImportError || error instanceof SepidarV101Error) return res.status(error.status).json({ok:false,code:error.code});
++      throw error;
++    }
++    if (active || Date.now() < availableAt) return res.status(429).json({ok:false,code:'SEPIDAR_IMPORT_BUSY'});
++    active = true;
++    try {
++      const customers = await collectSepidarCustomers(req.body, process.env);
++      if (mode === 'preview') {
++        const { digest, plan } = await planSepidarCustomers(database(), customers);
++
++        const summary = {total:plan.length,create:0,existing:0,conflict:0};
++        for(const row of plan) summary[row.action]++;
++        const allowApply = sepidarCustomerFeaturePolicy(process.env).allowApply && plan.length<=100 && summary.conflict===0;
++        const sorted=[...plan].sort((a,b)=>Number(b.action==='conflict')-Number(a.action==='conflict'));
++        return res.json({ok:true,data:{...(allowApply ? {digest} : {}), summary,
++          customers:sorted.slice(0,20).map(({name,accountingCode,action})=>({name,accountingCode,action}))}});
++      }
++      const result = await transaction(async client => {
++        await client.query('SET TRANSACTION ISOLATION LEVEL SERIALIZABLE');
++        await client.query("SELECT pg_advisory_xact_lock(hashtextextended('sanatpish:crm_runtime_write',0))");
++        const ready = await client.query('SELECT id FROM crm.schema_metadata WHERE id=1 FOR UPDATE');
++        if (ready.rowCount !== 1) throw new CustomerImportError(503, 'CRM_SCHEMA_NOT_READY');
++        return applySepidarCustomerPlan(client, customers, digest, req.staffAuth!.user);
++      });
++      return res.json({ok:true,data:result});
++    } catch (error) {
++      if (error instanceof CustomerImportError) return res.status(error.status).json({ok:false,code:error.code});
++      return res.status(503).json({ok:false,code:'SEPIDAR_CUSTOMER_IMPORT_UNAVAILABLE'});
++    } finally { active = false; availableAt = Date.now() + 1500; }
++  });
++  return router;
++}
+diff --git a/crm/server/sepidarCustomerImport.ts b/crm/server/sepidarCustomerImport.ts
+new file mode 100644
+--- /dev/null
++++ b/crm/server/sepidarCustomerImport.ts
+@@ -0,0 +1,118 @@
++import { fetchSepidarV101Customer, fetchSepidarV101CustomerBatch } from './sepidarV101Customer.ts';
++import { createHash, randomUUID } from 'node:crypto';
++import { readSepidarProbeSettings, runSepidarGetProbe } from './sepidarGetProbe.ts';
++
++type Customer = { externalId: string; accountingCode: string; name: string; type: 'person' | 'company' };
++type Actor = { id: string; fullName: string };
++type Sql = { query(sql: string, values?: any[]): Promise<{ rows: any[]; rowCount?: number | null }> };
++export class CustomerImportError extends Error {
++  constructor(public status: number, public code: string) { super(code); }
++}
++export function sepidarCustomerFeaturePolicy(env: NodeJS.ProcessEnv) {
++  const hasDatabase = env.CRM_RUNTIME_BACKEND === 'postgres' && env.DATA_BACKEND === 'postgres' &&
++    env.DATABASE_SCHEMA === 'adopted' && env.CRM_PREVIEW_MODE !== '1' && Boolean(env.DATABASE_ENV);
++  const allowApply = hasDatabase && env.CRM_SEPIDAR_CUSTOMER_IMPORT === '1' &&
++    env.NODE_ENV !== 'production' && ['test', 'staging'].includes(env.DATABASE_ENV!);
++  const allowPreview = hasDatabase && (env.CRM_SEPIDAR_CUSTOMER_PREVIEW === '1' || allowApply);
++  return { allowPreview, allowApply };
++}
++export function assertSepidarCustomerAction(policy: ReturnType<typeof sepidarCustomerFeaturePolicy>, mode: unknown) {
++  if (!policy.allowPreview || (mode === 'apply' && !policy.allowApply))
++    throw new CustomerImportError(403, 'SEPIDAR_CUSTOMER_READ_ONLY');
++}
++const safeField = /^(?!constructor$|prototype$|__proto__$)[A-Za-z][A-Za-z0-9_]{0,62}$/;
++const strictText = (value: unknown, max: number) => typeof value === 'string' && value.trim().length && value.trim().length <= max &&
++  !/[\x00-\x1f\x7f]/.test(value.trim()) ? value.trim() : null;
++const identifier = (v: unknown) => Number.isSafeInteger(v) ? String(v) : strictText(v, 100);
++
++export async function collectSepidarCustomers(body: any, env: NodeJS.ProcessEnv, request: typeof fetch = fetch) {
++  if (env.CRM_SEPIDAR_CUSTOMER_PROTOCOL === 'v101') {
++    const tenant=env.CRM_SEPIDAR_TENANT;
++    if(!tenant||!/^[A-Za-z0-9_-]{1,40}$/.test(tenant)) throw new CustomerImportError(503,'SEPIDAR_CUSTOMER_IMPORT_NOT_CONFIGURED');
++
++    const rows=body?.batch===true
++      ? await fetchSepidarV101CustomerBatch(env,body,request)
++      : [await fetchSepidarV101Customer(env,body,request)];
++    return rows.map(row=>{
++      const accountingCode=identifier(row.code),name=strictText(row.title,200);
++      if(!accountingCode||!name)throw new CustomerImportError(422,'SEPIDAR_CUSTOMER_MAPPING_INVALID');
++      return {externalId:'sepidar:'+tenant+':'+row.id,accountingCode,name,type:row.type};
++    }).sort((a,b)=>a.externalId<b.externalId?-1:a.externalId>b.externalId?1:0);
++  }
++  const cfg = readSepidarProbeSettings(env);
++  const fields = [env.CRM_SEPIDAR_CUSTOMER_CODE_FIELD, env.CRM_SEPIDAR_CUSTOMER_NAME_FIELD, env.CRM_SEPIDAR_CUSTOMER_TYPE_FIELD];
++  const tenant = env.CRM_SEPIDAR_TENANT;
++  const personValue = env.CRM_SEPIDAR_CUSTOMER_PERSON_VALUE;
++  const companyValue = env.CRM_SEPIDAR_CUSTOMER_COMPANY_VALUE;
++  const sample = cfg?.samples?.customers;
++  if (!sample || !tenant || !/^[A-Za-z0-9_-]{1,40}$/.test(tenant) || !personValue || !companyValue ||
++      personValue === companyValue || fields.some(f => !f || !safeField.test(f)) || new Set(fields).size !== fields.length)
++    throw new CustomerImportError(503, 'SEPIDAR_CUSTOMER_IMPORT_NOT_CONFIGURED');
++  let rows: readonly Record<string, unknown>[] | undefined;
++  const result = await runSepidarGetProbe(cfg, { apiKey: body?.apiKey, loginToken: body?.loginToken, dataset: 'customers' },
++    request, value => { rows = value; });
++  if (result.outcome === 'invalid_credentials') throw new CustomerImportError(400, 'SEPIDAR_CREDENTIALS_REQUIRED');
++  if (result.outcome !== 'sample_read' || !rows) throw new CustomerImportError(502, 'SEPIDAR_CUSTOMER_READ_FAILED');
++  const seen = new Set<string>();
++  const output: Customer[] = [];
++  for (const row of rows) {
++    const externalId = identifier(row[sample.identityField]);
++    const accountingCode = identifier(Object.hasOwn(row, fields[0]!) && row[fields[0]!]);
++    const name = strictText(Object.hasOwn(row, fields[1]!) && row[fields[1]!], 200);
++    const rawType = Object.hasOwn(row, fields[2]!) ? row[fields[2]!] : null;
++    const type = (typeof rawType === 'string' || typeof rawType === 'number' || typeof rawType === 'boolean')
++      ? String(rawType) === personValue ? 'person' : String(rawType) === companyValue ? 'company' : null : null;
++    if (!externalId || !accountingCode || !name || !type || seen.has(accountingCode)) throw new CustomerImportError(422, 'SEPIDAR_CUSTOMER_MAPPING_INVALID');
++    seen.add(accountingCode);
++    output.push({ externalId: 'sepidar:' + tenant + ':' + externalId, accountingCode, name, type });
++  }
++  return output.sort((a,b) => a.externalId < b.externalId ? -1 : a.externalId > b.externalId ? 1 : 0);
++}
++
++/** The preview does not apply changes. Apply runs inside the existing CRM write transaction and lock. */
++export async function planSepidarCustomers(client: Sql, customers: Customer[]) {
++  const matches = customers.length ? (await client.query(
++    'SELECT id,source_system,external_id,accounting_code FROM crm.contacts WHERE accounting_code = ANY($1::text[]) OR (source_system=$2 AND external_id = ANY($3::text[]))',
++    [customers.map(x => x.accountingCode), 'crm', customers.map(x => x.externalId)],
++  )).rows : [];
++  const plan = customers.map(row => {
++    const keyed = matches.filter(x => x.accounting_code === row.accountingCode ||
++      (x.source_system === 'crm' && x.external_id === row.externalId));
++    const match = keyed[0];
++    const action = !keyed.length ? 'create' : keyed.length === 1 && match.source_system === 'crm' &&
++      match.external_id === row.externalId && match.accounting_code === row.accountingCode ? 'existing' : 'conflict';
++    return { ...row, action, matches: keyed.map(x => String(x.id)).sort() };
++  });
++  const digest = createHash('sha256').update(JSON.stringify(plan)).digest('hex');
++  return { digest, plan };
++}
++
++export async function applySepidarCustomerPlan(client: Sql, customers: Customer[], expectedDigest: string, actor: Actor) {
++  if(customers.length>100)throw new CustomerImportError(413,'SEPIDAR_CUSTOMER_APPLY_LIMIT');
++  const { digest, plan } = await planSepidarCustomers(client, customers);
++  if (digest !== expectedDigest) throw new CustomerImportError(409, 'SEPIDAR_CUSTOMER_PREVIEW_CHANGED');
++  if (plan.some(row => row.action === 'conflict')) throw new CustomerImportError(409, 'SEPIDAR_CUSTOMER_REQUIRES_REVIEW');
++  const now = new Date().toISOString();
++  const date = new Intl.DateTimeFormat('fa-IR-u-ca-persian',{dateStyle:'short',timeStyle:'short',timeZone:'Asia/Tehran'}).format(new Date(now));
++  let created = 0;
++  for (const row of plan) {
++    if (row.action !== 'create') continue;
++    const id = 'cnt-' + randomUUID();
++    await client.query(`
++      INSERT INTO crm.contacts (
++        id,source_system,external_id,name,type,accounting_code,customer_code,owner,
++        commercial_data_status,portal_account_enabled,portal_account_status,portal_account_site_url,portal_account_username,
++        created_at_date,raw_date,updated_at,accent_color,
++        payment_profile_cash_discount_percent,payment_profile_credit_limit,payment_profile_credit_used,
++        payment_profile_credit_term_days,payment_profile_check_limit,payment_profile_check_max_days,
++        payment_profile_active_checks_count,payment_profile_active_checks_amount
++      ) VALUES ($1,'crm',$2,$3,$10,$4,$5,$6,'needs_review',false,'not_created','','',$7,$8,$9,'teal',0,0,0,0,0,0,0,0)`,
++      [id,row.externalId,row.name,row.accountingCode,'C-'+randomUUID(),actor.fullName,date,now.slice(0,10),now,row.type]);
++    await client.query(
++      "INSERT INTO crm.audit_logs(id,timestamp,created_at,user_id,user_name,action,module,entity_type,entity_id,status) VALUES($1,$2,$2,$3,$4,'sepidar_customer_imported','contacts','contact',$5,'success')",
++      ['audit-'+randomUUID(),now,actor.id,actor.fullName,id]);
++    created++;
++  }
++  if (created) await client.query('UPDATE crm.schema_metadata SET updated_at=$1 WHERE id=1',[now]);
++  return { created, existing: plan.length-created };
++}
+diff --git a/crm/server/sepidarGetProbe.ts b/crm/server/sepidarGetProbe.ts
+new file mode 100644
+--- /dev/null
++++ b/crm/server/sepidarGetProbe.ts
+@@ -0,0 +1,146 @@
++export const sepidarSampleKinds = ['customers', 'invoices', 'proformas', 'products', 'prices', 'warehouses', 'stock'] as const;
++type SampleKind = typeof sepidarSampleKinds[number];
++type Sample = { url: string; listPath: string; identityField: string };
++type Settings = { url: string; samples?: Partial<Record<SampleKind, Sample>>; apiKeyHeader?: string; tokenHeader?: string; tokenScheme?: 'raw' | 'bearer' };
++type Result = { outcome: 'not_configured' | 'invalid_credentials' | 'http_rejected' | 'unexpected_response' | 'unavailable' | 'json_read' | 'sample_read' | 'sample_shape_mismatch'; httpStatus?: number; sampleCount?: number };
++const safeSegment = /^(?!__proto__$|prototype$|constructor$)[a-zA-Z][a-zA-Z0-9_]{0,63}$/;
++function hasUnsafeQuery(url: URL) {
++  return [...url.searchParams.keys()].some(k => /token|auth|secret|password|api[-_]?key|method/i.test(k));
++}
++
++function sampleSettings(raw: string | undefined, base: URL): Settings['samples'] | null {
++  if (!raw) return undefined;
++  if (raw.length > 12288) return null;
++  try {
++    const data = JSON.parse(raw);
++    if (!data || typeof data !== 'object' || Array.isArray(data)) return null;
++    const samples: NonNullable<Settings['samples']> = {};
++    for (const [kind, val] of Object.entries(data)) {
++      if (!(sepidarSampleKinds as readonly string[]).includes(kind) || !val || typeof val !== 'object') return null;
++      const { path, listPath, identityField } = val as Record<string, unknown>;
++      if (typeof path !== 'string' || !/^\/(?![\/\\])/.test(path) || /[\\\r\n]/.test(path) || path.length > 2048 ||
++          typeof listPath !== 'string' || listPath.length > 260 ||
++          (listPath !== '' && !listPath.split('.').every(s => safeSegment.test(s))) ||
++          typeof identityField !== 'string' || !safeSegment.test(identityField)) return null;
++      const url = new URL(path, base.origin);
++      if (url.origin !== base.origin || url.hash || url.username || url.password || hasUnsafeQuery(url)) return null;
++      samples[kind as SampleKind] = { url: url.href, listPath, identityField };
++    }
++    return samples;
++  } catch { return null; }
++}
++
++function inspectSample(body: unknown, sample: Sample): Record<string, unknown>[] | undefined {
++  let records = body;
++  for (const key of sample.listPath ? sample.listPath.split('.') : []) {
++    if (!records || typeof records !== 'object' || !Object.hasOwn(records, key)) return undefined;
++    records = (records as Record<string, unknown>)[key];
++  }
++  if (!Array.isArray(records) || records.length > 100) return undefined;
++  const ids = new Set<string>();
++  for (const row of records) {
++    if (!row || typeof row !== 'object' || Array.isArray(row) || !Object.hasOwn(row, sample.identityField)) return undefined;
++    const id = row[sample.identityField];
++    if (!(typeof id === 'string' && id.trim().length > 0 && id.length <= 256) &&
++        !(typeof id === 'number' && Number.isSafeInteger(id))) return undefined;
++    const key = String(id).trim();
++    if (ids.has(key)) return undefined;
++    ids.add(key);
++  }
++  return records as Record<string, unknown>[];
++}
++
++export function configuredSepidarSamples(config: Settings | null): SampleKind[] {
++  return sepidarSampleKinds.filter(kind => Boolean(config?.samples?.[kind]));
++}
++
++const headerName = /^[a-zA-Z][a-zA-Z0-9-]{0,62}$/;
++const forbiddenHeaders = /^(?:host|cookie|set-cookie|content-length|content-type|connection|transfer-encoding|forwarded|x-forwarded-.*|proxy-.*|sec-.*|accept|cache-control|origin|referer|x-http-method.*|x-method-override|x-original-url|x-rewrite-url)$/i;
++
++export function readSepidarProbeSettings(env: NodeJS.ProcessEnv = process.env): Settings | null {
++  if (env.CRM_SEPIDAR_GET_TEST !== '1') return null;
++  let url: URL;
++  try { url = new URL(env.CRM_SEPIDAR_GET_TEST_URL ?? ''); } catch { return null; }
++  // Trusted operator configuration only; never take a destination from the browser.
++  if (url.protocol !== 'https:' || url.username || url.password || url.hash) return null;
++  if (hasUnsafeQuery(url)) return null;
++  const apiKeyHeader = env.CRM_SEPIDAR_API_KEY_HEADER || undefined;
++  const tokenHeader = env.CRM_SEPIDAR_LOGIN_TOKEN_HEADER || undefined;
++  const tokenScheme = env.CRM_SEPIDAR_LOGIN_TOKEN_SCHEME;
++  if (!apiKeyHeader && !tokenHeader) return null;
++  if ([apiKeyHeader, tokenHeader].some(h => h && (!headerName.test(h) || forbiddenHeaders.test(h)))) return null;
++  if (apiKeyHeader && tokenHeader && apiKeyHeader.toLowerCase() === tokenHeader.toLowerCase()) return null;
++  if (tokenHeader ? tokenScheme !== 'raw' && tokenScheme !== 'bearer' : Boolean(tokenScheme)) return null;
++  const samples = sampleSettings(env.CRM_SEPIDAR_SAMPLE_READS_JSON, url);
++  if (samples === null) return null;
++  return { url: url.href, samples, apiKeyHeader, tokenHeader, tokenScheme: tokenScheme as Settings['tokenScheme'] };
++}
++
++const valueIsSafe = (value: unknown): value is string =>
++  typeof value === 'string' && value.length > 0 && value.length <= 2048 && /^[!-~]+$/.test(value);
++
++export async function runSepidarGetProbe(
++  config: Settings | null,
++  input: unknown,
++  request: typeof fetch = fetch,
++  onSample?: (rows: readonly Record<string, unknown>[]) => void,
++): Promise<Result> {
++  if (!config) return { outcome: 'not_configured' };
++  const creds = input as { apiKey?: unknown; loginToken?: unknown; dataset?: unknown } | null;
++  const requested = creds?.dataset;
++  const sample = typeof requested === 'string' && configuredSepidarSamples(config).includes(requested as SampleKind)
++    ? config.samples![requested as SampleKind] : undefined;
++  if (requested !== undefined && !sample) return { outcome: 'not_configured' };
++  if ((config.apiKeyHeader && !valueIsSafe(creds?.apiKey)) ||
++      (config.tokenHeader && !valueIsSafe(creds?.loginToken))) return { outcome: 'invalid_credentials' };
++  const headers = new Headers({ Accept: 'application/json' });
++  if (config.apiKeyHeader) headers.set(config.apiKeyHeader, creds!.apiKey as string);
++  if (config.tokenHeader) {
++    const token = creds!.loginToken as string;
++    headers.set(config.tokenHeader, config.tokenScheme === 'bearer' ? 'Bearer ' + token : token);
++  }
++  try {
++    const response = await request(sample?.url ?? config.url, {
++      method: 'GET', headers, redirect: 'manual', cache: 'no-store', signal: AbortSignal.timeout(6000),
++    });
++    if (!response.ok || response.status === 204 || !/\bjson\b/i.test(response.headers.get('content-type') ?? '')) {
++      await response.body?.cancel().catch(() => undefined);
++      return { outcome: response.ok ? 'unexpected_response' : 'http_rejected', httpStatus: response.status };
++    }
++    const reader = response.body?.getReader();
++    if (!reader) return { outcome: 'unexpected_response', httpStatus: response.status };
++    let bytes = 0, samples = '';
++    const decoder = new TextDecoder('utf-8', { fatal: true });
++    try {
++      while (true) {
++        const { done, value } = await reader.read();
++        if (done) break;
++        bytes += value.byteLength;
++        if (bytes > 65536) return { outcome: 'unexpected_response', httpStatus: response.status };
++        samples += decoder.decode(value, { stream: true });
++      }
++      const result = JSON.parse(samples + decoder.decode());
++      if (sample) {
++        const rows = inspectSample(result, sample);
++        if (rows !== undefined) onSample?.(rows);
++        return rows === undefined
++          ? { outcome: 'sample_shape_mismatch', httpStatus: response.status }
++          : { outcome: 'sample_read', httpStatus: response.status, sampleCount: rows.length };
++      }
++      return { outcome: result !== null && typeof result === 'object' ? 'json_read' : 'unexpected_response',
++        httpStatus: response.status };
++    } catch { return { outcome: 'unexpected_response', httpStatus: response.status }; }
++    finally { await reader.cancel().catch(() => undefined); }
++  } catch {
++    // Don't expose the provider URL, response body, headers, or received credentials.
++    return { outcome: 'unavailable' };
++  }
++}
++
++export function isSepidarInLegacyAccounting(provider: unknown, baseUrl: unknown, env = process.env): boolean {
++  if (typeof provider === 'string' && /سپ[یي]دار|sepidar/i.test(provider.normalize('NFKC').replace(/[\s\u200c\u200d_-]/g, ''))) return true;
++  try {
++    if (typeof baseUrl !== 'string' || !env.CRM_SEPIDAR_GET_TEST_URL) return false;
++    return new URL(baseUrl).hostname === new URL(env.CRM_SEPIDAR_GET_TEST_URL).hostname;
++  } catch { return false; }
++}
+diff --git a/crm/server/sepidarV101Customer.ts b/crm/server/sepidarV101Customer.ts
+new file mode 100644
+--- /dev/null
++++ b/crm/server/sepidarV101Customer.ts
+@@ -0,0 +1,154 @@
++import { constants, createPublicKey, publicEncrypt, randomUUID, type KeyObject } from 'node:crypto';
++
++type Config = { origin: string; deviceId: string; authorization: 'raw'|'bearer'; publicKey: KeyObject };
++export class SepidarV101Error extends Error {
++  constructor(public status: number, public code: string) { super(code); }
++}
++
++export function readSepidarV101Settings(env: NodeJS.ProcessEnv): Config|null {
++  if (env.CRM_SEPIDAR_CUSTOMER_PROTOCOL !== 'v101') return null;
++  try {
++    const url = new URL(env.CRM_SEPIDAR_V101_ORIGIN ?? '');
++    const deviceId = env.CRM_SEPIDAR_V101_INTEGRATION_ID ?? '';
++    const auth = env.CRM_SEPIDAR_V101_AUTH_SCHEME;
++    const pem = (env.CRM_SEPIDAR_V101_PUBLIC_KEY_PEM ?? '').replace(/\\n/g, '\n').trim();
++    if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash || url.pathname !== '/' ||
++      !/^[1-9][0-9]{0,9}$/.test(deviceId) || Number(deviceId) > 2147483647 ||
++      (auth !== 'raw' && auth !== 'bearer') ||
++      pem.length > 8192 || !/^-----BEGIN (RSA )?PUBLIC KEY-----[\s\S]+-----END (RSA )?PUBLIC KEY-----$/.test(pem))
++      throw Error();
++    const publicKey = createPublicKey(pem);
++    if (publicKey.asymmetricKeyType !== 'rsa') throw Error();
++    return {origin:url.origin,deviceId,authorization:auth,publicKey};
++  } catch { throw new SepidarV101Error(503, 'SEPIDAR_V101_DEVICE_SETUP_REQUIRED'); }
++}
++
++type Customer = { id:string; code:string; title:string; type:'person'|'company' };
++function normalizeCustomer(row: any, expectedId?: number): Customer {
++  if (!row || typeof row!=='object' || Array.isArray(row) || !Number.isSafeInteger(row.CustomerID) ||
++      row.CustomerID < 1 || row.CustomerID > 2147483647 ||
++      (expectedId !== undefined && row.CustomerID !== expectedId) ||
++      typeof row.Code!=='string' || typeof row.Title!=='string' ||
++      (row.CustomerType!==1 && row.CustomerType!==2))
++    throw new SepidarV101Error(422,'SEPIDAR_CUSTOMER_MAPPING_INVALID');
++  return {id:String(row.CustomerID),code:row.Code,title:row.Title,type:row.CustomerType===1?'person':'company'};
++}
++const resources = {
++  products:'/api/Items',
++  prices:'/api/PriceNoteItems',
++  warehouses:'/api/Stocks',
++  stock:'/api/Items/Inventories/',
++  proformas:'/api/Quotations',
++  invoices:'/api/invoices/',
++} as const;
++export type SepidarV101Resource=keyof typeof resources;
++function whole(value:unknown): number {
++  if(typeof value !== 'number' || !Number.isSafeInteger(value) || value<1)throw new SepidarV101Error(422,'SEPIDAR_RESOURCE_MAPPING_INVALID');
++  return value;
++}
++function numeric(value:unknown):number {
++  if(typeof value!=='number'||!Number.isFinite(value)||Math.abs(value)>Number.MAX_SAFE_INTEGER)
++    throw new SepidarV101Error(422,'SEPIDAR_RESOURCE_MAPPING_INVALID');
++  return value;
++}
++function label(value:unknown):string {
++  if(typeof value!=='string'||!value.trim()||value.length>240||/[\x00-\x1f\x7f]/.test(value.trim()))throw new SepidarV101Error(422,'SEPIDAR_RESOURCE_MAPPING_INVALID');
++  return value.trim();
++}
++function optionalNumber(value:unknown) { return value==null?null:whole(value); }
++function optionalAmount(value:unknown) { return value==null?null:numeric(value); }
++function active(value:unknown):boolean {
++  if(typeof value!=='boolean')throw new SepidarV101Error(422,'SEPIDAR_RESOURCE_MAPPING_INVALID');
++  return value;
++}
++function projectResource(kind:SepidarV101Resource,row:any) {
++  if(!row||typeof row!=='object'||Array.isArray(row))throw new SepidarV101Error(422,'SEPIDAR_RESOURCE_MAPPING_INVALID');
++  switch(kind) {
++    case 'products': return {itemId:whole(row.ItemID),code:label(row.Code),title:label(row.Title),unitId:whole(row.UnitID),active:active(row.IsActive)};
++    case 'warehouses': return {warehouseId:whole(row.StockID),code:typeof row.Code==='number'?String(whole(row.Code)):label(row.Code),title:label(row.Title),active:active(row.IsActive)};
++    case 'stock': return {itemId:whole(row.ItemRef),warehouseId:whole(row.StockeRef),tracingId:optionalNumber(row.TracingRef),quantity:numeric(row.Quantity)};
++    case 'prices': return {priceId:whole(row.PriceNoteItemID),itemId:whole(row.ItemRef),unitId:whole(row.UnitRef),saleTypeId:whole(row.SaleTypeRef),
++      customerGroupId:optionalNumber(row.CustomerGroupingRef),fee:numeric(row.Fee)};
++    default: {
++      const date=label(row.Date);
++      if(!/^\d{4}-\d{2}-\d{2}(?:T[^\s]+)?$/.test(date) || !Number.isFinite(Date.parse(date)))throw new SepidarV101Error(422,'SEPIDAR_RESOURCE_MAPPING_INVALID');
++      return {documentId:whole(kind==='invoices'?row.InvoiceID:row.ID),number:whole(row.Number),date,customerId:whole(row.CustomerRef),
++        currencyId:whole(row.CurrencyRef), amount:numeric(row.Price),netAmount:optionalAmount(row.NetPrice)};
++    }
++  }
++}
++
++async function requestSignedJson(env:NodeJS.ProcessEnv, token:unknown, route:string, request:typeof fetch, collection:boolean):Promise<unknown> {
++  const cfg=readSepidarV101Settings(env);
++  if(!cfg)throw new SepidarV101Error(503,'SEPIDAR_V101_DEVICE_SETUP_REQUIRED');
++  if(typeof token!=='string'||token.length>4096||!/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(token))
++    throw new SepidarV101Error(400,'SEPIDAR_V101_PREISSUED_TOKEN_REQUIRED');
++  try {
++    const nonce=randomUUID();
++    const encrypted=publicEncrypt({key:cfg.publicKey,padding:constants.RSA_PKCS1_PADDING},Buffer.from(nonce,'utf8')).toString('base64');
++    const response=await request(new URL(route,cfg.origin),{
++      method:'GET',redirect:'manual',cache:'no-store',signal:AbortSignal.timeout(collection?12000:6000),
++      headers:{Accept:'application/json',GenerationVersion:'101',IntegrationID:cfg.deviceId,
++        Authorization:cfg.authorization==='bearer'?'Bearer '+token:token,ArbitraryCode:nonce,EncArbitraryCode:encrypted},
++    });
++    if(!response.ok||response.status===204||!/\bjson\b/i.test(response.headers.get('content-type')||'')) {
++      await response.body?.cancel().catch(()=>undefined);
++      throw new SepidarV101Error(response.status===401||response.status===403?401:502,
++        response.status===401||response.status===403?'SEPIDAR_V101_TOKEN_OR_ACCESS_REJECTED':'SEPIDAR_RESOURCE_READ_FAILED');
++    }
++    const reader=response.body?.getReader();
++    if(!reader)throw Error();
++    let size=0,json='';
++    const decoder=new TextDecoder('utf-8',{fatal:true});
++    try {
++      while(true) {
++        const {value,done}=await reader.read();
++        if(done)break;
++        size+=value.byteLength;
++        if(size>(collection?5*1024*1024:65536))throw new SepidarV101Error(413,'SEPIDAR_CUSTOMER_BATCH_TOO_LARGE');
++        json+=decoder.decode(value,{stream:true});
++      }
++      return JSON.parse(json+decoder.decode());
++    } finally { await reader.cancel().catch(()=>undefined); }
++  } catch(error) {
++    if(error instanceof SepidarV101Error)throw error;
++    throw new SepidarV101Error(502,'SEPIDAR_RESOURCE_READ_FAILED');
++  }
++}
++
++async function requestCustomerJson(env: NodeJS.ProcessEnv, input:unknown, request:typeof fetch,batch:boolean) {
++  const body=input as {loginToken?:unknown;customerId?:unknown}|null;
++  const id=typeof body?.customerId==='string'?body.customerId.trim():'';
++  if(batch&&env.CRM_SEPIDAR_V101_BATCH_READ!=='1')throw new SepidarV101Error(403,'SEPIDAR_V101_BATCH_DISABLED');
++  if(!batch&&(!/^[1-9][0-9]{0,9}$/.test(id)||Number(id)>2147483647))throw new SepidarV101Error(400,'SEPIDAR_V101_CUSTOMER_ID_REQUIRED');
++  const data=await requestSignedJson(env,body?.loginToken,batch?'/api/Customers':'/api/Customers/'+id,request,batch);
++  if(!batch)return [normalizeCustomer(data,Number(id))];
++  if(!Array.isArray(data))throw new SepidarV101Error(422,'SEPIDAR_CUSTOMER_MAPPING_INVALID');
++  if(data.length>1000)throw new SepidarV101Error(413,'SEPIDAR_CUSTOMER_BATCH_TOO_LARGE');
++  const ids=new Set<string>(),codes=new Set<string>();
++  return data.map(value=>{
++    const row=normalizeCustomer(value),code=row.code.trim();
++    if(!code||ids.has(row.id)||codes.has(code))throw new SepidarV101Error(422,'SEPIDAR_CUSTOMER_MAPPING_INVALID');
++    ids.add(row.id);codes.add(code);return row;
++  });
++}
++
++export async function previewSepidarV101Resource(env:NodeJS.ProcessEnv,input:unknown,request:typeof fetch=fetch) {
++  if(env.CRM_SEPIDAR_V101_RESOURCES_PREVIEW!=='1')throw new SepidarV101Error(403,'SEPIDAR_RESOURCE_PREVIEW_DISABLED');
++  const body=input as {resource?:unknown;loginToken?:unknown}|null;
++  const key=body?.resource;
++  if(typeof key!=='string'||!Object.hasOwn(resources,key))throw new SepidarV101Error(400,'SEPIDAR_RESOURCE_UNKNOWN');
++  const resource=key as SepidarV101Resource;
++  const data=await requestSignedJson(env,body?.loginToken,resources[resource],request,true);
++  if(!Array.isArray(data))throw new SepidarV101Error(422,'SEPIDAR_RESOURCE_MAPPING_INVALID');
++  if(data.length>10000)throw new SepidarV101Error(413,'SEPIDAR_RESOURCE_TOO_LARGE');
++  const items=data.slice(0,20).map(row=>projectResource(resource,row));
++  return {resource,total:data.length,sample:items,truncated:data.length>items.length};
++}
++
++export async function fetchSepidarV101Customer(env: NodeJS.ProcessEnv,input: unknown,request:typeof fetch=fetch) {
++  return (await requestCustomerJson(env,input,request,false))[0];
++}
++export async function fetchSepidarV101CustomerBatch(env: NodeJS.ProcessEnv,input: unknown,request:typeof fetch=fetch) {
++  return requestCustomerJson(env,input,request,true);
++}
+diff --git a/crm/src/components/FinanceView.tsx b/crm/src/components/FinanceView.tsx
+--- a/crm/src/components/FinanceView.tsx
++++ b/crm/src/components/FinanceView.tsx
+@@ -1,3 +1,4 @@
++import { SepidarResourcesPreviewPanel } from './SepidarResourcesPreviewPanel';
+ import React, { useMemo, useState } from 'react';
+ import QuoteCheckoutQueue from './QuoteCheckoutQueue';
+ import {
+@@ -354,6 +355,7 @@ export default function FinanceView({ bootstrap, session, onRefresh }: FinanceVi
+ 
+   return (
+     <div className="p-4 sm:p-6 space-y-4 max-w-[1600px] mx-auto" dir="rtl">
++      <SepidarResourcesPreviewPanel kinds={['invoices']} />
+       {/* Data Ownership Honesty Banner */}
+       <div className="bg-amber-50 border border-amber-200 rounded-xl p-3.5 text-xs text-amber-900 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+         <div className="flex items-start gap-2">
+diff --git a/crm/src/components/IntegrationsView.tsx b/crm/src/components/IntegrationsView.tsx
+--- a/crm/src/components/IntegrationsView.tsx
++++ b/crm/src/components/IntegrationsView.tsx
+@@ -1,4 +1,5 @@
+ import { useState, useEffect } from 'react';
++import { SepidarCustomerImportPanel } from './SepidarCustomerImportPanel';
+ import {
+   ArrowLeftRight,
+   Globe,
+@@ -435,6 +436,7 @@ export const submitPriceInquiry = (payload: { externalInquiryId: string; custome
+   return (
+     <div className="flex-1 bg-[#f4f6f9] p-5 text-right overflow-y-auto" dir="rtl">
+       <div className="max-w-[1400px] mx-auto space-y-5">
++        <SepidarCustomerImportPanel />
+         {/* Top Header + Tabs */}
+         <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+           <div className="p-4 flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-slate-200">
+diff --git a/crm/src/components/InventoryLookupView.tsx b/crm/src/components/InventoryLookupView.tsx
+--- a/crm/src/components/InventoryLookupView.tsx
++++ b/crm/src/components/InventoryLookupView.tsx
+@@ -1,3 +1,4 @@
++import { SepidarResourcesPreviewPanel } from './SepidarResourcesPreviewPanel';
+ import {useEffect,useState} from 'react';
+ import {crmApi} from '../services/crmApi';
+ import type {SepidarStock} from '../types';
+@@ -26,6 +27,7 @@ export default function InventoryLookupView(){
+  const fmt=(n:number)=>n.toLocaleString('fa-IR');
+  return <section dir="rtl" className="rounded-xl border bg-white p-4 space-y-3">
+  <header><h2 className="font-bold text-sm">موجودی انبار سپیدار</h2><p className="text-xs text-slate-500">فقط خواندنی؛ استعلام دقیق کد کالا و انبار. بدون ثبت ورود، خروج یا اصلاح موجودی.</p></header>
++ <SepidarResourcesPreviewPanel kinds={['warehouses','stock']} />
+  <form onSubmit={e=>{e.preventDefault();setQuery({sku:sku.trim(),warehouse:warehouse.trim(),version:Date.now()});}} className="grid gap-2 sm:grid-cols-3">
+  <label className="text-xs">کد کالا در سپیدار<input required maxLength={120} value={sku} onChange={e=>setSku(e.target.value)} className="block border rounded-lg p-2 w-full" dir="ltr"/></label>
+  <label className="text-xs">کد انبار (اختیاری)<input maxLength={120} value={warehouse} onChange={e=>setWarehouse(e.target.value)} className="block border rounded-lg p-2 w-full" dir="ltr"/></label>
+diff --git a/crm/src/components/PriceListsView.tsx b/crm/src/components/PriceListsView.tsx
+--- a/crm/src/components/PriceListsView.tsx
++++ b/crm/src/components/PriceListsView.tsx
+@@ -1,3 +1,4 @@
++import { SepidarResourcesPreviewPanel } from './SepidarResourcesPreviewPanel';
+ import { useState, useEffect } from 'react';
+ import { Search } from 'lucide-react';
+ import type { ContactItem, PriceList, PriceListItem, SepidarAuthorityStatus, SepidarProduct } from '../types';
+@@ -42,6 +43,7 @@ export default function PriceListsView({sepidarAuthority,onOpenIntegrations}: Pr
+   return (
+     <div className="flex-1 bg-slate-50 p-4 md:p-6 text-right overflow-y-auto" dir="rtl">
+       <div className="max-w-[1400px] mx-auto space-y-4">
++        <SepidarResourcesPreviewPanel kinds={['products','prices']} />
+         <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
+           <div>
+             <h1 className="text-base font-bold text-slate-900">کاتالوگ و موجودی سپیدار</h1>
+diff --git a/crm/src/components/ProformasView.tsx b/crm/src/components/ProformasView.tsx
+--- a/crm/src/components/ProformasView.tsx
++++ b/crm/src/components/ProformasView.tsx
+@@ -1,3 +1,4 @@
++import { SepidarResourcesPreviewPanel } from './SepidarResourcesPreviewPanel';
+ import React, { useEffect, useState } from 'react';
+ import { parseQuotePaymentPolicy } from '../../server/quotePaymentPolicy';
+ import type { ContactItem, FinalInvoiceItem, PriceList, PriceListItem, ProformaItem, SanatpishClientConfig, SanatpishSyncState, SellerProfile, SepidarAuthorityStatus, SepidarCommercialDocument } from '../types';
+@@ -118,6 +119,7 @@ export default function ProformasView({sepidarAuthority, mayPublish, mayViewInvo
+   return (
+     <div className="flex-1 bg-slate-50 p-4 md:p-6 overflow-y-auto" dir="rtl">
+       <div className="max-w-[1400px] mx-auto space-y-4">
++        <SepidarResourcesPreviewPanel kinds={['proformas']} />
+         <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
+           <div>
+             <h1 className="font-bold text-base text-slate-900">پیش‌فاکتورها و فاکتورهای سپیدار</h1>
+diff --git a/crm/src/components/SepidarCustomerImportPanel.tsx b/crm/src/components/SepidarCustomerImportPanel.tsx
+new file mode 100644
+--- /dev/null
++++ b/crm/src/components/SepidarCustomerImportPanel.tsx
+@@ -0,0 +1,67 @@
++import { useEffect, useRef, useState, type FormEvent } from 'react';
++const endpoint = '/api/crm/sepidar/customer-import';
++type Preview = {digest?:string;summary:{total:number;create:number;existing:number;conflict:number};customers:{name:string;accountingCode:string;action:'create'|'existing'|'conflict'}[]};
++const labels = {create:'آمادهٔ ثبت',existing:'قبلاً ثبت شده',conflict:'نیاز به بررسی'};
++export function SepidarCustomerImportPanel() {
++  const [enabled,setEnabled] = useState(false);
++  const [allowApply,setAllowApply] = useState(false);
++  const [v101,setV101] = useState(false);
++  const [batchEnabled,setBatchEnabled] = useState(false);
++  const [batch,setBatch] = useState(false);
++  const [customerId,setCustomerId] = useState('');
++  const [preview,setPreview] = useState<Preview|null>(null);
++  const [busy,setBusy] = useState(false);
++  const [message,setMessage] = useState('');
++  const key = useRef<HTMLInputElement>(null), token = useRef<HTMLInputElement>(null);
++  useEffect(() => {
++    const controller = new AbortController();
++    fetch(endpoint,{cache:'no-store',signal:controller.signal,credentials:'same-origin'})
++      .then(async r=>{if(r.ok && /json/i.test(r.headers.get('content-type')||'')) {const data=await r.json();setEnabled(data.ok===true);setAllowApply(data.allowApply===true);setV101(data.v101===true);setBatchEnabled(data.batchEnabled===true);}})
++      .catch(()=>{});
++    return ()=>controller.abort();
++  },[]);
++  async function submit(event: FormEvent<HTMLFormElement>) {
++    event.preventDefault();
++    if (busy) return;
++    const apply = Boolean(allowApply && preview?.digest);
++    const apiKey = key.current?.value, loginToken = token.current?.value;
++    if (key.current) key.current.value = '';
++    if (token.current) token.current.value = '';
++    setBusy(true); setMessage('');
++    try {
++      const r=await fetch(endpoint,{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},
++        body:JSON.stringify({apiKey,loginToken,customerId:v101&&!batch?customerId:undefined,batch:v101&&batch,mode:apply?'apply':'preview',digest:preview?.digest})});
++      const result=await r.json();
++      if(!r.ok||!result.ok) {
++        if(r.status===409)setPreview(null);
++        if(r.status===413){setMessage('تعداد یا حجم اطلاعات بیشتر از حد امن این مرحله است؛ هیچ ثبت ناقصی انجام نشد.');return;}
++        if(result.code==='SEPIDAR_V101_TOKEN_OR_ACCESS_REJECTED') {setMessage('سپیدار توکن یا مجوز خواندن را نپذیرفت. CRM درخواست ورود یا تمدید ارسال نمی‌کند.');return;}
++        setMessage(r.status===409?'داده یا پرونده‌ها تغییر کرده‌اند؛ دوباره پیش‌نمایش بگیرید.':'عملیات انجام نشد. تنظیمات، کلیدها و مسیر رسمی GET را بررسی کنید.');
++        return;
++      }
++      if(apply) {setPreview(null);setMessage(`ثبت شد: ${result.data.created} کارپوشهٔ جدید و ${result.data.existing} کارپوشهٔ قبلی.`);}
++      else setPreview(result.data);
++    } catch {setMessage('ارتباط با CRM برقرار نشد.');}
++    finally {setBusy(false);}
++  }
++  if(!enabled)return null;
++  return <section className="space-y-3 rounded-lg border border-slate-200 bg-white p-4">
++    <h2 className="font-bold">سپیدار: خواندن نمونهٔ مشتریان</h2>
++    <p>{allowApply?'با GET بخوانید و فقط در محیط تست ثبت کنید.':'نمونه فقط با GET خوانده می‌شود؛ هیچ کارپوشه‌ای ساخته یا تغییر داده نمی‌شود.'} کلیدها ذخیره نمی‌شوند.</p>
++    {preview && <p>کل: {preview.summary.total} · جدید: {preview.summary.create} · قبلی: {preview.summary.existing} · نیاز به بررسی: {preview.summary.conflict}. حداکثر ۲۰ ردیف نشان داده می‌شود.</p>}
++    {preview && <ul aria-label="نتیجهٔ پیش‌نمایش">{preview.customers.map(row=><li key={row.accountingCode}>{row.name} · {row.accountingCode} · {labels[row.action]}</li>)}</ul>}
++    <form onSubmit={submit} autoComplete="off" className="space-y-2">
++      {!v101 && <label className="block">API Key <input ref={key} type="password" dir="ltr" maxLength={2048} className="block rounded border p-2" /></label>}
++      {batchEnabled && <label className="block"><input type="checkbox" checked={batch} disabled={busy||Boolean(allowApply&&preview?.digest)} onChange={event=>{setBatch(event.target.checked);setPreview(null);}} /> خواندن فهرست مشتریان</label>}
++      {v101 && !batch && <label className="block">شناسهٔ یک مشتری نمونه (CustomerID)
++        <input value={customerId} readOnly={Boolean(preview&&allowApply)} onChange={event=>setCustomerId(event.target.value)} dir="ltr" maxLength={10} inputMode="numeric" required className="block rounded border p-2" />
++      </label>}
++      <label className="block">Login Token <input ref={token} type="password" dir="ltr" required={v101} maxLength={v101?4096:2048} className="block rounded border p-2" /></label>
++      <button type="submit" className="rounded bg-teal-700 p-2 text-white" disabled={busy||Boolean(allowApply&&preview&&(!preview.customers.length||preview.customers.some(x=>x.action==='conflict')))}>
++        {busy?'در حال بررسی…':allowApply&&preview?.digest?'ثبت در محیط تست':batch?'پیش‌نمایش فهرست مشتریان':'خواندن نمونهٔ مشتریان'}
++      </button>
++      {allowApply && preview && <button type="button" className="px-3" disabled={busy} onClick={()=>setPreview(null)}>پیش‌نمایش تازه</button>}
++    </form>
++    {message && <p role="status">{message}</p>}
++  </section>;
++}
+diff --git a/crm/src/components/SepidarResourcesPreviewPanel.tsx b/crm/src/components/SepidarResourcesPreviewPanel.tsx
+new file mode 100644
+--- /dev/null
++++ b/crm/src/components/SepidarResourcesPreviewPanel.tsx
+@@ -0,0 +1,47 @@
++import { useEffect,useRef,useState,type FormEvent } from 'react';
++const path='/api/crm/sepidar/resource-preview';
++const labels={products:'کالاها',prices:'قیمت‌ها',warehouses:'انبارها',stock:'موجودی',proformas:'پیش‌فاکتورها',invoices:'فاکتورهای نهایی'};
++type Kind=keyof typeof labels;
++type Data={total:number;sample:Record<string,string|number|boolean|null>[];truncated:boolean};
++const fields:Record<string,string>={itemId:'شناسهٔ کالا',code:'کد',title:'نام',unitId:'شناسهٔ واحد',active:'فعال',
++ warehouseId:'شناسهٔ انبار',tracingId:'ردیابی',quantity:'موجودی',priceId:'شناسهٔ قیمت',saleTypeId:'نوع فروش',customerGroupId:'گروه مشتری',
++ fee:'فی سپیدار',documentId:'شناسهٔ سند',number:'شمارهٔ سند',date:'تاریخ',customerId:'شناسهٔ مشتری',currencyId:'شناسهٔ ارز',amount:'مبلغ سند',netAmount:'مبلغ خالص'};
++export function SepidarResourcesPreviewPanel({kinds}:{kinds:readonly Kind[]}) {
++ const [enabled,setEnabled]=useState(false),[busy,setBusy]=useState(false),[resource,setResource]=useState(kinds[0]),[error,setError]=useState(''),[data,setData]=useState<Data|null>(null);
++ const token=useRef<HTMLInputElement>(null);
++ useEffect(()=>{
++   const abort=new AbortController();
++   fetch(path,{credentials:'same-origin',cache:'no-store',signal:abort.signal})
++   .then(async r=>{if(r.ok && /json/i.test(r.headers.get('content-type')||''))setEnabled((await r.json()).enabled===true);}).catch(()=>{});
++   return ()=>abort.abort();
++ },[]);
++ async function submit(event:FormEvent<HTMLFormElement>) {
++   event.preventDefault();if(busy)return;
++   const loginToken=token.current?.value;if(token.current)token.current.value='';
++   setBusy(true);setError('');setData(null);
++   try {
++     const r=await fetch(path,{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},
++       body:JSON.stringify({resource,loginToken})});
++     const result=await r.json();
++     if(!r.ok||!result.ok){setError(r.status===413?'پاسخ سپیدار از حد امن پیش‌نمایش بیشتر بود.':'سپیدار پاسخ معتبر نداد. تنظیمات، توکن یا مجوز خواندن را بررسی کنید.');return;}
++     setData(result.data);
++   }catch{setError('ارتباط با CRM برقرار نشد.');}finally{setBusy(false);}
++ }
++ if(!enabled)return null;
++ return <section className="space-y-2 rounded-lg border border-slate-200 bg-white p-3" dir="rtl">
++   <h3 className="font-bold">خواندن نمونه از سپیدار: {kinds.map(k=>labels[k]).join('، ')}</h3>
++   <p>نمونه فقط نمایش داده می‌شود. هیچ داده‌ای در سپیدار یا CRM تغییر نمی‌کند.</p>
++   <form onSubmit={submit} autoComplete="off" className="flex flex-wrap gap-2 items-end">
++     {kinds.length>1&&<label>بخش<select value={resource} disabled={busy} onChange={event=>{setResource(event.target.value as Kind);setData(null);setError('');}} className="block rounded border p-2">{kinds.map(k=><option key={k} value={k}>{labels[k]}</option>)}</select></label>}
++     <label>Login Token<input ref={token} type="password" dir="ltr" maxLength={4096} required className="block rounded border p-2" /></label>
++     <button type="submit" className="rounded bg-teal-700 p-2 text-white" disabled={busy||!resource}>{busy?'در حال خواندن…':'خواندن نمونه'}</button>
++   </form>
++   {error&&<p role="status">{error}</p>}
++   {data&&<div className="space-y-2">
++     <p role="status">تعداد دریافتی: {data.total}؛ نمایش: {data.sample.length}</p>
++     {data.sample.length>0&&<div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr>{Object.keys(data.sample[0]).map(k=><th key={k} className="p-2 text-right">{fields[k]||k}</th>)}</tr></thead>
++     <tbody>{data.sample.map((row,i)=><tr key={i} className="border-t">{Object.keys(data.sample[0]).map(k=><td key={k} className="p-2">{row[k]===null?'—':typeof row[k]==='boolean'?(row[k]?'بله':'خیر'):row[k]}</td>)}</tr>)}</tbody></table></div>}
++     {resource==='invoices'&&<p>روش پرداخت و تسویه در این پاسخ تأیید نشده است.</p>}
++   </div>}
++ </section>;
++}
+diff --git a/crm/tests/crm-release-revision.test.ts b/crm/tests/crm-release-revision.test.ts
+new file mode 100644
+--- /dev/null
++++ b/crm/tests/crm-release-revision.test.ts
+@@ -0,0 +1,13 @@
++import assert from 'node:assert/strict';
++import test from 'node:test';
++import { readCrmReleaseRevision } from '../server/releaseRevision.ts';
++
++test('health revision reads a precise packaged CRM commit, not an ambiguous checkout or env value',()=>{
++ const sha='0123456789abcdef0123456789abcdef01234567';
++ const file=(value:string)=>((_path:unknown)=>value) as Parameters<typeof readCrmReleaseRevision>[1];
++ assert.equal(readCrmReleaseRevision('/app/dist',file(JSON.stringify({scope:'sanatpish-crm',revision:sha}))),sha);
++ assert.equal(readCrmReleaseRevision('/app/dist',file(JSON.stringify({scope:'website',revision:sha}))),null);
++ assert.equal(readCrmReleaseRevision('/app/dist',file(JSON.stringify({scope:'sanatpish-crm',revision:sha.slice(0,7)}))),null);
++ assert.equal(readCrmReleaseRevision('/app/dist',file('{oops')),null);
++ assert.equal(readCrmReleaseRevision(null,file(JSON.stringify({scope:'sanatpish-crm',revision:sha}))),null);
++});
+diff --git a/crm/tests/sepidar-customer-import.test.ts b/crm/tests/sepidar-customer-import.test.ts
+new file mode 100644
+--- /dev/null
++++ b/crm/tests/sepidar-customer-import.test.ts
+@@ -0,0 +1,130 @@
++import { previewSepidarV101Resource } from '../server/sepidarV101Customer.ts';
++import { generateKeyPairSync } from 'node:crypto';
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import { readFileSync } from 'node:fs';
++import { PGlite } from '@electric-sql/pglite';
++import { applySepidarCustomerPlan, assertSepidarCustomerAction, collectSepidarCustomers, planSepidarCustomers, sepidarCustomerFeaturePolicy } from '../server/sepidarCustomerImport.ts';
++const env = { CRM_SEPIDAR_GET_TEST:'1', CRM_SEPIDAR_GET_TEST_URL:'https://example.test/health', CRM_SEPIDAR_API_KEY_HEADER:'X-API-Key',
++ CRM_SEPIDAR_LOGIN_TOKEN_HEADER:'Authorization', CRM_SEPIDAR_LOGIN_TOKEN_SCHEME:'bearer',
++ CRM_SEPIDAR_SAMPLE_READS_JSON:'{"customers":{"path":"/fixture-customers?limit=2","listPath":"items","identityField":"id"}}',
++ CRM_SEPIDAR_TENANT:'industry-pish-test', CRM_SEPIDAR_CUSTOMER_CODE_FIELD:'code', CRM_SEPIDAR_CUSTOMER_NAME_FIELD:'label',
++ CRM_SEPIDAR_CUSTOMER_TYPE_FIELD:'kind', CRM_SEPIDAR_CUSTOMER_PERSON_VALUE:'1', CRM_SEPIDAR_CUSTOMER_COMPANY_VALUE:'2' };
++const actor={id:'staff:test',fullName:'Test admin'};
++test('reads credentials using GET and persists a confirmed batch in the actual CRM table shape without duplicates',async()=>{
++ const creds={apiKey:'mock-key',loginToken:'mock-token'};
++ const collect=(items: object[])=>collectSepidarCustomers(creds,env,async(url,init)=>{
++   assert.equal(url,'https://example.test/fixture-customers?limit=2');assert.equal(init?.method,'GET');
++   assert.equal(init?.body,undefined);assert.equal(new Headers(init?.headers).get('authorization'),'Bearer mock-token');
++   return Response.json({items});
++ });
++ const rows=await collect([{id:1,code:'0007',label:'Fixture Co.',kind:2}]);
++ assert.deepEqual(rows,[{externalId:'sepidar:industry-pish-test:1',accountingCode:'0007',name:'Fixture Co.',type:'company'}]);
++ await assert.rejects(collect([{id:1,code:'0007',label:'Fixture Co.',kind:2},{id:2,code:'0007',label:'Other Co.',kind:2}]),/MAPPING_INVALID/);
++ const sql=readFileSync(new URL('../database/migrations/0001_crm_relational_foundation.sql',import.meta.url),'utf8');
++ const database=new PGlite();
++ try {
++  await database.exec('CREATE SCHEMA crm;'+['contacts','schema_metadata','audit_logs'].map(table=>{
++   const begin=sql.indexOf('CREATE TABLE crm."'+table+'" (');assert.ok(begin>=0);return sql.slice(begin,sql.indexOf('\n);',begin)+3);
++  }).join('\n'));
++  await database.query("INSERT INTO crm.schema_metadata(id,schema_version,supabase_compatible,updated_at) VALUES(1,'test',true,'initial')");
++  const p=await planSepidarCustomers(database,rows);
++  assert.equal(p.plan[0].action,'create');
++  assert.equal((await database.query('SELECT id FROM crm.contacts')).rows.length,0);
++  await assert.rejects(database.transaction(tx=>applySepidarCustomerPlan(tx,[{...rows[0],name:'Changed'}],p.digest,actor)),/PREVIEW_CHANGED/);
++  assert.deepEqual(await database.transaction(tx=>applySepidarCustomerPlan(tx,rows,p.digest,actor)),{created:1,existing:0});
++  assert.deepEqual((await database.query('SELECT name,type,accounting_code,portal_account_status FROM crm.contacts')).rows,
++    [{name:'Fixture Co.',type:'company',accounting_code:'0007',portal_account_status:'not_created'}]);
++  const rerun=await planSepidarCustomers(database,rows);
++  assert.equal(rerun.plan[0].action,'existing');
++  assert.deepEqual(await database.transaction(tx=>applySepidarCustomerPlan(tx,rows,rerun.digest,actor)),{created:0,existing:1});
++  const conflictRows=[{...rows[0],externalId:'sepidar:other-test:1'}];
++  const conflict=await planSepidarCustomers(database,conflictRows);
++  assert.equal(conflict.plan[0].action,'conflict');
++  await assert.rejects(database.transaction(tx=>applySepidarCustomerPlan(tx,conflictRows,conflict.digest,actor)),/REQUIRES_REVIEW/);
++  assert.equal((await database.query('SELECT id FROM crm.contacts')).rows.length,1);
++ } finally {await database.close();}
++});
++
++test('the single live CRM can enable read-only preview, but never persistence',()=>{
++ const prod={CRM_RUNTIME_BACKEND:'postgres',DATA_BACKEND:'postgres',DATABASE_SCHEMA:'adopted',DATABASE_ENV:'production',NODE_ENV:'production'};
++ assert.deepEqual(sepidarCustomerFeaturePolicy(prod),{allowPreview:false,allowApply:false});
++ const policy=sepidarCustomerFeaturePolicy({...prod,CRM_SEPIDAR_CUSTOMER_PREVIEW:'1',CRM_SEPIDAR_CUSTOMER_IMPORT:'1'});
++ assert.deepEqual(policy,{allowPreview:true,allowApply:false});
++ assert.doesNotThrow(()=>assertSepidarCustomerAction(policy,'preview'));
++ assert.throws(()=>assertSepidarCustomerAction(policy,'apply'),/SEPIDAR_CUSTOMER_READ_ONLY/);
++ assert.equal(sepidarCustomerFeaturePolicy({...prod,CRM_SEPIDAR_CUSTOMER_PREVIEW:'1',CRM_PREVIEW_MODE:'1'}).allowPreview,false);
++ assert.equal(sepidarCustomerFeaturePolicy({...prod,CRM_SEPIDAR_CUSTOMER_PREVIEW:'1',DATA_BACKEND:'json'}).allowPreview,false);
++ assert.deepEqual(sepidarCustomerFeaturePolicy({...prod,DATABASE_ENV:'test',NODE_ENV:'test',CRM_SEPIDAR_CUSTOMER_IMPORT:'1'}),{allowPreview:true,allowApply:true});
++});
++
++test('v101 one-customer request uses registered device GET contract and never refreshes an invalid token',async()=>{
++ const {publicKey}=generateKeyPairSync('rsa',{modulusLength:2048});
++ const cfg={CRM_SEPIDAR_CUSTOMER_PROTOCOL:'v101',CRM_SEPIDAR_V101_ORIGIN:'https://example.test',CRM_SEPIDAR_V101_INTEGRATION_ID:'7',
++  CRM_SEPIDAR_V101_AUTH_SCHEME:'raw',CRM_SEPIDAR_V101_PUBLIC_KEY_PEM:publicKey.export({type:'spki',format:'pem'}).toString(),CRM_SEPIDAR_TENANT:'device-a'};
++ const nonces=new Set<string>(); let calls=0;
++ const mock:typeof fetch=async(url,init)=>{
++   calls++; assert.equal(String(url),'https://example.test/api/Customers/123');
++   assert.equal(init?.method,'GET');assert.equal(init?.body,undefined);assert.equal(init?.redirect,'manual');
++   const h=new Headers(init?.headers);assert.equal(h.get('GenerationVersion'),'101');assert.equal(h.get('IntegrationID'),'7');
++   assert.equal(h.get('Authorization'),'abc.def.ghi');assert.equal(h.get('X-API-Key'),null);
++   const nonce=h.get('ArbitraryCode')!;assert.match(nonce,/^[a-f0-9-]{36}$/);assert.ok(!nonces.has(nonce));nonces.add(nonce);
++   assert.equal(Buffer.from(h.get('EncArbitraryCode')!,'base64').length,256);
++   return calls===1?Response.json({CustomerID:123,Code:'0012',Title:'Fixture Co.',CustomerType:2,NationalID:'not returned'}):new Response(null,{status:401});
++ };
++ const input={customerId:'123',loginToken:'abc.def.ghi',apiKey:'ignored'};
++ assert.deepEqual(await collectSepidarCustomers(input,cfg,mock),[{externalId:'sepidar:device-a:123',accountingCode:'0012',name:'Fixture Co.',type:'company'}]);
++ await assert.rejects(collectSepidarCustomers(input,cfg,mock),/TOKEN_OR_ACCESS_REJECTED/);
++ await assert.rejects(collectSepidarCustomers({...input,customerId:'../login'},cfg,mock),/CUSTOMER_ID_REQUIRED/);
++ assert.equal(calls,2);
++});
++
++test('v101 list is opt-in, uses the documented GET collection, rejects duplicate IDs/codes and strips personal fields',async()=>{
++ const {publicKey}=generateKeyPairSync('rsa',{modulusLength:2048});
++ const cfg={CRM_SEPIDAR_CUSTOMER_PROTOCOL:'v101',CRM_SEPIDAR_V101_ORIGIN:'https://example.test',CRM_SEPIDAR_V101_INTEGRATION_ID:'7',
++  CRM_SEPIDAR_V101_AUTH_SCHEME:'raw',CRM_SEPIDAR_V101_PUBLIC_KEY_PEM:publicKey.export({type:'spki',format:'pem'}).toString(),CRM_SEPIDAR_TENANT:'device-a'};
++ const input={batch:true,loginToken:'abc.def.ghi'};
++ let calls=0;
++ const read=(rows:object[]):typeof fetch=>async(url,init)=>{
++   calls++;assert.equal(String(url),'https://example.test/api/Customers');assert.equal(init?.method,'GET');
++   assert.equal(init?.body,undefined);assert.equal(init?.redirect,'manual');return Response.json(rows);
++ };
++ const rows=[{CustomerID:22,Code:'0002',Title:'Fixture B',CustomerType:2,NationalID:'not copied'},
++  {CustomerID:11,Code:'0001',Title:'Fixture A',CustomerType:1,Addresses:['not copied']}];
++ await assert.rejects(collectSepidarCustomers(input,cfg,read(rows)),/BATCH_DISABLED/);assert.equal(calls,0);
++ const on={...cfg,CRM_SEPIDAR_V101_BATCH_READ:'1'};
++ assert.deepEqual(await collectSepidarCustomers(input,on,read(rows)),[
++   {externalId:'sepidar:device-a:11',accountingCode:'0001',name:'Fixture A',type:'person'},
++   {externalId:'sepidar:device-a:22',accountingCode:'0002',name:'Fixture B',type:'company'}]);
++ await assert.rejects(collectSepidarCustomers(input,on,read([...rows,{...rows[0],CustomerID:33}])),/MAPPING_INVALID/);
++ await assert.rejects(collectSepidarCustomers(input,on,read(Array.from({length:1001},(_,i)=>({...rows[0],CustomerID:i+1,Code:String(i+1)})))),/BATCH_TOO_LARGE/);
++ assert.equal(calls,3);
++});
++
++test('v101 product, price, warehouse, stock and sales resources use exact documented GET paths and safe projections',async()=>{
++ const {publicKey}=generateKeyPairSync('rsa',{modulusLength:2048});
++ const cfg={CRM_SEPIDAR_CUSTOMER_PROTOCOL:'v101',CRM_SEPIDAR_V101_ORIGIN:'https://example.test',CRM_SEPIDAR_V101_INTEGRATION_ID:'7',
++  CRM_SEPIDAR_V101_AUTH_SCHEME:'raw',CRM_SEPIDAR_V101_PUBLIC_KEY_PEM:publicKey.export({type:'spki',format:'pem'}).toString(),
++  CRM_SEPIDAR_V101_RESOURCES_PREVIEW:'1'};
++ const scenarios=[
++   ['products','/api/Items',{ItemID:1,Code:'P1',Title:'Belt',UnitID:1,IsActive:true,Thumbnail:'private'}],
++   ['prices','/api/PriceNoteItems',{PriceNoteItemID:1,ItemRef:1,UnitRef:1,SaleTypeRef:1,Fee:125,CustomerGroupingRef:null}],
++   ['warehouses','/api/Stocks',{StockID:1,Code:41,Title:'Warehouse',IsActive:true}],
++   ['stock','/api/Items/Inventories/',{ItemRef:1,StockeRef:1,TracingRef:null,Quantity:12.5}],
++   ['proformas','/api/Quotations',{ID:1,Number:18,Date:'2026-12-01',CustomerRef:4,CurrencyRef:1,Price:100}],
++   ['invoices','/api/invoices/',{InvoiceID:1,Number:19,Date:'2026-12-01',CustomerRef:4,CurrencyRef:1,Price:125,NetPrice:120,PaymentStatus:'not imported'}],
++ ] as const;
++ let calls=0;
++ for(const [resource,path,row] of scenarios) {
++   const result=await previewSepidarV101Resource(cfg,{resource,loginToken:'abc.def.ghi'},async(url,init)=>{
++     calls++;assert.equal(String(url),'https://example.test'+path);assert.equal(init?.method,'GET');
++     assert.equal(init?.body,undefined);assert.equal(init?.redirect,'manual');
++     return Response.json(Array.from({length:21},()=>row));
++   });
++   assert.equal(result.total,21);assert.equal(result.sample.length,20);assert.equal(result.truncated,true);
++   assert.ok(!JSON.stringify(result).includes('not imported'));assert.ok(!JSON.stringify(result).includes('private'));
++ }
++ await assert.rejects(previewSepidarV101Resource(cfg,{resource:'/api/Receipts/BasedOnInvoice/',loginToken:'abc.def.ghi'},async()=>{calls++;throw Error();}),/RESOURCE_UNKNOWN/);
++ await assert.rejects(previewSepidarV101Resource(cfg,{resource:'stock',loginToken:'abc.def.ghi'},async()=>Response.json([{ItemRef:1,Quantity:22}])),/RESOURCE_MAPPING_INVALID/);
++ assert.equal(calls,6);
++});
