@@ -57,20 +57,14 @@ jobs:
               if length==1 then .[0].id else error("Expected one exact verified archive") end')"
           [[ "$id" =~ ^[0-9]+$ ]]
           echo "artifact_id=$id" >> "$GITHUB_OUTPUT"
-      - name: Download the verified release artifact
-        if: inputs.operation == 'release'
-        uses: actions/download-artifact@v4
-        with:
-          github-token: ${{ github.token }}
-          run-id: ${{ inputs.build_run_id }}
-          artifact-ids: ${{ steps.verify.outputs.artifact_id }}
-          path: ${{ runner.temp }}/crm-release-input
       - name: Probe existing CRM or deliver its verified archive
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_SHA: ${{ inputs.release_sha }}
           OPERATION: ${{ inputs.operation }}
+          BUILD_RUN: ${{ inputs.build_run_id }}
+          ARTIFACT_ID: ${{ steps.verify.outputs.artifact_id }}
           CRM_HOST: ${{ secrets.CRM_DEPLOY_HOST }}
           CRM_HOST_KEY: ${{ secrets.CRM_DEPLOY_KNOWN_HOSTS }}
           CRM_SSH_KEY: ${{ secrets.CRM_DEPLOY_PRIVATE_KEY }}
@@ -90,12 +84,14 @@ jobs:
           fi
           [[ "$OPERATION" == 'release' && "$RELEASE_SHA" =~ ^[0-9a-f]{40}$ ]]
           [[ "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" == "$RELEASE_SHA" ]]
-          cd "$RUNNER_TEMP/crm-release-input"
-          bundle="sanatpish-crm-$RELEASE_SHA.tgz"
-          test -f "$bundle" && test -f "$bundle.sha256"
-          read -r hash declared extra < "$bundle.sha256"
-          [[ "$hash" =~ ^[a-f0-9]{64}$ && "$declared" == "$bundle" && -z "${extra:-}" ]]
-          printf '%s  %s\n' "$hash" "$bundle" | sha256sum --strict -c -
+          [[ "$BUILD_RUN" =~ ^[1-9][0-9]{0,13}$ && "$ARTIFACT_ID" =~ ^[1-9][0-9]{0,15}$ ]]
+          meta="$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID")"
+          digest="$(jq -er --arg name "sanatpish-crm-scoped-$RELEASE_SHA" --arg revision "$RELEASE_SHA" --arg build "$BUILD_RUN" '
+            select(.name==$name and .expired==false and .workflow_run.head_sha==$revision and (.workflow_run.id|tostring)==$build)
+            | .digest | sub("^sha256:";"")' <<<"$meta")"
+          [[ "$digest" =~ ^[a-f0-9]{64}$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" > "$tmp/bundle.zip"
+          printf '%s  %s\n' "$digest" "$tmp/bundle.zip" | sha256sum --strict -c -
           ssh -T -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
             -o "UserKnownHostsFile=$tmp/known_hosts" -o ConnectTimeout=10 -i "$tmp/key" \
-            -- "sanatpish-crm-deploy@$CRM_HOST" "crm-release-v1 $RELEASE_SHA $hash" < "$bundle"
+            -- "sanatpish-crm-deploy@$CRM_HOST" "crm-release-v2 $RELEASE_SHA $BUILD_RUN $ARTIFACT_ID" < "$tmp/bundle.zip"
