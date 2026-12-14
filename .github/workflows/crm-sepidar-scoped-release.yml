@@ -6,25 +6,33 @@ on:
       - 'ops/crm-sepidar-release.patch'
       - 'ops/crm-sepidar-release.json'
       - '.github/workflows/crm-sepidar-scoped-release.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'ops/crm-sepidar-release.patch'
+      - 'ops/crm-sepidar-release.json'
+      - '.github/workflows/crm-sepidar-scoped-release.yml'
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
   verify-scoped-crm:
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ (github.event.pull_request.head.sha || github.sha) }}
           fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
           cache: npm
-      - name: Apply exact CRM-only source in CI
+      - name: Apply exact CRM-only source for this GitHub revision
         shell: bash
         env:
-          REVIEW_SHA: ${{ github.event.pull_request.head.sha }}
+          REVIEW_SHA: ${{ (github.event.pull_request.head.sha || github.sha) }}
         run: |
           set -Eeuo pipefail
           test "$(git rev-parse HEAD)" = "$REVIEW_SHA"
@@ -67,7 +75,7 @@ jobs:
       - name: Build and verify CRM-only release archive
         shell: bash
         env:
-          REVIEW_SHA: ${{ github.event.pull_request.head.sha }}
+          REVIEW_SHA: ${{ (github.event.pull_request.head.sha || github.sha) }}
         run: |
           set -Eeuo pipefail
           [[ "$REVIEW_SHA" =~ ^[a-f0-9]{40}$ ]]
@@ -79,9 +87,9 @@ jobs:
           (cd "$RUNNER_TEMP" && sha256sum "$bundle" > "$bundle.sha256" && sha256sum -c "$bundle.sha256")
       - uses: actions/upload-artifact@v4
         with:
-          name: sanatpish-crm-scoped-${{ github.event.pull_request.head.sha }}
+          name: sanatpish-crm-scoped-${{ (github.event.pull_request.head.sha || github.sha) }}
           path: |
-            ${{ runner.temp }}/sanatpish-crm-${{ github.event.pull_request.head.sha }}.tgz
-            ${{ runner.temp }}/sanatpish-crm-${{ github.event.pull_request.head.sha }}.tgz.sha256
+            ${{ runner.temp }}/sanatpish-crm-${{ (github.event.pull_request.head.sha || github.sha) }}.tgz
+            ${{ runner.temp }}/sanatpish-crm-${{ (github.event.pull_request.head.sha || github.sha) }}.tgz.sha256
           if-no-files-found: error
           retention-days: 7
