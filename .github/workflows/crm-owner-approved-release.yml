@@ -20,12 +20,12 @@ permissions:
   actions: read
   contents: read
 concurrency:
-  group: sanatpish-crm-production
+  group: sanatpish-production-admin
   cancel-in-progress: false
 jobs:
   publish-existing-crm:
     if: github.ref == 'refs/heads/main'
-    environment: crm-production
+    environment: production-admin
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
