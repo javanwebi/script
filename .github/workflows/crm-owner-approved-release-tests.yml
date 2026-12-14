@@ -1,0 +1,44 @@
+name: CRM release bridge review
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/crm-owner-approved-release*.yml'
+      - 'ops/sanatpish-github-crm-gate.sh'
+      - 'ops/sanatpish-crm-approved-receiver.py'
+      - 'ops/test_crm_approved_receiver.py'
+      - 'ops/install-crm-github-bridge.sh'
+      - 'ops/deploy-crm-bundle.py'
+permissions:
+  contents: read
+jobs:
+  verify-bridge-syntax-only:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - name: Check forced command and receiver without secrets or network
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          bash -n ops/sanatpish-github-crm-gate.sh
+          bash -n ops/install-crm-github-bridge.sh
+          temp_sudoers="$(mktemp)"
+          trap 'rm -f -- "$temp_sudoers"' EXIT
+          sed -n '/^sanatpish-crm-deploy ALL=/p' ops/install-crm-github-bridge.sh > "$temp_sudoers"
+          test -s "$temp_sudoers"
+          sudo --version | sed -n '1p'
+          sudo -n visudo -cf "$temp_sudoers"
+          python3 -m py_compile ops/sanatpish-crm-approved-receiver.py ops/deploy-crm-bundle.py
+          python3 ops/test_deploy_crm_bundle.py
+          python3 ops/test_crm_approved_receiver.py
+          grep -Fq '/usr/local/sbin/sanatpish-crm-bundle.py' ops/sanatpish-crm-approved-receiver.py
+          grep -Fq 'deploy-crm-bundle.py" /usr/local/sbin/sanatpish-crm-bundle.py' ops/install-crm-github-bridge.sh
+          grep -Fq "== 'crm-probe-v1'" ops/sanatpish-github-crm-gate.sh
+          for bad in '' 'bash' 'crm-release-v1 ab cd' 'crm-release-v1 ../../ etc/passwd' 'crm-release-v1 abc; id' 'crm-release-v2 abc; id' 'crm-release-v2 ../../ 1 2'; do
+            if SSH_ORIGINAL_COMMAND="$bad" bash ops/sanatpish-github-crm-gate.sh; then
+              echo 'Unsafe original command accepted' >&2
+              exit 1
+            fi
+          done

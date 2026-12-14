@@ -1,0 +1,19 @@
+name: CRM code-only release driver tests
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'ops/deploy-crm-bundle.py'
+      - 'ops/test_deploy_crm_bundle.py'
+      - '.github/workflows/crm-code-only-driver-tests.yml'
+permissions:
+  contents: read
+jobs:
+  verify-driver:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - name: Test bundle validation, atomic exchange and rollback without Docker
+        run: python3 ops/test_deploy_crm_bundle.py
