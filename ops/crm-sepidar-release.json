@@ -80,7 +80,7 @@
     },
     {
       "path": "crm/tests/sepidar-customer-import.test.ts",
-      "blob": "cd067cb13e73e4c22baa5958f4c42858ef1ccda7"
+      "blob": "8a1a5f1a4ece44754b233498d9378ea90bda414f"
     },
     {
       "path": "crm/src/App.tsx",
