@@ -48,7 +48,7 @@ export const NonBeltFamilyGrid: React.FC<NonBeltFamilyGridProps> = ({
 }) => {
   const navigate = useNavigate();
   const { submitInquiryItems } = useCart();
-  const { currentUser } = useAuth();
+  const { currentUser, openAuthModal } = useAuth();
   const [panelMode] = useCatalogPanelMode();
   const canShowPrices = showPrices ?? panelMode;
   const location = useLocation();
@@ -134,8 +134,11 @@ export const NonBeltFamilyGrid: React.FC<NonBeltFamilyGridProps> = ({
     try {
       const result = await submitInquiryItems([{ product: quoteProduct, quantity }]);
       setQuoteFeedback(`درخواست پیش‌فاکتور ${result.requestNumber} ثبت شد.`);
-      navigate(customerQuoteOrdersPath(currentUser));
+      if (currentUser && ['retail', 'wholesale', 'dealer'].includes(currentUser.role))
+        navigate(customerQuoteOrdersPath(currentUser));
     } catch (error) {
+      if (error instanceof Error && 'status' in error && error.status === 401)
+        openAuthModal(window.location.pathname + window.location.search);
       setQuoteFeedback(error instanceof Error ? error.message : 'ثبت درخواست پیش‌فاکتور انجام نشد.');
     } finally {
       setBusyCode(null);

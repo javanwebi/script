@@ -601,7 +601,9 @@ test('product detail sends authenticated quote requests and preserves legacy war
   assert.match(quoteNavigation, /\/account\?tab=orders_pricelist&filter=quote_pending/);
   assert.doesNotMatch(detail, /handleAddToCart/);
   assert.match(detail, /درخواست پیش‌فاکتور/);
-  assert.match(detail, /if \(!currentUser\)/);
+  assert.match(detail, /error\.status === 401\)\s*openAuthModal/);
+  const portal = readFileSync('api/portal.ts', 'utf8');
+  assert.match(portal, /if \(!auth\.user\) fail\(401,[^\n]+\n\s*if \(!canCreateSignedInInquiry\(auth\.user\)\)/);
   assert.match(detail, /openAuthModal\(window\.location\.pathname \+ window\.location\.search\)/);
   assert.doesNotMatch(detail, /data-testid="product-forza-consult"/);
   assert.match(detail, /useForzaProductAssistant/);

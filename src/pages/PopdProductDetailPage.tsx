@@ -523,12 +523,6 @@ export const ProductDetailPage: React.FC = () => {
 
   const handleQuoteRequest = async () => {
     if (!product || quoteBusy) return;
-    if (!currentUser) {
-      openAuthModal(window.location.pathname + window.location.search);
-      setQuoteFeedback("برای ثبت درخواست پیش‌فاکتور ابتدا وارد حساب کاربری شوید.");
-      setQuoteFeedbackError(true);
-      return;
-    }
     setQuoteBusy(true);
     setQuoteFeedback('');
     setQuoteFeedbackError(false);
@@ -544,8 +538,14 @@ export const ProductDetailPage: React.FC = () => {
         unit: activeUnit || product.unit,
       }, quantity);
       setQuoteFeedback(`درخواست پیش‌فاکتور شما ثبت شد. شماره پیگیری: ${result.requestNumber}. تا آماده شدن قیمت منتظر بمانید؛ وضعیت در سفارش‌های من نمایش داده می‌شود.`);
-      navigate(customerQuoteOrdersPath(currentUser));
+      if (currentUser && ['retail', 'wholesale', 'dealer'].includes(currentUser.role)) {
+        navigate(customerQuoteOrdersPath(currentUser));
+      } else {
+        setQuoteFeedback(`درخواست پیش‌فاکتور ثبت شد. شماره پیگیری: ${result.requestNumber}.`);
+      }
     } catch (error) {
+      if (error instanceof Error && 'status' in error && error.status === 401)
+        openAuthModal(window.location.pathname + window.location.search);
       setQuoteFeedbackError(true);
       setQuoteFeedback(error instanceof Error ? error.message : 'ثبت درخواست پیش‌فاکتور انجام نشد.');
     } finally {

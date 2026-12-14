@@ -46,7 +46,7 @@ export async function portalRequest(body?: unknown) {
     .json()
     .catch(() => ({ message: "پاسخ سرور معتبر نیست." }));
   if (!res.ok || !data.success)
-    throw new Error(data.message || "ارتباط با سرور برقرار نشد.");
+    throw Object.assign(new Error(data.message || "ارتباط با سرور برقرار نشد."), { status: res.status });
   return data;
 }
 export function clearPortalCache() {

@@ -57,7 +57,8 @@ test('customer-specific prices and cart permissions are enforced in the unified 
   assert.ok(page.includes('onClick={() => void handleQuoteRequest()}'));
   assert.ok(page.includes('navigate(customerQuoteOrdersPath(currentUser))'));
   assert.doesNotMatch(page, /handleAddToCart/);
-  assert.ok(page.includes('if (!currentUser) {'));
+  assert.match(page, /error\.status === 401/);
+  assert.match(familyGrid, /error\.status === 401/);
   assert.ok(page.includes('openAuthModal(window.location.pathname + window.location.search);'));
   assert.ok(familyGrid.includes('canShowPrices && unitPrice > 0'));
   assert.ok(familyGrid.includes('submitInquiryItems'));
@@ -68,7 +69,7 @@ test('customer-specific prices and cart permissions are enforced in the unified 
 
 test('customer-authenticated proforma request remains available without exposing public prices', () => {
   assert.ok(page.includes('درخواست پیش‌فاکتور'));
-  assert.ok(page.includes('برای ثبت درخواست پیش‌فاکتور ابتدا وارد حساب کاربری شوید.'));
+  assert.match(page, /error\.status === 401\)\s*openAuthModal/);
   assert.ok(page.includes("const showCommercial = panelMode && canViewCommercial;"));
   assert.ok(page.includes("disabled={quoteBusy}"));
 });

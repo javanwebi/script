@@ -758,11 +758,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
   const submitInquiryItems = async (
     items: Array<{ product: Product; quantity: number }>,
   ): Promise<GuestQuoteSubmission> => {
-    if (!currentUser) {
-      openAuthModal(window.location.pathname + window.location.search);
-      throw new Error("برای ثبت درخواست پیش‌فاکتور ابتدا وارد حساب کاربری شوید.");
-    }
-
+    // Server authentication supports staff sessions that have no customer profile in this context.
     const normalizedItems = items
       .map(({ product, quantity }) => ({
         productCode: String(product?.code || "").trim(),
