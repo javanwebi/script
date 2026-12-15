@@ -42,7 +42,7 @@ diff --git a/crm/docs/SEPIDAR_V101_RESOURCES.md b/crm/docs/SEPIDAR_V101_RESOURCE
 new file mode 100644
 --- /dev/null
 +++ b/crm/docs/SEPIDAR_V101_RESOURCES.md
-@@ -0,0 +1,11 @@
+@@ -0,0 +1,13 @@
 +# Sepidar API 101: department previews
 +
 +Source: Sepidar e-commerce web service v1.0.0, PDF physical pages 25–32, 38–39 and 51–52.
@@ -54,6 +54,8 @@ new file mode 100644
 +- Finance final invoices: GET /api/invoices/.
 +
 +The central selection first verifies the existing JWT using GET /api/IsAuthorized (PDF physical page 12). It reads only selected fixed paths, never stores credentials, times out and caps each upstream response at 32 MiB and 100,000 rows. Selected resources return all validated projected rows for local search and pagination; the legacy single-resource preview remains limited to 20. Customers use GET /api/Customers only with the batch-read flag; Remainder and CreditRemainder are shown with their documented credit labels, not inferred debt. Department panels read only the successfully selected sources during the existing 30-minute in-memory session. Direct API 101 requires the configured device and RSA public key, not an API key; gateway keys are sent only when configured. There is no persisted sync, no account linking, no sending or publication, no modification of existing workflow or price book, and no outbound POST. CurrencyRef is displayed as an identifier, not guessed as rial/toman. Payment status is not inferred; this manual does not document reading per-invoice receipt allocations via GET. If the response shape is different or too large, no results are assumed or stored.
++
++Production host-admin provisioning: the read-only resource routes also accept a root-owned regular file /workspace/.sepidar-read-config.json (maximum 16 KiB, not group/world writable), only in the adopted production PostgreSQL runtime with DATABASE_ENV set. The host file lives in the existing read-only /workspace bind. JSON schema: { "version": 1, "enabled": true, "origin": "https://approved-host", "integrationId": "7", "authorization": "raw", "publicKeyPem": "<registered RSA public key PEM>", "gatewayKeyHeader": "x-api-key" }. Gateway header is optional, only if vendor-confirmed. The example host and ID are placeholders. Never include a token, API key value or private key. The server validates configuration on each request; no restart, database write, new container or Nginx change is required. Browser input cannot change the approved origin. Existing customer apply policy is unchanged. For removal, disable the root-approved config (or remove that specific file); existing environment flags still apply. The actual vendor credentials and endpoint must be tested separately.
 diff --git a/crm/server.ts b/crm/server.ts
 --- a/crm/server.ts
 +++ b/crm/server.ts
@@ -89,7 +91,7 @@ diff --git a/crm/server.ts b/crm/server.ts
  }
  
 +// Status remains reachable; unconfigured installations do not mount any Sepidar mutation handlers.
-+app.use(createSepidarCustomerImportRouter({statusOnly:!sepidarCustomerFeaturePolicy(process.env).allowPreview}));
++app.use(createSepidarCustomerImportRouter({statusOnly:!sepidarCustomerFeaturePolicy(process.env).allowPreview,allowProvisionedResources:CRM_POSTGRES_RUNTIME&&!CRM_PREVIEW_MODE}));
 +
  // Production CRM routes use a request-scoped PostgreSQL snapshot adapter.
  // The legacy JSON repository remains available only to local development and
@@ -116,14 +118,14 @@ diff --git a/crm/server/routes/sepidarCustomerImportRoutes.ts b/crm/server/route
 new file mode 100644
 --- /dev/null
 +++ b/crm/server/routes/sepidarCustomerImportRoutes.ts
-@@ -0,0 +1,130 @@
-+import { fetchSepidarV101CustomerBatch, previewSepidarV101Resource, verifySepidarV101Token, readSepidarV101Settings, SepidarV101Error } from '../sepidarV101Customer.ts';
+@@ -0,0 +1,134 @@
++import { fetchSepidarV101CustomerBatch, previewSepidarV101Resource, verifySepidarV101Token, readSepidarV101Settings, readSepidarResourceEnv, SepidarV101Error } from '../sepidarV101Customer.ts';
 +import { Router } from 'express';
 +import { database, transaction } from '../../../server/db/connection.ts';
 +import { requireStaffAuth } from '../auth.ts';
 +import { applySepidarCustomerPlan, assertSepidarCustomerAction, collectSepidarCustomers, CustomerImportError, planSepidarCustomers, sepidarCustomerFeaturePolicy } from '../sepidarCustomerImport.ts';
 +
-+export function createSepidarCustomerImportRouter({statusOnly=false}:{statusOnly?:boolean}={}) {
++export function createSepidarCustomerImportRouter({statusOnly=false,allowProvisionedResources=false}:{statusOnly?:boolean;allowProvisionedResources?:boolean}={}) {
 +  const router = Router();
 +  let active = false;
 +  let availableAt = 0;
@@ -135,31 +137,34 @@ new file mode 100644
 +    return res.json({ok:true,allowApply:policy.allowApply, v101:process.env.CRM_SEPIDAR_CUSTOMER_PROTOCOL==='v101', batchEnabled:process.env.CRM_SEPIDAR_CUSTOMER_PROTOCOL==='v101'&&process.env.CRM_SEPIDAR_V101_BATCH_READ==='1'});
 +  });
 +  const resourcesPath='/api/crm/sepidar/resource-preview';
-+  const canPreviewResources=()=>sepidarCustomerFeaturePolicy(process.env).allowPreview &&
-+    process.env.CRM_SEPIDAR_CUSTOMER_PROTOCOL==='v101' && process.env.CRM_SEPIDAR_V101_RESOURCES_PREVIEW==='1';
-+  const batchCustomersEnabled=()=>process.env.CRM_SEPIDAR_V101_BATCH_READ==='1';
++  const resourceEnv=()=>allowProvisionedResources?readSepidarResourceEnv(process.env):process.env;
++  const canPreviewResources=(env:NodeJS.ProcessEnv)=>sepidarCustomerFeaturePolicy(env).allowPreview &&
++    env.CRM_SEPIDAR_CUSTOMER_PROTOCOL==='v101' && env.CRM_SEPIDAR_V101_RESOURCES_PREVIEW==='1';
++  const batchCustomersEnabled=(env:NodeJS.ProcessEnv)=>env.CRM_SEPIDAR_V101_BATCH_READ==='1';
 +  const selectionKinds=new Set(['customers','products','prices','warehouses','stock','proformas','invoices']);
 +  router.get(resourcesPath,requireStaffAuth,(req,res)=>{
 +    res.set('Cache-Control','no-store');
 +    if(!req.staffAuth?.isSuperAdmin)return res.json({ok:true,enabled:false,reason:'manager'});
++    const env=resourceEnv();
 +    const checks={
-+      preview:sepidarCustomerFeaturePolicy(process.env).allowPreview,
-+      protocol:process.env.CRM_SEPIDAR_CUSTOMER_PROTOCOL==='v101',
-+      resources:process.env.CRM_SEPIDAR_V101_RESOURCES_PREVIEW==='1',
-+      customers:batchCustomersEnabled(),
++      preview:sepidarCustomerFeaturePolicy(env).allowPreview,
++      protocol:env.CRM_SEPIDAR_CUSTOMER_PROTOCOL==='v101',
++      resources:env.CRM_SEPIDAR_V101_RESOURCES_PREVIEW==='1',
++      customers:batchCustomersEnabled(env),
 +      device:false
 +    };
 +    let settings:ReturnType<typeof readSepidarV101Settings>=null;
-+    try { settings=readSepidarV101Settings(process.env);checks.device=Boolean(settings); } catch {}
-+    const enabled=canPreviewResources()&&Boolean(settings);
-+    return res.json({ok:true,enabled,reason:enabled?'ready':!canPreviewResources()?'disabled':'device',
++    try { settings=readSepidarV101Settings(env);checks.device=Boolean(settings); } catch {}
++    const enabled=canPreviewResources(env)&&Boolean(settings);
++    return res.json({ok:true,enabled,reason:enabled?'ready':!canPreviewResources(env)?'disabled':'device',
 +      checks,origin:settings?.origin,gatewayKeyRequired:Boolean(settings?.keyHeader),
-+      customersEnabled:enabled&&batchCustomersEnabled()});
++      customersEnabled:enabled&&batchCustomersEnabled(env)});
 +  });
-+  if(statusOnly)return router;
++  if(statusOnly&&!allowProvisionedResources)return router;
 +  router.post(resourcesPath,requireStaffAuth,async(req,res)=>{
 +    res.set('Cache-Control','no-store');
-+    if(!req.staffAuth?.isSuperAdmin||!canPreviewResources())return res.status(403).json({ok:false,code:'SEPIDAR_RESOURCE_PREVIEW_DISABLED'});
++    const env=resourceEnv();
++    if(!req.staffAuth?.isSuperAdmin||!canPreviewResources(env))return res.status(403).json({ok:false,code:'SEPIDAR_RESOURCE_PREVIEW_DISABLED'});
 +    if(!req.is('application/json'))return res.status(415).json({ok:false,code:'SEPIDAR_JSON_REQUIRED'});
 +    if(active||Date.now()<availableAt)return res.status(429).json({ok:false,code:'SEPIDAR_IMPORT_BUSY'});
 +    active=true;
@@ -167,7 +172,7 @@ new file mode 100644
 +      if(req.body?.mode==='test'){
 +        if(req.body.resources!==undefined||req.body.resource!==undefined)
 +          return res.status(400).json({ok:false,code:'SEPIDAR_SELECTION_INVALID'});
-+        await verifySepidarV101Token(process.env,{loginToken:req.body.loginToken,apiKey:req.body.apiKey});
++        await verifySepidarV101Token(env,{loginToken:req.body.loginToken,apiKey:req.body.apiKey});
 +        return res.json({ok:true,verified:true});
 +      }
 +      if (req.body?.resources !== undefined) {
@@ -181,13 +186,13 @@ new file mode 100644
 +          new Set(input).size!==input.length||typeof loginToken!=='string'||
 +          !loginToken.trim()||loginToken.length>4096)
 +          return res.status(400).json({ok:false,code:'SEPIDAR_SELECTION_INVALID'});
-+        if(input.includes('customers')&&!batchCustomersEnabled())
++        if(input.includes('customers')&&!batchCustomersEnabled(env))
 +          return res.status(403).json({ok:false,code:'SEPIDAR_V101_BATCH_DISABLED'});
 +        // A successful HTTP response is not enough: the documented authorization probe must return true.
-+        await verifySepidarV101Token(process.env,{loginToken,apiKey});
++        await verifySepidarV101Token(env,{loginToken,apiKey});
 +        const read=async(resource:string)=>{
 +          try {
-+            const data=await previewSepidarV101Resource(process.env,{resource,loginToken,apiKey,full:true});
++            const data=await previewSepidarV101Resource(env,{resource,loginToken,apiKey,full:true});
 +            return {resource,ok:true,data};
 +          } catch(error) {
 +            return {resource,ok:false,code:error instanceof SepidarV101Error?error.code:'SEPIDAR_RESOURCE_READ_FAILED'};
@@ -198,13 +203,14 @@ new file mode 100644
 +        for(let i=0;i<input.length;i+=2)items.push(...await Promise.all(input.slice(i,i+2).map(read)));
 +        return res.json({ok:true,items});
 +      }
-+      const data=await previewSepidarV101Resource(process.env,{...req.body,full:false});
++      const data=await previewSepidarV101Resource(env,{...req.body,full:false});
 +      return res.json({ok:true,data});
 +    } catch(error) {
 +      if(error instanceof SepidarV101Error)return res.status(error.status).json({ok:false,code:error.code});
 +      return res.status(502).json({ok:false,code:'SEPIDAR_RESOURCE_READ_FAILED'});
 +    } finally {active=false;availableAt=Date.now()+1500;}
 +  });
++  if(statusOnly)return router;
 +  router.post('/api/crm/sepidar/customer-import', requireStaffAuth, async (req, res) => {
 +    res.set('Cache-Control', 'no-store');
 +    if (!req.staffAuth?.isSuperAdmin) return res.status(403).json({ ok:false,code:'SEPIDAR_CUSTOMER_IMPORT_FORBIDDEN' });
@@ -525,7 +531,8 @@ diff --git a/crm/server/sepidarV101Customer.ts b/crm/server/sepidarV101Customer.
 new file mode 100644
 --- /dev/null
 +++ b/crm/server/sepidarV101Customer.ts
-@@ -0,0 +1,173 @@
+@@ -0,0 +1,201 @@
++import { lstatSync, readFileSync } from 'node:fs';
 +import { constants, createPublicKey, publicEncrypt, randomUUID, type KeyObject } from 'node:crypto';
 +
 +type Config = { origin: string; deviceId: string; authorization: 'raw'|'bearer'; publicKey: KeyObject; keyHeader?: 'x-api-key'|'api-key' };
@@ -551,6 +558,33 @@ new file mode 100644
 +    if (publicKey.asymmetricKeyType !== 'rsa') throw Error();
 +    return {origin:url.origin,deviceId,authorization:auth,publicKey,keyHeader};
 +  } catch { throw new SepidarV101Error(503, 'SEPIDAR_V101_DEVICE_SETUP_REQUIRED'); }
++}
++
++// Explicit host-admin opt-in, no credentials stored and no browser-controlled target.
++// /workspace is the existing read-only bind in the production CRM container.
++const approvedResourceConfigPath='/workspace/.sepidar-read-config.json';
++export function approvedSepidarResourceEnv(env:NodeJS.ProcessEnv, config:unknown):NodeJS.ProcessEnv|null {
++  if(env.NODE_ENV!=='production'||env.CRM_RUNTIME_BACKEND!=='postgres'||env.DATA_BACKEND!=='postgres'||
++    env.DATABASE_SCHEMA!=='adopted'||env.CRM_PREVIEW_MODE==='1'||!env.DATABASE_ENV) return null;
++  if(!config||typeof config!=='object'||Array.isArray(config))return null;
++  const c=config as Record<string,unknown>;
++  if(Object.keys(c).some(k=>!['version','enabled','origin','integrationId','publicKeyPem','authorization','gatewayKeyHeader'].includes(k))||
++    c.version!==1||c.enabled!==true||typeof c.origin!=='string'||typeof c.integrationId!=='string'||
++    typeof c.publicKeyPem!=='string'||typeof c.authorization!=='string'||
++    (c.gatewayKeyHeader!==undefined&&c.gatewayKeyHeader!=='x-api-key'&&c.gatewayKeyHeader!=='api-key'))return null;
++  const next={...env,CRM_SEPIDAR_CUSTOMER_PREVIEW:'1',CRM_SEPIDAR_CUSTOMER_PROTOCOL:'v101',
++    CRM_SEPIDAR_V101_RESOURCES_PREVIEW:'1',CRM_SEPIDAR_V101_BATCH_READ:'1',
++    CRM_SEPIDAR_V101_ORIGIN:c.origin,CRM_SEPIDAR_V101_INTEGRATION_ID:c.integrationId,
++    CRM_SEPIDAR_V101_PUBLIC_KEY_PEM:c.publicKeyPem,CRM_SEPIDAR_V101_AUTH_SCHEME:c.authorization,
++    CRM_SEPIDAR_V101_GATEWAY_KEY_HEADER:typeof c.gatewayKeyHeader==='string'?c.gatewayKeyHeader:''};
++  try {return readSepidarV101Settings(next)?next:null;}catch{return null;}
++}
++export function readSepidarResourceEnv(env:NodeJS.ProcessEnv):NodeJS.ProcessEnv {
++  try {
++    const stat=lstatSync(approvedResourceConfigPath);
++    if(!stat.isFile()||stat.uid!==0||(stat.mode&0o022)!==0||stat.size>16384)return env;
++    return approvedSepidarResourceEnv(env,JSON.parse(readFileSync(approvedResourceConfigPath,'utf8')))||env;
++  }catch{return env;}
 +}
 +
 +type Customer = { id:string; code:string; title:string; type:'person'|'company' };
@@ -900,8 +934,9 @@ diff --git a/crm/src/components/SepidarResourcesPreviewPanel.tsx b/crm/src/compo
 new file mode 100644
 --- /dev/null
 +++ b/crm/src/components/SepidarResourcesPreviewPanel.tsx
-@@ -0,0 +1,282 @@
+@@ -0,0 +1,310 @@
 +import { useEffect,useMemo,useRef,useState,type FormEvent } from 'react';
++import { ArrowLeftRight, ShieldCheck, Database, Users, Package, Tags, Warehouse, Boxes, FileText, Receipt, CheckCircle2, RefreshCw, LockKeyhole, AlertCircle } from 'lucide-react';
 +const path='/api/crm/sepidar/resource-preview';
 +const labels={customers:'مشتریان',products:'کالاها',prices:'قیمت‌ها',warehouses:'انبارها',stock:'موجودی',proformas:'پیش‌فاکتورها',invoices:'فاکتورهای نهایی'};
 +type Kind=keyof typeof labels;
@@ -971,6 +1006,16 @@ new file mode 100644
 + const [showToken,setShowToken]=useState(false);
 + const kindsKey=kinds.join(',');
 + useEffect(()=>{
++   if(!central)return;
++   const timer=window.setInterval(()=>{
++     if(liveRead&&liveRead.expiresAt<=Date.now()){
++       clearSepidarLiveRead();setVerified(false);setResults([]);setLastRead(null);
++       setError('نشست خواندن پایان یافته است؛ دوباره توکن وارد کنید.');
++     }
++   },1000);
++   return ()=>window.clearInterval(timer);
++ },[central]);
++ useEffect(()=>{
 +   const abort=new AbortController();
 +   fetch(path,{credentials:'same-origin',cache:'no-store',signal:abort.signal})
 +   .then(async r=>{
@@ -981,6 +1026,7 @@ new file mode 100644
 +     setEnabled(status.enabled===true);setCustomersEnabled(status.customersEnabled===true);
 +     setGatewayKeyRequired(status.gatewayKeyRequired===true);
 +     setConnectionStatus(status.reason||'unavailable');
++     if(status.enabled===true&&status.customersEnabled!==true)setSelected(prev=>prev.filter(k=>k!=='customers'));
 +     setOrigin(typeof status.origin==='string'?status.origin:'');
 +     setChecks(status.checks||{});
 +   }).catch(()=>{if(!abort.signal.aborted)setConnectionStatus('unavailable');});
@@ -1030,9 +1076,11 @@ new file mode 100644
 +   setVerified(false);setError('');setResults([]);setLastRead(null);clearSepidarLiveRead();
 + }
 + async function testConnection(){
-+   if(!enabled||busy||checking)return;
-+   const loginToken=token.current?.value.trim();
-+   const apiKey=gatewayKeyRequired?key.current?.value.trim():undefined;
++   if(busy||checking)return;
++   if(!enabled){setError(setupMessage[connectionStatus]||setupMessage.unavailable);return;}
++   const session=liveRead&&liveRead.expiresAt>Date.now()?liveRead:null;
++   const loginToken=token.current?.value.trim()||session?.token;
++   const apiKey=gatewayKeyRequired?(key.current?.value.trim()||session?.apiKey):undefined;
 +   resetVerification();
 +   if(!loginToken){setError('Login Token را وارد کنید.');token.current?.focus();return;}
 +   if(gatewayKeyRequired&&!apiKey){setError('API Key درگاه را وارد کنید.');key.current?.focus();return;}
@@ -1045,30 +1093,36 @@ new file mode 100644
 +     if(!response.ok||result?.verified!==true){setError(readError(result?.code,response.status));return;}
 +     // Respect the existing server-side cooldown before enabling the next read.
 +     await new Promise(resolve=>window.setTimeout(resolve,1600));
++     liveRead={token:loginToken,apiKey,kinds:[],expiresAt:Date.now()+30*60_000};
 +     setVerified(true);
++     if(token.current)token.current.value='';
++     if(key.current)key.current.value='';
++     setShowToken(false);
 +   }catch{setError('آزمون ارتباط با سپیدار کامل نشد. دوباره تلاش کنید.');}
 +   finally{setChecking(false);}
 + }
 + async function submit(event:FormEvent<HTMLFormElement>) {
 +   event.preventDefault();
 +   if(busy||checking)return;
-+   if(central&&!verified){setError('ابتدا اتصال را آزمایش کنید.');return;}
++   if(central&&!(liveRead&&liveRead.expiresAt>Date.now())){setVerified(false);setError('ابتدا اتصال را آزمایش کنید.');return;}
 +   setError('');
 +   if(!enabled){setError(setupMessage[connectionStatus]||setupMessage.unavailable);return;}
++   if(central&&selected.includes('customers')&&!customersEnabled){setError('خواندن مشتریان هنوز مجاز نیست.');return;}
 +   if(central&&!selected.length){setError('حداقل یک بخش، مثلاً کالاها، انتخاب کنید.');return;}
 +   if(!central&&!resource){setError('بخش موردنظر را انتخاب کنید.');return;}
-+   const loginToken=token.current?.value.trim();
-+   const apiKey=gatewayKeyRequired?key.current?.value.trim():undefined;
++   const session=liveRead&&liveRead.expiresAt>Date.now()?liveRead:null;
++   const loginToken=token.current?.value.trim()||session?.token;
++   const apiKey=gatewayKeyRequired?(key.current?.value.trim()||session?.apiKey):undefined;
 +   if(!loginToken){setError('Login Token را وارد کنید.');token.current?.focus();return;}
 +   if(gatewayKeyRequired&&!apiKey){setError('API Key درگاه را وارد کنید.');key.current?.focus();return;}
-+   if(central)clearSepidarLiveRead();
++   if(central&&session)liveRead={...session,kinds:[]};
 +   setBusy(true);setData(null);setResults([]);setLastRead(null);
 +   try {
 +     const r=await fetch(path,{method:'POST',credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(90_000),
 +       headers:{'Content-Type':'application/json'},
 +       body:JSON.stringify(central?{resources:selected,loginToken,apiKey}:{resource,loginToken,apiKey})});
 +     const result=await r.json().catch(()=>null);
-+     if(!r.ok||!result?.ok){setError(readError(result?.code,r.status));return;}
++     if(!r.ok||!result?.ok){if(r.status===401||r.status===403){setVerified(false);clearSepidarLiveRead();}setError(readError(result?.code,r.status));return;}
 +     if(central){
 +       const items:PreviewResult[]=Array.isArray(result.items)?result.items:[];
 +       if(!items.length){setError('CRM برای بخش‌های انتخاب‌شده نتیجه‌ای برنگرداند.');return;}
@@ -1083,7 +1137,8 @@ new file mode 100644
 +     }
 +     if(token.current)token.current.value='';
 +     if(key.current)key.current.value='';
-+     setVerified(false);
++     if(!central)setVerified(false);
++     setShowToken(false);
 +   } catch(cause){
 +     setError(cause instanceof Error && cause.name==='TimeoutError'
 +       ?'زمان انتظار تمام شد؛ برای تلاش دوباره بخش‌های کمتری انتخاب کنید.'
@@ -1092,52 +1147,59 @@ new file mode 100644
 + }
 + if(central&&!liveOnly){
 +   const all:Kind[]=['customers','products','prices','warehouses','stock','proformas','invoices'];
-+   const descriptions:Record<Kind,string>={customers:'مشخصات و اعتبار مشتری',products:'نام، کد و واحد کالا',prices:'اعلامیه‌های قیمت فروش',warehouses:'مشخصات انبارهای فعال',stock:'تعداد موجودی در هر انبار',proformas:'اسناد پیش‌فاکتور',invoices:'اسناد نهایی فروش'};
++   const descriptions:Record<Kind,string>={customers:'مشخصات و اعتبار مشتریان',products:'نام، کد و واحد کالا',prices:'اعلامیه‌های قیمت فروش',warehouses:'مشخصات انبارها',stock:'تعداد موجودی در هر انبار',proformas:'اسناد پیش‌فاکتور',invoices:'اسناد نهایی فروش'};
++   const icons={customers:Users,products:Package,prices:Tags,warehouses:Warehouse,stock:Boxes,proformas:FileText,invoices:Receipt};
 +   const available=all.filter(k=>k!=='customers'||customersEnabled);
-+   const disabled=!enabled||busy||checking;
-+   const checkNames:Record<string,string>={preview:'مجوز خواندن CRM',protocol:'پروتکل نسخه ۱۰۱',resources:'خواندن منابع',device:'آدرس و هویت دستگاه',customers:'خواندن مشتریان'};
-+   const connected=verified||Boolean(liveRead&&liveRead.expiresAt>Date.now());
-+   return <section dir="rtl" aria-busy={busy||checking} className="space-y-5">
-+     <header className="rounded-2xl border border-slate-200 bg-white p-5 md:p-6">
-+       <div className="flex flex-wrap items-center justify-between gap-3">
-+         <div><p className="text-xs font-semibold text-teal-700">مرکز اتصالات / حسابداری</p><h2 className="mt-1 text-xl font-bold text-slate-900">اتصال به سپیدار</h2><p className="mt-1 text-sm text-slate-500">دسترسی امن به اطلاعات تجاری و مالی واقعی</p></div>
-+         <span role="status" className={'rounded-full px-3 py-1.5 text-xs font-semibold '+(connected?'bg-teal-50 text-teal-800':enabled?'bg-slate-100 text-slate-700':'bg-amber-50 text-amber-900')}>{connected?'اتصال تأیید شده':enabled?'آماده آزمون اتصال':'نیازمند تنظیمات سرور'}</span>
++   const disabled=busy||checking;
++   const editable=!disabled&&!['manager','routing','loading','unavailable'].includes(connectionStatus);
++   const checkNames:Record<string,string>={preview:'مجوز خواندن',protocol:'پروتکل ۱۰۱',resources:'منابع تجاری',device:'هویت دستگاه',customers:'مشتریان'};
++   const connected=Boolean(liveRead&&liveRead.expiresAt>Date.now());
++   const canRead=enabled&&connected&&!disabled;
++   const success=results.filter(x=>x.ok).length;
++   const inputClass='mt-2 block w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-100 disabled:bg-slate-100 disabled:text-slate-500';
++   const disconnect=()=>{resetVerification();if(token.current)token.current.value='';if(key.current)key.current.value='';setShowToken(false);setSelected([]);};
++   return <section dir="rtl" aria-busy={disabled} className="mx-auto w-full max-w-6xl space-y-4 pb-6">
++     <header className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
++       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 px-5 py-5 sm:px-7">
++         <div className="flex min-w-0 items-center gap-3"><span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-teal-700 text-white"><ArrowLeftRight size={24}/></span><div><p className="text-xs font-medium text-slate-500">مرکز اتصال حسابداری</p><h2 className="mt-1 text-xl font-bold text-slate-900">سپیدار</h2><p className="mt-1 text-xs text-slate-500">دسترسی امن به داده‌های مالی و تجاری</p></div></div>
++         <div role="status" className={'flex items-center gap-2 rounded-full px-3 py-2 text-xs font-bold '+(connected?'bg-teal-50 text-teal-800':enabled?'bg-slate-100 text-slate-700':'bg-amber-50 text-amber-900')}><span className={'h-2 w-2 rounded-full '+(connected?'bg-teal-600':enabled?'bg-slate-400':'bg-amber-500')}/>{connected?'اتصال تأیید شده':enabled?'آماده اتصال':'اتصال برقرار نیست'}</div>
 +       </div>
-+       <div className="mt-5 grid grid-cols-2 gap-3 md:grid-cols-3">
-+         <div className="rounded-xl bg-slate-50 p-3"><p className="text-xs text-slate-500">نوع ارتباط</p><p className="mt-1 font-bold text-teal-800">فقط خواندنی (GET)</p></div>
-+         <div className="rounded-xl bg-slate-50 p-3"><p className="text-xs text-slate-500">منابع موفق</p><p className="mt-1 text-lg font-bold text-slate-900">{results.filter(x=>x.ok).length} از ۷</p></div>
-+         <div className="col-span-2 rounded-xl bg-slate-50 p-3 md:col-span-1"><p className="text-xs text-slate-500">آخرین دریافت کامل</p><p className="mt-1 font-semibold text-slate-900">{lastRead?new Date(lastRead).toLocaleTimeString('fa-IR'):'هنوز دریافت نشده'}</p></div>
++       <div className="grid grid-cols-3 divide-x divide-x-reverse divide-slate-100">
++         <div className="px-3 py-4 sm:px-7"><p className="text-xs text-slate-500">منابع موفق</p><p className="mt-1 text-lg font-bold tabular-nums text-slate-900">{success}<span className="text-xs font-normal text-slate-500"> / ۷</span></p></div>
++         <div className="px-3 py-4 sm:px-7"><p className="text-xs text-slate-500">آخرین دریافت</p><p className="mt-1 text-sm font-bold text-slate-900">{lastRead?new Date(lastRead).toLocaleTimeString('fa-IR'):'—'}</p></div>
++         <div className="px-3 py-4 sm:px-7"><p className="text-xs text-slate-500">سطح دسترسی</p><p className="mt-1 flex items-center gap-1 text-xs font-bold text-teal-800"><ShieldCheck size={16}/> فقط خواندنی</p></div>
 +       </div>
 +     </header>
-+     <form onSubmit={submit} noValidate autoComplete="off" className="space-y-5">
-+       <section className="rounded-2xl border border-slate-200 bg-white p-5 md:p-6">
-+         <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-base font-bold text-slate-900">۱. تنظیمات و آزمون اتصال</h3><button type="button" disabled={busy||checking} onClick={()=>{resetVerification();setEnabled(false);setConnectionStatus('loading');setStatusVersion(v=>v+1);}} className="rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-700 disabled:opacity-50">بررسی مجدد تنظیمات</button></div>
-+         <p className="mt-2 text-sm text-slate-500">آدرس و هویت دستگاه فقط از تنظیمات امن سرور خوانده می‌شوند؛ توکن و کلید در مرورگر ذخیره دائمی نمی‌شوند.</p>
-+         {!enabled&&<div role="status" className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">{setupMessage[connectionStatus]||setupMessage.unavailable}<p className="mt-1">تا تکمیل تنظیمات، هیچ درخواست خواندنی به سپیدار ارسال نمی‌شود.</p></div>}
-+         {Object.keys(checks).length>0&&<div className="mt-4 grid grid-cols-2 gap-2 md:grid-cols-5">{Object.entries(checkNames).map(([id,label])=><div key={id} className="rounded-lg border border-slate-100 p-2 text-xs"><p className="text-slate-600">{label}</p><p className={'mt-1 font-semibold '+(checks[id]?'text-teal-700':'text-amber-800')}>{checks[id]?'آماده':'تنظیم نشده'}</p></div>)}</div>}
-+         <div className="mt-4 grid gap-4 md:grid-cols-2">
-+           <div className="md:col-span-2"><span className="text-sm font-medium text-slate-700">آدرس وب‌سرویس (مدیریت سرور)</span><p dir="ltr" className="mt-1 min-h-11 break-all rounded-lg border border-slate-200 bg-slate-50 p-3 text-left text-sm text-slate-700">{origin||'Not configured'}</p></div>
-+           <label className="block text-sm font-medium text-slate-700">Login Token<div className="mt-1 flex gap-2"><input ref={token} type={showToken?'text':'password'} dir="ltr" autoComplete="off" maxLength={4096} disabled={disabled} onChange={resetVerification} className="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-3 disabled:bg-slate-50" placeholder="JWT token"/><button type="button" disabled={disabled} onClick={()=>setShowToken(x=>!x)} className="rounded-lg border px-3 text-xs disabled:opacity-50">{showToken?'پنهان':'نمایش'}</button></div></label>
-+           <label className="block text-sm font-medium text-slate-700">API Key <span className="text-xs font-normal text-slate-500">— فقط درگاه دارای کلید</span><input ref={key} type="password" dir="ltr" autoComplete="off" maxLength={1024} disabled={disabled||!gatewayKeyRequired} onChange={resetVerification} className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-3 disabled:bg-slate-50" placeholder={gatewayKeyRequired?'API key':'Not required'}/></label>
-+         </div>
-+         <div className="mt-4 flex flex-wrap items-center gap-3"><button type="button" disabled={disabled} onClick={()=>void testConnection()} className="min-h-11 rounded-lg bg-teal-700 px-5 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">{checking?'در حال آزمون…':'تست و اعتبارسنجی اتصال'}</button>{verified&&<span role="status" className="text-sm font-semibold text-teal-800">✓ سپیدار توکن را تأیید کرد</span>}</div>
-+       </section>
-+       <section className="rounded-2xl border border-slate-200 bg-white p-5 md:p-6">
-+         <div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="text-base font-bold text-slate-900">۲. انتخاب منابع اطلاعاتی</h3><p className="mt-1 text-xs text-slate-500">{selected.length} منبع انتخاب شده</p></div><div className="flex gap-2"><button type="button" disabled={disabled||!verified} onClick={()=>setSelected(available)} className="rounded-lg border px-3 py-2 text-sm disabled:opacity-40">انتخاب همه</button><button type="button" disabled={disabled||!verified} onClick={()=>setSelected([])} className="rounded-lg border px-3 py-2 text-sm disabled:opacity-40">لغو انتخاب</button></div></div>
-+         <fieldset disabled={disabled||!verified} className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-+           <legend className="sr-only">منابع سپیدار</legend>
-+           {all.map(k=>{const allowed=available.includes(k),checked=selected.includes(k),result=results.find(x=>x.resource===k);return <label key={k} className={'flex min-h-24 flex-col justify-between rounded-xl border p-4 '+(checked?'border-teal-600 bg-teal-50':'border-slate-200 bg-white')+(!allowed?' opacity-60':'')}>
-+             <div className="flex items-center justify-between gap-2"><span className="font-bold text-slate-900">{labels[k]}</span><input type="checkbox" className="h-4 w-4 accent-teal-700" disabled={!allowed} checked={checked&&allowed} onChange={e=>setSelected(prev=>e.target.checked?[...prev,k]:prev.filter(x=>x!==k))}/></div>
-+             <span className="mt-1 text-xs text-slate-500">{descriptions[k]}</span>
-+             <span className={'mt-2 text-xs font-medium '+(result?.ok?'text-teal-700':result?'text-red-700':'text-slate-500')}>{!allowed?'نیازمند فعال‌سازی روی سرور':result?.ok?result.data?.total.toLocaleString('fa-IR')+' رکورد دریافت شد':result?'خطا در خواندن':'در انتظار دریافت'}</span>
-+           </label>})}
++     <form onSubmit={submit} noValidate autoComplete="off" className="space-y-4">
++       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
++         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
++           <div className="flex items-center gap-2"><span className="grid h-7 w-7 place-items-center rounded-lg bg-teal-50 text-sm font-bold text-teal-800">۱</span><h3 className="text-base font-bold text-slate-900">اطلاعات اتصال</h3></div>
++           <p className="mt-2 text-xs leading-6 text-slate-500">توکن و کلید را از وب‌سرویس سپیدار دریافت و در این بخش وارد کنید.</p>
++           <div className="mt-4"><span className="text-xs font-semibold text-slate-700">آدرس وب‌سرویس تأییدشده</span><p dir="ltr" className="mt-2 break-all rounded-xl border border-slate-200 bg-slate-50 p-3 text-left text-xs text-slate-700">{origin||'هنوز روی سرور ثبت نشده است'}</p></div>
++           <label className="mt-4 block text-sm font-semibold text-slate-700">Login Token<div className="flex items-end gap-2"><input ref={token} type={showToken?'text':'password'} dir="ltr" autoComplete="off" maxLength={4096} disabled={!editable} onChange={resetVerification} className={inputClass} placeholder={connected?'Active session':'JWT token'}/><button type="button" disabled={!editable} onClick={()=>setShowToken(x=>!x)} className="h-11 shrink-0 rounded-xl border border-slate-200 px-3 text-xs font-medium disabled:opacity-50">{showToken?'پنهان':'نمایش'}</button></div></label>
++           <label className="mt-4 block text-sm font-semibold text-slate-700">API Key <span className="text-xs font-normal text-slate-500">— فقط درگاه دارای کلید</span><input ref={key} type="password" dir="ltr" autoComplete="off" maxLength={1024} disabled={!editable||(enabled&&!gatewayKeyRequired)} onChange={resetVerification} className={inputClass} placeholder={enabled&&!gatewayKeyRequired?'Not required':'API key'}/></label>
++           {enabled&&!gatewayKeyRequired&&<p className="mt-2 text-xs leading-5 text-slate-500">در اتصال مستقیم نسخه ۱۰۱، API Key ارسال نمی‌شود؛ امضای دستگاه و JWT استفاده می‌شوند.</p>}
++           {error&&<p role="alert" className="mt-4 rounded-xl border border-red-100 bg-red-50 p-3 text-xs leading-6 text-red-800">{error}</p>}
++           <button type="button" disabled={!editable} onClick={()=>void testConnection()} className="mt-5 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-teal-700 px-4 font-bold text-white transition-colors hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-50">{checking?<RefreshCw className="animate-spin" size={17}/>:<ShieldCheck size={18}/>} {checking?'در حال بررسی ارتباط…':'آزمون اتصال'}</button>
++           {connected&&<p role="status" className="mt-3 flex items-center gap-2 text-sm font-semibold text-teal-800"><CheckCircle2 size={17}/> سپیدار توکن را تأیید کرد</p>}
++         </section>
++         <aside className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
++           <div className="flex items-center justify-between gap-2"><h3 className="flex items-center gap-2 text-sm font-bold text-slate-900"><Database size={18} className="text-teal-700"/> سلامت اتصال</h3><button type="button" disabled={disabled} onClick={()=>{resetVerification();setEnabled(false);setConnectionStatus('loading');setStatusVersion(v=>v+1);}} className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 disabled:opacity-40" aria-label="بررسی مجدد تنظیمات"><RefreshCw size={17}/></button></div>
++           {!enabled&&<div role="status" className="mt-3 flex items-start gap-2 rounded-xl border border-amber-100 bg-amber-50 p-3 text-xs leading-6 text-amber-900"><AlertCircle size={17} className="mt-1 shrink-0"/><div><strong>پیکربندی اولیه لازم است</strong><p>{setupMessage[connectionStatus]||setupMessage.unavailable}</p><p>مدیر سرور باید مقصد HTTPS و هویت دستگاه ثبت‌شده را تأیید کند. هیچ درخواستی پیش از آن ارسال نمی‌شود.</p></div></div>}
++           <div className="mt-3 divide-y divide-slate-100">{Object.entries(checkNames).map(([id,label])=><div key={id} className="flex items-center justify-between gap-2 py-2.5 text-xs"><span className="text-slate-600">{label}</span><span className={'flex items-center gap-1 font-semibold '+(checks[id]?'text-teal-700':'text-slate-500')}>{checks[id]?<CheckCircle2 size={14}/>:<LockKeyhole size={13}/>} {checks[id]?'آماده':'در انتظار تنظیم'}</span></div>)}</div>
++           <div className="mt-3 rounded-xl bg-slate-50 p-3 text-xs leading-6 text-slate-600"><ShieldCheck size={16} className="mb-1 text-teal-700"/>تمام ارتباط با سپیدار از نوع GET است. اطلاعات محرمانه به‌صورت دائمی ذخیره نمی‌شوند.</div>
++         </aside>
++       </div>
++       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
++         <div className="flex flex-wrap items-center justify-between gap-3"><div className="flex items-center gap-2"><span className="grid h-7 w-7 place-items-center rounded-lg bg-teal-50 text-sm font-bold text-teal-800">۲</span><div><h3 className="text-base font-bold text-slate-900">منابع اطلاعاتی</h3><p className="mt-1 text-xs text-slate-500">{selected.length} منبع انتخاب شده</p></div></div><div className="flex gap-2"><button type="button" disabled={!editable} onClick={()=>setSelected(enabled?available:all)} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold disabled:opacity-40">انتخاب همه</button><button type="button" disabled={!editable} onClick={()=>setSelected([])} className="rounded-lg px-3 py-2 text-xs text-slate-600 disabled:opacity-40">لغو انتخاب</button></div></div>
++         <fieldset disabled={!editable} className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3"><legend className="sr-only">منابع سپیدار</legend>
++           {all.map(k=>{const allowed=available.includes(k),checked=selected.includes(k),result=results.find(x=>x.resource===k),Icon=icons[k];return <label key={k} className={'relative flex min-h-24 items-start gap-3 rounded-xl border p-3 transition-colors '+(checked?'border-teal-600 bg-teal-50/60':'border-slate-200 bg-white hover:bg-slate-50')+(!allowed&&enabled?' opacity-60':' cursor-pointer')}>
++             <span className={'grid h-9 w-9 shrink-0 place-items-center rounded-lg '+(checked?'bg-teal-100 text-teal-800':'bg-slate-100 text-slate-600')}><Icon size={18}/></span><span className="min-w-0 flex-1"><span className="block font-bold text-slate-900">{labels[k]}</span><span className="mt-1 block text-xs text-slate-500">{descriptions[k]}</span><span className={'mt-2 block text-xs font-medium '+(result?.ok?'text-teal-700':result?'text-red-700':'text-slate-500')}>{!allowed&&enabled?'نیازمند مجوز':result?.ok?result.data?.total.toLocaleString('fa-IR')+' رکورد':result?'خطا در خواندن':'—'}</span></span><input type="checkbox" className="mt-1 h-4 w-4 shrink-0 accent-teal-700" disabled={!allowed&&enabled} checked={checked} onChange={e=>setSelected(prev=>e.target.checked?[...new Set([...prev,k])]:prev.filter(x=>x!==k))}/></label>})}
 +         </fieldset>
-+         <div className="mt-5 flex flex-wrap items-center gap-3"><button type="submit" disabled={disabled||!verified||!selected.length} className="min-h-12 rounded-lg bg-teal-700 px-6 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">{busy?'در حال خواندن…':'خواندن '+selected.length+' منبع انتخاب‌شده'}</button>{!verified&&<p className="text-xs text-slate-500">ابتدا آزمون اتصال را انجام دهید.</p>}{connected&&<button type="button" disabled={disabled} onClick={resetVerification} className="rounded-lg border px-4 py-2 text-sm">قطع نشست خواندن</button>}</div>
-+         <p className="mt-3 text-xs leading-6 text-slate-500">خواندن زنده در بخش‌های انتخاب‌شده تا ۳۰ دقیقه در حافظه همین برگه فعال است. پس از خروج یا بازخوانی، توکن را دوباره وارد کنید.</p>
++         <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4"><p className="text-xs leading-6 text-slate-500">{connected?'اطلاعات به صورت زنده خوانده می‌شوند.':'برای دریافت، ابتدا اتصال را تأیید کنید.'}</p><div className="flex flex-wrap gap-2">{connected&&<button type="button" disabled={disabled} onClick={disconnect} className="rounded-xl border border-slate-200 px-3 py-3 text-xs text-slate-700">قطع اتصال</button>}<button type="submit" disabled={!canRead||!selected.length||selected.some(k=>!available.includes(k))} className="min-h-11 rounded-xl bg-teal-700 px-5 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-40">{busy?'در حال دریافت…':'دریافت منابع انتخابی'}</button></div></div>
 +       </section>
 +     </form>
-+     {error&&<p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">{error}</p>}
-+     {results.length>0&&<section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 md:p-6"><h3 className="text-base font-bold">۳. نتایج دریافت از سپیدار</h3>{results.map(item=><div key={item.resource} className="rounded-xl border border-slate-200 p-4"><h4 className="mb-3 font-semibold">{labels[item.resource]}</h4>{item.ok&&item.data?<ResourceRows data={item.data}/>:<p className="text-sm text-red-800">{readError(item.code)}</p>}{item.ok&&item.resource==='invoices'&&<p className="mt-2 text-xs text-slate-500">روش پرداخت و تسویه در این پاسخ تأیید نشده است.</p>}</div>)}</section>}
++     {results.length>0&&<section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><h3 className="font-bold text-slate-900">۳. نتایج دریافت از سپیدار</h3>{results.map(item=><div key={item.resource} className="rounded-xl border border-slate-200 p-4"><h4 className="mb-3 font-semibold">{labels[item.resource]}</h4>{item.ok&&item.data?<ResourceRows data={item.data}/>:<p className="text-sm text-red-800">{readError(item.code)}</p>}{item.ok&&item.resource==='invoices'&&<p className="mt-2 text-xs text-slate-500">روش پرداخت و تسویه در این پاسخ تأیید نشده است.</p>}</div>)}</section>}
 +   </section>;
 + }
 + if(!enabled&&!central)return null;
@@ -1205,8 +1267,8 @@ diff --git a/crm/tests/sepidar-customer-import.test.ts b/crm/tests/sepidar-custo
 new file mode 100644
 --- /dev/null
 +++ b/crm/tests/sepidar-customer-import.test.ts
-@@ -0,0 +1,191 @@
-+import { previewSepidarV101Resource, verifySepidarV101Token } from '../server/sepidarV101Customer.ts';
+@@ -0,0 +1,210 @@
++import { approvedSepidarResourceEnv, previewSepidarV101Resource, verifySepidarV101Token } from '../server/sepidarV101Customer.ts';
 +import { generateKeyPairSync } from 'node:crypto';
 +import test from 'node:test';
 +import assert from 'node:assert/strict';
@@ -1396,6 +1458,25 @@ new file mode 100644
 + const result=await previewSepidarV101Resource(cfg,input,async()=>Response.json(rows));
 + assert.equal(result.sample.length,10438);assert.equal(result.truncated,false);
 + await assert.rejects(previewSepidarV101Resource(cfg,input,async()=>Response.json([...rows,{ItemID:0}])),/RESOURCE_MAPPING_INVALID/);
++});
++test('root approved read-only runtime config requires production PostgreSQL and a real registered device; ignores extra credential keys',async()=>{
++ const {publicKey}=generateKeyPairSync('rsa',{modulusLength:2048});
++ const prod={NODE_ENV:'production',CRM_RUNTIME_BACKEND:'postgres',DATA_BACKEND:'postgres',DATABASE_SCHEMA:'adopted',DATABASE_ENV:'production'};
++ const config={version:1,enabled:true,origin:'https://example.test',integrationId:'7',authorization:'raw',publicKeyPem:publicKey.export({type:'spki',format:'pem'}).toString()};
++ const cfg=approvedSepidarResourceEnv(prod,config);
++ assert.ok(cfg);
++ assert.equal(sepidarCustomerFeaturePolicy(cfg).allowPreview,true);
++ assert.equal(sepidarCustomerFeaturePolicy(cfg).allowApply,false);
++ assert.equal(approvedSepidarResourceEnv({...prod,CRM_PREVIEW_MODE:'1'},config),null);
++ assert.equal(approvedSepidarResourceEnv(prod,{...config,origin:'http://example.test'}),null);
++ assert.equal(approvedSepidarResourceEnv(prod,{...config,origin:'https://example.test/path'}),null);
++ assert.equal(approvedSepidarResourceEnv(prod,{...config,loginToken:'abc.def.ghi'}),null);
++ assert.equal(approvedSepidarResourceEnv(prod,{...config,enabled:false}),null);
++ const calls:string[]=[];
++ await verifySepidarV101Token(cfg,{loginToken:'abc.def.ghi'},async(url,init)=>{
++   calls.push(String(url));assert.equal(init?.method,'GET');assert.equal(init?.redirect,'manual');return Response.json(true);
++ });
++ assert.deepEqual(calls,['https://example.test/api/IsAuthorized']);
 +});
 diff --git a/crm/src/App.tsx b/crm/src/App.tsx
 --- a/crm/src/App.tsx
