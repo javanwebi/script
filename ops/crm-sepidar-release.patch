@@ -53,7 +53,7 @@ new file mode 100644
 +- Sales proforma: GET /api/Quotations.
 +- Finance final invoices: GET /api/invoices/.
 +
-+Each read accepts one existing JWT, never stores it, requests only a fixed documented path, times out and caps the response at 5 MiB. It shows a maximum of 20 projected rows. There is no persisted sync, no account linking, no sending or publication, no modification of existing workflow or price book, and no outbound POST. CurrencyRef is displayed as an identifier, not guessed as rial/toman. Payment status is not inferred; this manual does not document reading per-invoice receipt allocations via GET. If the response shape is different or too large, no results are assumed or stored.
++The central selection first verifies the existing JWT using GET /api/IsAuthorized (PDF physical page 12). It reads only selected fixed paths, never stores credentials, times out and caps each upstream response at 32 MiB and 100,000 rows. Selected resources return all validated projected rows for local search and pagination; the legacy single-resource preview remains limited to 20. Customers use GET /api/Customers only with the batch-read flag; Remainder and CreditRemainder are shown with their documented credit labels, not inferred debt. Department panels read only the successfully selected sources during the existing 30-minute in-memory session. Direct API 101 requires the configured device and RSA public key, not an API key; gateway keys are sent only when configured. There is no persisted sync, no account linking, no sending or publication, no modification of existing workflow or price book, and no outbound POST. CurrencyRef is displayed as an identifier, not guessed as rial/toman. Payment status is not inferred; this manual does not document reading per-invoice receipt allocations via GET. If the response shape is different or too large, no results are assumed or stored.
 diff --git a/crm/server.ts b/crm/server.ts
 --- a/crm/server.ts
 +++ b/crm/server.ts
@@ -116,8 +116,8 @@ diff --git a/crm/server/routes/sepidarCustomerImportRoutes.ts b/crm/server/route
 new file mode 100644
 --- /dev/null
 +++ b/crm/server/routes/sepidarCustomerImportRoutes.ts
-@@ -0,0 +1,120 @@
-+import { fetchSepidarV101CustomerBatch, previewSepidarV101Resource, readSepidarV101Settings, SepidarV101Error } from '../sepidarV101Customer.ts';
+@@ -0,0 +1,117 @@
++import { fetchSepidarV101CustomerBatch, previewSepidarV101Resource, verifySepidarV101Token, readSepidarV101Settings, SepidarV101Error } from '../sepidarV101Customer.ts';
 +import { Router } from 'express';
 +import { database, transaction } from '../../../server/db/connection.ts';
 +import { requireStaffAuth } from '../auth.ts';
@@ -170,14 +170,11 @@ new file mode 100644
 +          return res.status(400).json({ok:false,code:'SEPIDAR_SELECTION_INVALID'});
 +        if(input.includes('customers')&&!batchCustomersEnabled())
 +          return res.status(403).json({ok:false,code:'SEPIDAR_V101_BATCH_DISABLED'});
++        // A successful HTTP response is not enough: the documented authorization probe must return true.
++        await verifySepidarV101Token(process.env,{loginToken,apiKey});
 +        const read=async(resource:string)=>{
 +          try {
-+            if(resource==='customers'){
-+              const found=await fetchSepidarV101CustomerBatch(process.env,{loginToken,apiKey});
-+              const sample=found.slice(0,20).map(({id,code,title,type})=>({customerId:id,code,title,type}));
-+              return {resource,ok:true,data:{total:found.length,sample,truncated:found.length>sample.length}};
-+            }
-+            const data=await previewSepidarV101Resource(process.env,{resource,loginToken,apiKey});
++            const data=await previewSepidarV101Resource(process.env,{resource,loginToken,apiKey,full:true});
 +            return {resource,ok:true,data};
 +          } catch(error) {
 +            return {resource,ok:false,code:error instanceof SepidarV101Error?error.code:'SEPIDAR_RESOURCE_READ_FAILED'};
@@ -188,7 +185,7 @@ new file mode 100644
 +        for(let i=0;i<input.length;i+=2)items.push(...await Promise.all(input.slice(i,i+2).map(read)));
 +        return res.json({ok:true,items});
 +      }
-+      const data=await previewSepidarV101Resource(process.env,req.body);
++      const data=await previewSepidarV101Resource(process.env,{...req.body,full:false});
 +      return res.json({ok:true,data});
 +    } catch(error) {
 +      if(error instanceof SepidarV101Error)return res.status(error.status).json({ok:false,code:error.code});
@@ -515,7 +512,7 @@ diff --git a/crm/server/sepidarV101Customer.ts b/crm/server/sepidarV101Customer.
 new file mode 100644
 --- /dev/null
 +++ b/crm/server/sepidarV101Customer.ts
-@@ -0,0 +1,162 @@
+@@ -0,0 +1,173 @@
 +import { constants, createPublicKey, publicEncrypt, randomUUID, type KeyObject } from 'node:crypto';
 +
 +type Config = { origin: string; deviceId: string; authorization: 'raw'|'bearer'; publicKey: KeyObject; keyHeader?: 'x-api-key'|'api-key' };
@@ -554,6 +551,7 @@ new file mode 100644
 +  return {id:String(row.CustomerID),code:row.Code,title:row.Title,type:row.CustomerType===1?'person':'company'};
 +}
 +const resources = {
++  customers:'/api/Customers',
 +  products:'/api/Items',
 +  prices:'/api/PriceNoteItems',
 +  warehouses:'/api/Stocks',
@@ -584,11 +582,12 @@ new file mode 100644
 +function projectResource(kind:SepidarV101Resource,row:any) {
 +  if(!row||typeof row!=='object'||Array.isArray(row))throw new SepidarV101Error(422,'SEPIDAR_RESOURCE_MAPPING_INVALID');
 +  switch(kind) {
++    case 'customers': { const customer=normalizeCustomer(row); return {customerId:customer.id,code:customer.code,title:customer.title,type:customer.type,customerGroupId:optionalNumber(row.GroupingRef),remainder:optionalAmount(row.Remainder),creditRemainder:optionalAmount(row.CreditRemainder)}; }
 +    case 'products': return {itemId:whole(row.ItemID),code:label(row.Code),title:label(row.Title),unitId:whole(row.UnitID),active:active(row.IsActive)};
 +    case 'warehouses': return {warehouseId:whole(row.StockID),code:typeof row.Code==='number'?String(whole(row.Code)):label(row.Code),title:label(row.Title),active:active(row.IsActive)};
 +    case 'stock': return {itemId:whole(row.ItemRef),warehouseId:whole(row.StockeRef),tracingId:optionalNumber(row.TracingRef),quantity:numeric(row.Quantity)};
 +    case 'prices': return {priceId:whole(row.PriceNoteItemID),itemId:whole(row.ItemRef),unitId:whole(row.UnitRef),saleTypeId:whole(row.SaleTypeRef),
-+      customerGroupId:optionalNumber(row.CustomerGroupingRef),fee:numeric(row.Fee)};
++      customerGroupId:optionalNumber(row.CustomerGroupingRef),tracingId:optionalNumber(row.TracingRef),fee:numeric(row.Fee)};
 +    default: {
 +      const date=label(row.Date);
 +      if(!/^\d{4}-\d{2}-\d{2}(?:T[^\s]+)?$/.test(date) || !Number.isFinite(Date.parse(date)))throw new SepidarV101Error(422,'SEPIDAR_RESOURCE_MAPPING_INVALID');
@@ -631,7 +630,7 @@ new file mode 100644
 +        const {value,done}=await reader.read();
 +        if(done)break;
 +        size+=value.byteLength;
-+        if(size>(collection?5*1024*1024:65536))throw new SepidarV101Error(413,'SEPIDAR_CUSTOMER_BATCH_TOO_LARGE');
++        if(size>(collection?32*1024*1024:65536))throw new SepidarV101Error(413,'SEPIDAR_CUSTOMER_BATCH_TOO_LARGE');
 +        json+=decoder.decode(value,{stream:true});
 +      }
 +      return JSON.parse(json+decoder.decode());
@@ -659,16 +658,25 @@ new file mode 100644
 +  });
 +}
 +
++export async function verifySepidarV101Token(env:NodeJS.ProcessEnv,input:unknown,request:typeof fetch=fetch) {
++  const body=input as {loginToken?:unknown;apiKey?:unknown}|null;
++  const result=await requestSignedJson(env,body?.loginToken,'/api/IsAuthorized',request,false,body?.apiKey);
++  if(result!==true)throw new SepidarV101Error(401,'SEPIDAR_V101_TOKEN_OR_ACCESS_REJECTED');
++}
++
 +export async function previewSepidarV101Resource(env:NodeJS.ProcessEnv,input:unknown,request:typeof fetch=fetch) {
 +  if(env.CRM_SEPIDAR_V101_RESOURCES_PREVIEW!=='1')throw new SepidarV101Error(403,'SEPIDAR_RESOURCE_PREVIEW_DISABLED');
-+  const body=input as {resource?:unknown;loginToken?:unknown;apiKey?:unknown}|null;
++  const body=input as {resource?:unknown;loginToken?:unknown;apiKey?:unknown;full?:unknown}|null;
 +  const key=body?.resource;
 +  if(typeof key!=='string'||!Object.hasOwn(resources,key))throw new SepidarV101Error(400,'SEPIDAR_RESOURCE_UNKNOWN');
 +  const resource=key as SepidarV101Resource;
++  if(resource==='customers'&&env.CRM_SEPIDAR_V101_BATCH_READ!=='1')throw new SepidarV101Error(403,'SEPIDAR_V101_BATCH_DISABLED');
 +  const data=await requestSignedJson(env,body?.loginToken,resources[resource],request,true,body?.apiKey);
 +  if(!Array.isArray(data))throw new SepidarV101Error(422,'SEPIDAR_RESOURCE_MAPPING_INVALID');
-+  if(data.length>10000)throw new SepidarV101Error(413,'SEPIDAR_RESOURCE_TOO_LARGE');
-+  const items=data.slice(0,20).map(row=>projectResource(resource,row));
++  if(data.length>100000)throw new SepidarV101Error(413,'SEPIDAR_RESOURCE_TOO_LARGE');
++  // Validate all returned rows, even in legacy sample mode. Full mode is bounded and explicitly requested by the authenticated selection route.
++  const projected=data.map(row=>projectResource(resource,row));
++  const items=body?.full===true?projected:projected.slice(0,20);
 +  return {resource,total:data.length,sample:items,truncated:data.length>items.length};
 +}
 +
@@ -879,15 +887,15 @@ diff --git a/crm/src/components/SepidarResourcesPreviewPanel.tsx b/crm/src/compo
 new file mode 100644
 --- /dev/null
 +++ b/crm/src/components/SepidarResourcesPreviewPanel.tsx
-@@ -0,0 +1,188 @@
-+import { useEffect,useRef,useState,type FormEvent } from 'react';
+@@ -0,0 +1,200 @@
++import { useEffect,useMemo,useRef,useState,type FormEvent } from 'react';
 +const path='/api/crm/sepidar/resource-preview';
 +const labels={customers:'مشتریان',products:'کالاها',prices:'قیمت‌ها',warehouses:'انبارها',stock:'موجودی',proformas:'پیش‌فاکتورها',invoices:'فاکتورهای نهایی'};
 +type Kind=keyof typeof labels;
 +type Data={total:number;sample:Record<string,string|number|boolean|null>[];truncated:boolean};
 +const fields:Record<string,string>={itemId:'شناسهٔ کالا',type:'نوع مشتری',code:'کد',title:'نام',unitId:'شناسهٔ واحد',active:'فعال',
 + warehouseId:'شناسهٔ انبار',tracingId:'ردیابی',quantity:'موجودی',priceId:'شناسهٔ قیمت',saleTypeId:'نوع فروش',customerGroupId:'گروه مشتری',
-+ fee:'فی سپیدار',documentId:'شناسهٔ سند',number:'شمارهٔ سند',date:'تاریخ',customerId:'شناسهٔ مشتری',currencyId:'شناسهٔ ارز',amount:'مبلغ سند',netAmount:'مبلغ خالص'};
++ fee:'فی سپیدار',documentId:'شناسهٔ سند',number:'شمارهٔ سند',date:'تاریخ',customerId:'شناسهٔ مشتری',currencyId:'شناسهٔ ارز',amount:'مبلغ سند',netAmount:'مبلغ خالص',remainder:'مانده اعتبار مشتری',creditRemainder:'اعتبار مشتری'};
 +type PreviewResult={resource:Kind;ok:boolean;data?:Data;code?:string};
 +const setupMessage:Record<string,string>={
 + loading:'در حال بررسی تنظیمات اتصال سپیدار…',
@@ -916,6 +924,18 @@ new file mode 100644
 + if(status===429)return readErrors.SEPIDAR_IMPORT_BUSY;
 + if(status===413)return readErrors.SEPIDAR_RESOURCE_TOO_LARGE;
 + return 'خواندن از سپیدار موفق نبود. تنظیمات اتصال و مجوز خواندن را بررسی کنید.';
++}
++function ResourceRows({data}:{data:Data}) {
++ const [query,setQuery]=useState(''),[page,setPage]=useState(0);
++ const filtered=useMemo(()=>{const q=query.trim().toLocaleLowerCase();return q?data.sample.filter(row=>Object.values(row).some(value=>String(value??'').toLocaleLowerCase().includes(q))):data.sample;},[data.sample,query]);
++ const pageSize=50, lastPage=Math.max(0,Math.ceil(filtered.length/pageSize)-1), current=Math.min(page,lastPage);
++ const columns=Object.keys(data.sample[0]??{});
++ return <div className="space-y-2">
++   <p role="status">تعداد دریافتی: {data.total}؛ قابل جست‌وجو: {data.sample.length}{data.truncated?' (نمونه محدود)':''}</p>
++   <label className="block text-sm">جست‌وجو در داده‌های دریافتی<input value={query} onChange={event=>{setQuery(event.target.value);setPage(0);}} className="block w-full rounded border p-2" placeholder="کد، نام یا شماره سند" /></label>
++   {filtered.length>0?<div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr>{columns.map(k=><th key={k} className="p-2 text-right whitespace-nowrap">{fields[k]||k}</th>)}</tr></thead><tbody>{filtered.slice(current*pageSize,(current+1)*pageSize).map((row,i)=><tr key={i} className="border-t">{columns.map(k=><td key={k} className="p-2 whitespace-nowrap">{row[k]==null?'—':typeof row[k]==='boolean'?(row[k]?'بله':'خیر'):row[k]}</td>)}</tr>)}</tbody></table></div>:<p>رکوردی برای نمایش وجود ندارد.</p>}
++   <div className="flex items-center gap-3"><button type="button" disabled={current===0} onClick={()=>setPage(current-1)} className="rounded border px-3 py-2 disabled:opacity-40">قبلی</button><span>صفحه {current+1} از {lastPage+1}؛ {filtered.length} نتیجه</span><button type="button" disabled={current===lastPage} onClick={()=>setPage(current+1)} className="rounded border px-3 py-2 disabled:opacity-40">بعدی</button></div>
++ </div>;
 +}
 +const refreshMs=90_000;
 +let liveRead: { token:string;apiKey?:string;kinds:Kind[];expiresAt:number }|null=null;
@@ -960,7 +980,7 @@ new file mode 100644
 +       return;
 +     }
 +     const resources=wanted.filter(k=>session.kinds.includes(k)&&(k!=='customers'||customersEnabled));
-+     if(!resources.length)return;
++     if(!resources.length){setResults([]);setLastRead(null);setError('این بخش در تنظیمات سپیدار انتخاب نشده است.');return;}
 +     const request=new AbortController();abort=request;
 +     try {
 +       const response=await fetch(path,{method:'POST',credentials:'same-origin',cache:'no-store',
@@ -970,14 +990,14 @@ new file mode 100644
 +       if(disposed||liveRead!==session)return;
 +       if(response.status===401||response.status===403){clearSepidarLiveRead();setResults([]);setLastRead(null);}
 +       if(!response.ok||!body.ok||!Array.isArray(body.items)){
-+         setError('به‌روزرسانی سپیدار انجام نشد. داده را به‌روز فرض نکنید.');return;
++         setResults([]);setLastRead(null);setError('به‌روزرسانی سپیدار انجام نشد. داده را به‌روز فرض نکنید.');return;
 +       }
 +       setResults(body.items);
 +       const successful=body.items.every((item:PreviewResult)=>item.ok===true);
 +       setLastRead(successful?Date.now():null);
 +       setError(successful?'':'بعضی بخش‌ها به‌روز نشدند.');
 +     } catch {
-+       if(!disposed&&liveRead===session)setError('سپیدار پاسخ نداد. داده را به‌روز فرض نکنید.');
++       if(!disposed&&liveRead===session){setResults([]);setLastRead(null);setError('سپیدار پاسخ نداد. داده را به‌روز فرض نکنید.');}
 +     } finally {abort=null;}
 +   }
 +   void refresh();
@@ -1000,7 +1020,7 @@ new file mode 100644
 +   if(central)clearSepidarLiveRead();
 +   setBusy(true);setData(null);setResults([]);setLastRead(null);
 +   try {
-+     const r=await fetch(path,{method:'POST',credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(55_000),
++     const r=await fetch(path,{method:'POST',credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(90_000),
 +       headers:{'Content-Type':'application/json'},
 +       body:JSON.stringify(central?{resources:selected,loginToken,apiKey}:{resource,loginToken,apiKey})});
 +     const result=await r.json().catch(()=>null);
@@ -1009,7 +1029,7 @@ new file mode 100644
 +       const items:PreviewResult[]=Array.isArray(result.items)?result.items:[];
 +       if(!items.length){setError('CRM برای بخش‌های انتخاب‌شده نتیجه‌ای برنگرداند.');return;}
 +       setResults(items);
-+       if(items.some(item=>item.ok))liveRead={token:loginToken,apiKey,kinds:[...selected],expiresAt:Date.now()+30*60_000};
++       if(items.some(item=>item.ok))liveRead={token:loginToken,apiKey,kinds:items.filter(item=>item.ok).map(item=>item.resource),expiresAt:Date.now()+30*60_000};
 +       if(items.every(item=>item.ok))setLastRead(Date.now());
 +       else setError('خواندن همهٔ بخش‌ها موفق نشد. نتیجهٔ هر بخش را پایین ببینید.');
 +       if(!items.some(item=>item.ok))return;
@@ -1026,17 +1046,18 @@ new file mode 100644
 +   } finally{setBusy(false);}
 + }
 + if(!enabled&&!central)return null;
-+ const available=customersEnabled?(['customers',...kinds] as Kind[]):kinds;
++ const available=Array.from(new Set<Kind>(customersEnabled?['customers',...kinds]:kinds.filter(k=>k!=='customers')));
 + return <section className={central?'space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm md:p-6':'space-y-2 rounded-lg border border-slate-200 bg-white p-3'} dir="rtl" aria-busy={busy}>
-+   <h3 className="font-bold">{central?'انتخاب داده‌های سپیدار':`خواندن نمونه از سپیدار: ${kinds.map(k=>labels[k]).join('، ')}`}</h3>
++   <h3 className="font-bold">{central?'انتخاب داده‌های سپیدار':`خواندن زنده از سپیدار: ${kinds.map(k=>labels[k]).join('، ')}`}</h3>
 +   <p className="text-sm leading-6 text-slate-600">خواندن از دادهٔ واقعی سپیدار، بدون تغییر در سپیدار یا ذخیرهٔ کپی در CRM.</p>
 +   {central&&<p role="status" className={enabled?'rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800':'rounded-xl bg-amber-50 p-3 text-sm text-amber-900'}>{enabled?'تنظیمات CRM آماده است. با خواندن داده، اتصال به سپیدار بررسی می‌شود.':setupMessage[connectionStatus]||setupMessage.unavailable}</p>}
 +   {central&&<p>خواندن خودکارِ بخش‌های انتخاب‌شده تا ۳۰ دقیقه در حافظهٔ همین برگه فعال است. پس از خروج یا بازخوانی مرورگر دوباره توکن وارد کنید.</p>}
-+   {central&&results.length>0&&<button type="button" onClick={()=>{clearSepidarLiveRead();setResults([]);}}>قطع خواندن خودکار</button>}
++   {central&&results.length>0&&<button type="button" onClick={()=>{clearSepidarLiveRead();setResults([]);setLastRead(null);}}>قطع خواندن خودکار</button>}
 +   {lastRead!==null&&<p>آخرین خواندن موفق: {new Date(lastRead).toLocaleTimeString('fa-IR')}</p>}
-+   {!liveOnly&&<form onSubmit={submit} noValidate autoComplete="off" className="grid gap-3 rounded-xl bg-slate-50 p-3 md:grid-cols-2 md:p-4">
-+     {central&&<fieldset className="flex flex-wrap gap-2 md:col-span-2" disabled={busy}>
++   {central&&!liveOnly&&<form onSubmit={submit} noValidate autoComplete="off" className="grid gap-3 rounded-xl bg-slate-50 p-3 md:grid-cols-2 md:p-4">
++     {central&&<fieldset className="flex flex-wrap gap-2 md:col-span-2" disabled={busy||!enabled}>
 +       <legend>بخش‌هایی که خوانده شوند</legend>
++       <button type="button" className="rounded border px-3" onClick={()=>setSelected([...available])}>انتخاب همه</button><button type="button" className="rounded border px-3" onClick={()=>setSelected([])}>لغو انتخاب</button>
 +       {available.map(k=><label key={k} className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-sm">
 +         <input type="checkbox" checked={selected.includes(k)} onChange={event=>{
 +           const checked=event.target.checked;
@@ -1044,9 +1065,9 @@ new file mode 100644
 +         }} />{labels[k]}
 +       </label>)}
 +     </fieldset>}
-+     {(central||gatewayKeyRequired)&&<label>API Key<input ref={key} type="password" autoComplete="off" dir="ltr" maxLength={1024} required={gatewayKeyRequired}
++     {gatewayKeyRequired&&<label>API Key<input ref={key} type="password" autoComplete="off" dir="ltr" maxLength={1024} required={gatewayKeyRequired}
 +       placeholder={gatewayKeyRequired?'کلید درگاه تأییدشده':'فقط برای درگاهی که کلید آن روی سرور تنظیم شده'} className="block rounded border p-2" /></label>}
-+     {central&&enabled&&!gatewayKeyRequired&&<small>در اتصال مستقیم API ۱۰۱، فقط Login Token استفاده می‌شود؛ API Key ارسال نمی‌شود.</small>}
++     {central&&enabled&&!gatewayKeyRequired&&<small>در اتصال مستقیم API ۱۰۱، توکن و امضای دستگاه تنظیم‌شده روی سرور استفاده می‌شوند؛ API Key ارسال نمی‌شود.</small>}
 +     {!central&&kinds.length>1&&<label>بخش<select value={resource} disabled={busy} onChange={event=>{setResource(event.target.value as Kind);setData(null);setError('');}} className="block rounded border p-2">{kinds.map(k=><option key={k} value={k}>{labels[k]}</option>)}</select></label>}
 +     <label>Login Token<input ref={token} type="password" dir="ltr" maxLength={4096} required className="block rounded border p-2" /></label>
 +     <button type="submit" className="min-h-11 rounded-xl bg-teal-700 px-4 font-semibold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700 disabled:opacity-60 md:col-span-2" disabled={busy}>{busy?'در حال خواندن از سپیدار…':'خواندن داده‌های انتخاب‌شده'}</button>
@@ -1055,8 +1076,7 @@ new file mode 100644
 +   {error&&<p role="alert" className="rounded-lg border border-red-100 bg-red-50 p-3 text-sm text-red-800">{error}</p>}
 +   {results.map(item=><div key={item.resource} className="rounded border p-2">
 +     <strong>{labels[item.resource]}</strong>
-+     {item.ok&&item.data?<><p>تعداد دریافتی: {item.data.total}؛ نمایش: {item.data.sample.length}</p>
-+       {item.data.sample.map((row,index)=><p key={index}>{Object.entries(row).map(([field,value])=>`${fields[field]||field}: ${value??'—'}`).join(' | ')}</p>)}
++     {item.ok&&item.data?<><ResourceRows data={item.data} />
 +       {item.resource==='invoices'&&<p>روش پرداخت و تسویه در این پاسخ تأیید نشده است.</p>}</>:
 +       <p className="text-sm text-red-800">{readError(item.code)}</p>}
 +   </div>)}
@@ -1090,8 +1110,8 @@ diff --git a/crm/tests/sepidar-customer-import.test.ts b/crm/tests/sepidar-custo
 new file mode 100644
 --- /dev/null
 +++ b/crm/tests/sepidar-customer-import.test.ts
-@@ -0,0 +1,157 @@
-+import { previewSepidarV101Resource } from '../server/sepidarV101Customer.ts';
+@@ -0,0 +1,191 @@
++import { previewSepidarV101Resource, verifySepidarV101Token } from '../server/sepidarV101Customer.ts';
 +import { generateKeyPairSync } from 'node:crypto';
 +import test from 'node:test';
 +import assert from 'node:assert/strict';
@@ -1247,6 +1267,40 @@ new file mode 100644
 + assert.equal(calls,0);
 + assert.deepEqual(await previewSepidarV101Resource(gateway,input,fixture),{resource:'products',total:0,sample:[],truncated:false});
 + assert.equal(calls,1);
++});
++
++test('selected live reads validate token via GET and return every projected row, not just twenty',async()=>{
++ const {publicKey}=generateKeyPairSync('rsa',{modulusLength:2048});
++ const cfg={CRM_SEPIDAR_CUSTOMER_PROTOCOL:'v101',CRM_SEPIDAR_V101_ORIGIN:'https://example.test',CRM_SEPIDAR_V101_INTEGRATION_ID:'7',
++  CRM_SEPIDAR_V101_AUTH_SCHEME:'raw',CRM_SEPIDAR_V101_PUBLIC_KEY_PEM:publicKey.export({type:'spki',format:'pem'}).toString(),
++  CRM_SEPIDAR_V101_RESOURCES_PREVIEW:'1',CRM_SEPIDAR_V101_BATCH_READ:'1'};
++ const creds={loginToken:'abc.def.ghi'};
++ const calls:string[]=[];
++ const fixture:typeof fetch=async(url,init)=>{
++   const path=new URL(String(url)).pathname;calls.push(path);
++   assert.equal(init?.method,'GET');assert.equal(init?.body,undefined);assert.equal(init?.redirect,'manual');
++   if(path==='/api/IsAuthorized')return Response.json(true);
++   assert.equal(path,'/api/Customers');
++   return Response.json(Array.from({length:51},(_,i)=>({CustomerID:i+1,Code:String(i+1),Title:'Customer '+i,CustomerType:2,Remainder:10,CreditRemainder:null,NationalID:'private'})));
++ };
++ await verifySepidarV101Token(cfg,creds,fixture);
++ const result=await previewSepidarV101Resource(cfg,{...creds,resource:'customers',full:true},fixture);
++ assert.deepEqual(calls,['/api/IsAuthorized','/api/Customers']);
++ assert.equal(result.total,51);assert.equal(result.sample.length,51);assert.equal(result.truncated,false);
++ assert.equal(result.sample[50].customerId,'51');assert.ok(!JSON.stringify(result).includes('private'));
++ await assert.rejects(verifySepidarV101Token(cfg,creds,async()=>Response.json(false)),/TOKEN_OR_ACCESS_REJECTED/);
++ await assert.rejects(previewSepidarV101Resource({...cfg,CRM_SEPIDAR_V101_BATCH_READ:'0'},{...creds,resource:'customers',full:true},fixture),/BATCH_DISABLED/);
++ assert.equal(calls.length,2);
++});
++test('full selected catalog reads include more than 10,000 rows and validate malformed late rows',async()=>{
++ const {publicKey}=generateKeyPairSync('rsa',{modulusLength:2048});
++ const cfg={CRM_SEPIDAR_CUSTOMER_PROTOCOL:'v101',CRM_SEPIDAR_V101_ORIGIN:'https://example.test',CRM_SEPIDAR_V101_INTEGRATION_ID:'7',
++  CRM_SEPIDAR_V101_AUTH_SCHEME:'raw',CRM_SEPIDAR_V101_PUBLIC_KEY_PEM:publicKey.export({type:'spki',format:'pem'}).toString(),CRM_SEPIDAR_V101_RESOURCES_PREVIEW:'1'};
++ const input={resource:'products',loginToken:'abc.def.ghi',full:true};
++ const rows=Array.from({length:10438},(_,i)=>({ItemID:i+1,Code:String(i+1),Title:'Part',UnitID:1,IsActive:true}));
++ const result=await previewSepidarV101Resource(cfg,input,async()=>Response.json(rows));
++ assert.equal(result.sample.length,10438);assert.equal(result.truncated,false);
++ await assert.rejects(previewSepidarV101Resource(cfg,input,async()=>Response.json([...rows,{ItemID:0}])),/RESOURCE_MAPPING_INVALID/);
 +});
 diff --git a/crm/src/App.tsx b/crm/src/App.tsx
 --- a/crm/src/App.tsx
