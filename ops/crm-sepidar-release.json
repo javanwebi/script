@@ -72,7 +72,7 @@
     },
     {
       "path": "crm/src/components/SepidarResourcesPreviewPanel.tsx",
-      "blob": "07f8205503df79e74c3d18fbcc33291d768c4140"
+      "blob": "e4affb97a6d7467940974643e9f93c5060029bd9"
     },
     {
       "path": "crm/tests/crm-release-revision.test.ts",
