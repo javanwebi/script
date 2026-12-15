@@ -64,7 +64,7 @@ diff --git a/crm/server.ts b/crm/server.ts
  import { createRetiredSmsRouter } from './server/routes/retiredSmsRoutes.ts';
  import { createWebsitePricePolicyRouter } from './server/routes/websitePricePolicyRoutes.ts';
  import { applySepidarCustomerLedger } from './server/sepidarCustomerLink.ts';
-@@ -69,6 +70,8 @@ import { createFinanceSupplyRouter } from './server/routes/financeSupplyRoutes.t
+@@ -69,6 +70,8 @@
  import { createCrmModulesRouter } from './server/routes/crmModulesRoutes.ts';
  import { createDossierRouter } from './server/routes/dossierRoutes.ts';
  import { claimPostgresCrmWebhookEvent, createPostgresCrmRuntime } from './server/postgresRuntime.ts';
@@ -73,7 +73,7 @@ diff --git a/crm/server.ts b/crm/server.ts
  import { createCanonicalCustomerLinksRouter } from './server/routes/canonicalCustomerLinksRoutes.ts';
  import { createSiteIntegrationTokenHandler, requireSiteIntegrationScope } from './server/siteIntegrationAuth.ts';
  import { database } from '../server/db/connection.ts';
-@@ -93,9 +96,11 @@ const CRM_POSTGRES_RUNTIME = process.env.CRM_RUNTIME_BACKEND === 'postgres';
+@@ -93,9 +96,11 @@
  
  app.use(express.json({ limit: '15mb' }));
  
@@ -86,7 +86,7 @@ diff --git a/crm/server.ts b/crm/server.ts
  });
  
  // The isolated VPS preview is intentionally read-only. It may inspect the
-@@ -127,6 +132,9 @@ if (CRM_POSTGRES_RUNTIME && !CRM_PREVIEW_MODE && process.env.CRM_CANONICAL_LINKS
+@@ -127,10 +132,21 @@
    app.use(createCanonicalCustomerLinksRouter());
  }
  
@@ -96,6 +96,51 @@ diff --git a/crm/server.ts b/crm/server.ts
  // Production CRM routes use a request-scoped PostgreSQL snapshot adapter.
  // The legacy JSON repository remains available only to local development and
  // the explicitly isolated read-only preview.
+ if (CRM_POSTGRES_RUNTIME && !CRM_PREVIEW_MODE) { app.use(createShippingCatalogRouter()); app.use(createQuoteCheckoutRouter()); app.use(createQuoteFulfillmentRouter()); app.use(createWebsitePricePolicyRouter()); }
++// Session restoration uses the same auth router and DB-backed RBAC, but needs no business snapshot.
++const authRouter = createAuthRouter();
++if (CRM_POSTGRES_RUNTIME && !CRM_PREVIEW_MODE) {
++  app.use((req, res, next) => {
++    if (req.method === 'GET' && req.path === '/api/crm/auth/me') return authRouter(req, res, next);
++    return next();
++  });
++}
+ const postgresCrmRuntime = CRM_POSTGRES_RUNTIME ? createPostgresCrmRuntime() : null;
+ if (postgresCrmRuntime) {
+   installCrmRepositoryAdapter(postgresCrmRuntime.adapter);
+@@ -138,7 +154,7 @@
+ }
+ 
+ // Mount Auth & Modular CRM Routers
+-app.use(createAuthRouter());
++app.use(authRouter);
+ app.use(createOperationsRouter());
+ app.use(createFinanceSupplyRouter());
+ app.use(createCrmModulesRouter());
+@@ -851,9 +867,13 @@
+ 
+ app.get('/api/crm/bootstrap', async (req, res, next) => {
+   try {
+-    await sepidarReadOnly.status().catch(() => undefined);
++    const started = Date.now();
++    // Independent reads run concurrently; Sepidar authority remains fail-closed.
++    const [, staffData] = await Promise.all([
++      sepidarReadOnly.status().catch(() => undefined),
++      loadStaffBootstrapData(req.staffAuth),
++    ]);
+     const data = sanitizeDbForClient(req.staffAuth);
+-    const staffData = await loadStaffBootstrapData(req.staffAuth);
+     data.staffUsers = staffData.staffUsers;
+     data.roles = staffData.roles;
+     data.departments = staffData.departments;
+@@ -864,6 +884,7 @@
+       ...(data.settingsLists.salesReps || []),
+     ]));
+     res.setHeader('Cache-Control', 'no-store');
++    res.setHeader('Server-Timing', 'crm-bootstrap;dur=' + (Date.now() - started));
+     res.json({ ok: true, data });
+   } catch (error) {
+     next(error);
 diff --git a/crm/server/releaseRevision.ts b/crm/server/releaseRevision.ts
 new file mode 100644
 --- /dev/null
@@ -1249,7 +1294,7 @@ diff --git a/crm/tests/crm-release-revision.test.ts b/crm/tests/crm-release-revi
 new file mode 100644
 --- /dev/null
 +++ b/crm/tests/crm-release-revision.test.ts
-@@ -0,0 +1,13 @@
+@@ -0,0 +1,29 @@
 +import assert from 'node:assert/strict';
 +import test from 'node:test';
 +import { readCrmReleaseRevision } from '../server/releaseRevision.ts';
@@ -1262,6 +1307,22 @@ new file mode 100644
 + assert.equal(readCrmReleaseRevision('/app/dist',file(JSON.stringify({scope:'sanatpish-crm',revision:sha.slice(0,7)}))),null);
 + assert.equal(readCrmReleaseRevision('/app/dist',file('{oops')),null);
 + assert.equal(readCrmReleaseRevision(null,file(JSON.stringify({scope:'sanatpish-crm',revision:sha}))),null);
++});
++
++// Scoped release regression checks: verify the source wiring, not a measured latency claim.
++test('CRM bootstrap uses authenticated session fast path and keeps explicit refreshes', () => {
++  const server = readFileSync(new URL('../server.ts', import.meta.url), 'utf8');
++  const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8');
++  const fast = server.indexOf("req.path === '/api/crm/auth/me'");
++  const snapshot = server.indexOf('app.use(postgresCrmRuntime.middleware)');
++  assert.ok(fast >= 0 && snapshot > fast);
++  assert.match(server, /return authRouter\(req, res, next\)/);
++  assert.match(server, /app\.use\(authRouter\)/);
++  assert.match(server, /Server-Timing/);
++  assert.match(app, /tracker\.pending === 0/);
++  assert.match(app, /60_000/);
++  assert.match(app, /tracker\.sequence === sequence/);
++  assert.match(app, /if \(!bootstrap && \(isBootLoading \|\| !bootError\)\)/);
 +});
 diff --git a/crm/tests/sepidar-customer-import.test.ts b/crm/tests/sepidar-customer-import.test.ts
 new file mode 100644
@@ -1482,28 +1543,152 @@ diff --git a/crm/src/App.tsx b/crm/src/App.tsx
 --- a/crm/src/App.tsx
 +++ b/crm/src/App.tsx
 @@ -1,4 +1,5 @@
- import { useState, useMemo, useEffect, useCallback, lazy, Suspense } from 'react';
+-import { useState, useMemo, useEffect, useCallback, lazy, Suspense } from 'react';
++import { useState, useMemo, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
 +import { clearSepidarLiveRead, SepidarResourcesPreviewPanel } from './components/SepidarResourcesPreviewPanel';
  import {
    Deal,
    Pipeline,
-@@ -121,6 +122,7 @@
+@@ -80,6 +81,7 @@
+   const [bootstrap, setBootstrap] = useState<CrmBootstrapData | null>(null);
+   const [isBootLoading, setIsBootLoading] = useState(false);
+   const [bootError, setBootError] = useState<string | null>(null);
++  const bootstrapRequest = useRef({ session: null as AuthenticatedSession | null, sequence: 0, pending: 0, lastStarted: 0 });
+ 
+   // Local pipeline editing & view states
+   const [selectedPipelineId, setSelectedPipelineId] = useState('pipeline-site');
+@@ -121,6 +123,8 @@
    // Register global 401 handler to return cleanly to AuthGate
    useEffect(() => {
      setOnUnauthorizedHandler(() => {
 +      clearSepidarLiveRead();
++      bootstrapRequest.current = { session: null, sequence: 0, pending: 0, lastStarted: 0 };
        setSession(null);
        setBootstrap(null);
        setActiveDossier(null);
-@@ -209,6 +211,7 @@
+@@ -169,11 +173,18 @@
+     [bootstrap?.pinnedRecords]
+   );
+ 
+-  // Load & refresh entire persistent CRM database
+-  const refreshBootstrap = useCallback(async () => {
++  // Explicit refreshes after mutations remain independent. Background refresh never overlaps.
++  const refreshBootstrap = useCallback(async (background: boolean = false) => {
+     if (!session) return;
++    const tracker = bootstrapRequest.current;
++    if (tracker.session !== session || (background === true && tracker.pending > 0)) return;
++    const sequence = ++tracker.sequence;
++    tracker.pending += 1;
++    tracker.lastStarted = Date.now();
++    const isCurrent = () => bootstrapRequest.current === tracker && tracker.sequence === sequence;
+     try {
+       const res = await crmApi.bootstrap();
++      if (!isCurrent()) return;
+       setBootstrap(res.data);
+       setBootError(null);
+       if (res.data.pipelines.length > 0) {
+@@ -185,30 +196,49 @@
+         curr ? res.data.deals.find((d) => d.id === curr.id) || null : null
+       );
+     } catch (err: any) {
+-      setBootError(err?.message || 'خطا در اتصال به سرور CRM');
++      if (isCurrent()) setBootError(err?.message || 'خطا در اتصال به سرور CRM');
+     } finally {
+-      setIsBootLoading(false);
++      tracker.pending -= 1;
++      if (isCurrent()) setIsBootLoading(false);
+     }
+   }, [session]);
+ 
+   useEffect(() => {
+     if (!session) return;
++    const tracker = { session, sequence: 0, pending: 0, lastStarted: 0 };
++    bootstrapRequest.current = tracker;
++    setBootError(null);
+     setIsBootLoading(true);
+     void refreshBootstrap();
++    // Preload only the initial workspace chunk; no business data is fabricated.
++    void import('./components/MyWorkspaceView').catch(() => undefined);
++    return () => {
++      if (bootstrapRequest.current === tracker) bootstrapRequest.current = { session: null, sequence: 0, pending: 0, lastStarted: 0 };
++    };
+   }, [session, refreshBootstrap]);
+ 
+-  // Silent 15s background UI refresh
+   useEffect(() => {
+     if (!session) return;
+-    const timer = setInterval(() => {
+-      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+-        void refreshBootstrap();
++    const refreshVisible = () => {
++      const tracker = bootstrapRequest.current;
++      if (document.visibilityState === 'visible' && tracker.session === session &&
++          tracker.pending === 0 && Date.now() - tracker.lastStarted >= 60_000) {
++        void refreshBootstrap(true);
+       }
+-    }, 15_000);
+-    return () => clearInterval(timer);
++    };
++    const timer = window.setInterval(refreshVisible, 60_000);
++    document.addEventListener('visibilitychange', refreshVisible);
++    window.addEventListener('focus', refreshVisible);
++    return () => {
++      window.clearInterval(timer);
++      document.removeEventListener('visibilitychange', refreshVisible);
++      window.removeEventListener('focus', refreshVisible);
++    };
    }, [session, refreshBootstrap]);
  
    const handleLogout = async () => {
 +    clearSepidarLiveRead();
++    bootstrapRequest.current = { session: null, sequence: 0, pending: 0, lastStarted: 0 };
      try {
        await crmApi.logout();
      } catch {
-@@ -998,6 +1001,7 @@
+@@ -582,19 +612,26 @@
+     return <AuthGate onAuthenticated={(s) => setSession(s)} />;
+   }
+ 
+-  if (isBootLoading && !bootstrap) {
++  if (!bootstrap && (isBootLoading || !bootError)) {
+     return (
+-      <div
+-        className="min-h-screen bg-[#f4f6f9] flex flex-col items-center justify-center gap-3 text-slate-700 font-sans"
+-        dir="rtl"
+-      >
+-        <Loader2 className="w-8 h-8 animate-spin text-[#009688]" />
+-        <p className="text-sm font-medium">در حال بارگذاری میزکار CRM صنعت‌پیش...</p>
++      <div className="min-h-screen bg-[#f4f6f9] text-slate-800 font-sans" dir="rtl">
++        <Sidebar isExpanded={isSidebarExpanded} onToggleExpand={() => setIsSidebarExpanded(v => !v)}
++          activeItem={activeNavModule} onSelectItem={setActiveNavModule} effectiveAuth={session.effective}/>
++        <main className={isSidebarExpanded ? 'mr-64' : 'mr-16'} aria-busy="true">
++          <div className="flex min-h-14 items-center justify-between bg-[#1c2841] px-4 text-sm text-white">
++            <span>صنعت‌پیش · CRM</span><button type="button" onClick={handleLogout} className="rounded border border-white/30 px-3 py-1.5">خروج</button>
++          </div>
++          <div className="space-y-4 p-4 md:p-6">
++            <div className="flex items-center gap-2 text-sm text-slate-600" role="status"><Loader2 className="h-4 w-4 animate-spin text-teal-700"/> در حال دریافت اطلاعات واقعی میزکار…</div>
++            <div aria-hidden="true" className="grid gap-3 md:grid-cols-3">{[0,1,2].map(n=><div key={n} className="h-24 animate-pulse rounded-xl border border-slate-200 bg-white"/>)}</div>
++            <div aria-hidden="true" className="h-52 animate-pulse rounded-xl border border-slate-200 bg-white"/>
++          </div>
++        </main>
+       </div>
+     );
+   }
+ 
+-  if (bootError || !bootstrap) {
++  if (!bootstrap) {
+     return (
+       <div
+         className="min-h-screen bg-[#f4f6f9] flex flex-col items-center justify-center gap-4 p-6 text-center font-sans"
+@@ -726,6 +763,7 @@
+           }}
+         />
+ 
++        {bootError && <div role="alert" className="mx-4 mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900" dir="rtl"><span>آخرین دریافت اطلاعات ناموفق بود؛ داده‌های قبلی ممکن است به‌روز نباشند.</span><button type="button" className="font-bold underline" onClick={()=>void refreshBootstrap()}>تلاش مجدد</button></div>}
+         <Suspense fallback={<ModuleLoader />}>
+           {(() => {
+             if (activeDossier) {
+@@ -998,6 +1036,7 @@
            ) : activeNavModule === 'contacts' ? (
              <main className="flex-1 overflow-auto flex flex-col">
                {bootstrap?.canonicalCustomerLinksEnabled && <CanonicalCustomerDirectory onOpenDossier={(id) => openDossier('contact', id)} />}
