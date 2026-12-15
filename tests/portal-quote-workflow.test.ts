@@ -55,3 +55,17 @@ test("customer quote lifecycle is visible and actionable in My Orders", () => {
   assert.match(admin, /isLegacySalesAdminPath\(path\)/);
   assert.match(admin, /window\.location\.replace\(CRM_WORKSPACE_PATH\)/);
 });
+
+ test("quote registration reads and persists only its own namespace in adopted PostgreSQL", () => {
+  const api=read("api/portal.ts"), repo=read("server/db/repository.ts");
+  assert.match(api,/const isolatedInquiry = databaseEnabled\(\) && adoptedSchema\(\) && req.method === "POST" && req.body\?\.action === "inquiry"/);
+  assert.match(api,/isolatedInquiry \? await readPortalInquiryState\(\) : await readDb\(\)/);
+  const inquiry=api.slice(api.indexOf('if (body.action === "inquiry")'),api.indexOf('if (body.action === "quote_decision")'));
+  assert.match(inquiry,/canCreateSignedInInquiry\(auth.user\)/);
+  assert.match(inquiry,/row.customerId === auth.user!\.id && row.requestKey === requestKey/);
+  assert.match(inquiry,/await writeDb\(db, revision, false, \["atlas_admin_inquiries_v1"\]\)/);
+  const scoped=repo.slice(repo.indexOf("export async function readPortalInquiryState"),repo.indexOf("export async function readPortal()"));
+  assert.match(scoped,/repeatable read/);
+  assert.match(scoped,/readDocument\(client,'atlas_admin_inquiries_v1'\)/);
+  assert.doesNotMatch(scoped,/adoptedUsers|persistUsers|adoptedNamespaces/);
+ });

@@ -30,6 +30,13 @@ export async function writeDocument(client:SqlClient,key:string,value:unknown,sc
  }
  await client.query('insert into app_private.document_versions(namespace,scope_id,value_kind,content_sha256,version) values($1,$2,$3,$4,1) on conflict(namespace,scope_id) do update set value_kind=excluded.value_kind,content_sha256=excluded.content_sha256,version=app_private.document_versions.version+1,updated_at=now()',[key,scope,kind,digest]);
 }
+// A signed-in quote submission needs only the canonical inquiry projection and revision.
+export async function readPortalInquiryState():Promise<PortalDatabase>{return transaction(async client=>{
+ await client.query('set transaction isolation level repeatable read');
+ const revision=Number((await client.query('select revision from app_private.portal_version where singleton=true')).rows[0].revision);
+ const inquiries=await readDocument(client,'atlas_admin_inquiries_v1');
+ return {revision,users:[],values:{atlas_admin_inquiries_v1:inquiries}};
+ });}
 export async function readPortal():Promise<PortalDatabase>{return transaction(async client=>{
  await client.query('set transaction isolation level repeatable read');
  const revision=Number((await client.query('select revision from app_private.portal_version where singleton=true')).rows[0].revision);

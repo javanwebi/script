@@ -3,7 +3,7 @@ import {supabaseIdentity,supabaseAuthAction,refreshAuth} from "../server/db/supa
 import {canStaff,namespacePermission,assertStaffDocumentChange} from "../server/db/staffPermissions";
 import {domainFor,isRetiredAgencyNamespace,omitRetiredAgencyNamespaces} from "../server/db/namespaces";
 import {databaseEnabled,adoptedSchema} from "../server/db/connection";
-import {readPortal,writePortal,readDocument} from "../server/db/repository";
+import {readPortal,readPortalInquiryState,writePortal,readDocument} from "../server/db/repository";
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -532,7 +532,9 @@ export default async function handler(
           revision:scopedDb.revision,user:auth.user?safeUser(auth.user):null,admin:false,values:scopedValues});
       }
     }
-    const db = await readDb();
+    const isolatedInquiry = databaseEnabled() && adoptedSchema() && req.method === "POST" && req.body?.action === "inquiry";
+    // On adopted PostgreSQL, session() authenticates against Supabase, not db.users.
+    const db = isolatedInquiry ? await readPortalInquiryState() : await readDb();
     const auth = await session(req, db) as {admin:boolean;staff?:boolean;permissions?:Record<string,string[]>;user?:Row};
     if (req.method === "GET") {
       const guestAnnouncements = Array.isArray(
@@ -868,7 +870,9 @@ export default async function handler(
         items,
       };
       db.values.atlas_admin_inquiries_v1 = [inquiry, ...inquiries];
-      await writeDb(db, revision);
+      // Never rewrite customer accounts, price lists, catalog or other namespaces
+      // when a website customer submits a quote request.
+      await writeDb(db, revision, false, ["atlas_admin_inquiries_v1"]);
       return send(201, { success: true, inquiry, revision: db.revision });
     }
     if (body.action === "quote_decision") {
@@ -1075,6 +1079,11 @@ export default async function handler(
     }
     fail(400, "عملیات نامعتبر است.");
   } catch (error: any) {
+    if(req.method === "POST" && req.body?.action === "inquiry" && (!error.status || error.status >= 500)){
+      // Only a safe SQLSTATE, never customer data, token, SQL parameters or raw errors.
+      const sqlstate = typeof error.code === "string" && /^[0-9A-Z]{5}$/.test(error.code) ? error.code : "UNKNOWN";
+      console.error("[PORTAL_INQUIRY_FAILURE]", "sqlstate="+sqlstate, "status="+(Number(error.status)||500));
+    }
     send(error.status || 500, {
       success: false,
       message: error.status
