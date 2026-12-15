@@ -88,8 +88,8 @@ diff --git a/crm/server.ts b/crm/server.ts
    app.use(createCanonicalCustomerLinksRouter());
  }
  
-+// An opt-in read-only sample in the existing CRM; writing stays limited to isolated test/staging.
-+if (sepidarCustomerFeaturePolicy(process.env).allowPreview) app.use(createSepidarCustomerImportRouter());
++// Status remains reachable; unconfigured installations do not mount any Sepidar mutation handlers.
++app.use(createSepidarCustomerImportRouter({statusOnly:!sepidarCustomerFeaturePolicy(process.env).allowPreview}));
 +
  // Production CRM routes use a request-scoped PostgreSQL snapshot adapter.
  // The legacy JSON repository remains available only to local development and
@@ -116,14 +116,14 @@ diff --git a/crm/server/routes/sepidarCustomerImportRoutes.ts b/crm/server/route
 new file mode 100644
 --- /dev/null
 +++ b/crm/server/routes/sepidarCustomerImportRoutes.ts
-@@ -0,0 +1,119 @@
+@@ -0,0 +1,120 @@
 +import { fetchSepidarV101CustomerBatch, previewSepidarV101Resource, readSepidarV101Settings, SepidarV101Error } from '../sepidarV101Customer.ts';
 +import { Router } from 'express';
 +import { database, transaction } from '../../../server/db/connection.ts';
 +import { requireStaffAuth } from '../auth.ts';
 +import { applySepidarCustomerPlan, assertSepidarCustomerAction, collectSepidarCustomers, CustomerImportError, planSepidarCustomers, sepidarCustomerFeaturePolicy } from '../sepidarCustomerImport.ts';
 +
-+export function createSepidarCustomerImportRouter() {
++export function createSepidarCustomerImportRouter({statusOnly=false}:{statusOnly?:boolean}={}) {
 +  const router = Router();
 +  let active = false;
 +  let availableAt = 0;
@@ -149,6 +149,7 @@ new file mode 100644
 +        gatewayKeyRequired:Boolean(settings?.keyHeader),customersEnabled:Boolean(settings)&&batchCustomersEnabled()});
 +    } catch {return res.json({ok:true,enabled:false,reason:'device'});}
 +  });
++  if(statusOnly)return router;
 +  router.post(resourcesPath,requireStaffAuth,async(req,res)=>{
 +    res.set('Cache-Control','no-store');
 +    if(!req.staffAuth?.isSuperAdmin||!canPreviewResources())return res.status(403).json({ok:false,code:'SEPIDAR_RESOURCE_PREVIEW_DISABLED'});
@@ -878,7 +879,7 @@ diff --git a/crm/src/components/SepidarResourcesPreviewPanel.tsx b/crm/src/compo
 new file mode 100644
 --- /dev/null
 +++ b/crm/src/components/SepidarResourcesPreviewPanel.tsx
-@@ -0,0 +1,185 @@
+@@ -0,0 +1,188 @@
 +import { useEffect,useRef,useState,type FormEvent } from 'react';
 +const path='/api/crm/sepidar/resource-preview';
 +const labels={customers:'مشتریان',products:'کالاها',prices:'قیمت‌ها',warehouses:'انبارها',stock:'موجودی',proformas:'پیش‌فاکتورها',invoices:'فاکتورهای نهایی'};
@@ -893,7 +894,8 @@ new file mode 100644
 + manager:'برای خواندن، باید با حساب مدیر اصلی CRM وارد شوید.',
 + disabled:'خواندن سپیدار در تنظیمات این سرور فعال نشده است.',
 + device:'آدرس سرویس، شناسه و کلید عمومی دستگاه یا روش ارسال توکن در تنظیمات سرور ناقص است.',
-+ unavailable:'CRM به بررسی وضعیت اتصال پاسخ معتبر نداد. صفحه را تازه کنید.',
++ routing:'این نسخه یا مسیر CRM پاسخ وضعیت سپیدار را برنمی‌گرداند. هنوز هیچ درخواستی به سپیدار ارسال نشده است.',
++ unavailable:'سرور CRM نتوانست وضعیت اتصال را بررسی کند. هنوز هیچ درخواستی به سپیدار ارسال نشده است.',
 +};
 +const readErrors:Record<string,string>={
 + SEPIDAR_V101_PREISSUED_TOKEN_REQUIRED:'Login Token معتبر وارد نشده است.',
@@ -934,7 +936,9 @@ new file mode 100644
 +   const abort=new AbortController();
 +   fetch(path,{credentials:'same-origin',cache:'no-store',signal:abort.signal})
 +   .then(async r=>{
-+     if(!r.ok||!/json/i.test(r.headers.get('content-type')||'')){setConnectionStatus(r.status===401?'manager':'unavailable');return;}
++     if(r.status===401||r.status===403){setConnectionStatus('manager');return;}
++     if(r.status===404||(r.ok&&!/json/i.test(r.headers.get('content-type')||''))){setConnectionStatus('routing');return;}
++     if(!r.ok){setConnectionStatus('unavailable');return;}
 +     const status=await r.json();
 +     setEnabled(status.enabled===true);setCustomersEnabled(status.customersEnabled===true);
 +     setGatewayKeyRequired(status.gatewayKeyRequired===true);
