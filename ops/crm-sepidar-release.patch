@@ -1540,6 +1540,257 @@ new file mode 100644
 + });
 + assert.deepEqual(calls,['https://example.test/api/IsAuthorized']);
 +});
+diff --git a/crm/src/components/Sidebar.tsx b/crm/src/components/Sidebar.tsx
+--- a/crm/src/components/Sidebar.tsx
++++ b/crm/src/components/Sidebar.tsx
+@@ -124,7 +124,7 @@
+       badge: approvalsBadgeCount > 0 ? approvalsBadgeCount : null,
+       moduleKey: 'staff',
+     },
+-    { id: 'integrations', title: 'اتصالات (حسابداری و سایت)', icon: ArrowLeftRight, badge: null, moduleKey: 'integrations' },
++    { id: 'integrations', title: 'اتصالات', icon: ArrowLeftRight, badge: null, moduleKey: 'integrations' },
+     {
+       id: 'settings',
+       title: 'تنظیمات و پشتیبان‌گیری',
+
+diff --git a/crm/server/sanatpishClient.ts b/crm/server/sanatpishClient.ts
+--- a/crm/server/sanatpishClient.ts
++++ b/crm/server/sanatpishClient.ts
+@@ -559,12 +559,16 @@
+     });
+ 
+     try {
+-      const [remoteCustomers, mergedInquiries] = await Promise.all([
+-        fetchAllPaginated<any>('/api/v1/customers', 'customers', auditDirection),
++      const [customerFeed, mergedInquiries] = await Promise.all([
++        fetchAllPaginated<any>('/api/v1/customers', 'customers', auditDirection)
++          .then((rows) => ({ rows, available: true }))
++          .catch(() => ({ rows: [], available: false })),
+         // Read every status so customer decisions and Sepidar document references
+         // flow back into the CRM, not just newly pending requests.
+         fetchAllPaginated<any>('/api/v1/inquiries?status=all', 'inquiries', auditDirection),
+       ]);
++
++      const remoteCustomers = customerFeed.rows;
+ 
+       // Enrich only NEW or revision-changed inquiries with GET /api/v1/inquiries/{id}
+       const currentDb = crmRepo.read();
+@@ -733,7 +737,7 @@
+               existing.sepidarDocumentNumber = sepidarDocument?.number ? String(sepidarDocument.number) : existing.sepidarDocumentNumber;
+               existing.sepidarPdfUrl = sepidarDocument?.pdfUrl ? String(sepidarDocument.pdfUrl) : existing.sepidarPdfUrl;
+               existing.sepidarDocumentSyncedAt = sepidarDocument?.asOf ? String(sepidarDocument.asOf) : existing.sepidarDocumentSyncedAt;
+-              existing.notes = String(inq.message || inq.note || inq.description || existing.notes || '');
++              existing.notes = String(inq.notes || inq.message || inq.note || inq.description || existing.notes || '');
+               existing.revision = remoteRevision;
+               existing.updatedAt = now;
+               existing.history.unshift({
+@@ -754,7 +758,7 @@
+           const slaDeadlineAt = new Date(Date.parse(createdAt) + 4 * 60 * 60 * 1000).toISOString();
+           const inquiry: UnifiedInquiryRecord = {
+             id: 'inq-' + crypto.randomUUID(),
+-            code: String(inq.code || ('WEB-' + extId.slice(-16))),
++            code: String(inq.inquiryNumber || inq.requestNumber || inq.code || extId),
+             sourceSystem: 'sanatpish',
+             externalId: extId,
+             dedupeKey: 'sanatpish.inquiry:' + extId,
+@@ -773,7 +777,7 @@
+             sepidarPdfUrl: sepidarDocument?.pdfUrl ? String(sepidarDocument.pdfUrl) : undefined,
+             sepidarDocumentSyncedAt: sepidarDocument?.asOf ? String(sepidarDocument.asOf) : undefined,
+             items: mappedItems,
+-            notes: String(inq.message || inq.note || inq.description || ''),
++            notes: String(inq.notes || inq.message || inq.note || inq.description || ''),
+             slaDeadlineAt,
+             history: [{
+               id: 'hist-' + crypto.randomUUID(),
+@@ -800,7 +804,7 @@
+           d.syncState.lastRecoveryAt = formatPersianDateTime();
+         }
+         d.syncState.consecutiveFailures = 0;
+-        d.syncState.lastError = undefined;
++        d.syncState.lastError = customerFeed.available ? undefined : 'فهرست مشتریان سایت دریافت نشد؛ دریافت درخواست‌ها ادامه یافت.';
+         d.syncState.stats.newCustomersImported += newCustomers;
+         d.syncState.stats.newInquiriesImported += newInquiries;
+         if (mergedInquiries[0]?.id) {
+@@ -808,8 +812,8 @@
+         }
+ 
+         d.sanatpishConfig.lastSyncAt = formatPersianDateTime();
+-        d.sanatpishConfig.lastSyncStatus = 'success';
+-        d.sanatpishConfig.lastSyncMessage = `همگام‌سازی موفق: ${newInquiries} درخواست جدید، ${updatedInquiries} درخواست به‌روزشده، ${newCustomers} مشتری جدید؛ قیمت و اسناد رسمی از سپیدار خوانده می‌شوند.`;
++        d.sanatpishConfig.lastSyncStatus = customerFeed.available ? 'success' : 'error';
++        d.sanatpishConfig.lastSyncMessage = `${customerFeed.available ? 'همگام‌سازی موفق' : 'درخواست‌ها بررسی شدند؛ فهرست مشتریان سایت دریافت نشد'}: ${newInquiries} درخواست جدید، ${updatedInquiries} درخواست به‌روزشده، ${newCustomers} مشتری جدید؛ قیمت و اسناد رسمی از سپیدار خوانده می‌شوند.`;
+       });
+ 
+       return {
+
+diff --git a/crm/src/components/WebsiteProformaWorkspace.tsx b/crm/src/components/WebsiteProformaWorkspace.tsx
+--- a/crm/src/components/WebsiteProformaWorkspace.tsx
++++ b/crm/src/components/WebsiteProformaWorkspace.tsx
+@@ -1,6 +1,8 @@
+-import React, { useState, type ReactNode } from 'react';
++import React, { useEffect, useMemo, useState, type ReactNode } from 'react';
+ import { getProformaWorkspaceAccess } from '../../proformaWorkspaceAccess.ts';
+-import type { CrmBootstrapData } from '../types';
++import type { CrmBootstrapData, SepidarCommercialDocument } from '../types';
++import { crmApi } from '../services/crmApi';
++import { projectOfficialProformas, requestNeedsAction } from './proformaInboxProjection';
+ 
+ type WorkspaceAccess = ReturnType<typeof getProformaWorkspaceAccess>;
+ const statuses: Record<string, string> = {
+@@ -15,25 +17,59 @@
+ };
+ 
+ export default function WebsiteProformaWorkspace({
+-  inquiries, access, documents, onRefresh,
++  inquiries, contacts, sepidarConnected, access, documents, onRefresh,
+ }: {
+   inquiries: CrmBootstrapData['inquiries'];
++  contacts: CrmBootstrapData['contacts'];
++  sepidarConnected: boolean;
+   access: WorkspaceAccess;
+   documents: ReactNode;
+   onRefresh: () => Promise<void>;
+ }) {
+-  const [section, setSection] = useState<'requests' | 'documents'>('requests');
++  const [section, setSection] = useState<'all' | 'requests' | 'documents'>(access.docs ? 'all' : 'requests');
++  const [needsAction, setNeedsAction] = useState(false);
++  const [official, setOfficial] = useState<SepidarCommercialDocument[]>([]);
++  const [offset, setOffset] = useState(0);
++  const [nextOffset, setNextOffset] = useState<number | null>(null);
++  const [officialState, setOfficialState] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
++  const [refreshVersion, setRefreshVersion] = useState(0);
++  const selected = access.docs ? section : 'requests';
++
++  useEffect(() => {
++    if (selected !== 'all' || !access.docs || !sepidarConnected) return;
++    let active = true;
++    setOfficialState('loading');
++    void crmApi.getSepidarProformas(undefined, offset).then(({ data }) => {
++      if (!active) return;
++      setOfficial((before) => [...new Map([...(offset === 0 ? [] : before), ...data.items].map((doc) => [doc.id, doc])).values()]);
++      setNextOffset(typeof data.nextOffset === 'number' && Number.isSafeInteger(data.nextOffset) && data.nextOffset > offset ? data.nextOffset : null);
++      setOfficialState('ready');
++    }).catch(() => { if (active) setOfficialState('error'); });
++    return () => { active = false; };
++  }, [selected, access.docs, sepidarConnected, offset, refreshVersion]);
+   const [notice, setNotice] = useState('');
++  const [search, setSearch] = useState('');
+   const [copyState, setCopyState] = useState<{ reference: string; ok: boolean } | null>(null);
+   const [refreshing, setRefreshing] = useState(false);
++  const rows = (inquiries ?? []).filter((row) => row.sourceSystem === 'sanatpish' && typeof row.externalId === 'string' && row.externalId.trim());
++  const query = search.trim().toLowerCase();
++  const projection = useMemo(() => projectOfficialProformas(
++    access.requests && access.docs && sepidarConnected && selected === 'all' ? official : [],
++    inquiries, contacts,
++  ), [official, inquiries, contacts, access.requests, access.docs, sepidarConnected, selected]);
++  const matches = (values: unknown[]) => !query || values.some((value) => String(value ?? '').toLowerCase().includes(query));
++  const visibleRows = rows.filter((row) => {
++    const doc = projection.linked.get(row.externalId);
++    return (!needsAction || requestNeedsAction(row, Boolean(doc))) &&
++      matches([row.externalId, row.code, row.customerName, row.companyName, doc?.number]);
++  });
++  const unlinked = needsAction ? [] : projection.standalone.filter((doc) =>
++    matches([doc.number, doc.customerName, doc.customerCode, doc.relatedInquiryReference]));
+   if (!access.requests) return <p role="status" className="p-6 text-sm" dir="rtl">دسترسی مشاهدهٔ پیش‌فاکتورها برای این حساب فعال نیست.</p>;
+-
+-  const rows = (inquiries ?? []).filter((row) => row.sourceSystem === 'sanatpish' && typeof row.externalId === 'string' && row.externalId.trim());
+-  const selected = section === 'documents' && access.docs ? 'documents' : 'requests';
+   const refresh = async () => {
+     setRefreshing(true);
+     setNotice('');
+-    try { await onRefresh(); }
++    try { await onRefresh(); if (selected === 'all') { setOffset(0); setRefreshVersion((v) => v + 1); } }
+     catch { setNotice('تازه‌سازی انجام نشد. دوباره تلاش کنید.'); }
+     finally { setRefreshing(false); }
+   };
+@@ -41,25 +77,36 @@
+     <header className="space-y-2 rounded-xl border border-slate-200 bg-white p-4">
+       <h1 className="text-lg font-bold text-slate-900">پیش‌فاکتورها</h1>
+       <p className="text-xs leading-6 text-slate-600">درخواست مشتری از سایت می‌رسد. سند رسمی در سپیدار صادر می‌شود و فقط پس از تأیید کارشناس مجاز به سایت می‌رود.</p>
+-      <div className="flex flex-wrap gap-2">
++      <div className="flex flex-wrap gap-2" aria-label="منبع پیش‌فاکتور">
++        {access.docs && <button type="button" aria-pressed={selected === 'all'} onClick={() => setSection('all')} className="min-h-11 rounded-lg border px-3 text-sm aria-pressed:bg-slate-900 aria-pressed:text-white">همه</button>}
+         <button type="button" aria-pressed={selected === 'requests'} onClick={() => setSection('requests')} className="rounded-lg border px-3 py-2 text-sm aria-pressed:bg-slate-900 aria-pressed:text-white">درخواست‌های سایت</button>
+-        {access.docs && <button type="button" aria-pressed={selected === 'documents'} onClick={() => setSection('documents')} className="rounded-lg border px-3 py-2 text-sm aria-pressed:bg-slate-900 aria-pressed:text-white">اسناد سپیدار</button>}
++        {access.docs && <button type="button" aria-pressed={selected === 'documents'} onClick={() => setSection('documents')} className="rounded-lg border px-3 py-2 text-sm aria-pressed:bg-slate-900 aria-pressed:text-white">پیش‌فاکتورها و اسناد سپیدار</button>}
+       </div>
+     </header>
+     {selected === 'documents' ? documents : <div className="space-y-3">
+       <div className="flex flex-wrap items-center justify-between gap-2">
+-        <h2 className="text-sm font-bold text-slate-800">درخواست‌های پیش‌فاکتور سایت</h2>
++        <h2 className="text-sm font-bold text-slate-800">{selected === 'all' ? 'کارتابل پیش‌فاکتورها' : 'درخواست‌های پیش‌فاکتور سایت'}</h2>
++        <label className="inline-flex min-h-11 items-center gap-2 rounded-lg border bg-white px-3 text-xs">
++          <input type="checkbox" checked={needsAction} onChange={(event) => setNeedsAction(event.currentTarget.checked)} /> فقط نیاز به اقدام
++        </label>
+         <button type="button" disabled={refreshing} onClick={() => void refresh()} className="rounded-lg border bg-white px-3 py-1.5 text-xs disabled:opacity-50">{refreshing ? 'در حال تازه‌سازی…' : 'تازه‌سازی'}</button>
+       </div>
++      <label className="block rounded-xl border border-slate-200 bg-white p-3 text-xs font-semibold text-slate-700">
++        {selected === 'all' ? 'جست‌وجو در نتایج بارگیری‌شده' : 'جست‌وجو در درخواست‌های سایت'}
++        <input value={search} onChange={(event) => setSearch(event.currentTarget.value)} placeholder="شماره پیگیری یا نام مشتری" className="mt-1.5 block min-h-11 w-full rounded-lg border border-slate-300 px-3 text-sm" />
++      </label>
++      {(query || needsAction) && visibleRows.length === 0 && unlinked.length === 0 && <p role="status" className="rounded-lg border bg-white p-4 text-sm text-slate-600">درخواست مطابق این جست‌وجو پیدا نشد.</p>}
+       {notice && <p role="status" className="text-sm">{notice}</p>}
+-      {!rows.length && <p className="rounded-lg border bg-white p-5 text-sm text-slate-500">درخواست پیش‌فاکتوری در محدودهٔ دسترسی شما ثبت نشده است.</p>}
+-      {rows.map((row) => <article key={row.id} className="space-y-2 rounded-lg border border-slate-200 bg-white p-4 text-sm">
++      {selected === 'requests' && !rows.length && <p className="rounded-lg border bg-white p-5 text-sm text-slate-500">درخواست پیش‌فاکتوری در محدودهٔ دسترسی شما ثبت نشده است.</p>}
++      {visibleRows.map((row) => {
++        const document = projection.linked.get(row.externalId);
++        return <article key={row.id} className="space-y-2 rounded-lg border border-slate-200 bg-white p-4 text-sm">
+         <div className="flex flex-wrap items-center justify-between gap-2">
+           <h3 className="font-bold text-slate-900">{row.customerName || 'مشتری سایت'}{row.companyName ? ` · ${row.companyName}` : ''}</h3>
+-          <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs">{statuses[row.status] || 'وضعیت ثبت‌شده'}</span>
++          <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs">{document && row.status !== 'converted' && row.status !== 'cancelled' ? 'پیش‌فاکتور صادر شد' : statuses[row.status] || 'وضعیت ثبت‌شده'}</span>
+         </div>
+         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-50 p-2" dir="rtl">
+-          <div className="min-w-0 text-xs text-slate-600">مرجع ثبت در سپیدار: <code dir="ltr" className="select-all break-all font-semibold text-slate-800">{row.externalId}</code></div>
++          <div className="min-w-0 text-xs text-slate-600">شماره پیگیری سایت / مرجع ثبت در سپیدار: <code dir="ltr" className="select-all break-all font-semibold text-slate-800">{row.externalId}</code></div>
+           <button type="button" className="min-h-10 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-700" onClick={async () => {
+             try {
+               await navigator.clipboard.writeText(row.externalId);
+@@ -70,9 +117,10 @@
+           }}>کپی مرجع</button>
+         </div>
+         {copyState && copyState.reference === row.externalId && <p role="status" className="text-xs text-slate-700">{copyState.ok ? 'مرجع کپی شد.' : 'کپی خودکار انجام نشد؛ شماره را انتخاب و کپی کنید.'}</p>}
+-        {['new', 'reviewing', 'technical_check', 'supply_check', 'pricing'].includes(row.status) &&
++        {document && <OfficialProformaSummary document={document} />}
++        {!document && ['new', 'reviewing', 'technical_check', 'supply_check', 'pricing'].includes(row.status) &&
+           <p className="text-xs text-slate-700"><strong>قدم بعد:</strong> درخواست را بررسی و هنگام صدور سند در سپیدار همین مرجع را وارد کنید.</p>}
+-        {row.status === 'proforma_ready' && <p className="text-xs text-slate-700"><strong>قدم بعد:</strong> سند را در «اسناد سپیدار» بررسی کنید. انتشار فقط با مجوز تأیید انجام می‌شود.</p>}
++        {(document || row.status === 'proforma_ready') && <p className="text-xs text-slate-700"><strong>قدم بعد:</strong> سند را در «اسناد سپیدار» بررسی کنید. انتشار فقط با مجوز تأیید انجام می‌شود.</p>}
+ 
+         {row.assignedExpert && <p className="text-xs text-slate-600">کارشناس: {row.assignedExpert}</p>}
+         {Array.isArray(row.items) && row.items.length > 0 && <details>
+@@ -80,7 +128,28 @@
+           <ul className="mt-2 space-y-1 text-xs">{row.items.map((item: { id?: string; title: string; sku?: string; quantity: number; unit?: string }, index: number) => <li key={item.id ?? index}>{item.title} {item.sku ? <bdi dir="ltr">({item.sku})</bdi> : null} · {item.quantity} {item.unit}</li>)}</ul>
+         </details>}
+         {row.notes && <p className="whitespace-pre-wrap text-xs text-slate-600">{row.notes}</p>}
+-      </article>)}
++      </article>;
++      })}
++      {selected === 'all' && <>
++        {!sepidarConnected && <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">سپیدار در دسترس نیست؛ فقط درخواست‌های سایت نمایش داده می‌شوند.</p>}
++        {sepidarConnected && officialState === 'loading' && <p role="status" className="p-3 text-xs text-slate-600">در حال خواندن پیش‌فاکتورهای سپیدار…</p>}
++        {sepidarConnected && officialState === 'error' && <p role="status" className="p-3 text-xs text-amber-900">دریافت پیش‌فاکتورهای سپیدار کامل نشد. تازه‌سازی را امتحان کنید.</p>}
++        {unlinked.map((document) => <article key={document.id} className="space-y-2 rounded-lg border border-slate-200 bg-white p-4 text-sm">
++          <h3 className="font-bold text-slate-900">{document.customerName || 'مشتری سپیدار'}</h3>
++          <OfficialProformaSummary document={document} />
++        </article>)}
++        {sepidarConnected && officialState === 'ready' && !rows.length && !official.length && <p className="rounded-lg border bg-white p-5 text-sm text-slate-500">پیش‌فاکتور یا درخواست قابل نمایشی در محدودهٔ دسترسی شما نیست.</p>}
++        {sepidarConnected && officialState === 'ready' && nextOffset !== null && <button type="button" onClick={() => setOffset(nextOffset)} className="min-h-11 rounded-lg border bg-white px-4 text-sm font-semibold">نمایش پیش‌فاکتورهای بیشتر سپیدار</button>}
++      </>}
+     </div>}
+   </section>;
+ }
++
++
++function OfficialProformaSummary({document}: {document: SepidarCommercialDocument}) {
++  return <div className="flex flex-wrap items-center gap-3 rounded-lg bg-teal-50 p-3 text-xs text-teal-950">
++    <span className="font-semibold">سند سپیدار <bdi dir="ltr">{document.number}</bdi></span>
++    <span>{document.totalAmount.toLocaleString('fa-IR')} {document.currency === 'TOMAN' ? 'تومان' : 'ریال'}</span>
++    {document.pdfUrl?.startsWith('https://') && <a className="font-semibold underline" href={document.pdfUrl} target="_blank" rel="noopener noreferrer">مشاهدهٔ PDF</a>}
++  </div>;
++}
+
 diff --git a/crm/src/App.tsx b/crm/src/App.tsx
 --- a/crm/src/App.tsx
 +++ b/crm/src/App.tsx
@@ -1697,15 +1948,86 @@ diff --git a/crm/src/App.tsx b/crm/src/App.tsx
                <ContactsView
                  contacts={contacts}
                  priceLists={priceLists}
-diff --git a/crm/src/components/Sidebar.tsx b/crm/src/components/Sidebar.tsx
---- a/crm/src/components/Sidebar.tsx
-+++ b/crm/src/components/Sidebar.tsx
-@@ -124,7 +124,7 @@
-       badge: approvalsBadgeCount > 0 ? approvalsBadgeCount : null,
-       moduleKey: 'staff',
-     },
--    { id: 'integrations', title: 'اتصالات (حسابداری و سایت)', icon: ArrowLeftRight, badge: null, moduleKey: 'integrations' },
-+    { id: 'integrations', title: 'اتصالات', icon: ArrowLeftRight, badge: null, moduleKey: 'integrations' },
-     {
-       id: 'settings',
-       title: 'تنظیمات و پشتیبان‌گیری',
+@@ -1032,6 +1071,8 @@
+             <main className="flex-1 overflow-auto flex flex-col">
+               <WebsiteProformaWorkspace
+                 inquiries={bootstrap.inquiries}
++                contacts={contacts}
++                sepidarConnected={bootstrap.sepidarAuthority.connected}
+                 access={proformaAccess}
+                 onRefresh={refreshBootstrap}
+                 documents={<ProformasView
+
+diff --git a/crm/src/components/proformaInboxProjection.ts b/crm/src/components/proformaInboxProjection.ts
+new file mode 100644
+--- /dev/null
++++ b/crm/src/components/proformaInboxProjection.ts
+@@ -0,0 +1,35 @@
++type SiteRequest = { sourceSystem?: string; externalId?: string; contactId?: string; status?: string; assignedExpert?: string; sepidarDocumentId?: string };
++type Contact = { id: string; accountingCode?: string | null };
++type Document = { id: string; relatedInquiryReference?: string; customerCode: string };
++
++export function projectOfficialProformas<T extends Document>(documents: T[], requests: SiteRequest[], contacts: Contact[]) {
++  const accountCodes = new Map(contacts.map((contact) => [contact.id, contact.accountingCode]));
++  const references = new Map<string, string | undefined | null>();
++  for (const request of requests) {
++    if (request.sourceSystem !== 'sanatpish' || !request.externalId) continue;
++    references.set(request.externalId, references.has(request.externalId) ? null : accountCodes.get(request.contactId ?? ''));
++  }
++  const candidates = new Map<string, T[]>();
++  const standalone: T[] = [];
++  for (const doc of documents) {
++    const reference = doc.relatedInquiryReference;
++    const code = reference && references.get(reference);
++    if (!reference || !code || doc.customerCode !== code) { standalone.push(doc); continue; }
++    const matches = candidates.get(reference) ?? [];
++    matches.push(doc);
++    candidates.set(reference, matches);
++  }
++  const linked = new Map<string, T>();
++  for (const [reference, matches] of candidates) {
++    if (matches.length === 1) linked.set(reference, matches[0]);
++    else standalone.push(...matches); // Ambiguous matches are never attached to a customer request.
++  }
++  return { linked, standalone };
++}
++
++export function requestNeedsAction(request: SiteRequest, hasMatchingDocument: boolean) {
++  if (request.status === 'cancelled' || request.status === 'converted') return false;
++  return !request.assignedExpert ||
++    ['new', 'reviewing', 'technical_check', 'supply_check', 'pricing'].includes(request.status ?? '') ||
++    ((hasMatchingDocument || request.status === 'proforma_ready') && !request.sepidarDocumentId);
++}
+
+diff --git a/crm/tests/proforma-inbox-projection.test.ts b/crm/tests/proforma-inbox-projection.test.ts
+new file mode 100644
+--- /dev/null
++++ b/crm/tests/proforma-inbox-projection.test.ts
+@@ -0,0 +1,27 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import { projectOfficialProformas, requestNeedsAction } from '../src/components/proformaInboxProjection';
++
++const request = {sourceSystem:'sanatpish', externalId:'INQ-1', contactId:'c1'};
++const contact = {id:'c1',accountingCode:'101'};
++const exact = {id:'d1',relatedInquiryReference:'INQ-1',customerCode:'101'};
++
++test('exact reference and accounting code produce one linked row', () => {
++  const prior = {id:'old',customerCode:'101'};
++  const wrong = {...exact,id:'wrong',customerCode:'100'};
++  const result = projectOfficialProformas([exact,prior,wrong],[request],[contact]);
++  assert.deepEqual(result.linked.get('INQ-1'),exact);
++  assert.deepEqual(result.standalone,[prior,wrong]);
++});
++test('neither a duplicate reference nor ambiguous documents attach automatically', () => {
++  assert.equal(projectOfficialProformas([exact],[request,request],[contact]).linked.size,0);
++  assert.equal(projectOfficialProformas([exact,{...exact,id:'d2'}],[request],[contact]).linked.size,0);
++  assert.equal(projectOfficialProformas([exact],[request],[]).linked.size,0);
++});
++test('action filter distinguishes new, unpublished, sent and closed', () => {
++  const assigned={...request,assignedExpert:'a'};
++  assert.equal(requestNeedsAction({...assigned,status:'new'},false),true);
++  assert.equal(requestNeedsAction({...assigned,status:'proforma_ready'},true),true);
++  assert.equal(requestNeedsAction({...assigned,status:'proforma_ready',sepidarDocumentId:'d'},true),false);
++  assert.equal(requestNeedsAction({...request,status:'cancelled'},true),false);
++});

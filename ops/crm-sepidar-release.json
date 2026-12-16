@@ -83,12 +83,28 @@
       "blob": "3a1410470f47a088db2207279241534ee55b4b2d"
     },
     {
-      "path": "crm/src/App.tsx",
-      "blob": "809234b589f32114aa469c3759b70b8ac2cdd69f"
-    },
-    {
       "path": "crm/src/components/Sidebar.tsx",
       "blob": "0d08249118c95bc220bb75a21f9317920149cf76"
+    },
+    {
+      "path": "crm/server/sanatpishClient.ts",
+      "blob": "63b254d893351d186a9cde132b1ff7d53433adfb"
+    },
+    {
+      "path": "crm/src/components/WebsiteProformaWorkspace.tsx",
+      "blob": "62e29087b1c0a2ee731d37e907f1d22cf4cad6a7"
+    },
+    {
+      "path": "crm/src/App.tsx",
+      "blob": "98dca1cb35c6412b1394e6342ebcec6d8d390760"
+    },
+    {
+      "path": "crm/src/components/proformaInboxProjection.ts",
+      "blob": "0c6352bc2596c2ab5777c422d30501ba5c01b0d7"
+    },
+    {
+      "path": "crm/tests/proforma-inbox-projection.test.ts",
+      "blob": "3b3145a55f5ed42df8eb43a2d441c32bb5476815"
     }
   ]
 }
