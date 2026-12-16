@@ -749,20 +749,12 @@ export const ConsumerDashboardPage: React.FC = () => {
           )}
           {activeTab === "orders" && (
             <div className="consumer-orders-section bg-white rounded-3xl border border-slate-200 p-5 sm:p-6 shadow-xs space-y-5">
-              <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-100">
-                <div>
-                  <h3 className="font-black text-base text-slate-800 flex items-center gap-2">
-                    <Truck className="w-5 h-5 text-[#E06518]" />
-                    <span>سفارش‌های من</span>
-                  </h3>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    {portalLabel(
-                      "پیگیری درخواست‌های پیش‌فاکتور، خریدهای تأییدشده، سفارش‌ها و مرسوله‌ها",
-                    )}
-                  </p>
-                </div>
-
-              </div>
+              <header className="relative overflow-hidden rounded-2xl bg-slate-950 px-4 py-5 text-white sm:px-6 sm:py-6">
+                <div aria-hidden="true" className="pointer-events-none absolute inset-y-4 right-0 w-1 rounded-l bg-[#E56B1E]" />
+                <p className="text-xs font-bold text-orange-300">پیگیری خرید</p>
+                <h2 className="mt-1 text-xl font-black sm:text-2xl">سفارش‌های من</h2>
+                <p className="mt-2 text-sm leading-6 text-slate-300">وضعیت درخواست‌های پیش‌فاکتور، پرداخت و ارسال را اینجا دنبال کنید.</p>
+              </header>
 
               <CustomerOrderFilters value={orderFilter} onChange={setOrderFilter} counts={filterCounts} />
               <Suspense fallback={panelFallback}>
