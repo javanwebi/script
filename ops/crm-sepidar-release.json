@@ -89,6 +89,14 @@
     {
       "path": "crm/src/components/Sidebar.tsx",
       "blob": "0d08249118c95bc220bb75a21f9317920149cf76"
+    },
+    {
+      "path": "crm/server/sanatpishClient.ts",
+      "blob": "63b254d893351d186a9cde132b1ff7d53433adfb"
+    },
+    {
+      "path": "crm/src/components/WebsiteProformaWorkspace.tsx",
+      "blob": "8448c3818feb2b8985d483d44d81b4f2105ea723"
     }
   ]
 }
