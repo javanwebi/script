@@ -590,113 +590,62 @@ export const AccountPage: React.FC = () => {
           <div className="space-y-6">
             {/* بخش ۱: سفارش‌های ثبت‌شده و دانلود لیست قیمت در صورت انتشار */}
             <div className="bg-white rounded-3xl border border-slate-200 p-5 sm:p-6 shadow-xs space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-100">
-                <div>
-                  <h3 className="font-black text-base text-slate-900 flex items-center gap-2">
-                    <Package className="w-5 h-5 text-[#E06518]" />
-                    <span>سفارش‌های من</span>
-                  </h3>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    {portalLabel(
-                      "مشاهده وضعیت سفارش‌های ثبت‌شده، پیش‌فاکتورها و دریافت مستقیم فایل اکسل لیست قیمت من",
-                    )}
-                  </p>
-                </div>
-
-              </div>
+              <header className="relative overflow-hidden rounded-2xl bg-slate-950 px-4 py-5 text-white sm:px-6 sm:py-6">
+                <div aria-hidden="true" className="pointer-events-none absolute inset-y-4 right-0 w-1 rounded-l bg-[#E56B1E]" />
+                <p className="text-xs font-bold text-orange-300">پیگیری خرید</p>
+                <h2 className="mt-1 text-xl font-black sm:text-2xl">سفارش‌های من</h2>
+                <p className="mt-2 text-sm leading-6 text-slate-300">وضعیت درخواست‌های پیش‌فاکتور، پرداخت و ارسال را اینجا دنبال کنید.</p>
+              </header>
 
               <CustomerOrderFilters value={orderFilter} onChange={setOrderFilter} counts={filterCounts} />
               <PortalInquiries labels={resolvedConfig.labels} filter={orderFilter} hideHeader />
               {filterCounts[orderFilter] === 0 && <p className="rounded-xl bg-slate-50 p-6 text-sm text-slate-500">درخواست یا سفارشی با این وضعیت یافت نشد.</p>}
-              {filteredOrders.length > 0 && <div className="overflow-x-auto rounded-2xl border border-slate-200">
-                <table className="w-full text-xs text-right border-collapse">
-                  <thead className="bg-slate-50 border-b border-slate-200 text-slate-700">
-                    <tr>
-                      <th className="py-3 px-4 font-bold">
-                        {portalLabel("شماره سفارش / فاکتور")}
-                      </th>
-                      <th className="py-3 px-4 font-bold">
-                        {portalLabel("تاریخ ثبت")}
-                      </th>
-                      <th className="py-3 px-4 font-bold">
-                        {portalLabel("تعداد اقلام")}
-                      </th>
-                      <th className="py-3 px-4 font-bold">
-                        {portalLabel("مبلغ کل سفارش (تومان)")}
-                      </th>
-                      <th className="py-3 px-4 font-bold">
-                        {portalLabel("کد رهگیری باربری")}
-                      </th>
-                      <th className="py-3 px-4 font-bold">
-                        {portalLabel("وضعیت ارسال")}
-                      </th>
-                      <th className="py-3 px-4 font-bold">وضعیت پرداخت</th>
-                      <th className="py-3 px-4 font-bold">فاکتور نهایی</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {orders.length === 0 && (
-                      <tr>
-                        <td
-                          colSpan={8}
-                          className="p-6 text-center text-sm text-slate-500"
-                        >
-                          هنوز سفارشی برای این حساب ثبت نشده است.
-                        </td>
-                      </tr>
-                    )}
-                    {filteredOrders.map((ord) => (
-                      <tr key={ord.id} className="hover:bg-slate-50">
-                        <td
-                          className="py-3 px-4 font-mono font-black text-slate-900"
-                          dir="ltr"
-                        >
-                          {ord.orderNumber}
-                        </td>
-                        <td className="py-3 px-4">{ord.date}{ord.requestedDeliveryDate && <small className="block">تحویل درخواستی: {new Date(ord.requestedDeliveryDate + "T12:00:00Z").toLocaleDateString("fa-IR", {timeZone:"Asia/Tehran"})}</small>}{ord.deliveryNotes && <small className="block break-words">{ord.deliveryNotes}</small>}</td>
-                        <td className="py-3 px-4 font-mono">
-                          {toPersianDigits(ord.itemsCount)}
-                          {portalLabel("قلم کالا")}
-                        </td>
-                        <td className="py-3 px-4 font-mono font-black text-emerald-700">
-                          {formatPrice(ord.totalAmount)}
-                          {portalLabel("تومان")}
-                        </td>
-                        <td
-                          className="py-3 px-4 font-mono text-slate-600"
-                          dir="ltr"
-                        >
-                          {ord.trackingCode}
-                        </td>
-                        <td className="py-3 px-4">
-                          <span className="text-emerald-700 font-bold text-xs">
-                            {ord.statusText}
-                          </span>
-                        </td>
-                        <td className="py-3 px-4 text-xs font-bold">
+              {filteredOrders.length > 0 && (
+                <section aria-label="سفارش‌های ثبت‌شده" className="grid gap-3 lg:grid-cols-2">
+                  {filteredOrders.map((ord) => (
+                    <article key={ord.id} className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="text-xs text-slate-600">شماره سفارش</p>
+                          <bdi dir="ltr" className="mt-1 block break-all text-base font-black text-slate-900">{ord.orderNumber}</bdi>
+                        </div>
+                        <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-700">{ord.statusText}</span>
+                      </div>
+                      <dl className="mt-4 grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-3 text-xs">
+                        <div><dt className="text-slate-600">تاریخ ثبت</dt><dd className="mt-1 font-bold">{ord.date}</dd></div>
+                        <div><dt className="text-slate-600">مبلغ سفارش</dt><dd className="mt-1 font-bold">{formatPrice(ord.totalAmount)} تومان</dd></div>
+                        <div><dt className="text-slate-600">اقلام</dt><dd className="mt-1 font-bold">{toPersianDigits(ord.itemsCount)} قلم</dd></div>
+                        <div><dt className="text-slate-600">پرداخت</dt><dd className="mt-1 font-bold">
                           {ord.paymentStatus === "paid" ? "پرداخت تأییدشده"
                             : ord.paymentStatus === "credit_approved" ? "اعتبار تأییدشده"
                             : ord.paymentStatus === "credit_rejected" ? "اعتبار ردشده"
+                            : ord.paymentStatus === "awaiting_payment" ? "در انتظار پرداخت"
                             : "در انتظار تأیید"}
                           {ord.paymentMethod === "credit" ? " · اعتباری" : ord.paymentMethod === "transfer" ? " · حواله" : ""}
-                        </td>
-                        <td className="py-3 px-4">
-                          {ord.invoiceDocumentUrl ? (
-                            <a href={ord.invoiceDocumentUrl} target="_blank" rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1 rounded-lg bg-orange-50 px-2.5 py-1.5 font-bold text-[#E56B1E]">
-                              <FileText className="h-3.5 w-3.5" />
-                              دانلود PDF
-                            </a>
-                          ) : (
-                            <span className="text-[11px] text-slate-400">هنوز صادر نشده</span>
-                          )}
-                          {ord.invoiceNumber && <small className="mt-1 block font-mono text-slate-500" dir="ltr">{ord.invoiceNumber}</small>}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>}
+                        </dd></div>
+                      </dl>
+                      {(ord.trackingCode || ord.carrier || ord.requestedDeliveryDate || ord.deliveryNotes) && (
+                        <details className="mt-3 border-b border-slate-100 pb-3 text-xs leading-6 text-slate-700">
+                          <summary className="cursor-pointer font-bold">جزئیات ارسال</summary>
+                          {ord.carrier && <p>روش ارسال: {ord.carrier}</p>}
+                          {ord.trackingCode && <p>کد رهگیری: <bdi dir="ltr">{ord.trackingCode}</bdi></p>}
+                          {ord.requestedDeliveryDate && <p>تحویل درخواستی: {new Date(ord.requestedDeliveryDate + "T12:00:00Z").toLocaleDateString("fa-IR", {timeZone:"Asia/Tehran"})}</p>}
+                          {ord.deliveryNotes && <p className="break-words">{ord.deliveryNotes}</p>}
+                        </details>
+                      )}
+                      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                        {ord.invoiceDocumentUrl ? (
+                          <a href={ord.invoiceDocumentUrl} target="_blank" rel="noopener noreferrer"
+                            className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-orange-50 px-3 font-bold text-orange-900">
+                            <FileText className="h-4 w-4" aria-hidden="true" /> دانلود PDF فاکتور
+                          </a>
+                        ) : <span className="text-slate-600">فاکتور نهایی هنوز صادر نشده</span>}
+                        {ord.invoiceNumber && <bdi dir="ltr" className="break-all font-mono text-slate-600">{ord.invoiceNumber}</bdi>}
+                      </div>
+                    </article>
+                  ))}
+                </section>
+              )}
             </div>
 
             {/* بخش ۲: جدول کامل «لیست قیمت من» و ثبت سریع در سفارش */}
