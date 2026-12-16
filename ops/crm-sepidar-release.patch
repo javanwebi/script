@@ -1,5 +1,6 @@
 diff --git a/crm/docs/SEPIDAR_CUSTOMER_IMPORT_TEST.md b/crm/docs/SEPIDAR_CUSTOMER_IMPORT_TEST.md
 new file mode 100644
+index 000000000..27d4d5471
 --- /dev/null
 +++ b/crm/docs/SEPIDAR_CUSTOMER_IMPORT_TEST.md
 @@ -0,0 +1,11 @@
@@ -16,6 +17,7 @@ new file mode 100644
 +A single operational CRM instance can expose the same manager form for reading only. After release approval and confirmation of the provider contract, the server operator can set CRM_SEPIDAR_CUSTOMER_PREVIEW=1 together with the verified configuration above. It is off by default. It does not create another CRM or a test service. The real CRM reads linked contact IDs solely for conflict checks and never writes when this is the only flag. The apply action is rejected before contacting Sepidar in the operational environment; the API does not return a confirmation digest and the UI has no apply action. Do not configure or enable this on production without separate approval.
 diff --git a/crm/docs/SEPIDAR_REVIEW_ARTIFACT.md b/crm/docs/SEPIDAR_REVIEW_ARTIFACT.md
 new file mode 100644
+index 000000000..3bdb7477c
 --- /dev/null
 +++ b/crm/docs/SEPIDAR_REVIEW_ARTIFACT.md
 @@ -0,0 +1,7 @@
@@ -28,6 +30,7 @@ new file mode 100644
 +Do not deploy the review branch to production. Reconcile the operational PostgreSQL CRM source with main explicitly and verify that the applied database schema, runtime dependencies, traffic route, and rollback procedure match before release. Keep all existing VPS files and service settings, with no silent migrations or Nginx changes. No change in this PR reads real credentials or writes customer data.
 diff --git a/crm/docs/SEPIDAR_V101_CUSTOMER.md b/crm/docs/SEPIDAR_V101_CUSTOMER.md
 new file mode 100644
+index 000000000..7038b1c3e
 --- /dev/null
 +++ b/crm/docs/SEPIDAR_V101_CUSTOMER.md
 @@ -0,0 +1,7 @@
@@ -40,6 +43,7 @@ new file mode 100644
 +Optional CRM_SEPIDAR_V101_BATCH_READ=1 exposes the documented GET /api/Customers list. The v101 manual documents no paging for it. A response exceeding 5 MiB or 1,000 records is rejected completely. The admin sees summary counts and up to 20 rows; other sensitive fields are never projected. Staging apply is confirmed and limited to 100 records; production preview cannot apply. Invoices, products, prices and stock remain outside this change. Production remains preview-only and off by default. No server deployment or live account test is included.
 diff --git a/crm/docs/SEPIDAR_V101_RESOURCES.md b/crm/docs/SEPIDAR_V101_RESOURCES.md
 new file mode 100644
+index 000000000..218f04b96
 --- /dev/null
 +++ b/crm/docs/SEPIDAR_V101_RESOURCES.md
 @@ -0,0 +1,13 @@
@@ -56,7 +60,23 @@ new file mode 100644
 +The central selection first verifies the existing JWT using GET /api/IsAuthorized (PDF physical page 12). It reads only selected fixed paths, never stores credentials, times out and caps each upstream response at 32 MiB and 100,000 rows. Selected resources return all validated projected rows for local search and pagination; the legacy single-resource preview remains limited to 20. Customers use GET /api/Customers only with the batch-read flag; Remainder and CreditRemainder are shown with their documented credit labels, not inferred debt. Department panels read only the successfully selected sources during the existing 30-minute in-memory session. Direct API 101 requires the configured device and RSA public key, not an API key; gateway keys are sent only when configured. There is no persisted sync, no account linking, no sending or publication, no modification of existing workflow or price book, and no outbound POST. CurrencyRef is displayed as an identifier, not guessed as rial/toman. Payment status is not inferred; this manual does not document reading per-invoice receipt allocations via GET. If the response shape is different or too large, no results are assumed or stored.
 +
 +Production host-admin provisioning: the read-only resource routes also accept a root-owned regular file /workspace/.sepidar-read-config.json (maximum 16 KiB, not group/world writable), only in the adopted production PostgreSQL runtime with DATABASE_ENV set. The host file lives in the existing read-only /workspace bind. JSON schema: { "version": 1, "enabled": true, "origin": "https://approved-host", "integrationId": "7", "authorization": "raw", "publicKeyPem": "<registered RSA public key PEM>", "gatewayKeyHeader": "x-api-key" }. Gateway header is optional, only if vendor-confirmed. The example host and ID are placeholders. Never include a token, API key value or private key. The server validates configuration on each request; no restart, database write, new container or Nginx change is required. Browser input cannot change the approved origin. Existing customer apply policy is unchanged. For removal, disable the root-approved config (or remove that specific file); existing environment flags still apply. The actual vendor credentials and endpoint must be tested separately.
+diff --git a/crm/docs/WEBSITE_INQUIRY_PHASE_1.md b/crm/docs/WEBSITE_INQUIRY_PHASE_1.md
+new file mode 100644
+index 000000000..d1f1f11fd
+--- /dev/null
++++ b/crm/docs/WEBSITE_INQUIRY_PHASE_1.md
+@@ -0,0 +1,9 @@
++# Website inquiry intake: acceptance criteria
++
++Stage 1 covers request intake and the sales queue, not payment, invoice issuance or shipment.
++
++- The website owns authenticated request ID and customer ownership. CRM reads only eligible website rows in existing adopted PostgreSQL, using the existing database environment, never Sepidar or a new credential. No DB grants or migrations are included.
++- The import uses an existing durable cursor; recent records are included in every batch. CRM retains exact tracking ID. Inquiries do not imply reserved inventory.
++- Sales users see a role-scoped queue with the first 20 results and a separate detail surface. Search matches full tracking IDs including localized digits. Only actual evidence advances an official-document or customer-response stage.
++- A disconnected Sepidar must never hide website requests. Unlinked or ambiguous official documents stay separate and publishing is controlled by the original server permission.
++- Evidence required before counting the phase operational: with Sepidar disconnected or unavailable, use one authorized existing website request; record exact site ID, locate the same ID and item quantities in CRM with the allowed role, refresh twice without duplication, and check a restricted account cannot see it. Use a sanitized log and the actual running revision if the ID does not appear. No production test was performed by this patch.
 diff --git a/crm/server.ts b/crm/server.ts
+index d775e0ce1..a5119f3ec 100644
 --- a/crm/server.ts
 +++ b/crm/server.ts
 @@ -1,3 +1,4 @@
@@ -64,7 +84,7 @@ diff --git a/crm/server.ts b/crm/server.ts
  import { createRetiredSmsRouter } from './server/routes/retiredSmsRoutes.ts';
  import { createWebsitePricePolicyRouter } from './server/routes/websitePricePolicyRoutes.ts';
  import { applySepidarCustomerLedger } from './server/sepidarCustomerLink.ts';
-@@ -69,6 +70,8 @@
+@@ -69,6 +70,8 @@ import { createFinanceSupplyRouter } from './server/routes/financeSupplyRoutes.t
  import { createCrmModulesRouter } from './server/routes/crmModulesRoutes.ts';
  import { createDossierRouter } from './server/routes/dossierRoutes.ts';
  import { claimPostgresCrmWebhookEvent, createPostgresCrmRuntime } from './server/postgresRuntime.ts';
@@ -73,7 +93,7 @@ diff --git a/crm/server.ts b/crm/server.ts
  import { createCanonicalCustomerLinksRouter } from './server/routes/canonicalCustomerLinksRoutes.ts';
  import { createSiteIntegrationTokenHandler, requireSiteIntegrationScope } from './server/siteIntegrationAuth.ts';
  import { database } from '../server/db/connection.ts';
-@@ -93,9 +96,11 @@
+@@ -93,9 +96,11 @@ const CRM_POSTGRES_RUNTIME = process.env.CRM_RUNTIME_BACKEND === 'postgres';
  
  app.use(express.json({ limit: '15mb' }));
  
@@ -86,7 +106,7 @@ diff --git a/crm/server.ts b/crm/server.ts
  });
  
  // The isolated VPS preview is intentionally read-only. It may inspect the
-@@ -127,10 +132,21 @@
+@@ -127,10 +132,21 @@ if (CRM_POSTGRES_RUNTIME && !CRM_PREVIEW_MODE && process.env.CRM_CANONICAL_LINKS
    app.use(createCanonicalCustomerLinksRouter());
  }
  
@@ -108,7 +128,7 @@ diff --git a/crm/server.ts b/crm/server.ts
  const postgresCrmRuntime = CRM_POSTGRES_RUNTIME ? createPostgresCrmRuntime() : null;
  if (postgresCrmRuntime) {
    installCrmRepositoryAdapter(postgresCrmRuntime.adapter);
-@@ -138,7 +154,7 @@
+@@ -138,7 +154,7 @@ if (postgresCrmRuntime) {
  }
  
  // Mount Auth & Modular CRM Routers
@@ -117,7 +137,7 @@ diff --git a/crm/server.ts b/crm/server.ts
  app.use(createOperationsRouter());
  app.use(createFinanceSupplyRouter());
  app.use(createCrmModulesRouter());
-@@ -851,9 +867,13 @@
+@@ -851,9 +867,13 @@ app.get('/api/health', (_req, res) => {
  
  app.get('/api/crm/bootstrap', async (req, res, next) => {
    try {
@@ -133,7 +153,7 @@ diff --git a/crm/server.ts b/crm/server.ts
      data.staffUsers = staffData.staffUsers;
      data.roles = staffData.roles;
      data.departments = staffData.departments;
-@@ -864,6 +884,7 @@
+@@ -864,6 +884,7 @@ app.get('/api/crm/bootstrap', async (req, res, next) => {
        ...(data.settingsLists.salesReps || []),
      ]));
      res.setHeader('Cache-Control', 'no-store');
@@ -143,6 +163,7 @@ diff --git a/crm/server.ts b/crm/server.ts
      next(error);
 diff --git a/crm/server/releaseRevision.ts b/crm/server/releaseRevision.ts
 new file mode 100644
+index 000000000..9cfc6d098
 --- /dev/null
 +++ b/crm/server/releaseRevision.ts
 @@ -0,0 +1,13 @@
@@ -161,10 +182,11 @@ new file mode 100644
 +}
 diff --git a/crm/server/routes/sepidarCustomerImportRoutes.ts b/crm/server/routes/sepidarCustomerImportRoutes.ts
 new file mode 100644
+index 000000000..64943b26b
 --- /dev/null
 +++ b/crm/server/routes/sepidarCustomerImportRoutes.ts
 @@ -0,0 +1,134 @@
-+import { fetchSepidarV101CustomerBatch, previewSepidarV101Resource, verifySepidarV101Token, readSepidarV101Settings, readSepidarResourceEnv, SepidarV101Error } from '../sepidarV101Customer.ts';
++import { fetchSepidarV101CustomerBatch, previewSepidarV101Resource, verifySepidarV101Connection, isSepidarV101Resource, SEPIDAR_SELECTION_LIMIT, readSepidarV101Settings, readSepidarResourceEnv, SepidarV101Error } from '../sepidarV101Customer.ts';
 +import { Router } from 'express';
 +import { database, transaction } from '../../../server/db/connection.ts';
 +import { requireStaffAuth } from '../auth.ts';
@@ -186,7 +208,6 @@ new file mode 100644
 +  const canPreviewResources=(env:NodeJS.ProcessEnv)=>sepidarCustomerFeaturePolicy(env).allowPreview &&
 +    env.CRM_SEPIDAR_CUSTOMER_PROTOCOL==='v101' && env.CRM_SEPIDAR_V101_RESOURCES_PREVIEW==='1';
 +  const batchCustomersEnabled=(env:NodeJS.ProcessEnv)=>env.CRM_SEPIDAR_V101_BATCH_READ==='1';
-+  const selectionKinds=new Set(['customers','products','prices','warehouses','stock','proformas','invoices']);
 +  router.get(resourcesPath,requireStaffAuth,(req,res)=>{
 +    res.set('Cache-Control','no-store');
 +    if(!req.staffAuth?.isSuperAdmin)return res.json({ok:true,enabled:false,reason:'manager'});
@@ -217,8 +238,8 @@ new file mode 100644
 +      if(req.body?.mode==='test'){
 +        if(req.body.resources!==undefined||req.body.resource!==undefined)
 +          return res.status(400).json({ok:false,code:'SEPIDAR_SELECTION_INVALID'});
-+        await verifySepidarV101Token(env,{loginToken:req.body.loginToken,apiKey:req.body.apiKey});
-+        return res.json({ok:true,verified:true});
++        const version=await verifySepidarV101Connection(env,{loginToken:req.body.loginToken,apiKey:req.body.apiKey});
++        return res.json({ok:true,verified:true,...version});
 +      }
 +      if (req.body?.resources !== undefined) {
 +        const input:unknown=req.body.resources;
@@ -226,15 +247,15 @@ new file mode 100644
 +        const apiKey:unknown=req.body.apiKey;
 +        if(apiKey!==undefined&&(typeof apiKey!=='string'||apiKey.length>1024))
 +          return res.status(400).json({ok:false,code:'SEPIDAR_GATEWAY_KEY_INVALID'});
-+        if(!Array.isArray(input)||input.length<1||input.length>selectionKinds.size||
-+          input.some(key=>typeof key!=='string'||!selectionKinds.has(key))||
++        if(!Array.isArray(input)||input.length<1||input.length>SEPIDAR_SELECTION_LIMIT||
++          input.some(key=>!isSepidarV101Resource(key))||
 +          new Set(input).size!==input.length||typeof loginToken!=='string'||
 +          !loginToken.trim()||loginToken.length>4096)
 +          return res.status(400).json({ok:false,code:'SEPIDAR_SELECTION_INVALID'});
 +        if(input.includes('customers')&&!batchCustomersEnabled(env))
 +          return res.status(403).json({ok:false,code:'SEPIDAR_V101_BATCH_DISABLED'});
 +        // A successful HTTP response is not enough: the documented authorization probe must return true.
-+        await verifySepidarV101Token(env,{loginToken,apiKey});
++        await verifySepidarV101Connection(env,{loginToken,apiKey});
 +        const read=async(resource:string)=>{
 +          try {
 +            const data=await previewSepidarV101Resource(env,{resource,loginToken,apiKey,full:true});
@@ -248,6 +269,7 @@ new file mode 100644
 +        for(let i=0;i<input.length;i+=2)items.push(...await Promise.all(input.slice(i,i+2).map(read)));
 +        return res.json({ok:true,items});
 +      }
++      await verifySepidarV101Connection(env,{loginToken:req.body?.loginToken,apiKey:req.body?.apiKey});
 +      const data=await previewSepidarV101Resource(env,{...req.body,full:false});
 +      return res.json({ok:true,data});
 +    } catch(error) {
@@ -298,8 +320,152 @@ new file mode 100644
 +  });
 +  return router;
 +}
+diff --git a/crm/server/sanatpishClient.ts b/crm/server/sanatpishClient.ts
+index 361da102e..caf664284 100644
+--- a/crm/server/sanatpishClient.ts
++++ b/crm/server/sanatpishClient.ts
+@@ -13,6 +13,8 @@ import { normalizeDigits, validateExternalHttpUrl } from './security.ts';
+ import type { SepidarCommercialDocument } from './sepidarReadOnly.ts';
+ import { parseQuotePaymentPolicy, sameQuotePaymentPolicy, type QuotePaymentPolicy } from './quotePaymentPolicy.ts';
+ import { runWithPostgresCrmSnapshot } from './postgresRuntime.ts';
++import { transaction } from '../../server/db/connection.ts';
++import { readAdoptedWebsiteInquiries, usesAdoptedWebsiteInquirySource } from './websiteInquirySource.ts';
+ 
+ interface CachedToken {
+   accessToken: string;
+@@ -559,12 +561,37 @@ export async function pollSanatpishNow(options: {
+     });
+ 
+     try {
+-      const [remoteCustomers, mergedInquiries] = await Promise.all([
+-        fetchAllPaginated<any>('/api/v1/customers', 'customers', auditDirection),
+-        // Read every status so customer decisions and Sepidar document references
+-        // flow back into the CRM, not just newly pending requests.
+-        fetchAllPaginated<any>('/api/v1/inquiries?status=all', 'inquiries', auditDirection),
+-      ]);
++      const sharedSource = usesAdoptedWebsiteInquirySource();
++      // The website already writes this data to the adopted PostgreSQL database.
++      // Reading it there avoids legacy OAuth and independently gates F1 from Sepidar.
++      const credentials = getEffectiveSanatpishCredentials();
++      let directoryWarning = '';
++      let nextSharedCursor: string | undefined;
++      let sharedSweepCount = 0;
++      const loadCustomers = () => fetchAllPaginated<any>('/api/v1/customers', 'customers', auditDirection);
++      const [remoteCustomers, mergedInquiries] = sharedSource
++        ? await Promise.all([
++            credentials.clientId && credentials.clientSecret
++              ? loadCustomers().catch(() => {
++                  directoryWarning = ' فهرست هویت مشتریان موقتاً در دسترس نبود؛ خود درخواست‌ها وارد شدند.';
++                  return [];
++                })
++              : Promise.resolve([]),
++            transaction(async (client) => {
++              await client.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
++              const page = await readAdoptedWebsiteInquiries((sql, values) => client.query(sql, values), preDb.syncState.lastInquiryCursor);
++              nextSharedCursor = page.nextCursor;
++              sharedSweepCount = page.sweepCount;
++              return page.inquiries;
++            }),
++          ])
++        : await Promise.all([
++            loadCustomers().catch(() => {
++              directoryWarning = ' فهرست هویت مشتریان موقتاً در دسترس نبود؛ خود درخواست‌ها وارد شدند.';
++              return [];
++            }),
++            fetchAllPaginated<any>('/api/v1/inquiries?status=all', 'inquiries', auditDirection),
++          ]);
+ 
+       // Enrich only NEW or revision-changed inquiries with GET /api/v1/inquiries/{id}
+       const currentDb = crmRepo.read();
+@@ -576,7 +603,7 @@ export async function pollSanatpishNow(options: {
+           (item) => item.sourceSystem === 'sanatpish' && item.externalId === extId
+         );
+         const remoteRev = Number(summaryInq.revision || summaryInq.externalRevision || 1);
+-        if (!existingInquiry || remoteRev > (existingInquiry.revision || 1)) {
++        if (!sharedSource && (!existingInquiry || remoteRev > (existingInquiry.revision || 1))) {
+           const detailRes = await sanatpishFetch<any>(
+             `/api/v1/inquiries/${encodeURIComponent(extId)}`,
+             {
+@@ -720,6 +747,8 @@ export async function pollSanatpishNow(options: {
+             // The dossier can be imported later without the site request changing.
+             const linked = linkPreviouslyUnassignedWebsiteInquiry(existing, matchedContact, now);
+             if (linked && matchedContact) recordWebsiteRequestInDossier(existing, matchedContact.id);
++            const exactNumberChanged = sharedSource && existing.code !== extId;
++            if (exactNumberChanged) { existing.code = extId; existing.updatedAt = now; }
+             const previousRevision = existing.revision || 1;
+             if (remoteRevision > previousRevision) {
+               existing.customerName = String(inq.customerName || inq.name || matchedContact?.name || existing.customerName);
+@@ -733,7 +762,7 @@ export async function pollSanatpishNow(options: {
+               existing.sepidarDocumentNumber = sepidarDocument?.number ? String(sepidarDocument.number) : existing.sepidarDocumentNumber;
+               existing.sepidarPdfUrl = sepidarDocument?.pdfUrl ? String(sepidarDocument.pdfUrl) : existing.sepidarPdfUrl;
+               existing.sepidarDocumentSyncedAt = sepidarDocument?.asOf ? String(sepidarDocument.asOf) : existing.sepidarDocumentSyncedAt;
+-              existing.notes = String(inq.message || inq.note || inq.description || existing.notes || '');
++              existing.notes = String(inq.notes || inq.message || inq.note || inq.description || existing.notes || '');
+               existing.revision = remoteRevision;
+               existing.updatedAt = now;
+               existing.history.unshift({
+@@ -744,7 +773,7 @@ export async function pollSanatpishNow(options: {
+                 note: 'ویرایش ' + remoteRevision + '؛ بدون تغییر قیمت یا سند حسابداری',
+               });
+             }
+-            if (linked || remoteRevision > previousRevision) updatedInquiries += 1;
++            if (linked || exactNumberChanged || remoteRevision > previousRevision) updatedInquiries += 1;
+             continue;
+           }
+ 
+@@ -754,7 +783,7 @@ export async function pollSanatpishNow(options: {
+           const slaDeadlineAt = new Date(Date.parse(createdAt) + 4 * 60 * 60 * 1000).toISOString();
+           const inquiry: UnifiedInquiryRecord = {
+             id: 'inq-' + crypto.randomUUID(),
+-            code: String(inq.code || ('WEB-' + extId.slice(-16))),
++            code: String(inq.inquiryNumber || inq.requestNumber || inq.code || extId),
+             sourceSystem: 'sanatpish',
+             externalId: extId,
+             dedupeKey: 'sanatpish.inquiry:' + extId,
+@@ -773,7 +802,7 @@ export async function pollSanatpishNow(options: {
+             sepidarPdfUrl: sepidarDocument?.pdfUrl ? String(sepidarDocument.pdfUrl) : undefined,
+             sepidarDocumentSyncedAt: sepidarDocument?.asOf ? String(sepidarDocument.asOf) : undefined,
+             items: mappedItems,
+-            notes: String(inq.message || inq.note || inq.description || ''),
++            notes: String(inq.notes || inq.message || inq.note || inq.description || ''),
+             slaDeadlineAt,
+             history: [{
+               id: 'hist-' + crypto.randomUUID(),
+@@ -800,16 +829,18 @@ export async function pollSanatpishNow(options: {
+           d.syncState.lastRecoveryAt = formatPersianDateTime();
+         }
+         d.syncState.consecutiveFailures = 0;
+-        d.syncState.lastError = undefined;
++        d.syncState.lastError = directoryWarning.trim() || undefined;
+         d.syncState.stats.newCustomersImported += newCustomers;
+         d.syncState.stats.newInquiriesImported += newInquiries;
+-        if (mergedInquiries[0]?.id) {
++        if (sharedSource) {
++          d.syncState.lastInquiryCursor = nextSharedCursor;
++        } else if (mergedInquiries[0]?.id) {
+           d.syncState.lastInquiryCursor = String(mergedInquiries[0].id);
+         }
+ 
+         d.sanatpishConfig.lastSyncAt = formatPersianDateTime();
+-        d.sanatpishConfig.lastSyncStatus = 'success';
+-        d.sanatpishConfig.lastSyncMessage = `همگام‌سازی موفق: ${newInquiries} درخواست جدید، ${updatedInquiries} درخواست به‌روزشده، ${newCustomers} مشتری جدید؛ قیمت و اسناد رسمی از سپیدار خوانده می‌شوند.`;
++        d.sanatpishConfig.lastSyncStatus = directoryWarning ? 'error' : 'success';
++        d.sanatpishConfig.lastSyncMessage = `${sharedSource ? 'دستهٔ سایت ('+sharedSweepCount+' ردیف مرور؛ تازه‌ها جدا بررسی شدند)' : 'همگام‌سازی موفق'}: ${newInquiries} درخواست جدید، ${updatedInquiries} درخواست به‌روزشده، ${newCustomers} مشتری جدید؛ قیمت و اسناد رسمی از سپیدار خوانده می‌شوند.${directoryWarning}`;
+       });
+ 
+       return {
+@@ -853,7 +884,7 @@ export function startSanatpishBackgroundPoller() {
+         const db = crmRepo.read();
+         if (!db.syncState?.pollingEnabled || db.syncState?.isPaused) return;
+         const creds = getEffectiveSanatpishCredentials();
+-        if (!creds.clientId || !creds.clientSecret) return;
++        if (!usesAdoptedWebsiteInquirySource() && (!creds.clientId || !creds.clientSecret)) return;
+         await pollSanatpishNow({ trigger: 'poller' });
+       } catch {
+         // Errors are persisted inside syncState & apiAuditLogs
 diff --git a/crm/server/sepidarCustomerImport.ts b/crm/server/sepidarCustomerImport.ts
 new file mode 100644
+index 000000000..ff6015e90
 --- /dev/null
 +++ b/crm/server/sepidarCustomerImport.ts
 @@ -0,0 +1,118 @@
@@ -423,6 +589,7 @@ new file mode 100644
 +}
 diff --git a/crm/server/sepidarGetProbe.ts b/crm/server/sepidarGetProbe.ts
 new file mode 100644
+index 000000000..e78d5cdbe
 --- /dev/null
 +++ b/crm/server/sepidarGetProbe.ts
 @@ -0,0 +1,146 @@
@@ -574,9 +741,10 @@ new file mode 100644
 +}
 diff --git a/crm/server/sepidarV101Customer.ts b/crm/server/sepidarV101Customer.ts
 new file mode 100644
+index 000000000..6d170f66f
 --- /dev/null
 +++ b/crm/server/sepidarV101Customer.ts
-@@ -0,0 +1,201 @@
+@@ -0,0 +1,278 @@
 +import { lstatSync, readFileSync } from 'node:fs';
 +import { constants, createPublicKey, publicEncrypt, randomUUID, type KeyObject } from 'node:crypto';
 +
@@ -650,10 +818,26 @@ new file mode 100644
 +  stock:'/api/Items/Inventories/',
 +  proformas:'/api/Quotations',
 +  invoices:'/api/invoices/',
++  units:'/api/Units',
++  properties:'/api/properties',
++  customerGroups:'/api/CustomerGroupings',
++  saleTypes:'/api/SaleTypes',
++  currencies:'/api/Currencies',
++  administrativeDivisions:'/api/AdministrativeDivisions',
 +} as const;
 +export type SepidarV101Resource=keyof typeof resources;
++export const SEPIDAR_SELECTION_LIMIT=7;
++export function isSepidarV101Resource(value:unknown):value is SepidarV101Resource {
++  return typeof value==='string' && Object.hasOwn(resources,value);
++}
++
 +function whole(value:unknown): number {
 +  if(typeof value !== 'number' || !Number.isSafeInteger(value) || value<1)throw new SepidarV101Error(422,'SEPIDAR_RESOURCE_MAPPING_INVALID');
++  return value;
++}
++function boundedInteger(value:unknown,min:number,max:number):number {
++  if(typeof value !== 'number' || !Number.isSafeInteger(value) || value<min || value>max)
++    throw new SepidarV101Error(422,'SEPIDAR_RESOURCE_MAPPING_INVALID');
 +  return value;
 +}
 +function numeric(value:unknown):number {
@@ -680,6 +864,13 @@ new file mode 100644
 +    case 'stock': return {itemId:whole(row.ItemRef),warehouseId:whole(row.StockeRef),tracingId:optionalNumber(row.TracingRef),quantity:numeric(row.Quantity)};
 +    case 'prices': return {priceId:whole(row.PriceNoteItemID),itemId:whole(row.ItemRef),unitId:whole(row.UnitRef),saleTypeId:whole(row.SaleTypeRef),
 +      customerGroupId:optionalNumber(row.CustomerGroupingRef),tracingId:optionalNumber(row.TracingRef),fee:numeric(row.Fee)};
++    case 'units': return {unitId:whole(row.UnitID), title:label(row.Title)};
++    case 'properties': return {propertyId:whole(row.PropertyID), title:label(row.Title)};
++    case 'customerGroups': return {customerGroupId:whole(row.CustomerGroupingID), code:boundedInteger(row.Code,0,2147483647), title:label(row.Title)};
++    case 'saleTypes': return {saleTypeId:whole(row.SaleTypeID), title:label(row.Title), market:boundedInteger(row.Market,1,2)};
++    case 'currencies': return {currencyId:whole(row.CurrencyID), title:label(row.Title), precision:boundedInteger(row.PrecisionCount,0,15), main:active(row.IsMain)};
++    case 'administrativeDivisions': return {divisionId:whole(row.DivisionID), title:label(row.Title),
++      divisionType:boundedInteger(row.Type,1,4), parentDivisionId:row.ParentDivisionRef==null||row.ParentDivisionRef===0?null:whole(row.ParentDivisionRef)};
 +    default: {
 +      const date=label(row.Date);
 +      if(!/^\d{4}-\d{2}-\d{2}(?:T[^\s]+)?$/.test(date) || !Number.isFinite(Date.parse(date)))throw new SepidarV101Error(422,'SEPIDAR_RESOURCE_MAPPING_INVALID');
@@ -689,15 +880,20 @@ new file mode 100644
 +  }
 +}
 +
-+async function requestSignedJson(env:NodeJS.ProcessEnv, token:unknown, route:string, request:typeof fetch, collection:boolean, apiKey?:unknown):Promise<unknown> {
-+  const cfg=readSepidarV101Settings(env);
-+  if(!cfg)throw new SepidarV101Error(503,'SEPIDAR_V101_DEVICE_SETUP_REQUIRED');
++function validateReadCredentials(cfg:Config,token:unknown,apiKey:unknown):string {
 +  if(typeof token!=='string'||token.length>4096||!/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(token))
 +    throw new SepidarV101Error(400,'SEPIDAR_V101_PREISSUED_TOKEN_REQUIRED');
 +  if(cfg.keyHeader&&(typeof apiKey!=='string'||!/^[-!#$%&'*+./0-9=?A-Z^_`a-z{|}~:]{1,1024}$/.test(apiKey)))
 +    throw new SepidarV101Error(400,'SEPIDAR_GATEWAY_KEY_REQUIRED');
 +  if(!cfg.keyHeader&&apiKey!==undefined&&apiKey!=='')
 +    throw new SepidarV101Error(400,'SEPIDAR_GATEWAY_KEY_UNSUPPORTED');
++  return token;
++}
++
++async function requestSignedJson(env:NodeJS.ProcessEnv, token:unknown, route:string, request:typeof fetch, collection:boolean, apiKey?:unknown):Promise<unknown> {
++  const cfg=readSepidarV101Settings(env);
++  if(!cfg)throw new SepidarV101Error(503,'SEPIDAR_V101_DEVICE_SETUP_REQUIRED');
++  const loginToken=validateReadCredentials(cfg,token,apiKey);
 +  const extraHeaders:Record<string,string>={};
 +  if(cfg.keyHeader&&typeof apiKey==='string')extraHeaders[cfg.keyHeader]=apiKey;
 +  try {
@@ -706,7 +902,7 @@ new file mode 100644
 +    const response=await request(new URL(route,cfg.origin),{
 +      method:'GET',redirect:'manual',cache:'no-store',signal:AbortSignal.timeout(collection?12000:6000),
 +      headers:{...extraHeaders,Accept:'application/json',GenerationVersion:'101',IntegrationID:cfg.deviceId,
-+        Authorization:cfg.authorization==='bearer'?'Bearer '+token:token,ArbitraryCode:nonce,EncArbitraryCode:encrypted},
++        Authorization:cfg.authorization==='bearer'?'Bearer '+loginToken:loginToken,ArbitraryCode:nonce,EncArbitraryCode:encrypted},
 +    });
 +    if(!response.ok||response.status===204||!/\bjson\b/i.test(response.headers.get('content-type')||'')) {
 +      await response.body?.cancel().catch(()=>undefined);
@@ -750,6 +946,55 @@ new file mode 100644
 +  });
 +}
 +
++// Official v1.0.0 manual p.10: fixed version path, GET, no auth headers.
++export async function readSepidarV101Generation(env:NodeJS.ProcessEnv,request:typeof fetch=fetch):Promise<{ generationVersion:'101' }> {
++  const cfg=readSepidarV101Settings(env);
++  if(!cfg)throw new SepidarV101Error(503,'SEPIDAR_V101_DEVICE_SETUP_REQUIRED');
++  try {
++    const response=await request(new URL('/api/General/GenerationVersion',cfg.origin),{
++      method:'GET',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(8000),
++    });
++    if(!response.ok||!response.body){
++      await response.body?.cancel().catch(()=>undefined);
++      throw new SepidarV101Error(502,'SEPIDAR_VERSION_UNAVAILABLE');
++    }
++    const reader=response.body.getReader();
++    const decoder=new TextDecoder('utf-8',{fatal:true});
++    let body='',size=0;
++    try {
++      while(true) {
++        const {value,done}=await reader.read();
++        if(done)break;
++        size+=value.byteLength;
++        if(size>8192)throw new SepidarV101Error(502,'SEPIDAR_VERSION_RESPONSE_INVALID');
++        body+=decoder.decode(value,{stream:true});
++      }
++    } finally { await reader.cancel().catch(()=>undefined); }
++    let payload:unknown;
++    try { payload=JSON.parse(body+decoder.decode()); }
++    catch { throw new SepidarV101Error(502,'SEPIDAR_VERSION_RESPONSE_INVALID'); }
++    const version=payload as {GenerationVersion?:unknown;LockNumber?:unknown}|null;
++    if(typeof version?.GenerationVersion!=='string'||typeof version.LockNumber!=='string')
++      throw new SepidarV101Error(502,'SEPIDAR_VERSION_RESPONSE_INVALID');
++    if(version.GenerationVersion.trim()!=='101')throw new SepidarV101Error(409,'SEPIDAR_VERSION_INCOMPATIBLE');
++    // Do not return or log the customer's LockNumber.
++    return {generationVersion:'101'};
++  } catch(error) {
++    if(error instanceof SepidarV101Error)throw error;
++    throw new SepidarV101Error(502,'SEPIDAR_VERSION_UNAVAILABLE');
++  }
++}
++
++export async function verifySepidarV101Connection(env:NodeJS.ProcessEnv,input:unknown,request:typeof fetch=fetch) {
++  const cfg=readSepidarV101Settings(env);
++  if(!cfg)throw new SepidarV101Error(503,'SEPIDAR_V101_DEVICE_SETUP_REQUIRED');
++  const body=input as {loginToken?:unknown;apiKey?:unknown}|null;
++  validateReadCredentials(cfg,body?.loginToken,body?.apiKey);
++  const result=await readSepidarV101Generation(env,request);
++  await verifySepidarV101Token(env,input,request);
++  return result;
++}
++
 +export async function verifySepidarV101Token(env:NodeJS.ProcessEnv,input:unknown,request:typeof fetch=fetch) {
 +  const body=input as {loginToken?:unknown;apiKey?:unknown}|null;
 +  const result=await requestSignedJson(env,body?.loginToken,'/api/IsAuthorized',request,false,body?.apiKey);
@@ -760,8 +1005,8 @@ new file mode 100644
 +  if(env.CRM_SEPIDAR_V101_RESOURCES_PREVIEW!=='1')throw new SepidarV101Error(403,'SEPIDAR_RESOURCE_PREVIEW_DISABLED');
 +  const body=input as {resource?:unknown;loginToken?:unknown;apiKey?:unknown;full?:unknown}|null;
 +  const key=body?.resource;
-+  if(typeof key!=='string'||!Object.hasOwn(resources,key))throw new SepidarV101Error(400,'SEPIDAR_RESOURCE_UNKNOWN');
-+  const resource=key as SepidarV101Resource;
++  if(!isSepidarV101Resource(key))throw new SepidarV101Error(400,'SEPIDAR_RESOURCE_UNKNOWN');
++  const resource=key;
 +  if(resource==='customers'&&env.CRM_SEPIDAR_V101_BATCH_READ!=='1')throw new SepidarV101Error(403,'SEPIDAR_V101_BATCH_DISABLED');
 +  const data=await requestSignedJson(env,body?.loginToken,resources[resource],request,true,body?.apiKey);
 +  if(!Array.isArray(data))throw new SepidarV101Error(422,'SEPIDAR_RESOURCE_MAPPING_INVALID');
@@ -778,7 +1023,225 @@ new file mode 100644
 +export async function fetchSepidarV101CustomerBatch(env: NodeJS.ProcessEnv,input: unknown,request:typeof fetch=fetch) {
 +  return requestCustomerJson(env,input,request,true);
 +}
+diff --git a/crm/server/websiteInquirySource.ts b/crm/server/websiteInquirySource.ts
+new file mode 100644
+index 000000000..50dcc54a8
+--- /dev/null
++++ b/crm/server/websiteInquirySource.ts
+@@ -0,0 +1,44 @@
++type Query = (sql: string, values: [string, string, number]) => Promise<{rows: Record<string, unknown>[]}>;
++const WEBSITE_SOURCE = 'sanatpish.com';
++const PAGE_SIZE = 200;
++const RECENT_SIZE = 30;
++const CURSOR_PREFIX = 'site-pg-v1:';
++
++export function usesAdoptedWebsiteInquirySource(env: NodeJS.ProcessEnv = process.env) {
++  return env.CRM_RUNTIME_BACKEND === 'postgres' && env.DATA_BACKEND === 'postgres' && env.DATABASE_SCHEMA === 'adopted'
++    && Boolean(env.DATABASE_ENV) && env.CRM_PREVIEW_MODE !== '1';
++}
++
++export async function readAdoptedWebsiteInquiries(query: Query, cursor?: string) {
++  // A persisted cursor rotates through every ID in bounded pages. The next
++  // cycle revisits older rows too, including requests changed below the cursor.
++  const after = cursor?.startsWith(CURSOR_PREFIX) ? cursor.slice(CURSOR_PREFIX.length) : '';
++  // Read only the fields needed by CRM. Website server sets source and customer
++  // identity from the authenticated session; never take an owner from input.
++  const projection = `select id, status::text as status, raw_payload->>'customerId' as "customerId",
++         raw_payload->>'inquiryNumber' as "inquiryNumber", customer_name as "customerName",
++         company_name as "companyName", phone, product_code as "productCode",
++         product_name as "productName", quantity as "requestedQty", unit, coalesce(raw_payload->>'createdAt', created_at::text) as "createdAt",
++         raw_payload->'items' as items, raw_payload->>'notes' as notes,
++         raw_payload->>'customerDecision' as "customerDecision",
++         raw_payload->>'customerDecisionAt' as "customerDecisionAt",
++         raw_payload->'revision' as revision, raw_payload->'sepidarDocument' as "sepidarDocument"
++       from public.price_inquiries
++       where raw_payload->>'source' = $1 and raw_payload->>'id' = id
++         and nullif(btrim(raw_payload->>'customerId'), '') is not null
++         and id > $2`;
++  const [{rows}, {rows: recent}] = await Promise.all([
++    query(projection + ' order by id limit $3', [WEBSITE_SOURCE, after, PAGE_SIZE]),
++    query(projection + ' order by created_at desc, id desc limit $3', [WEBSITE_SOURCE, '', RECENT_SIZE]),
++  ]);
++  const lastId = rows.at(-1)?.id;
++  if (rows.length && (typeof lastId !== 'string' || lastId === after)) {
++    throw new Error('WEBSITE_INQUIRY_CURSOR_INVALID');
++  }
++  const byId = new Map<unknown,Record<string, unknown>>([...recent, ...rows].map(row => [row.id, {...row, inquiryNumber: row.id}]));
++  return {
++    inquiries: [...byId.values()],
++    sweepCount: rows.length,
++    nextCursor: rows.length === PAGE_SIZE ? CURSOR_PREFIX + lastId : CURSOR_PREFIX,
++  };
++}
+diff --git a/crm/src/App.tsx b/crm/src/App.tsx
+index 90e9437da..98dca1cb3 100644
+--- a/crm/src/App.tsx
++++ b/crm/src/App.tsx
+@@ -1,4 +1,5 @@
+-import { useState, useMemo, useEffect, useCallback, lazy, Suspense } from 'react';
++import { useState, useMemo, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
++import { clearSepidarLiveRead, SepidarResourcesPreviewPanel } from './components/SepidarResourcesPreviewPanel';
+ import {
+   Deal,
+   Pipeline,
+@@ -80,6 +81,7 @@ export default function App() {
+   const [bootstrap, setBootstrap] = useState<CrmBootstrapData | null>(null);
+   const [isBootLoading, setIsBootLoading] = useState(false);
+   const [bootError, setBootError] = useState<string | null>(null);
++  const bootstrapRequest = useRef({ session: null as AuthenticatedSession | null, sequence: 0, pending: 0, lastStarted: 0 });
+ 
+   // Local pipeline editing & view states
+   const [selectedPipelineId, setSelectedPipelineId] = useState('pipeline-site');
+@@ -121,6 +123,8 @@ export default function App() {
+   // Register global 401 handler to return cleanly to AuthGate
+   useEffect(() => {
+     setOnUnauthorizedHandler(() => {
++      clearSepidarLiveRead();
++      bootstrapRequest.current = { session: null, sequence: 0, pending: 0, lastStarted: 0 };
+       setSession(null);
+       setBootstrap(null);
+       setActiveDossier(null);
+@@ -169,11 +173,18 @@ export default function App() {
+     [bootstrap?.pinnedRecords]
+   );
+ 
+-  // Load & refresh entire persistent CRM database
+-  const refreshBootstrap = useCallback(async () => {
++  // Explicit refreshes after mutations remain independent. Background refresh never overlaps.
++  const refreshBootstrap = useCallback(async (background: boolean = false) => {
+     if (!session) return;
++    const tracker = bootstrapRequest.current;
++    if (tracker.session !== session || (background === true && tracker.pending > 0)) return;
++    const sequence = ++tracker.sequence;
++    tracker.pending += 1;
++    tracker.lastStarted = Date.now();
++    const isCurrent = () => bootstrapRequest.current === tracker && tracker.sequence === sequence;
+     try {
+       const res = await crmApi.bootstrap();
++      if (!isCurrent()) return;
+       setBootstrap(res.data);
+       setBootError(null);
+       if (res.data.pipelines.length > 0) {
+@@ -185,30 +196,49 @@ export default function App() {
+         curr ? res.data.deals.find((d) => d.id === curr.id) || null : null
+       );
+     } catch (err: any) {
+-      setBootError(err?.message || 'خطا در اتصال به سرور CRM');
++      if (isCurrent()) setBootError(err?.message || 'خطا در اتصال به سرور CRM');
+     } finally {
+-      setIsBootLoading(false);
++      tracker.pending -= 1;
++      if (isCurrent()) setIsBootLoading(false);
+     }
+   }, [session]);
+ 
+   useEffect(() => {
+     if (!session) return;
++    const tracker = { session, sequence: 0, pending: 0, lastStarted: 0 };
++    bootstrapRequest.current = tracker;
++    setBootError(null);
+     setIsBootLoading(true);
+     void refreshBootstrap();
++    // Preload only the initial workspace chunk; no business data is fabricated.
++    void import('./components/MyWorkspaceView').catch(() => undefined);
++    return () => {
++      if (bootstrapRequest.current === tracker) bootstrapRequest.current = { session: null, sequence: 0, pending: 0, lastStarted: 0 };
++    };
+   }, [session, refreshBootstrap]);
+ 
+-  // Silent 15s background UI refresh
+   useEffect(() => {
+     if (!session) return;
+-    const timer = setInterval(() => {
+-      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+-        void refreshBootstrap();
++    const refreshVisible = () => {
++      const tracker = bootstrapRequest.current;
++      if (document.visibilityState === 'visible' && tracker.session === session &&
++          tracker.pending === 0 && Date.now() - tracker.lastStarted >= 60_000) {
++        void refreshBootstrap(true);
+       }
+-    }, 15_000);
+-    return () => clearInterval(timer);
++    };
++    const timer = window.setInterval(refreshVisible, 60_000);
++    document.addEventListener('visibilitychange', refreshVisible);
++    window.addEventListener('focus', refreshVisible);
++    return () => {
++      window.clearInterval(timer);
++      document.removeEventListener('visibilitychange', refreshVisible);
++      window.removeEventListener('focus', refreshVisible);
++    };
+   }, [session, refreshBootstrap]);
+ 
+   const handleLogout = async () => {
++    clearSepidarLiveRead();
++    bootstrapRequest.current = { session: null, sequence: 0, pending: 0, lastStarted: 0 };
+     try {
+       await crmApi.logout();
+     } catch {
+@@ -582,19 +612,26 @@ export default function App() {
+     return <AuthGate onAuthenticated={(s) => setSession(s)} />;
+   }
+ 
+-  if (isBootLoading && !bootstrap) {
++  if (!bootstrap && (isBootLoading || !bootError)) {
+     return (
+-      <div
+-        className="min-h-screen bg-[#f4f6f9] flex flex-col items-center justify-center gap-3 text-slate-700 font-sans"
+-        dir="rtl"
+-      >
+-        <Loader2 className="w-8 h-8 animate-spin text-[#009688]" />
+-        <p className="text-sm font-medium">در حال بارگذاری میزکار CRM صنعت‌پیش...</p>
++      <div className="min-h-screen bg-[#f4f6f9] text-slate-800 font-sans" dir="rtl">
++        <Sidebar isExpanded={isSidebarExpanded} onToggleExpand={() => setIsSidebarExpanded(v => !v)}
++          activeItem={activeNavModule} onSelectItem={setActiveNavModule} effectiveAuth={session.effective}/>
++        <main className={isSidebarExpanded ? 'mr-64' : 'mr-16'} aria-busy="true">
++          <div className="flex min-h-14 items-center justify-between bg-[#1c2841] px-4 text-sm text-white">
++            <span>صنعت‌پیش · CRM</span><button type="button" onClick={handleLogout} className="rounded border border-white/30 px-3 py-1.5">خروج</button>
++          </div>
++          <div className="space-y-4 p-4 md:p-6">
++            <div className="flex items-center gap-2 text-sm text-slate-600" role="status"><Loader2 className="h-4 w-4 animate-spin text-teal-700"/> در حال دریافت اطلاعات واقعی میزکار…</div>
++            <div aria-hidden="true" className="grid gap-3 md:grid-cols-3">{[0,1,2].map(n=><div key={n} className="h-24 animate-pulse rounded-xl border border-slate-200 bg-white"/>)}</div>
++            <div aria-hidden="true" className="h-52 animate-pulse rounded-xl border border-slate-200 bg-white"/>
++          </div>
++        </main>
+       </div>
+     );
+   }
+ 
+-  if (bootError || !bootstrap) {
++  if (!bootstrap) {
+     return (
+       <div
+         className="min-h-screen bg-[#f4f6f9] flex flex-col items-center justify-center gap-4 p-6 text-center font-sans"
+@@ -726,6 +763,7 @@ export default function App() {
+           }}
+         />
+ 
++        {bootError && <div role="alert" className="mx-4 mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900" dir="rtl"><span>آخرین دریافت اطلاعات ناموفق بود؛ داده‌های قبلی ممکن است به‌روز نباشند.</span><button type="button" className="font-bold underline" onClick={()=>void refreshBootstrap()}>تلاش مجدد</button></div>}
+         <Suspense fallback={<ModuleLoader />}>
+           {(() => {
+             if (activeDossier) {
+@@ -998,6 +1036,7 @@ export default function App() {
+           ) : activeNavModule === 'contacts' ? (
+             <main className="flex-1 overflow-auto flex flex-col">
+               {bootstrap?.canonicalCustomerLinksEnabled && <CanonicalCustomerDirectory onOpenDossier={(id) => openDossier('contact', id)} />}
++              <SepidarResourcesPreviewPanel kinds={['customers']} liveOnly />
+               <ContactsView
+                 contacts={contacts}
+                 priceLists={priceLists}
+@@ -1032,6 +1071,8 @@ export default function App() {
+             <main className="flex-1 overflow-auto flex flex-col">
+               <WebsiteProformaWorkspace
+                 inquiries={bootstrap.inquiries}
++                contacts={contacts}
++                sepidarConnected={bootstrap.sepidarAuthority.connected}
+                 access={proformaAccess}
+                 onRefresh={refreshBootstrap}
+                 documents={<ProformasView
 diff --git a/crm/src/components/FinanceView.tsx b/crm/src/components/FinanceView.tsx
+index d88ed459b..67b6b7c53 100644
 --- a/crm/src/components/FinanceView.tsx
 +++ b/crm/src/components/FinanceView.tsx
 @@ -1,3 +1,4 @@
@@ -795,6 +1258,7 @@ diff --git a/crm/src/components/FinanceView.tsx b/crm/src/components/FinanceView
        <div className="bg-amber-50 border border-amber-200 rounded-xl p-3.5 text-xs text-amber-900 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
          <div className="flex items-start gap-2">
 diff --git a/crm/src/components/IntegrationsView.tsx b/crm/src/components/IntegrationsView.tsx
+index bb2ac5a87..40fd1fa79 100644
 --- a/crm/src/components/IntegrationsView.tsx
 +++ b/crm/src/components/IntegrationsView.tsx
 @@ -1,4 +1,6 @@
@@ -804,7 +1268,7 @@ diff --git a/crm/src/components/IntegrationsView.tsx b/crm/src/components/Integr
  import {
    ArrowLeftRight,
    Globe,
-@@ -75,7 +77,7 @@
+@@ -75,7 +77,7 @@ export default function IntegrationsView({
    onRefreshBootstrap,
    onShowToast,
  }: IntegrationsViewProps) {
@@ -813,7 +1277,7 @@ diff --git a/crm/src/components/IntegrationsView.tsx b/crm/src/components/Integr
  
    // Live sanatpish.com OAuth2 Client Form
    const [spBaseUrl, setSpBaseUrl] = useState(sanatpishConfig.baseUrl || 'https://sanatpish.com');
-@@ -441,18 +443,17 @@
+@@ -441,18 +443,17 @@ export const submitPriceInquiry = (payload: { externalInquiryId: string; custome
              <div>
                <h1 className="text-base font-bold text-slate-900 flex items-center gap-2">
                  <ArrowLeftRight className="w-5 h-5 text-[#009688]" />
@@ -835,7 +1299,7 @@ diff --git a/crm/src/components/IntegrationsView.tsx b/crm/src/components/Integr
                { id: 'database', label: '۳. دیتابیس JSON و انتقال به Supabase', icon: Database },
              ].map((t) => {
                const Icon = t.icon;
-@@ -477,6 +478,10 @@
+@@ -477,6 +478,10 @@ export const submitPriceInquiry = (payload: { externalInquiryId: string; custome
          </div>
  
          {/* ==================== TAB 1: ACCOUNTING SOFTWARE API ==================== */}
@@ -846,7 +1310,7 @@ diff --git a/crm/src/components/IntegrationsView.tsx b/crm/src/components/Integr
          {activeTab === 'accounting' && (
            <div className="space-y-4 text-xs">
              <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-3">
-@@ -886,7 +891,7 @@
+@@ -886,7 +891,7 @@ export const submitPriceInquiry = (payload: { externalInquiryId: string; custome
          )}
  
          {/* ==================== TAB 2: WEBSITE (sanatpish.com) REACT API ==================== */}
@@ -856,6 +1320,7 @@ diff --git a/crm/src/components/IntegrationsView.tsx b/crm/src/components/Integr
              {/* Live OAuth2 Connector to sanatpish.com API */}
              <div className="bg-white border border-slate-200 rounded-lg p-5 space-y-4">
 diff --git a/crm/src/components/InventoryLookupView.tsx b/crm/src/components/InventoryLookupView.tsx
+index e69064354..4515af9d4 100644
 --- a/crm/src/components/InventoryLookupView.tsx
 +++ b/crm/src/components/InventoryLookupView.tsx
 @@ -1,3 +1,4 @@
@@ -872,6 +1337,7 @@ diff --git a/crm/src/components/InventoryLookupView.tsx b/crm/src/components/Inv
   <label className="text-xs">کد کالا در سپیدار<input required maxLength={120} value={sku} onChange={e=>setSku(e.target.value)} className="block border rounded-lg p-2 w-full" dir="ltr"/></label>
   <label className="text-xs">کد انبار (اختیاری)<input maxLength={120} value={warehouse} onChange={e=>setWarehouse(e.target.value)} className="block border rounded-lg p-2 w-full" dir="ltr"/></label>
 diff --git a/crm/src/components/PriceListsView.tsx b/crm/src/components/PriceListsView.tsx
+index 7d840d5fa..8a6c4b0f8 100644
 --- a/crm/src/components/PriceListsView.tsx
 +++ b/crm/src/components/PriceListsView.tsx
 @@ -1,3 +1,4 @@
@@ -888,6 +1354,7 @@ diff --git a/crm/src/components/PriceListsView.tsx b/crm/src/components/PriceLis
            <div>
              <h1 className="text-base font-bold text-slate-900">کاتالوگ و موجودی سپیدار</h1>
 diff --git a/crm/src/components/ProformasView.tsx b/crm/src/components/ProformasView.tsx
+index 203394bf2..244c4a634 100644
 --- a/crm/src/components/ProformasView.tsx
 +++ b/crm/src/components/ProformasView.tsx
 @@ -1,3 +1,4 @@
@@ -905,6 +1372,7 @@ diff --git a/crm/src/components/ProformasView.tsx b/crm/src/components/Proformas
              <h1 className="font-bold text-base text-slate-900">پیش‌فاکتورها و فاکتورهای سپیدار</h1>
 diff --git a/crm/src/components/SepidarCustomerImportPanel.tsx b/crm/src/components/SepidarCustomerImportPanel.tsx
 new file mode 100644
+index 000000000..6561b317e
 --- /dev/null
 +++ b/crm/src/components/SepidarCustomerImportPanel.tsx
 @@ -0,0 +1,67 @@
@@ -977,18 +1445,22 @@ new file mode 100644
 +}
 diff --git a/crm/src/components/SepidarResourcesPreviewPanel.tsx b/crm/src/components/SepidarResourcesPreviewPanel.tsx
 new file mode 100644
+index 000000000..fce89abbb
 --- /dev/null
 +++ b/crm/src/components/SepidarResourcesPreviewPanel.tsx
-@@ -0,0 +1,310 @@
+@@ -0,0 +1,324 @@
 +import { useEffect,useMemo,useRef,useState,type FormEvent } from 'react';
 +import { ArrowLeftRight, ShieldCheck, Database, Users, Package, Tags, Warehouse, Boxes, FileText, Receipt, CheckCircle2, RefreshCw, LockKeyhole, AlertCircle } from 'lucide-react';
 +const path='/api/crm/sepidar/resource-preview';
-+const labels={customers:'مشتریان',products:'کالاها',prices:'قیمت‌ها',warehouses:'انبارها',stock:'موجودی',proformas:'پیش‌فاکتورها',invoices:'فاکتورهای نهایی'};
++const labels={customers:'مشتریان',products:'کالاها',prices:'قیمت‌ها',warehouses:'انبارها',stock:'موجودی',proformas:'پیش‌فاکتورها',invoices:'فاکتورهای نهایی',units:'واحدهای سنجش',properties:'مشخصات کالا',customerGroups:'گروه‌های مشتری',saleTypes:'نوع فروش',currencies:'ارزها',administrativeDivisions:'مناطق جغرافیایی'};
++const referenceKinds=['units','properties','customerGroups','saleTypes','currencies','administrativeDivisions'] as const;
++const isReference=(kind:Kind)=>referenceKinds.some(key=>key===kind);
++const selectionLimit=7;
 +type Kind=keyof typeof labels;
 +type Data={total:number;sample:Record<string,string|number|boolean|null>[];truncated:boolean};
 +const fields:Record<string,string>={itemId:'شناسهٔ کالا',type:'نوع مشتری',code:'کد',title:'نام',unitId:'شناسهٔ واحد',active:'فعال',
 + warehouseId:'شناسهٔ انبار',tracingId:'ردیابی',quantity:'موجودی',priceId:'شناسهٔ قیمت',saleTypeId:'نوع فروش',customerGroupId:'گروه مشتری',
-+ fee:'فی سپیدار',documentId:'شناسهٔ سند',number:'شمارهٔ سند',date:'تاریخ',customerId:'شناسهٔ مشتری',currencyId:'شناسهٔ ارز',amount:'مبلغ سند',netAmount:'مبلغ خالص',remainder:'مانده اعتبار مشتری',creditRemainder:'اعتبار مشتری'};
++ fee:'فی سپیدار',documentId:'شناسهٔ سند',number:'شمارهٔ سند',date:'تاریخ',customerId:'شناسهٔ مشتری',currencyId:'شناسهٔ ارز',amount:'مبلغ سند',netAmount:'مبلغ خالص',remainder:'مانده اعتبار مشتری',creditRemainder:'اعتبار مشتری',propertyId:'شناسهٔ مشخصه',market:'بازار فروش',precision:'دقت اعشار',main:'ارز پایه',divisionId:'شناسهٔ منطقه',divisionType:'نوع منطقه',parentDivisionId:'منطقهٔ والد'};
 +type PreviewResult={resource:Kind;ok:boolean;data?:Data;code?:string};
 +const setupMessage:Record<string,string>={
 + loading:'در حال بررسی تنظیمات اتصال سپیدار…',
@@ -1000,6 +1472,9 @@ new file mode 100644
 +};
 +const readErrors:Record<string,string>={
 + SEPIDAR_V101_PREISSUED_TOKEN_REQUIRED:'Login Token معتبر وارد نشده است.',
++ SEPIDAR_VERSION_UNAVAILABLE:'وب‌سرویس سپیدار به بررسی نسخه پاسخ نداد. مسیر امن و وب‌سرویس را با مدیر شبکه بررسی کنید.',
++ SEPIDAR_VERSION_RESPONSE_INVALID:'پاسخ بررسی نسخه با مستند سپیدار هم‌خوان نیست؛ هیچ منبعی خوانده نشد.',
++ SEPIDAR_VERSION_INCOMPATIBLE:'نسخهٔ اعلام‌شدهٔ سپیدار با قرارداد نسخهٔ ۱۰۱ سازگار نیست؛ خواندن متوقف شد.',
 + SEPIDAR_V101_TOKEN_OR_ACCESS_REJECTED:'سپیدار توکن یا مجوز خواندن را نپذیرفت.',
 + SEPIDAR_GATEWAY_KEY_REQUIRED:'کلید درگاه وارد نشده یا قالب آن نامعتبر است.',
 + SEPIDAR_GATEWAY_KEY_UNSUPPORTED:'اتصال مستقیم نسخهٔ ۱۰۱ از API Key استفاده نمی‌کند.',
@@ -1153,6 +1628,7 @@ new file mode 100644
 +   setError('');
 +   if(!enabled){setError(setupMessage[connectionStatus]||setupMessage.unavailable);return;}
 +   if(central&&selected.includes('customers')&&!customersEnabled){setError('خواندن مشتریان هنوز مجاز نیست.');return;}
++   if(central&&selected.length>selectionLimit){setError('در هر نوبت حداکثر هفت منبع انتخاب کنید.');return;}
 +   if(central&&!selected.length){setError('حداقل یک بخش، مثلاً کالاها، انتخاب کنید.');return;}
 +   if(!central&&!resource){setError('بخش موردنظر را انتخاب کنید.');return;}
 +   const session=liveRead&&liveRead.expiresAt>Date.now()?liveRead:null;
@@ -1191,9 +1667,9 @@ new file mode 100644
 +   } finally{setBusy(false);}
 + }
 + if(central&&!liveOnly){
-+   const all:Kind[]=['customers','products','prices','warehouses','stock','proformas','invoices'];
-+   const descriptions:Record<Kind,string>={customers:'مشخصات و اعتبار مشتریان',products:'نام، کد و واحد کالا',prices:'اعلامیه‌های قیمت فروش',warehouses:'مشخصات انبارها',stock:'تعداد موجودی در هر انبار',proformas:'اسناد پیش‌فاکتور',invoices:'اسناد نهایی فروش'};
-+   const icons={customers:Users,products:Package,prices:Tags,warehouses:Warehouse,stock:Boxes,proformas:FileText,invoices:Receipt};
++   const all:Kind[]=['customers','products','prices','warehouses','stock','proformas','invoices',...referenceKinds];
++   const descriptions:Record<Kind,string>={customers:'مشخصات و اعتبار مشتریان',products:'نام، کد و واحد کالا',prices:'اعلامیه‌های قیمت فروش',warehouses:'مشخصات انبارها',stock:'تعداد موجودی در هر انبار',proformas:'اسناد پیش‌فاکتور',invoices:'اسناد نهایی فروش',units:'واحد رسمی کالا',properties:'شناسه و عنوان مشخصه',customerGroups:'گروه رسمی قیمت مشتری',saleTypes:'نوع و بازار فروش',currencies:'ارز پایه و دقت',administrativeDivisions:'منطقه و سلسله‌مراتب'};
++   const icons={customers:Users,products:Package,prices:Tags,warehouses:Warehouse,stock:Boxes,proformas:FileText,invoices:Receipt,units:Database,properties:Tags,customerGroups:Users,saleTypes:Tags,currencies:Database,administrativeDivisions:Database};
 +   const available=all.filter(k=>k!=='customers'||customersEnabled);
 +   const disabled=busy||checking;
 +   const editable=!disabled&&!['manager','routing','loading','unavailable'].includes(connectionStatus);
@@ -1203,6 +1679,11 @@ new file mode 100644
 +   const success=results.filter(x=>x.ok).length;
 +   const inputClass='mt-2 block w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-100 disabled:bg-slate-100 disabled:text-slate-500';
 +   const disconnect=()=>{resetVerification();if(token.current)token.current.value='';if(key.current)key.current.value='';setShowToken(false);setSelected([]);};
++   const sourceCards=(items:Kind[]) => <fieldset disabled={!editable} className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
++     <legend className="sr-only">انتخاب منابع سپیدار</legend>
++           {items.map(k=>{const allowed=available.includes(k),checked=selected.includes(k),result=results.find(x=>x.resource===k),Icon=icons[k];return <label key={k} className={'relative flex min-h-24 items-start gap-3 rounded-xl border p-3 transition-colors '+(checked?'border-teal-600 bg-teal-50/60':'border-slate-200 bg-white hover:bg-slate-50')+(!allowed&&enabled?' opacity-60':' cursor-pointer')}>
++             <span className={'grid h-9 w-9 shrink-0 place-items-center rounded-lg '+(checked?'bg-teal-100 text-teal-800':'bg-slate-100 text-slate-600')}><Icon size={18}/></span><span className="min-w-0 flex-1"><span className="block font-bold text-slate-900">{labels[k]}</span><span className="mt-1 block text-xs text-slate-500">{descriptions[k]}</span><span className={'mt-2 block text-xs font-medium '+(result?.ok?'text-teal-700':result?'text-red-700':'text-slate-500')}>{!allowed&&enabled?'نیازمند مجوز':result?.ok?result.data?.total.toLocaleString('fa-IR')+' رکورد':result?'خطا در خواندن':'—'}</span></span><input type="checkbox" className="mt-1 h-4 w-4 shrink-0 accent-teal-700" disabled={(!allowed&&enabled)||(!checked&&selected.length>=selectionLimit)} checked={checked} onChange={e=>setSelected(prev=>e.target.checked?[...new Set([...prev,k])]:prev.filter(x=>x!==k))}/></label>})}
++   </fieldset>;
 +   return <section dir="rtl" aria-busy={disabled} className="mx-auto w-full max-w-6xl space-y-4 pb-6">
 +     <header className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
 +       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 px-5 py-5 sm:px-7">
@@ -1210,7 +1691,7 @@ new file mode 100644
 +         <div role="status" className={'flex items-center gap-2 rounded-full px-3 py-2 text-xs font-bold '+(connected?'bg-teal-50 text-teal-800':enabled?'bg-slate-100 text-slate-700':'bg-amber-50 text-amber-900')}><span className={'h-2 w-2 rounded-full '+(connected?'bg-teal-600':enabled?'bg-slate-400':'bg-amber-500')}/>{connected?'اتصال تأیید شده':enabled?'آماده اتصال':'اتصال برقرار نیست'}</div>
 +       </div>
 +       <div className="grid grid-cols-3 divide-x divide-x-reverse divide-slate-100">
-+         <div className="px-3 py-4 sm:px-7"><p className="text-xs text-slate-500">منابع موفق</p><p className="mt-1 text-lg font-bold tabular-nums text-slate-900">{success}<span className="text-xs font-normal text-slate-500"> / ۷</span></p></div>
++         <div className="px-3 py-4 sm:px-7"><p className="text-xs text-slate-500">منابع موفق</p><p className="mt-1 text-lg font-bold tabular-nums text-slate-900">{success}<span className="text-xs font-normal text-slate-500"> / {selected.length.toLocaleString('fa-IR')}</span></p></div>
 +         <div className="px-3 py-4 sm:px-7"><p className="text-xs text-slate-500">آخرین دریافت</p><p className="mt-1 text-sm font-bold text-slate-900">{lastRead?new Date(lastRead).toLocaleTimeString('fa-IR'):'—'}</p></div>
 +         <div className="px-3 py-4 sm:px-7"><p className="text-xs text-slate-500">سطح دسترسی</p><p className="mt-1 flex items-center gap-1 text-xs font-bold text-teal-800"><ShieldCheck size={16}/> فقط خواندنی</p></div>
 +       </div>
@@ -1226,7 +1707,7 @@ new file mode 100644
 +           {enabled&&!gatewayKeyRequired&&<p className="mt-2 text-xs leading-5 text-slate-500">در اتصال مستقیم نسخه ۱۰۱، API Key ارسال نمی‌شود؛ امضای دستگاه و JWT استفاده می‌شوند.</p>}
 +           {error&&<p role="alert" className="mt-4 rounded-xl border border-red-100 bg-red-50 p-3 text-xs leading-6 text-red-800">{error}</p>}
 +           <button type="button" disabled={!editable} onClick={()=>void testConnection()} className="mt-5 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-teal-700 px-4 font-bold text-white transition-colors hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-50">{checking?<RefreshCw className="animate-spin" size={17}/>:<ShieldCheck size={18}/>} {checking?'در حال بررسی ارتباط…':'آزمون اتصال'}</button>
-+           {connected&&<p role="status" className="mt-3 flex items-center gap-2 text-sm font-semibold text-teal-800"><CheckCircle2 size={17}/> سپیدار توکن را تأیید کرد</p>}
++           {connected&&<p role="status" className="mt-3 flex items-center gap-2 text-sm font-semibold text-teal-800"><CheckCircle2 size={17}/> نسخهٔ ۱۰۱ و توکن سپیدار تأیید شدند</p>}
 +         </section>
 +         <aside className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
 +           <div className="flex items-center justify-between gap-2"><h3 className="flex items-center gap-2 text-sm font-bold text-slate-900"><Database size={18} className="text-teal-700"/> سلامت اتصال</h3><button type="button" disabled={disabled} onClick={()=>{resetVerification();setEnabled(false);setConnectionStatus('loading');setStatusVersion(v=>v+1);}} className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 disabled:opacity-40" aria-label="بررسی مجدد تنظیمات"><RefreshCw size={17}/></button></div>
@@ -1236,11 +1717,13 @@ new file mode 100644
 +         </aside>
 +       </div>
 +       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-+         <div className="flex flex-wrap items-center justify-between gap-3"><div className="flex items-center gap-2"><span className="grid h-7 w-7 place-items-center rounded-lg bg-teal-50 text-sm font-bold text-teal-800">۲</span><div><h3 className="text-base font-bold text-slate-900">منابع اطلاعاتی</h3><p className="mt-1 text-xs text-slate-500">{selected.length} منبع انتخاب شده</p></div></div><div className="flex gap-2"><button type="button" disabled={!editable} onClick={()=>setSelected(enabled?available:all)} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold disabled:opacity-40">انتخاب همه</button><button type="button" disabled={!editable} onClick={()=>setSelected([])} className="rounded-lg px-3 py-2 text-xs text-slate-600 disabled:opacity-40">لغو انتخاب</button></div></div>
-+         <fieldset disabled={!editable} className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3"><legend className="sr-only">منابع سپیدار</legend>
-+           {all.map(k=>{const allowed=available.includes(k),checked=selected.includes(k),result=results.find(x=>x.resource===k),Icon=icons[k];return <label key={k} className={'relative flex min-h-24 items-start gap-3 rounded-xl border p-3 transition-colors '+(checked?'border-teal-600 bg-teal-50/60':'border-slate-200 bg-white hover:bg-slate-50')+(!allowed&&enabled?' opacity-60':' cursor-pointer')}>
-+             <span className={'grid h-9 w-9 shrink-0 place-items-center rounded-lg '+(checked?'bg-teal-100 text-teal-800':'bg-slate-100 text-slate-600')}><Icon size={18}/></span><span className="min-w-0 flex-1"><span className="block font-bold text-slate-900">{labels[k]}</span><span className="mt-1 block text-xs text-slate-500">{descriptions[k]}</span><span className={'mt-2 block text-xs font-medium '+(result?.ok?'text-teal-700':result?'text-red-700':'text-slate-500')}>{!allowed&&enabled?'نیازمند مجوز':result?.ok?result.data?.total.toLocaleString('fa-IR')+' رکورد':result?'خطا در خواندن':'—'}</span></span><input type="checkbox" className="mt-1 h-4 w-4 shrink-0 accent-teal-700" disabled={!allowed&&enabled} checked={checked} onChange={e=>setSelected(prev=>e.target.checked?[...new Set([...prev,k])]:prev.filter(x=>x!==k))}/></label>})}
-+         </fieldset>
++         <div className="flex flex-wrap items-center justify-between gap-3"><div className="flex items-center gap-2"><span className="grid h-7 w-7 place-items-center rounded-lg bg-teal-50 text-sm font-bold text-teal-800">۲</span><div><h3 className="text-base font-bold text-slate-900">منابع اطلاعاتی</h3><p className="mt-1 text-xs text-slate-500">{selected.length} منبع انتخاب شده</p></div></div><div className="flex gap-2"><button type="button" disabled={!editable} onClick={()=>setSelected((enabled?available:all).filter(k=>!isReference(k)))} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold disabled:opacity-40">انتخاب منابع اصلی</button><button type="button" disabled={!editable} onClick={()=>setSelected([])} className="rounded-lg px-3 py-2 text-xs text-slate-600 disabled:opacity-40">لغو انتخاب</button></div></div>
++         {sourceCards(all.filter(k=>!isReference(k)))}
++         <details className="mt-4 border-t border-slate-100 pt-4">
++           <summary className="cursor-pointer text-sm font-semibold text-slate-800">داده‌های مرجع سپیدار</summary>
++           <p className="mt-2 text-xs leading-6 text-slate-600">برای بررسی واحد، نوع فروش و ارز، منابع مرجع را انتخاب کنید. سقف هر دریافت: هفت منبع.</p>
++           {sourceCards(all.filter(isReference))}
++         </details>
 +         <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4"><p className="text-xs leading-6 text-slate-500">{connected?'اطلاعات به صورت زنده خوانده می‌شوند.':'برای دریافت، ابتدا اتصال را تأیید کنید.'}</p><div className="flex flex-wrap gap-2">{connected&&<button type="button" disabled={disabled} onClick={disconnect} className="rounded-xl border border-slate-200 px-3 py-3 text-xs text-slate-700">قطع اتصال</button>}<button type="submit" disabled={!canRead||!selected.length||selected.some(k=>!available.includes(k))} className="min-h-11 rounded-xl bg-teal-700 px-5 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-40">{busy?'در حال دریافت…':'دریافت منابع انتخابی'}</button></div></div>
 +       </section>
 +     </form>
@@ -1259,7 +1742,7 @@ new file mode 100644
 +   {central&&!liveOnly&&<form onSubmit={submit} noValidate autoComplete="off" className="grid gap-3 rounded-xl bg-slate-50 p-3 md:grid-cols-2 md:p-4">
 +     {central&&<fieldset className="flex flex-wrap gap-2 md:col-span-2" disabled={busy||!enabled}>
 +       <legend>بخش‌هایی که خوانده شوند</legend>
-+       <button type="button" className="rounded border px-3" onClick={()=>setSelected([...available])}>انتخاب همه</button><button type="button" className="rounded border px-3" onClick={()=>setSelected([])}>لغو انتخاب</button>
++       <button type="button" className="rounded border px-3" onClick={()=>setSelected([...available])}>انتخاب منابع اصلی</button><button type="button" className="rounded border px-3" onClick={()=>setSelected([])}>لغو انتخاب</button>
 +       {available.map(k=><label key={k} className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-sm">
 +         <input type="checkbox" checked={selected.includes(k)} onChange={event=>{
 +           const checked=event.target.checked;
@@ -1290,8 +1773,534 @@ new file mode 100644
 +   </div>}
 + </section>;
 +}
+diff --git a/crm/src/components/Sidebar.tsx b/crm/src/components/Sidebar.tsx
+index 951d12cd5..307922d66 100644
+--- a/crm/src/components/Sidebar.tsx
++++ b/crm/src/components/Sidebar.tsx
+@@ -124,7 +124,7 @@ export default function Sidebar({
+       badge: approvalsBadgeCount > 0 ? approvalsBadgeCount : null,
+       moduleKey: 'staff',
+     },
+-    { id: 'integrations', title: 'اتصالات (حسابداری و سایت)', icon: ArrowLeftRight, badge: null, moduleKey: 'integrations' },
++    { id: 'integrations', title: 'اتصالات', icon: ArrowLeftRight, badge: null, moduleKey: 'integrations' },
+     {
+       id: 'settings',
+       title: 'تنظیمات و پشتیبان‌گیری',
+@@ -147,6 +147,18 @@ export default function Sidebar({
+     ? getProformaWorkspaceAccess(effectiveAuth).requests
+     : canSee(m.moduleKey));
+ 
++  const groups = [
++    { title: 'میزکار', ids: ['workspace', 'activities', 'cards'] },
++    { title: 'مشتریان و فروش', ids: ['contacts', 'deals', 'proformas', 'industrial'] },
++    { title: 'سفارش و مالی', ids: ['orders', 'finance', 'price-lists'] },
++    { title: 'ارتباطات و گزارش', ids: ['sms', 'automation', 'analytics'] },
++    { title: 'مدیریت سامانه', ids: ['staff', 'integrations', 'settings'] },
++  ];
++  const groupedMenu = groups.map(({ title, ids }) => ({
++    title,
++    items: ids.flatMap(id => menuItems.filter(item => item.id === id)),
++  })).filter(group => group.items.length > 0);
++
+   return (
+     <aside
+       className={`fixed top-0 right-0 h-full bg-[#1c2841] text-slate-300 z-40 transition-all duration-300 ease-in-out flex flex-col border-l border-[#2c3d61] shadow-xl ${
+@@ -189,7 +201,12 @@ export default function Sidebar({
+ 
+       {/* Navigation List */}
+       <nav className="flex-1 overflow-y-auto py-2 px-1.5 space-y-1 select-none">
+-        {menuItems.map((item) => {
++        {groupedMenu.map(group => (
++          <section key={group.title} aria-label={group.title} className="space-y-1 py-1">
++            {isExpanded && (
++              <h2 className="px-3 py-1 text-[11px] font-medium text-slate-400">{group.title}</h2>
++            )}
++            {group.items.map((item) => {
+           const Icon = item.icon;
+           const isItemActive =
+             activeItem === item.id ||
+@@ -209,10 +226,13 @@ export default function Sidebar({
+                     onSelectItem(item.id);
+                   }
+                 }}
++                type="button"
++                aria-label={isExpanded ? undefined : item.title}
++                aria-current={activeItem === item.id ? 'page' : undefined}
+                 onMouseEnter={() => setHoveredItem(item.id)}
+                 onMouseLeave={() => setHoveredItem(null)}
+                 className={`w-full flex items-center rounded transition-colors text-right cursor-pointer ${
+-                  isExpanded ? 'px-3 py-2 gap-3' : 'justify-center py-2.5'
++                  isExpanded ? 'px-3 min-h-11 gap-3' : 'justify-center min-h-11'
+                 } ${
+                   isItemActive
+                     ? 'bg-white text-slate-900 font-semibold shadow-sm'
+@@ -252,6 +272,7 @@ export default function Sidebar({
+                       <button
+                         key={sub.id}
+                         type="button"
++                        aria-current={isSubActive ? 'page' : undefined}
+                         onClick={() => onSelectItem(sub.id)}
+                         className={`w-full text-right px-2.5 py-1.5 rounded text-xs transition-colors cursor-pointer flex items-center gap-2 ${
+                           isSubActive
+@@ -308,7 +329,9 @@ export default function Sidebar({
+               )}
+             </div>
+           );
+-        })}
++            })}
++          </section>
++        ))}
+       </nav>
+ 
+       {/* Bottom Brand Footer */}
+@@ -316,9 +339,9 @@ export default function Sidebar({
+         {isExpanded ? (
+           <div className="flex items-center justify-between w-full px-2 text-slate-400 text-xs">
+             <span className="font-semibold text-slate-300">صنعت‌پیش</span>
+-            <span className="text-[11px] text-teal-400 font-mono">sanatpish.com</span>
++            <span className="text-[11px] text-slate-400">سامانهٔ مدیریت مشتریان</span>
+           </div>
+-        ) : (
++        ) : canSee('workspace') ? (
+           <button
+             type="button"
+             onClick={() => onSelectItem('workspace')}
+@@ -327,7 +350,7 @@ export default function Sidebar({
+           >
+             SP
+           </button>
+-        )}
++        ) : null}
+       </div>
+     </aside>
+   );
+diff --git a/crm/src/components/TopHeader.tsx b/crm/src/components/TopHeader.tsx
+index 86eaf3fbe..db4dc61d6 100644
+--- a/crm/src/components/TopHeader.tsx
++++ b/crm/src/components/TopHeader.tsx
+@@ -117,26 +117,27 @@ export default function TopHeader({
+ 
+   return (
+     <>
+-      <header className="h-14 bg-[#1c2841] text-white flex items-center justify-between px-3 md:px-4 select-none sticky top-0 z-30 shadow-md">
++      <header className="min-h-14 bg-[#1c2841] text-white flex flex-wrap md:flex-nowrap items-center justify-between gap-x-2 gap-y-1 px-2.5 pb-2 md:pb-0 md:px-4 sticky top-0 z-30 border-b border-[#2b3c5e]">
+         {/* Right Section: Sidebar Hamburger + Search */}
+-        <div className="flex items-center gap-2 sm:gap-3 flex-1 max-w-xl">
++        <div className="contents md:flex md:items-center md:gap-3 md:flex-1 md:min-w-0 md:max-w-xl">
+           <button
+             onClick={onToggleSidebar}
+-            className="p-2 text-slate-300 hover:text-white hover:bg-slate-700/50 rounded-lg transition-colors focus:outline-none cursor-pointer"
++            className="min-h-11 min-w-11 inline-flex items-center justify-center order-1 md:order-none text-slate-300 hover:text-white hover:bg-slate-700/50 rounded-lg focus-visible:outline focus-visible:outline-2 cursor-pointer"
+             title="منوی اصلی"
+             aria-label="تغییر وضعیت منو"
+           >
+             <Menu className="w-5 h-5" />
+           </button>
+ 
+-          <div className="relative flex items-center bg-[#152033] border border-[#2b3c5e] rounded-md text-sm w-full max-w-md focus-within:border-teal-500 transition-colors">
++          <div className="relative order-3 md:order-none basis-full md:basis-auto md:flex-1 min-w-0 flex items-center bg-[#152033] border border-[#2b3c5e] rounded-md text-sm w-full md:max-w-md focus-within:border-teal-500 transition-colors">
+             <div className="flex items-center flex-1 px-2.5 py-1.5 gap-2">
+               <Search className="w-4 h-4 text-slate-400 flex-shrink-0" />
+               <input
+                 type="text"
+                 value={searchQuery}
+                 onChange={(e) => onSearchQuery(e.target.value)}
+-                placeholder="جستجو در معاملات، مشتریان و کد کالا..."
++                aria-label="جستجو در سامانه"
++                placeholder="جستجوی مشتری، معامله یا کالا"
+                 className="bg-transparent text-white placeholder-slate-400 text-xs sm:text-sm focus:outline-none w-full"
+                 dir="rtl"
+               />
+@@ -154,7 +155,7 @@ export default function TopHeader({
+         </div>
+ 
+         {/* Left Section: Pinned Records, Quick Actions, Live Notifications, Profile */}
+-        <div className="flex items-center gap-1.5 sm:gap-2">
++        <div className="order-2 md:order-none flex items-center gap-1 sm:gap-2 min-w-0">
+           {/* Pinned Records Quick-Jump Dropdown */}
+           <div className="relative" ref={pinnedRef}>
+             <button
+@@ -177,7 +178,7 @@ export default function TopHeader({
+             </button>
+ 
+             {showPinnedMenu && (
+-              <div className="absolute left-0 mt-2 w-72 sm:w-80 bg-white text-slate-800 rounded-md shadow-2xl border border-slate-200 z-50 overflow-hidden text-right">
++              <div className="fixed inset-x-2 top-14 md:absolute md:inset-x-auto md:left-0 md:top-full md:mt-2 md:w-72 bg-white text-slate-800 rounded-md shadow-2xl border border-slate-200 z-50 overflow-hidden text-right">
+                 <div className="px-3.5 py-2.5 border-b border-slate-100 bg-slate-50 flex items-center justify-between">
+                   <span className="text-xs font-bold text-slate-800">پرونده‌های پین‌شده شما</span>
+                   <span className="text-[11px] text-slate-500 tabular-nums">
+@@ -298,7 +299,7 @@ export default function TopHeader({
+             </button>
+ 
+             {showPlusMenu && (
+-              <div className="absolute left-0 mt-2 w-56 bg-white text-slate-800 rounded-md shadow-2xl border border-slate-200 z-50 py-1 text-right">
++              <div className="fixed inset-x-2 top-14 md:absolute md:inset-x-auto md:left-0 md:top-full md:mt-2 md:w-56 bg-white text-slate-800 rounded-md shadow-2xl border border-slate-200 z-50 py-1 text-right">
+                 {onOpenQuickSale && (
+                   <button
+                     onClick={() => {
+@@ -382,7 +383,7 @@ export default function TopHeader({
+             </button>
+ 
+             {showNotifications && (
+-              <div className="absolute left-0 mt-2 w-80 bg-white text-slate-800 rounded-lg shadow-2xl border border-slate-200 z-50 overflow-hidden text-right">
++              <div className="fixed inset-x-2 top-14 md:absolute md:inset-x-auto md:left-0 md:top-full md:mt-2 md:w-80 bg-white text-slate-800 rounded-lg shadow-2xl border border-slate-200 z-50 overflow-hidden text-right">
+                 <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+                   <span className="font-bold text-xs text-slate-800">
+                     اعلان‌های زنده ({toPersianDigits(visibleNotifications.length)})
+@@ -449,7 +450,7 @@ export default function TopHeader({
+             </button>
+ 
+             {showUserMenu && (
+-              <div className="absolute left-0 mt-2 w-60 bg-white text-slate-800 rounded-lg shadow-2xl border border-slate-200 z-50 py-2 text-right">
++              <div className="fixed inset-x-2 top-14 md:absolute md:inset-x-auto md:left-0 md:top-full md:mt-2 md:w-60 bg-white text-slate-800 rounded-lg shadow-2xl border border-slate-200 z-50 py-2 text-right">
+                 <div className="px-4 py-2 border-b border-slate-100">
+                   <div className="font-bold text-xs text-slate-800">
+                     {session?.user.fullName || 'کاربر'}
+@@ -471,7 +472,7 @@ export default function TopHeader({
+                       <span>مدیریت کارکنان و نقش‌ها</span>
+                     </button>
+                   )}
+-                  {onNavigate && (
++                  {onNavigate && (session?.effective.isSuperAdmin || session?.effective.permissions?.integrations?.includes('view')) && (
+                     <button
+                       onClick={() => {
+                         onNavigate('integrations');
+diff --git a/crm/src/components/WebsiteProformaWorkspace.tsx b/crm/src/components/WebsiteProformaWorkspace.tsx
+index 38a3ee2f6..dc02c2e6c 100644
+--- a/crm/src/components/WebsiteProformaWorkspace.tsx
++++ b/crm/src/components/WebsiteProformaWorkspace.tsx
+@@ -1,6 +1,9 @@
+-import React, { useState, type ReactNode } from 'react';
++import React, { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+ import { getProformaWorkspaceAccess } from '../../proformaWorkspaceAccess.ts';
+-import type { CrmBootstrapData } from '../types';
++import type { CrmBootstrapData, SepidarCommercialDocument } from '../types';
++import { crmApi } from '../services/crmApi';
++import { describeRequestStage, requestMatchesSearch, requestStages } from './websiteInquiryJourney';
++import { projectOfficialProformas, requestNeedsAction } from './proformaInboxProjection';
+ 
+ type WorkspaceAccess = ReturnType<typeof getProformaWorkspaceAccess>;
+ const statuses: Record<string, string> = {
+@@ -15,72 +18,201 @@ const statuses: Record<string, string> = {
+ };
+ 
+ export default function WebsiteProformaWorkspace({
+-  inquiries, access, documents, onRefresh,
++  inquiries, contacts, sepidarConnected, access, documents, onRefresh,
+ }: {
+   inquiries: CrmBootstrapData['inquiries'];
++  contacts: CrmBootstrapData['contacts'];
++  sepidarConnected: boolean;
+   access: WorkspaceAccess;
+   documents: ReactNode;
+   onRefresh: () => Promise<void>;
+ }) {
+-  const [section, setSection] = useState<'requests' | 'documents'>('requests');
++  const [section, setSection] = useState<'all' | 'requests' | 'documents'>(access.docs ? 'all' : 'requests');
++  const [needsAction, setNeedsAction] = useState(false);
++  const [official, setOfficial] = useState<SepidarCommercialDocument[]>([]);
++  const [offset, setOffset] = useState(0);
++  const [nextOffset, setNextOffset] = useState<number | null>(null);
++  const [officialState, setOfficialState] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
++  const [refreshVersion, setRefreshVersion] = useState(0);
++  const selected = access.docs ? section : 'requests';
++
++  useEffect(() => {
++    if (selected !== 'all' || !access.docs || !sepidarConnected) return;
++    let active = true;
++    setOfficialState('loading');
++    void crmApi.getSepidarProformas(undefined, offset).then(({ data }) => {
++      if (!active) return;
++      setOfficial((before) => [...new Map([...(offset === 0 ? [] : before), ...data.items].map((doc) => [doc.id, doc])).values()]);
++      setNextOffset(typeof data.nextOffset === 'number' && Number.isSafeInteger(data.nextOffset) && data.nextOffset > offset ? data.nextOffset : null);
++      setOfficialState('ready');
++    }).catch(() => { if (active) setOfficialState('error'); });
++    return () => { active = false; };
++  }, [selected, access.docs, sepidarConnected, offset, refreshVersion]);
+   const [notice, setNotice] = useState('');
++  const [search, setSearch] = useState('');
++  const [openedId, setOpenedId] = useState<string | null>(null);
++  const [listLimit, setListLimit] = useState(20);
++  const detailTitle = useRef<HTMLHeadingElement>(null);
++  const selectedButton = useRef<HTMLButtonElement>(null);
+   const [copyState, setCopyState] = useState<{ reference: string; ok: boolean } | null>(null);
+   const [refreshing, setRefreshing] = useState(false);
+-  if (!access.requests) return <p role="status" className="p-6 text-sm" dir="rtl">دسترسی مشاهدهٔ پیش‌فاکتورها برای این حساب فعال نیست.</p>;
+-
+   const rows = (inquiries ?? []).filter((row) => row.sourceSystem === 'sanatpish' && typeof row.externalId === 'string' && row.externalId.trim());
+-  const selected = section === 'documents' && access.docs ? 'documents' : 'requests';
++  const query = search.trim();
++  const projection = useMemo(() => projectOfficialProformas(
++    access.requests && access.docs && sepidarConnected && selected === 'all' ? official : [],
++    inquiries, contacts,
++  ), [official, inquiries, contacts, access.requests, access.docs, sepidarConnected, selected]);
++  const matches = (values: unknown[]) => requestMatchesSearch(query, values);
++  const visibleRows = rows.filter((row) => {
++    const doc = projection.linked.get(row.externalId);
++    return (!needsAction || requestNeedsAction(row, Boolean(doc))) &&
++      matches([row.externalId, row.code, row.customerName, row.companyName, doc?.number]);
++  });
++  const unlinked = needsAction ? [] : projection.standalone.filter((doc) =>
++    matches([doc.number, doc.customerName, doc.customerCode, doc.relatedInquiryReference]));
++  const opened = selected !== 'documents' ? visibleRows.find((row) => row.id === openedId) : undefined;
++  const openedDocument = opened ? projection.linked.get(opened.externalId) : undefined;
++  const openedStage = opened
++    ? describeRequestStage(opened, Boolean(openedDocument), access.publish, sepidarConnected)
++    : null;
++  useEffect(() => {
++    if (openedId) detailTitle.current?.focus();
++  }, [openedId]);
++  const closeDetails = () => {
++    setOpenedId(null);
++    selectedButton.current?.focus();
++  };
++  if (!access.requests) return <p role="status" className="p-6 text-sm" dir="rtl">دسترسی مشاهدهٔ پیش‌فاکتورها برای این حساب فعال نیست.</p>;
+   const refresh = async () => {
+     setRefreshing(true);
+     setNotice('');
+-    try { await onRefresh(); }
++    try { await onRefresh(); if (selected === 'all') { setOffset(0); setRefreshVersion((v) => v + 1); } }
+     catch { setNotice('تازه‌سازی انجام نشد. دوباره تلاش کنید.'); }
+     finally { setRefreshing(false); }
+   };
+   return <section className="mx-auto w-full max-w-[1400px] space-y-4 p-4 sm:p-6" dir="rtl" aria-label="کارتابل پیش‌فاکتورها">
+-    <header className="space-y-2 rounded-xl border border-slate-200 bg-white p-4">
+-      <h1 className="text-lg font-bold text-slate-900">پیش‌فاکتورها</h1>
+-      <p className="text-xs leading-6 text-slate-600">درخواست مشتری از سایت می‌رسد. سند رسمی در سپیدار صادر می‌شود و فقط پس از تأیید کارشناس مجاز به سایت می‌رود.</p>
+-      <div className="flex flex-wrap gap-2">
++    <header className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
++      <div className="border-s-4 border-[#E56B1E] ps-3">
++        <p className="text-xs font-bold text-slate-600">فروش و پیگیری</p>
++        <h1 className="text-xl font-black text-slate-900 sm:text-2xl">کارتابل پیش‌فاکتورها</h1>
++        <p className="mt-1 text-sm leading-7 text-slate-600">درخواست را پیدا کنید، مرحله و اقدام بعدی را ببینید و سند رسمی را پس از تطبیق پیگیری کنید.</p>
++      </div>
++      <div className="flex flex-wrap gap-2" aria-label="منبع پیش‌فاکتور">
++        {access.docs && <button type="button" aria-pressed={selected === 'all'} onClick={() => setSection('all')} className="min-h-11 rounded-lg border px-3 text-sm aria-pressed:bg-slate-900 aria-pressed:text-white">همه</button>}
+         <button type="button" aria-pressed={selected === 'requests'} onClick={() => setSection('requests')} className="rounded-lg border px-3 py-2 text-sm aria-pressed:bg-slate-900 aria-pressed:text-white">درخواست‌های سایت</button>
+-        {access.docs && <button type="button" aria-pressed={selected === 'documents'} onClick={() => setSection('documents')} className="rounded-lg border px-3 py-2 text-sm aria-pressed:bg-slate-900 aria-pressed:text-white">اسناد سپیدار</button>}
++        {access.docs && <button type="button" aria-pressed={selected === 'documents'} onClick={() => setSection('documents')} className="rounded-lg border px-3 py-2 text-sm aria-pressed:bg-slate-900 aria-pressed:text-white">پیش‌فاکتورها و اسناد سپیدار</button>}
+       </div>
+     </header>
+     {selected === 'documents' ? documents : <div className="space-y-3">
+       <div className="flex flex-wrap items-center justify-between gap-2">
+-        <h2 className="text-sm font-bold text-slate-800">درخواست‌های پیش‌فاکتور سایت</h2>
++        <h2 className="text-sm font-bold text-slate-800">{selected === 'all' ? 'کارتابل پیش‌فاکتورها' : 'درخواست‌های پیش‌فاکتور سایت'}</h2>
++        <label className="inline-flex min-h-11 items-center gap-2 rounded-lg border bg-white px-3 text-xs">
++          <input type="checkbox" checked={needsAction} onChange={(event) => setNeedsAction(event.currentTarget.checked)} /> فقط نیاز به اقدام
++        </label>
+         <button type="button" disabled={refreshing} onClick={() => void refresh()} className="rounded-lg border bg-white px-3 py-1.5 text-xs disabled:opacity-50">{refreshing ? 'در حال تازه‌سازی…' : 'تازه‌سازی'}</button>
+       </div>
++      <label className="block rounded-xl border border-slate-200 bg-white p-3 text-xs font-semibold text-slate-700">
++        {selected === 'all' ? 'جست‌وجو در نتایج بارگیری‌شده' : 'جست‌وجو در درخواست‌های سایت'}
++        <input value={search} onChange={(event) => setSearch(event.currentTarget.value)} placeholder="شماره پیگیری یا نام مشتری" className="mt-1.5 block min-h-11 w-full rounded-lg border border-slate-300 px-3 text-sm" />
++      </label>
++      {(query || needsAction) && visibleRows.length === 0 && unlinked.length === 0 && <p role="status" className="rounded-lg border bg-white p-4 text-sm text-slate-600">درخواست مطابق این جست‌وجو پیدا نشد.</p>}
+       {notice && <p role="status" className="text-sm">{notice}</p>}
+-      {!rows.length && <p className="rounded-lg border bg-white p-5 text-sm text-slate-500">درخواست پیش‌فاکتوری در محدودهٔ دسترسی شما ثبت نشده است.</p>}
+-      {rows.map((row) => <article key={row.id} className="space-y-2 rounded-lg border border-slate-200 bg-white p-4 text-sm">
+-        <div className="flex flex-wrap items-center justify-between gap-2">
+-          <h3 className="font-bold text-slate-900">{row.customerName || 'مشتری سایت'}{row.companyName ? ` · ${row.companyName}` : ''}</h3>
+-          <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs">{statuses[row.status] || 'وضعیت ثبت‌شده'}</span>
+-        </div>
+-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-50 p-2" dir="rtl">
+-          <div className="min-w-0 text-xs text-slate-600">مرجع ثبت در سپیدار: <code dir="ltr" className="select-all break-all font-semibold text-slate-800">{row.externalId}</code></div>
+-          <button type="button" className="min-h-10 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-700" onClick={async () => {
+-            try {
+-              await navigator.clipboard.writeText(row.externalId);
+-              setCopyState({ reference: row.externalId, ok: true });
+-            } catch {
+-              setCopyState({ reference: row.externalId, ok: false });
+-            }
+-          }}>کپی مرجع</button>
+-        </div>
+-        {copyState && copyState.reference === row.externalId && <p role="status" className="text-xs text-slate-700">{copyState.ok ? 'مرجع کپی شد.' : 'کپی خودکار انجام نشد؛ شماره را انتخاب و کپی کنید.'}</p>}
+-        {['new', 'reviewing', 'technical_check', 'supply_check', 'pricing'].includes(row.status) &&
+-          <p className="text-xs text-slate-700"><strong>قدم بعد:</strong> درخواست را بررسی و هنگام صدور سند در سپیدار همین مرجع را وارد کنید.</p>}
+-        {row.status === 'proforma_ready' && <p className="text-xs text-slate-700"><strong>قدم بعد:</strong> سند را در «اسناد سپیدار» بررسی کنید. انتشار فقط با مجوز تأیید انجام می‌شود.</p>}
++      {selected === 'requests' && !rows.length && <p className="rounded-lg border bg-white p-5 text-sm text-slate-500">درخواست پیش‌فاکتوری در محدودهٔ دسترسی شما ثبت نشده است.</p>}
++      {visibleRows.length > 0 && <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
++        <section aria-label="فهرست درخواست‌های سایت" className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white">
++          <div className="border-b border-slate-100 px-4 py-3 text-xs font-bold text-slate-600">
++            {visibleRows.length.toLocaleString('fa-IR')} درخواست سایت در این نما
++          </div>
++          <ul className="divide-y divide-slate-100">
++            {visibleRows.slice(0, listLimit).map((row) => {
++              const stage = describeRequestStage(row, projection.linked.has(row.externalId), access.publish, sepidarConnected);
++              return <li key={row.id}>
++                <button ref={openedId === row.id ? selectedButton : undefined} type="button" aria-expanded={opened?.id === row.id}
++                  className="block min-h-16 w-full border-s-4 border-transparent px-4 py-3 text-start hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-orange-700 aria-expanded:border-[#E56B1E] aria-expanded:bg-orange-50"
++                  onClick={() => setOpenedId(row.id)}>
++                  <span className="flex flex-wrap items-center justify-between gap-2">
++                    <strong className="min-w-0 break-words text-sm text-slate-900">{row.customerName || 'مشتری سایت'}</strong>
++                    <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">{stage.label}</span>
++                  </span>
++                  <span className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600">
++                    <bdi dir="ltr" className="break-all font-mono font-semibold">{row.externalId}</bdi>
++                    {row.assignedExpert && <span>{row.assignedExpert}</span>}
++                  </span>
++                </button>
++              </li>;
++            })}
++          </ul>
++          {visibleRows.length > listLimit && <button type="button" className="min-h-11 w-full border-t border-slate-100 p-2 text-sm font-bold text-slate-700" onClick={() => setListLimit((n) => n + 20)}>نمایش درخواست‌های بیشتر</button>}
++        </section>
+ 
+-        {row.assignedExpert && <p className="text-xs text-slate-600">کارشناس: {row.assignedExpert}</p>}
+-        {Array.isArray(row.items) && row.items.length > 0 && <details>
+-          <summary className="cursor-pointer text-xs font-semibold">اقلام درخواست</summary>
+-          <ul className="mt-2 space-y-1 text-xs">{row.items.map((item: { id?: string; title: string; sku?: string; quantity: number; unit?: string }, index: number) => <li key={item.id ?? index}>{item.title} {item.sku ? <bdi dir="ltr">({item.sku})</bdi> : null} · {item.quantity} {item.unit}</li>)}</ul>
+-        </details>}
+-        {row.notes && <p className="whitespace-pre-wrap text-xs text-slate-600">{row.notes}</p>}
+-      </article>)}
++        <section aria-label="جزئیات درخواست" className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 xl:sticky xl:top-4">
++          {!opened || !openedStage ? <p className="text-sm leading-7 text-slate-600">یک درخواست انتخاب کنید تا اقلام و اقدام بعدی را ببینید.</p> : <>
++            <div className="flex flex-wrap items-start justify-between gap-3">
++              <div className="min-w-0">
++                <p className="text-xs font-semibold text-slate-600">جزئیات درخواست سایت</p>
++                <h2 tabIndex={-1} ref={detailTitle} className="mt-1 break-words text-lg font-black text-slate-900">{opened.customerName || 'مشتری سایت'}</h2>
++                {opened.companyName && <p className="text-sm text-slate-600">{opened.companyName}</p>}
++              </div>
++              <button type="button" className="min-h-11 rounded-lg border px-3 text-xs font-semibold text-slate-700" onClick={closeDetails}>بستن جزئیات</button>
++            </div>
++
++            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 p-3">
++              <div className="min-w-0"><span className="block text-xs text-slate-600">شمارهٔ پیگیری سایت</span>
++                <bdi dir="ltr" className="select-all break-all font-mono text-sm font-bold text-slate-900">{opened.externalId}</bdi>
++              </div>
++              <button type="button" className="min-h-11 rounded-lg border bg-white px-3 text-xs font-semibold" onClick={async () => {
++                try { await navigator.clipboard.writeText(opened.externalId); setCopyState({ reference: opened.externalId, ok: true }); }
++                catch { setCopyState({ reference: opened.externalId, ok: false }); }
++              }}>کپی شماره</button>
++            </div>
++            {copyState?.reference === opened.externalId && <p role="status" className="mt-2 text-xs text-slate-700">{copyState.ok ? 'شماره کپی شد.' : 'کپی خودکار انجام نشد؛ شماره را انتخاب و کپی کنید.'}</p>}
++
++            <ol aria-label="مسیر درخواست" className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
++              {requestStages.map((label, index) => <li key={label} aria-current={index === openedStage.step ? 'step' : undefined}
++                className={index === openedStage.step ? 'rounded-lg bg-orange-100 p-2 text-xs font-bold text-orange-950' : 'rounded-lg bg-slate-100 p-2 text-xs text-slate-700'}>
++                <span className="block text-[10px]">{(index + 1).toLocaleString('fa-IR')}</span>{label}
++              </li>)}
++            </ol>
++            <div className="my-4 rounded-xl border border-orange-200 bg-orange-50 p-3">
++              <p className="text-xs font-bold text-orange-950">وضعیت: {openedStage.label}</p>
++              <p className="mt-1 text-sm leading-7 text-slate-800">{openedStage.next}</p>
++              {openedStage.openDocuments && access.docs && <button type="button" className="mt-2 min-h-11 rounded-lg bg-slate-900 px-4 text-xs font-bold text-white" onClick={() => setSection('documents')}>رفتن به اسناد سپیدار</button>}
++            </div>
++            {openedDocument && <OfficialProformaSummary document={openedDocument} />}
++            <div className="mt-4 space-y-3 border-t border-slate-100 pt-4">
++              <p className="text-xs text-slate-600">کارشناس: <strong>{opened.assignedExpert || 'هنوز مشخص نشده'}</strong></p>
++              <h3 className="text-sm font-bold text-slate-900">اقلام درخواست</h3>
++              {opened.items?.length ? <ul className="divide-y divide-slate-100 rounded-lg border border-slate-100">
++                {opened.items.map((item, index) => <li key={item.id ?? index} className="flex flex-wrap justify-between gap-2 p-3 text-sm">
++                  <span className="min-w-0 break-words text-slate-800">{item.title} {item.sku && <bdi dir="ltr" className="break-all text-xs text-slate-500">{item.sku}</bdi>}</span>
++                  <span className="shrink-0 font-semibold text-slate-800">{item.quantity.toLocaleString('fa-IR')} {item.unit}</span>
++                </li>)}
++              </ul> : <p className="text-xs text-slate-600">جزئیات اقلام هنوز در دسترس نیست.</p>}
++              {opened.notes && <p className="whitespace-pre-wrap break-words rounded-lg bg-slate-50 p-3 text-sm text-slate-700">{opened.notes}</p>}
++            </div>
++          </>}
++        </section>
++      </div>}
++      {selected === 'all' && <>
++        {!sepidarConnected && <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">سپیدار در دسترس نیست؛ فقط درخواست‌های سایت نمایش داده می‌شوند.</p>}
++        {sepidarConnected && officialState === 'loading' && <p role="status" className="p-3 text-xs text-slate-600">در حال خواندن پیش‌فاکتورهای سپیدار…</p>}
++        {sepidarConnected && officialState === 'error' && <p role="status" className="p-3 text-xs text-amber-900">دریافت پیش‌فاکتورهای سپیدار کامل نشد. تازه‌سازی را امتحان کنید.</p>}
++        {unlinked.map((document) => <article key={document.id} className="space-y-2 rounded-lg border border-slate-200 bg-white p-4 text-sm">
++          <h3 className="font-bold text-slate-900">{document.customerName || 'مشتری سپیدار'}</h3>
++          <OfficialProformaSummary document={document} />
++        </article>)}
++        {sepidarConnected && officialState === 'ready' && !rows.length && !official.length && <p className="rounded-lg border bg-white p-5 text-sm text-slate-500">پیش‌فاکتور یا درخواست قابل نمایشی در محدودهٔ دسترسی شما نیست.</p>}
++        {sepidarConnected && officialState === 'ready' && nextOffset !== null && <button type="button" onClick={() => setOffset(nextOffset)} className="min-h-11 rounded-lg border bg-white px-4 text-sm font-semibold">نمایش پیش‌فاکتورهای بیشتر سپیدار</button>}
++      </>}
+     </div>}
+   </section>;
+ }
++
++
++function OfficialProformaSummary({document}: {document: SepidarCommercialDocument}) {
++  return <div className="flex flex-wrap items-center gap-3 rounded-lg bg-teal-50 p-3 text-xs text-teal-950">
++    <span className="font-semibold">سند سپیدار <bdi dir="ltr">{document.number}</bdi></span>
++    <span>{document.totalAmount.toLocaleString('fa-IR')} {document.currency === 'TOMAN' ? 'تومان' : 'ریال'}</span>
++    {document.pdfUrl?.startsWith('https://') && <a className="font-semibold underline" href={document.pdfUrl} target="_blank" rel="noopener noreferrer">مشاهدهٔ PDF</a>}
++  </div>;
++}
+diff --git a/crm/src/components/proformaInboxProjection.ts b/crm/src/components/proformaInboxProjection.ts
+new file mode 100644
+index 000000000..0c6352bc2
+--- /dev/null
++++ b/crm/src/components/proformaInboxProjection.ts
+@@ -0,0 +1,35 @@
++type SiteRequest = { sourceSystem?: string; externalId?: string; contactId?: string; status?: string; assignedExpert?: string; sepidarDocumentId?: string };
++type Contact = { id: string; accountingCode?: string | null };
++type Document = { id: string; relatedInquiryReference?: string; customerCode: string };
++
++export function projectOfficialProformas<T extends Document>(documents: T[], requests: SiteRequest[], contacts: Contact[]) {
++  const accountCodes = new Map(contacts.map((contact) => [contact.id, contact.accountingCode]));
++  const references = new Map<string, string | undefined | null>();
++  for (const request of requests) {
++    if (request.sourceSystem !== 'sanatpish' || !request.externalId) continue;
++    references.set(request.externalId, references.has(request.externalId) ? null : accountCodes.get(request.contactId ?? ''));
++  }
++  const candidates = new Map<string, T[]>();
++  const standalone: T[] = [];
++  for (const doc of documents) {
++    const reference = doc.relatedInquiryReference;
++    const code = reference && references.get(reference);
++    if (!reference || !code || doc.customerCode !== code) { standalone.push(doc); continue; }
++    const matches = candidates.get(reference) ?? [];
++    matches.push(doc);
++    candidates.set(reference, matches);
++  }
++  const linked = new Map<string, T>();
++  for (const [reference, matches] of candidates) {
++    if (matches.length === 1) linked.set(reference, matches[0]);
++    else standalone.push(...matches); // Ambiguous matches are never attached to a customer request.
++  }
++  return { linked, standalone };
++}
++
++export function requestNeedsAction(request: SiteRequest, hasMatchingDocument: boolean) {
++  if (request.status === 'cancelled' || request.status === 'converted') return false;
++  return !request.assignedExpert ||
++    ['new', 'reviewing', 'technical_check', 'supply_check', 'pricing'].includes(request.status ?? '') ||
++    ((hasMatchingDocument || request.status === 'proforma_ready') && !request.sepidarDocumentId);
++}
+diff --git a/crm/src/components/websiteInquiryJourney.ts b/crm/src/components/websiteInquiryJourney.ts
+new file mode 100644
+index 000000000..842b38938
+--- /dev/null
++++ b/crm/src/components/websiteInquiryJourney.ts
+@@ -0,0 +1,28 @@
++type RequestState = { status?: string; sepidarDocumentId?: string; customerDecision?: string };
++
++export const requestStages = ['ثبت سایت', 'بررسی فروش', 'سند سپیدار', 'پاسخ مشتری'] as const;
++
++export function requestMatchesSearch(query: string, values: readonly unknown[]) {
++  const normalized = (value: unknown) => String(value ?? '').normalize('NFKC').toLowerCase().trim()
++    .replace(/[۰-۹]/g, (digit) => String(digit.charCodeAt(0) - 0x06f0))
++    .replace(/[٠-٩]/g, (digit) => String(digit.charCodeAt(0) - 0x0660))
++    .replace(/[ك]/g, 'ک').replace(/[يى]/g, 'ی');
++  const needle = normalized(query);
++  return needle === '' || values.some((value) => normalized(value).includes(needle));
++}
++
++export function describeRequestStage(row: RequestState, hasExactDocument: boolean, mayPublish: boolean, sepidarConnected: boolean) {
++  const state = (step: number, label: string, next: string, openDocuments = false) => ({step, label, next, openDocuments});
++  if (row.status === 'cancelled') return state(-1, 'لغوشده', 'این درخواست بسته شده و اقدام بعدی ندارد.');
++  if (row.status === 'converted') return state(3, 'منتقل‌شده به فروش', 'ادامهٔ کار را در کاریز فروش دنبال کنید.');
++  if (row.customerDecision === 'accepted') return state(3, 'مشتری تأیید کرد', 'وضعیت سفارش و پرداخت را جداگانه بررسی کنید؛ تأیید مشتری به معنی پرداخت نیست.');
++  if (row.customerDecision === 'rejected') return state(3, 'مشتری نپذیرفت', 'دلیل رد یا نیاز به اصلاح را با کارشناس فروش پیگیری کنید.');
++  if (row.sepidarDocumentId) return state(3, 'سند به درخواست متصل شده', 'وضعیت نمایش و پاسخ مشتری را در همین درخواست پیگیری کنید.');
++  if (hasExactDocument) return state(2, 'سند رسمی پیدا شد',
++    mayPublish ? 'سند و شرایط فروش را بررسی کنید. تأیید و ارسال فقط در بخش اسناد انجام می‌شود.'
++      : 'بررسی و ارسال سند را کارشناس دارای مجوز انجام می‌دهد.', mayPublish && sepidarConnected);
++  if (row.status === 'proforma_ready') return state(2, 'سند در انتظار بررسی', 'تا تطبیق و مشاهدهٔ سند رسمی، آن را ارسال‌شده حساب نکنید.', sepidarConnected);
++  if (row.status === 'pricing') return state(2, 'در انتظار صدور در سپیدار', 'نسخهٔ رسمی را در سپیدار صادر و همین شماره را در مرجع سند ثبت کنید.');
++  if (row.status === 'new') return state(0, 'درخواست جدید', 'اقلام و تعداد را بررسی کنید. درخواست به‌معنی رزرو موجودی نیست.');
++  return state(1, 'در حال بررسی فروش', 'اقلام و وضعیت تأمین را بررسی و نتیجه را با کارشناس هماهنگ کنید.');
++}
 diff --git a/crm/tests/crm-release-revision.test.ts b/crm/tests/crm-release-revision.test.ts
 new file mode 100644
+index 000000000..22cdfb578
 --- /dev/null
 +++ b/crm/tests/crm-release-revision.test.ts
 @@ -0,0 +1,30 @@
@@ -1325,12 +2334,46 @@ new file mode 100644
 +  assert.match(app, /tracker\.sequence === sequence/);
 +  assert.match(app, /if \(!bootstrap && \(isBootLoading \|\| !bootError\)\)/);
 +});
+diff --git a/crm/tests/proforma-inbox-projection.test.ts b/crm/tests/proforma-inbox-projection.test.ts
+new file mode 100644
+index 000000000..3b3145a55
+--- /dev/null
++++ b/crm/tests/proforma-inbox-projection.test.ts
+@@ -0,0 +1,27 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import { projectOfficialProformas, requestNeedsAction } from '../src/components/proformaInboxProjection';
++
++const request = {sourceSystem:'sanatpish', externalId:'INQ-1', contactId:'c1'};
++const contact = {id:'c1',accountingCode:'101'};
++const exact = {id:'d1',relatedInquiryReference:'INQ-1',customerCode:'101'};
++
++test('exact reference and accounting code produce one linked row', () => {
++  const prior = {id:'old',customerCode:'101'};
++  const wrong = {...exact,id:'wrong',customerCode:'100'};
++  const result = projectOfficialProformas([exact,prior,wrong],[request],[contact]);
++  assert.deepEqual(result.linked.get('INQ-1'),exact);
++  assert.deepEqual(result.standalone,[prior,wrong]);
++});
++test('neither a duplicate reference nor ambiguous documents attach automatically', () => {
++  assert.equal(projectOfficialProformas([exact],[request,request],[contact]).linked.size,0);
++  assert.equal(projectOfficialProformas([exact,{...exact,id:'d2'}],[request],[contact]).linked.size,0);
++  assert.equal(projectOfficialProformas([exact],[request],[]).linked.size,0);
++});
++test('action filter distinguishes new, unpublished, sent and closed', () => {
++  const assigned={...request,assignedExpert:'a'};
++  assert.equal(requestNeedsAction({...assigned,status:'new'},false),true);
++  assert.equal(requestNeedsAction({...assigned,status:'proforma_ready'},true),true);
++  assert.equal(requestNeedsAction({...assigned,status:'proforma_ready',sepidarDocumentId:'d'},true),false);
++  assert.equal(requestNeedsAction({...request,status:'cancelled'},true),false);
++});
 diff --git a/crm/tests/sepidar-customer-import.test.ts b/crm/tests/sepidar-customer-import.test.ts
 new file mode 100644
+index 000000000..cf23e77fc
 --- /dev/null
 +++ b/crm/tests/sepidar-customer-import.test.ts
-@@ -0,0 +1,210 @@
-+import { approvedSepidarResourceEnv, previewSepidarV101Resource, verifySepidarV101Token } from '../server/sepidarV101Customer.ts';
+@@ -0,0 +1,288 @@
++import { approvedSepidarResourceEnv, previewSepidarV101Resource, verifySepidarV101Connection, verifySepidarV101Token } from '../server/sepidarV101Customer.ts';
 +import { generateKeyPairSync } from 'node:crypto';
 +import test from 'node:test';
 +import assert from 'node:assert/strict';
@@ -1540,172 +2583,206 @@ new file mode 100644
 + });
 + assert.deepEqual(calls,['https://example.test/api/IsAuthorized']);
 +});
-diff --git a/crm/src/App.tsx b/crm/src/App.tsx
---- a/crm/src/App.tsx
-+++ b/crm/src/App.tsx
-@@ -1,4 +1,5 @@
--import { useState, useMemo, useEffect, useCallback, lazy, Suspense } from 'react';
-+import { useState, useMemo, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
-+import { clearSepidarLiveRead, SepidarResourcesPreviewPanel } from './components/SepidarResourcesPreviewPanel';
- import {
-   Deal,
-   Pipeline,
-@@ -80,6 +81,7 @@
-   const [bootstrap, setBootstrap] = useState<CrmBootstrapData | null>(null);
-   const [isBootLoading, setIsBootLoading] = useState(false);
-   const [bootError, setBootError] = useState<string | null>(null);
-+  const bootstrapRequest = useRef({ session: null as AuthenticatedSession | null, sequence: 0, pending: 0, lastStarted: 0 });
- 
-   // Local pipeline editing & view states
-   const [selectedPipelineId, setSelectedPipelineId] = useState('pipeline-site');
-@@ -121,6 +123,8 @@
-   // Register global 401 handler to return cleanly to AuthGate
-   useEffect(() => {
-     setOnUnauthorizedHandler(() => {
-+      clearSepidarLiveRead();
-+      bootstrapRequest.current = { session: null, sequence: 0, pending: 0, lastStarted: 0 };
-       setSession(null);
-       setBootstrap(null);
-       setActiveDossier(null);
-@@ -169,11 +173,18 @@
-     [bootstrap?.pinnedRecords]
-   );
- 
--  // Load & refresh entire persistent CRM database
--  const refreshBootstrap = useCallback(async () => {
-+  // Explicit refreshes after mutations remain independent. Background refresh never overlaps.
-+  const refreshBootstrap = useCallback(async (background: boolean = false) => {
-     if (!session) return;
-+    const tracker = bootstrapRequest.current;
-+    if (tracker.session !== session || (background === true && tracker.pending > 0)) return;
-+    const sequence = ++tracker.sequence;
-+    tracker.pending += 1;
-+    tracker.lastStarted = Date.now();
-+    const isCurrent = () => bootstrapRequest.current === tracker && tracker.sequence === sequence;
-     try {
-       const res = await crmApi.bootstrap();
-+      if (!isCurrent()) return;
-       setBootstrap(res.data);
-       setBootError(null);
-       if (res.data.pipelines.length > 0) {
-@@ -185,30 +196,49 @@
-         curr ? res.data.deals.find((d) => d.id === curr.id) || null : null
-       );
-     } catch (err: any) {
--      setBootError(err?.message || 'خطا در اتصال به سرور CRM');
-+      if (isCurrent()) setBootError(err?.message || 'خطا در اتصال به سرور CRM');
-     } finally {
--      setIsBootLoading(false);
-+      tracker.pending -= 1;
-+      if (isCurrent()) setIsBootLoading(false);
-     }
-   }, [session]);
- 
-   useEffect(() => {
-     if (!session) return;
-+    const tracker = { session, sequence: 0, pending: 0, lastStarted: 0 };
-+    bootstrapRequest.current = tracker;
-+    setBootError(null);
-     setIsBootLoading(true);
-     void refreshBootstrap();
-+    // Preload only the initial workspace chunk; no business data is fabricated.
-+    void import('./components/MyWorkspaceView').catch(() => undefined);
-+    return () => {
-+      if (bootstrapRequest.current === tracker) bootstrapRequest.current = { session: null, sequence: 0, pending: 0, lastStarted: 0 };
-+    };
-   }, [session, refreshBootstrap]);
- 
--  // Silent 15s background UI refresh
-   useEffect(() => {
-     if (!session) return;
--    const timer = setInterval(() => {
--      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
--        void refreshBootstrap();
-+    const refreshVisible = () => {
-+      const tracker = bootstrapRequest.current;
-+      if (document.visibilityState === 'visible' && tracker.session === session &&
-+          tracker.pending === 0 && Date.now() - tracker.lastStarted >= 60_000) {
-+        void refreshBootstrap(true);
-       }
--    }, 15_000);
--    return () => clearInterval(timer);
-+    };
-+    const timer = window.setInterval(refreshVisible, 60_000);
-+    document.addEventListener('visibilitychange', refreshVisible);
-+    window.addEventListener('focus', refreshVisible);
-+    return () => {
-+      window.clearInterval(timer);
-+      document.removeEventListener('visibilitychange', refreshVisible);
-+      window.removeEventListener('focus', refreshVisible);
-+    };
-   }, [session, refreshBootstrap]);
- 
-   const handleLogout = async () => {
-+    clearSepidarLiveRead();
-+    bootstrapRequest.current = { session: null, sequence: 0, pending: 0, lastStarted: 0 };
-     try {
-       await crmApi.logout();
-     } catch {
-@@ -582,19 +612,26 @@
-     return <AuthGate onAuthenticated={(s) => setSession(s)} />;
-   }
- 
--  if (isBootLoading && !bootstrap) {
-+  if (!bootstrap && (isBootLoading || !bootError)) {
-     return (
--      <div
--        className="min-h-screen bg-[#f4f6f9] flex flex-col items-center justify-center gap-3 text-slate-700 font-sans"
--        dir="rtl"
--      >
--        <Loader2 className="w-8 h-8 animate-spin text-[#009688]" />
--        <p className="text-sm font-medium">در حال بارگذاری میزکار CRM صنعت‌پیش...</p>
-+      <div className="min-h-screen bg-[#f4f6f9] text-slate-800 font-sans" dir="rtl">
-+        <Sidebar isExpanded={isSidebarExpanded} onToggleExpand={() => setIsSidebarExpanded(v => !v)}
-+          activeItem={activeNavModule} onSelectItem={setActiveNavModule} effectiveAuth={session.effective}/>
-+        <main className={isSidebarExpanded ? 'mr-64' : 'mr-16'} aria-busy="true">
-+          <div className="flex min-h-14 items-center justify-between bg-[#1c2841] px-4 text-sm text-white">
-+            <span>صنعت‌پیش · CRM</span><button type="button" onClick={handleLogout} className="rounded border border-white/30 px-3 py-1.5">خروج</button>
-+          </div>
-+          <div className="space-y-4 p-4 md:p-6">
-+            <div className="flex items-center gap-2 text-sm text-slate-600" role="status"><Loader2 className="h-4 w-4 animate-spin text-teal-700"/> در حال دریافت اطلاعات واقعی میزکار…</div>
-+            <div aria-hidden="true" className="grid gap-3 md:grid-cols-3">{[0,1,2].map(n=><div key={n} className="h-24 animate-pulse rounded-xl border border-slate-200 bg-white"/>)}</div>
-+            <div aria-hidden="true" className="h-52 animate-pulse rounded-xl border border-slate-200 bg-white"/>
-+          </div>
-+        </main>
-       </div>
-     );
-   }
- 
--  if (bootError || !bootstrap) {
-+  if (!bootstrap) {
-     return (
-       <div
-         className="min-h-screen bg-[#f4f6f9] flex flex-col items-center justify-center gap-4 p-6 text-center font-sans"
-@@ -726,6 +763,7 @@
-           }}
-         />
- 
-+        {bootError && <div role="alert" className="mx-4 mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900" dir="rtl"><span>آخرین دریافت اطلاعات ناموفق بود؛ داده‌های قبلی ممکن است به‌روز نباشند.</span><button type="button" className="font-bold underline" onClick={()=>void refreshBootstrap()}>تلاش مجدد</button></div>}
-         <Suspense fallback={<ModuleLoader />}>
-           {(() => {
-             if (activeDossier) {
-@@ -998,6 +1036,7 @@
-           ) : activeNavModule === 'contacts' ? (
-             <main className="flex-1 overflow-auto flex flex-col">
-               {bootstrap?.canonicalCustomerLinksEnabled && <CanonicalCustomerDirectory onOpenDossier={(id) => openDossier('contact', id)} />}
-+              <SepidarResourcesPreviewPanel kinds={['customers']} liveOnly />
-               <ContactsView
-                 contacts={contacts}
-                 priceLists={priceLists}
-diff --git a/crm/src/components/Sidebar.tsx b/crm/src/components/Sidebar.tsx
---- a/crm/src/components/Sidebar.tsx
-+++ b/crm/src/components/Sidebar.tsx
-@@ -124,7 +124,7 @@
-       badge: approvalsBadgeCount > 0 ? approvalsBadgeCount : null,
-       moduleKey: 'staff',
-     },
--    { id: 'integrations', title: 'اتصالات (حسابداری و سایت)', icon: ArrowLeftRight, badge: null, moduleKey: 'integrations' },
-+    { id: 'integrations', title: 'اتصالات', icon: ArrowLeftRight, badge: null, moduleKey: 'integrations' },
-     {
-       id: 'settings',
-       title: 'تنظیمات و پشتیبان‌گیری',
++
++
++const preflightEnv=()=>{
++ const {publicKey}=generateKeyPairSync('rsa',{modulusLength:2048});
++ return {CRM_SEPIDAR_CUSTOMER_PROTOCOL:'v101',CRM_SEPIDAR_V101_ORIGIN:'https://example.test',
++   CRM_SEPIDAR_V101_INTEGRATION_ID:'7',CRM_SEPIDAR_V101_AUTH_SCHEME:'raw',
++   CRM_SEPIDAR_V101_PUBLIC_KEY_PEM:publicKey.export({type:'spki',format:'pem'}).toString()};
++};
++
++test('preflight reads official API version before signed auth without sending secrets on version GET',async()=>{
++ const cfg=preflightEnv(),calls:string[]=[];
++ const got=await verifySepidarV101Connection(cfg,{loginToken:'abc.def.ghi'},async(url,init)=>{
++   const path=new URL(String(url)).pathname;
++   calls.push(path);
++   assert.equal(init?.method,'GET');
++   assert.equal(init?.body,undefined);
++   const headers=new Headers(init?.headers);
++   if(path==='/api/General/GenerationVersion'){
++     assert.equal(headers.get('Authorization'),null);
++     assert.equal(headers.get('IntegrationID'),null);
++     assert.equal(headers.get('X-API-Key'),null);
++     assert.equal(init?.redirect,'error');
++     return Response.json({GenerationVersion:'101',LockNumber:'must-not-return'});
++   }
++   assert.equal(headers.get('Authorization'),'abc.def.ghi');
++   return Response.json(true);
++ });
++ assert.deepEqual(calls,['/api/General/GenerationVersion','/api/IsAuthorized']);
++ assert.deepEqual(got,{generationVersion:'101'});
++});
++
++test('wrong version, malformed version and invalid input all stop before the signed request',async()=>{
++ const cfg=preflightEnv();let n=0;
++ const fail=(payload:unknown)=>async()=>{n++;return Response.json(payload);};
++ await assert.rejects(verifySepidarV101Connection(cfg,{loginToken:'abc.def.ghi'},fail({GenerationVersion:'109',LockNumber:'test'})),/SEPIDAR_VERSION_INCOMPATIBLE/);
++ assert.equal(n,1);
++ await assert.rejects(verifySepidarV101Connection(cfg,{loginToken:'abc.def.ghi'},fail({GenerationVersion:'101'})),/SEPIDAR_VERSION_RESPONSE_INVALID/);
++ assert.equal(n,2);
++ await assert.rejects(verifySepidarV101Connection(cfg,{loginToken:'bad'},fail({})),/PREISSUED_TOKEN_REQUIRED/);
++ assert.equal(n,2);
++});
++
++test('oversized response is bounded and no call falls back to login',async()=>{
++ const cfg=preflightEnv();let n=0;
++ await assert.rejects(verifySepidarV101Connection(cfg,{loginToken:'abc.def.ghi'},async(url,init)=>{
++   n++;assert.equal(new URL(String(url)).pathname,'/api/General/GenerationVersion');assert.equal(init?.method,'GET');
++   return Response.json({GenerationVersion:'101',LockNumber:'x'.repeat(9000)});
++ }),/SEPIDAR_VERSION_RESPONSE_INVALID/);
++ assert.equal(n,1);
++});
++
++test('official reference data paths are GET-only, typed and strip undocumented fields',async()=>{
++ const cfg={...preflightEnv(),CRM_SEPIDAR_V101_RESOURCES_PREVIEW:'1'};
++ const fixtures=[
++  ['units','/api/Units',{UnitID:1,Title:'عدد'},{unitId:1,title:'عدد'}],
++  ['properties','/api/properties',{PropertyID:2,Title:'گام'},{propertyId:2,title:'گام'}],
++  ['customerGroups','/api/CustomerGroupings',{CustomerGroupingID:3,Code:11,Title:'صنعتی'},{customerGroupId:3,code:11,title:'صنعتی'}],
++  ['saleTypes','/api/SaleTypes',{SaleTypeID:4,Title:'داخلی',Market:1},{saleTypeId:4,title:'داخلی',market:1}],
++  ['currencies','/api/Currencies',{CurrencyID:5,Title:'ریال',PrecisionCount:0,IsMain:true},{currencyId:5,title:'ریال',precision:0,main:true}],
++  ['administrativeDivisions','/api/AdministrativeDivisions',{DivisionID:6,Title:'استان',Type:2,ParentDivisionRef:1},{divisionId:6,title:'استان',divisionType:2,parentDivisionId:1}],
++ ] as const;
++ let called=0;
++ for(const [resource,path,row,projected] of fixtures){
++  const found=await previewSepidarV101Resource(cfg,{resource,loginToken:'abc.def.ghi',full:true},async(url,init)=>{
++   called++;
++   assert.equal(String(url),'https://example.test'+path);
++   assert.equal(init?.method,'GET');
++   assert.equal(init?.body,undefined);
++   return Response.json([{...row,SecretRawField:'not exposed'}]);
++  });
++  assert.deepEqual(found,{resource,total:1,sample:[projected],truncated:false});
++ }
++ assert.equal(called,6);
++ await assert.rejects(previewSepidarV101Resource(cfg,{resource:'currencies',loginToken:'abc.def.ghi'},async()=>Response.json([
++  {CurrencyID:7,Title:'نامعتبر',PrecisionCount:-1,IsMain:true}
++ ])),/MAPPING_INVALID/);
++ await assert.rejects(previewSepidarV101Resource(cfg,{resource:'bankAccounts',loginToken:'abc.def.ghi'},async()=>{throw Error('must not fetch');}),/RESOURCE_UNKNOWN/);
++});
+diff --git a/crm/tests/website-inquiry-journey.test.ts b/crm/tests/website-inquiry-journey.test.ts
+new file mode 100644
+index 000000000..735cbf3ed
+--- /dev/null
++++ b/crm/tests/website-inquiry-journey.test.ts
+@@ -0,0 +1,23 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import { describeRequestStage, requestMatchesSearch } from '../src/components/websiteInquiryJourney';
++
++test('customer tracking lookup tolerates Persian and Arabic typing without rewriting the identifier', () => {
++  assert.equal(requestMatchesSearch('INQ-۱۲۳', ['inq-123']), true);
++  assert.equal(requestMatchesSearch('پارس كالا', ['پارس کالا']), true);
++  assert.equal(requestMatchesSearch('INQ-۱۲۴', ['inq-123']), false);
++});
++
++test('website request remains actionable without Sepidar but never claims an official quote', () => {
++  const fresh = describeRequestStage({status:'new'},false,false,false);
++  assert.equal(fresh.label,'درخواست جدید');
++  assert.equal(fresh.openDocuments,false);
++  assert.equal(describeRequestStage({status:'proforma_ready'},false,true,false).openDocuments,false);
++});
++
++test('a document can lead to review without implying completed payment or granting publish access', () => {
++  assert.equal(describeRequestStage({status:'reviewing'},true,false,true).openDocuments,false);
++  assert.equal(describeRequestStage({status:'reviewing'},true,true,true).openDocuments,true);
++  assert.match(describeRequestStage({customerDecision:'accepted'},true,true,true).next,/به معنی پرداخت نیست/);
++  assert.equal(describeRequestStage({status:'cancelled'},true,true,true).openDocuments,false);
++});
+diff --git a/crm/tests/website-inquiry-source.test.ts b/crm/tests/website-inquiry-source.test.ts
+new file mode 100644
+index 000000000..6391de389
+--- /dev/null
++++ b/crm/tests/website-inquiry-source.test.ts
+@@ -0,0 +1,56 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import { PGlite } from '@electric-sql/pglite';
++import { readAdoptedWebsiteInquiries, usesAdoptedWebsiteInquirySource } from '../server/websiteInquirySource.ts';
++
++test('adopted runtime alone selects the shared inquiry source', () => {
++  const env = {CRM_RUNTIME_BACKEND:'postgres',DATA_BACKEND:'postgres',DATABASE_SCHEMA:'adopted',DATABASE_ENV:'test'};
++  assert.equal(usesAdoptedWebsiteInquirySource(env), true);
++  assert.equal(usesAdoptedWebsiteInquirySource({...env,DATABASE_SCHEMA:'legacy'}), false);
++  assert.equal(usesAdoptedWebsiteInquirySource({...env,CRM_RUNTIME_BACKEND:'memory'}), false);
++  assert.equal(usesAdoptedWebsiteInquirySource({...env,CRM_PREVIEW_MODE:'1'}), false);
++});
++
++test('shared PostgreSQL projection keeps the exact website requests across pages and excludes other sources', async () => {
++  const db = new PGlite();
++  try {
++    await db.exec(`create table public.price_inquiries (
++      id text primary key, status text, raw_payload jsonb, customer_name text,
++      company_name text, phone text, product_code text, product_name text,
++      quantity int, unit text, created_at timestamptz not null default now()
++    );
++    insert into public.price_inquiries(id,status,raw_payload,customer_name,product_code,quantity)
++    select 'INQ-' || lpad(i::text,4,'0'), 'pending',
++      jsonb_build_object('id','INQ-' || lpad(i::text,4,'0'),'source','sanatpish.com','customerId','owner-A','inquiryNumber','do-not-use',
++      'items',jsonb_build_array(jsonb_build_object('productCode','SKU-1','quantity',2)),'notes','test','requestKey','private-unused'),
++      'fixture','SKU-1',2 from generate_series(1,201) i;
++    insert into public.price_inquiries(id,status,raw_payload) values
++      ('OTHER','pending','{"source":"sepidar","id":"OTHER","customerId":"owner-B"}'),
++      ('NO-OWNER','pending','{"source":"sanatpish.com","id":"NO-OWNER"}'),
++      ('WRONG-ID','pending','{"source":"sanatpish.com","id":"mismatch","customerId":"owner-Z"}');`);
++    const read = (cursor?: string)=>readAdoptedWebsiteInquiries((sql,values)=>db.query(sql,values),cursor);
++    const first = await read('legacy-cursor-is-not-used');
++    assert.equal(first.sweepCount,200);
++    assert.ok(first.nextCursor);
++    assert.equal(first.inquiries[0].inquiryNumber,'INQ-0201'); // newest bypasses sweep cursor
++    assert.equal(first.inquiries.length,201);
++    assert.equal(new Set(first.inquiries.map(row=>row.id)).size,201);
++    const second = await read(first.nextCursor);
++    assert.equal(second.sweepCount,1);
++    assert.equal(second.inquiries.length,30);
++    assert.equal(second.nextCursor,'site-pg-v1:');
++    const oldest=first.inquiries.find(row=>row.id==='INQ-0001');
++    assert.equal(oldest?.inquiryNumber,'INQ-0001');
++    assert.equal(oldest?.customerId,'owner-A');
++    assert.deepEqual(oldest?.items,[{productCode:'SKU-1',quantity:2}]);
++    assert.equal(oldest?.notes,'test');
++    assert.equal(Object.hasOwn(oldest!,'requestKey'),false);
++    assert.deepEqual((await read(second.nextCursor)).inquiries, first.inquiries);
++    await db.exec("update public.price_inquiries set status='reviewing' where id='INQ-0001'");
++    assert.equal((await read()).inquiries.find(row=>row.id==='INQ-0001')?.status,'reviewing');
++  } finally { await db.close(); }
++});
++
++test('storage failure propagates; success cannot be manufactured with an empty inbox', async () => {
++  await assert.rejects(readAdoptedWebsiteInquiries(async()=>{throw new Error('inaccessible');}), /inaccessible/);
++});
+diff --git a/crm/tests/website-inquiry-workspace.test.tsx b/crm/tests/website-inquiry-workspace.test.tsx
+new file mode 100644
+index 000000000..9495a7801
+--- /dev/null
++++ b/crm/tests/website-inquiry-workspace.test.tsx
+@@ -0,0 +1,28 @@
++import React from 'react';
++import { renderToStaticMarkup } from 'react-dom/server';
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import WebsiteProformaWorkspace from '../src/components/WebsiteProformaWorkspace';
++
++const sample = {id:'inquiry-local-1',externalId:'INQ-123',sourceSystem:'sanatpish',status:'new',customerName:'مشتری آزمایشی',items:[{id:'one',title:'تسمه',quantity:20}]};
++function render(access: {requests: boolean; docs: boolean; invoices: boolean; publish: boolean}) {
++ return renderToStaticMarkup(<WebsiteProformaWorkspace
++    inquiries={[sample] as React.ComponentProps<typeof WebsiteProformaWorkspace>['inquiries']}
++    contacts={[]} sepidarConnected={false} access={access}
++    documents={<p>Official secret sentinel</p>} onRefresh={async () => {}} />);
++}
++
++test('authorized user sees full tracking number even with Sepidar unavailable', () => {
++ const html = render({requests:true,docs:true,invoices:false,publish:false});
++ assert.match(html,/INQ-123/);
++ assert.match(html,/سپیدار در دسترس نیست/);
++ assert.match(html,/aria-label="جزئیات درخواست"/);
++ assert.doesNotMatch(html,/Official secret sentinel/);
++});
++
++test('requests-only access has no official documents filter; denied access hides all private data', () => {
++ const scoped = render({requests:true,docs:false,invoices:false,publish:false});
++ assert.match(scoped,/INQ-123/);
++ assert.doesNotMatch(scoped,/پیش‌فاکتورها و اسناد سپیدار/);
++ assert.doesNotMatch(render({requests:false,docs:false,invoices:false,publish:false}),/INQ-123|مشتری آزمایشی/);
++});
