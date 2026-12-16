@@ -73,7 +73,7 @@ jobs:
       - name: Install existing pinned dependencies
         run: npm ci --no-audit --no-fund
       - name: Test GET-only Sepidar and CRM revision
-        run: node --import tsx --test crm/tests/sepidar-customer-import.test.ts crm/tests/crm-release-revision.test.ts
+        run: node --import tsx --test crm/tests/sepidar-customer-import.test.ts crm/tests/crm-release-revision.test.ts crm/tests/proforma-inbox-projection.test.ts
       - name: Build CRM
         run: npm --prefix crm --ignore-scripts run build
       - name: Build and verify CRM-only release archive
