@@ -119,13 +119,14 @@ export function PortalInquiries({ labels, filter, hideHeader = false }: { labels
           const seller = item.sellerInfo || {};
 
           return (
-            <article key={item.id} className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-sm">
+            <article key={item.id} className="rounded-2xl border border-slate-200 border-s-4 border-s-[#E56B1E] bg-white p-4 sm:p-5 shadow-sm">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <strong className="text-sm font-black text-[#55565A]">
+                    <span className="text-xs text-slate-600">شماره پیگیری</span>
+                    <bdi dir="ltr" className="break-all text-base font-black text-slate-900">
                       {item.requestNumber || item.id}
-                    </strong>
+                    </bdi>
                     <span className={statusClass(displayStatus)}>{statusLabel(displayStatus)}</span>
                   </div>
                   <p className="mt-1 text-[11px] text-slate-500">
@@ -136,7 +137,7 @@ export function PortalInquiries({ labels, filter, hideHeader = false }: { labels
                   <button
                     type="button"
                     onClick={() => handlePrint(item.id)}
-                    className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 px-3 text-xs font-bold text-slate-600 transition hover:border-[#E56B1E] hover:text-[#E56B1E]"
+                    className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-slate-200 px-3 text-xs font-bold text-slate-600 transition hover:border-[#E56B1E] hover:text-[#E56B1E]"
                   >
                     <Printer size={15} />
                     چاپ / ذخیره PDF
@@ -214,7 +215,7 @@ export function PortalInquiries({ labels, filter, hideHeader = false }: { labels
                       type="button"
                       disabled={isBusy}
                       onClick={() => void handleDecision(item.id, "accept")}
-                      className="inline-flex min-h-10 flex-1 items-center justify-center gap-2 rounded-xl bg-[#E56B1E] px-4 py-2 text-xs font-black text-white transition hover:bg-[#c85612] disabled:opacity-50"
+                      className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-[#E56B1E] px-4 py-2 text-xs font-black text-white transition hover:bg-[#c85612] disabled:opacity-50"
                     >
                       {isBusy ? <LoaderCircle size={15} className="animate-spin" /> : <CheckCircle2 size={15} />}
                       تأیید پیش‌فاکتور
@@ -223,7 +224,7 @@ export function PortalInquiries({ labels, filter, hideHeader = false }: { labels
                       type="button"
                       disabled={isBusy}
                       onClick={() => void handleDecision(item.id, "reject")}
-                      className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-600 transition hover:border-red-200 hover:text-red-600 disabled:opacity-50"
+                      className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-600 transition hover:border-red-200 hover:text-red-600 disabled:opacity-50"
                     >
                       <XCircle size={15} />
                       رد پیش‌فاکتور
