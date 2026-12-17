@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { SepidarGetTestPanel } from './SepidarGetTestPanel';
 import {
   ArrowLeftRight,
   Globe,
@@ -72,7 +73,7 @@ export default function IntegrationsView({
   onRefreshBootstrap,
   onShowToast,
 }: IntegrationsViewProps) {
-  const [activeTab, setActiveTab] = useState<'accounting' | 'website' | 'database'>('website');
+  const [activeTab, setActiveTab] = useState<'accounting' | 'sepidar' | 'website' | 'database'>('website');
 
   // Live sanatpish.com OAuth2 Client Form
   const [spBaseUrl, setSpBaseUrl] = useState(sanatpishConfig.baseUrl || 'https://sanatpish.com');
@@ -448,7 +449,8 @@ export async function submitWebsiteOrderToCrm(payload: {
 
           <div className="px-4 bg-slate-50 flex items-center gap-1 overflow-x-auto">
             {[
-              { id: 'accounting', label: '۱. اتصال API حسابداری (ورودی / خروجی)', icon: ArrowLeftRight },
+              { id: 'sepidar', label: 'سپیدار (فقط خواندنی)', icon: ArrowDownLeft },
+              { id: 'accounting', label: '۱. اتصال سایر نرم‌افزارهای حسابداری', icon: ArrowLeftRight },
               { id: 'website', label: '۲. اتصال سایت React (sanatpish.com) و تست زنده API', icon: Globe },
               { id: 'database', label: '۳. دیتابیس JSON و انتقال به Supabase', icon: Database },
             ].map((t) => {
@@ -472,6 +474,8 @@ export async function submitWebsiteOrderToCrm(payload: {
             })}
           </div>
         </div>
+
+        {activeTab === 'sepidar' && <SepidarGetTestPanel />}
 
         {/* ==================== TAB 1: ACCOUNTING SOFTWARE API ==================== */}
         {activeTab === 'accounting' && (

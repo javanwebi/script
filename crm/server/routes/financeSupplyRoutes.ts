@@ -16,6 +16,7 @@ import {
   SupplyRequestRecord,
 } from '../db.ts';
 import { hasStaffPermission, requirePermission, requireStaffAuth } from '../auth.ts';
+import { invoiceSettlement } from '../invoiceSettlement.ts';
 
 export function createFinanceSupplyRouter(): Router {
   const router = Router();
@@ -36,6 +37,14 @@ export function createFinanceSupplyRouter(): Router {
         onlineGatewayStatus: 'contract_only_not_connected',
       },
     });
+  });
+
+  // Finance-only, read-only view. This does not publish an invoice or alter balances.
+  router.get('/api/crm/finance/invoices/:id/settlement', requireStaffAuth, requirePermission('finance', 'view'), (req, res) => {
+    const db = crmRepo.read();
+    const invoice = db.finalInvoices.find(item => item.id === req.params.id);
+    if (!invoice) return res.status(404).json({ ok: false, code: 'INVOICE_NOT_FOUND' });
+    return res.json({ ok: true, data: invoiceSettlement(invoice, db.payments, db.cheques) });
   });
 
   // Record a payment (supports single or mixed split payment; never marks verified without finance approval)

@@ -56,6 +56,7 @@ import { createOperationsRouter } from './server/routes/operationsRoutes.ts';
 import { createFinanceSupplyRouter } from './server/routes/financeSupplyRoutes.ts';
 import { createCrmModulesRouter } from './server/routes/crmModulesRoutes.ts';
 import { createDossierRouter } from './server/routes/dossierRoutes.ts';
+import { configuredSepidarSamples, isSepidarInLegacyAccounting, readSepidarProbeSettings, runSepidarGetProbe } from './server/sepidarGetProbe.ts';
 
 dotenv.config();
 
@@ -1447,9 +1448,41 @@ app.post('/api/crm/export/log', (req, res) => {
   res.json({ ok: true, data: entry });
 });
 
+// CRM receives secrets in the request body once; Sepidar only receives a server-side GET.
+let sepidarTestRunning = false;
+let sepidarTestAvailableAt = 0;
+const sepidarTestPath = '/api/crm/sepidar/get-test';
+app.get(sepidarTestPath, requireStaffAuth, (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  if (!req.staffAuth?.isSuperAdmin) return res.status(403).json({ ok: false });
+  const cfg = readSepidarProbeSettings();
+  return res.json({ ok: true, data: { enabled: Boolean(cfg), apiKey: Boolean(cfg?.apiKeyHeader), loginToken: Boolean(cfg?.tokenHeader), datasets: configuredSepidarSamples(cfg) } });
+});
+app.post(sepidarTestPath, requireStaffAuth, async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  if (!req.staffAuth?.isSuperAdmin || !req.is('application/json')) return res.status(403).json({ ok: false });
+  let sameOrigin = false;
+  try {
+    sameOrigin = new URL(req.get('Origin') || '').host === req.get('Host')
+      && (!req.get('Sec-Fetch-Site') || req.get('Sec-Fetch-Site') === 'same-origin');
+  } catch { /* fail closed */ }
+  if (!sameOrigin) return res.status(403).json({ ok: false });
+  if (sepidarTestRunning || Date.now() < sepidarTestAvailableAt) return res.status(429).json({ ok: false });
+  sepidarTestRunning = true;
+  try { return res.json({ ok: true, data: await runSepidarGetProbe(readSepidarProbeSettings(), req.body) }); }
+  finally {
+    sepidarTestRunning = false;
+    sepidarTestAvailableAt = Date.now() + 2000;
+  }
+});
+
 // ==================== ACCOUNTING SOFTWARE API INTEGRATION ====================
 app.put('/api/integrations/accounting/config', (req, res) => {
   const body = req.body || {};
+  const current = crmRepo.read().accountingConfig;
+  if (isSepidarInLegacyAccounting(body.providerName ?? current.providerName, body.baseUrl ?? current.baseUrl)) {
+    return res.status(409).json({ ok: false, error: 'برای سپیدار از فرم جداگانهٔ فقط‌خواندنی استفاده کنید.' });
+  }
   if (body.baseUrl && String(body.baseUrl).trim()) {
     const check = validateExternalHttpUrl(String(body.baseUrl).trim());
     if (!check.valid) {
@@ -1797,6 +1830,10 @@ app.post('/api/integrations/accounting/webhook/price-update', async (req, res) =
 
 // Outbound: Push approved deal / proforma invoice to Accounting API
 app.post('/api/integrations/accounting/push-deal/:dealId', async (req, res) => {
+  const accounting = crmRepo.read().accountingConfig;
+  if (isSepidarInLegacyAccounting(accounting.providerName, accounting.baseUrl)) {
+    return res.status(409).json({ ok: false, error: 'ارسال اطلاعات به سپیدار مجاز نیست.' });
+  }
   const db = crmRepo.read();
   const dealIdx = db.deals.findIndex((d) => d.id === req.params.dealId);
   if (dealIdx === -1) return res.status(404).json({ ok: false, error: 'معامله یافت نشد.' });
@@ -1826,6 +1863,7 @@ app.post('/api/integrations/accounting/push-deal/:dealId', async (req, res) => {
       try {
         const resp = await fetch(check.url!.toString(), {
           method: 'POST',
+          redirect: 'error',
           headers: buildAccountingHeaders(cfg),
           body: JSON.stringify(outboundPayload),
           signal: AbortSignal.timeout(5000),
