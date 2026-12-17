@@ -29,3 +29,52 @@ test('portal refresh clears identity only on explicit rejection while mounted', 
   assert.doesNotMatch(refresh, /catch\(\(\) =>/);
   assert.match(auth, /atlas-session-updated/);
 });
+
+import { orderGuide, purchaseMatches, quoteMatches, quoteDisplayStatus, matchesCustomerOrderFilter } from '../src/utils/customerOrderFilters';
+
+test('purchase search accepts localized digits, SKU, request and converted order references', () => {
+  const quote = {id:'INQ-13', status:'approved', convertedOrderId:'ORD-93', items:[{productCode:'AX-12'}]};
+  assert.equal(quoteMatches('ax ۱۲',quote),true);
+  assert.equal(quoteMatches('ORD۹۳',quote),true);
+  assert.equal(quoteMatches('INQ-۱۴',quote),false);
+  assert.equal(purchaseMatches('كالا',['کالا']),true);
+});
+
+test('financial review, fulfillment and closed orders have distinct next steps', () => {
+  const pending = {status:'registered',paymentStatus:'pending_review'};
+  assert.equal(orderGuide(pending).step,0);
+  assert.equal(orderGuide({...pending,paymentStatus:'check_approved'}).step,1);
+  assert.equal(orderGuide({...pending,status:'shipped'}).step,2);
+  assert.equal(orderGuide({...pending,status:'delivered'}).step,3);
+  assert.equal(orderGuide({...pending,status:'cancelled'}).step,-1);
+  assert.equal(orderGuide({...pending,status:'delivered',paymentStatus:'refunded'}).step,-1);
+  assert.equal(matchesCustomerOrderFilter({...pending,paymentStatus:'refunded'},'payment'),false);
+});
+
+test('approved quotes stop qualifying for checkout at the exact expiry', () => {
+  const quote = {status:'approved',priceValidityDate:'2026-12-18T00:00:00Z'};
+  const expiry = Date.parse(quote.priceValidityDate);
+  assert.equal(quoteDisplayStatus(quote,expiry-1),'approved');
+  assert.equal(quoteDisplayStatus(quote,expiry),'expired');
+});
+
+test('incomplete checkout information must not be presented as a payable quote', () => {
+  const valid = {status:'approved', customerDecision:'accepted', items:[{}], priceValidityDate:'2030-01-01T10:00:00Z'};
+  assert.equal(quoteDisplayStatus(valid,0),'approved');
+  assert.equal(quoteDisplayStatus({...valid,priceValidityDate:'invalid'},0),'needs_review');
+  assert.equal(quoteDisplayStatus({...valid,items:[]},0),'needs_review');
+  assert.equal(quoteDisplayStatus({...valid,customerDecision:null},0),'needs_review');
+});
+
+test('closed financial outcomes do not appear in active delivery stages', () => {
+  for (const paymentStatus of ['refunded', 'credit_rejected']) {
+    for (const status of ['registered', 'processing', 'shipped', 'delivered']) {
+      const order = { status, paymentStatus };
+      assert.equal(matchesCustomerOrderFilter(order, 'closed'), true);
+      for (const filter of ['payment', 'processing', 'shipped', 'delivered'] as const) {
+        assert.equal(matchesCustomerOrderFilter(order, filter), false);
+      }
+    }
+  }
+  assert.match(orderGuide({ status: 'shipped', trackingCode: '  ' }).next, /هنوز کد رهگیری ثبت نکرده/);
+});
