@@ -6,6 +6,7 @@ import {adoptedNamespaces,readAdoptedProducts,toman} from './adopted';
 import {readDocument,writeDocument,readProducts,conflict} from './repository';
 import {domainFor,canWriteCustomerNamespace,publicReadable,isRetiredAgencyNamespace} from './namespaces';
 import {getPortalIdentity} from '../../api/portal';
+import {sendCatalogJson} from './compactJson';
 import {canStaff,namespacePermission,assertStaffDocumentChange} from './staffPermissions';
 import {publicCatalog,compactCatalogReviews} from '../../src/utils/catalogPrivacy';
 import {selectHomePreviewProducts} from '../../src/utils/homeCatalogPreview';
@@ -102,14 +103,14 @@ export async function publicVariantReviewApi(req:Request,res:Response){
    );
    const variant=result.rows[0];
    if(!variant)return res.status(404).json({success:false});
-   return res.json({success:true,code:variant.code,technicalReview:variant.technical_review??null});
+   return sendCatalogJson(req,res,{success:true,code:variant.code,technicalReview:variant.technical_review??null});
   }
   const catalog=await readProducts();
   if(!Array.isArray(catalog))return res.status(503).json({success:false});
   for(const family of catalog as Array<{active?:boolean;variants?:Array<{code?:string;active?:boolean;technicalReview?:unknown}>}>){
    if(family.active===false)continue;
    const variant=family.variants?.find(v=>v.active!==false && v.code?.toLowerCase()===code.toLowerCase());
-   if(variant)return res.json({success:true,code:variant.code,technicalReview:variant.technicalReview??null});
+   if(variant)return sendCatalogJson(req,res,{success:true,code:variant.code,technicalReview:variant.technicalReview??null});
   }
   return res.status(404).json({success:false});
  }catch{return res.status(503).json({success:false,message:'دریافت اطلاعات فنی ممکن نشد.'});}
@@ -118,7 +119,7 @@ export async function publicVariantReviewApi(req:Request,res:Response){
 export async function runtimeApi(req:Request,res:Response){
  res.setHeader('Cache-Control','private, no-store');res.setHeader('Vary','Cookie');
  if(req.method!=='GET' && isRetiredAgencyNamespace(String(req.body?.key || '')))return res.status(410).json({success:false,code:'AGENCY_DISABLED'});
- if(!databaseEnabled())return res.json({success:true,database:false});
+ if(!databaseEnabled())return req.method==='GET'?sendCatalogJson(req,res,{success:true,database:false}):res.json({success:true,database:false});
  try{
   const identity=await getPortalIdentity(req);const scope=identity.user ? 'user:'+identity.user.id : guestScope(req,res);
   if(req.method==='GET'){
@@ -171,7 +172,7 @@ export async function runtimeApi(req:Request,res:Response){
      ? publicCatalog(products)
      : identity.canReadCommerce?products:(!identity.user && !identity.admin ? products : publicCatalog(products));
    }
-   return res.json({success:true,database:true,admin:identity.admin,userId:identity.user?.id || null,values,versions,productsIncluded:includeProducts,products:includeProducts?compactCatalogReviews(visibleProducts):[]});
+   return sendCatalogJson(req,res,{success:true,database:true,admin:identity.admin,userId:identity.user?.id || null,values,versions,productsIncluded:includeProducts,products:includeProducts?compactCatalogReviews(visibleProducts):[]});
   }
   checkOrigin(req);
   const key=String(req.body?.key || '');const domain=domainFor(key);if(!domain)throw Object.assign(new Error('بخش داده معتبر نیست.'),{status:400});
@@ -217,7 +218,7 @@ export async function adminCatalogApi(req:Request,res:Response){
   const visibleProducts=identity.staff && !canStaff(identity,'products','prices')
    ? publicCatalog(products)
    : identity.canReadCommerce?products:(!identity.user && !identity.admin?products:publicCatalog(products));
-  return res.json({
+  return sendCatalogJson(req,res,{
    success:true,database:true,admin:identity.admin===true,
    productsIncluded:true,products:compactCatalogReviews(visibleProducts)
   });
