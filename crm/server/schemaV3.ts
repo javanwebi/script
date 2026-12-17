@@ -95,7 +95,7 @@ export interface StaffUserRecord {
   permissionOverrides?: ModulePermissionMap;
   dataScope: DataScopeType;
   commercialLimits: CommercialLimits;
-  passwordHash: string;
+  passwordHash?: string;
   passwordResetTokenHash?: string;
   passwordResetExpiresAt?: string;
   isActive: boolean;

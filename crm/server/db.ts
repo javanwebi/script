@@ -1,7 +1,12 @@
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
+import dotenv from 'dotenv';
 import { generateApiKey, hashSecret, resolveSafeChildPath } from './security.ts';
+
+const CRM_ENV_ROOT = path.basename(process.cwd()) === 'crm' ? path.resolve(process.cwd(), '..') : path.resolve(process.cwd());
+dotenv.config({ path: path.join(CRM_ENV_ROOT, '.env') });
+dotenv.config({ path: path.join(CRM_ENV_ROOT, 'crm', '.env') });
 import {
   ApprovalRequestRecord,
   AttachmentRecord,
@@ -76,6 +81,7 @@ export interface CustomerPortalAccount {
   username: string;
   portalUserId?: string;
   inviteToken?: string;
+  inviteTokenHash?: string;
   inviteUrl?: string;
   status: 'not_created' | 'active' | 'suspended';
   activatedAt?: string;
@@ -440,6 +446,7 @@ export interface ProformaRecord {
   siteResponseMessage?: string;
   timeline: ProformaTimelineEntryRecord[];
   shareToken?: string;
+  shareTokenHash?: string;
   sharedAt?: string;
   customerDecisionNote?: string;
   customerDecidedAt?: string;
@@ -678,7 +685,7 @@ export interface CrmSettingsListsRecord {
 export interface CrmDatabase {
   meta: {
     schemaVersion: string;
-    storageEngine: 'json_repository';
+    storageEngine: 'json_repository' | 'preview_read_only' | 'postgresql';
     supabaseCompatible: true;
     updatedAt: string;
     adminClaimed?: boolean;
@@ -846,59 +853,73 @@ export function buildDefaultSettingsLists(): CrmSettingsListsRecord {
   };
 }
 
-function buildInitialDatabase(): CrmDatabase {
+export function buildInitialDatabase(): CrmDatabase {
   const now = nowIso();
+  const previewMode = process.env.CRM_PREVIEW_MODE === '1';
   const initialKey = generateApiKey('sp_live');
   const webhookSecret = `whsec_${crypto.randomBytes(16).toString('hex')}`;
   const accountingWebhookSecret = `accsec_${crypto.randomBytes(16).toString('hex')}`;
+  const sanatpishConfig = buildDefaultSanatpishConfig();
+  const syncState = buildDefaultSyncState();
+  const smsGatewayConfig = buildDefaultSmsGatewayConfig(now, `smswh_${crypto.randomBytes(12).toString('hex')}`);
+  if (previewMode) {
+    // Never copy website, accounting, or SMS credentials into the isolated preview store.
+    sanatpishConfig.clientId = '';
+    sanatpishConfig.clientSecret = '';
+    syncState.pollingEnabled = false;
+    smsGatewayConfig.apiKey = '';
+    smsGatewayConfig.username = '';
+    smsGatewayConfig.password = '';
+    smsGatewayConfig.isConnected = false;
+  }
 
   const priceLists: PriceListRecord[] = [
     {
       id: 'pl-grade-a',
       code: 'A',
       name: 'لیست قیمت A (نمایندگی و پخش ویژه)',
-      description: 'بالاترین سطح تخفیف برای نمایندگان رسمی و خریدهای تیراژ بالا',
+      description: 'بالاترین سطح تخفیف برای نمایندگان رسمی و توزیع‌کنندگان قطعات صنعتی با خریدهای حجمی',
       discountPercentFromBase: 20,
       currency: 'IRR',
       isActive: true,
-      lastSource: 'excel',
-      lastSyncedAt: now,
+      lastSource: 'manual',
+      lastSyncedAt: '',
       updatedAt: now,
     },
     {
       id: 'pl-grade-b',
       code: 'B',
       name: 'لیست قیمت B (عمده‌فروشی)',
-      description: 'ویژه عمده‌فروشان و شرکت‌های پخش استانی',
+      description: 'ویژه عمده‌فروشان، تأمین‌کنندگان و شرکت‌های پخش قطعات صنعتی',
       discountPercentFromBase: 14,
       currency: 'IRR',
       isActive: true,
-      lastSource: 'excel',
-      lastSyncedAt: now,
+      lastSource: 'manual',
+      lastSyncedAt: '',
       updatedAt: now,
     },
     {
       id: 'pl-grade-c',
       code: 'C',
       name: 'لیست قیمت C (همکار و فروشگاه)',
-      description: 'مناسب فروشگاه‌های کالای پزشکی، کلینیک‌ها و همکاران فروش',
+      description: 'ویژه همکاران صنعتی، تعمیرکاران، پیمانکاران و فروشندگان قطعات',
       discountPercentFromBase: 8,
       currency: 'IRR',
       isActive: true,
-      lastSource: 'excel',
-      lastSyncedAt: now,
+      lastSource: 'manual',
+      lastSyncedAt: '',
       updatedAt: now,
     },
     {
       id: 'pl-grade-d',
       code: 'D',
       name: 'لیست قیمت D (مصرف‌کننده سازمانی)',
-      description: 'بیمارستان‌ها، آرایشگاه‌ها و سازمان‌های مصرف‌کننده مستقیم',
+      description: 'ویژه کارخانه‌ها، واحدهای تولیدی و مصرف‌کنندگان صنعتی مستقیم',
       discountPercentFromBase: 4,
       currency: 'IRR',
       isActive: true,
       lastSource: 'manual',
-      lastSyncedAt: now,
+      lastSyncedAt: '',
       updatedAt: now,
     },
     {
@@ -910,15 +931,159 @@ function buildInitialDatabase(): CrmDatabase {
       currency: 'IRR',
       isDefault: true,
       isActive: true,
-      lastSource: 'accounting_api',
-      lastSyncedAt: now,
+      lastSource: 'manual',
+      lastSyncedAt: '',
       updatedAt: now,
     },
   ];
 
-  const priceListItems: PriceListItemRecord[] = [];
+  const priceListItems: PriceListItemRecord[] = previewMode ? [
+    {
+      id: 'preview-sku-hs-100',
+      sku: 'HS-100',
+      accountingCode: 'DEMO-HS-100',
+      title: 'تسمه صنعتی HS FORZA',
+      category: 'تسمه‌های صنعتی',
+      unit: 'عدد',
+      stockQuantity: 120,
+      basePrice: 125000000,
+      prices: { 'pl-grade-a': 100000000, 'pl-grade-b': 107500000, 'pl-grade-c': 115000000, 'pl-grade-d': 120000000, 'pl-grade-e': 125000000 },
+      description: 'رکورد نمایشی؛ قیمت و موجودی واقعی نیست.',
+      isActive: true,
+      updatedAt: now,
+    },
+    {
+      id: 'preview-sku-pulley-200',
+      sku: 'PL-200',
+      accountingCode: 'DEMO-PL-200',
+      title: 'پولی صنعتی دوشیار',
+      category: 'پولی و متعلقات',
+      unit: 'عدد',
+      stockQuantity: 48,
+      basePrice: 84000000,
+      prices: { 'pl-grade-a': 67200000, 'pl-grade-b': 72240000, 'pl-grade-c': 77280000, 'pl-grade-d': 80640000, 'pl-grade-e': 84000000 },
+      description: 'رکورد نمایشی؛ قیمت و موجودی واقعی نیست.',
+      isActive: true,
+      updatedAt: now,
+    },
+    {
+      id: 'preview-sku-bearing-300',
+      sku: 'BR-300',
+      accountingCode: 'DEMO-BR-300',
+      title: 'یاتاقان صنعتی سری 300',
+      category: 'یاتاقان و بلبرینگ',
+      unit: 'عدد',
+      stockQuantity: 75,
+      basePrice: 56000000,
+      prices: { 'pl-grade-a': 44800000, 'pl-grade-b': 48160000, 'pl-grade-c': 51520000, 'pl-grade-d': 53760000, 'pl-grade-e': 56000000 },
+      description: 'رکورد نمایشی؛ قیمت و موجودی واقعی نیست.',
+      isActive: true,
+      updatedAt: now,
+    },
+  ] : [];
 
-  const contacts: ContactRecord[] = [];
+  const previewPaymentProfile: CustomerPaymentProfile = {
+    allowedMethods: ['cash', 'credit', 'check'],
+    defaultMethod: 'credit',
+    cashDiscountPercent: 2,
+    creditLimit: 500000000,
+    creditUsed: 125000000,
+    creditTermDays: 30,
+    checkLimit: 300000000,
+    checkMaxDays: 60,
+    activeChecksCount: 1,
+    activeChecksAmount: 75000000,
+    notes: 'اطلاعات مالی نمونه و غیرواقعی',
+  };
+  const previewPortalAccount: CustomerPortalAccount = {
+    enabled: false,
+    siteUrl: 'https://sanatpish.com',
+    username: '',
+    status: 'not_created',
+  };
+  const contacts: ContactRecord[] = previewMode ? [
+    {
+      id: 'preview-customer-1',
+      sourceSystem: 'crm',
+      name: 'کارخانه نمونه فولاد آریا',
+      type: 'company',
+      companyName: 'فولاد آریا (نمونه)',
+      mobile: '09000000001',
+      email: 'sales@arya.example.invalid',
+      phone: '02100000001',
+      customerCode: 'DEMO-1001',
+      accountingCode: 'DEMO-1001',
+      city: 'تهران',
+      address: 'نشانی نمایشی - داده واقعی نیست',
+      description: 'مشتری نمونه برای مشاهده پرونده ۳۶۰ درجه CRM',
+      owner: 'مدیر مجموعه',
+      visibilityPermission: 'all_users',
+      categories: ['فولاد', 'تسمه صنعتی'],
+      priceListId: 'pl-grade-a',
+      gradeCode: 'A',
+      paymentProfile: { ...previewPaymentProfile },
+      portalAccount: { ...previewPortalAccount },
+      createdAtDate: '۱۴۰۵/۰۹/۱۷',
+      rawDate: now,
+      updatedAt: now,
+      accentColor: 'teal',
+      isStarred: true,
+    },
+    {
+      id: 'preview-customer-2',
+      sourceSystem: 'crm',
+      name: 'شرکت بسته‌بندی سپهر',
+      type: 'company',
+      companyName: 'بسته‌بندی سپهر (نمونه)',
+      mobile: '09000000002',
+      email: 'procurement@sepehr.example.invalid',
+      phone: '02100000002',
+      customerCode: 'DEMO-1002',
+      accountingCode: 'DEMO-1002',
+      city: 'کرج',
+      address: 'نشانی نمایشی - داده واقعی نیست',
+      description: 'مشتری نمونه برای بررسی گرید و استعلام‌ها',
+      owner: 'کارشناس فروش نمونه',
+      visibilityPermission: 'all_users',
+      categories: ['بسته‌بندی', 'کارتن'],
+      priceListId: 'pl-grade-b',
+      gradeCode: 'B',
+      paymentProfile: { ...previewPaymentProfile, defaultMethod: 'cash', creditLimit: 250000000, creditUsed: 0 },
+      portalAccount: { ...previewPortalAccount },
+      createdAtDate: '۱۴۰۵/۰۹/۱۸',
+      rawDate: now,
+      updatedAt: now,
+      accentColor: 'salmon',
+      isStarred: false,
+    },
+    {
+      id: 'preview-customer-3',
+      sourceSystem: 'crm',
+      name: 'واحد تولیدی پارس‌نساج',
+      type: 'company',
+      companyName: 'پارس‌نساج (نمونه)',
+      mobile: '09000000003',
+      email: 'buy@parsnasaj.example.invalid',
+      phone: '02100000003',
+      customerCode: 'DEMO-1003',
+      accountingCode: 'DEMO-1003',
+      city: 'اصفهان',
+      address: 'نشانی نمایشی - داده واقعی نیست',
+      description: 'مشتری نمونه با پرونده صنعتی',
+      owner: 'کارشناس فروش نمونه',
+      visibilityPermission: 'all_users',
+      categories: ['نساجی', 'پارچه'],
+      priceListId: 'pl-grade-c',
+      gradeCode: 'C',
+      paymentProfile: { ...previewPaymentProfile, defaultMethod: 'cash', creditLimit: 100000000, creditUsed: 0 },
+      portalAccount: { ...previewPortalAccount },
+      createdAtDate: '۱۴۰۵/۰۹/۱۹',
+      rawDate: now,
+      updatedAt: now,
+      accentColor: 'teal',
+      isStarred: false,
+    },
+  ] : [];
 
   const pipelines: PipelineRecord[] = [
     {
@@ -1011,21 +1176,72 @@ function buildInitialDatabase(): CrmDatabase {
     },
   ];
 
-  const deals: DealRecord[] = [];
+  const deals: DealRecord[] = previewMode ? [
+    {
+      id: 'preview-deal-1',
+      code: 41001,
+      title: 'تأمین تسمه خط تولید فولاد',
+      contactId: 'preview-customer-1',
+      customerName: 'کارخانه نمونه فولاد آریا',
+      companyName: 'فولاد آریا (نمونه)',
+      priceListId: 'pl-grade-a',
+      gradeCode: 'A',
+      paymentMethod: 'credit',
+      amount: 250000000,
+      currency: 'IRR',
+      stageId: 'pricing',
+      stageName: 'پیش‌فاکتور و تأیید حسابداری',
+      pipelineId: 'pipeline-site',
+      pipelineName: 'کاریز سایت (sanatpish.com)',
+      status: 'Pending',
+      source: 'manual',
+      createdAt: now,
+      updatedAt: now,
+      owner: 'مدیر مجموعه',
+      leadSource: 'ورودی نمایشی',
+      nextActivityNote: 'پیگیری پیش‌فاکتور نمونه',
+      notes: 'معامله آزمایشی؛ اطلاعات واقعی نیست.',
+    },
+    {
+      id: 'preview-deal-2',
+      code: 41002,
+      title: 'استعلام پولی و متعلقات دستگاه بسته‌بندی',
+      contactId: 'preview-customer-2',
+      customerName: 'شرکت بسته‌بندی سپهر',
+      companyName: 'بسته‌بندی سپهر (نمونه)',
+      priceListId: 'pl-grade-b',
+      gradeCode: 'B',
+      paymentMethod: 'cash',
+      amount: 84000000,
+      currency: 'IRR',
+      stageId: 'followup',
+      stageName: 'بررسی اعتبار و گرید',
+      pipelineId: 'pipeline-site',
+      pipelineName: 'کاریز سایت (sanatpish.com)',
+      status: 'Pending',
+      source: 'manual',
+      createdAt: now,
+      updatedAt: now,
+      owner: 'کارشناس فروش نمونه',
+      leadSource: 'تماس مستقیم نمایشی',
+      nextActivityNote: 'ارسال مشخصات فنی',
+      notes: 'معامله آزمایشی؛ اطلاعات واقعی نیست.',
+    },
+  ] : [];
 
   const smsMessages: any[] = [];
 
   return {
     meta: {
       schemaVersion: '3.0.0',
-      storageEngine: 'json_repository',
+      storageEngine: previewMode ? 'preview_read_only' : 'json_repository',
       supabaseCompatible: true,
       updatedAt: now,
-      adminClaimed: false,
+      adminClaimed: previewMode,
     },
     sellerProfile: buildDefaultSellerProfile(now),
-    sanatpishConfig: buildDefaultSanatpishConfig(),
-    syncState: buildDefaultSyncState(),
+    sanatpishConfig,
+    syncState,
     proformas: [],
     proformaVersions: [],
     finalInvoices: [],
@@ -1058,7 +1274,7 @@ function buildInitialDatabase(): CrmDatabase {
     smsTemplates: [],
     smsLines: [],
     smsAutomationRules: [],
-    smsGatewayConfig: buildDefaultSmsGatewayConfig(now, `smswh_${crypto.randomBytes(12).toString('hex')}`),
+    smsGatewayConfig,
     dailyTasks: [],
     cards: [],
     cardPipelines: buildDefaultCardPipelines(now),
@@ -1083,7 +1299,7 @@ function buildInitialDatabase(): CrmDatabase {
       baseUrl: '',
       authType: 'bearer',
       authHeaderName: 'X-API-Key',
-      apiKeyOrToken: process.env.ACCOUNTING_API_KEY || '',
+      apiKeyOrToken: previewMode ? '' : process.env.ACCOUNTING_API_KEY || '',
       endpoints: {
         pullPricesPath: '/api/items/prices',
         pullCustomerBalancePath: '/api/customers/balance',
@@ -1374,6 +1590,12 @@ class JsonCrmRepository {
     return parsed;
   }
 
+  public async initialize(): Promise<void> {}
+
+  public async refresh(): Promise<void> {}
+
+  public async flush(): Promise<void> {}
+
   public read(): CrmDatabase {
     if (this.cache) return this.cache;
     this.ensureDir();
@@ -1443,7 +1665,38 @@ class JsonCrmRepository {
   }
 }
 
-export const crmRepo = new JsonCrmRepository();
+export type CrmBackupRecord = { fileName: string; sizeBytes: number; createdAt: string };
+export type CrmBackupListItem = { fileName: string; sizeBytes: number; modifiedAt: string };
+
+export interface CrmRepositoryAdapter {
+  read(): CrmDatabase;
+  update(mutator: (db: CrmDatabase) => void): CrmDatabase;
+  createBackup(reason?: string): CrmBackupRecord | Promise<CrmBackupRecord>;
+  listBackups(): CrmBackupListItem[] | Promise<CrmBackupListItem[]>;
+  restoreBackup(fileName: string): CrmDatabase | Promise<CrmDatabase>;
+}
+
+const jsonCrmRepository = new JsonCrmRepository();
+let activeCrmRepository: CrmRepositoryAdapter = jsonCrmRepository;
+
+/** Install the production repository adapter before the HTTP server starts.
+ * The JSON implementation remains available only for local development and
+ * the isolated read-only preview; production startup requires PostgreSQL. */
+export function installCrmRepositoryAdapter(adapter: CrmRepositoryAdapter): () => void {
+  const previous = activeCrmRepository;
+  activeCrmRepository = adapter;
+  return () => {
+    activeCrmRepository = previous;
+  };
+}
+
+export const crmRepo: CrmRepositoryAdapter = {
+  read: () => activeCrmRepository.read(),
+  update: (mutator) => activeCrmRepository.update(mutator),
+  createBackup: (reason) => activeCrmRepository.createBackup(reason),
+  listBackups: () => activeCrmRepository.listBackups(),
+  restoreBackup: (fileName) => activeCrmRepository.restoreBackup(fileName),
+};
 
 export function convertCurrencyAmount(
   amount: number,
@@ -1735,9 +1988,15 @@ export function verifyApiKeyInDb(candidateKey: string): ApiKeyRecord | null {
     (k) => k.isActive && k.hash === candidateHash
   );
   if (found) {
-    found.lastUsedAt = formatPersianDateTime();
-    crmRepo.write(db);
-    return found;
+    const updated = crmRepo.update((current) => {
+      const activeKey = current.websiteIntegration.apiKeys.find(
+        (key) => key.isActive && key.hash === candidateHash,
+      );
+      if (activeKey) activeKey.lastUsedAt = formatPersianDateTime();
+    });
+    return updated.websiteIntegration.apiKeys.find(
+      (key) => key.isActive && key.hash === candidateHash,
+    ) ?? null;
   }
   return null;
 }

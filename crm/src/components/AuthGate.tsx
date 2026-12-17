@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Lock, ShieldCheck, User, KeyRound, Mail, Building2, AlertCircle, Loader2, Eye, EyeOff } from 'lucide-react';
-import { crmApi, setAuthToken } from '../services/crmApi';
+import { crmApi } from '../services/crmApi';
 import { AuthenticatedSession } from '../types';
 
 interface AuthGateProps {
@@ -9,6 +9,7 @@ interface AuthGateProps {
 
 export default function AuthGate({ onAuthenticated }: AuthGateProps) {
   const [loadingStatus, setLoadingStatus] = useState(true);
+  const previewMode = import.meta.env.VITE_CRM_PREVIEW_MODE === 'true';
   const [requiresSetup, setRequiresSetup] = useState(false);
   const [companyName, setCompanyName] = useState('صنعت‌پیش / قطعه سرام');
   const [submitting, setSubmitting] = useState(false);
@@ -20,11 +21,10 @@ export default function AuthGate({ onAuthenticated }: AuthGateProps) {
   const [password, setPassword] = useState('');
 
   // First-run admin setup form state
-  const [fullName, setFullName] = useState('مدیر مجموعه صنعت‌پیش');
+  const [fullName, setFullName] = useState('');
   const [username, setUsername] = useState('admin');
-  const [email, setEmail] = useState('admin@sanatpish.com');
+  const [email, setEmail] = useState('');
   const [setupPassword, setSetupPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -50,16 +50,12 @@ export default function AuthGate({ onAuthenticated }: AuthGateProps) {
   const handleSetupAdmin = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    if (!fullName.trim() || !username.trim()) {
-      setError('نام کامل و نام کاربری الزامی است.');
+    if (!fullName.trim() || !username.trim() || !email.trim()) {
+      setError('نام کامل، نام کاربری و ایمیل حساب مدیر سایت الزامی است.');
       return;
     }
-    if (setupPassword.length < 8) {
-      setError('رمز عبور مدیر باید حداقل ۸ کاراکتر باشد.');
-      return;
-    }
-    if (setupPassword !== confirmPassword) {
-      setError('رمز عبور و تکرار آن یکسان نیستند.');
+    if (!setupPassword || setupPassword.length > 128) {
+      setError('رمز عبور فعلی حساب مدیر سایت را وارد کنید.');
       return;
     }
     setSubmitting(true);
@@ -71,15 +67,13 @@ export default function AuthGate({ onAuthenticated }: AuthGateProps) {
         password: setupPassword,
       });
       const session: AuthenticatedSession = {
-        token: res.token,
         expiresAt: res.expiresAt,
         user: res.user,
         effective: res.effective,
       };
-      setAuthToken(session.token);
       onAuthenticated(session);
     } catch (err: any) {
-      setError(err?.message || 'خطا در ایجاد حساب مدیر مجموعه');
+      setError(err?.message || 'خطا در اتصال حساب مدیر موجود سایت');
     } finally {
       setSubmitting(false);
     }
@@ -96,12 +90,10 @@ export default function AuthGate({ onAuthenticated }: AuthGateProps) {
     try {
       const res = await crmApi.login(identifier.trim(), password);
       const session: AuthenticatedSession = {
-        token: res.token,
         expiresAt: res.expiresAt,
         user: res.user,
         effective: res.effective,
       };
-      setAuthToken(session.token);
       onAuthenticated(session);
     } catch (err: any) {
       setError(err?.message || 'نام کاربری یا رمز عبور نادرست است.');
@@ -142,6 +134,27 @@ export default function AuthGate({ onAuthenticated }: AuthGateProps) {
               <Loader2 className="w-6 h-6 animate-spin text-teal-600" />
               <span>در حال بررسی وضعیت سامانه...</span>
             </div>
+          ) : previewMode ? (
+            <div className="space-y-4 text-center">
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full border border-amber-200 bg-amber-50 text-amber-700">
+                <ShieldCheck className="h-6 w-6" />
+              </div>
+              <h2 className="text-base font-bold text-slate-800">ورود مدیر مجموعه به پیش‌نمایش CRM</h2>
+              <p className="text-sm leading-7 text-slate-600">
+                برای مشاهده این نسخه، ابتدا در همین مرورگر وارد پنل مدیریت سایت شوید. سپس دوباره به این صفحه برگردید.
+                دسترسی پیش‌نمایش فقط برای حساب فعال مدیر ارشد مجاز است.
+              </p>
+              <a
+                href="/admin"
+                className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#E56B1E] px-4 py-3 text-sm font-bold text-white transition-colors hover:bg-[#cc5b15]"
+              >
+                <Lock className="h-4 w-4" />
+                ورود به پنل مدیریت سایت
+              </a>
+              <p className="text-[11px] text-slate-400">
+                این محیط نمایشی و فقط‌خواندنی است؛ ورود مستقل CRM و تغییر اطلاعات در آن غیرفعال است.
+              </p>
+            </div>
           ) : requiresSetup ? (
             <form onSubmit={handleSetupAdmin} className="space-y-4">
               <div className="bg-teal-50 border border-teal-200 rounded-lg p-3.5 text-xs text-teal-900 leading-relaxed flex gap-2.5">
@@ -149,8 +162,7 @@ export default function AuthGate({ onAuthenticated }: AuthGateProps) {
                 <div>
                   <div className="font-bold mb-1">راه‌اندازی اولیه حساب مدیر مجموعه</div>
                   <p>
-                    هنوز حساب مدیریتی ثبت نشده است. این مرحله فقط یک‌بار اجرا می‌شود و پس از ثبت،
-                    ورود همه کارکنان از طریق نام کاربری و رمز عبور اختصاصی انجام خواهد شد.
+                    این مرحله فقط حساب مدیر ارشد موجود در سایت را به CRM متصل می‌کند. حساب جدید یا رمز مستقل CRM ساخته نمی‌شود.
                   </p>
                 </div>
               </div>
@@ -204,6 +216,7 @@ export default function AuthGate({ onAuthenticated }: AuthGateProps) {
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       className="w-full pr-8 pl-2.5 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-teal-600 font-mono text-left"
+                    required
                     />
                   </div>
                 </div>
@@ -211,7 +224,7 @@ export default function AuthGate({ onAuthenticated }: AuthGateProps) {
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  رمز عبور (حداقل ۸ کاراکتر)
+                  رمز عبور فعلی حساب مدیر سایت
                 </label>
                 <div className="relative">
                   <KeyRound className="w-4 h-4 text-slate-400 absolute right-3 top-2.5" />
@@ -235,28 +248,13 @@ export default function AuthGate({ onAuthenticated }: AuthGateProps) {
                 </div>
               </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  تکرار رمز عبور
-                </label>
-                <input
-                  type={showPassword ? 'text' : 'password'}
-                  dir="ltr"
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-teal-600 text-left"
-                  placeholder="••••••••"
-                  required
-                />
-              </div>
-
               <button
                 type="submit"
                 disabled={submitting}
                 className="w-full py-2.5 px-4 bg-[#009688] hover:bg-[#007f73] disabled:opacity-60 text-white text-sm font-bold rounded-lg transition-colors flex items-center justify-center gap-2 cursor-pointer"
               >
                 {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4" />}
-                <span>ثبت حساب مدیر و ورود به CRM</span>
+                <span>اتصال حساب مدیر سایت و ورود به CRM</span>
               </button>
             </form>
           ) : (
@@ -330,7 +328,7 @@ export default function AuthGate({ onAuthenticated }: AuthGateProps) {
               </button>
 
               <p className="text-[11px] text-slate-400 text-center pt-2 border-t border-slate-100">
-                نشست کاربری به صورت امن در حافظه نگهداری می‌شود و پس از خروج یا بستن صفحه پاک می‌گردد.
+                نشست با کوکی‌های امن HttpOnly مدیریت می‌شود؛ توکن ورود در کد مرورگر قابل خواندن نیست.
               </p>
             </form>
           )}

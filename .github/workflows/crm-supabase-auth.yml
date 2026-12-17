@@ -1,0 +1,53 @@
+name: CRM Supabase Auth Validation
+
+on:
+  pull_request:
+    paths:
+      - 'crm/**'
+      - 'server/db/supabaseAuth.ts'
+      - 'server/db/connection.ts'
+      - 'scripts/database/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'ops/deploy-crm-preview-vps.sh'
+      - 'src/admin/AdminLayout.tsx'
+      - '.github/workflows/crm-supabase-auth.yml'
+  push:
+    branches:
+      - 'feat/crm-supabase-auth-20261208'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: crm-supabase-auth-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install monorepo dependencies
+        run: npm ci
+
+      - name: CRM Supabase Auth origin and cookie regression tests
+        run: npm run test:portal
+
+      - name: TypeScript validation for CRM
+        run: npx tsc --noEmit -p crm/tsconfig.json
+
+      - name: CRM frontend and server build
+        run: npm --prefix crm run build
+
+      - name: Validate isolated CRM preview deployment script
+        run: bash -n ops/deploy-crm-preview-vps.sh

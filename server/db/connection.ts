@@ -18,7 +18,7 @@ let pool:pg.Pool|undefined;
 export function database(){
  if(!databaseEnabled())throw new Error('PostgreSQL data backend is not enabled');
  if(!process.env.DATABASE_URL)throw new Error('DATABASE_URL is required; local-file fallback is disabled in PostgreSQL mode');
- pool ||= new pg.Pool({connectionString:process.env.DATABASE_URL,max:8,idleTimeoutMillis:30000,connectionTimeoutMillis:10000,...(process.env.DATABASE_SSL==='require' ? {ssl:{rejectUnauthorized:true,ca:process.env.DATABASE_CA_CERT || readFileSync(join(process.cwd(),'certs','supabase-root-2021-ca.crt'),'utf8')}} : {})});
+ pool ||= new pg.Pool({connectionString:process.env.DATABASE_URL,max:8,idleTimeoutMillis:30000,connectionTimeoutMillis:10000,...(process.env.CRM_PREVIEW_MODE==='1' ? {options:'-c default_transaction_read_only=on'} : {}),...(process.env.DATABASE_SSL==='require' ? {ssl:{rejectUnauthorized:true,ca:process.env.DATABASE_CA_CERT || readFileSync(join(process.cwd(),'certs','supabase-root-2021-ca.crt'),'utf8')}} : {})});
  return pool;
 }
 export type SqlClient=Pick<pg.PoolClient,'query'>;
