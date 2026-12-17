@@ -56,6 +56,7 @@ import { createOperationsRouter } from './server/routes/operationsRoutes.ts';
 import { createFinanceSupplyRouter } from './server/routes/financeSupplyRoutes.ts';
 import { createCrmModulesRouter } from './server/routes/crmModulesRoutes.ts';
 import { createDossierRouter } from './server/routes/dossierRoutes.ts';
+import { crmAuthorizationMiddleware } from './server/authorization.ts';
 
 dotenv.config();
 
@@ -69,8 +70,10 @@ app.use('/data', (_req, res) => {
   res.status(403).json({ ok: false, error: 'دسترسی مستقیم به فایل‌های دیتابیس مجاز نیست.' });
 });
 
-// Mount Auth & Modular CRM Routers
+// Public/login endpoints are registered first; all subsequent staff APIs pass through
+// the policy inventory and fail closed when no endpoint policy is registered.
 app.use(createAuthRouter());
+app.use(crmAuthorizationMiddleware);
 app.use(createOperationsRouter());
 app.use(createFinanceSupplyRouter());
 app.use(createCrmModulesRouter());
@@ -191,6 +194,9 @@ function sanitizeDbForClient(ctx?: EffectiveStaffContext) {
       apiKey: undefined,
       password: db.smsGatewayConfig?.password ? '••••••••' : '',
       hasPassword: Boolean(db.smsGatewayConfig?.password),
+      webhookSecretMasked: maskSecret(db.smsGatewayConfig?.webhookSecret || ''),
+      hasWebhookSecret: Boolean(db.smsGatewayConfig?.webhookSecret),
+      webhookSecret: undefined,
     },
     dailyTasks:
       !ctx || ctx.isSuperAdmin || hasStaffPermission(ctx, 'staff', 'view')

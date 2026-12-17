@@ -1087,7 +1087,9 @@ export interface SmsGatewayConfig {
   customBodyTemplate?: string;
   customHeadersJson?: string;
   customBalanceUrl?: string;
-  webhookSecret: string;
+  webhookSecret?: string;
+  webhookSecretMasked?: string;
+  hasWebhookSecret?: boolean;
   isConnected: boolean;
   lastBalanceRials: number;
   lastBalanceSmsCount: number;

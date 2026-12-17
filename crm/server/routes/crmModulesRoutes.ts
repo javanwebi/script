@@ -27,6 +27,7 @@ import {
   SMS_PROVIDER_LABELS,
 } from '../smsGateway.ts';
 import { maskSecret } from '../security.ts';
+import { filterCrmRecordsByScope, isSmsWebhookSecretValid } from '../authorization.ts';
 
 export function createCrmModulesRouter(): Router {
   const router = Router();
@@ -207,6 +208,9 @@ export function createCrmModulesRouter(): Router {
         apiKey: undefined,
         password: cfg.password ? '••••••••' : '',
         hasPassword: Boolean(cfg.password),
+        webhookSecretMasked: maskSecret(cfg.webhookSecret || ''),
+        hasWebhookSecret: Boolean(cfg.webhookSecret),
+        webhookSecret: undefined,
       },
     });
   });
@@ -227,6 +231,9 @@ export function createCrmModulesRouter(): Router {
       if (p.username !== undefined) cfg.username = String(p.username).trim();
       if (p.password !== undefined && String(p.password).trim() && !String(p.password).includes('•')) {
         cfg.password = String(p.password).trim();
+      }
+      if (p.webhookSecret !== undefined && String(p.webhookSecret).trim() && !String(p.webhookSecret).includes('•')) {
+        cfg.webhookSecret = String(p.webhookSecret).trim();
       }
       if (p.defaultSenderLine !== undefined) {
         cfg.defaultSenderLine = String(p.defaultSenderLine).trim();
@@ -293,6 +300,10 @@ export function createCrmModulesRouter(): Router {
         hasApiKey: Boolean(db.smsGatewayConfig.apiKey),
         apiKey: undefined,
         password: db.smsGatewayConfig.password ? '••••••••' : '',
+        hasPassword: Boolean(db.smsGatewayConfig.password),
+        webhookSecretMasked: maskSecret(db.smsGatewayConfig.webhookSecret || ''),
+        hasWebhookSecret: Boolean(db.smsGatewayConfig.webhookSecret),
+        webhookSecret: undefined,
       },
     });
   });
@@ -557,6 +568,18 @@ export function createCrmModulesRouter(): Router {
   // Inbound SMS Webhook (supports Kavenegar, MeliPayamak, FarazSMS, SMS.ir & manual test)
   const handleInboundSms = (req: any, res: any) => {
     const src = { ...(req.query || {}), ...(req.body || {}) };
+    const smsConfig = crmRepo.read().smsGatewayConfig;
+    if (req.staffAuth) {
+      if (!hasStaffPermission(req.staffAuth, 'sms', 'create')) {
+        return res.status(403).json({ ok: false, error: 'دسترسی ثبت پیامک ورودی مجاز نیست.' });
+      }
+    } else {
+      const expected = String(smsConfig?.webhookSecret || '');
+      const supplied = String(req.headers?.['x-sms-webhook-secret'] || src.secret || src.webhookSecret || '');
+      if (!isSmsWebhookSecretValid(expected, supplied)) {
+        return res.status(403).json({ ok: false, error: 'اعتبارسنجی وب‌هوک پیامک ناموفق بود.' });
+      }
+    }
     const rawFrom = String(src.from || src.sender || src.mobile || src.SenderNumber || '').trim();
     const rawTo = String(src.to || src.receptor || src.line || src.RecipientNumber || '').trim();
     const rawMsg = String(src.message || src.text || src.body || src.Body || '').trim();
@@ -1119,9 +1142,14 @@ export function createCrmModulesRouter(): Router {
   // ==================== 7. SMART DATA-DRIVEN INSIGHTS & EXECUTIVE SALES REPORT ====================
   router.get('/api/crm/insights', requireStaffAuth, (req, res) => {
     const db = crmRepo.read();
-    const confirmedOrders = db.orders.filter((o) => o.status !== 'cancelled' && o.status !== 'returned');
+    const ctx = req.staffAuth!;
+    const canViewFinance = ctx.isSuperAdmin || ctx.commercialLimits.canViewFinancials || hasStaffPermission(ctx, 'finance', 'view') || hasStaffPermission(ctx, 'finance', 'view_financials');
+    const scopedOrders = filterCrmRecordsByScope(db.orders, ctx, db);
+    const scopedProformas = filterCrmRecordsByScope(db.proformas, ctx, db);
+    const scopedPayments = filterCrmRecordsByScope(db.payments, ctx, db);
+    const confirmedOrders = scopedOrders.filter((o) => o.status !== 'cancelled' && o.status !== 'returned');
     const paidOrders = confirmedOrders.filter((o) => o.financialStatus === 'paid');
-    const unapprovedProformas = db.proformas.filter(
+    const unapprovedProformas = scopedProformas.filter(
       (p) => p.status === 'proforma_draft' || p.status === 'proforma_sent' || p.status === 'inquiry_new'
     );
 
@@ -1166,23 +1194,23 @@ export function createCrmModulesRouter(): Router {
         insufficientDataMessage: hasEnoughPurchaseHistory
           ? undefined
           : 'اطلاعات کافی نیست — پس از ثبت حداقل ۳ سفارش قطعی، تحلیل‌های روند خرید و پیشنهاد خرید مجدد دقیق‌تر می‌شوند.',
-        highValueCustomers,
-        proformasNeedingFollowup,
-        salesSummary: {
+        highValueCustomers: canViewFinance ? highValueCustomers : [],
+        proformasNeedingFollowup: canViewFinance ? proformasNeedingFollowup : [],
+        salesSummary: canViewFinance ? {
           proformaPipelineAmount: unapprovedProformas.reduce((s, p) => s + p.payableAmount, 0),
           confirmedSalesAmount: confirmedOrders.reduce((s, o) => s + o.payableAmount, 0),
-          collectedPaymentsAmount: db.payments
+          collectedPaymentsAmount: scopedPayments
             .filter((p) => p.verificationStatus === 'approved')
             .reduce((s, p) => s + p.amount, 0),
           receivablesEstimated: Math.max(
             0,
             confirmedOrders.reduce((s, o) => s + o.payableAmount, 0) -
-              db.payments.filter((p) => p.verificationStatus === 'approved').reduce((s, p) => s + p.amount, 0)
+              scopedPayments.filter((p) => p.verificationStatus === 'approved').reduce((s, p) => s + p.amount, 0)
           ),
           confirmedOrdersCount: confirmedOrders.length,
           paidOrdersCount: paidOrders.length,
           note: 'پیش‌فاکتورهای تاییدنشده هرگز در مبلغ فروش قطعی محاسبه نمی‌شوند.',
-        },
+        } : undefined,
       },
     });
   });
