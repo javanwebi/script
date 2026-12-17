@@ -59,7 +59,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return;
       }
       hydratePortal()
-        .catch(() => { if (mounted) setCurrentUser(null); })
+        .catch((error: unknown) => {
+          // A failed refresh isn't a logout. Keep the last server-verified user.
+          if (mounted && typeof error === 'object' && error !== null && 'status' in error && error.status === 401) {
+            setCurrentUser(null);
+          }
+        })
         .finally(() => { if (mounted) setAuthLoading(false); });
     };
     const sessionUpdated = (event: Event) => { if (mounted) setCurrentUser((event as CustomEvent).detail.user || null); };
