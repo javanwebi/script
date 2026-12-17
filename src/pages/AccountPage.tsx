@@ -36,8 +36,8 @@ import {
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { useCart } from "../context/CartContext";
-import { CustomerOrderFilters } from "../components/portal/CustomerOrderFilters";
-import { customerOrderFilters, matchesCustomerOrderFilter, matchesQuoteFilter, parseCustomerOrderFilter, type CustomerOrderFilter } from "../utils/customerOrderFilters";
+import { CustomerOrderFilters, OrderJourney, useQuoteClock } from "../components/portal/CustomerOrderFilters";
+import { purchaseMatches, portalQuoteState, quoteMatches, customerOrderFilters, matchesCustomerOrderFilter, matchesQuoteFilter, parseCustomerOrderFilter, type CustomerOrderFilter } from "../utils/customerOrderFilters";
 import {
   pricingCreditService,
   PriceListDefinition,
@@ -59,6 +59,7 @@ const formatPrice = (amount: number | undefined) =>
   new Intl.NumberFormat("fa-IR").format(amount ?? 0);
 
 interface HighVolumeOrderItem {
+  items: {name: string; code: string; quantity: number; unit?: string}[];
   requestedDeliveryDate?: string;
   deliveryNotes?: string;
   id: string;
@@ -197,9 +198,20 @@ export const AccountPage: React.FC = () => {
     [resolvedConfig.menus, resolvedConfig.permissions.allowQuickSkuOrder],
   );
 
-  const [entryParams] = useSearchParams();
+  const [entryParams, setEntryParams] = useSearchParams();
+  const [orderSearch, setOrderSearch] = useState("");
+  const orderTime = useQuoteClock(inquiries);
+  useEffect(() => setOrderSearch(""), [currentUser?.id]);
   const [orderFilter, setOrderFilter] = useState<CustomerOrderFilter>(() => parseCustomerOrderFilter(entryParams.get("filter")));
   useEffect(() => { setOrderFilter(parseCustomerOrderFilter(entryParams.get("filter"))); }, [entryParams]);
+  const changeOrderFilter = (key: CustomerOrderFilter) => {
+    const params = new URLSearchParams(entryParams);
+    params.set("tab", "orders_pricelist");
+    if (key === "all") params.delete("filter");
+    else params.set("filter", key);
+    setOrderFilter(key);
+    setEntryParams(params, {replace:true});
+  };
   const [activeTab, setActiveTabState] = useState<string>("overview");
   useEffect(() => {
     const requested = entryParams.get("tab");
@@ -278,7 +290,8 @@ export const AccountPage: React.FC = () => {
     Record<string, number>
   >({});
   const orders: HighVolumeOrderItem[] = customerOrders
-    .filter((o) => o.customerId === currentCustomer.id)
+    .filter((o) => Boolean(currentUser?.id && o.customerId === currentUser.id))
+    .sort((a,b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
     .map((o) => ({
       id: o.id,
       orderNumber: o.orderNumber,
@@ -296,14 +309,21 @@ export const AccountPage: React.FC = () => {
       requestedDeliveryDate: o.requestedDeliveryDate,
       deliveryNotes: o.deliveryNotes,
       itemsCount: o.items.length,
+      items: o.items.map(i => ({name:i.productName, code:i.productCode, quantity:i.quantity, unit:i.unit})),
       paymentStatus: o.paymentStatus || "pending_review",
       paymentMethod: o.paymentMethod || "",
       invoiceNumber: o.invoiceNumber || null,
       invoiceDocumentUrl: o.invoiceDocumentUrl || null,
       invoiceStamped: o.invoiceStamped === true,
     }));
-  const filteredOrders = orders.filter((o) => matchesCustomerOrderFilter(o, orderFilter));
-  const filterCounts = Object.fromEntries(customerOrderFilters.map(([key]) => [key, orders.filter((o) => matchesCustomerOrderFilter(o, key)).length + inquiries.filter((q) => Boolean(currentUser?.id && q.customerId === currentUser.id) && matchesQuoteFilter(q, key)).length])) as Record<CustomerOrderFilter, number>;
+  const scopedOrders = orders.filter(o => !orderSearch.trim() ||
+    purchaseMatches(orderSearch, [o.orderNumber, o.id, o.trackingCode, o.invoiceNumber]) ||
+    o.items.some(line => purchaseMatches(orderSearch, [line.code, line.name])));
+  const scopedQuotes = inquiries.filter(q => Boolean(currentUser?.id && q.customerId === currentUser.id) && quoteMatches(orderSearch, q));
+  const filteredOrders = scopedOrders.filter(o => matchesCustomerOrderFilter(o, orderFilter));
+  const filterCounts = Object.fromEntries(customerOrderFilters.map(([key]) => [key,
+    scopedOrders.filter(o => matchesCustomerOrderFilter(o,key)).length +
+    scopedQuotes.filter(q => matchesQuoteFilter(portalQuoteState(q),key,orderTime)).length])) as Record<CustomerOrderFilter,number>;
   const [toast, setToast] = useState<string | null>(null);
   const skusPerPage = 14;
 
@@ -477,7 +497,7 @@ export const AccountPage: React.FC = () => {
           <div className="space-y-6">
             {enabledMenus.some((m) => m.id === "orders_pricelist") && (
               <>
-                <PortalInquiries labels={resolvedConfig.labels} />
+                <PortalInquiries labels={resolvedConfig.labels} now={orderTime} />
                 <PortalRecentOrders
                   title="سفارش‌های من"
                   labels={resolvedConfig.labels}
@@ -589,21 +609,14 @@ export const AccountPage: React.FC = () => {
         {activeTab === "orders_pricelist" && (
           <div className="space-y-6">
             {/* بخش ۱: سفارش‌های ثبت‌شده و دانلود لیست قیمت در صورت انتشار */}
-            <div className="bg-white rounded-3xl border border-slate-200 p-5 sm:p-6 shadow-xs space-y-4">
-              <header className="relative overflow-hidden rounded-2xl bg-slate-950 px-4 py-5 text-white sm:px-6 sm:py-6">
-                <div aria-hidden="true" className="pointer-events-none absolute inset-y-4 right-0 w-1 rounded-l bg-[#E56B1E]" />
-                <p className="text-xs font-bold text-orange-300">پیگیری خرید</p>
-                <h2 className="mt-1 text-xl font-black sm:text-2xl">سفارش‌های من</h2>
-                <p className="mt-2 text-sm leading-6 text-slate-300">وضعیت درخواست‌های پیش‌فاکتور، پرداخت و ارسال را اینجا دنبال کنید.</p>
-              </header>
-
-              <CustomerOrderFilters value={orderFilter} onChange={setOrderFilter} counts={filterCounts} />
-              <PortalInquiries labels={resolvedConfig.labels} filter={orderFilter} hideHeader />
-              {filterCounts[orderFilter] === 0 && <p className="rounded-xl bg-slate-50 p-6 text-sm text-slate-500">درخواست یا سفارشی با این وضعیت یافت نشد.</p>}
+            <div className="sp-purchases" dir="rtl">
+              <header className="sp-title"><h2>سفارش‌های من</h2></header>
+              <CustomerOrderFilters value={orderFilter} onChange={changeOrderFilter} counts={filterCounts} query={orderSearch} onQuery={setOrderSearch} />
+              <PortalInquiries labels={resolvedConfig.labels} filter={orderFilter} hideHeader query={orderSearch} now={orderTime} />
               {filteredOrders.length > 0 && (
                 <section aria-label="سفارش‌های ثبت‌شده" className="grid gap-3 lg:grid-cols-2">
                   {filteredOrders.map((ord) => (
-                    <article key={ord.id} className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
+                    <article key={ord.id} className="sp-order min-w-0 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
                       <div className="flex flex-wrap items-start justify-between gap-2">
                         <div className="min-w-0">
                           <p className="text-xs text-slate-600">شماره سفارش</p>
@@ -611,12 +624,18 @@ export const AccountPage: React.FC = () => {
                         </div>
                         <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-700">{ord.statusText}</span>
                       </div>
+                      <OrderJourney order={ord} />
+                      <details><summary>اقلام سفارش ({toPersianDigits(ord.itemsCount)})</summary>
+                        {ord.items.map((line,index) => <p key={index} className="py-2 text-sm">{line.name} · <bdi dir="ltr">{line.code}</bdi> · {toPersianDigits(line.quantity)} {line.unit}</p>)}
+                      </details>
                       <dl className="mt-4 grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-3 text-xs">
-                        <div><dt className="text-slate-600">تاریخ ثبت</dt><dd className="mt-1 font-bold">{ord.date}</dd></div>
+                        <div><dt className="text-slate-600">تاریخ ثبت</dt><dd className="mt-1 font-bold">{Number.isFinite(Date.parse(ord.date)) ? new Date(ord.date).toLocaleDateString("fa-IR") : ord.date}</dd></div>
                         <div><dt className="text-slate-600">مبلغ سفارش</dt><dd className="mt-1 font-bold">{formatPrice(ord.totalAmount)} تومان</dd></div>
                         <div><dt className="text-slate-600">اقلام</dt><dd className="mt-1 font-bold">{toPersianDigits(ord.itemsCount)} قلم</dd></div>
                         <div><dt className="text-slate-600">پرداخت</dt><dd className="mt-1 font-bold">
                           {ord.paymentStatus === "paid" ? "پرداخت تأییدشده"
+                            : ord.paymentStatus === "check_approved" ? "چک تأییدشده"
+                            : ord.paymentStatus === "refunded" ? "وجه بازگشت داده شد"
                             : ord.paymentStatus === "credit_approved" ? "اعتبار تأییدشده"
                             : ord.paymentStatus === "credit_rejected" ? "اعتبار ردشده"
                             : ord.paymentStatus === "awaiting_payment" ? "در انتظار پرداخت"
@@ -634,12 +653,12 @@ export const AccountPage: React.FC = () => {
                         </details>
                       )}
                       <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs">
-                        {ord.invoiceDocumentUrl ? (
+                        {resolvedConfig.permissions.allowInvoicePrint && ord.invoiceDocumentUrl ? (
                           <a href={ord.invoiceDocumentUrl} target="_blank" rel="noopener noreferrer"
                             className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-orange-50 px-3 font-bold text-orange-900">
                             <FileText className="h-4 w-4" aria-hidden="true" /> دانلود PDF فاکتور
                           </a>
-                        ) : <span className="text-slate-600">فاکتور نهایی هنوز صادر نشده</span>}
+                        ) : !ord.invoiceDocumentUrl && <span className="text-slate-600">فاکتور در دسترس نیست</span>}
                         {ord.invoiceNumber && <bdi dir="ltr" className="break-all font-mono text-slate-600">{ord.invoiceNumber}</bdi>}
                       </div>
                     </article>

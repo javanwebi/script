@@ -76,7 +76,7 @@ index 000000000..d1f1f11fd
 +- A disconnected Sepidar must never hide website requests. Unlinked or ambiguous official documents stay separate and publishing is controlled by the original server permission.
 +- Evidence required before counting the phase operational: with Sepidar disconnected or unavailable, use one authorized existing website request; record exact site ID, locate the same ID and item quantities in CRM with the allowed role, refresh twice without duplication, and check a restricted account cannot see it. Use a sanitized log and the actual running revision if the ID does not appear. No production test was performed by this patch.
 diff --git a/crm/server.ts b/crm/server.ts
-index d775e0ce1..a5119f3ec 100644
+index d775e0ce1..8e720783f 100644
 --- a/crm/server.ts
 +++ b/crm/server.ts
 @@ -1,3 +1,4 @@
@@ -137,7 +137,23 @@ index d775e0ce1..a5119f3ec 100644
  app.use(createOperationsRouter());
  app.use(createFinanceSupplyRouter());
  app.use(createCrmModulesRouter());
-@@ -851,9 +867,13 @@ app.get('/api/health', (_req, res) => {
+@@ -480,7 +496,15 @@ app.post('/api/crm/sepidar/proformas/:id/publish-to-site', requireStaffAuth, (re
+     const [inquiry] = matches;
+     if (!inquiry || !inquiry.externalId) return res.status(404).json({ ok: false, code: 'CRM_INQUIRY_NOT_FOUND' });
+     if (!inquiry.contactId) return res.status(409).json({ ok: false, code: 'CRM_CUSTOMER_LINK_REQUIRED' });
++    if (inquiry.status === 'cancelled' || inquiry.status === 'converted') {
++      return res.status(409).json({ok:false, code:'CRM_INQUIRY_CLOSED', error:'درخواست بسته شده است.'});
++    }
+     const contact = db.contacts.find((item) => item.id === inquiry.contactId);
++    if (db.contacts.filter(item => item.id === inquiry.contactId).length !== 1 ||
++        db.contacts.filter(item => item.accountingCode === document.customerCode).length !== 1 ||
++        db.inquiries.some(item => item.id !== inquiry.id && item.sepidarDocumentId === document.id)) {
++      return res.status(409).json({ok:false, code:'CRM_DOCUMENT_IDENTITY_CONFLICT', error:'هویت مشتری یا پیوند قبلی سند نیاز به بررسی دارد.'});
++    }
+     if (!contact?.accountingCode || contact.accountingCode !== document.customerCode) {
+       return res.status(409).json({ ok: false, code: 'SEPIDAR_CUSTOMER_ACCOUNT_MISMATCH', error: 'کد حساب مشتری سند با پرونده CRM مطابقت ندارد.' });
+     }
+@@ -851,9 +875,13 @@ app.get('/api/health', (_req, res) => {
  
  app.get('/api/crm/bootstrap', async (req, res, next) => {
    try {
@@ -153,7 +169,7 @@ index d775e0ce1..a5119f3ec 100644
      data.staffUsers = staffData.staffUsers;
      data.roles = staffData.roles;
      data.departments = staffData.departments;
-@@ -864,6 +884,7 @@ app.get('/api/crm/bootstrap', async (req, res, next) => {
+@@ -864,6 +892,7 @@ app.get('/api/crm/bootstrap', async (req, res, next) => {
        ...(data.settingsLists.salesReps || []),
      ]));
      res.setHeader('Cache-Control', 'no-store');
@@ -1211,7 +1227,7 @@ index 000000000..50dcc54a8
 +  };
 +}
 diff --git a/crm/src/App.tsx b/crm/src/App.tsx
-index 90e9437da..98dca1cb3 100644
+index 90e9437da..5ae7c91ba 100644
 --- a/crm/src/App.tsx
 +++ b/crm/src/App.tsx
 @@ -1,4 +1,5 @@
@@ -1368,15 +1384,23 @@ index 90e9437da..98dca1cb3 100644
                <ContactsView
                  contacts={contacts}
                  priceLists={priceLists}
-@@ -1032,6 +1071,8 @@ export default function App() {
+@@ -1032,9 +1071,15 @@ export default function App() {
              <main className="flex-1 overflow-auto flex flex-col">
                <WebsiteProformaWorkspace
                  inquiries={bootstrap.inquiries}
 +                contacts={contacts}
 +                sepidarConnected={bootstrap.sepidarAuthority.connected}
                  access={proformaAccess}
++                staffId={session.user.id}
                  onRefresh={refreshBootstrap}
-                 documents={<ProformasView
+-                documents={<ProformasView
++                documents={(reference: string) => <ProformasView
++                initialReference={reference}
++                inquiries={bootstrap.inquiries ?? []}
++                canApproveCredit={session.effective.isSuperAdmin || session.effective.commercialLimits.canApproveCredit}
+                 proformas={proformas}
+                 finalInvoices={finalInvoices}
+                 sellerProfile={bootstrap.sellerProfile}
 diff --git a/crm/src/components/FinanceView.tsx b/crm/src/components/FinanceView.tsx
 index d88ed459b..67b6b7c53 100644
 --- a/crm/src/components/FinanceView.tsx
@@ -1473,6 +1497,144 @@ index e69064354..4515af9d4 100644
   <form onSubmit={e=>{e.preventDefault();setQuery({sku:sku.trim(),warehouse:warehouse.trim(),version:Date.now()});}} className="grid gap-2 sm:grid-cols-3">
   <label className="text-xs">کد کالا در سپیدار<input required maxLength={120} value={sku} onChange={e=>setSku(e.target.value)} className="block border rounded-lg p-2 w-full" dir="ltr"/></label>
   <label className="text-xs">کد انبار (اختیاری)<input maxLength={120} value={warehouse} onChange={e=>setWarehouse(e.target.value)} className="block border rounded-lg p-2 w-full" dir="ltr"/></label>
+diff --git a/crm/src/components/OrdersShippingView.tsx b/crm/src/components/OrdersShippingView.tsx
+index bd89482f6..c59be6ca4 100644
+--- a/crm/src/components/OrdersShippingView.tsx
++++ b/crm/src/components/OrdersShippingView.tsx
+@@ -91,44 +91,15 @@ export default function OrdersShippingView({
+   const supplyRequests = bootstrap.supplyRequests || [];
+   const shipments = bootstrap.shipments || [];
+   const returnsList = bootstrap.returns || [];
+-  const approvedProformasWithoutOrder = (bootstrap.proformas || []).filter(
+-    (p) =>
+-      ['customer_approved', 'payment_completed'].includes(p.status) &&
+-      !orders.some((o: any) => o.proformaId === p.id)
+-  );
+-
+-  const canIssueInvoice =
+-    session.effective.isSuperAdmin || session.effective.commercialLimits.canIssueFinalInvoice;
+-
+-  const handleCreateOrderFromProforma = async (proformaId: string) => {
+-    setBusyId(proformaId);
+-    setNotice(null);
+-    try {
+-      const res = await crmApi.createOrderFromProforma(proformaId);
+-      setNotice({ type: 'ok', text: `سفارش ${res.data.orderNumber} از پیش‌فاکتور ایجاد شد.` });
+-      await onRefresh();
+-    } catch (err: any) {
+-      setNotice({ type: 'err', text: err?.message || 'خطا در ایجاد سفارش' });
+-    } finally {
+-      setBusyId(null);
+-    }
+-  };
+-
+-  const handleIssueInvoice = async (orderId: string, includeStamp: boolean) => {
+-    setBusyId(orderId);
+-    setNotice(null);
+-    try {
+-      const res = await crmApi.issueOrderFinalInvoice(orderId, includeStamp);
+-      setNotice({
+-        type: 'ok',
+-        text: `فاکتور نهایی #${toPersianDigits(res.data?.invoiceSerial || '')} با موفقیت صادر شد.`,
+-      });
+-      await onRefresh();
+-    } catch (err: any) {
+-      setNotice({ type: 'err', text: err?.message || 'خطا در صدور فاکتور نهایی' });
+-    } finally {
+-      setBusyId(null);
+-    }
++  React.useEffect(() => { setTab(initialTab); }, [initialTab]);
++  const { isSuperAdmin, permissions, dataScope } = session.effective;
++  const mayViewDispatch = isSuperAdmin || (dataScope === 'all' && permissions.shipping?.includes('view'));
++  const mayEditDispatch = isSuperAdmin || permissions.shipping?.includes('edit') === true;
++  const instructions = {
++    orders: 'شماره سفارش و وضعیت مالی را بررسی کنید. فاکتور رسمی را واحد مالی در سپیدار صادر می‌کند.',
++    supply: 'موجودی هر قلم را بررسی کنید و برای کسری کالا درخواست تأمین ثبت کنید.',
++    shipping: 'پس از آماده‌سازی، تطبیق فاکتور و ثبت بارنامه، ارسال و سپس تحویل را ثبت کنید.',
++    returns: 'سفارش و دلیل برگشت را مشخص کنید، سپس وضعیت رسیدگی را پیگیری کنید.',
+   };
+ 
+   const handleCreateSupply = async (e: React.FormEvent) => {
+@@ -259,10 +230,10 @@ export default function OrdersShippingView({
+       <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
+         <div>
+           <h1 className="text-base sm:text-lg font-bold text-slate-900">
+-            مدیریت سفارش‌ها، انبار و تأمین، ارسال و مرجوعی
++            مدیریت سفارش‌ها
+           </h1>
+           <p className="text-xs text-slate-500 mt-0.5">
+-            چرخه کامل پس از تایید پیش‌فاکتور تا تأمین کالا، ارسال جزئی/کامل، صدور فاکتور نهایی و خدمات پس از فروش
++            {instructions[tab]}
+           </p>
+         </div>
+ 
+@@ -278,8 +249,8 @@ export default function OrdersShippingView({
+               <button
+                 key={t.id}
+                 type="button"
+-                onClick={() => setTab(t.id as any)}
+-                className={`px-3 py-2 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors ${
++                aria-pressed={tab === t.id} onClick={() => setTab(t.id as typeof tab)}
++                className={`min-h-11 px-3 py-2 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors ${
+                   tab === t.id
+                     ? 'bg-[#1c2841] text-white'
+                     : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+@@ -316,27 +287,6 @@ export default function OrdersShippingView({
+       {tab === 'orders' && (
+         <div className="space-y-4">
+           {session.effective.isSuperAdmin && <QuoteCheckoutQueue ordersOnly />}
+-          {approvedProformasWithoutOrder.length > 0 && (
+-            <div className="bg-teal-50 border border-teal-200 rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+-              <span className="text-teal-900 font-semibold">
+-                {toPersianDigits(approvedProformasWithoutOrder.length)} پیش‌فاکتور تاییدشده آماده تبدیل به سفارش هستند:
+-              </span>
+-              <div className="flex flex-wrap gap-2">
+-                {approvedProformasWithoutOrder.slice(0, 4).map((pf) => (
+-                  <button
+-                    key={pf.id}
+-                    type="button"
+-                    disabled={busyId === pf.id}
+-                    onClick={() => handleCreateOrderFromProforma(pf.id)}
+-                    className="px-2.5 py-1.5 bg-[#009688] hover:bg-[#007f73] text-white rounded-lg font-bold cursor-pointer"
+-                  >
+-                    ایجاد سفارش از پیش‌فاکتور #{toPersianDigits(pf.proformaSerial)}
+-                  </button>
+-                ))}
+-              </div>
+-            </div>
+-          )}
+-
+           <div className="bg-white border border-slate-200 rounded-xl overflow-x-auto">
+             <table className="w-full text-right text-xs">
+               <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
+@@ -423,17 +373,8 @@ export default function OrdersShippingView({
+                               <FileCheck2 className="w-3.5 h-3.5" />
+                               فاکتور صادر شده
+                             </span>
+-                          ) : canIssueInvoice ? (
+-                            <button
+-                              type="button"
+-                              disabled={busyId === ord.id}
+-                              onClick={() => handleIssueInvoice(ord.id, true)}
+-                              className="px-2.5 py-1.5 bg-[#1c2841] hover:bg-[#27385a] text-white rounded-lg text-[11px] font-semibold cursor-pointer"
+-                            >
+-                              صدور فاکتور نهایی
+-                            </button>
+                           ) : (
+-                            <span className="text-slate-400 text-[11px]">نیازمند مجوز مالی</span>
++                            <span className="text-amber-900 text-xs">در انتظار فاکتور سپیدار</span>
+                           )}
+                         </div>
+                       </td>
+@@ -517,7 +458,7 @@ export default function OrdersShippingView({
+       {tab === 'shipping' && (
+         <div className="space-y-3">
+           <ShippingCatalogView />
+-          {(session.effective.isSuperAdmin || session.effective.dataScope==='all') && <QuoteFulfillmentView />}
++          {mayViewDispatch && <QuoteFulfillmentView canEdit={mayEditDispatch} />}
+           <div className="flex justify-end">
+             <button
+               type="button"
 diff --git a/crm/src/components/PriceListsView.tsx b/crm/src/components/PriceListsView.tsx
 index 7d840d5fa..8a6c4b0f8 100644
 --- a/crm/src/components/PriceListsView.tsx
@@ -1491,22 +1653,262 @@ index 7d840d5fa..8a6c4b0f8 100644
            <div>
              <h1 className="text-base font-bold text-slate-900">کاتالوگ و موجودی سپیدار</h1>
 diff --git a/crm/src/components/ProformasView.tsx b/crm/src/components/ProformasView.tsx
-index 203394bf2..244c4a634 100644
+index 203394bf2..e300c2df4 100644
 --- a/crm/src/components/ProformasView.tsx
 +++ b/crm/src/components/ProformasView.tsx
-@@ -1,3 +1,4 @@
+@@ -1,9 +1,16 @@
 +import { SepidarResourcesPreviewPanel } from './SepidarResourcesPreviewPanel';
  import React, { useEffect, useState } from 'react';
  import { parseQuotePaymentPolicy } from '../../server/quotePaymentPolicy';
  import type { ContactItem, FinalInvoiceItem, PriceList, PriceListItem, ProformaItem, SanatpishClientConfig, SanatpishSyncState, SellerProfile, SepidarAuthorityStatus, SepidarCommercialDocument } from '../types';
-@@ -118,6 +119,7 @@ export default function ProformasView({sepidarAuthority, mayPublish, mayViewInvo
+ import { crmApi } from '../services/crmApi';
+ 
++import { projectOfficialProformas } from './proformaInboxProjection';
++import { requestMatchesSearch } from './websiteInquiryJourney';
++
+ interface ProformasViewProps {
++  initialReference?: string;
++  inquiries?: NonNullable<import('../types').CrmBootstrapData['inquiries']>;
++  canApproveCredit?: boolean;
+   mayPublish: boolean;
+   mayViewInvoices: boolean;
+   proformas: ProformaItem[];
+@@ -43,7 +50,8 @@ function OfficialDocumentDetails({ doc }: { doc: SepidarCommercialDocument }) {
+   </details>;
+ }
+ 
+-export default function ProformasView({sepidarAuthority, mayPublish, mayViewInvoices}: ProformasViewProps) {
++export default function ProformasView({initialReference = "", inquiries = [], contacts, canApproveCredit, sepidarAuthority, mayPublish, mayViewInvoices}: ProformasViewProps) {
++  const [search, setSearch] = useState(initialReference);
+   const [listSubTab, setListSubTab] = useState<'proformas' | 'final_invoices'>('proformas');
+   const currentTab = mayViewInvoices ? listSubTab : 'proformas';
+   const [offset, setOffset] = useState(0);
+@@ -53,12 +61,14 @@ export default function ProformasView({sepidarAuthority, mayPublish, mayViewInvo
+   const [sepidarLoading, setSepidarLoading] = useState(false);
+   const [sepidarError, setSepidarError] = useState('');
+   const [publishingId, setPublishingId] = useState<string | null>(null);
++  const [sentIds, setSentIds] = useState<Set<string>>(() => new Set());
+   const [publishMessage, setPublishMessage] = useState('');
+   const [offer, setOffer] = useState<{document: SepidarCommercialDocument; credit: boolean; check: boolean; creditDays: string; checkDays: string} | null>(null);
+   const [offerError, setOfferError] = useState('');
+ 
+   useEffect(() => {
+     if (!sepidarAuthority.connected) {
++      setOffer(null);
+       setDocuments([]);
+       setNextOffset(null);
+       setSepidarError('');
+@@ -84,6 +94,16 @@ export default function ProformasView({sepidarAuthority, mayPublish, mayViewInvo
+     return () => { active = false; };
+   }, [sepidarAuthority.connected, currentTab, offset]);
+ 
++  const projection = React.useMemo(() => projectOfficialProformas(documents, inquiries, contacts), [documents, inquiries, contacts]);
++  const canSend = (doc: SepidarCommercialDocument) => {
++    const ref = doc.relatedInquiryReference;
++    if (sentIds.has(doc.id) || !mayPublish || !sepidarAuthority.connected || currentTab !== 'proformas' || !ref || projection.linked.get(ref) !== doc) return false;
++    const source = inquiries.find(row => row.sourceSystem === 'sanatpish' && row.externalId === ref);
++    return Boolean(source && source.status !== 'cancelled' && source.status !== 'converted' && !source.sepidarDocumentId);
++  };
++  const page = documents.filter(doc => initialReference && search === initialReference
++    ? doc.relatedInquiryReference === initialReference
++    : requestMatchesSearch(search, [doc.number, doc.customerName, doc.customerCode, doc.relatedInquiryReference]));
+   const changeTab = (next: typeof listSubTab) => {
+     if (next === currentTab || publishingId) return;
+     setOffer(null);
+@@ -91,11 +111,11 @@ export default function ProformasView({sepidarAuthority, mayPublish, mayViewInvo
+     setNextOffset(null);
+     setOffsetHistory([]);
+     setOffset(0);
+-    setListSubTab(next);
++    setSearch(''); setPublishMessage(''); setListSubTab(next);
+   };
+ 
+   const publishSepidarDocument = async (document: SepidarCommercialDocument) => {
+-    if (!mayPublish || !document.relatedInquiryReference || publishingId || !offer || offer.document.id !== document.id) return;
++    if (!canSend(document) || !document.relatedInquiryReference || publishingId || !offer || offer.document.id !== document.id) return;
+     const paymentPolicy = parseQuotePaymentPolicy({methods:['online', ...(offer.credit ? ['credit'] : []), ...(offer.check ? ['check'] : [])], creditDays:offer.credit ? Number(offer.creditDays) : null, checkDays:offer.check ? Number(offer.checkDays) : null});
+     if (!paymentPolicy) { setOfferError('مهلت تسویه هر روش غیرنقدی را بین ۱ تا ۳۶۵ روز تعیین کنید.'); return; }
+     setOfferError('');
+@@ -105,6 +125,7 @@ export default function ProformasView({sepidarAuthority, mayPublish, mayViewInvo
+     try {
+       const result = await crmApi.publishSepidarProformaToWebsite(document.id, paymentPolicy);
+       setOffer(null);
++      setSentIds(previous => new Set([...previous, document.id]));
+       setPublishMessage(result.duplicate ? 'این سند قبلاً با موفقیت به پنل سایت متصل شده است.' : 'پیش‌فاکتور سپیدار به درخواست مشتری در سایت متصل شد.');
+     } catch (error: any) {
+       setOfferError(error?.message || 'ارسال مرجع سند به سایت ناموفق بود.');
+@@ -113,11 +134,22 @@ export default function ProformasView({sepidarAuthority, mayPublish, mayViewInvo
+     }
+   };
+ 
++  useEffect(() => {
++    if (offer && !canSend(offer.document)) setOffer(null);
++  }, [offer, projection, mayPublish, sepidarAuthority.connected, sentIds]);
++
++  const termsRef = React.useRef<HTMLHeadingElement>(null);
++  const offerId = offer?.document.id;
++  useEffect(() => { if (offerId) termsRef.current?.focus(); }, [offerId]);
++
+   // Official commercial documents are projections from Sepidar only.
+   // This view intentionally contains no create/edit/delete/issue actions.
    return (
      <div className="flex-1 bg-slate-50 p-4 md:p-6 overflow-y-auto" dir="rtl">
        <div className="max-w-[1400px] mx-auto space-y-4">
-+        <SepidarResourcesPreviewPanel kinds={['proformas']} />
++        <details className="rounded-xl border bg-white p-3 text-xs"><summary className="cursor-pointer py-2">بررسی اتصال و منابع سپیدار</summary>
++          <SepidarResourcesPreviewPanel kinds={['proformas']} />
++        </details>
          <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
            <div>
              <h1 className="font-bold text-base text-slate-900">پیش‌فاکتورها و فاکتورهای سپیدار</h1>
+@@ -127,14 +159,16 @@ export default function ProformasView({sepidarAuthority, mayPublish, mayViewInvo
+             {sepidarAuthority.connected ? 'اتصال سپیدار فعال · فقط خواندنی' : 'در انتظار API سپیدار'}
+           </span>
+         </div>
+-        {mayPublish && offer && <div role="dialog" aria-modal="true" aria-label="تعیین شرایط پرداخت پیش‌فاکتور" className="rounded-xl bg-white border border-teal-200 p-4 space-y-3">
+-          <h2 className="font-bold text-slate-900">شرایط پرداخت پیش‌فاکتور {offer.document.number}</h2>
++        {offer && canSend(offer.document) && <div role="region" aria-label="تعیین شرایط پرداخت پیش‌فاکتور" className="rounded-xl bg-white border border-teal-200 p-4 space-y-3">
++          <h2 tabIndex={-1} ref={termsRef} className="font-bold text-slate-900">شرایط پرداخت پیش‌فاکتور {offer.document.number}</h2>
+           <p className="text-xs text-slate-600">{offer.document.customerName} · مبلغ رسمی سند تغییر نمی‌کند.</p>
+           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked disabled/> نقدی آنلاین (همیشه مجاز)</label>
++          {canApproveCredit && <>
+           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={offer.credit} disabled={Boolean(publishingId)} onChange={e=>setOffer({...offer,credit:e.target.checked})}/> اعتباری</label>
+           {offer.credit && <label className="block text-xs">مهلت تسویه (روز)<input type="number" min="1" max="365" value={offer.creditDays} disabled={Boolean(publishingId)} onChange={e=>setOffer({...offer,creditDays:e.target.value})} className="block mt-1 border rounded-lg p-2"/></label>}
+           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={offer.check} disabled={Boolean(publishingId)} onChange={e=>setOffer({...offer,check:e.target.checked})}/> چکی</label>
+           {offer.check && <label className="block text-xs">مهلت چک (روز)<input type="number" min="1" max="365" value={offer.checkDays} disabled={Boolean(publishingId)} onChange={e=>setOffer({...offer,checkDays:e.target.value})} className="block mt-1 border rounded-lg p-2"/></label>}
++          </>}
+           {offerError && <p role="alert" className="text-xs text-rose-700">{offerError}</p>}
+           <p className="text-xs text-slate-500">شرایط در سایت و CRM ثبت می‌شود، نه در سپیدار. ثبت و تأیید پرداخت مرحله جداگانه است.</p>
+           <div className="flex gap-2"><button type="button" disabled={Boolean(publishingId)} onClick={()=>void publishSepidarDocument(offer.document)} className="px-4 py-2 bg-teal-700 text-white rounded-lg text-sm disabled:opacity-50">{publishingId?'در حال ارسال…':'تأیید شرایط و ارسال به مشتری'}</button><button type="button" disabled={Boolean(publishingId)} onClick={()=>setOffer(null)} className="px-3 py-2 border rounded-lg text-sm">انصراف</button></div>
+@@ -152,22 +186,38 @@ export default function ProformasView({sepidarAuthority, mayPublish, mayViewInvo
+               {mayViewInvoices && <button type="button" onClick={()=>changeTab('final_invoices')} className={currentTab==='final_invoices'?'px-3 py-2 rounded-lg bg-slate-900 text-white text-xs':'px-3 py-2 rounded-lg border border-slate-200 text-xs'}>فاکتورها</button>}
+               <span className="mr-auto text-[11px] text-slate-500">منبع قطعی: سپیدار</span>
+             </div>
++            <input type="search" className="m-3 block min-h-11 w-[calc(100%-1.5rem)] rounded-xl border px-3 text-sm" value={search}
++              disabled={Boolean(offer)} aria-label="جست‌وجو در صفحه فعلی اسناد" placeholder="شماره سند، مشتری یا مرجع در این صفحه" onChange={event => setSearch(event.currentTarget.value)} />
+             {publishMessage && <div role="status" className="m-3 rounded-lg bg-emerald-50 p-3 text-xs text-emerald-800">{publishMessage}</div>}
+             {sepidarLoading ? <div className="p-8 text-center text-sm text-slate-500">در حال دریافت اسناد از سپیدار…</div>
+             : sepidarError ? <div role="alert" className="p-5 text-sm text-rose-700">{sepidarError}</div>
+             : documents.length===0 ? <div className="p-8 text-center text-sm text-slate-500">سندی از سپیدار دریافت نشد.</div>
+-            : <div className="overflow-x-auto"><table className="w-full text-sm">
+-                <thead className="bg-slate-50 text-slate-600"><tr><th className="text-right p-3">شماره سند</th><th className="text-right p-3">مشتری</th><th className="text-right p-3">تاریخ</th><th className="text-right p-3">مبلغ</th><th className="text-right p-3">وضعیت</th><th className="text-right p-3">سند</th><th className="text-right p-3">ارسال به سایت</th></tr></thead>
+-                <tbody>{documents.map((doc)=><tr key={doc.id} className="border-t border-slate-100">
+-                  <td className="p-3 font-mono">{doc.number}</td><td className="p-3">{doc.customerName}</td><td className="p-3">{doc.issueDate}</td><td className="p-3 tabular-nums">{Number(doc.totalAmount||0).toLocaleString('fa-IR')} {doc.currency==='TOMAN'?'تومان':'ریال'}</td><td className="p-3">{doc.paymentStatus || doc.status}</td><td className="p-3">{doc.pdfUrl && doc.pdfUrl.startsWith('https://') ? <a href={doc.pdfUrl} target="_blank" rel="noreferrer" className="text-teal-700 underline">مشاهده PDF</a> : '—'}<OfficialDocumentDetails doc={doc} /></td><td className="p-3">{mayPublish && currentTab==='proformas' && doc.relatedInquiryReference ? <button type="button" disabled={Boolean(publishingId)} onClick={()=>{setOfferError('');setOffer({document:doc,credit:false,check:false,creditDays:'',checkDays:''});}} className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-[11px] disabled:opacity-50">{publishingId===doc.id?'در حال ارسال…':'شرایط پرداخت و ارسال'}</button> : '—'}</td>
+-                </tr>)}</tbody>
+-              </table></div>}
++            : !page.length ? <p role="status" className="p-5 text-sm">در این صفحه سند مطابق پیدا نشد. {nextOffset !== null && 'صفحه بعد را بررسی کنید.'}</p>
++            : <div className="divide-y divide-slate-100">{page.map((doc,index) =>
++              <article key={doc.id+':'+index} className="grid gap-3 p-4 text-sm lg:grid-cols-[1.4fr_1fr_1fr] lg:items-start">
++                <div className="min-w-0 space-y-1 break-words">
++                  <h3 className="font-bold">{doc.customerName}</h3>
++                  <p className="text-xs text-slate-600">سند <bdi>{doc.number}</bdi> · {doc.issueDate}</p>
++                  {doc.relatedInquiryReference && <p className="text-xs">پیگیری <bdi dir="ltr">{doc.relatedInquiryReference}</bdi></p>}
++                </div>
++                <div className="space-y-2"><strong>{Number.isFinite(doc.totalAmount) ? doc.totalAmount.toLocaleString('fa-IR') + (doc.currency==='TOMAN'?' تومان':' ریال') : 'مبلغ نامشخص'}</strong>
++                  <p className="text-xs text-slate-600">{doc.paymentStatus || doc.status}</p>
++                  <OfficialDocumentDetails doc={doc} />
++                </div>
++                <div className="flex flex-wrap items-center gap-2">
++                  {doc.pdfUrl?.startsWith('https://') && <a href={doc.pdfUrl} target="_blank" rel="noreferrer" className="rounded-lg border p-3 text-xs">مشاهده PDF</a>}
++                  {canSend(doc) ? <button type="button" disabled={Boolean(offer || publishingId)}
++                    onClick={()=>{setOfferError('');setPublishMessage('');setOffer({document:doc,credit:false,check:false,creditDays:'',checkDays:''});}}
++                    className="min-h-11 rounded-xl bg-slate-900 px-3 text-xs font-bold text-white disabled:opacity-50">شرایط پرداخت و ارسال</button>
++                    : currentTab==='proformas' && <span className="text-xs text-slate-500">{sentIds.has(doc.id) ? 'به سایت ارسال شد' : !doc.relatedInquiryReference ? 'سند مستقل' : !mayPublish ? 'فقط مشاهده' : 'ارسال غیرفعال است؛ تطبیق و وضعیت درخواست را بررسی کنید.'}</span>}
++                </div>
++              </article>)}</div>}
+             {(offsetHistory.length > 0 || nextOffset !== null) && <div className="flex gap-2 p-3">
+-              <button type="button" className="rounded-lg border px-3 py-1.5 text-xs disabled:opacity-50" disabled={sepidarLoading || Boolean(publishingId) || !offsetHistory.length} onClick={() => {
++              <button type="button" className="rounded-lg border px-3 py-1.5 text-xs disabled:opacity-50" disabled={sepidarLoading || Boolean(offer || publishingId) || !offsetHistory.length} onClick={() => {
+                 const previous = offsetHistory.at(-1);
+                 if (previous !== undefined) { setDocuments([]); setOffsetHistory(offsetHistory.slice(0, -1)); setOffset(previous); }
+               }}>صفحه قبل</button>
+-              <button type="button" className="rounded-lg border px-3 py-1.5 text-xs disabled:opacity-50" disabled={sepidarLoading || Boolean(publishingId) || nextOffset === null} onClick={() => {
++              <button type="button" className="rounded-lg border px-3 py-1.5 text-xs disabled:opacity-50" disabled={sepidarLoading || Boolean(offer || publishingId) || nextOffset === null} onClick={() => {
+                 if (nextOffset !== null) { setDocuments([]); setOffsetHistory([...offsetHistory, offset]); setOffset(nextOffset); }
+               }}>صفحه بعد</button>
+             </div>}
+diff --git a/crm/src/components/QuoteFulfillmentView.tsx b/crm/src/components/QuoteFulfillmentView.tsx
+index 5e089b2fe..054a71d2a 100644
+--- a/crm/src/components/QuoteFulfillmentView.tsx
++++ b/crm/src/components/QuoteFulfillmentView.tsx
+@@ -1,20 +1,65 @@
+-import {useEffect,useState} from 'react';
++import React, {useEffect,useState} from 'react';
++import {requestMatchesSearch} from './websiteInquiryJourney';
+ type Row={id:string;orderNumber:string;status:'confirmed'|'packing'|'shipped'|'delivered';carrierName:string;serviceName:string;recipientName:string;recipientPhone:string;shippingAddress:string;trackingCode:string|null;invoiceWorkflow:string|null;invoiceId:string|null};
+ const labels={confirmed:'در انتظار آماده‌سازی',packing:'در حال بسته‌بندی',shipped:'ارسال شده',delivered:'تحویل شده'};
+-export default function QuoteFulfillmentView(){
++export function canDispatch(canEdit:boolean, row:Pick<Row,'status'|'invoiceWorkflow'|'invoiceId'>, code:string = '') {
++  return canEdit && row.status === 'packing' && row.invoiceWorkflow === 'sepidar_invoice_verified'
++    && Boolean(row.invoiceId) && Boolean(code.trim());
++}
++export default function QuoteFulfillmentView({canEdit = false}: {canEdit?: boolean}){
++ const [query,setQuery]=useState('');
++ const [status,setStatus]=useState<keyof typeof labels | 'all'>('all');
+  const [rows,setRows]=useState<Row[]>([]),[loading,setLoading]=useState(true),[error,setError]=useState(''),[busy,setBusy]=useState(''),[version,setVersion]=useState(0),[tracking,setTracking]=useState<Record<string,string>>({});
+- useEffect(()=>{const abort=new AbortController();setLoading(true);setError('');fetch('/api/crm/quote-fulfillment',{credentials:'same-origin',cache:'no-store',signal:abort.signal}).then(async r=>{const d=await r.json();if(!r.ok||!d.ok)throw Error(d.error||'دریافت ناموفق');return d.data as Row[];}).then(d=>{if(!abort.signal.aborted)setRows(d);}).catch(e=>{if(!abort.signal.aborted)setError(e.message);}).finally(()=>{if(!abort.signal.aborted)setLoading(false);});return()=>abort.abort();},[version]);
++ useEffect(()=>{const abort=new AbortController();setLoading(true);setError('');setRows([]);fetch('/api/crm/quote-fulfillment',{credentials:'same-origin',cache:'no-store',signal:abort.signal}).then(async r=>{const d=await r.json();if(!r.ok||!d.ok)throw Error(d.error||'دریافت ناموفق');return d.data as Row[];}).then(d=>{if(!abort.signal.aborted)setRows(d);}).catch(e=>{if(!abort.signal.aborted)setError(e.message);}).finally(()=>{if(!abort.signal.aborted)setLoading(false);});return()=>abort.abort();},[version]);
+  async function advance(r:Row,stage:'preparing'|'shipped'|'delivered'){
+-  if(busy)return;setBusy(r.id);setError('');
+-  try{const response=await fetch('/api/crm/quote-fulfillment/'+encodeURIComponent(r.id),{method:'PATCH',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({stage,expectedStage:r.status,...(stage==='shipped'?{trackingCode:tracking[r.id]||''}:{})})});const d=await response.json();if(!response.ok||!d.ok)throw Error(d.error||'ثبت ناموفق');setVersion(n=>n+1);}catch(e){setError((e as Error).message);}finally{setBusy('');}
++  if(!canEdit || busy || loading || (stage==='shipped' && !canDispatch(canEdit,r,tracking[r.id])))return;setBusy(r.id);setError('');
++  try{const response=await fetch('/api/crm/quote-fulfillment/'+encodeURIComponent(r.id),{method:'PATCH',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({stage,expectedStage:r.status,...(stage==='shipped'?{trackingCode:tracking[r.id]?.trim()||''}:{})})});const d=await response.json();if(!response.ok||!d.ok)throw Error(d.error||'ثبت ناموفق');setVersion(n=>n+1);}catch(e){setError((e as Error).message);}finally{setBusy('');}
+  }
+- return <section dir="rtl" className="rounded-xl border bg-white p-4 space-y-3">
+- <header className="flex items-center justify-between"><div><h2 className="font-bold text-sm">مرسوله سفارش‌های سایت</h2><p className="text-xs text-slate-500">ارسال کامل سفارش، پس از تطبیق فاکتور رسمی سپیدار.</p></div><button type="button" className="underline text-xs" onClick={()=>setVersion(n=>n+1)}>به‌روزرسانی</button></header>
+- {error&&<p role="alert" className="text-xs text-red-700">{error}</p>}
+- {loading?<p className="text-xs">در حال دریافت…</p>:rows.length===0?<p className="text-xs text-slate-500">سفارش آماده ارسال وجود ندارد.</p>:rows.map(r=><details key={r.id} className="border rounded-lg p-3 text-xs space-y-2"><summary className="cursor-pointer font-bold">{r.orderNumber||r.id} — {r.recipientName} — {labels[r.status]}</summary><div className="grid gap-2 sm:grid-cols-2"><span>حمل: {r.carrierName} / {r.serviceName}</span><span>{r.recipientPhone}</span><span>{r.shippingAddress}</span><span>فاکتور: {r.invoiceWorkflow==='sepidar_invoice_verified'&&r.invoiceId?'تطبیق‌شده':'در انتظار تطبیق'}</span>{r.trackingCode&&<span>کد رهگیری: {r.trackingCode}</span>}</div>
+- {r.status==='confirmed'&&<button disabled={!!busy} type="button" onClick={()=>void advance(r,'preparing')} className="bg-teal-700 text-white rounded-lg px-3 py-2">شروع آماده‌سازی</button>}
+- {r.status==='packing'&&<div className="space-y-2"><label className="block">شماره بارنامه / کد رهگیری<input className="border rounded-lg p-2 block w-full" maxLength={120} value={tracking[r.id]||''} onChange={e=>setTracking({...tracking,[r.id]:e.target.value})}/></label><button disabled={!!busy||!tracking[r.id]?.trim()||r.invoiceWorkflow!=='sepidar_invoice_verified'||!r.invoiceId} type="button" onClick={()=>void advance(r,'shipped')} className="bg-teal-700 text-white rounded-lg px-3 py-2 disabled:opacity-40">ثبت ارسال</button></div>}
+- {r.status==='shipped'&&<button disabled={!!busy} type="button" onClick={()=>void advance(r,'delivered')} className="bg-teal-700 text-white rounded-lg px-3 py-2">ثبت تحویل به مشتری</button>}
+- </details>)}
++
++ const visible = rows.filter(r => (status === 'all' || status === r.status) &&
++   requestMatchesSearch(query,[r.orderNumber,r.recipientName,r.trackingCode,r.id]));
++ return <section dir="rtl" className="rounded-2xl border border-slate-200 bg-white p-4 space-y-4">
++  <header className="flex items-center justify-between gap-3">
++    <h2 className="border-s-4 border-orange-600 ps-3 font-bold">مرسوله‌های سایت</h2>
++    <button type="button" disabled={loading || !!busy} className="min-h-11 rounded-xl border px-3 text-xs" onClick={()=>setVersion(n=>n+1)}>تازه‌سازی</button>
++  </header>
++  <div className="grid gap-2 sm:grid-cols-[1fr_auto]">
++    <input type="search" aria-label="جست‌وجوی مرسوله" value={query} onChange={e=>setQuery(e.currentTarget.value)}
++      placeholder="شماره سفارش، گیرنده یا بارنامه" className="min-h-11 min-w-0 rounded-xl border px-3 text-sm"/>
++    <select value={status} aria-label="مرحله مرسوله" className="min-h-11 rounded-xl border px-3 text-sm"
++      onChange={e=>setStatus(e.currentTarget.value as typeof status)}>
++      <option value="all">همه مراحل</option>
++      {Object.entries(labels).map(([id,label])=><option key={id} value={id}>{label}</option>)}
++    </select>
++  </div>
++  {error && <p role="alert" className="text-sm text-red-800">{error}</p>}
++  {loading ? <p role="status">در حال دریافت مرسوله‌ها…</p> : !visible.length ?
++    !error && <p role="status" className="text-sm text-slate-600">{rows.length?'مرسوله‌ای با این فیلتر پیدا نشد.':'مرسوله‌ای ثبت نشده است.'}</p>
++    : visible.map(r=>{
++      const verified = r.invoiceWorkflow==='sepidar_invoice_verified' && Boolean(r.invoiceId);
++      const code = tracking[r.id]?.trim();
++      const stage = r.status==='confirmed'?'preparing':r.status==='packing'?'shipped':r.status==='shipped'?'delivered':null;
++      const hint = !canEdit ? 'مجوز شما فقط برای مشاهده است.' : r.status==='packing' && !verified
++        ? 'ابتدا واحد مالی باید فاکتور رسمی سپیدار را تطبیق دهد.' : r.status==='packing' && !code
++        ? 'برای ثبت ارسال، شماره بارنامه را وارد کنید.' : r.status==='shipped' ? 'فقط پس از تأیید گیرنده، تحویل را ثبت کنید.' : '';
++      return <details key={r.id} className="rounded-xl border border-slate-200 p-3 text-sm leading-7">
++        <summary className="cursor-pointer break-words py-2 font-bold">
++          <bdi>{r.orderNumber || r.id}</bdi> · {r.recipientName} · {labels[r.status]}
++        </summary>
++        <div className="grid gap-2 rounded-xl bg-slate-50 p-3 sm:grid-cols-2">
++          <span>{r.carrierName} / {r.serviceName}</span><bdi>{r.recipientPhone}</bdi>
++          <span>{r.shippingAddress}</span><span>{verified?'فاکتور تطبیق شده':'در انتظار تطبیق فاکتور'}</span>
++          {r.trackingCode && <span>بارنامه <bdi>{r.trackingCode}</bdi></span>}
++        </div>
++        {canEdit && r.status==='packing' && <label className="mt-3 block">بارنامه یا کد رهگیری
++          <input className="block min-h-11 w-full rounded-lg border px-3" maxLength={120} value={tracking[r.id]||''}
++            onChange={e=>setTracking({...tracking,[r.id]:e.target.value})}/></label>}
++        {hint && <p className="my-2 text-xs leading-6 text-amber-900">{hint}</p>}
++        {canEdit && stage && <button type="button" disabled={!!busy || (stage==='shipped' && !canDispatch(canEdit,r,code))}
++          onClick={()=>void advance(r,stage)} className="mt-2 min-h-11 rounded-xl bg-slate-900 px-4 text-sm text-white disabled:opacity-50">
++          {busy===r.id?'در حال ثبت…':stage==='preparing'?'شروع آماده‌سازی':stage==='shipped'?'ثبت ارسال':'ثبت تحویل به مشتری'}
++        </button>}
++      </details>;
++    })}
+  </section>;
+ }
 diff --git a/crm/src/components/SepidarCustomerImportPanel.tsx b/crm/src/components/SepidarCustomerImportPanel.tsx
 new file mode 100644
 index 000000000..7ae5ab0df
@@ -2156,10 +2558,10 @@ index 86eaf3fbe..db4dc61d6 100644
                        onClick={() => {
                          onNavigate('integrations');
 diff --git a/crm/src/components/WebsiteProformaWorkspace.tsx b/crm/src/components/WebsiteProformaWorkspace.tsx
-index 38a3ee2f6..6d3639773 100644
+index 38a3ee2f6..0ea1e77ab 100644
 --- a/crm/src/components/WebsiteProformaWorkspace.tsx
 +++ b/crm/src/components/WebsiteProformaWorkspace.tsx
-@@ -1,6 +1,9 @@
+@@ -1,86 +1,263 @@
 -import React, { useState, type ReactNode } from 'react';
 +import React, { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
  import { getProformaWorkspaceAccess } from '../../proformaWorkspaceAccess.ts';
@@ -2170,24 +2572,38 @@ index 38a3ee2f6..6d3639773 100644
 +import { projectOfficialProformas, requestNeedsAction } from './proformaInboxProjection';
  
  type WorkspaceAccess = ReturnType<typeof getProformaWorkspaceAccess>;
- const statuses: Record<string, string> = {
-@@ -15,72 +18,203 @@ const statuses: Record<string, string> = {
- };
+-const statuses: Record<string, string> = {
+-  new: 'جدید',
+-  reviewing: 'در حال بررسی',
+-  technical_check: 'بررسی فنی',
+-  supply_check: 'بررسی تأمین',
+-  pricing: 'در انتظار سند سپیدار',
+-  proforma_ready: 'سند دریافت شده',
+-  converted: 'پیگیری در کاریز فروش',
+-  cancelled: 'لغوشده',
+-};
++const formatCount = new Intl.NumberFormat('fa-IR');
++type QueueFilter = 'all' | 'action' | 'unassigned' | 'mine';
++const isActive = (status?: string) => status !== 'cancelled' && status !== 'converted';
  
  export default function WebsiteProformaWorkspace({
 -  inquiries, access, documents, onRefresh,
-+  inquiries, contacts, sepidarConnected, access, documents, onRefresh,
++  staffId, inquiries, contacts, sepidarConnected, access, documents, onRefresh,
  }: {
    inquiries: CrmBootstrapData['inquiries'];
 +  contacts: CrmBootstrapData['contacts'];
 +  sepidarConnected: boolean;
    access: WorkspaceAccess;
-   documents: ReactNode;
+-  documents: ReactNode;
++  staffId?: string;
++  documents: ReactNode | ((reference: string) => ReactNode);
    onRefresh: () => Promise<void>;
  }) {
 -  const [section, setSection] = useState<'requests' | 'documents'>('requests');
 +  const [section, setSection] = useState<'all' | 'requests' | 'documents'>(access.docs ? 'all' : 'requests');
-+  const [needsAction, setNeedsAction] = useState(false);
++  const [returnSection, setReturnSection] = useState<'requests'|'all'>('all');
++  const [reference, setReference] = useState('');
++  const [filter, setFilter] = useState<QueueFilter>('all');
 +  const [official, setOfficial] = useState<SepidarCommercialDocument[]>([]);
 +  const [offset, setOffset] = useState(0);
 +  const [nextOffset, setNextOffset] = useState<number | null>(null);
@@ -2196,7 +2612,13 @@ index 38a3ee2f6..6d3639773 100644
 +  const selected = access.docs ? section : 'requests';
 +
 +  useEffect(() => {
-+    if (selected !== 'all' || !access.docs || !sepidarConnected) return;
++    if (selected !== 'all' || !access.requests || !access.docs || !sepidarConnected) {
++      setOfficial([]);
++      setNextOffset(null);
++      setOffset(0);
++      setOfficialState('idle');
++      return;
++    }
 +    let active = true;
 +    setOfficialState('loading');
 +    void crmApi.getSepidarProformas(undefined, offset).then(({ data }) => {
@@ -2206,7 +2628,7 @@ index 38a3ee2f6..6d3639773 100644
 +      setOfficialState('ready');
 +    }).catch(() => { if (active) setOfficialState('error'); });
 +    return () => { active = false; };
-+  }, [selected, access.docs, sepidarConnected, offset, refreshVersion]);
++  }, [selected, access.requests, access.docs, sepidarConnected, offset, refreshVersion]);
    const [notice, setNotice] = useState('');
 +  const [search, setSearch] = useState('');
 +  const [openedId, setOpenedId] = useState<string | null>(null);
@@ -2215,36 +2637,52 @@ index 38a3ee2f6..6d3639773 100644
 +  const selectedButton = useRef<HTMLButtonElement>(null);
    const [copyState, setCopyState] = useState<{ reference: string; ok: boolean } | null>(null);
    const [refreshing, setRefreshing] = useState(false);
--  if (!access.requests) return <p role="status" className="p-6 text-sm" dir="rtl">دسترسی مشاهدهٔ پیش‌فاکتورها برای این حساب فعال نیست.</p>;
--
-   const rows = (inquiries ?? []).filter((row) => row.sourceSystem === 'sanatpish' && typeof row.externalId === 'string' && row.externalId.trim());
--  const selected = section === 'documents' && access.docs ? 'documents' : 'requests';
++  const rows = useMemo(() => access.requests ? (inquiries ?? []).filter((row) =>
++    row.sourceSystem === 'sanatpish' && typeof row.externalId === 'string' && row.externalId.trim()
++  ) : [], [access.requests, inquiries]);
 +  const query = search.trim();
 +  const projection = useMemo(() => projectOfficialProformas(
 +    access.requests && access.docs && sepidarConnected && selected === 'all' ? official : [],
-+    inquiries, contacts,
-+  ), [official, inquiries, contacts, access.requests, access.docs, sepidarConnected, selected]);
-+  const matches = (values: unknown[]) => requestMatchesSearch(query, values);
-+  const visibleRows = rows.filter((row) => {
++    rows, contacts,
++  ), [official, rows, contacts, access.requests, access.docs, sepidarConnected, selected]);
++  const queue = useMemo(() => rows.map(row => {
 +    const doc = projection.linked.get(row.externalId);
-+    return (!needsAction || (projection.needsIdentityReview.has(row.externalId)&&row.status!=='cancelled'&&row.status!=='converted') || requestNeedsAction(row, Boolean(doc))) &&
-+      matches([row.externalId, row.code, row.customerName, row.companyName, doc?.number]);
-+  });
-+  const unlinked = needsAction ? [] : projection.standalone.filter((doc) =>
-+    matches([doc.number, doc.customerName, doc.customerCode, doc.relatedInquiryReference]));
-+  const opened = selected !== 'documents' ? visibleRows.find((row) => row.id === openedId) : undefined;
++    const review = projection.needsIdentityReview.has(row.externalId) && isActive(row.status);
++    const unassigned = isActive(row.status) && !row.assignedUserId && !row.assignedExpert?.trim();
++    const stage = describeRequestStage(row, Boolean(doc), access.publish, sepidarConnected);
++    return { row, doc, stage, review, unassigned,
++      action: review || unassigned || requestNeedsAction(row, Boolean(doc)) };
++  }), [rows, projection, access.publish, sepidarConnected]);
++  const visibleRows = useMemo(() => queue.filter(({row, doc, action, unassigned}) =>
++    (filter === 'all' || (filter === 'action' ? action : filter === 'mine' ? Boolean(staffId && row.assignedUserId === staffId && isActive(row.status)) : unassigned)) &&
++    (!query || requestMatchesSearch(query, [row.externalId, row.code, row.customerName,
++      row.companyName, row.assignedExpert, doc?.number, doc?.customerCode]) ||
++      row.items?.some((item: { title?: string; sku?: string }) => requestMatchesSearch(query, [item.title, item.sku])))
++  ), [queue, filter, query, staffId]);
++  const unlinked = useMemo(() => filter !== 'all' ? [] : projection.standalone.filter(doc =>
++    !query || requestMatchesSearch(query, [doc.number, doc.customerName, doc.customerCode, doc.relatedInquiryReference])
++  ), [filter, projection, query]);
++  const resetSelection = () => { setOpenedId(null); setCopyState(null); setListLimit(20); };
++  const changeSection = (value: typeof section) => {
++    if (value !== selected) { resetSelection(); setReference(''); setSection(value); }
++  };
++  const opened = selected !== 'documents' ? visibleRows.find(({row}) => row.id === openedId)?.row : undefined;
 +  const openedDocument = opened ? projection.linked.get(opened.externalId) : undefined;
-+  const openedStage = opened
-+    ? describeRequestStage(opened, Boolean(openedDocument), access.publish, sepidarConnected)
-+    : null;
++  const openedStage = opened && projection.needsIdentityReview.has(opened.externalId) && isActive(opened.status)
++    ? { step: 1, label: 'بررسی هویت', next: 'شماره پیگیری و کد حسابداری مشتری را با سند تطبیق دهید.', openDocuments: false }
++    : opened ? describeRequestStage(opened, Boolean(openedDocument), access.publish, sepidarConnected) : null;
 +  useEffect(() => {
 +    if (openedId) detailTitle.current?.focus();
-+  }, [openedId]);
++  }, [openedId, selected]);
 +  const closeDetails = () => {
 +    setOpenedId(null);
-+    selectedButton.current?.focus();
++    const trigger = selectedButton.current;
++    requestAnimationFrame(() => trigger?.focus());
 +  };
-+  if (!access.requests) return <p role="status" className="p-6 text-sm" dir="rtl">دسترسی مشاهدهٔ پیش‌فاکتورها برای این حساب فعال نیست.</p>;
+   if (!access.requests) return <p role="status" className="p-6 text-sm" dir="rtl">دسترسی مشاهدهٔ پیش‌فاکتورها برای این حساب فعال نیست.</p>;
+-
+-  const rows = (inquiries ?? []).filter((row) => row.sourceSystem === 'sanatpish' && typeof row.externalId === 'string' && row.externalId.trim());
+-  const selected = section === 'documents' && access.docs ? 'documents' : 'requests';
    const refresh = async () => {
      setRefreshing(true);
      setNotice('');
@@ -2253,38 +2691,60 @@ index 38a3ee2f6..6d3639773 100644
      catch { setNotice('تازه‌سازی انجام نشد. دوباره تلاش کنید.'); }
      finally { setRefreshing(false); }
    };
-   return <section className="mx-auto w-full max-w-[1400px] space-y-4 p-4 sm:p-6" dir="rtl" aria-label="کارتابل پیش‌فاکتورها">
+-  return <section className="mx-auto w-full max-w-[1400px] space-y-4 p-4 sm:p-6" dir="rtl" aria-label="کارتابل پیش‌فاکتورها">
 -    <header className="space-y-2 rounded-xl border border-slate-200 bg-white p-4">
 -      <h1 className="text-lg font-bold text-slate-900">پیش‌فاکتورها</h1>
 -      <p className="text-xs leading-6 text-slate-600">درخواست مشتری از سایت می‌رسد. سند رسمی در سپیدار صادر می‌شود و فقط پس از تأیید کارشناس مجاز به سایت می‌رود.</p>
 -      <div className="flex flex-wrap gap-2">
-+    <header className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
-+      <div className="border-s-4 border-[#E56B1E] ps-3">
-+        <p className="text-xs font-bold text-slate-600">فروش و پیگیری</p>
-+        <h1 className="text-xl font-black text-slate-900 sm:text-2xl">کارتابل پیش‌فاکتورها</h1>
-+        <p className="mt-1 text-sm leading-7 text-slate-600">درخواست را پیدا کنید، مرحله و اقدام بعدی را ببینید و سند رسمی را پس از تطبیق پیگیری کنید.</p>
-+      </div>
-+      <div className="flex flex-wrap gap-2" aria-label="منبع پیش‌فاکتور">
-+        {access.docs && <button type="button" aria-pressed={selected === 'all'} onClick={() => setSection('all')} className="min-h-11 rounded-lg border px-3 text-sm aria-pressed:bg-slate-900 aria-pressed:text-white">همه</button>}
-         <button type="button" aria-pressed={selected === 'requests'} onClick={() => setSection('requests')} className="rounded-lg border px-3 py-2 text-sm aria-pressed:bg-slate-900 aria-pressed:text-white">درخواست‌های سایت</button>
+-        <button type="button" aria-pressed={selected === 'requests'} onClick={() => setSection('requests')} className="rounded-lg border px-3 py-2 text-sm aria-pressed:bg-slate-900 aria-pressed:text-white">درخواست‌های سایت</button>
 -        {access.docs && <button type="button" aria-pressed={selected === 'documents'} onClick={() => setSection('documents')} className="rounded-lg border px-3 py-2 text-sm aria-pressed:bg-slate-900 aria-pressed:text-white">اسناد سپیدار</button>}
-+        {access.docs && <button type="button" aria-pressed={selected === 'documents'} onClick={() => setSection('documents')} className="rounded-lg border px-3 py-2 text-sm aria-pressed:bg-slate-900 aria-pressed:text-white">پیش‌فاکتورها و اسناد سپیدار</button>}
-       </div>
+-      </div>
++  const filters = [
++    ['all', 'همه درخواست‌ها', queue.length],
++    ['action', 'نیاز به اقدام', queue.filter(item => item.action).length],
++    ['mine', 'کارهای من', queue.filter(({row}) => staffId && row.assignedUserId === staffId && isActive(row.status)).length],
++    ['unassigned', 'بدون کارشناس', queue.filter(item => item.unassigned).length],
++  ] as const;
++  const tabs = [
++    ['all', 'همه'], ['requests', 'درخواست‌های سایت'], ['documents', 'اسناد سپیدار'],
++  ] as const;
++  return <section className="mx-auto w-full max-w-[1440px] min-w-0 p-3 text-slate-900 sm:p-6" dir="rtl" aria-label="کارتابل پیش‌فاکتورها">
++    <header className="flex flex-wrap items-center justify-between gap-3 pb-4">
++      <h1 className="border-s-4 border-[#E56B1E] ps-3 text-xl font-black sm:text-2xl">کارتابل پیش‌فاکتورها</h1>
++      {selected !== 'documents' && <button type="button" disabled={refreshing || officialState === 'loading'}
++        onClick={() => void refresh()} className="min-h-11 rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold disabled:opacity-60">
++        {refreshing ? 'در حال تازه‌سازی…' : 'تازه‌سازی'}</button>}
      </header>
-     {selected === 'documents' ? documents : <div className="space-y-3">
-       <div className="flex flex-wrap items-center justify-between gap-2">
+-    {selected === 'documents' ? documents : <div className="space-y-3">
+-      <div className="flex flex-wrap items-center justify-between gap-2">
 -        <h2 className="text-sm font-bold text-slate-800">درخواست‌های پیش‌فاکتور سایت</h2>
-+        <h2 className="text-sm font-bold text-slate-800">{selected === 'all' ? 'کارتابل پیش‌فاکتورها' : 'درخواست‌های پیش‌فاکتور سایت'}</h2>
-+        <label className="inline-flex min-h-11 items-center gap-2 rounded-lg border bg-white px-3 text-xs">
-+          <input type="checkbox" checked={needsAction} onChange={(event) => setNeedsAction(event.currentTarget.checked)} /> فقط نیاز به اقدام
-+        </label>
-         <button type="button" disabled={refreshing} onClick={() => void refresh()} className="rounded-lg border bg-white px-3 py-1.5 text-xs disabled:opacity-50">{refreshing ? 'در حال تازه‌سازی…' : 'تازه‌سازی'}</button>
+-        <button type="button" disabled={refreshing} onClick={() => void refresh()} className="rounded-lg border bg-white px-3 py-1.5 text-xs disabled:opacity-50">{refreshing ? 'در حال تازه‌سازی…' : 'تازه‌سازی'}</button>
++    {access.docs && <div className="mb-4 flex gap-3 border-b border-slate-200 sm:gap-6" aria-label="منبع پیش‌فاکتور">
++      {tabs.map(([value, label]) => <button key={value} type="button" aria-pressed={selected === value}
++        onClick={() => changeSection(value)}
++        className="min-h-11 border-b-2 border-transparent px-1 text-xs font-bold text-slate-500 aria-pressed:border-[#E56B1E] aria-pressed:text-slate-950 sm:text-sm">{label}</button>)}
++    </div>}
++    {selected === 'documents' ? <>
++      {reference && <button type="button" className="mb-3 min-h-11 rounded-xl border bg-white px-4 text-sm" onClick={() => {setReference('');setSection(returnSection);}}>بازگشت به درخواست <bdi>{reference}</bdi></button>}
++      {typeof documents === 'function' ? documents(reference) : documents}
++    </> : <div className="space-y-4">
++      <div className="grid grid-cols-2 sm:grid-cols-4 gap-1 rounded-2xl bg-[#202b38] p-1.5 text-white sm:gap-2 sm:p-2" aria-label="فیلتر درخواست‌های سایت">
++        {filters.map(([id,label,count]) => <button key={id} type="button" aria-pressed={filter === id}
++          onClick={() => { resetSelection(); setFilter(id); }}
++          className="flex min-h-16 flex-col-reverse items-center justify-center gap-1 rounded-xl p-1 text-[11px] font-semibold hover:bg-white/10 aria-pressed:bg-white aria-pressed:text-slate-900 sm:flex-row sm:gap-4 sm:text-sm">
++          {label}<strong className="text-xl tabular-nums sm:text-2xl">{formatCount.format(count)}</strong>
++        </button>)}
        </div>
-+      <label className="block rounded-xl border border-slate-200 bg-white p-3 text-xs font-semibold text-slate-700">
-+        {selected === 'all' ? 'جست‌وجو در نتایج بارگیری‌شده' : 'جست‌وجو در درخواست‌های سایت'}
-+        <input value={search} onChange={(event) => setSearch(event.currentTarget.value)} placeholder="شماره پیگیری یا نام مشتری" className="mt-1.5 block min-h-11 w-full rounded-lg border border-slate-300 px-3 text-sm" />
-+      </label>
-+      {(query || needsAction) && visibleRows.length === 0 && unlinked.length === 0 && <p role="status" className="rounded-lg border bg-white p-4 text-sm text-slate-600">درخواست مطابق این جست‌وجو پیدا نشد.</p>}
++      <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 focus-within:ring-2 focus-within:ring-orange-600">
++        <input type="search" aria-label="جست‌وجو در نتایج بارگیری‌شده" value={search}
++          onChange={event => { resetSelection(); setSearch(event.currentTarget.value); }}
++          placeholder="شماره پیگیری، مشتری، کارشناس یا کد کالا" className="min-h-12 min-w-0 flex-1 bg-transparent text-sm outline-none" />
++        <span role="status" className="shrink-0 text-xs text-slate-600">{formatCount.format(visibleRows.length)} درخواست</span>
++      </div>
++      {(query || filter !== 'all') && !visibleRows.length && !unlinked.length && officialState !== 'loading' &&
++        <div role="status" className="rounded-xl border bg-white p-5 text-sm">نتیجه‌ای در این نما پیدا نشد.
++          <button type="button" className="ms-2 min-h-11 font-bold text-orange-800" onClick={() => { resetSelection(); setFilter('all'); setSearch(''); }}>پاک کردن فیلترها</button>
++        </div>}
        {notice && <p role="status" className="text-sm">{notice}</p>}
 -      {!rows.length && <p className="rounded-lg border bg-white p-5 text-sm text-slate-500">درخواست پیش‌فاکتوری در محدودهٔ دسترسی شما ثبت نشده است.</p>}
 -      {rows.map((row) => <article key={row.id} className="space-y-2 rounded-lg border border-slate-200 bg-white p-4 text-sm">
@@ -2307,26 +2767,34 @@ index 38a3ee2f6..6d3639773 100644
 -        {['new', 'reviewing', 'technical_check', 'supply_check', 'pricing'].includes(row.status) &&
 -          <p className="text-xs text-slate-700"><strong>قدم بعد:</strong> درخواست را بررسی و هنگام صدور سند در سپیدار همین مرجع را وارد کنید.</p>}
 -        {row.status === 'proforma_ready' && <p className="text-xs text-slate-700"><strong>قدم بعد:</strong> سند را در «اسناد سپیدار» بررسی کنید. انتشار فقط با مجوز تأیید انجام می‌شود.</p>}
-+      {selected === 'requests' && !rows.length && <p className="rounded-lg border bg-white p-5 text-sm text-slate-500">درخواست پیش‌فاکتوری در محدودهٔ دسترسی شما ثبت نشده است.</p>}
-+      {visibleRows.length > 0 && <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
-+        <section aria-label="فهرست درخواست‌های سایت" className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white">
-+          <div className="border-b border-slate-100 px-4 py-3 text-xs font-bold text-slate-600">
-+            {visibleRows.length.toLocaleString('fa-IR')} درخواست سایت در این نما
-+          </div>
++      {!query && filter === 'all' && selected === 'requests' && !rows.length && <p className="rounded-lg border bg-white p-5 text-sm text-slate-500">درخواست پیش‌فاکتوری در محدودهٔ دسترسی شما ثبت نشده است.</p>}
++      {visibleRows.length > 0 && <div className={opened ? 'grid items-start gap-4 xl:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]' : 'grid'}>
++        <section aria-label="فهرست درخواست‌های سایت" className={`min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white ${opened ? 'hidden xl:block' : ''}`}>
++          {!opened && <div aria-hidden="true" className="hidden grid-cols-[2fr_1.6fr_1fr_1.4fr] gap-3 bg-slate-50 px-5 py-3 text-xs font-semibold text-slate-600 lg:grid">
++            <span>مشتری و پیگیری</span><span>اقلام درخواست</span><span>کارشناس</span><span>مرحله و اقدام بعدی</span>
++          </div>}
 +          <ul className="divide-y divide-slate-100">
-+            {visibleRows.slice(0, listLimit).map((row) => {
-+              const stage = describeRequestStage(row, projection.linked.has(row.externalId), access.publish, sepidarConnected);
++            {visibleRows.slice(0, listLimit).map(({row, stage, review}) => {
++              const first = row.items?.[0];
++              const tone = review ? 'bg-rose-50 text-rose-800' : !isActive(row.status) ? 'bg-slate-100 text-slate-600'
++                : stage.step === 0 ? 'bg-orange-50 text-orange-900' : stage.step === 3 ? 'bg-teal-50 text-teal-900' : 'bg-blue-50 text-blue-900';
 +              return <li key={row.id}>
 +                <button ref={openedId === row.id ? selectedButton : undefined} type="button" aria-expanded={opened?.id === row.id}
-+                  className="block min-h-16 w-full border-s-4 border-transparent px-4 py-3 text-start hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-orange-700 aria-expanded:border-[#E56B1E] aria-expanded:bg-orange-50"
-+                  onClick={() => setOpenedId(row.id)}>
-+                  <span className="flex flex-wrap items-center justify-between gap-2">
-+                    <strong className="min-w-0 break-words text-sm text-slate-900">{row.customerName || 'مشتری سایت'}</strong>
-+                    <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">{stage.label}</span>
++                  className={`grid w-full grid-cols-[minmax(0,1fr)_minmax(0,0.8fr)] items-center gap-3 border-s-4 border-transparent p-4 text-start hover:bg-slate-50 aria-expanded:border-[#E56B1E] aria-expanded:bg-orange-50 ${opened ? '' : 'lg:grid-cols-[minmax(0,2fr)_minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1.4fr)]'}`}
++                  onClick={() => { setCopyState(null); setOpenedId(row.id); }}>
++                  <span className="grid gap-1 break-words text-sm">
++                    <strong>{row.customerName || row.companyName || 'مشتری سایت'}</strong>
++                    <bdi dir="ltr" className="w-fit max-w-full break-all font-mono text-xs text-slate-600">{row.externalId}</bdi>
 +                  </span>
-+                  <span className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600">
-+                    <bdi dir="ltr" className="break-all font-mono font-semibold">{row.externalId}</bdi>
-+                    {row.assignedExpert && <span>{row.assignedExpert}</span>}
++                  <span className="break-words text-xs text-slate-700">{first?.title || first?.sku || 'اقلام نامشخص'}{typeof first?.quantity === 'number' && Number.isFinite(first.quantity) && <span className="block pt-1 text-slate-500">{formatCount.format(first.quantity)} {first.unit}</span>}
++                    {row.items?.length > 1 && <span> و {formatCount.format(row.items.length - 1)} قلم دیگر</span>}
++                  </span>
++                  <span className="break-words text-xs text-slate-600">{row.assignedExpert?.trim() || 'بدون کارشناس'}</span>
++                  <span className={`row-start-1 col-start-2 max-w-32 justify-self-start rounded-lg px-2.5 py-1.5 text-xs font-bold ${tone} ${opened ? '' : 'lg:col-auto lg:row-auto lg:max-w-none'}`}>
++                    {review ? 'بررسی هویت' : stage.label}
++                  </span>
++                  <span className="col-span-full text-xs leading-6 text-slate-600">
++                    {review ? 'شماره پیگیری و هویت مشتری را بررسی کنید.' : stage.next}
 +                  </span>
 +                </button>
 +              </li>;
@@ -2334,15 +2802,8 @@ index 38a3ee2f6..6d3639773 100644
 +          </ul>
 +          {visibleRows.length > listLimit && <button type="button" className="min-h-11 w-full border-t border-slate-100 p-2 text-sm font-bold text-slate-700" onClick={() => setListLimit((n) => n + 20)}>نمایش درخواست‌های بیشتر</button>}
 +        </section>
- 
--        {row.assignedExpert && <p className="text-xs text-slate-600">کارشناس: {row.assignedExpert}</p>}
--        {Array.isArray(row.items) && row.items.length > 0 && <details>
--          <summary className="cursor-pointer text-xs font-semibold">اقلام درخواست</summary>
--          <ul className="mt-2 space-y-1 text-xs">{row.items.map((item: { id?: string; title: string; sku?: string; quantity: number; unit?: string }, index: number) => <li key={item.id ?? index}>{item.title} {item.sku ? <bdi dir="ltr">({item.sku})</bdi> : null} · {item.quantity} {item.unit}</li>)}</ul>
--        </details>}
--        {row.notes && <p className="whitespace-pre-wrap text-xs text-slate-600">{row.notes}</p>}
--      </article>)}
-+        <section aria-label="جزئیات درخواست" className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 xl:sticky xl:top-4">
++
++        <section aria-label="جزئیات درخواست" className={opened ? 'min-w-0 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 xl:sticky xl:top-4' : 'hidden'}>
 +          {!opened || !openedStage ? <p className="text-sm leading-7 text-slate-600">یک درخواست انتخاب کنید تا اقلام و اقدام بعدی را ببینید.</p> : <>
 +            <div className="flex flex-wrap items-start justify-between gap-3">
 +              <div className="min-w-0">
@@ -2363,7 +2824,14 @@ index 38a3ee2f6..6d3639773 100644
 +              }}>کپی شماره</button>
 +            </div>
 +            {copyState?.reference === opened.externalId && <p role="status" className="mt-2 text-xs text-slate-700">{copyState.ok ? 'شماره کپی شد.' : 'کپی خودکار انجام نشد؛ شماره را انتخاب و کپی کنید.'}</p>}
-+
+ 
+-        {row.assignedExpert && <p className="text-xs text-slate-600">کارشناس: {row.assignedExpert}</p>}
+-        {Array.isArray(row.items) && row.items.length > 0 && <details>
+-          <summary className="cursor-pointer text-xs font-semibold">اقلام درخواست</summary>
+-          <ul className="mt-2 space-y-1 text-xs">{row.items.map((item: { id?: string; title: string; sku?: string; quantity: number; unit?: string }, index: number) => <li key={item.id ?? index}>{item.title} {item.sku ? <bdi dir="ltr">({item.sku})</bdi> : null} · {item.quantity} {item.unit}</li>)}</ul>
+-        </details>}
+-        {row.notes && <p className="whitespace-pre-wrap text-xs text-slate-600">{row.notes}</p>}
+-      </article>)}
 +            <ol aria-label="مسیر درخواست" className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
 +              {requestStages.map((label, index) => <li key={label} aria-current={index === openedStage.step ? 'step' : undefined}
 +                className={index === openedStage.step ? 'rounded-lg bg-orange-100 p-2 text-xs font-bold text-orange-950' : 'rounded-lg bg-slate-100 p-2 text-xs text-slate-700'}>
@@ -2373,7 +2841,7 @@ index 38a3ee2f6..6d3639773 100644
 +            <div className="my-4 rounded-xl border border-orange-200 bg-orange-50 p-3">
 +              <p className="text-xs font-bold text-orange-950">وضعیت: {openedStage.label}</p>
 +              <p className="mt-1 text-sm leading-7 text-slate-800">{openedStage.next}</p>
-+              {openedStage.openDocuments && access.docs && <button type="button" className="mt-2 min-h-11 rounded-lg bg-slate-900 px-4 text-xs font-bold text-white" onClick={() => setSection('documents')}>رفتن به اسناد سپیدار</button>}
++              {openedStage.openDocuments && access.docs && <button type="button" className="mt-2 min-h-11 rounded-lg bg-slate-900 px-4 text-xs font-bold text-white" onClick={() => {setReturnSection(selected === 'requests' ? 'requests' : 'all');setReference(opened.externalId);setSection('documents');}}>بررسی سند همین درخواست</button>}
 +            </div>
 +            {projection.needsIdentityReview.has(opened.externalId) && <p role="status" className="mb-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">تطبیق خودکار سند متوقف شد. قبل از اقدام، شمارهٔ درخواست، پروندهٔ مشتری و شناسهٔ سند را بررسی کنید.</p>}
 +            {openedDocument && <OfficialProformaSummary document={openedDocument} />}
@@ -2383,7 +2851,7 @@ index 38a3ee2f6..6d3639773 100644
 +              {opened.items?.length ? <ul className="divide-y divide-slate-100 rounded-lg border border-slate-100">
 +                {opened.items.map((item, index) => <li key={item.id ?? index} className="flex flex-wrap justify-between gap-2 p-3 text-sm">
 +                  <span className="min-w-0 break-words text-slate-800">{item.title} {item.sku && <bdi dir="ltr" className="break-all text-xs text-slate-500">{item.sku}</bdi>}</span>
-+                  <span className="shrink-0 font-semibold text-slate-800">{item.quantity.toLocaleString('fa-IR')} {item.unit}</span>
++                  <span className="shrink-0 font-semibold text-slate-800">{typeof item.quantity === 'number' && Number.isFinite(item.quantity) ? formatCount.format(item.quantity) : 'نامشخص'} {item.unit}</span>
 +                </li>)}
 +              </ul> : <p className="text-xs text-slate-600">جزئیات اقلام هنوز در دسترس نیست.</p>}
 +              {opened.notes && <p className="whitespace-pre-wrap break-words rounded-lg bg-slate-50 p-3 text-sm text-slate-700">{opened.notes}</p>}
@@ -2396,11 +2864,12 @@ index 38a3ee2f6..6d3639773 100644
 +        {sepidarConnected && officialState === 'loading' && <p role="status" className="p-3 text-xs text-slate-600">در حال خواندن پیش‌فاکتورهای سپیدار…</p>}
 +        {sepidarConnected && officialState === 'error' && <p role="status" className="p-3 text-xs text-amber-900">دریافت پیش‌فاکتورهای سپیدار کامل نشد. تازه‌سازی را امتحان کنید.</p>}
 +        {projection.duplicateDocumentCount > 0 && <p role="status" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950">برخی شناسه‌های سند تکراری‌اند؛ تا بررسی، این سندها به درخواست‌ها وصل یا در این نما نمایش داده نمی‌شوند.</p>}
++        {unlinked.length > 0 && <h2 className="pt-2 text-sm font-bold">اسناد مستقل سپیدار ({formatCount.format(unlinked.length)})</h2>}
 +        {unlinked.map((document) => <article key={document.id} className="space-y-2 rounded-lg border border-slate-200 bg-white p-4 text-sm">
 +          <h3 className="font-bold text-slate-900">{document.customerName || 'مشتری سپیدار'}</h3>
 +          <OfficialProformaSummary document={document} />
 +        </article>)}
-+        {sepidarConnected && officialState === 'ready' && !rows.length && !official.length && <p className="rounded-lg border bg-white p-5 text-sm text-slate-500">پیش‌فاکتور یا درخواست قابل نمایشی در محدودهٔ دسترسی شما نیست.</p>}
++        {sepidarConnected && officialState === 'ready' && !query && filter === 'all' && !rows.length && !official.length && <p className="rounded-lg border bg-white p-5 text-sm text-slate-500">پیش‌فاکتور یا درخواست قابل نمایشی در محدودهٔ دسترسی شما نیست.</p>}
 +        {sepidarConnected && officialState === 'ready' && nextOffset !== null && <button type="button" onClick={() => setOffset(nextOffset)} className="min-h-11 rounded-lg border bg-white px-4 text-sm font-semibold">نمایش پیش‌فاکتورهای بیشتر سپیدار</button>}
 +      </>}
      </div>}
@@ -2417,10 +2886,10 @@ index 38a3ee2f6..6d3639773 100644
 +}
 diff --git a/crm/src/components/proformaInboxProjection.ts b/crm/src/components/proformaInboxProjection.ts
 new file mode 100644
-index 000000000..f6d495469
+index 000000000..9639d0213
 --- /dev/null
 +++ b/crm/src/components/proformaInboxProjection.ts
-@@ -0,0 +1,56 @@
+@@ -0,0 +1,64 @@
 +type SiteRequest = { sourceSystem?: string; externalId?: string; contactId?: string; status?: string; assignedExpert?: string; sepidarDocumentId?: string };
 +type Contact = { id: string; accountingCode?: string | null };
 +type Document = { id: string; relatedInquiryReference?: string; customerCode: string };
@@ -2433,11 +2902,13 @@ index 000000000..f6d495469
 +    accountCodes.set(contact.id, accountCodes.has(contact.id) ? null : code);
 +    if (code) codeCounts.set(code, (codeCounts.get(code) ?? 0) + 1);
 +  }
++  const boundIds = new Map<string, string>();
 +  const references = new Map<string, string | undefined | null>();
 +  const needsIdentityReview = new Set<string>();
 +  for (const request of requests) {
 +    if (request.sourceSystem !== 'sanatpish' || !request.externalId) continue;
-+    const code = accountCodes.get(request.contactId ?? '');
++    if (request.sepidarDocumentId) boundIds.set(request.externalId, request.sepidarDocumentId);
++    const code = request.contactId ? accountCodes.get(request.contactId) : undefined;
 +    if (references.has(request.externalId) || code === null || (code && codeCounts.get(code) !== 1)) {
 +      references.set(request.externalId, null);
 +      needsIdentityReview.add(request.externalId);
@@ -2456,6 +2927,12 @@ index 000000000..f6d495469
 +    }
 +    const code = reference && references.get(reference);
 +    if (!reference || !code || doc.customerCode !== code) { standalone.push(doc); continue; }
++    // A previous explicit binding takes precedence over a display-only candidate.
++    if (boundIds.has(reference) && boundIds.get(reference) !== doc.id) {
++      needsIdentityReview.add(reference);
++      standalone.push(doc);
++      continue;
++    }
 +    const matches = candidates.get(reference) ?? [];
 +    matches.push(doc);
 +    candidates.set(reference, matches);
@@ -2549,10 +3026,10 @@ index 000000000..22cdfb578
 +});
 diff --git a/crm/tests/proforma-inbox-projection.test.ts b/crm/tests/proforma-inbox-projection.test.ts
 new file mode 100644
-index 000000000..60cd33dde
+index 000000000..c61850298
 --- /dev/null
 +++ b/crm/tests/proforma-inbox-projection.test.ts
-@@ -0,0 +1,39 @@
+@@ -0,0 +1,54 @@
 +import test from 'node:test';
 +import assert from 'node:assert/strict';
 +import { projectOfficialProformas, requestNeedsAction } from '../src/components/proformaInboxProjection';
@@ -2591,6 +3068,21 @@ index 000000000..60cd33dde
 +  assert.deepEqual(repeated.standalone,[{...exact,id:'d2'}]);
 +  assert.equal(repeated.needsIdentityReview.has('INQ-1'),true);
 +  assert.equal(projectOfficialProformas([exact],[request],[contact,{...contact,accountingCode:'102'}]).linked.size,0);
++});
++
++test('another document cannot replace a bound ID even with the same customer and reference', () => {
++  const bound = {...request, sepidarDocumentId:'d1'};
++  const other = {...exact,id:'d2'};
++  const result = projectOfficialProformas([other],[bound],[contact]);
++  assert.equal(result.linked.size,0);
++  assert.deepEqual(result.standalone,[other]);
++  assert.equal(result.needsIdentityReview.has('INQ-1'),true);
++  assert.equal(projectOfficialProformas([exact],[bound],[contact]).linked.get('INQ-1'),exact);
++});
++
++test('missing contact ID cannot join through an empty contact key', () => {
++  const result = projectOfficialProformas([exact],[{...request,contactId:undefined}],[{...contact,id:''}]);
++  assert.equal(result.linked.size,0);
 +});
 diff --git a/crm/tests/sepidar-customer-import.test.ts b/crm/tests/sepidar-customer-import.test.ts
 new file mode 100644
@@ -3087,10 +3579,10 @@ index 000000000..6391de389
 +});
 diff --git a/crm/tests/website-inquiry-workspace.test.tsx b/crm/tests/website-inquiry-workspace.test.tsx
 new file mode 100644
-index 000000000..9495a7801
+index 000000000..7d59ea115
 --- /dev/null
 +++ b/crm/tests/website-inquiry-workspace.test.tsx
-@@ -0,0 +1,28 @@
+@@ -0,0 +1,56 @@
 +import React from 'react';
 +import { renderToStaticMarkup } from 'react-dom/server';
 +import test from 'node:test';
@@ -3118,4 +3610,32 @@ index 000000000..9495a7801
 + assert.match(scoped,/INQ-123/);
 + assert.doesNotMatch(scoped,/پیش‌فاکتورها و اسناد سپیدار/);
 + assert.doesNotMatch(render({requests:false,docs:false,invoices:false,publish:false}),/INQ-123|مشتری آزمایشی/);
++});
++
++test('inbox shows product, quantity and ownership filter before opening details', () => {
++ const html = render({requests:true,docs:false,invoices:false,publish:false});
++ assert.match(html,/بدون کارشناس/);
++ assert.match(html,/تسمه/);
++ assert.match(html,/۲۰/);
++ assert.match(html,/نیاز به اقدام/);
++ assert.doesNotMatch(html,/اسناد سپیدار/);
++});
++
++import QuoteFulfillmentView, {canDispatch} from '../src/components/QuoteFulfillmentView';
++
++test('shipment queue exposes labelled search and filter while loading', () => {
++ const html = renderToStaticMarkup(<QuoteFulfillmentView />);
++ assert.match(html,/جست‌وجوی مرسوله/);
++ assert.match(html,/مرحله مرسوله/);
++ assert.doesNotMatch(html,/ثبت ارسال/);
++});
++
++test('dispatch requires edit access, packing, a verified invoice and tracking', () => {
++ const row = {status:'packing' as const,invoiceWorkflow:'sepidar_invoice_verified',invoiceId:'test'};
++ assert.equal(canDispatch(true,row,'123'),true);
++ assert.equal(canDispatch(false,row,'123'),false);
++ assert.equal(canDispatch(true,row,'   '),false);
++ assert.equal(canDispatch(true,{...row,invoiceId:null},'123'),false);
++ assert.equal(canDispatch(true,{...row,invoiceWorkflow:null},'123'),false);
++ assert.equal(canDispatch(true,{...row,status:'shipped'},'123'),false);
 +});

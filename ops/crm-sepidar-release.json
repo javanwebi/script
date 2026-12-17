@@ -28,7 +28,7 @@
     },
     {
       "path": "crm/server.ts",
-      "blob": "a5119f3ec50619741f34df4af5a7482b697ad4f7"
+      "blob": "8e720783fb8a8da0d74f3df1a5bb91c0cc98667c"
     },
     {
       "path": "crm/server/releaseRevision.ts",
@@ -60,7 +60,7 @@
     },
     {
       "path": "crm/src/App.tsx",
-      "blob": "98dca1cb35c6412b1394e6342ebcec6d8d390760"
+      "blob": "5ae7c91ba3f1cca2c3e8bb5948eead5c58b1f0cc"
     },
     {
       "path": "crm/src/components/FinanceView.tsx",
@@ -80,7 +80,7 @@
     },
     {
       "path": "crm/src/components/ProformasView.tsx",
-      "blob": "244c4a634e3462e9814852dc1ca85aace9fd5eb7"
+      "blob": "e300c2df4fb37dd221d858e38a25d6587e965e21"
     },
     {
       "path": "crm/src/components/SepidarCustomerImportPanel.tsx",
@@ -100,11 +100,11 @@
     },
     {
       "path": "crm/src/components/WebsiteProformaWorkspace.tsx",
-      "blob": "6d36397736bbe3c4fb3cbde1e0a3e9b138fca5ec"
+      "blob": "0ea1e77abfc614fa22a1bcb06e5489d970cd7b27"
     },
     {
       "path": "crm/src/components/proformaInboxProjection.ts",
-      "blob": "f6d49546924d6667526747e89edbdba0bf0a6aeb"
+      "blob": "9639d0213ffbf782d17ab5956f56eb849e953689"
     },
     {
       "path": "crm/src/components/websiteInquiryJourney.ts",
@@ -116,7 +116,7 @@
     },
     {
       "path": "crm/tests/proforma-inbox-projection.test.ts",
-      "blob": "60cd33dde20ae2579052c6730a5e3acdb34418a5"
+      "blob": "c6185029882efb24a9f7b19496f4faf26e501645"
     },
     {
       "path": "crm/tests/sepidar-customer-import.test.ts",
@@ -132,7 +132,15 @@
     },
     {
       "path": "crm/tests/website-inquiry-workspace.test.tsx",
-      "blob": "9495a7801b36ca792148c5f372dacff79998dfa6"
+      "blob": "7d59ea115d62fe0d0527aa2768d04d24bd6f6479"
+    },
+    {
+      "path": "crm/src/components/OrdersShippingView.tsx",
+      "blob": "c59be6ca432bd266744add22d614b31ba2860fb2"
+    },
+    {
+      "path": "crm/src/components/QuoteFulfillmentView.tsx",
+      "blob": "054a71d2a96e4c07bc22add6519b73fd0ac682e3"
     }
   ]
 }
