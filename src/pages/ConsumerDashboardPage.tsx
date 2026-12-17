@@ -33,8 +33,8 @@ import {
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { useCart } from "../context/CartContext";
-import { CustomerOrderFilters } from "../components/portal/CustomerOrderFilters";
-import { customerOrderFilters, matchesCustomerOrderFilter, matchesQuoteFilter, parseCustomerOrderFilter, type CustomerOrderFilter } from "../utils/customerOrderFilters";
+import { CustomerOrderFilters, OrderJourney, useQuoteClock } from "../components/portal/CustomerOrderFilters";
+import { purchaseMatches, portalQuoteState, quoteMatches, customerOrderFilters, matchesCustomerOrderFilter, matchesQuoteFilter, parseCustomerOrderFilter, type CustomerOrderFilter } from "../utils/customerOrderFilters";
 import { getManagedCatalogProducts, getProductByCode, subscribeCatalogChanges } from "../data/mockGenerator";
 import { searchConsumerProducts } from "../utils/consumerCatalogView";
 
@@ -141,7 +141,7 @@ export const ConsumerDashboardPage: React.FC = () => {
     [resolvedConfig.menus, resolvedConfig.permissions.allowQuickSkuOrder],
   );
 
-  const [entryParams] = useSearchParams();
+  const [entryParams, setEntryParams] = useSearchParams();
   const [activeTab, setActiveTabState] = useState<string>("overview");
   useEffect(() => {
     const requested = entryParams.get("tab");
@@ -188,8 +188,19 @@ export const ConsumerDashboardPage: React.FC = () => {
         unitPrice: item.unitPrice,
       })),
     })), [customerOrders, user?.id]);
+  const [orderSearch, setOrderSearch] = useState("");
+  const orderTime = useQuoteClock(inquiries);
+  useEffect(() => setOrderSearch(""), [currentUser?.id]);
   const [orderFilter, setOrderFilter] = useState<CustomerOrderFilter>(() => parseCustomerOrderFilter(entryParams.get("filter")));
   useEffect(() => { setOrderFilter(parseCustomerOrderFilter(entryParams.get("filter"))); }, [entryParams]);
+  const changeOrderFilter = (key: CustomerOrderFilter) => {
+    const params = new URLSearchParams(entryParams);
+    params.set("tab", "orders");
+    if (key === "all") params.delete("filter");
+    else params.set("filter", key);
+    setOrderFilter(key);
+    setEntryParams(params, {replace:true});
+  };
   const [receiptFilter, setReceiptFilter] = useState<"all" | "paid" | "pending">("all");
   const orderImageByCode = useMemo(() => {
     const codes = new Set(orders.map((order) => order.items[0]?.code).filter((code): code is string => Boolean(code)));
@@ -376,8 +387,14 @@ export const ConsumerDashboardPage: React.FC = () => {
   const totalSpent = useMemo(() => orders.filter((o) => o.paymentStatus === "paid")
     .reduce((acc, o) => acc + o.totalAmount, 0), [orders]);
   const activeOrder = orders.find((o) => o.status !== "cancelled" && o.status !== "delivered") || orders.find((o) => o.status === "delivered");
-  const filteredOrders = orders.filter((o) => matchesCustomerOrderFilter(o, orderFilter));
-  const filterCounts = Object.fromEntries(customerOrderFilters.map(([key]) => [key, orders.filter((o) => matchesCustomerOrderFilter(o, key)).length + inquiries.filter((q) => Boolean(currentUser?.id && q.customerId === currentUser.id) && matchesQuoteFilter(q, key)).length])) as Record<CustomerOrderFilter, number>;
+  const scopedOrders = orders.filter(o => !orderSearch.trim() ||
+    purchaseMatches(orderSearch, [o.orderNumber, o.id, o.trackingCode, o.invoiceNumber]) ||
+    o.items.some(line => purchaseMatches(orderSearch, [line.code, line.name])));
+  const scopedQuotes = inquiries.filter(q => Boolean(currentUser?.id && q.customerId === currentUser.id) && quoteMatches(orderSearch, q));
+  const filteredOrders = scopedOrders.filter(o => matchesCustomerOrderFilter(o, orderFilter));
+  const filterCounts = Object.fromEntries(customerOrderFilters.map(([key]) => [key,
+    scopedOrders.filter(o => matchesCustomerOrderFilter(o,key)).length +
+    scopedQuotes.filter(q => matchesQuoteFilter(portalQuoteState(q),key,orderTime)).length])) as Record<CustomerOrderFilter,number>;
   const filteredReceipts = orders.filter((o) => receiptFilter === "all" || (receiptFilter === "paid" ? o.paymentStatus === "paid" : o.paymentStatus !== "paid"));
   const paidCount = useMemo(() => orders.filter((o) => o.paymentStatus === "paid").length, [orders]);
 
@@ -709,7 +726,7 @@ export const ConsumerDashboardPage: React.FC = () => {
                 {extraOpen && <Suspense fallback={panelFallback}><div>
               {enabledMenus.some((m) => m.id === "orders") && (
                 <>
-                  <PortalInquiries labels={resolvedConfig.labels} />
+                  <PortalInquiries labels={resolvedConfig.labels} now={orderTime} />
                   <PortalRecentOrders
                     title="سفارش‌های من"
                     labels={resolvedConfig.labels}
@@ -748,48 +765,16 @@ export const ConsumerDashboardPage: React.FC = () => {
             </Suspense>
           )}
           {activeTab === "orders" && (
-            <div className="consumer-orders-section bg-white rounded-3xl border border-slate-200 p-5 sm:p-6 shadow-xs space-y-5">
-              <header className="relative overflow-hidden rounded-2xl bg-slate-950 px-4 py-5 text-white sm:px-6 sm:py-6">
-                <div aria-hidden="true" className="pointer-events-none absolute inset-y-4 right-0 w-1 rounded-l bg-[#E56B1E]" />
-                <p className="text-xs font-bold text-orange-300">پیگیری خرید</p>
-                <h2 className="mt-1 text-xl font-black sm:text-2xl">سفارش‌های من</h2>
-                <p className="mt-2 text-sm leading-6 text-slate-300">وضعیت درخواست‌های پیش‌فاکتور، پرداخت و ارسال را اینجا دنبال کنید.</p>
-              </header>
-
-              <CustomerOrderFilters value={orderFilter} onChange={setOrderFilter} counts={filterCounts} />
+            <div className="consumer-orders-section sp-purchases" dir="rtl">
+              <header className="sr-only"><h2>سفارش‌های من</h2></header>
+              <CustomerOrderFilters value={orderFilter} onChange={changeOrderFilter} counts={filterCounts} query={orderSearch} onQuery={setOrderSearch} />
               <Suspense fallback={panelFallback}>
-                <PortalInquiries labels={resolvedConfig.labels} filter={orderFilter} hideHeader />
+                <PortalInquiries labels={resolvedConfig.labels} filter={orderFilter} hideHeader query={orderSearch} now={orderTime} />
               </Suspense>
-              {filterCounts[orderFilter] === 0 && <p className="rounded-xl bg-slate-50 p-6 text-sm text-slate-500">درخواست یا سفارشی با این وضعیت یافت نشد.</p>}
-              {orderFilter === "all" && activeOrder && (
-                <section className="consumer-order-highlight" aria-label="آخرین سفارش">
-                  <div className="consumer-order-highlight-head">
-                    <div><span>سفارش ثبت‌شده</span><h3>آخرین سفارش شما</h3></div>
-                    <span className="consumer-order-chip" dir="ltr">{activeOrder.orderNumber}</span>
-                  </div>
-                  <span className="consumer-order-parcel"><ParcelArt /></span>
-                  <div className="consumer-order-highlight-details">
-                    <span><Truck size={16} /> روش ارسال: {activeOrder.shippingMethod || "ثبت نشده"}</span>
-                    {activeOrder.trackingCode &&
-                      <span><FileText size={16}/> کد رهگیری: <bdi dir="ltr">{activeOrder.trackingCode}</bdi></span>}
-                  </div>
-                  <ConsumerOrderTimeline status={activeOrder.status}
-                    shippingMethod={activeOrder.shippingMethod} trackingCode={activeOrder.trackingCode} />
-                  <div className="consumer-order-highlight-actions">
-                    {resolvedConfig.permissions.allowInvoicePrint && (
-                      activeOrder.invoiceDocumentUrl
-                        ? <a href={activeOrder.invoiceDocumentUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2"><FileText size={17}/> دانلود فاکتور نهایی</a>
-                        : <button type="button" onClick={() => setSelectedReceiptOrder(activeOrder)}><FileText size={17}/> مشاهده رسید سفارش</button>
-                    )}
-                    {resolvedConfig.permissions.allowQuickReorder &&
-                      <button type="button" onClick={() => handleReorderItems(activeOrder)}><RefreshCw size={17}/> درخواست پیش‌فاکتور مجدد</button>}
-                  </div>
-                </section>
-              )}
               {filteredOrders.length > 0 && <div className="consumer-section-head"><div><span>تاریخچه حساب شما</span><h2>سفارش‌های ثبت‌شده</h2></div><strong>{toPersianDigits(filteredOrders.length)} مورد</strong></div>}
               <div className="space-y-4">
                 {filteredOrders.map((order) => (
-                  <article key={order.id} className="consumer-order-reference-card">
+                  <article key={order.id} className="consumer-order-reference-card sp-order">
                     <div className="consumer-order-ref-photo">
                       {order.items[0] && orderImageByCode.get(order.items[0].code)
                         ? <ProductImage src={orderImageByCode.get(order.items[0].code)}
@@ -803,7 +788,9 @@ export const ConsumerDashboardPage: React.FC = () => {
                       {order.deliveryNotes && <small className="block break-words">توضیحات تحویل: {order.deliveryNotes}</small>}
                       <small className="mt-1 block font-semibold text-slate-600">
                         {order.paymentStatus === "paid" ? "پرداخت تأییدشده"
-                          : order.paymentStatus === "credit_approved" ? "اعتبار تأییدشده"
+                          : order.paymentStatus === "check_approved" ? "چک تأییدشده"
+                            : order.paymentStatus === "refunded" ? "وجه بازگشت داده شد"
+                            : order.paymentStatus === "credit_approved" ? "اعتبار تأییدشده"
                           : order.paymentStatus === "credit_rejected" ? "درخواست اعتبار رد شد"
                           : order.paymentStatus === "awaiting_payment" ? "در انتظار پرداخت"
                           : "در انتظار تأیید مالی"}
@@ -825,10 +812,11 @@ export const ConsumerDashboardPage: React.FC = () => {
                             : <button type="button" onClick={() => setSelectedReceiptOrder(order)}><FileText size={15} /> مشاهده رسید سفارش</button>
                         )}
                         {resolvedConfig.permissions.allowQuickReorder && (
-                          <button type="button" onClick={() => handleReorderItems(order)}><RefreshCw size={15} /> سفارش مجدد</button>
+                          <button type="button" onClick={() => handleReorderItems(order)}><RefreshCw size={15} /> درخواست پیش‌فاکتور مجدد</button>
                         )}
                       </div>
                     </div>
+                    <OrderJourney order={order} />
                     <details className="consumer-order-ref-more">
                       <summary>جزئیات سفارش و اقلام <ChevronLeft size={14}/></summary>
                       <div>

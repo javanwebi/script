@@ -12,7 +12,7 @@ export const customerOrderFilters = [
 ] as const;
 
 export type CustomerOrderFilter = typeof customerOrderFilters[number][0];
-type QuoteState = { status: string; priceValidityDate?: string | null };
+type QuoteState = { status: string; customerDecision?: string | null; items?: readonly unknown[] | null; priceValidityDate?: string | null };
 type OrderState = { status: string; paymentStatus?: string | null };
 
 export function parseCustomerOrderFilter(value: string | null): CustomerOrderFilter {
@@ -22,6 +22,9 @@ export function parseCustomerOrderFilter(value: string | null): CustomerOrderFil
 export function quoteDisplayStatus(quote: QuoteState, now = Date.now()): string {
   const expiry = quote.priceValidityDate ? Date.parse(quote.priceValidityDate) : NaN;
   if (["answered", "approved"].includes(quote.status) && Number.isFinite(expiry) && expiry <= now) return "expired";
+  if (quote.status === "approved" && (!Number.isFinite(expiry) ||
+      ("customerDecision" in quote && quote.customerDecision !== "accepted") ||
+      ("items" in quote && !quote.items?.length))) return "needs_review";
   return quote.status;
 }
 
@@ -29,7 +32,7 @@ export function matchesQuoteFilter(quote: QuoteState, filter: CustomerOrderFilte
   const status = quoteDisplayStatus(quote, now);
   switch (filter) {
     case "all": return status !== "converted_to_order";
-    case "quote_pending": return status === "pending";
+    case "quote_pending": return status === "pending" || status === "needs_review";
     case "quote_ready": return status === "answered";
     case "quote_approved": return status === "approved";
     case "closed": return status === "rejected" || status === "expired";
@@ -49,4 +52,45 @@ export function matchesCustomerOrderFilter(order: OrderState, filter: CustomerOr
     case "processing": return ["registered", "processing"].includes(order.status) && settled;
     default: return false;
   }
+}
+
+export function purchaseMatches(query: string, fields: readonly unknown[]) {
+  const clean = (value: unknown) => String(value ?? "").normalize("NFKC").toLowerCase()
+    .replace(/[۰-۹]/g, c => String(c.charCodeAt(0) - 1776))
+    .replace(/[٠-٩]/g, c => String(c.charCodeAt(0) - 1632))
+    .replace(/ك/g, "ک").replace(/[يى]/g, "ی").replace(/[\s\u200c-]+/g, "");
+  const needle = clean(query);
+  return !needle || fields.some(field => clean(field).includes(needle));
+}
+
+type SearchableQuote = Omit<QuoteState, "items"> & {
+  id: string; requestNumber?: string | null; convertedOrderId?: string | null;
+  product?: { name?: string; code?: string };
+  items?: readonly { productCode?: string; productName?: string }[] | null;
+};
+export function quoteMatches(query: string, item: SearchableQuote) {
+  return !query.trim() || purchaseMatches(query, [item.id, item.requestNumber, item.convertedOrderId,
+    item.product?.code, item.product?.name]) ||
+    Boolean(item.items?.some(line => purchaseMatches(query, [line.productCode, line.productName])));
+}
+
+export function orderGuide(order: OrderState & {trackingCode?: string | null}) {
+  const guide = (step: number, title: string, next: string) => ({step, title, next});
+  if (order.paymentStatus === 'refunded') return guide(-1,'مبلغ بازگشت داده شده','برای پیگیری بازگشت وجه، شماره سفارش را به واحد مالی بدهید.');
+  if (order.status === 'cancelled') return guide(-1,'سفارش لغو شده','برای خرید دوباره، قیمت و موجودی را مجدداً استعلام کنید.');
+  if (order.paymentStatus === 'credit_rejected') return guide(-1,'اعتبار تأیید نشد','برای تغییر روش پرداخت با فروش هماهنگ کنید.');
+  if (order.status === 'delivered') return guide(3,'تحویل شده','اگر اقلام مغایرت دارند، شماره سفارش و کد کالا را به پشتیبانی بدهید.');
+  if (order.status === 'shipped') return guide(2,'در مسیر تحویل',order.trackingCode ? 'کد رهگیری را برای پیگیری مرسوله نزد شرکت حمل استفاده کنید.' : 'واحد ارسال هنوز کد رهگیری ثبت نکرده است.');
+  if (matchesCustomerOrderFilter(order,'processing')) return guide(1,'آماده‌سازی در انبار','واحد انبار سفارش را برای ارسال آماده می‌کند.');
+  if (order.paymentStatus === 'awaiting_payment') return guide(0,'در انتظار پرداخت','اگر پرداخت کرده‌اید، پیش از پرداخت مجدد با مالی هماهنگ کنید.');
+  if (order.paymentStatus === 'pending_review') return guide(0,'بررسی مالی','نتیجه بررسی واحد مالی در همین صفحه نمایش داده می‌شود.');
+  return guide(-1,'وضعیت در حال بررسی','با شماره سفارش از فروش پیگیری کنید.');
+}
+
+
+// Legacy status-only callers do not have checkout details. Explicitly include
+// both fields for live portal rows, even when the payload omitted them.
+export function portalQuoteState(q: QuoteState) {
+  return {status:q.status, priceValidityDate:q.priceValidityDate,
+    customerDecision:q.customerDecision ?? null, items:q.items ?? []};
 }
