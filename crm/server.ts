@@ -479,6 +479,11 @@ app.get('/api/health', (_req, res) => {
   });
 });
 
+app.get('/api/crm/bootstrap/version', (_req, res) => {
+  const db = crmRepo.read();
+  res.json({ ok: true, version: db.meta.updatedAt });
+});
+
 app.get('/api/crm/bootstrap', (req, res) => {
   res.json({ ok: true, data: sanitizeDbForClient(req.staffAuth) });
 });

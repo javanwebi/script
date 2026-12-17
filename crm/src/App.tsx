@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect, useCallback, lazy, Suspense } from 'react';
+import { useState, useMemo, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
 import {
   Deal,
   Pipeline,
@@ -77,6 +77,10 @@ export default function App() {
   const [bootstrap, setBootstrap] = useState<CrmBootstrapData | null>(null);
   const [isBootLoading, setIsBootLoading] = useState(false);
   const [bootError, setBootError] = useState<string | null>(null);
+  const [isDataStale, setIsDataStale] = useState(false);
+  const refreshInFlightRef = useRef(false);
+  const bootstrapVersionRef = useRef<string | null>(null);
+  const hasBootstrapRef = useRef(false);
 
   // Local pipeline editing & view states
   const [selectedPipelineId, setSelectedPipelineId] = useState('pipeline-site');
@@ -143,13 +147,18 @@ export default function App() {
     [bootstrap?.pinnedRecords]
   );
 
-  // Load & refresh entire persistent CRM database
+  // Bootstrap remains the initial/explicit module snapshot, but refreshes are
+  // deduplicated and background checks only transfer a lightweight version token.
   const refreshBootstrap = useCallback(async () => {
-    if (!session) return;
+    if (!session || refreshInFlightRef.current) return;
+    refreshInFlightRef.current = true;
     try {
       const res = await crmApi.bootstrap();
       setBootstrap(res.data);
+      hasBootstrapRef.current = true;
+      bootstrapVersionRef.current = String(res.data.meta?.updatedAt || '');
       setBootError(null);
+      setIsDataStale(false);
       if (res.data.pipelines.length > 0) {
         setSelectedPipelineId((curr) =>
           res.data.pipelines.some((p) => p.id === curr) ? curr : res.data.pipelines[0].id
@@ -159,27 +168,60 @@ export default function App() {
         curr ? res.data.deals.find((d) => d.id === curr.id) || null : null
       );
     } catch (err: any) {
-      setBootError(err?.message || 'خطا در اتصال به سرور CRM');
+      setIsDataStale(hasBootstrapRef.current);
+      if (!hasBootstrapRef.current) setBootError(err?.message || 'خطا در اتصال به سرور CRM');
     } finally {
+      refreshInFlightRef.current = false;
       setIsBootLoading(false);
     }
   }, [session]);
 
   useEffect(() => {
-    if (!session) return;
+    if (!session) {
+      bootstrapVersionRef.current = null;
+      hasBootstrapRef.current = false;
+      setBootstrap(null);
+      return;
+    }
     setIsBootLoading(true);
+    bootstrapVersionRef.current = null;
+    hasBootstrapRef.current = false;
     void refreshBootstrap();
   }, [session, refreshBootstrap]);
 
-  // Silent 15s background UI refresh
+  // Poll only the lightweight revision token. Fetch the large bootstrap snapshot
+  // after an actual server write; do not overwrite an actively edited input.
   useEffect(() => {
     if (!session) return;
-    const timer = setInterval(() => {
-      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
-        void refreshBootstrap();
+    let disposed = false;
+    const checkRevision = async () => {
+      if (disposed || refreshInFlightRef.current || document.visibilityState !== 'visible') return;
+      try {
+        const current = await crmApi.bootstrapVersion();
+        if (disposed) return;
+        const observed = String(current.version || '');
+        const previous = bootstrapVersionRef.current;
+        if (previous && observed && observed !== previous) {
+          setIsDataStale(true);
+          const focused = document.activeElement;
+          const editing = focused instanceof HTMLElement && (
+            focused.matches('input, textarea, select, [contenteditable="true"]') ||
+            Boolean(focused.closest('[contenteditable="true"]'))
+          );
+          if (!editing) void refreshBootstrap();
+        }
+      } catch {
+        if (!disposed && hasBootstrapRef.current) setIsDataStale(true);
       }
-    }, 15_000);
-    return () => clearInterval(timer);
+    };
+    const timer = window.setInterval(() => void checkRevision(), 60_000);
+    const onVisible = () => { if (document.visibilityState === 'visible') void checkRevision(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      disposed = true;
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   }, [session, refreshBootstrap]);
 
   const handleLogout = async () => {
@@ -684,6 +726,13 @@ export default function App() {
             }
           }}
         />
+
+        {isDataStale && (
+          <div className="mx-4 mt-2 flex items-center justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900" role="status" aria-live="polite" dir="rtl">
+            <span>تغییر جدیدی روی سرور ثبت شده؛ برای جلوگیری از جایگزینی فرم در حال ویرایش، اطلاعات هنوز تازه‌سازی نشده است.</span>
+            <button type="button" onClick={() => void handleRefresh()} className="shrink-0 rounded-md bg-amber-700 px-3 py-1.5 font-bold text-white hover:bg-amber-800">تازه‌سازی</button>
+          </div>
+        )}
 
         <Suspense fallback={<ModuleLoader />}>
           {(() => {

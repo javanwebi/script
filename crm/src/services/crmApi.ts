@@ -97,6 +97,7 @@ export const crmApi = {
     }),
 
   bootstrap: () => requestJson<{ ok: boolean; data: CrmBootstrapData }>('/api/crm/bootstrap'),
+  bootstrapVersion: () => requestJson<{ ok: boolean; version: string }>('/api/crm/bootstrap/version'),
 
   // Contacts
   createContact: (payload: Partial<ContactItem>) =>

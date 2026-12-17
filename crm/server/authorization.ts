@@ -45,6 +45,7 @@ const anyPolicy = (
  */
 export const CRM_ENDPOINT_POLICIES: readonly Policy[] = [
   policy('GET', '/api/crm/bootstrap', 'workspace', 'view'),
+  policy('GET', '/api/crm/bootstrap/version', 'workspace', 'view'),
   policy('GET', '/api/crm/supabase-schema', 'integrations', 'view'),
   policy('GET', '/api/crm/database-backup', 'settings', 'download'),
 
@@ -228,7 +229,6 @@ export const CRM_ENDPOINT_POLICIES: readonly Policy[] = [
   policy('POST', '/api/crm/attachments', 'workspace', 'edit', { special: 'dossier-create' }),
   policy('GET', '/api/crm/attachments/:id/download', 'workspace', 'view', { special: 'dossier-read', record: 'attachment' }),
   policy('DELETE', '/api/crm/attachments/:id', 'workspace', 'edit', { special: 'dossier-delete', record: 'attachment' }),
-  policy('PATCH', '/api/crm/contacts/:id/recurring-followup', 'contacts', 'edit', { record: 'contact' }),
   policy('POST', '/api/crm/reorder', 'settings', 'edit'),
 
   policy('GET', '/api/didar/sms', 'sms', 'view'),

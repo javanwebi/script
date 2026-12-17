@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
+  CRM_ENDPOINT_POLICIES,
   authorizeCrmEndpoint,
   canAccessCrmRecord,
   enforceCrmDataScope,
@@ -57,6 +58,11 @@ const staff = (
 
 const salesA = staff('u-sales-a', 'Sales A', {
   contacts: ['view', 'edit'], orders: ['view'], sms: ['view'], supply: ['view'], shipping: ['view'], returns: ['view'],
+});
+
+test('endpoint policy inventory has no duplicate method/path entries', () => {
+  const keys = CRM_ENDPOINT_POLICIES.map((entry) => `${entry.method} ${entry.path}`);
+  assert.equal(new Set(keys).size, keys.length, 'duplicate policies can shadow later authorization rules');
 });
 
 test('all active staff CRM route registrations are covered by the explicit endpoint policy inventory', () => {
