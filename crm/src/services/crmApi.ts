@@ -136,6 +136,21 @@ export const crmApi = {
 
   bootstrap: (signal?: AbortSignal) => requestJson<{ ok: boolean; data: CrmBootstrapData }>('/api/crm/bootstrap', { signal }),
   bootstrapVersion: (signal?: AbortSignal) => requestJson<{ ok: boolean; version: string }>('/api/crm/bootstrap/version', { signal }),
+  moduleData: <T = unknown>(module: 'contacts' | 'inquiries' | 'deals' | 'proformas' | 'orders' | 'payments' | 'activities', params: {
+    page?: number; pageSize?: number; q?: string; sort?: string; direction?: 'asc' | 'desc'; filters?: Record<string, string | number | boolean>;
+  } = {}, signal?: AbortSignal) => {
+    const query = new URLSearchParams();
+    if (params.page !== undefined) query.set('page', String(params.page));
+    if (params.pageSize !== undefined) query.set('pageSize', String(params.pageSize));
+    if (params.q) query.set('q', params.q);
+    if (params.sort) query.set('sort', params.sort);
+    if (params.direction) query.set('direction', params.direction);
+    for (const [key, value] of Object.entries(params.filters || {})) query.set(key, String(value));
+    const suffix = query.size ? `?${query.toString()}` : '';
+    return requestJson<{ ok: boolean; version: string; data: T[]; page: number; pageSize: number; total: number; totalPages: number }>(
+      `/api/crm/modules/${module}${suffix}`, { signal }
+    );
+  },
 
   // Contacts
   createContact: (payload: Partial<ContactItem>) =>

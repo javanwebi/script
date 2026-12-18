@@ -56,6 +56,7 @@ import { createOperationsRouter } from './server/routes/operationsRoutes.ts';
 import { createFinanceSupplyRouter } from './server/routes/financeSupplyRoutes.ts';
 import { createCrmModulesRouter } from './server/routes/crmModulesRoutes.ts';
 import { createDossierRouter } from './server/routes/dossierRoutes.ts';
+import { createModuleDataRouter } from './server/routes/moduleDataRoutes.ts';
 import { crmAuthorizationMiddleware } from './server/authorization.ts';
 
 dotenv.config();
@@ -74,6 +75,7 @@ app.use('/data', (_req, res) => {
 // the auth router. Explicit public and session routes are allowlisted by policy.
 app.use(crmAuthorizationMiddleware);
 app.use(createAuthRouter());
+app.use(createModuleDataRouter());
 app.use(createOperationsRouter());
 app.use(createFinanceSupplyRouter());
 app.use(createCrmModulesRouter());

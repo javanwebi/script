@@ -1,6 +1,7 @@
 node_modules/
 build/
 dist/
+public/forza-runtime/ort/
 coverage/
 .DS_Store
 *.log

@@ -54,6 +54,16 @@ const DealDossierPage = lazy(() => import('./components/dossier/DealDossierPage'
 const OrderDossierPage = lazy(() => import('./components/dossier/OrderDossierPage'));
 const ProformaDossierPage = lazy(() => import('./components/dossier/ProformaDossierPage'));
 const PublicProformaPortalView = lazy(() => import('./components/PublicProformaPortalView'));
+
+const MODULE_FETCH_FOR_NAV = {
+  contacts: { module: 'contacts', key: 'contacts' },
+  inquiries: { module: 'inquiries', key: 'inquiries' },
+  deals: { module: 'deals', key: 'deals' },
+  proformas: { module: 'proformas', key: 'proformas' },
+  orders: { module: 'orders', key: 'orders' },
+  finance: { module: 'payments', key: 'payments' },
+  activities: { module: 'activities', key: 'activities' },
+} as const;
 const QuickCallLogModal = lazy(() => import('./components/QuickCallLogModal'));
 
 function ModuleLoader() {
@@ -81,6 +91,7 @@ export default function App() {
   const [refreshState, setRefreshState] = useState<'fresh' | 'update_available' | 'connection_error'>('fresh');
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   const refreshRequestRef = useRef<{ token: string; controller: AbortController; queued: boolean; promise: Promise<void> } | null>(null);
+  const moduleRequestRef = useRef<{ token: string; controller: AbortController } | null>(null);
   const versionRequestRef = useRef<{ token: string; controller: AbortController; promise: Promise<void> } | null>(null);
   const bootstrapVersionRef = useRef<string | null>(null);
   const hasBootstrapRef = useRef(false);
@@ -228,6 +239,61 @@ export default function App() {
     setRefreshState('fresh');
     void refreshBootstrap();
   }, [session?.token, refreshBootstrap]);
+
+  // Refresh only the active high-volume module during navigation. The initial
+  // session snapshot is kept for legacy cross-module widgets, while subsequent
+  // module changes use permission-checked, server-paginated reads rather than a
+  // full bootstrap round-trip. Results from obsolete sessions/requests never commit.
+  useEffect(() => {
+    if (!session?.token || !bootstrap) return;
+    const config = MODULE_FETCH_FOR_NAV[activeNavModule as keyof typeof MODULE_FETCH_FOR_NAV] ||
+      (activeNavModule.startsWith('orders-') ? MODULE_FETCH_FOR_NAV.orders : undefined);
+    if (!config) return;
+
+    moduleRequestRef.current?.controller.abort();
+    const sessionToken = session.token;
+    const controller = new AbortController();
+    const state = { token: sessionToken, controller };
+    moduleRequestRef.current = state;
+    const loadPages = async () => {
+      try {
+        const records: unknown[] = [];
+        let page = 1;
+        let totalPages = 1;
+        let snapshotVersion: string | null = null;
+        do {
+          const result = await crmApi.moduleData<any>(config.module, { page, pageSize: 500, sort: 'id', direction: 'asc' }, controller.signal);
+          if (controller.signal.aborted || getAuthToken() !== sessionToken || moduleRequestRef.current !== state) return;
+          if (snapshotVersion && snapshotVersion !== result.version) {
+            setRefreshState('update_available');
+            return;
+          }
+          snapshotVersion = result.version;
+          records.push(...result.data);
+          totalPages = result.totalPages;
+          page += 1;
+          if (totalPages > 500) throw new Error('CRM module pagination exceeded the safe page bound.');
+        } while (page <= totalPages);
+
+        if (unsavedEditTrackerRef.current.isDirty()) {
+          setRefreshState('update_available');
+          return;
+        }
+        setBootstrap((current) => current ? ({ ...current, [config.key]: records } as CrmBootstrapData) : current);
+      } catch (error: any) {
+        if (!controller.signal.aborted && error?.name !== 'AbortError' && getAuthToken() === sessionToken) {
+          setRefreshState('connection_error');
+        }
+      } finally {
+        if (moduleRequestRef.current === state) moduleRequestRef.current = null;
+      }
+    };
+    void loadPages();
+    return () => {
+      controller.abort();
+      if (moduleRequestRef.current === state) moduleRequestRef.current = null;
+    };
+  }, [activeNavModule, session?.token, bootstrap?.meta?.updatedAt]);
 
   // Track edits independently of focus. A successful write clears the dirty
   // marker only if the user has not edited again since that write began.

@@ -46,6 +46,13 @@ const anyPolicy = (
 export const CRM_ENDPOINT_POLICIES: readonly Policy[] = [
   policy('GET', '/api/crm/bootstrap', 'workspace', 'view'),
   policy('GET', '/api/crm/bootstrap/version', 'workspace', 'view'),
+  policy('GET', '/api/crm/modules/contacts', 'contacts', 'view'),
+  policy('GET', '/api/crm/modules/inquiries', 'inquiries', 'view'),
+  policy('GET', '/api/crm/modules/deals', 'deals', 'view'),
+  policy('GET', '/api/crm/modules/proformas', 'proformas', 'view'),
+  policy('GET', '/api/crm/modules/orders', 'orders', 'view'),
+  policy('GET', '/api/crm/modules/payments', 'finance', 'view', { special: 'finance-data-read' }),
+  policy('GET', '/api/crm/modules/activities', 'activities', 'view'),
   policy('GET', '/api/crm/supabase-schema', 'integrations', 'view'),
   policy('GET', '/api/crm/database-backup', 'settings', 'download'),
 
@@ -141,7 +148,7 @@ export const CRM_ENDPOINT_POLICIES: readonly Policy[] = [
   anyPolicy('POST', '/api/crm/finance/payments', [
     grant('finance', 'create'), grant('orders', 'create'), grant('proformas', 'edit'),
   ]),
-  policy('POST', '/api/crm/finance/payments/:id/verify', 'finance', 'approve_payment', { record: 'payment' }),
+  policy('POST', '/api/crm/finance/payments/:id/verify', 'finance', 'approve_payment', { special: 'finance-payment-approval', record: 'payment' }),
   policy('POST', '/api/crm/finance/cheques', 'finance', 'create'),
   policy('PATCH', '/api/crm/finance/cheques/:id', 'finance', 'approve', { record: 'cheque' }),
   policy('POST', '/api/crm/finance/credit-check', 'finance', 'view_financials'),
@@ -278,9 +285,12 @@ export function resolveCrmRouteParams(template: string, path: string): Record<st
     if (segment.startsWith(':')) {
       let decoded: string;
       try { decoded = decodeURIComponent(value); } catch { return null; }
-      if (!decoded || decoded.includes('/') || decoded.includes('\\') || decoded.includes('\0')) return null;
+      // IDs are opaque route components: reject separator, control, dot-segment,
+      // and double-encoding tricks before they can disagree with Express routing.
+      if (!decoded || decoded === '.' || decoded === '..' || decoded.includes('/') || decoded.includes('\\') ||
+          decoded.includes('%') || /[\u0000-\u001f\u007f]/.test(decoded)) return null;
       params[segment.slice(1)] = decoded;
-    } else if (segment !== value) return null;
+    } else if (segment.toLocaleLowerCase() !== value.toLocaleLowerCase()) return null;
   }
   return params;
 }
@@ -805,7 +815,17 @@ export function scopeCrmResponse(path: string, body: any, ctx: EffectiveStaffCon
 export function crmAuthorizationMiddleware(req: Request, res: Response, next: NextFunction) {
   const path = req.path;
   const method = req.method.toUpperCase();
-  if (!path.startsWith('/api/')) return next();
+  const lowerPath = path.toLocaleLowerCase();
+  const firstSegment = path.split('/')[1] || '';
+  let decodedFirstSegment = firstSegment;
+  try { decodedFirstSegment = decodeURIComponent(firstSegment); } catch { /* malformed paths are denied below */ }
+  const apiLike = decodedFirstSegment.toLocaleLowerCase() === 'api' || /^\/api(?:\/|%2f)/i.test(path);
+  if (!apiLike) return next();
+  // Encoded API prefixes/separators and malformed paths are never forwarded to
+  // Express routers where decoding could produce a different authorization target.
+  if (firstSegment.toLocaleLowerCase() !== 'api' || /%2f|%5c/i.test(path)) {
+    return res.status(403).json({ ok: false, code: 'INVALID_API_PATH' });
+  }
   const nonStaffEndpoint = resolveCrmNonStaffEndpoint(method, path);
   if (nonStaffEndpoint) {
     if (nonStaffEndpoint.guard === 'sms-webhook-secret-or-staff-permission' && String(req.headers.authorization || '').startsWith('Bearer ')) {
@@ -813,8 +833,8 @@ export function crmAuthorizationMiddleware(req: Request, res: Response, next: Ne
     }
     return next();
   }
-  const internal = path.startsWith('/api/crm/') || path.startsWith('/api/didar/') ||
-    (path.startsWith('/api/integrations/') && !path.includes('/webhook/'));
+  const internal = /^\/api\/(?:crm|didar|integrations)(?:\/|$)/i.test(path) &&
+    !(lowerPath.startsWith('/api/integrations/') && lowerPath.includes('/webhook/'));
   if (!internal) return res.status(403).json({ ok: false, code: 'ENDPOINT_NOT_CLASSIFIED', error: 'API endpoint is not classified.' });
 
   const matchedPolicy = resolveCrmEndpointPolicy(method, path);
@@ -831,13 +851,14 @@ export function crmAuthorizationMiddleware(req: Request, res: Response, next: Ne
   const runPolicy = () => {
     const ctx = req.staffAuth;
     if (!ctx) return res.status(401).json({ ok: false, code: 'AUTH_REQUIRED' });
+    const canonicalPath = matchedPolicy?.path || '';
     const privilegeManagement =
-      (method === 'POST' && path === '/api/crm/staff/users') ||
-      (method === 'POST' && path === '/api/crm/staff/roles') ||
-      (method === 'PATCH' && path.startsWith('/api/crm/staff/roles/')) ||
-      (method === 'DELETE' && path.startsWith('/api/crm/staff/roles/'));
-    const changesPrivileges = method === 'PATCH' && path.startsWith('/api/crm/staff/users/') &&
-      ['roleIds', 'permissionOverrides', 'commercialLimits', 'dataScope', 'isActive', 'newPassword']
+      (method === 'POST' && canonicalPath === '/api/crm/staff/users') ||
+      (method === 'POST' && canonicalPath === '/api/crm/staff/roles') ||
+      (method === 'PATCH' && canonicalPath === '/api/crm/staff/roles/:id') ||
+      (method === 'DELETE' && canonicalPath === '/api/crm/staff/roles/:id');
+    const changesPrivileges = method === 'PATCH' && canonicalPath === '/api/crm/staff/users/:id' &&
+      ['departmentId', 'roleIds', 'permissionOverrides', 'commercialLimits', 'dataScope', 'isActive', 'newPassword']
         .some((field) => Object.prototype.hasOwnProperty.call(req.body || {}, field));
     if ((privilegeManagement || changesPrivileges) && !ctx.isSuperAdmin) {
       return res.status(403).json({
@@ -872,11 +893,11 @@ export function crmAuthorizationMiddleware(req: Request, res: Response, next: Ne
     const sendJson = res.json.bind(res);
     const isRead = req.method.toUpperCase() === 'GET' || req.method.toUpperCase() === 'HEAD';
     const isExplicitShareTokenIssue = method === 'POST' && Boolean(
-      resolveCrmRouteParams('/api/crm/proformas/:id/share-token', path)
+      matchedPolicy?.path === '/api/crm/proformas/:id/share-token'
     );
     res.json = ((body: any) => sendJson(
       isRead
-        ? scopeCrmResponse(path, body, ctx, db)
+        ? scopeCrmResponse(matchedPolicy?.path || path, body, ctx, db)
         : sanitizeResponseFields(body, '', isExplicitShareTokenIssue)
     )) as Response['json'];
     next();

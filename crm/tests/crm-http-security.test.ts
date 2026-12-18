@@ -156,10 +156,53 @@ after(async () => {
 test('HTTP policy middleware resolves route params before routers and denies out-of-scope parent records', async () => {
   const denied = await api('/api/crm/proformas/proforma-not-owned/versions');
   assert.equal(denied.response.status, 403);
+  const encodedDenied = await api('/API/CRM/PROFORMAS/%70roforma-not-owned/versions/');
+  assert.equal(encodedDenied.response.status, 403);
   const allowed = await api('/api/crm/proformas/proforma-owned/versions');
   assert.equal(allowed.response.status, 200);
   const missing = await api('/api/crm/proformas//versions');
   assert.equal(missing.response.status, 403);
+  const encodedStaticSegment = await api('/api/crm/%73taff/roles', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Must remain blocked' }),
+  });
+  assert.equal(encodedStaticSegment.response.status, 403);
+  const encodedApiPrefix = await api('/%61pi/crm/staff/roles', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Encoded API prefix' }),
+  });
+  assert.equal(encodedApiPrefix.response.status, 403);
+  const mixedCaseContacts = await api('/API/CRM/CONTACTS/');
+  assert.equal(mixedCaseContacts.response.status, 200);
+  assert.equal(mixedCaseContacts.body.data.some((row: any) => row.id === 'contact-not-owned'), false);
+});
+
+test('HTTP privileged staff operations fail closed without mutating state at route and handler layers', async () => {
+  const rolesBefore = crmRepo.read().roles.length;
+  const departmentsBefore = crmRepo.read().departments.length;
+  const roleCreate = await api('/API/CRM/STAFF/ROLES/', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: 'Unauthorized role', permissions: { finance: ['approve_payment'] } }),
+  });
+  assert.equal(roleCreate.response.status, 403);
+  assert.equal(crmRepo.read().roles.length, rolesBefore);
+
+  const departmentCreate = await api('/api/crm/staff/departments', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: 'Unauthorized department' }),
+  });
+  assert.equal(departmentCreate.response.status, 403);
+  assert.equal(crmRepo.read().departments.length, departmentsBefore);
+
+  const target = crmRepo.read().users.find((user: any) => user.id === salesUserId);
+  const originalDepartment = target.departmentId;
+  const privilegePatch = await api(`/api/crm/staff/users/${salesUserId}`, {
+    method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ departmentId: 'dept-management', dataScope: 'all', permissionOverrides: { finance: ['approve_payment'] } }),
+  });
+  assert.equal(privilegePatch.response.status, 403);
+  const after = crmRepo.read().users.find((user: any) => user.id === salesUserId);
+  assert.equal(after.departmentId, originalDepartment);
+  assert.equal(after.dataScope, 'own');
+  assert.deepEqual(after.permissionOverrides.finance, ['view', 'create']);
 });
 
 test('HTTP preserves authorized finance, warehouse, sales and administrator reads', async () => {
@@ -187,8 +230,22 @@ test('HTTP bootstrap revision poll transfers far less than a representative full
   assert.equal(full.response.status, 200);
   assert.equal(full.body.data.contacts.length, 301);
   assert.equal(version.response.status, 200);
-  assert.ok(version.wireBytes < full.wireBytes / 10, `revision ${version.wireBytes} B vs contacts module ${full.wireBytes} B`);
-  context.diagnostic(`Measured isolated 301-contact fixture: full bootstrap ${full.wireBytes} B; revision check ${version.wireBytes} B (${(full.wireBytes / version.wireBytes).toFixed(1)}x smaller). App polling cadence is 60s instead of 15s.`);
+  assert.ok(version.wireBytes < full.wireBytes / 10, `revision ${version.wireBytes} B vs full bootstrap ${full.wireBytes} B`);
+  let moduleBytes = 0;
+  let moduleRequests = 0;
+  let moduleTotal = 0;
+  let modulePages = 0;
+  for (let page = 1; page <= (modulePages || 1); page += 1) {
+    const modulePage = await api(`/api/crm/modules/contacts?page=${page}&pageSize=500&sort=name&direction=asc`);
+    assert.equal(modulePage.response.status, 200);
+    moduleRequests += 1;
+    moduleBytes += modulePage.wireBytes;
+    moduleTotal = modulePage.body.total;
+    modulePages = modulePage.body.totalPages;
+  }
+  assert.equal(moduleTotal, 301);
+  assert.equal(moduleRequests, 1);
+  context.diagnostic(`Isolated 301-contact fixture: full bootstrap ${full.wireBytes} B/1 request; contact module pages ${moduleBytes} B/${moduleRequests} requests; revision ${version.wireBytes} B/1 request. Revision is ${(full.wireBytes / version.wireBytes).toFixed(1)}x smaller than full bootstrap.`);
 });
 
 test('server revision advances on permission writes and observes atomic changes made by another process', async () => {
@@ -208,6 +265,29 @@ test('server revision advances on permission writes and observes atomic changes 
   assert.notEqual(afterExternalWrite.body.version, afterLocalWrite.body.version);
   assert.ok(Date.parse(afterExternalWrite.body.version) >= Date.parse(externalSnapshot.meta.updatedAt));
   assert.deepEqual(crmRepo.read().users.find((user: any) => user.id === salesUserId).permissionOverrides.inquiries, ['view', 'edit']);
+});
+
+test('HTTP module reads enforce scope and permission while paginating, filtering, searching and sorting stably', async () => {
+  const firstPage = await api('/api/crm/modules/contacts?page=1&pageSize=2&sort=name&direction=desc');
+  assert.equal(firstPage.response.status, 200);
+  assert.equal(firstPage.body.total, 301);
+  assert.equal(firstPage.body.page, 1);
+  assert.equal(firstPage.body.pageSize, 2);
+  assert.equal(firstPage.body.data.length, 2);
+  assert.ok(firstPage.body.data[0].name.localeCompare(firstPage.body.data[1].name, undefined, { sensitivity: 'base' }) >= 0);
+
+  const searched = await api('/api/crm/modules/contacts?pageSize=100&q=Owned%20customer&type=company');
+  assert.equal(searched.response.status, 200);
+  assert.equal(searched.body.total, 1);
+  assert.deepEqual(searched.body.data.map((row: any) => row.id), ['contact-owned']);
+
+  const payments = await api('/api/crm/modules/payments?page=1&pageSize=10&verificationStatus=pending&sort=amount');
+  assert.equal(payments.response.status, 200);
+  assert.deepEqual(payments.body.data.map((row: any) => row.id), ['payment-owned']);
+  assert.equal(payments.body.total, 1);
+
+  const denied = await api('/api/crm/modules/deals?page=1&pageSize=5');
+  assert.equal(denied.response.status, 403);
 });
 
 test('HTTP reads use canonical staff IDs, reject duplicate-name ambiguity, and apply response field allowlists', async () => {

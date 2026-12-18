@@ -1,0 +1,129 @@
+import { Router, Request, Response } from 'express';
+import {
+  canAccessCrmRecord,
+  filterCrmRecordsByScope,
+} from '../authorization.ts';
+import { hasStaffPermission, requireStaffAuth } from '../auth.ts';
+import { crmRepo, type CrmDatabase, type CrmModuleKey } from '../db.ts';
+
+type ModuleSpec = {
+  path: string;
+  collection: keyof CrmDatabase;
+  permission: CrmModuleKey;
+  search: string[];
+  filters: string[];
+  sort: string[];
+  sensitiveFinancial?: boolean;
+};
+
+const MODULES: Record<string, ModuleSpec> = {
+  contacts: {
+    path: '/api/crm/modules/contacts', collection: 'contacts', permission: 'contacts',
+    search: ['id', 'name', 'companyName', 'mobile', 'email', 'customerCode', 'accountingCode'],
+    filters: ['type', 'ownerUserId', 'priceListId', 'isStarred'], sort: ['name', 'createdAtDate', 'updatedAt', 'customerCode'],
+  },
+  inquiries: {
+    path: '/api/crm/modules/inquiries', collection: 'inquiries', permission: 'inquiries',
+    search: ['id', 'title', 'customerName', 'companyName', 'mobile', 'assignedExpert'],
+    filters: ['status', 'assignedUserId', 'contactId', 'source'], sort: ['createdAt', 'updatedAt', 'status', 'customerName'],
+  },
+  deals: {
+    path: '/api/crm/modules/deals', collection: 'deals', permission: 'deals',
+    search: ['id', 'title', 'customerName', 'companyName', 'owner', 'assignedUserId'],
+    filters: ['status', 'stage', 'ownerUserId', 'contactId'], sort: ['createdAt', 'updatedAt', 'title', 'amount'],
+  },
+  proformas: {
+    path: '/api/crm/modules/proformas', collection: 'proformas', permission: 'proformas',
+    search: ['id', 'proformaSerial', 'customerName', 'contactId', 'status'],
+    filters: ['status', 'contactId', 'ownerUserId', 'source'], sort: ['createdAt', 'updatedAt', 'proformaSerial', 'payableAmount'],
+  },
+  orders: {
+    path: '/api/crm/modules/orders', collection: 'orders', permission: 'orders',
+    search: ['id', 'orderNumber', 'customerName', 'contactId', 'status'],
+    filters: ['status', 'contactId', 'ownerUserId', 'proformaId'], sort: ['createdAt', 'updatedAt', 'orderNumber', 'payableAmount'],
+  },
+  payments: {
+    path: '/api/crm/modules/payments', collection: 'payments', permission: 'finance',
+    search: ['id', 'code', 'customerName', 'referenceNumber', 'orderId', 'proformaId'],
+    filters: ['verificationStatus', 'method', 'contactId', 'orderId', 'proformaId'], sort: ['createdAt', 'paidDateJalali', 'amount', 'verificationStatus'], sensitiveFinancial: true,
+  },
+  activities: {
+    path: '/api/crm/modules/activities', collection: 'activities', permission: 'activities',
+    search: ['id', 'title', 'description', 'entityName', 'assignedToName', 'createdBy'],
+    filters: ['type', 'status', 'isDone', 'assignedUserId', 'entityType', 'entityId'], sort: ['createdAt', 'dueDate', 'updatedAt', 'title'],
+  },
+};
+
+function parsePositiveInt(value: unknown, fallback: number, max: number): number {
+  const parsed = typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : NaN;
+  return Number.isSafeInteger(parsed) && parsed > 0 ? Math.min(parsed, max) : fallback;
+}
+
+function normalizeSearch(value: unknown): string {
+  return String(value || '').trim().toLocaleLowerCase();
+}
+
+function compareValues(left: unknown, right: unknown): number {
+  if (typeof left === 'number' && typeof right === 'number') return left - right;
+  if (typeof left === 'boolean' && typeof right === 'boolean') return Number(left) - Number(right);
+  return String(left ?? '').localeCompare(String(right ?? ''), undefined, { numeric: true, sensitivity: 'base' });
+}
+
+function canReadFinancials(req: Request): boolean {
+  const ctx = req.staffAuth;
+  return Boolean(ctx && (ctx.isSuperAdmin || ctx.commercialLimits.canViewFinancials ||
+    hasStaffPermission(ctx, 'finance', 'view') || hasStaffPermission(ctx, 'finance', 'view_financials')));
+}
+
+function listModule(req: Request, res: Response, spec: ModuleSpec) {
+  const ctx = req.staffAuth;
+  if (!ctx) return res.status(401).json({ ok: false, code: 'AUTH_REQUIRED' });
+  if (spec.sensitiveFinancial) {
+    if (!canReadFinancials(req)) return res.status(403).json({ ok: false, code: 'FORBIDDEN' });
+  } else if (!hasStaffPermission(ctx, spec.permission, 'view')) {
+    return res.status(403).json({ ok: false, code: 'FORBIDDEN' });
+  }
+
+  const db = crmRepo.read();
+  const source = (db[spec.collection] || []) as Array<Record<string, any>>;
+  let records = filterCrmRecordsByScope(source, ctx, db).filter((record) => canAccessCrmRecord(record, ctx, db));
+  const q = normalizeSearch(req.query.q);
+  if (q) records = records.filter((record) => spec.search.some((key) => normalizeSearch(record[key]).includes(q)));
+
+  for (const field of spec.filters) {
+    const requested = req.query[field];
+    if (requested === undefined) continue;
+    const expected = normalizeSearch(requested);
+    records = records.filter((record) => normalizeSearch(record[field]) === expected);
+  }
+
+  const sortField = typeof req.query.sort === 'string' && spec.sort.includes(req.query.sort) ? req.query.sort : 'id';
+  const direction = req.query.direction === 'desc' ? -1 : 1;
+  records.sort((a, b) => direction * compareValues(a[sortField], b[sortField]) || String(a.id).localeCompare(String(b.id)));
+  const total = records.length;
+  const page = parsePositiveInt(req.query.page, 1, 1_000_000);
+  const pageSize = parsePositiveInt(req.query.pageSize, 25, 500);
+  const start = (page - 1) * pageSize;
+  const data = records.slice(start, start + pageSize);
+  return res.json({
+    ok: true,
+    version: db.meta.updatedAt,
+    data,
+    page,
+    pageSize,
+    total,
+    totalPages: Math.ceil(total / pageSize),
+    sort: sortField,
+    direction: direction === 1 ? 'asc' : 'desc',
+  });
+}
+
+export function createModuleDataRouter(): Router {
+  const router = Router();
+  for (const spec of Object.values(MODULES)) {
+    router.get(spec.path, requireStaffAuth, (req: Request, res: Response) => listModule(req, res, spec));
+  }
+  return router;
+}
+
+export const CRM_PAGINATED_MODULES = Object.keys(MODULES);
