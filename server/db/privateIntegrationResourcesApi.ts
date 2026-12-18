@@ -63,6 +63,18 @@ function addRoute(
   });
 }
 
+export async function resolveIntegrationCustomerKey(authUserId: string, sql: { query(sql: string, values?: any[]): Promise<{ rows: any[] }> } = database()): Promise<string> {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(authUserId))
+    throw Object.assign(new Error('AUTH_USER_ID_INVALID'), { status: 403, code: 'AUTH_USER_ID_INVALID' });
+  const result = await sql.query('select id::text as id from public.crm_customers where auth_user_id=$1 order by id limit 2', [authUserId]);
+  if (result.rows.length > 1) throw Object.assign(new Error('CRM_CUSTOMER_LINK_AMBIGUOUS'), { status: 409, code: 'CRM_CUSTOMER_LINK_AMBIGUOUS' });
+  if (!result.rows.length) return `profile:${authUserId}`;
+  const id = String(result.rows[0].id || '');
+  if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,159}$/.test(id))
+    throw Object.assign(new Error('CRM_CUSTOMER_LINK_INVALID'), { status: 409, code: 'CRM_CUSTOMER_LINK_INVALID' });
+  return `crm:${id}`;
+}
+
 function validCustomerKey(value: unknown, deps: Dependencies): { source: 'crm' | 'profile'; id: string } {
   const key = clean(value, 200);
   if (key.startsWith('crm:')) {

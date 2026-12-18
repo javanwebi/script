@@ -48,6 +48,7 @@ import { recognitionWorkerUrl, recognitionApiKey, recognitionCatalog, finalizeRe
 import {findCatalogKnowledge,catalogFallback} from './src/utils/catalogKnowledge';
 import {publicCatalog} from './src/utils/catalogPrivacy';
 import {getPortalIdentity} from './api/portal';
+import {customerPortalOperationsApi} from './server/db/customerPortalOperationsApi';
 import {getManagedCatalogProducts} from './src/data/mockGenerator';
 import express from 'express';
 import http from 'http';
@@ -473,6 +474,17 @@ app.get('/api/admin/catalog',adminCatalogApi);
 app.get('/api/runtime',runtimeApi);app.post('/api/runtime',runtimeApi);
 app.get('/api/catalog/variant-review/:code',publicVariantReviewApi);
 app.get('/api/catalog/home-preview',publicHomePreviewApi);
+app.get('/api/portal/operations', async (req, res) => {
+  res.setHeader('Cache-Control', 'private, no-store');
+  if (!databaseEnabled() || !adoptedSchema()) return res.status(503).json({ success: false, code: 'CUSTOMER_OPERATIONS_UNAVAILABLE' });
+  try {
+    const identity = await getPortalIdentity(req);
+    const result = await customerPortalOperationsApi(identity, { sql: database() });
+    return res.status(result.status).json(result.body);
+  } catch {
+    return res.status(503).json({ success: false, code: 'CUSTOMER_OPERATIONS_UNAVAILABLE' });
+  }
+});
 app.all('/api/portal', (req, res) => { void portalHandler(req, res); });
 app.use('/api/catalog', (req, res, next) => {
   if(req.method==='GET' || req.method==='HEAD')return next();

@@ -259,6 +259,7 @@ export const CRM_NON_STAFF_ENDPOINTS = [
   { method: 'DELETE', path: '/api/auth/sessions/:id', guard: 'staff-session' },
   { method: 'POST', path: '/api/integrations/accounting/webhook/price-update', guard: 'signed-webhook' },
   { method: 'GET', path: '/api/v1/portal/customer/:identifier', guard: 'website-api-key' },
+  { method: 'GET', path: '/api/v1/portal/customer/:identifier/operations', guard: 'website-api-key' },
   { method: 'GET', path: '/api/v1/portal/prices/:identifier', guard: 'website-api-key' },
   { method: 'POST', path: '/api/v1/webhooks/website/order', guard: 'website-api-key' },
   { method: 'POST', path: '/api/v1/inquiries', guard: 'website-api-key' },

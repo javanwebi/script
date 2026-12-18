@@ -59,6 +59,7 @@ import { createDossierRouter } from './server/routes/dossierRoutes.ts';
 import { createSepidarCustomerImportRouter } from './server/routes/sepidarCustomerImportRoutes.ts';
 import { createModuleDataRouter } from './server/routes/moduleDataRoutes.ts';
 import { crmAuthorizationMiddleware } from './server/authorization.ts';
+import { CustomerPortalOwnershipError, customerPortalOperations, isPortalCustomerKey } from './server/customerPortalOperations.ts';
 
 dotenv.config();
 
@@ -1890,6 +1891,19 @@ app.post('/api/integrations/website/test-webhook', async (_req, res) => {
 });
 
 // ==================== PUBLIC VERSIONED API FOR sanatpish.com (React) ====================
+app.get('/api/v1/portal/customer/:identifier/operations', requireWebsiteApiKey, (req, res) => {
+  res.setHeader('Cache-Control', 'private, no-store');
+  const customerKey = String(req.params.identifier || '');
+  if (!isPortalCustomerKey(customerKey)) return res.status(400).json({ ok: false, code: 'CUSTOMER_KEY_INVALID' });
+  try {
+    const operations = customerPortalOperations(crmRepo.read(), customerKey);
+    return res.json({ ok: true, data: operations });
+  } catch (error) {
+    if (error instanceof CustomerPortalOwnershipError) return res.status(error.status).json({ ok: false, code: error.code });
+    return res.status(503).json({ ok: false, code: 'CUSTOMER_OPERATIONS_UNAVAILABLE' });
+  }
+});
+
 app.get('/api/v1/portal/customer/:identifier', requireWebsiteApiKey, (req, res) => {
   const rawId = normalizeDigits(decodeURIComponent(req.params.identifier));
   const db = crmRepo.read();

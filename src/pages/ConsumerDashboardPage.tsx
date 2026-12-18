@@ -35,6 +35,7 @@ import { useAuth } from "../context/AuthContext";
 import { useCart } from "../context/CartContext";
 import { CustomerOrderFilters } from "../components/portal/CustomerOrderFilters";
 import { CustomerPurchaseJourney } from "../components/portal/CustomerPurchaseJourney";
+import { CustomerOperationalPanel } from "../components/portal/CustomerOperationalPanel";
 import { customerOrderFilters, matchesCustomerOrderFilter, matchesQuoteFilter, parseCustomerOrderFilter, type CustomerOrderFilter } from "../utils/customerOrderFilters";
 import { getManagedCatalogProducts, getProductByCode, subscribeCatalogChanges } from "../data/mockGenerator";
 import { searchConsumerProducts } from "../utils/consumerCatalogView";
@@ -183,11 +184,11 @@ export const ConsumerDashboardPage: React.FC = () => {
     const configured = resolvedConfig.menus.filter(
       (menu) => menu.enabled && (menu.id !== "purchase_list" || resolvedConfig.permissions.allowQuickSkuOrder),
     );
-    if (shipmentOrders.length > 0 && configured.some((menu) => menu.id === "orders")) {
+    if (configured.some((menu) => menu.id === "orders") && !configured.some((menu) => menu.id === "shipments")) {
       configured.push({ id: "shipments", label: "مرسوله‌های من", enabled: true, order: 2.25 });
     }
     return configured.sort((left, right) => left.order - right.order);
-  }, [resolvedConfig.menus, resolvedConfig.permissions.allowQuickSkuOrder, shipmentOrders.length]);
+  }, [resolvedConfig.menus, resolvedConfig.permissions.allowQuickSkuOrder]);
   useEffect(() => {
     const requested = entryParams.get("tab");
     if (requested && enabledMenus.some((menu) => menu.id === requested)) setActiveTabState(requested);
@@ -765,6 +766,7 @@ export const ConsumerDashboardPage: React.FC = () => {
                 <p className="mt-2 text-sm leading-6 text-slate-300">{activeTab === "shipments" ? "فقط سفارش‌های دارای وضعیت ارسال یا رهگیری ثبت‌شده نمایش داده می‌شوند." : "وضعیت درخواست، پیش‌فاکتور، پرداخت و آماده‌سازی سفارش را اینجا دنبال کنید."}</p>
               </header>
 
+              <CustomerOperationalPanel view={activeTab === "shipments" ? "shipments" : "orders"} />
               {activeTab === "orders" && <CustomerOrderFilters value={orderFilter} onChange={setOrderFilter} counts={filterCounts} />}
               {activeTab === "orders" && <Suspense fallback={panelFallback}>
                 <PortalInquiries labels={resolvedConfig.labels} filter={orderFilter} hideHeader />

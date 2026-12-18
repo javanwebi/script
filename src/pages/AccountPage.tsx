@@ -38,6 +38,7 @@ import { useAuth } from "../context/AuthContext";
 import { useCart } from "../context/CartContext";
 import { CustomerOrderFilters } from "../components/portal/CustomerOrderFilters";
 import { CustomerPurchaseJourney } from "../components/portal/CustomerPurchaseJourney";
+import { CustomerOperationalPanel } from "../components/portal/CustomerOperationalPanel";
 import { customerOrderFilters, matchesCustomerOrderFilter, matchesQuoteFilter, parseCustomerOrderFilter, type CustomerOrderFilter } from "../utils/customerOrderFilters";
 import {
   pricingCreditService,
@@ -192,19 +193,15 @@ export const AccountPage: React.FC = () => {
     [currentCustomer.id, activePriceList.code, portalTick],
   );
 
-  const eligibleShipmentExists = customerOrders.some((order) =>
-    order.customerId === currentCustomer.id &&
-    (Boolean(order.trackingCode) || ["shipped", "delivered"].includes(order.status)),
-  );
   const enabledMenus = useMemo(() => {
     const configured = resolvedConfig.menus.filter(
       (menu) => menu.enabled && (menu.id !== "purchase_list" || resolvedConfig.permissions.allowQuickSkuOrder),
     );
-    if (eligibleShipmentExists && configured.some((menu) => menu.id === "orders_pricelist")) {
+    if (configured.some((menu) => menu.id === "orders_pricelist") && !configured.some((menu) => menu.id === "shipments")) {
       configured.push({ id: "shipments", label: "مرسوله‌های من", enabled: true, order: 2.5 });
     }
     return configured.sort((left, right) => left.order - right.order);
-  }, [resolvedConfig.menus, resolvedConfig.permissions.allowQuickSkuOrder, eligibleShipmentExists]);
+  }, [resolvedConfig.menus, resolvedConfig.permissions.allowQuickSkuOrder]);
 
   const [entryParams] = useSearchParams();
   const [orderFilter, setOrderFilter] = useState<CustomerOrderFilter>(() => parseCustomerOrderFilter(entryParams.get("filter")));
@@ -612,6 +609,7 @@ export const AccountPage: React.FC = () => {
                 <p className="mt-2 text-sm leading-6 text-slate-300">{activeTab === "shipments" ? "فقط سفارش‌های دارای وضعیت ارسال یا کد رهگیری ثبت‌شده نمایش داده می‌شوند." : "وضعیت درخواست، پیش‌فاکتور، پرداخت و آماده‌سازی سفارش را اینجا دنبال کنید."}</p>
               </header>
 
+              <CustomerOperationalPanel view={activeTab === "shipments" ? "shipments" : "orders"} />
               {activeTab === "orders_pricelist" && <CustomerOrderFilters value={orderFilter} onChange={setOrderFilter} counts={filterCounts} />}
               {activeTab === "orders_pricelist" && <PortalInquiries labels={resolvedConfig.labels} filter={orderFilter} hideHeader />}
               {activeTab === "orders_pricelist" && filterCounts[orderFilter] === 0 && <p className="rounded-xl bg-slate-50 p-6 text-sm text-slate-500">درخواست یا سفارشی با این وضعیت یافت نشد.</p>}
