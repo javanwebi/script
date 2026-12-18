@@ -240,6 +240,14 @@ export function createFinanceSupplyRouter(): Router {
     const db = crmRepo.read();
     const target = db.payments.find((p) => p.id === req.params.id);
     if (!target) return res.status(404).json({ ok: false, error: 'پرداخت یافت نشد.' });
+    if (target.verificationStatus !== 'pending') {
+      if (target.verificationStatus === decision) return res.json({ ok: true, data: target, deduplicated: true });
+      return res.status(409).json({
+        ok: false,
+        code: 'PAYMENT_ALREADY_DECIDED',
+        error: 'این پرداخت قبلاً تصمیم‌گیری شده است و تصمیم مالی قابل تغییر نیست.',
+      });
+    }
 
     const now = new Date().toISOString();
     let updated!: PaymentRecord;

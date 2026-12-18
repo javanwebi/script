@@ -60,7 +60,7 @@ import { crmAuthorizationMiddleware } from './server/authorization.ts';
 
 dotenv.config();
 
-const app = express();
+export const app = express();
 const PORT = 3000;
 
 app.use(express.json({ limit: '15mb' }));
@@ -70,10 +70,10 @@ app.use('/data', (_req, res) => {
   res.status(403).json({ ok: false, error: 'دسترسی مستقیم به فایل‌های دیتابیس مجاز نیست.' });
 });
 
-// Public/login endpoints are registered first; all subsequent staff APIs pass through
-// the policy inventory and fail closed when no endpoint policy is registered.
-app.use(createAuthRouter());
+// The policy guard wraps every CRM route, including staff/role routes housed in
+// the auth router. Explicit public and session routes are allowlisted by policy.
 app.use(crmAuthorizationMiddleware);
+app.use(createAuthRouter());
 app.use(createOperationsRouter());
 app.use(createFinanceSupplyRouter());
 app.use(createCrmModulesRouter());
@@ -2790,6 +2790,38 @@ function handleCustomerProformaAction(
     return { statusCode: 404, body: { ok: false, error: 'پیش‌فاکتور یافت نشد.' } };
   }
 
+  const resultingStatus = action === 'approve' ? 'customer_approved' : action === 'revise' ? 'revision_requested' : 'rejected';
+  if (proforma.status === resultingStatus) {
+    const websitePayload = buildWebsiteProformaPayload(proforma);
+    return {
+      statusCode: 200,
+      body: {
+        ok: true,
+        data: proforma,
+        deduplicated: true,
+        cartTransfer: action === 'approve' ? {
+          proformaId: proforma.id,
+          proformaSerial: proforma.proformaSerial,
+          lockedPricing: true,
+          items: proforma.items.map((item) => ({
+            sku: item.sku,
+            title: item.title,
+            quantity: item.quantity,
+            unit: item.unit,
+            unitPrice: item.unitPrice,
+            totalPrice: item.totalPrice,
+          })),
+          payableAmount: proforma.payableAmount,
+          currency: proforma.currency,
+          paymentPolicy: websitePayload.paymentPolicy,
+        } : null,
+      },
+    };
+  }
+  if (!['proforma_sent', 'customer_approved', 'revision_requested'].includes(proforma.status)) {
+    return { statusCode: 409, body: { ok: false, code: 'PROFORMA_DECISION_NOT_ALLOWED', error: 'وضعیت فعلی پیش‌فاکتور اجازه ثبت تصمیم جدید مشتری را نمی‌دهد.' } };
+  }
+
   let updated: ProformaRecord | null = null;
   crmRepo.update((d) => {
     const idx = d.proformas.findIndex((p) => p.id === proforma.id);
@@ -2903,6 +2935,12 @@ function handlePaymentConfirmation(
   );
   if (!proforma) {
     return { statusCode: 404, body: { ok: false, error: 'پیش‌فاکتور یافت نشد.' } };
+  }
+  if (proforma.status === 'payment_completed') {
+    return { statusCode: 200, body: { ok: true, data: proforma, deduplicated: true, message: 'این پرداخت قبلاً ثبت شده است.' } };
+  }
+  if (proforma.status === 'final_invoice_issued') {
+    return { statusCode: 409, body: { ok: false, code: 'PAYMENT_AFTER_FINAL_INVOICE', error: 'پس از صدور فاکتور نهایی، پرداخت جدید روی این پیش‌فاکتور پذیرفته نمی‌شود.' } };
   }
 
   const contact = proforma.contactId
@@ -3623,4 +3661,4 @@ async function startServer() {
   });
 }
 
-startServer();
+if (process.env.CRM_TEST_MODE !== 'true') void startServer();

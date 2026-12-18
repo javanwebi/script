@@ -113,7 +113,7 @@ export const CRM_ENDPOINT_POLICIES: readonly Policy[] = [
 
   policy('GET', '/api/crm/staff', 'staff', 'view'),
   policy('POST', '/api/crm/staff/users', 'staff', 'create'),
-  policy('PATCH', '/api/crm/staff/users/:id', 'staff', 'edit'),
+  policy('PATCH', '/api/crm/staff/users/:id', 'staff', 'edit', { record: 'staff' }),
   policy('POST', '/api/crm/staff/roles', 'staff', 'create'),
   policy('PATCH', '/api/crm/staff/roles/:id', 'staff', 'edit'),
   policy('DELETE', '/api/crm/staff/roles/:id', 'staff', 'delete'),
@@ -267,15 +267,26 @@ export const CRM_NON_STAFF_ENDPOINTS = [
   { method: 'GET', path: '/api/webhooks/sms/inbound', guard: 'sms-webhook-secret-or-staff-permission' },
 ] as const;
 
-const routeRegexCache = new Map<string, RegExp>();
-function routeMatches(template: string, path: string): boolean {
-  let regex = routeRegexCache.get(template);
-  if (!regex) {
-    const escaped = template.split('/').map((part) => part.startsWith(':') ? '[^/]+' : part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('/');
-    regex = new RegExp(`^${escaped}/?$`);
-    routeRegexCache.set(template, regex);
+export function resolveCrmRouteParams(template: string, path: string): Record<string, string> | null {
+  const expected = template.replace(/\/$/, '').split('/');
+  const actual = path.replace(/\/$/, '').split('/');
+  if (expected.length !== actual.length) return null;
+  const params: Record<string, string> = {};
+  for (let index = 0; index < expected.length; index += 1) {
+    const segment = expected[index];
+    const value = actual[index];
+    if (segment.startsWith(':')) {
+      let decoded: string;
+      try { decoded = decodeURIComponent(value); } catch { return null; }
+      if (!decoded || decoded.includes('/') || decoded.includes('\\') || decoded.includes('\0')) return null;
+      params[segment.slice(1)] = decoded;
+    } else if (segment !== value) return null;
   }
-  return regex.test(path);
+  return params;
+}
+
+function routeMatches(template: string, path: string): boolean {
+  return resolveCrmRouteParams(template, path) !== null;
 }
 
 export function resolveCrmEndpointPolicy(method: string, path: string): Policy | null {
@@ -301,23 +312,39 @@ function userScopeSets(ctx: EffectiveStaffContext, db: CrmDatabase) {
   const departmentUsers = ctx.dataScope === 'department' && ctx.user.departmentId
     ? db.users.filter((user) => user.departmentId === ctx.user.departmentId)
     : [];
-  return {
-    ids: new Set([ctx.user.id, ...departmentUsers.map((user) => user.id)]),
-    names: new Set([ctx.user.fullName.trim(), ...departmentUsers.map((user) => user.fullName.trim())]),
-  };
+  return new Set([ctx.user.id, ...departmentUsers.map((user) => user.id)]);
+}
+
+function resolveUniqueStaffName(name: unknown, db: CrmDatabase): string | null {
+  const normalized = String(name || '').trim().toLocaleLowerCase();
+  if (!normalized) return null;
+  const matches = db.users.filter((user) =>
+    String(user.fullName || '').trim().toLocaleLowerCase() === normalized ||
+    String(user.username || '').trim().toLocaleLowerCase() === normalized
+  );
+  return matches.length === 1 ? matches[0].id : null;
 }
 
 function assignedToScope(record: ScopeRecord, ctx: EffectiveStaffContext, db: CrmDatabase): boolean {
   if (ctx.isSuperAdmin || ctx.dataScope === 'all') return true;
-  const { ids, names } = userScopeSets(ctx, db);
-  const idFields = ['userId', 'assignedUserId', 'ownerUserId', 'createdByUserId', 'uploadedByUserId', 'requestedByUserId', 'assignedToUserId', 'assignedByUserId'];
-  const nameFields = ['owner', 'assignedExpert', 'createdBy', 'uploadedByName', 'requestedBy', 'assignedToName', 'assignedByName', 'authorName'];
-  const idsPresent = idFields.filter((field) => record[field] !== undefined && record[field] !== null && record[field] !== '');
-  const namesPresent = nameFields.filter((field) => record[field] !== undefined && record[field] !== null && record[field] !== '');
-  if (idsPresent.length || namesPresent.length) {
-    return idsPresent.some((field) => ids.has(String(record[field]))) || namesPresent.some((field) => names.has(String(record[field]).trim()));
-  }
-  return false;
+  const ids = userScopeSets(ctx, db);
+  const primaryIds = ['ownerUserId', 'assignedUserId', 'userId', 'assignedToUserId'];
+  const legacyIds = ['createdByUserId', 'uploadedByUserId', 'requestedByUserId', 'assignedByUserId'];
+  const presentIds = (fields: string[]) => fields
+    .filter((field) => record[field] !== undefined && record[field] !== null && record[field] !== '')
+    .map((field) => String(record[field]));
+  const primary = presentIds(primaryIds);
+  const canonical = primary.length ? primary : presentIds(legacyIds);
+  // Canonical IDs are authoritative: a conflicting ID denies access and names
+  // never grant access when any ID is present.
+  if (canonical.length) return canonical.every((id) => ids.has(id));
+
+  const primaryNames = ['owner', 'assignedExpert', 'assignedToName'];
+  const names = primaryNames.filter((field) => record[field] !== undefined && record[field] !== null && record[field] !== '');
+  if (!names.length) return false;
+  const resolved = names.map((field) => resolveUniqueStaffName(record[field], db));
+  if (resolved.some((id) => id === null)) return false;
+  return (resolved as string[]).every((id) => ids.has(id));
 }
 
 const RELATIONS: Array<{ field: string; collection: keyof CrmDatabase }> = [
@@ -339,25 +366,28 @@ export function canAccessCrmRecord(
   if (visited.has(key)) return false;
   visited.add(key);
 
-  // A linked child inherits the parent's scope; a child's own owner/creator field
-  // must never override an out-of-scope customer relationship.
+  // Every supplied relation must resolve and remain in scope. Checking only the
+  // first populated field lets a forged second parent bypass child isolation.
+  const linkedParents: ScopeRecord[] = [];
   for (const relation of RELATIONS) {
     const id = record[relation.field];
-    if (!id) continue;
+    if (id === undefined || id === null || id === '') continue;
     const parent = (db[relation.collection] as ScopeRecord[]).find((row) => row.id === String(id));
-    return Boolean(parent && canAccessCrmRecord(parent, ctx, db, visited));
+    if (!parent) return false;
+    linkedParents.push(parent);
   }
-
-  if (record.entityType && record.entityId) {
+  if (record.entityType !== undefined || record.entityId !== undefined) {
+    if (!record.entityType || !record.entityId) return false;
     const parentCollection: Partial<Record<string, keyof CrmDatabase>> = {
       contact: 'contacts', deal: 'deals', order: 'orders', proforma: 'proformas',
     };
     const collection = parentCollection[String(record.entityType)];
-    if (collection) {
-      const parent = (db[collection] as ScopeRecord[]).find((row) => row.id === String(record.entityId));
-      return Boolean(parent && canAccessCrmRecord(parent, ctx, db, visited));
-    }
+    if (!collection) return false;
+    const parent = (db[collection] as ScopeRecord[]).find((row) => row.id === String(record.entityId));
+    if (!parent) return false;
+    linkedParents.push(parent);
   }
+  if (linkedParents.length) return linkedParents.every((parent) => canAccessCrmRecord(parent, ctx, db, new Set(visited)));
   return assignedToScope(record, ctx, db);
 }
 
@@ -429,17 +459,37 @@ export function authorizeCrmEndpoint(
   if (!specialPermissionGranted(entry, requestLike, ctx, db)) return { allowed: false, reason: 'permission', policy: entry };
 
   if (entry.record) {
-    const routeId = String(requestLike.params?.id || requestLike.params?.contactId || requestLike.params?.proformaId || requestLike.params?.dealId || '');
-    if (routeId) {
-      const listByType: Record<string, ScopeRecord[]> = {
-        contact: db.contacts, deal: db.deals, inquiry: db.inquiries, proforma: db.proformas, order: db.orders,
-        payment: db.payments, cheque: db.cheques, supply: db.supplyRequests, shipment: db.shipments,
-        return: db.returns, activity: db.activities, task: db.dailyTasks || [], ticket: db.supportTickets,
-        attachment: db.attachments, note: db.dossierNotes, staff: db.users, approval: db.approvalRequests,
-      };
-      const item = listByType[entry.record]?.find((record) => record.id === routeId);
-      if (!item || !canAccessCrmRecord(item, ctx, db)) return { allowed: false, reason: 'scope', policy: entry };
-    }
+    const routeIdByType: Record<string, string> = {
+      contact: requestLike.params?.contactId || requestLike.params?.id,
+      deal: requestLike.params?.dealId || requestLike.params?.id,
+      inquiry: requestLike.params?.id,
+      proforma: requestLike.params?.proformaId || requestLike.params?.id,
+      order: requestLike.params?.id,
+      payment: requestLike.params?.id,
+      cheque: requestLike.params?.id,
+      supply: requestLike.params?.id,
+      shipment: requestLike.params?.id,
+      return: requestLike.params?.id,
+      activity: requestLike.params?.id,
+      task: requestLike.params?.id,
+      ticket: requestLike.params?.id,
+      attachment: requestLike.params?.id,
+      note: requestLike.params?.id,
+      staff: requestLike.params?.id,
+      approval: requestLike.params?.id,
+    };
+    const routeId = String(routeIdByType[entry.record] || '').trim();
+    // A route with a record policy must never degrade to collection-level access
+    // simply because Express has not populated req.params yet or the ID is absent.
+    if (!routeId) return { allowed: false, reason: 'scope', policy: entry };
+    const listByType: Record<string, ScopeRecord[]> = {
+      contact: db.contacts, deal: db.deals, inquiry: db.inquiries, proforma: db.proformas, order: db.orders,
+      payment: db.payments, cheque: db.cheques, supply: db.supplyRequests, shipment: db.shipments,
+      return: db.returns, activity: db.activities, task: db.dailyTasks || [], ticket: db.supportTickets,
+      attachment: db.attachments, note: db.dossierNotes, staff: db.users, approval: db.approvalRequests,
+    };
+    const item = listByType[entry.record]?.find((record) => record.id === routeId);
+    if (!item || !canAccessCrmRecord(item, ctx, db)) return { allowed: false, reason: 'scope', policy: entry };
   }
 
   return { allowed: true, policy: entry };
@@ -449,19 +499,21 @@ function resolveRequiredReferenceIds(req: Request): Array<{ type: string; id: st
   const body = req.body || {};
   const query = req.query || {};
   const refs: Array<{ type: string; id: string }> = [];
-  const add = (type: string, value: unknown) => { if (typeof value === 'string' && value.trim()) refs.push({ type, id: value.trim() }); };
-  add('contact', body.contactId || query.contactId);
-  add('deal', body.dealId || query.dealId);
-  add('order', body.orderId || query.orderId);
-  add('proforma', body.proformaId || query.proformaId);
-  add('inquiry', body.inquiryId || query.inquiryId);
-  add('contact', body.primaryId);
-  add('contact', body.duplicateId);
-  if (Array.isArray(body.ids)) for (const id of body.ids) add('contact', id);
-  if (body.entityType && body.entityId) add(String(body.entityType), body.entityId);
+  const add = (type: string, value: unknown) => {
+    if (value === undefined || value === null || value === '') return;
+    refs.push({ type, id: typeof value === 'string' ? value.trim() : '' });
+  };
   const refFields: Record<string, string> = {
     contactId: 'contact', dealId: 'deal', orderId: 'order', proformaId: 'proforma', inquiryId: 'inquiry',
   };
+  for (const source of [body, query]) {
+    for (const [field, type] of Object.entries(refFields)) if (field in source) add(type, source[field]);
+    add('contact', source.primaryId);
+    add('contact', source.duplicateId);
+    if (Array.isArray(source.ids)) for (const id of source.ids) add('contact', id);
+    if (source.entityType || source.entityId) add(String(source.entityType || ''), source.entityId);
+  }
+  for (const [field, type] of Object.entries(refFields)) if (field in (req.params || {})) add(type, req.params[field]);
   const pending: unknown[] = [body];
   const visited = new Set<object>();
   while (pending.length) {
@@ -490,8 +542,7 @@ export function enforceCrmDataScope(req: Request, ctx: EffectiveStaffContext, db
   for (const ref of resolveRequiredReferenceIds(req)) {
     if (!referenceAllowed(ref.type, ref.id, ctx, db)) return { allowed: false, reason: 'reference-scope' };
   }
-  const actorIds = userScopeSets(ctx, db).ids;
-  const actorNames = userScopeSets(ctx, db).names;
+  const actorIds = userScopeSets(ctx, db);
   const assignedIdKeys = new Set(['assignedUserId', 'assignedToUserId', 'ownerUserId', 'assignedByUserId', 'createdByUserId', 'uploadedByUserId']);
   const assignedNameKeys = new Set(['owner', 'assignedExpert', 'assignedToName', 'assignedByName', 'createdBy', 'uploadedByName']);
   const pending: unknown[] = [req.body || {}];
@@ -503,7 +554,10 @@ export function enforceCrmDataScope(req: Request, ctx: EffectiveStaffContext, db
     if (Array.isArray(current)) { pending.push(...current); continue; }
     for (const [key, value] of Object.entries(current as Record<string, unknown>)) {
       if (assignedIdKeys.has(key) && value && !actorIds.has(String(value))) return { allowed: false, reason: 'assignment-scope' };
-      if (assignedNameKeys.has(key) && value && !actorNames.has(String(value).trim())) return { allowed: false, reason: 'assignment-scope' };
+      if (assignedNameKeys.has(key) && value) {
+        const resolvedId = resolveUniqueStaffName(value, db);
+        if (!resolvedId || !actorIds.has(resolvedId)) return { allowed: false, reason: 'assignment-scope' };
+      }
       if (value && typeof value === 'object') pending.push(value);
     }
   }
@@ -571,10 +625,123 @@ function scopeNestedResponse(value: any, ctx: EffectiveStaffContext, db: CrmData
   return next;
 }
 
+const BOOTSTRAP_RESPONSE_FIELDS = new Set([
+  'meta', 'sellerProfile', 'systemSettings', 'sanatpishConfig', 'syncState', 'proformas',
+  'proformaVersions', 'finalInvoices', 'customerEvents', 'apiAuditLogs', 'settingsLists', 'priceLists',
+  'priceListItems', 'customerSpecialPrices', 'contacts', 'customerAddresses', 'customerRelatedPersons',
+  'customerMergeLogs', 'pipelines', 'deals', 'inquiries', 'orders', 'payments', 'cheques',
+  'creditReservations', 'supplyRequests', 'shipments', 'returns', 'activities', 'notifications',
+  'supportTickets', 'smsMessages', 'smsReceived', 'smsTemplates', 'smsLines', 'smsAutomationRules',
+  'smsGatewayConfig', 'dailyTasks', 'cards', 'cardPipelines', 'automationRules', 'automationRuns',
+  'salesGoals', 'commissionRules', 'commissionRecords', 'factories', 'forzaRecords', 'departments',
+  'roles', 'staffUsers', 'approvalRequests', 'auditLogs', 'accountingConfig', 'accountingLogs',
+  'websiteIntegration', 'importLogs', 'exportLogs', 'customFieldDefinitions', 'attachments',
+  'dossierNotes', 'pinnedRecords',
+]);
+
+const STAFF_PROFILE_FIELDS = new Set([
+  'id', 'fullName', 'username', 'email', 'mobile', 'jobTitle', 'departmentId', 'roleIds',
+  'permissionOverrides', 'dataScope', 'commercialLimits', 'isActive', 'isPrimaryAdmin',
+  'lastLoginAt', 'createdAt', 'updatedAt', 'revision',
+]);
+const PORTAL_ACCOUNT_FIELDS = new Set([
+  'enabled', 'siteUrl', 'username', 'portalUserId', 'status', 'activatedAt', 'lastSyncedAt',
+]);
+const PAYMENT_FIELDS = new Set([
+  'id', 'code', 'contactId', 'customerName', 'orderId', 'proformaId', 'invoiceId', 'method',
+  'legs', 'amount', 'currency', 'referenceNumber', 'bankName', 'paidDateJalali', 'dataSource',
+  'verificationStatus', 'verifiedByUserId', 'verifiedByName', 'verifiedAt', 'decisionReason',
+  'notes', 'createdBy', 'createdAt', 'updatedAt', 'revision',
+]);
+const ATTACHMENT_FIELDS = new Set([
+  'id', 'entityType', 'entityId', 'fileName', 'mimeType', 'sizeBytes', 'category', 'note',
+  'uploadedByUserId', 'uploadedByName', 'createdAt',
+]);
+const CONTACT_FIELDS = new Set([
+  'id', 'sourceSystem', 'externalId', 'externalRevision', 'approvedB2B', 'approvalStatus',
+  'currentDebt', 'lastExternalSyncAt', 'name', 'type', 'companyName', 'mobile', 'email', 'phone',
+  'customerCode', 'accountingCode', 'nationalOrEconomicId', 'city', 'address', 'description', 'role',
+  'fieldOfActivity', 'owner', 'visibilityPermission', 'categories', 'priceListId', 'gradeCode',
+  'paymentProfile', 'portalAccount', 'createdAtDate', 'rawDate', 'updatedAt', 'accentColor',
+  'isStarred', 'customFields', 'recurringFollowup',
+]);
+const PROFORMA_FIELDS = new Set([
+  'id', 'sourceSystem', 'externalId', 'externalRevision', 'proformaSerial', 'finalInvoiceId',
+  'finalInvoiceSerial', 'externalInquiryId', 'externalQuoteId', 'externalOrderId', 'dealId', 'contactId',
+  'externalCustomerId', 'assignedExpert', 'source', 'status', 'issueDateJalali', 'validUntilJalali',
+  'validityDays', 'buyer', 'items', 'subtotal', 'additions', 'discount', 'taxEnabled', 'taxPercent',
+  'taxAmount', 'payableAmount', 'currency', 'salesTermMode', 'allowedPaymentMethods',
+  'selectedPaymentMethod', 'paymentReference', 'paidAmount', 'paidAt', 'notes', 'customerRequestNote',
+  'includeStampOnFinalInvoice', 'siteResponseSubmittedAt', 'siteResponseStatus', 'siteResponseMessage',
+  'timeline', 'sharedAt', 'customerDecisionNote', 'customerDecidedAt', 'createdAt', 'updatedAt',
+  'sentAt', 'approvedAt', 'finalizedAt',
+]);
+const ORDER_FIELDS = new Set([
+  'id', 'orderNumber', 'sourceSystem', 'externalOrderId', 'channel', 'contactId', 'customerName',
+  'companyName', 'phone', 'dealId', 'proformaId', 'proformaSerial', 'finalInvoiceId', 'assignedUserId',
+  'assignedExpert', 'items', 'currency', 'subtotal', 'discount', 'taxEnabled', 'taxPercent', 'taxAmount',
+  'shippingCost', 'payableAmount', 'paymentTermsSummary', 'paymentMethod', 'paymentLegs', 'financialStatus',
+  'supplyStatus', 'shippingStatus', 'status', 'priceLocked', 'requestedDeliveryDate', 'agreedDeliveryDate',
+  'actualDeliveryDate', 'recipientName', 'recipientPhone', 'deliveryAddress', 'deliveryLocation', 'notes',
+  'history', 'createdBy', 'createdAt', 'updatedAt', 'revision',
+]);
+const FINAL_INVOICE_FIELDS = new Set([
+  'id', 'invoiceSerial', 'proformaId', 'proformaSerial', 'externalInquiryId', 'externalOrderId',
+  'contactId', 'externalCustomerId', 'dealId', 'assignedExpert', 'source', 'issueDateJalali', 'buyer',
+  'items', 'subtotal', 'additions', 'discount', 'taxEnabled', 'taxPercent', 'taxAmount', 'payableAmount',
+  'currency', 'paymentMethod', 'paymentReference', 'paidAmount', 'paidAt', 'includeStamp', 'notes',
+  'publishedToSiteStatus', 'accountingStatus', 'accountingDocumentNo', 'orderId', 'voidedReason',
+  'createdAt', 'updatedAt',
+]);
+const CHEQUE_FIELDS = new Set([
+  'id', 'kind', 'contactId', 'customerName', 'orderId', 'paymentId', 'chequeNumber', 'sayyadId',
+  'bankName', 'amount', 'currency', 'dueDateJalali', 'dueDateIso', 'status', 'dataSource', 'notes',
+  'createdBy', 'createdAt', 'updatedAt', 'verifiedByUserId', 'verifiedByName', 'verifiedAt',
+]);
+const PAYMENT_PROFILE_FIELDS = new Set([
+  'allowedMethods', 'defaultMethod', 'cashDiscountPercent', 'creditLimit', 'creditUsed', 'creditTermDays',
+  'checkLimit', 'checkMaxDays', 'activeChecksCount', 'activeChecksAmount', 'notes',
+]);
+const NEVER_RETURN_FIELDS = new Set([
+  'passwordHash', 'tokenHash', 'clientSecret', 'apiKey', 'apiKeyOrToken', 'webhookSecret',
+  'incomingWebhookSecret', 'privateKey', 'privateKeyPem', 'inviteToken', 'inviteUrl', 'storedFileName',
+]);
+
+function sanitizeResponseFields(value: any, parentKey = '', allowShareToken = false): any {
+  if (Array.isArray(value)) return value.map((item) => sanitizeResponseFields(item, parentKey, allowShareToken));
+  if (!value || typeof value !== 'object') return value;
+  const entries = Object.entries(value as Record<string, any>);
+  const isStaffProfile = 'passwordHash' in value || ('roleIds' in value && 'username' in value && 'isActive' in value);
+  const isPayment = 'verificationStatus' in value && 'dataSource' in value && 'amount' in value && 'legs' in value;
+  const isAttachment = 'storedFileName' in value && 'mimeType' in value && 'entityType' in value;
+  const isContact = 'paymentProfile' in value && 'portalAccount' in value && 'priceListId' in value;
+  const isProforma = 'proformaSerial' in value && 'validUntilJalali' in value && 'buyer' in value && 'timeline' in value;
+  const isOrder = 'orderNumber' in value && 'financialStatus' in value && 'shippingStatus' in value;
+  const isFinalInvoice = 'invoiceSerial' in value && 'publishedToSiteStatus' in value && 'accountingStatus' in value;
+  const isCheque = 'kind' in value && 'dueDateJalali' in value && 'paymentId' in value;
+  const allow = isStaffProfile ? STAFF_PROFILE_FIELDS : isPayment ? PAYMENT_FIELDS : isAttachment ? ATTACHMENT_FIELDS :
+    isContact ? CONTACT_FIELDS : isProforma ? PROFORMA_FIELDS : isOrder ? ORDER_FIELDS :
+    isFinalInvoice ? FINAL_INVOICE_FIELDS : isCheque ? CHEQUE_FIELDS :
+    parentKey === 'portalAccount' ? PORTAL_ACCOUNT_FIELDS : parentKey === 'paymentProfile' ? PAYMENT_PROFILE_FIELDS : null;
+  const output: Record<string, any> = {};
+  for (const [key, item] of entries) {
+    if (NEVER_RETURN_FIELDS.has(key) || (key === 'shareToken' && !allowShareToken)) continue;
+    if (allow && !allow.has(key)) continue;
+    output[key] = sanitizeResponseFields(item, key, allowShareToken);
+  }
+  return output;
+}
+
 export function scopeCrmResponse(path: string, body: any, ctx: EffectiveStaffContext, db: CrmDatabase = crmRepo.read()): any {
-  if (ctx.isSuperAdmin) return body;
-  let scoped = scopeNestedResponse(body, ctx, db);
-  if (path === '/api/crm/bootstrap' && scoped && typeof scoped === 'object') {
+  let scoped = ctx.isSuperAdmin ? body : scopeNestedResponse(body, ctx, db);
+  const isEnvelope = Boolean(scoped && typeof scoped === 'object' && !Array.isArray(scoped) &&
+    Object.prototype.hasOwnProperty.call(scoped, 'data') && Object.prototype.hasOwnProperty.call(scoped, 'ok'));
+  const dataRoot = isEnvelope ? scoped.data : scoped;
+  if (path === '/api/crm/bootstrap' && dataRoot && typeof dataRoot === 'object') {
+    const filteredRoot = Object.fromEntries(Object.entries(dataRoot).filter(([key]) => BOOTSTRAP_RESPONSE_FIELDS.has(key)));
+    if (isEnvelope) scoped.data = filteredRoot;
+    else scoped = filteredRoot;
+    const root = filteredRoot;
     const moduleCollections: Array<[CrmModuleKey, string[]]> = [
       ['contacts', ['contacts', 'customerAddresses', 'customerRelatedPersons', 'customerEvents', 'customerMergeLogs']],
       ['deals', ['deals', 'pipelines', 'cards', 'cardPipelines']],
@@ -592,29 +759,29 @@ export function scopeCrmResponse(path: string, body: any, ctx: EffectiveStaffCon
       ['staff', ['dailyTasks', 'departments', 'roles', 'staffUsers', 'auditLogs', 'securityAuditLogs']],
     ];
     for (const [module, keys] of moduleCollections) {
-      if (!hasStaffPermission(ctx, module, 'view')) for (const key of keys) scoped[key] = [];
+      if (!hasStaffPermission(ctx, module, 'view')) for (const key of keys) root[key] = [];
     }
     if (!hasStaffPermission(ctx, 'contacts', 'view') && !hasStaffPermission(ctx, 'deals', 'view') && !hasStaffPermission(ctx, 'orders', 'view') && !hasStaffPermission(ctx, 'proformas', 'view')) {
-      scoped.attachments = [];
-      scoped.dossierNotes = [];
+      root.attachments = [];
+      root.dossierNotes = [];
     }
-    if (!hasStaffPermission(ctx, 'inquiries', 'view') && !hasStaffPermission(ctx, 'contacts', 'view')) scoped.supportTickets = [];
-    if (!hasStaffPermission(ctx, 'workspace', 'view')) for (const key of ['notifications', 'pinnedRecords']) scoped[key] = [];
+    if (!hasStaffPermission(ctx, 'inquiries', 'view') && !hasStaffPermission(ctx, 'contacts', 'view')) root.supportTickets = [];
+    if (!hasStaffPermission(ctx, 'workspace', 'view')) for (const key of ['notifications', 'pinnedRecords']) root[key] = [];
     const canViewFinance = ctx.commercialLimits.canViewFinancials || hasStaffPermission(ctx, 'finance', 'view') || hasStaffPermission(ctx, 'finance', 'view_financials');
     const canViewIntegrations = hasStaffPermission(ctx, 'integrations', 'view');
     const canViewStaff = hasStaffPermission(ctx, 'staff', 'view');
     const canViewSms = hasStaffPermission(ctx, 'sms', 'view');
     const canViewSettings = hasStaffPermission(ctx, 'settings', 'view');
     const canViewAutomation = hasStaffPermission(ctx, 'automation', 'view');
-    if (!canViewFinance) for (const key of ['finalInvoices', 'payments', 'cheques', 'creditReservations', 'commissionRecords', 'accountingLogs']) scoped[key] = [];
-    if (!canViewIntegrations) for (const key of ['sanatpishConfig', 'accountingConfig', 'websiteIntegration', 'accountingLogs', 'apiAuditLogs']) scoped[key] = undefined;
-    if (!canViewStaff) for (const key of ['staffUsers', 'departments', 'roles', 'auditLogs', 'securityAuditLogs']) scoped[key] = [];
+    if (!canViewFinance) for (const key of ['finalInvoices', 'payments', 'cheques', 'creditReservations', 'commissionRecords', 'accountingLogs']) root[key] = [];
+    if (!canViewIntegrations) for (const key of ['sanatpishConfig', 'accountingConfig', 'websiteIntegration', 'accountingLogs', 'apiAuditLogs']) root[key] = undefined;
+    if (!canViewStaff) for (const key of ['staffUsers', 'departments', 'roles', 'auditLogs', 'securityAuditLogs']) root[key] = [];
     if (!canViewSms) {
-      for (const key of ['smsMessages', 'smsReceived', 'smsTemplates', 'smsLines', 'smsAutomationRules']) scoped[key] = [];
-      scoped.smsGatewayConfig = undefined;
+      for (const key of ['smsMessages', 'smsReceived', 'smsTemplates', 'smsLines', 'smsAutomationRules']) root[key] = [];
+      root.smsGatewayConfig = undefined;
     }
-    if (!canViewSettings) for (const key of ['systemSettings', 'settingsLists', 'customFieldDefinitions']) scoped[key] = undefined;
-    if (!canViewAutomation) for (const key of ['automationRules', 'automationRuns']) scoped[key] = [];
+    if (!canViewSettings) for (const key of ['systemSettings', 'settingsLists', 'customFieldDefinitions']) root[key] = undefined;
+    if (!canViewAutomation) for (const key of ['automationRules', 'automationRuns']) root[key] = [];
   }
   if (path === '/api/crm/contacts/duplicates' && Array.isArray(scoped?.data)) {
     scoped.data = scoped.data.filter((group: any) => Array.isArray(group.contacts) && group.contacts.length > 1);
@@ -633,9 +800,8 @@ export function scopeCrmResponse(path: string, body: any, ctx: EffectiveStaffCon
       }
     }
   }
-  return scoped;
+  return sanitizeResponseFields(scoped);
 }
-
 export function crmAuthorizationMiddleware(req: Request, res: Response, next: NextFunction) {
   const path = req.path;
   const method = req.method.toUpperCase();
@@ -651,12 +817,38 @@ export function crmAuthorizationMiddleware(req: Request, res: Response, next: Ne
     (path.startsWith('/api/integrations/') && !path.includes('/webhook/'));
   if (!internal) return res.status(403).json({ ok: false, code: 'ENDPOINT_NOT_CLASSIFIED', error: 'API endpoint is not classified.' });
 
+  const matchedPolicy = resolveCrmEndpointPolicy(method, path);
+  const matchedParams = matchedPolicy ? resolveCrmRouteParams(matchedPolicy.path, path) || {} : {};
+  // The policy middleware is mounted before the route routers, so Express has not
+  // populated req.params. Resolve route-template captures here before any auth check.
+  const policyRequest = {
+    params: { ...matchedParams, ...(req.params || {}) },
+    body: req.body,
+    query: req.query,
+    headers: req.headers,
+    socket: req.socket,
+  } as Request;
   const runPolicy = () => {
     const ctx = req.staffAuth;
     if (!ctx) return res.status(401).json({ ok: false, code: 'AUTH_REQUIRED' });
+    const privilegeManagement =
+      (method === 'POST' && path === '/api/crm/staff/users') ||
+      (method === 'POST' && path === '/api/crm/staff/roles') ||
+      (method === 'PATCH' && path.startsWith('/api/crm/staff/roles/')) ||
+      (method === 'DELETE' && path.startsWith('/api/crm/staff/roles/'));
+    const changesPrivileges = method === 'PATCH' && path.startsWith('/api/crm/staff/users/') &&
+      ['roleIds', 'permissionOverrides', 'commercialLimits', 'dataScope', 'isActive', 'newPassword']
+        .some((field) => Object.prototype.hasOwnProperty.call(req.body || {}, field));
+    if ((privilegeManagement || changesPrivileges) && !ctx.isSuperAdmin) {
+      return res.status(403).json({
+        ok: false,
+        code: 'PRIVILEGE_DELEGATION_FORBIDDEN',
+        error: 'ایجاد کاربر یا تغییر نقش، مجوزها و حدود اختیارات فقط برای مدیر ارشد مجاز است.',
+      });
+    }
     const db = crmRepo.read();
-    const result = authorizeCrmEndpoint(method, path, ctx, req, db);
-    const scope = result.allowed ? enforceCrmDataScope(req, ctx, db) : { allowed: false as const };
+    const result = authorizeCrmEndpoint(method, path, ctx, policyRequest, db);
+    const scope = result.allowed ? enforceCrmDataScope(policyRequest, ctx, db) : { allowed: false as const };
     if (!result.allowed || !scope.allowed) {
       try {
         crmRepo.update((state) => appendSecurityAuditLogInDb(state, {
@@ -664,23 +856,29 @@ export function crmAuthorizationMiddleware(req: Request, res: Response, next: Ne
           userName: ctx.user.fullName,
           action: `${method} ${path}`,
           module: result.policy?.grants[0]?.module || 'authorization',
-          entityId: String(req.params?.id || '') || undefined,
+          entityId: String(policyRequest.params?.id || policyRequest.params?.proformaId || policyRequest.params?.dealId || '') || undefined,
           status: 'denied',
           ipAddress: String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').slice(0, 120),
           reason: result.reason || scope.reason || 'unclassified_endpoint',
         }));
       } catch { /* Authorization remains fail-closed if audit persistence is unavailable. */ }
-      return res.status(result.reason === 'unclassified' ? 403 : 403).json({
+      return res.status(403).json({
         ok: false,
         code: result.reason === 'unclassified' ? 'ENDPOINT_NOT_CLASSIFIED' : 'FORBIDDEN',
         error: 'شما مجوز انجام این عملیات را ندارید.',
       });
     }
 
-    if (req.method.toUpperCase() === 'GET' || req.method.toUpperCase() === 'HEAD') {
-      const sendJson = res.json.bind(res);
-      res.json = ((body: any) => sendJson(scopeCrmResponse(path, body, ctx, db))) as Response['json'];
-    }
+    const sendJson = res.json.bind(res);
+    const isRead = req.method.toUpperCase() === 'GET' || req.method.toUpperCase() === 'HEAD';
+    const isExplicitShareTokenIssue = method === 'POST' && Boolean(
+      resolveCrmRouteParams('/api/crm/proformas/:id/share-token', path)
+    );
+    res.json = ((body: any) => sendJson(
+      isRead
+        ? scopeCrmResponse(path, body, ctx, db)
+        : sanitizeResponseFields(body, '', isExplicitShareTokenIssue)
+    )) as Response['json'];
     next();
   };
 

@@ -749,7 +749,8 @@ export interface CrmDatabase {
   dossierNotes: DossierNoteRecord[];
 }
 
-const DATA_DIR = path.resolve(process.cwd(), 'data');
+// CRM_DATA_DIR is intended for isolated tests and local sandbox runs; production defaults are unchanged.
+const DATA_DIR = path.resolve(process.env.CRM_DATA_DIR || path.join(process.cwd(), 'data'));
 const BACKUPS_DIR = path.join(DATA_DIR, 'backups');
 const DB_PATH = path.join(DATA_DIR, 'crm-db.json');
 
@@ -1148,7 +1149,13 @@ function buildInitialDatabase(): CrmDatabase {
 
 class JsonCrmRepository {
   private cache: CrmDatabase | null = null;
+  private cacheFileSignature: string | null = null;
   private writeQueue: Promise<unknown> = Promise.resolve();
+
+  private fileSignature(): string {
+    const stat = fs.statSync(DB_PATH);
+    return `${stat.dev}:${stat.ino}:${stat.size}:${stat.mtimeMs}`;
+  }
 
   private ensureDir() {
     if (!fs.existsSync(DATA_DIR)) {
@@ -1375,8 +1382,15 @@ class JsonCrmRepository {
   }
 
   public read(): CrmDatabase {
-    if (this.cache) return this.cache;
     this.ensureDir();
+    if (this.cache) {
+      try {
+        const currentSignature = this.fileSignature();
+        if (this.cacheFileSignature === currentSignature) return this.cache;
+      } catch { /* A missing/replaced file must be reloaded or recovered below. */ }
+      this.cache = null;
+      this.cacheFileSignature = null;
+    }
 
     if (!fs.existsSync(DB_PATH)) {
       const initial = buildInitialDatabase();
@@ -1392,6 +1406,7 @@ class JsonCrmRepository {
       }
       const migrated = this.applyForwardMigrations(parsed);
       this.cache = migrated;
+      this.cacheFileSignature = this.fileSignature();
       return migrated;
     } catch {
       // Attempt recovery from the latest valid backup before falling back to a fresh DB
@@ -1408,11 +1423,13 @@ class JsonCrmRepository {
 
   public invalidateCache(): void {
     this.cache = null;
+    this.cacheFileSignature = null;
   }
 
   public write(db: CrmDatabase): CrmDatabase {
     this.ensureDir();
-    db.meta.updatedAt = nowIso();
+    const currentRevision = Date.parse(db.meta?.updatedAt || '') || 0;
+    db.meta.updatedAt = new Date(Math.max(Date.now(), currentRevision + 1)).toISOString();
     const serialized = JSON.stringify(db, null, 2);
     // Validate JSON round-trip before replacing production file
     JSON.parse(serialized);
@@ -1420,6 +1437,7 @@ class JsonCrmRepository {
     fs.writeFileSync(tmpPath, serialized, 'utf8');
     fs.renameSync(tmpPath, DB_PATH);
     this.cache = db;
+    this.cacheFileSignature = this.fileSignature();
     return db;
   }
 

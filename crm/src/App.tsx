@@ -16,7 +16,8 @@ import {
 import Sidebar from './components/Sidebar';
 import TopHeader, { TopNotificationItem } from './components/TopHeader';
 import AuthGate from './components/AuthGate';
-import { crmApi, setAuthToken, setOnUnauthorizedHandler } from './services/crmApi';
+import { crmApi, getAuthToken, setAuthToken, setOnUnauthorizedHandler } from './services/crmApi';
+import { UnsavedEditTracker } from './services/unsavedEditTracker';
 import { CheckCircle2, AlertCircle, Loader2 } from 'lucide-react';
 
 // Route-level code splitting for all heavy CRM modules
@@ -77,10 +78,13 @@ export default function App() {
   const [bootstrap, setBootstrap] = useState<CrmBootstrapData | null>(null);
   const [isBootLoading, setIsBootLoading] = useState(false);
   const [bootError, setBootError] = useState<string | null>(null);
-  const [isDataStale, setIsDataStale] = useState(false);
-  const refreshInFlightRef = useRef(false);
+  const [refreshState, setRefreshState] = useState<'fresh' | 'update_available' | 'connection_error'>('fresh');
+  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+  const refreshRequestRef = useRef<{ token: string; controller: AbortController; queued: boolean; promise: Promise<void> } | null>(null);
+  const versionRequestRef = useRef<{ token: string; controller: AbortController; promise: Promise<void> } | null>(null);
   const bootstrapVersionRef = useRef<string | null>(null);
   const hasBootstrapRef = useRef(false);
+  const unsavedEditTrackerRef = useRef(new UnsavedEditTracker());
 
   // Local pipeline editing & view states
   const [selectedPipelineId, setSelectedPipelineId] = useState('pipeline-site');
@@ -147,72 +151,151 @@ export default function App() {
     [bootstrap?.pinnedRecords]
   );
 
-  // Bootstrap remains the initial/explicit module snapshot, but refreshes are
-  // deduplicated and background checks only transfer a lightweight version token.
+  // Full refreshes are session-bound, abortable and coalesced. If a refresh is
+  // already running, a subsequent successful mutation queues one follow-up pass.
   const refreshBootstrap = useCallback(async () => {
-    if (!session || refreshInFlightRef.current) return;
-    refreshInFlightRef.current = true;
-    try {
-      const res = await crmApi.bootstrap();
-      setBootstrap(res.data);
-      hasBootstrapRef.current = true;
-      bootstrapVersionRef.current = String(res.data.meta?.updatedAt || '');
-      setBootError(null);
-      setIsDataStale(false);
-      if (res.data.pipelines.length > 0) {
-        setSelectedPipelineId((curr) =>
-          res.data.pipelines.some((p) => p.id === curr) ? curr : res.data.pipelines[0].id
-        );
-      }
-      setSelectedDealForDetail((curr) =>
-        curr ? res.data.deals.find((d) => d.id === curr.id) || null : null
-      );
-    } catch (err: any) {
-      setIsDataStale(hasBootstrapRef.current);
-      if (!hasBootstrapRef.current) setBootError(err?.message || 'خطا در اتصال به سرور CRM');
-    } finally {
-      refreshInFlightRef.current = false;
-      setIsBootLoading(false);
+    if (!session) return;
+    const sessionToken = session.token;
+    const current = refreshRequestRef.current;
+    if (current?.token === sessionToken && !current.controller.signal.aborted) {
+      current.queued = true;
+      return current.promise;
     }
+    current?.controller.abort();
+    const controller = new AbortController();
+    const run = async (state: { token: string; controller: AbortController; queued: boolean; promise: Promise<void> }) => {
+      do {
+        state.queued = false;
+        try {
+          const res = await crmApi.bootstrap(controller.signal);
+          if (controller.signal.aborted || getAuthToken() !== sessionToken || refreshRequestRef.current !== state) return;
+          setBootstrap(res.data);
+          hasBootstrapRef.current = true;
+          bootstrapVersionRef.current = String(res.data.meta?.updatedAt || '');
+          setBootError(null);
+          setRefreshState('fresh');
+          if (res.data.pipelines.length > 0) {
+            setSelectedPipelineId((curr) =>
+              res.data.pipelines.some((pipeline) => pipeline.id === curr) ? curr : res.data.pipelines[0].id
+            );
+          }
+          setSelectedDealForDetail((curr) =>
+            curr ? res.data.deals.find((deal) => deal.id === curr.id) || null : null
+          );
+        } catch (err: any) {
+          if (controller.signal.aborted || err?.name === 'AbortError' || getAuthToken() !== sessionToken) return;
+          setRefreshState('connection_error');
+          if (!hasBootstrapRef.current) setBootError(err?.message || 'خطا در اتصال به سرور CRM');
+        }
+      } while (state.queued && !controller.signal.aborted && getAuthToken() === sessionToken);
+      if (refreshRequestRef.current === state) {
+        refreshRequestRef.current = null;
+        setIsBootLoading(false);
+      }
+    };
+    const state = { token: sessionToken, controller, queued: false, promise: Promise.resolve() };
+    refreshRequestRef.current = state;
+    setIsBootLoading(!hasBootstrapRef.current);
+    state.promise = run(state);
+    return state.promise;
   }, [session]);
 
   useEffect(() => {
-    if (!session) {
+    const token = session?.token || null;
+    if (!token) {
+      refreshRequestRef.current?.controller.abort();
+      refreshRequestRef.current = null;
+      versionRequestRef.current?.controller.abort();
+      versionRequestRef.current = null;
       bootstrapVersionRef.current = null;
       hasBootstrapRef.current = false;
+      unsavedEditTrackerRef.current.reset();
+      setHasUnsavedChanges(false);
       setBootstrap(null);
+      setRefreshState('fresh');
+      setIsBootLoading(false);
       return;
     }
-    setIsBootLoading(true);
     bootstrapVersionRef.current = null;
     hasBootstrapRef.current = false;
+    setBootstrap(null);
+    unsavedEditTrackerRef.current.reset();
+    setHasUnsavedChanges(false);
+    setActiveDossier(null);
+    setActiveNavModule('workspace');
+    setBootError(null);
+    setIsBootLoading(true);
+    setRefreshState('fresh');
     void refreshBootstrap();
-  }, [session, refreshBootstrap]);
+  }, [session?.token, refreshBootstrap]);
 
-  // Poll only the lightweight revision token. Fetch the large bootstrap snapshot
-  // after an actual server write; do not overwrite an actively edited input.
+  // Track edits independently of focus. A successful write clears the dirty
+  // marker only if the user has not edited again since that write began.
   useEffect(() => {
-    if (!session) return;
+    const markEdited = () => {
+      unsavedEditTrackerRef.current.markEdited();
+      setHasUnsavedChanges(true);
+    };
+    const onMutationStart = (event: Event) => {
+      const requestId = (event as CustomEvent<{ requestId: string }>).detail?.requestId;
+      if (requestId) unsavedEditTrackerRef.current.beginMutation(requestId);
+    };
+    const onMutationSuccess = (event: Event) => {
+      const requestId = (event as CustomEvent<{ requestId: string }>).detail?.requestId;
+      if (requestId && unsavedEditTrackerRef.current.completeMutation(requestId)) setHasUnsavedChanges(false);
+    };
+    const onMutationFailed = (event: Event) => {
+      const requestId = (event as CustomEvent<{ requestId: string }>).detail?.requestId;
+      if (requestId) unsavedEditTrackerRef.current.failMutation(requestId);
+    };
+    document.addEventListener('input', markEdited, true);
+    document.addEventListener('change', markEdited, true);
+    window.addEventListener('crm:mutation-start', onMutationStart);
+    window.addEventListener('crm:mutation-success', onMutationSuccess);
+    window.addEventListener('crm:mutation-failed', onMutationFailed);
+    return () => {
+      document.removeEventListener('input', markEdited, true);
+      document.removeEventListener('change', markEdited, true);
+      window.removeEventListener('crm:mutation-start', onMutationStart);
+      window.removeEventListener('crm:mutation-success', onMutationSuccess);
+      window.removeEventListener('crm:mutation-failed', onMutationFailed);
+    };
+  }, []);
+
+  // Background checks only transfer the server revision. Refresh is deferred
+  // while there are unsaved edits; a connection problem is presented separately.
+  useEffect(() => {
+    if (!session?.token) return;
+    const sessionToken = session.token;
     let disposed = false;
     const checkRevision = async () => {
-      if (disposed || refreshInFlightRef.current || document.visibilityState !== 'visible') return;
-      try {
-        const current = await crmApi.bootstrapVersion();
-        if (disposed) return;
-        const observed = String(current.version || '');
-        const previous = bootstrapVersionRef.current;
-        if (previous && observed && observed !== previous) {
-          setIsDataStale(true);
-          const focused = document.activeElement;
-          const editing = focused instanceof HTMLElement && (
-            focused.matches('input, textarea, select, [contenteditable="true"]') ||
-            Boolean(focused.closest('[contenteditable="true"]'))
-          );
-          if (!editing) void refreshBootstrap();
+      if (disposed || document.visibilityState !== 'visible' || getAuthToken() !== sessionToken) return;
+      const current = versionRequestRef.current;
+      if (current?.token === sessionToken && !current.controller.signal.aborted) return current.promise;
+      current?.controller.abort();
+      const controller = new AbortController();
+      const promise = (async () => {
+        try {
+          const currentVersion = await crmApi.bootstrapVersion(controller.signal);
+          if (disposed || controller.signal.aborted || getAuthToken() !== sessionToken) return;
+          const observed = String(currentVersion.version || '');
+          const previous = bootstrapVersionRef.current;
+          if (previous && observed && observed !== previous) {
+            setRefreshState('update_available');
+            if (!unsavedEditTrackerRef.current.isDirty()) await refreshBootstrap();
+          } else {
+            setRefreshState('fresh');
+          }
+        } catch (err: any) {
+          if (!disposed && !controller.signal.aborted && err?.name !== 'AbortError' && getAuthToken() === sessionToken) {
+            setRefreshState('connection_error');
+          }
+        } finally {
+          if (versionRequestRef.current?.controller === controller) versionRequestRef.current = null;
         }
-      } catch {
-        if (!disposed && hasBootstrapRef.current) setIsDataStale(true);
-      }
+      })();
+      versionRequestRef.current = { token: sessionToken, controller, promise };
+      return promise;
     };
     const timer = window.setInterval(() => void checkRevision(), 60_000);
     const onVisible = () => { if (document.visibilityState === 'visible') void checkRevision(); };
@@ -221,8 +304,12 @@ export default function App() {
       disposed = true;
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', onVisible);
+      if (versionRequestRef.current?.token === sessionToken) {
+        versionRequestRef.current.controller.abort();
+        versionRequestRef.current = null;
+      }
     };
-  }, [session, refreshBootstrap]);
+  }, [session?.token, refreshBootstrap]);
 
   const handleLogout = async () => {
     try {
@@ -313,6 +400,9 @@ export default function App() {
   );
 
   const handleRefresh = async () => {
+    if (unsavedEditTrackerRef.current.isDirty() && !window.confirm('تغییرات ذخیره‌نشده دارید. تازه‌سازی می‌تواند آن‌ها را کنار بگذارد. ادامه می‌دهید؟')) return;
+    unsavedEditTrackerRef.current.reset();
+    setHasUnsavedChanges(false);
     setIsRefreshing(true);
     await refreshBootstrap();
     setTimeout(() => setIsRefreshing(false), 350);
@@ -727,9 +817,13 @@ export default function App() {
           }}
         />
 
-        {isDataStale && (
-          <div className="mx-4 mt-2 flex items-center justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900" role="status" aria-live="polite" dir="rtl">
-            <span>تغییر جدیدی روی سرور ثبت شده؛ برای جلوگیری از جایگزینی فرم در حال ویرایش، اطلاعات هنوز تازه‌سازی نشده است.</span>
+        {refreshState !== 'fresh' && (
+          <div className={`mx-4 mt-2 flex items-center justify-between gap-3 rounded-lg border px-3 py-2 text-xs ${refreshState === 'connection_error' ? 'border-rose-200 bg-rose-50 text-rose-900' : 'border-amber-200 bg-amber-50 text-amber-900'}`} role="status" aria-live="polite" dir="rtl">
+            <span>{refreshState === 'connection_error'
+              ? 'اتصال به سرور CRM برقرار نشد؛ اطلاعات نمایش‌داده‌شده ممکن است تازه نباشد.'
+              : hasUnsavedChanges
+                ? 'اطلاعات جدیدی روی سرور موجود است؛ تغییرات ذخیره‌نشده شما حفظ شده‌اند.'
+                : 'اطلاعات جدیدی روی سرور موجود است و هنوز تازه‌سازی نشده است.'}</span>
             <button type="button" onClick={() => void handleRefresh()} className="shrink-0 rounded-md bg-amber-700 px-3 py-1.5 font-bold text-white hover:bg-amber-800">تازه‌سازی</button>
           </div>
         )}
