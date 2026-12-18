@@ -61,6 +61,11 @@ const formatPrice = (amount: number | undefined) =>
 
 interface HighVolumeOrderItem {
   requestedDeliveryDate?: string;
+  agreedDeliveryDate?: string;
+  actualDeliveryDate?: string;
+  supplyStatus?: string;
+  shippingStatus?: string;
+  nextAction?: string;
   deliveryNotes?: string;
   id: string;
   orderNumber: string;
@@ -298,6 +303,11 @@ export const AccountPage: React.FC = () => {
       trackingCode: o.trackingCode || "",
       carrier: o.shippingMethod || "",
       requestedDeliveryDate: o.requestedDeliveryDate,
+      agreedDeliveryDate: o.agreedDeliveryDate,
+      actualDeliveryDate: o.actualDeliveryDate,
+      supplyStatus: o.supplyStatus,
+      shippingStatus: o.shippingStatus,
+      nextAction: o.nextAction,
       deliveryNotes: o.deliveryNotes,
       itemsCount: o.items.length,
       paymentStatus: o.paymentStatus || "pending_review",

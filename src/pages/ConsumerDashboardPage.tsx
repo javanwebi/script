@@ -60,6 +60,11 @@ const formatPrice = (amount: number | undefined) =>
 
 interface CustomerOrderItem {
   requestedDeliveryDate?: string;
+  agreedDeliveryDate?: string;
+  actualDeliveryDate?: string;
+  supplyStatus?: string;
+  shippingStatus?: string;
+  nextAction?: string;
   deliveryNotes?: string;
   id: string;
   orderNumber: string;
@@ -156,6 +161,11 @@ export const ConsumerDashboardPage: React.FC = () => {
       receiverName: o.recipientName || o.customerName,
       receiverAddress: o.shippingAddress,
       requestedDeliveryDate: o.requestedDeliveryDate,
+      agreedDeliveryDate: o.agreedDeliveryDate,
+      actualDeliveryDate: o.actualDeliveryDate,
+      supplyStatus: o.supplyStatus,
+      shippingStatus: o.shippingStatus,
+      nextAction: o.nextAction,
       deliveryNotes: o.deliveryNotes,
       items: o.items.map((item) => ({
         code: item.productCode,
@@ -816,6 +826,11 @@ export const ConsumerDashboardPage: React.FC = () => {
                         paymentMethod: order.paymentMethod,
                         finalAmount: order.totalAmount,
                         requestedDeliveryDate: order.requestedDeliveryDate,
+                        agreedDeliveryDate: order.agreedDeliveryDate,
+                        actualDeliveryDate: order.actualDeliveryDate,
+                        supplyStatus: order.supplyStatus,
+                        shippingStatus: order.shippingStatus,
+                        nextAction: order.nextAction,
                         shippingMethod: order.shippingMethod,
                         trackingCode: order.trackingCode,
                       }} />

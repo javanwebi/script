@@ -71,6 +71,11 @@ export default function FinanceView({ bootstrap, session, onRefresh }: FinanceVi
   const finalInvoices = bootstrap.finalInvoices || [];
   const returnsList = bootstrap.returns || [];
   const seller = bootstrap.sellerProfile;
+  const pendingPayments = payments.filter((payment: any) => payment.verificationStatus === 'pending');
+  const pendingPaymentTotal = pendingPayments.reduce((sum: number, payment: any) => sum + Number(payment.amount || 0), 0);
+  const unpaidOrders = orders.filter((order: any) => !['paid', 'credit_approved'].includes(order.financialStatus));
+  const linkedPaymentOrder = (payment: any) => payment.orderId ? orders.find((order: any) => order.id === payment.orderId) : null;
+  const linkedPaymentProforma = (payment: any) => payment.proformaId ? (bootstrap.proformas || []).find((proforma: any) => proforma.id === payment.proformaId) : null;
 
   const selectedLedgerContact = useMemo(
     () => bootstrap.contacts.find((c) => c.id === ledgerContactId) || null,
@@ -372,6 +377,12 @@ export default function FinanceView({ bootstrap, session, onRefresh }: FinanceVi
         </div>
       </div>
 
+      <section aria-label="نمای کلی وضعیت مالی" className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="rounded-xl border border-amber-200 bg-amber-50 p-4"><div className="text-xs font-semibold text-amber-900">پرداخت‌های منتظر بررسی</div><div className="mt-1 text-lg font-black text-amber-950">{formatPersianNumber(pendingPayments.length)} رکورد</div><div className="text-xs text-amber-800">جمع مبالغ ثبت‌شده: {formatPersianNumber(pendingPaymentTotal)} (واحد پول در هر ردیف)</div></div>
+        <div className="rounded-xl border border-slate-200 bg-white p-4"><div className="text-xs font-semibold text-slate-600">سفارش‌های باز مالی</div><div className="mt-1 text-lg font-black text-slate-900">{formatPersianNumber(unpaidOrders.length)} سفارش</div><div className="text-xs text-slate-500">تحویل فقط با پرداخت یا اعتبار تأییدشده مجاز است.</div></div>
+        <div className="rounded-xl border border-teal-200 bg-teal-50 p-4"><div className="text-xs font-semibold text-teal-900">اعتبار و چک</div><div className="mt-1 text-lg font-black text-teal-950">{formatPersianNumber(reservations.length)} اعتبار · {formatPersianNumber(cheques.length)} چک/قسط</div><div className="text-xs text-teal-800">ماندهٔ معتبر را از کارتکس و سوابق تأییدشده بررسی کنید.</div></div>
+      </section>
+
       {/* Header + Tabs */}
       <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div>
@@ -448,7 +459,7 @@ export default function FinanceView({ bootstrap, session, onRefresh }: FinanceVi
               <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
                 <tr>
                   <th className="py-3 px-3">کد و تاریخ</th>
-                  <th className="py-3 px-3">مشتری</th>
+                  <th className="py-3 px-3">مشتری / مرجع</th>
                   <th className="py-3 px-3">روش و منبع داده</th>
                   <th className="py-3 px-3">مبلغ</th>
                   <th className="py-3 px-3">وضعیت تایید مالی</th>
@@ -469,7 +480,14 @@ export default function FinanceView({ bootstrap, session, onRefresh }: FinanceVi
                         <div className="font-mono font-bold text-slate-800">{p.code}</div>
                         <div className="text-[11px] text-slate-500">{p.paidDateJalali}</div>
                       </td>
-                      <td className="py-3 px-3 font-semibold text-slate-900">{p.customerName}</td>
+                      <td className="py-3 px-3 font-semibold text-slate-900">
+                        <div>{p.customerName}</div>
+                        {(() => { const order = linkedPaymentOrder(p); const proforma = linkedPaymentProforma(p); return <div className="mt-1 space-y-0.5 text-[10px] font-normal text-slate-500">
+                          {order && <div>سفارش: {order.orderNumber} · {order.financialStatus === 'paid' ? 'پرداخت‌شده' : order.financialStatus === 'credit_approved' ? 'اعتبار تأییدشده' : order.financialStatus === 'partially_paid' ? 'پرداخت ناقص' : 'تسویه‌نشده'}</div>}
+                          {(proforma || order?.proformaSerial) && <div>پیش‌فاکتور: {proforma?.proformaSerial || order?.proformaSerial || proforma?.id}</div>}
+                          {!order && !proforma && <div>بدون پیوند سفارش/پیش‌فاکتور</div>}
+                        </div>; })()}
+                      </td>
                       <td className="py-3 px-3">
                         <div>{p.method}</div>
                         <div className="text-[10px] text-slate-500">

@@ -69,3 +69,26 @@ test("order journey reports the persisted order stage separately from payment ap
   assert.equal(delivered.activeStep, 4);
   assert.equal(delivered.statusText, "سفارش تحویل شده است.");
 });
+
+test("order journey keeps requested and warehouse-agreed dates distinct and uses operational shipment status", () => {
+  const delayed = derivePurchaseJourney({ order: {
+    orderNumber: "SP-103", status: "processing", paymentStatus: "paid",
+    requestedDeliveryDate: "2026-12-20T00:00:00.000Z",
+    agreedDeliveryDate: "2026-12-23T00:00:00.000Z",
+    actualDeliveryDate: undefined,
+    supplyStatus: "ready",
+    shippingStatus: "delayed",
+    nextAction: "تاریخ تازه پس از تأیید انبار اعلام می‌شود.",
+  } });
+  assert.equal(delayed.delivery, "2026-12-20T00:00:00.000Z");
+  assert.equal(delayed.agreedDelivery, "2026-12-23T00:00:00.000Z");
+  assert.equal(delayed.operationalStatus, "دارای تأخیر");
+  assert.equal(delayed.nextAction, "تاریخ تازه پس از تأیید انبار اعلام می‌شود.");
+
+  const collected = derivePurchaseJourney({ order: {
+    orderNumber: "SP-104", status: "delivered", paymentStatus: "paid",
+    actualDeliveryDate: "2026-12-22T09:00:00.000Z", shippingStatus: "delivered",
+  } });
+  assert.equal(collected.actualDelivery, "2026-12-22T09:00:00.000Z");
+  assert.equal(collected.operationalStatus, "تحویل کامل");
+});

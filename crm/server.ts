@@ -1592,8 +1592,8 @@ app.post('/api/integrations/accounting/sync-prices', async (req, res) => {
   const db = crmRepo.read();
   const cfg = db.accountingConfig;
   const isSepidar = /sepidar|سپیدار/i.test(cfg.providerName || '');
-  if (isSepidar && simulatePercentChange !== undefined) {
-    return res.status(400).json({ ok: false, code: 'SEPIDAR_READ_ONLY', error: 'شبیه‌سازی داده برای سپیدار غیرفعال است؛ فقط داده واقعی از مسیر GET خوانده می‌شود.' });
+  if (simulatePercentChange !== undefined && (isSepidar || process.env.CRM_PREVIEW_MODE !== '1')) {
+    return res.status(403).json({ ok: false, code: isSepidar ? 'SEPIDAR_READ_ONLY' : 'OPERATIONAL_SIMULATION_DISABLED', error: 'شبیه‌سازی تغییر موجودی یا قیمت در محیط عملیاتی ممنوع است.' });
   }
   const now = new Date().toISOString();
 
@@ -1809,74 +1809,14 @@ app.post('/api/integrations/accounting/webhook/price-update', async (req, res) =
   res.json({ ok: true, updatedCount, webhookLog });
 });
 
-// Outbound: Push approved deal / proforma invoice to Accounting API
-app.post('/api/integrations/accounting/push-deal/:dealId', async (req, res) => {
-  const db = crmRepo.read();
-  if (/sepidar|سپیدار/i.test(db.accountingConfig.providerName || '')) {
-    return res.status(405).json({ ok: false, code: 'SEPIDAR_READ_ONLY', error: 'اتصال سپیدار فقط‌خواندنی است؛ هیچ داده‌ای به آن ارسال نمی‌شود.' });
-  }
-  const dealIdx = db.deals.findIndex((d) => d.id === req.params.dealId);
-  if (dealIdx === -1) return res.status(404).json({ ok: false, error: 'معامله یافت نشد.' });
-
-  const deal = db.deals[dealIdx];
-  const cfg = db.accountingConfig;
-  const invoiceNo = `ACC-PF-${Math.floor(10000 + Math.random() * 90000)}`;
-
-  const outboundPayload = {
-    crmDealId: deal.id,
-    dealCode: deal.code,
-    customerName: deal.customerName,
-    gradeCode: deal.gradeCode || 'E',
-    paymentMethod: deal.paymentMethod || undefined,
-    totalAmount: deal.amount,
-    currency: deal.currency,
-    items: deal.productList || [],
-  };
-
-  let mode: 'live' | 'simulation' = 'simulation';
-  let summary = `پیش‌فاکتور «${deal.title}» با شماره ${invoiceNo} آماده و ثبت خروجی حسابداری شد.`;
-
-  if (cfg.baseUrl) {
-    const target = `${cfg.baseUrl.replace(/\/$/, '')}${cfg.endpoints.pushInvoicePath}`;
-    const check = validateExternalHttpUrl(target);
-    if (check.valid) {
-      try {
-        const resp = await fetch(check.url!.toString(), {
-          method: 'POST',
-          headers: buildAccountingHeaders(cfg),
-          body: JSON.stringify(outboundPayload),
-          signal: AbortSignal.timeout(5000),
-        });
-        mode = 'live';
-        if (resp.ok) {
-          summary = `پیش‌فاکتور «${deal.title}» با موفقیت به API حسابداری ارسال شد (شماره ${invoiceNo}).`;
-        }
-      } catch {
-        summary = `سرور حسابداری در دسترس نبود؛ خروجی پیش‌فاکتور «${deal.title}» در صف ارسال حسابداری ثبت شد (${invoiceNo}).`;
-      }
-    }
-  }
-
-  crmRepo.update((d) => {
-    d.deals[dealIdx] = {
-      ...d.deals[dealIdx],
-      accountingSyncStatus: 'synced',
-      accountingInvoiceNo: invoiceNo,
-    };
-    d.accountingLogs.unshift({
-      id: `acclog-${Date.now()}`,
-      timestamp: formatPersianDateTime(),
-      direction: 'OUTBOUND',
-      resource: 'invoice',
-      mode,
-      status: 'success',
-      affectedCount: 1,
-      summary,
-      payloadPreview: JSON.stringify(outboundPayload).slice(0, 350),
-    });
+// Accounting output is intentionally disabled at the server boundary. UI/provider labels are not a security control.
+app.post('/api/integrations/accounting/push-deal/:dealId', (req, res) => {
+  const isNamedSepidar = /sepidar|سپیدار/i.test(crmRepo.read().accountingConfig.providerName || '');
+  return res.status(405).json({
+    ok: false,
+    code: isNamedSepidar ? 'SEPIDAR_READ_ONLY' : 'ACCOUNTING_WRITE_DISABLED',
+    error: 'ارسال داده به نرم‌افزار حسابداری از این مسیر غیرفعال است؛ عملیات خروجی فقط پس از مجوز مستقل سرور قابل افزودن است.',
   });
-
-  res.json({ ok: true, invoiceNo, summary });
 });
 
 // ==================== WEBSITE (sanatpish.com) INTEGRATION MANAGEMENT ====================

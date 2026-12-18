@@ -502,6 +502,7 @@ test('HTTP commercial journey keeps manual payments pending and makes approvals/
   crmRepo.update((db: any) => {
     const actor = db.users.find((user: any) => user.id === salesUserId);
     actor.permissionOverrides.shipping = ['view', 'edit', 'create'];
+    actor.permissionOverrides.supply = ['view', 'edit', 'create'];
     db.orders.unshift({ id: 'order-owned-not-ready', orderNumber: 'ORD-NOT-READY', assignedUserId: salesUserId, contactId: 'contact-owned', customerName: 'Owned customer', items: [], financialStatus: 'paid', status: 'confirmed', shippingStatus: 'not_shipped', supplyStatus: 'pending_check' });
     db.orders.unshift({ id: 'order-owned-pickup', orderNumber: 'ORD-PICKUP', assignedUserId: salesUserId, contactId: 'contact-owned', customerName: 'Owned customer', items: [], financialStatus: 'paid', status: 'in_progress', shippingStatus: 'ready_to_ship', supplyStatus: 'ready' });
     db.shipments.unshift({ id: 'shipment-owned-pickup', code: 'SHP-PICKUP', orderId: 'order-owned-pickup', orderNumber: 'ORD-PICKUP', contactId: 'contact-owned', customerName: 'Owned customer', method: 'in_person_pickup', status: 'ready', items: [], createdBy: 'test', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() });
@@ -535,6 +536,108 @@ test('HTTP commercial journey keeps manual payments pending and makes approvals/
   assert.equal(pickupCollected.body.data.status, 'delivered');
 
   crmRepo.update((db: any) => {
+    let catalog = db.priceListItems.find((item: any) => item.sku === 'SHIP-REAL-1');
+    if (!catalog) {
+      catalog = { id: 'catalog-shipment-fixture', code: 'SHIP-REAL-1', sku: 'SHIP-REAL-1', title: 'قلم آزمایشی مرسوله', stockQuantity: 12, prices: {}, updatedAt: new Date().toISOString() };
+      db.priceListItems.push(catalog);
+    }
+    catalog.sku = 'SHIP-REAL-1';
+    catalog.title = 'قلم آزمایشی مرسوله';
+    catalog.stockQuantity = 12;
+    db.orders.unshift({
+      id: 'order-real-items', orderNumber: 'ORD-REAL-ITEMS', assignedUserId: salesUserId,
+      contactId: 'contact-owned', customerName: 'Owned customer', financialStatus: 'paid',
+      status: 'in_progress', shippingStatus: 'not_shipped', supplyStatus: 'ready', history: [],
+      finalInvoiceId: undefined,
+      items: [{ id: 'line-real-1', sku: 'SHIP-REAL-1', title: 'قلم آزمایشی مرسوله', quantity: 3, shippedQuantity: 0, suppliedQuantity: 0, returnedQuantity: 0, supplyStatus: 'ready_for_delivery' }],
+    });
+    db.orders.unshift({
+      id: 'order-unpaid-shipment', orderNumber: 'ORD-UNPAID', assignedUserId: salesUserId,
+      contactId: 'contact-owned', customerName: 'Owned customer', financialStatus: 'unpaid',
+      status: 'confirmed', shippingStatus: 'not_shipped', supplyStatus: 'ready', items: [],
+    });
+    db.shipments.unshift({ id: 'shipment-unpaid-existing', code: 'SHP-UNPAID', orderId: 'order-unpaid-shipment', orderNumber: 'ORD-UNPAID', customerName: 'Owned customer', method: 'freight', status: 'in_transit', items: [], createdBy: 'test', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() });
+  });
+  const unrelatedSupplyRequest = await api('/api/crm/supply', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ orderId: 'order-real-items', sku: 'NOT-ORDERED', title: 'قلم نامرتبط', requestedQty: 1 }),
+  });
+  assert.equal(unrelatedSupplyRequest.response.status, 400);
+  assert.equal(unrelatedSupplyRequest.body.code, 'SUPPLY_ITEM_INVALID');
+  const realSupplyRequest = await api('/api/crm/supply', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ orderId: 'order-real-items', sku: 'SHIP-REAL-1', title: 'قلم آزمایشی مرسوله', requestedQty: 2 }),
+  });
+  assert.equal(realSupplyRequest.response.status, 201);
+  const prematureSupplyReady = await api(`/api/crm/supply/${realSupplyRequest.body.data.id}`, {
+    method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'ready_for_delivery' }),
+  });
+  assert.equal(prematureSupplyReady.response.status, 409);
+  const availableSupply = await api(`/api/crm/supply/${realSupplyRequest.body.data.id}`, {
+    method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'available', availableQty: 2 }),
+  });
+  assert.equal(availableSupply.response.status, 200);
+  const reservedSupply = await api(`/api/crm/supply/${realSupplyRequest.body.data.id}`, {
+    method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'ready_for_delivery', reservedQty: 2 }),
+  });
+  assert.equal(reservedSupply.response.status, 200);
+
+  const unpaidShipment = await api('/api/crm/shipments', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ orderId: 'order-unpaid-shipment', method: 'freight', carrierName: 'Test carrier', trackingCode: 'TEST-0' }),
+  });
+  assert.equal(unpaidShipment.response.status, 409);
+  assert.equal(unpaidShipment.body.code, 'FULFILLMENT_FINANCE_REQUIRED');
+  const unpaidDelivery = await api('/api/crm/shipments/shipment-unpaid-existing', {
+    method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'delivered' }),
+  });
+  assert.equal(unpaidDelivery.response.status, 409);
+  assert.equal(unpaidDelivery.body.code, 'FULFILLMENT_FINANCE_REQUIRED');
+  const wrongShipmentItem = await api('/api/crm/shipments', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ orderId: 'order-real-items', method: 'freight', carrierName: 'Test carrier', trackingCode: 'TEST-1', items: [{ orderItemId: 'foreign-line', sku: 'WRONG', quantity: 1 }] }),
+  });
+  assert.equal(wrongShipmentItem.response.status, 400);
+  assert.equal(wrongShipmentItem.body.code, 'INVALID_SHIPMENT_ITEM');
+  const overShipmentItem = await api('/api/crm/shipments', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ orderId: 'order-real-items', method: 'freight', carrierName: 'Test carrier', trackingCode: 'TEST-2', items: [{ orderItemId: 'line-real-1', sku: 'SHIP-REAL-1', quantity: 4 }] }),
+  });
+  assert.equal(overShipmentItem.response.status, 409);
+  assert.equal(overShipmentItem.body.code, 'SHIPMENT_QUANTITY_EXCEEDED');
+  const firstPartialShipment = await api('/api/crm/shipments', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ orderId: 'order-real-items', method: 'freight', carrierName: 'Test carrier', trackingCode: 'TEST-3', items: [{ orderItemId: 'line-real-1', sku: 'SHIP-REAL-1', quantity: 1 }] }),
+  });
+  assert.equal(firstPartialShipment.response.status, 201);
+  assert.equal(firstPartialShipment.body.data.isPartial, true);
+  assert.equal(crmRepo.read().orders.find((order: any) => order.id === 'order-real-items').items[0].shippedQuantity, 0);
+  assert.equal(crmRepo.read().priceListItems.find((item: any) => item.sku === 'SHIP-REAL-1').stockQuantity, 12);
+  const duplicateReservedQuantity = await api('/api/crm/shipments', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ orderId: 'order-real-items', method: 'freight', carrierName: 'Test carrier', trackingCode: 'TEST-4', items: [{ orderItemId: 'line-real-1', sku: 'SHIP-REAL-1', quantity: 3 }] }),
+  });
+  assert.equal(duplicateReservedQuantity.response.status, 409);
+  const firstDelivery = await api(`/api/crm/shipments/${firstPartialShipment.body.data.id}`, {
+    method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'delivered' }),
+  });
+  assert.equal(firstDelivery.response.status, 200);
+  assert.equal(crmRepo.read().orders.find((order: any) => order.id === 'order-real-items').items[0].shippedQuantity, 1);
+  assert.equal(crmRepo.read().priceListItems.find((item: any) => item.sku === 'SHIP-REAL-1').stockQuantity, 11);
+  const repeatedDelivery = await api(`/api/crm/shipments/${firstPartialShipment.body.data.id}`, {
+    method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'delivered' }),
+  });
+  assert.equal(repeatedDelivery.response.status, 200);
+  assert.equal(crmRepo.read().orders.find((order: any) => order.id === 'order-real-items').items[0].shippedQuantity, 1);
+  assert.equal(crmRepo.read().priceListItems.find((item: any) => item.sku === 'SHIP-REAL-1').stockQuantity, 11);
+  const finalPartialShipment = await api('/api/crm/shipments', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ orderId: 'order-real-items', method: 'freight', carrierName: 'Test carrier', trackingCode: 'TEST-5', items: [{ orderItemId: 'line-real-1', sku: 'SHIP-REAL-1', quantity: 2 }] }),
+  });
+  assert.equal(finalPartialShipment.response.status, 201);
+  assert.equal(finalPartialShipment.body.data.isPartial, false);
+
+  crmRepo.update((db: any) => {
     db.accountingConfig.providerName = 'سپیدار';
     const actor = db.users.find((user: any) => user.id === salesUserId);
     actor.permissionOverrides.integrations = ['view', 'edit'];
@@ -543,9 +646,14 @@ test('HTTP commercial journey keeps manual payments pending and makes approvals/
   const sepidarPush = await api('/api/integrations/accounting/push-deal/deal-sepidar-readonly-test', { method: 'POST' });
   assert.equal(sepidarPush.response.status, 405);
   assert.equal(sepidarPush.body.code, 'SEPIDAR_READ_ONLY');
+  crmRepo.update((db: any) => { db.accountingConfig.providerName = 'نام دلخواه مدیر'; });
+  const renamedProviderPush = await api('/api/integrations/accounting/push-deal/deal-sepidar-readonly-test', { method: 'POST' });
+  assert.equal(renamedProviderPush.response.status, 405);
+  assert.equal(renamedProviderPush.body.code, 'ACCOUNTING_WRITE_DISABLED');
+  crmRepo.update((db: any) => { db.accountingConfig.providerName = 'سپیدار'; });
   const simulatedSepidarSync = await api('/api/integrations/accounting/sync-prices', {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ simulatePercentChange: 5 }),
   });
-  assert.equal(simulatedSepidarSync.response.status, 400);
+  assert.equal(simulatedSepidarSync.response.status, 403);
   assert.equal(simulatedSepidarSync.body.code, 'SEPIDAR_READ_ONLY');
 });

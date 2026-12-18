@@ -724,8 +724,15 @@ export function createFinanceSupplyRouter(): Router {
   router.post('/api/crm/supply', requireStaffAuth, requirePermission('supply', 'create'), (req, res) => {
     const ctx = req.staffAuth!;
     const { orderId, inquiryId, proformaId, sku, title, requestedQty, supplierName, responseNote } = req.body || {};
-    if (!title && !sku) {
-      return res.status(400).json({ ok: false, error: 'نام کالا یا کد SKU الزامی است.' });
+    if (!orderId) return res.status(400).json({ ok: false, code: 'SUPPLY_ORDER_REQUIRED', error: 'درخواست بررسی موجودی باید به سفارش مرتبط باشد.' });
+    const db = crmRepo.read();
+    const order = db.orders.find((entry) => entry.id === orderId);
+    if (!order) return res.status(404).json({ ok: false, code: 'SUPPLY_ORDER_NOT_FOUND', error: 'سفارش مرتبط یافت نشد.' });
+    const matchingLines = order.items.filter((line) => (sku && line.sku === String(sku).trim()) || (title && line.title === String(title).trim()));
+    const matchingLine = matchingLines[0];
+    const quantity = Number(requestedQty);
+    if (matchingLines.length !== 1 || !matchingLine || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > Number(matchingLine.quantity) - Number(matchingLine.suppliedQuantity || 0)) {
+      return res.status(400).json({ ok: false, code: 'SUPPLY_ITEM_INVALID', error: 'کالا و تعداد باید با قلم تحویل‌نشدهٔ همان سفارش منطبق باشد.' });
     }
     const now = new Date().toISOString();
     let created!: SupplyRequestRecord;
@@ -737,9 +744,9 @@ export function createFinanceSupplyRouter(): Router {
         orderId,
         inquiryId,
         proformaId,
-        sku: String(sku || '').trim(),
-        title: String(title || sku).trim(),
-        requestedQty: Math.max(1, Number(requestedQty) || 1),
+        sku: matchingLine.sku,
+        title: matchingLine.title,
+        requestedQty: quantity,
         status: 'needs_check',
         stockSource: 'crm_unverified',
         supplierName: supplierName ? String(supplierName).trim() : undefined,
@@ -756,21 +763,43 @@ export function createFinanceSupplyRouter(): Router {
   router.patch('/api/crm/supply/:id', requireStaffAuth, requirePermission('supply', 'edit'), (req, res) => {
     const ctx = req.staffAuth!;
     const db = crmRepo.read();
-    if (!db.supplyRequests.some((s) => s.id === req.params.id)) {
-      return res.status(404).json({ ok: false, error: 'درخواست تامین یافت نشد.' });
+    const existingSupply = db.supplyRequests.find((s) => s.id === req.params.id);
+    if (!existingSupply) return res.status(404).json({ ok: false, error: 'درخواست تامین یافت نشد.' });
+    const patch = req.body || {};
+    const validSupplyStatuses = ['needs_check', 'available', 'reserved', 'shortage', 'needs_procurement', 'procuring', 'ready_for_delivery', 'out_of_stock'];
+    if (patch.status !== undefined && !validSupplyStatuses.includes(String(patch.status))) return res.status(400).json({ ok: false, code: 'SUPPLY_STATUS_INVALID', error: 'وضعیت تأمین معتبر نیست.' });
+    const supplyTransitions: Record<string, string[]> = {
+      needs_check: ['available', 'shortage', 'needs_procurement', 'procuring', 'out_of_stock'],
+      available: ['reserved', 'ready_for_delivery', 'shortage', 'procuring'],
+      reserved: ['ready_for_delivery', 'shortage'],
+      shortage: ['needs_procurement', 'procuring', 'available', 'out_of_stock'],
+      needs_procurement: ['procuring', 'out_of_stock'],
+      procuring: ['available', 'shortage', 'out_of_stock'],
+      out_of_stock: ['procuring', 'available'],
+      ready_for_delivery: ['reserved', 'shortage'],
+    };
+    if (patch.status !== undefined && patch.status !== existingSupply.status && !(supplyTransitions[existingSupply.status] || []).includes(String(patch.status))) {
+      return res.status(409).json({ ok: false, code: 'SUPPLY_TRANSITION_INVALID', error: 'تغییر مرحلهٔ بررسی، تأمین و آمادگی انبار به این وضعیت مجاز نیست.' });
     }
+    for (const key of ['availableQty', 'reservedQty'] as const) {
+      if (patch[key] !== undefined && (!Number.isSafeInteger(Number(patch[key])) || Number(patch[key]) < 0)) return res.status(400).json({ ok: false, code: 'SUPPLY_QUANTITY_INVALID', error: 'تعداد موجودی و رزرو باید عدد صحیح نامنفی باشد.' });
+    }
+    const nextAvailable = patch.availableQty === undefined ? Number(existingSupply.availableQty || 0) : Number(patch.availableQty);
+    const nextReserved = patch.reservedQty === undefined ? Number(existingSupply.reservedQty || 0) : Number(patch.reservedQty);
+    const nextStatus = patch.status ?? existingSupply.status;
+    if (nextStatus === 'available' && nextAvailable < Number(existingSupply.requestedQty)) return res.status(409).json({ ok: false, code: 'SUPPLY_AVAILABLE_QUANTITY_REQUIRED', error: 'برای اعلام موجودی، تعداد قابل‌دسترس باید نیاز سفارش را پوشش دهد.' });
+    if (['reserved', 'ready_for_delivery'].includes(nextStatus) && nextReserved < Number(existingSupply.requestedQty)) return res.status(409).json({ ok: false, code: 'SUPPLY_RESERVATION_REQUIRED', error: 'برای رزرو یا آمادگی تحویل، رزرو کامل تعداد درخواستی الزامی است.' });
     const now = new Date().toISOString();
     let updated!: SupplyRequestRecord;
     crmRepo.update((d) => {
       const item = d.supplyRequests.find((s) => s.id === req.params.id)!;
-      const p = req.body || {};
-      if (p.status !== undefined) item.status = p.status;
-      if (p.availableQty !== undefined) item.availableQty = Math.max(0, Number(p.availableQty) || 0);
-      if (p.reservedQty !== undefined) item.reservedQty = Math.max(0, Number(p.reservedQty) || 0);
-      if (p.reservationExpiresAt !== undefined) item.reservationExpiresAt = String(p.reservationExpiresAt);
-      if (p.expectedSupplyDate !== undefined) item.expectedSupplyDate = String(p.expectedSupplyDate);
-      if (p.supplierName !== undefined) item.supplierName = String(p.supplierName);
-      if (p.responseNote !== undefined) item.responseNote = String(p.responseNote);
+      if (patch.status !== undefined) item.status = patch.status;
+      if (patch.availableQty !== undefined) item.availableQty = Number(patch.availableQty);
+      if (patch.reservedQty !== undefined) item.reservedQty = Number(patch.reservedQty);
+      if (patch.reservationExpiresAt !== undefined) item.reservationExpiresAt = String(patch.reservationExpiresAt);
+      if (patch.expectedSupplyDate !== undefined) item.expectedSupplyDate = String(patch.expectedSupplyDate);
+      if (patch.supplierName !== undefined) item.supplierName = String(patch.supplierName);
+      if (patch.responseNote !== undefined) item.responseNote = String(patch.responseNote);
       item.stockSource = 'warehouse_checked';
       item.respondedBy = ctx.user.fullName;
       item.updatedAt = now;
@@ -828,6 +857,9 @@ export function createFinanceSupplyRouter(): Router {
     const db = crmRepo.read();
     const order = db.orders.find((o) => o.id === orderId);
     if (!order) return res.status(404).json({ ok: false, error: 'سفارش جهت ثبت ارسال یافت نشد.' });
+    if (order.financialStatus !== 'paid' && order.financialStatus !== 'credit_approved') {
+      return res.status(409).json({ ok: false, code: 'FULFILLMENT_FINANCE_REQUIRED', error: 'ارسال فقط پس از تأیید پرداخت یا اعتبار سفارش مجاز است.' });
+    }
     if (method === 'in_person_pickup') {
       if (order.supplyStatus !== 'ready') {
         return res.status(409).json({ ok: false, code: 'PICKUP_NOT_READY', error: 'تحویل حضوری فقط پس از ثبت آمادگی کامل انبار مجاز است.' });
@@ -835,53 +867,51 @@ export function createFinanceSupplyRouter(): Router {
     } else if (!String(carrierName || '').trim() || !String(trackingCode || '').trim()) {
       return res.status(400).json({ ok: false, code: 'SHIPMENT_TRACKING_REQUIRED', error: 'برای ارسال بیرونی، نام حمل‌کننده و کد رهگیری واقعی الزامی است.' });
     }
-
-    const shipItems =
-      Array.isArray(items) && items.length > 0
-        ? items.map((it: any) => ({
-            orderItemId: String(it.orderItemId || ''),
-            sku: String(it.sku || ''),
-            title: String(it.title || 'کالا'),
-            quantity: Math.max(1, Number(it.quantity) || 1),
-          }))
-        : order.items.map((it) => ({
-            orderItemId: it.id,
-            sku: it.sku,
-            title: it.title,
-            quantity: Math.max(1, it.quantity - (it.shippedQuantity || 0)),
-          }));
+    const requestedItems = Array.isArray(items) && items.length > 0 ? items : order.items
+      .filter((line) => Number(line.quantity) - Number(line.shippedQuantity || 0) > 0)
+      .map((line) => ({ orderItemId: line.id, sku: line.sku, title: line.title,
+        quantity: Number(line.quantity) - Number(line.shippedQuantity || 0) }));
+    if (!Array.isArray(requestedItems) || requestedItems.length === 0) {
+      return res.status(409).json({ ok: false, code: 'NO_REMAINING_ITEMS', error: 'برای این سفارش کالای تحویل‌نشده‌ای باقی نمانده است.' });
+    }
+    const reservedByLine = new Map<string, number>();
+    for (const shipment of db.shipments.filter((entry) => entry.orderId === order.id && entry.status !== 'cancelled' && entry.status !== 'delivered')) {
+      for (const entry of shipment.items || []) {
+        const key = entry.orderItemId || `sku:${entry.sku}`;
+        reservedByLine.set(key, (reservedByLine.get(key) || 0) + Number(entry.quantity || 0));
+      }
+    }
+    const shipItems: { orderItemId: string; sku: string; title: string; quantity: number }[] = [];
+    const seenLines = new Set<string>();
+    for (const raw of requestedItems) {
+      const rawId = String(raw?.orderItemId || '');
+      const rawSku = String(raw?.sku || '');
+      const line = order.items.find((candidate) => (rawId && candidate.id === rawId) || (rawSku && candidate.sku === rawSku));
+      const quantity = Number(raw?.quantity);
+      if (!line || !Number.isSafeInteger(quantity) || quantity < 1 || (rawId && rawId !== line.id) ||
+          (rawSku && rawSku !== line.sku) || seenLines.has(line.id)) {
+        return res.status(400).json({ ok: false, code: 'INVALID_SHIPMENT_ITEM', error: 'اقلام مرسوله باید به‌صورت یکتا و دقیقاً از اقلام همین سفارش انتخاب شوند.' });
+      }
+      const reserved = reservedByLine.get(line.id) || reservedByLine.get(`sku:${line.sku}`) || 0;
+      const remaining = Number(line.quantity) - Number(line.shippedQuantity || 0) - reserved;
+      if (quantity > remaining) {
+        return res.status(409).json({ ok: false, code: 'SHIPMENT_QUANTITY_EXCEEDED', error: `تعداد انتخابی کالای «${line.title}» از باقیماندهٔ قابل ارسال بیشتر است.` });
+      }
+      seenLines.add(line.id);
+      shipItems.push({ orderItemId: line.id, sku: line.sku, title: line.title, quantity });
+    }
 
     const now = new Date().toISOString();
     let created!: ShipmentRecord;
 
     crmRepo.update((d) => {
       const targetOrd = d.orders.find((o) => o.id === order.id)!;
-      if (method !== 'in_person_pickup') {
-        for (const sItem of shipItems) {
-          const line = targetOrd.items.find(
-            (li) => (sItem.orderItemId && li.id === sItem.orderItemId) || (sItem.sku && li.sku === sItem.sku)
-          );
-          if (line) {
-            line.shippedQuantity = Math.min(line.quantity, (line.shippedQuantity || 0) + sItem.quantity);
-          }
-          // Automatically deduct shipped quantity from warehouse catalog stock if final invoice hasn't already deducted it
-          if (!targetOrd.finalInvoiceId) {
-            const catIdx = d.priceListItems.findIndex(
-              (ci) =>
-                (sItem.sku && ci.sku.toLowerCase() === sItem.sku.toLowerCase()) ||
-                ci.title.trim() === sItem.title.trim()
-            );
-            if (catIdx >= 0) {
-              d.priceListItems[catIdx].stockQuantity = Math.max(
-                0,
-                (Number(d.priceListItems[catIdx].stockQuantity) || 0) - sItem.quantity
-              );
-              d.priceListItems[catIdx].updatedAt = now;
-            }
-          }
-        }
-      }
-      const isPartial = targetOrd.items.some((li) => (li.shippedQuantity || 0) < li.quantity);
+      const isPartial = targetOrd.items.some((li) => {
+        const reserved = d.shipments.filter((entry) => entry.orderId === targetOrd.id && entry.status !== 'cancelled' && entry.status !== 'delivered')
+          .flatMap((entry) => entry.items || []).filter((entry) => entry.orderItemId === li.id).reduce((sum, entry) => sum + Number(entry.quantity || 0), 0);
+        const selected = shipItems.filter((entry) => entry.orderItemId === li.id).reduce((sum, entry) => sum + entry.quantity, 0);
+        return Number(li.shippedQuantity || 0) + reserved + selected < Number(li.quantity);
+      });
       const seq = d.shipments.length + 8001;
 
       created = {
@@ -936,6 +966,7 @@ export function createFinanceSupplyRouter(): Router {
       return res.status(404).json({ ok: false, error: 'مرسوله یافت نشد.' });
     }
     const patch = req.body || {};
+    const wasAlreadyDelivered = existingShipment.status === 'delivered';
     const allowedTransitions: Record<string, string[]> = {
       preparing: ['ready', 'delayed', 'cancelled'],
       ready: existingShipment.method === 'in_person_pickup' ? ['delivered', 'delayed', 'cancelled'] : ['in_transit', 'delayed', 'cancelled'],
@@ -953,6 +984,18 @@ export function createFinanceSupplyRouter(): Router {
     if (patch.status === 'in_transit' && existingShipment.method !== 'in_person_pickup' &&
       !(patch.trackingCode || existingShipment.trackingCode) ) {
       return res.status(400).json({ ok: false, code: 'SHIPMENT_TRACKING_REQUIRED', error: 'پیش از حرکت مرسوله، کد رهگیری واقعی ثبت شود.' });
+    }
+    if (patch.status === 'delivered' && existingShipment.status !== 'delivered') {
+      const linkedOrder = db.orders.find((order) => order.id === existingShipment.orderId);
+      if (!linkedOrder || (linkedOrder.financialStatus !== 'paid' && linkedOrder.financialStatus !== 'credit_approved')) {
+        return res.status(409).json({ ok: false, code: 'FULFILLMENT_FINANCE_REQUIRED', error: 'تحویل فقط پس از تأیید پرداخت یا اعتبار سفارش مجاز است.' });
+      }
+      for (const shipItem of existingShipment.items || []) {
+        const line = linkedOrder.items.find((item) => item.id === shipItem.orderItemId);
+        if (!line || Number(line.shippedQuantity || 0) + Number(shipItem.quantity) > Number(line.quantity)) {
+          return res.status(409).json({ ok: false, code: 'SHIPMENT_QUANTITY_EXCEEDED', error: 'تعداد تحویل این مرسوله با باقیماندهٔ سفارش سازگار نیست.' });
+        }
+      }
     }
     const now = new Date().toISOString();
     let updated!: ShipmentRecord;
@@ -972,10 +1015,11 @@ export function createFinanceSupplyRouter(): Router {
 
       const ord = d.orders.find((o) => o.id === shp.orderId);
       if (ord) {
-        if (shp.status === 'delivered' && shp.method === 'in_person_pickup') {
+        if (shp.status === 'delivered' && !wasAlreadyDelivered) {
           for (const shipItem of shp.items) {
-            const line = ord.items.find((item) => (shipItem.orderItemId && item.id === shipItem.orderItemId) || (shipItem.sku && item.sku === shipItem.sku));
-            if (line) line.shippedQuantity = Math.min(line.quantity, (line.shippedQuantity || 0) + shipItem.quantity);
+            const line = ord.items.find((item) => item.id === shipItem.orderItemId);
+            if (!line) continue; // Prevalidated against the linked order before entering the transaction.
+            line.shippedQuantity = Number(line.shippedQuantity || 0) + Number(shipItem.quantity);
             if (!ord.finalInvoiceId) {
               const catalogItem = d.priceListItems.find((item) =>
                 (shipItem.sku && item.sku.toLowerCase() === shipItem.sku.toLowerCase()) || item.title.trim() === shipItem.title.trim()

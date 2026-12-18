@@ -12,6 +12,11 @@ export type CustomerJourneyOrder = {
   paymentMethod?: string | null;
   finalAmount?: number | null;
   requestedDeliveryDate?: string | null;
+  agreedDeliveryDate?: string | null;
+  actualDeliveryDate?: string | null;
+  supplyStatus?: string | null;
+  shippingStatus?: string | null;
+  nextAction?: string | null;
   shippingMethod?: string | null;
   trackingCode?: string | null;
 };
@@ -25,6 +30,9 @@ export type PurchaseJourneyState = {
   amount?: number;
   deadline?: string;
   delivery?: string;
+  agreedDelivery?: string;
+  actualDelivery?: string;
+  operationalStatus?: string;
   trackingCode?: string;
 };
 
@@ -47,6 +55,11 @@ export function derivePurchaseJourney({ quote, order, now = Date.now() }: {
     const cancelled = order.status === "cancelled";
     const amount = Number(order.finalAmount);
     const delivery = validDate(order.requestedDeliveryDate);
+    const agreedDelivery = validDate(order.agreedDeliveryDate);
+    const actualDelivery = validDate(order.actualDeliveryDate);
+    const supplyLabel: Record<string, string> = { pending_check: 'در انتظار بررسی موجودی', checking: 'در حال بررسی موجودی', shortage: 'دارای کسری موجودی', procuring: 'در حال تأمین', partial_ready: 'بخشی از سفارش آماده است', ready: 'آماده مراجعه/ارسال' };
+    const shippingLabel: Record<string, string> = { preparing: 'در حال آماده‌سازی ارسال', ready_to_ship: 'آماده تحویل به حمل‌کننده', partially_shipped: 'بخشی از سفارش تحویل/ارسال شده', shipped: 'در مسیر ارسال', delivered: 'تحویل کامل', delayed: 'دارای تأخیر' };
+    const operationalStatus = order.shippingStatus ? (shippingLabel[order.shippingStatus] || `وضعیت ارسال: ${order.shippingStatus}`) : order.supplyStatus ? (supplyLabel[order.supplyStatus] || `وضعیت انبار: ${order.supplyStatus}`) : undefined;
     const state: PurchaseJourneyState = {
       activeStep: settled ? 3 : 2,
       closed: cancelled,
@@ -55,6 +68,9 @@ export function derivePurchaseJourney({ quote, order, now = Date.now() }: {
       responsible: "",
       ...(Number.isFinite(amount) && amount > 0 ? { amount } : {}),
       ...(delivery ? { delivery } : {}),
+      ...(agreedDelivery ? { agreedDelivery } : {}),
+      ...(actualDelivery ? { actualDelivery } : {}),
+      ...(operationalStatus ? { operationalStatus } : {}),
       ...(order.trackingCode?.trim() ? { trackingCode: order.trackingCode.trim() } : {}),
     };
 
@@ -114,13 +130,17 @@ export function derivePurchaseJourney({ quote, order, now = Date.now() }: {
         : "رهگیری پس از ثبت اطلاعات ارسال توسط فروش یا انبار نمایش داده می‌شود.";
       state.responsible = order.trackingCode ? "مشتری" : "فروش و ارسال";
     } else {
-      state.statusText = order.status === "processing"
+      state.statusText = operationalStatus ? `پرداخت تأیید شده است؛ ${operationalStatus}.` : order.status === "processing"
         ? "پرداخت تأیید شده است؛ سفارش در مرحله آماده‌سازی است."
         : "پرداخت تأیید شده است؛ سفارش در صف پذیرش و آماده‌سازی قرار دارد.";
-      state.nextAction = order.shippingMethod === "pickup"
-        ? "برای دریافت حضوری فقط پس از اعلام آماده‌بودن سفارش مراجعه کنید."
-        : "تا ثبت وضعیت ارسال و کد رهگیری، منتظر به‌روزرسانی فروش یا انبار بمانید.";
-      state.responsible = "انبار و ارسال";
+      state.nextAction = order.nextAction || (order.shippingStatus === "delayed"
+        ? "انبار یا ارسال تاریخ جدید را اعلام می‌کند؛ برای هماهنگی با پشتیبانی تماس بگیرید."
+        : order.shippingStatus === "ready_to_ship" && order.shippingMethod === "pickup"
+          ? "سفارش آماده مراجعه است؛ پیش از حرکت ساعت تحویل را با پشتیبانی هماهنگ کنید."
+          : order.shippingMethod === "pickup"
+            ? "برای دریافت حضوری فقط پس از اعلام آماده‌بودن سفارش مراجعه کنید."
+            : "تا ثبت وضعیت ارسال و کد رهگیری، منتظر به‌روزرسانی فروش یا انبار بمانید.");
+      state.responsible = order.shippingStatus === "delayed" ? "انبار و پشتیبانی" : "انبار و ارسال";
     }
     return state;
   }

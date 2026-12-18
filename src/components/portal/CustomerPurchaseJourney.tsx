@@ -45,6 +45,9 @@ export function CustomerPurchaseJourney({ quote, order }: {
           {state.amount !== undefined && <span>مبلغ معتبر: <b>{formatPrice(state.amount)} تومان</b></span>}
           {deadline && <span>اعتبار تا: <b>{deadline}</b></span>}
           {delivery && <span>تاریخ درخواستی دریافت: <b>{delivery}</b></span>}
+          {state.operationalStatus && <span>وضعیت انبار/ارسال: <b>{state.operationalStatus}</b></span>}
+          {state.agreedDelivery && <span>تاریخ اعلامی انبار: <b>{state.agreedDelivery}</b></span>}
+          {state.actualDelivery && <span>تاریخ تحویل واقعی: <b>{state.actualDelivery}</b></span>}
           {order?.paymentMethod && <span>روش پرداخت ثبت‌شده: <b>{order.paymentMethod}</b></span>}
           {order?.shippingMethod && <span>نحوه دریافت: <b>{order.shippingMethod === "pickup" ? "مراجعه حضوری پس از اعلام آمادگی" : order.shippingMethod}</b></span>}
           {state.trackingCode && <span>کد رهگیری: <bdi dir="ltr">{state.trackingCode}</bdi></span>}
