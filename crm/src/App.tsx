@@ -18,10 +18,12 @@ import TopHeader, { TopNotificationItem } from './components/TopHeader';
 import AuthGate from './components/AuthGate';
 import { crmApi, getAuthToken, setAuthToken, setOnUnauthorizedHandler } from './services/crmApi';
 import { UnsavedEditTracker } from './services/unsavedEditTracker';
+import { deriveSalesDashboardMetrics } from './utils/salesDashboardMetrics';
 import { CheckCircle2, AlertCircle, Loader2 } from 'lucide-react';
 
 // Route-level code splitting for all heavy CRM modules
 const MyWorkspaceView = lazy(() => import('./components/MyWorkspaceView'));
+const SalesDashboardView = lazy(() => import('./components/SalesDashboardView'));
 const InquiriesInboxView = lazy(() => import('./components/InquiriesInboxView'));
 const QuickSaleModal = lazy(() => import('./components/QuickSaleModal'));
 const OrdersShippingView = lazy(() => import('./components/OrdersShippingView'));
@@ -38,7 +40,6 @@ const DealModal = lazy(() => import('./components/DealModal'));
 const DealDetailDrawer = lazy(() => import('./components/DealDetailDrawer'));
 const ActivityModal = lazy(() => import('./components/ActivityModal'));
 const FilterDrawer = lazy(() => import('./components/FilterDrawer'));
-const QuickAddModal = lazy(() => import('./components/QuickAddModal'));
 const OtherModulesView = lazy(() => import('./components/OtherModulesView'));
 const CardsView = lazy(() => import('./components/CardsView'));
 const ActivitiesView = lazy(() => import('./components/ActivitiesView'));
@@ -80,8 +81,10 @@ export default function App() {
   const [session, setSession] = useState<AuthenticatedSession | null>(null);
 
   // Navigation & Sidebar
-  const [isSidebarExpanded, setIsSidebarExpanded] = useState(true);
-  const [activeNavModule, setActiveNavModule] = useState('workspace');
+  const [isSidebarExpanded, setIsSidebarExpanded] = useState(() =>
+    typeof window === 'undefined' || window.matchMedia('(min-width: 768px)').matches,
+  );
+  const [activeNavModule, setActiveNavModule] = useState('sales-home');
   const [activeDossier, setActiveDossier] = useState<ActiveDossierTarget | null>(null);
 
   // Centralized persistent CRM database state (hydrated from /api/crm/bootstrap)
@@ -118,7 +121,6 @@ export default function App() {
   const [selectedDealForActivity, setSelectedDealForActivity] = useState<Deal | null>(null);
   const [smsTargetDeal, setSmsTargetDeal] = useState<Deal | null>(null);
   const [isFilterDrawerOpen, setIsFilterDrawerOpen] = useState(false);
-  const [quickAddType, setQuickAddType] = useState<string | null>(null);
 
   // Filter drawer options
   const [warningOnly, setWarningOnly] = useState(false);
@@ -402,25 +404,13 @@ export default function App() {
   const finalInvoices = bootstrap?.finalInvoices || [];
   const customerEvents = bootstrap?.customerEvents || [];
   const apiAuditLogs = bootstrap?.apiAuditLogs || [];
-
-  const proformasBadgeCount = useMemo(
-    () =>
-      proformas.filter(
-        (p) =>
-          p.status === 'inquiry_new' ||
-          p.status === 'revision_requested' ||
-          p.status === 'payment_completed'
-      ).length,
-    [proformas]
+  const salesMetrics = useMemo(
+    () => bootstrap ? deriveSalesDashboardMetrics(bootstrap) : null,
+    [bootstrap],
   );
 
-  const inquiriesBadgeCount = useMemo(
-    () =>
-      (bootstrap?.inquiries || []).filter(
-        (i: any) => !['converted', 'cancelled'].includes(i.status)
-      ).length,
-    [bootstrap?.inquiries]
-  );
+  const proformasBadgeCount = salesMetrics?.proformasNeedingAction.length || 0;
+  const inquiriesBadgeCount = salesMetrics?.inquiriesNeedingAction.length || 0;
 
   const approvalsBadgeCount = useMemo(
     () => (bootstrap?.approvalRequests || []).filter((a: any) => a.status === 'pending').length,
@@ -463,10 +453,7 @@ export default function App() {
     return items;
   }, [deals, bootstrap?.notifications]);
 
-  const warningDealsCount = useMemo(
-    () => (bootstrap?.activities || []).filter((a: any) => !a.isDone).length,
-    [bootstrap?.activities]
-  );
+  const warningDealsCount = salesMetrics?.followupsToday.length || 0;
 
   const handleRefresh = async () => {
     if (unsavedEditTrackerRef.current.isDirty() && !window.confirm('تغییرات ذخیره‌نشده دارید. تازه‌سازی می‌تواند آن‌ها را کنار بگذارد. ادامه می‌دهید؟')) return;
@@ -824,6 +811,7 @@ export default function App() {
           setActiveNavModule(item);
           setActiveDossier(null);
           setIsEditingPipeline(false);
+          if (window.matchMedia('(max-width: 767px)').matches) setIsSidebarExpanded(false);
         }}
         effectiveAuth={session.effective}
         warningDealsCount={warningDealsCount}
@@ -835,7 +823,7 @@ export default function App() {
       {/* Main Content Area */}
       <div
         className={`flex-1 flex flex-col transition-all duration-300 ease-in-out ${
-          isSidebarExpanded ? 'mr-64' : 'mr-16'
+          isSidebarExpanded ? 'mr-0 md:mr-64' : 'mr-16 md:mr-16'
         }`}
       >
         <TopHeader
@@ -844,9 +832,11 @@ export default function App() {
             if (type === 'deal') {
               setEditingDeal(null);
               setIsAddDealModalOpen(true);
-            } else {
-              setQuickAddType(type || 'deal');
+              return;
             }
+            setActiveDossier(null);
+            setActiveNavModule(type === 'activity' ? 'activities' : 'contacts');
+            if (window.matchMedia('(max-width: 767px)').matches) setIsSidebarExpanded(false);
           }}
           onOpenQuickSale={() => setIsQuickSaleOpen(true)}
           onOpenQuickCallLog={() => setIsQuickCallLogOpen(true)}
@@ -1037,7 +1027,19 @@ export default function App() {
             }
             return null;
           })() || (
-          activeNavModule === 'workspace' ? (
+          activeNavModule === 'sales-home' ? (
+            <main className="flex-1 overflow-auto">
+              <SalesDashboardView
+                bootstrap={bootstrap}
+                userName={session.user.fullName}
+                onNavigate={(mod) => {
+                  setActiveNavModule(mod);
+                  if (window.matchMedia('(max-width: 767px)').matches) setIsSidebarExpanded(false);
+                }}
+                onOpenDossier={openDossier}
+              />
+            </main>
+          ) : activeNavModule === 'workspace' ? (
             <main className="flex-1 overflow-auto">
               <MyWorkspaceView
                 bootstrap={bootstrap}
@@ -1465,27 +1467,6 @@ export default function App() {
             />
           )}
 
-          {quickAddType && (
-            <QuickAddModal
-              type={quickAddType}
-              isOpen={!!quickAddType}
-              onClose={() => setQuickAddType(null)}
-              stages={stages}
-              onAddDeal={(dealData) => {
-                void handleSaveDeal({
-                  title: dealData.title,
-                  customerName: dealData.customerName,
-                  amount: dealData.amount,
-                  currency: 'TOMAN',
-                  stageId: dealData.stageId,
-                  pipelineId: currentPipeline?.id || selectedPipelineId,
-                  pipelineName: currentPipeline?.name || 'کاریز سایت',
-                  hasWarning: true,
-                  tags: currentPipeline ? [currentPipeline.name] : [],
-                });
-              }}
-            />
-          )}
         </Suspense>
       </div>
     </div>

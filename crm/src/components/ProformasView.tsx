@@ -43,6 +43,7 @@ import {
 import {
   addDaysJalaliClient,
   formatJalaliDateClient,
+  formatExactPersianDateTime,
   formatPersianNumber,
   numberToPersianWords,
   toEnglishDigits,
@@ -202,7 +203,7 @@ export default function ProformasView({
   const [draftCurrency, setDraftCurrency] = useState<'IRR' | 'TOMAN'>('TOMAN');
   const [draftAssignedExpert, setDraftAssignedExpert] = useState<string>(salesReps[0] || '');
   const [draftSalesTermMode, setDraftSalesTermMode] = useState<'cash' | 'non_cash'>('cash');
-  const [draftAllowedMethods, setDraftAllowedMethods] = useState<PaymentMethodType[]>(['cash']);
+  const [draftAllowedMethods, setDraftAllowedMethods] = useState<PaymentMethodType[]>([]);
   const [draftNotes, setDraftNotes] = useState<string>('');
 
   // Seller Settings Modal State
@@ -224,11 +225,7 @@ export default function ProformasView({
     setDraftCurrency(item.currency || 'TOMAN');
     setDraftAssignedExpert(item.assignedExpert || salesReps[0] || '');
     setDraftSalesTermMode(item.salesTermMode || 'cash');
-    setDraftAllowedMethods(
-      item.allowedPaymentMethods && item.allowedPaymentMethods.length > 0
-        ? item.allowedPaymentMethods
-        : ['cash']
-    );
+    setDraftAllowedMethods(item.allowedPaymentMethods || []);
     setDraftNotes(item.notes || '');
     setIncludeStampDraft(item.includeStampOnFinalInvoice || Boolean(sellerProfile.stampImageDataUrl));
     setPreviewDocMode(item.status === 'final_invoice_issued' ? 'final_invoice' : 'proforma');
@@ -862,7 +859,9 @@ export default function ProformasView({
                 <div className="text-[11px] text-slate-600 tabular-nums">
                   روش پرداخت:{' '}
                   <span className="font-semibold">
-                    {PAYMENT_LABELS[selectedProforma.selectedPaymentMethod || 'cash']}
+                    {selectedProforma.selectedPaymentMethod
+                      ? PAYMENT_LABELS[selectedProforma.selectedPaymentMethod]
+                      : 'روش پرداخت ثبت نشده'}
                   </span>{' '}
                   · کد پیگیری: <span className="font-semibold">{selectedProforma.paymentReference || '—'}</span>{' '}
                   · تاریخ تسویه: {selectedProforma.paidAt || '—'}
@@ -1029,9 +1028,7 @@ export default function ProformasView({
                   <label className="block text-[11px] text-slate-600 mb-1">تاریخ ثبت‌شده در پیش‌فاکتور</label>
                   <input
                     type="text"
-                    value={selectedProforma.priceValidityDate
-                      ? new Date(selectedProforma.priceValidityDate).toLocaleString('fa-IR', { dateStyle: 'medium', timeStyle: 'short' })
-                      : draftValidUntil}
+                    value={formatExactPersianDateTime(selectedProforma.priceValidityDate) || draftValidUntil}
                     readOnly
                     aria-readonly="true"
                     className="w-full px-2.5 py-1.5 border border-slate-200 rounded-md bg-slate-50 text-slate-700"
@@ -1940,9 +1937,9 @@ export default function ProformasView({
                           </div>
                         </td>
                         <td className="py-3 px-4 text-slate-700 whitespace-nowrap">
-                          {(p.allowedPaymentMethods || ['cash'])
-                            .map((m) => PAYMENT_LABELS[m])
-                            .join(' / ')}
+                          {p.allowedPaymentMethods?.length
+                            ? p.allowedPaymentMethods.map((m) => PAYMENT_LABELS[m] || m).join(' / ')
+                            : 'ثبت نشده'}
                         </td>
                         <td className="py-3 px-4 text-left font-bold text-slate-900 tabular-nums whitespace-nowrap">
                           {p.payableAmount > 0
@@ -1952,7 +1949,10 @@ export default function ProformasView({
                             : 'در انتظار قیمت‌گذاری'}
                         </td>
                         <td className="py-3 px-4 text-slate-600 tabular-nums whitespace-nowrap">
-                          {toPersianDigits(p.validUntilJalali)}
+                          {formatExactPersianDateTime(p.priceValidityDate) || toPersianDigits(p.validUntilJalali)}
+                          {p.priceValidityDate && Date.parse(p.priceValidityDate) <= Date.now() && (
+                            <span className="mr-1.5 rounded-full bg-rose-50 px-1.5 py-0.5 text-[10px] font-bold text-rose-700">منقضی</span>
+                          )}
                         </td>
                         <td className="py-3 px-4 whitespace-nowrap">
                           <span className={`font-semibold ${st.textColor}`}>{st.label}</span>

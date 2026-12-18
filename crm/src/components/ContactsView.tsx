@@ -138,7 +138,7 @@ export default function ContactsView({
   const [newCity, setNewCity] = useState('تهران');
   const [newFieldOfActivity, setNewFieldOfActivity] = useState('');
   const [newPriceListId, setNewPriceListId] = useState(priceLists[0]?.id || 'pl-grade-e');
-  const [newAllowedMethods, setNewAllowedMethods] = useState<PaymentMethodType[]>(['cash']);
+  const [newAllowedMethods, setNewAllowedMethods] = useState<PaymentMethodType[]>([]);
   const [newCreditLimit, setNewCreditLimit] = useState('');
   const [newCheckLimit, setNewCheckLimit] = useState('');
   const [newOpenPortalImmediately, setNewOpenPortalImmediately] = useState(false);
@@ -174,7 +174,7 @@ export default function ContactsView({
       if (gradeFilter !== 'all' && c.priceListId !== gradeFilter) return false;
       if (
         paymentFilter !== 'all' &&
-        !(c.paymentProfile?.allowedMethods || ['cash']).includes(paymentFilter)
+        !(c.paymentProfile?.allowedMethods || []).includes(paymentFilter)
       ) {
         return false;
       }
@@ -349,8 +349,7 @@ export default function ContactsView({
     }
     setIsCreating(true);
     try {
-      const methods: PaymentMethodType[] =
-        newAllowedMethods.length > 0 ? newAllowedMethods : ['cash'];
+      const methods: PaymentMethodType[] = newAllowedMethods;
       await crmApi.createContact({
         name: newName.trim(),
         type: newType,
@@ -364,7 +363,7 @@ export default function ContactsView({
         priceListId: newPriceListId,
         paymentProfile: {
           allowedMethods: methods,
-          defaultMethod: methods[0],
+          defaultMethod: methods[0] || 'cash',
           cashDiscountPercent: 0,
           creditLimit: Number(newCreditLimit) || 0,
           creditUsed: 0,
@@ -391,8 +390,9 @@ export default function ContactsView({
       setNewAccountingCode('');
       setNewCreditLimit('');
       setNewCheckLimit('');
+      setNewAllowedMethods([]);
       setNewOpenPortalImmediately(false);
-      onShowToast('مشتری جدید با گرید و شرایط پرداخت انتخابی در دیتابیس ذخیره شد.');
+      onShowToast('مشتری جدید ثبت شد؛ روش پرداخت فقط در صورت ثبت صریح ذخیره می‌شود.');
     } catch (err: any) {
       onShowToast(err.message || 'خطا در ایجاد مشتری');
     } finally {
@@ -927,7 +927,7 @@ export default function ContactsView({
                   ) : (
                     paginatedContacts.map((c) => {
                       const pl = c.priceListId ? priceListMap.get(c.priceListId) : undefined;
-                      const methods = c.paymentProfile?.allowedMethods || ['cash'];
+                      const methods = c.paymentProfile?.allowedMethods || [];
                       const creditRem = Math.max(
                         0,
                         (c.paymentProfile?.creditLimit || 0) - (c.paymentProfile?.creditUsed || 0)
@@ -1018,14 +1018,16 @@ export default function ContactsView({
                           {/* Payment Profile (Cash / Credit / Check) */}
                           <td className="py-3 px-3">
                             <div className="font-semibold text-slate-800">
-                              {methods
+                              {methods.length > 0 ? methods
                                 .map((m) =>
                                   m === 'cash' ? 'نقدی' : m === 'credit' ? 'اعتباری' : 'چکی'
                                 )
-                                .join(' · ')}
+                                .join(' · ') : 'روش مجاز پرداخت ثبت نشده'}
                             </div>
                             <div className="text-[11px] text-slate-500 mt-0.5 font-mono tabular-nums">
-                              {methods.includes('credit') && (c.paymentProfile?.creditLimit || 0) > 0
+                              {methods.length === 0
+                                ? 'شرایط مالی هنوز تأیید نشده است'
+                                : methods.includes('credit') && (c.paymentProfile?.creditLimit || 0) > 0
                                 ? `اعتبار باقیمانده: ${toPersianDigits(formatIRR(creditRem))}`
                                 : methods.includes('check') && (c.paymentProfile?.checkLimit || 0) > 0
                                 ? `سقف چک: ${toPersianDigits(
@@ -1113,7 +1115,7 @@ export default function ContactsView({
           >
             <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
               <h2 className="text-sm font-bold text-slate-900">
-                ثبت مشتری جدید (همراه با گرید قیمت، شرایط پرداخت و پنل سایت)
+                ثبت سریع مشتری — اطلاعات پایه و جزئیات اختیاری
               </h2>
               <button
                 type="button"
@@ -1168,6 +1170,11 @@ export default function ContactsView({
                     dir="ltr"
                   />
                 </div>
+              </div>
+
+              <details className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+                <summary className="cursor-pointer text-xs font-bold text-slate-700">جزئیات تکمیلی، شرایط قیمت و دسترسی پنل (اختیاری)</summary>
+                <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
                   <label className="block font-semibold text-slate-700 mb-1">کد مشتری</label>
                   <input
@@ -1304,6 +1311,7 @@ export default function ContactsView({
                   </span>
                 </label>
               </div>
+              </details>
             </div>
 
             <div className="px-5 py-3 bg-slate-50 border-t border-slate-200 flex justify-end gap-2">

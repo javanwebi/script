@@ -45,6 +45,7 @@ const icons: Record<string, typeof Home> = {
   purchase_list: ClipboardList,
   overview: Home,
   orders: Package,
+  shipments: Package,
   orders_pricelist: Package,
   receipts: FileText,
   addresses: MapPin,
@@ -171,18 +172,19 @@ export function PortalShell({
         className={`portal-nav-item ${activeTab === m.id ? "is-active" : ""} ${compact ? "compact" : ""}`}
       >
         <Icon size={19} aria-hidden="true" />
-        <span>{m.id === "orders_pricelist" ? "سفارش‌های من" : variant === "consumer" && m.id === "orders" ? "سفارش‌های من" : compact && variant === "consumer" ? ({ overview: "پیشخوان", orders: "سفارش‌های من", quick_buy: "خرید سریع", club_rewards: "باشگاه" } as Record<string, string>)[m.id] || m.label : m.label}</span>
+        <span>{m.id === "orders_pricelist" ? "سفارش‌های من" : variant === "consumer" && m.id === "orders" ? "سفارش‌های من" : compact && variant === "consumer" ? ({ overview: "پیشخوان", orders: "سفارش‌های من", shipments: "مرسوله‌ها", quick_buy: "خرید سریع", club_rewards: "باشگاه" } as Record<string, string>)[m.id] || m.label : m.label}</span>
         {!compact && <ChevronLeft size={14} />}
       </button>
     );
   };
   const mobileMenus = variant === "consumer"
-    ? ["overview", "orders", "quick_buy", "club_rewards"]
+    ? ["overview", "orders", "shipments", "quick_buy", "club_rewards"]
         .map((id) => menus.find((m) => m.id === id))
         .filter((m): m is PortalMenuItemConfig => Boolean(m))
     : menus.slice(0, 3);
   const consumerSectionTitles: Record<string, string> = {
     orders: "سفارش‌های من",
+    shipments: "مرسوله‌های من",
     quick_buy: "خرید سریع قطعات",
     club_rewards: "باشگاه مشتریان",
     receipts: "فاکتورها و رسیدها",
@@ -191,7 +193,8 @@ export function PortalShell({
     purchase_list: "لیست خرید چندکدی",
   };
   const consumerSectionDescriptions: Record<string, string> = {
-    orders: "پیگیری درخواست‌های پیش‌فاکتور، سفارش‌ها و وضعیت مرسوله‌ها",
+    orders: "پیگیری درخواست‌ها، پیش‌فاکتورها، پرداخت و آماده‌سازی سفارش",
+    shipments: "پیگیری سفارش‌هایی که وضعیت ارسال یا کد رهگیری ثبت‌شده دارند",
     quick_buy: "جستجوی دقیق با نام یا کد فنی قطعه",
     club_rewards: "سطح عضویت، مسیر پیشرفت و مزایای منتشرشده",
     receipts: "سوابق خرید، جزئیات پرداخت و چاپ فاکتور",

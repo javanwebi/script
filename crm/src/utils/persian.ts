@@ -16,6 +16,22 @@ export function formatPersianNumber(n: number): string {
   return toPersianDigits(n.toLocaleString('en-US'));
 }
 
+export function formatExactPersianDateTime(value?: string | null): string | null {
+  if (!value) return null;
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return null;
+  try {
+    return new Intl.DateTimeFormat('fa-IR', {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+      timeZone: 'Asia/Tehran',
+      hourCycle: 'h23',
+    }).format(date);
+  } catch {
+    return null;
+  }
+}
+
 export function toEnglishDigits(str: string): string {
   if (!str) return '';
   const persianDigits = '۰۱۲۳۴۵۶۷۸۹';

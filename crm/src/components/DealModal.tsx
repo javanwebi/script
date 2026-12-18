@@ -73,7 +73,7 @@ export default function DealModal({
   const [selectedBuyer, setSelectedBuyer] = useState<BuyerInfo | null>(null);
   const [selectedContactId, setSelectedContactId] = useState<string | undefined>(undefined);
   const [selectedPriceListId, setSelectedPriceListId] = useState<string>('');
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethodType>('cash');
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethodType | ''>('');
   const [isCustomerDropdownOpen, setIsCustomerDropdownOpen] = useState(false);
   const [companyName, setCompanyName] = useState('');
   const [amount, setAmount] = useState<number | string>(0);
@@ -190,7 +190,7 @@ export default function DealModal({
       setVisibility(initialDeal.visibilityPermission || 'responsible_only');
       setSelectedContactId(initialDeal.contactId);
       setSelectedPriceListId(initialDeal.priceListId || priceLists[0]?.id || '');
-      setPaymentMethod(initialDeal.paymentMethod || 'cash');
+      setPaymentMethod(initialDeal.paymentMethod || '');
 
       const foundStageIdx = activeStages.findIndex((s) => s.id === initialDeal.stageId);
       setStageIndex(foundStageIdx >= 0 ? foundStageIdx : 0);
@@ -251,7 +251,7 @@ export default function DealModal({
       setSelectedBuyer(null);
       setSelectedContactId(undefined);
       setSelectedPriceListId(priceLists[priceLists.length - 1]?.id || priceLists[0]?.id || '');
-      setPaymentMethod('cash');
+      setPaymentMethod('');
       setTitle('معامله جدید');
       setIsTitleManual(false);
       setCustomerSearchQuery('');
@@ -357,12 +357,11 @@ export default function DealModal({
     if (raw?.priceListId) {
       setSelectedPriceListId(raw.priceListId);
     }
-    if (raw?.paymentProfile?.defaultMethod) {
+    const allowedPaymentMethods = raw?.paymentProfile?.allowedMethods || [];
+    if (raw?.paymentProfile?.defaultMethod && allowedPaymentMethods.includes(raw.paymentProfile.defaultMethod)) {
       setPaymentMethod(raw.paymentProfile.defaultMethod);
-    } else if (raw?.paymentProfile?.allowedMethods?.length) {
-      setPaymentMethod(raw.paymentProfile.allowedMethods[0]);
     } else {
-      setPaymentMethod('cash');
+      setPaymentMethod(allowedPaymentMethods[0] || '');
     }
 
     setIsCustomerDropdownOpen(false);
@@ -421,7 +420,7 @@ export default function DealModal({
     'check',
   ];
   const isSelectedMethodNotAllowed =
-    !!activeContactRecord && !allowedMethods.includes(paymentMethod);
+    !!activeContactRecord && Boolean(paymentMethod) && !allowedMethods.includes(paymentMethod as PaymentMethodType);
   const creditLimit = activeContactRecord?.paymentProfile?.creditLimit || 0;
   const creditUsed = activeContactRecord?.paymentProfile?.creditUsed || 0;
   const remainingCredit = Math.max(0, creditLimit - creditUsed);
@@ -478,7 +477,7 @@ export default function DealModal({
       contactId: selectedContactId,
       priceListId: activePriceList?.id || selectedPriceListId || undefined,
       gradeCode: activePriceList?.code,
-      paymentMethod,
+      paymentMethod: paymentMethod || undefined,
       title: title.trim() || `معامله ${customerDisplayName}`,
       customerName: customerDisplayName,
       companyName: companyName.trim(),
@@ -768,6 +767,13 @@ export default function DealModal({
                     );
                   })}
                 </div>
+                {!paymentMethod && (
+                  <p className="mt-1.5 text-[10px] text-amber-700">
+                    {activeContactRecord && allowedMethods.length === 0
+                      ? 'روش مجاز برای این مشتری ثبت نشده است؛ در صورت تعیین برای همین معامله، انتخاب را صریحاً ثبت کنید.'
+                      : 'روش پرداخت برای این معامله هنوز انتخاب نشده است.'}
+                  </p>
+                )}
               </div>
 
               {activeContactRecord && paymentMethod === 'credit' && (

@@ -131,33 +131,9 @@ export const ConsumerDashboardPage: React.FC = () => {
     [user?.id, portalTick],
   );
 
-  const enabledMenus = useMemo(
-    () =>
-      resolvedConfig.menus.filter(
-        (m) =>
-          m.enabled &&
-          (m.id !== "purchase_list" ||
-            resolvedConfig.permissions.allowQuickSkuOrder),
-      ),
-    [resolvedConfig.menus, resolvedConfig.permissions.allowQuickSkuOrder],
-  );
-
   const [entryParams] = useSearchParams();
   const [activeTab, setActiveTabState] = useState<string>("overview");
-  useEffect(() => {
-    const requested = entryParams.get("tab");
-    if (requested && enabledMenus.some((m) => m.id === requested))
-      setActiveTabState(requested);
-  }, [entryParams, enabledMenus]);
-
-  const setActiveTab = (id: string) => {
-    if (enabledMenus.some((m) => m.id === id)) setActiveTabState(id);
-  };
-  useEffect(() => {
-    if (!enabledMenus.some((m) => m.id === activeTab)) {
-      setActiveTabState(enabledMenus[0]?.id || "");
-    }
-  }, [enabledMenus, activeTab]);
+  const setActiveTab = (id: string) => setActiveTabState(id);
 
   const orders: CustomerOrderItem[] = useMemo(() => customerOrders
     .filter((o) => o.customerId === user?.id)
@@ -189,8 +165,28 @@ export const ConsumerDashboardPage: React.FC = () => {
         unitPrice: item.unitPrice,
       })),
     })), [customerOrders, user?.id]);
+  const shipmentOrders = useMemo(
+    () => orders.filter((order) => Boolean(order.trackingCode) || ["shipped", "delivered"].includes(order.status)),
+    [orders],
+  );
+  const enabledMenus = useMemo(() => {
+    const configured = resolvedConfig.menus.filter(
+      (menu) => menu.enabled && (menu.id !== "purchase_list" || resolvedConfig.permissions.allowQuickSkuOrder),
+    );
+    if (shipmentOrders.length > 0 && configured.some((menu) => menu.id === "orders")) {
+      configured.push({ id: "shipments", label: "مرسوله‌های من", enabled: true, order: 2.25 });
+    }
+    return configured.sort((left, right) => left.order - right.order);
+  }, [resolvedConfig.menus, resolvedConfig.permissions.allowQuickSkuOrder, shipmentOrders.length]);
+  useEffect(() => {
+    const requested = entryParams.get("tab");
+    if (requested && enabledMenus.some((menu) => menu.id === requested)) setActiveTabState(requested);
+  }, [entryParams, enabledMenus]);
+  useEffect(() => {
+    if (!enabledMenus.some((menu) => menu.id === activeTab)) setActiveTabState(enabledMenus[0]?.id || "");
+  }, [enabledMenus, activeTab]);
+
   const [orderFilter, setOrderFilter] = useState<CustomerOrderFilter>(() => parseCustomerOrderFilter(entryParams.get("filter")));
-  const [ordersSectionView, setOrdersSectionView] = useState<"journey" | "shipments">("journey");
   useEffect(() => { setOrderFilter(parseCustomerOrderFilter(entryParams.get("filter"))); }, [entryParams]);
   const [receiptFilter, setReceiptFilter] = useState<"all" | "paid" | "pending">("all");
   const orderImageByCode = useMemo(() => {
@@ -379,8 +375,7 @@ export const ConsumerDashboardPage: React.FC = () => {
     .reduce((acc, o) => acc + o.totalAmount, 0), [orders]);
   const activeOrder = orders.find((o) => o.status !== "cancelled" && o.status !== "delivered") || orders.find((o) => o.status === "delivered");
   const filteredOrders = orders.filter((o) => matchesCustomerOrderFilter(o, orderFilter));
-  const shipmentOrders = filteredOrders.filter((o) => Boolean(o.trackingCode) || ["shipped", "delivered"].includes(o.status));
-  const visibleOrderHistory = ordersSectionView === "shipments" ? shipmentOrders : filteredOrders;
+  const visibleOrderHistory = activeTab === "shipments" ? shipmentOrders : filteredOrders;
   const filterCounts = Object.fromEntries(customerOrderFilters.map(([key]) => [key, orders.filter((o) => matchesCustomerOrderFilter(o, key)).length + inquiries.filter((q) => Boolean(currentUser?.id && q.customerId === currentUser.id) && matchesQuoteFilter(q, key)).length])) as Record<CustomerOrderFilter, number>;
   const filteredReceipts = orders.filter((o) => receiptFilter === "all" || (receiptFilter === "paid" ? o.paymentStatus === "paid" : o.paymentStatus !== "paid"));
   const paidCount = useMemo(() => orders.filter((o) => o.paymentStatus === "paid").length, [orders]);
@@ -751,33 +746,21 @@ export const ConsumerDashboardPage: React.FC = () => {
             />
             </Suspense>
           )}
-          {activeTab === "orders" && (
+          {(activeTab === "orders" || activeTab === "shipments") && (
             <div className="consumer-orders-section bg-white rounded-3xl border border-slate-200 p-5 sm:p-6 shadow-xs space-y-5">
               <header className="relative overflow-hidden rounded-2xl bg-slate-950 px-4 py-5 text-white sm:px-6 sm:py-6">
                 <div aria-hidden="true" className="pointer-events-none absolute inset-y-4 right-0 w-1 rounded-l bg-[#E56B1E]" />
                 <p className="text-xs font-bold text-orange-300">پیگیری خرید</p>
-                <h2 className="mt-1 text-xl font-black sm:text-2xl">سفارش‌های من</h2>
-                <p className="mt-2 text-sm leading-6 text-slate-300">وضعیت درخواست‌های پیش‌فاکتور، پرداخت و ارسال را اینجا دنبال کنید.</p>
+                <h2 className="mt-1 text-xl font-black sm:text-2xl">{activeTab === "shipments" ? "مرسوله‌های من" : "سفارش‌های من"}</h2>
+                <p className="mt-2 text-sm leading-6 text-slate-300">{activeTab === "shipments" ? "فقط سفارش‌های دارای وضعیت ارسال یا رهگیری ثبت‌شده نمایش داده می‌شوند." : "وضعیت درخواست، پیش‌فاکتور، پرداخت و آماده‌سازی سفارش را اینجا دنبال کنید."}</p>
               </header>
 
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <CustomerOrderFilters value={orderFilter} onChange={setOrderFilter} counts={filterCounts} />
-                <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-1" role="group" aria-label="نمای سفارش یا مرسوله">
-                  <button type="button" aria-pressed={ordersSectionView === "journey"} onClick={() => setOrdersSectionView("journey")}
-                    className={`min-h-10 rounded-lg px-3 text-xs font-bold ${ordersSectionView === "journey" ? "bg-white text-[#a6420a] shadow-sm" : "text-slate-600"}`}>
-                    سفارش‌ها و پیش‌فاکتورها
-                  </button>
-                  <button type="button" aria-pressed={ordersSectionView === "shipments"} onClick={() => setOrdersSectionView("shipments")}
-                    className={`min-h-10 rounded-lg px-3 text-xs font-bold ${ordersSectionView === "shipments" ? "bg-white text-[#a6420a] shadow-sm" : "text-slate-600"}`}>
-                    مرسوله‌های من
-                  </button>
-                </div>
-              </div>
-              {ordersSectionView === "journey" && <Suspense fallback={panelFallback}>
+              {activeTab === "orders" && <CustomerOrderFilters value={orderFilter} onChange={setOrderFilter} counts={filterCounts} />}
+              {activeTab === "orders" && <Suspense fallback={panelFallback}>
                 <PortalInquiries labels={resolvedConfig.labels} filter={orderFilter} hideHeader />
               </Suspense>}
-              {ordersSectionView === "journey" && filterCounts[orderFilter] === 0 && <p className="rounded-xl bg-slate-50 p-6 text-sm text-slate-500">درخواست یا سفارشی با این وضعیت یافت نشد.</p>}
-              {ordersSectionView === "journey" && orderFilter === "all" && activeOrder && (
+              {activeTab === "orders" && filterCounts[orderFilter] === 0 && <p className="rounded-xl bg-slate-50 p-6 text-sm text-slate-500">درخواست یا سفارشی با این وضعیت یافت نشد.</p>}
+              {activeTab === "orders" && orderFilter === "all" && activeOrder && (
                 <section className="consumer-order-highlight" aria-label="آخرین سفارش">
                   <div className="consumer-order-highlight-head">
                     <div><span>سفارش ثبت‌شده</span><h3>آخرین سفارش شما</h3></div>
@@ -802,8 +785,8 @@ export const ConsumerDashboardPage: React.FC = () => {
                   </div>
                 </section>
               )}
-              {visibleOrderHistory.length > 0 && <div className="consumer-section-head"><div><span>{ordersSectionView === "shipments" ? "اطلاعات واقعی ثبت‌شده برای ارسال" : "تاریخچه حساب شما"}</span><h2>{ordersSectionView === "shipments" ? "مرسوله‌های واجد رهگیری" : "سفارش‌های ثبت‌شده"}</h2></div><strong>{toPersianDigits(visibleOrderHistory.length)} مورد</strong></div>}
-              {ordersSectionView === "shipments" && visibleOrderHistory.length === 0 && <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center"><Truck size={25} className="mx-auto text-slate-400"/><p className="mt-2 text-sm font-bold text-slate-700">مرسوله‌ای با اطلاعات ارسال ثبت‌شده ندارید.</p><p className="mt-1 text-xs leading-6 text-slate-500">پس از ثبت روش ارسال، وضعیت یا کد رهگیری در این بخش نمایش داده می‌شود.</p></div>}
+              {visibleOrderHistory.length > 0 && <div className="consumer-section-head"><div><span>{activeTab === "shipments" ? "اطلاعات واقعی ثبت‌شده برای ارسال" : "تاریخچه حساب شما"}</span><h2>{activeTab === "shipments" ? "مرسوله‌های واجد رهگیری" : "سفارش‌های ثبت‌شده"}</h2></div><strong>{toPersianDigits(visibleOrderHistory.length)} مورد</strong></div>}
+              {activeTab === "shipments" && visibleOrderHistory.length === 0 && <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center"><Truck size={25} className="mx-auto text-slate-400"/><p className="mt-2 text-sm font-bold text-slate-700">مرسوله‌ای با اطلاعات ارسال ثبت‌شده ندارید.</p><p className="mt-1 text-xs leading-6 text-slate-500">پس از ثبت روش ارسال، وضعیت یا کد رهگیری در این بخش نمایش داده می‌شود.</p></div>}
               <div className="space-y-4">
                 {visibleOrderHistory.map((order) => (
                   <article key={order.id} className="consumer-order-reference-card">

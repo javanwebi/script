@@ -254,7 +254,7 @@ export default function DealDetailDrawer({
                   <div className="flex items-center justify-between bg-slate-50 px-2.5 py-2 rounded border border-slate-100">
                     <span className="text-slate-500">روش پرداخت:</span>
                     <span className="font-bold text-slate-800">
-                      {PAYMENT_LABEL[deal.paymentMethod || 'cash'] || 'نقدی'}
+                      {deal.paymentMethod ? PAYMENT_LABEL[deal.paymentMethod] || deal.paymentMethod : 'روش پرداخت ثبت نشده'}
                     </span>
                   </div>
                 </div>

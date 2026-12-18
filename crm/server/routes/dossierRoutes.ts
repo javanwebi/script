@@ -650,10 +650,10 @@ export function createDossierRouter(): Router {
         payableAmount: calc.payableAmount,
         currency: sourceCurrency,
         salesTermMode:
-          contact?.paymentProfile?.defaultMethod && contact.paymentProfile.defaultMethod !== 'cash'
-            ? 'non_cash'
-            : 'cash',
-        allowedPaymentMethods: contact?.paymentProfile?.allowedMethods || ['cash'],
+          contact?.paymentProfile?.allowedMethods?.length === 1 && contact.paymentProfile.allowedMethods[0] === 'cash'
+            ? 'cash'
+            : 'non_cash',
+        allowedPaymentMethods: contact?.paymentProfile?.allowedMethods || [],
         notes: `تکرار سریع از ${sourceLabel}${repriceWithCurrentList ? ' (بروزرسانی با لیست قیمت فعلی)' : ''}`,
         includeStampOnFinalInvoice: false,
         timeline: [

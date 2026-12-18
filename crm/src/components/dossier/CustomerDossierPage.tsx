@@ -60,7 +60,7 @@ interface CustomerDossierPageProps {
 }
 
 const DEFAULT_PAYMENT: CustomerPaymentProfile = {
-  allowedMethods: ['cash'],
+  allowedMethods: [],
   defaultMethod: 'cash',
   cashDiscountPercent: 0,
   creditLimit: 0,
@@ -960,9 +960,9 @@ export default function CustomerDossierPage({
                 <div className="flex items-center justify-between">
                   <span className="text-slate-500">روش‌های مجاز فروش</span>
                   <span className="font-medium text-slate-800">
-                    {(contact.paymentProfile?.allowedMethods || ['cash'])
-                      .map((m) => METHOD_LABELS[m] || m)
-                      .join(' · ')}
+                    {contact.paymentProfile?.allowedMethods?.length
+                      ? contact.paymentProfile.allowedMethods.map((m) => METHOD_LABELS[m] || m).join(' · ')
+                      : 'روش مجاز ثبت نشده'}
                   </span>
                 </div>
                 {creditLimit > 0 && (
@@ -1484,11 +1484,10 @@ export default function CustomerDossierPage({
                                     const next = checked
                                       ? prev.allowedMethods.filter((x) => x !== m)
                                       : [...prev.allowedMethods, m];
-                                    const safe = next.length > 0 ? next : (['cash'] as PaymentMethodType[]);
                                     return {
                                       ...prev,
-                                      allowedMethods: safe,
-                                      defaultMethod: safe.includes(prev.defaultMethod) ? prev.defaultMethod : safe[0],
+                                      allowedMethods: next,
+                                      defaultMethod: next.includes(prev.defaultMethod) ? prev.defaultMethod : next[0] || prev.defaultMethod,
                                     };
                                   });
                                 }}

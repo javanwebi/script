@@ -23,7 +23,7 @@ test("quote journey shows only a server-provided amount and the actual validity 
   assert.match(expired.nextAction, /درخواست تازه/);
 });
 
-test("order journey separates payment review from warehouse and delivery responsibility", () => {
+test("order journey reports the persisted order stage separately from payment approval", () => {
   const awaitingReview = derivePurchaseJourney({ order: {
     orderNumber: "SP-100", status: "registered", paymentStatus: "pending_review",
     finalAmount: 8000, paymentMethod: "transfer", shippingMethod: "pickup",
@@ -31,8 +31,21 @@ test("order journey separates payment review from warehouse and delivery respons
   } });
   assert.equal(awaitingReview.activeStep, 2);
   assert.equal(awaitingReview.responsible, "واحد مالی");
+  assert.match(awaitingReview.statusText, /ثبت شده است.*در انتظار بررسی واحد مالی/);
   assert.equal(awaitingReview.amount, 8000);
   assert.ok(awaitingReview.delivery);
+
+  const awaitingCustomerPayment = derivePurchaseJourney({ order: {
+    orderNumber: "SP-101", status: "registered", paymentStatus: "awaiting_payment",
+  } });
+  assert.equal(awaitingCustomerPayment.responsible, "مشتری");
+  assert.match(awaitingCustomerPayment.nextAction, /مسیر رسمی/);
+
+  const creditRejected = derivePurchaseJourney({ order: {
+    orderNumber: "SP-102", status: "registered", paymentStatus: "credit_rejected",
+  } });
+  assert.match(creditRejected.statusText, /اعتبار تأیید نشده/);
+  assert.match(creditRejected.nextAction, /کارشناس فروش/);
 
   const preparing = derivePurchaseJourney({ order: {
     orderNumber: "SP-100", status: "processing", paymentStatus: "credit_approved",
@@ -40,7 +53,8 @@ test("order journey separates payment review from warehouse and delivery respons
   } });
   assert.equal(preparing.activeStep, 3);
   assert.equal(preparing.responsible, "انبار و ارسال");
-  assert.match(preparing.nextAction, /اعلام آمادگی/);
+  assert.match(preparing.statusText, /در مرحله آماده‌سازی/);
+  assert.match(preparing.nextAction, /فقط پس از اعلام آماده‌بودن/);
 
   const shipped = derivePurchaseJourney({ order: {
     orderNumber: "SP-100", status: "shipped", paymentStatus: "paid", trackingCode: "TRACK-1",
@@ -48,4 +62,10 @@ test("order journey separates payment review from warehouse and delivery respons
   assert.equal(shipped.activeStep, 3);
   assert.equal(shipped.trackingCode, "TRACK-1");
   assert.match(shipped.nextAction, /رهگیری/);
+
+  const delivered = derivePurchaseJourney({ order: {
+    orderNumber: "SP-100", status: "delivered", paymentStatus: "paid",
+  } });
+  assert.equal(delivered.activeStep, 4);
+  assert.equal(delivered.statusText, "سفارش تحویل شده است.");
 });

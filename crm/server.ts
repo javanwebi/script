@@ -549,17 +549,15 @@ app.post('/api/crm/contacts', (req, res) => {
     description: body.description ? String(body.description).trim() : undefined,
     role: body.role ? String(body.role).trim() : undefined,
     fieldOfActivity: body.fieldOfActivity ? String(body.fieldOfActivity).trim() : undefined,
-    owner: body.owner || 'حامد ریسمانیان',
+    owner: String(body.owner || req.staffAuth?.user.fullName || 'کاربر CRM'),
     visibilityPermission: body.visibilityPermission || 'همه افراد شرکت',
     categories: Array.isArray(body.categories) ? body.categories.filter(Boolean) : [],
     priceListId: chosenPriceList.id,
     gradeCode: chosenPriceList.code,
     paymentProfile: {
-      allowedMethods:
-        Array.isArray(body.paymentProfile?.allowedMethods) &&
-        body.paymentProfile.allowedMethods.length > 0
-          ? body.paymentProfile.allowedMethods
-          : ['cash'],
+      allowedMethods: Array.isArray(body.paymentProfile?.allowedMethods)
+        ? [...new Set((body.paymentProfile.allowedMethods as string[]).filter((method) => ['cash', 'credit', 'check'].includes(method)))] as PaymentMethodType[]
+        : [],
       defaultMethod: body.paymentProfile?.defaultMethod || 'cash',
       cashDiscountPercent: Number(body.paymentProfile?.cashDiscountPercent) || 0,
       creditLimit: Number(body.paymentProfile?.creditLimit) || 0,
@@ -922,7 +920,6 @@ app.post('/api/crm/import/contacts', (req, res) => {
       if (payText.includes('نقد') || payText.includes('cash')) allowedMethods.push('cash');
       if (payText.includes('اعتبار') || payText.includes('credit')) allowedMethods.push('credit');
       if (payText.includes('چک') || payText.includes('check')) allowedMethods.push('check');
-      if (allowedMethods.length === 0) allowedMethods.push('cash');
 
       const creditLimit = Number(normalizeDigits(String(raw.creditLimit || '0')).replace(/,/g, '')) || 0;
       const checkLimit = Number(normalizeDigits(String(raw.checkLimit || '0')).replace(/,/g, '')) || 0;
@@ -1355,7 +1352,7 @@ app.post('/api/crm/deals', (req, res) => {
     companyName: body.companyName,
     priceListId: body.priceListId,
     gradeCode: body.gradeCode,
-    paymentMethod: body.paymentMethod || 'cash',
+    paymentMethod: body.paymentMethod || undefined,
     amount: Number(body.amount) || 0,
     currency: body.currency || 'IRR',
     stageId: body.stageId || db.pipelines[0]?.stages[0]?.id || 'negotiation',
@@ -1823,7 +1820,7 @@ app.post('/api/integrations/accounting/push-deal/:dealId', async (req, res) => {
     dealCode: deal.code,
     customerName: deal.customerName,
     gradeCode: deal.gradeCode || 'E',
-    paymentMethod: deal.paymentMethod || 'cash',
+    paymentMethod: deal.paymentMethod || undefined,
     totalAmount: deal.amount,
     currency: deal.currency,
     items: deal.productList || [],
@@ -2120,6 +2117,8 @@ function buildWebsiteProformaPayload(proforma: ProformaRecord) {
   const seller = db.sellerProfile;
   const isFinal = proforma.status === 'final_invoice_issued';
   const showStamp = isFinal ? Boolean(finalInvoice?.includeStamp ?? proforma.includeStampOnFinalInvoice) : false;
+  const allowedPaymentMethods = contact?.paymentProfile?.allowedMethods || proforma.allowedPaymentMethods || [];
+  const preferredPaymentMethod = contact?.paymentProfile?.defaultMethod;
 
   return {
     proformaId: proforma.id,
@@ -2135,6 +2134,7 @@ function buildWebsiteProformaPayload(proforma: ProformaRecord) {
     stampImageDataUrl: showStamp ? seller.stampImageDataUrl || null : null,
     issueDateJalali: proforma.issueDateJalali,
     validUntilJalali: proforma.validUntilJalali,
+    priceValidityDate: proforma.priceValidityDate || null,
     validityDays: proforma.validityDays,
     seller: {
       name: seller.name,
@@ -2160,8 +2160,10 @@ function buildWebsiteProformaPayload(proforma: ProformaRecord) {
     },
     paymentPolicy: {
       salesTermMode: proforma.salesTermMode,
-      allowedMethods: contact?.paymentProfile?.allowedMethods || proforma.allowedPaymentMethods,
-      defaultMethod: contact?.paymentProfile?.defaultMethod || proforma.allowedPaymentMethods[0] || 'cash',
+      allowedMethods: allowedPaymentMethods,
+      defaultMethod: preferredPaymentMethod && allowedPaymentMethods.includes(preferredPaymentMethod)
+        ? preferredPaymentMethod
+        : allowedPaymentMethods[0] || null,
       cashDiscountPercent: contact?.paymentProfile?.cashDiscountPercent || 0,
       creditLimit: contact?.paymentProfile?.creditLimit || 0,
       creditUsed: contact?.paymentProfile?.creditUsed || 0,
@@ -2229,7 +2231,7 @@ function upsertLinkedDealForProforma(proforma: ProformaRecord, targetStageId: st
         companyName: proforma.buyer.companyName,
         priceListId: contact?.priceListId,
         gradeCode: contact?.gradeCode,
-        paymentMethod: proforma.selectedPaymentMethod || proforma.allowedPaymentMethods[0] || 'cash',
+        paymentMethod: proforma.selectedPaymentMethod || proforma.allowedPaymentMethods[0],
         amount: proforma.payableAmount,
         currency: proforma.currency,
         stageId: stage?.id || 'pricing',
@@ -2508,10 +2510,9 @@ app.post('/api/crm/proformas', (req, res) => {
       body.taxPercent !== undefined ? Number(body.taxPercent) : db.sellerProfile.defaultTaxPercent,
   });
 
-  const allowedMethods: PaymentMethodType[] =
-    Array.isArray(body.allowedPaymentMethods) && body.allowedPaymentMethods.length > 0
-      ? body.allowedPaymentMethods
-      : contact?.paymentProfile?.allowedMethods || ['cash'];
+  const allowedMethods: PaymentMethodType[] = Array.isArray(body.allowedPaymentMethods)
+    ? body.allowedPaymentMethods.filter((method: string) => ['cash', 'credit', 'check'].includes(method))
+    : contact?.paymentProfile?.allowedMethods || [];
 
   const now = new Date().toISOString();
   let created: ProformaRecord | null = null;
@@ -2659,10 +2660,9 @@ app.put('/api/crm/proformas/:id', (req, res) => {
       ...financials,
       currency: body.currency === 'IRR' ? 'IRR' : body.currency === 'TOMAN' ? 'TOMAN' : prev.currency,
       salesTermMode: body.salesTermMode || prev.salesTermMode,
-      allowedPaymentMethods:
-        Array.isArray(body.allowedPaymentMethods) && body.allowedPaymentMethods.length > 0
-          ? body.allowedPaymentMethods
-          : contact?.paymentProfile?.allowedMethods || prev.allowedPaymentMethods,
+      allowedPaymentMethods: Array.isArray(body.allowedPaymentMethods)
+        ? body.allowedPaymentMethods.filter((method: string) => ['cash', 'credit', 'check'].includes(method))
+        : contact?.paymentProfile?.allowedMethods || prev.allowedPaymentMethods || [],
       notes: body.notes !== undefined ? String(body.notes) : prev.notes,
       customerRequestNote:
         body.customerRequestNote !== undefined
@@ -2725,11 +2725,24 @@ app.post('/api/crm/proformas/:id/send', async (req, res) => {
     }
   }
 
+  const remoteExpiryValue = siteSubmission?.remoteData?.inquiry?.priceValidityDate || siteSubmission?.remoteData?.quote?.validUntil;
+  const remoteExpiryMs = typeof remoteExpiryValue === 'string' ? Date.parse(remoteExpiryValue) : NaN;
+  const remoteAnsweredAt = siteSubmission?.remoteData?.inquiry?.answeredAt;
+  const answeredAtMs = typeof remoteAnsweredAt === 'string' ? Date.parse(remoteAnsweredAt) : NaN;
+  const serverIssueTime = Date.now();
+  const exactValidityDeadline = Number.isFinite(remoteExpiryMs)
+    ? new Date(remoteExpiryMs).toISOString()
+    : Number.isFinite(answeredAtMs)
+      ? new Date(answeredAtMs + 24 * 60 * 60 * 1000).toISOString()
+      : new Date(serverIssueTime + 24 * 60 * 60 * 1000).toISOString();
+
   let updated: ProformaRecord | null = null;
   crmRepo.update((d) => {
     const idx = d.proformas.findIndex((p) => p.id === id);
     if (idx < 0) return;
     d.proformas[idx].status = 'proforma_sent';
+    d.proformas[idx].priceValidityDate = exactValidityDeadline;
+    d.proformas[idx].validityDays = 1;
     d.proformas[idx].sentAt = formatPersianDateTime();
     d.proformas[idx].updatedAt = new Date().toISOString();
     d.proformas[idx].timeline.unshift({
@@ -2945,8 +2958,8 @@ function handlePaymentConfirmation(
   const contact = proforma.contactId
     ? db.contacts.find((c) => c.id === proforma.contactId)
     : undefined;
-  const allowedMethods = contact?.paymentProfile?.allowedMethods || proforma.allowedPaymentMethods || ['cash'];
-  const method = (payload.paymentMethod || allowedMethods[0] || 'cash') as PaymentMethodType;
+  const allowedMethods = contact?.paymentProfile?.allowedMethods || proforma.allowedPaymentMethods || [];
+  const method = (payload.paymentMethod || allowedMethods[0] || '') as PaymentMethodType;
 
   if (!allowedMethods.includes(method)) {
     return {
@@ -3096,6 +3109,13 @@ app.post('/api/crm/proformas/:id/issue-final-invoice', async (req, res) => {
       error: 'صدور فاکتور نهایی فقط پس از تایید مشتری و تایید پرداخت/اعتبار مجاز است.',
     });
   }
+  const finalPaymentMethod = proforma.selectedPaymentMethod || proforma.allowedPaymentMethods[0];
+  if (!finalPaymentMethod) {
+    return res.status(400).json({
+      ok: false,
+      error: 'روش پرداخت ثبت نشده است؛ پیش از صدور فاکتور نهایی، روش واقعی را در پیش‌فاکتور ثبت کنید.',
+    });
+  }
 
   let updatedProforma: ProformaRecord | null = null;
   let createdOrUpdatedInvoice: FinalInvoiceRecord | null = null;
@@ -3145,7 +3165,7 @@ app.post('/api/crm/proformas/:id/issue-final-invoice', async (req, res) => {
       taxAmount: pf.taxAmount,
       payableAmount: pf.payableAmount,
       currency: pf.currency,
-      paymentMethod: pf.selectedPaymentMethod || pf.allowedPaymentMethods[0] || 'cash',
+      paymentMethod: finalPaymentMethod,
       paymentReference: pf.paymentReference,
       paidAmount: pf.paidAmount || pf.payableAmount,
       paidAt: pf.paidAt,
@@ -3275,7 +3295,7 @@ app.post('/api/v1/inquiries', requireWebsiteApiKey, (req, res) => {
   });
 
   const validityDays = 1;
-  const allowedMethods = contact?.paymentProfile?.allowedMethods || ['cash'];
+  const allowedMethods = contact?.paymentProfile?.allowedMethods || [];
   const now = new Date().toISOString();
   let created: ProformaRecord | null = null;
 

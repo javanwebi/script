@@ -42,16 +42,26 @@ before(async () => {
     });
     db.inquiries = [
       { id: 'inq-page-1', code: 'INQ-001', status: 'new', channel: 'in_person', customerName: 'Page customer', contactId: 'page-contact', assignedUserId: actor.id, assignedExpert: 'Pagination admin', createdAt: '2026-12-17T10:00:00.000Z', items: [] },
-      { id: 'inq-page-hidden', code: 'INQ-SECRET', status: 'new', channel: 'phone', customerName: 'Hidden customer', contactId: 'contact-not-owned', assignedUserId: 'usr-other-duplicate-name', createdAt: '2026-12-17T11:00:00.000Z', items: [] },
+      { id: 'inq-site-mirror', code: 'INQ-SITE-MIRROR', status: 'new', channel: 'website_sanatpish', externalId: 'SITE-REQ-77', customerName: 'Duplicate site row', contactId: 'page-contact', assignedUserId: actor.id, createdAt: '2026-12-17T11:00:00.000Z', items: [] },
+      { id: 'inq-page-hidden', code: 'INQ-SECRET', status: 'new', channel: 'phone', customerName: 'Hidden customer', contactId: 'contact-not-owned', assignedUserId: 'usr-other-duplicate-name', createdAt: '2026-12-17T11:30:00.000Z', items: [] },
     ];
-    db.proformas.push({
-      id: 'pf-site-request', proformaSerial: 77, source: 'website_sanatpish', sourceSystem: 'sanatpish',
-      externalInquiryId: 'SITE-REQ-77', externalId: 'SITE-REQ-77', status: 'inquiry_new',
-      contactId: 'page-contact', ownerUserId: actor.id, assignedExpert: 'Pagination admin',
-      buyer: { name: 'Page customer', companyName: 'Page factory', phone: '09120000000' },
-      items: [{ sku: 'PART-7', title: 'Part 7', quantity: 2, unit: 'عدد', unitPrice: 0 }],
-      payableAmount: 0, currency: 'TOMAN', createdAt: '2026-12-17T12:00:00.000Z', updatedAt: '2026-12-17T12:00:00.000Z',
-    });
+    db.proformas.push(
+      {
+        id: 'pf-site-request', proformaSerial: 77, source: 'website_sanatpish', sourceSystem: 'sanatpish',
+        externalInquiryId: 'SITE-REQ-77', externalId: 'SITE-REQ-77', status: 'inquiry_new',
+        contactId: 'page-contact', ownerUserId: actor.id, assignedExpert: 'Pagination admin',
+        buyer: { name: 'Page customer', companyName: 'Page factory', phone: '09120000000' },
+        items: [{ sku: 'PART-7', title: 'Part 7', quantity: 2, unit: 'عدد', unitPrice: 0 }],
+        payableAmount: 0, currency: 'TOMAN', createdAt: '2026-12-17T12:00:00.000Z', updatedAt: '2026-12-17T12:00:00.000Z',
+      },
+      {
+        id: 'pf-site-sent', proformaSerial: 78, source: 'website_sanatpish', sourceSystem: 'sanatpish',
+        externalInquiryId: 'SITE-REQ-78', externalId: 'SITE-REQ-78', status: 'proforma_sent',
+        contactId: 'page-contact', ownerUserId: actor.id, assignedExpert: 'Pagination admin',
+        buyer: { name: 'Page customer', companyName: 'Page factory', phone: '09120000000' },
+        items: [], payableAmount: 100, currency: 'TOMAN', createdAt: '2026-12-17T12:30:00.000Z', updatedAt: '2026-12-17T12:30:00.000Z',
+      },
+    );
   });
 });
 
@@ -65,8 +75,13 @@ test('inquiry workspace returns scoped visible pages and combines website reques
   assert.equal(page.response.status, 200);
   assert.equal(page.body.page, 1);
   assert.equal(page.body.pageSize, 1);
-  assert.equal(page.body.total, 2);
+  assert.equal(page.body.total, 3);
   assert.equal(page.body.data.length, 1);
+
+  const actionQueue = await api('/api/crm/modules/inquiries?page=1&pageSize=25&status=needs_action');
+  assert.equal(actionQueue.body.total, 2);
+  const waitingCustomer = await api('/api/crm/modules/inquiries?page=1&pageSize=25&channel=website_sanatpish&q=SITE-REQ-78&status=needs_action');
+  assert.equal(waitingCustomer.body.total, 0, 'sent quotes waiting for customer are not presented as seller action');
 
   const website = await api('/api/crm/modules/inquiries?page=1&pageSize=25&channel=website_sanatpish&q=SITE-REQ-77');
   assert.equal(website.response.status, 200);

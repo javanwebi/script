@@ -10,6 +10,7 @@ import {
   formatJalaliDate,
   formatPersianDateTime,
   PaymentAllocationLeg,
+  PaymentMethodType,
   PaymentRecord,
   ReturnRequestRecord,
   ShipmentRecord,
@@ -572,6 +573,16 @@ export function createFinanceSupplyRouter(): Router {
         error: 'صدور فاکتور نهایی فقط پس از تایید پرداخت یا تایید اعتبار سفارش مجاز است.',
       });
     }
+    const invoicePaymentMethod = ['cash', 'credit', 'check'].includes(String(order.paymentMethod))
+      ? order.paymentMethod as PaymentMethodType
+      : undefined;
+    if (!invoicePaymentMethod) {
+      return res.status(400).json({
+        ok: false,
+        code: 'PAYMENT_METHOD_UNRECORDED',
+        error: 'روش پرداخت معتبر برای صدور فاکتور نهایی ثبت نشده است.',
+      });
+    }
 
     const now = new Date().toISOString();
     let createdInv!: FinalInvoiceRecord;
@@ -607,7 +618,7 @@ export function createFinanceSupplyRouter(): Router {
         taxAmount: targetOrd.taxAmount,
         payableAmount: targetOrd.payableAmount,
         currency: targetOrd.currency,
-        paymentMethod: targetOrd.paymentMethod === 'credit' || targetOrd.paymentMethod === 'check' ? targetOrd.paymentMethod : 'cash',
+        paymentMethod: invoicePaymentMethod,
         paidAmount: targetOrd.payableAmount,
         paidAt: formatPersianDateTime(),
         includeStamp: Boolean(req.body?.includeStamp),

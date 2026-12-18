@@ -643,7 +643,7 @@ export interface FinalInvoiceItem {
   taxAmount: number;
   payableAmount: number;
   currency: 'IRR' | 'TOMAN';
-  paymentMethod: PaymentMethodType;
+  paymentMethod?: PaymentMethodType;
   paymentReference?: string;
   paidAmount: number;
   paidAt?: string;

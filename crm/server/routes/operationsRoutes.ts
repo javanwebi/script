@@ -190,6 +190,7 @@ export function createOperationsRouter(): Router {
       const validityDays = 1;
       const pipeline = d.pipelines[0];
       const stage = pipeline?.stages[0];
+      const allowedPaymentMethods = d.contacts.find((contact) => contact.id === inq.contactId)?.paymentProfile?.allowedMethods || [];
 
       createdDeal = {
         id: `deal-${crypto.randomUUID()}`,
@@ -235,8 +236,8 @@ export function createOperationsRouter(): Router {
         },
         ...calc,
         currency,
-        salesTermMode: 'cash',
-        allowedPaymentMethods: ['cash'],
+        salesTermMode: allowedPaymentMethods.length === 1 && allowedPaymentMethods[0] === 'cash' ? 'cash' : 'non_cash',
+        allowedPaymentMethods,
         notes: inq.notes || '',
         includeStampOnFinalInvoice: false,
         timeline: [
@@ -402,7 +403,7 @@ export function createOperationsRouter(): Router {
           priceListId: defaultPl?.id || 'pl-grade-e',
           gradeCode: defaultPl?.code || 'E',
           paymentProfile: {
-            allowedMethods: ['cash'],
+            allowedMethods: [],
             defaultMethod: 'cash',
             cashDiscountPercent: 0,
             creditLimit: 0,
@@ -644,6 +645,10 @@ export function createOperationsRouter(): Router {
     if (pf.status === 'expired' || pf.status === 'rejected') {
       return res.status(400).json({ ok: false, error: 'امکان تبدیل پیش‌فاکتور منقضی یا ردشده به سفارش وجود ندارد.' });
     }
+    const selectedPaymentMethod = req.body?.paymentMethod || pf.selectedPaymentMethod || pf.allowedPaymentMethods?.[0];
+    if (!selectedPaymentMethod) {
+      return res.status(400).json({ ok: false, error: 'روش پرداخت ثبت نشده است؛ پیش از تبدیل پیش‌فاکتور به سفارش، روش واقعی را مشخص کنید.' });
+    }
 
     const now = new Date().toISOString();
     let createdOrder!: OrderRecord;
@@ -658,7 +663,7 @@ export function createOperationsRouter(): Router {
         returnedQuantity: 0,
         supplyStatus: 'needs_check',
       }));
-      const paymentMethod = req.body?.paymentMethod || targetPf.selectedPaymentMethod || 'cash';
+      const paymentMethod = selectedPaymentMethod;
       const shippingCost = Math.max(0, Number(req.body?.shippingCost) || 0);
       const totalPayable = targetPf.payableAmount + shippingCost;
 

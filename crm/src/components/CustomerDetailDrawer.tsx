@@ -46,7 +46,7 @@ interface CustomerDetailDrawerProps {
 }
 
 const DEFAULT_PAYMENT: CustomerPaymentProfile = {
-  allowedMethods: ['cash'],
+  allowedMethods: [],
   defaultMethod: 'cash',
   cashDiscountPercent: 0,
   creditLimit: 0,
@@ -222,10 +222,9 @@ export default function CustomerDetailDrawer({
       let nextMethods = exists
         ? prev.allowedMethods.filter((m) => m !== method)
         : [...prev.allowedMethods, method];
-      if (nextMethods.length === 0) nextMethods = ['cash'];
       const nextDefault = nextMethods.includes(prev.defaultMethod)
         ? prev.defaultMethod
-        : nextMethods[0];
+        : nextMethods[0] || prev.defaultMethod;
       return {
         ...prev,
         allowedMethods: nextMethods,
@@ -496,15 +495,16 @@ export default function CustomerDetailDrawer({
                     روش پرداخت پیش‌فرض مشتری:
                   </label>
                   <select
-                    value={paymentProfile.defaultMethod}
-                    onChange={(e) =>
-                      setPaymentProfile((p) => ({
-                        ...p,
-                        defaultMethod: e.target.value as PaymentMethodType,
-                      }))
-                    }
+                    value={paymentProfile.allowedMethods.includes(paymentProfile.defaultMethod) ? paymentProfile.defaultMethod : ''}
+                    onChange={(e) => {
+                      const method = e.target.value as PaymentMethodType;
+                      if (paymentProfile.allowedMethods.includes(method)) {
+                        setPaymentProfile((p) => ({ ...p, defaultMethod: method }));
+                      }
+                    }}
                     className="border border-slate-300 rounded px-3 py-1.5 bg-white text-xs focus:outline-none focus:border-[#009688]"
                   >
+                    {paymentProfile.allowedMethods.length === 0 && <option value="">روش پیش‌فرض ثبت نشده</option>}
                     {paymentProfile.allowedMethods.map((m) => (
                       <option key={m} value={m}>
                         {m === 'cash' ? 'نقدی' : m === 'credit' ? 'اعتباری' : 'چکی'}

@@ -187,20 +187,22 @@ export const AccountPage: React.FC = () => {
     [currentCustomer.id, activePriceList.code, portalTick],
   );
 
-  const enabledMenus = useMemo(
-    () =>
-      resolvedConfig.menus.filter(
-        (m) =>
-          m.enabled &&
-          (m.id !== "purchase_list" ||
-            resolvedConfig.permissions.allowQuickSkuOrder),
-      ),
-    [resolvedConfig.menus, resolvedConfig.permissions.allowQuickSkuOrder],
+  const eligibleShipmentExists = customerOrders.some((order) =>
+    order.customerId === currentCustomer.id &&
+    (Boolean(order.trackingCode) || ["shipped", "delivered"].includes(order.status)),
   );
+  const enabledMenus = useMemo(() => {
+    const configured = resolvedConfig.menus.filter(
+      (menu) => menu.enabled && (menu.id !== "purchase_list" || resolvedConfig.permissions.allowQuickSkuOrder),
+    );
+    if (eligibleShipmentExists && configured.some((menu) => menu.id === "orders_pricelist")) {
+      configured.push({ id: "shipments", label: "مرسوله‌های من", enabled: true, order: 2.5 });
+    }
+    return configured.sort((left, right) => left.order - right.order);
+  }, [resolvedConfig.menus, resolvedConfig.permissions.allowQuickSkuOrder, eligibleShipmentExists]);
 
   const [entryParams] = useSearchParams();
   const [orderFilter, setOrderFilter] = useState<CustomerOrderFilter>(() => parseCustomerOrderFilter(entryParams.get("filter")));
-  const [ordersSectionView, setOrdersSectionView] = useState<"journey" | "shipments">("journey");
   useEffect(() => { setOrderFilter(parseCustomerOrderFilter(entryParams.get("filter"))); }, [entryParams]);
   const [activeTab, setActiveTabState] = useState<string>("overview");
   useEffect(() => {
@@ -305,8 +307,8 @@ export const AccountPage: React.FC = () => {
       invoiceStamped: o.invoiceStamped === true,
     }));
   const filteredOrders = orders.filter((o) => matchesCustomerOrderFilter(o, orderFilter));
-  const shipmentOrders = filteredOrders.filter((o) => Boolean(o.trackingCode) || ["shipped", "delivered"].includes(o.status));
-  const visibleOrderHistory = ordersSectionView === "shipments" ? shipmentOrders : filteredOrders;
+  const shipmentOrders = orders.filter((o) => Boolean(o.trackingCode) || ["shipped", "delivered"].includes(o.status));
+  const visibleOrderHistory = activeTab === "shipments" ? shipmentOrders : filteredOrders;
   const filterCounts = Object.fromEntries(customerOrderFilters.map(([key]) => [key, orders.filter((o) => matchesCustomerOrderFilter(o, key)).length + inquiries.filter((q) => Boolean(currentUser?.id && q.customerId === currentUser.id) && matchesQuoteFilter(q, key)).length])) as Record<CustomerOrderFilter, number>;
   const [toast, setToast] = useState<string | null>(null);
   const skusPerPage = 14;
@@ -590,35 +592,22 @@ export const AccountPage: React.FC = () => {
         {/* ===================================================================
             TAB 2: ORDERS & MY PRICE LIST (سفارشات و لیست قیمت من + دانلود اکسل لیست قیمت من در همینجا)
            =================================================================== */}
-        {activeTab === "orders_pricelist" && (
+        {(activeTab === "orders_pricelist" || activeTab === "shipments") && (
           <div className="space-y-6">
-            {/* بخش ۱: سفارش‌های ثبت‌شده و دانلود لیست قیمت در صورت انتشار */}
             <div className="bg-white rounded-3xl border border-slate-200 p-5 sm:p-6 shadow-xs space-y-4">
               <header className="relative overflow-hidden rounded-2xl bg-slate-950 px-4 py-5 text-white sm:px-6 sm:py-6">
                 <div aria-hidden="true" className="pointer-events-none absolute inset-y-4 right-0 w-1 rounded-l bg-[#E56B1E]" />
                 <p className="text-xs font-bold text-orange-300">پیگیری خرید</p>
-                <h2 className="mt-1 text-xl font-black sm:text-2xl">سفارش‌های من</h2>
-                <p className="mt-2 text-sm leading-6 text-slate-300">وضعیت درخواست‌های پیش‌فاکتور، پرداخت و ارسال را اینجا دنبال کنید.</p>
+                <h2 className="mt-1 text-xl font-black sm:text-2xl">{activeTab === "shipments" ? "مرسوله‌های من" : "سفارش‌های من"}</h2>
+                <p className="mt-2 text-sm leading-6 text-slate-300">{activeTab === "shipments" ? "فقط سفارش‌های دارای وضعیت ارسال یا کد رهگیری ثبت‌شده نمایش داده می‌شوند." : "وضعیت درخواست، پیش‌فاکتور، پرداخت و آماده‌سازی سفارش را اینجا دنبال کنید."}</p>
               </header>
 
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <CustomerOrderFilters value={orderFilter} onChange={setOrderFilter} counts={filterCounts} />
-                <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-1" role="group" aria-label="نمای سفارش یا مرسوله">
-                  <button type="button" aria-pressed={ordersSectionView === "journey"} onClick={() => setOrdersSectionView("journey")}
-                    className={`min-h-10 rounded-lg px-3 text-xs font-bold ${ordersSectionView === "journey" ? "bg-white text-[#a6420a] shadow-sm" : "text-slate-600"}`}>
-                    سفارش‌ها و پیش‌فاکتورها
-                  </button>
-                  <button type="button" aria-pressed={ordersSectionView === "shipments"} onClick={() => setOrdersSectionView("shipments")}
-                    className={`min-h-10 rounded-lg px-3 text-xs font-bold ${ordersSectionView === "shipments" ? "bg-white text-[#a6420a] shadow-sm" : "text-slate-600"}`}>
-                    مرسوله‌های من
-                  </button>
-                </div>
-              </div>
-              {ordersSectionView === "journey" && <PortalInquiries labels={resolvedConfig.labels} filter={orderFilter} hideHeader />}
-              {ordersSectionView === "journey" && filterCounts[orderFilter] === 0 && <p className="rounded-xl bg-slate-50 p-6 text-sm text-slate-500">درخواست یا سفارشی با این وضعیت یافت نشد.</p>}
-              {ordersSectionView === "shipments" && shipmentOrders.length === 0 && <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center"><Truck size={25} className="mx-auto text-slate-400"/><p className="mt-2 text-sm font-bold text-slate-700">مرسوله‌ای با اطلاعات ارسال ثبت‌شده ندارید.</p><p className="mt-1 text-xs leading-6 text-slate-500">پس از ثبت روش ارسال، وضعیت یا کد رهگیری در این بخش نمایش داده می‌شود.</p></div>}
+              {activeTab === "orders_pricelist" && <CustomerOrderFilters value={orderFilter} onChange={setOrderFilter} counts={filterCounts} />}
+              {activeTab === "orders_pricelist" && <PortalInquiries labels={resolvedConfig.labels} filter={orderFilter} hideHeader />}
+              {activeTab === "orders_pricelist" && filterCounts[orderFilter] === 0 && <p className="rounded-xl bg-slate-50 p-6 text-sm text-slate-500">درخواست یا سفارشی با این وضعیت یافت نشد.</p>}
+              {activeTab === "shipments" && shipmentOrders.length === 0 && <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center"><Truck size={25} className="mx-auto text-slate-400"/><p className="mt-2 text-sm font-bold text-slate-700">مرسوله‌ای با اطلاعات ارسال ثبت‌شده ندارید.</p><p className="mt-1 text-xs leading-6 text-slate-500">پس از ثبت روش ارسال، وضعیت یا کد رهگیری در این بخش نمایش داده می‌شود.</p></div>}
               {visibleOrderHistory.length > 0 && (
-                <section aria-label={ordersSectionView === "shipments" ? "مرسوله‌های ثبت‌شده" : "سفارش‌های ثبت‌شده"} className="grid gap-3 lg:grid-cols-2">
+                <section aria-label={activeTab === "shipments" ? "مرسوله‌های ثبت‌شده" : "سفارش‌های ثبت‌شده"} className="grid gap-3 lg:grid-cols-2">
                   {visibleOrderHistory.map((ord) => (
                     <article key={ord.id} className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
                       <div className="flex flex-wrap items-start justify-between gap-2">

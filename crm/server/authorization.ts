@@ -679,7 +679,7 @@ const PROFORMA_FIELDS = new Set([
   'id', 'sourceSystem', 'externalId', 'externalRevision', 'proformaSerial', 'finalInvoiceId',
   'finalInvoiceSerial', 'externalInquiryId', 'externalQuoteId', 'externalOrderId', 'dealId', 'contactId',
   'externalCustomerId', 'assignedExpert', 'source', 'status', 'issueDateJalali', 'validUntilJalali',
-  'validityDays', 'buyer', 'items', 'subtotal', 'additions', 'discount', 'taxEnabled', 'taxPercent',
+  'priceValidityDate', 'validityDays', 'buyer', 'items', 'subtotal', 'additions', 'discount', 'taxEnabled', 'taxPercent',
   'taxAmount', 'payableAmount', 'currency', 'salesTermMode', 'allowedPaymentMethods',
   'selectedPaymentMethod', 'paymentReference', 'paidAmount', 'paidAt', 'notes', 'customerRequestNote',
   'includeStampOnFinalInvoice', 'siteResponseSubmittedAt', 'siteResponseStatus', 'siteResponseMessage',

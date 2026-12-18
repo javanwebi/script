@@ -349,7 +349,7 @@ export default function DealDossierPage({
                 <div className="py-1.5 flex justify-between">
                   <span className="text-slate-500">روش پرداخت</span>
                   <span className="font-semibold text-slate-800">
-                    {PAYMENT_LABEL[deal.paymentMethod || 'cash'] || 'نقدی'}
+                    {deal.paymentMethod ? PAYMENT_LABEL[deal.paymentMethod] || deal.paymentMethod : 'روش پرداخت ثبت نشده'}
                   </span>
                 </div>
                 <div className="py-1.5 flex justify-between">

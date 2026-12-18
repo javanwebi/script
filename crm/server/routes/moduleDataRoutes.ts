@@ -91,21 +91,43 @@ function listModule(req: Request, res: Response, spec: ModuleSpec) {
   // those same records into the sales inbox; never synthesize or fuzzy-match IDs.
   if (spec.collection === 'inquiries' && hasStaffPermission(ctx, 'proformas', 'view')) {
     const websiteProformas = filterCrmRecordsByScope(db.proformas, ctx, db)
-      .filter((record) => record.source === 'website_sanatpish' && canAccessCrmRecord(record, ctx, db))
-      .map((record) => ({
+      .filter((record) => record.source === 'website_sanatpish' && canAccessCrmRecord(record, ctx, db));
+    const replacedInquiryIds = new Set<string>();
+    const projected = websiteProformas.map((record) => {
+      const externalInquiryId = String(record.externalInquiryId || record.externalId || '');
+      const exactMatches = externalInquiryId
+        ? records.filter((inquiry) => String(inquiry.externalInquiryId || inquiry.externalId || '') === externalInquiryId)
+        : [];
+      // Collapse a mirrored website inquiry only when its external identifier matches
+      // one CRM inquiry uniquely. Ambiguous IDs stay separate; never guess by name/phone.
+      const linkedInquiry = exactMatches.length === 1 ? exactMatches[0] : undefined;
+      if (linkedInquiry) replacedInquiryIds.add(String(linkedInquiry.id));
+      const status = String(record.status || '').toLowerCase();
+      return {
+        ...(linkedInquiry || {}),
         id: `website:${record.id}`,
         sourceRecordId: record.id,
         sourceRecordType: 'website_proforma',
-        code: record.externalInquiryId || record.externalId || `PF-${record.proformaSerial}`,
-        title: `درخواست وب‌سایت ${record.externalInquiryId || record.externalId || record.proformaSerial}`,
+        code: externalInquiryId || `PF-${record.proformaSerial}`,
+        title: `درخواست وب‌سایت ${externalInquiryId || record.proformaSerial}`,
         channel: 'website_sanatpish',
         source: 'website_sanatpish',
-        customerName: record.buyer?.name || '',
-        companyName: record.buyer?.companyName || '',
-        phone: record.buyer?.phone || record.buyer?.mobile || '',
-        contactId: record.contactId,
-        assignedExpert: record.assignedExpert || '',
-        status: record.status === 'inquiry_new' ? 'new' : record.status === 'customer_approved' ? 'proforma_ready' : record.status === 'expired' ? 'cancelled' : 'pricing',
+        customerName: record.buyer?.name || linkedInquiry?.customerName || '',
+        companyName: record.buyer?.companyName || linkedInquiry?.companyName || '',
+        phone: record.buyer?.phone || record.buyer?.mobile || linkedInquiry?.phone || '',
+        contactId: record.contactId || linkedInquiry?.contactId,
+        assignedUserId: linkedInquiry?.assignedUserId,
+        assignedExpert: record.assignedExpert || linkedInquiry?.assignedExpert || '',
+        priority: linkedInquiry?.priority,
+        slaDeadlineAt: linkedInquiry?.slaDeadlineAt,
+        status: status === 'inquiry_new' ? 'new'
+          : status === 'proforma_draft' ? 'pricing'
+            : status === 'proforma_sent' ? 'waiting_customer'
+              : status === 'revision_requested' ? 'revision_requested'
+                : status === 'customer_approved' ? 'proforma_ready'
+                  : ['payment_completed', 'final_invoice_issued'].includes(status) ? 'converted'
+                    : status === 'expired' ? 'expired'
+                      : status === 'rejected' ? 'rejected' : status,
         createdAt: record.createdAt,
         updatedAt: record.updatedAt,
         items: (record.items || []).map((item: Record<string, any>) => ({
@@ -115,12 +137,14 @@ function listModule(req: Request, res: Response, spec: ModuleSpec) {
           unit: item.unit,
           unitPrice: item.unitPrice,
         })),
-        notes: record.customerRequestNote || record.notes || '',
+        notes: record.customerRequestNote || record.notes || linkedInquiry?.notes || '',
         proformaId: record.id,
         amount: Number(record.payableAmount) > 0 ? Number(record.payableAmount) : undefined,
-      }));
-    records = [...records, ...websiteProformas];
+      };
+    });
+    records = [...records.filter((record) => !replacedInquiryIds.has(String(record.id))), ...projected];
   }
+
   const q = normalizeSearch(req.query.q);
   if (q) records = records.filter((record) => spec.search.some((key) => normalizeSearch(record[key]).includes(q)));
 
@@ -130,10 +154,13 @@ function listModule(req: Request, res: Response, spec: ModuleSpec) {
     const expected = normalizeSearch(requested);
     if (spec.collection === 'inquiries' && field === 'status' && expected === 'open') {
       records = records.filter((record) => !['converted', 'cancelled', 'closed_lost', 'rejected', 'expired'].includes(normalizeSearch(record.status)));
+    } else if (spec.collection === 'inquiries' && field === 'status' && expected === 'needs_action') {
+      const actionable = new Set(['new', 'reviewing', 'technical_check', 'supply_check', 'pricing', 'proforma_ready', 'revision_requested']);
+      records = records.filter((record) => actionable.has(normalizeSearch(record.status)));
     } else if (spec.collection === 'inquiries' && field === 'status' && expected === 'overdue') {
       records = records.filter((record) => {
         const deadline = Date.parse(String(record.slaDeadlineAt || ''));
-        return !['converted', 'cancelled', 'closed_lost', 'rejected', 'expired'].includes(normalizeSearch(record.status)) && Number.isFinite(deadline) && deadline < Date.now();
+        return !['converted', 'cancelled', 'closed_lost', 'rejected', 'expired', 'waiting_customer'].includes(normalizeSearch(record.status)) && Number.isFinite(deadline) && deadline < Date.now();
       });
     } else if (spec.collection === 'inquiries' && field === 'status' && expected === 'unassigned') {
       records = records.filter((record) => !String(record.assignedExpert || '').trim() && !String(record.assignedUserId || '').trim());

@@ -49,14 +49,18 @@ const CHANNEL_LABELS: Record<string, string> = {
   manual: 'ثبت دستی',
 };
 
+const EDITABLE_INQUIRY_STATUSES = new Set(['new', 'reviewing', 'technical_check', 'supply_check', 'pricing', 'proforma_ready', 'converted', 'cancelled']);
+
 const STATUS_LABELS: Record<string, { label: string; cls: string }> = {
   new: { label: 'جدید', cls: 'bg-blue-50 text-blue-700 border-blue-200' },
   reviewing: { label: 'در حال بررسی', cls: 'bg-amber-50 text-amber-700 border-amber-200' },
   technical_check: { label: 'بررسی فنی', cls: 'bg-purple-50 text-purple-700 border-purple-200' },
   supply_check: { label: 'بررسی تأمین', cls: 'bg-orange-50 text-orange-700 border-orange-200' },
   pricing: { label: 'قیمت‌گذاری', cls: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
-  proforma_ready: { label: 'آماده پیش‌فاکتور', cls: 'bg-teal-50 text-teal-700 border-teal-200' },
-  converted: { label: 'تبدیل به پیش‌فاکتور', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+  proforma_ready: { label: 'آماده ادامه فروش', cls: 'bg-teal-50 text-teal-700 border-teal-200' },
+  revision_requested: { label: 'اصلاح قیمت درخواستی', cls: 'bg-rose-50 text-rose-700 border-rose-200' },
+  waiting_customer: { label: 'منتظر تصمیم مشتری', cls: 'bg-slate-50 text-slate-600 border-slate-200' },
+  converted: { label: 'تبدیل‌شده', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
   cancelled: { label: 'لغوشده', cls: 'bg-slate-100 text-slate-600 border-slate-200' },
 };
 
@@ -68,7 +72,7 @@ export default function InquiriesInboxView({
 }: InquiriesInboxViewProps) {
   const [search, setSearch] = useState('');
   const [channelFilter, setChannelFilter] = useState('all');
-  const [statusFilter, setStatusFilter] = useState('open');
+  const [statusFilter, setStatusFilter] = useState('needs_action');
   const [assignedFilter, setAssignedFilter] = useState('');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
@@ -108,7 +112,7 @@ export default function InquiriesInboxView({
     const timer = window.setTimeout(() => {
       const filters: Record<string, string | number | boolean> = {};
       if (channelFilter !== 'all') filters.channel = channelFilter;
-      if (statusFilter !== 'all') filters.status = statusFilter === 'needs_action' ? 'open' : statusFilter;
+      if (statusFilter !== 'all') filters.status = statusFilter;
       if (assignedFilter) filters.assignedExpert = assignedFilter;
       if (dateFrom) filters.dateFrom = dateFrom;
       if (dateTo) filters.dateTo = dateTo;
@@ -486,7 +490,7 @@ export default function InquiriesInboxView({
                   cls: 'bg-slate-100 text-slate-700 border-slate-200',
                 };
                 const isOverdue =
-                  !['converted', 'cancelled'].includes(inq.status) &&
+                  !['converted', 'cancelled', 'expired', 'rejected', 'waiting_customer'].includes(inq.status) &&
                   inq.slaDeadlineAt &&
                   new Date(inq.slaDeadlineAt).getTime() < Date.now();
                 return (
@@ -563,7 +567,7 @@ export default function InquiriesInboxView({
                           onChange={(e) => handleStatusChange(inq.id, e.target.value)}
                           className={`text-[11px] font-semibold border rounded px-2 py-1 ${st.cls}`}
                         >
-                          {Object.entries(STATUS_LABELS).map(([k, v]) => (
+                          {Object.entries(STATUS_LABELS).filter(([key]) => EDITABLE_INQUIRY_STATUSES.has(key)).map(([k, v]) => (
                             <option key={k} value={k}>{v.label}</option>
                           ))}
                         </select>

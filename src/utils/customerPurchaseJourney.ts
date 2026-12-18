@@ -42,9 +42,9 @@ export function derivePurchaseJourney({ quote, order, now = Date.now() }: {
   now?: number;
 }): PurchaseJourneyState {
   if (order) {
-    const paymentStatus = String(order.paymentStatus || "");
+    const paymentStatus = String(order.paymentStatus || "pending_review").toLowerCase();
     const settled = settledPaymentStatuses.has(paymentStatus);
-    const cancelled = order.status === "cancelled" || paymentStatus === "credit_rejected" || paymentStatus === "refunded";
+    const cancelled = order.status === "cancelled";
     const amount = Number(order.finalAmount);
     const delivery = validDate(order.requestedDeliveryDate);
     const state: PurchaseJourneyState = {
@@ -57,35 +57,69 @@ export function derivePurchaseJourney({ quote, order, now = Date.now() }: {
       ...(delivery ? { delivery } : {}),
       ...(order.trackingCode?.trim() ? { trackingCode: order.trackingCode.trim() } : {}),
     };
+
     if (cancelled) {
-      state.statusText = "این سفارش متوقف شده است.";
-      state.nextAction = "برای بررسی علت یا ثبت درخواست تازه با پشتیبانی پیگیری کنید.";
-      state.responsible = "مشتری و پشتیبانی";
+      state.statusText = "این سفارش لغو شده است.";
+      state.nextAction = "برای ثبت سفارش تازه یا بررسی علت لغو، با پشتیبانی تماس بگیرید.";
+      state.responsible = "پشتیبانی";
+      return state;
+    }
+    if (paymentStatus === "refunded") {
+      state.statusText = "بازگشت وجه برای این سفارش ثبت شده است.";
+      state.nextAction = "جزئیات نهایی بازگشت وجه را از واحد مالی یا پشتیبانی پیگیری کنید.";
+      state.responsible = "واحد مالی";
+      return state;
+    }
+
+    const actualOrderStage = order.status === "registered"
+      ? "سفارش در سامانه ثبت شده است."
+      : order.status === "processing"
+        ? "سفارش در حال آماده‌سازی است."
+        : order.status === "shipped"
+          ? "سفارش ارسال شده است."
+          : order.status === "delivered"
+            ? "سفارش تحویل شده است."
+            : order.status
+              ? `وضعیت ثبت‌شده سفارش: ${order.status}`
+              : "وضعیت سفارش هنوز در اطلاعات موجود نیست.";
+
+    if (paymentStatus === "credit_rejected") {
+      state.activeStep = 2;
+      state.statusText = `${actualOrderStage} درخواست اعتبار تأیید نشده است.`;
+      state.nextAction = "برای بررسی روش پرداخت مجاز یا ادامه سفارش، با کارشناس فروش تماس بگیرید.";
+      state.responsible = "مشتری و کارشناس فروش";
       return state;
     }
     if (!settled) {
-      const awaitingCustomer = ["awaiting_payment", "payment_required"].includes(paymentStatus);
-      state.statusText = awaitingCustomer ? "پرداخت در انتظار اقدام مشتری است." : "پرداخت ثبت شده و در انتظار بررسی مالی است.";
+      const awaitingCustomer = paymentStatus === "awaiting_payment" || paymentStatus === "payment_required";
+      state.statusText = `${actualOrderStage} ${awaitingCustomer ? "پرداخت در انتظار اقدام شماست." : "پرداخت در انتظار بررسی واحد مالی است."}`;
       state.nextAction = awaitingCustomer
-        ? "روش پرداخت و مبلغ نهایی را بررسی و پرداخت را از مسیر رسمی تکمیل کنید."
-        : "نتیجه بررسی پرداخت یا اعتبار پس از تأیید واحد مالی نمایش داده می‌شود.";
+        ? "مبلغ و روش پرداخت ثبت‌شده را بررسی و پرداخت را فقط از مسیر رسمی تکمیل کنید."
+        : "پس از بررسی پرداخت یا اعتبار توسط واحد مالی، وضعیت آماده‌سازی در همین صفحه به‌روز می‌شود.";
       state.responsible = awaitingCustomer ? "مشتری" : "واحد مالی";
       return state;
     }
+
     if (order.status === "delivered") {
       state.activeStep = 4;
-      state.statusText = "سفارش تحویل شده است.";
+      state.statusText = actualOrderStage;
       state.nextAction = "جزئیات و سوابق سفارش در همین بخش قابل مشاهده است.";
       state.responsible = "پایان فرایند";
     } else if (order.status === "shipped") {
-      state.statusText = order.trackingCode ? "مرسوله ارسال شده و کد رهگیری ثبت شده است." : "وضعیت ارسال ثبت شده؛ کد رهگیری هنوز در اطلاعات سفارش موجود نیست.";
-      state.nextAction = order.trackingCode ? "مرسوله را با کد رهگیری پیگیری کنید." : "اطلاعات رهگیری پس از ثبت توسط فروش نمایش داده می‌شود.";
-      state.responsible = order.trackingCode ? "مشتری" : "فروش / ارسال";
+      state.statusText = order.trackingCode
+        ? `${actualOrderStage} کد رهگیری ثبت شده است.`
+        : `${actualOrderStage} کد رهگیری هنوز در اطلاعات سفارش ثبت نشده است.`;
+      state.nextAction = order.trackingCode
+        ? "مرسوله را با کد رهگیری ثبت‌شده پیگیری کنید."
+        : "رهگیری پس از ثبت اطلاعات ارسال توسط فروش یا انبار نمایش داده می‌شود.";
+      state.responsible = order.trackingCode ? "مشتری" : "فروش و ارسال";
     } else {
-      state.statusText = "پرداخت یا اعتبار تأیید شده و سفارش در مرحله آماده‌سازی است.";
+      state.statusText = order.status === "processing"
+        ? "پرداخت تأیید شده است؛ سفارش در مرحله آماده‌سازی است."
+        : "پرداخت تأیید شده است؛ سفارش در صف پذیرش و آماده‌سازی قرار دارد.";
       state.nextAction = order.shippingMethod === "pickup"
-        ? "برای مراجعه حضوری تا اعلام آمادگی سفارش صبر کنید."
-        : "پس از ثبت کد رهگیری، مسیر ارسال را از همین صفحه پیگیری کنید.";
+        ? "برای دریافت حضوری فقط پس از اعلام آماده‌بودن سفارش مراجعه کنید."
+        : "تا ثبت وضعیت ارسال و کد رهگیری، منتظر به‌روزرسانی فروش یا انبار بمانید.";
       state.responsible = "انبار و ارسال";
     }
     return state;

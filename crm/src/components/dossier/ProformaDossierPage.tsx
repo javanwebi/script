@@ -20,7 +20,7 @@ import {
   ProformaItem,
 } from '../../types';
 import { crmApi } from '../../services/crmApi';
-import { formatIRR, toPersianDigits } from '../../utils/persian';
+import { formatExactPersianDateTime, formatIRR, toPersianDigits } from '../../utils/persian';
 import OfficialProformaDocument from '../OfficialProformaDocument';
 import {
   DossierInlineComposer,
@@ -389,8 +389,10 @@ export default function ProformaDossierPage({
                   <span className="font-medium text-slate-800 tabular-nums">{toPersianDigits(proforma.issueDateJalali)}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-slate-500">اعتبار تا تاریخ</span>
-                  <span className="font-medium text-slate-800 tabular-nums">{toPersianDigits(proforma.validUntilJalali)}</span>
+                  <span className="text-slate-500">اعتبار پیش‌فاکتور تا</span>
+                  <span className="font-medium text-slate-800 tabular-nums">
+                    {formatExactPersianDateTime(proforma.priceValidityDate) || toPersianDigits(proforma.validUntilJalali)}
+                  </span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-500">مهر روی پیش‌فاکتور</span>
