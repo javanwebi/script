@@ -921,6 +921,13 @@ export function createOperationsRouter(): Router {
     const db = crmRepo.read();
     const pf = db.proformas.find((p) => p.id === req.params.id);
     if (!pf) return res.status(404).json({ ok: false, error: 'پیش‌فاکتور یافت نشد.' });
+    if (pf.currency !== 'TOMAN' && pf.currency !== 'IRR') {
+      return res.status(409).json({
+        ok: false,
+        code: 'PROFORMA_CURRENCY_UNKNOWN',
+        error: 'واحد پول مبدأ پیش‌فاکتور مشخص نیست؛ تبدیل مالی انجام نشد.',
+      });
+    }
     if (pf.status === 'customer_approved' || pf.status === 'payment_completed' || pf.status === 'final_invoice_issued') {
       return res.status(409).json({
         ok: false,

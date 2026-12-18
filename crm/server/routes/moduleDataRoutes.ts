@@ -52,6 +52,26 @@ const MODULES: Record<string, ModuleSpec> = {
     search: ['id', 'title', 'description', 'entityName', 'assignedToName', 'createdBy'],
     filters: ['type', 'status', 'isDone', 'assignedUserId', 'entityType', 'entityId'], sort: ['createdAt', 'dueDate', 'updatedAt', 'title'],
   },
+  supply: {
+    path: '/api/crm/modules/supply', collection: 'supplyRequests', permission: 'supply',
+    search: ['id', 'code', 'sku', 'title', 'orderNumber', 'orderId', 'inquiryId'],
+    filters: ['status', 'orderId', 'inquiryId'], sort: ['createdAt', 'updatedAt', 'sku', 'title'],
+  },
+  shipments: {
+    path: '/api/crm/modules/shipments', collection: 'shipments', permission: 'shipping',
+    search: ['id', 'code', 'orderNumber', 'customerName', 'trackingCode', 'carrierName', 'recipientName'],
+    filters: ['status', 'orderId', 'contactId', 'method'], sort: ['createdAt', 'updatedAt', 'code', 'orderNumber'],
+  },
+  returns: {
+    path: '/api/crm/modules/returns', collection: 'returns', permission: 'returns',
+    search: ['id', 'code', 'orderNumber', 'customerName', 'reasonDetails'],
+    filters: ['status', 'resolution', 'type', 'contactId', 'orderId'], sort: ['createdAt', 'updatedAt', 'code', 'status'],
+  },
+  cheques: {
+    path: '/api/crm/modules/cheques', collection: 'cheques', permission: 'finance', sensitiveFinancial: true,
+    search: ['id', 'customerName', 'chequeNumber', 'sayyadId', 'bankName', 'orderId'],
+    filters: ['status', 'kind', 'contactId', 'orderId'], sort: ['dueDateIso', 'createdAt', 'amount', 'status'],
+  },
 };
 
 function parsePositiveInt(value: unknown, fallback: number, max: number): number {

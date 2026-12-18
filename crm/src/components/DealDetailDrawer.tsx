@@ -20,7 +20,7 @@ import {
   Globe,
 } from 'lucide-react';
 import { Deal, Stage } from '../types';
-import { toPersianDigits, formatIRR } from '../utils/persian';
+import { toPersianDigits, formatCurrency } from '../utils/persian';
 
 interface DealDetailDrawerProps {
   deal: Deal | null;
@@ -224,7 +224,7 @@ export default function DealDetailDrawer({
                 <div className="bg-slate-50 border border-slate-200 rounded-md p-3">
                   <span className="text-[11px] text-slate-500 block mb-1">ارزش معامله:</span>
                   <span className="text-base font-bold text-slate-900 font-mono tabular-nums">
-                    {toPersianDigits(formatIRR(deal.amount))} {deal.currency || 'IRR'}
+                    {formatCurrency(deal.amount, deal.currency)}
                   </span>
                 </div>
                 <div className="bg-slate-50 border border-slate-200 rounded-md p-3">
@@ -321,7 +321,7 @@ export default function DealDetailDrawer({
                           </span>
                         </div>
                         <span className="font-mono font-bold text-slate-900 tabular-nums shrink-0">
-                          {toPersianDigits(formatIRR(item.finalPrice || item.price * item.quantity))}
+                          {toPersianDigits(formatCurrency(item.finalPrice || item.price * item.quantity, deal.currency))}
                         </span>
                       </div>
                     ))}

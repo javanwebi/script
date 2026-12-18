@@ -859,6 +859,10 @@ export function createCrmModulesRouter(): Router {
     if (!p.userName || !p.targetValue) {
       return res.status(400).json({ ok: false, error: 'کارشناس و مقدار هدف الزامی است.' });
     }
+    const metricType = p.metricType || 'revenue';
+    if (metricType === 'revenue' && p.currency !== 'IRR' && p.currency !== 'TOMAN') {
+      return res.status(400).json({ ok: false, code: 'GOAL_CURRENCY_REQUIRED', error: 'واحد پول هدف درآمد باید صریحاً انتخاب شود.' });
+    }
     const now = new Date().toISOString();
     const goal: SalesGoalRecord = {
       id: `goal-${crypto.randomUUID()}`,
@@ -866,7 +870,7 @@ export function createCrmModulesRouter(): Router {
       userName: String(p.userName).trim(),
       departmentId: p.departmentId,
       departmentName: p.departmentName,
-      metricType: p.metricType || 'revenue',
+      metricType,
       targetValue: Math.max(1, Number(p.targetValue) || 1),
       periodLabel: String(p.periodLabel || 'ماه جاری').trim(),
       currency: p.currency || 'TOMAN',
@@ -908,16 +912,19 @@ export function createCrmModulesRouter(): Router {
     const { periodLabel = 'دوره جاری', ratePercent } = req.body || {};
     const now = new Date().toISOString();
     let createdCount = 0;
+    let skippedUnknownCurrencyCount = 0;
 
     crmRepo.update((d) => {
       const activeRule = d.commissionRules.find((r) => r.isActive);
       const rate = Number(ratePercent) || activeRule?.ratePercent || 2;
-      const eligibleOrders = d.orders.filter(
+      const commerciallyEligible = d.orders.filter(
         (o) =>
           o.status !== 'cancelled' &&
           o.status !== 'returned' &&
           (o.financialStatus === 'paid' || o.financialStatus === 'credit_approved')
       );
+      const eligibleOrders = commerciallyEligible.filter((order) => order.currency === 'IRR' || order.currency === 'TOMAN');
+      skippedUnknownCurrencyCount = commerciallyEligible.length - eligibleOrders.length;
 
       for (const ord of eligibleOrders) {
         if (d.commissionRecords.some((c) => c.orderId === ord.id)) continue;
@@ -949,7 +956,7 @@ export function createCrmModulesRouter(): Router {
       }
     });
 
-    res.json({ ok: true, createdCount });
+    res.json({ ok: true, createdCount, skippedUnknownCurrencyCount });
   });
 
   router.patch('/api/crm/commissions/:id', requireStaffAuth, requirePermission('goals', 'approve'), (req, res) => {

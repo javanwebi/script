@@ -63,7 +63,7 @@ export async function loadCustomerPortalOperations(
   const validOrder = (row: any) => row && typeof row === 'object' &&
     validString(row.externalOrderId, 180) && row.externalOrderId.length > 0 && validString(row.orderNumber, 80) &&
     validString(row.status, 40) && validString(row.financialStatus, 40) && validString(row.paymentMethod, 40) &&
-    validNumber(row.payableAmount) && ['IRR', 'TOMAN'].includes(row.currency) &&
+    validNumber(row.payableAmount) && (row.currency === undefined || row.currency === null || validString(row.currency, 16)) &&
     validString(row.supplyStatus, 40) && validString(row.shippingStatus, 40) && validString(row.updatedAt, 80) &&
     Array.isArray(row.items) && row.items.length <= 100 && row.items.every((item: any) => item && validString(item.sku, 120) && validString(item.title, 240) &&
       validNumber(item.quantity) && validNumber(item.suppliedQuantity) && validNumber(item.shippedQuantity) && validString(item.supplyStatus, 40)) &&

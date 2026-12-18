@@ -200,7 +200,7 @@ export default function ProformasView({
   const [draftValidUntil, setDraftValidUntil] = useState<string>(
     addDaysJalaliClient(sellerProfile.defaultValidityDays)
   );
-  const [draftCurrency, setDraftCurrency] = useState<'IRR' | 'TOMAN'>('TOMAN');
+  const [draftCurrency, setDraftCurrency] = useState<'IRR' | 'TOMAN' | ''>('TOMAN');
   const [draftAssignedExpert, setDraftAssignedExpert] = useState<string>(salesReps[0] || '');
   const [draftSalesTermMode, setDraftSalesTermMode] = useState<'cash' | 'non_cash'>('cash');
   const [draftAllowedMethods, setDraftAllowedMethods] = useState<PaymentMethodType[]>([]);
@@ -222,7 +222,7 @@ export default function ProformasView({
     setDraftIssueDate(item.issueDateJalali);
     setDraftValidityDays(item.validityDays);
     setDraftValidUntil(item.validUntilJalali);
-    setDraftCurrency(item.currency || 'TOMAN');
+    setDraftCurrency(item.currency || '');
     setDraftAssignedExpert(item.assignedExpert || salesReps[0] || '');
     setDraftSalesTermMode(item.salesTermMode || 'cash');
     setDraftAllowedMethods(item.allowedPaymentMethods || []);
@@ -485,7 +485,7 @@ export default function ProformasView({
       issueDateJalali: draftIssueDate,
       validUntilJalali: draftValidUntil,
       validityDays: draftValidityDays,
-      currency: draftCurrency,
+      currency: draftCurrency || selectedProforma.currency,
       salesTermMode: draftSalesTermMode,
       allowedPaymentMethods: draftAllowedMethods,
       notes: draftNotes,
@@ -514,6 +514,7 @@ export default function ProformasView({
 
   const handleSaveDraft = async (): Promise<boolean> => {
     if (!selectedProforma) return false;
+    if (draftCurrency !== 'IRR' && draftCurrency !== 'TOMAN') { onShowToast('برای ذخیره سند، واحد پول را صریحاً تعیین کنید.', 'error'); return false; }
     setIsSaving(true);
     try {
       await crmApi.updateProforma(selectedProforma.id, {
@@ -799,6 +800,10 @@ export default function ProformasView({
               type="button"
               onClick={async () => {
                 if (!selectedProforma) return;
+                if (selectedProforma.currency !== 'TOMAN' && selectedProforma.currency !== 'IRR') {
+                  onShowToast('تبدیل انجام نشد؛ ارز مبدأ سند نامشخص است.', 'error');
+                  return;
+                }
                 const nextCur = selectedProforma.currency === 'TOMAN' ? 'IRR' : 'TOMAN';
                 try {
                   await crmApi.convertProformaCurrency(selectedProforma.id, nextCur);
@@ -808,10 +813,10 @@ export default function ProformasView({
                   onShowToast(err?.message || 'خطا در تبدیل واحد پول', 'error');
                 }
               }}
-              disabled={isFinalIssued}
+              disabled={isFinalIssued || (selectedProforma.currency !== 'TOMAN' && selectedProforma.currency !== 'IRR')}
               className="px-3 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 disabled:opacity-50 cursor-pointer whitespace-nowrap"
             >
-              تبدیل {selectedProforma.currency === 'TOMAN' ? 'به ریال' : 'به تومان'}
+              تبدیل {selectedProforma.currency === 'TOMAN' ? 'به ریال' : selectedProforma.currency === 'IRR' ? 'به تومان' : 'ارز نامشخص'}
             </button>
 
             <button
@@ -1066,9 +1071,10 @@ export default function ProformasView({
                     <label className="block text-[11px] text-slate-600 mb-1">واحد پول</label>
                     <select
                       value={draftCurrency}
-                      onChange={(e) => setDraftCurrency(e.target.value as 'IRR' | 'TOMAN')}
+                      onChange={(e) => setDraftCurrency(e.target.value as 'IRR' | 'TOMAN' | '')}
                       className="w-full px-2 py-2 border border-slate-300 rounded-md bg-white"
                     >
+                      <option value="">واحد پول نامشخص</option>
                       <option value="TOMAN">تومان (TOMAN)</option>
                       <option value="IRR">ریال (IRR)</option>
                     </select>
@@ -1273,7 +1279,7 @@ export default function ProformasView({
                     <th className="py-2 px-2">شرح کالا و مشخصات فنی (برند، سایز، ویترین)</th>
                     <th className="py-2 px-2 w-20">تعداد</th>
                     <th className="py-2 px-2 w-20">واحد</th>
-                    <th className="py-2 px-2 w-36">مبلغ واحد ({draftCurrency === 'TOMAN' ? 'تومان' : 'ریال'})</th>
+                    <th className="py-2 px-2 w-36">مبلغ واحد ({draftCurrency === 'TOMAN' ? 'تومان' : draftCurrency === 'IRR' ? 'ریال' : 'واحد پول نامشخص'})</th>
                     <th className="py-2 px-2 w-20">تخفیف ٪</th>
                     <th className="py-2 px-2 w-32 text-left">مبلغ کل</th>
                     <th className="py-2 px-2 w-10"></th>
@@ -1463,7 +1469,7 @@ export default function ProformasView({
                   <span>مبلغ قابل پرداخت:</span>
                   <span>
                     {formatPersianNumber(liveTotals.payableAmount)}{' '}
-                    {draftCurrency === 'TOMAN' ? 'تومان' : 'ریال'}
+                    {draftCurrency === 'TOMAN' ? 'تومان' : draftCurrency === 'IRR' ? 'ریال' : 'واحد پول نامشخص'}
                   </span>
                 </div>
                 <div className="text-[11px] text-slate-600 pt-1">

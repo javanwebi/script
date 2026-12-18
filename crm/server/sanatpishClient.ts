@@ -1006,6 +1006,10 @@ export async function submitInquiryResponse(proformaId: string): Promise<{
     throw new Error('پیش‌فاکتور مورد نظر یافت نشد.');
   }
 
+  if (proforma.currency !== 'TOMAN' && proforma.currency !== 'IRR') {
+    throw new Error('واحد پول پیش‌فاکتور مشخص نیست؛ ارسال پاسخ قیمت متوقف شد.');
+  }
+
   const extInquiryId = proforma.externalInquiryId || proforma.externalId;
   if (!extInquiryId) {
     throw new Error('این پیش‌فاکتور به هیچ شناسه استعلامی در سایت متصل نیست.');
@@ -1018,7 +1022,7 @@ export async function submitInquiryResponse(proformaId: string): Promise<{
     const payload = {
       expectedRevision: currentRevision,
       validityDays: 1,
-      currency: proforma.currency || 'TOMAN',
+      currency: proforma.currency,
       note: proforma.notes || '',
       externalReference: `PF-${proforma.proformaSerial}`,
       items: proforma.items.map((it) => ({

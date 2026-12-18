@@ -13,7 +13,7 @@ const paymentMethods: Record<string, string> = { cash: 'نقدی', bank_transfer
 const proformaStatuses: Record<string, string> = { inquiry_new: 'استعلام جدید', proforma_draft: 'پیش‌نویس پیش‌فاکتور', proforma_sent: 'ارسال‌شده برای تأیید', customer_approved: 'تأیید مشتری', revision_requested: 'درخواست اصلاح', payment_completed: 'پرداخت‌شده', final_invoice_issued: 'فاکتور نهایی صادرشده', expired: 'منقضی‌شده', rejected: 'ردشده' };
 const faDate = (value?: string | null) => { if (!value) return 'ثبت نشده'; const date = new Date(value); return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString('fa-IR'); };
 const digits = (value: number) => new Intl.NumberFormat('fa-IR').format(value);
-const money = (value: number, currency: string) => `${digits(value)} ${currency === 'TOMAN' ? 'تومان' : 'ریال'}`;
+const money = (value: number, currency?: string | null) => `${digits(value)} ${currency === 'TOMAN' ? 'تومان' : currency === 'IRR' ? 'ریال' : 'واحد پول نامشخص'}`;
 
 type CustomerOperationalPanelProps = {
   view: 'orders' | 'shipments';

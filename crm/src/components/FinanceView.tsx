@@ -15,18 +15,11 @@ import {
 } from 'lucide-react';
 import { AuthenticatedSession, CrmBootstrapData } from '../types';
 import { crmApi } from '../services/crmApi';
-import { formatCurrency, formatPersianNumber, toPersianDigits } from '../utils/persian';
+import { isChequePaymentAlreadyCounted, resolveInvoiceOrderLinks, resolveReturnCurrency } from '../utils/financeLedgerLinks';
+import { amountInRial, formatCurrency, formatPersianNumber, toPersianDigits } from '../utils/persian';
 
 function displayAmount(amount: number, currency?: 'IRR' | 'TOMAN'): string {
-  return currency ? formatCurrency(amount, currency) : `${formatPersianNumber(amount)} · واحد پول نامشخص`;
-}
-
-function amountInRial(amount: unknown, currency: unknown): number | null {
-  const value = Number(amount || 0);
-  if (!Number.isFinite(value)) return null;
-  if (currency === 'IRR') return value;
-  if (currency === 'TOMAN') return value * 10;
-  return null;
+  return formatCurrency(amount, currency);
 }
 
 interface FinanceViewProps {
@@ -34,9 +27,10 @@ interface FinanceViewProps {
   session: AuthenticatedSession;
   onRefresh: () => Promise<void>;
   onOpenDossier: (type: 'order' | 'proforma', id: string) => void;
+  paginatedPayments?: any[];
 }
 
-export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossier }: FinanceViewProps) {
+export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossier, paginatedPayments }: FinanceViewProps) {
   const [tab, setTab] = useState<'payments' | 'cheques' | 'credit' | 'ledger'>('payments');
   const [busyId, setBusyId] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
@@ -50,6 +44,7 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
   // Payment modal
   const [showPayModal, setShowPayModal] = useState(false);
   const [payOrderId, setPayOrderId] = useState('');
+  const [payCurrency, setPayCurrency] = useState<'IRR' | 'TOMAN' | ''>('');
   const [payMode, setPayMode] = useState<'single' | 'mixed'>('single');
   const [payMethod, setPayMethod] = useState<'' | 'cash' | 'bank_transfer' | 'check' | 'credit' | 'installment'>('');
   const [payAmount, setPayAmount] = useState(0);
@@ -77,14 +72,15 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
   const canApproveCredit =
     session.effective.isSuperAdmin || session.effective.commercialLimits.canApproveCredit;
 
-  const payments = bootstrap.payments || [];
+  const allPayments = bootstrap.payments || [];
+  const payments = paginatedPayments || allPayments;
   const cheques = bootstrap.cheques || [];
   const reservations = bootstrap.creditReservations || [];
   const orders = bootstrap.orders || [];
   const finalInvoices = bootstrap.finalInvoices || [];
   const returnsList = bootstrap.returns || [];
   const seller = bootstrap.sellerProfile;
-  const pendingPayments = payments.filter((payment: any) => payment.verificationStatus === 'pending');
+  const pendingPayments = allPayments.filter((payment: any) => payment.verificationStatus === 'pending');
   const groupCurrencyTotals = (rows: any[]) => (['IRR', 'TOMAN'] as const).map((currency) => ({ currency, amount: rows.filter((row) => row.currency === currency).reduce((sum, row) => sum + Number(row.amount || 0), 0) })).filter((group) => group.amount > 0);
   const pendingPaymentTotals = groupCurrencyTotals(pendingPayments);
   const pendingPaymentsWithoutCurrency = pendingPayments.filter((payment: any) => !['IRR', 'TOMAN'].includes(payment.currency)).length;
@@ -92,8 +88,16 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
   const openChequeTotals = groupCurrencyTotals(openCheques);
   const openChequesWithoutCurrency = openCheques.filter((cheque: any) => !['IRR', 'TOMAN'].includes(cheque.currency)).length;
   const unpaidOrders = orders.filter((order: any) => !['paid', 'credit_approved'].includes(order.financialStatus));
-  const linkedPaymentOrder = (payment: any) => payment.orderId ? orders.find((order: any) => order.id === payment.orderId) : null;
-  const linkedPaymentProforma = (payment: any) => payment.proformaId ? (bootstrap.proformas || []).find((proforma: any) => proforma.id === payment.proformaId) : null;
+  const linkedPaymentOrder = (payment: any) => {
+    if (!payment.orderId || !payment.contactId) return null;
+    const order = orders.find((candidate: any) => candidate.id === payment.orderId);
+    return order?.contactId === payment.contactId ? order : null;
+  };
+  const linkedPaymentProforma = (payment: any) => {
+    if (!payment.proformaId || !payment.contactId) return null;
+    const proforma = (bootstrap.proformas || []).find((candidate: any) => candidate.id === payment.proformaId);
+    return proforma?.contactId === payment.contactId ? proforma : null;
+  };
 
   const selectedLedgerContact = useMemo(
     () => bootstrap.contacts.find((c) => c.id === ledgerContactId) || null,
@@ -102,11 +106,15 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
 
   const ledgerData = useMemo(() => {
     if (!selectedLedgerContact) {
-      return { rows: [], totalDebit: 0, totalCredit: 0, netBalance: 0, pendingChequesTotal: 0, unclassifiedCurrencyCount: 0 };
+      return { rows: [], totalDebit: 0, totalCredit: 0, netBalance: 0, pendingChequesTotal: 0, unclassifiedCurrencyCount: 0, ambiguousInvoiceLinkCount: 0 };
     }
     const cid = selectedLedgerContact.id;
 
     let unclassifiedCurrencyCount = 0;
+    const customerOrders = orders.filter((order: any) => order.contactId === cid);
+    const customerInvoices = finalInvoices.filter((invoice: any) => invoice.contactId === cid);
+    const { invoicedOrderIds, ambiguousInvoiceIds, ambiguousOrderIds } = resolveInvoiceOrderLinks(customerOrders, customerInvoices);
+    const approvedPaymentIds = new Set(allPayments.filter((payment: any) => payment.contactId === cid && payment.verificationStatus === 'approved').map((payment: any) => payment.id));
     const rawEntries: {
       id: string;
       date: string;
@@ -119,10 +127,9 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
     }[] = [];
 
     // 1. Final Invoices (Debit)
-    const invoicedOrderIds = new Set<string>();
     finalInvoices.forEach((inv: any) => {
       if (inv.contactId === cid) {
-        if (inv.orderId) invoicedOrderIds.add(inv.orderId);
+        if (ambiguousInvoiceIds.has(inv.id)) return;
         const amount = amountInRial(inv.payableAmount, inv.currency);
         if (amount === null) { unclassifiedCurrencyCount += 1; return; }
         rawEntries.push({
@@ -140,7 +147,7 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
 
     // 2. Confirmed Orders not yet invoiced (Debit)
     orders.forEach((ord: any) => {
-      if (ord.status === 'cancelled') return;
+      if (ord.status === 'cancelled' || ambiguousOrderIds.has(ord.id)) return;
       if (ord.finalInvoiceId || invoicedOrderIds.has(ord.id)) return;
       if (ord.contactId === cid) {
         const amount = amountInRial(ord.payableAmount, ord.currency);
@@ -159,7 +166,7 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
     });
 
     // 3. Approved Payments (Credit)
-    payments.forEach((p: any) => {
+    allPayments.forEach((p: any) => {
       if (p.verificationStatus !== 'approved') return;
       if (p.contactId === cid) {
         const amount = amountInRial(p.amount, p.currency);
@@ -184,6 +191,7 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
         const amount = amountInRial(ch.amount, ch.currency);
         if (amount === null) { unclassifiedCurrencyCount += 1; return; }
         if (ch.status === 'cleared') {
+          if (isChequePaymentAlreadyCounted(ch, approvedPaymentIds)) return;
           rawEntries.push({
             id: `ch-${ch.id}`,
             date: ch.dueDateJalali || ch.createdAt?.slice(0, 10) || '—',
@@ -205,7 +213,8 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
       if (!['approved', 'completed'].includes(rt.status)) return;
       if (Number(rt.refundAmount || 0) <= 0) return;
       if (rt.contactId === cid) {
-        const amount = amountInRial(rt.refundAmount, rt.currency);
+        const returnCurrency = resolveReturnCurrency(rt, orders, bootstrap.proformas || [], finalInvoices);
+        const amount = amountInRial(rt.refundAmount, returnCurrency);
         if (amount === null) { unclassifiedCurrencyCount += 1; return; }
         rawEntries.push({
           id: `ret-${rt.id}`,
@@ -244,8 +253,9 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
       netBalance: runningBalance,
       pendingChequesTotal,
       unclassifiedCurrencyCount,
+      ambiguousInvoiceLinkCount: ambiguousInvoiceIds.size,
     };
-  }, [selectedLedgerContact, finalInvoices, orders, payments, cheques, returnsList]);
+  }, [selectedLedgerContact, finalInvoices, orders, allPayments, cheques, returnsList]);
 
   const handleRecordPayment = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -267,6 +277,10 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
       setNotice({ type: 'err', text: 'مبلغ پرداخت باید بزرگتر از صفر باشد.' });
       return;
     }
+    if (payCurrency !== 'IRR' && payCurrency !== 'TOMAN') {
+      setNotice({ type: 'err', text: 'واحد پول پرداخت را صریحاً انتخاب کنید.' });
+      return;
+    }
     try {
       await crmApi.recordPayment({
         orderId: ord?.id,
@@ -280,7 +294,7 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
             : [{ method: payMethod, amount: total, referenceNo: payRef }],
         referenceNumber: payRef || undefined,
         bankName: payBank || undefined,
-        currency: ord?.currency || 'TOMAN',
+        currency: payCurrency,
       });
       setShowPayModal(false);
       setPayAmount(0);
@@ -476,8 +490,8 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
           <div className="flex justify-end">
             <button
               type="button"
-              onClick={() => { setPayMethod(''); setPayLegs([]); setShowPayModal(true); }}
-              className="px-3.5 py-2 bg-[#009688] hover:bg-[#007f73] text-white text-xs font-bold rounded-lg flex items-center gap-1.5 cursor-pointer"
+              onClick={() => { setPayMethod(''); setPayLegs([]); setPayOrderId(''); setPayCurrency(''); setShowPayModal(true); }}
+              className="px-3.5 py-2 bg-[#E56B1E] hover:bg-[#c85612] text-white text-xs font-bold rounded-lg flex items-center gap-1.5 cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               <span>ثبت پرداخت جدید (نقدی / ترکیبی)</span>
@@ -593,7 +607,7 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
             <button
               type="button"
               onClick={() => setShowChequeModal(true)}
-              className="px-3.5 py-2 bg-[#009688] hover:bg-[#007f73] text-white text-xs font-bold rounded-lg flex items-center gap-1.5 cursor-pointer"
+              className="px-3.5 py-2 bg-[#E56B1E] hover:bg-[#c85612] text-white text-xs font-bold rounded-lg flex items-center gap-1.5 cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               <span>ثبت چک / قسط جدید</span>
@@ -827,7 +841,7 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
                 </div>
               </div>
 
-              <p className="mb-2 text-[11px] text-slate-500">ارقام کارتکس به ریال نرمال شده‌اند (هر تومان = ۱۰ ریال).{ledgerData.unclassifiedCurrencyCount > 0 && <span className="mr-1 font-bold text-amber-700">{toPersianDigits(ledgerData.unclassifiedCurrencyCount)} سند به‌دلیل واحد پول نامشخص از محاسبه کنار گذاشته شد.</span>}</p>
+              <p className="mb-2 text-[11px] text-slate-500">ارقام کارتکس به ریال نرمال شده‌اند (هر تومان = ۱۰ ریال).{ledgerData.unclassifiedCurrencyCount > 0 && <span className="mr-1 font-bold text-amber-700">{toPersianDigits(ledgerData.unclassifiedCurrencyCount)} سند به‌دلیل واحد پول نامشخص از محاسبه کنار گذاشته شد.</span>}{ledgerData.ambiguousInvoiceLinkCount > 0 && <span className="mr-1 font-bold text-amber-700">{toPersianDigits(ledgerData.ambiguousInvoiceLinkCount)} فاکتور پیوند یکتای سفارش نداشت؛ سفارش متناظر در این جمع حذف نشده است.</span>}</p>
               <div className="bg-white border border-slate-200 rounded-xl overflow-x-auto">
                 <table className="w-full text-right text-xs">
                   <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
@@ -896,7 +910,7 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
                 <button
                   type="button"
                   onClick={() => window.print()}
-                  className="px-3.5 py-1.5 bg-[#009688] hover:bg-[#007f73] text-white text-xs font-bold rounded-lg flex items-center gap-1.5 cursor-pointer"
+                  className="px-3.5 py-1.5 bg-[#E56B1E] hover:bg-[#c85612] text-white text-xs font-bold rounded-lg flex items-center gap-1.5 cursor-pointer"
                 >
                   <Printer className="w-3.5 h-3.5" />
                   <span>چاپ A4 / ذخیره PDF</span>
@@ -1074,7 +1088,12 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
                 onChange={(e) => {
                   setPayOrderId(e.target.value);
                   const found = orders.find((o: any) => o.id === e.target.value);
-                  if (found) setPayAmount(found.payableAmount || 0);
+                  if (found) {
+                    setPayAmount(found.payableAmount || 0);
+                    setPayCurrency(found.currency === 'IRR' || found.currency === 'TOMAN' ? found.currency : '');
+                  } else {
+                    setPayCurrency('');
+                  }
                 }}
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white"
               >
@@ -1086,13 +1105,24 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
                 ))}
               </select>
 
-              <p className="text-[11px] text-slate-500">واحد مبلغ مطابق ارز سفارش انتخاب‌شده است؛ بدون سفارش، تومان ثبت می‌شود.</p>
+              <select
+                aria-label="واحد پول پرداخت"
+                required
+                value={payCurrency}
+                onChange={(e) => setPayCurrency(e.target.value as 'IRR' | 'TOMAN' | '')}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white"
+              >
+                <option value="">واحد پول پرداخت را انتخاب کنید</option>
+                <option value="IRR">ریال (IRR)</option>
+                <option value="TOMAN">تومان (TOMAN)</option>
+              </select>
+              <p className="text-[11px] text-slate-500">واحد پول باید برای پرداخت دستی یا سفارش فاقد ارز، صریحاً انتخاب شود.</p>
               <div className="flex gap-2">
                 <button
                   type="button"
                   onClick={() => setPayMode('single')}
                   className={`flex-1 py-1.5 rounded border font-semibold cursor-pointer ${
-                    payMode === 'single' ? 'bg-teal-600 text-white border-teal-600' : 'border-slate-300'
+                    payMode === 'single' ? 'bg-[#E56B1E] text-white border-teal-600' : 'border-slate-300'
                   }`}
                 >
                   پرداخت تک‌روشی
@@ -1101,7 +1131,7 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
                   type="button"
                   onClick={() => setPayMode('mixed')}
                   className={`flex-1 py-1.5 rounded border font-semibold cursor-pointer ${
-                    payMode === 'mixed' ? 'bg-teal-600 text-white border-teal-600' : 'border-slate-300'
+                    payMode === 'mixed' ? 'bg-[#E56B1E] text-white border-teal-600' : 'border-slate-300'
                   }`}
                 >
                   پرداخت ترکیبی
@@ -1204,7 +1234,7 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-[#009688] text-white font-bold rounded-lg cursor-pointer"
+                  className="px-4 py-2 bg-[#E56B1E] text-white font-bold rounded-lg cursor-pointer"
                 >
                   ثبت پرداخت
                 </button>
@@ -1300,7 +1330,7 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-[#009688] text-white font-bold rounded-lg cursor-pointer"
+                  className="px-4 py-2 bg-[#E56B1E] text-white font-bold rounded-lg cursor-pointer"
                 >
                   ثبت
                 </button>

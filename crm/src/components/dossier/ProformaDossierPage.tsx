@@ -20,7 +20,7 @@ import {
   ProformaItem,
 } from '../../types';
 import { crmApi } from '../../services/crmApi';
-import { formatExactPersianDateTime, formatIRR, toPersianDigits } from '../../utils/persian';
+import { formatCurrency, formatExactPersianDateTime, toPersianDigits } from '../../utils/persian';
 import OfficialProformaDocument from '../OfficialProformaDocument';
 import {
   DossierInlineComposer,
@@ -87,10 +87,11 @@ export default function ProformaDossierPage({
     [bootstrap.proformaVersions, proforma.id]
   );
 
-  const linkedOrder = useMemo(
-    () => (bootstrap.orders || []).find((o: any) => o.proformaId === proforma.id) || null,
-    [bootstrap.orders, proforma.id]
-  );
+  const linkedOrder = useMemo(() => {
+    if (!proforma.contactId) return null;
+    const matches = (bootstrap.orders || []).filter((order: any) => order.proformaId === proforma.id && order.contactId === proforma.contactId);
+    return matches.length === 1 ? matches[0] : null;
+  }, [bootstrap.orders, proforma.id, proforma.contactId]);
 
   const pfNotes = useMemo(
     () =>
@@ -108,11 +109,11 @@ export default function ProformaDossierPage({
     [bootstrap.attachments, proforma.id]
   );
 
-  const currencyLabel = proforma.currency === 'TOMAN' ? 'تومان' : 'ریال';
   const isLocked =
     proforma.status === 'customer_approved' ||
     proforma.status === 'payment_completed' ||
     proforma.status === 'final_invoice_issued';
+  const currencyLabel = proforma.currency === 'IRR' ? 'ریال' : proforma.currency === 'TOMAN' ? 'تومان' : 'واحد پول نامشخص';
 
   const unifiedFeed = useMemo<UnifiedFeedItem[]>(() => {
     const out: UnifiedFeedItem[] = [];
@@ -132,7 +133,7 @@ export default function ProformaDossierPage({
         id: `ver-${v.id}`,
         category: 'document',
         title: `نسخه اصلاحی v${toPersianDigits(v.versionNumber)} ثبت شد`,
-        details: v.reason || `مبلغ: ${formatIRR(v.payableAmount)} ${v.currency === 'TOMAN' ? 'تومان' : 'ریال'}`,
+        details: v.reason || `مبلغ: ${formatCurrency(v.payableAmount, v.currency)}`,
         actor: v.createdBy || 'فروش',
         timestamp: new Date(v.createdAt).toLocaleString('fa-IR'),
         sortKey: v.createdAt,
@@ -252,7 +253,7 @@ export default function ProformaDossierPage({
       <DossierTopBar
         sectionLabel="استعلام و پیش‌فاکتور"
         title={`پیش‌فاکتور #${toPersianDigits(proforma.proformaSerial)}`}
-        subtitle={`${proforma.buyer?.name || 'خریدار'} · ${STATUS_LABELS[proforma.status] || proforma.status} · ${formatIRR(proforma.payableAmount)} ${currencyLabel}`}
+        subtitle={`${proforma.buyer?.name || 'خریدار'} · ${STATUS_LABELS[proforma.status] || proforma.status} · ${formatCurrency(proforma.payableAmount, proforma.currency)}`}
         isPinned={isPinned}
         onTogglePin={onTogglePin}
         onBack={onBack}
@@ -265,9 +266,9 @@ export default function ProformaDossierPage({
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-teal-200 bg-teal-50 text-teal-900 hover:bg-teal-100 text-xs font-bold cursor-pointer whitespace-nowrap"
             >
               {busyAction === 'share' ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin text-[#009688]" />
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-[#E56B1E]" />
               ) : (
-                <ExternalLink className="w-3.5 h-3.5 text-[#009688]" />
+                <ExternalLink className="w-3.5 h-3.5 text-[#E56B1E]" />
               )}
               <span>کپی لینک تایید آنلاین مشتری</span>
             </button>
@@ -285,7 +286,7 @@ export default function ProformaDossierPage({
               type="button"
               disabled={busyAction !== null}
               onClick={() => void handleConvertCurrency()}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-slate-200 bg-white text-slate-700 hover:border-[#009688] hover:text-[#009688] text-xs font-semibold cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-slate-200 bg-white text-slate-700 hover:border-[#E56B1E] hover:text-[#E56B1E] text-xs font-semibold cursor-pointer whitespace-nowrap"
             >
               <ArrowLeftRight className="w-3.5 h-3.5" />
               <span>تبدیل به {proforma.currency === 'TOMAN' ? 'ریال' : 'تومان'}</span>
@@ -295,7 +296,7 @@ export default function ProformaDossierPage({
               type="button"
               disabled={busyAction !== null}
               onClick={() => void handleDuplicateProforma()}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-slate-200 bg-white text-slate-700 hover:border-[#009688] hover:text-[#009688] text-xs font-semibold cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-slate-200 bg-white text-slate-700 hover:border-[#E56B1E] hover:text-[#E56B1E] text-xs font-semibold cursor-pointer whitespace-nowrap"
             >
               {busyAction === 'reorder' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Repeat className="w-3.5 h-3.5" />}
               <span>تکرار پیش‌فاکتور</span>
@@ -315,7 +316,7 @@ export default function ProformaDossierPage({
                 type="button"
                 disabled={busyAction !== null}
                 onClick={() => void handleConvertToOrder()}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[#009688] hover:bg-[#007f73] text-white text-xs font-semibold cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[#E56B1E] hover:bg-[#c85612] text-white text-xs font-semibold cursor-pointer whitespace-nowrap"
               >
                 {busyAction === 'order' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ShoppingCart className="w-3.5 h-3.5" />}
                 <span>تبدیل به سفارش</span>
@@ -348,14 +349,14 @@ export default function ProformaDossierPage({
                 <div className="py-1.5 flex justify-between">
                   <span className="text-slate-500">جمع کل اقلام</span>
                   <span className="font-semibold text-slate-800 tabular-nums">
-                    {formatIRR(proforma.subtotal)} {currencyLabel}
+                    {formatCurrency(proforma.subtotal, proforma.currency)}
                   </span>
                 </div>
                 {proforma.discount > 0 && (
                   <div className="py-1.5 flex justify-between">
                     <span className="text-slate-500">تخفیف</span>
                     <span className="font-semibold text-rose-600 tabular-nums">
-                      -{formatIRR(proforma.discount)} {currencyLabel}
+                      -{formatCurrency(proforma.discount, proforma.currency)}
                     </span>
                   </div>
                 )}
@@ -363,7 +364,7 @@ export default function ProformaDossierPage({
                   <div className="py-1.5 flex justify-between">
                     <span className="text-slate-500">اضافات / حمل</span>
                     <span className="font-semibold text-slate-800 tabular-nums">
-                      +{formatIRR(proforma.additions)} {currencyLabel}
+                      +{formatCurrency(proforma.additions, proforma.currency)}
                     </span>
                   </div>
                 )}
@@ -372,13 +373,13 @@ export default function ProformaDossierPage({
                     ارزش افزوده ({proforma.taxEnabled ? `${toPersianDigits(proforma.taxPercent)}٪` : 'معاف'})
                   </span>
                   <span className="font-semibold text-slate-800 tabular-nums">
-                    {formatIRR(proforma.taxAmount)} {currencyLabel}
+                    {formatCurrency(proforma.taxAmount, proforma.currency)}
                   </span>
                 </div>
                 <div className="py-2 flex justify-between text-sm">
                   <span className="font-bold text-slate-900">مبلغ قابل پرداخت</span>
-                  <span className="font-extrabold text-[#009688] tabular-nums">
-                    {formatIRR(proforma.payableAmount)} {currencyLabel}
+                  <span className="font-extrabold text-[#E56B1E] tabular-nums">
+                    {formatCurrency(proforma.payableAmount, proforma.currency)}
                   </span>
                 </div>
               </div>
@@ -407,7 +408,7 @@ export default function ProformaDossierPage({
                   onClick={() => setShowRevisionForm((v) => !v)}
                   className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-md border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
                 >
-                  <GitBranch className="w-3.5 h-3.5 text-[#009688]" />
+                  <GitBranch className="w-3.5 h-3.5 text-[#E56B1E]" />
                   <span>ثبت نسخه اصلاحی (Revision)</span>
                 </button>
                 {showRevisionForm && (
@@ -444,7 +445,7 @@ export default function ProformaDossierPage({
                   <button
                     type="button"
                     onClick={() => onOpenDossier('contact', linkedContact.id)}
-                    className="text-[11px] font-semibold text-[#009688] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                    className="text-[11px] font-semibold text-[#E56B1E] hover:underline inline-flex items-center gap-1 cursor-pointer"
                   >
                     <span>پرونده کامل مشتری</span>
                     <ExternalLink className="w-3 h-3" />
@@ -476,7 +477,7 @@ export default function ProformaDossierPage({
                     <div key={v.id} className="py-2">
                       <div className="flex justify-between font-semibold text-slate-800">
                         <span>نسخه v{toPersianDigits(v.versionNumber)}</span>
-                        <span className="tabular-nums">{formatIRR(v.payableAmount)}</span>
+                        <span className="tabular-nums">{formatCurrency(v.payableAmount, v.currency)}</span>
                       </div>
                       <div className="text-[11px] text-slate-500 mt-0.5">{v.reason}</div>
                     </div>
@@ -520,13 +521,13 @@ export default function ProformaDossierPage({
                           {toPersianDigits(item.quantity)} {item.unit}
                         </td>
                         <td className="py-2.5 px-3 text-left tabular-nums text-slate-700">
-                          {formatIRR(item.unitPrice)}
+                          {formatCurrency(item.unitPrice, proforma.currency)}
                         </td>
                         <td className="py-2.5 px-3 text-center tabular-nums text-slate-600">
                           {item.discountPercent ? `${toPersianDigits(item.discountPercent)}٪` : '—'}
                         </td>
                         <td className="py-2.5 px-3 text-left tabular-nums font-bold text-slate-900">
-                          {formatIRR(item.totalPrice)}
+                          {formatCurrency(item.totalPrice, proforma.currency)}
                         </td>
                       </tr>
                     ))}

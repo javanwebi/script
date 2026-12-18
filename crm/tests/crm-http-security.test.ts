@@ -371,6 +371,12 @@ test('HTTP commercial journey keeps manual payments pending and makes approvals/
   assert.equal(manualPayment.response.status, 201);
   assert.equal(manualPayment.body.data.dataSource, 'crm_manual');
   assert.equal(manualPayment.body.data.verificationStatus, 'pending');
+  const linkedPaymentWithoutCurrency = await api('/api/crm/finance/payments', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ contactId: 'contact-owned', proformaId: 'proforma-owned', customerName: 'Owned customer', amount: 15, method: 'cash' }),
+  });
+  assert.equal(linkedPaymentWithoutCurrency.response.status, 400);
+  assert.equal(linkedPaymentWithoutCurrency.body.code, 'PAYMENT_CURRENCY_REQUIRED');
 
   const approved = await api('/api/crm/proformas/proforma-owned/customer-action', {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'approve' }),
@@ -411,10 +417,16 @@ test('HTTP commercial journey keeps manual payments pending and makes approvals/
   assert.equal(manualPaymentWithoutMethod.body.code, 'PAYMENT_METHOD_REQUIRED');
   const manualUnauthorizedCheck = await api('/api/crm/finance/payments', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ contactId: 'contact-owned', customerName: 'Owned customer', amount: 10, method: 'check' }),
+    body: JSON.stringify({ contactId: 'contact-owned', customerName: 'Owned customer', amount: 10, currency: 'TOMAN', method: 'check' }),
   });
   assert.equal(manualUnauthorizedCheck.response.status, 422);
   assert.equal(manualUnauthorizedCheck.body.code, 'CUSTOMER_PAYMENT_PERMISSION_REQUIRED');
+  const manualPaymentWithoutCurrency = await api('/api/crm/finance/payments', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ contactId: 'contact-owned', customerName: 'Owned customer', amount: 10, method: 'cash' }),
+  });
+  assert.equal(manualPaymentWithoutCurrency.response.status, 400);
+  assert.equal(manualPaymentWithoutCurrency.body.code, 'PAYMENT_CURRENCY_REQUIRED');
 
   const omittedMethod = await api('/api/crm/proformas/proforma-owned/confirm-payment', {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ paidAmount: 100 }),

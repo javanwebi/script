@@ -60,7 +60,7 @@ export function createFinanceSupplyRouter(): Router {
       method,
       legs = [],
       amount,
-      currency = 'TOMAN',
+      currency,
       referenceNumber,
       bankName,
       paidDateJalali,
@@ -76,11 +76,26 @@ export function createFinanceSupplyRouter(): Router {
     }
     const dbBeforePayment = crmRepo.read();
     const linkedOrder = orderId ? dbBeforePayment.orders.find((o) => o.id === orderId) : undefined;
-    const linkedContact = contactId
-      ? dbBeforePayment.contacts.find((c) => c.id === contactId)
-      : linkedOrder?.contactId
-        ? dbBeforePayment.contacts.find((c) => c.id === linkedOrder.contactId)
-        : undefined;
+    const linkedProformaId = proformaId || linkedOrder?.proformaId;
+    const linkedProforma = linkedProformaId ? dbBeforePayment.proformas.find((p) => p.id === linkedProformaId) : undefined;
+    const linkedInvoice = invoiceId ? dbBeforePayment.finalInvoices.find((invoice) => invoice.id === invoiceId) : undefined;
+    const linkedCustomerId = contactId || linkedOrder?.contactId || linkedProforma?.contactId || linkedInvoice?.contactId;
+    const linkedContact = linkedCustomerId
+      ? dbBeforePayment.contacts.find((c) => c.id === linkedCustomerId)
+      : undefined;
+    if ((orderId && !linkedOrder) || (linkedProformaId && !linkedProforma) || (invoiceId && !linkedInvoice) ||
+        (linkedOrder && linkedOrder.contactId !== linkedContact?.id) ||
+        (linkedProforma && linkedProforma.contactId !== linkedContact?.id) ||
+        (linkedInvoice && linkedInvoice.contactId !== linkedContact?.id)) {
+      return res.status(409).json({ ok: false, code: 'PAYMENT_DOCUMENT_LINK_INVALID', error: 'پیوند سند پرداخت با مشتری یکتا و معتبر نیست.' });
+    }
+    if (currency === undefined || currency === null || currency === '') {
+      return res.status(400).json({ ok: false, code: 'PAYMENT_CURRENCY_REQUIRED', error: 'واحد پول پرداخت مشخص نیست؛ پیش از ثبت، ارز معتبر را انتخاب کنید.' });
+    }
+    if (currency !== 'IRR' && currency !== 'TOMAN') {
+      return res.status(400).json({ ok: false, code: 'PAYMENT_CURRENCY_INVALID', error: 'واحد پول پرداخت باید صریحاً IRR یا TOMAN باشد.' });
+    }
+    const paymentCurrency = currency;
     const requestedPaymentMethods = new Set([method, ...requestLegs.map((leg: any) => leg?.method)]);
     const unauthorizedMethod = [...requestedPaymentMethods].find((candidate) =>
       ['credit', 'check'].includes(String(candidate)) && !linkedContact?.paymentProfile?.allowedMethods?.includes(candidate as any)
@@ -150,7 +165,7 @@ export function createFinanceSupplyRouter(): Router {
         method,
         legs: normalizedLegs,
         amount: numAmount,
-        currency: currency === 'IRR' ? 'IRR' : 'TOMAN',
+        currency: paymentCurrency,
         referenceNumber: referenceNumber ? String(referenceNumber).trim() : undefined,
         bankName: bankName ? String(bankName).trim() : undefined,
         paidDateJalali: paidDateJalali ? String(paidDateJalali) : formatJalaliDate(),

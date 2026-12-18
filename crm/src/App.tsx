@@ -21,6 +21,8 @@ import { crmApi, getAuthToken, setAuthToken, setOnUnauthorizedHandler } from './
 import { UnsavedEditTracker } from './services/unsavedEditTracker';
 import { deriveSalesDashboardMetrics } from './utils/salesDashboardMetrics';
 import { CheckCircle2, AlertCircle, Loader2 } from 'lucide-react';
+import ModulePageToolbar from './components/ModulePageToolbar';
+import { useModuleDataPage, type ModulePageConfig } from './hooks/useModuleDataPage';
 
 // Route-level code splitting for all heavy CRM modules
 const MyWorkspaceView = lazy(() => import('./components/MyWorkspaceView'));
@@ -58,15 +60,25 @@ const OrderDossierPage = lazy(() => import('./components/dossier/OrderDossierPag
 const ProformaDossierPage = lazy(() => import('./components/dossier/ProformaDossierPage'));
 const PublicProformaPortalView = lazy(() => import('./components/PublicProformaPortalView'));
 
-const MODULE_FETCH_FOR_NAV = {
-  contacts: { module: 'contacts', key: 'contacts' },
-  inquiries: { module: 'inquiries', key: 'inquiries' },
-  deals: { module: 'deals', key: 'deals' },
-  proformas: { module: 'proformas', key: 'proformas' },
-  orders: { module: 'orders', key: 'orders' },
-  finance: { module: 'payments', key: 'payments' },
-  activities: { module: 'activities', key: 'activities' },
-} as const;
+const MODULE_PAGE_CONFIGS: Record<string, ModulePageConfig> = {
+  contacts: { module: 'contacts', key: 'contacts', title: 'مشتریان', filterField: 'type', filterLabel: 'نوع مشتری', filterOptions: [{ value: 'person', label: 'شخص' }, { value: 'company', label: 'شرکت' }], sorts: [{ value: 'name', label: 'نام' }, { value: 'createdAtDate', label: 'تاریخ ایجاد' }, { value: 'updatedAt', label: 'آخرین ویرایش' }] },
+  deals: { module: 'deals', key: 'deals', title: 'معاملات', filterField: 'status', filterLabel: 'وضعیت معامله', filterOptions: [{ value: 'Open', label: 'باز' }, { value: 'Won', label: 'موفق' }, { value: 'Lost', label: 'ناموفق' }], sorts: [{ value: 'updatedAt', label: 'آخرین تغییر' }, { value: 'createdAt', label: 'تاریخ ایجاد' }, { value: 'amount', label: 'مبلغ' }, { value: 'title', label: 'عنوان' }] },
+  proformas: { module: 'proformas', key: 'proformas', title: 'پیش‌فاکتورها', filterField: 'status', filterLabel: 'وضعیت', filterOptions: [{ value: 'inquiry_new', label: 'استعلام جدید' }, { value: 'proforma_draft', label: 'پیش‌نویس' }, { value: 'proforma_sent', label: 'ارسال‌شده' }, { value: 'customer_approved', label: 'تأیید مشتری' }, { value: 'revision_requested', label: 'درخواست اصلاح' }, { value: 'payment_completed', label: 'پرداخت‌شده' }, { value: 'final_invoice_issued', label: 'فاکتور نهایی' }, { value: 'expired', label: 'منقضی' }, { value: 'rejected', label: 'ردشده' }], sorts: [{ value: 'updatedAt', label: 'آخرین تغییر' }, { value: 'createdAt', label: 'تاریخ ایجاد' }, { value: 'proformaSerial', label: 'شماره پیش‌فاکتور' }, { value: 'payableAmount', label: 'مبلغ' }] },
+  orders: { module: 'orders', key: 'orders', title: 'سفارش‌ها', filterField: 'status', filterLabel: 'وضعیت سفارش', filterOptions: [{ value: 'draft', label: 'پیش‌نویس' }, { value: 'confirmed', label: 'تأییدشده' }, { value: 'in_progress', label: 'در حال انجام' }, { value: 'completed', label: 'تکمیل‌شده' }, { value: 'cancelled', label: 'لغوشده' }, { value: 'returned', label: 'مرجوع‌شده' }], sorts: [{ value: 'updatedAt', label: 'آخرین تغییر' }, { value: 'createdAt', label: 'تاریخ ایجاد' }, { value: 'orderNumber', label: 'شماره سفارش' }, { value: 'payableAmount', label: 'مبلغ' }] },
+  supply: { module: 'supply', key: 'supplyRequests', title: 'تأمین و انبار', filterField: 'status', filterLabel: 'وضعیت تأمین', filterOptions: [{ value: 'needs_check', label: 'نیازمند بررسی' }, { value: 'available', label: 'موجود' }, { value: 'reserved', label: 'رزرو' }, { value: 'shortage', label: 'کسری' }, { value: 'procuring', label: 'در حال تأمین' }, { value: 'ready_for_delivery', label: 'آماده تحویل' }], sorts: [{ value: 'updatedAt', label: 'آخرین تغییر' }, { value: 'createdAt', label: 'تاریخ ایجاد' }, { value: 'sku', label: 'کد کالا' }] },
+  shipments: { module: 'shipments', key: 'shipments', title: 'مرسوله‌ها', filterField: 'status', filterLabel: 'وضعیت ارسال', filterOptions: [{ value: 'preparing', label: 'آماده‌سازی' }, { value: 'ready', label: 'آماده ارسال' }, { value: 'in_transit', label: 'در مسیر' }, { value: 'delivered', label: 'تحویل‌شده' }, { value: 'delayed', label: 'با تأخیر' }, { value: 'cancelled', label: 'لغوشده' }], sorts: [{ value: 'updatedAt', label: 'آخرین تغییر' }, { value: 'createdAt', label: 'تاریخ ایجاد' }, { value: 'code', label: 'شماره مرسوله' }, { value: 'orderNumber', label: 'شماره سفارش' }] },
+  returns: { module: 'returns', key: 'returns', title: 'مرجوعی‌ها', filterField: 'status', filterLabel: 'وضعیت مرجوعی', filterOptions: [{ value: 'open', label: 'باز' }, { value: 'inspecting', label: 'در حال بررسی' }, { value: 'approved', label: 'تأییدشده' }, { value: 'rejected', label: 'ردشده' }, { value: 'completed', label: 'تکمیل‌شده' }], sorts: [{ value: 'updatedAt', label: 'آخرین تغییر' }, { value: 'createdAt', label: 'تاریخ ثبت' }, { value: 'code', label: 'شماره مرجوعی' }] },
+  finance: { module: 'payments', key: 'payments', title: 'پرداخت‌ها', filterField: 'verificationStatus', filterLabel: 'تأیید مالی', filterOptions: [{ value: 'pending', label: 'منتظر بررسی' }, { value: 'approved', label: 'تأییدشده' }, { value: 'rejected', label: 'ردشده' }], sorts: [{ value: 'createdAt', label: 'تاریخ ثبت' }, { value: 'paidDateJalali', label: 'تاریخ پرداخت' }, { value: 'amount', label: 'مبلغ' }, { value: 'verificationStatus', label: 'وضعیت تأیید' }] },
+  activities: { module: 'activities', key: 'activities', title: 'فعالیت‌ها و پیگیری‌ها', filterField: 'isDone', filterLabel: 'وضعیت پیگیری', filterOptions: [{ value: 'false', label: 'باز' }, { value: 'true', label: 'انجام‌شده' }], sorts: [{ value: 'dueDate', label: 'موعد' }, { value: 'updatedAt', label: 'آخرین تغییر' }, { value: 'createdAt', label: 'تاریخ ثبت' }, { value: 'title', label: 'عنوان' }] },
+};
+
+function getModulePageConfig(activeModule: string): ModulePageConfig | null {
+  if (activeModule === 'orders-supply') return MODULE_PAGE_CONFIGS.supply;
+  if (activeModule === 'orders-shipping') return MODULE_PAGE_CONFIGS.shipments;
+  if (activeModule === 'orders-returns') return MODULE_PAGE_CONFIGS.returns;
+  if (activeModule.startsWith('orders-')) return MODULE_PAGE_CONFIGS.orders;
+  return MODULE_PAGE_CONFIGS[activeModule] || null;
+}
 const QuickCallLogModal = lazy(() => import('./components/QuickCallLogModal'));
 
 function ModuleLoader() {
@@ -96,7 +108,6 @@ export default function App() {
   const [refreshState, setRefreshState] = useState<'fresh' | 'update_available' | 'connection_error'>('fresh');
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   const refreshRequestRef = useRef<{ token: string; controller: AbortController; queued: boolean; promise: Promise<void> } | null>(null);
-  const moduleRequestRef = useRef<{ token: string; controller: AbortController } | null>(null);
   const versionRequestRef = useRef<{ token: string; controller: AbortController; promise: Promise<void> } | null>(null);
   const bootstrapVersionRef = useRef<string | null>(null);
   const hasBootstrapRef = useRef(false);
@@ -245,63 +256,8 @@ export default function App() {
     void refreshBootstrap();
   }, [session?.token, refreshBootstrap]);
 
-  // Refresh only the active high-volume module during navigation. The initial
-  // session snapshot is kept for legacy cross-module widgets, while subsequent
-  // module changes use permission-checked, server-paginated reads rather than a
-  // full bootstrap round-trip. Results from obsolete sessions/requests never commit.
-  useEffect(() => {
-    if (!session?.token || !bootstrap) return;
-    // The inquiry workspace owns its server-side query/page state; do not also
-    // drain the entire inquiry collection in the navigation prefetcher.
-    if (activeNavModule === 'inquiries') return;
-    const config = MODULE_FETCH_FOR_NAV[activeNavModule as keyof typeof MODULE_FETCH_FOR_NAV] ||
-      (activeNavModule.startsWith('orders-') ? MODULE_FETCH_FOR_NAV.orders : undefined);
-    if (!config) return;
-
-    moduleRequestRef.current?.controller.abort();
-    const sessionToken = session.token;
-    const controller = new AbortController();
-    const state = { token: sessionToken, controller };
-    moduleRequestRef.current = state;
-    const loadPages = async () => {
-      try {
-        const records: unknown[] = [];
-        let page = 1;
-        let totalPages = 1;
-        let snapshotVersion: string | null = null;
-        do {
-          const result = await crmApi.moduleData<any>(config.module, { page, pageSize: 500, sort: 'id', direction: 'asc' }, controller.signal);
-          if (controller.signal.aborted || getAuthToken() !== sessionToken || moduleRequestRef.current !== state) return;
-          if (snapshotVersion && snapshotVersion !== result.version) {
-            setRefreshState('update_available');
-            return;
-          }
-          snapshotVersion = result.version;
-          records.push(...result.data);
-          totalPages = result.totalPages;
-          page += 1;
-          if (totalPages > 500) throw new Error('CRM module pagination exceeded the safe page bound.');
-        } while (page <= totalPages);
-
-        if (unsavedEditTrackerRef.current.isDirty()) {
-          setRefreshState('update_available');
-          return;
-        }
-        setBootstrap((current) => current ? ({ ...current, [config.key]: records } as CrmBootstrapData) : current);
-      } catch (error: any) {
-        if (!controller.signal.aborted && error?.name !== 'AbortError' && getAuthToken() === sessionToken) {
-          setRefreshState('connection_error');
-        }
-      } finally {
-        if (moduleRequestRef.current === state) moduleRequestRef.current = null;
-      }
-    };
-    void loadPages();
-    return () => {
-      controller.abort();
-      if (moduleRequestRef.current === state) moduleRequestRef.current = null;
-    };
-  }, [activeNavModule, session?.token, bootstrap?.meta?.updatedAt]);
+  const activeModulePageConfig = activeDossier ? null : getModulePageConfig(activeNavModule);
+  const modulePage = useModuleDataPage(activeModulePageConfig, session?.token || null, bootstrap?.meta?.updatedAt);
 
   // Track edits independently of focus. A successful write clears the dirty
   // marker only if the user has not edited again since that write began.
@@ -420,6 +376,10 @@ export default function App() {
     () => (bootstrap?.approvalRequests || []).filter((a: any) => a.status === 'pending').length,
     [bootstrap?.approvalRequests]
   );
+
+  const modulePageRecords = activeModulePageConfig
+    ? modulePage.result?.module === activeModulePageConfig.module && !modulePage.loading ? modulePage.result.data : []
+    : null;
 
   const currentPipeline = useMemo(() => {
     return pipelines.find((p) => p.id === selectedPipelineId) || pipelines[0];
@@ -678,8 +638,9 @@ export default function App() {
     }
   };
 
+  const dealsForActiveList = activeNavModule === 'deals' && modulePageRecords ? modulePageRecords as Deal[] : deals;
   const filteredDeals = useMemo(() => {
-    return deals.filter((deal) => {
+    return dealsForActiveList.filter((deal) => {
       if (deal.pipelineId && currentPipeline && deal.pipelineId !== currentPipeline.id) {
         return false;
       }
@@ -704,7 +665,7 @@ export default function App() {
       return true;
     });
   }, [
-    deals,
+    dealsForActiveList,
     currentPipeline,
     searchQuery,
     filterTimeframe,
@@ -786,7 +747,7 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-[#f4f6f9] text-[#1e293b] flex flex-col font-sans antialiased selection:bg-teal-500 selection:text-white">
+    <div dir="rtl" className="min-h-screen bg-[#f6f7f8] text-[#55565A] flex flex-col font-sans antialiased selection:bg-[#E56B1E] selection:text-white">
       {/* Global Toast */}
       {toast && (
         <div
@@ -890,6 +851,16 @@ export default function App() {
             <button type="button" onClick={() => void handleRefresh()} className="shrink-0 rounded-md bg-amber-700 px-3 py-1.5 font-bold text-white hover:bg-amber-800">تازه‌سازی</button>
           </div>
         )}
+
+        {!activeDossier && activeModulePageConfig && <ModulePageToolbar
+          config={activeModulePageConfig}
+          query={modulePage.query}
+          total={modulePage.result?.module === activeModulePageConfig.module ? modulePage.result.total : 0}
+          totalPages={modulePage.result?.module === activeModulePageConfig.module ? modulePage.result.totalPages : 1}
+          loading={modulePage.loading}
+          error={modulePage.error}
+          onChange={modulePage.update}
+        />}
 
         <Suspense fallback={<ModuleLoader />}>
           {(() => {
@@ -1066,6 +1037,8 @@ export default function App() {
             <main className="flex-1 overflow-auto">
               <OrdersShippingView
                 bootstrap={bootstrap}
+                modulePageData={modulePageRecords || undefined}
+                modulePageKey={activeModulePageConfig?.key}
                 session={session}
                 initialTab={
                   activeNavModule === 'orders-supply'
@@ -1084,6 +1057,7 @@ export default function App() {
             <main className="flex-1 overflow-auto">
               <FinanceView
                 bootstrap={bootstrap}
+                paginatedPayments={activeModulePageConfig?.key === 'payments' ? modulePageRecords || undefined : undefined}
                 session={session}
                 onRefresh={refreshBootstrap}
                 onOpenDossier={(type, id) => openDossier(type, id)}
@@ -1185,7 +1159,8 @@ export default function App() {
           ) : activeNavModule === 'contacts' ? (
             <main className="flex-1 overflow-auto flex flex-col">
               <ContactsView
-                contacts={contacts}
+                contacts={modulePageRecords && activeModulePageConfig?.key === 'contacts' ? modulePageRecords as ContactItem[] : contacts}
+                serverPage={Boolean(modulePageRecords && activeModulePageConfig?.key === 'contacts')}
                 priceLists={priceLists}
                 deals={deals}
                 proformas={proformas}
@@ -1215,7 +1190,7 @@ export default function App() {
           ) : activeNavModule === 'proformas' ? (
             <main className="flex-1 overflow-auto flex flex-col">
               <ProformasView
-                proformas={proformas}
+                proformas={modulePageRecords && activeModulePageConfig?.key === 'proformas' ? modulePageRecords as typeof proformas : proformas}
                 finalInvoices={finalInvoices}
                 sellerProfile={bootstrap.sellerProfile}
                 sanatpishConfig={bootstrap.sanatpishConfig}
@@ -1252,7 +1227,7 @@ export default function App() {
             <main className="flex-1 overflow-auto flex flex-col">
               <ActivitiesView
                 deals={deals}
-                initialActivities={bootstrap.activities || []}
+                initialActivities={modulePageRecords && activeModulePageConfig?.key === 'activities' ? modulePageRecords as any[] : bootstrap.activities || []}
                 onRefreshBootstrap={refreshBootstrap}
                 onOpenDeal={(deal) => openDossier('deal', deal.id)}
                 onBackToDeals={() => {

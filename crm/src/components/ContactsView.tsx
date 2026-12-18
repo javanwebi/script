@@ -80,6 +80,7 @@ const PERSIAN_ALPHABET = [
 
 interface ContactsViewProps {
   contacts: ContactItem[];
+  serverPage?: boolean;
   priceLists: PriceList[];
   deals: Deal[];
   proformas?: ProformaItem[];
@@ -94,6 +95,7 @@ interface ContactsViewProps {
 
 export default function ContactsView({
   contacts,
+  serverPage = false,
   priceLists,
   deals,
   proformas = [],
@@ -217,7 +219,7 @@ export default function ContactsView({
 
   const totalPages = Math.max(1, Math.ceil(filteredContacts.length / itemsPerPage));
   const safePage = Math.min(currentPage, totalPages);
-  const paginatedContacts = filteredContacts.slice(
+  const paginatedContacts = serverPage ? filteredContacts : filteredContacts.slice(
     (safePage - 1) * itemsPerPage,
     safePage * itemsPerPage
   );
@@ -755,7 +757,7 @@ export default function ContactsView({
             </button>
 
             {/* Real Pagination */}
-            <div className="flex items-center gap-1 text-slate-600 text-xs px-2 py-1 bg-white border border-slate-200 rounded-md tabular-nums">
+            <div className={`flex items-center gap-1 text-slate-600 text-xs px-2 py-1 bg-white border border-slate-200 rounded-md tabular-nums ${serverPage ? 'hidden' : ''}`}>
               <button
                 type="button"
                 disabled={safePage >= totalPages}

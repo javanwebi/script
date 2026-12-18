@@ -26,7 +26,7 @@ import {
   PriceListItem,
   PaymentMethodType,
 } from '../types';
-import { toPersianDigits, formatIRR } from '../utils/persian';
+import { toPersianDigits, formatCurrency, formatIRR } from '../utils/persian';
 import DealProductTable, {
   ProductTableRow,
   calculateRowFinalPrice,
@@ -77,7 +77,7 @@ export default function DealModal({
   const [isCustomerDropdownOpen, setIsCustomerDropdownOpen] = useState(false);
   const [companyName, setCompanyName] = useState('');
   const [amount, setAmount] = useState<number | string>(0);
-  const [currency, setCurrency] = useState('IRR');
+  const [currency, setCurrency] = useState('');
   const [pipelineId, setPipelineId] = useState(selectedPipelineId);
   const [expectedCloseDate, setExpectedCloseDate] = useState('');
   const [stageIndex, setStageIndex] = useState(0);
@@ -179,7 +179,7 @@ export default function DealModal({
       setCustomerSearchQuery(initialDeal.customerName || '');
       setCompanyName(initialDeal.companyName || '');
       setAmount(initialDeal.amount || 0);
-      setCurrency(initialDeal.currency || 'IRR');
+      setCurrency(initialDeal.currency || '');
       setPipelineId(initialDeal.pipelineId || selectedPipelineId);
       setExpectedCloseDate(initialDeal.expectedCloseDate || '۱۴۰۵/۰۶/۳۱');
       setLeadSource(initialDeal.leadSource || 'پیامک');
@@ -257,7 +257,7 @@ export default function DealModal({
       setCustomerSearchQuery('');
       setCompanyName('');
       setAmount(0);
-      setCurrency('IRR');
+      setCurrency('');
       setPipelineId(selectedPipelineId);
       setExpectedCloseDate('');
       setStageIndex(0);
@@ -428,6 +428,7 @@ export default function DealModal({
 
   // Submit Deal
   const handleSave = (isWon: boolean) => {
+    if (!currency) return;
     const customerDisplayName =
       selectedBuyer?.name || customerSearchQuery.trim() || 'مشتری بدون نام';
     const chosenStage = isWon
@@ -677,10 +678,13 @@ export default function DealModal({
                   dir="ltr"
                 />
                 <select
+                  required
+                  aria-label="واحد پول معامله"
                   value={currency}
                   onChange={(e) => setCurrency(e.target.value)}
                   className="bg-slate-50 border-r border-slate-300 px-3 text-xs font-semibold text-slate-700 cursor-pointer outline-none"
                 >
+                  <option value="">انتخاب ارز</option>
                   <option value="IRR">IRR</option>
                   <option value="TOMAN">تومان</option>
                   <option value="USD">USD</option>
@@ -689,9 +693,10 @@ export default function DealModal({
               </div>
               {Number(amount) > 0 && (
                 <div className="text-[11px] text-slate-500 mt-1 font-mono tabular-nums">
-                  {toPersianDigits(formatIRR(Number(amount)))} {currency}
+                  {toPersianDigits(formatCurrency(Number(amount), currency))}
                 </div>
               )}
+              {!currency && <p role="status" className="mt-1 text-[11px] text-amber-700">برای ذخیره معامله، ارز را صریحاً انتخاب کنید.</p>}
             </div>
 
             {/* 4.5 گرید لیست قیمت و روش پرداخت معامله (متصل به پروفایل مشتری) */}
@@ -1344,6 +1349,7 @@ export default function DealModal({
             <button
               type="button"
               onClick={() => handleSave(false)}
+              disabled={!currency}
               className="bg-[#2563eb] hover:bg-[#1d4ed8] text-white px-5 py-2 rounded-md font-bold text-xs transition-colors shadow-xs cursor-pointer"
             >
               ذخیره معامله
@@ -1353,6 +1359,7 @@ export default function DealModal({
             <button
               type="button"
               onClick={() => handleSave(true)}
+              disabled={!currency}
               className="bg-[#0da574] hover:bg-[#0b8a61] text-white px-5 py-2 rounded-md font-bold text-xs transition-colors shadow-xs cursor-pointer flex items-center gap-1.5"
             >
               <Check className="w-4 h-4" />

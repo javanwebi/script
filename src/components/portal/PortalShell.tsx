@@ -178,7 +178,7 @@ export function PortalShell({
     );
   };
   const mobileMenus = variant === "consumer"
-    ? ["overview", "orders", "shipments", "quick_buy", "club_rewards"]
+    ? ["overview", "orders", "shipments", "club_rewards"]
         .map((id) => menus.find((m) => m.id === id))
         .filter((m): m is PortalMenuItemConfig => Boolean(m))
     : menus.slice(0, 3);

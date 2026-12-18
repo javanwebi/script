@@ -43,6 +43,18 @@ test('invalid session, forged profile ID, and ambiguous auth_user_id relation fa
   assert.equal(calls, 0);
 });
 
+test('an unclassified currency remains visible as unknown rather than invalidating otherwise safe linked order data', async () => {
+  const result = await loadCustomerPortalOperations(identity(authA), {
+    sql: sqlFor([{ id: 'cust-a' }]), env,
+    fetch: async () => Response.json({ ok: true, data: {
+      customerKey: 'crm:cust-a', resource: 'orders', page: 1, pageSize: 20, total: 1,
+      records: [{ ...orderRecord('site-a'), currency: null }],
+    } }),
+  });
+  assert.equal(result.status, 200);
+  assert.equal((result.body.records as any[])[0].currency, null);
+});
+
 test('CRM linkage absence, mismatched response identity, and disconnected CRM return no private data', async () => {
   const missing = await loadCustomerPortalOperations(identity(authA), { sql: sqlFor([]), env, fetch: async () => new Response(null, { status: 404 }) as Response } as any);
   assert.equal(missing.status, 200); assert.equal(missing.body.state, 'unlinked'); assert.deepEqual(missing.body.records, []);

@@ -30,7 +30,7 @@ import {
   ProformaItem,
 } from '../types';
 import { crmApi } from '../services/crmApi';
-import { formatIRR, toPersianDigits } from '../utils/persian';
+import { formatCurrency, formatIRR, toPersianDigits } from '../utils/persian';
 
 interface CustomerDetailDrawerProps {
   contact: ContactItem | null;
@@ -1051,7 +1051,7 @@ export default function CustomerDetailDrawer({
                       </div>
                     </div>
                     <div className="text-left font-mono tabular-nums font-bold text-slate-900 shrink-0">
-                      {toPersianDigits(formatIRR(deal.amount))} {deal.currency}
+                      {formatCurrency(deal.amount, deal.currency)}
                     </div>
                   </div>
                 ))

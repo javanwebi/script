@@ -35,10 +35,14 @@ before(async () => {
     actor.isPrimaryAdmin = false;
     actor.roleIds = [];
     actor.dataScope = 'own';
-    actor.permissionOverrides = { inquiries: ['view', 'edit'], proformas: ['view', 'edit'] };
+    actor.permissionOverrides = { inquiries: ['view', 'edit'], proformas: ['view', 'edit'], orders: ['view'] };
     db.contacts.push({
       id: 'page-contact', name: 'Page customer', type: 'company', ownerUserId: actor.id,
       createdAtDate: '2026-12-17', rawDate: '2026-12-17', updatedAt: '2026-12-17',
+    });
+    db.orders = Array.from({ length: 30 }, (_, index) => {
+      const serial = String(index + 1).padStart(2, '0');
+      return { id: `order-page-${serial}`, orderNumber: `SO-${serial}`, contactId: 'page-contact', customerName: 'Page customer', status: 'confirmed', assignedUserId: actor.id, createdAt: `2026-12-${String(1 + (index % 9)).padStart(2, '0')}T10:00:00.000Z`, updatedAt: `2026-12-${String(1 + (index % 9)).padStart(2, '0')}T10:00:00.000Z` };
     });
     db.inquiries = [
       { id: 'inq-page-1', code: 'INQ-001', status: 'new', channel: 'in_person', customerName: 'Page customer', contactId: 'page-contact', assignedUserId: actor.id, assignedExpert: 'Pagination admin', createdAt: '2026-12-17T10:00:00.000Z', items: [] },
@@ -94,4 +98,16 @@ test('inquiry workspace returns scoped visible pages and combines website reques
 
   const leaked = await api('/api/crm/modules/inquiries?q=INQ-SECRET');
   assert.equal(leaked.body.total, 0);
+});
+
+test('CRM list endpoints apply search, filter, sort and page slicing before returning data while preserving RBAC', async () => {
+  const page = await api('/api/crm/modules/orders?page=2&pageSize=10&q=Page&status=confirmed&sort=orderNumber&direction=desc');
+  assert.equal(page.response.status, 200);
+  assert.equal(page.body.total, 30);
+  assert.equal(page.body.page, 2);
+  assert.equal(page.body.data.length, 10);
+  assert.deepEqual(page.body.data.map((order: any) => order.orderNumber), ['SO-20', 'SO-19', 'SO-18', 'SO-17', 'SO-16', 'SO-15', 'SO-14', 'SO-13', 'SO-12', 'SO-11']);
+
+  const forbidden = await api('/api/crm/modules/shipments?page=1&pageSize=10');
+  assert.equal(forbidden.response.status, 403, 'paginated endpoints must keep module permission checks');
 });

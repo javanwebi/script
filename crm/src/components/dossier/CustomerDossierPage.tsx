@@ -35,6 +35,7 @@ import {
 } from '../../types';
 import { crmApi } from '../../services/crmApi';
 import { formatCurrency, formatPersianNumber, toPersianDigits } from '../../utils/persian';
+import { resolveReturnCurrency } from '../../utils/financeLedgerLinks';
 import {
   CustomFieldsCard,
   DossierInlineComposer,
@@ -407,10 +408,11 @@ export default function CustomerDossierPage({
     }
 
     for (const returned of (bootstrap.returns || []).filter((row: any) => row.contactId === contact.id)) {
+      const returnCurrency = resolveReturnCurrency(returned, bootstrap.orders || [], bootstrap.proformas || [], bootstrap.finalInvoices || []);
       out.push({
         id: `return-${returned.id}`, category: 'finance',
         title: `مرجوعی / درخواست بازگشت ${returned.code || ''}`.trim(),
-        details: `وضعیت: ${returned.status} · نتیجه: ${returned.resolution}${returned.refundAmount ? ` · مبلغ بازپرداخت ثبت‌شده: ${returned.currency ? formatCurrency(returned.refundAmount, returned.currency) : `${formatPersianNumber(returned.refundAmount)} · واحد پول نامشخص`}` : ''}`,
+        details: `وضعیت: ${returned.status} · نتیجه: ${returned.resolution}${returned.refundAmount ? ` · مبلغ بازپرداخت ثبت‌شده: ${returnCurrency ? formatCurrency(returned.refundAmount, returnCurrency) : `${formatPersianNumber(returned.refundAmount)} · واحد پول نامشخص`}` : ''}`,
         actor: returned.decidedBy || returned.createdBy || 'پشتیبانی',
         timestamp: returned.updatedAt || returned.createdAt || 'ثبت‌شده',
         sortKey: returned.updatedAt || returned.createdAt || '2000-01-01',
@@ -418,7 +420,7 @@ export default function CustomerDossierPage({
     }
 
     return out;
-  }, [activities, notes, attachments, proformas, orders, invoices, payments, events, bootstrap.shipments, bootstrap.returns, contact.id, onOpenDossier]);
+  }, [activities, notes, attachments, proformas, orders, invoices, payments, events, bootstrap.shipments, bootstrap.returns, bootstrap.orders, bootstrap.proformas, bootstrap.finalInvoices, contact.id, onOpenDossier]);
 
   // Handlers
   const handleToggleStar = async () => {
@@ -605,7 +607,7 @@ export default function CustomerDossierPage({
                 type="button"
                 onClick={() => void handleOneClickReorder(true)}
                 disabled={reordering}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-slate-200 bg-white text-slate-700 hover:border-[#009688] hover:text-[#009688] text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-slate-200 bg-white text-slate-700 hover:border-[#E56B1E] hover:text-[#E56B1E] text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50"
                 title="کپی اقلام آخرین سفارش یا پیش‌فاکتور مشتری با لیست قیمت فعلی"
               >
                 {reordering ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Repeat className="w-3.5 h-3.5" />}
@@ -615,7 +617,7 @@ export default function CustomerDossierPage({
             <button
               type="button"
               onClick={onOpenQuickSale}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[#009688] hover:bg-[#007f73] text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[#E56B1E] hover:bg-[#c85612] text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
             >
               <Zap className="w-3.5 h-3.5" />
               <span>فروش سریع / پیش‌فاکتور</span>
@@ -681,7 +683,7 @@ export default function CustomerDossierPage({
                   <div className="text-xs text-slate-600 flex items-center gap-1.5">
                     <RefreshCw
                       className={`w-3.5 h-3.5 ${
-                        contact.recurringFollowup?.enabled ? 'text-[#009688]' : 'text-slate-400'
+                        contact.recurringFollowup?.enabled ? 'text-[#E56B1E]' : 'text-slate-400'
                       }`}
                     />
                     {contact.recurringFollowup?.enabled ? (
@@ -698,7 +700,7 @@ export default function CustomerDossierPage({
                   <button
                     type="button"
                     onClick={() => setShowRecurringEditor((v) => !v)}
-                    className="text-[11px] font-semibold text-[#009688] hover:underline cursor-pointer whitespace-nowrap"
+                    className="text-[11px] font-semibold text-[#E56B1E] hover:underline cursor-pointer whitespace-nowrap"
                   >
                     {contact.recurringFollowup?.enabled ? 'تنظیمات' : 'فعال‌سازی'}
                   </button>
@@ -727,7 +729,7 @@ export default function CustomerDossierPage({
                               onClick={() => setRecDays(d)}
                               className={`py-1 rounded text-xs font-medium border cursor-pointer ${
                                 recDays === d
-                                  ? 'bg-[#009688] text-white border-[#009688]'
+                                  ? 'bg-[#E56B1E] text-white border-[#E56B1E]'
                                   : 'bg-white text-slate-600 border-slate-200'
                               }`}
                             >
@@ -811,7 +813,7 @@ export default function CustomerDossierPage({
                       value={descDraft}
                       onChange={(e) => setDescDraft(e.target.value)}
                       rows={3}
-                      className="w-full text-xs border border-slate-200 rounded p-2 focus:outline-none focus:border-[#009688]"
+                      className="w-full text-xs border border-slate-200 rounded p-2 focus:outline-none focus:border-[#E56B1E]"
                       placeholder="خلاصه وضعیت همکاری، حساسیت‌ها یا نکات کلیدی مشتری..."
                     />
                     <div className="flex justify-end gap-2">
@@ -825,7 +827,7 @@ export default function CustomerDossierPage({
                       <button
                         type="button"
                         onClick={handleSaveDescription}
-                        className="px-3 py-1 rounded bg-[#009688] text-white text-xs font-semibold cursor-pointer"
+                        className="px-3 py-1 rounded bg-[#E56B1E] text-white text-xs font-semibold cursor-pointer"
                       >
                         ذخیره
                       </button>
@@ -849,7 +851,7 @@ export default function CustomerDossierPage({
                 <button
                   type="button"
                   onClick={() => openEditOverlay('profile')}
-                  className="text-[11px] font-medium text-[#009688] hover:underline cursor-pointer"
+                  className="text-[11px] font-medium text-[#E56B1E] hover:underline cursor-pointer"
                 >
                   ویرایش
                 </button>
@@ -914,7 +916,7 @@ export default function CustomerDossierPage({
                   <button
                     type="button"
                     onClick={() => setShowAddAddress((v) => !v)}
-                    className="text-[11px] font-medium text-[#009688] hover:underline cursor-pointer"
+                    className="text-[11px] font-medium text-[#E56B1E] hover:underline cursor-pointer"
                   >
                     + آدرس جدید
                   </button>
@@ -949,7 +951,7 @@ export default function CustomerDossierPage({
                       <button type="button" onClick={() => setShowAddAddress(false)} className="text-xs text-slate-500 cursor-pointer">
                         انصراف
                       </button>
-                      <button type="submit" className="px-2.5 py-1 rounded bg-[#009688] text-white text-xs font-semibold cursor-pointer">
+                      <button type="submit" className="px-2.5 py-1 rounded bg-[#E56B1E] text-white text-xs font-semibold cursor-pointer">
                         ثبت
                       </button>
                     </div>
@@ -974,7 +976,7 @@ export default function CustomerDossierPage({
                 <button
                   type="button"
                   onClick={() => openEditOverlay('pricing')}
-                  className="text-[11px] font-medium text-[#009688] hover:underline cursor-pointer"
+                  className="text-[11px] font-medium text-[#E56B1E] hover:underline cursor-pointer"
                 >
                   تنظیم شرایط
                 </button>
@@ -1006,7 +1008,7 @@ export default function CustomerDossierPage({
                     <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden">
                       <div
                         className={`h-full rounded-full ${
-                          creditPercent >= 85 ? 'bg-rose-500' : 'bg-[#009688]'
+                          creditPercent >= 85 ? 'bg-rose-500' : 'bg-[#E56B1E]'
                         }`}
                         style={{ width: `${creditPercent}%` }}
                       />
@@ -1022,7 +1024,7 @@ export default function CustomerDossierPage({
                   <button
                     type="button"
                     onClick={() => openEditOverlay('portal')}
-                    className="text-[11px] font-semibold text-[#009688] hover:underline cursor-pointer"
+                    className="text-[11px] font-semibold text-[#E56B1E] hover:underline cursor-pointer"
                   >
                     {contact.portalAccount?.enabled ? 'فعال · مدیریت' : 'فعال‌سازی پنل'}
                   </button>
@@ -1130,7 +1132,7 @@ export default function CustomerDossierPage({
                     <button type="button" onClick={() => setShowAddColleague(false)} className="text-xs text-slate-500 cursor-pointer">
                       انصراف
                     </button>
-                    <button type="submit" className="px-2.5 py-1 rounded bg-[#009688] text-white text-xs font-semibold cursor-pointer">
+                    <button type="submit" className="px-2.5 py-1 rounded bg-[#E56B1E] text-white text-xs font-semibold cursor-pointer">
                       ثبت همکار
                     </button>
                   </div>
@@ -1183,7 +1185,7 @@ export default function CustomerDossierPage({
                       key={ord.id}
                       type="button"
                       onClick={() => onOpenDossier('order', ord.id)}
-                      className="w-full text-right p-2 rounded border border-slate-100 hover:border-[#009688] hover:bg-teal-50/30 transition-colors cursor-pointer flex items-center justify-between gap-2"
+                      className="w-full text-right p-2 rounded border border-slate-100 hover:border-[#E56B1E] hover:bg-teal-50/30 transition-colors cursor-pointer flex items-center justify-between gap-2"
                     >
                       <div className="min-w-0">
                         <div className="text-xs font-bold text-slate-800">سفارش {ord.orderNumber}</div>
@@ -1191,7 +1193,7 @@ export default function CustomerDossierPage({
                           {formatCurrency(ord.payableAmount, ord.currency)}
                         </div>
                       </div>
-                      <span className="text-[11px] font-semibold text-[#009688] shrink-0">مشاهده</span>
+                      <span className="text-[11px] font-semibold text-[#E56B1E] shrink-0">مشاهده</span>
                     </button>
                   ))}
 
@@ -1200,7 +1202,7 @@ export default function CustomerDossierPage({
                       key={pf.id}
                       type="button"
                       onClick={() => onOpenDossier('proforma', pf.id)}
-                      className="w-full text-right p-2 rounded border border-slate-100 hover:border-[#009688] hover:bg-teal-50/30 transition-colors cursor-pointer flex items-center justify-between gap-2"
+                      className="w-full text-right p-2 rounded border border-slate-100 hover:border-[#E56B1E] hover:bg-teal-50/30 transition-colors cursor-pointer flex items-center justify-between gap-2"
                     >
                       <div className="min-w-0">
                         <div className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
@@ -1211,7 +1213,7 @@ export default function CustomerDossierPage({
                           {formatCurrency(pf.payableAmount, pf.currency)}
                         </div>
                       </div>
-                      <span className="text-[11px] font-semibold text-[#009688] shrink-0">مشاهده</span>
+                      <span className="text-[11px] font-semibold text-[#E56B1E] shrink-0">مشاهده</span>
                     </button>
                   ))}
 
@@ -1320,7 +1322,7 @@ export default function CustomerDossierPage({
                 <div className="p-3.5 rounded-md bg-slate-50 border border-slate-200 flex items-center justify-between gap-3">
                   <div>
                     <div className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                      <ShieldCheck className="w-4 h-4 text-[#009688]" />
+                      <ShieldCheck className="w-4 h-4 text-[#E56B1E]" />
                       وضعیت پنل کاربری در sanatpish.com
                     </div>
                     <p className="text-xs text-slate-500 mt-1">
@@ -1367,7 +1369,7 @@ export default function CustomerDossierPage({
                     type="button"
                     onClick={handleProvisionPortal}
                     disabled={savingEdit}
-                    className="px-4 py-2 rounded-md bg-[#009688] text-white text-xs font-semibold hover:bg-[#007f73] cursor-pointer"
+                    className="px-4 py-2 rounded-md bg-[#E56B1E] text-white text-xs font-semibold hover:bg-[#c85612] cursor-pointer"
                   >
                     {savingEdit ? 'در حال ثبت...' : contact.portalAccount?.enabled ? 'بروزرسانی دسترسی پنل' : 'فعال‌سازی پنل مشتری'}
                   </button>
@@ -1591,7 +1593,7 @@ export default function CustomerDossierPage({
                   <button
                     type="submit"
                     disabled={savingEdit}
-                    className="px-5 py-2 rounded-md bg-[#009688] text-white text-xs font-semibold hover:bg-[#007f73] cursor-pointer"
+                    className="px-5 py-2 rounded-md bg-[#E56B1E] text-white text-xs font-semibold hover:bg-[#c85612] cursor-pointer"
                   >
                     {savingEdit ? 'در حال ذخیره...' : 'ذخیره تغییرات'}
                   </button>

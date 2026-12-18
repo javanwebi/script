@@ -13,7 +13,7 @@ export interface CustomerOperationalOrder {
   financialStatus: string;
   paymentMethod: string;
   payableAmount: number;
-  currency: 'IRR' | 'TOMAN';
+  currency?: string | null;
   proformaId: string | null;
   proformaSerial: number | null;
   proformaStatus: string | null;
@@ -64,7 +64,7 @@ const isNullableText = (value: unknown, max = 240) => value === null || isText(v
 function validOrder(row: any): row is CustomerOperationalOrder {
   return row && typeof row === 'object' && isText(row.externalOrderId, 180) && row.externalOrderId.length > 0 &&
     isText(row.orderNumber, 80) && isText(row.status, 40) && isText(row.financialStatus, 40) && isText(row.paymentMethod, 40) &&
-    isAmount(row.payableAmount) && ['IRR', 'TOMAN'].includes(row.currency) && isText(row.supplyStatus, 40) &&
+    isAmount(row.payableAmount) && (row.currency === undefined || row.currency === null || isText(row.currency, 16)) && isText(row.supplyStatus, 40) &&
     isText(row.shippingStatus, 40) && isText(row.updatedAt, 80) && isText(row.nextAction, 500) &&
     ['requestedDeliveryDate', 'agreedDeliveryDate', 'actualDeliveryDate', 'proformaId', 'proformaStatus', 'invoiceNumber', 'invoiceDate'].every(key => isNullableText(row[key], 120)) &&
     (row.proformaSerial === null || Number.isSafeInteger(row.proformaSerial) && row.proformaSerial >= 0) && Array.isArray(row.items) &&

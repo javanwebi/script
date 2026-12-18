@@ -136,7 +136,7 @@ export const crmApi = {
 
   bootstrap: (signal?: AbortSignal) => requestJson<{ ok: boolean; data: CrmBootstrapData }>('/api/crm/bootstrap', { signal }),
   bootstrapVersion: (signal?: AbortSignal) => requestJson<{ ok: boolean; version: string }>('/api/crm/bootstrap/version', { signal }),
-  moduleData: <T = unknown>(module: 'contacts' | 'inquiries' | 'deals' | 'proformas' | 'orders' | 'payments' | 'activities', params: {
+  moduleData: <T = unknown>(module: 'contacts' | 'inquiries' | 'deals' | 'proformas' | 'orders' | 'payments' | 'activities' | 'supply' | 'shipments' | 'returns' | 'cheques', params: {
     page?: number; pageSize?: number; q?: string; sort?: string; direction?: 'asc' | 'desc'; filters?: Record<string, string | number | boolean>;
   } = {}, signal?: AbortSignal) => {
     const query = new URLSearchParams();
@@ -689,7 +689,7 @@ export const crmApi = {
       body: JSON.stringify(payload),
     }),
   calculateCommissions: (periodLabel?: string, ratePercent?: number) =>
-    requestJson<{ ok: boolean; createdCount: number }>('/api/crm/commissions/calculate', {
+    requestJson<{ ok: boolean; createdCount: number; skippedUnknownCurrencyCount: number }>('/api/crm/commissions/calculate', {
       method: 'POST',
       body: JSON.stringify({ periodLabel, ratePercent }),
     }),

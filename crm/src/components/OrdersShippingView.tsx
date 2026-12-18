@@ -21,6 +21,8 @@ interface OrdersShippingViewProps {
   initialTab?: 'orders' | 'supply' | 'shipping' | 'returns';
   onRefresh: () => Promise<void>;
   onOpenOrderDossier?: (orderId: string) => void;
+  modulePageData?: any[];
+  modulePageKey?: string;
 }
 
 const SUPPLY_STATUS_MAP: Record<string, string> = {
@@ -49,6 +51,8 @@ export default function OrdersShippingView({
   initialTab = 'orders',
   onRefresh,
   onOpenOrderDossier,
+  modulePageData,
+  modulePageKey,
 }: OrdersShippingViewProps) {
   const [tab, setTab] = useState<'orders' | 'supply' | 'shipping' | 'returns'>(initialTab);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -85,11 +89,11 @@ export default function OrdersShippingView({
   const [retReason, setRetReason] = useState('');
   const [retRefund, setRetRefund] = useState(0);
 
-  const orders = bootstrap.orders || [];
-  const selectedSupplyLine = orders.find((order: any) => order.id === supOrderId)?.items.find((item: any) => item.id === supLineId);
-  const supplyRequests = bootstrap.supplyRequests || [];
-  const shipments = bootstrap.shipments || [];
-  const returnsList = bootstrap.returns || [];
+  const orders = modulePageKey === 'orders' && modulePageData ? modulePageData : bootstrap.orders || [];
+  const supplyRequests = modulePageKey === 'supplyRequests' && modulePageData ? modulePageData : bootstrap.supplyRequests || [];
+  const shipments = modulePageKey === 'shipments' && modulePageData ? modulePageData : bootstrap.shipments || [];
+  const returnsList = modulePageKey === 'returns' && modulePageData ? modulePageData : bootstrap.returns || [];
+  const selectedSupplyLine = (bootstrap.orders || []).find((order: any) => order.id === supOrderId)?.items.find((item: any) => item.id === supLineId);
   const approvedProformasWithoutOrder = (bootstrap.proformas || []).filter(
     (p) =>
       ['customer_approved', 'payment_completed'].includes(p.status) &&
@@ -359,7 +363,7 @@ export default function OrdersShippingView({
                     type="button"
                     disabled={busyId === pf.id}
                     onClick={() => handleCreateOrderFromProforma(pf.id)}
-                    className="px-2.5 py-1.5 bg-[#009688] hover:bg-[#007f73] text-white rounded-lg font-bold cursor-pointer"
+                    className="px-2.5 py-1.5 bg-[#E56B1E] hover:bg-[#c85612] text-white rounded-lg font-bold cursor-pointer"
                   >
                     ایجاد سفارش از پیش‌فاکتور #{toPersianDigits(pf.proformaSerial)}
                   </button>
@@ -395,7 +399,7 @@ export default function OrdersShippingView({
                           <button
                             type="button"
                             onClick={() => onOpenOrderDossier(ord.id)}
-                            className="text-[#1c2841] hover:text-[#009688] underline decoration-slate-300 underline-offset-2 cursor-pointer"
+                            className="text-[#1c2841] hover:text-[#E56B1E] underline decoration-slate-300 underline-offset-2 cursor-pointer"
                           >
                             {ord.orderNumber}
                           </button>
@@ -415,7 +419,7 @@ export default function OrdersShippingView({
                       <td className="py-3 px-3 tabular-nums font-bold text-slate-900">
                         {formatPersianNumber(ord.payableAmount)}{' '}
                         <span className="text-[11px] font-normal text-slate-500">
-                          {ord.currency === 'IRR' ? 'ریال' : 'تومان'}
+                          {ord.currency === 'IRR' ? 'ریال' : ord.currency === 'TOMAN' ? 'تومان' : 'واحد پول نامشخص'}
                         </span>
                       </td>
                       <td className="py-3 px-3">
@@ -433,7 +437,7 @@ export default function OrdersShippingView({
                             <button
                               type="button"
                               onClick={() => onOpenOrderDossier(ord.id)}
-                              className="px-2.5 py-1.5 bg-teal-50 hover:bg-[#009688] text-teal-800 hover:text-white border border-teal-200 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer"
+                              className="px-2.5 py-1.5 bg-teal-50 hover:bg-[#E56B1E] text-teal-800 hover:text-white border border-teal-200 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer"
                             >
                               پرونده کامل
                             </button>
@@ -484,7 +488,7 @@ export default function OrdersShippingView({
             <button
               type="button"
               onClick={() => setShowSupplyModal(true)}
-              className="px-3.5 py-2 bg-[#009688] hover:bg-[#007f73] text-white text-xs font-bold rounded-lg flex items-center gap-1.5 cursor-pointer"
+              className="px-3.5 py-2 bg-[#E56B1E] hover:bg-[#c85612] text-white text-xs font-bold rounded-lg flex items-center gap-1.5 cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               <span>ثبت درخواست بررسی موجودی / تأمین</span>
@@ -553,7 +557,7 @@ export default function OrdersShippingView({
             <button
               type="button"
               onClick={() => setShowShipModal(true)}
-              className="px-3.5 py-2 bg-[#009688] hover:bg-[#007f73] text-white text-xs font-bold rounded-lg flex items-center gap-1.5 cursor-pointer"
+              className="px-3.5 py-2 bg-[#E56B1E] hover:bg-[#c85612] text-white text-xs font-bold rounded-lg flex items-center gap-1.5 cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               <span>ثبت مرسوله / ارسال سفارش</span>
@@ -730,7 +734,7 @@ export default function OrdersShippingView({
                 <button
                   type="button"
                   onClick={() => window.print()}
-                  className="px-3.5 py-1.5 bg-[#009688] hover:bg-[#007f73] text-white text-xs font-bold rounded-lg flex items-center gap-1.5 cursor-pointer"
+                  className="px-3.5 py-1.5 bg-[#E56B1E] hover:bg-[#c85612] text-white text-xs font-bold rounded-lg flex items-center gap-1.5 cursor-pointer"
                 >
                   <Printer className="w-3.5 h-3.5" />
                   <span>چاپ A4 / ذخیره PDF</span>
@@ -958,7 +962,7 @@ export default function OrdersShippingView({
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-[#009688] text-white font-bold rounded-lg cursor-pointer"
+                  className="px-4 py-2 bg-[#E56B1E] text-white font-bold rounded-lg cursor-pointer"
                 >
                   ثبت درخواست
                 </button>
@@ -1080,7 +1084,7 @@ export default function OrdersShippingView({
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-[#009688] text-white font-bold rounded-lg cursor-pointer"
+                  className="px-4 py-2 bg-[#E56B1E] text-white font-bold rounded-lg cursor-pointer"
                 >
                   ثبت مرسوله
                 </button>
