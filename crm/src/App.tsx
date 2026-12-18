@@ -246,6 +246,9 @@ export default function App() {
   // full bootstrap round-trip. Results from obsolete sessions/requests never commit.
   useEffect(() => {
     if (!session?.token || !bootstrap) return;
+    // The inquiry workspace owns its server-side query/page state; do not also
+    // drain the entire inquiry collection in the navigation prefetcher.
+    if (activeNavModule === 'inquiries') return;
     const config = MODULE_FETCH_FOR_NAV[activeNavModule as keyof typeof MODULE_FETCH_FOR_NAV] ||
       (activeNavModule.startsWith('orders-') ? MODULE_FETCH_FOR_NAV.orders : undefined);
     if (!config) return;
@@ -1050,6 +1053,7 @@ export default function App() {
                 bootstrap={bootstrap}
                 onRefresh={refreshBootstrap}
                 onNavigate={(mod) => setActiveNavModule(mod)}
+                onOpenProforma={(proformaId) => openDossier('proforma', proformaId)}
               />
             </main>
           ) : activeNavModule === 'orders' || activeNavModule.startsWith('orders-') ? (

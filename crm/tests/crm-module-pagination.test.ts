@@ -1,0 +1,82 @@
+import test, { after, before } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const isolatedDataDir = mkdtempSync(join(tmpdir(), 'crm-module-page-'));
+process.env.CRM_DATA_DIR = isolatedDataDir;
+process.env.CRM_TEST_MODE = 'true';
+delete process.env.CRM_ADMIN_INITIAL_PASSWORD;
+
+const [{ app }, { crmRepo }] = await Promise.all([import('../server.ts'), import('../server/db.ts')]);
+let server: ReturnType<typeof app.listen>;
+let baseUrl = '';
+let token = '';
+async function api(path: string) {
+  const response = await fetch(`${baseUrl}${path}`, { headers: { Authorization: `Bearer ${token}` } });
+  return { response, body: await response.json() as any };
+}
+
+before(async () => {
+  await new Promise<void>((resolve) => { server = app.listen(0, '127.0.0.1', resolve); });
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('test server failed to bind');
+  baseUrl = `http://127.0.0.1:${address.port}`;
+  const setupResponse = await fetch(`${baseUrl}/api/auth/setup-admin`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ fullName: 'Pagination admin', username: 'page-admin', email: 'page-admin@example.invalid', password: 'isolated-page-test-password' }),
+  });
+  const setup = await setupResponse.json() as any;
+  assert.equal(setupResponse.status, 201);
+  token = setup.token;
+  crmRepo.update((db: any) => {
+    const actor = db.users.find((user: any) => user.id === 'usr-primary-admin');
+    actor.isPrimaryAdmin = false;
+    actor.roleIds = [];
+    actor.dataScope = 'own';
+    actor.permissionOverrides = { inquiries: ['view', 'edit'], proformas: ['view', 'edit'] };
+    db.contacts.push({
+      id: 'page-contact', name: 'Page customer', type: 'company', ownerUserId: actor.id,
+      createdAtDate: '2026-12-17', rawDate: '2026-12-17', updatedAt: '2026-12-17',
+    });
+    db.inquiries = [
+      { id: 'inq-page-1', code: 'INQ-001', status: 'new', channel: 'in_person', customerName: 'Page customer', contactId: 'page-contact', assignedUserId: actor.id, assignedExpert: 'Pagination admin', createdAt: '2026-12-17T10:00:00.000Z', items: [] },
+      { id: 'inq-page-hidden', code: 'INQ-SECRET', status: 'new', channel: 'phone', customerName: 'Hidden customer', contactId: 'contact-not-owned', assignedUserId: 'usr-other-duplicate-name', createdAt: '2026-12-17T11:00:00.000Z', items: [] },
+    ];
+    db.proformas.push({
+      id: 'pf-site-request', proformaSerial: 77, source: 'website_sanatpish', sourceSystem: 'sanatpish',
+      externalInquiryId: 'SITE-REQ-77', externalId: 'SITE-REQ-77', status: 'inquiry_new',
+      contactId: 'page-contact', ownerUserId: actor.id, assignedExpert: 'Pagination admin',
+      buyer: { name: 'Page customer', companyName: 'Page factory', phone: '09120000000' },
+      items: [{ sku: 'PART-7', title: 'Part 7', quantity: 2, unit: 'عدد', unitPrice: 0 }],
+      payableAmount: 0, currency: 'TOMAN', createdAt: '2026-12-17T12:00:00.000Z', updatedAt: '2026-12-17T12:00:00.000Z',
+    });
+  });
+});
+
+after(() => {
+  server?.close();
+  rmSync(isolatedDataDir, { recursive: true, force: true });
+});
+
+test('inquiry workspace returns scoped visible pages and combines website requests by their exact CRM ID', async () => {
+  const page = await api('/api/crm/modules/inquiries?page=1&pageSize=1&sort=createdAt&direction=desc&status=open');
+  assert.equal(page.response.status, 200);
+  assert.equal(page.body.page, 1);
+  assert.equal(page.body.pageSize, 1);
+  assert.equal(page.body.total, 2);
+  assert.equal(page.body.data.length, 1);
+
+  const website = await api('/api/crm/modules/inquiries?page=1&pageSize=25&channel=website_sanatpish&q=SITE-REQ-77');
+  assert.equal(website.response.status, 200);
+  assert.equal(website.body.total, 1);
+  assert.equal(website.body.data[0].sourceRecordType, 'website_proforma');
+  assert.equal(website.body.data[0].sourceRecordId, 'pf-site-request');
+  assert.equal(website.body.data[0].code, 'SITE-REQ-77');
+  assert.equal(website.body.data[0].items[0].sku, 'PART-7');
+  assert.equal(JSON.stringify(website.body).includes('shareToken'), false);
+
+  const leaked = await api('/api/crm/modules/inquiries?q=INQ-SECRET');
+  assert.equal(leaked.body.total, 0);
+});

@@ -802,7 +802,7 @@ export async function pollSanatpishNow(options: {
             taxEnabled: d.sellerProfile.defaultTaxEnabled,
             taxPercent: d.sellerProfile.defaultTaxPercent,
           });
-          const validityDays = d.sellerProfile.defaultValidityDays;
+          const validityDays = 1;
           const serial = d.sellerProfile.nextProformaSerial++;
           const allowedMethods = matchedContact?.paymentProfile?.allowedMethods || ['cash'];
           const pfId = `pf-${crypto.randomUUID().slice(0, 8)}`;
@@ -1017,7 +1017,7 @@ export async function submitInquiryResponse(proformaId: string): Promise<{
   for (let attempt = 0; attempt < 3; attempt++) {
     const payload = {
       expectedRevision: currentRevision,
-      validityDays: proforma.validityDays,
+      validityDays: 1,
       currency: proforma.currency || 'TOMAN',
       note: proforma.notes || '',
       externalReference: `PF-${proforma.proformaSerial}`,
@@ -1046,6 +1046,11 @@ export async function submitInquiryResponse(proformaId: string): Promise<{
         if (idx >= 0) {
           d.proformas[idx].externalRevision = confirmedRevision;
           if (remoteQuoteId) d.proformas[idx].externalQuoteId = String(remoteQuoteId);
+          const priceValidityDate = remoteData?.inquiry?.priceValidityDate || remoteData?.quote?.validUntil;
+          if (typeof priceValidityDate === 'string' && Number.isFinite(Date.parse(priceValidityDate))) {
+            d.proformas[idx].priceValidityDate = new Date(priceValidityDate).toISOString();
+          }
+          d.proformas[idx].validityDays = 1;
           d.proformas[idx].siteResponseSubmittedAt = formatPersianDateTime();
           d.proformas[idx].siteResponseStatus = hadConflict ? 'conflict_retried' : 'submitted';
           d.proformas[idx].siteResponseMessage = hadConflict

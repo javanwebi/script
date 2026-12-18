@@ -623,7 +623,7 @@ export function createDossierRouter(): Router {
     });
 
     const now = new Date().toISOString();
-    const validityDays = db.sellerProfile.defaultValidityDays || 3;
+    const validityDays = 1;
     let created!: ProformaRecord;
 
     crmRepo.update((d) => {

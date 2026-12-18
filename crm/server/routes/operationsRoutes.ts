@@ -187,7 +187,7 @@ export function createOperationsRouter(): Router {
     crmRepo.update((d) => {
       const inq = d.inquiries.find((i) => i.id === req.params.id)!;
       const serial = d.sellerProfile.nextProformaSerial++;
-      const validityDays = d.sellerProfile.defaultValidityDays || 3;
+      const validityDays = 1;
       const pipeline = d.pipelines[0];
       const stage = pipeline?.stages[0];
 
@@ -459,7 +459,7 @@ export function createOperationsRouter(): Router {
       d.deals.unshift(createdDeal);
 
       const serial = d.sellerProfile.nextProformaSerial++;
-      const validityDays = d.sellerProfile.defaultValidityDays || 3;
+      const validityDays = 1;
 
       createdProforma = {
         id: `pf-${crypto.randomUUID()}`,

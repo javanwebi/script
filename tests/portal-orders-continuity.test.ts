@@ -12,8 +12,11 @@ test('both customer panels keep the same stages and quote actions on My Orders',
     assert.match(source, /<PortalInquiries [^>]+filter={orderFilter} hideHeader/);
   }
   const account = read('src/pages/AccountPage.tsx');
-  assert.match(account, /<section aria-label="سفارش‌های ثبت‌شده"/);
-  assert.match(account, /filteredOrders\.map\(\(ord\)/);
+  assert.match(account, /aria-label=\{ordersSectionView === "shipments" \? "مرسوله‌های ثبت‌شده" : "سفارش‌های ثبت‌شده"\}/);
+  assert.match(account, /aria-pressed=\{ordersSectionView === "journey"\}/);
+  assert.match(account, /سفارش‌ها و پیش‌فاکتورها/);
+  assert.match(account, /visibleOrderHistory\.map\(\(ord\)/);
+  assert.match(account, /shipmentOrders = filteredOrders\.filter/);
   assert.match(account, /ord\.invoiceDocumentUrl/);
   const quotes = read('src/components/portal/PortalInquiries.tsx');
   assert.match(quotes, /شماره پیگیری/);

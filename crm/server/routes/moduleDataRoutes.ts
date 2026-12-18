@@ -24,8 +24,8 @@ const MODULES: Record<string, ModuleSpec> = {
   },
   inquiries: {
     path: '/api/crm/modules/inquiries', collection: 'inquiries', permission: 'inquiries',
-    search: ['id', 'title', 'customerName', 'companyName', 'mobile', 'assignedExpert'],
-    filters: ['status', 'assignedUserId', 'contactId', 'source'], sort: ['createdAt', 'updatedAt', 'status', 'customerName'],
+    search: ['id', 'code', 'title', 'customerName', 'companyName', 'mobile', 'phone', 'assignedExpert'],
+    filters: ['status', 'assignedUserId', 'assignedExpert', 'contactId', 'source', 'channel'], sort: ['createdAt', 'updatedAt', 'status', 'customerName'],
   },
   deals: {
     path: '/api/crm/modules/deals', collection: 'deals', permission: 'deals',
@@ -87,6 +87,40 @@ function listModule(req: Request, res: Response, spec: ModuleSpec) {
   const db = crmRepo.read();
   const source = (db[spec.collection] || []) as Array<Record<string, any>>;
   let records = filterCrmRecordsByScope(source, ctx, db).filter((record) => canAccessCrmRecord(record, ctx, db));
+  // Website requests enter the existing CRM as website-sourced proformas. Project
+  // those same records into the sales inbox; never synthesize or fuzzy-match IDs.
+  if (spec.collection === 'inquiries' && hasStaffPermission(ctx, 'proformas', 'view')) {
+    const websiteProformas = filterCrmRecordsByScope(db.proformas, ctx, db)
+      .filter((record) => record.source === 'website_sanatpish' && canAccessCrmRecord(record, ctx, db))
+      .map((record) => ({
+        id: `website:${record.id}`,
+        sourceRecordId: record.id,
+        sourceRecordType: 'website_proforma',
+        code: record.externalInquiryId || record.externalId || `PF-${record.proformaSerial}`,
+        title: `درخواست وب‌سایت ${record.externalInquiryId || record.externalId || record.proformaSerial}`,
+        channel: 'website_sanatpish',
+        source: 'website_sanatpish',
+        customerName: record.buyer?.name || '',
+        companyName: record.buyer?.companyName || '',
+        phone: record.buyer?.phone || record.buyer?.mobile || '',
+        contactId: record.contactId,
+        assignedExpert: record.assignedExpert || '',
+        status: record.status === 'inquiry_new' ? 'new' : record.status === 'customer_approved' ? 'proforma_ready' : record.status === 'expired' ? 'cancelled' : 'pricing',
+        createdAt: record.createdAt,
+        updatedAt: record.updatedAt,
+        items: (record.items || []).map((item: Record<string, any>) => ({
+          sku: item.sku,
+          title: item.title,
+          quantity: item.quantity,
+          unit: item.unit,
+          unitPrice: item.unitPrice,
+        })),
+        notes: record.customerRequestNote || record.notes || '',
+        proformaId: record.id,
+        amount: Number(record.payableAmount) > 0 ? Number(record.payableAmount) : undefined,
+      }));
+    records = [...records, ...websiteProformas];
+  }
   const q = normalizeSearch(req.query.q);
   if (q) records = records.filter((record) => spec.search.some((key) => normalizeSearch(record[key]).includes(q)));
 
@@ -94,7 +128,25 @@ function listModule(req: Request, res: Response, spec: ModuleSpec) {
     const requested = req.query[field];
     if (requested === undefined) continue;
     const expected = normalizeSearch(requested);
-    records = records.filter((record) => normalizeSearch(record[field]) === expected);
+    if (spec.collection === 'inquiries' && field === 'status' && expected === 'open') {
+      records = records.filter((record) => !['converted', 'cancelled', 'closed_lost', 'rejected', 'expired'].includes(normalizeSearch(record.status)));
+    } else if (spec.collection === 'inquiries' && field === 'status' && expected === 'overdue') {
+      records = records.filter((record) => {
+        const deadline = Date.parse(String(record.slaDeadlineAt || ''));
+        return !['converted', 'cancelled', 'closed_lost', 'rejected', 'expired'].includes(normalizeSearch(record.status)) && Number.isFinite(deadline) && deadline < Date.now();
+      });
+    } else if (spec.collection === 'inquiries' && field === 'status' && expected === 'unassigned') {
+      records = records.filter((record) => !String(record.assignedExpert || '').trim() && !String(record.assignedUserId || '').trim());
+    } else {
+      records = records.filter((record) => normalizeSearch(record[field]) === expected);
+    }
+  }
+
+  if (spec.collection === 'inquiries') {
+    const from = typeof req.query.dateFrom === 'string' ? Date.parse(`${req.query.dateFrom}T00:00:00.000Z`) : NaN;
+    const to = typeof req.query.dateTo === 'string' ? Date.parse(`${req.query.dateTo}T23:59:59.999Z`) : NaN;
+    if (Number.isFinite(from)) records = records.filter((record) => Date.parse(String(record.createdAt || '')) >= from);
+    if (Number.isFinite(to)) records = records.filter((record) => Date.parse(String(record.createdAt || '')) <= to);
   }
 
   const sortField = typeof req.query.sort === 'string' && spec.sort.includes(req.query.sort) ? req.query.sort : 'id';

@@ -2328,10 +2328,8 @@ app.put('/api/crm/seller-profile', (req, res) => {
         body.defaultTaxPercent !== undefined
           ? Math.min(100, Math.max(0, Number(body.defaultTaxPercent) || 0))
           : d.sellerProfile.defaultTaxPercent,
-      defaultValidityDays:
-        body.defaultValidityDays !== undefined
-          ? Math.min(365, Math.max(0, Number(body.defaultValidityDays) || 0))
-          : d.sellerProfile.defaultValidityDays,
+      // All new customer-facing proformas use the approved 24-hour validity.
+      defaultValidityDays: 1,
       nextProformaSerial:
         body.nextProformaSerial !== undefined
           ? Math.max(1, Math.floor(Number(body.nextProformaSerial) || d.sellerProfile.nextProformaSerial))
@@ -2498,10 +2496,7 @@ app.post('/api/crm/proformas', (req, res) => {
     ? db.contacts.find((c) => c.id === body.contactId)
     : undefined;
 
-  const validityDays =
-    body.validityDays !== undefined
-      ? Math.max(0, Number(body.validityDays) || 0)
-      : db.sellerProfile.defaultValidityDays;
+  const validityDays = 1;
 
   const financials = computeProformaFinancials({
     items: Array.isArray(body.items) ? body.items : [],
@@ -2541,8 +2536,7 @@ app.post('/api/crm/proformas', (req, res) => {
       source: body.source === 'website_sanatpish' ? 'website_sanatpish' : 'manual',
       status: body.status || (hasPrices ? 'proforma_draft' : 'inquiry_new'),
       issueDateJalali: body.issueDateJalali || formatJalaliDate(),
-      validUntilJalali:
-        body.validUntilJalali || formatJalaliDate(addDaysToDate(validityDays)),
+      validUntilJalali: formatJalaliDate(addDaysToDate(validityDays)),
       validityDays,
       buyer: {
         name: String(body.buyer?.name || contact?.name || 'خریدار'),
@@ -2655,9 +2649,12 @@ app.put('/api/crm/proformas/:id', (req, res) => {
         body.assignedExpert !== undefined ? String(body.assignedExpert) : prev.assignedExpert,
       status: nextStatus,
       issueDateJalali: body.issueDateJalali || prev.issueDateJalali,
-      validUntilJalali: body.validUntilJalali || prev.validUntilJalali,
-      validityDays:
-        body.validityDays !== undefined ? Math.max(0, Number(body.validityDays) || 0) : prev.validityDays,
+      // New/unissued customer proformas retain the approved one-day policy.
+      // Issued quote deadlines are immutable here and cannot be extended by editing a draft payload.
+      validUntilJalali: ['inquiry_new', 'proforma_draft'].includes(prev.status)
+        ? formatJalaliDate(addDaysToDate(1))
+        : prev.validUntilJalali,
+      validityDays: ['inquiry_new', 'proforma_draft'].includes(prev.status) ? 1 : prev.validityDays,
       buyer: body.buyer ? { ...prev.buyer, ...body.buyer } : prev.buyer,
       ...financials,
       currency: body.currency === 'IRR' ? 'IRR' : body.currency === 'TOMAN' ? 'TOMAN' : prev.currency,
@@ -3277,7 +3274,7 @@ app.post('/api/v1/inquiries', requireWebsiteApiKey, (req, res) => {
     taxPercent: db.sellerProfile.defaultTaxPercent,
   });
 
-  const validityDays = db.sellerProfile.defaultValidityDays;
+  const validityDays = 1;
   const allowedMethods = contact?.paymentProfile?.allowedMethods || ['cash'];
   const now = new Date().toISOString();
   let created: ProformaRecord | null = null;

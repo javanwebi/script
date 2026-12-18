@@ -1016,27 +1016,25 @@ export default function ProformasView({
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] text-slate-600 mb-1">مدت اعتبار (روز)</label>
+                  <label className="block text-[11px] text-slate-600 mb-1">مدت اعتبار مصوب</label>
                   <input
-                    type="number"
-                    min={0}
-                    max={365}
-                    value={draftValidityDays}
-                    onChange={(e) => {
-                      const days = Math.max(0, Number(e.target.value) || 0);
-                      setDraftValidityDays(days);
-                      setDraftValidUntil(addDaysJalaliClient(days));
-                    }}
-                    className="w-full px-2.5 py-1.5 border border-slate-300 rounded-md tabular-nums focus:outline-none focus:border-teal-600"
+                    type="text"
+                    value="۲۴ ساعت از زمان ارسال قیمت"
+                    readOnly
+                    aria-readonly="true"
+                    className="w-full px-2.5 py-1.5 border border-slate-200 rounded-md bg-slate-50 text-slate-700"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] text-slate-600 mb-1">تاریخ اعتبار</label>
+                  <label className="block text-[11px] text-slate-600 mb-1">تاریخ ثبت‌شده در پیش‌فاکتور</label>
                   <input
                     type="text"
-                    value={draftValidUntil}
-                    onChange={(e) => setDraftValidUntil(e.target.value)}
-                    className="w-full px-2.5 py-1.5 border border-slate-300 rounded-md tabular-nums focus:outline-none focus:border-teal-600"
+                    value={selectedProforma.priceValidityDate
+                      ? new Date(selectedProforma.priceValidityDate).toLocaleString('fa-IR', { dateStyle: 'medium', timeStyle: 'short' })
+                      : draftValidUntil}
+                    readOnly
+                    aria-readonly="true"
+                    className="w-full px-2.5 py-1.5 border border-slate-200 rounded-md bg-slate-50 text-slate-700"
                   />
                 </div>
               </div>
@@ -2171,20 +2169,14 @@ export default function ProformasView({
                 </div>
                 <div>
                   <label className="block text-[11px] text-slate-600 mb-1">
-                    پیش‌فرض مدت اعتبار پیش‌فاکتور (روز)
+                    اعتبار پیش‌فاکتور مشتری
                   </label>
                   <input
-                    type="number"
-                    min={0}
-                    max={365}
-                    value={sellerForm.defaultValidityDays}
-                    onChange={(e) =>
-                      setSellerForm((p) => ({
-                        ...p,
-                        defaultValidityDays: Math.max(0, Number(e.target.value) || 0),
-                      }))
-                    }
-                    className="w-full px-3 py-1.5 border border-slate-300 rounded-md tabular-nums"
+                    type="text"
+                    value="۲۴ ساعت از زمان صدور"
+                    readOnly
+                    aria-readonly="true"
+                    className="w-full px-3 py-1.5 border border-slate-200 rounded-md bg-slate-50 text-slate-700"
                   />
                 </div>
                 <div className="sm:col-span-2">

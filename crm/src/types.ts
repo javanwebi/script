@@ -585,6 +585,7 @@ export interface ProformaItem {
   issueDateJalali: string;
   validUntilJalali: string;
   validityDays: number;
+  priceValidityDate?: string;
   buyer: ProformaBuyerInfo;
   items: ProformaLineItem[];
   subtotal: number;

@@ -416,6 +416,7 @@ export interface ProformaRecord {
   issueDateJalali: string;
   validUntilJalali: string;
   validityDays: number;
+  priceValidityDate?: string;
   buyer: ProformaBuyerInfoRecord;
   items: ProformaLineItemRecord[];
   subtotal: number;
@@ -803,7 +804,7 @@ export function buildDefaultSellerProfile(now = nowIso()): SellerProfileRecord {
     address: 'یزد - بلوار جمهوری - محمود آباد - کوچه ۱۰۳ شهید حسین میر حسینی - خیابان انقلاب',
     defaultTaxEnabled: true,
     defaultTaxPercent: 10,
-    defaultValidityDays: 3,
+    defaultValidityDays: 1,
     nextProformaSerial: 1396,
     nextInvoiceSerial: 2001,
     stampImageDataUrl: '',
