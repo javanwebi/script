@@ -56,6 +56,7 @@ import { createOperationsRouter } from './server/routes/operationsRoutes.ts';
 import { createFinanceSupplyRouter } from './server/routes/financeSupplyRoutes.ts';
 import { createCrmModulesRouter } from './server/routes/crmModulesRoutes.ts';
 import { createDossierRouter } from './server/routes/dossierRoutes.ts';
+import { createSepidarCustomerImportRouter } from './server/routes/sepidarCustomerImportRoutes.ts';
 import { createModuleDataRouter } from './server/routes/moduleDataRoutes.ts';
 import { crmAuthorizationMiddleware } from './server/authorization.ts';
 
@@ -80,6 +81,8 @@ app.use(createOperationsRouter());
 app.use(createFinanceSupplyRouter());
 app.use(createCrmModulesRouter());
 app.use(createDossierRouter());
+// Sepidar previews use existing GET-only service contracts. The import/apply route is never mounted.
+app.use(createSepidarCustomerImportRouter({ statusOnly: true, allowProvisionedResources: true }));
 
 // Enforce staff authentication globally on internal CRM, integrations (non-webhook), and legacy SMS routes
 app.use((req, res, next) => {

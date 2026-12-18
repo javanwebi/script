@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
+import { clearSepidarLiveRead } from './components/SepidarResourcesPreviewPanel';
 import {
   Deal,
   Pipeline,
@@ -47,6 +48,7 @@ const ContactsView = lazy(() => import('./components/ContactsView'));
 const PriceListsView = lazy(() => import('./components/PriceListsView'));
 const ProformasView = lazy(() => import('./components/ProformasView'));
 const IntegrationsView = lazy(() => import('./components/IntegrationsView'));
+const SepidarConnectionView = lazy(() => import('./components/SepidarConnectionView'));
 const SMSView = lazy(() => import('./components/SMSView'));
 const AnalyticsView = lazy(() => import('./components/AnalyticsView'));
 const SettingsView = lazy(() => import('./components/settings/SettingsView'));
@@ -139,6 +141,7 @@ export default function App() {
   // Register global 401 handler to return cleanly to AuthGate
   useEffect(() => {
     setOnUnauthorizedHandler(() => {
+      clearSepidarLiveRead();
       setSession(null);
       setBootstrap(null);
       setActiveDossier(null);
@@ -383,6 +386,7 @@ export default function App() {
   }, [session?.token, refreshBootstrap]);
 
   const handleLogout = async () => {
+    clearSepidarLiveRead();
     try {
       await crmApi.logout();
     } catch {
@@ -1224,6 +1228,8 @@ export default function App() {
                 onShowToast={(msg, type) => showToast(msg, type)}
               />
             </main>
+          ) : activeNavModule === 'sepidar' ? (
+            <main className="flex-1 overflow-auto"><SepidarConnectionView /></main>
           ) : activeNavModule === 'integrations' ? (
             <main className="flex-1 overflow-auto flex flex-col">
               <IntegrationsView

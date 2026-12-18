@@ -8,6 +8,7 @@ import {
   Smile,
   Layers,
   ArrowLeftRight,
+  Database,
   MessageSquare,
   BarChart2,
   Sliders,
@@ -134,6 +135,7 @@ export default function Sidebar({
       moduleKey: 'staff',
     },
     { id: 'integrations', title: 'اتصالات (حسابداری و سایت)', icon: ArrowLeftRight, badge: null, moduleKey: 'integrations' },
+    { id: 'sepidar', title: 'اتصال سپیدار (فقط‌خواندنی)', icon: Database, badge: null, moduleKey: 'integrations' },
     {
       id: 'settings',
       title: 'تنظیمات و پشتیبان‌گیری',
