@@ -165,6 +165,15 @@ export default function OrdersShippingView({
       setNotice({ type: 'err', text: 'انتخاب سفارش الزامی است.' });
       return;
     }
+    const selectedOrder = orders.find((order: any) => order.id === shipOrderId);
+    if (shipMethod === 'in_person_pickup' && selectedOrder?.supplyStatus !== 'ready') {
+      setNotice({ type: 'err', text: 'تحویل حضوری فقط پس از اعلام آمادگی کامل انبار مجاز است.' });
+      return;
+    }
+    if (shipMethod !== 'in_person_pickup' && (!shipCarrier.trim() || !shipTracking.trim())) {
+      setNotice({ type: 'err', text: 'برای ارسال بیرونی، نام حمل‌کننده و کد رهگیری واقعی را وارد کنید.' });
+      return;
+    }
     try {
       await crmApi.createShipment({
         orderId: shipOrderId,

@@ -388,13 +388,64 @@ test('HTTP commercial journey keeps manual payments pending and makes approvals/
   crmRepo.update((db: any) => {
     const actor = db.users.find((user: any) => user.id === salesUserId);
     actor.permissionOverrides.finance = ['view', 'create', 'approve_payment'];
+    actor.permissionOverrides.invoices = ['view', 'issue_final_invoice'];
   });
+  const quickSaleWithoutMethod = await api('/api/crm/quick-sale', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ items: [{ title: 'Test item', quantity: 1, unitPrice: 10 }] }),
+  });
+  assert.equal(quickSaleWithoutMethod.response.status, 400);
+  assert.equal(quickSaleWithoutMethod.body.code, 'PAYMENT_METHOD_REQUIRED');
+  const quickSaleUnauthorizedCredit = await api('/api/crm/quick-sale', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ paymentMethod: 'credit', items: [{ title: 'Test item', quantity: 1, unitPrice: 10 }] }),
+  });
+  assert.equal(quickSaleUnauthorizedCredit.response.status, 422);
+  assert.equal(quickSaleUnauthorizedCredit.body.code, 'CUSTOMER_PAYMENT_PERMISSION_REQUIRED');
+
+  const manualPaymentWithoutMethod = await api('/api/crm/finance/payments', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ contactId: 'contact-owned', customerName: 'Owned customer', amount: 10 }),
+  });
+  assert.equal(manualPaymentWithoutMethod.response.status, 400);
+  assert.equal(manualPaymentWithoutMethod.body.code, 'PAYMENT_METHOD_REQUIRED');
+  const manualUnauthorizedCheck = await api('/api/crm/finance/payments', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ contactId: 'contact-owned', customerName: 'Owned customer', amount: 10, method: 'check' }),
+  });
+  assert.equal(manualUnauthorizedCheck.response.status, 422);
+  assert.equal(manualUnauthorizedCheck.body.code, 'CUSTOMER_PAYMENT_PERMISSION_REQUIRED');
+
+  const omittedMethod = await api('/api/crm/proformas/proforma-owned/confirm-payment', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ paidAmount: 100 }),
+  });
+  assert.equal(omittedMethod.response.status, 422);
+  assert.equal(omittedMethod.body.code, 'PAYMENT_METHOD_REQUIRED');
+  const unauthorizedCredit = await api('/api/crm/proformas/proforma-owned/confirm-payment', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ paymentMethod: 'credit', paidAmount: 100 }),
+  });
+  assert.equal(unauthorizedCredit.response.status, 422);
+  assert.equal(unauthorizedCredit.body.code, 'CUSTOMER_PAYMENT_PERMISSION_REQUIRED');
+  const unauthorizedCheck = await api('/api/crm/proformas/proforma-owned/confirm-payment', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ paymentMethod: 'check', paidAmount: 100 }),
+  });
+  assert.equal(unauthorizedCheck.response.status, 422);
+  assert.equal(unauthorizedCheck.body.code, 'CUSTOMER_PAYMENT_PERMISSION_REQUIRED');
   const paymentConfirmation = await api('/api/crm/proformas/proforma-owned/confirm-payment', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ paymentMethod: 'cash', paymentReference: 'test-settlement-ref', paidAmount: 100 }),
   });
   assert.equal(paymentConfirmation.response.status, 200);
   assert.equal(paymentConfirmation.body.data.status, 'payment_completed');
+  crmRepo.update((db: any) => { db.proformas.find((p: any) => p.id === 'proforma-owned').selectedPaymentMethod = undefined; });
+  const invoiceWithoutExplicitMethod = await api('/api/crm/proformas/proforma-owned/issue-final-invoice', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}),
+  });
+  assert.equal(invoiceWithoutExplicitMethod.response.status, 400);
+  assert.match(invoiceWithoutExplicitMethod.body.error, /روش پرداخت ثبت نشده/);
+  crmRepo.update((db: any) => { db.proformas.find((p: any) => p.id === 'proforma-owned').selectedPaymentMethod = 'cash'; });
   const repeatedPayment = await api('/api/crm/proformas/proforma-owned/confirm-payment', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ paymentMethod: 'cash', paymentReference: 'different-retry', paidAmount: 1 }),
@@ -404,7 +455,7 @@ test('HTTP commercial journey keeps manual payments pending and makes approvals/
   assert.equal(repeatedPayment.body.data.paidAmount, 100);
 
   const order = await api('/api/crm/orders/from-proforma/proforma-owned', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}),
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ paymentMethod: 'cash' }),
   });
   assert.equal(order.response.status, 201);
   assert.equal(order.body.data.financialStatus, 'paid');
@@ -413,8 +464,32 @@ test('HTTP commercial journey keeps manual payments pending and makes approvals/
   });
   assert.equal(duplicateOrder.response.status, 409);
 
-  const unpaidOrder = await api('/api/crm/orders/from-proforma/proforma-approved-unpaid', {
+  const missingOrderMethod = await api('/api/crm/orders/from-proforma/proforma-approved-unpaid', {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}),
+  });
+  assert.equal(missingOrderMethod.response.status, 400);
+  assert.equal(missingOrderMethod.body.code, 'PAYMENT_METHOD_REQUIRED');
+  crmRepo.update((db: any) => { db.proformas.find((p: any) => p.id === 'proforma-approved-unpaid').priceValidityDate = new Date(Date.now() - 60_000).toISOString(); });
+  const exactExpiredOrder = await api('/api/crm/orders/from-proforma/proforma-approved-unpaid', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ paymentMethod: 'cash' }),
+  });
+  assert.equal(exactExpiredOrder.response.status, 400);
+  assert.equal(exactExpiredOrder.body.code, 'PROFORMA_EXPIRED');
+  crmRepo.update((db: any) => { db.proformas.find((p: any) => p.id === 'proforma-approved-unpaid').priceValidityDate = undefined; });
+  const unauthorizedCreditOrder = await api('/api/crm/orders/from-proforma/proforma-approved-unpaid', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ paymentMethod: 'credit' }),
+  });
+  assert.equal(unauthorizedCreditOrder.response.status, 422);
+  assert.equal(unauthorizedCreditOrder.body.code, 'CUSTOMER_PAYMENT_PERMISSION_REQUIRED');
+  crmRepo.update((db: any) => { db.proformas.find((p: any) => p.id === 'proforma-approved-unpaid').validUntilJalali = '1300/01/01'; });
+  const expiredOrder = await api('/api/crm/orders/from-proforma/proforma-approved-unpaid', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ paymentMethod: 'cash' }),
+  });
+  assert.equal(expiredOrder.response.status, 400);
+  assert.equal(expiredOrder.body.code, 'PROFORMA_EXPIRED');
+  crmRepo.update((db: any) => { db.proformas.find((p: any) => p.id === 'proforma-approved-unpaid').validUntilJalali = '1405/10/30'; });
+  const unpaidOrder = await api('/api/crm/orders/from-proforma/proforma-approved-unpaid', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ paymentMethod: 'cash' }),
   });
   assert.equal(unpaidOrder.response.status, 201);
   assert.equal(unpaidOrder.body.data.financialStatus, 'unpaid');
@@ -423,4 +498,54 @@ test('HTTP commercial journey keeps manual payments pending and makes approvals/
   });
   assert.equal(prematureInvoice.response.status, 400);
   assert.equal(prematureInvoice.body.code, 'PAYMENT_OR_CREDIT_REQUIRED');
+
+  crmRepo.update((db: any) => {
+    const actor = db.users.find((user: any) => user.id === salesUserId);
+    actor.permissionOverrides.shipping = ['view', 'edit', 'create'];
+    db.orders.unshift({ id: 'order-owned-not-ready', orderNumber: 'ORD-NOT-READY', assignedUserId: salesUserId, contactId: 'contact-owned', customerName: 'Owned customer', items: [], financialStatus: 'paid', status: 'confirmed', shippingStatus: 'not_shipped', supplyStatus: 'pending_check' });
+    db.orders.unshift({ id: 'order-owned-pickup', orderNumber: 'ORD-PICKUP', assignedUserId: salesUserId, contactId: 'contact-owned', customerName: 'Owned customer', items: [], financialStatus: 'paid', status: 'in_progress', shippingStatus: 'ready_to_ship', supplyStatus: 'ready' });
+    db.shipments.unshift({ id: 'shipment-owned-pickup', code: 'SHP-PICKUP', orderId: 'order-owned-pickup', orderNumber: 'ORD-PICKUP', contactId: 'contact-owned', customerName: 'Owned customer', method: 'in_person_pickup', status: 'ready', items: [], createdBy: 'test', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() });
+  });
+  const customerPortalJourney = await api('/api/v1/portal/customer/contact-owned', { headers: { 'x-crm-playground': 'internal-preview' } });
+  assert.equal(customerPortalJourney.response.status, 200);
+  assert.equal(customerPortalJourney.body.orders[0].id, 'order-owned-pickup');
+  assert.equal(customerPortalJourney.body.shipments[0].id, 'shipment-owned-pickup');
+  assert.match(customerPortalJourney.body.orders[0].nextAction, /آماده تحویل حضوری/);
+  const pickupBeforeReady = await api('/api/crm/shipments', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ orderId: 'order-owned-not-ready', method: 'in_person_pickup' }),
+  });
+  assert.equal(pickupBeforeReady.response.status, 409);
+  assert.equal(pickupBeforeReady.body.code, 'PICKUP_NOT_READY');
+  const externalShipmentWithoutTracking = await api('/api/crm/shipments', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ orderId: 'order-owned-pickup', method: 'freight' }),
+  });
+  assert.equal(externalShipmentWithoutTracking.response.status, 400);
+  assert.equal(externalShipmentWithoutTracking.body.code, 'SHIPMENT_TRACKING_REQUIRED');
+  const invalidPickupTransition = await api('/api/crm/shipments/shipment-owned-pickup', {
+    method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'in_transit' }),
+  });
+  assert.equal(invalidPickupTransition.response.status, 409);
+  assert.equal(invalidPickupTransition.body.code, 'INVALID_SHIPMENT_TRANSITION');
+  const pickupCollected = await api('/api/crm/shipments/shipment-owned-pickup', {
+    method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'delivered', receiptNote: 'تحویل ثبت‌شده' }),
+  });
+  assert.equal(pickupCollected.response.status, 200);
+  assert.equal(pickupCollected.body.data.status, 'delivered');
+
+  crmRepo.update((db: any) => {
+    db.accountingConfig.providerName = 'سپیدار';
+    const actor = db.users.find((user: any) => user.id === salesUserId);
+    actor.permissionOverrides.integrations = ['view', 'edit'];
+    db.deals.unshift({ id: 'deal-sepidar-readonly-test', assignedUserId: salesUserId, ownerUserId: salesUserId, title: 'test-only' });
+  });
+  const sepidarPush = await api('/api/integrations/accounting/push-deal/deal-sepidar-readonly-test', { method: 'POST' });
+  assert.equal(sepidarPush.response.status, 405);
+  assert.equal(sepidarPush.body.code, 'SEPIDAR_READ_ONLY');
+  const simulatedSepidarSync = await api('/api/integrations/accounting/sync-prices', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ simulatePercentChange: 5 }),
+  });
+  assert.equal(simulatedSepidarSync.response.status, 400);
+  assert.equal(simulatedSepidarSync.body.code, 'SEPIDAR_READ_ONLY');
 });

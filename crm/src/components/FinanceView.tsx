@@ -38,14 +38,11 @@ export default function FinanceView({ bootstrap, session, onRefresh }: FinanceVi
   const [showPayModal, setShowPayModal] = useState(false);
   const [payOrderId, setPayOrderId] = useState('');
   const [payMode, setPayMode] = useState<'single' | 'mixed'>('single');
-  const [payMethod, setPayMethod] = useState<'cash' | 'bank_transfer' | 'check' | 'credit' | 'installment'>('bank_transfer');
+  const [payMethod, setPayMethod] = useState<'' | 'cash' | 'bank_transfer' | 'check' | 'credit' | 'installment'>('');
   const [payAmount, setPayAmount] = useState(0);
   const [payRef, setPayRef] = useState('');
   const [payBank, setPayBank] = useState('');
-  const [payLegs, setPayLegs] = useState<{ method: string; amount: number }[]>([
-    { method: 'cash', amount: 0 },
-    { method: 'check', amount: 0 },
-  ]);
+  const [payLegs, setPayLegs] = useState<{ method: string; amount: number }[]>([]);
 
   // Cheque modal
   const [showChequeModal, setShowChequeModal] = useState(false);
@@ -224,6 +221,14 @@ export default function FinanceView({ bootstrap, session, onRefresh }: FinanceVi
       payMode === 'mixed'
         ? payLegs.reduce((s, l) => s + (Number(l.amount) || 0), 0)
         : Number(payAmount) || 0;
+    if (payMode === 'single' && !payMethod) {
+      setNotice({ type: 'err', text: 'روش پرداخت را صریحاً انتخاب کنید.' });
+      return;
+    }
+    if (payMode === 'mixed' && payLegs.some((leg) => Number(leg.amount) > 0 && !leg.method)) {
+      setNotice({ type: 'err', text: 'روش هر بخش از پرداخت را انتخاب کنید.' });
+      return;
+    }
     if (total <= 0) {
       setNotice({ type: 'err', text: 'مبلغ پرداخت باید بزرگتر از صفر باشد.' });
       return;
@@ -245,6 +250,8 @@ export default function FinanceView({ bootstrap, session, onRefresh }: FinanceVi
       });
       setShowPayModal(false);
       setPayAmount(0);
+      setPayMethod('');
+      setPayLegs([]);
       setPayRef('');
       setNotice({
         type: 'ok',
@@ -429,7 +436,7 @@ export default function FinanceView({ bootstrap, session, onRefresh }: FinanceVi
           <div className="flex justify-end">
             <button
               type="button"
-              onClick={() => setShowPayModal(true)}
+              onClick={() => { setPayMethod(''); setPayLegs([]); setShowPayModal(true); }}
               className="px-3.5 py-2 bg-[#009688] hover:bg-[#007f73] text-white text-xs font-bold rounded-lg flex items-center gap-1.5 cursor-pointer"
             >
               <Plus className="w-4 h-4" />
@@ -1056,6 +1063,7 @@ export default function FinanceView({ bootstrap, session, onRefresh }: FinanceVi
                     onChange={(e) => setPayMethod(e.target.value as any)}
                     className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white"
                   >
+                    <option value="" disabled>روش پرداخت را انتخاب کنید</option>
                     <option value="bank_transfer">کارت‌به‌کارت / حواله</option>
                     <option value="cash">نقدی</option>
                     <option value="check">چکی</option>
@@ -1085,6 +1093,7 @@ export default function FinanceView({ bootstrap, session, onRefresh }: FinanceVi
                         }
                         className="px-2 py-1.5 border border-slate-300 rounded bg-white"
                       >
+                        <option value="">انتخاب روش</option>
                         <option value="cash">نقدی</option>
                         <option value="bank_transfer">حواله بانکی</option>
                         <option value="check">چک</option>
@@ -1108,7 +1117,7 @@ export default function FinanceView({ bootstrap, session, onRefresh }: FinanceVi
                   ))}
                   <button
                     type="button"
-                    onClick={() => setPayLegs((prev) => [...prev, { method: 'bank_transfer', amount: 0 }])}
+                    onClick={() => setPayLegs((prev) => [...prev, { method: '', amount: 0 }])}
                     className="text-teal-700 font-semibold cursor-pointer"
                   >
                     + افزودن بخش پرداخت

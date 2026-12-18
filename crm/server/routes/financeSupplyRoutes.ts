@@ -57,7 +57,7 @@ export function createFinanceSupplyRouter(): Router {
       orderId,
       proformaId,
       invoiceId,
-      method = 'cash',
+      method,
       legs = [],
       amount,
       currency = 'TOMAN',
@@ -67,6 +67,28 @@ export function createFinanceSupplyRouter(): Router {
       notes,
     } = req.body || {};
 
+    if (!method || !['cash', 'bank_transfer', 'credit', 'check', 'installment', 'agreed', 'mixed'].includes(method)) {
+      return res.status(400).json({ ok: false, code: 'PAYMENT_METHOD_REQUIRED', error: 'روش پرداخت باید صریحاً انتخاب شود.' });
+    }
+    const requestLegs = Array.isArray(legs) ? legs : [];
+    if (method === 'mixed' && (!requestLegs.length || requestLegs.some((leg: any) => Number(leg?.amount) > 0 && !leg?.method))) {
+      return res.status(400).json({ ok: false, code: 'PAYMENT_LEG_METHOD_REQUIRED', error: 'روش هر بخش از پرداخت ترکیبی باید صریحاً انتخاب شود.' });
+    }
+    const dbBeforePayment = crmRepo.read();
+    const linkedOrder = orderId ? dbBeforePayment.orders.find((o) => o.id === orderId) : undefined;
+    const linkedContact = contactId
+      ? dbBeforePayment.contacts.find((c) => c.id === contactId)
+      : linkedOrder?.contactId
+        ? dbBeforePayment.contacts.find((c) => c.id === linkedOrder.contactId)
+        : undefined;
+    const requestedPaymentMethods = new Set([method, ...requestLegs.map((leg: any) => leg?.method)]);
+    const unauthorizedMethod = [...requestedPaymentMethods].find((candidate) =>
+      ['credit', 'check'].includes(String(candidate)) && !linkedContact?.paymentProfile?.allowedMethods?.includes(candidate as any)
+    );
+    if (unauthorizedMethod) {
+      return res.status(422).json({ ok: false, code: 'CUSTOMER_PAYMENT_PERMISSION_REQUIRED', error: 'اعتبار یا چک فقط با مجوز فعال ثبت‌شده در پرونده مشتری مجاز است.' });
+    }
+
     const numAmount = Math.round(Number(amount) || 0);
     if (numAmount <= 0) {
       return res.status(400).json({ ok: false, error: 'مبلغ پرداخت باید بزرگ‌تر از صفر باشد.' });
@@ -74,9 +96,9 @@ export function createFinanceSupplyRouter(): Router {
 
     let normalizedLegs: PaymentAllocationLeg[] = [];
     if (method === 'mixed' || (Array.isArray(legs) && legs.length > 0)) {
-      normalizedLegs = (legs as any[]).map((leg) => ({
+      normalizedLegs = requestLegs.filter((leg: any) => Number(leg?.amount) > 0).map((leg: any) => ({
         id: `pleg-${crypto.randomUUID()}`,
-        method: leg.method || 'cash',
+        method: leg.method,
         amount: Math.round(Number(leg.amount) || 0),
         dueDateJalali: leg.dueDateJalali ? String(leg.dueDateJalali) : undefined,
         referenceNo: leg.referenceNo ? String(leg.referenceNo) : undefined,
@@ -806,6 +828,13 @@ export function createFinanceSupplyRouter(): Router {
     const db = crmRepo.read();
     const order = db.orders.find((o) => o.id === orderId);
     if (!order) return res.status(404).json({ ok: false, error: 'سفارش جهت ثبت ارسال یافت نشد.' });
+    if (method === 'in_person_pickup') {
+      if (order.supplyStatus !== 'ready') {
+        return res.status(409).json({ ok: false, code: 'PICKUP_NOT_READY', error: 'تحویل حضوری فقط پس از ثبت آمادگی کامل انبار مجاز است.' });
+      }
+    } else if (!String(carrierName || '').trim() || !String(trackingCode || '').trim()) {
+      return res.status(400).json({ ok: false, code: 'SHIPMENT_TRACKING_REQUIRED', error: 'برای ارسال بیرونی، نام حمل‌کننده و کد رهگیری واقعی الزامی است.' });
+    }
 
     const shipItems =
       Array.isArray(items) && items.length > 0
@@ -827,26 +856,28 @@ export function createFinanceSupplyRouter(): Router {
 
     crmRepo.update((d) => {
       const targetOrd = d.orders.find((o) => o.id === order.id)!;
-      for (const sItem of shipItems) {
-        const line = targetOrd.items.find(
-          (li) => (sItem.orderItemId && li.id === sItem.orderItemId) || (sItem.sku && li.sku === sItem.sku)
-        );
-        if (line) {
-          line.shippedQuantity = Math.min(line.quantity, (line.shippedQuantity || 0) + sItem.quantity);
-        }
-        // Automatically deduct shipped quantity from warehouse catalog stock if final invoice hasn't already deducted it
-        if (!targetOrd.finalInvoiceId) {
-          const catIdx = d.priceListItems.findIndex(
-            (ci) =>
-              (sItem.sku && ci.sku.toLowerCase() === sItem.sku.toLowerCase()) ||
-              ci.title.trim() === sItem.title.trim()
+      if (method !== 'in_person_pickup') {
+        for (const sItem of shipItems) {
+          const line = targetOrd.items.find(
+            (li) => (sItem.orderItemId && li.id === sItem.orderItemId) || (sItem.sku && li.sku === sItem.sku)
           );
-          if (catIdx >= 0) {
-            d.priceListItems[catIdx].stockQuantity = Math.max(
-              0,
-              (Number(d.priceListItems[catIdx].stockQuantity) || 0) - sItem.quantity
+          if (line) {
+            line.shippedQuantity = Math.min(line.quantity, (line.shippedQuantity || 0) + sItem.quantity);
+          }
+          // Automatically deduct shipped quantity from warehouse catalog stock if final invoice hasn't already deducted it
+          if (!targetOrd.finalInvoiceId) {
+            const catIdx = d.priceListItems.findIndex(
+              (ci) =>
+                (sItem.sku && ci.sku.toLowerCase() === sItem.sku.toLowerCase()) ||
+                ci.title.trim() === sItem.title.trim()
             );
-            d.priceListItems[catIdx].updatedAt = now;
+            if (catIdx >= 0) {
+              d.priceListItems[catIdx].stockQuantity = Math.max(
+                0,
+                (Number(d.priceListItems[catIdx].stockQuantity) || 0) - sItem.quantity
+              );
+              d.priceListItems[catIdx].updatedAt = now;
+            }
           }
         }
       }
@@ -871,7 +902,7 @@ export function createFinanceSupplyRouter(): Router {
         deliveryLocation: deliveryLocation ? String(deliveryLocation).trim() : undefined,
         requestedDeliveryDate: requestedDeliveryDate || targetOrd.requestedDeliveryDate,
         agreedDeliveryDate: agreedDeliveryDate || targetOrd.agreedDeliveryDate,
-        status: 'in_transit',
+        status: method === 'in_person_pickup' ? 'ready' : 'in_transit',
         isPartial,
         items: shipItems,
         createdBy: ctx.user.fullName,
@@ -880,7 +911,9 @@ export function createFinanceSupplyRouter(): Router {
       };
       d.shipments.unshift(created);
 
-      targetOrd.shippingStatus = isPartial ? 'partially_shipped' : 'shipped';
+      targetOrd.shippingStatus = method === 'in_person_pickup'
+        ? 'ready_to_ship'
+        : isPartial ? 'partially_shipped' : 'shipped';
       targetOrd.status = 'in_progress';
       targetOrd.updatedAt = now;
       targetOrd.history.unshift({
@@ -898,14 +931,34 @@ export function createFinanceSupplyRouter(): Router {
   router.patch('/api/crm/shipments/:id', requireStaffAuth, requirePermission('shipping', 'edit'), (req, res) => {
     const ctx = req.staffAuth!;
     const db = crmRepo.read();
-    if (!db.shipments.some((s) => s.id === req.params.id)) {
+    const existingShipment = db.shipments.find((s) => s.id === req.params.id);
+    if (!existingShipment) {
       return res.status(404).json({ ok: false, error: 'مرسوله یافت نشد.' });
+    }
+    const patch = req.body || {};
+    const allowedTransitions: Record<string, string[]> = {
+      preparing: ['ready', 'delayed', 'cancelled'],
+      ready: existingShipment.method === 'in_person_pickup' ? ['delivered', 'delayed', 'cancelled'] : ['in_transit', 'delayed', 'cancelled'],
+      in_transit: ['delivered', 'delayed'],
+      delayed: existingShipment.method === 'in_person_pickup' ? ['ready', 'delivered', 'cancelled'] : ['in_transit', 'delivered', 'cancelled'],
+      delivered: [],
+      cancelled: [],
+    };
+    if (patch.status !== undefined && patch.status !== existingShipment.status && !(allowedTransitions[existingShipment.status] || []).includes(String(patch.status))) {
+      return res.status(409).json({ ok: false, code: 'INVALID_SHIPMENT_TRANSITION', error: `تغییر وضعیت مرسوله از «${existingShipment.status}» به «${patch.status}» مجاز نیست.` });
+    }
+    if (patch.status === 'delayed' && !String(patch.delayReason || existingShipment.delayReason || '').trim()) {
+      return res.status(400).json({ ok: false, code: 'SHIPMENT_DELAY_REASON_REQUIRED', error: 'برای ثبت تأخیر، علت آن را وارد کنید.' });
+    }
+    if (patch.status === 'in_transit' && existingShipment.method !== 'in_person_pickup' &&
+      !(patch.trackingCode || existingShipment.trackingCode) ) {
+      return res.status(400).json({ ok: false, code: 'SHIPMENT_TRACKING_REQUIRED', error: 'پیش از حرکت مرسوله، کد رهگیری واقعی ثبت شود.' });
     }
     const now = new Date().toISOString();
     let updated!: ShipmentRecord;
     crmRepo.update((d) => {
       const shp = d.shipments.find((s) => s.id === req.params.id)!;
-      const p = req.body || {};
+      const p = patch;
       if (p.status !== undefined) shp.status = p.status;
       if (p.trackingCode !== undefined) shp.trackingCode = String(p.trackingCode);
       if (p.delayReason !== undefined) shp.delayReason = String(p.delayReason);
@@ -919,7 +972,24 @@ export function createFinanceSupplyRouter(): Router {
 
       const ord = d.orders.find((o) => o.id === shp.orderId);
       if (ord) {
-        if (shp.status === 'delayed') {
+        if (shp.status === 'delivered' && shp.method === 'in_person_pickup') {
+          for (const shipItem of shp.items) {
+            const line = ord.items.find((item) => (shipItem.orderItemId && item.id === shipItem.orderItemId) || (shipItem.sku && item.sku === shipItem.sku));
+            if (line) line.shippedQuantity = Math.min(line.quantity, (line.shippedQuantity || 0) + shipItem.quantity);
+            if (!ord.finalInvoiceId) {
+              const catalogItem = d.priceListItems.find((item) =>
+                (shipItem.sku && item.sku.toLowerCase() === shipItem.sku.toLowerCase()) || item.title.trim() === shipItem.title.trim()
+              );
+              if (catalogItem) {
+                catalogItem.stockQuantity = Math.max(0, (Number(catalogItem.stockQuantity) || 0) - shipItem.quantity);
+                catalogItem.updatedAt = now;
+              }
+            }
+          }
+        }
+        if (shp.status === 'ready') {
+          ord.shippingStatus = 'ready_to_ship';
+        } else if (shp.status === 'delayed') {
           ord.shippingStatus = 'delayed';
         } else if (shp.status === 'delivered') {
           const allShipped = ord.items.every((li) => (li.shippedQuantity || 0) >= li.quantity);

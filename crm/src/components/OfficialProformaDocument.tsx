@@ -32,13 +32,8 @@ export default function OfficialProformaDocument({
     : proforma.proformaSerial;
 
   const allowedMethods = proforma.allowedPaymentMethods || [];
-  const isCashSelected =
-    proforma.selectedPaymentMethod === 'cash' ||
-    (!proforma.selectedPaymentMethod && allowedMethods.length === 1 && allowedMethods[0] === 'cash');
-  const isNonCashSelected =
-    proforma.selectedPaymentMethod === 'credit' ||
-    proforma.selectedPaymentMethod === 'check' ||
-    (!proforma.selectedPaymentMethod && allowedMethods.length > 0 && !allowedMethods.includes('cash'));
+  const isCashSelected = proforma.selectedPaymentMethod === 'cash';
+  const isNonCashSelected = ['credit', 'check'].includes(String(proforma.selectedPaymentMethod || ''));
 
   const allowedMethodsText = allowedMethods.length > 0
     ? allowedMethods.map((m) => PAYMENT_METHOD_LABELS[m] || m).join(' / ')

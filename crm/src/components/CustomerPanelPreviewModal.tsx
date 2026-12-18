@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   X,
   Printer,
@@ -60,14 +60,22 @@ export default function CustomerPanelPreviewModal({
   const [activeView, setActiveView] = useState<'document' | 'cart'>(
     proforma.status === 'customer_approved' ? 'cart' : 'document'
   );
-  const allowedMethods: PaymentMethodType[] =
-    contact?.paymentProfile?.allowedMethods ?? proforma.allowedPaymentMethods ?? [];
+  const configuredMethods = (contact?.paymentProfile?.allowedMethods ?? proforma.allowedPaymentMethods ?? []) as PaymentMethodType[];
+  const allowedMethods: PaymentMethodType[] = [...new Set<PaymentMethodType>([...configuredMethods, 'cash'])];
 
   const [selectedMethod, setSelectedMethod] = useState<PaymentMethodType | undefined>(
     proforma.selectedPaymentMethod && allowedMethods.includes(proforma.selectedPaymentMethod)
       ? proforma.selectedPaymentMethod
-      : allowedMethods[0]
+      : undefined
   );
+  useEffect(() => {
+    setSelectedMethod(
+      proforma.selectedPaymentMethod && allowedMethods.includes(proforma.selectedPaymentMethod)
+        ? proforma.selectedPaymentMethod
+        : undefined
+    );
+  }, [proforma.id, proforma.selectedPaymentMethod]);
+
   const [paymentRef, setPaymentRef] = useState('');
   const [decisionNote, setDecisionNote] = useState('');
   const [showRevisionInput, setShowRevisionInput] = useState(false);

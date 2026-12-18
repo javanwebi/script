@@ -407,10 +407,10 @@ function buildCustomerPortalPayload(contact: ContactRecord) {
       lastSyncedAt: priceList?.lastSyncedAt || null,
     },
     paymentTerms: {
-      allowedMethods: contact.paymentProfile.allowedMethods,
-      defaultMethod: contact.paymentProfile.defaultMethod,
+      allowedMethods: [...new Set([...contact.paymentProfile.allowedMethods, 'cash'])],
+      defaultMethod: null,
       cash: {
-        enabled: contact.paymentProfile.allowedMethods.includes('cash'),
+        enabled: true,
         discountPercent: contact.paymentProfile.cashDiscountPercent || 0,
       },
       credit: {
@@ -1591,6 +1591,10 @@ app.post('/api/integrations/accounting/sync-prices', async (req, res) => {
   const { simulatePercentChange } = req.body || {};
   const db = crmRepo.read();
   const cfg = db.accountingConfig;
+  const isSepidar = /sepidar|سپیدار/i.test(cfg.providerName || '');
+  if (isSepidar && simulatePercentChange !== undefined) {
+    return res.status(400).json({ ok: false, code: 'SEPIDAR_READ_ONLY', error: 'شبیه‌سازی داده برای سپیدار غیرفعال است؛ فقط داده واقعی از مسیر GET خوانده می‌شود.' });
+  }
   const now = new Date().toISOString();
 
   let incomingItems: any[] = [];
@@ -1808,6 +1812,9 @@ app.post('/api/integrations/accounting/webhook/price-update', async (req, res) =
 // Outbound: Push approved deal / proforma invoice to Accounting API
 app.post('/api/integrations/accounting/push-deal/:dealId', async (req, res) => {
   const db = crmRepo.read();
+  if (/sepidar|سپیدار/i.test(db.accountingConfig.providerName || '')) {
+    return res.status(405).json({ ok: false, code: 'SEPIDAR_READ_ONLY', error: 'اتصال سپیدار فقط‌خواندنی است؛ هیچ داده‌ای به آن ارسال نمی‌شود.' });
+  }
   const dealIdx = db.deals.findIndex((d) => d.id === req.params.dealId);
   if (dealIdx === -1) return res.status(404).json({ ok: false, error: 'معامله یافت نشد.' });
 
@@ -1955,12 +1962,70 @@ app.get('/api/v1/portal/customer/:identifier', requireWebsiteApiKey, (req, res) 
   }
 
   const payload = buildCustomerPortalPayload(contact);
+  const customerShipments = db.shipments
+    .filter((shipment) => shipment.contactId === contact.id)
+    .map((shipment) => ({
+      id: shipment.id,
+      code: shipment.code,
+      orderId: shipment.orderId,
+      orderNumber: shipment.orderNumber,
+      method: shipment.method,
+      carrierName: shipment.carrierName || null,
+      trackingCode: shipment.trackingCode || null,
+      status: shipment.status,
+      delayReason: shipment.delayReason || null,
+      requestedDeliveryDate: shipment.requestedDeliveryDate || null,
+      agreedDeliveryDate: shipment.agreedDeliveryDate || null,
+      actualDeliveredDate: shipment.actualDeliveredDate || null,
+      receiptNote: shipment.receiptNote || null,
+      updatedAt: shipment.updatedAt,
+    }));
+  const customerOrders = db.orders
+    .filter((order) => order.contactId === contact.id)
+    .map((order) => {
+      const relatedShipments = customerShipments.filter((shipment) => shipment.orderId === order.id);
+      const latestShipment = relatedShipments[0];
+      const nextAction = order.status === 'cancelled'
+        ? 'برای بررسی سفارش لغوشده با پشتیبانی تماس بگیرید.'
+        : latestShipment?.status === 'ready' && latestShipment.method === 'in_person_pickup'
+          ? 'سفارش آماده تحویل حضوری است؛ اکنون برای دریافت مراجعه کنید.'
+          : latestShipment?.status === 'delayed'
+            ? 'علت تأخیر و زمان جدید را از پشتیبانی پیگیری کنید.'
+            : latestShipment?.status === 'in_transit'
+              ? (latestShipment.trackingCode ? 'مرسوله را با کد رهگیری ثبت‌شده پیگیری کنید.' : 'اطلاعات رهگیری هنوز ثبت نشده است؛ منتظر به‌روزرسانی بمانید.')
+              : latestShipment?.status === 'delivered'
+                ? 'سفارش تحویل شده است؛ سوابق در همین بخش می‌ماند.'
+                : order.financialStatus === 'paid' || order.financialStatus === 'credit_approved'
+                  ? 'وضعیت آماده‌سازی و زمان تحویل پس از ثبت انبار در همین صفحه به‌روز می‌شود.'
+                  : 'پرداخت یا شرایط اعتباری در انتظار بررسی واحد مالی است.';
+      return {
+        id: order.id,
+        orderNumber: order.orderNumber,
+        proformaId: order.proformaId || null,
+        finalInvoiceId: order.finalInvoiceId || null,
+        status: order.status,
+        financialStatus: order.financialStatus,
+        supplyStatus: order.supplyStatus,
+        shippingStatus: order.shippingStatus,
+        paymentMethod: order.paymentMethod,
+        payableAmount: order.payableAmount,
+        currency: order.currency,
+        requestedDeliveryDate: order.requestedDeliveryDate || null,
+        agreedDeliveryDate: order.agreedDeliveryDate || null,
+        actualDeliveryDate: order.actualDeliveryDate || null,
+        nextAction,
+        shipments: relatedShipments,
+        updatedAt: order.updatedAt,
+      };
+    });
   res.json({
     ok: true,
     customer: payload.customer,
     portal: payload.portal,
     pricing: payload.pricing,
     paymentTerms: payload.paymentTerms,
+    orders: customerOrders,
+    shipments: customerShipments,
   });
 });
 
@@ -1990,7 +2055,7 @@ app.get('/api/v1/portal/prices/:identifier', requireWebsiteApiKey, (req, res) =>
 });
 
 app.post('/api/v1/webhooks/website/order', requireWebsiteApiKey, (req, res) => {
-  const { customerIdentifier, paymentMethod = 'cash', items = [], note = '' } = req.body || {};
+  const { customerIdentifier, paymentMethod, items = [], note = '' } = req.body || {};
   const idClean = normalizeDigits(String(customerIdentifier || ''));
   const db = crmRepo.read();
 
@@ -2005,7 +2070,10 @@ app.post('/api/v1/webhooks/website/order', requireWebsiteApiKey, (req, res) => {
     return res.status(404).json({ ok: false, error: 'Customer not found in CRM.' });
   }
 
-  if (!contact.paymentProfile.allowedMethods.includes(paymentMethod as PaymentMethodType)) {
+  if (!paymentMethod) {
+    return res.status(400).json({ ok: false, code: 'PAYMENT_METHOD_REQUIRED', error: 'روش پرداخت باید صریحاً از سوی مشتری انتخاب شود.' });
+  }
+  if (paymentMethod !== 'cash' && !contact.paymentProfile.allowedMethods.includes(paymentMethod as PaymentMethodType)) {
     return res.status(422).json({
       ok: false,
       error: `روش پرداخت «${paymentMethod}» برای این مشتری در CRM فعال نیست.`,
@@ -2117,8 +2185,8 @@ function buildWebsiteProformaPayload(proforma: ProformaRecord) {
   const seller = db.sellerProfile;
   const isFinal = proforma.status === 'final_invoice_issued';
   const showStamp = isFinal ? Boolean(finalInvoice?.includeStamp ?? proforma.includeStampOnFinalInvoice) : false;
-  const allowedPaymentMethods = contact?.paymentProfile?.allowedMethods || proforma.allowedPaymentMethods || [];
-  const preferredPaymentMethod = contact?.paymentProfile?.defaultMethod;
+  const configuredPaymentMethods = contact?.paymentProfile?.allowedMethods || proforma.allowedPaymentMethods || [];
+  const allowedPaymentMethods = [...new Set([...configuredPaymentMethods, 'cash'])];
 
   return {
     proformaId: proforma.id,
@@ -2161,9 +2229,7 @@ function buildWebsiteProformaPayload(proforma: ProformaRecord) {
     paymentPolicy: {
       salesTermMode: proforma.salesTermMode,
       allowedMethods: allowedPaymentMethods,
-      defaultMethod: preferredPaymentMethod && allowedPaymentMethods.includes(preferredPaymentMethod)
-        ? preferredPaymentMethod
-        : allowedPaymentMethods[0] || null,
+      defaultMethod: null,
       cashDiscountPercent: contact?.paymentProfile?.cashDiscountPercent || 0,
       creditLimit: contact?.paymentProfile?.creditLimit || 0,
       creditUsed: contact?.paymentProfile?.creditUsed || 0,
@@ -2215,7 +2281,7 @@ function upsertLinkedDealForProforma(proforma: ProformaRecord, targetStageId: st
         stageId: stage?.id || d.deals[existingIdx].stageId,
         stageName: stage?.title || d.deals[existingIdx].stageName,
         status: dealStatus,
-        paymentMethod: proforma.selectedPaymentMethod || d.deals[existingIdx].paymentMethod,
+        paymentMethod: proforma.selectedPaymentMethod,
         products: productsText,
         productList,
         updatedAt: new Date().toISOString(),
@@ -2231,7 +2297,7 @@ function upsertLinkedDealForProforma(proforma: ProformaRecord, targetStageId: st
         companyName: proforma.buyer.companyName,
         priceListId: contact?.priceListId,
         gradeCode: contact?.gradeCode,
-        paymentMethod: proforma.selectedPaymentMethod || proforma.allowedPaymentMethods[0],
+        paymentMethod: proforma.selectedPaymentMethod,
         amount: proforma.payableAmount,
         currency: proforma.currency,
         stageId: stage?.id || 'pricing',
@@ -2958,15 +3024,20 @@ function handlePaymentConfirmation(
   const contact = proforma.contactId
     ? db.contacts.find((c) => c.id === proforma.contactId)
     : undefined;
-  const allowedMethods = contact?.paymentProfile?.allowedMethods || proforma.allowedPaymentMethods || [];
-  const method = (payload.paymentMethod || allowedMethods[0] || '') as PaymentMethodType;
+  const configuredMethods = contact?.paymentProfile?.allowedMethods || proforma.allowedPaymentMethods || [];
+  const method = payload.paymentMethod as PaymentMethodType | undefined;
+  const allowedMethods = [...new Set([...configuredMethods, 'cash'])];
 
-  if (!allowedMethods.includes(method)) {
+  if ((method === 'credit' || method === 'check') && (!contact || !contact.paymentProfile?.allowedMethods?.includes(method))) {
+    return { statusCode: 422, body: { ok: false, code: 'CUSTOMER_PAYMENT_PERMISSION_REQUIRED', error: 'اعتبار یا چک فقط با مجوز فعال ثبت‌شده در پرونده مشتری مجاز است.' } };
+  }
+  if (!method || !['cash', 'bank_transfer', 'check', 'credit', 'installment', 'mixed'].includes(method) || !allowedMethods.includes(method)) {
     return {
       statusCode: 422,
       body: {
         ok: false,
-        error: `روش پرداخت «${method}» برای این مشتری در CRM فعال نشده است.`,
+        code: method ? 'PAYMENT_METHOD_NOT_ALLOWED' : 'PAYMENT_METHOD_REQUIRED',
+        error: method ? `روش پرداخت «${method}» برای این مشتری در CRM فعال نشده است.` : 'روش پرداخت باید صریحاً انتخاب شود.',
         allowedMethods,
       },
     };
@@ -3002,8 +3073,7 @@ function handlePaymentConfirmation(
     d.proformas[idx].salesTermMode = method === 'cash' ? 'cash' : 'non_cash';
     d.proformas[idx].paidAmount = paidAmount;
     d.proformas[idx].paidAt = formatPersianDateTime();
-    d.proformas[idx].paymentReference =
-      payload.paymentReference || `SP-PAY-${Math.floor(100000 + Math.random() * 900000)}`;
+    d.proformas[idx].paymentReference = payload.paymentReference ? String(payload.paymentReference) : undefined;
     if (payload.externalOrderId) {
       d.proformas[idx].externalOrderId = String(payload.externalOrderId);
     }
@@ -3103,13 +3173,14 @@ app.post('/api/crm/proformas/:id/issue-final-invoice', async (req, res) => {
     });
   }
 
-  if (proforma.status !== 'payment_completed' && proforma.status !== 'customer_approved') {
+  if (proforma.status !== 'payment_completed') {
     return res.status(400).json({
       ok: false,
-      error: 'صدور فاکتور نهایی فقط پس از تایید مشتری و تایید پرداخت/اعتبار مجاز است.',
+      code: 'PAYMENT_OR_CREDIT_REQUIRED',
+      error: 'صدور فاکتور نهایی فقط پس از ثبت تاییدشده پرداخت یا اعتبار مجاز است.',
     });
   }
-  const finalPaymentMethod = proforma.selectedPaymentMethod || proforma.allowedPaymentMethods[0];
+  const finalPaymentMethod = proforma.selectedPaymentMethod;
   if (!finalPaymentMethod) {
     return res.status(400).json({
       ok: false,

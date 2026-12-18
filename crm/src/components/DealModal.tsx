@@ -357,12 +357,8 @@ export default function DealModal({
     if (raw?.priceListId) {
       setSelectedPriceListId(raw.priceListId);
     }
-    const allowedPaymentMethods = raw?.paymentProfile?.allowedMethods || [];
-    if (raw?.paymentProfile?.defaultMethod && allowedPaymentMethods.includes(raw.paymentProfile.defaultMethod)) {
-      setPaymentMethod(raw.paymentProfile.defaultMethod);
-    } else {
-      setPaymentMethod(allowedPaymentMethods[0] || '');
-    }
+    // Customer selection is not a payment choice; require the user to explicitly select a method later.
+    setPaymentMethod('');
 
     setIsCustomerDropdownOpen(false);
 

@@ -82,7 +82,7 @@ export default function OrderDossierPage({
 
   // Payment quick form
   const [payAmount, setPayAmount] = useState(String(order.payableAmount || 0));
-  const [payMethod, setPayMethod] = useState('bank_transfer');
+  const [payMethod, setPayMethod] = useState('');
   const [payRef, setPayRef] = useState('');
 
   // Shipment quick form
@@ -254,6 +254,10 @@ export default function OrderDossierPage({
 
   const handleRecordPayment = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!payMethod) {
+      onShowToast('روش پرداخت را صریحاً انتخاب کنید.', 'error');
+      return;
+    }
     setSavingAction(true);
     try {
       await crmApi.recordPayment({
@@ -266,6 +270,7 @@ export default function OrderDossierPage({
       });
       setActiveSubPanel(null);
       setPayRef('');
+      setPayMethod('');
       await onRefresh();
       onShowToast('پرداخت ثبت شد و در انتظار تایید واحد مالی است.');
     } catch (err: any) {
@@ -544,6 +549,7 @@ export default function OrderDossierPage({
                     onChange={(e) => setPayMethod(e.target.value)}
                     className="w-full bg-white border border-slate-200 rounded px-2.5 py-1.5"
                   >
+                    <option value="" disabled>روش پرداخت را انتخاب کنید</option>
                     <option value="bank_transfer">کارت به کارت / پایا / شبا</option>
                     <option value="cash">نقدی / کارتخوان</option>
                     <option value="check">چک صیادی</option>

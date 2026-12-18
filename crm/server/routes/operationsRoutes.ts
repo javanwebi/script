@@ -282,7 +282,7 @@ export function createOperationsRouter(): Router {
       taxEnabled,
       taxPercent,
       shippingCost = 0,
-      paymentMethod = 'cash',
+      paymentMethod,
       paymentLegs = [],
       requestedDeliveryDate,
       deliveryAddress,
@@ -305,6 +305,23 @@ export function createOperationsRouter(): Router {
     }
 
     const db = crmRepo.read();
+    if (!paymentMethod || !['cash', 'bank_transfer', 'credit', 'check', 'installment', 'agreed', 'mixed'].includes(paymentMethod)) {
+      return res.status(400).json({ ok: false, code: 'PAYMENT_METHOD_REQUIRED', error: 'روش پرداخت را پیش از ثبت فروش سریع صریحاً انتخاب کنید.' });
+    }
+    const requestedLegs = Array.isArray(paymentLegs) ? paymentLegs : [];
+    if ((paymentMethod === 'mixed' && !requestedLegs.length) || requestedLegs.some((leg: any) => Number(leg?.amount) > 0 && !leg?.method)) {
+      return res.status(400).json({ ok: false, code: 'PAYMENT_LEG_METHOD_REQUIRED', error: 'روش هر بخش از پرداخت ترکیبی باید صریحاً انتخاب شود.' });
+    }
+    if (paymentMethod === 'credit' || paymentMethod === 'check' || requestedLegs.some((leg: any) => ['credit', 'check'].includes(leg?.method))) {
+      const contact = contactId ? db.contacts.find((c) => c.id === contactId) : undefined;
+      const requestedMethods = new Set([paymentMethod, ...requestedLegs.map((leg: any) => leg?.method)]);
+      const unauthorized = [...requestedMethods].find((method) =>
+        ['credit', 'check'].includes(String(method)) && !contact?.paymentProfile?.allowedMethods?.includes(method as any)
+      );
+      if (unauthorized) {
+        return res.status(422).json({ ok: false, code: 'CUSTOMER_PAYMENT_PERMISSION_REQUIRED', error: 'اعتبار یا چک فقط با مجوز فعال ثبت‌شده در پرونده مشتری مجاز است.' });
+      }
+    }
     const effTaxEnabled = taxEnabled !== undefined ? Boolean(taxEnabled) : db.sellerProfile.defaultTaxEnabled;
     const effTaxPercent = taxPercent !== undefined ? Number(taxPercent) : db.sellerProfile.defaultTaxPercent ?? 10;
 
@@ -347,9 +364,9 @@ export function createOperationsRouter(): Router {
     // Mixed payment exact-sum validation
     let normalizedLegs: PaymentAllocationLeg[] = [];
     if (paymentMethod === 'mixed' || (Array.isArray(paymentLegs) && paymentLegs.length > 0)) {
-      normalizedLegs = (paymentLegs as any[]).map((leg) => ({
+      normalizedLegs = (paymentLegs as any[]).filter((leg) => Number(leg?.amount) > 0).map((leg) => ({
         id: `pleg-${crypto.randomUUID()}`,
-        method: leg.method || 'cash',
+        method: leg.method,
         amount: Math.round(Number(leg.amount) || 0),
         dueDateJalali: leg.dueDateJalali ? String(leg.dueDateJalali) : undefined,
         referenceNo: leg.referenceNo ? String(leg.referenceNo) : undefined,
@@ -429,6 +446,7 @@ export function createOperationsRouter(): Router {
       }
 
       const buyerName = contact?.name || String(newCustomer?.name || 'مشتری حضوری');
+      const allowedPaymentMethods = [...new Set([...(contact?.paymentProfile?.allowedMethods || []), 'cash'])] as ('cash' | 'credit' | 'check')[];
       const pipeline = d.pipelines[0];
       const stage = pipeline?.stages[Math.min(2, (pipeline?.stages.length || 1) - 1)] || pipeline?.stages[0];
 
@@ -441,7 +459,7 @@ export function createOperationsRouter(): Router {
         companyName: contact?.companyName,
         priceListId: contact?.priceListId,
         gradeCode: contact?.gradeCode,
-        paymentMethod: paymentMethod === 'credit' || paymentMethod === 'check' ? paymentMethod : 'cash',
+        paymentMethod,
         amount: totalPayable,
         currency,
         stageId: stage?.id || 'pricing',
@@ -487,8 +505,8 @@ export function createOperationsRouter(): Router {
         payableAmount: totalPayable,
         currency: currency === 'IRR' ? 'IRR' : 'TOMAN',
         salesTermMode: paymentMethod === 'cash' || paymentMethod === 'bank_transfer' ? 'cash' : 'non_cash',
-        allowedPaymentMethods: ['cash', 'credit', 'check'],
-        selectedPaymentMethod: paymentMethod === 'credit' || paymentMethod === 'check' ? paymentMethod : 'cash',
+        allowedPaymentMethods,
+        selectedPaymentMethod: ['cash', 'credit', 'check'].includes(paymentMethod) ? paymentMethod : undefined,
         notes,
         includeStampOnFinalInvoice: false,
         timeline: [
@@ -642,12 +660,24 @@ export function createOperationsRouter(): Router {
       });
     }
 
-    if (pf.status === 'expired' || pf.status === 'rejected') {
-      return res.status(400).json({ ok: false, error: 'امکان تبدیل پیش‌فاکتور منقضی یا ردشده به سفارش وجود ندارد.' });
+    const todayJalali = formatJalaliDate().replace(/-/g, '/');
+    const validUntil = String(pf.validUntilJalali || '').replace(/-/g, '/');
+    const exactExpiry = pf.priceValidityDate ? Date.parse(pf.priceValidityDate) : Number.NaN;
+    const expiredAtExactTime = Number.isFinite(exactExpiry) && exactExpiry <= Date.now();
+    if (pf.status === 'expired' || pf.status === 'rejected' || expiredAtExactTime || (validUntil && todayJalali > validUntil)) {
+      return res.status(400).json({ ok: false, code: 'PROFORMA_EXPIRED', error: 'امکان تبدیل پیش‌فاکتور منقضی یا ردشده به سفارش وجود ندارد.' });
     }
-    const selectedPaymentMethod = req.body?.paymentMethod || pf.selectedPaymentMethod || pf.allowedPaymentMethods?.[0];
+    const selectedPaymentMethod = req.body?.paymentMethod || pf.selectedPaymentMethod;
     if (!selectedPaymentMethod) {
-      return res.status(400).json({ ok: false, error: 'روش پرداخت ثبت نشده است؛ پیش از تبدیل پیش‌فاکتور به سفارش، روش واقعی را مشخص کنید.' });
+      return res.status(400).json({ ok: false, code: 'PAYMENT_METHOD_REQUIRED', error: 'روش پرداخت ثبت نشده است؛ پیش از تبدیل پیش‌فاکتور به سفارش، روش واقعی را مشخص کنید.' });
+    }
+    const linkedContact = pf.contactId ? db.contacts.find((contact) => contact.id === pf.contactId) : undefined;
+    const permittedMethods = new Set([...(linkedContact?.paymentProfile?.allowedMethods || pf.allowedPaymentMethods || []), 'cash']);
+    if ((selectedPaymentMethod === 'credit' || selectedPaymentMethod === 'check') && !linkedContact?.paymentProfile?.allowedMethods?.includes(selectedPaymentMethod)) {
+      return res.status(422).json({ ok: false, code: 'CUSTOMER_PAYMENT_PERMISSION_REQUIRED', error: 'اعتبار یا چک فقط با مجوز فعال ثبت‌شده در پرونده مشتری مجاز است.' });
+    }
+    if (!permittedMethods.has(selectedPaymentMethod)) {
+      return res.status(422).json({ ok: false, code: 'PAYMENT_METHOD_NOT_ALLOWED', error: 'این روش پرداخت در پرونده مشتری مجاز نیست.' });
     }
 
     const now = new Date().toISOString();
