@@ -147,48 +147,31 @@ export default function CustomerDossierPage({
   // Related collections
   const deals = useMemo(
     () =>
-      bootstrap.deals.filter(
-        (d) =>
-          d.contactId === contact.id ||
-          d.customerName === contact.name ||
-          (contact.mobile && d.phone === contact.mobile)
-      ),
+      bootstrap.deals.filter((d) => d.contactId === contact.id),
     [bootstrap.deals, contact]
   );
 
   const proformas = useMemo(
     () =>
-      bootstrap.proformas.filter(
-        (p) =>
-          p.contactId === contact.id ||
-          (contact.externalId && p.externalCustomerId === contact.externalId)
-      ),
+      bootstrap.proformas.filter((p) => p.contactId === contact.id),
     [bootstrap.proformas, contact]
   );
 
   const orders = useMemo(
     () =>
-      (bootstrap.orders || []).filter(
-        (o: any) => o.contactId === contact.id || o.customerName === contact.name
-      ),
+      (bootstrap.orders || []).filter((o: any) => o.contactId === contact.id),
     [bootstrap.orders, contact]
   );
 
   const invoices = useMemo(
     () =>
-      bootstrap.finalInvoices.filter(
-        (inv) =>
-          inv.contactId === contact.id ||
-          (contact.externalId && inv.externalCustomerId === contact.externalId)
-      ),
+      bootstrap.finalInvoices.filter((inv) => inv.contactId === contact.id),
     [bootstrap.finalInvoices, contact]
   );
 
   const activities = useMemo(
     () =>
-      (bootstrap.activities || []).filter(
-        (a: any) => a.contactId === contact.id || a.personName === contact.name
-      ),
+      (bootstrap.activities || []).filter((a: any) => a.contactId === contact.id),
     [bootstrap.activities, contact]
   );
 
@@ -227,8 +210,7 @@ export default function CustomerDossierPage({
     () =>
       bootstrap.customerEvents.filter(
         (ev) =>
-          ev.contactId === contact.id ||
-          (contact.externalId && ev.externalCustomerId === contact.externalId)
+          ev.contactId === contact.id
       ),
     [bootstrap.customerEvents, contact]
   );

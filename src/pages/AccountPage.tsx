@@ -1,5 +1,4 @@
 import { PortalInquiries } from "../components/portal/PortalInquiries";
-import { PortalRecentOrders } from "../components/portal/PortalRecentOrders";
 import { PortalTools } from "../components/portal/PortalTools";
 import { PortalShell } from "../components/portal/PortalShell";
 import { PortalClub } from "../components/portal/PortalClub";
@@ -37,7 +36,6 @@ import {
 import { useAuth } from "../context/AuthContext";
 import { useCart } from "../context/CartContext";
 import { CustomerOrderFilters } from "../components/portal/CustomerOrderFilters";
-import { CustomerPurchaseJourney } from "../components/portal/CustomerPurchaseJourney";
 import { CustomerOperationalPanel } from "../components/portal/CustomerOperationalPanel";
 import { customerOrderFilters, matchesCustomerOrderFilter, matchesQuoteFilter, parseCustomerOrderFilter, type CustomerOrderFilter } from "../utils/customerOrderFilters";
 import {
@@ -313,10 +311,7 @@ export const AccountPage: React.FC = () => {
       invoiceDocumentUrl: o.invoiceDocumentUrl || null,
       invoiceStamped: o.invoiceStamped === true,
     }));
-  const filteredOrders = orders.filter((o) => matchesCustomerOrderFilter(o, orderFilter));
-  const shipmentOrders = orders.filter((o) => Boolean(o.trackingCode) || ["shipped", "delivered"].includes(o.status));
-  const visibleOrderHistory = activeTab === "shipments" ? shipmentOrders : filteredOrders;
-  const filterCounts = Object.fromEntries(customerOrderFilters.map(([key]) => [key, orders.filter((o) => matchesCustomerOrderFilter(o, key)).length + inquiries.filter((q) => Boolean(currentUser?.id && q.customerId === currentUser.id) && matchesQuoteFilter(q, key)).length])) as Record<CustomerOrderFilter, number>;
+  const filterCounts = Object.fromEntries(customerOrderFilters.map(([key]) => [key, inquiries.filter((q) => Boolean(currentUser?.id && q.customerId === currentUser.id) && matchesQuoteFilter(q, key)).length])) as Record<CustomerOrderFilter, number>;
   const [toast, setToast] = useState<string | null>(null);
   const skusPerPage = 14;
 
@@ -488,16 +483,6 @@ export const AccountPage: React.FC = () => {
         )}
         {activeTab === "overview" && (
           <div className="space-y-6">
-            {enabledMenus.some((m) => m.id === "orders_pricelist") && (
-              <>
-                <PortalInquiries labels={resolvedConfig.labels} />
-                <PortalRecentOrders
-                  title="سفارش‌های من"
-                  labels={resolvedConfig.labels}
-                  onOrders={() => setActiveTab("orders_pricelist")}
-                />
-              </>
-            )}
             {/* Active Announcements */}
             {resolvedConfig.permissions.showAnnouncements &&
               activeAnnouncements.length > 0 && (
@@ -606,70 +591,14 @@ export const AccountPage: React.FC = () => {
                 <div aria-hidden="true" className="pointer-events-none absolute inset-y-4 right-0 w-1 rounded-l bg-[#E56B1E]" />
                 <p className="text-xs font-bold text-orange-300">پیگیری خرید</p>
                 <h2 className="mt-1 text-xl font-black sm:text-2xl">{activeTab === "shipments" ? "مرسوله‌های من" : "سفارش‌های من"}</h2>
-                <p className="mt-2 text-sm leading-6 text-slate-300">{activeTab === "shipments" ? "فقط سفارش‌های دارای وضعیت ارسال یا کد رهگیری ثبت‌شده نمایش داده می‌شوند." : "وضعیت درخواست، پیش‌فاکتور، پرداخت و آماده‌سازی سفارش را اینجا دنبال کنید."}</p>
+                <p className="mt-2 text-sm leading-6 text-slate-300">{activeTab === "shipments" ? "مرسوله‌ها را بر اساس وضعیت، شماره و کد رهگیری جست‌وجو کنید." : "مسیر سفارش، پرداخت، تأمین و اقدام بعدی در یک فهرست پیگیری می‌شود."}</p>
               </header>
 
-              <CustomerOperationalPanel view={activeTab === "shipments" ? "shipments" : "orders"} />
+              <CustomerOperationalPanel key={currentUser?.id || "anonymous"} view={activeTab === "shipments" ? "shipments" : "orders"} sessionKey={currentUser?.id || ""} legacyOrders={orders} />
               {activeTab === "orders_pricelist" && <CustomerOrderFilters value={orderFilter} onChange={setOrderFilter} counts={filterCounts} />}
               {activeTab === "orders_pricelist" && <PortalInquiries labels={resolvedConfig.labels} filter={orderFilter} hideHeader />}
-              {activeTab === "orders_pricelist" && filterCounts[orderFilter] === 0 && <p className="rounded-xl bg-slate-50 p-6 text-sm text-slate-500">درخواست یا سفارشی با این وضعیت یافت نشد.</p>}
-              {activeTab === "shipments" && shipmentOrders.length === 0 && <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center"><Truck size={25} className="mx-auto text-slate-400"/><p className="mt-2 text-sm font-bold text-slate-700">مرسوله‌ای با اطلاعات ارسال ثبت‌شده ندارید.</p><p className="mt-1 text-xs leading-6 text-slate-500">پس از ثبت روش ارسال، وضعیت یا کد رهگیری در این بخش نمایش داده می‌شود.</p></div>}
-              {visibleOrderHistory.length > 0 && (
-                <section aria-label={activeTab === "shipments" ? "مرسوله‌های ثبت‌شده" : "سفارش‌های ثبت‌شده"} className="grid gap-3 lg:grid-cols-2">
-                  {visibleOrderHistory.map((ord) => (
-                    <article key={ord.id} className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
-                      <div className="flex flex-wrap items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <p className="text-xs text-slate-600">شماره سفارش</p>
-                          <bdi dir="ltr" className="mt-1 block break-all text-base font-black text-slate-900">{ord.orderNumber}</bdi>
-                        </div>
-                        <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-700">{ord.statusText}</span>
-                      </div>
-                      <CustomerPurchaseJourney order={{
-                        orderNumber: ord.orderNumber,
-                        status: ord.status,
-                        paymentStatus: ord.paymentStatus,
-                        paymentMethod: ord.paymentMethod,
-                        finalAmount: ord.totalAmount,
-                        requestedDeliveryDate: ord.requestedDeliveryDate,
-                        shippingMethod: ord.carrier,
-                        trackingCode: ord.trackingCode,
-                      }} />
-                      <dl className="mt-4 grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-3 text-xs">
-                        <div><dt className="text-slate-600">تاریخ ثبت</dt><dd className="mt-1 font-bold">{ord.date}</dd></div>
-                        <div><dt className="text-slate-600">مبلغ سفارش</dt><dd className="mt-1 font-bold">{formatPrice(ord.totalAmount)} تومان</dd></div>
-                        <div><dt className="text-slate-600">اقلام</dt><dd className="mt-1 font-bold">{toPersianDigits(ord.itemsCount)} قلم</dd></div>
-                        <div><dt className="text-slate-600">پرداخت</dt><dd className="mt-1 font-bold">
-                          {ord.paymentStatus === "paid" ? "پرداخت تأییدشده"
-                            : ord.paymentStatus === "credit_approved" ? "اعتبار تأییدشده"
-                            : ord.paymentStatus === "credit_rejected" ? "اعتبار ردشده"
-                            : ord.paymentStatus === "awaiting_payment" ? "در انتظار پرداخت"
-                            : "در انتظار تأیید"}
-                          {ord.paymentMethod === "credit" ? " · اعتباری" : ord.paymentMethod === "transfer" ? " · حواله" : ""}
-                        </dd></div>
-                      </dl>
-                      {(ord.trackingCode || ord.carrier || ord.requestedDeliveryDate || ord.deliveryNotes) && (
-                        <details className="mt-3 border-b border-slate-100 pb-3 text-xs leading-6 text-slate-700">
-                          <summary className="cursor-pointer font-bold">جزئیات ارسال</summary>
-                          {ord.carrier && <p>روش ارسال: {ord.carrier}</p>}
-                          {ord.trackingCode && <p>کد رهگیری: <bdi dir="ltr">{ord.trackingCode}</bdi></p>}
-                          {ord.requestedDeliveryDate && <p>تحویل درخواستی: {new Date(ord.requestedDeliveryDate + "T12:00:00Z").toLocaleDateString("fa-IR", {timeZone:"Asia/Tehran"})}</p>}
-                          {ord.deliveryNotes && <p className="break-words">{ord.deliveryNotes}</p>}
-                        </details>
-                      )}
-                      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs">
-                        {ord.invoiceDocumentUrl ? (
-                          <a href={ord.invoiceDocumentUrl} target="_blank" rel="noopener noreferrer"
-                            className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-orange-50 px-3 font-bold text-orange-900">
-                            <FileText className="h-4 w-4" aria-hidden="true" /> دانلود PDF فاکتور
-                          </a>
-                        ) : <span className="text-slate-600">فاکتور نهایی هنوز صادر نشده</span>}
-                        {ord.invoiceNumber && <bdi dir="ltr" className="break-all font-mono text-slate-600">{ord.invoiceNumber}</bdi>}
-                      </div>
-                    </article>
-                  ))}
-                </section>
-              )}
+              {activeTab === "orders_pricelist" && filterCounts[orderFilter] === 0 && <p className="rounded-xl bg-slate-50 p-6 text-sm text-slate-500">درخواستی با این وضعیت برای پیگیری یافت نشد.</p>}
+
             </div>
 
             {/* بخش ۲: جدول کامل «لیست قیمت من» و ثبت سریع در سفارش */}

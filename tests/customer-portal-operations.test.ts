@@ -6,6 +6,7 @@ const authA = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const authB = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const identity = (authUserId?: string) => ({ admin: false, staff: false, user: authUserId ? { id: `legacy-${authUserId}`, authUserId, dbRole: 'client', active: true } : undefined, canReadCommerce: false }) as any;
 const sqlFor = (rows: Record<string, unknown>[]) => ({ query: async (_sql: string, values?: unknown[]) => { assert.ok(Array.isArray(values)); return { rows }; } });
+const orderRecord = (externalOrderId: string) => ({ externalOrderId, orderNumber: 'ORD-1', status: 'confirmed', financialStatus: 'paid', paymentMethod: 'transfer', payableAmount: 100, currency: 'TOMAN', proformaId: null, proformaSerial: null, proformaStatus: null, invoiceNumber: null, invoiceDate: null, supplyStatus: 'ready', shippingStatus: 'delivered', requestedDeliveryDate: null, agreedDeliveryDate: null, actualDeliveryDate: null, nextAction: 'done', updatedAt: '2026-12-17T00:00:00Z', items: [] });
 const env = { CRM_PORTAL_API_BASE_URL: 'https://crm.example.test', CRM_WEBSITE_API_KEY: 'server-secret-never-in-browser' } as NodeJS.ProcessEnv;
 
 test('auth_user_id resolves to the existing crm: identity or profile: fallback, and two independent sessions stay isolated', async () => {
@@ -17,15 +18,15 @@ test('auth_user_id resolves to the existing crm: identity or profile: fallback, 
     assert.equal(init?.method, 'GET');
     assert.equal(new Headers(init?.headers).get('x-api-key'), env.CRM_WEBSITE_API_KEY);
     const key = expected.startsWith('crm:') ? expected : expected;
-    return Response.json({ ok: true, data: { customerKey: key, orders: [{ externalOrderId: expected === 'crm:cust-a' ? 'site-a' : 'site-b' }], shipments: [] } });
+    return Response.json({ ok: true, data: { customerKey: key, resource: 'orders', page: 1, pageSize: 20, total: 1, records: [orderRecord(expected === 'crm:cust-a' ? 'site-a' : 'site-b')] } });
   };
   const a = await loadCustomerPortalOperations(identity(authA), { sql: sqlFor([{ id: 'cust-a' }]), env, fetch: fetchFor('crm:cust-a') as typeof fetch });
   const b = await loadCustomerPortalOperations(identity(authB), { sql: sqlFor([]), env, fetch: fetchFor(`profile:${authB}`) as typeof fetch });
   assert.equal(a.status, 200); assert.equal(b.status, 200);
-  assert.deepEqual((a.body.orders as any[]).map(row => row.externalOrderId), ['site-a']);
-  assert.deepEqual((b.body.orders as any[]).map(row => row.externalOrderId), ['site-b']);
-  assert.match(calls[0], /crm%3Acust-a\/operations$/);
-  assert.match(calls[1], new RegExp(`profile%3A${authB}\\/operations$`));
+  assert.deepEqual((a.body.records as any[]).map(row => row.externalOrderId), ['site-a']);
+  assert.deepEqual((b.body.records as any[]).map(row => row.externalOrderId), ['site-b']);
+  assert.match(calls[0], /crm%3Acust-a\/operations\?resource=orders&/);
+  assert.match(calls[1], new RegExp(`profile%3A${authB}\\/operations\\?resource=orders&`));
 });
 
 test('invalid session, forged profile ID, and ambiguous auth_user_id relation fail closed before CRM fetch', async () => {
@@ -44,10 +45,10 @@ test('invalid session, forged profile ID, and ambiguous auth_user_id relation fa
 
 test('CRM linkage absence, mismatched response identity, and disconnected CRM return no private data', async () => {
   const missing = await loadCustomerPortalOperations(identity(authA), { sql: sqlFor([]), env, fetch: async () => new Response(null, { status: 404 }) as Response } as any);
-  assert.equal(missing.status, 200); assert.equal(missing.body.state, 'unlinked'); assert.deepEqual(missing.body.orders, []);
+  assert.equal(missing.status, 200); assert.equal(missing.body.state, 'unlinked'); assert.deepEqual(missing.body.records, []);
   const mismatch = await loadCustomerPortalOperations(identity(authA), {
     sql: sqlFor([{ id: 'cust-a' }]), env,
-    fetch: async () => Response.json({ ok: true, data: { customerKey: 'crm:somebody-else', orders: [{ externalOrderId: 'private' }], shipments: [] } }),
+    fetch: async () => Response.json({ ok: true, data: { customerKey: 'crm:somebody-else', resource: 'orders', page: 1, pageSize: 20, total: 1, records: [orderRecord('private')] } }),
   });
   assert.equal(mismatch.status, 502); assert.equal(mismatch.body.code, 'CUSTOMER_OPERATIONS_RESPONSE_INVALID');
   const disconnected = await loadCustomerPortalOperations(identity(authA), { sql: sqlFor([{ id: 'cust-a' }]), env, fetch: async () => { throw new Error('offline'); } });

@@ -21,9 +21,10 @@ interface FinanceViewProps {
   bootstrap: CrmBootstrapData;
   session: AuthenticatedSession;
   onRefresh: () => Promise<void>;
+  onOpenDossier: (type: 'order' | 'proforma', id: string) => void;
 }
 
-export default function FinanceView({ bootstrap, session, onRefresh }: FinanceViewProps) {
+export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossier }: FinanceViewProps) {
   const [tab, setTab] = useState<'payments' | 'cheques' | 'credit' | 'ledger'>('payments');
   const [busyId, setBusyId] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
@@ -73,6 +74,8 @@ export default function FinanceView({ bootstrap, session, onRefresh }: FinanceVi
   const seller = bootstrap.sellerProfile;
   const pendingPayments = payments.filter((payment: any) => payment.verificationStatus === 'pending');
   const pendingPaymentTotal = pendingPayments.reduce((sum: number, payment: any) => sum + Number(payment.amount || 0), 0);
+  const openCheques = cheques.filter((cheque: any) => ['pending', 'overdue'].includes(cheque.status));
+  const openChequeTotal = openCheques.reduce((sum: number, cheque: any) => sum + Number(cheque.amount || 0), 0);
   const unpaidOrders = orders.filter((order: any) => !['paid', 'credit_approved'].includes(order.financialStatus));
   const linkedPaymentOrder = (payment: any) => payment.orderId ? orders.find((order: any) => order.id === payment.orderId) : null;
   const linkedPaymentProforma = (payment: any) => payment.proformaId ? (bootstrap.proformas || []).find((proforma: any) => proforma.id === payment.proformaId) : null;
@@ -87,7 +90,6 @@ export default function FinanceView({ bootstrap, session, onRefresh }: FinanceVi
       return { rows: [], totalDebit: 0, totalCredit: 0, netBalance: 0, pendingChequesTotal: 0 };
     }
     const cid = selectedLedgerContact.id;
-    const cname = selectedLedgerContact.name;
 
     const rawEntries: {
       id: string;
@@ -103,7 +105,7 @@ export default function FinanceView({ bootstrap, session, onRefresh }: FinanceVi
     // 1. Final Invoices (Debit)
     const invoicedOrderIds = new Set<string>();
     finalInvoices.forEach((inv: any) => {
-      if (inv.contactId === cid || inv.customerName === cname) {
+      if (inv.contactId === cid) {
         if (inv.orderId) invoicedOrderIds.add(inv.orderId);
         rawEntries.push({
           id: `inv-${inv.id}`,
@@ -122,7 +124,7 @@ export default function FinanceView({ bootstrap, session, onRefresh }: FinanceVi
     orders.forEach((ord: any) => {
       if (ord.status === 'cancelled') return;
       if (ord.finalInvoiceId || invoicedOrderIds.has(ord.id)) return;
-      if (ord.contactId === cid || ord.customerName === cname) {
+      if (ord.contactId === cid) {
         rawEntries.push({
           id: `ord-${ord.id}`,
           date: ord.orderDateJalali || ord.createdAt?.slice(0, 10) || '—',
@@ -139,7 +141,7 @@ export default function FinanceView({ bootstrap, session, onRefresh }: FinanceVi
     // 3. Approved Payments (Credit)
     payments.forEach((p: any) => {
       if (p.verificationStatus !== 'approved') return;
-      if (p.contactId === cid || p.customerName === cname) {
+      if (p.contactId === cid) {
         rawEntries.push({
           id: `pay-${p.id}`,
           date: p.paidDateJalali || p.createdAt?.slice(0, 10) || '—',
@@ -156,7 +158,7 @@ export default function FinanceView({ bootstrap, session, onRefresh }: FinanceVi
     // 4. Cleared Cheques (Credit)
     let pendingChequesTotal = 0;
     cheques.forEach((ch: any) => {
-      if (ch.contactId === cid || ch.customerName === cname) {
+      if (ch.contactId === cid) {
         if (ch.status === 'cleared') {
           rawEntries.push({
             id: `ch-${ch.id}`,
@@ -178,7 +180,7 @@ export default function FinanceView({ bootstrap, session, onRefresh }: FinanceVi
     returnsList.forEach((rt: any) => {
       if (!['approved', 'completed'].includes(rt.status)) return;
       if (Number(rt.refundAmount || 0) <= 0) return;
-      if (rt.contactId === cid || rt.customerName === cname) {
+      if (rt.contactId === cid) {
         rawEntries.push({
           id: `ret-${rt.id}`,
           date: rt.createdAt?.slice(0, 10) || '—',
@@ -304,7 +306,7 @@ export default function FinanceView({ bootstrap, session, onRefresh }: FinanceVi
         sayyadId: chSayyad || undefined,
         bankName: chBank || undefined,
         amount: Number(chAmount) || 0,
-        dueDateJalali: chDueDate || '1404/03/01',
+        dueDateJalali: chDueDate,
       });
       setShowChequeModal(false);
       setChNumber('');
@@ -380,7 +382,7 @@ export default function FinanceView({ bootstrap, session, onRefresh }: FinanceVi
       <section aria-label="نمای کلی وضعیت مالی" className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <div className="rounded-xl border border-amber-200 bg-amber-50 p-4"><div className="text-xs font-semibold text-amber-900">پرداخت‌های منتظر بررسی</div><div className="mt-1 text-lg font-black text-amber-950">{formatPersianNumber(pendingPayments.length)} رکورد</div><div className="text-xs text-amber-800">جمع مبالغ ثبت‌شده: {formatPersianNumber(pendingPaymentTotal)} (واحد پول در هر ردیف)</div></div>
         <div className="rounded-xl border border-slate-200 bg-white p-4"><div className="text-xs font-semibold text-slate-600">سفارش‌های باز مالی</div><div className="mt-1 text-lg font-black text-slate-900">{formatPersianNumber(unpaidOrders.length)} سفارش</div><div className="text-xs text-slate-500">تحویل فقط با پرداخت یا اعتبار تأییدشده مجاز است.</div></div>
-        <div className="rounded-xl border border-teal-200 bg-teal-50 p-4"><div className="text-xs font-semibold text-teal-900">اعتبار و چک</div><div className="mt-1 text-lg font-black text-teal-950">{formatPersianNumber(reservations.length)} اعتبار · {formatPersianNumber(cheques.length)} چک/قسط</div><div className="text-xs text-teal-800">ماندهٔ معتبر را از کارتکس و سوابق تأییدشده بررسی کنید.</div></div>
+        <div className="rounded-xl border border-teal-200 bg-teal-50 p-4"><div className="text-xs font-semibold text-teal-900">اعتبار و سررسید</div><div className="mt-1 text-lg font-black text-teal-950">{formatPersianNumber(reservations.length)} رزرو · {formatPersianNumber(openCheques.length)} چک/قسط باز</div><div className="text-xs text-teal-800">ماندهٔ سررسیدهای باز: {formatPersianNumber(openChequeTotal)} تومان · ماندهٔ هر مشتری در کارتکس</div></div>
       </section>
 
       {/* Header + Tabs */}
@@ -485,7 +487,9 @@ export default function FinanceView({ bootstrap, session, onRefresh }: FinanceVi
                         {(() => { const order = linkedPaymentOrder(p); const proforma = linkedPaymentProforma(p); return <div className="mt-1 space-y-0.5 text-[10px] font-normal text-slate-500">
                           {order && <div>سفارش: {order.orderNumber} · {order.financialStatus === 'paid' ? 'پرداخت‌شده' : order.financialStatus === 'credit_approved' ? 'اعتبار تأییدشده' : order.financialStatus === 'partially_paid' ? 'پرداخت ناقص' : 'تسویه‌نشده'}</div>}
                           {(proforma || order?.proformaSerial) && <div>پیش‌فاکتور: {proforma?.proformaSerial || order?.proformaSerial || proforma?.id}</div>}
-                          {!order && !proforma && <div>بدون پیوند سفارش/پیش‌فاکتور</div>}
+                          {!order && !proforma && <div>بدون پیوند شناسه‌ای سفارش/پیش‌فاکتور</div>}
+                          {order && <button type="button" onClick={() => onOpenDossier('order', order.id)} className="mt-1 text-[#E56B1E] underline underline-offset-2">نمایش پرونده سفارش</button>}
+                          {proforma && <button type="button" onClick={() => onOpenDossier('proforma', proforma.id)} className="mt-1 mr-2 text-[#E56B1E] underline underline-offset-2">نمایش پرونده پیش‌فاکتور</button>}
                         </div>; })()}
                       </td>
                       <td className="py-3 px-3">

@@ -1896,7 +1896,19 @@ app.get('/api/v1/portal/customer/:identifier/operations', requireWebsiteApiKey, 
   const customerKey = String(req.params.identifier || '');
   if (!isPortalCustomerKey(customerKey)) return res.status(400).json({ ok: false, code: 'CUSTOMER_KEY_INVALID' });
   try {
-    const operations = customerPortalOperations(crmRepo.read(), customerKey);
+    const resource = String(req.query.resource || 'orders');
+    const page = Number(req.query.page || 1);
+    const pageSize = Number(req.query.pageSize || 20);
+    const sort = String(req.query.sort || 'recent');
+    const query = String(req.query.q || '').trim();
+    const status = String(req.query.status || '').trim();
+    if (!['orders', 'shipments'].includes(resource) || !Number.isSafeInteger(page) || page < 1 || page > 100000 ||
+        !Number.isSafeInteger(pageSize) || pageSize < 1 || pageSize > 50 || query.length > 120 ||
+        !['recent', 'oldest', 'number'].includes(sort) || status.length > 40)
+      return res.status(400).json({ ok: false, code: 'CUSTOMER_OPERATIONS_QUERY_INVALID' });
+    const operations = customerPortalOperations(crmRepo.read(), customerKey, {
+      resource: resource as 'orders' | 'shipments', page, pageSize, sort: sort as 'recent' | 'oldest' | 'number', q: query, status,
+    });
     return res.json({ ok: true, data: operations });
   } catch (error) {
     if (error instanceof CustomerPortalOwnershipError) return res.status(error.status).json({ ok: false, code: error.code });

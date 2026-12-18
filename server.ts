@@ -479,7 +479,15 @@ app.get('/api/portal/operations', async (req, res) => {
   if (!databaseEnabled() || !adoptedSchema()) return res.status(503).json({ success: false, code: 'CUSTOMER_OPERATIONS_UNAVAILABLE' });
   try {
     const identity = await getPortalIdentity(req);
-    const result = await customerPortalOperationsApi(identity, { sql: database() });
+    const scalar = (value: unknown) => typeof value === 'string' ? value : '';
+    const rawResource = scalar(req.query.resource || 'orders');
+    const rawSort = scalar(req.query.sort || 'recent');
+    const result = await customerPortalOperationsApi(identity, { sql: database(), query: {
+      resource: rawResource as 'orders' | 'shipments',
+      page: Number(scalar(req.query.page || '1')),
+      pageSize: Number(scalar(req.query.pageSize || '20')),
+      q: scalar(req.query.q), status: scalar(req.query.status), sort: rawSort as 'recent' | 'oldest' | 'number',
+    } });
     return res.status(result.status).json(result.body);
   } catch {
     return res.status(503).json({ success: false, code: 'CUSTOMER_OPERATIONS_UNAVAILABLE' });

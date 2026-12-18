@@ -1086,6 +1086,7 @@ export default function App() {
                 bootstrap={bootstrap}
                 session={session}
                 onRefresh={refreshBootstrap}
+                onOpenDossier={(type, id) => openDossier(type, id)}
               />
             </main>
           ) : activeNavModule === 'staff' ? (

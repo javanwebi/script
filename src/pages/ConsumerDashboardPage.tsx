@@ -1,7 +1,6 @@
 import { PortalShell } from "../components/portal/PortalShell";
 import { ParcelArt, InvoiceArt, LocationArt } from "../components/portal/ConsumerReferenceArt";
 import { STORE_ASSETS } from "../assets/images";
-import { ConsumerOrderTimeline, orderStatusLabels } from "../components/portal/ConsumerOrderTimeline";
 import React, { useState, useMemo, useEffect, useRef, useDeferredValue, Suspense } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
@@ -34,7 +33,6 @@ import {
 import { useAuth } from "../context/AuthContext";
 import { useCart } from "../context/CartContext";
 import { CustomerOrderFilters } from "../components/portal/CustomerOrderFilters";
-import { CustomerPurchaseJourney } from "../components/portal/CustomerPurchaseJourney";
 import { CustomerOperationalPanel } from "../components/portal/CustomerOperationalPanel";
 import { customerOrderFilters, matchesCustomerOrderFilter, matchesQuoteFilter, parseCustomerOrderFilter, type CustomerOrderFilter } from "../utils/customerOrderFilters";
 import { getManagedCatalogProducts, getProductByCode, subscribeCatalogChanges } from "../data/mockGenerator";
@@ -50,7 +48,6 @@ import {
 } from "../services/portalContentService";
 import type { Product } from "../types";
 const PortalInquiries = React.lazy(() => import("../components/portal/PortalInquiries").then((m) => ({ default: m.PortalInquiries })));
-const PortalRecentOrders = React.lazy(() => import("../components/portal/PortalRecentOrders").then((m) => ({ default: m.PortalRecentOrders })));
 const PortalTools = React.lazy(() => import("../components/portal/PortalTools").then((m) => ({ default: m.PortalTools })));
 const PortalClub = React.lazy(() => import("../components/portal/PortalClub").then((m) => ({ default: m.PortalClub })));
 const panelFallback = <div className="consumer-panel-skeleton" role="status" aria-live="polite">در حال آماده‌سازی بخش انتخاب‌شده…</div>;
@@ -384,10 +381,7 @@ export const ConsumerDashboardPage: React.FC = () => {
 
   const totalSpent = useMemo(() => orders.filter((o) => o.paymentStatus === "paid")
     .reduce((acc, o) => acc + o.totalAmount, 0), [orders]);
-  const activeOrder = orders.find((o) => o.status !== "cancelled" && o.status !== "delivered") || orders.find((o) => o.status === "delivered");
-  const filteredOrders = orders.filter((o) => matchesCustomerOrderFilter(o, orderFilter));
-  const visibleOrderHistory = activeTab === "shipments" ? shipmentOrders : filteredOrders;
-  const filterCounts = Object.fromEntries(customerOrderFilters.map(([key]) => [key, orders.filter((o) => matchesCustomerOrderFilter(o, key)).length + inquiries.filter((q) => Boolean(currentUser?.id && q.customerId === currentUser.id) && matchesQuoteFilter(q, key)).length])) as Record<CustomerOrderFilter, number>;
+  const filterCounts = Object.fromEntries(customerOrderFilters.map(([key]) => [key, inquiries.filter((q) => Boolean(currentUser?.id && q.customerId === currentUser.id) && matchesQuoteFilter(q, key)).length])) as Record<CustomerOrderFilter, number>;
   const filteredReceipts = orders.filter((o) => receiptFilter === "all" || (receiptFilter === "paid" ? o.paymentStatus === "paid" : o.paymentStatus !== "paid"));
   const paidCount = useMemo(() => orders.filter((o) => o.paymentStatus === "paid").length, [orders]);
 
@@ -521,26 +515,9 @@ export const ConsumerDashboardPage: React.FC = () => {
           )}
           {activeTab === "overview" && (
             <div className="space-y-6">
-              {/* Screenshot reference: shipment first, then 2×2 account cards, then tracking. */}
-              {activeOrder ? (
-                <section className="consumer-overview-shipment" aria-label="سفارش فعال">
-                  <span className="consumer-shipment-package"><ParcelArt /></span>
-                  <div className="consumer-shipment-copy">
-                    <strong><span className="consumer-live-dot" /> {activeOrder.status === "delivered" ? "آخرین سفارش شما" : "سفارش فعال شما"}</strong>
-                    <span>شماره سفارش: <bdi dir="ltr">{activeOrder.orderNumber}</bdi></span>
-                    <small>{orderStatusLabels[activeOrder.status]}</small>
-                  </div>
-                  <button type="button" onClick={() => setActiveTab("orders")} className="consumer-shipment-track">
-                    <Truck size={18} aria-hidden="true" /> پیگیری سفارش <ChevronLeft size={16} />
-                  </button>
-                </section>
-              ) : (
-                <section className="consumer-overview-shipment is-empty">
-                  <span className="consumer-shipment-package"><ParcelArt /></span>
-                  <div className="consumer-shipment-copy"><strong>هنوز سفارش فعالی ندارید</strong><small>قطعات موردنیاز را از کاتالوگ انتخاب کنید.</small></div>
-                  <button type="button" className="consumer-shipment-track" onClick={() => setActiveTab("quick_buy")}>شروع خرید <ChevronLeft size={16} /></button>
-                </section>
-              )}
+              <CustomerOperationalPanel key={user?.id || "anonymous"} view="orders" sessionKey={user?.id || ""} legacyOrders={orders}
+                onPrintReceipt={(id) => { const order = orders.find(item => item.id === id); if (order) setSelectedReceiptOrder(order); }}
+                onReorder={(id) => { const order = orders.find(item => item.id === id); if (order) void handleReorderItems(order); }} />
 
               <section className="consumer-overview-stats" aria-label="خلاصه حساب شما">
                 <button type="button" onClick={() => setActiveTab("receipts")}>
@@ -556,40 +533,6 @@ export const ConsumerDashboardPage: React.FC = () => {
                   <ShoppingCart size={29} aria-hidden="true" /><span><b>مجموع خرید</b><small>{formatPrice(totalSpent)} تومان پرداخت‌شده</small></span><ChevronLeft size={16} />
                 </button>
               </section>
-
-              {activeOrder && (
-                <section className="consumer-overview-tracker">
-                  <div className="consumer-section-head">
-                    <div><span>وضعیت مرسوله</span><h2>آخرین سفارش</h2></div>
-                    <bdi dir="ltr" className="consumer-order-chip">{activeOrder.orderNumber}</bdi>
-                  </div>
-                  <ConsumerOrderTimeline status={activeOrder.status} shippingMethod={activeOrder.shippingMethod} trackingCode={activeOrder.trackingCode} />
-                  <div className="consumer-overview-tracker-actions">
-                    {resolvedConfig.permissions.allowInvoicePrint && (
-                      activeOrder.invoiceDocumentUrl
-                        ? <a href={activeOrder.invoiceDocumentUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1"><FileText size={15}/> دانلود فاکتور نهایی</a>
-                        : <button type="button" onClick={() => setSelectedReceiptOrder(activeOrder)}><FileText size={15}/> مشاهده رسید سفارش</button>
-                    )}
-                    {resolvedConfig.permissions.allowQuickReorder && <button type="button" onClick={() => handleReorderItems(activeOrder)}><RefreshCw size={15}/> درخواست پیش‌فاکتور مجدد</button>}
-                    <button type="button" onClick={() => setActiveTab("orders")}><Truck size={15}/> اطلاعات مرسوله</button>
-                  </div>
-                </section>
-              )}
-
-              {!activeOrder && (
-                <section className="consumer-overview-tracker is-awaiting-order" aria-label="پیگیری مرسوله">
-                  <div className="consumer-section-head">
-                    <div><span>رهگیری سفارش</span><h2><Package size={19} /> آخرین سفارش</h2></div>
-                    <span className="consumer-order-chip">هنوز سفارشی ندارید</span>
-                  </div>
-                  <ol className="consumer-empty-timeline" aria-label="مراحل ارسال سفارش">
-                    {[{Icon:ShoppingBag,label:"ثبت سفارش"},{Icon:Package,label:"بسته‌بندی"},{Icon:Truck,label:"ارسال"},{Icon:CheckCircle2,label:"تحویل"}].map(({Icon,label}) => (
-                      <li key={label}><span><Icon size={17}/></span><small>{label}</small></li>
-                    ))}
-                  </ol>
-                  <p className="consumer-empty-shipment-note"><Truck size={17}/> به‌محض ثبت اولین سفارش، وضعیت واقعی مرسوله شما اینجا نمایش داده می‌شود.</p>
-                </section>
-              )}
 
               <section className="consumer-dash-quick" aria-label="دسترسی سریع">
                 <div className="consumer-section-head">
@@ -717,16 +660,6 @@ export const ConsumerDashboardPage: React.FC = () => {
               <details className="consumer-overview-extra" onToggle={(event) => setExtraOpen(event.currentTarget.open)}>
                 <summary>سایر خدمات و گزارش‌های حساب <ChevronLeft size={15}/></summary>
                 {extraOpen && <Suspense fallback={panelFallback}><div>
-              {enabledMenus.some((m) => m.id === "orders") && (
-                <>
-                  <PortalInquiries labels={resolvedConfig.labels} />
-                  <PortalRecentOrders
-                    title="سفارش‌های من"
-                    labels={resolvedConfig.labels}
-                    onOrders={() => setActiveTab("orders")}
-                  />
-                </>
-              )}
               {resolvedConfig.permissions.showClubBarChart &&
                 enabledMenus.some((m) => m.id === "club_rewards") && (
                   <PortalClub
@@ -763,112 +696,17 @@ export const ConsumerDashboardPage: React.FC = () => {
                 <div aria-hidden="true" className="pointer-events-none absolute inset-y-4 right-0 w-1 rounded-l bg-[#E56B1E]" />
                 <p className="text-xs font-bold text-orange-300">پیگیری خرید</p>
                 <h2 className="mt-1 text-xl font-black sm:text-2xl">{activeTab === "shipments" ? "مرسوله‌های من" : "سفارش‌های من"}</h2>
-                <p className="mt-2 text-sm leading-6 text-slate-300">{activeTab === "shipments" ? "فقط سفارش‌های دارای وضعیت ارسال یا رهگیری ثبت‌شده نمایش داده می‌شوند." : "وضعیت درخواست، پیش‌فاکتور، پرداخت و آماده‌سازی سفارش را اینجا دنبال کنید."}</p>
+                <p className="mt-2 text-sm leading-6 text-slate-300">{activeTab === "shipments" ? "مرسوله‌ها را بر اساس وضعیت، شماره و کد رهگیری جست‌وجو کنید." : "مسیر سفارش، پرداخت، تأمین و اقدام بعدی در یک فهرست پیگیری می‌شود."}</p>
               </header>
 
-              <CustomerOperationalPanel view={activeTab === "shipments" ? "shipments" : "orders"} />
+              <CustomerOperationalPanel key={user?.id || "anonymous"} view={activeTab === "shipments" ? "shipments" : "orders"} sessionKey={user?.id || ""} legacyOrders={orders}
+                onPrintReceipt={(id) => { const order = orders.find(item => item.id === id); if (order) setSelectedReceiptOrder(order); }}
+                onReorder={(id) => { const order = orders.find(item => item.id === id); if (order) void handleReorderItems(order); }} />
               {activeTab === "orders" && <CustomerOrderFilters value={orderFilter} onChange={setOrderFilter} counts={filterCounts} />}
               {activeTab === "orders" && <Suspense fallback={panelFallback}>
                 <PortalInquiries labels={resolvedConfig.labels} filter={orderFilter} hideHeader />
               </Suspense>}
-              {activeTab === "orders" && filterCounts[orderFilter] === 0 && <p className="rounded-xl bg-slate-50 p-6 text-sm text-slate-500">درخواست یا سفارشی با این وضعیت یافت نشد.</p>}
-              {activeTab === "orders" && orderFilter === "all" && activeOrder && (
-                <section className="consumer-order-highlight" aria-label="آخرین سفارش">
-                  <div className="consumer-order-highlight-head">
-                    <div><span>سفارش ثبت‌شده</span><h3>آخرین سفارش شما</h3></div>
-                    <span className="consumer-order-chip" dir="ltr">{activeOrder.orderNumber}</span>
-                  </div>
-                  <span className="consumer-order-parcel"><ParcelArt /></span>
-                  <div className="consumer-order-highlight-details">
-                    <span><Truck size={16} /> روش ارسال: {activeOrder.shippingMethod || "ثبت نشده"}</span>
-                    {activeOrder.trackingCode &&
-                      <span><FileText size={16}/> کد رهگیری: <bdi dir="ltr">{activeOrder.trackingCode}</bdi></span>}
-                  </div>
-                  <ConsumerOrderTimeline status={activeOrder.status}
-                    shippingMethod={activeOrder.shippingMethod} trackingCode={activeOrder.trackingCode} />
-                  <div className="consumer-order-highlight-actions">
-                    {resolvedConfig.permissions.allowInvoicePrint && (
-                      activeOrder.invoiceDocumentUrl
-                        ? <a href={activeOrder.invoiceDocumentUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2"><FileText size={17}/> دانلود فاکتور نهایی</a>
-                        : <button type="button" onClick={() => setSelectedReceiptOrder(activeOrder)}><FileText size={17}/> مشاهده رسید سفارش</button>
-                    )}
-                    {resolvedConfig.permissions.allowQuickReorder &&
-                      <button type="button" onClick={() => handleReorderItems(activeOrder)}><RefreshCw size={17}/> درخواست پیش‌فاکتور مجدد</button>}
-                  </div>
-                </section>
-              )}
-              {visibleOrderHistory.length > 0 && <div className="consumer-section-head"><div><span>{activeTab === "shipments" ? "اطلاعات واقعی ثبت‌شده برای ارسال" : "تاریخچه حساب شما"}</span><h2>{activeTab === "shipments" ? "مرسوله‌های واجد رهگیری" : "سفارش‌های ثبت‌شده"}</h2></div><strong>{toPersianDigits(visibleOrderHistory.length)} مورد</strong></div>}
-              {activeTab === "shipments" && visibleOrderHistory.length === 0 && <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center"><Truck size={25} className="mx-auto text-slate-400"/><p className="mt-2 text-sm font-bold text-slate-700">مرسوله‌ای با اطلاعات ارسال ثبت‌شده ندارید.</p><p className="mt-1 text-xs leading-6 text-slate-500">پس از ثبت روش ارسال، وضعیت یا کد رهگیری در این بخش نمایش داده می‌شود.</p></div>}
-              <div className="space-y-4">
-                {visibleOrderHistory.map((order) => (
-                  <article key={order.id} className="consumer-order-reference-card">
-                    <div className="consumer-order-ref-photo">
-                      {order.items[0] && orderImageByCode.get(order.items[0].code)
-                        ? <ProductImage src={orderImageByCode.get(order.items[0].code)}
-                            alt={order.items[0].name} thumbnail loading="lazy" decoding="async" />
-                        : <Package size={31} aria-hidden="true" />}
-                    </div>
-                    <div className="consumer-order-ref-details">
-                      <strong dir="ltr">{order.orderNumber}</strong>
-                      <small>تاریخ ثبت: {new Date(order.date).toLocaleDateString("fa-IR")}</small>
-                      {order.requestedDeliveryDate && <small className="block">تاریخ درخواستی تحویل: {new Date(order.requestedDeliveryDate + "T12:00:00Z").toLocaleDateString("fa-IR", {timeZone:"Asia/Tehran"})} (درخواست مشتری)</small>}
-                      {order.deliveryNotes && <small className="block break-words">توضیحات تحویل: {order.deliveryNotes}</small>}
-                      <small className="mt-1 block font-semibold text-slate-600">
-                        {order.paymentStatus === "paid" ? "پرداخت تأییدشده"
-                          : order.paymentStatus === "credit_approved" ? "اعتبار تأییدشده"
-                          : order.paymentStatus === "credit_rejected" ? "درخواست اعتبار رد شد"
-                          : order.paymentStatus === "awaiting_payment" ? "در انتظار پرداخت"
-                          : "در انتظار تأیید مالی"}
-                        {order.paymentMethod === "credit" ? " · خرید اعتباری" : order.paymentMethod === "transfer" ? " · حواله بانکی" : ""}
-                      </small>
-                      <CustomerPurchaseJourney order={{
-                        orderNumber: order.orderNumber,
-                        status: order.status,
-                        paymentStatus: order.paymentStatus,
-                        paymentMethod: order.paymentMethod,
-                        finalAmount: order.totalAmount,
-                        requestedDeliveryDate: order.requestedDeliveryDate,
-                        agreedDeliveryDate: order.agreedDeliveryDate,
-                        actualDeliveryDate: order.actualDeliveryDate,
-                        supplyStatus: order.supplyStatus,
-                        shippingStatus: order.shippingStatus,
-                        nextAction: order.nextAction,
-                        shippingMethod: order.shippingMethod,
-                        trackingCode: order.trackingCode,
-                      }} />
-                      <h3>{order.items[0]?.name || "سفارش ثبت‌شده"}</h3>
-                      <span>{toPersianDigits(order.items.length)} قلم کالا</span>
-                      <b>{formatPrice(order.totalAmount)} تومان</b>
-                    </div>
-                    <div className="consumer-order-ref-status">
-                      <span className={order.status === "delivered" ? "is-delivered" : order.status === "shipped" ? "is-shipped" : "is-processing"}>
-                        {order.status === "delivered" ? <CheckCircle2 size={15}/> : order.status === "shipped" ? <Truck size={15}/> : <Clock size={15}/>}
-                        {orderStatusLabels[order.status]}
-                      </span>
-                      <div>
-                        {resolvedConfig.permissions.allowInvoicePrint && (
-                          order.invoiceDocumentUrl
-                            ? <a href={order.invoiceDocumentUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1"><FileText size={15} /> دانلود فاکتور نهایی</a>
-                            : <button type="button" onClick={() => setSelectedReceiptOrder(order)}><FileText size={15} /> مشاهده رسید سفارش</button>
-                        )}
-                        {resolvedConfig.permissions.allowQuickReorder && (
-                          <button type="button" onClick={() => handleReorderItems(order)}><RefreshCw size={15} /> سفارش مجدد</button>
-                        )}
-                      </div>
-                    </div>
-                    <details className="consumer-order-ref-more">
-                      <summary>جزئیات سفارش و اقلام <ChevronLeft size={14}/></summary>
-                      <div>
-                        {order.shippingMethod && <p>روش ارسال: {order.shippingMethod}</p>}
-                        {order.trackingCode && <p>کد رهگیری: <bdi dir="ltr">{order.trackingCode}</bdi></p>}
-                        <ul>{order.items.map((it, idx) => (
-                          <li key={idx}><bdi dir="ltr">{it.code}</bdi><span>{it.name}</span><small>{toPersianDigits(it.quantity)} {it.unit} × {formatPrice(it.unitPrice)} تومان</small></li>
-                        ))}</ul>
-                      </div>
-                    </details>
-                  </article>
-                ))}
-              </div>
+              {activeTab === "orders" && filterCounts[orderFilter] === 0 && <p className="rounded-xl bg-slate-50 p-6 text-sm text-slate-500">درخواستی با این وضعیت برای پیگیری یافت نشد.</p>}
             </div>
           )}
 
