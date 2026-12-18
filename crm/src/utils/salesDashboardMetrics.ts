@@ -82,7 +82,7 @@ export function deriveSalesDashboardMetrics(bootstrap: CrmBootstrapData, now = n
       !(proforma.externalInquiryId && exactInquiryKeys.has(text(proforma.externalInquiryId)))),
   ];
   const proformasNeedingAction = proformas.filter((proforma) =>
-    ['inquiry_new', 'proforma_draft', 'revision_requested'].includes(text(proforma.status).toLowerCase()));
+    ['inquiry_new', 'proforma_draft', 'revision_requested', 'proforma_sent', 'customer_approved'].includes(text(proforma.status).toLowerCase()));
 
   const activities = (bootstrap.activities || []) as AnyRow[];
   const followupsToday = activities.filter((activity) =>
@@ -115,7 +115,9 @@ export function deriveSalesDashboardMetrics(bootstrap: CrmBootstrapData, now = n
     .filter((shipment: AnyRow) => ['delayed', 'failed', 'issue'].includes(text(shipment.status).toLowerCase()))
     .map((shipment: AnyRow) => text(shipment.orderId)).filter(Boolean));
   const ordersWithIssues = orders.filter((order) =>
-    delayedOrderIds.has(text(order.id)) || ['delayed', 'delivery_issue', 'supply_issue'].includes(text(order.status).toLowerCase()));
+    delayedOrderIds.has(text(order.id)) || ['delayed', 'delivery_issue', 'supply_issue'].includes(text(order.status).toLowerCase()) ||
+    ['unpaid', 'pending_verification', 'partially_paid'].includes(text(order.financialStatus).toLowerCase()) ||
+    ['pending_check', 'checking', 'shortage'].includes(text(order.supplyStatus).toLowerCase()));
 
   return {
     websiteRequests,

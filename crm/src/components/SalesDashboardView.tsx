@@ -34,9 +34,9 @@ const tiles: Tile[] = [
     open: (row) => row.sourceRecordId ? ['proforma', String(row.sourceRecordId)] : row.proformaId ? ['proforma', String(row.proformaId)] : null,
   },
   {
-    key: 'proformasNeedingAction', title: 'پیش‌فاکتورهای نیازمند اقدام', description: 'استعلام‌های قیمت‌گذاری‌نشده و اصلاحات درخواستی', route: 'proformas', Icon: FileText, tone: 'amber',
+    key: 'proformasNeedingAction', title: 'پیش‌فاکتورهای نیازمند اقدام', description: 'استعلام‌های باز، اصلاحات و پیش‌فاکتورهای منتظر تأیید مشتری', route: 'proformas', Icon: FileText, tone: 'amber',
     getLabel: (row) => `پیش‌فاکتور ${row.proformaSerial ? `#${toPersianDigits(row.proformaSerial)}` : ''} · ${row.buyer?.name || row.customerName || 'مشتری'}`,
-    getSubLabel: (row) => row.status || 'در انتظار اقدام فروش', open: (row) => row.id ? ['proforma', String(row.id)] : null,
+    getSubLabel: (row) => ({ inquiry_new: 'استعلام جدید؛ نیازمند اقدام', proforma_sent: 'ارسال‌شده؛ منتظر تأیید مشتری', customer_approved: 'تأیید مشتری؛ نیازمند ثبت سفارش', revision_requested: 'درخواست اصلاح؛ نیازمند بررسی', proforma_draft: 'پیش‌نویس؛ نیازمند تکمیل' }[row.status] || 'در انتظار اقدام فروش'), open: (row) => row.id ? ['proforma', String(row.id)] : null,
   },
   {
     key: 'followupsToday', title: 'پیگیری‌های امروز', description: 'فعالیت‌های ناتمام با موعد امروز', route: 'activities', Icon: PhoneCall, tone: 'blue',
@@ -60,9 +60,9 @@ const tiles: Tile[] = [
     open: (row) => row.id ? ['proforma', String(row.id)] : null,
   },
   {
-    key: 'ordersWithIssues', title: 'سفارش‌های دارای مشکل یا تأخیر', description: 'مواردی که وضعیت مشکل یا تأخیر در آن‌ها ثبت شده', route: 'orders-shipping', Icon: AlertTriangle, tone: 'rose',
+    key: 'ordersWithIssues', title: 'سفارش‌های دارای مشکل یا تأخیر', description: 'تاخیر، وضعیت مالی باز یا کمبود تامین ثبت‌شده', route: 'orders-shipping', Icon: AlertTriangle, tone: 'rose',
     getLabel: (row) => `سفارش ${row.orderNumber || row.code || ''} · ${row.customerName || 'مشتری'}`,
-    getSubLabel: (row) => row.status || row.shippingStatus || 'نیازمند بررسی', open: (row) => row.id ? ['order', String(row.id)] : null,
+    getSubLabel: (row) => row.shippingStatus === 'delayed' ? 'ارسال با تأخیر' : row.financialStatus === 'pending_verification' ? 'پرداخت منتظر تأیید مالی' : row.financialStatus === 'partially_paid' ? 'پرداخت ناقص' : row.financialStatus === 'unpaid' ? 'تسویه‌نشده' : row.supplyStatus === 'shortage' ? 'کمبود تأمین' : row.status || row.shippingStatus || 'نیازمند بررسی', open: (row) => row.id ? ['order', String(row.id)] : null,
   },
 ];
 

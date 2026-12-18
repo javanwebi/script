@@ -12,6 +12,11 @@ export function formatIRR(amount: number): string {
   return `${toPersianDigits(formatted)} IRR`;
 }
 
+export function formatCurrency(amount: number, currency: 'IRR' | 'TOMAN' = 'IRR'): string {
+  const unit = currency === 'TOMAN' ? 'تومان' : 'ریال';
+  return `${toPersianDigits(Number(amount || 0).toLocaleString('en-US'))} ${unit}`;
+}
+
 export function formatPersianNumber(n: number): string {
   return toPersianDigits(n.toLocaleString('en-US'));
 }

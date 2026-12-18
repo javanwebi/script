@@ -34,7 +34,7 @@ import {
   PaymentMethodType,
 } from '../../types';
 import { crmApi } from '../../services/crmApi';
-import { formatIRR, toPersianDigits } from '../../utils/persian';
+import { formatCurrency, formatPersianNumber, toPersianDigits } from '../../utils/persian';
 import {
   CustomFieldsCard,
   DossierInlineComposer,
@@ -223,10 +223,20 @@ export default function CustomerDossierPage({
   // Honest Data-Driven Customer Health Calculation (zero hallucinated scores!)
   const healthSummary = useMemo(() => {
     const confirmedOrders = orders.filter((o: any) => o.status !== 'cancelled');
-    const totalSalesCount = confirmedOrders.length + invoices.length;
-    const totalAmount =
-      confirmedOrders.reduce((sum: number, o: any) => sum + (Number(o.payableAmount) || 0), 0) ||
-      invoices.reduce((sum, inv) => sum + (Number(inv.payableAmount) || 0), 0);
+    const invoiceOrderIds = new Set(invoices.flatMap((invoice: any) => [invoice.orderId, ...orders.filter((order: any) => order.finalInvoiceId === invoice.id).map((order: any) => order.id)].filter(Boolean)) as string[]);
+    const ordersWithoutInvoice = confirmedOrders.filter((order: any) => !invoiceOrderIds.has(order.id));
+    const totalSalesCount = ordersWithoutInvoice.length + invoices.length;
+    const salesByCurrency = new Map<'IRR' | 'TOMAN', number>();
+    let unknownCurrencySalesCount = 0;
+    [...ordersWithoutInvoice.map((row: any) => ({ amount: Number(row.payableAmount) || 0, currency: row.currency })),
+      ...invoices.map((row: any) => ({ amount: Number(row.payableAmount) || 0, currency: row.currency }))]
+      .forEach(({ amount, currency }) => {
+        if (currency !== 'IRR' && currency !== 'TOMAN') { unknownCurrencySalesCount += 1; return; }
+        salesByCurrency.set(currency, (salesByCurrency.get(currency) || 0) + amount);
+      });
+    const currencySummaries = [...salesByCurrency].map(([currency, amount]) => formatCurrency(amount, currency));
+    if (unknownCurrencySalesCount) currencySummaries.push(`${toPersianDigits(unknownCurrencySalesCount)} سند با واحد پول نامشخص`);
+    const salesAmountSummary = currencySummaries.join(' + ') || 'مبلغ/واحد پول نامشخص';
 
     const latestOrderDate = confirmedOrders
       .map((o: any) => Date.parse(o.createdAt || ''))
@@ -252,14 +262,14 @@ export default function CustomerDossierPage({
       return {
         tone: 'warning' as const,
         headline: `هشدار رکود خرید · ${toPersianDigits(daysSinceLastBuy)} روز از آخرین سفارش گذشته`,
-        detail: `مجموع خرید قطعی: ${formatIRR(totalAmount)} (${toPersianDigits(confirmedOrders.length)} سفارش)`,
+        detail: `مجموع خرید قطعی: ${salesAmountSummary}`,
       };
     }
 
     return {
       tone: 'healthy' as const,
-      headline: `مشتری فعال · ${toPersianDigits(confirmedOrders.length || invoices.length)} خرید ثبت‌شده`,
-      detail: `${daysSinceLastBuy !== null ? `آخرین خرید ${toPersianDigits(daysSinceLastBuy)} روز پیش · ` : ''}حجم کل: ${formatIRR(totalAmount)}`,
+      headline: `مشتری فعال · ${toPersianDigits(totalSalesCount)} خرید ثبت‌شده`,
+      detail: `${daysSinceLastBuy !== null ? `آخرین خرید ${toPersianDigits(daysSinceLastBuy)} روز پیش · ` : ''}حجم کل: ${salesAmountSummary}`,
     };
   }, [orders, invoices, proformas.length]);
 
@@ -313,7 +323,7 @@ export default function CustomerDossierPage({
       out.push({
         id: `pf-${pf.id}`,
         category: 'document',
-        title: `پیش‌فاکتور #${toPersianDigits(pf.proformaSerial)} — ${formatIRR(pf.payableAmount)} ${pf.currency === 'TOMAN' ? 'تومان' : 'ریال'}`,
+        title: `پیش‌فاکتور #${toPersianDigits(pf.proformaSerial)} — ${formatCurrency(pf.payableAmount, pf.currency)}`,
         details: pf.notes || `وضعیت: ${pf.status}`,
         actor: pf.assignedExpert || 'فروش',
         timestamp: pf.issueDateJalali || pf.createdAt,
@@ -327,7 +337,7 @@ export default function CustomerDossierPage({
       out.push({
         id: `ord-${ord.id}`,
         category: 'document',
-        title: `سفارش ${ord.orderNumber} — ${formatIRR(ord.payableAmount)} ${ord.currency === 'TOMAN' ? 'تومان' : 'ریال'}`,
+        title: `سفارش ${ord.orderNumber} — ${formatCurrency(ord.payableAmount, ord.currency)}`,
         details: `مالی: ${ord.financialStatus} · ارسال: ${ord.shippingStatus}`,
         actor: ord.assignedExpert || 'فروش',
         timestamp: new Date(ord.createdAt).toLocaleDateString('fa-IR'),
@@ -337,11 +347,24 @@ export default function CustomerDossierPage({
       });
     }
 
+    for (const invoice of invoices) {
+      const linkedOrder = orders.find((order: any) => order.finalInvoiceId === invoice.id || (invoice.externalOrderId && order.externalOrderId === invoice.externalOrderId) || (invoice.proformaId && order.proformaId === invoice.proformaId));
+      out.push({
+        id: `invoice-${invoice.id}`, category: 'document',
+        title: `فاکتور نهایی ${invoice.invoiceSerial ? `#${toPersianDigits(invoice.invoiceSerial)}` : invoice.id} — ${formatCurrency(invoice.payableAmount, invoice.currency)}`,
+        details: `وضعیت پرداخت: ${invoice.paidAmount >= invoice.payableAmount ? 'تسویه‌شده' : 'تسویه‌نشده'} · پرداخت ثبت‌شده: ${formatCurrency(invoice.paidAmount, invoice.currency)} · انتشار: ${invoice.publishedToSiteStatus || 'نامشخص'}`,
+        actor: invoice.assignedExpert || 'مالی', timestamp: invoice.issueDateJalali || invoice.createdAt || 'ثبت‌شده',
+        sortKey: invoice.createdAt || '2000-01-01',
+        onOpenTarget: linkedOrder ? () => onOpenDossier('order', linkedOrder.id) : undefined,
+        actionLabel: linkedOrder ? 'باز کردن سفارش مرتبط' : undefined,
+      });
+    }
+
     for (const pay of payments) {
       out.push({
         id: `pay-${pay.id}`,
         category: 'finance',
-        title: `ثبت پرداخت ${formatIRR(pay.amount)} (${pay.method})`,
+        title: `ثبت پرداخت ${formatCurrency(pay.amount, pay.currency)} (${pay.method})`,
         details: `وضعیت تایید مالی: ${pay.verificationStatus === 'approved' ? 'تاییدشده' : pay.verificationStatus === 'rejected' ? 'ردشده' : 'در انتظار تایید'}`,
         actor: pay.recordedBy || 'مالی',
         timestamp: new Date(pay.createdAt).toLocaleString('fa-IR'),
@@ -369,8 +392,33 @@ export default function CustomerDossierPage({
       });
     }
 
+    const orderIds = new Set(orders.map((order: any) => order.id));
+    for (const shipment of (bootstrap.shipments || []).filter((row: any) => orderIds.has(row.orderId))) {
+      const order = orders.find((row: any) => row.id === shipment.orderId);
+      out.push({
+        id: `shipment-${shipment.id}`, category: 'document',
+        title: `مرسوله ${shipment.trackingCode || shipment.parcelNumber || shipment.code || shipment.id}`,
+        details: `سفارش ${order?.orderNumber || shipment.orderId} · وضعیت: ${shipment.status || 'ثبت‌نشده'}${shipment.carrierName ? ` · ${shipment.carrierName}` : ''}${shipment.delayReason ? ` · علت تأخیر: ${shipment.delayReason}` : ''}`,
+        actor: shipment.carrierName || 'ارسال', timestamp: shipment.updatedAt || shipment.createdAt || 'ثبت‌شده',
+        sortKey: shipment.updatedAt || shipment.createdAt || '2000-01-01',
+        onOpenTarget: order ? () => onOpenDossier('order', order.id) : undefined,
+        actionLabel: order ? 'باز کردن سفارش مرتبط' : undefined,
+      });
+    }
+
+    for (const returned of (bootstrap.returns || []).filter((row: any) => row.contactId === contact.id)) {
+      out.push({
+        id: `return-${returned.id}`, category: 'finance',
+        title: `مرجوعی / درخواست بازگشت ${returned.code || ''}`.trim(),
+        details: `وضعیت: ${returned.status} · نتیجه: ${returned.resolution}${returned.refundAmount ? ` · مبلغ بازپرداخت ثبت‌شده: ${returned.currency ? formatCurrency(returned.refundAmount, returned.currency) : `${formatPersianNumber(returned.refundAmount)} · واحد پول نامشخص`}` : ''}`,
+        actor: returned.decidedBy || returned.createdBy || 'پشتیبانی',
+        timestamp: returned.updatedAt || returned.createdAt || 'ثبت‌شده',
+        sortKey: returned.updatedAt || returned.createdAt || '2000-01-01',
+      });
+    }
+
     return out;
-  }, [activities, notes, attachments, proformas, orders, payments, events, onOpenDossier]);
+  }, [activities, notes, attachments, proformas, orders, invoices, payments, events, bootstrap.shipments, bootstrap.returns, contact.id, onOpenDossier]);
 
   // Handlers
   const handleToggleStar = async () => {
@@ -952,7 +1000,7 @@ export default function CustomerDossierPage({
                     <div className="flex items-center justify-between text-[11px] tabular-nums">
                       <span className="text-slate-500">مصرف سقف اعتبار</span>
                       <span className="font-semibold text-slate-800">
-                        {formatIRR(creditUsed)} / {formatIRR(creditLimit)}
+                        {formatPersianNumber(creditUsed)} / {formatPersianNumber(creditLimit)} · واحد پروفایل تأیید نشده
                       </span>
                     </div>
                     <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden">
@@ -1023,7 +1071,7 @@ export default function CustomerDossierPage({
                     >
                       <div className="text-xs font-bold text-slate-800 truncate">{dl.title}</div>
                       <div className="text-[11px] text-slate-500 mt-0.5 tabular-nums flex items-center gap-1.5">
-                        <span>{formatIRR(dl.amount)}</span>
+                        <span>{formatPersianNumber(dl.amount)} · واحد معامله مشخص نشده</span>
                         <span>·</span>
                         <span>{dl.stageName || 'در جریان'}</span>
                       </div>
@@ -1140,7 +1188,7 @@ export default function CustomerDossierPage({
                       <div className="min-w-0">
                         <div className="text-xs font-bold text-slate-800">سفارش {ord.orderNumber}</div>
                         <div className="text-[11px] text-slate-500 tabular-nums">
-                          {formatIRR(ord.payableAmount)} {ord.currency === 'TOMAN' ? 'تومان' : 'ریال'}
+                          {formatCurrency(ord.payableAmount, ord.currency)}
                         </div>
                       </div>
                       <span className="text-[11px] font-semibold text-[#009688] shrink-0">مشاهده</span>
@@ -1160,7 +1208,7 @@ export default function CustomerDossierPage({
                           <span>پیش‌فاکتور #{toPersianDigits(pf.proformaSerial)}</span>
                         </div>
                         <div className="text-[11px] text-slate-500 tabular-nums">
-                          {formatIRR(pf.payableAmount)} {pf.currency === 'TOMAN' ? 'تومان' : 'ریال'}
+                          {formatCurrency(pf.payableAmount, pf.currency)}
                         </div>
                       </div>
                       <span className="text-[11px] font-semibold text-[#009688] shrink-0">مشاهده</span>
