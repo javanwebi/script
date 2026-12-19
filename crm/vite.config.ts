@@ -5,6 +5,8 @@ import { defineConfig } from 'vite';
 
 export default defineConfig(() => {
   return {
+    // Relative asset URLs work both at /crm/ behind Nginx and at the standalone root.
+    base: './',
     plugins: [react(), tailwindcss()],
     resolve: {
       alias: {
