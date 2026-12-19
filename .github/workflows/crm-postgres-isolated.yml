@@ -92,7 +92,10 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/migrations/0005_crm_website_price_policy.sql
           psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/migrations/0006_crm_sepidar_sync.sql
           psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/migrations/0007_crm_sepidar_customer_links.sql
-          psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/migrations/0008_crm_return_receipt.sql
+          # Exercise recovery against a deliberately legacy-shaped disposable schema only.
+          psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -c 'ALTER TABLE crm.staff_users DROP COLUMN IF EXISTS password_hash, DROP COLUMN IF EXISTS password_reset_token_hash, DROP COLUMN IF EXISTS password_reset_expires_at'
+          psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/migrations/0009_crm_admin_credentials.sql
+          psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/tests/verify_admin_credentials.sql
       - name: Verify durable Sepidar GET synchronization with PostgreSQL and mocked source
         env:
           CRM_ROUNDTRIP_TEST_DATABASE_URL: postgresql://postgres:ci_only_not_production@127.0.0.1:5432/sanatpish_crm
