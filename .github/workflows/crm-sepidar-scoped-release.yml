@@ -134,6 +134,12 @@ jobs:
           node --import tsx --test crm/tests/crm-postgres-config.test.ts crm/tests/crm-relational-snapshot.test.ts crm/tests/crm-postgres-runtime-adapter.test.ts crm/tests/crm-authorization.test.ts crm/tests/sepidar-sync.test.ts
       - name: Build exact CRM (no site asset prebuild)
         run: npm --prefix crm --ignore-scripts run build
+      - name: Install pinned browser for CRM subpath smoke
+        run: |
+          npm install --no-save --ignore-scripts --no-package-lock playwright@1.56.1
+          npx playwright install chromium
+      - name: Render built CRM login and lazy route behind /crm/
+        run: node crm/scripts/smoke-built-subpath.mjs
       - name: Package current source and exact release revision
         env:
           REVIEW_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
