@@ -94,6 +94,10 @@ export function SepidarResourcesPreviewPanel({kinds,central=false,liveOnly=false
  const [origin,setOrigin]=useState('');
  const [checks,setChecks]=useState<Record<string,boolean>>({});
  const [showToken,setShowToken]=useState(false);
+ const [durableAvailable,setDurableAvailable]=useState(false);
+ const [durable,setDurable]=useState<{enabled:boolean;state:string;resources:{resource:string;read_at:string;row_count:number;current_generation:boolean}[]}|null>(null);
+ const [durableBusy,setDurableBusy]=useState(false);
+ const [durableError,setDurableError]=useState('');
  const kindsKey=kinds.join(',');
  useEffect(()=>{
    if(!central)return;
@@ -119,6 +123,7 @@ export function SepidarResourcesPreviewPanel({kinds,central=false,liveOnly=false
      if(status.enabled===true&&status.customersEnabled!==true)setSelected(prev=>prev.filter(k=>k!=='customers'));
      setOrigin(typeof status.origin==='string'?status.origin:'');
      setChecks(status.checks||{});
+     setDurableAvailable(status.durableSyncAvailable===true);
    }).catch(()=>{if(!abort.signal.aborted)setConnectionStatus('unavailable');});
    return ()=>abort.abort();
  },[statusVersion]);
@@ -162,6 +167,36 @@ export function SepidarResourcesPreviewPanel({kinds,central=false,liveOnly=false
    document.addEventListener('visibilitychange',onVisibility);
    return ()=>{disposed=true;abort?.abort();window.clearInterval(timer);document.removeEventListener('visibilitychange',onVisibility);};
  },[enabled,central,liveOnly,kindsKey,customersEnabled]);
+ useEffect(()=>{
+   if(!central||!durableAvailable)return;
+   let disposed=false, pending=false;
+   const ctrl=new AbortController();
+   async function loadStatus(){
+     if(disposed||pending)return;
+     pending=true;
+     try {
+       const r=await fetch(path,{method:'POST',credentials:'same-origin',cache:'no-store',signal:ctrl.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({mode:'sync-status'})});
+       const data=await r.json();
+       if(!disposed){if(r.ok&&data.ok){setDurable(data.sync);setDurableError('');}else {setDurable(null);setDurableError('وضعیت همگام‌سازی در دسترس نیست.');}}
+     } catch {if(!disposed){setDurable(null);setDurableError('وضعیت همگام‌سازی در دسترس نیست.');}}
+     finally {pending=false;}
+   }
+   void loadStatus();
+   const timer=window.setInterval(()=>void loadStatus(),15000);
+   return ()=>{disposed=true;ctrl.abort();window.clearInterval(timer);};
+ },[central,durableAvailable]);
+ async function updateDurable(enable:boolean){
+   if(durableBusy||busy||checking)return;
+   if(enable&&(!liveRead||liveRead.expiresAt<=Date.now()||!selected.length)){setDurableError('ابتدا اتصال را تأیید و منابع را انتخاب کنید.');return;}
+   setDurableBusy(true);setDurableError('');
+   try {
+     const r=await fetch(path,{method:'POST',credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(25000),headers:{'Content-Type':'application/json'},
+       body:JSON.stringify(enable?{mode:'sync-enable',handle:liveRead?.handle,resources:selected}:{mode:'sync-disable'})});
+     const data=await r.json();
+     if(!r.ok||!data.ok){setDurableError('ذخیره تنظیمات همگام‌سازی انجام نشد.');return;}
+     setDurable(data.sync);
+   }catch{setDurableError('ارتباط با CRM کامل نشد.');}finally{setDurableBusy(false);}
+ }
  function resetVerification(){
    setVerified(false);setError('');setResults([]);setDetail(null);setDetailError('');setLastRead(null);clearSepidarLiveRead();
  }
@@ -315,6 +350,15 @@ export function SepidarResourcesPreviewPanel({kinds,central=false,liveOnly=false
            <p className="mt-2 text-xs leading-6 text-slate-600">برای بررسی واحد، نوع فروش و ارز، منابع مرجع را انتخاب کنید. در نتایج تا ۵۰۰۰ ردیف، نام مرجع فقط در صورت تطبیق دقیق نمایش داده می‌شود. سقف هر دریافت: هفت منبع.</p>
            {sourceCards(all.filter(isReference))}
          </details>
+         {durableAvailable&&<div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
+           <h3 className="font-bold text-sm text-slate-900">همگام‌سازی دائمی سرور</h3>
+           <p className="mt-2 text-xs leading-6 text-slate-600">کلیدها به صورت رمزنگاری‌شده ذخیره می‌شوند. داده‌های انتخابی مستقل از باز بودن این صفحه خوانده و در CRM ذخیره می‌شوند.</p>
+           <p className="mt-2 text-sm" role="status">{durable?.enabled?'فعال — '+(({pending:'در انتظار دریافت',running:'در حال دریافت',ok:'دریافت موفق',partial:'دریافت ناقص',failed:'خطا',authorization_required:'نیازمند توکن جدید'} as Record<string,string>)[durable.state]||'وضعیت نامشخص'):'غیرفعال یا وضعیت نامشخص'}</p>
+           {durable?.resources?.map(item=><div key={item.resource} className="mt-1 flex flex-wrap justify-between gap-2 text-xs text-slate-600"><span>{labels[item.resource as Kind]||item.resource}</span><span>{item.row_count.toLocaleString('fa-IR')} رکورد — {new Date(item.read_at).toLocaleString('fa-IR')}{item.current_generation?'':' — دریافت قبلی'}</span></div>)}
+           {durableError&&<p role="alert" className="mt-2 text-xs text-red-700">{durableError}</p>}
+           <div className="mt-3 flex flex-wrap gap-2"><button type="button" disabled={!canRead||!selected.length||durableBusy} onClick={()=>void updateDurable(true)} className="rounded-lg bg-teal-700 px-4 py-2 text-xs font-bold text-white disabled:opacity-40">ذخیره و فعال‌سازی خودکار</button>
+           <button type="button" disabled={!durable?.enabled||durableBusy} onClick={()=>void updateDurable(false)} className="rounded-lg border border-slate-300 px-4 py-2 text-xs disabled:opacity-40">توقف همگام‌سازی</button></div>
+         </div>}
          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4"><p className="text-xs leading-6 text-slate-500">{connected?'اطلاعات به صورت زنده خوانده می‌شوند.':'برای دریافت، ابتدا اتصال را تأیید کنید.'}</p><div className="flex flex-wrap gap-2">{connected&&<button type="button" disabled={disabled} onClick={disconnect} className="rounded-xl border border-slate-200 px-3 py-3 text-xs text-slate-700">قطع اتصال</button>}<button type="submit" disabled={!canRead||!selected.length||selected.some(k=>!available.includes(k))} className="min-h-11 rounded-xl bg-teal-700 px-5 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-40">{busy?'در حال دریافت…':'دریافت منابع انتخابی'}</button></div></div>
        </section>
      </form>

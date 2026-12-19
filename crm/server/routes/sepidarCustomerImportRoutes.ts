@@ -1,3 +1,4 @@
+import {configureSepidarDurableSync,disableSepidarDurableSync,sepidarDurableSyncEnabled,sepidarDurableSyncStatus} from '../sepidarDurableSync.ts';
 import { createSepidarReadSessionStore, sepidarReadSessionBinding, fetchSepidarV101CustomerBatch, joinSepidarPreviewReferenceLabels, readSepidarV101DocumentPreview, previewSepidarV101Resource, verifySepidarV101Connection, isSepidarV101Resource, SEPIDAR_SELECTION_LIMIT, readSepidarV101Settings, readSepidarResourceEnv, SepidarV101Error } from '../sepidarV101Customer.ts';
 import { Router } from 'express';
 import { database, transaction } from '../../../server/db/connection.ts';
@@ -37,7 +38,7 @@ export function createSepidarCustomerImportRouter({statusOnly=false,allowProvisi
     const enabled=canPreviewResources(env)&&Boolean(settings);
     return res.json({ok:true,enabled,reason:enabled?'ready':!canPreviewResources(env)?'disabled':'device',
       checks,origin:settings?.origin,gatewayKeyRequired:Boolean(settings?.keyHeader),
-      customersEnabled:enabled&&batchCustomersEnabled(env)});
+      customersEnabled:enabled&&batchCustomersEnabled(env),durableSyncAvailable:enabled&&sepidarDurableSyncEnabled(env)});
   });
   if(statusOnly&&!allowProvisionedResources)return router;
   router.post(resourcesPath,requireStaffAuth,async(req,res)=>{
@@ -46,6 +47,13 @@ export function createSepidarCustomerImportRouter({statusOnly=false,allowProvisi
     if(!req.staffAuth?.isSuperAdmin||!canPreviewResources(env))return res.status(403).json({ok:false,code:'SEPIDAR_RESOURCE_PREVIEW_DISABLED'});
     if(!req.is('application/json'))return res.status(415).json({ok:false,code:'SEPIDAR_JSON_REQUIRED'});
     const owner=JSON.stringify([req.staffAuth.user.id,req.staffAuth.sessionId]);
+    if(['sync-status','sync-disable'].includes(req.body?.mode)) {
+      if(!sepidarDurableSyncEnabled(env))return res.status(403).json({ok:false,code:'SEPIDAR_SYNC_DISABLED'});
+      try {
+        if(req.body.mode==='sync-disable')await disableSepidarDurableSync(env);
+        return res.json({ok:true,sync:await sepidarDurableSyncStatus(env)});
+      } catch {return res.status(503).json({ok:false,code:'SEPIDAR_SYNC_UNAVAILABLE'});}
+    }
     if(req.body?.mode==='disconnect'){
       readSessions.revoke(req.body.handle,owner);return res.json({ok:true});
     }
@@ -62,6 +70,12 @@ export function createSepidarCustomerImportRouter({statusOnly=false,allowProvisi
       const credentials=req.body?.handle===undefined
         ? {loginToken:req.body?.loginToken,apiKey:req.body?.apiKey}
         : readSessions.read(req.body.handle,owner,sepidarReadSessionBinding(env));
+      if(req.body?.mode==='sync-enable'){
+        if(!sepidarDurableSyncEnabled(env)||typeof req.body.handle!=='string')
+          return res.status(403).json({ok:false,code:'SEPIDAR_SYNC_DISABLED'});
+        await configureSepidarDurableSync(env,{loginToken:credentials.loginToken,apiKey:credentials.apiKey},req.body.resources);
+        return res.json({ok:true,sync:await sepidarDurableSyncStatus(env)});
+      }
       if(req.body?.mode==='document'){
         if(req.body.resources!==undefined)return res.status(400).json({ok:false,code:'SEPIDAR_DOCUMENT_SELECTION_INVALID'});
         const data=await readSepidarV101DocumentPreview(env,{...req.body,...credentials});

@@ -1,0 +1,145 @@
+import {createCipheriv,createDecipheriv,randomBytes,randomUUID} from 'node:crypto';
+import {transaction} from '../../server/db/connection.ts';
+import {assertAdoptedCrmDatabase,assertCrmRuntimeDatabase} from './postgresConfig.ts';
+import {createSepidarSyncWorker,type SepidarSnapshot} from './sepidarSync.ts';
+import {readSepidarResourceEnv,sepidarReadSessionBinding,verifySepidarV101Connection,isSepidarV101Resource,SEPIDAR_SELECTION_LIMIT,type SepidarV101Resource} from './sepidarV101Customer.ts';
+type Credentials={loginToken:string;apiKey?:string};
+type Lease={source_binding:string;resources:SepidarV101Resource[];encrypted_credentials:string;generation:string;lease_token:string};
+type SqlClient={query(sql:string,values?:any[]):Promise<{rows:any[];rowCount:number|null}>};
+
+export function sepidarDurableSyncEnabled(env:NodeJS.ProcessEnv) {
+  return env.CRM_SEPIDAR_SYNC_ENABLED==='1' && env.CRM_RUNTIME_BACKEND==='postgres' &&
+    env.CRM_PREVIEW_MODE!=='1' && /^[a-fA-F0-9]{64}$/.test(env.CRM_SEPIDAR_SYNC_KEY||'');
+}
+function requireSync(env:NodeJS.ProcessEnv) {
+  if(!sepidarDurableSyncEnabled(env))throw new Error('SEPIDAR_SYNC_DISABLED');
+  assertCrmRuntimeDatabase(env);
+}
+function key(env:NodeJS.ProcessEnv) {
+  if(!/^[a-fA-F0-9]{64}$/.test(env.CRM_SEPIDAR_SYNC_KEY||''))throw new Error('SEPIDAR_SYNC_KEY_REQUIRED');
+  return Buffer.from(env.CRM_SEPIDAR_SYNC_KEY!,'hex');
+}
+function encrypt(env:NodeJS.ProcessEnv,binding:string,credentials:Credentials) {
+  const iv=randomBytes(12);
+  const cipher=createCipheriv('aes-256-gcm',key(env),iv);
+  cipher.setAAD(Buffer.from(binding));
+  const body=Buffer.concat([cipher.update(JSON.stringify(credentials),'utf8'),cipher.final()]);
+  return [iv,cipher.getAuthTag(),body].map(b=>b.toString('base64')).join('.');
+}
+function decrypt(env:NodeJS.ProcessEnv,binding:string,encrypted:string):Credentials {
+  const [iv,tag,body]=encrypted.split('.').map(x=>Buffer.from(x,'base64'));
+  const cipher=createDecipheriv('aes-256-gcm',key(env),iv);
+  cipher.setAAD(Buffer.from(binding));
+  cipher.setAuthTag(tag);
+  const value=JSON.parse(Buffer.concat([cipher.update(body),cipher.final()]).toString('utf8'));
+  if(typeof value.loginToken!=='string'||(value.apiKey!==undefined&&typeof value.apiKey!=='string'))throw new Error('SEPIDAR_SYNC_CREDENTIALS_INVALID');
+  return {loginToken:value.loginToken,apiKey:value.apiKey};
+}
+async function withStore<T>(env:NodeJS.ProcessEnv,fn:(client:SqlClient)=>Promise<T>) {
+  requireSync(env);
+  return transaction(async client=>{
+    await assertAdoptedCrmDatabase(client,env);
+    return fn(client);
+  });
+}
+function selection(value:unknown,env:NodeJS.ProcessEnv):SepidarV101Resource[] {
+  if(!Array.isArray(value)||!value.length||value.length>SEPIDAR_SELECTION_LIMIT||
+    value.some(x=>!isSepidarV101Resource(x))||new Set(value).size!==value.length||
+    (value.includes('customers')&&env.CRM_SEPIDAR_V101_BATCH_READ!=='1'))throw new Error('SEPIDAR_SYNC_SELECTION_INVALID');
+  return value;
+}
+
+export async function configureSepidarDurableSync(env:NodeJS.ProcessEnv,credentials:Credentials,resources:unknown,request:typeof fetch=fetch) {
+  requireSync(env);
+  const selected=selection(resources,env);
+  const binding=sepidarReadSessionBinding(env);
+  // Only persist credentials after documented GET authorization succeeds.
+  await verifySepidarV101Connection(env,credentials,request);
+  const sealed=encrypt(env,binding,{loginToken:credentials.loginToken,apiKey:credentials.apiKey});
+  await withStore(env,async client=>{
+    await client.query(`INSERT INTO crm.sepidar_sync_config(id,source_binding,resources,encrypted_credentials,enabled,state)
+      VALUES(1,$1,$2,$3,true,'pending')
+      ON CONFLICT(id) DO UPDATE SET source_binding=EXCLUDED.source_binding,resources=EXCLUDED.resources,
+      encrypted_credentials=EXCLUDED.encrypted_credentials,enabled=true,state='pending',
+      generation=crm.sepidar_sync_config.generation+1,lease_token=NULL,lease_until=NULL,updated_at=now()`,
+      [binding,selected,sealed]);
+  });
+}
+export async function disableSepidarDurableSync(env:NodeJS.ProcessEnv) {
+  await withStore(env,async client=>{
+    await client.query(`UPDATE crm.sepidar_sync_config SET enabled=false,encrypted_credentials=NULL,
+      generation=generation+1,state='disabled',lease_token=NULL,lease_until=NULL,updated_at=now() WHERE id=1`);
+  });
+}
+
+export async function sepidarDurableSyncStatus(env:NodeJS.ProcessEnv) {
+  return withStore(env,async client=>{
+    const binding=sepidarReadSessionBinding(env);
+    const config=(await client.query('SELECT enabled,state,resources,last_attempt_at,updated_at FROM crm.sepidar_sync_config WHERE id=1 AND source_binding=$1',[binding])).rows[0];
+    const resources=(await client.query(`SELECT s.resource,s.read_at,s.committed_at,s.row_count,(s.generation=c.generation) AS current_generation
+      FROM crm.sepidar_sync_snapshots s JOIN crm.sepidar_sync_config c ON c.source_binding=s.source_binding
+      WHERE c.id=1 AND c.source_binding=$1 AND s.resource=ANY(c.resources) ORDER BY s.resource`,[binding])).rows;
+    return {configured:Boolean(config),enabled:config?.enabled===true,state:config?.state??'disabled',selected:config?.resources??[],
+      lastAttemptAt:config?.last_attempt_at??null,resources};
+  });
+}
+async function claim(env:NodeJS.ProcessEnv,binding:string):Promise<Lease|undefined> {
+  const token=randomUUID();
+  return withStore(env,async client=>(await client.query(`UPDATE crm.sepidar_sync_config SET
+    lease_token=$2,lease_until=now()+interval '5 minutes',state='running',last_attempt_at=now()
+    WHERE id=1 AND enabled AND source_binding=$1 AND state<>'authorization_required'
+      AND (lease_until IS NULL OR lease_until<now())
+    RETURNING source_binding,resources,encrypted_credentials,generation,lease_token`,[binding,token])).rows[0]);
+}
+async function commit(env:NodeJS.ProcessEnv,lease:Lease,snapshot:SepidarSnapshot) {
+  if(snapshot.sourceBinding!==lease.source_binding||!lease.resources.includes(snapshot.resource))throw new Error('SEPIDAR_SYNC_BINDING_CHANGED');
+  await withStore(env,async client=>{
+    const row=(await client.query(`SELECT id FROM crm.sepidar_sync_config WHERE id=1 AND enabled
+      AND source_binding=$1 AND generation=$2 AND lease_token=$3 AND lease_until>now()
+      AND $4=ANY(resources) FOR UPDATE`,[lease.source_binding,lease.generation,lease.lease_token,snapshot.resource])).rows[0];
+    if(!row)throw new Error('SEPIDAR_SYNC_LEASE_LOST');
+    await client.query(`INSERT INTO crm.sepidar_sync_snapshots(source_binding,resource,generation,read_at,row_count,rows)
+      VALUES($1,$2,$3,$4,$5,$6::jsonb) ON CONFLICT(source_binding,resource) DO UPDATE SET
+      generation=EXCLUDED.generation,read_at=EXCLUDED.read_at,committed_at=now(),row_count=EXCLUDED.row_count,rows=EXCLUDED.rows`,
+      [snapshot.sourceBinding,snapshot.resource,lease.generation,snapshot.readAt,snapshot.rows.length,JSON.stringify(snapshot.rows)]);
+  });
+}
+async function finish(env:NodeJS.ProcessEnv,lease:Lease,state:string) {
+  await withStore(env,async client=>{
+    await client.query(`UPDATE crm.sepidar_sync_config SET state=$4,lease_token=NULL,lease_until=NULL,updated_at=now()
+      WHERE id=1 AND source_binding=$1 AND generation=$2 AND lease_token=$3`,
+      [lease.source_binding,lease.generation,lease.lease_token,state]);
+  });
+}
+
+export async function runSepidarDurableSyncCycle(env:NodeJS.ProcessEnv,request:typeof fetch=fetch) {
+  requireSync(env);
+  const binding=sepidarReadSessionBinding(env);
+  const lease=await claim(env,binding);
+  if(!lease)return 'idle' as const;
+  let state:'ok'|'partial'|'failed'|'authorization_required'='failed';
+  try {
+    let credentials:Credentials;
+    try {credentials=decrypt(env,binding,lease.encrypted_credentials);}
+    catch {state='authorization_required';return state;}
+    const resources=selection(lease.resources,env);
+    const worker=createSepidarSyncWorker({connection:async()=>({env,credentials,resources}),
+      sink:{commit:snapshot=>commit(env,lease,snapshot)},request});
+    state=(await worker.runOnce()).status;
+    return state;
+  } finally {await finish(env,lease,state);}
+}
+
+/** Startup opt-in only. No browser dependency, no overlapping local cycles. */
+export function startSepidarDurableSync(baseEnv:NodeJS.ProcessEnv=process.env) {
+  if(!sepidarDurableSyncEnabled(baseEnv))return;
+  let delay=30_000;
+  async function tick() {
+    try {
+      const result=await runSepidarDurableSyncCycle(readSepidarResourceEnv(baseEnv));
+      delay=result==='failed'||result==='partial'?Math.min(delay*2,300_000):30_000;
+    } catch {delay=Math.min(delay*2,300_000);}
+    const timer=setTimeout(()=>void tick(),delay);timer.unref();
+  }
+  void tick();
+}

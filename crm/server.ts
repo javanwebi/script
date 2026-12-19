@@ -59,6 +59,7 @@ import { createCrmModulesRouter } from './server/routes/crmModulesRoutes.ts';
 import { createDossierRouter } from './server/routes/dossierRoutes.ts';
 import { createPostgresCrmRuntime } from './server/postgresRuntime.ts';
 import { assertCrmRuntimeDatabase } from './server/postgresConfig.ts';
+import { startSepidarDurableSync } from './server/sepidarDurableSync.ts';
 import { createSepidarCustomerImportRouter } from './server/routes/sepidarCustomerImportRoutes.ts';
 import { createModuleDataRouter } from './server/routes/moduleDataRoutes.ts';
 import { crmAuthorizationMiddleware } from './server/authorization.ts';
@@ -3736,6 +3737,7 @@ async function startServer() {
     console.log(`Sanatpish CRM Server running on port ${PORT}`);
     if (!CRM_PREVIEW_MODE) {
       startSanatpishBackgroundPoller(postgresCrmRuntime?.runWithSnapshot);
+      if (postgresCrmRuntime) startSepidarDurableSync();
     } else {
       console.log('CRM_PREVIEW_READ_ONLY_ENABLED');
     }
