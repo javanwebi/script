@@ -45,12 +45,15 @@ jobs:
           set -Eeuo pipefail
           test "$(git rev-parse HEAD)" = "$REVIEW_SHA"
           cp ops/crm-sepidar-release.json ops/crm-sepidar-release.patch "$RUNNER_TEMP"
+          cp crm/scripts/reset-primary-admin-password.ts "$RUNNER_TEMP/reset-primary-admin-password.ts"
           BASE=$(node -p "require(process.env.RUNNER_TEMP + '/crm-sepidar-release.json').operationalBase")
           [[ "$BASE" =~ ^[0-9a-f]{40}$ ]]
           git fetch --no-tags origin "$BASE"
           git checkout --detach "$BASE"
           git apply --check "$RUNNER_TEMP/crm-sepidar-release.patch"
           git apply "$RUNNER_TEMP/crm-sepidar-release.patch"
+          mkdir -p crm/scripts
+          cp "$RUNNER_TEMP/reset-primary-admin-password.ts" crm/scripts/reset-primary-admin-password.ts
           node --input-type=module <<'JS'
           import assert from 'node:assert/strict';
           import {execFileSync} from 'node:child_process';
