@@ -182,7 +182,7 @@ export async function readSepidarOperationalPage(env:NodeJS.ProcessEnv,resource:
     };
     const products=await labels('products','itemId');
     const warehouses=resource==='stock'?await labels('warehouses','warehouseId'):new Map<string,string>();
-    const sourceRecords=records.map(r=>({...r,productLabel:products.get(String(r.itemId))??null,
+    const sourceRecords:Record<string,unknown>[]=records.map(r=>({...r,productLabel:products.get(String(r.itemId))??null,
       ...(resource==='stock'?{warehouseLabel:warehouses.get(String(r.warehouseId))??null}:{})}));
     return {status:snapshot.recent&&config.state==='ok'?'recent':'stale',readAt:String(snapshot.read_at),
       sourceRecords,hasMore:result.rows.length>pageSize,offset};
