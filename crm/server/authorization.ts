@@ -18,7 +18,7 @@ type Policy = {
   method: string;
   path: string;
   grants: Grant[];
-  special?: 'approval-decision' | 'dossier-read' | 'dossier-create' | 'dossier-edit' | 'dossier-delete' | 'catalog-read' | 'finance-payment-approval' | 'invoice-issue' | 'finance-data-read';
+  special?: 'approval-decision' | 'dossier-read' | 'dossier-create' | 'dossier-edit' | 'dossier-delete' | 'catalog-read' | 'finance-payment-approval' | 'invoice-issue' | 'finance-data-read' | 'super-admin';
   record?: 'contact' | 'deal' | 'inquiry' | 'proforma' | 'order' | 'payment' | 'cheque' | 'supply' | 'shipment' | 'return' | 'activity' | 'task' | 'ticket' | 'attachment' | 'note' | 'staff' | 'approval';
 };
 
@@ -63,6 +63,8 @@ export const CRM_ENDPOINT_POLICIES: readonly Policy[] = [
   policy('POST', '/api/crm/contacts/bulk-update', 'contacts', 'edit'),
   policy('POST', '/api/crm/contacts/bulk-delete', 'contacts', 'delete'),
   policy('POST', '/api/crm/contacts/:id/portal/provision', 'contacts', 'edit', { record: 'contact' }),
+  policy('GET', '/api/crm/contacts/:id/sepidar', 'contacts', 'view', { record: 'contact', special: 'finance-data-read' }),
+  policy('POST', '/api/crm/contacts/:id/sepidar/link', 'integrations', 'edit', { record: 'contact', special: 'super-admin' }),
   policy('GET', '/api/crm/contacts/:id/portal/preview', 'contacts', 'view', { record: 'contact' }),
   policy('POST', '/api/crm/contacts/:id/sync-site', 'integrations', 'edit', { record: 'contact' }),
   policy('POST', '/api/crm/contacts/:id/events', 'contacts', 'edit', { record: 'contact' }),
@@ -418,6 +420,7 @@ function permissionGranted(ctx: EffectiveStaffContext, grants: Grant[]): boolean
 
 function specialPermissionGranted(entry: Policy, req: Request, ctx: EffectiveStaffContext, db: CrmDatabase): boolean {
   if (!entry.special) return permissionGranted(ctx, entry.grants);
+  if (entry.special === 'super-admin') return ctx.isSuperAdmin;
   if (entry.special === 'catalog-read') return permissionGranted(ctx, entry.grants);
   if (entry.special === 'finance-data-read') return permissionGranted(ctx, entry.grants) && (ctx.isSuperAdmin || ctx.commercialLimits.canViewFinancials || hasStaffPermission(ctx, 'finance', 'view') || hasStaffPermission(ctx, 'finance', 'view_financials'));
   if (entry.special === 'finance-payment-approval') return ctx.isSuperAdmin || ctx.commercialLimits.canApprovePayment || hasStaffPermission(ctx, 'finance', 'approve_payment') || hasStaffPermission(ctx, 'finance', 'approve');

@@ -1,4 +1,4 @@
-import {configureSepidarDurableSync,disableSepidarDurableSync,sepidarDurableSyncEnabled,sepidarDurableSyncStatus,readSepidarOperationalPage} from '../sepidarDurableSync.ts';
+import {configureSepidarDurableSync,disableSepidarDurableSync,sepidarDurableSyncEnabled,sepidarDurableSyncStatus,readSepidarOperationalPage,readSepidarCustomerDossier} from '../sepidarDurableSync.ts';
 import { createSepidarReadSessionStore, sepidarReadSessionBinding, fetchSepidarV101CustomerBatch, joinSepidarPreviewReferenceLabels, readSepidarV101DocumentPreview, previewSepidarV101Resource, verifySepidarV101Connection, isSepidarV101Resource, SEPIDAR_SELECTION_LIMIT, readSepidarV101Settings, readSepidarResourceEnv, SepidarV101Error } from '../sepidarV101Customer.ts';
 import { Router } from 'express';
 import { database, transaction } from '../../../server/db/connection.ts';
@@ -58,6 +58,27 @@ export function createSepidarCustomerImportRouter({statusOnly=false,allowProvisi
     };
     router.get('/api/crm/sepidar/prices',requireStaffAuth,readOperational('prices'));
     router.get('/api/crm/sepidar/stock',requireStaffAuth,readOperational('stock'));
+    router.get('/api/crm/contacts/:id/sepidar',requireStaffAuth,async(req,res)=>{
+      res.set('Cache-Control','no-store');
+      const offset=req.query.offset===undefined?0:Number(req.query.offset);
+      if(!Number.isSafeInteger(offset)||offset<0||offset>100000){res.status(400).json({ok:false,code:'SEPIDAR_PAGE_INVALID'});return;}
+      try {res.json({ok:true,data:await readSepidarCustomerDossier(resourceEnv(),String(req.params.id),offset,req.staffAuth?.isSuperAdmin===true)});}
+      catch {res.status(503).json({ok:false,code:'SEPIDAR_CUSTOMER_READ_UNAVAILABLE'});}
+    });
+    // This writes only a CRM-local identity approval, never to Sepidar.
+    router.post('/api/crm/contacts/:id/sepidar/link',requireStaffAuth,async(req,res)=>{
+      res.set('Cache-Control','no-store');
+      if(!req.staffAuth?.isSuperAdmin){res.status(403).json({ok:false,code:'SEPIDAR_APPROVAL_FORBIDDEN'});return;}
+      if(!req.is('application/json')||typeof req.body?.confirmation!=='string'||!/^([a-f0-9]{64})$/.test(req.body.confirmation)){
+        res.status(400).json({ok:false,code:'SEPIDAR_APPROVAL_INVALID'});return;
+      }
+      try {
+        const data=await readSepidarCustomerDossier(resourceEnv(),String(req.params.id),0,true,
+          {confirmation:req.body.confirmation,actorId:req.staffAuth.user.id});
+        if(data.status!=='recent'){res.status(409).json({ok:false,code:'SEPIDAR_APPROVAL_RECHECK',data});return;}
+        res.json({ok:true,data});
+      } catch {res.status(503).json({ok:false,code:'SEPIDAR_APPROVAL_UNAVAILABLE'});}
+    });
   }
   if(statusOnly&&!allowProvisionedResources)return router;
   router.post(resourcesPath,requireStaffAuth,async(req,res)=>{

@@ -102,7 +102,22 @@ export interface SepidarOperationalPage {
   offset: number;
 }
 
+export interface SepidarCustomerDossier {
+  status:string;
+  readAt:string|null;
+  customer:Record<string,unknown>|null;
+  candidate:{title:string;code:string;customerId:string;confirmation:string}|null;
+  quotations:{status:string;readAt:string|null;sourceRecords:Record<string,unknown>[];hasMore:boolean};
+  invoices:{status:string;readAt:string|null;sourceRecords:Record<string,unknown>[];hasMore:boolean};
+  offset:number;
+}
 export const crmApi = {
+  sepidarCustomerDossier: (id:string,offset:number,signal:AbortSignal) =>
+    requestJson<{ok:boolean;data:SepidarCustomerDossier}>(`/api/crm/contacts/${encodeURIComponent(id)}/sepidar?offset=${offset}`,{signal}),
+  approveSepidarCustomerLink: (id:string,confirmation:string,signal:AbortSignal) =>
+    requestJson<{ok:boolean;data:SepidarCustomerDossier}>(`/api/crm/contacts/${encodeURIComponent(id)}/sepidar/link`,{
+      method:'POST',body:JSON.stringify({confirmation}),signal
+    }),
   sepidarOperationalPage: (resource:'prices'|'stock',offset:number,itemId:string,signal:AbortSignal) =>
     requestJson<{ok:boolean;data:SepidarOperationalPage}>(`/api/crm/sepidar/${resource}?${new URLSearchParams({offset:String(offset),...(itemId?{itemId}:{})})}`,{signal}),
   // Authentication & Sessions

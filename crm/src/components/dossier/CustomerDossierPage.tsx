@@ -1,3 +1,4 @@
+import SepidarCustomerPanel from './SepidarCustomerPanel';
 import React, { useState, useMemo } from 'react';
 import {
   User,
@@ -1238,6 +1239,7 @@ export default function CustomerDossierPage({
 
           {/* LEFT INTERACTIVE WORKSPACE (70% / 8 cols) */}
           <main className="lg:col-span-8 xl:col-span-8 space-y-5">
+            <SepidarCustomerPanel key={contact.id} contactId={contact.id} />
             {/* Inline Activity / Note / Attachment Composer */}
             <DossierInlineComposer
               openSignal={composerKey}

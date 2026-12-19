@@ -1,4 +1,4 @@
-import {createCipheriv,createDecipheriv,randomBytes,randomUUID} from 'node:crypto';
+import {createCipheriv,createDecipheriv,randomBytes,randomUUID,createHash} from 'node:crypto';
 import {transaction} from '../../server/db/connection.ts';
 import {assertAdoptedCrmDatabase,assertCrmRuntimeDatabase} from './postgresConfig.ts';
 import {createSepidarSyncWorker,type SepidarSnapshot} from './sepidarSync.ts';
@@ -186,5 +186,85 @@ export async function readSepidarOperationalPage(env:NodeJS.ProcessEnv,resource:
       ...(resource==='stock'?{warehouseLabel:warehouses.get(String(r.warehouseId))??null}:{})}));
     return {status:snapshot.recent&&config.state==='ok'?'recent':'stale',readAt:String(snapshot.read_at),
       sourceRecords,hasMore:result.rows.length>pageSize,offset};
+  });
+}
+
+/** A confirmed, source-bound link is required before displaying customer financial data.
+ * Reconfiguration invalidates approval until the admin confirms the same identity again.
+ * Editable CRM accounting codes are never sufficient authorization on their own.
+ */
+export async function readSepidarCustomerDossier(env:NodeJS.ProcessEnv,contactId:string,offset=0,
+  admin=false,approval?:{confirmation:string;actorId:string}) {
+  const blank=(status:string)=>({status,readAt:null as string|null,customer:null as Record<string,unknown>|null,
+    candidate:null as {title:string;code:string;customerId:string;confirmation:string}|null,
+    quotations:{status:'unavailable',readAt:null as string|null,sourceRecords:[] as Record<string,unknown>[],hasMore:false},
+    invoices:{status:'unavailable',readAt:null as string|null,sourceRecords:[] as Record<string,unknown>[],hasMore:false},offset});
+  if(!contactId||contactId.length>200||!Number.isSafeInteger(offset)||offset<0||offset>100000)throw new Error('SEPIDAR_PAGE_INVALID');
+  if(approval&&!admin)throw new Error('SEPIDAR_APPROVAL_FORBIDDEN');
+  if(!sepidarDurableSyncEnabled(env))return blank('disabled');
+  return withStore(env,async client=>{
+    const binding=sepidarReadSessionBinding(env);
+    const config=(await client.query(`SELECT enabled,state,resources,generation FROM crm.sepidar_sync_config
+      WHERE id=1 AND source_binding=$1 ${approval?'FOR UPDATE':'FOR SHARE'}`,[binding])).rows[0];
+    if(!config?.enabled)return blank('disabled');
+    if(!config.resources.includes('customers'))return blank('not_selected');
+    const metadata=async(resource:string)=>(await client.query(`SELECT read_at::text AS read_at,
+      (read_at>=now()-interval '120 seconds' AND read_at<=now()) AS recent FROM crm.sepidar_sync_snapshots
+      WHERE source_binding=$1 AND generation=$2 AND resource=$3`,[binding,config.generation,resource])).rows[0];
+    const customerMeta=await metadata('customers');
+    if(!customerMeta||!customerMeta.recent||config.state!=='ok')return blank('stale');
+    const contact=(await client.query(`SELECT id,name,type,accounting_code FROM crm.contacts WHERE id=$1 FOR SHARE`,[contactId])).rows[0];
+    if(!contact||!contact.accounting_code)return blank('missing_code');
+    const code=String(contact.accounting_code);
+    const duplicates=await client.query('SELECT id FROM crm.contacts WHERE accounting_code=$1 LIMIT 2',[code]);
+    if(duplicates.rows.length!==1)return blank('conflict');
+    const customerRows=await client.query(`SELECT entry AS row FROM crm.sepidar_sync_snapshots s
+      CROSS JOIN LATERAL jsonb_array_elements(s.rows) entry
+      WHERE s.source_binding=$1 AND s.generation=$2 AND s.resource='customers' AND entry->>'code'=$3 LIMIT 2`,
+      [binding,config.generation,code]);
+    if(customerRows.rows.length===0)return blank('not_found');
+    if(customerRows.rows.length!==1)return blank('conflict');
+    const customer=customerRows.rows[0].row;
+    const customerId=String(customer.customerId);
+    if(!/^\d{1,10}$/.test(customerId)||customer.type!==contact.type)return blank('conflict');
+    const identityRows=await client.query(`SELECT 1 FROM crm.sepidar_sync_snapshots s
+      CROSS JOIN LATERAL jsonb_array_elements(s.rows) entry
+      WHERE s.source_binding=$1 AND s.generation=$2 AND s.resource='customers' AND entry->>'customerId'=$3 LIMIT 2`,
+      [binding,config.generation,customerId]);
+    if(identityRows.rows.length!==1)return blank('conflict');
+    const links=(await client.query(`SELECT contact_id,source_customer_id,accounting_code,generation FROM crm.sepidar_customer_links
+      WHERE source_binding=$1 AND (contact_id=$2 OR source_customer_id=$3)`,[binding,contactId,customerId])).rows;
+    const same=links.length===1&&links[0].contact_id===contactId&&links[0].source_customer_id===customerId&&links[0].accounting_code===code;
+    if(links.length&&!same)return blank('conflict');
+    const confirmation=createHash('sha256').update(JSON.stringify([binding,String(config.generation),contactId,contact.name,code,customerId,customer.title,customer.type])).digest('hex');
+    if(approval) {
+      if(approval.confirmation!==confirmation||!approval.actorId)return blank('confirmation_expired');
+      // Serialize approvals with the source config lock. Never reassign an existing link.
+      await client.query(`INSERT INTO crm.sepidar_customer_links(source_binding,contact_id,source_customer_id,accounting_code,generation,approved_by)
+        VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(source_binding,contact_id) DO UPDATE SET
+          generation=EXCLUDED.generation,approved_by=EXCLUDED.approved_by,approved_at=now()
+        WHERE crm.sepidar_customer_links.source_customer_id=EXCLUDED.source_customer_id
+          AND crm.sepidar_customer_links.accounting_code=EXCLUDED.accounting_code`,
+        [binding,contactId,customerId,code,config.generation,approval.actorId]);
+    } else if(!same||String(links[0].generation)!==String(config.generation)) {
+      return {...blank('confirmation_required'),candidate:admin?{title:String(customer.title),code,customerId,confirmation}:null};
+    }
+    const documents=async(resource:'proformas'|'invoices')=>{
+      const empty=(status:string)=>({status,readAt:null as string|null,sourceRecords:[] as Record<string,unknown>[],hasMore:false});
+      if(!config.resources.includes(resource))return empty('not_selected');
+      const info=await metadata(resource);
+      if(!info?.recent)return empty('stale');
+      const result=await client.query(`SELECT entry AS row FROM crm.sepidar_sync_snapshots s
+        CROSS JOIN LATERAL jsonb_array_elements(s.rows) entry
+        WHERE s.source_binding=$1 AND s.generation=$2 AND s.resource=$3 AND entry->>'customerId'=$4
+        ORDER BY entry->>'date' DESC,entry->>'documentId' DESC LIMIT 21 OFFSET $5`,
+        [binding,config.generation,resource,customerId,offset]);
+      return {status:'recent',readAt:String(info.read_at),sourceRecords:result.rows.slice(0,20).map(({row})=>({
+        documentNumber:row.number,date:row.date,currencyId:row.currencyId,amount:row.amount,netAmount:row.netAmount,
+      })),hasMore:result.rows.length>20};
+    };
+    return {...blank('recent'),readAt:String(customerMeta.read_at),
+      customer:{code,title:customer.title,remainder:customer.remainder,creditRemainder:customer.creditRemainder},
+      quotations:await documents('proformas'),invoices:await documents('invoices')};
   });
 }

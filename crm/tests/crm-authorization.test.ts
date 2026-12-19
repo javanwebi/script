@@ -127,6 +127,17 @@ test('Sepidar operational reads independently require price or supply view permi
   assert.equal(authorizeCrmEndpoint('GET','/api/crm/sepidar/stock',supplyStaff,undefined,state).allowed,true);
 });
 
+test('Sepidar customer financial data requires contact scope and finance permission',()=>{
+  const state=db();
+  const finance=staff('u-sales-a','Finance',{contacts:['view'],finance:['view']});
+  const read=(id:string)=>authorizeCrmEndpoint('GET','/api/crm/contacts/'+id+'/sepidar',finance,{params:{id}} as any,state);
+  assert.equal(read('c-a').allowed,true);
+  assert.equal(read('c-b').allowed,false);
+  const integration=staff('u-sales-a','Integration',{contacts:['view'],integrations:['edit']});
+  assert.equal(authorizeCrmEndpoint('POST','/api/crm/contacts/c-a/sepidar/link',integration,{params:{id:'c-a'}} as any,state).allowed,false);
+  assert.equal(authorizeCrmEndpoint('GET','/api/crm/contacts/c-a/sepidar',salesA,{params:{id:'c-a'}} as any,state).allowed,false);
+});
+
 test('salesperson reads, mutations, and referenced child writes stay within assigned customer records', () => {
   const state = db();
   assert.deepEqual(filterCrmRecordsByScope(state.contacts, salesA, state).map((row: any) => row.id), ['c-a']);
