@@ -85,7 +85,7 @@ jobs:
       - name: Build CRM
         run: npm --prefix crm --ignore-scripts run build
       - name: Bundle interactive admin recovery command
-        run: ./node_modules/.bin/esbuild crm/scripts/reset-primary-admin-password.ts --bundle --platform=node --format=cjs --outfile=crm/dist/admin-reset.cjs
+        run: ./node_modules/.bin/esbuild ./crm/scripts/reset-primary-admin-password.ts --bundle --platform=node --format=cjs --outfile=crm/dist/admin-reset.cjs
       - name: Build and verify CRM-only release archive
         shell: bash
         env:
