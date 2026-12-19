@@ -5,6 +5,8 @@ import { database, transaction } from '../../server/db/connection.ts';
 import { hashPassword } from '../server/security.ts';
 import { assertAdoptedCrmDatabase, assertCrmRuntimeDatabase } from '../server/postgresConfig.ts';
 
+declare const __CRM_ADMIN_CREDENTIALS_MIGRATION__: string | undefined;
+
 function readHidden(prompt: string): Promise<string> {
   const input = process.stdin;
   if (!input.isTTY || typeof input.setRawMode !== 'function') {
@@ -63,7 +65,9 @@ async function main() {
   const cwd = path.resolve(process.cwd());
   const crmRoot = path.basename(cwd) === 'crm' ? cwd : path.join(cwd, 'crm');
   const migrationPath = path.join(crmRoot, 'database/migrations/0009_crm_admin_credentials.sql');
-  const migrationSql = await fs.readFile(migrationPath, 'utf8');
+  const migrationSql = typeof __CRM_ADMIN_CREDENTIALS_MIGRATION__ !== 'undefined'
+    ? __CRM_ADMIN_CREDENTIALS_MIGRATION__
+    : await fs.readFile(migrationPath, 'utf8');
   await database().query(migrationSql);
 
   const passwordHash = hashPassword(first);
