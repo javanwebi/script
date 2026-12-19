@@ -58,6 +58,7 @@ import { createFinanceSupplyRouter } from './server/routes/financeSupplyRoutes.t
 import { createCrmModulesRouter } from './server/routes/crmModulesRoutes.ts';
 import { createDossierRouter } from './server/routes/dossierRoutes.ts';
 import { createPostgresCrmRuntime } from './server/postgresRuntime.ts';
+import { assertCrmRuntimeDatabase } from './server/postgresConfig.ts';
 import { createSepidarCustomerImportRouter } from './server/routes/sepidarCustomerImportRoutes.ts';
 import { createModuleDataRouter } from './server/routes/moduleDataRoutes.ts';
 import { crmAuthorizationMiddleware } from './server/authorization.ts';
@@ -3714,14 +3715,7 @@ async function startServer() {
   if (process.env.NODE_ENV === 'production' && !postgresCrmRuntime) {
     throw new Error('CRM_RUNTIME_BACKEND_REQUIRED: production CRM must use PostgreSQL; JSON fallback is disabled.');
   }
-  if (CRM_POSTGRES_RUNTIME && (
-    process.env.DATA_BACKEND !== 'postgres' ||
-    process.env.DATABASE_SCHEMA !== 'crm' ||
-    !process.env.DATABASE_ENV ||
-    !process.env.DATABASE_URL
-  )) {
-    throw new Error('CRM_POSTGRES_RUNTIME_CONFIGURATION_INVALID: configure the dedicated CRM PostgreSQL database explicitly.');
-  }
+  if (CRM_POSTGRES_RUNTIME) assertCrmRuntimeDatabase();
   if (postgresCrmRuntime) await postgresCrmRuntime.warm();
 
   if (process.env.NODE_ENV !== 'production') {

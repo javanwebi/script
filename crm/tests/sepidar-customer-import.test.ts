@@ -30,6 +30,8 @@ test('the single live CRM can enable read-only preview, but never persistence',(
  assert.throws(()=>assertSepidarCustomerAction(policy,'apply'),/SEPIDAR_CUSTOMER_READ_ONLY/);
  assert.equal(sepidarCustomerFeaturePolicy({...prod,CRM_SEPIDAR_CUSTOMER_PREVIEW:'1',CRM_PREVIEW_MODE:'1'}).allowPreview,false);
  assert.equal(sepidarCustomerFeaturePolicy({...prod,CRM_SEPIDAR_CUSTOMER_PREVIEW:'1',DATA_BACKEND:'json'}).allowPreview,false);
+ assert.equal(sepidarCustomerFeaturePolicy({...prod,DATABASE_SCHEMA:'adopted',CRM_SEPIDAR_CUSTOMER_PREVIEW:'1'}).allowPreview,false);
+ assert.deepEqual(sepidarCustomerFeaturePolicy({...prod,DATABASE_SCHEMA:'adopted',CRM_SHARED_DATABASE_APPROVED:'1',CRM_SEPIDAR_CUSTOMER_PREVIEW:'1',CRM_SEPIDAR_CUSTOMER_IMPORT:'1',NODE_ENV:'test',DATABASE_ENV:'test'}),{allowPreview:true,allowApply:false});
  assert.deepEqual(sepidarCustomerFeaturePolicy({...prod,DATABASE_ENV:'test',NODE_ENV:'test',CRM_SEPIDAR_CUSTOMER_IMPORT:'1'}),{allowPreview:true,allowApply:true});
 });
 

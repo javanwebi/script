@@ -1,3 +1,4 @@
+import { crmRuntimeDatabaseMode } from './postgresConfig.ts';
 import { lstatSync, readFileSync } from 'node:fs';
 import { constants, createHash, createPublicKey, publicEncrypt, randomUUID, type KeyObject } from 'node:crypto';
 
@@ -32,7 +33,7 @@ export function readSepidarV101Settings(env: NodeJS.ProcessEnv): Config|null {
 const approvedResourceConfigPath='/workspace/.sepidar-read-config.json';
 export function approvedSepidarResourceEnv(env:NodeJS.ProcessEnv, config:unknown):NodeJS.ProcessEnv|null {
   if(env.NODE_ENV!=='production'||env.CRM_RUNTIME_BACKEND!=='postgres'||env.DATA_BACKEND!=='postgres'||
-    env.DATABASE_SCHEMA!=='crm'||env.CRM_PREVIEW_MODE==='1'||!env.DATABASE_ENV) return null;
+    crmRuntimeDatabaseMode(env)===null||env.CRM_PREVIEW_MODE==='1'||!env.DATABASE_ENV) return null;
   if(!config||typeof config!=='object'||Array.isArray(config))return null;
   const c=config as Record<string,unknown>;
   if(Object.keys(c).some(k=>!['version','enabled','origin','integrationId','publicKeyPem','authorization','gatewayKeyHeader'].includes(k))||

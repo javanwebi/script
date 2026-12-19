@@ -44,7 +44,15 @@ test('PostgreSQL CRM commits scoped mutations, preserves child identity and roll
       "INSERT INTO crm.deals VALUES('d',0,'Original'); " +
       "INSERT INTO crm.webhook_inbox VALUES('done',0,'processed'),('pending',1,'received');"
     );
+    // Adopted mode shares the database with website tables, not a separate database.
+    await database().query("CREATE TABLE public.website_runtime_sentinel(id int PRIMARY KEY, label text NOT NULL); INSERT INTO public.website_runtime_sentinel VALUES(1,'unchanged')");
+    process.env.DATABASE_SCHEMA = 'adopted';
+    process.env.CRM_SHARED_DATABASE_APPROVED = '1';
+    process.env.CRM_DATABASE_NAME = 'sanatpish_crm_runtime_ci';
     const repo = new PostgresCrmRepository({mappingPath});
+    process.env.CRM_DATABASE_NAME = 'wrong_database';
+    await assert.rejects(repo.read(), /CRM_DATABASE_IDENTITY_INVALID/);
+    process.env.CRM_DATABASE_NAME = 'sanatpish_crm_runtime_ci';
     const initial = await repo.read();
     const initialRevision = (await repo.readVersioned()).revision;
     assert.deepEqual(initial.contacts.map(c=>[c.id,c.categories]), [['z',['textile']],['a',['food']],['empty',[]]]);
@@ -78,6 +86,7 @@ test('PostgreSQL CRM commits scoped mutations, preserves child identity and roll
     assert.equal((await repo.read()).contacts.at(-1)?.name,'New');
     await repo.update(['contacts'], d=>{d.contacts=d.contacts.filter(c=>c.id!=='new');});
     assert.equal((await repo.read()).contacts.length,3);
+    assert.deepEqual((await database().query('SELECT * FROM public.website_runtime_sentinel')).rows,[{id:1,label:'unchanged'}]);
   } finally {
     await closeDatabase();
     await fs.rm(directory,{recursive:true,force:true});

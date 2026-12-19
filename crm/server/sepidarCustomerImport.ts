@@ -1,3 +1,4 @@
+import { crmRuntimeDatabaseMode } from './postgresConfig.ts';
 import { fetchSepidarV101Customer, fetchSepidarV101CustomerBatch } from './sepidarV101Customer.ts';
 import { createHash, randomUUID } from 'node:crypto';
 import { readSepidarProbeSettings, runSepidarGetProbe } from './sepidarGetProbe.ts';
@@ -10,8 +11,8 @@ export class CustomerImportError extends Error {
 }
 export function sepidarCustomerFeaturePolicy(env: NodeJS.ProcessEnv) {
   const hasDatabase = env.CRM_RUNTIME_BACKEND === 'postgres' && env.DATA_BACKEND === 'postgres' &&
-    env.DATABASE_SCHEMA === 'crm' && env.CRM_PREVIEW_MODE !== '1' && Boolean(env.DATABASE_ENV);
-  const allowApply = hasDatabase && env.CRM_SEPIDAR_CUSTOMER_IMPORT === '1' &&
+    crmRuntimeDatabaseMode(env) !== null && env.CRM_PREVIEW_MODE !== '1' && Boolean(env.DATABASE_ENV);
+  const allowApply = hasDatabase && env.DATABASE_SCHEMA === 'crm' && env.CRM_SEPIDAR_CUSTOMER_IMPORT === '1' &&
     env.NODE_ENV !== 'production' && ['test', 'staging'].includes(env.DATABASE_ENV!);
   const allowPreview = hasDatabase && (env.CRM_SEPIDAR_CUSTOMER_PREVIEW === '1' || allowApply);
   return { allowPreview, allowApply };

@@ -4,6 +4,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { CrmDatabase } from './db.ts';
 import { database, transaction } from '../../server/db/connection.ts';
+import { assertCrmRuntimeDatabase, assertAdoptedCrmDatabase } from './postgresConfig.ts';
 import { buildRelationalRows, PlannedRow, RelationalTableMeta, RelationalTableSpec } from '../database/relational-mapper.ts';
 import { loadRelationalSnapshot, RelationalSnapshot, SqlExecutor } from '../database/relational-snapshot.ts';
 
@@ -122,20 +123,7 @@ export class PostgresCrmRepository {
   }
 
   private assertConfigured(): void {
-    if (process.env.DATA_BACKEND !== 'postgres' || process.env.DATABASE_SCHEMA !== 'crm' || !process.env.DATABASE_ENV || !process.env.DATABASE_URL) {
-      throw new Error('CRM requires an explicitly configured dedicated PostgreSQL database.');
-    }
-    if (process.env.NODE_ENV === 'production') {
-      const configuredDatabase = decodeURIComponent(new URL(process.env.DATABASE_URL).pathname.replace(/^\//, ''));
-      if (
-        process.env.DATABASE_ENV !== 'production' ||
-        process.env.DATABASE_SSL !== 'require' ||
-        !process.env.CRM_DATABASE_NAME ||
-        configuredDatabase !== process.env.CRM_DATABASE_NAME
-      ) {
-        throw new Error('CRM production PostgreSQL must use its explicitly named dedicated database and verified TLS.');
-      }
-    }
+    assertCrmRuntimeDatabase();
   }
 
   public async readVersioned(): Promise<{ snapshot: CrmDatabase; revision: string }> {
@@ -143,6 +131,7 @@ export class PostgresCrmRepository {
     const client = await database().connect();
     try {
       await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+      await assertAdoptedCrmDatabase(client);
       const loaded = await loadRelationalSnapshot(client as SqlExecutor, this.options);
       await client.query('COMMIT');
       return { snapshot: loaded.snapshot as CrmDatabase, revision: loaded.revision };
@@ -170,6 +159,7 @@ export class PostgresCrmRepository {
     }
     return transaction(async client => {
       await client.query('SET TRANSACTION ISOLATION LEVEL SERIALIZABLE');
+      await assertAdoptedCrmDatabase(client);
       await client.query("select pg_advisory_xact_lock(hashtextextended('sanatpish:crm_runtime_write',0))");
       await client.query('SELECT id FROM crm.schema_metadata WHERE id=1 FOR UPDATE');
       const latest = await loadRelationalSnapshot(client as SqlExecutor, this.options);
@@ -323,6 +313,7 @@ export class PostgresCrmRepository {
     const id = String(eventId || '').trim();
     if (!id || id.length > 500) throw new Error('CRM webhook event ID is invalid.');
     return transaction(async (client) => {
+      await assertAdoptedCrmDatabase(client);
       const claimed = await client.query(
         "INSERT INTO crm.webhook_inbox(id,source_system,status,received_at,attempts) VALUES($1,'sanatpish','processing',now(),1) " +
         "ON CONFLICT(id) DO UPDATE SET status='processing',received_at=now(),attempts=crm.webhook_inbox.attempts+1,last_error=NULL " +
@@ -346,6 +337,7 @@ export class PostgresCrmRepository {
     const ids = Array.from(new Set(eventIds.map((id) => String(id).trim()).filter(Boolean)));
     if (!ids.length) return;
     await transaction(async (client) => {
+      await assertAdoptedCrmDatabase(client);
       const failed = await client.query(
         "UPDATE crm.webhook_inbox SET status='failed',last_error=$2 WHERE id=ANY($1::text[]) AND status='processing'",
         [ids, String(reason || 'Webhook processing failed').slice(0, 500)],
@@ -358,6 +350,9 @@ export class PostgresCrmRepository {
 
   public async createBackup(reason = 'manual'): Promise<{ fileName: string; sizeBytes: number; createdAt: string }> {
     this.assertConfigured();
+    // Shared database backup remains an offline operator task until the actual
+    // production role and backup target have been independently verified.
+    if (assertCrmRuntimeDatabase().mode === 'adopted') throw new Error('CRM_SHARED_BACKUP_OFFLINE_REQUIRED');
     const directory = path.join(repositoryRoot(), 'data', 'backups');
     await fs.mkdir(directory, { recursive: true, mode: 0o700 });
     const stamp = new Date().toISOString().replace(/[:.]/g, '-');
