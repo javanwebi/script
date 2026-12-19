@@ -52,8 +52,6 @@ jobs:
           git checkout --detach "$BASE"
           git apply --check "$RUNNER_TEMP/crm-sepidar-release.patch"
           git apply "$RUNNER_TEMP/crm-sepidar-release.patch"
-          mkdir -p crm/scripts
-          cp "$RUNNER_TEMP/reset-primary-admin-password.ts" crm/scripts/reset-primary-admin-password.ts
           node --input-type=module <<'JS'
           import assert from 'node:assert/strict';
           import {execFileSync} from 'node:child_process';
@@ -77,6 +75,8 @@ jobs:
           const touched=[...git('diff','--name-only').split('\n'),...git('ls-files','--others','--exclude-standard').split('\n')].filter(Boolean).sort();
           assert.deepEqual(touched,[...files].sort());
           JS
+          mkdir -p crm/scripts
+          cp "$RUNNER_TEMP/reset-primary-admin-password.ts" crm/scripts/reset-primary-admin-password.ts
       - name: Install existing pinned dependencies
         run: npm ci --no-audit --no-fund
       - name: Test GET-only Sepidar and CRM revision
