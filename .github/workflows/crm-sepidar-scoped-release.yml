@@ -45,7 +45,6 @@ jobs:
           set -Eeuo pipefail
           test "$(git rev-parse HEAD)" = "$REVIEW_SHA"
           cp ops/crm-sepidar-release.json ops/crm-sepidar-release.patch "$RUNNER_TEMP"
-          cp crm/scripts/reset-primary-admin-password.ts "$RUNNER_TEMP/reset-primary-admin-password.ts"
           BASE=$(node -p "require(process.env.RUNNER_TEMP + '/crm-sepidar-release.json').operationalBase")
           [[ "$BASE" =~ ^[0-9a-f]{40}$ ]]
           git fetch --no-tags origin "$BASE"
@@ -75,8 +74,6 @@ jobs:
           const touched=[...git('diff','--name-only').split('\n'),...git('ls-files','--others','--exclude-standard').split('\n')].filter(Boolean).sort();
           assert.deepEqual(touched,[...files].sort());
           JS
-          mkdir -p crm/scripts
-          cp "$RUNNER_TEMP/reset-primary-admin-password.ts" crm/scripts/reset-primary-admin-password.ts
       - name: Install existing pinned dependencies
         run: npm ci --no-audit --no-fund
       - name: Test GET-only Sepidar and CRM revision
@@ -87,8 +84,6 @@ jobs:
           rm .phase1-ui-check.cjs
       - name: Build CRM
         run: npm --prefix crm --ignore-scripts run build
-      - name: Bundle interactive admin recovery command
-        run: ./node_modules/.bin/esbuild ./crm/scripts/reset-primary-admin-password.ts --bundle --platform=node --format=cjs --outfile=crm/dist/admin-reset.cjs
       - name: Build and verify CRM-only release archive
         shell: bash
         env:
@@ -97,9 +92,7 @@ jobs:
           set -Eeuo pipefail
           [[ "$REVIEW_SHA" =~ ^[a-f0-9]{40}$ ]]
           test -s crm/dist/index.html
-          test -s crm/dist/admin-reset.cjs
           node --check crm/dist/server.cjs
-          node --check crm/dist/admin-reset.cjs
           printf '{"scope":"sanatpish-crm","revision":"%s"}\n' "$REVIEW_SHA" > crm/dist/release-revision.json
           bundle="sanatpish-crm-$REVIEW_SHA.tgz"
           tar --exclude='*.map' -C crm -czf "$RUNNER_TEMP/$bundle" dist
