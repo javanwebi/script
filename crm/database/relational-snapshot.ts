@@ -290,13 +290,17 @@ export function makeRelationalSchemaPlan(
   return { snapshotSkeleton, specs, orderedSpecs };
 }
 
+declare const __CRM_RELEASE_MAPPING_TEXT__: string | undefined;
+
 export async function loadRelationalSnapshot(
   client: SqlExecutor,
   options: { mappingPath?: string } = {},
 ): Promise<RelationalSnapshot> {
   const root = repositoryRoot();
   const mappingPath = options.mappingPath || path.join(root, 'crm', 'docs', 'POSTGRESQL_FIELD_MAPPING.md');
-  const mappingText = await fs.readFile(mappingPath, 'utf8');
+  const mappingText = !options.mappingPath && typeof __CRM_RELEASE_MAPPING_TEXT__ === 'string'
+    ? __CRM_RELEASE_MAPPING_TEXT__
+    : await fs.readFile(mappingPath, 'utf8');
   const rules = parseRelationalMapping(mappingText);
   if (!rules.length) throw new Error('سند نگاشت CRM خالی است.');
 

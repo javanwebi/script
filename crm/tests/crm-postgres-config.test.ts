@@ -42,3 +42,17 @@ test('URL options cannot override the verified PostgreSQL TLS options',()=>{
   assert.equal(u.searchParams.get('application_name'),'crm');
   assert.equal(u.pathname,'/postgres');
 });
+
+import {readCrmReleaseRevision} from '../server/releaseRevision.ts';
+test('health revision comes from the exact packaged CRM marker, not a guessed environment SHA',()=>{
+  const root=mkdtempSync(join(tmpdir(),'crm-revision-'));
+  try{
+    assert.equal(readCrmReleaseRevision(root),null);
+    mkdirSync(join(root,'dist'));
+    const marker=join(root,'dist','release-revision.json');
+    writeFileSync(marker,JSON.stringify({scope:'sanatpish-crm',revision:'a'.repeat(40)}));
+    assert.equal(readCrmReleaseRevision(root),'a'.repeat(40));
+    writeFileSync(marker,JSON.stringify({scope:'another-service',revision:'a'.repeat(40)}));
+    assert.equal(readCrmReleaseRevision(root),null);
+  }finally{rmSync(root,{recursive:true,force:true});}
+});

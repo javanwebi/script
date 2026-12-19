@@ -58,6 +58,7 @@ import { createFinanceSupplyRouter } from './server/routes/financeSupplyRoutes.t
 import { createCrmModulesRouter } from './server/routes/crmModulesRoutes.ts';
 import { createDossierRouter } from './server/routes/dossierRoutes.ts';
 import { createPostgresCrmRuntime } from './server/postgresRuntime.ts';
+import { readCrmReleaseRevision } from './server/releaseRevision.ts';
 import { assertCrmRuntimeDatabase } from './server/postgresConfig.ts';
 import { checkSepidarSale,sepidarSalesRequired } from './server/sepidarSalesGate.ts';
 import { startSepidarDurableSync } from './server/sepidarDurableSync.ts';
@@ -75,6 +76,14 @@ if (postgresCrmRuntime) installCrmRepositoryAdapter(postgresCrmRuntime.adapter);
 
 export const app = express();
 const PORT = Number(process.env.PORT || 3000);
+let crmStartupReady = false;
+app.get('/healthz', (_req, res) => {
+  const revision = readCrmReleaseRevision();
+  const ok = crmStartupReady && (process.env.NODE_ENV !== 'production' || revision !== null);
+  res.set('Cache-Control', 'no-store').status(ok ? 200 : 503).json({
+    ok, service: 'sanatpish-crm', mode: CRM_PREVIEW_MODE ? 'preview' : 'application', revision,
+  });
+});
 
 app.use(express.json({ limit: '15mb' }));
 if (postgresCrmRuntime) app.use(postgresCrmRuntime.middleware);
@@ -3747,6 +3756,16 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distPath = path.join(process.cwd(), 'dist');
+    // The executable bundle includes server-only mapping metadata, never a public asset.
+    app.use((req, res, next) => {
+      try {
+        const requested = path.posix.basename(decodeURIComponent(req.path).replaceAll('\\', '/'));
+        if (/^server\.cjs(?:\.map)?$/i.test(requested)) return res.sendStatus(404);
+      } catch {
+        return res.sendStatus(400);
+      }
+      next();
+    });
     app.use(express.static(distPath));
     app.get('*', (_req, res) => {
       res.sendFile(path.join(distPath, 'index.html'));
@@ -3754,6 +3773,7 @@ async function startServer() {
   }
 
   app.listen(PORT, '0.0.0.0', () => {
+    crmStartupReady = true;
     console.log(`Sanatpish CRM Server running on port ${PORT}`);
     if (!CRM_PREVIEW_MODE) {
       startSanatpishBackgroundPoller(postgresCrmRuntime?.runWithSnapshot);

@@ -12,3 +12,7 @@ This change is a code-only review. Do not deploy or migrate the operational data
 
 ## Return receipt migration (0008)
 New return requests reserve only delivered/unreturned quantities and are applied once on completed physical receipt after approval. Old records have a NULL marker: previously counted quantities are preserved and must be reconciled manually before further processing. Proposed refunds and accounting credit notes are not executed automatically. Order cancellation is limited to unpaid, unshipped, uninvoiced orders; paid/issued/shipped orders require financial review. The schema migration adds a nullable column only; no existing data is rewritten.
+
+## Operational compatibility and source artifact
+
+The legacy CRM build from the pinned operational base is regression-only and must never carry the current review SHA as a deployable artifact. The exact-source job publishes the verified current CRM archive, embeds its reviewed relational mapping into the server bundle, and supplies the revision marker consumed by /healthz after startup. For an adopted shared runtime the release driver requires explicit opt-in and the verified postgres database name. Configure that runtime and validate an isolated staging copy before public cutover. If a legacy loader rejects the new vendor snapshot JSONB column, retain the table in a restricted holding schema until the compatible release is active; never drop it or move it back while an incompatible runtime is still serving requests. This recovery is manual and separately approved.
