@@ -3,74 +3,84 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createAuthRouter } from '../server/auth.ts';
+import { createSepidarCustomerImportRouter } from '../server/routes/sepidarCustomerImportRoutes.ts';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const read = (file: string) => fs.readFileSync(path.join(root, file), 'utf8');
+type RegisteredRoute = { route?: { path: string; methods: Record<string, boolean> } };
+function registeredRoutes(router: unknown): string[] {
+  const layers = (router as { stack: RegisteredRoute[] }).stack;
+  return layers.flatMap(({ route }) => route
+    ? Object.entries(route.methods).filter(([, enabled]) => enabled).map(([method]) => `${method.toUpperCase()} ${route.path}`)
+    : []);
+}
 
-test('CRM preview is read-only and never falls through to CRM schema migration', () => {
+test('the CRM app uses its active staff API stack and guards preview-only accounting simulation', () => {
   const server = read('crm/server.ts');
-  const auth = read('crm/server/auth.ts');
-  assert.match(server, /CRM_PREVIEW_MODE = process\.env\.CRM_PREVIEW_MODE === '1'/);
-  assert.match(server, /CRM_PREVIEW_READ_ONLY/);
-  const connection = read('server/db/connection.ts');
-  assert.match(connection, /CRM_PREVIEW_MODE==='1'.*default_transaction_read_only=on/);
-  assert.match(server, /!\['GET', 'HEAD', 'OPTIONS'\]\.includes\(req\.method\)/);
-  assert.match(server, /if \(!CRM_PREVIEW_MODE\) startSanatpishBackgroundPoller\(\)/);
-  assert.match(auth, /PREVIEW_ADMIN_ONLY/);
-  assert.match(auth, /public\.user_profiles/);
-  assert.match(auth, /if \(process\.env\.CRM_PREVIEW_MODE === '1'\)/);
-  assert.match(auth, /authBase = process\.env\.CRM_PREVIEW_MODE === '1' \? '\/api\/crm-preview\/auth' : '\/api\/auth'/);
-  const api = read('crm/src/services/crmApi.ts');
-  assert.match(api, /AUTH_BASE = import\.meta\.env\.VITE_CRM_PREVIEW_MODE === 'true' \? '\/api\/crm-preview\/auth' : '\/api\/auth'/);
-  assert.match(auth, /preview_read_only|preview/);
+  const policy = server.indexOf('app.use(crmAuthorizationMiddleware)');
+  const auth = server.indexOf('app.use(createAuthRouter())');
+  const modules = server.indexOf('app.use(createModuleDataRouter())');
+  assert.ok(policy >= 0 && auth > policy && modules > auth, 'route policy must precede the authenticated CRM routers');
+  assert.doesNotMatch(server, /\/api\/crm-preview/);
+  assert.match(server, /simulatePercentChange !== undefined && \(isSepidar \|\| process\.env\.CRM_PREVIEW_MODE !== '1'\)/);
+  assert.match(server, /SEPIDAR_READ_ONLY/);
+  assert.match(server, /app\.get\('\/api\/crm\/bootstrap', \(req, res\) =>/);
+  assert.match(server, /filterRecordsByDataScope\(ctx, db\.contacts, db\)/);
 });
 
-test('CRM preview ships clearly marked demo records and a same-origin /crm asset base', () => {
-  const database = read('crm/server/db.ts');
-  const vite = read('crm/vite.config.ts');
-  const app = read('crm/src/App.tsx');
-  assert.match(database, /preview-customer-1/);
-  assert.match(database, /preview-deal-1/);
-  assert.match(database, /preview-sku-hs-100/);
-  assert.match(database, /sanatpishConfig\.clientSecret = ''/);
-  assert.match(database, /smsGatewayConfig\.apiKey = ''/);
-  assert.match(database, /apiKeyOrToken: previewMode \? ''/);
-  assert.match(vite, /base: '\/crm\/'/);
-  assert.match(app, /نسخه پیش‌نمایش CRM صنعت‌پیش/);
-  assert.match(app, /VITE_CRM_PREVIEW_MODE/);
-  const authGate = read('crm/src/components/AuthGate.tsx');
-  assert.match(authGate, /ورود مدیر مجموعه به پیش‌نمایش CRM/);
-  assert.match(authGate, /href="\/admin"/);
+test('the production mount exposes status and bounded Sepidar resource preview, not customer-import writes', () => {
+  const server = read('crm/server.ts');
+  assert.match(server, /createSepidarCustomerImportRouter\(\{ statusOnly: true, allowProvisionedResources: true \}\)/);
+  const routes = registeredRoutes(createSepidarCustomerImportRouter({ statusOnly: true, allowProvisionedResources: true })).sort();
+  assert.deepEqual(routes, [
+    'GET /api/crm/contacts/:id/sepidar',
+    'GET /api/crm/sepidar/customer-import',
+    'GET /api/crm/sepidar/prices',
+    'GET /api/crm/sepidar/resource-preview',
+    'GET /api/crm/sepidar/stock',
+    'POST /api/crm/contacts/:id/sepidar/link',
+    'POST /api/crm/sepidar/resource-preview',
+  ]);
+  assert.ok(!routes.includes('POST /api/crm/sepidar/customer-import'));
+  assert.ok(!registeredRoutes(createSepidarCustomerImportRouter()).includes('POST /api/crm/sepidar/customer-import'), 'legacy/default router must also remain non-importing');
+  const sepidar = read('crm/server/sepidarV101Customer.ts');
+  assert.match(sepidar, /method:'GET'/);
+  assert.doesNotMatch(sepidar, /method\s*:\s*['"](?:POST|PUT|PATCH|DELETE)['"]/i);
 });
 
-test('admin CRM entry opens the same-origin CRM workspace', () => {
+test('staff login uses the supported auth endpoints and keeps bearer credentials in memory only', () => {
+  const authRoutes = registeredRoutes(createAuthRouter());
+  assert.ok(authRoutes.includes('GET /api/auth/status'));
+  assert.ok(authRoutes.includes('POST /api/auth/login'));
+  assert.ok(authRoutes.includes('POST /api/auth/setup-admin'));
+  assert.ok(authRoutes.includes('GET /api/auth/me'));
+  assert.ok(!authRoutes.some(route => route.includes('crm-preview')));
+  const client = read('crm/src/services/crmApi.ts');
+  assert.match(client, /let inMemoryAuthToken: string \| null = null/);
+  assert.match(client, /\/api\/auth\/login/);
+  const executableClient = client.replace(/^\s*\/\/.*$/gm, '');
+  assert.doesNotMatch(executableClient, /localStorage|sessionStorage|CRM_PREVIEW_MODE|crm-preview/);
+});
+
+test('the admin opens the standalone CRM bundle; no legacy preview VPS or Nginx installer is part of this contract', () => {
+  const navigation = read('src/admin/adminCrmNavigation.ts');
   const admin = read('src/admin/AdminLayout.tsx');
-  assert.match(admin, /window\.location\.assign\('\/crm\/'\)/);
-  assert.match(admin, /id: 'crm_workspace'/);
-  assert.match(admin, /label: 'CRM صنعت پیش'/);
-});
-
-test('VPS preview deploy uses an isolated port and preserves the main website release', () => {
-  const deploy = read('ops/deploy-crm-preview-vps.sh');
-  assert.match(deploy, /127\.0\.0\.1:3021:3000/);
-  assert.match(deploy, /127\.0\.0\.1:3013/);
-  assert.match(deploy, /CRM_PREVIEW_MODE=1/);
-  assert.match(deploy, /allowed=\{/);
-  assert.match(deploy, /SUPABASE_PUBLISHABLE_KEY/);
-  assert.doesNotMatch(deploy, /SUPABASE_SERVICE_ROLE_KEY|SANATPISH_CLIENT_SECRET|SMS_GATEWAY_API_KEY/);
-  assert.match(deploy, /nginx -t/);
-  assert.match(deploy, /\[\"nginx\", \"-T\"\]/);
-  assert.match(deploy, /CRM_PREVIEW_NGINX_VHOST_FILE=/);
-  assert.doesNotMatch(deploy, /sanatpish-domain-20261103\.conf/);
-  assert.match(deploy, /CRM_PREVIEW_DEPLOY_OK/);
-  assert.match(deploy, /CRM_PREVIEW_AUTH_GATE_OK/);
-  assert.match(deploy, /CRM_PREVIEW_WRITE_GUARD_OK/);
-  assert.match(deploy, /CRM_PREVIEW_LOCAL_AUTH_ROUTE_OK/);
-  assert.match(deploy, /CRM_PREVIEW_PUBLIC_AUTH_ROUTE_OK/);
-  assert.match(deploy, /CRM_PREVIEW_PUBLIC_AUTH_ROUTE_FAILED/);
-  assert.match(deploy, /MAIN_WEBSITE_HEALTH_UNCHANGED/);
-  assert.match(deploy, /location \^~ \/api\/crm-preview\/auth\//);
-  assert.doesNotMatch(deploy, /location \^~ \/api\/auth\//);
-  assert.doesNotMatch(deploy, /location \^~ \/api\/v1\//);
-  assert.match(deploy, /refusing to replace it automatically/i);
+  assert.match(navigation, /CRM_WORKSPACE_PATH = '\/crm\/'/);
+  assert.match(admin, /href=\{CRM_WORKSPACE_PATH\}/);
+  const pkg = JSON.parse(read('crm/package.json')) as { scripts: Record<string, string> };
+  assert.match(pkg.scripts.build, /vite build/);
+  assert.match(pkg.scripts.build, /node scripts\/build-server\.mjs/);
+  const serverBuild = read('crm/scripts/build-server.mjs');
+  assert.match(serverBuild, /outfile: 'dist\/server\.cjs'/);
+  assert.match(serverBuild, /POSTGRESQL_FIELD_MAPPING\.md/);
+  assert.match(serverBuild, /__CRM_RELEASE_MAPPING_TEXT__/);
+  assert.equal(pkg.scripts.start, 'node dist/server.cjs');
+  const release = read('ops/deploy-crm-bundle.py');
+  assert.match(release, /CRM_RUNTIME_BACKEND.*postgres/);
+  assert.match(release, /DATA_BACKEND.*postgres/);
+  assert.match(release, /DATABASE_SCHEMA.*crm/);
+  assert.match(release, /CRM_DATABASE_NAME.*sanatpish_crm/);
+  assert.doesNotMatch(release, /deploy-crm-preview-vps/);
+  assert.ok(!fs.existsSync(path.join(root, 'ops/deploy-crm-preview-vps.sh')));
 });

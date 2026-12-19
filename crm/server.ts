@@ -8,6 +8,7 @@ import {
   appendCustomerEventInDb,
   computeProformaFinancials,
   crmRepo,
+  installCrmRepositoryAdapter,
   formatJalaliDate,
   formatPersianDateTime,
   generateSupabaseSqlSchema,
@@ -56,25 +57,53 @@ import { createOperationsRouter } from './server/routes/operationsRoutes.ts';
 import { createFinanceSupplyRouter } from './server/routes/financeSupplyRoutes.ts';
 import { createCrmModulesRouter } from './server/routes/crmModulesRoutes.ts';
 import { createDossierRouter } from './server/routes/dossierRoutes.ts';
+import { createPostgresCrmRuntime } from './server/postgresRuntime.ts';
+import { readCrmReleaseRevision } from './server/releaseRevision.ts';
+import { assertCrmRuntimeDatabase } from './server/postgresConfig.ts';
+import { checkSepidarSale,sepidarSalesRequired } from './server/sepidarSalesGate.ts';
+import { startSepidarDurableSync } from './server/sepidarDurableSync.ts';
+import { createSepidarCustomerImportRouter } from './server/routes/sepidarCustomerImportRoutes.ts';
+import { createModuleDataRouter } from './server/routes/moduleDataRoutes.ts';
+import { crmAuthorizationMiddleware } from './server/authorization.ts';
+import { CustomerPortalOwnershipError, customerPortalOperations, isPortalCustomerKey } from './server/customerPortalOperations.ts';
 
 dotenv.config();
 
-const app = express();
-const PORT = 3000;
+const CRM_PREVIEW_MODE = process.env.CRM_PREVIEW_MODE === '1';
+const CRM_POSTGRES_RUNTIME = process.env.CRM_RUNTIME_BACKEND === 'postgres';
+const postgresCrmRuntime = CRM_POSTGRES_RUNTIME ? createPostgresCrmRuntime() : null;
+if (postgresCrmRuntime) installCrmRepositoryAdapter(postgresCrmRuntime.adapter);
+
+export const app = express();
+const PORT = Number(process.env.PORT || 3000);
+let crmStartupReady = false;
+app.get('/healthz', (_req, res) => {
+  const revision = readCrmReleaseRevision();
+  const ok = crmStartupReady && (process.env.NODE_ENV !== 'production' || revision !== null);
+  res.set('Cache-Control', 'no-store').status(ok ? 200 : 503).json({
+    ok, service: 'sanatpish-crm', mode: CRM_PREVIEW_MODE ? 'preview' : 'application', revision,
+  });
+});
 
 app.use(express.json({ limit: '15mb' }));
+if (postgresCrmRuntime) app.use(postgresCrmRuntime.middleware);
 
 // Block any direct HTTP access to the server-side JSON database directory
 app.use('/data', (_req, res) => {
   res.status(403).json({ ok: false, error: 'دسترسی مستقیم به فایل‌های دیتابیس مجاز نیست.' });
 });
 
-// Mount Auth & Modular CRM Routers
+// The policy guard wraps every CRM route, including staff/role routes housed in
+// the auth router. Explicit public and session routes are allowlisted by policy.
+app.use(crmAuthorizationMiddleware);
 app.use(createAuthRouter());
+app.use(createModuleDataRouter());
 app.use(createOperationsRouter());
 app.use(createFinanceSupplyRouter());
 app.use(createCrmModulesRouter());
 app.use(createDossierRouter());
+// Sepidar previews use existing GET-only service contracts. The import/apply route is never mounted.
+app.use(createSepidarCustomerImportRouter({ statusOnly: true, allowProvisionedResources: true }));
 
 // Enforce staff authentication globally on internal CRM, integrations (non-webhook), and legacy SMS routes
 app.use((req, res, next) => {
@@ -191,6 +220,9 @@ function sanitizeDbForClient(ctx?: EffectiveStaffContext) {
       apiKey: undefined,
       password: db.smsGatewayConfig?.password ? '••••••••' : '',
       hasPassword: Boolean(db.smsGatewayConfig?.password),
+      webhookSecretMasked: maskSecret(db.smsGatewayConfig?.webhookSecret || ''),
+      hasWebhookSecret: Boolean(db.smsGatewayConfig?.webhookSecret),
+      webhookSecret: undefined,
     },
     dailyTasks:
       !ctx || ctx.isSuperAdmin || hasStaffPermission(ctx, 'staff', 'view')
@@ -399,10 +431,10 @@ function buildCustomerPortalPayload(contact: ContactRecord) {
       lastSyncedAt: priceList?.lastSyncedAt || null,
     },
     paymentTerms: {
-      allowedMethods: contact.paymentProfile.allowedMethods,
-      defaultMethod: contact.paymentProfile.defaultMethod,
+      allowedMethods: [...new Set([...contact.paymentProfile.allowedMethods, 'cash'])],
+      defaultMethod: null,
       cash: {
-        enabled: contact.paymentProfile.allowedMethods.includes('cash'),
+        enabled: true,
         discountPercent: contact.paymentProfile.cashDiscountPercent || 0,
       },
       credit: {
@@ -473,6 +505,11 @@ app.get('/api/health', (_req, res) => {
   });
 });
 
+app.get('/api/crm/bootstrap/version', (_req, res) => {
+  const db = crmRepo.read();
+  res.json({ ok: true, version: db.meta.updatedAt });
+});
+
 app.get('/api/crm/bootstrap', (req, res) => {
   res.json({ ok: true, data: sanitizeDbForClient(req.staffAuth) });
 });
@@ -536,17 +573,15 @@ app.post('/api/crm/contacts', (req, res) => {
     description: body.description ? String(body.description).trim() : undefined,
     role: body.role ? String(body.role).trim() : undefined,
     fieldOfActivity: body.fieldOfActivity ? String(body.fieldOfActivity).trim() : undefined,
-    owner: body.owner || 'حامد ریسمانیان',
+    owner: String(body.owner || req.staffAuth?.user.fullName || 'کاربر CRM'),
     visibilityPermission: body.visibilityPermission || 'همه افراد شرکت',
     categories: Array.isArray(body.categories) ? body.categories.filter(Boolean) : [],
     priceListId: chosenPriceList.id,
     gradeCode: chosenPriceList.code,
     paymentProfile: {
-      allowedMethods:
-        Array.isArray(body.paymentProfile?.allowedMethods) &&
-        body.paymentProfile.allowedMethods.length > 0
-          ? body.paymentProfile.allowedMethods
-          : ['cash'],
+      allowedMethods: Array.isArray(body.paymentProfile?.allowedMethods)
+        ? [...new Set((body.paymentProfile.allowedMethods as string[]).filter((method) => ['cash', 'credit', 'check'].includes(method)))] as PaymentMethodType[]
+        : [],
       defaultMethod: body.paymentProfile?.defaultMethod || 'cash',
       cashDiscountPercent: Number(body.paymentProfile?.cashDiscountPercent) || 0,
       creditLimit: Number(body.paymentProfile?.creditLimit) || 0,
@@ -909,7 +944,6 @@ app.post('/api/crm/import/contacts', (req, res) => {
       if (payText.includes('نقد') || payText.includes('cash')) allowedMethods.push('cash');
       if (payText.includes('اعتبار') || payText.includes('credit')) allowedMethods.push('credit');
       if (payText.includes('چک') || payText.includes('check')) allowedMethods.push('check');
-      if (allowedMethods.length === 0) allowedMethods.push('cash');
 
       const creditLimit = Number(normalizeDigits(String(raw.creditLimit || '0')).replace(/,/g, '')) || 0;
       const checkLimit = Number(normalizeDigits(String(raw.checkLimit || '0')).replace(/,/g, '')) || 0;
@@ -1342,7 +1376,7 @@ app.post('/api/crm/deals', (req, res) => {
     companyName: body.companyName,
     priceListId: body.priceListId,
     gradeCode: body.gradeCode,
-    paymentMethod: body.paymentMethod || 'cash',
+    paymentMethod: body.paymentMethod || undefined,
     amount: Number(body.amount) || 0,
     currency: body.currency || 'IRR',
     stageId: body.stageId || db.pipelines[0]?.stages[0]?.id || 'negotiation',
@@ -1581,6 +1615,10 @@ app.post('/api/integrations/accounting/sync-prices', async (req, res) => {
   const { simulatePercentChange } = req.body || {};
   const db = crmRepo.read();
   const cfg = db.accountingConfig;
+  const isSepidar = /sepidar|سپیدار/i.test(cfg.providerName || '');
+  if (simulatePercentChange !== undefined && (isSepidar || process.env.CRM_PREVIEW_MODE !== '1')) {
+    return res.status(403).json({ ok: false, code: isSepidar ? 'SEPIDAR_READ_ONLY' : 'OPERATIONAL_SIMULATION_DISABLED', error: 'شبیه‌سازی تغییر موجودی یا قیمت در محیط عملیاتی ممنوع است.' });
+  }
   const now = new Date().toISOString();
 
   let incomingItems: any[] = [];
@@ -1795,71 +1833,14 @@ app.post('/api/integrations/accounting/webhook/price-update', async (req, res) =
   res.json({ ok: true, updatedCount, webhookLog });
 });
 
-// Outbound: Push approved deal / proforma invoice to Accounting API
-app.post('/api/integrations/accounting/push-deal/:dealId', async (req, res) => {
-  const db = crmRepo.read();
-  const dealIdx = db.deals.findIndex((d) => d.id === req.params.dealId);
-  if (dealIdx === -1) return res.status(404).json({ ok: false, error: 'معامله یافت نشد.' });
-
-  const deal = db.deals[dealIdx];
-  const cfg = db.accountingConfig;
-  const invoiceNo = `ACC-PF-${Math.floor(10000 + Math.random() * 90000)}`;
-
-  const outboundPayload = {
-    crmDealId: deal.id,
-    dealCode: deal.code,
-    customerName: deal.customerName,
-    gradeCode: deal.gradeCode || 'E',
-    paymentMethod: deal.paymentMethod || 'cash',
-    totalAmount: deal.amount,
-    currency: deal.currency,
-    items: deal.productList || [],
-  };
-
-  let mode: 'live' | 'simulation' = 'simulation';
-  let summary = `پیش‌فاکتور «${deal.title}» با شماره ${invoiceNo} آماده و ثبت خروجی حسابداری شد.`;
-
-  if (cfg.baseUrl) {
-    const target = `${cfg.baseUrl.replace(/\/$/, '')}${cfg.endpoints.pushInvoicePath}`;
-    const check = validateExternalHttpUrl(target);
-    if (check.valid) {
-      try {
-        const resp = await fetch(check.url!.toString(), {
-          method: 'POST',
-          headers: buildAccountingHeaders(cfg),
-          body: JSON.stringify(outboundPayload),
-          signal: AbortSignal.timeout(5000),
-        });
-        mode = 'live';
-        if (resp.ok) {
-          summary = `پیش‌فاکتور «${deal.title}» با موفقیت به API حسابداری ارسال شد (شماره ${invoiceNo}).`;
-        }
-      } catch {
-        summary = `سرور حسابداری در دسترس نبود؛ خروجی پیش‌فاکتور «${deal.title}» در صف ارسال حسابداری ثبت شد (${invoiceNo}).`;
-      }
-    }
-  }
-
-  crmRepo.update((d) => {
-    d.deals[dealIdx] = {
-      ...d.deals[dealIdx],
-      accountingSyncStatus: 'synced',
-      accountingInvoiceNo: invoiceNo,
-    };
-    d.accountingLogs.unshift({
-      id: `acclog-${Date.now()}`,
-      timestamp: formatPersianDateTime(),
-      direction: 'OUTBOUND',
-      resource: 'invoice',
-      mode,
-      status: 'success',
-      affectedCount: 1,
-      summary,
-      payloadPreview: JSON.stringify(outboundPayload).slice(0, 350),
-    });
+// Accounting output is intentionally disabled at the server boundary. UI/provider labels are not a security control.
+app.post('/api/integrations/accounting/push-deal/:dealId', (req, res) => {
+  const isNamedSepidar = /sepidar|سپیدار/i.test(crmRepo.read().accountingConfig.providerName || '');
+  return res.status(405).json({
+    ok: false,
+    code: isNamedSepidar ? 'SEPIDAR_READ_ONLY' : 'ACCOUNTING_WRITE_DISABLED',
+    error: 'ارسال داده به نرم‌افزار حسابداری از این مسیر غیرفعال است؛ عملیات خروجی فقط پس از مجوز مستقل سرور قابل افزودن است.',
   });
-
-  res.json({ ok: true, invoiceNo, summary });
 });
 
 // ==================== WEBSITE (sanatpish.com) INTEGRATION MANAGEMENT ====================
@@ -1930,6 +1911,31 @@ app.post('/api/integrations/website/test-webhook', async (_req, res) => {
 });
 
 // ==================== PUBLIC VERSIONED API FOR sanatpish.com (React) ====================
+app.get('/api/v1/portal/customer/:identifier/operations', requireWebsiteApiKey, (req, res) => {
+  res.setHeader('Cache-Control', 'private, no-store');
+  const customerKey = String(req.params.identifier || '');
+  if (!isPortalCustomerKey(customerKey)) return res.status(400).json({ ok: false, code: 'CUSTOMER_KEY_INVALID' });
+  try {
+    const resource = String(req.query.resource || 'orders');
+    const page = Number(req.query.page || 1);
+    const pageSize = Number(req.query.pageSize || 20);
+    const sort = String(req.query.sort || 'recent');
+    const query = String(req.query.q || '').trim();
+    const status = String(req.query.status || '').trim();
+    if (!['orders', 'shipments'].includes(resource) || !Number.isSafeInteger(page) || page < 1 || page > 100000 ||
+        !Number.isSafeInteger(pageSize) || pageSize < 1 || pageSize > 50 || query.length > 120 ||
+        !['recent', 'oldest', 'number'].includes(sort) || status.length > 40)
+      return res.status(400).json({ ok: false, code: 'CUSTOMER_OPERATIONS_QUERY_INVALID' });
+    const operations = customerPortalOperations(crmRepo.read(), customerKey, {
+      resource: resource as 'orders' | 'shipments', page, pageSize, sort: sort as 'recent' | 'oldest' | 'number', q: query, status,
+    });
+    return res.json({ ok: true, data: operations });
+  } catch (error) {
+    if (error instanceof CustomerPortalOwnershipError) return res.status(error.status).json({ ok: false, code: error.code });
+    return res.status(503).json({ ok: false, code: 'CUSTOMER_OPERATIONS_UNAVAILABLE' });
+  }
+});
+
 app.get('/api/v1/portal/customer/:identifier', requireWebsiteApiKey, (req, res) => {
   const rawId = normalizeDigits(decodeURIComponent(req.params.identifier));
   const db = crmRepo.read();
@@ -1945,12 +1951,70 @@ app.get('/api/v1/portal/customer/:identifier', requireWebsiteApiKey, (req, res) 
   }
 
   const payload = buildCustomerPortalPayload(contact);
+  const customerShipments = db.shipments
+    .filter((shipment) => shipment.contactId === contact.id)
+    .map((shipment) => ({
+      id: shipment.id,
+      code: shipment.code,
+      orderId: shipment.orderId,
+      orderNumber: shipment.orderNumber,
+      method: shipment.method,
+      carrierName: shipment.carrierName || null,
+      trackingCode: shipment.trackingCode || null,
+      status: shipment.status,
+      delayReason: shipment.delayReason || null,
+      requestedDeliveryDate: shipment.requestedDeliveryDate || null,
+      agreedDeliveryDate: shipment.agreedDeliveryDate || null,
+      actualDeliveredDate: shipment.actualDeliveredDate || null,
+      receiptNote: shipment.receiptNote || null,
+      updatedAt: shipment.updatedAt,
+    }));
+  const customerOrders = db.orders
+    .filter((order) => order.contactId === contact.id)
+    .map((order) => {
+      const relatedShipments = customerShipments.filter((shipment) => shipment.orderId === order.id);
+      const latestShipment = relatedShipments[0];
+      const nextAction = order.status === 'cancelled'
+        ? 'برای بررسی سفارش لغوشده با پشتیبانی تماس بگیرید.'
+        : latestShipment?.status === 'ready' && latestShipment.method === 'in_person_pickup'
+          ? 'سفارش آماده تحویل حضوری است؛ اکنون برای دریافت مراجعه کنید.'
+          : latestShipment?.status === 'delayed'
+            ? 'علت تأخیر و زمان جدید را از پشتیبانی پیگیری کنید.'
+            : latestShipment?.status === 'in_transit'
+              ? (latestShipment.trackingCode ? 'مرسوله را با کد رهگیری ثبت‌شده پیگیری کنید.' : 'اطلاعات رهگیری هنوز ثبت نشده است؛ منتظر به‌روزرسانی بمانید.')
+              : latestShipment?.status === 'delivered'
+                ? 'سفارش تحویل شده است؛ سوابق در همین بخش می‌ماند.'
+                : order.financialStatus === 'paid' || order.financialStatus === 'credit_approved'
+                  ? 'وضعیت آماده‌سازی و زمان تحویل پس از ثبت انبار در همین صفحه به‌روز می‌شود.'
+                  : 'پرداخت یا شرایط اعتباری در انتظار بررسی واحد مالی است.';
+      return {
+        id: order.id,
+        orderNumber: order.orderNumber,
+        proformaId: order.proformaId || null,
+        finalInvoiceId: order.finalInvoiceId || null,
+        status: order.status,
+        financialStatus: order.financialStatus,
+        supplyStatus: order.supplyStatus,
+        shippingStatus: order.shippingStatus,
+        paymentMethod: order.paymentMethod,
+        payableAmount: order.payableAmount,
+        currency: order.currency,
+        requestedDeliveryDate: order.requestedDeliveryDate || null,
+        agreedDeliveryDate: order.agreedDeliveryDate || null,
+        actualDeliveryDate: order.actualDeliveryDate || null,
+        nextAction,
+        shipments: relatedShipments,
+        updatedAt: order.updatedAt,
+      };
+    });
   res.json({
     ok: true,
     customer: payload.customer,
     portal: payload.portal,
     pricing: payload.pricing,
     paymentTerms: payload.paymentTerms,
+    orders: customerOrders,
+    shipments: customerShipments,
   });
 });
 
@@ -1979,8 +2043,8 @@ app.get('/api/v1/portal/prices/:identifier', requireWebsiteApiKey, (req, res) =>
   res.json({ ok: true, data: buildCustomerPortalPayload(contact) });
 });
 
-app.post('/api/v1/webhooks/website/order', requireWebsiteApiKey, (req, res) => {
-  const { customerIdentifier, paymentMethod = 'cash', items = [], note = '' } = req.body || {};
+app.post('/api/v1/webhooks/website/order', requireWebsiteApiKey, async (req, res) => {
+  const { customerIdentifier, paymentMethod, items = [], note = '' } = req.body || {};
   const idClean = normalizeDigits(String(customerIdentifier || ''));
   const db = crmRepo.read();
 
@@ -1995,13 +2059,21 @@ app.post('/api/v1/webhooks/website/order', requireWebsiteApiKey, (req, res) => {
     return res.status(404).json({ ok: false, error: 'Customer not found in CRM.' });
   }
 
-  if (!contact.paymentProfile.allowedMethods.includes(paymentMethod as PaymentMethodType)) {
+  if (!paymentMethod) {
+    return res.status(400).json({ ok: false, code: 'PAYMENT_METHOD_REQUIRED', error: 'روش پرداخت باید صریحاً از سوی مشتری انتخاب شود.' });
+  }
+  if (paymentMethod !== 'cash' && !contact.paymentProfile.allowedMethods.includes(paymentMethod as PaymentMethodType)) {
     return res.status(422).json({
       ok: false,
       error: `روش پرداخت «${paymentMethod}» برای این مشتری در CRM فعال نیست.`,
       allowedMethods: contact.paymentProfile.allowedMethods,
     });
   }
+
+  const sourceGate=await checkSepidarSale(db,{
+    items:Array.isArray(items)?items.map((it:any)=>({sku:db.priceListItems.find(p=>p.sku===it.sku||p.id===it.id)?.sku})):[],
+    resources:['prices','stock'],creditContactId:contact.id,requireCredit:paymentMethod==='credit'});
+  if(!sourceGate.ok)return res.status(409).json(sourceGate);
 
   // Price items strictly from the customer's assigned Grade on the server (never trust client prices!)
   let totalAmount = 0;
@@ -2080,7 +2152,7 @@ app.post('/api/v1/webhooks/website/order', requireWebsiteApiKey, (req, res) => {
 
   crmRepo.update((d) => {
     d.deals.unshift(newDeal);
-    if (paymentMethod === 'credit') {
+    if (paymentMethod === 'credit' && !sepidarSalesRequired(process.env)) {
       const cIdx = d.contacts.findIndex((c) => c.id === contact.id);
       if (cIdx >= 0) {
         d.contacts[cIdx].paymentProfile.creditUsed += totalWithTax;
@@ -2107,6 +2179,8 @@ function buildWebsiteProformaPayload(proforma: ProformaRecord) {
   const seller = db.sellerProfile;
   const isFinal = proforma.status === 'final_invoice_issued';
   const showStamp = isFinal ? Boolean(finalInvoice?.includeStamp ?? proforma.includeStampOnFinalInvoice) : false;
+  const configuredPaymentMethods = contact?.paymentProfile?.allowedMethods || proforma.allowedPaymentMethods || [];
+  const allowedPaymentMethods = [...new Set([...configuredPaymentMethods, 'cash'])];
 
   return {
     proformaId: proforma.id,
@@ -2122,6 +2196,7 @@ function buildWebsiteProformaPayload(proforma: ProformaRecord) {
     stampImageDataUrl: showStamp ? seller.stampImageDataUrl || null : null,
     issueDateJalali: proforma.issueDateJalali,
     validUntilJalali: proforma.validUntilJalali,
+    priceValidityDate: proforma.priceValidityDate || null,
     validityDays: proforma.validityDays,
     seller: {
       name: seller.name,
@@ -2147,8 +2222,8 @@ function buildWebsiteProformaPayload(proforma: ProformaRecord) {
     },
     paymentPolicy: {
       salesTermMode: proforma.salesTermMode,
-      allowedMethods: contact?.paymentProfile?.allowedMethods || proforma.allowedPaymentMethods,
-      defaultMethod: contact?.paymentProfile?.defaultMethod || proforma.allowedPaymentMethods[0] || 'cash',
+      allowedMethods: allowedPaymentMethods,
+      defaultMethod: null,
       cashDiscountPercent: contact?.paymentProfile?.cashDiscountPercent || 0,
       creditLimit: contact?.paymentProfile?.creditLimit || 0,
       creditUsed: contact?.paymentProfile?.creditUsed || 0,
@@ -2200,7 +2275,7 @@ function upsertLinkedDealForProforma(proforma: ProformaRecord, targetStageId: st
         stageId: stage?.id || d.deals[existingIdx].stageId,
         stageName: stage?.title || d.deals[existingIdx].stageName,
         status: dealStatus,
-        paymentMethod: proforma.selectedPaymentMethod || d.deals[existingIdx].paymentMethod,
+        paymentMethod: proforma.selectedPaymentMethod,
         products: productsText,
         productList,
         updatedAt: new Date().toISOString(),
@@ -2216,7 +2291,7 @@ function upsertLinkedDealForProforma(proforma: ProformaRecord, targetStageId: st
         companyName: proforma.buyer.companyName,
         priceListId: contact?.priceListId,
         gradeCode: contact?.gradeCode,
-        paymentMethod: proforma.selectedPaymentMethod || proforma.allowedPaymentMethods[0] || 'cash',
+        paymentMethod: proforma.selectedPaymentMethod,
         amount: proforma.payableAmount,
         currency: proforma.currency,
         stageId: stage?.id || 'pricing',
@@ -2315,10 +2390,8 @@ app.put('/api/crm/seller-profile', (req, res) => {
         body.defaultTaxPercent !== undefined
           ? Math.min(100, Math.max(0, Number(body.defaultTaxPercent) || 0))
           : d.sellerProfile.defaultTaxPercent,
-      defaultValidityDays:
-        body.defaultValidityDays !== undefined
-          ? Math.min(365, Math.max(0, Number(body.defaultValidityDays) || 0))
-          : d.sellerProfile.defaultValidityDays,
+      // All new customer-facing proformas use the approved 24-hour validity.
+      defaultValidityDays: 1,
       nextProformaSerial:
         body.nextProformaSerial !== undefined
           ? Math.max(1, Math.floor(Number(body.nextProformaSerial) || d.sellerProfile.nextProformaSerial))
@@ -2485,10 +2558,10 @@ app.post('/api/crm/proformas', (req, res) => {
     ? db.contacts.find((c) => c.id === body.contactId)
     : undefined;
 
-  const validityDays =
-    body.validityDays !== undefined
-      ? Math.max(0, Number(body.validityDays) || 0)
-      : db.sellerProfile.defaultValidityDays;
+  if(sepidarSalesRequired(process.env)&&body.status!==undefined&&!['inquiry_new','proforma_draft'].includes(body.status)){
+    return res.status(409).json({ok:false,code:'PROFORMA_WORKFLOW_REQUIRED',error:'پیش‌فاکتور ابتدا باید به‌صورت پیش‌نویس ثبت شود.'});
+  }
+  const validityDays = 1;
 
   const financials = computeProformaFinancials({
     items: Array.isArray(body.items) ? body.items : [],
@@ -2500,10 +2573,9 @@ app.post('/api/crm/proformas', (req, res) => {
       body.taxPercent !== undefined ? Number(body.taxPercent) : db.sellerProfile.defaultTaxPercent,
   });
 
-  const allowedMethods: PaymentMethodType[] =
-    Array.isArray(body.allowedPaymentMethods) && body.allowedPaymentMethods.length > 0
-      ? body.allowedPaymentMethods
-      : contact?.paymentProfile?.allowedMethods || ['cash'];
+  const allowedMethods: PaymentMethodType[] = Array.isArray(body.allowedPaymentMethods)
+    ? body.allowedPaymentMethods.filter((method: string) => ['cash', 'credit', 'check'].includes(method))
+    : contact?.paymentProfile?.allowedMethods || [];
 
   const now = new Date().toISOString();
   let created: ProformaRecord | null = null;
@@ -2528,8 +2600,7 @@ app.post('/api/crm/proformas', (req, res) => {
       source: body.source === 'website_sanatpish' ? 'website_sanatpish' : 'manual',
       status: body.status || (hasPrices ? 'proforma_draft' : 'inquiry_new'),
       issueDateJalali: body.issueDateJalali || formatJalaliDate(),
-      validUntilJalali:
-        body.validUntilJalali || formatJalaliDate(addDaysToDate(validityDays)),
+      validUntilJalali: formatJalaliDate(addDaysToDate(validityDays)),
       validityDays,
       buyer: {
         name: String(body.buyer?.name || contact?.name || 'خریدار'),
@@ -2595,6 +2666,11 @@ app.put('/api/crm/proformas/:id', (req, res) => {
     return res.status(404).json({ ok: false, error: 'پیش‌فاکتور یافت نشد.' });
   }
 
+  if(sepidarSalesRequired(process.env)&&body.status!==undefined&&body.status!==existingPf.status&&
+    !(['inquiry_new','proforma_draft'].includes(existingPf.status)&&['inquiry_new','proforma_draft'].includes(body.status))){
+    return res.status(409).json({ok:false,code:'PROFORMA_WORKFLOW_REQUIRED',error:'تغییر وضعیت پیش‌فاکتور باید از مسیر ارسال، تصمیم مشتری یا مالی انجام شود.'});
+  }
+
   // Enforce price/quantity lock on approved, paid, or finalized proformas (require creating a revision first)
   if (
     ['customer_approved', 'payment_completed', 'final_invoice_issued'].includes(existingPf.status) &&
@@ -2642,17 +2718,19 @@ app.put('/api/crm/proformas/:id', (req, res) => {
         body.assignedExpert !== undefined ? String(body.assignedExpert) : prev.assignedExpert,
       status: nextStatus,
       issueDateJalali: body.issueDateJalali || prev.issueDateJalali,
-      validUntilJalali: body.validUntilJalali || prev.validUntilJalali,
-      validityDays:
-        body.validityDays !== undefined ? Math.max(0, Number(body.validityDays) || 0) : prev.validityDays,
+      // New/unissued customer proformas retain the approved one-day policy.
+      // Issued quote deadlines are immutable here and cannot be extended by editing a draft payload.
+      validUntilJalali: ['inquiry_new', 'proforma_draft'].includes(prev.status)
+        ? formatJalaliDate(addDaysToDate(1))
+        : prev.validUntilJalali,
+      validityDays: ['inquiry_new', 'proforma_draft'].includes(prev.status) ? 1 : prev.validityDays,
       buyer: body.buyer ? { ...prev.buyer, ...body.buyer } : prev.buyer,
       ...financials,
       currency: body.currency === 'IRR' ? 'IRR' : body.currency === 'TOMAN' ? 'TOMAN' : prev.currency,
       salesTermMode: body.salesTermMode || prev.salesTermMode,
-      allowedPaymentMethods:
-        Array.isArray(body.allowedPaymentMethods) && body.allowedPaymentMethods.length > 0
-          ? body.allowedPaymentMethods
-          : contact?.paymentProfile?.allowedMethods || prev.allowedPaymentMethods,
+      allowedPaymentMethods: Array.isArray(body.allowedPaymentMethods)
+        ? body.allowedPaymentMethods.filter((method: string) => ['cash', 'credit', 'check'].includes(method))
+        : contact?.paymentProfile?.allowedMethods || prev.allowedPaymentMethods || [],
       notes: body.notes !== undefined ? String(body.notes) : prev.notes,
       customerRequestNote:
         body.customerRequestNote !== undefined
@@ -2703,6 +2781,9 @@ app.post('/api/crm/proformas/:id/send', async (req, res) => {
     });
   }
 
+  const sourceGate=await checkSepidarSale(db,{items:proforma.items,resources:['prices']});
+  if(!sourceGate.ok)return res.status(409).json(sourceGate);
+
   let siteSubmission: { hadConflict: boolean; remoteData: any; submittedRevision: number } | null = null;
   if (proforma.externalInquiryId || proforma.externalId) {
     try {
@@ -2715,11 +2796,24 @@ app.post('/api/crm/proformas/:id/send', async (req, res) => {
     }
   }
 
+  const remoteExpiryValue = siteSubmission?.remoteData?.inquiry?.priceValidityDate || siteSubmission?.remoteData?.quote?.validUntil;
+  const remoteExpiryMs = typeof remoteExpiryValue === 'string' ? Date.parse(remoteExpiryValue) : NaN;
+  const remoteAnsweredAt = siteSubmission?.remoteData?.inquiry?.answeredAt;
+  const answeredAtMs = typeof remoteAnsweredAt === 'string' ? Date.parse(remoteAnsweredAt) : NaN;
+  const serverIssueTime = Date.now();
+  const exactValidityDeadline = Number.isFinite(remoteExpiryMs)
+    ? new Date(remoteExpiryMs).toISOString()
+    : Number.isFinite(answeredAtMs)
+      ? new Date(answeredAtMs + 24 * 60 * 60 * 1000).toISOString()
+      : new Date(serverIssueTime + 24 * 60 * 60 * 1000).toISOString();
+
   let updated: ProformaRecord | null = null;
   crmRepo.update((d) => {
     const idx = d.proformas.findIndex((p) => p.id === id);
     if (idx < 0) return;
     d.proformas[idx].status = 'proforma_sent';
+    d.proformas[idx].priceValidityDate = exactValidityDeadline;
+    d.proformas[idx].validityDays = 1;
     d.proformas[idx].sentAt = formatPersianDateTime();
     d.proformas[idx].updatedAt = new Date().toISOString();
     d.proformas[idx].timeline.unshift({
@@ -2777,6 +2871,38 @@ function handleCustomerProformaAction(
   );
   if (!proforma) {
     return { statusCode: 404, body: { ok: false, error: 'پیش‌فاکتور یافت نشد.' } };
+  }
+
+  const resultingStatus = action === 'approve' ? 'customer_approved' : action === 'revise' ? 'revision_requested' : 'rejected';
+  if (proforma.status === resultingStatus) {
+    const websitePayload = buildWebsiteProformaPayload(proforma);
+    return {
+      statusCode: 200,
+      body: {
+        ok: true,
+        data: proforma,
+        deduplicated: true,
+        cartTransfer: action === 'approve' ? {
+          proformaId: proforma.id,
+          proformaSerial: proforma.proformaSerial,
+          lockedPricing: true,
+          items: proforma.items.map((item) => ({
+            sku: item.sku,
+            title: item.title,
+            quantity: item.quantity,
+            unit: item.unit,
+            unitPrice: item.unitPrice,
+            totalPrice: item.totalPrice,
+          })),
+          payableAmount: proforma.payableAmount,
+          currency: proforma.currency,
+          paymentPolicy: websitePayload.paymentPolicy,
+        } : null,
+      },
+    };
+  }
+  if (!['proforma_sent', 'customer_approved', 'revision_requested'].includes(proforma.status)) {
+    return { statusCode: 409, body: { ok: false, code: 'PROFORMA_DECISION_NOT_ALLOWED', error: 'وضعیت فعلی پیش‌فاکتور اجازه ثبت تصمیم جدید مشتری را نمی‌دهد.' } };
   }
 
   let updated: ProformaRecord | null = null;
@@ -2873,7 +2999,7 @@ app.post('/api/crm/proformas/:id/customer-action', (req, res) => {
 });
 
 // Payment Confirmation handler (used both by CRM Panel Preview and Public Website API/Webhook)
-function handlePaymentConfirmation(
+async function handlePaymentConfirmation(
   proformaLookupId: string,
   payload: {
     paymentMethod?: PaymentMethodType;
@@ -2893,19 +3019,30 @@ function handlePaymentConfirmation(
   if (!proforma) {
     return { statusCode: 404, body: { ok: false, error: 'پیش‌فاکتور یافت نشد.' } };
   }
+  if (proforma.status === 'payment_completed') {
+    return { statusCode: 200, body: { ok: true, data: proforma, deduplicated: true, message: 'این پرداخت قبلاً ثبت شده است.' } };
+  }
+  if (proforma.status === 'final_invoice_issued') {
+    return { statusCode: 409, body: { ok: false, code: 'PAYMENT_AFTER_FINAL_INVOICE', error: 'پس از صدور فاکتور نهایی، پرداخت جدید روی این پیش‌فاکتور پذیرفته نمی‌شود.' } };
+  }
 
   const contact = proforma.contactId
     ? db.contacts.find((c) => c.id === proforma.contactId)
     : undefined;
-  const allowedMethods = contact?.paymentProfile?.allowedMethods || proforma.allowedPaymentMethods || ['cash'];
-  const method = (payload.paymentMethod || allowedMethods[0] || 'cash') as PaymentMethodType;
+  const configuredMethods = contact?.paymentProfile?.allowedMethods || proforma.allowedPaymentMethods || [];
+  const method = payload.paymentMethod as PaymentMethodType | undefined;
+  const allowedMethods = [...new Set([...configuredMethods, 'cash'])];
 
-  if (!allowedMethods.includes(method)) {
+  if ((method === 'credit' || method === 'check') && (!contact || !contact.paymentProfile?.allowedMethods?.includes(method))) {
+    return { statusCode: 422, body: { ok: false, code: 'CUSTOMER_PAYMENT_PERMISSION_REQUIRED', error: 'اعتبار یا چک فقط با مجوز فعال ثبت‌شده در پرونده مشتری مجاز است.' } };
+  }
+  if (!method || !['cash', 'bank_transfer', 'check', 'credit', 'installment', 'mixed'].includes(method) || !allowedMethods.includes(method)) {
     return {
       statusCode: 422,
       body: {
         ok: false,
-        error: `روش پرداخت «${method}» برای این مشتری در CRM فعال نشده است.`,
+        code: method ? 'PAYMENT_METHOD_NOT_ALLOWED' : 'PAYMENT_METHOD_REQUIRED',
+        error: method ? `روش پرداخت «${method}» برای این مشتری در CRM فعال نشده است.` : 'روش پرداخت باید صریحاً انتخاب شود.',
         allowedMethods,
       },
     };
@@ -2914,11 +3051,14 @@ function handlePaymentConfirmation(
   const paidAmount = Math.max(0, Number(payload.paidAmount) || proforma.payableAmount);
 
   if (method === 'credit' && contact) {
+    if(sepidarSalesRequired(process.env)&&sourceSystem==='webhook')return {statusCode:409,body:{ok:false,code:'FINANCE_APPROVAL_REQUIRED',error:'تأیید اعتبار باید در مسیر مالی CRM انجام شود.'}};
+    const sourceGate=await checkSepidarSale(db,{creditContactId:contact.id,requireCredit:true,creditAmount:paidAmount,creditCurrency:proforma.currency});
+    if(!sourceGate.ok)return {statusCode:409,body:sourceGate};
     const remaining = Math.max(
       0,
       (contact.paymentProfile.creditLimit || 0) - (contact.paymentProfile.creditUsed || 0)
     );
-    if (contact.paymentProfile.creditLimit > 0 && paidAmount > remaining) {
+    if (contact.paymentProfile.creditLimit <= 0 || paidAmount <= 0 || paidAmount > remaining) {
       return {
         statusCode: 422,
         body: {
@@ -2941,8 +3081,7 @@ function handlePaymentConfirmation(
     d.proformas[idx].salesTermMode = method === 'cash' ? 'cash' : 'non_cash';
     d.proformas[idx].paidAmount = paidAmount;
     d.proformas[idx].paidAt = formatPersianDateTime();
-    d.proformas[idx].paymentReference =
-      payload.paymentReference || `SP-PAY-${Math.floor(100000 + Math.random() * 900000)}`;
+    d.proformas[idx].paymentReference = payload.paymentReference ? String(payload.paymentReference) : undefined;
     if (payload.externalOrderId) {
       d.proformas[idx].externalOrderId = String(payload.externalOrderId);
     }
@@ -2996,7 +3135,7 @@ function handlePaymentConfirmation(
   };
 }
 
-app.post('/api/crm/proformas/:id/confirm-payment', (req, res) => {
+app.post('/api/crm/proformas/:id/confirm-payment', async (req, res) => {
   const ctx = req.staffAuth;
   const canApprovePay =
     ctx?.isSuperAdmin ||
@@ -3009,7 +3148,7 @@ app.post('/api/crm/proformas/:id/confirm-payment', (req, res) => {
       error: 'تایید پرداخت نیازمند مجوز واحد مالی یا مدیر مجموعه است.',
     });
   }
-  const result = handlePaymentConfirmation(req.params.id, req.body || {}, 'crm');
+  const result = await handlePaymentConfirmation(req.params.id, req.body || {}, 'crm');
   res.status(result.statusCode).json(result.body);
 });
 
@@ -3042,10 +3181,18 @@ app.post('/api/crm/proformas/:id/issue-final-invoice', async (req, res) => {
     });
   }
 
-  if (proforma.status !== 'payment_completed' && proforma.status !== 'customer_approved') {
+  if (proforma.status !== 'payment_completed') {
     return res.status(400).json({
       ok: false,
-      error: 'صدور فاکتور نهایی فقط پس از تایید مشتری و تایید پرداخت/اعتبار مجاز است.',
+      code: 'PAYMENT_OR_CREDIT_REQUIRED',
+      error: 'صدور فاکتور نهایی فقط پس از ثبت تاییدشده پرداخت یا اعتبار مجاز است.',
+    });
+  }
+  const finalPaymentMethod = proforma.selectedPaymentMethod;
+  if (!finalPaymentMethod) {
+    return res.status(400).json({
+      ok: false,
+      error: 'روش پرداخت ثبت نشده است؛ پیش از صدور فاکتور نهایی، روش واقعی را در پیش‌فاکتور ثبت کنید.',
     });
   }
 
@@ -3097,7 +3244,7 @@ app.post('/api/crm/proformas/:id/issue-final-invoice', async (req, res) => {
       taxAmount: pf.taxAmount,
       payableAmount: pf.payableAmount,
       currency: pf.currency,
-      paymentMethod: pf.selectedPaymentMethod || pf.allowedPaymentMethods[0] || 'cash',
+      paymentMethod: finalPaymentMethod,
       paymentReference: pf.paymentReference,
       paidAmount: pf.paidAmount || pf.payableAmount,
       paidAt: pf.paidAt,
@@ -3226,8 +3373,8 @@ app.post('/api/v1/inquiries', requireWebsiteApiKey, (req, res) => {
     taxPercent: db.sellerProfile.defaultTaxPercent,
   });
 
-  const validityDays = db.sellerProfile.defaultValidityDays;
-  const allowedMethods = contact?.paymentProfile?.allowedMethods || ['cash'];
+  const validityDays = 1;
+  const allowedMethods = contact?.paymentProfile?.allowedMethods || [];
   const now = new Date().toISOString();
   let created: ProformaRecord | null = null;
 
@@ -3337,12 +3484,12 @@ app.post('/api/v1/proformas/:id/customer-action', requireWebsiteApiKey, (req, re
 });
 
 // 4. Website reports completed checkout payment -> CRM ready to issue final invoice
-app.post('/api/v1/orders/payment-confirmed', requireWebsiteApiKey, (req, res) => {
+app.post('/api/v1/orders/payment-confirmed', requireWebsiteApiKey, async (req, res) => {
   const { proformaId, paymentMethod, paymentReference, externalOrderId, paidAmount } = req.body || {};
   if (!proformaId) {
     return res.status(400).json({ ok: false, error: 'proformaId is required.' });
   }
-  const result = handlePaymentConfirmation(
+  const result = await handlePaymentConfirmation(
     String(proformaId),
     {
       paymentMethod,
@@ -3477,13 +3624,13 @@ app.post('/api/v1/websites/sanatpish/events/cart-checkout', verifyIncomingWebsit
   res.json({ ok: true, message: 'Cart checkout event recorded.' });
 });
 
-app.post('/api/v1/websites/sanatpish/events/payment', verifyIncomingWebsiteWebhook, (req, res) => {
+app.post('/api/v1/websites/sanatpish/events/payment', verifyIncomingWebsiteWebhook, async (req, res) => {
   const { proformaId, inquiryId, paymentMethod, paymentReference, externalOrderId, paidAmount } = req.body || {};
   const lookup = String(proformaId || inquiryId || '').trim();
   if (!lookup) {
     return res.status(400).json({ ok: false, error: 'proformaId or inquiryId is required.' });
   }
-  const result = handlePaymentConfirmation(
+  const result = await handlePaymentConfirmation(
     lookup,
     { paymentMethod, paymentReference, externalOrderId, paidAmount },
     'webhook'
@@ -3592,6 +3739,15 @@ app.post('/api/didar/sms/send', (req, res) => {
 
 // Start Vite or Static Server
 async function startServer() {
+  if (CRM_PREVIEW_MODE && CRM_POSTGRES_RUNTIME) {
+    throw new Error('CRM_PREVIEW_AND_POSTGRES_RUNTIME_CANNOT_BE_ENABLED_TOGETHER.');
+  }
+  if (process.env.NODE_ENV === 'production' && !postgresCrmRuntime) {
+    throw new Error('CRM_RUNTIME_BACKEND_REQUIRED: production CRM must use PostgreSQL; JSON fallback is disabled.');
+  }
+  if (CRM_POSTGRES_RUNTIME) assertCrmRuntimeDatabase();
+  if (postgresCrmRuntime) await postgresCrmRuntime.warm();
+
   if (process.env.NODE_ENV !== 'production') {
     const vite = await createViteServer({
       server: { middlewareMode: true },
@@ -3600,6 +3756,16 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distPath = path.join(process.cwd(), 'dist');
+    // The executable bundle includes server-only mapping metadata, never a public asset.
+    app.use((req, res, next) => {
+      try {
+        const requested = path.posix.basename(decodeURIComponent(req.path).replaceAll('\\', '/'));
+        if (/^server\.cjs(?:\.map)?$/i.test(requested)) return res.sendStatus(404);
+      } catch {
+        return res.sendStatus(400);
+      }
+      next();
+    });
     app.use(express.static(distPath));
     app.get('*', (_req, res) => {
       res.sendFile(path.join(distPath, 'index.html'));
@@ -3607,9 +3773,15 @@ async function startServer() {
   }
 
   app.listen(PORT, '0.0.0.0', () => {
+    crmStartupReady = true;
     console.log(`Sanatpish CRM Server running on port ${PORT}`);
-    startSanatpishBackgroundPoller();
+    if (!CRM_PREVIEW_MODE) {
+      startSanatpishBackgroundPoller(postgresCrmRuntime?.runWithSnapshot);
+      if (postgresCrmRuntime) startSepidarDurableSync();
+    } else {
+      console.log('CRM_PREVIEW_READ_ONLY_ENABLED');
+    }
   });
 }
 
-startServer();
+if (process.env.CRM_TEST_MODE !== 'true') void startServer();

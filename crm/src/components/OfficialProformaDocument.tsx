@@ -1,6 +1,6 @@
 import { Check } from 'lucide-react';
 import { ProformaItem, SellerProfile } from '../types';
-import { formatPersianNumber, numberToPersianWords, toPersianDigits } from '../utils/persian';
+import { formatExactPersianDateTime, formatPersianNumber, numberToPersianWords, toPersianDigits } from '../utils/persian';
 
 interface OfficialProformaDocumentProps {
   proforma: ProformaItem;
@@ -31,17 +31,13 @@ export default function OfficialProformaDocument({
     ? proforma.finalInvoiceSerial || proforma.proformaSerial
     : proforma.proformaSerial;
 
-  const isCashSelected =
-    proforma.selectedPaymentMethod === 'cash' ||
-    (!proforma.selectedPaymentMethod && proforma.salesTermMode === 'cash');
-  const isNonCashSelected =
-    proforma.selectedPaymentMethod === 'credit' ||
-    proforma.selectedPaymentMethod === 'check' ||
-    (!proforma.selectedPaymentMethod && proforma.salesTermMode === 'non_cash');
+  const allowedMethods = proforma.allowedPaymentMethods || [];
+  const isCashSelected = proforma.selectedPaymentMethod === 'cash';
+  const isNonCashSelected = ['credit', 'check'].includes(String(proforma.selectedPaymentMethod || ''));
 
-  const allowedMethodsText = (proforma.allowedPaymentMethods || ['cash'])
-    .map((m) => PAYMENT_METHOD_LABELS[m] || m)
-    .join(' / ');
+  const allowedMethodsText = allowedMethods.length > 0
+    ? allowedMethods.map((m) => PAYMENT_METHOD_LABELS[m] || m).join(' / ')
+    : 'روش مجاز در پرونده ثبت نشده است';
 
   const minRows = Math.max(proforma.items.length, 4);
   const paddedRows = Array.from({ length: minRows }, (_, idx) => proforma.items[idx] || null);
@@ -95,7 +91,7 @@ export default function OfficialProformaDocument({
             {!isFinal && (
               <div className="flex items-center justify-between gap-2">
                 <span className="font-semibold text-slate-700">تاریخ اعتبار :</span>
-                <span>{toPersianDigits(proforma.validUntilJalali)}</span>
+                <span>{formatExactPersianDateTime(proforma.priceValidityDate) || toPersianDigits(proforma.validUntilJalali)}</span>
               </div>
             )}
           </div>

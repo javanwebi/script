@@ -33,11 +33,14 @@ test("reference art is lightweight source SVG, not static fake orders or product
   assert.match(page,/<InvoiceArt \/>/);
   assert.match(page,/<LocationArt \/>/);
   assert.match(club,/<MedalArt \/>/);
-  assert.match(page,/!activeOrder &&/);
-  assert.match(page,/consumer-empty-timeline/);
-  assert.match(page,/orderImageByCode\.get/);
+  const operations = read("src/components/portal/CustomerOperationalPanel.tsx");
+  assert.match(operations,/records\.length === 0/);
+  assert.match(operations,/سفارشی برای نمایش ثبت نشده است/);
+  assert.match(operations,/data\?\.state !== 'unlinked'/);
+  assert.doesNotMatch(page,/const\s+staticOrders\s*=/);
+  assert.match(page,/CustomerOperationalPanel key=\{user\?\.id/);
   assert.match(page,/handleQuickAddProduct\(prod\)/);
-  assert.match(page,/setSelectedReceiptOrder\(o\)/);
+  assert.match(page,/onPrintReceipt=\{\(id\) => \{ const order = orders\.find\(item => item\.id === id\); if \(order\) setSelectedReceiptOrder\(order\); \}\}/);
   assert.match(page,/handleSetDefaultAddress\(address\.id\)/);
   assert.match(tools,/resolvePurchaseLines\(text, catalog\)/);
   assert.match(tools,/consumer-saved-reference-grid/);

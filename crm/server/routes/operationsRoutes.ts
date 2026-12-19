@@ -1,3 +1,4 @@
+import {checkSepidarSale,sepidarSalesRequired} from '../sepidarSalesGate.ts';
 import { Router } from 'express';
 import crypto from 'crypto';
 import {
@@ -187,9 +188,10 @@ export function createOperationsRouter(): Router {
     crmRepo.update((d) => {
       const inq = d.inquiries.find((i) => i.id === req.params.id)!;
       const serial = d.sellerProfile.nextProformaSerial++;
-      const validityDays = d.sellerProfile.defaultValidityDays || 3;
+      const validityDays = 1;
       const pipeline = d.pipelines[0];
       const stage = pipeline?.stages[0];
+      const allowedPaymentMethods = d.contacts.find((contact) => contact.id === inq.contactId)?.paymentProfile?.allowedMethods || [];
 
       createdDeal = {
         id: `deal-${crypto.randomUUID()}`,
@@ -235,8 +237,8 @@ export function createOperationsRouter(): Router {
         },
         ...calc,
         currency,
-        salesTermMode: 'cash',
-        allowedPaymentMethods: ['cash'],
+        salesTermMode: allowedPaymentMethods.length === 1 && allowedPaymentMethods[0] === 'cash' ? 'cash' : 'non_cash',
+        allowedPaymentMethods,
         notes: inq.notes || '',
         includeStampOnFinalInvoice: false,
         timeline: [
@@ -268,7 +270,7 @@ export function createOperationsRouter(): Router {
   });
 
   // ==================== 2. QUICK IN-PERSON SALE & UNIFIED ORDERS ====================
-  router.post('/api/crm/quick-sale', requireStaffAuth, requirePermission('orders', 'create'), (req, res) => {
+  router.post('/api/crm/quick-sale', requireStaffAuth, requirePermission('orders', 'create'), async (req, res) => {
     const ctx = req.staffAuth!;
     const {
       contactId,
@@ -281,7 +283,7 @@ export function createOperationsRouter(): Router {
       taxEnabled,
       taxPercent,
       shippingCost = 0,
-      paymentMethod = 'cash',
+      paymentMethod,
       paymentLegs = [],
       requestedDeliveryDate,
       deliveryAddress,
@@ -304,6 +306,28 @@ export function createOperationsRouter(): Router {
     }
 
     const db = crmRepo.read();
+    if (!paymentMethod || !['cash', 'bank_transfer', 'credit', 'check', 'installment', 'agreed', 'mixed'].includes(paymentMethod)) {
+      return res.status(400).json({ ok: false, code: 'PAYMENT_METHOD_REQUIRED', error: 'روش پرداخت را پیش از ثبت فروش سریع صریحاً انتخاب کنید.' });
+    }
+    const requestedLegs = Array.isArray(paymentLegs) ? paymentLegs : [];
+    if ((paymentMethod === 'mixed' && !requestedLegs.length) || requestedLegs.some((leg: any) => Number(leg?.amount) > 0 && !leg?.method)) {
+      return res.status(400).json({ ok: false, code: 'PAYMENT_LEG_METHOD_REQUIRED', error: 'روش هر بخش از پرداخت ترکیبی باید صریحاً انتخاب شود.' });
+    }
+    if (paymentMethod === 'credit' || paymentMethod === 'check' || requestedLegs.some((leg: any) => ['credit', 'check'].includes(leg?.method))) {
+      const contact = contactId ? db.contacts.find((c) => c.id === contactId) : undefined;
+      const requestedMethods = new Set([paymentMethod, ...requestedLegs.map((leg: any) => leg?.method)]);
+      const unauthorized = [...requestedMethods].find((method) =>
+        ['credit', 'check'].includes(String(method)) && !contact?.paymentProfile?.allowedMethods?.includes(method as any)
+      );
+      if (unauthorized) {
+        return res.status(422).json({ ok: false, code: 'CUSTOMER_PAYMENT_PERMISSION_REQUIRED', error: 'اعتبار یا چک فقط با مجوز فعال ثبت‌شده در پرونده مشتری مجاز است.' });
+      }
+    }
+    if(createOrderDirectly) {
+      const gate=await checkSepidarSale(db,{items,resources:['prices','stock'],creditContactId:contactId,
+        requireCredit:paymentMethod==='credit'||requestedLegs.some((leg:any)=>leg?.method==='credit')});
+      if(!gate.ok)return res.status(409).json(gate);
+    }
     const effTaxEnabled = taxEnabled !== undefined ? Boolean(taxEnabled) : db.sellerProfile.defaultTaxEnabled;
     const effTaxPercent = taxPercent !== undefined ? Number(taxPercent) : db.sellerProfile.defaultTaxPercent ?? 10;
 
@@ -346,9 +370,9 @@ export function createOperationsRouter(): Router {
     // Mixed payment exact-sum validation
     let normalizedLegs: PaymentAllocationLeg[] = [];
     if (paymentMethod === 'mixed' || (Array.isArray(paymentLegs) && paymentLegs.length > 0)) {
-      normalizedLegs = (paymentLegs as any[]).map((leg) => ({
+      normalizedLegs = (paymentLegs as any[]).filter((leg) => Number(leg?.amount) > 0).map((leg) => ({
         id: `pleg-${crypto.randomUUID()}`,
-        method: leg.method || 'cash',
+        method: leg.method,
         amount: Math.round(Number(leg.amount) || 0),
         dueDateJalali: leg.dueDateJalali ? String(leg.dueDateJalali) : undefined,
         referenceNo: leg.referenceNo ? String(leg.referenceNo) : undefined,
@@ -402,7 +426,7 @@ export function createOperationsRouter(): Router {
           priceListId: defaultPl?.id || 'pl-grade-e',
           gradeCode: defaultPl?.code || 'E',
           paymentProfile: {
-            allowedMethods: ['cash'],
+            allowedMethods: [],
             defaultMethod: 'cash',
             cashDiscountPercent: 0,
             creditLimit: 0,
@@ -428,6 +452,7 @@ export function createOperationsRouter(): Router {
       }
 
       const buyerName = contact?.name || String(newCustomer?.name || 'مشتری حضوری');
+      const allowedPaymentMethods = [...new Set([...(contact?.paymentProfile?.allowedMethods || []), 'cash'])] as ('cash' | 'credit' | 'check')[];
       const pipeline = d.pipelines[0];
       const stage = pipeline?.stages[Math.min(2, (pipeline?.stages.length || 1) - 1)] || pipeline?.stages[0];
 
@@ -440,7 +465,7 @@ export function createOperationsRouter(): Router {
         companyName: contact?.companyName,
         priceListId: contact?.priceListId,
         gradeCode: contact?.gradeCode,
-        paymentMethod: paymentMethod === 'credit' || paymentMethod === 'check' ? paymentMethod : 'cash',
+        paymentMethod,
         amount: totalPayable,
         currency,
         stageId: stage?.id || 'pricing',
@@ -459,7 +484,7 @@ export function createOperationsRouter(): Router {
       d.deals.unshift(createdDeal);
 
       const serial = d.sellerProfile.nextProformaSerial++;
-      const validityDays = d.sellerProfile.defaultValidityDays || 3;
+      const validityDays = 1;
 
       createdProforma = {
         id: `pf-${crypto.randomUUID()}`,
@@ -486,8 +511,8 @@ export function createOperationsRouter(): Router {
         payableAmount: totalPayable,
         currency: currency === 'IRR' ? 'IRR' : 'TOMAN',
         salesTermMode: paymentMethod === 'cash' || paymentMethod === 'bank_transfer' ? 'cash' : 'non_cash',
-        allowedPaymentMethods: ['cash', 'credit', 'check'],
-        selectedPaymentMethod: paymentMethod === 'credit' || paymentMethod === 'check' ? paymentMethod : 'cash',
+        allowedPaymentMethods,
+        selectedPaymentMethod: ['cash', 'credit', 'check'].includes(paymentMethod) ? paymentMethod : undefined,
         notes,
         includeStampOnFinalInvoice: false,
         timeline: [
@@ -625,7 +650,7 @@ export function createOperationsRouter(): Router {
   });
 
   // Create order from approved proforma (strictly prevents duplicate orders for same proforma)
-  router.post('/api/crm/orders/from-proforma/:proformaId', requireStaffAuth, requirePermission('orders', 'create'), (req, res) => {
+  router.post('/api/crm/orders/from-proforma/:proformaId', requireStaffAuth, requirePermission('orders', 'create'), async (req, res) => {
     const ctx = req.staffAuth!;
     const db = crmRepo.read();
     const pf = db.proformas.find((p) => p.id === req.params.proformaId);
@@ -641,10 +666,29 @@ export function createOperationsRouter(): Router {
       });
     }
 
-    if (pf.status === 'expired' || pf.status === 'rejected') {
-      return res.status(400).json({ ok: false, error: 'امکان تبدیل پیش‌فاکتور منقضی یا ردشده به سفارش وجود ندارد.' });
+    const todayJalali = formatJalaliDate().replace(/-/g, '/');
+    const validUntil = String(pf.validUntilJalali || '').replace(/-/g, '/');
+    const exactExpiry = pf.priceValidityDate ? Date.parse(pf.priceValidityDate) : Number.NaN;
+    const expiredAtExactTime = Number.isFinite(exactExpiry) && exactExpiry <= Date.now();
+    if (pf.status === 'expired' || pf.status === 'rejected' || expiredAtExactTime || (validUntil && todayJalali > validUntil)) {
+      return res.status(400).json({ ok: false, code: 'PROFORMA_EXPIRED', error: 'امکان تبدیل پیش‌فاکتور منقضی یا ردشده به سفارش وجود ندارد.' });
+    }
+    const selectedPaymentMethod = req.body?.paymentMethod || pf.selectedPaymentMethod;
+    if (!selectedPaymentMethod) {
+      return res.status(400).json({ ok: false, code: 'PAYMENT_METHOD_REQUIRED', error: 'روش پرداخت ثبت نشده است؛ پیش از تبدیل پیش‌فاکتور به سفارش، روش واقعی را مشخص کنید.' });
+    }
+    const linkedContact = pf.contactId ? db.contacts.find((contact) => contact.id === pf.contactId) : undefined;
+    const permittedMethods = new Set([...(linkedContact?.paymentProfile?.allowedMethods || pf.allowedPaymentMethods || []), 'cash']);
+    if ((selectedPaymentMethod === 'credit' || selectedPaymentMethod === 'check') && !linkedContact?.paymentProfile?.allowedMethods?.includes(selectedPaymentMethod)) {
+      return res.status(422).json({ ok: false, code: 'CUSTOMER_PAYMENT_PERMISSION_REQUIRED', error: 'اعتبار یا چک فقط با مجوز فعال ثبت‌شده در پرونده مشتری مجاز است.' });
+    }
+    if (!permittedMethods.has(selectedPaymentMethod)) {
+      return res.status(422).json({ ok: false, code: 'PAYMENT_METHOD_NOT_ALLOWED', error: 'این روش پرداخت در پرونده مشتری مجاز نیست.' });
     }
 
+    const gate=await checkSepidarSale(db,{items:pf.items,resources:['prices','stock'],creditContactId:pf.contactId,
+      requireCredit:selectedPaymentMethod==='credit'});
+    if(!gate.ok)return res.status(409).json(gate);
     const now = new Date().toISOString();
     let createdOrder!: OrderRecord;
 
@@ -658,7 +702,7 @@ export function createOperationsRouter(): Router {
         returnedQuantity: 0,
         supplyStatus: 'needs_check',
       }));
-      const paymentMethod = req.body?.paymentMethod || targetPf.selectedPaymentMethod || 'cash';
+      const paymentMethod = selectedPaymentMethod;
       const shippingCost = Math.max(0, Number(req.body?.shippingCost) || 0);
       const totalPayable = targetPf.payableAmount + shippingCost;
 
@@ -742,6 +786,14 @@ export function createOperationsRouter(): Router {
     const db = crmRepo.read();
     const target = db.orders.find((o) => o.id === req.params.id);
     if (!target) return res.status(404).json({ ok: false, error: 'سفارش یافت نشد.' });
+
+    // Fulfillment must be derived from its dedicated supply/shipment workflows.
+    if(sepidarSalesRequired(process.env)&&(
+      (req.body?.supplyStatus!==undefined&&req.body.supplyStatus!==target.supplyStatus)||
+      (req.body?.shippingStatus!==undefined&&req.body.shippingStatus!==target.shippingStatus)||
+      (req.body?.status==='completed'&&target.status!=='completed'))) {
+      return res.status(409).json({ok:false,code:'ORDER_WORKFLOW_REQUIRED',error:'وضعیت تأمین و تحویل باید از مسیر انبار و مرسوله ثبت شود.'});
+    }
 
     // Lock price/quantity unless user has explicit approve permission
     if (
@@ -886,6 +938,13 @@ export function createOperationsRouter(): Router {
     const db = crmRepo.read();
     const pf = db.proformas.find((p) => p.id === req.params.id);
     if (!pf) return res.status(404).json({ ok: false, error: 'پیش‌فاکتور یافت نشد.' });
+    if (pf.currency !== 'TOMAN' && pf.currency !== 'IRR') {
+      return res.status(409).json({
+        ok: false,
+        code: 'PROFORMA_CURRENCY_UNKNOWN',
+        error: 'واحد پول مبدأ پیش‌فاکتور مشخص نیست؛ تبدیل مالی انجام نشد.',
+      });
+    }
     if (pf.status === 'customer_approved' || pf.status === 'payment_completed' || pf.status === 'final_invoice_issued') {
       return res.status(409).json({
         ok: false,

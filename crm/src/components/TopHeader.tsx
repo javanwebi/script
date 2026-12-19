@@ -339,7 +339,7 @@ export default function TopHeader({
                 </button>
                 <button
                   onClick={() => {
-                    onOpenQuickAdd('activity');
+                    onNavigate?.('activities');
                     setShowPlusMenu(false);
                   }}
                   className="w-full px-3 py-2 text-xs hover:bg-slate-50 flex items-center gap-2.5 text-slate-700 cursor-pointer"
@@ -347,11 +347,11 @@ export default function TopHeader({
                   <div className="w-6 h-6 rounded bg-amber-100 text-amber-700 flex items-center justify-center font-bold text-xs">
                     <Calendar className="w-3.5 h-3.5" />
                   </div>
-                  <span>ثبت فعالیت یا جلسه</span>
+                  <span>فعالیت‌ها و پیگیری‌ها</span>
                 </button>
                 <button
                   onClick={() => {
-                    onOpenQuickAdd('note');
+                    onNavigate?.('contacts');
                     setShowPlusMenu(false);
                   }}
                   className="w-full px-3 py-2 text-xs hover:bg-slate-50 flex items-center gap-2.5 text-slate-700 border-t border-slate-100 cursor-pointer"
@@ -359,7 +359,7 @@ export default function TopHeader({
                   <div className="w-6 h-6 rounded bg-purple-100 text-purple-700 flex items-center justify-center font-bold text-xs">
                     <FileText className="w-3.5 h-3.5" />
                   </div>
-                  <span>ثبت یادداشت سریع</span>
+                  <span>یادداشت در پرونده مشتری</span>
                 </button>
               </div>
             )}

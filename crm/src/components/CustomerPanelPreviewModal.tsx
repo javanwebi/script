@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   X,
   Printer,
@@ -15,7 +15,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { ContactItem, PaymentMethodType, ProformaItem, SellerProfile } from '../types';
-import { formatPersianNumber, toPersianDigits } from '../utils/persian';
+import { formatExactPersianDateTime, formatPersianNumber, toPersianDigits } from '../utils/persian';
 import { crmApi } from '../services/crmApi';
 import OfficialProformaDocument from './OfficialProformaDocument';
 
@@ -60,18 +60,22 @@ export default function CustomerPanelPreviewModal({
   const [activeView, setActiveView] = useState<'document' | 'cart'>(
     proforma.status === 'customer_approved' ? 'cart' : 'document'
   );
-  const allowedMethods: PaymentMethodType[] =
-    contact?.paymentProfile?.allowedMethods && contact.paymentProfile.allowedMethods.length > 0
-      ? contact.paymentProfile.allowedMethods
-      : proforma.allowedPaymentMethods && proforma.allowedPaymentMethods.length > 0
-        ? proforma.allowedPaymentMethods
-        : ['cash'];
+  const configuredMethods = (contact?.paymentProfile?.allowedMethods ?? proforma.allowedPaymentMethods ?? []) as PaymentMethodType[];
+  const allowedMethods: PaymentMethodType[] = [...new Set<PaymentMethodType>([...configuredMethods, 'cash'])];
 
-  const [selectedMethod, setSelectedMethod] = useState<PaymentMethodType>(
+  const [selectedMethod, setSelectedMethod] = useState<PaymentMethodType | undefined>(
     proforma.selectedPaymentMethod && allowedMethods.includes(proforma.selectedPaymentMethod)
       ? proforma.selectedPaymentMethod
-      : allowedMethods[0]
+      : undefined
   );
+  useEffect(() => {
+    setSelectedMethod(
+      proforma.selectedPaymentMethod && allowedMethods.includes(proforma.selectedPaymentMethod)
+        ? proforma.selectedPaymentMethod
+        : undefined
+    );
+  }, [proforma.id, proforma.selectedPaymentMethod]);
+
   const [paymentRef, setPaymentRef] = useState('');
   const [decisionNote, setDecisionNote] = useState('');
   const [showRevisionInput, setShowRevisionInput] = useState(false);
@@ -127,6 +131,10 @@ export default function CustomerPanelPreviewModal({
 
   const handleCompletePayment = async () => {
     setErrorMsg(null);
+    if (!selectedMethod || !allowedMethods.includes(selectedMethod)) {
+      setErrorMsg('روش پرداخت مجاز برای این مشتری ثبت نشده است؛ برای ثبت شرایط با کارشناس فروش تماس بگیرید.');
+      return;
+    }
     setIsSubmitting(true);
     try {
       const res = await crmApi.confirmProformaPayment(proforma.id, {
@@ -237,7 +245,7 @@ export default function CustomerPanelPreviewModal({
                         {formatPersianNumber(proforma.payableAmount)}{' '}
                         {proforma.currency === 'TOMAN' ? 'تومان' : 'ریال'}
                       </span>{' '}
-                      · اعتبار تا {toPersianDigits(proforma.validUntilJalali)} ·{' '}
+                      · اعتبار تا {formatExactPersianDateTime(proforma.priceValidityDate) || toPersianDigits(proforma.validUntilJalali)} ·{' '}
                       {isFinalIssued
                         ? proforma.includeStampOnFinalInvoice
                           ? 'فاکتور نهایی دارای مهر فروشنده'
@@ -443,6 +451,11 @@ export default function CustomerPanelPreviewModal({
                       </p>
                     </div>
 
+                    {!allowedMethods.length && (
+                      <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] font-medium text-amber-800">
+                        روش پرداخت مجاز برای این مشتری ثبت نشده است؛ امکان ثبت پرداخت از این پیش‌نمایش وجود ندارد.
+                      </p>
+                    )}
                     <div className="space-y-2">
                       {(['cash', 'credit', 'check'] as PaymentMethodType[]).map((method) => {
                         const isAllowed = allowedMethods.includes(method);
@@ -512,7 +525,7 @@ export default function CustomerPanelPreviewModal({
 
                         <button
                           type="button"
-                          disabled={isSubmitting}
+                          disabled={isSubmitting || !selectedMethod}
                           onClick={handleCompletePayment}
                           className="w-full py-2.5 px-4 text-xs font-bold text-white bg-teal-600 rounded-md hover:bg-teal-700 disabled:opacity-50 flex items-center justify-center gap-2 cursor-pointer"
                         >

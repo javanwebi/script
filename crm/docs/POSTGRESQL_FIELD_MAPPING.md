@@ -2,7 +2,7 @@
 
 Source commit: `628ddbd2450286f9ce828de07bbce194cce3a310`. This draft maps all 65 root properties to relational structures and creates 134 tables, including child tables and website identity/outbox tables. No JSON or JSONB storage columns. Legacy IDs remain TEXT so existing records can be preserved; new IDs should be UUIDs encoded as text until migration is verified. Dates in the source mix ISO, Jalali and display strings; legacy string dates remain TEXT pending a field-by-field migration policy. Integration secrets are represented by external references, not plaintext. No sample/customer data is seeded.
 
-**Not a production migration or runtime cutover.** The current Express application still uses JsonCrmRepository. The existing `any` SMS and deal fields were mapped using UI types plus observed runtime fields; other undeclared runtime properties, duplicated IDs, required values, foreign keys, amount precision, timestamps, custom fields and polymorphic ownership must be audited against actual exported data. The normalized structures need a real asynchronous transactional PostgreSQL repository, migration importer, API compatibility tests, and permission enforcement. Never deploy this branch as a working CRM until those gates pass. Do not execute against the site's database.
+**A code foundation, not a data migration or production cutover.** An opt-in request-scoped PostgreSQL adapter and importer now exist in source; production startup refuses the JSON fallback unless the dedicated CRM runtime is explicitly configured. GitHub Actions tests use only disposable PostgreSQL service databases. No operational database was accessed, migration applied, source data imported, or deployment made. The existing `any` SMS/deal fields, undeclared runtime properties, duplicate IDs, required values, foreign keys, amount precision, timestamps, custom fields, and polymorphic ownership still require review against an authorized export before any import. Never treat CI or this mapping as approval to cut over.
 
 ## Source field mapping
 
@@ -841,6 +841,7 @@ Source commit: `628ddbd2450286f9ce828de07bbce194cce3a310`. This draft maps all 6
 - returns[].resolution -> returns.resolution
 - returns[].status -> returns.status
 - returns[].refundAmount -> returns.refund_amount
+- returns[].quantityApplied -> returns.quantity_applied
 - returns[].satisfactionFollowupNote -> returns.satisfaction_followup_note
 - returns[].createdBy -> returns.created_by
 - returns[].decidedBy -> returns.decided_by

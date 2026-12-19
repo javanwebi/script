@@ -52,7 +52,8 @@ class ReleaseTest(unittest.TestCase):
         return {
             'Name':'/'+release.CRM_CONTAINER,'Id':CID,'State':{'Running':True},
             'Config':{'WorkingDir':'/workspace/crm','Entrypoint':['node'],'Cmd':['dist/server.cjs'],
-                      'Env':['CRM_RUNTIME_BACKEND=postgres','DATA_BACKEND=postgres','DATABASE_SCHEMA=adopted',
+                      'Env':['CRM_RUNTIME_BACKEND=postgres','DATA_BACKEND=postgres','DATABASE_SCHEMA=crm',
+                             'CRM_DATABASE_NAME=sanatpish_crm','DATABASE_ENV=production','DATABASE_SSL=require',
                              'NODE_ENV=production','CRM_PREVIEW_MODE=0']},
             'HostConfig':{'Privileged':False},
             'NetworkSettings':{'Ports':{'3000/tcp':[{'HostIp':'127.0.0.1','HostPort':'3022'}]},'Networks':{'one':{}}},
@@ -92,6 +93,9 @@ class ReleaseTest(unittest.TestCase):
             ('UNEXPECTED_PORT',lambda d:d['NetworkSettings']['Ports']['3000/tcp'][0].update(HostPort='3013')),
             ('UNEXPECTED_WORKDIR',lambda d:d['Config'].update(WorkingDir='/workspace')),
             ('UNEXPECTED_CRM_RUNTIME',lambda d:d['Config']['Env'].append('CRM_RUNTIME_BACKEND=json')),
+            ('UNEXPECTED_CRM_RUNTIME',lambda d:d['Config']['Env'].append('DATABASE_SCHEMA=adopted')),
+            ('UNEXPECTED_CRM_RUNTIME',lambda d:d['Config']['Env'].append('CRM_DATABASE_NAME=website')),
+            ('UNEXPECTED_CRM_RUNTIME',lambda d:d['Config']['Env'].append('DATABASE_SSL=disable')),
             ('UNEXPECTED_CRM_BIND',lambda d:d['Mounts'][0].update(Source='/opt/another-crm')),
             ('UNEXPECTED_CRM_BIND',lambda d:d['Mounts'][0].update(RW=True)),
             ('DIST_HAS_SEPARATE_MOUNT',lambda d:d['Mounts'].append({'Destination':'/workspace/crm/dist'})),
@@ -102,6 +106,25 @@ class ReleaseTest(unittest.TestCase):
             with self.subTest(message=message), self.assertRaisesRegex(release.Halt,message):
                 release.inspect_runtime(record)
         self.assertEqual(release.inspect_runtime(self.runtime_record()),CID)
+
+    def test_shared_runtime_requires_explicit_approval_and_exact_production_database(self):
+        def shared_record():
+            d=self.runtime_record()
+            d['Config']['Env'] += ['DATABASE_SCHEMA=adopted','CRM_SHARED_DATABASE_APPROVED=1',
+                                 'CRM_DATABASE_NAME=postgres','DATABASE_URL=postgresql://test:test@db/postgres']
+            return d
+        self.assertEqual(release.inspect_runtime(shared_record()),CID)
+        for override in ['CRM_SHARED_DATABASE_APPROVED=0','CRM_DATABASE_NAME=other',
+                         'DATABASE_URL=postgresql://test:test@db/other','DATABASE_URL=not-a-url',
+                         'DATABASE_SSL=disable','DATABASE_ENV=test']:
+            record=shared_record()
+            record['Config']['Env'].append(override)
+            with self.subTest(override=override), self.assertRaisesRegex(release.Halt,'UNEXPECTED_CRM_RUNTIME'):
+                release.inspect_runtime(record)
+        record=shared_record()
+        record['Config']['Env']=[v for v in record['Config']['Env'] if not v.startswith('CRM_SHARED_DATABASE_APPROVED=')]
+        with self.assertRaisesRegex(release.Halt,'UNEXPECTED_CRM_RUNTIME'):
+            release.inspect_runtime(record)
 
     def test_rollback_restart_failure_is_reported_without_erasing_previous_build(self):
         with tempfile.TemporaryDirectory() as name:

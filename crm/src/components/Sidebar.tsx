@@ -8,6 +8,7 @@ import {
   Smile,
   Layers,
   ArrowLeftRight,
+  Database,
   MessageSquare,
   BarChart2,
   Sliders,
@@ -70,6 +71,7 @@ export default function Sidebar({
   };
 
   const allMenuItems: MenuItem[] = [
+    { id: 'sales-home', title: 'داشبورد فروش', icon: LayoutDashboard, badge: null, moduleKey: 'workspace' },
     { id: 'workspace', title: 'میزکار من', icon: LayoutDashboard, badge: null, moduleKey: 'workspace' },
     {
       id: 'inquiries',
@@ -133,6 +135,7 @@ export default function Sidebar({
       moduleKey: 'staff',
     },
     { id: 'integrations', title: 'اتصالات (حسابداری و سایت)', icon: ArrowLeftRight, badge: null, moduleKey: 'integrations' },
+    { id: 'sepidar', title: 'اتصال سپیدار (فقط‌خواندنی)', icon: Database, badge: null, moduleKey: 'integrations' },
     {
       id: 'settings',
       title: 'تنظیمات و پشتیبان‌گیری',
@@ -208,6 +211,9 @@ export default function Sidebar({
           return (
             <div key={item.id} className="relative group">
               <button
+                type="button"
+                aria-label={item.title}
+                aria-current={isItemActive ? 'page' : undefined}
                 onClick={() => {
                   if (item.subItems && item.subItems.length > 0) {
                     onSelectItem(item.subItems[0].id);
@@ -221,20 +227,20 @@ export default function Sidebar({
                   isExpanded ? 'px-3 py-2 gap-3' : 'justify-center py-2.5'
                 } ${
                   isItemActive
-                    ? 'bg-white text-slate-900 font-semibold shadow-sm'
+                    ? 'bg-orange-50 text-[#a6420a] font-semibold shadow-sm'
                     : 'text-slate-300 hover:bg-[#27385a] hover:text-white'
                 }`}
               >
                 <div className="relative flex items-center justify-center flex-shrink-0">
                   <Icon
                     className={`w-4 h-4 ${
-                      isItemActive ? 'text-slate-900' : 'text-slate-300 group-hover:text-white'
+                      isItemActive ? 'text-[#E56B1E]' : 'text-slate-300 group-hover:text-white'
                     }`}
                   />
                   {item.badge !== null && (
                     <span
                       className={`absolute -top-1.5 -right-2 min-w-[16px] h-[16px] flex items-center justify-center text-[10px] font-bold text-white bg-red-600 rounded-full px-1 ring-2 ${
-                        isItemActive ? 'ring-white' : 'ring-[#1c2841]'
+                        isItemActive ? 'ring-orange-50' : 'ring-[#1c2841]'
                       }`}
                     >
                       {toPersianDigits(item.badge)}
@@ -261,13 +267,13 @@ export default function Sidebar({
                         onClick={() => onSelectItem(sub.id)}
                         className={`w-full text-right px-2.5 py-1.5 rounded text-xs transition-colors cursor-pointer flex items-center gap-2 ${
                           isSubActive
-                            ? 'bg-teal-500/20 text-teal-300 font-bold'
+                            ? 'bg-orange-500/15 text-orange-200 font-bold'
                             : 'text-slate-400 hover:text-white hover:bg-slate-700/30'
                         }`}
                       >
                         <span
                           className={`w-1.5 h-1.5 rounded-full ${
-                            isSubActive ? 'bg-teal-400' : 'bg-slate-500'
+                            isSubActive ? 'bg-[#E56B1E]' : 'bg-slate-500'
                           }`}
                         />
                         <span>{sub.title}</span>

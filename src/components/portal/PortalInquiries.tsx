@@ -15,6 +15,7 @@ import { memberPath } from "../storefront/MemberAccess";
 import { toPersianDigits, formatPrice } from "../../utils/formatters";
 import "./PortalInquiries.css";
 import { matchesQuoteFilter, quoteDisplayStatus, type CustomerOrderFilter } from "../../utils/customerOrderFilters";
+import { CustomerPurchaseJourney } from "./CustomerPurchaseJourney";
 
 type Decision = "accept" | "reject";
 
@@ -145,6 +146,13 @@ export function PortalInquiries({ labels, filter, hideHeader = false }: { labels
                 )}
               </div>
 
+              <CustomerPurchaseJourney quote={{
+                status: item.status,
+                answeredPrice: item.answeredPrice,
+                priceValidityDate: item.priceValidityDate,
+                requestNumber: item.requestNumber || item.id,
+              }} />
+
               <div className="mt-4 divide-y divide-slate-100 rounded-xl border border-slate-100">
                 {lines.map((line) => {
                   const priced = line as typeof line & { suggestedPrice?: number; unitPriceToman?: number; discountPercent?: number; unit?: string };
@@ -187,7 +195,7 @@ export function PortalInquiries({ labels, filter, hideHeader = false }: { labels
                     </p>
                     {item.priceValidityDate && (
                       <p className="mt-1 text-[10px] text-slate-500">
-                        معتبر تا {new Date(item.priceValidityDate).toLocaleDateString("fa-IR")}
+                        معتبر تا {new Date(item.priceValidityDate).toLocaleString("fa-IR", { dateStyle: "medium", timeStyle: "short" })}
                       </p>
                     )}
                   </div>

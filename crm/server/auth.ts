@@ -323,6 +323,15 @@ export function filterRecordsByDataScope<T extends { owner?: string; assignedExp
 
 export function createAuthRouter(): Router {
   const router = Router();
+  const requireSuperAdminMutation = (req: Request, res: Response): boolean => {
+    if (req.staffAuth?.isSuperAdmin) return true;
+    res.status(403).json({
+      ok: false,
+      code: 'PRIVILEGE_DELEGATION_FORBIDDEN',
+      error: 'ایجاد کاربر یا تغییر نقش، مجوزها، واحد سازمانی و حدود اختیارات فقط برای مدیر ارشد مجاز است.',
+    });
+    return false;
+  };
 
   // Public auth status check
   router.get('/api/auth/status', (_req, res) => {
@@ -678,6 +687,7 @@ export function createAuthRouter(): Router {
   });
 
   router.post('/api/crm/staff/users', requireStaffAuth, requirePermission('staff', 'create'), (req, res) => {
+    if (!requireSuperAdminMutation(req, res)) return;
     const ctx = req.staffAuth!;
     const {
       fullName,
@@ -771,6 +781,8 @@ export function createAuthRouter(): Router {
   });
 
   router.patch('/api/crm/staff/users/:id', requireStaffAuth, requirePermission('staff', 'edit'), (req, res) => {
+    const privilegeFields = ['departmentId', 'roleIds', 'permissionOverrides', 'commercialLimits', 'dataScope', 'isActive', 'newPassword'];
+    if (privilegeFields.some((field) => Object.prototype.hasOwnProperty.call(req.body || {}, field)) && !requireSuperAdminMutation(req, res)) return;
     const ctx = req.staffAuth!;
     const db = crmRepo.read();
     const target = db.users.find((u) => u.id === req.params.id);
@@ -843,6 +855,7 @@ export function createAuthRouter(): Router {
 
   // Roles CRUD
   router.post('/api/crm/staff/roles', requireStaffAuth, requirePermission('staff', 'create'), (req, res) => {
+    if (!requireSuperAdminMutation(req, res)) return;
     const ctx = req.staffAuth!;
     const { name, code, description, defaultDataScope, permissions, defaultCommercialLimits } = req.body || {};
     if (!name || !String(name).trim()) {
@@ -887,6 +900,7 @@ export function createAuthRouter(): Router {
   });
 
   router.patch('/api/crm/staff/roles/:id', requireStaffAuth, requirePermission('staff', 'edit'), (req, res) => {
+    if (!requireSuperAdminMutation(req, res)) return;
     const ctx = req.staffAuth!;
     const db = crmRepo.read();
     const target = db.roles.find((r) => r.id === req.params.id);
@@ -920,6 +934,7 @@ export function createAuthRouter(): Router {
   });
 
   router.delete('/api/crm/staff/roles/:id', requireStaffAuth, requirePermission('staff', 'delete'), (req, res) => {
+    if (!requireSuperAdminMutation(req, res)) return;
     const ctx = req.staffAuth!;
     const db = crmRepo.read();
     const target = db.roles.find((r) => r.id === req.params.id);
@@ -951,6 +966,7 @@ export function createAuthRouter(): Router {
 
   // Departments CRUD
   router.post('/api/crm/staff/departments', requireStaffAuth, requirePermission('staff', 'create'), (req, res) => {
+    if (!requireSuperAdminMutation(req, res)) return;
     const { name, code, description } = req.body || {};
     if (!name || !String(name).trim()) {
       return res.status(400).json({ ok: false, error: 'نام واحد سازمانی الزامی است.' });

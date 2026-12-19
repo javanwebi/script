@@ -1,0 +1,99 @@
+name: CRM isolated PostgreSQL integration
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'crm/database/**'
+      - 'crm/server/db.ts'
+      - 'crm/server/postgresRepository.ts'
+      - 'crm/server/postgresRuntime.ts'
+      - 'crm/server/postgresConfig.ts'
+      - 'crm/server/sepidarDurableSync.ts'
+      - 'crm/server.ts'
+      - 'crm/package.json'
+      - 'crm/tests/crm-postgres-*.test.ts'
+      - 'crm/tests/crm-relational-*.test.ts'
+      - 'crm/docs/POSTGRESQL_FIELD_MAPPING.md'
+      - '.github/workflows/crm-postgres-isolated.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  postgres-integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci_only_not_production
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: ci_only_not_production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install repository dependencies
+        run: npm ci
+      - name: Prepare disposable CRM databases and apply the isolated schema
+        run: |
+          createdb sanatpish_crm
+          createdb sanatpish_crm_runtime_ci
+          psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/migrations/0001_crm_relational_foundation.sql
+          psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -c "INSERT INTO crm.schema_metadata(id,schema_version,storage_engine,supabase_compatible,updated_at,admin_claimed) VALUES(1,'3.0.0','postgresql',true,now()::text,false)"
+          psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/tests/verify_foundation.sql
+      - name: Verify CRM mapping, snapshot reconstruction, and request adapter
+        run: node --import tsx --test crm/tests/crm-relational-mapper.test.ts crm/tests/crm-relational-snapshot.test.ts crm/tests/crm-postgres-runtime-adapter.test.ts crm/tests/crm-postgres-config.test.ts
+      - name: Verify complete CRM data round-trip using the isolated PostgreSQL database
+        env:
+          CRM_ROUNDTRIP_TEST_DATABASE_URL: postgresql://postgres:ci_only_not_production@127.0.0.1:5432/sanatpish_crm
+        run: |
+          set +e
+          node --import tsx --test crm/tests/crm-postgres-full-schema-roundtrip.integration.test.ts > "$RUNNER_TEMP/crm-postgres-roundtrip.log" 2>&1
+          status=$?
+          if [ "$status" -ne 0 ]; then
+            tail -n 70 "$RUNNER_TEMP/crm-postgres-roundtrip.log" | tr '\n' ' ' | cut -c1-3500 | sed 's/^/::error title=CRM PostgreSQL round-trip failure::/'
+          fi
+          exit "$status"
+      - name: Verify transactional runtime CRUD and rollback using a separate isolated database
+        env:
+          CRM_RUNTIME_TEST_DATABASE_URL: postgresql://postgres:ci_only_not_production@127.0.0.1:5432/sanatpish_crm_runtime_ci
+        run: |
+          set +e
+          node --import tsx --test crm/tests/crm-postgres-runtime.integration.test.ts > "$RUNNER_TEMP/crm-postgres-runtime.log" 2>&1
+          status=$?
+          if [ "$status" -ne 0 ]; then
+            tail -n 70 "$RUNNER_TEMP/crm-postgres-runtime.log" | tr '\n' ' ' | cut -c1-3500 | sed 's/^/::error title=CRM PostgreSQL runtime failure::/'
+          fi
+          exit "$status"
+      - name: Verify additive shipping and sales checkout schema migrations
+        run: |
+          psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/migrations/0002_crm_shipping_catalog.sql
+          psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/tests/verify_shipping_catalog.sql
+          psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/migrations/0003_crm_quote_checkout.sql
+          psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/tests/verify_quote_checkout.sql
+          psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/migrations/0004_crm_checkout_settlement.sql
+          psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/migrations/0005_crm_website_price_policy.sql
+          psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/migrations/0006_crm_sepidar_sync.sql
+          psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/migrations/0007_crm_sepidar_customer_links.sql
+          psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/migrations/0008_crm_return_receipt.sql
+      - name: Verify durable Sepidar GET synchronization with PostgreSQL and mocked source
+        env:
+          CRM_ROUNDTRIP_TEST_DATABASE_URL: postgresql://postgres:ci_only_not_production@127.0.0.1:5432/sanatpish_crm
+        run: node --import tsx --test crm/tests/crm-postgres-sepidar-sync.integration.test.ts

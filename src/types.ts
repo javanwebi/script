@@ -252,6 +252,11 @@ export interface OrderTimelineStep {
 
 export interface OrderDeliveryPreferences {
   requestedDeliveryDate?: string;
+  agreedDeliveryDate?: string;
+  actualDeliveryDate?: string;
+  supplyStatus?: string;
+  shippingStatus?: string;
+  nextAction?: string;
   deliveryLocation?: { latitude: number; longitude: number };
   deliveryNotes?: string;
 }

@@ -8,6 +8,8 @@ on:
       - '.github/workflows/crm-sepidar-scoped-release.yml'
       - '.github/workflows/crm-owner-approved-release.yml'
       - 'ops/deploy-crm-bundle.py'
+      - 'crm/**'
+      - 'server/db/connection.ts'
   push:
     branches: [main]
     paths:
@@ -16,6 +18,8 @@ on:
       - '.github/workflows/crm-sepidar-scoped-release.yml'
       - '.github/workflows/crm-owner-approved-release.yml'
       - 'ops/deploy-crm-bundle.py'
+      - 'crm/**'
+      - 'server/db/connection.ts'
   workflow_dispatch:
 permissions:
   contents: read
@@ -95,9 +99,60 @@ jobs:
           (cd "$RUNNER_TEMP" && sha256sum "$bundle" > "$bundle.sha256" && sha256sum -c "$bundle.sha256")
       - uses: actions/upload-artifact@v4
         with:
-          name: sanatpish-crm-scoped-${{ (github.event.pull_request.head.sha || github.sha) }}
+          name: sanatpish-crm-legacy-${{ (github.event.pull_request.head.sha || github.sha) }}
           path: |
             ${{ runner.temp }}/sanatpish-crm-${{ (github.event.pull_request.head.sha || github.sha) }}.tgz
             ${{ runner.temp }}/sanatpish-crm-${{ (github.event.pull_request.head.sha || github.sha) }}.tgz.sha256
           if-no-files-found: error
+          retention-days: 7
+
+  build-exact-crm-source:
+    # The legacy patch job is kept for regression checks only. Only this job
+    # publishes the artifact accepted by the owner-approved release receiver.
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Confirm exact reviewed source
+        env:
+          REVIEW_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: test "$(git rev-parse HEAD)" = "$REVIEW_SHA"
+      - name: Install pinned dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Install CRM-local dependencies and TypeScript version
+        run: npm install --prefix crm --no-package-lock --legacy-peer-deps --ignore-scripts --no-audit --no-fund
+      - name: Verify current CRM runtime contracts
+        run: |
+          npm --prefix crm run lint
+          node --import tsx --test crm/tests/crm-postgres-config.test.ts crm/tests/crm-relational-snapshot.test.ts crm/tests/crm-postgres-runtime-adapter.test.ts crm/tests/crm-authorization.test.ts crm/tests/sepidar-sync.test.ts
+      - name: Build exact CRM (no site asset prebuild)
+        run: npm --prefix crm --ignore-scripts run build
+      - name: Package current source and exact release revision
+        env:
+          REVIEW_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          [[ "$REVIEW_SHA" =~ ^[0-9a-f]{40}$ ]]
+          test "$(git rev-parse HEAD)" = "$REVIEW_SHA"
+          test -s crm/dist/index.html
+          node --check crm/dist/server.cjs
+          printf '{"scope":"sanatpish-crm","revision":"%s"}\n' "$REVIEW_SHA" > crm/dist/release-revision.json
+          bundle="sanatpish-crm-$REVIEW_SHA.tgz"
+          tar --exclude='*.map' -C crm -czf "$RUNNER_TEMP/$bundle" dist
+          (cd "$RUNNER_TEMP" && sha256sum "$bundle" > "$bundle.sha256" && sha256sum -c "$bundle.sha256")
+          python3 ops/deploy-crm-bundle.py --artifact "$RUNNER_TEMP/$bundle" --sha256 "$(cut -d' ' -f1 "$RUNNER_TEMP/$bundle.sha256")" --revision "$REVIEW_SHA"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sanatpish-crm-scoped-${{ github.event.pull_request.head.sha || github.sha }}
+          path: |
+            ${{ runner.temp }}/sanatpish-crm-${{ github.event.pull_request.head.sha || github.sha }}.tgz
+            ${{ runner.temp }}/sanatpish-crm-${{ github.event.pull_request.head.sha || github.sha }}.tgz.sha256
           retention-days: 7

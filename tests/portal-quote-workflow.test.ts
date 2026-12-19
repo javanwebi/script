@@ -45,7 +45,10 @@ test("customer quote lifecycle is visible and actionable in My Orders", () => {
   assert.match(resources, /\/invoice/);
   assert.match(resources, /invoiceDocumentUrl/);
   assert.match(resources, /record_verified_payment/);
-  assert.match(customerOrders, /دانلود فاکتور نهایی/);
+  const operationalPanel = read("src/components/portal/CustomerOperationalPanel.tsx");
+  assert.match(operationalPanel, /دانلود فاکتور نهایی/);
+  assert.match(operationalPanel, /legacyOrders\.find\(item => item\.id === order\.externalOrderId\)/);
+  assert.match(customerOrders, /onReorder=\{\(id\) => \{ const order = orders\.find\(item => item\.id === id\)/);
   assert.match(highVolumeOrders, /invoiceDocumentUrl/);
   assert.doesNotMatch(staffAccess, /guest_quotes|درخواست‌های پیش‌فاکتور مهمان/);
   assert.match(resources, /finish_order_credit/);

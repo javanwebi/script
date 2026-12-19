@@ -416,6 +416,7 @@ export interface ProformaRecord {
   issueDateJalali: string;
   validUntilJalali: string;
   validityDays: number;
+  priceValidityDate?: string;
   buyer: ProformaBuyerInfoRecord;
   items: ProformaLineItemRecord[];
   subtotal: number;
@@ -749,7 +750,8 @@ export interface CrmDatabase {
   dossierNotes: DossierNoteRecord[];
 }
 
-const DATA_DIR = path.resolve(process.cwd(), 'data');
+// CRM_DATA_DIR is intended for isolated tests and local sandbox runs; production defaults are unchanged.
+const DATA_DIR = path.resolve(process.env.CRM_DATA_DIR || path.join(process.cwd(), 'data'));
 const BACKUPS_DIR = path.join(DATA_DIR, 'backups');
 const DB_PATH = path.join(DATA_DIR, 'crm-db.json');
 
@@ -802,7 +804,7 @@ export function buildDefaultSellerProfile(now = nowIso()): SellerProfileRecord {
     address: 'یزد - بلوار جمهوری - محمود آباد - کوچه ۱۰۳ شهید حسین میر حسینی - خیابان انقلاب',
     defaultTaxEnabled: true,
     defaultTaxPercent: 10,
-    defaultValidityDays: 3,
+    defaultValidityDays: 1,
     nextProformaSerial: 1396,
     nextInvoiceSerial: 2001,
     stampImageDataUrl: '',
@@ -846,7 +848,7 @@ export function buildDefaultSettingsLists(): CrmSettingsListsRecord {
   };
 }
 
-function buildInitialDatabase(): CrmDatabase {
+export function buildInitialDatabase(): CrmDatabase {
   const now = nowIso();
   const initialKey = generateApiKey('sp_live');
   const webhookSecret = `whsec_${crypto.randomBytes(16).toString('hex')}`;
@@ -1148,7 +1150,13 @@ function buildInitialDatabase(): CrmDatabase {
 
 class JsonCrmRepository {
   private cache: CrmDatabase | null = null;
+  private cacheFileSignature: string | null = null;
   private writeQueue: Promise<unknown> = Promise.resolve();
+
+  private fileSignature(): string {
+    const stat = fs.statSync(DB_PATH);
+    return `${stat.dev}:${stat.ino}:${stat.size}:${stat.mtimeMs}`;
+  }
 
   private ensureDir() {
     if (!fs.existsSync(DATA_DIR)) {
@@ -1375,8 +1383,15 @@ class JsonCrmRepository {
   }
 
   public read(): CrmDatabase {
-    if (this.cache) return this.cache;
     this.ensureDir();
+    if (this.cache) {
+      try {
+        const currentSignature = this.fileSignature();
+        if (this.cacheFileSignature === currentSignature) return this.cache;
+      } catch { /* A missing/replaced file must be reloaded or recovered below. */ }
+      this.cache = null;
+      this.cacheFileSignature = null;
+    }
 
     if (!fs.existsSync(DB_PATH)) {
       const initial = buildInitialDatabase();
@@ -1392,6 +1407,7 @@ class JsonCrmRepository {
       }
       const migrated = this.applyForwardMigrations(parsed);
       this.cache = migrated;
+      this.cacheFileSignature = this.fileSignature();
       return migrated;
     } catch {
       // Attempt recovery from the latest valid backup before falling back to a fresh DB
@@ -1408,11 +1424,13 @@ class JsonCrmRepository {
 
   public invalidateCache(): void {
     this.cache = null;
+    this.cacheFileSignature = null;
   }
 
   public write(db: CrmDatabase): CrmDatabase {
     this.ensureDir();
-    db.meta.updatedAt = nowIso();
+    const currentRevision = Date.parse(db.meta?.updatedAt || '') || 0;
+    db.meta.updatedAt = new Date(Math.max(Date.now(), currentRevision + 1)).toISOString();
     const serialized = JSON.stringify(db, null, 2);
     // Validate JSON round-trip before replacing production file
     JSON.parse(serialized);
@@ -1420,6 +1438,7 @@ class JsonCrmRepository {
     fs.writeFileSync(tmpPath, serialized, 'utf8');
     fs.renameSync(tmpPath, DB_PATH);
     this.cache = db;
+    this.cacheFileSignature = this.fileSignature();
     return db;
   }
 
@@ -1443,7 +1462,34 @@ class JsonCrmRepository {
   }
 }
 
-export const crmRepo = new JsonCrmRepository();
+export type CrmBackupRecord = { fileName: string; sizeBytes: number; createdAt: string };
+export type CrmBackupListItem = { fileName: string; sizeBytes: number; modifiedAt: string };
+
+export interface CrmRepositoryAdapter {
+  read(): CrmDatabase;
+  update(mutator: (db: CrmDatabase) => void): CrmDatabase;
+  createBackup(reason?: string): CrmBackupRecord | Promise<CrmBackupRecord>;
+  listBackups(): CrmBackupListItem[] | Promise<CrmBackupListItem[]>;
+  restoreBackup(fileName: string): CrmDatabase | Promise<CrmDatabase>;
+}
+
+const jsonCrmRepository = new JsonCrmRepository();
+let activeCrmRepository: CrmRepositoryAdapter = jsonCrmRepository;
+
+/** Install an explicit persistence adapter before the HTTP server accepts requests. */
+export function installCrmRepositoryAdapter(adapter: CrmRepositoryAdapter): () => void {
+  const previous = activeCrmRepository;
+  activeCrmRepository = adapter;
+  return () => { activeCrmRepository = previous; };
+}
+
+export const crmRepo: CrmRepositoryAdapter = {
+  read: () => activeCrmRepository.read(),
+  update: (mutator) => activeCrmRepository.update(mutator),
+  createBackup: (reason) => activeCrmRepository.createBackup(reason),
+  listBackups: () => activeCrmRepository.listBackups(),
+  restoreBackup: (fileName) => activeCrmRepository.restoreBackup(fileName),
+};
 
 export function convertCurrencyAmount(
   amount: number,
@@ -1735,8 +1781,11 @@ export function verifyApiKeyInDb(candidateKey: string): ApiKeyRecord | null {
     (k) => k.isActive && k.hash === candidateHash
   );
   if (found) {
-    found.lastUsedAt = formatPersianDateTime();
-    crmRepo.write(db);
+    const keyId = found.id;
+    crmRepo.update((current) => {
+      const currentKey = current.websiteIntegration.apiKeys.find((key) => key.id === keyId);
+      if (currentKey) currentKey.lastUsedAt = formatPersianDateTime();
+    });
     return found;
   }
   return null;

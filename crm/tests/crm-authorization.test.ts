@@ -1,0 +1,212 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import {
+  CRM_ENDPOINT_POLICIES,
+  authorizeCrmEndpoint,
+  canAccessCrmRecord,
+  enforceCrmDataScope,
+  filterCrmRecordsByScope,
+  isSmsWebhookSecretValid,
+  resolveCrmEndpointPolicy,
+  resolveCrmNonStaffEndpoint,
+  scopeCrmResponse,
+} from '../server/authorization.ts';
+import type { EffectiveStaffContext } from '../server/auth.ts';
+
+const db = (extra: Record<string, unknown> = {}) => ({
+  users: [
+    { id: 'u-sales-a', fullName: 'Sales A', departmentId: 'sales' },
+    { id: 'u-sales-b', fullName: 'Sales B', departmentId: 'sales' },
+    { id: 'u-finance', fullName: 'Finance', departmentId: 'finance' },
+  ],
+  contacts: [
+    { id: 'c-a', name: 'Customer A', owner: 'Sales A' },
+    { id: 'c-b', name: 'Customer B', owner: 'Sales B' },
+  ],
+  deals: [], inquiries: [], proformas: [], orders: [{ id: 'o-a', owner: 'Sales A' }, { id: 'o-b', owner: 'Sales B' }], payments: [], cheques: [],
+  supplyRequests: [{ id: 's-a', orderId: 'o-a' }, { id: 's-b', orderId: 'o-b' }],
+  shipments: [{ id: 'sh-a', orderId: 'o-a' }, { id: 'sh-b', orderId: 'o-b' }],
+  returns: [{ id: 'r-a', orderId: 'o-a' }, { id: 'r-b', orderId: 'o-b' }],
+  supportTickets: [{ id: 't-a', contactId: 'c-a' }, { id: 't-b', contactId: 'c-b' }],
+  customerAddresses: [{ id: 'ad-a', contactId: 'c-a' }, { id: 'ad-b', contactId: 'c-b' }],
+  customerRelatedPersons: [{ id: 'rp-a', contactId: 'c-a' }, { id: 'rp-b', contactId: 'c-b' }],
+  smsMessages: [{ id: 'sms-a', contactId: 'c-a' }, { id: 'sms-b', contactId: 'c-b' }],
+  smsReceived: [{ id: 'in-a', contactId: 'c-a' }, { id: 'in-b', contactId: 'c-b' }],
+  attachments: [{ id: 'at-a', entityType: 'contact', entityId: 'c-a' }, { id: 'at-b', entityType: 'contact', entityId: 'c-b' }],
+  dossierNotes: [], activities: [], dailyTasks: [], cards: [], customerEvents: [], proformaVersions: [],
+  approvalRequests: [],
+  ...extra,
+}) as any;
+
+const staff = (
+  id: string,
+  fullName: string,
+  permissions: Record<string, string[]> = {},
+  dataScope: 'own' | 'department' | 'all' = 'own',
+  superAdmin = false,
+): EffectiveStaffContext => ({
+  user: { id, fullName, departmentId: id === 'u-sales-a' ? 'sales' : 'finance' } as any,
+  sessionId: 'test-session', roleCodes: [], roleNames: [], isSuperAdmin: superAdmin,
+  permissions: permissions as any, dataScope,
+  commercialLimits: {
+    maxDiscountPercent: 0, minPricePercentOfBase: 100, maxDealAmount: 0,
+    canApproveCredit: superAdmin, canApprovePayment: superAdmin, canIssueFinalInvoice: superAdmin,
+    canViewFinancials: superAdmin, canViewCostAndProfit: superAdmin,
+  },
+});
+
+const salesA = staff('u-sales-a', 'Sales A', {
+  contacts: ['view', 'edit'], orders: ['view'], sms: ['view'], supply: ['view'], shipping: ['view'], returns: ['view'],
+});
+
+test('endpoint policy inventory has no duplicate method/path entries', () => {
+  const keys = CRM_ENDPOINT_POLICIES.map((entry) => `${entry.method} ${entry.path}`);
+  assert.equal(new Set(keys).size, keys.length, 'duplicate policies can shadow later authorization rules');
+});
+
+test('all active staff CRM route registrations are covered by the explicit endpoint policy inventory', () => {
+  const files = [
+    new URL('../server.ts', import.meta.url),
+    new URL('../server/auth.ts', import.meta.url),
+    new URL('../server/routes/operationsRoutes.ts', import.meta.url),
+    new URL('../server/routes/financeSupplyRoutes.ts', import.meta.url),
+    new URL('../server/routes/crmModulesRoutes.ts', import.meta.url),
+    new URL('../server/routes/dossierRoutes.ts', import.meta.url),
+    new URL('../server/routes/sepidarCustomerImportRoutes.ts', import.meta.url),
+  ];
+  const registration = /(?:app|router)\.(get|post|put|patch|delete)\(\s*(['"])(\/[^'"]+)\2/gi;
+  for (const file of files) {
+    const source = readFileSync(file, 'utf8');
+    for (const match of source.matchAll(registration)) {
+      const path = match[3];
+      const classified = resolveCrmEndpointPolicy(match[1], path) || resolveCrmNonStaffEndpoint(match[1], path);
+      assert.ok(classified, `Missing policy/guard for ${match[1].toUpperCase()} ${path} in ${file.pathname}`);
+    }
+  }
+});
+
+test('release health is explicitly public for GET only and does not widen internal API access', () => {
+  assert.equal(resolveCrmNonStaffEndpoint('GET','/healthz')?.guard,'public-health');
+  assert.equal(resolveCrmNonStaffEndpoint('POST','/healthz'),null);
+  assert.equal(resolveCrmNonStaffEndpoint('GET','/healthz/anything'),null);
+});
+
+test('SMS inbound webhook requires a configured secret and compares it safely', () => {
+  assert.equal(isSmsWebhookSecretValid('gateway-secret', 'gateway-secret'), true);
+  assert.equal(isSmsWebhookSecretValid('gateway-secret', 'wrong-secret'), false);
+  assert.equal(isSmsWebhookSecretValid('gateway-secret', ''), false);
+  assert.equal(isSmsWebhookSecretValid('', 'gateway-secret'), false);
+  assert.equal(resolveCrmNonStaffEndpoint('POST', '/api/webhooks/sms/inbound')?.guard, 'sms-webhook-secret-or-staff-permission');
+});
+
+test('unknown internal routes fail closed', () => {
+  for (const [method, path] of [
+    ['GET', '/api/crm/bootstrap'], ['PATCH', '/api/crm/contacts/c-a'],
+    ['POST', '/api/crm/finance/payments'], ['PUT', '/api/integrations/accounting/config'],
+    ['POST', '/api/crm/staff/users'], ['GET', '/api/crm/attachments'],
+    ['POST', '/api/crm/sms/send'], ['PATCH', '/api/crm/returns/r-a'],
+  ]) assert.ok(resolveCrmEndpointPolicy(method, path), `${method} ${path} must have policy`);
+  assert.equal(resolveCrmEndpointPolicy('POST', '/api/crm/not-yet-classified'), null);
+  assert.equal(authorizeCrmEndpoint('POST', '/api/crm/not-yet-classified', salesA, undefined, db()).reason, 'unclassified');
+});
+
+test('direct API authorization denies staff without module permission and retains admin access', () => {
+  const state = db();
+  assert.equal(authorizeCrmEndpoint('POST', '/api/crm/contacts', staff('u-1', 'No Access'), undefined, state).allowed, false);
+  const admin = staff('u-admin', 'Admin', {}, 'all', true);
+  assert.equal(authorizeCrmEndpoint('POST', '/api/crm/contacts', admin, undefined, state).allowed, true);
+  const financeReadOnly = staff('u-finance', 'Finance', { finance: ['approve'] });
+  assert.equal(authorizeCrmEndpoint('GET', '/api/crm/finance/overview', financeReadOnly, undefined, state).allowed, false);
+  const financeEnabled = staff('u-finance', 'Finance', { finance: ['view', 'view_financials'] });
+  assert.equal(authorizeCrmEndpoint('GET', '/api/crm/finance/overview', financeEnabled, undefined, state).allowed, true);
+  assert.equal(authorizeCrmEndpoint('PUT', '/api/integrations/accounting/config', financeReadOnly, undefined, state).allowed, false);
+});
+
+test('Sepidar operational reads independently require price or supply view permission',()=>{
+  const state=db();
+  const priceStaff=staff('price-user','Price',{price_lists:['view']});
+  const supplyStaff=staff('supply-user','Supply',{supply:['view']});
+  assert.equal(authorizeCrmEndpoint('GET','/api/crm/sepidar/prices',priceStaff,undefined,state).allowed,true);
+  assert.equal(authorizeCrmEndpoint('GET','/api/crm/sepidar/stock',priceStaff,undefined,state).allowed,false);
+  assert.equal(authorizeCrmEndpoint('GET','/api/crm/sepidar/prices',supplyStaff,undefined,state).allowed,false);
+  assert.equal(authorizeCrmEndpoint('GET','/api/crm/sepidar/stock',supplyStaff,undefined,state).allowed,true);
+});
+
+test('Sepidar customer financial data requires contact scope and finance permission',()=>{
+  const state=db();
+  const finance=staff('u-sales-a','Finance',{contacts:['view'],finance:['view']});
+  const read=(id:string)=>authorizeCrmEndpoint('GET','/api/crm/contacts/'+id+'/sepidar',finance,{params:{id}} as any,state);
+  assert.equal(read('c-a').allowed,true);
+  assert.equal(read('c-b').allowed,false);
+  const integration=staff('u-sales-a','Integration',{contacts:['view'],integrations:['edit']});
+  assert.equal(authorizeCrmEndpoint('POST','/api/crm/contacts/c-a/sepidar/link',integration,{params:{id:'c-a'}} as any,state).allowed,false);
+  assert.equal(authorizeCrmEndpoint('GET','/api/crm/contacts/c-a/sepidar',salesA,{params:{id:'c-a'}} as any,state).allowed,false);
+});
+
+test('salesperson reads, mutations, and referenced child writes stay within assigned customer records', () => {
+  const state = db();
+  assert.deepEqual(filterCrmRecordsByScope(state.contacts, salesA, state).map((row: any) => row.id), ['c-a']);
+  assert.equal(canAccessCrmRecord(state.contacts[1], salesA, state), false);
+  assert.equal(authorizeCrmEndpoint('PATCH', '/api/crm/contacts/c-b', salesA, { params: { id: 'c-b' } } as any, state).allowed, false);
+  assert.equal(authorizeCrmEndpoint('POST', '/api/crm/contacts/c-b/addresses', salesA, { params: { id: 'c-b' }, body: {} } as any, state).allowed, false);
+  assert.equal(authorizeCrmEndpoint('GET', '/api/crm/attachments/at-b/download', salesA, { params: { id: 'at-b' } } as any, state).allowed, false);
+  assert.equal(authorizeCrmEndpoint('GET', '/api/crm/attachments/at-a/download', salesA, { params: { id: 'at-a' } } as any, state).allowed, true);
+  assert.deepEqual(scopeCrmResponse('/api/crm/supply', { data: state.supplyRequests }, salesA, state).data.map((row: any) => row.id), ['s-a']);
+  assert.deepEqual(scopeCrmResponse('/api/crm/shipments', { data: state.shipments }, salesA, state).data.map((row: any) => row.id), ['sh-a']);
+  assert.deepEqual(scopeCrmResponse('/api/crm/returns', { data: state.returns }, salesA, state).data.map((row: any) => row.id), ['r-a']);
+  assert.deepEqual(enforceCrmDataScope({ body: { contactId: 'c-b' }, query: {}, params: {} } as any, salesA, state), { allowed: false, reason: 'reference-scope' });
+  assert.equal(enforceCrmDataScope({ body: { contactId: 'c-a' }, query: {}, params: {} } as any, salesA, state).allowed, true);
+  assert.equal(enforceCrmDataScope({ body: { primaryId: 'c-a', duplicateId: 'c-b' }, query: {}, params: {} } as any, salesA, state).allowed, false);
+  assert.equal(enforceCrmDataScope({ body: { contacts: [{ owner: 'Sales B' }] }, query: {}, params: {} } as any, salesA, state).allowed, false);
+});
+
+test('bootstrap response removes other salesperson customer and child data (including attachments and SMS)', () => {
+  const state = db({
+    orders: [{ id: 'o-a', owner: 'Sales A' }, { id: 'o-b', owner: 'Sales B' }],
+    finalInvoices: [{ id: 'i-a', orderId: 'o-a' }, { id: 'i-b', orderId: 'o-b' }],
+    customerMergeLogs: [
+      { id: 'm-aa', primaryContactId: 'c-a', mergedContactId: 'c-a' },
+      { id: 'm-ab', primaryContactId: 'c-a', mergedContactId: 'c-b' },
+    ],
+  });
+  const response = scopeCrmResponse('/api/crm/bootstrap', {
+    contacts: state.contacts,
+    customerAddresses: state.customerAddresses,
+    customerRelatedPersons: state.customerRelatedPersons,
+    supplyRequests: state.supplyRequests,
+    shipments: state.shipments,
+    returns: state.returns,
+    supportTickets: state.supportTickets,
+    smsMessages: state.smsMessages,
+    smsReceived: state.smsReceived,
+    attachments: state.attachments,
+    customerMergeLogs: state.customerMergeLogs,
+  }, salesA, state);
+  const expected = {
+    contacts: ['c-a'], customerAddresses: ['ad-a'], customerRelatedPersons: ['rp-a'],
+    supplyRequests: ['s-a'], shipments: ['sh-a'], returns: ['r-a'], supportTickets: ['t-a'],
+    smsMessages: ['sms-a'], smsReceived: ['in-a'], attachments: ['at-a'], customerMergeLogs: ['m-aa'],
+  };
+  for (const [key, ids] of Object.entries(expected)) assert.deepEqual(response[key].map((row: any) => row.id), ids, key);
+  assert.deepEqual(response.priceLists, []);
+  assert.deepEqual(response.finalInvoices, []);
+  assert.equal(response.accountingConfig, undefined);
+  assert.equal(response.websiteIntegration, undefined);
+  const fullScopeWithoutContactRead = staff('u-sales-a', 'Sales A', {}, 'all');
+  const deniedModuleBootstrap = scopeCrmResponse('/api/crm/bootstrap', { contacts: state.contacts }, fullScopeWithoutContactRead, state);
+  assert.deepEqual(deniedModuleBootstrap.contacts, []);
+});
+
+test('department scope includes colleagues but not another department; unlinked child data defaults hidden', () => {
+  const state = db({ contacts: [
+    ...db().contacts,
+    { id: 'c-fin', name: 'Finance Customer', owner: 'Finance' },
+  ],
+  customerAddresses: [
+    { id: 'ad-a', contactId: 'c-a' }, { id: 'ad-b', contactId: 'c-b' }, { id: 'ad-orphan', contactId: 'missing' },
+  ] });
+  const dept = staff('u-sales-a', 'Sales A', { contacts: ['view'] }, 'department');
+  assert.deepEqual(filterCrmRecordsByScope(state.contacts, dept, state).map((row: any) => row.id), ['c-a', 'c-b']);
+  assert.deepEqual(scopeCrmResponse('/api/crm/bootstrap', { customerAddresses: state.customerAddresses }, dept, state).customerAddresses.map((row: any) => row.id), ['ad-a', 'ad-b']);
+});

@@ -931,7 +931,8 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
           hour: "2-digit",
           minute: "2-digit",
         }),
-      trackingCode: "ATLAS-TRK-" + Math.floor(100000 + Math.random() * 900000),
+      // Tracking is assigned only after the carrier confirms dispatch; never fabricate a code at checkout.
+      trackingCode: undefined,
       shippingAddress: `${params.address.province}، ${params.address.city}، ${params.address.fullAddress}`,
       recipientName: params.address.recipientName,
       recipientPhone: params.address.recipientPhone,

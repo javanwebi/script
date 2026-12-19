@@ -27,6 +27,7 @@ import {
   SMS_PROVIDER_LABELS,
 } from '../smsGateway.ts';
 import { maskSecret } from '../security.ts';
+import { filterCrmRecordsByScope, isSmsWebhookSecretValid } from '../authorization.ts';
 
 export function createCrmModulesRouter(): Router {
   const router = Router();
@@ -207,6 +208,9 @@ export function createCrmModulesRouter(): Router {
         apiKey: undefined,
         password: cfg.password ? '••••••••' : '',
         hasPassword: Boolean(cfg.password),
+        webhookSecretMasked: maskSecret(cfg.webhookSecret || ''),
+        hasWebhookSecret: Boolean(cfg.webhookSecret),
+        webhookSecret: undefined,
       },
     });
   });
@@ -227,6 +231,9 @@ export function createCrmModulesRouter(): Router {
       if (p.username !== undefined) cfg.username = String(p.username).trim();
       if (p.password !== undefined && String(p.password).trim() && !String(p.password).includes('•')) {
         cfg.password = String(p.password).trim();
+      }
+      if (p.webhookSecret !== undefined && String(p.webhookSecret).trim() && !String(p.webhookSecret).includes('•')) {
+        cfg.webhookSecret = String(p.webhookSecret).trim();
       }
       if (p.defaultSenderLine !== undefined) {
         cfg.defaultSenderLine = String(p.defaultSenderLine).trim();
@@ -293,6 +300,10 @@ export function createCrmModulesRouter(): Router {
         hasApiKey: Boolean(db.smsGatewayConfig.apiKey),
         apiKey: undefined,
         password: db.smsGatewayConfig.password ? '••••••••' : '',
+        hasPassword: Boolean(db.smsGatewayConfig.password),
+        webhookSecretMasked: maskSecret(db.smsGatewayConfig.webhookSecret || ''),
+        hasWebhookSecret: Boolean(db.smsGatewayConfig.webhookSecret),
+        webhookSecret: undefined,
       },
     });
   });
@@ -557,6 +568,18 @@ export function createCrmModulesRouter(): Router {
   // Inbound SMS Webhook (supports Kavenegar, MeliPayamak, FarazSMS, SMS.ir & manual test)
   const handleInboundSms = (req: any, res: any) => {
     const src = { ...(req.query || {}), ...(req.body || {}) };
+    const smsConfig = crmRepo.read().smsGatewayConfig;
+    if (req.staffAuth) {
+      if (!hasStaffPermission(req.staffAuth, 'sms', 'create')) {
+        return res.status(403).json({ ok: false, error: 'دسترسی ثبت پیامک ورودی مجاز نیست.' });
+      }
+    } else {
+      const expected = String(smsConfig?.webhookSecret || '');
+      const supplied = String(req.headers?.['x-sms-webhook-secret'] || src.secret || src.webhookSecret || '');
+      if (!isSmsWebhookSecretValid(expected, supplied)) {
+        return res.status(403).json({ ok: false, error: 'اعتبارسنجی وب‌هوک پیامک ناموفق بود.' });
+      }
+    }
     const rawFrom = String(src.from || src.sender || src.mobile || src.SenderNumber || '').trim();
     const rawTo = String(src.to || src.receptor || src.line || src.RecipientNumber || '').trim();
     const rawMsg = String(src.message || src.text || src.body || src.Body || '').trim();
@@ -836,6 +859,10 @@ export function createCrmModulesRouter(): Router {
     if (!p.userName || !p.targetValue) {
       return res.status(400).json({ ok: false, error: 'کارشناس و مقدار هدف الزامی است.' });
     }
+    const metricType = p.metricType || 'revenue';
+    if (metricType === 'revenue' && p.currency !== 'IRR' && p.currency !== 'TOMAN') {
+      return res.status(400).json({ ok: false, code: 'GOAL_CURRENCY_REQUIRED', error: 'واحد پول هدف درآمد باید صریحاً انتخاب شود.' });
+    }
     const now = new Date().toISOString();
     const goal: SalesGoalRecord = {
       id: `goal-${crypto.randomUUID()}`,
@@ -843,7 +870,7 @@ export function createCrmModulesRouter(): Router {
       userName: String(p.userName).trim(),
       departmentId: p.departmentId,
       departmentName: p.departmentName,
-      metricType: p.metricType || 'revenue',
+      metricType,
       targetValue: Math.max(1, Number(p.targetValue) || 1),
       periodLabel: String(p.periodLabel || 'ماه جاری').trim(),
       currency: p.currency || 'TOMAN',
@@ -885,16 +912,19 @@ export function createCrmModulesRouter(): Router {
     const { periodLabel = 'دوره جاری', ratePercent } = req.body || {};
     const now = new Date().toISOString();
     let createdCount = 0;
+    let skippedUnknownCurrencyCount = 0;
 
     crmRepo.update((d) => {
       const activeRule = d.commissionRules.find((r) => r.isActive);
       const rate = Number(ratePercent) || activeRule?.ratePercent || 2;
-      const eligibleOrders = d.orders.filter(
+      const commerciallyEligible = d.orders.filter(
         (o) =>
           o.status !== 'cancelled' &&
           o.status !== 'returned' &&
           (o.financialStatus === 'paid' || o.financialStatus === 'credit_approved')
       );
+      const eligibleOrders = commerciallyEligible.filter((order) => order.currency === 'IRR' || order.currency === 'TOMAN');
+      skippedUnknownCurrencyCount = commerciallyEligible.length - eligibleOrders.length;
 
       for (const ord of eligibleOrders) {
         if (d.commissionRecords.some((c) => c.orderId === ord.id)) continue;
@@ -926,7 +956,7 @@ export function createCrmModulesRouter(): Router {
       }
     });
 
-    res.json({ ok: true, createdCount });
+    res.json({ ok: true, createdCount, skippedUnknownCurrencyCount });
   });
 
   router.patch('/api/crm/commissions/:id', requireStaffAuth, requirePermission('goals', 'approve'), (req, res) => {
@@ -1119,9 +1149,14 @@ export function createCrmModulesRouter(): Router {
   // ==================== 7. SMART DATA-DRIVEN INSIGHTS & EXECUTIVE SALES REPORT ====================
   router.get('/api/crm/insights', requireStaffAuth, (req, res) => {
     const db = crmRepo.read();
-    const confirmedOrders = db.orders.filter((o) => o.status !== 'cancelled' && o.status !== 'returned');
+    const ctx = req.staffAuth!;
+    const canViewFinance = ctx.isSuperAdmin || ctx.commercialLimits.canViewFinancials || hasStaffPermission(ctx, 'finance', 'view') || hasStaffPermission(ctx, 'finance', 'view_financials');
+    const scopedOrders = filterCrmRecordsByScope(db.orders, ctx, db);
+    const scopedProformas = filterCrmRecordsByScope(db.proformas, ctx, db);
+    const scopedPayments = filterCrmRecordsByScope(db.payments, ctx, db);
+    const confirmedOrders = scopedOrders.filter((o) => o.status !== 'cancelled' && o.status !== 'returned');
     const paidOrders = confirmedOrders.filter((o) => o.financialStatus === 'paid');
-    const unapprovedProformas = db.proformas.filter(
+    const unapprovedProformas = scopedProformas.filter(
       (p) => p.status === 'proforma_draft' || p.status === 'proforma_sent' || p.status === 'inquiry_new'
     );
 
@@ -1166,23 +1201,23 @@ export function createCrmModulesRouter(): Router {
         insufficientDataMessage: hasEnoughPurchaseHistory
           ? undefined
           : 'اطلاعات کافی نیست — پس از ثبت حداقل ۳ سفارش قطعی، تحلیل‌های روند خرید و پیشنهاد خرید مجدد دقیق‌تر می‌شوند.',
-        highValueCustomers,
-        proformasNeedingFollowup,
-        salesSummary: {
+        highValueCustomers: canViewFinance ? highValueCustomers : [],
+        proformasNeedingFollowup: canViewFinance ? proformasNeedingFollowup : [],
+        salesSummary: canViewFinance ? {
           proformaPipelineAmount: unapprovedProformas.reduce((s, p) => s + p.payableAmount, 0),
           confirmedSalesAmount: confirmedOrders.reduce((s, o) => s + o.payableAmount, 0),
-          collectedPaymentsAmount: db.payments
+          collectedPaymentsAmount: scopedPayments
             .filter((p) => p.verificationStatus === 'approved')
             .reduce((s, p) => s + p.amount, 0),
           receivablesEstimated: Math.max(
             0,
             confirmedOrders.reduce((s, o) => s + o.payableAmount, 0) -
-              db.payments.filter((p) => p.verificationStatus === 'approved').reduce((s, p) => s + p.amount, 0)
+              scopedPayments.filter((p) => p.verificationStatus === 'approved').reduce((s, p) => s + p.amount, 0)
           ),
           confirmedOrdersCount: confirmedOrders.length,
           paidOrdersCount: paidOrders.length,
           note: 'پیش‌فاکتورهای تاییدنشده هرگز در مبلغ فروش قطعی محاسبه نمی‌شوند.',
-        },
+        } : undefined,
       },
     });
   });
@@ -1245,27 +1280,35 @@ export function createCrmModulesRouter(): Router {
     res.json({ ok: true, data: updated });
   });
 
-  router.get('/api/crm/backups', requireStaffAuth, requirePermission('settings', 'view'), (_req, res) => {
-    res.json({ ok: true, data: crmRepo.listBackups() });
+  router.get('/api/crm/backups', requireStaffAuth, requirePermission('settings', 'view'), async (_req, res) => {
+    try {
+      res.json({ ok: true, data: await crmRepo.listBackups() });
+    } catch (error) {
+      res.status(503).json({ ok: false, error: error instanceof Error ? error.message : 'بازیابی فهرست پشتیبان ناموفق بود.' });
+    }
   });
 
-  router.post('/api/crm/backups', requireStaffAuth, requirePermission('settings', 'edit'), (req, res) => {
+  router.post('/api/crm/backups', requireStaffAuth, requirePermission('settings', 'edit'), async (req, res) => {
     const ctx = req.staffAuth!;
-    const bk = crmRepo.createBackup(String(req.body?.reason || 'manual'));
-    crmRepo.update((d) => {
-      appendSecurityAuditLogInDb(d, {
-        userId: ctx.user.id,
-        userName: ctx.user.fullName,
-        action: 'backup_created',
-        module: 'settings',
-        status: 'success',
-        details: bk.fileName,
+    try {
+      const bk = await crmRepo.createBackup(String(req.body?.reason || 'manual'));
+      crmRepo.update((d) => {
+        appendSecurityAuditLogInDb(d, {
+          userId: ctx.user.id,
+          userName: ctx.user.fullName,
+          action: 'backup_created',
+          module: 'settings',
+          status: 'success',
+          details: bk.fileName,
+        });
       });
-    });
-    res.status(201).json({ ok: true, data: bk });
+      res.status(201).json({ ok: true, data: bk });
+    } catch (error) {
+      res.status(503).json({ ok: false, error: error instanceof Error ? error.message : 'تهیه نسخه پشتیبان ناموفق بود.' });
+    }
   });
 
-  router.post('/api/crm/backups/restore', requireStaffAuth, requirePermission('settings', 'approve'), (req, res) => {
+  router.post('/api/crm/backups/restore', requireStaffAuth, requirePermission('settings', 'approve'), async (req, res) => {
     const ctx = req.staffAuth!;
     if (!ctx.isSuperAdmin) {
       return res.status(403).json({ ok: false, error: 'بازیابی نسخه پشتیبان فقط توسط مدیر مجموعه مجاز است.' });
@@ -1273,7 +1316,7 @@ export function createCrmModulesRouter(): Router {
     const { fileName } = req.body || {};
     if (!fileName) return res.status(400).json({ ok: false, error: 'نام فایل پشتیبان الزامی است.' });
     try {
-      crmRepo.restoreBackup(String(fileName));
+      await crmRepo.restoreBackup(String(fileName));
       crmRepo.update((d) => {
         appendSecurityAuditLogInDb(d, {
           userId: ctx.user.id,
@@ -1291,7 +1334,7 @@ export function createCrmModulesRouter(): Router {
   });
 
   // Safe Factory Reset: wipes all operational/test records while preserving users, roles, settings, and price list structures
-  router.post('/api/crm/system/factory-reset', requireStaffAuth, (req, res) => {
+  router.post('/api/crm/system/factory-reset', requireStaffAuth, async (req, res) => {
     const ctx = req.staffAuth!;
     if (!ctx.isSuperAdmin && !hasStaffPermission(ctx, 'settings', 'approve')) {
       return res.status(403).json({
@@ -1302,7 +1345,12 @@ export function createCrmModulesRouter(): Router {
 
     const { keepCatalog = true, nextSerial = 1001 } = req.body || {};
     const serialStart = Math.max(1, Math.floor(Number(nextSerial) || 1001));
-    const bk = crmRepo.createBackup('pre_factory_reset');
+    let bk;
+    try {
+      bk = await crmRepo.createBackup('pre_factory_reset');
+    } catch (error) {
+      return res.status(503).json({ ok: false, error: error instanceof Error ? error.message : 'تهیه نسخه پشتیبان پیش از بازنشانی ناموفق بود.' });
+    }
     const now = new Date().toISOString();
 
     crmRepo.update((d) => {

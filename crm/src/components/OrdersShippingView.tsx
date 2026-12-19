@@ -1,3 +1,4 @@
+import SepidarOperationalPanel from './SepidarOperationalPanel';
 import React, { useState } from 'react';
 import {
   ShoppingCart,
@@ -21,6 +22,8 @@ interface OrdersShippingViewProps {
   initialTab?: 'orders' | 'supply' | 'shipping' | 'returns';
   onRefresh: () => Promise<void>;
   onOpenOrderDossier?: (orderId: string) => void;
+  modulePageData?: any[];
+  modulePageKey?: string;
 }
 
 const SUPPLY_STATUS_MAP: Record<string, string> = {
@@ -49,6 +52,8 @@ export default function OrdersShippingView({
   initialTab = 'orders',
   onRefresh,
   onOpenOrderDossier,
+  modulePageData,
+  modulePageKey,
 }: OrdersShippingViewProps) {
   const [tab, setTab] = useState<'orders' | 'supply' | 'shipping' | 'returns'>(initialTab);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -61,6 +66,8 @@ export default function OrdersShippingView({
   const [supSku, setSupSku] = useState('');
   const [supTitle, setSupTitle] = useState('');
   const [supQty, setSupQty] = useState(1);
+  const [supLineId, setSupLineId] = useState('');
+  const [shipQuantities, setShipQuantities] = useState<Record<string, number>>({});
 
   // Shipment modal
   const [showShipModal, setShowShipModal] = useState(false);
@@ -82,11 +89,14 @@ export default function OrdersShippingView({
   const [retReasonCat, setRetReasonCat] = useState<'defect' | 'mismatch' | 'customer_change' | 'shipping_damage' | 'delay' | 'other'>('mismatch');
   const [retReason, setRetReason] = useState('');
   const [retRefund, setRetRefund] = useState(0);
+  const [retQuantities,setRetQuantities]=useState<Record<string,number>>({});
+  const [returnReceiptNotes,setReturnReceiptNotes]=useState<Record<string,string>>({});
 
-  const orders = bootstrap.orders || [];
-  const supplyRequests = bootstrap.supplyRequests || [];
-  const shipments = bootstrap.shipments || [];
-  const returnsList = bootstrap.returns || [];
+  const orders = modulePageKey === 'orders' && modulePageData ? modulePageData : bootstrap.orders || [];
+  const supplyRequests = modulePageKey === 'supplyRequests' && modulePageData ? modulePageData : bootstrap.supplyRequests || [];
+  const shipments = modulePageKey === 'shipments' && modulePageData ? modulePageData : bootstrap.shipments || [];
+  const returnsList = modulePageKey === 'returns' && modulePageData ? modulePageData : bootstrap.returns || [];
+  const selectedSupplyLine = (bootstrap.orders || []).find((order: any) => order.id === supOrderId)?.items.find((item: any) => item.id === supLineId);
   const approvedProformasWithoutOrder = (bootstrap.proformas || []).filter(
     (p) =>
       ['customer_approved', 'payment_completed'].includes(p.status) &&
@@ -130,11 +140,22 @@ export default function OrdersShippingView({
   const handleCreateSupply = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
+      const order = orders.find((item: any) => item.id === supOrderId);
+      const line = order?.items.find((item: any) => item.id === supLineId);
+      if (!order || !line) {
+        setNotice({ type: 'err', text: 'برای درخواست موجودی، سفارش و قلم واقعی آن را انتخاب کنید.' });
+        return;
+      }
+      const remaining = Math.max(0, Number(line.quantity) - Number(line.suppliedQuantity || 0));
+      if (Number(supQty) < 1 || Number(supQty) > remaining) {
+        setNotice({ type: 'err', text: `تعداد باید بین ۱ و ${remaining} قلم باقیمانده باشد.` });
+        return;
+      }
       await crmApi.createSupplyRequest({
-        orderId: supOrderId || undefined,
-        sku: supSku || 'SKU',
-        title: supTitle,
-        requestedQty: Number(supQty) || 1,
+        orderId: order.id,
+        sku: line.sku,
+        title: line.title,
+        requestedQty: Number(supQty),
       });
       setShowSupplyModal(false);
       setSupSku('');
@@ -165,9 +186,25 @@ export default function OrdersShippingView({
       setNotice({ type: 'err', text: 'انتخاب سفارش الزامی است.' });
       return;
     }
+    const selectedOrder = orders.find((order: any) => order.id === shipOrderId);
+    if (shipMethod === 'in_person_pickup' && selectedOrder?.supplyStatus !== 'ready') {
+      setNotice({ type: 'err', text: 'تحویل حضوری فقط پس از اعلام آمادگی کامل انبار مجاز است.' });
+      return;
+    }
+    if (shipMethod !== 'in_person_pickup' && (!shipCarrier.trim() || !shipTracking.trim())) {
+      setNotice({ type: 'err', text: 'برای ارسال بیرونی، نام حمل‌کننده و کد رهگیری واقعی را وارد کنید.' });
+      return;
+    }
     try {
+      const selectedItems = (selectedOrder?.items || []).filter((item: any) => Number(shipQuantities[item.id]) > 0)
+        .map((item: any) => ({ orderItemId: item.id, sku: item.sku, title: item.title, quantity: Number(shipQuantities[item.id]) }));
+      if (!selectedItems.length) {
+        setNotice({ type: 'err', text: 'حداقل یک قلم و تعداد مثبت برای مرسوله انتخاب کنید.' });
+        return;
+      }
       await crmApi.createShipment({
         orderId: shipOrderId,
+        items: selectedItems,
         method: shipMethod,
         carrierName: shipCarrier || undefined,
         trackingCode: shipTracking || undefined,
@@ -188,10 +225,16 @@ export default function OrdersShippingView({
   };
 
   const handleUpdateShipment = async (id: string, status: string) => {
+    const delayReason = status === 'delayed' ? window.prompt('علت تأخیر را ثبت کنید')?.trim() : undefined;
+    if (status === 'delayed' && !delayReason) {
+      setNotice({ type: 'err', text: 'ثبت علت تأخیر الزامی است.' });
+      return;
+    }
     setBusyId(id);
     try {
       await crmApi.updateShipment(id, {
         status,
+        delayReason,
         actualDeliveredDate:
           status === 'delivered' ? new Date().toISOString().slice(0, 10) : undefined,
       });
@@ -206,47 +249,28 @@ export default function OrdersShippingView({
   const handleCreateReturn = async (e: React.FormEvent) => {
     e.preventDefault();
     const ord = orders.find((o: any) => o.id === retOrderId);
-    if (!ord) {
-      setNotice({ type: 'err', text: 'سفارش مرتبط را انتخاب کنید.' });
-      return;
-    }
+    if (!ord) { setNotice({ type: 'err', text: 'سفارش مرتبط را انتخاب کنید.' }); return; }
+    const selected = retType==='order_cancel'?[]:(ord.items||[]).map((item:any)=>{
+      const maximum=Math.max(0,Number(item.shippedQuantity||0)-Number(item.returnedQuantity||0));
+      return {sku:item.sku,title:item.title,quantity:retType==='full_return'?maximum:Number(retQuantities[item.id]||0)};
+    }).filter((item:any)=>item.quantity>0);
+    if(retType!=='order_cancel'&&!selected.length){setNotice({type:'err',text:'تعداد اقلام تحویل‌شده برای مرجوعی را انتخاب کنید.'});return;}
     try {
-      await crmApi.createReturn({
-        type: retType,
-        orderId: ord.id,
-        orderNumber: ord.orderNumber,
-        contactId: ord.contactId,
-        customerName: ord.customerName,
-        reasonCategory: retReasonCat,
-        reasonDetails: retReason,
-        refundAmount: Number(retRefund) || 0,
-        items: (ord.items || []).slice(0, 1).map((i: any) => ({
-          sku: i.sku,
-          title: i.title,
-          quantity: 1,
-          unitPrice: i.unitPrice,
-        })),
-      });
-      setShowReturnModal(false);
-      setRetReason('');
-      setNotice({ type: 'ok', text: 'درخواست لغو / مرجوعی بدون حذف سند فروش ثبت شد.' });
+      await crmApi.createReturn({type:retType,orderId:ord.id,contactId:ord.contactId,
+        reasonCategory:retReasonCat,reasonDetails:retReason,refundAmount:retType==='order_cancel'?0:Number(retRefund)||0,items:selected});
+      setShowReturnModal(false);setRetReason('');setRetQuantities({});setRetRefund(0);
+      setNotice({type:'ok',text:'درخواست ثبت شد؛ تعداد برگشتی فقط پس از تأیید و دریافت کالا تغییر می‌کند.'});
       await onRefresh();
-    } catch (err: any) {
-      setNotice({ type: 'err', text: err?.message || 'خطا در ثبت مرجوعی' });
-    }
+    } catch (err:any) {setNotice({type:'err',text:err?.message||'خطا در ثبت مرجوعی'});}
   };
 
-  const handleUpdateReturn = async (id: string, status: string) => {
+  const handleUpdateReturn = async (id:string,status:string,resolution?:string,technicalInspectionNote?:string) => {
     setBusyId(id);
     try {
-      await crmApi.updateReturn(id, { status });
-      setNotice({ type: 'ok', text: 'وضعیت مرجوعی بروزرسانی شد.' });
-      await onRefresh();
-    } catch (err: any) {
-      setNotice({ type: 'err', text: err?.message || 'خطا در بروزرسانی مرجوعی' });
-    } finally {
-      setBusyId(null);
-    }
+      await crmApi.updateReturn(id,{status,...(resolution?{resolution}:{}),...(technicalInspectionNote?{technicalInspectionNote}:{})});
+      setNotice({type:'ok',text:'وضعیت مرجوعی بروزرسانی شد.'});await onRefresh();
+    }catch(err:any){setNotice({type:'err',text:err?.message||'خطا در بروزرسانی مرجوعی'});}
+    finally{setBusyId(null);}
   };
 
   return (
@@ -323,7 +347,7 @@ export default function OrdersShippingView({
                     type="button"
                     disabled={busyId === pf.id}
                     onClick={() => handleCreateOrderFromProforma(pf.id)}
-                    className="px-2.5 py-1.5 bg-[#009688] hover:bg-[#007f73] text-white rounded-lg font-bold cursor-pointer"
+                    className="px-2.5 py-1.5 bg-[#E56B1E] hover:bg-[#c85612] text-white rounded-lg font-bold cursor-pointer"
                   >
                     ایجاد سفارش از پیش‌فاکتور #{toPersianDigits(pf.proformaSerial)}
                   </button>
@@ -359,7 +383,7 @@ export default function OrdersShippingView({
                           <button
                             type="button"
                             onClick={() => onOpenOrderDossier(ord.id)}
-                            className="text-[#1c2841] hover:text-[#009688] underline decoration-slate-300 underline-offset-2 cursor-pointer"
+                            className="text-[#1c2841] hover:text-[#E56B1E] underline decoration-slate-300 underline-offset-2 cursor-pointer"
                           >
                             {ord.orderNumber}
                           </button>
@@ -379,7 +403,7 @@ export default function OrdersShippingView({
                       <td className="py-3 px-3 tabular-nums font-bold text-slate-900">
                         {formatPersianNumber(ord.payableAmount)}{' '}
                         <span className="text-[11px] font-normal text-slate-500">
-                          {ord.currency === 'IRR' ? 'ریال' : 'تومان'}
+                          {ord.currency === 'IRR' ? 'ریال' : ord.currency === 'TOMAN' ? 'تومان' : 'واحد پول نامشخص'}
                         </span>
                       </td>
                       <td className="py-3 px-3">
@@ -397,7 +421,7 @@ export default function OrdersShippingView({
                             <button
                               type="button"
                               onClick={() => onOpenOrderDossier(ord.id)}
-                              className="px-2.5 py-1.5 bg-teal-50 hover:bg-[#009688] text-teal-800 hover:text-white border border-teal-200 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer"
+                              className="px-2.5 py-1.5 bg-teal-50 hover:bg-[#E56B1E] text-teal-800 hover:text-white border border-teal-200 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer"
                             >
                               پرونده کامل
                             </button>
@@ -444,11 +468,12 @@ export default function OrdersShippingView({
       {/* TAB 2: SUPPLY / WAREHOUSE */}
       {tab === 'supply' && (
         <div className="space-y-3">
+          <SepidarOperationalPanel resource="stock" />
           <div className="flex justify-end">
             <button
               type="button"
               onClick={() => setShowSupplyModal(true)}
-              className="px-3.5 py-2 bg-[#009688] hover:bg-[#007f73] text-white text-xs font-bold rounded-lg flex items-center gap-1.5 cursor-pointer"
+              className="px-3.5 py-2 bg-[#E56B1E] hover:bg-[#c85612] text-white text-xs font-bold rounded-lg flex items-center gap-1.5 cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               <span>ثبت درخواست بررسی موجودی / تأمین</span>
@@ -458,7 +483,7 @@ export default function OrdersShippingView({
             <table className="w-full text-right text-xs">
               <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
                 <tr>
-                  <th className="py-3 px-3">کد</th>
+                  <th className="py-3 px-3">کد / سفارش</th>
                   <th className="py-3 px-3">کالا و کد فنی</th>
                   <th className="py-3 px-3">تعداد درخواستی</th>
                   <th className="py-3 px-3">منبع موجودی</th>
@@ -475,7 +500,10 @@ export default function OrdersShippingView({
                 ) : (
                   supplyRequests.map((s: any) => (
                     <tr key={s.id}>
-                      <td className="py-3 px-3 font-mono font-bold text-slate-700">{s.code}</td>
+                      <td className="py-3 px-3 font-mono font-bold text-slate-700">
+                        <div>{s.code}</div>
+                        {(() => { const linkedOrder = orders.find((order: any) => order.id === s.orderId); return linkedOrder ? <button type="button" onClick={() => onOpenOrderDossier?.(linkedOrder.id)} className="mt-1 text-[10px] font-sans text-teal-700 underline">{linkedOrder.orderNumber} · {linkedOrder.customerName}</button> : <span className="text-[10px] font-sans text-rose-700">پیوند سفارش نامعتبر</span>; })()}
+                      </td>
                       <td className="py-3 px-3">
                         <div className="font-bold text-slate-900">{s.title}</div>
                         <div className="text-[11px] font-mono text-slate-500">{s.sku}</div>
@@ -514,7 +542,7 @@ export default function OrdersShippingView({
             <button
               type="button"
               onClick={() => setShowShipModal(true)}
-              className="px-3.5 py-2 bg-[#009688] hover:bg-[#007f73] text-white text-xs font-bold rounded-lg flex items-center gap-1.5 cursor-pointer"
+              className="px-3.5 py-2 bg-[#E56B1E] hover:bg-[#c85612] text-white text-xs font-bold rounded-lg flex items-center gap-1.5 cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               <span>ثبت مرسوله / ارسال سفارش</span>
@@ -552,6 +580,9 @@ export default function OrdersShippingView({
                         <div className="text-[11px] text-slate-500">
                           تحویل‌گیرنده: {sh.recipientName || '—'}
                         </div>
+                        <ul className="mt-1 space-y-0.5 text-[10px] text-slate-600">
+                          {(sh.items || []).map((item: any, index: number) => <li key={`${item.orderItemId || item.sku}-${index}`}>{item.title}: {toPersianDigits(item.quantity)}</li>)}
+                        </ul>
                       </td>
                       <td className="py-3 px-3">
                         <div>{sh.carrierName || sh.method}</div>
@@ -657,15 +688,27 @@ export default function OrdersShippingView({
                         <select
                           value={rt.status}
                           disabled={busyId === rt.id}
-                          onChange={(e) => handleUpdateReturn(rt.id, e.target.value)}
+                          onChange={(e) => handleUpdateReturn(rt.id,e.target.value,e.target.value==='rejected'?'rejected':undefined,returnReceiptNotes[rt.id])}
                           className="px-2 py-1 border border-slate-200 rounded text-xs bg-white"
                         >
-                          <option value="open">ثبت شده</option>
-                          <option value="inspecting">در حال بررسی فنی</option>
-                          <option value="approved">تایید شده (اصلاح پورسانت/سند)</option>
-                          <option value="rejected">رد شده</option>
-                          <option value="completed">تکمیل شده</option>
+                          <option value="open" disabled={rt.status!=='open'}>ثبت شده</option>
+                          <option value="inspecting" disabled={!['open','inspecting'].includes(rt.status)}>در حال بررسی فنی</option>
+                          <option value="approved" disabled={!['open','inspecting','approved'].includes(rt.status)||['pending','rejected'].includes(rt.resolution)}>تأیید شده</option>
+                          <option value="rejected" disabled={rt.status==='completed'}>رد شده</option>
+                          <option value="completed" disabled={!['approved','completed'].includes(rt.status)}>دریافت و تکمیل شده</option>
                         </select>
+                        {rt.quantityApplied===undefined&&['partial_return','full_return','exchange'].includes(rt.type)&&<div className="text-[11px] text-amber-700 mt-1">درخواست قدیمی؛ نیازمند تطبیق دستی</div>}
+                        {!['completed','rejected'].includes(rt.status)&&<div className="mt-2 space-y-2">
+                          <select aria-label="نتیجه رسیدگی مرجوعی" value={rt.resolution||'pending'} disabled={busyId===rt.id}
+                            onChange={e=>handleUpdateReturn(rt.id,rt.status,e.target.value)}
+                            className="block w-full px-2 py-1 border border-slate-200 rounded text-xs">
+                            <option value="pending">نتیجه رسیدگی مشخص نشده</option><option value="exchange">تعویض کالا</option>
+                            <option value="refund_requested">درخواست بازگشت وجه</option><option value="accounting_credit_note">درخواست سند اصلاحی</option>
+                          </select>
+                          {rt.status==='approved'&&['partial_return','full_return','exchange'].includes(rt.type)&&
+                            <input aria-label="توضیحات دریافت کالای برگشتی" placeholder="شرح دریافت و بررسی کالای برگشتی" value={returnReceiptNotes[rt.id]??rt.technicalInspectionNote??''}
+                              onChange={e=>setReturnReceiptNotes(old=>({...old,[rt.id]:e.target.value}))} className="w-full px-2 py-1 border rounded text-xs"/>}
+                        </div>}
                       </td>
                     </tr>
                   ))
@@ -688,7 +731,7 @@ export default function OrdersShippingView({
                 <button
                   type="button"
                   onClick={() => window.print()}
-                  className="px-3.5 py-1.5 bg-[#009688] hover:bg-[#007f73] text-white text-xs font-bold rounded-lg flex items-center gap-1.5 cursor-pointer"
+                  className="px-3.5 py-1.5 bg-[#E56B1E] hover:bg-[#c85612] text-white text-xs font-bold rounded-lg flex items-center gap-1.5 cursor-pointer"
                 >
                   <Printer className="w-3.5 h-3.5" />
                   <span>چاپ A4 / ذخیره PDF</span>
@@ -877,13 +920,14 @@ export default function OrdersShippingView({
             </div>
             <form onSubmit={handleCreateSupply} className="p-4 space-y-3 text-xs">
               <div>
-                <label className="block font-semibold mb-1">سفارش مرتبط (اختیاری)</label>
+                <label className="block font-semibold mb-1">سفارش مرتبط (الزامی)</label>
                 <select
+                  required
                   value={supOrderId}
-                  onChange={(e) => setSupOrderId(e.target.value)}
+                  onChange={(e) => { setSupOrderId(e.target.value); setSupLineId(''); }}
                   className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white"
                 >
-                  <option value="">بدون ارتباط مستقیم</option>
+                  <option value="">انتخاب سفارش</option>
                   {orders.map((o: any) => (
                     <option key={o.id} value={o.id}>
                       {o.orderNumber} — {o.customerName}
@@ -891,30 +935,19 @@ export default function OrdersShippingView({
                   ))}
                 </select>
               </div>
-              <input
-                type="text"
-                required
-                placeholder="عنوان کالا *"
-                value={supTitle}
-                onChange={(e) => setSupTitle(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg"
-              />
+              <label className="block font-semibold">قلم واقعی سفارش
+                <select required value={supLineId} onChange={(e) => {
+                  const line = orders.find((order: any) => order.id === supOrderId)?.items.find((item: any) => item.id === e.target.value);
+                  setSupLineId(e.target.value); setSupSku(line?.sku || ''); setSupTitle(line?.title || '');
+                  setSupQty(line ? Math.max(1, Number(line.quantity) - Number(line.suppliedQuantity || 0)) : 1);
+                }} className="mt-1 w-full px-3 py-2 border border-slate-300 rounded-lg bg-white" disabled={!supOrderId}>
+                  <option value="">انتخاب کالا از سفارش</option>
+                  {(orders.find((order: any) => order.id === supOrderId)?.items || []).map((item: any) => <option key={item.id} value={item.id}>{item.title} · {item.sku || 'بدون SKU'} · تعداد {item.quantity}</option>)}
+                </select>
+              </label>
               <div className="grid grid-cols-2 gap-2">
-                <input
-                  type="text"
-                  placeholder="کد فنی / SKU"
-                  value={supSku}
-                  onChange={(e) => setSupSku(e.target.value)}
-                  className="px-3 py-2 border border-slate-300 rounded-lg font-mono"
-                />
-                <input
-                  type="number"
-                  min={1}
-                  placeholder="تعداد"
-                  value={supQty}
-                  onChange={(e) => setSupQty(Number(e.target.value))}
-                  className="px-3 py-2 border border-slate-300 rounded-lg"
-                />
+                <label>کد / SKU<input readOnly value={supSku} className="mt-1 w-full px-3 py-2 border border-slate-300 rounded-lg bg-slate-50" /></label>
+                <label>تعداد بررسی<input type="number" min={1} max={Math.max(1, Number(selectedSupplyLine?.quantity || 1) - Number(selectedSupplyLine?.suppliedQuantity || 0))} required value={supQty} onChange={(e) => setSupQty(Number(e.target.value))} className="mt-1 w-full px-3 py-2 border border-slate-300 rounded-lg" /></label>
               </div>
               <div className="flex justify-end gap-2 pt-2">
                 <button
@@ -926,7 +959,7 @@ export default function OrdersShippingView({
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-[#009688] text-white font-bold rounded-lg cursor-pointer"
+                  className="px-4 py-2 bg-[#E56B1E] text-white font-bold rounded-lg cursor-pointer"
                 >
                   ثبت درخواست
                 </button>
@@ -950,16 +983,27 @@ export default function OrdersShippingView({
               <select
                 required
                 value={shipOrderId}
-                onChange={(e) => setShipOrderId(e.target.value)}
+                onChange={(e) => {
+                  const order = orders.find((item: any) => item.id === e.target.value);
+                  setShipOrderId(e.target.value);
+                  setShipQuantities(Object.fromEntries((order?.items || []).map((item: any) => [item.id, Math.max(0, Number(item.quantity) - Number(item.shippedQuantity || 0))])));
+                }}
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white"
               >
                 <option value="">انتخاب سفارش *</option>
                 {orders.map((o: any) => (
                   <option key={o.id} value={o.id}>
-                    {o.orderNumber} — {o.customerName}
+                    {o.orderNumber} — {o.customerName} · {['paid', 'credit_approved'].includes(o.financialStatus) ? 'مالی مجاز' : 'منتظر تأیید مالی'}
                   </option>
                 ))}
               </select>
+              {shipOrderId && <fieldset className="rounded-lg border border-slate-200 p-3 space-y-2"><legend className="px-1 font-bold">اقلام و تعداد تحویل از سفارش</legend>
+                {(orders.find((order: any) => order.id === shipOrderId)?.items || []).map((item: any) => {
+                  const maximum = Math.max(0, Number(item.quantity) - Number(item.shippedQuantity || 0));
+                  return <label key={item.id} className="flex items-center justify-between gap-3 rounded bg-slate-50 p-2"><span className="min-w-0"><span className="block truncate font-semibold">{item.title}</span><span className="text-slate-500">{item.sku || 'بدون SKU'} · باقیمانده {toPersianDigits(maximum)}</span></span><input aria-label={`تعداد ${item.title}`} type="number" min={0} max={maximum} value={shipQuantities[item.id] ?? 0} onChange={(event) => setShipQuantities((old) => ({...old, [item.id]: Math.min(maximum, Math.max(0, Number(event.target.value) || 0))}))} className="w-20 rounded border border-slate-300 px-2 py-2 text-center" /></label>;
+                })}
+              </fieldset>}
+              {shipOrderId && !['paid', 'credit_approved'].includes(orders.find((order: any) => order.id === shipOrderId)?.financialStatus) && <p role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-amber-900">ارسال این سفارش تا تأیید پرداخت یا اعتبار، از سمت سرور نیز مسدود است.</p>}
               <div className="grid grid-cols-2 gap-2">
                 <select
                   value={shipMethod}
@@ -1037,7 +1081,7 @@ export default function OrdersShippingView({
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-[#009688] text-white font-bold rounded-lg cursor-pointer"
+                  className="px-4 py-2 bg-[#E56B1E] text-white font-bold rounded-lg cursor-pointer"
                 >
                   ثبت مرسوله
                 </button>
@@ -1061,7 +1105,7 @@ export default function OrdersShippingView({
               <select
                 required
                 value={retOrderId}
-                onChange={(e) => setRetOrderId(e.target.value)}
+                onChange={(e) => {setRetOrderId(e.target.value);setRetQuantities({});setRetRefund(0);}}
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white"
               >
                 <option value="">انتخاب سفارش مرتبط *</option>
@@ -1074,7 +1118,7 @@ export default function OrdersShippingView({
               <div className="grid grid-cols-2 gap-2">
                 <select
                   value={retType}
-                  onChange={(e) => setRetType(e.target.value as any)}
+                  onChange={(e) => {setRetType(e.target.value as any);setRetQuantities({});setRetRefund(0);}}
                   className="px-3 py-2 border border-slate-300 rounded-lg bg-white"
                 >
                   <option value="partial_return">مرجوعی جزئی</option>
@@ -1095,14 +1139,28 @@ export default function OrdersShippingView({
                   <option value="other">سایر</option>
                 </select>
               </div>
-              <input
+              {retType!=='order_cancel'&&retOrderId&&<div className="space-y-2 max-h-44 overflow-y-auto rounded-lg border border-slate-200 p-2">
+                {(orders.find((o:any)=>o.id===retOrderId)?.items||[]).map((item:any)=>{
+                  const maximum=Math.max(0,Number(item.shippedQuantity||0)-Number(item.returnedQuantity||0));
+                  return <label key={item.id} className="flex items-center justify-between gap-2 rounded bg-slate-50 p-2">
+                    <span className="min-w-0"><span className="block font-semibold truncate">{item.title}</span><span className="text-slate-500">تحویل‌شده و مرجوع‌نشده: {toPersianDigits(maximum)}</span></span>
+                    <input aria-label={'تعداد مرجوعی '+item.title} type="number" min={0} max={maximum} step={1} disabled={retType==='full_return'||maximum===0}
+                      value={retType==='full_return'?maximum:retQuantities[item.id]??0}
+                      onChange={e=>setRetQuantities(old=>({...old,[item.id]:Math.min(maximum,Math.max(0,Math.floor(Number(e.target.value)||0)))}))}
+                      className="w-16 border rounded px-2 py-1 text-center"/>
+                  </label>;
+                })}
+              </div>}
+              {retType!=='order_cancel'&&<input
                 type="number"
                 min={0}
-                placeholder="مبلغ بازگشتی / بستانکاری (تومان)"
+                aria-label="مبلغ پیشنهادی بازگشت وجه"
+                placeholder={'مبلغ پیشنهادی ('+(orders.find((o:any)=>o.id===retOrderId)?.currency==='IRR'?'ریال':'تومان')+')'}
                 value={retRefund}
                 onChange={(e) => setRetRefund(Number(e.target.value))}
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg tabular-nums"
-              />
+              />}
+              <p className="text-slate-500">مبلغ صرفاً پیشنهادی است؛ بازپرداخت و سند حسابداری خودکار ثبت نمی‌شود.</p>
               <textarea
                 rows={2}
                 required
