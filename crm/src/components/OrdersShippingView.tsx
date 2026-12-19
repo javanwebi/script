@@ -89,6 +89,8 @@ export default function OrdersShippingView({
   const [retReasonCat, setRetReasonCat] = useState<'defect' | 'mismatch' | 'customer_change' | 'shipping_damage' | 'delay' | 'other'>('mismatch');
   const [retReason, setRetReason] = useState('');
   const [retRefund, setRetRefund] = useState(0);
+  const [retQuantities,setRetQuantities]=useState<Record<string,number>>({});
+  const [returnReceiptNotes,setReturnReceiptNotes]=useState<Record<string,string>>({});
 
   const orders = modulePageKey === 'orders' && modulePageData ? modulePageData : bootstrap.orders || [];
   const supplyRequests = modulePageKey === 'supplyRequests' && modulePageData ? modulePageData : bootstrap.supplyRequests || [];
@@ -247,47 +249,28 @@ export default function OrdersShippingView({
   const handleCreateReturn = async (e: React.FormEvent) => {
     e.preventDefault();
     const ord = orders.find((o: any) => o.id === retOrderId);
-    if (!ord) {
-      setNotice({ type: 'err', text: 'سفارش مرتبط را انتخاب کنید.' });
-      return;
-    }
+    if (!ord) { setNotice({ type: 'err', text: 'سفارش مرتبط را انتخاب کنید.' }); return; }
+    const selected = retType==='order_cancel'?[]:(ord.items||[]).map((item:any)=>{
+      const maximum=Math.max(0,Number(item.shippedQuantity||0)-Number(item.returnedQuantity||0));
+      return {sku:item.sku,title:item.title,quantity:retType==='full_return'?maximum:Number(retQuantities[item.id]||0)};
+    }).filter((item:any)=>item.quantity>0);
+    if(retType!=='order_cancel'&&!selected.length){setNotice({type:'err',text:'تعداد اقلام تحویل‌شده برای مرجوعی را انتخاب کنید.'});return;}
     try {
-      await crmApi.createReturn({
-        type: retType,
-        orderId: ord.id,
-        orderNumber: ord.orderNumber,
-        contactId: ord.contactId,
-        customerName: ord.customerName,
-        reasonCategory: retReasonCat,
-        reasonDetails: retReason,
-        refundAmount: Number(retRefund) || 0,
-        items: (ord.items || []).slice(0, 1).map((i: any) => ({
-          sku: i.sku,
-          title: i.title,
-          quantity: 1,
-          unitPrice: i.unitPrice,
-        })),
-      });
-      setShowReturnModal(false);
-      setRetReason('');
-      setNotice({ type: 'ok', text: 'درخواست لغو / مرجوعی بدون حذف سند فروش ثبت شد.' });
+      await crmApi.createReturn({type:retType,orderId:ord.id,contactId:ord.contactId,
+        reasonCategory:retReasonCat,reasonDetails:retReason,refundAmount:retType==='order_cancel'?0:Number(retRefund)||0,items:selected});
+      setShowReturnModal(false);setRetReason('');setRetQuantities({});setRetRefund(0);
+      setNotice({type:'ok',text:'درخواست ثبت شد؛ تعداد برگشتی فقط پس از تأیید و دریافت کالا تغییر می‌کند.'});
       await onRefresh();
-    } catch (err: any) {
-      setNotice({ type: 'err', text: err?.message || 'خطا در ثبت مرجوعی' });
-    }
+    } catch (err:any) {setNotice({type:'err',text:err?.message||'خطا در ثبت مرجوعی'});}
   };
 
-  const handleUpdateReturn = async (id: string, status: string) => {
+  const handleUpdateReturn = async (id:string,status:string,resolution?:string,technicalInspectionNote?:string) => {
     setBusyId(id);
     try {
-      await crmApi.updateReturn(id, { status });
-      setNotice({ type: 'ok', text: 'وضعیت مرجوعی بروزرسانی شد.' });
-      await onRefresh();
-    } catch (err: any) {
-      setNotice({ type: 'err', text: err?.message || 'خطا در بروزرسانی مرجوعی' });
-    } finally {
-      setBusyId(null);
-    }
+      await crmApi.updateReturn(id,{status,...(resolution?{resolution}:{}),...(technicalInspectionNote?{technicalInspectionNote}:{})});
+      setNotice({type:'ok',text:'وضعیت مرجوعی بروزرسانی شد.'});await onRefresh();
+    }catch(err:any){setNotice({type:'err',text:err?.message||'خطا در بروزرسانی مرجوعی'});}
+    finally{setBusyId(null);}
   };
 
   return (
@@ -705,15 +688,27 @@ export default function OrdersShippingView({
                         <select
                           value={rt.status}
                           disabled={busyId === rt.id}
-                          onChange={(e) => handleUpdateReturn(rt.id, e.target.value)}
+                          onChange={(e) => handleUpdateReturn(rt.id,e.target.value,e.target.value==='rejected'?'rejected':undefined,returnReceiptNotes[rt.id])}
                           className="px-2 py-1 border border-slate-200 rounded text-xs bg-white"
                         >
-                          <option value="open">ثبت شده</option>
-                          <option value="inspecting">در حال بررسی فنی</option>
-                          <option value="approved">تایید شده (اصلاح پورسانت/سند)</option>
-                          <option value="rejected">رد شده</option>
-                          <option value="completed">تکمیل شده</option>
+                          <option value="open" disabled={rt.status!=='open'}>ثبت شده</option>
+                          <option value="inspecting" disabled={!['open','inspecting'].includes(rt.status)}>در حال بررسی فنی</option>
+                          <option value="approved" disabled={!['open','inspecting','approved'].includes(rt.status)||['pending','rejected'].includes(rt.resolution)}>تأیید شده</option>
+                          <option value="rejected" disabled={rt.status==='completed'}>رد شده</option>
+                          <option value="completed" disabled={!['approved','completed'].includes(rt.status)}>دریافت و تکمیل شده</option>
                         </select>
+                        {rt.quantityApplied===undefined&&['partial_return','full_return','exchange'].includes(rt.type)&&<div className="text-[11px] text-amber-700 mt-1">درخواست قدیمی؛ نیازمند تطبیق دستی</div>}
+                        {!['completed','rejected'].includes(rt.status)&&<div className="mt-2 space-y-2">
+                          <select aria-label="نتیجه رسیدگی مرجوعی" value={rt.resolution||'pending'} disabled={busyId===rt.id}
+                            onChange={e=>handleUpdateReturn(rt.id,rt.status,e.target.value)}
+                            className="block w-full px-2 py-1 border border-slate-200 rounded text-xs">
+                            <option value="pending">نتیجه رسیدگی مشخص نشده</option><option value="exchange">تعویض کالا</option>
+                            <option value="refund_requested">درخواست بازگشت وجه</option><option value="accounting_credit_note">درخواست سند اصلاحی</option>
+                          </select>
+                          {rt.status==='approved'&&['partial_return','full_return','exchange'].includes(rt.type)&&
+                            <input aria-label="توضیحات دریافت کالای برگشتی" placeholder="شرح دریافت و بررسی کالای برگشتی" value={returnReceiptNotes[rt.id]??rt.technicalInspectionNote??''}
+                              onChange={e=>setReturnReceiptNotes(old=>({...old,[rt.id]:e.target.value}))} className="w-full px-2 py-1 border rounded text-xs"/>}
+                        </div>}
                       </td>
                     </tr>
                   ))
@@ -1110,7 +1105,7 @@ export default function OrdersShippingView({
               <select
                 required
                 value={retOrderId}
-                onChange={(e) => setRetOrderId(e.target.value)}
+                onChange={(e) => {setRetOrderId(e.target.value);setRetQuantities({});setRetRefund(0);}}
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white"
               >
                 <option value="">انتخاب سفارش مرتبط *</option>
@@ -1123,7 +1118,7 @@ export default function OrdersShippingView({
               <div className="grid grid-cols-2 gap-2">
                 <select
                   value={retType}
-                  onChange={(e) => setRetType(e.target.value as any)}
+                  onChange={(e) => {setRetType(e.target.value as any);setRetQuantities({});setRetRefund(0);}}
                   className="px-3 py-2 border border-slate-300 rounded-lg bg-white"
                 >
                   <option value="partial_return">مرجوعی جزئی</option>
@@ -1144,14 +1139,28 @@ export default function OrdersShippingView({
                   <option value="other">سایر</option>
                 </select>
               </div>
-              <input
+              {retType!=='order_cancel'&&retOrderId&&<div className="space-y-2 max-h-44 overflow-y-auto rounded-lg border border-slate-200 p-2">
+                {(orders.find((o:any)=>o.id===retOrderId)?.items||[]).map((item:any)=>{
+                  const maximum=Math.max(0,Number(item.shippedQuantity||0)-Number(item.returnedQuantity||0));
+                  return <label key={item.id} className="flex items-center justify-between gap-2 rounded bg-slate-50 p-2">
+                    <span className="min-w-0"><span className="block font-semibold truncate">{item.title}</span><span className="text-slate-500">تحویل‌شده و مرجوع‌نشده: {toPersianDigits(maximum)}</span></span>
+                    <input aria-label={'تعداد مرجوعی '+item.title} type="number" min={0} max={maximum} step={1} disabled={retType==='full_return'||maximum===0}
+                      value={retType==='full_return'?maximum:retQuantities[item.id]??0}
+                      onChange={e=>setRetQuantities(old=>({...old,[item.id]:Math.min(maximum,Math.max(0,Math.floor(Number(e.target.value)||0)))}))}
+                      className="w-16 border rounded px-2 py-1 text-center"/>
+                  </label>;
+                })}
+              </div>}
+              {retType!=='order_cancel'&&<input
                 type="number"
                 min={0}
-                placeholder="مبلغ بازگشتی / بستانکاری (تومان)"
+                aria-label="مبلغ پیشنهادی بازگشت وجه"
+                placeholder={'مبلغ پیشنهادی ('+(orders.find((o:any)=>o.id===retOrderId)?.currency==='IRR'?'ریال':'تومان')+')'}
                 value={retRefund}
                 onChange={(e) => setRetRefund(Number(e.target.value))}
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg tabular-nums"
-              />
+              />}
+              <p className="text-slate-500">مبلغ صرفاً پیشنهادی است؛ بازپرداخت و سند حسابداری خودکار ثبت نمی‌شود.</p>
               <textarea
                 rows={2}
                 required

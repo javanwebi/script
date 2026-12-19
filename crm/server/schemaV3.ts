@@ -484,6 +484,8 @@ export interface ReturnRequestRecord {
   resolution: 'pending' | 'exchange' | 'refund_requested' | 'accounting_credit_note' | 'rejected';
   status: 'open' | 'inspecting' | 'approved' | 'rejected' | 'completed';
   refundAmount?: number;
+  /** Undefined identifies legacy requests whose quantity was applied at creation. */
+  quantityApplied?: boolean;
   satisfactionFollowupNote?: string;
   createdBy: string;
   decidedBy?: string;

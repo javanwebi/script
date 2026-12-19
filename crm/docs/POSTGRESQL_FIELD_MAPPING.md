@@ -841,6 +841,7 @@ Source commit: `628ddbd2450286f9ce828de07bbce194cce3a310`. This draft maps all 6
 - returns[].resolution -> returns.resolution
 - returns[].status -> returns.status
 - returns[].refundAmount -> returns.refund_amount
+- returns[].quantityApplied -> returns.quantity_applied
 - returns[].satisfactionFollowupNote -> returns.satisfaction_followup_note
 - returns[].createdBy -> returns.created_by
 - returns[].decidedBy -> returns.decided_by

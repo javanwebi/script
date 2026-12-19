@@ -446,12 +446,17 @@ export function buildRelationalRows(
       const row: Record<string, unknown> = {};
       for (const rule of spec.rules) {
         if (!rule.column) continue;
-        if (!table.columns.has(rule.column)) throw new Error('ستون crm.' + spec.name + '.' + rule.column + ' وجود ندارد.');
         if (spec.name !== 'webhook_inbox' && pathKey(rule.tokens.slice(0, spec.prefix.length)) !== pathKey(spec.prefix)) {
           throw new Error('مسیر فیلد ' + rule.source + ' با مسیر جدول crm.' + spec.name + ' هم‌خوان نیست.');
         }
         const suffix = rule.tokens.slice(spec.prefix.length);
         let value = suffix.length ? getNestedValue(context.value, suffix) : context.value;
+        // The legacy baseline predates migration 0008. Reads/imports without
+        // new return state may continue, but writing that state requires 0008.
+        if (!table.columns.has(rule.column)) {
+          if(spec.name==='returns'&&rule.column==='quantity_applied'&&value===undefined)continue;
+          throw new Error('ستون crm.' + spec.name + '.' + rule.column + ' وجود ندارد.');
+        }
         let alreadyHashed = false;
         if (value === undefined && rule.annotation?.includes('hash, never raw token') && suffix.length) {
           const storedHashPath = suffix.map((token) => ({ ...token }));

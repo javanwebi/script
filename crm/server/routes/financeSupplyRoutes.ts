@@ -942,6 +942,11 @@ export function createFinanceSupplyRouter(): Router {
       if (quantity > remaining) {
         return res.status(409).json({ ok: false, code: 'SHIPMENT_QUANTITY_EXCEEDED', error: `تعداد انتخابی کالای «${line.title}» از باقیماندهٔ قابل ارسال بیشتر است.` });
       }
+      if(sepidarSalesRequired(process.env)&&(
+        !['reserved','ready_for_delivery'].includes(line.supplyStatus)||
+        quantity>Number(line.suppliedQuantity||0)-Number(line.shippedQuantity||0)-reserved)){
+        return res.status(409).json({ok:false,code:'SHIPMENT_RESERVATION_REQUIRED',error:'ارسال فقط به میزان رزرو تأییدشده انبار امکان‌پذیر است.'});
+      }
       seenLines.add(line.id);
       shipItems.push({ orderItemId: line.id, sku: line.sku, title: line.title, quantity });
     }
@@ -1085,7 +1090,7 @@ export function createFinanceSupplyRouter(): Router {
           ord.shippingStatus = allShipped ? 'delivered' : 'partially_shipped';
           if (allShipped) {
             ord.actualDeliveryDate = shp.actualDeliveredDate;
-            if (ord.financialStatus === 'paid') ord.status = 'completed';
+            if (ord.financialStatus === 'paid' || ord.financialStatus === 'credit_approved') ord.status = 'completed';
           }
         }
         ord.updatedAt = now;
@@ -1099,153 +1104,175 @@ export function createFinanceSupplyRouter(): Router {
     res.json({ ok: true, data: crmRepo.read().returns });
   });
 
+  const physicalReturn=(type:string)=>['partial_return','full_return','exchange'].includes(type);
   router.post('/api/crm/returns', requireStaffAuth, requirePermission('returns', 'create'), (req, res) => {
-    const ctx = req.staffAuth!;
-    const {
-      type = 'partial_return',
-      orderId,
-      proformaId,
-      invoiceId,
-      contactId,
-      customerName,
-      items = [],
-      reasonCategory = 'mismatch',
-      reasonDetails = '',
-      technicalInspectionNote,
-      refundAmount,
-    } = req.body || {};
-
-    if (!reasonDetails || !String(reasonDetails).trim()) {
-      return res.status(400).json({ ok: false, error: 'ثبت علت لغو یا مرجوعی الزامی است.' });
+    const ctx=req.staffAuth!;
+    const {type='partial_return',orderId,proformaId,invoiceId,contactId,customerName,items=[],reasonCategory='mismatch',
+      reasonDetails='',technicalInspectionNote,refundAmount}=req.body||{};
+    if(!['partial_return','full_return','exchange','order_cancel','proforma_cancel'].includes(type)||
+      !['defect','mismatch','customer_change','shipping_damage','delay','other'].includes(reasonCategory)||
+      !String(reasonDetails||'').trim()){
+      return res.status(400).json({ok:false,code:'RETURN_REQUEST_INVALID',error:'نوع درخواست، علت و شرح مرجوعی یا لغو باید معتبر باشد.'});
     }
-
-    const now = new Date().toISOString();
-    let created!: ReturnRequestRecord;
-
-    crmRepo.update((d) => {
-      const ord = orderId ? d.orders.find((o) => o.id === orderId) : undefined;
-      const seq = d.returns.length + 9001;
-      const normalizedItems = Array.isArray(items)
-        ? items.map((it: any) => ({
-            sku: String(it.sku || ''),
-            title: String(it.title || 'کالا'),
-            quantity: Math.max(1, Number(it.quantity) || 1),
-            unitPrice: Math.max(0, Number(it.unitPrice) || 0),
-          }))
-        : [];
-
-      const computedRefund =
-        refundAmount !== undefined
-          ? Math.max(0, Number(refundAmount) || 0)
-          : normalizedItems.reduce((s, it) => s + it.quantity * it.unitPrice, 0);
-
-      created = {
-        id: `ret-${crypto.randomUUID()}`,
-        code: `RET-${seq}`,
-        type,
-        orderId: ord?.id,
-        orderNumber: ord?.orderNumber,
-        proformaId: proformaId || ord?.proformaId,
-        invoiceId: invoiceId || ord?.finalInvoiceId,
-        contactId: contactId || ord?.contactId,
-        customerName: String(customerName || ord?.customerName || 'مشتری').trim(),
-        items: normalizedItems,
-        reasonCategory,
-        reasonDetails: String(reasonDetails).trim(),
-        technicalInspectionNote: technicalInspectionNote ? String(technicalInspectionNote).trim() : undefined,
-        resolution: 'pending',
-        status: 'open',
-        refundAmount: computedRefund,
-        createdBy: ctx.user.fullName,
-        createdAt: now,
-        updatedAt: now,
-      };
+    const db=crmRepo.read();
+    const order=orderId?db.orders.find(o=>o.id===orderId):undefined;
+    const proforma=proformaId?db.proformas.find(p=>p.id===proformaId):undefined;
+    if((orderId&&!order)||(proformaId&&!proforma)||(!order&&type!=='proforma_cancel')||(!order&&!proforma)||
+      (order&&proforma&&order.proformaId!==proforma.id)||
+      (order&&invoiceId&&order.finalInvoiceId!==invoiceId)||(contactId&&contactId!==(order?.contactId??proforma?.contactId))){
+      return res.status(409).json({ok:false,code:'RETURN_DOCUMENT_LINK_INVALID',error:'درخواست باید به سند فروش و مشتری همان سند مرتبط باشد.'});
+    }
+    if(!order&&invoiceId)return res.status(409).json({ok:false,code:'RETURN_DOCUMENT_LINK_INVALID'});
+    const normalizedItems:ReturnRequestRecord['items']=[];
+    if(physicalReturn(type)){
+      if(!order||!Array.isArray(items)||!items.length)return res.status(400).json({ok:false,code:'RETURN_ITEMS_REQUIRED',error:'اقلام تحویل‌شده را برای مرجوعی انتخاب کنید.'});
+      const seen=new Set<string>();
+      for(const raw of items){
+        const sku=String(raw?.sku||'').trim();
+        const matches=order.items.filter(li=>li.sku===sku);
+        const line=matches[0];
+        const quantity=Number(raw?.quantity);
+        if(!sku||matches.length!==1||!line||seen.has(sku)||!Number.isSafeInteger(quantity)||quantity<1)
+          return res.status(400).json({ok:false,code:'RETURN_ITEM_INVALID',error:'هر قلم مرجوعی باید به‌صورت یکتا از همین سفارش انتخاب شود.'});
+        const pending=db.returns.filter(r=>r.orderId===order.id&&r.quantityApplied===false&&['open','inspecting','approved'].includes(r.status))
+          .flatMap(r=>r.items).filter(item=>item.sku===sku).reduce((s,item)=>s+Number(item.quantity||0),0);
+        const remaining=Number(line.shippedQuantity||0)-Number(line.returnedQuantity||0)-pending;
+        if(quantity>remaining)return res.status(409).json({ok:false,code:'RETURN_QUANTITY_EXCEEDED',error:'تعداد مرجوعی از اقلام تحویل‌شده و مرجوع‌نشده بیشتر است.'});
+        seen.add(sku);
+        normalizedItems.push({sku,title:line.title,quantity,unitPrice:line.unitPrice});
+      }
+      if(type==='full_return'&&order.items.some(li=>Number(li.shippedQuantity)!==Number(li.quantity)||
+        Number(normalizedItems.find(item=>item.sku===li.sku)?.quantity||0)!==Number(li.quantity)-Number(li.returnedQuantity||0))){
+        return res.status(409).json({ok:false,code:'RETURN_FULL_QUANTITY_REQUIRED',error:'مرجوعی کامل فقط برای تمام اقلام باقی‌مانده سفارش کاملاً تحویل‌شده امکان‌پذیر است.'});
+      }
+    }else if(type==='order_cancel'&&order&&(order.financialStatus!=='unpaid'||order.finalInvoiceId||
+      order.items.some(li=>Number(li.shippedQuantity||0)>0)||db.shipments.some(s=>s.orderId===order.id&&s.status!=='cancelled'))){
+      return res.status(409).json({ok:false,code:'ORDER_CANCEL_REVIEW_REQUIRED',error:'لغو مستقیم سفارش دارای پرداخت، سند قطعی یا ارسال مجاز نیست؛ پرونده مالی و خدمات پس از فروش باید بررسی شود.'});
+    }else if(type==='proforma_cancel'&&(!proforma||order||!['inquiry_new','proforma_draft','proforma_sent','revision_requested'].includes(proforma.status))){
+      return res.status(409).json({ok:false,code:'PROFORMA_CANCEL_REVIEW_REQUIRED',error:'لغو مستقیم فقط برای پیش‌فاکتور بدون تأیید و پرداخت مجاز است.'});
+    }
+    // A proposed refund is only a request. Canonical item price comes from the
+    // locked order; taxes/discounts and actual credit notes require finance review.
+    const maximum=physicalReturn(type)?Math.min(order!.payableAmount,normalizedItems.reduce((sum,it)=>sum+it.quantity*it.unitPrice,0)):0;
+    const requestedRefund=refundAmount===undefined?0:Number(refundAmount);
+    if(!Number.isSafeInteger(requestedRefund)||requestedRefund<0||requestedRefund>maximum){
+      return res.status(400).json({ok:false,code:'RETURN_REFUND_INVALID',error:'مبلغ پیشنهادی بازگشت باید نامنفی و حداکثر در محدوده مبلغ کالای انتخاب‌شده باشد.'});
+    }
+    const now=new Date().toISOString();
+    let created!:ReturnRequestRecord;
+    crmRepo.update(d=>{
+      const ord=order?d.orders.find(o=>o.id===order.id):undefined;
+      const seq=d.returns.length+9001;
+      created={id:'ret-'+crypto.randomUUID(),code:'RET-'+seq,type,orderId:ord?.id,orderNumber:ord?.orderNumber,
+        proformaId:proforma?.id||ord?.proformaId,invoiceId:ord?.finalInvoiceId,contactId:ord?.contactId??proforma?.contactId,
+        customerName:String(ord?.customerName||proforma?.buyer.name||customerName||'مشتری').trim(),
+        items:normalizedItems,reasonCategory,reasonDetails:String(reasonDetails).trim(),
+        technicalInspectionNote:technicalInspectionNote?String(technicalInspectionNote).trim():undefined,
+        resolution:'pending',status:'open',refundAmount:requestedRefund,quantityApplied:false,
+        createdBy:ctx.user.fullName,createdAt:now,updatedAt:now};
       d.returns.unshift(created);
-
-      // Non-destructive update: original order & invoice are NEVER deleted!
-      if (ord) {
-        for (const rItem of normalizedItems) {
-          const line = ord.items.find((li) => (rItem.sku && li.sku === rItem.sku) || li.title === rItem.title);
-          if (line) {
-            line.returnedQuantity = Math.min(line.quantity, (line.returnedQuantity || 0) + rItem.quantity);
-          }
-        }
-        ord.history.unshift({
-          id: `ohist-${crypto.randomUUID()}`,
-          action: `ثبت درخواست ${created.code} (${type}) — سابقه فروش حفظ شد`,
-          actor: ctx.user.fullName,
-          timestamp: formatPersianDateTime(),
-          note: created.reasonDetails,
-        });
-        ord.updatedAt = now;
+      if(ord){
+        ord.history.unshift({id:'ohist-'+crypto.randomUUID(),action:'ثبت درخواست '+created.code+' — در انتظار بررسی',actor:ctx.user.fullName,
+          timestamp:formatPersianDateTime(),note:created.reasonDetails});
+        ord.updatedAt=now;
       }
-
-      if (created.contactId) {
-        appendCustomerEventInDb(d, {
-          contactId: created.contactId,
-          eventType: 'support',
-          title: `ثبت درخواست مرجوعی/لغو ${created.code}`,
-          details: created.reasonDetails,
-          actor: ctx.user.fullName,
-          sourceSystem: 'crm',
-        });
-      }
+      if(created.contactId)appendCustomerEventInDb(d,{contactId:created.contactId,eventType:'support',
+        title:'ثبت درخواست مرجوعی/لغو '+created.code,details:created.reasonDetails,actor:ctx.user.fullName,sourceSystem:'crm'});
     });
-
-    res.status(201).json({ ok: true, data: created });
+    res.status(201).json({ok:true,data:created});
   });
 
   router.patch('/api/crm/returns/:id', requireStaffAuth, requirePermission('returns', 'approve'), (req, res) => {
-    const ctx = req.staffAuth!;
-    const db = crmRepo.read();
-    if (!db.returns.some((r) => r.id === req.params.id)) {
-      return res.status(404).json({ ok: false, error: 'درخواست مرجوعی یافت نشد.' });
+    const ctx=req.staffAuth!;
+    const db=crmRepo.read();
+    const existing=db.returns.find(r=>r.id===req.params.id);
+    if(!existing)return res.status(404).json({ok:false,error:'درخواست مرجوعی یافت نشد.'});
+    const p=req.body||{};
+    const nextStatus=p.status??existing.status;
+    const nextResolution=p.resolution??existing.resolution;
+    const transitions:Record<string,string[]>={open:['inspecting','approved','rejected'],inspecting:['approved','rejected'],approved:['completed','rejected'],completed:[],rejected:[]};
+    if(!['pending','exchange','refund_requested','accounting_credit_note','rejected'].includes(nextResolution)||
+      (nextStatus!==existing.status&&!(transitions[existing.status]||[]).includes(nextStatus))){
+      return res.status(409).json({ok:false,code:'RETURN_TRANSITION_INVALID',error:'تغییر مرحله مرجوعی مجاز نیست.'});
     }
-    const now = new Date().toISOString();
-    let updated!: ReturnRequestRecord;
-
-    crmRepo.update((d) => {
-      const ret = d.returns.find((r) => r.id === req.params.id)!;
-      const p = req.body || {};
-      if (p.status !== undefined) ret.status = p.status;
-      if (p.resolution !== undefined) ret.resolution = p.resolution;
-      if (p.technicalInspectionNote !== undefined) ret.technicalInspectionNote = String(p.technicalInspectionNote);
-      if (p.satisfactionFollowupNote !== undefined) ret.satisfactionFollowupNote = String(p.satisfactionFollowupNote);
-      ret.decidedBy = ctx.user.fullName;
-      ret.updatedAt = now;
-      updated = ret;
-
-      // Void associated commissions if full/partial return is approved (non-destructive)
-      if ((ret.status === 'approved' || ret.status === 'completed') && ret.orderId) {
-        for (const comm of d.commissionRecords) {
-          if (comm.orderId === ret.orderId && comm.status !== 'paid') {
-            comm.status = 'voided_return';
-            comm.note = `تعدیل/ابطال به دلیل مرجوعی ${ret.code}`;
-            comm.updatedAt = now;
-          }
+    if(existing.status==='completed'||existing.status==='rejected'){
+      if(nextStatus===existing.status&&nextResolution===existing.resolution)return res.json({ok:true,data:existing,deduplicated:true});
+      return res.status(409).json({ok:false,code:'RETURN_ALREADY_DECIDED',error:'درخواست نهایی‌شده قابل بازنویسی نیست.'});
+    }
+    if(physicalReturn(existing.type)&&existing.quantityApplied===undefined){
+      return res.status(409).json({ok:false,code:'LEGACY_RETURN_RECONCILIATION_REQUIRED',error:'این درخواست قدیمی است و تعداد قبلاً ممکن است اعمال شده باشد؛ ابتدا تطبیق دستی لازم است.'});
+    }
+    if(['approved','completed'].includes(nextStatus)&&['pending','rejected'].includes(nextResolution)){
+      return res.status(409).json({ok:false,code:'RETURN_RESOLUTION_REQUIRED',error:'قبل از تأیید، نتیجه رسیدگی را مشخص کنید.'});
+    }
+    if(nextStatus==='rejected'&&nextResolution!=='rejected'){
+      return res.status(409).json({ok:false,code:'RETURN_RESOLUTION_REQUIRED',error:'برای رد درخواست، نتیجه رد شده را ثبت کنید.'});
+    }
+    const priorOrder=existing.orderId?db.orders.find(o=>o.id===existing.orderId):undefined;
+    const priorProforma=existing.proformaId?db.proformas.find(pf=>pf.id===existing.proformaId):undefined;
+    if(nextStatus==='completed'&&physicalReturn(existing.type)&&!existing.quantityApplied){
+      if(!String(p.technicalInspectionNote||existing.technicalInspectionNote||'').trim()){
+        return res.status(400).json({ok:false,code:'RETURN_RECEIPT_REQUIRED',error:'ثبت توضیحات دریافت و بررسی کالای برگشتی الزامی است.'});
+      }
+      for(const item of existing.items){
+        const lines=priorOrder?.items.filter(li=>li.sku===item.sku)||[];
+        if(lines.length!==1||!Number.isSafeInteger(item.quantity)||item.quantity<1||
+          item.quantity>Number(lines[0].shippedQuantity||0)-Number(lines[0].returnedQuantity||0)){
+          return res.status(409).json({ok:false,code:'RETURN_QUANTITY_EXCEEDED',error:'اقلام برگشتی با باقیمانده تحویل‌شده سازگار نیست.'});
         }
-        if (ret.invoiceId && ret.resolution !== 'exchange') {
-          const inv = d.finalInvoices.find((i) => i.id === ret.invoiceId);
-          if (inv) {
-            inv.accountingStatus = 'needs_revision';
-            inv.voidedReason = `درخواست سند اصلاحی/برگشتی (${ret.code})`;
-            inv.updatedAt = now;
+      }
+    }
+    if(nextStatus==='completed'&&existing.type==='order_cancel'&&(!priorOrder||priorOrder.financialStatus!=='unpaid'||priorOrder.finalInvoiceId||
+      priorOrder.items.some(li=>Number(li.shippedQuantity||0)>0)||db.shipments.some(s=>s.orderId===priorOrder.id&&s.status!=='cancelled'))){
+      return res.status(409).json({ok:false,code:'ORDER_CANCEL_REVIEW_REQUIRED',error:'شرایط سفارش تغییر کرده و لغو مستقیم مجاز نیست.'});
+    }
+    if(nextStatus==='completed'&&existing.type==='proforma_cancel'&&(!priorProforma||
+      !['inquiry_new','proforma_draft','proforma_sent','revision_requested'].includes(priorProforma.status)||
+      db.orders.some(o=>o.proformaId===priorProforma.id&&o.status!=='cancelled'))){
+      return res.status(409).json({ok:false,code:'PROFORMA_CANCEL_REVIEW_REQUIRED',error:'شرایط پیش‌فاکتور تغییر کرده و لغو مستقیم مجاز نیست.'});
+    }
+    const now=new Date().toISOString();
+    let updated!:ReturnRequestRecord;
+    crmRepo.update(d=>{
+      const ret=d.returns.find(r=>r.id===existing.id)!;
+      ret.status=nextStatus;ret.resolution=nextResolution;
+      if(p.technicalInspectionNote!==undefined)ret.technicalInspectionNote=String(p.technicalInspectionNote);
+      if(p.satisfactionFollowupNote!==undefined)ret.satisfactionFollowupNote=String(p.satisfactionFollowupNote);
+      ret.decidedBy=ctx.user.fullName;ret.updatedAt=now;
+      const ord=d.orders.find(o=>o.id===ret.orderId);
+      if(ret.status==='completed'){
+        if(ord&&physicalReturn(ret.type)&&ret.quantityApplied===false){
+          for(const item of ret.items){
+            const line=ord.items.find(li=>li.sku===item.sku)!;
+            line.returnedQuantity=Number(line.returnedQuantity||0)+item.quantity;
+          }
+          ret.quantityApplied=true;
+          ord.history.unshift({id:'ohist-'+crypto.randomUUID(),action:'دریافت واقعی کالای برگشتی '+ret.code,actor:ctx.user.fullName,timestamp:formatPersianDateTime()});
+          ord.updatedAt=now;
+        }
+        if(ord&&ret.type==='order_cancel'){ord.status='cancelled';ord.updatedAt=now;}
+        if(ret.type==='proforma_cancel'){
+          const pf=d.proformas.find(pf=>pf.id===ret.proformaId);
+          if(pf){pf.status='rejected';pf.updatedAt=now;}
+        }
+        // Preserve paid commissions and original invoices. Partial adjustments
+        // require manual finance review; no refund or credit note is posted.
+        if(ord){
+          for(const comm of d.commissionRecords.filter(c=>c.orderId===ord.id&&c.status!=='paid')){
+            if(ret.type==='full_return'||ret.type==='order_cancel')comm.status='voided_return';
+            comm.note='نیازمند بررسی مالی مرجوعی '+ret.code;comm.updatedAt=now;
+          }
+          if(ret.invoiceId&&ret.resolution!=='exchange'){
+            const inv=d.finalInvoices.find(i=>i.id===ret.invoiceId);
+            if(inv){inv.accountingStatus='needs_revision';inv.voidedReason='درخواست سند اصلاحی/برگشتی '+ret.code;inv.updatedAt=now;}
           }
         }
       }
-
-      appendSecurityAuditLogInDb(d, {
-        userId: ctx.user.id,
-        userName: ctx.user.fullName,
-        action: 'return_decided',
-        module: 'returns',
-        entityId: ret.id,
-        status: 'success',
-        details: `تصمیم مرجوعی ${ret.code}: ${ret.status} / ${ret.resolution}`,
-      });
+      updated=ret;
+      appendSecurityAuditLogInDb(d,{userId:ctx.user.id,userName:ctx.user.fullName,action:'return_decided',module:'returns',
+        entityId:ret.id,status:'success',details:'تصمیم مرجوعی '+ret.code+': '+ret.status+' / '+ret.resolution});
     });
-
-    res.json({ ok: true, data: updated });
+    res.json({ok:true,data:updated});
   });
 
   return router;

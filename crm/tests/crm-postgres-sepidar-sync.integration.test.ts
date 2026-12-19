@@ -204,6 +204,8 @@ test('durable Sepidar GET sync encrypts keys, persists changed stock, fences ove
       assert.equal(payment.body.data.verificationStatus,'pending');
       const paid=await api('POST','/api/crm/finance/payments/'+payment.body.data.id+'/verify',{decision:'approved'});
       assert.equal(paid.status,200,JSON.stringify(paid.body));
+      const noReservation=await api('POST','/api/crm/shipments',{orderId:order.id,method:'freight',carrierName:'Fixture',trackingCode:'CI-NO-RES'});
+      assert.equal(noReservation.status,409,JSON.stringify(noReservation.body));assert.equal(noReservation.body.code,'SHIPMENT_RESERVATION_REQUIRED');
       const supply=await api('POST','/api/crm/supply',{orderId:order.id,sku:'SKU1',requestedQty:2});
       assert.equal(supply.status,201,JSON.stringify(supply.body));
       const supplyPath='/api/crm/supply/'+supply.body.data.id;
@@ -226,6 +228,34 @@ test('durable Sepidar GET sync encrypts keys, persists changed stock, fences ove
       assert.equal(persisted?.shippingStatus,'delivered');
       assert.equal(persisted?.status,'completed');
       assert.ok(persisted?.finalInvoiceId);
+      const returnPayload={type:'partial_return',orderId:order.id,contactId,reasonCategory:'mismatch',reasonDetails:'CI fixture return',
+        items:[{sku:'SKU1',quantity:1,unitPrice:99999}],refundAmount:0};
+      const excessive=await api('POST','/api/crm/returns',{...returnPayload,items:[{sku:'SKU1',quantity:3}]});
+      assert.equal(excessive.status,409,JSON.stringify(excessive.body));assert.equal(excessive.body.code,'RETURN_QUANTITY_EXCEEDED');
+      const returnRes=await api('POST','/api/crm/returns',returnPayload);
+      assert.equal(returnRes.status,201,JSON.stringify(returnRes.body));
+      assert.equal(returnRes.body.data.quantityApplied,false);
+      assert.equal(returnRes.body.data.items[0].unitPrice,100);
+      assert.equal(await runtime.runWithSnapshot(()=>crmRepo.read().orders.find(o=>o.id===order.id)?.items[0].returnedQuantity),0);
+      const overlapping=await api('POST','/api/crm/returns',{...returnPayload,items:[{sku:'SKU1',quantity:2}]});
+      assert.equal(overlapping.status,409,JSON.stringify(overlapping.body));
+      const returnPath='/api/crm/returns/'+returnRes.body.data.id;
+      const noApproval=await api('PATCH',returnPath,{status:'completed',resolution:'accounting_credit_note'});
+      assert.equal(noApproval.status,409,JSON.stringify(noApproval.body));
+      const accepted=await api('PATCH',returnPath,{status:'approved',resolution:'accounting_credit_note'});
+      assert.equal(accepted.status,200,JSON.stringify(accepted.body));
+      assert.equal(await runtime.runWithSnapshot(()=>crmRepo.read().orders.find(o=>o.id===order.id)?.items[0].returnedQuantity),0);
+      const noReceipt=await api('PATCH',returnPath,{status:'completed'});
+      assert.equal(noReceipt.status,400,JSON.stringify(noReceipt.body));assert.equal(noReceipt.body.code,'RETURN_RECEIPT_REQUIRED');
+      const completedReturn=await api('PATCH',returnPath,{status:'completed',technicalInspectionNote:'Fixture item physically received'});
+      assert.equal(completedReturn.status,200,JSON.stringify(completedReturn.body));assert.equal(completedReturn.body.data.quantityApplied,true);
+      const repeat=await api('PATCH',returnPath,{status:'completed',technicalInspectionNote:'Fixture item physically received'});
+      assert.equal(repeat.status,200,JSON.stringify(repeat.body));assert.equal(repeat.body.deduplicated,true);
+      const afterReturn=await runtime.runWithSnapshot(()=>({order:crmRepo.read().orders.find(o=>o.id===order.id),
+        invoice:crmRepo.read().finalInvoices.find(inv=>inv.id===persisted?.finalInvoiceId)}));
+      assert.equal(afterReturn.order?.items[0].returnedQuantity,1);
+      assert.equal(afterReturn.order?.items[0].shippedQuantity,2);
+      assert.equal(afterReturn.invoice?.accountingStatus,'needs_revision');
       const finalHistory=(await database().query('SELECT * FROM crm.orders_history WHERE parent_id=$1 ORDER BY position',[order.id])).rows;
       const historyIdentity=originalHistory.row_id??originalHistory.id;
       assert.equal(finalHistory.filter(r=>(r.row_id??r.id)===historyIdentity).length,1);
