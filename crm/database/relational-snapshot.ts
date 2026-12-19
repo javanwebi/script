@@ -310,7 +310,11 @@ export async function loadRelationalSnapshot(
   const tables = await loadRelationalTableMetadata(client);
   const jsonColumns = [...tables.values()].flatMap((table) =>
     [...table.columns.entries()]
-      .filter(([, column]) => column.dataType === 'json' || column.dataType === 'jsonb')
+      .filter(([columnName, column]) =>
+        (column.dataType === 'json' || column.dataType === 'jsonb') &&
+        // Migration 0006 stores only bounded, validated vendor read projections here.
+        // This cache is not part of the CRM business snapshot or repository write plan.
+        !(table.name === 'sepidar_sync_snapshots' && columnName === 'rows' && column.dataType === 'jsonb'))
       .map(([column]) => table.name + '.' + column)
   );
   if (jsonColumns.length) {

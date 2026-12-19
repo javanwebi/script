@@ -5,6 +5,16 @@ import {database,closeDatabase} from '../../server/db/connection.ts';
 import {configureSepidarDurableSync,disableSepidarDurableSync,runSepidarDurableSyncCycle,sepidarDurableSyncStatus,readSepidarOperationalPage,readSepidarCustomerDossier,checkSepidarSalesEvidence} from '../server/sepidarDurableSync.ts';
 
 import {checkSepidarSale} from '../server/sepidarSalesGate.ts';
+import express from 'express';
+import {once} from 'node:events';
+import type {AddressInfo} from 'node:net';
+import {crmRepo,installCrmRepositoryAdapter} from '../server/db.ts';
+import {PostgresCrmRepository} from '../server/postgresRepository.ts';
+import {createPostgresCrmRuntime} from '../server/postgresRuntime.ts';
+import {crmAuthorizationMiddleware} from '../server/authorization.ts';
+import {createOperationsRouter} from '../server/routes/operationsRoutes.ts';
+import {createFinanceSupplyRouter} from '../server/routes/financeSupplyRoutes.ts';
+import {hashSessionToken} from '../server/security.ts';
 
 test('durable Sepidar GET sync encrypts keys, persists changed stock, fences overlapping/revoked workers and retains last good data',async()=>{
   const url=new URL(process.env.CRM_ROUNDTRIP_TEST_DATABASE_URL||'postgresql://invalid/invalid');
@@ -99,6 +109,8 @@ test('durable Sepidar GET sync encrypts keys, persists changed stock, fences ove
     assert.equal((await readSepidarOperationalPage(env,'stock')).sourceRecords.length,0);
     assert.equal((await database().query('SELECT encrypted_credentials FROM crm.sepidar_sync_config WHERE id=1')).rows[0].encrypted_credentials,null);
     // A CRM-local approval is mandatory; unrelated customers' documents never leave the read model.
+    const grade=(await database().query("SELECT id,code FROM crm.price_lists WHERE code='E'")).rows[0];
+    assert.ok(grade?.id,'round-trip fixture has the actual grade E price list');
     await database().query(`INSERT INTO crm.contacts (
       id,source_system,external_id,name,type,accounting_code,customer_code,owner,
       price_list_id,grade_code,payment_profile_default_method,portal_account_enabled,portal_account_status,portal_account_site_url,portal_account_username,
@@ -107,7 +119,7 @@ test('durable Sepidar GET sync encrypts keys, persists changed stock, fences ove
       payment_profile_credit_term_days,payment_profile_check_limit,payment_profile_check_max_days,
       payment_profile_active_checks_count,payment_profile_active_checks_amount
       ) VALUES ('cnt-sync-test-71','crm','fixture-sync-71','Fixture customer','person','SYNC-TEST-71','C-SYNC-TEST-71','Fixture',
-      'fixture-price-list','E','cash',false,'not_created','','','2026-01-01','2026-01-01',now()::text,'teal',0,0,0,0,0,0,0,0)`);
+      $1,$2,'cash',false,'not_created','','','2026-01-01','2026-01-01',now()::text,'teal',0,0,0,0,0,0,0,0)`,[grade.id,grade.code]);
     await configureSepidarDurableSync(env,credentials,['customers','proformas','invoices'],request);
     assert.equal(await runSepidarDurableSyncCycle(env,request),'ok');
     const contactId='cnt-sync-test-71';
@@ -141,6 +153,86 @@ test('durable Sepidar GET sync encrypts keys, persists changed stock, fences ove
     assert.equal(await runSepidarDurableSyncCycle(env,request),'ok');
     assert.equal((await readSepidarCustomerDossier(env,contactId)).status,'confirmation_required');
     assert.equal((await readSepidarCustomerDossier(env,contactId)).quotations.sourceRecords.length,0);
+    // Exercise actual staff HTTP routes after all additive migrations are present.
+    // The relational runtime must not treat the separately managed Sepidar cache as business data.
+    Object.assign(process.env,env);
+    await configureSepidarDurableSync(env,credentials,['customers','proformas','invoices','products','prices','stock'],request);
+    assert.equal(await runSepidarDurableSyncCycle(env,request),'ok');
+    const runtime=createPostgresCrmRuntime(new PostgresCrmRepository());
+    const restore=installCrmRepositoryAdapter(runtime.adapter);
+    const token='ci-sepidar-http-session-never-production';
+    let server:ReturnType<express.Express['listen']>|undefined;
+    try{
+      await runtime.runWithSnapshot(()=>crmRepo.update(db=>{
+        const staff=db.users.find(u=>u.id==='ci-postgres-staff');
+        const role=db.roles.find(r=>r.code==='super_admin');
+        assert.ok(staff&&role);
+        staff.roleIds=[role.id];staff.isActive=true;staff.dataScope='all';
+        const now=new Date().toISOString();
+        db.userSessions.push({id:'ci-sepidar-http-session',userId:staff.id,tokenHash:hashSessionToken(token),
+          createdAt:now,lastActiveAt:now,expiresAt:new Date(Date.now()+300000).toISOString()});
+        db.priceListItems.unshift({id:'ci-sepidar-catalog',sku:'SKU1',accountingCode:'P1',title:'Fixture product',
+          category:'Fixture',unit:'عدد',stockQuantity:20,basePrice:100,prices:{[grade.id]:100},isActive:true,updatedAt:now});
+      }));
+      const app=express();app.use(express.json());app.use(runtime.middleware);app.use(crmAuthorizationMiddleware);
+      app.use(createOperationsRouter());app.use(createFinanceSupplyRouter());
+      server=app.listen(0,'127.0.0.1');await once(server,'listening');
+      const base='http://127.0.0.1:'+(server.address() as AddressInfo).port;
+      const api=async(method:string,path:string,body?:unknown)=>{
+        const res=await fetch(base+path,{method,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
+          ...(body===undefined?{}:{body:JSON.stringify(body)})});
+        return {status:res.status,body:await res.json() as any};
+      };
+      const salePayload={contactId,paymentMethod:'cash',currency:'IRR',createOrderDirectly:true,
+        items:[{id:'ci-line-1',sku:'SKU1',title:'Fixture product',unit:'عدد',quantity:2,unitPrice:100}]};
+      await database().query("UPDATE crm.sepidar_sync_snapshots SET read_at=now()-interval '121 seconds' WHERE resource='prices'");
+      const blocked=await api('POST','/api/crm/quick-sale',salePayload);
+      assert.equal(blocked.status,409,JSON.stringify(blocked.body));
+      assert.equal(blocked.body.code,'SEPIDAR_SALES_DATA_REQUIRED');
+      assert.equal(await runSepidarDurableSyncCycle(env,request),'ok');
+      const sale=await api('POST','/api/crm/quick-sale',salePayload);
+      assert.equal(sale.status,201,JSON.stringify(sale.body));
+      const order=sale.body.order;
+      assert.ok(order?.id);assert.equal(order.financialStatus,'unpaid');
+      const premature=await api('POST','/api/crm/shipments',{orderId:order.id,method:'freight',carrierName:'Fixture',trackingCode:'CI-0'});
+      assert.equal(premature.status,409);assert.equal(premature.body.code,'FULFILLMENT_FINANCE_REQUIRED');
+      const payment=await api('POST','/api/crm/finance/payments',{contactId,orderId:order.id,proformaId:order.proformaId,
+        currency:order.currency,amount:order.payableAmount,method:'cash',referenceNumber:'CI-RECEIPT'});
+      assert.equal(payment.status,201,JSON.stringify(payment.body));
+      assert.equal(payment.body.data.verificationStatus,'pending');
+      const paid=await api('POST','/api/crm/finance/payments/'+payment.body.data.id+'/verify',{decision:'approved'});
+      assert.equal(paid.status,200,JSON.stringify(paid.body));
+      const supply=await api('POST','/api/crm/supply',{orderId:order.id,sku:'SKU1',requestedQty:2});
+      assert.equal(supply.status,201,JSON.stringify(supply.body));
+      const supplyPath='/api/crm/supply/'+supply.body.data.id;
+      const available=await api('PATCH',supplyPath,{status:'available',availableQty:2});
+      assert.equal(available.status,200,JSON.stringify(available.body));
+      const reserved=await api('PATCH',supplyPath,{status:'ready_for_delivery',reservedQty:2});
+      assert.equal(reserved.status,200,JSON.stringify(reserved.body));
+      const invoice=await api('POST','/api/crm/orders/'+order.id+'/issue-final-invoice',{});
+      assert.equal(invoice.status,201,JSON.stringify(invoice.body));
+      for(let index=1;index<=2;index++){
+        const ship=await api('POST','/api/crm/shipments',{orderId:order.id,method:'freight',carrierName:'Fixture',
+          trackingCode:'CI-'+index,items:[{orderItemId:order.items[0].id,sku:'SKU1',quantity:1}]});
+        assert.equal(ship.status,201,JSON.stringify(ship.body));
+        const delivered=await api('PATCH','/api/crm/shipments/'+ship.body.data.id,{status:'delivered',receiptNote:'Fixture receipt'});
+        assert.equal(delivered.status,200,JSON.stringify(delivered.body));
+      }
+      const persisted=await runtime.runWithSnapshot(()=>crmRepo.read().orders.find(o=>o.id===order.id));
+      assert.equal(persisted?.financialStatus,'paid');
+      assert.equal(persisted?.items[0].shippedQuantity,2);
+      assert.equal(persisted?.shippingStatus,'delivered');
+      assert.equal(persisted?.status,'completed');
+      assert.ok(persisted?.finalInvoiceId);
+      assert.equal((await database().query("SELECT count(*)::int AS n FROM crm.sepidar_sync_snapshots")).rows[0].n>=6,true);
+      // The exact cache exception must not weaken the business-schema JSON prohibition.
+      await database().query("ALTER TABLE crm.contacts ADD COLUMN ci_forbidden_json jsonb");
+      try { await assert.rejects(new PostgresCrmRepository().readVersioned(),/contacts.ci_forbidden_json/); }
+      finally {await database().query("ALTER TABLE crm.contacts DROP COLUMN ci_forbidden_json");}
+    } finally {
+      if(server)await new Promise<void>((resolve,reject)=>server!.close(error=>error?reject(error):resolve()));
+      restore();
+    }
     await disableSepidarDurableSync(env);
 
   } finally {release();await closeDatabase();}
