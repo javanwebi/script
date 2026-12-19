@@ -20,4 +20,5 @@ await build({
   packages: 'external',
   sourcemap: false,
   outfile: 'dist/admin-reset.cjs',
+  define: { __CRM_ADMIN_CREDENTIALS_MIGRATION__: JSON.stringify(readFileSync(new URL('../database/migrations/0009_crm_admin_credentials.sql', import.meta.url), 'utf8')) },
 });
