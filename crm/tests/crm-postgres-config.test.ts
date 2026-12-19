@@ -18,3 +18,27 @@ test('adopted runtime verifies live database identity and CRM schema marker befo
     await assert.rejects(assertAdoptedCrmDatabase(mock(row),env),/CRM_ADOPTED_DATABASE_IDENTITY_OR_SCHEMA_INVALID/);
   }
 });
+
+import {mkdtempSync,mkdirSync,writeFileSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {verifiedDatabaseCa,verifiedDatabaseUrl} from '../../server/db/connection.ts';
+
+test('TLS uses the repository CA when CRM starts from its own working directory',()=>{
+  const root=mkdtempSync(join(tmpdir(),'crm-ca-'));
+  try{
+    mkdirSync(join(root,'certs'));
+    mkdirSync(join(root,'crm'));
+    writeFileSync(join(root,'certs','supabase-root-2021-ca.crt'),'fixture CA');
+    assert.equal(verifiedDatabaseCa({},root),'fixture CA');
+    assert.equal(verifiedDatabaseCa({},join(root,'crm')),'fixture CA');
+    assert.equal(verifiedDatabaseCa({DATABASE_CA_CERT:'explicit CA'},join(root,'crm')),'explicit CA');
+    assert.throws(()=>verifiedDatabaseCa({},join(root,'unrelated')),/ENOENT/);
+  }finally{rmSync(root,{recursive:true,force:true});}
+});
+test('URL options cannot override the verified PostgreSQL TLS options',()=>{
+  const u=new URL(verifiedDatabaseUrl('postgresql://u:p@db/postgres?sslmode=no-verify&sslrootcert=wrong&ssl=true&application_name=crm'));
+  for(const key of ['sslmode','sslrootcert','sslcert','sslkey','ssl'])assert.equal(u.searchParams.has(key),false);
+  assert.equal(u.searchParams.get('application_name'),'crm');
+  assert.equal(u.pathname,'/postgres');
+});

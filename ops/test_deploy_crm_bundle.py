@@ -107,6 +107,25 @@ class ReleaseTest(unittest.TestCase):
                 release.inspect_runtime(record)
         self.assertEqual(release.inspect_runtime(self.runtime_record()),CID)
 
+    def test_shared_runtime_requires_explicit_approval_and_exact_production_database(self):
+        def shared_record():
+            d=self.runtime_record()
+            d['Config']['Env'] += ['DATABASE_SCHEMA=adopted','CRM_SHARED_DATABASE_APPROVED=1',
+                                 'CRM_DATABASE_NAME=postgres','DATABASE_URL=postgresql://test:test@db/postgres']
+            return d
+        self.assertEqual(release.inspect_runtime(shared_record()),CID)
+        for override in ['CRM_SHARED_DATABASE_APPROVED=0','CRM_DATABASE_NAME=other',
+                         'DATABASE_URL=postgresql://test:test@db/other','DATABASE_URL=not-a-url',
+                         'DATABASE_SSL=disable','DATABASE_ENV=test']:
+            record=shared_record()
+            record['Config']['Env'].append(override)
+            with self.subTest(override=override), self.assertRaisesRegex(release.Halt,'UNEXPECTED_CRM_RUNTIME'):
+                release.inspect_runtime(record)
+        record=shared_record()
+        record['Config']['Env']=[v for v in record['Config']['Env'] if not v.startswith('CRM_SHARED_DATABASE_APPROVED=')]
+        with self.assertRaisesRegex(release.Halt,'UNEXPECTED_CRM_RUNTIME'):
+            release.inspect_runtime(record)
+
     def test_rollback_restart_failure_is_reported_without_erasing_previous_build(self):
         with tempfile.TemporaryDirectory() as name:
             root=Path(name);old=root/'old';new=root/'new'

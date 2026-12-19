@@ -3,6 +3,7 @@
 import argparse, ctypes, hashlib, json, os, re, secrets, shutil, stat, subprocess, sys, tarfile, tempfile, time
 from pathlib import Path, PurePosixPath
 from urllib.request import build_opener, HTTPRedirectHandler
+from urllib.parse import urlsplit, unquote
 
 ROOT = Path('/opt/sanatpish')
 CRM_ROOT = Path('/opt/sanatpish-review-17b7aee')
@@ -56,8 +57,18 @@ def inspect_runtime(d):
     need(len(mounts)==1 and mounts[0].get('Type')=='bind' and mounts[0].get('RW') is False and mounts[0].get('Source')==str(CRM_ROOT), 'UNEXPECTED_CRM_BIND')
     need(not any(m.get('Destination','').startswith('/workspace/crm/dist') for m in d.get('Mounts',[])), 'DIST_HAS_SEPARATE_MOUNT')
     env=dict(e.split('=',1) for e in config.get('Env',[]) if '=' in e)
+    dedicated=env.get('DATABASE_SCHEMA')=='crm' and env.get('CRM_DATABASE_NAME')=='sanatpish_crm'
+    shared=False
+    if (env.get('DATABASE_SCHEMA')=='adopted' and env.get('CRM_SHARED_DATABASE_APPROVED')=='1'
+        and env.get('CRM_DATABASE_NAME')=='postgres'):
+        try:
+            url=urlsplit(env.get('DATABASE_URL',''))
+            shared=(url.scheme in ('postgres','postgresql') and bool(url.hostname)
+                    and unquote(url.path)=='/postgres')
+        except ValueError:
+            shared=False
     need(env.get('CRM_RUNTIME_BACKEND')=='postgres' and env.get('DATA_BACKEND')=='postgres' and
-         env.get('DATABASE_SCHEMA')=='crm' and env.get('CRM_DATABASE_NAME')=='sanatpish_crm' and
+         (dedicated or shared) and
          env.get('DATABASE_ENV')=='production' and env.get('DATABASE_SSL')=='require' and
          env.get('NODE_ENV')=='production' and env.get('CRM_PREVIEW_MODE')!='1', 'UNEXPECTED_CRM_RUNTIME')
     return d['Id']
