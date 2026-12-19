@@ -78,3 +78,7 @@ The GitHub status for the baseline reports only the generic `Deploy Preview fail
 - `node --import tsx --test tests/crm-preview-mode.test.ts` in `crm/`: **0/4 passed**, for the documented source/release mismatch above; tests remain enabled and unchanged.
 - `git diff --check`: **passed**.
 - No live runtime inspection, PostgreSQL connection/integration test, production migration, VPS action, merge, or deployment was performed. The only change in this continuation is this architecture/readiness documentation; the code-build checks validate the current baseline and do not validate a PostgreSQL CRM adapter.
+
+## CRM preview-test contract follow-up (2026-12-19)
+
+The four old assertions described above were not deleted or disabled. In `crm/tests/crm-preview-mode.test.ts` they were replaced by four active contract checks for the current staff-authenticated CRM, guarded preview-only accounting simulation, actual mounted Sepidar routes (without the unmounted customer-import apply route), memory-only staff bearer token handling, `/crm/` navigation, and the guarded bundle release preconditions. The test file now passes 4/4. This resolves test/source drift only; it does not add the retired demo-preview product, restore a preview deployment script, or prove PostgreSQL CRM persistence. See `crm/docs/CRM_FINAL_ACCEPTANCE_STATUS.md` for the remaining release blockers and acceptance evidence.
