@@ -172,9 +172,11 @@ export function exportContactsToExcel(contacts: ContactItem[], priceLists: Price
   const plMap = new Map(priceLists.map((p) => [p.id, p]));
   const rows = contacts.map((c) => {
     const pl = c.priceListId ? plMap.get(c.priceListId) : undefined;
-    const payMethods = (c.paymentProfile?.allowedMethods || ['cash'])
-      .map((m) => (m === 'cash' ? 'نقدی' : m === 'credit' ? 'اعتباری' : 'چکی'))
-      .join('، ');
+    const payMethods = c.paymentProfile?.allowedMethods?.length
+      ? c.paymentProfile.allowedMethods
+          .map((m) => (m === 'cash' ? 'نقدی' : m === 'credit' ? 'اعتباری' : 'چکی'))
+          .join('، ')
+      : 'ثبت نشده';
     return {
       'کد مشتری': c.customerCode || '',
       'نام': c.name,

@@ -15,15 +15,22 @@ import {
 } from 'lucide-react';
 import { AuthenticatedSession, CrmBootstrapData } from '../types';
 import { crmApi } from '../services/crmApi';
-import { formatPersianNumber, toPersianDigits } from '../utils/persian';
+import { isChequePaymentAlreadyCounted, resolveInvoiceOrderLinks, resolveReturnCurrency } from '../utils/financeLedgerLinks';
+import { amountInRial, formatCurrency, formatPersianNumber, toPersianDigits } from '../utils/persian';
+
+function displayAmount(amount: number, currency?: 'IRR' | 'TOMAN'): string {
+  return formatCurrency(amount, currency);
+}
 
 interface FinanceViewProps {
   bootstrap: CrmBootstrapData;
   session: AuthenticatedSession;
   onRefresh: () => Promise<void>;
+  onOpenDossier: (type: 'order' | 'proforma', id: string) => void;
+  paginatedPayments?: any[];
 }
 
-export default function FinanceView({ bootstrap, session, onRefresh }: FinanceViewProps) {
+export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossier, paginatedPayments }: FinanceViewProps) {
   const [tab, setTab] = useState<'payments' | 'cheques' | 'credit' | 'ledger'>('payments');
   const [busyId, setBusyId] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
@@ -37,15 +44,13 @@ export default function FinanceView({ bootstrap, session, onRefresh }: FinanceVi
   // Payment modal
   const [showPayModal, setShowPayModal] = useState(false);
   const [payOrderId, setPayOrderId] = useState('');
+  const [payCurrency, setPayCurrency] = useState<'IRR' | 'TOMAN' | ''>('');
   const [payMode, setPayMode] = useState<'single' | 'mixed'>('single');
-  const [payMethod, setPayMethod] = useState<'cash' | 'bank_transfer' | 'check' | 'credit' | 'installment'>('bank_transfer');
+  const [payMethod, setPayMethod] = useState<'' | 'cash' | 'bank_transfer' | 'check' | 'credit' | 'installment'>('');
   const [payAmount, setPayAmount] = useState(0);
   const [payRef, setPayRef] = useState('');
   const [payBank, setPayBank] = useState('');
-  const [payLegs, setPayLegs] = useState<{ method: string; amount: number }[]>([
-    { method: 'cash', amount: 0 },
-    { method: 'check', amount: 0 },
-  ]);
+  const [payLegs, setPayLegs] = useState<{ method: string; amount: number }[]>([]);
 
   // Cheque modal
   const [showChequeModal, setShowChequeModal] = useState(false);
@@ -67,13 +72,32 @@ export default function FinanceView({ bootstrap, session, onRefresh }: FinanceVi
   const canApproveCredit =
     session.effective.isSuperAdmin || session.effective.commercialLimits.canApproveCredit;
 
-  const payments = bootstrap.payments || [];
+  const allPayments = bootstrap.payments || [];
+  const payments = paginatedPayments || allPayments;
   const cheques = bootstrap.cheques || [];
   const reservations = bootstrap.creditReservations || [];
   const orders = bootstrap.orders || [];
   const finalInvoices = bootstrap.finalInvoices || [];
   const returnsList = bootstrap.returns || [];
   const seller = bootstrap.sellerProfile;
+  const pendingPayments = allPayments.filter((payment: any) => payment.verificationStatus === 'pending');
+  const groupCurrencyTotals = (rows: any[]) => (['IRR', 'TOMAN'] as const).map((currency) => ({ currency, amount: rows.filter((row) => row.currency === currency).reduce((sum, row) => sum + Number(row.amount || 0), 0) })).filter((group) => group.amount > 0);
+  const pendingPaymentTotals = groupCurrencyTotals(pendingPayments);
+  const pendingPaymentsWithoutCurrency = pendingPayments.filter((payment: any) => !['IRR', 'TOMAN'].includes(payment.currency)).length;
+  const openCheques = cheques.filter((cheque: any) => ['pending', 'overdue'].includes(cheque.status));
+  const openChequeTotals = groupCurrencyTotals(openCheques);
+  const openChequesWithoutCurrency = openCheques.filter((cheque: any) => !['IRR', 'TOMAN'].includes(cheque.currency)).length;
+  const unpaidOrders = orders.filter((order: any) => !['paid', 'credit_approved'].includes(order.financialStatus));
+  const linkedPaymentOrder = (payment: any) => {
+    if (!payment.orderId || !payment.contactId) return null;
+    const order = orders.find((candidate: any) => candidate.id === payment.orderId);
+    return order?.contactId === payment.contactId ? order : null;
+  };
+  const linkedPaymentProforma = (payment: any) => {
+    if (!payment.proformaId || !payment.contactId) return null;
+    const proforma = (bootstrap.proformas || []).find((candidate: any) => candidate.id === payment.proformaId);
+    return proforma?.contactId === payment.contactId ? proforma : null;
+  };
 
   const selectedLedgerContact = useMemo(
     () => bootstrap.contacts.find((c) => c.id === ledgerContactId) || null,
@@ -82,11 +106,15 @@ export default function FinanceView({ bootstrap, session, onRefresh }: FinanceVi
 
   const ledgerData = useMemo(() => {
     if (!selectedLedgerContact) {
-      return { rows: [], totalDebit: 0, totalCredit: 0, netBalance: 0, pendingChequesTotal: 0 };
+      return { rows: [], totalDebit: 0, totalCredit: 0, netBalance: 0, pendingChequesTotal: 0, unclassifiedCurrencyCount: 0, ambiguousInvoiceLinkCount: 0 };
     }
     const cid = selectedLedgerContact.id;
-    const cname = selectedLedgerContact.name;
 
+    let unclassifiedCurrencyCount = 0;
+    const customerOrders = orders.filter((order: any) => order.contactId === cid);
+    const customerInvoices = finalInvoices.filter((invoice: any) => invoice.contactId === cid);
+    const { invoicedOrderIds, ambiguousInvoiceIds, ambiguousOrderIds } = resolveInvoiceOrderLinks(customerOrders, customerInvoices);
+    const approvedPaymentIds = new Set(allPayments.filter((payment: any) => payment.contactId === cid && payment.verificationStatus === 'approved').map((payment: any) => payment.id));
     const rawEntries: {
       id: string;
       date: string;
@@ -99,10 +127,11 @@ export default function FinanceView({ bootstrap, session, onRefresh }: FinanceVi
     }[] = [];
 
     // 1. Final Invoices (Debit)
-    const invoicedOrderIds = new Set<string>();
     finalInvoices.forEach((inv: any) => {
-      if (inv.contactId === cid || inv.customerName === cname) {
-        if (inv.orderId) invoicedOrderIds.add(inv.orderId);
+      if (inv.contactId === cid) {
+        if (ambiguousInvoiceIds.has(inv.id)) return;
+        const amount = amountInRial(inv.payableAmount, inv.currency);
+        if (amount === null) { unclassifiedCurrencyCount += 1; return; }
         rawEntries.push({
           id: `inv-${inv.id}`,
           date: inv.issueDateJalali || inv.issuedAt?.slice(0, 10) || '—',
@@ -110,7 +139,7 @@ export default function FinanceView({ bootstrap, session, onRefresh }: FinanceVi
           docType: 'فاکتور فروش نهایی',
           docNumber: `INV-${inv.invoiceSerial || inv.code || ''}`,
           description: `صدور فاکتور رسمی (${toPersianDigits((inv.items || []).length)} قلم کالا)`,
-          debit: Number(inv.payableAmount || 0),
+          debit: amount,
           credit: 0,
         });
       }
@@ -118,9 +147,11 @@ export default function FinanceView({ bootstrap, session, onRefresh }: FinanceVi
 
     // 2. Confirmed Orders not yet invoiced (Debit)
     orders.forEach((ord: any) => {
-      if (ord.status === 'cancelled') return;
+      if (ord.status === 'cancelled' || ambiguousOrderIds.has(ord.id)) return;
       if (ord.finalInvoiceId || invoicedOrderIds.has(ord.id)) return;
-      if (ord.contactId === cid || ord.customerName === cname) {
+      if (ord.contactId === cid) {
+        const amount = amountInRial(ord.payableAmount, ord.currency);
+        if (amount === null) { unclassifiedCurrencyCount += 1; return; }
         rawEntries.push({
           id: `ord-${ord.id}`,
           date: ord.orderDateJalali || ord.createdAt?.slice(0, 10) || '—',
@@ -128,16 +159,18 @@ export default function FinanceView({ bootstrap, session, onRefresh }: FinanceVi
           docType: 'سفارش فروش قطعی',
           docNumber: ord.orderNumber || ord.id,
           description: `ثبت سفارش تاییدشده (${toPersianDigits((ord.items || []).length)} قلم کالا)`,
-          debit: Number(ord.payableAmount || 0),
+          debit: amount,
           credit: 0,
         });
       }
     });
 
     // 3. Approved Payments (Credit)
-    payments.forEach((p: any) => {
+    allPayments.forEach((p: any) => {
       if (p.verificationStatus !== 'approved') return;
-      if (p.contactId === cid || p.customerName === cname) {
+      if (p.contactId === cid) {
+        const amount = amountInRial(p.amount, p.currency);
+        if (amount === null) { unclassifiedCurrencyCount += 1; return; }
         rawEntries.push({
           id: `pay-${p.id}`,
           date: p.paidDateJalali || p.createdAt?.slice(0, 10) || '—',
@@ -146,7 +179,7 @@ export default function FinanceView({ bootstrap, session, onRefresh }: FinanceVi
           docNumber: p.code || p.referenceNumber || p.id,
           description: `روش: ${p.method}${p.bankName ? ` — بانک ${p.bankName}` : ''}${p.referenceNumber ? ` (پیگیری: ${p.referenceNumber})` : ''}`,
           debit: 0,
-          credit: Number(p.amount || 0),
+          credit: amount,
         });
       }
     });
@@ -154,8 +187,11 @@ export default function FinanceView({ bootstrap, session, onRefresh }: FinanceVi
     // 4. Cleared Cheques (Credit)
     let pendingChequesTotal = 0;
     cheques.forEach((ch: any) => {
-      if (ch.contactId === cid || ch.customerName === cname) {
+      if (ch.contactId === cid) {
+        const amount = amountInRial(ch.amount, ch.currency);
+        if (amount === null) { unclassifiedCurrencyCount += 1; return; }
         if (ch.status === 'cleared') {
+          if (isChequePaymentAlreadyCounted(ch, approvedPaymentIds)) return;
           rawEntries.push({
             id: `ch-${ch.id}`,
             date: ch.dueDateJalali || ch.createdAt?.slice(0, 10) || '—',
@@ -164,10 +200,10 @@ export default function FinanceView({ bootstrap, session, onRefresh }: FinanceVi
             docNumber: ch.chequeNumber ? `CHK-${ch.chequeNumber}` : ch.id,
             description: `پاس شدن ${ch.kind === 'cheque' ? 'چک' : 'قسط'}${ch.bankName ? ` بانک ${ch.bankName}` : ''}${ch.sayyadId ? ` (صیادی: ${ch.sayyadId})` : ''}`,
             debit: 0,
-            credit: Number(ch.amount || 0),
+            credit: amount,
           });
         } else if (ch.status === 'pending' || ch.status === 'overdue') {
-          pendingChequesTotal += Number(ch.amount || 0);
+          pendingChequesTotal += amount;
         }
       }
     });
@@ -176,7 +212,10 @@ export default function FinanceView({ bootstrap, session, onRefresh }: FinanceVi
     returnsList.forEach((rt: any) => {
       if (!['approved', 'completed'].includes(rt.status)) return;
       if (Number(rt.refundAmount || 0) <= 0) return;
-      if (rt.contactId === cid || rt.customerName === cname) {
+      if (rt.contactId === cid) {
+        const returnCurrency = resolveReturnCurrency(rt, orders, bootstrap.proformas || [], finalInvoices);
+        const amount = amountInRial(rt.refundAmount, returnCurrency);
+        if (amount === null) { unclassifiedCurrencyCount += 1; return; }
         rawEntries.push({
           id: `ret-${rt.id}`,
           date: rt.createdAt?.slice(0, 10) || '—',
@@ -185,7 +224,7 @@ export default function FinanceView({ bootstrap, session, onRefresh }: FinanceVi
           docNumber: rt.code || rt.id,
           description: `بستانکاری بابت مرجوعی (${rt.reasonDetails || rt.reasonCategory})`,
           debit: 0,
-          credit: Number(rt.refundAmount || 0),
+          credit: amount,
         });
       }
     });
@@ -213,8 +252,10 @@ export default function FinanceView({ bootstrap, session, onRefresh }: FinanceVi
       totalCredit,
       netBalance: runningBalance,
       pendingChequesTotal,
+      unclassifiedCurrencyCount,
+      ambiguousInvoiceLinkCount: ambiguousInvoiceIds.size,
     };
-  }, [selectedLedgerContact, finalInvoices, orders, payments, cheques, returnsList]);
+  }, [selectedLedgerContact, finalInvoices, orders, allPayments, cheques, returnsList]);
 
   const handleRecordPayment = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -224,8 +265,20 @@ export default function FinanceView({ bootstrap, session, onRefresh }: FinanceVi
       payMode === 'mixed'
         ? payLegs.reduce((s, l) => s + (Number(l.amount) || 0), 0)
         : Number(payAmount) || 0;
+    if (payMode === 'single' && !payMethod) {
+      setNotice({ type: 'err', text: 'روش پرداخت را صریحاً انتخاب کنید.' });
+      return;
+    }
+    if (payMode === 'mixed' && payLegs.some((leg) => Number(leg.amount) > 0 && !leg.method)) {
+      setNotice({ type: 'err', text: 'روش هر بخش از پرداخت را انتخاب کنید.' });
+      return;
+    }
     if (total <= 0) {
       setNotice({ type: 'err', text: 'مبلغ پرداخت باید بزرگتر از صفر باشد.' });
+      return;
+    }
+    if (payCurrency !== 'IRR' && payCurrency !== 'TOMAN') {
+      setNotice({ type: 'err', text: 'واحد پول پرداخت را صریحاً انتخاب کنید.' });
       return;
     }
     try {
@@ -241,10 +294,12 @@ export default function FinanceView({ bootstrap, session, onRefresh }: FinanceVi
             : [{ method: payMethod, amount: total, referenceNo: payRef }],
         referenceNumber: payRef || undefined,
         bankName: payBank || undefined,
-        currency: ord?.currency || 'TOMAN',
+        currency: payCurrency,
       });
       setShowPayModal(false);
       setPayAmount(0);
+      setPayMethod('');
+      setPayLegs([]);
       setPayRef('');
       setNotice({
         type: 'ok',
@@ -292,7 +347,7 @@ export default function FinanceView({ bootstrap, session, onRefresh }: FinanceVi
         sayyadId: chSayyad || undefined,
         bankName: chBank || undefined,
         amount: Number(chAmount) || 0,
-        dueDateJalali: chDueDate || '1404/03/01',
+        dueDateJalali: chDueDate,
       });
       setShowChequeModal(false);
       setChNumber('');
@@ -365,6 +420,12 @@ export default function FinanceView({ bootstrap, session, onRefresh }: FinanceVi
         </div>
       </div>
 
+      <section aria-label="نمای کلی وضعیت مالی" className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="rounded-xl border border-amber-200 bg-amber-50 p-4"><div className="text-xs font-semibold text-amber-900">پرداخت‌های منتظر بررسی</div><div className="mt-1 text-lg font-black text-amber-950">{formatPersianNumber(pendingPayments.length)} رکورد</div><div className="text-xs text-amber-800">جمع به تفکیک ارز: {pendingPaymentTotals.length ? pendingPaymentTotals.map((group) => formatCurrency(group.amount, group.currency)).join(' · ') : '۰'}{pendingPaymentsWithoutCurrency > 0 && ` · ${formatPersianNumber(pendingPaymentsWithoutCurrency)} رکورد با واحد نامشخص`}</div></div>
+        <div className="rounded-xl border border-slate-200 bg-white p-4"><div className="text-xs font-semibold text-slate-600">سفارش‌های باز مالی</div><div className="mt-1 text-lg font-black text-slate-900">{formatPersianNumber(unpaidOrders.length)} سفارش</div><div className="text-xs text-slate-500">تحویل فقط با پرداخت یا اعتبار تأییدشده مجاز است.</div></div>
+        <div className="rounded-xl border border-teal-200 bg-teal-50 p-4"><div className="text-xs font-semibold text-teal-900">اعتبار و سررسید</div><div className="mt-1 text-lg font-black text-teal-950">{formatPersianNumber(reservations.length)} رزرو · {formatPersianNumber(openCheques.length)} چک/قسط باز</div><div className="text-xs text-teal-800">ماندهٔ سررسیدهای باز: {openChequeTotals.length ? openChequeTotals.map((group) => formatCurrency(group.amount, group.currency)).join(' · ') : '۰'}{openChequesWithoutCurrency > 0 && ` · ${formatPersianNumber(openChequesWithoutCurrency)} رکورد با واحد نامشخص`} · ماندهٔ هر مشتری در کارتکس</div></div>
+      </section>
+
       {/* Header + Tabs */}
       <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div>
@@ -429,8 +490,8 @@ export default function FinanceView({ bootstrap, session, onRefresh }: FinanceVi
           <div className="flex justify-end">
             <button
               type="button"
-              onClick={() => setShowPayModal(true)}
-              className="px-3.5 py-2 bg-[#009688] hover:bg-[#007f73] text-white text-xs font-bold rounded-lg flex items-center gap-1.5 cursor-pointer"
+              onClick={() => { setPayMethod(''); setPayLegs([]); setPayOrderId(''); setPayCurrency(''); setShowPayModal(true); }}
+              className="px-3.5 py-2 bg-[#E56B1E] hover:bg-[#c85612] text-white text-xs font-bold rounded-lg flex items-center gap-1.5 cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               <span>ثبت پرداخت جدید (نقدی / ترکیبی)</span>
@@ -441,7 +502,7 @@ export default function FinanceView({ bootstrap, session, onRefresh }: FinanceVi
               <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
                 <tr>
                   <th className="py-3 px-3">کد و تاریخ</th>
-                  <th className="py-3 px-3">مشتری</th>
+                  <th className="py-3 px-3">مشتری / مرجع</th>
                   <th className="py-3 px-3">روش و منبع داده</th>
                   <th className="py-3 px-3">مبلغ</th>
                   <th className="py-3 px-3">وضعیت تایید مالی</th>
@@ -462,7 +523,16 @@ export default function FinanceView({ bootstrap, session, onRefresh }: FinanceVi
                         <div className="font-mono font-bold text-slate-800">{p.code}</div>
                         <div className="text-[11px] text-slate-500">{p.paidDateJalali}</div>
                       </td>
-                      <td className="py-3 px-3 font-semibold text-slate-900">{p.customerName}</td>
+                      <td className="py-3 px-3 font-semibold text-slate-900">
+                        <div>{p.customerName}</div>
+                        {(() => { const order = linkedPaymentOrder(p); const proforma = linkedPaymentProforma(p); return <div className="mt-1 space-y-0.5 text-[10px] font-normal text-slate-500">
+                          {order && <div>سفارش: {order.orderNumber} · {order.financialStatus === 'paid' ? 'پرداخت‌شده' : order.financialStatus === 'credit_approved' ? 'اعتبار تأییدشده' : order.financialStatus === 'partially_paid' ? 'پرداخت ناقص' : 'تسویه‌نشده'}</div>}
+                          {(proforma || order?.proformaSerial) && <div>پیش‌فاکتور: {proforma?.proformaSerial || order?.proformaSerial || proforma?.id}</div>}
+                          {!order && !proforma && <div>بدون پیوند شناسه‌ای سفارش/پیش‌فاکتور</div>}
+                          {order && <button type="button" onClick={() => onOpenDossier('order', order.id)} className="mt-1 text-[#E56B1E] underline underline-offset-2">نمایش پرونده سفارش</button>}
+                          {proforma && <button type="button" onClick={() => onOpenDossier('proforma', proforma.id)} className="mt-1 mr-2 text-[#E56B1E] underline underline-offset-2">نمایش پرونده پیش‌فاکتور</button>}
+                        </div>; })()}
+                      </td>
                       <td className="py-3 px-3">
                         <div>{p.method}</div>
                         <div className="text-[10px] text-slate-500">
@@ -472,7 +542,7 @@ export default function FinanceView({ bootstrap, session, onRefresh }: FinanceVi
                         </div>
                       </td>
                       <td className="py-3 px-3 tabular-nums font-bold text-slate-900">
-                        {formatPersianNumber(p.amount)} {p.currency === 'IRR' ? 'ریال' : 'تومان'}
+                        {displayAmount(p.amount, p.currency)}
                       </td>
                       <td className="py-3 px-3">
                         <span
@@ -537,7 +607,7 @@ export default function FinanceView({ bootstrap, session, onRefresh }: FinanceVi
             <button
               type="button"
               onClick={() => setShowChequeModal(true)}
-              className="px-3.5 py-2 bg-[#009688] hover:bg-[#007f73] text-white text-xs font-bold rounded-lg flex items-center gap-1.5 cursor-pointer"
+              className="px-3.5 py-2 bg-[#E56B1E] hover:bg-[#c85612] text-white text-xs font-bold rounded-lg flex items-center gap-1.5 cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               <span>ثبت چک / قسط جدید</span>
@@ -578,7 +648,7 @@ export default function FinanceView({ bootstrap, session, onRefresh }: FinanceVi
                         <div className="text-[11px] text-slate-500">سررسید: {c.dueDateJalali}</div>
                       </td>
                       <td className="py-3 px-3 tabular-nums font-bold">
-                        {formatPersianNumber(c.amount)} تومان
+                        {formatCurrency(c.amount, c.currency)}
                       </td>
                       <td className="py-3 px-3">
                         <select
@@ -689,7 +759,7 @@ export default function FinanceView({ bootstrap, session, onRefresh }: FinanceVi
                       <div className="text-[11px] text-slate-500">{r.note || 'رزرو اعتبار'}</div>
                     </div>
                     <div className="text-left">
-                      <div className="font-bold tabular-nums">{formatPersianNumber(r.amount)} تومان</div>
+                      <div className="font-bold tabular-nums">{formatCurrency(r.amount, r.currency)}</div>
                       <div className="text-[10px] text-slate-500">{r.status}</div>
                     </div>
                   </div>
@@ -737,13 +807,13 @@ export default function FinanceView({ bootstrap, session, onRefresh }: FinanceVi
                 <div className="bg-white border border-slate-200 rounded-xl p-3.5">
                   <div className="text-slate-500">جمع کل بدهکار (فاکتورها/سفارش‌ها)</div>
                   <div className="text-base font-extrabold text-rose-700 tabular-nums mt-1">
-                    {formatPersianNumber(ledgerData.totalDebit)} تومان
+                    {formatPersianNumber(ledgerData.totalDebit)} ریال
                   </div>
                 </div>
                 <div className="bg-white border border-slate-200 rounded-xl p-3.5">
                   <div className="text-slate-500">جمع کل بستانکار (پرداخت‌ها/چک پاس‌شده)</div>
                   <div className="text-base font-extrabold text-emerald-700 tabular-nums mt-1">
-                    {formatPersianNumber(ledgerData.totalCredit)} تومان
+                    {formatPersianNumber(ledgerData.totalCredit)} ریال
                   </div>
                 </div>
                 <div className="bg-white border border-slate-200 rounded-xl p-3.5">
@@ -757,7 +827,7 @@ export default function FinanceView({ bootstrap, session, onRefresh }: FinanceVi
                         : 'text-slate-800'
                     }`}
                   >
-                    {formatPersianNumber(Math.abs(ledgerData.netBalance))} تومان{' '}
+                    {formatPersianNumber(Math.abs(ledgerData.netBalance))} ریال{' '}
                     <span className="text-xs font-bold">
                       ({ledgerData.netBalance > 0 ? 'بدهکار' : ledgerData.netBalance < 0 ? 'بستانکار' : 'تسویه'})
                     </span>
@@ -766,11 +836,12 @@ export default function FinanceView({ bootstrap, session, onRefresh }: FinanceVi
                 <div className="bg-white border border-slate-200 rounded-xl p-3.5">
                   <div className="text-slate-500">چک‌های در جریان (پاس‌نشده)</div>
                   <div className="text-base font-extrabold text-amber-700 tabular-nums mt-1">
-                    {formatPersianNumber(ledgerData.pendingChequesTotal)} تومان
+                    {formatPersianNumber(ledgerData.pendingChequesTotal)} ریال
                   </div>
                 </div>
               </div>
 
+              <p className="mb-2 text-[11px] text-slate-500">ارقام کارتکس به ریال نرمال شده‌اند (هر تومان = ۱۰ ریال).{ledgerData.unclassifiedCurrencyCount > 0 && <span className="mr-1 font-bold text-amber-700">{toPersianDigits(ledgerData.unclassifiedCurrencyCount)} سند به‌دلیل واحد پول نامشخص از محاسبه کنار گذاشته شد.</span>}{ledgerData.ambiguousInvoiceLinkCount > 0 && <span className="mr-1 font-bold text-amber-700">{toPersianDigits(ledgerData.ambiguousInvoiceLinkCount)} فاکتور پیوند یکتای سفارش نداشت؛ سفارش متناظر در این جمع حذف نشده است.</span>}</p>
               <div className="bg-white border border-slate-200 rounded-xl overflow-x-auto">
                 <table className="w-full text-right text-xs">
                   <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
@@ -780,8 +851,8 @@ export default function FinanceView({ bootstrap, session, onRefresh }: FinanceVi
                       <th className="py-3 px-3">نوع سند</th>
                       <th className="py-3 px-3">شماره سند</th>
                       <th className="py-3 px-3">شرح عملیات مالی</th>
-                      <th className="py-3 px-3">بدهکار (تومان)</th>
-                      <th className="py-3 px-3">بستانکار (تومان)</th>
+                      <th className="py-3 px-3">بدهکار (ریال)</th>
+                      <th className="py-3 px-3">بستانکار (ریال)</th>
                       <th className="py-3 px-3">مانده لحظه‌ای</th>
                     </tr>
                   </thead>
@@ -839,7 +910,7 @@ export default function FinanceView({ bootstrap, session, onRefresh }: FinanceVi
                 <button
                   type="button"
                   onClick={() => window.print()}
-                  className="px-3.5 py-1.5 bg-[#009688] hover:bg-[#007f73] text-white text-xs font-bold rounded-lg flex items-center gap-1.5 cursor-pointer"
+                  className="px-3.5 py-1.5 bg-[#E56B1E] hover:bg-[#c85612] text-white text-xs font-bold rounded-lg flex items-center gap-1.5 cursor-pointer"
                 >
                   <Printer className="w-3.5 h-3.5" />
                   <span>چاپ A4 / ذخیره PDF</span>
@@ -906,13 +977,14 @@ export default function FinanceView({ bootstrap, session, onRefresh }: FinanceVi
                   </strong>
                 </div>
                 <div>
-                  <span className="text-slate-500">سقف اعتبار: </span>
+                  <span className="text-slate-500">سقف اعتبار (واحد پروفایل): </span>
                   <strong className="tabular-nums">
-                    {formatPersianNumber(selectedLedgerContact.paymentProfile?.creditLimit || 0)} تومان
+                    {formatPersianNumber(selectedLedgerContact.paymentProfile?.creditLimit || 0)} · واحد ثبت نشده
                   </strong>
                 </div>
               </div>
 
+              <p className="mb-2 text-[10px] text-slate-600">مبالغ کارتکس به ریال نرمال شده‌اند (هر تومان = ۱۰ ریال).{ledgerData.unclassifiedCurrencyCount > 0 && ` ${toPersianDigits(ledgerData.unclassifiedCurrencyCount)} سند به‌علت واحد نامشخص در جمع وارد نشده است.`}</p>
               {/* Ledger Table */}
               <table className="w-full text-right text-xs border-collapse border border-slate-800">
                 <thead>
@@ -922,9 +994,9 @@ export default function FinanceView({ bootstrap, session, onRefresh }: FinanceVi
                     <th className="border border-slate-400 py-2 px-2">نوع سند</th>
                     <th className="border border-slate-400 py-2 px-2">شماره سند</th>
                     <th className="border border-slate-400 py-2 px-2">شرح عملیات</th>
-                    <th className="border border-slate-400 py-2 px-2">بدهکار (تومان)</th>
-                    <th className="border border-slate-400 py-2 px-2">بستانکار (تومان)</th>
-                    <th className="border border-slate-400 py-2 px-2">مانده (تومان)</th>
+                    <th className="border border-slate-400 py-2 px-2">بدهکار (ریال)</th>
+                    <th className="border border-slate-400 py-2 px-2">بستانکار (ریال)</th>
+                    <th className="border border-slate-400 py-2 px-2">مانده (ریال)</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1016,24 +1088,41 @@ export default function FinanceView({ bootstrap, session, onRefresh }: FinanceVi
                 onChange={(e) => {
                   setPayOrderId(e.target.value);
                   const found = orders.find((o: any) => o.id === e.target.value);
-                  if (found) setPayAmount(found.payableAmount || 0);
+                  if (found) {
+                    setPayAmount(found.payableAmount || 0);
+                    setPayCurrency(found.currency === 'IRR' || found.currency === 'TOMAN' ? found.currency : '');
+                  } else {
+                    setPayCurrency('');
+                  }
                 }}
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white"
               >
                 <option value="">سفارش مرتبط (اختیاری)</option>
                 {orders.map((o: any) => (
                   <option key={o.id} value={o.id}>
-                    {o.orderNumber} — {o.customerName} ({formatPersianNumber(o.payableAmount)})
+                    {o.orderNumber} — {o.customerName} ({formatCurrency(o.payableAmount, o.currency)})
                   </option>
                 ))}
               </select>
 
+              <select
+                aria-label="واحد پول پرداخت"
+                required
+                value={payCurrency}
+                onChange={(e) => setPayCurrency(e.target.value as 'IRR' | 'TOMAN' | '')}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white"
+              >
+                <option value="">واحد پول پرداخت را انتخاب کنید</option>
+                <option value="IRR">ریال (IRR)</option>
+                <option value="TOMAN">تومان (TOMAN)</option>
+              </select>
+              <p className="text-[11px] text-slate-500">واحد پول باید برای پرداخت دستی یا سفارش فاقد ارز، صریحاً انتخاب شود.</p>
               <div className="flex gap-2">
                 <button
                   type="button"
                   onClick={() => setPayMode('single')}
                   className={`flex-1 py-1.5 rounded border font-semibold cursor-pointer ${
-                    payMode === 'single' ? 'bg-teal-600 text-white border-teal-600' : 'border-slate-300'
+                    payMode === 'single' ? 'bg-[#E56B1E] text-white border-teal-600' : 'border-slate-300'
                   }`}
                 >
                   پرداخت تک‌روشی
@@ -1042,7 +1131,7 @@ export default function FinanceView({ bootstrap, session, onRefresh }: FinanceVi
                   type="button"
                   onClick={() => setPayMode('mixed')}
                   className={`flex-1 py-1.5 rounded border font-semibold cursor-pointer ${
-                    payMode === 'mixed' ? 'bg-teal-600 text-white border-teal-600' : 'border-slate-300'
+                    payMode === 'mixed' ? 'bg-[#E56B1E] text-white border-teal-600' : 'border-slate-300'
                   }`}
                 >
                   پرداخت ترکیبی
@@ -1056,6 +1145,7 @@ export default function FinanceView({ bootstrap, session, onRefresh }: FinanceVi
                     onChange={(e) => setPayMethod(e.target.value as any)}
                     className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white"
                   >
+                    <option value="" disabled>روش پرداخت را انتخاب کنید</option>
                     <option value="bank_transfer">کارت‌به‌کارت / حواله</option>
                     <option value="cash">نقدی</option>
                     <option value="check">چکی</option>
@@ -1085,6 +1175,7 @@ export default function FinanceView({ bootstrap, session, onRefresh }: FinanceVi
                         }
                         className="px-2 py-1.5 border border-slate-300 rounded bg-white"
                       >
+                        <option value="">انتخاب روش</option>
                         <option value="cash">نقدی</option>
                         <option value="bank_transfer">حواله بانکی</option>
                         <option value="check">چک</option>
@@ -1108,7 +1199,7 @@ export default function FinanceView({ bootstrap, session, onRefresh }: FinanceVi
                   ))}
                   <button
                     type="button"
-                    onClick={() => setPayLegs((prev) => [...prev, { method: 'bank_transfer', amount: 0 }])}
+                    onClick={() => setPayLegs((prev) => [...prev, { method: '', amount: 0 }])}
                     className="text-teal-700 font-semibold cursor-pointer"
                   >
                     + افزودن بخش پرداخت
@@ -1143,7 +1234,7 @@ export default function FinanceView({ bootstrap, session, onRefresh }: FinanceVi
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-[#009688] text-white font-bold rounded-lg cursor-pointer"
+                  className="px-4 py-2 bg-[#E56B1E] text-white font-bold rounded-lg cursor-pointer"
                 >
                   ثبت پرداخت
                 </button>
@@ -1239,7 +1330,7 @@ export default function FinanceView({ bootstrap, session, onRefresh }: FinanceVi
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-[#009688] text-white font-bold rounded-lg cursor-pointer"
+                  className="px-4 py-2 bg-[#E56B1E] text-white font-bold rounded-lg cursor-pointer"
                 >
                   ثبت
                 </button>

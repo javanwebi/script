@@ -90,7 +90,7 @@ The CRM inbox should show each inquiry as a new deal/request with the customer, 
 
 ## 3. CRM sends manual pricing back
 
-Manual pricing is supported; no price-list import is required.
+Manual pricing is supported; no price-list import is required. Each issued quote has a fixed 24-hour validity measured from the server timestamp; clients cannot extend it.
 
 After the salesperson enters the price for every requested line, the CRM backend calls:
 
@@ -101,7 +101,7 @@ Content-Type: application/json
 
 {
   "expectedRevision": 123,
-  "validityDays": 7,
+  "validityDays": 1,
   "currency": "TOMAN",
   "note": "پیش‌فاکتور آماده بررسی است.",
   "externalReference": "CRM-PROFORMA-1042",

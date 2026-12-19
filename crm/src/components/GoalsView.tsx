@@ -1,7 +1,7 @@
 import { useState, FormEvent } from 'react';
 import { Target, Plus, Award, Calculator, CheckCircle2, X } from 'lucide-react';
 import { Deal } from '../types';
-import { toPersianDigits, formatPersianNumber } from '../utils/persian';
+import { toPersianDigits, formatCurrency, formatPersianNumber } from '../utils/persian';
 import { crmApi } from '../services/crmApi';
 
 interface GoalsViewProps {
@@ -27,6 +27,7 @@ export default function GoalsView({
 
   const [newUserName, setNewUserName] = useState(staffUsers[0]?.fullName || 'کارشناس فروش');
   const [newType, setNewType] = useState<'revenue' | 'activities' | 'deals_won' | 'new_customers'>('revenue');
+  const [newCurrency, setNewCurrency] = useState<'IRR' | 'TOMAN' | ''>('');
   const [newTarget, setNewTarget] = useState('250000000');
   const [newMonth, setNewMonth] = useState('دوره جاری');
   const [calcRate, setCalcRate] = useState(2);
@@ -34,12 +35,17 @@ export default function GoalsView({
   const handleAddGoal = async (e: FormEvent) => {
     e.preventDefault();
     const targetNum = Number(newTarget.replace(/,/g, '')) || 100000000;
+    if (newType === 'revenue' && newCurrency !== 'IRR' && newCurrency !== 'TOMAN') {
+      setNotice('برای هدف درآمد، واحد پول را صریحاً انتخاب کنید.');
+      return;
+    }
     try {
       await crmApi.createSalesGoal({
         userName: newUserName,
         metricType: newType,
         targetValue: targetNum,
         periodLabel: newMonth,
+        currency: newType === 'revenue' ? newCurrency : undefined,
       });
       setIsAddGoalModalOpen(false);
       setNotice('هدف جدید با موفقیت در دیتابیس ذخیره شد.');
@@ -53,7 +59,7 @@ export default function GoalsView({
     try {
       const res = await crmApi.calculateCommissions(newMonth, calcRate);
       setNotice(
-        `محاسبه پورسانت انجام شد: ${toPersianDigits(res.createdCount || 0)} ردیف پورسانت جدید ثبت شد.`
+        `محاسبه پورسانت انجام شد: ${toPersianDigits(res.createdCount || 0)} ردیف ثبت شد.${res.skippedUnknownCurrencyCount ? ` ${toPersianDigits(res.skippedUnknownCurrencyCount)} سفارش به‌دلیل ارز نامشخص محاسبه نشد.` : ''}`
       );
       await onRefreshBootstrap?.();
     } catch (err: any) {
@@ -137,10 +143,11 @@ export default function GoalsView({
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {salesGoals.map((goal: any) => {
+                const goalCurrencyKnown = goal.currency === 'IRR' || goal.currency === 'TOMAN';
                 const wonSum = deals
-                  .filter((d) => d.owner === goal.userName && d.status === 'Won')
+                  .filter((d) => d.owner === goal.userName && d.status === 'Won' && d.currency === goal.currency)
                   .reduce((s, d) => s + (d.amount || 0), 0);
-                const current = goal.metricType === 'revenue' ? wonSum : 0;
+                const current = goal.metricType === 'revenue' && goalCurrencyKnown ? wonSum : 0;
                 const percent = Math.min(100, Math.round((current / (goal.targetValue || 1)) * 100));
                 return (
                   <div
@@ -165,8 +172,8 @@ export default function GoalsView({
                       />
                     </div>
                     <div className="flex justify-between text-[11px] text-slate-600 tabular-nums">
-                      <span>محقق‌شده: {formatPersianNumber(current)}</span>
-                      <span>هدف: {formatPersianNumber(goal.targetValue)}</span>
+                      <span>محقق‌شده: {goal.metricType === 'revenue' ? formatCurrency(current, goal.currency) : formatPersianNumber(current)}</span>
+                      <span>هدف: {goal.metricType === 'revenue' ? formatCurrency(goal.targetValue, goal.currency) : formatPersianNumber(goal.targetValue)}</span>
                     </div>
                   </div>
                 );
@@ -230,10 +237,10 @@ export default function GoalsView({
                     <tr key={rec.id}>
                       <td className="py-3 px-3 font-bold text-slate-900">{rec.userName}</td>
                       <td className="py-3 px-3">{rec.periodLabel}</td>
-                      <td className="py-3 px-3 tabular-nums">{formatPersianNumber(rec.baseAmount)}</td>
+                      <td className="py-3 px-3 tabular-nums">{formatCurrency(rec.baseAmount, rec.currency)}</td>
                       <td className="py-3 px-3 tabular-nums">{toPersianDigits(rec.ratePercent)}٪</td>
                       <td className="py-3 px-3 tabular-nums font-bold text-emerald-700">
-                        {formatPersianNumber(rec.commissionAmount)}
+                        {formatCurrency(rec.commissionAmount, rec.currency)}
                       </td>
                       <td className="py-3 px-3">
                         <select
@@ -295,6 +302,19 @@ export default function GoalsView({
                   className="px-3 py-2 border border-slate-300 rounded-lg"
                 />
               </div>
+              {newType === 'revenue' && (
+                <select
+                  aria-label="واحد پول هدف درآمد"
+                  required
+                  value={newCurrency}
+                  onChange={(e) => setNewCurrency(e.target.value as 'IRR' | 'TOMAN' | '')}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white"
+                >
+                  <option value="">واحد پول هدف را انتخاب کنید</option>
+                  <option value="IRR">ریال (IRR)</option>
+                  <option value="TOMAN">تومان (TOMAN)</option>
+                </select>
+              )}
               <input
                 type="number"
                 required

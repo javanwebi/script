@@ -585,6 +585,7 @@ export interface ProformaItem {
   issueDateJalali: string;
   validUntilJalali: string;
   validityDays: number;
+  priceValidityDate?: string;
   buyer: ProformaBuyerInfo;
   items: ProformaLineItem[];
   subtotal: number;
@@ -642,7 +643,7 @@ export interface FinalInvoiceItem {
   taxAmount: number;
   payableAmount: number;
   currency: 'IRR' | 'TOMAN';
-  paymentMethod: PaymentMethodType;
+  paymentMethod?: PaymentMethodType;
   paymentReference?: string;
   paidAmount: number;
   paidAt?: string;
@@ -1087,7 +1088,9 @@ export interface SmsGatewayConfig {
   customBodyTemplate?: string;
   customHeadersJson?: string;
   customBalanceUrl?: string;
-  webhookSecret: string;
+  webhookSecret?: string;
+  webhookSecretMasked?: string;
+  hasWebhookSecret?: boolean;
   isConnected: boolean;
   lastBalanceRials: number;
   lastBalanceSmsCount: number;

@@ -1,5 +1,33 @@
 @import "tailwindcss";
 
+@font-face {
+  font-family: "Vazirmatn";
+  src: url("../../src/assets/fonts/Vazirmatn-variable.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@theme {
+  --font-sans: "Vazirmatn", Tahoma, sans-serif;
+  --color-crm-brand: #E56B1E;
+  --color-crm-ink: #55565A;
+}
+
+:root {
+  font-family: "Vazirmatn", Tahoma, sans-serif;
+  color: #55565A;
+  background: #f6f7f8;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  --crm-brand: #E56B1E;
+  --crm-ink: #55565A;
+}
+
+html, body, #root { min-height: 100%; }
+body { margin: 0; font-family: "Vazirmatn", Tahoma, sans-serif; }
+button, input, select, textarea { font: inherit; }
+
 @layer utilities {
   /* Chevron styling for RTL pipeline header (right to left flow) */
   .chevron-stage-rightmost {

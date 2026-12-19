@@ -511,7 +511,7 @@ export function createDossierRouter(): Router {
     let sourceContactId: string | undefined;
     let sourceItems: any[] = [];
     let sourceBuyer: any = {};
-    let sourceCurrency: 'TOMAN' | 'IRR' = 'TOMAN';
+    let sourceCurrency: 'TOMAN' | 'IRR' | '' = '';
     let sourceLabel = '';
     let sourceTaxEnabled = db.sellerProfile.defaultTaxEnabled;
     let sourceTaxPercent = db.sellerProfile.defaultTaxPercent || 10;
@@ -521,7 +521,7 @@ export function createDossierRouter(): Router {
       if (!ord) return res.status(404).json({ ok: false, error: 'سفارش مرجع برای تکرار یافت نشد.' });
       sourceContactId = ord.contactId;
       sourceItems = ord.items || [];
-      sourceCurrency = ord.currency || 'TOMAN';
+      sourceCurrency = ord.currency === 'TOMAN' || ord.currency === 'IRR' ? ord.currency : '';
       sourceTaxEnabled = ord.taxEnabled;
       sourceTaxPercent = ord.taxPercent;
       sourceLabel = `سفارش ${ord.orderNumber}`;
@@ -537,7 +537,7 @@ export function createDossierRouter(): Router {
       if (!pf) return res.status(404).json({ ok: false, error: 'پیش‌فاکتور مرجع برای تکرار یافت نشد.' });
       sourceContactId = pf.contactId;
       sourceItems = pf.items || [];
-      sourceCurrency = pf.currency || 'TOMAN';
+      sourceCurrency = pf.currency === 'TOMAN' || pf.currency === 'IRR' ? pf.currency : '';
       sourceTaxEnabled = pf.taxEnabled;
       sourceTaxPercent = pf.taxPercent;
       sourceLabel = `پیش‌فاکتور #${pf.proformaSerial}`;
@@ -550,13 +550,13 @@ export function createDossierRouter(): Router {
       const lastPf = db.proformas.find((p) => p.contactId === contact.id);
       if (lastOrder && (lastOrder.items || []).length > 0) {
         sourceItems = lastOrder.items;
-        sourceCurrency = lastOrder.currency || 'TOMAN';
+        sourceCurrency = lastOrder.currency === 'TOMAN' || lastOrder.currency === 'IRR' ? lastOrder.currency : '';
         sourceTaxEnabled = lastOrder.taxEnabled;
         sourceTaxPercent = lastOrder.taxPercent;
         sourceLabel = `آخرین سفارش (${lastOrder.orderNumber})`;
       } else if (lastPf && (lastPf.items || []).length > 0) {
         sourceItems = lastPf.items;
-        sourceCurrency = lastPf.currency || 'TOMAN';
+        sourceCurrency = lastPf.currency === 'TOMAN' || lastPf.currency === 'IRR' ? lastPf.currency : '';
         sourceTaxEnabled = lastPf.taxEnabled;
         sourceTaxPercent = lastPf.taxPercent;
         sourceLabel = `آخرین پیش‌فاکتور (#${lastPf.proformaSerial})`;
@@ -576,6 +576,10 @@ export function createDossierRouter(): Router {
       };
     } else {
       return res.status(400).json({ ok: false, error: 'نوع مرجع تکرار نامعتبر است.' });
+    }
+
+    if (sourceCurrency !== 'TOMAN' && sourceCurrency !== 'IRR') {
+      return res.status(409).json({ ok: false, code: 'SOURCE_CURRENCY_UNKNOWN', error: 'واحد پول سند مرجع نامشخص است؛ پیش‌فاکتور تکراری ایجاد نشد.' });
     }
 
     const contact = sourceContactId ? db.contacts.find((c) => c.id === sourceContactId) : undefined;
@@ -623,7 +627,7 @@ export function createDossierRouter(): Router {
     });
 
     const now = new Date().toISOString();
-    const validityDays = db.sellerProfile.defaultValidityDays || 3;
+    const validityDays = 1;
     let created!: ProformaRecord;
 
     crmRepo.update((d) => {
@@ -650,10 +654,10 @@ export function createDossierRouter(): Router {
         payableAmount: calc.payableAmount,
         currency: sourceCurrency,
         salesTermMode:
-          contact?.paymentProfile?.defaultMethod && contact.paymentProfile.defaultMethod !== 'cash'
-            ? 'non_cash'
-            : 'cash',
-        allowedPaymentMethods: contact?.paymentProfile?.allowedMethods || ['cash'],
+          contact?.paymentProfile?.allowedMethods?.length === 1 && contact.paymentProfile.allowedMethods[0] === 'cash'
+            ? 'cash'
+            : 'non_cash',
+        allowedPaymentMethods: contact?.paymentProfile?.allowedMethods || [],
         notes: `تکرار سریع از ${sourceLabel}${repriceWithCurrentList ? ' (بروزرسانی با لیست قیمت فعلی)' : ''}`,
         includeStampOnFinalInvoice: false,
         timeline: [

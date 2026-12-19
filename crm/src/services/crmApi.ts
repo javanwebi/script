@@ -17,10 +17,17 @@ import {
 
 // Auth token kept strictly in JS memory (never written to localStorage/sessionStorage)
 let inMemoryAuthToken: string | null = null;
+let authEpoch = 0;
+const activeRequests = new Map<number, Set<AbortController>>();
+let requestSequence = 0;
 let onUnauthorizedHandler: (() => void) | null = null;
 
 export function setAuthToken(token: string | null) {
+  if (inMemoryAuthToken === token) return;
   inMemoryAuthToken = token;
+  authEpoch += 1;
+  for (const controllers of activeRequests.values()) for (const controller of controllers) controller.abort();
+  activeRequests.clear();
 }
 
 export function getAuthToken(): string | null {
@@ -32,28 +39,59 @@ export function setOnUnauthorizedHandler(handler: (() => void) | null) {
 }
 
 async function requestJson<T>(url: string, options?: RequestInit): Promise<T> {
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-    ...((options?.headers as Record<string, string>) || {}),
+  const epoch = authEpoch;
+  const token = inMemoryAuthToken;
+  const controller = new AbortController();
+  const requests = activeRequests.get(epoch) || new Set<AbortController>();
+  requests.add(controller);
+  activeRequests.set(epoch, requests);
+  const externalSignal = options?.signal;
+  const abortFromCaller = () => controller.abort();
+  if (externalSignal?.aborted) controller.abort();
+  else externalSignal?.addEventListener('abort', abortFromCaller, { once: true });
+  const method = String(options?.method || 'GET').toUpperCase();
+  const requestId = `crm-${++requestSequence}`;
+  const isMutation = !['GET', 'HEAD', 'OPTIONS'].includes(method);
+  if (isMutation && typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('crm:mutation-start', { detail: { requestId } }));
+  }
+  const ensureCurrentSession = () => {
+    if (controller.signal.aborted || epoch !== authEpoch || token !== inMemoryAuthToken) {
+      throw new DOMException('Request belongs to an obsolete CRM session.', 'AbortError');
+    }
   };
-  if (inMemoryAuthToken && !headers['Authorization']) {
-    headers['Authorization'] = `Bearer ${inMemoryAuthToken}`;
-  }
+  try {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      ...((options?.headers as Record<string, string>) || {}),
+    };
+    if (token && !headers['Authorization']) headers['Authorization'] = `Bearer ${token}`;
 
-  const res = await fetch(url, {
-    ...options,
-    headers,
-  });
-
-  const data = await res.json().catch(() => ({}));
-  if (res.status === 401 && inMemoryAuthToken && !url.startsWith('/api/auth/login')) {
-    inMemoryAuthToken = null;
-    if (onUnauthorizedHandler) onUnauthorizedHandler();
+    const res = await fetch(url, { ...options, signal: controller.signal, headers });
+    ensureCurrentSession();
+    const data = await res.json().catch(() => ({}));
+    ensureCurrentSession();
+    if (res.status === 401 && token && !url.startsWith('/api/auth/login')) {
+      if (epoch === authEpoch && token === inMemoryAuthToken) {
+        setAuthToken(null);
+        if (onUnauthorizedHandler) onUnauthorizedHandler();
+      }
+    }
+    if (!res.ok) throw new Error(data?.error || `خطای سرور (${res.status})`);
+    if (isMutation && typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('crm:mutation-success', { detail: { requestId } }));
+    }
+    return data as T;
+  } catch (error) {
+    if (isMutation && typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('crm:mutation-failed', { detail: { requestId } }));
+    }
+    throw error;
+  } finally {
+    externalSignal?.removeEventListener('abort', abortFromCaller);
+    requests.delete(controller);
+    if (!requests.size) activeRequests.delete(epoch);
   }
-  if (!res.ok) {
-    throw new Error(data?.error || `خطای سرور (${res.status})`);
-  }
-  return data as T;
 }
 
 export const crmApi = {
@@ -96,7 +134,23 @@ export const crmApi = {
       body: JSON.stringify({ decision, note }),
     }),
 
-  bootstrap: () => requestJson<{ ok: boolean; data: CrmBootstrapData }>('/api/crm/bootstrap'),
+  bootstrap: (signal?: AbortSignal) => requestJson<{ ok: boolean; data: CrmBootstrapData }>('/api/crm/bootstrap', { signal }),
+  bootstrapVersion: (signal?: AbortSignal) => requestJson<{ ok: boolean; version: string }>('/api/crm/bootstrap/version', { signal }),
+  moduleData: <T = unknown>(module: 'contacts' | 'inquiries' | 'deals' | 'proformas' | 'orders' | 'payments' | 'activities' | 'supply' | 'shipments' | 'returns' | 'cheques', params: {
+    page?: number; pageSize?: number; q?: string; sort?: string; direction?: 'asc' | 'desc'; filters?: Record<string, string | number | boolean>;
+  } = {}, signal?: AbortSignal) => {
+    const query = new URLSearchParams();
+    if (params.page !== undefined) query.set('page', String(params.page));
+    if (params.pageSize !== undefined) query.set('pageSize', String(params.pageSize));
+    if (params.q) query.set('q', params.q);
+    if (params.sort) query.set('sort', params.sort);
+    if (params.direction) query.set('direction', params.direction);
+    for (const [key, value] of Object.entries(params.filters || {})) query.set(key, String(value));
+    const suffix = query.size ? `?${query.toString()}` : '';
+    return requestJson<{ ok: boolean; version: string; data: T[]; page: number; pageSize: number; total: number; totalPages: number }>(
+      `/api/crm/modules/${module}${suffix}`, { signal }
+    );
+  },
 
   // Contacts
   createContact: (payload: Partial<ContactItem>) =>
@@ -635,7 +689,7 @@ export const crmApi = {
       body: JSON.stringify(payload),
     }),
   calculateCommissions: (periodLabel?: string, ratePercent?: number) =>
-    requestJson<{ ok: boolean; createdCount: number }>('/api/crm/commissions/calculate', {
+    requestJson<{ ok: boolean; createdCount: number; skippedUnknownCurrencyCount: number }>('/api/crm/commissions/calculate', {
       method: 'POST',
       body: JSON.stringify({ periodLabel, ratePercent }),
     }),

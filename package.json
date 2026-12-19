@@ -7,7 +7,7 @@
     "optimize:images": "node scripts/optimize-images.mjs",
     "predev": "node scripts/optimize-images.mjs && node scripts/sync-popd-belt-assets.mjs && node scripts/sync-popd-family-images.mjs",
     "dev": "node --import tsx server.ts",
-    "prebuild": "node scripts/optimize-images.mjs && node scripts/sync-popd-belt-assets.mjs && node scripts/sync-popd-family-images.mjs",
+    "prebuild": "node scripts/optimize-images.mjs && node scripts/sync-popd-belt-assets.mjs && node scripts/sync-popd-family-images.mjs && node scripts/prepare-onnx-runtime-assets.mjs",
     "build": "vite build",
     "start": "node --import tsx server.ts",
     "preview": "vite preview",
@@ -69,6 +69,7 @@
     "@types/ws": "^8.18.1",
     "autoprefixer": "^10.4.21",
     "esbuild": "^0.27.0",
+    "onnxruntime-web": "1.18.0",
     "supabase": "2.121.0",
     "tailwindcss": "^4.3.3",
     "typescript": "^7.0.2"

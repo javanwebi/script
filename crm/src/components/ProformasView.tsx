@@ -43,6 +43,7 @@ import {
 import {
   addDaysJalaliClient,
   formatJalaliDateClient,
+  formatExactPersianDateTime,
   formatPersianNumber,
   numberToPersianWords,
   toEnglishDigits,
@@ -199,10 +200,10 @@ export default function ProformasView({
   const [draftValidUntil, setDraftValidUntil] = useState<string>(
     addDaysJalaliClient(sellerProfile.defaultValidityDays)
   );
-  const [draftCurrency, setDraftCurrency] = useState<'IRR' | 'TOMAN'>('TOMAN');
+  const [draftCurrency, setDraftCurrency] = useState<'IRR' | 'TOMAN' | ''>('TOMAN');
   const [draftAssignedExpert, setDraftAssignedExpert] = useState<string>(salesReps[0] || '');
   const [draftSalesTermMode, setDraftSalesTermMode] = useState<'cash' | 'non_cash'>('cash');
-  const [draftAllowedMethods, setDraftAllowedMethods] = useState<PaymentMethodType[]>(['cash']);
+  const [draftAllowedMethods, setDraftAllowedMethods] = useState<PaymentMethodType[]>([]);
   const [draftNotes, setDraftNotes] = useState<string>('');
 
   // Seller Settings Modal State
@@ -221,14 +222,10 @@ export default function ProformasView({
     setDraftIssueDate(item.issueDateJalali);
     setDraftValidityDays(item.validityDays);
     setDraftValidUntil(item.validUntilJalali);
-    setDraftCurrency(item.currency || 'TOMAN');
+    setDraftCurrency(item.currency || '');
     setDraftAssignedExpert(item.assignedExpert || salesReps[0] || '');
     setDraftSalesTermMode(item.salesTermMode || 'cash');
-    setDraftAllowedMethods(
-      item.allowedPaymentMethods && item.allowedPaymentMethods.length > 0
-        ? item.allowedPaymentMethods
-        : ['cash']
-    );
+    setDraftAllowedMethods(item.allowedPaymentMethods || []);
     setDraftNotes(item.notes || '');
     setIncludeStampDraft(item.includeStampOnFinalInvoice || Boolean(sellerProfile.stampImageDataUrl));
     setPreviewDocMode(item.status === 'final_invoice_issued' ? 'final_invoice' : 'proforma');
@@ -488,7 +485,7 @@ export default function ProformasView({
       issueDateJalali: draftIssueDate,
       validUntilJalali: draftValidUntil,
       validityDays: draftValidityDays,
-      currency: draftCurrency,
+      currency: draftCurrency || selectedProforma.currency,
       salesTermMode: draftSalesTermMode,
       allowedPaymentMethods: draftAllowedMethods,
       notes: draftNotes,
@@ -517,6 +514,7 @@ export default function ProformasView({
 
   const handleSaveDraft = async (): Promise<boolean> => {
     if (!selectedProforma) return false;
+    if (draftCurrency !== 'IRR' && draftCurrency !== 'TOMAN') { onShowToast('برای ذخیره سند، واحد پول را صریحاً تعیین کنید.', 'error'); return false; }
     setIsSaving(true);
     try {
       await crmApi.updateProforma(selectedProforma.id, {
@@ -802,6 +800,10 @@ export default function ProformasView({
               type="button"
               onClick={async () => {
                 if (!selectedProforma) return;
+                if (selectedProforma.currency !== 'TOMAN' && selectedProforma.currency !== 'IRR') {
+                  onShowToast('تبدیل انجام نشد؛ ارز مبدأ سند نامشخص است.', 'error');
+                  return;
+                }
                 const nextCur = selectedProforma.currency === 'TOMAN' ? 'IRR' : 'TOMAN';
                 try {
                   await crmApi.convertProformaCurrency(selectedProforma.id, nextCur);
@@ -811,10 +813,10 @@ export default function ProformasView({
                   onShowToast(err?.message || 'خطا در تبدیل واحد پول', 'error');
                 }
               }}
-              disabled={isFinalIssued}
+              disabled={isFinalIssued || (selectedProforma.currency !== 'TOMAN' && selectedProforma.currency !== 'IRR')}
               className="px-3 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 disabled:opacity-50 cursor-pointer whitespace-nowrap"
             >
-              تبدیل {selectedProforma.currency === 'TOMAN' ? 'به ریال' : 'به تومان'}
+              تبدیل {selectedProforma.currency === 'TOMAN' ? 'به ریال' : selectedProforma.currency === 'IRR' ? 'به تومان' : 'ارز نامشخص'}
             </button>
 
             <button
@@ -862,7 +864,9 @@ export default function ProformasView({
                 <div className="text-[11px] text-slate-600 tabular-nums">
                   روش پرداخت:{' '}
                   <span className="font-semibold">
-                    {PAYMENT_LABELS[selectedProforma.selectedPaymentMethod || 'cash']}
+                    {selectedProforma.selectedPaymentMethod
+                      ? PAYMENT_LABELS[selectedProforma.selectedPaymentMethod]
+                      : 'روش پرداخت ثبت نشده'}
                   </span>{' '}
                   · کد پیگیری: <span className="font-semibold">{selectedProforma.paymentReference || '—'}</span>{' '}
                   · تاریخ تسویه: {selectedProforma.paidAt || '—'}
@@ -1016,27 +1020,23 @@ export default function ProformasView({
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] text-slate-600 mb-1">مدت اعتبار (روز)</label>
+                  <label className="block text-[11px] text-slate-600 mb-1">مدت اعتبار مصوب</label>
                   <input
-                    type="number"
-                    min={0}
-                    max={365}
-                    value={draftValidityDays}
-                    onChange={(e) => {
-                      const days = Math.max(0, Number(e.target.value) || 0);
-                      setDraftValidityDays(days);
-                      setDraftValidUntil(addDaysJalaliClient(days));
-                    }}
-                    className="w-full px-2.5 py-1.5 border border-slate-300 rounded-md tabular-nums focus:outline-none focus:border-teal-600"
+                    type="text"
+                    value="۲۴ ساعت از زمان ارسال قیمت"
+                    readOnly
+                    aria-readonly="true"
+                    className="w-full px-2.5 py-1.5 border border-slate-200 rounded-md bg-slate-50 text-slate-700"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] text-slate-600 mb-1">تاریخ اعتبار</label>
+                  <label className="block text-[11px] text-slate-600 mb-1">تاریخ ثبت‌شده در پیش‌فاکتور</label>
                   <input
                     type="text"
-                    value={draftValidUntil}
-                    onChange={(e) => setDraftValidUntil(e.target.value)}
-                    className="w-full px-2.5 py-1.5 border border-slate-300 rounded-md tabular-nums focus:outline-none focus:border-teal-600"
+                    value={formatExactPersianDateTime(selectedProforma.priceValidityDate) || draftValidUntil}
+                    readOnly
+                    aria-readonly="true"
+                    className="w-full px-2.5 py-1.5 border border-slate-200 rounded-md bg-slate-50 text-slate-700"
                   />
                 </div>
               </div>
@@ -1071,9 +1071,10 @@ export default function ProformasView({
                     <label className="block text-[11px] text-slate-600 mb-1">واحد پول</label>
                     <select
                       value={draftCurrency}
-                      onChange={(e) => setDraftCurrency(e.target.value as 'IRR' | 'TOMAN')}
+                      onChange={(e) => setDraftCurrency(e.target.value as 'IRR' | 'TOMAN' | '')}
                       className="w-full px-2 py-2 border border-slate-300 rounded-md bg-white"
                     >
+                      <option value="">واحد پول نامشخص</option>
                       <option value="TOMAN">تومان (TOMAN)</option>
                       <option value="IRR">ریال (IRR)</option>
                     </select>
@@ -1278,7 +1279,7 @@ export default function ProformasView({
                     <th className="py-2 px-2">شرح کالا و مشخصات فنی (برند، سایز، ویترین)</th>
                     <th className="py-2 px-2 w-20">تعداد</th>
                     <th className="py-2 px-2 w-20">واحد</th>
-                    <th className="py-2 px-2 w-36">مبلغ واحد ({draftCurrency === 'TOMAN' ? 'تومان' : 'ریال'})</th>
+                    <th className="py-2 px-2 w-36">مبلغ واحد ({draftCurrency === 'TOMAN' ? 'تومان' : draftCurrency === 'IRR' ? 'ریال' : 'واحد پول نامشخص'})</th>
                     <th className="py-2 px-2 w-20">تخفیف ٪</th>
                     <th className="py-2 px-2 w-32 text-left">مبلغ کل</th>
                     <th className="py-2 px-2 w-10"></th>
@@ -1468,7 +1469,7 @@ export default function ProformasView({
                   <span>مبلغ قابل پرداخت:</span>
                   <span>
                     {formatPersianNumber(liveTotals.payableAmount)}{' '}
-                    {draftCurrency === 'TOMAN' ? 'تومان' : 'ریال'}
+                    {draftCurrency === 'TOMAN' ? 'تومان' : draftCurrency === 'IRR' ? 'ریال' : 'واحد پول نامشخص'}
                   </span>
                 </div>
                 <div className="text-[11px] text-slate-600 pt-1">
@@ -1942,9 +1943,9 @@ export default function ProformasView({
                           </div>
                         </td>
                         <td className="py-3 px-4 text-slate-700 whitespace-nowrap">
-                          {(p.allowedPaymentMethods || ['cash'])
-                            .map((m) => PAYMENT_LABELS[m])
-                            .join(' / ')}
+                          {p.allowedPaymentMethods?.length
+                            ? p.allowedPaymentMethods.map((m) => PAYMENT_LABELS[m] || m).join(' / ')
+                            : 'ثبت نشده'}
                         </td>
                         <td className="py-3 px-4 text-left font-bold text-slate-900 tabular-nums whitespace-nowrap">
                           {p.payableAmount > 0
@@ -1954,7 +1955,10 @@ export default function ProformasView({
                             : 'در انتظار قیمت‌گذاری'}
                         </td>
                         <td className="py-3 px-4 text-slate-600 tabular-nums whitespace-nowrap">
-                          {toPersianDigits(p.validUntilJalali)}
+                          {formatExactPersianDateTime(p.priceValidityDate) || toPersianDigits(p.validUntilJalali)}
+                          {p.priceValidityDate && Date.parse(p.priceValidityDate) <= Date.now() && (
+                            <span className="mr-1.5 rounded-full bg-rose-50 px-1.5 py-0.5 text-[10px] font-bold text-rose-700">منقضی</span>
+                          )}
                         </td>
                         <td className="py-3 px-4 whitespace-nowrap">
                           <span className={`font-semibold ${st.textColor}`}>{st.label}</span>
@@ -2171,20 +2175,14 @@ export default function ProformasView({
                 </div>
                 <div>
                   <label className="block text-[11px] text-slate-600 mb-1">
-                    پیش‌فرض مدت اعتبار پیش‌فاکتور (روز)
+                    اعتبار پیش‌فاکتور مشتری
                   </label>
                   <input
-                    type="number"
-                    min={0}
-                    max={365}
-                    value={sellerForm.defaultValidityDays}
-                    onChange={(e) =>
-                      setSellerForm((p) => ({
-                        ...p,
-                        defaultValidityDays: Math.max(0, Number(e.target.value) || 0),
-                      }))
-                    }
-                    className="w-full px-3 py-1.5 border border-slate-300 rounded-md tabular-nums"
+                    type="text"
+                    value="۲۴ ساعت از زمان صدور"
+                    readOnly
+                    aria-readonly="true"
+                    className="w-full px-3 py-1.5 border border-slate-200 rounded-md bg-slate-50 text-slate-700"
                   />
                 </div>
                 <div className="sm:col-span-2">

@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { GripVertical, X, Plus, Trash2, Search, ChevronDown, Tag } from 'lucide-react';
-import { toPersianDigits, formatIRR } from '../utils/persian';
+import { toPersianDigits, formatCurrency } from '../utils/persian';
 import { PriceList, PriceListItem } from '../types';
 
 export interface ProductTableRow {
@@ -58,7 +58,7 @@ export default function DealProductTable({
   onChangeRows,
   overallDiscount,
   onChangeOverallDiscount,
-  currency = 'IRR',
+  currency,
   catalogItems = [],
   activePriceList,
 }: DealProductTableProps) {
@@ -292,7 +292,7 @@ export default function DealProductTable({
                                       : ''}
                                   </span>
                                   <span className="text-teal-700 font-bold font-mono tabular-nums">
-                                    {toPersianDigits(formatIRR(item.price))} {currency}
+                                    {toPersianDigits(formatCurrency(item.price, currency))}
                                   </span>
                                 </div>
                               </div>
@@ -412,7 +412,7 @@ export default function DealProductTable({
                   {/* مبلغ نهایی (Image 2: 'IRR ۰') */}
                   <td className="py-2 px-2 border-l border-slate-200 text-center">
                     <span className="font-bold text-slate-800 font-mono text-xs">
-                      {toPersianDigits(formatIRR(row.finalPrice))} {currency}
+                      {toPersianDigits(formatCurrency(row.finalPrice, currency))}
                     </span>
                   </td>
 
@@ -465,7 +465,7 @@ export default function DealProductTable({
         <div className="flex items-center justify-between w-64">
           <span className="text-slate-600">مجموع تخفیف محصولات</span>
           <span className="font-mono text-xs text-slate-900">
-            {currency} {toPersianDigits(formatIRR(totalProductDiscount))}
+            {toPersianDigits(formatCurrency(totalProductDiscount, currency))}
           </span>
         </div>
 
@@ -489,7 +489,7 @@ export default function DealProductTable({
         <div className="flex items-center justify-between w-64 pt-2">
           <span className="text-slate-900">جمع مبلغ</span>
           <span className="font-mono text-xs text-slate-900">
-            {currency} {toPersianDigits(formatIRR(finalTotal))}
+            {toPersianDigits(formatCurrency(finalTotal, currency))}
           </span>
         </div>
       </div>

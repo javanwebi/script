@@ -34,7 +34,8 @@ import {
   PaymentMethodType,
 } from '../../types';
 import { crmApi } from '../../services/crmApi';
-import { formatIRR, toPersianDigits } from '../../utils/persian';
+import { formatCurrency, formatPersianNumber, toPersianDigits } from '../../utils/persian';
+import { resolveReturnCurrency } from '../../utils/financeLedgerLinks';
 import {
   CustomFieldsCard,
   DossierInlineComposer,
@@ -60,7 +61,7 @@ interface CustomerDossierPageProps {
 }
 
 const DEFAULT_PAYMENT: CustomerPaymentProfile = {
-  allowedMethods: ['cash'],
+  allowedMethods: [],
   defaultMethod: 'cash',
   cashDiscountPercent: 0,
   creditLimit: 0,
@@ -147,48 +148,31 @@ export default function CustomerDossierPage({
   // Related collections
   const deals = useMemo(
     () =>
-      bootstrap.deals.filter(
-        (d) =>
-          d.contactId === contact.id ||
-          d.customerName === contact.name ||
-          (contact.mobile && d.phone === contact.mobile)
-      ),
+      bootstrap.deals.filter((d) => d.contactId === contact.id),
     [bootstrap.deals, contact]
   );
 
   const proformas = useMemo(
     () =>
-      bootstrap.proformas.filter(
-        (p) =>
-          p.contactId === contact.id ||
-          (contact.externalId && p.externalCustomerId === contact.externalId)
-      ),
+      bootstrap.proformas.filter((p) => p.contactId === contact.id),
     [bootstrap.proformas, contact]
   );
 
   const orders = useMemo(
     () =>
-      (bootstrap.orders || []).filter(
-        (o: any) => o.contactId === contact.id || o.customerName === contact.name
-      ),
+      (bootstrap.orders || []).filter((o: any) => o.contactId === contact.id),
     [bootstrap.orders, contact]
   );
 
   const invoices = useMemo(
     () =>
-      bootstrap.finalInvoices.filter(
-        (inv) =>
-          inv.contactId === contact.id ||
-          (contact.externalId && inv.externalCustomerId === contact.externalId)
-      ),
+      bootstrap.finalInvoices.filter((inv) => inv.contactId === contact.id),
     [bootstrap.finalInvoices, contact]
   );
 
   const activities = useMemo(
     () =>
-      (bootstrap.activities || []).filter(
-        (a: any) => a.contactId === contact.id || a.personName === contact.name
-      ),
+      (bootstrap.activities || []).filter((a: any) => a.contactId === contact.id),
     [bootstrap.activities, contact]
   );
 
@@ -227,8 +211,7 @@ export default function CustomerDossierPage({
     () =>
       bootstrap.customerEvents.filter(
         (ev) =>
-          ev.contactId === contact.id ||
-          (contact.externalId && ev.externalCustomerId === contact.externalId)
+          ev.contactId === contact.id
       ),
     [bootstrap.customerEvents, contact]
   );
@@ -241,10 +224,20 @@ export default function CustomerDossierPage({
   // Honest Data-Driven Customer Health Calculation (zero hallucinated scores!)
   const healthSummary = useMemo(() => {
     const confirmedOrders = orders.filter((o: any) => o.status !== 'cancelled');
-    const totalSalesCount = confirmedOrders.length + invoices.length;
-    const totalAmount =
-      confirmedOrders.reduce((sum: number, o: any) => sum + (Number(o.payableAmount) || 0), 0) ||
-      invoices.reduce((sum, inv) => sum + (Number(inv.payableAmount) || 0), 0);
+    const invoiceOrderIds = new Set(invoices.flatMap((invoice: any) => [invoice.orderId, ...orders.filter((order: any) => order.finalInvoiceId === invoice.id).map((order: any) => order.id)].filter(Boolean)) as string[]);
+    const ordersWithoutInvoice = confirmedOrders.filter((order: any) => !invoiceOrderIds.has(order.id));
+    const totalSalesCount = ordersWithoutInvoice.length + invoices.length;
+    const salesByCurrency = new Map<'IRR' | 'TOMAN', number>();
+    let unknownCurrencySalesCount = 0;
+    [...ordersWithoutInvoice.map((row: any) => ({ amount: Number(row.payableAmount) || 0, currency: row.currency })),
+      ...invoices.map((row: any) => ({ amount: Number(row.payableAmount) || 0, currency: row.currency }))]
+      .forEach(({ amount, currency }) => {
+        if (currency !== 'IRR' && currency !== 'TOMAN') { unknownCurrencySalesCount += 1; return; }
+        salesByCurrency.set(currency, (salesByCurrency.get(currency) || 0) + amount);
+      });
+    const currencySummaries = [...salesByCurrency].map(([currency, amount]) => formatCurrency(amount, currency));
+    if (unknownCurrencySalesCount) currencySummaries.push(`${toPersianDigits(unknownCurrencySalesCount)} سند با واحد پول نامشخص`);
+    const salesAmountSummary = currencySummaries.join(' + ') || 'مبلغ/واحد پول نامشخص';
 
     const latestOrderDate = confirmedOrders
       .map((o: any) => Date.parse(o.createdAt || ''))
@@ -270,14 +263,14 @@ export default function CustomerDossierPage({
       return {
         tone: 'warning' as const,
         headline: `هشدار رکود خرید · ${toPersianDigits(daysSinceLastBuy)} روز از آخرین سفارش گذشته`,
-        detail: `مجموع خرید قطعی: ${formatIRR(totalAmount)} (${toPersianDigits(confirmedOrders.length)} سفارش)`,
+        detail: `مجموع خرید قطعی: ${salesAmountSummary}`,
       };
     }
 
     return {
       tone: 'healthy' as const,
-      headline: `مشتری فعال · ${toPersianDigits(confirmedOrders.length || invoices.length)} خرید ثبت‌شده`,
-      detail: `${daysSinceLastBuy !== null ? `آخرین خرید ${toPersianDigits(daysSinceLastBuy)} روز پیش · ` : ''}حجم کل: ${formatIRR(totalAmount)}`,
+      headline: `مشتری فعال · ${toPersianDigits(totalSalesCount)} خرید ثبت‌شده`,
+      detail: `${daysSinceLastBuy !== null ? `آخرین خرید ${toPersianDigits(daysSinceLastBuy)} روز پیش · ` : ''}حجم کل: ${salesAmountSummary}`,
     };
   }, [orders, invoices, proformas.length]);
 
@@ -331,7 +324,7 @@ export default function CustomerDossierPage({
       out.push({
         id: `pf-${pf.id}`,
         category: 'document',
-        title: `پیش‌فاکتور #${toPersianDigits(pf.proformaSerial)} — ${formatIRR(pf.payableAmount)} ${pf.currency === 'TOMAN' ? 'تومان' : 'ریال'}`,
+        title: `پیش‌فاکتور #${toPersianDigits(pf.proformaSerial)} — ${formatCurrency(pf.payableAmount, pf.currency)}`,
         details: pf.notes || `وضعیت: ${pf.status}`,
         actor: pf.assignedExpert || 'فروش',
         timestamp: pf.issueDateJalali || pf.createdAt,
@@ -345,7 +338,7 @@ export default function CustomerDossierPage({
       out.push({
         id: `ord-${ord.id}`,
         category: 'document',
-        title: `سفارش ${ord.orderNumber} — ${formatIRR(ord.payableAmount)} ${ord.currency === 'TOMAN' ? 'تومان' : 'ریال'}`,
+        title: `سفارش ${ord.orderNumber} — ${formatCurrency(ord.payableAmount, ord.currency)}`,
         details: `مالی: ${ord.financialStatus} · ارسال: ${ord.shippingStatus}`,
         actor: ord.assignedExpert || 'فروش',
         timestamp: new Date(ord.createdAt).toLocaleDateString('fa-IR'),
@@ -355,11 +348,24 @@ export default function CustomerDossierPage({
       });
     }
 
+    for (const invoice of invoices) {
+      const linkedOrder = orders.find((order: any) => order.finalInvoiceId === invoice.id || (invoice.externalOrderId && order.externalOrderId === invoice.externalOrderId) || (invoice.proformaId && order.proformaId === invoice.proformaId));
+      out.push({
+        id: `invoice-${invoice.id}`, category: 'document',
+        title: `فاکتور نهایی ${invoice.invoiceSerial ? `#${toPersianDigits(invoice.invoiceSerial)}` : invoice.id} — ${formatCurrency(invoice.payableAmount, invoice.currency)}`,
+        details: `وضعیت پرداخت: ${invoice.paidAmount >= invoice.payableAmount ? 'تسویه‌شده' : 'تسویه‌نشده'} · پرداخت ثبت‌شده: ${formatCurrency(invoice.paidAmount, invoice.currency)} · انتشار: ${invoice.publishedToSiteStatus || 'نامشخص'}`,
+        actor: invoice.assignedExpert || 'مالی', timestamp: invoice.issueDateJalali || invoice.createdAt || 'ثبت‌شده',
+        sortKey: invoice.createdAt || '2000-01-01',
+        onOpenTarget: linkedOrder ? () => onOpenDossier('order', linkedOrder.id) : undefined,
+        actionLabel: linkedOrder ? 'باز کردن سفارش مرتبط' : undefined,
+      });
+    }
+
     for (const pay of payments) {
       out.push({
         id: `pay-${pay.id}`,
         category: 'finance',
-        title: `ثبت پرداخت ${formatIRR(pay.amount)} (${pay.method})`,
+        title: `ثبت پرداخت ${formatCurrency(pay.amount, pay.currency)} (${pay.method})`,
         details: `وضعیت تایید مالی: ${pay.verificationStatus === 'approved' ? 'تاییدشده' : pay.verificationStatus === 'rejected' ? 'ردشده' : 'در انتظار تایید'}`,
         actor: pay.recordedBy || 'مالی',
         timestamp: new Date(pay.createdAt).toLocaleString('fa-IR'),
@@ -387,8 +393,34 @@ export default function CustomerDossierPage({
       });
     }
 
+    const orderIds = new Set(orders.map((order: any) => order.id));
+    for (const shipment of (bootstrap.shipments || []).filter((row: any) => orderIds.has(row.orderId))) {
+      const order = orders.find((row: any) => row.id === shipment.orderId);
+      out.push({
+        id: `shipment-${shipment.id}`, category: 'document',
+        title: `مرسوله ${shipment.trackingCode || shipment.parcelNumber || shipment.code || shipment.id}`,
+        details: `سفارش ${order?.orderNumber || shipment.orderId} · وضعیت: ${shipment.status || 'ثبت‌نشده'}${shipment.carrierName ? ` · ${shipment.carrierName}` : ''}${shipment.delayReason ? ` · علت تأخیر: ${shipment.delayReason}` : ''}`,
+        actor: shipment.carrierName || 'ارسال', timestamp: shipment.updatedAt || shipment.createdAt || 'ثبت‌شده',
+        sortKey: shipment.updatedAt || shipment.createdAt || '2000-01-01',
+        onOpenTarget: order ? () => onOpenDossier('order', order.id) : undefined,
+        actionLabel: order ? 'باز کردن سفارش مرتبط' : undefined,
+      });
+    }
+
+    for (const returned of (bootstrap.returns || []).filter((row: any) => row.contactId === contact.id)) {
+      const returnCurrency = resolveReturnCurrency(returned, bootstrap.orders || [], bootstrap.proformas || [], bootstrap.finalInvoices || []);
+      out.push({
+        id: `return-${returned.id}`, category: 'finance',
+        title: `مرجوعی / درخواست بازگشت ${returned.code || ''}`.trim(),
+        details: `وضعیت: ${returned.status} · نتیجه: ${returned.resolution}${returned.refundAmount ? ` · مبلغ بازپرداخت ثبت‌شده: ${returnCurrency ? formatCurrency(returned.refundAmount, returnCurrency) : `${formatPersianNumber(returned.refundAmount)} · واحد پول نامشخص`}` : ''}`,
+        actor: returned.decidedBy || returned.createdBy || 'پشتیبانی',
+        timestamp: returned.updatedAt || returned.createdAt || 'ثبت‌شده',
+        sortKey: returned.updatedAt || returned.createdAt || '2000-01-01',
+      });
+    }
+
     return out;
-  }, [activities, notes, attachments, proformas, orders, payments, events, onOpenDossier]);
+  }, [activities, notes, attachments, proformas, orders, invoices, payments, events, bootstrap.shipments, bootstrap.returns, bootstrap.orders, bootstrap.proformas, bootstrap.finalInvoices, contact.id, onOpenDossier]);
 
   // Handlers
   const handleToggleStar = async () => {
@@ -517,7 +549,7 @@ export default function CustomerDossierPage({
   const handleProvisionPortal = async () => {
     setSavingEdit(true);
     try {
-      await crmApi.provisionCustomerPortal(contact.id, portalUsername.trim() || contact.mobile);
+      await crmApi.provisionCustomerPortal(contact.id, 'activate', portalUsername.trim() || contact.mobile);
       await onRefresh();
       onShowToast('پنل کاربری مشتری در sanatpish.com آماده شد.');
     } catch (err: any) {
@@ -575,7 +607,7 @@ export default function CustomerDossierPage({
                 type="button"
                 onClick={() => void handleOneClickReorder(true)}
                 disabled={reordering}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-slate-200 bg-white text-slate-700 hover:border-[#009688] hover:text-[#009688] text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-slate-200 bg-white text-slate-700 hover:border-[#E56B1E] hover:text-[#E56B1E] text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50"
                 title="کپی اقلام آخرین سفارش یا پیش‌فاکتور مشتری با لیست قیمت فعلی"
               >
                 {reordering ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Repeat className="w-3.5 h-3.5" />}
@@ -585,7 +617,7 @@ export default function CustomerDossierPage({
             <button
               type="button"
               onClick={onOpenQuickSale}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[#009688] hover:bg-[#007f73] text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[#E56B1E] hover:bg-[#c85612] text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
             >
               <Zap className="w-3.5 h-3.5" />
               <span>فروش سریع / پیش‌فاکتور</span>
@@ -651,7 +683,7 @@ export default function CustomerDossierPage({
                   <div className="text-xs text-slate-600 flex items-center gap-1.5">
                     <RefreshCw
                       className={`w-3.5 h-3.5 ${
-                        contact.recurringFollowup?.enabled ? 'text-[#009688]' : 'text-slate-400'
+                        contact.recurringFollowup?.enabled ? 'text-[#E56B1E]' : 'text-slate-400'
                       }`}
                     />
                     {contact.recurringFollowup?.enabled ? (
@@ -668,7 +700,7 @@ export default function CustomerDossierPage({
                   <button
                     type="button"
                     onClick={() => setShowRecurringEditor((v) => !v)}
-                    className="text-[11px] font-semibold text-[#009688] hover:underline cursor-pointer whitespace-nowrap"
+                    className="text-[11px] font-semibold text-[#E56B1E] hover:underline cursor-pointer whitespace-nowrap"
                   >
                     {contact.recurringFollowup?.enabled ? 'تنظیمات' : 'فعال‌سازی'}
                   </button>
@@ -697,7 +729,7 @@ export default function CustomerDossierPage({
                               onClick={() => setRecDays(d)}
                               className={`py-1 rounded text-xs font-medium border cursor-pointer ${
                                 recDays === d
-                                  ? 'bg-[#009688] text-white border-[#009688]'
+                                  ? 'bg-[#E56B1E] text-white border-[#E56B1E]'
                                   : 'bg-white text-slate-600 border-slate-200'
                               }`}
                             >
@@ -781,7 +813,7 @@ export default function CustomerDossierPage({
                       value={descDraft}
                       onChange={(e) => setDescDraft(e.target.value)}
                       rows={3}
-                      className="w-full text-xs border border-slate-200 rounded p-2 focus:outline-none focus:border-[#009688]"
+                      className="w-full text-xs border border-slate-200 rounded p-2 focus:outline-none focus:border-[#E56B1E]"
                       placeholder="خلاصه وضعیت همکاری، حساسیت‌ها یا نکات کلیدی مشتری..."
                     />
                     <div className="flex justify-end gap-2">
@@ -795,7 +827,7 @@ export default function CustomerDossierPage({
                       <button
                         type="button"
                         onClick={handleSaveDescription}
-                        className="px-3 py-1 rounded bg-[#009688] text-white text-xs font-semibold cursor-pointer"
+                        className="px-3 py-1 rounded bg-[#E56B1E] text-white text-xs font-semibold cursor-pointer"
                       >
                         ذخیره
                       </button>
@@ -819,7 +851,7 @@ export default function CustomerDossierPage({
                 <button
                   type="button"
                   onClick={() => openEditOverlay('profile')}
-                  className="text-[11px] font-medium text-[#009688] hover:underline cursor-pointer"
+                  className="text-[11px] font-medium text-[#E56B1E] hover:underline cursor-pointer"
                 >
                   ویرایش
                 </button>
@@ -884,7 +916,7 @@ export default function CustomerDossierPage({
                   <button
                     type="button"
                     onClick={() => setShowAddAddress((v) => !v)}
-                    className="text-[11px] font-medium text-[#009688] hover:underline cursor-pointer"
+                    className="text-[11px] font-medium text-[#E56B1E] hover:underline cursor-pointer"
                   >
                     + آدرس جدید
                   </button>
@@ -919,7 +951,7 @@ export default function CustomerDossierPage({
                       <button type="button" onClick={() => setShowAddAddress(false)} className="text-xs text-slate-500 cursor-pointer">
                         انصراف
                       </button>
-                      <button type="submit" className="px-2.5 py-1 rounded bg-[#009688] text-white text-xs font-semibold cursor-pointer">
+                      <button type="submit" className="px-2.5 py-1 rounded bg-[#E56B1E] text-white text-xs font-semibold cursor-pointer">
                         ثبت
                       </button>
                     </div>
@@ -944,7 +976,7 @@ export default function CustomerDossierPage({
                 <button
                   type="button"
                   onClick={() => openEditOverlay('pricing')}
-                  className="text-[11px] font-medium text-[#009688] hover:underline cursor-pointer"
+                  className="text-[11px] font-medium text-[#E56B1E] hover:underline cursor-pointer"
                 >
                   تنظیم شرایط
                 </button>
@@ -960,9 +992,9 @@ export default function CustomerDossierPage({
                 <div className="flex items-center justify-between">
                   <span className="text-slate-500">روش‌های مجاز فروش</span>
                   <span className="font-medium text-slate-800">
-                    {(contact.paymentProfile?.allowedMethods || ['cash'])
-                      .map((m) => METHOD_LABELS[m] || m)
-                      .join(' · ')}
+                    {contact.paymentProfile?.allowedMethods?.length
+                      ? contact.paymentProfile.allowedMethods.map((m) => METHOD_LABELS[m] || m).join(' · ')
+                      : 'روش مجاز ثبت نشده'}
                   </span>
                 </div>
                 {creditLimit > 0 && (
@@ -970,13 +1002,13 @@ export default function CustomerDossierPage({
                     <div className="flex items-center justify-between text-[11px] tabular-nums">
                       <span className="text-slate-500">مصرف سقف اعتبار</span>
                       <span className="font-semibold text-slate-800">
-                        {formatIRR(creditUsed)} / {formatIRR(creditLimit)}
+                        {formatPersianNumber(creditUsed)} / {formatPersianNumber(creditLimit)} · واحد پروفایل تأیید نشده
                       </span>
                     </div>
                     <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden">
                       <div
                         className={`h-full rounded-full ${
-                          creditPercent >= 85 ? 'bg-rose-500' : 'bg-[#009688]'
+                          creditPercent >= 85 ? 'bg-rose-500' : 'bg-[#E56B1E]'
                         }`}
                         style={{ width: `${creditPercent}%` }}
                       />
@@ -992,7 +1024,7 @@ export default function CustomerDossierPage({
                   <button
                     type="button"
                     onClick={() => openEditOverlay('portal')}
-                    className="text-[11px] font-semibold text-[#009688] hover:underline cursor-pointer"
+                    className="text-[11px] font-semibold text-[#E56B1E] hover:underline cursor-pointer"
                   >
                     {contact.portalAccount?.enabled ? 'فعال · مدیریت' : 'فعال‌سازی پنل'}
                   </button>
@@ -1041,7 +1073,7 @@ export default function CustomerDossierPage({
                     >
                       <div className="text-xs font-bold text-slate-800 truncate">{dl.title}</div>
                       <div className="text-[11px] text-slate-500 mt-0.5 tabular-nums flex items-center gap-1.5">
-                        <span>{formatIRR(dl.amount)}</span>
+                        <span>{formatPersianNumber(dl.amount)} · واحد معامله مشخص نشده</span>
                         <span>·</span>
                         <span>{dl.stageName || 'در جریان'}</span>
                       </div>
@@ -1100,7 +1132,7 @@ export default function CustomerDossierPage({
                     <button type="button" onClick={() => setShowAddColleague(false)} className="text-xs text-slate-500 cursor-pointer">
                       انصراف
                     </button>
-                    <button type="submit" className="px-2.5 py-1 rounded bg-[#009688] text-white text-xs font-semibold cursor-pointer">
+                    <button type="submit" className="px-2.5 py-1 rounded bg-[#E56B1E] text-white text-xs font-semibold cursor-pointer">
                       ثبت همکار
                     </button>
                   </div>
@@ -1153,15 +1185,15 @@ export default function CustomerDossierPage({
                       key={ord.id}
                       type="button"
                       onClick={() => onOpenDossier('order', ord.id)}
-                      className="w-full text-right p-2 rounded border border-slate-100 hover:border-[#009688] hover:bg-teal-50/30 transition-colors cursor-pointer flex items-center justify-between gap-2"
+                      className="w-full text-right p-2 rounded border border-slate-100 hover:border-[#E56B1E] hover:bg-teal-50/30 transition-colors cursor-pointer flex items-center justify-between gap-2"
                     >
                       <div className="min-w-0">
                         <div className="text-xs font-bold text-slate-800">سفارش {ord.orderNumber}</div>
                         <div className="text-[11px] text-slate-500 tabular-nums">
-                          {formatIRR(ord.payableAmount)} {ord.currency === 'TOMAN' ? 'تومان' : 'ریال'}
+                          {formatCurrency(ord.payableAmount, ord.currency)}
                         </div>
                       </div>
-                      <span className="text-[11px] font-semibold text-[#009688] shrink-0">مشاهده</span>
+                      <span className="text-[11px] font-semibold text-[#E56B1E] shrink-0">مشاهده</span>
                     </button>
                   ))}
 
@@ -1170,7 +1202,7 @@ export default function CustomerDossierPage({
                       key={pf.id}
                       type="button"
                       onClick={() => onOpenDossier('proforma', pf.id)}
-                      className="w-full text-right p-2 rounded border border-slate-100 hover:border-[#009688] hover:bg-teal-50/30 transition-colors cursor-pointer flex items-center justify-between gap-2"
+                      className="w-full text-right p-2 rounded border border-slate-100 hover:border-[#E56B1E] hover:bg-teal-50/30 transition-colors cursor-pointer flex items-center justify-between gap-2"
                     >
                       <div className="min-w-0">
                         <div className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
@@ -1178,10 +1210,10 @@ export default function CustomerDossierPage({
                           <span>پیش‌فاکتور #{toPersianDigits(pf.proformaSerial)}</span>
                         </div>
                         <div className="text-[11px] text-slate-500 tabular-nums">
-                          {formatIRR(pf.payableAmount)} {pf.currency === 'TOMAN' ? 'تومان' : 'ریال'}
+                          {formatCurrency(pf.payableAmount, pf.currency)}
                         </div>
                       </div>
-                      <span className="text-[11px] font-semibold text-[#009688] shrink-0">مشاهده</span>
+                      <span className="text-[11px] font-semibold text-[#E56B1E] shrink-0">مشاهده</span>
                     </button>
                   ))}
 
@@ -1290,7 +1322,7 @@ export default function CustomerDossierPage({
                 <div className="p-3.5 rounded-md bg-slate-50 border border-slate-200 flex items-center justify-between gap-3">
                   <div>
                     <div className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                      <ShieldCheck className="w-4 h-4 text-[#009688]" />
+                      <ShieldCheck className="w-4 h-4 text-[#E56B1E]" />
                       وضعیت پنل کاربری در sanatpish.com
                     </div>
                     <p className="text-xs text-slate-500 mt-1">
@@ -1337,7 +1369,7 @@ export default function CustomerDossierPage({
                     type="button"
                     onClick={handleProvisionPortal}
                     disabled={savingEdit}
-                    className="px-4 py-2 rounded-md bg-[#009688] text-white text-xs font-semibold hover:bg-[#007f73] cursor-pointer"
+                    className="px-4 py-2 rounded-md bg-[#E56B1E] text-white text-xs font-semibold hover:bg-[#c85612] cursor-pointer"
                   >
                     {savingEdit ? 'در حال ثبت...' : contact.portalAccount?.enabled ? 'بروزرسانی دسترسی پنل' : 'فعال‌سازی پنل مشتری'}
                   </button>
@@ -1484,11 +1516,10 @@ export default function CustomerDossierPage({
                                     const next = checked
                                       ? prev.allowedMethods.filter((x) => x !== m)
                                       : [...prev.allowedMethods, m];
-                                    const safe = next.length > 0 ? next : (['cash'] as PaymentMethodType[]);
                                     return {
                                       ...prev,
-                                      allowedMethods: safe,
-                                      defaultMethod: safe.includes(prev.defaultMethod) ? prev.defaultMethod : safe[0],
+                                      allowedMethods: next,
+                                      defaultMethod: next.includes(prev.defaultMethod) ? prev.defaultMethod : next[0] || prev.defaultMethod,
                                     };
                                   });
                                 }}
@@ -1562,7 +1593,7 @@ export default function CustomerDossierPage({
                   <button
                     type="submit"
                     disabled={savingEdit}
-                    className="px-5 py-2 rounded-md bg-[#009688] text-white text-xs font-semibold hover:bg-[#007f73] cursor-pointer"
+                    className="px-5 py-2 rounded-md bg-[#E56B1E] text-white text-xs font-semibold hover:bg-[#c85612] cursor-pointer"
                   >
                     {savingEdit ? 'در حال ذخیره...' : 'ذخیره تغییرات'}
                   </button>

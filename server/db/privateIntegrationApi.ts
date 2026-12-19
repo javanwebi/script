@@ -264,8 +264,11 @@ async function answerInquiry(req: Request, res: Response, identity: Authenticate
   if (!id || id.length > 120) throw apiError(400, 'شناسه استعلام معتبر نیست.');
   const expectedRevision = Number(req.body?.expectedRevision);
   if (!Number.isSafeInteger(expectedRevision) || expectedRevision < 0) throw apiError(400, 'expectedRevision معتبر و الزامی است.');
-  const validityDays = Number(req.body?.validityDays ?? 7);
-  if (!Number.isInteger(validityDays) || validityDays < 1 || validityDays > 90) throw apiError(400, 'اعتبار پیش‌فاکتور باید بین ۱ تا ۹۰ روز باشد.');
+  // Commercial rule: a quoted price is valid for exactly 24 hours. Do not accept a
+  // caller-controlled extension; the deadline is calculated from the server timestamp below.
+  const validityDays = 1;
+  if (req.body?.validityDays !== undefined && Number(req.body.validityDays) !== validityDays)
+    throw apiError(400, 'اعتبار پیش‌فاکتور در این مسیر دقیقاً ۲۴ ساعت است.');
   const note = typeof req.body?.note === 'string' ? req.body.note.trim().slice(0, 1000) : '';
   const externalReference = typeof req.body?.externalReference === 'string' ? req.body.externalReference.trim().slice(0, 100) : '';
   if (req.body?.currency !== undefined && req.body.currency !== 'TOMAN') throw apiError(400, 'در این نسخه واحد مبلغ باید TOMAN باشد.');

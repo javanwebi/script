@@ -23,7 +23,7 @@ interface DraftItem {
 
 interface PaymentLegDraft {
   id: string;
-  method: 'cash' | 'bank_transfer' | 'credit' | 'check' | 'installment' | 'agreed';
+  method: '' | 'cash' | 'bank_transfer' | 'credit' | 'check' | 'installment' | 'agreed';
   amount: number;
   referenceNo?: string;
   dueDateJalali?: string;
@@ -63,11 +63,8 @@ export default function QuickSaleModal({
     bootstrap.sellerProfile?.defaultTaxPercent ?? 10
   );
   const [paymentMode, setPaymentMode] = useState<'single' | 'mixed'>('single');
-  const [singleMethod, setSingleMethod] = useState<'cash' | 'bank_transfer' | 'credit' | 'check' | 'installment' | 'agreed'>('cash');
-  const [legs, setLegs] = useState<PaymentLegDraft[]>([
-    { id: 'leg-1', method: 'cash', amount: 0 },
-    { id: 'leg-2', method: 'check', amount: 0 },
-  ]);
+  const [singleMethod, setSingleMethod] = useState<PaymentLegDraft['method']>('');
+  const [legs, setLegs] = useState<PaymentLegDraft[]>([]);
   const [createOrderImmediately, setCreateOrderImmediately] = useState(true);
   const [notes, setNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -143,6 +140,14 @@ export default function QuickSaleModal({
       return;
     }
 
+    if (paymentMode === 'single' && !singleMethod) {
+      setError('روش پرداخت را صریحاً انتخاب کنید.');
+      return;
+    }
+    if (paymentMode === 'mixed' && legs.some((leg) => Number(leg.amount) > 0 && !leg.method)) {
+      setError('روش هر بخش از پرداخت را انتخاب کنید.');
+      return;
+    }
     if (paymentMode === 'mixed' && Math.abs(legsSum - totals.payable) > 1) {
       setError(
         `جمع پرداخت‌های ترکیبی (${formatPersianNumber(legsSum)}) با مبلغ قابل پرداخت (${formatPersianNumber(
@@ -535,6 +540,7 @@ export default function QuickSaleModal({
                     onChange={(e) => setSingleMethod(e.target.value as any)}
                     className="w-full px-3 py-1.5 border border-slate-300 rounded bg-white"
                   >
+                    <option value="" disabled>روش پرداخت را انتخاب کنید</option>
                     <option value="cash">نقدی</option>
                     <option value="bank_transfer">کارت‌به‌کارت / حواله</option>
                     <option value="credit">اعتباری / نسیه</option>
@@ -557,6 +563,7 @@ export default function QuickSaleModal({
                           }
                           className="col-span-5 px-2 py-1 border border-slate-300 rounded bg-white"
                         >
+                          <option value="">انتخاب روش</option>
                           <option value="cash">نقدی</option>
                           <option value="bank_transfer">حواله بانکی</option>
                           <option value="check">چک</option>
@@ -592,7 +599,7 @@ export default function QuickSaleModal({
                         onClick={() =>
                           setLegs((prev) => [
                             ...prev,
-                            { id: `leg-${Date.now()}`, method: 'credit', amount: 0 },
+                            { id: `leg-${Date.now()}`, method: '', amount: 0 },
                           ])
                         }
                         className="text-teal-700 font-semibold cursor-pointer"

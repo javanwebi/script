@@ -1,4 +1,5 @@
-import { useState, useMemo, useEffect, useCallback, lazy, Suspense } from 'react';
+import { useState, useMemo, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
+import { clearSepidarLiveRead } from './components/SepidarResourcesPreviewPanel';
 import {
   Deal,
   Pipeline,
@@ -16,11 +17,16 @@ import {
 import Sidebar from './components/Sidebar';
 import TopHeader, { TopNotificationItem } from './components/TopHeader';
 import AuthGate from './components/AuthGate';
-import { crmApi, setAuthToken, setOnUnauthorizedHandler } from './services/crmApi';
+import { crmApi, getAuthToken, setAuthToken, setOnUnauthorizedHandler } from './services/crmApi';
+import { UnsavedEditTracker } from './services/unsavedEditTracker';
+import { deriveSalesDashboardMetrics } from './utils/salesDashboardMetrics';
 import { CheckCircle2, AlertCircle, Loader2 } from 'lucide-react';
+import ModulePageToolbar from './components/ModulePageToolbar';
+import { useModuleDataPage, type ModulePageConfig } from './hooks/useModuleDataPage';
 
 // Route-level code splitting for all heavy CRM modules
 const MyWorkspaceView = lazy(() => import('./components/MyWorkspaceView'));
+const SalesDashboardView = lazy(() => import('./components/SalesDashboardView'));
 const InquiriesInboxView = lazy(() => import('./components/InquiriesInboxView'));
 const QuickSaleModal = lazy(() => import('./components/QuickSaleModal'));
 const OrdersShippingView = lazy(() => import('./components/OrdersShippingView'));
@@ -37,7 +43,6 @@ const DealModal = lazy(() => import('./components/DealModal'));
 const DealDetailDrawer = lazy(() => import('./components/DealDetailDrawer'));
 const ActivityModal = lazy(() => import('./components/ActivityModal'));
 const FilterDrawer = lazy(() => import('./components/FilterDrawer'));
-const QuickAddModal = lazy(() => import('./components/QuickAddModal'));
 const OtherModulesView = lazy(() => import('./components/OtherModulesView'));
 const CardsView = lazy(() => import('./components/CardsView'));
 const ActivitiesView = lazy(() => import('./components/ActivitiesView'));
@@ -45,6 +50,7 @@ const ContactsView = lazy(() => import('./components/ContactsView'));
 const PriceListsView = lazy(() => import('./components/PriceListsView'));
 const ProformasView = lazy(() => import('./components/ProformasView'));
 const IntegrationsView = lazy(() => import('./components/IntegrationsView'));
+const SepidarConnectionView = lazy(() => import('./components/SepidarConnectionView'));
 const SMSView = lazy(() => import('./components/SMSView'));
 const AnalyticsView = lazy(() => import('./components/AnalyticsView'));
 const SettingsView = lazy(() => import('./components/settings/SettingsView'));
@@ -53,6 +59,26 @@ const DealDossierPage = lazy(() => import('./components/dossier/DealDossierPage'
 const OrderDossierPage = lazy(() => import('./components/dossier/OrderDossierPage'));
 const ProformaDossierPage = lazy(() => import('./components/dossier/ProformaDossierPage'));
 const PublicProformaPortalView = lazy(() => import('./components/PublicProformaPortalView'));
+
+const MODULE_PAGE_CONFIGS: Record<string, ModulePageConfig> = {
+  contacts: { module: 'contacts', key: 'contacts', title: 'مشتریان', filterField: 'type', filterLabel: 'نوع مشتری', filterOptions: [{ value: 'person', label: 'شخص' }, { value: 'company', label: 'شرکت' }], sorts: [{ value: 'name', label: 'نام' }, { value: 'createdAtDate', label: 'تاریخ ایجاد' }, { value: 'updatedAt', label: 'آخرین ویرایش' }] },
+  deals: { module: 'deals', key: 'deals', title: 'معاملات', filterField: 'status', filterLabel: 'وضعیت معامله', filterOptions: [{ value: 'Open', label: 'باز' }, { value: 'Won', label: 'موفق' }, { value: 'Lost', label: 'ناموفق' }], sorts: [{ value: 'updatedAt', label: 'آخرین تغییر' }, { value: 'createdAt', label: 'تاریخ ایجاد' }, { value: 'amount', label: 'مبلغ' }, { value: 'title', label: 'عنوان' }] },
+  proformas: { module: 'proformas', key: 'proformas', title: 'پیش‌فاکتورها', filterField: 'status', filterLabel: 'وضعیت', filterOptions: [{ value: 'inquiry_new', label: 'استعلام جدید' }, { value: 'proforma_draft', label: 'پیش‌نویس' }, { value: 'proforma_sent', label: 'ارسال‌شده' }, { value: 'customer_approved', label: 'تأیید مشتری' }, { value: 'revision_requested', label: 'درخواست اصلاح' }, { value: 'payment_completed', label: 'پرداخت‌شده' }, { value: 'final_invoice_issued', label: 'فاکتور نهایی' }, { value: 'expired', label: 'منقضی' }, { value: 'rejected', label: 'ردشده' }], sorts: [{ value: 'updatedAt', label: 'آخرین تغییر' }, { value: 'createdAt', label: 'تاریخ ایجاد' }, { value: 'proformaSerial', label: 'شماره پیش‌فاکتور' }, { value: 'payableAmount', label: 'مبلغ' }] },
+  orders: { module: 'orders', key: 'orders', title: 'سفارش‌ها', filterField: 'status', filterLabel: 'وضعیت سفارش', filterOptions: [{ value: 'draft', label: 'پیش‌نویس' }, { value: 'confirmed', label: 'تأییدشده' }, { value: 'in_progress', label: 'در حال انجام' }, { value: 'completed', label: 'تکمیل‌شده' }, { value: 'cancelled', label: 'لغوشده' }, { value: 'returned', label: 'مرجوع‌شده' }], sorts: [{ value: 'updatedAt', label: 'آخرین تغییر' }, { value: 'createdAt', label: 'تاریخ ایجاد' }, { value: 'orderNumber', label: 'شماره سفارش' }, { value: 'payableAmount', label: 'مبلغ' }] },
+  supply: { module: 'supply', key: 'supplyRequests', title: 'تأمین و انبار', filterField: 'status', filterLabel: 'وضعیت تأمین', filterOptions: [{ value: 'needs_check', label: 'نیازمند بررسی' }, { value: 'available', label: 'موجود' }, { value: 'reserved', label: 'رزرو' }, { value: 'shortage', label: 'کسری' }, { value: 'procuring', label: 'در حال تأمین' }, { value: 'ready_for_delivery', label: 'آماده تحویل' }], sorts: [{ value: 'updatedAt', label: 'آخرین تغییر' }, { value: 'createdAt', label: 'تاریخ ایجاد' }, { value: 'sku', label: 'کد کالا' }] },
+  shipments: { module: 'shipments', key: 'shipments', title: 'مرسوله‌ها', filterField: 'status', filterLabel: 'وضعیت ارسال', filterOptions: [{ value: 'preparing', label: 'آماده‌سازی' }, { value: 'ready', label: 'آماده ارسال' }, { value: 'in_transit', label: 'در مسیر' }, { value: 'delivered', label: 'تحویل‌شده' }, { value: 'delayed', label: 'با تأخیر' }, { value: 'cancelled', label: 'لغوشده' }], sorts: [{ value: 'updatedAt', label: 'آخرین تغییر' }, { value: 'createdAt', label: 'تاریخ ایجاد' }, { value: 'code', label: 'شماره مرسوله' }, { value: 'orderNumber', label: 'شماره سفارش' }] },
+  returns: { module: 'returns', key: 'returns', title: 'مرجوعی‌ها', filterField: 'status', filterLabel: 'وضعیت مرجوعی', filterOptions: [{ value: 'open', label: 'باز' }, { value: 'inspecting', label: 'در حال بررسی' }, { value: 'approved', label: 'تأییدشده' }, { value: 'rejected', label: 'ردشده' }, { value: 'completed', label: 'تکمیل‌شده' }], sorts: [{ value: 'updatedAt', label: 'آخرین تغییر' }, { value: 'createdAt', label: 'تاریخ ثبت' }, { value: 'code', label: 'شماره مرجوعی' }] },
+  finance: { module: 'payments', key: 'payments', title: 'پرداخت‌ها', filterField: 'verificationStatus', filterLabel: 'تأیید مالی', filterOptions: [{ value: 'pending', label: 'منتظر بررسی' }, { value: 'approved', label: 'تأییدشده' }, { value: 'rejected', label: 'ردشده' }], sorts: [{ value: 'createdAt', label: 'تاریخ ثبت' }, { value: 'paidDateJalali', label: 'تاریخ پرداخت' }, { value: 'amount', label: 'مبلغ' }, { value: 'verificationStatus', label: 'وضعیت تأیید' }] },
+  activities: { module: 'activities', key: 'activities', title: 'فعالیت‌ها و پیگیری‌ها', filterField: 'isDone', filterLabel: 'وضعیت پیگیری', filterOptions: [{ value: 'false', label: 'باز' }, { value: 'true', label: 'انجام‌شده' }], sorts: [{ value: 'dueDate', label: 'موعد' }, { value: 'updatedAt', label: 'آخرین تغییر' }, { value: 'createdAt', label: 'تاریخ ثبت' }, { value: 'title', label: 'عنوان' }] },
+};
+
+function getModulePageConfig(activeModule: string): ModulePageConfig | null {
+  if (activeModule === 'orders-supply') return MODULE_PAGE_CONFIGS.supply;
+  if (activeModule === 'orders-shipping') return MODULE_PAGE_CONFIGS.shipments;
+  if (activeModule === 'orders-returns') return MODULE_PAGE_CONFIGS.returns;
+  if (activeModule.startsWith('orders-')) return MODULE_PAGE_CONFIGS.orders;
+  return MODULE_PAGE_CONFIGS[activeModule] || null;
+}
 const QuickCallLogModal = lazy(() => import('./components/QuickCallLogModal'));
 
 function ModuleLoader() {
@@ -69,14 +95,23 @@ export default function App() {
   const [session, setSession] = useState<AuthenticatedSession | null>(null);
 
   // Navigation & Sidebar
-  const [isSidebarExpanded, setIsSidebarExpanded] = useState(true);
-  const [activeNavModule, setActiveNavModule] = useState('workspace');
+  const [isSidebarExpanded, setIsSidebarExpanded] = useState(() =>
+    typeof window === 'undefined' || window.matchMedia('(min-width: 768px)').matches,
+  );
+  const [activeNavModule, setActiveNavModule] = useState('sales-home');
   const [activeDossier, setActiveDossier] = useState<ActiveDossierTarget | null>(null);
 
   // Centralized persistent CRM database state (hydrated from /api/crm/bootstrap)
   const [bootstrap, setBootstrap] = useState<CrmBootstrapData | null>(null);
   const [isBootLoading, setIsBootLoading] = useState(false);
   const [bootError, setBootError] = useState<string | null>(null);
+  const [refreshState, setRefreshState] = useState<'fresh' | 'update_available' | 'connection_error'>('fresh');
+  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+  const refreshRequestRef = useRef<{ token: string; controller: AbortController; queued: boolean; promise: Promise<void> } | null>(null);
+  const versionRequestRef = useRef<{ token: string; controller: AbortController; promise: Promise<void> } | null>(null);
+  const bootstrapVersionRef = useRef<string | null>(null);
+  const hasBootstrapRef = useRef(false);
+  const unsavedEditTrackerRef = useRef(new UnsavedEditTracker());
 
   // Local pipeline editing & view states
   const [selectedPipelineId, setSelectedPipelineId] = useState('pipeline-site');
@@ -99,7 +134,6 @@ export default function App() {
   const [selectedDealForActivity, setSelectedDealForActivity] = useState<Deal | null>(null);
   const [smsTargetDeal, setSmsTargetDeal] = useState<Deal | null>(null);
   const [isFilterDrawerOpen, setIsFilterDrawerOpen] = useState(false);
-  const [quickAddType, setQuickAddType] = useState<string | null>(null);
 
   // Filter drawer options
   const [warningOnly, setWarningOnly] = useState(false);
@@ -118,6 +152,7 @@ export default function App() {
   // Register global 401 handler to return cleanly to AuthGate
   useEffect(() => {
     setOnUnauthorizedHandler(() => {
+      clearSepidarLiveRead();
       setSession(null);
       setBootstrap(null);
       setActiveDossier(null);
@@ -143,46 +178,171 @@ export default function App() {
     [bootstrap?.pinnedRecords]
   );
 
-  // Load & refresh entire persistent CRM database
+  // Full refreshes are session-bound, abortable and coalesced. If a refresh is
+  // already running, a subsequent successful mutation queues one follow-up pass.
   const refreshBootstrap = useCallback(async () => {
     if (!session) return;
-    try {
-      const res = await crmApi.bootstrap();
-      setBootstrap(res.data);
-      setBootError(null);
-      if (res.data.pipelines.length > 0) {
-        setSelectedPipelineId((curr) =>
-          res.data.pipelines.some((p) => p.id === curr) ? curr : res.data.pipelines[0].id
-        );
-      }
-      setSelectedDealForDetail((curr) =>
-        curr ? res.data.deals.find((d) => d.id === curr.id) || null : null
-      );
-    } catch (err: any) {
-      setBootError(err?.message || 'خطا در اتصال به سرور CRM');
-    } finally {
-      setIsBootLoading(false);
+    const sessionToken = session.token;
+    const current = refreshRequestRef.current;
+    if (current?.token === sessionToken && !current.controller.signal.aborted) {
+      current.queued = true;
+      return current.promise;
     }
+    current?.controller.abort();
+    const controller = new AbortController();
+    const run = async (state: { token: string; controller: AbortController; queued: boolean; promise: Promise<void> }) => {
+      do {
+        state.queued = false;
+        try {
+          const res = await crmApi.bootstrap(controller.signal);
+          if (controller.signal.aborted || getAuthToken() !== sessionToken || refreshRequestRef.current !== state) return;
+          setBootstrap(res.data);
+          hasBootstrapRef.current = true;
+          bootstrapVersionRef.current = String(res.data.meta?.updatedAt || '');
+          setBootError(null);
+          setRefreshState('fresh');
+          if (res.data.pipelines.length > 0) {
+            setSelectedPipelineId((curr) =>
+              res.data.pipelines.some((pipeline) => pipeline.id === curr) ? curr : res.data.pipelines[0].id
+            );
+          }
+          setSelectedDealForDetail((curr) =>
+            curr ? res.data.deals.find((deal) => deal.id === curr.id) || null : null
+          );
+        } catch (err: any) {
+          if (controller.signal.aborted || err?.name === 'AbortError' || getAuthToken() !== sessionToken) return;
+          setRefreshState('connection_error');
+          if (!hasBootstrapRef.current) setBootError(err?.message || 'خطا در اتصال به سرور CRM');
+        }
+      } while (state.queued && !controller.signal.aborted && getAuthToken() === sessionToken);
+      if (refreshRequestRef.current === state) {
+        refreshRequestRef.current = null;
+        setIsBootLoading(false);
+      }
+    };
+    const state = { token: sessionToken, controller, queued: false, promise: Promise.resolve() };
+    refreshRequestRef.current = state;
+    setIsBootLoading(!hasBootstrapRef.current);
+    state.promise = run(state);
+    return state.promise;
   }, [session]);
 
   useEffect(() => {
-    if (!session) return;
+    const token = session?.token || null;
+    if (!token) {
+      refreshRequestRef.current?.controller.abort();
+      refreshRequestRef.current = null;
+      versionRequestRef.current?.controller.abort();
+      versionRequestRef.current = null;
+      bootstrapVersionRef.current = null;
+      hasBootstrapRef.current = false;
+      unsavedEditTrackerRef.current.reset();
+      setHasUnsavedChanges(false);
+      setBootstrap(null);
+      setRefreshState('fresh');
+      setIsBootLoading(false);
+      return;
+    }
+    bootstrapVersionRef.current = null;
+    hasBootstrapRef.current = false;
+    setBootstrap(null);
+    unsavedEditTrackerRef.current.reset();
+    setHasUnsavedChanges(false);
+    setActiveDossier(null);
+    setActiveNavModule('workspace');
+    setBootError(null);
     setIsBootLoading(true);
+    setRefreshState('fresh');
     void refreshBootstrap();
-  }, [session, refreshBootstrap]);
+  }, [session?.token, refreshBootstrap]);
 
-  // Silent 15s background UI refresh
+  const activeModulePageConfig = activeDossier ? null : getModulePageConfig(activeNavModule);
+  const modulePage = useModuleDataPage(activeModulePageConfig, session?.token || null, bootstrap?.meta?.updatedAt);
+
+  // Track edits independently of focus. A successful write clears the dirty
+  // marker only if the user has not edited again since that write began.
   useEffect(() => {
-    if (!session) return;
-    const timer = setInterval(() => {
-      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
-        void refreshBootstrap();
+    const markEdited = () => {
+      unsavedEditTrackerRef.current.markEdited();
+      setHasUnsavedChanges(true);
+    };
+    const onMutationStart = (event: Event) => {
+      const requestId = (event as CustomEvent<{ requestId: string }>).detail?.requestId;
+      if (requestId) unsavedEditTrackerRef.current.beginMutation(requestId);
+    };
+    const onMutationSuccess = (event: Event) => {
+      const requestId = (event as CustomEvent<{ requestId: string }>).detail?.requestId;
+      if (requestId && unsavedEditTrackerRef.current.completeMutation(requestId)) setHasUnsavedChanges(false);
+    };
+    const onMutationFailed = (event: Event) => {
+      const requestId = (event as CustomEvent<{ requestId: string }>).detail?.requestId;
+      if (requestId) unsavedEditTrackerRef.current.failMutation(requestId);
+    };
+    document.addEventListener('input', markEdited, true);
+    document.addEventListener('change', markEdited, true);
+    window.addEventListener('crm:mutation-start', onMutationStart);
+    window.addEventListener('crm:mutation-success', onMutationSuccess);
+    window.addEventListener('crm:mutation-failed', onMutationFailed);
+    return () => {
+      document.removeEventListener('input', markEdited, true);
+      document.removeEventListener('change', markEdited, true);
+      window.removeEventListener('crm:mutation-start', onMutationStart);
+      window.removeEventListener('crm:mutation-success', onMutationSuccess);
+      window.removeEventListener('crm:mutation-failed', onMutationFailed);
+    };
+  }, []);
+
+  // Background checks only transfer the server revision. Refresh is deferred
+  // while there are unsaved edits; a connection problem is presented separately.
+  useEffect(() => {
+    if (!session?.token) return;
+    const sessionToken = session.token;
+    let disposed = false;
+    const checkRevision = async () => {
+      if (disposed || document.visibilityState !== 'visible' || getAuthToken() !== sessionToken) return;
+      const current = versionRequestRef.current;
+      if (current?.token === sessionToken && !current.controller.signal.aborted) return current.promise;
+      current?.controller.abort();
+      const controller = new AbortController();
+      const promise = (async () => {
+        try {
+          const currentVersion = await crmApi.bootstrapVersion(controller.signal);
+          if (disposed || controller.signal.aborted || getAuthToken() !== sessionToken) return;
+          const observed = String(currentVersion.version || '');
+          const previous = bootstrapVersionRef.current;
+          if (previous && observed && observed !== previous) {
+            setRefreshState('update_available');
+            if (!unsavedEditTrackerRef.current.isDirty()) await refreshBootstrap();
+          } else {
+            setRefreshState('fresh');
+          }
+        } catch (err: any) {
+          if (!disposed && !controller.signal.aborted && err?.name !== 'AbortError' && getAuthToken() === sessionToken) {
+            setRefreshState('connection_error');
+          }
+        } finally {
+          if (versionRequestRef.current?.controller === controller) versionRequestRef.current = null;
+        }
+      })();
+      versionRequestRef.current = { token: sessionToken, controller, promise };
+      return promise;
+    };
+    const timer = window.setInterval(() => void checkRevision(), 60_000);
+    const onVisible = () => { if (document.visibilityState === 'visible') void checkRevision(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      disposed = true;
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+      if (versionRequestRef.current?.token === sessionToken) {
+        versionRequestRef.current.controller.abort();
+        versionRequestRef.current = null;
       }
-    }, 15_000);
-    return () => clearInterval(timer);
-  }, [session, refreshBootstrap]);
+    };
+  }, [session?.token, refreshBootstrap]);
 
   const handleLogout = async () => {
+    clearSepidarLiveRead();
     try {
       await crmApi.logout();
     } catch {
@@ -204,30 +364,22 @@ export default function App() {
   const finalInvoices = bootstrap?.finalInvoices || [];
   const customerEvents = bootstrap?.customerEvents || [];
   const apiAuditLogs = bootstrap?.apiAuditLogs || [];
-
-  const proformasBadgeCount = useMemo(
-    () =>
-      proformas.filter(
-        (p) =>
-          p.status === 'inquiry_new' ||
-          p.status === 'revision_requested' ||
-          p.status === 'payment_completed'
-      ).length,
-    [proformas]
+  const salesMetrics = useMemo(
+    () => bootstrap ? deriveSalesDashboardMetrics(bootstrap) : null,
+    [bootstrap],
   );
 
-  const inquiriesBadgeCount = useMemo(
-    () =>
-      (bootstrap?.inquiries || []).filter(
-        (i: any) => !['converted', 'cancelled'].includes(i.status)
-      ).length,
-    [bootstrap?.inquiries]
-  );
+  const proformasBadgeCount = salesMetrics?.proformasNeedingAction.length || 0;
+  const inquiriesBadgeCount = salesMetrics?.inquiriesNeedingAction.length || 0;
 
   const approvalsBadgeCount = useMemo(
     () => (bootstrap?.approvalRequests || []).filter((a: any) => a.status === 'pending').length,
     [bootstrap?.approvalRequests]
   );
+
+  const modulePageRecords = activeModulePageConfig
+    ? modulePage.result?.module === activeModulePageConfig.module && !modulePage.loading ? modulePage.result.data : []
+    : null;
 
   const currentPipeline = useMemo(() => {
     return pipelines.find((p) => p.id === selectedPipelineId) || pipelines[0];
@@ -265,12 +417,12 @@ export default function App() {
     return items;
   }, [deals, bootstrap?.notifications]);
 
-  const warningDealsCount = useMemo(
-    () => (bootstrap?.activities || []).filter((a: any) => !a.isDone).length,
-    [bootstrap?.activities]
-  );
+  const warningDealsCount = salesMetrics?.followupsToday.length || 0;
 
   const handleRefresh = async () => {
+    if (unsavedEditTrackerRef.current.isDirty() && !window.confirm('تغییرات ذخیره‌نشده دارید. تازه‌سازی می‌تواند آن‌ها را کنار بگذارد. ادامه می‌دهید؟')) return;
+    unsavedEditTrackerRef.current.reset();
+    setHasUnsavedChanges(false);
     setIsRefreshing(true);
     await refreshBootstrap();
     setTimeout(() => setIsRefreshing(false), 350);
@@ -486,8 +638,9 @@ export default function App() {
     }
   };
 
+  const dealsForActiveList = activeNavModule === 'deals' && modulePageRecords ? modulePageRecords as Deal[] : deals;
   const filteredDeals = useMemo(() => {
-    return deals.filter((deal) => {
+    return dealsForActiveList.filter((deal) => {
       if (deal.pipelineId && currentPipeline && deal.pipelineId !== currentPipeline.id) {
         return false;
       }
@@ -512,7 +665,7 @@ export default function App() {
       return true;
     });
   }, [
-    deals,
+    dealsForActiveList,
     currentPipeline,
     searchQuery,
     filterTimeframe,
@@ -594,7 +747,7 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-[#f4f6f9] text-[#1e293b] flex flex-col font-sans antialiased selection:bg-teal-500 selection:text-white">
+    <div dir="rtl" className="min-h-screen bg-[#f6f7f8] text-[#55565A] flex flex-col font-sans antialiased selection:bg-[#E56B1E] selection:text-white">
       {/* Global Toast */}
       {toast && (
         <div
@@ -623,6 +776,7 @@ export default function App() {
           setActiveNavModule(item);
           setActiveDossier(null);
           setIsEditingPipeline(false);
+          if (window.matchMedia('(max-width: 767px)').matches) setIsSidebarExpanded(false);
         }}
         effectiveAuth={session.effective}
         warningDealsCount={warningDealsCount}
@@ -634,7 +788,7 @@ export default function App() {
       {/* Main Content Area */}
       <div
         className={`flex-1 flex flex-col transition-all duration-300 ease-in-out ${
-          isSidebarExpanded ? 'mr-64' : 'mr-16'
+          isSidebarExpanded ? 'mr-0 md:mr-64' : 'mr-16 md:mr-16'
         }`}
       >
         <TopHeader
@@ -643,9 +797,11 @@ export default function App() {
             if (type === 'deal') {
               setEditingDeal(null);
               setIsAddDealModalOpen(true);
-            } else {
-              setQuickAddType(type || 'deal');
+              return;
             }
+            setActiveDossier(null);
+            setActiveNavModule(type === 'activity' ? 'activities' : 'contacts');
+            if (window.matchMedia('(max-width: 767px)').matches) setIsSidebarExpanded(false);
           }}
           onOpenQuickSale={() => setIsQuickSaleOpen(true)}
           onOpenQuickCallLog={() => setIsQuickCallLogOpen(true)}
@@ -684,6 +840,27 @@ export default function App() {
             }
           }}
         />
+
+        {refreshState !== 'fresh' && (
+          <div className={`mx-4 mt-2 flex items-center justify-between gap-3 rounded-lg border px-3 py-2 text-xs ${refreshState === 'connection_error' ? 'border-rose-200 bg-rose-50 text-rose-900' : 'border-amber-200 bg-amber-50 text-amber-900'}`} role="status" aria-live="polite" dir="rtl">
+            <span>{refreshState === 'connection_error'
+              ? 'اتصال به سرور CRM برقرار نشد؛ اطلاعات نمایش‌داده‌شده ممکن است تازه نباشد.'
+              : hasUnsavedChanges
+                ? 'اطلاعات جدیدی روی سرور موجود است؛ تغییرات ذخیره‌نشده شما حفظ شده‌اند.'
+                : 'اطلاعات جدیدی روی سرور موجود است و هنوز تازه‌سازی نشده است.'}</span>
+            <button type="button" onClick={() => void handleRefresh()} className="shrink-0 rounded-md bg-amber-700 px-3 py-1.5 font-bold text-white hover:bg-amber-800">تازه‌سازی</button>
+          </div>
+        )}
+
+        {!activeDossier && activeModulePageConfig && <ModulePageToolbar
+          config={activeModulePageConfig}
+          query={modulePage.query}
+          total={modulePage.result?.module === activeModulePageConfig.module ? modulePage.result.total : 0}
+          totalPages={modulePage.result?.module === activeModulePageConfig.module ? modulePage.result.totalPages : 1}
+          loading={modulePage.loading}
+          error={modulePage.error}
+          onChange={modulePage.update}
+        />}
 
         <Suspense fallback={<ModuleLoader />}>
           {(() => {
@@ -825,7 +1002,19 @@ export default function App() {
             }
             return null;
           })() || (
-          activeNavModule === 'workspace' ? (
+          activeNavModule === 'sales-home' ? (
+            <main className="flex-1 overflow-auto">
+              <SalesDashboardView
+                bootstrap={bootstrap}
+                userName={session.user.fullName}
+                onNavigate={(mod) => {
+                  setActiveNavModule(mod);
+                  if (window.matchMedia('(max-width: 767px)').matches) setIsSidebarExpanded(false);
+                }}
+                onOpenDossier={openDossier}
+              />
+            </main>
+          ) : activeNavModule === 'workspace' ? (
             <main className="flex-1 overflow-auto">
               <MyWorkspaceView
                 bootstrap={bootstrap}
@@ -841,12 +1030,15 @@ export default function App() {
                 bootstrap={bootstrap}
                 onRefresh={refreshBootstrap}
                 onNavigate={(mod) => setActiveNavModule(mod)}
+                onOpenProforma={(proformaId) => openDossier('proforma', proformaId)}
               />
             </main>
           ) : activeNavModule === 'orders' || activeNavModule.startsWith('orders-') ? (
             <main className="flex-1 overflow-auto">
               <OrdersShippingView
                 bootstrap={bootstrap}
+                modulePageData={modulePageRecords || undefined}
+                modulePageKey={activeModulePageConfig?.key}
                 session={session}
                 initialTab={
                   activeNavModule === 'orders-supply'
@@ -865,8 +1057,10 @@ export default function App() {
             <main className="flex-1 overflow-auto">
               <FinanceView
                 bootstrap={bootstrap}
+                paginatedPayments={activeModulePageConfig?.key === 'payments' ? modulePageRecords || undefined : undefined}
                 session={session}
                 onRefresh={refreshBootstrap}
+                onOpenDossier={(type, id) => openDossier(type, id)}
               />
             </main>
           ) : activeNavModule === 'staff' ? (
@@ -965,7 +1159,8 @@ export default function App() {
           ) : activeNavModule === 'contacts' ? (
             <main className="flex-1 overflow-auto flex flex-col">
               <ContactsView
-                contacts={contacts}
+                contacts={modulePageRecords && activeModulePageConfig?.key === 'contacts' ? modulePageRecords as ContactItem[] : contacts}
+                serverPage={Boolean(modulePageRecords && activeModulePageConfig?.key === 'contacts')}
                 priceLists={priceLists}
                 deals={deals}
                 proformas={proformas}
@@ -995,7 +1190,7 @@ export default function App() {
           ) : activeNavModule === 'proformas' ? (
             <main className="flex-1 overflow-auto flex flex-col">
               <ProformasView
-                proformas={proformas}
+                proformas={modulePageRecords && activeModulePageConfig?.key === 'proformas' ? modulePageRecords as typeof proformas : proformas}
                 finalInvoices={finalInvoices}
                 sellerProfile={bootstrap.sellerProfile}
                 sanatpishConfig={bootstrap.sanatpishConfig}
@@ -1009,6 +1204,8 @@ export default function App() {
                 onShowToast={(msg, type) => showToast(msg, type)}
               />
             </main>
+          ) : activeNavModule === 'sepidar' ? (
+            <main className="flex-1 overflow-auto"><SepidarConnectionView /></main>
           ) : activeNavModule === 'integrations' ? (
             <main className="flex-1 overflow-auto flex flex-col">
               <IntegrationsView
@@ -1030,7 +1227,7 @@ export default function App() {
             <main className="flex-1 overflow-auto flex flex-col">
               <ActivitiesView
                 deals={deals}
-                initialActivities={bootstrap.activities || []}
+                initialActivities={modulePageRecords && activeModulePageConfig?.key === 'activities' ? modulePageRecords as any[] : bootstrap.activities || []}
                 onRefreshBootstrap={refreshBootstrap}
                 onOpenDeal={(deal) => openDossier('deal', deal.id)}
                 onBackToDeals={() => {
@@ -1252,27 +1449,6 @@ export default function App() {
             />
           )}
 
-          {quickAddType && (
-            <QuickAddModal
-              type={quickAddType}
-              isOpen={!!quickAddType}
-              onClose={() => setQuickAddType(null)}
-              stages={stages}
-              onAddDeal={(dealData) => {
-                void handleSaveDeal({
-                  title: dealData.title,
-                  customerName: dealData.customerName,
-                  amount: dealData.amount,
-                  currency: 'TOMAN',
-                  stageId: dealData.stageId,
-                  pipelineId: currentPipeline?.id || selectedPipelineId,
-                  pipelineName: currentPipeline?.name || 'کاریز سایت',
-                  hasWarning: true,
-                  tags: currentPipeline ? [currentPipeline.name] : [],
-                });
-              }}
-            />
-          )}
         </Suspense>
       </div>
     </div>

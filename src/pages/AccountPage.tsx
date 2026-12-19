@@ -1,5 +1,4 @@
 import { PortalInquiries } from "../components/portal/PortalInquiries";
-import { PortalRecentOrders } from "../components/portal/PortalRecentOrders";
 import { PortalTools } from "../components/portal/PortalTools";
 import { PortalShell } from "../components/portal/PortalShell";
 import { PortalClub } from "../components/portal/PortalClub";
@@ -37,6 +36,7 @@ import {
 import { useAuth } from "../context/AuthContext";
 import { useCart } from "../context/CartContext";
 import { CustomerOrderFilters } from "../components/portal/CustomerOrderFilters";
+import { CustomerOperationalPanel } from "../components/portal/CustomerOperationalPanel";
 import { customerOrderFilters, matchesCustomerOrderFilter, matchesQuoteFilter, parseCustomerOrderFilter, type CustomerOrderFilter } from "../utils/customerOrderFilters";
 import {
   pricingCreditService,
@@ -60,6 +60,11 @@ const formatPrice = (amount: number | undefined) =>
 
 interface HighVolumeOrderItem {
   requestedDeliveryDate?: string;
+  agreedDeliveryDate?: string;
+  actualDeliveryDate?: string;
+  supplyStatus?: string;
+  shippingStatus?: string;
+  nextAction?: string;
   deliveryNotes?: string;
   id: string;
   orderNumber: string;
@@ -186,16 +191,15 @@ export const AccountPage: React.FC = () => {
     [currentCustomer.id, activePriceList.code, portalTick],
   );
 
-  const enabledMenus = useMemo(
-    () =>
-      resolvedConfig.menus.filter(
-        (m) =>
-          m.enabled &&
-          (m.id !== "purchase_list" ||
-            resolvedConfig.permissions.allowQuickSkuOrder),
-      ),
-    [resolvedConfig.menus, resolvedConfig.permissions.allowQuickSkuOrder],
-  );
+  const enabledMenus = useMemo(() => {
+    const configured = resolvedConfig.menus.filter(
+      (menu) => menu.enabled && (menu.id !== "purchase_list" || resolvedConfig.permissions.allowQuickSkuOrder),
+    );
+    if (configured.some((menu) => menu.id === "orders_pricelist") && !configured.some((menu) => menu.id === "shipments")) {
+      configured.push({ id: "shipments", label: "مرسوله‌های من", enabled: true, order: 2.5 });
+    }
+    return configured.sort((left, right) => left.order - right.order);
+  }, [resolvedConfig.menus, resolvedConfig.permissions.allowQuickSkuOrder]);
 
   const [entryParams] = useSearchParams();
   const [orderFilter, setOrderFilter] = useState<CustomerOrderFilter>(() => parseCustomerOrderFilter(entryParams.get("filter")));
@@ -294,6 +298,11 @@ export const AccountPage: React.FC = () => {
       trackingCode: o.trackingCode || "",
       carrier: o.shippingMethod || "",
       requestedDeliveryDate: o.requestedDeliveryDate,
+      agreedDeliveryDate: o.agreedDeliveryDate,
+      actualDeliveryDate: o.actualDeliveryDate,
+      supplyStatus: o.supplyStatus,
+      shippingStatus: o.shippingStatus,
+      nextAction: o.nextAction,
       deliveryNotes: o.deliveryNotes,
       itemsCount: o.items.length,
       paymentStatus: o.paymentStatus || "pending_review",
@@ -302,8 +311,7 @@ export const AccountPage: React.FC = () => {
       invoiceDocumentUrl: o.invoiceDocumentUrl || null,
       invoiceStamped: o.invoiceStamped === true,
     }));
-  const filteredOrders = orders.filter((o) => matchesCustomerOrderFilter(o, orderFilter));
-  const filterCounts = Object.fromEntries(customerOrderFilters.map(([key]) => [key, orders.filter((o) => matchesCustomerOrderFilter(o, key)).length + inquiries.filter((q) => Boolean(currentUser?.id && q.customerId === currentUser.id) && matchesQuoteFilter(q, key)).length])) as Record<CustomerOrderFilter, number>;
+  const filterCounts = Object.fromEntries(customerOrderFilters.map(([key]) => [key, inquiries.filter((q) => Boolean(currentUser?.id && q.customerId === currentUser.id) && matchesQuoteFilter(q, key)).length])) as Record<CustomerOrderFilter, number>;
   const [toast, setToast] = useState<string | null>(null);
   const skusPerPage = 14;
 
@@ -475,16 +483,6 @@ export const AccountPage: React.FC = () => {
         )}
         {activeTab === "overview" && (
           <div className="space-y-6">
-            {enabledMenus.some((m) => m.id === "orders_pricelist") && (
-              <>
-                <PortalInquiries labels={resolvedConfig.labels} />
-                <PortalRecentOrders
-                  title="سفارش‌های من"
-                  labels={resolvedConfig.labels}
-                  onOrders={() => setActiveTab("orders_pricelist")}
-                />
-              </>
-            )}
             {/* Active Announcements */}
             {resolvedConfig.permissions.showAnnouncements &&
               activeAnnouncements.length > 0 && (
@@ -586,66 +584,21 @@ export const AccountPage: React.FC = () => {
         {/* ===================================================================
             TAB 2: ORDERS & MY PRICE LIST (سفارشات و لیست قیمت من + دانلود اکسل لیست قیمت من در همینجا)
            =================================================================== */}
-        {activeTab === "orders_pricelist" && (
+        {(activeTab === "orders_pricelist" || activeTab === "shipments") && (
           <div className="space-y-6">
-            {/* بخش ۱: سفارش‌های ثبت‌شده و دانلود لیست قیمت در صورت انتشار */}
             <div className="bg-white rounded-3xl border border-slate-200 p-5 sm:p-6 shadow-xs space-y-4">
               <header className="relative overflow-hidden rounded-2xl bg-slate-950 px-4 py-5 text-white sm:px-6 sm:py-6">
                 <div aria-hidden="true" className="pointer-events-none absolute inset-y-4 right-0 w-1 rounded-l bg-[#E56B1E]" />
                 <p className="text-xs font-bold text-orange-300">پیگیری خرید</p>
-                <h2 className="mt-1 text-xl font-black sm:text-2xl">سفارش‌های من</h2>
-                <p className="mt-2 text-sm leading-6 text-slate-300">وضعیت درخواست‌های پیش‌فاکتور، پرداخت و ارسال را اینجا دنبال کنید.</p>
+                <h2 className="mt-1 text-xl font-black sm:text-2xl">{activeTab === "shipments" ? "مرسوله‌های من" : "سفارش‌های من"}</h2>
+                <p className="mt-2 text-sm leading-6 text-slate-300">{activeTab === "shipments" ? "مرسوله‌ها را بر اساس وضعیت، شماره و کد رهگیری جست‌وجو کنید." : "مسیر سفارش، پرداخت، تأمین و اقدام بعدی در یک فهرست پیگیری می‌شود."}</p>
               </header>
 
-              <CustomerOrderFilters value={orderFilter} onChange={setOrderFilter} counts={filterCounts} />
-              <PortalInquiries labels={resolvedConfig.labels} filter={orderFilter} hideHeader />
-              {filterCounts[orderFilter] === 0 && <p className="rounded-xl bg-slate-50 p-6 text-sm text-slate-500">درخواست یا سفارشی با این وضعیت یافت نشد.</p>}
-              {filteredOrders.length > 0 && (
-                <section aria-label="سفارش‌های ثبت‌شده" className="grid gap-3 lg:grid-cols-2">
-                  {filteredOrders.map((ord) => (
-                    <article key={ord.id} className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
-                      <div className="flex flex-wrap items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <p className="text-xs text-slate-600">شماره سفارش</p>
-                          <bdi dir="ltr" className="mt-1 block break-all text-base font-black text-slate-900">{ord.orderNumber}</bdi>
-                        </div>
-                        <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-700">{ord.statusText}</span>
-                      </div>
-                      <dl className="mt-4 grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-3 text-xs">
-                        <div><dt className="text-slate-600">تاریخ ثبت</dt><dd className="mt-1 font-bold">{ord.date}</dd></div>
-                        <div><dt className="text-slate-600">مبلغ سفارش</dt><dd className="mt-1 font-bold">{formatPrice(ord.totalAmount)} تومان</dd></div>
-                        <div><dt className="text-slate-600">اقلام</dt><dd className="mt-1 font-bold">{toPersianDigits(ord.itemsCount)} قلم</dd></div>
-                        <div><dt className="text-slate-600">پرداخت</dt><dd className="mt-1 font-bold">
-                          {ord.paymentStatus === "paid" ? "پرداخت تأییدشده"
-                            : ord.paymentStatus === "credit_approved" ? "اعتبار تأییدشده"
-                            : ord.paymentStatus === "credit_rejected" ? "اعتبار ردشده"
-                            : ord.paymentStatus === "awaiting_payment" ? "در انتظار پرداخت"
-                            : "در انتظار تأیید"}
-                          {ord.paymentMethod === "credit" ? " · اعتباری" : ord.paymentMethod === "transfer" ? " · حواله" : ""}
-                        </dd></div>
-                      </dl>
-                      {(ord.trackingCode || ord.carrier || ord.requestedDeliveryDate || ord.deliveryNotes) && (
-                        <details className="mt-3 border-b border-slate-100 pb-3 text-xs leading-6 text-slate-700">
-                          <summary className="cursor-pointer font-bold">جزئیات ارسال</summary>
-                          {ord.carrier && <p>روش ارسال: {ord.carrier}</p>}
-                          {ord.trackingCode && <p>کد رهگیری: <bdi dir="ltr">{ord.trackingCode}</bdi></p>}
-                          {ord.requestedDeliveryDate && <p>تحویل درخواستی: {new Date(ord.requestedDeliveryDate + "T12:00:00Z").toLocaleDateString("fa-IR", {timeZone:"Asia/Tehran"})}</p>}
-                          {ord.deliveryNotes && <p className="break-words">{ord.deliveryNotes}</p>}
-                        </details>
-                      )}
-                      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs">
-                        {ord.invoiceDocumentUrl ? (
-                          <a href={ord.invoiceDocumentUrl} target="_blank" rel="noopener noreferrer"
-                            className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-orange-50 px-3 font-bold text-orange-900">
-                            <FileText className="h-4 w-4" aria-hidden="true" /> دانلود PDF فاکتور
-                          </a>
-                        ) : <span className="text-slate-600">فاکتور نهایی هنوز صادر نشده</span>}
-                        {ord.invoiceNumber && <bdi dir="ltr" className="break-all font-mono text-slate-600">{ord.invoiceNumber}</bdi>}
-                      </div>
-                    </article>
-                  ))}
-                </section>
-              )}
+              <CustomerOperationalPanel key={currentUser?.id || "anonymous"} view={activeTab === "shipments" ? "shipments" : "orders"} sessionKey={currentUser?.id || ""} legacyOrders={orders} />
+              {activeTab === "orders_pricelist" && <CustomerOrderFilters value={orderFilter} onChange={setOrderFilter} counts={filterCounts} />}
+              {activeTab === "orders_pricelist" && <PortalInquiries labels={resolvedConfig.labels} filter={orderFilter} hideHeader />}
+              {activeTab === "orders_pricelist" && filterCounts[orderFilter] === 0 && <p className="rounded-xl bg-slate-50 p-6 text-sm text-slate-500">درخواستی با این وضعیت برای پیگیری یافت نشد.</p>}
+
             </div>
 
             {/* بخش ۲: جدول کامل «لیست قیمت من» و ثبت سریع در سفارش */}

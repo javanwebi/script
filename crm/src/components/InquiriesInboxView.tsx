@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Inbox,
   Plus,
@@ -11,6 +11,9 @@ import {
   AlertCircle,
   Trash2,
   Package,
+  ChevronLeft,
+  ChevronRight,
+  Loader2,
 } from 'lucide-react';
 import { CrmBootstrapData } from '../types';
 import { crmApi } from '../services/crmApi';
@@ -30,6 +33,7 @@ interface InquiriesInboxViewProps {
   bootstrap: CrmBootstrapData;
   onRefresh: () => Promise<void>;
   onNavigate: (moduleId: string) => void;
+  onOpenProforma?: (proformaId: string) => void;
 }
 
 const CHANNEL_LABELS: Record<string, string> = {
@@ -45,14 +49,18 @@ const CHANNEL_LABELS: Record<string, string> = {
   manual: 'ثبت دستی',
 };
 
+const EDITABLE_INQUIRY_STATUSES = new Set(['new', 'reviewing', 'technical_check', 'supply_check', 'pricing', 'proforma_ready', 'converted', 'cancelled']);
+
 const STATUS_LABELS: Record<string, { label: string; cls: string }> = {
   new: { label: 'جدید', cls: 'bg-blue-50 text-blue-700 border-blue-200' },
   reviewing: { label: 'در حال بررسی', cls: 'bg-amber-50 text-amber-700 border-amber-200' },
   technical_check: { label: 'بررسی فنی', cls: 'bg-purple-50 text-purple-700 border-purple-200' },
   supply_check: { label: 'بررسی تأمین', cls: 'bg-orange-50 text-orange-700 border-orange-200' },
   pricing: { label: 'قیمت‌گذاری', cls: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
-  proforma_ready: { label: 'آماده پیش‌فاکتور', cls: 'bg-teal-50 text-teal-700 border-teal-200' },
-  converted: { label: 'تبدیل به پیش‌فاکتور', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+  proforma_ready: { label: 'آماده ادامه فروش', cls: 'bg-teal-50 text-teal-700 border-teal-200' },
+  revision_requested: { label: 'اصلاح قیمت درخواستی', cls: 'bg-rose-50 text-rose-700 border-rose-200' },
+  waiting_customer: { label: 'منتظر تصمیم مشتری', cls: 'bg-slate-50 text-slate-600 border-slate-200' },
+  converted: { label: 'تبدیل‌شده', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
   cancelled: { label: 'لغوشده', cls: 'bg-slate-100 text-slate-600 border-slate-200' },
 };
 
@@ -60,10 +68,22 @@ export default function InquiriesInboxView({
   bootstrap,
   onRefresh,
   onNavigate,
+  onOpenProforma,
 }: InquiriesInboxViewProps) {
   const [search, setSearch] = useState('');
   const [channelFilter, setChannelFilter] = useState('all');
-  const [statusFilter, setStatusFilter] = useState('open');
+  const [statusFilter, setStatusFilter] = useState('needs_action');
+  const [assignedFilter, setAssignedFilter] = useState('');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
+  const [page, setPage] = useState(1);
+  const [pageSize] = useState(25);
+  const [pageData, setPageData] = useState<any[]>([]);
+  const [pageTotal, setPageTotal] = useState(0);
+  const [pageTotalPages, setPageTotalPages] = useState(1);
+  const [isPageLoading, setIsPageLoading] = useState(false);
+  const [pageError, setPageError] = useState('');
+  const [listRefresh, setListRefresh] = useState(0);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
@@ -83,9 +103,37 @@ export default function InquiriesInboxView({
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
 
-  const inquiries = bootstrap.inquiries || [];
   const staffOptions = (bootstrap.staffUsers || []).filter((u) => u.isActive);
   const catalogItems = bootstrap.priceListItems || [];
+  const filtered = pageData;
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      const filters: Record<string, string | number | boolean> = {};
+      if (channelFilter !== 'all') filters.channel = channelFilter;
+      if (statusFilter !== 'all') filters.status = statusFilter;
+      if (assignedFilter) filters.assignedExpert = assignedFilter;
+      if (dateFrom) filters.dateFrom = dateFrom;
+      if (dateTo) filters.dateTo = dateTo;
+      setIsPageLoading(true);
+      setPageError('');
+      void crmApi.moduleData<any>('inquiries', {
+        page, pageSize, q: search, sort: 'createdAt', direction: 'desc', filters,
+      }, controller.signal).then((result) => {
+        if (controller.signal.aborted) return;
+        setPageData(result.data);
+        setPageTotal(result.total);
+        setPageTotalPages(Math.max(1, result.totalPages));
+      }).catch((error: any) => {
+        if (controller.signal.aborted || error?.name === 'AbortError') return;
+        setPageError(error?.message || 'بارگذاری کارتابل انجام نشد. دوباره تلاش کنید.');
+      }).finally(() => {
+        if (!controller.signal.aborted) setIsPageLoading(false);
+      });
+    }, 180);
+    return () => { window.clearTimeout(timer); controller.abort(); };
+  }, [page, pageSize, search, channelFilter, statusFilter, assignedFilter, dateFrom, dateTo, listRefresh, bootstrap.meta?.updatedAt]);
 
   const selectedContact = useMemo(
     () => bootstrap.contacts.find((c) => c.id === contactId) || null,
@@ -111,32 +159,6 @@ export default function InquiriesInboxView({
       )
       .slice(0, 10);
   }, [catalogItems, catalogSearch]);
-
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return inquiries.filter((inq: any) => {
-      if (channelFilter !== 'all' && inq.channel !== channelFilter) return false;
-      if (statusFilter === 'open' && ['converted', 'cancelled'].includes(inq.status)) return false;
-      if (statusFilter === 'overdue') {
-        const overdue =
-          !['converted', 'cancelled'].includes(inq.status) &&
-          inq.slaDeadlineAt &&
-          new Date(inq.slaDeadlineAt).getTime() < Date.now();
-        if (!overdue) return false;
-      } else if (statusFilter === 'unassigned' && inq.assignedExpert) {
-        return false;
-      } else if (!['all', 'open', 'overdue', 'unassigned'].includes(statusFilter) && inq.status !== statusFilter) {
-        return false;
-      }
-      if (!q) return true;
-      return (
-        String(inq.code || '').toLowerCase().includes(q) ||
-        String(inq.customerName || '').toLowerCase().includes(q) ||
-        String(inq.companyName || '').toLowerCase().includes(q) ||
-        String(inq.phone || '').toLowerCase().includes(q)
-      );
-    });
-  }, [inquiries, search, channelFilter, statusFilter]);
 
   const handleSelectContact = (cid: string) => {
     setContactId(cid);
@@ -302,7 +324,9 @@ export default function InquiriesInboxView({
   const handleAssign = async (id: string, expertName: string) => {
     setBusyId(id);
     try {
-      await crmApi.updateInquiry(id, { assignedExpert: expertName });
+      const websiteProformaId = pageData.find((record) => record.id === id && record.sourceRecordType === 'website_proforma')?.sourceRecordId;
+      if (websiteProformaId) await crmApi.updateProforma(String(websiteProformaId), { assignedExpert: expertName });
+      else await crmApi.updateInquiry(id, { assignedExpert: expertName });
       await onRefresh();
     } catch (err: any) {
       setNotice({ type: 'err', text: err?.message || 'خطا در ارجاع کارشناس' });
@@ -387,7 +411,7 @@ export default function InquiriesInboxView({
           <input
             type="text"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => { setSearch(e.target.value); setPage(1); }}
             placeholder="جستجو بر اساس کد، نام مشتری، شرکت یا شماره..."
             className="w-full pr-9 pl-3 py-2 text-xs border border-slate-200 rounded-lg focus:outline-none focus:border-teal-600"
           />
@@ -395,11 +419,13 @@ export default function InquiriesInboxView({
 
         <select
           value={channelFilter}
-          onChange={(e) => setChannelFilter(e.target.value)}
+          onChange={(e) => { setChannelFilter(e.target.value); setPage(1); }}
           className="px-3 py-2 text-xs border border-slate-200 rounded-lg bg-white"
         >
-          <option value="all">همه کانال‌ها</option>
-          {Object.entries(CHANNEL_LABELS).map(([k, v]) => (
+          <option value="all">همه منابع</option>
+          <option value="website_sanatpish">درخواست‌های سایت</option>
+          <option value="sepidar">اسناد سپیدار (فقط موارد متصل)</option>
+          {Object.entries(CHANNEL_LABELS).filter(([key]) => !['website_sanatpish', 'sepidar'].includes(key)).map(([k, v]) => (
             <option key={k} value={k}>
               {v}
             </option>
@@ -408,17 +434,32 @@ export default function InquiriesInboxView({
 
         <select
           value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
+          onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }}
           className="px-3 py-2 text-xs border border-slate-200 rounded-lg bg-white"
         >
-          <option value="open">استعلام‌های باز</option>
+          <option value="needs_action">نیازمند اقدام</option>
           <option value="all">همه وضعیت‌ها</option>
           <option value="overdue">عبور از مهلت SLA</option>
           <option value="unassigned">بدون کارشناس</option>
           <option value="converted">تبدیل‌شده</option>
           <option value="cancelled">لغوشده</option>
         </select>
+        <select aria-label="مسئول فروش" value={assignedFilter} onChange={(e) => { setAssignedFilter(e.target.value); setPage(1); }}
+          className="px-3 py-2 text-xs border border-slate-200 rounded-lg bg-white">
+          <option value="">همه مسئولان فروش</option>
+          {staffOptions.map((user) => <option key={user.id} value={user.fullName}>{user.fullName}</option>)}
+        </select>
+        <label className="flex items-center gap-2 text-[11px] text-slate-500">از تاریخ
+          <input aria-label="از تاریخ ثبت" type="date" value={dateFrom} onChange={(e) => { setDateFrom(e.target.value); setPage(1); }} className="rounded-lg border border-slate-200 px-2 py-1.5 text-xs" />
+        </label>
+        <label className="flex items-center gap-2 text-[11px] text-slate-500">تا تاریخ
+          <input aria-label="تا تاریخ ثبت" type="date" value={dateTo} onChange={(e) => { setDateTo(e.target.value); setPage(1); }} className="rounded-lg border border-slate-200 px-2 py-1.5 text-xs" />
+        </label>
       </div>
+
+      {isPageLoading && <p className="flex items-center gap-2 rounded-lg bg-orange-50 px-3 py-2 text-xs text-orange-900" role="status"><Loader2 className="h-4 w-4 animate-spin" />در حال دریافت صفحه انتخاب‌شده…</p>}
+      {pageError && <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800"><span>{pageError}</span><button type="button" onClick={() => setListRefresh((value) => value + 1)} className="font-bold underline">تلاش دوباره</button></div>}
+      {channelFilter === 'sepidar' && <p role="status" className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs leading-6 text-slate-600">در این نسخه هیچ سند سپیداری با اتصال و شناسه قابل‌تأیید برای نمایش دریافت نشده است؛ سندی حدس یا ادغام نمی‌شود.</p>}
 
       {/* Table */}
       <div className="bg-white border border-slate-200 rounded-xl overflow-x-auto">
@@ -434,10 +475,12 @@ export default function InquiriesInboxView({
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
-            {filtered.length === 0 ? (
+            {pageError && filtered.length === 0 ? (
+              <tr><td colSpan={6} className="py-8 text-center text-red-700">اطلاعات این صفحه بارگذاری نشد. پیام خطا در بالای جدول آمده است.</td></tr>
+            ) : filtered.length === 0 ? (
               <tr>
-                <td colSpan={6} className="py-10 text-center text-slate-400">
-                  استعلامی مطابق فیلتر انتخاب‌شده یافت نشد.
+                <td colSpan={6} className="py-10 text-center text-slate-500">
+                  {channelFilter === 'sepidar' ? 'سندی با شناسه معتبر از سپیدار برای نمایش در دسترس نیست.' : 'درخواستی مطابق فیلتر انتخاب‌شده یافت نشد.'}
                 </td>
               </tr>
             ) : (
@@ -447,7 +490,7 @@ export default function InquiriesInboxView({
                   cls: 'bg-slate-100 text-slate-700 border-slate-200',
                 };
                 const isOverdue =
-                  !['converted', 'cancelled'].includes(inq.status) &&
+                  !['converted', 'cancelled', 'expired', 'rejected', 'waiting_customer'].includes(inq.status) &&
                   inq.slaDeadlineAt &&
                   new Date(inq.slaDeadlineAt).getTime() < Date.now();
                 return (
@@ -515,18 +558,20 @@ export default function InquiriesInboxView({
                       </div>
                     </td>
                     <td className="py-3 px-3 align-top space-y-1.5">
-                      <select
-                        value={inq.status}
-                        disabled={busyId === inq.id || inq.status === 'converted'}
-                        onChange={(e) => handleStatusChange(inq.id, e.target.value)}
-                        className={`text-[11px] font-semibold border rounded px-2 py-1 ${st.cls}`}
-                      >
-                        {Object.entries(STATUS_LABELS).map(([k, v]) => (
-                          <option key={k} value={k}>
-                            {v.label}
-                          </option>
-                        ))}
-                      </select>
+                      {inq.sourceRecordType === 'website_proforma' ? (
+                        <span className={`inline-flex rounded-full border px-2 py-1 text-[11px] font-semibold ${st.cls}`}>{st.label}</span>
+                      ) : (
+                        <select
+                          value={inq.status}
+                          disabled={busyId === inq.id || inq.status === 'converted'}
+                          onChange={(e) => handleStatusChange(inq.id, e.target.value)}
+                          className={`text-[11px] font-semibold border rounded px-2 py-1 ${st.cls}`}
+                        >
+                          {Object.entries(STATUS_LABELS).filter(([key]) => EDITABLE_INQUIRY_STATUSES.has(key)).map(([k, v]) => (
+                            <option key={k} value={k}>{v.label}</option>
+                          ))}
+                        </select>
+                      )}
                       {isOverdue && (
                         <div className="flex items-center gap-1 text-[10px] text-rose-600 font-bold">
                           <Clock className="w-3 h-3" />
@@ -535,12 +580,18 @@ export default function InquiriesInboxView({
                       )}
                     </td>
                     <td className="py-3 px-3 align-top">
-                      {inq.status !== 'converted' && inq.status !== 'cancelled' ? (
+                      {inq.sourceRecordType === 'website_proforma' ? (
+                        <button type="button" onClick={() => onOpenProforma ? onOpenProforma(String(inq.sourceRecordId)) : onNavigate('proformas')}
+                          className="px-2.5 py-1.5 bg-[#E56B1E] hover:bg-[#c85612] text-white text-[11px] font-bold rounded-lg flex items-center gap-1 cursor-pointer">
+                          <ArrowUpLeft className="w-3.5 h-3.5" />
+                          <span>ادامه در پرونده پیش‌فاکتور</span>
+                        </button>
+                      ) : inq.status !== 'converted' && inq.status !== 'cancelled' ? (
                         <button
                           type="button"
                           disabled={busyId === inq.id}
                           onClick={() => handleConvert(inq.id)}
-                          className="px-2.5 py-1.5 bg-[#009688] hover:bg-[#007f73] text-white text-[11px] font-bold rounded-lg flex items-center gap-1 cursor-pointer"
+                          className="px-2.5 py-1.5 bg-[#E56B1E] hover:bg-[#c85612] text-white text-[11px] font-bold rounded-lg flex items-center gap-1 cursor-pointer"
                         >
                           <ArrowUpLeft className="w-3.5 h-3.5" />
                           <span>تبدیل به پیش‌فاکتور</span>
@@ -564,6 +615,16 @@ export default function InquiriesInboxView({
           </tbody>
         </table>
       </div>
+      <footer className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs text-slate-600" aria-label="صفحه‌بندی کارتابل">
+        <span>{toPersianDigits(pageTotal ? (page - 1) * pageSize + 1 : 0)} تا {toPersianDigits(Math.min(page * pageSize, pageTotal))} از {toPersianDigits(pageTotal)} مورد</span>
+        <div className="flex items-center gap-2">
+          <button type="button" disabled={page <= 1 || isPageLoading} onClick={() => setPage((value) => Math.max(1, value - 1))}
+            className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-slate-200 px-3 font-bold disabled:opacity-40"><ChevronRight size={15}/> قبلی</button>
+          <span aria-live="polite">صفحه {toPersianDigits(page)} از {toPersianDigits(pageTotalPages)}</span>
+          <button type="button" disabled={page >= pageTotalPages || isPageLoading} onClick={() => setPage((value) => Math.min(pageTotalPages, value + 1))}
+            className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-slate-200 px-3 font-bold disabled:opacity-40">بعدی <ChevronLeft size={15}/></button>
+        </div>
+      </footer>
 
       {/* Create Inquiry Modal */}
       {showCreateModal && (

@@ -161,4 +161,10 @@ const customer = {
   } finally {
     await browser.close();
   }
-})().catch(error => { console.error(error); process.exitCode = 1; });
+})().catch(error => {
+  const message = `${error?.name || 'Error'}: ${error?.message || error}`
+    .replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A').replace(/:/g, '%3A').replace(/,/g, '%2C');
+  console.error(`::error title=Responsive smoke failure::${message}`);
+  console.error(error);
+  process.exitCode = 1;
+});

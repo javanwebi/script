@@ -31,6 +31,24 @@ jobs:
         run: node --import tsx --test tests/client-ai-segmentation.test.ts
       - name: Check TypeScript
         run: npm run lint
+      - name: Sepidar GET-only polling regressions (mock source)
+        run: node --import tsx --test crm/tests/sepidar-sync.test.ts
+      - name: Install standalone CRM dependencies
+        run: npm install --prefix crm --no-package-lock --legacy-peer-deps --ignore-scripts --no-audit --no-fund
+      - name: CRM TypeScript and focused regression tests
+        run: |
+          npm --prefix crm run lint
+          ./crm/node_modules/.bin/tsx --test \
+            crm/tests/crm-preview-mode.test.ts \
+            crm/tests/sepidar-sync.test.ts \
+            crm/tests/sepidar-customer-import.test.ts \
+            crm/tests/crm-http-security.test.ts \
+            crm/tests/crm-module-pagination.test.ts \
+            crm/tests/finance-ledger-currency.test.ts \
+            crm/tests/customer-portal-operations.test.ts \
+            crm/tests/sales-dashboard-metrics.test.ts
+      - name: Build standalone CRM frontend and server
+        run: npm --prefix crm run build
       - name: Validate CRM and image API response contracts
         run: node --import tsx --test tests/admin-api-response-contract.test.ts
       - name: B.AI and xKiro FORZA stream and fallback regressions

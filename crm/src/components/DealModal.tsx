@@ -26,7 +26,7 @@ import {
   PriceListItem,
   PaymentMethodType,
 } from '../types';
-import { toPersianDigits, formatIRR } from '../utils/persian';
+import { toPersianDigits, formatCurrency, formatIRR } from '../utils/persian';
 import DealProductTable, {
   ProductTableRow,
   calculateRowFinalPrice,
@@ -73,11 +73,11 @@ export default function DealModal({
   const [selectedBuyer, setSelectedBuyer] = useState<BuyerInfo | null>(null);
   const [selectedContactId, setSelectedContactId] = useState<string | undefined>(undefined);
   const [selectedPriceListId, setSelectedPriceListId] = useState<string>('');
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethodType>('cash');
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethodType | ''>('');
   const [isCustomerDropdownOpen, setIsCustomerDropdownOpen] = useState(false);
   const [companyName, setCompanyName] = useState('');
   const [amount, setAmount] = useState<number | string>(0);
-  const [currency, setCurrency] = useState('IRR');
+  const [currency, setCurrency] = useState('');
   const [pipelineId, setPipelineId] = useState(selectedPipelineId);
   const [expectedCloseDate, setExpectedCloseDate] = useState('');
   const [stageIndex, setStageIndex] = useState(0);
@@ -179,7 +179,7 @@ export default function DealModal({
       setCustomerSearchQuery(initialDeal.customerName || '');
       setCompanyName(initialDeal.companyName || '');
       setAmount(initialDeal.amount || 0);
-      setCurrency(initialDeal.currency || 'IRR');
+      setCurrency(initialDeal.currency || '');
       setPipelineId(initialDeal.pipelineId || selectedPipelineId);
       setExpectedCloseDate(initialDeal.expectedCloseDate || '۱۴۰۵/۰۶/۳۱');
       setLeadSource(initialDeal.leadSource || 'پیامک');
@@ -190,7 +190,7 @@ export default function DealModal({
       setVisibility(initialDeal.visibilityPermission || 'responsible_only');
       setSelectedContactId(initialDeal.contactId);
       setSelectedPriceListId(initialDeal.priceListId || priceLists[0]?.id || '');
-      setPaymentMethod(initialDeal.paymentMethod || 'cash');
+      setPaymentMethod(initialDeal.paymentMethod || '');
 
       const foundStageIdx = activeStages.findIndex((s) => s.id === initialDeal.stageId);
       setStageIndex(foundStageIdx >= 0 ? foundStageIdx : 0);
@@ -251,13 +251,13 @@ export default function DealModal({
       setSelectedBuyer(null);
       setSelectedContactId(undefined);
       setSelectedPriceListId(priceLists[priceLists.length - 1]?.id || priceLists[0]?.id || '');
-      setPaymentMethod('cash');
+      setPaymentMethod('');
       setTitle('معامله جدید');
       setIsTitleManual(false);
       setCustomerSearchQuery('');
       setCompanyName('');
       setAmount(0);
-      setCurrency('IRR');
+      setCurrency('');
       setPipelineId(selectedPipelineId);
       setExpectedCloseDate('');
       setStageIndex(0);
@@ -357,13 +357,8 @@ export default function DealModal({
     if (raw?.priceListId) {
       setSelectedPriceListId(raw.priceListId);
     }
-    if (raw?.paymentProfile?.defaultMethod) {
-      setPaymentMethod(raw.paymentProfile.defaultMethod);
-    } else if (raw?.paymentProfile?.allowedMethods?.length) {
-      setPaymentMethod(raw.paymentProfile.allowedMethods[0]);
-    } else {
-      setPaymentMethod('cash');
-    }
+    // Customer selection is not a payment choice; require the user to explicitly select a method later.
+    setPaymentMethod('');
 
     setIsCustomerDropdownOpen(false);
 
@@ -421,7 +416,7 @@ export default function DealModal({
     'check',
   ];
   const isSelectedMethodNotAllowed =
-    !!activeContactRecord && !allowedMethods.includes(paymentMethod);
+    !!activeContactRecord && Boolean(paymentMethod) && !allowedMethods.includes(paymentMethod as PaymentMethodType);
   const creditLimit = activeContactRecord?.paymentProfile?.creditLimit || 0;
   const creditUsed = activeContactRecord?.paymentProfile?.creditUsed || 0;
   const remainingCredit = Math.max(0, creditLimit - creditUsed);
@@ -433,6 +428,7 @@ export default function DealModal({
 
   // Submit Deal
   const handleSave = (isWon: boolean) => {
+    if (!currency) return;
     const customerDisplayName =
       selectedBuyer?.name || customerSearchQuery.trim() || 'مشتری بدون نام';
     const chosenStage = isWon
@@ -478,7 +474,7 @@ export default function DealModal({
       contactId: selectedContactId,
       priceListId: activePriceList?.id || selectedPriceListId || undefined,
       gradeCode: activePriceList?.code,
-      paymentMethod,
+      paymentMethod: paymentMethod || undefined,
       title: title.trim() || `معامله ${customerDisplayName}`,
       customerName: customerDisplayName,
       companyName: companyName.trim(),
@@ -682,10 +678,13 @@ export default function DealModal({
                   dir="ltr"
                 />
                 <select
+                  required
+                  aria-label="واحد پول معامله"
                   value={currency}
                   onChange={(e) => setCurrency(e.target.value)}
                   className="bg-slate-50 border-r border-slate-300 px-3 text-xs font-semibold text-slate-700 cursor-pointer outline-none"
                 >
+                  <option value="">انتخاب ارز</option>
                   <option value="IRR">IRR</option>
                   <option value="TOMAN">تومان</option>
                   <option value="USD">USD</option>
@@ -694,9 +693,10 @@ export default function DealModal({
               </div>
               {Number(amount) > 0 && (
                 <div className="text-[11px] text-slate-500 mt-1 font-mono tabular-nums">
-                  {toPersianDigits(formatIRR(Number(amount)))} {currency}
+                  {toPersianDigits(formatCurrency(Number(amount), currency))}
                 </div>
               )}
+              {!currency && <p role="status" className="mt-1 text-[11px] text-amber-700">برای ذخیره معامله، ارز را صریحاً انتخاب کنید.</p>}
             </div>
 
             {/* 4.5 گرید لیست قیمت و روش پرداخت معامله (متصل به پروفایل مشتری) */}
@@ -768,6 +768,13 @@ export default function DealModal({
                     );
                   })}
                 </div>
+                {!paymentMethod && (
+                  <p className="mt-1.5 text-[10px] text-amber-700">
+                    {activeContactRecord && allowedMethods.length === 0
+                      ? 'روش مجاز برای این مشتری ثبت نشده است؛ در صورت تعیین برای همین معامله، انتخاب را صریحاً ثبت کنید.'
+                      : 'روش پرداخت برای این معامله هنوز انتخاب نشده است.'}
+                  </p>
+                )}
               </div>
 
               {activeContactRecord && paymentMethod === 'credit' && (
@@ -1342,6 +1349,7 @@ export default function DealModal({
             <button
               type="button"
               onClick={() => handleSave(false)}
+              disabled={!currency}
               className="bg-[#2563eb] hover:bg-[#1d4ed8] text-white px-5 py-2 rounded-md font-bold text-xs transition-colors shadow-xs cursor-pointer"
             >
               ذخیره معامله
@@ -1351,6 +1359,7 @@ export default function DealModal({
             <button
               type="button"
               onClick={() => handleSave(true)}
+              disabled={!currency}
               className="bg-[#0da574] hover:bg-[#0b8a61] text-white px-5 py-2 rounded-md font-bold text-xs transition-colors shadow-xs cursor-pointer flex items-center gap-1.5"
             >
               <Check className="w-4 h-4" />

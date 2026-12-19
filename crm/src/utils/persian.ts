@@ -12,8 +12,54 @@ export function formatIRR(amount: number): string {
   return `${toPersianDigits(formatted)} IRR`;
 }
 
+export type CrmCurrency = 'IRR' | 'TOMAN';
+
+export function formatCurrency(amount: number, currency?: CrmCurrency | string | null): string {
+  const code = typeof currency === 'string' ? currency.trim().toUpperCase() : '';
+  const unit = code === 'TOMAN' ? 'تومان' : code === 'IRR' ? 'ریال'
+    : code === 'USD' || code === 'EUR' ? code
+      : 'واحد پول نامشخص';
+  const value = Number(amount);
+  const formatted = Number.isFinite(value) ? toPersianDigits(value.toLocaleString('en-US')) : 'مبلغ نامشخص';
+  return `${formatted} ${unit}`;
+}
+
+/** Convert explicit TOMAN/IRR amounts to the smallest common unit; never guess. */
+export function amountInRial(amount: unknown, currency?: CrmCurrency | string | null): number | null {
+  if (amount === null || amount === undefined || amount === '') return null;
+  const value = Number(amount);
+  if (!Number.isFinite(value)) return null;
+  if (currency === 'IRR') return value;
+  if (currency === 'TOMAN') return value * 10;
+  return null;
+}
+
+export function convertCurrency(amount: unknown, from?: CrmCurrency | string | null, to?: CrmCurrency | string | null): number | null {
+  const amountRial = amountInRial(amount, from);
+  if (amountRial === null) return null;
+  if (to === 'IRR') return amountRial;
+  if (to === 'TOMAN') return amountRial / 10;
+  return null;
+}
+
 export function formatPersianNumber(n: number): string {
   return toPersianDigits(n.toLocaleString('en-US'));
+}
+
+export function formatExactPersianDateTime(value?: string | null): string | null {
+  if (!value) return null;
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return null;
+  try {
+    return new Intl.DateTimeFormat('fa-IR', {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+      timeZone: 'Asia/Tehran',
+      hourCycle: 'h23',
+    }).format(date);
+  } catch {
+    return null;
+  }
 }
 
 export function toEnglishDigits(str: string): string {
@@ -71,9 +117,10 @@ function threeDigitsToPersian(n: number): string {
 
 export function numberToPersianWords(
   amount: number,
-  currency: 'IRR' | 'TOMAN' = 'IRR'
+  currency?: CrmCurrency | string | null
 ): string {
-  const unitLabel = currency === 'TOMAN' ? 'تومان' : 'ریال';
+  const unitLabel = currency === 'TOMAN' ? 'تومان' : currency === 'IRR' ? 'ریال'
+    : currency === 'USD' || currency === 'EUR' ? currency : 'واحد پول نامشخص';
   const rounded = Math.round(Math.abs(Number(amount) || 0));
   if (rounded === 0) return `صفر ${unitLabel}`;
 
