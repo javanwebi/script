@@ -253,6 +253,7 @@ export const CRM_ENDPOINT_POLICIES: readonly Policy[] = [
  * website API-key routes, signed callbacks, and customer share-token portals. */
 export const CRM_NON_STAFF_ENDPOINTS = [
   { method: 'GET', path: '/api/health', guard: 'public-health' },
+  { method: 'GET', path: '/healthz', guard: 'public-health' },
   { method: 'GET', path: '/api/auth/status', guard: 'public-auth-status' },
   { method: 'POST', path: '/api/auth/setup-admin', guard: 'first-run-locked' },
   { method: 'POST', path: '/api/auth/login', guard: 'rate-limited-password-auth' },

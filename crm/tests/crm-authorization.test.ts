@@ -86,6 +86,12 @@ test('all active staff CRM route registrations are covered by the explicit endpo
   }
 });
 
+test('release health is explicitly public for GET only and does not widen internal API access', () => {
+  assert.equal(resolveCrmNonStaffEndpoint('GET','/healthz')?.guard,'public-health');
+  assert.equal(resolveCrmNonStaffEndpoint('POST','/healthz'),null);
+  assert.equal(resolveCrmNonStaffEndpoint('GET','/healthz/anything'),null);
+});
+
 test('SMS inbound webhook requires a configured secret and compares it safely', () => {
   assert.equal(isSmsWebhookSecretValid('gateway-secret', 'gateway-secret'), true);
   assert.equal(isSmsWebhookSecretValid('gateway-secret', 'wrong-secret'), false);
