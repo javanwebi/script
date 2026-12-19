@@ -10,7 +10,7 @@ export class CustomerImportError extends Error {
 }
 export function sepidarCustomerFeaturePolicy(env: NodeJS.ProcessEnv) {
   const hasDatabase = env.CRM_RUNTIME_BACKEND === 'postgres' && env.DATA_BACKEND === 'postgres' &&
-    env.DATABASE_SCHEMA === 'adopted' && env.CRM_PREVIEW_MODE !== '1' && Boolean(env.DATABASE_ENV);
+    env.DATABASE_SCHEMA === 'crm' && env.CRM_PREVIEW_MODE !== '1' && Boolean(env.DATABASE_ENV);
   const allowApply = hasDatabase && env.CRM_SEPIDAR_CUSTOMER_IMPORT === '1' &&
     env.NODE_ENV !== 'production' && ['test', 'staging'].includes(env.DATABASE_ENV!);
   const allowPreview = hasDatabase && (env.CRM_SEPIDAR_CUSTOMER_PREVIEW === '1' || allowApply);

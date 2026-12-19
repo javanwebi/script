@@ -22,7 +22,7 @@ test('sandbox collection uses GET, maps exact fixture fields, and rejects duplic
 });
 
 test('the single live CRM can enable read-only preview, but never persistence',()=>{
- const prod={CRM_RUNTIME_BACKEND:'postgres',DATA_BACKEND:'postgres',DATABASE_SCHEMA:'adopted',DATABASE_ENV:'production',NODE_ENV:'production'};
+ const prod={CRM_RUNTIME_BACKEND:'postgres',DATA_BACKEND:'postgres',DATABASE_SCHEMA:'crm',DATABASE_ENV:'production',NODE_ENV:'production'};
  assert.deepEqual(sepidarCustomerFeaturePolicy(prod),{allowPreview:false,allowApply:false});
  const policy=sepidarCustomerFeaturePolicy({...prod,CRM_SEPIDAR_CUSTOMER_PREVIEW:'1',CRM_SEPIDAR_CUSTOMER_IMPORT:'1'});
  assert.deepEqual(policy,{allowPreview:true,allowApply:false});
@@ -167,7 +167,7 @@ test('full selected catalog reads include more than 10,000 rows and validate mal
 });
 test('root approved read-only runtime config requires production PostgreSQL and a real registered device; ignores extra credential keys',async()=>{
  const {publicKey}=generateKeyPairSync('rsa',{modulusLength:2048});
- const prod={NODE_ENV:'production',CRM_RUNTIME_BACKEND:'postgres',DATA_BACKEND:'postgres',DATABASE_SCHEMA:'adopted',DATABASE_ENV:'production'};
+ const prod={NODE_ENV:'production',CRM_RUNTIME_BACKEND:'postgres',DATA_BACKEND:'postgres',DATABASE_SCHEMA:'crm',DATABASE_ENV:'production'};
  const config={version:1,enabled:true,origin:'https://example.test',integrationId:'7',authorization:'raw',publicKeyPem:publicKey.export({type:'spki',format:'pem'}).toString()};
  const cfg=approvedSepidarResourceEnv(prod,config);
  assert.ok(cfg);

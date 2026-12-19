@@ -70,7 +70,8 @@ test('the admin opens the standalone CRM bundle; no legacy preview VPS or Nginx 
   const release = read('ops/deploy-crm-bundle.py');
   assert.match(release, /CRM_RUNTIME_BACKEND.*postgres/);
   assert.match(release, /DATA_BACKEND.*postgres/);
-  assert.match(release, /DATABASE_SCHEMA.*adopted/);
+  assert.match(release, /DATABASE_SCHEMA.*crm/);
+  assert.match(release, /CRM_DATABASE_NAME.*sanatpish_crm/);
   assert.doesNotMatch(release, /deploy-crm-preview-vps/);
   assert.ok(!fs.existsSync(path.join(root, 'ops/deploy-crm-preview-vps.sh')));
 });

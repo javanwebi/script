@@ -8,6 +8,7 @@ import {
   appendCustomerEventInDb,
   computeProformaFinancials,
   crmRepo,
+  installCrmRepositoryAdapter,
   formatJalaliDate,
   formatPersianDateTime,
   generateSupabaseSqlSchema,
@@ -56,6 +57,7 @@ import { createOperationsRouter } from './server/routes/operationsRoutes.ts';
 import { createFinanceSupplyRouter } from './server/routes/financeSupplyRoutes.ts';
 import { createCrmModulesRouter } from './server/routes/crmModulesRoutes.ts';
 import { createDossierRouter } from './server/routes/dossierRoutes.ts';
+import { createPostgresCrmRuntime } from './server/postgresRuntime.ts';
 import { createSepidarCustomerImportRouter } from './server/routes/sepidarCustomerImportRoutes.ts';
 import { createModuleDataRouter } from './server/routes/moduleDataRoutes.ts';
 import { crmAuthorizationMiddleware } from './server/authorization.ts';
@@ -63,10 +65,16 @@ import { CustomerPortalOwnershipError, customerPortalOperations, isPortalCustome
 
 dotenv.config();
 
+const CRM_PREVIEW_MODE = process.env.CRM_PREVIEW_MODE === '1';
+const CRM_POSTGRES_RUNTIME = process.env.CRM_RUNTIME_BACKEND === 'postgres';
+const postgresCrmRuntime = CRM_POSTGRES_RUNTIME ? createPostgresCrmRuntime() : null;
+if (postgresCrmRuntime) installCrmRepositoryAdapter(postgresCrmRuntime.adapter);
+
 export const app = express();
-const PORT = 3000;
+const PORT = Number(process.env.PORT || 3000);
 
 app.use(express.json({ limit: '15mb' }));
+if (postgresCrmRuntime) app.use(postgresCrmRuntime.middleware);
 
 // Block any direct HTTP access to the server-side JSON database directory
 app.use('/data', (_req, res) => {
@@ -3700,6 +3708,22 @@ app.post('/api/didar/sms/send', (req, res) => {
 
 // Start Vite or Static Server
 async function startServer() {
+  if (CRM_PREVIEW_MODE && CRM_POSTGRES_RUNTIME) {
+    throw new Error('CRM_PREVIEW_AND_POSTGRES_RUNTIME_CANNOT_BE_ENABLED_TOGETHER.');
+  }
+  if (process.env.NODE_ENV === 'production' && !postgresCrmRuntime) {
+    throw new Error('CRM_RUNTIME_BACKEND_REQUIRED: production CRM must use PostgreSQL; JSON fallback is disabled.');
+  }
+  if (CRM_POSTGRES_RUNTIME && (
+    process.env.DATA_BACKEND !== 'postgres' ||
+    process.env.DATABASE_SCHEMA !== 'crm' ||
+    !process.env.DATABASE_ENV ||
+    !process.env.DATABASE_URL
+  )) {
+    throw new Error('CRM_POSTGRES_RUNTIME_CONFIGURATION_INVALID: configure the dedicated CRM PostgreSQL database explicitly.');
+  }
+  if (postgresCrmRuntime) await postgresCrmRuntime.warm();
+
   if (process.env.NODE_ENV !== 'production') {
     const vite = await createViteServer({
       server: { middlewareMode: true },
@@ -3716,7 +3740,11 @@ async function startServer() {
 
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`Sanatpish CRM Server running on port ${PORT}`);
-    startSanatpishBackgroundPoller();
+    if (!CRM_PREVIEW_MODE) {
+      startSanatpishBackgroundPoller(postgresCrmRuntime?.runWithSnapshot);
+    } else {
+      console.log('CRM_PREVIEW_READ_ONLY_ENABLED');
+    }
   });
 }
 

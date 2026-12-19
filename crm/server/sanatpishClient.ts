@@ -971,16 +971,20 @@ export async function pollSanatpishNow(options: {
   return activePollPromise;
 }
 
-export function startSanatpishBackgroundPoller() {
+export function startSanatpishBackgroundPoller(
+  runWithSnapshot: <T>(operation: () => Promise<T> | T) => Promise<T> = async (operation) => await operation(),
+) {
   if (pollerIntervalHandle) return;
 
   const runTick = async () => {
     try {
-      const db = crmRepo.read();
-      if (!db.syncState?.pollingEnabled || db.syncState?.isPaused) return;
-      const creds = getEffectiveSanatpishCredentials();
-      if (!creds.clientId || !creds.clientSecret) return;
-      await pollSanatpishNow({ trigger: 'poller' });
+      await runWithSnapshot(async () => {
+        const db = crmRepo.read();
+        if (!db.syncState?.pollingEnabled || db.syncState?.isPaused) return;
+        const creds = getEffectiveSanatpishCredentials();
+        if (!creds.clientId || !creds.clientSecret) return;
+        await pollSanatpishNow({ trigger: 'poller' });
+      });
     } catch {
       // Errors are persisted inside syncState & apiAuditLogs
     }

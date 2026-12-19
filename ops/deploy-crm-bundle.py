@@ -57,8 +57,9 @@ def inspect_runtime(d):
     need(not any(m.get('Destination','').startswith('/workspace/crm/dist') for m in d.get('Mounts',[])), 'DIST_HAS_SEPARATE_MOUNT')
     env=dict(e.split('=',1) for e in config.get('Env',[]) if '=' in e)
     need(env.get('CRM_RUNTIME_BACKEND')=='postgres' and env.get('DATA_BACKEND')=='postgres' and
-         env.get('DATABASE_SCHEMA')=='adopted' and env.get('NODE_ENV')=='production' and
-         env.get('CRM_PREVIEW_MODE')!='1', 'UNEXPECTED_CRM_RUNTIME')
+         env.get('DATABASE_SCHEMA')=='crm' and env.get('CRM_DATABASE_NAME')=='sanatpish_crm' and
+         env.get('DATABASE_ENV')=='production' and env.get('DATABASE_SSL')=='require' and
+         env.get('NODE_ENV')=='production' and env.get('CRM_PREVIEW_MODE')!='1', 'UNEXPECTED_CRM_RUNTIME')
     return d['Id']
 
 def runtime_id():

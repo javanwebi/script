@@ -1280,27 +1280,35 @@ export function createCrmModulesRouter(): Router {
     res.json({ ok: true, data: updated });
   });
 
-  router.get('/api/crm/backups', requireStaffAuth, requirePermission('settings', 'view'), (_req, res) => {
-    res.json({ ok: true, data: crmRepo.listBackups() });
+  router.get('/api/crm/backups', requireStaffAuth, requirePermission('settings', 'view'), async (_req, res) => {
+    try {
+      res.json({ ok: true, data: await crmRepo.listBackups() });
+    } catch (error) {
+      res.status(503).json({ ok: false, error: error instanceof Error ? error.message : 'بازیابی فهرست پشتیبان ناموفق بود.' });
+    }
   });
 
-  router.post('/api/crm/backups', requireStaffAuth, requirePermission('settings', 'edit'), (req, res) => {
+  router.post('/api/crm/backups', requireStaffAuth, requirePermission('settings', 'edit'), async (req, res) => {
     const ctx = req.staffAuth!;
-    const bk = crmRepo.createBackup(String(req.body?.reason || 'manual'));
-    crmRepo.update((d) => {
-      appendSecurityAuditLogInDb(d, {
-        userId: ctx.user.id,
-        userName: ctx.user.fullName,
-        action: 'backup_created',
-        module: 'settings',
-        status: 'success',
-        details: bk.fileName,
+    try {
+      const bk = await crmRepo.createBackup(String(req.body?.reason || 'manual'));
+      crmRepo.update((d) => {
+        appendSecurityAuditLogInDb(d, {
+          userId: ctx.user.id,
+          userName: ctx.user.fullName,
+          action: 'backup_created',
+          module: 'settings',
+          status: 'success',
+          details: bk.fileName,
+        });
       });
-    });
-    res.status(201).json({ ok: true, data: bk });
+      res.status(201).json({ ok: true, data: bk });
+    } catch (error) {
+      res.status(503).json({ ok: false, error: error instanceof Error ? error.message : 'تهیه نسخه پشتیبان ناموفق بود.' });
+    }
   });
 
-  router.post('/api/crm/backups/restore', requireStaffAuth, requirePermission('settings', 'approve'), (req, res) => {
+  router.post('/api/crm/backups/restore', requireStaffAuth, requirePermission('settings', 'approve'), async (req, res) => {
     const ctx = req.staffAuth!;
     if (!ctx.isSuperAdmin) {
       return res.status(403).json({ ok: false, error: 'بازیابی نسخه پشتیبان فقط توسط مدیر مجموعه مجاز است.' });
@@ -1308,7 +1316,7 @@ export function createCrmModulesRouter(): Router {
     const { fileName } = req.body || {};
     if (!fileName) return res.status(400).json({ ok: false, error: 'نام فایل پشتیبان الزامی است.' });
     try {
-      crmRepo.restoreBackup(String(fileName));
+      await crmRepo.restoreBackup(String(fileName));
       crmRepo.update((d) => {
         appendSecurityAuditLogInDb(d, {
           userId: ctx.user.id,
@@ -1326,7 +1334,7 @@ export function createCrmModulesRouter(): Router {
   });
 
   // Safe Factory Reset: wipes all operational/test records while preserving users, roles, settings, and price list structures
-  router.post('/api/crm/system/factory-reset', requireStaffAuth, (req, res) => {
+  router.post('/api/crm/system/factory-reset', requireStaffAuth, async (req, res) => {
     const ctx = req.staffAuth!;
     if (!ctx.isSuperAdmin && !hasStaffPermission(ctx, 'settings', 'approve')) {
       return res.status(403).json({
@@ -1337,7 +1345,12 @@ export function createCrmModulesRouter(): Router {
 
     const { keepCatalog = true, nextSerial = 1001 } = req.body || {};
     const serialStart = Math.max(1, Math.floor(Number(nextSerial) || 1001));
-    const bk = crmRepo.createBackup('pre_factory_reset');
+    let bk;
+    try {
+      bk = await crmRepo.createBackup('pre_factory_reset');
+    } catch (error) {
+      return res.status(503).json({ ok: false, error: error instanceof Error ? error.message : 'تهیه نسخه پشتیبان پیش از بازنشانی ناموفق بود.' });
+    }
     const now = new Date().toISOString();
 
     crmRepo.update((d) => {
