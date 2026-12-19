@@ -1,3 +1,4 @@
+import {checkSepidarSale,sepidarSalesRequired} from '../sepidarSalesGate.ts';
 import { Router } from 'express';
 import crypto from 'crypto';
 import {
@@ -244,7 +245,7 @@ export function createFinanceSupplyRouter(): Router {
   });
 
   // Financial approval / rejection (STRICT backend authorization: requires approve_payment or finance:approve)
-  router.post('/api/crm/finance/payments/:id/verify', requireStaffAuth, (req, res) => {
+  router.post('/api/crm/finance/payments/:id/verify', requireStaffAuth, async (req, res) => {
     const ctx = req.staffAuth!;
     const allowed =
       ctx.isSuperAdmin ||
@@ -287,6 +288,12 @@ export function createFinanceSupplyRouter(): Router {
       });
     }
 
+    if(decision==='approved'&&(target.method==='credit'||target.legs.some(leg=>leg.method==='credit'))){
+      // A credit allocation is not a recorded cash receipt; require confirmed customer evidence.
+      const gate=await checkSepidarSale(db,{creditContactId:target.contactId,requireCredit:true});
+      if(!gate.ok)return res.status(409).json(gate);
+      if(sepidarSalesRequired(process.env))return res.status(409).json({ok:false,code:'CREDIT_RESERVATION_REQUIRED',error:'تأیید فروش اعتباری از مسیر رزرو اعتبار انجام می‌شود، نه ثبت دریافت وجه.'});
+    }
     const now = new Date().toISOString();
     let updated!: PaymentRecord;
 
@@ -516,7 +523,7 @@ export function createFinanceSupplyRouter(): Router {
     });
   });
 
-  router.post('/api/crm/finance/credit-reservations', requireStaffAuth, (req, res) => {
+  router.post('/api/crm/finance/credit-reservations', requireStaffAuth, async (req, res) => {
     const ctx = req.staffAuth!;
     const allowed =
       ctx.isSuperAdmin ||
@@ -533,9 +540,28 @@ export function createFinanceSupplyRouter(): Router {
     const contact = db.contacts.find((c) => c.id === contactId);
     if (!contact) return res.status(404).json({ ok: false, error: 'مشتری یافت نشد.' });
 
+    const relatedOrder=orderId?db.orders.find(o=>o.id===orderId):undefined;
+    const relatedProforma=proformaId?db.proformas.find(p=>p.id===proformaId):undefined;
+    if((!orderId&&!proformaId)||(orderId&&!relatedOrder)||(proformaId&&!relatedProforma)||
+      (relatedOrder&&relatedOrder.contactId!==contact.id)||(relatedProforma&&relatedProforma.contactId!==contact.id)||
+      (relatedOrder&&relatedProforma&&relatedOrder.proformaId!==relatedProforma.id)||
+      (relatedOrder&&relatedOrder.currency!==currency)||(relatedProforma&&relatedProforma.currency!==currency)||
+      !['IRR','TOMAN'].includes(currency)||!contact.paymentProfile?.allowedMethods?.includes('credit')){
+      return res.status(409).json({ok:false,code:'CREDIT_DOCUMENT_LINK_INVALID',error:'رزرو اعتبار باید با مشتری، ارز و سند فروش دارای مجوز اعتبار منطبق باشد.'});
+    }
     const numAmt = Math.round(Number(amount) || 0);
     if (numAmt <= 0) return res.status(400).json({ ok: false, error: 'مبلغ رزرو اعتبار نامعتبر است.' });
 
+    const linkedAmount=relatedOrder?.payableAmount??relatedProforma?.payableAmount??0;
+    const existing=db.creditReservations.filter(r=>r.status==='reserved'&&(
+      (orderId&&r.orderId===orderId)||(proformaId&&r.proformaId===proformaId)||
+      (relatedOrder?.proformaId&&r.proformaId===relatedOrder.proformaId)));
+    if(existing.length||numAmt!==linkedAmount||(relatedOrder&&relatedOrder.paymentMethod!=='credit')||
+      (relatedProforma&&relatedProforma.selectedPaymentMethod!=='credit')){
+      return res.status(409).json({ok:false,code:'CREDIT_RESERVATION_AMOUNT_INVALID',error:'رزرو تکراری یا مبلغ نامنطبق با سند اعتباری مجاز نیست.'});
+    }
+    const gate=await checkSepidarSale(db,{creditContactId:contact.id,requireCredit:true,creditAmount:numAmt,creditCurrency:currency});
+    if(!gate.ok)return res.status(409).json(gate);
     const now = new Date().toISOString();
     const resv: CreditReservationRecord = {
       id: `cred-${crypto.randomUUID()}`,
@@ -775,7 +801,7 @@ export function createFinanceSupplyRouter(): Router {
     res.status(201).json({ ok: true, data: created });
   });
 
-  router.patch('/api/crm/supply/:id', requireStaffAuth, requirePermission('supply', 'edit'), (req, res) => {
+  router.patch('/api/crm/supply/:id', requireStaffAuth, requirePermission('supply', 'edit'), async (req, res) => {
     const ctx = req.staffAuth!;
     const db = crmRepo.read();
     const existingSupply = db.supplyRequests.find((s) => s.id === req.params.id);
@@ -804,6 +830,10 @@ export function createFinanceSupplyRouter(): Router {
     const nextStatus = patch.status ?? existingSupply.status;
     if (nextStatus === 'available' && nextAvailable < Number(existingSupply.requestedQty)) return res.status(409).json({ ok: false, code: 'SUPPLY_AVAILABLE_QUANTITY_REQUIRED', error: 'برای اعلام موجودی، تعداد قابل‌دسترس باید نیاز سفارش را پوشش دهد.' });
     if (['reserved', 'ready_for_delivery'].includes(nextStatus) && nextReserved < Number(existingSupply.requestedQty)) return res.status(409).json({ ok: false, code: 'SUPPLY_RESERVATION_REQUIRED', error: 'برای رزرو یا آمادگی تحویل، رزرو کامل تعداد درخواستی الزامی است.' });
+    if(['available','reserved','ready_for_delivery'].includes(nextStatus)){
+      const gate=await checkSepidarSale(db,{items:[{sku:existingSupply.sku}],resources:['stock']});
+      if(!gate.ok)return res.status(409).json(gate);
+    }
     const now = new Date().toISOString();
     let updated!: SupplyRequestRecord;
     crmRepo.update((d) => {

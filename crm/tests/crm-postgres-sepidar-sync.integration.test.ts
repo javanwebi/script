@@ -2,7 +2,9 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {generateKeyPairSync} from 'node:crypto';
 import {database,closeDatabase} from '../../server/db/connection.ts';
-import {configureSepidarDurableSync,disableSepidarDurableSync,runSepidarDurableSyncCycle,sepidarDurableSyncStatus,readSepidarOperationalPage,readSepidarCustomerDossier} from '../server/sepidarDurableSync.ts';
+import {configureSepidarDurableSync,disableSepidarDurableSync,runSepidarDurableSyncCycle,sepidarDurableSyncStatus,readSepidarOperationalPage,readSepidarCustomerDossier,checkSepidarSalesEvidence} from '../server/sepidarDurableSync.ts';
+
+import {checkSepidarSale} from '../server/sepidarSalesGate.ts';
 
 test('durable Sepidar GET sync encrypts keys, persists changed stock, fences overlapping/revoked workers and retains last good data',async()=>{
   const url=new URL(process.env.CRM_ROUNDTRIP_TEST_DATABASE_URL||'postgresql://invalid/invalid');
@@ -35,6 +37,7 @@ test('durable Sepidar GET sync encrypts keys, persists changed stock, fences ove
     if(url.pathname==='/api/invoices/')return json([
       {InvoiceID:3,Number:103,Date:'2026-01-01',CustomerRef:71,CurrencyRef:1,Price:300,NetPrice:290}
     ]);
+    if(url.pathname==='/api/PriceNoteItems')return json([{PriceNoteItemID:1,ItemRef:1,UnitRef:1,SaleTypeRef:1,CustomerGroupingRef:null,TracingRef:null,Fee:100}]);
     if(url.pathname==='/api/Items')return json([{ItemID:1,Code:'P1',Title:'Fixture product',UnitID:1,IsActive:true}]);
     if(url.pathname==='/api/Stocks')return json([{StockID:2,Code:'W2',Title:'Fixture warehouse',IsActive:true}]);
     if(url.pathname==='/api/Items/Inventories/'){if(block){entered();await block;}return fail?json({},502):json([{ItemRef:1,StockeRef:2,TracingRef:null,Quantity:quantity}]);}
@@ -44,7 +47,7 @@ test('durable Sepidar GET sync encrypts keys, persists changed stock, fences ove
     return (await database().query("SELECT rows,row_count FROM crm.sepidar_sync_snapshots WHERE resource='stock'")).rows[0];
   }
   try {
-    await configureSepidarDurableSync(env,credentials,['stock','products','warehouses'],request);
+    await configureSepidarDurableSync(env,credentials,['stock','products','warehouses','prices'],request);
     const sealed=(await database().query('SELECT encrypted_credentials FROM crm.sepidar_sync_config WHERE id=1')).rows[0].encrypted_credentials;
     assert.ok(typeof sealed==='string'&&!sealed.includes(credentials.loginToken));
     assert.equal((await sepidarDurableSyncStatus(env)).enabled,true);
@@ -56,7 +59,15 @@ test('durable Sepidar GET sync encrypts keys, persists changed stock, fences ove
     assert.equal(page.sourceRecords[0].productLabel,'Fixture product');
     assert.equal(page.sourceRecords[0].warehouseLabel,'Fixture warehouse');
     assert.equal((await readSepidarOperationalPage(env,'stock',0,'999')).sourceRecords.length,0);
-    assert.equal((await readSepidarOperationalPage(env,'prices')).status,'not_selected');
+    assert.equal((await readSepidarOperationalPage(env,'prices')).status,'recent');
+    assert.equal(await checkSepidarSalesEvidence(env,['P1'],['prices','stock']),'recent');
+    assert.equal(await checkSepidarSalesEvidence(env,['unknown'],['prices']),'missing_mapping');
+    const eligibleDb={priceListItems:[{sku:'SKU1',accountingCode:'P1',isActive:true}]} as any;
+    assert.equal((await checkSepidarSale(eligibleDb,{items:[{sku:'SKU1'}],resources:['prices','stock']},env)).ok,true);
+    assert.equal((await checkSepidarSale(eligibleDb,{items:[{sku:'unmapped'}],resources:['prices']},env)).ok,false);
+    await database().query("UPDATE crm.sepidar_sync_snapshots SET read_at=now()-interval '121 seconds' WHERE resource='prices'");
+    assert.equal(await checkSepidarSalesEvidence(env,['P1'],['prices']),'stale');
+    assert.equal((await checkSepidarSale(eligibleDb,{items:[{sku:'SKU1'}],resources:['prices']},env)).ok,false);
     quantity=8;
     assert.equal(await runSepidarDurableSyncCycle(env,request),'ok');
     assert.equal((await snapshot()).rows[0].quantity,8);
@@ -90,13 +101,13 @@ test('durable Sepidar GET sync encrypts keys, persists changed stock, fences ove
     // A CRM-local approval is mandatory; unrelated customers' documents never leave the read model.
     await database().query(`INSERT INTO crm.contacts (
       id,source_system,external_id,name,type,accounting_code,customer_code,owner,
-      commercial_data_status,portal_account_enabled,portal_account_status,portal_account_site_url,portal_account_username,
+      price_list_id,grade_code,payment_profile_default_method,portal_account_enabled,portal_account_status,portal_account_site_url,portal_account_username,
       created_at_date,raw_date,updated_at,accent_color,
       payment_profile_cash_discount_percent,payment_profile_credit_limit,payment_profile_credit_used,
       payment_profile_credit_term_days,payment_profile_check_limit,payment_profile_check_max_days,
       payment_profile_active_checks_count,payment_profile_active_checks_amount
       ) VALUES ('cnt-sync-test-71','crm','fixture-sync-71','Fixture customer','person','SYNC-TEST-71','C-SYNC-TEST-71','Fixture',
-      'needs_review',false,'not_created','','','2026-01-01','2026-01-01',now()::text,'teal',0,0,0,0,0,0,0,0)`);
+      'fixture-price-list','E','cash',false,'not_created','','','2026-01-01','2026-01-01',now()::text,'teal',0,0,0,0,0,0,0,0)`);
     await configureSepidarDurableSync(env,credentials,['customers','proformas','invoices'],request);
     assert.equal(await runSepidarDurableSyncCycle(env,request),'ok');
     const contactId='cnt-sync-test-71';
@@ -111,6 +122,13 @@ test('durable Sepidar GET sync encrypts keys, persists changed stock, fences ove
     const linked=await readSepidarCustomerDossier(env,contactId,0,true,{actorId:'fixture-admin',confirmation:candidate.candidate!.confirmation});
     assert.equal(linked.status,'recent');
     assert.equal(linked.customer?.remainder,11);
+    assert.equal((await checkSepidarSale({priceListItems:[]} as any,{creditContactId:contactId,requireCredit:true},env)).ok,true);
+    const creditDb={priceListItems:[],contacts:[{id:contactId,currentDebt:0,paymentProfile:{creditLimit:50,creditUsed:0}}],creditReservations:[]} as any;
+    const creditRequest={creditContactId:contactId,requireCredit:true,creditAmount:10,creditCurrency:'IRR'};
+    assert.equal((await checkSepidarSale(creditDb,creditRequest,env)).ok,false);
+    const verifiedCurrencyEnv={...env,CRM_SEPIDAR_CREDIT_CURRENCY:'IRR',CRM_CREDIT_PROFILE_CURRENCY:'IRR'};
+    assert.equal((await checkSepidarSale(creditDb,creditRequest,verifiedCurrencyEnv)).ok,true);
+    assert.equal((await checkSepidarSale(creditDb,{...creditRequest,creditAmount:12},verifiedCurrencyEnv)).ok,false);
     assert.deepEqual(linked.quotations.sourceRecords.map(r=>r.documentNumber),[101]);
     assert.deepEqual(linked.invoices.sourceRecords.map(r=>r.documentNumber),[103]);
     credit=18;

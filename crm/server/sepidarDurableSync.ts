@@ -268,3 +268,41 @@ export async function readSepidarCustomerDossier(env:NodeJS.ProcessEnv,contactId
       quotations:await documents('proformas'),invoices:await documents('invoices')};
   });
 }
+
+/** A current source snapshot + exact accounting-code match is mandatory evidence,
+ * not a substitute for the CRM's approved price policy, UOM or warehouse reservation. */
+export async function checkSepidarSalesEvidence(env:NodeJS.ProcessEnv,codes:readonly string[],resources:readonly ('prices'|'stock')[]) {
+  if(!sepidarDurableSyncEnabled(env))return 'disabled';
+  return withStore(env,async client=>{
+    const binding=sepidarReadSessionBinding(env);
+    const config=(await client.query(`SELECT enabled,state,resources,generation FROM crm.sepidar_sync_config
+      WHERE id=1 AND source_binding=$1 FOR SHARE`,[binding])).rows[0];
+    if(!config?.enabled)return 'disabled';
+    if(config.state!=='ok')return 'stale';
+    const required=['products',...resources];
+    if(required.some(r=>!config.resources.includes(r)))return 'not_selected';
+    const fresh=(await client.query(`SELECT resource FROM crm.sepidar_sync_snapshots
+      WHERE source_binding=$1 AND generation=$2 AND resource=ANY($3::text[])
+        AND read_at>=now()-interval '120 seconds' AND read_at<=now()`,[binding,config.generation,required])).rows;
+    if(fresh.length!==new Set(required).size)return 'stale';
+    if(!codes.length||codes.length>200||codes.some(c=>!c||c.length>100))return 'missing_mapping';
+    const distinct=[...new Set(codes)];
+    const items=(await client.query(`SELECT entry->>'code' AS code, min(entry->>'itemId') AS item_id,
+      bool_and(entry->>'active'='true') AS active FROM crm.sepidar_sync_snapshots s
+      CROSS JOIN LATERAL jsonb_array_elements(s.rows) entry
+      WHERE s.source_binding=$1 AND s.generation=$2 AND s.resource='products'
+        AND entry->>'code'=ANY($3::text[]) GROUP BY entry->>'code' HAVING count(*)=1`,
+      [binding,config.generation,distinct])).rows;
+    if(items.length!==distinct.length||items.some(r=>!r.active||!r.item_id)||new Set(items.map(r=>r.item_id)).size!==items.length)return 'missing_mapping';
+    const ids=items.map(r=>r.item_id);
+    for(const resource of resources){
+      const evidence=(await client.query(`SELECT DISTINCT entry->>'itemId' AS item_id FROM crm.sepidar_sync_snapshots s
+        CROSS JOIN LATERAL jsonb_array_elements(s.rows) entry
+        WHERE s.source_binding=$1 AND s.generation=$2 AND s.resource=$3 AND entry->>'itemId'=ANY($4::text[])
+        AND CASE WHEN $3='prices' THEN (entry->>'fee')::numeric>0 ELSE true END`,
+        [binding,config.generation,resource,ids])).rows;
+      if(evidence.length!==ids.length)return 'missing_evidence';
+    }
+    return 'recent';
+  });
+}

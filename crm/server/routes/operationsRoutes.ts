@@ -1,3 +1,4 @@
+import {checkSepidarSale,sepidarSalesRequired} from '../sepidarSalesGate.ts';
 import { Router } from 'express';
 import crypto from 'crypto';
 import {
@@ -269,7 +270,7 @@ export function createOperationsRouter(): Router {
   });
 
   // ==================== 2. QUICK IN-PERSON SALE & UNIFIED ORDERS ====================
-  router.post('/api/crm/quick-sale', requireStaffAuth, requirePermission('orders', 'create'), (req, res) => {
+  router.post('/api/crm/quick-sale', requireStaffAuth, requirePermission('orders', 'create'), async (req, res) => {
     const ctx = req.staffAuth!;
     const {
       contactId,
@@ -321,6 +322,11 @@ export function createOperationsRouter(): Router {
       if (unauthorized) {
         return res.status(422).json({ ok: false, code: 'CUSTOMER_PAYMENT_PERMISSION_REQUIRED', error: 'اعتبار یا چک فقط با مجوز فعال ثبت‌شده در پرونده مشتری مجاز است.' });
       }
+    }
+    if(createOrderDirectly) {
+      const gate=await checkSepidarSale(db,{items,resources:['prices','stock'],creditContactId:contactId,
+        requireCredit:paymentMethod==='credit'||requestedLegs.some((leg:any)=>leg?.method==='credit')});
+      if(!gate.ok)return res.status(409).json(gate);
     }
     const effTaxEnabled = taxEnabled !== undefined ? Boolean(taxEnabled) : db.sellerProfile.defaultTaxEnabled;
     const effTaxPercent = taxPercent !== undefined ? Number(taxPercent) : db.sellerProfile.defaultTaxPercent ?? 10;
@@ -644,7 +650,7 @@ export function createOperationsRouter(): Router {
   });
 
   // Create order from approved proforma (strictly prevents duplicate orders for same proforma)
-  router.post('/api/crm/orders/from-proforma/:proformaId', requireStaffAuth, requirePermission('orders', 'create'), (req, res) => {
+  router.post('/api/crm/orders/from-proforma/:proformaId', requireStaffAuth, requirePermission('orders', 'create'), async (req, res) => {
     const ctx = req.staffAuth!;
     const db = crmRepo.read();
     const pf = db.proformas.find((p) => p.id === req.params.proformaId);
@@ -680,6 +686,9 @@ export function createOperationsRouter(): Router {
       return res.status(422).json({ ok: false, code: 'PAYMENT_METHOD_NOT_ALLOWED', error: 'این روش پرداخت در پرونده مشتری مجاز نیست.' });
     }
 
+    const gate=await checkSepidarSale(db,{items:pf.items,resources:['prices','stock'],creditContactId:pf.contactId,
+      requireCredit:selectedPaymentMethod==='credit'});
+    if(!gate.ok)return res.status(409).json(gate);
     const now = new Date().toISOString();
     let createdOrder!: OrderRecord;
 
@@ -777,6 +786,14 @@ export function createOperationsRouter(): Router {
     const db = crmRepo.read();
     const target = db.orders.find((o) => o.id === req.params.id);
     if (!target) return res.status(404).json({ ok: false, error: 'سفارش یافت نشد.' });
+
+    // Fulfillment must be derived from its dedicated supply/shipment workflows.
+    if(sepidarSalesRequired(process.env)&&(
+      (req.body?.supplyStatus!==undefined&&req.body.supplyStatus!==target.supplyStatus)||
+      (req.body?.shippingStatus!==undefined&&req.body.shippingStatus!==target.shippingStatus)||
+      (req.body?.status==='completed'&&target.status!=='completed'))) {
+      return res.status(409).json({ok:false,code:'ORDER_WORKFLOW_REQUIRED',error:'وضعیت تأمین و تحویل باید از مسیر انبار و مرسوله ثبت شود.'});
+    }
 
     // Lock price/quantity unless user has explicit approve permission
     if (
