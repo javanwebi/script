@@ -28,7 +28,7 @@ The CRM staff login uses its own salted scrypt hash in `crm.staff_users.password
 
 After deploying a CRM bundle containing the recovery command, run it interactively inside the CRM container from an attached terminal:
 
-`node dist/admin-reset.cjs`
+`cd /workspace/crm && node dist/admin-reset.cjs`
 
 The command prompts twice without echoing the password, requires at least 10 characters, verifies the configured CRM database identity, applies only the additive credential migration, updates exactly the active primary administrator whose username is `admin`, clears password-reset metadata, and revokes that administrator's existing CRM sessions. It never prints or stores the plaintext password. Do not run it against the website database or paste the password into chat, shell arguments, logs, or GitHub.
 
