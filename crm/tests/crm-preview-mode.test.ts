@@ -69,7 +69,11 @@ test('the admin opens the standalone CRM bundle; no legacy preview VPS or Nginx 
   assert.match(admin, /href=\{CRM_WORKSPACE_PATH\}/);
   const pkg = JSON.parse(read('crm/package.json')) as { scripts: Record<string, string> };
   assert.match(pkg.scripts.build, /vite build/);
-  assert.match(pkg.scripts.build, /dist\/server\.cjs/);
+  assert.match(pkg.scripts.build, /node scripts\/build-server\.mjs/);
+  const serverBuild = read('crm/scripts/build-server.mjs');
+  assert.match(serverBuild, /outfile: 'dist\/server\.cjs'/);
+  assert.match(serverBuild, /POSTGRESQL_FIELD_MAPPING\.md/);
+  assert.match(serverBuild, /__CRM_RELEASE_MAPPING_TEXT__/);
   assert.equal(pkg.scripts.start, 'node dist/server.cjs');
   const release = read('ops/deploy-crm-bundle.py');
   assert.match(release, /CRM_RUNTIME_BACKEND.*postgres/);

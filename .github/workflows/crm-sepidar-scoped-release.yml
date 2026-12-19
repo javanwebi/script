@@ -126,6 +126,8 @@ jobs:
         run: test "$(git rev-parse HEAD)" = "$REVIEW_SHA"
       - name: Install pinned dependencies
         run: npm ci --no-audit --no-fund
+      - name: Install CRM-local dependencies and TypeScript version
+        run: npm install --prefix crm --no-package-lock --legacy-peer-deps --ignore-scripts --no-audit --no-fund
       - name: Verify current CRM runtime contracts
         run: |
           npm --prefix crm run lint
