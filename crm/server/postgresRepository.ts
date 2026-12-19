@@ -235,6 +235,35 @@ export class PostgresCrmRepository {
       }
     }
 
+    // A front insertion or swap in a child array (e.g. orders.history) can
+    // collide with UNIQUE(parent_id, position) before its old row is shifted.
+    // Move only existing rows whose planned ordinal changes to free, temporary
+    // non-negative ordinals first. Keep primary/FK identities intact; the
+    // normal write loop sets their final ordinal in this same transaction.
+    for (const spec of selected) {
+      const table=latest.tables.get(spec.name)!;
+      if(!table.columns.has('position'))continue;
+      const primaryKey=table.primaryKey[0];
+      const oldKeys=rowKeysForTable(latest,spec.name);
+      const rows=nextRowsByTable.get(spec.name)||[];
+      const moved=rows.filter(planned=>{
+        const old=previousRows.get(rowKey(spec.name,planned.sourceKey));
+        return oldKeys.has(planned.sourceKey)&&old?.position!==undefined&&planned.row.position!==undefined&&
+          Number(old.position)!==Number(planned.row.position);
+      });
+      if(!moved.length)continue;
+      const maxDb=Number((await client.query('SELECT COALESCE(max("position"),0) AS max_position FROM crm.'+quoteIdentifier(spec.name))).rows[0].max_position);
+      let ceiling=maxDb;
+      for(const row of rows)if(row.row.position!==undefined)ceiling=Math.max(ceiling,Number(row.row.position));
+      if(!Number.isSafeInteger(ceiling)||ceiling<0||ceiling+moved.length>2147483647)throw new Error('CRM_POSITION_RANGE_INVALID: '+spec.name);
+      for(const planned of moved) {
+        const primaryValue=oldKeys.get(planned.sourceKey);
+        const updated=await client.query('UPDATE crm.'+quoteIdentifier(spec.name)+' SET "position"=$1 WHERE '+quoteIdentifier(primaryKey)+'=$2',
+          [++ceiling,primaryValue]);
+        if(updated.rowCount!==1)throw new Error('CRM_POSITION_ROW_MISSING: '+spec.name);
+      }
+    }
+
     const databaseKeys = new Map<string, unknown>();
     for (const spec of selected) {
       const table = latest.tables.get(spec.name)!;

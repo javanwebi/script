@@ -194,6 +194,8 @@ test('durable Sepidar GET sync encrypts keys, persists changed stock, fences ove
       assert.equal(sale.status,201,JSON.stringify(sale.body));
       const order=sale.body.order;
       assert.ok(order?.id);assert.equal(order.financialStatus,'unpaid');
+      const originalHistory=(await database().query('SELECT * FROM crm.orders_history WHERE parent_id=$1 ORDER BY position',[order.id])).rows[0];
+      assert.ok(originalHistory);
       const premature=await api('POST','/api/crm/shipments',{orderId:order.id,method:'freight',carrierName:'Fixture',trackingCode:'CI-0'});
       assert.equal(premature.status,409);assert.equal(premature.body.code,'FULFILLMENT_FINANCE_REQUIRED');
       const payment=await api('POST','/api/crm/finance/payments',{contactId,orderId:order.id,proformaId:order.proformaId,
@@ -224,6 +226,10 @@ test('durable Sepidar GET sync encrypts keys, persists changed stock, fences ove
       assert.equal(persisted?.shippingStatus,'delivered');
       assert.equal(persisted?.status,'completed');
       assert.ok(persisted?.finalInvoiceId);
+      const finalHistory=(await database().query('SELECT * FROM crm.orders_history WHERE parent_id=$1 ORDER BY position',[order.id])).rows;
+      const historyIdentity=originalHistory.row_id??originalHistory.id;
+      assert.equal(finalHistory.filter(r=>(r.row_id??r.id)===historyIdentity).length,1);
+      assert.equal(finalHistory.map(r=>Number(r.position)).join(','),finalHistory.map((_,i)=>i).join(','));
       assert.equal((await database().query("SELECT count(*)::int AS n FROM crm.sepidar_sync_snapshots")).rows[0].n>=6,true);
       // The exact cache exception must not weaken the business-schema JSON prohibition.
       await database().query("ALTER TABLE crm.contacts ADD COLUMN ci_forbidden_json jsonb");
