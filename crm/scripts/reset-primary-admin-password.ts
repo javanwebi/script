@@ -1,5 +1,4 @@
 import { StringDecoder } from 'node:string_decoder';
-import { fileURLToPath } from 'node:url';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { database, transaction } from '../../server/db/connection.ts';
@@ -61,9 +60,9 @@ async function main() {
     }
   }
 
-  const scriptDir = path.dirname(fileURLToPath(import.meta.url));
-  const root = path.resolve(scriptDir, '../..');
-  const migrationPath = path.join(root, 'crm/database/migrations/0009_crm_admin_credentials.sql');
+  const cwd = path.resolve(process.cwd());
+  const crmRoot = path.basename(cwd) === 'crm' ? cwd : path.join(cwd, 'crm');
+  const migrationPath = path.join(crmRoot, 'database/migrations/0009_crm_admin_credentials.sql');
   const migrationSql = await fs.readFile(migrationPath, 'utf8');
   await database().query(migrationSql);
 

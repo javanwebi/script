@@ -10,3 +10,14 @@ await build({
   platform: 'node', format: 'cjs', packages: 'external', sourcemap: true,
   outfile: 'dist/server.cjs', define: { __CRM_RELEASE_MAPPING_TEXT__: JSON.stringify(mapping) },
 });
+
+await build({
+  absWorkingDir: root,
+  entryPoints: ['scripts/reset-primary-admin-password.ts'],
+  bundle: true,
+  platform: 'node',
+  format: 'cjs',
+  packages: 'external',
+  sourcemap: false,
+  outfile: 'dist/admin-reset.cjs',
+});

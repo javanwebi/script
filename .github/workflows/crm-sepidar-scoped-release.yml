@@ -92,7 +92,9 @@ jobs:
           set -Eeuo pipefail
           [[ "$REVIEW_SHA" =~ ^[a-f0-9]{40}$ ]]
           test -s crm/dist/index.html
+          test -s crm/dist/admin-reset.cjs
           node --check crm/dist/server.cjs
+          node --check crm/dist/admin-reset.cjs
           printf '{"scope":"sanatpish-crm","revision":"%s"}\n' "$REVIEW_SHA" > crm/dist/release-revision.json
           bundle="sanatpish-crm-$REVIEW_SHA.tgz"
           tar --exclude='*.map' -C crm -czf "$RUNNER_TEMP/$bundle" dist
