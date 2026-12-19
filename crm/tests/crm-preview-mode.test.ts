@@ -43,6 +43,7 @@ test('the production mount exposes status and bounded Sepidar resource preview, 
     'POST /api/crm/sepidar/resource-preview',
   ]);
   assert.ok(!routes.includes('POST /api/crm/sepidar/customer-import'));
+  assert.ok(!registeredRoutes(createSepidarCustomerImportRouter()).includes('POST /api/crm/sepidar/customer-import'), 'legacy/default router must also remain non-importing');
   const sepidar = read('crm/server/sepidarV101Customer.ts');
   assert.match(sepidar, /method:'GET'/);
   assert.doesNotMatch(sepidar, /method\s*:\s*['"](?:POST|PUT|PATCH|DELETE)['"]/i);
