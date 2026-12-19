@@ -35,7 +35,9 @@ test('the production mount exposes status and bounded Sepidar resource preview, 
   const routes = registeredRoutes(createSepidarCustomerImportRouter({ statusOnly: true, allowProvisionedResources: true })).sort();
   assert.deepEqual(routes, [
     'GET /api/crm/sepidar/customer-import',
+    'GET /api/crm/sepidar/prices',
     'GET /api/crm/sepidar/resource-preview',
+    'GET /api/crm/sepidar/stock',
     'POST /api/crm/sepidar/resource-preview',
   ]);
   assert.ok(!routes.includes('POST /api/crm/sepidar/customer-import'));

@@ -143,3 +143,48 @@ export function startSepidarDurableSync(baseEnv:NodeJS.ProcessEnv=process.env) {
   }
   void tick();
 }
+
+/** Bounded, read-only view of the configured source. Never authoritative for order mutations. */
+export async function readSepidarOperationalPage(env:NodeJS.ProcessEnv,resource:'prices'|'stock',offset=0,itemId?:string) {
+  const pageSize=20;
+  const empty=(status:string)=>({status,readAt:null as string|null,sourceRecords:[] as Record<string,unknown>[],hasMore:false,offset});
+  if(!Number.isSafeInteger(offset)||offset<0||offset>100000|| (itemId!==undefined&&!/^\d{1,15}$/.test(itemId)))throw new Error('SEPIDAR_PAGE_INVALID');
+  if(!sepidarDurableSyncEnabled(env))return empty('disabled');
+  return withStore(env,async client=>{
+    const binding=sepidarReadSessionBinding(env);
+    // Shared row lock prevents config/generation changes and snapshot commits during this page.
+    const config=(await client.query(`SELECT enabled,state,resources,generation FROM crm.sepidar_sync_config
+      WHERE id=1 AND source_binding=$1 FOR SHARE`,[binding])).rows[0];
+    if(!config?.enabled)return empty('disabled');
+    if(!config.resources.includes(resource))return empty('not_selected');
+    const getSnapshot=async(kind:SepidarV101Resource)=>(await client.query(
+      `SELECT read_at::text AS read_at,(read_at>=now()-interval '120 seconds' AND read_at<=now()) AS recent
+        FROM crm.sepidar_sync_snapshots WHERE source_binding=$1 AND resource=$2 AND generation=$3`,
+      [binding,kind,config.generation])).rows[0];
+    const snapshot=await getSnapshot(resource);
+    if(!snapshot)return empty('pending');
+    const result=await client.query(`SELECT entry AS row FROM crm.sepidar_sync_snapshots s
+      CROSS JOIN LATERAL jsonb_array_elements(s.rows) WITH ORDINALITY AS r(entry,position)
+      WHERE s.source_binding=$1 AND s.resource=$2 AND s.generation=$3
+      AND ($4::text IS NULL OR entry->>'itemId'=$4) ORDER BY position LIMIT $5 OFFSET $6`,
+      [binding,resource,config.generation,itemId??null,pageSize+1,offset]);
+    const records=result.rows.slice(0,pageSize).map(r=>r.row as Record<string,unknown>);
+    // Only display labels from a current-generation, recent and uniquely matching reference.
+    const labels=async(kind:'products'|'warehouses',field:'itemId'|'warehouseId')=>{
+      const ids=[...new Set(records.map(r=>String(r[field])))];
+      if(!ids.length||!config.resources.includes(kind)||!(await getSnapshot(kind))?.recent)return new Map<string,string>();
+      const rows=await client.query(`SELECT entry->>$4 AS key,min(entry->>'title') AS title
+        FROM crm.sepidar_sync_snapshots s CROSS JOIN LATERAL jsonb_array_elements(s.rows) entry
+        WHERE s.source_binding=$1 AND s.resource=$2 AND s.generation=$3
+        AND entry->>$4=ANY($5::text[]) GROUP BY entry->>$4 HAVING count(*)=1`,
+        [binding,kind,config.generation,field,ids]);
+      return new Map<string,string>(rows.rows.map(r=>[r.key,r.title]));
+    };
+    const products=await labels('products','itemId');
+    const warehouses=resource==='stock'?await labels('warehouses','warehouseId'):new Map<string,string>();
+    const sourceRecords=records.map(r=>({...r,productLabel:products.get(String(r.itemId))??null,
+      ...(resource==='stock'?{warehouseLabel:warehouses.get(String(r.warehouseId))??null}:{})}));
+    return {status:snapshot.recent&&config.state==='ok'?'recent':'stale',readAt:String(snapshot.read_at),
+      sourceRecords,hasMore:result.rows.length>pageSize,offset};
+  });
+}

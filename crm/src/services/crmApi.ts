@@ -94,7 +94,17 @@ async function requestJson<T>(url: string, options?: RequestInit): Promise<T> {
   }
 }
 
+export interface SepidarOperationalPage {
+  status: string;
+  readAt: string | null;
+  sourceRecords: Record<string,unknown>[];
+  hasMore: boolean;
+  offset: number;
+}
+
 export const crmApi = {
+  sepidarOperationalPage: (resource:'prices'|'stock',offset:number,itemId:string,signal:AbortSignal) =>
+    requestJson<{ok:boolean;data:SepidarOperationalPage}>(`/api/crm/sepidar/${resource}?${new URLSearchParams({offset:String(offset),...(itemId?{itemId}:{})})}`,{signal}),
   // Authentication & Sessions
   authStatus: () =>
     requestJson<{ ok: boolean; requiresSetup: boolean; envAdminConfigured: boolean; companyName: string }>(

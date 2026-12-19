@@ -93,6 +93,8 @@ export const CRM_ENDPOINT_POLICIES: readonly Policy[] = [
   policy('POST', '/api/integrations/accounting/test', 'integrations', 'view'),
   policy('POST', '/api/integrations/accounting/sync-prices', 'integrations', 'edit'),
   policy('POST', '/api/integrations/accounting/push-deal/:dealId', 'integrations', 'edit', { record: 'deal' }),
+  policy('GET', '/api/crm/sepidar/prices', 'price_lists', 'view'),
+  policy('GET', '/api/crm/sepidar/stock', 'supply', 'view'),
   policy('GET', '/api/crm/sepidar/customer-import', 'integrations', 'view'),
   policy('GET', '/api/crm/sepidar/resource-preview', 'integrations', 'view'),
   policy('POST', '/api/crm/sepidar/resource-preview', 'integrations', 'view'),

@@ -73,6 +73,7 @@ test('all active staff CRM route registrations are covered by the explicit endpo
     new URL('../server/routes/financeSupplyRoutes.ts', import.meta.url),
     new URL('../server/routes/crmModulesRoutes.ts', import.meta.url),
     new URL('../server/routes/dossierRoutes.ts', import.meta.url),
+    new URL('../server/routes/sepidarCustomerImportRoutes.ts', import.meta.url),
   ];
   const registration = /(?:app|router)\.(get|post|put|patch|delete)\(\s*(['"])(\/[^'"]+)\2/gi;
   for (const file of files) {
@@ -114,6 +115,16 @@ test('direct API authorization denies staff without module permission and retain
   const financeEnabled = staff('u-finance', 'Finance', { finance: ['view', 'view_financials'] });
   assert.equal(authorizeCrmEndpoint('GET', '/api/crm/finance/overview', financeEnabled, undefined, state).allowed, true);
   assert.equal(authorizeCrmEndpoint('PUT', '/api/integrations/accounting/config', financeReadOnly, undefined, state).allowed, false);
+});
+
+test('Sepidar operational reads independently require price or supply view permission',()=>{
+  const state=db();
+  const priceStaff=staff('price-user','Price',{price_lists:['view']});
+  const supplyStaff=staff('supply-user','Supply',{supply:['view']});
+  assert.equal(authorizeCrmEndpoint('GET','/api/crm/sepidar/prices',priceStaff,undefined,state).allowed,true);
+  assert.equal(authorizeCrmEndpoint('GET','/api/crm/sepidar/stock',priceStaff,undefined,state).allowed,false);
+  assert.equal(authorizeCrmEndpoint('GET','/api/crm/sepidar/prices',supplyStaff,undefined,state).allowed,false);
+  assert.equal(authorizeCrmEndpoint('GET','/api/crm/sepidar/stock',supplyStaff,undefined,state).allowed,true);
 });
 
 test('salesperson reads, mutations, and referenced child writes stay within assigned customer records', () => {

@@ -1,4 +1,4 @@
-import {configureSepidarDurableSync,disableSepidarDurableSync,sepidarDurableSyncEnabled,sepidarDurableSyncStatus} from '../sepidarDurableSync.ts';
+import {configureSepidarDurableSync,disableSepidarDurableSync,sepidarDurableSyncEnabled,sepidarDurableSyncStatus,readSepidarOperationalPage} from '../sepidarDurableSync.ts';
 import { createSepidarReadSessionStore, sepidarReadSessionBinding, fetchSepidarV101CustomerBatch, joinSepidarPreviewReferenceLabels, readSepidarV101DocumentPreview, previewSepidarV101Resource, verifySepidarV101Connection, isSepidarV101Resource, SEPIDAR_SELECTION_LIMIT, readSepidarV101Settings, readSepidarResourceEnv, SepidarV101Error } from '../sepidarV101Customer.ts';
 import { Router } from 'express';
 import { database, transaction } from '../../../server/db/connection.ts';
@@ -40,6 +40,25 @@ export function createSepidarCustomerImportRouter({statusOnly=false,allowProvisi
       checks,origin:settings?.origin,gatewayKeyRequired:Boolean(settings?.keyHeader),
       customersEnabled:enabled&&batchCustomersEnabled(env),durableSyncAvailable:enabled&&sepidarDurableSyncEnabled(env)});
   });
+  // Staff authorization inventory checks separate price and supply permissions before this router.
+  if(allowProvisionedResources) {
+    const readOperational=(resource:'prices'|'stock'):import('express').RequestHandler=>async(req,res)=>{
+      res.set('Cache-Control','no-store');
+      const offset=req.query.offset===undefined?0:Number(req.query.offset);
+      const itemId=req.query.itemId;
+      if(!Number.isSafeInteger(offset)||offset<0||offset>100000||
+         (itemId!==undefined&&(typeof itemId!=='string'||!/^\d{1,15}$/.test(itemId)))) {
+        res.status(400).json({ok:false,code:'SEPIDAR_PAGE_INVALID'});return;
+      }
+      try {
+        res.json({ok:true,data:await readSepidarOperationalPage(resourceEnv(),resource,offset,itemId as string|undefined)});
+      } catch {
+        res.status(503).json({ok:false,code:'SEPIDAR_OPERATIONAL_READ_UNAVAILABLE'});
+      }
+    };
+    router.get('/api/crm/sepidar/prices',requireStaffAuth,readOperational('prices'));
+    router.get('/api/crm/sepidar/stock',requireStaffAuth,readOperational('stock'));
+  }
   if(statusOnly&&!allowProvisionedResources)return router;
   router.post(resourcesPath,requireStaffAuth,async(req,res)=>{
     res.set('Cache-Control','no-store');
