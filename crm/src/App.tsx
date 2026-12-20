@@ -327,7 +327,8 @@ export default function App() {
       versionRequestRef.current = { token: sessionToken, controller, promise };
       return promise;
     };
-    const timer = window.setInterval(() => void checkRevision(), 60_000);
+    // Poll the lightweight revision endpoint frequently so website/Sepidar updates appear without a manual refresh.
+    const timer = window.setInterval(() => void checkRevision(), 5_000);
     const onVisible = () => { if (document.visibilityState === 'visible') void checkRevision(); };
     document.addEventListener('visibilitychange', onVisible);
     return () => {
