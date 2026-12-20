@@ -12,7 +12,7 @@ import {
 } from './db.ts';
 import { normalizeDigits, validateExternalHttpUrl } from './security.ts';
 import { transaction } from '../../server/db/connection.ts';
-import { readAdoptedWebsiteInquiries, usesAdoptedWebsiteInquirySource } from './websiteInquirySource.ts';
+import { readAdoptedWebsiteInquiries, startAdoptedWebsiteInquiryListener, usesAdoptedWebsiteInquirySource } from './websiteInquirySource.ts';
 
 interface CachedToken {
   accessToken: string;
@@ -1037,6 +1037,10 @@ export function startSanatpishBackgroundPoller(
   runWithSnapshot: <T>(operation: () => Promise<T> | T) => Promise<T> = async (operation) => await operation(),
 ) {
   if (pollerIntervalHandle) return;
+
+  startAdoptedWebsiteInquiryListener(() => {
+    void pollSanatpishNow({ trigger: 'poller' }).catch(() => undefined);
+  });
 
   const runTick = async () => {
     try {
