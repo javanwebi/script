@@ -58,7 +58,9 @@ test('staff login uses the supported auth endpoints and keeps bearer credentials
   assert.ok(!authRoutes.some(route => route.includes('crm-preview')));
   const client = read('crm/src/services/crmApi.ts');
   assert.match(client, /let inMemoryAuthToken: string \| null = null/);
-  assert.match(client, /\/api\/auth\/login/);
+  assert.match(client, /\/api\/crm\/auth\/login/);
+  assert.match(client, /credentials: 'same-origin'/);
+  assert.match(client, /bearerMode/);
   const executableClient = client.replace(/^\s*\/\/.*$/gm, '');
   assert.doesNotMatch(executableClient, /localStorage|sessionStorage|CRM_PREVIEW_MODE|crm-preview/);
 });

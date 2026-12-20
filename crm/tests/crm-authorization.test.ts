@@ -69,6 +69,7 @@ test('all active staff CRM route registrations are covered by the explicit endpo
   const files = [
     new URL('../server.ts', import.meta.url),
     new URL('../server/auth.ts', import.meta.url),
+    new URL('../server/adoptedAuth.ts', import.meta.url),
     new URL('../server/routes/operationsRoutes.ts', import.meta.url),
     new URL('../server/routes/financeSupplyRoutes.ts', import.meta.url),
     new URL('../server/routes/crmModulesRoutes.ts', import.meta.url),
@@ -209,4 +210,12 @@ test('department scope includes colleagues but not another department; unlinked 
   const dept = staff('u-sales-a', 'Sales A', { contacts: ['view'] }, 'department');
   assert.deepEqual(filterCrmRecordsByScope(state.contacts, dept, state).map((row: any) => row.id), ['c-a', 'c-b']);
   assert.deepEqual(scopeCrmResponse('/api/crm/bootstrap', { customerAddresses: state.customerAddresses }, dept, state).customerAddresses.map((row: any) => row.id), ['ad-a', 'ad-b']);
+});
+
+
+test('canonical CRM auth path preserves the exact public and protected auth route inventory', () => {
+  for (const [method,suffix] of [['GET','status'],['POST','login'],['POST','setup-admin'],['GET','me'],['POST','logout'],['POST','change-password'],['GET','sessions'],['DELETE','sessions/id']]) {
+    assert.equal(resolveCrmNonStaffEndpoint(method, '/api/crm/auth/'+suffix)?.guard,resolveCrmNonStaffEndpoint(method, '/api/auth/'+suffix)?.guard);
+  }
+  assert.equal(resolveCrmNonStaffEndpoint('POST', '/api/crm/auth/unknown'),null);
 });

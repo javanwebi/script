@@ -1,5 +1,8 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import crypto from 'crypto';
+import { crmRuntimeDatabaseMode } from './postgresConfig.ts';
+import { requireStaffAuth as requireAdoptedStaffAuth, createAuthRouter as createAdoptedAuthRouter } from './adoptedAuth.ts';
+export const usesAdoptedAuth = () => crmRuntimeDatabaseMode(process.env) === 'adopted';
 import {
   appendSecurityAuditLogInDb,
   CommercialLimits,
@@ -179,6 +182,7 @@ export function isFirstRunSetupRequired(): boolean {
 }
 
 export function requireStaffAuth(req: Request, res: Response, next: NextFunction) {
+  if (usesAdoptedAuth()) return requireAdoptedStaffAuth(req,res,next);
   ensureEnvAdminIfConfigured();
 
   const ip = getClientIp(req);
@@ -333,6 +337,9 @@ export function createAuthRouter(): Router {
     return false;
   };
 
+  if (usesAdoptedAuth()) {
+    router.use(createAdoptedAuthRouter());
+  } else {
   // Public auth status check
   router.get('/api/auth/status', (_req, res) => {
     const requiresSetup = isFirstRunSetupRequired();
@@ -988,6 +995,8 @@ export function createAuthRouter(): Router {
   });
 
   // Approval Requests Queue
+  }
+
   router.get('/api/crm/approvals', requireStaffAuth, (req, res) => {
     const ctx = req.staffAuth!;
     const db = crmRepo.read();

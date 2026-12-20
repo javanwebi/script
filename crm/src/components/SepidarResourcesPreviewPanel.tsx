@@ -1,6 +1,6 @@
 import { useEffect,useMemo,useRef,useState,type FormEvent } from 'react';
 import { ArrowLeftRight, ShieldCheck, Database, Users, Package, Tags, Warehouse, Boxes, FileText, Receipt, CheckCircle2, RefreshCw, LockKeyhole, AlertCircle } from 'lucide-react';
-import { getAuthToken } from '../services/crmApi';
+import { getAuthToken, getStaffBearerToken } from '../services/crmApi';
 const path='/api/crm/sepidar/resource-preview';
 // CRM staff authentication is separate from the Sepidar Login Token.
 // Every request, including status and background refresh, must carry the
@@ -8,7 +8,8 @@ const path='/api/crm/sepidar/resource-preview';
 async function sepidarRequest(options: RequestInit = {}): Promise<Response> {
  const staffToken=getAuthToken();
  const headers=new Headers(options.headers);
- if(staffToken)headers.set('Authorization',`Bearer ${staffToken}`);
+ const bearer=getStaffBearerToken();
+ if(bearer)headers.set('Authorization',`Bearer ${bearer}`);
  const response=await fetch(path,{...options,headers,credentials:'same-origin',cache:'no-store'});
  if(staffToken!==getAuthToken())throw new DOMException('Request belongs to an obsolete CRM session.','AbortError');
  return response;

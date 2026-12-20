@@ -48,6 +48,21 @@ class ReleaseTest(unittest.TestCase):
             self.assertEqual((old/'version').read_text(),'new')
             self.assertEqual((new/'version').read_text(),'old')
 
+    def test_adopted_auth_contract_rejects_legacy_login_and_root_assets(self):
+        with tempfile.TemporaryDirectory() as name:
+            staged=Path(name)
+            (staged/'index.html').write_text('<script src="./assets/index.js"></script>')
+            (staged/'server.cjs').write_bytes(b'scrypt password_hash')
+            with self.assertRaisesRegex(release.Halt,'CRM_ADOPTED_SUPABASE_AUTH_CONTRACT_MISSING'):
+                release.verify_adopted_bundle_contract(staged)
+            (staged/'server.cjs').write_bytes(b'SELECT id,auth_user_id,email,is_active FROM crm.staff_users; signInWithPassword; auth_session_id')
+            release.verify_adopted_bundle_contract(staged)
+            (staged/'index.html').write_text('<script src="/assets/index.js"></script>')
+            with self.assertRaisesRegex(release.Halt,'CRM_SUBPATH_ASSETS_INCOMPATIBLE'):
+                release.verify_adopted_bundle_contract(staged)
+            (staged/'index.html').write_text('<script src="/crm/assets/index.js"></script>')
+            release.verify_adopted_bundle_contract(staged)
+
     def runtime_record(self):
         return {
             'Name':'/'+release.CRM_CONTAINER,'Id':CID,'State':{'Running':True},

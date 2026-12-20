@@ -45,3 +45,17 @@ test('an explicitly aborted refresh signal cannot commit a late server response'
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test('adopted cookie session uses same-origin cookies without leaking local session key as Bearer', async () => {
+  const prior = globalThis.fetch;
+  let request: RequestInit | undefined;
+  globalThis.fetch = (async (_url, init) => { request=init; return new Response(JSON.stringify({ok:true}),{status:200}); }) as typeof fetch;
+  setAuthToken('local-correlation-key', false);
+  try {
+    await crmApi.me();
+    assert.equal(new Headers(request?.headers).get('Authorization'), null);
+    assert.equal(request?.credentials, 'same-origin');
+    assert.equal(request?.cache, 'no-store');
+  } finally { setAuthToken(null); globalThis.fetch=prior; }
+});

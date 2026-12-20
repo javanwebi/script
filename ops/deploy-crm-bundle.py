@@ -147,6 +147,25 @@ def exchange(a,b):
     if fn(-100,os.fsencode(a),-100,os.fsencode(b),2)!=0:
         raise Halt('ATOMIC_EXCHANGE_FAILED')
 
+def verify_adopted_bundle_contract(staged):
+    """Fail closed before stopping the live CRM if its auth contract is incompatible.
+    This checks known required bundle markers; successful login remains a separate release check."""
+    server=(staged/'server.cjs').read_bytes()
+    need(re.search(rb'SELECT\s+id,\s*auth_user_id,\s*email,\s*is_active\s+FROM\s+crm\.staff_users',server,re.I)
+         and b'signInWithPassword' in server and b'auth_session_id' in server,
+         'CRM_ADOPTED_SUPABASE_AUTH_CONTRACT_MISSING')
+    index=(staged/'index.html').read_text(encoding='utf-8')
+    need(not re.search(r"""(?:src|href)\s*=\s*["']/assets/""",index,re.I),
+         'CRM_SUBPATH_ASSETS_INCOMPATIBLE')
+
+def verify_runtime_bundle(cid,staged):
+    records=json.loads(command('docker','inspect',cid))
+    need(isinstance(records,list) and len(records)==1 and inspect_runtime(records[0])==cid,
+         'RUNTIME_OR_MAIN_MOVED')
+    env=dict(e.split('=',1) for e in records[0]['Config'].get('Env',[]) if '=' in e)
+    if env.get('DATABASE_SCHEMA')=='adopted':
+        verify_adopted_bundle_contract(staged)
+
 def release(archive,digest,revision):
     need(os.geteuid()==0,'ROOT_REQUIRED')
     import fcntl
@@ -167,6 +186,7 @@ def release(archive,digest,revision):
         try:
             staged=work/'dist'
             verify_archive(archive,digest,revision,work)
+            verify_runtime_bundle(cid,staged)
             need(runtime_id()==cid and main_head()==revision,'RUNTIME_OR_MAIN_MOVED')
             activate_staged(cid,active,staged,revision)
             keep_work=True
