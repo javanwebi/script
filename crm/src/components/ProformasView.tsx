@@ -2,7 +2,6 @@ import React, { useMemo, useState } from 'react';
 import {
   FileText,
   Plus,
-  RefreshCw,
   Search,
   Send,
   Printer,
@@ -19,8 +18,6 @@ import {
   Clock,
   Layers,
   AlertCircle,
-  Pause,
-  Play,
   Receipt,
   Download,
   Link2,
@@ -151,7 +148,6 @@ export default function ProformasView({
   proformas,
   finalInvoices = [],
   sellerProfile,
-  sanatpishConfig,
   syncState,
   contacts,
   priceLists,
@@ -163,11 +159,9 @@ export default function ProformasView({
 }: ProformasViewProps) {
   const [listSubTab, setListSubTab] = useState<'proformas' | 'final_invoices'>('proformas');
   const [viewingFinalInvoice, setViewingFinalInvoice] = useState<FinalInvoiceItem | null>(null);
-  const [isTogglingPolling, setIsTogglingPolling] = useState(false);
   const [statusFilter, setStatusFilter] = useState<'all' | ProformaStatus>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [isSyncing, setIsSyncing] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isSending, setIsSending] = useState(false);
   const [isIssuingFinal, setIsIssuingFinal] = useState(false);
@@ -233,20 +227,6 @@ export default function ProformasView({
     setCatalogError(null);
   };
 
-  const handleTogglePolling = async () => {
-    setIsTogglingPolling(true);
-    try {
-      const nextPaused = !(syncState?.isPaused ?? false);
-      const res = await crmApi.toggleSanatpishPolling({ isPaused: nextPaused });
-      await onRefreshBootstrap();
-      onShowToast(res.message || (nextPaused ? 'همگام‌سازی خودکار مکث شد.' : 'همگام‌سازی خودکار ۱۵ ثانیه‌ای فعال شد.'));
-    } catch (err: any) {
-      onShowToast(err?.message || 'خطا در تغییر وضعیت همگام‌سازی', 'error');
-    } finally {
-      setIsTogglingPolling(false);
-    }
-  };
-
   const handleCreateNewProforma = async (mode: 'manual' | 'website_inquiry_demo' = 'manual') => {
     try {
       const res = await crmApi.createProforma({
@@ -277,22 +257,6 @@ export default function ProformasView({
       }
     } catch (err: any) {
       onShowToast(err?.message || 'خطا در ایجاد پیش‌فاکتور جدید', 'error');
-    }
-  };
-
-  const handleSyncFromSanatpish = async () => {
-    setIsSyncing(true);
-    try {
-      const res = await crmApi.syncSanatpishLive();
-      await onRefreshBootstrap();
-      const s = res.summary || {};
-      onShowToast(
-        `همگام‌سازی با sanatpish.com انجام شد: ${toPersianDigits(s.newInquiries || 0)} استعلام جدید، ${toPersianDigits(s.newCustomers || 0)} مشتری جدید و ${toPersianDigits(s.updatedOrders || 0)} پرداخت تاییدشده.`
-      );
-    } catch (err: any) {
-      onShowToast(err?.message || 'خطا در همگام‌سازی با سایت sanatpish.com', 'error');
-    } finally {
-      setIsSyncing(false);
     }
   };
 
@@ -1613,16 +1577,6 @@ export default function ProformasView({
 
           <button
             type="button"
-            disabled={isSyncing}
-            onClick={handleSyncFromSanatpish}
-            className="px-3.5 py-2 text-xs font-semibold text-teal-800 bg-teal-50 border border-teal-200 rounded-md hover:bg-teal-100 disabled:opacity-50 flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-          >
-            <RefreshCw className={`w-4 h-4 ${isSyncing ? 'animate-spin' : ''}`} />
-            همگام‌سازی زنده از sanatpish.com
-          </button>
-
-          <button
-            type="button"
             onClick={() => handleCreateNewProforma('manual')}
             className="px-4 py-2 text-xs font-semibold text-white bg-teal-600 rounded-md hover:bg-teal-700 flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
           >
@@ -1632,7 +1586,7 @@ export default function ProformasView({
         </div>
       </div>
 
-      {/* Top Sub-tabs: Proformas vs Final Invoices + 15s Poller Status */}
+      {/* Top Sub-tabs: Proformas vs Final Invoices */}
       <div className="px-6 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 shrink-0">
         <div className="flex items-center gap-1.5">
           <button
@@ -1661,53 +1615,11 @@ export default function ProformasView({
           </button>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-600">
-          {syncState ? (
-            <>
-              <span className="inline-flex items-center gap-1.5">
-                <span
-                  className={`w-2 h-2 rounded-full ${
-                    syncState.isPaused
-                      ? 'bg-amber-500'
-                      : syncState.consecutiveFailures > 0
-                        ? 'bg-rose-500'
-                        : 'bg-emerald-500'
-                  }`}
-                />
-                {syncState.isPaused
-                  ? 'پولر ۱۵ ثانیه‌ای مکث‌شده'
-                  : `بررسی خودکار هر ${toPersianDigits(syncState.intervalSeconds)} ثانیه فعال`}
-              </span>
-              {syncState.lastPollAt && (
-                <span className="tabular-nums text-slate-500">
-                  آخرین بررسی: {syncState.lastPollAt}
-                </span>
-              )}
-              <button
-                type="button"
-                disabled={isTogglingPolling}
-                onClick={handleTogglePolling}
-                className="px-2.5 py-1 rounded border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-semibold flex items-center gap-1 cursor-pointer disabled:opacity-50"
-              >
-                {syncState.isPaused ? (
-                  <>
-                    <Play className="w-3 h-3 text-emerald-600" />
-                    ادامه پولر
-                  </>
-                ) : (
-                  <>
-                    <Pause className="w-3 h-3 text-amber-600" />
-                    مکث پولر
-                  </>
-                )}
-              </button>
-            </>
-          ) : (
-            sanatpishConfig.lastSyncMessage && (
-              <span>{sanatpishConfig.lastSyncMessage}</span>
-            )
-          )}
-        </div>
+        {syncState && (syncState.isPaused || !syncState.pollingEnabled || syncState.consecutiveFailures > 0) && (
+          <span className="text-[11px] text-amber-700" role="status">
+            دریافت خودکار سایت نیازمند بررسی تنظیمات اتصال است.
+          </span>
+        )}
       </div>
 
       {/* Filter & Search Toolbar (only for Proformas sub-tab) */}
@@ -1749,7 +1661,7 @@ export default function ProformasView({
             <input
               type="text"
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              data-crm-filter onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="جستجو بر اساس شماره، خریدار، شرکت یا کالا..."
               className="w-full pr-9 pl-3 py-1.5 text-xs border border-slate-300 rounded-md focus:outline-none focus:border-teal-600"
             />
@@ -1864,21 +1776,11 @@ export default function ProformasView({
                 هنوز استعلام یا پیش‌فاکتوری ثبت نشده است
               </h2>
               <p className="text-xs text-slate-500 leading-6">
-                استعلام‌های ثبت‌شده توسط مشتریان در سایت sanatpish.com پس از همگام‌سازی یا ارسال وب‌هوک
-                اینجا ظاهر می‌شوند. همچنین می‌توانید همین الان به‌صورت دستی یک استعلام یا پیش‌فاکتور جدید
+                استعلام‌های ثبت‌شده توسط مشتریان در سایت sanatpish.com به‌صورت خودکار اینجا ظاهر می‌شوند. همچنین می‌توانید همین الان به‌صورت دستی یک استعلام یا پیش‌فاکتور جدید
                 ایجاد و قیمت‌گذاری کنید.
               </p>
             </div>
             <div className="flex items-center justify-center gap-3 flex-wrap pt-2">
-              <button
-                type="button"
-                onClick={handleSyncFromSanatpish}
-                disabled={isSyncing}
-                className="px-4 py-2 text-xs font-semibold text-teal-800 bg-teal-50 border border-teal-200 rounded-md hover:bg-teal-100 flex items-center gap-1.5 cursor-pointer"
-              >
-                <RefreshCw className={`w-4 h-4 ${isSyncing ? 'animate-spin' : ''}`} />
-                دریافت استعلام‌ها از sanatpish.com
-              </button>
               <button
                 type="button"
                 onClick={() => handleCreateNewProforma('manual')}

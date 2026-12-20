@@ -398,12 +398,12 @@ export function SepidarResourcesPreviewPanel({kinds,central=false,liveOnly=false
    {lastRead!==null&&<p>آخرین خواندن موفق: {new Date(lastRead).toLocaleTimeString('fa-IR')}</p>}
    {central&&!liveOnly&&<form onSubmit={submit} noValidate autoComplete="off" className="grid gap-3 rounded-xl bg-slate-50 p-3 md:grid-cols-2 md:p-4">
      {central&&<fieldset className="flex flex-wrap gap-2 md:col-span-2" disabled={busy||!enabled}>
-       <legend>بخش‌هایی که خوانده شوند</legend>
-       <button type="button" className="rounded border px-3" onClick={()=>setSelected([...available])}>انتخاب منابع اصلی</button><button type="button" className="rounded border px-3" onClick={()=>setSelected([])}>لغو انتخاب</button>
+       <legend>بخش‌هایی که خوانده شوند (حداکثر ۷ منبع در هر چرخه)</legend>
+       <button type="button" className="rounded border px-3" onClick={()=>setSelected([...available].slice(0,selectionLimit))}>انتخاب منابع اصلی</button><button type="button" className="rounded border px-3" onClick={()=>setSelected([])}>لغو انتخاب</button>
        {available.map(k=><label key={k} className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-sm">
          <input type="checkbox" checked={selected.includes(k)} onChange={event=>{
            const checked=event.target.checked;
-           setSelected(previous=>checked?[...previous,k]:previous.filter(x=>x!==k));
+           setSelected(previous=>checked?(previous.includes(k)||previous.length>=selectionLimit?previous:[...previous,k]):previous.filter(x=>x!==k));
          }} />{labels[k]}
        </label>)}
      </fieldset>}

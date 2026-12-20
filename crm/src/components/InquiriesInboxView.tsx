@@ -411,7 +411,7 @@ export default function InquiriesInboxView({
           <input
             type="text"
             value={search}
-            onChange={(e) => { setSearch(e.target.value); setPage(1); }}
+            data-crm-filter onChange={(e) => { setSearch(e.target.value); setPage(1); }}
             placeholder="جستجو بر اساس کد، نام مشتری، شرکت یا شماره..."
             className="w-full pr-9 pl-3 py-2 text-xs border border-slate-200 rounded-lg focus:outline-none focus:border-teal-600"
           />
@@ -419,7 +419,7 @@ export default function InquiriesInboxView({
 
         <select
           value={channelFilter}
-          onChange={(e) => { setChannelFilter(e.target.value); setPage(1); }}
+          data-crm-filter onChange={(e) => { setChannelFilter(e.target.value); setPage(1); }}
           className="px-3 py-2 text-xs border border-slate-200 rounded-lg bg-white"
         >
           <option value="all">همه منابع</option>
@@ -434,7 +434,7 @@ export default function InquiriesInboxView({
 
         <select
           value={statusFilter}
-          onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }}
+          data-crm-filter onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }}
           className="px-3 py-2 text-xs border border-slate-200 rounded-lg bg-white"
         >
           <option value="needs_action">نیازمند اقدام</option>
@@ -444,16 +444,16 @@ export default function InquiriesInboxView({
           <option value="converted">تبدیل‌شده</option>
           <option value="cancelled">لغوشده</option>
         </select>
-        <select aria-label="مسئول فروش" value={assignedFilter} onChange={(e) => { setAssignedFilter(e.target.value); setPage(1); }}
+        <select aria-label="مسئول فروش" value={assignedFilter} data-crm-filter onChange={(e) => { setAssignedFilter(e.target.value); setPage(1); }}
           className="px-3 py-2 text-xs border border-slate-200 rounded-lg bg-white">
           <option value="">همه مسئولان فروش</option>
           {staffOptions.map((user) => <option key={user.id} value={user.fullName}>{user.fullName}</option>)}
         </select>
         <label className="flex items-center gap-2 text-[11px] text-slate-500">از تاریخ
-          <input aria-label="از تاریخ ثبت" type="date" value={dateFrom} onChange={(e) => { setDateFrom(e.target.value); setPage(1); }} className="rounded-lg border border-slate-200 px-2 py-1.5 text-xs" />
+          <input aria-label="از تاریخ ثبت" type="date" value={dateFrom} data-crm-filter onChange={(e) => { setDateFrom(e.target.value); setPage(1); }} className="rounded-lg border border-slate-200 px-2 py-1.5 text-xs" />
         </label>
         <label className="flex items-center gap-2 text-[11px] text-slate-500">تا تاریخ
-          <input aria-label="تا تاریخ ثبت" type="date" value={dateTo} onChange={(e) => { setDateTo(e.target.value); setPage(1); }} className="rounded-lg border border-slate-200 px-2 py-1.5 text-xs" />
+          <input aria-label="تا تاریخ ثبت" type="date" value={dateTo} data-crm-filter onChange={(e) => { setDateTo(e.target.value); setPage(1); }} className="rounded-lg border border-slate-200 px-2 py-1.5 text-xs" />
         </label>
       </div>
 

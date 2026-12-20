@@ -36,6 +36,7 @@ import {
   WebsiteIntegration,
 } from '../types';
 import { crmApi } from '../services/crmApi';
+import { SepidarResourcesPreviewPanel } from './SepidarResourcesPreviewPanel';
 import { formatIRR, toPersianDigits } from '../utils/persian';
 
 interface IntegrationsViewProps {
@@ -477,44 +478,43 @@ export async function submitWebsiteOrderToCrm(payload: {
         {/* ==================== TAB 1: ACCOUNTING SOFTWARE API ==================== */}
         {activeTab === 'accounting' && (
           <div className="space-y-5 text-xs">
-            {/* Clear Input/Output Architecture Map */}
+            {/* Sepidar is a read-only source. Website integration is a separate connection. */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
               <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-2.5">
                 <div className="font-bold text-slate-900 flex items-center gap-2">
-                  <ArrowDownLeft className="w-4 h-4 text-[#00a86b]" />
-                  <span>ورودی‌ها (از نرم‌افزار حسابداری به داخل CRM)</span>
+                  <ArrowDownLeft className="w-4 h-4 text-emerald-600" />
+                  <span>دریافت از سپیدار (فقط GET)</span>
                 </div>
                 <ul className="space-y-1.5 text-slate-600 leading-relaxed list-disc list-inside">
-                  <li>
-                    <strong className="text-slate-800">به‌روزرسانی خودکار ۵ لیست قیمت (A تا E):</strong> هر زمان قیمت کالا در حسابداری تغییر کند، از طریق Pull دوره‌ای یا Webhook آنی در CRM آپدیت می‌شود.
-                  </li>
-                  <li>
-                    <strong className="text-slate-800">موجودی لحظه‌ای انبار:</strong> جلوگیری از ثبت سفارش بدون موجودی در پیش‌فاکتور و سایت `sanatpish.com`.
-                  </li>
-                  <li>
-                    <strong className="text-slate-800">مانده حساب، اعتبار مصرف‌شده و وضعیت چک‌ها:</strong> همگام‌سازی با کد تفضیلی مشتری جهت کنترل سقف اعتبار.
-                  </li>
+                  <li>مشتریان و کدهای تفصیلی، کالاها و واحدها</li>
+                  <li>لیست قیمت، انواع فروش، انبارها و موجودی</li>
+                  <li>پیش‌فاکتورها و فاکتورهای رسمی برای تطبیق با پرونده CRM</li>
+                  <li>مانده و اطلاعاتی که مسیر رسمی نسخه ۱۰۱ واقعاً برمی‌گرداند</li>
                 </ul>
+                <p className="rounded-md border border-emerald-200 bg-emerald-50 p-3 text-xs leading-6 text-emerald-900">
+                  CRM فقط اطلاعات را از سپیدار می‌خواند. هیچ مشتری، سفارش، پیش‌فاکتور یا فاکتوری به سپیدار ارسال نمی‌شود و هیچ POST به سرویس سپیدار نداریم.
+                </p>
               </div>
-
               <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-2.5">
                 <div className="font-bold text-slate-900 flex items-center gap-2">
-                  <ArrowUpRight className="w-4 h-4 text-blue-600" />
-                  <span>خروجی‌ها (از CRM به سمت نرم‌افزار حسابداری)</span>
+                  <Globe className="w-4 h-4 text-blue-600" />
+                  <span>اتصال مستقل سایت صنعت پیش</span>
                 </div>
                 <ul className="space-y-1.5 text-slate-600 leading-relaxed list-disc list-inside">
-                  <li>
-                    <strong className="text-slate-800">ثبت مشتری جدید + کد تفضیلی:</strong> ارسال نام، شناسه ملی/اقتصادی، گرید و شرایط پرداخت مشتری به حسابداری.
-                  </li>
-                  <li>
-                    <strong className="text-slate-800">ارسال پیش‌فاکتور / سفارش تاییدشده:</strong> ارسال اقلام معامله با قیمت دقیق گرید مشتری و روش پرداخت (نقدی/اعتباری/چکی) برای صدور فاکتور رسمی.
-                  </li>
-                  <li>
-                    <strong className="text-slate-800">اطلاع‌رسانی به سایت پس از هر سینک:</strong> بلافاصله پس از دریافت قیمت جدید از حسابداری، وب‌هوک به‌روزرسانی قیمت به `sanatpish.com` ارسال می‌شود.
-                  </li>
+                  <li>درخواست‌های مشتری مستقیماً از PostgreSQL مشترک خوانده می‌شوند؛ وابسته به روشن بودن سپیدار نیستند.</li>
+                  <li>CRM شناسه اصلی درخواست و اقلام را حفظ می‌کند و از ثبت تکراری جلوگیری می‌کند.</li>
+                  <li>پاسخ قیمت و تغییرات وضعیت از مسیر API خصوصی سایت به همان درخواست برمی‌گردد.</li>
+                  <li>برای مشتریان و سفارش‌ها، دسترسی‌های API سایت جداگانه و محدود به Scope لازم استفاده می‌شود.</li>
                 </ul>
               </div>
             </div>
+
+            {isSepidar && (
+              <SepidarResourcesPreviewPanel
+                central
+                kinds={['customers','products','prices','warehouses','stock','proformas','invoices','units','properties','customerGroups','saleTypes','currencies','administrativeDivisions']}
+              />
+            )}
 
             {/* Universal Accounting API Config Form */}
             <div className="bg-white border border-slate-200 rounded-lg p-5 space-y-5">
@@ -880,9 +880,14 @@ export async function submitWebsiteOrderToCrm(payload: {
                     <span>اتصال زنده OAuth2 به سایت sanatpish.com (دریافت استعلام‌ها، مشتریان و ۱۰٬۴۳۸ کالا)</span>
                   </div>
                   <p className="text-[11px] text-slate-500 mt-1">
-                    مشخصات Client ID و Client Secret صرفاً در سمت سرور نگهداری می‌شوند و برای دریافت توکن از
-                    POST /api/v1/auth/token استفاده می‌گردند.
+                    درخواست‌های مشتری در حالت دیتابیس مشترک مستقیماً از PostgreSQL سایت دریافت می‌شوند؛ این OAuth برای دریافت فهرست مشتریان/سفارش‌ها و ثبت پاسخ قیمت روی همان درخواست استفاده می‌شود.
+                    Client Secret فقط روی سرور CRM نگهداری می‌شود.
                   </p>
+                  <div className="mt-2 rounded-lg border border-blue-200 bg-blue-50 p-3 text-[11px] leading-6 text-blue-950">
+                    <strong>ساخت دسترسی در سایت:</strong> در پنل مدیر سایت به «تنظیمات ← اتصالات و API ← مدیریت کلیدهای API خصوصی» برو و یک Client بساز.
+                    دسترسی‌های لازم: <code>inquiries:read</code>، <code>quotes:write</code>، <code>orders:read</code>، <code>orders:write</code> و برای دریافت اطلاعات تماس <code>customers:read</code>.
+                    سپس Client ID و Client Secret را اینجا وارد و «تست اتصال واقعی» را اجرا کن. برای تغییر وضعیت استعلام از CRM، <code>inquiries:write</code> نیز لازم است.
+                  </div>
                 </div>
                 {sanatpishConfig.lastSyncStatus === 'success' && (
                   <span className="text-[11px] font-semibold text-emerald-700">

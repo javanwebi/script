@@ -382,7 +382,8 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
     const onVisibilityChange = () => {
       if (document.visibilityState === "visible") refresh();
     };
-    const timer = window.setInterval(refresh, 20000);
+    // Keep the signed-in customer's quote and order view fresh without manual reload.
+    const timer = window.setInterval(refresh, 10_000);
     window.addEventListener("focus", refresh);
     document.addEventListener("visibilitychange", onVisibilityChange);
     return () => {

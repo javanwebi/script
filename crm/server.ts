@@ -65,6 +65,8 @@ import { startSepidarDurableSync } from './server/sepidarDurableSync.ts';
 import { createSepidarCustomerImportRouter } from './server/routes/sepidarCustomerImportRoutes.ts';
 import { createModuleDataRouter } from './server/routes/moduleDataRoutes.ts';
 import { crmAuthorizationMiddleware } from './server/authorization.ts';
+import { crmRevisionGeneration, waitForCrmRevision } from './server/revisionSignal.ts';
+import { makeBootstrapDelta } from './server/bootstrapDelta.ts';
 import { CustomerPortalOwnershipError, customerPortalOperations, isPortalCustomerKey } from './server/customerPortalOperations.ts';
 
 dotenv.config();
@@ -512,13 +514,33 @@ app.get('/api/health', (_req, res) => {
   });
 });
 
-app.get('/api/crm/bootstrap/version', (_req, res) => {
-  const db = crmRepo.read();
-  res.json({ ok: true, version: db.meta.updatedAt });
+app.get('/api/crm/bootstrap/version', async (req, res) => {
+  const generation = crmRevisionGeneration();
+  const version = crmRepo.read().meta.updatedAt;
+  res.set('Cache-Control', 'no-store');
+  // One bounded, authenticated change notification at a time; no business data
+  // is streamed. Reconnects pass through the normal permission checks.
+  if (!postgresCrmRuntime || req.query.wait !== '1' || req.query.since !== version) {
+    return res.json({ ok: true, version });
+  }
+  const controller = new AbortController();
+  const onClose = () => controller.abort();
+  res.once('close', onClose);
+  try {
+    const changed = await waitForCrmRevision(generation, controller.signal);
+    if (!controller.signal.aborted && !res.destroyed) res.json({ ok: true, version, changed });
+  } finally {
+    res.removeListener('close', onClose);
+  }
 });
 
 app.get('/api/crm/bootstrap', (req, res) => {
-  res.json({ ok: true, data: sanitizeDbForClient(req.staffAuth) });
+  const data = sanitizeDbForClient(req.staffAuth);
+  res.set('Cache-Control', 'no-store');
+  if (req.query.delta === '1') {
+    return res.json({ ok: true, ...makeBootstrapDelta(data, req.get('x-crm-known-sections')) });
+  }
+  res.json({ ok: true, data });
 });
 
 app.get('/api/crm/supabase-schema', (req, res) => {

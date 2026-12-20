@@ -4,6 +4,7 @@ import type { RequestHandler } from 'express';
 import { redactSensitiveText } from './db.ts';
 import type { CrmDatabase, CrmRepositoryAdapter } from './db.ts';
 import { PostgresCrmRepository } from './postgresRepository.ts';
+import { signalCrmRevision } from './revisionSignal.ts';
 
 type SnapshotStore = {
   snapshot: CrmDatabase;
@@ -85,7 +86,8 @@ export function createPostgresCrmRuntime(repository: RuntimeRepository = new Pos
     const snapshot = clone(loaded.snapshot);
     return {
       snapshot,
-      original: clone(snapshot),
+      // The cached snapshot is immutable to request handlers; only the working copy is mutated.
+      original: loaded.snapshot,
       committed: false,
       claimedWebhookEventIds: [],
     };
@@ -148,6 +150,7 @@ export function createPostgresCrmRuntime(repository: RuntimeRepository = new Pos
 
       invalidate();
       store.committed = true;
+      signalCrmRevision();
     })().catch(async (error) => {
       await rollback(store, error instanceof Error ? error.message : 'CRM transaction failed');
       throw error;

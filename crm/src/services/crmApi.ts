@@ -166,7 +166,13 @@ export const crmApi = {
     }),
 
   bootstrap: (signal?: AbortSignal) => requestJson<{ ok: boolean; data: CrmBootstrapData }>('/api/crm/bootstrap', { signal }),
-  bootstrapVersion: (signal?: AbortSignal) => requestJson<{ ok: boolean; version: string }>('/api/crm/bootstrap/version', { signal }),
+  bootstrapDelta: (signal: AbortSignal, hashes: Record<string, string>) =>
+    requestJson<{ ok: boolean; data: Partial<CrmBootstrapData>; hashes?: Record<string, string> }>('/api/crm/bootstrap?delta=1', {
+      signal, headers: { 'X-CRM-Known-Sections': JSON.stringify(hashes) },
+    }),
+  bootstrapVersion: (signal?: AbortSignal, since?: string) => requestJson<{ ok: boolean; version: string; changed?: boolean }>(
+    '/api/crm/bootstrap/version' + (since ? '?' + new URLSearchParams({ since, wait: '1' }) : ''), { signal },
+  ),
   moduleData: <T = unknown>(module: 'contacts' | 'inquiries' | 'deals' | 'proformas' | 'orders' | 'payments' | 'activities' | 'supply' | 'shipments' | 'returns' | 'cheques', params: {
     page?: number; pageSize?: number; q?: string; sort?: string; direction?: 'asc' | 'desc'; filters?: Record<string, string | number | boolean>;
   } = {}, signal?: AbortSignal) => {

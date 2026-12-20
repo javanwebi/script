@@ -101,7 +101,7 @@ export function PortalInquiries({ labels, filter, hideHeader = false }: { labels
         </p>
       </header>}
 
-      <div className="space-y-3">
+      <div className="grid w-full min-w-0 grid-cols-1 gap-3">
         {visibleInquiries.slice(0, visibleCount).map((item) => {
           const displayStatus = quoteDisplayStatus(item);
           const lines = item.items?.length ? item.items : [{
@@ -120,7 +120,7 @@ export function PortalInquiries({ labels, filter, hideHeader = false }: { labels
           const seller = item.sellerInfo || {};
 
           return (
-            <article key={item.id} className="rounded-2xl border border-slate-200 border-s-4 border-s-[#E56B1E] bg-white p-4 sm:p-5 shadow-sm">
+            <article key={item.id} className="w-full min-w-0 rounded-2xl border border-slate-200 border-s-4 border-s-[#E56B1E] bg-white p-4 sm:p-5 shadow-sm">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
