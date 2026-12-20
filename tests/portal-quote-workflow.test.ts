@@ -23,8 +23,14 @@ test("customer quote lifecycle is visible and actionable in My Orders", () => {
   const crmSiteClient = read("crm/server/sanatpishClient.ts");
 
   assert.match(panel, /در حال پردازش پیش‌فاکتور/);
-  assert.match(panel, /grid w-full min-w-0 grid-cols-1 gap-3/);
-  assert.match(panel, /w-full min-w-0 rounded-2xl/);
+  assert.match(panel, /portal-quote-list grid w-full min-w-0 grid-cols-1 gap-3/);
+  assert.match(panel, /portal-quote-card w-full min-w-0 rounded-2xl/);
+  const oldStyles = read("src/storefront.css");
+  const quoteStyles = read("src/components/portal/PortalInquiries.css");
+  assert.doesNotMatch(oldStyles, /\.portal-inquiries\s*>\s*div|\.portal-inquiries\s+article/);
+  assert.match(quoteStyles, /grid-template-columns: minmax\(0, 1fr\)/);
+  assert.match(quoteStyles, /\.portal-quote-list > \.portal-quote-card\s*\{\s*display: block/);
+  assert.match(panel, /<details className="portal-quote-details"/);
   assert.match(cart, /setInterval\(refresh, 10_000\)/);
   assert.match(panel, /تأیید پیش‌فاکتور/);
   assert.match(panel, /رد پیش‌فاکتور/);

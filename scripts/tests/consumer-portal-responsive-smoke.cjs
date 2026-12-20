@@ -20,11 +20,45 @@ const customer = {
   totalOrdersAmount: 0,
 };
 
+const sampleInquiries = Array.from({ length: 5 }, (_, i) => ({
+  id: `qa-inquiry-${i}`, inquiryNumber: `INQ-0b7b8e4f-8c00-4dfa-9cc0-0bbe777559b${i}`,
+  customerId: customer.id, status: "pending", createdAt: "2026-12-19T10:00:00Z",
+  requestedQty: i + 1, items: [{ productCode: `QA-BELT-${i}`, productName: "تسمه صنعتی آزمایشی", quantity: i + 1, unit: "عدد" }],
+}));
+
+async function assertInquiryCards(page, width) {
+  const panel = page.locator(".portal-quote-list");
+  await panel.waitFor({ timeout: 30000 });
+  const cards = panel.locator(".portal-quote-card");
+  assert.equal(await cards.count(), 5, "five populated inquiry cards must render");
+  const layout = await panel.evaluate(el => ({
+    display: getComputedStyle(el).display,
+    width: el.getBoundingClientRect().width,
+    cards: [...el.children].map(card => {
+      const b = card.getBoundingClientRect();
+      return { top: b.top, bottom: b.bottom, width: b.width, display: getComputedStyle(card).display,
+        overflow: card.scrollWidth - card.clientWidth };
+    }),
+  }));
+  assert.equal(layout.display, "grid");
+  for (let i = 0; i < layout.cards.length; i++) {
+    const card = layout.cards[i];
+    assert.equal(card.display, "block", "legacy flex rule must not affect card");
+    assert.ok(card.width >= layout.width - 3 && card.overflow <= 3,
+      `card should occupy one whole row at ${width}px: ${JSON.stringify(card)}`);
+    if (i) assert.ok(card.top >= layout.cards[i-1].bottom + 4, "inquiry cards must stack vertically");
+  }
+  await cards.first().locator("summary").click();
+  await cards.first().locator(".customer-purchase-journey").waitFor({ state: "visible" });
+  await cards.first().getByText(/QA-BELT-\d/).waitFor({ state: "visible" });
+  await cards.first().locator("summary").click();
+  assert.ok(!(await cards.first().locator(".customer-purchase-journey").isVisible()), "details should collapse");
+}
 (async () => {
   mkdirSync(out, { recursive: true });
   const browser = await chromium.launch({ headless: true });
   try {
-    for (const width of [360, 390, 768, 1280, 1440]) {
+    for (const width of [360, 390, 768, 1280, 1440, 1920]) {
       const page = await browser.newPage({
         viewport: { width, height: width < 768 ? 800 : 960 },
         reducedMotion: "reduce",
@@ -34,7 +68,7 @@ const customer = {
         await route.fulfill({
           status: 200,
           contentType: "application/json",
-          body: JSON.stringify({ success: true, user: customer, admin: false, revision: 1, values: {} }),
+          body: JSON.stringify({ success: true, user: customer, admin: false, revision: 1, userId: customer.id, values: { atlas_admin_inquiries_v1: sampleInquiries } }),
         });
       });
       await page.goto(base + "/consumer-dashboard", { waitUntil: "domcontentloaded" });
@@ -83,6 +117,7 @@ const customer = {
         assert.ok(!(await sidebar.isVisible()), "desktop sidebar should be hidden on mobile");
         await bottomNav.locator("button").nth(1).click();
         await page.locator("h1").filter({ hasText: "سفارش‌های من" }).waitFor();
+        await assertInquiryCards(page, width);
         const ordersPanel = page.locator(".consumer-orders-section");
         await ordersPanel.waitFor();
         assert.equal(await ordersPanel.locator(".consumer-summary-duo").count(), 0, "retail orders must not show redundant summary tiles");
@@ -100,6 +135,8 @@ const customer = {
       } else {
         assert.ok(await sidebar.isVisible(), "desktop must show its section sidebar");
         assert.ok(!(await bottomNav.isVisible()), "desktop should not show the mobile dock");
+        await sidebar.getByRole("button", { name: "سفارش‌های من", exact: false }).click();
+        await assertInquiryCards(page, width);
       }
       if (width === 390 || width === 1440) {
         const screens = [
@@ -125,8 +162,9 @@ const customer = {
             purchase_list: ".consumer-multicode-panel", receipts: ".consumer-invoices-panel",
             addresses: ".consumer-address-panel",
           };
-          // The four secondary portal panels are lazy-loaded, so wait for their real UI.
+          // The secondary portal panels are lazy-loaded, so wait for their real UI.
           await page.locator(panelSelectors[screen.id]).waitFor({ timeout: 30000 });
+          if (screen.id === "orders") await assertInquiryCards(page, width);
           const title = await page.locator(".portal-heading h1").textContent();
           assert.equal(title?.trim(), screen.title, `incorrect page title for ${screen.id}`);
           const bounds = await page.evaluate(() => ({

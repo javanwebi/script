@@ -1,8 +1,54 @@
-.portal-quote-status{display:inline-flex;align-items:center;border-radius:999px;padding:4px 9px;font-size:10px;font-weight:800;line-height:1.5}
-.portal-quote-status-pending{background:#fff3e8;color:#a94a0b}
-.portal-quote-status-ready{background:#fff7e6;color:#9a5a00}
-.portal-quote-status-approved{background:#e8f7ef;color:#176b3a}
-.portal-quote-status-rejected{background:#fef0f0;color:#a52b2b}
+/* Isolated order list: no legacy generic article/flex selectors. */
+.portal-inquiries.portal-quote-panel,
+.consumer-premium .portal-inquiries.portal-quote-panel {
+  width: 100%; min-width: 0; padding: 0; margin: 0; background: transparent;
+  border: 0; border-radius: 0; box-shadow: none;
+}
+.portal-quote-panel > .portal-quote-list {
+  display: grid; grid-template-columns: minmax(0, 1fr); align-items: start;
+  gap: 12px; width: 100%; min-width: 0;
+}
+.portal-quote-list > .portal-quote-card {
+  display: block; min-width: 0; width: 100%; box-sizing: border-box;
+  background: #fff; border: 1px solid #e8e9ed; border-inline-start: 4px solid #e56b1e;
+  border-radius: 16px; padding: clamp(14px, 2vw, 22px); box-shadow: 0 2px 8px #282d3806;
+}
+.portal-quote-card-head {
+  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 12px;
+}
+.portal-quote-identity { display: flex; gap: 12px; align-items: center; flex: 1 1 240px; min-width: 0; }
+.portal-quote-icon { display: grid; place-items: center; flex: 0 0 44px; height: 44px; border-radius: 12px; background: #fff3e8; color: #b94d0e; }
+.portal-quote-title { min-width: 0; flex: 1; }
+.portal-quote-title h3 { margin: 0; color: #272d3b; font-size: 15px; line-height: 1.65; font-weight: 800; overflow-wrap: anywhere; }
+.portal-quote-title p { margin: 3px 0 0; color: #69717e; font-size: 12px; line-height: 1.7; }
+.portal-quote-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.portal-quote-status { display: inline-flex; align-items: center; border-radius: 999px; padding: 6px 12px; font-size: 12px; font-weight: 800; line-height: 1.5; max-width: 100%; overflow-wrap: anywhere; }
+.portal-quote-status-pending {background:#fff3e8;color:#a94a0b}
+.portal-quote-status-ready {background:#fff7e6;color:#9a5a00}
+.portal-quote-status-approved {background:#e8f7ef;color:#176b3a}
+.portal-quote-status-rejected {background:#fef0f0;color:#a52b2b}
+.portal-quote-print-button { display: inline-flex; gap: 6px; align-items: center; padding: 8px 10px; min-height: 40px; border: 1px solid #e5e7eb; border-radius: 10px; color: #55565a; font-size: 12px; font-weight: 700; }
+.portal-quote-tracking { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; padding-block: 12px; margin-block-start: 12px; border-top: 1px solid #edf0f3; font-size: 12px; min-width: 0; }
+.portal-quote-tracking > span { color: #69717e; }
+.portal-quote-tracking > bdi { color: #353b45; font-size: 12px; font-weight: 700; max-width: 100%; min-width: 0; overflow-wrap: anywhere; text-align: left; }
+.portal-quote-pending-note { color: #77512f; background: #fff9f3; border-radius: 10px; padding: 9px 12px; margin: 0 0 12px; font-size: 12px; line-height: 1.8; }
+.portal-quote-details { border: 1px solid #e9ebef; border-radius: 12px; min-width: 0; }
+.portal-quote-details > summary { display: flex; justify-content: space-between; align-items: center; gap: 10px; list-style: none; cursor: pointer; min-height: 44px; padding: 10px 12px; font-size: 13px; font-weight: 700; color: #55565a; }
+.portal-quote-details > summary::-webkit-details-marker { display: none; }
+.portal-quote-details > summary:focus-visible { outline: 2px solid #e56b1e; outline-offset: -2px; border-radius: 12px; }
+.portal-quote-details[open] > summary { border-bottom: 1px solid #edf0f3; }
+.portal-quote-details[open] > summary svg { transform: rotate(180deg); }
+.portal-quote-detail-content { padding: 0 12px 12px; min-width: 0; overflow-wrap: anywhere; }
+.portal-quote-product-link { display: flex; justify-content: flex-end; margin-top: 10px; }
+.portal-quote-product-link a { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 700; color: #a94a0b; min-height: 36px; }
+@media (max-width: 560px) {
+  .portal-quote-card-head { gap: 10px; }
+  .portal-quote-identity { flex-basis: 100%; }
+  .portal-quote-actions { width: 100%; }
+  .portal-quote-title h3 { font-size: 14px; }
+  .portal-quote-tracking { display: grid; gap: 5px; }
+  .portal-quote-tracking > bdi { justify-self: start; max-width: 100%; }
+}
 .portal-quote-print{display:none}
 @media print{
   @page{size:A4;margin:14mm}

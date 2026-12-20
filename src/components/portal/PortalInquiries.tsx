@@ -3,7 +3,7 @@ import { useNavigate, Link } from "react-router-dom";
 import {
   ArrowUpLeft,
   CheckCircle2,
-  Clock3,
+  ChevronDown,
   FileText,
   LoaderCircle,
   Printer,
@@ -90,7 +90,7 @@ export function PortalInquiries({ labels, filter, hideHeader = false }: { labels
   };
 
   return (
-    <section className="portal-inquiries space-y-4" aria-label="درخواست‌های پیش‌فاکتور">
+    <section className="portal-inquiries portal-quote-panel space-y-4" dir="rtl" aria-label="درخواست‌های پیش‌فاکتور">
       {!hideHeader && <header className="flex flex-col gap-1">
         <div className="flex items-center gap-2 text-sm font-black text-[#55565A]">
           <FileText size={19} className="text-[#E56B1E]" />
@@ -101,7 +101,7 @@ export function PortalInquiries({ labels, filter, hideHeader = false }: { labels
         </p>
       </header>}
 
-      <div className="grid w-full min-w-0 grid-cols-1 gap-3">
+      <div className="portal-quote-list grid w-full min-w-0 grid-cols-1 gap-3">
         {visibleInquiries.slice(0, visibleCount).map((item) => {
           const displayStatus = quoteDisplayStatus(item);
           const lines = item.items?.length ? item.items : [{
@@ -120,32 +120,37 @@ export function PortalInquiries({ labels, filter, hideHeader = false }: { labels
           const seller = item.sellerInfo || {};
 
           return (
-            <article key={item.id} className="w-full min-w-0 rounded-2xl border border-slate-200 border-s-4 border-s-[#E56B1E] bg-white p-4 sm:p-5 shadow-sm">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-xs text-slate-600">شماره پیگیری</span>
-                    <bdi dir="ltr" className="break-all text-base font-black text-slate-900">
-                      {item.requestNumber || item.id}
-                    </bdi>
-                    <span className={statusClass(displayStatus)}>{statusLabel(displayStatus)}</span>
+            <article key={item.id} className="portal-quote-card w-full min-w-0 rounded-2xl">
+              <header className="portal-quote-card-head">
+                <div className="portal-quote-identity">
+                  <div className="portal-quote-icon" aria-hidden="true"><FileText size={22} /></div>
+                  <div className="portal-quote-title">
+                    <h3>{lines[0]?.productName || item.product.name}{lines.length > 1 ? ` و ${toPersianDigits(lines.length - 1)} قلم دیگر` : ""}</h3>
+                    <p>ثبت {item.date} · {toPersianDigits(lines.length)} قلم کالا · {toPersianDigits(totalQuantity)} عدد</p>
                   </div>
-                  <p className="mt-1 text-[11px] text-slate-500">
-                    ثبت {item.date} · {toPersianDigits(lines.length)} قلم کالا · {toPersianDigits(totalQuantity)} عدد
-                  </p>
                 </div>
-                {canPrint && (
-                  <button
-                    type="button"
-                    onClick={() => handlePrint(item.id)}
-                    className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-slate-200 px-3 text-xs font-bold text-slate-600 transition hover:border-[#E56B1E] hover:text-[#E56B1E]"
-                  >
-                    <Printer size={15} />
-                    چاپ / ذخیره PDF
-                  </button>
-                )}
+                <div className="portal-quote-actions">
+                  <span className={statusClass(displayStatus)}>{statusLabel(displayStatus)}</span>
+                  {canPrint && (
+                    <button type="button" onClick={() => handlePrint(item.id)} className="portal-quote-print-button">
+                      <Printer size={15} /> چاپ / ذخیره PDF
+                    </button>
+                  )}
+                </div>
+              </header>
+
+              <div className="portal-quote-tracking">
+                <span>شماره پیگیری</span>
+                <bdi dir="ltr">{item.requestNumber || item.id}</bdi>
               </div>
 
+              {item.status === "pending" && (
+                <p className="portal-quote-pending-note">کارشناسان فروش در حال بررسی قیمت و تأمین هستند؛ نتیجه همین‌جا نمایش داده می‌شود.</p>
+              )}
+
+              <details className="portal-quote-details" open={isReady || isAccepted ? true : undefined}>
+                <summary>جزئیات کالا و مراحل سفارش <ChevronDown size={17} aria-hidden="true" /></summary>
+                <div className="portal-quote-detail-content">
               <CustomerPurchaseJourney quote={{
                 status: item.status,
                 answeredPrice: item.answeredPrice,
@@ -175,15 +180,13 @@ export function PortalInquiries({ labels, filter, hideHeader = false }: { labels
                 })}
               </div>
 
-              {item.status === "pending" && (
-                <div className="mt-3 flex items-start gap-2 rounded-xl border border-orange-100 bg-orange-50/70 p-3 text-xs leading-6 text-orange-900">
-                  <Clock3 size={17} className="mt-0.5 shrink-0 text-[#E56B1E]" />
-                  <div>
-                    <strong>درخواست شما ثبت شده و در حال بررسی است.</strong>
-                    <p>کارشناسان فروش در حال بررسی قیمت و شرایط تأمین هستند. نیازی به ثبت مجدد درخواست نیست؛ نتیجه در همین بخش نمایش داده می‌شود.</p>
+                  <div className="portal-quote-product-link">
+                    <Link to={memberPath(currentUser, item.product.code)}>
+                      مشاهده قطعه <ArrowUpLeft size={14} />
+                    </Link>
                   </div>
                 </div>
-              )}
+              </details>
 
               {displayStatus === "expired" && <p className="mt-3 rounded-xl bg-slate-50 p-3 text-xs text-slate-600">اعتبار این پیش‌فاکتور پایان یافته است. برای خرید، درخواست قیمت جدید ثبت کنید.</p>}
               {canPrint && (
@@ -269,16 +272,6 @@ export function PortalInquiries({ labels, filter, hideHeader = false }: { labels
                   {errors[item.id]}
                 </p>
               )}
-
-              <div className="mt-3 flex justify-end">
-                <Link
-                  to={memberPath(currentUser, item.product.code)}
-                  className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-500 transition hover:text-[#E56B1E]"
-                >
-                  مشاهده قطعه
-                  <ArrowUpLeft size={14} />
-                </Link>
-              </div>
 
               {canPrint && (
                 <div id={`portal-quote-print-${item.id}`} className="portal-quote-print" dir="rtl">
