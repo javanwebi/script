@@ -548,7 +548,6 @@ export async function pollSanatpishNow(options: {
   activePollPromise = (async () => {
     const preDb = crmRepo.read();
     const hadPriorFailures = (preDb.syncState?.consecutiveFailures || 0) > 0;
-    const doFullSweep = Boolean(options.fullRecovery || hadPriorFailures);
 
     crmRepo.update((d) => {
       d.syncState.isCurrentlyPolling = true;
@@ -557,22 +556,24 @@ export async function pollSanatpishNow(options: {
     });
 
     try {
-      const [remoteCustomers, pendingInquiries, recoveryInquiries, remoteOrders] = await Promise.all([
+      // Read every inquiry lifecycle state on every cycle. Pending-only polling
+      // strands customer approvals/rejections after the storefront changes their status.
+      // The private API supports status=all with pagination and stable IDs.
+      const [remoteCustomers, allInquiries, remoteOrders] = await Promise.all([
         fetchAllPaginated<any>('/api/v1/customers', 'customers', auditDirection),
-        fetchAllPaginated<any>('/api/v1/inquiries?status=pending', 'inquiries', auditDirection),
-        doFullSweep
-          ? fetchAllPaginated<any>('/api/v1/inquiries', 'inquiries', auditDirection).catch(() => [])
-          : Promise.resolve([]),
+        fetchAllPaginated<any>('/api/v1/inquiries?status=all', 'inquiries', auditDirection),
         fetchAllPaginated<any>('/api/v1/orders', 'orders', auditDirection).catch(() => []),
       ]);
 
-      // Merge pending + recovery inquiries uniquely by id
       const inquiryById = new Map<string, any>();
-      for (const item of [...recoveryInquiries, ...pendingInquiries]) {
+      for (const item of allInquiries) {
         const extId = String(item?.id || item?.code || '').trim();
         if (extId) inquiryById.set(extId, item);
       }
       const mergedInquiries = Array.from(inquiryById.values());
+      const pendingInquiries = mergedInquiries.filter(
+        (item) => String(item?.status || '').toLowerCase() === 'pending'
+      );
 
       // Enrich only NEW or revision-changed inquiries with GET /api/v1/inquiries/{id}
       const currentDb = crmRepo.read();
@@ -771,6 +772,15 @@ export async function pollSanatpishNow(options: {
 
           if (existingPfIdx >= 0) {
             const existingPf = d.proformas[existingPfIdx];
+            const remoteStatus = String(inq.status || '').toLowerCase();
+            const customerDecisionStatus =
+              remoteStatus === 'approved' && ['proforma_sent', 'customer_approved'].includes(existingPf.status)
+                ? 'customer_approved'
+                : remoteStatus === 'rejected' && !['payment_completed', 'final_invoice_issued'].includes(existingPf.status)
+                  ? 'rejected'
+                  : undefined;
+            let changed = false;
+
             if (remoteRevision > (existingPf.externalRevision || 1)) {
               existingPf.externalRevision = remoteRevision;
               if (['inquiry_new', 'proforma_draft'].includes(existingPf.status)) {
@@ -790,8 +800,31 @@ export async function pollSanatpishNow(options: {
                 actor: 'همگام‌سازی خودکار سایت',
                 timestamp: formatPersianDateTime(),
               });
-              updatedInquiries += 1;
+              changed = true;
             }
+
+            // Customer decisions belong to the same external inquiry; never create
+            // a second CRM record and never let a late site event undo a paid/finalized state.
+            if (customerDecisionStatus && existingPf.status !== customerDecisionStatus) {
+              existingPf.status = customerDecisionStatus;
+              existingPf.customerDecidedAt = inq.customerDecisionAt
+                ? String(inq.customerDecisionAt)
+                : now;
+              existingPf.customerDecisionNote = String(inq.customerDecisionNote || inq.decisionNote || '');
+              existingPf.updatedAt = now;
+              existingPf.timeline.unshift({
+                id: `tl-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+                action: customerDecisionStatus === 'customer_approved'
+                  ? 'تأیید پیش‌فاکتور توسط مشتری در سایت'
+                  : 'رد پیش‌فاکتور توسط مشتری در سایت',
+                actor: 'پنل مشتری sanatpish.com',
+                timestamp: formatPersianDateTime(),
+                details: existingPf.customerDecisionNote || undefined,
+              });
+              changed = true;
+            }
+
+            if (changed) updatedInquiries += 1;
             continue;
           }
 
