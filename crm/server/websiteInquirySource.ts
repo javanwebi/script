@@ -1,3 +1,4 @@
+import { database } from '../../server/db/connection.ts';
 type Query = (sql: string, values: [string, string, number]) => Promise<{rows: Record<string, unknown>[]}>;
 
 const WEBSITE_SOURCE = 'sanatpish.com';
@@ -50,4 +51,67 @@ export async function readAdoptedWebsiteInquiries(query: Query, cursor?: string)
     sweepCount: rows.length,
     nextCursor: rows.length === PAGE_SIZE ? CURSOR_PREFIX + lastId : CURSOR_PREFIX,
   };
+}
+
+
+let listenerStarted = false;
+let listenerConnecting = false;
+let listenerClient: any = null;
+let listenerRetry: NodeJS.Timeout | null = null;
+
+/** Wake the CRM immediately after the website commits an inquiry namespace change.
+ * The durable 15-second sweep remains the recovery path if LISTEN is disconnected.
+ */
+export function startAdoptedWebsiteInquiryListener(onChange: () => void) {
+  if (!usesAdoptedWebsiteInquirySource() || listenerStarted) return;
+  listenerStarted = true;
+
+  const scheduleReconnect = () => {
+    if (listenerRetry) clearTimeout(listenerRetry);
+    listenerRetry = setTimeout(() => {
+      listenerRetry = null;
+      void connect();
+    }, 5_000);
+    listenerRetry.unref();
+  };
+
+  const connect = async () => {
+    if (listenerConnecting || listenerClient) return;
+    listenerConnecting = true;
+    let client: any;
+    try {
+      client = await database().connect();
+      await client.query('LISTEN sanatpish_portal_changes');
+      listenerClient = client;
+      let released = false;
+      const release = () => {
+        if (released) return;
+        released = true;
+        if (listenerClient === client) listenerClient = null;
+        try { client.release(true); } catch {}
+        scheduleReconnect();
+      };
+      client.on('notification', (message: {channel?: string; payload?: string}) => {
+        if (message.channel !== 'sanatpish_portal_changes') return;
+        try {
+          const payload = JSON.parse(message.payload || '{}');
+          if (payload.namespace !== 'atlas_admin_inquiries_v1') return;
+        } catch {
+          return;
+        }
+        try { onChange(); } catch {}
+      });
+      client.on('error', release);
+      client.on('end', release);
+    } catch {
+      if (client) {
+        try { client.release(true); } catch {}
+      }
+      scheduleReconnect();
+    } finally {
+      listenerConnecting = false;
+    }
+  };
+
+  void connect();
 }
