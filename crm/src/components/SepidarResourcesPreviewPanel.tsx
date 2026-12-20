@@ -1,6 +1,18 @@
 import { useEffect,useMemo,useRef,useState,type FormEvent } from 'react';
 import { ArrowLeftRight, ShieldCheck, Database, Users, Package, Tags, Warehouse, Boxes, FileText, Receipt, CheckCircle2, RefreshCw, LockKeyhole, AlertCircle } from 'lucide-react';
+import { getAuthToken } from '../services/crmApi';
 const path='/api/crm/sepidar/resource-preview';
+// CRM staff authentication is separate from the Sepidar Login Token.
+// Every request, including status and background refresh, must carry the
+// current in-memory CRM Bearer token; never persist or forward it to Sepidar.
+async function sepidarRequest(options: RequestInit = {}): Promise<Response> {
+ const staffToken=getAuthToken();
+ const headers=new Headers(options.headers);
+ if(staffToken)headers.set('Authorization',`Bearer ${staffToken}`);
+ const response=await fetch(path,{...options,headers,credentials:'same-origin',cache:'no-store'});
+ if(staffToken!==getAuthToken())throw new DOMException('Request belongs to an obsolete CRM session.','AbortError');
+ return response;
+}
 const labels={customers:'مشتریان',products:'کالاها',prices:'قیمت‌ها',warehouses:'انبارها',stock:'موجودی',proformas:'پیش‌فاکتورها',invoices:'فاکتورهای نهایی',units:'واحدهای سنجش',properties:'مشخصات کالا',customerGroups:'گروه‌های مشتری',saleTypes:'نوع فروش',currencies:'ارزها',administrativeDivisions:'مناطق جغرافیایی'};
 const referenceKinds=['units','properties','customerGroups','saleTypes','currencies','administrativeDivisions'] as const;
 const isReference=(kind:Kind)=>referenceKinds.some(key=>key===kind);
@@ -69,7 +81,7 @@ let liveRead: { handle:string;kinds:Kind[];expiresAt:number }|null=null;
 let readGeneration=0;
 // Keep only an opaque, temporary handle in this tab. The server requires the same CRM session.
 function disconnectHandle(handle:string) {
- void fetch(path,{method:'POST',credentials:'same-origin',cache:'no-store',keepalive:true,
+ void sepidarRequest({method:'POST',credentials:'same-origin',cache:'no-store',keepalive:true,
    headers:{'Content-Type':'application/json'},body:JSON.stringify({mode:'disconnect',handle})}).catch(()=>undefined);
 }
 export function clearSepidarLiveRead(){
@@ -111,7 +123,7 @@ export function SepidarResourcesPreviewPanel({kinds,central=false,liveOnly=false
  },[central]);
  useEffect(()=>{
    const abort=new AbortController();
-   fetch(path,{credentials:'same-origin',cache:'no-store',signal:abort.signal})
+   sepidarRequest({credentials:'same-origin',cache:'no-store',signal:abort.signal})
    .then(async r=>{
      if(r.status===401||r.status===403){setConnectionStatus('manager');return;}
      if(r.status===404||(r.ok&&!/json/i.test(r.headers.get('content-type')||''))){setConnectionStatus('routing');return;}
@@ -144,7 +156,7 @@ export function SepidarResourcesPreviewPanel({kinds,central=false,liveOnly=false
      if(!resources.length){setResults([]);setLastRead(null);setError('این بخش در تنظیمات سپیدار انتخاب نشده است.');return;}
      const request=new AbortController();abort=request;
      try {
-       const response=await fetch(path,{method:'POST',credentials:'same-origin',cache:'no-store',
+       const response=await sepidarRequest({method:'POST',credentials:'same-origin',cache:'no-store',
          headers:{'Content-Type':'application/json'},signal:request.signal,
          body:JSON.stringify({resources,handle:session.handle})});
        const body=await response.json();
@@ -175,7 +187,7 @@ export function SepidarResourcesPreviewPanel({kinds,central=false,liveOnly=false
      if(disposed||pending)return;
      pending=true;
      try {
-       const r=await fetch(path,{method:'POST',credentials:'same-origin',cache:'no-store',signal:ctrl.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({mode:'sync-status'})});
+       const r=await sepidarRequest({method:'POST',credentials:'same-origin',cache:'no-store',signal:ctrl.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({mode:'sync-status'})});
        const data=await r.json();
        if(!disposed){if(r.ok&&data.ok){setDurable(data.sync);setDurableError('');}else {setDurable(null);setDurableError('وضعیت همگام‌سازی در دسترس نیست.');}}
      } catch {if(!disposed){setDurable(null);setDurableError('وضعیت همگام‌سازی در دسترس نیست.');}}
@@ -190,7 +202,7 @@ export function SepidarResourcesPreviewPanel({kinds,central=false,liveOnly=false
    if(enable&&(!liveRead||liveRead.expiresAt<=Date.now()||!selected.length)){setDurableError('ابتدا اتصال را تأیید و منابع را انتخاب کنید.');return;}
    setDurableBusy(true);setDurableError('');
    try {
-     const r=await fetch(path,{method:'POST',credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(25000),headers:{'Content-Type':'application/json'},
+     const r=await sepidarRequest({method:'POST',credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(25000),headers:{'Content-Type':'application/json'},
        body:JSON.stringify(enable?{mode:'sync-enable',handle:liveRead?.handle,resources:selected}:{mode:'sync-disable'})});
      const data=await r.json();
      if(!r.ok||!data.ok){setDurableError('ذخیره تنظیمات همگام‌سازی انجام نشد.');return;}
@@ -211,7 +223,7 @@ export function SepidarResourcesPreviewPanel({kinds,central=false,liveOnly=false
    if(gatewayKeyRequired&&!apiKey){setError('API Key درگاه را وارد کنید.');key.current?.focus();return;}
    setChecking(true);
    try {
-     const response=await fetch(path,{method:'POST',credentials:'same-origin',cache:'no-store',
+     const response=await sepidarRequest({method:'POST',credentials:'same-origin',cache:'no-store',
        headers:{'Content-Type':'application/json'},signal:AbortSignal.timeout(15000),
        body:JSON.stringify({mode:'test',loginToken,apiKey})});
      const result=await response.json().catch(()=>null);
@@ -232,7 +244,7 @@ export function SepidarResourcesPreviewPanel({kinds,central=false,liveOnly=false
    if(!central||busy||checking||!session||session.expiresAt<=Date.now()||!session.kinds.includes(kind))return;
    setDetail(null);setDetailError('');setBusy(true);
    try {
-     const response=await fetch(path,{method:'POST',credentials:'same-origin',cache:'no-store',
+     const response=await sepidarRequest({method:'POST',credentials:'same-origin',cache:'no-store',
        headers:{'Content-Type':'application/json'},signal:AbortSignal.timeout(24000),
        body:JSON.stringify({mode:'document',resource:kind,documentId,customerId,handle:session.handle})});
      const result=await response.json().catch(()=>null);
@@ -264,7 +276,7 @@ export function SepidarResourcesPreviewPanel({kinds,central=false,liveOnly=false
    const generation=readGeneration;
    setBusy(true);setData(null);setResults([]);setLastRead(null);setDetail(null);setDetailError('');
    try {
-     const r=await fetch(path,{method:'POST',credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(90_000),
+     const r=await sepidarRequest({method:'POST',credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(90_000),
        headers:{'Content-Type':'application/json'},
        body:JSON.stringify(central?{resources:selected,handle:session?.handle}:{resource,loginToken,apiKey})});
      const result=await r.json().catch(()=>null);
