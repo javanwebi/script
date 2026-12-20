@@ -62,6 +62,14 @@ export async function writePortal(db:PortalDatabase,expected:number,persistAccou
  const row=(await client.query('update app_private.portal_version set revision=revision+1 where singleton=true and revision=$1 returning revision',[expected])).rows[0];if(!row)throw conflict();
  if(persistAccounts)await persistUsers(client,db.users);
  for(const [key,value] of Object.entries(db.values))if(domainFor(key) && (!changedKeys || changedKeys.includes(key)))await writeDocument(client,key,value);
+ if(changedKeys?.includes('atlas_admin_inquiries_v1')) {
+  // PostgreSQL delivers NOTIFY only after this transaction commits. CRM listens
+  // on the same adopted database and re-reads the authoritative inquiry rows.
+  await client.query('SELECT pg_notify($1,$2)',[
+   'sanatpish_portal_changes',
+   JSON.stringify({namespace:'atlas_admin_inquiries_v1',revision:Number(row.revision)})
+  ]);
+ }
  if(!adoptedSchema())for(const [key,value] of Object.entries(db.otp || {}))await client.query('insert into app_private.legacy_otp(id,payload) values($1,$2) on conflict(id) do update set payload=excluded.payload',[key,JSON.stringify(value)]);
  db.revision=Number(row.revision);
  });}
