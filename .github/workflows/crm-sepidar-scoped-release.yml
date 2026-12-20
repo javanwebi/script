@@ -131,7 +131,7 @@ jobs:
       - name: Verify current CRM runtime contracts
         run: |
           npm --prefix crm run lint
-          node --import tsx --test crm/tests/crm-postgres-config.test.ts crm/tests/crm-relational-snapshot.test.ts crm/tests/crm-postgres-runtime-adapter.test.ts crm/tests/crm-authorization.test.ts crm/tests/sepidar-sync.test.ts
+          node --import tsx --test crm/tests/crm-postgres-config.test.ts crm/tests/crm-relational-snapshot.test.ts crm/tests/crm-postgres-runtime-adapter.test.ts crm/tests/crm-authorization.test.ts crm/tests/crm-api-session.test.ts crm/tests/crm-adopted-auth.test.ts crm/tests/sepidar-sync.test.ts
       - name: Build exact CRM (no site asset prebuild)
         run: npm --prefix crm --ignore-scripts run build
       - name: Package current source and exact release revision

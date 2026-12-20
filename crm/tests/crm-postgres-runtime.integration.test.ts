@@ -53,7 +53,19 @@ test('PostgreSQL CRM commits scoped mutations, preserves child identity and roll
     process.env.CRM_DATABASE_NAME = 'wrong_database';
     await assert.rejects(repo.read(), /CRM_DATABASE_IDENTITY_INVALID/);
     process.env.CRM_DATABASE_NAME = 'sanatpish_crm_runtime_ci';
+    // An adopted production database without Supabase identity/session links is not deployable.
+    await assert.rejects(repo.read(), /CRM_ADOPTED_AUTH_SCHEMA_MISMATCH/);
+    await database().query(
+      "CREATE TABLE crm.staff_users(id text PRIMARY KEY, position int NOT NULL, auth_user_id uuid NOT NULL UNIQUE); " +
+      "CREATE TABLE crm.user_sessions(id text PRIMARY KEY, position int NOT NULL, auth_session_id uuid NOT NULL UNIQUE); " +
+      "INSERT INTO crm.staff_users VALUES('staff-1',0,'b50bcdf1-20d3-4f2e-90e8-28ab3b2b1f1f'); " +
+      "INSERT INTO crm.user_sessions VALUES('session-1',0,'004c1e19-6814-4628-b38c-1672dc246d67')"
+    );
     const initial = await repo.read();
+    assert.equal((initial.users[0] as any).authUserId,'b50bcdf1-20d3-4f2e-90e8-28ab3b2b1f1f');
+    assert.equal((initial.userSessions[0] as any).authSessionId,'004c1e19-6814-4628-b38c-1672dc246d67');
+    assert.equal(initial.users[0].passwordHash,undefined);
+    assert.equal(initial.userSessions[0].tokenHash,undefined);
     const initialRevision = (await repo.readVersioned()).revision;
     assert.deepEqual(initial.contacts.map(c=>[c.id,c.categories]), [['z',['textile']],['a',['food']],['empty',[]]]);
     assert.deepEqual(initial.processedWebhookEventIds,['done']);
@@ -65,6 +77,7 @@ test('PostgreSQL CRM commits scoped mutations, preserves child identity and roll
     const children = await database().query('SELECT parent_id,value FROM crm.contacts_categories ORDER BY parent_id');
     assert.deepEqual(children.rows,[{parent_id:'a',value:'food'},{parent_id:'z',value:'steel'}]);
     assert.equal((await repo.read()).contacts[0].name,'Changed');
+    assert.equal(((await repo.read()).users[0] as any).authUserId,'b50bcdf1-20d3-4f2e-90e8-28ab3b2b1f1f');
     await repo.update(['processedWebhookEventIds'], d => {
       d.processedWebhookEventIds.unshift('new-event');
     });

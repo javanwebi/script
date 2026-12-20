@@ -315,7 +315,8 @@ export function resolveCrmEndpointPolicy(method: string, path: string): Policy |
 
 export function resolveCrmNonStaffEndpoint(method: string, path: string) {
   const normalizedMethod = method.toUpperCase() === 'HEAD' ? 'GET' : method.toUpperCase();
-  return CRM_NON_STAFF_ENDPOINTS.find((entry) => entry.method === normalizedMethod && routeMatches(entry.path, path)) || null;
+  const canonicalPath = path.replace(/^\/api\/crm\/auth(?=\/|$)/i, '/api/auth');
+  return CRM_NON_STAFF_ENDPOINTS.find((entry) => entry.method === normalizedMethod && routeMatches(entry.path, canonicalPath)) || null;
 }
 
 export function isSmsWebhookSecretValid(expected: string, supplied: string): boolean {

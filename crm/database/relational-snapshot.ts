@@ -301,7 +301,10 @@ export async function loadRelationalSnapshot(
   const mappingText = !options.mappingPath && typeof __CRM_RELEASE_MAPPING_TEXT__ === 'string'
     ? __CRM_RELEASE_MAPPING_TEXT__
     : await fs.readFile(mappingPath, 'utf8');
-  const rules = parseRelationalMapping(mappingText);
+  // Adopted Supabase stores identity/session links, never CRM-owned password or token hashes.
+  const adopted = process.env.DATABASE_SCHEMA === 'adopted' && process.env.CRM_SHARED_DATABASE_APPROVED === '1';
+  const effectiveMapping = adopted ? mappingText.split('\n').filter(line => !/^\s*-\s+(users\[\]\.(passwordHash|passwordResetTokenHash|passwordResetExpiresAt)|userSessions\[\]\.tokenHash)\s+->/.test(line)).join('\n') + '\n' + "- users[].authUserId -> staff_users.auth_user_id\n- userSessions[].authSessionId -> user_sessions.auth_session_id\n" : mappingText;
+  const rules = parseRelationalMapping(effectiveMapping);
   if (!rules.length) throw new Error('سند نگاشت CRM خالی است.');
 
   const metadataResult = await client.query(
@@ -312,6 +315,9 @@ export async function loadRelationalSnapshot(
   }
   const revision = String(metadataResult.rows[0].updated_at || '');
   const tables = await loadRelationalTableMetadata(client);
+  if (adopted && (!tables.get('staff_users')?.columns.has('auth_user_id') || !tables.get('user_sessions')?.columns.has('auth_session_id'))) {
+    throw new Error('CRM_ADOPTED_AUTH_SCHEMA_MISMATCH');
+  }
   const jsonColumns = [...tables.values()].flatMap((table) =>
     [...table.columns.entries()]
       .filter(([columnName, column]) =>

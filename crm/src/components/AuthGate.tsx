@@ -3,6 +3,15 @@ import { Lock, ShieldCheck, User, KeyRound, Mail, Building2, AlertCircle, Loader
 import { crmApi, setAuthToken } from '../services/crmApi';
 import { AuthenticatedSession } from '../types';
 
+function acceptSession(res: any): AuthenticatedSession {
+  if (!res?.ok || !res.user?.id || !res.effective || !res.expiresAt) throw new Error('پاسخ نشست معتبر نیست.');
+  const cookieMode = res.authMode === 'supabase';
+  if (!cookieMode && (typeof res.token !== 'string' || !res.token)) throw new Error('توکن نشست معتبر نیست.');
+  const token = cookieMode ? crypto.randomUUID() : res.token;
+  setAuthToken(token, !cookieMode);
+  return {token, expiresAt: res.expiresAt, user: res.user, effective: res.effective};
+}
+
 interface AuthGateProps {
   onAuthenticated: (session: AuthenticatedSession) => void;
 }
@@ -70,14 +79,7 @@ export default function AuthGate({ onAuthenticated }: AuthGateProps) {
         email: email.trim(),
         password: setupPassword,
       });
-      const session: AuthenticatedSession = {
-        token: res.token,
-        expiresAt: res.expiresAt,
-        user: res.user,
-        effective: res.effective,
-      };
-      setAuthToken(session.token);
-      onAuthenticated(session);
+      onAuthenticated(acceptSession(res));
     } catch (err: any) {
       setError(err?.message || 'خطا در ایجاد حساب مدیر مجموعه');
     } finally {
@@ -95,14 +97,7 @@ export default function AuthGate({ onAuthenticated }: AuthGateProps) {
     setSubmitting(true);
     try {
       const res = await crmApi.login(identifier.trim(), password);
-      const session: AuthenticatedSession = {
-        token: res.token,
-        expiresAt: res.expiresAt,
-        user: res.user,
-        effective: res.effective,
-      };
-      setAuthToken(session.token);
-      onAuthenticated(session);
+      onAuthenticated(acceptSession(res));
     } catch (err: any) {
       setError(err?.message || 'نام کاربری یا رمز عبور نادرست است.');
     } finally {

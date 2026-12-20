@@ -17,14 +17,16 @@ import {
 
 // Auth token kept strictly in JS memory (never written to localStorage/sessionStorage)
 let inMemoryAuthToken: string | null = null;
+let bearerMode = true;
 let authEpoch = 0;
 const activeRequests = new Map<number, Set<AbortController>>();
 let requestSequence = 0;
 let onUnauthorizedHandler: (() => void) | null = null;
 
-export function setAuthToken(token: string | null) {
-  if (inMemoryAuthToken === token) return;
+export function setAuthToken(token: string | null, bearer = true) {
+  if (inMemoryAuthToken === token && bearerMode === bearer) return;
   inMemoryAuthToken = token;
+  bearerMode = bearer;
   authEpoch += 1;
   for (const controllers of activeRequests.values()) for (const controller of controllers) controller.abort();
   activeRequests.clear();
@@ -32,6 +34,10 @@ export function setAuthToken(token: string | null) {
 
 export function getAuthToken(): string | null {
   return inMemoryAuthToken;
+}
+
+export function getStaffBearerToken(): string | null {
+  return bearerMode ? inMemoryAuthToken : null;
 }
 
 export function setOnUnauthorizedHandler(handler: (() => void) | null) {
@@ -65,13 +71,13 @@ async function requestJson<T>(url: string, options?: RequestInit): Promise<T> {
       'Content-Type': 'application/json',
       ...((options?.headers as Record<string, string>) || {}),
     };
-    if (token && !headers['Authorization']) headers['Authorization'] = `Bearer ${token}`;
+    if (token && bearerMode && !headers['Authorization']) headers['Authorization'] = `Bearer ${token}`;
 
-    const res = await fetch(url, { ...options, signal: controller.signal, headers });
+    const res = await fetch(url, { ...options, credentials: 'same-origin', cache: 'no-store', signal: controller.signal, headers });
     ensureCurrentSession();
     const data = await res.json().catch(() => ({}));
     ensureCurrentSession();
-    if (res.status === 401 && token && !url.startsWith('/api/auth/login')) {
+    if (res.status === 401 && token && !url.startsWith('/api/crm/auth/login')) {
       if (epoch === authEpoch && token === inMemoryAuthToken) {
         setAuthToken(null);
         if (onUnauthorizedHandler) onUnauthorizedHandler();
@@ -122,25 +128,25 @@ export const crmApi = {
     requestJson<{ok:boolean;data:SepidarOperationalPage}>(`/api/crm/sepidar/${resource}?${new URLSearchParams({offset:String(offset),...(itemId?{itemId}:{})})}`,{signal}),
   // Authentication & Sessions
   authStatus: () =>
-    requestJson<{ ok: boolean; requiresSetup: boolean; envAdminConfigured: boolean; companyName: string }>(
-      '/api/auth/status'
+    requestJson<{ ok: boolean; requiresSetup: boolean; envAdminConfigured: boolean; companyName: string; authMode?: 'supabase' }>(
+      '/api/crm/auth/status'
     ),
   setupAdmin: (payload: { fullName: string; username: string; email: string; password: string }) =>
-    requestJson<any>('/api/auth/setup-admin', { method: 'POST', body: JSON.stringify(payload) }),
+    requestJson<any>('/api/crm/auth/setup-admin', { method: 'POST', body: JSON.stringify(payload) }),
   login: (identifier: string, password: string) =>
-    requestJson<any>('/api/auth/login', {
+    requestJson<any>('/api/crm/auth/login', {
       method: 'POST',
       body: JSON.stringify({ identifier, password }),
     }),
-  me: () => requestJson<any>('/api/auth/me'),
-  logout: () => requestJson<{ ok: boolean }>('/api/auth/logout', { method: 'POST' }),
+  me: () => requestJson<any>('/api/crm/auth/me'),
+  logout: () => requestJson<{ ok: boolean }>('/api/crm/auth/logout', { method: 'POST' }),
   changePassword: (currentPassword: string, newPassword: string) =>
-    requestJson<{ ok: boolean }>('/api/auth/change-password', {
+    requestJson<{ ok: boolean }>('/api/crm/auth/change-password', {
       method: 'POST',
       body: JSON.stringify({ currentPassword, newPassword }),
     }),
-  listSessions: () => requestJson<{ ok: boolean; data: any[] }>('/api/auth/sessions'),
-  revokeSession: (id: string) => requestJson<{ ok: boolean }>(`/api/auth/sessions/${id}`, { method: 'DELETE' }),
+  listSessions: () => requestJson<{ ok: boolean; data: any[] }>('/api/crm/auth/sessions'),
+  revokeSession: (id: string) => requestJson<{ ok: boolean }>(`/api/crm/auth/sessions/${id}`, { method: 'DELETE' }),
 
   // Staff, Roles, Departments & Approvals
   createStaffUser: (payload: Record<string, any>) =>
@@ -837,7 +843,7 @@ export const crmApi = {
   deleteAttachment: (id: string) =>
     requestJson<{ ok: boolean }>(`/api/crm/attachments/${id}`, { method: 'DELETE' }),
   downloadAttachmentBlob: async (id: string, fileName: string) => {
-    const token = getAuthToken();
+    const token = getStaffBearerToken();
     const res = await fetch(`/api/crm/attachments/${id}/download`, {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     });

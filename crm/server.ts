@@ -59,7 +59,7 @@ import { createCrmModulesRouter } from './server/routes/crmModulesRoutes.ts';
 import { createDossierRouter } from './server/routes/dossierRoutes.ts';
 import { createPostgresCrmRuntime } from './server/postgresRuntime.ts';
 import { readCrmReleaseRevision } from './server/releaseRevision.ts';
-import { assertCrmRuntimeDatabase } from './server/postgresConfig.ts';
+import { assertCrmRuntimeDatabase, crmRuntimeDatabaseMode } from './server/postgresConfig.ts';
 import { checkSepidarSale,sepidarSalesRequired } from './server/sepidarSalesGate.ts';
 import { startSepidarDurableSync } from './server/sepidarDurableSync.ts';
 import { createSepidarCustomerImportRouter } from './server/routes/sepidarCustomerImportRoutes.ts';
@@ -95,6 +95,13 @@ app.use('/data', (_req, res) => {
 
 // The policy guard wraps every CRM route, including staff/role routes housed in
 // the auth router. Explicit public and session routes are allowlisted by policy.
+// Canonical public CRM auth path also works in standalone mode; policy sees the original route family.
+app.use((req, _res, next) => {
+  if (crmRuntimeDatabaseMode(process.env) !== 'adopted') {
+    req.url = req.url.replace(/^\/api\/crm\/auth(?=\/|\?|$)/i, '/api/auth');
+  }
+  next();
+});
 app.use(crmAuthorizationMiddleware);
 app.use(createAuthRouter());
 app.use(createModuleDataRouter());
