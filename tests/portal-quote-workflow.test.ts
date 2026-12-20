@@ -18,6 +18,9 @@ test("customer quote lifecycle is visible and actionable in My Orders", () => {
   const productCard = read("src/components/product/ProductCard.tsx");
   const resources = read("server/db/privateIntegrationResourcesApi.ts");
   const adoptedCheckout = read("server/db/adoptedCheckout.ts");
+  const portalRepository = read("server/db/repository.ts");
+  const websiteSource = read("crm/server/websiteInquirySource.ts");
+  const crmSiteClient = read("crm/server/sanatpishClient.ts");
 
   assert.match(panel, /در حال پردازش پیش‌فاکتور/);
   assert.match(panel, /grid w-full min-w-0 grid-cols-1 gap-3/);
@@ -57,6 +60,10 @@ test("customer quote lifecycle is visible and actionable in My Orders", () => {
   assert.match(resources, /finish_order_credit/);
   assert.match(adoptedCheckout, /quoteId/);
   assert.match(adoptedCheckout, /paymentAttemptId/);
+  assert.match(portalRepository, /pg_notify\(\$1,\$2\)/);
+  assert.match(portalRepository, /sanatpish_portal_changes/);
+  assert.match(websiteSource, /LISTEN sanatpish_portal_changes/);
+  assert.match(crmSiteClient, /startAdoptedWebsiteInquiryListener/);
   assert.doesNotMatch(admin, /GuestQuoteRequestsModule|guest_quotes/);
   assert.match(admin, /isLegacySalesAdminPath\(path\)/);
   assert.match(admin, /window\.location\.replace\(CRM_WORKSPACE_PATH\)/);
