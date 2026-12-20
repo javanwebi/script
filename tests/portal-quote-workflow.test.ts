@@ -20,6 +20,9 @@ test("customer quote lifecycle is visible and actionable in My Orders", () => {
   const adoptedCheckout = read("server/db/adoptedCheckout.ts");
 
   assert.match(panel, /در حال پردازش پیش‌فاکتور/);
+  assert.match(panel, /grid w-full min-w-0 grid-cols-1 gap-3/);
+  assert.match(panel, /w-full min-w-0 rounded-2xl/);
+  assert.match(cart, /setInterval\(refresh, 10_000\)/);
   assert.match(panel, /تأیید پیش‌فاکتور/);
   assert.match(panel, /رد پیش‌فاکتور/);
   assert.match(panel, /ثبت سفارش با این پیش‌فاکتور/);
