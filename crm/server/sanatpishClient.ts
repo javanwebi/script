@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import { isDeepStrictEqual } from 'node:util';
 import {
   addDaysToDate,
   appendCustomerEventInDb,
@@ -538,6 +539,7 @@ function mapRemoteInquiryItems(inq: any) {
 
 export async function pollSanatpishNow(options: {
   fullRecovery?: boolean;
+  inquiryOnly?: boolean;
   trigger?: 'poller' | 'manual';
 } = {}): Promise<PollSanatpishResult> {
   if (activePollPromise) {
@@ -566,13 +568,14 @@ export async function pollSanatpishNow(options: {
       // database. Read that authoritative source directly; Sepidar/OAuth outages
       // must not delay or hide a customer's website inquiry.
       const credentials = getEffectiveSanatpishCredentials();
+      const skipDirectory = sharedSource && options.inquiryOnly === true;
       let directoryWarning = '';
       let nextSharedCursor: string | undefined;
       let sharedSweepCount = 0;
       const loadCustomers = () => fetchAllPaginated<any>('/api/v1/customers', 'customers', auditDirection);
       const [remoteCustomers, mergedInquiries, remoteOrders] = sharedSource
         ? await Promise.all([
-            credentials.clientId && credentials.clientSecret
+            !skipDirectory && credentials.clientId && credentials.clientSecret
               ? loadCustomers().catch(() => {
                   directoryWarning = ' فهرست هویت مشتریان موقتاً در دسترس نبود؛ خود درخواست‌ها وارد شدند.';
                   return [];
@@ -588,7 +591,7 @@ export async function pollSanatpishNow(options: {
               sharedSweepCount = page.sweepCount;
               return page.inquiries;
             }),
-            credentials.clientId && credentials.clientSecret
+            !skipDirectory && credentials.clientId && credentials.clientSecret
               ? fetchAllPaginated<any>('/api/v1/orders', 'orders', auditDirection).catch(() => [])
               : Promise.resolve([]),
           ])
@@ -706,14 +709,13 @@ export async function pollSanatpishNow(options: {
             newCustomers += 1;
           } else {
             const prev = d.contacts[existingIdx];
-            d.contacts[existingIdx] = {
+            const next: ContactRecord = {
               ...prev,
               sourceSystem: 'sanatpish',
               externalId: extCustomerId,
               approvedB2B: rc.approvedB2B !== undefined ? Boolean(rc.approvedB2B) : prev.approvedB2B,
               approvalStatus: rc.approvalStatus ? String(rc.approvalStatus) : prev.approvalStatus,
               currentDebt: rc.currentDebt !== undefined ? Number(rc.currentDebt) || 0 : prev.currentDebt,
-              lastExternalSyncAt: formatPersianDateTime(),
               paymentProfile: {
                 ...prev.paymentProfile,
                 creditUsed:
@@ -728,11 +730,13 @@ export async function pollSanatpishNow(options: {
                   rc.hasLogin !== undefined || rc.approvedB2B !== undefined
                     ? Boolean(rc.hasLogin || rc.approvedB2B)
                     : prev.portalAccount.enabled,
-                lastSyncedAt: formatPersianDateTime(),
               },
-              updatedAt: now,
             };
-            updatedCustomers += 1;
+            // Unchanged directory records keep their timestamps and do not rewrite the entire contacts section.
+            if (!isDeepStrictEqual(next, prev)) {
+              d.contacts[existingIdx] = { ...next, updatedAt: now, lastExternalSyncAt: formatPersianDateTime(), portalAccount: { ...next.portalAccount, lastSyncedAt: formatPersianDateTime() } };
+              updatedCustomers += 1;
+            }
           }
         }
 
@@ -987,7 +991,7 @@ export async function pollSanatpishNow(options: {
           d.syncState.lastRecoveryAt = formatPersianDateTime();
         }
         d.syncState.consecutiveFailures = 0;
-        d.syncState.lastError = directoryWarning.trim() || undefined;
+        if (!skipDirectory) d.syncState.lastError = directoryWarning.trim() || undefined;
         d.syncState.stats.newCustomersImported += newCustomers;
         d.syncState.stats.newInquiriesImported += newInquiries;
         if (sharedSource) {
@@ -1038,23 +1042,41 @@ export function startSanatpishBackgroundPoller(
 ) {
   if (pollerIntervalHandle) return;
 
-  startAdoptedWebsiteInquiryListener(() => {
-    void pollSanatpishNow({ trigger: 'poller' }).catch(() => undefined);
-  });
-
-  const runTick = async () => {
+  let running = false;
+  let queuedInquiry = false;
+  let queuedSweep = false;
+  const runTick = async (inquiryOnly = false) => {
+    if (running) {
+      if (inquiryOnly) queuedInquiry = true;
+      else queuedSweep = true;
+      return;
+    }
+    running = true;
     try {
       await runWithSnapshot(async () => {
         const db = crmRepo.read();
         if (!db.syncState?.pollingEnabled || db.syncState?.isPaused) return;
         const creds = getEffectiveSanatpishCredentials();
         if (!usesAdoptedWebsiteInquirySource() && (!creds.clientId || !creds.clientSecret)) return;
-        await pollSanatpishNow({ trigger: 'poller' });
+        await pollSanatpishNow({ trigger: 'poller', inquiryOnly });
       });
     } catch {
-      // Errors are persisted inside syncState & apiAuditLogs
+      // The next durable sweep recovers missed events and failed imports.
+    } finally {
+      running = false;
+      // Coalesce bursts while a prior transaction is still committing.
+      if (queuedInquiry || queuedSweep) {
+        const nextInquiryOnly = queuedInquiry && !queuedSweep;
+        queuedInquiry = false;
+        queuedSweep = false;
+        void runTick(nextInquiryOnly);
+      }
     }
   };
+
+  // LISTEN callbacks run outside HTTP request context. Use the same awaited
+  // transaction boundary as periodic sweeps, without fetching full directories.
+  startAdoptedWebsiteInquiryListener(() => { void runTick(true); });
 
   setTimeout(() => {
     void runTick();

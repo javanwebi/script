@@ -16,7 +16,7 @@ export default function ModulePageToolbar({ config, query, total, totalPages, lo
   const from = total ? (query.page - 1) * query.pageSize + 1 : 0;
   const to = Math.min(query.page * query.pageSize, total);
   const inputClass = 'min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs text-[#55565A] outline-none focus:border-[#E56B1E] focus:ring-2 focus:ring-orange-100';
-  return <section dir="rtl" aria-label={`جست‌وجو و صفحه‌بندی ${config.title}`} className="mx-4 mt-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:mx-6 sm:p-4">
+  return <section data-crm-filter dir="rtl" aria-label={`جست‌وجو و صفحه‌بندی ${config.title}`} className="mx-4 mt-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:mx-6 sm:p-4">
     <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-[minmax(220px,1.5fr)_minmax(150px,1fr)_minmax(150px,1fr)_auto] sm:items-end">
       <label className="relative block">
         <span className="mb-1 block text-[10px] font-bold text-[#55565A]">جست‌وجو در {config.title}</span>

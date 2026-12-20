@@ -63,7 +63,9 @@ test("customer quote lifecycle is visible and actionable in My Orders", () => {
   assert.match(portalRepository, /pg_notify\(\$1,\$2\)/);
   assert.match(portalRepository, /sanatpish_portal_changes/);
   assert.match(websiteSource, /LISTEN sanatpish_portal_changes/);
-  assert.match(crmSiteClient, /startAdoptedWebsiteInquiryListener/);
+  assert.match(crmSiteClient, /startAdoptedWebsiteInquiryListener\(\(\) => \{ void runTick\(true\); \}\)/);
+  assert.match(crmSiteClient, /await runWithSnapshot\(async \(\) => \{/);
+  assert.match(crmSiteClient, /skipDirectory = sharedSource && options\.inquiryOnly === true/);
   assert.doesNotMatch(admin, /GuestQuoteRequestsModule|guest_quotes/);
   assert.match(admin, /isLegacySalesAdminPath\(path\)/);
   assert.match(admin, /window\.location\.replace\(CRM_WORKSPACE_PATH\)/);
