@@ -880,9 +880,14 @@ export async function submitWebsiteOrderToCrm(payload: {
                     <span>اتصال زنده OAuth2 به سایت sanatpish.com (دریافت استعلام‌ها، مشتریان و ۱۰٬۴۳۸ کالا)</span>
                   </div>
                   <p className="text-[11px] text-slate-500 mt-1">
-                    مشخصات Client ID و Client Secret صرفاً در سمت سرور نگهداری می‌شوند و برای دریافت توکن از
-                    POST /api/v1/auth/token استفاده می‌گردند.
+                    درخواست‌های مشتری در حالت دیتابیس مشترک مستقیماً از PostgreSQL سایت دریافت می‌شوند؛ این OAuth برای دریافت فهرست مشتریان/سفارش‌ها و ثبت پاسخ قیمت روی همان درخواست استفاده می‌شود.
+                    Client Secret فقط روی سرور CRM نگهداری می‌شود.
                   </p>
+                  <div className="mt-2 rounded-lg border border-blue-200 bg-blue-50 p-3 text-[11px] leading-6 text-blue-950">
+                    <strong>ساخت دسترسی در سایت:</strong> در پنل مدیر سایت به «تنظیمات ← اتصالات و API ← مدیریت کلیدهای API خصوصی» برو و یک Client بساز.
+                    دسترسی‌های لازم: <code>inquiries:read</code>، <code>quotes:write</code>، <code>orders:read</code>، <code>orders:write</code> و برای دریافت اطلاعات تماس <code>customers:read</code>.
+                    سپس Client ID و Client Secret را اینجا وارد و «تست اتصال واقعی» را اجرا کن. برای تغییر وضعیت استعلام از CRM، <code>inquiries:write</code> نیز لازم است.
+                  </div>
                 </div>
                 {sanatpishConfig.lastSyncStatus === 'success' && (
                   <span className="text-[11px] font-semibold text-emerald-700">
