@@ -11,6 +11,8 @@ import {
   redactSensitiveText,
 } from './db.ts';
 import { normalizeDigits, validateExternalHttpUrl } from './security.ts';
+import { transaction } from '../../server/db/connection.ts';
+import { readAdoptedWebsiteInquiries, usesAdoptedWebsiteInquirySource } from './websiteInquirySource.ts';
 
 interface CachedToken {
   accessToken: string;
@@ -559,18 +561,43 @@ export async function pollSanatpishNow(options: {
       // Read every inquiry lifecycle state on every cycle. Pending-only polling
       // strands customer approvals/rejections after the storefront changes their status.
       // The private API supports status=all with pagination and stable IDs.
-      const [remoteCustomers, allInquiries, remoteOrders] = await Promise.all([
-        fetchAllPaginated<any>('/api/v1/customers', 'customers', auditDirection),
-        fetchAllPaginated<any>('/api/v1/inquiries?status=all', 'inquiries', auditDirection),
-        fetchAllPaginated<any>('/api/v1/orders', 'orders', auditDirection).catch(() => []),
-      ]);
+      const sharedSource = usesAdoptedWebsiteInquirySource();
+      // On the adopted runtime, website requests already live in the same PostgreSQL
+      // database. Read that authoritative source directly; Sepidar/OAuth outages
+      // must not delay or hide a customer's website inquiry.
+      const credentials = getEffectiveSanatpishCredentials();
+      let directoryWarning = '';
+      let nextSharedCursor: string | undefined;
+      let sharedSweepCount = 0;
+      const loadCustomers = () => fetchAllPaginated<any>('/api/v1/customers', 'customers', auditDirection);
+      const [remoteCustomers, mergedInquiries, remoteOrders] = sharedSource
+        ? await Promise.all([
+            credentials.clientId && credentials.clientSecret
+              ? loadCustomers().catch(() => {
+                  directoryWarning = ' فهرست هویت مشتریان موقتاً در دسترس نبود؛ خود درخواست‌ها وارد شدند.';
+                  return [];
+                })
+              : Promise.resolve([]),
+            transaction(async (client) => {
+              await client.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
+              const page = await readAdoptedWebsiteInquiries(
+                (sql, values) => client.query(sql, values),
+                preDb.syncState.lastInquiryCursor
+              );
+              nextSharedCursor = page.nextCursor;
+              sharedSweepCount = page.sweepCount;
+              return page.inquiries;
+            }),
+            credentials.clientId && credentials.clientSecret
+              ? fetchAllPaginated<any>('/api/v1/orders', 'orders', auditDirection).catch(() => [])
+              : Promise.resolve([]),
+          ])
+        : await Promise.all([
+            loadCustomers(),
+            fetchAllPaginated<any>('/api/v1/inquiries?status=all', 'inquiries', auditDirection),
+            fetchAllPaginated<any>('/api/v1/orders', 'orders', auditDirection).catch(() => []),
+          ]);
 
-      const inquiryById = new Map<string, any>();
-      for (const item of allInquiries) {
-        const extId = String(item?.id || item?.code || '').trim();
-        if (extId) inquiryById.set(extId, item);
-      }
-      const mergedInquiries = Array.from(inquiryById.values());
       const pendingInquiries = mergedInquiries.filter(
         (item) => String(item?.status || '').toLowerCase() === 'pending'
       );
@@ -587,7 +614,7 @@ export async function pollSanatpishNow(options: {
             p.externalInquiryId === extId
         );
         const remoteRev = Number(summaryInq.revision || summaryInq.externalRevision || 1);
-        if (!existingPf || remoteRev > (existingPf.externalRevision || 1)) {
+        if (!sharedSource && (!existingPf || remoteRev > (existingPf.externalRevision || 1))) {
           const detailRes = await sanatpishFetch<any>(
             `/api/v1/inquiries/${encodeURIComponent(extId)}`,
             {
@@ -871,7 +898,7 @@ export async function pollSanatpishNow(options: {
               allowedMethods.includes('cash') && allowedMethods.length === 1 ? 'cash' : 'non_cash',
             allowedPaymentMethods: allowedMethods,
             notes: '',
-            customerRequestNote: String(inq.message || inq.note || inq.description || ''),
+            customerRequestNote: String(inq.notes || inq.message || inq.note || inq.description || ''),
             includeStampOnFinalInvoice: false,
             siteResponseStatus: 'not_submitted',
             timeline: [
@@ -960,10 +987,12 @@ export async function pollSanatpishNow(options: {
           d.syncState.lastRecoveryAt = formatPersianDateTime();
         }
         d.syncState.consecutiveFailures = 0;
-        d.syncState.lastError = undefined;
+        d.syncState.lastError = directoryWarning.trim() || undefined;
         d.syncState.stats.newCustomersImported += newCustomers;
         d.syncState.stats.newInquiriesImported += newInquiries;
-        if (mergedInquiries[0]?.id) {
+        if (sharedSource) {
+          d.syncState.lastInquiryCursor = nextSharedCursor;
+        } else if (mergedInquiries[0]?.id) {
           d.syncState.lastInquiryCursor = String(mergedInquiries[0].id);
         }
 
@@ -1015,7 +1044,7 @@ export function startSanatpishBackgroundPoller(
         const db = crmRepo.read();
         if (!db.syncState?.pollingEnabled || db.syncState?.isPaused) return;
         const creds = getEffectiveSanatpishCredentials();
-        if (!creds.clientId || !creds.clientSecret) return;
+        if (!usesAdoptedWebsiteInquirySource() && (!creds.clientId || !creds.clientSecret)) return;
         await pollSanatpishNow({ trigger: 'poller' });
       });
     } catch {
