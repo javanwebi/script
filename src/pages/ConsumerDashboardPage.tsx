@@ -679,18 +679,19 @@ export const ConsumerDashboardPage: React.FC = () => {
           )}
           {(activeTab === "orders" || activeTab === "shipments") && (
             <div className="consumer-orders-section bg-white rounded-3xl border border-slate-200 p-5 sm:p-6 shadow-xs space-y-5">
-              <header className="relative overflow-hidden rounded-2xl bg-slate-950 px-4 py-5 text-white sm:px-6 sm:py-6">
-                <div aria-hidden="true" className="pointer-events-none absolute inset-y-4 right-0 w-1 rounded-l bg-[#E56B1E]" />
-                <p className="text-xs font-bold text-orange-300">پیگیری خرید</p>
-                <h2 className="mt-1 text-xl font-black sm:text-2xl">{activeTab === "shipments" ? "مرسوله‌های من" : "سفارش‌های من"}</h2>
-                <p className="mt-2 text-sm leading-6 text-slate-300">{activeTab === "shipments" ? "مرسوله‌ها را بر اساس وضعیت، شماره و کد رهگیری جست‌وجو کنید." : "مسیر سفارش، پرداخت، تأمین و اقدام بعدی در یک فهرست پیگیری می‌شود."}</p>
-                {activeTab === "shipments" && <div aria-hidden="true" className="relative z-10 mt-3 hidden w-28 opacity-90 sm:block"><ParcelArt /></div>}
-              </header>
+              <div className="consumer-saved-hero consumer-orders-hero" style={{ background: "linear-gradient(115deg, #fff0e6, #fff 72%)", color: "#292524" }}>
+                <div className="consumer-saved-hero-icon" aria-hidden="true"><ParcelArt /></div>
+                <div className="min-w-0">
+                  <span className="consumer-eyebrow">پیگیری خرید</span>
+                  <h2>{activeTab === "shipments" ? "مرسوله‌های من" : "سفارش‌های من"}</h2>
+                  <p>{activeTab === "shipments" ? "وضعیت ارسال و کد رهگیری مرسوله‌ها" : "پیگیری درخواست پیش‌فاکتور، پرداخت و تحویل سفارش‌ها"}</p>
+                </div>
+              </div>
 
               <CustomerOperationalPanel key={user?.id || "anonymous"} view={activeTab === "shipments" ? "shipments" : "orders"} sessionKey={user?.id || ""} legacyOrders={orders}
                 onPrintReceipt={(id) => { const order = orders.find(item => item.id === id); if (order) setSelectedReceiptOrder(order); }}
                 onReorder={(id) => { const order = orders.find(item => item.id === id); if (order) void handleReorderItems(order); }} />
-              {activeTab === "orders" && <CustomerOrderFilters value={orderFilter} onChange={setOrderFilter} counts={filterCounts} />}
+              {activeTab === "orders" && <section aria-label="فیلتر درخواست‌های پیش‌فاکتور" className="space-y-3"><h3 className="text-base font-black text-slate-900">درخواست‌ها و پیش‌فاکتورها</h3><CustomerOrderFilters value={orderFilter} onChange={setOrderFilter} counts={filterCounts} /></section>}
               {activeTab === "orders" && <Suspense fallback={panelFallback}>
                 <PortalInquiries labels={resolvedConfig.labels} filter={orderFilter} hideHeader />
               </Suspense>}
