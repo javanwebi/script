@@ -159,6 +159,10 @@ def launch(archive):
     marker = 'if [[ -n "${SANATPISH_PREBUILT_ZIP:-}" || -n "${SANATPISH_PREBUILT_SHA256:-}" ]]; then'
     require(script.count(marker) == 1, "PINNED_RELEASE_DRIVER_CHANGED")
     script = script.replace(marker, 'if [[ -n "${SANATPISH_DELTA_HELPER:-}" ]]; then\n  python3 "$SANATPISH_DELTA_HELPER" stage --stage "$STAGE" --container "$OLD" --artifact "$SANATPISH_DELTA_ARTIFACT"\n  echo "SKIPPED_VPS_FULL_NPM_CI_TESTS_AND_BUILD=YES"\nel' + marker, 1)
+    vision_probe = " docker exec \"$VISION_NAME\" python -c 'import base64,io,json,os,sys,urllib.request; from PIL import Image; b=io.BytesIO(); Image.new(\"RGB\",(24,24),\"white\").save(b,\"JPEG\"); r=urllib.request.Request(\"http://127.0.0.1:8091/embed\",data=json.dumps({\"images\":[base64.b64encode(b.getvalue()).decode()]}).encode(),headers={\"Authorization\":\"Bearer \"+os.environ[\"LOCAL_VISION_TOKEN\"],\"Content-Type\":\"application/json\"}); d=json.load(urllib.request.urlopen(r,timeout=10)); assert len(d[\"vectors\"][0])==int(sys.argv[1]) and d[\"model\"]==sys.argv[2]' \"$VISION_DIMENSIONS\" \"$VISION_MODEL\""
+    require(script.count(vision_probe) == 1, "PINNED_VISION_PROBE_CHANGED")
+    retry_probe = " VISION_EMBED_READY=0\n for attempt in 1 2 3; do\n  if " + vision_probe.strip().replace("timeout=10", "timeout=60") + "; then VISION_EMBED_READY=1; break; fi\n  echo VISION_EMBED_PROBE_RETRY=$attempt\n  sleep 2\n done\n test \"$VISION_EMBED_READY\" = 1"
+    script = script.replace(vision_probe, retry_probe, 1)
     with tempfile.TemporaryDirectory(prefix="website-delta-driver-") as t:
         driver = Path(t) / "release.sh"
         driver.write_text(script)
