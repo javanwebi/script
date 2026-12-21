@@ -14,6 +14,15 @@ export function usesAdoptedWebsiteInquirySource(env: NodeJS.ProcessEnv = process
     env.CRM_PREVIEW_MODE !== '1';
 }
 
+/** A shared local request is business intake, not the optional legacy HTTP
+ * sync. Pausing the remote directory/transport must never strand a request
+ * that the website has already committed. */
+export function websitePollMode(shared: boolean, inquiryOnly: boolean, state: { pollingEnabled?: boolean; isPaused?: boolean } | undefined, hasCredentials: boolean): 'inquiry-only' | 'full' | 'skip' {
+  const remoteEnabled = state?.pollingEnabled === true && state.isPaused !== true && hasCredentials;
+  if (shared) return inquiryOnly || !remoteEnabled ? 'inquiry-only' : 'full';
+  return remoteEnabled ? 'full' : 'skip';
+}
+
 export async function readAdoptedWebsiteInquiries(query: Query, cursor?: string) {
   // Rotate through bounded pages and revisit the newest rows on every cycle.
   // This catches newly created requests immediately and later revisions to older rows.

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PGlite } from '@electric-sql/pglite';
-import { readAdoptedWebsiteInquiries, usesAdoptedWebsiteInquirySource } from '../server/websiteInquirySource.ts';
+import { readAdoptedWebsiteInquiries, usesAdoptedWebsiteInquirySource, websitePollMode } from '../server/websiteInquirySource.ts';
 
 test('adopted runtime alone selects the shared inquiry source', () => {
   const env = {CRM_RUNTIME_BACKEND:'postgres',DATA_BACKEND:'postgres',DATABASE_SCHEMA:'adopted',DATABASE_ENV:'test'};
@@ -53,4 +53,15 @@ test('shared PostgreSQL projection keeps exact website requests across pages and
 
 test('storage failure propagates; success cannot be manufactured with an empty inbox', async () => {
   await assert.rejects(readAdoptedWebsiteInquiries(async()=>{throw new Error('inaccessible');}), /inaccessible/);
+});
+
+ test('local inquiry intake is mandatory even when remote sync is paused or has no credentials', () => {
+  for (const state of [{pollingEnabled:false,isPaused:true},{pollingEnabled:true,isPaused:true},undefined]) {
+    assert.equal(websitePollMode(true,false,state,false),'inquiry-only');
+    assert.equal(websitePollMode(true,true,state,true),'inquiry-only');
+    assert.equal(websitePollMode(false,false,state,false),'skip');
+  }
+  assert.equal(websitePollMode(true,false,{pollingEnabled:true,isPaused:false},true),'full');
+  assert.equal(websitePollMode(true,true,{pollingEnabled:true,isPaused:false},true),'inquiry-only');
+  assert.equal(websitePollMode(false,false,{pollingEnabled:true,isPaused:false},true),'full');
 });
