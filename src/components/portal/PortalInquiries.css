@@ -16,3 +16,27 @@
   }
   body.portal-printing-quote .portal-quote-print[data-print-active="true"] *{color:#111!important}
 }
+
+/* This component intentionally does not use the legacy .portal-inquiries
+   class: storefront.css makes that list and all card children horizontal. */
+.portal-quote-list{width:100%;min-width:0;max-width:100%}
+.portal-quote-list .portal-quote-cards{display:grid;grid-template-columns:minmax(0,1fr);align-items:stretch;gap:12px;width:100%;min-width:0}
+.portal-quote-list .portal-quote-card{display:block;container-name:quote-card;container-type:inline-size;min-width:0;width:100%;max-width:100%;box-sizing:border-box}
+.portal-quote-header{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:12px;min-width:0}
+.portal-quote-header-main{flex:1 1 16rem;min-width:0;max-width:100%}
+.portal-quote-header-labels{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0}
+.portal-quote-reference{display:block;inline-size:fit-content;max-inline-size:100%;margin-top:6px;font-size:.9rem;font-weight:800;line-height:1.65;overflow-wrap:anywhere;word-break:normal;text-align:start;unicode-bidi:isolate}
+.portal-quote-list .customer-purchase-journey{min-width:0;max-width:100%;padding:14px;gap:12px;background:#fffaf5}
+.portal-quote-list .customer-purchase-steps{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.portal-quote-list .customer-purchase-steps li{min-width:0;flex-direction:column;align-items:center;justify-content:flex-start;text-align:center;gap:5px;font-size:.75rem;overflow-wrap:normal;word-break:normal}
+.portal-quote-list .customer-purchase-steps li>span:last-child{max-width:100%;line-height:1.65}
+.portal-quote-list .customer-purchase-next{min-width:0;overflow-wrap:break-word}
+.portal-quote-list .customer-purchase-next>p{font-size:.8rem}
+.portal-quote-list .customer-purchase-status{font-size:.85rem}
+.portal-quote-list .customer-purchase-meta{font-size:.72rem;overflow-wrap:anywhere}
+@container quote-card (max-width:420px){
+  .portal-quote-header-main{flex-basis:100%}
+  .portal-quote-reference{font-size:.78rem}
+  .portal-quote-list .customer-purchase-steps{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 6px}
+  .portal-quote-list .customer-purchase-steps li{font-size:.7rem}
+}

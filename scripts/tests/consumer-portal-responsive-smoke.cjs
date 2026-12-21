@@ -20,11 +20,47 @@ const customer = {
   totalOrdersAmount: 0,
 };
 
+const inquiries = Array.from({ length: 6 }, (_, index) => ({
+  id: "test-inquiry-" + index, inquiryNumber: "INQ-12345678-1234-5678-abcd-12345678900" + index,
+  customerId: customer.id, productCode: "BELT-" + index, productName: "تسمه صنعتی آزمایشی " + index,
+  requestedQty: 2, createdAt: "2026-12-21T09:00:00Z", status: "pending",
+  items: [{ productCode: "BELT-" + index, productName: "تسمه صنعتی آزمایشی " + index, quantity: 2 }],
+}));
+const values = { atlas_admin_inquiries_v1: inquiries };
+async function verifyOrders(page, width) {
+  const hero = page.locator(".consumer-orders-hero");
+  await hero.waitFor({state:"visible"});
+  const background = await hero.evaluate(el => getComputedStyle(el).backgroundImage);
+  assert.match(background, /linear-gradient.*rgb\(255, 255, 255\)/, "order hero must match white saved-products background");
+  const cards = page.locator(".portal-quote-card");
+  await cards.nth(5).waitFor({ timeout: 30000 });
+  assert.equal(await cards.count(), 6);
+  const metrics = await cards.evaluateAll(nodes => nodes.map(card => {
+    const b = card.getBoundingClientRect();
+    const ref = card.querySelector(".portal-quote-reference");
+    const rb = ref.getBoundingClientRect();
+    const steps = card.querySelector(".customer-purchase-steps");
+    return { x:b.x, y:b.y, bottom:b.bottom, width:b.width, parentWidth:card.parentElement.clientWidth,
+      scroll:card.scrollWidth, client:card.clientWidth, refHeight:rb.height, refLine:parseFloat(getComputedStyle(ref).lineHeight),
+      steps:steps.children.length, stepScroll:steps.scrollWidth, stepClient:steps.clientWidth };
+  }));
+  for (let index=0; index<metrics.length; index++) {
+    const m=metrics[index];
+    assert.ok(m.width >= m.parentWidth - 3 && m.x >= -3 && m.x+m.width <= width+3, JSON.stringify({width,m}));
+    assert.ok(m.scroll <= m.client+3 && m.stepScroll <= m.stepClient+3, "card or journey overflow: "+JSON.stringify(m));
+    assert.ok(m.refHeight <= 3*m.refLine+2, "tracking number vertically broken: "+JSON.stringify(m));
+    assert.equal(m.steps,4);
+    if(index) assert.ok(m.y >= metrics[index-1].bottom-1, "cards must be stacked in separate rows");
+  }
+  await page.screenshot({ path: out+"/consumer-orders-filled-"+width+".png", fullPage:true });
+  console.log("PASS six populated quote cards at "+width+"px");
+}
+
 (async () => {
   mkdirSync(out, { recursive: true });
   const browser = await chromium.launch({ headless: true });
   try {
-    for (const width of [360, 390, 768, 1280, 1440]) {
+    for (const width of [360, 390, 768, 1280, 1440, 1920]) {
       const page = await browser.newPage({
         viewport: { width, height: width < 768 ? 800 : 960 },
         reducedMotion: "reduce",
@@ -34,8 +70,14 @@ const customer = {
         await route.fulfill({
           status: 200,
           contentType: "application/json",
-          body: JSON.stringify({ success: true, user: customer, admin: false, revision: 1, values: {} }),
+          body: JSON.stringify({ success: true, user: customer, admin: false, revision: 1, values }),
         });
+      });
+      await page.route("**/api/runtime**", route => route.fulfill({status: 200, contentType:"application/json", body:JSON.stringify({success:true,database:true,userId:customer.id,values,versions:{},products:[],productsIncluded:true})}));
+      await page.route("**/api/portal/operations?**", route => {
+        const params = new URL(route.request().url()).searchParams;
+        if (width === 1920) return route.fulfill({status:403,contentType:"application/json",body:JSON.stringify({success:false,code:"CUSTOMER_SESSION_REQUIRED"})});
+        return route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({success:true,state:"empty",resource:params.get("resource"),page:Number(params.get("page")),pageSize:Number(params.get("pageSize")),total:0,records:[]})});
       });
       await page.goto(base + "/consumer-dashboard", { waitUntil: "domcontentloaded" });
       await page.locator(".customer-portal.consumer-premium").waitFor({ timeout: 30000 });
@@ -93,6 +135,7 @@ const customer = {
         const statusFilter = ordersPanel.getByRole("combobox", { name: /فیلتر وضعیت سفارش‌ها/ });
         assert.ok(await summary.isVisible() || await statusFilter.isVisible(), "retail order overview must show the all-orders state");
 
+        await verifyOrders(page,width);
         await bottomNav.locator("button").last().click();
         await page.locator("dialog[open]").waitFor();
         await page.locator("dialog[open]").getByRole("button", { name: /آدرس‌ها و اطلاعات تحویل/ }).click();
@@ -100,6 +143,12 @@ const customer = {
       } else {
         assert.ok(await sidebar.isVisible(), "desktop must show its section sidebar");
         assert.ok(!(await bottomNav.isVisible()), "desktop should not show the mobile dock");
+        await sidebar.getByRole("button", {name:"سفارش‌های من",exact:false}).click();
+        await verifyOrders(page,width);
+        if (width === 1920) {
+          await page.getByRole("alert").filter({hasText:"با حساب مشتری فعال وارد شوید"}).waitFor();
+          assert.equal(await page.getByRole("button", {name:"تلاش دوباره",exact:true}).count(),0);
+        }
       }
       if (width === 390 || width === 1440) {
         const screens = [

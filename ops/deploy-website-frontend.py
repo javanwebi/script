@@ -44,7 +44,7 @@ def compatible(paths):
     # The server may import shared src/utils, src/types, src/data etc. Never
     # infer compatibility for these or for public assets, dependencies or API code.
     allowed_metadata = ("crm/", "tests/", "docs/", ".github/workflows/")
-    allowed_exact = {"ops/deploy-website-frontend.py", "ops/test_deploy_website_frontend.py"}
+    allowed_exact = {"ops/deploy-website-frontend.py", "ops/test_deploy_website_frontend.py", "scripts/tests/consumer-portal-responsive-smoke.cjs"}
     return [p for p in paths if not (
         UI.fullmatch(p) or p.startswith(allowed_metadata) or p in allowed_exact
     )]

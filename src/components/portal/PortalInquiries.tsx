@@ -3,7 +3,6 @@ import { useNavigate, Link } from "react-router-dom";
 import {
   ArrowUpLeft,
   CheckCircle2,
-  Clock3,
   FileText,
   LoaderCircle,
   Printer,
@@ -90,7 +89,7 @@ export function PortalInquiries({ labels, filter, hideHeader = false }: { labels
   };
 
   return (
-    <section className="portal-inquiries space-y-4" aria-label="درخواست‌های پیش‌فاکتور">
+    <section className="portal-quote-list space-y-4" aria-label="درخواست‌های پیش‌فاکتور">
       {!hideHeader && <header className="flex flex-col gap-1">
         <div className="flex items-center gap-2 text-sm font-black text-[#55565A]">
           <FileText size={19} className="text-[#E56B1E]" />
@@ -101,7 +100,7 @@ export function PortalInquiries({ labels, filter, hideHeader = false }: { labels
         </p>
       </header>}
 
-      <div className="grid w-full min-w-0 grid-cols-1 gap-3">
+      <div className="grid w-full min-w-0 grid-cols-1 gap-3 portal-quote-cards">
         {visibleInquiries.slice(0, visibleCount).map((item) => {
           const displayStatus = quoteDisplayStatus(item);
           const lines = item.items?.length ? item.items : [{
@@ -120,16 +119,14 @@ export function PortalInquiries({ labels, filter, hideHeader = false }: { labels
           const seller = item.sellerInfo || {};
 
           return (
-            <article key={item.id} className="w-full min-w-0 rounded-2xl border border-slate-200 border-s-4 border-s-[#E56B1E] bg-white p-4 sm:p-5 shadow-sm">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
+            <article key={item.id} className="w-full min-w-0 rounded-2xl border border-slate-200 border-s-4 border-s-[#E56B1E] bg-white p-4 sm:p-5 shadow-sm portal-quote-card">
+              <div className="portal-quote-header">
+                <div className="portal-quote-header-main">
+                  <div className="portal-quote-header-labels">
                     <span className="text-xs text-slate-600">شماره پیگیری</span>
-                    <bdi dir="ltr" className="break-all text-base font-black text-slate-900">
-                      {item.requestNumber || item.id}
-                    </bdi>
                     <span className={statusClass(displayStatus)}>{statusLabel(displayStatus)}</span>
                   </div>
+                  <bdi dir="ltr" className="portal-quote-reference text-slate-900">{item.requestNumber || item.id}</bdi>
                   <p className="mt-1 text-[11px] text-slate-500">
                     ثبت {item.date} · {toPersianDigits(lines.length)} قلم کالا · {toPersianDigits(totalQuantity)} عدد
                   </p>
@@ -174,16 +171,6 @@ export function PortalInquiries({ labels, filter, hideHeader = false }: { labels
                   );
                 })}
               </div>
-
-              {item.status === "pending" && (
-                <div className="mt-3 flex items-start gap-2 rounded-xl border border-orange-100 bg-orange-50/70 p-3 text-xs leading-6 text-orange-900">
-                  <Clock3 size={17} className="mt-0.5 shrink-0 text-[#E56B1E]" />
-                  <div>
-                    <strong>درخواست شما ثبت شده و در حال بررسی است.</strong>
-                    <p>کارشناسان فروش در حال بررسی قیمت و شرایط تأمین هستند. نیازی به ثبت مجدد درخواست نیست؛ نتیجه در همین بخش نمایش داده می‌شود.</p>
-                  </div>
-                </div>
-              )}
 
               {displayStatus === "expired" && <p className="mt-3 rounded-xl bg-slate-50 p-3 text-xs text-slate-600">اعتبار این پیش‌فاکتور پایان یافته است. برای خرید، درخواست قیمت جدید ثبت کنید.</p>}
               {canPrint && (
