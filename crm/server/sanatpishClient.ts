@@ -13,7 +13,7 @@ import {
 } from './db.ts';
 import { normalizeDigits, validateExternalHttpUrl } from './security.ts';
 import { transaction } from '../../server/db/connection.ts';
-import { readAdoptedWebsiteInquiries, startAdoptedWebsiteInquiryListener, usesAdoptedWebsiteInquirySource } from './websiteInquirySource.ts';
+import { readAdoptedWebsiteInquiries, startAdoptedWebsiteInquiryListener, usesAdoptedWebsiteInquirySource, websitePollMode } from './websiteInquirySource.ts';
 
 interface CachedToken {
   accessToken: string;
@@ -541,7 +541,7 @@ export async function pollSanatpishNow(options: {
   fullRecovery?: boolean;
   inquiryOnly?: boolean;
   trigger?: 'poller' | 'manual';
-} = {}): Promise<PollSanatpishResult> {
+} = {}, dependencies: { readShared?: (cursor?: string) => ReturnType<typeof readAdoptedWebsiteInquiries> } = {}): Promise<PollSanatpishResult> {
   if (activePollPromise) {
     return activePollPromise;
   }
@@ -581,16 +581,20 @@ export async function pollSanatpishNow(options: {
                   return [];
                 })
               : Promise.resolve([]),
-            transaction(async (client) => {
-              await client.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
-              const page = await readAdoptedWebsiteInquiries(
-                (sql, values) => client.query(sql, values),
-                preDb.syncState.lastInquiryCursor
-              );
+            (async () => {
+              const page = await (dependencies.readShared
+                ? dependencies.readShared(preDb.syncState.lastInquiryCursor)
+                : transaction(async (client) => {
+                    await client.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
+                    return readAdoptedWebsiteInquiries(
+                      (sql, values) => client.query(sql, values),
+                      preDb.syncState.lastInquiryCursor
+                    );
+                  }));
               nextSharedCursor = page.nextCursor;
               sharedSweepCount = page.sweepCount;
               return page.inquiries;
-            }),
+            })(),
             !skipDirectory && credentials.clientId && credentials.clientSecret
               ? fetchAllPaginated<any>('/api/v1/orders', 'orders', auditDirection).catch(() => [])
               : Promise.resolve([]),
@@ -1053,15 +1057,30 @@ export function startSanatpishBackgroundPoller(
     }
     running = true;
     try {
-      await runWithSnapshot(async () => {
-        const db = crmRepo.read();
-        if (!db.syncState?.pollingEnabled || db.syncState?.isPaused) return;
-        const creds = getEffectiveSanatpishCredentials();
-        if (!usesAdoptedWebsiteInquirySource() && (!creds.clientId || !creds.clientSecret)) return;
-        await pollSanatpishNow({ trigger: 'poller', inquiryOnly });
-      });
-    } catch {
+      const sharedSource = usesAdoptedWebsiteInquirySource();
+      // Commit direct intake first, independently of any remote network calls.
+      // Even if the optional directory sync is paused or credentials are absent,
+      // a signed-in request (including an active administrator's own request)
+      // must reach the CRM without a manual refresh.
+      if (sharedSource) {
+        await runWithSnapshot(async () => {
+          await pollSanatpishNow({ trigger: 'poller', inquiryOnly: true });
+        });
+      }
+      if (!sharedSource || (!inquiryOnly && !queuedInquiry)) {
+        await runWithSnapshot(async () => {
+          const db = crmRepo.read();
+          const creds = getEffectiveSanatpishCredentials();
+          const mode = websitePollMode(sharedSource, inquiryOnly, db.syncState, Boolean(creds.clientId && creds.clientSecret));
+          if (mode !== 'full') return;
+          await pollSanatpishNow({ trigger: 'poller', inquiryOnly: false });
+        });
+      }
+    } catch (error) {
       // The next durable sweep recovers missed events and failed imports.
+      // A rolled-back background transaction cannot retain its error state;
+      // keep a redacted operational log instead of silently swallowing it.
+      console.warn('CRM_WEBSITE_INQUIRY_SYNC_FAILED', redactSensitiveText(error instanceof Error ? error.message : String(error), 240));
     } finally {
       running = false;
       // Coalesce bursts while a prior transaction is still committing.
