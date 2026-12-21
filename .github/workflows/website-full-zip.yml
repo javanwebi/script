@@ -1,0 +1,85 @@
+name: Website full prebuilt ZIP
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'server.ts'
+      - 'server/**'
+      - 'src/**'
+      - 'package*.json'
+      - 'public/**'
+      - 'scripts/**'
+      - 'vite.config.*'
+      - 'ops/deploy-single-port-vps.sh'
+      - 'ops/unpack-website-build.py'
+      - 'ops/test_unpack_website_build.py'
+      - '.github/workflows/website-full-zip.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'server.ts'
+      - 'server/**'
+      - 'src/**'
+      - 'package*.json'
+      - 'public/**'
+      - 'scripts/**'
+      - 'vite.config.*'
+      - 'ops/deploy-single-port-vps.sh'
+      - 'ops/unpack-website-build.py'
+      - 'ops/test_unpack_website_build.py'
+      - '.github/workflows/website-full-zip.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate archive installer and shell syntax
+        run: |
+          python3 ops/test_unpack_website_build.py
+          bash -n ops/deploy-single-port-vps.sh
+      - name: Build on the same Linux runtime as VPS
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --rm -v "$PWD:/app" -w /app -e npm_config_registry=https://registry.npmjs.org node:22-bookworm sh -ec '
+            sed -i "s#https://registry.npmmirror.com/#https://registry.npmjs.org/#g" package-lock.json
+            npm ci --include=dev --no-audit --no-fund
+            npm install --no-save --ignore-scripts --package-lock=false --legacy-peer-deps --no-audit --no-fund vosk-browser@0.0.8 onnxruntime-web@1.18.0
+            mkdir -p public/forza-runtime/stt public/forza-runtime/ort
+            cp node_modules/vosk-browser/dist/vosk.js public/forza-runtime/stt/vosk.js
+            cp node_modules/onnxruntime-web/dist/ort-wasm*.wasm public/forza-runtime/ort/
+            node scripts/prepare-vision-assets.mjs
+            npm run lint
+            npm run test:portal
+            node --import tsx --test tests/admin-catalog-image-workflow.test.ts tests/mobile-scan-ui.test.ts tests/forza-vision-kiki-fastpath.test.ts tests/forza-mobile-contact-sheet.test.ts tests/image-assignments.test.ts tests/catalog-menu-assignment-audit.test.ts tests/catalog-menu-semantic-guard.test.ts tests/belt-category-experience.test.ts tests/database/belt-family-taxonomy-followup.test.ts tests/database/belt-family-engineering-corrections.test.ts
+            npm run build
+            test -s dist/index.html
+            test -s dist/forza-runtime/stt/vosk.js
+            test -s dist/models/u2netp.onnx
+            test -s dist/forza-runtime/ort/ort-wasm-simd.wasm
+          '
+      - name: Package prebuilt outputs and runtime dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/website-full"
+          paths=(dist node_modules public src/assets/catalog/belts)
+          for p in src/assets/images/mobile src/assets/IMAGESITE/mobile; do
+            if [[ -d "$p" ]]; then paths+=("$p"); fi
+          done
+          tar --hard-dereference -czf "$RUNNER_TEMP/website-full/build.tar.gz" "${paths[@]}"
+          python3 ops/unpack-website-build.py manifest --root . --payload "$RUNNER_TEMP/website-full/build.tar.gz" --revision "$GITHUB_SHA" --output "$RUNNER_TEMP/website-full/manifest.json"
+          ls -lh "$RUNNER_TEMP/website-full/build.tar.gz"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: website-full-${{ github.sha }}
+          path: ${{ runner.temp }}/website-full/
+          compression-level: 0
+          retention-days: 7
+          if-no-files-found: error

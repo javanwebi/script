@@ -9,7 +9,8 @@ EXPECTED="$SANATPISH_RELEASE_SHA"
 [[ "$EXPECTED" =~ ^[a-f0-9]{40}$ ]] || { echo "INVALID_RELEASE_SHA"; exit 1; }
 exec 9>/run/lock/sanatpish-main-release.lock
 flock -w 15 9 || { echo "DEPLOY_LOCK_BUSY"; exit 1; }
-test "$(git -C "$APP" remote get-url origin)" = https://github.com/javanwebi/script.git
+REMOTE_URL="$(git -C "$APP" remote get-url origin)"
+[[ "$REMOTE_URL" == "https://github.com/javanwebi/script.git" || "$REMOTE_URL" == "git@github.com:javanwebi/script.git" ]] || { echo "WRONG_REPOSITORY_REMOTE" >&2; exit 1; }
 test "$(git -C "$APP" cat-file -t "$EXPECTED")" = commit
 
 POPD_CATALOG_SOURCE_COMMIT="7ef864ad5832da7266b92f73f4e1b172ca7df44f"
@@ -219,6 +220,14 @@ NETWORK="$(docker inspect "$OLD" --format '{{range $name, $_ := .NetworkSettings
 test -n "$NETWORK"
 docker image inspect node:22-bookworm >/dev/null
 echo "NPM_REGISTRY=https://registry.npmjs.org NPM_CACHE=$CACHE_DIR"
+if [[ -n "${SANATPISH_PREBUILT_ZIP:-}" || -n "${SANATPISH_PREBUILT_SHA256:-}" ]]; then
+  echo '===== VERIFY AND APPLY CI PREBUILT WEBSITE ZIP ====='
+  test -f "${SANATPISH_PREBUILT_ZIP:?}"
+  python3 "$STAGE/ops/unpack-website-build.py" unpack \
+    --artifact "$SANATPISH_PREBUILT_ZIP" --sha256 "${SANATPISH_PREBUILT_SHA256:?}" \
+    --revision "$EXPECTED" --stage "$STAGE"
+  echo 'SKIPPED_VPS_NPM_INSTALL_TESTS_AND_BUILD=YES'
+else
 # Keep full diagnostics after Docker --rm removes the temporary build container.
 docker run --rm --pull=never --network "$NETWORK" --cpus=1.5 --memory=3g --memory-swap=3g \
  --mount "type=bind,source=$STAGE,target=/app" \
@@ -229,6 +238,7 @@ docker run --rm --pull=never --network "$NETWORK" --cpus=1.5 --memory=3g --memor
  -e npm_config_fetch_retries=2 \
  -e npm_config_fetch_retry_maxtimeout=60000 \
  node:22-bookworm sh -ec 'npm ci --include=dev --no-audit --no-fund --loglevel=info && npm install --no-save --ignore-scripts --package-lock=false --legacy-peer-deps --no-audit --no-fund vosk-browser@0.0.8 onnxruntime-web@1.18.0 && mkdir -p public/forza-runtime/stt public/forza-runtime/ort && cp node_modules/vosk-browser/dist/vosk.js public/forza-runtime/stt/vosk.js && cp node_modules/onnxruntime-web/dist/ort-wasm*.wasm public/forza-runtime/ort/ && node scripts/prepare-vision-assets.mjs && npm run lint && npm run test:portal && node --import tsx --test tests/admin-catalog-image-workflow.test.ts tests/mobile-scan-ui.test.ts tests/forza-vision-kiki-fastpath.test.ts tests/forza-mobile-contact-sheet.test.ts tests/image-assignments.test.ts tests/catalog-menu-assignment-audit.test.ts tests/catalog-menu-semantic-guard.test.ts tests/belt-category-experience.test.ts tests/database/belt-family-taxonomy-followup.test.ts tests/database/belt-family-engineering-corrections.test.ts && npm run build && test -s dist/forza-runtime/stt/vosk.js && test -s dist/models/u2netp.onnx && test -s dist/forza-runtime/ort/ort-wasm-simd.wasm' 2>&1 | tee "$BUILD_LOG"
+fi
 test -s "$STAGE/dist/index.html"
 test -s "$STAGE/dist/forza-runtime/stt/vosk.js"
 
