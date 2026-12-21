@@ -75,7 +75,6 @@ def reuse(stage, container, archive):
     require(health().get("revision") == BASE, "LIVE_BASE_CHANGED")
     old = runtime_mount(container)
     require(stage.resolve() == stage and stage.is_relative_to(ROOT / ".deploy/releases"), "UNSAFE_CANDIDATE_STAGE")
-    verify_dependencies(stage / "package-lock.json", old)
     require(digest(archive) == ZIP_SHA, "ZIP_SHA256_MISMATCH")
     for name in ("dist", "node_modules"):
         require((old / name).is_dir() and not (stage / name).exists(), "CANDIDATE_OR_REUSE_DIR_INVALID " + name)
@@ -86,6 +85,36 @@ def reuse(stage, container, archive):
         dest = stage / name
         dest.mkdir(parents=True, exist_ok=True)
         subprocess.run(["cp", "-a", "--reflink=auto", str(source) + "/.", str(dest)], check=True)
+    # Repair only the candidate's mismatched npm dependency tree. npm install
+    # reconciles the existing files instead of clearing node_modules as npm ci
+    # would. Never touch the active release. Keep the exact release lock and
+    # validate every required installed version after reconciliation.
+    lock = stage / "package-lock.json"
+    try:
+        verify_dependencies(lock, stage)
+    except RuntimeError as error:
+        if not str(error).startswith("REUSE_DEPENDENCY_MISMATCH:"):
+            raise
+        print("RECONCILING_CANDIDATE_DEPENDENCIES_FROM_LOCAL_CACHE", flush=True)
+        original_lock = lock.read_bytes()
+        networks = json.loads(out("docker", "inspect", "--format", "{{json .NetworkSettings.Networks}}", container))
+        require(networks, "NO_EXISTING_RUNTIME_NETWORK")
+        try:
+            subprocess.run([
+                "docker", "run", "--rm", "--pull=never", "--network", next(iter(networks)),
+                "--cpus=1.5", "--memory=3g", "--memory-swap=3g",
+                "--mount", "type=bind,source=" + str(stage) + ",target=/app",
+                "--mount", "type=bind,source=/var/cache/sanatpish/npm,target=/root/.npm",
+                "-w", "/app", "-e", "npm_config_cache=/root/.npm",
+                "-e", "npm_config_registry=https://registry.npmjs.org",
+                "-e", "npm_config_maxsockets=4", "-e", "npm_config_fetch_retries=2",
+                "node:22-bookworm", "npm", "install", "--include=dev",
+                "--prefer-offline", "--no-audit", "--no-fund"
+            ], check=True)
+        finally:
+            lock.write_bytes(original_lock)
+        verify_dependencies(lock, stage)
+        print("CANDIDATE_DEPENDENCY_VERSIONS_VERIFIED", flush=True)
     # Incoming files have content hashes; old assets remain available.
     with tempfile.TemporaryDirectory(prefix="site-delta-", dir=stage.parent) as temp:
         p = Path(temp)
@@ -113,7 +142,7 @@ def reuse(stage, container, archive):
         directory.mkdir(parents=True, exist_ok=True)
         for f in wasm:
             shutil.copy2(f, directory / f.name)
-    print("DELTA_STAGE_READY: reused installed dependencies and unchanged assets; no npm install or build", flush=True)
+    print("DELTA_STAGE_READY: reused installed dependencies and unchanged assets; no site build; dependencies verified", flush=True)
 
 def launch(archive):
     require(os.geteuid() == 0, "RUN_AS_ROOT")
@@ -129,7 +158,7 @@ def launch(archive):
     script = git("show", TARGET + ":ops/deploy-single-port-vps.sh").decode()
     marker = 'if [[ -n "${SANATPISH_PREBUILT_ZIP:-}" || -n "${SANATPISH_PREBUILT_SHA256:-}" ]]; then'
     require(script.count(marker) == 1, "PINNED_RELEASE_DRIVER_CHANGED")
-    script = script.replace(marker, 'if [[ -n "${SANATPISH_DELTA_HELPER:-}" ]]; then\n  python3 "$SANATPISH_DELTA_HELPER" stage --stage "$STAGE" --container "$OLD" --artifact "$SANATPISH_DELTA_ARTIFACT"\n  echo "SKIPPED_VPS_NPM_INSTALL_TESTS_AND_BUILD=YES"\nel' + marker, 1)
+    script = script.replace(marker, 'if [[ -n "${SANATPISH_DELTA_HELPER:-}" ]]; then\n  python3 "$SANATPISH_DELTA_HELPER" stage --stage "$STAGE" --container "$OLD" --artifact "$SANATPISH_DELTA_ARTIFACT"\n  echo "SKIPPED_VPS_FULL_NPM_CI_TESTS_AND_BUILD=YES"\nel' + marker, 1)
     with tempfile.TemporaryDirectory(prefix="website-delta-driver-") as t:
         driver = Path(t) / "release.sh"
         driver.write_text(script)
