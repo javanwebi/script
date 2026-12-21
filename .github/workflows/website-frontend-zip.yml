@@ -1,0 +1,59 @@
+name: Website frontend ZIP
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'public/**'
+      - 'package*.json'
+      - 'vite.config.*'
+      - 'ops/deploy-website-frontend.py'
+      - 'ops/test_deploy_website_frontend.py'
+      - '.github/workflows/website-frontend-zip.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'public/**'
+      - 'package*.json'
+      - 'vite.config.*'
+      - 'ops/deploy-website-frontend.py'
+      - 'ops/test_deploy_website_frontend.py'
+      - '.github/workflows/website-frontend-zip.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Test release guard and ZIP validation
+        run: python3 ops/test_deploy_website_frontend.py
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Prepare browser runtime
+        run: |
+          npm install --no-save --ignore-scripts --package-lock=false --legacy-peer-deps --no-audit --no-fund vosk-browser@0.0.8 onnxruntime-web@1.18.0
+          mkdir -p public/forza-runtime/stt public/forza-runtime/ort
+          cp node_modules/vosk-browser/dist/vosk.js public/forza-runtime/stt/vosk.js
+          cp node_modules/onnxruntime-web/dist/ort-wasm*.wasm public/forza-runtime/ort/
+          node scripts/prepare-vision-assets.mjs
+      - run: npm run lint
+      - run: npm run test:portal
+      - run: npm run build
+      - name: Package immutable frontend assets and entry point
+        run: python3 ops/deploy-website-frontend.py pack --dist dist --public public --output "$RUNNER_TEMP/website-frontend" --revision "$GITHUB_SHA"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: website-frontend-${{ github.sha }}
+          path: ${{ runner.temp }}/website-frontend/
+          if-no-files-found: error
+          retention-days: 14
