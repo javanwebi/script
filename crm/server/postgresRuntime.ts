@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { isDeepStrictEqual } from 'node:util';
 import type { RequestHandler } from 'express';
 import { redactSensitiveText } from './db.ts';
-import type { CrmDatabase, CrmRepositoryAdapter } from './db.ts';
+import type { CrmDatabase, CrmRepositoryAdapter, OutboxEvent } from './db.ts';
 import { PostgresCrmRepository } from './postgresRepository.ts';
 import { signalCrmRevision } from './revisionSignal.ts';
 
@@ -11,6 +11,7 @@ type SnapshotStore = {
   original: CrmDatabase;
   committed: boolean;
   claimedWebhookEventIds: string[];
+  pendingOutboxEvents: OutboxEvent[];
   flushPromise?: Promise<void>;
 };
 
@@ -90,6 +91,7 @@ export function createPostgresCrmRuntime(repository: RuntimeRepository = new Pos
       original: loaded.snapshot,
       committed: false,
       claimedWebhookEventIds: [],
+      pendingOutboxEvents: [],
     };
   }
 
@@ -133,7 +135,7 @@ export function createPostgresCrmRuntime(repository: RuntimeRepository = new Pos
       const roots = (Object.keys(store.snapshot) as (keyof CrmDatabase)[])
         .filter((root) => root !== 'meta' && !isDeepStrictEqual(store.original[root], store.snapshot[root]));
 
-      if (!roots.length && !store.claimedWebhookEventIds.length) {
+      if (!roots.length && !store.claimedWebhookEventIds.length && !store.pendingOutboxEvents.length) {
         store.committed = true;
         return;
       }
@@ -145,8 +147,12 @@ export function createPostgresCrmRuntime(repository: RuntimeRepository = new Pos
           }
           (latest as any)[root] = clone((store.snapshot as any)[root]);
         }
-      }, { completeWebhookEventIds: store.claimedWebhookEventIds });
+      }, {
+        completeWebhookEventIds: store.claimedWebhookEventIds,
+        outboxEvents: store.pendingOutboxEvents,
+      });
       store.claimedWebhookEventIds = [];
+      store.pendingOutboxEvents = [];
 
       invalidate();
       store.committed = true;
@@ -161,16 +167,23 @@ export function createPostgresCrmRuntime(repository: RuntimeRepository = new Pos
 
   const adapter: CrmRepositoryAdapter = {
     read: () => currentStore().snapshot,
-    update: (mutator) => {
+    update: (mutator, outboxEvents) => {
       const store = currentStore();
+      // Capture outbox events from options or from the mutator return value,
+      // so they are inserted in the same PostgreSQL transaction as the
+      // business data when flush() commits.
+      const paramEvents = (outboxEvents || []).slice();
       const before = clone(store.snapshot);
       try {
         const result = mutator(store.snapshot) as unknown;
         if (result && typeof (result as any).then === 'function') {
           throw new Error('CRM mutation callbacks must be synchronous; await external work before calling crmRepo.update().');
         }
+        const mutatorEvents = Array.isArray(result) ? result : [];
+        store.pendingOutboxEvents = [...paramEvents, ...mutatorEvents];
       } catch (error) {
         store.snapshot = before;
+        store.pendingOutboxEvents = [];
         throw error;
       }
       return store.snapshot;

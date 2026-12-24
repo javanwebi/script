@@ -79,9 +79,9 @@ test('full CRM source snapshot imports and round-trips across every normalized P
     const tables = await loadRelationalTableMetadata(database());
     const planned = buildRelationalRows(source, rules, tables);
     assert.equal(planned.orderedTables.length, 131);
-    assert.equal(CRM_RUNTIME_MANAGED_TABLES.size, 3);
-    assert.equal(planned.orderedTables.length + CRM_RUNTIME_MANAGED_TABLES.size, 134);
-    assert.equal(tables.size, 134);
+    assert.equal(CRM_RUNTIME_MANAGED_TABLES.size, 4);
+    assert.equal(planned.orderedTables.length + CRM_RUNTIME_MANAGED_TABLES.size, 135);
+    assert.equal(tables.size, 135);
     const classifiedTables = new Set([...planned.orderedTables, ...CRM_RUNTIME_MANAGED_TABLES]);
     assert.deepEqual([...tables.keys()].filter(table => !classifiedTables.has(table)), []);
     const runtimeManagedRows: Record<string, number> = {};
@@ -96,7 +96,7 @@ test('full CRM source snapshot imports and round-trips across every normalized P
     });
 
     const reloaded = await loadRelationalSnapshot(database(), { mappingPath });
-    assert.equal(reloaded.orderedSpecs.length + CRM_RUNTIME_MANAGED_TABLES.size, 134);
+    assert.equal(reloaded.orderedSpecs.length + CRM_RUNTIME_MANAGED_TABLES.size, 135);
     assert.equal(reloaded.snapshot.contacts.length, source.contacts.length);
     assert.deepEqual(reloaded.snapshot.users, source.users);
     assert.deepEqual(reloaded.snapshot.userSessions, source.userSessions);

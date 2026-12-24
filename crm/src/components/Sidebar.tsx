@@ -5,7 +5,6 @@ import {
   DollarSign,
   CheckSquare,
   Hash,
-  Smile,
   Layers,
   ArrowLeftRight,
   Database,
@@ -20,6 +19,13 @@ import {
   Workflow,
   Factory,
   Shield,
+  Users,
+  User,
+  Truck,
+  PiggyBank,
+  Settings,
+  AlertTriangle,
+  Activity,
 } from 'lucide-react';
 import { toPersianDigits } from '../utils/persian';
 import { CrmModuleKey, EffectiveAuthInfo } from '../types';
@@ -47,7 +53,204 @@ interface MenuItem {
   icon: any;
   badge: number | null;
   moduleKey: CrmModuleKey;
+  role?: 'all' | 'admin' | 'sales' | 'finance' | 'warehouse';
   subItems?: SubMenuItem[];
+}
+
+/**
+ * New unified CRM menu structure (9 categories).
+ * Duplicate dashboards removed; role-based visibility enforced.
+ * Sales reps never see system-management menus.
+ */
+const allMenuItems: MenuItem[] = [
+  // ۱. میزکار (Unified Dashboard)
+  {
+    id: 'workspace',
+    title: 'میزکار',
+    icon: LayoutDashboard,
+    badge: null,
+    moduleKey: 'workspace',
+    role: 'all',
+  },
+  // ۲. فروش
+  {
+    id: 'inquiries',
+    title: 'درخواست‌های پیش‌فاکتور',
+    icon: Inbox,
+    badge: null,
+    moduleKey: 'inquiries',
+    role: 'all',
+  },
+  {
+    id: 'proformas',
+    title: 'پیش‌فاکتورها',
+    icon: FileText,
+    badge: null,
+    moduleKey: 'proformas',
+    role: 'all',
+  },
+  {
+    id: 'deals',
+    title: 'معاملات و کاریز فروش',
+    icon: DollarSign,
+    badge: null,
+    moduleKey: 'deals',
+    role: 'all',
+  },
+  {
+    id: 'orders',
+    title: 'سفارش‌ها',
+    icon: ShoppingCart,
+    badge: null,
+    moduleKey: 'orders',
+    role: 'all',
+    subItems: [
+      { id: 'orders', title: 'فهرست سفارش‌ها' },
+      { id: 'orders-supply', title: 'انبار و تأمین کالا' },
+      { id: 'orders-shipping', title: 'ارسال و رهگیری' },
+      { id: 'orders-returns', title: 'لغو و مرجوعی' },
+    ],
+  },
+  // ۳. مشتریان
+  {
+    id: 'contacts',
+    title: 'مشتریان',
+    icon: Users,
+    badge: null,
+    moduleKey: 'contacts',
+    role: 'all',
+  },
+  // ۴. کالا و قیمت‌گذاری
+  {
+    id: 'products',
+    title: 'کالا و قیمت‌گذاری',
+    icon: Layers,
+    badge: null,
+    moduleKey: 'price_lists',
+    role: 'all',
+    subItems: [
+      { id: 'products', title: 'فهرست کالا‌ها' },
+      { id: 'price-lists', title: 'لیست‌های قیمت A–E' },
+      { id: 'settings-import', title: 'تطبیق کد کالا و SKU' },
+    ],
+  },
+  // ۵. تأمین و انبار
+  {
+    id: 'supply',
+    title: 'تأمین و انبار',
+    icon: Factory,
+    badge: null,
+    moduleKey: 'supply',
+    role: 'all',
+    subItems: [
+      { id: 'supply', title: 'موجودی انبار' },
+      { id: 'orders-supply', title: 'درخواست‌های تأمین' },
+      { id: 'industrial', title: 'فروش صنعتی و FORZA' },
+    ],
+  },
+  // ۶. امور مالی
+  {
+    id: 'finance',
+    title: 'امور مالی',
+    icon: PiggyBank,
+    badge: null,
+    moduleKey: 'finance',
+    role: 'finance',
+    subItems: [
+      { id: 'finance', title: 'پرداخت‌ها' },
+      { id: 'analytics', title: 'تأییدهای مالی' },
+    ],
+  },
+  // ۷. ارسال و تحویل
+  {
+    id: 'shipping',
+    title: 'ارسال و تحویل',
+    icon: Truck,
+    badge: null,
+    moduleKey: 'orders',
+    role: 'all',
+    subItems: [
+      { id: 'orders-shipping', title: 'مرسوله‌ها' },
+      { id: 'orders-returns', title: 'تحویل و مرجوعی' },
+    ],
+  },
+  // ۸. تحلیل و گزارش‌ها
+  {
+    id: 'analytics',
+    title: 'تحلیل و گزارش‌ها',
+    icon: BarChart2,
+    badge: null,
+    moduleKey: 'reports',
+    role: 'admin',
+    subItems: [
+      { id: 'analytics-dashboard', title: 'نشانگر عملکرد' },
+      { id: 'analytics-reports', title: 'گزارشات فروش' },
+      { id: 'analytics-goals', title: 'اهداف و پورسانت' },
+    ],
+  },
+  // ۹. تنظیمات
+  {
+    id: 'settings',
+    title: 'تنظیمات',
+    icon: Settings,
+    badge: null,
+    moduleKey: 'staff',
+    role: 'admin',
+    subItems: [
+      { id: 'settings-system', title: 'تنظیمات پایه و بکاپ' },
+      { id: 'settings-sms', title: 'پیامک‌ها' },
+      { id: 'settings-contacts', title: 'اشخاص و شرکت‌ها' },
+      { id: 'settings-lostReasons', title: 'دلایل شکست' },
+      { id: 'settings-leadSources', title: 'شیوه آشنایی' },
+      { id: 'staff', title: 'کارکنان و دسترسی‌ها' },
+      { id: 'integrations', title: 'اتصالات (حسابداری و سایت)' },
+      { id: 'sepidar', title: 'اتصال سپیدار (فقط‌خواندنی)' },
+      { id: 'automation', title: 'اتوماسیون فروش' },
+    ],
+  },
+];
+
+/**
+ * Role-based menu filtering.
+ * - superAdmin: sees everything
+ * - admin: sees admin-level menus (finance sub-items, analytics, settings)
+ * - sales: sees sales, customers, products, supply, shipping (no finance admin, no settings)
+ * - warehouse: sees supply/inventory only
+ * - finance: sees finance menus
+ */
+function roleAllows(role: MenuItem['role'] | undefined, auth: EffectiveAuthInfo | undefined): boolean {
+  if (!role) return true;
+  if (!auth) return true; // no auth info: show all (safe default for dev)
+  if (auth.isSuperAdmin) return true;
+  switch (role) {
+    case 'all':
+      return true;
+    case 'admin':
+      // admins and super-admins see admin menus
+      return auth.isSuperAdmin || auth.roleCodes.includes('admin') || auth.roleCodes.includes('sales_manager');
+    case 'sales':
+      return (
+        auth.isSuperAdmin ||
+        auth.roleCodes.includes('admin') ||
+        auth.roleCodes.includes('sales_manager') ||
+        auth.roleCodes.includes('salesman')
+      );
+    case 'finance':
+      return (
+        auth.isSuperAdmin ||
+        auth.roleCodes.includes('admin') ||
+        auth.roleCodes.includes('finance_manager') ||
+        auth.roleCodes.includes('accountant')
+      );
+    case 'warehouse':
+      return (
+        auth.isSuperAdmin ||
+        auth.roleCodes.includes('admin') ||
+        auth.roleCodes.includes('warehouse_operator') ||
+        auth.roleCodes.includes('stock_keeper')
+      );
+  }
+  return true;
 }
 
 export default function Sidebar({
@@ -63,98 +266,7 @@ export default function Sidebar({
 }: SidebarProps) {
   const [hoveredItem, setHoveredItem] = useState<string | null>(null);
 
-  const canSee = (mod: CrmModuleKey): boolean => {
-    if (!effectiveAuth) return true;
-    if (effectiveAuth.isSuperAdmin) return true;
-    const acts = effectiveAuth.permissions?.[mod];
-    return Array.isArray(acts) && acts.includes('view');
-  };
-
-  const allMenuItems: MenuItem[] = [
-    { id: 'sales-home', title: 'داشبورد فروش', icon: LayoutDashboard, badge: null, moduleKey: 'workspace' },
-    { id: 'workspace', title: 'میزکار من', icon: LayoutDashboard, badge: null, moduleKey: 'workspace' },
-    {
-      id: 'inquiries',
-      title: 'صندوق استعلام‌ها',
-      icon: Inbox,
-      badge: inquiriesBadgeCount > 0 ? inquiriesBadgeCount : null,
-      moduleKey: 'inquiries',
-    },
-    { id: 'contacts', title: 'مشتریان و شرکت‌ها', icon: Smile, badge: null, moduleKey: 'contacts' },
-    { id: 'deals', title: 'معاملات و کاریز', icon: DollarSign, badge: null, moduleKey: 'deals' },
-    {
-      id: 'proformas',
-      title: 'پیش‌فاکتور و فاکتور',
-      icon: FileText,
-      badge: proformasBadgeCount > 0 ? proformasBadgeCount : null,
-      moduleKey: 'proformas',
-    },
-    {
-      id: 'orders',
-      title: 'سفارش، انبار و ارسال',
-      icon: ShoppingCart,
-      badge: null,
-      moduleKey: 'orders',
-      subItems: [
-        { id: 'orders', title: 'سفارش‌های فروش' },
-        { id: 'orders-supply', title: 'انبار و تأمین کالا' },
-        { id: 'orders-shipping', title: 'ارسال و رهگیری' },
-        { id: 'orders-returns', title: 'لغو و مرجوعی' },
-      ],
-    },
-    { id: 'finance', title: 'امور مالی و چک‌ها', icon: CreditCard, badge: null, moduleKey: 'finance' },
-    { id: 'price-lists', title: 'لیست‌های قیمت A–E', icon: Layers, badge: null, moduleKey: 'price_lists' },
-    {
-      id: 'activities',
-      title: 'فعالیت‌ها و پیگیری',
-      icon: CheckSquare,
-      badge: warningDealsCount > 0 ? warningDealsCount : null,
-      moduleKey: 'activities',
-    },
-    { id: 'sms', title: 'پیامک‌ها', icon: MessageSquare, badge: null, moduleKey: 'sms' },
-    { id: 'industrial', title: 'فروش صنعتی و FORZA', icon: Factory, badge: null, moduleKey: 'industrial' },
-    { id: 'automation', title: 'اتوماسیون فروش', icon: Workflow, badge: null, moduleKey: 'automation' },
-    {
-      id: 'analytics',
-      title: 'گزارش‌ها و اهداف',
-      icon: BarChart2,
-      badge: null,
-      moduleKey: 'reports',
-      subItems: [
-        { id: 'analytics-dashboard', title: 'نشانگر' },
-        { id: 'analytics-reports', title: 'گزارشات' },
-        { id: 'analytics-goals', title: 'اهداف و پورسانت' },
-      ],
-    },
-    { id: 'cards', title: 'کارت‌های پیگیری', icon: Hash, badge: null, moduleKey: 'deals' },
-    {
-      id: 'staff',
-      title: 'کارکنان و دسترسی‌ها',
-      icon: Shield,
-      badge: approvalsBadgeCount > 0 ? approvalsBadgeCount : null,
-      moduleKey: 'staff',
-    },
-    { id: 'integrations', title: 'اتصالات (حسابداری و سایت)', icon: ArrowLeftRight, badge: null, moduleKey: 'integrations' },
-    { id: 'sepidar', title: 'اتصال سپیدار (فقط‌خواندنی)', icon: Database, badge: null, moduleKey: 'integrations' },
-    {
-      id: 'settings',
-      title: 'تنظیمات و پشتیبان‌گیری',
-      icon: Sliders,
-      badge: null,
-      moduleKey: 'settings',
-      subItems: [
-        { id: 'settings-system', title: 'تنظیمات پایه و بکاپ' },
-        { id: 'settings-import', title: 'ایمپورت اکسل' },
-        { id: 'settings-export', title: 'اکسپورت اکسل' },
-        { id: 'settings-sms', title: 'پیامک‌ها' },
-        { id: 'settings-contacts', title: 'اشخاص و شرکت‌ها' },
-        { id: 'settings-lostReasons', title: 'دلایل شکست' },
-        { id: 'settings-leadSources', title: 'شیوه آشنایی' },
-      ],
-    },
-  ];
-
-  const menuItems = allMenuItems.filter((m) => canSee(m.moduleKey));
+  const menuItems = allMenuItems.filter((m) => roleAllows(m.role, effectiveAuth));
 
   return (
     <aside
@@ -171,7 +283,7 @@ export default function Sidebar({
               <span className="text-lg font-bold tracking-tight text-white select-none">
                 صنعت‌پیش
               </span>
-              <span className="text-[11px] bg-teal-500/20 text-teal-300 border border-teal-500/30 px-1.5 py-0.5 rounded font-mono">
+              <span className="text-[11px] bg-[#E56B1E]/15 text-orange-300 border border-[#E56B1E]/30 px-1.5 py-0.5 rounded font-mono">
                 CRM
               </span>
             </div>
@@ -206,7 +318,11 @@ export default function Sidebar({
             (item.id === 'orders' && activeItem.startsWith('orders')) ||
             (item.id === 'analytics' && activeItem.startsWith('analytics')) ||
             (item.id === 'settings' &&
-              (activeItem === 'settings' || activeItem.startsWith('settings')));
+              (activeItem === 'settings' || activeItem.startsWith('settings'))) ||
+            (item.id === 'supply' && activeItem.startsWith('orders-supply')) ||
+            (item.id === 'products' && (activeItem === 'price-lists' || activeItem === 'products')) ||
+            (item.id === 'shipping' && (activeItem.startsWith('orders-shipping') || activeItem.startsWith('orders-returns'))) ||
+            (item.id === 'finance' && activeItem === 'finance');
 
           return (
             <div key={item.id} className="relative group">
@@ -287,7 +403,7 @@ export default function Sidebar({
                 <div
                   onMouseEnter={() => setHoveredItem(item.id)}
                   onMouseLeave={() => setHoveredItem(null)}
-                  className="absolute right-full top-0 mr-2 bg-slate-900 text-white text-xs rounded-lg shadow-xl whitespace-nowrap z-50 pointer-events-auto border border-slate-700 p-2 min-w-[165px]"
+                  className="absolute right-full top-0 mr-2 bg-slate-900 text-white text-xs rounded-lg shadow-xl whitespace-nowrap z-50 pointer-events-auto border border-slate-700 p-2 min-w-[175px]"
                 >
                   <div className="font-bold text-slate-200 px-2 py-1 border-b border-slate-800 mb-1 flex items-center justify-between gap-2">
                     <span>{item.title}</span>

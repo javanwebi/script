@@ -324,7 +324,11 @@ export async function loadRelationalSnapshot(
         (column.dataType === 'json' || column.dataType === 'jsonb') &&
         // Migration 0006 stores only bounded, validated vendor read projections here.
         // This cache is not part of the CRM business snapshot or repository write plan.
-        !(table.name === 'sepidar_sync_snapshots' && columnName === 'rows' && column.dataType === 'jsonb'))
+        !(table.name === 'sepidar_sync_snapshots' && columnName === 'rows' && column.dataType === 'jsonb') &&
+        // The transactional outbox is infrastructure, not part of the CRM
+        // business snapshot or relational mapping. Its bounded event payload
+        // is intentionally JSONB for durable event replay.
+        !(table.name === 'event_outbox' && columnName === 'payload' && column.dataType === 'jsonb'))
       .map(([column]) => table.name + '.' + column)
   );
   if (jsonColumns.length) {
