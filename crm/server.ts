@@ -2,7 +2,19 @@ import express, { Request, Response, NextFunction } from 'express';
 import path from 'path';
 import crypto from 'crypto';
 import { createServer as createViteServer } from 'vite';
+import http from 'http';
 import dotenv from 'dotenv';
+import { WebSocketServer, WebSocket } from 'ws';
+import {
+  startRealtimeBroadcaster,
+  stopRealtimeBroadcaster,
+  addRealtimeClient,
+  removeRealtimeClient,
+  getRealtimeClientCount,
+  buildOutboxEvent,
+  buildOutboxEvents,
+  startRealtimeHeartbeat,
+} from './server/realtimeEventService.ts';
 import {
   addDaysToDate,
   appendCustomerEventInDb,
@@ -53,6 +65,8 @@ import {
   requireStaffAuth,
   sanitizeStaffUserForClient,
 } from './server/auth.ts';
+import { isAllowedBrowserOrigin } from './server/adoptedAuth.ts';
+import { checkApiRateLimit } from './server/security.ts';
 import { createOperationsRouter } from './server/routes/operationsRoutes.ts';
 import { createFinanceSupplyRouter } from './server/routes/financeSupplyRoutes.ts';
 import { createCrmModulesRouter } from './server/routes/crmModulesRoutes.ts';
@@ -61,6 +75,7 @@ import { createPostgresCrmRuntime } from './server/postgresRuntime.ts';
 import { readCrmReleaseRevision } from './server/releaseRevision.ts';
 import { assertCrmRuntimeDatabase, crmRuntimeDatabaseMode } from './server/postgresConfig.ts';
 import { checkSepidarSale,sepidarSalesRequired } from './server/sepidarSalesGate.ts';
+import { database } from '../server/db/connection.ts';
 import { startSepidarDurableSync } from './server/sepidarDurableSync.ts';
 import { createSepidarCustomerImportRouter } from './server/routes/sepidarCustomerImportRoutes.ts';
 import { createModuleDataRouter } from './server/routes/moduleDataRoutes.ts';
@@ -79,6 +94,75 @@ if (postgresCrmRuntime) installCrmRepositoryAdapter(postgresCrmRuntime.adapter);
 export const app = express();
 const PORT = Number(process.env.PORT || 3000);
 let crmStartupReady = false;
+
+/**
+ * Short-lived WebSocket connection tickets.
+ * Browsers cannot set custom Authorization headers on WebSocket connections,
+ * so the client obtains a short-lived, single-use ticket via an authenticated
+ * HTTP endpoint (Authorization: Bearer session token) and then connects to
+ * the WebSocket with ?ticket=... . Tickets expire after 5 minutes and are
+ * single-use. Session tokens are NEVER sent in query strings.
+ */
+import type { DataScopeType } from './server/db.ts';
+
+type WsTicket = {
+  userId: string;
+  dataScope: string | null;
+  departmentId: string | null;
+  permissions: Record<string, string[]>;
+  isSuperAdmin: boolean;
+  expiresAt: number;
+  used: boolean;
+};
+const wsTickets = new Map<string, WsTicket>();
+const WS_TICKET_TTL_MS = 5 * 60 * 1000; // 5 minutes
+
+function issueWsTicket(
+  userId: string,
+  dataScope: string | null,
+  departmentId: string | null,
+  permissions: Record<string, string[]>,
+  isSuperAdmin: boolean
+): string {
+  const ticket = `ws-${crypto.randomUUID()}`;
+  wsTickets.set(ticket, {
+    userId,
+    dataScope,
+    departmentId,
+    permissions,
+    isSuperAdmin,
+    expiresAt: Date.now() + WS_TICKET_TTL_MS,
+    used: false,
+  });
+  // Cleanup expired tickets periodically
+  if (wsTickets.size > 1000) {
+    const now = Date.now();
+    for (const [k, v] of wsTickets.entries()) {
+      if (v.used || v.expiresAt < now) wsTickets.delete(k);
+    }
+  }
+  return ticket;
+}
+
+function consumeWsTicket(ticket: string): {
+  userId: string;
+  dataScope: DataScopeType | null;
+  departmentId: string | null;
+  permissions: Record<string, string[]>;
+  isSuperAdmin: boolean;
+} | null {
+  const t = wsTickets.get(ticket);
+  if (!t || t.used || t.expiresAt < Date.now()) return null;
+  t.used = true;
+  wsTickets.delete(ticket);
+  return {
+    userId: t.userId,
+    dataScope: t.dataScope as DataScopeType,
+    departmentId: t.departmentId,
+    permissions: t.permissions,
+    isSuperAdmin: t.isSuperAdmin,
+  };
+}
 app.get('/healthz', (_req, res) => {
   const revision = readCrmReleaseRevision();
   const ok = crmStartupReady && (process.env.NODE_ENV !== 'production' || revision !== null);
@@ -570,7 +654,7 @@ app.get('/api/crm/contacts', (req, res) => {
   res.json({ ok: true, data: scoped });
 });
 
-app.post('/api/crm/contacts', (req, res) => {
+app.post('/api/crm/contacts', async (req, res) => {
   const body = req.body || {};
   if (!body.name || !String(body.name).trim()) {
     return res.status(400).json({ ok: false, error: 'نام مخاطب یا شرکت الزامی است.' });
@@ -647,9 +731,26 @@ app.post('/api/crm/contacts', (req, res) => {
     newContact.portalAccount.inviteUrl = `https://sanatpish.com/panel/login?invite=${newContact.portalAccount.inviteToken}`;
   }
 
-  crmRepo.update((d) => {
-    d.contacts.unshift(newContact);
-  });
+  crmRepo.update(
+    (d) => {
+      d.contacts.unshift(newContact);
+    },
+    [buildOutboxEvent({
+      eventType: 'contact_created',
+      aggregateType: 'contact',
+      aggregateId: newContact.id,
+      payload: {
+        contactId: newContact.id,
+        name: newContact.name,
+        type: newContact.type,
+        mobile: newContact.mobile,
+        email: newContact.email,
+        companyName: newContact.companyName,
+        sourceSystem: newContact.sourceSystem,
+        createdAt: newContact.createdAtDate,
+      },
+    })]
+  );
 
   res.status(201).json({ ok: true, data: newContact });
 });
@@ -2112,7 +2213,7 @@ app.post('/api/v1/webhooks/website/order', requireWebsiteApiKey, async (req, res
     if (!catalogItem) continue;
     const qty = Math.max(1, Number(orderItem.quantity) || 1);
     const unitPrice =
-      catalogItem.prices[contact.priceListId] !== undefined
+      contact.priceListId && catalogItem.prices[contact.priceListId] !== undefined
         ? catalogItem.prices[contact.priceListId]
         : catalogItem.basePrice;
     const lineTotal = unitPrice * qty;
@@ -2179,15 +2280,34 @@ app.post('/api/v1/webhooks/website/order', requireWebsiteApiKey, async (req, res
     tags: ['سفارش سایت', `گرید ${contact.gradeCode}`, paymentMethod === 'credit' ? 'اعتباری' : paymentMethod === 'check' ? 'چکی' : 'نقدی'],
   };
 
-  crmRepo.update((d) => {
-    d.deals.unshift(newDeal);
-    if (paymentMethod === 'credit' && !sepidarSalesRequired(process.env)) {
-      const cIdx = d.contacts.findIndex((c) => c.id === contact.id);
-      if (cIdx >= 0) {
-        d.contacts[cIdx].paymentProfile.creditUsed += totalWithTax;
+  crmRepo.update(
+    (d) => {
+      d.deals.unshift(newDeal);
+      if (paymentMethod === 'credit' && !sepidarSalesRequired(process.env)) {
+        const cIdx = d.contacts.findIndex((c) => c.id === contact.id);
+        if (cIdx >= 0) {
+          d.contacts[cIdx].paymentProfile.creditUsed += totalWithTax;
+        }
       }
-    }
-  });
+    },
+    [buildOutboxEvent({
+      eventType: 'order_created',
+      aggregateType: 'order',
+      aggregateId: newDeal.id,
+      payload: {
+        dealId: newDeal.id,
+        code: newDeal.code,
+        title: newDeal.title,
+        customerName: newDeal.customerName,
+        amount: newDeal.amount,
+        currency: newDeal.currency,
+        stageId: newDeal.stageId,
+        pipelineId: newDeal.pipelineId,
+        paymentMethod: newDeal.paymentMethod,
+        createdAt: newDeal.createdAt,
+      },
+    })]
+  );
 
   res.status(201).json({
     ok: true,
@@ -2580,7 +2700,7 @@ app.get('/api/crm/final-invoices', (_req, res) => {
   res.json({ ok: true, data: crmRepo.read().finalInvoices });
 });
 
-app.post('/api/crm/proformas', (req, res) => {
+app.post('/api/crm/proformas', async (req, res) => {
   const body = req.body || {};
   const db = crmRepo.read();
   const contact = body.contactId
@@ -2682,12 +2802,30 @@ app.post('/api/crm/proformas', (req, res) => {
       });
     }
     created = record;
+    // Return outbox event descriptor so it is inserted in the SAME transaction
+    // as the business data (via PostgreSQL adapter), not as a post-commit call.
+    return [buildOutboxEvent({
+      eventType: 'proforma_created',
+      aggregateType: 'proforma',
+      aggregateId: record.id,
+      payload: {
+        proformaId: record.id,
+        proformaSerial: record.proformaSerial,
+        status: record.status,
+        buyerName: record.buyer?.name || record.buyer?.companyName,
+        payableAmount: record.payableAmount,
+        currency: record.currency,
+        source: record.source,
+        createdAt: record.createdAt,
+      },
+      correlationId: record.externalInquiryId ?? undefined,
+    })];
   });
 
   res.status(201).json({ ok: true, data: created });
 });
 
-app.put('/api/crm/proformas/:id', (req, res) => {
+app.put('/api/crm/proformas/:id', async (req, res) => {
   const { id } = req.params;
   const body = req.body || {};
   const existingPf = crmRepo.read().proformas.find((p) => p.id === id);
@@ -2980,6 +3118,23 @@ function handleCustomerProformaAction(
     }
 
     updated = d.proformas[idx];
+    // Return outbox event descriptor so it is inserted in the SAME transaction
+    // as the business data (via PostgreSQL adapter), not as a post-commit call.
+    return [buildOutboxEvent({
+      eventType: `proforma_${action}`,
+      aggregateType: 'proforma',
+      aggregateId: d.proformas[idx].id,
+      payload: {
+        proformaId: d.proformas[idx].id,
+        proformaSerial: d.proformas[idx].proformaSerial,
+        status: d.proformas[idx].status,
+        buyerName: proforma.buyer.name || 'مشتری',
+        payableAmount: d.proformas[idx].payableAmount,
+        currency: d.proformas[idx].currency,
+        decidedAt: d.proformas[idx].updatedAt,
+      },
+      correlationId: d.proformas[idx].externalInquiryId ?? undefined,
+    })];
   });
 
   if (!updated) {
@@ -3766,6 +3921,122 @@ app.post('/api/didar/sms/send', (req, res) => {
   res.json({ success: true, data: newSMS });
 });
 
+// Issue a short-lived WebSocket connection ticket (requires session auth).
+// Clients call this over HTTP with Authorization: Bearer <session-token>,
+// then connect to the WebSocket with ?ticket=<ticket>. Session tokens are
+// never sent in WebSocket query strings.
+app.post('/api/crm/realtime/ticket', requireStaffAuth, (_req, res) => {
+  // CSRF guard: ticket issuance is a state-changing mutation; require same
+  // browser origin to prevent cross-site ticket theft.
+  if (!isAllowedBrowserOrigin(_req)) {
+    return res.status(403).json({
+      ok: false,
+      code: 'CSRF_ORIGIN_REJECTED',
+      error: 'مبدأ درخواست معتبر نیست؛ صفحه را تازه‌سازی کنید.',
+    });
+  }
+  // Rate-limit ticket issuance to prevent ticket enumeration / DoS.
+  const rate = checkApiRateLimit('crm-realtime-ticket:' + (_req.ip || 'unknown'), 30, 60_000);
+  if (!rate.allowed) {
+    return res.status(429).json({
+      ok: false,
+      code: 'RATE_LIMITED',
+      error: 'تعداد درخواست دریافت توکن(WebSocket) بیش از حد مجاز است.',
+    });
+  }
+  const ctx = _req.staffAuth!;
+  const ticket = issueWsTicket(
+    ctx.user.id,
+    ctx.dataScope,
+    ctx.user.departmentId ?? null,
+    ctx.permissions,
+    ctx.isSuperAdmin
+  );
+  res.json({ ok: true, ticket, expiresInMs: WS_TICKET_TTL_MS });
+});
+
+export function attachCrmRealtimeWebSocket(server: http.Server): WebSocketServer {
+  // WebSocket endpoint for CRM real-time events: /api/crm/realtime
+  const crmWss = new WebSocketServer({ noServer: true });
+  server.on('upgrade', (request, socket, head) => {
+    void (async () => {
+      try {
+        const url = new URL(
+          request.url || '',
+          `http://${request.headers.host || 'localhost'}`
+        );
+        if (url.pathname !== '/api/crm/realtime') return;
+
+        // Short-lived connection ticket from query string (?ticket=...).
+        // Session tokens are NEVER sent in query strings. The ticket is
+        // obtained via an authenticated HTTP POST to /api/crm/realtime/ticket.
+        const ticket = url.searchParams.get('ticket') || '';
+        if (!ticket) {
+          socket.write(
+            'HTTP/1.1 401 Unauthorized\r\nConnection: close\r\nContent-Length: 0\r\n\r\n'
+          );
+          socket.destroy();
+          return;
+        }
+
+        // Browser-origin check prevents cross-site WebSocket hijacking.
+        const origin = request.headers.origin;
+        if (origin && new URL(origin).host !== request.headers.host) {
+          socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
+          socket.destroy();
+          return;
+        }
+
+        // Validate the short-lived ticket (single-use, expires after 5 min).
+        const authCtx = consumeWsTicket(ticket);
+        if (!authCtx) {
+          socket.write(
+            'HTTP/1.1 401 Unauthorized\r\nConnection: close\r\nContent-Length: 0\r\n\r\n'
+          );
+          socket.destroy();
+          return;
+        }
+
+        crmWss.handleUpgrade(request, socket, head, (ws) => {
+          crmWss.emit('connection', ws, request);
+          const lastEventId = url.searchParams.get('lastEventId') || null;
+          // Obtain a short-lived DB client for event replay; replay is
+          // best-effort so failure must not block the connection.
+          void (async () => {
+            try {
+              const pgClient = await database().connect();
+              try {
+                await addRealtimeClient(ws, authCtx, lastEventId, pgClient);
+              } finally {
+                pgClient.release(true);
+              }
+            } catch {
+              // Fallback: add client without replay if DB unavailable.
+              void addRealtimeClient(ws, authCtx, lastEventId);
+            }
+          })();
+
+          ws.on('message', (_raw: any) => {
+            // Client heartbeats or subscriptions can be handled here.
+          });
+
+          ws.on('close', () => {
+            removeRealtimeClient(ws);
+          });
+
+          ws.on('error', () => {
+            removeRealtimeClient(ws);
+          });
+        });
+      } catch {
+        socket.destroy();
+      }
+    })();
+  });
+
+  return crmWss;
+}
+
 // Start Vite or Static Server
 async function startServer() {
   if (CRM_PREVIEW_MODE && CRM_POSTGRES_RUNTIME) {
@@ -3801,12 +4072,21 @@ async function startServer() {
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
+  const server = http.createServer(app);
+
+  attachCrmRealtimeWebSocket(server);
+
+  server.listen(PORT, '0.0.0.0', () => {
     crmStartupReady = true;
     console.log(`Sanatpish CRM Server running on port ${PORT}`);
+    console.log(
+      `[CRM realtime] WebSocket endpoint: ws://0.0.0.0:${PORT}/api/crm/realtime`
+    );
     if (!CRM_PREVIEW_MODE) {
       startSanatpishBackgroundPoller(postgresCrmRuntime?.runWithSnapshot);
       if (postgresCrmRuntime) startSepidarDurableSync();
+      startRealtimeHeartbeat();
+      startRealtimeBroadcaster();
     } else {
       console.log('CRM_PREVIEW_READ_ONLY_ENABLED');
     }

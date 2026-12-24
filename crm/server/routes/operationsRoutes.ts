@@ -423,7 +423,7 @@ export function createOperationsRouter(): Router {
           address: newCustomer.address ? String(newCustomer.address).trim() : undefined,
           owner: ctx.user.fullName,
           categories: ['فروش حضوری'],
-          priceListId: defaultPl?.id || 'pl-grade-e',
+          priceListId: defaultPl?.id,
           gradeCode: defaultPl?.code || 'E',
           paymentProfile: {
             allowedMethods: [],

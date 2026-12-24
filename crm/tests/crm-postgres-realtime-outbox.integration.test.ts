@@ -1,0 +1,147 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { closeDatabase, database } from '../../server/db/connection.ts';
+import {
+  buildOutboxEvent,
+  processOutboxBatch,
+  addRealtimeClient,
+  removeRealtimeClient,
+  getRealtimeClientCount,
+  validateClientToken,
+} from '../server/realtimeEventService.ts';
+
+import type { DataScopeType } from '../server/db.ts';
+
+function mockClient(id: string, auth: { userId: string | null; dataScope: DataScopeType | null; departmentId: string | null; permissions: Record<string, string[]>; isSuperAdmin: boolean }) {
+  const received: string[] = [];
+  const ws = {
+    readyState: 1, // WebSocket.OPEN
+    send: (message: string) => { received.push(message); },
+  };
+  addRealtimeClient(ws, auth, null);
+  return { ws, received };
+}
+
+test('transactional outbox writes + delivers to authorized WebSocket clients on real PostgreSQL', async (t) => {
+  const url = new URL(
+    process.env.CRM_ROUNDTRIP_TEST_DATABASE_URL ||
+      process.env.CRM_WEBSITE_RECOVERY_TEST_DATABASE_URL ||
+      'postgresql://invalid/invalid'
+  );
+  assert.ok(['127.0.0.1', 'localhost'].includes(url.hostname));
+  assert.ok(url.pathname.startsWith('/sanatpish_crm'));
+  process.env.DATABASE_URL = url.toString();
+  process.env.DATA_BACKEND = 'postgres';
+  process.env.DATABASE_SCHEMA = 'crm';
+  process.env.DATABASE_ENV = 'test';
+  process.env.DATABASE_SSL = 'disable';
+  process.env.CRM_PREVIEW_MODE = '0';
+  process.env.CRM_RUNTIME_BACKEND = 'postgres';
+
+  const root = process.cwd();
+  const migrationPath = path.join(root, 'crm', 'database', 'migrations', '010_crm_event_outbox_realtime.sql');
+  const originalEnv = { ...process.env };
+
+  try {
+    // Migration 010 must run on real isolated PostgreSQL (idempotent).
+    const migrationSql = await readFile(migrationPath, 'utf8');
+    await database().query(migrationSql);
+
+    // Two WebSocket clients with different data scopes.
+    const allClient = mockClient('crm-ws-all', {
+      userId: 'user-all',
+      dataScope: 'all',
+      departmentId: null,
+      permissions: { proformas: ['view'] },
+      isSuperAdmin: false,
+    });
+    const ownClient = mockClient('crm-ws-own', {
+      userId: 'user-own',
+      dataScope: 'own',
+      departmentId: null,
+      permissions: { proformas: ['view'] },
+      isSuperAdmin: false,
+    });
+    assert.equal(getRealtimeClientCount(), 2);
+
+    // A business event is published through the transactional outbox
+    // (descriptor built via buildOutboxEvent, inserted in same transaction
+    // as business data by crmRepo.update).
+    const event = buildOutboxEvent({
+      eventType: 'proforma_created',
+      aggregateType: 'proforma',
+      aggregateId: 'pf-e2e-1',
+      payload: {
+        proformaId: 'pf-e2e-1',
+        proformaSerial: 'PF-1001',
+        status: 'inquiry_new',
+        buyerName: 'مشتری تست',
+        currency: 'IRR',
+        source: 'website_sanatpish',
+        createdAt: new Date().toISOString(),
+      },
+      correlationId: 'inq-e2e-1',
+    });
+
+    // The outbox row must be persisted in crm.event_outbox (simulating what
+    // crmRepo.update does in the same transaction).
+    await database().query(
+      `INSERT INTO crm."event_outbox"(
+        id, event_type, aggregate_type, aggregate_id, payload, version,
+        created_at, processed_at, retry_count, correlation_id, causation_id
+      ) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+      [
+        event.id,
+        event.eventType,
+        event.aggregateType,
+        event.aggregateId,
+        JSON.stringify(event.payload),
+        event.version,
+        event.createdAt,
+        event.processedAt,
+        event.retryCount,
+        event.correlationId,
+        event.causationId,
+      ]
+    );
+
+    // Deliver the batch: authorized ('all' + proformas:view) client receives it;
+    // 'own' scope client must not receive a proforma event it is not entitled to
+    // (per-event authz: payload does not name user-own as owner/contact).
+    await processOutboxBatch(database());
+
+    assert.ok(
+      allClient.received.some((m) => JSON.parse(m).id === event.id && JSON.parse(m).type === 'proforma_created'),
+      'all-scope client with proformas:view must receive the proforma_created event'
+    );
+    assert.equal(
+      ownClient.received.filter(m => JSON.parse(m).id).length,
+      0,
+      'own-scope client must NOT receive a proforma event it is not entitled to'
+    );
+
+    // Outbox row marked processed after delivery.
+    const { rows: after } = await database().query(
+      `SELECT processed_at FROM crm."event_outbox" WHERE id = $1`,
+      [event.id]
+    );
+    assert.ok(after[0].processed_at, 'outbox row must be marked processed after delivery');
+
+    // Dead-listener / disconnected-client cleanup.
+    removeRealtimeClient(allClient.ws);
+    assert.equal(getRealtimeClientCount(), 1, 'removed client must be cleaned up');
+    removeRealtimeClient(ownClient.ws);
+    assert.equal(getRealtimeClientCount(), 0, 'all clients cleaned up');
+
+    // Invalid bearer token must be rejected (validated against real CRM session store
+    // via hashSessionToken + userSessions, not query strings).
+    assert.equal(validateClientToken('invalid-token'), null);
+    assert.equal(validateClientToken(''), null);
+  } finally {
+    await closeDatabase().catch(() => undefined);
+    for (const k of Object.keys(process.env)) if (!(k in originalEnv)) delete process.env[k];
+    Object.assign(process.env, originalEnv);
+  }
+});

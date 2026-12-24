@@ -178,6 +178,7 @@ export const CRM_ENDPOINT_POLICIES: readonly Policy[] = [
   policy('GET', '/api/crm/notifications', 'workspace', 'view'),
   policy('POST', '/api/crm/notifications/read-all', 'workspace', 'edit'),
   anyPolicy('POST', '/api/crm/support/tickets', [grant('inquiries', 'create'), grant('contacts', 'edit')]),
+  policy('POST', '/api/crm/realtime/ticket', 'integrations', 'view'),
   policy('GET', '/api/crm/sms/config', 'sms', 'view'),
   policy('PUT', '/api/crm/sms/config', 'sms', 'edit'),
   policy('POST', '/api/crm/sms/test-connection', 'sms', 'view'),
@@ -735,7 +736,7 @@ function sanitizeResponseFields(value: any, parentKey = '', allowShareToken = fa
   const isStaffProfile = 'passwordHash' in value || ('roleIds' in value && 'username' in value && 'isActive' in value);
   const isPayment = 'verificationStatus' in value && 'dataSource' in value && 'amount' in value && 'legs' in value;
   const isAttachment = 'storedFileName' in value && 'mimeType' in value && 'entityType' in value;
-  const isContact = 'paymentProfile' in value && 'portalAccount' in value && 'priceListId' in value;
+  const isContact = 'paymentProfile' in value && 'portalAccount' in value;
   const isProforma = 'proformaSerial' in value && 'validUntilJalali' in value && 'buyer' in value && 'timeline' in value;
   const isOrder = 'orderNumber' in value && 'financialStatus' in value && 'shippingStatus' in value;
   const isFinalInvoice = 'invoiceSerial' in value && 'publishedToSiteStatus' in value && 'accountingStatus' in value;
