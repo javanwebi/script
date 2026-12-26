@@ -327,7 +327,13 @@ export default function InquiriesInboxView({
       const websiteProformaId = pageData.find((record) => record.id === id && record.sourceRecordType === 'website_proforma')?.sourceRecordId;
       if (websiteProformaId) await crmApi.updateProforma(String(websiteProformaId), { assignedExpert: expertName });
       else await crmApi.updateInquiry(id, { assignedExpert: expertName });
-      await onRefresh();
+      // Reflect only a confirmed server write immediately; the authoritative
+      // refresh below still reconciles filters, permissions and other fields.
+      setPageData((records) => records.map((record) => record.id === id ? { ...record, assignedExpert: expertName } : record));
+      setListRefresh((value) => value + 1);
+      void onRefresh().catch(() => {
+        setNotice({ type: 'err', text: 'ارجاع ثبت شد، اما دریافت آخرین اطلاعات انجام نشد. دوباره تلاش کنید.' });
+      });
     } catch (err: any) {
       setNotice({ type: 'err', text: err?.message || 'خطا در ارجاع کارشناس' });
     } finally {

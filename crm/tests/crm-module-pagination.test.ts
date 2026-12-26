@@ -111,3 +111,18 @@ test('CRM list endpoints apply search, filter, sort and page slicing before retu
   const forbidden = await api('/api/crm/modules/shipments?page=1&pageSize=10');
   assert.equal(forbidden.response.status, 403, 'paginated endpoints must keep module permission checks');
 });
+
+test('ambiguous website inquiry IDs remain separate rather than being merged', async () => {
+  crmRepo.update((db: any) => {
+    db.inquiries.push({
+      id: 'inq-second-mirror', code: 'INQ-SITE-SECOND', status: 'new',
+      channel: 'website_sanatpish', externalId: 'SITE-REQ-77',
+      customerName: 'Page customer', contactId: 'page-contact',
+      assignedUserId: 'usr-primary-admin', createdAt: '2026-12-17T11:00:00.000Z', items: [],
+    });
+  });
+  const result = await api('/api/crm/modules/inquiries?page=1&pageSize=25&channel=website_sanatpish');
+  const records = result.body.data.filter((record: any) =>
+    ['inq-site-mirror', 'inq-second-mirror', 'website:pf-site-request'].includes(record.id));
+  assert.equal(records.length, 3);
+});

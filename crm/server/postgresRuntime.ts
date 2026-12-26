@@ -5,6 +5,7 @@ import { redactSensitiveText } from './db.ts';
 import type { CrmDatabase, CrmRepositoryAdapter, OutboxEvent } from './db.ts';
 import { PostgresCrmRepository } from './postgresRepository.ts';
 import { signalCrmRevision } from './revisionSignal.ts';
+import { crmRuntimeDatabaseMode } from './postgresConfig.ts';
 
 type SnapshotStore = {
   snapshot: CrmDatabase;
@@ -207,6 +208,11 @@ export function createPostgresCrmRuntime(repository: RuntimeRepository = new Pos
 
   const middleware: RequestHandler = (req, res, next) => {
     if (!req.path.startsWith('/api/')) return next();
+    // Adopted auth status and session verification use their own PostgreSQL
+    // queries and Supabase session guard. They do not read the CRM snapshot.
+    // Keep every other route, method, and the standalone auth mode unchanged.
+    if (req.method === 'GET' && crmRuntimeDatabaseMode(process.env) === 'adopted' &&
+        (req.path === '/api/crm/auth/status' || req.path === '/api/crm/auth/me')) return next();
 
     void createStore().then((store) => {
       const originalEnd = res.end.bind(res);

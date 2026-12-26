@@ -113,10 +113,18 @@ function listModule(req: Request, res: Response, spec: ModuleSpec) {
     const websiteProformas = filterCrmRecordsByScope(db.proformas, ctx, db)
       .filter((record) => record.source === 'website_sanatpish' && canAccessCrmRecord(record, ctx, db));
     const replacedInquiryIds = new Set<string>();
+    const inquiriesByExternalId = new Map<string, Array<Record<string, any>>>();
+    for (const inquiry of records) {
+      const id = String(inquiry.externalInquiryId || inquiry.externalId || '');
+      if (!id) continue;
+      const matches = inquiriesByExternalId.get(id) || [];
+      matches.push(inquiry);
+      inquiriesByExternalId.set(id, matches);
+    }
     const projected = websiteProformas.map((record) => {
       const externalInquiryId = String(record.externalInquiryId || record.externalId || '');
       const exactMatches = externalInquiryId
-        ? records.filter((inquiry) => String(inquiry.externalInquiryId || inquiry.externalId || '') === externalInquiryId)
+        ? inquiriesByExternalId.get(externalInquiryId) || []
         : [];
       // Collapse a mirrored website inquiry only when its external identifier matches
       // one CRM inquiry uniquely. Ambiguous IDs stay separate; never guess by name/phone.

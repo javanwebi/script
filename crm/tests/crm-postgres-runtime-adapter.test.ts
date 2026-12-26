@@ -203,6 +203,45 @@ test('PostgreSQL HTTP middleware waits for the database commit before returning 
   }
 });
 
+test('only adopted GET auth status and me bypass the full snapshot, without bypassing downstream guards', async () => {
+  const previousSchema = process.env.DATABASE_SCHEMA;
+  const previousApproval = process.env.CRM_SHARED_DATABASE_APPROVED;
+  process.env.DATABASE_SCHEMA = 'adopted';
+  process.env.CRM_SHARED_DATABASE_APPROVED = '1';
+  const repository = makeRepository();
+  let reads = 0;
+  const readVersioned = repository.readVersioned.bind(repository);
+  repository.readVersioned = async () => { reads++; return readVersioned(); };
+  const runtime = createPostgresCrmRuntime(repository);
+  const app = express();
+  app.use(runtime.middleware);
+  app.get('/api/crm/auth/status', (_req, res) => res.json({ ok: true }));
+  app.get('/api/crm/auth/me', (_req, res) => res.status(401).json({ ok: false }));
+  app.post('/api/crm/auth/status', (_req, res) => res.json({ ok: true }));
+  app.get('/api/crm/modules/inquiries', (_req, res) => res.json({ ok: true }));
+  const server = app.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  try {
+    assert.equal((await fetch(base + '/api/crm/auth/status')).status, 200);
+    assert.equal((await fetch(base + '/api/crm/auth/me')).status, 401);
+    assert.equal(reads, 0);
+    assert.equal((await fetch(base + '/api/crm/auth/status', { method: 'POST' })).status, 200);
+    assert.equal(reads, 1);
+    runtime.invalidate();
+    assert.equal((await fetch(base + '/api/crm/modules/inquiries')).status, 200);
+    assert.equal(reads, 2);
+    process.env.DATABASE_SCHEMA = 'crm';
+    runtime.invalidate();
+    assert.equal((await fetch(base + '/api/crm/auth/status')).status, 200);
+    assert.equal(reads, 3);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    if (previousSchema === undefined) delete process.env.DATABASE_SCHEMA; else process.env.DATABASE_SCHEMA = previousSchema;
+    if (previousApproval === undefined) delete process.env.CRM_SHARED_DATABASE_APPROVED; else process.env.CRM_SHARED_DATABASE_APPROVED = previousApproval;
+  }
+});
+
 test('PostgreSQL runtime discards staged mutations when the enclosing operation later throws', async () => {
   const repository = makeRepository();
   const runtime = createPostgresCrmRuntime(repository);
