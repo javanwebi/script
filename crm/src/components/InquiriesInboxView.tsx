@@ -81,7 +81,7 @@ export default function InquiriesInboxView({
   const [pageData, setPageData] = useState<any[]>([]);
   const [pageTotal, setPageTotal] = useState(0);
   const [pageTotalPages, setPageTotalPages] = useState(1);
-  const [isPageLoading, setIsPageLoading] = useState(false);
+  const [isPageLoading, setIsPageLoading] = useState(true);
   const [pageError, setPageError] = useState('');
   const [listRefresh, setListRefresh] = useState(0);
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -475,7 +475,9 @@ export default function InquiriesInboxView({
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
-            {pageError && filtered.length === 0 ? (
+            {isPageLoading && filtered.length === 0 ? (
+              <tr><td colSpan={6} className="py-10 text-center text-slate-500">در حال دریافت درخواست‌ها…</td></tr>
+            ) : pageError && filtered.length === 0 ? (
               <tr><td colSpan={6} className="py-8 text-center text-red-700">اطلاعات این صفحه بارگذاری نشد. پیام خطا در بالای جدول آمده است.</td></tr>
             ) : filtered.length === 0 ? (
               <tr>

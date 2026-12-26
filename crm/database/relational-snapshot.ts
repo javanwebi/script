@@ -404,33 +404,53 @@ export async function loadRelationalSnapshot(
     }
     const remaining = new Set(rows);
     const parentSpec = spec.parent ? specs.get(spec.parent.referencedTable)! : undefined;
+    // Keep insertion order, while avoiding a scan of every remaining row for
+    // every context. Child rows are partitioned by their real parent and rows
+    // with an id can be matched directly inside that partition.
+    const groups = new Map<string, Set<Record<string, any>>>();
+    const ids = new Map<string, Map<string, Set<Record<string, any>>>>();
+    for (const row of rows) {
+      const groupKey = spec.parent ? String(row[spec.parent.column]) : '';
+      if (!groups.has(groupKey)) groups.set(groupKey, new Set());
+      groups.get(groupKey)!.add(row);
+      if (row.id !== undefined) {
+        if (!ids.has(groupKey)) ids.set(groupKey, new Map());
+        const groupIds = ids.get(groupKey)!;
+        const id = String(row.id);
+        if (!groupIds.has(id)) groupIds.set(id, new Set());
+        groupIds.get(id)!.add(row);
+      }
+    }
     for (const context of contexts) {
       const parentContext = parentSpec ? context.ancestors.get(sourcePathForDebug(parentSpec.prefix)) : undefined;
       const parentKey = parentContext && parentSpec ? rowKeys.get(parentSpec.name + '|' + parentContext.sourceKey) : undefined;
       if (spec.parent && parentKey === undefined) throw new Error('CRM parent key missing: ' + spec.name);
-      const candidates = [...remaining].filter(row => !spec.parent || String(row[spec.parent.column]) === String(parentKey));
+      const groupKey = spec.parent ? String(parentKey) : '';
+      const candidates = groups.get(groupKey) || new Set<Record<string, any>>();
       let match: Record<string, any> | undefined;
       if (spec.mode === 'map') {
-        match = candidates.find(row => {
+        match = [...candidates].find(row => {
           const key = row.field_key ?? row.header_name ?? row.map_key;
           if (String(key) !== context.mapKey) return false;
           if (spec.name === 'roles_permissions' || spec.name === 'staff_users_permission_overrides') return row.value === context.value;
           return true;
         });
       } else if (spec.name === 'webhook_inbox') {
-        match = candidates.find(row => String(row.id) === String(context.value));
+        match = ids.get(groupKey)?.get(String(context.value))?.values().next().value;
       } else if (spec.mode === 'single') {
-        match = candidates[0];
+        match = candidates.values().next().value;
       } else if (context.value && typeof context.value === 'object' && context.value.id !== undefined) {
-        match = candidates.find(row => String(row.id) === String(context.value.id));
+        match = ids.get(groupKey)?.get(String(context.value.id))?.values().next().value;
       } else {
-        match = candidates[0]; // already ordered by position within parent
+        match = candidates.values().next().value; // ordered by position within parent
       }
       if (!match) throw new Error('CRM source key could not be matched: ' + spec.name);
       const key = spec.name + '|' + context.sourceKey;
       if (rowKeys.has(key)) throw new Error('Duplicate CRM source key: ' + spec.name);
       rowKeys.set(key, match[primaryKey]);
       remaining.delete(match);
+      candidates.delete(match);
+      if (match.id !== undefined) ids.get(groupKey)?.get(String(match.id))?.delete(match);
     }
     if (remaining.size) throw new Error('Unmatched CRM rows: ' + spec.name);
   }

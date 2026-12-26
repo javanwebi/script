@@ -140,7 +140,7 @@ export function createPostgresCrmRuntime(repository: RuntimeRepository = new Pos
         return;
       }
 
-      await repository.update(roots, (latest) => {
+      const commit = () => repository.update(roots, (latest) => {
         for (const root of roots) {
           if (!isDeepStrictEqual(latest[root], store.original[root])) {
             throw new CrmPostgresWriteConflict();
@@ -151,6 +151,18 @@ export function createPostgresCrmRuntime(repository: RuntimeRepository = new Pos
         completeWebhookEventIds: store.claimedWebhookEventIds,
         outboxEvents: store.pendingOutboxEvents,
       });
+      // PostgreSQL guarantees these errors abort the transaction. Retry only
+      // those explicit failures; never retry an ambiguous connection failure.
+      for (let attempt = 0; ; attempt++) {
+        try {
+          await commit();
+          break;
+        } catch (error) {
+          const code = (error as { code?: string } | null)?.code;
+          if (attempt >= 2 || (code !== '40001' && code !== '40P01')) throw error;
+          await new Promise((resolve) => setTimeout(resolve, 25 * (attempt + 1)));
+        }
+      }
       store.claimedWebhookEventIds = [];
       store.pendingOutboxEvents = [];
 

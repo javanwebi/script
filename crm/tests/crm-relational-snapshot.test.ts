@@ -123,3 +123,21 @@ test('hydrates child records by their real parent key even when SQL parent order
   assert.equal(loaded.rowKeys.size, 13);
   assert.ok([...loaded.rowKeys.keys()].some((key) => key.startsWith('contacts_categories|')));
 });
+
+test('preserves row identities and child ordering across many customers', async () => {
+  const contacts = Array.from({ length: 600 }, (_, i) => ({
+    id: `c${599 - i}`, position: i, name: `Customer ${i}`,
+    type: 'company', owner: 'sales', price_list_id: 'A', grade_code: 'A',
+  }));
+  const categories = contacts.flatMap((contact, i) => [
+    { row_id: i * 2 + 1, parent_id: contact.id, position: 0, value: `first-${i}` },
+    { row_id: i * 2 + 2, parent_id: contact.id, position: 1, value: `second-${i}` },
+  ]).sort((a, b) => a.parent_id.localeCompare(b.parent_id) || a.position - b.position);
+  const loaded = await loadRelationalSnapshot(makeClient({ contacts, contacts_categories: categories }));
+  assert.equal(loaded.snapshot.contacts.length, 600);
+  loaded.snapshot.contacts.forEach((contact: any, i: number) => {
+    assert.equal(contact.id, contacts[i].id);
+    assert.deepEqual(contact.categories, [`first-${i}`, `second-${i}`]);
+  });
+  assert.equal(loaded.rowKeys.size, 9 + 600 + 1200);
+});
