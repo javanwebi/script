@@ -19,7 +19,7 @@ const v1Reads = {
 // Legacy docs expose an opaque token in JSON, rather than a Bearer JWT.
 // Limit legacy verification to the explicitly paginated customer endpoint.
 const legacyReads = {
-  customers: ['/api/GetPartyLimited', {limited:10, skip:0}],
+  customers: ['/api/GetPartyPartyPhonePartyAddress', {entites:'', search:''}],
 } as const;
 
 type Resource = keyof typeof v1Reads;
@@ -58,7 +58,7 @@ export async function probeSepidyarGateway(
   resource: unknown,
   credentials: {loginToken?: unknown; apiKey?: unknown},
   request: typeof fetch = fetch,
-): Promise<{resource: Resource; responseShape: 'array' | 'object'; itemCount: number | null}> {
+): Promise<{resource: Resource; responseShape: 'array' | 'object'; itemCount: number | null; customers?: Array<{partyId:number;code:string|null;name:string;lastName:string;phone:string|null;email:string|null;address:string|null}>}> {
   const cfg = readSepidyarGatewayConfig(env);
   if (!cfg) throw new SepidyarGatewayError('SEPIDYAR_GATEWAY_DISABLED');
   const routes = cfg.protocol === 'gateway-v1' ? v1Reads : legacyReads;
@@ -71,10 +71,8 @@ export async function probeSepidyarGateway(
       (cfg.protocol === 'gateway-v1' && !/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(token)))
     throw new SepidyarGatewayError('SEPIDYAR_GATEWAY_CREDENTIALS_INVALID');
   const [route, params] = cfg.protocol === 'gateway-v1' ? v1Reads[key] : legacyReads.customers;
-  const headers: Record<string,string> = {
-    Accept:'application/json','Content-Type':'application/json',[cfg.apiKeyHeader]:apiKey,
-  };
-  if (cfg.protocol === 'gateway-v1') headers.Authorization = 'Bearer ' + token;
+  const headers: Record<string,string> = {Accept:'application/json','Content-Type':'application/json'};
+  if (cfg.protocol === 'gateway-v1') { headers[cfg.apiKeyHeader]=apiKey as string; headers.Authorization = 'Bearer ' + token; }
   const body = cfg.protocol === 'legacy' ? {...params,token} : params;
   try {
     const response = await request(new URL(route,cfg.origin),{
@@ -103,9 +101,13 @@ export async function probeSepidyarGateway(
       const envelope = result as Record<string,unknown>;
       if (envelope.isOk === false || envelope.success === false || envelope.error)
         throw new SepidyarGatewayError('SEPIDYAR_GATEWAY_RESPONSE_REJECTED');
-      if (cfg.protocol === 'legacy' && (envelope.isOk !== true || !Array.isArray(envelope.object)))
-        throw new SepidyarGatewayError('SEPIDYAR_GATEWAY_RESPONSE_INVALID');
-      // v1's published success schema is unspecified. Do not equate an object with authorization.
+      if (cfg.protocol === 'legacy') {
+        if (envelope.isOk !== true || !Array.isArray(envelope.object)) throw new SepidyarGatewayError('SEPIDYAR_GATEWAY_RESPONSE_INVALID');
+        const rows=envelope.object;
+        if(rows.length>5000 || rows.some(row=>!row || typeof row!=='object' || !Number.isSafeInteger((row as Record<string,unknown>).PartyId) || typeof (row as Record<string,unknown>).Name!=='string')) throw new SepidyarGatewayError('SEPIDYAR_GATEWAY_RESPONSE_INVALID');
+        const customers=rows.map(row=>{const x=row as Record<string,unknown>;return {partyId:x.PartyId as number,code:typeof x.Code==='string'?x.Code:null,name:x.Name as string,lastName:typeof x.LastName==='string'?x.LastName:'',phone:typeof x.Phone==='string'?x.Phone:null,email:typeof x.Email==='string'?x.Email:null,address:typeof x.Address==='string'?x.Address:null};});
+        return {resource:key,responseShape:'object',itemCount:customers.length,customers};
+      }
       return {resource:key,responseShape:'object',itemCount:Array.isArray(envelope.object)?envelope.object.length:null};
     } finally { await reader.cancel().catch(()=>undefined); }
   } catch (error) {
