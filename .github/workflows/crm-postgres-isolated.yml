@@ -62,6 +62,8 @@ jobs:
         run: npm ci
       - name: Verify the tested Sepidyar Gateway Login and Party/Get contract
         run: node --import tsx --test crm/tests/sepidyar-login-client.test.ts
+      - name: Verify safe Sepidyar CRM contact planning and PostgreSQL persistence
+        run: node --import tsx --test crm/tests/sepidyar-contact-sync.test.ts
       - name: Prepare disposable CRM databases and apply the isolated schema
         run: |
           createdb sanatpish_crm
