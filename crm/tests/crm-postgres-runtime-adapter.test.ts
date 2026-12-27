@@ -16,6 +16,7 @@ function makeRepository() {
   const webhookStatuses = new Map<string, 'processing' | 'processed' | 'failed'>();
 
   const repository = {
+    async readRevision() { return String(revision); },
     async readVersioned() {
       return { snapshot: structuredClone(state), revision: String(revision) };
     },
@@ -284,4 +285,26 @@ test('PostgreSQL webhook claims complete only with successful writes and are rel
   } finally {
     await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
   }
+});
+
+
+test('unchanged PostgreSQL revision does not reload the whole snapshot after cache TTL', async () => {
+  const repository = makeRepository();
+  const originalRead = repository.readVersioned.bind(repository);
+  let fullReads = 0;
+  repository.readVersioned = async () => { fullReads++; return originalRead(); };
+  const runtime = createPostgresCrmRuntime(repository);
+  await runtime.warm();
+  assert.equal(fullReads, 1);
+  await new Promise(resolve => setTimeout(resolve, 1050));
+  await runtime.warm();
+  assert.equal(fullReads, 1);
+  const updated = structuredClone(repository.getState());
+  updated.contacts[0].name = 'External committed change';
+  repository.replaceState(updated);
+  await new Promise(resolve => setTimeout(resolve, 1050));
+  await runtime.runWithSnapshot(() => {
+    assert.equal(runtime.adapter.read().contacts[0].name, 'External committed change');
+  });
+  assert.equal(fullReads, 2);
 });

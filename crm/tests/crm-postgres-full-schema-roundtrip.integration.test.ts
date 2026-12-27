@@ -96,6 +96,15 @@ test('full CRM source snapshot imports and round-trips across every normalized P
     });
 
     const reloaded = await loadRelationalSnapshot(database(), { mappingPath });
+    let scopedSelects = 0;
+    const scoped = await loadRelationalSnapshot({ query: async (sql, values) => {
+      if (/^SELECT \* FROM crm\./i.test(sql)) scopedSelects++;
+      return database().query(sql, values);
+    } }, { mappingPath, roots: ['users', 'meta'] });
+    assert.deepEqual(scoped.snapshot.users, reloaded.snapshot.users);
+    assert.equal(scoped.snapshot.priceListItems.length, 0);
+    assert.ok(scopedSelects < reloaded.orderedSpecs.length / 2, 'root replacement must not read unrelated CRM tables');
+    assert.equal(await new PostgresCrmRepository().readRevision(), reloaded.revision);
     assert.equal(reloaded.orderedSpecs.length + CRM_RUNTIME_MANAGED_TABLES.size, 135);
     assert.equal(reloaded.snapshot.contacts.length, source.contacts.length);
     assert.deepEqual(reloaded.snapshot.users, source.users);

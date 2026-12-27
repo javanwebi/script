@@ -18,7 +18,7 @@ import {
 import Sidebar from './components/Sidebar';
 import TopHeader, { TopNotificationItem } from './components/TopHeader';
 import AuthGate from './components/AuthGate';
-import { crmApi, getAuthToken, setAuthToken, setOnUnauthorizedHandler } from './services/crmApi';
+import { crmApi, getAuthToken, setAuthToken, setOnUnauthorizedHandler, prefetchInitialInquiries } from './services/crmApi';
 import { UnsavedEditTracker } from './services/unsavedEditTracker';
 import { mergeBootstrapSections } from './services/bootstrapDelta';
 import { deriveSalesDashboardMetrics } from './utils/salesDashboardMetrics';
@@ -311,6 +311,13 @@ export default function App() {
     prefetchModuleCode('workspace');
     void refreshBootstrap();
   }, [session?.token, refreshBootstrap]);
+
+  useEffect(() => {
+    // The inbox is a frequent destination: preload only its first authorized page.
+    if (session?.effective.isSuperAdmin || session?.effective.permissions.inquiries?.includes('view')) {
+      prefetchInitialInquiries(bootstrap?.meta?.updatedAt);
+    }
+  }, [session?.token, bootstrap?.meta?.updatedAt]);
 
   const activeModulePageConfig = activeDossier ? null : getModulePageConfig(activeNavModule);
   const modulePage = useModuleDataPage(activeModulePageConfig, session?.token || null, bootstrap?.meta?.updatedAt);
@@ -949,7 +956,12 @@ export default function App() {
         isExpanded={isSidebarExpanded}
         onToggleExpand={() => setIsSidebarExpanded(!isSidebarExpanded)}
         activeItem={activeNavModule}
-        onPrefetchItem={prefetchModuleCode}
+        onPrefetchItem={(item) => {
+          prefetchModuleCode(item);
+          if (item === 'inquiries' && (session.effective.isSuperAdmin || session.effective.permissions.inquiries?.includes('view'))) {
+            prefetchInitialInquiries(bootstrap.meta?.updatedAt);
+          }
+        }}
         onSelectItem={(item) => {
           setActiveNavModule(item);
           setActiveDossier(null);
