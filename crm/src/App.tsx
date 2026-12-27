@@ -379,20 +379,11 @@ export default function App() {
 
     const handleRealtimeEvent = async (event: any) => {
       if (!isCurrent()) return;
-      // Only react to events that affect the current user's scope.
-      const relevantTypes = [
-        'proforma_created',
-        'proforma_approved',
-        'proforma_rejected',
-        'proforma_revise',
-        'contact_created',
-        'order_created',
-        'order_updated',
-        'supply_created',
-        'shipment_created',
-        'payment_created',
-      ];
-      if (!relevantTypes.includes(event.type)) return;
+      // The server has already applied per-event authorization. Treat every
+      // durable domain event as an invalidation signal so newly added CRM
+      // modules do not silently fall outside a hard-coded event allow-list.
+      // Control frames (hello / ping / heartbeat) have no durable event id.
+      if (!event?.id || !event?.type) return;
 
       // Mark that data changed; refresh bootstrap delta.
       pending = true;
@@ -426,6 +417,7 @@ export default function App() {
         lastEventId: null,
         onEvent: handleRealtimeEvent,
         onConnect: () => {
+          stopFallbackPolling();
           setRefreshState('fresh');
           consecutiveFailures = 0;
         },
@@ -435,6 +427,8 @@ export default function App() {
         },
         onError: (err) => {
           console.error('[CRM realtime] WebSocket error:', err);
+          // Keep the UI convergent when ticket acquisition or WS upgrade fails.
+          startFallbackPolling();
         },
       });
       await realtimeClient.connect();
