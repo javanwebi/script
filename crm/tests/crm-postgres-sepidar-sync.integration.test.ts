@@ -264,7 +264,7 @@ test('durable Sepidar GET sync encrypts keys, persists changed stock, fences ove
       assert.equal((await database().query("SELECT count(*)::int AS n FROM crm.sepidar_sync_snapshots")).rows[0].n>=6,true);
       // The exact cache exception must not weaken the business-schema JSON prohibition.
       await database().query("ALTER TABLE crm.contacts ADD COLUMN ci_forbidden_json jsonb");
-      invalidateRelationalTableMetadata(database());
+      invalidateRelationalTableMetadata();
       try { await assert.rejects(new PostgresCrmRepository().readVersioned(),/contacts.ci_forbidden_json/); }
       finally {
         await database().query("ALTER TABLE crm.contacts DROP COLUMN ci_forbidden_json");
