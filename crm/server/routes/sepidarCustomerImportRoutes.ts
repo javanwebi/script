@@ -1,4 +1,4 @@
-import { readSepidyarGatewayProvisioning } from '../sepidyarGatewayProvisioning.ts';
+import { approvedSepidyarGatewayProvisioning, readSepidyarGatewayProvisioning } from '../sepidyarGatewayProvisioning.ts';
 import { probeSepidyarGateway, SepidyarGatewayError } from '../sepidyarGateway.ts';
 import {configureSepidarDurableSync,disableSepidarDurableSync,sepidarDurableSyncEnabled,sepidarDurableSyncStatus,readSepidarOperationalPage,readSepidarCustomerDossier} from '../sepidarDurableSync.ts';
 import { createSepidarReadSessionStore, sepidarReadSessionBinding, fetchSepidarV101CustomerBatch, joinSepidarPreviewReferenceLabels, readSepidarV101DocumentPreview, previewSepidarV101Resource, verifySepidarV101Connection, isSepidarV101Resource, SEPIDAR_SELECTION_LIMIT, readSepidarV101Settings, readSepidarResourceEnv, SepidarV101Error } from '../sepidarV101Customer.ts';
