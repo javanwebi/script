@@ -60,15 +60,16 @@ function buildSnapshotSkeleton(rules: MappingRule[]): Record<string, any> {
   return snapshot;
 }
 
-let relationalMetadataCache: Map<string, RelationalTableMeta> | undefined;
-let relationalMetadataCacheAt = 0;
+const relationalMetadataCache = new WeakMap<SqlExecutor, { tables: Map<string, RelationalTableMeta>; cachedAt: number }>();
 const RELATIONAL_METADATA_CACHE_TTL_MS = 5 * 60_000;
 
 export async function loadRelationalTableMetadata(client: SqlExecutor): Promise<Map<string, RelationalTableMeta>> {
-  // CRM schema metadata changes only during controlled deployments/migrations.
-  // Cache it briefly per process so every page read does not repeat 3 catalog RTTs.
-  if (relationalMetadataCache && Date.now() - relationalMetadataCacheAt < RELATIONAL_METADATA_CACHE_TTL_MS) {
-    return relationalMetadataCache;
+  // Cache per executor, never globally: tests, tenants, preview and production
+  // may use different PostgreSQL databases with different CRM table layouts.
+  // A process-global cache can silently apply one database's schema to another.
+  const cached = relationalMetadataCache.get(client);
+  if (cached && Date.now() - cached.cachedAt < RELATIONAL_METADATA_CACHE_TTL_MS) {
+    return cached.tables;
   }
   // node-postgres clients serialize queries; run these sequentially to avoid
   // queuing concurrent client.query() calls on the same connection.
@@ -111,8 +112,7 @@ export async function loadRelationalTableMetadata(client: SqlExecutor): Promise<
       referencedColumn: row.referenced_column,
     });
   }
-  relationalMetadataCache = tables;
-  relationalMetadataCacheAt = Date.now();
+  relationalMetadataCache.set(client, { tables, cachedAt: Date.now() });
   return tables;
 }
 
