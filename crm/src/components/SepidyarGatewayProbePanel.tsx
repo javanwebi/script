@@ -6,7 +6,7 @@ const names={customers:'مشتریان',products:'کالاها',prices:'قیمت
 type Resource=keyof typeof names;
 const reasonMessages:Record<string,string>={
  'not-configured':'پیکربندی Gateway v1 روی سرور هنوز ثبت نشده است.',
- 'secure-transport-required':'فقط HTTPS عمومی یا آدرس موقت مجاز سپیدار پذیرفته می‌شود.',
+ 'secure-transport-required':'فقط HTTPS عمومی یا آدرس موقت مجاز سپیدیار پذیرفته می‌شود.',
  'invalid-config':'آدرس امن یا نام هدر API Key در تنظیمات سرور نامعتبر است.',
  'runtime-disabled':'این محیط برای اتصال عملیاتی سپیدیار فعال نیست.',
  'manager':'آزمون اتصال فقط برای مدیر اصلی CRM مجاز است.',
@@ -56,7 +56,7 @@ export function SepidyarGatewayProbePanel({status,request,onRefresh}:{status:Gat
    <div role="status" className={'rounded-xl p-3 text-sm leading-6 '+(status.enabled?'bg-teal-50 text-teal-800':'bg-amber-50 text-amber-900')}>
      {status.enabled?'مقصد امن تنظیم شده است؛ هنوز اتصال احراز نشده.':reasonMessages[status.reason]||reasonMessages.unavailable}
    </div>
-   <label className="block text-sm font-semibold">آدرس وب‌سرویس سپیدار<input ref={origin} type="url" dir="ltr" placeholder="http://78.39.83.109:8585" autoComplete="url" required className={input}/></label>
+   <label className="block text-sm font-semibold">آدرس وب‌سرویس سپیدیار<input ref={origin} type="url" dir="ltr" placeholder="http://78.39.83.109:8585" autoComplete="url" required className={input}/></label>
    <form onSubmit={submit} autoComplete="off" className="space-y-4">
      <fieldset disabled={busy} className="grid gap-4 sm:grid-cols-2">
        <label className="text-sm font-semibold">Login Token<input ref={token} type="password" dir="ltr" maxLength={4096} autoComplete="off" required className={input}/></label>

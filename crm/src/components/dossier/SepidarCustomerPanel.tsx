@@ -3,10 +3,10 @@ import {crmApi,type SepidarCustomerDossier} from '../../services/crmApi';
 
 const messages:Record<string,string>={
   disabled:'همگام‌سازی فعال نیست.',
-  not_selected:'منبع مشتریان در تنظیمات سپیدار انتخاب نشده است.',
+  not_selected:'منبع مشتریان در تنظیمات سپیدیار انتخاب نشده است.',
   stale:'دریافت معتبر و تازه در دسترس نیست؛ اطلاعات مالی نمایش داده نمی‌شود.',
   missing_code:'کد حسابداری مشتری در CRM ثبت نشده است.',
-  not_found:'مشتری با این کد در سپیدار پیدا نشد.',
+  not_found:'مشتری با این کد در سپیدیار پیدا نشد.',
   conflict:'تطبیق هویت یکتا نیست یا اتصال قبلی مغایرت دارد؛ نیازمند بررسی مدیر.',
   confirmation_required:'اتصال هویت این مشتری نیازمند تأیید مدیر سیستم است.',
   confirmation_expired:'اطلاعات تطبیق تغییر کرده؛ دوباره بررسی کنید.',
@@ -46,7 +46,7 @@ export default function SepidarCustomerPanel({contactId}:{contactId:string}) {
     finally{if(!controller.signal.aborted)setBusy(false);}
   };
   return <section className="bg-white border border-slate-200 rounded-xl p-4 space-y-4" dir="rtl">
-    <div><h2 className="text-sm font-bold text-slate-900">پرونده مالی سپیدار</h2>
+    <div><h2 className="text-sm font-bold text-slate-900">پرونده مالی سپیدیار</h2>
       <p className="text-xs text-slate-500 mt-1">فقط خواندنی؛ مستقل از ثبت پرداخت و اعتبار CRM</p></div>
     {error?<p role="status" className="text-xs bg-amber-50 text-amber-900 rounded-lg p-3">{error}</p>:
       !data?<p className="text-xs text-slate-500">در حال بررسی اتصال…</p>:
@@ -54,7 +54,7 @@ export default function SepidarCustomerPanel({contactId}:{contactId:string}) {
         <p role="status" className="text-xs bg-amber-50 text-amber-900 rounded-lg p-3">{messages[data.status]??'اطلاعات در دسترس نیست.'}</p>
         {data.candidate&&<div className="border rounded-lg p-3 space-y-2 text-sm">
           <div className="font-semibold">{data.candidate.title}</div>
-          <div className="text-xs text-slate-600">کد حسابداری: {data.candidate.code} · شناسه سپیدار: {data.candidate.customerId}</div>
+          <div className="text-xs text-slate-600">کد حسابداری: {data.candidate.code} · شناسه سپیدیار: {data.candidate.customerId}</div>
           <p className="text-xs text-slate-600">فقط در صورت یکسان بودن هویت این مشتری با پرونده فعلی، اتصال را تأیید کنید.</p>
           <button type="button" disabled={busy} onClick={()=>void approve()} className="rounded-md bg-[#E56B1E] text-white px-3 py-2 text-xs disabled:opacity-50">{busy?'در حال تأیید…':'تأیید اتصال این مشتری'}</button>
         </div>}
@@ -65,7 +65,7 @@ export default function SepidarCustomerPanel({contactId}:{contactId:string}) {
           <div className="p-3 rounded-lg border"><div className="text-xs text-slate-500">اعتبار گزارش‌شده (CreditRemainder)</div><strong>{fmt(data.customer?.creditRemainder)}</strong></div>
         </div>
         <p className="text-xs text-slate-500">این فیلدهای منبع به معنای بدهی قطعی یا تأیید اعتبار فروش نیستند.</p>
-        {([[data.quotations,'پیش‌فاکتورهای سپیدار'],[data.invoices,'فاکتورهای سپیدار']] as const).map(([docs,title])=><div key={title} className="space-y-2">
+        {([[data.quotations,'پیش‌فاکتورهای سپیدیار'],[data.invoices,'فاکتورهای سپیدیار']] as const).map(([docs,title])=><div key={title} className="space-y-2">
           <h3 className="font-semibold text-sm">{title}</h3>
           {docs.status!=='recent'?<p className="text-xs text-slate-500">{docs.status==='not_selected'?'منبع انتخاب نشده است.':'دریافت تازه در دسترس نیست.'}</p>:<>
             <p className="text-xs text-slate-500">آخرین دریافت: {date(docs.readAt)}</p>
