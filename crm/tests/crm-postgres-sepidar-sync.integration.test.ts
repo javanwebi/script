@@ -10,6 +10,7 @@ import {once} from 'node:events';
 import type {AddressInfo} from 'node:net';
 import {crmRepo,installCrmRepositoryAdapter} from '../server/db.ts';
 import {PostgresCrmRepository} from '../server/postgresRepository.ts';
+import {invalidateRelationalTableMetadata} from '../database/relational-snapshot.ts';
 import {createPostgresCrmRuntime} from '../server/postgresRuntime.ts';
 import {crmAuthorizationMiddleware} from '../server/authorization.ts';
 import {createOperationsRouter} from '../server/routes/operationsRoutes.ts';
@@ -263,8 +264,12 @@ test('durable Sepidar GET sync encrypts keys, persists changed stock, fences ove
       assert.equal((await database().query("SELECT count(*)::int AS n FROM crm.sepidar_sync_snapshots")).rows[0].n>=6,true);
       // The exact cache exception must not weaken the business-schema JSON prohibition.
       await database().query("ALTER TABLE crm.contacts ADD COLUMN ci_forbidden_json jsonb");
+      invalidateRelationalTableMetadata(database());
       try { await assert.rejects(new PostgresCrmRepository().readVersioned(),/contacts.ci_forbidden_json/); }
-      finally {await database().query("ALTER TABLE crm.contacts DROP COLUMN ci_forbidden_json");}
+      finally {
+        await database().query("ALTER TABLE crm.contacts DROP COLUMN ci_forbidden_json");
+        invalidateRelationalTableMetadata(database());
+      }
     } finally {
       if(server)await new Promise<void>((resolve,reject)=>server!.close(error=>error?reject(error):resolve()));
       restore();
