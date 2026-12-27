@@ -406,11 +406,14 @@ export async function requireStaffAuth(req: Request, res: Response, next: NextFu
     const rate = checkApiRateLimit('crm-api:' + getClientIp(req), 600, 60_000);
     if (!rate.allowed) return res.status(429).json({ ok: false, error: 'تعداد درخواست‌ها بیش از حد مجاز است.' });
 
+    const authStartedAt = performance.now();
     await ensureCrmSchemaReady();
-    await refreshAuth(req, res);
+    // refreshAuth already checks the existing token with Supabase. Reuse that
+    // exact verified user for this request only; never cache authentication.
+    const refreshedVerification = await refreshAuth(req, res);
     const accessToken = cookieValue(req, 'sp_crm_access');
     if (!accessToken) return res.status(401).json({ ok: false, code: 'AUTH_REQUIRED', requiresSetup: false, error: 'برای دسترسی به CRM وارد حساب کاربری شوید.' });
-    const verified = await verifySupabaseAccessToken(accessToken);
+    const verified = refreshedVerification ?? await verifySupabaseAccessToken(accessToken);
     if (verified.error || !verified.data.user) return res.status(401).json({ ok: false, code: 'SESSION_INVALID', error: 'نشست مشترک سایت معتبر نیست؛ دوباره وارد شوید.' });
     const claims = requireSessionId(accessToken);
     const context = await loadStaffContext(verified.data.user.id, claims.sessionId);
@@ -425,6 +428,7 @@ export async function requireStaffAuth(req: Request, res: Response, next: NextFu
       [claims.sessionId, context.user.id, new Date().toISOString(), claims.expiresAt]
     );
     req.staffAuth = context;
+    res.append('Server-Timing', `crm-auth;dur=${(performance.now() - authStartedAt).toFixed(1)}`);
     return next();
   } catch (error: any) {
     const status = Number(error?.status) || 503;
