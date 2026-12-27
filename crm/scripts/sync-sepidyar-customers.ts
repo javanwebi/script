@@ -53,6 +53,8 @@ async function main(){
       'WILL_CREATE: '+plan.create,
       'WILL_UPDATE: '+plan.update,
       'CONFLICTS: '+plan.conflict,
+      'PARTY_TYPE_COUNTS: '+JSON.stringify(rows.reduce((acc,row)=>{const key=row.partyType??'null';acc[key]=(acc[key]??0)+1;return acc;},{} as Record<string,number>)),
+      'TITLE_PRESENT: '+rows.filter(row=>Boolean(row.title)).length,
       'MODE: '+(apply?'APPLY':'DRY_RUN'),
     ].join('\\n')+'\\n');
     if(!apply){
@@ -63,7 +65,6 @@ async function main(){
     const result=await transaction(client=>applySepidyarContactSync(client,rows,origin,username,plan.digest));
     process.stdout.write('DATABASE_SYNC: SUCCESS\\nCREATED: '+result.created+'\\nUPDATED: '+result.updated+'\\nTOTAL: '+result.total+'\\n');
   }finally{
-    password.split('').forEach((_,i)=>{ /* do not log or persist credentials */ });
     await database().end();
   }
 }
