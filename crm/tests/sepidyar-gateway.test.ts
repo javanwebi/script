@@ -45,7 +45,7 @@ test('no arbitrary resource, write, prototype or URL; no network call',async()=>
   }
 });
 test('no header injection or unverified token format',async()=>{
-  for (const bad of [{loginToken:'abc\\r\\nInjected: yes'}, {apiKey:'a\\r\\nb'}, {loginToken:'opaque'}])
+  for (const bad of [{loginToken:'abc\r\nInjected: yes'}, {apiKey:'a\r\nb'}, {loginToken:'opaque'}])
     await assert.rejects(probeSepidyarGateway(env,'customers',{...credentials,...bad}),/CREDENTIALS_INVALID/);
 });
 test('HTTP rejection, redirect, application failure, malformed JSON and bounded response',async()=>{
