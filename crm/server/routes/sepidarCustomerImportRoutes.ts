@@ -3,8 +3,29 @@ import { probeSepidyarGateway, SepidyarGatewayError } from '../sepidyarGateway.t
 import {configureSepidarDurableSync,disableSepidarDurableSync,sepidarDurableSyncEnabled,sepidarDurableSyncStatus,readSepidarOperationalPage,readSepidarCustomerDossier} from '../sepidarDurableSync.ts';
 import { createSepidarReadSessionStore, sepidarReadSessionBinding, fetchSepidarV101CustomerBatch, joinSepidarPreviewReferenceLabels, readSepidarV101DocumentPreview, previewSepidarV101Resource, verifySepidarV101Connection, isSepidarV101Resource, SEPIDAR_SELECTION_LIMIT, readSepidarV101Settings, readSepidarResourceEnv, SepidarV101Error } from '../sepidarV101Customer.ts';
 import { Router } from 'express';
+import { lookup } from 'node:dns/promises';
+import { isIP } from 'node:net';
 import { requireStaffAuth } from '../auth.ts';
 import { sepidarCustomerFeaturePolicy } from '../sepidarCustomerImport.ts';
+
+function isPublicIpv4(address:string):boolean {
+  const parts=address.split('.').map(Number);
+  if(parts.length!==4||parts.some(n=>!Number.isInteger(n)||n<0||n>255))return false;
+  const [a,b]=parts;
+  return !(a===0||a===10||a===127||a>=224||(a===169&&b===254)||(a===172&&b>=16&&b<=31)||(a===192&&b===168)||(a===100&&b>=64&&b<=127));
+}
+async function approvedGatewayTarget(origin:unknown,apiKeyHeader:unknown,env:NodeJS.ProcessEnv) {
+  if(typeof origin!=='string'||origin.length>255||apiKeyHeader!=='x-api-key'&&apiKeyHeader!=='api-key')return null;
+  let url:URL;
+  try{url=new URL(origin);}catch{return null;}
+  if(url.protocol!=='https:'||url.username||url.password||url.pathname!=='/'||url.search||url.hash||url.port&&url.port!=='443')return null;
+  const host=url.hostname.toLowerCase();
+  if(host==='localhost'||host.endsWith('.localhost')||host.endsWith('.local')||isIP(host))return null;
+  let addresses:{address:string;family:number}[];
+  try{addresses=await lookup(host,{all:true,verbatim:true});}catch{return null;}
+  if(!addresses.length||addresses.some(item=>item.family===4?!isPublicIpv4(item.address):!item.address.toLowerCase().startsWith('2')&&!item.address.toLowerCase().startsWith('3')) )return null;
+  return approvedSepidyarGatewayProvisioning(env,{version:1,enabled:true,origin:url.origin,apiKeyHeader});
+}
 
 export function createSepidarCustomerImportRouter({statusOnly=false,allowProvisionedResources=false}:{statusOnly?:boolean;allowProvisionedResources?:boolean}={}) {
   const router = Router();
@@ -89,14 +110,15 @@ export function createSepidarCustomerImportRouter({statusOnly=false,allowProvisi
     if(req.body?.mode==='gateway-v1-probe'){
       if(!req.staffAuth?.isSuperAdmin)return res.status(403).json({ok:false,code:'SEPIDAR_RESOURCE_PREVIEW_DISABLED'});
       if(!req.is('application/json'))return res.status(415).json({ok:false,code:'SEPIDAR_JSON_REQUIRED'});
-      const provision=gatewayProvisioning();
-      if(!provision?.env)return res.status(503).json({ok:false,code:'SEPIDYAR_GATEWAY_DISABLED'});
-      if(Object.keys(req.body).some(k=>!['mode','resource','loginToken','apiKey'].includes(k)))
+      if(Object.keys(req.body).some(k=>!['mode','resource','origin','apiKeyHeader','loginToken','apiKey'].includes(k)))
         return res.status(400).json({ok:false,code:'SEPIDYAR_GATEWAY_RESOURCE_NOT_ALLOWED'});
+      const provision=await approvedGatewayTarget(req.body.origin,req.body.apiKeyHeader,process.env);
+      const effectiveProvision=provision?.env?provision:gatewayProvisioning();
+      if(!effectiveProvision?.env)return res.status(400).json({ok:false,code:'SEPIDYAR_GATEWAY_ENDPOINT_INVALID_OR_RUNTIME_DISABLED'});
       if(active||Date.now()<availableAt)return res.status(429).json({ok:false,code:'SEPIDAR_IMPORT_BUSY'});
       active=true;
       try{
-        const result=await probeSepidyarGateway(provision.env,req.body.resource,{loginToken:req.body.loginToken,apiKey:req.body.apiKey});
+        const result=await probeSepidyarGateway(effectiveProvision.env,req.body.resource,{loginToken:req.body.loginToken,apiKey:req.body.apiKey});
         return res.json({ok:true,probe:result});
       }catch(error){
         const code=error instanceof SepidyarGatewayError?error.code:'SEPIDYAR_GATEWAY_TRANSPORT_OR_FORMAT_FAILED';
