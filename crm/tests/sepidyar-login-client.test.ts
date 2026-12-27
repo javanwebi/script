@@ -42,3 +42,32 @@ test('refuses to send Sepidyar credentials over plaintext HTTP', async () => {
     {code:'SEPIDYAR_ORIGIN_NOT_ALLOWED'}
   );
 });
+
+test('permits HTTP only for the exact verified gateway when test opt-in is explicit', async () => {
+  const calls: string[] = [];
+  const request: typeof fetch = async (input) => {
+    const url=String(input); calls.push(url);
+    if(url.endsWith('/api/auth/Authentication/Login'))
+      return Response.json({success:true,data:{token:'header.payload.signature-long-enough'}});
+    return Response.json({success:true,data:{party:[
+      {partyId:1,code:'C1',name:'Test customer',isCustomer:true}
+    ]}});
+  };
+  const rows=await fetchAllSepidyarCustomers({
+    origin:'http://78.39.83.109:8585',username:'test-user',password:'test-pass',
+    allowInsecureHttpForTesting:true,request
+  });
+  assert.equal(rows.length,1);
+  assert.equal(calls[0],'http://78.39.83.109:8585/api/auth/Authentication/Login');
+  assert.equal(calls[1],'http://78.39.83.109:8585/api/v1/Party/Get');
+});
+
+test('does not permit HTTP test opt-in for any other host', async () => {
+  await assert.rejects(
+    fetchAllSepidyarCustomers({
+      origin:'http://example.com',username:'test-user',password:'test-pass',
+      allowInsecureHttpForTesting:true,request:fetch
+    }),
+    {code:'SEPIDYAR_ORIGIN_NOT_ALLOWED'}
+  );
+});
