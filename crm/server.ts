@@ -619,7 +619,9 @@ app.get('/api/crm/bootstrap/version', async (req, res) => {
 });
 
 app.get('/api/crm/bootstrap', (req, res) => {
+  const bootstrapStartedAt = performance.now();
   res.set('Cache-Control', 'no-store');
+  res.set('Server-Timing', 'bootstrap;desc="CRM bootstrap handler"');
   if (req.query.delta === '1') {
     const currentVersion = String(crmRepo.read().meta?.updatedAt || '');
     const knownVersion = String(req.get('x-crm-known-version') || '');
@@ -633,16 +635,23 @@ app.get('/api/crm/bootstrap', (req, res) => {
         if (known && typeof known === 'object' && !Array.isArray(known) &&
             Object.keys(known).length > 0 && typeof known.meta === 'string' &&
             Object.values(known).every((value) => typeof value === 'string')) {
+          res.set('Server-Timing', `bootstrap;dur=${(performance.now() - bootstrapStartedAt).toFixed(1)};desc="CRM unchanged revision"`);
           return res.json({ ok: true, data: {}, hashes: known });
         }
       } catch {
         // Invalid client hints are ignored; return a fresh authorized snapshot below.
       }
     }
+    const sanitizeStartedAt = performance.now();
     const data = sanitizeDbForClient(req.staffAuth);
+    const sanitizeMs = performance.now() - sanitizeStartedAt;
+    res.set('Server-Timing', `sanitize;dur=${sanitizeMs.toFixed(1)}, bootstrap;dur=${(performance.now() - bootstrapStartedAt).toFixed(1)}`);
     return res.json({ ok: true, ...makeBootstrapDelta(data, knownHeader) });
   }
+  const sanitizeStartedAt = performance.now();
   const data = sanitizeDbForClient(req.staffAuth);
+  const sanitizeMs = performance.now() - sanitizeStartedAt;
+  res.set('Server-Timing', `sanitize;dur=${sanitizeMs.toFixed(1)}, bootstrap;dur=${(performance.now() - bootstrapStartedAt).toFixed(1)}`);
   res.json({ ok: true, data });
 });
 

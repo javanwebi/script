@@ -121,6 +121,17 @@ function canReadFinancials(req: Request): boolean {
 }
 
 function listModule(req: Request, res: Response, spec: ModuleSpec) {
+  const requestStartedAt = performance.now();
+  const timings: string[] = [];
+  let phaseStartedAt = requestStartedAt;
+  const mark = (name: string) => {
+    timings.push(`${name};dur=${(performance.now() - phaseStartedAt).toFixed(1)}`);
+    phaseStartedAt = performance.now();
+  };
+  const finishTiming = () => {
+    mark('module_total');
+    res.setHeader('Server-Timing', timings.join(', '));
+  };
   const ctx = req.staffAuth;
   if (!ctx) return res.status(401).json({ ok: false, code: 'AUTH_REQUIRED' });
   if (spec.sensitiveFinancial) {
@@ -130,12 +141,14 @@ function listModule(req: Request, res: Response, spec: ModuleSpec) {
   }
 
   const db = crmRepo.read();
+  mark('repo_read');
   const cacheKey = moduleResponseCacheKey(req, db, ctx);
   const cached = moduleResponseCache.get(cacheKey);
   if (cached && cached.expiresAt > Date.now()) {
     // Refresh insertion order for bounded LRU eviction.
     moduleResponseCache.delete(cacheKey);
     moduleResponseCache.set(cacheKey, cached);
+    res.setHeader('Server-Timing', 'module_cache;desc="revision-keyed response cache", module_total;dur=0');
     return res.json(cached.payload);
   }
   if (cached) moduleResponseCache.delete(cacheKey);
@@ -264,6 +277,8 @@ function listModule(req: Request, res: Response, spec: ModuleSpec) {
     if (oldest === undefined) break;
     moduleResponseCache.delete(oldest);
   }
+  mark('filter_sort_page_serialize');
+  finishTiming();
   return res.json(payload);
 }
 

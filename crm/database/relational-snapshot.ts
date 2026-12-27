@@ -60,7 +60,34 @@ function buildSnapshotSkeleton(rules: MappingRule[]): Record<string, any> {
   return snapshot;
 }
 
+const relationalMetadataCache = new Map<string, { tables: Map<string, RelationalTableMeta>; cachedAt: number }>();
+const RELATIONAL_METADATA_CACHE_TTL_MS = 5 * 60_000;
+
+function relationalMetadataCacheKey(): string | null {
+  const raw = process.env.DATABASE_URL;
+  // Pure mapper/unit fixtures may use a mock executor without a configured
+  // database. Do not share their schema metadata across unrelated fixtures.
+  if (!raw) return null;
+  const url = new URL(raw);
+  // Never include credentials or query parameters in the cache key.
+  return [url.protocol, url.hostname, url.port, url.pathname, process.env.DATABASE_SCHEMA || 'crm'].join('|');
+}
+
+/** Explicitly invalidate metadata after DDL/migrations; cache is scoped to the configured database. */
+export function invalidateRelationalTableMetadata(): void {
+  const cacheKey = relationalMetadataCacheKey();
+  if (cacheKey) relationalMetadataCache.delete(cacheKey);
+}
+
 export async function loadRelationalTableMetadata(client: SqlExecutor): Promise<Map<string, RelationalTableMeta>> {
+  // node-postgres returns a different pooled client for each transaction.
+  // Keying by that transient client defeats caching and reloads all catalog
+  // tables on every request; use the configured database identity instead.
+  const cacheKey = relationalMetadataCacheKey();
+  const cached = cacheKey ? relationalMetadataCache.get(cacheKey) : undefined;
+  if (cached && Date.now() - cached.cachedAt < RELATIONAL_METADATA_CACHE_TTL_MS) {
+    return cached.tables;
+  }
   // node-postgres clients serialize queries; run these sequentially to avoid
   // queuing concurrent client.query() calls on the same connection.
   const columnResult = await client.query(
@@ -102,6 +129,7 @@ export async function loadRelationalTableMetadata(client: SqlExecutor): Promise<
       referencedColumn: row.referenced_column,
     });
   }
+  if (cacheKey) relationalMetadataCache.set(cacheKey, { tables, cachedAt: Date.now() });
   return tables;
 }
 
@@ -316,6 +344,10 @@ export async function loadRelationalSnapshot(
   const revision = String(metadataResult.rows[0].updated_at || '');
   const tables = await loadRelationalTableMetadata(client);
   if (adopted && (!tables.get('staff_users')?.columns.has('auth_user_id') || !tables.get('user_sessions')?.columns.has('auth_session_id'))) {
+    // Do not retain an incomplete schema snapshot after a failed validation.
+    // Provisioning/migration may add these columns before the next retry on
+    // the same database executor.
+    invalidateRelationalTableMetadata();
     throw new Error('CRM_ADOPTED_AUTH_SCHEMA_MISMATCH');
   }
   const jsonColumns = [...tables.values()].flatMap((table) =>
@@ -357,15 +389,30 @@ export async function loadRelationalSnapshot(
   const contextsByTable = new Map<string, Map<string, any>>();
   const rowKeys = new Map<string, unknown>();
 
-  for (const spec of readSpecs) {
+  // Fetch every selected CRM table in one PostgreSQL round-trip. A single
+  // statement runs inside the caller's existing REPEATABLE READ transaction,
+  // preserving a consistent snapshot while eliminating 100+ sequential RTTs.
+  const tableQueries = readSpecs.map((spec, index) => {
     const table = tables.get(spec.name);
     if (!table) throw new Error('جدول CRM در schema مقصد وجود ندارد: ' + spec.name);
+    if (!table.primaryKey[0]) throw new Error('کلید اصلی جدول CRM مشخص نیست: ' + spec.name);
+    const relation = 'crm.' + quoteIdentifier(spec.name);
+    const where = spec.name === 'webhook_inbox' ? " WHERE status='processed'" : '';
+    const order = orderByForTable(spec, table).replace(/^ ORDER BY /, '');
+    const aggregateOrder = order ? ' ORDER BY ' + order : '';
+    return "SELECT " + index + "::int AS table_index, COALESCE(jsonb_agg(to_jsonb(t)" + aggregateOrder + "), '[]'::jsonb) AS rows FROM " + relation + " AS t" + where;
+  });
+  const groupedResult = await client.query(tableQueries.join(' UNION ALL ') + ' ORDER BY table_index');
+  for (const item of groupedResult.rows) {
+    const spec = readSpecs[Number(item.table_index)];
+    if (!spec) throw new Error('CRM grouped snapshot returned an unknown table index.');
+    rowsByTable.set(spec.name, Array.isArray(item.rows) ? item.rows : []);
+  }
+
+  for (const spec of readSpecs) {
+    const table = tables.get(spec.name)!;
     const primaryKey = table.primaryKey[0];
-    if (!primaryKey) throw new Error('کلید اصلی جدول CRM مشخص نیست: ' + spec.name);
-    const query = 'SELECT * FROM crm.' + quoteIdentifier(spec.name) + (spec.name === 'webhook_inbox' ? " WHERE status='processed'" : '') + orderByForTable(spec, table);
-    const result = await client.query(query);
-    const rows = result.rows;
-    rowsByTable.set(spec.name, rows);
+    const rows = rowsByTable.get(spec.name) || [];
     const contexts = new Map<string, any>();
     contextsByTable.set(spec.name, contexts);
 

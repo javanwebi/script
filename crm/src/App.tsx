@@ -370,6 +370,7 @@ export default function App() {
     let disposed = false;
     let realtimeClient: CrmRealtimeClient | null = null;
     let fallbackTimer: number | undefined;
+    let websocketConnectTimer: number | undefined;
     let observedVersion = '';
     let pending = false;
     let consecutiveFailures = 0;
@@ -379,20 +380,11 @@ export default function App() {
 
     const handleRealtimeEvent = async (event: any) => {
       if (!isCurrent()) return;
-      // Only react to events that affect the current user's scope.
-      const relevantTypes = [
-        'proforma_created',
-        'proforma_approved',
-        'proforma_rejected',
-        'proforma_revise',
-        'contact_created',
-        'order_created',
-        'order_updated',
-        'supply_created',
-        'shipment_created',
-        'payment_created',
-      ];
-      if (!relevantTypes.includes(event.type)) return;
+      // The server has already applied per-event authorization. Treat every
+      // durable domain event as an invalidation signal so newly added CRM
+      // modules do not silently fall outside a hard-coded event allow-list.
+      // Control frames (hello / ping / heartbeat) have no durable event id.
+      if (!event?.id || !event?.type) return;
 
       // Mark that data changed; refresh bootstrap delta.
       pending = true;
@@ -426,6 +418,11 @@ export default function App() {
         lastEventId: null,
         onEvent: handleRealtimeEvent,
         onConnect: () => {
+          if (websocketConnectTimer !== undefined) {
+            window.clearTimeout(websocketConnectTimer);
+            websocketConnectTimer = undefined;
+          }
+          stopFallbackPolling();
           setRefreshState('fresh');
           consecutiveFailures = 0;
         },
@@ -435,6 +432,8 @@ export default function App() {
         },
         onError: (err) => {
           console.error('[CRM realtime] WebSocket error:', err);
+          // Keep the UI convergent when ticket acquisition or WS upgrade fails.
+          startFallbackPolling();
         },
       });
       await realtimeClient.connect();
@@ -489,12 +488,19 @@ export default function App() {
       }
     };
 
-    void startWebSocket();
-    startFallbackPolling();
+    // Do not issue revision-poll requests while the primary WebSocket is
+    // connecting. Start the fallback only if the upgrade/ticket path fails
+    // to connect within the bounded grace period.
+    void startWebSocket().catch(() => startFallbackPolling());
+    websocketConnectTimer = window.setTimeout(() => {
+      websocketConnectTimer = undefined;
+      if (isCurrent() && !realtimeClient?.isConnected()) startFallbackPolling();
+    }, 5_000);
 
     const wake = () => {
       if (isCurrent() && !realtimeClient?.isConnected()) {
-        startWebSocket();
+        stopFallbackPolling();
+        void startWebSocket().catch(() => startFallbackPolling());
       }
     };
     document.addEventListener('visibilitychange', wake);
@@ -504,6 +510,7 @@ export default function App() {
       disposed = true;
       realtimeClient?.disconnect();
       stopFallbackPolling();
+      if (websocketConnectTimer !== undefined) window.clearTimeout(websocketConnectTimer);
       document.removeEventListener('visibilitychange', wake);
       window.removeEventListener('online', wake);
       if (versionRequestRef.current?.token === sessionToken) versionRequestRef.current.controller.abort();
