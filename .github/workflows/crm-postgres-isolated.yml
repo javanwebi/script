@@ -10,6 +10,8 @@ on:
       - 'crm/server/postgresRuntime.ts'
       - 'crm/server/postgresConfig.ts'
       - 'crm/server/sepidarDurableSync.ts'
+      - 'crm/server/sepidyarLoginClient.ts'
+      - 'crm/tests/sepidyar-login-client.test.ts'
       - 'crm/server.ts'
       - 'crm/package.json'
       - 'crm/tests/crm-postgres-*.test.ts'
@@ -58,6 +60,8 @@ jobs:
           cache: npm
       - name: Install repository dependencies
         run: npm ci
+      - name: Verify the tested Sepidyar Gateway Login and Party/Get contract
+        run: node --import tsx --test crm/tests/sepidyar-login-client.test.ts
       - name: Prepare disposable CRM databases and apply the isolated schema
         run: |
           createdb sanatpish_crm
