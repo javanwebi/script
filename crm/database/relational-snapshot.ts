@@ -60,7 +60,16 @@ function buildSnapshotSkeleton(rules: MappingRule[]): Record<string, any> {
   return snapshot;
 }
 
+let relationalMetadataCache: Map<string, RelationalTableMeta> | undefined;
+let relationalMetadataCacheAt = 0;
+const RELATIONAL_METADATA_CACHE_TTL_MS = 5 * 60_000;
+
 export async function loadRelationalTableMetadata(client: SqlExecutor): Promise<Map<string, RelationalTableMeta>> {
+  // CRM schema metadata changes only during controlled deployments/migrations.
+  // Cache it briefly per process so every page read does not repeat 3 catalog RTTs.
+  if (relationalMetadataCache && Date.now() - relationalMetadataCacheAt < RELATIONAL_METADATA_CACHE_TTL_MS) {
+    return relationalMetadataCache;
+  }
   // node-postgres clients serialize queries; run these sequentially to avoid
   // queuing concurrent client.query() calls on the same connection.
   const columnResult = await client.query(
@@ -102,6 +111,8 @@ export async function loadRelationalTableMetadata(client: SqlExecutor): Promise<
       referencedColumn: row.referenced_column,
     });
   }
+  relationalMetadataCache = tables;
+  relationalMetadataCacheAt = Date.now();
   return tables;
 }
 
