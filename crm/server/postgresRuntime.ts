@@ -234,7 +234,9 @@ export function createPostgresCrmRuntime(repository: RuntimeRepository = new Pos
         /^\/api\/crm\/modules\/(contacts|inquiries|deals|proformas|orders|payments|activities|supply|shipments|returns|cheques)$/.test(req.path)
       );
 
+    const snapshotStartedAt = performance.now();
     void createStore(readOnlyRequest).then((store) => {
+      res.append('Server-Timing', `crm-snapshot;dur=${(performance.now() - snapshotStartedAt).toFixed(1)}`);
       const originalEnd = res.end.bind(res);
       let endStarted = false;
 
@@ -247,8 +249,12 @@ export function createPostgresCrmRuntime(repository: RuntimeRepository = new Pos
             .finally(() => originalEnd(...args));
           return res;
         }
+        const commitStartedAt = performance.now();
         void flush(store)
-          .then(() => originalEnd(...args))
+          .then(() => {
+            if (!res.headersSent) res.append('Server-Timing', `crm-commit;dur=${(performance.now() - commitStartedAt).toFixed(1)}`);
+            originalEnd(...args);
+          })
           .catch((error: unknown) => {
             invalidate();
             const conflict = error instanceof CrmPostgresWriteConflict;
