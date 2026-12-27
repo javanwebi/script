@@ -21,4 +21,22 @@ export function setSupabaseAuthCookies(req:IncomingMessage,res:ServerResponse,se
  res.setHeader('Set-Cookie',values);
  req.headers.cookie=[...(req.headers.cookie || '').split(';').filter(value=>!/^\s*sp_crm_(access|refresh)=/.test(value)),`sp_crm_access=${session?.access_token || ''}`,`sp_crm_refresh=${session?.refresh_token || ''}`].join(';');
 }
-export async function refreshAuth(req:IncomingMessage,res:ServerResponse,force=false){const token=cookie(req,'sp_crm_access'),refresh=cookie(req,'sp_crm_refresh');if(!refresh)return;const auth=client();if(token && !force){const result=await auth.auth.getUser(token);if(!result.error)return;}const result=await auth.auth.refreshSession({refresh_token:refresh});if(!result.error && result.data.session)setSupabaseAuthCookies(req,res,result.data.session);}
+export async function refreshAuth(req:IncomingMessage,res:ServerResponse,force=false){
+ const token=cookie(req,'sp_crm_access'),refresh=cookie(req,'sp_crm_refresh');
+ if(!refresh)return;
+ // Do not call Supabase getUser here: requireStaffAuth immediately performs
+ // the authoritative getUser verification. Decode exp only as an untrusted
+ // refresh hint, never as authentication. This removes one network round-trip
+ // from every ordinary CRM API request while retaining signature verification.
+ if(token && !force){
+  try{
+   const parts=token.split('.');
+   if(parts.length===3){
+    const claims=JSON.parse(Buffer.from(parts[1],'base64url').toString('utf8'));
+    if(Number.isFinite(claims.exp) && claims.exp*1000>Date.now()+60_000)return;
+   }
+  }catch{/* Invalid or unreadable token: attempt refresh, then normal verification. */}
+ }
+ const result=await client().auth.refreshSession({refresh_token:refresh});
+ if(!result.error && result.data.session)setSupabaseAuthCookies(req,res,result.data.session);
+}
