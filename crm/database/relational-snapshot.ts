@@ -327,6 +327,10 @@ export async function loadRelationalSnapshot(
   const revision = String(metadataResult.rows[0].updated_at || '');
   const tables = await loadRelationalTableMetadata(client);
   if (adopted && (!tables.get('staff_users')?.columns.has('auth_user_id') || !tables.get('user_sessions')?.columns.has('auth_session_id'))) {
+    // Do not retain an incomplete schema snapshot after a failed validation.
+    // Provisioning/migration may add these columns before the next retry on
+    // the same database executor.
+    relationalMetadataCache.delete(client);
     throw new Error('CRM_ADOPTED_AUTH_SCHEMA_MISMATCH');
   }
   const jsonColumns = [...tables.values()].flatMap((table) =>
