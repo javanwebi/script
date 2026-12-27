@@ -37,22 +37,26 @@ export default function AuthGate({ onAuthenticated }: AuthGateProps) {
 
   useEffect(() => {
     let active = true;
+    const controller = new AbortController();
+    // Never leave the entry screen behind an unbounded status request.
+    // The manual login form remains available if status/auto-restore is slow.
+    const statusDeadline = window.setTimeout(() => controller.abort(), 2500);
+
     crmApi
-      .authStatus()
+      .authStatus(controller.signal)
       .then(async (res) => {
         if (!active) return;
         setRequiresSetup(Boolean(res.requiresSetup));
         if (res.companyName) setCompanyName(res.companyName);
+        // Show the login/setup form as soon as the lightweight status endpoint
+        // responds; do not wait for the optional cookie-session restore call.
+        setLoadingStatus(false);
 
-        // Auto-restore a valid server session (cookie/supabase mode) so the
-        // user is not shown the login form again after a page refresh.
-        // This satisfies persistent-session requirements: no token in
-        // localStorage, HttpOnly/SameSite cookies handled by the server,
-        // and auto session restore without re-entering credentials.
+        // Restore a valid HttpOnly-cookie session in the background.
         if (res.ok && res.authMode === 'supabase' && !res.requiresSetup) {
           try {
             const me = await crmApi.me();
-            if (me?.ok && me.user && me.effective && me.expiresAt) {
+            if (active && me?.ok && me.user && me.effective && me.expiresAt) {
               const token = crypto.randomUUID();
               setAuthToken(token, false);
               onAuthenticated({
@@ -61,22 +65,28 @@ export default function AuthGate({ onAuthenticated }: AuthGateProps) {
                 user: me.user,
                 effective: me.effective,
               });
-              return;
             }
           } catch {
-            // me() failed: fall through to showing the login form.
+            // Keep the manual login form available when session restore fails.
           }
         }
       })
       .catch((err) => {
         if (!active) return;
-        setError(err?.message || 'خطا در برقراری ارتباط با سرور احراز هویت');
+        if (err?.name === 'AbortError') {
+          setError('بررسی خودکار طول کشید؛ می‌توانید مستقیماً وارد شوید.');
+        } else {
+          setError(err?.message || 'خطا در برقراری ارتباط با سرور احراز هویت');
+        }
       })
       .finally(() => {
+        window.clearTimeout(statusDeadline);
         if (active) setLoadingStatus(false);
       });
     return () => {
       active = false;
+      window.clearTimeout(statusDeadline);
+      controller.abort();
     };
   }, []);
 
