@@ -6,7 +6,7 @@ const names={customers:'مشتریان',products:'کالاها',prices:'قیمت
 type Resource=keyof typeof names;
 const reasonMessages:Record<string,string>={
  'not-configured':'پیکربندی Gateway v1 روی سرور هنوز ثبت نشده است.',
- 'secure-transport-required':'مقصد HTTP است؛ ارسال توکن و کلید تا تأیید مسیر HTTPS متوقف است.',
+ 'secure-transport-required':'فقط HTTPS عمومی یا آدرس موقت مجاز سپیدار پذیرفته می‌شود.',
  'invalid-config':'آدرس امن یا نام هدر API Key در تنظیمات سرور نامعتبر است.',
  'runtime-disabled':'این محیط برای اتصال عملیاتی سپیدیار فعال نیست.',
  'manager':'آزمون اتصال فقط برای مدیر اصلی CRM مجاز است.',
@@ -15,7 +15,7 @@ const reasonMessages:Record<string,string>={
 };
 const errors:Record<string,string>={
  SEPIDYAR_GATEWAY_DISABLED:'پیکربندی امن هنوز روی سرور فعال نیست.',
- SEPIDYAR_GATEWAY_ENDPOINT_INVALID_OR_RUNTIME_DISABLED:'آدرس باید HTTPS عمومی باشد و محیط CRM باید عملیاتی باشد.',
+ SEPIDYAR_GATEWAY_ENDPOINT_INVALID_OR_RUNTIME_DISABLED:'آدرس مجاز نیست یا محیط CRM عملیاتی نیست.',
  SEPIDYAR_GATEWAY_ACCESS_REJECTED:'درگاه توکن یا مجوز دسترسی را نپذیرفت.',
  SEPIDYAR_GATEWAY_CREDENTIALS_INVALID:'توکن JWT یا کلید API از نظر قالب معتبر نیست.',
  SEPIDYAR_GATEWAY_TIMEOUT:'زمان انتظار برای پاسخ درگاه تمام شد.',
@@ -27,7 +27,7 @@ const errors:Record<string,string>={
 };
 export function SepidyarGatewayProbePanel({status,request,onRefresh}:{status:GatewayStatus;request:(options:RequestInit)=>Promise<Response>;onRefresh:()=>void}){
  const token=useRef<HTMLInputElement>(null),key=useRef<HTMLInputElement>(null),origin=useRef<HTMLInputElement>(null);
- const [resource,setResource]=useState<Resource>('customers'),[apiKeyHeader,setApiKeyHeader]=useState<'x-api-key'|'api-key'>('x-api-key'),[busy,setBusy]=useState(false),[error,setError]=useState('');
+ const [resource,setResource]=useState<Resource>('customers'),[apiKeyHeader,setApiKeyHeader]=useState<'x-api-key'|'api-key'>('api-key'),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const [result,setResult]=useState<{resource:Resource;itemCount:number|null}|null>(null);
  async function submit(event:FormEvent){
    event.preventDefault();
@@ -56,7 +56,7 @@ export function SepidyarGatewayProbePanel({status,request,onRefresh}:{status:Gat
    <div role="status" className={'rounded-xl p-3 text-sm leading-6 '+(status.enabled?'bg-teal-50 text-teal-800':'bg-amber-50 text-amber-900')}>
      {status.enabled?'مقصد امن تنظیم شده است؛ هنوز اتصال احراز نشده.':reasonMessages[status.reason]||reasonMessages.unavailable}
    </div>
-   <label className="block text-sm font-semibold">آدرس HTTPS وب‌سرویس سپیدیار<input ref={origin} type="url" dir="ltr" placeholder="https://gateway.example.com" autoComplete="url" required className={input}/></label>
+   <label className="block text-sm font-semibold">آدرس وب‌سرویس سپیدار<input ref={origin} type="url" dir="ltr" placeholder="http://78.39.83.109:8585" autoComplete="url" required className={input}/></label>
    <form onSubmit={submit} autoComplete="off" className="space-y-4">
      <fieldset disabled={busy} className="grid gap-4 sm:grid-cols-2">
        <label className="text-sm font-semibold">Login Token<input ref={token} type="password" dir="ltr" maxLength={4096} autoComplete="off" required className={input}/></label>
@@ -72,6 +72,6 @@ export function SepidyarGatewayProbePanel({status,request,onRefresh}:{status:Gat
      <p>{result.itemCount===null?'ساختار رکوردها هنوز تأیید نشده است.':`رکوردهای نمونه: ${result.itemCount.toLocaleString('fa-IR')}`}{' '}این نتیجه تأیید نهایی همگام‌سازی نیست.</p>
    </div>}
    <p className="flex items-start gap-2 text-xs leading-6 text-slate-600"><ShieldCheck size={18} className="shrink-0 text-teal-700"/> فقط مسیرهای خواندن ثابت به‌صورت POST؛ هیچ اطلاعاتی ثبت یا حذف نمی‌شود. آزمون فعلاً داده‌ای وارد CRM نمی‌کند.</p>
-   <p className="flex items-start gap-2 text-xs text-slate-500"><LockKeyhole size={16} className="shrink-0"/> آدرس باید HTTPS عمومی باشد. اعتبارنامه فقط برای آزمون استفاده می‌شود و در CRM ذخیره نمی‌شود.</p>
+   <p className="flex items-start gap-2 text-xs leading-6 text-amber-800"><LockKeyhole size={16} className="shrink-0"/> اتصال موقت HTTP فقط برای 78.39.83.109:8585 مجاز است؛ اطلاعات ورود در این مسیر رمزنگاری نمی‌شوند. از شبکه عمومی استفاده نکنید. اعتبارنامه فقط برای آزمون استفاده می‌شود و در CRM ذخیره نمی‌شود.</p>
  </section>;
 }

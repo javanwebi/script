@@ -18,12 +18,20 @@ async function approvedGatewayTarget(origin:unknown,apiKeyHeader:unknown,env:Nod
   if(typeof origin!=='string'||origin.length>255||apiKeyHeader!=='x-api-key'&&apiKeyHeader!=='api-key')return null;
   let url:URL;
   try{url=new URL(origin);}catch{return null;}
-  if(url.protocol!=='https:'||url.username||url.password||url.pathname!=='/'||url.search||url.hash||url.port&&url.port!=='443')return null;
-  const host=url.hostname.toLowerCase();
-  if(host==='localhost'||host.endsWith('.localhost')||host.endsWith('.local')||isIP(host))return null;
-  let addresses:{address:string;family:number}[];
-  try{addresses=await lookup(host,{all:true,verbatim:true});}catch{return null;}
-  if(!addresses.length||addresses.some(item=>item.family===4?!isPublicIpv4(item.address):!item.address.toLowerCase().startsWith('2')&&!item.address.toLowerCase().startsWith('3')) )return null;
+  const insecureSepidarTarget=url.origin==='http://78.39.83.109:8585' && url.protocol==='http:' &&
+    url.hostname==='78.39.83.109' && url.port==='8585';
+  if(url.username||url.password||url.pathname!=='/'||url.search||url.hash)return null;
+  if(insecureSepidarTarget){
+    // Temporary, explicit allowlist: this one known Sepidar gateway only.
+    // Never generalize HTTP access to browser-supplied hosts or private IPs.
+  }else{
+    if(url.protocol!=='https:'||url.port&&url.port!=='443')return null;
+    const host=url.hostname.toLowerCase();
+    if(host==='localhost'||host.endsWith('.localhost')||host.endsWith('.local')||isIP(host))return null;
+    let addresses:{address:string;family:number}[];
+    try{addresses=await lookup(host,{all:true,verbatim:true});}catch{return null;}
+    if(!addresses.length||addresses.some(item=>item.family===4?!isPublicIpv4(item.address):!item.address.toLowerCase().startsWith('2')&&!item.address.toLowerCase().startsWith('3')))return null;
+  }
   return approvedSepidyarGatewayProvisioning(env,{version:1,enabled:true,origin:url.origin,apiKeyHeader});
 }
 

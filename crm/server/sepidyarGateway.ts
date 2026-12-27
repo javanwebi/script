@@ -35,7 +35,7 @@ export function readSepidyarGatewayConfig(env: NodeJS.ProcessEnv): Config | null
     const url = new URL(env.CRM_SEPIDYAR_GATEWAY_ORIGIN ?? '');
     const protocol = env.CRM_SEPIDYAR_GATEWAY_PROTOCOL;
     const apiKeyHeader = env.CRM_SEPIDYAR_GATEWAY_KEY_HEADER;
-    if (url.protocol !== 'https:' || url.username || url.password || url.pathname !== '/' ||
+    if ((url.protocol !== 'https:' && !(url.protocol === 'http:' && url.origin === 'http://78.39.83.109:8585')) || url.username || url.password || url.pathname !== '/' ||
         url.search || url.hash || (protocol !== 'gateway-v1' && protocol !== 'legacy') ||
         (apiKeyHeader !== 'x-api-key' && apiKeyHeader !== 'api-key')) throw Error();
     // Header and protocol must be confirmed by the operator; never guess or fall back.
