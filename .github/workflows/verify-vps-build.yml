@@ -11,6 +11,8 @@ on:
       - "src/pages/IndustryTemplatePage.tsx"
       - "src/main.tsx"
       - "package.json"
+      - "scripts/sync-popd-belt-assets.mjs"
+      - "tests/popd-belt-source-recovery.test.mjs"
       - "src/pages/industry-template.css"
       - "src/industry-experience.css"
       - "src/data/industryExperience.ts"
@@ -182,6 +184,8 @@ jobs:
         run: node --import tsx --test tests/forza-mobile-contact-sheet.test.ts
       - name: Mobile camera capture and confirmation flow
         run: node --import tsx --test tests/mobile-scan-ui.test.ts
+      - name: Pinned belt source failover integrity regression
+        run: node --test tests/popd-belt-source-recovery.test.mjs
       - name: Build as VPS
         run: |
           npm run build 2>&1 | tee /tmp/forza-vps-build.log
