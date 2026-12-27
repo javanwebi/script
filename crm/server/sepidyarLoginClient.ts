@@ -6,7 +6,8 @@
  * This client deliberately does not use API keys, legacy endpoints, or write APIs.
  */
 export class SepidyarLoginError extends Error {
-  constructor(readonly code: string) { super(code); }
+  readonly code: string;
+  constructor(code: string) { super(code); this.code = code; }
 }
 
 export type SepidyarParty = {
