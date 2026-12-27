@@ -63,9 +63,11 @@ function buildSnapshotSkeleton(rules: MappingRule[]): Record<string, any> {
 const relationalMetadataCache = new Map<string, { tables: Map<string, RelationalTableMeta>; cachedAt: number }>();
 const RELATIONAL_METADATA_CACHE_TTL_MS = 5 * 60_000;
 
-function relationalMetadataCacheKey(): string {
+function relationalMetadataCacheKey(): string | null {
   const raw = process.env.DATABASE_URL;
-  if (!raw) throw new Error('CRM_DATABASE_URL_REQUIRED_FOR_METADATA_CACHE');
+  // Pure mapper/unit fixtures may use a mock executor without a configured
+  // database. Do not share their schema metadata across unrelated fixtures.
+  if (!raw) return null;
   const url = new URL(raw);
   // Never include credentials or query parameters in the cache key.
   return [url.protocol, url.hostname, url.port, url.pathname, process.env.DATABASE_SCHEMA || 'crm'].join('|');
@@ -73,7 +75,8 @@ function relationalMetadataCacheKey(): string {
 
 /** Explicitly invalidate metadata after DDL/migrations; cache is scoped to the configured database. */
 export function invalidateRelationalTableMetadata(): void {
-  relationalMetadataCache.delete(relationalMetadataCacheKey());
+  const cacheKey = relationalMetadataCacheKey();
+  if (cacheKey) relationalMetadataCache.delete(cacheKey);
 }
 
 export async function loadRelationalTableMetadata(client: SqlExecutor): Promise<Map<string, RelationalTableMeta>> {
@@ -81,7 +84,7 @@ export async function loadRelationalTableMetadata(client: SqlExecutor): Promise<
   // Keying by that transient client defeats caching and reloads all catalog
   // tables on every request; use the configured database identity instead.
   const cacheKey = relationalMetadataCacheKey();
-  const cached = relationalMetadataCache.get(cacheKey);
+  const cached = cacheKey ? relationalMetadataCache.get(cacheKey) : undefined;
   if (cached && Date.now() - cached.cachedAt < RELATIONAL_METADATA_CACHE_TTL_MS) {
     return cached.tables;
   }
@@ -126,7 +129,7 @@ export async function loadRelationalTableMetadata(client: SqlExecutor): Promise<
       referencedColumn: row.referenced_column,
     });
   }
-  relationalMetadataCache.set(cacheKey, { tables, cachedAt: Date.now() });
+  if (cacheKey) relationalMetadataCache.set(cacheKey, { tables, cachedAt: Date.now() });
   return tables;
 }
 
@@ -344,7 +347,7 @@ export async function loadRelationalSnapshot(
     // Do not retain an incomplete schema snapshot after a failed validation.
     // Provisioning/migration may add these columns before the next retry on
     // the same database executor.
-    relationalMetadataCache.delete(cacheKey);
+    if (cacheKey) relationalMetadataCache.delete(cacheKey);
     throw new Error('CRM_ADOPTED_AUTH_SCHEMA_MISMATCH');
   }
   const jsonColumns = [...tables.values()].flatMap((table) =>
