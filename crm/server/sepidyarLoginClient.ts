@@ -19,6 +19,13 @@ export type SepidyarParty = {
   zipCode: string | null;
   maximumCredit: number | null;
   isCustomer: boolean;
+  partyType: string | null;
+  title: string | null;
+  email: string | null;
+  economicCode: string | null;
+  identificationCode: string | null;
+  cityTitle: string | null;
+  provinceTitle: string | null;
 };
 
 type Json = Record<string, unknown>;
@@ -77,6 +84,8 @@ function normalizeParty(value: unknown): SepidyarParty {
     throw new SepidyarLoginError('SEPIDYAR_PARTY_MAPPING_INVALID');
   }
   const credit = value.maximumCredit;
+  const parsedCredit = typeof credit === 'number' ? credit
+    : typeof credit === 'string' && credit.trim() && Number.isFinite(Number(credit)) ? Number(credit) : null;
   return {
     partyId: value.partyId as number,
     code: pickText(value.code, 100),
@@ -85,8 +94,15 @@ function normalizeParty(value: unknown): SepidyarParty {
     phone: pickText(value.phone, 80),
     address: pickText(value.address, 1000),
     zipCode: pickText(value.zipCode, 30),
-    maximumCredit: typeof credit === 'number' && Number.isFinite(credit) ? credit : null,
+    maximumCredit: parsedCredit !== null && Number.isFinite(parsedCredit) ? parsedCredit : null,
     isCustomer: value.isCustomer === true,
+    partyType: pickText(value.type, 80),
+    title: pickText(value.title, 200),
+    email: pickText(value.email, 254),
+    economicCode: pickText(value.economicCode, 100),
+    identificationCode: pickText(value.identificationCode, 100),
+    cityTitle: pickText(value.cityTitle, 120),
+    provinceTitle: pickText(value.provinceTitle, 120),
   };
 }
 export type SepidyarClientOptions = {
