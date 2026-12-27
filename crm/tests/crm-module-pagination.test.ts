@@ -35,7 +35,7 @@ before(async () => {
     actor.isPrimaryAdmin = false;
     actor.roleIds = [];
     actor.dataScope = 'own';
-    actor.permissionOverrides = { inquiries: ['view', 'edit'], proformas: ['view', 'edit'], orders: ['view'] };
+    actor.permissionOverrides = { workspace: ['view'], inquiries: ['view', 'edit'], proformas: ['view', 'edit'], orders: ['view'] };
     db.contacts.push({
       id: 'page-contact', name: 'Page customer', type: 'company', ownerUserId: actor.id,
       createdAtDate: '2026-12-17', rawDate: '2026-12-17', updatedAt: '2026-12-17',
