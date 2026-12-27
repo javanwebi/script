@@ -6,7 +6,17 @@ import type { CrmDatabase, OutboxEvent } from './db.ts';
 import { database, transaction } from '../../server/db/connection.ts';
 import { assertCrmRuntimeDatabase, assertAdoptedCrmDatabase } from './postgresConfig.ts';
 import { buildRelationalRows, PlannedRow, RelationalTableMeta, RelationalTableSpec } from '../database/relational-mapper.ts';
-import { loadRelationalSnapshot, RelationalSnapshot, SqlExecutor } from '../database/relational-snapshot.ts';
+import { loadRelationalSnapshot, RelationalSnapshot, SqlExecutor, type SqlReadBatch } from '../database/relational-snapshot.ts';
+
+// All statements come from the trusted relational mapping and quoted table names.
+// A single simple-protocol query yields one native pg result per statement.
+function makeSnapshotReadBatch(client: SqlExecutor): SqlReadBatch {
+  return async statements => {
+    if (!statements.length) return [];
+    const raw = await client.query(statements.join(';\n'));
+    return Array.isArray(raw) ? raw : [raw];
+  };
+}
 
 function clone<T>(value: T): T {
   return structuredClone(value);
@@ -142,7 +152,7 @@ export class PostgresCrmRepository {
     try {
       await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
       await assertAdoptedCrmDatabase(client);
-      const loaded = await loadRelationalSnapshot(client as SqlExecutor, this.options);
+      const loaded = await loadRelationalSnapshot(client as SqlExecutor, { ...this.options, readBatch: makeSnapshotReadBatch(client as SqlExecutor) });
       await client.query('COMMIT');
       return { snapshot: loaded.snapshot as CrmDatabase, revision: loaded.revision };
     } catch (error) {
@@ -175,6 +185,7 @@ export class PostgresCrmRepository {
       await client.query('SELECT id FROM crm.schema_metadata WHERE id=1 FOR UPDATE');
       const latest = await loadRelationalSnapshot(client as SqlExecutor, {
         ...this.options,
+        readBatch: makeSnapshotReadBatch(client as SqlExecutor),
         // Only the runtime's root-replacement callback is allowed to request
         // this reduced snapshot. Other domain callbacks retain the full view.
         roots: options.scopedReplacement ? [...scope, 'meta'] : undefined,
