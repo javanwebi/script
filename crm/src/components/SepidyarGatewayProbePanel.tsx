@@ -15,6 +15,7 @@ const reasonMessages:Record<string,string>={
 };
 const errors:Record<string,string>={
  SEPIDYAR_GATEWAY_DISABLED:'پیکربندی امن هنوز روی سرور فعال نیست.',
+ SEPIDYAR_GATEWAY_ENDPOINT_INVALID_OR_RUNTIME_DISABLED:'آدرس باید HTTPS عمومی باشد و محیط CRM باید عملیاتی باشد.',
  SEPIDYAR_GATEWAY_ACCESS_REJECTED:'درگاه توکن یا مجوز دسترسی را نپذیرفت.',
  SEPIDYAR_GATEWAY_CREDENTIALS_INVALID:'توکن JWT یا کلید API از نظر قالب معتبر نیست.',
  SEPIDYAR_GATEWAY_TIMEOUT:'زمان انتظار برای پاسخ درگاه تمام شد.',
@@ -26,7 +27,7 @@ const errors:Record<string,string>={
 };
 export function SepidyarGatewayProbePanel({status,request,onRefresh}:{status:GatewayStatus;request:(options:RequestInit)=>Promise<Response>;onRefresh:()=>void}){
  const token=useRef<HTMLInputElement>(null),key=useRef<HTMLInputElement>(null),origin=useRef<HTMLInputElement>(null);
- const [resource,setResource]=useState<Resource>('customers'),[busy,setBusy]=useState(false),[error,setError]=useState('');
+ const [resource,setResource]=useState<Resource>('customers'),[apiKeyHeader,setApiKeyHeader]=useState<'x-api-key'|'api-key'>('x-api-key'),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const [result,setResult]=useState<{resource:Resource;itemCount:number|null}|null>(null);
  async function submit(event:FormEvent){
    event.preventDefault();
@@ -37,7 +38,7 @@ export function SepidyarGatewayProbePanel({status,request,onRefresh}:{status:Gat
    setBusy(true);
    try{
      const response=await request({method:'POST',headers:{'Content-Type':'application/json'},signal:AbortSignal.timeout(15000),
-       body:JSON.stringify({mode:'gateway-v1-probe',resource,origin:gatewayOrigin,apiKeyHeader:'x-api-key',loginToken,apiKey})});
+       body:JSON.stringify({mode:'gateway-v1-probe',resource,origin:gatewayOrigin,apiKeyHeader,loginToken,apiKey})});
      const data=await response.json().catch(()=>null);
      if(!response.ok||data?.ok!==true||data?.probe?.resource!==resource){
        setError(errors[data?.code]||'آزمون کامل نشد. تنظیمات امن و مجوز دسترسی را بررسی کنید.');return;
@@ -60,6 +61,7 @@ export function SepidyarGatewayProbePanel({status,request,onRefresh}:{status:Gat
      <fieldset disabled={busy} className="grid gap-4 sm:grid-cols-2">
        <label className="text-sm font-semibold">Login Token<input ref={token} type="password" dir="ltr" maxLength={4096} autoComplete="off" required className={input}/></label>
        <label className="text-sm font-semibold">API Key<input ref={key} type="password" dir="ltr" maxLength={1024} autoComplete="off" required className={input}/></label>
+       <label className="text-sm font-semibold">نام هدر API Key<select value={apiKeyHeader} onChange={e=>setApiKeyHeader(e.target.value as 'x-api-key'|'api-key')} className={input}><option value="x-api-key">x-api-key</option><option value="api-key">api-key</option></select></label>
        <label className="text-sm font-semibold sm:col-span-2">منبع آزمون<select value={resource} onChange={e=>{setResource(e.target.value as Resource);setResult(null);setError('');}} className={input}>{Object.entries(names).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>
        <button type="submit" className="min-h-12 rounded-xl bg-teal-700 font-bold text-white disabled:opacity-50 sm:col-span-2">{busy?'در حال آزمون…':'آزمون اتصال و خواندن نمونه'}</button>
      </fieldset>
