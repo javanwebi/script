@@ -14,6 +14,7 @@ import {
 } from './relational-mapper.ts';
 
 export type SqlExecutor = { query(text: string, values?: unknown[]): Promise<{ rows: any[]; rowCount?: number | null }> };
+export type SqlReadBatch = (statements: readonly string[]) => Promise<Array<{ rows: any[]; rowCount?: number | null }>>;
 export type RelationalSnapshot = {
   snapshot: Record<string, any>;
   revision: string;
@@ -294,7 +295,7 @@ declare const __CRM_RELEASE_MAPPING_TEXT__: string | undefined;
 
 export async function loadRelationalSnapshot(
   client: SqlExecutor,
-  options: { mappingPath?: string; roots?: readonly string[] } = {},
+  options: { mappingPath?: string; roots?: readonly string[]; readBatch?: SqlReadBatch } = {},
 ): Promise<RelationalSnapshot> {
   const root = repositoryRoot();
   const mappingPath = options.mappingPath || path.join(root, 'crm', 'docs', 'POSTGRESQL_FIELD_MAPPING.md');
@@ -357,14 +358,26 @@ export async function loadRelationalSnapshot(
   const contextsByTable = new Map<string, Map<string, any>>();
   const rowKeys = new Map<string, unknown>();
 
-  for (const spec of readSpecs) {
+  // Query batches use the same transaction and native PostgreSQL row types.
+  // No JSON aggregation, parallel connections, or change in row ordering.
+  const queryForSpec = (spec: RelationalTableSpec) => {
     const table = tables.get(spec.name);
-    if (!table) throw new Error('جدول CRM در schema مقصد وجود ندارد: ' + spec.name);
+    if (!table || !table.primaryKey[0]) throw new Error('CRM table or primary key missing: ' + spec.name);
+    return 'SELECT * FROM crm.' + quoteIdentifier(spec.name) + (spec.name === 'webhook_inbox' ? " WHERE status='processed'" : '') + orderByForTable(spec, table);
+  };
+  if (options.readBatch) {
+    const batchSize = 16;
+    for (let offset = 0; offset < readSpecs.length; offset += batchSize) {
+      const batch = readSpecs.slice(offset, offset + batchSize);
+      const results = await options.readBatch(batch.map(queryForSpec));
+      if (results.length !== batch.length) throw new Error('CRM_SQL_READ_BATCH_INCOMPLETE');
+      for (let index = 0; index < batch.length; index++) rowsByTable.set(batch[index].name, results[index].rows);
+    }
+  }
+  for (const spec of readSpecs) {
+    const table = tables.get(spec.name)!;
     const primaryKey = table.primaryKey[0];
-    if (!primaryKey) throw new Error('کلید اصلی جدول CRM مشخص نیست: ' + spec.name);
-    const query = 'SELECT * FROM crm.' + quoteIdentifier(spec.name) + (spec.name === 'webhook_inbox' ? " WHERE status='processed'" : '') + orderByForTable(spec, table);
-    const result = await client.query(query);
-    const rows = result.rows;
+    const rows = options.readBatch ? rowsByTable.get(spec.name)! : (await client.query(queryForSpec(spec))).rows;
     rowsByTable.set(spec.name, rows);
     const contexts = new Map<string, any>();
     contextsByTable.set(spec.name, contexts);
