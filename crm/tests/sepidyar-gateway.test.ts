@@ -35,7 +35,7 @@ test('legacy uses only paginated documented customer read and body token',async(
 });
 test('disabled, malformed origin and unapproved header fail closed',async()=>{
   assert.equal(readSepidyarGatewayConfig({}),null);
-  for (const origin of ['http://gateway.example','https://gateway.example/path','https://u:p@gateway.example','https://gateway.example/?x=1'])
+  for (const origin of ['http://gateway.example','http://78.39.83.110:8585','https://gateway.example/path','https://u:p@gateway.example','https://gateway.example/?x=1'])
     assert.throws(()=>readSepidyarGatewayConfig({...env,CRM_SEPIDYAR_GATEWAY_ORIGIN:origin}),/CONFIG_INVALID/);
   assert.throws(()=>readSepidyarGatewayConfig({...env,CRM_SEPIDYAR_GATEWAY_KEY_HEADER:'Authorization'}),/CONFIG_INVALID/);
 });
@@ -62,4 +62,16 @@ test('HTTP rejection, redirect, application failure, malformed JSON and bounded 
 test('legacy requires explicit positive envelope and array',async()=>{
   const legacy={...env,CRM_SEPIDYAR_GATEWAY_PROTOCOL:'legacy'};
   await assert.rejects(probeSepidyarGateway(legacy,'customers',credentials,mock(()=>Response.json({}))),/RESPONSE_INVALID/);
+});
+
+test('only the exact temporary Sepidar HTTP origin is accepted',async()=>{
+ const temporary={...env,CRM_SEPIDYAR_GATEWAY_ORIGIN:'http://78.39.83.109:8585'};
+ const cfg=readSepidyarGatewayConfig(temporary);
+ assert.equal(cfg?.origin,'http://78.39.83.109:8585');
+ const out=await probeSepidyarGateway(temporary,'customers',credentials,mock((url,init)=>{
+   assert.equal(url.href,'http://78.39.83.109:8585/api/v1/Party/Get');
+   assert.equal(init.redirect,'manual');
+   return Response.json({object:[]});
+ }));
+ assert.equal(out.itemCount,0);
 });
