@@ -489,7 +489,7 @@ export default function InquiriesInboxView({
         </label>
       </div>
 
-      {isPageLoading && <p className="flex items-center gap-2 rounded-lg bg-orange-50 px-3 py-2 text-xs text-orange-900" role="status"><Loader2 className="h-4 w-4 animate-spin" />در حال دریافت صفحه انتخاب‌شده…</p>}
+      {isPageLoading && pageData.length === 0 && <p className="flex items-center gap-2 rounded-lg bg-orange-50 px-3 py-2 text-xs text-orange-900" role="status"><Loader2 className="h-4 w-4 animate-spin" />در حال دریافت اطلاعات اولیه…</p>}
       {pageError && <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800"><span>{pageError}</span><button type="button" onClick={() => setListRefresh((value) => value + 1)} className="font-bold underline">تلاش دوباره</button></div>}
       {channelFilter === 'sepidar' && <p role="status" className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs leading-6 text-slate-600">در این نسخه هیچ سند سپیداری با اتصال و شناسه قابل‌تأیید برای نمایش دریافت نشده است؛ سندی حدس یا ادغام نمی‌شود.</p>}
 
@@ -578,7 +578,7 @@ export default function InquiriesInboxView({
                         <UserCheck className="w-3.5 h-3.5 text-slate-400" />
                         <select
                           value={pendingAssignments[inq.id] ?? inq.assignedExpert ?? ''}
-                          disabled={busyId === inq.id || Object.hasOwn(pendingAssignments, inq.id)}
+                          disabled={busyId === inq.id}
                           onChange={(e) => handleAssign(inq.id, e.target.value)}
                           className="text-xs border border-slate-200 rounded px-2 py-1 bg-white"
                         >
@@ -589,7 +589,7 @@ export default function InquiriesInboxView({
                             </option>
                           ))}
                         </select>
-                        {Object.hasOwn(pendingAssignments, inq.id) && <span className="text-[10px] text-slate-500" role="status">در حال ذخیره</span>}
+
                       </div>
                     </td>
                     <td className="py-3 px-3 align-top space-y-1.5">
