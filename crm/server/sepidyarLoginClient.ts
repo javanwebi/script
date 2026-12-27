@@ -99,8 +99,9 @@ export type SepidyarClientOptions = {
 /** Login afresh per sync cycle; JWT is never returned, logged, or persisted. */
 export async function fetchAllSepidyarCustomers(options: SepidyarClientOptions): Promise<SepidyarParty[]> {
   const { username, password } = options;
-  if (!/^http:\/\/78\.39\.83\.109:8585$/.test(options.origin) &&
-      !/^https:\/\/[a-z0-9.-]+(?::443)?$/i.test(options.origin)) {
+  // Credentials must never traverse the known plaintext HTTP listener.
+  // Put a TLS reverse proxy/VPN in front of the Windows gateway before enabling production sync.
+  if (!/^https:\/\/[a-z0-9.-]+(?::443)?$/i.test(options.origin)) {
     throw new SepidyarLoginError('SEPIDYAR_ORIGIN_NOT_ALLOWED');
   }
   if (!username || username.length > 200 || !password || password.length > 500) {
