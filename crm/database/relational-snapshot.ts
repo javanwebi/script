@@ -357,15 +357,30 @@ export async function loadRelationalSnapshot(
   const contextsByTable = new Map<string, Map<string, any>>();
   const rowKeys = new Map<string, unknown>();
 
-  for (const spec of readSpecs) {
+  // Fetch every selected CRM table in one PostgreSQL round-trip. A single
+  // statement runs inside the caller's existing REPEATABLE READ transaction,
+  // preserving a consistent snapshot while eliminating 100+ sequential RTTs.
+  const tableQueries = readSpecs.map((spec, index) => {
     const table = tables.get(spec.name);
     if (!table) throw new Error('جدول CRM در schema مقصد وجود ندارد: ' + spec.name);
+    if (!table.primaryKey[0]) throw new Error('کلید اصلی جدول CRM مشخص نیست: ' + spec.name);
+    const relation = 'crm.' + quoteIdentifier(spec.name);
+    const where = spec.name === 'webhook_inbox' ? " WHERE status='processed'" : '';
+    const order = orderByForTable(spec, table).replace(/^ ORDER BY /, '');
+    const aggregateOrder = order ? ' ORDER BY ' + order : '';
+    return "SELECT " + index + "::int AS table_index, COALESCE(jsonb_agg(to_jsonb(t)" + aggregateOrder + "), '[]'::jsonb) AS rows FROM " + relation + " AS t" + where;
+  });
+  const groupedResult = await client.query(tableQueries.join(' UNION ALL ') + ' ORDER BY table_index');
+  for (const item of groupedResult.rows) {
+    const spec = readSpecs[Number(item.table_index)];
+    if (!spec) throw new Error('CRM grouped snapshot returned an unknown table index.');
+    rowsByTable.set(spec.name, Array.isArray(item.rows) ? item.rows : []);
+  }
+
+  for (const spec of readSpecs) {
+    const table = tables.get(spec.name)!;
     const primaryKey = table.primaryKey[0];
-    if (!primaryKey) throw new Error('کلید اصلی جدول CRM مشخص نیست: ' + spec.name);
-    const query = 'SELECT * FROM crm.' + quoteIdentifier(spec.name) + (spec.name === 'webhook_inbox' ? " WHERE status='processed'" : '') + orderByForTable(spec, table);
-    const result = await client.query(query);
-    const rows = result.rows;
-    rowsByTable.set(spec.name, rows);
+    const rows = rowsByTable.get(spec.name) || [];
     const contexts = new Map<string, any>();
     contextsByTable.set(spec.name, contexts);
 
