@@ -82,12 +82,14 @@ export function createPostgresCrmRuntime(repository: RuntimeRepository = new Pos
     return loaded;
   }
 
-  async function createStore(): Promise<SnapshotStore> {
+  async function createStore(readOnly = false): Promise<SnapshotStore> {
     const loaded = await loadCachedSnapshot();
-    const snapshot = clone(loaded.snapshot);
+    // These explicitly read-only endpoints never mutate repository data. They can
+    // safely share the immutable cached snapshot instead of cloning every CRM row.
+    const snapshot = readOnly ? loaded.snapshot : clone(loaded.snapshot);
     return {
       snapshot,
-      // The cached snapshot is immutable to request handlers; only the working copy is mutated.
+      // Read-only requests share the same reference; writes always receive an isolated copy.
       original: loaded.snapshot,
       committed: false,
       claimedWebhookEventIds: [],
@@ -208,7 +210,17 @@ export function createPostgresCrmRuntime(repository: RuntimeRepository = new Pos
   const middleware: RequestHandler = (req, res, next) => {
     if (!req.path.startsWith('/api/')) return next();
 
-    void createStore().then((store) => {
+    const readOnlyRequest =
+      req.method === 'GET' &&
+      (
+        req.path === '/api/auth/status' ||
+        req.path === '/api/crm/auth/status' ||
+        req.path === '/api/crm/bootstrap' ||
+        req.path === '/api/crm/bootstrap/version' ||
+        /^\/api\/crm\/modules\/(contacts|inquiries|deals|proformas|orders|payments|activities|supply|shipments|returns|cheques)$/.test(req.path)
+      );
+
+    void createStore(readOnlyRequest).then((store) => {
       const originalEnd = res.end.bind(res);
       let endStarted = false;
 

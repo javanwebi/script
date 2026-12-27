@@ -619,11 +619,30 @@ app.get('/api/crm/bootstrap/version', async (req, res) => {
 });
 
 app.get('/api/crm/bootstrap', (req, res) => {
-  const data = sanitizeDbForClient(req.staffAuth);
   res.set('Cache-Control', 'no-store');
   if (req.query.delta === '1') {
-    return res.json({ ok: true, ...makeBootstrapDelta(data, req.get('x-crm-known-sections')) });
+    const currentVersion = String(crmRepo.read().meta?.updatedAt || '');
+    const knownVersion = String(req.get('x-crm-known-version') || '');
+    const knownHeader = req.get('x-crm-known-sections') || '';
+    // A matching revision proves that no repository write has occurred since
+    // the client's last authorized snapshot. Reuse its section hashes and avoid
+    // re-sanitizing, serializing and hashing every CRM collection on each refresh.
+    if (knownVersion && knownVersion === currentVersion && knownHeader.length <= 8_000) {
+      try {
+        const known = JSON.parse(knownHeader);
+        if (known && typeof known === 'object' && !Array.isArray(known) &&
+            Object.keys(known).length > 0 && typeof known.meta === 'string' &&
+            Object.values(known).every((value) => typeof value === 'string')) {
+          return res.json({ ok: true, data: {}, hashes: known });
+        }
+      } catch {
+        // Invalid client hints are ignored; return a fresh authorized snapshot below.
+      }
+    }
+    const data = sanitizeDbForClient(req.staffAuth);
+    return res.json({ ok: true, ...makeBootstrapDelta(data, knownHeader) });
   }
+  const data = sanitizeDbForClient(req.staffAuth);
   res.json({ ok: true, data });
 });
 
