@@ -1,3 +1,5 @@
+import { readSepidyarGatewayProvisioning } from '../sepidyarGatewayProvisioning.ts';
+import { probeSepidyarGateway, SepidyarGatewayError } from '../sepidyarGateway.ts';
 import {configureSepidarDurableSync,disableSepidarDurableSync,sepidarDurableSyncEnabled,sepidarDurableSyncStatus,readSepidarOperationalPage,readSepidarCustomerDossier} from '../sepidarDurableSync.ts';
 import { createSepidarReadSessionStore, sepidarReadSessionBinding, fetchSepidarV101CustomerBatch, joinSepidarPreviewReferenceLabels, readSepidarV101DocumentPreview, previewSepidarV101Resource, verifySepidarV101Connection, isSepidarV101Resource, SEPIDAR_SELECTION_LIMIT, readSepidarV101Settings, readSepidarResourceEnv, SepidarV101Error } from '../sepidarV101Customer.ts';
 import { Router } from 'express';
@@ -17,6 +19,7 @@ export function createSepidarCustomerImportRouter({statusOnly=false,allowProvisi
     return res.json({ok:true,allowApply:false, v101:process.env.CRM_SEPIDAR_CUSTOMER_PROTOCOL==='v101', batchEnabled:process.env.CRM_SEPIDAR_CUSTOMER_PROTOCOL==='v101'&&process.env.CRM_SEPIDAR_V101_BATCH_READ==='1'});
   });
   const resourcesPath='/api/crm/sepidar/resource-preview';
+  const gatewayProvisioning=()=>allowProvisionedResources?readSepidyarGatewayProvisioning(process.env):null;
   const resourceEnv=()=>allowProvisionedResources?readSepidarResourceEnv(process.env):process.env;
   const canPreviewResources=(env:NodeJS.ProcessEnv)=>sepidarCustomerFeaturePolicy(env).allowPreview &&
     env.CRM_SEPIDAR_CUSTOMER_PROTOCOL==='v101' && env.CRM_SEPIDAR_V101_RESOURCES_PREVIEW==='1';
@@ -36,7 +39,7 @@ export function createSepidarCustomerImportRouter({statusOnly=false,allowProvisi
     try { settings=readSepidarV101Settings(env);checks.device=Boolean(settings); } catch {}
     const enabled=canPreviewResources(env)&&Boolean(settings);
     return res.json({ok:true,enabled,reason:enabled?'ready':!canPreviewResources(env)?'disabled':'device',
-      checks,origin:settings?.origin,gatewayKeyRequired:Boolean(settings?.keyHeader),
+      checks,gatewayV1:gatewayProvisioning()?.status??{enabled:false,reason:'runtime-disabled'},origin:settings?.origin,gatewayKeyRequired:Boolean(settings?.keyHeader),
       customersEnabled:enabled&&batchCustomersEnabled(env),durableSyncAvailable:enabled&&sepidarDurableSyncEnabled(env)});
   });
   // Staff authorization inventory checks separate price and supply permissions before this router.
@@ -83,6 +86,25 @@ export function createSepidarCustomerImportRouter({statusOnly=false,allowProvisi
   router.post(resourcesPath,requireStaffAuth,async(req,res)=>{
     res.set('Cache-Control','no-store');
     const env=resourceEnv();
+    if(req.body?.mode==='gateway-v1-probe'){
+      if(!req.staffAuth?.isSuperAdmin)return res.status(403).json({ok:false,code:'SEPIDAR_RESOURCE_PREVIEW_DISABLED'});
+      if(!req.is('application/json'))return res.status(415).json({ok:false,code:'SEPIDAR_JSON_REQUIRED'});
+      const provision=gatewayProvisioning();
+      if(!provision?.env)return res.status(503).json({ok:false,code:'SEPIDYAR_GATEWAY_DISABLED'});
+      if(Object.keys(req.body).some(k=>!['mode','resource','loginToken','apiKey'].includes(k)))
+        return res.status(400).json({ok:false,code:'SEPIDYAR_GATEWAY_RESOURCE_NOT_ALLOWED'});
+      if(active||Date.now()<availableAt)return res.status(429).json({ok:false,code:'SEPIDAR_IMPORT_BUSY'});
+      active=true;
+      try{
+        const result=await probeSepidyarGateway(provision.env,req.body.resource,{loginToken:req.body.loginToken,apiKey:req.body.apiKey});
+        return res.json({ok:true,probe:result});
+      }catch(error){
+        const code=error instanceof SepidyarGatewayError?error.code:'SEPIDYAR_GATEWAY_TRANSPORT_OR_FORMAT_FAILED';
+        const status=code==='SEPIDYAR_GATEWAY_ACCESS_REJECTED'?401:
+          code==='SEPIDYAR_GATEWAY_CREDENTIALS_INVALID'||code==='SEPIDYAR_GATEWAY_RESOURCE_NOT_ALLOWED'?400:502;
+        return res.status(status).json({ok:false,code});
+      }finally{active=false;availableAt=Date.now()+1500;}
+    }
     if(!req.staffAuth?.isSuperAdmin||!canPreviewResources(env))return res.status(403).json({ok:false,code:'SEPIDAR_RESOURCE_PREVIEW_DISABLED'});
     if(!req.is('application/json'))return res.status(415).json({ok:false,code:'SEPIDAR_JSON_REQUIRED'});
     const owner=JSON.stringify([req.staffAuth.user.id,req.staffAuth.sessionId]);

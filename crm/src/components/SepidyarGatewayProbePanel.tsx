@@ -1,0 +1,75 @@
+import { useRef, useState, type FormEvent } from 'react';
+import { ShieldCheck, RefreshCw, LockKeyhole } from 'lucide-react';
+
+export type GatewayStatus = {enabled:boolean;reason:string;origin?:string};
+const names={customers:'مشتریان',products:'کالاها',prices:'قیمت‌ها',warehouses:'انبارها',stock:'موجودی'} as const;
+type Resource=keyof typeof names;
+const reasonMessages:Record<string,string>={
+ 'not-configured':'پیکربندی Gateway v1 روی سرور هنوز ثبت نشده است.',
+ 'secure-transport-required':'مقصد HTTP است؛ ارسال توکن و کلید تا تأیید مسیر HTTPS متوقف است.',
+ 'invalid-config':'آدرس امن یا نام هدر API Key در تنظیمات سرور نامعتبر است.',
+ 'runtime-disabled':'این محیط برای اتصال عملیاتی سپیدیار فعال نیست.',
+ 'manager':'آزمون اتصال فقط برای مدیر اصلی CRM مجاز است.',
+ 'loading':'در حال بررسی تنظیمات سرور…',
+ 'unavailable':'وضعیت اتصال دریافت نشد؛ بررسی مجدد را بزنید.',
+};
+const errors:Record<string,string>={
+ SEPIDYAR_GATEWAY_DISABLED:'پیکربندی امن هنوز روی سرور فعال نیست.',
+ SEPIDYAR_GATEWAY_ACCESS_REJECTED:'درگاه توکن یا مجوز دسترسی را نپذیرفت.',
+ SEPIDYAR_GATEWAY_CREDENTIALS_INVALID:'توکن JWT یا کلید API از نظر قالب معتبر نیست.',
+ SEPIDYAR_GATEWAY_TIMEOUT:'زمان انتظار برای پاسخ درگاه تمام شد.',
+ SEPIDYAR_GATEWAY_HTTP_FAILED:'درگاه پاسخ HTTP ناموفق برگرداند.',
+ SEPIDYAR_GATEWAY_RESPONSE_REJECTED:'درگاه در پاسخ، خواندن اطلاعات را رد کرد.',
+ SEPIDYAR_GATEWAY_RESPONSE_INVALID:'قالب پاسخ با API سازگار نیست.',
+ SEPIDYAR_GATEWAY_RESPONSE_TOO_LARGE:'پاسخ بیش از حد مجاز آزمون بود.',
+ SEPIDAR_IMPORT_BUSY:'خواندن دیگری در جریان است؛ دوباره تلاش کنید.',
+};
+export function SepidyarGatewayProbePanel({status,request,onRefresh}:{status:GatewayStatus;request:(options:RequestInit)=>Promise<Response>;onRefresh:()=>void}){
+ const token=useRef<HTMLInputElement>(null),key=useRef<HTMLInputElement>(null);
+ const [resource,setResource]=useState<Resource>('customers'),[busy,setBusy]=useState(false),[error,setError]=useState('');
+ const [result,setResult]=useState<{resource:Resource;itemCount:number|null}|null>(null);
+ async function submit(event:FormEvent){
+   event.preventDefault();
+   if(busy||!status.enabled)return;
+   setError('');setResult(null);
+   const loginToken=token.current?.value.trim(),apiKey=key.current?.value.trim();
+   if(!loginToken||!apiKey){setError('Login Token و API Key را وارد کنید.');return;}
+   setBusy(true);
+   try{
+     const response=await request({method:'POST',headers:{'Content-Type':'application/json'},signal:AbortSignal.timeout(15000),
+       body:JSON.stringify({mode:'gateway-v1-probe',resource,loginToken,apiKey})});
+     const data=await response.json().catch(()=>null);
+     if(!response.ok||data?.ok!==true||data?.probe?.resource!==resource){
+       setError(errors[data?.code]||'آزمون کامل نشد. تنظیمات امن و مجوز دسترسی را بررسی کنید.');return;
+     }
+     setResult({resource,itemCount:Number.isSafeInteger(data.probe.itemCount)?data.probe.itemCount:null});
+   }catch{setError('آزمون ارتباط کامل نشد.');}
+   finally{setBusy(false);if(token.current)token.current.value='';if(key.current)key.current.value='';}
+ }
+ const input='mt-2 block w-full rounded-xl border border-slate-300 bg-white px-3 py-3 text-sm disabled:bg-slate-100 disabled:opacity-60';
+ return <section dir="rtl" aria-busy={busy} className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+   <header className="flex flex-wrap items-center justify-between gap-3">
+     <div><h2 className="text-xl font-bold text-slate-900">سپیدیار Gateway v1</h2><p className="mt-1 text-sm text-slate-500">آزمون خواندن اطلاعات حسابداری</p></div>
+     <button type="button" disabled={busy} onClick={()=>{setResult(null);setError('');onRefresh();}} className="flex gap-2 rounded-lg border px-3 py-2 text-sm"><RefreshCw size={16}/> بررسی مجدد تنظیمات</button>
+   </header>
+   <div role="status" className={'rounded-xl p-3 text-sm leading-6 '+(status.enabled?'bg-teal-50 text-teal-800':'bg-amber-50 text-amber-900')}>
+     {status.enabled?'مقصد امن تنظیم شده است؛ هنوز اتصال احراز نشده.':reasonMessages[status.reason]||reasonMessages.unavailable}
+   </div>
+   <div><span className="text-sm font-bold">آدرس مصوب وب‌سرویس</span><p dir="ltr" className="mt-2 break-all rounded-lg bg-slate-50 p-3 text-left text-sm">{status.origin||'—'}</p></div>
+   <form onSubmit={submit} autoComplete="off" className="space-y-4">
+     <fieldset disabled={busy||!status.enabled} className="grid gap-4 sm:grid-cols-2">
+       <label className="text-sm font-semibold">Login Token<input ref={token} type="password" dir="ltr" maxLength={4096} autoComplete="off" required className={input}/></label>
+       <label className="text-sm font-semibold">API Key<input ref={key} type="password" dir="ltr" maxLength={1024} autoComplete="off" required className={input}/></label>
+       <label className="text-sm font-semibold sm:col-span-2">منبع آزمون<select value={resource} onChange={e=>{setResource(e.target.value as Resource);setResult(null);setError('');}} className={input}>{Object.entries(names).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>
+       <button type="submit" className="min-h-12 rounded-xl bg-teal-700 font-bold text-white disabled:opacity-50 sm:col-span-2">{busy?'در حال آزمون…':'آزمون اتصال و خواندن نمونه'}</button>
+     </fieldset>
+   </form>
+   {error&&<p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-800">{error}</p>}
+   {result&&<div role="status" className="rounded-xl bg-teal-50 p-3 text-sm leading-6 text-teal-800">
+     <strong>درگاه برای {names[result.resource]} پاسخ JSON برگرداند.</strong>
+     <p>{result.itemCount===null?'ساختار رکوردها هنوز تأیید نشده است.':`رکوردهای نمونه: ${result.itemCount.toLocaleString('fa-IR')}`}{' '}این نتیجه تأیید نهایی همگام‌سازی نیست.</p>
+   </div>}
+   <p className="flex items-start gap-2 text-xs leading-6 text-slate-600"><ShieldCheck size={18} className="shrink-0 text-teal-700"/> فقط مسیرهای خواندن ثابت به‌صورت POST؛ هیچ اطلاعاتی ثبت یا حذف نمی‌شود. آزمون فعلاً داده‌ای وارد CRM نمی‌کند.</p>
+   {!status.enabled&&<p className="flex items-start gap-2 text-xs text-slate-500"><LockKeyhole size={16} className="shrink-0"/> ارسال اعتبارنامه تا تأیید HTTPS و پیکربندی مدیر سرور قفل است.</p>}
+ </section>;
+}
