@@ -26,8 +26,9 @@ type ModulePageResult = { module: ModulePageConfig['module']; data: any[]; total
 const MODULE_PAGE_CACHE = new Map<string, ModulePageResult>();
 const MODULE_PAGE_CACHE_LIMIT = 60;
 
-function modulePageCacheKey(module: ModulePageConfig['module'], query: ModulePageQuery, search: string, filters: Record<string, string>) {
-  return JSON.stringify([module, query.page, query.pageSize, search, query.sort, query.direction, filters]);
+function modulePageCacheKey(sessionToken: string, module: ModulePageConfig['module'], query: ModulePageQuery, search: string, filters: Record<string, string>) {
+  // Never reuse data across authenticated sessions or staff identities.
+  return JSON.stringify([sessionToken, module, query.page, query.pageSize, search, query.sort, query.direction, filters]);
 }
 
 export function useModuleDataPage(config: ModulePageConfig | null, sessionToken: string | null, sourceVersion?: string) {
@@ -66,7 +67,7 @@ export function useModuleDataPage(config: ModulePageConfig | null, sessionToken:
       direction: query.direction,
       filters,
     };
-    const cacheKey = modulePageCacheKey(config.module, query, debouncedSearch, filters);
+    const cacheKey = modulePageCacheKey(sessionToken, config.module, query, debouncedSearch, filters);
     const cached = MODULE_PAGE_CACHE.get(cacheKey);
     if (cached) {
       // Refresh LRU position and paint cached data without waiting for the API.
