@@ -102,7 +102,6 @@ export function SepidarResourcesPreviewPanel({kinds,central=false,liveOnly=false
  const key=useRef<HTMLInputElement>(null);
  const [gatewayKeyRequired,setGatewayKeyRequired]=useState(false);
  const [gatewayStatus,setGatewayStatus]=useState<GatewayStatus>({enabled:false,reason:'loading'});
- const [provider,setProvider]=useState<'gateway'|'native'|null>(null);
  const [connectionStatus,setConnectionStatus]=useState('loading');
  const [lastRead,setLastRead]=useState<number|null>(null);
  const [verified,setVerified]=useState(false),[checking,setChecking]=useState(false);
@@ -329,7 +328,6 @@ export function SepidarResourcesPreviewPanel({kinds,central=false,liveOnly=false
              <span className={'grid h-9 w-9 shrink-0 place-items-center rounded-lg '+(checked?'bg-teal-100 text-teal-800':'bg-slate-100 text-slate-600')}><Icon size={18}/></span><span className="min-w-0 flex-1"><span className="block font-bold text-slate-900">{labels[k]}</span><span className="mt-1 block text-xs text-slate-500">{descriptions[k]}</span><span className={'mt-2 block text-xs font-medium '+(result?.ok?'text-teal-700':result?'text-red-700':'text-slate-500')}>{!allowed&&enabled?'نیازمند مجوز':result?.ok?result.data?.total.toLocaleString('fa-IR')+' رکورد':result?'خطا در خواندن':'—'}</span></span><input type="checkbox" className="mt-1 h-4 w-4 shrink-0 accent-teal-700" disabled={(!allowed&&enabled)||(!checked&&selected.length>=selectionLimit)} checked={checked} onChange={e=>setSelected(prev=>e.target.checked?[...new Set([...prev,k])]:prev.filter(x=>x!==k))}/></label>})}
    </fieldset>;
    return <section dir="rtl" aria-busy={disabled} className="mx-auto w-full max-w-6xl space-y-4 pb-6">
-     {providerTabs}
      <header className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 px-5 py-5 sm:px-7">
          <div className="flex min-w-0 items-center gap-3"><span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-teal-700 text-white"><ArrowLeftRight size={24}/></span><div><p className="text-xs font-medium text-slate-500">مرکز اتصال حسابداری</p><h2 className="mt-1 text-xl font-bold text-slate-900">سپیدیار</h2><p className="mt-1 text-xs text-slate-500">دسترسی امن به داده‌های مالی و تجاری</p></div></div>
