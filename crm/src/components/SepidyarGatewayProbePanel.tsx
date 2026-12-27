@@ -25,19 +25,19 @@ const errors:Record<string,string>={
  SEPIDAR_IMPORT_BUSY:'خواندن دیگری در جریان است؛ دوباره تلاش کنید.',
 };
 export function SepidyarGatewayProbePanel({status,request,onRefresh}:{status:GatewayStatus;request:(options:RequestInit)=>Promise<Response>;onRefresh:()=>void}){
- const token=useRef<HTMLInputElement>(null),key=useRef<HTMLInputElement>(null);
+ const token=useRef<HTMLInputElement>(null),key=useRef<HTMLInputElement>(null),origin=useRef<HTMLInputElement>(null);
  const [resource,setResource]=useState<Resource>('customers'),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const [result,setResult]=useState<{resource:Resource;itemCount:number|null}|null>(null);
  async function submit(event:FormEvent){
    event.preventDefault();
-   if(busy||!status.enabled)return;
+   if(busy)return;
    setError('');setResult(null);
-   const loginToken=token.current?.value.trim(),apiKey=key.current?.value.trim();
-   if(!loginToken||!apiKey){setError('Login Token و API Key را وارد کنید.');return;}
+   const loginToken=token.current?.value.trim(),apiKey=key.current?.value.trim(),gatewayOrigin=origin.current?.value.trim();
+   if(!gatewayOrigin||!loginToken||!apiKey){setError('آدرس وب‌سرویس، Login Token و API Key را وارد کنید.');return;}
    setBusy(true);
    try{
      const response=await request({method:'POST',headers:{'Content-Type':'application/json'},signal:AbortSignal.timeout(15000),
-       body:JSON.stringify({mode:'gateway-v1-probe',resource,loginToken,apiKey})});
+       body:JSON.stringify({mode:'gateway-v1-probe',resource,origin:gatewayOrigin,apiKeyHeader:'x-api-key',loginToken,apiKey})});
      const data=await response.json().catch(()=>null);
      if(!response.ok||data?.ok!==true||data?.probe?.resource!==resource){
        setError(errors[data?.code]||'آزمون کامل نشد. تنظیمات امن و مجوز دسترسی را بررسی کنید.');return;
@@ -55,9 +55,9 @@ export function SepidyarGatewayProbePanel({status,request,onRefresh}:{status:Gat
    <div role="status" className={'rounded-xl p-3 text-sm leading-6 '+(status.enabled?'bg-teal-50 text-teal-800':'bg-amber-50 text-amber-900')}>
      {status.enabled?'مقصد امن تنظیم شده است؛ هنوز اتصال احراز نشده.':reasonMessages[status.reason]||reasonMessages.unavailable}
    </div>
-   <div><span className="text-sm font-bold">آدرس مصوب وب‌سرویس</span><p dir="ltr" className="mt-2 break-all rounded-lg bg-slate-50 p-3 text-left text-sm">{status.origin||'—'}</p></div>
+   <label className="block text-sm font-semibold">آدرس HTTPS وب‌سرویس سپیدیار<input ref={origin} type="url" dir="ltr" placeholder="https://gateway.example.com" autoComplete="url" required className={input}/></label>
    <form onSubmit={submit} autoComplete="off" className="space-y-4">
-     <fieldset disabled={busy||!status.enabled} className="grid gap-4 sm:grid-cols-2">
+     <fieldset disabled={busy} className="grid gap-4 sm:grid-cols-2">
        <label className="text-sm font-semibold">Login Token<input ref={token} type="password" dir="ltr" maxLength={4096} autoComplete="off" required className={input}/></label>
        <label className="text-sm font-semibold">API Key<input ref={key} type="password" dir="ltr" maxLength={1024} autoComplete="off" required className={input}/></label>
        <label className="text-sm font-semibold sm:col-span-2">منبع آزمون<select value={resource} onChange={e=>{setResource(e.target.value as Resource);setResult(null);setError('');}} className={input}>{Object.entries(names).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>
@@ -70,6 +70,6 @@ export function SepidyarGatewayProbePanel({status,request,onRefresh}:{status:Gat
      <p>{result.itemCount===null?'ساختار رکوردها هنوز تأیید نشده است.':`رکوردهای نمونه: ${result.itemCount.toLocaleString('fa-IR')}`}{' '}این نتیجه تأیید نهایی همگام‌سازی نیست.</p>
    </div>}
    <p className="flex items-start gap-2 text-xs leading-6 text-slate-600"><ShieldCheck size={18} className="shrink-0 text-teal-700"/> فقط مسیرهای خواندن ثابت به‌صورت POST؛ هیچ اطلاعاتی ثبت یا حذف نمی‌شود. آزمون فعلاً داده‌ای وارد CRM نمی‌کند.</p>
-   {!status.enabled&&<p className="flex items-start gap-2 text-xs text-slate-500"><LockKeyhole size={16} className="shrink-0"/> ارسال اعتبارنامه تا تأیید HTTPS و پیکربندی مدیر سرور قفل است.</p>}
+   <p className="flex items-start gap-2 text-xs text-slate-500"><LockKeyhole size={16} className="shrink-0"/> آدرس باید HTTPS عمومی باشد. اعتبارنامه فقط برای آزمون استفاده می‌شود و در CRM ذخیره نمی‌شود.</p>
  </section>;
 }
