@@ -111,3 +111,30 @@ test('CRM list endpoints apply search, filter, sort and page slicing before retu
   const forbidden = await api('/api/crm/modules/shipments?page=1&pageSize=10');
   assert.equal(forbidden.response.status, 403, 'paginated endpoints must keep module permission checks');
 });
+
+
+test('bootstrap delta skips sanitization payload when the authorized snapshot revision is unchanged', async () => {
+  const firstResponse = await fetch(`${baseUrl}/api/crm/bootstrap?delta=1`, {
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'X-CRM-Known-Sections': '{}',
+    },
+  });
+  assert.equal(firstResponse.status, 200);
+  const first = await firstResponse.json() as any;
+  assert.equal(first.ok, true);
+  assert.ok(first.data?.meta?.updatedAt);
+  assert.ok(first.hashes && Object.keys(first.hashes).length > 0);
+
+  const secondResponse = await fetch(`${baseUrl}/api/crm/bootstrap?delta=1`, {
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'X-CRM-Known-Version': String(first.data.meta.updatedAt),
+      'X-CRM-Known-Sections': JSON.stringify(first.hashes),
+    },
+  });
+  assert.equal(secondResponse.status, 200);
+  const second = await secondResponse.json() as any;
+  assert.deepEqual(second.data, {});
+  assert.deepEqual(second.hashes, first.hashes);
+});
