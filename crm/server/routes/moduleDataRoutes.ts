@@ -16,6 +16,31 @@ type ModuleSpec = {
   sensitiveFinancial?: boolean;
 };
 
+// Short-lived, revision-keyed cache for identical authorized list requests.
+// The cache is deliberately small and per-session: permission changes, user scope,
+// filters, and every committed CRM revision produce a different key.
+const MODULE_RESPONSE_CACHE_TTL_MS = 300;
+const MODULE_RESPONSE_CACHE_MAX = 400;
+const moduleResponseCache = new Map<string, { expiresAt: number; payload: Record<string, unknown> }>();
+
+function moduleResponseCacheKey(
+  req: Request,
+  db: CrmDatabase,
+  ctx: NonNullable<Request['staffAuth']>,
+): string {
+  return JSON.stringify([
+    String(db.meta?.updatedAt || ''),
+    ctx.user.id,
+    ctx.sessionId,
+    ctx.dataScope,
+    ctx.user.departmentId || '',
+    ctx.isSuperAdmin,
+    ctx.permissions,
+    ctx.commercialLimits,
+    req.originalUrl,
+  ]);
+}
+
 const MODULES: Record<string, ModuleSpec> = {
   contacts: {
     path: '/api/crm/modules/contacts', collection: 'contacts', permission: 'contacts',
@@ -105,6 +130,16 @@ function listModule(req: Request, res: Response, spec: ModuleSpec) {
   }
 
   const db = crmRepo.read();
+  const cacheKey = moduleResponseCacheKey(req, db, ctx);
+  const cached = moduleResponseCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) {
+    // Refresh insertion order for bounded LRU eviction.
+    moduleResponseCache.delete(cacheKey);
+    moduleResponseCache.set(cacheKey, cached);
+    return res.json(cached.payload);
+  }
+  if (cached) moduleResponseCache.delete(cacheKey);
+
   const source = (db[spec.collection] || []) as Array<Record<string, any>>;
   let records = filterCrmRecordsByScope(source, ctx, db).filter((record) => canAccessCrmRecord(record, ctx, db));
   // Website requests enter the existing CRM as website-sourced proformas. Project
@@ -204,7 +239,7 @@ function listModule(req: Request, res: Response, spec: ModuleSpec) {
   const pageSize = parsePositiveInt(req.query.pageSize, 25, 500);
   const start = (page - 1) * pageSize;
   const data = records.slice(start, start + pageSize);
-  return res.json({
+  const payload = {
     ok: true,
     version: db.meta.updatedAt,
     data,
@@ -214,7 +249,14 @@ function listModule(req: Request, res: Response, spec: ModuleSpec) {
     totalPages: Math.ceil(total / pageSize),
     sort: sortField,
     direction: direction === 1 ? 'asc' : 'desc',
-  });
+  };
+  moduleResponseCache.set(cacheKey, { expiresAt: Date.now() + MODULE_RESPONSE_CACHE_TTL_MS, payload });
+  while (moduleResponseCache.size > MODULE_RESPONSE_CACHE_MAX) {
+    const oldest = moduleResponseCache.keys().next().value;
+    if (oldest === undefined) break;
+    moduleResponseCache.delete(oldest);
+  }
+  return res.json(payload);
 }
 
 export function createModuleDataRouter(): Router {
