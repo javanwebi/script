@@ -63,6 +63,11 @@ function buildSnapshotSkeleton(rules: MappingRule[]): Record<string, any> {
 const relationalMetadataCache = new WeakMap<SqlExecutor, { tables: Map<string, RelationalTableMeta>; cachedAt: number }>();
 const RELATIONAL_METADATA_CACHE_TTL_MS = 5 * 60_000;
 
+/** Explicitly invalidate metadata after DDL/migrations on the same executor. */
+export function invalidateRelationalTableMetadata(client: SqlExecutor): void {
+  relationalMetadataCache.delete(client);
+}
+
 export async function loadRelationalTableMetadata(client: SqlExecutor): Promise<Map<string, RelationalTableMeta>> {
   // Cache per executor, never globally: tests, tenants, preview and production
   // may use different PostgreSQL databases with different CRM table layouts.
