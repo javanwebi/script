@@ -1,0 +1,53 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import type { SepidyarParty } from '../server/sepidyarLoginClient.ts';
+import { applySepidyarContactSync, planSepidyarContactSync } from '../server/sepidyarContactSync.ts';
+
+function party(overrides:Partial<SepidyarParty>={}):SepidyarParty {
+  return {partyId:123,code:'C-123',name:'Ali',lastName:'Test',phone:'09120000000',address:'Yazd',
+    zipCode:'891',maximumCredit:250000,isCustomer:true,partyType:'Person',title:null,email:'a@example.test',
+    economicCode:null,identificationCode:'ID-123',cityTitle:'Yazd',provinceTitle:'Yazd',...overrides};
+}
+function fakeSql(selectRows:any[]=[]){
+  const calls:Array<{sql:string;values:unknown[]}>=[];
+  return {calls,query:async(sql:string,values:unknown[]=[]):Promise<{rows:any[];rowCount:number}>=>{
+    calls.push({sql,values});
+    if(sql.includes('SELECT id,source_system,external_id,accounting_code'))return {rows:selectRows,rowCount:selectRows.length};
+    return {rows:[],rowCount:1};
+  }};
+}
+test('plans a new Sepidyar party without touching CRM data',async()=>{
+  const db=fakeSql();
+  const plan=await planSepidyarContactSync(db,[party()],'http://78.39.83.109:8585','sync-user');
+  assert.equal(plan.create,1);assert.equal(plan.update,0);assert.equal(plan.conflict,0);
+  assert.match(plan.rows[0].externalId,/^sepidyar:[a-f0-9]{64}:123$/);
+  assert.equal(db.calls.length,1);
+});
+test('updates only an exact CRM-owned external identity',async()=>{
+  const db=fakeSql([{id:'cnt-existing',source_system:'crm',external_id:'sepidyar:binding:123',accounting_code:'C-123'}]);
+  const plan=await planSepidyarContactSync(db,[party()],'https://sepidyar.example.test','sync-user');
+  assert.equal(plan.update,1);assert.equal(plan.conflict,0);
+});
+test('does not adopt a manual contact with a matching accounting code',async()=>{
+  const db=fakeSql([{id:'cnt-manual',source_system:'crm',external_id:null,accounting_code:'C-123'}]);
+  const plan=await planSepidyarContactSync(db,[party()],'https://sepidyar.example.test','sync-user');
+  assert.equal(plan.conflict,1);
+  assert.equal(plan.rows[0].reason,'accounting_code_already_in_use');
+});
+test('applies new records transactionally using only permitted source_system and preserves no guessed price list',async()=>{
+  const db=fakeSql();
+  const plan=await planSepidyarContactSync(db,[party()],'https://sepidyar.example.test','sync-user');
+  const result=await applySepidyarContactSync(db,[party()],'https://sepidyar.example.test','sync-user',plan.digest);
+  assert.deepEqual(result.created,1);assert.equal(result.updated,0);
+  const insert=db.calls.find(x=>x.sql.includes('INSERT INTO crm.contacts'));
+  assert.ok(insert);
+  assert.match(insert.sql,/'crm'/);
+  assert.match(insert.sql,/NULL,'E'/);
+  assert.equal(insert.values[7],'C-123');
+  assert.equal(insert.values[12],250000);
+});
+test('refuses to apply if the preview digest changed',async()=>{
+  const db=fakeSql();
+  await assert.rejects(applySepidyarContactSync(db,[party()],'https://sepidyar.example.test','sync-user','wrong'),/SEPIDYAR_IMPORT_PLAN_CHANGED/);
+  assert.equal(db.calls.some(x=>x.sql.includes('INSERT INTO crm.contacts')),false);
+});
