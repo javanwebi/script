@@ -26,11 +26,13 @@ import { crmRepo, type OutboxEvent, type OutboxEventInput } from './db.ts';
 export type { OutboxEvent, OutboxEventInput };
 import { hashSessionToken } from './security.ts';
 import { computeEffectiveStaffContext } from './auth.ts';
-import { signalCrmRevision, crmRevisionGeneration } from './revisionSignal.ts';
+import { signalCrmRevision, crmRevisionGeneration, waitForCrmRevision } from './revisionSignal.ts';
 import type { DataScopeType, StaffUserRecord } from './schemaV3.ts';
 
 const OUTBOX_CHANNEL = 'crm_events';
-const POLL_INTERVAL_MS = 1_000;
+// Notifications wake the broadcaster immediately. A bounded fallback sweep
+// recovers from missed notifications or a temporarily disconnected LISTEN client.
+const OUTBOX_RECOVERY_INTERVAL_MS = 10_000;
 
 let broadcasterRunning = false;
 let broadcasterController: AbortController | null = null;
@@ -379,24 +381,23 @@ async function startBroadcaster(controller: AbortController): Promise<void> {
     listenerClient = null;
   }
 
-  // Main loop: process outbox every second until aborted.
+  // Event-driven outbox delivery: PostgreSQL NOTIFY wakes this loop after
+  // the INSERT transaction commits. The bounded timeout is only a recovery
+  // sweep for missed notifications or a disconnected LISTEN connection.
   while (!controller.signal.aborted) {
+    const generation = crmRevisionGeneration();
     try {
       const client = await database().connect();
       try {
         await runBroadcasterCycle(client);
       } finally {
-        client.release(true);
+        client.release();
       }
     } catch {
-      // DB temporarily unavailable; retry on next cycle
-    }
-    try {
-      await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
-    } catch {
-      break;
+      // DB temporarily unavailable; the bounded wait below retries safely.
     }
     if (controller.signal.aborted) break;
+    await waitForCrmRevision(generation, controller.signal, OUTBOX_RECOVERY_INTERVAL_MS);
   }
 
   broadcasterRunning = false;
