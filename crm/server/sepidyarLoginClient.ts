@@ -94,14 +94,19 @@ export type SepidyarClientOptions = {
   username: string;
   password: string;
   request?: typeof fetch;
+  /** Temporary, explicitly opt-in test mode for the single operator-verified HTTP gateway. */
+  allowInsecureHttpForTesting?: boolean;
 };
 
 /** Login afresh per sync cycle; JWT is never returned, logged, or persisted. */
 export async function fetchAllSepidyarCustomers(options: SepidyarClientOptions): Promise<SepidyarParty[]> {
   const { username, password } = options;
-  // Credentials must never traverse the known plaintext HTTP listener.
-  // Put a TLS reverse proxy/VPN in front of the Windows gateway before enabling production sync.
-  if (!/^https:\/\/[a-z0-9.-]+(?::443)?$/i.test(options.origin)) {
+  // Temporary test exception: only the exact, operator-verified gateway may use HTTP,
+  // and only when explicitly opted in by server-side configuration. Never accept arbitrary HTTP.
+  const testHttpOrigin = options.origin === 'http://78.39.83.109:8585' &&
+    options.allowInsecureHttpForTesting === true;
+  const secureHttpsOrigin = /^https:\/\/[a-z0-9.-]+(?::443)?$/i.test(options.origin);
+  if (!testHttpOrigin && !secureHttpsOrigin) {
     throw new SepidyarLoginError('SEPIDYAR_ORIGIN_NOT_ALLOWED');
   }
   if (!username || username.length > 200 || !password || password.length > 500) {
