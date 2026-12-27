@@ -85,9 +85,15 @@ const QuickCallLogModal = lazy(() => import('./components/QuickCallLogModal'));
 
 function ModuleLoader() {
   return (
-    <div className="flex-1 flex items-center justify-center py-16 text-slate-500 text-xs gap-2" dir="rtl">
-      <Loader2 className="w-5 h-5 animate-spin text-[#009688]" />
-      <span>در حال بارگذاری ماژول...</span>
+    <div className="flex-1 min-w-0 p-4 md:p-6 space-y-4 animate-pulse" dir="rtl" aria-label="در حال آماده‌سازی بخش">
+      <div className="h-8 w-40 rounded-lg bg-slate-200" />
+      <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
+        {Array.from({ length: 4 }, (_, index) => <div key={index} className="h-24 rounded-xl border border-slate-100 bg-white" />)}
+      </div>
+      <div className="rounded-xl border border-slate-100 bg-white p-4 space-y-3">
+        <div className="h-5 w-32 rounded bg-slate-100" />
+        {Array.from({ length: 5 }, (_, index) => <div key={index} className="h-10 rounded-lg bg-slate-50" />)}
+      </div>
     </div>
   );
 }
@@ -836,12 +842,21 @@ export default function App() {
 
   if (isBootLoading && !bootstrap) {
     return (
-      <div
-        className="min-h-screen bg-[#f4f6f9] flex flex-col items-center justify-center gap-3 text-slate-700 font-sans"
-        dir="rtl"
-      >
-        <Loader2 className="w-8 h-8 animate-spin text-[#009688]" />
-        <p className="text-sm font-medium">در حال بارگذاری میزکار CRM صنعت‌پیش...</p>
+      <div className="min-h-screen bg-[#f6f7f8] p-4 md:p-6 font-sans" dir="rtl" aria-label="در حال آماده‌سازی CRM">
+        <div className="mx-auto max-w-[1600px] space-y-5 animate-pulse">
+          <div className="h-16 rounded-xl bg-[#1c2841]" />
+          <div className="grid grid-cols-[220px_minmax(0,1fr)] gap-4">
+            <div className="hidden md:block h-[70vh] rounded-xl bg-white border border-slate-100" />
+            <div className="space-y-4">
+              <div className="h-10 w-48 rounded-lg bg-slate-200" />
+              <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
+                {Array.from({ length: 4 }, (_, index) => <div key={index} className="h-24 rounded-xl bg-white border border-slate-100" />)}
+              </div>
+              <div className="h-[48vh] rounded-xl bg-white border border-slate-100" />
+            </div>
+          </div>
+          <p className="text-center text-xs text-slate-400">در حال آماده‌سازی اطلاعات میزکار…</p>
+        </div>
       </div>
     );
   }
