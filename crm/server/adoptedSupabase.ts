@@ -16,7 +16,7 @@ export function setSupabaseAuthCookies(req:IncomingMessage,res:ServerResponse,se
  const secure=process.env.NODE_ENV==='production'?'; Secure':'';
  const values=[
   `sp_crm_access=${session?.access_token || ''}; Path=/api; HttpOnly; SameSite=Lax; Max-Age=${session?.expires_in || 0}${secure}`,
-  `sp_crm_refresh=${session?.refresh_token || ''}; Path=/api; HttpOnly; SameSite=Lax; Max-Age=${session?2592000:0}${secure}`,
+  `sp_crm_refresh=${session?.refresh_token || ''}; Path=/api; HttpOnly; SameSite=Lax${session ? '' : '; Max-Age=0'}${secure}`,
  ];
  res.setHeader('Set-Cookie',values);
  req.headers.cookie=[...(req.headers.cookie || '').split(';').filter(value=>!/^\s*sp_crm_(access|refresh)=/.test(value)),`sp_crm_access=${session?.access_token || ''}`,`sp_crm_refresh=${session?.refresh_token || ''}`].join(';');
