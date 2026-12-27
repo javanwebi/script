@@ -73,10 +73,12 @@ function makeClient(rowsByTable: Record<string, any[]> = {}): SqlExecutor {
           const table = tables[index]?.[1];
           if (!table) throw new Error('Missing grouped CRM table in test SQL');
           const singleton = new Set([
-            'seller_profile', 'sanatpish_config', 'sync_state', 'settings_lists',
+            'schema_metadata', 'seller_profile', 'sanatpish_config', 'sync_state', 'settings_lists',
             'sms_gateway_config', 'system_settings', 'accounting_config', 'website_integration',
           ]);
-          const rows = singleton.has(table) ? [{ id: 1 }] : (rowsByTable[table] || []);
+          const rows = table === 'schema_metadata'
+            ? [{ id: 1, schema_version: '3.0.0', storage_engine: 'postgresql', supabase_compatible: true, updated_at: '2026-12-08T12:00:00.000Z', admin_claimed: false }]
+            : singleton.has(table) ? [{ id: 1 }] : (rowsByTable[table] || []);
           return { table_index: Number(match[1]), rows };
         }) };
       }
