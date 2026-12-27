@@ -35,6 +35,7 @@ interface SidebarProps {
   onToggleExpand: () => void;
   activeItem: string;
   onSelectItem: (item: string) => void;
+  onPrefetchItem?: (item: string) => void;
   effectiveAuth?: EffectiveAuthInfo;
   warningDealsCount?: number;
   proformasBadgeCount?: number;
@@ -258,6 +259,7 @@ export default function Sidebar({
   onToggleExpand,
   activeItem,
   onSelectItem,
+  onPrefetchItem,
   effectiveAuth,
   warningDealsCount = 0,
   proformasBadgeCount = 0,
@@ -337,7 +339,8 @@ export default function Sidebar({
                     onSelectItem(item.id);
                   }
                 }}
-                onMouseEnter={() => setHoveredItem(item.id)}
+                onMouseEnter={() => { setHoveredItem(item.id); onPrefetchItem?.(item.id); }}
+                onFocus={() => onPrefetchItem?.(item.id)}
                 onMouseLeave={() => setHoveredItem(null)}
                 className={`w-full flex items-center rounded transition-colors text-right cursor-pointer ${
                   isExpanded ? 'px-3 py-2 gap-3' : 'justify-center py-2.5'
@@ -380,6 +383,8 @@ export default function Sidebar({
                       <button
                         key={sub.id}
                         type="button"
+                        onPointerEnter={() => onPrefetchItem?.(sub.id)}
+                        onFocus={() => onPrefetchItem?.(sub.id)}
                         onClick={() => onSelectItem(sub.id)}
                         className={`w-full text-right px-2.5 py-1.5 rounded text-xs transition-colors cursor-pointer flex items-center gap-2 ${
                           isSubActive
@@ -420,6 +425,8 @@ export default function Sidebar({
                         <button
                           key={sub.id}
                           type="button"
+                          onPointerEnter={() => onPrefetchItem?.(sub.id)}
+                          onFocus={() => onPrefetchItem?.(sub.id)}
                           onClick={() => {
                             onSelectItem(sub.id);
                             setHoveredItem(null);
