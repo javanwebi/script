@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Inbox,
   Plus,
@@ -16,7 +16,7 @@ import {
   Loader2,
 } from 'lucide-react';
 import { CrmBootstrapData } from '../types';
-import { crmApi } from '../services/crmApi';
+import { crmApi, getInitialInquiryPage } from '../services/crmApi';
 import { formatPersianNumber, toPersianDigits } from '../utils/persian';
 
 interface InquiryDraftItem {
@@ -71,6 +71,10 @@ export default function InquiriesInboxView({
   onOpenProforma,
 }: InquiriesInboxViewProps) {
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const pageRequestRef = useRef<AbortController | null>(null);
+  const [pendingAssignments, setPendingAssignments] = useState<Record<string, string>>({});
+  const assignmentLocks = useRef(new Set<string>());
   const [channelFilter, setChannelFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('needs_action');
   const [assignedFilter, setAssignedFilter] = useState('');
@@ -78,10 +82,10 @@ export default function InquiriesInboxView({
   const [dateTo, setDateTo] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize] = useState(25);
-  const [pageData, setPageData] = useState<any[]>([]);
-  const [pageTotal, setPageTotal] = useState(0);
-  const [pageTotalPages, setPageTotalPages] = useState(1);
-  const [isPageLoading, setIsPageLoading] = useState(true);
+  const [pageData, setPageData] = useState<any[]>(() => getInitialInquiryPage(bootstrap.meta?.updatedAt)?.data || []);
+  const [pageTotal, setPageTotal] = useState(() => getInitialInquiryPage(bootstrap.meta?.updatedAt)?.total || 0);
+  const [pageTotalPages, setPageTotalPages] = useState(() => Math.max(1, getInitialInquiryPage(bootstrap.meta?.updatedAt)?.totalPages || 1));
+  const [isPageLoading, setIsPageLoading] = useState(() => !getInitialInquiryPage(bootstrap.meta?.updatedAt));
   const [pageError, setPageError] = useState('');
   const [listRefresh, setListRefresh] = useState(0);
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -108,32 +112,39 @@ export default function InquiriesInboxView({
   const filtered = pageData;
 
   useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedSearch(search.trim()), search.trim() ? 180 : 0);
+    return () => window.clearTimeout(timer);
+  }, [search]);
+
+  useEffect(() => {
     const controller = new AbortController();
-    const timer = window.setTimeout(() => {
-      const filters: Record<string, string | number | boolean> = {};
-      if (channelFilter !== 'all') filters.channel = channelFilter;
-      if (statusFilter !== 'all') filters.status = statusFilter;
-      if (assignedFilter) filters.assignedExpert = assignedFilter;
-      if (dateFrom) filters.dateFrom = dateFrom;
-      if (dateTo) filters.dateTo = dateTo;
-      setIsPageLoading(true);
-      setPageError('');
-      void crmApi.moduleData<any>('inquiries', {
-        page, pageSize, q: search, sort: 'createdAt', direction: 'desc', filters,
-      }, controller.signal).then((result) => {
-        if (controller.signal.aborted) return;
-        setPageData(result.data);
-        setPageTotal(result.total);
-        setPageTotalPages(Math.max(1, result.totalPages));
-      }).catch((error: any) => {
-        if (controller.signal.aborted || error?.name === 'AbortError') return;
-        setPageError(error?.message || 'بارگذاری کارتابل انجام نشد. دوباره تلاش کنید.');
-      }).finally(() => {
-        if (!controller.signal.aborted) setIsPageLoading(false);
-      });
-    }, 180);
-    return () => { window.clearTimeout(timer); controller.abort(); };
-  }, [page, pageSize, search, channelFilter, statusFilter, assignedFilter, dateFrom, dateTo, listRefresh, bootstrap.meta?.updatedAt]);
+    pageRequestRef.current = controller;
+    const filters: Record<string, string | number | boolean> = {};
+    if (channelFilter !== 'all') filters.channel = channelFilter;
+    if (statusFilter !== 'all') filters.status = statusFilter;
+    if (assignedFilter) filters.assignedExpert = assignedFilter;
+    if (dateFrom) filters.dateFrom = dateFrom;
+    if (dateTo) filters.dateTo = dateTo;
+    setIsPageLoading(true);
+    setPageError('');
+    void crmApi.moduleData<any>('inquiries', {
+      page, pageSize, q: debouncedSearch, sort: 'createdAt', direction: 'desc', filters,
+    }, controller.signal).then((result) => {
+      if (controller.signal.aborted) return;
+      setPageData(result.data);
+      setPageTotal(result.total);
+      setPageTotalPages(Math.max(1, result.totalPages));
+    }).catch((error: any) => {
+      if (controller.signal.aborted || error?.name === 'AbortError') return;
+      setPageData([]);
+      setPageTotal(0);
+      setPageTotalPages(1);
+      setPageError(error?.message || 'بارگذاری کارتابل انجام نشد. دوباره تلاش کنید.');
+    }).finally(() => {
+      if (!controller.signal.aborted) setIsPageLoading(false);
+    });
+    return () => { controller.abort(); if (pageRequestRef.current === controller) pageRequestRef.current = null; };
+  }, [page, pageSize, debouncedSearch, channelFilter, statusFilter, assignedFilter, dateFrom, dateTo, listRefresh, bootstrap.meta?.updatedAt]);
 
   const selectedContact = useMemo(
     () => bootstrap.contacts.find((c) => c.id === contactId) || null,
@@ -301,7 +312,8 @@ export default function InquiriesInboxView({
       ]);
       setNotes('');
       setNotice({ type: 'ok', text: 'استعلام جدید با اقلام انتخابی در صندوق یکپارچه ثبت شد.' });
-      await onRefresh();
+      setListRefresh(value => value + 1);
+      void onRefresh().catch(() => undefined);
     } catch (err: any) {
       setNotice({ type: 'err', text: err?.message || 'خطا در ثبت استعلام' });
     } finally {
@@ -312,8 +324,11 @@ export default function InquiriesInboxView({
   const handleStatusChange = async (id: string, status: string) => {
     setBusyId(id);
     try {
-      await crmApi.updateInquiry(id, { status });
-      await onRefresh();
+      const result = await crmApi.updateInquiry(id, { status });
+      pageRequestRef.current?.abort();
+      setPageData(current => current.map(record => record.id === id ? { ...record, status: result.data?.status ?? status } : record));
+      setListRefresh(value => value + 1);
+      void onRefresh().catch(() => undefined);
     } catch (err: any) {
       setNotice({ type: 'err', text: err?.message || 'خطا در تغییر وضعیت استعلام' });
     } finally {
@@ -322,16 +337,32 @@ export default function InquiriesInboxView({
   };
 
   const handleAssign = async (id: string, expertName: string) => {
-    setBusyId(id);
+    if (assignmentLocks.current.has(id)) return;
+    assignmentLocks.current.add(id);
+    setPendingAssignments(current => ({ ...current, [id]: expertName }));
+    setNotice(null);
     try {
-      const websiteProformaId = pageData.find((record) => record.id === id && record.sourceRecordType === 'website_proforma')?.sourceRecordId;
-      if (websiteProformaId) await crmApi.updateProforma(String(websiteProformaId), { assignedExpert: expertName });
-      else await crmApi.updateInquiry(id, { assignedExpert: expertName });
-      await onRefresh();
+      const row = pageData.find(record => record.id === id);
+      const websiteProformaId = row?.sourceRecordType === 'website_proforma' ? row.sourceRecordId : null;
+      const result = websiteProformaId
+        ? await crmApi.updateProforma(String(websiteProformaId), { assignedExpert: expertName })
+        : await crmApi.updateInquiry(id, { assignedExpert: expertName });
+      // Only after the API confirms the database commit, update the visible row.
+      pageRequestRef.current?.abort();
+      const committedExpert = String((result.data as any)?.assignedExpert ?? expertName);
+      setPageData(current => current.map(record => record.id === id ? { ...record, assignedExpert: committedExpert } : record));
+      setNotice({ type: 'ok', text: 'مسئول پیگیری ذخیره شد.' });
+      setListRefresh(value => value + 1);
+      void onRefresh().catch(() => undefined);
     } catch (err: any) {
       setNotice({ type: 'err', text: err?.message || 'خطا در ارجاع کارشناس' });
     } finally {
-      setBusyId(null);
+      assignmentLocks.current.delete(id);
+      setPendingAssignments(current => {
+        const next = { ...current };
+        delete next[id];
+        return next;
+      });
     }
   };
 
@@ -344,7 +375,8 @@ export default function InquiriesInboxView({
         type: 'ok',
         text: `استعلام با موفقیت به پیش‌فاکتور #${toPersianDigits(res.proforma?.proformaSerial || '')} و معامله تبدیل شد.`,
       });
-      await onRefresh();
+      setListRefresh(value => value + 1);
+      void onRefresh().catch(() => undefined);
     } catch (err: any) {
       setNotice({ type: 'err', text: err?.message || 'خطا در تبدیل استعلام به پیش‌فاکتور' });
     } finally {
@@ -545,8 +577,8 @@ export default function InquiriesInboxView({
                       <div className="flex items-center gap-1.5">
                         <UserCheck className="w-3.5 h-3.5 text-slate-400" />
                         <select
-                          value={inq.assignedExpert || ''}
-                          disabled={busyId === inq.id}
+                          value={pendingAssignments[inq.id] ?? inq.assignedExpert ?? ''}
+                          disabled={busyId === inq.id || Object.hasOwn(pendingAssignments, inq.id)}
                           onChange={(e) => handleAssign(inq.id, e.target.value)}
                           className="text-xs border border-slate-200 rounded px-2 py-1 bg-white"
                         >
@@ -557,6 +589,7 @@ export default function InquiriesInboxView({
                             </option>
                           ))}
                         </select>
+                        {Object.hasOwn(pendingAssignments, inq.id) && <span className="text-[10px] text-slate-500" role="status">در حال ذخیره</span>}
                       </div>
                     </td>
                     <td className="py-3 px-3 align-top space-y-1.5">

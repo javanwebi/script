@@ -294,7 +294,7 @@ declare const __CRM_RELEASE_MAPPING_TEXT__: string | undefined;
 
 export async function loadRelationalSnapshot(
   client: SqlExecutor,
-  options: { mappingPath?: string } = {},
+  options: { mappingPath?: string; roots?: readonly string[] } = {},
 ): Promise<RelationalSnapshot> {
   const root = repositoryRoot();
   const mappingPath = options.mappingPath || path.join(root, 'crm', 'docs', 'POSTGRESQL_FIELD_MAPPING.md');
@@ -337,11 +337,27 @@ export async function loadRelationalSnapshot(
 
   const { snapshotSkeleton, specs, orderedSpecs } = makeRelationalSchemaPlan(rules, tables);
   const snapshot = snapshotSkeleton;
+  // Root-scoped replacement transactions need only their declared collections
+  // and mapping ancestors. Unrelated business tables are never read or written.
+  const selectedTables = new Set<string>();
+  const include = (spec: RelationalTableSpec) => {
+    if (selectedTables.has(spec.name)) return;
+    selectedTables.add(spec.name);
+    if (spec.parent) {
+      const parent = specs.get(spec.parent.referencedTable);
+      if (!parent) throw new Error('CRM parent specification missing: ' + spec.name);
+      include(parent);
+    }
+  };
+  for (const spec of orderedSpecs) {
+    if (!options.roots || options.roots.includes(spec.prefix[0].key)) include(spec);
+  }
+  const readSpecs = orderedSpecs.filter(spec => selectedTables.has(spec.name));
   const rowsByTable = new Map<string, Record<string, any>[]>();
   const contextsByTable = new Map<string, Map<string, any>>();
   const rowKeys = new Map<string, unknown>();
 
-  for (const spec of orderedSpecs) {
+  for (const spec of readSpecs) {
     const table = tables.get(spec.name);
     if (!table) throw new Error('جدول CRM در schema مقصد وجود ندارد: ' + spec.name);
     const primaryKey = table.primaryKey[0];
@@ -394,7 +410,7 @@ export async function loadRelationalSnapshot(
 
   // Match children within the actual database parent, not the global query order.
   // Source parent order and lexical SQL parent-ID order are not equivalent.
-  for (const spec of orderedSpecs) {
+  for (const spec of readSpecs) {
     const table = tables.get(spec.name)!;
     const primaryKey = table.primaryKey[0];
     const rows = rowsByTable.get(spec.name) || [];

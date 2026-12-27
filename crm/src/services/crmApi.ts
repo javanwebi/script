@@ -22,12 +22,34 @@ let authEpoch = 0;
 const activeRequests = new Map<number, Set<AbortController>>();
 let requestSequence = 0;
 let onUnauthorizedHandler: (() => void) | null = null;
+type InquiryPage = { ok: boolean; version: string; data: any[]; page: number; pageSize: number; total: number; totalPages: number };
+let initialInquiryPage: { epoch: number; version: string; result: InquiryPage } | null = null;
+let inquiryPrefetch: { epoch: number; version: string; promise: Promise<void> } | null = null;
+let inquiryPrefetchGeneration = 0;
+function clearInquiryPrefetch() { initialInquiryPage = null; inquiryPrefetch = null; inquiryPrefetchGeneration++; }
+export function getInitialInquiryPage(version: string | undefined) {
+  return initialInquiryPage && inMemoryAuthToken && initialInquiryPage.epoch === authEpoch && initialInquiryPage.version === version
+    ? initialInquiryPage.result : null;
+}
+export function prefetchInitialInquiries(version: string | undefined) {
+  if (!version || !inMemoryAuthToken || getInitialInquiryPage(version)) return;
+  if (inquiryPrefetch?.epoch === authEpoch && inquiryPrefetch.version === version) return;
+  const epoch = authEpoch;
+  const generation = inquiryPrefetchGeneration;
+  const promise = crmApi.moduleData<any>('inquiries', { page: 1, pageSize: 25, sort: 'createdAt', direction: 'desc', filters: { status: 'needs_action' } })
+    .then(result => {
+      if (epoch === authEpoch && generation === inquiryPrefetchGeneration && result.version === version) initialInquiryPage = { epoch, version, result };
+    }).catch(() => { /* Navigation will perform its own authenticated request. */ })
+    .finally(() => { if (inquiryPrefetch?.promise === promise) inquiryPrefetch = null; });
+  inquiryPrefetch = { epoch, version, promise };
+}
 
 export function setAuthToken(token: string | null, bearer = true) {
   if (inMemoryAuthToken === token && bearerMode === bearer) return;
   inMemoryAuthToken = token;
   bearerMode = bearer;
   authEpoch += 1;
+  clearInquiryPrefetch();
   for (const controllers of activeRequests.values()) for (const controller of controllers) controller.abort();
   activeRequests.clear();
 }
@@ -58,6 +80,7 @@ async function requestJson<T>(url: string, options?: RequestInit): Promise<T> {
   const method = String(options?.method || 'GET').toUpperCase();
   const requestId = `crm-${++requestSequence}`;
   const isMutation = !['GET', 'HEAD', 'OPTIONS'].includes(method);
+  if (isMutation) clearInquiryPrefetch();
   if (isMutation && typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('crm:mutation-start', { detail: { requestId } }));
   }
