@@ -631,6 +631,7 @@ app.get('/api/crm/bootstrap', (req, res) => {
       try {
         const known = JSON.parse(knownHeader);
         if (known && typeof known === 'object' && !Array.isArray(known) &&
+            Object.keys(known).length > 0 && typeof known.meta === 'string' &&
             Object.values(known).every((value) => typeof value === 'string')) {
           return res.json({ ok: true, data: {}, hashes: known });
         }
