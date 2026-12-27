@@ -126,6 +126,17 @@ test('bootstrap delta skips sanitization payload when the authorized snapshot re
   assert.ok(first.data?.meta?.updatedAt);
   assert.ok(first.hashes && Object.keys(first.hashes).length > 0);
 
+  const invalidHintResponse = await fetch(`${baseUrl}/api/crm/bootstrap?delta=1`, {
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'X-CRM-Known-Version': String(first.data.meta.updatedAt),
+      'X-CRM-Known-Sections': '{}',
+    },
+  });
+  assert.equal(invalidHintResponse.status, 200);
+  const invalidHint = await invalidHintResponse.json() as any;
+  assert.ok(invalidHint.data?.meta?.updatedAt, 'empty hash hints must fall back to a complete authorized snapshot');
+
   const secondResponse = await fetch(`${baseUrl}/api/crm/bootstrap?delta=1`, {
     headers: {
       Authorization: `Bearer ${token}`,
