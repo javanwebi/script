@@ -268,7 +268,7 @@ test('durable Sepidar GET sync encrypts keys, persists changed stock, fences ove
       try { await assert.rejects(new PostgresCrmRepository().readVersioned(),/contacts.ci_forbidden_json/); }
       finally {
         await database().query("ALTER TABLE crm.contacts DROP COLUMN ci_forbidden_json");
-        invalidateRelationalTableMetadata(database());
+        invalidateRelationalTableMetadata();
       }
     } finally {
       if(server)await new Promise<void>((resolve,reject)=>server!.close(error=>error?reject(error):resolve()));
