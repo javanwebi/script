@@ -96,6 +96,8 @@ test('full CRM source snapshot imports and round-trips across every normalized P
     });
 
     const reloaded = await loadRelationalSnapshot(database(), { mappingPath });
+    const batchedRepositoryRead = await new PostgresCrmRepository({ mappingPath }).readVersioned();
+    assert.deepEqual(batchedRepositoryRead, { snapshot: reloaded.snapshot, revision: reloaded.revision }, 'batched read preserves all normalized data and native value types');
     let scopedSelects = 0;
     const scoped = await loadRelationalSnapshot({ query: async (sql, values) => {
       if (/^SELECT \* FROM crm\./i.test(sql)) scopedSelects++;
@@ -153,6 +155,8 @@ test('full CRM source snapshot imports and round-trips across every normalized P
         body: JSON.stringify({ companyName: 'CRM PostgreSQL Runtime Test', staffJobTitle: 'Persistent Staff Edit' }),
       });
       assert.equal(success.status, 200);
+      assert.match(success.headers.get('server-timing') || '', /crm-snapshot;dur=\d/);
+      assert.match(success.headers.get('server-timing') || '', /crm-commit;dur=\d/);
       assert.deepEqual(await success.json(), { ok: true });
       let afterWrite = await loadRelationalSnapshot(database(), { mappingPath });
       assert.equal(afterWrite.snapshot.systemSettings.companyName, 'CRM PostgreSQL Runtime Test');
