@@ -205,7 +205,7 @@ const allMenuItems: MenuItem[] = [
       { id: 'settings-leadSources', title: 'شیوه آشنایی' },
       { id: 'staff', title: 'کارکنان و دسترسی‌ها' },
       { id: 'integrations', title: 'اتصالات (حسابداری و سایت)' },
-      { id: 'sepidar', title: 'اتصال سپیدار (فقط‌خواندنی)' },
+      { id: 'sepidar', title: 'اتصال سپیدیار (فقط‌خواندنی)' },
       { id: 'automation', title: 'اتوماسیون فروش' },
     ],
   },

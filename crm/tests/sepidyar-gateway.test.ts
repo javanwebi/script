@@ -25,9 +25,9 @@ test('exact v1 POST read allowlist, fixed origin, preissued token and bounded bo
 test('legacy uses only paginated documented customer read and body token',async()=>{
   const legacy={...env,CRM_SEPIDYAR_GATEWAY_PROTOCOL:'legacy'};
   const out=await probeSepidyarGateway(legacy,'customers',{...credentials,loginToken:'opaque+/='},mock((url,init)=>{
-    assert.equal(url.pathname,'/api/GetPartyLimited');
+    assert.equal(url.pathname,'/api/GetPartyPartyPhonePartyAddress');
     assert.equal(new Headers(init.headers).has('Authorization'),false);
-    assert.deepEqual(JSON.parse(String(init.body)),{limited:10,skip:0,token:'opaque+/='});
+    assert.deepEqual(JSON.parse(String(init.body)),{entites:'',search:'',token:'opaque+/='});
     return Response.json({isOk:true,object:[]});
   }));
   assert.equal(out.itemCount,0);
