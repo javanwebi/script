@@ -20,10 +20,20 @@ export interface ModulePageQuery {
   direction: 'asc' | 'desc';
 }
 
+// Small in-memory cache keeps recently visited module pages immediately available.
+// Entries are still revalidated in the background when the source version changes.
+type ModulePageResult = { module: ModulePageConfig['module']; data: any[]; total: number; totalPages: number; version: string };
+const MODULE_PAGE_CACHE = new Map<string, ModulePageResult>();
+const MODULE_PAGE_CACHE_LIMIT = 60;
+
+function modulePageCacheKey(module: ModulePageConfig['module'], query: ModulePageQuery, search: string, filters: Record<string, string>) {
+  return JSON.stringify([module, query.page, query.pageSize, search, query.sort, query.direction, filters]);
+}
+
 export function useModuleDataPage(config: ModulePageConfig | null, sessionToken: string | null, sourceVersion?: string) {
   const [query, setQuery] = useState<ModulePageQuery>({ page: 1, pageSize: 25, q: '', filterValue: '', sort: '', direction: 'desc' });
   const [debouncedSearch, setDebouncedSearch] = useState('');
-  const [result, setResult] = useState<{ module: ModulePageConfig['module']; data: any[]; total: number; totalPages: number; version: string } | null>(null);
+  const [result, setResult] = useState<ModulePageResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -34,7 +44,7 @@ export function useModuleDataPage(config: ModulePageConfig | null, sessionToken:
   }, [config?.module, sessionToken]);
 
   useEffect(() => {
-    const timer = window.setTimeout(() => setDebouncedSearch(query.q.trim()), 220);
+    const timer = window.setTimeout(() => setDebouncedSearch(query.q.trim()), 180);
     return () => window.clearTimeout(timer);
   }, [query.q]);
 
@@ -44,20 +54,47 @@ export function useModuleDataPage(config: ModulePageConfig | null, sessionToken:
   }, [config?.filterField, query.filterValue]);
 
   useEffect(() => {
-    if (!config || !sessionToken) return;
-    const controller = new AbortController();
-    setLoading(true);
-    setError('');
-    void crmApi.moduleData<any>(config.module, {
+    if (!config || !sessionToken) {
+      setLoading(false);
+      return;
+    }
+    const requestQuery = {
       page: query.page,
       pageSize: query.pageSize,
       q: debouncedSearch,
       sort: query.sort || config.sorts[0]?.value || 'id',
       direction: query.direction,
       filters,
-    }, controller.signal).then((response) => {
+    };
+    const cacheKey = modulePageCacheKey(config.module, query, debouncedSearch, filters);
+    const cached = MODULE_PAGE_CACHE.get(cacheKey);
+    if (cached) {
+      // Refresh LRU position and paint cached data without waiting for the API.
+      MODULE_PAGE_CACHE.delete(cacheKey);
+      MODULE_PAGE_CACHE.set(cacheKey, cached);
+      setResult(cached);
+    }
+    setLoading(!cached);
+    setError('');
+
+    const controller = new AbortController();
+    void crmApi.moduleData<any>(config.module, requestQuery, controller.signal).then((response) => {
       if (controller.signal.aborted || getAuthToken() !== sessionToken) return;
-      setResult({ module: config.module, data: response.data, total: response.total, totalPages: Math.max(1, response.totalPages), version: response.version });
+      const next: ModulePageResult = {
+        module: config.module,
+        data: response.data,
+        total: response.total,
+        totalPages: Math.max(1, response.totalPages),
+        version: response.version,
+      };
+      MODULE_PAGE_CACHE.delete(cacheKey);
+      MODULE_PAGE_CACHE.set(cacheKey, next);
+      while (MODULE_PAGE_CACHE.size > MODULE_PAGE_CACHE_LIMIT) {
+        const oldestKey = MODULE_PAGE_CACHE.keys().next().value;
+        if (oldestKey === undefined) break;
+        MODULE_PAGE_CACHE.delete(oldestKey);
+      }
+      setResult(next);
     }).catch((cause: any) => {
       if (controller.signal.aborted || cause?.name === 'AbortError') return;
       setError(cause?.message || 'دریافت صفحه انجام نشد.');
