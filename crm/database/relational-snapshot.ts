@@ -344,7 +344,7 @@ export async function loadRelationalSnapshot(
     // Do not retain an incomplete schema snapshot after a failed validation.
     // Provisioning/migration may add these columns before the next retry on
     // the same database executor.
-    relationalMetadataCache.delete(client);
+    relationalMetadataCache.delete(cacheKey);
     throw new Error('CRM_ADOPTED_AUTH_SCHEMA_MISMATCH');
   }
   const jsonColumns = [...tables.values()].flatMap((table) =>
