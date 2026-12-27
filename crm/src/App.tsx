@@ -62,6 +62,33 @@ const OrderDossierPage = lazy(() => import('./components/dossier/OrderDossierPag
 const ProformaDossierPage = lazy(() => import('./components/dossier/ProformaDossierPage'));
 const PublicProformaPortalView = lazy(() => import('./components/PublicProformaPortalView'));
 
+
+// Warm the requested route's JavaScript on intent, without loading every
+// module or requesting any private records before navigation.
+function prefetchModuleCode(item: string) {
+  const load = item.startsWith('orders-') || item === 'orders' ? () => import('./components/OrdersShippingView')
+    : item.startsWith('analytics') ? () => import('./components/AnalyticsView')
+    : item.startsWith('settings') ? () => import('./components/settings/SettingsView')
+    : ({
+      workspace: () => import('./components/MyWorkspaceView'),
+      inquiries: () => import('./components/InquiriesInboxView'),
+      deals: () => Promise.all([import('./components/PipelineToolbar'), import('./components/PipelineBoard')]),
+      contacts: () => import('./components/ContactsView'),
+      proformas: () => import('./components/ProformasView'),
+      finance: () => import('./components/FinanceView'),
+      staff: () => import('./components/StaffRolesView'),
+      automation: () => import('./components/AutomationView'),
+      industrial: () => import('./components/IndustrialProfileView'),
+      'price-lists': () => import('./components/PriceListsView'),
+      activities: () => import('./components/ActivitiesView'),
+      integrations: () => import('./components/IntegrationsView'),
+      sepidar: () => import('./components/SepidarConnectionView'),
+      sms: () => import('./components/SMSView'),
+      cards: () => import('./components/CardsView'),
+    } as Record<string, () => Promise<unknown>>)[item];
+  if (load) void load().catch(() => { /* The lazy route may retry on navigation. */ });
+}
+
 const MODULE_PAGE_CONFIGS: Record<string, ModulePageConfig> = {
   contacts: { module: 'contacts', key: 'contacts', title: 'مشتریان', filterField: 'type', filterLabel: 'نوع مشتری', filterOptions: [{ value: 'person', label: 'شخص' }, { value: 'company', label: 'شرکت' }], sorts: [{ value: 'name', label: 'نام' }, { value: 'createdAtDate', label: 'تاریخ ایجاد' }, { value: 'updatedAt', label: 'آخرین ویرایش' }] },
   deals: { module: 'deals', key: 'deals', title: 'معاملات', filterField: 'status', filterLabel: 'وضعیت معامله', filterOptions: [{ value: 'Open', label: 'باز' }, { value: 'Won', label: 'موفق' }, { value: 'Lost', label: 'ناموفق' }], sorts: [{ value: 'updatedAt', label: 'آخرین تغییر' }, { value: 'createdAt', label: 'تاریخ ایجاد' }, { value: 'amount', label: 'مبلغ' }, { value: 'title', label: 'عنوان' }] },
@@ -281,6 +308,7 @@ export default function App() {
     setBootError(null);
     setIsBootLoading(true);
     setRefreshState('fresh');
+    prefetchModuleCode('workspace');
     void refreshBootstrap();
   }, [session?.token, refreshBootstrap]);
 
@@ -840,7 +868,7 @@ export default function App() {
     return <AuthGate onAuthenticated={(s) => setSession(s)} />;
   }
 
-  if (isBootLoading && !bootstrap) {
+  if (!bootstrap && (isBootLoading || !bootError)) {
     return (
       <div className="min-h-screen bg-[#f6f7f8] p-4 md:p-6 font-sans" dir="rtl" aria-label="در حال آماده‌سازی CRM">
         <div className="mx-auto max-w-[1600px] space-y-5 animate-pulse">
@@ -921,6 +949,7 @@ export default function App() {
         isExpanded={isSidebarExpanded}
         onToggleExpand={() => setIsSidebarExpanded(!isSidebarExpanded)}
         activeItem={activeNavModule}
+        onPrefetchItem={prefetchModuleCode}
         onSelectItem={(item) => {
           setActiveNavModule(item);
           setActiveDossier(null);

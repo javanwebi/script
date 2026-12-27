@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Lock, ShieldCheck, User, KeyRound, Mail, Building2, AlertCircle, Loader2, Eye, EyeOff } from 'lucide-react';
 import { crmApi, setAuthToken } from '../services/crmApi';
 import { AuthenticatedSession } from '../types';
@@ -17,7 +17,9 @@ interface AuthGateProps {
 }
 
 export default function AuthGate({ onAuthenticated }: AuthGateProps) {
-  const [loadingStatus, setLoadingStatus] = useState(true);
+  const restoreRef = useRef<AbortController | null>(null);
+  const manualEntryRef = useRef(false);
+  const submittingRef = useRef(false);
   const [requiresSetup, setRequiresSetup] = useState(false);
   const [companyName, setCompanyName] = useState('صنعت‌پیش');
   const [submitting, setSubmitting] = useState(false);
@@ -38,25 +40,22 @@ export default function AuthGate({ onAuthenticated }: AuthGateProps) {
   useEffect(() => {
     let active = true;
     const controller = new AbortController();
-    // Never leave the entry screen behind an unbounded status request.
-    // The manual login form remains available if status/auto-restore is slow.
+    // Render the login form immediately; status and cookie restore are optional background work.
     const statusDeadline = window.setTimeout(() => controller.abort(), 2500);
 
     crmApi
       .authStatus(controller.signal)
       .then(async (res) => {
-        if (!active) return;
+        if (!active || controller.signal.aborted) return;
         setRequiresSetup(Boolean(res.requiresSetup));
         if (res.companyName) setCompanyName(res.companyName);
-        // Show the login/setup form as soon as the lightweight status endpoint
-        // responds; do not wait for the optional cookie-session restore call.
-        setLoadingStatus(false);
 
         // Restore a valid HttpOnly-cookie session in the background.
-        if (res.ok && res.authMode === 'supabase' && !res.requiresSetup) {
+        if (!manualEntryRef.current && res.ok && res.authMode === 'supabase' && !res.requiresSetup) {
+          restoreRef.current = controller;
           try {
-            const me = await crmApi.me();
-            if (active && me?.ok && me.user && me.effective && me.expiresAt) {
+            const me = await crmApi.me(controller.signal);
+            if (active && !controller.signal.aborted && !manualEntryRef.current && me?.ok && me.user && me.effective && me.expiresAt) {
               const token = crypto.randomUUID();
               setAuthToken(token, false);
               onAuthenticated({
@@ -72,21 +71,18 @@ export default function AuthGate({ onAuthenticated }: AuthGateProps) {
         }
       })
       .catch((err) => {
-        if (!active) return;
-        if (err?.name === 'AbortError') {
-          setError('بررسی خودکار طول کشید؛ می‌توانید مستقیماً وارد شوید.');
-        } else {
-          setError(err?.message || 'خطا در برقراری ارتباط با سرور احراز هویت');
-        }
+        if (!active || manualEntryRef.current || err?.name === 'AbortError') return;
+        setError(err?.message || 'خطا در برقراری ارتباط با سرور احراز هویت');
       })
       .finally(() => {
         window.clearTimeout(statusDeadline);
-        if (active) setLoadingStatus(false);
+        if (restoreRef.current === controller) restoreRef.current = null;
       });
     return () => {
       active = false;
       window.clearTimeout(statusDeadline);
       controller.abort();
+      if (restoreRef.current === controller) restoreRef.current = null;
     };
   }, []);
 
@@ -105,6 +101,10 @@ export default function AuthGate({ onAuthenticated }: AuthGateProps) {
       setError('رمز عبور و تکرار آن یکسان نیستند.');
       return;
     }
+    if (submittingRef.current) return;
+    submittingRef.current = true;
+    manualEntryRef.current = true;
+    restoreRef.current?.abort();
     setSubmitting(true);
     try {
       const res = await crmApi.setupAdmin({
@@ -117,6 +117,7 @@ export default function AuthGate({ onAuthenticated }: AuthGateProps) {
     } catch (err: any) {
       setError(err?.message || 'خطا در ایجاد حساب مدیر مجموعه');
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   };
@@ -128,6 +129,10 @@ export default function AuthGate({ onAuthenticated }: AuthGateProps) {
       setError('لطفاً نام کاربری (یا ایمیل) و رمز عبور را وارد کنید.');
       return;
     }
+    if (submittingRef.current) return;
+    submittingRef.current = true;
+    manualEntryRef.current = true;
+    restoreRef.current?.abort();
     setSubmitting(true);
     try {
       const res = await crmApi.login(identifier.trim(), password);
@@ -135,6 +140,7 @@ export default function AuthGate({ onAuthenticated }: AuthGateProps) {
     } catch (err: any) {
       setError(err?.message || 'نام کاربری یا رمز عبور نادرست است.');
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   };
@@ -166,12 +172,7 @@ export default function AuthGate({ onAuthenticated }: AuthGateProps) {
         </div>
 
         <div className="p-6">
-          {loadingStatus ? (
-            <div className="py-10 flex flex-col items-center justify-center gap-3 text-slate-500 text-sm">
-              <Loader2 className="w-6 h-6 animate-spin text-[#E56B1E]" />
-              <span>در حال بررسی وضعیت سامانه...</span>
-            </div>
-          ) : requiresSetup ? (
+          {requiresSetup ? (
             <form onSubmit={handleSetupAdmin} className="space-y-4">
               <div className="bg-teal-50 border border-teal-200 rounded-lg p-3.5 text-xs text-teal-900 leading-relaxed flex gap-2.5">
                 <ShieldCheck className="w-5 h-5 text-[#E56B1E] flex-shrink-0 mt-0.5" />

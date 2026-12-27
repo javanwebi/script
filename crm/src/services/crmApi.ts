@@ -139,7 +139,7 @@ export const crmApi = {
       method: 'POST',
       body: JSON.stringify({ identifier, password }),
     }),
-  me: () => requestJson<any>('/api/crm/auth/me'),
+  me: (signal?: AbortSignal) => requestJson<any>('/api/crm/auth/me', { signal }),
   logout: () => requestJson<{ ok: boolean }>('/api/crm/auth/logout', { method: 'POST' }),
   changePassword: (currentPassword: string, newPassword: string) =>
     requestJson<{ ok: boolean }>('/api/crm/auth/change-password', {

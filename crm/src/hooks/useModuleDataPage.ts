@@ -20,66 +20,42 @@ export interface ModulePageQuery {
   direction: 'asc' | 'desc';
 }
 
-// Small in-memory cache keeps recently visited module pages immediately available.
-// Entries are still revalidated in the background when the source version changes.
+// Cache is local to this hook and discarded on session or source-version changes.
 type ModulePageResult = { module: ModulePageConfig['module']; data: any[]; total: number; totalPages: number; version: string };
-const MODULE_PAGE_CACHE = new Map<string, ModulePageResult>();
 const MODULE_PAGE_CACHE_LIMIT = 60;
-
-function modulePageCacheKey(sessionToken: string, module: ModulePageConfig['module'], query: ModulePageQuery, search: string, filters: Record<string, string>) {
-  // Never reuse data across authenticated sessions or staff identities.
-  return JSON.stringify([sessionToken, module, query.page, query.pageSize, search, query.sort, query.direction, filters]);
-}
+const DEFAULT_QUERY: ModulePageQuery = { page: 1, pageSize: 25, q: '', filterValue: '', sort: '', direction: 'desc' };
 
 export function useModuleDataPage(config: ModulePageConfig | null, sessionToken: string | null, sourceVersion?: string) {
-  const [query, setQuery] = useState<ModulePageQuery>({ page: 1, pageSize: 25, q: '', filterValue: '', sort: '', direction: 'desc' });
-  const [debouncedSearch, setDebouncedSearch] = useState('');
-  const [result, setResult] = useState<ModulePageResult | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
+  const scope = JSON.stringify([sessionToken, config?.module]);
+  const [queryState, setQueryState] = useState({ scope, value: DEFAULT_QUERY });
+  const query = queryState.scope === scope ? queryState.value : DEFAULT_QUERY;
+  const [searchState, setSearchState] = useState({ scope, value: '' });
+  const debouncedSearch = searchState.scope === scope ? searchState.value : '';
+  const cache = useMemo(() => new Map<string, ModulePageResult>(), [sessionToken, sourceVersion]);
+  const [outcome, setOutcome] = useState<{ key: string; error: string } | null>(null);
+  const [revision, setRevision] = useState(0);
 
   useEffect(() => {
-    setQuery((current) => ({ ...current, page: 1, q: '', filterValue: '', sort: '', direction: 'desc' }));
-    setResult(null);
-    setError('');
-  }, [config?.module, sessionToken]);
-
-  useEffect(() => {
-    const timer = window.setTimeout(() => setDebouncedSearch(query.q.trim()), 180);
+    const timer = window.setTimeout(() => setSearchState({ scope, value: query.q.trim() }), 180);
     return () => window.clearTimeout(timer);
-  }, [query.q]);
+  }, [scope, query.q]);
 
-  const filters = useMemo(() => {
+  const filters = useMemo<Record<string, string>>(() => {
     if (!config?.filterField || !query.filterValue) return {};
     return { [config.filterField]: query.filterValue };
   }, [config?.filterField, query.filterValue]);
+  const sort = query.sort || config?.sorts[0]?.value || 'id';
+  const cacheKey = config && sessionToken
+    ? JSON.stringify([sessionToken, sourceVersion, config.module, query.page, query.pageSize, debouncedSearch, sort, query.direction, filters])
+    : null;
 
   useEffect(() => {
-    if (!config || !sessionToken) {
-      setLoading(false);
-      return;
-    }
-    const requestQuery = {
-      page: query.page,
-      pageSize: query.pageSize,
-      q: debouncedSearch,
-      sort: query.sort || config.sorts[0]?.value || 'id',
-      direction: query.direction,
-      filters,
-    };
-    const cacheKey = modulePageCacheKey(sessionToken, config.module, query, debouncedSearch, filters);
-    const cached = MODULE_PAGE_CACHE.get(cacheKey);
-    if (cached) {
-      // Refresh LRU position and paint cached data without waiting for the API.
-      MODULE_PAGE_CACHE.delete(cacheKey);
-      MODULE_PAGE_CACHE.set(cacheKey, cached);
-      setResult(cached);
-    }
-    setLoading(!cached);
-    setError('');
-
+    if (!config || !sessionToken || !cacheKey) return;
     const controller = new AbortController();
-    void crmApi.moduleData<any>(config.module, requestQuery, controller.signal).then((response) => {
+    setOutcome(null);
+    void crmApi.moduleData<any>(config.module, {
+      page: query.page, pageSize: query.pageSize, q: debouncedSearch, sort, direction: query.direction, filters,
+    }, controller.signal).then((response) => {
       if (controller.signal.aborted || getAuthToken() !== sessionToken) return;
       const next: ModulePageResult = {
         module: config.module,
@@ -88,23 +64,30 @@ export function useModuleDataPage(config: ModulePageConfig | null, sessionToken:
         totalPages: Math.max(1, response.totalPages),
         version: response.version,
       };
-      MODULE_PAGE_CACHE.delete(cacheKey);
-      MODULE_PAGE_CACHE.set(cacheKey, next);
-      while (MODULE_PAGE_CACHE.size > MODULE_PAGE_CACHE_LIMIT) {
-        const oldestKey = MODULE_PAGE_CACHE.keys().next().value;
+      cache.delete(cacheKey);
+      cache.set(cacheKey, next);
+      while (cache.size > MODULE_PAGE_CACHE_LIMIT) {
+        const oldestKey = cache.keys().next().value;
         if (oldestKey === undefined) break;
-        MODULE_PAGE_CACHE.delete(oldestKey);
+        cache.delete(oldestKey);
       }
-      setResult(next);
+      setRevision((value) => value + 1);
     }).catch((cause: any) => {
-      if (controller.signal.aborted || cause?.name === 'AbortError') return;
-      setError(cause?.message || 'دریافت صفحه انجام نشد.');
-    }).finally(() => {
-      if (!controller.signal.aborted) setLoading(false);
+      if (controller.signal.aborted || cause?.name === 'AbortError' || getAuthToken() !== sessionToken) return;
+      // Do not display cached records after a failed authorization or fetch.
+      cache.delete(cacheKey);
+      setOutcome({ key: cacheKey, error: cause?.message || 'دریافت صفحه انجام نشد.' });
     });
     return () => controller.abort();
-  }, [config, sessionToken, sourceVersion, query.page, query.pageSize, query.sort, query.direction, debouncedSearch, filters]);
+  }, [cache, cacheKey, config, sessionToken, query.page, query.pageSize, debouncedSearch, sort, query.direction, filters]);
 
-  const update = (patch: Partial<ModulePageQuery>) => setQuery((current) => ({ ...current, ...patch, page: patch.page ?? 1 }));
+  // Read only the exact current session, module, version and query key at render
+  // time, rather than restoring old results in an effect after paint.
+  const result = useMemo(() => cacheKey ? cache.get(cacheKey) || null : null, [cache, cacheKey, revision, outcome]);
+  const error = cacheKey && outcome?.key === cacheKey ? outcome.error : '';
+  const loading = Boolean(cacheKey && !result && !error);
+  const update = (patch: Partial<ModulePageQuery>) => setQueryState((current) => ({
+    scope, value: { ...(current.scope === scope ? current.value : DEFAULT_QUERY), ...patch, page: patch.page ?? 1 },
+  }));
   return { query, update, result, loading, error };
 }
