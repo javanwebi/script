@@ -17,7 +17,7 @@ const errors:Record<string,string>={
  SEPIDYAR_GATEWAY_DISABLED:'پیکربندی امن هنوز روی سرور فعال نیست.',
  SEPIDYAR_GATEWAY_ENDPOINT_INVALID_OR_RUNTIME_DISABLED:'آدرس مجاز نیست یا محیط CRM عملیاتی نیست.',
  SEPIDYAR_GATEWAY_ACCESS_REJECTED:'درگاه توکن یا مجوز دسترسی را نپذیرفت.',
- SEPIDYAR_GATEWAY_CREDENTIALS_INVALID:'توکن JWT یا کلید API از نظر قالب معتبر نیست.',
+ SEPIDYAR_GATEWAY_CREDENTIALS_INVALID:'Login Token یا API Key خالی است یا نویسه‌های نامعتبر دارد؛ مقدارها را بدون فاصله ابتدا و انتها وارد کنید.',
  SEPIDYAR_GATEWAY_TIMEOUT:'زمان انتظار برای پاسخ درگاه تمام شد.',
  SEPIDYAR_GATEWAY_HTTP_FAILED:'درگاه پاسخ HTTP ناموفق برگرداند.',
  SEPIDYAR_GATEWAY_RESPONSE_REJECTED:'درگاه در پاسخ، خواندن اطلاعات را رد کرد.',
@@ -34,7 +34,7 @@ export function SepidyarGatewayProbePanel({status,request,onRefresh}:{status:Gat
    if(busy)return;
    setError('');setResult(null);
    const loginToken=token.current?.value.trim(),apiKey=key.current?.value.trim(),gatewayOrigin=origin.current?.value.trim();
-   if(!gatewayOrigin||!loginToken){setError('آدرس وب‌سرویس، Login Token و API Key را وارد کنید.');return;}
+   if(!gatewayOrigin||!loginToken||!apiKey){setError('آدرس وب‌سرویس، Login Token و API Key را کامل وارد کنید.');return;}
    setBusy(true);
    try{
      const response=await request({method:'POST',headers:{'Content-Type':'application/json'},signal:AbortSignal.timeout(15000),
@@ -60,7 +60,7 @@ export function SepidyarGatewayProbePanel({status,request,onRefresh}:{status:Gat
    <form onSubmit={submit} autoComplete="off" className="space-y-4">
      <fieldset disabled={busy} className="grid gap-4 sm:grid-cols-2">
        <label className="text-sm font-semibold">Login Token<input ref={token} type="password" dir="ltr" maxLength={4096} autoComplete="off" required className={input}/></label>
-       <label className="text-sm font-semibold">API Key (در صورت نیاز درگاه)<input ref={key} type="password" dir="ltr" maxLength={1024} autoComplete="off" className={input}/></label>
+       <label className="text-sm font-semibold">API Key<input ref={key} type="password" dir="ltr" maxLength={1024} autoComplete="off" className={input}/></label>
        <label className="text-sm font-semibold">نام هدر API Key<select value={apiKeyHeader} onChange={e=>setApiKeyHeader(e.target.value as 'x-api-key'|'api-key')} className={input}><option value="x-api-key">x-api-key</option><option value="api-key">api-key</option></select></label>
        <label className="text-sm font-semibold sm:col-span-2">منبع آزمون<select value={resource} onChange={e=>{setResource(e.target.value as Resource);setResult(null);setError('');}} className={input}>{Object.entries(names).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>
        <button type="submit" className="min-h-12 rounded-xl bg-teal-700 font-bold text-white disabled:opacity-50 sm:col-span-2">{busy?'در حال آزمون…':'آزمون اتصال و خواندن نمونه'}</button>
