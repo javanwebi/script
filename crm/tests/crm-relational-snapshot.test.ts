@@ -66,6 +66,20 @@ function makeClient(rowsByTable: Record<string, any[]> = {}): SqlExecutor {
       if (text.includes('information_schema.columns')) return { rows: metadata.columns };
       if (text.includes('table_constraints') && text.includes('PRIMARY KEY')) return { rows: metadata.primary };
       if (text.includes('table_constraints') && text.includes('FOREIGN KEY')) return { rows: metadata.foreign };
+      if (text.includes('UNION ALL') && text.includes('jsonb_agg(to_jsonb(t)')) {
+        const matches = [...text.matchAll(/SELECT (\d+)::int AS table_index, COALESCE\(jsonb_agg\(to_jsonb\(t\)/g)];
+        const tables = [...text.matchAll(/FROM crm\."([^"]+)" AS t/g)];
+        return { rows: matches.map((match, index) => {
+          const table = tables[index]?.[1];
+          if (!table) throw new Error('Missing grouped CRM table in test SQL');
+          const singleton = new Set([
+            'seller_profile', 'sanatpish_config', 'sync_state', 'settings_lists',
+            'sms_gateway_config', 'system_settings', 'accounting_config', 'website_integration',
+          ]);
+          const rows = singleton.has(table) ? [{ id: 1 }] : (rowsByTable[table] || []);
+          return { table_index: Number(match[1]), rows };
+        }) };
+      }
       const tableMatch = text.match(/FROM crm\."([^"]+)"/i);
       if (tableMatch) {
         const table = tableMatch[1];
