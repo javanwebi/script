@@ -15,6 +15,7 @@ on:
       - 'crm/scripts/sync-sepidyar-customers.ts'
       - 'crm/tests/sepidyar-login-client.test.ts'
       - 'crm/tests/sepidyar-contact-sync.test.ts'
+      - 'crm/tests/crm-postgres-sepidyar-contact-import.integration.test.ts'
       - 'crm/server.ts'
       - 'crm/package.json'
       - 'crm/tests/crm-postgres-*.test.ts'
@@ -120,6 +121,10 @@ jobs:
       - name: Apply migration 0009 (nullable price_list_id) on real PostgreSQL
         run: |
           psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/migrations/0009_crm_website_inquiry_nullable_price_list.sql
+      - name: Verify Login-based Sepidyar contact import with real PostgreSQL
+        env:
+          CRM_ROUNDTRIP_TEST_DATABASE_URL: postgresql://postgres:ci_only_not_production@127.0.0.1:5432/sanatpish_crm
+        run: node --import tsx --test crm/tests/crm-postgres-sepidyar-contact-import.integration.test.ts
 
       - name: Verify transactional outbox + real-time WS delivery on real PostgreSQL
         env:
