@@ -127,9 +127,10 @@ export const crmApi = {
   sepidarOperationalPage: (resource:'prices'|'stock',offset:number,itemId:string,signal:AbortSignal) =>
     requestJson<{ok:boolean;data:SepidarOperationalPage}>(`/api/crm/sepidar/${resource}?${new URLSearchParams({offset:String(offset),...(itemId?{itemId}:{})})}`,{signal}),
   // Authentication & Sessions
-  authStatus: () =>
+  authStatus: (signal?: AbortSignal) =>
     requestJson<{ ok: boolean; requiresSetup: boolean; envAdminConfigured: boolean; companyName: string; authMode?: 'supabase' }>(
-      '/api/crm/auth/status'
+      '/api/crm/auth/status',
+      { signal }
     ),
   setupAdmin: (payload: { fullName: string; username: string; email: string; password: string }) =>
     requestJson<any>('/api/crm/auth/setup-admin', { method: 'POST', body: JSON.stringify(payload) }),
