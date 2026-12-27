@@ -4,7 +4,7 @@ import { fetchAllSepidyarCustomers } from '../server/sepidyarLoginClient.ts';
 
 test('uses proven Login then paginated Party/Get Bearer flow and keeps only customers', async () => {
   const calls: Array<{url:string;init:RequestInit}> = [];
-  const request: typeof fetch = async (input, init={}) => {
+  const request: typeof fetch = async (input, init: RequestInit = {}) => {
     const url = String(input); calls.push({url,init});
     if (url.endsWith('/api/auth/Authentication/Login')) {
       assert.equal(init.method, 'POST');
