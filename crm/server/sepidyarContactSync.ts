@@ -75,8 +75,10 @@ export async function applySepidyarContactSync(client:Sql,rows:SepidyarParty[],o
     const p=rows[i],item=plan.rows[i],name=fullName(p),type=normalizedType(p.partyType);
     const city=[p.cityTitle,p.provinceTitle].filter(Boolean).join('، ')||null;
     const nationalId=p.economicCode||p.identificationCode;
-    const values=[name,type,p.title,p.phone,p.email,p.code,nationalId,city,p.address,p.zipCode,
-      p.maximumCredit??0,now];
+    const nationalId=p.economicCode||p.identificationCode;
+    const city=[p.cityTitle,p.provinceTitle].filter(Boolean).join('، ')||null;
+    const description=p.partyType?'Sepidyar party type: '+p.partyType:null;
+    const credit=p.maximumCredit;
     if(item.action==='create'){
       const id='cnt-sepidyar-'+p.partyId+'-'+randomUUID();
       await client.query(`
@@ -90,16 +92,16 @@ export async function applySepidyarContactSync(client:Sql,rows:SepidyarParty[],o
           created_at_date,raw_date,updated_at,accent_color,last_external_sync_at
         ) VALUES($1,'crm',$2,$3,$4,$5,$6,$7,$8,$8,$9,$10,$11,$12,'Sepidyar Sync',NULL,'E',
           'cash',0,$13,0,0,0,0,0,0,false,'','','not_created',$14,$14,$14,'teal',$14)`,
-        [id,item.externalId,...values.slice(0,11),p.partyType?'Sepidyar party type: '+p.partyType:null,now]);
+        [id,item.externalId,name,type,p.title,p.phone,p.email,p.code,nationalId,city,p.address,description,p.maximumCredit??0,now]);
       created++;
     }else{
       await client.query(`
         UPDATE crm.contacts SET
           name=$2,type=$3,company_name=$4,phone=$5,email=$6,customer_code=$7,accounting_code=$7,
           national_or_economic_id=$8,city=$9,address=$10,description=COALESCE($11,description),
-          payment_profile_credit_limit=$12,last_external_sync_at=$13,updated_at=$13
+          payment_profile_credit_limit=COALESCE($12,payment_profile_credit_limit),last_external_sync_at=$13,updated_at=$13
         WHERE id=$1 AND source_system='crm' AND external_id=$14`,
-        [item.contactId,...values.slice(0,11),now,item.externalId]);
+        [item.contactId,name,type,p.title,p.phone,p.email,p.code,nationalId,city,p.address,description,credit,now,item.externalId]);
       updated++;
     }
   }
