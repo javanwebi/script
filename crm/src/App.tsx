@@ -199,7 +199,11 @@ export default function App() {
       do {
         state.queued = false;
         try {
-          const res = await crmApi.bootstrapDelta(controller.signal, bootstrapHashesRef.current);
+          const res = await crmApi.bootstrapDelta(
+            controller.signal,
+            bootstrapHashesRef.current,
+            bootstrapVersionRef.current || undefined,
+          );
           if (controller.signal.aborted || getAuthToken() !== sessionToken || refreshRequestRef.current !== state) return;
           if (background && !state.queued && unsavedEditTrackerRef.current.isDirty()) {
             setRefreshState('update_available');
