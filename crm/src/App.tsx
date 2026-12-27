@@ -370,6 +370,7 @@ export default function App() {
     let disposed = false;
     let realtimeClient: CrmRealtimeClient | null = null;
     let fallbackTimer: number | undefined;
+    let websocketConnectTimer: number | undefined;
     let observedVersion = '';
     let pending = false;
     let consecutiveFailures = 0;
@@ -417,6 +418,10 @@ export default function App() {
         lastEventId: null,
         onEvent: handleRealtimeEvent,
         onConnect: () => {
+          if (websocketConnectTimer !== undefined) {
+            window.clearTimeout(websocketConnectTimer);
+            websocketConnectTimer = undefined;
+          }
           stopFallbackPolling();
           setRefreshState('fresh');
           consecutiveFailures = 0;
@@ -483,12 +488,19 @@ export default function App() {
       }
     };
 
-    void startWebSocket();
-    startFallbackPolling();
+    // Do not issue revision-poll requests while the primary WebSocket is
+    // connecting. Start the fallback only if the upgrade/ticket path fails
+    // to connect within the bounded grace period.
+    void startWebSocket().catch(() => startFallbackPolling());
+    websocketConnectTimer = window.setTimeout(() => {
+      websocketConnectTimer = undefined;
+      if (isCurrent() && !realtimeClient?.isConnected()) startFallbackPolling();
+    }, 5_000);
 
     const wake = () => {
       if (isCurrent() && !realtimeClient?.isConnected()) {
-        startWebSocket();
+        stopFallbackPolling();
+        void startWebSocket().catch(() => startFallbackPolling());
       }
     };
     document.addEventListener('visibilitychange', wake);
@@ -498,6 +510,7 @@ export default function App() {
       disposed = true;
       realtimeClient?.disconnect();
       stopFallbackPolling();
+      if (websocketConnectTimer !== undefined) window.clearTimeout(websocketConnectTimer);
       document.removeEventListener('visibilitychange', wake);
       window.removeEventListener('online', wake);
       if (versionRequestRef.current?.token === sessionToken) versionRequestRef.current.controller.abort();
