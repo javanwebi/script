@@ -56,7 +56,7 @@ test('transactional outbox writes + delivers to authorized WebSocket clients on 
     const listener = await database().connect();
     try {
       await listener.query('LISTEN crm_events');
-      const notification = new Promise((resolve, reject) => {
+      const notification = new Promise<{ channel?: string; payload?: string }>((resolve, reject) => {
         const timer = setTimeout(() => reject(new Error('CRM_OUTBOX_NOTIFY_TIMEOUT')), 2_000);
         listener.once('notification', (message) => { clearTimeout(timer); resolve(message); });
       });
