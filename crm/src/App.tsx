@@ -443,11 +443,18 @@ export default function App() {
     const startFallbackPolling = () => {
       if (fallbackTimer !== undefined) return;
       const checkRevision = async () => {
-        if (!isCurrent()) return;
+        if (!isCurrent()) {
+          fallbackTimer = undefined;
+          return;
+        }
         const controller = new AbortController();
+        let nextDelay = 250;
         try {
           const result = await crmApi.bootstrapVersion(controller.signal, observedVersion || bootstrapVersionRef.current || undefined);
-          if (!isCurrent() || controller.signal.aborted) return;
+          if (!isCurrent() || controller.signal.aborted) {
+            fallbackTimer = undefined;
+            return;
+          }
           const version = String(result.version || '');
           if (!version) throw new Error('Invalid CRM revision');
           observedVersion = version;
@@ -468,6 +475,7 @@ export default function App() {
             setRefreshState('fresh');
           }
         } catch (err: any) {
+          nextDelay = POLL_FALLBACK_MS;
           consecutiveFailures += 1;
           if (isCurrent() && !controller.signal.aborted && err?.name !== 'AbortError') {
             if (consecutiveFailures >= MAX_FAILURES) {
@@ -476,7 +484,11 @@ export default function App() {
           }
         }
         if (isCurrent() && !disposed) {
-          fallbackTimer = window.setTimeout(checkRevision, POLL_FALLBACK_MS);
+          // Keep the authenticated revision long-poll listener available between changes.
+          // Failed requests back off; successful checks reconnect promptly.
+          fallbackTimer = window.setTimeout(checkRevision, nextDelay);
+        } else {
+          fallbackTimer = undefined;
         }
       };
       fallbackTimer = window.setTimeout(checkRevision, POLL_FALLBACK_MS);
@@ -493,9 +505,9 @@ export default function App() {
     startFallbackPolling();
 
     const wake = () => {
-      if (isCurrent() && !realtimeClient?.isConnected()) {
-        startWebSocket();
-      }
+      if (!isCurrent()) return;
+      startFallbackPolling();
+      if (!realtimeClient?.isConnected()) void startWebSocket();
     };
     document.addEventListener('visibilitychange', wake);
     window.addEventListener('online', wake);
