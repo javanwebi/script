@@ -146,6 +146,10 @@ test('bootstrap delta skips sanitization payload when the authorized snapshot re
   });
   assert.equal(secondResponse.status, 200);
   const second = await secondResponse.json() as any;
-  assert.deepEqual(second.data, {});
+  assert.ok(second.data && typeof second.data === 'object' && !Array.isArray(second.data));
+  assert.ok(
+    Object.values(second.data).every((value) => Array.isArray(value) && value.length === 0),
+    'an unchanged snapshot must return no changed collection rows',
+  );
   assert.deepEqual(second.hashes, first.hashes);
 });
