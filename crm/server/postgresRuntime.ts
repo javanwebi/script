@@ -217,7 +217,7 @@ export function createPostgresCrmRuntime(repository: RuntimeRepository = new Pos
         req.path === '/api/crm/auth/status' ||
         req.path === '/api/crm/bootstrap' ||
         req.path === '/api/crm/bootstrap/version' ||
-        req.path.startsWith('/api/crm/modules/')
+        /^\/api\/crm\/modules\/(contacts|inquiries|deals|proformas|orders|payments|activities|supply|shipments|returns|cheques)$/.test(req.path)
       );
 
     void createStore(readOnlyRequest).then((store) => {
