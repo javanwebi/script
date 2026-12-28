@@ -82,3 +82,21 @@ The two protocols must remain separate adapters. Do not send v1 credentials or r
 - A failed/partial cycle preserves the last good data and visibly marks the affected resource stale/failed.
 - No CRM-owned price, order, reservation, payment, or fulfillment state is overwritten.
 - All integration tests pass before merge; production deployment remains a separate explicit approval.
+
+
+## Phase 1 implementation — read-only V1 transport
+
+Branch `feat/sepidar-v1-operational-sync` now contains:
+
+- `crm/server/sepidyarV1ReadClient.ts`: a separate V1 adapter. It logs in once per read cycle, obtains a short-lived JWT, and reads only the allowlisted Party/Get, Item/Get, ItemStockSummary/Get, and Stock/Get resources.
+- Pagination is sequential (100 rows/page), bounded (100,000 rows/resource), duplicate IDs are checked, and each resource response must match its verified envelope and stable ID field.
+- HTTP is refused except HTTPS or the exact previously operator-approved host with an explicit test-only opt-in. Credentials and JWTs are never logged or returned.
+- A failed HTTP/application response, malformed envelope, duplicate conflict, timeout, or response-size overflow raises an explicit error. The caller must not replace a last-good snapshot on these errors.
+- `crm/tests/sepidyar-v1-read-client.test.ts`: mocked contract tests for login, bearer authorization, all four resource envelopes, error handling, duplicate identities, invalid origins, and test-only HTTP.
+- The isolated CRM PostgreSQL workflow now runs this client test when a PR is opened.
+
+Phase 1 deliberately does not enable production polling, store credentials, write CRM records, or deploy anything. The client contract is implemented, but the live test still needs to run against CI and then be exercised against the real Windows gateway. The observed PriceNoteItem/Get SQL transaction failure remains blocked; it is not silently mapped to an empty price feed.
+
+## Next phase
+
+Phase 2 will add a separate encrypted V1 connection configuration, durable lease/worker, per-resource last-good snapshots and statuses, then connect the verified source records to CRM-owned read models without overwriting local sales, pricing, payment, stock reservation, or fulfillment data.
