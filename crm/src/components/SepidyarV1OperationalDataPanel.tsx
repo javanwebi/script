@@ -1,8 +1,8 @@
 import {useEffect,useState} from 'react';
 import {getStaffBearerToken} from '../services/crmApi';
-import {Database,RefreshCw,AlertCircle} from 'lucide-react';
+import {Database,RefreshCw,AlertCircle,ChevronDown} from 'lucide-react';
 
-type Resource='customers'|'products'|'warehouses'|'stockSummary'|'partyPhones'|'partyAddresses'|'itemStocks'|'units'|'saleTypes'|'locations'|'currencies';
+export type Resource='customers'|'products'|'warehouses'|'stockSummary'|'partyPhones'|'partyAddresses'|'itemStocks'|'units'|'saleTypes'|'locations'|'currencies';
 type Props={resource:Resource};
 type Result={status:string;records:Record<string,unknown>[];total:number;readAt:string|null;lastSuccessAt:string|null;errorCode:string|null;page:number;pageSize:number;totalPages:number;hasMore:boolean};
 const config:Record<Resource,{title:string;empty:string;columns:Array<[string,string]>}>={
@@ -26,6 +26,19 @@ const config:Record<Resource,{title:string;empty:string;columns:Array<[string,st
 };
 const format=(value:unknown)=>typeof value==='boolean'?(value?'بله':'خیر'):value===null||value===undefined?'—':typeof value==='number'?value.toLocaleString('fa-IR'):typeof value==='object'?JSON.stringify(value):String(value);
 const statusText:Record<string,string>={ok:'همگام‌سازی موفق',failed:'آخرین دریافت ناموفق؛ داده قبلی حفظ شده',pending:'در انتظار اولین دریافت',not_configured:'اتصال V1 پیکربندی نشده',not_selected:'این منبع انتخاب نشده',stale:'داده قدیمی'};
+export function SepidyarV1OperationalDataDisclosure({resource}:{resource:Resource}){
+ const [open,setOpen]=useState(false);
+ const meta=config[resource];
+ return <section className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+  <button type="button" aria-expanded={open} onClick={()=>setOpen(value=>!value)}
+   className="flex w-full items-center justify-between gap-3 px-4 py-3 text-right hover:bg-slate-50">
+   <span className="text-sm font-semibold text-slate-800">{meta.title}</span>
+   <ChevronDown size={16} className={open?'rotate-180 transition-transform':'transition-transform'}/>
+  </button>
+  {open&&<div className="border-t border-slate-100 p-3"><SepidyarV1OperationalDataPanel resource={resource}/></div>}
+ </section>;
+}
+
 export default function SepidyarV1OperationalDataPanel({resource}:Props){
  const [page,setPage]=useState(1);
  const [data,setData]=useState<Result|null>(null);
