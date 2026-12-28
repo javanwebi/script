@@ -209,6 +209,33 @@ async function persistVerifiedReferenceRows(client:Sql,binding:string,resource:R
   `,[binding,resource,JSON.stringify(mapped),generation,readAt]);
 }
 
+/** Resolve a CRM contact only against the active source identity; never match by phone or name. */
+export async function resolveSepidyarV1ContactPartyRef(client:Sql,sourceBinding:string,contactId:string):Promise<string|null>{
+  const contact=await client.query("SELECT external_id FROM crm.contacts WHERE id=$1 AND source_system='sepidyar_v1'",[contactId]);
+  const externalId=contact.rows[0]?.external_id;
+  const prefix='sepidyar:'+sourceBinding+':';
+  const suffix=typeof externalId==='string'&&externalId.startsWith(prefix)?externalId.slice(prefix.length):'';
+  return /^\d{1,10}$/.test(suffix)?suffix:null;
+}
+
+/** Reference data is isolated by source binding and, for customer detail, by the resolved party ID. */
+export async function readSepidyarV1ReferencePage(client:Sql,input:{
+  sourceBinding:string;resource:string;pageSize:number;offset:number;partyRef:string|null;
+}){
+  const {sourceBinding,resource,pageSize,offset,partyRef}=input;
+  const result=await client.query(`
+    SELECT external_id,party_ref,is_main,type_code,phone,address,location_ref,zip_code,title,city_title,province_title,
+      item_ref,stock_ref,stock_code,stock_title,item_title,item_code,number,parent_ref,read_at
+    FROM crm.sepidyar_v1_reference_records
+    WHERE source_binding=$1 AND resource=$2 AND ($5::bigint IS NULL OR party_ref=$5::bigint)
+    ORDER BY is_main DESC NULLS LAST,external_id LIMIT $3 OFFSET $4
+  `,[sourceBinding,resource,pageSize,offset,partyRef]);
+  const count=await client.query(
+    'SELECT count(*)::int AS total,max(read_at) AS read_at FROM crm.sepidyar_v1_reference_records WHERE source_binding=$1 AND resource=$2 AND ($3::bigint IS NULL OR party_ref=$3::bigint)',
+    [sourceBinding,resource,partyRef]);
+  return {records:result.rows,total:Number(count.rows[0]?.total??0),readAt:count.rows[0]?.read_at??null};
+}
+
 /** Save a V1 configuration only after the caller has verified the allowed origin and login. */
 export async function configureSepidyarV1Sync(
   client:Sql,
