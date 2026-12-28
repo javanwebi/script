@@ -118,7 +118,7 @@ The operator's live read-only probe confirmed HTTP 200 and JSON envelopes for:
 - Location/Get: `data.locations`, stable key `locationId`, hierarchy field `parent`.
 - Currency/Get: `data.currencys`, stable key `currencyID`.
 
-These seven resources are enabled as read-only, paginated source records in the dedicated Sepidyar integration panel. Their original payload is retained in `crm.sepidyar_v1_reference_records`, uniquely keyed by `(source_binding, resource, external_id)`. A repeated import with an existing key uses `ON CONFLICT DO NOTHING`; it does not add a duplicate or replace the first imported payload. Product, warehouse and stock normalized tables and the original source snapshots likewise preserve first-imported records on duplicate keys. Repeated customer imports leave existing CRM contacts untouched.
+These seven resources are enabled as read-only, paginated source records in the dedicated Sepidyar integration panel. Their observed fields are stored in typed relational columns in `crm.sepidyar_v1_reference_records`, uniquely keyed by `(source_binding, resource, external_id)`. A repeated import with an existing key uses `ON CONFLICT DO NOTHING`; it does not add a duplicate or replace the first imported values. No JSON/JSONB payload column is introduced. Product, warehouse and stock normalized tables and the original source snapshots likewise preserve first-imported records on duplicate keys. Repeated customer imports leave existing CRM contacts untouched.
 
 Still blocked pending a successful live read and stable ID confirmation:
 - Grouping/Get: live HTTP 500.
