@@ -80,7 +80,7 @@ async function readJson(response: Response): Promise<unknown> {
     await reader.cancel().catch(() => undefined);
   }
 }
-function normalizeParty(value: unknown): SepidyarParty {
+export function normalizeSepidyarParty(value: unknown): SepidyarParty {
   if (!object(value) || !Number.isSafeInteger(value.partyId) || typeof value.name !== 'string') {
     throw new SepidyarLoginError('SEPIDYAR_PARTY_MAPPING_INVALID');
   }
@@ -158,7 +158,7 @@ export async function fetchAllSepidyarCustomers(options: SepidyarClientOptions):
     const rows = body.data.party;
     if (rows.length > PAGE_SIZE) throw new SepidyarLoginError('SEPIDYAR_PARTY_PAGE_INVALID');
     for (const raw of rows) {
-      const party = normalizeParty(raw);
+      const party = normalizeSepidyarParty(raw);
       const previous = byId.get(party.partyId);
       if (previous && JSON.stringify(previous) !== JSON.stringify(party)) {
         throw new SepidyarLoginError('SEPIDYAR_PARTY_ID_CONFLICT');

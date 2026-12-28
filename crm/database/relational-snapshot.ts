@@ -357,6 +357,9 @@ export async function loadRelationalSnapshot(
         // Migration 0006 stores only bounded, validated vendor read projections here.
         // This cache is not part of the CRM business snapshot or repository write plan.
         !(table.name === 'sepidar_sync_snapshots' && columnName === 'rows' && column.dataType === 'jsonb') &&
+        // Sepidyar Gateway v1 stores bounded, validated source snapshots separately
+        // from the CRM business snapshot, matching the native V101 read projection.
+        !(table.name === 'sepidyar_v1_sync_snapshots' && columnName === 'rows' && column.dataType === 'jsonb') &&
         // The transactional outbox is infrastructure, not part of the CRM
         // business snapshot or relational mapping. Its bounded event payload
         // is intentionally JSONB for durable event replay.

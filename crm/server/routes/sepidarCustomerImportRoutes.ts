@@ -8,8 +8,10 @@ import { fetchAllSepidyarCustomers, SepidyarLoginError } from '../sepidyarLoginC
 import { applySepidyarContactSync, planSepidyarContactSync } from '../sepidyarContactSync.ts';
 import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
-import { requireStaffAuth } from '../auth.ts';
+import { hasStaffPermission, requireStaffAuth } from '../auth.ts';
 import { sepidarCustomerFeaturePolicy } from '../sepidarCustomerImport.ts';
+import { verifySepidyarV1Login, SepidyarV1ReadError } from '../sepidyarV1ReadClient.ts';
+import { configureSepidyarV1Sync, runSepidyarV1SyncCycle, SepidyarV1SyncServiceError } from '../sepidyarV1SyncService.ts';
 
 function isPublicIpv4(address:string):boolean {
   const parts=address.split('.').map(Number);
@@ -167,6 +169,129 @@ export function createSepidarCustomerImportRouter({statusOnly=false,allowProvisi
     }finally{loginImportActive=false;}
   });
   if(statusOnly&&!allowProvisionedResources)return router;
+  // Dedicated Gateway V1 routes. These are deliberately independent from the
+  // native V101 feature flags and never expose credentials or source payloads.
+  router.get('/api/crm/sepidyar-v1/status',requireStaffAuth,async(req,res)=>{
+    res.set('Cache-Control','no-store');
+    if(!req.staffAuth?.isSuperAdmin)return res.status(403).json({ok:false,code:'SEPIDYAR_V1_FORBIDDEN'});
+    try{
+      const data=await transaction(async client=>{
+        const config=await client.query(`
+          SELECT source_binding,origin,resources,enabled,generation,state,last_attempt_at,last_success_at,lease_until
+          FROM crm.sepidyar_v1_sync_config WHERE id=1
+        `);
+        if(!config.rows.length)return {configured:false,resources:[]};
+        const row=config.rows[0];
+        const states=await client.query(`
+          SELECT resource,state,last_attempt_at,last_success_at,last_error_code,last_row_count
+          FROM crm.sepidyar_v1_sync_resource_state WHERE source_binding=$1 AND resource=ANY($2::text[]) ORDER BY resource
+        `,[row.source_binding,row.resources]);
+        return {configured:true,origin:row.origin,resources:row.resources,enabled:row.enabled,
+          generation:Number(row.generation),state:row.state,lastAttemptAt:row.last_attempt_at,
+          lastSuccessAt:row.last_success_at,leaseUntil:row.lease_until,items:states.rows.map(x=>({
+            resource:x.resource,state:x.state,lastAttemptAt:x.last_attempt_at,lastSuccessAt:x.last_success_at,
+            errorCode:x.last_error_code,rowCount:x.last_row_count
+          }))};
+      });
+      return res.json({ok:true,sync:data});
+    }catch{return res.status(503).json({ok:false,code:'SEPIDYAR_V1_STATUS_UNAVAILABLE'});}
+  });
+  router.get('/api/crm/sepidyar-v1/resources/:resource',requireStaffAuth,async(req,res)=>{
+    res.set('Cache-Control','no-store');
+    const resource=String(req.params.resource||'');
+    if(!['products','warehouses','stockSummary'].includes(resource))
+      return res.status(404).json({ok:false,code:'SEPIDYAR_V1_RESOURCE_NOT_FOUND'});
+    const auth=req.staffAuth;
+    const canRead=Boolean(auth&&(auth.isSuperAdmin||
+      (resource==='products'&&hasStaffPermission(auth,'price_lists','view'))||
+      (resource!=='products'&&hasStaffPermission(auth,'supply','view'))));
+    if(!canRead)return res.status(403).json({ok:false,code:'SEPIDYAR_V1_FORBIDDEN'});
+    const pageRaw=typeof req.query.page==='string'?Number(req.query.page):1;
+    const sizeRaw=typeof req.query.pageSize==='string'?Number(req.query.pageSize):50;
+    const page=Number.isSafeInteger(pageRaw)&&pageRaw>0?Math.min(pageRaw,1000000):1;
+    const pageSize=Number.isSafeInteger(sizeRaw)&&sizeRaw>0?Math.min(sizeRaw,100):50;
+    const offset=(page-1)*pageSize;
+    try{
+      const data=await transaction(async client=>{
+        const config=await client.query('SELECT source_binding,resources FROM crm.sepidyar_v1_sync_config WHERE id=1 AND enabled=true');
+        if(!config.rows.length)return {status:'not_configured',records:[],total:0,readAt:null};
+        const row=config.rows[0];
+        if(!(row.resources as string[]).includes(resource))return {status:'not_selected',records:[],total:0,readAt:null};
+        const state=await client.query(
+          'SELECT state,last_success_at,last_error_code,last_row_count FROM crm.sepidyar_v1_sync_resource_state WHERE source_binding=$1 AND resource=$2',
+          [row.source_binding,resource]
+        );
+        let records:any[]=[];
+        let total=0;
+        let readAt:string|null=null;
+        if(resource==='products'){
+          const result=await client.query(`
+            SELECT external_id,code,title,unit_title,unit_ref,sale_unit_ref,sellable,is_active,read_at
+            FROM crm.sepidyar_v1_products WHERE source_binding=$1 ORDER BY code,external_id
+            LIMIT $2 OFFSET $3
+          `,[row.source_binding,pageSize,offset]);
+          const count=await client.query('SELECT count(*)::int AS total,max(read_at) AS read_at FROM crm.sepidyar_v1_products WHERE source_binding=$1',[row.source_binding]);
+          records=result.rows;total=Number(count.rows[0]?.total??0);readAt=count.rows[0]?.read_at??null;
+        }else if(resource==='warehouses'){
+          const result=await client.query(`
+            SELECT external_id,code,title,phone,address,account_sl_ref,is_active,read_at
+            FROM crm.sepidyar_v1_warehouses WHERE source_binding=$1 ORDER BY code,external_id
+            LIMIT $2 OFFSET $3
+          `,[row.source_binding,pageSize,offset]);
+          const count=await client.query('SELECT count(*)::int AS total,max(read_at) AS read_at FROM crm.sepidyar_v1_warehouses WHERE source_binding=$1',[row.source_binding]);
+          records=result.rows;total=Number(count.rows[0]?.total??0);readAt=count.rows[0]?.read_at??null;
+        }else{
+          const result=await client.query(`
+            SELECT external_id,item_ref,warehouse_ref,tracing_ref,unit_ref,fiscal_year_ref,
+              input_quantity,output_quantity,quantity,sale_quantity,sale_with_reserve_quantity,
+              item_code,item_title,stock_code,stock_title,unit_title,fiscal_year_title,read_at
+            FROM crm.sepidyar_v1_stock_balances WHERE source_binding=$1
+            ORDER BY item_code,warehouse_ref,external_id LIMIT $2 OFFSET $3
+          `,[row.source_binding,pageSize,offset]);
+          const count=await client.query('SELECT count(*)::int AS total,max(read_at) AS read_at FROM crm.sepidyar_v1_stock_balances WHERE source_binding=$1',[row.source_binding]);
+          records=result.rows;total=Number(count.rows[0]?.total??0);readAt=count.rows[0]?.read_at??null;
+        }
+        return {status:state.rows[0]?.state??'pending',records,total,readAt,
+          lastSuccessAt:state.rows[0]?.last_success_at??null,errorCode:state.rows[0]?.last_error_code??null,
+          page,pageSize,totalPages:Math.ceil(total/pageSize),hasMore:offset+records.length<total};
+      });
+      return res.json({ok:true,data});
+    }catch{return res.status(503).json({ok:false,code:'SEPIDYAR_V1_RESOURCE_READ_FAILED'});}
+  });
+  router.post('/api/crm/sepidyar-v1/configure',requireStaffAuth,async(req,res)=>{
+    res.set('Cache-Control','no-store');
+    if(!req.staffAuth?.isSuperAdmin)return res.status(403).json({ok:false,code:'SEPIDYAR_V1_FORBIDDEN'});
+    if(!req.is('application/json'))return res.status(415).json({ok:false,code:'SEPIDYAR_V1_JSON_REQUIRED'});
+    if(!req.body||typeof req.body!=='object'||Array.isArray(req.body)||
+      Object.keys(req.body).some(k=>!['origin','username','password','resources'].includes(k)))
+      return res.status(400).json({ok:false,code:'SEPIDYAR_V1_INPUT_INVALID'});
+    try{
+      const input={origin:req.body.origin,username:req.body.username,password:req.body.password};
+      await verifySepidyarV1Login(input);
+      const configured=await transaction(client=>configureSepidyarV1Sync(client,{
+        ...input,resources:req.body.resources
+      }));
+      return res.json({ok:true,configured:{generation:configured.generation,resources:configured.resources}});
+    }catch(error){
+      const code=error instanceof SepidyarV1ReadError||error instanceof SepidyarV1SyncServiceError
+        ?error.code:'SEPIDYAR_V1_CONFIGURATION_FAILED';
+      const status=code==='SEPIDYAR_V1_ORIGIN_NOT_ALLOWED'||code==='SEPIDYAR_V1_SELECTION_INVALID'||
+        code==='SEPIDYAR_V1_CREDENTIALS_INVALID'?400:
+        code==='SEPIDYAR_V1_AUTH_REJECTED'||code==='SEPIDYAR_V1_LOGIN_REJECTED'||code==='SEPIDYAR_V1_TOKEN_MISSING'?401:503;
+      return res.status(status).json({ok:false,code});
+    }
+  });
+  router.post('/api/crm/sepidyar-v1/sync',requireStaffAuth,async(req,res)=>{
+    res.set('Cache-Control','no-store');
+    if(!req.staffAuth?.isSuperAdmin)return res.status(403).json({ok:false,code:'SEPIDYAR_V1_FORBIDDEN'});
+    if(!req.is('application/json')||!req.body||typeof req.body!=='object'||Array.isArray(req.body)||Object.keys(req.body).length!==0)
+      return res.status(400).json({ok:false,code:'SEPIDYAR_V1_SYNC_INPUT_INVALID'});
+    try{return res.json({ok:true,result:await runSepidyarV1SyncCycle()});}
+    catch(error){
+      const code=error instanceof SepidyarV1SyncServiceError?error.code:'SEPIDYAR_V1_SYNC_FAILED';
+      return res.status(503).json({ok:false,code});
+    }
+  });
   router.post(resourcesPath,requireStaffAuth,async(req,res)=>{
     res.set('Cache-Control','no-store');
     const env=resourceEnv();

@@ -41,9 +41,13 @@ test('the production mount exposes a guarded opt-in Sepidyar customer import', (
     'GET /api/crm/sepidar/resource-preview',
     'GET /api/crm/sepidar/resources/:resource',
     'GET /api/crm/sepidar/stock',
+    'GET /api/crm/sepidyar-v1/resources/:resource',
+    'GET /api/crm/sepidyar-v1/status',
     'POST /api/crm/contacts/:id/sepidar/link',
     'POST /api/crm/sepidar/login-import',
     'POST /api/crm/sepidar/resource-preview',
+    'POST /api/crm/sepidyar-v1/configure',
+    'POST /api/crm/sepidyar-v1/sync',
   ]);
   const importRoutes=read('crm/server/routes/sepidarCustomerImportRoutes.ts');
   assert.match(importRoutes,/CRM_SEPIDYAR_LOGIN_IMPORT_ENABLED!=='1'/);

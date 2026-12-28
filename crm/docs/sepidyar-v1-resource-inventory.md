@@ -1,0 +1,107 @@
+# Sepidyar Gateway v1 — Read-only resource inventory
+
+Date: 2026-12-28
+Branch: feat/sepidar-v1-operational-sync
+Purpose: establish a verified, fail-closed inventory before adding resources to the operational sync worker.
+
+## Authentication and transport
+
+- Login: POST /api/auth/Authentication/Login with username/password.
+- The observed Swagger security scheme is HTTP Bearer JWT.
+- The operator-verified server origin currently recorded in the project is http://78.39.83.109:8585.
+- This origin is plaintext HTTP. Do not send production credentials or enable unattended production sync over a public network using this transport. Require HTTPS or a private authenticated tunnel first.
+- Keep this adapter separate from the native Sepidar GenerationVersion 101 adapter.
+- Only explicitly reviewed Get operations may be added to the read-only importer. Never call Save, Delete, ToInvoice, Generate, webhook, or other mutation/side-effect operations.
+
+## Endpoint inventory from the supplied Swagger export
+
+The export lists these candidate read operations. Listing in Swagger is not proof that the endpoint works, returns JSON, or has a validated response mapping.
+
+| CRM resource | Sepidyar v1 read endpoint | Request contract observed | Current evidence / gate |
+|---|---|---|---|
+| Customers / parties | POST /api/v1/Party/Get | GetPartyRequest; partyId, type, partyCode, partyName, paging | Live read completed: 331 unique parties across 4 pages; returned fields include partyId, isCustomer, isVendor, code, name, lastName. Import must filter isCustomer=true and preserve non-customer parties separately |
+| Customer phones | POST /api/v1/PartyPhone/Get | GetPartyPhoneRequest | Response shape and live access not yet verified |
+| Customer addresses | POST /api/v1/PartyAddress/Get | GetPartyAddressRequest | Response shape and live access not yet verified |
+| Products | POST /api/v1/Item/Get | GetItemRequest; itemID, code, title, unitRef, stockRef, saleTypeRef, paging | Live read completed: 13,730 unique items across 138 pages; itemID is numeric. Item/Get includes nested itemStock and priceNoteItem arrays, but the inspected priceNoteItem arrays were empty |
+| Stock detail | POST /api/v1/ItemStock/Get | GetItemStockRequest | Response shape and live access not yet verified |
+| Stock summary | POST /api/v1/ItemStockSummary/Get | GetItemStockSummaryRequest; stockRef, itemRef, tracingRef, unitRef, fiscalYearRef, paging | Live read completed: 10,426 unique rows across 105 pages; data.itemstocksummary and itemStockSummaryID confirmed. Quantity fields include quantity, inputQuantity, outputQuantity, saleQuantity, saleWithReserveQuantity |
+| Warehouses | POST /api/v1/Stock/Get | GetStockRequest | Live read completed: 2 warehouses; data.stocks and stockID confirmed, with code, title, isActive |
+| Units of measure | POST /api/v1/Unit/Get | GetUnitRequest | Response shape and live access not yet verified |
+| Sale types | POST /api/v1/SaleType/Get | GetSaleTypeRequest | Response shape and live access not yet verified |
+| Customer/item groupings | POST /api/v1/Grouping/Get | GetGroupingRequest | Group type/filter semantics and response shape not yet verified |
+| Geographic locations | POST /api/v1/Location/Get | GetLocationRequest | Hierarchy and response shape not yet verified |
+| Currencies | POST /api/v1/Currency/Get | GetCurrencyRequest | Response shape and live access not yet verified |
+| Price rows | POST /api/v1/PriceNoteItem/Get | GetPriceNoteItemRequest; itemRef, saleTypeRef, priceNoteItemID, paging | Direct endpoint returned HTTP 400; inspected all 13,730 Item/Get rows and found zero nested priceNoteItem rows. Price synchronization remains blocked; do not fabricate prices from Item.fee or other fields |
+| Proformas / quotations | POST /api/v1/Quotation/Get | GetQuotationRequest; quotationId, customerPartyCode, customerPattyRef, paging | Route/request schema exists; live read, response envelope, line-item shape, and side-effect-free behavior still require verification |
+| Final invoices | POST /api/v1/Invoice/Get | GetInvoiceRequest; invoiceId, quotationId, customerPartyCode, customerPattyRef, paging | Route/request schema exists; live read, response envelope, line-item shape, and side-effect-free behavior still require verification |
+| Returned invoices | POST /api/v1/ReturnedInvoice/Get | GetReturnedInvoiceRequest | Not part of initial sales import; response and scope need review |
+
+## Important Swagger limitations
+
+- Several GET-named operations are exposed as HTTP POST. The verb alone does not establish read-only behavior; only the exact Get operations above are candidates, and they must be live-probed before enabling unattended reads.
+- The supplied Swagger export advertises application/octet-stream for several 200 responses even though the observed Party/Get endpoint returned a JSON envelope. Do not infer a shared JSON response schema from the request DTOs.
+- Request DTOs are not response DTOs. Do not infer line-item tables, nested relation names, stable external IDs, or CRM destination columns from request schemas.
+- Quotation/Get includes optional flags named autoCreateAccountingVoucher and autoCreateReceiptAfterInvoice in its request DTO. Do not send these flags; omit them entirely until the vendor confirms their semantics and the endpoint is proven side-effect-free.
+- PriceNoteItem/Get remains blocked by the observed upstream SQL transaction error. Retry only as a read probe with bounded backoff; do not use undocumented legacy Plugin endpoints as fallback.
+- Save/Delete/ToInvoice and GenerateItemPriceQuantity are explicitly outside this read-only integration.
+
+## Implementation order and release gates
+
+1. Secure the transport to the Windows gateway (HTTPS or private authenticated tunnel) before production credentials or a durable worker are enabled.
+2. Probe each selected Get endpoint independently using an operator-authorized account. Record HTTP status, application status, response content type, envelope keys, array key, stable ID field, row count, and a redacted sample. Never persist credentials/JWT in logs.
+3. Add a resource to the worker allowlist only after its response contract and stable external key are confirmed.
+4. Model prerequisites explicitly: stock rows require products + warehouses; prices require products + sale types + customer grouping (and units where the returned price row references them); quotations/invoices require customers + products + units + currencies + sale types.
+5. Persist each resource independently with source_system='sepidyar_v1', source_binding, external ID, generation, and read timestamp. Use a transaction per resource so one source failure does not invalidate other successful resources.
+6. Keep imported source documents read-only and visibly distinguish them from CRM/site-originated proformas and invoices.
+7. Upsert into operational tables only after a schema audit proves the destination table, constraints, uniqueness rules, and ownership policy. Preserve manually maintained CRM records and A–E price lists.
+8. Remove resource-count limits only after the complete verified allowlist and dependency graph are represented consistently in UI, API validation, and database constraints.
+
+## Current release decision
+
+Not production-ready. The current PR is an isolated adapter/probe foundation. It is not a complete durable sync implementation and must not be merged or deployed as completion of the requested integration. No production migration or deployment is authorized by this document. The counts above are from the operator's 2026-12-28 read-only inspection; they are evidence for the inspected account and are not permanent expected counts.
+
+
+## Durable V1 sync implementation status (2026-12-28)
+
+The branch now contains a first durable snapshot sync path for the four verified resources:
+- AES-256-GCM encryption of username/password using the mandatory server-only `CRM_SEPIDYAR_V1_ENCRYPTION_KEY` (32 bytes, base64 or 64-character hex). The JWT is still obtained afresh for each sync and is never persisted.
+- Super-admin-only endpoints: `GET /api/crm/sepidyar-v1/status`, `POST /api/crm/sepidyar-v1/configure`, and `POST /api/crm/sepidyar-v1/sync`.
+- Configuration verifies JWT login before persisting the encrypted credentials and selected resource allowlist.
+- A production PostgreSQL worker runs every 60 seconds, uses a database lease, and syncs each resource independently.
+- Successful resources atomically replace their own last-good snapshot; failed resources update only their own status and preserve their last-good snapshot.
+- Lease ownership and generation are checked before committing a resource snapshot to prevent an old worker from overwriting a newer configuration.
+- A dedicated Persian RTL V1 panel is mounted in the Sepidyar connection page. It exposes only the four verified sources and clearly marks other Swagger candidate resources as not yet validated.
+
+Operational prerequisite: configure `CRM_SEPIDYAR_V1_ENCRYPTION_KEY` as a stable server-only secret before enabling this service. Do not put it in Vite/client environment variables, repository files, or logs. The origin must be HTTPS, including a private tunnel endpoint; the currently verified public HTTP endpoint is intentionally rejected for production.
+
+Important scope boundary: this phase persists source snapshots and reports per-resource status. It does NOT yet upsert product, stock, warehouse or imported customer rows into every operational CRM table. It must not be described as complete operational module integration until those mappings and read paths are separately implemented and verified.
+
+
+## Resource selection cap correction
+
+The native V101 connector inventory contains 13 declared resources. The former seven-resource cap has been raised to all 13 in:
+- `crm/server/sepidarV101Customer.ts` (server-side allowlist size),
+- `crm/src/components/SepidarResourcesPreviewPanel.tsx` (UI selection limit),
+- additive migration `0011_crm_sepidar_unlimited_resource_selection.sql` (PostgreSQL constraint).
+
+The separate JWT V1 adapter remains limited to its four independently verified resources until the remaining V1 endpoints have live response and identity contracts. The 13-source V101 selection change does not assert that all 13 JWT V1 endpoints are verified.
+
+
+## Customer source identity
+
+Imported Party/Get contacts are now stored with `crm.contacts.source_system='sepidyar_v1'` and a stable `external_id` derived from the source binding plus `partyId`. Migration `0012_crm_sepidyar_v1_contact_source.sql` extends the existing source-system check without changing existing values. The contact importer updates only records already owned by `sepidyar_v1`; a matching manually owned CRM accounting code is treated as a conflict, not adopted or overwritten.
+
+
+## Normalized product and inventory destinations
+
+Migration `0013_crm_sepidyar_v1_operational_reference_tables.sql` adds source-owned relational destinations based on the observed live response fields:
+- `crm.sepidyar_v1_products`: itemID, code, title, unit, unitRef, saleUnitRef, sellable and isActive.
+- `crm.sepidyar_v1_warehouses`: stockID, code, title, phone, address, accountSLRef and isActive.
+- `crm.sepidyar_v1_stock_balances`: itemStockSummaryID, itemRef, stockRef, tracingRef, unitRef, fiscalYearRef, quantities and the returned item/stock/unit/fiscal-year labels.
+
+All three retain `source_binding`, external IDs, generation and read timestamp. The original source records remain in the dedicated last-good JSON snapshot table; the operational tables themselves contain only normalized relational columns. Stock rows have foreign keys to the same source's product and warehouse rows; selection automatically requires both dependencies and the worker processes products, warehouses, then stock. These source-owned tables do not overwrite manually curated `crm.price_list_items` or A–E prices. The remaining work is to connect the CRM catalog, inventory and sales screens to these verified source tables through explicit read paths.
+
+
+## CRM module read paths
+
+The normalized V1 source tables are now exposed through the super-admin read-only paginated route `GET /api/crm/sepidyar-v1/resources/:resource`. The catalog view in Price Lists displays V1 products separately from manually curated A–E price rows; the Orders/Supply view displays V1 warehouses and stock balances separately from native V101 snapshots and manual supply requests. These screens cannot edit source rows or write back to Sepidyar.

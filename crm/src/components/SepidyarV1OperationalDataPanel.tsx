@@ -1,0 +1,67 @@
+import {useEffect,useState} from 'react';
+import {getStaffBearerToken} from '../services/crmApi';
+import {Database,RefreshCw,AlertCircle} from 'lucide-react';
+
+type Resource='products'|'warehouses'|'stockSummary';
+type Props={resource:Resource};
+type Result={status:string;records:Record<string,unknown>[];total:number;readAt:string|null;lastSuccessAt:string|null;errorCode:string|null;page:number;pageSize:number;totalPages:number;hasMore:boolean};
+const config:Record<Resource,{title:string;empty:string;columns:Array<[string,string]>}>={
+ products:{title:'کالاهای مرجع سپیدیار',empty:'هنوز کالایی از سپیدیار دریافت نشده است.',columns:[
+  ['external_id','شناسه سپیدار'],['code','کد کالا'],['title','عنوان کالا'],['unit_title','واحد'],['unit_ref','شناسه واحد'],['is_active','فعال']
+ ]},
+ warehouses:{title:'انبارهای سپیدیار',empty:'هنوز انباری از سپیدیار دریافت نشده است.',columns:[
+  ['external_id','شناسه سپیدار'],['code','کد انبار'],['title','عنوان انبار'],['phone','تلفن'],['address','نشانی'],['is_active','فعال']
+ ]},
+ stockSummary:{title:'موجودی کالا در انبارهای سپیدیار',empty:'هنوز موجودی از سپیدیار دریافت نشده است.',columns:[
+  ['item_ref','شناسه کالا'],['item_code','کد کالا'],['item_title','عنوان کالا'],['warehouse_ref','شناسه انبار'],['stock_title','انبار'],['quantity','موجودی'],['unit_title','واحد'],['fiscal_year_title','سال مالی']
+ ]}
+};
+const format=(value:unknown)=>typeof value==='boolean'?(value?'بله':'خیر'):value===null||value===undefined?'—':typeof value==='number'?value.toLocaleString('fa-IR'):String(value);
+const statusText:Record<string,string>={ok:'همگام‌سازی موفق',failed:'آخرین دریافت ناموفق؛ داده قبلی حفظ شده',pending:'در انتظار اولین دریافت',not_configured:'اتصال V1 پیکربندی نشده',not_selected:'این منبع انتخاب نشده',stale:'داده قدیمی'};
+export default function SepidyarV1OperationalDataPanel({resource}:Props){
+ const [page,setPage]=useState(1);
+ const [data,setData]=useState<Result|null>(null);
+ const [error,setError]=useState('');
+ const [refresh,setRefresh]=useState(0);
+ useEffect(()=>{
+  const controller=new AbortController();
+  setData(null);setError('');
+  const headers=new Headers();
+  const token=getStaffBearerToken();if(token)headers.set('Authorization',`Bearer ${token}`);
+  fetch(`/api/crm/sepidyar-v1/resources/${resource}?page=${page}&pageSize=50`,{
+   headers,credentials:'same-origin',cache:'no-store',signal:controller.signal
+  }).then(async response=>{
+   const body=await response.json().catch(()=>null);
+   if(!response.ok||!body?.ok)throw new Error('V1_RESOURCE_READ_FAILED');
+   if(!controller.signal.aborted)setData(body.data as Result);
+  }).catch(()=>{
+   if(!controller.signal.aborted)setError('دریافت اطلاعات منبع از CRM انجام نشد.');
+  });
+  return()=>controller.abort();
+ },[resource,page,refresh]);
+ const meta=config[resource];
+ return <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm" dir="rtl">
+  <div className="flex flex-wrap items-start justify-between gap-3">
+   <div><h3 className="text-sm font-bold text-slate-900">{meta.title}</h3>
+    <p className="mt-1 text-xs text-slate-500">داده مرجع سپیدیار؛ فقط‌خواندنی و جدا از اطلاعات دستی CRM و قیمت‌های A تا E</p></div>
+   <button type="button" onClick={()=>setRefresh(x=>x+1)} className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-2 text-xs"><RefreshCw size={14}/>بازخوانی</button>
+  </div>
+  {!data&&!error&&<p role="status" className="mt-3 text-xs text-slate-500">در حال دریافت اطلاعات…</p>}
+  {error&&<p role="alert" className="mt-3 flex items-center gap-2 rounded-lg bg-rose-50 p-3 text-xs text-rose-800"><AlertCircle size={15}/>{error}</p>}
+  {data&&<>
+   <div className={'mt-3 rounded-lg p-3 text-xs '+(data.status==='ok'?'bg-emerald-50 text-emerald-800':'bg-amber-50 text-amber-900')}>
+    {statusText[data.status]??data.status} · {data.total.toLocaleString('fa-IR')} رکورد
+    {data.readAt&&' · آخرین دریافت: '+new Date(data.readAt).toLocaleString('fa-IR')}
+    {data.errorCode&&' · '+data.errorCode}
+   </div>
+   {data.records.length?<div className="mt-3 overflow-x-auto"><table className="w-full whitespace-nowrap text-right text-xs"><thead className="bg-slate-50"><tr>{meta.columns.map(([key,label])=><th key={key} className="p-2 font-semibold">{label}</th>)}</tr></thead><tbody>
+    {data.records.map((row,index)=><tr key={String(row.external_id??index)} className="border-b border-slate-100">{meta.columns.map(([key])=><td key={key} className="p-2">{format(row[key])}</td>)}</tr>)}
+   </tbody></table></div>:<p className="mt-3 text-xs text-slate-500">{meta.empty}</p>}
+   <div className="mt-3 flex items-center justify-between text-xs text-slate-500">
+    <button type="button" disabled={page<=1} onClick={()=>setPage(x=>Math.max(1,x-1))} className="rounded border px-3 py-2 disabled:opacity-40">قبلی</button>
+    <span>صفحه {page.toLocaleString('fa-IR')} از {Math.max(1,data.totalPages).toLocaleString('fa-IR')}</span>
+    <button type="button" disabled={!data.hasMore} onClick={()=>setPage(x=>x+1)} className="rounded border px-3 py-2 disabled:opacity-40">بعدی</button>
+   </div>
+  </>}
+ </section>;
+}

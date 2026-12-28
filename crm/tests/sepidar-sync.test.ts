@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {generateKeyPairSync} from 'node:crypto';
 import {createSepidarSyncWorker, type SepidarSnapshot} from '../server/sepidarSync.ts';
+import {SEPIDAR_SELECTION_LIMIT,isSepidarV101Resource} from '../server/sepidarV101Customer.ts';
 
 const {publicKey} = generateKeyPairSync('rsa', {modulusLength: 2048});
 const env = {
@@ -112,4 +113,13 @@ test('rejects aggressive intervals',()=>{
     intervalMs:1000, connection:async()=>({env,credentials,resources:['stock']}),
     sink:{commit:async()=>{}},
   }), /SEPIDAR_SYNC_INTERVAL_INVALID/);
+});
+
+
+test('V101 selection allowlist includes all 13 declared source resources',()=>{
+ const resources=['customers','products','prices','warehouses','stock','proformas','invoices',
+  'units','properties','customerGroups','saleTypes','currencies','administrativeDivisions'];
+ assert.equal(SEPIDAR_SELECTION_LIMIT,13);
+ assert.ok(resources.every(isSepidarV101Resource));
+ assert.equal(resources.length,SEPIDAR_SELECTION_LIMIT);
 });
