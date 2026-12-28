@@ -10,6 +10,8 @@ import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
 import { requireStaffAuth } from '../auth.ts';
 import { sepidarCustomerFeaturePolicy } from '../sepidarCustomerImport.ts';
+import { verifySepidyarV1Login, SepidyarV1ReadError, type SepidyarV1Resource } from '../sepidyarV1ReadClient.ts';
+import { configureSepidyarV1Sync, runSepidyarV1SyncCycle, SepidyarV1SyncServiceError } from '../sepidyarV1SyncService.ts';
 
 function isPublicIpv4(address:string):boolean {
   const parts=address.split('.').map(Number);
@@ -167,6 +169,67 @@ export function createSepidarCustomerImportRouter({statusOnly=false,allowProvisi
     }finally{loginImportActive=false;}
   });
   if(statusOnly&&!allowProvisionedResources)return router;
+  // Dedicated Gateway V1 routes. These are deliberately independent from the
+  // native V101 feature flags and never expose credentials or source payloads.
+  router.get('/api/crm/sepidyar-v1/status',requireStaffAuth,async(req,res)=>{
+    res.set('Cache-Control','no-store');
+    if(!req.staffAuth?.isSuperAdmin)return res.status(403).json({ok:false,code:'SEPIDYAR_V1_FORBIDDEN'});
+    try{
+      const data=await transaction(async client=>{
+        const config=await client.query(`
+          SELECT source_binding,origin,resources,enabled,generation,state,last_attempt_at,last_success_at,lease_until
+          FROM crm.sepidyar_v1_sync_config WHERE id=1
+        `);
+        if(!config.rows.length)return {configured:false,resources:[]};
+        const row=config.rows[0];
+        const states=await client.query(`
+          SELECT resource,state,last_attempt_at,last_success_at,last_error_code,last_row_count
+          FROM crm.sepidyar_v1_sync_resource_state WHERE source_binding=$1 ORDER BY resource
+        `,[row.source_binding]);
+        return {configured:true,origin:row.origin,resources:row.resources,enabled:row.enabled,
+          generation:Number(row.generation),state:row.state,lastAttemptAt:row.last_attempt_at,
+          lastSuccessAt:row.last_success_at,leaseUntil:row.lease_until,items:states.rows.map(x=>({
+            resource:x.resource,state:x.state,lastAttemptAt:x.last_attempt_at,lastSuccessAt:x.last_success_at,
+            errorCode:x.last_error_code,rowCount:x.last_row_count
+          }))};
+      });
+      return res.json({ok:true,sync:data});
+    }catch{return res.status(503).json({ok:false,code:'SEPIDYAR_V1_STATUS_UNAVAILABLE'});}
+  });
+  router.post('/api/crm/sepidyar-v1/configure',requireStaffAuth,async(req,res)=>{
+    res.set('Cache-Control','no-store');
+    if(!req.staffAuth?.isSuperAdmin)return res.status(403).json({ok:false,code:'SEPIDYAR_V1_FORBIDDEN'});
+    if(!req.is('application/json'))return res.status(415).json({ok:false,code:'SEPIDYAR_V1_JSON_REQUIRED'});
+    if(!req.body||typeof req.body!=='object'||Array.isArray(req.body)||
+      Object.keys(req.body).some(k=>!['origin','username','password','resources'].includes(k)))
+      return res.status(400).json({ok:false,code:'SEPIDYAR_V1_INPUT_INVALID'});
+    try{
+      const input={origin:req.body.origin,username:req.body.username,password:req.body.password};
+      await verifySepidyarV1Login(input);
+      const configured=await transaction(client=>configureSepidyarV1Sync(client,{
+        ...input,resources:req.body.resources
+      }));
+      return res.json({ok:true,configured:{generation:configured.generation,resources:configured.resources}});
+    }catch(error){
+      const code=error instanceof SepidyarV1ReadError||error instanceof SepidyarV1SyncServiceError
+        ?error.code:'SEPIDYAR_V1_CONFIGURATION_FAILED';
+      const status=code==='SEPIDYAR_V1_ORIGIN_NOT_ALLOWED'||code==='SEPIDYAR_V1_SELECTION_INVALID'||
+        code==='SEPIDYAR_V1_CREDENTIALS_INVALID'?400:
+        code==='SEPIDYAR_V1_AUTH_REJECTED'||code==='SEPIDYAR_V1_LOGIN_REJECTED'||code==='SEPIDYAR_V1_TOKEN_MISSING'?401:503;
+      return res.status(status).json({ok:false,code});
+    }
+  });
+  router.post('/api/crm/sepidyar-v1/sync',requireStaffAuth,async(req,res)=>{
+    res.set('Cache-Control','no-store');
+    if(!req.staffAuth?.isSuperAdmin)return res.status(403).json({ok:false,code:'SEPIDYAR_V1_FORBIDDEN'});
+    if(!req.is('application/json')||Object.keys(req.body??{}).length!==0)
+      return res.status(400).json({ok:false,code:'SEPIDYAR_V1_SYNC_INPUT_INVALID'});
+    try{return res.json({ok:true,result:await runSepidyarV1SyncCycle()});}
+    catch(error){
+      const code=error instanceof SepidyarV1SyncServiceError?error.code:'SEPIDYAR_V1_SYNC_FAILED';
+      return res.status(503).json({ok:false,code});
+    }
+  });
   router.post(resourcesPath,requireStaffAuth,async(req,res)=>{
     res.set('Cache-Control','no-store');
     const env=resourceEnv();
