@@ -78,6 +78,7 @@ import { checkSepidarSale,sepidarSalesRequired } from './server/sepidarSalesGate
 import { database } from '../server/db/connection.ts';
 import { startSepidarDurableSync } from './server/sepidarDurableSync.ts';
 import { startSepidyarLoginTestWorker } from './server/sepidyarLoginTestWorker.ts';
+import { startSepidyarV1SyncWorker } from './server/sepidyarV1SyncService.ts';
 import { createSepidarCustomerImportRouter } from './server/routes/sepidarCustomerImportRoutes.ts';
 import { createModuleDataRouter } from './server/routes/moduleDataRoutes.ts';
 import { crmAuthorizationMiddleware } from './server/authorization.ts';
@@ -4122,6 +4123,7 @@ async function startServer() {
       if (postgresCrmRuntime) {
         startSepidarDurableSync();
         startSepidyarLoginTestWorker();
+        startSepidyarV1SyncWorker();
       }
       startRealtimeHeartbeat();
       startRealtimeBroadcaster();
