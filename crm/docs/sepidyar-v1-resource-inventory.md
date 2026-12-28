@@ -99,7 +99,7 @@ Migration `0013_crm_sepidyar_v1_operational_reference_tables.sql` adds source-ow
 - `crm.sepidyar_v1_warehouses`: stockID, code, title, phone, address, accountSLRef and isActive.
 - `crm.sepidyar_v1_stock_balances`: itemStockSummaryID, itemRef, stockRef, tracingRef, unitRef, fiscalYearRef, quantities and the returned item/stock/unit/fiscal-year labels.
 
-All three retain `source_binding`, external IDs, generation, read timestamp and the original source record. Stock rows have foreign keys to the same source's product and warehouse rows; selection automatically requires both dependencies and the worker processes products, warehouses, then stock. These source-owned tables do not overwrite manually curated `crm.price_list_items` or A–E prices. The remaining work is to connect the CRM catalog, inventory and sales screens to these verified source tables through explicit read paths.
+All three retain `source_binding`, external IDs, generation and read timestamp. The original source records remain in the dedicated last-good JSON snapshot table; the operational tables themselves contain only normalized relational columns. Stock rows have foreign keys to the same source's product and warehouse rows; selection automatically requires both dependencies and the worker processes products, warehouses, then stock. These source-owned tables do not overwrite manually curated `crm.price_list_items` or A–E prices. The remaining work is to connect the CRM catalog, inventory and sales screens to these verified source tables through explicit read paths.
 
 
 ## CRM module read paths
