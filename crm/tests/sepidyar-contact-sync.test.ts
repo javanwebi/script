@@ -68,3 +68,20 @@ test('rejects unknown customer type and changed source profile',async()=>{
   const original=await planSepidyarContactSync(db,[party()],'https://sepidyar.example.test','sync-user');
   await assert.rejects(applySepidyarContactSync(db,[party({phone:'09999999999'})],'https://sepidyar.example.test','sync-user',original.digest),/SEPIDYAR_IMPORT_PLAN_CHANGED/);
 });
+
+
+test('updates source-owned fields on an existing Sepidyar contact without touching CRM-managed commercial fields',async()=>{
+ const preview=await planSepidyarContactSync(fakeSql(),[party()],'https://sepidyar.example.test','sync-user');
+ const db=fakeSql([{id:'cnt-existing',source_system:'sepidyar_v1',external_id:preview.rows[0].externalId,accounting_code:'C-123'}]);
+ const changed=party({name:'Updated Name',phone:'09990000000',maximumCredit:900000,address:'Updated address'});
+ const plan=await planSepidyarContactSync(db,[changed],'https://sepidyar.example.test','sync-user');
+ assert.equal(plan.update,1);
+ const result=await applySepidyarContactSync(db,[changed],'https://sepidyar.example.test','sync-user',plan.digest);
+ assert.equal(result.updated,1);
+ const update=db.calls.find(x=>x.sql.includes('UPDATE crm.contacts SET'));
+ assert.ok(update);
+ assert.match(update.sql,/payment_profile_credit_limit/);
+ assert.doesNotMatch(update.sql,/price_list_id|grade_code|owner=|portal_account/);
+ assert.equal(update.values[1],'Updated Name');
+ assert.equal(update.values[4],'09990000000');
+});
