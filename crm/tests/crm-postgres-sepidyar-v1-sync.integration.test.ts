@@ -164,3 +164,57 @@ test('normalizes products, warehouses and stock balances with enforced source de
   await client.query('DELETE FROM crm.sepidyar_v1_sync_config WHERE id=1');
  });
 });
+
+
+test('imports all seven live-verified reference resources into typed relational columns',async()=>{
+ const origin='http://78.39.83.109:8585',username='v1-all-reference-'+Date.now(),password='v1-reference-password';
+ await transaction(async client=>{
+  await client.query('DELETE FROM crm.sepidyar_v1_sync_config WHERE id=1');
+  await client.query('DELETE FROM crm.sepidyar_v1_reference_records');
+  await client.query('DELETE FROM crm.sepidyar_v1_stock_balances');
+  await client.query('DELETE FROM crm.sepidyar_v1_products');
+  await client.query('DELETE FROM crm.sepidyar_v1_warehouses');
+  await client.query('DELETE FROM crm.sepidyar_v1_sync_resource_state');
+  await client.query('DELETE FROM crm.sepidyar_v1_sync_snapshots');
+  await client.query("DELETE FROM crm.contacts WHERE external_id LIKE 'sepidyar:%'");
+ });
+ const resources=['customers','products','warehouses','partyPhones','partyAddresses','itemStocks','units','saleTypes','locations','currencies'] as const;
+ const config=await transaction(client=>configureSepidyarV1Sync(client,{origin,username,password,resources}));
+ const token='ci.header.signature-with-sufficient-length';
+ const request:typeof fetch=async(input)=>{
+  const url=String(input);
+  if(url.endsWith('/api/auth/Authentication/Login'))return Response.json({success:true,data:{token}});
+  if(url.endsWith('/api/v1/Party/Get'))return Response.json({success:true,data:{party:[{partyId:501,type:'1',name:'Reference Customer',lastName:'Fixture',code:'REF-501',isCustomer:true,phone:'02100000000',maximumCredit:0}]}});
+  if(url.endsWith('/api/v1/PartyPhone/Get'))return Response.json({success:true,data:{partyPhones:[{partyPhoneId:11,partyRef:501,isMain:1,type:1,phone:'02100000000'}]}});
+  if(url.endsWith('/api/v1/PartyAddress/Get'))return Response.json({success:true,data:{partyAddresss:[{partyAddressId:12,partyRef:501,isMain:1,type:1,address:'Main street',locationRef:3,zipCode:'891',cityTitle:'Yazd',provinceTitle:'Yazd'}]}});
+  if(url.endsWith('/api/v1/Item/Get'))return Response.json({success:true,data:{items:[{itemID:601,code:'P-601',title:'Reference Product',unit:'عدد',unitRef:1,saleUnitRef:0,sellable:true,isActive:true}]}});
+  if(url.endsWith('/api/v1/Stock/Get'))return Response.json({success:true,data:{stocks:[{stockID:701,code:7,title:'Reference Warehouse',phone:null,address:null,accountSLRef:0,isActive:true}]}});
+  if(url.endsWith('/api/v1/ItemStock/Get'))return Response.json({success:true,data:{itemStocks:[{itemStockID:13,itemRef:601,stockRef:701,stockCode:'7',stockTitle:'Reference Warehouse',itemTitle:'Reference Product',itemCode:'P-601'}]}});
+  if(url.endsWith('/api/v1/Unit/Get'))return Response.json({success:true,data:{units:[{unitID:14,title:'عدد'}]}});
+  if(url.endsWith('/api/v1/SaleType/Get'))return Response.json({success:true,data:{saletype:[{saleTypeId:15,number:'1',title:'Cash'}]}});
+  if(url.endsWith('/api/v1/Location/Get'))return Response.json({success:true,data:{locations:[{locationId:16,title:'Yazd',parent:0}]}});
+  if(url.endsWith('/api/v1/Currency/Get'))return Response.json({success:true,data:{currencys:[{currencyID:17,title:'IRR'}]}});
+  throw new Error('unexpected V1 reference endpoint: '+url);
+ };
+ const result=await runSepidyarV1SyncCycle(process.env,request);
+ assert.equal(result.claimed,true);
+ assert.equal(result.resources.length,resources.length);
+ assert.ok(result.resources.every(x=>x.state==='ok'));
+ const rows=await transaction(async client=>({
+  contacts:(await client.query("SELECT name FROM crm.contacts WHERE external_id=$1",['sepidyar:'+config.sourceBinding+':501'])).rows,
+  references:(await client.query("SELECT resource,external_id,party_ref,phone,address,item_ref,stock_ref,title,number,parent_ref FROM crm.sepidyar_v1_reference_records WHERE source_binding=$1 ORDER BY resource",[config.sourceBinding])).rows
+ }));
+ assert.equal(rows.contacts.length,1);
+ assert.equal(rows.references.length,7);
+ assert.deepEqual(rows.references.find(x=>x.resource==='partyPhones'),{resource:'partyPhones',external_id:'11',party_ref:'501',phone:'02100000000',address:null,item_ref:null,stock_ref:null,title:null,number:null,parent_ref:null});
+ assert.deepEqual(rows.references.find(x=>x.resource==='partyAddresses'),{resource:'partyAddresses',external_id:'12',party_ref:'501',phone:null,address:'Main street',item_ref:null,stock_ref:null,title:null,number:null,parent_ref:null});
+ assert.deepEqual(rows.references.find(x=>x.resource==='itemStocks'),{resource:'itemStocks',external_id:'13',party_ref:null,phone:null,address:null,item_ref:'601',stock_ref:'701',title:null,number:null,parent_ref:null});
+ assert.deepEqual(rows.references.filter(x=>['units','saleTypes','locations','currencies'].includes(x.resource)).map(x=>x.title),['IRR','Yazd','Cash','عدد']);
+ await transaction(async client=>{
+  await client.query('DELETE FROM crm.sepidyar_v1_reference_records WHERE source_binding=$1',[config.sourceBinding]);
+  await client.query('DELETE FROM crm.contacts WHERE external_id=$1',['sepidyar:'+config.sourceBinding+':501']);
+  await client.query('DELETE FROM crm.sepidyar_v1_sync_resource_state WHERE source_binding=$1',[config.sourceBinding]);
+  await client.query('DELETE FROM crm.sepidyar_v1_sync_snapshots WHERE source_binding=$1',[config.sourceBinding]);
+  await client.query('DELETE FROM crm.sepidyar_v1_sync_config WHERE id=1');
+ });
+});
