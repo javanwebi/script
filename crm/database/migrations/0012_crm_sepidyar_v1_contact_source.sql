@@ -6,4 +6,8 @@ ALTER TABLE crm.contacts
 ALTER TABLE crm.contacts
   ADD CONSTRAINT contacts_source_system_check
   CHECK (source_system IN ('sanatpish','crm','excel','sepidyar_v1'));
+-- Safely reclassify only records carrying the importer-owned external ID prefix.
+UPDATE crm.contacts
+SET source_system='sepidyar_v1'
+WHERE source_system='crm' AND external_id LIKE 'sepidyar:%';
 COMMIT;
