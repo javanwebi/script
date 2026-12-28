@@ -32,10 +32,18 @@ test('rejects plaintext gateway origins before writing configuration',async()=>{
 test('rejects unverified or duplicate resource selections',async()=>{
  let calls=0;
  const client={query:async()=>{calls++;return {rows:[]};}};
- for(const resources of [[],['prices'],['customers','customers'],['stockSummary'],['products','stockSummary'],['customers','products','stockSummary','warehouses','extra']]){
+ const invalidSelections=[
+  [[], 'SEPIDYAR_V1_SELECTION_INVALID'],
+  [['prices'], 'SEPIDYAR_V1_SELECTION_INVALID'],
+  [['customers','customers'], 'SEPIDYAR_V1_SELECTION_INVALID'],
+  [['stockSummary'], 'SEPIDYAR_V1_DEPENDENCY_REQUIRED'],
+  [['products','stockSummary'], 'SEPIDYAR_V1_DEPENDENCY_REQUIRED'],
+  [['customers','products','stockSummary','warehouses','extra'], 'SEPIDYAR_V1_SELECTION_INVALID']
+ ] as const;
+ for(const [resources,code] of invalidSelections){
   await assert.rejects(configureSepidyarV1Sync(client,{
-   origin:'https://gateway.example.test',username:'operator',password:'secret',resources
-  },env),{code:'SEPIDYAR_V1_SELECTION_INVALID'});
+   origin:'https://gateway.example.test',username:'operator',password:'secret',resources:[...resources]
+  },env),{code});
  }
  assert.equal(calls,0);
 });
