@@ -1,4 +1,4 @@
--- Additive storage for verified Sepidyar V1 reference endpoints.
+-- Additive relational storage for verified Sepidyar V1 reference endpoints.
 -- Existing rows are preserved. External IDs are immutable per source/resource.
 BEGIN;
 SELECT pg_advisory_xact_lock(hashtextextended('sanatpish:crm_sepidyar_v1_all_reference_data_migration',0));
@@ -40,15 +40,45 @@ CREATE TABLE crm.sepidyar_v1_reference_records (
     'partyPhones','partyAddresses','itemStocks','units','saleTypes','locations','currencies'
   )),
   external_id bigint NOT NULL CHECK(external_id>0),
-  payload jsonb NOT NULL CHECK(jsonb_typeof(payload)='object'),
+  party_ref bigint,
+  is_main smallint,
+  type_code smallint,
+  phone text,
+  address text,
+  location_ref bigint,
+  zip_code text,
+  title text,
+  city_title text,
+  province_title text,
+  item_ref bigint,
+  stock_ref bigint,
+  stock_code text,
+  stock_title text,
+  item_title text,
+  item_code text,
+  number text,
+  parent_ref bigint,
   generation bigint NOT NULL CHECK(generation>0),
   read_at timestamptz NOT NULL,
   imported_at timestamptz NOT NULL DEFAULT now(),
-  PRIMARY KEY(source_binding,resource,external_id)
+  PRIMARY KEY(source_binding,resource,external_id),
+  CHECK (
+    (resource='partyPhones' AND party_ref IS NOT NULL AND phone IS NOT NULL) OR
+    (resource='partyAddresses' AND party_ref IS NOT NULL AND address IS NOT NULL) OR
+    (resource='itemStocks' AND item_ref IS NOT NULL AND stock_ref IS NOT NULL) OR
+    (resource='units' AND title IS NOT NULL) OR
+    (resource='saleTypes' AND title IS NOT NULL) OR
+    (resource='locations' AND title IS NOT NULL) OR
+    (resource='currencies' AND title IS NOT NULL)
+  )
 );
 
-CREATE INDEX sepidyar_v1_reference_resource_idx
-  ON crm.sepidyar_v1_reference_records(source_binding,resource,external_id);
+CREATE INDEX sepidyar_v1_reference_party_idx
+  ON crm.sepidyar_v1_reference_records(source_binding,party_ref)
+  WHERE party_ref IS NOT NULL;
+CREATE INDEX sepidyar_v1_reference_item_stock_idx
+  ON crm.sepidyar_v1_reference_records(source_binding,item_ref,stock_ref)
+  WHERE item_ref IS NOT NULL;
 
 ALTER TABLE crm.sepidyar_v1_reference_records ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON crm.sepidyar_v1_reference_records FROM PUBLIC;
