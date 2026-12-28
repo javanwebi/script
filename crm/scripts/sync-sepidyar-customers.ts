@@ -38,6 +38,10 @@ async function readSecret(label:string):Promise<string>{
 }
 async function main(){
   const apply=process.argv.includes('--apply');
+  const digestArgument=process.argv.find(arg=>arg.startsWith('--digest='));
+  const approvedDigest=digestArgument?.slice('--digest='.length);
+  if(apply&&!/^[a-f0-9]{64}$/.test(approvedDigest??''))throw new Error('SEPIDYAR_IMPORT_REVIEW_DIGEST_REQUIRED');
+  if(!apply&&digestArgument)throw new Error('SEPIDYAR_IMPORT_DIGEST_WITHOUT_APPLY');
   const origin=process.env.SEPIDYAR_GATEWAY_ORIGIN||'http://78.39.83.109:8585';
   const username=await readLine('Sepidyar username: ');
   const password=await readSecret('Sepidyar password (hidden): ');
@@ -53,15 +57,17 @@ async function main(){
       'WILL_CREATE: '+plan.create,
       'WILL_UPDATE: '+plan.update,
       'CONFLICTS: '+plan.conflict,
+      'REVIEW_DIGEST: '+plan.digest,
       'PARTY_TYPE_COUNTS: '+JSON.stringify(rows.reduce((acc,row)=>{const key=row.partyType??'null';acc[key]=(acc[key]??0)+1;return acc;},{} as Record<string,number>)),
       'TITLE_PRESENT: '+rows.filter(row=>Boolean(row.title)).length,
       'MODE: '+(apply?'APPLY':'DRY_RUN'),
     ].join('\n')+'\n');
     if(!apply){
-      process.stdout.write('NO_DATABASE_CHANGES. Re-run with --apply only after reviewing this plan.\n');
+      process.stdout.write('NO_DATABASE_CHANGES. Re-run with --apply --digest=<REVIEW_DIGEST> only after reviewing this plan.\n');
       return;
     }
     if(plan.conflict)throw new Error('SEPIDYAR_IMPORT_CONFLICTS_REQUIRE_REVIEW');
+    if(plan.digest!==approvedDigest)throw new Error('SEPIDYAR_IMPORT_PLAN_CHANGED');
     const result=await transaction(client=>applySepidyarContactSync(client,rows,origin,username,plan.digest));
     process.stdout.write('DATABASE_SYNC: SUCCESS\\nCREATED: '+result.created+'\nUPDATED: '+result.updated+'\nTOTAL: '+result.total+'\n');
   }finally{
