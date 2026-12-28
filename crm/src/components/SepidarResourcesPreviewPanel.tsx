@@ -1,5 +1,3 @@
-import { SepidyarGatewayProbePanel, type GatewayStatus } from './SepidyarGatewayProbePanel';
-import { SepidyarLoginImportPanel } from './SepidyarLoginImportPanel';
 import { useEffect,useMemo,useRef,useState,type FormEvent } from 'react';
 import { ArrowLeftRight, ShieldCheck, Database, Users, Package, Tags, Warehouse, Boxes, FileText, Receipt, CheckCircle2, RefreshCw, LockKeyhole, AlertCircle } from 'lucide-react';
 import { getAuthToken, getStaffBearerToken } from '../services/crmApi';
@@ -79,6 +77,7 @@ function ResourceRows({data,onDetail,disabled}:{data:Data;onDetail?:(id:number,c
    <div className="flex items-center gap-3"><button type="button" disabled={current===0} onClick={()=>setPage(current-1)} className="rounded border px-3 py-2 disabled:opacity-40">قبلی</button><span>صفحه {current+1} از {lastPage+1}؛ {filtered.length} نتیجه</span><button type="button" disabled={current===lastPage} onClick={()=>setPage(current+1)} className="rounded border px-3 py-2 disabled:opacity-40">بعدی</button></div>
  </div>;
 }
+const allResourceKinds:Kind[]=['customers','products','prices','warehouses','stock','proformas','invoices','units','properties','customerGroups','saleTypes','currencies','administrativeDivisions'];
 const refreshMs=90_000;
 let liveRead: { handle:string;kinds:Kind[];expiresAt:number }|null=null;
 let readGeneration=0;
@@ -102,7 +101,6 @@ export function SepidarResourcesPreviewPanel({kinds,central=false,liveOnly=false
  const token=useRef<HTMLInputElement>(null);
  const key=useRef<HTMLInputElement>(null);
  const [gatewayKeyRequired,setGatewayKeyRequired]=useState(false);
- const [gatewayStatus,setGatewayStatus]=useState<GatewayStatus>({enabled:false,reason:'loading'});
  const [connectionStatus,setConnectionStatus]=useState('loading');
  const [lastRead,setLastRead]=useState<number|null>(null);
  const [verified,setVerified]=useState(false),[checking,setChecking]=useState(false);
@@ -111,7 +109,8 @@ export function SepidarResourcesPreviewPanel({kinds,central=false,liveOnly=false
  const [checks,setChecks]=useState<Record<string,boolean>>({});
  const [showToken,setShowToken]=useState(false);
  const [durableAvailable,setDurableAvailable]=useState(false);
- const [durable,setDurable]=useState<{enabled:boolean;state:string;resources:{resource:string;read_at:string;row_count:number;current_generation:boolean}[]}|null>(null);
+ const [durable,setDurable]=useState<{enabled:boolean;state:string;selected?:Kind[];resources:{resource:string;read_at:string;row_count:number;current_generation:boolean}[]}|null>(null);
+ const durableSelectionLoaded=useRef(false);
  const [durableBusy,setDurableBusy]=useState(false);
  const [durableError,setDurableError]=useState('');
  const kindsKey=kinds.join(',');
@@ -129,11 +128,10 @@ export function SepidarResourcesPreviewPanel({kinds,central=false,liveOnly=false
    const abort=new AbortController();
    sepidarRequest({credentials:'same-origin',cache:'no-store',signal:abort.signal})
    .then(async r=>{
-     if(r.status===401||r.status===403){setConnectionStatus('manager');setGatewayStatus({enabled:false,reason:'manager'});return;}
-     if(r.status===404||(r.ok&&!/json/i.test(r.headers.get('content-type')||''))){setConnectionStatus('routing');setGatewayStatus({enabled:false,reason:'unavailable'});return;}
-     if(!r.ok){setConnectionStatus('unavailable');setGatewayStatus({enabled:false,reason:'unavailable'});return;}
+     if(r.status===401||r.status===403){setConnectionStatus('manager');return;}
+     if(r.status===404||(r.ok&&!/json/i.test(r.headers.get('content-type')||''))){setConnectionStatus('routing');return;}
+     if(!r.ok){setConnectionStatus('unavailable');return;}
      const status=await r.json();
-     setGatewayStatus(status.gatewayV1&&typeof status.gatewayV1.enabled==='boolean'?status.gatewayV1:{enabled:false,reason:'not-configured'});
      setEnabled(status.enabled===true);setCustomersEnabled(status.customersEnabled===true);
      setGatewayKeyRequired(status.gatewayKeyRequired===true);
      setConnectionStatus(status.reason||'unavailable');
@@ -141,7 +139,7 @@ export function SepidarResourcesPreviewPanel({kinds,central=false,liveOnly=false
      setOrigin(typeof status.origin==='string'?status.origin:'');
      setChecks(status.checks||{});
      setDurableAvailable(status.durableSyncAvailable===true);
-   }).catch(()=>{if(!abort.signal.aborted){setConnectionStatus('unavailable');setGatewayStatus({enabled:false,reason:'unavailable'});}});
+   }).catch(()=>{if(!abort.signal.aborted)setConnectionStatus('unavailable');});
    return ()=>abort.abort();
  },[statusVersion]);
  useEffect(()=>{
@@ -194,7 +192,7 @@ export function SepidarResourcesPreviewPanel({kinds,central=false,liveOnly=false
      try {
        const r=await sepidarRequest({method:'POST',credentials:'same-origin',cache:'no-store',signal:ctrl.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({mode:'sync-status'})});
        const data=await r.json();
-       if(!disposed){if(r.ok&&data.ok){setDurable(data.sync);setDurableError('');}else {setDurable(null);setDurableError('وضعیت همگام‌سازی در دسترس نیست.');}}
+       if(!disposed){if(r.ok&&data.ok){setDurable(data.sync);if(!durableSelectionLoaded.current&&Array.isArray(data.sync?.selected)){setSelected(data.sync.selected.filter((item:unknown):item is Kind=>typeof item==='string'&&allResourceKinds.includes(item as Kind)));durableSelectionLoaded.current=true;}setDurableError('');}else {setDurable(null);setDurableError('وضعیت همگام‌سازی در دسترس نیست.');}}
      } catch {if(!disposed){setDurable(null);setDurableError('وضعیت همگام‌سازی در دسترس نیست.');}}
      finally {pending=false;}
    }
@@ -328,8 +326,28 @@ export function SepidarResourcesPreviewPanel({kinds,central=false,liveOnly=false
              <span className={'grid h-9 w-9 shrink-0 place-items-center rounded-lg '+(checked?'bg-teal-100 text-teal-800':'bg-slate-100 text-slate-600')}><Icon size={18}/></span><span className="min-w-0 flex-1"><span className="block font-bold text-slate-900">{labels[k]}</span><span className="mt-1 block text-xs text-slate-500">{descriptions[k]}</span><span className={'mt-2 block text-xs font-medium '+(result?.ok?'text-teal-700':result?'text-red-700':'text-slate-500')}>{!allowed&&enabled?'نیازمند مجوز':result?.ok?result.data?.total.toLocaleString('fa-IR')+' رکورد':result?'خطا در خواندن':'—'}</span></span><input type="checkbox" className="mt-1 h-4 w-4 shrink-0 accent-teal-700" disabled={(!allowed&&enabled)||(!checked&&selected.length>=selectionLimit)} checked={checked} onChange={e=>setSelected(prev=>e.target.checked?[...new Set([...prev,k])]:prev.filter(x=>x!==k))}/></label>})}
    </fieldset>;
    return <section dir="rtl" aria-busy={disabled} className="mx-auto w-full max-w-6xl space-y-4 pb-6">
-     <SepidyarGatewayProbePanel status={gatewayStatus} request={sepidarRequest} onRefresh={()=>{setGatewayStatus({enabled:false,reason:'loading'});setStatusVersion(v=>v+1);}}/>
-     {gatewayStatus.reason!=='manager'&&<SepidyarLoginImportPanel request={sepidarRequest}/>}
+     <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+       <section className="space-y-2.5 rounded-lg border border-slate-200 bg-white p-4">
+         <h3 className="flex items-center gap-2 font-bold text-slate-900"><ArrowLeftRight size={17} className="text-teal-700"/> ورودی‌ها از سپیدیار به CRM</h3>
+         <ul className="list-inside list-disc space-y-1.5 text-xs leading-6 text-slate-600">
+           <li>مشتریان و کدهای تفصیلی، کالاها و واحدها</li>
+           <li>قیمت‌ها، انواع فروش، انبارها و موجودی</li>
+           <li>پیش‌فاکتورها و فاکتورهای نهایی برای پرونده مشتری</li>
+           <li>داده‌های مرجع موردنیاز برای تطبیق شناسه‌ها</li>
+         </ul>
+         <p className="rounded-md border border-emerald-200 bg-emerald-50 p-3 text-xs leading-6 text-emerald-900">اتصال منبع فقط‌خواندنی است؛ CRM هیچ سند یا تغییری به سپیدیار ارسال نمی‌کند.</p>
+       </section>
+       <section className="space-y-2.5 rounded-lg border border-slate-200 bg-white p-4">
+         <h3 className="flex items-center gap-2 font-bold text-slate-900"><Database size={17} className="text-teal-700"/> استفاده از داده در CRM</h3>
+         <ul className="list-inside list-disc space-y-1.5 text-xs leading-6 text-slate-600">
+           <li>Snapshotهای انتخاب‌شده با زمان دریافت و وضعیت اعتبار نگهداری می‌شوند.</li>
+           <li>قیمت و موجودی در مسیرهای عملیاتی فقط با داده تازه قابل اتکا هستند.</li>
+           <li>اطلاعات مالی مشتری پس از تطبیق و تأیید هویت در پرونده CRM نمایش داده می‌شود.</li>
+           <li>قطع ارتباط، داده قبلی را به‌عنوان داده تازه معرفی نمی‌کند.</li>
+         </ul>
+         <p className="rounded-md border border-slate-200 bg-slate-50 p-3 text-xs leading-6 text-slate-600">همگام‌سازی خودکار پس از فعال‌سازی روی سرور ادامه پیدا می‌کند و به باز بودن این صفحه وابسته نیست.</p>
+       </section>
+     </div>
      <header className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 px-5 py-5 sm:px-7">
          <div className="flex min-w-0 items-center gap-3"><span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-teal-700 text-white"><ArrowLeftRight size={24}/></span><div><p className="text-xs font-medium text-slate-500">مرکز اتصال حسابداری</p><h2 className="mt-1 text-xl font-bold text-slate-900">سپیدیار</h2><p className="mt-1 text-xs text-slate-500">دسترسی امن به داده‌های مالی و تجاری</p></div></div>
