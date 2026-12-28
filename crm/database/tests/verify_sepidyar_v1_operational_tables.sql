@@ -12,6 +12,14 @@ BEGIN
      NOT (SELECT relrowsecurity FROM pg_class WHERE oid='crm.sepidyar_v1_stock_balances'::regclass) THEN
     RAISE EXCEPTION 'SEPIDYAR_V1_OPERATIONAL_RLS_MISSING';
   END IF;
+  IF EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema='crm'
+      AND table_name IN ('sepidyar_v1_products','sepidyar_v1_warehouses','sepidyar_v1_stock_balances')
+      AND data_type IN ('json','jsonb')
+  ) THEN
+    RAISE EXCEPTION 'SEPIDYAR_V1_OPERATIONAL_JSON_COLUMN_FORBIDDEN';
+  END IF;
   DELETE FROM crm.sepidyar_v1_sync_config WHERE id=1;
   INSERT INTO crm.sepidyar_v1_sync_config
     (id,source_binding,origin,resources,encrypted_credentials,state)
