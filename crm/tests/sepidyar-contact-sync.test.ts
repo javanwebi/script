@@ -25,7 +25,7 @@ test('plans a new Sepidyar party without touching CRM data',async()=>{
 });
 test('updates only an exact CRM-owned external identity',async()=>{
   const preview=await planSepidyarContactSync(fakeSql(),[party()],'https://sepidyar.example.test','sync-user');
-  const db=fakeSql([{id:'cnt-existing',source_system:'crm',external_id:preview.rows[0].externalId,accounting_code:'C-123'}]);
+  const db=fakeSql([{id:'cnt-existing',source_system:'sepidyar_v1',external_id:preview.rows[0].externalId,accounting_code:'C-123'}]);
   const plan=await planSepidyarContactSync(db,[party()],'https://sepidyar.example.test','sync-user');
   assert.equal(plan.update,1);assert.equal(plan.conflict,0);
 });
