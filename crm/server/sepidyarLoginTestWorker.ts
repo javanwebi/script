@@ -1,7 +1,7 @@
 import { lstat, readFile } from 'node:fs/promises';
 import { fetchAllSepidyarCustomers } from './sepidyarLoginClient.ts';
 import { transaction } from '../../server/db/connection.ts';
-import { applySepidyarContactSync, planSepidyarContactSync } from './sepidyarContactSync.ts';
+import { applySepidyarContactSync } from './sepidyarContactSync.ts';
 
 type LoginTestConfig = { origin: string; username: string; password: string; intervalSeconds?: number; allowInsecureHttpForTesting?: boolean; applyEnabled?: boolean };
 type LoginTestStatus = {
@@ -88,9 +88,7 @@ export function startSepidyarLoginTestWorker(env: NodeJS.ProcessEnv = process.en
         let imported: { created: number; updated: number; total: number; syncedAt: string } | null = null;
         if (config.applyEnabled) {
           imported = await transaction(async client => {
-            const plan = await planSepidyarContactSync(client, rows, config.origin, config.username);
-            if (plan.conflict > 0) throw new Error('SEPIDYAR_IMPORT_CONFLICTS_REQUIRE_REVIEW');
-            return applySepidyarContactSync(client, rows, config.origin, config.username, plan.digest);
+            return applySepidyarContactSync(client, rows, config.origin, config.username, undefined, { preserveExisting: true });
           });
           persistence = 'crm_postgres';
         }

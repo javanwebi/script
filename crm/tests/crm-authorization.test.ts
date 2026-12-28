@@ -219,3 +219,19 @@ test('canonical CRM auth path preserves the exact public and protected auth rout
   }
   assert.equal(resolveCrmNonStaffEndpoint('POST', '/api/crm/auth/unknown'),null);
 });
+
+test('indexed bulk scope matches individual checks and rejects missing or conflicting parents', () => {
+  const state = db({
+    contacts: Array.from({length: 3000}, (_, i) => ({id:`contact-${i}`,ownerUserId:i%2?'u-sales-b':'u-sales-a'})),
+    orders: [{id:'allowed-order',ownerUserId:'u-sales-a'},{id:'denied-order',ownerUserId:'u-sales-b'}],
+  });
+  const records = [
+    ...state.contacts.map((contact:any,i:number)=>({id:`row-${i}`,contactId:contact.id,orderId:'allowed-order'})),
+    {id:'conflicting',contactId:'contact-0',orderId:'denied-order'},
+    {id:'missing',contactId:'not-present',orderId:'allowed-order'},
+    {id:'wrong-entity',entityType:'contact',entityId:'contact-1'},
+  ];
+  const expected=records.filter(record=>canAccessCrmRecord(record,salesA,state)).map(record=>record.id);
+  assert.deepEqual(filterCrmRecordsByScope(records,salesA,state).map(record=>record.id),expected);
+  assert.equal(expected.length,1500);
+});
