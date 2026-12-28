@@ -76,3 +76,62 @@ test('persists V1 snapshots and syncs customers independently when another selec
   await client.query('DELETE FROM crm.sepidyar_v1_sync_config WHERE id=1');
  });
 });
+
+
+test('normalizes products, warehouses and stock balances with enforced source dependencies',async()=>{
+ const origin='https://v1-reference-ci.example.test',username='v1-reference-operator',password='v1-reference-password';
+ await transaction(async client=>{
+  await client.query('DELETE FROM crm.sepidyar_v1_sync_config WHERE id=1');
+  await client.query('DELETE FROM crm.sepidyar_v1_stock_balances');
+  await client.query('DELETE FROM crm.sepidyar_v1_products');
+  await client.query('DELETE FROM crm.sepidyar_v1_warehouses');
+  await client.query('DELETE FROM crm.sepidyar_v1_sync_resource_state');
+  await client.query('DELETE FROM crm.sepidyar_v1_sync_snapshots');
+ });
+ const config=await transaction(client=>configureSepidyarV1Sync(client,{
+  origin,username,password,resources:['stockSummary','warehouses','products']
+ }));
+ const token='ci.header.signature-with-sufficient-length';
+ const request:typeof fetch=async(input)=>{
+  const url=String(input);
+  if(url.endsWith('/api/auth/Authentication/Login'))return Response.json({success:true,data:{token}});
+  if(url.endsWith('/api/v1/Item/Get'))return Response.json({success:true,data:{items:[{
+   itemID:601,code:'P-601',title:'CI Product',unit:'عدد',unitRef:1,saleUnitRef:1,
+   sellable:true,isActive:true
+  }]}});
+  if(url.endsWith('/api/v1/Stock/Get'))return Response.json({success:true,data:{stocks:[{
+   stockID:701,code:7,title:'CI Warehouse',phone:null,address:null,accountSLRef:1,isActive:true
+  }]}});
+  if(url.endsWith('/api/v1/ItemStockSummary/Get'))return Response.json({success:true,data:{itemstocksummary:[{
+   itemStockSummaryID:801,stockRef:701,itemRef:601,tracingRef:null,unitRef:1,fiscalYearRef:1405,
+   inputQuantity:10,outputQuantity:2,quantity:8,saleQuantity:1,saleWithReserveQuantity:2,
+   feedFromClosingOperation:false,itemCode:'P-601',itemTitle:'CI Product',stockCode:'7',
+   stockTitle:'CI Warehouse',unitTitle:'عدد',fiscalYearTitle:'1405'
+  }]}});
+  throw new Error('unexpected V1 resource request');
+ };
+ const result=await runSepidyarV1SyncCycle(process.env,request);
+ assert.equal(result.claimed,true);
+ assert.deepEqual(result.resources,[
+  {resource:'products',state:'ok',rowCount:1},
+  {resource:'warehouses',state:'ok',rowCount:1},
+  {resource:'stockSummary',state:'ok',rowCount:1}
+ ]);
+ const rows=await transaction(async client=>{
+  const products=await client.query('SELECT external_id,code,title,unit_title,unit_ref FROM crm.sepidyar_v1_products WHERE source_binding=$1',[config.sourceBinding]);
+  const warehouses=await client.query('SELECT external_id,code,title FROM crm.sepidyar_v1_warehouses WHERE source_binding=$1',[config.sourceBinding]);
+  const stock=await client.query('SELECT external_id,item_ref,warehouse_ref,quantity FROM crm.sepidyar_v1_stock_balances WHERE source_binding=$1',[config.sourceBinding]);
+  return {products:products.rows,warehouses:warehouses.rows,stock:stock.rows};
+ });
+ assert.deepEqual(rows.products,[{external_id:'601',code:'P-601',title:'CI Product',unit_title:'عدد',unit_ref:'1'}]);
+ assert.deepEqual(rows.warehouses,[{external_id:'701',code:'7',title:'CI Warehouse'}]);
+ assert.deepEqual(rows.stock,[{external_id:'801',item_ref:'601',warehouse_ref:'701',quantity:'8'}]);
+ await transaction(async client=>{
+  await client.query('DELETE FROM crm.sepidyar_v1_stock_balances WHERE source_binding=$1',[config.sourceBinding]);
+  await client.query('DELETE FROM crm.sepidyar_v1_products WHERE source_binding=$1',[config.sourceBinding]);
+  await client.query('DELETE FROM crm.sepidyar_v1_warehouses WHERE source_binding=$1',[config.sourceBinding]);
+  await client.query('DELETE FROM crm.sepidyar_v1_sync_resource_state WHERE source_binding=$1',[config.sourceBinding]);
+  await client.query('DELETE FROM crm.sepidyar_v1_sync_snapshots WHERE source_binding=$1',[config.sourceBinding]);
+  await client.query('DELETE FROM crm.sepidyar_v1_sync_config WHERE id=1');
+ });
+});
