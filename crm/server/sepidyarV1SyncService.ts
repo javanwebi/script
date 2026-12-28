@@ -232,7 +232,7 @@ export async function runSepidyarV1SyncCycle(
     throw error;
   }
   const outcomes:Array<{resource:Resource;state:string;rowCount:number|null}>=[];
-  const priority:Record<Resource,number>={customers:0,products:1,warehouses:2,stockSummary:3};
+  const priority:Record<Resource,number>={customers:0,partyPhones:1,partyAddresses:2,products:3,warehouses:4,itemStocks:5,stockSummary:6,units:7,saleTypes:8,locations:9,currencies:10};
   const resourcesToRun=selectedResources(config.resources).sort((a,b)=>priority[a]-priority[b]);
   for(const resource of resourcesToRun){
     try{
