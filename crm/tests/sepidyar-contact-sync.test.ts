@@ -94,7 +94,7 @@ test('automatic repeat import preserves existing contact and avoids revision chu
   assert.equal(result.created,0);
   assert.equal(result.updated,0);
   assert.equal(result.total,1);
-  assert.equal(db.calls.some(x=>/UPDATE crm\\.(contacts|schema_metadata)|INSERT INTO crm\\.contacts/.test(x.sql)),false);
+  assert.equal(db.calls.some(x=>/UPDATE crm\.(contacts|schema_metadata)|INSERT INTO crm\.contacts/.test(x.sql)),false);
 });
 
 test('bulk identity planning uses one database lookup for 300 source parties',async()=>{
