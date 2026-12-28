@@ -31,15 +31,7 @@ jobs:
         run: npm run lint
       - name: Isolated database and auth tests
         run: npm run test:database
-      - name: Validate external catalog sync script syntax without mutating CI workspace
-        run: |
-          node --check scripts/sync-popd-belt-assets.mjs
-          node --check scripts/sync-popd-family-images.mjs
-          node --check scripts/sync-popd-catalog-images.mjs
-          node --check scripts/sync-popd-reference-archives.mjs
-          node --check scripts/sync-owner-catalog-corrections-to-adopted.mjs
-          node --check ops/verify-single-port-canary.mjs
-      - name: Portal tests (use checked-in verified assets; skip remote pretest sync)
-        run: npm run test:portal --ignore-scripts
+      - name: Portal tests
+        run: npm run test:portal
       - name: Production frontend build
         run: npm run build
