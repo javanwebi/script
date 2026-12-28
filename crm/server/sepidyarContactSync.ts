@@ -56,7 +56,7 @@ export async function planSepidyarContactSync(client:Sql,rows:SepidyarParty[],or
     const codeMatches=party.code?matches.filter(r=>r.accounting_code===party.code):[];
     let action:Action='create',reason:string|null=null,contactId:string|null=null;
     if(matches.length){
-      if(matches.length===1&&external.length===1&&external[0].source_system==='crm'&&codeMatches.every(r=>r.id===external[0].id)){
+      if(matches.length===1&&external.length===1&&external[0].source_system==='sepidyar_v1'&&codeMatches.every(r=>r.id===external[0].id)){
         action='update';contactId=String(external[0].id);
       }else{
         action='conflict';
@@ -97,7 +97,7 @@ export async function applySepidyarContactSync(client:Sql,rows:SepidyarParty[],o
           payment_profile_check_max_days,payment_profile_active_checks_count,payment_profile_active_checks_amount,
           portal_account_enabled,portal_account_site_url,portal_account_username,portal_account_status,
           created_at_date,raw_date,updated_at,accent_color,last_external_sync_at
-        ) VALUES($1,'crm',$2,$3,$4,$5,$6,$7,$8,$8,$9,$10,$11,$12,'Sepidyar Sync',NULL,'E',
+        ) VALUES($1,'sepidyar_v1',$2,$3,$4,$5,$6,$7,$8,$8,$9,$10,$11,$12,'Sepidyar Sync',NULL,'E',
           'cash',0,$13,0,0,0,0,0,0,false,'','','not_created',$14,$15,$14,'teal',$14)`,
         [id,item.externalId,name,type,type==='company'?p.title:null,p.phone,p.email,p.code,nationalId,city,p.address,description,p.maximumCredit??0,now,today]);
       created++;
@@ -107,7 +107,7 @@ export async function applySepidyarContactSync(client:Sql,rows:SepidyarParty[],o
           name=$2,type=COALESCE($3,type),company_name=CASE WHEN $3='person' THEN NULL ELSE COALESCE($4,company_name) END,phone=$5,email=$6,customer_code=$7,accounting_code=$7,
           national_or_economic_id=$8,city=$9,address=$10,description=COALESCE($11,description),
           payment_profile_credit_limit=COALESCE($12,payment_profile_credit_limit),last_external_sync_at=$13,updated_at=$13
-        WHERE id=$1 AND source_system='crm' AND external_id=$14`,
+        WHERE id=$1 AND source_system='sepidyar_v1' AND external_id=$14`,
         [item.contactId,name,sourceType,sourceType==='company'?p.title:null,p.phone,p.email,p.code,nationalId,city,p.address,description,credit,now,item.externalId]);
       if(update.rowCount!==1)throw new Error('SEPIDYAR_IMPORT_UPDATE_LOST');
       updated++;
