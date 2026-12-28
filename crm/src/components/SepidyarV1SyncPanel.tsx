@@ -43,7 +43,7 @@ export default function SepidyarV1SyncPanel(){
  function toggle(resource:Resource){
   setSelected(old=>{
    if(resource==='stockSummary'){
-    return old.includes(resource)?old.filter(x=>x!==resource):[...new Set([...old,'products','warehouses','stockSummary'])];
+    return old.includes(resource)?old.filter(x=>x!==resource):Array.from(new Set<Resource>([...old,'products','warehouses','stockSummary']));
    }
    if(old.includes(resource)){
     const next=old.filter(x=>x!==resource);
