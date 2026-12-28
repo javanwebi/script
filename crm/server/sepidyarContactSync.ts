@@ -8,8 +8,11 @@ export type SepidyarContactPlan = { digest:string; rows:SepidyarContactPlanRow[]
 
 function normalizedType(value:string|null):'person'|'company'|null {
   const v=(value??'').trim().toLowerCase();
-  if(['company','legal','juridical','organization','organisation','حقوقی','شرکت'].includes(v))return 'company';
-  if(['person','natural','individual','حقیقی','شخص'].includes(v))return 'person';
+  // Sepidyar Party.Get uses numeric party types: 1=natural person,
+  // 2=legal entity. The live source profile confirms type 1 carries
+  // lastName while type 2 does not; unknown values remain fail-closed.
+  if(['2','company','legal','juridical','organization','organisation','حقوقی','شرکت'].includes(v))return 'company';
+  if(['1','person','natural','individual','حقیقی','شخص'].includes(v))return 'person';
   return null;
 }
 function fullName(p:SepidyarParty):string {

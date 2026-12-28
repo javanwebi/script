@@ -53,6 +53,15 @@ test('refuses to apply if the preview digest changed',async()=>{
   assert.equal(db.calls.some(x=>x.sql.includes('INSERT INTO crm.contacts')),false);
 });
 
+
+test('maps Sepidyar numeric party types from the verified live contract',async()=>{
+  const person=await planSepidyarContactSync(fakeSql(),[party({partyType:'1'})],'https://sepidyar.example.test','sync-user');
+  const company=await planSepidyarContactSync(fakeSql(),[party({partyId:124,code:'C-124',name:'Example Co',lastName:'',partyType:'2',title:'Example Co'})],'https://sepidyar.example.test','sync-user');
+  assert.equal(person.create,1);
+  assert.equal(company.create,1);
+  await assert.rejects(planSepidyarContactSync(fakeSql(),[party({partyType:'3'})],'https://sepidyar.example.test','sync-user'),/SEPIDYAR_IMPORT_UNKNOWN_PARTY_TYPE/);
+});
+
 test('rejects unknown customer type and changed source profile',async()=>{
   const db=fakeSql();
   await assert.rejects(planSepidyarContactSync(db,[party({partyType:'unknown'})],'https://sepidyar.example.test','sync-user'),/SEPIDYAR_IMPORT_UNKNOWN_PARTY_TYPE/);
