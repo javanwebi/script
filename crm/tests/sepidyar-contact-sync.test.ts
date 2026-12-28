@@ -68,3 +68,31 @@ test('rejects unknown customer type and changed source profile',async()=>{
   const original=await planSepidyarContactSync(db,[party()],'https://sepidyar.example.test','sync-user');
   await assert.rejects(applySepidyarContactSync(db,[party({phone:'09999999999'})],'https://sepidyar.example.test','sync-user',original.digest),/SEPIDYAR_IMPORT_PLAN_CHANGED/);
 });
+
+test('automatic repeat import preserves the existing contact and avoids revision churn',async()=>{
+  const origin='https://sepidyar.example.test',username='sync-user';
+  const preview=await planSepidyarContactSync(fakeSql(),[party()],origin,username);
+  const db=fakeSql([{id:'cnt-existing',source_system:'sepidyar_v1',external_id:preview.rows[0].externalId,accounting_code:'C-123'}]);
+  const result=await applySepidyarContactSync(db,[party({phone:'09999999999'})],origin,username,undefined,{preserveExisting:true});
+  assert.equal(result.created,0);
+  assert.equal(result.updated,0);
+  assert.equal(result.total,1);
+  assert.equal(db.calls.some(x=>/UPDATE crm\.(contacts|schema_metadata)|INSERT INTO crm\.contacts/.test(x.sql)),false);
+});
+
+test('bulk identity planning uses one database lookup and keeps independent identities',async()=>{
+  const origin='https://sepidyar.example.test',username='sync-user';
+  const parties=Array.from({length:300},(_,i)=>party({partyId:i+1,code:'C-'+(i+1)}));
+  const preview=await planSepidyarContactSync(fakeSql(),parties,origin,username);
+  const db=fakeSql([
+    {id:'existing',source_system:'sepidyar_v1',external_id:preview.rows[0].externalId,accounting_code:'C-1'},
+    {id:'manual',source_system:'crm',external_id:null,accounting_code:'C-2'}
+  ]);
+  const plan=await planSepidyarContactSync(db,parties,origin,username);
+  assert.equal(db.calls.length,1);
+  assert.equal(plan.update,1);
+  assert.equal(plan.conflict,1);
+  assert.equal(plan.create,298);
+  assert.equal(plan.rows[0].contactId,'existing');
+  assert.equal(plan.rows[1].reason,'accounting_code_already_in_use');
+});
