@@ -30,6 +30,7 @@ import {
   ProformaItem,
 } from '../types';
 import { crmApi } from '../services/crmApi';
+import { SepidyarV1OperationalDataDisclosure } from './SepidyarV1OperationalDataPanel';
 import { formatCurrency, formatIRR, toPersianDigits } from '../utils/persian';
 
 interface CustomerDetailDrawerProps {
@@ -1016,6 +1017,13 @@ export default function CustomerDetailDrawer({
                   className="w-full px-3 py-2 border border-slate-300 rounded-md"
                 />
               </div>
+              {contact.externalId?.startsWith('sepidyar:') && (
+                <div key={contact.id} className="sm:col-span-2 space-y-2 border-t border-slate-200 pt-3">
+                  <h3 className="text-sm font-bold text-slate-900">اطلاعات تماس ثبت‌شده در سپیدیار</h3>
+                  <SepidyarV1OperationalDataDisclosure resource="partyPhones" contactId={contact.id} />
+                  <SepidyarV1OperationalDataDisclosure resource="partyAddresses" contactId={contact.id} />
+                </div>
+              )}
             </div>
           )}
 

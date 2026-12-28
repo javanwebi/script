@@ -1,11 +1,12 @@
-import { useCallback,useEffect,useState,type FormEvent } from 'react';
+import {SepidyarV1OperationalDataDisclosure} from './SepidyarV1OperationalDataPanel';
+import { useCallback,useEffect,useRef,useState,type FormEvent } from 'react';
 import { getStaffBearerToken } from '../services/crmApi';
 import { CheckCircle2, CircleAlert, Database, RefreshCw, ShieldCheck, Wifi } from 'lucide-react';
 
-type Resource='customers'|'products'|'stockSummary'|'warehouses';
+type Resource='customers'|'products'|'stockSummary'|'warehouses'|'partyPhones'|'partyAddresses'|'itemStocks'|'units'|'saleTypes'|'locations'|'currencies';
 type ResourceState={resource:Resource;state:string;lastAttemptAt:string|null;lastSuccessAt:string|null;errorCode:string|null;rowCount:number|null};
 type SyncStatus={configured:boolean;origin?:string;resources:Resource[];enabled?:boolean;generation?:number;state?:string;lastAttemptAt?:string|null;lastSuccessAt?:string|null;items?:ResourceState[]};
-const resourceLabels:Record<Resource,string>={customers:'مشتریان',products:'کالاها',stockSummary:'خلاصه موجودی',warehouses:'انبارها'};
+const resourceLabels:Record<Resource,string>={customers:'مشتریان',products:'کالاها',stockSummary:'خلاصه موجودی',warehouses:'انبارها',partyPhones:'شماره تماس‌ها',partyAddresses:'آدرس‌ها',itemStocks:'ارتباط کالا و انبار',units:'واحدها',saleTypes:'انواع فروش',locations:'مناطق جغرافیایی',currencies:'ارزها'};
 const errorLabels:Record<string,string>={
  SEPIDYAR_V1_ORIGIN_NOT_ALLOWED:'آدرس سپیدیار معتبر نیست. از آدرس ثبت‌شده سرور استفاده کنید.',
  SEPIDYAR_V1_AUTH_REJECTED:'نام کاربری یا رمز سپیدیار تأیید نشد.',
@@ -28,27 +29,43 @@ export default function SepidyarV1SyncPanel(){
  const [origin,setOrigin]=useState('http://78.39.83.109:8585');
  const [username,setUsername]=useState('');
  const [password,setPassword]=useState('');
- const [selected,setSelected]=useState<Resource[]>(['customers','products','stockSummary','warehouses']);
+ const [selected,setSelected]=useState<Resource[]>(['customers','products','stockSummary','warehouses','partyPhones','partyAddresses','itemStocks','units','saleTypes','locations','currencies']);
  const [status,setStatus]=useState<SyncStatus|null>(null);
  const [busy,setBusy]=useState(false);
  const [message,setMessage]=useState('');
  const [error,setError]=useState('');
+ const hydrated=useRef(false);
+ const originEdited=useRef(false);
+ const resourcesEdited=useRef(false);
  const load=useCallback(async()=>{
   try{const {response,body}=await api('/api/crm/sepidyar-v1/status');
-   if(response.ok&&body?.ok){setStatus(body.sync);if(body.sync?.origin)setOrigin(body.sync.origin);if(Array.isArray(body.sync?.resources))setSelected(body.sync.resources.filter((x:unknown):x is Resource=>typeof x==='string'&&Object.hasOwn(resourceLabels,x)));}
+   if(response.ok&&body?.ok){
+    setStatus(body.sync);
+    if(!hydrated.current){
+     hydrated.current=true;
+     if(body.sync?.configured){
+      if(!originEdited.current&&body.sync.origin)setOrigin(body.sync.origin);
+      if(!resourcesEdited.current&&Array.isArray(body.sync.resources))setSelected(body.sync.resources.filter((x:unknown):x is Resource=>typeof x==='string'&&Object.hasOwn(resourceLabels,x)));
+     }
+    }
+   }
    else if(response.status!==403)setError('وضعیت اتصال V1 از CRM دریافت نشد.');
   }catch{setError('ارتباط با CRM برقرار نشد.');}
  },[]);
  useEffect(()=>{void load();const timer=window.setInterval(()=>void load(),20000);return()=>window.clearInterval(timer);},[load]);
  function toggle(resource:Resource){
+  resourcesEdited.current=true;
   setSelected(old=>{
-   if(resource==='stockSummary'){
-    return old.includes(resource)?old.filter(x=>x!==resource):Array.from(new Set<Resource>([...old,'products','warehouses','stockSummary']));
+   if(resource==='stockSummary'||resource==='itemStocks'){
+    return old.includes(resource)?old.filter(x=>x!==resource):Array.from(new Set<Resource>([...old,'products','warehouses',resource]));
    }
    if(old.includes(resource)){
     const next=old.filter(x=>x!==resource);
-    return resource==='products'||resource==='warehouses'?next.filter(x=>x!=='stockSummary'):next;
+    if(resource==='products'||resource==='warehouses')return next.filter(x=>x!=='stockSummary'&&x!=='itemStocks');
+    if(resource==='customers')return next.filter(x=>x!=='partyPhones'&&x!=='partyAddresses');
+    return next;
    }
+   if(resource==='partyPhones'||resource==='partyAddresses')return Array.from(new Set<Resource>([...old,'customers',resource]));
    return [...old,resource];
   });
  }
@@ -76,10 +93,10 @@ export default function SepidyarV1SyncPanel(){
  return <section className="mt-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6" dir="rtl">
   <div className="flex flex-wrap items-start justify-between gap-3">
    <div><div className="flex items-center gap-2 text-slate-900"><Database size={19}/><h2 className="text-lg font-bold">اتصال مستقیم سپیدیار V1</h2></div>
-    <p className="mt-1 max-w-3xl text-sm leading-6 text-slate-600">موتور مستقل JWT؛ جدا از پروتکل Native V101. اطلاعات ورود فقط به‌صورت رمزنگاری‌شده در PostgreSQL ذخیره می‌شود. انتخاب موجودی به‌صورت خودکار کالاها و انبارها را هم انتخاب می‌کند.</p></div>
+    <p className="mt-1 max-w-3xl text-sm leading-6 text-slate-600">موتور مستقل JWT؛ جدا از پروتکل Native V101. اطلاعات ورود فقط به‌صورت رمزنگاری‌شده در PostgreSQL ذخیره می‌شود. انتخاب موجودی، کالاها و انبارها را نیز انتخاب می‌کند؛ شماره‌ها و آدرس‌ها به مشتریان وابسته‌اند.</p></div>
   </div>
   <form onSubmit={configure} className="mt-5 grid gap-3 md:grid-cols-2">
-   <label className="text-sm font-medium text-slate-700">آدرس سرور سپیدیار<input required type="url" value={origin} onChange={e=>setOrigin(e.target.value)} placeholder="http://78.39.83.109:8585" className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-left" dir="ltr"/></label>
+   <label className="text-sm font-medium text-slate-700">آدرس سرور سپیدیار<input required type="url" value={origin} onChange={e=>{originEdited.current=true;setOrigin(e.target.value);}} placeholder="http://78.39.83.109:8585" className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-left" dir="ltr"/></label>
    <label className="text-sm font-medium text-slate-700">نام کاربری سپیدیار<input required autoComplete="username" value={username} onChange={e=>setUsername(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" dir="ltr"/></label>
    <label className="text-sm font-medium text-slate-700 md:col-span-2">رمز عبور سپیدیار<input required type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" dir="ltr"/></label>
    <div className="md:col-span-2"><p className="mb-2 text-sm font-semibold text-slate-800">منابع تأییدشده برای دریافت</p>
@@ -93,10 +110,11 @@ export default function SepidyarV1SyncPanel(){
    </div>
   </form>
   <div className="mt-4 rounded-lg bg-slate-50 p-3 text-xs leading-6 text-slate-600">
-   منابع قیمت، پیش‌فاکتور، فاکتور، واحد، مشخصات، گروه مشتری، نوع فروش، ارز و مناطق جغرافیایی تا زمان تأیید زنده قرارداد پاسخ و شناسه یکتا، عمداً فعال نشده‌اند؛ هیچ جدول یا داده‌ای برای آن‌ها حدس زده نمی‌شود.
+   گروه‌بندی مشتریان، قیمت‌ها، پیش‌فاکتورها، فاکتورها و برگشتی‌ها تا زمان تأیید پاسخ زنده و شناسه یکتای API فعال نمی‌شوند. منابع تأییدشده دیگر به‌صورت رکوردهای فقط‌خواندنی و با کلید یکتا ذخیره می‌شوند.
   </div>
   {message&&<p role="status" className="mt-3 flex items-center gap-2 text-sm text-emerald-700"><CheckCircle2 size={16}/>{message}</p>}
   {error&&<p role="alert" className="mt-3 flex items-center gap-2 text-sm text-rose-700"><CircleAlert size={16}/>{error}</p>}
+  {status?.configured&&<div className="mt-5 grid gap-2 border-t border-slate-200 pt-4 md:grid-cols-2">{(['customers','products','warehouses','stockSummary','partyPhones','partyAddresses','itemStocks','units','saleTypes','locations','currencies'] as const).map(resource=><SepidyarV1OperationalDataDisclosure key={resource} resource={resource}/>)}</div>}
   {status?.configured&&<div className="mt-5 border-t border-slate-200 pt-4">
    <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-semibold text-slate-900">وضعیت همگام‌سازی منابع</h3><span className="text-xs text-slate-500">نسل تنظیمات: {status.generation??'—'} · وضعیت کلی: {status.state??'—'}</span></div>
    <p className="mt-1 text-xs text-slate-500" dir="ltr">{status.origin}</p>

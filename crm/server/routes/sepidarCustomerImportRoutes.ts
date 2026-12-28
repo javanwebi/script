@@ -11,7 +11,7 @@ import { isIP } from 'node:net';
 import { hasStaffPermission, requireStaffAuth } from '../auth.ts';
 import { sepidarCustomerFeaturePolicy } from '../sepidarCustomerImport.ts';
 import { verifySepidyarV1Login, SepidyarV1ReadError } from '../sepidyarV1ReadClient.ts';
-import { configureSepidyarV1Sync, runSepidyarV1SyncCycle, SepidyarV1SyncServiceError } from '../sepidyarV1SyncService.ts';
+import { configureSepidyarV1Sync, runSepidyarV1SyncCycle, SepidyarV1SyncServiceError, resolveSepidyarV1ContactPartyRef, readSepidyarV1ReferencePage } from '../sepidyarV1SyncService.ts';
 
 function isPublicIpv4(address:string):boolean {
   const parts=address.split('.').map(Number);
@@ -199,13 +199,21 @@ export function createSepidarCustomerImportRouter({statusOnly=false,allowProvisi
   router.get('/api/crm/sepidyar-v1/resources/:resource',requireStaffAuth,async(req,res)=>{
     res.set('Cache-Control','no-store');
     const resource=String(req.params.resource||'');
-    if(!['products','warehouses','stockSummary'].includes(resource))
+    if(!['customers','products','warehouses','stockSummary','partyPhones','partyAddresses','itemStocks','units','saleTypes','locations','currencies'].includes(resource))
       return res.status(404).json({ok:false,code:'SEPIDYAR_V1_RESOURCE_NOT_FOUND'});
     const auth=req.staffAuth;
+    const contactResources=['customers','partyPhones','partyAddresses'];
     const canRead=Boolean(auth&&(auth.isSuperAdmin||
-      (resource==='products'&&hasStaffPermission(auth,'price_lists','view'))||
-      (resource!=='products'&&hasStaffPermission(auth,'supply','view'))));
+      (['products','units','saleTypes','currencies'].includes(resource)&&hasStaffPermission(auth,'price_lists','view'))||
+      (contactResources.includes(resource)&&auth.dataScope==='all'&&hasStaffPermission(auth,'contacts','view'))||
+      (!contactResources.includes(resource)&&resource!=='products'&&hasStaffPermission(auth,'supply','view'))));
     if(!canRead)return res.status(403).json({ok:false,code:'SEPIDYAR_V1_FORBIDDEN'});
+    const canReadFinancials=Boolean(auth&&(auth.isSuperAdmin||auth.commercialLimits.canViewFinancials));
+    const contactId=req.query.contactId;
+    if(contactId!==undefined&&(typeof contactId!=='string'||!contactId.trim()||contactId.length>200||
+      !['partyPhones','partyAddresses'].includes(resource)))
+      return res.status(400).json({ok:false,code:'SEPIDYAR_V1_CONTACT_FILTER_INVALID'});
+
     const pageRaw=typeof req.query.page==='string'?Number(req.query.page):1;
     const sizeRaw=typeof req.query.pageSize==='string'?Number(req.query.pageSize):50;
     const page=Number.isSafeInteger(pageRaw)&&pageRaw>0?Math.min(pageRaw,1000000):1;
@@ -214,9 +222,15 @@ export function createSepidarCustomerImportRouter({statusOnly=false,allowProvisi
     try{
       const data=await transaction(async client=>{
         const config=await client.query('SELECT source_binding,resources FROM crm.sepidyar_v1_sync_config WHERE id=1 AND enabled=true');
-        if(!config.rows.length)return {status:'not_configured',records:[],total:0,readAt:null};
+        if(!config.rows.length)return {status:'not_configured',records:[],total:0,readAt:null,lastSuccessAt:null,errorCode:null,page,pageSize,totalPages:0,hasMore:false};
         const row=config.rows[0];
-        if(!(row.resources as string[]).includes(resource))return {status:'not_selected',records:[],total:0,readAt:null};
+        if(!(row.resources as string[]).includes(resource))return {status:'not_selected',records:[],total:0,readAt:null,lastSuccessAt:null,errorCode:null,page,pageSize,totalPages:0,hasMore:false};
+        let partyRef:string|null=null;
+        if(typeof contactId==='string'){
+          partyRef=await resolveSepidyarV1ContactPartyRef(client,String(row.source_binding),contactId);
+          if(partyRef===null)
+            return {status:'not_linked',records:[],total:0,readAt:null,lastSuccessAt:null,errorCode:null,page,pageSize,totalPages:0,hasMore:false};
+        }
         const state=await client.query(
           'SELECT state,last_success_at,last_error_code,last_row_count FROM crm.sepidyar_v1_sync_resource_state WHERE source_binding=$1 AND resource=$2',
           [row.source_binding,resource]
@@ -224,7 +238,21 @@ export function createSepidarCustomerImportRouter({statusOnly=false,allowProvisi
         let records:any[]=[];
         let total=0;
         let readAt:string|null=null;
-        if(resource==='products'){
+        if(resource==='customers'){
+          const result=await client.query(`
+            SELECT id,external_id,name,type,company_name,phone,email,customer_code,accounting_code,
+              city,address,CASE WHEN $4::boolean THEN payment_profile_credit_limit ELSE NULL END AS payment_profile_credit_limit,created_at_date
+            FROM crm.contacts
+            WHERE source_system='sepidyar_v1' AND external_id LIKE 'sepidyar:'||$1||':%'
+            ORDER BY name,id LIMIT $2 OFFSET $3
+          `,[row.source_binding,pageSize,offset,canReadFinancials]);
+          const count=await client.query(`
+            SELECT count(*)::int AS total,max(last_external_sync_at) AS read_at
+            FROM crm.contacts
+            WHERE source_system='sepidyar_v1' AND external_id LIKE 'sepidyar:'||$1||':%'
+          `,[row.source_binding]);
+          records=result.rows;total=Number(count.rows[0]?.total??0);readAt=count.rows[0]?.read_at??null;
+        }else if(resource==='products'){
           const result=await client.query(`
             SELECT external_id,code,title,unit_title,unit_ref,sale_unit_ref,sellable,is_active,read_at
             FROM crm.sepidyar_v1_products WHERE source_binding=$1 ORDER BY code,external_id
@@ -240,7 +268,7 @@ export function createSepidarCustomerImportRouter({statusOnly=false,allowProvisi
           `,[row.source_binding,pageSize,offset]);
           const count=await client.query('SELECT count(*)::int AS total,max(read_at) AS read_at FROM crm.sepidyar_v1_warehouses WHERE source_binding=$1',[row.source_binding]);
           records=result.rows;total=Number(count.rows[0]?.total??0);readAt=count.rows[0]?.read_at??null;
-        }else{
+        }else if(resource==='stockSummary'){
           const result=await client.query(`
             SELECT external_id,item_ref,warehouse_ref,tracing_ref,unit_ref,fiscal_year_ref,
               input_quantity,output_quantity,quantity,sale_quantity,sale_with_reserve_quantity,
@@ -250,6 +278,9 @@ export function createSepidarCustomerImportRouter({statusOnly=false,allowProvisi
           `,[row.source_binding,pageSize,offset]);
           const count=await client.query('SELECT count(*)::int AS total,max(read_at) AS read_at FROM crm.sepidyar_v1_stock_balances WHERE source_binding=$1',[row.source_binding]);
           records=result.rows;total=Number(count.rows[0]?.total??0);readAt=count.rows[0]?.read_at??null;
+        }else{
+          const result=await readSepidyarV1ReferencePage(client,{sourceBinding:String(row.source_binding),resource,pageSize,offset,partyRef});
+          records=result.records;total=result.total;readAt=result.readAt;
         }
         return {status:state.rows[0]?.state??'pending',records,total,readAt,
           lastSuccessAt:state.rows[0]?.last_success_at??null,errorCode:state.rows[0]?.last_error_code??null,

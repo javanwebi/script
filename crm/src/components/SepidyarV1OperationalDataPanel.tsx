@@ -1,11 +1,12 @@
 import {useEffect,useState} from 'react';
 import {getStaffBearerToken} from '../services/crmApi';
-import {Database,RefreshCw,AlertCircle} from 'lucide-react';
+import {Database,RefreshCw,AlertCircle,ChevronDown} from 'lucide-react';
 
-type Resource='products'|'warehouses'|'stockSummary';
-type Props={resource:Resource};
+export type Resource='customers'|'products'|'warehouses'|'stockSummary'|'partyPhones'|'partyAddresses'|'itemStocks'|'units'|'saleTypes'|'locations'|'currencies';
+type Props={resource:Resource;contactId?:string};
 type Result={status:string;records:Record<string,unknown>[];total:number;readAt:string|null;lastSuccessAt:string|null;errorCode:string|null;page:number;pageSize:number;totalPages:number;hasMore:boolean};
 const config:Record<Resource,{title:string;empty:string;columns:Array<[string,string]>}>={
+ customers:{title:'مشتریان سپیدیار',empty:'مشتری‌ای از سپیدیار دریافت نشده است.',columns:[['external_id','شناسه منبع'],['name','نام مشتری'],['type','نوع'],['phone','تلفن'],['email','ایمیل'],['customer_code','کد مشتری'],['accounting_code','کد حسابداری'],['city','شهر'],['address','نشانی'],['payment_profile_credit_limit','سقف اعتبار']]},
  products:{title:'کالاهای مرجع سپیدیار',empty:'هنوز کالایی از سپیدیار دریافت نشده است.',columns:[
   ['external_id','شناسه سپیدار'],['code','کد کالا'],['title','عنوان کالا'],['unit_title','واحد'],['unit_ref','شناسه واحد'],['is_active','فعال']
  ]},
@@ -14,11 +15,31 @@ const config:Record<Resource,{title:string;empty:string;columns:Array<[string,st
  ]},
  stockSummary:{title:'موجودی کالا در انبارهای سپیدیار',empty:'هنوز موجودی از سپیدیار دریافت نشده است.',columns:[
   ['item_ref','شناسه کالا'],['item_code','کد کالا'],['item_title','عنوان کالا'],['warehouse_ref','شناسه انبار'],['stock_title','انبار'],['quantity','موجودی'],['unit_title','واحد'],['fiscal_year_title','سال مالی']
- ]}
+ ]},
+ partyPhones:{title:'شماره تماس اشخاص سپیدیار',empty:'شماره تماسی دریافت نشده است.',columns:[['external_id','شناسه'],['party_ref','شناسه مشتری'],['is_main','اصلی'],['type_code','نوع'],['phone','شماره تماس']]},
+ partyAddresses:{title:'نشانی اشخاص سپیدیار',empty:'آدرسی دریافت نشده است.',columns:[['external_id','شناسه'],['party_ref','شناسه مشتری'],['address','نشانی'],['location_ref','منطقه'],['zip_code','کد پستی'],['city_title','شهر'],['province_title','استان']]},
+ itemStocks:{title:'ارتباط کالا و انبار',empty:'جزئیات کالا و انبار دریافت نشده است.',columns:[['external_id','شناسه'],['item_ref','شناسه کالا'],['item_code','کد کالا'],['item_title','کالا'],['stock_ref','شناسه انبار'],['stock_code','کد انبار'],['stock_title','انبار']]},
+ units:{title:'واحدهای اندازه‌گیری',empty:'واحدی دریافت نشده است.',columns:[['external_id','شناسه'],['title','عنوان واحد']]},
+ saleTypes:{title:'انواع فروش',empty:'نوع فروشی دریافت نشده است.',columns:[['external_id','شناسه'],['number','شماره'],['title','عنوان']]},
+ locations:{title:'مناطق جغرافیایی',empty:'منطقه‌ای دریافت نشده است.',columns:[['external_id','شناسه'],['title','عنوان'],['parent_ref','منطقه والد']]},
+ currencies:{title:'ارزها',empty:'ارزی دریافت نشده است.',columns:[['external_id','شناسه'],['title','عنوان ارز']]}
 };
-const format=(value:unknown)=>typeof value==='boolean'?(value?'بله':'خیر'):value===null||value===undefined?'—':typeof value==='number'?value.toLocaleString('fa-IR'):String(value);
-const statusText:Record<string,string>={ok:'همگام‌سازی موفق',failed:'آخرین دریافت ناموفق؛ داده قبلی حفظ شده',pending:'در انتظار اولین دریافت',not_configured:'اتصال V1 پیکربندی نشده',not_selected:'این منبع انتخاب نشده',stale:'داده قدیمی'};
-export default function SepidyarV1OperationalDataPanel({resource}:Props){
+const format=(value:unknown)=>typeof value==='boolean'?(value?'بله':'خیر'):value===null||value===undefined?'—':typeof value==='number'?value.toLocaleString('fa-IR'):typeof value==='object'?JSON.stringify(value):String(value);
+const statusText:Record<string,string>={ok:'همگام‌سازی موفق',failed:'آخرین دریافت ناموفق؛ داده قبلی حفظ شده',pending:'در انتظار اولین دریافت',not_configured:'اتصال V1 پیکربندی نشده',not_selected:'این منبع انتخاب نشده',not_linked:'این مشتری به منبع فعال سپیدیار متصل نیست',stale:'داده قدیمی'};
+export function SepidyarV1OperationalDataDisclosure({resource,contactId}:Props){
+ const [open,setOpen]=useState(false);
+ const meta=config[resource];
+ return <section className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+  <button type="button" aria-expanded={open} onClick={()=>setOpen(value=>!value)}
+   className="flex w-full items-center justify-between gap-3 px-4 py-3 text-right hover:bg-slate-50">
+   <span className="text-sm font-semibold text-slate-800">{meta.title}</span>
+   <ChevronDown size={16} className={open?'rotate-180 transition-transform':'transition-transform'}/>
+  </button>
+  {open&&<div className="border-t border-slate-100 p-3"><SepidyarV1OperationalDataPanel key={contactId??resource} resource={resource} contactId={contactId}/></div>}
+ </section>;
+}
+
+export default function SepidyarV1OperationalDataPanel({resource,contactId}:Props){
  const [page,setPage]=useState(1);
  const [data,setData]=useState<Result|null>(null);
  const [error,setError]=useState('');
@@ -28,17 +49,20 @@ export default function SepidyarV1OperationalDataPanel({resource}:Props){
   setData(null);setError('');
   const headers=new Headers();
   const token=getStaffBearerToken();if(token)headers.set('Authorization',`Bearer ${token}`);
-  fetch(`/api/crm/sepidyar-v1/resources/${resource}?page=${page}&pageSize=50`,{
+  const query=new URLSearchParams({page:String(page),pageSize:'50'});
+  if(contactId)query.set('contactId',contactId);
+  fetch(`/api/crm/sepidyar-v1/resources/${resource}?${query.toString()}`,{
    headers,credentials:'same-origin',cache:'no-store',signal:controller.signal
   }).then(async response=>{
    const body=await response.json().catch(()=>null);
+   if(response.status===403)throw new Error('V1_RESOURCE_FORBIDDEN');
    if(!response.ok||!body?.ok)throw new Error('V1_RESOURCE_READ_FAILED');
    if(!controller.signal.aborted)setData(body.data as Result);
-  }).catch(()=>{
-   if(!controller.signal.aborted)setError('دریافت اطلاعات منبع از CRM انجام نشد.');
+  }).catch((failure:unknown)=>{
+   if(!controller.signal.aborted)setError(failure instanceof Error&&failure.message==='V1_RESOURCE_FORBIDDEN'?'شما مجوز مشاهده این اطلاعات مرجع را ندارید.':'دریافت اطلاعات منبع از CRM انجام نشد.');
   });
   return()=>controller.abort();
- },[resource,page,refresh]);
+ },[resource,contactId,page,refresh]);
  const meta=config[resource];
  return <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm" dir="rtl">
   <div className="flex flex-wrap items-start justify-between gap-3">
