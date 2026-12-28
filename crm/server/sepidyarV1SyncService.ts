@@ -88,20 +88,20 @@ async function persistProducts(client:Sql,binding:string,generation:number,readA
       unit_title:textValue(row.unit),unit_ref:positiveId(row.unitRef),sale_unit_ref:nullableId(row.saleUnitRef),
       sellable:typeof row.sellable==='boolean'?row.sellable:(()=>{throw new SepidyarV1SyncServiceError('SEPIDYAR_V1_BOOLEAN_FIELD_INVALID')})(),
       is_active:typeof row.isActive==='boolean'?row.isActive:(()=>{throw new SepidyarV1SyncServiceError('SEPIDYAR_V1_BOOLEAN_FIELD_INVALID')})(),
-      raw_record:row};
+      };
   });
   await client.query(`
     INSERT INTO crm.sepidyar_v1_products
-      (source_binding,external_id,code,title,unit_title,unit_ref,sale_unit_ref,sellable,is_active,generation,read_at,raw_record)
-    SELECT $1,x.external_id,x.code,x.title,x.unit_title,x.unit_ref,x.sale_unit_ref,x.sellable,x.is_active,$3,$4,x.raw_record
+      (source_binding,external_id,code,title,unit_title,unit_ref,sale_unit_ref,sellable,is_active,generation,read_at)
+    SELECT $1,x.external_id,x.code,x.title,x.unit_title,x.unit_ref,x.sale_unit_ref,x.sellable,x.is_active,$3,$4
     FROM jsonb_to_recordset($2::jsonb) AS x(
       external_id bigint,code text,title text,unit_title text,unit_ref bigint,sale_unit_ref bigint,
-      sellable boolean,is_active boolean,raw_record jsonb
+      sellable boolean,is_active boolean
     )
     ON CONFLICT(source_binding,external_id) DO UPDATE SET
       code=EXCLUDED.code,title=EXCLUDED.title,unit_title=EXCLUDED.unit_title,unit_ref=EXCLUDED.unit_ref,
       sale_unit_ref=EXCLUDED.sale_unit_ref,sellable=EXCLUDED.sellable,is_active=EXCLUDED.is_active,
-      generation=EXCLUDED.generation,read_at=EXCLUDED.read_at,raw_record=EXCLUDED.raw_record
+      generation=EXCLUDED.generation,read_at=EXCLUDED.read_at
   `,[binding,JSON.stringify(mapped),generation,readAt]);
 }
 async function persistWarehouses(client:Sql,binding:string,generation:number,readAt:string,rows:Record<string,unknown>[]){
@@ -110,20 +110,20 @@ async function persistWarehouses(client:Sql,binding:string,generation:number,rea
     return {external_id:positiveId(row.stockID),code:positiveId(row.code),title:textValue(row.title),
       phone:nullableText(row.phone),address:nullableText(row.address),account_sl_ref:nullableId(row.accountSLRef),
       is_active:typeof row.isActive==='boolean'?row.isActive:(()=>{throw new SepidyarV1SyncServiceError('SEPIDYAR_V1_BOOLEAN_FIELD_INVALID')})(),
-      raw_record:row};
+      };
   });
   await client.query(`
     INSERT INTO crm.sepidyar_v1_warehouses
-      (source_binding,external_id,code,title,phone,address,account_sl_ref,is_active,generation,read_at,raw_record)
-    SELECT $1,x.external_id,x.code,x.title,x.phone,x.address,x.account_sl_ref,x.is_active,$3,$4,x.raw_record
+      (source_binding,external_id,code,title,phone,address,account_sl_ref,is_active,generation,read_at)
+    SELECT $1,x.external_id,x.code,x.title,x.phone,x.address,x.account_sl_ref,x.is_active,$3,$4
     FROM jsonb_to_recordset($2::jsonb) AS x(
       external_id bigint,code bigint,title text,phone text,address text,account_sl_ref bigint,
-      is_active boolean,raw_record jsonb
+      is_active boolean
     )
     ON CONFLICT(source_binding,external_id) DO UPDATE SET
       code=EXCLUDED.code,title=EXCLUDED.title,phone=EXCLUDED.phone,address=EXCLUDED.address,
       account_sl_ref=EXCLUDED.account_sl_ref,is_active=EXCLUDED.is_active,
-      generation=EXCLUDED.generation,read_at=EXCLUDED.read_at,raw_record=EXCLUDED.raw_record
+      generation=EXCLUDED.generation,read_at=EXCLUDED.read_at
   `,[binding,JSON.stringify(mapped),generation,readAt]);
 }
 async function persistStockSummary(client:Sql,binding:string,generation:number,readAt:string,rows:Record<string,unknown>[]){
@@ -137,23 +137,23 @@ async function persistStockSummary(client:Sql,binding:string,generation:number,r
       sale_quantity:numericValue(row.saleQuantity),sale_with_reserve_quantity:numericValue(row.saleWithReserveQuantity),
       feed_from_closing_operation:row.feedFromClosingOperation,item_code:textValue(row.itemCode),
       item_title:textValue(row.itemTitle),stock_code:textValue(row.stockCode),stock_title:textValue(row.stockTitle),
-      unit_title:textValue(row.unitTitle),fiscal_year_title:textValue(row.fiscalYearTitle),raw_record:row};
+      unit_title:textValue(row.unitTitle),fiscal_year_title:textValue(row.fiscalYearTitle),};
   });
   await client.query(`
     INSERT INTO crm.sepidyar_v1_stock_balances
       (source_binding,external_id,item_ref,warehouse_ref,tracing_ref,unit_ref,fiscal_year_ref,
        input_quantity,output_quantity,quantity,sale_quantity,sale_with_reserve_quantity,
        feed_from_closing_operation,item_code,item_title,stock_code,stock_title,unit_title,fiscal_year_title,
-       generation,read_at,raw_record)
+       generation,read_at)
     SELECT $1,x.external_id,x.item_ref,x.warehouse_ref,x.tracing_ref,x.unit_ref,x.fiscal_year_ref,
       x.input_quantity,x.output_quantity,x.quantity,x.sale_quantity,x.sale_with_reserve_quantity,
       x.feed_from_closing_operation,x.item_code,x.item_title,x.stock_code,x.stock_title,x.unit_title,x.fiscal_year_title,
-      $3,$4,x.raw_record
+      $3,$4
     FROM jsonb_to_recordset($2::jsonb) AS x(
       external_id bigint,item_ref bigint,warehouse_ref bigint,tracing_ref bigint,unit_ref bigint,fiscal_year_ref bigint,
       input_quantity numeric,output_quantity numeric,quantity numeric,sale_quantity numeric,sale_with_reserve_quantity numeric,
       feed_from_closing_operation boolean,item_code text,item_title text,stock_code text,stock_title text,
-      unit_title text,fiscal_year_title text,raw_record jsonb
+      unit_title text,fiscal_year_title text
     )
     ON CONFLICT(source_binding,external_id) DO UPDATE SET
       item_ref=EXCLUDED.item_ref,warehouse_ref=EXCLUDED.warehouse_ref,tracing_ref=EXCLUDED.tracing_ref,
@@ -163,7 +163,7 @@ async function persistStockSummary(client:Sql,binding:string,generation:number,r
       feed_from_closing_operation=EXCLUDED.feed_from_closing_operation,item_code=EXCLUDED.item_code,
       item_title=EXCLUDED.item_title,stock_code=EXCLUDED.stock_code,stock_title=EXCLUDED.stock_title,
       unit_title=EXCLUDED.unit_title,fiscal_year_title=EXCLUDED.fiscal_year_title,
-      generation=EXCLUDED.generation,read_at=EXCLUDED.read_at,raw_record=EXCLUDED.raw_record
+      generation=EXCLUDED.generation,read_at=EXCLUDED.read_at
   `,[binding,JSON.stringify(mapped),generation,readAt]);
 }
 
