@@ -16,7 +16,7 @@ BEGIN
   IF EXISTS (
     SELECT 1 FROM information_schema.columns
     WHERE table_schema='crm'
-      AND table_name IN ('sepidyar_v1_products','sepidyar_v1_warehouses','sepidyar_v1_stock_balances')
+      AND table_name IN ('sepidyar_v1_products','sepidyar_v1_warehouses','sepidyar_v1_stock_balances','sepidyar_v1_reference_records')
       AND data_type IN ('json','jsonb')
   ) THEN
     RAISE EXCEPTION 'SEPIDYAR_V1_OPERATIONAL_JSON_COLUMN_FORBIDDEN';
