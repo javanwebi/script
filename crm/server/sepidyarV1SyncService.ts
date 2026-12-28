@@ -96,10 +96,7 @@ async function persistProducts(client:Sql,binding:string,generation:number,readA
       external_id bigint,code text,title text,unit_title text,unit_ref bigint,sale_unit_ref bigint,
       sellable boolean,is_active boolean
     )
-    ON CONFLICT(source_binding,external_id) DO UPDATE SET
-      code=EXCLUDED.code,title=EXCLUDED.title,unit_title=EXCLUDED.unit_title,unit_ref=EXCLUDED.unit_ref,
-      sale_unit_ref=EXCLUDED.sale_unit_ref,sellable=EXCLUDED.sellable,is_active=EXCLUDED.is_active,
-      generation=EXCLUDED.generation,read_at=EXCLUDED.read_at
+    ON CONFLICT(source_binding,external_id) DO NOTHING
   `,[binding,JSON.stringify(mapped),generation,readAt]);
 }
 async function persistWarehouses(client:Sql,binding:string,generation:number,readAt:string,rows:Record<string,unknown>[]){
@@ -118,10 +115,7 @@ async function persistWarehouses(client:Sql,binding:string,generation:number,rea
       external_id bigint,code bigint,title text,phone text,address text,account_sl_ref bigint,
       is_active boolean
     )
-    ON CONFLICT(source_binding,external_id) DO UPDATE SET
-      code=EXCLUDED.code,title=EXCLUDED.title,phone=EXCLUDED.phone,address=EXCLUDED.address,
-      account_sl_ref=EXCLUDED.account_sl_ref,is_active=EXCLUDED.is_active,
-      generation=EXCLUDED.generation,read_at=EXCLUDED.read_at
+    ON CONFLICT(source_binding,external_id) DO NOTHING
   `,[binding,JSON.stringify(mapped),generation,readAt]);
 }
 async function persistStockSummary(client:Sql,binding:string,generation:number,readAt:string,rows:Record<string,unknown>[]){
@@ -153,15 +147,7 @@ async function persistStockSummary(client:Sql,binding:string,generation:number,r
       feed_from_closing_operation boolean,item_code text,item_title text,stock_code text,stock_title text,
       unit_title text,fiscal_year_title text
     )
-    ON CONFLICT(source_binding,external_id) DO UPDATE SET
-      item_ref=EXCLUDED.item_ref,warehouse_ref=EXCLUDED.warehouse_ref,tracing_ref=EXCLUDED.tracing_ref,
-      unit_ref=EXCLUDED.unit_ref,fiscal_year_ref=EXCLUDED.fiscal_year_ref,input_quantity=EXCLUDED.input_quantity,
-      output_quantity=EXCLUDED.output_quantity,quantity=EXCLUDED.quantity,sale_quantity=EXCLUDED.sale_quantity,
-      sale_with_reserve_quantity=EXCLUDED.sale_with_reserve_quantity,
-      feed_from_closing_operation=EXCLUDED.feed_from_closing_operation,item_code=EXCLUDED.item_code,
-      item_title=EXCLUDED.item_title,stock_code=EXCLUDED.stock_code,stock_title=EXCLUDED.stock_title,
-      unit_title=EXCLUDED.unit_title,fiscal_year_title=EXCLUDED.fiscal_year_title,
-      generation=EXCLUDED.generation,read_at=EXCLUDED.read_at
+    ON CONFLICT(source_binding,external_id) DO NOTHING
   `,[binding,JSON.stringify(mapped),generation,readAt]);
 }
 
@@ -264,9 +250,7 @@ export async function runSepidyarV1SyncCycle(
           INSERT INTO crm.sepidyar_v1_sync_snapshots
             (source_binding,resource,generation,read_at,row_count,rows)
           VALUES($1,$2,$3,$4,$5,$6::jsonb)
-          ON CONFLICT(source_binding,resource) DO UPDATE SET
-            generation=EXCLUDED.generation,read_at=EXCLUDED.read_at,
-            row_count=EXCLUDED.row_count,rows=EXCLUDED.rows,committed_at=now()
+          ON CONFLICT(source_binding,resource) DO NOTHING
         `,[config.source_binding,resource,config.generation,snapshot.readAt,snapshot.rows.length,JSON.stringify(snapshot.rows)]);
         await client.query(`
           INSERT INTO crm.sepidyar_v1_sync_resource_state
