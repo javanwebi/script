@@ -68,6 +68,8 @@ export async function planSepidyarContactSync(client:Sql,rows:SepidyarParty[],or
     update:planned.filter(x=>x.action==='update').length,conflict:planned.filter(x=>x.action==='conflict').length};
 }
 export async function applySepidyarContactSync(client:Sql,rows:SepidyarParty[],origin:string,username:string,expectedDigest:string){
+  await client.query("SELECT pg_advisory_xact_lock(hashtextextended('sanatpish:crm_runtime_write',0))");
+  await client.query('SELECT id FROM crm.schema_metadata WHERE id=1 FOR UPDATE');
   await client.query("SELECT pg_advisory_xact_lock(hashtextextended('sanatpish:sepidyar_login_contact_sync',0))");
   const plan=await planSepidyarContactSync(client,rows,origin,username);
   if(plan.digest!==expectedDigest)throw new Error('SEPIDYAR_IMPORT_PLAN_CHANGED');
@@ -107,6 +109,10 @@ export async function applySepidyarContactSync(client:Sql,rows:SepidyarParty[],o
       if(update.rowCount!==1)throw new Error('SEPIDYAR_IMPORT_UPDATE_LOST');
       updated++;
     }
+  }
+  if(rows.length){
+    const revision=await client.query('UPDATE crm.schema_metadata SET updated_at=$1 WHERE id=1',[now]);
+    if(revision.rowCount!==1)throw new Error('SEPIDYAR_IMPORT_REVISION_MISSING');
   }
   return {created,updated,total:rows.length,syncedAt:now};
 }
