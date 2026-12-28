@@ -20,3 +20,16 @@ Expected schema table count: 134; JSON storage columns: 0. No data migration or 
 This remains a schema and runtime code foundation, not proof of production readiness. `crm/server/postgresRepository.ts` and `postgresRuntime.ts` provide an explicitly opt-in, request-scoped transactional adapter for the current synchronous CRM handlers. Enablement requires `CRM_RUNTIME_BACKEND=postgres`, `DATA_BACKEND=postgres`, `DATABASE_SCHEMA=crm`, a dedicated `DATABASE_URL`, and explicit `DATABASE_ENV`; production also requires verified TLS and `CRM_DATABASE_NAME` to match the URL database. The server refuses production JSON fallback. Do not set these against the website database.
 
 `.github/workflows/crm-postgres-isolated.yml` provisions a disposable PostgreSQL service and exercises migration, schema verification, full source-snapshot round-trip, runtime CRUD/rollback, and additive quote/shipping migrations. It does not read or write operational databases. The importer is not run by application startup: any source import requires a separately approved export, backup, reconciliation, and isolated dry run. Current CRM staff, role, permission, and session rows remain CRM-owned; import preflight accepts only existing salted scrypt password hashes and never plaintext passwords. Integration/API secrets are external environment references, not plaintext database values. No operational migration, data import, or deployment has been performed. Website integration remains via APIs only.
+
+
+## Recover the primary CRM administrator password
+
+The CRM staff login uses its own salted scrypt hash in `crm.staff_users.password_hash`; it is separate from the linked Supabase Auth identity. Migration `0009_crm_admin_credentials.sql` additively restores the three credential columns when an adopted CRM schema is missing them. It does not delete or rewrite existing business data.
+
+After deploying a CRM bundle containing the recovery command, run it interactively inside the CRM container from an attached terminal:
+
+`cd /workspace/crm && node dist/admin-reset.cjs`
+
+The command prompts twice without echoing the password, requires at least 10 characters, verifies the configured CRM database identity, applies only the additive credential migration, updates exactly the active primary administrator whose username is `admin`, clears password-reset metadata, and revokes that administrator's existing CRM sessions. It never prints or stores the plaintext password. Do not run it against the website database or paste the password into chat, shell arguments, logs, or GitHub.
+
+This command is an explicit recovery operation, not an application-startup migration. It does not merge, deploy, restart services, or change Nginx.

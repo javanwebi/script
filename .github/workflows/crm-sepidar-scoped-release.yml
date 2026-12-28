@@ -143,7 +143,9 @@ jobs:
           [[ "$REVIEW_SHA" =~ ^[0-9a-f]{40}$ ]]
           test "$(git rev-parse HEAD)" = "$REVIEW_SHA"
           test -s crm/dist/index.html
+          test -s crm/dist/admin-reset.cjs
           node --check crm/dist/server.cjs
+          node --check crm/dist/admin-reset.cjs
           printf '{"scope":"sanatpish-crm","revision":"%s"}\n' "$REVIEW_SHA" > crm/dist/release-revision.json
           bundle="sanatpish-crm-$REVIEW_SHA.tgz"
           tar --exclude='*.map' -C crm -czf "$RUNNER_TEMP/$bundle" dist
