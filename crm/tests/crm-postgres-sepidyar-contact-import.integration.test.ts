@@ -30,7 +30,7 @@ test('Sepidyar contact sync creates, updates and refuses manual accounting-code 
     assert.notEqual(newRevision,oldRevision);
     const saved=(await client.query('SELECT id,name,source_system,external_id,accounting_code,phone,address,payment_profile_credit_limit,price_list_id FROM crm.contacts WHERE external_id=$1',[first.rows[0].externalId])).rows[0];
     assert.ok(saved);contactId=saved.id;
-    assert.equal(saved.source_system,'crm');assert.equal(saved.accounting_code,code);
+    assert.equal(saved.source_system,'sepidyar_v1');assert.equal(saved.accounting_code,code);
     assert.equal(saved.phone,party.phone);assert.equal(saved.address,party.address);
     assert.equal(Number(saved.payment_profile_credit_limit),party.maximumCredit);
     assert.equal(saved.price_list_id,null);
