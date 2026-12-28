@@ -84,7 +84,7 @@ export interface CustomerPortalAccount {
 
 export interface ContactRecord {
   id: string;
-  sourceSystem?: 'sanatpish' | 'crm' | 'excel';
+  sourceSystem?: 'sanatpish' | 'crm' | 'excel' | 'sepidyar_v1';
   externalId?: string;
   externalRevision?: number;
   approvedB2B?: boolean;
