@@ -339,9 +339,11 @@ export async function runSepidyarV1SyncCycle(
         await persistVerifiedReferenceRows(client,String(config.source_binding),resource,Number(config.generation),snapshot.readAt,snapshot.rows);
         if(resource==='customers'){
           const contacts=snapshot.rows.map(normalizeSepidyarParty).filter(row=>row.isCustomer);
+          // Keep the existing fail-closed collision guard while preserving every previously
+          // imported contact on automatic repeats.
           const plan=await planSepidyarContactSync(client,contacts,String(config.origin),creds.username);
           if(plan.conflict>0)throw new SepidyarV1SyncServiceError('SEPIDYAR_V1_CUSTOMER_LINK_CONFLICT');
-          await applySepidyarContactSync(client,contacts,String(config.origin),creds.username,plan.digest);
+          await applySepidyarContactSync(client,contacts,String(config.origin),creds.username,plan.digest,{preserveExisting:true});
         }
       });
       outcomes.push({resource,state:'ok',rowCount:snapshot.rows.length});

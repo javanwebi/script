@@ -69,6 +69,20 @@ test('persists V1 snapshots and syncs customers independently when another selec
  assert.equal(verified.overall.state,'partial');
  assert.equal(verified.overall.lease_token,null);
  assert.equal(verified.overall.lease_until,null);
+ // A recurring import must not overwrite an operator's manual CRM edit or churn the contact row.
+ const manualBefore=await transaction(async client=>{
+  await client.query("UPDATE crm.contacts SET phone='manual-preserved' WHERE external_id=$1",['sepidyar:'+config.sourceBinding+':501']);
+  return (await client.query("SELECT id,updated_at FROM crm.contacts WHERE external_id=$1",['sepidyar:'+config.sourceBinding+':501'])).rows[0];
+ });
+ const repeated=await runSepidyarV1SyncCycle(process.env,request);
+ assert.equal(repeated.resources[0]?.state,'ok');
+ const manualAfter=await transaction(async client=>({
+  rows:(await client.query("SELECT id,phone,updated_at FROM crm.contacts WHERE external_id=$1",['sepidyar:'+config.sourceBinding+':501'])).rows
+ }));
+ assert.equal(manualAfter.rows.length,1);
+ assert.equal(manualAfter.rows[0].id,manualBefore.id);
+ assert.equal(manualAfter.rows[0].phone,'manual-preserved');
+ assert.equal(String(manualAfter.rows[0].updated_at),String(manualBefore.updated_at));
  // A conflicting external customer must not replace the last successful snapshot.
  const conflictRequest:typeof fetch=async(input,init)=>{
   if(String(input).endsWith('/api/v1/Party/Get'))return Response.json({success:true,data:{party:[{
