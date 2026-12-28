@@ -62,7 +62,7 @@ test('persists V1 snapshots and syncs customers independently when another selec
  });
  assert.equal(verified.contact.length,1);
  assert.equal(verified.contact[0].name,'CI V1 Customer');
- assert.equal(verified.contact[0].source_system,'crm');
+ assert.equal(verified.contact[0].source_system,'sepidyar_v1');
  assert.deepEqual(verified.snapshots,[{resource:'customers',row_count:1}]);
  assert.equal(verified.states.find(x=>x.resource==='customers')?.state,'ok');
  assert.equal(verified.states.find(x=>x.resource==='products')?.state,'failed');
