@@ -12,7 +12,12 @@ on:
       - 'crm/server/sepidarDurableSync.ts'
       - 'crm/server/sepidyarLoginClient.ts'
       - 'crm/server/sepidyarV1ReadClient.ts'
+      - 'crm/server/sepidyarV1SyncService.ts'
+      - 'crm/server/routes/sepidarCustomerImportRoutes.ts'
       - 'crm/tests/sepidyar-v1-read-client.test.ts'
+      - 'crm/tests/sepidyar-v1-sync-service.test.ts'
+      - 'crm/src/components/SepidyarV1SyncPanel.tsx'
+      - 'crm/src/components/SepidarConnectionView.tsx'
       - 'crm/server/sepidyarContactSync.ts'
       - 'crm/scripts/sync-sepidyar-customers.ts'
       - 'crm/tests/sepidyar-login-client.test.ts'
@@ -73,6 +78,8 @@ jobs:
         run: node --import tsx --test crm/tests/sepidyar-login-client.test.ts
       - name: Verify read-only Sepidyar v1 resources and safe pagination
         run: node --import tsx --test crm/tests/sepidyar-v1-read-client.test.ts
+      - name: Verify encrypted Sepidyar v1 configuration and resource selection
+        run: node --import tsx --test crm/tests/sepidyar-v1-sync-service.test.ts
       - name: Verify safe Sepidyar CRM contact planning and PostgreSQL persistence
         run: node --import tsx --test crm/tests/sepidyar-contact-sync.test.ts
       - name: Prepare disposable CRM databases and apply the isolated schema
