@@ -1,11 +1,12 @@
+import SepidyarV1OperationalDataPanel from './SepidyarV1OperationalDataPanel';
 import { useCallback,useEffect,useState,type FormEvent } from 'react';
 import { getStaffBearerToken } from '../services/crmApi';
 import { CheckCircle2, CircleAlert, Database, RefreshCw, ShieldCheck, Wifi } from 'lucide-react';
 
-type Resource='customers'|'products'|'stockSummary'|'warehouses';
+type Resource='customers'|'products'|'stockSummary'|'warehouses'|'partyPhones'|'partyAddresses'|'itemStocks'|'units'|'saleTypes'|'locations'|'currencies';
 type ResourceState={resource:Resource;state:string;lastAttemptAt:string|null;lastSuccessAt:string|null;errorCode:string|null;rowCount:number|null};
 type SyncStatus={configured:boolean;origin?:string;resources:Resource[];enabled?:boolean;generation?:number;state?:string;lastAttemptAt?:string|null;lastSuccessAt?:string|null;items?:ResourceState[]};
-const resourceLabels:Record<Resource,string>={customers:'مشتریان',products:'کالاها',stockSummary:'خلاصه موجودی',warehouses:'انبارها'};
+const resourceLabels:Record<Resource,string>={customers:'مشتریان',products:'کالاها',stockSummary:'خلاصه موجودی',warehouses:'انبارها',partyPhones:'شماره تماس‌ها',partyAddresses:'آدرس‌ها',itemStocks:'ارتباط کالا و انبار',units:'واحدها',saleTypes:'انواع فروش',locations:'مناطق جغرافیایی',currencies:'ارزها'};
 const errorLabels:Record<string,string>={
  SEPIDYAR_V1_ORIGIN_NOT_ALLOWED:'آدرس سپیدیار معتبر نیست. از آدرس ثبت‌شده سرور استفاده کنید.',
  SEPIDYAR_V1_AUTH_REJECTED:'نام کاربری یا رمز سپیدیار تأیید نشد.',
@@ -28,7 +29,7 @@ export default function SepidyarV1SyncPanel(){
  const [origin,setOrigin]=useState('http://78.39.83.109:8585');
  const [username,setUsername]=useState('');
  const [password,setPassword]=useState('');
- const [selected,setSelected]=useState<Resource[]>(['customers','products','stockSummary','warehouses']);
+ const [selected,setSelected]=useState<Resource[]>(['customers','products','stockSummary','warehouses','partyPhones','partyAddresses','itemStocks','units','saleTypes','locations','currencies']);
  const [status,setStatus]=useState<SyncStatus|null>(null);
  const [busy,setBusy]=useState(false);
  const [message,setMessage]=useState('');
@@ -42,12 +43,12 @@ export default function SepidyarV1SyncPanel(){
  useEffect(()=>{void load();const timer=window.setInterval(()=>void load(),20000);return()=>window.clearInterval(timer);},[load]);
  function toggle(resource:Resource){
   setSelected(old=>{
-   if(resource==='stockSummary'){
+   if(resource==='stockSummary'||resource==='itemStocks'){
     return old.includes(resource)?old.filter(x=>x!==resource):Array.from(new Set<Resource>([...old,'products','warehouses','stockSummary']));
    }
    if(old.includes(resource)){
     const next=old.filter(x=>x!==resource);
-    return resource==='products'||resource==='warehouses'?next.filter(x=>x!=='stockSummary'):next;
+    return resource==='products'||resource==='warehouses'?next.filter(x=>x!=='stockSummary'&&x!=='itemStocks'):next;
    }
    return [...old,resource];
   });
@@ -93,10 +94,11 @@ export default function SepidyarV1SyncPanel(){
    </div>
   </form>
   <div className="mt-4 rounded-lg bg-slate-50 p-3 text-xs leading-6 text-slate-600">
-   منابع قیمت، پیش‌فاکتور، فاکتور، واحد، مشخصات، گروه مشتری، نوع فروش، ارز و مناطق جغرافیایی تا زمان تأیید زنده قرارداد پاسخ و شناسه یکتا، عمداً فعال نشده‌اند؛ هیچ جدول یا داده‌ای برای آن‌ها حدس زده نمی‌شود.
+   گروه‌بندی مشتریان، قیمت‌ها، پیش‌فاکتورها، فاکتورها و برگشتی‌ها تا زمان تأیید پاسخ زنده و شناسه یکتای API فعال نمی‌شوند. منابع تأییدشده دیگر به‌صورت رکوردهای فقط‌خواندنی و با کلید یکتا ذخیره می‌شوند.
   </div>
   {message&&<p role="status" className="mt-3 flex items-center gap-2 text-sm text-emerald-700"><CheckCircle2 size={16}/>{message}</p>}
   {error&&<p role="alert" className="mt-3 flex items-center gap-2 text-sm text-rose-700"><CircleAlert size={16}/>{error}</p>}
+  {status?.configured&&<div className="mt-5 grid gap-3 border-t border-slate-200 pt-4 md:grid-cols-2">{(['products','warehouses','stockSummary','partyPhones','partyAddresses','itemStocks','units','saleTypes','locations','currencies'] as const).map(resource=><SepidyarV1OperationalDataPanel key={resource} resource={resource}/>)}</div>}
   {status?.configured&&<div className="mt-5 border-t border-slate-200 pt-4">
    <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-semibold text-slate-900">وضعیت همگام‌سازی منابع</h3><span className="text-xs text-slate-500">نسل تنظیمات: {status.generation??'—'} · وضعیت کلی: {status.state??'—'}</span></div>
    <p className="mt-1 text-xs text-slate-500" dir="ltr">{status.origin}</p>
