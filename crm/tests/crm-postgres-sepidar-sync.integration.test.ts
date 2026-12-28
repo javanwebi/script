@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {generateKeyPairSync} from 'node:crypto';
 import {database,closeDatabase} from '../../server/db/connection.ts';
-import {configureSepidarDurableSync,disableSepidarDurableSync,runSepidarDurableSyncCycle,sepidarDurableSyncStatus,readSepidarOperationalPage,readSepidarCustomerDossier,checkSepidarSalesEvidence} from '../server/sepidarDurableSync.ts';
+import {configureSepidarDurableSync,disableSepidarDurableSync,runSepidarDurableSyncCycle,sepidarDurableSyncStatus,readSepidarOperationalPage,readSepidarResourceSnapshotPage,readSepidarCustomerDossier,checkSepidarSalesEvidence} from '../server/sepidarDurableSync.ts';
 
 import {checkSepidarSale} from '../server/sepidarSalesGate.ts';
 import express from 'express';
@@ -69,6 +69,11 @@ test('durable Sepidar GET sync encrypts keys, persists changed stock, fences ove
     assert.equal(page.sourceRecords[0].quantity,3);
     assert.equal(page.sourceRecords[0].productLabel,'Fixture product');
     assert.equal(page.sourceRecords[0].warehouseLabel,'Fixture warehouse');
+    const genericSnapshot=await readSepidarResourceSnapshotPage(env,'stock');
+    assert.equal(genericSnapshot.status,'recent');
+    assert.equal(genericSnapshot.total,1);
+    assert.equal(genericSnapshot.records[0].quantity,3);
+    assert.equal((await readSepidarResourceSnapshotPage(env,'invoices')).status,'not_selected');
     assert.equal((await readSepidarOperationalPage(env,'stock',0,'999')).sourceRecords.length,0);
     assert.equal((await readSepidarOperationalPage(env,'prices')).status,'recent');
     assert.equal(await checkSepidarSalesEvidence(env,['P1'],['prices','stock']),'recent');

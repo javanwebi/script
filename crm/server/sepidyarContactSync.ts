@@ -1,0 +1,118 @@
+import { createHash, randomUUID } from 'node:crypto';
+import type { SepidyarParty } from './sepidyarLoginClient.ts';
+
+type Sql = { query(sql:string, values?:unknown[]):Promise<{rows:any[];rowCount?:number|null}> };
+type Action = 'create'|'update'|'conflict';
+export type SepidyarContactPlanRow = { partyId:number; externalId:string; accountingCode:string|null; action:Action; reason:string|null; contactId:string|null };
+export type SepidyarContactPlan = { digest:string; rows:SepidyarContactPlanRow[]; create:number; update:number; conflict:number };
+
+function normalizedType(value:string|null):'person'|'company'|null {
+  const v=(value??'').trim().toLowerCase();
+  if(['company','legal','juridical','organization','organisation','حقوقی','شرکت'].includes(v))return 'company';
+  if(['person','natural','individual','حقیقی','شخص'].includes(v))return 'person';
+  return null;
+}
+function fullName(p:SepidyarParty):string {
+  const name=[p.name,p.lastName].filter(Boolean).join(' ').trim() || p.title || '';
+  return name.slice(0,200);
+}
+function tenantBinding(origin:string,username:string):string {
+  return createHash('sha256').update(origin+'\0'+username).digest('hex');
+}
+function sourceId(binding:string,partyId:number):string {
+  return 'sepidyar:'+binding+':'+String(partyId);
+}
+function validateRows(rows:SepidyarParty[]) {
+  if(!Array.isArray(rows)||rows.length>100000)throw new Error('SEPIDYAR_IMPORT_INPUT_INVALID');
+  const ids=new Set<number>(), codes=new Set<string>();
+  for(const p of rows){
+    if(!Number.isSafeInteger(p.partyId)||p.partyId<0||p.partyId>9999999999||!p.isCustomer||!fullName(p))
+      throw new Error('SEPIDYAR_IMPORT_PARTY_INVALID');
+    if(!normalizedType(p.partyType))throw new Error('SEPIDYAR_IMPORT_UNKNOWN_PARTY_TYPE');
+    if(ids.has(p.partyId))throw new Error('SEPIDYAR_IMPORT_DUPLICATE_PARTY_ID');
+    ids.add(p.partyId);
+    if(p.code){
+      if(codes.has(p.code))throw new Error('SEPIDYAR_IMPORT_DUPLICATE_ACCOUNTING_CODE');
+      codes.add(p.code);
+    }
+    if(p.maximumCredit!==null&&(!Number.isFinite(p.maximumCredit)||p.maximumCredit<0))
+      throw new Error('SEPIDYAR_IMPORT_CREDIT_INVALID');
+  }
+}
+export async function planSepidyarContactSync(client:Sql,rows:SepidyarParty[],origin:string,username:string):Promise<SepidyarContactPlan>{
+  validateRows(rows);
+  const binding=tenantBinding(origin,username);
+  const planned:SepidyarContactPlanRow[]=[];
+  for(const party of rows){
+    const externalId=sourceId(binding,party.partyId);
+    const matches=(await client.query(
+      'SELECT id,source_system,external_id,accounting_code FROM crm.contacts WHERE external_id=$1 OR ($2::text IS NOT NULL AND accounting_code=$2) FOR UPDATE',
+      [externalId,party.code]
+    )).rows;
+    const external=matches.filter(r=>r.external_id===externalId);
+    const codeMatches=party.code?matches.filter(r=>r.accounting_code===party.code):[];
+    let action:Action='create',reason:string|null=null,contactId:string|null=null;
+    if(matches.length){
+      if(matches.length===1&&external.length===1&&external[0].source_system==='crm'&&codeMatches.every(r=>r.id===external[0].id)){
+        action='update';contactId=String(external[0].id);
+      }else{
+        action='conflict';
+        reason=external.length?'external_identity_owned_by_other_source':codeMatches.length?'accounting_code_already_in_use':'multiple_contact_matches';
+        contactId=matches.length===1?String(matches[0].id):null;
+      }
+    }
+    planned.push({partyId:party.partyId,externalId,accountingCode:party.code,action,reason,contactId});
+  }
+  const digest=createHash('sha256').update(JSON.stringify({planned,profiles:rows})).digest('hex');
+  return {digest,rows:planned,create:planned.filter(x=>x.action==='create').length,
+    update:planned.filter(x=>x.action==='update').length,conflict:planned.filter(x=>x.action==='conflict').length};
+}
+export async function applySepidyarContactSync(client:Sql,rows:SepidyarParty[],origin:string,username:string,expectedDigest:string){
+  await client.query("SELECT pg_advisory_xact_lock(hashtextextended('sanatpish:crm_runtime_write',0))");
+  await client.query('SELECT id FROM crm.schema_metadata WHERE id=1 FOR UPDATE');
+  await client.query("SELECT pg_advisory_xact_lock(hashtextextended('sanatpish:sepidyar_login_contact_sync',0))");
+  const plan=await planSepidyarContactSync(client,rows,origin,username);
+  if(plan.digest!==expectedDigest)throw new Error('SEPIDYAR_IMPORT_PLAN_CHANGED');
+  if(plan.conflict)throw new Error('SEPIDYAR_IMPORT_CONFLICTS_REQUIRE_REVIEW');
+  const now=new Date().toISOString();
+  const today=now.slice(0,10);
+  let created=0,updated=0;
+  for(let i=0;i<rows.length;i++){
+    const p=rows[i],item=plan.rows[i],name=fullName(p),sourceType=normalizedType(p.partyType),type=sourceType!;
+    const nationalId=p.economicCode||p.identificationCode;
+    const city=[p.cityTitle,p.provinceTitle].filter(Boolean).join('، ')||null;
+    const description=p.partyType?'Sepidyar party type: '+p.partyType:null;
+    const credit=p.maximumCredit;
+    if(item.action==='create'){
+      const id='cnt-sepidyar-'+p.partyId+'-'+randomUUID();
+      await client.query(`
+        INSERT INTO crm.contacts (
+          id,source_system,external_id,name,type,company_name,phone,email,customer_code,accounting_code,
+          national_or_economic_id,city,address,description,owner,price_list_id,grade_code,
+          payment_profile_default_method,payment_profile_cash_discount_percent,payment_profile_credit_limit,
+          payment_profile_credit_used,payment_profile_credit_term_days,payment_profile_check_limit,
+          payment_profile_check_max_days,payment_profile_active_checks_count,payment_profile_active_checks_amount,
+          portal_account_enabled,portal_account_site_url,portal_account_username,portal_account_status,
+          created_at_date,raw_date,updated_at,accent_color,last_external_sync_at
+        ) VALUES($1,'crm',$2,$3,$4,$5,$6,$7,$8,$8,$9,$10,$11,$12,'Sepidyar Sync',NULL,'E',
+          'cash',0,$13,0,0,0,0,0,0,false,'','','not_created',$14,$15,$14,'teal',$14)`,
+        [id,item.externalId,name,type,type==='company'?p.title:null,p.phone,p.email,p.code,nationalId,city,p.address,description,p.maximumCredit??0,now,today]);
+      created++;
+    }else{
+      const update=await client.query(`
+        UPDATE crm.contacts SET
+          name=$2,type=COALESCE($3,type),company_name=CASE WHEN $3='person' THEN NULL ELSE COALESCE($4,company_name) END,phone=$5,email=$6,customer_code=$7,accounting_code=$7,
+          national_or_economic_id=$8,city=$9,address=$10,description=COALESCE($11,description),
+          payment_profile_credit_limit=COALESCE($12,payment_profile_credit_limit),last_external_sync_at=$13,updated_at=$13
+        WHERE id=$1 AND source_system='crm' AND external_id=$14`,
+        [item.contactId,name,sourceType,sourceType==='company'?p.title:null,p.phone,p.email,p.code,nationalId,city,p.address,description,credit,now,item.externalId]);
+      if(update.rowCount!==1)throw new Error('SEPIDYAR_IMPORT_UPDATE_LOST');
+      updated++;
+    }
+  }
+  if(rows.length){
+    const revision=await client.query('UPDATE crm.schema_metadata SET updated_at=$1 WHERE id=1',[now]);
+    if(revision.rowCount!==1)throw new Error('SEPIDYAR_IMPORT_REVISION_MISSING');
+  }
+  return {created,updated,total:rows.length,syncedAt:now};
+}

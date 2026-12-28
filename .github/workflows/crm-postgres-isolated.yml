@@ -10,7 +10,16 @@ on:
       - 'crm/server/postgresRuntime.ts'
       - 'crm/server/postgresConfig.ts'
       - 'crm/server/sepidarDurableSync.ts'
+      - 'crm/server/sepidyarLoginClient.ts'
+      - 'crm/server/sepidyarContactSync.ts'
+      - 'crm/scripts/sync-sepidyar-customers.ts'
+      - 'crm/tests/sepidyar-login-client.test.ts'
+      - 'crm/tests/sepidyar-contact-sync.test.ts'
+      - 'crm/tests/crm-postgres-sepidyar-contact-import.integration.test.ts'
       - 'crm/server.ts'
+      - 'crm/src/components/IntegrationsView.tsx'
+      - 'crm/src/components/SepidyarLoginImportPanel.tsx'
+      - 'crm/tests/crm-preview-mode.test.ts'
       - 'crm/package.json'
       - 'crm/tests/crm-postgres-*.test.ts'
       - 'crm/tests/crm-postgres-*.integration.test.ts'
@@ -58,6 +67,10 @@ jobs:
           cache: npm
       - name: Install repository dependencies
         run: npm ci
+      - name: Verify the tested Sepidyar Gateway Login and Party/Get contract
+        run: node --import tsx --test crm/tests/sepidyar-login-client.test.ts
+      - name: Verify safe Sepidyar CRM contact planning and PostgreSQL persistence
+        run: node --import tsx --test crm/tests/sepidyar-contact-sync.test.ts
       - name: Prepare disposable CRM databases and apply the isolated schema
         run: |
           createdb sanatpish_crm
@@ -111,6 +124,10 @@ jobs:
       - name: Apply migration 0009 (nullable price_list_id) on real PostgreSQL
         run: |
           psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/migrations/0009_crm_website_inquiry_nullable_price_list.sql
+      - name: Verify Login-based Sepidyar contact import with real PostgreSQL
+        env:
+          CRM_ROUNDTRIP_TEST_DATABASE_URL: postgresql://postgres:ci_only_not_production@127.0.0.1:5432/sanatpish_crm
+        run: node --import tsx --test crm/tests/crm-postgres-sepidyar-contact-import.integration.test.ts
 
       - name: Verify transactional outbox + real-time WS delivery on real PostgreSQL
         env:
