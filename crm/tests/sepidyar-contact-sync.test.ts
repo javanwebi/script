@@ -23,11 +23,11 @@ test('plans a new Sepidyar party without touching CRM data',async()=>{
   assert.match(plan.rows[0].externalId,/^sepidyar:[a-f0-9]{64}:123$/);
   assert.equal(db.calls.length,1);
 });
-test('updates only an exact Sepidyar-owned external identity',async()=>{
+test('keeps an exact previously imported Sepidyar-owned external identity unchanged',async()=>{
   const preview=await planSepidyarContactSync(fakeSql(),[party()],'https://sepidyar.example.test','sync-user');
   const db=fakeSql([{id:'cnt-existing',source_system:'sepidyar_v1',external_id:preview.rows[0].externalId,accounting_code:'C-123'}]);
   const plan=await planSepidyarContactSync(db,[party()],'https://sepidyar.example.test','sync-user');
-  assert.equal(plan.update,1);assert.equal(plan.conflict,0);
+  assert.equal(plan.update,0);assert.equal(plan.unchanged,1);assert.equal(plan.conflict,0);
 });
 test('does not adopt a manual contact with a matching accounting code',async()=>{
   const db=fakeSql([{id:'cnt-manual',source_system:'crm',external_id:null,accounting_code:'C-123'}]);
