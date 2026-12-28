@@ -21,10 +21,13 @@ test('Sepidyar contact sync creates, updates and refuses manual accounting-code 
   let contactId:string|null=null;
   try{
     await client.query('BEGIN');
+    const oldRevision=(await client.query('SELECT updated_at FROM crm.schema_metadata WHERE id=1')).rows[0].updated_at;
     const first=await planSepidyarContactSync(client,[{...party,code}],origin,username);
     assert.equal(first.create,1);assert.equal(first.conflict,0);
     const created=await applySepidyarContactSync(client,[{...party,code}],origin,username,first.digest);
     assert.equal(created.created,1);assert.equal(created.updated,0);
+    const newRevision=(await client.query('SELECT updated_at FROM crm.schema_metadata WHERE id=1')).rows[0].updated_at;
+    assert.notEqual(newRevision,oldRevision);
     const saved=(await client.query('SELECT id,name,source_system,external_id,accounting_code,phone,address,payment_profile_credit_limit,price_list_id FROM crm.contacts WHERE external_id=$1',[first.rows[0].externalId])).rows[0];
     assert.ok(saved);contactId=saved.id;
     assert.equal(saved.source_system,'crm');assert.equal(saved.accounting_code,code);
