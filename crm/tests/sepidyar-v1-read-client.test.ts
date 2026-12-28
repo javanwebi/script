@@ -132,3 +132,34 @@ test('verifies V1 login without returning or exposing the JWT',async()=>{
  const {verifySepidyarV1Login}=await import('../server/sepidyarV1ReadClient.ts');
  await assert.doesNotReject(verifySepidyarV1Login(credentials,request));
 });
+
+
+test('reads all seven additional verified reference resources using their observed envelope and ID keys',async()=>{
+ const expected:Record<string,{key:string;id:string;row:Record<string,unknown>}>={
+  '/PartyPhone/Get':{key:'partyPhones',id:'partyPhoneId',row:{partyPhoneId:11,partyRef:1,isMain:1,type:1,phone:'02100000000'}},
+  '/PartyAddress/Get':{key:'partyAddresss',id:'partyAddressId',row:{partyAddressId:12,partyRef:1,isMain:1,type:1,address:'Main street',locationRef:3,cityTitle:'Yazd',provinceTitle:'Yazd'}},
+  '/ItemStock/Get':{key:'itemStocks',id:'itemStockID',row:{itemStockID:13,itemRef:42617,stockRef:1,stockCode:'1',stockTitle:'Main',itemTitle:'Item',itemCode:'53398'}},
+  '/Unit/Get':{key:'units',id:'unitID',row:{unitID:14,title:'عدد'}},
+  '/SaleType/Get':{key:'saletype',id:'saleTypeId',row:{saleTypeId:15,number:'1',title:'Cash'}},
+  '/Location/Get':{key:'locations',id:'locationId',row:{locationId:16,title:'Yazd',parent:0}},
+  '/Currency/Get':{key:'currencys',id:'currencyID',row:{currencyID:17,title:'IRR'}}
+ };
+ const resources=['partyPhones','partyAddresses','itemStocks','units','saleTypes','locations','currencies'] as const;
+ const paths=Object.keys(expected);
+ const request:typeof fetch=async(input)=>{
+  const url=String(input);
+  if(url.endsWith('/Login'))return Response.json({success:true,data:{token}});
+  const path=paths.find(x=>url.endsWith(x));
+  assert.ok(path,'unexpected V1 resource endpoint');
+  const spec=expected[path];
+  return Response.json({success:true,data:{[spec.key]:[spec.row]}});
+ };
+ const result=await fetchSepidyarV1Resources(credentials,resources,request);
+ assert.equal(result.length,7);
+ for(let i=0;i<resources.length;i++){
+  const path=paths[i],spec=expected[path];
+  assert.equal(result[i].resource,resources[i]);
+  assert.equal(result[i].rows.length,1);
+  assert.equal(result[i].rows[0][spec.id],spec.row[spec.id]);
+ }
+});
