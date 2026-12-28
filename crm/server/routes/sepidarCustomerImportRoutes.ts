@@ -252,7 +252,8 @@ export function createSepidarCustomerImportRouter({statusOnly=false,allowProvisi
           records=result.rows;total=Number(count.rows[0]?.total??0);readAt=count.rows[0]?.read_at??null;
         }else{
           const result=await client.query(`
-            SELECT external_id,payload,read_at
+            SELECT external_id,party_ref,is_main,type_code,phone,address,location_ref,zip_code,title,city_title,province_title,
+              item_ref,stock_ref,stock_code,stock_title,item_title,item_code,number,parent_ref,read_at
             FROM crm.sepidyar_v1_reference_records
             WHERE source_binding=$1 AND resource=$2
             ORDER BY external_id LIMIT $3 OFFSET $4
