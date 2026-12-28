@@ -9,7 +9,7 @@ Purpose: establish a verified, fail-closed inventory before adding resources to 
 - Login: POST /api/auth/Authentication/Login with username/password.
 - The observed Swagger security scheme is HTTP Bearer JWT.
 - The operator-verified server origin currently recorded in the project is http://78.39.83.109:8585.
-- This origin is plaintext HTTP. Do not send production credentials or enable unattended production sync over a public network using this transport. Require HTTPS or a private authenticated tunnel first.
+- Per the operator's explicit instruction, the exact HTTP origin is supported for production V1 login and background sync. HTTP does not encrypt credentials or JWTs in transit; other HTTP origins remain rejected.
 - Keep this adapter separate from the native Sepidar GenerationVersion 101 adapter.
 - Only explicitly reviewed Get operations may be added to the read-only importer. Never call Save, Delete, ToInvoice, Generate, webhook, or other mutation/side-effect operations.
 
@@ -47,7 +47,7 @@ The export lists these candidate read operations. Listing in Swagger is not proo
 
 ## Implementation order and release gates
 
-1. Secure the transport to the Windows gateway (HTTPS or private authenticated tunnel) before production credentials or a durable worker are enabled.
+1. Use the operator-approved gateway origin; the application rejects other HTTP origins.
 2. Probe each selected Get endpoint independently using an operator-authorized account. Record HTTP status, application status, response content type, envelope keys, array key, stable ID field, row count, and a redacted sample. Never persist credentials/JWT in logs.
 3. Add a resource to the worker allowlist only after its response contract and stable external key are confirmed.
 4. Model prerequisites explicitly: stock rows require products + warehouses; prices require products + sale types + customer grouping (and units where the returned price row references them); quotations/invoices require customers + products + units + currencies + sale types.
@@ -72,7 +72,7 @@ The branch now contains a first durable snapshot sync path for the four verified
 - Lease ownership and generation are checked before committing a resource snapshot to prevent an old worker from overwriting a newer configuration.
 - A dedicated Persian RTL V1 panel is mounted in the Sepidyar connection page. It exposes only the four verified sources and clearly marks other Swagger candidate resources as not yet validated.
 
-Operational prerequisite: configure `CRM_SEPIDYAR_V1_ENCRYPTION_KEY` as a stable server-only secret before enabling this service. Do not put it in Vite/client environment variables, repository files, or logs. The origin must be HTTPS, including a private tunnel endpoint; the currently verified public HTTP endpoint is intentionally rejected for production.
+Operational prerequisite: configure `CRM_SEPIDYAR_V1_ENCRYPTION_KEY` as a stable server-only secret before enabling this service. Do not put it in Vite/client environment variables, repository files, or logs. The fixed HTTP gateway and existing HTTPS origins are supported; migration 0014 updates the origin constraint without modifying existing records.
 
 Important scope boundary: this phase persists source snapshots and reports per-resource status. It does NOT yet upsert product, stock, warehouse or imported customer rows into every operational CRM table. It must not be described as complete operational module integration until those mappings and read paths are separately implemented and verified.
 

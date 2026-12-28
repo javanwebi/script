@@ -112,3 +112,7 @@ Added `crm/database/migrations/0010_crm_sepidyar_v1_sync.sql` with three dedicat
 The new schema is separate from the native V101 `sepidar_sync_*` tables. It enables RLS, revokes PUBLIC privileges, and rejects plaintext HTTP origins. The isolated PostgreSQL workflow applies and verifies this migration.
 
 This is storage only: the production worker and authenticated configure/status endpoints are not wired yet. The live Windows gateway is currently HTTP, so a production durable connection must wait until HTTPS or a private authenticated tunnel is established. The exact HTTP host remains available only to explicitly opted-in tests; do not persist credentials or enable background sync over public plaintext HTTP.
+
+## Operator-approved HTTP gateway update
+
+The earlier HTTPS-only gate is superseded for the exact existing gateway `http://78.39.83.109:8585`. Production V1 configuration, login and worker reads accept this origin without a test flag; all other HTTP origins are rejected. Migration 0014 updates the database constraint. HTTP is plaintext in transit; credential encryption at rest and read-only endpoint restrictions remain unchanged.

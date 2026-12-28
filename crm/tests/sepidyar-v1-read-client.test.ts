@@ -61,14 +61,13 @@ test('refuses arbitrary plaintext HTTP and unsupported resources before network 
  assert.equal(calls,0);
 });
 
-test('allows the exact operator-approved HTTP host only with explicit test opt-in',async()=>{
+test('allows login and reads on the exact operator-approved HTTP host without a test flag',async()=>{
  const request:typeof fetch=async(input)=>{
   if(String(input).endsWith('/Login'))return Response.json({success:true,data:{token}});
   return Response.json({success:true,data:{stocks:[{stockID:1,title:'A'}]}});
  };
  const [result]=await fetchSepidyarV1Resources({
-  origin:'http://78.39.83.109:8585',username:'operator',password:'secret',
-  allowInsecureHttpForTesting:true
+  origin:'http://78.39.83.109:8585/',username:'operator',password:'secret'
  },['warehouses'],request);
  assert.equal(result.rows.length,1);
 });
@@ -112,7 +111,11 @@ test('rejects HTTPS URLs containing paths, credentials, query strings or fragmen
   'https://gateway.example.test/api',
   'https://user:pass@gateway.example.test',
   'https://gateway.example.test?debug=1',
-  'https://gateway.example.test#fragment'
+  'https://gateway.example.test#fragment',
+  'http://78.39.83.109:8586',
+  'http://78.39.83.109:8585/api',
+  'http://78.39.83.109:8585?x=1',
+  'http://user:pass@78.39.83.109:8585'
  ]) {
   await assert.rejects(fetchSepidyarV1Resources({...credentials,origin},['warehouses'],request),
    {code:'SEPIDYAR_V1_ORIGIN_NOT_ALLOWED'});

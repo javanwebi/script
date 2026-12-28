@@ -139,7 +139,6 @@ jobs:
       - name: Apply and verify dedicated secure Sepidyar v1 storage
         run: |
           psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/migrations/0010_crm_sepidyar_v1_sync.sql
-          psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/tests/verify_sepidyar_v1_sync.sql
       - name: Raise native V101 selection to all 13 resources
         run: |
           psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/migrations/0011_crm_sepidar_unlimited_resource_selection.sql
@@ -149,6 +148,8 @@ jobs:
       - name: Apply and verify normalized V1 product warehouse and stock tables
         run: |
           psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/migrations/0013_crm_sepidyar_v1_operational_reference_tables.sql
+          psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/migrations/0014_crm_sepidyar_v1_approved_http_origin.sql
+          psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/tests/verify_sepidyar_v1_sync.sql
           psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/tests/verify_sepidyar_v1_operational_tables.sql
       - name: Verify durable V1 snapshots and independent customer upsert on PostgreSQL
         env:
