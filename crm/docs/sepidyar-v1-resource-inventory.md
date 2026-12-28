@@ -100,3 +100,8 @@ Migration `0013_crm_sepidyar_v1_operational_reference_tables.sql` adds source-ow
 - `crm.sepidyar_v1_stock_balances`: itemStockSummaryID, itemRef, stockRef, tracingRef, unitRef, fiscalYearRef, quantities and the returned item/stock/unit/fiscal-year labels.
 
 All three retain `source_binding`, external IDs, generation, read timestamp and the original source record. Stock rows have foreign keys to the same source's product and warehouse rows; selection automatically requires both dependencies and the worker processes products, warehouses, then stock. These source-owned tables do not overwrite manually curated `crm.price_list_items` or A–E prices. The remaining work is to connect the CRM catalog, inventory and sales screens to these verified source tables through explicit read paths.
+
+
+## CRM module read paths
+
+The normalized V1 source tables are now exposed through the super-admin read-only paginated route `GET /api/crm/sepidyar-v1/resources/:resource`. The catalog view in Price Lists displays V1 products separately from manually curated A–E price rows; the Orders/Supply view displays V1 warehouses and stock balances separately from native V101 snapshots and manual supply requests. These screens cannot edit source rows or write back to Sepidyar.
