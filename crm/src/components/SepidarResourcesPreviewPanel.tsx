@@ -1,4 +1,5 @@
 import { SepidyarGatewayProbePanel, type GatewayStatus } from './SepidyarGatewayProbePanel';
+import { SepidyarLoginImportPanel } from './SepidyarLoginImportPanel';
 import { useEffect,useMemo,useRef,useState,type FormEvent } from 'react';
 import { ArrowLeftRight, ShieldCheck, Database, Users, Package, Tags, Warehouse, Boxes, FileText, Receipt, CheckCircle2, RefreshCw, LockKeyhole, AlertCircle } from 'lucide-react';
 import { getAuthToken, getStaffBearerToken } from '../services/crmApi';
@@ -308,7 +309,7 @@ export function SepidarResourcesPreviewPanel({kinds,central=false,liveOnly=false
        :'ارتباط با CRM برقرار نشد. دوباره تلاش کنید.');
    } finally{setBusy(false);}
  }
- if(central&&!liveOnly)return <section className="mx-auto w-full max-w-6xl space-y-4 pb-6"><SepidyarGatewayProbePanel status={gatewayStatus} request={sepidarRequest} onRefresh={()=>{setGatewayStatus({enabled:false,reason:'loading'});setStatusVersion(v=>v+1);}}/></section>;
+ if(central&&!liveOnly)return <section className="mx-auto w-full max-w-6xl space-y-4 pb-6"><SepidyarGatewayProbePanel status={gatewayStatus} request={sepidarRequest} onRefresh={()=>{setGatewayStatus({enabled:false,reason:'loading'});setStatusVersion(v=>v+1);}}/><SepidyarLoginImportPanel request={sepidarRequest}/></section>;
  if(central&&!liveOnly){
    const all:Kind[]=['customers','products','prices','warehouses','stock','proformas','invoices',...referenceKinds];
    const descriptions:Record<Kind,string>={customers:'مشخصات و اعتبار مشتریان',products:'نام، کد و واحد کالا',prices:'اعلامیه‌های قیمت فروش',warehouses:'مشخصات انبارها',stock:'تعداد موجودی در هر انبار',proformas:'اسناد پیش‌فاکتور',invoices:'اسناد نهایی فروش',units:'واحد رسمی کالا',properties:'شناسه و عنوان مشخصه',customerGroups:'گروه رسمی قیمت مشتری',saleTypes:'نوع و بازار فروش',currencies:'ارز پایه و دقت',administrativeDivisions:'منطقه و سلسله‌مراتب'};
