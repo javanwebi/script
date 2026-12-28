@@ -53,14 +53,24 @@ async function readConfig(): Promise<LoginTestConfig | null> {
  * explicitly enabled in the server environment.
  */
 export function startSepidyarLoginTestWorker(env: NodeJS.ProcessEnv = process.env) {
-  if (started || env.CRM_RUNTIME_BACKEND !== 'postgres' || env.CRM_PREVIEW_MODE === '1' || env.NODE_ENV !== 'production') return;
+  const skipReason = started ? 'ALREADY_STARTED'
+    : env.CRM_RUNTIME_BACKEND !== 'postgres' ? 'POSTGRES_RUNTIME_REQUIRED'
+    : env.CRM_PREVIEW_MODE === '1' ? 'PREVIEW_MODE'
+    : env.NODE_ENV !== 'production' ? 'PRODUCTION_MODE_REQUIRED' : null;
+  if (skipReason) {
+    console.info(JSON.stringify({ event: 'SEPIDYAR_LOGIN_TEST_WORKER_SKIPPED', reason: skipReason }));
+    return;
+  }
   started = true;
+  console.info(JSON.stringify({ event: 'SEPIDYAR_LOGIN_TEST_WORKER_STARTED', runtime: 'postgres', mode: 'production' }));
   let delay = 30_000;
 
   const tick = async () => {
+    console.info(JSON.stringify({ event: 'SEPIDYAR_LOGIN_TEST_SYNC_ATTEMPT', at: new Date().toISOString() }));
     try {
       const config = await readConfig();
       if (!config) {
+        console.warn(JSON.stringify({ event: 'SEPIDYAR_LOGIN_TEST_CONFIG_UNAVAILABLE', code: 'CONFIG_NOT_FOUND' }));
         status = { ...status, enabled: false, state: 'disabled', lastErrorCode: 'CONFIG_NOT_FOUND' };
         delay = 60_000;
       } else if (config.allowInsecureHttpForTesting !== true) {
