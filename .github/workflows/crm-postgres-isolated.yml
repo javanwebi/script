@@ -146,6 +146,10 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/tests/verify_sepidar_resource_selection.sql
       - name: Allow explicit Sepidyar V1 contact source identity
         run: psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/migrations/0012_crm_sepidyar_v1_contact_source.sql
+      - name: Apply and verify normalized V1 product warehouse and stock tables
+        run: |
+          psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/migrations/0013_crm_sepidyar_v1_operational_reference_tables.sql
+          psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/tests/verify_sepidyar_v1_operational_tables.sql
       - name: Verify durable V1 snapshots and independent customer upsert on PostgreSQL
         env:
           CRM_ROUNDTRIP_TEST_DATABASE_URL: postgresql://postgres:ci_only_not_production@127.0.0.1:5432/sanatpish_crm
