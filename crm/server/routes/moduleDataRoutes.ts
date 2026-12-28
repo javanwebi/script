@@ -1,6 +1,5 @@
 import { Router, Request, Response } from 'express';
 import {
-  canAccessCrmRecord,
   filterCrmRecordsByScope,
 } from '../authorization.ts';
 import { hasStaffPermission, requireStaffAuth } from '../auth.ts';
@@ -154,12 +153,12 @@ function listModule(req: Request, res: Response, spec: ModuleSpec) {
   if (cached) moduleResponseCache.delete(cacheKey);
 
   const source = (db[spec.collection] || []) as Array<Record<string, any>>;
-  let records = source.filter((record) => canAccessCrmRecord(record, ctx, db));
+  let records = [...filterCrmRecordsByScope(source, ctx, db)];
   // Website requests enter the existing CRM as website-sourced proformas. Project
   // those same records into the sales inbox; never synthesize or fuzzy-match IDs.
   if (spec.collection === 'inquiries' && hasStaffPermission(ctx, 'proformas', 'view')) {
     const websiteProformas = filterCrmRecordsByScope(db.proformas, ctx, db)
-      .filter((record) => record.source === 'website_sanatpish' && canAccessCrmRecord(record, ctx, db));
+      .filter((record) => record.source === 'website_sanatpish');
     const replacedInquiryIds = new Set<string>();
     const inquiriesByExternalId = new Map<string, Record<string, any>[]>();
     for (const inquiry of records) {

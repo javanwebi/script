@@ -46,12 +46,24 @@ export async function planSepidyarContactSync(client:Sql,rows:SepidyarParty[],or
   validateRows(rows);
   const binding=tenantBinding(origin,username);
   const planned:SepidyarContactPlanRow[]=[];
+  // One indexed lookup for all stable identifiers, instead of a database round trip per party.
+  const existing=rows.length?(await client.query(
+    'SELECT id,source_system,external_id,accounting_code FROM crm.contacts WHERE external_id=ANY($1::text[]) OR accounting_code=ANY($2::text[]) ORDER BY id FOR UPDATE',
+    [rows.map(p=>sourceId(binding,p.partyId)),rows.flatMap(p=>p.code?[p.code]:[])]
+  )).rows:[];
+  const byExternal=new Map<string,any[]>(),byCode=new Map<string,any[]>();
+  for(const record of existing){
+    for(const [key,map] of [[record.external_id,byExternal],[record.accounting_code,byCode]] as const){
+      if(key==null)continue;
+      const keyString=String(key),found=map.get(keyString)??[];
+      found.push(record);map.set(keyString,found);
+    }
+  }
   for(const party of rows){
     const externalId=sourceId(binding,party.partyId);
-    const matches=(await client.query(
-      'SELECT id,source_system,external_id,accounting_code FROM crm.contacts WHERE external_id=$1 OR ($2::text IS NOT NULL AND accounting_code=$2) FOR UPDATE',
-      [externalId,party.code]
-    )).rows;
+    const matches=[...new Map([
+      ...(byExternal.get(externalId)??[]),...(party.code?byCode.get(party.code)??[]:[])
+    ].map(record=>[record.id,record])).values()];
     const external=matches.filter(r=>r.external_id===externalId);
     const codeMatches=party.code?matches.filter(r=>r.accounting_code===party.code):[];
     let action:Action='create',reason:string|null=null,contactId:string|null=null;
@@ -70,12 +82,12 @@ export async function planSepidyarContactSync(client:Sql,rows:SepidyarParty[],or
   return {digest,rows:planned,create:planned.filter(x=>x.action==='create').length,
     update:planned.filter(x=>x.action==='update').length,conflict:planned.filter(x=>x.action==='conflict').length};
 }
-export async function applySepidyarContactSync(client:Sql,rows:SepidyarParty[],origin:string,username:string,expectedDigest:string){
+export async function applySepidyarContactSync(client:Sql,rows:SepidyarParty[],origin:string,username:string,expectedDigest:string|undefined, options:{preserveExisting?:boolean}={}){
   await client.query("SELECT pg_advisory_xact_lock(hashtextextended('sanatpish:crm_runtime_write',0))");
   await client.query('SELECT id FROM crm.schema_metadata WHERE id=1 FOR UPDATE');
   await client.query("SELECT pg_advisory_xact_lock(hashtextextended('sanatpish:sepidyar_login_contact_sync',0))");
   const plan=await planSepidyarContactSync(client,rows,origin,username);
-  if(plan.digest!==expectedDigest)throw new Error('SEPIDYAR_IMPORT_PLAN_CHANGED');
+  if((expectedDigest!==undefined||!options.preserveExisting)&&plan.digest!==expectedDigest)throw new Error('SEPIDYAR_IMPORT_PLAN_CHANGED');
   if(plan.conflict)throw new Error('SEPIDYAR_IMPORT_CONFLICTS_REQUIRE_REVIEW');
   const now=new Date().toISOString();
   const today=now.slice(0,10);
@@ -101,7 +113,7 @@ export async function applySepidyarContactSync(client:Sql,rows:SepidyarParty[],o
           'cash',0,$13,0,0,0,0,0,0,false,'','','not_created',$14,$15,$14,'teal',$14)`,
         [id,item.externalId,name,type,type==='company'?p.title:null,p.phone,p.email,p.code,nationalId,city,p.address,description,p.maximumCredit??0,now,today]);
       created++;
-    }else{
+    }else if(!options.preserveExisting){
       const update=await client.query(`
         UPDATE crm.contacts SET
           name=$2,type=COALESCE($3,type),company_name=CASE WHEN $3='person' THEN NULL ELSE COALESCE($4,company_name) END,phone=$5,email=$6,customer_code=$7,accounting_code=$7,
@@ -113,7 +125,8 @@ export async function applySepidyarContactSync(client:Sql,rows:SepidyarParty[],o
       updated++;
     }
   }
-  if(rows.length){
+  // Repeated automatic imports preserve the CRM contact and do not invalidate every user session.
+  if(created||updated){
     const revision=await client.query('UPDATE crm.schema_metadata SET updated_at=$1 WHERE id=1',[now]);
     if(revision.rowCount!==1)throw new Error('SEPIDYAR_IMPORT_REVISION_MISSING');
   }
