@@ -116,7 +116,7 @@ const resources = {
   administrativeDivisions:'/api/AdministrativeDivisions',
 } as const;
 export type SepidarV101Resource=keyof typeof resources;
-export const SEPIDAR_SELECTION_LIMIT=7;
+export const SEPIDAR_SELECTION_LIMIT=Object.keys(resources).length;
 export function isSepidarV101Resource(value:unknown):value is SepidarV101Resource {
   return typeof value==='string' && Object.hasOwn(resources,value);
 }
