@@ -17,7 +17,7 @@ async function sepidarRequest(options: RequestInit = {}, requestPath = path): Pr
 const labels={customers:'مشتریان',products:'کالاها',prices:'قیمت‌ها',warehouses:'انبارها',stock:'موجودی',proformas:'پیش‌فاکتورها',invoices:'فاکتورهای نهایی',units:'واحدهای سنجش',properties:'مشخصات کالا',customerGroups:'گروه‌های مشتری',saleTypes:'نوع فروش',currencies:'ارزها',administrativeDivisions:'مناطق جغرافیایی'};
 const referenceKinds=['units','properties','customerGroups','saleTypes','currencies','administrativeDivisions'] as const;
 const isReference=(kind:Kind)=>referenceKinds.some(key=>key===kind);
-const selectionLimit=7;
+const selectionLimit=13;
 type Kind=keyof typeof labels;
 type Data={readAt?:string;total:number;sample:Record<string,string|number|boolean|null>[];truncated:boolean};
 function sourceReadTime(value:unknown){
