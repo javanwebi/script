@@ -11,7 +11,7 @@ export class SepidyarV1ReadError extends Error {
   constructor(code: string) { super(code); this.code = code; }
 }
 
-export type SepidyarV1Resource = 'customers' | 'products' | 'stockSummary' | 'warehouses' | 'partyPhones' | 'partyAddresses' | 'itemStocks' | 'units' | 'saleTypes' | 'locations' | 'currencies';
+export type SepidyarV1Resource = 'customers' | 'products' | 'stockSummary' | 'warehouses' | 'partyPhones' | 'partyAddresses' | 'itemStocks' | 'units' | 'saleTypes' | 'locations' | 'currencies' | 'quotations' | 'invoices' | 'returnedInvoices';
 export type SepidyarV1Record = Record<string, unknown>;
 export type SepidyarV1Credentials = {
   origin: string;
@@ -40,6 +40,11 @@ const resources: Record<SepidyarV1Resource, {path:string; arrayKey:string; idKey
   saleTypes: {path:'/api/v1/SaleType/Get',arrayKey:'saletype',idKey:'saleTypeId',body:skip=>({take:PAGE_SIZE,skip})},
   locations: {path:'/api/v1/Location/Get',arrayKey:'locations',idKey:'locationId',body:skip=>({take:PAGE_SIZE,skip})},
   currencies: {path:'/api/v1/Currency/Get',arrayKey:'currencys',idKey:'currencyID',body:skip=>({take:PAGE_SIZE,skip})},
+  // Live-probed 2026-12-29: responses are nested under data.data.<array>.
+  // Only exact Get operations are called; no save/convert/receipt flags are sent.
+  quotations: {path:'/api/v1/Quotation/Get',arrayKey:'data.quotations',idKey:'quotationID',body:skip=>({take:PAGE_SIZE,skip})},
+  invoices: {path:'/api/v1/Invoice/Get',arrayKey:'data.invoices',idKey:'invoiceID',body:skip=>({take:PAGE_SIZE,skip})},
+  returnedInvoices: {path:'/api/v1/ReturnedInvoice/Get',arrayKey:'data.returninvoices',idKey:'returnedInvoiceID',body:skip=>({take:PAGE_SIZE,skip})},
 };
 
 type JsonObject = Record<string,unknown>;
@@ -114,9 +119,14 @@ async function postJson(request:typeof fetch,url:URL,body:Record<string,unknown>
   return parsed;
 }
 function unwrapRows(payload:unknown,arrayKey:string):unknown[] {
-  if(!isObject(payload)||!isObject(payload.data)||!Array.isArray(payload.data[arrayKey]))
-    throw new SepidyarV1ReadError('SEPIDYAR_V1_RESOURCE_SHAPE_INVALID');
-  return payload.data[arrayKey] as unknown[];
+  if(!isObject(payload)||!isObject(payload.data))throw new SepidyarV1ReadError('SEPIDYAR_V1_RESOURCE_SHAPE_INVALID');
+  let value:unknown=payload.data;
+  for(const segment of arrayKey.split('.')){
+    if(!isObject(value)||!Object.hasOwn(value,segment))throw new SepidyarV1ReadError('SEPIDYAR_V1_RESOURCE_SHAPE_INVALID');
+    value=value[segment];
+  }
+  if(!Array.isArray(value))throw new SepidyarV1ReadError('SEPIDYAR_V1_RESOURCE_SHAPE_INVALID');
+  return value;
 }
 
 /** Verify credentials without retaining or exposing the short-lived JWT. */

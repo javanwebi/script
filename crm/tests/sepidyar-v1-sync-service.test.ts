@@ -64,3 +64,20 @@ test('stores the approved HTTP gateway origin without a trailing slash',async()=
  },env);
  assert.equal(captured?.[1],'http://78.39.83.109:8585');
 });
+
+test('requires customer, catalog and lookup dependencies before selecting sales document sync',async()=>{
+ let calls=0;
+ const client={query:async()=>{calls++;return {rows:[]};}};
+ await assert.rejects(configureSepidyarV1Sync(client,{
+  origin:'https://gateway.example.test',username:'operator',password:'secret',resources:['quotations']
+ },env),{code:'SEPIDYAR_V1_DOCUMENT_DEPENDENCIES_REQUIRED'});
+ await assert.rejects(configureSepidyarV1Sync(client,{
+  origin:'https://gateway.example.test',username:'operator',password:'secret',
+  resources:['customers','products','warehouses','units','saleTypes','quotations']
+ },env),{code:'SEPIDYAR_V1_DOCUMENT_DEPENDENCIES_REQUIRED'});
+ await assert.doesNotReject(configureSepidyarV1Sync(client,{
+  origin:'https://gateway.example.test',username:'operator',password:'secret',
+  resources:['customers','products','warehouses','units','saleTypes','currencies','quotations','invoices','returnedInvoices']
+ },env));
+ assert.equal(calls,1);
+});

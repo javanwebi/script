@@ -11,7 +11,7 @@ import { isIP } from 'node:net';
 import { hasStaffPermission, requireStaffAuth } from '../auth.ts';
 import { sepidarCustomerFeaturePolicy } from '../sepidarCustomerImport.ts';
 import { verifySepidyarV1Login, SepidyarV1ReadError } from '../sepidyarV1ReadClient.ts';
-import { configureSepidyarV1Sync, runSepidyarV1SyncCycle, SepidyarV1SyncServiceError, resolveSepidyarV1ContactPartyRef, readSepidyarV1ReferencePage } from '../sepidyarV1SyncService.ts';
+import { configureSepidyarV1Sync, runSepidyarV1SyncCycle, SepidyarV1SyncServiceError, resolveSepidyarV1ContactPartyRef, readSepidyarV1ReferencePage, readSepidyarV1SalesDocumentsPage } from '../sepidyarV1SyncService.ts';
 
 function isPublicIpv4(address:string):boolean {
   const parts=address.split('.').map(Number);
@@ -288,6 +288,43 @@ export function createSepidarCustomerImportRouter({statusOnly=false,allowProvisi
       });
       return res.json({ok:true,data});
     }catch{return res.status(503).json({ok:false,code:'SEPIDYAR_V1_RESOURCE_READ_FAILED'});}
+  });
+  router.get('/api/crm/contacts/:id/sepidyar-documents',requireStaffAuth,async(req,res)=>{
+    res.set('Cache-Control','no-store');
+    const auth=req.staffAuth;
+    if(!auth||!(auth.isSuperAdmin||(auth.dataScope==='all'&&hasStaffPermission(auth,'contacts','view'))))
+      return res.status(403).json({ok:false,code:'SEPIDYAR_V1_DOCUMENTS_FORBIDDEN'});
+    const pageRaw=typeof req.query.page==='string'?Number(req.query.page):1;
+    const sizeRaw=typeof req.query.pageSize==='string'?Number(req.query.pageSize):25;
+    const page=Number.isSafeInteger(pageRaw)&&pageRaw>0?Math.min(pageRaw,100000):1;
+    const pageSize=Number.isSafeInteger(sizeRaw)&&sizeRaw>0?Math.min(sizeRaw,50):25;
+    const offset=(page-1)*pageSize;
+    try{
+      const data=await transaction(async client=>{
+        const config=await client.query('SELECT source_binding,resources FROM crm.sepidyar_v1_sync_config WHERE id=1 AND enabled=true');
+        if(!config.rows.length)return {status:'not_configured',records:[],total:0,readAt:null,page,pageSize,hasMore:false};
+        const row=config.rows[0],resources=row.resources as string[];
+        if(!['quotations','invoices','returnedInvoices'].some(resource=>resources.includes(resource)))
+          return {status:'not_selected',records:[],total:0,readAt:null,page,pageSize,hasMore:false};
+        const partyRef=await resolveSepidyarV1ContactPartyRef(client,String(row.source_binding),String(req.params.id));
+        if(partyRef===null)return {status:'not_linked',records:[],total:0,readAt:null,page,pageSize,hasMore:false};
+        const result=await readSepidyarV1SalesDocumentsPage(client,{sourceBinding:String(row.source_binding),partyRef,pageSize,offset});
+        return {status:'ok',...result,page,pageSize,hasMore:offset+result.records.length<result.total};
+      });
+      const canReadFinancials=Boolean(auth.isSuperAdmin||auth.commercialLimits.canViewFinancials);
+      if(!canReadFinancials)for(const document of data.records){
+        for(const key of ['price','net_price','price_in_base_currency','discount','discount_in_base_currency','addition',
+          'addition_in_base_currency','addition_factor_vat_effective','addition_factor_in_base_currency_vat_effective',
+          'addition_factor_vat_ineffective','addition_factor_in_base_currency_vat_ineffective','tax','tax_in_base_currency','duty','duty_in_base_currency','net_price_in_base_currency','rate'])delete document[key];
+        for(const item of document.items||[])for(const key of ['fee','price','price_in_base_currency','discount','discount_in_base_currency',
+          'price_info_discount_rate','price_info_price_discount','price_info_percent_discount','aggregate_amount_discount_rate',
+          'aggregate_amount_price_discount','aggregate_amount_percent_discount','customer_discount','customer_discount_rate',
+          'addition','addition_in_base_currency','addition_factor_vat_effective','addition_factor_in_base_currency_vat_effective',
+          'addition_factor_vat_ineffective','addition_factor_in_base_currency_vat_ineffective','tax','tax_in_base_currency','duty','duty_in_base_currency','net_price',
+          'net_price_in_base_currency','rate'])delete item[key];
+      }
+      return res.json({ok:true,data});
+    }catch{return res.status(503).json({ok:false,code:'SEPIDYAR_V1_DOCUMENTS_READ_FAILED'});}
   });
   router.post('/api/crm/sepidyar-v1/configure',requireStaffAuth,async(req,res)=>{
     res.set('Cache-Control','no-store');

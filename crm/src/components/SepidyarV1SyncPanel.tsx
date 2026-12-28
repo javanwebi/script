@@ -61,7 +61,7 @@ export default function SepidyarV1SyncPanel(){
    }
    if(old.includes(resource)){
     const next=old.filter(x=>x!==resource);
-    if(resource==='products'||resource==='warehouses')return next.filter(x=>x!=='stockSummary'&&x!=='itemStocks');
+    if(resource==='products'||resource==='warehouses')return next.filter(x=>x!=='stockSummary'&&x!=='itemStocks'&&x!=='quotations'&&x!=='invoices'&&x!=='returnedInvoices');
     if(resource==='customers')return next.filter(x=>x!=='partyPhones'&&x!=='partyAddresses');
     return next;
    }

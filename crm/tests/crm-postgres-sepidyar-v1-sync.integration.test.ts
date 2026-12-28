@@ -1,7 +1,7 @@
 import test,{after} from 'node:test';
 import assert from 'node:assert/strict';
 import {closeDatabase,transaction} from '../../server/db/connection.ts';
-import {configureSepidyarV1Sync,runSepidyarV1SyncCycle,resolveSepidyarV1ContactPartyRef,readSepidyarV1ReferencePage} from '../server/sepidyarV1SyncService.ts';
+import {configureSepidyarV1Sync,runSepidyarV1SyncCycle,resolveSepidyarV1ContactPartyRef,readSepidyarV1ReferencePage,readSepidyarV1SalesDocumentsPage} from '../server/sepidyarV1SyncService.ts';
 
 const databaseUrl=process.env.CRM_ROUNDTRIP_TEST_DATABASE_URL;
 if(!databaseUrl)throw new Error('CRM_ROUNDTRIP_TEST_DATABASE_URL_REQUIRED');
@@ -278,5 +278,86 @@ test('imports all seven live-verified reference resources into typed relational 
   await client.query('DELETE FROM crm.sepidyar_v1_sync_resource_state WHERE source_binding=$1',[config.sourceBinding]);
   await client.query('DELETE FROM crm.sepidyar_v1_sync_snapshots WHERE source_binding=$1',[config.sourceBinding]);
   await client.query('DELETE FROM crm.sepidyar_v1_sync_config WHERE id=1');
+ });
+});
+
+
+test('imports verified Sepidyar quotations, invoices and returns as source-owned customer dossier documents',async()=>{
+ const origin='http://78.39.83.109:8585',username='v1-sales-doc-ci',password='v1-sales-doc-password';
+ await transaction(async client=>{
+  await client.query('DELETE FROM crm.sepidyar_v1_sync_config WHERE id=1');
+  await client.query('DELETE FROM crm.sepidyar_v1_sales_documents');
+  await client.query('DELETE FROM crm.sepidyar_v1_sync_resource_state');
+  await client.query('DELETE FROM crm.sepidyar_v1_sync_snapshots');
+  await client.query("DELETE FROM crm.contacts WHERE external_id LIKE 'sepidyar:%'");
+ });
+ const resources=['customers','products','warehouses','units','saleTypes','currencies','quotations','invoices','returnedInvoices'] as const;
+ const config=await transaction(client=>configureSepidyarV1Sync(client,{origin,username,password,resources}));
+ const token='ci.header.signature-with-sufficient-length';
+ const line=(id:number,parent:number)=>({[parent===1?'quotationItemID':parent===2?'invoiceItemID':'returnedInvoiceItemID']:id,
+  rowID:1,itemRef:601,quantity:2,fee:10,price:20,priceInBaseCurrency:20,discount:0,addition:0,tax:0,
+  netPrice:20,taxRate:0,itemCode:'P-601',itemTitle:'CI Product',unitTitle:'عدد'});
+ const docs={
+  quotations:[{quotationID:1101,customerPartyRef:501,customerRealName:'CI Sales Customer',partyCode:'CI-SALES-501',
+   number:101,date:'2026-12-29',expirationDate:'2027-01-05',currencyRef:1,saleTypeRef:1,price:40,netPrice:40,
+   discount:0,addition:0,tax:0,closed:false,quotationItem:[line(11001,1)]}],
+  invoices:[{invoiceID:1201,customerPartyRef:501,customerRealName:'CI Sales Customer',partyCode:'CI-SALES-501',
+   number:201,date:'2026-12-29',currencyRef:1,saleTypeRef:1,price:40,netPrice:40,discount:0,addition:0,tax:0,
+   closed:true,invoiceItem:[line(12001,2)]}],
+  returninvoices:[{returnedInvoiceID:1301,customerPartyRef:501,customerRealName:'CI Sales Customer',number:301,
+   date:'2026-12-29',currencyRef:1,saleTypeRef:1,price:20,discount:0,addition:0,tax:0,closed:true,
+   returnedInvoiceItem:[line(13001,3)]}]
+ };
+ const request:typeof fetch=async(input)=>{
+  const url=String(input);
+  if(url.endsWith('/api/auth/Authentication/Login'))return Response.json({success:true,data:{token}});
+  if(url.endsWith('/api/v1/Party/Get'))return Response.json({success:true,data:{party:[{
+   partyId:501,type:'1',name:'CI Sales Customer',lastName:'',code:'CI-SALES-501',isCustomer:true,
+   phone:'02100000000',email:'sales-ci@example.test',maximumCredit:0
+  }]}});
+  if(url.endsWith('/api/v1/Item/Get'))return Response.json({success:true,data:{items:[{
+   itemID:601,code:'P-601',title:'CI Product',unit:'عدد',unitRef:1,saleUnitRef:0,sellable:true,isActive:true
+  }]}});
+  if(url.endsWith('/api/v1/Stock/Get'))return Response.json({success:true,data:{stocks:[{
+   stockID:701,code:7,title:'CI Warehouse',phone:null,address:null,accountSLRef:0,isActive:true
+  }]}});
+  if(url.endsWith('/api/v1/Unit/Get'))return Response.json({success:true,data:{units:[{unitID:1,title:'عدد'}]}});
+  if(url.endsWith('/api/v1/SaleType/Get'))return Response.json({success:true,data:{saletype:[{saleTypeId:1,number:'1',title:'Cash'}]}});
+  if(url.endsWith('/api/v1/Currency/Get'))return Response.json({success:true,data:{currencys:[{currencyID:1,title:'IRR'}]}});
+  if(url.endsWith('/api/v1/Quotation/Get'))return Response.json({success:true,statusCode:200,data:{data:{quotations:docs.quotations}}});
+  if(url.endsWith('/api/v1/Invoice/Get'))return Response.json({success:true,statusCode:200,data:{data:{invoices:docs.invoices}}});
+  if(url.endsWith('/api/v1/ReturnedInvoice/Get'))return Response.json({success:true,statusCode:200,data:{data:{returninvoices:docs.returninvoices}}});
+  throw new Error('unexpected V1 resource request '+url);
+ };
+ const first=await runSepidyarV1SyncCycle(process.env,request);
+ assert.equal(first.claimed,true);
+ assert.deepEqual(first.resources.map(x=>[x.resource,x.state]),[
+  ['customers','ok'],['products','ok'],['warehouses','ok'],['units','ok'],['saleTypes','ok'],['currencies','ok'],
+  ['quotations','ok'],['invoices','ok'],['returnedInvoices','ok']
+ ]);
+ const page=await transaction(async client=>{
+  const result=await readSepidyarV1SalesDocumentsPage(client,{sourceBinding:config.sourceBinding,partyRef:'501',pageSize:20,offset:0});
+  const counts=await client.query('SELECT resource,count(*)::int AS documents FROM crm.sepidyar_v1_sales_documents WHERE source_binding=$1 GROUP BY resource ORDER BY resource',[config.sourceBinding]);
+  return {page:result,counts:counts.rows};
+ });
+ assert.equal(page.page.total,3);
+ assert.deepEqual(page.counts,[{resource:'invoices',documents:1},{resource:'quotations',documents:1},{resource:'returnedInvoices',documents:1}]);
+ assert.deepEqual(page.page.records.map(x=>x.external_id).sort(),['1101','1201','1301']);
+ assert.equal(page.page.records.find(x=>x.resource==='quotations')?.items.length,1);
+ assert.equal(page.page.records.find(x=>x.resource==='invoices')?.items[0].item_ref,'601');
+ const repeated=await runSepidyarV1SyncCycle(process.env,request);
+ assert.equal(repeated.resources.every(x=>x.state==='ok'),true);
+ const after=await transaction(async client=>({
+  docs:(await client.query('SELECT count(*)::int AS count FROM crm.sepidyar_v1_sales_documents WHERE source_binding=$1',[config.sourceBinding])).rows[0].count,
+  lines:(await client.query('SELECT count(*)::int AS count FROM crm.sepidyar_v1_sales_document_items WHERE source_binding=$1',[config.sourceBinding])).rows[0].count
+ }));
+ assert.equal(after.docs,3);
+ assert.equal(after.lines,3);
+ await transaction(async client=>{
+  await client.query('DELETE FROM crm.sepidyar_v1_sync_config WHERE id=1');
+  await client.query('DELETE FROM crm.sepidyar_v1_sync_resource_state WHERE source_binding=$1',[config.sourceBinding]);
+  await client.query('DELETE FROM crm.sepidyar_v1_sync_snapshots WHERE source_binding=$1',[config.sourceBinding]);
+  await client.query('DELETE FROM crm.sepidyar_v1_sales_documents WHERE source_binding=$1',[config.sourceBinding]);
+  await client.query("DELETE FROM crm.contacts WHERE external_id=$1",['sepidyar:'+config.sourceBinding+':501']);
  });
 });

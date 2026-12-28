@@ -1,5 +1,5 @@
 import SepidarCustomerPanel from './SepidarCustomerPanel';
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   User,
   Building2,
@@ -102,6 +102,23 @@ export default function CustomerDossierPage({
   const [recDays, setRecDays] = useState(contact.recurringFollowup?.intervalDays || 30);
   const [recNote, setRecNote] = useState(contact.recurringFollowup?.note || '');
   const [savingRecurring, setSavingRecurring] = useState(false);
+  const [sourceDocs,setSourceDocs] = useState<Record<string,any>[]>([]);
+  const [sourceDocsTotal,setSourceDocsTotal] = useState(0);
+  const [sourceDocsStatus,setSourceDocsStatus] = useState('loading');
+  useEffect(() => {
+    const controller = new AbortController();
+    setSourceDocsStatus('loading');
+    crmApi.sepidyarV1CustomerDocuments(contact.id,1,25,controller.signal)
+      .then(result => {
+        setSourceDocs(result.data.records || []);
+        setSourceDocsTotal(result.data.total || 0);
+        setSourceDocsStatus(result.data.status || 'unknown');
+      })
+      .catch(error => {
+        if (error?.name !== 'AbortError') setSourceDocsStatus('unavailable');
+      });
+    return () => controller.abort();
+  }, [contact.id]);
 
   // Add colleague inline form
   const [showAddColleague, setShowAddColleague] = useState(false);
@@ -1234,6 +1251,57 @@ export default function CustomerDossierPage({
                   ))}
                 </div>
               )}
+            </div>
+
+            {/* Read-only source documents imported from Sepidyar; kept separate from CRM-issued documents. */}
+            <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <FileText className="w-4 h-4 text-slate-400" />
+                  <h3 className="text-xs font-bold text-slate-800">اسناد سپیدیار در کارپوشه مشتری</h3>
+                </div>
+                <span className="text-[11px] text-slate-400 tabular-nums">{toPersianDigits(sourceDocsTotal)} سند</span>
+              </div>
+              {sourceDocsStatus === 'loading' ? (
+                <p className="text-xs text-slate-400">در حال دریافت اسناد همگام‌شده…</p>
+              ) : sourceDocsStatus === 'not_configured' || sourceDocsStatus === 'not_selected' ? (
+                <p className="text-xs text-slate-400">همگام‌سازی اسناد سپیدیار هنوز برای این اتصال فعال نشده است.</p>
+              ) : sourceDocsStatus === 'not_linked' ? (
+                <p className="text-xs text-slate-400">این پرونده هنوز به شناسه مشتری سپیدیار متصل نیست.</p>
+              ) : sourceDocsStatus !== 'ok' ? (
+                <p className="text-xs text-amber-700">دریافت اسناد سپیدیار موقتاً در دسترس نیست.</p>
+              ) : sourceDocs.length === 0 ? (
+                <p className="text-xs text-slate-400">برای این مشتری سندی در سپیدیار ثبت نشده است.</p>
+              ) : (
+                <div className="space-y-2">
+                  {sourceDocs.slice(0,8).map((doc:any) => {
+                    const kind = doc.resource === 'quotations' ? 'پیش‌فاکتور سپیدیار'
+                      : doc.resource === 'invoices' ? 'فاکتور سپیدیار' : 'برگشت فاکتور سپیدیار';
+                    const amount = doc.net_price ?? doc.price;
+                    return (
+                      <div key={doc.resource + ':' + doc.external_id}
+                        className="rounded border border-slate-100 p-2 flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold text-slate-800 truncate">
+                            {kind} {doc.document_number ? `#${toPersianDigits(doc.document_number)}` : `(${toPersianDigits(doc.external_id)})`}
+                          </div>
+                          <div className="text-[11px] text-slate-500">
+                            {doc.document_date || 'تاریخ نامشخص'} · {toPersianDigits((doc.items || []).length)} ردیف
+                            {doc.closed ? ' · بسته‌شده' : ''}
+                          </div>
+                        </div>
+                        <div className="text-left shrink-0">
+                          {amount !== undefined
+                            ? <div className="text-xs font-semibold text-slate-700 tabular-nums">{toPersianDigits(Number(amount).toLocaleString('en-US'))}</div>
+                            : <div className="text-[10px] text-slate-400">مبلغ محدود</div>}
+                          <div className="text-[10px] text-slate-400">منبع: سپیدیار</div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+              <p className="text-[10px] text-slate-400">اسناد منبع فقط خواندنی هستند و از پیش‌فاکتورهای صادرشده در CRM جدا نگهداری می‌شوند.</p>
             </div>
           </aside>
 

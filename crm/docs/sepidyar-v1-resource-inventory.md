@@ -32,9 +32,9 @@ The export lists these candidate read operations. Listing in Swagger is not proo
 | Geographic locations | POST /api/v1/Location/Get | GetLocationRequest | Live verified HTTP 200 / success=true; `data.locations`, ID `locationId`; fields `title`, `parent` |
 | Currencies | POST /api/v1/Currency/Get | GetCurrencyRequest | Live verified HTTP 200 / success=true; `data.currencys`, ID `currencyID`; field `title` |
 | Price rows | POST /api/v1/PriceNoteItem/Get | GetPriceNoteItemRequest; itemRef, saleTypeRef, priceNoteItemID, paging | Direct endpoint returned HTTP 400; inspected all 13,730 Item/Get rows and found zero nested priceNoteItem rows. Price synchronization remains blocked; do not fabricate prices from Item.fee or other fields |
-| Proformas / quotations | POST /api/v1/Quotation/Get | GetQuotationRequest; quotationId, customerPartyCode, customerPattyRef, paging | Route/request schema exists; live read, response envelope, line-item shape, and side-effect-free behavior still require verification |
-| Final invoices | POST /api/v1/Invoice/Get | GetInvoiceRequest; invoiceId, quotationId, customerPartyCode, customerPattyRef, paging | Route/request schema exists; live read, response envelope, line-item shape, and side-effect-free behavior still require verification |
-| Returned invoices | POST /api/v1/ReturnedInvoice/Get | GetReturnedInvoiceRequest | Not part of initial sales import; response and scope need review |
+| Proformas / quotations | POST /api/v1/Quotation/Get | `{take,skip}`; `data.data.quotations`; stable ID `quotationID`; nested `quotationItem` / `quotationItemID` | Operator live probe 2026-12-29: HTTP 200, success=true; document fields and 10 line items observed. Imported read-only to source-owned sales document tables after migration 0016; no save/convert flags sent |
+| Final invoices | POST /api/v1/Invoice/Get | `{take,skip}`; `data.data.invoices`; stable ID `invoiceID`; nested `invoiceItem` / `invoiceItemID` | Operator live probe 2026-12-29: HTTP 200, success=true; document fields and 10 line items observed. Imported read-only to source-owned sales document tables after migration 0016; no write/issue flags sent |
+| Returned invoices | POST /api/v1/ReturnedInvoice/Get | `{take,skip}`; `data.data.returninvoices`; stable ID `returnedInvoiceID`; nested `returnedInvoiceItem` / `returnedInvoiceItemID` | Operator live probe 2026-12-29: HTTP 200, success=true; document fields and line-item shape observed. Imported read-only to source-owned sales document tables after migration 0016 |
 
 ## Important Swagger limitations
 
@@ -140,3 +140,23 @@ The operator supplied a redacted live probe confirming HTTP 200, `success=true`,
 - Price lists: units, sale types and currencies are available in the price-list screen for authorized staff; they do not fill or change manual A–E prices.
 - The integration regression test imports two distinct parties' reference rows and verifies that the linked customer reads only its own records, with a different source binding and missing contact rejected.
 - Grouping, prices and source sales documents remain blocked. No pending Get endpoint is added to the unattended worker and no mutation API is used.
+
+## Live-verified sales documents and customer dossier integration (2026-12-29)
+
+The operator supplied a read-only live probe for all three exact Get endpoints:
+- Quotation/Get: HTTP 200, success=true, response array at `data.data.quotations`, stable key `quotationID`, nested line array `quotationItem` with `quotationItemID`.
+- Invoice/Get: HTTP 200, success=true, response array at `data.data.invoices`, stable key `invoiceID`, nested line array `invoiceItem` with `invoiceItemID`.
+- ReturnedInvoice/Get: HTTP 200, success=true, response array at `data.data.returninvoices`, stable key `returnedInvoiceID`, nested line array `returnedInvoiceItem` with `returnedInvoiceItemID`.
+
+The inspected sample contained 10 quotation items, 10 invoice items and one returned-invoice item. Document headers include customerPartyRef, number, date, currencyRef, saleTypeRef, totals, discounts, tax, creator/modifier and closed state. Line rows include stable line ID, rowID, itemRef, stockRef, quantity, fee/price, discount, tax, unit and item labels. Optional fields remain nullable because the three document types do not return identical field sets. The scalar line fields observed in the probe are mapped to typed columns, including bilingual description, quotation-line reference, product-pack fields, VAT-effective/ineffective additions and invoice readiness flags. The nested `stocks` arrays were observed but their child-object schema was not included in the probe output; they are deliberately not flattened or discarded as if fully understood. A further redacted read-only probe is required before that nested allocation detail can be declared complete.
+
+Implementation added on top of current main:
+- Read-only pagination for these three Get resources; the request body contains only take/skip. No Save, Delete, ToInvoice, receipt, auto-create or other side-effect flags are sent.
+- Additive migration 0016 creates typed relational source-owned header and line tables. No raw JSON document payload is persisted.
+- Source identity is (source_binding, resource, external_id); repeated imports update only those source-owned rows and replace that document's source-owned line rows transactionally. CRM-created proformas and invoices remain in their native tables and are not overwritten.
+- The worker requires customers, products, warehouses, units, sale types and currencies before enabling any of the three document resources.
+- A customer-scoped, read-only API resolves the exact linked sepidyar_v1 contact to its stable Party ID and returns only documents for that party. Financial fields are omitted for staff without financial visibility.
+- The customer dossier has a distinct “Sepidyar documents” section, separate from CRM-issued proformas/invoices.
+- PostgreSQL integration coverage verifies all three document types, line persistence, customer filtering and idempotent repeat import.
+
+Remaining release gates: CI on this branch, applying migration 0016 to the production CRM database through the approved CRM-only bundle, selecting the three resources in the V1 panel, and verifying the live per-resource counts plus customer dossier visibility. The live probe itself verifies one sample page per endpoint; it does not establish total historical document counts or prove that every possible nested vendor field has been mapped.
