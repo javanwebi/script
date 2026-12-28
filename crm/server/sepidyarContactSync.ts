@@ -2,9 +2,9 @@ import { createHash, randomUUID } from 'node:crypto';
 import type { SepidyarParty } from './sepidyarLoginClient.ts';
 
 type Sql = { query(sql:string, values?:unknown[]):Promise<{rows:any[];rowCount?:number|null}> };
-type Action = 'create'|'unchanged'|'conflict';
+type Action = 'create'|'update'|'conflict';
 export type SepidyarContactPlanRow = { partyId:number; externalId:string; accountingCode:string|null; action:Action; reason:string|null; contactId:string|null };
-export type SepidyarContactPlan = { digest:string; rows:SepidyarContactPlanRow[]; create:number; update:number; unchanged:number; conflict:number };
+export type SepidyarContactPlan = { digest:string; rows:SepidyarContactPlanRow[]; create:number; update:number; conflict:number };
 
 function normalizedType(value:string|null):'person'|'company'|null {
   const v=(value??'').trim().toLowerCase();
@@ -57,7 +57,7 @@ export async function planSepidyarContactSync(client:Sql,rows:SepidyarParty[],or
     let action:Action='create',reason:string|null=null,contactId:string|null=null;
     if(matches.length){
       if(matches.length===1&&external.length===1&&external[0].source_system==='sepidyar_v1'&&codeMatches.every(r=>r.id===external[0].id)){
-        action='unchanged';contactId=String(external[0].id);
+        action='update';contactId=String(external[0].id);
       }else{
         action='conflict';
         reason=external.length?'external_identity_owned_by_other_source':codeMatches.length?'accounting_code_already_in_use':'multiple_contact_matches';
@@ -68,7 +68,7 @@ export async function planSepidyarContactSync(client:Sql,rows:SepidyarParty[],or
   }
   const digest=createHash('sha256').update(JSON.stringify({planned,profiles:rows})).digest('hex');
   return {digest,rows:planned,create:planned.filter(x=>x.action==='create').length,
-    update:0,unchanged:planned.filter(x=>x.action==='unchanged').length,conflict:planned.filter(x=>x.action==='conflict').length};
+    update:planned.filter(x=>x.action==='update').length,conflict:planned.filter(x=>x.action==='conflict').length};
 }
 export async function applySepidyarContactSync(client:Sql,rows:SepidyarParty[],origin:string,username:string,expectedDigest:string){
   await client.query("SELECT pg_advisory_xact_lock(hashtextextended('sanatpish:crm_runtime_write',0))");
@@ -101,10 +101,19 @@ export async function applySepidyarContactSync(client:Sql,rows:SepidyarParty[],o
           'cash',0,$13,0,0,0,0,0,0,false,'','','not_created',$14,$15,$14,'teal',$14)`,
         [id,item.externalId,name,type,type==='company'?p.title:null,p.phone,p.email,p.code,nationalId,city,p.address,description,p.maximumCredit??0,now,today]);
       created++;
-    }else if(item.action==='unchanged'){
-      // First import wins: an already-linked Sepidyar customer is left untouched.
-      // Re-reading the same external ID must never rewrite the existing CRM record.
-      continue;
+    }else if(item.action==='update'){
+      // Only source-owned fields are refreshed. CRM-managed price lists, grades,
+      // owners, payment terms, portal settings and manually maintained fields stay intact.
+      const result=await client.query(`
+        UPDATE crm.contacts SET
+          name=$2,type=$3,company_name=$4,phone=$5,email=$6,customer_code=$7,accounting_code=$7,
+          national_or_economic_id=$8,city=$9,address=$10,description=$11,
+          payment_profile_credit_limit=COALESCE($12,payment_profile_credit_limit),
+          last_external_sync_at=$13,updated_at=$13
+        WHERE id=$1 AND source_system='sepidyar_v1' AND external_id=$14
+      `,[item.contactId,name,type,type==='company'?p.title:null,p.phone,p.email,p.code,nationalId,city,p.address,description,credit,now,item.externalId]);
+      if(result.rowCount!==1)throw new Error('SEPIDYAR_IMPORT_UPDATE_LOST');
+      updated++;
     }
   }
   if(rows.length){
