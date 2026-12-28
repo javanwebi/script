@@ -3,6 +3,9 @@ import { probeSepidyarGateway, SepidyarGatewayError } from '../sepidyarGateway.t
 import {configureSepidarDurableSync,disableSepidarDurableSync,sepidarDurableSyncEnabled,sepidarDurableSyncStatus,readSepidarOperationalPage,readSepidarCustomerDossier} from '../sepidarDurableSync.ts';
 import { createSepidarReadSessionStore, sepidarReadSessionBinding, fetchSepidarV101CustomerBatch, joinSepidarPreviewReferenceLabels, readSepidarV101DocumentPreview, previewSepidarV101Resource, verifySepidarV101Connection, isSepidarV101Resource, SEPIDAR_SELECTION_LIMIT, readSepidarV101Settings, readSepidarResourceEnv, SepidarV101Error } from '../sepidarV101Customer.ts';
 import { Router } from 'express';
+import { transaction } from '../../../server/db/connection.ts';
+import { fetchAllSepidyarCustomers, SepidyarLoginError } from '../sepidyarLoginClient.ts';
+import { applySepidyarContactSync, planSepidyarContactSync } from '../sepidyarContactSync.ts';
 import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
 import { requireStaffAuth } from '../auth.ts';
@@ -111,6 +114,39 @@ export function createSepidarCustomerImportRouter({statusOnly=false,allowProvisi
       } catch {res.status(503).json({ok:false,code:'SEPIDAR_APPROVAL_UNAVAILABLE'});}
     });
   }
+  // Super-admin initiates a one-shot import. Credentials stay in this request only.
+  let loginImportActive=false;
+  router.post('/api/crm/sepidar/login-import',requireStaffAuth,async(req,res)=>{
+    res.set('Cache-Control','no-store');
+    if(!req.staffAuth?.isSuperAdmin)return res.status(403).json({ok:false,code:'SEPIDYAR_IMPORT_FORBIDDEN'});
+    if(process.env.CRM_SEPIDYAR_LOGIN_IMPORT_ENABLED!=='1')
+      return res.status(403).json({ok:false,code:'SEPIDYAR_IMPORT_DISABLED'});
+    if(!req.is('application/json'))return res.status(415).json({ok:false,code:'SEPIDYAR_JSON_REQUIRED'});
+    const {mode,username,password,digest}=req.body??{};
+    if((mode!=='preview'&&mode!=='apply')||typeof username!=='string'||!username.trim()||username.length>200||
+      typeof password!=='string'||!password||password.length>4096||
+      (mode==='apply'&&(typeof digest!=='string'||!/^[a-f0-9]{64}$/.test(digest)))||
+      Object.keys(req.body).some(key=>!['mode','username','password','digest'].includes(key)))
+      return res.status(400).json({ok:false,code:'SEPIDYAR_IMPORT_INPUT_INVALID'});
+    if(loginImportActive)return res.status(429).json({ok:false,code:'SEPIDYAR_IMPORT_BUSY'});
+    loginImportActive=true;
+    try{
+      const origin=process.env.SEPIDYAR_GATEWAY_ORIGIN||'http://78.39.83.109:8585';
+      const rows=await fetchAllSepidyarCustomers({origin,username,password,
+        allowInsecureHttpForTesting:process.env.CRM_SEPIDYAR_ALLOW_INSECURE_HTTP_TEST==='1'});
+      const plan=await transaction(client=>planSepidyarContactSync(client,rows,origin,username));
+      if(mode==='preview')return res.json({ok:true,total:rows.length,create:plan.create,update:plan.update,
+        conflicts:plan.conflict,digest:plan.digest});
+      if(plan.digest!==digest)return res.status(409).json({ok:false,code:'SEPIDYAR_IMPORT_PLAN_CHANGED'});
+      if(plan.conflict)return res.status(409).json({ok:false,code:'SEPIDYAR_IMPORT_CONFLICTS_REQUIRE_REVIEW'});
+      const result=await transaction(client=>applySepidyarContactSync(client,rows,origin,username,digest));
+      return res.json({ok:true,...result});
+    }catch(error){
+      const code=error instanceof SepidyarLoginError?error.code:
+        error instanceof Error&&/^SEPIDYAR_[A-Z0-9_]+$/.test(error.message)?error.message:'SEPIDYAR_IMPORT_UNAVAILABLE';
+      return res.status(502).json({ok:false,code});
+    }finally{loginImportActive=false;}
+  });
   if(statusOnly&&!allowProvisionedResources)return router;
   router.post(resourcesPath,requireStaffAuth,async(req,res)=>{
     res.set('Cache-Control','no-store');
