@@ -123,6 +123,12 @@ export async function runSepidyarV1SyncCycle(
       const [snapshot]=await fetchSepidyarV1Resources({origin:String(config.origin),...creds},[resource],request);
       if(!snapshot)throw new SepidyarV1SyncServiceError('SEPIDYAR_V1_SNAPSHOT_MISSING');
       await transaction(async client=>{
+        const ownership=await client.query(`
+          SELECT id FROM crm.sepidyar_v1_sync_config
+          WHERE id=1 AND generation=$1 AND lease_token=$2 AND enabled=true
+          FOR UPDATE
+        `,[config.generation,lease]);
+        if(ownership.rowCount!==1)throw new SepidyarV1SyncServiceError('SEPIDYAR_V1_SYNC_LEASE_LOST');
         await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[String(config.source_binding)+':'+resource]);
         await client.query(`
           INSERT INTO crm.sepidyar_v1_sync_snapshots
@@ -144,6 +150,10 @@ export async function runSepidyarV1SyncCycle(
       outcomes.push({resource,state:'ok',rowCount:snapshot.rows.length});
     }catch(error){
       const code=error instanceof Error&&/^SEPIDYAR_[A-Z0-9_]+$/.test(error.message)?error.message:'SEPIDYAR_V1_RESOURCE_FAILED';
+      if(code==='SEPIDYAR_V1_SYNC_LEASE_LOST'){
+        outcomes.push({resource,state:'stale',rowCount:null});
+        break;
+      }
       await transaction(async client=>{
         await client.query(`
           INSERT INTO crm.sepidyar_v1_sync_resource_state
