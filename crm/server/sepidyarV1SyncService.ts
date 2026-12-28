@@ -310,15 +310,13 @@ export async function runSepidyarV1SyncCycle(
         if(resource==='warehouses')await persistWarehouses(client,String(config.source_binding),Number(config.generation),snapshot.readAt,snapshot.rows);
         if(resource==='stockSummary')await persistStockSummary(client,String(config.source_binding),Number(config.generation),snapshot.readAt,snapshot.rows);
         await persistVerifiedReferenceRows(client,String(config.source_binding),resource,Number(config.generation),snapshot.readAt,snapshot.rows);
-      });
-      if(resource==='customers'){
-        const contacts=snapshot.rows.map(normalizeSepidyarParty).filter(row=>row.isCustomer);
-        await transaction(async client=>{
+        if(resource==='customers'){
+          const contacts=snapshot.rows.map(normalizeSepidyarParty).filter(row=>row.isCustomer);
           const plan=await planSepidyarContactSync(client,contacts,String(config.origin),creds.username);
           if(plan.conflict>0)throw new SepidyarV1SyncServiceError('SEPIDYAR_V1_CUSTOMER_LINK_CONFLICT');
           await applySepidyarContactSync(client,contacts,String(config.origin),creds.username,plan.digest);
-        });
-      }
+        }
+      });
       outcomes.push({resource,state:'ok',rowCount:snapshot.rows.length});
     }catch(error){
       const code=error instanceof Error&&/^SEPIDYAR_[A-Z0-9_]+$/.test(error.message)?error.message:'SEPIDYAR_V1_RESOURCE_FAILED';
@@ -326,7 +324,13 @@ export async function runSepidyarV1SyncCycle(
         outcomes.push({resource,state:'stale',rowCount:null});
         break;
       }
-      await transaction(async client=>{
+      const recorded=await transaction(async client=>{
+        const ownership=await client.query(`
+          SELECT id FROM crm.sepidyar_v1_sync_config
+          WHERE id=1 AND generation=$1 AND lease_token=$2 AND enabled=true
+          FOR UPDATE
+        `,[config.generation,lease]);
+        if(ownership.rowCount!==1)return false;
         await client.query(`
           INSERT INTO crm.sepidyar_v1_sync_resource_state
             (source_binding,resource,generation,state,last_attempt_at,last_error_code,updated_at)
@@ -335,7 +339,9 @@ export async function runSepidyarV1SyncCycle(
             generation=EXCLUDED.generation,state='failed',last_attempt_at=now(),
             last_error_code=EXCLUDED.last_error_code,updated_at=now()
         `,[config.source_binding,resource,config.generation,code]);
+        return true;
       });
+      if(!recorded){outcomes.push({resource,state:'stale',rowCount:null});break;}
       outcomes.push({resource,state:'failed',rowCount:null});
     }
   }
