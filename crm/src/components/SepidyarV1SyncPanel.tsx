@@ -35,7 +35,7 @@ export default function SepidyarV1SyncPanel(){
  const [error,setError]=useState('');
  const load=useCallback(async()=>{
   try{const {response,body}=await api('/api/crm/sepidyar-v1/status');
-   if(response.ok&&body?.ok){setStatus(body.sync);if(body.sync?.origin)setOrigin(body.sync.origin);}
+   if(response.ok&&body?.ok){setStatus(body.sync);if(body.sync?.origin)setOrigin(body.sync.origin);if(Array.isArray(body.sync?.resources))setSelected(body.sync.resources.filter((x:unknown):x is Resource=>typeof x==='string'&&Object.hasOwn(resourceLabels,x)));}
    else if(response.status!==403)setError('وضعیت اتصال V1 از CRM دریافت نشد.');
   }catch{setError('ارتباط با CRM برقرار نشد.');}
  },[]);
