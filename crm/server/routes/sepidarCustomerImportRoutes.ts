@@ -122,7 +122,9 @@ export function createSepidarCustomerImportRouter({statusOnly=false,allowProvisi
     if(process.env.CRM_SEPIDYAR_LOGIN_IMPORT_ENABLED!=='1')
       return res.status(403).json({ok:false,code:'SEPIDYAR_IMPORT_DISABLED'});
     if(!req.is('application/json'))return res.status(415).json({ok:false,code:'SEPIDYAR_JSON_REQUIRED'});
-    const {mode,username,password,digest}=req.body??{};
+    if(!req.body||typeof req.body!=='object'||Array.isArray(req.body))
+      return res.status(400).json({ok:false,code:'SEPIDYAR_IMPORT_INPUT_INVALID'});
+    const {mode,username,password,digest}=req.body;
     if((mode!=='preview'&&mode!=='apply')||typeof username!=='string'||!username.trim()||username.length>200||
       typeof password!=='string'||!password||password.length>4096||
       (mode==='apply'&&(typeof digest!=='string'||!/^[a-f0-9]{64}$/.test(digest)))||
@@ -144,7 +146,7 @@ export function createSepidarCustomerImportRouter({statusOnly=false,allowProvisi
     }catch(error){
       const code=error instanceof SepidyarLoginError?error.code:
         error instanceof Error&&/^SEPIDYAR_[A-Z0-9_]+$/.test(error.message)?error.message:'SEPIDYAR_IMPORT_UNAVAILABLE';
-      return res.status(502).json({ok:false,code});
+      return res.status(code==='SEPIDYAR_IMPORT_PLAN_CHANGED'||code==='SEPIDYAR_IMPORT_CONFLICTS_REQUIRE_REVIEW'?409:502).json({ok:false,code});
     }finally{loginImportActive=false;}
   });
   if(statusOnly&&!allowProvisionedResources)return router;
