@@ -8,7 +8,8 @@ import { fetchAllSepidyarCustomers, SepidyarLoginError } from '../sepidyarLoginC
 import { applySepidyarContactSync, planSepidyarContactSync } from '../sepidyarContactSync.ts';
 import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
-import { hasStaffPermission, requireStaffAuth } from '../auth.ts';
+import { filterRecordsByDataScope, hasStaffPermission, requireStaffAuth } from '../auth.ts';
+import { crmRepo } from '../db.ts';
 import { sepidarCustomerFeaturePolicy } from '../sepidarCustomerImport.ts';
 import { verifySepidyarV1Login, SepidyarV1ReadError } from '../sepidyarV1ReadClient.ts';
 import { configureSepidyarV1Sync, runSepidyarV1SyncCycle, SepidyarV1SyncServiceError, resolveSepidyarV1ContactPartyRef, readSepidyarV1ReferencePage, readSepidyarV1SalesDocumentsPage } from '../sepidyarV1SyncService.ts';
@@ -292,8 +293,12 @@ export function createSepidarCustomerImportRouter({statusOnly=false,allowProvisi
   router.get('/api/crm/contacts/:id/sepidyar-documents',requireStaffAuth,async(req,res)=>{
     res.set('Cache-Control','no-store');
     const auth=req.staffAuth;
-    if(!auth||!(auth.isSuperAdmin||(auth.dataScope==='all'&&hasStaffPermission(auth,'contacts','view'))))
+    if(!auth||!hasStaffPermission(auth,'contacts','view'))
       return res.status(403).json({ok:false,code:'SEPIDYAR_V1_DOCUMENTS_FORBIDDEN'});
+    const db=crmRepo.read();
+    const contact=db.contacts.find(item=>String(item.id)===String(req.params.id));
+    if(!contact||filterRecordsByDataScope(auth,[contact],db).length===0)
+      return res.status(404).json({ok:false,code:'SEPIDYAR_V1_DOCUMENTS_NOT_FOUND'});
     const pageRaw=typeof req.query.page==='string'?Number(req.query.page):1;
     const sizeRaw=typeof req.query.pageSize==='string'?Number(req.query.pageSize):25;
     const page=Number.isSafeInteger(pageRaw)&&pageRaw>0?Math.min(pageRaw,100000):1;
