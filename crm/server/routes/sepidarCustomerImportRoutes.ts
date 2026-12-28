@@ -1,6 +1,6 @@
 import { approvedSepidyarGatewayProvisioning, readSepidyarGatewayProvisioning } from '../sepidyarGatewayProvisioning.ts';
 import { probeSepidyarGateway, SepidyarGatewayError } from '../sepidyarGateway.ts';
-import {configureSepidarDurableSync,disableSepidarDurableSync,sepidarDurableSyncEnabled,sepidarDurableSyncStatus,readSepidarOperationalPage,readSepidarCustomerDossier} from '../sepidarDurableSync.ts';
+import {configureSepidarDurableSync,disableSepidarDurableSync,sepidarDurableSyncEnabled,sepidarDurableSyncStatus,readSepidarOperationalPage,readSepidarResourceSnapshotPage,readSepidarCustomerDossier} from '../sepidarDurableSync.ts';
 import { createSepidarReadSessionStore, sepidarReadSessionBinding, fetchSepidarV101CustomerBatch, joinSepidarPreviewReferenceLabels, readSepidarV101DocumentPreview, previewSepidarV101Resource, verifySepidarV101Connection, isSepidarV101Resource, SEPIDAR_SELECTION_LIMIT, readSepidarV101Settings, readSepidarResourceEnv, SepidarV101Error } from '../sepidarV101Customer.ts';
 import { Router } from 'express';
 import { transaction } from '../../../server/db/connection.ts';
@@ -90,6 +90,16 @@ export function createSepidarCustomerImportRouter({statusOnly=false,allowProvisi
         res.status(503).json({ok:false,code:'SEPIDAR_OPERATIONAL_READ_UNAVAILABLE'});
       }
     };
+    router.get('/api/crm/sepidar/resources/:resource',requireStaffAuth,async(req,res)=>{
+      res.set('Cache-Control','no-store');
+      if(!req.staffAuth?.isSuperAdmin){res.status(403).json({ok:false,code:'SEPIDAR_RESOURCE_ACCESS_FORBIDDEN'});return;}
+      const resource=req.params.resource;
+      if(!isSepidarV101Resource(resource)){res.status(400).json({ok:false,code:'SEPIDAR_RESOURCE_UNKNOWN'});return;}
+      const offset=req.query.offset===undefined?0:Number(req.query.offset);
+      if(!Number.isSafeInteger(offset)||offset<0||offset>100000){res.status(400).json({ok:false,code:'SEPIDAR_PAGE_INVALID'});return;}
+      try {res.json({ok:true,data:await readSepidarResourceSnapshotPage(resourceEnv(),resource,offset)});}
+      catch {res.status(503).json({ok:false,code:'SEPIDAR_RESOURCE_SNAPSHOT_UNAVAILABLE'});}
+    });
     router.get('/api/crm/sepidar/prices',requireStaffAuth,readOperational('prices'));
     router.get('/api/crm/sepidar/stock',requireStaffAuth,readOperational('stock'));
     router.get('/api/crm/contacts/:id/sepidar',requireStaffAuth,async(req,res)=>{
