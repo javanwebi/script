@@ -113,6 +113,10 @@ export function SepidarResourcesPreviewPanel({kinds,central=false,liveOnly=false
  const durableSelectionLoaded=useRef(false);
  const [durableBusy,setDurableBusy]=useState(false);
  const [durableError,setDurableError]=useState('');
+ const [storedResource,setStoredResource]=useState<Kind|null>(null);
+ const [storedData,setStoredData]=useState<Data|null>(null);
+ const [storedBusy,setStoredBusy]=useState(false);
+ const [storedError,setStoredError]=useState('');
  const kindsKey=kinds.join(',');
  useEffect(()=>{
    if(!central)return;
@@ -211,6 +215,22 @@ export function SepidarResourcesPreviewPanel({kinds,central=false,liveOnly=false
      if(!r.ok||!data.ok){setDurableError('ذخیره تنظیمات همگام‌سازی انجام نشد.');return;}
      setDurable(data.sync);
    }catch{setDurableError('ارتباط با CRM کامل نشد.');}finally{setDurableBusy(false);}
+ }
+ async function loadStoredResource(resource:Kind){
+   if(storedBusy)return;
+   setStoredBusy(true);setStoredError('');setStoredResource(resource);setStoredData(null);
+   try{
+     const response=await sepidarRequest({method:'GET',credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(15000)},
+       `/api/crm/sepidar/resources/${encodeURIComponent(resource)}?offset=0`);
+     const body=await response.json().catch(()=>null);
+     if(!response.ok||!body?.ok||!body.data||!Array.isArray(body.data.records)){
+       setStoredError(body?.code==='SEPIDAR_RESOURCE_ACCESS_FORBIDDEN'?'دسترسی مدیر اصلی لازم است.':'داده ذخیره‌شده در CRM قابل دریافت نیست.');return;
+     }
+     setStoredData({readAt:body.data.readAt||undefined,total:Number(body.data.total)||0,
+       sample:body.data.records,truncated:body.data.hasMore===true||body.data.records.length<Number(body.data.total)});
+     if(body.data.status!=='recent')setStoredError('این Snapshot تازه نیست؛ برای تصمیم عملیاتی به آن اتکا نکنید.');
+   }catch{setStoredError('خواندن Snapshot از پایگاه داده CRM انجام نشد.');}
+   finally{setStoredBusy(false);}
  }
  function resetVerification(){
    setVerified(false);setError('');setResults([]);setDetail(null);setDetailError('');setLastRead(null);clearSepidarLiveRead();
@@ -391,8 +411,9 @@ export function SepidarResourcesPreviewPanel({kinds,central=false,liveOnly=false
            <h3 className="font-bold text-sm text-slate-900">همگام‌سازی دائمی سرور</h3>
            <p className="mt-2 text-xs leading-6 text-slate-600">کلیدها به صورت رمزنگاری‌شده ذخیره می‌شوند. داده‌های انتخابی مستقل از باز بودن این صفحه خوانده و در CRM ذخیره می‌شوند.</p>
            <p className="mt-2 text-sm" role="status">{durable?.enabled?'فعال — '+(({pending:'در انتظار دریافت',running:'در حال دریافت',ok:'دریافت موفق',partial:'دریافت ناقص',failed:'خطا',authorization_required:'نیازمند توکن جدید'} as Record<string,string>)[durable.state]||'وضعیت نامشخص'):'غیرفعال یا وضعیت نامشخص'}</p>
-           {durable?.resources?.map(item=><div key={item.resource} className="mt-1 flex flex-wrap justify-between gap-2 text-xs text-slate-600"><span>{labels[item.resource as Kind]||item.resource}</span><span>{item.row_count.toLocaleString('fa-IR')} رکورد — {new Date(item.read_at).toLocaleString('fa-IR')}{item.current_generation?'':' — دریافت قبلی'}</span></div>)}
+           {durable?.resources?.map(item=><div key={item.resource} className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs"><span className="font-semibold text-slate-800">{labels[item.resource as Kind]||item.resource}</span><span className="text-slate-500">{item.row_count.toLocaleString('fa-IR')} رکورد · {new Date(item.read_at).toLocaleString('fa-IR')}{item.current_generation?'':' · دریافت قبلی'}</span><button type="button" disabled={storedBusy} onClick={()=>void loadStoredResource(item.resource as Kind)} className="rounded-md border border-slate-300 px-3 py-2 font-semibold text-slate-700 disabled:opacity-40">{storedBusy&&storedResource===item.resource?'در حال دریافت…':'نمایش داده ذخیره‌شده'}</button></div>)}
            {durableError&&<p role="alert" className="mt-2 text-xs text-red-700">{durableError}</p>}
+           {storedResource&&<div className="mt-3 rounded-xl border border-slate-200 bg-white p-3"><div className="flex items-center justify-between gap-2"><h4 className="font-bold text-sm text-slate-900">داده ذخیره‌شده: {labels[storedResource]}</h4><button type="button" onClick={()=>{setStoredResource(null);setStoredData(null);setStoredError('');}} className="rounded border px-2 py-1 text-xs">بستن</button></div>{storedError&&<p role="status" className="mt-2 text-xs text-amber-800">{storedError}</p>}{storedData&&<><p className="mt-2 text-xs text-slate-500">{storedData.total.toLocaleString('fa-IR')} رکورد · نمایش حداکثر ۵۰ رکورد نخست · {sourceReadTime(storedData.readAt)||'زمان نامشخص'}</p><div className="mt-2"><ResourceRows data={storedData}/></div></>}</div>}
            <div className="mt-3 flex flex-wrap gap-2"><button type="button" disabled={!canRead||!selected.length||durableBusy} onClick={()=>void updateDurable(true)} className="rounded-lg bg-teal-700 px-4 py-2 text-xs font-bold text-white disabled:opacity-40">ذخیره و فعال‌سازی خودکار</button>
            <button type="button" disabled={!durable?.enabled||durableBusy} onClick={()=>void updateDurable(false)} className="rounded-lg border border-slate-300 px-4 py-2 text-xs disabled:opacity-40">توقف همگام‌سازی</button></div>
          </div>}
