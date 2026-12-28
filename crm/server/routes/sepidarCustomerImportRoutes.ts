@@ -100,6 +100,13 @@ export function createSepidarCustomerImportRouter({statusOnly=false,allowProvisi
       try {res.json({ok:true,data:await readSepidarResourceSnapshotPage(resourceEnv(),resource,offset)});}
       catch {res.status(503).json({ok:false,code:'SEPIDAR_RESOURCE_SNAPSHOT_UNAVAILABLE'});}
     });
+    router.get('/api/crm/sepidar/products',requireStaffAuth,async(req,res)=>{
+      res.set('Cache-Control','no-store');
+      const offset=req.query.offset===undefined?0:Number(req.query.offset);
+      if(!Number.isSafeInteger(offset)||offset<0||offset>100000){res.status(400).json({ok:false,code:'SEPIDAR_PAGE_INVALID'});return;}
+      try {res.json({ok:true,data:await readSepidarResourceSnapshotPage(resourceEnv(),'products',offset)});}
+      catch {res.status(503).json({ok:false,code:'SEPIDAR_RESOURCE_SNAPSHOT_UNAVAILABLE'});}
+    });
     router.get('/api/crm/sepidar/prices',requireStaffAuth,readOperational('prices'));
     router.get('/api/crm/sepidar/stock',requireStaffAuth,readOperational('stock'));
     router.get('/api/crm/contacts/:id/sepidar',requireStaffAuth,async(req,res)=>{
