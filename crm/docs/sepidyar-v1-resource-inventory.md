@@ -125,9 +125,18 @@ Still blocked pending a successful live read and stable ID confirmation:
 - PriceNoteItem/Get: live HTTP 400 / application SQL transaction error.
 - Quotation/Get, Invoice/Get, ReturnedInvoice/Get: Swagger request contracts exist, but no verified live response envelope, row array key, line-item contract, or stable response ID is recorded yet. Do not activate background imports or infer table structures until these are verified.
 
-This inventory does not declare the entire Sepidyar integration complete. Production rollout remains gated on the isolated PostgreSQL and frontend checks for PR #644, then live verification of the remaining document and pricing endpoints.
+This inventory does not declare the entire Sepidyar integration complete. Production rollout remains gated on the isolated PostgreSQL and frontend checks for PR #647, then live verification of the remaining document and pricing endpoints.
 
 
 ## Live probe confirmation — seven additional reference endpoints (2026-12-28)
 
 The operator supplied a redacted live probe confirming HTTP 200, `success=true`, and `statusCode=200` for PartyPhone/Get, PartyAddress/Get, ItemStock/Get, Unit/Get, SaleType/Get, Location/Get and Currency/Get. Their array keys, stable IDs and observed fields are recorded in the endpoint table above. Grouping/Get returned HTTP 500 / `success=false`; PriceNoteItem/Get returned HTTP 400 with application status 500 and `sqlError=true`. Quotation/Get, Invoice/Get and ReturnedInvoice/Get remain unverified; they must not be added to the allowlist until live envelopes, line-item shapes and safe read behavior are confirmed.
+
+
+## Customer and operational module reference integration (2026-12-29)
+
+- Customer profile: linked, source-owned PartyPhone and PartyAddress rows are fetched only after opening their respective disclosure. The server resolves the CRM contact ID to its exact external Party ID for the active source binding, then filters the reference rows by both source binding and party ID. A missing or differently bound contact returns an empty not_linked result, never the unfiltered data. Access remains restricted to super-admin or staff with contacts:view and all-record data scope; a restricted-scope user is not granted new global contact visibility.
+- Supply: item-to-warehouse relationships and units are available in the inventory tab as on-demand read-only tables.
+- Price lists: units, sale types and currencies are available in the price-list screen for authorized staff; they do not fill or change manual A–E prices.
+- The integration regression test imports two distinct parties' reference rows and verifies that the linked customer reads only its own records, with a different source binding and missing contact rejected.
+- Grouping, prices and source sales documents remain blocked. No pending Get endpoint is added to the unattended worker and no mutation API is used.
