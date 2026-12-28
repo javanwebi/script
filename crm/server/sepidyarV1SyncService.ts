@@ -155,14 +155,37 @@ async function persistVerifiedReferenceRows(client:Sql,binding:string,resource:R
   const ids:Record<string,string>={partyPhones:'partyPhoneId',partyAddresses:'partyAddressId',itemStocks:'itemStockID',units:'unitID',saleTypes:'saleTypeId',locations:'locationId',currencies:'currencyID'};
   const idKey=ids[resource];
   if(!idKey)return;
-  const mapped=rows.map(value=>{const row=recordObject(value);return {external_id:positiveId(row[idKey]),payload:row};});
-  await client.query(
-    `INSERT INTO crm.sepidyar_v1_reference_records(source_binding,resource,external_id,payload,generation,read_at)
-     SELECT $1,$2,x.external_id,x.payload,$4,$5
-     FROM jsonb_to_recordset($3::jsonb) AS x(external_id bigint,payload jsonb)
-     ON CONFLICT(source_binding,resource,external_id) DO NOTHING`,
-    [binding,resource,JSON.stringify(mapped),generation,readAt]
-  );
+  const mapped=rows.map(value=>{
+    const row=recordObject(value);
+    const nullableNumber=(v:unknown)=>v===null||v===undefined?null:numericValue(v);
+    return {
+      external_id:positiveId(row[idKey]),party_ref:nullableId(row.partyRef),
+      is_main:nullableNumber(row.isMain),type_code:nullableNumber(row.type),
+      phone:nullableText(row.phone),address:nullableText(row.address),
+      location_ref:nullableId(row.locationRef),zip_code:nullableText(row.zipCode),
+      title:nullableText(row.title),city_title:nullableText(row.cityTitle),province_title:nullableText(row.provinceTitle),
+      item_ref:nullableId(row.itemRef),stock_ref:nullableId(row.stockRef),
+      stock_code:nullableText(row.stockCode),stock_title:nullableText(row.stockTitle),
+      item_title:nullableText(row.itemTitle),item_code:nullableText(row.itemCode),
+      number:nullableText(row.number),parent_ref:nullableId(row.parent)
+    };
+  });
+  await client.query(`
+    INSERT INTO crm.sepidyar_v1_reference_records
+      (source_binding,resource,external_id,party_ref,is_main,type_code,phone,address,location_ref,
+       zip_code,title,city_title,province_title,item_ref,stock_ref,stock_code,stock_title,
+       item_title,item_code,number,parent_ref,generation,read_at)
+    SELECT $1,$2,x.external_id,x.party_ref,x.is_main,x.type_code,x.phone,x.address,x.location_ref,
+      x.zip_code,x.title,x.city_title,x.province_title,x.item_ref,x.stock_ref,x.stock_code,x.stock_title,
+      x.item_title,x.item_code,x.number,x.parent_ref,$4,$5
+    FROM jsonb_to_recordset($3::jsonb) AS x(
+      external_id bigint,party_ref bigint,is_main smallint,type_code smallint,phone text,address text,
+      location_ref bigint,zip_code text,title text,city_title text,province_title text,
+      item_ref bigint,stock_ref bigint,stock_code text,stock_title text,item_title text,item_code text,
+      number text,parent_ref bigint
+    )
+    ON CONFLICT(source_binding,resource,external_id) DO NOTHING
+  `,[binding,resource,JSON.stringify(mapped),generation,readAt]);
 }
 
 /** Save a V1 configuration only after the caller has verified the allowed origin and login. */
