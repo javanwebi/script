@@ -118,9 +118,9 @@ test('normalizes products, warehouses and stock balances with enforced source de
   {resource:'stockSummary',state:'ok',rowCount:1}
  ]);
  const rows=await transaction(async client=>{
-  const products=await client.query('SELECT external_id,code,title,unit_title,unit_ref FROM crm.sepidyar_v1_products WHERE source_binding=$1',[config.sourceBinding]);
-  const warehouses=await client.query('SELECT external_id,code,title FROM crm.sepidyar_v1_warehouses WHERE source_binding=$1',[config.sourceBinding]);
-  const stock=await client.query('SELECT external_id,item_ref,warehouse_ref,quantity FROM crm.sepidyar_v1_stock_balances WHERE source_binding=$1',[config.sourceBinding]);
+  const products=await client.query('SELECT external_id,code,title,unit_title,unit_ref,sale_unit_ref FROM crm.sepidyar_v1_products WHERE source_binding=$1',[config.sourceBinding]);
+  const warehouses=await client.query('SELECT external_id,code,title,account_sl_ref FROM crm.sepidyar_v1_warehouses WHERE source_binding=$1',[config.sourceBinding]);
+  const stock=await client.query('SELECT external_id,item_ref,warehouse_ref,tracing_ref,quantity FROM crm.sepidyar_v1_stock_balances WHERE source_binding=$1',[config.sourceBinding]);
   return {products:products.rows,warehouses:warehouses.rows,stock:stock.rows};
  });
  assert.deepEqual(rows.products,[{external_id:'601',code:'P-601',title:'CI Product',unit_title:'عدد',unit_ref:'1',sale_unit_ref:null}]);
