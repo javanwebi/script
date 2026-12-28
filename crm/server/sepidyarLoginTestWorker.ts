@@ -1,7 +1,9 @@
 import { lstat, readFile } from 'node:fs/promises';
 import { fetchAllSepidyarCustomers } from './sepidyarLoginClient.ts';
+import { transaction } from '../../server/db/connection.ts';
+import { applySepidyarContactSync, planSepidyarContactSync } from './sepidyarContactSync.ts';
 
-type LoginTestConfig = { origin: string; username: string; password: string; intervalSeconds?: number; allowInsecureHttpForTesting?: boolean };
+type LoginTestConfig = { origin: string; username: string; password: string; intervalSeconds?: number; allowInsecureHttpForTesting?: boolean; applyEnabled?: boolean };
 type LoginTestStatus = {
   enabled: boolean;
   state: 'idle' | 'running' | 'ok' | 'failed' | 'disabled';
@@ -41,7 +43,7 @@ async function readConfig(): Promise<LoginTestConfig | null> {
   if (!Number.isInteger(intervalSeconds) || intervalSeconds < 30 || intervalSeconds > 300) {
     throw new Error('SEPIDYAR_TEST_INTERVAL_INVALID');
   }
-  return { origin: value.origin, username: value.username, password: value.password, intervalSeconds };
+  return { origin: value.origin, username: value.username, password: value.password, intervalSeconds, applyEnabled: value.applyEnabled === true };
 }
 
 /**
@@ -72,6 +74,16 @@ export function startSepidyarLoginTestWorker(env: NodeJS.ProcessEnv = process.en
           password: config.password,
           allowInsecureHttpForTesting: true,
         });
+        let persistence = 'read_only';
+        let imported: { created: number; updated: number; total: number; syncedAt: string } | null = null;
+        if (config.applyEnabled) {
+          imported = await transaction(async client => {
+            const plan = await planSepidyarContactSync(client, rows, config.origin, config.username);
+            if (plan.conflict > 0) throw new Error('SEPIDYAR_IMPORT_CONFLICTS_REQUIRE_REVIEW');
+            return applySepidyarContactSync(client, rows, config.origin, config.username, plan.digest);
+          });
+          persistence = 'crm_postgres';
+        }
         status = {
           enabled: true, state: 'ok', lastAttemptAt: status.lastAttemptAt,
           lastSuccessAt: new Date().toISOString(), customerCount: rows.length,
@@ -83,7 +95,9 @@ export function startSepidyarLoginTestWorker(env: NodeJS.ProcessEnv = process.en
           event: 'SEPIDYAR_LOGIN_TEST_SYNC_OK',
           customerCount: rows.length,
           at: status.lastSuccessAt,
-          persistence: 'none',
+          persistence,
+          created: imported?.created ?? 0,
+          updated: imported?.updated ?? 0,
         }) + '\\n');
       }
     } catch (error) {
