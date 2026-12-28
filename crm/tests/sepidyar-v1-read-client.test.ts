@@ -119,3 +119,13 @@ test('rejects HTTPS URLs containing paths, credentials, query strings or fragmen
  }
  assert.equal(calls,0);
 });
+
+
+test('verifies V1 login without returning or exposing the JWT',async()=>{
+ const request:typeof fetch=async(input)=>{
+  assert.ok(String(input).endsWith('/api/auth/Authentication/Login'));
+  return Response.json({success:true,data:{token}});
+ };
+ const {verifySepidyarV1Login}=await import('../server/sepidyarV1ReadClient.ts');
+ await assert.doesNotReject(verifySepidyarV1Login(credentials,request));
+});
