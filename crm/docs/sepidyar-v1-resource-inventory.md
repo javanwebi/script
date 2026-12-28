@@ -1,0 +1,61 @@
+# Sepidyar Gateway v1 — Read-only resource inventory
+
+Date: 2026-12-28
+Branch: feat/sepidar-v1-operational-sync
+Purpose: establish a verified, fail-closed inventory before adding resources to the operational sync worker.
+
+## Authentication and transport
+
+- Login: POST /api/auth/Authentication/Login with username/password.
+- The observed Swagger security scheme is HTTP Bearer JWT.
+- The operator-verified server origin currently recorded in the project is http://78.39.83.109:8585.
+- This origin is plaintext HTTP. Do not send production credentials or enable unattended production sync over a public network using this transport. Require HTTPS or a private authenticated tunnel first.
+- Keep this adapter separate from the native Sepidar GenerationVersion 101 adapter.
+- Only explicitly reviewed Get operations may be added to the read-only importer. Never call Save, Delete, ToInvoice, Generate, webhook, or other mutation/side-effect operations.
+
+## Endpoint inventory from the supplied Swagger export
+
+The export lists these candidate read operations. Listing in Swagger is not proof that the endpoint works, returns JSON, or has a validated response mapping.
+
+| CRM resource | Sepidyar v1 read endpoint | Request contract observed | Current evidence / gate |
+|---|---|---|---|
+| Customers / parties | POST /api/v1/Party/Get | GetPartyRequest; partyId, type, partyCode, partyName, paging | Live login + Party/Get previously returned party records; existing customer-specific import is separate |
+| Customer phones | POST /api/v1/PartyPhone/Get | GetPartyPhoneRequest | Response shape and live access not yet verified |
+| Customer addresses | POST /api/v1/PartyAddress/Get | GetPartyAddressRequest | Response shape and live access not yet verified |
+| Products | POST /api/v1/Item/Get | GetItemRequest; itemID, code, title, unitRef, stockRef, saleTypeRef, paging | Live sample item previously observed; generic V1 client has a preliminary mapping |
+| Stock detail | POST /api/v1/ItemStock/Get | GetItemStockRequest | Response shape and live access not yet verified |
+| Stock summary | POST /api/v1/ItemStockSummary/Get | GetItemStockSummaryRequest; stockRef, itemRef, tracingRef, unitRef, fiscalYearRef, paging | Prior live summary count reported; generic V1 client has preliminary envelope/id assumptions requiring live validation |
+| Warehouses | POST /api/v1/Stock/Get | GetStockRequest | Prior live warehouse count reported; response shape must be validated against exact current Swagger and live payload |
+| Units of measure | POST /api/v1/Unit/Get | GetUnitRequest | Response shape and live access not yet verified |
+| Sale types | POST /api/v1/SaleType/Get | GetSaleTypeRequest | Response shape and live access not yet verified |
+| Customer/item groupings | POST /api/v1/Grouping/Get | GetGroupingRequest | Group type/filter semantics and response shape not yet verified |
+| Geographic locations | POST /api/v1/Location/Get | GetLocationRequest | Hierarchy and response shape not yet verified |
+| Currencies | POST /api/v1/Currency/Get | GetCurrencyRequest | Response shape and live access not yet verified |
+| Price rows | POST /api/v1/PriceNoteItem/Get | GetPriceNoteItemRequest; itemRef, saleTypeRef, priceNoteItemID, paging | Previously returned upstream SQL transaction failure; keep failed/blocked, never convert to empty success |
+| Proformas / quotations | POST /api/v1/Quotation/Get | GetQuotationRequest; quotationId, customerPartyCode, customerPattyRef, paging | Route/request schema exists; live read, response envelope, line-item shape, and side-effect-free behavior still require verification |
+| Final invoices | POST /api/v1/Invoice/Get | GetInvoiceRequest; invoiceId, quotationId, customerPartyCode, customerPattyRef, paging | Route/request schema exists; live read, response envelope, line-item shape, and side-effect-free behavior still require verification |
+| Returned invoices | POST /api/v1/ReturnedInvoice/Get | GetReturnedInvoiceRequest | Not part of initial sales import; response and scope need review |
+
+## Important Swagger limitations
+
+- Several GET-named operations are exposed as HTTP POST. The verb alone does not establish read-only behavior; only the exact Get operations above are candidates, and they must be live-probed before enabling unattended reads.
+- The supplied Swagger export advertises application/octet-stream for several 200 responses even though the observed Party/Get endpoint returned a JSON envelope. Do not infer a shared JSON response schema from the request DTOs.
+- Request DTOs are not response DTOs. Do not infer line-item tables, nested relation names, stable external IDs, or CRM destination columns from request schemas.
+- Quotation/Get includes optional flags named autoCreateAccountingVoucher and autoCreateReceiptAfterInvoice in its request DTO. Do not send these flags; omit them entirely until the vendor confirms their semantics and the endpoint is proven side-effect-free.
+- PriceNoteItem/Get remains blocked by the observed upstream SQL transaction error. Retry only as a read probe with bounded backoff; do not use undocumented legacy Plugin endpoints as fallback.
+- Save/Delete/ToInvoice and GenerateItemPriceQuantity are explicitly outside this read-only integration.
+
+## Implementation order and release gates
+
+1. Secure the transport to the Windows gateway (HTTPS or private authenticated tunnel) before production credentials or a durable worker are enabled.
+2. Probe each selected Get endpoint independently using an operator-authorized account. Record HTTP status, application status, response content type, envelope keys, array key, stable ID field, row count, and a redacted sample. Never persist credentials/JWT in logs.
+3. Add a resource to the worker allowlist only after its response contract and stable external key are confirmed.
+4. Model prerequisites explicitly: stock rows require products + warehouses; prices require products + sale types + customer grouping (and units where the returned price row references them); quotations/invoices require customers + products + units + currencies + sale types.
+5. Persist each resource independently with source_system='sepidyar_v1', source_binding, external ID, generation, and read timestamp. Use a transaction per resource so one source failure does not invalidate other successful resources.
+6. Keep imported source documents read-only and visibly distinguish them from CRM/site-originated proformas and invoices.
+7. Upsert into operational tables only after a schema audit proves the destination table, constraints, uniqueness rules, and ownership policy. Preserve manually maintained CRM records and A–E price lists.
+8. Remove resource-count limits only after the complete verified allowlist and dependency graph are represented consistently in UI, API validation, and database constraints.
+
+## Current release decision
+
+Not production-ready. The current PR is an isolated adapter/probe foundation. It is not a complete durable sync implementation and must not be merged or deployed as completion of the requested integration. No production migration or deployment is authorized by this document.
