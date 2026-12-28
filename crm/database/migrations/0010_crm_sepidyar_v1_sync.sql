@@ -9,8 +9,7 @@ CREATE TABLE crm.sepidyar_v1_sync_config (
   origin text NOT NULL CHECK (origin ~ '^https://[a-z0-9.-]+(:[0-9]{1,5})?$'),
   resources text[] NOT NULL CHECK (
     cardinality(resources) BETWEEN 1 AND 4 AND
-    resources <@ ARRAY['customers','products','stockSummary','warehouses']::text[] AND
-    cardinality(resources) = cardinality(ARRAY(SELECT DISTINCT unnest(resources)))
+    resources <@ ARRAY['customers','products','stockSummary','warehouses']::text[]
   ),
   encrypted_credentials text NOT NULL,
   enabled boolean NOT NULL DEFAULT false,
