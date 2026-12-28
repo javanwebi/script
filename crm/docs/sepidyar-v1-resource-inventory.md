@@ -19,19 +19,19 @@ The export lists these candidate read operations. Listing in Swagger is not proo
 
 | CRM resource | Sepidyar v1 read endpoint | Request contract observed | Current evidence / gate |
 |---|---|---|---|
-| Customers / parties | POST /api/v1/Party/Get | GetPartyRequest; partyId, type, partyCode, partyName, paging | Live login + Party/Get previously returned party records; existing customer-specific import is separate |
+| Customers / parties | POST /api/v1/Party/Get | GetPartyRequest; partyId, type, partyCode, partyName, paging | Live read completed: 331 unique parties across 4 pages; returned fields include partyId, isCustomer, isVendor, code, name, lastName. Import must filter isCustomer=true and preserve non-customer parties separately |
 | Customer phones | POST /api/v1/PartyPhone/Get | GetPartyPhoneRequest | Response shape and live access not yet verified |
 | Customer addresses | POST /api/v1/PartyAddress/Get | GetPartyAddressRequest | Response shape and live access not yet verified |
-| Products | POST /api/v1/Item/Get | GetItemRequest; itemID, code, title, unitRef, stockRef, saleTypeRef, paging | Live sample item previously observed; generic V1 client has a preliminary mapping |
+| Products | POST /api/v1/Item/Get | GetItemRequest; itemID, code, title, unitRef, stockRef, saleTypeRef, paging | Live read completed: 13,730 unique items across 138 pages; itemID is numeric. Item/Get includes nested itemStock and priceNoteItem arrays, but the inspected priceNoteItem arrays were empty |
 | Stock detail | POST /api/v1/ItemStock/Get | GetItemStockRequest | Response shape and live access not yet verified |
-| Stock summary | POST /api/v1/ItemStockSummary/Get | GetItemStockSummaryRequest; stockRef, itemRef, tracingRef, unitRef, fiscalYearRef, paging | Prior live summary count reported; generic V1 client has preliminary envelope/id assumptions requiring live validation |
-| Warehouses | POST /api/v1/Stock/Get | GetStockRequest | Prior live warehouse count reported; response shape must be validated against exact current Swagger and live payload |
+| Stock summary | POST /api/v1/ItemStockSummary/Get | GetItemStockSummaryRequest; stockRef, itemRef, tracingRef, unitRef, fiscalYearRef, paging | Live read completed: 10,426 unique rows across 105 pages; data.itemstocksummary and itemStockSummaryID confirmed. Quantity fields include quantity, inputQuantity, outputQuantity, saleQuantity, saleWithReserveQuantity |
+| Warehouses | POST /api/v1/Stock/Get | GetStockRequest | Live read completed: 2 warehouses; data.stocks and stockID confirmed, with code, title, isActive |
 | Units of measure | POST /api/v1/Unit/Get | GetUnitRequest | Response shape and live access not yet verified |
 | Sale types | POST /api/v1/SaleType/Get | GetSaleTypeRequest | Response shape and live access not yet verified |
 | Customer/item groupings | POST /api/v1/Grouping/Get | GetGroupingRequest | Group type/filter semantics and response shape not yet verified |
 | Geographic locations | POST /api/v1/Location/Get | GetLocationRequest | Hierarchy and response shape not yet verified |
 | Currencies | POST /api/v1/Currency/Get | GetCurrencyRequest | Response shape and live access not yet verified |
-| Price rows | POST /api/v1/PriceNoteItem/Get | GetPriceNoteItemRequest; itemRef, saleTypeRef, priceNoteItemID, paging | Previously returned upstream SQL transaction failure; keep failed/blocked, never convert to empty success |
+| Price rows | POST /api/v1/PriceNoteItem/Get | GetPriceNoteItemRequest; itemRef, saleTypeRef, priceNoteItemID, paging | Direct endpoint returned HTTP 400; inspected all 13,730 Item/Get rows and found zero nested priceNoteItem rows. Price synchronization remains blocked; do not fabricate prices from Item.fee or other fields |
 | Proformas / quotations | POST /api/v1/Quotation/Get | GetQuotationRequest; quotationId, customerPartyCode, customerPattyRef, paging | Route/request schema exists; live read, response envelope, line-item shape, and side-effect-free behavior still require verification |
 | Final invoices | POST /api/v1/Invoice/Get | GetInvoiceRequest; invoiceId, quotationId, customerPartyCode, customerPattyRef, paging | Route/request schema exists; live read, response envelope, line-item shape, and side-effect-free behavior still require verification |
 | Returned invoices | POST /api/v1/ReturnedInvoice/Get | GetReturnedInvoiceRequest | Not part of initial sales import; response and scope need review |
@@ -58,4 +58,4 @@ The export lists these candidate read operations. Listing in Swagger is not proo
 
 ## Current release decision
 
-Not production-ready. The current PR is an isolated adapter/probe foundation. It is not a complete durable sync implementation and must not be merged or deployed as completion of the requested integration. No production migration or deployment is authorized by this document.
+Not production-ready. The current PR is an isolated adapter/probe foundation. It is not a complete durable sync implementation and must not be merged or deployed as completion of the requested integration. No production migration or deployment is authorized by this document. The counts above are from the operator's 2026-12-28 read-only inspection; they are evidence for the inspected account and are not permanent expected counts.
