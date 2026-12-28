@@ -222,7 +222,7 @@ export function createSepidarCustomerImportRouter({statusOnly=false,allowProvisi
   router.post('/api/crm/sepidyar-v1/sync',requireStaffAuth,async(req,res)=>{
     res.set('Cache-Control','no-store');
     if(!req.staffAuth?.isSuperAdmin)return res.status(403).json({ok:false,code:'SEPIDYAR_V1_FORBIDDEN'});
-    if(!req.is('application/json')||Object.keys(req.body??{}).length!==0)
+    if(!req.is('application/json')||!req.body||typeof req.body!=='object'||Array.isArray(req.body)||Object.keys(req.body).length!==0)
       return res.status(400).json({ok:false,code:'SEPIDYAR_V1_SYNC_INPUT_INVALID'});
     try{return res.json({ok:true,result:await runSepidyarV1SyncCycle()});}
     catch(error){
