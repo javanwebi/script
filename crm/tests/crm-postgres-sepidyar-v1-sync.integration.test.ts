@@ -69,6 +69,38 @@ test('persists V1 snapshots and syncs customers independently when another selec
  assert.equal(verified.overall.state,'partial');
  assert.equal(verified.overall.lease_token,null);
  assert.equal(verified.overall.lease_until,null);
+ // Source repeats must preserve existing CRM fields and never create another row.
+ const revisionBefore=await transaction(async client=>{
+  await client.query("UPDATE crm.contacts SET phone='manual-preserved' WHERE external_id=$1",['sepidyar:'+config.sourceBinding+':501']);
+  const revision=await client.query('SELECT updated_at FROM crm.schema_metadata WHERE id=1');
+  return revision.rows[0].updated_at;
+ });
+ const repeated=await runSepidyarV1SyncCycle(process.env,request);
+ assert.equal(repeated.resources[0].state,'ok');
+ const repeatedState=await transaction(async client=>{
+  const contact=await client.query('SELECT id,phone FROM crm.contacts WHERE external_id=$1',['sepidyar:'+config.sourceBinding+':501']);
+  const revision=await client.query('SELECT updated_at FROM crm.schema_metadata WHERE id=1');
+  return {contacts:contact.rows,revision:revision.rows[0].updated_at};
+ });
+ assert.deepEqual(repeatedState.contacts,[{id:verified.contact[0].id,phone:'manual-preserved'}]);
+ assert.equal(repeatedState.revision,revisionBefore);
+ // Invalid customer data must roll back the snapshot as well as the contact import.
+ const invalidRequest:typeof fetch=async(input,init)=>{
+  if(String(input).endsWith('/api/v1/Party/Get'))return Response.json({success:true,data:{party:[{
+   partyId:502,type:'unknown',name:'Invalid CI Customer',code:'CI-V1-502',isCustomer:true
+  }] }});
+  return request(input,init);
+ };
+ const invalid=await runSepidyarV1SyncCycle(process.env,invalidRequest);
+ assert.equal(invalid.resources[0].state,'failed');
+ const preserved=await transaction(async client=>{
+  const result=await client.query("SELECT rows FROM crm.sepidyar_v1_sync_snapshots WHERE source_binding=$1 AND resource='customers'",[config.sourceBinding]);
+  const state=await client.query("SELECT state,last_row_count FROM crm.sepidyar_v1_sync_resource_state WHERE source_binding=$1 AND resource='customers'",[config.sourceBinding]);
+  return {rows:result.rows[0].rows,state:state.rows[0]};
+ });
+ assert.equal(preserved.rows[0].partyId,501);
+ assert.deepEqual(preserved.state,{state:'failed',last_row_count:1});
+
  await transaction(async client=>{
   await client.query('DELETE FROM crm.contacts WHERE external_id=$1',['sepidyar:'+config.sourceBinding+':501']);
   await client.query('DELETE FROM crm.sepidyar_v1_sync_resource_state WHERE source_binding=$1',[config.sourceBinding]);
