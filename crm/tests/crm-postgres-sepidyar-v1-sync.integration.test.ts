@@ -1,7 +1,7 @@
 import test,{after} from 'node:test';
 import assert from 'node:assert/strict';
 import {closeDatabase,transaction} from '../../server/db/connection.ts';
-import {configureSepidyarV1Sync,runSepidyarV1SyncCycle} from '../server/sepidyarV1SyncService.ts';
+import {configureSepidyarV1Sync,runSepidyarV1SyncCycle,resolveSepidyarV1ContactPartyRef,readSepidyarV1ReferencePage} from '../server/sepidyarV1SyncService.ts';
 
 const databaseUrl=process.env.CRM_ROUNDTRIP_TEST_DATABASE_URL;
 if(!databaseUrl)throw new Error('CRM_ROUNDTRIP_TEST_DATABASE_URL_REQUIRED');
@@ -220,8 +220,8 @@ test('imports all seven live-verified reference resources into typed relational 
   const url=String(input);
   if(url.endsWith('/api/auth/Authentication/Login'))return Response.json({success:true,data:{token}});
   if(url.endsWith('/api/v1/Party/Get'))return Response.json({success:true,data:{party:[{partyId:501,type:'1',name:'Reference Customer',lastName:'Fixture',code:'REF-501',isCustomer:true,phone:'02100000000',maximumCredit:0}]}});
-  if(url.endsWith('/api/v1/PartyPhone/Get'))return Response.json({success:true,data:{partyPhones:[{partyPhoneId:11,partyRef:501,isMain:1,type:1,phone:'02100000000'}]}});
-  if(url.endsWith('/api/v1/PartyAddress/Get'))return Response.json({success:true,data:{partyAddresss:[{partyAddressId:12,partyRef:501,isMain:1,type:1,address:'Main street',locationRef:3,zipCode:'891',cityTitle:'Yazd',provinceTitle:'Yazd'}]}});
+  if(url.endsWith('/api/v1/PartyPhone/Get'))return Response.json({success:true,data:{partyPhones:[{partyPhoneId:11,partyRef:501,isMain:1,type:1,phone:'02100000000'},{partyPhoneId:18,partyRef:502,isMain:1,type:1,phone:'02111111111'}]}});
+  if(url.endsWith('/api/v1/PartyAddress/Get'))return Response.json({success:true,data:{partyAddresss:[{partyAddressId:12,partyRef:501,isMain:1,type:1,address:'Main street',locationRef:3,zipCode:'891',cityTitle:'Yazd',provinceTitle:'Yazd'},{partyAddressId:19,partyRef:502,isMain:1,type:1,address:'Other customer street'}]}});
   if(url.endsWith('/api/v1/Item/Get'))return Response.json({success:true,data:{items:[{itemID:601,code:'P-601',title:'Reference Product',unit:'عدد',unitRef:1,saleUnitRef:0,sellable:true,isActive:true}]}});
   if(url.endsWith('/api/v1/Stock/Get'))return Response.json({success:true,data:{stocks:[{stockID:701,code:7,title:'Reference Warehouse',phone:null,address:null,accountSLRef:0,isActive:true}]}});
   if(url.endsWith('/api/v1/ItemStock/Get'))return Response.json({success:true,data:{itemStocks:[{itemStockID:13,itemRef:601,stockRef:701,stockCode:'7',stockTitle:'Reference Warehouse',itemTitle:'Reference Product',itemCode:'P-601'}]}});
@@ -237,14 +237,27 @@ test('imports all seven live-verified reference resources into typed relational 
  assert.ok(result.resources.every(x=>x.state==='ok'));
  const rows=await transaction(async client=>({
   contacts:(await client.query("SELECT name FROM crm.contacts WHERE external_id=$1",['sepidyar:'+config.sourceBinding+':501'])).rows,
-  references:(await client.query("SELECT resource,external_id,party_ref,phone,address,item_ref,stock_ref,title,number,parent_ref FROM crm.sepidyar_v1_reference_records WHERE source_binding=$1 ORDER BY resource",[config.sourceBinding])).rows
+  references:(await client.query("SELECT resource,external_id,party_ref,phone,address,item_ref,stock_ref,title,number,parent_ref FROM crm.sepidyar_v1_reference_records WHERE source_binding=$1 ORDER BY resource,external_id",[config.sourceBinding])).rows
  }));
  assert.equal(rows.contacts.length,1);
- assert.equal(rows.references.length,7);
+ assert.equal(rows.references.length,9);
  assert.deepEqual(rows.references.find(x=>x.resource==='partyPhones'),{resource:'partyPhones',external_id:'11',party_ref:'501',phone:'02100000000',address:null,item_ref:null,stock_ref:null,title:null,number:null,parent_ref:null});
  assert.deepEqual(rows.references.find(x=>x.resource==='partyAddresses'),{resource:'partyAddresses',external_id:'12',party_ref:'501',phone:null,address:'Main street',item_ref:null,stock_ref:null,title:null,number:null,parent_ref:null});
  assert.deepEqual(rows.references.find(x=>x.resource==='itemStocks'),{resource:'itemStocks',external_id:'13',party_ref:null,phone:null,address:null,item_ref:'601',stock_ref:'701',title:null,number:null,parent_ref:null});
  assert.deepEqual(rows.references.filter(x=>['units','saleTypes','locations','currencies'].includes(x.resource)).map(x=>x.title),['IRR','Yazd','Cash','عدد']);
+ await transaction(async client=>{
+  const contact=(await client.query("SELECT id FROM crm.contacts WHERE external_id=$1",['sepidyar:'+config.sourceBinding+':501'])).rows[0];
+  const partyRef=await resolveSepidyarV1ContactPartyRef(client,config.sourceBinding,contact.id);
+  assert.equal(partyRef,'501');
+  assert.equal(await resolveSepidyarV1ContactPartyRef(client,'f'.repeat(64),contact.id),null);
+  assert.equal(await resolveSepidyarV1ContactPartyRef(client,config.sourceBinding,'missing-contact'),null);
+  for(const [resource,expected] of [['partyPhones','11'],['partyAddresses','12']]){
+   const page=await readSepidyarV1ReferencePage(client,{resource,sourceBinding:config.sourceBinding,pageSize:50,offset:0,partyRef});
+   assert.equal(page.total,1);
+   assert.deepEqual(page.records.map(row=>String(row.external_id)),[expected]);
+   assert.ok(page.records.every(row=>String(row.party_ref)==='501'));
+  }
+ });
  await transaction(async client=>{
   await client.query('DELETE FROM crm.sepidyar_v1_reference_records WHERE source_binding=$1',[config.sourceBinding]);
   await client.query('DELETE FROM crm.contacts WHERE external_id=$1',['sepidyar:'+config.sourceBinding+':501']);
