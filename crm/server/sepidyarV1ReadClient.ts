@@ -11,7 +11,7 @@ export class SepidyarV1ReadError extends Error {
   constructor(code: string) { super(code); this.code = code; }
 }
 
-export type SepidyarV1Resource = 'customers' | 'products' | 'stockSummary' | 'warehouses';
+export type SepidyarV1Resource = 'customers' | 'products' | 'stockSummary' | 'warehouses' | 'partyPhones' | 'partyAddresses' | 'itemStocks' | 'units' | 'saleTypes' | 'locations' | 'currencies';
 export type SepidyarV1Record = Record<string, unknown>;
 export type SepidyarV1Credentials = {
   origin: string;
@@ -33,6 +33,13 @@ const resources: Record<SepidyarV1Resource, {path:string; arrayKey:string; idKey
   products: {path:'/api/v1/Item/Get',arrayKey:'items',idKey:'itemID',body:skip=>({query:'ItemStockPrice',take:PAGE_SIZE,skip})},
   stockSummary: {path:'/api/v1/ItemStockSummary/Get',arrayKey:'itemstocksummary',idKey:'itemStockSummaryID',body:skip=>({take:PAGE_SIZE,skip})},
   warehouses: {path:'/api/v1/Stock/Get',arrayKey:'stocks',idKey:'stockID',body:skip=>({take:PAGE_SIZE,skip})},
+  partyPhones: {path:'/api/v1/PartyPhone/Get',arrayKey:'partyPhones',idKey:'partyPhoneId',body:skip=>({take:PAGE_SIZE,skip})},
+  partyAddresses: {path:'/api/v1/PartyAddress/Get',arrayKey:'partyAddresss',idKey:'partyAddressId',body:skip=>({take:PAGE_SIZE,skip})},
+  itemStocks: {path:'/api/v1/ItemStock/Get',arrayKey:'itemStocks',idKey:'itemStockID',body:skip=>({take:PAGE_SIZE,skip})},
+  units: {path:'/api/v1/Unit/Get',arrayKey:'units',idKey:'unitID',body:skip=>({take:PAGE_SIZE,skip})},
+  saleTypes: {path:'/api/v1/SaleType/Get',arrayKey:'saletype',idKey:'saleTypeId',body:skip=>({take:PAGE_SIZE,skip})},
+  locations: {path:'/api/v1/Location/Get',arrayKey:'locations',idKey:'locationId',body:skip=>({take:PAGE_SIZE,skip})},
+  currencies: {path:'/api/v1/Currency/Get',arrayKey:'currencys',idKey:'currencyID',body:skip=>({take:PAGE_SIZE,skip})},
 };
 
 type JsonObject = Record<string,unknown>;
