@@ -171,3 +171,27 @@ export async function runSepidyarV1SyncCycle(
   });
   return {claimed:true,resources:outcomes};
 }
+
+
+let workerStarted=false;
+export function startSepidyarV1SyncWorker(env:NodeJS.ProcessEnv=process.env){
+  if(workerStarted||env.NODE_ENV!=='production'||env.CRM_RUNTIME_BACKEND!=='postgres'||
+    env.DATA_BACKEND!=='postgres'||env.CRM_PREVIEW_MODE==='1')return;
+  workerStarted=true;
+  const tick=async()=>{
+    try{
+      const result=await runSepidyarV1SyncCycle(env);
+      if(result.claimed)process.stdout.write(JSON.stringify({
+        event:'SEPIDYAR_V1_SYNC_CYCLE_FINISHED',
+        resources:result.resources.map(x=>({resource:x.resource,state:x.state,rowCount:x.rowCount})),
+        at:new Date().toISOString()
+      })+'\\n');
+    }catch(error){
+      const code=error instanceof SepidyarV1SyncServiceError?error.code:'SEPIDYAR_V1_SYNC_WORKER_FAILED';
+      process.stderr.write(JSON.stringify({event:'SEPIDYAR_V1_SYNC_WORKER_ERROR',code,at:new Date().toISOString()})+'\\n');
+    }
+    const timer=setTimeout(()=>void tick(),60_000);
+    timer.unref();
+  };
+  void tick();
+}
