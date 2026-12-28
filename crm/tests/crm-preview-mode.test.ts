@@ -29,7 +29,7 @@ test('the CRM app uses its active staff API stack and guards preview-only accoun
   assert.match(server, /filterRecordsByDataScope\(ctx, db\.contacts, db\)/);
 });
 
-test('the production mount exposes status and bounded Sepidar resource preview, not customer-import writes', () => {
+test('the production mount exposes a guarded opt-in Sepidyar customer import', () => {
   const server = read('crm/server.ts');
   assert.match(server, /createSepidarCustomerImportRouter\(\{ statusOnly: true, allowProvisionedResources: true \}\)/);
   const routes = registeredRoutes(createSepidarCustomerImportRouter({ statusOnly: true, allowProvisionedResources: true })).sort();
@@ -40,8 +40,14 @@ test('the production mount exposes status and bounded Sepidar resource preview, 
     'GET /api/crm/sepidar/resource-preview',
     'GET /api/crm/sepidar/stock',
     'POST /api/crm/contacts/:id/sepidar/link',
+    'POST /api/crm/sepidar/login-import',
     'POST /api/crm/sepidar/resource-preview',
   ]);
+  const importRoutes=read('crm/server/routes/sepidarCustomerImportRoutes.ts');
+  assert.match(importRoutes,/CRM_SEPIDYAR_LOGIN_IMPORT_ENABLED!=='1'/);
+  assert.match(importRoutes,/req\.staffAuth\?\.isSuperAdmin/);
+  assert.match(importRoutes,/mode==='preview'/);
+  assert.match(importRoutes,/mode==='apply'/);
   assert.ok(!routes.includes('POST /api/crm/sepidar/customer-import'));
   assert.ok(!registeredRoutes(createSepidarCustomerImportRouter()).includes('POST /api/crm/sepidar/customer-import'), 'legacy/default router must also remain non-importing');
   const sepidar = read('crm/server/sepidarV101Customer.ts');
