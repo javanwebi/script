@@ -1,4 +1,5 @@
 import SepidarOperationalPanel from './SepidarOperationalPanel';
+import SepidyarV1OperationalDataPanel from './SepidyarV1OperationalDataPanel';
 import React, { useState } from 'react';
 import {
   ShoppingCart,
@@ -469,6 +470,8 @@ export default function OrdersShippingView({
       {tab === 'supply' && (
         <div className="space-y-3">
           <SepidarOperationalPanel resource="stock" />
+          <SepidyarV1OperationalDataPanel resource="warehouses" />
+          <SepidyarV1OperationalDataPanel resource="stockSummary" />
           <div className="flex justify-end">
             <button
               type="button"
