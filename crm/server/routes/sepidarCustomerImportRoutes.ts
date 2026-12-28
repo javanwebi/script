@@ -205,9 +205,10 @@ export function createSepidarCustomerImportRouter({statusOnly=false,allowProvisi
     const contactResources=['customers','partyPhones','partyAddresses'];
     const canRead=Boolean(auth&&(auth.isSuperAdmin||
       (resource==='products'&&hasStaffPermission(auth,'price_lists','view'))||
-      (contactResources.includes(resource)&&hasStaffPermission(auth,'contacts','view'))||
+      (contactResources.includes(resource)&&auth.dataScope==='all'&&hasStaffPermission(auth,'contacts','view'))||
       (!contactResources.includes(resource)&&resource!=='products'&&hasStaffPermission(auth,'supply','view'))));
     if(!canRead)return res.status(403).json({ok:false,code:'SEPIDYAR_V1_FORBIDDEN'});
+    const canReadFinancials=Boolean(auth&&(auth.isSuperAdmin||auth.commercialLimits.canViewFinancials));
     const pageRaw=typeof req.query.page==='string'?Number(req.query.page):1;
     const sizeRaw=typeof req.query.pageSize==='string'?Number(req.query.pageSize):50;
     const page=Number.isSafeInteger(pageRaw)&&pageRaw>0?Math.min(pageRaw,1000000):1;
@@ -216,9 +217,9 @@ export function createSepidarCustomerImportRouter({statusOnly=false,allowProvisi
     try{
       const data=await transaction(async client=>{
         const config=await client.query('SELECT source_binding,resources FROM crm.sepidyar_v1_sync_config WHERE id=1 AND enabled=true');
-        if(!config.rows.length)return {status:'not_configured',records:[],total:0,readAt:null};
+        if(!config.rows.length)return {status:'not_configured',records:[],total:0,readAt:null,lastSuccessAt:null,errorCode:null,page,pageSize,totalPages:0,hasMore:false};
         const row=config.rows[0];
-        if(!(row.resources as string[]).includes(resource))return {status:'not_selected',records:[],total:0,readAt:null};
+        if(!(row.resources as string[]).includes(resource))return {status:'not_selected',records:[],total:0,readAt:null,lastSuccessAt:null,errorCode:null,page,pageSize,totalPages:0,hasMore:false};
         const state=await client.query(
           'SELECT state,last_success_at,last_error_code,last_row_count FROM crm.sepidyar_v1_sync_resource_state WHERE source_binding=$1 AND resource=$2',
           [row.source_binding,resource]
@@ -229,11 +230,11 @@ export function createSepidarCustomerImportRouter({statusOnly=false,allowProvisi
         if(resource==='customers'){
           const result=await client.query(`
             SELECT id,external_id,name,type,company_name,phone,email,customer_code,accounting_code,
-              national_or_economic_id,city,address,payment_profile_credit_limit,created_at_date
+              city,address,CASE WHEN $4::boolean THEN payment_profile_credit_limit ELSE NULL END AS payment_profile_credit_limit,created_at_date
             FROM crm.contacts
             WHERE source_system='sepidyar_v1' AND external_id LIKE 'sepidyar:'||$1||':%'
             ORDER BY name,id LIMIT $2 OFFSET $3
-          `,[row.source_binding,pageSize,offset]);
+          `,[row.source_binding,pageSize,offset,canReadFinancials]);
           const count=await client.query(`
             SELECT count(*)::int AS total,max(last_external_sync_at) AS read_at
             FROM crm.contacts
