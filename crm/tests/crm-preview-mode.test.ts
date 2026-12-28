@@ -38,6 +38,7 @@ test('the production mount exposes a guarded opt-in Sepidyar customer import', (
     'GET /api/crm/sepidar/customer-import',
     'GET /api/crm/sepidar/prices',
     'GET /api/crm/sepidar/resource-preview',
+    'GET /api/crm/sepidar/resources/:resource',
     'GET /api/crm/sepidar/stock',
     'POST /api/crm/contacts/:id/sepidar/link',
     'POST /api/crm/sepidar/login-import',
@@ -46,6 +47,7 @@ test('the production mount exposes a guarded opt-in Sepidyar customer import', (
   const importRoutes=read('crm/server/routes/sepidarCustomerImportRoutes.ts');
   assert.match(importRoutes,/CRM_SEPIDYAR_LOGIN_IMPORT_ENABLED!=='1'/);
   assert.match(importRoutes,/req\.staffAuth\?\.isSuperAdmin/);
+  assert.match(importRoutes,/router\.get\('\/api\/crm\/sepidar\/resources\/:resource',requireStaffAuth/);
   assert.match(importRoutes,/mode==='preview'/);
   assert.match(importRoutes,/mode==='apply'/);
   const integrations = read('crm/src/components/IntegrationsView.tsx');
