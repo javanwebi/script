@@ -102,15 +102,9 @@ export async function applySepidyarContactSync(client:Sql,rows:SepidyarParty[],o
         [id,item.externalId,name,type,type==='company'?p.title:null,p.phone,p.email,p.code,nationalId,city,p.address,description,p.maximumCredit??0,now,today]);
       created++;
     }else{
-      const update=await client.query(`
-        UPDATE crm.contacts SET
-          name=$2,type=COALESCE($3,type),company_name=CASE WHEN $3='person' THEN NULL ELSE COALESCE($4,company_name) END,phone=$5,email=$6,customer_code=$7,accounting_code=$7,
-          national_or_economic_id=$8,city=$9,address=$10,description=COALESCE($11,description),
-          payment_profile_credit_limit=COALESCE($12,payment_profile_credit_limit),last_external_sync_at=$13,updated_at=$13
-        WHERE id=$1 AND source_system='sepidyar_v1' AND external_id=$14`,
-        [item.contactId,name,sourceType,sourceType==='company'?p.title:null,p.phone,p.email,p.code,nationalId,city,p.address,description,credit,now,item.externalId]);
-      if(update.rowCount!==1)throw new Error('SEPIDYAR_IMPORT_UPDATE_LOST');
-      updated++;
+      // First import wins: an already-linked Sepidyar customer is left untouched.
+      // Re-reading the same external ID must never rewrite the existing CRM record.
+      continue;
     }
   }
   if(rows.length){
