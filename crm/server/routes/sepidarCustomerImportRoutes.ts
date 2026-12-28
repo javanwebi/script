@@ -202,10 +202,11 @@ export function createSepidarCustomerImportRouter({statusOnly=false,allowProvisi
     if(!['customers','products','warehouses','stockSummary','partyPhones','partyAddresses','itemStocks','units','saleTypes','locations','currencies'].includes(resource))
       return res.status(404).json({ok:false,code:'SEPIDYAR_V1_RESOURCE_NOT_FOUND'});
     const auth=req.staffAuth;
+    const contactResources=['customers','partyPhones','partyAddresses'];
     const canRead=Boolean(auth&&(auth.isSuperAdmin||
       (resource==='products'&&hasStaffPermission(auth,'price_lists','view'))||
-      (resource==='customers'&&hasStaffPermission(auth,'contacts','view'))||
-      (resource!=='products'&&resource!=='customers'&&hasStaffPermission(auth,'supply','view'))));
+      (contactResources.includes(resource)&&hasStaffPermission(auth,'contacts','view'))||
+      (!contactResources.includes(resource)&&resource!=='products'&&hasStaffPermission(auth,'supply','view'))));
     if(!canRead)return res.status(403).json({ok:false,code:'SEPIDYAR_V1_FORBIDDEN'});
     const pageRaw=typeof req.query.page==='string'?Number(req.query.page):1;
     const sizeRaw=typeof req.query.pageSize==='string'?Number(req.query.pageSize):50;
