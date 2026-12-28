@@ -1,4 +1,4 @@
-import SepidyarV1OperationalDataPanel from './SepidyarV1OperationalDataPanel';
+import {SepidyarV1OperationalDataDisclosure} from './SepidyarV1OperationalDataPanel';
 import { useCallback,useEffect,useState,type FormEvent } from 'react';
 import { getStaffBearerToken } from '../services/crmApi';
 import { CheckCircle2, CircleAlert, Database, RefreshCw, ShieldCheck, Wifi } from 'lucide-react';
@@ -98,7 +98,7 @@ export default function SepidyarV1SyncPanel(){
   </div>
   {message&&<p role="status" className="mt-3 flex items-center gap-2 text-sm text-emerald-700"><CheckCircle2 size={16}/>{message}</p>}
   {error&&<p role="alert" className="mt-3 flex items-center gap-2 text-sm text-rose-700"><CircleAlert size={16}/>{error}</p>}
-  {status?.configured&&<div className="mt-5 grid gap-3 border-t border-slate-200 pt-4 md:grid-cols-2">{(['customers','products','warehouses','stockSummary','partyPhones','partyAddresses','itemStocks','units','saleTypes','locations','currencies'] as const).map(resource=><SepidyarV1OperationalDataPanel key={resource} resource={resource}/>)}</div>}
+  {status?.configured&&<div className="mt-5 grid gap-2 border-t border-slate-200 pt-4 md:grid-cols-2">{(['customers','products','warehouses','stockSummary','partyPhones','partyAddresses','itemStocks','units','saleTypes','locations','currencies'] as const).map(resource=><SepidyarV1OperationalDataDisclosure key={resource} resource={resource}/>)}</div>}
   {status?.configured&&<div className="mt-5 border-t border-slate-200 pt-4">
    <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-semibold text-slate-900">وضعیت همگام‌سازی منابع</h3><span className="text-xs text-slate-500">نسل تنظیمات: {status.generation??'—'} · وضعیت کلی: {status.state??'—'}</span></div>
    <p className="mt-1 text-xs text-slate-500" dir="ltr">{status.origin}</p>
