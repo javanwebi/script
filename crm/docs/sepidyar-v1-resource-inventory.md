@@ -59,3 +59,19 @@ The export lists these candidate read operations. Listing in Swagger is not proo
 ## Current release decision
 
 Not production-ready. The current PR is an isolated adapter/probe foundation. It is not a complete durable sync implementation and must not be merged or deployed as completion of the requested integration. No production migration or deployment is authorized by this document. The counts above are from the operator's 2026-12-28 read-only inspection; they are evidence for the inspected account and are not permanent expected counts.
+
+
+## Durable V1 sync implementation status (2026-12-28)
+
+The branch now contains a first durable snapshot sync path for the four verified resources:
+- AES-256-GCM encryption of username/password using the mandatory server-only `CRM_SEPIDYAR_V1_ENCRYPTION_KEY` (32 bytes, base64 or 64-character hex). The JWT is still obtained afresh for each sync and is never persisted.
+- Super-admin-only endpoints: `GET /api/crm/sepidyar-v1/status`, `POST /api/crm/sepidyar-v1/configure`, and `POST /api/crm/sepidyar-v1/sync`.
+- Configuration verifies JWT login before persisting the encrypted credentials and selected resource allowlist.
+- A production PostgreSQL worker runs every 60 seconds, uses a database lease, and syncs each resource independently.
+- Successful resources atomically replace their own last-good snapshot; failed resources update only their own status and preserve their last-good snapshot.
+- Lease ownership and generation are checked before committing a resource snapshot to prevent an old worker from overwriting a newer configuration.
+- A dedicated Persian RTL V1 panel is mounted in the Sepidyar connection page. It exposes only the four verified sources and clearly marks other Swagger candidate resources as not yet validated.
+
+Operational prerequisite: configure `CRM_SEPIDYAR_V1_ENCRYPTION_KEY` as a stable server-only secret before enabling this service. Do not put it in Vite/client environment variables, repository files, or logs. The origin must be HTTPS, including a private tunnel endpoint; the currently verified public HTTP endpoint is intentionally rejected for production.
+
+Important scope boundary: this phase persists source snapshots and reports per-resource status. It does NOT yet upsert product, stock, warehouse or imported customer rows into every operational CRM table. It must not be described as complete operational module integration until those mappings and read paths are separately implemented and verified.
