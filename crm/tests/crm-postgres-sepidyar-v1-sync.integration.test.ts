@@ -1,6 +1,5 @@
-import test from 'node:test';
+import test,{after} from 'node:test';
 import assert from 'node:assert/strict';
-import {after} from 'node:test';
 import {closeDatabase,transaction} from '../../server/db/connection.ts';
 import {configureSepidyarV1Sync,runSepidyarV1SyncCycle} from '../server/sepidyarV1SyncService.ts';
 
