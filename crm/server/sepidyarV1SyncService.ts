@@ -106,7 +106,18 @@ export async function runSepidyarV1SyncCycle(
     return row;
   });
   if(!config)return {claimed:false,resources:[] as Array<{resource:Resource;state:string;rowCount:number|null}>};
-  const creds=decryptCredentials(String(config.encrypted_credentials),env);
+  let creds:{username:string;password:string};
+  try{creds=decryptCredentials(String(config.encrypted_credentials),env);}
+  catch(error){
+    await transaction(async client=>{
+      await client.query(`
+        UPDATE crm.sepidyar_v1_sync_config SET state='authorization_required',
+          lease_token=NULL,lease_until=NULL,updated_at=now()
+        WHERE id=1 AND lease_token=$1 AND generation=$2
+      `,[lease,config.generation]);
+    });
+    throw error;
+  }
   const outcomes:Array<{resource:Resource;state:string;rowCount:number|null}>=[];
   for(const resource of selectedResources(config.resources)){
     try{
