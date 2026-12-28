@@ -1,7 +1,7 @@
 import { lstat, readFile } from 'node:fs/promises';
 import { fetchAllSepidyarCustomers } from './sepidyarLoginClient.ts';
 
-type LoginTestConfig = { origin: string; username: string; password: string; intervalSeconds?: number };
+type LoginTestConfig = { origin: string; username: string; password: string; intervalSeconds?: number; allowInsecureHttpForTesting?: boolean };
 type LoginTestStatus = {
   enabled: boolean;
   state: 'idle' | 'running' | 'ok' | 'failed' | 'disabled';
@@ -34,7 +34,7 @@ async function readConfig(): Promise<LoginTestConfig | null> {
   const value = JSON.parse(raw) as Partial<LoginTestConfig>;
   if (value.origin !== 'http://78.39.83.109:8585' ||
       typeof value.username !== 'string' || !value.username.trim() || value.username.length > 200 ||
-      typeof value.password !== 'string' || !value.password || value.password.length > 500) {
+      typeof value.password !== 'string' || !value.password || value.password.length > 500 || value.allowInsecureHttpForTesting !== true) {
     throw new Error('SEPIDYAR_TEST_CONFIG_INVALID');
   }
   const intervalSeconds = value.intervalSeconds ?? 60;
@@ -51,8 +51,7 @@ async function readConfig(): Promise<LoginTestConfig | null> {
  * explicitly enabled in the server environment.
  */
 export function startSepidyarLoginTestWorker(env: NodeJS.ProcessEnv = process.env) {
-  if (started || env.CRM_SEPIDAR_LOGIN_TEST_WORKER !== '1' ||
-      env.CRM_RUNTIME_BACKEND !== 'postgres' || env.CRM_PREVIEW_MODE === '1') return;
+  if (started || env.CRM_RUNTIME_BACKEND !== 'postgres' || env.CRM_PREVIEW_MODE === '1' || env.NODE_ENV !== 'production') return;
   started = true;
   let delay = 30_000;
 
@@ -62,7 +61,7 @@ export function startSepidyarLoginTestWorker(env: NodeJS.ProcessEnv = process.en
       if (!config) {
         status = { ...status, enabled: false, state: 'disabled', lastErrorCode: 'CONFIG_NOT_FOUND' };
         delay = 60_000;
-      } else if (env.CRM_SEPIDAR_ALLOW_INSECURE_HTTP_TEST !== '1') {
+      } else if (config.allowInsecureHttpForTesting !== true) {
         status = { ...status, enabled: true, state: 'failed', lastErrorCode: 'INSECURE_HTTP_TEST_FLAG_REQUIRED' };
         delay = 300_000;
       } else {
