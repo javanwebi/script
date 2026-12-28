@@ -62,7 +62,7 @@ export async function planSepidyarContactSync(client:Sql,rows:SepidyarParty[],or
   for(const party of rows){
     const externalId=sourceId(binding,party.partyId);
     const matches=[...new Map([
-      ...(byExternal.get(externalId)??[]),...(party.code?byCode.get(party.code)??[])
+      ...(byExternal.get(externalId)??[]),...(party.code?(byCode.get(party.code)??[]):[])
     ].map(record=>[record.id,record])).values()];
     const external=matches.filter(r=>r.external_id===externalId);
     const codeMatches=party.code?matches.filter(r=>r.accounting_code===party.code):[];
