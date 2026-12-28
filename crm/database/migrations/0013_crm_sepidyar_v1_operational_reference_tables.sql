@@ -22,7 +22,6 @@ CREATE TABLE crm.sepidyar_v1_products (
   is_active boolean NOT NULL,
   generation bigint NOT NULL CHECK(generation>0),
   read_at timestamptz NOT NULL,
-  raw_record jsonb NOT NULL CHECK(jsonb_typeof(raw_record)='object'),
   PRIMARY KEY(source_binding,external_id)
 );
 
@@ -37,7 +36,6 @@ CREATE TABLE crm.sepidyar_v1_warehouses (
   is_active boolean NOT NULL,
   generation bigint NOT NULL CHECK(generation>0),
   read_at timestamptz NOT NULL,
-  raw_record jsonb NOT NULL CHECK(jsonb_typeof(raw_record)='object'),
   PRIMARY KEY(source_binding,external_id)
 );
 
@@ -63,7 +61,6 @@ CREATE TABLE crm.sepidyar_v1_stock_balances (
   fiscal_year_title text NOT NULL,
   generation bigint NOT NULL CHECK(generation>0),
   read_at timestamptz NOT NULL,
-  raw_record jsonb NOT NULL CHECK(jsonb_typeof(raw_record)='object'),
   PRIMARY KEY(source_binding,external_id),
   FOREIGN KEY(source_binding,item_ref)
     REFERENCES crm.sepidyar_v1_products(source_binding,external_id),
