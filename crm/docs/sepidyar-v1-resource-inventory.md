@@ -85,3 +85,8 @@ The native V101 connector inventory contains 13 declared resources. The former s
 - additive migration `0011_crm_sepidar_unlimited_resource_selection.sql` (PostgreSQL constraint).
 
 The separate JWT V1 adapter remains limited to its four independently verified resources until the remaining V1 endpoints have live response and identity contracts. The 13-source V101 selection change does not assert that all 13 JWT V1 endpoints are verified.
+
+
+## Customer source identity
+
+Imported Party/Get contacts are now stored with `crm.contacts.source_system='sepidyar_v1'` and a stable `external_id` derived from the source binding plus `partyId`. Migration `0012_crm_sepidyar_v1_contact_source.sql` extends the existing source-system check without changing existing values. The contact importer updates only records already owned by `sepidyar_v1`; a matching manually owned CRM accounting code is treated as a conflict, not adopted or overwritten.
