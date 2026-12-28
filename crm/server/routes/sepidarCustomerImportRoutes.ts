@@ -184,8 +184,8 @@ export function createSepidarCustomerImportRouter({statusOnly=false,allowProvisi
         const row=config.rows[0];
         const states=await client.query(`
           SELECT resource,state,last_attempt_at,last_success_at,last_error_code,last_row_count
-          FROM crm.sepidyar_v1_sync_resource_state WHERE source_binding=$1 ORDER BY resource
-        `,[row.source_binding]);
+          FROM crm.sepidyar_v1_sync_resource_state WHERE source_binding=$1 AND resource=ANY($2::text[]) ORDER BY resource
+        `,[row.source_binding,row.resources]);
         return {configured:true,origin:row.origin,resources:row.resources,enabled:row.enabled,
           generation:Number(row.generation),state:row.state,lastAttemptAt:row.last_attempt_at,
           lastSuccessAt:row.last_success_at,leaseUntil:row.lease_until,items:states.rows.map(x=>({
