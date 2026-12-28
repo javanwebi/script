@@ -24,7 +24,8 @@ test('plans a new Sepidyar party without touching CRM data',async()=>{
   assert.equal(db.calls.length,1);
 });
 test('updates only an exact CRM-owned external identity',async()=>{
-  const db=fakeSql([{id:'cnt-existing',source_system:'crm',external_id:'sepidyar:binding:123',accounting_code:'C-123'}]);
+  const preview=await planSepidyarContactSync(fakeSql(),[party()],'https://sepidyar.example.test','sync-user');
+  const db=fakeSql([{id:'cnt-existing',source_system:'crm',external_id:preview.rows[0].externalId,accounting_code:'C-123'}]);
   const plan=await planSepidyarContactSync(db,[party()],'https://sepidyar.example.test','sync-user');
   assert.equal(plan.update,1);assert.equal(plan.conflict,0);
 });
@@ -50,4 +51,11 @@ test('refuses to apply if the preview digest changed',async()=>{
   const db=fakeSql();
   await assert.rejects(applySepidyarContactSync(db,[party()],'https://sepidyar.example.test','sync-user','wrong'),/SEPIDYAR_IMPORT_PLAN_CHANGED/);
   assert.equal(db.calls.some(x=>x.sql.includes('INSERT INTO crm.contacts')),false);
+});
+
+test('rejects unknown customer type and changed source profile',async()=>{
+  const db=fakeSql();
+  await assert.rejects(planSepidyarContactSync(db,[party({partyType:'unknown'})],'https://sepidyar.example.test','sync-user'),/SEPIDYAR_IMPORT_UNKNOWN_PARTY_TYPE/);
+  const original=await planSepidyarContactSync(db,[party()],'https://sepidyar.example.test','sync-user');
+  await assert.rejects(applySepidyarContactSync(db,[party({phone:'09999999999'})],'https://sepidyar.example.test','sync-user',original.digest),/SEPIDYAR_IMPORT_PLAN_CHANGED/);
 });
