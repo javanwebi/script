@@ -128,6 +128,10 @@ jobs:
       - name: Apply migration 0009 (nullable price_list_id) on real PostgreSQL
         run: |
           psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/migrations/0009_crm_website_inquiry_nullable_price_list.sql
+      - name: Apply and verify dedicated secure Sepidyar v1 storage
+        run: |
+          psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/migrations/0010_crm_sepidyar_v1_sync.sql
+          psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/tests/verify_sepidyar_v1_sync.sql
       - name: Verify Login-based Sepidyar contact import with real PostgreSQL
         env:
           CRM_ROUNDTRIP_TEST_DATABASE_URL: postgresql://postgres:ci_only_not_production@127.0.0.1:5432/sanatpish_crm
