@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import { transaction } from '../../server/db/connection.ts';
 import { fetchSepidyarV1Resources, isAllowedSepidyarV1Origin, type SepidyarV1Credentials, type SepidyarV1Resource } from './sepidyarV1ReadClient.ts';
 import { normalizeSepidyarParty } from './sepidyarLoginClient.ts';
-import { applySepidyarContactSync } from './sepidyarContactSync.ts';
+import { applySepidyarContactSync, planSepidyarContactSync } from './sepidyarContactSync.ts';
 
 type Sql = { query(sql:string, values?:unknown[]):Promise<{rows:any[];rowCount?:number|null}> };
 type Resource = SepidyarV1Resource;
@@ -339,9 +339,11 @@ export async function runSepidyarV1SyncCycle(
         await persistVerifiedReferenceRows(client,String(config.source_binding),resource,Number(config.generation),snapshot.readAt,snapshot.rows);
         if(resource==='customers'){
           const contacts=snapshot.rows.map(normalizeSepidyarParty).filter(row=>row.isCustomer);
-          // Import unseen source identities only. Existing CRM contacts (including source-linked
-          // rows with manual edits) remain untouched on recurring automatic syncs.
-          await applySepidyarContactSync(client,contacts,String(config.origin),creds.username,undefined,{preserveExisting:true});
+          // Keep the existing fail-closed collision guard while preserving every previously
+          // imported contact on automatic repeats.
+          const plan=await planSepidyarContactSync(client,contacts,String(config.origin),creds.username);
+          if(plan.conflict>0)throw new SepidyarV1SyncServiceError('SEPIDYAR_V1_CUSTOMER_LINK_CONFLICT');
+          await applySepidyarContactSync(client,contacts,String(config.origin),creds.username,plan.digest,{preserveExisting:true});
         }
       });
       outcomes.push({resource,state:'ok',rowCount:snapshot.rows.length});
