@@ -199,7 +199,7 @@ export function createSepidarCustomerImportRouter({statusOnly=false,allowProvisi
   router.get('/api/crm/sepidyar-v1/resources/:resource',requireStaffAuth,async(req,res)=>{
     res.set('Cache-Control','no-store');
     const resource=String(req.params.resource||'');
-    if(!['products','warehouses','stockSummary'].includes(resource))
+    if(!['products','warehouses','stockSummary','partyPhones','partyAddresses','itemStocks','units','saleTypes','locations','currencies'].includes(resource))
       return res.status(404).json({ok:false,code:'SEPIDYAR_V1_RESOURCE_NOT_FOUND'});
     const auth=req.staffAuth;
     const canRead=Boolean(auth&&(auth.isSuperAdmin||
@@ -240,7 +240,7 @@ export function createSepidarCustomerImportRouter({statusOnly=false,allowProvisi
           `,[row.source_binding,pageSize,offset]);
           const count=await client.query('SELECT count(*)::int AS total,max(read_at) AS read_at FROM crm.sepidyar_v1_warehouses WHERE source_binding=$1',[row.source_binding]);
           records=result.rows;total=Number(count.rows[0]?.total??0);readAt=count.rows[0]?.read_at??null;
-        }else{
+        }else if(resource==='stockSummary'){
           const result=await client.query(`
             SELECT external_id,item_ref,warehouse_ref,tracing_ref,unit_ref,fiscal_year_ref,
               input_quantity,output_quantity,quantity,sale_quantity,sale_with_reserve_quantity,
@@ -249,6 +249,15 @@ export function createSepidarCustomerImportRouter({statusOnly=false,allowProvisi
             ORDER BY item_code,warehouse_ref,external_id LIMIT $2 OFFSET $3
           `,[row.source_binding,pageSize,offset]);
           const count=await client.query('SELECT count(*)::int AS total,max(read_at) AS read_at FROM crm.sepidyar_v1_stock_balances WHERE source_binding=$1',[row.source_binding]);
+          records=result.rows;total=Number(count.rows[0]?.total??0);readAt=count.rows[0]?.read_at??null;
+        }else{
+          const result=await client.query(`
+            SELECT external_id,payload,read_at
+            FROM crm.sepidyar_v1_reference_records
+            WHERE source_binding=$1 AND resource=$2
+            ORDER BY external_id LIMIT $3 OFFSET $4
+          `,[row.source_binding,resource,pageSize,offset]);
+          const count=await client.query('SELECT count(*)::int AS total,max(read_at) AS read_at FROM crm.sepidyar_v1_reference_records WHERE source_binding=$1 AND resource=$2',[row.source_binding,resource]);
           records=result.rows;total=Number(count.rows[0]?.total??0);readAt=count.rows[0]?.read_at??null;
         }
         return {status:state.rows[0]?.state??'pending',records,total,readAt,
