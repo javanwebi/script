@@ -25,6 +25,13 @@ on:
       - 'crm/tests/sepidyar-contact-sync.test.ts'
       - 'crm/tests/crm-postgres-sepidyar-contact-import.integration.test.ts'
       - 'crm/server.ts'
+      - 'crm/server/authorization.ts'
+      - 'crm/server/routes/financeSupplyRoutes.ts'
+      - 'crm/server/routes/operationsRoutes.ts'
+      - 'crm/server/salesLifecycle.ts'
+      - 'crm/tests/crm-authorization.test.ts'
+      - 'crm/tests/crm-http-security.test.ts'
+      - 'crm/tests/sales-lifecycle.test.ts'
       - 'crm/src/components/IntegrationsView.tsx'
       - 'crm/src/components/SepidyarLoginImportPanel.tsx'
       - 'crm/tests/crm-preview-mode.test.ts'
@@ -75,6 +82,8 @@ jobs:
           cache: npm
       - name: Install repository dependencies
         run: npm ci
+      - name: Verify sales lifecycle, authorization scope, and HTTP commercial workflow
+        run: node --import tsx --test crm/tests/sales-lifecycle.test.ts crm/tests/crm-authorization.test.ts crm/tests/crm-http-security.test.ts
       - name: Verify the tested Sepidyar Gateway Login and Party/Get contract
         run: node --import tsx --test crm/tests/sepidyar-login-client.test.ts
       - name: Verify read-only Sepidyar v1 resources and safe pagination

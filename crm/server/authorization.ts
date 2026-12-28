@@ -385,11 +385,32 @@ const RELATIONS: Array<{ field: string; collection: keyof CrmDatabase }> = [
   { field: 'inquiryId', collection: 'inquiries' },
 ];
 
+type ParentLookup = (collection: keyof CrmDatabase, id: string) => ScopeRecord | undefined;
+
+// The index lives only for one filtering operation; no authorization decision is
+// cached across users, requests, or mutable database revisions.
+function createParentLookup(db: CrmDatabase): ParentLookup {
+  const indexes = new Map<keyof CrmDatabase, Map<string, ScopeRecord>>();
+  return (collection, id) => {
+    let index = indexes.get(collection);
+    if (!index) {
+      index = new Map<string, ScopeRecord>();
+      for (const row of db[collection] as ScopeRecord[]) {
+        // Preserve the exact string-ID/first-match behavior of Array.find.
+        if (typeof row.id === 'string' && !index.has(row.id)) index.set(row.id, row);
+      }
+      indexes.set(collection, index);
+    }
+    return index.get(id);
+  };
+}
+
 export function canAccessCrmRecord(
   record: ScopeRecord,
   ctx: EffectiveStaffContext,
   db: CrmDatabase,
   visited = new Set<string>(),
+  lookup?: ParentLookup,
 ): boolean {
   if (ctx.isSuperAdmin || ctx.dataScope === 'all') return true;
   const key = `${record.id || ''}:${record.entityType || ''}:${record.entityId || ''}`;
@@ -402,7 +423,7 @@ export function canAccessCrmRecord(
   for (const relation of RELATIONS) {
     const id = record[relation.field];
     if (id === undefined || id === null || id === '') continue;
-    const parent = (db[relation.collection] as ScopeRecord[]).find((row) => row.id === String(id));
+    const parent = lookup ? lookup(relation.collection, String(id)) : (db[relation.collection] as ScopeRecord[]).find((row) => row.id === String(id));
     if (!parent) return false;
     linkedParents.push(parent);
   }
@@ -413,17 +434,18 @@ export function canAccessCrmRecord(
     };
     const collection = parentCollection[String(record.entityType)];
     if (!collection) return false;
-    const parent = (db[collection] as ScopeRecord[]).find((row) => row.id === String(record.entityId));
+    const parent = lookup ? lookup(collection, String(record.entityId)) : (db[collection] as ScopeRecord[]).find((row) => row.id === String(record.entityId));
     if (!parent) return false;
     linkedParents.push(parent);
   }
-  if (linkedParents.length) return linkedParents.every((parent) => canAccessCrmRecord(parent, ctx, db, new Set(visited)));
+  if (linkedParents.length) return linkedParents.every((parent) => canAccessCrmRecord(parent, ctx, db, new Set(visited), lookup));
   return assignedToScope(record, ctx, db);
 }
 
 export function filterCrmRecordsByScope<T extends ScopeRecord>(records: T[], ctx: EffectiveStaffContext, db: CrmDatabase): T[] {
   if (ctx.isSuperAdmin || ctx.dataScope === 'all') return records;
-  return records.filter((record) => canAccessCrmRecord(record, ctx, db));
+  const lookup = createParentLookup(db);
+  return records.filter((record) => canAccessCrmRecord(record, ctx, db, new Set(), lookup));
 }
 
 function permissionGranted(ctx: EffectiveStaffContext, grants: Grant[]): boolean {

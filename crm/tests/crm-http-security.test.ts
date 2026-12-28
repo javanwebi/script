@@ -378,6 +378,18 @@ test('HTTP commercial journey keeps manual payments pending and makes approvals/
   assert.equal(linkedPaymentWithoutCurrency.response.status, 400);
   assert.equal(linkedPaymentWithoutCurrency.body.code, 'PAYMENT_CURRENCY_REQUIRED');
 
+  const unapprovedOrder = await api('/api/crm/orders/from-proforma/proforma-owned', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ paymentMethod: 'cash' }),
+  });
+  assert.equal(unapprovedOrder.response.status, 409);
+  assert.equal(unapprovedOrder.body.code, 'PROFORMA_APPROVAL_REQUIRED');
+  crmRepo.update(d => { d.proformas.find(p => p.id === 'proforma-owned')!.priceValidityDate = new Date(Date.now() - 1_000).toISOString(); });
+  const lateApproval = await api('/api/crm/proformas/proforma-owned/customer-action', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'approve' }),
+  });
+  assert.equal(lateApproval.response.status, 409);
+  assert.equal(lateApproval.body.code, 'PROFORMA_EXPIRED');
+  crmRepo.update(d => { d.proformas.find(p => p.id === 'proforma-owned')!.priceValidityDate = undefined; });
   const approved = await api('/api/crm/proformas/proforma-owned/customer-action', {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'approve' }),
   });
@@ -445,6 +457,21 @@ test('HTTP commercial journey keeps manual payments pending and makes approvals/
   });
   assert.equal(unauthorizedCheck.response.status, 422);
   assert.equal(unauthorizedCheck.body.code, 'CUSTOMER_PAYMENT_PERMISSION_REQUIRED');
+  for (const invalidAmount of [undefined, 0, -1, 1, 101, 'not-a-number']) {
+    const invalid = await api('/api/crm/proformas/proforma-owned/confirm-payment', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ paymentMethod: 'cash', paidAmount: invalidAmount }),
+    });
+    assert.equal(invalid.response.status, 422);
+    assert.equal(invalid.body.code, 'PAYMENT_AMOUNT_MISMATCH');
+    assert.equal(crmRepo.read().proformas.find(p => p.id === 'proforma-owned')?.status, 'customer_approved');
+  }
+  crmRepo.update(d => { d.proformas.find(p => p.id === 'proforma-owned')!.priceValidityDate = new Date(Date.now() - 1_000).toISOString(); });
+  const latePayment = await api('/api/crm/proformas/proforma-owned/confirm-payment', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ paymentMethod: 'cash', paidAmount: 100 }),
+  });
+  assert.equal(latePayment.response.status, 409);
+  crmRepo.update(d => { d.proformas.find(p => p.id === 'proforma-owned')!.priceValidityDate = undefined; });
   const paymentConfirmation = await api('/api/crm/proformas/proforma-owned/confirm-payment', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ paymentMethod: 'cash', paymentReference: 'test-settlement-ref', paidAmount: 100 }),
@@ -511,6 +538,22 @@ test('HTTP commercial journey keeps manual payments pending and makes approvals/
   assert.equal(prematureInvoice.response.status, 400);
   assert.equal(prematureInvoice.body.code, 'PAYMENT_OR_CREDIT_REQUIRED');
 
+  // Explicitly linked partial receipts must accumulate in the quote currency.
+  for (const [amount, currency, expected] of [[50, 'TOMAN', 'partially_paid'], [1499, 'IRR', 'partially_paid'], [1, 'IRR', 'paid']] as const) {
+    const receipt = await api('/api/crm/finance/payments', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ orderId: unpaidOrder.body.data.id, amount, currency, method: 'cash' }),
+    });
+    assert.equal(receipt.response.status, 201);
+    assert.equal(receipt.body.data.contactId, 'contact-owned');
+    const verification = await api(`/api/crm/finance/payments/${receipt.body.data.id}/verify`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ decision: 'approved' }),
+    });
+    assert.equal(verification.response.status, 200);
+    assert.equal(crmRepo.read().orders.find(o => o.id === unpaidOrder.body.data.id)?.financialStatus, expected);
+    assert.equal(crmRepo.read().proformas.find(p => p.id === 'proforma-approved-unpaid')?.status,
+      expected === 'paid' ? 'payment_completed' : 'customer_approved');
+  }
   crmRepo.update((db: any) => {
     const actor = db.users.find((user: any) => user.id === salesUserId);
     actor.permissionOverrides.shipping = ['view', 'edit', 'create'];

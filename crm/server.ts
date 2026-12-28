@@ -1,3 +1,4 @@
+import { exactPaymentAmount, isProformaExpired, orderFinancialStatus, rialValue } from './server/salesLifecycle.ts';
 import express, { Request, Response, NextFunction } from 'express';
 import path from 'path';
 import crypto from 'crypto';
@@ -3077,6 +3078,9 @@ function handleCustomerProformaAction(
   }
 
   const resultingStatus = action === 'approve' ? 'customer_approved' : action === 'revise' ? 'revision_requested' : 'rejected';
+  if (isProformaExpired(proforma) && (action === 'approve' || proforma.status !== resultingStatus)) {
+    return { statusCode: 409, body: { ok: false, code: 'PROFORMA_EXPIRED', error: 'اعتبار پیش‌فاکتور به پایان رسیده است.' } };
+  }
   if (proforma.status === resultingStatus) {
     const websitePayload = buildWebsiteProformaPayload(proforma);
     return {
@@ -3268,7 +3272,25 @@ async function handlePaymentConfirmation(
     };
   }
 
-  const paidAmount = Math.max(0, Number(payload.paidAmount) || proforma.payableAmount);
+  if (proforma.status !== 'customer_approved' || isProformaExpired(proforma)) {
+    return { statusCode: 409, body: { ok: false, code: 'PROFORMA_PAYMENT_NOT_ALLOWED', error: 'پرداخت فقط برای پیش‌فاکتور تاییدشده و دارای اعتبار مجاز است.' } };
+  }
+  const paidAmount = exactPaymentAmount(payload.paidAmount);
+  if (paidAmount === null || paidAmount !== proforma.payableAmount) {
+    return { statusCode: 422, body: { ok: false, code: 'PAYMENT_AMOUNT_MISMATCH', error: 'تایید پرداخت کامل نیازمند مبلغ دقیق پیش‌فاکتور است؛ پرداخت جزئی از مسیر مالی ثبت شود.' } };
+  }
+  if (db.payments.some(p => p.proformaId === proforma.id && p.verificationStatus === 'approved')) {
+    return { statusCode: 409, body: { ok: false, code: 'PAYMENT_LEDGER_REQUIRED', error: 'پرداخت قبلی وجود دارد؛ مانده را از مسیر مالی ثبت کنید.' } };
+  }
+  const linkedOrders = db.orders.filter(o => o.proformaId === proforma.id && o.status !== 'cancelled');
+  if (payload.externalOrderId && ((proforma.externalOrderId && proforma.externalOrderId !== payload.externalOrderId) ||
+    db.orders.some(o => o.externalOrderId === payload.externalOrderId && o.proformaId !== proforma.id) ||
+    db.proformas.some(p => p.id !== proforma.id && p.externalOrderId === payload.externalOrderId))) {
+    return { statusCode: 409, body: { ok: false, code: 'EXTERNAL_ORDER_CONFLICT', error: 'شناسه سفارش سایت قبلاً به سند دیگری مرتبط شده است.' } };
+  }
+  if (linkedOrders.length > 1 || linkedOrders.some(o => o.contactId !== proforma.contactId || o.currency !== proforma.currency || o.paymentMethod !== method)) {
+    return { statusCode: 409, body: { ok: false, code: 'PAYMENT_DOCUMENT_LINK_INVALID', error: 'سند سفارش مرتبط با پیش‌فاکتور یا روش پرداخت سازگار نیست.' } };
+  }
 
   if (method === 'credit' && contact) {
     if(sepidarSalesRequired(process.env)&&sourceSystem==='webhook')return {statusCode:409,body:{ok:false,code:'FINANCE_APPROVAL_REQUIRED',error:'تأیید اعتبار باید در مسیر مالی CRM انجام شود.'}};
@@ -3306,6 +3328,16 @@ async function handlePaymentConfirmation(
       d.proformas[idx].externalOrderId = String(payload.externalOrderId);
     }
     d.proformas[idx].updatedAt = new Date().toISOString();
+    for (const order of d.orders.filter(o => o.proformaId === proforma.id && o.status !== 'cancelled')) {
+      order.financialStatus = orderFinancialStatus(order, rialValue(paidAmount, proforma.currency) ?? 0);
+      if (method === 'credit' && order.financialStatus === 'paid') order.financialStatus = 'credit_approved';
+      if (order.financialStatus === 'paid' || order.financialStatus === 'credit_approved') {
+        for (const leg of order.paymentLegs) leg.status = 'verified';
+      }
+      if (payload.externalOrderId && !order.externalOrderId) order.externalOrderId = String(payload.externalOrderId);
+      order.updatedAt = d.proformas[idx].updatedAt;
+      order.revision = (order.revision || 1) + 1;
+    }
 
     const methodFa = method === 'cash' ? 'نقدی / درگاه بانکی' : method === 'credit' ? 'اعتباری' : 'چکی';
     d.proformas[idx].timeline.unshift({

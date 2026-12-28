@@ -1,3 +1,4 @@
+import { isProformaExpired, orderFinancialStatus, rialValue, verifiedPaymentTotal } from '../salesLifecycle.ts';
 import {checkSepidarSale,sepidarSalesRequired} from '../sepidarSalesGate.ts';
 import { Router } from 'express';
 import crypto from 'crypto';
@@ -169,9 +170,11 @@ export function createOperationsRouter(): Router {
 
     if (target.proformaId) {
       const existingPf = db.proformas.find((p) => p.id === target.proformaId);
+      if (!existingPf) return res.status(409).json({ ok: false, code: 'INQUIRY_PROFORMA_LINK_INVALID', error: 'پیوند پیش‌فاکتور قبلی نیاز به بررسی دارد.' });
       return res.json({ ok: true, alreadyConverted: true, proforma: existingPf, inquiry: target });
     }
 
+    if (target.status === 'cancelled') return res.status(409).json({ ok: false, code: 'INQUIRY_CANCELLED', error: 'درخواست لغوشده قابل تبدیل نیست.' });
     const now = new Date().toISOString();
     const currency = (req.body?.currency || db.systemSettings.defaultCurrency || 'TOMAN') as 'TOMAN' | 'IRR';
     const taxEnabled = db.sellerProfile.defaultTaxEnabled;
@@ -220,6 +223,8 @@ export function createOperationsRouter(): Router {
       createdProforma = {
         id: `pf-${crypto.randomUUID()}`,
         sourceSystem: 'crm',
+        externalInquiryId: inq.sourceSystem === 'sanatpish' ? inq.externalId : undefined,
+        externalCustomerId: d.contacts.find(contact => contact.id === inq.contactId)?.externalId,
         proformaSerial: serial,
         dealId: createdDeal.id,
         contactId: inq.contactId,
@@ -258,6 +263,7 @@ export function createOperationsRouter(): Router {
       inq.proformaId = createdProforma.id;
       inq.status = 'converted';
       inq.updatedAt = now;
+      inq.revision = (inq.revision || 1) + 1;
       inq.history.unshift({
         id: `hist-${crypto.randomUUID()}`,
         action: `تبدیل به معامله و پیش‌فاکتور #${serial}`,
@@ -666,16 +672,19 @@ export function createOperationsRouter(): Router {
       });
     }
 
-    const todayJalali = formatJalaliDate().replace(/-/g, '/');
-    const validUntil = String(pf.validUntilJalali || '').replace(/-/g, '/');
-    const exactExpiry = pf.priceValidityDate ? Date.parse(pf.priceValidityDate) : Number.NaN;
-    const expiredAtExactTime = Number.isFinite(exactExpiry) && exactExpiry <= Date.now();
-    if (pf.status === 'expired' || pf.status === 'rejected' || expiredAtExactTime || (validUntil && todayJalali > validUntil)) {
+    // A settled quote remains convertible even after its quotation deadline.
+    if (pf.status !== 'payment_completed' && isProformaExpired(pf)) {
       return res.status(400).json({ ok: false, code: 'PROFORMA_EXPIRED', error: 'امکان تبدیل پیش‌فاکتور منقضی یا ردشده به سفارش وجود ندارد.' });
+    }
+    if (!['customer_approved', 'payment_completed'].includes(pf.status)) {
+      return res.status(409).json({ ok: false, code: 'PROFORMA_APPROVAL_REQUIRED', error: 'ابتدا پیش‌فاکتور باید توسط مشتری تایید شود.' });
     }
     const selectedPaymentMethod = req.body?.paymentMethod || pf.selectedPaymentMethod;
     if (!selectedPaymentMethod) {
       return res.status(400).json({ ok: false, code: 'PAYMENT_METHOD_REQUIRED', error: 'روش پرداخت ثبت نشده است؛ پیش از تبدیل پیش‌فاکتور به سفارش، روش واقعی را مشخص کنید.' });
+    }
+    if (pf.status === 'payment_completed' && pf.selectedPaymentMethod && selectedPaymentMethod !== pf.selectedPaymentMethod) {
+      return res.status(409).json({ ok: false, code: 'PAYMENT_METHOD_CONFLICT', error: 'روش پرداخت سفارش باید با پرداخت تاییدشده یکسان باشد.' });
     }
     const linkedContact = pf.contactId ? db.contacts.find((contact) => contact.id === pf.contactId) : undefined;
     const permittedMethods = new Set([...(linkedContact?.paymentProfile?.allowedMethods || pf.allowedPaymentMethods || []), 'cash']);
@@ -705,6 +714,12 @@ export function createOperationsRouter(): Router {
       const paymentMethod = selectedPaymentMethod;
       const shippingCost = Math.max(0, Number(req.body?.shippingCost) || 0);
       const totalPayable = targetPf.payableAmount + shippingCost;
+      const verifiedRials = Math.max(
+        targetPf.status === 'payment_completed' ? (rialValue(targetPf.paidAmount, targetPf.currency) ?? 0) : 0,
+        verifiedPaymentTotal(d.payments, p => p.proformaId === targetPf.id && p.contactId === targetPf.contactId && !p.orderId)
+      );
+      const settlementStatus = orderFinancialStatus({ payableAmount: totalPayable, currency: targetPf.currency }, verifiedRials);
+      const financialStatus = settlementStatus === 'paid' && paymentMethod === 'credit' ? 'credit_approved' : settlementStatus;
 
       createdOrder = {
         id: `ord-${crypto.randomUUID()}`,
@@ -737,10 +752,10 @@ export function createOperationsRouter(): Router {
             id: `pleg-${crypto.randomUUID()}`,
             method: paymentMethod === 'mixed' ? 'cash' : paymentMethod,
             amount: totalPayable,
-            status: 'pending',
+            status: financialStatus === 'paid' || financialStatus === 'credit_approved' ? 'verified' : 'pending',
           },
         ],
-        financialStatus: targetPf.status === 'payment_completed' ? 'paid' : 'unpaid',
+        financialStatus,
         supplyStatus: 'pending_check',
         shippingStatus: 'not_shipped',
         status: 'confirmed',
@@ -763,6 +778,10 @@ export function createOperationsRouter(): Router {
         revision: 1,
       };
       d.orders.unshift(createdOrder);
+      // Preserve the receipt identity while attaching earlier quote payments to the new order.
+      for (const payment of d.payments) {
+        if (payment.proformaId === targetPf.id && payment.contactId === targetPf.contactId && !payment.orderId) payment.orderId = createdOrder.id;
+      }
 
       if (targetPf.contactId) {
         appendCustomerEventInDb(d, {
@@ -788,10 +807,10 @@ export function createOperationsRouter(): Router {
     if (!target) return res.status(404).json({ ok: false, error: 'سفارش یافت نشد.' });
 
     // Fulfillment must be derived from its dedicated supply/shipment workflows.
-    if(sepidarSalesRequired(process.env)&&(
+    if(
       (req.body?.supplyStatus!==undefined&&req.body.supplyStatus!==target.supplyStatus)||
       (req.body?.shippingStatus!==undefined&&req.body.shippingStatus!==target.shippingStatus)||
-      (req.body?.status==='completed'&&target.status!=='completed'))) {
+      (req.body?.status==='completed'&&target.status!=='completed')) {
       return res.status(409).json({ok:false,code:'ORDER_WORKFLOW_REQUIRED',error:'وضعیت تأمین و تحویل باید از مسیر انبار و مرسوله ثبت شود.'});
     }
 
