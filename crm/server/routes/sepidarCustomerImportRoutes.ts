@@ -199,12 +199,13 @@ export function createSepidarCustomerImportRouter({statusOnly=false,allowProvisi
   router.get('/api/crm/sepidyar-v1/resources/:resource',requireStaffAuth,async(req,res)=>{
     res.set('Cache-Control','no-store');
     const resource=String(req.params.resource||'');
-    if(!['products','warehouses','stockSummary','partyPhones','partyAddresses','itemStocks','units','saleTypes','locations','currencies'].includes(resource))
+    if(!['customers','products','warehouses','stockSummary','partyPhones','partyAddresses','itemStocks','units','saleTypes','locations','currencies'].includes(resource))
       return res.status(404).json({ok:false,code:'SEPIDYAR_V1_RESOURCE_NOT_FOUND'});
     const auth=req.staffAuth;
     const canRead=Boolean(auth&&(auth.isSuperAdmin||
       (resource==='products'&&hasStaffPermission(auth,'price_lists','view'))||
-      (resource!=='products'&&hasStaffPermission(auth,'supply','view'))));
+      (resource==='customers'&&hasStaffPermission(auth,'customers','view'))||
+      (resource!=='products'&&resource!=='customers'&&hasStaffPermission(auth,'supply','view'))));
     if(!canRead)return res.status(403).json({ok:false,code:'SEPIDYAR_V1_FORBIDDEN'});
     const pageRaw=typeof req.query.page==='string'?Number(req.query.page):1;
     const sizeRaw=typeof req.query.pageSize==='string'?Number(req.query.pageSize):50;
@@ -224,7 +225,21 @@ export function createSepidarCustomerImportRouter({statusOnly=false,allowProvisi
         let records:any[]=[];
         let total=0;
         let readAt:string|null=null;
-        if(resource==='products'){
+        if(resource==='customers'){
+          const result=await client.query(`
+            SELECT id,external_id,name,type,company_name,phone,email,customer_code,accounting_code,
+              national_or_economic_id,city,address,payment_profile_credit_limit,created_at_date
+            FROM crm.contacts
+            WHERE source_system='sepidyar_v1' AND external_id LIKE 'sepidyar:'||$1||':%'
+            ORDER BY name,id LIMIT $2 OFFSET $3
+          `,[row.source_binding,pageSize,offset]);
+          const count=await client.query(`
+            SELECT count(*)::int AS total,max(last_external_sync_at) AS read_at
+            FROM crm.contacts
+            WHERE source_system='sepidyar_v1' AND external_id LIKE 'sepidyar:'||$1||':%'
+          `,[row.source_binding]);
+          records=result.rows;total=Number(count.rows[0]?.total??0);readAt=count.rows[0]?.read_at??null;
+        }else if(resource==='products'){
           const result=await client.query(`
             SELECT external_id,code,title,unit_title,unit_ref,sale_unit_ref,sellable,is_active,read_at
             FROM crm.sepidyar_v1_products WHERE source_binding=$1 ORDER BY code,external_id
