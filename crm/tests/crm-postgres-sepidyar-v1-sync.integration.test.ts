@@ -69,6 +69,41 @@ test('persists V1 snapshots and syncs customers independently when another selec
  assert.equal(verified.overall.state,'partial');
  assert.equal(verified.overall.lease_token,null);
  assert.equal(verified.overall.lease_until,null);
+ // A conflicting external customer must not replace the last successful snapshot.
+ const conflictRequest:typeof fetch=async(input,init)=>{
+  if(String(input).endsWith('/api/v1/Party/Get'))return Response.json({success:true,data:{party:[{
+   partyId:502,type:'1',name:'Conflicting CI Customer',lastName:'',code:'CI-V1-501',isCustomer:true,maximumCredit:0
+  }]}});
+  return request(input,init);
+ };
+ const conflict=await runSepidyarV1SyncCycle(process.env,conflictRequest);
+ assert.equal(conflict.resources[0]?.state,'failed');
+ const preserved=await transaction(async client=>{
+  const snapshot=await client.query("SELECT rows->0->>'partyId' AS party_id FROM crm.sepidyar_v1_sync_snapshots WHERE source_binding=$1 AND resource='customers'",[config.sourceBinding]);
+  const state=await client.query("SELECT state,last_error_code,last_row_count FROM crm.sepidyar_v1_sync_resource_state WHERE source_binding=$1 AND resource='customers'",[config.sourceBinding]);
+  return {snapshot:snapshot.rows[0],state:state.rows[0]};
+ });
+ assert.equal(preserved.snapshot.party_id,'501');
+ assert.deepEqual(preserved.state,{state:'failed',last_error_code:'SEPIDYAR_V1_CUSTOMER_LINK_CONFLICT',last_row_count:1});
+
+ // Reconfiguration while a request is in flight revokes the old worker's lease.
+ const staleRequest:typeof fetch=async(input,init)=>{
+  if(String(input).endsWith('/api/v1/Party/Get')){
+   await transaction(client=>configureSepidyarV1Sync(client,{origin,username,password,resources:['customers']}));
+   return Response.json({success:false,statusCode:500,message:'source query failed'});
+  }
+  return request(input,init);
+ };
+ const stale=await runSepidyarV1SyncCycle(process.env,staleRequest);
+ assert.deepEqual(stale.resources,[{resource:'customers',state:'stale',rowCount:null}]);
+ const staleState=await transaction(async client=>{
+  const state=await client.query("SELECT last_error_code,generation FROM crm.sepidyar_v1_sync_resource_state WHERE source_binding=$1 AND resource='customers'",[config.sourceBinding]);
+  const current=await client.query('SELECT state,generation FROM crm.sepidyar_v1_sync_config WHERE id=1');
+  return {state:state.rows[0],current:current.rows[0]};
+ });
+ assert.equal(staleState.state.last_error_code,'SEPIDYAR_V1_CUSTOMER_LINK_CONFLICT');
+ assert.equal(Number(staleState.current.generation),Number(staleState.state.generation)+1);
+ assert.equal(staleState.current.state,'pending');
  await transaction(async client=>{
   await client.query('DELETE FROM crm.contacts WHERE external_id=$1',['sepidyar:'+config.sourceBinding+':501']);
   await client.query('DELETE FROM crm.sepidyar_v1_sync_resource_state WHERE source_binding=$1',[config.sourceBinding]);
