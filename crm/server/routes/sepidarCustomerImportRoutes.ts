@@ -11,7 +11,7 @@ import { isIP } from 'node:net';
 import { hasStaffPermission, requireStaffAuth } from '../auth.ts';
 import { sepidarCustomerFeaturePolicy } from '../sepidarCustomerImport.ts';
 import { verifySepidyarV1Login, SepidyarV1ReadError } from '../sepidyarV1ReadClient.ts';
-import { configureSepidyarV1Sync, runSepidyarV1SyncCycle, SepidyarV1SyncServiceError } from '../sepidyarV1SyncService.ts';
+import { configureSepidyarV1Sync, runSepidyarV1SyncCycle, SepidyarV1SyncServiceError, resolveSepidyarV1ContactPartyRef, readSepidyarV1ReferencePage } from '../sepidyarV1SyncService.ts';
 
 function isPublicIpv4(address:string):boolean {
   const parts=address.split('.').map(Number);
@@ -227,13 +227,9 @@ export function createSepidarCustomerImportRouter({statusOnly=false,allowProvisi
         if(!(row.resources as string[]).includes(resource))return {status:'not_selected',records:[],total:0,readAt:null,lastSuccessAt:null,errorCode:null,page,pageSize,totalPages:0,hasMore:false};
         let partyRef:string|null=null;
         if(typeof contactId==='string'){
-          const contact=await client.query("SELECT external_id FROM crm.contacts WHERE id=$1 AND source_system='sepidyar_v1'",[contactId]);
-          const externalId=contact.rows[0]?.external_id;
-          const prefix='sepidyar:'+String(row.source_binding)+':';
-          const suffix=typeof externalId==='string'&&externalId.startsWith(prefix)?externalId.slice(prefix.length):'';
-          if(!/^\d{1,10}$/.test(suffix))
+          partyRef=await resolveSepidyarV1ContactPartyRef(client,String(row.source_binding),contactId);
+          if(partyRef===null)
             return {status:'not_linked',records:[],total:0,readAt:null,lastSuccessAt:null,errorCode:null,page,pageSize,totalPages:0,hasMore:false};
-          partyRef=suffix;
         }
         const state=await client.query(
           'SELECT state,last_success_at,last_error_code,last_row_count FROM crm.sepidyar_v1_sync_resource_state WHERE source_binding=$1 AND resource=$2',
@@ -283,15 +279,8 @@ export function createSepidarCustomerImportRouter({statusOnly=false,allowProvisi
           const count=await client.query('SELECT count(*)::int AS total,max(read_at) AS read_at FROM crm.sepidyar_v1_stock_balances WHERE source_binding=$1',[row.source_binding]);
           records=result.rows;total=Number(count.rows[0]?.total??0);readAt=count.rows[0]?.read_at??null;
         }else{
-          const result=await client.query(`
-            SELECT external_id,party_ref,is_main,type_code,phone,address,location_ref,zip_code,title,city_title,province_title,
-              item_ref,stock_ref,stock_code,stock_title,item_title,item_code,number,parent_ref,read_at
-            FROM crm.sepidyar_v1_reference_records
-            WHERE source_binding=$1 AND resource=$2 AND ($5::bigint IS NULL OR party_ref=$5::bigint)
-            ORDER BY is_main DESC NULLS LAST,external_id LIMIT $3 OFFSET $4
-          `,[row.source_binding,resource,pageSize,offset,partyRef]);
-          const count=await client.query('SELECT count(*)::int AS total,max(read_at) AS read_at FROM crm.sepidyar_v1_reference_records WHERE source_binding=$1 AND resource=$2 AND ($3::bigint IS NULL OR party_ref=$3::bigint)',[row.source_binding,resource,partyRef]);
-          records=result.rows;total=Number(count.rows[0]?.total??0);readAt=count.rows[0]?.read_at??null;
+          const result=await readSepidyarV1ReferencePage(client,{sourceBinding:String(row.source_binding),resource,pageSize,offset,partyRef});
+          records=result.records;total=result.total;readAt=result.readAt;
         }
         return {status:state.rows[0]?.state??'pending',records,total,readAt,
           lastSuccessAt:state.rows[0]?.last_success_at??null,errorCode:state.rows[0]?.last_error_code??null,
