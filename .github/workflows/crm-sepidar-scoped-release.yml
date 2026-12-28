@@ -149,10 +149,15 @@ jobs:
           tar --exclude='*.map' -C crm -czf "$RUNNER_TEMP/$bundle" dist
           (cd "$RUNNER_TEMP" && sha256sum "$bundle" > "$bundle.sha256" && sha256sum -c "$bundle.sha256")
           python3 ops/deploy-crm-bundle.py --artifact "$RUNNER_TEMP/$bundle" --sha256 "$(cut -d' ' -f1 "$RUNNER_TEMP/$bundle.sha256")" --revision "$REVIEW_SHA"
+          package="$RUNNER_TEMP/release-package"
+          mkdir -p "$package"
+          cp "$RUNNER_TEMP/$bundle" "$RUNNER_TEMP/$bundle.sha256" "$package/"
+          cp crm/database/migrations/0015_crm_sepidyar_v1_all_reference_data.sql "$package/"
+          cp crm/database/migrations/0016_crm_sepidyar_v1_sales_documents.sql "$package/"
+          (cd "$package" && sha256sum "$bundle" 0015_crm_sepidyar_v1_all_reference_data.sql 0016_crm_sepidyar_v1_sales_documents.sql > SHA256SUMS && sha256sum -c SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:
           name: sanatpish-crm-scoped-${{ github.event.pull_request.head.sha || github.sha }}
-          path: |
-            ${{ runner.temp }}/sanatpish-crm-${{ github.event.pull_request.head.sha || github.sha }}.tgz
-            ${{ runner.temp }}/sanatpish-crm-${{ github.event.pull_request.head.sha || github.sha }}.tgz.sha256
+          path: ${{ runner.temp }}/release-package/*
+          if-no-files-found: error
           retention-days: 7
