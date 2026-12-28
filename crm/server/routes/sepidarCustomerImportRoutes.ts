@@ -157,7 +157,7 @@ export function createSepidarCustomerImportRouter({statusOnly=false,allowProvisi
         allowInsecureHttpForTesting:process.env.CRM_SEPIDYAR_ALLOW_INSECURE_HTTP_TEST==='1'});
       const plan=await transaction(client=>planSepidyarContactSync(client,rows,origin,username));
       if(mode==='preview')return res.json({ok:true,total:rows.length,create:plan.create,update:plan.update,
-        conflicts:plan.conflict,digest:plan.digest});
+        conflicts:plan.conflict,unchanged:plan.unchanged,digest:plan.digest});
       if(plan.digest!==digest)return res.status(409).json({ok:false,code:'SEPIDYAR_IMPORT_PLAN_CHANGED'});
       if(plan.conflict)return res.status(409).json({ok:false,code:'SEPIDYAR_IMPORT_CONFLICTS_REQUIRE_REVIEW'});
       const result=await transaction(client=>applySepidyarContactSync(client,rows,origin,username,digest));
