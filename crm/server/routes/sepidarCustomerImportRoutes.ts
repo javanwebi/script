@@ -8,7 +8,7 @@ import { fetchAllSepidyarCustomers, SepidyarLoginError } from '../sepidyarLoginC
 import { applySepidyarContactSync, planSepidyarContactSync } from '../sepidyarContactSync.ts';
 import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
-import { requireStaffAuth } from '../auth.ts';
+import { hasStaffPermission, requireStaffAuth } from '../auth.ts';
 import { sepidarCustomerFeaturePolicy } from '../sepidarCustomerImport.ts';
 import { verifySepidyarV1Login, SepidyarV1ReadError } from '../sepidyarV1ReadClient.ts';
 import { configureSepidyarV1Sync, runSepidyarV1SyncCycle, SepidyarV1SyncServiceError } from '../sepidyarV1SyncService.ts';
@@ -198,10 +198,14 @@ export function createSepidarCustomerImportRouter({statusOnly=false,allowProvisi
   });
   router.get('/api/crm/sepidyar-v1/resources/:resource',requireStaffAuth,async(req,res)=>{
     res.set('Cache-Control','no-store');
-    if(!req.staffAuth?.isSuperAdmin)return res.status(403).json({ok:false,code:'SEPIDYAR_V1_FORBIDDEN'});
     const resource=String(req.params.resource||'');
     if(!['products','warehouses','stockSummary'].includes(resource))
       return res.status(404).json({ok:false,code:'SEPIDYAR_V1_RESOURCE_NOT_FOUND'});
+    const auth=req.staffAuth;
+    const canRead=Boolean(auth&&(auth.isSuperAdmin||
+      (resource==='products'&&hasStaffPermission(auth,'price_lists','view'))||
+      (resource!=='products'&&hasStaffPermission(auth,'supply','view'))));
+    if(!canRead)return res.status(403).json({ok:false,code:'SEPIDYAR_V1_FORBIDDEN'});
     const pageRaw=typeof req.query.page==='string'?Number(req.query.page):1;
     const sizeRaw=typeof req.query.pageSize==='string'?Number(req.query.pageSize):50;
     const page=Number.isSafeInteger(pageRaw)&&pageRaw>0?Math.min(pageRaw,1000000):1;
