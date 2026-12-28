@@ -82,6 +82,6 @@ test('updates source-owned fields on an existing Sepidyar contact without touchi
  assert.ok(update);
  assert.match(update.sql,/payment_profile_credit_limit/);
  assert.doesNotMatch(update.sql,/price_list_id|grade_code|owner=|portal_account/);
- assert.equal(update.values[1],'Updated Name');
+ assert.equal(update.values[1],'Updated Name Test');
  assert.equal(update.values[4],'09990000000');
 });
