@@ -15,13 +15,13 @@ const config:Record<Resource,{title:string;empty:string;columns:Array<[string,st
  stockSummary:{title:'موجودی کالا در انبارهای سپیدیار',empty:'هنوز موجودی از سپیدیار دریافت نشده است.',columns:[
   ['item_ref','شناسه کالا'],['item_code','کد کالا'],['item_title','عنوان کالا'],['warehouse_ref','شناسه انبار'],['stock_title','انبار'],['quantity','موجودی'],['unit_title','واحد'],['fiscal_year_title','سال مالی']
  ]},
- partyPhones:{title:'شماره تماس‌های مشتریان',empty:'شماره تماسی دریافت نشده است.',columns:[['external_id','شناسه سپیدیار'],['payload','اطلاعات کامل']]},
- partyAddresses:{title:'آدرس‌های مشتریان',empty:'آدرسی دریافت نشده است.',columns:[['external_id','شناسه سپیدیار'],['payload','اطلاعات کامل']]},
- itemStocks:{title:'ارتباط کالا و انبار',empty:'جزئیات کالا و انبار دریافت نشده است.',columns:[['external_id','شناسه سپیدیار'],['payload','اطلاعات کامل']]},
- units:{title:'واحدهای اندازه‌گیری',empty:'واحدی دریافت نشده است.',columns:[['external_id','شناسه سپیدیار'],['payload','اطلاعات کامل']]},
- saleTypes:{title:'انواع فروش',empty:'نوع فروشی دریافت نشده است.',columns:[['external_id','شناسه سپیدیار'],['payload','اطلاعات کامل']]},
- locations:{title:'مناطق جغرافیایی',empty:'منطقه‌ای دریافت نشده است.',columns:[['external_id','شناسه سپیدیار'],['payload','اطلاعات کامل']]},
- currencies:{title:'ارزها',empty:'ارزی دریافت نشده است.',columns:[['external_id','شناسه سپیدیار'],['payload','اطلاعات کامل']]}
+ partyPhones:{title:'شماره تماس‌های مشتریان',empty:'شماره تماسی دریافت نشده است.',columns:[['external_id','شناسه'],['party_ref','شناسه مشتری'],['is_main','اصلی'],['type_code','نوع'],['phone','شماره تماس']]},
+ partyAddresses:{title:'آدرس‌های مشتریان',empty:'آدرسی دریافت نشده است.',columns:[['external_id','شناسه'],['party_ref','شناسه مشتری'],['address','نشانی'],['location_ref','منطقه'],['zip_code','کد پستی'],['city_title','شهر'],['province_title','استان']]},
+ itemStocks:{title:'ارتباط کالا و انبار',empty:'جزئیات کالا و انبار دریافت نشده است.',columns:[['external_id','شناسه'],['item_ref','شناسه کالا'],['item_code','کد کالا'],['item_title','کالا'],['stock_ref','شناسه انبار'],['stock_code','کد انبار'],['stock_title','انبار']]},
+ units:{title:'واحدهای اندازه‌گیری',empty:'واحدی دریافت نشده است.',columns:[['external_id','شناسه'],['title','عنوان واحد']]},
+ saleTypes:{title:'انواع فروش',empty:'نوع فروشی دریافت نشده است.',columns:[['external_id','شناسه'],['number','شماره'],['title','عنوان']]},
+ locations:{title:'مناطق جغرافیایی',empty:'منطقه‌ای دریافت نشده است.',columns:[['external_id','شناسه'],['title','عنوان'],['parent_ref','منطقه والد']]},
+ currencies:{title:'ارزها',empty:'ارزی دریافت نشده است.',columns:[['external_id','شناسه'],['title','عنوان ارز']]}
 };
 const format=(value:unknown)=>typeof value==='boolean'?(value?'بله':'خیر'):value===null||value===undefined?'—':typeof value==='number'?value.toLocaleString('fa-IR'):typeof value==='object'?JSON.stringify(value):String(value);
 const statusText:Record<string,string>={ok:'همگام‌سازی موفق',failed:'آخرین دریافت ناموفق؛ داده قبلی حفظ شده',pending:'در انتظار اولین دریافت',not_configured:'اتصال V1 پیکربندی نشده',not_selected:'این منبع انتخاب نشده',stale:'داده قدیمی'};
