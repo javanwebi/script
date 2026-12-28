@@ -34,7 +34,7 @@ ALTER TABLE crm.sepidyar_v1_sync_snapshots
     )
   );
 
-CREATE TABLE crm.sepidyar_v1_reference_records (
+CREATE TABLE IF NOT EXISTS crm.sepidyar_v1_reference_records (
   source_binding text NOT NULL CHECK(length(source_binding)=64),
   resource text NOT NULL CHECK(resource IN (
     'partyPhones','partyAddresses','itemStocks','units','saleTypes','locations','currencies'
@@ -73,10 +73,10 @@ CREATE TABLE crm.sepidyar_v1_reference_records (
   )
 );
 
-CREATE INDEX sepidyar_v1_reference_party_idx
+CREATE INDEX IF NOT EXISTS sepidyar_v1_reference_party_idx
   ON crm.sepidyar_v1_reference_records(source_binding,party_ref)
   WHERE party_ref IS NOT NULL;
-CREATE INDEX sepidyar_v1_reference_item_stock_idx
+CREATE INDEX IF NOT EXISTS sepidyar_v1_reference_item_stock_idx
   ON crm.sepidyar_v1_reference_records(source_binding,item_ref,stock_ref)
   WHERE item_ref IS NOT NULL;
 
