@@ -48,6 +48,9 @@ test('the production mount exposes a guarded opt-in Sepidyar customer import', (
   assert.match(importRoutes,/req\.staffAuth\?\.isSuperAdmin/);
   assert.match(importRoutes,/mode==='preview'/);
   assert.match(importRoutes,/mode==='apply'/);
+  const integrations = read('crm/src/components/IntegrationsView.tsx');
+  assert.match(integrations, /SepidyarLoginImportPanel/);
+  assert.match(integrations, /getStaffBearerToken\(\)/);
   assert.ok(!routes.includes('POST /api/crm/sepidar/customer-import'));
   assert.ok(!registeredRoutes(createSepidarCustomerImportRouter()).includes('POST /api/crm/sepidar/customer-import'), 'legacy/default router must also remain non-importing');
   const sepidar = read('crm/server/sepidarV101Customer.ts');
