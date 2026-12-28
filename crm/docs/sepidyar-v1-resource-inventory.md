@@ -105,3 +105,24 @@ All three retain `source_binding`, external IDs, generation and read timestamp. 
 ## CRM module read paths
 
 The normalized V1 source tables are now exposed through the super-admin read-only paginated route `GET /api/crm/sepidyar-v1/resources/:resource`. The catalog view in Price Lists displays V1 products separately from manually curated A–E price rows; the Orders/Supply view displays V1 warehouses and stock balances separately from native V101 snapshots and manual supply requests. These screens cannot edit source rows or write back to Sepidyar.
+
+
+## Additional live-verified V1 reference reads (2026-12-28)
+
+The operator's live read-only probe confirmed HTTP 200 and JSON envelopes for:
+- PartyPhone/Get: `data.partyPhones`, stable key `partyPhoneId`, relation `partyRef`.
+- PartyAddress/Get: `data.partyAddresss`, stable key `partyAddressId`, relation `partyRef`.
+- ItemStock/Get: `data.itemStocks`, stable key `itemStockID`, relations `itemRef` and `stockRef`.
+- Unit/Get: `data.units`, stable key `unitID`.
+- SaleType/Get: `data.saletype`, stable key `saleTypeId`.
+- Location/Get: `data.locations`, stable key `locationId`, hierarchy field `parent`.
+- Currency/Get: `data.currencys`, stable key `currencyID`.
+
+These seven resources are enabled as read-only, paginated source records in the dedicated Sepidyar integration panel. Their original payload is retained in `crm.sepidyar_v1_reference_records`, uniquely keyed by `(source_binding, resource, external_id)`. A repeated import with an existing key uses `ON CONFLICT DO NOTHING`; it does not add a duplicate or replace the first imported payload. Product, warehouse and stock normalized tables and the original source snapshots likewise preserve first-imported records on duplicate keys. Repeated customer imports leave existing CRM contacts untouched.
+
+Still blocked pending a successful live read and stable ID confirmation:
+- Grouping/Get: live HTTP 500.
+- PriceNoteItem/Get: live HTTP 400 / application SQL transaction error.
+- Quotation/Get, Invoice/Get, ReturnedInvoice/Get: Swagger request contracts exist, but no verified live response envelope, row array key, line-item contract, or stable response ID is recorded yet. Do not activate background imports or infer table structures until these are verified.
+
+This inventory does not declare the entire Sepidyar integration complete. Production rollout remains gated on the isolated PostgreSQL and frontend checks for PR #644, then live verification of the remaining document and pricing endpoints.
