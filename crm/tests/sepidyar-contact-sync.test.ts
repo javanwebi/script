@@ -23,7 +23,7 @@ test('plans a new Sepidyar party without touching CRM data',async()=>{
   assert.match(plan.rows[0].externalId,/^sepidyar:[a-f0-9]{64}:123$/);
   assert.equal(db.calls.length,1);
 });
-test('updates only an exact CRM-owned external identity',async()=>{
+test('updates only an exact Sepidyar-owned external identity',async()=>{
   const preview=await planSepidyarContactSync(fakeSql(),[party()],'https://sepidyar.example.test','sync-user');
   const db=fakeSql([{id:'cnt-existing',source_system:'sepidyar_v1',external_id:preview.rows[0].externalId,accounting_code:'C-123'}]);
   const plan=await planSepidyarContactSync(db,[party()],'https://sepidyar.example.test','sync-user');
@@ -42,7 +42,7 @@ test('applies new records transactionally using only permitted source_system and
   assert.deepEqual(result.created,1);assert.equal(result.updated,0);
   const insert=db.calls.find(x=>x.sql.includes('INSERT INTO crm.contacts'));
   assert.ok(insert);
-  assert.match(insert.sql,/'crm'/);
+  assert.match(insert.sql,/'sepidyar_v1'/);
   assert.match(insert.sql,/NULL,'E'/);
   assert.equal(insert.values[7],'C-123');
   assert.equal(insert.values[12],250000);
