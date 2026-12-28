@@ -75,3 +75,13 @@ The branch now contains a first durable snapshot sync path for the four verified
 Operational prerequisite: configure `CRM_SEPIDYAR_V1_ENCRYPTION_KEY` as a stable server-only secret before enabling this service. Do not put it in Vite/client environment variables, repository files, or logs. The origin must be HTTPS, including a private tunnel endpoint; the currently verified public HTTP endpoint is intentionally rejected for production.
 
 Important scope boundary: this phase persists source snapshots and reports per-resource status. It does NOT yet upsert product, stock, warehouse or imported customer rows into every operational CRM table. It must not be described as complete operational module integration until those mappings and read paths are separately implemented and verified.
+
+
+## Resource selection cap correction
+
+The native V101 connector inventory contains 13 declared resources. The former seven-resource cap has been raised to all 13 in:
+- `crm/server/sepidarV101Customer.ts` (server-side allowlist size),
+- `crm/src/components/SepidarResourcesPreviewPanel.tsx` (UI selection limit),
+- additive migration `0011_crm_sepidar_unlimited_resource_selection.sql` (PostgreSQL constraint).
+
+The separate JWT V1 adapter remains limited to its four independently verified resources until the remaining V1 endpoints have live response and identity contracts. The 13-source V101 selection change does not assert that all 13 JWT V1 endpoints are verified.
