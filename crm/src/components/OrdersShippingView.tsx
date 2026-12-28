@@ -1,5 +1,5 @@
 import SepidarOperationalPanel from './SepidarOperationalPanel';
-import SepidyarV1OperationalDataPanel from './SepidyarV1OperationalDataPanel';
+import SepidyarV1OperationalDataPanel, { SepidyarV1OperationalDataDisclosure } from './SepidyarV1OperationalDataPanel';
 import React, { useState } from 'react';
 import {
   ShoppingCart,
@@ -472,6 +472,8 @@ export default function OrdersShippingView({
           <SepidarOperationalPanel resource="stock" />
           <SepidyarV1OperationalDataPanel resource="warehouses" />
           <SepidyarV1OperationalDataPanel resource="stockSummary" />
+          <SepidyarV1OperationalDataDisclosure resource="itemStocks" />
+          <SepidyarV1OperationalDataDisclosure resource="units" />
           <div className="flex justify-end">
             <button
               type="button"
