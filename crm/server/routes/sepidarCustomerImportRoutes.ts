@@ -204,7 +204,7 @@ export function createSepidarCustomerImportRouter({statusOnly=false,allowProvisi
     const auth=req.staffAuth;
     const contactResources=['customers','partyPhones','partyAddresses'];
     const canRead=Boolean(auth&&(auth.isSuperAdmin||
-      (resource==='products'&&hasStaffPermission(auth,'price_lists','view'))||
+      (['products','units','saleTypes','currencies'].includes(resource)&&hasStaffPermission(auth,'price_lists','view'))||
       (contactResources.includes(resource)&&auth.dataScope==='all'&&hasStaffPermission(auth,'contacts','view'))||
       (!contactResources.includes(resource)&&resource!=='products'&&hasStaffPermission(auth,'supply','view'))));
     if(!canRead)return res.status(403).json({ok:false,code:'SEPIDYAR_V1_FORBIDDEN'});
