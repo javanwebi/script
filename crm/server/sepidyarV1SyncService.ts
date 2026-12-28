@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import { transaction } from '../../server/db/connection.ts';
 import { fetchSepidyarV1Resources, isAllowedSepidyarV1Origin, type SepidyarV1Credentials, type SepidyarV1Resource } from './sepidyarV1ReadClient.ts';
 import { normalizeSepidyarParty } from './sepidyarLoginClient.ts';
-import { applySepidyarContactSync, planSepidyarContactSync } from './sepidyarContactSync.ts';
+import { applySepidyarContactSync } from './sepidyarContactSync.ts';
 
 type Sql = { query(sql:string, values?:unknown[]):Promise<{rows:any[];rowCount?:number|null}> };
 type Resource = SepidyarV1Resource;
