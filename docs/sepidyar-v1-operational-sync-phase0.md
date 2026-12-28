@@ -100,3 +100,15 @@ Phase 1 deliberately does not enable production polling, store credentials, writ
 ## Next phase
 
 Phase 2 will add a separate encrypted V1 connection configuration, durable lease/worker, per-resource last-good snapshots and statuses, then connect the verified source records to CRM-owned read models without overwriting local sales, pricing, payment, stock reservation, or fulfillment data.
+
+
+## Phase 2 foundation — isolated durable storage
+
+Added `crm/database/migrations/0010_crm_sepidyar_v1_sync.sql` with three dedicated tables:
+- `crm.sepidyar_v1_sync_config`: encrypted credential blob, HTTPS-only origin, selected resources, generation and lease.
+- `crm.sepidyar_v1_sync_resource_state`: independent last-attempt/last-success/error/row-count status for each source.
+- `crm.sepidyar_v1_sync_snapshots`: per-resource last-good JSON snapshot, source read time, generation and row count.
+
+The new schema is separate from the native V101 `sepidar_sync_*` tables. It enables RLS, revokes PUBLIC privileges, and rejects plaintext HTTP origins. The isolated PostgreSQL workflow applies and verifies this migration.
+
+This is storage only: the production worker and authenticated configure/status endpoints are not wired yet. The live Windows gateway is currently HTTP, so a production durable connection must wait until HTTPS or a private authenticated tunnel is established. The exact HTTP host remains available only to explicitly opted-in tests; do not persist credentials or enable background sync over public plaintext HTTP.
