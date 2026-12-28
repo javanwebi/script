@@ -6,7 +6,7 @@ import { applySepidyarContactSync, planSepidyarContactSync } from './sepidyarCon
 
 type Sql = { query(sql:string, values?:unknown[]):Promise<{rows:any[];rowCount?:number|null}> };
 type Resource = SepidyarV1Resource;
-const ALLOWED:readonly Resource[]=['customers','products','stockSummary','warehouses'];
+const ALLOWED:readonly Resource[]=['customers','products','stockSummary','warehouses','partyPhones','partyAddresses','itemStocks','units','saleTypes','locations','currencies'];
 
 export class SepidyarV1SyncServiceError extends Error {
   readonly code:string;
@@ -47,7 +47,9 @@ function selectedResources(value:unknown):Resource[] {
   if(!Array.isArray(value)||value.length<1||value.length>ALLOWED.length||
     value.some(x=>typeof x!=='string'||!ALLOWED.includes(x as Resource))||new Set(value).size!==value.length)
     throw new SepidyarV1SyncServiceError('SEPIDYAR_V1_SELECTION_INVALID');
-  if(value.includes('stockSummary')&&(!value.includes('products')||!value.includes('warehouses')))
+  if((value.includes('stockSummary')||value.includes('itemStocks'))&&(!value.includes('products')||!value.includes('warehouses')))
+    throw new SepidyarV1SyncServiceError('SEPIDYAR_V1_DEPENDENCY_REQUIRED');
+  if((value.includes('partyPhones')||value.includes('partyAddresses'))&&!value.includes('customers'))
     throw new SepidyarV1SyncServiceError('SEPIDYAR_V1_DEPENDENCY_REQUIRED');
   return value as Resource[];
 }
@@ -163,6 +165,20 @@ async function persistStockSummary(client:Sql,binding:string,generation:number,r
   `,[binding,JSON.stringify(mapped),generation,readAt]);
 }
 
+async function persistVerifiedReferenceRows(client:Sql,binding:string,resource:Resource,generation:number,readAt:string,rows:Record<string,unknown>[]){
+  const ids:Record<string,string>={partyPhones:'partyPhoneId',partyAddresses:'partyAddressId',itemStocks:'itemStockID',units:'unitID',saleTypes:'saleTypeId',locations:'locationId',currencies:'currencyID'};
+  const idKey=ids[resource];
+  if(!idKey)return;
+  const mapped=rows.map(value=>{const row=recordObject(value);return {external_id:positiveId(row[idKey]),payload:row};});
+  await client.query(
+    `INSERT INTO crm.sepidyar_v1_reference_records(source_binding,resource,external_id,payload,generation,read_at)
+     SELECT $1,$2,x.external_id,x.payload,$4,$5
+     FROM jsonb_to_recordset($3::jsonb) AS x(external_id bigint,payload jsonb)
+     ON CONFLICT(source_binding,resource,external_id) DO NOTHING`,
+    [binding,resource,JSON.stringify(mapped),generation,readAt]
+  );
+}
+
 /** Save a V1 configuration only after the caller has verified the allowed origin and login. */
 export async function configureSepidyarV1Sync(
   client:Sql,
@@ -263,6 +279,7 @@ export async function runSepidyarV1SyncCycle(
         if(resource==='products')await persistProducts(client,String(config.source_binding),Number(config.generation),snapshot.readAt,snapshot.rows);
         if(resource==='warehouses')await persistWarehouses(client,String(config.source_binding),Number(config.generation),snapshot.readAt,snapshot.rows);
         if(resource==='stockSummary')await persistStockSummary(client,String(config.source_binding),Number(config.generation),snapshot.readAt,snapshot.rows);
+        await persistVerifiedReferenceRows(client,String(config.source_binding),resource,Number(config.generation),snapshot.readAt,snapshot.rows);
       });
       if(resource==='customers'){
         const contacts=snapshot.rows.map(normalizeSepidyarParty).filter(row=>row.isCustomer);
