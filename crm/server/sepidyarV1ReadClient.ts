@@ -3,7 +3,7 @@
  *
  * This adapter is intentionally separate from the native Sepidar V101 client.
  * It authenticates with username/password, receives a short-lived JWT, and uses
- * only the four verified GET-style resources exposed as POST operations by v1.
+ * only the explicitly verified read-only resources exposed as POST operations by v1.
  * No Save/Delete/Generate endpoint is present in this module.
  */
 export class SepidyarV1ReadError extends Error {
