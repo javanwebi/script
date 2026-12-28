@@ -234,7 +234,9 @@ export async function runSepidyarV1SyncCycle(
     throw error;
   }
   const outcomes:Array<{resource:Resource;state:string;rowCount:number|null}>=[];
-  for(const resource of selectedResources(config.resources)){
+  const priority:Record<Resource,number>={customers:0,products:1,warehouses:2,stockSummary:3};
+  const resourcesToRun=selectedResources(config.resources).sort((a,b)=>priority[a]-priority[b]);
+  for(const resource of resourcesToRun){
     try{
       const [snapshot]=await fetchSepidyarV1Resources({origin:String(config.origin),...creds},[resource],request);
       if(!snapshot)throw new SepidyarV1SyncServiceError('SEPIDYAR_V1_SNAPSHOT_MISSING');
@@ -262,6 +264,9 @@ export async function runSepidyarV1SyncCycle(
             generation=EXCLUDED.generation,state='ok',last_attempt_at=now(),last_success_at=now(),
             last_error_code=NULL,last_row_count=EXCLUDED.last_row_count,updated_at=now()
         `,[config.source_binding,resource,config.generation,snapshot.rows.length]);
+        if(resource==='products')await persistProducts(client,String(config.source_binding),Number(config.generation),snapshot.readAt,snapshot.rows);
+        if(resource==='warehouses')await persistWarehouses(client,String(config.source_binding),Number(config.generation),snapshot.readAt,snapshot.rows);
+        if(resource==='stockSummary')await persistStockSummary(client,String(config.source_binding),Number(config.generation),snapshot.readAt,snapshot.rows);
       });
       if(resource==='customers'){
         const contacts=snapshot.rows.map(normalizeSepidyarParty).filter(row=>row.isCustomer);
