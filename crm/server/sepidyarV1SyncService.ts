@@ -60,13 +60,14 @@ export async function configureSepidyarV1Sync(
   input:{origin:string;username:string;password:string;resources:unknown},
   env:NodeJS.ProcessEnv=process.env,
 ){
-  if(!validOrigin(input.origin))throw new SepidyarV1SyncServiceError('SEPIDYAR_V1_ORIGIN_NOT_ALLOWED');
+  const origin=input.origin.replace(/\/$/,'');
+  if(!validOrigin(origin))throw new SepidyarV1SyncServiceError('SEPIDYAR_V1_ORIGIN_NOT_ALLOWED');
   if(typeof input.username!=='string'||!input.username.trim()||input.username.length>200||
     typeof input.password!=='string'||!input.password||input.password.length>500)
     throw new SepidyarV1SyncServiceError('SEPIDYAR_V1_CREDENTIALS_INVALID');
   const resources=selectedResources(input.resources);
   const encrypted=encryptCredentials({username:input.username,password:input.password},env);
-  const sourceBinding=binding(input.origin,input.username);
+  const sourceBinding=binding(origin,input.username);
   const result=await client.query(`
     INSERT INTO crm.sepidyar_v1_sync_config
       (id,source_binding,origin,resources,encrypted_credentials,enabled,generation,state,lease_token,lease_until,updated_at)
@@ -77,7 +78,7 @@ export async function configureSepidyarV1Sync(
       generation=crm.sepidyar_v1_sync_config.generation+1,state='pending',
       lease_token=NULL,lease_until=NULL,updated_at=now()
     RETURNING generation
-  `,[sourceBinding,input.origin,resources,encrypted]);
+  `,[sourceBinding,origin,resources,encrypted]);
   return {sourceBinding,generation:Number(result.rows[0]?.generation??1),resources};
 }
 
