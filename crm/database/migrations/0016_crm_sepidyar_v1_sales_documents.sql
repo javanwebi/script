@@ -28,7 +28,7 @@ ALTER TABLE crm.sepidyar_v1_sync_snapshots
     'units','saleTypes','locations','currencies','quotations','invoices','returnedInvoices'
   ));
 
-CREATE TABLE crm.sepidyar_v1_sales_documents (
+CREATE TABLE IF NOT EXISTS crm.sepidyar_v1_sales_documents (
   source_binding text NOT NULL CHECK(length(source_binding)=64),
   resource text NOT NULL CHECK(resource IN ('quotations','invoices','returnedInvoices')),
   external_id bigint NOT NULL CHECK(external_id>0),
@@ -72,10 +72,10 @@ CREATE TABLE crm.sepidyar_v1_sales_documents (
   imported_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY(source_binding,resource,external_id)
 );
-CREATE INDEX sepidyar_v1_sales_documents_customer_idx
+CREATE INDEX IF NOT EXISTS sepidyar_v1_sales_documents_customer_idx
   ON crm.sepidyar_v1_sales_documents(source_binding,customer_party_ref,resource,document_date,external_id);
 
-CREATE TABLE crm.sepidyar_v1_sales_document_items (
+CREATE TABLE IF NOT EXISTS crm.sepidyar_v1_sales_document_items (
   source_binding text NOT NULL,
   resource text NOT NULL,
   document_external_id bigint NOT NULL,
@@ -137,7 +137,7 @@ CREATE TABLE crm.sepidyar_v1_sales_document_items (
   FOREIGN KEY(source_binding,resource,document_external_id)
     REFERENCES crm.sepidyar_v1_sales_documents(source_binding,resource,external_id) ON DELETE CASCADE
 );
-CREATE INDEX sepidyar_v1_sales_document_items_item_idx
+CREATE INDEX IF NOT EXISTS sepidyar_v1_sales_document_items_item_idx
   ON crm.sepidyar_v1_sales_document_items(source_binding,item_ref,resource);
 
 ALTER TABLE crm.sepidyar_v1_sales_documents ENABLE ROW LEVEL SECURITY;
