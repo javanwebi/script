@@ -5,7 +5,6 @@ import { fetchSepidyarV1Resources, type SepidyarV1Credentials, type SepidyarV1Re
 type Sql = { query(sql:string, values?:unknown[]):Promise<{rows:any[];rowCount?:number|null}> };
 type Resource = SepidyarV1Resource;
 const ALLOWED:readonly Resource[]=['customers','products','stockSummary','warehouses'];
-const MAX_CREDENTIAL_AGE_MS=10*60*1000;
 
 export class SepidyarV1SyncServiceError extends Error {
   readonly code:string;
