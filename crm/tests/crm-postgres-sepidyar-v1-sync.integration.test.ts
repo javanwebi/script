@@ -79,7 +79,7 @@ test('persists V1 snapshots and syncs customers independently when another selec
 
 
 test('normalizes products, warehouses and stock balances with enforced source dependencies',async()=>{
- const origin='https://v1-reference-ci.example.test',username='v1-reference-operator',password='v1-reference-password';
+ const origin='http://78.39.83.109:8585',username='v1-reference-operator',password='v1-reference-password';
  await transaction(async client=>{
   await client.query('DELETE FROM crm.sepidyar_v1_sync_config WHERE id=1');
   await client.query('DELETE FROM crm.sepidyar_v1_stock_balances');
@@ -121,8 +121,10 @@ test('normalizes products, warehouses and stock balances with enforced source de
   const products=await client.query('SELECT external_id,code,title,unit_title,unit_ref,sale_unit_ref FROM crm.sepidyar_v1_products WHERE source_binding=$1',[config.sourceBinding]);
   const warehouses=await client.query('SELECT external_id,code,title,account_sl_ref FROM crm.sepidyar_v1_warehouses WHERE source_binding=$1',[config.sourceBinding]);
   const stock=await client.query('SELECT external_id,item_ref,warehouse_ref,tracing_ref,quantity FROM crm.sepidyar_v1_stock_balances WHERE source_binding=$1',[config.sourceBinding]);
-  return {products:products.rows,warehouses:warehouses.rows,stock:stock.rows};
+  const overall=await client.query('SELECT state,origin FROM crm.sepidyar_v1_sync_config WHERE id=1');
+  return {products:products.rows,warehouses:warehouses.rows,stock:stock.rows,overall:overall.rows[0]};
  });
+ assert.deepEqual(rows.overall,{state:'ok',origin});
  assert.deepEqual(rows.products,[{external_id:'601',code:'P-601',title:'CI Product',unit_title:'عدد',unit_ref:'1',sale_unit_ref:null}]);
  assert.deepEqual(rows.warehouses,[{external_id:'701',code:'7',title:'CI Warehouse',account_sl_ref:null}]);
  assert.deepEqual(rows.stock,[{external_id:'801',item_ref:'601',warehouse_ref:'701',tracing_ref:null,quantity:'8'}]);

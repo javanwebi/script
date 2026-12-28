@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { transaction } from '../../server/db/connection.ts';
-import { fetchSepidyarV1Resources, type SepidyarV1Credentials, type SepidyarV1Resource } from './sepidyarV1ReadClient.ts';
+import { fetchSepidyarV1Resources, isAllowedSepidyarV1Origin, type SepidyarV1Credentials, type SepidyarV1Resource } from './sepidyarV1ReadClient.ts';
 import { normalizeSepidyarParty } from './sepidyarLoginClient.ts';
 import { applySepidyarContactSync, planSepidyarContactSync } from './sepidyarContactSync.ts';
 
@@ -39,10 +39,6 @@ function decryptCredentials(value:string,env:NodeJS.ProcessEnv):{username:string
     if(!value||typeof value.username!=='string'||typeof value.password!=='string')throw new Error();
     return {username:value.username,password:value.password};
   }catch(error){if(error instanceof SepidyarV1SyncServiceError)throw error;throw new SepidyarV1SyncServiceError('SEPIDYAR_V1_CREDENTIAL_DECRYPT_FAILED');}
-}
-function validOrigin(origin:string):boolean {
-  try{const u=new URL(origin);return u.protocol==='https:'&&!u.username&&!u.password&&u.pathname==='/'&&!u.search&&!u.hash&&u.hostname.length>0&&u.origin===origin.replace(/\/$/,'');}
-  catch{return false;}
 }
 function binding(origin:string,username:string):string {
   return crypto.createHash('sha256').update(origin+'\0'+username).digest('hex');
@@ -167,14 +163,14 @@ async function persistStockSummary(client:Sql,binding:string,generation:number,r
   `,[binding,JSON.stringify(mapped),generation,readAt]);
 }
 
-/** Save a V1 configuration only after the caller has verified the secure origin and login. */
+/** Save a V1 configuration only after the caller has verified the allowed origin and login. */
 export async function configureSepidyarV1Sync(
   client:Sql,
   input:{origin:string;username:string;password:string;resources:unknown},
   env:NodeJS.ProcessEnv=process.env,
 ){
+  if(!isAllowedSepidyarV1Origin(input.origin))throw new SepidyarV1SyncServiceError('SEPIDYAR_V1_ORIGIN_NOT_ALLOWED');
   const origin=input.origin.replace(/\/$/,'');
-  if(!validOrigin(origin))throw new SepidyarV1SyncServiceError('SEPIDYAR_V1_ORIGIN_NOT_ALLOWED');
   if(typeof input.username!=='string'||!input.username.trim()||input.username.length>200||
     typeof input.password!=='string'||!input.password||input.password.length>500)
     throw new SepidyarV1SyncServiceError('SEPIDYAR_V1_CREDENTIALS_INVALID');
@@ -301,7 +297,7 @@ export async function runSepidyarV1SyncCycle(
     const failed=outcomes.length-succeeded;
     await client.query(`
       UPDATE crm.sepidyar_v1_sync_config SET
-        state=CASE WHEN $2=0 THEN 'ok' WHEN $3=0 THEN 'failed' ELSE 'partial' END,
+        state=CASE WHEN $3=0 THEN 'ok' WHEN $2=0 THEN 'failed' ELSE 'partial' END,
         last_success_at=CASE WHEN $2>0 THEN now() ELSE last_success_at END,
         lease_token=NULL,lease_until=NULL,updated_at=now()
       WHERE id=1 AND lease_token=$1 AND generation=$4

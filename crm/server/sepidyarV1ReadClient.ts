@@ -70,16 +70,23 @@ async function readJson(response:Response):Promise<unknown> {
     catch {throw new SepidyarV1ReadError('SEPIDYAR_V1_RESPONSE_INVALID');}
   } finally {await reader.cancel().catch(()=>undefined);}
 }
-function allowedOrigin(options:SepidyarV1Credentials):string {
-  const insecure=options.origin==='http://78.39.83.109:8585'&&options.allowInsecureHttpForTesting===true;
+export const SEPIDYAR_V1_APPROVED_HTTP_ORIGIN='http://78.39.83.109:8585';
+
+export function isAllowedSepidyarV1Origin(origin:unknown):origin is string {
+  if(typeof origin!=='string')return false;
+  const normalized=origin.replace(/\/$/,'');
+  if(normalized===SEPIDYAR_V1_APPROVED_HTTP_ORIGIN)return true;
   let secure=false;
   try {
-    const parsed=new URL(options.origin);
+    const parsed=new URL(origin);
     secure=parsed.protocol==='https:'&&parsed.username===''&&parsed.password===''&&
       parsed.pathname==='/'&&parsed.search===''&&parsed.hash===''&&
-      parsed.hostname.length>0&&parsed.origin===options.origin.replace(/\/$/,'');
+      parsed.hostname.length>0&&parsed.origin===normalized;
   } catch { secure=false; }
-  if(!insecure&&!secure)throw new SepidyarV1ReadError('SEPIDYAR_V1_ORIGIN_NOT_ALLOWED');
+  return secure;
+}
+function allowedOrigin(options:SepidyarV1Credentials):string {
+  if(!isAllowedSepidyarV1Origin(options.origin))throw new SepidyarV1ReadError('SEPIDYAR_V1_ORIGIN_NOT_ALLOWED');
   if(typeof options.username!=='string'||!options.username.trim()||options.username.length>200||
      typeof options.password!=='string'||!options.password||options.password.length>500)
     throw new SepidyarV1ReadError('SEPIDYAR_V1_CREDENTIALS_INVALID');

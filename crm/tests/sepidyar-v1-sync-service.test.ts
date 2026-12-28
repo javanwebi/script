@@ -20,11 +20,11 @@ test('stores only AES-GCM ciphertext and the selected V1 resource allowlist',asy
  assert.equal(captured?.[2] instanceof Array,true);
 });
 
-test('rejects plaintext gateway origins before writing configuration',async()=>{
+test('rejects unapproved plaintext gateway origins before writing configuration',async()=>{
  let calls=0;
  const client={query:async()=>{calls++;return {rows:[]};}};
  await assert.rejects(configureSepidyarV1Sync(client,{
-  origin:'http://78.39.83.109:8585',username:'operator',password:'secret',resources:['customers']
+  origin:'http://78.39.83.109:8586',username:'operator',password:'secret',resources:['customers']
  },env),(error:unknown)=>error instanceof SepidyarV1SyncServiceError&&error.code==='SEPIDYAR_V1_ORIGIN_NOT_ALLOWED');
  assert.equal(calls,0);
 });
@@ -56,11 +56,11 @@ test('requires a 32-byte server-side encryption key',async()=>{
 });
 
 
-test('normalizes a trailing slash on the secure gateway origin before storage',async()=>{
+test('stores the approved HTTP gateway origin without a trailing slash',async()=>{
  let captured:unknown[]|undefined;
  const client={query:async(_sql:string,values:unknown[]=[])=>(captured=values,{rows:[{generation:'2'}],rowCount:1})};
  await configureSepidyarV1Sync(client,{
-  origin:'https://gateway.example.test/',username:'operator',password:'secret',resources:['customers']
+  origin:'http://78.39.83.109:8585/',username:'operator',password:'secret',resources:['customers']
  },env);
- assert.equal(captured?.[1],'https://gateway.example.test');
+ assert.equal(captured?.[1],'http://78.39.83.109:8585');
 });

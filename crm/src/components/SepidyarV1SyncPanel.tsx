@@ -7,7 +7,7 @@ type ResourceState={resource:Resource;state:string;lastAttemptAt:string|null;las
 type SyncStatus={configured:boolean;origin?:string;resources:Resource[];enabled?:boolean;generation?:number;state?:string;lastAttemptAt?:string|null;lastSuccessAt?:string|null;items?:ResourceState[]};
 const resourceLabels:Record<Resource,string>={customers:'مشتریان',products:'کالاها',stockSummary:'خلاصه موجودی',warehouses:'انبارها'};
 const errorLabels:Record<string,string>={
- SEPIDYAR_V1_ORIGIN_NOT_ALLOWED:'آدرس باید HTTPS معتبر باشد؛ HTTP عمومی پذیرفته نیست.',
+ SEPIDYAR_V1_ORIGIN_NOT_ALLOWED:'آدرس سپیدیار معتبر نیست. از آدرس ثبت‌شده سرور استفاده کنید.',
  SEPIDYAR_V1_AUTH_REJECTED:'نام کاربری یا رمز سپیدیار تأیید نشد.',
  SEPIDYAR_V1_LOGIN_REJECTED:'درخواست ورود توسط سپیدیار رد شد.',
  SEPIDYAR_V1_TOKEN_MISSING:'توکن JWT از پاسخ ورود دریافت نشد.',
@@ -25,7 +25,7 @@ async function api(path:string,init:RequestInit={}){
 }
 function date(value?:string|null){if(!value)return '—';const parsed=new Date(value);return Number.isFinite(parsed.getTime())?parsed.toLocaleString('fa-IR'): '—';}
 export default function SepidyarV1SyncPanel(){
- const [origin,setOrigin]=useState('https://');
+ const [origin,setOrigin]=useState('http://78.39.83.109:8585');
  const [username,setUsername]=useState('');
  const [password,setPassword]=useState('');
  const [selected,setSelected]=useState<Resource[]>(['customers','products','stockSummary','warehouses']);
@@ -77,10 +77,9 @@ export default function SepidyarV1SyncPanel(){
   <div className="flex flex-wrap items-start justify-between gap-3">
    <div><div className="flex items-center gap-2 text-slate-900"><Database size={19}/><h2 className="text-lg font-bold">اتصال مستقیم سپیدیار V1</h2></div>
     <p className="mt-1 max-w-3xl text-sm leading-6 text-slate-600">موتور مستقل JWT؛ جدا از پروتکل Native V101. اطلاعات ورود فقط به‌صورت رمزنگاری‌شده در PostgreSQL ذخیره می‌شود. انتخاب موجودی به‌صورت خودکار کالاها و انبارها را هم انتخاب می‌کند.</p></div>
-   <span className="rounded-full bg-amber-50 px-3 py-1 text-xs font-medium text-amber-800">نیازمند HTTPS امن</span>
   </div>
   <form onSubmit={configure} className="mt-5 grid gap-3 md:grid-cols-2">
-   <label className="text-sm font-medium text-slate-700">آدرس امن Gateway<input required type="url" value={origin} onChange={e=>setOrigin(e.target.value)} placeholder="https://gateway.example.com" className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-left" dir="ltr"/></label>
+   <label className="text-sm font-medium text-slate-700">آدرس سرور سپیدیار<input required type="url" value={origin} onChange={e=>setOrigin(e.target.value)} placeholder="http://78.39.83.109:8585" className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-left" dir="ltr"/></label>
    <label className="text-sm font-medium text-slate-700">نام کاربری سپیدیار<input required autoComplete="username" value={username} onChange={e=>setUsername(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" dir="ltr"/></label>
    <label className="text-sm font-medium text-slate-700 md:col-span-2">رمز عبور سپیدیار<input required type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" dir="ltr"/></label>
    <div className="md:col-span-2"><p className="mb-2 text-sm font-semibold text-slate-800">منابع تأییدشده برای دریافت</p>
