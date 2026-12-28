@@ -98,6 +98,7 @@ export const CRM_ENDPOINT_POLICIES: readonly Policy[] = [
   policy('GET', '/api/crm/sepidar/prices', 'price_lists', 'view'),
   policy('GET', '/api/crm/sepidar/stock', 'supply', 'view'),
   policy('GET', '/api/crm/sepidar/customer-import', 'integrations', 'view'),
+  policy('POST', '/api/crm/sepidar/login-import', 'integrations', 'edit', { special: 'super-admin' }),
   policy('GET', '/api/crm/sepidar/resource-preview', 'integrations', 'view'),
   policy('POST', '/api/crm/sepidar/resource-preview', 'integrations', 'view'),
   policy('PUT', '/api/integrations/website/config', 'integrations', 'edit'),
