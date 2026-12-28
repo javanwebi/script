@@ -90,3 +90,13 @@ The separate JWT V1 adapter remains limited to its four independently verified r
 ## Customer source identity
 
 Imported Party/Get contacts are now stored with `crm.contacts.source_system='sepidyar_v1'` and a stable `external_id` derived from the source binding plus `partyId`. Migration `0012_crm_sepidyar_v1_contact_source.sql` extends the existing source-system check without changing existing values. The contact importer updates only records already owned by `sepidyar_v1`; a matching manually owned CRM accounting code is treated as a conflict, not adopted or overwritten.
+
+
+## Normalized product and inventory destinations
+
+Migration `0013_crm_sepidyar_v1_operational_reference_tables.sql` adds source-owned relational destinations based on the observed live response fields:
+- `crm.sepidyar_v1_products`: itemID, code, title, unit, unitRef, saleUnitRef, sellable and isActive.
+- `crm.sepidyar_v1_warehouses`: stockID, code, title, phone, address, accountSLRef and isActive.
+- `crm.sepidyar_v1_stock_balances`: itemStockSummaryID, itemRef, stockRef, tracingRef, unitRef, fiscalYearRef, quantities and the returned item/stock/unit/fiscal-year labels.
+
+All three retain `source_binding`, external IDs, generation, read timestamp and the original source record. Stock rows have foreign keys to the same source's product and warehouse rows; selection automatically requires both dependencies and the worker processes products, warehouses, then stock. These source-owned tables do not overwrite manually curated `crm.price_list_items` or A–E prices. The remaining work is to connect the CRM catalog, inventory and sales screens to these verified source tables through explicit read paths.
