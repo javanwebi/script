@@ -1,11 +1,15 @@
 /**
  * Standalone diagnostics. Run on the trusted CRM server, using the existing
- * operator-approved credential file. No database or application writes.
+ * operator-approved credential file or the encrypted, live CRM sync configuration.
+ * The database connection is forced read-only. No application or data writes.
  * Documents remain disabled unless the vendor has confirmed read-only semantics.
- * Usage: node probe-sepidyar-v1-remaining.mjs [--confirm-document-reads]
+ * Usage: node probe-sepidyar-v1-remaining.mjs [--configured-db] [--confirm-document-reads]
  */
 import fs from 'node:fs/promises';
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import {createRequire} from 'node:module';
+import path from 'node:path';
 
 const ORIGIN = 'http://78.39.83.109:8585';
 const LIMIT = 2 * 1024 * 1024;
@@ -48,10 +52,19 @@ async function boundedJson(response) {
 }
 function requestSchema(spec,name) {
   const operation=spec?.paths?.['/api/v1/'+name+'/Get']?.post;
-  let schema=operation?.requestBody?.content?.['application/json']?.schema;
-  if(schema?.$ref?.startsWith('#/components/schemas/'))
-    schema=spec?.components?.schemas?.[schema.$ref.split('/').pop()];
-  return {properties:schema?.properties??{}, required:schema?.required??[]};
+  const root=operation?.requestBody?.content?.['application/json']?.schema;
+  const properties={},required=new Set(),visited=new Set();
+  function visit(schema,depth=0){
+    if(!schema||typeof schema!=='object'||depth>12||visited.has(schema))return;
+    visited.add(schema);
+    if(typeof schema.$ref==='string'&&schema.$ref.startsWith('#/components/schemas/'))
+      visit(spec?.components?.schemas?.[schema.$ref.split('/').pop()],depth+1);
+    if(Array.isArray(schema.allOf))for(const parent of schema.allOf)visit(parent,depth+1);
+    if(schema.properties&&typeof schema.properties==='object')Object.assign(properties,schema.properties);
+    if(Array.isArray(schema.required))for(const key of schema.required)if(typeof key==='string')required.add(key);
+  }
+  visit(root);
+  return {properties,required:[...required]};
 }
 function requestBody(schema,extra={}) {
   if(!Object.hasOwn(schema.properties,'take')||!Object.hasOwn(schema.properties,'skip')) return null;
@@ -93,7 +106,19 @@ async function inspect(credentials,request=fetch,allowDocuments=false,report=con
   try { saleTypeRef=await sample('SaleType','saletype','saleTypeId'); } catch {}
   for(const name of names) {
     const schema=requestSchema(spec,name);
-    const meta={resource:name,schemaFields:Object.keys(schema.properties),required:schema.required};
+    // Emit documented filter types and enums, never live row values or error messages.
+    const filterContract=Object.fromEntries(Object.entries(schema.properties).slice(0,100).map(([field,definition])=>{
+      let value=definition;
+      if(value?.$ref?.startsWith('#/components/schemas/'))
+        value=spec?.components?.schemas?.[value.$ref.split('/').pop()]??value;
+      const info={type:typeof value?.type==='string'?value.type:null};
+      if(Array.isArray(value?.enum))info.enum=value.enum.filter(v=>typeof v==='number'||typeof v==='boolean'||
+        (typeof v==='string'&&/^[A-Za-z0-9_-]{1,60}$/.test(v))).slice(0,30);
+      if(typeof value?.default==='number'||typeof value?.default==='boolean')info.default=value.default;
+      return [field,info];
+    }));
+    const meta={resource:name,schemaFields:Object.keys(schema.properties),required:schema.required,filterContract};
+    if(name==='PriceNoteItem')meta.filterAvailability={itemRef:Boolean(itemRef),saleTypeRef:Boolean(saleTypeRef)};
     if(['Quotation','Invoice','ReturnedInvoice'].includes(name)&&!allowDocuments){
       report({...meta,state:'vendor_read_confirmation_required'});continue;
     }
@@ -113,6 +138,51 @@ async function inspect(credentials,request=fetch,allowDocuments=false,report=con
         shape:succeeded&&result.http===200?shape(data?.data):null});
     } catch {report({...meta,state:'probe_failed'});}
   }
+}
+function decryptConfiguredCredentials(row,rawKey){
+  if(!row||row.origin!==ORIGIN||typeof row.encrypted_credentials!=='string'||
+    typeof rawKey!=='string'||!rawKey)throw Error('CONFIGURATION_UNAVAILABLE');
+  const key=Buffer.from(rawKey,/^[a-f0-9]{64}$/i.test(rawKey)?'hex':'base64');
+  if(key.length!==32)throw Error('CONFIGURATION_KEY_INVALID');
+  const fields=row.encrypted_credentials.split('.');
+  if(fields.length!==4||fields[0]!=='v1')throw Error('CONFIGURATION_FORMAT_INVALID');
+  const [,iv,tag,data]=fields;
+  let plaintext;
+  try {
+    const decipher=crypto.createDecipheriv('aes-256-gcm',key,Buffer.from(iv,'base64url'));
+    decipher.setAuthTag(Buffer.from(tag,'base64url'));
+    plaintext=Buffer.concat([decipher.update(Buffer.from(data,'base64url')),decipher.final()]);
+    const credentials=JSON.parse(plaintext.toString('utf8'));
+    if(typeof credentials.username!=='string'||!credentials.username||
+      typeof credentials.password!=='string'||!credentials.password)throw Error('CONFIGURATION_INVALID');
+    return {origin:row.origin,username:credentials.username,password:credentials.password};
+  } finally {key.fill(0);plaintext?.fill(0);}
+}
+async function loadConfiguredCredentials(){
+  const url=new URL(process.env.DATABASE_URL);
+  for(const key of ['sslmode','sslrootcert','sslcert','sslkey','ssl','options'])
+    url.searchParams.delete(key);
+  const require=createRequire(path.join(process.cwd(),'package.json'));
+  const {Client}=require('pg');
+  const ca=process.env.DATABASE_CA_CERT||
+    await fs.readFile(path.join(process.cwd(),'../certs/supabase-root-2021-ca.crt'),'utf8');
+  const db=new Client({
+    connectionString:url.toString(),
+    ssl:{rejectUnauthorized:true,ca},
+    options:'-c default_transaction_read_only=on',
+    connectionTimeoutMillis:10000,
+    statement_timeout:10000,
+    query_timeout:12000
+  });
+  let row;
+  await db.connect();
+  try{
+    await db.query('BEGIN READ ONLY');
+    const result=await db.query('SELECT origin,encrypted_credentials FROM crm.sepidyar_v1_sync_config WHERE id=1');
+    row=result.rows[0];
+    await db.query('ROLLBACK');
+  } finally {await db.end();}
+  return decryptConfiguredCredentials(row,process.env.CRM_SEPIDYAR_V1_ENCRYPTION_KEY);
 }
 async function selfTest(){
   const reports=[],paths=[];
@@ -136,12 +206,26 @@ async function selfTest(){
   assert.ok(!JSON.stringify(reports).includes('PRIVATE_VALUE'));
   assert.ok(!JSON.stringify(reports).includes('test.token'));
   assert.deepEqual(requestBody({properties:{take:{},skip:{}},required:['other']}),null);
+  // Test encryption compatibility without using or exposing live credentials.
+  const key=crypto.randomBytes(32),iv=crypto.randomBytes(12);
+  const cipher=crypto.createCipheriv('aes-256-gcm',key,iv);
+  const encrypted=Buffer.concat([cipher.update(JSON.stringify({username:'fixture',password:'fixture-secret'})),cipher.final()]);
+  const row={origin:ORIGIN,encrypted_credentials:['v1',iv.toString('base64url'),cipher.getAuthTag().toString('base64url'),encrypted.toString('base64url')].join('.')};
+  assert.deepEqual(decryptConfiguredCredentials(row,key.toString('base64')),{origin:ORIGIN,username:'fixture',password:'fixture-secret'});
+  assert.deepEqual(decryptConfiguredCredentials(row,key.toString('hex')),{origin:ORIGIN,username:'fixture',password:'fixture-secret'});
+  assert.throws(()=>decryptConfiguredCredentials({...row,origin:'https://example.test'},key.toString('hex')));
+  assert.throws(()=>decryptConfiguredCredentials(row,Buffer.alloc(32).toString('hex')));
+  const inherited={paths:{'/api/v1/Grouping/Get':{post:{requestBody:{content:{'application/json':{schema:{$ref:'#/components/schemas/Grouping'}}}}}}},components:{schemas:{Paging:{properties:{take:{},skip:{}},required:['take']},Grouping:{allOf:[{$ref:'#/components/schemas/Paging'},{properties:{groupType:{enum:[1,2]}}}]}}}};
+  assert.deepEqual(requestBody(requestSchema(inherited,'Grouping')),{take:1,skip:0});
+  assert.deepEqual(Object.keys(requestSchema(inherited,'Grouping').properties),['take','skip','groupType']);
   console.log('SELF_TEST_OK');
 }
 if(process.argv.includes('--self-test')) await selfTest();
 else {
   try {
-    const creds=JSON.parse(await fs.readFile('/workspace/.sepidar-login-test.json','utf8'));
+    const creds=process.argv.includes('--configured-db')
+      ?await loadConfiguredCredentials()
+      :JSON.parse(await fs.readFile('/workspace/.sepidar-login-test.json','utf8'));
     await inspect(creds,fetch,process.argv.includes(CONFIRM),result=>console.log(JSON.stringify(result)));
-  } catch {console.error('PROBE_FAILED: check the approved credential file, connection and Swagger availability.');process.exitCode=1;}
+  } catch {console.error('PROBE_FAILED: check the selected credential source, connection and Swagger availability.');process.exitCode=1;}
 }
