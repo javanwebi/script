@@ -1,6 +1,8 @@
 import crypto from 'node:crypto';
 import { transaction } from '../../server/db/connection.ts';
 import { fetchSepidyarV1Resources, type SepidyarV1Credentials, type SepidyarV1Resource } from './sepidyarV1ReadClient.ts';
+import { normalizeSepidyarParty } from './sepidyarLoginClient.ts';
+import { applySepidyarContactSync, planSepidyarContactSync } from './sepidyarContactSync.ts';
 
 type Sql = { query(sql:string, values?:unknown[]):Promise<{rows:any[];rowCount?:number|null}> };
 type Resource = SepidyarV1Resource;
@@ -147,6 +149,14 @@ export async function runSepidyarV1SyncCycle(
             last_error_code=NULL,last_row_count=EXCLUDED.last_row_count,updated_at=now()
         `,[config.source_binding,resource,config.generation,snapshot.rows.length]);
       });
+      if(resource==='customers'){
+        const contacts=snapshot.rows.map(normalizeSepidyarParty).filter(row=>row.isCustomer);
+        await transaction(async client=>{
+          const plan=await planSepidyarContactSync(client,contacts,String(config.origin),creds.username);
+          if(plan.conflict>0)throw new SepidyarV1SyncServiceError('SEPIDYAR_V1_CUSTOMER_LINK_CONFLICT');
+          await applySepidyarContactSync(client,contacts,String(config.origin),creds.username,plan.digest);
+        });
+      }
       outcomes.push({resource,state:'ok',rowCount:snapshot.rows.length});
     }catch(error){
       const code=error instanceof Error&&/^SEPIDYAR_[A-Z0-9_]+$/.test(error.message)?error.message:'SEPIDYAR_V1_RESOURCE_FAILED';
