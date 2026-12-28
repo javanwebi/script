@@ -7,12 +7,12 @@ const path='/api/crm/sepidar/resource-preview';
 // CRM staff authentication is separate from the Sepidar Login Token.
 // Every request, including status and background refresh, must carry the
 // current in-memory CRM Bearer token; never persist or forward it to Sepidar.
-async function sepidarRequest(options: RequestInit = {}): Promise<Response> {
+async function sepidarRequest(options: RequestInit = {}, requestPath = path): Promise<Response> {
  const staffToken=getAuthToken();
  const headers=new Headers(options.headers);
  const bearer=getStaffBearerToken();
  if(bearer)headers.set('Authorization',`Bearer ${bearer}`);
- const response=await fetch(path,{...options,headers,credentials:'same-origin',cache:'no-store'});
+ const response=await fetch(requestPath,{...options,headers,credentials:'same-origin',cache:'no-store'});
  if(staffToken!==getAuthToken())throw new DOMException('Request belongs to an obsolete CRM session.','AbortError');
  return response;
 }
