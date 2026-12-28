@@ -6,5 +6,9 @@ ALTER TABLE crm.sepidar_sync_config
   DROP CONSTRAINT IF EXISTS sepidar_sync_config_resources_check;
 ALTER TABLE crm.sepidar_sync_config
   ADD CONSTRAINT sepidar_sync_config_resources_check
-  CHECK (cardinality(resources) BETWEEN 1 AND 13);
+  CHECK (
+    cardinality(resources) BETWEEN 1 AND 13 AND
+    resources <@ ARRAY['customers','products','prices','warehouses','stock','proformas','invoices',
+      'units','properties','customerGroups','saleTypes','currencies','administrativeDivisions']::text[]
+  );
 COMMIT;
