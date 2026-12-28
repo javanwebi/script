@@ -77,6 +77,7 @@ import { assertCrmRuntimeDatabase, crmRuntimeDatabaseMode } from './server/postg
 import { checkSepidarSale,sepidarSalesRequired } from './server/sepidarSalesGate.ts';
 import { database } from '../server/db/connection.ts';
 import { startSepidarDurableSync } from './server/sepidarDurableSync.ts';
+import { startSepidyarLoginTestWorker } from './server/sepidyarLoginTestWorker.ts';
 import { createSepidarCustomerImportRouter } from './server/routes/sepidarCustomerImportRoutes.ts';
 import { createModuleDataRouter } from './server/routes/moduleDataRoutes.ts';
 import { crmAuthorizationMiddleware } from './server/authorization.ts';
@@ -4118,7 +4119,10 @@ async function startServer() {
     );
     if (!CRM_PREVIEW_MODE) {
       startSanatpishBackgroundPoller(postgresCrmRuntime?.runWithSnapshot);
-      if (postgresCrmRuntime) startSepidarDurableSync();
+      if (postgresCrmRuntime) {
+        startSepidarDurableSync();
+        startSepidyarLoginTestWorker();
+      }
       startRealtimeHeartbeat();
       startRealtimeBroadcaster();
     } else {
