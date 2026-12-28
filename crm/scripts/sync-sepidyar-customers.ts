@@ -9,7 +9,7 @@ function readLine(label:string):Promise<string>{
     const onData=(chunk:Buffer)=>{
       for(const byte of chunk){
         if(byte===3){cleanup();reject(new Error('CANCELLED'));return;}
-        if(byte===10||byte===13){cleanup();process.stdout.write('\\n');resolve(value);return;}
+        if(byte===10||byte===13){cleanup();process.stdout.write('\n');resolve(value);return;}
         if(byte===127||byte===8){value=value.slice(0,-1);continue;}
         if(byte>=32&&byte<=126)value+=String.fromCharCode(byte);
       }
@@ -26,7 +26,7 @@ async function readSecret(label:string):Promise<string>{
     const onData=(chunk:Buffer)=>{
       for(const byte of chunk){
         if(byte===3){cleanup();reject(new Error('CANCELLED'));return;}
-        if(byte===10||byte===13){cleanup();process.stdout.write('\\n');resolve(value);return;}
+        if(byte===10||byte===13){cleanup();process.stdout.write('\n');resolve(value);return;}
         if(byte===127||byte===8){value=value.slice(0,-1);continue;}
         if(byte>=32&&byte<=126)value+=String.fromCharCode(byte);
       }
@@ -56,14 +56,14 @@ async function main(){
       'PARTY_TYPE_COUNTS: '+JSON.stringify(rows.reduce((acc,row)=>{const key=row.partyType??'null';acc[key]=(acc[key]??0)+1;return acc;},{} as Record<string,number>)),
       'TITLE_PRESENT: '+rows.filter(row=>Boolean(row.title)).length,
       'MODE: '+(apply?'APPLY':'DRY_RUN'),
-    ].join('\\n')+'\\n');
+    ].join('\n')+'\n');
     if(!apply){
-      process.stdout.write('NO_DATABASE_CHANGES. Re-run with --apply only after reviewing this plan.\\n');
+      process.stdout.write('NO_DATABASE_CHANGES. Re-run with --apply only after reviewing this plan.\n');
       return;
     }
     if(plan.conflict)throw new Error('SEPIDYAR_IMPORT_CONFLICTS_REQUIRE_REVIEW');
     const result=await transaction(client=>applySepidyarContactSync(client,rows,origin,username,plan.digest));
-    process.stdout.write('DATABASE_SYNC: SUCCESS\\nCREATED: '+result.created+'\\nUPDATED: '+result.updated+'\\nTOTAL: '+result.total+'\\n');
+    process.stdout.write('DATABASE_SYNC: SUCCESS\\nCREATED: '+result.created+'\nUPDATED: '+result.updated+'\nTOTAL: '+result.total+'\n');
   }finally{
     await database().end();
   }
@@ -71,6 +71,6 @@ async function main(){
 main().catch(error=>{
   const code=error instanceof SepidyarLoginError?error.code:
     error instanceof Error&&/^[A-Z0-9_]+$/.test(error.message)?error.message:'SEPIDYAR_SYNC_FAILED';
-  process.stderr.write('SEPIDYAR_SYNC_ERROR: '+code+'\\n');
+  process.stderr.write('SEPIDYAR_SYNC_ERROR: '+code+'\n');
   process.exitCode=1;
 });
