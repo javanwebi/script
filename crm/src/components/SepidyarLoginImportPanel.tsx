@@ -3,8 +3,16 @@ import { useRef, useState, type FormEvent } from 'react';
 type Preview = { total:number; create:number; update:number; conflicts:number; digest:string };
 type Result = { created:number; updated:number; total:number; syncedAt:string };
 const endpoint='/api/crm/sepidar/login-import';
+const messages:Record<string,string>={
+  SEPIDYAR_IMPORT_DISABLED:'ورود مشتریان در تنظیمات سرور هنوز فعال نشده است.',
+  SEPIDYAR_IMPORT_CONFLICTS_REQUIRE_REVIEW:'تداخل کد مشتری وجود دارد؛ پیش از ثبت باید بررسی شود.',
+  SEPIDYAR_IMPORT_PLAN_CHANGED:'داده‌ها پس از پیش‌نمایش تغییر کردند؛ دوباره بررسی کنید.',
+  SEPIDYAR_IMPORT_UNKNOWN_PARTY_TYPE:'نوع برخی مشتریان سپیدیار مشخص نیست؛ برای جلوگیری از ثبت اشتباه، عملیات متوقف شد.',
+  SEPIDYAR_IMPORT_BUSY:'همگام‌سازی دیگری در حال انجام است.',
+  SEPIDYAR_IMPORT_UNAVAILABLE:'ارتباط با سپیدیار یا پایگاه داده برقرار نشد.',
+};
 
-export function SepidyarLoginImportPanel({request}:{request:(options:RequestInit)=>Promise<Response>}) {
+export function SepidyarLoginImportPanel({request}:{request:(options:RequestInit,requestPath:string)=>Promise<Response>}) {
   const username=useRef<HTMLInputElement>(null);
   const password=useRef<HTMLInputElement>(null);
   const [preview,setPreview]=useState<Preview|null>(null);
@@ -18,14 +26,14 @@ export function SepidyarLoginImportPanel({request}:{request:(options:RequestInit
     try{
       const response=await request({method:'POST',headers:{'Content-Type':'application/json'},
         body:JSON.stringify({mode,username:username.current.value,password:password.current.value,
-          ...(mode==='apply'?{digest:preview?.digest}:{})})});
+          ...(mode==='apply'?{digest:preview?.digest}:{})})},endpoint);
       const data=await response.json();
       if(!response.ok||!data.ok)throw new Error(typeof data.code==='string'?data.code:'SEPIDYAR_IMPORT_UNAVAILABLE');
       if(mode==='preview')setPreview({total:data.total,create:data.create,update:data.update,
         conflicts:data.conflicts,digest:data.digest});
       else {setResult({created:data.created,updated:data.updated,total:data.total,syncedAt:data.syncedAt});
         setPreview(null);if(password.current)password.current.value='';}
-    }catch(cause){setError(cause instanceof Error?cause.message:'SEPIDYAR_IMPORT_UNAVAILABLE');
+    }catch(cause){setError(messages[cause instanceof Error?cause.message:'SEPIDYAR_IMPORT_UNAVAILABLE']??'عملیات انجام نشد؛ وضعیت اتصال و اطلاعات ورود را بررسی کنید.');
       if(mode==='apply')setPreview(null);
     }finally{setBusy(false);}
   }
