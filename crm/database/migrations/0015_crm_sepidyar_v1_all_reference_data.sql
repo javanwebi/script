@@ -7,10 +7,11 @@ ALTER TABLE crm.sepidyar_v1_sync_config
   DROP CONSTRAINT IF EXISTS sepidyar_v1_sync_config_resources_check;
 ALTER TABLE crm.sepidyar_v1_sync_config
   ADD CONSTRAINT sepidyar_v1_sync_config_resources_check CHECK (
-    cardinality(resources) BETWEEN 1 AND 11 AND
+    cardinality(resources) BETWEEN 1 AND 14 AND
     resources <@ ARRAY[
       'customers','products','stockSummary','warehouses',
-      'partyPhones','partyAddresses','itemStocks','units','saleTypes','locations','currencies'
+      'partyPhones','partyAddresses','itemStocks','units','saleTypes','locations','currencies',
+      'quotations','invoices','returnedInvoices'
     ]::text[]
   );
 
@@ -20,7 +21,8 @@ ALTER TABLE crm.sepidyar_v1_sync_resource_state
   ADD CONSTRAINT sepidyar_v1_sync_resource_state_resource_check CHECK (
     resource IN (
       'customers','products','stockSummary','warehouses',
-      'partyPhones','partyAddresses','itemStocks','units','saleTypes','locations','currencies'
+      'partyPhones','partyAddresses','itemStocks','units','saleTypes','locations','currencies',
+      'quotations','invoices','returnedInvoices'
     )
   );
 
@@ -30,7 +32,8 @@ ALTER TABLE crm.sepidyar_v1_sync_snapshots
   ADD CONSTRAINT sepidyar_v1_sync_snapshots_resource_check CHECK (
     resource IN (
       'customers','products','stockSummary','warehouses',
-      'partyPhones','partyAddresses','itemStocks','units','saleTypes','locations','currencies'
+      'partyPhones','partyAddresses','itemStocks','units','saleTypes','locations','currencies',
+      'quotations','invoices','returnedInvoices'
     )
   );
 
