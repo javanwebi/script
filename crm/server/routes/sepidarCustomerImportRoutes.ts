@@ -10,7 +10,7 @@ import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
 import { requireStaffAuth } from '../auth.ts';
 import { sepidarCustomerFeaturePolicy } from '../sepidarCustomerImport.ts';
-import { verifySepidyarV1Login, SepidyarV1ReadError, type SepidyarV1Resource } from '../sepidyarV1ReadClient.ts';
+import { verifySepidyarV1Login, SepidyarV1ReadError } from '../sepidyarV1ReadClient.ts';
 import { configureSepidyarV1Sync, runSepidyarV1SyncCycle, SepidyarV1SyncServiceError } from '../sepidyarV1SyncService.ts';
 
 function isPublicIpv4(address:string):boolean {
