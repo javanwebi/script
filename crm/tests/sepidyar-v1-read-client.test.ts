@@ -72,3 +72,23 @@ test('allows the exact operator-approved HTTP host only with explicit test opt-i
  },['warehouses'],request);
  assert.equal(result.rows.length,1);
 });
+
+
+test('reads every page when a source returns a full page and preserves stable identity order',async()=>{
+ const offsets:number[]=[];
+ const request:typeof fetch=async(input,init:RequestInit={})=>{
+  const url=String(input);
+  if(url.endsWith('/Login'))return Response.json({success:true,data:{token}});
+  const body=JSON.parse(String(init.body));
+  offsets.push(body.skip);
+  const rows=body.skip===0
+   ?Array.from({length:100},(_,i)=>({stockID:i+1,title:'Warehouse '+(i+1)}))
+   :[{stockID:101,title:'Warehouse 101'}];
+  return Response.json({success:true,data:{stocks:rows}});
+ };
+ const [snapshot]=await fetchSepidyarV1Resources(credentials,['warehouses'],request);
+ assert.deepEqual(offsets,[0,100]);
+ assert.equal(snapshot.rows.length,101);
+ assert.equal(snapshot.rows[0].stockID,1);
+ assert.equal(snapshot.rows[100].stockID,101);
+});
