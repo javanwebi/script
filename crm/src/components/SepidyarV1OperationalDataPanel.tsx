@@ -2,10 +2,11 @@ import {useEffect,useState} from 'react';
 import {getStaffBearerToken} from '../services/crmApi';
 import {Database,RefreshCw,AlertCircle} from 'lucide-react';
 
-type Resource='products'|'warehouses'|'stockSummary'|'partyPhones'|'partyAddresses'|'itemStocks'|'units'|'saleTypes'|'locations'|'currencies';
+type Resource='customers'|'products'|'warehouses'|'stockSummary'|'partyPhones'|'partyAddresses'|'itemStocks'|'units'|'saleTypes'|'locations'|'currencies';
 type Props={resource:Resource};
 type Result={status:string;records:Record<string,unknown>[];total:number;readAt:string|null;lastSuccessAt:string|null;errorCode:string|null;page:number;pageSize:number;totalPages:number;hasMore:boolean};
 const config:Record<Resource,{title:string;empty:string;columns:Array<[string,string]>}>={
+ customers:{title:'مشتریان سپیدیار',empty:'مشتری‌ای از سپیدیار دریافت نشده است.',columns:[['external_id','شناسه منبع'],['name','نام مشتری'],['type','نوع'],['phone','تلفن'],['email','ایمیل'],['customer_code','کد مشتری'],['accounting_code','کد حسابداری'],['city','شهر'],['address','نشانی'],['payment_profile_credit_limit','سقف اعتبار']]},
  products:{title:'کالاهای مرجع سپیدیار',empty:'هنوز کالایی از سپیدیار دریافت نشده است.',columns:[
   ['external_id','شناسه سپیدار'],['code','کد کالا'],['title','عنوان کالا'],['unit_title','واحد'],['unit_ref','شناسه واحد'],['is_active','فعال']
  ]},
@@ -15,8 +16,8 @@ const config:Record<Resource,{title:string;empty:string;columns:Array<[string,st
  stockSummary:{title:'موجودی کالا در انبارهای سپیدیار',empty:'هنوز موجودی از سپیدیار دریافت نشده است.',columns:[
   ['item_ref','شناسه کالا'],['item_code','کد کالا'],['item_title','عنوان کالا'],['warehouse_ref','شناسه انبار'],['stock_title','انبار'],['quantity','موجودی'],['unit_title','واحد'],['fiscal_year_title','سال مالی']
  ]},
- partyPhones:{title:'شماره تماس‌های مشتریان',empty:'شماره تماسی دریافت نشده است.',columns:[['external_id','شناسه'],['party_ref','شناسه مشتری'],['is_main','اصلی'],['type_code','نوع'],['phone','شماره تماس']]},
- partyAddresses:{title:'آدرس‌های مشتریان',empty:'آدرسی دریافت نشده است.',columns:[['external_id','شناسه'],['party_ref','شناسه مشتری'],['address','نشانی'],['location_ref','منطقه'],['zip_code','کد پستی'],['city_title','شهر'],['province_title','استان']]},
+ partyPhones:{title:'شماره تماس اشخاص سپیدیار',empty:'شماره تماسی دریافت نشده است.',columns:[['external_id','شناسه'],['party_ref','شناسه مشتری'],['is_main','اصلی'],['type_code','نوع'],['phone','شماره تماس']]},
+ partyAddresses:{title:'نشانی اشخاص سپیدیار',empty:'آدرسی دریافت نشده است.',columns:[['external_id','شناسه'],['party_ref','شناسه مشتری'],['address','نشانی'],['location_ref','منطقه'],['zip_code','کد پستی'],['city_title','شهر'],['province_title','استان']]},
  itemStocks:{title:'ارتباط کالا و انبار',empty:'جزئیات کالا و انبار دریافت نشده است.',columns:[['external_id','شناسه'],['item_ref','شناسه کالا'],['item_code','کد کالا'],['item_title','کالا'],['stock_ref','شناسه انبار'],['stock_code','کد انبار'],['stock_title','انبار']]},
  units:{title:'واحدهای اندازه‌گیری',empty:'واحدی دریافت نشده است.',columns:[['external_id','شناسه'],['title','عنوان واحد']]},
  saleTypes:{title:'انواع فروش',empty:'نوع فروشی دریافت نشده است.',columns:[['external_id','شناسه'],['number','شماره'],['title','عنوان']]},
