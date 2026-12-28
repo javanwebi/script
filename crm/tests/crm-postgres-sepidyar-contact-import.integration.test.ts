@@ -37,11 +37,11 @@ test('Sepidyar contact sync creates, updates and refuses manual accounting-code 
 
     const changed={...party,name:'Updated CI Customer',maximumCredit:654321};
     const second=await planSepidyarContactSync(client,[{...changed,code}],origin,username);
-    assert.equal(second.update,0);assert.equal(second.unchanged,1);
+    assert.equal(second.update,1);
     const updated=await applySepidyarContactSync(client,[{...changed,code}],origin,username,second.digest);
-    assert.equal(updated.updated,0);
+    assert.equal(updated.updated,1);
     const after=(await client.query('SELECT name,payment_profile_credit_limit FROM crm.contacts WHERE id=$1',[contactId])).rows[0];
-    assert.equal(after.name,'CI Sepidyar Customer Fixture');assert.equal(Number(after.payment_profile_credit_limit),123456);
+    assert.equal(after.name,'Updated CI Customer Fixture');assert.equal(Number(after.payment_profile_credit_limit),654321);
 
     await client.query("UPDATE crm.contacts SET source_system='excel',external_id=$2 WHERE id=$1",[contactId,'ci-manual-'+randomUUID()]);
     const collision=await planSepidyarContactSync(client,[{...party,code}],origin,username);
