@@ -149,6 +149,8 @@ export const crmApi = {
     }),
   sepidarOperationalPage: (resource:'prices'|'stock',offset:number,itemId:string,signal:AbortSignal) =>
     requestJson<{ok:boolean;data:SepidarOperationalPage}>(`/api/crm/sepidar/${resource}?${new URLSearchParams({offset:String(offset),...(itemId?{itemId}:{})})}`,{signal}),
+  sepidarProductsPage: (offset:number,signal:AbortSignal) =>
+    requestJson<{ok:boolean;data:{status:string;readAt:string|null;total:number;records:Record<string,unknown>[];hasMore:boolean;offset:number}}>(`/api/crm/sepidar/products?offset=${offset}`,{signal}),
   // Authentication & Sessions
   authStatus: (signal?: AbortSignal) =>
     requestJson<{ ok: boolean; requiresSetup: boolean; envAdminConfigured: boolean; companyName: string; authMode?: 'supabase' }>(
