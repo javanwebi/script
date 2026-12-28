@@ -105,20 +105,23 @@ export default function CustomerDossierPage({
   const [sourceDocs,setSourceDocs] = useState<Record<string,any>[]>([]);
   const [sourceDocsTotal,setSourceDocsTotal] = useState(0);
   const [sourceDocsStatus,setSourceDocsStatus] = useState('loading');
+  const [sourceDocsPage,setSourceDocsPage] = useState(1);
+  const [sourceDocsHasMore,setSourceDocsHasMore] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
     setSourceDocsStatus('loading');
-    crmApi.sepidyarV1CustomerDocuments(contact.id,1,25,controller.signal)
+    crmApi.sepidyarV1CustomerDocuments(contact.id,sourceDocsPage,25,controller.signal)
       .then(result => {
         setSourceDocs(result.data.records || []);
         setSourceDocsTotal(result.data.total || 0);
         setSourceDocsStatus(result.data.status || 'unknown');
+        setSourceDocsHasMore(result.data.hasMore === true);
       })
       .catch(error => {
         if (error?.name !== 'AbortError') setSourceDocsStatus('unavailable');
       });
     return () => controller.abort();
-  }, [contact.id]);
+  }, [contact.id,sourceDocsPage]);
 
   // Add colleague inline form
   const [showAddColleague, setShowAddColleague] = useState(false);
@@ -1274,13 +1277,14 @@ export default function CustomerDossierPage({
                 <p className="text-xs text-slate-400">برای این مشتری سندی در سپیدیار ثبت نشده است.</p>
               ) : (
                 <div className="space-y-2">
-                  {sourceDocs.slice(0,8).map((doc:any) => {
+                  {sourceDocs.map((doc:any) => {
                     const kind = doc.resource === 'quotations' ? 'پیش‌فاکتور سپیدیار'
                       : doc.resource === 'invoices' ? 'فاکتور سپیدیار' : 'برگشت فاکتور سپیدیار';
                     const amount = doc.net_price ?? doc.price;
                     return (
                       <div key={doc.resource + ':' + doc.external_id}
-                        className="rounded border border-slate-100 p-2 flex items-center justify-between gap-2">
+                        className="rounded border border-slate-100 p-2 space-y-2">
+                        <div className="flex items-center justify-between gap-2">
                         <div className="min-w-0">
                           <div className="text-xs font-bold text-slate-800 truncate">
                             {kind} {doc.document_number ? `#${toPersianDigits(doc.document_number)}` : `(${toPersianDigits(doc.external_id)})`}
@@ -1296,9 +1300,29 @@ export default function CustomerDossierPage({
                             : <div className="text-[10px] text-slate-400">مبلغ محدود</div>}
                           <div className="text-[10px] text-slate-400">منبع: سپیدیار</div>
                         </div>
+                        </div>
+                      {(doc.items || []).length > 0 && (
+                        <div className="mt-2 border-t border-slate-100 pt-2 space-y-1">
+                          {(doc.items || []).map((item:any) => (
+                            <div key={String(item.external_id)} className="flex items-center justify-between gap-2 text-[11px] text-slate-600">
+                              <span className="min-w-0 truncate">{item.item_title || item.item_code || `کالای ${toPersianDigits(item.item_ref)}`}</span>
+                              <span className="shrink-0 tabular-nums">{toPersianDigits(item.quantity ?? '—')} {item.unit_title || ''}</span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
                       </div>
                     );
                   })}
+                </div>
+              )}
+              {sourceDocsTotal > 25 && (
+                <div className="flex items-center justify-between border-t border-slate-100 pt-2">
+                  <button type="button" disabled={sourceDocsPage <= 1} onClick={() => setSourceDocsPage(page => Math.max(1,page-1))}
+                    className="rounded border border-slate-200 px-3 py-1.5 text-[11px] disabled:opacity-40">قبلی</button>
+                  <span className="text-[11px] text-slate-400">صفحه {toPersianDigits(sourceDocsPage)}</span>
+                  <button type="button" disabled={!sourceDocsHasMore} onClick={() => setSourceDocsPage(page => page+1)}
+                    className="rounded border border-slate-200 px-3 py-1.5 text-[11px] disabled:opacity-40">بعدی</button>
                 </div>
               )}
               <p className="text-[10px] text-slate-400">اسناد منبع فقط خواندنی هستند و از پیش‌فاکتورهای صادرشده در CRM جدا نگهداری می‌شوند.</p>
