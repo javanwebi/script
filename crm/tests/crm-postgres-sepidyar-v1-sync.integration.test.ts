@@ -96,14 +96,14 @@ test('normalizes products, warehouses and stock balances with enforced source de
   const url=String(input);
   if(url.endsWith('/api/auth/Authentication/Login'))return Response.json({success:true,data:{token}});
   if(url.endsWith('/api/v1/Item/Get'))return Response.json({success:true,data:{items:[{
-   itemID:601,code:'P-601',title:'CI Product',unit:'عدد',unitRef:1,saleUnitRef:1,
+   itemID:601,code:'P-601',title:'CI Product',unit:'عدد',unitRef:1,saleUnitRef:0,
    sellable:true,isActive:true
   }]}});
   if(url.endsWith('/api/v1/Stock/Get'))return Response.json({success:true,data:{stocks:[{
-   stockID:701,code:7,title:'CI Warehouse',phone:null,address:null,accountSLRef:1,isActive:true
+   stockID:701,code:7,title:'CI Warehouse',phone:null,address:null,accountSLRef:0,isActive:true
   }]}});
   if(url.endsWith('/api/v1/ItemStockSummary/Get'))return Response.json({success:true,data:{itemstocksummary:[{
-   itemStockSummaryID:801,stockRef:701,itemRef:601,tracingRef:null,unitRef:1,fiscalYearRef:1405,
+   itemStockSummaryID:801,stockRef:701,itemRef:601,tracingRef:0,unitRef:1,fiscalYearRef:1405,
    inputQuantity:10,outputQuantity:2,quantity:8,saleQuantity:1,saleWithReserveQuantity:2,
    feedFromClosingOperation:false,itemCode:'P-601',itemTitle:'CI Product',stockCode:'7',
    stockTitle:'CI Warehouse',unitTitle:'عدد',fiscalYearTitle:'1405'
@@ -123,9 +123,9 @@ test('normalizes products, warehouses and stock balances with enforced source de
   const stock=await client.query('SELECT external_id,item_ref,warehouse_ref,quantity FROM crm.sepidyar_v1_stock_balances WHERE source_binding=$1',[config.sourceBinding]);
   return {products:products.rows,warehouses:warehouses.rows,stock:stock.rows};
  });
- assert.deepEqual(rows.products,[{external_id:'601',code:'P-601',title:'CI Product',unit_title:'عدد',unit_ref:'1'}]);
- assert.deepEqual(rows.warehouses,[{external_id:'701',code:'7',title:'CI Warehouse'}]);
- assert.deepEqual(rows.stock,[{external_id:'801',item_ref:'601',warehouse_ref:'701',quantity:'8'}]);
+ assert.deepEqual(rows.products,[{external_id:'601',code:'P-601',title:'CI Product',unit_title:'عدد',unit_ref:'1',sale_unit_ref:null}]);
+ assert.deepEqual(rows.warehouses,[{external_id:'701',code:'7',title:'CI Warehouse',account_sl_ref:null}]);
+ assert.deepEqual(rows.stock,[{external_id:'801',item_ref:'601',warehouse_ref:'701',tracing_ref:null,quantity:'8'}]);
  await transaction(async client=>{
   await client.query('DELETE FROM crm.sepidyar_v1_stock_balances WHERE source_binding=$1',[config.sourceBinding]);
   await client.query('DELETE FROM crm.sepidyar_v1_products WHERE source_binding=$1',[config.sourceBinding]);
