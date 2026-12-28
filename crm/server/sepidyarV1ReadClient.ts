@@ -105,6 +105,17 @@ function unwrapRows(payload:unknown,arrayKey:string):unknown[] {
   return payload.data[arrayKey] as unknown[];
 }
 
+/** Verify credentials without retaining or exposing the short-lived JWT. */
+export async function verifySepidyarV1Login(
+  options:SepidyarV1Credentials,
+  request:typeof fetch=fetch,
+):Promise<void>{
+  const base=allowedOrigin(options);
+  const login=await postJson(request,new URL('/api/auth/Authentication/Login',base),
+    {username:options.username,password:options.password});
+  if(!pickToken(login))throw new SepidyarV1ReadError('SEPIDYAR_V1_TOKEN_MISSING');
+}
+
 /** Login once, then read each requested resource sequentially and completely. */
 export async function fetchSepidyarV1Resources(
   options:SepidyarV1Credentials,
