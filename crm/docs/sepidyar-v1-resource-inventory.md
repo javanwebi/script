@@ -63,7 +63,7 @@ Not production-ready. The current PR is an isolated adapter/probe foundation. It
 
 ## Durable V1 sync implementation status (2026-12-28)
 
-The branch now contains a first durable snapshot sync path for the four verified resources:
+The branch now contains a durable, per-resource sync path for eleven live-verified read resources:
 - AES-256-GCM encryption of username/password using the mandatory server-only `CRM_SEPIDYAR_V1_ENCRYPTION_KEY` (32 bytes, base64 or 64-character hex). The JWT is still obtained afresh for each sync and is never persisted.
 - Super-admin-only endpoints: `GET /api/crm/sepidyar-v1/status`, `POST /api/crm/sepidyar-v1/configure`, and `POST /api/crm/sepidyar-v1/sync`.
 - Configuration verifies JWT login before persisting the encrypted credentials and selected resource allowlist.
@@ -118,7 +118,7 @@ The operator's live read-only probe confirmed HTTP 200 and JSON envelopes for:
 - Location/Get: `data.locations`, stable key `locationId`, hierarchy field `parent`.
 - Currency/Get: `data.currencys`, stable key `currencyID`.
 
-These seven resources are enabled as read-only, paginated source records in the dedicated Sepidyar integration panel. Their observed fields are stored in typed relational columns in `crm.sepidyar_v1_reference_records`, uniquely keyed by `(source_binding, resource, external_id)`. A repeated import with an existing key uses `ON CONFLICT DO NOTHING`; it does not add a duplicate or replace the first imported values. No JSON/JSONB payload column is introduced. Product, warehouse and stock normalized tables and the original source snapshots likewise preserve first-imported records on duplicate keys. Repeated customer imports leave existing CRM contacts untouched.
+These seven resources are enabled as read-only, paginated source records in the dedicated Sepidyar integration panel. Their observed fields are stored in typed relational columns in `crm.sepidyar_v1_reference_records`, uniquely keyed by `(source_binding, resource, external_id)`. A repeated import with an existing key uses `ON CONFLICT DO UPDATE`; it refreshes the same source-owned row without creating a duplicate. CRM-managed commercial fields and manually maintained records remain outside this update boundary. No JSON/JSONB payload column is introduced. Product, warehouse and stock normalized tables and the original source snapshots likewise preserve first-imported records on duplicate keys. Repeated customer imports update only source-owned identity/profile fields on the exact linked `sepidyar_v1` contact; price lists, grade, owner, portal settings and manually maintained CRM fields remain untouched.
 
 Still blocked pending a successful live read and stable ID confirmation:
 - Grouping/Get: live HTTP 500.
