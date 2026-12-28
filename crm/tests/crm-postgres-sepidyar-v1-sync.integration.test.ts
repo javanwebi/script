@@ -1,0 +1,79 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {after} from 'node:test';
+import {closeDatabase,transaction} from '../../server/db/connection.ts';
+import {configureSepidyarV1Sync,runSepidyarV1SyncCycle} from '../server/sepidyarV1SyncService.ts';
+
+const databaseUrl=process.env.CRM_ROUNDTRIP_TEST_DATABASE_URL;
+if(!databaseUrl)throw new Error('CRM_ROUNDTRIP_TEST_DATABASE_URL_REQUIRED');
+process.env.DATA_BACKEND='postgres';
+process.env.DATABASE_URL=databaseUrl;
+process.env.DATABASE_ENV='test';
+process.env.DATABASE_SCHEMA='crm';
+process.env.CRM_SEPIDYAR_V1_ENCRYPTION_KEY=Buffer.alloc(32,9).toString('base64');
+after(async()=>{await closeDatabase();});
+
+test('persists V1 snapshots and syncs customers independently when another selected resource fails',async()=>{
+ const origin='https://v1-sync-ci.example.test';
+ const username='v1-sync-ci-operator';
+ const password='v1-sync-ci-password';
+ await transaction(async client=>{
+  await client.query('DELETE FROM crm.sepidyar_v1_sync_config WHERE id=1');
+  await client.query('DELETE FROM crm.sepidyar_v1_sync_resource_state');
+  await client.query('DELETE FROM crm.sepidyar_v1_sync_snapshots');
+  await client.query("DELETE FROM crm.contacts WHERE external_id LIKE 'sepidyar:%'");
+ });
+ const config=await transaction(client=>configureSepidyarV1Sync(client,{
+  origin,username,password,resources:['customers','products']
+ }));
+ const token='ci.header.signature-with-sufficient-length';
+ const request:typeof fetch=async(input)=>{
+  const url=String(input);
+  if(url.endsWith('/api/auth/Authentication/Login'))
+   return Response.json({success:true,data:{token}});
+  if(url.endsWith('/api/v1/Party/Get'))return Response.json({success:true,data:{party:[{
+   partyId:501,type:'1',name:'CI V1 Customer',lastName:'',code:'CI-V1-501',
+   isCustomer:true,phone:'02100000000',email:'ci-v1@example.test',maximumCredit:0
+  }]}});
+  if(url.endsWith('/api/v1/Item/Get'))
+   return Response.json({success:false,statusCode:500,message:'source query failed'});
+  throw new Error('unexpected V1 resource request');
+ };
+ const result=await runSepidyarV1SyncCycle(process.env,request);
+ assert.equal(result.claimed,true);
+ assert.deepEqual(result.resources,[
+  {resource:'customers',state:'ok',rowCount:1},
+  {resource:'products',state:'failed',rowCount:null}
+ ]);
+ const verified=await transaction(async client=>{
+  const contact=await client.query(
+   'SELECT id,name,source_system,external_id,accounting_code FROM crm.contacts WHERE external_id=$1',
+   ['sepidyar:'+config.sourceBinding+':501']
+  );
+  const snapshots=await client.query(
+   'SELECT resource,row_count FROM crm.sepidyar_v1_sync_snapshots WHERE source_binding=$1 ORDER BY resource',
+   [config.sourceBinding]
+  );
+  const states=await client.query(
+   'SELECT resource,state,last_row_count,last_error_code FROM crm.sepidyar_v1_sync_resource_state WHERE source_binding=$1 ORDER BY resource',
+   [config.sourceBinding]
+  );
+  const overall=await client.query('SELECT state,lease_token,lease_until FROM crm.sepidyar_v1_sync_config WHERE id=1');
+  return {contact:contact.rows,snapshots:snapshots.rows,states:states.rows,overall:overall.rows[0]};
+ });
+ assert.equal(verified.contact.length,1);
+ assert.equal(verified.contact[0].name,'CI V1 Customer');
+ assert.equal(verified.contact[0].source_system,'crm');
+ assert.deepEqual(verified.snapshots,[{resource:'customers',row_count:1}]);
+ assert.equal(verified.states.find(x=>x.resource==='customers')?.state,'ok');
+ assert.equal(verified.states.find(x=>x.resource==='products')?.state,'failed');
+ assert.equal(verified.overall.state,'partial');
+ assert.equal(verified.overall.lease_token,null);
+ assert.equal(verified.overall.lease_until,null);
+ await transaction(async client=>{
+  await client.query('DELETE FROM crm.contacts WHERE external_id=$1',['sepidyar:'+config.sourceBinding+':501']);
+  await client.query('DELETE FROM crm.sepidyar_v1_sync_resource_state WHERE source_binding=$1',[config.sourceBinding]);
+  await client.query('DELETE FROM crm.sepidyar_v1_sync_snapshots WHERE source_binding=$1',[config.sourceBinding]);
+  await client.query('DELETE FROM crm.sepidyar_v1_sync_config WHERE id=1');
+ });
+});
