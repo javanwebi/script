@@ -32,7 +32,7 @@ test('rejects plaintext gateway origins before writing configuration',async()=>{
 test('rejects unverified or duplicate resource selections',async()=>{
  let calls=0;
  const client={query:async()=>{calls++;return {rows:[]};}};
- for(const resources of [[],['prices'],['customers','customers'],['customers','products','stockSummary','warehouses','extra']]){
+ for(const resources of [[],['prices'],['customers','customers'],['stockSummary'],['products','stockSummary'],['customers','products','stockSummary','warehouses','extra']]){
   await assert.rejects(configureSepidyarV1Sync(client,{
    origin:'https://gateway.example.test',username:'operator',password:'secret',resources
   },env),{code:'SEPIDYAR_V1_SELECTION_INVALID'});
