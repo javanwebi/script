@@ -16,6 +16,7 @@ on:
       - 'crm/server/routes/sepidarCustomerImportRoutes.ts'
       - 'crm/tests/sepidyar-v1-read-client.test.ts'
       - 'crm/tests/sepidyar-v1-sync-service.test.ts'
+      - 'crm/tests/crm-postgres-sepidyar-v1-sync.integration.test.ts'
       - 'crm/src/components/SepidyarV1SyncPanel.tsx'
       - 'crm/src/components/SepidarConnectionView.tsx'
       - 'crm/server/sepidyarContactSync.ts'
@@ -139,6 +140,10 @@ jobs:
         run: |
           psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/migrations/0010_crm_sepidyar_v1_sync.sql
           psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/tests/verify_sepidyar_v1_sync.sql
+      - name: Verify durable V1 snapshots and independent customer upsert on PostgreSQL
+        env:
+          CRM_ROUNDTRIP_TEST_DATABASE_URL: postgresql://postgres:ci_only_not_production@127.0.0.1:5432/sanatpish_crm
+        run: node --import tsx --test crm/tests/crm-postgres-sepidyar-v1-sync.integration.test.ts
       - name: Verify Login-based Sepidyar contact import with real PostgreSQL
         env:
           CRM_ROUNDTRIP_TEST_DATABASE_URL: postgresql://postgres:ci_only_not_production@127.0.0.1:5432/sanatpish_crm
