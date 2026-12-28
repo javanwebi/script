@@ -291,7 +291,7 @@ export function SepidarResourcesPreviewPanel({kinds,central=false,liveOnly=false
    setError('');
    if(!enabled){setError(setupMessage[connectionStatus]||setupMessage.unavailable);return;}
    if(central&&selected.includes('customers')&&!customersEnabled){setError('خواندن مشتریان هنوز مجاز نیست.');return;}
-   if(central&&selected.length>selectionLimit){setError('در هر نوبت حداکثر هفت منبع انتخاب کنید.');return;}
+   if(central&&selected.length>selectionLimit){setError('در هر نوبت می‌توانید هر ۱۳ منبع را انتخاب کنید.');return;}
    if(central&&!selected.length){setError('حداقل یک بخش، مثلاً کالاها، انتخاب کنید.');return;}
    if(!central&&!resource){setError('بخش موردنظر را انتخاب کنید.');return;}
    const session=liveRead&&liveRead.expiresAt>Date.now()?liveRead:null;
@@ -403,11 +403,11 @@ export function SepidarResourcesPreviewPanel({kinds,central=false,liveOnly=false
          </aside>
        </div>
        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-         <div className="flex flex-wrap items-center justify-between gap-3"><div className="flex items-center gap-2"><span className="grid h-7 w-7 place-items-center rounded-lg bg-teal-50 text-sm font-bold text-teal-800">۲</span><div><h3 className="text-base font-bold text-slate-900">منابع اطلاعاتی</h3><p className="mt-1 text-xs text-slate-500">{selected.length} منبع انتخاب شده</p></div></div><div className="flex gap-2"><button type="button" disabled={!editable} onClick={()=>setSelected((enabled?available:all).filter(k=>!isReference(k)))} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold disabled:opacity-40">انتخاب منابع اصلی</button><button type="button" disabled={!editable} onClick={()=>setSelected([])} className="rounded-lg px-3 py-2 text-xs text-slate-600 disabled:opacity-40">لغو انتخاب</button></div></div>
+         <div className="flex flex-wrap items-center justify-between gap-3"><div className="flex items-center gap-2"><span className="grid h-7 w-7 place-items-center rounded-lg bg-teal-50 text-sm font-bold text-teal-800">۲</span><div><h3 className="text-base font-bold text-slate-900">منابع اطلاعاتی</h3><p className="mt-1 text-xs text-slate-500">{selected.length} منبع انتخاب شده</p></div></div><div className="flex gap-2"><button type="button" disabled={!editable} onClick={()=>setSelected((enabled?available:all).filter(k=>!isReference(k)))} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold disabled:opacity-40">انتخاب همه منابع</button><button type="button" disabled={!editable} onClick={()=>setSelected([])} className="rounded-lg px-3 py-2 text-xs text-slate-600 disabled:opacity-40">لغو انتخاب</button></div></div>
          {sourceCards(all.filter(k=>!isReference(k)))}
          <details className="mt-4 border-t border-slate-100 pt-4">
            <summary className="cursor-pointer text-sm font-semibold text-slate-800">داده‌های مرجع سپیدیار</summary>
-           <p className="mt-2 text-xs leading-6 text-slate-600">برای بررسی واحد، نوع فروش و ارز، منابع مرجع را انتخاب کنید. در نتایج تا ۵۰۰۰ ردیف، نام مرجع فقط در صورت تطبیق دقیق نمایش داده می‌شود. سقف هر دریافت: هفت منبع.</p>
+           <p className="mt-2 text-xs leading-6 text-slate-600">برای بررسی واحد، نوع فروش و ارز، منابع مرجع را انتخاب کنید. در نتایج تا ۵۰۰۰ ردیف، نام مرجع فقط در صورت تطبیق دقیق نمایش داده می‌شود. سقف دریافت برداشته شده است؛ امکان انتخاب هر ۱۳ منبع وجود دارد.</p>
            {sourceCards(all.filter(isReference))}
          </details>
          {durableAvailable&&<div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
