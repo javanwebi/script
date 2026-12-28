@@ -72,7 +72,13 @@ async function readJson(response:Response):Promise<unknown> {
 }
 function allowedOrigin(options:SepidyarV1Credentials):string {
   const insecure=options.origin==='http://78.39.83.109:8585'&&options.allowInsecureHttpForTesting===true;
-  const secure=/^https:\/\/[a-z0-9.-]+(?::443)?$/i.test(options.origin);
+  let secure=false;
+  try {
+    const parsed=new URL(options.origin);
+    secure=parsed.protocol==='https:'&&parsed.username===''&&parsed.password===''&&
+      parsed.pathname==='/'&&parsed.search===''&&parsed.hash===''&&
+      parsed.hostname.length>0&&parsed.origin===options.origin.replace(/\/$/,'');
+  } catch { secure=false; }
   if(!insecure&&!secure)throw new SepidyarV1ReadError('SEPIDYAR_V1_ORIGIN_NOT_ALLOWED');
   if(typeof options.username!=='string'||!options.username.trim()||options.username.length>200||
      typeof options.password!=='string'||!options.password||options.password.length>500)
@@ -143,3 +149,30 @@ export async function fetchSepidyarV1Resources(
   }
   return output;
 }
+
+
+test('accepts a pinned HTTPS origin on a non-default tunnel port',async()=>{
+ const request:typeof fetch=async(input)=>{
+  if(String(input).endsWith('/Login'))return Response.json({success:true,data:{token}});
+  return Response.json({success:true,data:{stocks:[{stockID:1,title:'Tunnel warehouse'}]}});
+ };
+ const [snapshot]=await fetchSepidyarV1Resources({
+  origin:'https://10.8.0.2:8443',username:'operator',password:'secret'
+ },['warehouses'],request);
+ assert.equal(snapshot.rows[0].stockID,1);
+});
+
+test('rejects HTTPS URLs containing paths, credentials, query strings or fragments',async()=>{
+ let calls=0;
+ const request:typeof fetch=async()=>{calls++;return Response.json({});};
+ for(const origin of [
+  'https://gateway.example.test/api',
+  'https://user:pass@gateway.example.test',
+  'https://gateway.example.test?debug=1',
+  'https://gateway.example.test#fragment'
+ ]) {
+  await assert.rejects(fetchSepidyarV1Resources({...credentials,origin},['warehouses'],request),
+   {code:'SEPIDYAR_V1_ORIGIN_NOT_ALLOWED'});
+ }
+ assert.equal(calls,0);
+});
