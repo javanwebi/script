@@ -40,7 +40,18 @@ export default function SepidyarV1SyncPanel(){
   }catch{setError('ارتباط با CRM برقرار نشد.');}
  },[]);
  useEffect(()=>{void load();const timer=window.setInterval(()=>void load(),20000);return()=>window.clearInterval(timer);},[load]);
- function toggle(resource:Resource){setSelected(old=>old.includes(resource)?old.filter(x=>x!==resource):[...old,resource]);}
+ function toggle(resource:Resource){
+  setSelected(old=>{
+   if(resource==='stockSummary'){
+    return old.includes(resource)?old.filter(x=>x!==resource):[...new Set([...old,'products','warehouses','stockSummary'])];
+   }
+   if(old.includes(resource)){
+    const next=old.filter(x=>x!==resource);
+    return resource==='products'||resource==='warehouses'?next.filter(x=>x!=='stockSummary'):next;
+   }
+   return [...old,resource];
+  });
+ }
  async function configure(event:FormEvent){
   event.preventDefault();if(busy)return;setBusy(true);setError('');setMessage('');
   try{
@@ -65,7 +76,7 @@ export default function SepidyarV1SyncPanel(){
  return <section className="mt-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6" dir="rtl">
   <div className="flex flex-wrap items-start justify-between gap-3">
    <div><div className="flex items-center gap-2 text-slate-900"><Database size={19}/><h2 className="text-lg font-bold">اتصال مستقیم سپیدیار V1</h2></div>
-    <p className="mt-1 max-w-3xl text-sm leading-6 text-slate-600">موتور مستقل JWT؛ جدا از پروتکل Native V101. اطلاعات ورود فقط به‌صورت رمزنگاری‌شده در PostgreSQL ذخیره می‌شود.</p></div>
+    <p className="mt-1 max-w-3xl text-sm leading-6 text-slate-600">موتور مستقل JWT؛ جدا از پروتکل Native V101. اطلاعات ورود فقط به‌صورت رمزنگاری‌شده در PostgreSQL ذخیره می‌شود. انتخاب موجودی به‌صورت خودکار کالاها و انبارها را هم انتخاب می‌کند.</p></div>
    <span className="rounded-full bg-amber-50 px-3 py-1 text-xs font-medium text-amber-800">نیازمند HTTPS امن</span>
   </div>
   <form onSubmit={configure} className="mt-5 grid gap-3 md:grid-cols-2">
