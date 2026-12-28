@@ -1,5 +1,6 @@
 import SepidarOperationalPanel from './SepidarOperationalPanel';
 import SepidarProductsPanel from './SepidarProductsPanel';
+import SepidyarV1OperationalDataPanel from './SepidyarV1OperationalDataPanel';
 import { useState, useMemo, useRef, ChangeEvent, FormEvent } from 'react';
 import {
   FileSpreadsheet,
@@ -339,6 +340,7 @@ export default function PriceListsView({
       <div className="max-w-[1440px] mx-auto space-y-5">
         <SepidarOperationalPanel resource="prices" />
         <SepidarProductsPanel />
+        <SepidyarV1OperationalDataPanel resource="products" />
         {/* Top Action & Title Row */}
         <div className="bg-white border border-slate-200 rounded-lg p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="space-y-1">
