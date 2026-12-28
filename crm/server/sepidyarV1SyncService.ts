@@ -78,7 +78,7 @@ function nullableText(value:unknown):string|null{
   return value;
 }
 function nullableId(value:unknown):number|null{
-  if(value===null||value===undefined)return null;
+  if(value===null||value===undefined||value===0)return null;
   return positiveId(value);
 }
 async function persistProducts(client:Sql,binding:string,generation:number,readAt:string,rows:Record<string,unknown>[]){
