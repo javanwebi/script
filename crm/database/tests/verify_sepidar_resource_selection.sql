@@ -19,5 +19,14 @@ BEGIN
     rejected := true;
   END;
   IF NOT rejected THEN RAISE EXCEPTION 'SEPIDAR_RESOURCE_SELECTION_OVER_LIMIT_ACCEPTED'; END IF;
+  rejected := false;
+  BEGIN
+    UPDATE crm.sepidar_sync_config
+    SET resources=ARRAY['customers','unsupported-extra']
+    WHERE id=1;
+  EXCEPTION WHEN check_violation THEN
+    rejected := true;
+  END;
+  IF NOT rejected THEN RAISE EXCEPTION 'SEPIDAR_UNKNOWN_RESOURCE_ACCEPTED'; END IF;
   DELETE FROM crm.sepidar_sync_config WHERE id=1;
 END $$;
