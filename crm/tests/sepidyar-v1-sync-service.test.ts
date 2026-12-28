@@ -46,3 +46,13 @@ test('requires a 32-byte server-side encryption key',async()=>{
   origin:'https://gateway.example.test',username:'operator',password:'secret',resources:['customers']
  },{} as NodeJS.ProcessEnv),{code:'SEPIDYAR_V1_ENCRYPTION_KEY_REQUIRED'});
 });
+
+
+test('normalizes a trailing slash on the secure gateway origin before storage',async()=>{
+ let captured:unknown[]|undefined;
+ const client={query:async(_sql:string,values:unknown[]=[])=>(captured=values,{rows:[{generation:'2'}],rowCount:1})};
+ await configureSepidyarV1Sync(client,{
+  origin:'https://gateway.example.test/',username:'operator',password:'secret',resources:['customers']
+ },env);
+ assert.equal(captured?.[1],'https://gateway.example.test');
+});
