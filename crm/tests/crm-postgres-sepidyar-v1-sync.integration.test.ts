@@ -203,6 +203,27 @@ test('normalizes products, warehouses and stock balances with enforced source de
  assert.deepEqual(refreshed.warehouse,{title:'Updated Warehouse',phone:'02111111111',address:'New address',is_active:false});
  assert.deepEqual(refreshed.stock,{quantity:'17',input_quantity:'20',output_quantity:'3'});
  assert.deepEqual(refreshed.unit,{title:'بسته'});
+ const deletedRequest:typeof fetch=async(input)=>{
+  const url=String(input);
+  if(url.endsWith('/api/auth/Authentication/Login'))return Response.json({success:true,data:{token}});
+  if(url.endsWith('/api/v1/Item/Get'))return Response.json({success:true,data:{items:[]}});
+  if(url.endsWith('/api/v1/Stock/Get'))return Response.json({success:true,data:{stocks:[]}});
+  if(url.endsWith('/api/v1/ItemStockSummary/Get'))return Response.json({success:true,data:{itemstocksummary:[]}});
+  if(url.endsWith('/api/v1/Unit/Get'))return Response.json({success:true,data:{units:[]}});
+  throw new Error('unexpected deleted V1 resource request');
+ };
+ const deleted=await runSepidyarV1SyncCycle(process.env,deletedRequest);
+ assert.equal(deleted.claimed,true);
+ assert.deepEqual(deleted.resources.map(x=>[x.resource,x.state,x.rowCount]),[
+  ['products','ok',0],['warehouses','ok',0],['stockSummary','ok',0],['units','ok',0]
+ ]);
+ const removed=await transaction(async client=>({
+  products:(await client.query('SELECT count(*)::int AS n FROM crm.sepidyar_v1_products WHERE source_binding=$1',[config.sourceBinding])).rows[0].n,
+  warehouses:(await client.query('SELECT count(*)::int AS n FROM crm.sepidyar_v1_warehouses WHERE source_binding=$1',[config.sourceBinding])).rows[0].n,
+  stock:(await client.query('SELECT count(*)::int AS n FROM crm.sepidyar_v1_stock_balances WHERE source_binding=$1',[config.sourceBinding])).rows[0].n,
+  units:(await client.query("SELECT count(*)::int AS n FROM crm.sepidyar_v1_reference_records WHERE source_binding=$1 AND resource='units'",[config.sourceBinding])).rows[0].n
+ }));
+ assert.deepEqual(removed,{products:0,warehouses:0,stock:0,units:0});
  await transaction(async client=>{
   await client.query('DELETE FROM crm.sepidyar_v1_reference_records WHERE source_binding=$1',[config.sourceBinding]);
   await client.query('DELETE FROM crm.sepidyar_v1_stock_balances WHERE source_binding=$1',[config.sourceBinding]);
