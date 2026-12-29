@@ -37,6 +37,7 @@ test('WebSocket ticket auth: CSRF guard, session auth, revocation, rate limit', 
   const originalEnv = { ...process.env };
 
   let server: http.Server | null = null;
+  const activeSockets = new Set<import('node:net').Socket>();
 
   try {
     // Seed a staff user + active session in the CRM database.
@@ -88,6 +89,10 @@ test('WebSocket ticket auth: CSRF guard, session auth, revocation, rate limit', 
 
     // Start HTTP server on ephemeral port.
     server = http.createServer(app);
+    server.on('connection', (socket) => {
+      activeSockets.add(socket);
+      socket.once('close', () => activeSockets.delete(socket));
+    });
     await new Promise<void>((resolve) => server!.listen(0, '127.0.0.1', resolve));
     const port = (server!.address() as any).port;
 
@@ -196,15 +201,16 @@ test('WebSocket ticket auth: CSRF guard, session auth, revocation, rate limit', 
     console.log('WebSocket ticket auth tests passed');
   } finally {
     if (server) {
-      // The burst test may leave HTTP keep-alive sockets idle. Explicitly close
-      // idle and remaining HTTP connections so node:test cannot hang in cleanup.
-      server.closeIdleConnections?.();
-      server.closeAllConnections?.();
+      // Also destroy upgraded/half-open sockets: closeAllConnections() does not
+      // cover upgraded WebSocket connections and can otherwise keep CI alive.
       await new Promise<void>((resolve, reject) => {
         server!.close((err) => {
           if (err) reject(err);
           else resolve();
         });
+        server!.closeIdleConnections?.();
+        server!.closeAllConnections?.();
+        for (const socket of activeSockets) socket.destroy();
       });
     }
     await closeDatabase().catch(() => undefined);
