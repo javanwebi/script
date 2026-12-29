@@ -127,7 +127,7 @@ export async function applySepidyarContactSync(client:Sql,rows:SepidyarParty[],o
       const previousNationalId=previous?(previous.economicCode||previous.identificationCode):null;
       const previousCity=previous?([previous.cityTitle,previous.provinceTitle].filter(Boolean).join('، ')||null):null;
       const previousDescription=previous?.partyType?'Sepidyar party type: '+previous.partyType:null;
-      const preserve=(field:string,oldValue:unknown)=>Boolean(current&&previous&&current[field]!==oldValue);
+      const preserve=(field:string,oldValue:unknown)=>Boolean(current&&previous&&String(current[field]??'')!==String(oldValue??''));
       const result=await client.query(`
         UPDATE crm.contacts SET
           name=CASE WHEN $15 THEN $2 ELSE name END,
