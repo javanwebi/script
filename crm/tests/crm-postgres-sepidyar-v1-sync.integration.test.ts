@@ -272,7 +272,7 @@ test('imports all seven live-verified reference resources into typed relational 
  const token='ci.header.signature-with-sufficient-length';
  const request:typeof fetch=async(input)=>{
   const url=String(input);
-  if(url.endsWith('/api/auth/Authentication/Login')){loginCalls++;return Response.json({success:true,data:{token}});}
+  if(url.endsWith('/api/auth/Authentication/Login'))return Response.json({success:true,data:{token}});
   if(url.endsWith('/api/v1/Party/Get'))return Response.json({success:true,data:{party:[{partyId:501,type:'1',name:'Reference Customer',lastName:'Fixture',code:'REF-501',isCustomer:true,phone:'02100000000',maximumCredit:0}]}});
   if(url.endsWith('/api/v1/PartyPhone/Get'))return Response.json({success:true,data:{partyPhones:[{partyPhoneId:11,partyRef:501,isMain:1,type:1,phone:'02100000000'},{partyPhoneId:18,partyRef:502,isMain:1,type:1,phone:'02111111111'}]}});
   if(url.endsWith('/api/v1/PartyAddress/Get'))return Response.json({success:true,data:{partyAddresss:[{partyAddressId:12,partyRef:501,isMain:1,type:1,address:'Main street',locationRef:3,zipCode:'891',cityTitle:'Yazd',provinceTitle:'Yazd'},{partyAddressId:19,partyRef:502,isMain:1,type:1,address:'Other customer street'}]}});
@@ -358,7 +358,7 @@ test('imports verified Sepidyar quotations, invoices and returns as source-owned
  };
  const request:typeof fetch=async(input)=>{
   const url=String(input);
-  if(url.endsWith('/api/auth/Authentication/Login'))return Response.json({success:true,data:{token}});
+  if(url.endsWith('/api/auth/Authentication/Login')){loginCalls++;return Response.json({success:true,data:{token}});}
   if(url.endsWith('/api/v1/Party/Get'))return Response.json({success:true,data:{party:[{
    partyId:501,type:'1',name:'CI Sales Customer',lastName:'',code:'CI-SALES-501',isCustomer:true,
    phone:'02100000000',email:'sales-ci@example.test',maximumCredit:0
