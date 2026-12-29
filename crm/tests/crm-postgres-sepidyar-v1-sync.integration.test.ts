@@ -25,6 +25,10 @@ test('persists V1 snapshots and syncs customers independently when another selec
  const config=await transaction(client=>configureSepidyarV1Sync(client,{
   origin,username,password,resources:['customers','products']
  }));
+ await transaction(client=>client.query(
+  'DELETE FROM crm."event_outbox" WHERE aggregate_id=$1',
+  [config.sourceBinding+':customers']
+ ));
  const token='ci.header.signature-with-sufficient-length';
  const request:typeof fetch=async(input)=>{
   const url=String(input);
@@ -136,6 +140,7 @@ test('persists V1 snapshots and syncs customers independently when another selec
   await client.query('DELETE FROM crm.sepidyar_v1_sync_resource_state WHERE source_binding=$1',[config.sourceBinding]);
   await client.query('DELETE FROM crm.sepidyar_v1_sync_snapshots WHERE source_binding=$1',[config.sourceBinding]);
   await client.query('DELETE FROM crm.sepidyar_v1_sync_config WHERE id=1');
+  await client.query('DELETE FROM crm."event_outbox" WHERE aggregate_id LIKE $1',[config.sourceBinding+':%']);
  });
 });
 
