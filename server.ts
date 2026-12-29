@@ -20,7 +20,7 @@ import {registerAdminCustomerCredentialsApi} from './server/db/adminCustomerCred
 import {canStaff,catalogMutationPermission,assertStaffCommercialFields,preserveStaffCommercialFields,assertStaffCatalogStructure} from './server/db/staffPermissions';
 import {checkoutApi} from './server/db/checkout';
 import {runtimeApi,adminCatalogApi,primePublicCatalogCache,publicVariantReviewApi,publicHomePreviewApi,invalidatePublicCatalogCache} from './server/db/runtimeApi';
-import {databaseEnabled,database,adoptedSchema,assertProductionDatabaseConfig} from './server/db/connection';
+import {databaseEnabled,database,adoptedSchema,assertProductionDatabaseConfig,initDatabase} from './server/db/connection';
 import {readProducts,readDocument,writeDocument,saveProducts} from './server/db/repository';
 import {transaction} from './server/db/connection';
 import {installDatabaseProducts,normalizeMergedProduct} from './src/data/mockGenerator';
@@ -8334,6 +8334,9 @@ async function start() {
   // and price state must never silently fall back to local files in production.
   assertProductionDatabaseConfig();
   if(databaseEnabled()){
+    // Pre-warm the connection pool so the first request (e.g. /api/health)
+    // does not pay TCP+TLS setup latency.
+    await initDatabase();
     await database().query('select revision from app_private.portal_version');
     const [pinRecords,timingRecords]=await Promise.all([
       database().query('select sku,dim_2r_outer,dim_w,dim_h,dim_2r_inner,pdf_page,printed_page,drawing_pdf_page,source_sha256,is_conflict from public.owner_catalogue_pin_rows'),
