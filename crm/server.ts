@@ -2859,6 +2859,13 @@ app.put('/api/crm/proformas/:id', async (req, res) => {
     const idx = d.proformas.findIndex((p) => p.id === id);
     if (idx < 0) return;
     const prev = d.proformas[idx];
+    // Assignment is administrative metadata, not a financial/document edit.
+    // Preserve all existing fields and avoid recalculating the quote.
+    if (Object.keys(body).length === 1 && body.assignedExpert !== undefined) {
+      d.proformas[idx] = { ...prev, assignedExpert: String(body.assignedExpert), updatedAt: new Date().toISOString() };
+      updated = d.proformas[idx];
+      return;
+    }
     const contact =
       body.contactId !== undefined
         ? d.contacts.find((c) => c.id === body.contactId)
