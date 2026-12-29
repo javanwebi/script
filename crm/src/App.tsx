@@ -343,6 +343,22 @@ export default function App() {
     shipment_created: ['shipments'],
     payment_created: ['payments', 'creditReservations'],
   };
+  const SEPIDYAR_RESOURCE_TO_SECTIONS: Record<string, string[]> = {
+    customers: ['contacts'],
+    partyPhones: ['contacts'],
+    partyAddresses: ['contacts'],
+    quotations: ['proformas'],
+    invoices: ['finalInvoices', 'orders', 'payments'],
+    returnedInvoices: ['finalInvoices', 'orders', 'payments'],
+    products: ['priceLists', 'priceListItems'],
+    stockSummary: ['priceLists', 'priceListItems'],
+    warehouses: ['priceLists', 'priceListItems'],
+    itemStocks: ['priceLists', 'priceListItems'],
+    units: ['settingsLists'],
+    saleTypes: ['settingsLists'],
+    locations: ['settingsLists'],
+    currencies: ['settingsLists'],
+  };
 
   useEffect(() => {
     if (!session?.token) return;
@@ -395,14 +411,24 @@ export default function App() {
         'supply_created',
         'shipment_created',
         'payment_created',
+        'sepidyar_resource_synced',
       ];
       if (!relevantTypes.includes(event.type)) return;
 
       // ISS-006: scoped invalidation — only the affected section's hash is
       // dropped, so bootstrapDelta returns just that section (plus any others
       // that genuinely changed). Unrelated modules are not re-fetched.
-      const sections = EVENT_TO_SECTIONS[event.type];
+      const syncedResource = event.type === 'sepidyar_resource_synced'
+        ? String(event.payload?.resource || '')
+        : '';
+      const sections = EVENT_TO_SECTIONS[event.type] ||
+        (syncedResource ? SEPIDYAR_RESOURCE_TO_SECTIONS[syncedResource] : undefined);
       if (sections) invalidateSections(sections);
+      if (syncedResource) {
+        window.dispatchEvent(new CustomEvent('crm:sepidyar-resource-updated', {
+          detail: { resource: syncedResource, generation: event.payload?.generation },
+        }));
+      }
 
       // Mark that data changed; debounce the bootstrap delta refresh so
       // multiple rapid events coalesce into a single network request.
