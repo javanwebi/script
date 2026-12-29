@@ -295,7 +295,11 @@ export async function replayEventsAfterCursor(
       `SELECT id, event_type, aggregate_type, aggregate_id, payload, version,
               created_at, correlation_id, causation_id
          FROM crm."event_outbox"
-        WHERE id > $1
+        WHERE (created_at, id) > (
+          SELECT created_at, id
+            FROM crm."event_outbox"
+           WHERE id = $1
+        )
         ORDER BY created_at ASC, id ASC
         LIMIT 500`,
       [lastEventId]
