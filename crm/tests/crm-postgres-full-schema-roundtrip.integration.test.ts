@@ -86,8 +86,10 @@ test('full CRM source snapshot imports and round-trips across every normalized P
     assert.deepEqual([...tables.keys()].filter(table => !classifiedTables.has(table)), []);
     const runtimeManagedRows: Record<string, number> = {};
     for (const table of CRM_RUNTIME_MANAGED_TABLES) {
+      // Earlier integration tests may have written durable runtime events or
+      // website links into this same disposable database. Capture the baseline
+      // and assert the importer preserves it; these tables are not JSON-imported.
       runtimeManagedRows[table] = Number((await database().query('select count(*)::int as n from crm."' + table + '"')).rows[0]?.n || 0);
-      assert.equal(runtimeManagedRows[table], 0);
     }
 
     await transaction(async (client) => {
