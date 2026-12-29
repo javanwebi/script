@@ -158,7 +158,7 @@ const allMenuItems: MenuItem[] = [
     role: 'finance',
     subItems: [
       { id: 'finance', title: 'پرداخت‌ها' },
-      { id: 'analytics', title: 'تأییدهای مالی' },
+      { id: 'finance-approvals', title: 'تأییدهای مالی' },
     ],
   },
   // ۷. ارسال و تحویل
@@ -270,7 +270,7 @@ export default function Sidebar({
 
   return (
     <aside
-      className={`fixed top-0 right-0 h-full bg-[#1c2841] text-slate-300 z-40 transition-all duration-300 ease-in-out flex flex-col border-l border-[#2c3d61] shadow-xl ${
+      className={`fixed top-0 right-0 h-full bg-[#1c2841] text-slate-300 z-40 transition-width duration-300 ease-in-out flex flex-col border-l border-[#2c3d61] shadow-xl ${
         isExpanded ? 'w-64' : 'w-16'
       }`}
       aria-label="منوی اصلی صنعت‌پیش CRM"

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { crmApi, getAuthToken } from '../services/crmApi';
 
 export interface ModulePageConfig {
@@ -26,6 +26,8 @@ export function useModuleDataPage(config: ModulePageConfig | null, sessionToken:
   const [result, setResult] = useState<{ module: ModulePageConfig['module']; data: any[]; total: number; totalPages: number; version: string } | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const sourceVersionRef = useRef<string | undefined>(undefined);
+  const sourceVersionDebounceRef = useRef<number | undefined>(undefined);
 
   useEffect(() => {
     setQuery((current) => ({ ...current, page: 1, q: '', filterValue: '', sort: '', direction: 'desc' }));
@@ -42,6 +44,24 @@ export function useModuleDataPage(config: ModulePageConfig | null, sessionToken:
     if (!config?.filterField || !query.filterValue) return {};
     return { [config.filterField]: query.filterValue };
   }, [config?.filterField, query.filterValue]);
+
+  // Debounce sourceVersion changes so rapid version updates don't cause
+  // repeated page refetches and loading flicker.
+  useEffect(() => {
+    if (sourceVersionDebounceRef.current !== undefined) {
+      window.clearTimeout(sourceVersionDebounceRef.current);
+    }
+    sourceVersionDebounceRef.current = window.setTimeout(() => {
+      sourceVersionDebounceRef.current = undefined;
+      sourceVersionRef.current = sourceVersion;
+    }, 300);
+    return () => {
+      if (sourceVersionDebounceRef.current !== undefined) {
+        window.clearTimeout(sourceVersionDebounceRef.current);
+        sourceVersionDebounceRef.current = undefined;
+      }
+    };
+  }, [sourceVersion]);
 
   useEffect(() => {
     if (!config || !sessionToken) return;
@@ -65,7 +85,7 @@ export function useModuleDataPage(config: ModulePageConfig | null, sessionToken:
       if (!controller.signal.aborted) setLoading(false);
     });
     return () => controller.abort();
-  }, [config, sessionToken, sourceVersion, query.page, query.pageSize, query.sort, query.direction, debouncedSearch, filters]);
+  }, [config, sessionToken, sourceVersionRef.current, query.page, query.pageSize, query.sort, query.direction, debouncedSearch, filters]);
 
   const update = (patch: Partial<ModulePageQuery>) => setQuery((current) => ({ ...current, ...patch, page: patch.page ?? 1 }));
   return { query, update, result, loading, error };

@@ -1,5 +1,5 @@
 import SepidarOperationalPanel from './SepidarOperationalPanel';
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   ShoppingCart,
   Package,
@@ -56,6 +56,10 @@ export default function OrdersShippingView({
   modulePageKey,
 }: OrdersShippingViewProps) {
   const [tab, setTab] = useState<'orders' | 'supply' | 'shipping' | 'returns'>(initialTab);
+  // Sync tab with initialTab when route changes (e.g. navigating between orders-supply, orders-shipping)
+  useEffect(() => {
+    setTab(initialTab);
+  }, [initialTab]);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [exitSlipTarget, setExitSlipTarget] = useState<{ order: any; shipment?: any } | null>(null);
