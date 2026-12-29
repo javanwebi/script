@@ -177,6 +177,13 @@ test('durable Sepidar GET sync encrypts keys, persists changed stock, fences ove
         next_proforma_serial,next_invoice_serial,updated_at
       ) VALUES (1,'CI Seller','', '', '', '', '', '', '', false,0,1,1,1,now()::text)
       ON CONFLICT (id) DO NOTHING`);
+      await database().query(`INSERT INTO crm.system_settings (
+        id,company_name,default_currency,currency_rounding_policy,
+        sms_provider_status,online_gateway_contract_status,updated_at
+      ) VALUES (
+        1,'Sanat Pish CI','TOMAN','round_nearest_integer',
+        'not_connected','contract_only_not_connected',now()::text
+      ) ON CONFLICT (id) DO NOTHING`);
       await database().query(`INSERT INTO crm.sanatpish_config (
         id,base_url,client_id,last_sync_status
       ) VALUES (1,'https://ci.invalid','ci-test','idle')
