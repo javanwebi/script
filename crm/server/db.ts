@@ -454,6 +454,38 @@ export interface ProformaRecord {
   finalizedAt?: string;
 }
 
+/**
+ * Proforma status state machine.
+ * Defines valid transitions to prevent invalid status combinations
+ * (e.g. a proforma cannot be both "payment_completed" and "proforma_draft").
+ */
+export const PROFORMA_STATUS_TRANSITIONS: Record<ProformaStatus, ProformaStatus[]> = {
+  inquiry_new: ['proforma_draft', 'proforma_sent', 'expired', 'rejected'],
+  proforma_draft: ['proforma_sent', 'expired', 'rejected'],
+  proforma_sent: ['customer_approved', 'revision_requested', 'expired', 'rejected'],
+  revision_requested: ['proforma_draft', 'expired', 'rejected'],
+  customer_approved: ['payment_completed', 'final_invoice_issued', 'expired', 'rejected'],
+  payment_completed: ['final_invoice_issued', 'expired'],
+  final_invoice_issued: [],
+  expired: [],
+  rejected: [],
+};
+
+/**
+ * Validate a proforma status transition. Returns null if valid,
+ * or an error message string if invalid.
+ */
+export function validateProformaStatusTransition(
+  currentStatus: ProformaStatus,
+  nextStatus: ProformaStatus
+): string | null {
+  const allowed = PROFORMA_STATUS_TRANSITIONS[currentStatus];
+  if (!allowed || !allowed.includes(nextStatus)) {
+    return `تغییر وضعیت پیش‌فاکتور از "${currentStatus}" به "${nextStatus}" مجاز نیست.`;
+  }
+  return null;
+}
+
 export interface FinalInvoiceRecord {
   id: string;
   invoiceSerial: number;

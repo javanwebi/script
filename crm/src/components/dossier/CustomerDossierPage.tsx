@@ -135,8 +135,8 @@ export default function CustomerDossierPage({
     address: contact.address || '',
     fieldOfActivity: contact.fieldOfActivity || '',
   });
-  const [priceListIdDraft, setPriceListIdDraft] = useState(
-    contact.priceListId || bootstrap.priceLists[0]?.id || 'pl-grade-e'
+  const [priceListIdDraft, setPriceListIdDraft] = useState<string | undefined>(
+    contact.priceListId || bootstrap.priceLists[0]?.id
   );
   const [paymentDraft, setPaymentDraft] = useState<CustomerPaymentProfile>({
     ...DEFAULT_PAYMENT,
@@ -574,7 +574,7 @@ export default function CustomerDossierPage({
       address: contact.address || '',
       fieldOfActivity: contact.fieldOfActivity || '',
     });
-    setPriceListIdDraft(contact.priceListId || bootstrap.priceLists[0]?.id || 'pl-grade-e');
+    setPriceListIdDraft(contact.priceListId || bootstrap.priceLists[0]?.id);
     setPaymentDraft({ ...DEFAULT_PAYMENT, ...(contact.paymentProfile || {}) });
     setPortalUsername(contact.portalAccount?.username || contact.mobile || '');
     setEditModalMode(mode);

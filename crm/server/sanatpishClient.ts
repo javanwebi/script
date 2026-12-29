@@ -10,6 +10,7 @@ import {
   formatPersianDateTime,
   PaymentMethodType,
   redactSensitiveText,
+  validateProformaStatusTransition,
 } from './db.ts';
 import { normalizeDigits, validateExternalHttpUrl } from './security.ts';
 import { transaction } from '../../server/db/connection.ts';
@@ -982,6 +983,11 @@ export async function pollSanatpishNow(options: {
               (ord.id && p.externalOrderId === String(ord.id))
           );
           if (pf && ['proforma_sent', 'customer_approved'].includes(pf.status)) {
+            const transitionErr = validateProformaStatusTransition(pf.status as any, 'payment_completed');
+            if (transitionErr) {
+              // Skip this payment completion; invalid transition
+              continue;
+            }
             pf.status = 'payment_completed';
             // Publish payment_completed event via transactional outbox (same DB transaction).
             inquiryOutboxEvents.push(buildOutboxEvent({

@@ -16,6 +16,7 @@ import {
   ReturnRequestRecord,
   ShipmentRecord,
   SupplyRequestRecord,
+  validateProformaStatusTransition,
 } from '../db.ts';
 import { hasStaffPermission, requirePermission, requireStaffAuth } from '../auth.ts';
 
@@ -337,6 +338,10 @@ export function createFinanceSupplyRouter(): Router {
       if (pay.proformaId && decision === 'approved') {
         const pf = d.proformas.find((p) => p.id === pay.proformaId);
         if (pf && pf.status !== 'final_invoice_issued') {
+          const transitionErr = validateProformaStatusTransition(pf.status as any, 'payment_completed');
+          if (transitionErr) {
+            return res.status(409).json({ ok: false, code: 'PROFORMA_INVALID_TRANSITION', error: transitionErr });
+          }
           pf.status = 'payment_completed';
           pf.paidAmount = pay.amount;
           pf.paidAt = formatPersianDateTime();

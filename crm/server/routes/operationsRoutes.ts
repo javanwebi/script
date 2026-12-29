@@ -19,6 +19,7 @@ import {
   ProformaVersionRecord,
   SalesChannelType,
   UnifiedInquiryRecord,
+  validateProformaStatusTransition,
 } from '../db.ts';
 import {
   checkCommercialAuthority,
@@ -884,6 +885,10 @@ export function createOperationsRouter(): Router {
       };
       d.proformaVersions.unshift(snapshot);
 
+      const transitionErr = validateProformaStatusTransition(target.status as any, 'proforma_draft');
+      if (transitionErr) {
+        return res.status(409).json({ ok: false, code: 'PROFORMA_INVALID_TRANSITION', error: transitionErr });
+      }
       // Re-open proforma as draft so re-approval is mandatory after revision
       target.status = 'proforma_draft';
       target.externalRevision = (target.externalRevision || 1) + 1;
@@ -914,6 +919,10 @@ export function createOperationsRouter(): Router {
     let updated!: ProformaRecord;
     crmRepo.update((d) => {
       const target = d.proformas.find((p) => p.id === pf.id)!;
+      const transitionErr = validateProformaStatusTransition(target.status as any, 'expired');
+      if (transitionErr) {
+        return res.status(409).json({ ok: false, code: 'PROFORMA_INVALID_TRANSITION', error: transitionErr });
+      }
       target.status = 'expired';
       target.updatedAt = new Date().toISOString();
       target.timeline.unshift({

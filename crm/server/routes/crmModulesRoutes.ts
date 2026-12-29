@@ -18,6 +18,7 @@ import {
   SalesGoalRecord,
   SmsProviderType,
   SupportTicketRecord,
+  validateProformaStatusTransition,
 } from '../db.ts';
 import { filterRecordsByDataScope, hasStaffPermission, requirePermission, requireStaffAuth } from '../auth.ts';
 import {
@@ -1670,9 +1671,11 @@ export function createCrmModulesRouter(): Router {
       }
       token = target.shareToken;
       target.sharedAt = now;
-      if (target.status === 'proforma_draft' || target.status === 'inquiry_new') {
-        target.status = 'proforma_sent';
+      const transitionErr = validateProformaStatusTransition(target.status as any, 'proforma_sent');
+      if (transitionErr) {
+        return res.status(409).json({ ok: false, code: 'PROFORMA_INVALID_TRANSITION', error: transitionErr });
       }
+      target.status = 'proforma_sent';
       target.timeline.unshift({
         id: `ptl-${crypto.randomUUID()}`,
         action: 'ایجاد لینک اختصاصی مشاهده و تایید آنلاین مشتری',
@@ -1731,6 +1734,11 @@ export function createCrmModulesRouter(): Router {
         target.selectedPaymentMethod = selectedPaymentMethod;
       }
 
+      const nextStatus = decision === 'approve' ? 'customer_approved' : 'revision_requested';
+      const transitionErr = validateProformaStatusTransition(target.status as any, nextStatus);
+      if (transitionErr) {
+        return res.status(409).json({ ok: false, code: 'PROFORMA_INVALID_TRANSITION', error: transitionErr });
+      }
       if (decision === 'approve') {
         target.status = 'customer_approved';
         target.approvedAt = formatPersianDateTime();

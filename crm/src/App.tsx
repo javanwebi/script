@@ -242,6 +242,7 @@ export default function App() {
   useEffect(() => {
     const token = session?.token || null;
     if (!token) {
+      // Logout: clear all data immediately
       refreshRequestRef.current?.controller.abort();
       refreshRequestRef.current = null;
       versionRequestRef.current?.controller.abort();
@@ -258,18 +259,20 @@ export default function App() {
       setIsBootLoading(false);
       return;
     }
+    // Session refresh: keep previous bootstrap data until new data arrives.
+    // Do NOT setBootstrap(null) here — that causes tables/counters to flicker
+    // to empty. The refreshBootstrap() call below will replace data when ready.
     bootstrapVersionRef.current = null;
     bootstrapSnapshotRef.current = null;
     bootstrapHashesRef.current = {};
     hasBootstrapRef.current = false;
-    setBootstrap(null);
     unsavedEditTrackerRef.current.reset();
     editedControlsRef.current.clear();
     setHasUnsavedChanges(false);
     setActiveDossier(null);
     setActiveNavModule('workspace');
     setBootError(null);
-    setIsBootLoading(true);
+    setIsBootLoading(!hasBootstrapRef.current);
     setRefreshState('fresh');
     void refreshBootstrap();
   }, [session?.token, refreshBootstrap]);
