@@ -1,4 +1,3 @@
-import { exactPaymentAmount, orderFinancialStatus, rialValue, verifiedPaymentTotal } from '../salesLifecycle.ts';
 import {checkSepidarSale,sepidarSalesRequired} from '../sepidarSalesGate.ts';
 import { Router } from 'express';
 import crypto from 'crypto';
@@ -17,6 +16,7 @@ import {
   ReturnRequestRecord,
   ShipmentRecord,
   SupplyRequestRecord,
+  validateProformaStatusTransition,
 } from '../db.ts';
 import { hasStaffPermission, requirePermission, requireStaffAuth } from '../auth.ts';
 
@@ -86,9 +86,6 @@ export function createFinanceSupplyRouter(): Router {
       ? dbBeforePayment.contacts.find((c) => c.id === linkedCustomerId)
       : undefined;
     if ((orderId && !linkedOrder) || (linkedProformaId && !linkedProforma) || (invoiceId && !linkedInvoice) ||
-        (linkedOrder && linkedProforma && linkedOrder.proformaId !== linkedProforma.id) ||
-        (linkedInvoice && linkedProforma && linkedInvoice.proformaId !== linkedProforma.id) ||
-        (linkedOrder && linkedInvoice && linkedOrder.finalInvoiceId !== linkedInvoice.id) ||
         (linkedOrder && linkedOrder.contactId !== linkedContact?.id) ||
         (linkedProforma && linkedProforma.contactId !== linkedContact?.id) ||
         (linkedInvoice && linkedInvoice.contactId !== linkedContact?.id)) {
@@ -109,8 +106,8 @@ export function createFinanceSupplyRouter(): Router {
       return res.status(422).json({ ok: false, code: 'CUSTOMER_PAYMENT_PERMISSION_REQUIRED', error: 'اعتبار یا چک فقط با مجوز فعال ثبت‌شده در پرونده مشتری مجاز است.' });
     }
 
-    const numAmount = exactPaymentAmount(amount);
-    if (numAmount === null) {
+    const numAmount = Math.round(Number(amount) || 0);
+    if (numAmount <= 0) {
       return res.status(400).json({ ok: false, error: 'مبلغ پرداخت باید بزرگ‌تر از صفر باشد.' });
     }
 
@@ -152,7 +149,11 @@ export function createFinanceSupplyRouter(): Router {
 
     crmRepo.update((d) => {
       const order = orderId ? d.orders.find((o) => o.id === orderId) : undefined;
-      const contact = linkedContact ? d.contacts.find(c => c.id === linkedContact.id) : undefined;
+      const contact = contactId
+        ? d.contacts.find((c) => c.id === contactId)
+        : order?.contactId
+          ? d.contacts.find((c) => c.id === order.contactId)
+          : undefined;
 
       const seq = d.payments.length + 5001;
       created = {
@@ -207,7 +208,7 @@ export function createFinanceSupplyRouter(): Router {
       }
 
       if (order) {
-        if (order.financialStatus !== 'paid' && order.financialStatus !== 'credit_approved') order.financialStatus = 'pending_verification';
+        order.financialStatus = 'pending_verification';
         order.updatedAt = now;
         order.history.unshift({
           id: `ohist-${crypto.randomUUID()}`,
@@ -296,6 +297,7 @@ export function createFinanceSupplyRouter(): Router {
     }
     const now = new Date().toISOString();
     let updated!: PaymentRecord;
+    let paymentErr: string | null = null;
 
     crmRepo.update((d) => {
       const pay = d.payments.find((p) => p.id === req.params.id)!;
@@ -311,46 +313,43 @@ export function createFinanceSupplyRouter(): Router {
       }
       updated = pay;
 
-      // Count only approved, exact same-customer receipts in a common currency.
-      // A receipt for an earlier quote is also visible to its subsequently created order.
-      const pf = pay.proformaId ? d.proformas.find(p => p.id === pay.proformaId && p.contactId === pay.contactId) : undefined;
-      if (pf && decision === 'approved' && pf.status === 'customer_approved') {
-        const matching = d.payments.filter(p => p.proformaId === pf.id && p.contactId === pf.contactId && p.verificationStatus === 'approved');
-        const verifiedRials = verifiedPaymentTotal(matching, () => true);
-        const payableRials = rialValue(pf.payableAmount, pf.currency);
-        pf.paidAmount = verifiedRials / (pf.currency === 'TOMAN' ? 10 : 1);
-        if (payableRials !== null && verifiedRials >= payableRials) {
+      if (pay.orderId) {
+        const order = d.orders.find((o) => o.id === pay.orderId);
+        if (order) {
+          const verifiedTotal = d.payments
+            .filter((p) => p.orderId === order.id && p.verificationStatus === 'approved')
+            .reduce((s, p) => s + p.amount, 0);
+          order.financialStatus =
+            verifiedTotal >= order.payableAmount
+              ? 'paid'
+              : verifiedTotal > 0
+                ? 'partially_paid'
+                : 'unpaid';
+          order.updatedAt = now;
+          order.history.unshift({
+            id: `ohist-${crypto.randomUUID()}`,
+            action: `تصمیم مالی برای پرداخت ${pay.code}: ${decision === 'approved' ? 'تایید شد' : 'رد شد'}`,
+            actor: ctx.user.fullName,
+            timestamp: formatPersianDateTime(),
+            note: pay.decisionReason,
+          });
+        }
+      }
+
+      if (pay.proformaId && decision === 'approved') {
+        const pf = d.proformas.find((p) => p.id === pay.proformaId);
+        if (pf && pf.status !== 'final_invoice_issued') {
+          const transitionErr = validateProformaStatusTransition(pf.status as any, 'payment_completed');
+          if (transitionErr) {
+            paymentErr = transitionErr;
+            return;
+          }
           pf.status = 'payment_completed';
-          const methods = new Set(matching.map(p => p.method));
-          // The legacy quote contract has only three methods; do not fabricate one for mixed receipts.
-          pf.selectedPaymentMethod = methods.size === 1 && ['cash', 'credit', 'check'].includes(pay.method)
-            ? pay.method as PaymentMethodType : undefined;
+          pf.paidAmount = pay.amount;
           pf.paidAt = formatPersianDateTime();
           pf.paymentReference = pay.referenceNumber || pay.code;
+          pf.updatedAt = now;
         }
-        pf.updatedAt = now;
-      }
-      const relatedOrders = d.orders.filter(o => o.contactId === pay.contactId && o.status !== 'cancelled' &&
-        (pay.orderId ? o.id === pay.orderId : Boolean(pf && o.proformaId === pf.id)));
-      for (const order of relatedOrders) {
-        const verifiedRials = verifiedPaymentTotal(d.payments, p => p.contactId === order.contactId &&
-          (p.orderId === order.id || (!p.orderId && Boolean(order.proformaId && p.proformaId === order.proformaId))));
-        const quote = d.proformas.find(p => p.id === order.proformaId && p.contactId === order.contactId);
-        const quoteRials = quote && ['payment_completed', 'final_invoice_issued'].includes(quote.status)
-          ? (rialValue(quote.paidAmount, quote.currency) ?? 0) : 0;
-        const status = orderFinancialStatus(order, Math.max(verifiedRials, quoteRials));
-        // Never downgrade previously confirmed credit or settled legacy orders from an unrelated receipt.
-        if (order.financialStatus !== 'paid' && order.financialStatus !== 'credit_approved') order.financialStatus = status;
-        if (order.financialStatus === 'paid') for (const leg of order.paymentLegs || []) leg.status = 'verified';
-        order.updatedAt = now;
-        order.revision = (order.revision || 1) + 1;
-        order.history.unshift({
-          id: `ohist-${crypto.randomUUID()}`,
-          action: `تصمیم مالی برای پرداخت ${pay.code}: ${decision === 'approved' ? 'تایید شد' : 'رد شد'}`,
-          actor: ctx.user.fullName,
-          timestamp: formatPersianDateTime(),
-          note: pay.decisionReason,
-        });
       }
 
       if (pay.contactId) {
@@ -391,6 +390,9 @@ export function createFinanceSupplyRouter(): Router {
         details: `مبلغ ${pay.amount.toLocaleString()} ${pay.currency}`,
       });
     });
+    if (paymentErr) {
+      return res.status(409).json({ ok: false, code: 'PROFORMA_INVALID_TRANSITION', error: paymentErr });
+    }
 
     res.json({ ok: true, data: updated });
   });
@@ -910,7 +912,6 @@ export function createFinanceSupplyRouter(): Router {
     const db = crmRepo.read();
     const order = db.orders.find((o) => o.id === orderId);
     if (!order) return res.status(404).json({ ok: false, error: 'سفارش جهت ثبت ارسال یافت نشد.' });
-    if (['cancelled', 'returned'].includes(order.status)) return res.status(409).json({ ok: false, code: 'ORDER_FULFILLMENT_CLOSED', error: 'سفارش لغوشده یا مرجوع‌شده قابل ارسال نیست.' });
     if (order.financialStatus !== 'paid' && order.financialStatus !== 'credit_approved') {
       return res.status(409).json({ ok: false, code: 'FULFILLMENT_FINANCE_REQUIRED', error: 'ارسال فقط پس از تأیید پرداخت یا اعتبار سفارش مجاز است.' });
     }
@@ -1046,7 +1047,6 @@ export function createFinanceSupplyRouter(): Router {
     }
     if (patch.status === 'delivered' && existingShipment.status !== 'delivered') {
       const linkedOrder = db.orders.find((order) => order.id === existingShipment.orderId);
-      if (linkedOrder && ['cancelled', 'returned'].includes(linkedOrder.status)) return res.status(409).json({ ok: false, code: 'ORDER_FULFILLMENT_CLOSED', error: 'سفارش لغوشده یا مرجوع‌شده قابل تحویل نیست.' });
       if (!linkedOrder || (linkedOrder.financialStatus !== 'paid' && linkedOrder.financialStatus !== 'credit_approved')) {
         return res.status(409).json({ ok: false, code: 'FULFILLMENT_FINANCE_REQUIRED', error: 'تحویل فقط پس از تأیید پرداخت یا اعتبار سفارش مجاز است.' });
       }

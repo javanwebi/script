@@ -139,7 +139,7 @@ export default function ContactsView({
   const [newAccountingCode, setNewAccountingCode] = useState('');
   const [newCity, setNewCity] = useState('تهران');
   const [newFieldOfActivity, setNewFieldOfActivity] = useState('');
-  const [newPriceListId, setNewPriceListId] = useState(priceLists[0]?.id || 'pl-grade-e');
+  const [newPriceListId, setNewPriceListId] = useState<string | undefined>(priceLists[0]?.id);
   const [newAllowedMethods, setNewAllowedMethods] = useState<PaymentMethodType[]>([]);
   const [newCreditLimit, setNewCreditLimit] = useState('');
   const [newCheckLimit, setNewCheckLimit] = useState('');
@@ -153,7 +153,7 @@ export default function ContactsView({
   const [columnMap, setColumnMap] = useState<Record<string, string>>({});
   const [duplicateStrategy, setDuplicateStrategy] = useState<'merge' | 'duplicate'>('merge');
   const [importDefaultListId, setImportDefaultListId] = useState(
-    priceLists.find((p) => p.isDefault)?.id || priceLists[0]?.id || 'pl-grade-e'
+    priceLists.find((p) => p.isDefault)?.id || priceLists[0]?.id
   );
   const [isImporting, setIsImporting] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);

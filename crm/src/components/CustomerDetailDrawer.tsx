@@ -131,7 +131,7 @@ export default function CustomerDetailDrawer({
     setAddress(contact.address || '');
     setFieldOfActivity(contact.fieldOfActivity || '');
     setOwner(contact.owner || 'مدیر سیستم');
-    setPriceListId(contact.priceListId || priceLists[0]?.id || 'pl-grade-e');
+    setPriceListId(contact.priceListId || priceLists[0]?.id);
     setPaymentProfile({
       ...DEFAULT_PAYMENT,
       ...(contact.paymentProfile || {}),

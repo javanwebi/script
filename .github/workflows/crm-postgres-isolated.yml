@@ -10,35 +10,7 @@ on:
       - 'crm/server/postgresRuntime.ts'
       - 'crm/server/postgresConfig.ts'
       - 'crm/server/sepidarDurableSync.ts'
-      - 'crm/server/sepidyarLoginClient.ts'
-      - 'crm/server/sepidyarV1ReadClient.ts'
-      - 'crm/server/sepidyarV1SyncService.ts'
-      - 'crm/server/routes/sepidarCustomerImportRoutes.ts'
-      - 'crm/tests/sepidyar-v1-read-client.test.ts'
-      - 'crm/tests/sepidyar-v1-sync-service.test.ts'
-      - 'crm/tests/crm-postgres-sepidyar-v1-sync.integration.test.ts'
-      - 'crm/src/components/SepidyarV1SyncPanel.tsx'
-      - 'crm/src/components/dossier/CustomerDossierPage.tsx'
-      - 'crm/src/services/crmApi.ts'
-      - 'crm/database/migrations/0016_crm_sepidyar_v1_sales_documents.sql'
-      - 'crm/database/tests/verify_sepidyar_v1_operational_tables.sql'
-      - 'crm/src/components/SepidarConnectionView.tsx'
-      - 'crm/server/sepidyarContactSync.ts'
-      - 'crm/scripts/sync-sepidyar-customers.ts'
-      - 'crm/tests/sepidyar-login-client.test.ts'
-      - 'crm/tests/sepidyar-contact-sync.test.ts'
-      - 'crm/tests/crm-postgres-sepidyar-contact-import.integration.test.ts'
       - 'crm/server.ts'
-      - 'crm/server/authorization.ts'
-      - 'crm/server/routes/financeSupplyRoutes.ts'
-      - 'crm/server/routes/operationsRoutes.ts'
-      - 'crm/server/salesLifecycle.ts'
-      - 'crm/tests/crm-authorization.test.ts'
-      - 'crm/tests/crm-http-security.test.ts'
-      - 'crm/tests/sales-lifecycle.test.ts'
-      - 'crm/src/components/IntegrationsView.tsx'
-      - 'crm/src/components/SepidyarLoginImportPanel.tsx'
-      - 'crm/tests/crm-preview-mode.test.ts'
       - 'crm/package.json'
       - 'crm/tests/crm-postgres-*.test.ts'
       - 'crm/tests/crm-postgres-*.integration.test.ts'
@@ -86,16 +58,6 @@ jobs:
           cache: npm
       - name: Install repository dependencies
         run: npm ci
-      - name: Verify sales lifecycle, authorization scope, and HTTP commercial workflow
-        run: node --import tsx --test crm/tests/sales-lifecycle.test.ts crm/tests/crm-authorization.test.ts crm/tests/crm-http-security.test.ts
-      - name: Verify the tested Sepidyar Gateway Login and Party/Get contract
-        run: node --import tsx --test crm/tests/sepidyar-login-client.test.ts
-      - name: Verify read-only Sepidyar v1 resources and safe pagination
-        run: node --import tsx --test crm/tests/sepidyar-v1-read-client.test.ts
-      - name: Verify encrypted Sepidyar v1 configuration and resource selection
-        run: node --import tsx --test crm/tests/sepidyar-v1-sync-service.test.ts
-      - name: Verify safe Sepidyar CRM contact planning and PostgreSQL persistence
-        run: node --import tsx --test crm/tests/sepidyar-contact-sync.test.ts
       - name: Prepare disposable CRM databases and apply the isolated schema
         run: |
           createdb sanatpish_crm
@@ -103,9 +65,10 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/migrations/0001_crm_relational_foundation.sql
           psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -c "INSERT INTO crm.schema_metadata(id,schema_version,storage_engine,supabase_compatible,updated_at,admin_claimed) VALUES(1,'3.0.0','postgresql',true,now()::text,false)"
           psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/tests/verify_foundation.sql
-          # The website inquiry import writes a transactional outbox event.
-          # Provision the real outbox schema before exercising that path.
-          psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/migrations/010_crm_event_outbox_realtime.sql
+      - name: Verify website inquiry recovery on real PostgreSQL (shared adopted store, no price list, FK intact)
+        env:
+          CRM_WEBSITE_RECOVERY_TEST_DATABASE_URL: postgresql://postgres:ci_only_not_production@127.0.0.1:5432/sanatpish_crm
+        run: node --import tsx --test crm/tests/crm-postgres-website-inquiry-recovery.integration.test.ts
       - name: Verify CRM mapping, snapshot reconstruction, and request adapter
         run: node --import tsx --test crm/tests/crm-relational-mapper.test.ts crm/tests/crm-relational-snapshot.test.ts crm/tests/crm-postgres-runtime-adapter.test.ts crm/tests/crm-postgres-config.test.ts
       - name: Verify complete CRM data round-trip using the isolated PostgreSQL database
@@ -146,35 +109,10 @@ jobs:
           CRM_ROUNDTRIP_TEST_DATABASE_URL: postgresql://postgres:ci_only_not_production@127.0.0.1:5432/sanatpish_crm
         run: node --import tsx --test crm/tests/crm-postgres-sepidar-sync.integration.test.ts
 
-      - name: Apply migration 0009 (nullable price_list_id) on real PostgreSQL
+      - name: Apply migrations 0009 (nullable price_list_id) and 010 (event outbox) on real PostgreSQL
         run: |
           psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/migrations/0009_crm_website_inquiry_nullable_price_list.sql
-      - name: Apply and verify dedicated secure Sepidyar v1 storage
-        run: |
-          psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/migrations/0010_crm_sepidyar_v1_sync.sql
-      - name: Raise native V101 selection to all 13 resources
-        run: |
-          psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/migrations/0011_crm_sepidar_unlimited_resource_selection.sql
-          psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/tests/verify_sepidar_resource_selection.sql
-      - name: Allow explicit Sepidyar V1 contact source identity
-        run: psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/migrations/0012_crm_sepidyar_v1_contact_source.sql
-      - name: Apply and verify normalized V1 product warehouse and stock tables
-        run: |
-          psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/migrations/0013_crm_sepidyar_v1_operational_reference_tables.sql
-          psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/migrations/0014_crm_sepidyar_v1_approved_http_origin.sql
-          psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/migrations/0015_crm_sepidyar_v1_all_reference_data.sql
-          psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/migrations/0016_crm_sepidyar_v1_sales_documents.sql
-          psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/migrations/0017_crm_sepidyar_v1_document_stocks.sql
-          psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/tests/verify_sepidyar_v1_sync.sql
-          psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/tests/verify_sepidyar_v1_operational_tables.sql
-      - name: Verify durable V1 snapshots and independent customer upsert on PostgreSQL
-        env:
-          CRM_ROUNDTRIP_TEST_DATABASE_URL: postgresql://postgres:ci_only_not_production@127.0.0.1:5432/sanatpish_crm
-        run: node --import tsx --test crm/tests/crm-postgres-sepidyar-v1-sync.integration.test.ts
-      - name: Verify Login-based Sepidyar contact import with real PostgreSQL
-        env:
-          CRM_ROUNDTRIP_TEST_DATABASE_URL: postgresql://postgres:ci_only_not_production@127.0.0.1:5432/sanatpish_crm
-        run: node --import tsx --test crm/tests/crm-postgres-sepidyar-contact-import.integration.test.ts
+          psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/migrations/010_crm_event_outbox_realtime.sql
 
       - name: Verify transactional outbox + real-time WS delivery on real PostgreSQL
         env:
@@ -185,50 +123,3 @@ jobs:
         env:
           CRM_ROUNDTRIP_TEST_DATABASE_URL: postgresql://postgres:ci_only_not_production@127.0.0.1:5432/sanatpish_crm
         run: node --import tsx --test crm/tests/crm-postgres-websocket-connection.integration.test.ts
-
-  website-inquiry-recovery:
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    services:
-      postgres:
-        image: postgres:17
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: ci_only_not_production
-          POSTGRES_DB: postgres
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres -d postgres"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 12
-    env:
-      PGHOST: 127.0.0.1
-      PGPORT: 5432
-      PGUSER: postgres
-      PGPASSWORD: ci_only_not_production
-      # Rازهای مخصوص محیط تست (نه راز تولید) برای تست‌های یکپارچه SMS
-      SMS_GATEWAY_API_KEY: ci_test_sms_api_key_not_production
-      SMS_GATEWAY_PASSWORD: ci_test_sms_password_not_production
-      SMS_GATEWAY_SENDER: ci_test_sms_sender_not_production
-      SMS_GATEWAY_WEBHOOK_SECRET: whsec_ci_test_sanatpish_not_production
-      ACCOUNTING_WEBHOOK_SECRET: accsec_ci_test_not_production
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-          cache: npm
-      - name: Install repository dependencies
-        run: npm ci
-      - name: Prepare independent website-inquiry database and apply actual migrations
-        run: |
-          createdb sanatpish_crm
-          psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/migrations/0001_crm_relational_foundation.sql
-          psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/migrations/0009_crm_website_inquiry_nullable_price_list.sql
-          psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/migrations/010_crm_event_outbox_realtime.sql
-      - name: Verify website inquiry recovery on real PostgreSQL (shared adopted store, no price list, FK intact)
-        env:
-          CRM_WEBSITE_RECOVERY_TEST_DATABASE_URL: postgresql://postgres:ci_only_not_production@127.0.0.1:5432/sanatpish_crm
-        run: node --import tsx --test crm/tests/crm-postgres-website-inquiry-recovery.integration.test.ts

@@ -26,13 +26,11 @@ import { crmRepo, type OutboxEvent, type OutboxEventInput } from './db.ts';
 export type { OutboxEvent, OutboxEventInput };
 import { hashSessionToken } from './security.ts';
 import { computeEffectiveStaffContext } from './auth.ts';
-import { signalCrmRevision, crmRevisionGeneration, waitForCrmRevision } from './revisionSignal.ts';
+import { signalCrmRevision, crmRevisionGeneration } from './revisionSignal.ts';
 import type { DataScopeType, StaffUserRecord } from './schemaV3.ts';
 
 const OUTBOX_CHANNEL = 'crm_events';
-// Notifications wake the broadcaster immediately. A bounded fallback sweep
-// recovers from missed notifications or a temporarily disconnected LISTEN client.
-const OUTBOX_RECOVERY_INTERVAL_MS = 10_000;
+const POLL_INTERVAL_MS = 1_000;
 
 let broadcasterRunning = false;
 let broadcasterController: AbortController | null = null;
@@ -270,7 +268,8 @@ async function runBroadcasterCycle(client: SqlClient): Promise<void> {
 /**
  * Replay historical outbox events to a (re)connecting client.
  *
- * Sends every outbox row after the lastEventId's (created_at, id) cursor that the client is authorized to receive, ordered
+ * Sends every outbox row with id > lastEventId (lexicographic cursor on
+ * the uuid-prefixed id) that the client is authorized to receive, ordered
  * by created_at so reconnect resumes from the last processed cursor.
  * Events already delivered (processed_at set) are still eligible for replay
  * because reconnecting clients may have missed them before disconnect.
@@ -296,7 +295,7 @@ export async function replayEventsAfterCursor(
       `SELECT id, event_type, aggregate_type, aggregate_id, payload, version,
               created_at, correlation_id, causation_id
          FROM crm."event_outbox"
-        WHERE (created_at, id) > (SELECT created_at, id FROM crm."event_outbox" WHERE id = $1)
+        WHERE id > $1
         ORDER BY created_at ASC, id ASC
         LIMIT 500`,
       [lastEventId]
@@ -381,23 +380,24 @@ async function startBroadcaster(controller: AbortController): Promise<void> {
     listenerClient = null;
   }
 
-  // Event-driven outbox delivery: PostgreSQL NOTIFY wakes this loop after
-  // the INSERT transaction commits. The bounded timeout is only a recovery
-  // sweep for missed notifications or a disconnected LISTEN connection.
+  // Main loop: process outbox every second until aborted.
   while (!controller.signal.aborted) {
-    const generation = crmRevisionGeneration();
     try {
       const client = await database().connect();
       try {
         await runBroadcasterCycle(client);
       } finally {
-        client.release();
+        client.release(true);
       }
     } catch {
-      // DB temporarily unavailable; the bounded wait below retries safely.
+      // DB temporarily unavailable; retry on next cycle
+    }
+    try {
+      await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
+    } catch {
+      break;
     }
     if (controller.signal.aborted) break;
-    await waitForCrmRevision(generation, controller.signal, OUTBOX_RECOVERY_INTERVAL_MS);
   }
 
   broadcasterRunning = false;

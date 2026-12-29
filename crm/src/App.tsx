@@ -18,7 +18,7 @@ import {
 import Sidebar from './components/Sidebar';
 import TopHeader, { TopNotificationItem } from './components/TopHeader';
 import AuthGate from './components/AuthGate';
-import { crmApi, getAuthToken, setAuthToken, setOnUnauthorizedHandler, prefetchInitialInquiries } from './services/crmApi';
+import { crmApi, getAuthToken, setAuthToken, setOnUnauthorizedHandler } from './services/crmApi';
 import { UnsavedEditTracker } from './services/unsavedEditTracker';
 import { mergeBootstrapSections } from './services/bootstrapDelta';
 import { deriveSalesDashboardMetrics } from './utils/salesDashboardMetrics';
@@ -62,33 +62,6 @@ const OrderDossierPage = lazy(() => import('./components/dossier/OrderDossierPag
 const ProformaDossierPage = lazy(() => import('./components/dossier/ProformaDossierPage'));
 const PublicProformaPortalView = lazy(() => import('./components/PublicProformaPortalView'));
 
-
-// Warm the requested route's JavaScript on intent, without loading every
-// module or requesting any private records before navigation.
-function prefetchModuleCode(item: string) {
-  const load = item.startsWith('orders-') || item === 'orders' ? () => import('./components/OrdersShippingView')
-    : item.startsWith('analytics') ? () => import('./components/AnalyticsView')
-    : item.startsWith('settings') ? () => import('./components/settings/SettingsView')
-    : ({
-      workspace: () => import('./components/MyWorkspaceView'),
-      inquiries: () => import('./components/InquiriesInboxView'),
-      deals: () => Promise.all([import('./components/PipelineToolbar'), import('./components/PipelineBoard')]),
-      contacts: () => import('./components/ContactsView'),
-      proformas: () => import('./components/ProformasView'),
-      finance: () => import('./components/FinanceView'),
-      staff: () => import('./components/StaffRolesView'),
-      automation: () => import('./components/AutomationView'),
-      industrial: () => import('./components/IndustrialProfileView'),
-      'price-lists': () => import('./components/PriceListsView'),
-      activities: () => import('./components/ActivitiesView'),
-      integrations: () => import('./components/IntegrationsView'),
-      sepidar: () => import('./components/SepidarConnectionView'),
-      sms: () => import('./components/SMSView'),
-      cards: () => import('./components/CardsView'),
-    } as Record<string, () => Promise<unknown>>)[item];
-  if (load) void load().catch(() => { /* The lazy route may retry on navigation. */ });
-}
-
 const MODULE_PAGE_CONFIGS: Record<string, ModulePageConfig> = {
   contacts: { module: 'contacts', key: 'contacts', title: 'مشتریان', filterField: 'type', filterLabel: 'نوع مشتری', filterOptions: [{ value: 'person', label: 'شخص' }, { value: 'company', label: 'شرکت' }], sorts: [{ value: 'name', label: 'نام' }, { value: 'createdAtDate', label: 'تاریخ ایجاد' }, { value: 'updatedAt', label: 'آخرین ویرایش' }] },
   deals: { module: 'deals', key: 'deals', title: 'معاملات', filterField: 'status', filterLabel: 'وضعیت معامله', filterOptions: [{ value: 'Open', label: 'باز' }, { value: 'Won', label: 'موفق' }, { value: 'Lost', label: 'ناموفق' }], sorts: [{ value: 'updatedAt', label: 'آخرین تغییر' }, { value: 'createdAt', label: 'تاریخ ایجاد' }, { value: 'amount', label: 'مبلغ' }, { value: 'title', label: 'عنوان' }] },
@@ -112,15 +85,9 @@ const QuickCallLogModal = lazy(() => import('./components/QuickCallLogModal'));
 
 function ModuleLoader() {
   return (
-    <div className="flex-1 min-w-0 p-4 md:p-6 space-y-4 animate-pulse" dir="rtl" aria-label="در حال آماده‌سازی بخش">
-      <div className="h-8 w-40 rounded-lg bg-slate-200" />
-      <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
-        {Array.from({ length: 4 }, (_, index) => <div key={index} className="h-24 rounded-xl border border-slate-100 bg-white" />)}
-      </div>
-      <div className="rounded-xl border border-slate-100 bg-white p-4 space-y-3">
-        <div className="h-5 w-32 rounded bg-slate-100" />
-        {Array.from({ length: 5 }, (_, index) => <div key={index} className="h-10 rounded-lg bg-slate-50" />)}
-      </div>
+    <div className="flex-1 flex items-center justify-center py-16 text-slate-500 text-xs gap-2" dir="rtl">
+      <Loader2 className="w-5 h-5 animate-spin text-[#009688]" />
+      <span>در حال بارگذاری ماژول...</span>
     </div>
   );
 }
@@ -232,11 +199,7 @@ export default function App() {
       do {
         state.queued = false;
         try {
-          const res = await crmApi.bootstrapDelta(
-            controller.signal,
-            bootstrapHashesRef.current,
-            bootstrapVersionRef.current || undefined,
-          );
+          const res = await crmApi.bootstrapDelta(controller.signal, bootstrapHashesRef.current);
           if (controller.signal.aborted || getAuthToken() !== sessionToken || refreshRequestRef.current !== state) return;
           if (background && !state.queued && unsavedEditTrackerRef.current.isDirty()) {
             setRefreshState('update_available');
@@ -279,6 +242,7 @@ export default function App() {
   useEffect(() => {
     const token = session?.token || null;
     if (!token) {
+      // Logout: clear all data immediately
       refreshRequestRef.current?.controller.abort();
       refreshRequestRef.current = null;
       versionRequestRef.current?.controller.abort();
@@ -295,29 +259,23 @@ export default function App() {
       setIsBootLoading(false);
       return;
     }
+    // Session refresh: keep previous bootstrap data until new data arrives.
+    // Do NOT setBootstrap(null) here — that causes tables/counters to flicker
+    // to empty. The refreshBootstrap() call below will replace data when ready.
     bootstrapVersionRef.current = null;
     bootstrapSnapshotRef.current = null;
     bootstrapHashesRef.current = {};
     hasBootstrapRef.current = false;
-    setBootstrap(null);
     unsavedEditTrackerRef.current.reset();
     editedControlsRef.current.clear();
     setHasUnsavedChanges(false);
     setActiveDossier(null);
     setActiveNavModule('workspace');
     setBootError(null);
-    setIsBootLoading(true);
+    setIsBootLoading(!hasBootstrapRef.current);
     setRefreshState('fresh');
-    prefetchModuleCode('workspace');
     void refreshBootstrap();
   }, [session?.token, refreshBootstrap]);
-
-  useEffect(() => {
-    // The inbox is a frequent destination: preload only its first authorized page.
-    if (session?.effective.isSuperAdmin || session?.effective.permissions.inquiries?.includes('view')) {
-      prefetchInitialInquiries(bootstrap?.meta?.updatedAt);
-    }
-  }, [session?.token, bootstrap?.meta?.updatedAt]);
 
   const activeModulePageConfig = activeDossier ? null : getModulePageConfig(activeNavModule);
   const modulePage = useModuleDataPage(activeModulePageConfig, session?.token || null, bootstrap?.meta?.updatedAt);
@@ -370,7 +328,7 @@ export default function App() {
     let disposed = false;
     let realtimeClient: CrmRealtimeClient | null = null;
     let fallbackTimer: number | undefined;
-    let websocketConnectTimer: number | undefined;
+    let refreshDebounceTimer: number | undefined;
     let observedVersion = '';
     let pending = false;
     let consecutiveFailures = 0;
@@ -378,21 +336,44 @@ export default function App() {
     const POLL_FALLBACK_MS = 8_000; // slower fallback when WS unavailable
     const isCurrent = () => !disposed && document.visibilityState === 'visible' && getAuthToken() === sessionToken;
 
-    const handleRealtimeEvent = async (event: any) => {
+    const flushRealtimeRefresh = async () => {
+      refreshDebounceTimer = undefined;
       if (!isCurrent()) return;
-      // The server has already applied per-event authorization. Treat every
-      // durable domain event as an invalidation signal so newly added CRM
-      // modules do not silently fall outside a hard-coded event allow-list.
-      // Control frames (hello / ping / heartbeat) have no durable event id.
-      if (!event?.id || !event?.type) return;
-
-      // Mark that data changed; refresh bootstrap delta.
-      pending = true;
       if (!unsavedEditTrackerRef.current.isDirty()) {
         await refreshBootstrap(true);
         pending = unsavedEditTrackerRef.current.isDirty();
         observedVersion = bootstrapVersionRef.current || observedVersion;
         setRefreshState('fresh');
+      } else {
+        setRefreshState('update_available');
+      }
+    };
+
+    const handleRealtimeEvent = async (event: any) => {
+      if (!isCurrent()) return;
+      // Only react to events that affect the current user's scope.
+      const relevantTypes = [
+        'proforma_created',
+        'proforma_approved',
+        'proforma_rejected',
+        'proforma_revise',
+        'contact_created',
+        'order_created',
+        'order_updated',
+        'supply_created',
+        'shipment_created',
+        'payment_created',
+      ];
+      if (!relevantTypes.includes(event.type)) return;
+
+      // Mark that data changed; debounce the bootstrap delta refresh so
+      // multiple rapid events coalesce into a single network request.
+      pending = true;
+      if (refreshDebounceTimer !== undefined) {
+        window.clearTimeout(refreshDebounceTimer);
+      }
+      if (!unsavedEditTrackerRef.current.isDirty()) {
+        refreshDebounceTimer = window.setTimeout(flushRealtimeRefresh, 1500);
       } else {
         setRefreshState('update_available');
       }
@@ -418,11 +399,6 @@ export default function App() {
         lastEventId: null,
         onEvent: handleRealtimeEvent,
         onConnect: () => {
-          if (websocketConnectTimer !== undefined) {
-            window.clearTimeout(websocketConnectTimer);
-            websocketConnectTimer = undefined;
-          }
-          stopFallbackPolling();
           setRefreshState('fresh');
           consecutiveFailures = 0;
         },
@@ -432,8 +408,6 @@ export default function App() {
         },
         onError: (err) => {
           console.error('[CRM realtime] WebSocket error:', err);
-          // Keep the UI convergent when ticket acquisition or WS upgrade fails.
-          startFallbackPolling();
         },
       });
       await realtimeClient.connect();
@@ -488,19 +462,12 @@ export default function App() {
       }
     };
 
-    // Do not issue revision-poll requests while the primary WebSocket is
-    // connecting. Start the fallback only if the upgrade/ticket path fails
-    // to connect within the bounded grace period.
-    void startWebSocket().catch(() => startFallbackPolling());
-    websocketConnectTimer = window.setTimeout(() => {
-      websocketConnectTimer = undefined;
-      if (isCurrent() && !realtimeClient?.isConnected()) startFallbackPolling();
-    }, 5_000);
+    void startWebSocket();
+    startFallbackPolling();
 
     const wake = () => {
       if (isCurrent() && !realtimeClient?.isConnected()) {
-        stopFallbackPolling();
-        void startWebSocket().catch(() => startFallbackPolling());
+        startWebSocket();
       }
     };
     document.addEventListener('visibilitychange', wake);
@@ -508,9 +475,9 @@ export default function App() {
 
     return () => {
       disposed = true;
+      if (refreshDebounceTimer !== undefined) window.clearTimeout(refreshDebounceTimer);
       realtimeClient?.disconnect();
       stopFallbackPolling();
-      if (websocketConnectTimer !== undefined) window.clearTimeout(websocketConnectTimer);
       document.removeEventListener('visibilitychange', wake);
       window.removeEventListener('online', wake);
       if (versionRequestRef.current?.token === sessionToken) versionRequestRef.current.controller.abort();
@@ -882,23 +849,14 @@ export default function App() {
     return <AuthGate onAuthenticated={(s) => setSession(s)} />;
   }
 
-  if (!bootstrap && (isBootLoading || !bootError)) {
+  if (isBootLoading && !bootstrap) {
     return (
-      <div className="min-h-screen bg-[#f6f7f8] p-4 md:p-6 font-sans" dir="rtl" aria-label="در حال آماده‌سازی CRM">
-        <div className="mx-auto max-w-[1600px] space-y-5 animate-pulse">
-          <div className="h-16 rounded-xl bg-[#1c2841]" />
-          <div className="grid grid-cols-[220px_minmax(0,1fr)] gap-4">
-            <div className="hidden md:block h-[70vh] rounded-xl bg-white border border-slate-100" />
-            <div className="space-y-4">
-              <div className="h-10 w-48 rounded-lg bg-slate-200" />
-              <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
-                {Array.from({ length: 4 }, (_, index) => <div key={index} className="h-24 rounded-xl bg-white border border-slate-100" />)}
-              </div>
-              <div className="h-[48vh] rounded-xl bg-white border border-slate-100" />
-            </div>
-          </div>
-          <p className="text-center text-xs text-slate-400">در حال آماده‌سازی اطلاعات میزکار…</p>
-        </div>
+      <div
+        className="min-h-screen bg-[#f4f6f9] flex flex-col items-center justify-center gap-3 text-slate-700 font-sans"
+        dir="rtl"
+      >
+        <Loader2 className="w-8 h-8 animate-spin text-[#009688]" />
+        <p className="text-sm font-medium">در حال بارگذاری میزکار CRM صنعت‌پیش...</p>
       </div>
     );
   }
@@ -963,12 +921,6 @@ export default function App() {
         isExpanded={isSidebarExpanded}
         onToggleExpand={() => setIsSidebarExpanded(!isSidebarExpanded)}
         activeItem={activeNavModule}
-        onPrefetchItem={(item) => {
-          prefetchModuleCode(item);
-          if (item === 'inquiries' && (session.effective.isSuperAdmin || session.effective.permissions.inquiries?.includes('view'))) {
-            prefetchInitialInquiries(bootstrap.meta?.updatedAt);
-          }
-        }}
         onSelectItem={(item) => {
           setActiveNavModule(item);
           setActiveDossier(null);

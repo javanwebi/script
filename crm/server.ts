@@ -1,4 +1,3 @@
-import { exactPaymentAmount, isProformaExpired, orderFinancialStatus, rialValue } from './server/salesLifecycle.ts';
 import express, { Request, Response, NextFunction } from 'express';
 import path from 'path';
 import crypto from 'crypto';
@@ -78,8 +77,6 @@ import { assertCrmRuntimeDatabase, crmRuntimeDatabaseMode } from './server/postg
 import { checkSepidarSale,sepidarSalesRequired } from './server/sepidarSalesGate.ts';
 import { database } from '../server/db/connection.ts';
 import { startSepidarDurableSync } from './server/sepidarDurableSync.ts';
-import { startSepidyarLoginTestWorker } from './server/sepidyarLoginTestWorker.ts';
-import { startSepidyarV1SyncWorker } from './server/sepidyarV1SyncService.ts';
 import { createSepidarCustomerImportRouter } from './server/routes/sepidarCustomerImportRoutes.ts';
 import { createModuleDataRouter } from './server/routes/moduleDataRoutes.ts';
 import { crmAuthorizationMiddleware } from './server/authorization.ts';
@@ -622,39 +619,11 @@ app.get('/api/crm/bootstrap/version', async (req, res) => {
 });
 
 app.get('/api/crm/bootstrap', (req, res) => {
-  const bootstrapStartedAt = performance.now();
-  res.set('Cache-Control', 'no-store');
-  res.set('Server-Timing', 'bootstrap;desc="CRM bootstrap handler"');
-  if (req.query.delta === '1') {
-    const currentVersion = String(crmRepo.read().meta?.updatedAt || '');
-    const knownVersion = String(req.get('x-crm-known-version') || '');
-    const knownHeader = req.get('x-crm-known-sections') || '';
-    // A matching revision proves that no repository write has occurred since
-    // the client's last authorized snapshot. Reuse its section hashes and avoid
-    // re-sanitizing, serializing and hashing every CRM collection on each refresh.
-    if (knownVersion && knownVersion === currentVersion && knownHeader.length <= 8_000) {
-      try {
-        const known = JSON.parse(knownHeader);
-        if (known && typeof known === 'object' && !Array.isArray(known) &&
-            Object.keys(known).length > 0 && typeof known.meta === 'string' &&
-            Object.values(known).every((value) => typeof value === 'string')) {
-          res.set('Server-Timing', `bootstrap;dur=${(performance.now() - bootstrapStartedAt).toFixed(1)};desc="CRM unchanged revision"`);
-          return res.json({ ok: true, data: {}, hashes: known });
-        }
-      } catch {
-        // Invalid client hints are ignored; return a fresh authorized snapshot below.
-      }
-    }
-    const sanitizeStartedAt = performance.now();
-    const data = sanitizeDbForClient(req.staffAuth);
-    const sanitizeMs = performance.now() - sanitizeStartedAt;
-    res.set('Server-Timing', `sanitize;dur=${sanitizeMs.toFixed(1)}, bootstrap;dur=${(performance.now() - bootstrapStartedAt).toFixed(1)}`);
-    return res.json({ ok: true, ...makeBootstrapDelta(data, knownHeader) });
-  }
-  const sanitizeStartedAt = performance.now();
   const data = sanitizeDbForClient(req.staffAuth);
-  const sanitizeMs = performance.now() - sanitizeStartedAt;
-  res.set('Server-Timing', `sanitize;dur=${sanitizeMs.toFixed(1)}, bootstrap;dur=${(performance.now() - bootstrapStartedAt).toFixed(1)}`);
+  res.set('Cache-Control', 'no-store');
+  if (req.query.delta === '1') {
+    return res.json({ ok: true, ...makeBootstrapDelta(data, req.get('x-crm-known-sections')) });
+  }
   res.json({ ok: true, data });
 });
 
@@ -2887,12 +2856,6 @@ app.put('/api/crm/proformas/:id', async (req, res) => {
     const idx = d.proformas.findIndex((p) => p.id === id);
     if (idx < 0) return;
     const prev = d.proformas[idx];
-    // Assignment is not a financial edit. Preserve every other document field.
-    if (Object.keys(body).length === 1 && body.assignedExpert !== undefined) {
-      d.proformas[idx] = { ...prev, assignedExpert: String(body.assignedExpert), updatedAt: new Date().toISOString() };
-      updated = d.proformas[idx];
-      return;
-    }
     const contact =
       body.contactId !== undefined
         ? d.contacts.find((c) => c.id === body.contactId)
@@ -3078,9 +3041,6 @@ function handleCustomerProformaAction(
   }
 
   const resultingStatus = action === 'approve' ? 'customer_approved' : action === 'revise' ? 'revision_requested' : 'rejected';
-  if (isProformaExpired(proforma) && (action === 'approve' || proforma.status !== resultingStatus)) {
-    return { statusCode: 409, body: { ok: false, code: 'PROFORMA_EXPIRED', error: 'اعتبار پیش‌فاکتور به پایان رسیده است.' } };
-  }
   if (proforma.status === resultingStatus) {
     const websitePayload = buildWebsiteProformaPayload(proforma);
     return {
@@ -3272,25 +3232,7 @@ async function handlePaymentConfirmation(
     };
   }
 
-  if (proforma.status !== 'customer_approved' || isProformaExpired(proforma)) {
-    return { statusCode: 409, body: { ok: false, code: 'PROFORMA_PAYMENT_NOT_ALLOWED', error: 'پرداخت فقط برای پیش‌فاکتور تاییدشده و دارای اعتبار مجاز است.' } };
-  }
-  const paidAmount = exactPaymentAmount(payload.paidAmount);
-  if (paidAmount === null || paidAmount !== proforma.payableAmount) {
-    return { statusCode: 422, body: { ok: false, code: 'PAYMENT_AMOUNT_MISMATCH', error: 'تایید پرداخت کامل نیازمند مبلغ دقیق پیش‌فاکتور است؛ پرداخت جزئی از مسیر مالی ثبت شود.' } };
-  }
-  if (db.payments.some(p => p.proformaId === proforma.id && p.verificationStatus === 'approved')) {
-    return { statusCode: 409, body: { ok: false, code: 'PAYMENT_LEDGER_REQUIRED', error: 'پرداخت قبلی وجود دارد؛ مانده را از مسیر مالی ثبت کنید.' } };
-  }
-  const linkedOrders = db.orders.filter(o => o.proformaId === proforma.id && o.status !== 'cancelled');
-  if (payload.externalOrderId && ((proforma.externalOrderId && proforma.externalOrderId !== payload.externalOrderId) ||
-    db.orders.some(o => o.externalOrderId === payload.externalOrderId && o.proformaId !== proforma.id) ||
-    db.proformas.some(p => p.id !== proforma.id && p.externalOrderId === payload.externalOrderId))) {
-    return { statusCode: 409, body: { ok: false, code: 'EXTERNAL_ORDER_CONFLICT', error: 'شناسه سفارش سایت قبلاً به سند دیگری مرتبط شده است.' } };
-  }
-  if (linkedOrders.length > 1 || linkedOrders.some(o => o.contactId !== proforma.contactId || o.currency !== proforma.currency || o.paymentMethod !== method)) {
-    return { statusCode: 409, body: { ok: false, code: 'PAYMENT_DOCUMENT_LINK_INVALID', error: 'سند سفارش مرتبط با پیش‌فاکتور یا روش پرداخت سازگار نیست.' } };
-  }
+  const paidAmount = Math.max(0, Number(payload.paidAmount) || proforma.payableAmount);
 
   if (method === 'credit' && contact) {
     if(sepidarSalesRequired(process.env)&&sourceSystem==='webhook')return {statusCode:409,body:{ok:false,code:'FINANCE_APPROVAL_REQUIRED',error:'تأیید اعتبار باید در مسیر مالی CRM انجام شود.'}};
@@ -3328,16 +3270,6 @@ async function handlePaymentConfirmation(
       d.proformas[idx].externalOrderId = String(payload.externalOrderId);
     }
     d.proformas[idx].updatedAt = new Date().toISOString();
-    for (const order of d.orders.filter(o => o.proformaId === proforma.id && o.status !== 'cancelled')) {
-      order.financialStatus = orderFinancialStatus(order, rialValue(paidAmount, proforma.currency) ?? 0);
-      if (method === 'credit' && order.financialStatus === 'paid') order.financialStatus = 'credit_approved';
-      if (order.financialStatus === 'paid' || order.financialStatus === 'credit_approved') {
-        for (const leg of order.paymentLegs) leg.status = 'verified';
-      }
-      if (payload.externalOrderId && !order.externalOrderId) order.externalOrderId = String(payload.externalOrderId);
-      order.updatedAt = d.proformas[idx].updatedAt;
-      order.revision = (order.revision || 1) + 1;
-    }
 
     const methodFa = method === 'cash' ? 'نقدی / درگاه بانکی' : method === 'credit' ? 'اعتباری' : 'چکی';
     d.proformas[idx].timeline.unshift({
@@ -4023,7 +3955,43 @@ app.post('/api/crm/realtime/ticket', requireStaffAuth, (_req, res) => {
   res.json({ ok: true, ticket, expiresInMs: WS_TICKET_TTL_MS });
 });
 
-export function attachCrmRealtimeWebSocket(server: http.Server): WebSocketServer {
+// Start Vite or Static Server
+async function startServer() {
+  if (CRM_PREVIEW_MODE && CRM_POSTGRES_RUNTIME) {
+    throw new Error('CRM_PREVIEW_AND_POSTGRES_RUNTIME_CANNOT_BE_ENABLED_TOGETHER.');
+  }
+  if (process.env.NODE_ENV === 'production' && !postgresCrmRuntime) {
+    throw new Error('CRM_RUNTIME_BACKEND_REQUIRED: production CRM must use PostgreSQL; JSON fallback is disabled.');
+  }
+  if (CRM_POSTGRES_RUNTIME) assertCrmRuntimeDatabase();
+  if (postgresCrmRuntime) await postgresCrmRuntime.warm();
+
+  if (process.env.NODE_ENV !== 'production') {
+    const vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: 'spa',
+    });
+    app.use(vite.middlewares);
+  } else {
+    const distPath = path.join(process.cwd(), 'dist');
+    // The executable bundle includes server-only mapping metadata, never a public asset.
+    app.use((req, res, next) => {
+      try {
+        const requested = path.posix.basename(decodeURIComponent(req.path).replaceAll('\\', '/'));
+        if (/^server\.cjs(?:\.map)?$/i.test(requested)) return res.sendStatus(404);
+      } catch {
+        return res.sendStatus(400);
+      }
+      next();
+    });
+    app.use(express.static(distPath));
+    app.get('*', (_req, res) => {
+      res.sendFile(path.join(distPath, 'index.html'));
+    });
+  }
+
+  const server = http.createServer(app);
+
   // WebSocket endpoint for CRM real-time events: /api/crm/realtime
   const crmWss = new WebSocketServer({ noServer: true });
   server.on('upgrade', (request, socket, head) => {
@@ -4102,48 +4070,6 @@ export function attachCrmRealtimeWebSocket(server: http.Server): WebSocketServer
     })();
   });
 
-  return crmWss;
-}
-
-// Start Vite or Static Server
-async function startServer() {
-  if (CRM_PREVIEW_MODE && CRM_POSTGRES_RUNTIME) {
-    throw new Error('CRM_PREVIEW_AND_POSTGRES_RUNTIME_CANNOT_BE_ENABLED_TOGETHER.');
-  }
-  if (process.env.NODE_ENV === 'production' && !postgresCrmRuntime) {
-    throw new Error('CRM_RUNTIME_BACKEND_REQUIRED: production CRM must use PostgreSQL; JSON fallback is disabled.');
-  }
-  if (CRM_POSTGRES_RUNTIME) assertCrmRuntimeDatabase();
-  if (postgresCrmRuntime) await postgresCrmRuntime.warm();
-
-  if (process.env.NODE_ENV !== 'production') {
-    const vite = await createViteServer({
-      server: { middlewareMode: true },
-      appType: 'spa',
-    });
-    app.use(vite.middlewares);
-  } else {
-    const distPath = path.join(process.cwd(), 'dist');
-    // The executable bundle includes server-only mapping metadata, never a public asset.
-    app.use((req, res, next) => {
-      try {
-        const requested = path.posix.basename(decodeURIComponent(req.path).replaceAll('\\', '/'));
-        if (/^server\.cjs(?:\.map)?$/i.test(requested)) return res.sendStatus(404);
-      } catch {
-        return res.sendStatus(400);
-      }
-      next();
-    });
-    app.use(express.static(distPath));
-    app.get('*', (_req, res) => {
-      res.sendFile(path.join(distPath, 'index.html'));
-    });
-  }
-
-  const server = http.createServer(app);
-
-  attachCrmRealtimeWebSocket(server);
-
   server.listen(PORT, '0.0.0.0', () => {
     crmStartupReady = true;
     console.log(`Sanatpish CRM Server running on port ${PORT}`);
@@ -4152,11 +4078,7 @@ async function startServer() {
     );
     if (!CRM_PREVIEW_MODE) {
       startSanatpishBackgroundPoller(postgresCrmRuntime?.runWithSnapshot);
-      if (postgresCrmRuntime) {
-        startSepidarDurableSync();
-        startSepidyarLoginTestWorker();
-        startSepidyarV1SyncWorker();
-      }
+      if (postgresCrmRuntime) startSepidarDurableSync();
       startRealtimeHeartbeat();
       startRealtimeBroadcaster();
     } else {
