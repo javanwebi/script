@@ -206,8 +206,8 @@ test('transactional outbox writes + delivers to authorized WebSocket clients on 
         id, event_type, aggregate_type, aggregate_id, payload, version,
         created_at, processed_at, retry_count
       ) VALUES
-        ('evt-z-cursor','proforma_updated','proforma','pf-cursor', '{"proformaId":"pf-cursor"}'::jsonb, 1, '2026-01-01T00:00:00Z', now(), 0),
-        ('evt-a-later','proforma_updated','proforma','pf-later', '{"proformaId":"pf-later"}'::jsonb, 1, '2026-01-01T00:00:01Z', now(), 0)`
+        ('evt-z-cursor','proforma_updated','proforma','pf-cursor', '{"proformaId":"pf-cursor"}'::jsonb, 1, '2099-01-01T00:00:00Z', now(), 0),
+        ('evt-a-later','proforma_updated','proforma','pf-later', '{"proformaId":"pf-later"}'::jsonb, 1, '2099-01-01T00:00:01Z', now(), 0)`
     );
     const replayed: string[] = [];
     const replaySocket = { readyState: 1, send: (message: string) => replayed.push(message) };
