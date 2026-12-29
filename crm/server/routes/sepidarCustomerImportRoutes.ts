@@ -14,6 +14,20 @@ import { sepidarCustomerFeaturePolicy } from '../sepidarCustomerImport.ts';
 import { verifySepidyarV1Login, SepidyarV1ReadError } from '../sepidyarV1ReadClient.ts';
 import { configureSepidyarV1Sync, runSepidyarV1SyncCycle, SepidyarV1SyncServiceError, resolveSepidyarV1ContactPartyRef, readSepidyarV1ReferencePage, readSepidyarV1SalesDocumentsPage } from '../sepidyarV1SyncService.ts';
 
+// JSON exists only in the read-only projection; use an allowlist for item
+// fields when the staff user's financial permission is absent.
+export function redactHistoricalSepidarDocument(row:Record<string,any>,canReadFinancials:boolean):Record<string,any>{
+  if(canReadFinancials)return row;
+  const safeFields=['document_type','external_document_id','source_customer_id','accounting_code','document_number',
+    'customer_name','document_date','expiration_date','quotation_ref','closed','item_count','read_at'];
+  const itemFields=['external_id','item_ref','item_code','item_title','productName','title','name','itemName','sku','code',
+    'stock_code','quantity','qty','unit_title'];
+  const safe=Object.fromEntries(safeFields.filter(key=>Object.prototype.hasOwnProperty.call(row,key)).map(key=>[key,row[key]]));
+  safe.items=Array.isArray(row.items)?row.items.filter(item=>item&&typeof item==='object'&&!Array.isArray(item))
+    .map(item=>Object.fromEntries(itemFields.filter(key=>typeof item[key]==='string'||typeof item[key]==='number').map(key=>[key,item[key]]))):[];
+  return safe;
+}
+
 function isPublicIpv4(address:string):boolean {
   const parts=address.split('.').map(Number);
   if(parts.length!==4||parts.some(n=>!Number.isInteger(n)||n<0||n>255))return false;
@@ -289,6 +303,55 @@ export function createSepidarCustomerImportRouter({statusOnly=false,allowProvisi
       });
       return res.json({ok:true,data});
     }catch{return res.status(503).json({ok:false,code:'SEPIDYAR_V1_RESOURCE_READ_FAILED'});}
+  });
+  // Compatibility with the live read-only historical ledger. Keep the existing
+  // contact and document permissions, and never write to the source/view.
+  router.get('/api/crm/contacts/:id/sepidar-documents',requireStaffAuth,async(req,res)=>{
+    res.set('Cache-Control','private, no-store');
+    const auth=req.staffAuth;
+    if(!auth||!hasStaffPermission(auth,'contacts','view'))
+      return res.status(403).json({ok:false,code:'SEPIDAR_DOCUMENT_READ_FORBIDDEN'});
+    const allowedTypes=[
+      ...(auth.isSuperAdmin||hasStaffPermission(auth,'proformas','view')?['quotations']:[]),
+      ...(auth.isSuperAdmin||hasStaffPermission(auth,'invoices','view')?['invoices','returnedInvoices']:[]),
+    ];
+    if(!allowedTypes.length)return res.status(403).json({ok:false,code:'SEPIDAR_DOCUMENT_READ_FORBIDDEN'});
+    const contactId=String(req.params.id||'').trim();
+    if(!contactId||contactId.length>200)return res.status(400).json({ok:false,code:'SEPIDAR_DOCUMENT_CONTACT_INVALID'});
+    const db=crmRepo.read();
+    const contact=db.contacts.find(item=>String(item.id)===contactId);
+    if(!contact||!filterRecordsByDataScope(auth,[contact],db).length)
+      return res.status(404).json({ok:false,code:'SEPIDAR_DOCUMENT_CONTACT_NOT_FOUND'});
+    const limitRaw=typeof req.query.limit==='string'?Number(req.query.limit):50;
+    const offsetRaw=typeof req.query.offset==='string'?Number(req.query.offset):0;
+    const limit=Number.isSafeInteger(limitRaw)&&limitRaw>0?Math.min(limitRaw,100):50;
+    const offset=Number.isSafeInteger(offsetRaw)&&offsetRaw>=0?Math.min(offsetRaw,5000000):0;
+    const canReadFinancials=Boolean(auth.isSuperAdmin||auth.commercialLimits.canViewFinancials);
+    try{
+      const data=await transaction(async client=>{
+        await client.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
+        // This deployment-local projection is optional. Refuse persistent
+        // JSON storage or any substitute relation with the same name.
+        const view=await client.query("SELECT c.relkind FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='crm' AND c.relname='customer_sepidar_document_ledger_v1'");
+        if(view.rows[0]?.relkind!=='v')return null;
+        const count=await client.query(
+          'SELECT count(*)::int AS total FROM crm.customer_sepidar_document_ledger_v1 WHERE contact_id=$1 AND document_type=ANY($2::text[])',
+          [contactId,allowedTypes]);
+        const result=await client.query(`
+          SELECT document_type,external_document_id,source_customer_id,accounting_code,document_number,customer_name,
+            document_date,expiration_date,quotation_ref,note,price,net_price,discount,addition,tax,duty,closed,item_count,items,read_at
+          FROM crm.customer_sepidar_document_ledger_v1
+          WHERE contact_id=$1 AND document_type=ANY($2::text[])
+          ORDER BY document_date DESC NULLS LAST,document_type,external_document_id DESC LIMIT $3 OFFSET $4
+        `,[contactId,allowedTypes,limit,offset]);
+        const total=Number(count.rows[0]?.total??0);
+        const items=result.rows.map(row=>redactHistoricalSepidarDocument(row,canReadFinancials));
+        return {ok:true,source:'sepidar-ledger',readOnly:true,contactId,total,limit,offset,
+          nextOffset:offset+items.length<total?offset+items.length:null,items};
+      });
+      if(!data)return res.status(503).json({ok:false,code:'SEPIDAR_LEDGER_VIEW_UNAVAILABLE'});
+      return res.json(data);
+    }catch{return res.status(503).json({ok:false,code:'SEPIDAR_DOCUMENT_READ_FAILED'});}
   });
   router.get('/api/crm/contacts/:id/sepidyar-documents',requireStaffAuth,async(req,res)=>{
     res.set('Cache-Control','no-store');
