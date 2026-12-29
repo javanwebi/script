@@ -331,9 +331,9 @@ test('imports verified Sepidyar quotations, invoices and returns as source-owned
   if(url.endsWith('/api/v1/Unit/Get'))return Response.json({success:true,data:{units:[{unitID:1,title:'عدد'}]}});
   if(url.endsWith('/api/v1/SaleType/Get'))return Response.json({success:true,data:{saletype:[{saleTypeId:1,number:'1',title:'Cash'}]}});
   if(url.endsWith('/api/v1/Currency/Get'))return Response.json({success:true,data:{currencys:[{currencyID:1,title:'IRR'}]}});
-  if(url.endsWith('/api/v1/Quotation/Get'))return Response.json({success:true,statusCode:200,data:{data:{quotations:docs.quotations}}});
-  if(url.endsWith('/api/v1/Invoice/Get'))return Response.json({success:true,statusCode:200,data:{data:{invoices:docs.invoices}}});
-  if(url.endsWith('/api/v1/ReturnedInvoice/Get'))return Response.json({success:true,statusCode:200,data:{data:{returninvoices:docs.returninvoices}}});
+  if(url.endsWith('/api/v1/Quotation/Get'))return Response.json({success:true,statusCode:200,data:{quotations:docs.quotations}});
+  if(url.endsWith('/api/v1/Invoice/Get'))return Response.json({success:true,statusCode:200,data:{invoices:docs.invoices}});
+  if(url.endsWith('/api/v1/ReturnedInvoice/Get'))return Response.json({success:true,statusCode:200,data:{returninvoices:docs.returninvoices}});
   throw new Error('unexpected V1 resource request '+url);
  };
  const first=await runSepidyarV1SyncCycle(process.env,request);
@@ -371,7 +371,7 @@ test('imports verified Sepidyar quotations, invoices and returns as source-owned
  // A malformed nested stock payload must not replace the last successful source observation.
  const malformed:typeof fetch=async(input,init)=>{
   if(String(input).endsWith('/api/v1/Quotation/Get'))return Response.json({success:true,statusCode:200,
-   data:{data:{quotations:[{...docs.quotations[0],quotationItem:[{...line(11001,1),stocks:'invalid'}]}]}}});
+   data:{quotations:[{...docs.quotations[0],quotationItem:[{...line(11001,1),stocks:'invalid'}]}]}});
   return request(input,init);
  };
  const rejected=await runSepidyarV1SyncCycle(process.env,malformed);

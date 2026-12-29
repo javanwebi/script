@@ -40,11 +40,11 @@ const resources: Record<SepidyarV1Resource, {path:string; arrayKey:string; idKey
   saleTypes: {path:'/api/v1/SaleType/Get',arrayKey:'saletype',idKey:'saleTypeId',body:skip=>({take:PAGE_SIZE,skip})},
   locations: {path:'/api/v1/Location/Get',arrayKey:'locations',idKey:'locationId',body:skip=>({take:PAGE_SIZE,skip})},
   currencies: {path:'/api/v1/Currency/Get',arrayKey:'currencys',idKey:'currencyID',body:skip=>({take:PAGE_SIZE,skip})},
-  // Live-probed 2026-12-29: responses are nested under data.data.<array>.
+  // Live-probed 2026-12-29: responses are directly under data.<array> (verified take=20 and take=100, skip=0 and skip=100).
   // Only exact Get operations are called; no save/convert/receipt flags are sent.
-  quotations: {path:'/api/v1/Quotation/Get',arrayKey:'data.quotations',idKey:'quotationID',body:skip=>({take:PAGE_SIZE,skip})},
-  invoices: {path:'/api/v1/Invoice/Get',arrayKey:'data.invoices',idKey:'invoiceID',body:skip=>({take:PAGE_SIZE,skip})},
-  returnedInvoices: {path:'/api/v1/ReturnedInvoice/Get',arrayKey:'data.returninvoices',idKey:'returnedInvoiceID',body:skip=>({take:PAGE_SIZE,skip})},
+  quotations: {path:'/api/v1/Quotation/Get',arrayKey:'quotations',idKey:'quotationID',body:skip=>({take:PAGE_SIZE,skip})},
+  invoices: {path:'/api/v1/Invoice/Get',arrayKey:'invoices',idKey:'invoiceID',body:skip=>({take:PAGE_SIZE,skip})},
+  returnedInvoices: {path:'/api/v1/ReturnedInvoice/Get',arrayKey:'returninvoices',idKey:'returnedInvoiceID',body:skip=>({take:PAGE_SIZE,skip})},
 };
 
 type JsonObject = Record<string,unknown>;
