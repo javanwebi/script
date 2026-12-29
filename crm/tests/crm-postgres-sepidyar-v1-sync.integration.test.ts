@@ -268,6 +268,7 @@ test('imports all seven live-verified reference resources into typed relational 
  });
  const resources=['customers','products','warehouses','partyPhones','partyAddresses','itemStocks','units','saleTypes','locations','currencies'] as const;
  const config=await transaction(client=>configureSepidyarV1Sync(client,{origin,username,password,resources}));
+ await transaction(client=>client.query('DELETE FROM crm."event_outbox" WHERE correlation_id=$1',[config.sourceBinding]));
  const token='ci.header.signature-with-sufficient-length';
  const request:typeof fetch=async(input)=>{
   const url=String(input);
