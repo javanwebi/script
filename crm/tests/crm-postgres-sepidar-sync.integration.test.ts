@@ -16,6 +16,7 @@ import {crmAuthorizationMiddleware} from '../server/authorization.ts';
 import {createOperationsRouter} from '../server/routes/operationsRoutes.ts';
 import {createFinanceSupplyRouter} from '../server/routes/financeSupplyRoutes.ts';
 import {hashSessionToken} from '../server/security.ts';
+import {buildDefaultRoles} from '../server/schemaV3.ts';
 
 test('durable Sepidar GET sync encrypts keys, persists changed stock, fences overlapping/revoked workers and retains last good data',async()=>{
   const url=new URL(process.env.CRM_ROUNDTRIP_TEST_DATABASE_URL||'postgresql://invalid/invalid');
@@ -223,11 +224,24 @@ test('durable Sepidar GET sync encrypts keys, persists changed stock, fences ove
       ) VALUES (1,'kavenegar','CI disabled fixture','',false,0,0,0,now()::text)
       ON CONFLICT (id) DO NOTHING`);
       await runtime.runWithSnapshot(()=>crmRepo.update(db=>{
-        const staff=db.users.find(u=>u.id==='ci-postgres-staff');
+        const now=new Date().toISOString();
+        if(!db.roles.some(r=>r.code==='super_admin')){
+          db.roles.push(...buildDefaultRoles(now));
+        }
+        let staff=db.users.find(u=>u.id==='ci-postgres-staff');
         const role=db.roles.find(r=>r.code==='super_admin');
+        if(!staff && role){
+          staff={
+            id:'ci-postgres-staff',fullName:'CI PostgreSQL Staff',
+            username:'ci-postgres-staff',email:'ci-postgres-staff@example.test',
+            roleIds:[role.id],dataScope:'all',commercialLimits:{...role.defaultCommercialLimits},
+            passwordHash:'ci-only-not-a-real-password-hash',isActive:true,
+            createdAt:now,updatedAt:now,revision:1
+          };
+          db.users.push(staff);
+        }
         assert.ok(staff&&role);
         staff.roleIds=[role.id];staff.isActive=true;staff.dataScope='all';
-        const now=new Date().toISOString();
         db.userSessions.push({id:'ci-sepidar-http-session',userId:staff.id,tokenHash:hashSessionToken(token),
           createdAt:now,lastActiveAt:now,expiresAt:new Date(Date.now()+300000).toISOString()});
         db.priceListItems.unshift({id:'ci-sepidar-catalog',sku:'SKU1',accountingCode:'P1',title:'Fixture product',
