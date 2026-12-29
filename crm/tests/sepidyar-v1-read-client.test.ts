@@ -164,29 +164,40 @@ test('reads all seven additional verified reference resources using their observ
  }
 });
 
-test('reads the live-verified nested sales-document envelopes and stable document IDs',async()=>{
+test('reads direct sales-document envelopes across multiple live-contract pages',async()=>{
  const expected=[
   {resource:'quotations',path:'/Quotation/Get',key:'quotations',id:'quotationID',line:'quotationItem'},
   {resource:'invoices',path:'/Invoice/Get',key:'invoices',id:'invoiceID',line:'invoiceItem'},
   {resource:'returnedInvoices',path:'/ReturnedInvoice/Get',key:'returninvoices',id:'returnedInvoiceID',line:'returnedInvoiceItem'}
  ] as const;
- const calls:string[]=[];
+ const calls:Record<string,number[]>={};
  const request:typeof fetch=async(input,init:RequestInit={})=>{
-  const url=String(input);calls.push(url);
+  const url=String(input);
   if(url.endsWith('/Login'))return Response.json({success:true,data:{token}});
   const spec=expected.find(x=>url.endsWith(x.path));
   assert.ok(spec,'unexpected sales document endpoint');
   const body=JSON.parse(String(init.body));
-  assert.deepEqual(body,{take:100,skip:0});
-  const id=spec.id==='quotationID'?101:spec.id==='invoiceID'?201:301;
-  const lineId=spec.line==='quotationItem'?1001:spec.line==='invoiceItem'?2001:3001;
+  assert.equal(body.take,100);
+  assert.deepEqual(Object.keys(body).sort(),['skip','take']);
+  (calls[spec.resource]??=[]).push(body.skip);
+  const base=spec.id==='quotationID'?1000:spec.id==='invoiceID'?2000:3000;
   const lineKey=spec.line==='quotationItem'?'quotationItemID':spec.line==='invoiceItem'?'invoiceItemID':'returnedInvoiceItemID';
-  return Response.json({success:true,statusCode:200,data:{data:{[spec.key]:[
-   {[spec.id]:id,customerPartyRef:501,[spec.line]:[{[lineKey]:lineId,itemRef:601}]}
-  ]}}});
+  const count=body.skip===200?1:100;
+  const rows=Array.from({length:count},(_,i)=>({
+   [spec.id]:base+body.skip+i+1,customerPartyRef:501,
+   [spec.line]:[{[lineKey]:base+body.skip+i+1,itemRef:601}]
+  }));
+  return Response.json({success:true,statusCode:200,data:{[spec.key]:rows}});
  };
  const results=await fetchSepidyarV1Resources(credentials,['quotations','invoices','returnedInvoices'],request);
- assert.deepEqual(results.map(x=>[x.resource,x.rows.length]),[['quotations',1],['invoices',1],['returnedInvoices',1]]);
- assert.deepEqual(results.map(x=>x.rows[0][expected.find(y=>y.resource===x.resource)!.id]),[101,201,301]);
- assert.equal(calls.length,4);
+ assert.deepEqual(results.map(x=>[x.resource,x.rows.length]),[['quotations',201],['invoices',201],['returnedInvoices',201]]);
+ assert.deepEqual(results.map(x=>x.rows[200][expected.find(y=>y.resource===x.resource)!.id]),[1201,2201,3201]);
+ assert.deepEqual(calls,{quotations:[0,100,200],invoices:[0,100,200],returnedInvoices:[0,100,200]});
+});
+
+test('rejects a missing direct sales-document array rather than treating it as empty',async()=>{
+ const request:typeof fetch=async(input)=>String(input).endsWith('/Login')
+  ?Response.json({success:true,data:{token}})
+  :Response.json({success:true,statusCode:200,data:{data:{quotations:[]}}});
+ await assert.rejects(fetchSepidyarV1Resources(credentials,['quotations'],request),{code:'SEPIDYAR_V1_RESOURCE_SHAPE_INVALID'});
 });
