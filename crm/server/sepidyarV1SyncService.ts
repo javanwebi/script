@@ -8,6 +8,29 @@ type Sql = { query(sql:string, values?:unknown[]):Promise<{rows:any[];rowCount?:
 type Resource = SepidyarV1Resource;
 const ALLOWED:readonly Resource[]=['customers','products','stockSummary','warehouses','partyPhones','partyAddresses','itemStocks','units','saleTypes','locations','currencies','quotations','invoices','returnedInvoices'];
 
+// Publish a metadata-only outbox event in the same transaction as each
+// successfully committed Sepidyar resource snapshot. Payloads never include
+// source rows, credentials, or financial values.
+function realtimeModuleForResource(resource:Resource):string {
+  if(resource==='customers'||resource==='partyPhones'||resource==='partyAddresses')return 'contact';
+  if(resource==='quotations')return 'proforma';
+  if(resource==='invoices'||resource==='returnedInvoices')return 'order';
+  if(resource==='products')return 'products';
+  if(resource==='stockSummary'||resource==='warehouses'||resource==='itemStocks')return 'inventory';
+  return 'settings';
+}
+async function publishSepidyarResourceEvent(client:Sql,sourceBinding:string,resource:Resource,generation:number,readAt:string,rowCount:number){
+  const id='evt-sepidyar-'+crypto.randomUUID();
+  await client.query(`
+    INSERT INTO crm."event_outbox"(
+      id,event_type,aggregate_type,aggregate_id,payload,version,
+      created_at,processed_at,retry_count,correlation_id,causation_id
+    ) VALUES($1,'sepidyar_resource_synced',$2,$3,$4::jsonb,1,now(),NULL,0,$5,NULL)
+  `,[id,realtimeModuleForResource(resource),sourceBinding+':'+resource,
+    JSON.stringify({resource,generation,rowCount,readAt}),sourceBinding]);
+}
+
+
 export class SepidyarV1SyncServiceError extends Error {
   readonly code:string;
   constructor(code:string){super(code);this.code=code;}
@@ -631,6 +654,7 @@ export async function runSepidyarV1SyncCycle(
           if(plan.conflict>0)throw new SepidyarV1SyncServiceError('SEPIDYAR_V1_CUSTOMER_LINK_CONFLICT');
           await applySepidyarContactSync(client,contacts,String(config.origin),creds.username,plan.digest,{preserveExisting:true});
         }
+        await publishSepidyarResourceEvent(client,String(config.source_binding),resource,Number(config.generation),snapshot.readAt,snapshot.rows.length);
       });
       outcomes.push({resource,state:'ok',rowCount:snapshot.rows.length});
     }catch(error){
