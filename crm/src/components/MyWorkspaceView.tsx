@@ -17,7 +17,6 @@ import {
   CreditCard,
   ArrowLeft,
   FileDown,
-  RefreshCw,
   Factory,
   Wrench,
   Settings,
@@ -50,10 +49,6 @@ export default function MyWorkspaceView({
   const [decidingId, setDecidingId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [showOnboarding, setShowOnboarding] = useState(true);
-  const [showResetBox, setShowResetBox] = useState(false);
-  const [keepCatalogOnReset, setKeepCatalogOnReset] = useState(true);
-  const [resetConfirmPhrase, setResetConfirmPhrase] = useState('');
-  const [isResetting, setIsResetting] = useState(false);
   const [creatingPartInquiryId, setCreatingPartInquiryId] = useState<string | null>(null);
 
   const canViewFinancials =
@@ -143,8 +138,8 @@ export default function MyWorkspaceView({
     {
       id: 'catalog_prices',
       title: '۳. ورود کاتالوگ کالاها و ۵ گرید لیست قیمت (A تا E)',
-      desc: `کالاهای فعال در کاتالوگ: ${toPersianDigits((bootstrap.priceListItems || []).length)} قلم کالا`,
-      done: (bootstrap.priceListItems || []).length > 0,
+      desc: `کالاهای فعال در کاتالوگ: ${toPersianDigits(new Set((bootstrap.priceListItems || []).map((i: any) => i.sku).filter(Boolean)).size)} قلم کالا`,
+      done: new Set((bootstrap.priceListItems || []).map((i: any) => i.sku).filter(Boolean)).size > 0,
       actionLabel: 'ایمپورت اکسل کالاها',
       targetModule: 'settings',
     },
@@ -210,28 +205,6 @@ export default function MyWorkspaceView({
       }
     }
   }
-
-  const handleQuickResetFromWorkspace = async () => {
-    if (resetConfirmPhrase.trim() !== 'شروع از صفر') {
-      setFeedback('لطفاً عبارت «شروع از صفر» را دقیقاً وارد نمایید.');
-      return;
-    }
-    setIsResetting(true);
-    try {
-      const res = await crmApi.factoryReset({
-        keepCatalog: keepCatalogOnReset,
-        nextSerial: 1001,
-      });
-      setShowResetBox(false);
-      setResetConfirmPhrase('');
-      setFeedback(res.message || 'داده‌های آزمایشی با موفقیت پاکسازی شدند.');
-      await onRefresh();
-    } catch (err: any) {
-      setFeedback(err?.message || 'خطا در پاکسازی داده‌های آزمایشی');
-    } finally {
-      setIsResetting(false);
-    }
-  };
 
   const handleCreatePartInquiryFromAlert = async (item: (typeof dueFactoryParts)[number]) => {
     setCreatingPartInquiryId(item.partId);
@@ -324,7 +297,7 @@ export default function MyWorkspaceView({
           <button
             type="button"
             onClick={onOpenQuickSale}
-            className="px-3.5 py-2 bg-[#009688] hover:bg-[#007f73] text-white text-xs font-bold rounded-lg flex items-center gap-1.5 transition-colors cursor-pointer"
+            className="px-3.5 py-2 bg-[#E56B1E] hover:bg-[#cf5d17] text-white text-xs font-bold rounded-lg flex items-center gap-1.5 transition-colors cursor-pointer"
           >
             <Zap className="w-4 h-4" />
             <span>ثبت فروش حضوری سریع</span>
@@ -334,7 +307,7 @@ export default function MyWorkspaceView({
             onClick={() => onNavigate('inquiries')}
             className="px-3 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-semibold rounded-lg flex items-center gap-1.5 transition-colors cursor-pointer"
           >
-            <Inbox className="w-4 h-4 text-teal-600" />
+            <Inbox className="w-4 h-4 text-[#E56B1E]" />
             <span>صندوق استعلام‌ها</span>
           </button>
           <button
@@ -349,12 +322,12 @@ export default function MyWorkspaceView({
       </div>
 
       {feedback && (
-        <div className="bg-teal-50 border border-teal-200 text-teal-900 text-xs rounded-lg px-4 py-2.5 flex items-center justify-between">
+        <div className="bg-[#fdf3ec] border border-[#f3d9c3] text-[#cf5d17] text-xs rounded-lg px-4 py-2.5 flex items-center justify-between">
           <span>{feedback}</span>
           <button
             type="button"
             onClick={() => setFeedback(null)}
-            className="text-teal-700 font-bold cursor-pointer"
+            className="text-[#E56B1E] font-bold cursor-pointer"
           >
             بستن
           </button>
@@ -362,10 +335,10 @@ export default function MyWorkspaceView({
       )}
 
       {/* Company Launch & Onboarding Checklist + 1-Click Excel Templates & Safe Factory Reset */}
-      <div className="bg-white border border-teal-200 rounded-xl overflow-hidden">
-        <div className="px-4 py-3 bg-teal-50/70 border-b border-teal-200 flex flex-wrap items-center justify-between gap-3">
+      <div className="bg-white border border-[#f3d9c3] rounded-xl overflow-hidden">
+        <div className="px-4 py-3 bg-[#fdf3ec]/70 border-b border-[#f3d9c3] flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <CheckCircle2 className="w-5 h-5 text-[#009688]" />
+            <CheckCircle2 className="w-5 h-5 text-[#E56B1E]" />
             <div>
               <h2 className="text-xs sm:text-sm font-bold text-slate-900">
                 چک‌لیست گام‌به‌گام راه‌اندازی اولیه مجموعه و شروع به کار واقعی ({toPersianDigits(onboardingPercent)}٪ تکمیل)
@@ -382,7 +355,7 @@ export default function MyWorkspaceView({
               onClick={() => downloadSampleContactsTemplate()}
               className="px-2.5 py-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 rounded-lg text-[11px] font-bold flex items-center gap-1 cursor-pointer"
             >
-              <FileDown className="w-3.5 h-3.5 text-teal-600" />
+              <FileDown className="w-3.5 h-3.5 text-[#E56B1E]" />
               <span>دانلود اکسل نمونه مشتریان</span>
             </button>
             <button
@@ -390,19 +363,9 @@ export default function MyWorkspaceView({
               onClick={() => downloadSamplePriceListTemplate('multi_grade', bootstrap.priceLists)}
               className="px-2.5 py-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 rounded-lg text-[11px] font-bold flex items-center gap-1 cursor-pointer"
             >
-              <FileDown className="w-3.5 h-3.5 text-teal-600" />
+              <FileDown className="w-3.5 h-3.5 text-[#E56B1E]" />
               <span>دانلود اکسل نمونه کالاها (A–E)</span>
             </button>
-            {session.effective.isSuperAdmin && (
-              <button
-                type="button"
-                onClick={() => setShowResetBox((v) => !v)}
-                className="px-2.5 py-1.5 bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 rounded-lg text-[11px] font-bold flex items-center gap-1 cursor-pointer"
-              >
-                <RefreshCw className="w-3.5 h-3.5" />
-                <span>پاکسازی داده‌های آزمایشی (شروع از صفر)</span>
-              </button>
-            )}
             <button
               type="button"
               onClick={() => setShowOnboarding((v) => !v)}
@@ -412,43 +375,6 @@ export default function MyWorkspaceView({
             </button>
           </div>
         </div>
-
-        {showResetBox && (
-          <div className="p-4 bg-amber-50 border-b border-amber-200 space-y-3 text-xs">
-            <div className="font-bold text-amber-950">
-              پاکسازی امن داده‌های آزمایشی با حفظ کاربران، نقش‌ها و تنظیمات (همراه با بکاپ خودکار قبل از پاکسازی):
-            </div>
-            <div className="flex flex-wrap items-center gap-4">
-              <label className="flex items-center gap-2 font-semibold text-slate-800 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={keepCatalogOnReset}
-                  onChange={(e) => setKeepCatalogOnReset(e.target.checked)}
-                  className="accent-[#009688]"
-                />
-                <span>حفظ کاتالوگ کالاها و لیست‌های قیمت فعلی</span>
-              </label>
-              <div className="flex items-center gap-2">
-                <span className="text-slate-700">عبارت تایید («شروع از صفر»):</span>
-                <input
-                  type="text"
-                  value={resetConfirmPhrase}
-                  onChange={(e) => setResetConfirmPhrase(e.target.value)}
-                  placeholder="شروع از صفر"
-                  className="px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-xs w-36"
-                />
-              </div>
-              <button
-                type="button"
-                disabled={isResetting || resetConfirmPhrase.trim() !== 'شروع از صفر'}
-                onClick={handleQuickResetFromWorkspace}
-                className="px-3.5 py-1.5 bg-rose-600 hover:bg-rose-700 disabled:opacity-40 text-white font-bold rounded-lg cursor-pointer"
-              >
-                {isResetting ? 'در حال پاکسازی...' : 'تایید و پاکسازی داده‌های آزمایشی'}
-              </button>
-            </div>
-          </div>
-        )}
 
         {showOnboarding && (
           <div className="p-4 grid grid-cols-1 md:grid-cols-5 gap-3 text-xs">
@@ -513,7 +439,7 @@ export default function MyWorkspaceView({
               >
                 <div className="min-w-0 space-y-0.5">
                   <div className="font-bold text-slate-900 truncate flex items-center gap-1.5">
-                    <Wrench className="w-3.5 h-3.5 text-teal-600 shrink-0" />
+                    <Wrench className="w-3.5 h-3.5 text-[#E56B1E] shrink-0" />
                     <span className="truncate">{item.partName}</span>
                     {item.isCriticalOrRare && (
                       <span className="px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200 text-[10px]">
@@ -532,7 +458,7 @@ export default function MyWorkspaceView({
                   type="button"
                   disabled={creatingPartInquiryId === item.partId}
                   onClick={() => void handleCreatePartInquiryFromAlert(item)}
-                  className="px-2.5 py-1.5 bg-[#009688] hover:bg-[#007f73] text-white rounded-lg text-[11px] font-bold shrink-0 cursor-pointer"
+                  className="px-2.5 py-1.5 bg-[#E56B1E] hover:bg-[#cf5d17] text-white rounded-lg text-[11px] font-bold shrink-0 cursor-pointer"
                 >
                   {creatingPartInquiryId === item.partId ? 'در حال ثبت...' : 'ثبت استعلام قطعه'}
                 </button>
@@ -547,11 +473,11 @@ export default function MyWorkspaceView({
         <button
           type="button"
           onClick={() => onNavigate('inquiries')}
-          className="bg-white border border-slate-200 rounded-xl p-4 text-right hover:border-teal-400 transition-colors cursor-pointer"
+          className="bg-white border border-slate-200 rounded-xl p-4 text-right hover:border-[#E56B1E] transition-colors cursor-pointer"
         >
           <div className="flex items-center justify-between text-slate-500 text-xs">
             <span>استعلام‌های باز</span>
-            <Inbox className="w-4 h-4 text-teal-600" />
+            <Inbox className="w-4 h-4 text-[#E56B1E]" />
           </div>
           <div className="text-2xl font-bold text-slate-900 mt-2 tabular-nums">
             {toPersianDigits(openInquiries.length)}
@@ -566,7 +492,7 @@ export default function MyWorkspaceView({
         <button
           type="button"
           onClick={() => onNavigate('proformas')}
-          className="bg-white border border-slate-200 rounded-xl p-4 text-right hover:border-teal-400 transition-colors cursor-pointer"
+          className="bg-white border border-slate-200 rounded-xl p-4 text-right hover:border-[#E56B1E] transition-colors cursor-pointer"
         >
           <div className="flex items-center justify-between text-slate-500 text-xs">
             <span>پیش‌فاکتورهای جاری</span>
@@ -583,7 +509,7 @@ export default function MyWorkspaceView({
         <button
           type="button"
           onClick={() => onNavigate('orders')}
-          className="bg-white border border-slate-200 rounded-xl p-4 text-right hover:border-teal-400 transition-colors cursor-pointer"
+          className="bg-white border border-slate-200 rounded-xl p-4 text-right hover:border-[#E56B1E] transition-colors cursor-pointer"
         >
           <div className="flex items-center justify-between text-slate-500 text-xs">
             <span>سفارش‌های فعال</span>
@@ -602,7 +528,7 @@ export default function MyWorkspaceView({
         <button
           type="button"
           onClick={() => onNavigate('activities')}
-          className="bg-white border border-slate-200 rounded-xl p-4 text-right hover:border-teal-400 transition-colors cursor-pointer"
+          className="bg-white border border-slate-200 rounded-xl p-4 text-right hover:border-[#E56B1E] transition-colors cursor-pointer"
         >
           <div className="flex items-center justify-between text-slate-500 text-xs">
             <span>فعالیت‌های باز</span>
@@ -619,7 +545,7 @@ export default function MyWorkspaceView({
         <button
           type="button"
           onClick={() => onNavigate('contacts')}
-          className="bg-white border border-slate-200 rounded-xl p-4 text-right hover:border-teal-400 transition-colors cursor-pointer"
+          className="bg-white border border-slate-200 rounded-xl p-4 text-right hover:border-[#E56B1E] transition-colors cursor-pointer"
         >
           <div className="flex items-center justify-between text-slate-500 text-xs">
             <span>مشتریان در دسترس</span>
@@ -729,7 +655,7 @@ export default function MyWorkspaceView({
           <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
             <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between bg-slate-50">
               <div className="flex items-center gap-2">
-                <CheckSquare className="w-4 h-4 text-[#009688]" />
+                <CheckSquare className="w-4 h-4 text-[#E56B1E]" />
                 <h2 className="text-sm font-bold text-slate-800">
                   وظایف روزانه ارجاع‌شده ({toPersianDigits(myDailyTasks.filter((t) => t.status !== 'completed').length)} باز)
                 </h2>
@@ -737,7 +663,7 @@ export default function MyWorkspaceView({
               <button
                 type="button"
                 onClick={() => onNavigate('staff')}
-                className="text-xs text-teal-700 hover:underline flex items-center gap-1 cursor-pointer"
+                className="text-xs text-[#E56B1E] hover:underline flex items-center gap-1 cursor-pointer"
               >
                 <span>میز ارجاع وظایف کارکنان</span>
                 <ArrowLeft className="w-3.5 h-3.5" />
@@ -799,7 +725,7 @@ export default function MyWorkspaceView({
                           type="button"
                           disabled={updatingTaskId === task.id}
                           onClick={() => void handleCompleteDailyTask(task.id)}
-                          className="px-3 py-1.5 rounded-lg bg-[#009688] hover:bg-[#007f73] text-white font-bold flex items-center gap-1 cursor-pointer"
+                          className="px-3 py-1.5 rounded-lg bg-[#E56B1E] hover:bg-[#cf5d17] text-white font-bold flex items-center gap-1 cursor-pointer"
                         >
                           <CheckCircle2 className="w-3.5 h-3.5" />
                           <span>ثبت انجام</span>
@@ -828,7 +754,7 @@ export default function MyWorkspaceView({
                 <button
                   type="button"
                   onClick={() => onNavigate('staff')}
-                  className="text-xs text-teal-700 hover:underline flex items-center gap-1 cursor-pointer"
+                  className="text-xs text-[#E56B1E] hover:underline flex items-center gap-1 cursor-pointer"
                 >
                   <span>مشاهده همه</span>
                   <ArrowLeft className="w-3.5 h-3.5" />
@@ -883,7 +809,7 @@ export default function MyWorkspaceView({
           <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
             <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between bg-slate-50">
               <div className="flex items-center gap-2">
-                <Inbox className="w-4 h-4 text-teal-600" />
+                <Inbox className="w-4 h-4 text-[#E56B1E]" />
                 <h2 className="text-sm font-bold text-slate-800">
                   استعلام‌های باز و نیازمند پیگیری
                 </h2>
@@ -891,7 +817,7 @@ export default function MyWorkspaceView({
               <button
                 type="button"
                 onClick={() => onNavigate('inquiries')}
-                className="text-xs text-teal-700 hover:underline flex items-center gap-1 cursor-pointer"
+                className="text-xs text-[#E56B1E] hover:underline flex items-center gap-1 cursor-pointer"
               >
                 <span>صندوق استعلام‌ها</span>
                 <ArrowLeft className="w-3.5 h-3.5" />
@@ -954,7 +880,7 @@ export default function MyWorkspaceView({
               <button
                 type="button"
                 onClick={() => onNavigate('activities')}
-                className="text-xs text-teal-700 hover:underline flex items-center gap-1 cursor-pointer"
+                className="text-xs text-[#E56B1E] hover:underline flex items-center gap-1 cursor-pointer"
               >
                 <span>مدیریت فعالیت‌ها</span>
                 <ArrowLeft className="w-3.5 h-3.5" />
@@ -1001,7 +927,7 @@ export default function MyWorkspaceView({
                 <button
                   type="button"
                   onClick={() => onNavigate('finance')}
-                  className="w-full p-3 rounded-lg border border-slate-200 hover:border-teal-400 flex items-center justify-between text-right cursor-pointer"
+                  className="w-full p-3 rounded-lg border border-slate-200 hover:border-[#E56B1E] flex items-center justify-between text-right cursor-pointer"
                 >
                   <span className="flex items-center gap-2 text-slate-700 font-medium">
                     <CreditCard className="w-4 h-4 text-blue-600" />
@@ -1015,7 +941,7 @@ export default function MyWorkspaceView({
               <button
                 type="button"
                 onClick={() => onNavigate('orders')}
-                className="w-full p-3 rounded-lg border border-slate-200 hover:border-teal-400 flex items-center justify-between text-right cursor-pointer"
+                className="w-full p-3 rounded-lg border border-slate-200 hover:border-[#E56B1E] flex items-center justify-between text-right cursor-pointer"
               >
                 <span className="flex items-center gap-2 text-slate-700 font-medium">
                   <Package className="w-4 h-4 text-amber-600" />
@@ -1028,7 +954,7 @@ export default function MyWorkspaceView({
               <button
                 type="button"
                 onClick={() => onNavigate('orders')}
-                className="w-full p-3 rounded-lg border border-slate-200 hover:border-teal-400 flex items-center justify-between text-right cursor-pointer"
+                className="w-full p-3 rounded-lg border border-slate-200 hover:border-[#E56B1E] flex items-center justify-between text-right cursor-pointer"
               >
                 <span className="flex items-center gap-2 text-slate-700 font-medium">
                   <Truck className="w-4 h-4 text-rose-600" />
@@ -1044,7 +970,7 @@ export default function MyWorkspaceView({
           {/* Data-Driven Smart Insights */}
           <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3">
             <h2 className="text-sm font-bold text-slate-800 flex items-center gap-2">
-              <TrendingUp className="w-4 h-4 text-teal-600" />
+              <TrendingUp className="w-4 h-4 text-[#E56B1E]" />
               <span>تحلیل هوشمند فروش و مشتریان</span>
             </h2>
             {!insights ? (

@@ -33,6 +33,7 @@ interface SettingsGeneralPanelsProps {
   settingsLists?: CrmSettingsLists;
   onRefreshBootstrap?: () => Promise<void>;
   onShowToast?: (msg: string, type?: 'success' | 'error') => void;
+  session?: any;
 }
 
 export default function SettingsGeneralPanels({
@@ -41,6 +42,7 @@ export default function SettingsGeneralPanels({
   settingsLists,
   onRefreshBootstrap,
   onShowToast,
+  session,
 }: SettingsGeneralPanelsProps) {
   const effectiveLists = settingsLists || bootstrap?.settingsLists;
 

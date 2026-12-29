@@ -494,6 +494,24 @@ export interface PollSanatpishResult {
   };
 }
 
+function serializeSpecs(value: any): string {
+  if (value === undefined || value === null) return '';
+  if (typeof value === 'string') return value.trim();
+  if (typeof value === 'number') return String(value);
+  if (typeof value === 'boolean') return value ? 'true' : 'false';
+  if (typeof value === 'object') {
+    try {
+      const entries = Object.entries(value)
+        .filter(([, v]) => v !== undefined && v !== null && v !== '')
+        .map(([k, v]) => `${k}: ${typeof v === 'object' ? JSON.stringify(v) : v}`);
+      return entries.length > 0 ? entries.join(' · ') : '';
+    } catch {
+      return String(value);
+    }
+  }
+  return String(value);
+}
+
 function mapRemoteInquiryItems(inq: any) {
   const rawItems: any[] = Array.isArray(inq?.items) && inq.items.length > 0
     ? inq.items
@@ -505,7 +523,7 @@ function mapRemoteInquiryItems(inq: any) {
           brand: inq.brand,
           size: inq.size,
           model: inq.model,
-          technicalSpecs: inq.technicalSpecs || inq.specs,
+          technicalSpecs: serializeSpecs(inq.technicalSpecs || inq.specs),
           title: inq.productName || inq.title || inq.subject || 'کالای استعلام‌شده از سایت',
           quantity: Number(inq.quantity) || 1,
           unit: inq.unit || 'عدد',
@@ -516,7 +534,7 @@ function mapRemoteInquiryItems(inq: any) {
 
   return rawItems.map((it: any, idx: number) => {
     const specsParts = [
-      it.technicalSpecs || it.specs || '',
+      serializeSpecs(it.technicalSpecs || it.specs),
       it.model ? `مدل: ${it.model}` : '',
     ].filter(Boolean);
     return {

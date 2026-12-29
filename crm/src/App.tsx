@@ -563,8 +563,12 @@ export default function App() {
     [bootstrap?.approvalRequests]
   );
 
+  // ISS-023: Distinguish loading vs empty states. When loading, return null
+  // so components can show a skeleton/loader instead of an empty "no data" state.
   const modulePageRecords = activeModulePageConfig
-    ? modulePage.result?.module === activeModulePageConfig.module && !modulePage.loading ? modulePage.result.data : []
+    ? modulePage.loading
+      ? null
+      : (modulePage.result?.module === activeModulePageConfig.module ? modulePage.result.data : [])
     : null;
 
   const currentPipeline = useMemo(() => {
@@ -893,7 +897,7 @@ export default function App() {
         className="min-h-screen bg-[#f4f6f9] flex flex-col items-center justify-center gap-3 text-slate-700 font-sans"
         dir="rtl"
       >
-        <Loader2 className="w-8 h-8 animate-spin text-[#009688]" />
+        <Loader2 className="w-8 h-8 animate-spin text-[#E56B1E]" />
         <p className="text-sm font-medium">در حال بارگذاری میزکار CRM صنعت‌پیش...</p>
       </div>
     );
@@ -917,7 +921,7 @@ export default function App() {
               setIsBootLoading(true);
               void refreshBootstrap();
             }}
-            className="px-4 py-2 bg-[#009688] text-white rounded text-xs font-bold cursor-pointer"
+            className="px-4 py-2 bg-[#E56B1E] text-white rounded text-xs font-bold cursor-pointer"
           >
             تلاش مجدد
           </button>
@@ -934,7 +938,7 @@ export default function App() {
   }
 
   return (
-    <div dir="rtl" className="min-h-screen bg-[#f6f7f8] text-[#55565A] flex flex-col font-sans antialiased selection:bg-[#E56B1E] selection:text-white">
+    <div dir="rtl" className="min-h-screen bg-white text-[#55565A] flex flex-col font-sans antialiased selection:bg-[#E56B1E] selection:text-white">
       {/* Global Toast */}
       {toast && (
         <div

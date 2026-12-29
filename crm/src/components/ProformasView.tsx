@@ -798,7 +798,11 @@ export default function ProformasView({
                   onShowToast(err?.message || 'خطا در تبدیل پیش‌فاکتور به سفارش', 'error');
                 }
               }}
-              className="px-3 py-2 text-xs font-semibold text-white bg-[#1c2841] rounded-md hover:bg-[#27385a] cursor-pointer whitespace-nowrap"
+              disabled={
+                !selectedProforma ||
+                !['customer_approved', 'payment_completed'].includes(selectedProforma.status)
+              }
+              className="px-3 py-2 text-xs font-semibold text-white bg-[#1c2841] rounded-md hover:bg-[#27385a] disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
             >
               تبدیل به سفارش
             </button>
