@@ -331,6 +331,102 @@ export function createSepidarCustomerImportRouter({statusOnly=false,allowProvisi
       return res.json({ok:true,data});
     }catch{return res.status(503).json({ok:false,code:'SEPIDYAR_V1_DOCUMENTS_READ_FAILED'});}
   });
+  router.get('/api/crm/contacts/:id/sepidyar-document-links',requireStaffAuth,async(req,res)=>{
+    res.set('Cache-Control','no-store');
+    const auth=req.staffAuth,db=crmRepo.read();
+    if(!auth||!hasStaffPermission(auth,'contacts','view'))
+      return res.status(403).json({ok:false,code:'SEPIDYAR_DOCUMENT_LINKS_FORBIDDEN'});
+    const contact=db.contacts.find(item=>String(item.id)===String(req.params.id));
+    if(!contact||filterRecordsByDataScope(auth,[contact],db).length===0)
+      return res.status(404).json({ok:false,code:'SEPIDYAR_DOCUMENT_LINKS_NOT_FOUND'});
+    try{
+      const data=await transaction(async client=>{
+        const cfg=await client.query('SELECT source_binding FROM crm.sepidyar_v1_sync_config WHERE id=1 AND enabled=true');
+        if(!cfg.rows.length)return {status:'not_configured',records:[]};
+        const result=await client.query(`
+          SELECT l.resource,l.document_external_id,l.inquiry_external_id,l.contact_id,l.customer_party_ref,
+            l.link_state,l.match_method,l.match_evidence,l.confirmed_by,l.confirmed_at,l.updated_at,
+            d.document_number,d.customer_name,d.document_date,d.net_price,d.price,d.currency_ref
+          FROM crm.sepidyar_v1_inquiry_document_links l
+          JOIN crm.sepidyar_v1_sales_documents d
+            ON d.source_binding=l.source_binding AND d.resource=l.resource AND d.external_id=l.document_external_id
+          WHERE l.source_binding=$1 AND l.contact_id=$2
+          ORDER BY l.updated_at DESC LIMIT 200
+        `,[cfg.rows[0].source_binding,String(contact.id)]);
+        return {status:'ok',records:result.rows};
+      });
+      return res.json({ok:true,data});
+    }catch{return res.status(503).json({ok:false,code:'SEPIDYAR_DOCUMENT_LINKS_READ_FAILED'});}
+  });
+  router.post('/api/crm/contacts/:id/sepidyar-document-links',requireStaffAuth,async(req,res)=>{
+    res.set('Cache-Control','no-store');
+    const auth=req.staffAuth,db=crmRepo.read();
+    if(!auth||!hasStaffPermission(auth,'integrations','edit'))
+      return res.status(403).json({ok:false,code:'SEPIDYAR_DOCUMENT_LINKS_FORBIDDEN'});
+    const contact=db.contacts.find(item=>String(item.id)===String(req.params.id));
+    if(!contact||filterRecordsByDataScope(auth,[contact],db).length===0)
+      return res.status(404).json({ok:false,code:'SEPIDYAR_DOCUMENT_LINKS_NOT_FOUND'});
+    if(!req.is('application/json')||!req.body||typeof req.body!=='object'||Array.isArray(req.body)||
+      Object.keys(req.body).some(key=>!['action','resource','documentExternalId','inquiryExternalId'].includes(key)))
+      return res.status(400).json({ok:false,code:'SEPIDYAR_DOCUMENT_LINK_INPUT_INVALID'});
+    const {action,resource,documentExternalId,inquiryExternalId}=req.body;
+    if(!['review','confirm'].includes(action)||!['quotations','invoices','returnedInvoices'].includes(resource)||
+      !Number.isSafeInteger(Number(documentExternalId))||Number(documentExternalId)<=0||
+      typeof inquiryExternalId!=='string'||inquiryExternalId.trim().length<1||inquiryExternalId.length>200)
+      return res.status(400).json({ok:false,code:'SEPIDYAR_DOCUMENT_LINK_INPUT_INVALID'});
+    const inquiry=db.inquiries.find(item=>String(item.id)===inquiryExternalId.trim()||String(item.externalId||'')===inquiryExternalId.trim());
+    if(!inquiry||String(inquiry.contactId||'')!==String(contact.id))
+      return res.status(409).json({ok:false,code:'SEPIDYAR_INQUIRY_CUSTOMER_MISMATCH'});
+    try{
+      const result=await transaction(async client=>{
+        const cfg=await client.query('SELECT source_binding FROM crm.sepidyar_v1_sync_config WHERE id=1 AND enabled=true');
+        if(!cfg.rows.length)throw new Error('NOT_CONFIGURED');
+        const sourceBinding=String(cfg.rows[0].source_binding);
+        const partyRef=await resolveSepidyarV1ContactPartyRef(client,sourceBinding,String(contact.id));
+        if(partyRef===null)throw new Error('CUSTOMER_NOT_LINKED');
+        const document=await client.query(`
+          SELECT external_id FROM crm.sepidyar_v1_sales_documents
+          WHERE source_binding=$1 AND resource=$2 AND external_id=$3 AND customer_party_ref=$4
+          FOR UPDATE
+        `,[sourceBinding,resource,Number(documentExternalId),partyRef]);
+        if(document.rowCount!==1)throw new Error('DOCUMENT_CUSTOMER_MISMATCH');
+        if(action==='review'){
+          const saved=await client.query(`
+            INSERT INTO crm.sepidyar_v1_inquiry_document_links
+              (source_binding,resource,document_external_id,inquiry_external_id,contact_id,customer_party_ref,
+               link_state,match_method,match_evidence)
+            VALUES($1,$2,$3,$4,$5,$6,'pending_review','manual',
+              jsonb_build_object('inquiryId',$4,'customerPartyRef',$6,'reviewRequired',true))
+            ON CONFLICT(source_binding,resource,document_external_id) DO UPDATE SET
+              inquiry_external_id=EXCLUDED.inquiry_external_id,contact_id=EXCLUDED.contact_id,
+              customer_party_ref=EXCLUDED.customer_party_ref,link_state='pending_review',
+              match_method='manual',match_evidence=EXCLUDED.match_evidence,
+              confirmed_by=NULL,confirmed_at=NULL,updated_at=now()
+            WHERE crm.sepidyar_v1_inquiry_document_links.link_state<>'confirmed'
+            RETURNING link_state,inquiry_external_id,contact_id
+          `,[sourceBinding,resource,Number(documentExternalId),String(inquiry.id),String(contact.id),partyRef]);
+          if(saved.rowCount!==1)throw new Error('LINK_ALREADY_CONFIRMED');
+          return saved.rows[0];
+        }
+        const confirmed=await client.query(`
+          UPDATE crm.sepidyar_v1_inquiry_document_links
+          SET link_state='confirmed',confirmed_by=$5,confirmed_at=now(),updated_at=now()
+          WHERE source_binding=$1 AND resource=$2 AND document_external_id=$3
+            AND inquiry_external_id=$4 AND contact_id=$6 AND customer_party_ref=$7
+            AND link_state='pending_review'
+          RETURNING link_state,inquiry_external_id,contact_id,confirmed_by,confirmed_at
+        `,[sourceBinding,resource,Number(documentExternalId),String(inquiry.id),String(auth.user?.id||'staff'),String(contact.id),partyRef]);
+        if(confirmed.rowCount!==1)throw new Error('LINK_REVIEW_REQUIRED');
+        return confirmed.rows[0];
+      });
+      return res.json({ok:true,data:result});
+    }catch(error){
+      const code=error instanceof Error?error.message:'SEPIDYAR_DOCUMENT_LINK_FAILED';
+      const status=code==='NOT_CONFIGURED'?503:code==='CUSTOMER_NOT_LINKED'||code==='DOCUMENT_CUSTOMER_MISMATCH'||
+        code==='SEPIDYAR_INQUIRY_CUSTOMER_MISMATCH'||code==='LINK_ALREADY_CONFIRMED'?409:400;
+      return res.status(status).json({ok:false,code});
+    }
+  });
   router.post('/api/crm/sepidyar-v1/configure',requireStaffAuth,async(req,res)=>{
     res.set('Cache-Control','no-store');
     if(!req.staffAuth?.isSuperAdmin)return res.status(403).json({ok:false,code:'SEPIDYAR_V1_FORBIDDEN'});
