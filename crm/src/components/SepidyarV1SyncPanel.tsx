@@ -54,7 +54,13 @@ export default function SepidyarV1SyncPanel(){
    else if(response.status!==403)setError('وضعیت اتصال V1 از CRM دریافت نشد.');
   }catch{setError('ارتباط با CRM برقرار نشد.');}
  },[]);
- useEffect(()=>{void load();const timer=window.setInterval(()=>void load(),20000);return()=>window.clearInterval(timer);},[load]);
+ useEffect(()=>{
+  void load();
+  const onResourceUpdated=()=>void load();
+  window.addEventListener('crm:sepidyar-resource-updated',onResourceUpdated);
+  const timer=window.setInterval(()=>void load(),20000);
+  return()=>{window.clearInterval(timer);window.removeEventListener('crm:sepidyar-resource-updated',onResourceUpdated);};
+ },[load]);
  function toggle(resource:Resource){
   resourcesEdited.current=true;
   setSelected(old=>toggleResource(old,resource));
