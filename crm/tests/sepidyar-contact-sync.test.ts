@@ -90,7 +90,9 @@ test('automatic repeat import refreshes source-owned contact fields and preserve
   const origin='https://sepidyar.example.test',username='sync-user';
   const preview=await planSepidyarContactSync(fakeSql(),[party()],origin,username);
   const db=fakeSql([{id:'cnt-existing',source_system:'sepidyar_v1',external_id:preview.rows[0].externalId,accounting_code:'C-123'}]);
-  const result=await applySepidyarContactSync(db,[party({phone:'09999999999',maximumCredit:900000,address:'Updated address'})],origin,username,undefined);
+  const changed=party({phone:'09999999999',maximumCredit:900000,address:'Updated address'});
+  const changedPlan=await planSepidyarContactSync(db,[changed],origin,username);
+  const result=await applySepidyarContactSync(db,[changed],origin,username,changedPlan.digest);
   assert.equal(result.created,0);
   assert.equal(result.updated,1);
   assert.equal(result.total,1);
