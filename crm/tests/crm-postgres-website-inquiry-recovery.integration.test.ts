@@ -133,6 +133,10 @@ test('website inquiries become CRM proformas on real PostgreSQL without any pric
     source.priceLists = [];
     source.priceListItems = [];
     const rules = parseRelationalMapping(await readFile(mappingPath));
+    // Model the adopted Supabase Auth ownership columns on the disposable
+    // PostgreSQL fixture. Production provisioning creates these before runtime.
+    await database().query('ALTER TABLE crm.staff_users ADD COLUMN IF NOT EXISTS auth_user_id text');
+    await database().query('ALTER TABLE crm.user_sessions ADD COLUMN IF NOT EXISTS auth_session_id text');
     const tables = await loadRelationalTableMetadata(database());
     const planned = buildRelationalRows(source, rules, tables);
     assert.deepEqual([...CRM_RUNTIME_MANAGED_TABLES].sort(), ['event_outbox', 'integration_outbox', 'website_catalog_links', 'website_customer_links'].sort());
