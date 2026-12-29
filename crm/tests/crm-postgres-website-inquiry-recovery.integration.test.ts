@@ -71,6 +71,10 @@ test('website inquiries become CRM proformas on real PostgreSQL without any pric
   process.env.DATABASE_URL = url.toString();
   process.env.DATA_BACKEND = 'postgres';
   process.env.DATABASE_SCHEMA = 'adopted';
+  // This fixture intentionally targets its disposable adopted-schema database;
+  // production approval remains a separate, explicit deployment setting.
+  process.env.CRM_SHARED_DATABASE_APPROVED = '1';
+  process.env.CRM_DATABASE_NAME = decodeURIComponent(url.pathname.slice(1));
   process.env.DATABASE_ENV = 'test';
   process.env.DATABASE_SSL = 'disable';
   process.env.CRM_PREVIEW_MODE = '0';
