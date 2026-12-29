@@ -69,6 +69,19 @@ test('persists V1 snapshots and syncs customers independently when another selec
  assert.equal(verified.overall.state,'partial');
  assert.equal(verified.overall.lease_token,null);
  assert.equal(verified.overall.lease_until,null);
+ const syncEvents=await transaction(async client=>(await client.query(
+  `SELECT event_type,aggregate_type,aggregate_id,payload
+     FROM crm."event_outbox"
+    WHERE event_type='sepidyar_resource_synced' AND aggregate_id=$1
+    ORDER BY created_at,id`,
+  [config.sourceBinding+':customers']
+ )).rows);
+ assert.equal(syncEvents.length,1,'successful Sepidyar customer snapshot must publish one outbox event');
+ assert.equal(syncEvents[0].aggregate_type,'contact');
+ assert.equal(syncEvents[0].payload.resource,'customers');
+ assert.equal(Number(syncEvents[0].payload.rowCount),1);
+ assert.equal(Number(syncEvents[0].payload.generation),Number(config.generation));
+ assert.equal(typeof syncEvents[0].payload.readAt,'string');
  // A recurring import must not overwrite an operator's manual CRM edit or churn the contact row.
  const manualBefore=await transaction(async client=>{
   await client.query("UPDATE crm.contacts SET phone='manual-preserved' WHERE external_id=$1",['sepidyar:'+config.sourceBinding+':501']);
