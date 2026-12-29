@@ -1672,18 +1672,22 @@ export function createCrmModulesRouter(): Router {
       }
       token = target.shareToken;
       target.sharedAt = now;
-      const transitionErr = validateProformaStatusTransition(target.status as any, 'proforma_sent');
-      if (transitionErr) {
-        shareTokenErr = transitionErr;
-        return;
+      // Reissuing a link for an already-sent proforma is idempotent; do not
+      // reject the existing terminal-to-self status as an invalid transition.
+      if (target.status !== 'proforma_sent') {
+        const transitionErr = validateProformaStatusTransition(target.status as any, 'proforma_sent');
+        if (transitionErr) {
+          shareTokenErr = transitionErr;
+          return;
+        }
+        target.status = 'proforma_sent';
+        target.timeline.unshift({
+          id: `ptl-${crypto.randomUUID()}`,
+          action: 'ایجاد لینک اختصاصی مشاهده و تایید آنلاین مشتری',
+          actor: ctx.user.fullName,
+          timestamp: formatPersianDateTime(),
+        });
       }
-      target.status = 'proforma_sent';
-      target.timeline.unshift({
-        id: `ptl-${crypto.randomUUID()}`,
-        action: 'ایجاد لینک اختصاصی مشاهده و تایید آنلاین مشتری',
-        actor: ctx.user.fullName,
-        timestamp: formatPersianDateTime(),
-      });
     });
     if (shareTokenErr) {
       return res.status(409).json({ ok: false, code: 'PROFORMA_INVALID_TRANSITION', error: shareTokenErr });
