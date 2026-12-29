@@ -370,6 +370,15 @@ test('imports verified Sepidyar quotations, invoices and returns as source-owned
  assert.deepEqual(page.counts,[{resource:'invoices',documents:1},{resource:'quotations',documents:1},{resource:'returnedInvoices',documents:1}]);
  assert.deepEqual(page.page.records.map(x=>x.external_id).sort(),['1101','1201','1301']);
  assert.equal(page.page.records.find(x=>x.resource==='quotations')?.items.length,1);
+ const importedQuotation=page.page.records.find(x=>x.resource==='quotations');
+ assert.equal(importedQuotation?.source_payload?.quotationID,1101);
+ assert.equal(importedQuotation?.items[0]?.source_payload?.quotationItemID,11001);
+ const payloadCounts=await transaction(async client=>({
+  docs:(await client.query("SELECT count(*)::int AS n FROM crm.sepidyar_v1_sales_documents WHERE source_binding=$1 AND source_payload<>'{}'::jsonb",[config.sourceBinding])).rows[0].n,
+  lines:(await client.query("SELECT count(*)::int AS n FROM crm.sepidyar_v1_sales_document_items WHERE source_binding=$1 AND source_payload<>'{}'::jsonb",[config.sourceBinding])).rows[0].n,
+  stocks:(await client.query("SELECT count(*)::int AS n FROM crm.sepidyar_v1_sales_document_item_stocks WHERE source_binding=$1 AND source_payload<>'{}'::jsonb",[config.sourceBinding])).rows[0].n
+ }));
+ assert.deepEqual(payloadCounts,{docs:3,lines:3,stocks:3});
  // A Sepidyar quotation is associated with a website inquiry through an auditable
  // explicit link; source documents remain read-only.
  const link=await transaction(async client=>{
