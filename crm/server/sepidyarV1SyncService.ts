@@ -406,19 +406,20 @@ async function persistSepidyarSalesDocuments(client:Sql,sourceBinding:string,res
 }
 
 export async function readSepidyarV1SalesDocumentsPage(client:Sql,input:{
-  sourceBinding:string;partyRef:string;pageSize:number;offset:number;
+  sourceBinding:string;partyRef:string;pageSize:number;offset:number;resource?:'quotations'|'invoices'|'returnedInvoices'|'all';
 }){
   const {sourceBinding,partyRef,pageSize,offset}=input;
+  const resources=input.resource&&input.resource!=='all'?[input.resource]:['quotations','invoices','returnedInvoices'];
   const docs=await client.query(`
     SELECT resource,external_id,customer_party_ref,quotation_ref,customer_name,customer_name_en,party_code,document_number,note,
       sale_type_ref,party_address_ref,document_date,expiration_date,currency_ref,delivery_location_ref,
       price,net_price,price_in_base_currency,discount,discount_in_base_currency,addition,addition_in_base_currency,
       tax,tax_in_base_currency,duty,duty_in_base_currency,net_price_in_base_currency,rate,version,creator,
       creation_date,last_modifier,last_modification_date,closed,fiscal_year_ref,receipt_ref,payment_ref,source_payload,read_at
-    FROM crm.sepidyar_v1_sales_documents WHERE source_binding=$1 AND customer_party_ref=$2
-    ORDER BY document_date DESC NULLS LAST,resource,external_id DESC LIMIT $3 OFFSET $4
-  `,[sourceBinding,partyRef,pageSize,offset]);
-  const count=await client.query('SELECT count(*)::int AS total,max(read_at) AS read_at FROM crm.sepidyar_v1_sales_documents WHERE source_binding=$1 AND customer_party_ref=$2',[sourceBinding,partyRef]);
+    FROM crm.sepidyar_v1_sales_documents WHERE source_binding=$1 AND customer_party_ref=$2 AND resource=ANY($3::text[])
+    ORDER BY document_date DESC NULLS LAST,resource,external_id DESC LIMIT $4 OFFSET $5
+  `,[sourceBinding,partyRef,resources,pageSize,offset]);
+  const count=await client.query('SELECT count(*)::int AS total,max(read_at) AS read_at FROM crm.sepidyar_v1_sales_documents WHERE source_binding=$1 AND customer_party_ref=$2 AND resource=ANY($3::text[])',[sourceBinding,partyRef,resources]);
   const ids=docs.rows.map((row:any)=>String(row.external_id));
   let items:any[]=[];
   if(ids.length){
@@ -432,9 +433,9 @@ export async function readSepidyarV1SalesDocumentsPage(client:Sql,input:{
         product_pack_quantity,is_aggregate_discount_invoice_item,is_ready_for_product_order,stock_code,stock_title,default_stock_ref,
         default_stock_code,default_stock_title,unit_title,item_code,item_title,item_type,description,description_en,source_payload,read_at
       FROM crm.sepidyar_v1_sales_document_items
-      WHERE source_binding=$1 AND document_external_id=ANY($2::bigint[])
+      WHERE source_binding=$1 AND resource=ANY($2::text[]) AND document_external_id=ANY($3::bigint[])
       ORDER BY resource,document_external_id,row_id NULLS LAST,external_id
-    `,[sourceBinding,ids]);
+    `,[sourceBinding,resources,ids]);
     items=result.rows;
   }
   const stockGroups=new Map<string,any[]>();
@@ -446,9 +447,9 @@ export async function readSepidyarV1SalesDocumentsPage(client:Sql,input:{
       FROM crm.sepidyar_v1_sales_document_item_stocks s
       JOIN crm.sepidyar_v1_sales_documents d ON d.source_binding=s.source_binding AND d.resource=s.resource
         AND d.external_id=s.document_external_id
-      WHERE s.source_binding=$1 AND d.customer_party_ref=$2 AND s.document_external_id=ANY($3::bigint[])
+      WHERE s.source_binding=$1 AND d.customer_party_ref=$2 AND s.resource=ANY($3::text[]) AND s.document_external_id=ANY($4::bigint[])
       ORDER BY s.resource,s.document_external_id,s.line_external_id,s.position
-    `,[sourceBinding,partyRef,ids]);
+    `,[sourceBinding,partyRef,resources,ids]);
     for(const stock of stocks.rows){
       const key=[stock.resource,stock.document_external_id,stock.line_external_id].join(':');
       const list=stockGroups.get(key)||[];list.push(stock);stockGroups.set(key,list);
