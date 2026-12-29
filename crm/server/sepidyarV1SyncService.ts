@@ -168,6 +168,38 @@ async function persistStockSummary(client:Sql,binding:string,generation:number,r
   `,[binding,JSON.stringify(mapped),generation,readAt]);
 }
 
+/** Replace source-owned mirror rows after a complete successful snapshot.
+ * CRM-owned contacts and historical sales documents are deliberately retained.
+ */
+async function reconcileSourceMirrorRows(client:Sql,binding:string,resource:Resource,rows:Record<string,unknown>[]){
+  const specs:Partial<Record<Resource,{table:string;id:string}>>={
+    products:{table:'crm.sepidyar_v1_products',id:'itemID'},
+    warehouses:{table:'crm.sepidyar_v1_warehouses',id:'stockID'},
+    stockSummary:{table:'crm.sepidyar_v1_stock_balances',id:'itemStockSummaryID'},
+    partyPhones:{table:'crm.sepidyar_v1_reference_records',id:'partyPhoneId'},
+    partyAddresses:{table:'crm.sepidyar_v1_reference_records',id:'partyAddressId'},
+    itemStocks:{table:'crm.sepidyar_v1_reference_records',id:'itemStockID'},
+    units:{table:'crm.sepidyar_v1_reference_records',id:'unitID'},
+    saleTypes:{table:'crm.sepidyar_v1_reference_records',id:'saleTypeId'},
+    locations:{table:'crm.sepidyar_v1_reference_records',id:'locationId'},
+    currencies:{table:'crm.sepidyar_v1_reference_records',id:'currencyID'}
+  };
+  const spec=specs[resource];
+  if(!spec)return;
+  const ids=rows.map(value=>positiveId(recordObject(value)[spec.id]));
+  if(spec.table==='crm.sepidyar_v1_reference_records'){
+    await client.query(
+      'DELETE FROM crm.sepidyar_v1_reference_records WHERE source_binding=$1 AND resource=$2 AND NOT (external_id=ANY($3::bigint[]))',
+      [binding,resource,ids]
+    );
+  }else{
+    await client.query(
+      `DELETE FROM ${spec.table} WHERE source_binding=$1 AND NOT (external_id=ANY($2::bigint[]))`,
+      [binding,ids]
+    );
+  }
+}
+
 async function persistVerifiedReferenceRows(client:Sql,binding:string,resource:Resource,generation:number,readAt:string,rows:Record<string,unknown>[]){
   const ids:Record<string,string>={partyPhones:'partyPhoneId',partyAddresses:'partyAddressId',itemStocks:'itemStockID',units:'unitID',saleTypes:'saleTypeId',locations:'locationId',currencies:'currencyID'};
   const idKey=ids[resource];
@@ -564,6 +596,8 @@ export async function runSepidyarV1SyncCycle(
         if(resource==='warehouses')await persistWarehouses(client,String(config.source_binding),Number(config.generation),snapshot.readAt,snapshot.rows);
         if(resource==='stockSummary')await persistStockSummary(client,String(config.source_binding),Number(config.generation),snapshot.readAt,snapshot.rows);
         await persistVerifiedReferenceRows(client,String(config.source_binding),resource,Number(config.generation),snapshot.readAt,snapshot.rows);
+        // Reconcile removals only after the complete upstream read and all row validation succeeded.
+        await reconcileSourceMirrorRows(client,String(config.source_binding),resource,snapshot.rows);
         if(resource==='quotations'||resource==='invoices'||resource==='returnedInvoices')
           await persistSepidyarSalesDocuments(client,String(config.source_binding),resource,Number(config.generation),snapshot.readAt,snapshot.rows);
         if(resource==='customers'){
