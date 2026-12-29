@@ -127,7 +127,8 @@ export async function applySepidyarContactSync(client:Sql,rows:SepidyarParty[],o
       const previousNationalId=previous?(previous.economicCode||previous.identificationCode):null;
       const previousCity=previous?([previous.cityTitle,previous.provinceTitle].filter(Boolean).join('، ')||null):null;
       const previousDescription=previous?.partyType?'Sepidyar party type: '+previous.partyType:null;
-      const preserve=(field:string,oldValue:unknown)=>Boolean(current&&previous&&String(current[field]??'')!==String(oldValue??''));
+      const refresh=(field:string,oldValue:unknown,newValue:unknown)=>!current||!previous||
+        (String(current[field]??'')===String(oldValue??'')&&String(current[field]??'')!==String(newValue??''));
       const result=await client.query(`
         UPDATE crm.contacts SET
           name=CASE WHEN $15 THEN $2 ELSE name END,
@@ -142,15 +143,16 @@ export async function applySepidyarContactSync(client:Sql,rows:SepidyarParty[],o
           address=CASE WHEN $24 THEN $10 ELSE address END,
           description=CASE WHEN $25 THEN $11 ELSE description END,
           payment_profile_credit_limit=CASE WHEN $26 THEN COALESCE($12,payment_profile_credit_limit) ELSE payment_profile_credit_limit END,
-          last_external_sync_at=$13,updated_at=$13
+          last_external_sync_at=$13,updated_at=CASE WHEN ($15 OR $16 OR $17 OR $18 OR $19 OR $20 OR $21 OR $22 OR $23 OR $24 OR $25 OR $26) THEN $13 ELSE updated_at END
         WHERE id=$1 AND source_system='sepidyar_v1' AND external_id=$14
       `,[item.contactId,name,type,type==='company'?p.title:null,p.phone,p.email,p.code,nationalId,city,p.address,description,credit,now,item.externalId,
-        !preserve('name',previousName),!preserve('type',previousType),!preserve('company_name',previous?.title??null),
-        !preserve('phone',previous?.phone??null),!preserve('email',previous?.email??null),
-        !preserve('customer_code',previous?.code??null),!preserve('accounting_code',previous?.code??null),
-        !preserve('national_or_economic_id',previousNationalId),!preserve('city',previousCity),
-        !preserve('address',previous?.address??null),!preserve('description',previousDescription),
-        !preserve('payment_profile_credit_limit',previous?.maximumCredit??0)]);
+        refresh('name',previousName,name),refresh('type',previousType,type),
+        refresh('company_name',previous?.title??null,type==='company'?p.title:null),
+        refresh('phone',previous?.phone??null,p.phone),refresh('email',previous?.email??null,p.email),
+        refresh('customer_code',previous?.code??null,p.code),refresh('accounting_code',previous?.code??null,p.code),
+        refresh('national_or_economic_id',previousNationalId,nationalId),refresh('city',previousCity,city),
+        refresh('address',previous?.address??null,p.address),refresh('description',previousDescription,description),
+        refresh('payment_profile_credit_limit',previous?.maximumCredit??0,credit)]);
       if(result.rowCount!==1)throw new Error('SEPIDYAR_IMPORT_UPDATE_LOST');
       updated++;
     }
