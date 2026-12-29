@@ -396,7 +396,8 @@ export function createSepidarCustomerImportRouter({statusOnly=false,allowProvisi
         const config=await client.query('SELECT source_binding,resources FROM crm.sepidyar_v1_sync_config WHERE id=1 AND enabled=true');
         if(!config.rows.length)return {status:'not_configured',records:[],total:0,readAt:null,page,pageSize,hasMore:false};
         const row=config.rows[0],resources=row.resources as string[];
-        if(!['quotations','invoices','returnedInvoices'].some(resource=>resources.includes(resource)))
+        const requestedResources=resource==='all'?['quotations','invoices','returnedInvoices']: [resource];
+        if(!requestedResources.some(selected=>resources.includes(selected)))
           return {status:'not_selected',records:[],total:0,readAt:null,page,pageSize,hasMore:false};
         const partyRef=await resolveSepidyarV1ContactPartyRef(client,String(row.source_binding),String(req.params.id));
         if(partyRef===null)return {status:'not_linked',records:[],total:0,readAt:null,page,pageSize,hasMore:false};
