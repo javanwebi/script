@@ -83,6 +83,25 @@ test('persists V1 snapshots and syncs customers independently when another selec
  assert.equal(manualAfter.rows[0].id,manualBefore.id);
  assert.equal(manualAfter.rows[0].phone,'manual-preserved');
  assert.equal(String(manualAfter.rows[0].updated_at),String(manualBefore.updated_at));
+ // A later source change refreshes untouched fields but preserves the operator-owned phone.
+ const changedSourceRequest:typeof fetch=async(input,init)=>{
+  if(String(input).endsWith('/api/v1/Party/Get'))return Response.json({success:true,data:{party:[{
+   partyId:501,type:'1',name:'Updated CI V1 Customer',lastName:'',code:'CI-V1-501',
+   isCustomer:true,phone:'02199999999',email:'updated-ci-v1@example.test',maximumCredit:0
+  }]}});
+  return request(input,init);
+ };
+ const changedSource=await runSepidyarV1SyncCycle(process.env,changedSourceRequest);
+ assert.equal(changedSource.resources[0]?.state,'ok');
+ const selectivelyRefreshed=await transaction(async client=>(await client.query(
+  "SELECT name,phone,email FROM crm.contacts WHERE external_id=$1",
+  ['sepidyar:'+config.sourceBinding+':501']
+ )).rows[0]);
+ assert.deepEqual(selectivelyRefreshed,{
+  name:'Updated CI V1 Customer',
+  phone:'manual-preserved',
+  email:'updated-ci-v1@example.test'
+ });
  // A conflicting external customer must not replace the last successful snapshot.
  const conflictRequest:typeof fetch=async(input,init)=>{
   if(String(input).endsWith('/api/v1/Party/Get'))return Response.json({success:true,data:{party:[{
