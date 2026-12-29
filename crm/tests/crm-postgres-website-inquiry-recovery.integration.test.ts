@@ -125,7 +125,7 @@ test('website inquiries become CRM proformas on real PostgreSQL without any pric
     const rules = parseRelationalMapping(await readFile(mappingPath));
     const tables = await loadRelationalTableMetadata(database());
     const planned = buildRelationalRows(source, rules, tables);
-    assert.equal(CRM_RUNTIME_MANAGED_TABLES.size, 3);
+    assert.deepEqual([...CRM_RUNTIME_MANAGED_TABLES].sort(), ['event_outbox', 'integration_outbox', 'website_catalog_links', 'website_customer_links'].sort());
     await transaction(async (client) => {
       await insertPlannedRows(client, planned.rows, tables);
     });
