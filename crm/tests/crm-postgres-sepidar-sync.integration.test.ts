@@ -194,11 +194,6 @@ test('durable Sepidar GET sync encrypts keys, persists changed stock, fences ove
         last_balance_rials,last_balance_sms_count,estimated_cost_per_part_rials,updated_at
       ) VALUES (1,'kavenegar','CI disabled fixture','',false,0,0,0,now()::text)
       ON CONFLICT (id) DO NOTHING`);
-      await database().query(`INSERT INTO crm.sms_gateway_config (
-        id,provider,provider_label,default_sender_line,is_connected,
-        last_balance_rials,last_balance_sms_count,estimated_cost_per_part_rials,updated_at
-      ) VALUES (1,'kavenegar','CI disabled fixture','',false,0,0,0,now()::text)
-      ON CONFLICT (id) DO NOTHING`);
       await runtime.runWithSnapshot(()=>crmRepo.update(db=>{
         const staff=db.users.find(u=>u.id==='ci-postgres-staff');
         const role=db.roles.find(r=>r.code==='super_admin');
