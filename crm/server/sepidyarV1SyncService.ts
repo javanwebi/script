@@ -192,6 +192,26 @@ async function reconcileSourceMirrorRows(client:Sql,binding:string,resource:Reso
       'DELETE FROM crm.sepidyar_v1_reference_records WHERE source_binding=$1 AND resource=$2 AND NOT (external_id=ANY($3::bigint[]))',
       [binding,resource,ids]
     );
+  }else if(resource==='products'){
+    await client.query(
+      `DELETE FROM ${spec.table} p
+       WHERE p.source_binding=$1 AND NOT (p.external_id=ANY($2::bigint[]))
+         AND NOT EXISTS (
+           SELECT 1 FROM crm.sepidyar_v1_stock_balances b
+           WHERE b.source_binding=p.source_binding AND b.item_ref=p.external_id
+         )`,
+      [binding,ids]
+    );
+  }else if(resource==='warehouses'){
+    await client.query(
+      `DELETE FROM ${spec.table} w
+       WHERE w.source_binding=$1 AND NOT (w.external_id=ANY($2::bigint[]))
+         AND NOT EXISTS (
+           SELECT 1 FROM crm.sepidyar_v1_stock_balances b
+           WHERE b.source_binding=w.source_binding AND b.warehouse_ref=w.external_id
+         )`,
+      [binding,ids]
+    );
   }else{
     await client.query(
       `DELETE FROM ${spec.table} WHERE source_binding=$1 AND NOT (external_id=ANY($2::bigint[]))`,
@@ -596,8 +616,11 @@ export async function runSepidyarV1SyncCycle(
         if(resource==='warehouses')await persistWarehouses(client,String(config.source_binding),Number(config.generation),snapshot.readAt,snapshot.rows);
         if(resource==='stockSummary')await persistStockSummary(client,String(config.source_binding),Number(config.generation),snapshot.readAt,snapshot.rows);
         await persistVerifiedReferenceRows(client,String(config.source_binding),resource,Number(config.generation),snapshot.readAt,snapshot.rows);
-        // Reconcile removals only after the complete upstream read and all row validation succeeded.
-        await reconcileSourceMirrorRows(client,String(config.source_binding),resource,snapshot.rows);
+        // Product and warehouse removals are deferred until the stock snapshot is
+        // committed; this preserves their composite foreign keys during the cycle.
+        if(resource!=='products'&&resource!=='warehouses'){
+          await reconcileSourceMirrorRows(client,String(config.source_binding),resource,snapshot.rows);
+        }
         if(resource==='quotations'||resource==='invoices'||resource==='returnedInvoices')
           await persistSepidyarSalesDocuments(client,String(config.source_binding),resource,Number(config.generation),snapshot.readAt,snapshot.rows);
         if(resource==='customers'){
@@ -636,6 +659,32 @@ export async function runSepidyarV1SyncCycle(
       if(!recorded){outcomes.push({resource,state:'stale',rowCount:null});break;}
       outcomes.push({resource,state:'failed',rowCount:null});
     }
+  }
+  // Reconcile product/warehouse deletions only after all three dependent
+  // snapshots succeeded. If stockSummary was not selected, guarded deletes above
+  // remove only unreferenced rows and retain any rows still used by stock balances.
+  if(resourcesToRun.includes('stockSummary')&&
+    ['products','warehouses','stockSummary'].every(resource=>
+      outcomes.some(outcome=>outcome.resource===resource&&outcome.state==='ok')
+    )){
+    await transaction(async client=>{
+      const ownership=await client.query(`
+        SELECT id FROM crm.sepidyar_v1_sync_config
+        WHERE id=1 AND generation=$1 AND lease_token=$2 AND enabled=true
+        FOR UPDATE
+      `,[config.generation,lease]);
+      if(ownership.rowCount!==1)throw new SepidyarV1SyncServiceError('SEPIDYAR_V1_SYNC_LEASE_LOST');
+      const snapshots=await client.query(`
+        SELECT resource,rows FROM crm.sepidyar_v1_sync_snapshots
+        WHERE source_binding=$1 AND generation=$2
+          AND resource=ANY($3::text[])
+      `,[config.source_binding,config.generation,['products','warehouses']]);
+      const byResource=new Map(snapshots.rows.map(row=>[String(row.resource),Array.isArray(row.rows)?row.rows:[]]));
+      if(!byResource.has('products')||!byResource.has('warehouses'))
+        throw new SepidyarV1SyncServiceError('SEPIDYAR_V1_DEPENDENT_SNAPSHOT_MISSING');
+      await reconcileSourceMirrorRows(client,String(config.source_binding),'products',byResource.get('products') as Record<string,unknown>[]);
+      await reconcileSourceMirrorRows(client,String(config.source_binding),'warehouses',byResource.get('warehouses') as Record<string,unknown>[]);
+    });
   }
   await transaction(async client=>{
     const succeeded=outcomes.filter(x=>x.state==='ok').length;
