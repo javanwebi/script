@@ -117,6 +117,9 @@ test('website inquiries become CRM proformas on real PostgreSQL without any pric
     if (source.smsGatewayConfig) {
       source.smsGatewayConfig.webhookSecret = process.env.SMS_GATEWAY_WEBHOOK_SECRET || '';
     }
+    if (source.accountingConfig) {
+      source.accountingConfig.incomingWebhookSecret = process.env.ACCOUNTING_WEBHOOK_SECRET || '';
+    }
     source.priceLists = [];
     source.priceListItems = [];
     const rules = parseRelationalMapping(await readFile(mappingPath));
