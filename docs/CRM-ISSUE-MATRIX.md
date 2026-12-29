@@ -41,27 +41,62 @@ Branch: `arena/c060dca8-script` (from `b220ed7a`)
 
 ---
 
-## Already Fixed (Committed in `4b015ce2`)
+## Already Fixed (Committed)
 
-| ID | File | Fix |
-|---|---|---|
-| FIX-001 | `crm/server/db.ts` | Restored `crypto.randomBytes()` for secret generation; removed hardcoded test secrets from production code |
-| FIX-002 | `.github/workflows/crm-postgres-isolated.yml` | Added `ACCOUNTING_WEBHOOK_SECRET` CI env var, synced with test Fixture |
-| FIX-003 | `crm/server/authorization.ts` | Registered `POST /api/crm/realtime/ticket` in `CRM_ENDPOINT_POLICIES` with `integrations/view` guard |
-| FIX-004 | `crm/server/db.ts` | `priceListId` made optional in `ContactRecord` type |
-| FIX-005 | `crm/database/migrations/0009_*.sql` | Made `crm.contacts.price_list_id` nullable, FK preserved |
-| FIX-006 | `crm/database/migrations/010_*.sql` | Created `crm.event_outbox` table + indexes |
-| FIX-007 | `crm/server.ts` | CSRF + rate-limit on ticket endpoint; departmentId in ticket flow; WS upgrade with PG client |
-| FIX-008 | `crm/server/realtimeEventService.ts` | Department-scoped auth; replay cursor; async replay with DB client |
-| FIX-009 | `crm/server/sanatpishClient.ts` | Outbox event publication for website inquiry auto-intake |
-| FIX-010 | `crm/tests/` | Added WebSocket ticket auth, outbox delivery, website inquiry recovery tests |
+| ID | File | Fix | Commit |
+|---|---|---|---|
+| FIX-001 | `crm/server/db.ts` | Restored `crypto.randomBytes()` for secret generation; removed hardcoded test secrets from production code | `4b015ce2` |
+| FIX-002 | `.github/workflows/crm-postgres-isolated.yml` | Added `ACCOUNTING_WEBHOOK_SECRET` CI env var, synced with test Fixture | `4b015ce2` |
+| FIX-003 | `crm/server/authorization.ts` | Registered `POST /api/crm/realtime/ticket` in `CRM_ENDPOINT_POLICIES` with `integrations/view` guard | `4b015ce2` |
+| FIX-004 | `crm/server/db.ts` | `priceListId` made optional in `ContactRecord` type | `4b015ce2` |
+| FIX-005 | `crm/database/migrations/0009_*.sql` | Made `crm.contacts.price_list_id` nullable, FK preserved | `4b015ce2` |
+| FIX-006 | `crm/database/migrations/010_*.sql` | Created `crm.event_outbox` table + indexes | `4b015ce2` |
+| FIX-007 | `crm/server.ts` | CSRF + rate-limit on ticket endpoint; departmentId in ticket flow; WS upgrade with PG client | `4b015ce2` |
+| FIX-008 | `crm/server/realtimeEventService.ts` | Department-scoped auth; replay cursor; async replay with DB client | `4b015ce2` |
+| FIX-009 | `crm/server/sanatpishClient.ts` | Outbox event publication for website inquiry auto-intake | `4b015ce2` |
+| FIX-010 | `crm/tests/` | Added WebSocket ticket auth, outbox delivery, website inquiry recovery tests | `4b015ce2` |
+| FIX-011 | `crm/src/components/ContactsView.tsx` | Removed `pl-grade-e` hardcoded fallback; use optional priceListId | `70022c91` |
+| FIX-012 | `crm/src/components/CustomerDetailDrawer.tsx` | Removed `pl-grade-e` hardcoded fallback; use optional priceListId | `70022c91` |
+| FIX-013 | `crm/src/components/dossier/CustomerDossierPage.tsx` | Removed `pl-grade-e` hardcoded fallback (2 instances); use optional priceListId | `70022c91` |
+| FIX-014 | `crm/src/App.tsx` | Preserve previous bootstrap data during session refresh; no `setBootstrap(null)` flicker | `70022c91` |
+| FIX-015 | `crm/server/db.ts` | Added `PROFORMA_STATUS_TRANSITIONS` state machine + `validateProformaStatusTransition()` | `70022c91` |
+| FIX-016 | `crm/server/routes/crmModulesRoutes.ts` | Applied state machine validation to share-token and public decision routes | `70022c91` |
+| FIX-017 | `crm/server/routes/operationsRoutes.ts` | Applied state machine validation to revision and expire routes | `70022c91` |
+| FIX-018 | `crm/server/routes/financeSupplyRoutes.ts` | Applied state machine validation to confirm-payment route | `70022c91` |
+| FIX-019 | `crm/server/sanatpishClient.ts` | Applied state machine validation to payment sync route | `70022c91` |
+| FIX-020 | `crm/src/App.tsx` | Debounced real-time event refresh (1500ms) to batch multiple events | `03b642ec` |
+| FIX-021 | `crm/src/hooks/useModuleDataPage.ts` | Debounced sourceVersion changes (300ms) to prevent page refetch flicker | `e1641b02` |
+| FIX-022 | `crm/src/components/OrdersShippingView.tsx` | Synced tab state with initialTab prop on route changes | `e1641b02` |
+| FIX-023 | `crm/src/components/Sidebar.tsx` | Fixed finance sub-item path: `analytics` → `finance-approvals` | `e1641b02` |
+| FIX-024 | `crm/src/components/Sidebar.tsx` | Replaced `transition-all` with `transition-width` to prevent layout shift | `e1641b02` |
 
 ---
 
-## Next Steps
-1. Fix ISS-018 (`pl-grade-e` hardcoded fallback in frontend) — P0
-2. Fix ISS-001 (bootstrap null clearing) — P0
-3. Fix ISS-024 (proforma status validation) — P0
-4. Fix ISS-006 (real-time full refetch) — P1
-5. Fix ISS-002 (useModuleDataPage reset) — P1
-6. Continue through remaining P1/P2/P3 issues
+## Deployment Package
+
+**ZIP:** `/home/user/script/sanatpish-crm-inquiry-fix.zip`
+- Size: 193,895 bytes
+- SHA256: `f1322af55ba011500759872cbda7c13d8f6c6f66d13dba31c488d1e2edb6451f`
+- Revision: `e1641b0271d4e2c8b23983e25c86aacc0d879076`
+- Contains: `dist/index.html`, `dist/server.cjs`, `dist/release-revision.json`
+- Compatible with `deploy-crm-bundle.py --apply-crm-only`
+
+**Branch:** `arena/c060dca8-script` (PR #622)
+**Status:** Not deployed — awaiting user approval
+
+---
+
+## Remaining Issues (P1/P2/P3)
+
+ISS-003 through ISS-025 (excluding fixed items above) remain to be addressed in subsequent phases. Key remaining items:
+
+- ISS-003: ProformasView active record lookup on paginated list
+- ISS-004: SepidarResourcesPreviewPanel data null replacement
+- ISS-005: Scoped cache invalidation instead of full refreshBootstrap
+- ISS-006: Partially fixed — debounced, not yet scoped invalidation
+- ISS-008: Sidebar industrial/FORZA route verification
+- ISS-010: Server-side filtering instead of client-side
+- ISS-013: `[object Object]` in technical specs serialization
+- ISS-014: Workspace inquiry counter data source alignment
+- ISS-016: Sepidar sales gate V101 compatibility
+- ISS-020: AuthGate cookie/bearer consistency with Realtime Ticket
