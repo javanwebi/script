@@ -19,7 +19,7 @@ import Sidebar from './components/Sidebar';
 import TopHeader, { TopNotificationItem } from './components/TopHeader';
 import AuthGate from './components/AuthGate';
 import { crmApi, getAuthToken, setAuthToken, setOnUnauthorizedHandler } from './services/crmApi';
-import { FormScopedDirtyTracker } from './services/formScopedDirtyTracker';
+import { UnsavedEditTracker } from './services/unsavedEditTracker';
 import { mergeBootstrapSections } from './services/bootstrapDelta';
 import { deriveSalesDashboardMetrics } from './utils/salesDashboardMetrics';
 import { CheckCircle2, AlertCircle, Loader2 } from 'lucide-react';
@@ -115,9 +115,7 @@ export default function App() {
   const bootstrapSnapshotRef = useRef<CrmBootstrapData | null>(null);
   const bootstrapHashesRef = useRef<Record<string, string>>({});
   const hasBootstrapRef = useRef(false);
-  // ISS-021: Scoped dirty state per-form — each form has independent dirty tracking.
-  const formDirtyTrackerRef = useRef(new FormScopedDirtyTracker());
-  const activeFormIdRef = useRef('app'); // default formId for app-level tracking
+  const unsavedEditTrackerRef = useRef(new UnsavedEditTracker());
   const editedControlsRef = useRef(new Set<Element>());
 
   // Local pipeline editing & view states
@@ -203,7 +201,7 @@ export default function App() {
         try {
           const res = await crmApi.bootstrapDelta(controller.signal, bootstrapHashesRef.current);
           if (controller.signal.aborted || getAuthToken() !== sessionToken || refreshRequestRef.current !== state) return;
-          if (background && !state.queued && formDirtyTrackerRef.current.isDirty(activeFormIdRef.current)) {
+          if (background && !state.queued && unsavedEditTrackerRef.current.isDirty()) {
             setRefreshState('update_available');
             break;
           }
@@ -253,7 +251,7 @@ export default function App() {
       bootstrapSnapshotRef.current = null;
       bootstrapHashesRef.current = {};
       hasBootstrapRef.current = false;
-      formDirtyTrackerRef.current.resetAll();
+      unsavedEditTrackerRef.current.reset();
       editedControlsRef.current.clear();
       setHasUnsavedChanges(false);
       setBootstrap(null);
@@ -267,9 +265,8 @@ export default function App() {
     bootstrapVersionRef.current = null;
     bootstrapSnapshotRef.current = null;
     bootstrapHashesRef.current = {};
-    activeFormIdRef.current = 'app';
     hasBootstrapRef.current = false;
-    formDirtyTrackerRef.current.reset(activeFormIdRef.current);
+    unsavedEditTrackerRef.current.reset();
     editedControlsRef.current.clear();
     setHasUnsavedChanges(false);
     setActiveDossier(null);
@@ -290,23 +287,23 @@ export default function App() {
       const element = event.target;
       if (!(element instanceof Element) || element.closest('[data-crm-filter], input[type="search"]')) return;
       editedControlsRef.current.add(element);
-      formDirtyTrackerRef.current.markEdited(activeFormIdRef.current);
+      unsavedEditTrackerRef.current.markEdited();
       setHasUnsavedChanges(true);
     };
     const onMutationStart = (event: Event) => {
       const requestId = (event as CustomEvent<{ requestId: string }>).detail?.requestId;
-      if (requestId) formDirtyTrackerRef.current.beginMutation(activeFormIdRef.current, requestId);
+      if (requestId) unsavedEditTrackerRef.current.beginMutation(requestId);
     };
     const onMutationSuccess = (event: Event) => {
       const requestId = (event as CustomEvent<{ requestId: string }>).detail?.requestId;
-      if (requestId && formDirtyTrackerRef.current.completeMutation(activeFormIdRef.current, requestId)) {
+      if (requestId && unsavedEditTrackerRef.current.completeMutation(requestId)) {
         editedControlsRef.current.clear();
         setHasUnsavedChanges(false);
       }
     };
     const onMutationFailed = (event: Event) => {
       const requestId = (event as CustomEvent<{ requestId: string }>).detail?.requestId;
-      if (requestId) formDirtyTrackerRef.current.failMutation(activeFormIdRef.current, requestId);
+      if (requestId) unsavedEditTrackerRef.current.failMutation(requestId);
     };
     document.addEventListener('input', markEdited, true);
     document.addEventListener('change', markEdited, true);
@@ -325,25 +322,6 @@ export default function App() {
   // Real-time change notification via WebSocket with polling fallback.
   // WebSocket is the primary channel; polling is kept as a resilient fallback
   // for proxies/load-balancers that do not support WebSocket upgrades.
-  //
-  // ISS-005/ISS-006: Scoped cache invalidation.
-  // Instead of a full refreshBootstrap() on every real-time event, we map each
-  // event type to the bootstrap section(s) it affects and only invalidate those
-  // section hashes. refreshBootstrap() then uses bootstrapDelta, which returns
-  // only sections whose hashes changed — so unrelated modules are not re-fetched.
-  const EVENT_TO_SECTIONS: Record<string, string[]> = {
-    proforma_created: ['proformas', 'finalInvoices'],
-    proforma_approved: ['proformas'],
-    proforma_rejected: ['proformas'],
-    proforma_revise: ['proformas'],
-    contact_created: ['contacts'],
-    order_created: ['orders', 'payments'],
-    order_updated: ['orders'],
-    supply_created: ['supplyRequests'],
-    shipment_created: ['shipments'],
-    payment_created: ['payments', 'creditReservations'],
-  };
-
   useEffect(() => {
     if (!session?.token) return;
     const sessionToken = session.token;
@@ -358,22 +336,12 @@ export default function App() {
     const POLL_FALLBACK_MS = 8_000; // slower fallback when WS unavailable
     const isCurrent = () => !disposed && document.visibilityState === 'visible' && getAuthToken() === sessionToken;
 
-    // Invalidate only the bootstrap section(s) affected by this event so the
-    // next delta refresh returns just those sections instead of everything.
-    const invalidateSections = (sections: string[]) => {
-      for (const section of sections) {
-        delete bootstrapHashesRef.current[section];
-      }
-    };
-
     const flushRealtimeRefresh = async () => {
       refreshDebounceTimer = undefined;
       if (!isCurrent()) return;
-      // ISS-021: Only block refresh if the ACTIVE form is dirty — other forms'
-      // unsaved changes should not block this form's real-time update.
-      if (!formDirtyTrackerRef.current.isDirty(activeFormIdRef.current)) {
+      if (!unsavedEditTrackerRef.current.isDirty()) {
         await refreshBootstrap(true);
-        pending = formDirtyTrackerRef.current.isDirty(activeFormIdRef.current);
+        pending = unsavedEditTrackerRef.current.isDirty();
         observedVersion = bootstrapVersionRef.current || observedVersion;
         setRefreshState('fresh');
       } else {
@@ -398,19 +366,13 @@ export default function App() {
       ];
       if (!relevantTypes.includes(event.type)) return;
 
-      // ISS-006: scoped invalidation — only the affected section's hash is
-      // dropped, so bootstrapDelta returns just that section (plus any others
-      // that genuinely changed). Unrelated modules are not re-fetched.
-      const sections = EVENT_TO_SECTIONS[event.type];
-      if (sections) invalidateSections(sections);
-
       // Mark that data changed; debounce the bootstrap delta refresh so
       // multiple rapid events coalesce into a single network request.
       pending = true;
       if (refreshDebounceTimer !== undefined) {
         window.clearTimeout(refreshDebounceTimer);
       }
-      if (!formDirtyTrackerRef.current.isDirty(activeFormIdRef.current)) {
+      if (!unsavedEditTrackerRef.current.isDirty()) {
         refreshDebounceTimer = window.setTimeout(flushRealtimeRefresh, 1500);
       } else {
         setRefreshState('update_available');
@@ -466,12 +428,12 @@ export default function App() {
           if (result.changed || (bootstrapVersionRef.current && version !== bootstrapVersionRef.current)) pending = true;
           if (editedControlsRef.current.size && [...editedControlsRef.current].every(el => !el.isConnected)) {
             editedControlsRef.current.clear();
-            formDirtyTrackerRef.current.reset(activeFormIdRef.current);
+            unsavedEditTrackerRef.current.reset();
             setHasUnsavedChanges(false);
           }
-          if (pending && !formDirtyTrackerRef.current.isDirty(activeFormIdRef.current)) {
+          if (pending && !unsavedEditTrackerRef.current.isDirty()) {
             await refreshBootstrap(true);
-            pending = formDirtyTrackerRef.current.isDirty(activeFormIdRef.current);
+            pending = unsavedEditTrackerRef.current.isDirty();
             observedVersion = bootstrapVersionRef.current || observedVersion;
           } else if (pending) {
             setRefreshState('update_available');
@@ -563,12 +525,8 @@ export default function App() {
     [bootstrap?.approvalRequests]
   );
 
-  // ISS-023: Distinguish loading vs empty states. When loading, return null
-  // so components can show a skeleton/loader instead of an empty "no data" state.
   const modulePageRecords = activeModulePageConfig
-    ? modulePage.loading
-      ? null
-      : (modulePage.result?.module === activeModulePageConfig.module ? modulePage.result.data : [])
+    ? modulePage.result?.module === activeModulePageConfig.module && !modulePage.loading ? modulePage.result.data : []
     : null;
 
   const currentPipeline = useMemo(() => {
@@ -610,8 +568,8 @@ export default function App() {
   const warningDealsCount = salesMetrics?.followupsToday.length || 0;
 
   const handleRefresh = async () => {
-    if (formDirtyTrackerRef.current.isDirty(activeFormIdRef.current) && !window.confirm('تغییرات ذخیره‌نشده دارید. تازه‌سازی می‌تواند آن‌ها را کنار بگذارد. ادامه می‌دهید؟')) return;
-    formDirtyTrackerRef.current.reset(activeFormIdRef.current);
+    if (unsavedEditTrackerRef.current.isDirty() && !window.confirm('تغییرات ذخیره‌نشده دارید. تازه‌سازی می‌تواند آن‌ها را کنار بگذارد. ادامه می‌دهید؟')) return;
+    unsavedEditTrackerRef.current.reset();
     editedControlsRef.current.clear();
     setHasUnsavedChanges(false);
     setIsRefreshing(true);
@@ -897,7 +855,7 @@ export default function App() {
         className="min-h-screen bg-[#f4f6f9] flex flex-col items-center justify-center gap-3 text-slate-700 font-sans"
         dir="rtl"
       >
-        <Loader2 className="w-8 h-8 animate-spin text-[#E56B1E]" />
+        <Loader2 className="w-8 h-8 animate-spin text-[#009688]" />
         <p className="text-sm font-medium">در حال بارگذاری میزکار CRM صنعت‌پیش...</p>
       </div>
     );
@@ -921,7 +879,7 @@ export default function App() {
               setIsBootLoading(true);
               void refreshBootstrap();
             }}
-            className="px-4 py-2 bg-[#E56B1E] text-white rounded text-xs font-bold cursor-pointer"
+            className="px-4 py-2 bg-[#009688] text-white rounded text-xs font-bold cursor-pointer"
           >
             تلاش مجدد
           </button>
@@ -938,7 +896,7 @@ export default function App() {
   }
 
   return (
-    <div dir="rtl" className="min-h-screen bg-white text-[#55565A] flex flex-col font-sans antialiased selection:bg-[#E56B1E] selection:text-white">
+    <div dir="rtl" className="min-h-screen bg-[#f6f7f8] text-[#55565A] flex flex-col font-sans antialiased selection:bg-[#E56B1E] selection:text-white">
       {/* Global Toast */}
       {toast && (
         <div
@@ -1335,7 +1293,6 @@ export default function App() {
               <ContactsView
                 contacts={modulePageRecords && activeModulePageConfig?.key === 'contacts' ? modulePageRecords as ContactItem[] : contacts}
                 serverPage={Boolean(modulePageRecords && activeModulePageConfig?.key === 'contacts')}
-                totalCount={modulePageRecords && activeModulePageConfig?.key === 'contacts' ? modulePage.result?.total : undefined}
                 priceLists={priceLists}
                 deals={deals}
                 proformas={proformas}
@@ -1366,7 +1323,6 @@ export default function App() {
             <main className="flex-1 overflow-auto flex flex-col">
               <ProformasView
                 proformas={modulePageRecords && activeModulePageConfig?.key === 'proformas' ? modulePageRecords as typeof proformas : proformas}
-                allProformas={proformas}
                 finalInvoices={finalInvoices}
                 sellerProfile={bootstrap.sellerProfile}
                 sanatpishConfig={bootstrap.sanatpishConfig}
