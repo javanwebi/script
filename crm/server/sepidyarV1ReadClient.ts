@@ -140,21 +140,32 @@ export async function verifySepidyarV1Login(
   if(!pickToken(login))throw new SepidyarV1ReadError('SEPIDYAR_V1_TOKEN_MISSING');
 }
 
+/** Authenticate once so a sync cycle can reuse the short-lived read-only bearer token. */
+export async function authenticateSepidyarV1ReadSession(
+  options:SepidyarV1Credentials,
+  request:typeof fetch=fetch,
+):Promise<string>{
+  const base=allowedOrigin(options);
+  const login=await postJson(request,new URL('/api/auth/Authentication/Login',base),
+    {username:options.username,password:options.password});
+  const token=pickToken(login);
+  if(!token)throw new SepidyarV1ReadError('SEPIDYAR_V1_TOKEN_MISSING');
+  return token;
+}
+
 /** Login once, then read each requested resource sequentially and completely. */
 export async function fetchSepidyarV1Resources(
   options:SepidyarV1Credentials,
   selected:readonly SepidyarV1Resource[],
   request:typeof fetch=fetch,
+  sessionToken?:string,
 ):Promise<SepidyarV1ReadResult[]> {
   const base=allowedOrigin(options);
   if(!Array.isArray(selected)||selected.length<1||selected.length>Object.keys(resources).length||
      selected.some(x=>!Object.hasOwn(resources,x))||new Set(selected).size!==selected.length)
     throw new SepidyarV1ReadError('SEPIDYAR_V1_SELECTION_INVALID');
 
-  const login=await postJson(request,new URL('/api/auth/Authentication/Login',base),
-    {username:options.username,password:options.password});
-  const token=pickToken(login);
-  if(!token)throw new SepidyarV1ReadError('SEPIDYAR_V1_TOKEN_MISSING');
+  const token=sessionToken||await authenticateSepidyarV1ReadSession(options,request);
 
   const output:SepidyarV1ReadResult[]=[];
   for(const resource of selected) {
