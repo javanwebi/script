@@ -136,6 +136,16 @@ function isClientAuthorizedForEvent(
   // dataScope=all. dataScope=all does NOT bypass module permissions.
   const acts = permissions[modKey];
   if (!acts || !acts.includes('view')) return false;
+  // Sepidyar sync events contain only source metadata (resource, generation,
+  // row count and read timestamp), never customer/document rows. They are
+  // safe invalidation signals for own/assigned scopes too: the subsequent
+  // bootstrap and resource reads still enforce record-level authorization.
+  if (
+    eventType === 'sepidyar_resource_synced' &&
+    typeof p['resource'] === 'string' &&
+    Number.isSafeInteger(p['generation']) &&
+    Number.isSafeInteger(p['rowCount'])
+  ) return true;
   if (!hasStar && dataScope === 'all') {
     // dataScope=all with module view permission: can see all module events
     return true;
