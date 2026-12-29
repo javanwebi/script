@@ -96,6 +96,10 @@ test('website inquiries become CRM proformas on real PostgreSQL without any pric
       "INSERT INTO crm.schema_metadata(id,schema_version,storage_engine,supabase_compatible,updated_at,admin_claimed) VALUES(1,'3.0.0','postgresql',true,now()::text,false) ON CONFLICT(id) DO NOTHING"
     );
     await database().query('ALTER TABLE crm."contacts" ALTER COLUMN "price_list_id" DROP NOT NULL');
+    // The production CRM runtime writes transactional events into this table.
+    // Apply the same additive outbox migrations before exercising the real adapter.
+    await database().query(await readFile(path.join(root, 'crm', 'database', 'migrations', '010_crm_event_outbox_realtime.sql')));
+    await database().query(await readFile(path.join(root, 'crm', 'database', 'migrations', '011_crm_event_outbox_notify_trigger.sql')));
 
     // 2. Shared adopted store: public.price_inquiries (same PostgreSQL database as CRM).
     await database().query(`
