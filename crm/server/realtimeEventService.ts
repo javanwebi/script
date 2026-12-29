@@ -109,7 +109,7 @@ function isClientAuthorizedForEvent(
     permissions: Record<string, string[]>;
     isSuperAdmin: boolean;
   },
-  event: { aggregateType: string; aggregateId: string; payload: Record<string, unknown> }
+  event: { type: string; aggregateType: string; aggregateId: string; payload: Record<string, unknown> }
 ): boolean {
   const { dataScope, permissions, userId, departmentId, isSuperAdmin } = client;
   const p = event.payload as Record<string, unknown>;
@@ -141,7 +141,7 @@ function isClientAuthorizedForEvent(
   // safe invalidation signals for own/assigned scopes too: the subsequent
   // bootstrap and resource reads still enforce record-level authorization.
   if (
-    eventType === 'sepidyar_resource_synced' &&
+    event.type === 'sepidyar_resource_synced' &&
     typeof p['resource'] === 'string' &&
     Number.isSafeInteger(p['generation']) &&
     Number.isSafeInteger(p['rowCount'])
