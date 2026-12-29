@@ -3,10 +3,10 @@ import { useCallback,useEffect,useRef,useState,type FormEvent } from 'react';
 import { getStaffBearerToken } from '../services/crmApi';
 import { CheckCircle2, CircleAlert, Database, RefreshCw, ShieldCheck, Wifi } from 'lucide-react';
 
-type Resource='customers'|'products'|'stockSummary'|'warehouses'|'partyPhones'|'partyAddresses'|'itemStocks'|'units'|'saleTypes'|'locations'|'currencies';
+import {availableResources,resourceLabels,toggleResource,type Resource} from '../utils/sepidyarV1Resources';
+
 type ResourceState={resource:Resource;state:string;lastAttemptAt:string|null;lastSuccessAt:string|null;errorCode:string|null;rowCount:number|null};
 type SyncStatus={configured:boolean;origin?:string;resources:Resource[];enabled?:boolean;generation?:number;state?:string;lastAttemptAt?:string|null;lastSuccessAt?:string|null;items?:ResourceState[]};
-const resourceLabels:Record<Resource,string>={customers:'مشتریان',products:'کالاها',stockSummary:'خلاصه موجودی',warehouses:'انبارها',partyPhones:'شماره تماس‌ها',partyAddresses:'آدرس‌ها',itemStocks:'ارتباط کالا و انبار',units:'واحدها',saleTypes:'انواع فروش',locations:'مناطق جغرافیایی',currencies:'ارزها'};
 const errorLabels:Record<string,string>={
  SEPIDYAR_V1_ORIGIN_NOT_ALLOWED:'آدرس سپیدیار معتبر نیست. از آدرس ثبت‌شده سرور استفاده کنید.',
  SEPIDYAR_V1_AUTH_REJECTED:'نام کاربری یا رمز سپیدیار تأیید نشد.',
@@ -15,6 +15,8 @@ const errorLabels:Record<string,string>={
  SEPIDYAR_V1_ENCRYPTION_KEY_REQUIRED:'کلید رمزنگاری سمت سرور تنظیم نشده است.',
  SEPIDYAR_V1_ENCRYPTION_KEY_INVALID:'کلید رمزنگاری سمت سرور باید ۳۲ بایت باشد.',
  SEPIDYAR_V1_SELECTION_INVALID:'منابع انتخاب‌شده معتبر نیستند.',
+ SEPIDYAR_V1_DEPENDENCY_REQUIRED:'منابع وابسته را نیز انتخاب کنید.',
+ SEPIDYAR_V1_DOCUMENT_DEPENDENCIES_REQUIRED:'اسناد فروش به مشتریان، کالاها، انبارها، واحدها، انواع فروش و ارزها وابسته‌اند.',
 };
 async function api(path:string,init:RequestInit={}){
  const headers=new Headers(init.headers);
@@ -29,7 +31,7 @@ export default function SepidyarV1SyncPanel(){
  const [origin,setOrigin]=useState('http://78.39.83.109:8585');
  const [username,setUsername]=useState('');
  const [password,setPassword]=useState('');
- const [selected,setSelected]=useState<Resource[]>(['customers','products','stockSummary','warehouses','partyPhones','partyAddresses','itemStocks','units','saleTypes','locations','currencies']);
+ const [selected,setSelected]=useState<Resource[]>(()=>[...availableResources]);
  const [status,setStatus]=useState<SyncStatus|null>(null);
  const [busy,setBusy]=useState(false);
  const [message,setMessage]=useState('');
@@ -55,19 +57,7 @@ export default function SepidyarV1SyncPanel(){
  useEffect(()=>{void load();const timer=window.setInterval(()=>void load(),20000);return()=>window.clearInterval(timer);},[load]);
  function toggle(resource:Resource){
   resourcesEdited.current=true;
-  setSelected(old=>{
-   if(resource==='stockSummary'||resource==='itemStocks'){
-    return old.includes(resource)?old.filter(x=>x!==resource):Array.from(new Set<Resource>([...old,'products','warehouses',resource]));
-   }
-   if(old.includes(resource)){
-    const next=old.filter(x=>x!==resource);
-    if(resource==='products'||resource==='warehouses')return next.filter(x=>!(['stockSummary','itemStocks','quotations','invoices','returnedInvoices'] as Resource[]).includes(x));
-    if(resource==='customers')return next.filter(x=>x!=='partyPhones'&&x!=='partyAddresses');
-    return next;
-   }
-   if(resource==='partyPhones'||resource==='partyAddresses')return Array.from(new Set<Resource>([...old,'customers',resource]));
-   return [...old,resource];
-  });
+  setSelected(old=>toggleResource(old,resource));
  }
  async function configure(event:FormEvent){
   event.preventDefault();if(busy)return;setBusy(true);setError('');setMessage('');
@@ -100,7 +90,7 @@ export default function SepidyarV1SyncPanel(){
    <label className="text-sm font-medium text-slate-700">نام کاربری سپیدیار<input required autoComplete="username" value={username} onChange={e=>setUsername(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" dir="ltr"/></label>
    <label className="text-sm font-medium text-slate-700 md:col-span-2">رمز عبور سپیدیار<input required type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" dir="ltr"/></label>
    <div className="md:col-span-2"><p className="mb-2 text-sm font-semibold text-slate-800">منابع تأییدشده برای دریافت</p>
-    <div className="grid gap-2 sm:grid-cols-2">{(Object.keys(resourceLabels) as Resource[]).map(resource=><label key={resource} className="flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 p-3 text-sm">
+    <div className="grid gap-2 sm:grid-cols-2">{availableResources.map(resource=><label key={resource} className="flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 p-3 text-sm">
       <input type="checkbox" checked={selected.includes(resource)} onChange={()=>toggle(resource)} />{resourceLabels[resource]}
     </label>)}</div>
    </div>
@@ -110,7 +100,7 @@ export default function SepidyarV1SyncPanel(){
    </div>
   </form>
   <div className="mt-4 rounded-lg bg-slate-50 p-3 text-xs leading-6 text-slate-600">
-   گروه‌بندی مشتریان، قیمت‌ها، پیش‌فاکتورها، فاکتورها و برگشتی‌ها تا زمان تأیید پاسخ زنده و شناسه یکتای API فعال نمی‌شوند. منابع تأییدشده دیگر به‌صورت رکوردهای فقط‌خواندنی و با کلید یکتا ذخیره می‌شوند.
+   پیش‌فاکتورها، فاکتورها و برگشت فاکتورها را می‌توانید انتخاب کنید؛ وابستگی‌های آن‌ها خودکار انتخاب می‌شوند. اسناد دریافتی در پرونده مشتری جدا از اسناد CRM نمایش داده می‌شوند. گروه‌بندی و قیمت‌ها هنوز تأیید نشده‌اند.
   </div>
   {message&&<p role="status" className="mt-3 flex items-center gap-2 text-sm text-emerald-700"><CheckCircle2 size={16}/>{message}</p>}
   {error&&<p role="alert" className="mt-3 flex items-center gap-2 text-sm text-rose-700"><CircleAlert size={16}/>{error}</p>}
