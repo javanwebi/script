@@ -1,4 +1,5 @@
 import SepidarCustomerPanel from './SepidarCustomerPanel';
+import DossierForzaSummary from './DossierForzaSummary';
 import React, { useState, useMemo, useEffect } from 'react';
 import {
   User,
@@ -122,17 +123,35 @@ export default function CustomerDossierPage({
     const controller = new AbortController();
     setSourceDocsStatus('loading');
     crmApi.sepidyarV1CustomerDocuments(contact.id,sourceDocsPage,25,controller.signal)
-      .then(result => {
+      .then(async result => {
+        if(controller.signal.aborted)return;
+        // Retain the existing historical ledger for contacts without a native
+        // binding. Never combine the two lists or duplicate document counts.
+        if(result.data.status==='not_linked'||(result.data.status==='ok'&&result.data.total===0)){
+          try{
+            const legacy=await crmApi.fetchSepidarCustomerDocuments(contact.id,(sourceDocsPage-1)*25,25,controller.signal);
+            if(controller.signal.aborted)return;
+            if(legacy.total>0){
+              setSourceDocs(legacy.items.map(doc=>({...doc,resource:doc.document_type,external_id:doc.external_document_id})));
+              setSourceDocsTotal(legacy.total);
+              setSourceDocsStatus('ok');
+              setSourceDocsHasMore(legacy.nextOffset!==null);
+              return;
+            }
+          }catch(error){if(controller.signal.aborted)return;}
+        }
         setSourceDocs(result.data.records || []);
         setSourceDocsTotal(result.data.total || 0);
         setSourceDocsStatus(result.data.status || 'unknown');
         setSourceDocsHasMore(result.data.hasMore === true);
       })
       .catch(error => {
-        if (error?.name !== 'AbortError') setSourceDocsStatus('unavailable');
+        if (!controller.signal.aborted && error?.name !== 'AbortError') setSourceDocsStatus('unavailable');
       });
     return () => controller.abort();
   }, [contact.id,sourceDocsPage,sourceDocsRefresh]);
+
+  const formatSourceAmount = (value:unknown) => value===null||value===undefined||value===''||!Number.isFinite(Number(value))?'—':toPersianDigits(Number(value).toLocaleString('en-US',{maximumFractionDigits:2}));
 
   // Add colleague inline form
   const [showAddColleague, setShowAddColleague] = useState(false);
@@ -1290,62 +1309,55 @@ export default function CustomerDossierPage({
               ) : sourceDocsStatus === 'not_linked' ? (
                 <p className="text-xs text-slate-400">این پرونده هنوز به شناسه مشتری سپیدیار متصل نیست.</p>
               ) : sourceDocsStatus !== 'ok' ? (
-                <p className="text-xs text-amber-700">دریافت اسناد سپیدیار موقتاً در دسترس نیست.</p>
+                <p className="text-xs text-amber-700">دریافت اسناد سپیدیار موقتاً در دسترس نیست. <button type="button" className="underline mr-1" onClick={()=>setSourceDocsRefresh(value=>value+1)}>تلاش مجدد</button></p>
               ) : sourceDocs.length === 0 ? (
                 <p className="text-xs text-slate-400">برای این مشتری سندی در سپیدیار ثبت نشده است.</p>
               ) : (
                 <div className="space-y-2">
                   {sourceDocs.map((doc:any) => {
-                    const kind = doc.resource === 'quotations' ? 'پیش‌فاکتور سپیدیار'
-                      : doc.resource === 'invoices' ? 'فاکتور سپیدیار' : 'برگشت فاکتور سپیدیار';
-                    const amount = doc.net_price ?? doc.price;
-                    return (
-                      <div key={doc.resource + ':' + doc.external_id}
-                        className="rounded border border-slate-100 p-2 space-y-2">
-                        <div className="flex items-center justify-between gap-2">
+                    const kind=doc.resource==='quotations'?'پیش‌فاکتور سپیدیار':doc.resource==='invoices'?'فاکتور سپیدیار':'برگشت فاکتور سپیدیار';
+                    const amount=doc.net_price??doc.price;
+                    const rows=Array.isArray(doc.items)?doc.items:[];
+                    return <details key={doc.resource+':'+doc.external_id} className="rounded-lg border border-slate-200 overflow-hidden">
+                      <summary className="cursor-pointer list-none p-3 hover:bg-slate-50 flex items-center justify-between gap-2">
                         <div className="min-w-0">
-                          <div className="text-xs font-bold text-slate-800 truncate">
-                            {kind} {doc.document_number ? `#${toPersianDigits(doc.document_number)}` : `(${toPersianDigits(doc.external_id)})`}
-                          </div>
-                          <div className="text-[11px] text-slate-500">
-                            {doc.document_date || 'تاریخ نامشخص'} · {toPersianDigits((doc.items || []).length)} ردیف
-                            {doc.closed ? ' · بسته‌شده' : ''}
-                          </div>
+                          <div className="text-xs font-bold text-slate-800">{kind} #{toPersianDigits(doc.document_number||doc.external_id)}</div>
+                          <div className="text-[11px] text-slate-500">{doc.document_date||'تاریخ نامشخص'} · {toPersianDigits(doc.item_count??rows.length)} قلم{doc.closed?' · بسته‌شده':''}</div>
                         </div>
                         <div className="text-left shrink-0">
-                          {amount !== undefined
-                            ? <div className="text-xs font-semibold text-slate-700 tabular-nums">{toPersianDigits(Number(amount).toLocaleString('en-US'))}</div>
-                            : <div className="text-[10px] text-slate-400">مبلغ محدود</div>}
-                          <div className="text-[10px] text-slate-400">منبع: سپیدیار</div>
+                          <div className="text-xs font-semibold text-slate-700 tabular-nums">{amount!=null?formatSourceAmount(amount):'مبلغ محدود'}</div>
+                          <div className="text-[10px] text-slate-400">{doc.currency_ref!=null?'شناسه ارز: '+toPersianDigits(doc.currency_ref):'منبع: سپیدیار'}</div>
                         </div>
-                        </div>
-                      {(doc.items || []).length > 0 && (
-                        <div className="mt-2 border-t border-slate-100 pt-2 space-y-1">
-                          {(doc.items || []).map((item:any) => (
-                            <div key={String(item.external_id)} className="space-y-1 text-[11px] text-slate-600">
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="min-w-0 truncate">{item.item_title || item.item_code || `کالای ${toPersianDigits(item.item_ref)}`}</span>
-                                <span className="shrink-0 tabular-nums">{toPersianDigits(item.quantity ?? '—')} {item.unit_title || ''}</span>
-                              </div>
-                              {Array.isArray(item.stocks) && item.stocks.length > 0 && (
-                                <details className="rounded bg-slate-50 px-2 py-1">
-                                  <summary className="cursor-pointer text-slate-500">موجودی گزارش‌شده انبارها ({toPersianDigits(item.stocks.length)})</summary>
-                                  <div className="space-y-1 pt-1">
-                                    {item.stocks.map((stock:any) => (
-                                      <div key={stock.position} className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-                                        <span>{stock.stock_title || stock.stock_code || (stock.stock_ref ? `انبار ${toPersianDigits(stock.stock_ref)}` : 'انبار نامشخص')}</span>
-                                        <span className="tabular-nums">موجودی: {toPersianDigits(stock.quantity ?? '—')} {stock.unit_title || item.unit_title || ''}</span>
-                                      </div>
-                                    ))}
-                                  </div>
-                                </details>
-                              )}
+                      </summary>
+                      <div className="border-t bg-slate-50/60 p-3 space-y-2">
+                        {['price','discount','tax','addition'].some(key=>doc[key]!=null)&&
+                          <div className="grid grid-cols-2 gap-2 text-[11px]">
+                            {([['price','مبلغ ناخالص'],['discount','تخفیف'],['tax','مالیات'],['addition','افزوده‌ها']] as const).map(([field,label])=>
+                              doc[field]!=null?<div key={field}><span className="text-slate-500">{label}: </span>{formatSourceAmount(doc[field])}</div>:null)}
+                          </div>}
+                        {doc.note&&<p className="text-[11px] text-slate-600 whitespace-pre-wrap">توضیحات: {doc.note}</p>}
+                        {rows.length>0&&<div className="space-y-2 border-t pt-2">
+                          <h4 className="text-xs font-semibold text-slate-700">ریز اقلام سند</h4>
+                          {rows.map((item:any,index:number)=><div key={String(item.external_id??index)} className="space-y-1 text-[11px] text-slate-600">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="min-w-0">{item.item_title||item.productName||item.title||item.name||item.item_code||'کالای سپیدار'}</span>
+                              <span className="shrink-0 tabular-nums">{toPersianDigits(item.quantity??item.qty??'—')} {item.unit_title||''}</span>
                             </div>
-                          ))}
-                        </div>
-                      )}
+                            <div className="flex flex-wrap justify-between gap-1 text-[10px] text-slate-500">
+                              {(item.item_code||item.sku||item.code)&&<span>کد: {item.item_code||item.sku||item.code}</span>}
+                              {(item.net_price??item.netPrice??item.totalPrice??item.price??item.amount)!=null&&<span className="tabular-nums">مبلغ: {formatSourceAmount(item.net_price??item.netPrice??item.totalPrice??item.price??item.amount)}</span>}
+                            </div>
+                            {Array.isArray(item.stocks)&&item.stocks.length>0&&<details className="rounded bg-white px-2 py-1">
+                              <summary className="cursor-pointer text-slate-500">موجودی گزارش‌شده انبارها ({toPersianDigits(item.stocks.length)})</summary>
+                              <div className="space-y-1 pt-1">{item.stocks.map((stock:any)=><div key={stock.position} className="flex flex-wrap items-center justify-between gap-1">
+                                <span>{stock.stock_title||stock.stock_code||(stock.stock_ref?'انبار '+toPersianDigits(stock.stock_ref):'انبار نامشخص')}</span>
+                                <span className="tabular-nums">موجودی: {toPersianDigits(stock.quantity??'—')} {stock.unit_title||item.unit_title||''}</span>
+                              </div>)}</div>
+                            </details>}
+                          </div>)}
+                        </div>}
                       </div>
-                    );
+                    </details>;
                   })}
                 </div>
               )}
@@ -1364,6 +1376,7 @@ export default function CustomerDossierPage({
 
           {/* LEFT INTERACTIVE WORKSPACE (70% / 8 cols) */}
           <main className="lg:col-span-8 xl:col-span-8 space-y-5">
+            <DossierForzaSummary key={'forza-'+contact.id} contactId={contact.id} />
             <SepidarCustomerPanel key={contact.id} contactId={contact.id} />
             {/* Inline Activity / Note / Attachment Composer */}
             <DossierInlineComposer
