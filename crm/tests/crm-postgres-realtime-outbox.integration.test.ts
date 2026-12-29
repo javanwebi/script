@@ -79,7 +79,14 @@ test('transactional outbox writes + delivers to authorized WebSocket clients on 
       permissions: { supply: ['view'] },
       isSuperAdmin: false,
     });
-    assert.equal(getRealtimeClientCount(), 4);
+    const scopedContactClient = mockClient('crm-ws-contact-own', {
+      userId: 'user-contact-own',
+      dataScope: 'own',
+      departmentId: null,
+      permissions: { contacts: ['view'] },
+      isSuperAdmin: false,
+    });
+    assert.equal(getRealtimeClientCount(), 5);
 
     // A business event is published through the transactional outbox
     // (descriptor built via buildOutboxEvent, inserted in same transaction
@@ -156,6 +163,17 @@ test('transactional outbox writes + delivers to authorized WebSocket clients on 
       'supply:view must receive inventory synchronization events');
     assert.equal(catalogClient.received.some(message=>message.includes('evt-sepidyar-supply')),false);
     assert.equal(supplyClient.received.some(message=>message.includes('evt-sepidyar-catalog')),false);
+    await database().query(
+      `INSERT INTO crm."event_outbox"(
+        id,event_type,aggregate_type,aggregate_id,payload,version,
+        created_at,processed_at,retry_count
+      ) VALUES('evt-sepidyar-contact','sepidyar_resource_synced','contact','source:customers',
+        '{"resource":"customers","generation":1,"rowCount":1,"readAt":"2026-12-29T00:00:00Z"}'::jsonb,
+        1,now(),NULL,0)`
+    );
+    await processOutboxBatch(database());
+    assert.ok(scopedContactClient.received.some(message=>message.includes('evt-sepidyar-contact')),
+      'own-scope contacts:view may receive metadata-only invalidation without exposing source records');
 
     // Outbox row marked processed after delivery.
     const { rows: after } = await database().query(
@@ -194,6 +212,7 @@ test('transactional outbox writes + delivers to authorized WebSocket clients on 
     removeRealtimeClient(ownClient.ws);
     removeRealtimeClient(catalogClient.ws);
     removeRealtimeClient(supplyClient.ws);
+    removeRealtimeClient(scopedContactClient.ws);
     assert.equal(getRealtimeClientCount(), 0, 'all clients cleaned up');
 
     // Invalid bearer token must be rejected (validated against real CRM session store
