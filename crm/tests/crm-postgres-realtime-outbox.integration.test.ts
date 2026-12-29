@@ -224,7 +224,7 @@ test('transactional outbox writes + delivers to authorized WebSocket clients on 
 
     // Dead-listener / disconnected-client cleanup.
     removeRealtimeClient(allClient.ws);
-    assert.equal(getRealtimeClientCount(), 1, 'removed client must be cleaned up');
+    assert.equal(getRealtimeClientCount(), 4, 'removing one client must leave the four other connected clients');
     removeRealtimeClient(ownClient.ws);
     removeRealtimeClient(catalogClient.ws);
     removeRealtimeClient(supplyClient.ws);
