@@ -370,6 +370,11 @@ test('imports verified Sepidyar quotations, invoices and returns as source-owned
  assert.deepEqual(page.counts,[{resource:'invoices',documents:1},{resource:'quotations',documents:1},{resource:'returnedInvoices',documents:1}]);
  assert.deepEqual(page.page.records.map(x=>x.external_id).sort(),['1101','1201','1301']);
  assert.equal(page.page.records.find(x=>x.resource==='quotations')?.items.length,1);
+ const invoiceOnly=await transaction(client=>readSepidyarV1SalesDocumentsPage(client,{
+  sourceBinding:config.sourceBinding,partyRef:'501',pageSize:20,offset:0,resource:'invoices'
+ }));
+ assert.equal(invoiceOnly.total,1);
+ assert.deepEqual(invoiceOnly.records.map(x=>x.resource),['invoices']);
  const importedQuotation=page.page.records.find(x=>x.resource==='quotations');
  assert.equal(importedQuotation?.source_payload?.quotationID,1101);
  assert.equal(importedQuotation?.items[0]?.source_payload?.quotationItemID,11001);
