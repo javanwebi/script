@@ -9,6 +9,7 @@ import {
   Send,
   Calendar,
   FileText,
+  Receipt,
   Paperclip,
   Plus,
   CheckCircle2,
@@ -353,7 +354,15 @@ export function DossierInlineComposer({
   onChanged,
   onShowToast,
 }: DossierInlineComposerProps) {
-  const [activeTab, setActiveTab] = useState<'activity' | 'note' | 'attachment' | null>(defaultOpenTab);
+  const [activeTab, setActiveTab] = useState<'activity' | 'note' | 'attachment' | 'accounting_documents' | null>(defaultOpenTab);
+  const [accountingDocs,setAccountingDocs]=useState<Record<string,any>[]>([]);
+  const [accountingDocsTotal,setAccountingDocsTotal]=useState(0);
+  const [accountingDocsPage,setAccountingDocsPage]=useState(1);
+  const [accountingDocsReadAt,setAccountingDocsReadAt]=useState<string|null>(null);
+  const [accountingDocsHasMore,setAccountingDocsHasMore]=useState(false);
+  const [accountingDocsStatus,setAccountingDocsStatus]=useState<'idle'|'loading'|'ok'|'not_configured'|'not_selected'|'not_linked'|'error'>('idle');
+  const [accountingDocsFilter,setAccountingDocsFilter]=useState<'all'|'quotations'|'invoices'|'returnedInvoices'>('all');
+  const [expandedAccountingDoc,setExpandedAccountingDoc]=useState<string|null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
@@ -361,6 +370,24 @@ export function DossierInlineComposer({
       setActiveTab(defaultOpenTab);
     }
   }, [openSignal, defaultOpenTab]);
+
+  useEffect(()=>{
+    if(activeTab!=='accounting_documents'||!contactId)return;
+    const controller=new AbortController();
+    setAccountingDocsStatus('loading');
+    crmApi.sepidyarV1CustomerDocuments(contactId,accountingDocsPage,50,controller.signal)
+      .then(response=>{
+        if(controller.signal.aborted)return;
+        const records=response.data.records||[];
+        const filtered=accountingDocsFilter==='all'?records:records.filter(x=>x.resource===accountingDocsFilter);
+        setAccountingDocs(filtered);
+        setAccountingDocsTotal(accountingDocsFilter==='all'?response.data.total:filtered.length);
+        setAccountingDocsReadAt(response.data.readAt||null);
+        setAccountingDocsHasMore(Boolean(response.data.hasMore));
+        setAccountingDocsStatus(response.data.status as any);
+      }).catch(()=>{if(!controller.signal.aborted)setAccountingDocsStatus('error');});
+    return ()=>controller.abort();
+  },[activeTab,contactId,accountingDocsPage,accountingDocsFilter]);
 
   // Activity state
   const [actTitle, setActTitle] = useState('');
@@ -524,7 +551,63 @@ export function DossierInlineComposer({
           <Paperclip className="w-3.5 h-3.5" />
           <span>پیوست فایل / رسید</span>
         </button>
+        {contactId&&(
+          <button type="button" onClick={()=>{setActiveTab(activeTab==='accounting_documents'?null:'accounting_documents');setAccountingDocsPage(1);}}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${activeTab==='accounting_documents'?'bg-[#E56B1E] text-white':'text-slate-700 hover:bg-white hover:text-slate-900'}`}>
+            <Receipt className="w-3.5 h-3.5"/><span>فاکتور و پیش‌فاکتور</span>
+          </button>
+        )}
       </div>
+
+      {activeTab === 'accounting_documents' && (
+        <section className="p-4 space-y-3 border-t border-slate-100 bg-slate-50/70">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div><h3 className="text-sm font-bold text-slate-800">اسناد رسمی حسابداری سپیدار</h3>
+              <p className="text-[11px] text-slate-500 mt-1">اطلاعات فقط‌خواندنی از اسناد حسابداری متصل به همین مشتری</p></div>
+            <select value={accountingDocsFilter} onChange={e=>{setAccountingDocsFilter(e.target.value as any);setAccountingDocsPage(1);}}
+              className="border border-slate-200 bg-white rounded-md px-2.5 py-2 text-xs">
+              <option value="all">همه اسناد</option><option value="quotations">پیش‌فاکتورها</option>
+              <option value="invoices">فاکتورها</option><option value="returnedInvoices">برگشت از فروش</option>
+            </select>
+          </div>
+          <div className="flex items-center justify-between text-[11px] text-slate-500">
+            <span>{toPersianDigits(accountingDocsTotal)} سند دریافت‌شده</span>
+            <span>آخرین همگام‌سازی: {accountingDocsReadAt?new Date(accountingDocsReadAt).toLocaleString('fa-IR'):'—'}</span>
+          </div>
+          {accountingDocsStatus==='loading'&&<div className="rounded-lg border bg-white p-7 text-center text-xs text-slate-500"><Loader2 className="w-4 h-4 animate-spin inline ml-2"/>در حال دریافت اسناد از آرشیو سپیدار…</div>}
+          {accountingDocsStatus==='not_configured'&&<div className="rounded-lg border bg-white p-6 text-center text-xs text-amber-700">اتصال سپیدار پیکربندی نشده است.</div>}
+          {accountingDocsStatus==='not_selected'&&<div className="rounded-lg border bg-white p-6 text-center text-xs text-amber-700">منابع پیش‌فاکتور و فاکتور در همگام‌سازی انتخاب نشده‌اند.</div>}
+          {accountingDocsStatus==='not_linked'&&<div className="rounded-lg border bg-white p-6 text-center text-xs text-amber-700">این پرونده هنوز به شناسه مشتری سپیدار متصل نشده است.</div>}
+          {accountingDocsStatus==='error'&&<div className="rounded-lg border bg-white p-6 text-center text-xs text-rose-700">دریافت اسناد ناموفق بود؛ اتصال یا سطح دسترسی را بررسی کنید.</div>}
+          {accountingDocsStatus==='ok'&&!accountingDocs.length&&<div className="rounded-lg border bg-white p-6 text-center text-xs text-slate-500">سندی برای این مشتری در آرشیو دریافت‌شده پیدا نشد.</div>}
+          {accountingDocs.map(doc=>{
+            const key=doc.resource+':'+doc.external_id;
+            const label=doc.resource==='quotations'?'پیش‌فاکتور':doc.resource==='invoices'?'فاکتور فروش':'برگشت از فروش';
+            const amount=doc.net_price??doc.price??doc.net_price_in_base_currency;
+            return <article key={key} className="rounded-lg border border-slate-200 bg-white overflow-hidden">
+              <button type="button" onClick={()=>setExpandedAccountingDoc(expandedAccountingDoc===key?null:key)}
+                className="w-full p-3 flex flex-wrap items-center justify-between gap-2 text-right hover:bg-slate-50">
+                <div><div className="text-xs font-bold text-slate-800">{label} · {doc.document_number||doc.external_id}</div>
+                  <div className="text-[11px] text-slate-500 mt-1">{doc.document_date||'بدون تاریخ'} · {doc.closed?'بسته':'باز'} · {toPersianDigits((doc.items||[]).length)} ردیف کالا</div></div>
+                <div className="text-left"><div className="text-xs font-bold text-slate-800">{amount==null?'مبلغ ثبت نشده':toPersianDigits(Number(amount).toLocaleString('en-US'))}</div>
+                  <div className="text-[10px] text-slate-400">شناسه سپیدار: {doc.external_id}</div></div>
+              </button>
+              {expandedAccountingDoc===key&&<div className="border-t p-3 space-y-3">
+                <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
+                  {Object.entries(doc).filter(([k,v])=>!['items','source_payload','resource','external_id','contact'].includes(k)&&v!==null&&v!==undefined&&typeof v!=='object').map(([k,v])=>
+                    <div key={k} className="rounded bg-slate-50 p-2 min-w-0"><div className="text-[10px] text-slate-500 break-all">{k}</div><div className="text-[11px] font-medium text-slate-800 break-all">{String(v)}</div></div>)}
+                </div>
+                <div className="overflow-x-auto"><table className="min-w-full text-[11px] text-right"><thead><tr className="bg-slate-100"><th className="p-2">کد کالا</th><th className="p-2">شرح کالا</th><th className="p-2">تعداد</th><th className="p-2">واحد</th><th className="p-2">فی</th><th className="p-2">تخفیف</th><th className="p-2">مالیات</th><th className="p-2">خالص</th></tr></thead>
+                  <tbody>{(doc.items||[]).map((item:any)=><tr key={item.external_id} className="border-t border-slate-100"><td className="p-2">{item.item_code||item.item_ref||'—'}</td><td className="p-2">{item.item_title||item.description||'—'}</td><td className="p-2">{item.quantity??'—'}</td><td className="p-2">{item.unit_title||'—'}</td><td className="p-2">{item.fee??item.price??'—'}</td><td className="p-2">{item.discount??'—'}</td><td className="p-2">{item.tax??'—'}</td><td className="p-2">{item.net_price??'—'}</td></tr>)}</tbody></table></div>
+                <details className="text-[11px]"><summary className="cursor-pointer text-slate-600">نمایش داده خام سند دریافتی</summary><pre className="mt-2 p-3 rounded bg-slate-950 text-slate-100 overflow-auto max-h-64 text-[10px]">{JSON.stringify(doc.source_payload||{},null,2)}</pre></details>
+                <div className="rounded-md border border-amber-200 bg-amber-50 p-2.5 text-[11px] text-amber-800">دریافت PDF اصلی هنوز در مستندات API سپیدیار تأیید نشده است؛ تا شناسایی endpoint رسمی، PDF جایگزین یا ساختگی تولید نمی‌شود.</div>
+              </div>}
+            </article>;
+          })}
+          <div className="flex justify-between items-center text-xs"><button type="button" disabled={accountingDocsPage<=1||accountingDocsStatus==='loading'} onClick={()=>setAccountingDocsPage(p=>Math.max(1,p-1))} className="border rounded px-3 py-1.5 disabled:opacity-40">قبلی</button>
+            <span>صفحه {toPersianDigits(accountingDocsPage)}</span><button type="button" disabled={!accountingDocsHasMore||accountingDocsStatus==='loading'} onClick={()=>setAccountingDocsPage(p=>p+1)} className="border rounded px-3 py-1.5 disabled:opacity-40">بعدی</button></div>
+        </section>
+      )}
 
       {activeTab === 'activity' && (
         <form onSubmit={handleCreateActivity} className="p-4 space-y-3">
