@@ -324,7 +324,7 @@ export function createSepidarCustomerImportRouter({statusOnly=false,allowProvisi
             creation_date,last_modifier,last_modification_date,closed,fiscal_year_ref,receipt_ref,payment_ref,source_payload,read_at
           FROM crm.sepidyar_v1_sales_documents
           WHERE source_binding=$1 AND resource=ANY($2::text[]) AND ($3::bigint[] IS NULL OR customer_party_ref=ANY($3::bigint[]))
-          ORDER BY document_date DESC NULLS LAST,resource,external_id DESC LIMIT $3 OFFSET $4
+          ORDER BY document_date DESC NULLS LAST,resource,external_id DESC LIMIT $4 OFFSET $5
         `,[sourceBinding,allowed,auth.isSuperAdmin?null:allowedPartyRefs.map(Number),pageSize,offset]);
         const count=await client.query(`
           SELECT count(*)::int AS total,max(read_at) AS read_at FROM crm.sepidyar_v1_sales_documents
