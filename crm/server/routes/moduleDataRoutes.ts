@@ -281,11 +281,55 @@ function listModule(req: Request, res: Response, spec: ModuleSpec) {
   return res.json(payload);
 }
 
+// ISS-012: Cross-module global search API.
+// Searches contacts, proformas, orders, inquiries, and deals in parallel.
+// Returns combined results with module labels so the frontend can render
+// a unified search results page without being tied to any single module filter.
+function globalSearch(req: Request, res: Response): void {
+  const ctx = req.staffAuth;
+  if (!ctx) { res.status(401).json({ ok: false, code: 'AUTH_REQUIRED' }); return; }
+  const q = String(req.query.q || '').trim();
+  if (!q) { res.status(400).json({ ok: false, code: 'QUERY_REQUIRED' }); return; }
+  const limit = parsePositiveInt(req.query.limit, 20, 100);
+  const db = crmRepo.read();
+  const qLower = q.toLocaleLowerCase();
+  const results: Array<{ module: string; id: string; title: string; subtitle?: string; url: string }> = [];
+
+  const addResults = (module: string, records: any[], titleField: string, urlPrefix: string, subtitleField?: string) => {
+    for (const record of records) {
+      const title = String(record[titleField] || record.id || '');
+      const subtitle = subtitleField ? String(record[subtitleField] || '') : undefined;
+      if (title.toLocaleLowerCase().includes(qLower) || (subtitle && subtitle.toLocaleLowerCase().includes(qLower))) {
+        results.push({ module, id: record.id, title, subtitle, url: `${urlPrefix}/${record.id}` });
+      }
+    }
+  };
+
+  const contactScope = filterCrmRecordsByScope(db.contacts || [], ctx, db);
+  addResults('contacts', contactScope, 'name', '/crm/contacts', 'companyName');
+
+  const proformaScope = filterCrmRecordsByScope(db.proformas || [], ctx, db);
+  addResults('proformas', proformaScope, 'proformaSerial', '/crm/proformas', 'customerName');
+
+  const orderScope = filterCrmRecordsByScope(db.orders || [], ctx, db);
+  addResults('orders', orderScope, 'orderNumber', '/crm/orders', 'customerName');
+
+  const inquiryScope = filterCrmRecordsByScope(db.inquiries || [], ctx, db);
+  addResults('inquiries', inquiryScope, 'title', '/crm/inquiries', 'customerName');
+
+  const dealScope = filterCrmRecordsByScope(db.deals || [], ctx, db);
+  addResults('deals', dealScope, 'title', '/crm/deals', 'customerName');
+
+  results.sort((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base' }));
+  res.json({ ok: true, query: q, total: results.length, data: results.slice(0, limit) });
+}
+
 export function createModuleDataRouter(): Router {
   const router = Router();
   for (const spec of Object.values(MODULES)) {
     router.get(spec.path, requireStaffAuth, (req: Request, res: Response) => listModule(req, res, spec));
   }
+  router.get('/api/crm/global-search', requireStaffAuth, globalSearch);
   return router;
 }
 

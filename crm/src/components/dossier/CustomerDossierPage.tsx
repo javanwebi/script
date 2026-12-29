@@ -242,16 +242,23 @@ export default function CustomerDossierPage({
     [bootstrap.payments, contact.id]
   );
 
-  // Honest Data-Driven Customer Health Calculation (zero hallucinated scores!)
+  // ISS-017: Include Sepidar documents in customer purchase totals.
+  // Sepidar invoices (from sourceDocs) are included alongside CRM finalInvoices
+  // so customer totals reflect the full accounting document coverage.
   const healthSummary = useMemo(() => {
     const confirmedOrders = orders.filter((o: any) => o.status !== 'cancelled');
     const invoiceOrderIds = new Set(invoices.flatMap((invoice: any) => [invoice.orderId, ...orders.filter((order: any) => order.finalInvoiceId === invoice.id).map((order: any) => order.id)].filter(Boolean)) as string[]);
     const ordersWithoutInvoice = confirmedOrders.filter((order: any) => !invoiceOrderIds.has(order.id));
-    const totalSalesCount = ordersWithoutInvoice.length + invoices.length;
+    
+    // Include Sepidar documents (invoices) in sales count
+    const sepidarInvoices = (sourceDocs || []).filter((d: any) => d.resource === 'invoices' || d.resource === 'invoice');
+    const totalSalesCount = ordersWithoutInvoice.length + invoices.length + sepidarInvoices.length;
+    
     const salesByCurrency = new Map<'IRR' | 'TOMAN', number>();
     let unknownCurrencySalesCount = 0;
     [...ordersWithoutInvoice.map((row: any) => ({ amount: Number(row.payableAmount) || 0, currency: row.currency })),
-      ...invoices.map((row: any) => ({ amount: Number(row.payableAmount) || 0, currency: row.currency }))]
+      ...invoices.map((row: any) => ({ amount: Number(row.payableAmount) || 0, currency: row.currency })),
+      ...sepidarInvoices.map((row: any) => ({ amount: Number(row.amount || row.payableAmount || 0) || 0, currency: row.currency || 'IRR' }))]
       .forEach(({ amount, currency }) => {
         if (currency !== 'IRR' && currency !== 'TOMAN') { unknownCurrencySalesCount += 1; return; }
         salesByCurrency.set(currency, (salesByCurrency.get(currency) || 0) + amount);
@@ -293,7 +300,7 @@ export default function CustomerDossierPage({
       headline: `مشتری فعال · ${toPersianDigits(totalSalesCount)} خرید ثبت‌شده`,
       detail: `${daysSinceLastBuy !== null ? `آخرین خرید ${toPersianDigits(daysSinceLastBuy)} روز پیش · ` : ''}حجم کل: ${salesAmountSummary}`,
     };
-  }, [orders, invoices, proformas.length]);
+  }, [orders, invoices, sourceDocs, proformas.length]);
 
   const activePriceList = bootstrap.priceLists.find((p) => p.id === contact.priceListId);
 

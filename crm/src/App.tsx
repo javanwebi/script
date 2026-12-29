@@ -1335,6 +1335,7 @@ export default function App() {
               <ContactsView
                 contacts={modulePageRecords && activeModulePageConfig?.key === 'contacts' ? modulePageRecords as ContactItem[] : contacts}
                 serverPage={Boolean(modulePageRecords && activeModulePageConfig?.key === 'contacts')}
+                totalCount={modulePageRecords && activeModulePageConfig?.key === 'contacts' ? modulePage.result?.total : undefined}
                 priceLists={priceLists}
                 deals={deals}
                 proformas={proformas}

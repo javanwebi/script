@@ -81,6 +81,7 @@ const PERSIAN_ALPHABET = [
 interface ContactsViewProps {
   contacts: ContactItem[];
   serverPage?: boolean;
+  totalCount?: number;
   priceLists: PriceList[];
   deals: Deal[];
   proformas?: ProformaItem[];
@@ -96,6 +97,7 @@ interface ContactsViewProps {
 export default function ContactsView({
   contacts,
   serverPage = false,
+  totalCount,
   priceLists,
   deals,
   proformas = [],
@@ -226,7 +228,7 @@ export default function ContactsView({
 
   const realCounts = useMemo(
     () => ({
-      all: contacts.length,
+      all: serverPage && totalCount !== undefined ? totalCount : contacts.length,
       persons: contacts.filter((c) => c.type === 'person').length,
       companies: contacts.filter((c) => c.type === 'company').length,
       activePortals: contacts.filter((c) => c.portalAccount?.enabled).length,
@@ -234,7 +236,7 @@ export default function ContactsView({
         c.paymentProfile?.allowedMethods?.includes('credit')
       ).length,
     }),
-    [contacts]
+    [contacts, serverPage, totalCount]
   );
 
   const hasActiveFilters =
