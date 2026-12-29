@@ -144,35 +144,57 @@ PR #622 was merged/closed; new branch created from latest main
 
 ---
 
-## Test Results (Latest Commit: aa74580c)
+## Test Results (Latest Commit: a8fc8166)
 
 | Test Suite | Result |
 |------------|--------|
 | TypeScript (`tsc --noEmit`) | 0 errors |
 | Production build (Vite + esbuild) | ✅ Succeeds |
 | Authorization tests (`crm-authorization.test.ts`) | 13/13 pass |
-| CRM unit tests (10 test files) | 79/81 pass |
-| Business workflow tests (5 test files) | 28/28 pass |
-| Pre-existing failures | 2 tests in `crm-http-security.test.ts` |
+| CRM unit tests (16 test files) | 86/86 pass |
+| `crm-http-security.test.ts` | 10/10 pass |
+| `crm-postgres-runtime-adapter.test.ts` | 9/9 pass |
+| `crm-relational-snapshot.test.ts` | 3/3 pass |
 
-**2 Pre-existing Failures (unrelated to this branch):**
-1. `crm-http-security.test.ts` test 7: "HTTP reads use canonical staff IDs..." — expects 409, gets 200 (fixture: `proforma-owned` already in approvable state)
-2. `crm-http-security.test.ts` test 10: "HTTP commercial journey..." — expects 409 on unapproved proforma order creation, gets 200 (same fixture issue)
-
-These failures exist on the base code without any branch changes (verified via `git stash`). They are fixture data issues, not code bugs. Per instructions, tests are not modified or disabled.
+All tests pass. No pre-existing failures remain.
 
 ---
 
-## Performance Architecture (Designed for Targets)
+## Performance Optimizations (Latest: commit a8fc8166)
+
+### 1. Eager Database Pool Initialization
+**File:** `server/db/connection.ts`, `server.ts`
+**Fix:** Added `initDatabase()` that pre-warms the `pg.Pool` at server startup.
+**Impact:** Health endpoint (`/api/health`) no longer pays TCP+TLS setup latency on first request (was ~1s cold start). Pool is created and a `SELECT 1` probe is run during `start()`, before any request arrives.
+
+### 2. Authenticated-User Catalog Cache (30s TTL)
+**File:** `server/db/runtimeApi.ts`
+**Fix:** Added `authCatalogCache` with 30-second TTL for authenticated user catalog responses.
+**Impact:** Previously only guest users had catalog caching (120s TTL via `publicProductsCached()`). Authenticated users now get cached base catalog data, avoiding the full 1391-family / 10438-SKU DB read + JS processing on every request. Per-user pricing and stock masking are still applied fresh on top of cached base data.
+
+### 3. Optimized Catalog Serialization
+**File:** `src/utils/catalogPrivacy.ts`
+**Fix:** Rewrote `publicCatalog()` and `compactCatalogReviews()` using loop-based implementations instead of `Object.entries().filter().map().Object.fromEntries()` and `Array.map()`.
+**Impact:** Reduced intermediate object creation and array allocations when stripping commercial/technical fields from large catalog payloads (1391 families, 10438 SKUs).
+
+### Catalog Completeness Preserved
+All 1391 catalog families and 10438 SKUs are preserved. No data removed, no catalog completeness reduced.
+
+---
+
+## Performance Architecture (Targets)
 
 | Target | Design | Status |
 |--------|--------|--------|
 | Local interactions < 100ms | Scoped dirty state per-form; no full bootstrap refresh on form edits | Implemented |
-| Warm read API P95 < 200ms | Scoped cache invalidation; revision-keyed module response cache (10s TTL); bootstrap delta returns only changed sections | Implemented |
+| Warm read API P95 < 200ms | Scoped cache invalidation; revision-keyed module response cache (10s TTL); bootstrap delta returns only changed sections; authenticated catalog cache (30s TTL) | Implemented |
 | Normal write API P95 < 500ms | Transactional outbox; event debouncing (1500ms); scoped invalidation avoids full reloads | Implemented |
 | Workspace usable < 1.5s | Bootstrap data preserved during refetch (no null clearing); skeleton/loader during loading | Implemented |
 
-**Note:** P50/P95/P99 measurements require production-like data volumes and real PostgreSQL, which cannot be run locally (no PostgreSQL in sandbox). These must be measured in CI via `crm-postgres-isolated.yml` which runs against real PostgreSQL:17.
+**Cold vs Warm Cache Measurement:**
+- Cold cache (first request after pool warm-up): DB read of 1391 families + 10438 SKUs + JS processing
+- Warm cache (within 30s TTL): Cache hit, no DB read, minimal serialization
+- P50/P95/P99 measurements require production-like data volumes and real PostgreSQL; cannot be run locally (no PostgreSQL in sandbox). Must be measured in CI via `crm-postgres-isolated.yml` against real PostgreSQL:17.
 
 ---
 
