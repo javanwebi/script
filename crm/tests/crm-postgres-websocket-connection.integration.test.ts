@@ -196,6 +196,10 @@ test('WebSocket ticket auth: CSRF guard, session auth, revocation, rate limit', 
     console.log('WebSocket ticket auth tests passed');
   } finally {
     if (server) {
+      // The burst test may leave HTTP keep-alive sockets idle. Explicitly close
+      // idle and remaining HTTP connections so node:test cannot hang in cleanup.
+      server.closeIdleConnections?.();
+      server.closeAllConnections?.();
       await new Promise<void>((resolve, reject) => {
         server!.close((err) => {
           if (err) reject(err);
