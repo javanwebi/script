@@ -1,5 +1,5 @@
 import type { SqlClient } from '../../server/db/connection.ts';
-import { canonicalCustomerDirectorySql } from '../../server/db/canonicalCustomerDirectory.ts';
+import { canonicalCustomerDirectorySql } from './dossierCanonicalCustomerDirectory.ts';
 
 export async function readDossierForzaSummary(client: SqlClient, contactId: string) {
   const match=await client.query<{user_id:string}>(`

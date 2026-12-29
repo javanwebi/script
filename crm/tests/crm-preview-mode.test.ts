@@ -118,3 +118,16 @@ test('historical ledger uses a read-only view and denies financial aliases witho
   assert.match(routes,/WHERE contact_id=\$1 AND document_type=ANY\(\$2::text\[\]\)/);
   assert.match(read('crm/server/authorization.ts'),/sepidar-documents', 'contacts', 'view', \{ record: 'contact' \}/);
 });
+
+test('FORZA summary stays gated to uniquely verified website identity', async()=>{
+  const {readDossierForzaSummary}=await import('../server/dossierForzaSummary.ts');
+  let calls=0;
+  const client={query:async(sql:string,values:unknown[])=>{
+    calls++;
+    assert.match(sql,/l\.link_status='verified'/);
+    assert.deepEqual(values,['contact-test']);
+    return {rows:[]};
+  }} as unknown as import('../../server/db/connection.ts').SqlClient;
+  assert.deepEqual(await readDossierForzaSummary(client,'contact-test'),{status:'not_linked',consultations:[],imageIdentifications:[]});
+  assert.equal(calls,1);
+});
