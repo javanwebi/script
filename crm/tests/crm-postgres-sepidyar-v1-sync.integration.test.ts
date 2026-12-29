@@ -330,7 +330,6 @@ test('imports verified Sepidyar quotations, invoices and returns as source-owned
   await client.query('DELETE FROM crm.sepidyar_v1_sync_resource_state');
   await client.query('DELETE FROM crm.sepidyar_v1_sync_snapshots');
   await client.query("DELETE FROM crm.contacts WHERE external_id LIKE 'sepidyar:%'");
-  await client.query("DELETE FROM crm.\"event_outbox\" WHERE aggregate_id LIKE 'v1-sales-doc-ci:%'");
  });
  const resources=['customers','products','warehouses','units','saleTypes','currencies','quotations','invoices','returnedInvoices'] as const;
  const config=await transaction(client=>configureSepidyarV1Sync(client,{origin,username,password,resources}));
