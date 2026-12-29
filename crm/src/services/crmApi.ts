@@ -141,6 +141,10 @@ export interface SepidarCustomerDossier {
   offset:number;
 }
 export const crmApi = {
+  sepidyarV1SalesDocuments: (resource:'all'|'quotations'|'invoices'|'returnedInvoices',page:number,pageSize:number,signal:AbortSignal) =>
+    requestJson<{ok:boolean;data:{status:string;records:Record<string,any>[];total:number;readAt:string|null;page:number;pageSize:number;hasMore:boolean}}>(
+      `/api/crm/sepidyar-v1/sales-documents?${new URLSearchParams({resource,page:String(page),pageSize:String(pageSize)})}`,{signal}
+    ),
   sepidyarV1DocumentLinks: (id:string,signal:AbortSignal) =>
     requestJson<{ok:boolean;data:{status:string;records:Record<string,any>[]}}>(
       `/api/crm/contacts/${encodeURIComponent(id)}/sepidyar-document-links`,{signal}
