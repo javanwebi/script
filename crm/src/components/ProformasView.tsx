@@ -53,6 +53,7 @@ import CustomerPanelPreviewModal from './CustomerPanelPreviewModal';
 
 interface ProformasViewProps {
   proformas: ProformaItem[];
+  allProformas: ProformaItem[];
   finalInvoices?: FinalInvoiceItem[];
   sellerProfile: SellerProfile;
   sanatpishConfig: SanatpishClientConfig;
@@ -146,6 +147,7 @@ function computeDraftTotals(
 
 export default function ProformasView({
   proformas,
+  allProformas,
   finalInvoices = [],
   sellerProfile,
   syncState,
@@ -176,10 +178,11 @@ export default function ProformasView({
   const [isSearchingCatalog, setIsSearchingCatalog] = useState(false);
   const [catalogError, setCatalogError] = useState<string | null>(null);
 
-  // Editor state for selected proforma
+  // Editor state for selected proforma — uses full proformas list so the
+  // active record can be found even when it is not on the current paginated page.
   const selectedProforma = useMemo(
-    () => proformas.find((p) => p.id === selectedId) || null,
-    [proformas, selectedId]
+    () => allProformas.find((p) => p.id === selectedId) || null,
+    [allProformas, selectedId]
   );
 
   const [draftContactId, setDraftContactId] = useState<string>('');
