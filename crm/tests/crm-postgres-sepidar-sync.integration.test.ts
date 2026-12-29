@@ -177,6 +177,10 @@ test('durable Sepidar GET sync encrypts keys, persists changed stock, fences ove
         next_proforma_serial,next_invoice_serial,updated_at
       ) VALUES (1,'CI Seller','', '', '', '', '', '', '', false,0,1,1,1,now()::text)
       ON CONFLICT (id) DO NOTHING`);
+      await database().query(`INSERT INTO crm.sanatpish_config (
+        id,base_url,client_id,last_sync_status
+      ) VALUES (1,'https://ci.invalid','ci-test','idle')
+      ON CONFLICT (id) DO NOTHING`);
       await runtime.runWithSnapshot(()=>crmRepo.update(db=>{
         const staff=db.users.find(u=>u.id==='ci-postgres-staff');
         const role=db.roles.find(r=>r.code==='super_admin');
