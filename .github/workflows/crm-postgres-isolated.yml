@@ -138,6 +138,23 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/migrations/0006_crm_sepidar_sync.sql
           psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/migrations/0007_crm_sepidar_customer_links.sql
           psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/migrations/0008_crm_return_receipt.sql
+      - name: Prepare Sepidyar V1 relational and real-time schema
+        run: |
+          psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/migrations/0009_crm_website_inquiry_nullable_price_list.sql
+          psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/migrations/0010_crm_sepidyar_v1_sync.sql
+          psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/migrations/0011_crm_sepidar_unlimited_resource_selection.sql
+          psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/migrations/0012_crm_sepidyar_v1_contact_source.sql
+          psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/migrations/0013_crm_sepidyar_v1_operational_reference_tables.sql
+          psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/migrations/0014_crm_sepidyar_v1_approved_http_origin.sql
+          psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/migrations/0015_crm_sepidyar_v1_all_reference_data.sql
+          psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/migrations/0016_crm_sepidyar_v1_sales_documents.sql
+          psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/migrations/0017_crm_sepidyar_v1_document_stocks.sql
+          psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/migrations/010_crm_event_outbox_realtime.sql
+          psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/migrations/011_crm_event_outbox_notify_trigger.sql
+      - name: Verify Sepidyar V1 source synchronization and transactional events on real PostgreSQL
+        env:
+          CRM_ROUNDTRIP_TEST_DATABASE_URL: postgresql://postgres:ci_only_not_production@127.0.0.1:5432/sanatpish_crm
+        run: node --import tsx --test crm/tests/crm-postgres-sepidyar-v1-sync.integration.test.ts
       - name: Verify durable Sepidar GET synchronization with PostgreSQL and mocked source
         env:
           CRM_ROUNDTRIP_TEST_DATABASE_URL: postgresql://postgres:ci_only_not_production@127.0.0.1:5432/sanatpish_crm
