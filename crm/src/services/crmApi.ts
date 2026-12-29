@@ -153,9 +153,9 @@ export const crmApi = {
     requestJson<{ok:boolean;data:Record<string,any>}>(`/api/crm/contacts/${encodeURIComponent(id)}/sepidyar-document-links`,{
       method:'POST',body:JSON.stringify(input)
     }),
-  sepidyarV1CustomerDocuments: (id:string,page:number,pageSize:number,signal:AbortSignal) =>
+  sepidyarV1CustomerDocuments: (id:string,page:number,pageSize:number,signal:AbortSignal,resource:'all'|'quotations'|'invoices'|'returnedInvoices'='all') =>
     requestJson<{ok:boolean;data:{status:string;records:Record<string,any>[];total:number;readAt:string|null;page:number;pageSize:number;hasMore:boolean}}>(
-      `/api/crm/contacts/${encodeURIComponent(id)}/sepidyar-documents?${new URLSearchParams({page:String(page),pageSize:String(pageSize)})}`,{signal}
+      `/api/crm/contacts/${encodeURIComponent(id)}/sepidyar-documents?${new URLSearchParams({page:String(page),pageSize:String(pageSize),resource})}`,{signal}
     ),
   sepidarCustomerDossier: (id:string,offset:number,signal:AbortSignal) =>
     requestJson<{ok:boolean;data:SepidarCustomerDossier}>(`/api/crm/contacts/${encodeURIComponent(id)}/sepidar?offset=${offset}`,{signal}),
