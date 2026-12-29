@@ -132,7 +132,21 @@ test('transactional outbox writes + delivers to authorized WebSocket clients on 
     // Deliver the batch: authorized ('all' + proformas:view) client receives it;
     // 'own' scope client must not receive a proforma event it is not entitled to
     // (per-event authz: payload does not name user-own as owner/contact).
-    await processOutboxBatch(database());
+    // The isolated database may already contain pending rows from earlier
+    // integration steps. Drain bounded batches until this event is processed,
+    // rather than assuming it is within the first 100 rows.
+    const pendingCount = await database().query(
+      `SELECT count(*)::int AS total FROM crm."event_outbox" WHERE processed_at IS NULL`
+    );
+    const maxBatches = Math.max(2, Math.ceil(Number(pendingCount.rows[0]?.total || 0) / 100) + 2);
+    for (let attempt = 0; attempt < maxBatches; attempt += 1) {
+      await processOutboxBatch(database());
+      const delivered = await database().query(
+        `SELECT processed_at FROM crm."event_outbox" WHERE id=$1`,
+        [event.id]
+      );
+      if (delivered.rows[0]?.processed_at) break;
+    }
 
     assert.ok(
       allClient.received.some((m) => m.includes('"eventType":"proforma_created"')),
