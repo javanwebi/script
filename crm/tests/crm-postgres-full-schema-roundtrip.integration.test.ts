@@ -72,6 +72,11 @@ test('full CRM source snapshot imports and round-trips across every normalized P
     await database().query(
       "INSERT INTO crm.schema_metadata(id,schema_version,storage_engine,supabase_compatible,updated_at,admin_claimed) VALUES(1,'3.0.0','postgresql',true,now()::text,false) ON CONFLICT(id) DO NOTHING"
     );
+    // The foundation migration creates the other runtime-managed tables, while
+    // the durable real-time outbox is an additive migration. Apply both before
+    // asserting the complete 135-table runtime schema.
+    await database().query(await fs.readFile(path.join(process.cwd(), 'crm', 'database', 'migrations', '010_crm_event_outbox_realtime.sql'), 'utf8'));
+    await database().query(await fs.readFile(path.join(process.cwd(), 'crm', 'database', 'migrations', '011_crm_event_outbox_notify_trigger.sql'), 'utf8'));
 
     const root = process.cwd();
     const mappingPath = path.join(root, 'crm', 'docs', 'POSTGRESQL_FIELD_MAPPING.md');
