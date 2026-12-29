@@ -660,13 +660,18 @@ export async function runSepidyarV1SyncCycle(
       outcomes.push({resource,state:'failed',rowCount:null});
     }
   }
-  // Reconcile product/warehouse deletions only after all three dependent
-  // snapshots succeeded. If stockSummary was not selected, guarded deletes above
-  // remove only unreferenced rows and retain any rows still used by stock balances.
-  if(resourcesToRun.includes('stockSummary')&&
-    ['products','warehouses','stockSummary'].every(resource=>
+  // Reconcile product/warehouse deletions only after both source snapshots
+  // succeeded. If stockSummary is selected, it must also succeed first so its
+  // stale rows are removed before FK-dependent product/warehouse cleanup.
+  // Without a stock snapshot, guarded deletes remove only unreferenced rows.
+  const productWarehouseSnapshotsSucceeded =
+    ['products','warehouses'].every(resource=>
       outcomes.some(outcome=>outcome.resource===resource&&outcome.state==='ok')
-    )){
+    );
+  const stockSnapshotReady =
+    !resourcesToRun.includes('stockSummary') ||
+    outcomes.some(outcome=>outcome.resource==='stockSummary'&&outcome.state==='ok');
+  if(productWarehouseSnapshotsSucceeded&&stockSnapshotReady){
     await transaction(async client=>{
       const ownership=await client.query(`
         SELECT id FROM crm.sepidyar_v1_sync_config
