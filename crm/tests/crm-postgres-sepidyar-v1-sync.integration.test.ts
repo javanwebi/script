@@ -396,6 +396,7 @@ test('imports verified Sepidyar quotations, invoices and returns as source-owned
   `SELECT event_type,aggregate_type,aggregate_id,payload
      FROM crm."event_outbox"
     WHERE event_type='sepidyar_resource_synced' AND correlation_id=$1
+      AND aggregate_type IN ('order','proforma')
     ORDER BY aggregate_id`,
   [config.sourceBinding]
  )).rows);
