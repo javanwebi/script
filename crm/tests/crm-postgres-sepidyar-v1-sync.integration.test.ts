@@ -438,6 +438,7 @@ test('imports verified Sepidyar quotations, invoices and returns as source-owned
   await client.query('DELETE FROM crm.sepidyar_v1_sync_resource_state WHERE source_binding=$1',[config.sourceBinding]);
   await client.query('DELETE FROM crm.sepidyar_v1_sync_snapshots WHERE source_binding=$1',[config.sourceBinding]);
   await client.query('DELETE FROM crm.sepidyar_v1_sales_documents WHERE source_binding=$1',[config.sourceBinding]);
+  await client.query('DELETE FROM crm."event_outbox" WHERE correlation_id=$1',[config.sourceBinding]);
   await client.query("DELETE FROM crm.contacts WHERE external_id=$1",['sepidyar:'+config.sourceBinding+':501']);
  });
 });
