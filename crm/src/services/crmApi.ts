@@ -145,6 +145,10 @@ export const crmApi = {
     requestJson<{ok:boolean;data:{status:string;records:Record<string,any>[];total:number;readAt:string|null;page:number;pageSize:number;hasMore:boolean}}>(
       `/api/crm/contacts/${encodeURIComponent(id)}/sepidyar-documents?${new URLSearchParams({page:String(page),pageSize:String(pageSize)})}`,{signal}
     ),
+  fetchSepidarCustomerDocuments: (contactId:string,offset=0,limit=50,signal?:AbortSignal) =>
+    requestJson<{ok:boolean;source:string;readOnly:boolean;contactId:string;total:number;limit:number;offset:number;nextOffset:number|null;items:Array<Record<string,any>>}>(
+      '/api/crm/contacts/'+encodeURIComponent(contactId)+'/sepidar-documents?'+new URLSearchParams({offset:String(offset),limit:String(limit)}),{signal}
+    ),
   sepidarCustomerDossier: (id:string,offset:number,signal:AbortSignal) =>
     requestJson<{ok:boolean;data:SepidarCustomerDossier}>(`/api/crm/contacts/${encodeURIComponent(id)}/sepidar?offset=${offset}`,{signal}),
   approveSepidarCustomerLink: (id:string,confirmation:string,signal:AbortSignal) =>
