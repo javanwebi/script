@@ -295,6 +295,11 @@ export function createSepidarCustomerImportRouter({statusOnly=false,allowProvisi
     const auth=req.staffAuth;
     if(!auth||!hasStaffPermission(auth,'contacts','view'))
       return res.status(403).json({ok:false,code:'SEPIDYAR_V1_DOCUMENTS_FORBIDDEN'});
+    const db=crmRepo.read();
+    const scopedContacts=filterRecordsByDataScope(auth,db.contacts.filter(x=>x.source_system==='sepidyar_v1'),db);
+    const allowedPartyRefs=scopedContacts.map(x=>String(x.external_id||'').split(':').pop()).filter(x=>/^\\d+$/.test(x));
+    if(!allowedPartyRefs.length&&!auth.isSuperAdmin)
+      return res.json({ok:true,data:{status:'ok',records:[],total:0,readAt:null,page:1,pageSize:25,hasMore:false}});
     const resource=typeof req.query.resource==='string'?req.query.resource:'all';
     if(!['all','quotations','invoices','returnedInvoices'].includes(resource))
       return res.status(400).json({ok:false,code:'SEPIDYAR_V1_DOCUMENT_RESOURCE_INVALID'});
@@ -318,13 +323,13 @@ export function createSepidarCustomerImportRouter({statusOnly=false,allowProvisi
             tax,tax_in_base_currency,duty,duty_in_base_currency,net_price_in_base_currency,rate,version,creator,
             creation_date,last_modifier,last_modification_date,closed,fiscal_year_ref,receipt_ref,payment_ref,source_payload,read_at
           FROM crm.sepidyar_v1_sales_documents
-          WHERE source_binding=$1 AND resource=ANY($2::text[])
+          WHERE source_binding=$1 AND resource=ANY($2::text[]) AND ($3::bigint[] IS NULL OR customer_party_ref=ANY($3::bigint[]))
           ORDER BY document_date DESC NULLS LAST,resource,external_id DESC LIMIT $3 OFFSET $4
-        `,[sourceBinding,allowed,pageSize,offset]);
+        `,[sourceBinding,allowed,auth.isSuperAdmin?null:allowedPartyRefs.map(Number),pageSize,offset]);
         const count=await client.query(`
           SELECT count(*)::int AS total,max(read_at) AS read_at FROM crm.sepidyar_v1_sales_documents
-          WHERE source_binding=$1 AND resource=ANY($2::text[])
-        `,[sourceBinding,allowed]);
+          WHERE source_binding=$1 AND resource=ANY($2::text[]) AND ($3::bigint[] IS NULL OR customer_party_ref=ANY($3::bigint[]))
+        `,[sourceBinding,allowed,auth.isSuperAdmin?null:allowedPartyRefs.map(Number)]);
         const ids=docs.rows.map((x:any)=>Number(x.external_id));
         let items:any[]=[];
         if(ids.length){
@@ -362,9 +367,9 @@ export function createSepidarCustomerImportRouter({statusOnly=false,allowProvisi
       const canReadFinancials=Boolean(auth.isSuperAdmin||auth.commercialLimits.canViewFinancials);
       if(!canReadFinancials)for(const document of data.records){
         for(const key of ['price','net_price','price_in_base_currency','discount','discount_in_base_currency','addition',
-          'addition_in_base_currency','tax','tax_in_base_currency','duty','duty_in_base_currency','net_price_in_base_currency','rate'])delete document[key];
+          'addition_in_base_currency','tax','tax_in_base_currency','duty','duty_in_base_currency','net_price_in_base_currency','rate','source_payload'])delete document[key];
         for(const item of document.items||[])for(const key of ['fee','price','price_in_base_currency','discount','discount_in_base_currency',
-          'customer_discount','customer_discount_rate','addition','tax','tax_in_base_currency','duty','duty_in_base_currency','net_price','net_price_in_base_currency','rate'])delete item[key];
+          'customer_discount','customer_discount_rate','addition','tax','tax_in_base_currency','duty','duty_in_base_currency','net_price','net_price_in_base_currency','rate','source_payload'])delete item[key];
       }
       return res.json({ok:true,data:{...data,page,pageSize,hasMore:offset+data.records.length<data.total}});
     }catch{return res.status(503).json({ok:false,code:'SEPIDYAR_V1_SALES_DOCUMENTS_READ_FAILED'});}
