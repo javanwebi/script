@@ -7,10 +7,11 @@ ALTER TABLE crm.sepidyar_v1_sync_config
   DROP CONSTRAINT IF EXISTS sepidyar_v1_sync_config_resources_check;
 ALTER TABLE crm.sepidyar_v1_sync_config
   ADD CONSTRAINT sepidyar_v1_sync_config_resources_check CHECK (
-    cardinality(resources) BETWEEN 1 AND 11 AND
+    cardinality(resources) BETWEEN 1 AND 14 AND
     resources <@ ARRAY[
       'customers','products','stockSummary','warehouses',
-      'partyPhones','partyAddresses','itemStocks','units','saleTypes','locations','currencies'
+      'partyPhones','partyAddresses','itemStocks','units','saleTypes','locations','currencies',
+      'quotations','invoices','returnedInvoices'
     ]::text[]
   );
 
@@ -20,7 +21,8 @@ ALTER TABLE crm.sepidyar_v1_sync_resource_state
   ADD CONSTRAINT sepidyar_v1_sync_resource_state_resource_check CHECK (
     resource IN (
       'customers','products','stockSummary','warehouses',
-      'partyPhones','partyAddresses','itemStocks','units','saleTypes','locations','currencies'
+      'partyPhones','partyAddresses','itemStocks','units','saleTypes','locations','currencies',
+      'quotations','invoices','returnedInvoices'
     )
   );
 
@@ -30,11 +32,12 @@ ALTER TABLE crm.sepidyar_v1_sync_snapshots
   ADD CONSTRAINT sepidyar_v1_sync_snapshots_resource_check CHECK (
     resource IN (
       'customers','products','stockSummary','warehouses',
-      'partyPhones','partyAddresses','itemStocks','units','saleTypes','locations','currencies'
+      'partyPhones','partyAddresses','itemStocks','units','saleTypes','locations','currencies',
+      'quotations','invoices','returnedInvoices'
     )
   );
 
-CREATE TABLE crm.sepidyar_v1_reference_records (
+CREATE TABLE IF NOT EXISTS crm.sepidyar_v1_reference_records (
   source_binding text NOT NULL CHECK(length(source_binding)=64),
   resource text NOT NULL CHECK(resource IN (
     'partyPhones','partyAddresses','itemStocks','units','saleTypes','locations','currencies'
@@ -73,10 +76,10 @@ CREATE TABLE crm.sepidyar_v1_reference_records (
   )
 );
 
-CREATE INDEX sepidyar_v1_reference_party_idx
+CREATE INDEX IF NOT EXISTS sepidyar_v1_reference_party_idx
   ON crm.sepidyar_v1_reference_records(source_binding,party_ref)
   WHERE party_ref IS NOT NULL;
-CREATE INDEX sepidyar_v1_reference_item_stock_idx
+CREATE INDEX IF NOT EXISTS sepidyar_v1_reference_item_stock_idx
   ON crm.sepidyar_v1_reference_records(source_binding,item_ref,stock_ref)
   WHERE item_ref IS NOT NULL;
 

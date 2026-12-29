@@ -141,6 +141,10 @@ export interface SepidarCustomerDossier {
   offset:number;
 }
 export const crmApi = {
+  sepidyarV1CustomerDocuments: (id:string,page:number,pageSize:number,signal:AbortSignal) =>
+    requestJson<{ok:boolean;data:{status:string;records:Record<string,any>[];total:number;readAt:string|null;page:number;pageSize:number;hasMore:boolean}}>(
+      `/api/crm/contacts/${encodeURIComponent(id)}/sepidyar-documents?${new URLSearchParams({page:String(page),pageSize:String(pageSize)})}`,{signal}
+    ),
   sepidarCustomerDossier: (id:string,offset:number,signal:AbortSignal) =>
     requestJson<{ok:boolean;data:SepidarCustomerDossier}>(`/api/crm/contacts/${encodeURIComponent(id)}/sepidar?offset=${offset}`,{signal}),
   approveSepidarCustomerLink: (id:string,confirmation:string,signal:AbortSignal) =>

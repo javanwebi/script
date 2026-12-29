@@ -35,6 +35,7 @@ test('the production mount exposes a guarded opt-in Sepidyar customer import', (
   const routes = registeredRoutes(createSepidarCustomerImportRouter({ statusOnly: true, allowProvisionedResources: true })).sort();
   assert.deepEqual(routes, [
     'GET /api/crm/contacts/:id/sepidar',
+    'GET /api/crm/contacts/:id/sepidyar-documents',
     'GET /api/crm/sepidar/customer-import',
     'GET /api/crm/sepidar/prices',
     'GET /api/crm/sepidar/products',

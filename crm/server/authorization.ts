@@ -64,6 +64,7 @@ export const CRM_ENDPOINT_POLICIES: readonly Policy[] = [
   policy('POST', '/api/crm/contacts/bulk-delete', 'contacts', 'delete'),
   policy('POST', '/api/crm/contacts/:id/portal/provision', 'contacts', 'edit', { record: 'contact' }),
   policy('GET', '/api/crm/contacts/:id/sepidar', 'contacts', 'view', { record: 'contact', special: 'finance-data-read' }),
+  policy('GET', '/api/crm/contacts/:id/sepidyar-documents', 'contacts', 'view', { record: 'contact' }),
   policy('POST', '/api/crm/contacts/:id/sepidar/link', 'integrations', 'edit', { record: 'contact', special: 'super-admin' }),
   policy('GET', '/api/crm/contacts/:id/portal/preview', 'contacts', 'view', { record: 'contact' }),
   policy('POST', '/api/crm/contacts/:id/sync-site', 'integrations', 'edit', { record: 'contact' }),

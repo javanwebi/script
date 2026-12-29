@@ -18,6 +18,10 @@ on:
       - 'crm/tests/sepidyar-v1-sync-service.test.ts'
       - 'crm/tests/crm-postgres-sepidyar-v1-sync.integration.test.ts'
       - 'crm/src/components/SepidyarV1SyncPanel.tsx'
+      - 'crm/src/components/dossier/CustomerDossierPage.tsx'
+      - 'crm/src/services/crmApi.ts'
+      - 'crm/database/migrations/0016_crm_sepidyar_v1_sales_documents.sql'
+      - 'crm/database/tests/verify_sepidyar_v1_operational_tables.sql'
       - 'crm/src/components/SepidarConnectionView.tsx'
       - 'crm/server/sepidyarContactSync.ts'
       - 'crm/scripts/sync-sepidyar-customers.ts'
@@ -159,6 +163,8 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/migrations/0013_crm_sepidyar_v1_operational_reference_tables.sql
           psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/migrations/0014_crm_sepidyar_v1_approved_http_origin.sql
           psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/migrations/0015_crm_sepidyar_v1_all_reference_data.sql
+          psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/migrations/0016_crm_sepidyar_v1_sales_documents.sql
+          psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/migrations/0017_crm_sepidyar_v1_document_stocks.sql
           psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/tests/verify_sepidyar_v1_sync.sql
           psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/tests/verify_sepidyar_v1_operational_tables.sql
       - name: Verify durable V1 snapshots and independent customer upsert on PostgreSQL
