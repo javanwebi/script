@@ -161,7 +161,7 @@ test('normalizes products, warehouses and stock balances with enforced source de
  const token='ci.header.signature-with-sufficient-length';
  const request:typeof fetch=async(input)=>{
   const url=String(input);
-  if(url.endsWith('/api/auth/Authentication/Login'))return Response.json({success:true,data:{token}});
+  if(url.endsWith('/api/auth/Authentication/Login')){loginCalls++;return Response.json({success:true,data:{token}});}
   if(url.endsWith('/api/v1/Item/Get'))return Response.json({success:true,data:{items:[{
    itemID:601,code:'P-601',title:'CI Product',unit:'عدد',unitRef:1,saleUnitRef:0,
    sellable:true,isActive:true
@@ -334,6 +334,7 @@ test('imports verified Sepidyar quotations, invoices and returns as source-owned
  const resources=['customers','products','warehouses','units','saleTypes','currencies','quotations','invoices','returnedInvoices'] as const;
  const config=await transaction(client=>configureSepidyarV1Sync(client,{origin,username,password,resources}));
  const token='ci.header.signature-with-sufficient-length';
+ let loginCalls=0;
  const stock=(stockRef:number,quantity:number)=>({
   itemStockSummaryID:900+stockRef,stockRef,itemRef:601,tracingRef:null,order:1,unitRef:1,
   inputQuantity:12,outputQuantity:3,quantity,saleQuantity:5,saleWithReserveQuantity:4,fiscalYearRef:1,
@@ -378,6 +379,7 @@ test('imports verified Sepidyar quotations, invoices and returns as source-owned
  };
  const first=await runSepidyarV1SyncCycle(process.env,request);
  assert.equal(first.claimed,true);
+ assert.equal(loginCalls,1,'one successful login is reused for every resource in a sync cycle');
  assert.deepEqual(first.resources.map(x=>[x.resource,x.state]),[
   ['customers','ok'],['products','ok'],['warehouses','ok'],['units','ok'],['saleTypes','ok'],['currencies','ok'],
   ['quotations','ok'],['invoices','ok'],['returnedInvoices','ok']
@@ -412,6 +414,7 @@ test('imports verified Sepidyar quotations, invoices and returns as source-owned
  assert.deepEqual(page.page.records.find(x=>x.resource==='returnedInvoices')?.items[0].stocks,[]);
  const repeated=await runSepidyarV1SyncCycle(process.env,request);
  assert.equal(repeated.resources.every(x=>x.state==='ok'),true);
+ assert.equal(loginCalls,2,'the next cycle creates one fresh authenticated session');
  const after=await transaction(async client=>({
   docs:(await client.query('SELECT count(*)::int AS count FROM crm.sepidyar_v1_sales_documents WHERE source_binding=$1',[config.sourceBinding])).rows[0].count,
   lines:(await client.query('SELECT count(*)::int AS count FROM crm.sepidyar_v1_sales_document_items WHERE source_binding=$1',[config.sourceBinding])).rows[0].count,
@@ -428,6 +431,7 @@ test('imports verified Sepidyar quotations, invoices and returns as source-owned
  };
  const rejected=await runSepidyarV1SyncCycle(process.env,malformed);
  assert.equal(rejected.resources.find(x=>x.resource==='quotations')?.state,'failed');
+ assert.equal(loginCalls,3,'a failed resource does not trigger redundant logins within its cycle');
  const preserved=await transaction(client=>readSepidyarV1SalesDocumentsPage(client,{sourceBinding:config.sourceBinding,partyRef:'501',pageSize:20,offset:0}));
  assert.equal(preserved.records.find(x=>x.resource==='quotations')?.items[0].stocks.length,2);
  const other=await transaction(client=>readSepidyarV1SalesDocumentsPage(client,{sourceBinding:config.sourceBinding,partyRef:'999',pageSize:20,offset:0}));
