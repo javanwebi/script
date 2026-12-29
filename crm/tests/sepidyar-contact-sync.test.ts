@@ -86,15 +86,19 @@ test('updates source-owned fields on an existing Sepidyar contact without touchi
  assert.equal(update.values[4],'09990000000');
 });
 
-test('automatic repeat import preserves existing contact and avoids revision churn',async()=>{
+test('automatic repeat import refreshes source-owned contact fields and preserves CRM-managed fields',async()=>{
   const origin='https://sepidyar.example.test',username='sync-user';
   const preview=await planSepidyarContactSync(fakeSql(),[party()],origin,username);
   const db=fakeSql([{id:'cnt-existing',source_system:'sepidyar_v1',external_id:preview.rows[0].externalId,accounting_code:'C-123'}]);
-  const result=await applySepidyarContactSync(db,[party({phone:'09999999999'})],origin,username,undefined,{preserveExisting:true});
+  const result=await applySepidyarContactSync(db,[party({phone:'09999999999',maximumCredit:900000,address:'Updated address'})],origin,username,undefined);
   assert.equal(result.created,0);
-  assert.equal(result.updated,0);
+  assert.equal(result.updated,1);
   assert.equal(result.total,1);
-  assert.equal(db.calls.some(x=>/UPDATE crm\.(contacts|schema_metadata)|INSERT INTO crm\.contacts/.test(x.sql)),false);
+  const update=db.calls.find(x=>x.sql.includes('UPDATE crm.contacts SET'));
+  assert.ok(update);
+  assert.equal(update.values[4],'09999999999');
+  assert.equal(update.values[9],'Updated address');
+  assert.doesNotMatch(update.sql,/price_list_id|grade_code|owner=|portal_account/);
 });
 
 test('bulk identity planning uses one database lookup for 300 source parties',async()=>{
