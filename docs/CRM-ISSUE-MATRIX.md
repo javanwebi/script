@@ -1,7 +1,8 @@
 # CRM Issue Matrix — SanatPish Industrial B2B CRM
 
 Generated during Phase 01 — Full Project Engineering Audit
-Branch: `arena/c060dca8-script` (from `b220ed7a`)
+Branch: `arena/c060dca8-script-v2` (from `origin/main` at `29685158`)
+PR #622 was merged/closed; new branch created from latest main
 
 ## Priority Legend
 - **P0**: Security, data loss, financial errors
@@ -75,13 +76,14 @@ Branch: `arena/c060dca8-script` (from `b220ed7a`)
 ## Deployment Package
 
 **ZIP:** `/home/user/script/sanatpish-crm-inquiry-fix.zip`
-- Size: 193,895 bytes
-- SHA256: `f1322af55ba011500759872cbda7c13d8f6c6f66d13dba31c488d1e2edb6451f`
-- Revision: `e1641b0271d4e2c8b23983e25c86aacc0d879076`
+- Size: 216,528 bytes
+- SHA256: `0f603fb3d34fea5ed8a80bfbabc1f78157ddd7b30ee725f4a0cc6d398cf4eb3c`
+- Revision: `af15094e9254f1368d2a4ae125780f5364f32003`
 - Contains: `dist/index.html`, `dist/server.cjs`, `dist/release-revision.json`
 - Compatible with `deploy-crm-bundle.py --apply-crm-only`
 
-**Branch:** `arena/c060dca8-script` (PR #622)
+**Branch:** `arena/c060dca8-script-v2` (new PR to be created)
+**Base:** `origin/main` at `29685158`
 **Status:** Not deployed — awaiting user approval
 
 ---
