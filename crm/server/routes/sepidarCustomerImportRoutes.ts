@@ -355,7 +355,7 @@ export function createSepidarCustomerImportRouter({statusOnly=false,allowProvisi
         `,[cfg.rows[0].source_binding,String(contact.id)]);
         return {status:'ok',records:result.rows};
       });
-      return res.json({ok:true,data});
+      return res.json({ok:true,data:{...data,inquiries:db.inquiries.filter(item=>String(item.contactId||'')===String(contact.id)).map(item=>({id:item.id,code:item.code,status:item.status,customerName:item.customerName}))}});
     }catch{return res.status(503).json({ok:false,code:'SEPIDYAR_DOCUMENT_LINKS_READ_FAILED'});}
   });
   router.post('/api/crm/contacts/:id/sepidyar-document-links',requireStaffAuth,async(req,res)=>{
