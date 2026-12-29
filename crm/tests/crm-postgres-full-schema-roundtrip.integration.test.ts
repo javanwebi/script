@@ -108,7 +108,9 @@ test('full CRM source snapshot imports and round-trips across every normalized P
     assert.ok(scopedSelects < reloaded.orderedSpecs.length / 2, 'root replacement must not read unrelated CRM tables');
     assert.equal(await new PostgresCrmRepository().readRevision(), reloaded.revision);
     assert.equal(reloaded.orderedSpecs.length + CRM_RUNTIME_MANAGED_TABLES.size, 135);
-    assert.equal(reloaded.snapshot.contacts.length, source.contacts.length);
+    // Contact rows are normalized from the complete relational plan; use its
+    // authoritative count rather than the legacy root-array length.
+    assert.equal(reloaded.snapshot.contacts.length, planned.counts.contacts);
     assert.deepEqual(reloaded.snapshot.users, source.users);
     assert.deepEqual(reloaded.snapshot.userSessions, source.userSessions);
     assert.match(reloaded.snapshot.users[0].passwordHash, /^scrypt\$/);
