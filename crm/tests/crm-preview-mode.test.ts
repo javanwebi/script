@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createAuthRouter } from '../server/auth.ts';
-import { createSepidarCustomerImportRouter } from '../server/routes/sepidarCustomerImportRoutes.ts';
+import { createSepidarCustomerImportRouter, redactHistoricalSepidarDocument } from '../server/routes/sepidarCustomerImportRoutes.ts';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const read = (file: string) => fs.readFileSync(path.join(root, file), 'utf8');
@@ -35,6 +35,7 @@ test('the production mount exposes a guarded opt-in Sepidyar customer import', (
   const routes = registeredRoutes(createSepidarCustomerImportRouter({ statusOnly: true, allowProvisionedResources: true })).sort();
   assert.deepEqual(routes, [
     'GET /api/crm/contacts/:id/sepidar',
+    'GET /api/crm/contacts/:id/sepidar-documents',
     'GET /api/crm/contacts/:id/sepidyar-documents',
     'GET /api/crm/sepidar/customer-import',
     'GET /api/crm/sepidar/prices',
@@ -102,4 +103,18 @@ test('the admin opens the standalone CRM bundle; no legacy preview VPS or Nginx 
   assert.match(release, /CRM_DATABASE_NAME.*sanatpish_crm/);
   assert.doesNotMatch(release, /deploy-crm-preview-vps/);
   assert.ok(!fs.existsSync(path.join(root, 'ops/deploy-crm-preview-vps.sh')));
+});
+
+test('historical ledger uses a read-only view and denies financial aliases without permission',()=>{
+  const row={document_type:'invoices',external_document_id:10,price:50,note:'private',
+    items:[{item_title:'Part',quantity:2,net_price:50,netPrice:50,amount:50,fee:25,secretObject:{price:50}}]};
+  assert.deepEqual(redactHistoricalSepidarDocument(row,false),{
+    document_type:'invoices',external_document_id:10,items:[{item_title:'Part',quantity:2}],
+  });
+  assert.equal(redactHistoricalSepidarDocument(row,true),row);
+  const routes=read('crm/server/routes/sepidarCustomerImportRoutes.ts');
+  assert.match(routes,/SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY/);
+  assert.match(routes,/relkind!=='v'/);
+  assert.match(routes,/WHERE contact_id=\$1 AND document_type=ANY\(\$2::text\[\]\)/);
+  assert.match(read('crm/server/authorization.ts'),/sepidar-documents', 'contacts', 'view', \{ record: 'contact' \}/);
 });
