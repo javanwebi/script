@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { loadRelationalSnapshot, SqlExecutor } from '../database/relational-snapshot.ts';
 
 function parseMigrationMetadata(sql: string) {
@@ -50,7 +51,16 @@ function parseMigrationMetadata(sql: string) {
 }
 
 function makeClient(rowsByTable: Record<string, any[]> = {}): SqlExecutor {
-  const sqlPath = path.join(process.cwd(), 'crm/database/migrations/0001_crm_relational_foundation.sql');
+  const dir = path.dirname(fileURLToPath(import.meta.url));
+  const rootCandidates = [
+    path.join(process.cwd(), 'crm/database/migrations/0001_crm_relational_foundation.sql'),
+    path.join(process.cwd(), 'database/migrations/0001_crm_relational_foundation.sql'),
+    path.join(dir, '..', 'database/migrations/0001_crm_relational_foundation.sql'),
+  ];
+  let sqlPath = rootCandidates[0];
+  for (const candidate of rootCandidates) {
+    try { fs.accessSync(candidate); sqlPath = candidate; break; } catch { /* try next */ }
+  }
   const metadata = parseMigrationMetadata(fs.readFileSync(sqlPath, 'utf8'));
   return {
     async query(text: string): Promise<{ rows: any[] }> {
@@ -66,6 +76,22 @@ function makeClient(rowsByTable: Record<string, any[]> = {}): SqlExecutor {
       if (text.includes('information_schema.columns')) return { rows: metadata.columns };
       if (text.includes('table_constraints') && text.includes('PRIMARY KEY')) return { rows: metadata.primary };
       if (text.includes('table_constraints') && text.includes('FOREIGN KEY')) return { rows: metadata.foreign };
+      if (text.includes('UNION ALL') && text.includes('jsonb_agg(to_jsonb(t)')) {
+        const matches = [...text.matchAll(/SELECT (\d+)::int AS table_index, COALESCE\(jsonb_agg\(to_jsonb\(t\)/g)];
+        const tables = [...text.matchAll(/FROM crm\."([^"]+)" AS t/g)];
+        return { rows: matches.map((match, index) => {
+          const table = tables[index]?.[1];
+          if (!table) throw new Error('Missing grouped CRM table in test SQL');
+          const singleton = new Set([
+            'schema_metadata', 'seller_profile', 'sanatpish_config', 'sync_state', 'settings_lists',
+            'sms_gateway_config', 'system_settings', 'accounting_config', 'website_integration',
+          ]);
+          const rows = table === 'schema_metadata'
+            ? [{ id: 1, schema_version: '3.0.0', storage_engine: 'postgresql', supabase_compatible: true, updated_at: '2026-12-08T12:00:00.000Z', admin_claimed: false }]
+            : singleton.has(table) ? [{ id: 1 }] : (rowsByTable[table] || []);
+          return { table_index: Number(match[1]), rows };
+        }) };
+      }
       const tableMatch = text.match(/FROM crm\."([^"]+)"/i);
       if (tableMatch) {
         const table = tableMatch[1];
@@ -122,4 +148,22 @@ test('hydrates child records by their real parent key even when SQL parent order
   ]);
   assert.equal(loaded.rowKeys.size, 13);
   assert.ok([...loaded.rowKeys.keys()].some((key) => key.startsWith('contacts_categories|')));
+});
+
+test('preserves row identities and child ordering across many customers', async () => {
+  const contacts = Array.from({ length: 600 }, (_, i) => ({
+    id: `c${599 - i}`, position: i, name: `Customer ${i}`,
+    type: 'company', owner: 'sales', price_list_id: 'A', grade_code: 'A',
+  }));
+  const categories = contacts.flatMap((contact, i) => [
+    { row_id: i * 2 + 1, parent_id: contact.id, position: 0, value: `first-${i}` },
+    { row_id: i * 2 + 2, parent_id: contact.id, position: 1, value: `second-${i}` },
+  ]).sort((a, b) => a.parent_id.localeCompare(b.parent_id) || a.position - b.position);
+  const loaded = await loadRelationalSnapshot(makeClient({ contacts, contacts_categories: categories }));
+  assert.equal(loaded.snapshot.contacts.length, 600);
+  loaded.snapshot.contacts.forEach((contact: any, i: number) => {
+    assert.equal(contact.id, contacts[i].id);
+    assert.deepEqual(contact.categories, [`first-${i}`, `second-${i}`]);
+  });
+  assert.equal(loaded.rowKeys.size, 9 + 600 + 1200);
 });

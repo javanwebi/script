@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { isDeepStrictEqual } from 'node:util';
 import type { RequestHandler } from 'express';
 import { redactSensitiveText } from './db.ts';
-import type { CrmDatabase, CrmRepositoryAdapter } from './db.ts';
+import type { CrmDatabase, CrmRepositoryAdapter, OutboxEvent } from './db.ts';
 import { PostgresCrmRepository } from './postgresRepository.ts';
 import { signalCrmRevision } from './revisionSignal.ts';
 
@@ -11,6 +11,7 @@ type SnapshotStore = {
   original: CrmDatabase;
   committed: boolean;
   claimedWebhookEventIds: string[];
+  pendingOutboxEvents: OutboxEvent[];
   flushPromise?: Promise<void>;
 };
 
@@ -22,7 +23,7 @@ type VersionedSnapshot = {
 
 type RuntimeRepository = Pick<
   PostgresCrmRepository,
-  'readVersioned' | 'update' | 'createBackup' | 'listBackups' | 'restoreBackup' | 'claimWebhookEventId' | 'failWebhookEventIds'
+  'readVersioned' | 'readRevision' | 'update' | 'createBackup' | 'listBackups' | 'restoreBackup' | 'claimWebhookEventId' | 'failWebhookEventIds'
 >;
 
 export class CrmPostgresWriteConflict extends Error {
@@ -58,6 +59,19 @@ export function createPostgresCrmRuntime(repository: RuntimeRepository = new Pos
 
   async function loadCachedSnapshot(): Promise<VersionedSnapshot> {
     if (cache && Date.now() - cache.loadedAt < cacheTtlMs) return cache;
+    // Cache expired: check revision before doing a full snapshot read.
+    // If the revision hasn't changed, refresh the TTL without re-reading.
+    if (cache) {
+      try {
+        const currentRevision = await repository.readRevision();
+        if (currentRevision === cache.revision) {
+          cache.loadedAt = Date.now();
+          return cache;
+        }
+      } catch {
+        // Revision check unavailable — fall through to full read.
+      }
+    }
     const generationAtStart = cacheGeneration;
     if (!loadPromise || loadPromise.generation !== generationAtStart) {
       const promise = repository.readVersioned()
@@ -90,6 +104,7 @@ export function createPostgresCrmRuntime(repository: RuntimeRepository = new Pos
       original: loaded.snapshot,
       committed: false,
       claimedWebhookEventIds: [],
+      pendingOutboxEvents: [],
     };
   }
 
@@ -133,20 +148,40 @@ export function createPostgresCrmRuntime(repository: RuntimeRepository = new Pos
       const roots = (Object.keys(store.snapshot) as (keyof CrmDatabase)[])
         .filter((root) => root !== 'meta' && !isDeepStrictEqual(store.original[root], store.snapshot[root]));
 
-      if (!roots.length && !store.claimedWebhookEventIds.length) {
+      if (!roots.length && !store.claimedWebhookEventIds.length && !store.pendingOutboxEvents.length) {
         store.committed = true;
         return;
       }
 
-      await repository.update(roots, (latest) => {
-        for (const root of roots) {
-          if (!isDeepStrictEqual(latest[root], store.original[root])) {
-            throw new CrmPostgresWriteConflict();
-          }
-          (latest as any)[root] = clone((store.snapshot as any)[root]);
+      let lastUpdateError: unknown;
+      for (let updateAttempt = 0; updateAttempt < 3; updateAttempt++) {
+        try {
+          await repository.update(roots, (latest) => {
+            for (const root of roots) {
+              if (!isDeepStrictEqual(latest[root], store.original[root])) {
+                throw new CrmPostgresWriteConflict();
+              }
+              (latest as any)[root] = clone((store.snapshot as any)[root]);
+            }
+          }, {
+            completeWebhookEventIds: store.claimedWebhookEventIds,
+            outboxEvents: store.pendingOutboxEvents,
+          });
+          lastUpdateError = undefined;
+          break;
+        } catch (error) {
+          lastUpdateError = error;
+          if (error instanceof CrmPostgresWriteConflict) throw error;
+          if (!(error instanceof Error && 'code' in error && error.code === '40001')) throw error;
+          // Serialization failure: retry the update with the same staged data.
+          // store.original is unchanged, so the write-conflict check
+          // compares against the pre-mutation state.
+          continue;
         }
-      }, { completeWebhookEventIds: store.claimedWebhookEventIds });
+      }
+      if (lastUpdateError) throw lastUpdateError;
       store.claimedWebhookEventIds = [];
+      store.pendingOutboxEvents = [];
 
       invalidate();
       store.committed = true;
@@ -161,16 +196,23 @@ export function createPostgresCrmRuntime(repository: RuntimeRepository = new Pos
 
   const adapter: CrmRepositoryAdapter = {
     read: () => currentStore().snapshot,
-    update: (mutator) => {
+    update: (mutator, outboxEvents) => {
       const store = currentStore();
+      // Capture outbox events from options or from the mutator return value,
+      // so they are inserted in the same PostgreSQL transaction as the
+      // business data when flush() commits.
+      const paramEvents = (outboxEvents || []).slice();
       const before = clone(store.snapshot);
       try {
         const result = mutator(store.snapshot) as unknown;
         if (result && typeof (result as any).then === 'function') {
           throw new Error('CRM mutation callbacks must be synchronous; await external work before calling crmRepo.update().');
         }
+        const mutatorEvents = Array.isArray(result) ? result : [];
+        store.pendingOutboxEvents = [...paramEvents, ...mutatorEvents];
       } catch (error) {
         store.snapshot = before;
+        store.pendingOutboxEvents = [];
         throw error;
       }
       return store.snapshot;

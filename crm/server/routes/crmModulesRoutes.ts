@@ -18,6 +18,7 @@ import {
   SalesGoalRecord,
   SmsProviderType,
   SupportTicketRecord,
+  validateProformaStatusTransition,
 } from '../db.ts';
 import { filterRecordsByDataScope, hasStaffPermission, requirePermission, requireStaffAuth } from '../auth.ts';
 import {
@@ -1661,8 +1662,9 @@ export function createCrmModulesRouter(): Router {
     const pf = db.proformas.find((p) => p.id === req.params.id);
     if (!pf) return res.status(404).json({ ok: false, error: 'پیش‌فاکتور یافت نشد.' });
 
-    let token = pf.shareToken;
+      let token = pf.shareToken;
     const now = new Date().toISOString();
+    let shareTokenErr: string | null = null;
     crmRepo.update((d) => {
       const target = d.proformas.find((p) => p.id === req.params.id)!;
       if (!target.shareToken) {
@@ -1670,16 +1672,26 @@ export function createCrmModulesRouter(): Router {
       }
       token = target.shareToken;
       target.sharedAt = now;
-      if (target.status === 'proforma_draft' || target.status === 'inquiry_new') {
+      // Only transition to proforma_sent if not already there; generating a share
+      // link for an already-sent proforma should not require a state transition.
+      if (target.status !== 'proforma_sent') {
+        const transitionErr = validateProformaStatusTransition(target.status as any, 'proforma_sent');
+        if (transitionErr) {
+          shareTokenErr = transitionErr;
+          return;
+        }
         target.status = 'proforma_sent';
+        target.timeline.unshift({
+          id: `ptl-${crypto.randomUUID()}`,
+          action: 'ایجاد لینک اختصاصی مشاهده و تایید آنلاین مشتری',
+          actor: ctx.user.fullName,
+          timestamp: formatPersianDateTime(),
+        });
       }
-      target.timeline.unshift({
-        id: `ptl-${crypto.randomUUID()}`,
-        action: 'ایجاد لینک اختصاصی مشاهده و تایید آنلاین مشتری',
-        actor: ctx.user.fullName,
-        timestamp: formatPersianDateTime(),
-      });
     });
+    if (shareTokenErr) {
+      return res.status(409).json({ ok: false, code: 'PROFORMA_INVALID_TRANSITION', error: shareTokenErr });
+    }
 
     res.json({
       ok: true,
@@ -1722,6 +1734,7 @@ export function createCrmModulesRouter(): Router {
 
     const now = new Date().toISOString();
     let updatedPf: any;
+    let decisionErr: string | null = null;
     crmRepo.update((d) => {
       const target = d.proformas.find((p) => p.id === pf.id)!;
       const cleanNote = note ? String(note).trim() : '';
@@ -1731,6 +1744,12 @@ export function createCrmModulesRouter(): Router {
         target.selectedPaymentMethod = selectedPaymentMethod;
       }
 
+      const nextStatus = decision === 'approve' ? 'customer_approved' : 'revision_requested';
+      const transitionErr = validateProformaStatusTransition(target.status as any, nextStatus);
+      if (transitionErr) {
+        decisionErr = transitionErr;
+        return;
+      }
       if (decision === 'approve') {
         target.status = 'customer_approved';
         target.approvedAt = formatPersianDateTime();
@@ -1784,6 +1803,9 @@ export function createCrmModulesRouter(): Router {
         createdAt: now,
       });
     });
+    if (decisionErr) {
+      return res.status(409).json({ ok: false, code: 'PROFORMA_INVALID_TRANSITION', error: decisionErr });
+    }
 
     res.json({ ok: true, data: updatedPf });
   });

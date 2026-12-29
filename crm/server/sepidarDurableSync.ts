@@ -189,6 +189,36 @@ export async function readSepidarOperationalPage(env:NodeJS.ProcessEnv,resource:
   });
 }
 
+/** Read a bounded page from any selected, persisted source snapshot.
+ * This is the CRM-side read model for the resource chooser; it never calls Sepidyar.
+ */
+export async function readSepidarResourceSnapshotPage(env:NodeJS.ProcessEnv,resource:SepidarV101Resource,offset=0) {
+  const pageSize=50;
+  const empty=(status:string)=>({status,readAt:null as string|null,total:0,records:[] as Record<string,unknown>[],hasMore:false,offset});
+  if(!isSepidarV101Resource(resource)||!Number.isSafeInteger(offset)||offset<0||offset>100000)throw new Error('SEPIDAR_PAGE_INVALID');
+  if(!sepidarDurableSyncEnabled(env))return empty('disabled');
+  return withStore(env,async client=>{
+    const binding=sepidarReadSessionBinding(env);
+    const config=(await client.query(`SELECT enabled,state,resources,generation FROM crm.sepidar_sync_config
+      WHERE id=1 AND source_binding=$1 FOR SHARE`,[binding])).rows[0];
+    if(!config?.enabled)return empty('disabled');
+    if(!config.resources.includes(resource))return empty('not_selected');
+    const snapshot=(await client.query(`SELECT read_at::text AS read_at,row_count,
+      (read_at>=now()-interval '120 seconds' AND read_at<=now()) AS recent
+      FROM crm.sepidar_sync_snapshots WHERE source_binding=$1 AND resource=$2 AND generation=$3`,
+      [binding,resource,config.generation])).rows[0];
+    if(!snapshot)return empty('pending');
+    const result=await client.query(`SELECT entry AS row FROM crm.sepidar_sync_snapshots s
+      CROSS JOIN LATERAL jsonb_array_elements(s.rows) WITH ORDINALITY AS r(entry,position)
+      WHERE s.source_binding=$1 AND s.resource=$2 AND s.generation=$3
+      ORDER BY position LIMIT $4 OFFSET $5`,
+      [binding,resource,config.generation,pageSize+1,offset]);
+    return {status:snapshot.recent&&config.state==='ok'?'recent':'stale',readAt:String(snapshot.read_at),
+      total:Number(snapshot.row_count),records:result.rows.slice(0,pageSize).map(row=>row.row as Record<string,unknown>),
+      hasMore:result.rows.length>pageSize,offset};
+  });
+}
+
 /** A confirmed, source-bound link is required before displaying customer financial data.
  * Reconfiguration invalidates approval until the admin confirms the same identity again.
  * Editable CRM accounting codes are never sufficient authorization on their own.

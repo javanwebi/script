@@ -602,7 +602,11 @@ export function createDossierRouter(): Router {
           (ci) => ci.sku.toLowerCase() === String(it.sku).toLowerCase()
         );
         if (catalogItem) {
-          const gradePrice = catalogItem.prices?.[contact.priceListId] || catalogItem.basePrice;
+          const plId = contact.priceListId;
+          const gradePrice =
+            plId && catalogItem.prices?.[plId] !== undefined
+              ? catalogItem.prices[plId]
+              : catalogItem.basePrice;
           if (gradePrice > 0) {
             unitPrice = gradePrice;
             priceSource = 'price_list';

@@ -34,6 +34,7 @@ interface SettingsViewProps {
   settingsLists?: CrmSettingsLists;
   onRefreshBootstrap?: () => Promise<void>;
   onShowToast?: (msg: string, type?: 'success' | 'error') => void;
+  session?: any;
 }
 
 export default function SettingsView({
@@ -49,6 +50,7 @@ export default function SettingsView({
   settingsLists,
   onRefreshBootstrap,
   onShowToast,
+  session,
 }: SettingsViewProps) {
   const [activeTab, setActiveTab] = useState<SettingsTabId>(initialTab);
 
@@ -132,6 +134,7 @@ export default function SettingsView({
               settingsLists={settingsLists || bootstrap?.settingsLists}
               onRefreshBootstrap={onRefreshBootstrap}
               onShowToast={onShowToast}
+              session={session}
             />
           )}
       </div>

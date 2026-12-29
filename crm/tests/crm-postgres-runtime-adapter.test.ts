@@ -16,13 +16,14 @@ function makeRepository() {
   const webhookStatuses = new Map<string, 'processing' | 'processed' | 'failed'>();
 
   const repository = {
+    async readRevision() { return String(revision); },
     async readVersioned() {
       return { snapshot: structuredClone(state), revision: String(revision) };
     },
     async update<T>(
       _roots: readonly (keyof CrmDatabase)[],
-      mutator: (db: CrmDatabase) => T,
-      options: { completeWebhookEventIds?: readonly string[] } = {},
+      mutator: (db: CrmDatabase) => T | readonly import('../server/db.ts').OutboxEvent[],
+      options: { completeWebhookEventIds?: readonly string[]; outboxEvents?: readonly import('../server/db.ts').OutboxEvent[] } = {},
     ): Promise<T> {
       const next = structuredClone(state);
       const result = mutator(next);
@@ -31,8 +32,8 @@ function makeRepository() {
       }
       state = next;
       for (const eventId of options.completeWebhookEventIds || []) webhookStatuses.set(eventId, 'processed');
-      if (_roots.length || options.completeWebhookEventIds?.length) revision += 1;
-      return result;
+      if (_roots.length || options.completeWebhookEventIds?.length || options.outboxEvents?.length) revision += 1;
+      return result as T;
     },
     async claimWebhookEventId(eventId: string): Promise<'claimed' | 'processed' | 'processing'> {
       const current = webhookStatuses.get(eventId);
@@ -70,6 +71,51 @@ function makeRepository() {
   };
   return repository;
 }
+
+test('runtime retries aborted serialization transactions without repeating the domain operation', async () => {
+  const repository = makeRepository();
+  const originalUpdate = repository.update.bind(repository);
+  let attempts = 0;
+  let operations = 0;
+  repository.update = async (...args: Parameters<typeof repository.update>) => {
+    attempts++;
+    if (attempts === 1) throw Object.assign(new Error('serialization failure'), { code: '40001' });
+    return originalUpdate(...args);
+  };
+  const runtime = createPostgresCrmRuntime(repository);
+  const restore = installCrmRepositoryAdapter(runtime.adapter);
+  try {
+    await runtime.runWithSnapshot(() => {
+      operations++;
+      crmRepo.update((db) => { db.contacts[0].name = 'Persisted'; });
+    });
+    assert.equal(attempts, 2);
+    assert.equal(operations, 1);
+    assert.equal(repository.getState().contacts[0].name, 'Persisted');
+  } finally {
+    restore();
+  }
+});
+
+test('runtime does not retry an ambiguous connection failure', async () => {
+  const repository = makeRepository();
+  let attempts = 0;
+  repository.update = async () => {
+    attempts++;
+    throw Object.assign(new Error('connection lost'), { code: '08006' });
+  };
+  const runtime = createPostgresCrmRuntime(repository);
+  const restore = installCrmRepositoryAdapter(runtime.adapter);
+  try {
+    await assert.rejects(runtime.runWithSnapshot(() => {
+      crmRepo.update((db) => { db.contacts[0].name = 'Persisted'; });
+    }), /connection lost/);
+    assert.equal(attempts, 1);
+    assert.equal(repository.getState().contacts[0].name, 'Original');
+  } finally {
+    restore();
+  }
+});
 
 test('PostgreSQL runtime commits legacy synchronous CRM mutations and forbids access outside a transaction', async () => {
   const repository = makeRepository();
@@ -239,4 +285,26 @@ test('PostgreSQL webhook claims complete only with successful writes and are rel
   } finally {
     await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
   }
+});
+
+
+test('unchanged PostgreSQL revision does not reload the whole snapshot after cache TTL', async () => {
+  const repository = makeRepository();
+  const originalRead = repository.readVersioned.bind(repository);
+  let fullReads = 0;
+  repository.readVersioned = async () => { fullReads++; return originalRead(); };
+  const runtime = createPostgresCrmRuntime(repository);
+  await runtime.warm();
+  assert.equal(fullReads, 1);
+  await new Promise(resolve => setTimeout(resolve, 1050));
+  await runtime.warm();
+  assert.equal(fullReads, 1);
+  const updated = structuredClone(repository.getState());
+  updated.contacts[0].name = 'External committed change';
+  repository.replaceState(updated);
+  await new Promise(resolve => setTimeout(resolve, 1050));
+  await runtime.runWithSnapshot(() => {
+    assert.equal(runtime.adapter.read().contacts[0].name, 'External committed change');
+  });
+  assert.equal(fullReads, 2);
 });

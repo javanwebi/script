@@ -79,9 +79,9 @@ test('full CRM source snapshot imports and round-trips across every normalized P
     const tables = await loadRelationalTableMetadata(database());
     const planned = buildRelationalRows(source, rules, tables);
     assert.equal(planned.orderedTables.length, 131);
-    assert.equal(CRM_RUNTIME_MANAGED_TABLES.size, 3);
-    assert.equal(planned.orderedTables.length + CRM_RUNTIME_MANAGED_TABLES.size, 134);
-    assert.equal(tables.size, 134);
+    assert.equal(CRM_RUNTIME_MANAGED_TABLES.size, 4);
+    assert.equal(planned.orderedTables.length + CRM_RUNTIME_MANAGED_TABLES.size, 135);
+    assert.equal(tables.size, 135);
     const classifiedTables = new Set([...planned.orderedTables, ...CRM_RUNTIME_MANAGED_TABLES]);
     assert.deepEqual([...tables.keys()].filter(table => !classifiedTables.has(table)), []);
     const runtimeManagedRows: Record<string, number> = {};
@@ -96,7 +96,16 @@ test('full CRM source snapshot imports and round-trips across every normalized P
     });
 
     const reloaded = await loadRelationalSnapshot(database(), { mappingPath });
-    assert.equal(reloaded.orderedSpecs.length + CRM_RUNTIME_MANAGED_TABLES.size, 134);
+    let scopedSelects = 0;
+    const scoped = await loadRelationalSnapshot({ query: async (sql, values) => {
+      if (/^SELECT \* FROM crm\./i.test(sql)) scopedSelects++;
+      return database().query(sql, values);
+    } }, { mappingPath, roots: ['users', 'meta'] });
+    assert.deepEqual(scoped.snapshot.users, reloaded.snapshot.users);
+    assert.equal(scoped.snapshot.priceListItems.length, 0);
+    assert.ok(scopedSelects < reloaded.orderedSpecs.length / 2, 'root replacement must not read unrelated CRM tables');
+    assert.equal(await new PostgresCrmRepository().readRevision(), reloaded.revision);
+    assert.equal(reloaded.orderedSpecs.length + CRM_RUNTIME_MANAGED_TABLES.size, 135);
     assert.equal(reloaded.snapshot.contacts.length, source.contacts.length);
     assert.deepEqual(reloaded.snapshot.users, source.users);
     assert.deepEqual(reloaded.snapshot.userSessions, source.userSessions);

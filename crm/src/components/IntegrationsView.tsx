@@ -37,6 +37,8 @@ import {
 } from '../types';
 import { crmApi } from '../services/crmApi';
 import { SepidarResourcesPreviewPanel } from './SepidarResourcesPreviewPanel';
+import { SepidyarLoginImportPanel } from './SepidyarLoginImportPanel';
+import { getStaffBearerToken } from '../services/crmApi';
 import { formatIRR, toPersianDigits } from '../utils/persian';
 
 interface IntegrationsViewProps {
@@ -513,6 +515,23 @@ export async function submitWebsiteOrderToCrm(payload: {
               <SepidarResourcesPreviewPanel
                 central
                 kinds={['customers','products','prices','warehouses','stock','proformas','invoices','units','properties','customerGroups','saleTypes','currencies','administrativeDivisions']}
+              />
+            )}
+
+            {isSepidar && (
+              <SepidyarLoginImportPanel
+                request={async (options, requestPath) => {
+                  const token = getStaffBearerToken();
+                  return fetch(requestPath, {
+                    ...options,
+                    credentials: 'same-origin',
+                    cache: 'no-store',
+                    headers: {
+                      ...((options.headers as Record<string, string>) || {}),
+                      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+                    },
+                  });
+                }}
               />
             )}
 

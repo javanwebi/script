@@ -42,6 +42,8 @@ jobs:
             crm/tests/crm-preview-mode.test.ts \
             crm/tests/sepidar-sync.test.ts \
             crm/tests/sepidar-customer-import.test.ts \
+            crm/tests/sepidyar-gateway.test.ts \
+            crm/tests/sepidyar-gateway-provisioning.test.ts \
             crm/tests/crm-http-security.test.ts \
             crm/tests/crm-module-pagination.test.ts \
             crm/tests/finance-ledger-currency.test.ts \

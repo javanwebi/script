@@ -60,7 +60,34 @@ function buildSnapshotSkeleton(rules: MappingRule[]): Record<string, any> {
   return snapshot;
 }
 
+const relationalMetadataCache = new Map<string, { tables: Map<string, RelationalTableMeta>; cachedAt: number }>();
+const RELATIONAL_METADATA_CACHE_TTL_MS = 5 * 60_000;
+
+function relationalMetadataCacheKey(): string | null {
+  const raw = process.env.DATABASE_URL;
+  // Pure mapper/unit fixtures may use a mock executor without a configured
+  // database. Do not share their schema metadata across unrelated fixtures.
+  if (!raw) return null;
+  const url = new URL(raw);
+  // Never include credentials or query parameters in the cache key.
+  return [url.protocol, url.hostname, url.port, url.pathname, process.env.DATABASE_SCHEMA || 'crm'].join('|');
+}
+
+/** Explicitly invalidate metadata after DDL/migrations; cache is scoped to the configured database. */
+export function invalidateRelationalTableMetadata(): void {
+  const cacheKey = relationalMetadataCacheKey();
+  if (cacheKey) relationalMetadataCache.delete(cacheKey);
+}
+
 export async function loadRelationalTableMetadata(client: SqlExecutor): Promise<Map<string, RelationalTableMeta>> {
+  // node-postgres returns a different pooled client for each transaction.
+  // Keying by that transient client defeats caching and reloads all catalog
+  // tables on every request; use the configured database identity instead.
+  const cacheKey = relationalMetadataCacheKey();
+  const cached = cacheKey ? relationalMetadataCache.get(cacheKey) : undefined;
+  if (cached && Date.now() - cached.cachedAt < RELATIONAL_METADATA_CACHE_TTL_MS) {
+    return cached.tables;
+  }
   // node-postgres clients serialize queries; run these sequentially to avoid
   // queuing concurrent client.query() calls on the same connection.
   const columnResult = await client.query(
@@ -102,6 +129,7 @@ export async function loadRelationalTableMetadata(client: SqlExecutor): Promise<
       referencedColumn: row.referenced_column,
     });
   }
+  if (cacheKey) relationalMetadataCache.set(cacheKey, { tables, cachedAt: Date.now() });
   return tables;
 }
 
@@ -294,7 +322,7 @@ declare const __CRM_RELEASE_MAPPING_TEXT__: string | undefined;
 
 export async function loadRelationalSnapshot(
   client: SqlExecutor,
-  options: { mappingPath?: string } = {},
+  options: { mappingPath?: string; roots?: readonly string[] } = {},
 ): Promise<RelationalSnapshot> {
   const root = repositoryRoot();
   const mappingPath = options.mappingPath || path.join(root, 'crm', 'docs', 'POSTGRESQL_FIELD_MAPPING.md');
@@ -316,6 +344,10 @@ export async function loadRelationalSnapshot(
   const revision = String(metadataResult.rows[0].updated_at || '');
   const tables = await loadRelationalTableMetadata(client);
   if (adopted && (!tables.get('staff_users')?.columns.has('auth_user_id') || !tables.get('user_sessions')?.columns.has('auth_session_id'))) {
+    // Do not retain an incomplete schema snapshot after a failed validation.
+    // Provisioning/migration may add these columns before the next retry on
+    // the same database executor.
+    invalidateRelationalTableMetadata();
     throw new Error('CRM_ADOPTED_AUTH_SCHEMA_MISMATCH');
   }
   const jsonColumns = [...tables.values()].flatMap((table) =>
@@ -324,7 +356,14 @@ export async function loadRelationalSnapshot(
         (column.dataType === 'json' || column.dataType === 'jsonb') &&
         // Migration 0006 stores only bounded, validated vendor read projections here.
         // This cache is not part of the CRM business snapshot or repository write plan.
-        !(table.name === 'sepidar_sync_snapshots' && columnName === 'rows' && column.dataType === 'jsonb'))
+        !(table.name === 'sepidar_sync_snapshots' && columnName === 'rows' && column.dataType === 'jsonb') &&
+        // Sepidyar Gateway v1 stores bounded, validated source snapshots separately
+        // from the CRM business snapshot, matching the native V101 read projection.
+        !(table.name === 'sepidyar_v1_sync_snapshots' && columnName === 'rows' && column.dataType === 'jsonb') &&
+        // The transactional outbox is infrastructure, not part of the CRM
+        // business snapshot or relational mapping. Its bounded event payload
+        // is intentionally JSONB for durable event replay.
+        !(table.name === 'event_outbox' && columnName === 'payload' && column.dataType === 'jsonb'))
       .map(([column]) => table.name + '.' + column)
   );
   if (jsonColumns.length) {
@@ -333,19 +372,50 @@ export async function loadRelationalSnapshot(
 
   const { snapshotSkeleton, specs, orderedSpecs } = makeRelationalSchemaPlan(rules, tables);
   const snapshot = snapshotSkeleton;
+  // Root-scoped replacement transactions need only their declared collections
+  // and mapping ancestors. Unrelated business tables are never read or written.
+  const selectedTables = new Set<string>();
+  const include = (spec: RelationalTableSpec) => {
+    if (selectedTables.has(spec.name)) return;
+    selectedTables.add(spec.name);
+    if (spec.parent) {
+      const parent = specs.get(spec.parent.referencedTable);
+      if (!parent) throw new Error('CRM parent specification missing: ' + spec.name);
+      include(parent);
+    }
+  };
+  for (const spec of orderedSpecs) {
+    if (!options.roots || options.roots.includes(spec.prefix[0].key)) include(spec);
+  }
+  const readSpecs = orderedSpecs.filter(spec => selectedTables.has(spec.name));
   const rowsByTable = new Map<string, Record<string, any>[]>();
   const contextsByTable = new Map<string, Map<string, any>>();
   const rowKeys = new Map<string, unknown>();
 
-  for (const spec of orderedSpecs) {
+  // Fetch every selected CRM table in one PostgreSQL round-trip. A single
+  // statement runs inside the caller's existing REPEATABLE READ transaction,
+  // preserving a consistent snapshot while eliminating 100+ sequential RTTs.
+  const tableQueries = readSpecs.map((spec, index) => {
     const table = tables.get(spec.name);
     if (!table) throw new Error('جدول CRM در schema مقصد وجود ندارد: ' + spec.name);
+    if (!table.primaryKey[0]) throw new Error('کلید اصلی جدول CRM مشخص نیست: ' + spec.name);
+    const relation = 'crm.' + quoteIdentifier(spec.name);
+    const where = spec.name === 'webhook_inbox' ? " WHERE status='processed'" : '';
+    const order = orderByForTable(spec, table).replace(/^ ORDER BY /, '');
+    const aggregateOrder = order ? ' ORDER BY ' + order : '';
+    return "SELECT " + index + "::int AS table_index, COALESCE(jsonb_agg(to_jsonb(t)" + aggregateOrder + "), '[]'::jsonb) AS rows FROM " + relation + " AS t" + where;
+  });
+  const groupedResult = await client.query(tableQueries.join(' UNION ALL ') + ' ORDER BY table_index');
+  for (const item of groupedResult.rows) {
+    const spec = readSpecs[Number(item.table_index)];
+    if (!spec) throw new Error('CRM grouped snapshot returned an unknown table index.');
+    rowsByTable.set(spec.name, Array.isArray(item.rows) ? item.rows : []);
+  }
+
+  for (const spec of readSpecs) {
+    const table = tables.get(spec.name)!;
     const primaryKey = table.primaryKey[0];
-    if (!primaryKey) throw new Error('کلید اصلی جدول CRM مشخص نیست: ' + spec.name);
-    const query = 'SELECT * FROM crm.' + quoteIdentifier(spec.name) + (spec.name === 'webhook_inbox' ? " WHERE status='processed'" : '') + orderByForTable(spec, table);
-    const result = await client.query(query);
-    const rows = result.rows;
-    rowsByTable.set(spec.name, rows);
+    const rows = rowsByTable.get(spec.name) || [];
     const contexts = new Map<string, any>();
     contextsByTable.set(spec.name, contexts);
 
@@ -390,7 +460,7 @@ export async function loadRelationalSnapshot(
 
   // Match children within the actual database parent, not the global query order.
   // Source parent order and lexical SQL parent-ID order are not equivalent.
-  for (const spec of orderedSpecs) {
+  for (const spec of readSpecs) {
     const table = tables.get(spec.name)!;
     const primaryKey = table.primaryKey[0];
     const rows = rowsByTable.get(spec.name) || [];
@@ -400,33 +470,53 @@ export async function loadRelationalSnapshot(
     }
     const remaining = new Set(rows);
     const parentSpec = spec.parent ? specs.get(spec.parent.referencedTable)! : undefined;
+    // Keep insertion order, while avoiding a scan of every remaining row for
+    // every context. Child rows are partitioned by their real parent and rows
+    // with an id can be matched directly inside that partition.
+    const groups = new Map<string, Set<Record<string, any>>>();
+    const ids = new Map<string, Map<string, Set<Record<string, any>>>>();
+    for (const row of rows) {
+      const groupKey = spec.parent ? String(row[spec.parent.column]) : '';
+      if (!groups.has(groupKey)) groups.set(groupKey, new Set());
+      groups.get(groupKey)!.add(row);
+      if (row.id !== undefined) {
+        if (!ids.has(groupKey)) ids.set(groupKey, new Map());
+        const groupIds = ids.get(groupKey)!;
+        const id = String(row.id);
+        if (!groupIds.has(id)) groupIds.set(id, new Set());
+        groupIds.get(id)!.add(row);
+      }
+    }
     for (const context of contexts) {
       const parentContext = parentSpec ? context.ancestors.get(sourcePathForDebug(parentSpec.prefix)) : undefined;
       const parentKey = parentContext && parentSpec ? rowKeys.get(parentSpec.name + '|' + parentContext.sourceKey) : undefined;
       if (spec.parent && parentKey === undefined) throw new Error('CRM parent key missing: ' + spec.name);
-      const candidates = [...remaining].filter(row => !spec.parent || String(row[spec.parent.column]) === String(parentKey));
+      const groupKey = spec.parent ? String(parentKey) : '';
+      const candidates = groups.get(groupKey) || new Set<Record<string, any>>();
       let match: Record<string, any> | undefined;
       if (spec.mode === 'map') {
-        match = candidates.find(row => {
+        match = [...candidates].find(row => {
           const key = row.field_key ?? row.header_name ?? row.map_key;
           if (String(key) !== context.mapKey) return false;
           if (spec.name === 'roles_permissions' || spec.name === 'staff_users_permission_overrides') return row.value === context.value;
           return true;
         });
       } else if (spec.name === 'webhook_inbox') {
-        match = candidates.find(row => String(row.id) === String(context.value));
+        match = ids.get(groupKey)?.get(String(context.value))?.values().next().value;
       } else if (spec.mode === 'single') {
-        match = candidates[0];
+        match = candidates.values().next().value;
       } else if (context.value && typeof context.value === 'object' && context.value.id !== undefined) {
-        match = candidates.find(row => String(row.id) === String(context.value.id));
+        match = ids.get(groupKey)?.get(String(context.value.id))?.values().next().value;
       } else {
-        match = candidates[0]; // already ordered by position within parent
+        match = candidates.values().next().value; // ordered by position within parent
       }
       if (!match) throw new Error('CRM source key could not be matched: ' + spec.name);
       const key = spec.name + '|' + context.sourceKey;
       if (rowKeys.has(key)) throw new Error('Duplicate CRM source key: ' + spec.name);
       rowKeys.set(key, match[primaryKey]);
       remaining.delete(match);
+      candidates.delete(match);
+      if (match.id !== undefined) ids.get(groupKey)?.get(String(match.id))?.delete(match);
     }
     if (remaining.size) throw new Error('Unmatched CRM rows: ' + spec.name);
   }

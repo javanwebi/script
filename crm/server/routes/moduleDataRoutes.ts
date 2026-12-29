@@ -1,6 +1,5 @@
 import { Router, Request, Response } from 'express';
 import {
-  canAccessCrmRecord,
   filterCrmRecordsByScope,
 } from '../authorization.ts';
 import { hasStaffPermission, requireStaffAuth } from '../auth.ts';
@@ -15,6 +14,31 @@ type ModuleSpec = {
   sort: string[];
   sensitiveFinancial?: boolean;
 };
+
+// Short-lived, revision-keyed cache for identical authorized list requests.
+// The cache is deliberately small and per-session: permission changes, user scope,
+// filters, and every committed CRM revision produce a different key.
+const MODULE_RESPONSE_CACHE_TTL_MS = 10_000;
+const MODULE_RESPONSE_CACHE_MAX = 400;
+const moduleResponseCache = new Map<string, { expiresAt: number; payload: Record<string, unknown> }>();
+
+function moduleResponseCacheKey(
+  req: Request,
+  db: CrmDatabase,
+  ctx: NonNullable<Request['staffAuth']>,
+): string {
+  return JSON.stringify([
+    String(db.meta?.updatedAt || ''),
+    ctx.user.id,
+    ctx.sessionId,
+    ctx.dataScope,
+    ctx.user.departmentId || '',
+    ctx.isSuperAdmin,
+    ctx.permissions,
+    ctx.commercialLimits,
+    req.originalUrl,
+  ]);
+}
 
 const MODULES: Record<string, ModuleSpec> = {
   contacts: {
@@ -96,6 +120,17 @@ function canReadFinancials(req: Request): boolean {
 }
 
 function listModule(req: Request, res: Response, spec: ModuleSpec) {
+  const requestStartedAt = performance.now();
+  const timings: string[] = [];
+  let phaseStartedAt = requestStartedAt;
+  const mark = (name: string) => {
+    timings.push(`${name};dur=${(performance.now() - phaseStartedAt).toFixed(1)}`);
+    phaseStartedAt = performance.now();
+  };
+  const finishTiming = () => {
+    mark('module_total');
+    res.setHeader('Server-Timing', timings.join(', '));
+  };
   const ctx = req.staffAuth;
   if (!ctx) return res.status(401).json({ ok: false, code: 'AUTH_REQUIRED' });
   if (spec.sensitiveFinancial) {
@@ -105,18 +140,38 @@ function listModule(req: Request, res: Response, spec: ModuleSpec) {
   }
 
   const db = crmRepo.read();
+  mark('repo_read');
+  const cacheKey = moduleResponseCacheKey(req, db, ctx);
+  const cached = moduleResponseCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) {
+    // Refresh insertion order for bounded LRU eviction.
+    moduleResponseCache.delete(cacheKey);
+    moduleResponseCache.set(cacheKey, cached);
+    res.setHeader('Server-Timing', 'module_cache;desc="revision-keyed response cache", module_total;dur=0');
+    return res.json(cached.payload);
+  }
+  if (cached) moduleResponseCache.delete(cacheKey);
+
   const source = (db[spec.collection] || []) as Array<Record<string, any>>;
-  let records = filterCrmRecordsByScope(source, ctx, db).filter((record) => canAccessCrmRecord(record, ctx, db));
+  let records = [...filterCrmRecordsByScope(source, ctx, db)];
   // Website requests enter the existing CRM as website-sourced proformas. Project
   // those same records into the sales inbox; never synthesize or fuzzy-match IDs.
   if (spec.collection === 'inquiries' && hasStaffPermission(ctx, 'proformas', 'view')) {
     const websiteProformas = filterCrmRecordsByScope(db.proformas, ctx, db)
-      .filter((record) => record.source === 'website_sanatpish' && canAccessCrmRecord(record, ctx, db));
+      .filter((record) => record.source === 'website_sanatpish');
     const replacedInquiryIds = new Set<string>();
+    const inquiriesByExternalId = new Map<string, Record<string, any>[]>();
+    for (const inquiry of records) {
+      const externalId = String(inquiry.externalInquiryId || inquiry.externalId || '');
+      if (!externalId) continue;
+      const matches = inquiriesByExternalId.get(externalId) || [];
+      matches.push(inquiry);
+      inquiriesByExternalId.set(externalId, matches);
+    }
     const projected = websiteProformas.map((record) => {
       const externalInquiryId = String(record.externalInquiryId || record.externalId || '');
       const exactMatches = externalInquiryId
-        ? records.filter((inquiry) => String(inquiry.externalInquiryId || inquiry.externalId || '') === externalInquiryId)
+        ? (inquiriesByExternalId.get(externalInquiryId) || [])
         : [];
       // Collapse a mirrored website inquiry only when its external identifier matches
       // one CRM inquiry uniquely. Ambiguous IDs stay separate; never guess by name/phone.
@@ -137,7 +192,7 @@ function listModule(req: Request, res: Response, spec: ModuleSpec) {
         phone: record.buyer?.phone || record.buyer?.mobile || linkedInquiry?.phone || '',
         contactId: record.contactId || linkedInquiry?.contactId,
         assignedUserId: linkedInquiry?.assignedUserId,
-        assignedExpert: record.assignedExpert || linkedInquiry?.assignedExpert || '',
+        assignedExpert: record.assignedExpert ?? linkedInquiry?.assignedExpert ?? '',
         priority: linkedInquiry?.priority,
         slaDeadlineAt: linkedInquiry?.slaDeadlineAt,
         status: status === 'inquiry_new' ? 'new'
@@ -204,7 +259,7 @@ function listModule(req: Request, res: Response, spec: ModuleSpec) {
   const pageSize = parsePositiveInt(req.query.pageSize, 25, 500);
   const start = (page - 1) * pageSize;
   const data = records.slice(start, start + pageSize);
-  return res.json({
+  const payload = {
     ok: true,
     version: db.meta.updatedAt,
     data,
@@ -214,7 +269,59 @@ function listModule(req: Request, res: Response, spec: ModuleSpec) {
     totalPages: Math.ceil(total / pageSize),
     sort: sortField,
     direction: direction === 1 ? 'asc' : 'desc',
-  });
+  };
+  moduleResponseCache.set(cacheKey, { expiresAt: Date.now() + (spec.collection === 'inquiries' && req.query.status === 'overdue' ? 300 : MODULE_RESPONSE_CACHE_TTL_MS), payload });
+  while (moduleResponseCache.size > MODULE_RESPONSE_CACHE_MAX) {
+    const oldest = moduleResponseCache.keys().next().value;
+    if (oldest === undefined) break;
+    moduleResponseCache.delete(oldest);
+  }
+  mark('filter_sort_page_serialize');
+  finishTiming();
+  return res.json(payload);
+}
+
+// ISS-012: Cross-module global search API.
+// Searches contacts, proformas, orders, inquiries, and deals in parallel.
+// Returns combined results with module labels so the frontend can render
+// a unified search results page without being tied to any single module filter.
+function globalSearch(req: Request, res: Response): void {
+  const ctx = req.staffAuth;
+  if (!ctx) { res.status(401).json({ ok: false, code: 'AUTH_REQUIRED' }); return; }
+  const q = String(req.query.q || '').trim();
+  if (!q) { res.status(400).json({ ok: false, code: 'QUERY_REQUIRED' }); return; }
+  const limit = parsePositiveInt(req.query.limit, 20, 100);
+  const db = crmRepo.read();
+  const qLower = q.toLocaleLowerCase();
+  const results: Array<{ module: string; id: string; title: string; subtitle?: string; url: string }> = [];
+
+  const addResults = (module: string, records: any[], titleField: string, urlPrefix: string, subtitleField?: string) => {
+    for (const record of records) {
+      const title = String(record[titleField] || record.id || '');
+      const subtitle = subtitleField ? String(record[subtitleField] || '') : undefined;
+      if (title.toLocaleLowerCase().includes(qLower) || (subtitle && subtitle.toLocaleLowerCase().includes(qLower))) {
+        results.push({ module, id: record.id, title, subtitle, url: `${urlPrefix}/${record.id}` });
+      }
+    }
+  };
+
+  const contactScope = filterCrmRecordsByScope(db.contacts || [], ctx, db);
+  addResults('contacts', contactScope, 'name', '/crm/contacts', 'companyName');
+
+  const proformaScope = filterCrmRecordsByScope(db.proformas || [], ctx, db);
+  addResults('proformas', proformaScope, 'proformaSerial', '/crm/proformas', 'customerName');
+
+  const orderScope = filterCrmRecordsByScope(db.orders || [], ctx, db);
+  addResults('orders', orderScope, 'orderNumber', '/crm/orders', 'customerName');
+
+  const inquiryScope = filterCrmRecordsByScope(db.inquiries || [], ctx, db);
+  addResults('inquiries', inquiryScope, 'title', '/crm/inquiries', 'customerName');
+
+  const dealScope = filterCrmRecordsByScope(db.deals || [], ctx, db);
+  addResults('deals', dealScope, 'title', '/crm/deals', 'customerName');
+
+  results.sort((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base' }));
+  res.json({ ok: true, query: q, total: results.length, data: results.slice(0, limit) });
 }
 
 export function createModuleDataRouter(): Router {
@@ -222,6 +329,7 @@ export function createModuleDataRouter(): Router {
   for (const spec of Object.values(MODULES)) {
     router.get(spec.path, requireStaffAuth, (req: Request, res: Response) => listModule(req, res, spec));
   }
+  router.get('/api/crm/global-search', requireStaffAuth, globalSearch);
   return router;
 }
 

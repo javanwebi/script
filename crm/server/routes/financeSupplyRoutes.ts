@@ -1,4 +1,5 @@
 import {checkSepidarSale,sepidarSalesRequired} from '../sepidarSalesGate.ts';
+import { rialValue } from '../salesLifecycle.ts';
 import { Router } from 'express';
 import crypto from 'crypto';
 import {
@@ -16,6 +17,7 @@ import {
   ReturnRequestRecord,
   ShipmentRecord,
   SupplyRequestRecord,
+  validateProformaStatusTransition,
 } from '../db.ts';
 import { hasStaffPermission, requirePermission, requireStaffAuth } from '../auth.ts';
 
@@ -296,6 +298,7 @@ export function createFinanceSupplyRouter(): Router {
     }
     const now = new Date().toISOString();
     let updated!: PaymentRecord;
+    let paymentErr: string | null = null;
 
     crmRepo.update((d) => {
       const pay = d.payments.find((p) => p.id === req.params.id)!;
@@ -314,13 +317,14 @@ export function createFinanceSupplyRouter(): Router {
       if (pay.orderId) {
         const order = d.orders.find((o) => o.id === pay.orderId);
         if (order) {
-          const verifiedTotal = d.payments
+          const verifiedRials = d.payments
             .filter((p) => p.orderId === order.id && p.verificationStatus === 'approved')
-            .reduce((s, p) => s + p.amount, 0);
+            .reduce((s, p) => s + (rialValue(p.amount, p.currency) ?? 0), 0);
+          const payableRials = rialValue(order.payableAmount, order.currency) ?? 0;
           order.financialStatus =
-            verifiedTotal >= order.payableAmount
+            verifiedRials >= payableRials && payableRials > 0
               ? 'paid'
-              : verifiedTotal > 0
+              : verifiedRials > 0
                 ? 'partially_paid'
                 : 'unpaid';
           order.updatedAt = now;
@@ -337,11 +341,23 @@ export function createFinanceSupplyRouter(): Router {
       if (pay.proformaId && decision === 'approved') {
         const pf = d.proformas.find((p) => p.id === pay.proformaId);
         if (pf && pf.status !== 'final_invoice_issued') {
-          pf.status = 'payment_completed';
-          pf.paidAmount = pay.amount;
-          pf.paidAt = formatPersianDateTime();
-          pf.paymentReference = pay.referenceNumber || pay.code;
-          pf.updatedAt = now;
+          // Only mark proforma as payment_completed when the linked order is fully paid,
+          // or when there is no linked order (direct proforma payment).
+          const linkedOrder = pay.orderId ? d.orders.find((o) => o.id === pay.orderId) : undefined;
+          if (linkedOrder && linkedOrder.financialStatus !== 'paid') {
+            // Order not yet fully paid; keep proforma at customer_approved.
+          } else {
+            const transitionErr = validateProformaStatusTransition(pf.status as any, 'payment_completed');
+            if (transitionErr) {
+              paymentErr = transitionErr;
+              return;
+            }
+            pf.status = 'payment_completed';
+            pf.paidAmount = pay.amount;
+            pf.paidAt = formatPersianDateTime();
+            pf.paymentReference = pay.referenceNumber || pay.code;
+            pf.updatedAt = now;
+          }
         }
       }
 
@@ -383,6 +399,9 @@ export function createFinanceSupplyRouter(): Router {
         details: `مبلغ ${pay.amount.toLocaleString()} ${pay.currency}`,
       });
     });
+    if (paymentErr) {
+      return res.status(409).json({ ok: false, code: 'PROFORMA_INVALID_TRANSITION', error: paymentErr });
+    }
 
     res.json({ ok: true, data: updated });
   });

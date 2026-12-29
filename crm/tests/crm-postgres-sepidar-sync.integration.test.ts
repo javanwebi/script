@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {generateKeyPairSync} from 'node:crypto';
 import {database,closeDatabase} from '../../server/db/connection.ts';
-import {configureSepidarDurableSync,disableSepidarDurableSync,runSepidarDurableSyncCycle,sepidarDurableSyncStatus,readSepidarOperationalPage,readSepidarCustomerDossier,checkSepidarSalesEvidence} from '../server/sepidarDurableSync.ts';
+import {configureSepidarDurableSync,disableSepidarDurableSync,runSepidarDurableSyncCycle,sepidarDurableSyncStatus,readSepidarOperationalPage,readSepidarResourceSnapshotPage,readSepidarCustomerDossier,checkSepidarSalesEvidence} from '../server/sepidarDurableSync.ts';
 
 import {checkSepidarSale} from '../server/sepidarSalesGate.ts';
 import express from 'express';
@@ -10,6 +10,7 @@ import {once} from 'node:events';
 import type {AddressInfo} from 'node:net';
 import {crmRepo,installCrmRepositoryAdapter} from '../server/db.ts';
 import {PostgresCrmRepository} from '../server/postgresRepository.ts';
+import {invalidateRelationalTableMetadata} from '../database/relational-snapshot.ts';
 import {createPostgresCrmRuntime} from '../server/postgresRuntime.ts';
 import {crmAuthorizationMiddleware} from '../server/authorization.ts';
 import {createOperationsRouter} from '../server/routes/operationsRoutes.ts';
@@ -68,6 +69,11 @@ test('durable Sepidar GET sync encrypts keys, persists changed stock, fences ove
     assert.equal(page.sourceRecords[0].quantity,3);
     assert.equal(page.sourceRecords[0].productLabel,'Fixture product');
     assert.equal(page.sourceRecords[0].warehouseLabel,'Fixture warehouse');
+    const genericSnapshot=await readSepidarResourceSnapshotPage(env,'stock');
+    assert.equal(genericSnapshot.status,'recent');
+    assert.equal(genericSnapshot.total,1);
+    assert.equal(genericSnapshot.records[0].quantity,3);
+    assert.equal((await readSepidarResourceSnapshotPage(env,'invoices')).status,'not_selected');
     assert.equal((await readSepidarOperationalPage(env,'stock',0,'999')).sourceRecords.length,0);
     assert.equal((await readSepidarOperationalPage(env,'prices')).status,'recent');
     assert.equal(await checkSepidarSalesEvidence(env,['P1'],['prices','stock']),'recent');
@@ -263,8 +269,12 @@ test('durable Sepidar GET sync encrypts keys, persists changed stock, fences ove
       assert.equal((await database().query("SELECT count(*)::int AS n FROM crm.sepidar_sync_snapshots")).rows[0].n>=6,true);
       // The exact cache exception must not weaken the business-schema JSON prohibition.
       await database().query("ALTER TABLE crm.contacts ADD COLUMN ci_forbidden_json jsonb");
+      invalidateRelationalTableMetadata();
       try { await assert.rejects(new PostgresCrmRepository().readVersioned(),/contacts.ci_forbidden_json/); }
-      finally {await database().query("ALTER TABLE crm.contacts DROP COLUMN ci_forbidden_json");}
+      finally {
+        await database().query("ALTER TABLE crm.contacts DROP COLUMN ci_forbidden_json");
+        invalidateRelationalTableMetadata();
+      }
     } finally {
       if(server)await new Promise<void>((resolve,reject)=>server!.close(error=>error?reject(error):resolve()));
       restore();

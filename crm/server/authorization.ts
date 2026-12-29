@@ -64,6 +64,7 @@ export const CRM_ENDPOINT_POLICIES: readonly Policy[] = [
   policy('POST', '/api/crm/contacts/bulk-delete', 'contacts', 'delete'),
   policy('POST', '/api/crm/contacts/:id/portal/provision', 'contacts', 'edit', { record: 'contact' }),
   policy('GET', '/api/crm/contacts/:id/sepidar', 'contacts', 'view', { record: 'contact', special: 'finance-data-read' }),
+  policy('GET', '/api/crm/contacts/:id/sepidyar-documents', 'contacts', 'view', { record: 'contact' }),
   policy('POST', '/api/crm/contacts/:id/sepidar/link', 'integrations', 'edit', { record: 'contact', special: 'super-admin' }),
   policy('GET', '/api/crm/contacts/:id/portal/preview', 'contacts', 'view', { record: 'contact' }),
   policy('POST', '/api/crm/contacts/:id/sync-site', 'integrations', 'edit', { record: 'contact' }),
@@ -95,11 +96,20 @@ export const CRM_ENDPOINT_POLICIES: readonly Policy[] = [
   policy('POST', '/api/integrations/accounting/test', 'integrations', 'view'),
   policy('POST', '/api/integrations/accounting/sync-prices', 'integrations', 'edit'),
   policy('POST', '/api/integrations/accounting/push-deal/:dealId', 'integrations', 'edit', { record: 'deal' }),
+  policy('GET', '/api/crm/sepidar/resources/:resource', 'integrations', 'view', { special: 'super-admin' }),
+  policy('GET', '/api/crm/sepidar/products', 'price_lists', 'view'),
   policy('GET', '/api/crm/sepidar/prices', 'price_lists', 'view'),
   policy('GET', '/api/crm/sepidar/stock', 'supply', 'view'),
   policy('GET', '/api/crm/sepidar/customer-import', 'integrations', 'view'),
+  policy('POST', '/api/crm/sepidar/login-import', 'integrations', 'edit', { special: 'super-admin' }),
   policy('GET', '/api/crm/sepidar/resource-preview', 'integrations', 'view'),
   policy('POST', '/api/crm/sepidar/resource-preview', 'integrations', 'view'),
+  policy('GET', '/api/crm/sepidyar-v1/status', 'integrations', 'view', { special: 'super-admin' }),
+  policy('POST', '/api/crm/sepidyar-v1/configure', 'integrations', 'edit', { special: 'super-admin' }),
+  policy('POST', '/api/crm/sepidyar-v1/sync', 'integrations', 'edit', { special: 'super-admin' }),
+  anyPolicy('GET', '/api/crm/sepidyar-v1/resources/:resource', [
+    grant('price_lists', 'view'), grant('supply', 'view'),
+  ]),
   policy('PUT', '/api/integrations/website/config', 'integrations', 'edit'),
   policy('POST', '/api/integrations/website/api-keys', 'integrations', 'edit'),
   policy('DELETE', '/api/integrations/website/api-keys/:id', 'integrations', 'delete'),
@@ -178,6 +188,7 @@ export const CRM_ENDPOINT_POLICIES: readonly Policy[] = [
   policy('GET', '/api/crm/notifications', 'workspace', 'view'),
   policy('POST', '/api/crm/notifications/read-all', 'workspace', 'edit'),
   anyPolicy('POST', '/api/crm/support/tickets', [grant('inquiries', 'create'), grant('contacts', 'edit')]),
+  policy('POST', '/api/crm/realtime/ticket', 'integrations', 'view'),
   policy('GET', '/api/crm/sms/config', 'sms', 'view'),
   policy('PUT', '/api/crm/sms/config', 'sms', 'edit'),
   policy('POST', '/api/crm/sms/test-connection', 'sms', 'view'),
@@ -375,11 +386,32 @@ const RELATIONS: Array<{ field: string; collection: keyof CrmDatabase }> = [
   { field: 'inquiryId', collection: 'inquiries' },
 ];
 
+type ParentLookup = (collection: keyof CrmDatabase, id: string) => ScopeRecord | undefined;
+
+// The index lives only for one filtering operation; no authorization decision is
+// cached across users, requests, or mutable database revisions.
+function createParentLookup(db: CrmDatabase): ParentLookup {
+  const indexes = new Map<keyof CrmDatabase, Map<string, ScopeRecord>>();
+  return (collection, id) => {
+    let index = indexes.get(collection);
+    if (!index) {
+      index = new Map<string, ScopeRecord>();
+      for (const row of db[collection] as ScopeRecord[]) {
+        // Preserve the exact string-ID/first-match behavior of Array.find.
+        if (typeof row.id === 'string' && !index.has(row.id)) index.set(row.id, row);
+      }
+      indexes.set(collection, index);
+    }
+    return index.get(id);
+  };
+}
+
 export function canAccessCrmRecord(
   record: ScopeRecord,
   ctx: EffectiveStaffContext,
   db: CrmDatabase,
   visited = new Set<string>(),
+  lookup?: ParentLookup,
 ): boolean {
   if (ctx.isSuperAdmin || ctx.dataScope === 'all') return true;
   const key = `${record.id || ''}:${record.entityType || ''}:${record.entityId || ''}`;
@@ -392,7 +424,7 @@ export function canAccessCrmRecord(
   for (const relation of RELATIONS) {
     const id = record[relation.field];
     if (id === undefined || id === null || id === '') continue;
-    const parent = (db[relation.collection] as ScopeRecord[]).find((row) => row.id === String(id));
+    const parent = lookup ? lookup(relation.collection, String(id)) : (db[relation.collection] as ScopeRecord[]).find((row) => row.id === String(id));
     if (!parent) return false;
     linkedParents.push(parent);
   }
@@ -403,17 +435,18 @@ export function canAccessCrmRecord(
     };
     const collection = parentCollection[String(record.entityType)];
     if (!collection) return false;
-    const parent = (db[collection] as ScopeRecord[]).find((row) => row.id === String(record.entityId));
+    const parent = lookup ? lookup(collection, String(record.entityId)) : (db[collection] as ScopeRecord[]).find((row) => row.id === String(record.entityId));
     if (!parent) return false;
     linkedParents.push(parent);
   }
-  if (linkedParents.length) return linkedParents.every((parent) => canAccessCrmRecord(parent, ctx, db, new Set(visited)));
+  if (linkedParents.length) return linkedParents.every((parent) => canAccessCrmRecord(parent, ctx, db, new Set(visited), lookup));
   return assignedToScope(record, ctx, db);
 }
 
 export function filterCrmRecordsByScope<T extends ScopeRecord>(records: T[], ctx: EffectiveStaffContext, db: CrmDatabase): T[] {
   if (ctx.isSuperAdmin || ctx.dataScope === 'all') return records;
-  return records.filter((record) => canAccessCrmRecord(record, ctx, db));
+  const lookup = createParentLookup(db);
+  return records.filter((record) => canAccessCrmRecord(record, ctx, db, new Set(), lookup));
 }
 
 function permissionGranted(ctx: EffectiveStaffContext, grants: Grant[]): boolean {
@@ -735,7 +768,7 @@ function sanitizeResponseFields(value: any, parentKey = '', allowShareToken = fa
   const isStaffProfile = 'passwordHash' in value || ('roleIds' in value && 'username' in value && 'isActive' in value);
   const isPayment = 'verificationStatus' in value && 'dataSource' in value && 'amount' in value && 'legs' in value;
   const isAttachment = 'storedFileName' in value && 'mimeType' in value && 'entityType' in value;
-  const isContact = 'paymentProfile' in value && 'portalAccount' in value && 'priceListId' in value;
+  const isContact = 'paymentProfile' in value && 'portalAccount' in value;
   const isProforma = 'proformaSerial' in value && 'validUntilJalali' in value && 'buyer' in value && 'timeline' in value;
   const isOrder = 'orderNumber' in value && 'financialStatus' in value && 'shippingStatus' in value;
   const isFinalInvoice = 'invoiceSerial' in value && 'publishedToSiteStatus' in value && 'accountingStatus' in value;

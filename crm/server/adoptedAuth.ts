@@ -259,7 +259,15 @@ async function loadAllDepartments() {
 async function loadStaffContext(authUserId: string, sessionId: string): Promise<EffectiveStaffContext | undefined> {
   const user = await loadStaffRecordByAuthId(authUserId);
   if (!user || !user.isActive) return undefined;
-  const roles = await loadRolesForStaff(user.id);
+  // Role grants and department membership are independent reads after the
+  // staff identity is known. Run them concurrently to remove serial DB RTTs
+  // from every authenticated CRM API request.
+  const [roles, departmentRows] = await Promise.all([
+    loadRolesForStaff(user.id),
+    user.departmentId
+      ? database().query('SELECT id,full_name FROM crm.staff_users WHERE department_id=$1 AND is_active=true', [user.departmentId])
+      : Promise.resolve({ rows: [] as DbRow[] }),
+  ]);
   const roleCodes = roles.map((role) => role.code);
   const roleNames = roles.map((role) => role.name);
   const isSuperAdmin = Boolean(user.isPrimaryAdmin) || roleCodes.includes('super_admin');
@@ -282,9 +290,6 @@ async function loadStaffContext(authUserId: string, sessionId: string): Promise<
     canViewFinancials: Boolean(user.commercialLimits.canViewFinancials || isSuperAdmin),
     canViewCostAndProfit: Boolean(user.commercialLimits.canViewCostAndProfit || isSuperAdmin),
   };
-  const departmentRows = user.departmentId
-    ? await database().query('SELECT id,full_name FROM crm.staff_users WHERE department_id=$1 AND is_active=true', [user.departmentId])
-    : { rows: [] as DbRow[] };
   return {
     user,
     sessionId,

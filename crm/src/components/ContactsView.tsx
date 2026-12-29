@@ -81,6 +81,7 @@ const PERSIAN_ALPHABET = [
 interface ContactsViewProps {
   contacts: ContactItem[];
   serverPage?: boolean;
+  totalCount?: number;
   priceLists: PriceList[];
   deals: Deal[];
   proformas?: ProformaItem[];
@@ -96,6 +97,7 @@ interface ContactsViewProps {
 export default function ContactsView({
   contacts,
   serverPage = false,
+  totalCount,
   priceLists,
   deals,
   proformas = [],
@@ -139,7 +141,7 @@ export default function ContactsView({
   const [newAccountingCode, setNewAccountingCode] = useState('');
   const [newCity, setNewCity] = useState('تهران');
   const [newFieldOfActivity, setNewFieldOfActivity] = useState('');
-  const [newPriceListId, setNewPriceListId] = useState(priceLists[0]?.id || 'pl-grade-e');
+  const [newPriceListId, setNewPriceListId] = useState<string | undefined>(priceLists[0]?.id);
   const [newAllowedMethods, setNewAllowedMethods] = useState<PaymentMethodType[]>([]);
   const [newCreditLimit, setNewCreditLimit] = useState('');
   const [newCheckLimit, setNewCheckLimit] = useState('');
@@ -153,7 +155,7 @@ export default function ContactsView({
   const [columnMap, setColumnMap] = useState<Record<string, string>>({});
   const [duplicateStrategy, setDuplicateStrategy] = useState<'merge' | 'duplicate'>('merge');
   const [importDefaultListId, setImportDefaultListId] = useState(
-    priceLists.find((p) => p.isDefault)?.id || priceLists[0]?.id || 'pl-grade-e'
+    priceLists.find((p) => p.isDefault)?.id || priceLists[0]?.id
   );
   const [isImporting, setIsImporting] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -226,7 +228,7 @@ export default function ContactsView({
 
   const realCounts = useMemo(
     () => ({
-      all: contacts.length,
+      all: serverPage && totalCount !== undefined ? totalCount : contacts.length,
       persons: contacts.filter((c) => c.type === 'person').length,
       companies: contacts.filter((c) => c.type === 'company').length,
       activePortals: contacts.filter((c) => c.portalAccount?.enabled).length,
@@ -234,7 +236,7 @@ export default function ContactsView({
         c.paymentProfile?.allowedMethods?.includes('credit')
       ).length,
     }),
-    [contacts]
+    [contacts, serverPage, totalCount]
   );
 
   const hasActiveFilters =

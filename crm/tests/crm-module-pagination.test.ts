@@ -35,7 +35,7 @@ before(async () => {
     actor.isPrimaryAdmin = false;
     actor.roleIds = [];
     actor.dataScope = 'own';
-    actor.permissionOverrides = { inquiries: ['view', 'edit'], proformas: ['view', 'edit'], orders: ['view'] };
+    actor.permissionOverrides = { workspace: ['view'], inquiries: ['view', 'edit'], proformas: ['view', 'edit'], orders: ['view'] };
     db.contacts.push({
       id: 'page-contact', name: 'Page customer', type: 'company', ownerUserId: actor.id,
       createdAtDate: '2026-12-17', rawDate: '2026-12-17', updatedAt: '2026-12-17',
@@ -110,4 +110,46 @@ test('CRM list endpoints apply search, filter, sort and page slicing before retu
 
   const forbidden = await api('/api/crm/modules/shipments?page=1&pageSize=10');
   assert.equal(forbidden.response.status, 403, 'paginated endpoints must keep module permission checks');
+});
+
+
+test('bootstrap delta skips sanitization payload when the authorized snapshot revision is unchanged', async () => {
+  const firstResponse = await fetch(`${baseUrl}/api/crm/bootstrap?delta=1`, {
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'X-CRM-Known-Sections': '{}',
+    },
+  });
+  assert.equal(firstResponse.status, 200);
+  const first = await firstResponse.json() as any;
+  assert.equal(first.ok, true);
+  assert.ok(first.data?.meta?.updatedAt);
+  assert.ok(first.hashes && Object.keys(first.hashes).length > 0);
+
+  const invalidHintResponse = await fetch(`${baseUrl}/api/crm/bootstrap?delta=1`, {
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'X-CRM-Known-Version': String(first.data.meta.updatedAt),
+      'X-CRM-Known-Sections': '{}',
+    },
+  });
+  assert.equal(invalidHintResponse.status, 200);
+  const invalidHint = await invalidHintResponse.json() as any;
+  assert.ok(invalidHint.data?.meta?.updatedAt, 'empty hash hints must fall back to a complete authorized snapshot');
+
+  const secondResponse = await fetch(`${baseUrl}/api/crm/bootstrap?delta=1`, {
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'X-CRM-Known-Version': String(first.data.meta.updatedAt),
+      'X-CRM-Known-Sections': JSON.stringify(first.hashes),
+    },
+  });
+  assert.equal(secondResponse.status, 200);
+  const second = await secondResponse.json() as any;
+  assert.ok(second.data && typeof second.data === 'object' && !Array.isArray(second.data));
+  assert.ok(
+    Object.values(second.data).every((value) => Array.isArray(value) && value.length === 0),
+    'an unchanged snapshot must return no changed collection rows',
+  );
+  assert.deepEqual(second.hashes, first.hashes);
 });

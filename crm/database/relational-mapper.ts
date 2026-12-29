@@ -31,6 +31,7 @@ export const CRM_RUNTIME_MANAGED_TABLES = new Set([
   'website_customer_links',
   'website_catalog_links',
   'integration_outbox',
+  'event_outbox',
 ]);
 
 export type RelationalTableMeta = {

@@ -14,6 +14,15 @@ export function usesAdoptedWebsiteInquirySource(env: NodeJS.ProcessEnv = process
     env.CRM_PREVIEW_MODE !== '1';
 }
 
+/** The shared adopted PostgreSQL store (public.price_inquiries) is reachable.
+ * Website inquiries can be imported from it without Sepidar/OAuth credentials
+ * or the legacy remote inquiry sync. Directory and orders sync still require
+ * credentials, but a website request already committed to the shared database
+ * must reach the CRM even when the site API key or OAuth token is missing. */
+export function sharedWebsiteInquiryStoreAvailable(env: NodeJS.ProcessEnv = process.env): boolean {
+  return env.DATABASE_SCHEMA === 'adopted' && Boolean(env.DATABASE_URL);
+}
+
 /** A shared local request is business intake, not the optional legacy HTTP
  * sync. Pausing the remote directory/transport must never strand a request
  * that the website has already committed. */

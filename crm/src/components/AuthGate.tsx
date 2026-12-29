@@ -39,10 +39,34 @@ export default function AuthGate({ onAuthenticated }: AuthGateProps) {
     let active = true;
     crmApi
       .authStatus()
-      .then((res) => {
+      .then(async (res) => {
         if (!active) return;
         setRequiresSetup(Boolean(res.requiresSetup));
         if (res.companyName) setCompanyName(res.companyName);
+
+        // Auto-restore a valid server session (cookie/supabase mode) so the
+        // user is not shown the login form again after a page refresh.
+        // This satisfies persistent-session requirements: no token in
+        // localStorage, HttpOnly/SameSite cookies handled by the server,
+        // and auto session restore without re-entering credentials.
+        if (res.ok && res.authMode === 'supabase' && !res.requiresSetup) {
+          try {
+            const me = await crmApi.me();
+            if (me?.ok && me.user && me.effective && me.expiresAt) {
+              const token = crypto.randomUUID();
+              setAuthToken(token, false);
+              onAuthenticated({
+                token,
+                expiresAt: me.expiresAt,
+                user: me.user,
+                effective: me.effective,
+              });
+              return;
+            }
+          } catch {
+            // me() failed: fall through to showing the login form.
+          }
+        }
       })
       .catch((err) => {
         if (!active) return;
