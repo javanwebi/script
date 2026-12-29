@@ -544,6 +544,17 @@ export async function runSepidyarV1SyncCycle(
         `,[config.generation,lease]);
         if(ownership.rowCount!==1)throw new SepidyarV1SyncServiceError('SEPIDYAR_V1_SYNC_LEASE_LOST');
         await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[String(config.source_binding)+':'+resource]);
+        const previousCustomerSnapshot=resource==='customers'
+          ? await client.query(`
+              SELECT rows FROM crm.sepidyar_v1_sync_snapshots
+              WHERE source_binding=$1 AND resource='customers'
+              FOR UPDATE
+            `,[config.source_binding])
+          : null;
+        const previousCustomerRows=previousCustomerSnapshot?.rows[0]?.rows;
+        const previousContacts=Array.isArray(previousCustomerRows)
+          ? previousCustomerRows.map(normalizeSepidyarParty).filter(row=>row.isCustomer)
+          : [];
         await client.query(`
           INSERT INTO crm.sepidyar_v1_sync_snapshots
             (source_binding,resource,generation,read_at,row_count,rows)
@@ -572,7 +583,7 @@ export async function runSepidyarV1SyncCycle(
           // imported contact on automatic repeats.
           const plan=await planSepidyarContactSync(client,contacts,String(config.origin),creds.username);
           if(plan.conflict>0)throw new SepidyarV1SyncServiceError('SEPIDYAR_V1_CUSTOMER_LINK_CONFLICT');
-          await applySepidyarContactSync(client,contacts,String(config.origin),creds.username,plan.digest);
+          await applySepidyarContactSync(client,contacts,String(config.origin),creds.username,plan.digest,{previousRows:previousContacts});
         }
       });
       outcomes.push({resource,state:'ok',rowCount:snapshot.rows.length});
