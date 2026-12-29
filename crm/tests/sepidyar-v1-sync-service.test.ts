@@ -81,3 +81,22 @@ test('requires customer, catalog and lookup dependencies before selecting sales 
  },env));
  assert.equal(calls,1);
 });
+
+
+test('UI exposes all verified sources and keeps sales document dependencies valid',async()=>{
+ const {availableResources,resourceLabels,toggleResource}=await import('../src/utils/sepidyarV1Resources.ts');
+ const dependencies=['customers','products','warehouses','units','saleTypes','currencies'] as const;
+ assert.equal(availableResources.length,14);
+ for(const resource of ['quotations','invoices','returnedInvoices'] as const){
+  assert.ok(resourceLabels[resource]);
+  const selected=toggleResource([],resource);
+  for(const key of dependencies)assert.ok(selected.includes(key));
+  const client={query:async()=>({rows:[{generation:'1'}]})};
+  await assert.doesNotReject(configureSepidyarV1Sync(client,{
+   origin:'https://gateway.example.test',username:'operator',password:'secret',resources:selected
+  },env));
+  for(const key of dependencies)assert.ok(!toggleResource(selected,key).includes(resource));
+ }
+ assert.deepEqual(toggleResource(['customers','products','warehouses','stockSummary'],'products'),['customers','warehouses']);
+ assert.deepEqual(toggleResource(['customers','partyPhones','partyAddresses'],'customers'),[]);
+});
