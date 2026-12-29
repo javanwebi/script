@@ -124,7 +124,7 @@ async function persistWarehouses(client:Sql,binding:string,generation:number,rea
     ON CONFLICT(source_binding,external_id) DO UPDATE SET
       code=EXCLUDED.code,title=EXCLUDED.title,phone=EXCLUDED.phone,address=EXCLUDED.address,
       account_sl_ref=EXCLUDED.account_sl_ref,is_active=EXCLUDED.is_active,
-      generation=EXCLUDED.generation,read_at=EXCLUDED.read_at
+      generation=EXCLUDED.generation,read_at=EXCLUDED.read_at,source_payload=EXCLUDED.source_payload
   `,[binding,JSON.stringify(mapped),generation,readAt]);
 }
 async function persistStockSummary(client:Sql,binding:string,generation:number,readAt:string,rows:Record<string,unknown>[]){
@@ -361,7 +361,7 @@ async function persistSepidyarSalesDocuments(client:Sql,sourceBinding:string,res
          tax,tax_in_base_currency,duty,duty_in_base_currency,net_price,net_price_in_base_currency,rate,used_quantity,tax_rate,
          quotation_item_ref,discount_quotation_item_ref,product_pack_ref,product_pack_quantity,is_aggregate_discount_invoice_item,
          is_ready_for_product_order,stock_code,stock_title,default_stock_ref,default_stock_code,default_stock_title,
-         unit_title,item_code,item_title,item_type,description,description_en,generation,read_at)
+         unit_title,item_code,item_title,item_type,description,description_en,generation,read_at,source_payload)
       SELECT $1,$2,$3,x.external_id,x.row_id,x.item_ref,x.tracing_ref,x.stock_ref,x.quantity,x.secondary_quantity,
         x.fee,x.price,x.price_in_base_currency,x.discount,x.discount_in_base_currency,x.price_info_discount_rate,x.price_info_price_discount,
         x.price_info_percent_discount,x.aggregate_amount_discount_rate,x.aggregate_amount_price_discount,x.aggregate_amount_percent_discount,
@@ -414,7 +414,7 @@ export async function readSepidyarV1SalesDocumentsPage(client:Sql,input:{
       sale_type_ref,party_address_ref,document_date,expiration_date,currency_ref,delivery_location_ref,
       price,net_price,price_in_base_currency,discount,discount_in_base_currency,addition,addition_in_base_currency,
       tax,tax_in_base_currency,duty,duty_in_base_currency,net_price_in_base_currency,rate,version,creator,
-      creation_date,last_modifier,last_modification_date,closed,fiscal_year_ref,receipt_ref,payment_ref,read_at
+      creation_date,last_modifier,last_modification_date,closed,fiscal_year_ref,receipt_ref,payment_ref,source_payload,read_at
     FROM crm.sepidyar_v1_sales_documents WHERE source_binding=$1 AND customer_party_ref=$2
     ORDER BY document_date DESC NULLS LAST,resource,external_id DESC LIMIT $3 OFFSET $4
   `,[sourceBinding,partyRef,pageSize,offset]);
@@ -430,7 +430,7 @@ export async function readSepidyarV1SalesDocumentsPage(client:Sql,input:{
         addition_factor_vat_ineffective,addition_factor_in_base_currency_vat_ineffective,tax,tax_in_base_currency,duty,duty_in_base_currency,
         net_price,net_price_in_base_currency,rate,used_quantity,tax_rate,quotation_item_ref,discount_quotation_item_ref,product_pack_ref,
         product_pack_quantity,is_aggregate_discount_invoice_item,is_ready_for_product_order,stock_code,stock_title,default_stock_ref,
-        default_stock_code,default_stock_title,unit_title,item_code,item_title,item_type,description,description_en,read_at
+        default_stock_code,default_stock_title,unit_title,item_code,item_title,item_type,description,description_en,source_payload,read_at
       FROM crm.sepidyar_v1_sales_document_items
       WHERE source_binding=$1 AND document_external_id=ANY($2::bigint[])
       ORDER BY resource,document_external_id,row_id NULLS LAST,external_id
@@ -442,7 +442,7 @@ export async function readSepidyarV1SalesDocumentsPage(client:Sql,input:{
     const stocks=await client.query(`
       SELECT s.resource,s.document_external_id,s.line_external_id,s.position,s.item_stock_summary_id,s.stock_ref,s.item_ref,s.tracing_ref,
         s.source_order,s.unit_ref,s.input_quantity,s.output_quantity,s.quantity,s.sale_quantity,s.sale_with_reserve_quantity,
-        s.fiscal_year_ref,s.feed_from_closing_operation,s.item_title,s.item_code,s.stock_code,s.stock_title,s.unit_title,s.fiscal_year_title,s.read_at
+        s.fiscal_year_ref,s.feed_from_closing_operation,s.item_title,s.item_code,s.stock_code,s.stock_title,s.unit_title,s.fiscal_year_title,s.source_payload,s.read_at
       FROM crm.sepidyar_v1_sales_document_item_stocks s
       JOIN crm.sepidyar_v1_sales_documents d ON d.source_binding=s.source_binding AND d.resource=s.resource
         AND d.external_id=s.document_external_id
