@@ -181,6 +181,12 @@ test('durable Sepidar GET sync encrypts keys, persists changed stock, fences ove
         id,base_url,client_id,last_sync_status
       ) VALUES (1,'https://ci.invalid','ci-test','idle')
       ON CONFLICT (id) DO NOTHING`);
+      await database().query(`INSERT INTO crm.sync_state (
+        id,polling_enabled,is_paused,interval_seconds,is_currently_polling,
+        consecutive_failures,stats_total_polls,stats_new_inquiries_imported,
+        stats_new_customers_imported,stats_conflicts_recovered
+      ) VALUES (1,false,false,60,false,0,0,0,0,0)
+      ON CONFLICT (id) DO NOTHING`);
       await runtime.runWithSnapshot(()=>crmRepo.update(db=>{
         const staff=db.users.find(u=>u.id==='ci-postgres-staff');
         const role=db.roles.find(r=>r.code==='super_admin');
