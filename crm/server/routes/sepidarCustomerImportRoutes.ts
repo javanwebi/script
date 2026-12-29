@@ -290,6 +290,85 @@ export function createSepidarCustomerImportRouter({statusOnly=false,allowProvisi
       return res.json({ok:true,data});
     }catch{return res.status(503).json({ok:false,code:'SEPIDYAR_V1_RESOURCE_READ_FAILED'});}
   });
+  router.get('/api/crm/sepidyar-v1/sales-documents',requireStaffAuth,async(req,res)=>{
+    res.set('Cache-Control','no-store');
+    const auth=req.staffAuth;
+    if(!auth||!hasStaffPermission(auth,'contacts','view'))
+      return res.status(403).json({ok:false,code:'SEPIDYAR_V1_DOCUMENTS_FORBIDDEN'});
+    const resource=typeof req.query.resource==='string'?req.query.resource:'all';
+    if(!['all','quotations','invoices','returnedInvoices'].includes(resource))
+      return res.status(400).json({ok:false,code:'SEPIDYAR_V1_DOCUMENT_RESOURCE_INVALID'});
+    const pageRaw=typeof req.query.page==='string'?Number(req.query.page):1;
+    const sizeRaw=typeof req.query.pageSize==='string'?Number(req.query.pageSize):25;
+    const page=Number.isSafeInteger(pageRaw)&&pageRaw>0?Math.min(pageRaw,100000):1;
+    const pageSize=Number.isSafeInteger(sizeRaw)&&sizeRaw>0?Math.min(sizeRaw,100):25;
+    const offset=(page-1)*pageSize;
+    try{
+      const data=await transaction(async client=>{
+        const config=await client.query('SELECT source_binding,resources FROM crm.sepidyar_v1_sync_config WHERE id=1 AND enabled=true');
+        if(!config.rows.length)return {status:'not_configured',records:[],total:0,readAt:null};
+        const sourceBinding=String(config.rows[0].source_binding),selected=config.rows[0].resources as string[];
+        const allowed=resource==='all'?['quotations','invoices','returnedInvoices'].filter(x=>selected.includes(x)):
+          selected.includes(resource)?[resource]:[];
+        if(!allowed.length)return {status:'not_selected',records:[],total:0,readAt:null};
+        const docs=await client.query(`
+          SELECT resource,external_id,customer_party_ref,quotation_ref,customer_name,customer_name_en,party_code,document_number,note,
+            sale_type_ref,party_address_ref,document_date,expiration_date,currency_ref,delivery_location_ref,
+            price,net_price,price_in_base_currency,discount,discount_in_base_currency,addition,addition_in_base_currency,
+            tax,tax_in_base_currency,duty,duty_in_base_currency,net_price_in_base_currency,rate,version,creator,
+            creation_date,last_modifier,last_modification_date,closed,fiscal_year_ref,receipt_ref,payment_ref,source_payload,read_at
+          FROM crm.sepidyar_v1_sales_documents
+          WHERE source_binding=$1 AND resource=ANY($2::text[])
+          ORDER BY document_date DESC NULLS LAST,resource,external_id DESC LIMIT $3 OFFSET $4
+        `,[sourceBinding,allowed,pageSize,offset]);
+        const count=await client.query(`
+          SELECT count(*)::int AS total,max(read_at) AS read_at FROM crm.sepidyar_v1_sales_documents
+          WHERE source_binding=$1 AND resource=ANY($2::text[])
+        `,[sourceBinding,allowed]);
+        const ids=docs.rows.map((x:any)=>Number(x.external_id));
+        let items:any[]=[];
+        if(ids.length){
+          const result=await client.query(`
+            SELECT resource,document_external_id,external_id,row_id,item_ref,tracing_ref,stock_ref,quantity,secondary_quantity,
+              fee,price,price_in_base_currency,discount,discount_in_base_currency,price_info_discount_rate,price_info_price_discount,
+              price_info_percent_discount,aggregate_amount_discount_rate,aggregate_amount_price_discount,aggregate_amount_percent_discount,
+              customer_discount,customer_discount_rate,addition,addition_in_base_currency,addition_factor_vat_effective,
+              addition_factor_in_base_currency_vat_effective,addition_factor_vat_ineffective,addition_factor_in_base_currency_vat_ineffective,
+              tax,tax_in_base_currency,duty,duty_in_base_currency,net_price,net_price_in_base_currency,rate,used_quantity,tax_rate,
+              quotation_item_ref,discount_quotation_item_ref,product_pack_ref,product_pack_quantity,is_aggregate_discount_invoice_item,
+              is_ready_for_product_order,stock_code,stock_title,default_stock_ref,default_stock_code,default_stock_title,unit_title,
+              item_code,item_title,item_type,description,description_en,source_payload,read_at
+            FROM crm.sepidyar_v1_sales_document_items
+            WHERE source_binding=$1 AND document_external_id=ANY($2::bigint[])
+            ORDER BY resource,document_external_id,row_id NULLS LAST,external_id
+          `,[sourceBinding,ids]);items=result.rows;
+        }
+        const grouped=new Map<string,any[]>();
+        for(const item of items){const key=item.resource+':'+item.document_external_id;const list=grouped.get(key)||[];list.push(item);grouped.set(key,list);}
+        const contactByParty=new Map<string,any>();
+        const contacts=await client.query(`
+          SELECT id,external_id,name,company_name,customer_code,accounting_code
+          FROM crm.contacts WHERE source_system='sepidyar_v1' AND external_id LIKE 'sepidyar:'||$1||':%'
+        `,[sourceBinding]);
+        for(const contact of contacts.rows){
+          const party=String(contact.external_id).split(':').pop();
+          if(party)contactByParty.set(party,contact);
+        }
+        return {status:'ok',records:docs.rows.map((doc:any)=>({...doc,
+          contact:contactByParty.get(String(doc.customer_party_ref))||null,
+          items:grouped.get(doc.resource+':'+doc.external_id)||[]})),
+          total:Number(count.rows[0]?.total??0),readAt:count.rows[0]?.read_at??null};
+      });
+      const canReadFinancials=Boolean(auth.isSuperAdmin||auth.commercialLimits.canViewFinancials);
+      if(!canReadFinancials)for(const document of data.records){
+        for(const key of ['price','net_price','price_in_base_currency','discount','discount_in_base_currency','addition',
+          'addition_in_base_currency','tax','tax_in_base_currency','duty','duty_in_base_currency','net_price_in_base_currency','rate'])delete document[key];
+        for(const item of document.items||[])for(const key of ['fee','price','price_in_base_currency','discount','discount_in_base_currency',
+          'customer_discount','customer_discount_rate','addition','tax','tax_in_base_currency','duty','duty_in_base_currency','net_price','net_price_in_base_currency','rate'])delete item[key];
+      }
+      return res.json({ok:true,data:{...data,page,pageSize,hasMore:offset+data.records.length<data.total}});
+    }catch{return res.status(503).json({ok:false,code:'SEPIDYAR_V1_SALES_DOCUMENTS_READ_FAILED'});}
+  });
   router.get('/api/crm/contacts/:id/sepidyar-documents',requireStaffAuth,async(req,res)=>{
     res.set('Cache-Control','no-store');
     const auth=req.staffAuth;
