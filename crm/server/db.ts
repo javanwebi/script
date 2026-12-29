@@ -108,7 +108,10 @@ export interface ContactRecord {
   owner: string;
   visibilityPermission?: string;
   categories?: string[];
-  priceListId: string;
+  // priceListId is optional: a website intake contact may be created without a
+  // price list when no valid price list exists. The sales unit assigns it later.
+  // The relational column crm.contacts.price_list_id remains FK-guarded but nullable.
+  priceListId?: string;
   gradeCode: string;
   paymentProfile: CustomerPaymentProfile;
   portalAccount: CustomerPortalAccount;
@@ -851,6 +854,8 @@ export function buildDefaultSettingsLists(): CrmSettingsListsRecord {
 export function buildInitialDatabase(): CrmDatabase {
   const now = nowIso();
   const initialKey = generateApiKey('sp_live');
+  // Secure random secret generation for production code.
+  // Test fixtures and CI define their own fixed test values separately.
   const webhookSecret = `whsec_${crypto.randomBytes(16).toString('hex')}`;
   const accountingWebhookSecret = `accsec_${crypto.randomBytes(16).toString('hex')}`;
 
@@ -1060,7 +1065,7 @@ export function buildInitialDatabase(): CrmDatabase {
     smsTemplates: [],
     smsLines: [],
     smsAutomationRules: [],
-    smsGatewayConfig: buildDefaultSmsGatewayConfig(now, `smswh_${crypto.randomBytes(12).toString('hex')}`),
+    smsGatewayConfig: buildDefaultSmsGatewayConfig(now, webhookSecret),
     dailyTasks: [],
     cards: [],
     cardPipelines: buildDefaultCardPipelines(now),
@@ -1442,12 +1447,19 @@ class JsonCrmRepository {
     return db;
   }
 
-  public update(mutator: (db: CrmDatabase) => void): CrmDatabase {
+  public update(
+    mutator: (db: CrmDatabase) => readonly OutboxEvent[] | void,
+    _outboxEvents?: readonly OutboxEvent[]
+  ): CrmDatabase {
     const db = this.read();
     // Deep snapshot for rollback if mutator throws mid-transaction
     const rollbackSnapshot = JSON.stringify(db);
     try {
-      mutator(db);
+      const result = mutator(db);
+      const outboxEvents = Array.isArray(result) ? result : (_outboxEvents || []);
+      // JSON adapter has no transaction support; outbox events are handled
+      // by the PostgreSQL adapter in the same transaction as business data.
+      void outboxEvents; // no-op for JSON adapter
       return this.write(db);
     } catch (err) {
       this.cache = JSON.parse(rollbackSnapshot) as CrmDatabase;
@@ -1465,9 +1477,33 @@ class JsonCrmRepository {
 export type CrmBackupRecord = { fileName: string; sizeBytes: number; createdAt: string };
 export type CrmBackupListItem = { fileName: string; sizeBytes: number; modifiedAt: string };
 
+export interface OutboxEvent {
+  id: string;
+  eventType: string;
+  aggregateType: string;
+  aggregateId: string;
+  payload: Record<string, unknown>;
+  version: number;
+  createdAt: string;
+  processedAt: string | null;
+  retryCount: number;
+  correlationId: string | null;
+  causationId: string | null;
+}
+
+export interface OutboxEventInput {
+  eventType: string;
+  aggregateType: string;
+  aggregateId: string;
+  payload: Record<string, unknown>;
+  version?: number;
+  correlationId?: string;
+  causationId?: string;
+}
+
 export interface CrmRepositoryAdapter {
   read(): CrmDatabase;
-  update(mutator: (db: CrmDatabase) => void): CrmDatabase;
+  update(mutator: (db: CrmDatabase) => readonly OutboxEvent[] | void, outboxEvents?: readonly OutboxEvent[]): CrmDatabase;
   createBackup(reason?: string): CrmBackupRecord | Promise<CrmBackupRecord>;
   listBackups(): CrmBackupListItem[] | Promise<CrmBackupListItem[]>;
   restoreBackup(fileName: string): CrmDatabase | Promise<CrmDatabase>;
@@ -1485,7 +1521,7 @@ export function installCrmRepositoryAdapter(adapter: CrmRepositoryAdapter): () =
 
 export const crmRepo: CrmRepositoryAdapter = {
   read: () => activeCrmRepository.read(),
-  update: (mutator) => activeCrmRepository.update(mutator),
+  update: (mutator, outboxEvents) => activeCrmRepository.update(mutator, outboxEvents ?? []),
   createBackup: (reason) => activeCrmRepository.createBackup(reason),
   listBackups: () => activeCrmRepository.listBackups(),
   restoreBackup: (fileName) => activeCrmRepository.restoreBackup(fileName),

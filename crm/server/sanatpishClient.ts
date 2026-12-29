@@ -13,7 +13,8 @@ import {
 } from './db.ts';
 import { normalizeDigits, validateExternalHttpUrl } from './security.ts';
 import { transaction } from '../../server/db/connection.ts';
-import { readAdoptedWebsiteInquiries, startAdoptedWebsiteInquiryListener, usesAdoptedWebsiteInquirySource, websitePollMode } from './websiteInquirySource.ts';
+import { buildOutboxEvent, type OutboxEvent } from './realtimeEventService.ts';
+import { readAdoptedWebsiteInquiries, startAdoptedWebsiteInquiryListener, sharedWebsiteInquiryStoreAvailable, usesAdoptedWebsiteInquirySource, websitePollMode } from './websiteInquirySource.ts';
 
 interface CachedToken {
   accessToken: string;
@@ -563,7 +564,10 @@ export async function pollSanatpishNow(options: {
       // Read every inquiry lifecycle state on every cycle. Pending-only polling
       // strands customer approvals/rejections after the storefront changes their status.
       // The private API supports status=all with pagination and stable IDs.
-      const sharedSource = usesAdoptedWebsiteInquirySource();
+      // Website inquiries are imported from the shared adopted store whenever it is
+      // reachable, without requiring Sepidar/OAuth credentials or the legacy remote
+      // inquiry sync. The full directory + orders sweep still requires credentials.
+      const sharedSource = usesAdoptedWebsiteInquirySource() || sharedWebsiteInquiryStoreAvailable();
       // On the adopted runtime, website requests already live in the same PostgreSQL
       // database. Read that authoritative source directly; Sepidar/OAuth outages
       // must not delay or hide a customer's website inquiry.
@@ -582,13 +586,17 @@ export async function pollSanatpishNow(options: {
                 })
               : Promise.resolve([]),
             (async () => {
+              // fullRecovery ignores the stored cursor and re-scans from the start so
+              // missed inquiries are recovered. Duplicates are prevented by the
+              // externalId/externalInquiryId upsert below, so a re-scan is safe.
+              const sharedCursor = options.fullRecovery ? undefined : preDb.syncState.lastInquiryCursor;
               const page = await (dependencies.readShared
-                ? dependencies.readShared(preDb.syncState.lastInquiryCursor)
+                ? dependencies.readShared(sharedCursor)
                 : transaction(async (client) => {
                     await client.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
                     return readAdoptedWebsiteInquiries(
                       (sql, values) => client.query(sql, values),
-                      preDb.syncState.lastInquiryCursor
+                      sharedCursor
                     );
                   }));
               nextSharedCursor = page.nextCursor;
@@ -641,6 +649,7 @@ export async function pollSanatpishNow(options: {
       let updatedInquiries = 0;
       let updatedOrders = 0;
 
+      const inquiryOutboxEvents: OutboxEvent[] = [];
       crmRepo.update((d) => {
         const defaultPl = d.priceLists.find((p) => p.isDefault) || d.priceLists[0];
         const now = new Date().toISOString();
@@ -683,7 +692,7 @@ export async function pollSanatpishNow(options: {
               city: rc.city ? String(rc.city) : undefined,
               description: rc.notes ? String(rc.notes) : undefined,
               owner: 'وب‌سایت sanatpish.com',
-              priceListId: matchedPl?.id || 'pl-grade-e',
+              priceListId: matchedPl?.id,
               gradeCode: matchedPl?.code || String(rc.gradeCode || 'E'),
               paymentProfile: {
                 allowedMethods,
@@ -768,7 +777,7 @@ export async function pollSanatpishNow(options: {
               companyName: inq.company || inq.companyName ? String(inq.company || inq.companyName) : undefined,
               mobile: phoneNorm || undefined,
               owner: 'وب‌سایت sanatpish.com',
-              priceListId: defaultPl?.id || 'pl-grade-e',
+              priceListId: defaultPl?.id,
               gradeCode: defaultPl?.code || 'E',
               paymentProfile: {
                 allowedMethods: ['cash'],
@@ -922,6 +931,24 @@ export async function pollSanatpishNow(options: {
             updatedAt: now,
           });
 
+          // Publish inquiry→proforma event via transactional outbox (same DB transaction).
+          inquiryOutboxEvents.push(buildOutboxEvent({
+            eventType: 'proforma_created',
+            aggregateType: 'proforma',
+            aggregateId: pfId,
+            payload: {
+              proformaId: pfId,
+              proformaSerial: serial,
+              status: 'inquiry_new',
+              buyerName: String(inq.customerName || inq.name || matchedContact?.name || 'مشتری سایت'),
+              payableAmount: financials.payableAmount,
+              currency: inq.currency === 'IRR' ? 'IRR' : 'TOMAN',
+              source: 'website_sanatpish',
+              createdAt: inq.createdAt ? String(inq.createdAt) : now,
+            },
+            correlationId: extId,
+          }));
+
           if (matchedContact) {
             appendCustomerEventInDb(d, {
               contactId: matchedContact.id,
@@ -956,6 +983,25 @@ export async function pollSanatpishNow(options: {
           );
           if (pf && ['proforma_sent', 'customer_approved'].includes(pf.status)) {
             pf.status = 'payment_completed';
+            // Publish payment_completed event via transactional outbox (same DB transaction).
+            inquiryOutboxEvents.push(buildOutboxEvent({
+              eventType: 'proforma_payment_completed',
+              aggregateType: 'proforma',
+              aggregateId: pf.id,
+              payload: {
+                proformaId: pf.id,
+                proformaSerial: pf.proformaSerial,
+                status: 'payment_completed',
+                buyerName: pf.buyer?.name || pf.buyer?.companyName || '',
+                payableAmount: pf.payableAmount,
+                currency: pf.currency,
+                paidAmount: pf.paidAmount,
+                paidAt: pf.paidAt,
+                source: 'website_sanatpish',
+                externalOrderId: String(ord.id || ord.orderNumber || ''),
+              },
+              correlationId: pf.externalInquiryId ?? undefined,
+            }));
             pf.externalOrderId = String(ord.id || ord.orderNumber || '');
             pf.paidAmount = Number(ord.total || ord.amount) || pf.payableAmount;
             pf.paidAt = formatPersianDateTime();
@@ -1007,6 +1053,7 @@ export async function pollSanatpishNow(options: {
         d.sanatpishConfig.lastSyncAt = formatPersianDateTime();
         d.sanatpishConfig.lastSyncStatus = 'success';
         d.sanatpishConfig.lastSyncMessage = `همگام‌سازی موفق: ${newInquiries} استعلام جدید، ${newCustomers} مشتری جدید، ${updatedOrders} پرداخت جدید (در انتظار پاسخ در سایت: ${pendingInquiries.length})`;
+        return inquiryOutboxEvents;
       });
 
       return {
@@ -1049,6 +1096,7 @@ export function startSanatpishBackgroundPoller(
   let running = false;
   let queuedInquiry = false;
   let queuedSweep = false;
+  let firstInquiryTick = true;
   const runTick = async (inquiryOnly = false) => {
     if (running) {
       if (inquiryOnly) queuedInquiry = true;
@@ -1064,7 +1112,15 @@ export function startSanatpishBackgroundPoller(
       // must reach the CRM without a manual refresh.
       if (sharedSource) {
         await runWithSnapshot(async () => {
-          await pollSanatpishNow({ trigger: 'poller', inquiryOnly: true });
+          // The first poller tick performs a full adoption scan so inquiries
+          // committed while the CRM was offline are recovered automatically and
+          // without duplicates (upsert keyed on externalId / externalInquiryId).
+          await pollSanatpishNow({
+            trigger: 'poller',
+            inquiryOnly: true,
+            fullRecovery: firstInquiryTick,
+          });
+          firstInquiryTick = false;
         });
       }
       if (!sharedSource || (!inquiryOnly && !queuedInquiry)) {

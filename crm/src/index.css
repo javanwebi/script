@@ -11,7 +11,12 @@
 @theme {
   --font-sans: "Vazirmatn", Tahoma, sans-serif;
   --color-crm-brand: #E56B1E;
+  --color-crm-brand-hover: #c85612;
   --color-crm-ink: #55565A;
+  --color-crm-surface: #ffffff;
+  --color-crm-background: #f6f7f8;
+  --color-crm-border: #e2e8f0;
+  --color-crm-border-hover: #cbd5e1;
 }
 
 :root {
@@ -22,71 +27,251 @@
   text-rendering: optimizeLegibility;
   --crm-brand: #E56B1E;
   --crm-ink: #55565A;
+  --crm-brand-hover: #c85612;
 }
 
 html, body, #root { min-height: 100%; }
-body { margin: 0; font-family: "Vazirmatn", Tahoma, sans-serif; }
+body {
+  margin: 0;
+  font-family: "Vazirmatn", Tahoma, sans-serif;
+  background-color: #f6f7f8;
+  color: #55565A;
+}
 button, input, select, textarea { font: inherit; }
 
-@layer utilities {
-  /* Chevron styling for RTL pipeline header (right to left flow) */
-  .chevron-stage-rightmost {
-    clip-path: polygon(14px 0%, 100% 0%, 100% 100%, 14px 100%, 0% 50%);
-  }
+/* RTL base */
+[dir="rtl"] { text-align: right; }
+[dir="rtl"] button, [dir="rtl"] input, [dir="rtl"] select, [dir="rtl"] textarea { text-align: right; }
 
-  .chevron-stage-middle {
-    clip-path: polygon(14px 0%, 100% 0%, calc(100% - 14px) 50%, 100% 100%, 14px 100%, 0% 50%);
-  }
+/* Custom scrollbar */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: #f1f5f9; }
+::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
 
-  .chevron-stage-leftmost {
-    clip-path: polygon(0% 0%, 100% 0%, calc(100% - 14px) 50%, 100% 100%, 0% 100%);
-  }
-}
-
-/* Custom scrollbar for pipeline columns */
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-::-webkit-scrollbar-track {
-  background: #f1f5f9;
-}
-::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
-  border-radius: 3px;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
+/* Focus-visible for keyboard accessibility */
+:focus-visible {
+  outline: 2px solid #E56B1E;
+  outline-offset: 2px;
 }
 
+/* Skeleton loading */
+.skeleton {
+  background: linear-gradient(90deg, #f1f5f9 25%, #e2e8f0 50%, #f1f5f9 75%);
+  background-size: 200% 100%;
+  animation: skeleton-pulse 1.4s ease-in-out infinite;
+  border-radius: 6px;
+}
+@keyframes skeleton-pulse {
+  0% { background-position: 200% 0%; }
+  100% { background-position: -200% 0%; }
+}
+
+/* Empty state */
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 48px 24px;
+  color: #64748b;
+  text-align: center;
+}
+.empty-state svg {
+  color: #cbd5e1;
+  margin-bottom: 12px;
+}
+
+/* Primary button */
+.btn-primary {
+  background-color: #E56B1E;
+  color: #ffffff;
+  border: none;
+  border-radius: 6px;
+  font-weight: bold;
+  transition: background-color 0.2s ease, transform 0.1s ease;
+}
+.btn-primary:hover:not(:disabled) {
+  background-color: #c85612;
+}
+.btn-primary:disabled {
+  background-color: #cbd5e1;
+  color: #94a3b8;
+  cursor: not-allowed;
+}
+
+/* Secondary button */
+.btn-secondary {
+  background-color: #ffffff;
+  color: #55565A;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  font-weight: bold;
+  transition: all 0.2s ease;
+}
+.btn-secondary:hover:not(:disabled) {
+  border-color: #94a3b8;
+  background-color: #f8fafc;
+}
+
+/* Danger button */
+.btn-danger {
+  background-color: #dc2626;
+  color: #ffffff;
+  border: none;
+  border-radius: 6px;
+  font-weight: bold;
+  transition: background-color 0.2s ease;
+}
+.btn-danger:hover:not(:disabled) {
+  background-color: #b91c1c;
+}
+
+/* Badge */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  font-size: 11px;
+  font-weight: bold;
+}
+.badge-blue {
+  background-color: #dbeafe;
+  color: #1e40af;
+}
+.badge-orange {
+  background-color: #fdede1;
+  color: #c2410c;
+}
+.badge-rose {
+  background-color: #ffe4e6;
+  color: #be123c;
+}
+.badge-emerald {
+  background-color: #d1fae5;
+  color: #047857;
+}
+
+/* Table styling */
+table.crm-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+table.crm-table th {
+  background-color: #f8fafc;
+  color: #475569;
+  font-size: 11px;
+  font-weight: bold;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 10px 12px;
+  border-bottom: 2px solid #e2e8f0;
+  text-align: right;
+}
+table.crm-table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid #f1f5f9;
+  font-size: 13px;
+  color: #334155;
+  text-align: right;
+}
+table.crm-table tr:hover td {
+  background-color: #fbfbfd;
+}
+
+/* Input styling */
+.input-crm {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  font-size: 13px;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+.input-crm:focus {
+  outline: none;
+  border-color: #E56B1E;
+  box-shadow: 0 0 0 3px rgba(229, 107, 30, 0.1);
+}
+
+/* Card */
+.card-crm {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 16px;
+}
+
+/* KPI Card */
+.kpi-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.kpi-card .label {
+  font-size: 11px;
+  color: #64748b;
+  font-weight: bold;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.kpi-card .value {
+  font-size: 24px;
+  font-weight: bold;
+  color: #0f172a;
+  font-variant-numeric: tabular-nums;
+}
+.kpi-card .delta {
+  font-size: 11px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.kpi-card .delta-positive { color: #047857; }
+.kpi-card .delta-negative { color: #b91c1c; }
+
+/* Navigation active state */
+.nav-active {
+  background-color: #fff7ed !important;
+  color: #c2410c !important;
+  font-weight: bold;
+}
+
+/* Breadcrumb */
+.breadcrumb {
+  font-size: 12px;
+  color: #64748b;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.breadcrumb a {
+  color: #E56B1E;
+  text-decoration: none;
+  cursor: pointer;
+}
+.breadcrumb a:hover { text-decoration: underline; }
+
+/* Media query print */
 @media print {
-  @page {
-    size: A4 landscape;
-    margin: 10mm;
-  }
-
-  body * {
-    visibility: hidden !important;
-  }
-
-  .printable-official-invoice,
-  .printable-official-invoice * {
-    visibility: visible !important;
-  }
-
+  @page { size: A4 landscape; margin: 10mm; }
+  body * { visibility: hidden !important; }
+  .printable-official-invoice, .printable-official-invoice * { visibility: visible !important; }
   .printable-official-invoice {
-    position: fixed !important;
-    inset: 0 !important;
-    width: 100% !important;
-    max-width: none !important;
-    margin: 0 !important;
-    padding: 0 !important;
-    background: #ffffff !important;
-    box-shadow: none !important;
-    border: none !important;
-    z-index: 99999 !important;
-    -webkit-print-color-adjust: exact !important;
+    position: fixed !important; inset: 0 !important; width: 100% !important;
+    max-width: none !important; margin: 0 !important; padding: 0 !important;
+    background: #ffffff !important; box-shadow: none !important; border: none !important;
+    z-index: 99999 !important; -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
   }
 }
 
+/* Chevron utilities for RTL pipeline */
+.chevron-stage-rightmost { clip-path: polygon(14px 0%, 100% 0%, 100% 100%, 14px 100%, 0% 50%); }
+.chevron-stage-middle { clip-path: polygon(14px 0%, 100% 0%, calc(100% - 14px) 50%, 100% 100%, 14px 100%, 0% 50%); }
+.chevron-stage-leftmost { clip-path: polygon(0% 0%, 100% 0%, calc(100% - 14px) 50%, 100% 100%, 0% 100%); }

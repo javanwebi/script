@@ -178,6 +178,7 @@ export const CRM_ENDPOINT_POLICIES: readonly Policy[] = [
   policy('GET', '/api/crm/notifications', 'workspace', 'view'),
   policy('POST', '/api/crm/notifications/read-all', 'workspace', 'edit'),
   anyPolicy('POST', '/api/crm/support/tickets', [grant('inquiries', 'create'), grant('contacts', 'edit')]),
+  policy('POST', '/api/crm/realtime/ticket', 'integrations', 'view'),
   policy('GET', '/api/crm/sms/config', 'sms', 'view'),
   policy('PUT', '/api/crm/sms/config', 'sms', 'edit'),
   policy('POST', '/api/crm/sms/test-connection', 'sms', 'view'),

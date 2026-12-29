@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { isDeepStrictEqual } from 'node:util';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import type { CrmDatabase } from './db.ts';
+import type { CrmDatabase, OutboxEvent } from './db.ts';
 import { database, transaction } from '../../server/db/connection.ts';
 import { assertCrmRuntimeDatabase, assertAdoptedCrmDatabase } from './postgresConfig.ts';
 import { buildRelationalRows, PlannedRow, RelationalTableMeta, RelationalTableSpec } from '../database/relational-mapper.ts';
@@ -149,11 +149,12 @@ export class PostgresCrmRepository {
 
   // This method must be awaited by every migrated HTTP handler. No pending
   // in-memory writes, cache fallback or background flush is allowed.
-  public async update<T>(roots: readonly (keyof CrmDatabase)[], mutator: (db: CrmDatabase) => T, options: { completeWebhookEventIds?: readonly string[] } = {}): Promise<T> {
+  public async update<T>(roots: readonly (keyof CrmDatabase)[], mutator: (db: CrmDatabase) => T | readonly OutboxEvent[], options: { completeWebhookEventIds?: readonly string[]; outboxEvents?: OutboxEvent[] } = {}): Promise<T> {
     this.assertConfigured();
     if (this.readOnly) throw new Error('CRM preview mode is read-only.');
     const scope = new Set<string>(roots);
     const completeWebhookEventIds = Array.from(new Set((options.completeWebhookEventIds || []).map((id) => String(id).trim()).filter(Boolean)));
+    const paramOutboxEvents = (options.outboxEvents || []).slice();
     if ((!scope.size && !completeWebhookEventIds.length) || scope.has('meta')) {
       throw new Error('CRM mutation requires explicit business roots or claimed webhook IDs.');
     }
@@ -165,10 +166,15 @@ export class PostgresCrmRepository {
       const latest = await loadRelationalSnapshot(client as SqlExecutor, this.options);
       const before = latest.snapshot as CrmDatabase;
       const next = clone(before);
-      const result = mutator(next);
-      if (result && typeof (result as any).then === 'function') {
+      const mutatorResult = mutator(next);
+      if (mutatorResult && typeof (mutatorResult as any).then === 'function') {
         throw new Error('CRM mutation callbacks must be synchronous and must not perform external side effects.');
       }
+      // If the mutator returned outbox event descriptors, merge them with
+      // any outbox events passed via options. All are inserted in the same
+      // transaction as the business data.
+      const mutatorOutboxEvents = Array.isArray(mutatorResult) ? mutatorResult : [];
+      const allOutboxEvents = [...paramOutboxEvents, ...mutatorOutboxEvents];
       const changed = Object.keys({...before,...next}).filter(key =>
         !isDeepStrictEqual((before as any)[key], (next as any)[key])
       );
@@ -179,6 +185,28 @@ export class PostgresCrmRepository {
       if (changedRoots.size) {
         await this.persistSnapshot(client as SqlExecutor, latest, next, changedRoots);
       }
+      // Insert outbox events in the SAME transaction as the business data.
+      for (const event of allOutboxEvents) {
+        await client.query(
+          `INSERT INTO crm."event_outbox"(
+            id, event_type, aggregate_type, aggregate_id, payload, version,
+            created_at, processed_at, retry_count, correlation_id, causation_id
+          ) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+          [
+            event.id,
+            event.eventType,
+            event.aggregateType,
+            event.aggregateId,
+            JSON.stringify(event.payload),
+            event.version,
+            event.createdAt,
+            event.processedAt,
+            event.retryCount,
+            event.correlationId,
+            event.causationId,
+          ]
+        );
+      }
       for (const eventId of completeWebhookEventIds) {
         const completed = await client.query(
           "UPDATE crm.webhook_inbox SET status='processed',processed_at=now(),last_error=NULL WHERE id=$1 AND status='processing' RETURNING id",
@@ -186,15 +214,15 @@ export class PostgresCrmRepository {
         );
         if (!completed.rowCount) throw new Error('CRM_WEBHOOK_CLAIM_LOST: the webhook event could not be completed.');
       }
-      if (changedRoots.size || completeWebhookEventIds.length) {
-        // This revision is updated in the same transaction as business records
-        // and webhook completion state.
+      if (changedRoots.size || completeWebhookEventIds.length || allOutboxEvents.length) {
+        // This revision is updated in the same transaction as business records,
+        // outbox events, and webhook completion state.
         await client.query(
           'UPDATE crm.schema_metadata SET updated_at=$1 WHERE id=1',
           [new Date().toISOString()],
         );
       }
-      return result;
+      return mutatorResult as T;
     });
   }
 

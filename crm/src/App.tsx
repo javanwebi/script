@@ -1,5 +1,6 @@
 import { useState, useMemo, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
 import { clearSepidarLiveRead } from './components/SepidarResourcesPreviewPanel';
+import { CrmRealtimeClient } from './services/crmRealtime';
 import {
   Deal,
   Pipeline,
@@ -99,7 +100,7 @@ export default function App() {
   const [isSidebarExpanded, setIsSidebarExpanded] = useState(() =>
     typeof window === 'undefined' || window.matchMedia('(min-width: 768px)').matches,
   );
-  const [activeNavModule, setActiveNavModule] = useState('sales-home');
+  const [activeNavModule, setActiveNavModule] = useState('workspace');
   const [activeDossier, setActiveDossier] = useState<ActiveDossierTarget | null>(null);
 
   // Centralized persistent CRM database state (hydrated from /api/crm/bootstrap)
@@ -315,37 +316,98 @@ export default function App() {
     };
   }, []);
 
-  // A bounded authenticated change notification wakes the browser after CRM
-  // commits. No interval of full snapshots and no manual refresh is needed.
+  // Real-time change notification via WebSocket with polling fallback.
+  // WebSocket is the primary channel; polling is kept as a resilient fallback
+  // for proxies/load-balancers that do not support WebSocket upgrades.
   useEffect(() => {
     if (!session?.token) return;
     const sessionToken = session.token;
     let disposed = false;
-    let running = false;
-    let timer: number | undefined;
+    let realtimeClient: CrmRealtimeClient | null = null;
+    let fallbackTimer: number | undefined;
     let observedVersion = '';
     let pending = false;
+    let consecutiveFailures = 0;
+    const MAX_FAILURES = 3;
+    const POLL_FALLBACK_MS = 8_000; // slower fallback when WS unavailable
     const isCurrent = () => !disposed && document.visibilityState === 'visible' && getAuthToken() === sessionToken;
-    const schedule = (ms: number) => {
-      window.clearTimeout(timer);
-      if (isCurrent()) timer = window.setTimeout(() => void checkRevision(), ms);
+
+    const handleRealtimeEvent = async (event: any) => {
+      if (!isCurrent()) return;
+      // Only react to events that affect the current user's scope.
+      const relevantTypes = [
+        'proforma_created',
+        'proforma_approved',
+        'proforma_rejected',
+        'proforma_revise',
+        'contact_created',
+        'order_created',
+        'order_updated',
+        'supply_created',
+        'shipment_created',
+        'payment_created',
+      ];
+      if (!relevantTypes.includes(event.type)) return;
+
+      // Mark that data changed; refresh bootstrap delta.
+      pending = true;
+      if (!unsavedEditTrackerRef.current.isDirty()) {
+        await refreshBootstrap(true);
+        pending = unsavedEditTrackerRef.current.isDirty();
+        observedVersion = bootstrapVersionRef.current || observedVersion;
+        setRefreshState('fresh');
+      } else {
+        setRefreshState('update_available');
+      }
     };
-    const checkRevision = async () => {
-      if (!isCurrent() || running) return;
-      running = true;
-      const controller = new AbortController();
-      const started = Date.now();
-      let delay = 0;
-      const promise = (async () => {
+
+    const startWebSocket = async () => {
+      if (!isCurrent()) return;
+      const fetchTicket = async (): Promise<string> => {
+        const resp = await fetch('/api/crm/realtime/ticket', {
+          method: 'POST',
+          headers: {
+            'Authorization': `Bearer ${sessionToken}`,
+            'Content-Type': 'application/json',
+          },
+        });
+        if (!resp.ok) throw new Error(`Failed to obtain WS ticket: ${resp.status}`);
+        const data = await resp.json();
+        if (!data.ok || !data.ticket) throw new Error('Invalid WS ticket response');
+        return data.ticket;
+      };
+      realtimeClient = new CrmRealtimeClient({
+        fetchTicket,
+        lastEventId: null,
+        onEvent: handleRealtimeEvent,
+        onConnect: () => {
+          setRefreshState('fresh');
+          consecutiveFailures = 0;
+        },
+        onDisconnect: () => {
+          // Fallback polling will keep the UI updated while WS is down.
+          startFallbackPolling();
+        },
+        onError: (err) => {
+          console.error('[CRM realtime] WebSocket error:', err);
+        },
+      });
+      await realtimeClient.connect();
+    };
+
+    const startFallbackPolling = () => {
+      if (fallbackTimer !== undefined) return;
+      const checkRevision = async () => {
+        if (!isCurrent()) return;
+        const controller = new AbortController();
         try {
           const result = await crmApi.bootstrapVersion(controller.signal, observedVersion || bootstrapVersionRef.current || undefined);
           if (!isCurrent() || controller.signal.aborted) return;
           const version = String(result.version || '');
           if (!version) throw new Error('Invalid CRM revision');
           observedVersion = version;
+          consecutiveFailures = 0;
           if (result.changed || (bootstrapVersionRef.current && version !== bootstrapVersionRef.current)) pending = true;
-          // Closing a form drops only its detached controls. An open draft is
-          // never discarded simply because another user changed the database.
           if (editedControlsRef.current.size && [...editedControlsRef.current].every(el => !el.isConnected)) {
             editedControlsRef.current.clear();
             unsavedEditTrackerRef.current.reset();
@@ -360,32 +422,43 @@ export default function App() {
           } else {
             setRefreshState('fresh');
           }
-          // Older/standalone servers may return immediately; avoid hot polling.
-          if (!result.changed && Date.now() - started < 500) delay = 5_000;
         } catch (err: any) {
+          consecutiveFailures += 1;
           if (isCurrent() && !controller.signal.aborted && err?.name !== 'AbortError') {
-            setRefreshState('connection_error');
-            delay = 5_000;
+            if (consecutiveFailures >= MAX_FAILURES) {
+              setRefreshState('connection_error');
+            }
           }
         }
-      })();
-      versionRequestRef.current = { token: sessionToken, controller, promise };
-      await promise;
-      if (versionRequestRef.current?.controller === controller) versionRequestRef.current = null;
-      running = false;
-      schedule(delay);
+        if (isCurrent() && !disposed) {
+          fallbackTimer = window.setTimeout(checkRevision, POLL_FALLBACK_MS);
+        }
+      };
+      fallbackTimer = window.setTimeout(checkRevision, POLL_FALLBACK_MS);
     };
+
+    const stopFallbackPolling = () => {
+      if (fallbackTimer !== undefined) {
+        window.clearTimeout(fallbackTimer);
+        fallbackTimer = undefined;
+      }
+    };
+
+    void startWebSocket();
+    startFallbackPolling();
+
     const wake = () => {
-      window.clearTimeout(timer);
-      versionRequestRef.current?.controller.abort();
-      if (isCurrent() && !running) void checkRevision();
+      if (isCurrent() && !realtimeClient?.isConnected()) {
+        startWebSocket();
+      }
     };
     document.addEventListener('visibilitychange', wake);
     window.addEventListener('online', wake);
-    void checkRevision();
+
     return () => {
       disposed = true;
-      window.clearTimeout(timer);
+      realtimeClient?.disconnect();
+      stopFallbackPolling();
       document.removeEventListener('visibilitychange', wake);
       window.removeEventListener('online', wake);
       if (versionRequestRef.current?.token === sessionToken) versionRequestRef.current.controller.abort();
@@ -1054,19 +1127,7 @@ export default function App() {
             }
             return null;
           })() || (
-          activeNavModule === 'sales-home' ? (
-            <main className="flex-1 overflow-auto">
-              <SalesDashboardView
-                bootstrap={bootstrap}
-                userName={session.user.fullName}
-                onNavigate={(mod) => {
-                  setActiveNavModule(mod);
-                  if (window.matchMedia('(max-width: 767px)').matches) setIsSidebarExpanded(false);
-                }}
-                onOpenDossier={openDossier}
-              />
-            </main>
-          ) : activeNavModule === 'workspace' ? (
+          activeNavModule === 'workspace' ? (
             <main className="flex-1 overflow-auto">
               <MyWorkspaceView
                 bootstrap={bootstrap}

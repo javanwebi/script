@@ -21,8 +21,8 @@ function makeRepository() {
     },
     async update<T>(
       _roots: readonly (keyof CrmDatabase)[],
-      mutator: (db: CrmDatabase) => T,
-      options: { completeWebhookEventIds?: readonly string[] } = {},
+      mutator: (db: CrmDatabase) => T | readonly import('../server/db.ts').OutboxEvent[],
+      options: { completeWebhookEventIds?: readonly string[]; outboxEvents?: readonly import('../server/db.ts').OutboxEvent[] } = {},
     ): Promise<T> {
       const next = structuredClone(state);
       const result = mutator(next);
@@ -31,8 +31,8 @@ function makeRepository() {
       }
       state = next;
       for (const eventId of options.completeWebhookEventIds || []) webhookStatuses.set(eventId, 'processed');
-      if (_roots.length || options.completeWebhookEventIds?.length) revision += 1;
-      return result;
+      if (_roots.length || options.completeWebhookEventIds?.length || options.outboxEvents?.length) revision += 1;
+      return result as T;
     },
     async claimWebhookEventId(eventId: string): Promise<'claimed' | 'processed' | 'processing'> {
       const current = webhookStatuses.get(eventId);
