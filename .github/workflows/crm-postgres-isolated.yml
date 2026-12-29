@@ -66,7 +66,6 @@ jobs:
       SMS_GATEWAY_PASSWORD: ci_test_sms_password_not_production
       SMS_GATEWAY_SENDER: ci_test_sms_sender_not_production
       SMS_GATEWAY_WEBHOOK_SECRET: whsec_ci_test_sanatpish_not_production
-      SMS_GATEWAY_WEBHOOK_SECRET: whsec_ci_test_sanatpish_not_production
       ACCOUNTING_WEBHOOK_SECRET: accsec_ci_test_not_production
     steps:
       - uses: actions/checkout@v4
