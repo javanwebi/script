@@ -572,7 +572,7 @@ export async function runSepidyarV1SyncCycle(
           // imported contact on automatic repeats.
           const plan=await planSepidyarContactSync(client,contacts,String(config.origin),creds.username);
           if(plan.conflict>0)throw new SepidyarV1SyncServiceError('SEPIDYAR_V1_CUSTOMER_LINK_CONFLICT');
-          await applySepidyarContactSync(client,contacts,String(config.origin),creds.username,plan.digest,{preserveExisting:true});
+          await applySepidyarContactSync(client,contacts,String(config.origin),creds.username,plan.digest);
         }
       });
       outcomes.push({resource,state:'ok',rowCount:snapshot.rows.length});
