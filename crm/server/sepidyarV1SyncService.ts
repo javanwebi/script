@@ -15,9 +15,10 @@ function realtimeModuleForResource(resource:Resource):string {
   if(resource==='customers'||resource==='partyPhones'||resource==='partyAddresses')return 'contact';
   if(resource==='quotations')return 'proforma';
   if(resource==='invoices'||resource==='returnedInvoices')return 'order';
-  // Catalog and reference-data refreshes are authorized by the existing
-  // products:view module permission; the event contains metadata only.
-  return 'products';
+  if(['products','units','saleTypes','currencies'].includes(resource))return 'price_lists';
+  // Warehouse, stock, item-stock and location resources use the existing
+  // supply:view permission enforced by the read-only resource endpoint.
+  return 'supply';
 }
 async function publishSepidyarResourceEvent(client:Sql,sourceBinding:string,resource:Resource,generation:number,readAt:string,rowCount:number){
   const id='evt-sepidyar-'+crypto.randomUUID();
