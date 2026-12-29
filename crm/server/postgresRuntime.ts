@@ -23,7 +23,7 @@ type VersionedSnapshot = {
 
 type RuntimeRepository = Pick<
   PostgresCrmRepository,
-  'readVersioned' | 'update' | 'createBackup' | 'listBackups' | 'restoreBackup' | 'claimWebhookEventId' | 'failWebhookEventIds'
+  'readVersioned' | 'readRevision' | 'update' | 'createBackup' | 'listBackups' | 'restoreBackup' | 'claimWebhookEventId' | 'failWebhookEventIds'
 >;
 
 export class CrmPostgresWriteConflict extends Error {
@@ -60,6 +60,16 @@ export function createPostgresCrmRuntime(repository: RuntimeRepository = new Pos
   async function loadCachedSnapshot(): Promise<VersionedSnapshot> {
     if (cache && Date.now() - cache.loadedAt < cacheTtlMs) return cache;
     const generationAtStart = cacheGeneration;
+    // Check the cheap transactional revision marker before rebuilding the full
+    // relational snapshot. Most reads happen while CRM data is unchanged.
+    if (cache && repository.readRevision) {
+      const currentRevision = await repository.readRevision();
+      if (cacheGeneration !== generationAtStart) return loadCachedSnapshot();
+      if (currentRevision === cache.revision) {
+        cache = { ...cache, loadedAt: Date.now() };
+        return cache;
+      }
+    }
     if (!loadPromise || loadPromise.generation !== generationAtStart) {
       const promise = repository.readVersioned()
         .then((loaded) => {
