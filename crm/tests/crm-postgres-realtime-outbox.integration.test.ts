@@ -65,7 +65,21 @@ test('transactional outbox writes + delivers to authorized WebSocket clients on 
       permissions: { proformas: ['view'] },
       isSuperAdmin: false,
     });
-    assert.equal(getRealtimeClientCount(), 2);
+    const catalogClient = mockClient('crm-ws-catalog', {
+      userId: 'user-catalog',
+      dataScope: 'all',
+      departmentId: null,
+      permissions: { price_lists: ['view'] },
+      isSuperAdmin: false,
+    });
+    const supplyClient = mockClient('crm-ws-supply', {
+      userId: 'user-supply',
+      dataScope: 'all',
+      departmentId: null,
+      permissions: { supply: ['view'] },
+      isSuperAdmin: false,
+    });
+    assert.equal(getRealtimeClientCount(), 4);
 
     // A business event is published through the transactional outbox
     // (descriptor built via buildOutboxEvent, inserted in same transaction
@@ -123,6 +137,26 @@ test('transactional outbox writes + delivers to authorized WebSocket clients on 
       'own-scope client must NOT receive a proforma event it is not entitled to'
     );
 
+    // Sepidyar source events must use the same module keys as the protected
+    // read routes: price_lists for catalog/reference data and supply for stock.
+    await database().query(
+      `INSERT INTO crm."event_outbox"(
+        id,event_type,aggregate_type,aggregate_id,payload,version,
+        created_at,processed_at,retry_count
+      ) VALUES
+        ('evt-sepidyar-catalog','sepidyar_resource_synced','price_lists','source:products',
+         '{"resource":"products","rowCount":2}'::jsonb,1,now(),NULL,0),
+        ('evt-sepidyar-supply','sepidyar_resource_synced','supply','source:stockSummary',
+         '{"resource":"stockSummary","rowCount":4}'::jsonb,1,now(),NULL,0)`
+    );
+    await processOutboxBatch(database());
+    assert.ok(catalogClient.received.some(message=>message.includes('evt-sepidyar-catalog')),
+      'price_lists:view must receive catalog synchronization events');
+    assert.ok(supplyClient.received.some(message=>message.includes('evt-sepidyar-supply')),
+      'supply:view must receive inventory synchronization events');
+    assert.equal(catalogClient.received.some(message=>message.includes('evt-sepidyar-supply')),false);
+    assert.equal(supplyClient.received.some(message=>message.includes('evt-sepidyar-catalog')),false);
+
     // Outbox row marked processed after delivery.
     const { rows: after } = await database().query(
       `SELECT processed_at FROM crm."event_outbox" WHERE id = $1`,
@@ -158,6 +192,8 @@ test('transactional outbox writes + delivers to authorized WebSocket clients on 
     removeRealtimeClient(allClient.ws);
     assert.equal(getRealtimeClientCount(), 1, 'removed client must be cleaned up');
     removeRealtimeClient(ownClient.ws);
+    removeRealtimeClient(catalogClient.ws);
+    removeRealtimeClient(supplyClient.ws);
     assert.equal(getRealtimeClientCount(), 0, 'all clients cleaned up');
 
     // Invalid bearer token must be rejected (validated against real CRM session store
