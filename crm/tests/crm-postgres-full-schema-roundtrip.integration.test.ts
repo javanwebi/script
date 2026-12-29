@@ -11,7 +11,7 @@ import { hashPassword, hashSecret } from '../server/security.ts';
 import { PostgresCrmRepository } from '../server/postgresRepository.ts';
 import { createPostgresCrmRuntime } from '../server/postgresRuntime.ts';
 import { buildRelationalRows, CRM_RUNTIME_MANAGED_TABLES, parseRelationalMapping } from '../database/relational-mapper.ts';
-import { loadRelationalSnapshot, loadRelationalTableMetadata } from '../database/relational-snapshot.ts';
+import { loadRelationalSnapshot, loadRelationalTableMetadata, invalidateRelationalTableMetadata } from '../database/relational-snapshot.ts';
 import { insertPlannedRows, verifyImportedBusinessData } from '../database/import-json-to-postgres.ts';
 
 test('full CRM source snapshot imports and round-trips across every normalized PostgreSQL table', async () => {
@@ -81,7 +81,13 @@ test('full CRM source snapshot imports and round-trips across every normalized P
     const root = process.cwd();
     const mappingPath = path.join(root, 'crm', 'docs', 'POSTGRESQL_FIELD_MAPPING.md');
     const rules = parseRelationalMapping(await fs.readFile(mappingPath, 'utf8'));
+    // Production has a customer document ledger view which aggregates line
+    // items, not a persistent JSON business column. Reproduce that exact shape.
+    await database().query("CREATE VIEW crm.customer_sepidar_document_ledger_v1 AS SELECT 'fixture-doc'::text AS document_id, jsonb_build_array(jsonb_build_object('quantity', 1)) AS items");
+    invalidateRelationalTableMetadata();
     const tables = await loadRelationalTableMetadata(database());
+    assert.equal(tables.has('customer_sepidar_document_ledger_v1'), false);
+    assert.deepEqual((await database().query('SELECT items FROM crm.customer_sepidar_document_ledger_v1')).rows[0].items, [{ quantity: 1 }]);
     const planned = buildRelationalRows(source, rules, tables);
     assert.equal(planned.orderedTables.length, 131);
     assert.equal(CRM_RUNTIME_MANAGED_TABLES.size, 4);
@@ -103,6 +109,17 @@ test('full CRM source snapshot imports and round-trips across every normalized P
     });
 
     const reloaded = await loadRelationalSnapshot(database(), { mappingPath });
+    // The guard must still reject persistent JSON storage, not merely ignore
+    // any column with the same name as a read-only projection.
+    await database().query('CREATE TABLE crm.ci_invalid_json_storage (id int PRIMARY KEY, items jsonb)');
+    invalidateRelationalTableMetadata();
+    try {
+      await assert.rejects(loadRelationalSnapshot(database(), { mappingPath }), /ci_invalid_json_storage\.items/);
+    } finally {
+      await database().query('DROP TABLE crm.ci_invalid_json_storage');
+      invalidateRelationalTableMetadata();
+    }
+
     let scopedSelects = 0;
     const scoped = await loadRelationalSnapshot({ query: async (sql, values) => {
       if (/^SELECT \* FROM crm\./i.test(sql)) scopedSelects++;
