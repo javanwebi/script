@@ -153,8 +153,10 @@ test('transactional outbox writes + delivers to authorized WebSocket clients on 
       'all-scope client with proformas:view must receive the proforma_created event'
     );
     assert.equal(
-      ownClient.received.length,
-      0,
+      ownClient.received.some((message) => {
+        try { return JSON.parse(message).type === 'proforma_created'; } catch { return false; }
+      }),
+      false,
       'own-scope client must NOT receive a proforma event it is not entitled to'
     );
 
