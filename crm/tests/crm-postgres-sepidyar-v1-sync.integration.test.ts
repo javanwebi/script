@@ -329,6 +329,7 @@ test('imports verified Sepidyar quotations, invoices and returns as source-owned
   await client.query('DELETE FROM crm.sepidyar_v1_sync_resource_state');
   await client.query('DELETE FROM crm.sepidyar_v1_sync_snapshots');
   await client.query("DELETE FROM crm.contacts WHERE external_id LIKE 'sepidyar:%'");
+  await client.query("DELETE FROM crm.\"event_outbox\" WHERE aggregate_id LIKE 'v1-sales-doc-ci:%'");
  });
  const resources=['customers','products','warehouses','units','saleTypes','currencies','quotations','invoices','returnedInvoices'] as const;
  const config=await transaction(client=>configureSepidyarV1Sync(client,{origin,username,password,resources}));
@@ -389,6 +390,18 @@ test('imports verified Sepidyar quotations, invoices and returns as source-owned
  assert.equal(page.page.total,3);
  assert.deepEqual(page.counts,[{resource:'invoices',documents:1},{resource:'quotations',documents:1},{resource:'returnedInvoices',documents:1}]);
  assert.deepEqual(page.page.records.map(x=>x.external_id).sort(),['1101','1201','1301']);
+ const syncEvents=await transaction(async client=>(await client.query(
+  `SELECT event_type,aggregate_type,aggregate_id,payload
+     FROM crm."event_outbox"
+    WHERE event_type='sepidyar_resource_synced' AND correlation_id=$1
+    ORDER BY aggregate_id`,
+  [config.sourceBinding]
+ )).rows);
+ assert.deepEqual(syncEvents.map(x=>[x.aggregate_type,x.aggregate_id.split(':').at(-1)]),[
+  ['order','invoices'],['proforma','quotations'],['order','returnedInvoices']
+ ]);
+ assert.ok(syncEvents.every(x=>x.payload.rowCount===1));
+ assert.equal(syncEvents.length,3,'each committed sales document snapshot must emit one event');
  assert.equal(page.page.records.find(x=>x.resource==='quotations')?.items.length,1);
  assert.equal(page.page.records.find(x=>x.resource==='invoices')?.items[0].item_ref,'601');
  const quotationStocks=page.page.records.find(x=>x.resource==='quotations')?.items[0].stocks;
