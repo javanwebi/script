@@ -161,7 +161,7 @@ test('normalizes products, warehouses and stock balances with enforced source de
  const token='ci.header.signature-with-sufficient-length';
  const request:typeof fetch=async(input)=>{
   const url=String(input);
-  if(url.endsWith('/api/auth/Authentication/Login')){loginCalls++;return Response.json({success:true,data:{token}});}
+  if(url.endsWith('/api/auth/Authentication/Login'))return Response.json({success:true,data:{token}});
   if(url.endsWith('/api/v1/Item/Get'))return Response.json({success:true,data:{items:[{
    itemID:601,code:'P-601',title:'CI Product',unit:'عدد',unitRef:1,saleUnitRef:0,
    sellable:true,isActive:true
