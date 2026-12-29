@@ -169,6 +169,14 @@ test('durable Sepidar GET sync encrypts keys, persists changed stock, fences ove
     const token='ci-sepidar-http-session-never-production';
     let server:ReturnType<express.Express['listen']>|undefined;
     try{
+      // The adopted relational runtime requires the singleton seller profile even in
+      // isolated integration databases; seed only when absent and never overwrite it.
+      await database().query(`INSERT INTO crm.seller_profile (
+        id,name,national_id,economic_code,registration_or_national_no,postal_code,
+        phone,fax,address,default_tax_enabled,default_tax_percent,default_validity_days,
+        next_proforma_serial,next_invoice_serial,updated_at
+      ) VALUES (1,'CI Seller','', '', '', '', '', '', '', false,0,1,1,1,now()::text)
+      ON CONFLICT (id) DO NOTHING`);
       await runtime.runWithSnapshot(()=>crmRepo.update(db=>{
         const staff=db.users.find(u=>u.id==='ci-postgres-staff');
         const role=db.roles.find(r=>r.code==='super_admin');
