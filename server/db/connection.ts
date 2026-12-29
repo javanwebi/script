@@ -34,6 +34,12 @@ export function database(){
  pool ||= new pg.Pool({connectionString:process.env.DATABASE_SSL==='require'?verifiedDatabaseUrl(process.env.DATABASE_URL):process.env.DATABASE_URL,max:8,idleTimeoutMillis:30000,connectionTimeoutMillis:10000,...(process.env.DATABASE_SSL==='require' ? {ssl:{rejectUnauthorized:true,ca:verifiedDatabaseCa()}} : {})});
  return pool;
 }
+/** Pre-warm the connection pool so the first real query does not pay TCP+TLS setup latency. Safe to call multiple times. */
+export async function initDatabase():Promise<void>{
+ if(pool)return;
+ const p=database();
+ try{await p.query('select 1');}catch{/* Pool may not yet be reachable; first real request will retry. */ }
+}
 export type SqlClient=Pick<pg.PoolClient,'query'>;
 export async function transaction<T>(run:(client:SqlClient)=>Promise<T>):Promise<T>{const client=await database().connect();try{await client.query('begin');const value=await run(client);await client.query('commit');return value;}catch(error){await client.query('rollback');throw error;}finally{client.release();}}
 export async function closeDatabase(){await pool?.end();pool=undefined;}

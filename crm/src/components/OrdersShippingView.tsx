@@ -1,6 +1,5 @@
 import SepidarOperationalPanel from './SepidarOperationalPanel';
-import SepidyarV1OperationalDataPanel, { SepidyarV1OperationalDataDisclosure } from './SepidyarV1OperationalDataPanel';
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   ShoppingCart,
   Package,
@@ -57,6 +56,10 @@ export default function OrdersShippingView({
   modulePageKey,
 }: OrdersShippingViewProps) {
   const [tab, setTab] = useState<'orders' | 'supply' | 'shipping' | 'returns'>(initialTab);
+  // Sync tab with initialTab when route changes (e.g. navigating between orders-supply, orders-shipping)
+  useEffect(() => {
+    setTab(initialTab);
+  }, [initialTab]);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [exitSlipTarget, setExitSlipTarget] = useState<{ order: any; shipment?: any } | null>(null);
@@ -470,10 +473,6 @@ export default function OrdersShippingView({
       {tab === 'supply' && (
         <div className="space-y-3">
           <SepidarOperationalPanel resource="stock" />
-          <SepidyarV1OperationalDataPanel resource="warehouses" />
-          <SepidyarV1OperationalDataPanel resource="stockSummary" />
-          <SepidyarV1OperationalDataDisclosure resource="itemStocks" />
-          <SepidyarV1OperationalDataDisclosure resource="units" />
           <div className="flex justify-end">
             <button
               type="button"

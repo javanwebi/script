@@ -126,16 +126,6 @@ export class PostgresCrmRepository {
     assertCrmRuntimeDatabase();
   }
 
-  // A single metadata lookup is sufficient to determine whether the
-  // materialized relational snapshot must be rebuilt.
-  public async readRevision(): Promise<string> {
-    this.assertConfigured();
-    const result = await database().query('SELECT updated_at FROM crm.schema_metadata WHERE id=1');
-    const revision = String(result.rows[0]?.updated_at || '');
-    if (!revision) throw new Error('CRM_SCHEMA_REVISION_MISSING');
-    return revision;
-  }
-
   public async readVersioned(): Promise<{ snapshot: CrmDatabase; revision: string }> {
     this.assertConfigured();
     const client = await database().connect();
@@ -157,9 +147,20 @@ export class PostgresCrmRepository {
     return (await this.readVersioned()).snapshot;
   }
 
+  public async readRevision(): Promise<string> {
+    this.assertConfigured();
+    const result = await database().query(
+      'SELECT updated_at::text AS revision FROM crm.schema_metadata WHERE id=1'
+    );
+    if (!result.rows[0]) {
+      throw new Error('رکورد schema_metadata پیدا نشد؛ ابتدا Migration و Import کنترل‌شده CRM را اجرا کنید.');
+    }
+    return String(result.rows[0].revision || '');
+  }
+
   // This method must be awaited by every migrated HTTP handler. No pending
   // in-memory writes, cache fallback or background flush is allowed.
-  public async update<T>(roots: readonly (keyof CrmDatabase)[], mutator: (db: CrmDatabase) => T | readonly OutboxEvent[], options: { completeWebhookEventIds?: readonly string[]; outboxEvents?: OutboxEvent[]; scopedReplacement?: boolean } = {}): Promise<T> {
+  public async update<T>(roots: readonly (keyof CrmDatabase)[], mutator: (db: CrmDatabase) => T | readonly OutboxEvent[], options: { completeWebhookEventIds?: readonly string[]; outboxEvents?: OutboxEvent[] } = {}): Promise<T> {
     this.assertConfigured();
     if (this.readOnly) throw new Error('CRM preview mode is read-only.');
     const scope = new Set<string>(roots);
@@ -173,12 +174,7 @@ export class PostgresCrmRepository {
       await assertAdoptedCrmDatabase(client);
       await client.query("select pg_advisory_xact_lock(hashtextextended('sanatpish:crm_runtime_write',0))");
       await client.query('SELECT id FROM crm.schema_metadata WHERE id=1 FOR UPDATE');
-      const latest = await loadRelationalSnapshot(client as SqlExecutor, {
-        ...this.options,
-        // Only the runtime's root-replacement callback is allowed to request
-        // this reduced snapshot. Other domain callbacks retain the full view.
-        roots: options.scopedReplacement ? [...scope, 'meta'] : undefined,
-      });
+      const latest = await loadRelationalSnapshot(client as SqlExecutor, this.options);
       const before = latest.snapshot as CrmDatabase;
       const next = clone(before);
       const mutatorResult = mutator(next);

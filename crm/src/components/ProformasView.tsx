@@ -53,6 +53,7 @@ import CustomerPanelPreviewModal from './CustomerPanelPreviewModal';
 
 interface ProformasViewProps {
   proformas: ProformaItem[];
+  allProformas: ProformaItem[];
   finalInvoices?: FinalInvoiceItem[];
   sellerProfile: SellerProfile;
   sanatpishConfig: SanatpishClientConfig;
@@ -146,6 +147,7 @@ function computeDraftTotals(
 
 export default function ProformasView({
   proformas,
+  allProformas,
   finalInvoices = [],
   sellerProfile,
   syncState,
@@ -176,10 +178,11 @@ export default function ProformasView({
   const [isSearchingCatalog, setIsSearchingCatalog] = useState(false);
   const [catalogError, setCatalogError] = useState<string | null>(null);
 
-  // Editor state for selected proforma
+  // Editor state for selected proforma — uses full proformas list so the
+  // active record can be found even when it is not on the current paginated page.
   const selectedProforma = useMemo(
-    () => proformas.find((p) => p.id === selectedId) || null,
-    [proformas, selectedId]
+    () => allProformas.find((p) => p.id === selectedId) || null,
+    [allProformas, selectedId]
   );
 
   const [draftContactId, setDraftContactId] = useState<string>('');
@@ -795,7 +798,11 @@ export default function ProformasView({
                   onShowToast(err?.message || 'خطا در تبدیل پیش‌فاکتور به سفارش', 'error');
                 }
               }}
-              className="px-3 py-2 text-xs font-semibold text-white bg-[#1c2841] rounded-md hover:bg-[#27385a] cursor-pointer whitespace-nowrap"
+              disabled={
+                !selectedProforma ||
+                !['customer_approved', 'payment_completed'].includes(selectedProforma.status)
+              }
+              className="px-3 py-2 text-xs font-semibold text-white bg-[#1c2841] rounded-md hover:bg-[#27385a] disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
             >
               تبدیل به سفارش
             </button>

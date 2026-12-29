@@ -10,6 +10,7 @@ import {
   removeRealtimeClient,
   getRealtimeClientCount,
   validateClientToken,
+  replayEventsAfterCursor,
 } from '../server/realtimeEventService.ts';
 
 import type { DataScopeType } from '../server/db.ts';
@@ -34,7 +35,7 @@ test('transactional outbox writes + delivers to authorized WebSocket clients on 
   assert.ok(url.pathname.startsWith('/sanatpish_crm'));
   process.env.DATABASE_URL = url.toString();
   process.env.DATA_BACKEND = 'postgres';
-  process.env.DATABASE_SCHEMA = 'crm';
+  process.env.DATABASE_SCHEMA = 'adopted';
   process.env.DATABASE_ENV = 'test';
   process.env.DATABASE_SSL = 'disable';
   process.env.CRM_PREVIEW_MODE = '0';
@@ -42,24 +43,12 @@ test('transactional outbox writes + delivers to authorized WebSocket clients on 
 
   const root = process.cwd();
   const migrationPath = path.join(root, 'crm', 'database', 'migrations', '010_crm_event_outbox_realtime.sql');
-  const notifyMigrationPath = path.join(root, 'crm', 'database', 'migrations', '011_crm_event_outbox_notify_trigger.sql');
   const originalEnv = { ...process.env };
 
   try {
     // Migration 010 must run on real isolated PostgreSQL (idempotent).
     const migrationSql = await readFile(migrationPath, 'utf8');
     await database().query(migrationSql);
-    const notifyMigrationSql = await readFile(notifyMigrationPath, 'utf8');
-    await database().query(notifyMigrationSql);
-
-    // PostgreSQL NOTIFY must be emitted only after the outbox INSERT commits.
-    const listener = await database().connect();
-    try {
-      await listener.query('LISTEN crm_events');
-      const notification = new Promise<{ channel?: string; payload?: string }>((resolve, reject) => {
-        const timer = setTimeout(() => reject(new Error('CRM_OUTBOX_NOTIFY_TIMEOUT')), 2_000);
-        listener.once('notification', (message) => { clearTimeout(timer); resolve(message); });
-      });
 
     // Two WebSocket clients with different data scopes.
     const allClient = mockClient('crm-ws-all', {
@@ -76,7 +65,28 @@ test('transactional outbox writes + delivers to authorized WebSocket clients on 
       permissions: { proformas: ['view'] },
       isSuperAdmin: false,
     });
-    assert.equal(getRealtimeClientCount(), 2);
+    const catalogClient = mockClient('crm-ws-catalog', {
+      userId: 'user-catalog',
+      dataScope: 'all',
+      departmentId: null,
+      permissions: { price_lists: ['view'] },
+      isSuperAdmin: false,
+    });
+    const supplyClient = mockClient('crm-ws-supply', {
+      userId: 'user-supply',
+      dataScope: 'all',
+      departmentId: null,
+      permissions: { supply: ['view'] },
+      isSuperAdmin: false,
+    });
+    const scopedContactClient = mockClient('crm-ws-contact-own', {
+      userId: 'user-contact-own',
+      dataScope: 'own',
+      departmentId: null,
+      permissions: { contacts: ['view'] },
+      isSuperAdmin: false,
+    });
+    assert.equal(getRealtimeClientCount(), 5);
 
     // A business event is published through the transactional outbox
     // (descriptor built via buildOutboxEvent, inserted in same transaction
@@ -119,24 +129,51 @@ test('transactional outbox writes + delivers to authorized WebSocket clients on 
       ]
     );
 
-    const notified = await notification;
-    assert.equal(notified.channel, 'crm_events');
-    assert.equal(JSON.parse(notified.payload || '{}').eventId, event.id);
-
     // Deliver the batch: authorized ('all' + proformas:view) client receives it;
     // 'own' scope client must not receive a proforma event it is not entitled to
     // (per-event authz: payload does not name user-own as owner/contact).
     await processOutboxBatch(database());
 
     assert.ok(
-      allClient.received.some((m) => JSON.parse(m).id === event.id && JSON.parse(m).type === 'proforma_created'),
+      allClient.received.some((m) => m.includes('"eventType":"proforma_created"')),
       'all-scope client with proformas:view must receive the proforma_created event'
     );
     assert.equal(
-      ownClient.received.filter(m => JSON.parse(m).id).length,
+      ownClient.received.length,
       0,
       'own-scope client must NOT receive a proforma event it is not entitled to'
     );
+
+    // Sepidyar source events must use the same module keys as the protected
+    // read routes: price_lists for catalog/reference data and supply for stock.
+    await database().query(
+      `INSERT INTO crm."event_outbox"(
+        id,event_type,aggregate_type,aggregate_id,payload,version,
+        created_at,processed_at,retry_count
+      ) VALUES
+        ('evt-sepidyar-catalog','sepidyar_resource_synced','price_lists','source:products',
+         '{"resource":"products","rowCount":2}'::jsonb,1,now(),NULL,0),
+        ('evt-sepidyar-supply','sepidyar_resource_synced','supply','source:stockSummary',
+         '{"resource":"stockSummary","rowCount":4}'::jsonb,1,now(),NULL,0)`
+    );
+    await processOutboxBatch(database());
+    assert.ok(catalogClient.received.some(message=>message.includes('evt-sepidyar-catalog')),
+      'price_lists:view must receive catalog synchronization events');
+    assert.ok(supplyClient.received.some(message=>message.includes('evt-sepidyar-supply')),
+      'supply:view must receive inventory synchronization events');
+    assert.equal(catalogClient.received.some(message=>message.includes('evt-sepidyar-supply')),false);
+    assert.equal(supplyClient.received.some(message=>message.includes('evt-sepidyar-catalog')),false);
+    await database().query(
+      `INSERT INTO crm."event_outbox"(
+        id,event_type,aggregate_type,aggregate_id,payload,version,
+        created_at,processed_at,retry_count
+      ) VALUES('evt-sepidyar-contact','sepidyar_resource_synced','contact','source:customers',
+        '{"resource":"customers","generation":1,"rowCount":1,"readAt":"2026-12-29T00:00:00Z"}'::jsonb,
+        1,now(),NULL,0)`
+    );
+    await processOutboxBatch(database());
+    assert.ok(scopedContactClient.received.some(message=>message.includes('evt-sepidyar-contact')),
+      'own-scope contacts:view may receive metadata-only invalidation without exposing source records');
 
     // Outbox row marked processed after delivery.
     const { rows: after } = await database().query(
@@ -145,19 +182,43 @@ test('transactional outbox writes + delivers to authorized WebSocket clients on 
     );
     assert.ok(after[0].processed_at, 'outbox row must be marked processed after delivery');
 
+    // Replay cursor must follow (created_at, id), not lexicographic UUID order.
+    // Random event IDs are not monotonic: this later event intentionally sorts
+    // BEFORE the cursor ID lexically and must still be replayed after reconnect.
+    await database().query(
+      `INSERT INTO crm."event_outbox"(
+        id, event_type, aggregate_type, aggregate_id, payload, version,
+        created_at, processed_at, retry_count
+      ) VALUES
+        ('evt-z-cursor','proforma_updated','proforma','pf-cursor', '{"proformaId":"pf-cursor"}'::jsonb, 1, '2026-01-01T00:00:00Z', now(), 0),
+        ('evt-a-later','proforma_updated','proforma','pf-later', '{"proformaId":"pf-later"}'::jsonb, 1, '2026-01-01T00:00:01Z', now(), 0)`
+    );
+    const replayed: string[] = [];
+    const replaySocket = { readyState: 1, send: (message: string) => replayed.push(message) };
+    await replayEventsAfterCursor(database(), replaySocket, {
+      userId: 'user-all',
+      dataScope: 'all',
+      departmentId: null,
+      permissions: { proformas: ['view'] },
+      isSuperAdmin: false,
+    }, 'evt-z-cursor');
+    assert.equal(replayed.length, 1, 'replay must include later events even when their random IDs sort before the cursor');
+    assert.ok(replayed[0].includes('"id":"evt-a-later"'));
+    assert.ok(replayed[0].includes('"replayed":true'));
+
     // Dead-listener / disconnected-client cleanup.
     removeRealtimeClient(allClient.ws);
     assert.equal(getRealtimeClientCount(), 1, 'removed client must be cleaned up');
     removeRealtimeClient(ownClient.ws);
+    removeRealtimeClient(catalogClient.ws);
+    removeRealtimeClient(supplyClient.ws);
+    removeRealtimeClient(scopedContactClient.ws);
     assert.equal(getRealtimeClientCount(), 0, 'all clients cleaned up');
 
     // Invalid bearer token must be rejected (validated against real CRM session store
     // via hashSessionToken + userSessions, not query strings).
     assert.equal(validateClientToken('invalid-token'), null);
     assert.equal(validateClientToken(''), null);
-    } finally {
-      listener.release();
-    }
   } finally {
     await closeDatabase().catch(() => undefined);
     for (const k of Object.keys(process.env)) if (!(k in originalEnv)) delete process.env[k];

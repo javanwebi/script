@@ -300,7 +300,8 @@ export function SepidarResourcesPreviewPanel({kinds,central=false,liveOnly=false
    if(!central&&!loginToken){setError('Login Token را وارد کنید.');token.current?.focus();return;}
    if(!central&&gatewayKeyRequired&&!apiKey){setError('API Key درگاه را وارد کنید.');key.current?.focus();return;}
    const generation=readGeneration;
-   setBusy(true);setData(null);setResults([]);setLastRead(null);setDetail(null);setDetailError('');
+   setBusy(true);setResults([]);setLastRead(null);setDetail(null);setDetailError('');
+   // Preserve previous valid data until new data arrives — prevents flicker to empty state.
    try {
      const r=await sepidarRequest({method:'POST',credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(90_000),
        headers:{'Content-Type':'application/json'},

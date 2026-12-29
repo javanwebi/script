@@ -35,7 +35,6 @@ interface SidebarProps {
   onToggleExpand: () => void;
   activeItem: string;
   onSelectItem: (item: string) => void;
-  onPrefetchItem?: (item: string) => void;
   effectiveAuth?: EffectiveAuthInfo;
   warningDealsCount?: number;
   proformasBadgeCount?: number;
@@ -159,7 +158,7 @@ const allMenuItems: MenuItem[] = [
     role: 'finance',
     subItems: [
       { id: 'finance', title: 'پرداخت‌ها' },
-      { id: 'analytics', title: 'تأییدهای مالی' },
+      { id: 'finance-approvals', title: 'تأییدهای مالی' },
     ],
   },
   // ۷. ارسال و تحویل
@@ -205,7 +204,7 @@ const allMenuItems: MenuItem[] = [
       { id: 'settings-leadSources', title: 'شیوه آشنایی' },
       { id: 'staff', title: 'کارکنان و دسترسی‌ها' },
       { id: 'integrations', title: 'اتصالات (حسابداری و سایت)' },
-      { id: 'sepidar', title: 'اتصال سپیدیار (فقط‌خواندنی)' },
+      { id: 'sepidar', title: 'اتصال سپیدار (فقط‌خواندنی)' },
       { id: 'automation', title: 'اتوماسیون فروش' },
     ],
   },
@@ -259,7 +258,6 @@ export default function Sidebar({
   onToggleExpand,
   activeItem,
   onSelectItem,
-  onPrefetchItem,
   effectiveAuth,
   warningDealsCount = 0,
   proformasBadgeCount = 0,
@@ -272,7 +270,7 @@ export default function Sidebar({
 
   return (
     <aside
-      className={`fixed top-0 right-0 h-full bg-[#1c2841] text-slate-300 z-40 transition-all duration-300 ease-in-out flex flex-col border-l border-[#2c3d61] shadow-xl ${
+      className={`fixed top-0 right-0 h-full bg-[#1c2841] text-slate-300 z-40 transition-width duration-300 ease-in-out flex flex-col border-l border-[#2c3d61] shadow-xl ${
         isExpanded ? 'w-64' : 'w-16'
       }`}
       aria-label="منوی اصلی صنعت‌پیش CRM"
@@ -339,8 +337,7 @@ export default function Sidebar({
                     onSelectItem(item.id);
                   }
                 }}
-                onMouseEnter={() => { setHoveredItem(item.id); onPrefetchItem?.(item.id); }}
-                onFocus={() => onPrefetchItem?.(item.id)}
+                onMouseEnter={() => setHoveredItem(item.id)}
                 onMouseLeave={() => setHoveredItem(null)}
                 className={`w-full flex items-center rounded transition-colors text-right cursor-pointer ${
                   isExpanded ? 'px-3 py-2 gap-3' : 'justify-center py-2.5'
@@ -383,8 +380,6 @@ export default function Sidebar({
                       <button
                         key={sub.id}
                         type="button"
-                        onPointerEnter={() => onPrefetchItem?.(sub.id)}
-                        onFocus={() => onPrefetchItem?.(sub.id)}
                         onClick={() => onSelectItem(sub.id)}
                         className={`w-full text-right px-2.5 py-1.5 rounded text-xs transition-colors cursor-pointer flex items-center gap-2 ${
                           isSubActive
@@ -425,8 +420,6 @@ export default function Sidebar({
                         <button
                           key={sub.id}
                           type="button"
-                          onPointerEnter={() => onPrefetchItem?.(sub.id)}
-                          onFocus={() => onPrefetchItem?.(sub.id)}
                           onClick={() => {
                             onSelectItem(sub.id);
                             setHoveredItem(null);

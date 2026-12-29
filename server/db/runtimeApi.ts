@@ -31,6 +31,37 @@ export function primePublicCatalogCache(products:unknown){
  primeAdminCatalogCache(products);
  publicCatalogCache={expires:Date.now()+PUBLIC_CATALOG_TTL_MS,value:compactCatalogReviews(publicCatalog(products))};
 }
+// Short-TTL cache for authenticated-user catalogue responses (prices/stock are user-specific).
+const AUTH_CATALOG_TTL_MS=30000;
+let authCatalogCache:{expires:number,value:unknown}|undefined;
+let authCatalogInFlight:Promise<unknown>|undefined;
+/** Invalidate the authenticated-user catalogue cache so the next request re-reads from DB. */
+export function invalidateAuthCatalogCache(){
+ authCatalogCache=undefined;
+ authCatalogInFlight=undefined;
+}
+/** Fetch and cache the full catalogue for authenticated users with a short TTL. */
+async function cachedAuthProducts(includeTechnicalReviews:boolean=false):Promise<unknown>{
+ const now=Date.now();
+ const cached=authCatalogCache;
+ if(cached && now<cached.expires)return cached.value;
+ if(cached){
+  // Serve stale while refreshing in background.
+  void refreshAuthProducts(includeTechnicalReviews).catch(()=>undefined);
+  return cached.value;
+ }
+ return refreshAuthProducts(includeTechnicalReviews);
+}
+async function refreshAuthProducts(includeTechnicalReviews:boolean=false):Promise<unknown>{
+ if(authCatalogInFlight)return authCatalogInFlight;
+ const task=(adoptedSchema()?readAdoptedProducts(database(),{includeTechnicalReviews}):readProducts({includeTechnicalReviews})).then(products=>{
+  const value=compactCatalogReviews(products);
+  authCatalogCache={expires:Date.now()+AUTH_CATALOG_TTL_MS,value};
+  return value;
+ }).finally(()=>{if(authCatalogInFlight===task)authCatalogInFlight=undefined;});
+ authCatalogInFlight=task;
+ return task;
+}
 const PUBLIC_DOCUMENT_TTL_MS=60000;
 const sharedDocumentCache=new Map<string,{expires:number,value:unknown}>();
 const sharedDocumentInFlight=new Map<string,Promise<unknown>>();
@@ -158,15 +189,32 @@ export async function runtimeApi(req:Request,res:Response){
    if(identity.user && !identity.staff)values.hyper_sanat_orders_v2=adoptedSchema()?await adoptedOrders(database(),identity.user.authUserId):(await database().query('select payload from public.orders where active and (owner_id=$1 or legacy_customer_id=$1) order by updated_at desc',[identity.user.id])).rows.map(row=>row.payload);
    let visibleProducts:unknown=[];
    if(includeProducts){
-    const products=identity.staff
-     ? (canStaff(identity,'products')?await getAdminCatalogProducts():[])
-     : !identity.user && !identity.admin ? guestProducts : adoptedSchema() && !identity.admin && identity.user?await transaction(async client=>{
-     const data=await readAdoptedProducts(client,{includeTechnicalReviews:false});await client.query("select set_config('request.jwt.claim.sub',$1,true)",[identity.user!.authUserId]);
-     const rows=(await client.query('select c.variant_code,c.currency,app_private.current_variant_price(c.variant_code) as amount from public.variant_commercial_specs c')).rows;
-     const prices=new Map(rows.map(row=>[row.variant_code,toman(row.amount,row.currency)]));
-     for(const family of data){for(const variant of family.variants){const amount=identity.user!.canViewPrices?prices.get(variant.code) || 0:0;variant.prices={base:amount,retail:amount,wholesale:amount,dealer:amount};variant.price=amount;if(!identity.user!.canViewStock){variant.stock=0;variant.stockKnown=false;}}family.prices=family.variants[0]?.prices || {base:0,retail:0,wholesale:0,dealer:0};family.stock=family.variants.reduce((s:number,v:any)=>s+v.stock,0);family.stockKnown=family.variants.every((v:any)=>v.stockKnown);}
-     return data;
-    }):identity.admin?await getAdminCatalogProducts():await readProducts({includeTechnicalReviews:false});
+    let baseProducts:unknown;
+    if(identity.staff){
+     baseProducts=canStaff(identity,'products')?await getAdminCatalogProducts():[];
+    }else if(!identity.user && !identity.admin){
+     baseProducts=guestProducts;
+    }else if(adoptedSchema() && !identity.admin && identity.user){
+     // Base catalogue (no user-specific pricing) is cached with short TTL.
+     // Per-user pricing and stock masking are applied on top after the cache read.
+     baseProducts=await cachedAuthProducts(false);
+    }else if(identity.admin){
+     baseProducts=await getAdminCatalogProducts();
+    }else{
+     baseProducts=await readProducts({includeTechnicalReviews:false});
+    }
+    const products=adoptedSchema() && !identity.admin && identity.user && Array.isArray(baseProducts)
+     ? (()=>{
+       const data=baseProducts as any[];
+       return transaction(async client=>{
+       await client.query("select set_config('request.jwt.claim.sub',$1,true)",[identity.user!.authUserId]);
+       const rows=(await client.query('select c.variant_code,c.currency,app_private.current_variant_price(c.variant_code) as amount from public.variant_commercial_specs c')).rows;
+       const prices=new Map(rows.map(row=>[row.variant_code,toman(row.amount,row.currency)]));
+       for(const family of data){for(const variant of (family.variants || [])){const amount=identity.user!.canViewPrices?prices.get(variant.code) || 0:0;variant.prices={base:amount,retail:amount,wholesale:amount,dealer:amount};variant.price=amount;if(!identity.user!.canViewStock){variant.stock=0;variant.stockKnown=false;}}family.prices=(family.variants || [])[0]?.prices || {base:0,retail:0,wholesale:0,dealer:0};family.stock=(family.variants || []).reduce((s:number,v:any)=>s+v.stock,0);family.stockKnown=(family.variants || []).every((v:any)=>v.stockKnown);}
+       return data;
+       });
+      })()
+     : baseProducts;
     visibleProducts=identity.staff && !canStaff(identity,'products','prices')
      ? publicCatalog(products)
      : identity.canReadCommerce?products:(!identity.user && !identity.admin ? products : publicCatalog(products));
@@ -194,7 +242,7 @@ export async function runtimeApi(req:Request,res:Response){
     }
     await writeDocument(client,key,req.body.value,target,identity.user?.id);
     return Number((await client.query('select version from app_private.document_versions where scope_id=$1 and namespace=$2',[target,key])).rows[0]?.version || current);
-  });if(target==='global'){sharedDocumentCache.delete(key);publicCatalogCache=undefined;}return res.json({success:true,version});
+  });if(target==='global'){sharedDocumentCache.delete(key);publicCatalogCache=undefined;invalidateAuthCatalogCache();}return res.json({success:true,version});
  }catch(error:any){return res.status(error.status || 503).json({success:false,message:error.status?error.message:'ارتباط با دیتابیس برقرار نشد؛ هیچ ذخیره‌سازی محلی جایگزین نشد.'});}
 }
 

@@ -19,7 +19,6 @@ type VersionedSnapshot = {
   snapshot: CrmDatabase;
   revision: string;
   loadedAt: number;
-  fullLoadedAt: number;
 };
 
 type RuntimeRepository = Pick<
@@ -49,9 +48,6 @@ function clone<T>(value: T): T {
 export function createPostgresCrmRuntime(repository: RuntimeRepository = new PostgresCrmRepository()) {
   const storage = new AsyncLocalStorage<SnapshotStore>();
   const cacheTtlMs = 1_000;
-  // Some infrastructure metadata (session activity, audit) can change without
-  // advancing the business revision, so periodically rebuild the full snapshot.
-  const maxSnapshotAgeMs = 30_000;
   let cache: VersionedSnapshot | null = null;
   let loadPromise: { generation: number; promise: Promise<VersionedSnapshot> } | null = null;
   let cacheGeneration = 0;
@@ -64,19 +60,23 @@ export function createPostgresCrmRuntime(repository: RuntimeRepository = new Pos
   async function loadCachedSnapshot(): Promise<VersionedSnapshot> {
     if (cache && Date.now() - cache.loadedAt < cacheTtlMs) return cache;
     const generationAtStart = cacheGeneration;
+    // Check the cheap transactional revision marker before rebuilding the full
+    // relational snapshot. Most reads happen while CRM data is unchanged.
+    if (cache && repository.readRevision) {
+      const currentRevision = await repository.readRevision();
+      if (cacheGeneration !== generationAtStart) return loadCachedSnapshot();
+      if (currentRevision === cache.revision) {
+        cache = { ...cache, loadedAt: Date.now() };
+        return cache;
+      }
+    }
     if (!loadPromise || loadPromise.generation !== generationAtStart) {
-      const candidate = cache;
-      const promise = (async () => {
-        if (candidate && Date.now() - candidate.fullLoadedAt < maxSnapshotAgeMs && repository.readRevision && await repository.readRevision() === candidate.revision) {
-          return { snapshot: candidate.snapshot, revision: candidate.revision, fullLoadedAt: candidate.fullLoadedAt };
-        }
-        return { ...await repository.readVersioned(), fullLoadedAt: Date.now() };
-      })().then((loaded) => {
+      const promise = repository.readVersioned()
+        .then((loaded) => {
           const entry: VersionedSnapshot = {
             snapshot: loaded.snapshot,
             revision: loaded.revision,
             loadedAt: Date.now(),
-            fullLoadedAt: loaded.fullLoadedAt,
           };
           if (cacheGeneration === generationAtStart) cache = entry;
           return entry;
@@ -92,14 +92,12 @@ export function createPostgresCrmRuntime(repository: RuntimeRepository = new Pos
     return loaded;
   }
 
-  async function createStore(readOnly = false): Promise<SnapshotStore> {
+  async function createStore(): Promise<SnapshotStore> {
     const loaded = await loadCachedSnapshot();
-    // These explicitly read-only endpoints never mutate repository data. They can
-    // safely share the immutable cached snapshot instead of cloning every CRM row.
-    const snapshot = readOnly ? loaded.snapshot : clone(loaded.snapshot);
+    const snapshot = clone(loaded.snapshot);
     return {
       snapshot,
-      // Read-only requests share the same reference; writes always receive an isolated copy.
+      // The cached snapshot is immutable to request handlers; only the working copy is mutated.
       original: loaded.snapshot,
       committed: false,
       claimedWebhookEventIds: [],
@@ -141,6 +139,28 @@ export function createPostgresCrmRuntime(repository: RuntimeRepository = new Pos
     return claimed;
   }
 
+  async function persistWithSerializationRetry(
+    roots: readonly (keyof CrmDatabase)[],
+    apply: (latest: CrmDatabase) => void,
+    options: { completeWebhookEventIds?: readonly string[]; outboxEvents?: OutboxEvent[] },
+  ): Promise<void> {
+    const maxAttempts = 3;
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        await repository.update(roots, apply, options);
+        return;
+      } catch (error) {
+        const code = error && typeof error === 'object' && 'code' in error
+          ? String((error as { code?: unknown }).code)
+          : '';
+        // PostgreSQL guarantees these transactions were aborted. Retry only
+        // serialization/deadlock failures; never retry ambiguous connection loss.
+        if (!['40001', '40P01'].includes(code) || attempt >= maxAttempts) throw error;
+        await new Promise<void>((resolve) => setTimeout(resolve, 10 * attempt));
+      }
+    }
+  }
+
   async function flush(store: SnapshotStore): Promise<void> {
     if (store.flushPromise) return store.flushPromise;
     const pending = (async () => {
@@ -152,7 +172,7 @@ export function createPostgresCrmRuntime(repository: RuntimeRepository = new Pos
         return;
       }
 
-      const commit = () => repository.update(roots, (latest) => {
+      await persistWithSerializationRetry(roots, (latest) => {
         for (const root of roots) {
           if (!isDeepStrictEqual(latest[root], store.original[root])) {
             throw new CrmPostgresWriteConflict();
@@ -162,20 +182,7 @@ export function createPostgresCrmRuntime(repository: RuntimeRepository = new Pos
       }, {
         completeWebhookEventIds: store.claimedWebhookEventIds,
         outboxEvents: store.pendingOutboxEvents,
-        scopedReplacement: true,
       });
-      // PostgreSQL guarantees these errors abort the transaction. Retry only
-      // those explicit failures; never retry an ambiguous connection failure.
-      for (let attempt = 0; ; attempt++) {
-        try {
-          await commit();
-          break;
-        } catch (error) {
-          const code = (error as { code?: string } | null)?.code;
-          if (attempt >= 2 || (code !== '40001' && code !== '40P01')) throw error;
-          await new Promise((resolve) => setTimeout(resolve, 25 * (attempt + 1)));
-        }
-      }
       store.claimedWebhookEventIds = [];
       store.pendingOutboxEvents = [];
 
@@ -198,8 +205,6 @@ export function createPostgresCrmRuntime(repository: RuntimeRepository = new Pos
       // so they are inserted in the same PostgreSQL transaction as the
       // business data when flush() commits.
       const paramEvents = (outboxEvents || []).slice();
-      // A GET may attempt to record an audit log. Never mutate the shared read snapshot.
-      if (store.snapshot === store.original) store.snapshot = clone(store.snapshot);
       const before = clone(store.snapshot);
       try {
         const result = mutator(store.snapshot) as unknown;
@@ -223,18 +228,7 @@ export function createPostgresCrmRuntime(repository: RuntimeRepository = new Pos
   const middleware: RequestHandler = (req, res, next) => {
     if (!req.path.startsWith('/api/')) return next();
 
-    const readOnlyRequest =
-      process.env.DATABASE_SCHEMA === 'adopted' && process.env.CRM_SHARED_DATABASE_APPROVED === '1' &&
-      req.method === 'GET' &&
-      (
-        req.path === '/api/auth/status' ||
-        req.path === '/api/crm/auth/status' ||
-        req.path === '/api/crm/bootstrap' ||
-        req.path === '/api/crm/bootstrap/version' ||
-        /^\/api\/crm\/modules\/(contacts|inquiries|deals|proformas|orders|payments|activities|supply|shipments|returns|cheques)$/.test(req.path)
-      );
-
-    void createStore(readOnlyRequest).then((store) => {
+    void createStore().then((store) => {
       const originalEnd = res.end.bind(res);
       let endStarted = false;
 

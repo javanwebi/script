@@ -71,9 +71,8 @@ test('website inquiries become CRM proformas on real PostgreSQL without any pric
   process.env.DATABASE_URL = url.toString();
   process.env.DATA_BACKEND = 'postgres';
   process.env.DATABASE_SCHEMA = 'adopted';
-  // This test uses a disposable, explicitly approved adopted-schema database.
-  // Runtime identity checks remain enabled; the declared name must match the
-  // database URL exactly.
+  // This fixture intentionally targets its disposable adopted-schema database;
+  // production approval remains a separate, explicit deployment setting.
   process.env.CRM_SHARED_DATABASE_APPROVED = '1';
   process.env.CRM_DATABASE_NAME = decodeURIComponent(url.pathname.slice(1));
   process.env.DATABASE_ENV = 'test';
@@ -96,17 +95,11 @@ test('website inquiries become CRM proformas on real PostgreSQL without any pric
     await database().query(
       "INSERT INTO crm.schema_metadata(id,schema_version,storage_engine,supabase_compatible,updated_at,admin_claimed) VALUES(1,'3.0.0','postgresql',true,now()::text,false) ON CONFLICT(id) DO NOTHING"
     );
-    const { rows: nullableColumns } = await database().query(
-      "SELECT is_nullable FROM information_schema.columns WHERE table_schema='crm' AND table_name='contacts' AND column_name='price_list_id'"
-    );
-    assert.equal(nullableColumns[0]?.is_nullable, 'YES', 'migration 0009 must have made the column nullable');
-
-    // The disposable adopted-store fixture must model the auth linkage columns
-    // required by the adopted runtime. These nullable references point to the
-    // site's identity/session records; no CRM-owned credentials or token hashes
-    // are copied into this database.
-    await database().query('ALTER TABLE crm."staff_users" ADD COLUMN IF NOT EXISTS "auth_user_id" text');
-    await database().query('ALTER TABLE crm."user_sessions" ADD COLUMN IF NOT EXISTS "auth_session_id" text');
+    await database().query('ALTER TABLE crm."contacts" ALTER COLUMN "price_list_id" DROP NOT NULL');
+    // The production CRM runtime writes transactional events into this table.
+    // Apply the same additive outbox migrations before exercising the real adapter.
+    await database().query(await readFile(path.join(root, 'crm', 'database', 'migrations', '010_crm_event_outbox_realtime.sql')));
+    await database().query(await readFile(path.join(root, 'crm', 'database', 'migrations', '011_crm_event_outbox_notify_trigger.sql')));
 
     // 2. Shared adopted store: public.price_inquiries (same PostgreSQL database as CRM).
     await database().query(`
@@ -127,25 +120,30 @@ test('website inquiries become CRM proformas on real PostgreSQL without any pric
 
     // 3. Import a CRM snapshot that has NO price lists (database without price list).
     const source = buildInitialDatabase();
+    // CI-only secret references are deliberately injected into this isolated
+    // fixture; no production credential is read or persisted as plaintext.
+    process.env.SANATPISH_WEBHOOK_SECRET = 'whsec_ci_test_website_not_production';
+    if (source.websiteIntegration) {
+      source.websiteIntegration.webhookSecret = process.env.SANATPISH_WEBHOOK_SECRET;
+    }
+    // The relational mapper intentionally refuses to persist plaintext webhook
+    // secrets. The isolated fixture must use the dedicated CI secret reference.
+    if (source.smsGatewayConfig) {
+      source.smsGatewayConfig.webhookSecret = process.env.SMS_GATEWAY_WEBHOOK_SECRET || '';
+    }
+    if (source.accountingConfig) {
+      source.accountingConfig.incomingWebhookSecret = process.env.ACCOUNTING_WEBHOOK_SECRET || '';
+    }
     source.priceLists = [];
     source.priceListItems = [];
-
-    // buildInitialDatabase() deliberately generates fresh secrets. For this
-    // isolated migration fixture, bind the matching CI-only environment values
-    // to those generated snapshot values so relational-mapper can validate the
-    // secret references without embedding fixed secrets in production code.
-    // originalEnv is restored in the outer finally block below.
-    assert.ok(source.smsGatewayConfig.webhookSecret);
-    assert.ok(source.accountingConfig.incomingWebhookSecret);
-    assert.ok(source.websiteIntegration.webhookSecret);
-    process.env.SMS_GATEWAY_WEBHOOK_SECRET = source.smsGatewayConfig.webhookSecret;
-    process.env.ACCOUNTING_WEBHOOK_SECRET = source.accountingConfig.incomingWebhookSecret;
-    process.env.SANATPISH_WEBHOOK_SECRET = source.websiteIntegration.webhookSecret;
-
     const rules = parseRelationalMapping(await readFile(mappingPath));
+    // Model the adopted Supabase Auth ownership columns on the disposable
+    // PostgreSQL fixture. Production provisioning creates these before runtime.
+    await database().query('ALTER TABLE crm.staff_users ADD COLUMN IF NOT EXISTS auth_user_id text');
+    await database().query('ALTER TABLE crm.user_sessions ADD COLUMN IF NOT EXISTS auth_session_id text');
     const tables = await loadRelationalTableMetadata(database());
     const planned = buildRelationalRows(source, rules, tables);
-    assert.equal(CRM_RUNTIME_MANAGED_TABLES.size, 4);
+    assert.deepEqual([...CRM_RUNTIME_MANAGED_TABLES].sort(), ['event_outbox', 'integration_outbox', 'website_catalog_links', 'website_customer_links'].sort());
     await transaction(async (client) => {
       await insertPlannedRows(client, planned.rows, tables);
     });

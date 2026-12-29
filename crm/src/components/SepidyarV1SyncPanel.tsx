@@ -54,7 +54,13 @@ export default function SepidyarV1SyncPanel(){
    else if(response.status!==403)setError('وضعیت اتصال V1 از CRM دریافت نشد.');
   }catch{setError('ارتباط با CRM برقرار نشد.');}
  },[]);
- useEffect(()=>{void load();const timer=window.setInterval(()=>void load(),20000);return()=>window.clearInterval(timer);},[load]);
+ useEffect(()=>{
+  void load();
+  const onResourceUpdated=()=>void load();
+  window.addEventListener('crm:sepidyar-resource-updated',onResourceUpdated);
+  const timer=window.setInterval(()=>void load(),20000);
+  return()=>{window.clearInterval(timer);window.removeEventListener('crm:sepidyar-resource-updated',onResourceUpdated);};
+ },[load]);
  function toggle(resource:Resource){
   resourcesEdited.current=true;
   setSelected(old=>toggleResource(old,resource));
@@ -83,7 +89,7 @@ export default function SepidyarV1SyncPanel(){
  return <section className="mt-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6" dir="rtl">
   <div className="flex flex-wrap items-start justify-between gap-3">
    <div><div className="flex items-center gap-2 text-slate-900"><Database size={19}/><h2 className="text-lg font-bold">اتصال مستقیم سپیدیار V1</h2></div>
-    <p className="mt-1 max-w-3xl text-sm leading-6 text-slate-600">موتور مستقل JWT؛ جدا از پروتکل Native V101. اطلاعات ورود فقط به‌صورت رمزنگاری‌شده در PostgreSQL ذخیره می‌شود. انتخاب موجودی، کالاها و انبارها را نیز انتخاب می‌کند؛ شماره‌ها و آدرس‌ها به مشتریان وابسته‌اند.</p></div>
+    <p className="mt-1 max-w-3xl text-sm leading-6 text-slate-600">موتور مستقل JWT؛ جدا از پروتکل Native V101. اطلاعات ورود فقط به‌صورت رمزنگاری‌شده در PostgreSQL ذخیره می‌شود. همگام‌سازی خودکار به‌صورت دوره‌ای اجرا می‌شود؛ پس از ثبت موفق هر منبع، اعلان تغییر از مسیر WebSocket به کاربران مجاز می‌رسد و همان بخش بدون بارگذاری کامل صفحه تازه می‌شود. انتخاب موجودی، کالاها و انبارها را نیز انتخاب می‌کند؛ شماره‌ها و آدرس‌ها به مشتریان وابسته‌اند.</p></div>
   </div>
   <form onSubmit={configure} className="mt-5 grid gap-3 md:grid-cols-2">
    <label className="text-sm font-medium text-slate-700">آدرس سرور سپیدیار<input required type="url" value={origin} onChange={e=>{originEdited.current=true;setOrigin(e.target.value);}} placeholder="http://78.39.83.109:8585" className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-left" dir="ltr"/></label>
