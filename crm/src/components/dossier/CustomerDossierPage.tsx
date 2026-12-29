@@ -107,6 +107,17 @@ export default function CustomerDossierPage({
   const [sourceDocsStatus,setSourceDocsStatus] = useState('loading');
   const [sourceDocsPage,setSourceDocsPage] = useState(1);
   const [sourceDocsHasMore,setSourceDocsHasMore] = useState(false);
+  const [sourceDocsRefresh,setSourceDocsRefresh] = useState(0);
+  useEffect(() => {
+    const onSourceDocumentsUpdated=(event:Event)=>{
+      const detail=(event as CustomEvent<{resource?:string}>).detail;
+      if(['quotations','invoices','returnedInvoices'].includes(String(detail?.resource||''))){
+        setSourceDocsRefresh(value=>value+1);
+      }
+    };
+    window.addEventListener('crm:sepidyar-resource-updated',onSourceDocumentsUpdated);
+    return()=>window.removeEventListener('crm:sepidyar-resource-updated',onSourceDocumentsUpdated);
+  },[]);
   useEffect(() => {
     const controller = new AbortController();
     setSourceDocsStatus('loading');
@@ -121,7 +132,7 @@ export default function CustomerDossierPage({
         if (error?.name !== 'AbortError') setSourceDocsStatus('unavailable');
       });
     return () => controller.abort();
-  }, [contact.id,sourceDocsPage]);
+  }, [contact.id,sourceDocsPage,sourceDocsRefresh]);
 
   // Add colleague inline form
   const [showAddColleague, setShowAddColleague] = useState(false);
