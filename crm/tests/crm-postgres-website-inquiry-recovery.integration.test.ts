@@ -112,6 +112,11 @@ test('website inquiries become CRM proformas on real PostgreSQL without any pric
 
     // 3. Import a CRM snapshot that has NO price lists (database without price list).
     const source = buildInitialDatabase();
+    // The relational mapper intentionally refuses to persist plaintext webhook
+    // secrets. The isolated fixture must use the dedicated CI secret reference.
+    if (source.smsGatewayConfig) {
+      source.smsGatewayConfig.webhookSecret = process.env.SMS_GATEWAY_WEBHOOK_SECRET || '';
+    }
     source.priceLists = [];
     source.priceListItems = [];
     const rules = parseRelationalMapping(await readFile(mappingPath));
