@@ -199,6 +199,12 @@ test('durable Sepidar GET sync encrypts keys, persists changed stock, fences ove
         'sku','title','unit','stock','price',
         'gradeA','gradeB','gradeC','gradeD','gradeE',false,60
       ) ON CONFLICT (id) DO NOTHING`);
+      await database().query(`INSERT INTO crm.website_integration (
+        id,site_name,site_url,framework,webhook_url,webhook_secret_ref
+      ) VALUES (
+        1,'Sanat Pish CI','https://ci.invalid','React',
+        'https://ci.invalid/webhook',NULL
+      ) ON CONFLICT (id) DO NOTHING`);
       await database().query(`INSERT INTO crm.sanatpish_config (
         id,base_url,client_id,last_sync_status
       ) VALUES (1,'https://ci.invalid','ci-test','idle')
