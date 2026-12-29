@@ -112,6 +112,12 @@ test('website inquiries become CRM proformas on real PostgreSQL without any pric
 
     // 3. Import a CRM snapshot that has NO price lists (database without price list).
     const source = buildInitialDatabase();
+    // CI-only secret references are deliberately injected into this isolated
+    // fixture; no production credential is read or persisted as plaintext.
+    process.env.SANATPISH_WEBHOOK_SECRET = 'whsec_ci_test_website_not_production';
+    if (source.websiteIntegration) {
+      source.websiteIntegration.webhookSecret = process.env.SANATPISH_WEBHOOK_SECRET;
+    }
     // The relational mapper intentionally refuses to persist plaintext webhook
     // secrets. The isolated fixture must use the dedicated CI secret reference.
     if (source.smsGatewayConfig) {
