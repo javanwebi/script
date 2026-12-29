@@ -83,6 +83,25 @@ test('persists V1 snapshots and syncs customers independently when another selec
  assert.equal(manualAfter.rows[0].id,manualBefore.id);
  assert.equal(manualAfter.rows[0].phone,'manual-preserved');
  assert.equal(String(manualAfter.rows[0].updated_at),String(manualBefore.updated_at));
+ // A later source change refreshes untouched fields but preserves the operator-owned phone.
+ const changedSourceRequest:typeof fetch=async(input,init)=>{
+  if(String(input).endsWith('/api/v1/Party/Get'))return Response.json({success:true,data:{party:[{
+   partyId:501,type:'1',name:'Updated CI V1 Customer',lastName:'',code:'CI-V1-501',
+   isCustomer:true,phone:'02199999999',email:'updated-ci-v1@example.test',maximumCredit:0
+  }]}});
+  return request(input,init);
+ };
+ const changedSource=await runSepidyarV1SyncCycle(process.env,changedSourceRequest);
+ assert.equal(changedSource.resources[0]?.state,'ok');
+ const selectivelyRefreshed=await transaction(async client=>(await client.query(
+  "SELECT name,phone,email FROM crm.contacts WHERE external_id=$1",
+  ['sepidyar:'+config.sourceBinding+':501']
+ )).rows[0]);
+ assert.deepEqual(selectivelyRefreshed,{
+  name:'Updated CI V1 Customer',
+  phone:'manual-preserved',
+  email:'updated-ci-v1@example.test'
+ });
  // A conflicting external customer must not replace the last successful snapshot.
  const conflictRequest:typeof fetch=async(input,init)=>{
   if(String(input).endsWith('/api/v1/Party/Get'))return Response.json({success:true,data:{party:[{
@@ -351,6 +370,42 @@ test('imports verified Sepidyar quotations, invoices and returns as source-owned
  assert.deepEqual(page.counts,[{resource:'invoices',documents:1},{resource:'quotations',documents:1},{resource:'returnedInvoices',documents:1}]);
  assert.deepEqual(page.page.records.map(x=>x.external_id).sort(),['1101','1201','1301']);
  assert.equal(page.page.records.find(x=>x.resource==='quotations')?.items.length,1);
+ const invoiceOnly=await transaction(client=>readSepidyarV1SalesDocumentsPage(client,{
+  sourceBinding:config.sourceBinding,partyRef:'501',pageSize:20,offset:0,resource:'invoices'
+ }));
+ assert.equal(invoiceOnly.total,1);
+ assert.deepEqual(invoiceOnly.records.map(x=>x.resource),['invoices']);
+ const importedQuotation=page.page.records.find(x=>x.resource==='quotations');
+ assert.equal(importedQuotation?.source_payload?.quotationID,1101);
+ assert.equal(importedQuotation?.items[0]?.source_payload?.quotationItemID,11001);
+ const payloadCounts=await transaction(async client=>({
+  docs:(await client.query("SELECT count(*)::int AS n FROM crm.sepidyar_v1_sales_documents WHERE source_binding=$1 AND source_payload<>'{}'::jsonb",[config.sourceBinding])).rows[0].n,
+  lines:(await client.query("SELECT count(*)::int AS n FROM crm.sepidyar_v1_sales_document_items WHERE source_binding=$1 AND source_payload<>'{}'::jsonb",[config.sourceBinding])).rows[0].n,
+  stocks:(await client.query("SELECT count(*)::int AS n FROM crm.sepidyar_v1_sales_document_item_stocks WHERE source_binding=$1 AND source_payload<>'{}'::jsonb",[config.sourceBinding])).rows[0].n
+ }));
+ assert.deepEqual(payloadCounts,{docs:3,lines:3,stocks:3});
+ // A Sepidyar quotation is associated with a website inquiry through an auditable
+ // explicit link; source documents remain read-only.
+ const link=await transaction(async client=>{
+  const inserted=await client.query(`
+   INSERT INTO crm.sepidyar_v1_inquiry_document_links
+    (source_binding,resource,document_external_id,inquiry_external_id,contact_id,customer_party_ref,
+     link_state,match_method,match_evidence)
+   VALUES($1,'quotations',1101,'INQ-CI-1050','contact-ci-501',501,'pending_review','party_and_lines',
+     '{"partyRef":"501","matchedSkuLines":1,"requiresStaffConfirmation":true}'::jsonb)
+   RETURNING link_state,inquiry_external_id,contact_id
+  `,[config.sourceBinding]);
+  const confirmed=await client.query(`
+   UPDATE crm.sepidyar_v1_inquiry_document_links
+   SET link_state='confirmed',confirmed_by='ci-finance-user',confirmed_at=now(),updated_at=now()
+   WHERE source_binding=$1 AND resource='quotations' AND document_external_id=1101
+     AND link_state='pending_review'
+   RETURNING link_state,confirmed_by
+  `,[config.sourceBinding]);
+  return {inserted:inserted.rows[0],confirmed:confirmed.rows[0]};
+ });
+ assert.deepEqual(link.inserted,{link_state:'pending_review',inquiry_external_id:'INQ-CI-1050',contact_id:'contact-ci-501'});
+ assert.deepEqual(link.confirmed,{link_state:'confirmed',confirmed_by:'ci-finance-user'});
  assert.equal(page.page.records.find(x=>x.resource==='invoices')?.items[0].item_ref,'601');
  const quotationStocks=page.page.records.find(x=>x.resource==='quotations')?.items[0].stocks;
  assert.deepEqual(quotationStocks.map((x:any)=>[x.stock_ref,x.quantity,x.sale_quantity]),[['701','9','5'],['702','0','5']]);
@@ -384,6 +439,7 @@ test('imports verified Sepidyar quotations, invoices and returns as source-owned
   await client.query('DELETE FROM crm.sepidyar_v1_sync_config WHERE id=1');
   await client.query('DELETE FROM crm.sepidyar_v1_sync_resource_state WHERE source_binding=$1',[config.sourceBinding]);
   await client.query('DELETE FROM crm.sepidyar_v1_sync_snapshots WHERE source_binding=$1',[config.sourceBinding]);
+  await client.query('DELETE FROM crm.sepidyar_v1_inquiry_document_links WHERE source_binding=$1',[config.sourceBinding]);
   await client.query('DELETE FROM crm.sepidyar_v1_sales_documents WHERE source_binding=$1',[config.sourceBinding]);
   await client.query("DELETE FROM crm.contacts WHERE external_id=$1",['sepidyar:'+config.sourceBinding+':501']);
  });

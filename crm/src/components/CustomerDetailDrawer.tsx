@@ -87,7 +87,7 @@ export default function CustomerDetailDrawer({
   onOpenDeal,
   onShowToast,
 }: CustomerDetailDrawerProps) {
-  const [activeTab, setActiveTab] = useState<'pricing' | 'portal' | 'profile' | 'deals' | 'timeline'>('pricing');
+  const [activeTab, setActiveTab] = useState<'pricing' | 'portal' | 'profile' | 'deals' | 'timeline' | 'sepidarDocs'>('pricing');
   const [isSaving, setIsSaving] = useState(false);
   const [isProvisioning, setIsProvisioning] = useState(false);
   const [isSyncingSite, setIsSyncingSite] = useState(false);
@@ -97,6 +97,12 @@ export default function CustomerDetailDrawer({
   const [newEventTitle, setNewEventTitle] = useState('');
   const [newEventDetails, setNewEventDetails] = useState('');
   const [isAddingEvent, setIsAddingEvent] = useState(false);
+  const [sepidarDocs,setSepidarDocs]=useState<Record<string,any>[]>([]);
+  const [sepidarLinks,setSepidarLinks]=useState<Record<string,any>[]>([]);
+  const [sepidarInquiries,setSepidarInquiries]=useState<Record<string,any>[]>([]);
+  const [sepidarDocsStatus,setSepidarDocsStatus]=useState('loading');
+  const [linkInquiryId,setLinkInquiryId]=useState('');
+  const [linkBusy,setLinkBusy]=useState<string|null>(null);
 
   // Editable Profile fields
   const [name, setName] = useState('');
@@ -139,6 +145,23 @@ export default function CustomerDetailDrawer({
     setPortalUsername(contact.portalAccount?.username || contact.mobile || '');
     setPortalPreview(null);
   }, [contact, priceLists]);
+
+  useEffect(()=>{
+    if(!contact||activeTab!=='sepidarDocs')return;
+    const controller=new AbortController();
+    setSepidarDocsStatus('loading');
+    Promise.all([
+      crmApi.sepidyarV1CustomerDocuments(contact.id,1,50,controller.signal),
+      crmApi.sepidyarV1DocumentLinks(contact.id,controller.signal)
+    ]).then(([docs,links])=>{
+      if(controller.signal.aborted)return;
+      setSepidarDocs(docs.data.records||[]);
+      setSepidarLinks(links.data.records||[]);
+      setSepidarInquiries(links.data.inquiries||[]);
+      setSepidarDocsStatus(docs.data.status);
+    }).catch(()=>{if(!controller.signal.aborted)setSepidarDocsStatus('error');});
+    return ()=>controller.abort();
+  },[contact,activeTab]);
 
   useEffect(() => {
     if (contact && activeTab === 'portal') {
@@ -357,6 +380,7 @@ export default function CustomerDetailDrawer({
         <div className="px-5 bg-slate-50 border-b border-slate-200 flex items-center gap-1 overflow-x-auto">
           {[
             { id: 'pricing', label: 'گرید و شرایط پرداخت', icon: CreditCard },
+            { id: 'sepidarDocs', label: 'اسناد سپیدار', icon: FileText },
             { id: 'timeline', label: `تایم‌لاین ۳۶۰° و اسناد (${toPersianDigits(timelineEvents.length)})`, icon: Clock },
             { id: 'portal', label: 'پنل سایت sanatpish.com', icon: Globe },
             { id: 'profile', label: 'مشخصات و کدینگ', icon: User },
@@ -1064,6 +1088,52 @@ export default function CustomerDetailDrawer({
                   </div>
                 ))
               )}
+            </div>
+          )}
+
+          {activeTab==='sepidarDocs'&&(
+            <div className="space-y-3">
+              <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-slate-700 leading-6">
+                اسناد زیر مستقیماً از نسخه خواندنی سپیدار دریافت شده‌اند. اتصال به درخواست سایت فقط پس از تطبیق مشتری و تأیید کارشناس مجاز می‌شود.
+              </div>
+              {sepidarDocsStatus==='loading'&&<div className="p-6 text-center text-slate-500">در حال دریافت اسناد سپیدار…</div>}
+              {sepidarDocsStatus==='not_linked'&&<div className="p-6 text-center text-amber-700">ابتدا شناسه این مشتری در سپیدار باید تأیید شود.</div>}
+              {sepidarDocsStatus==='not_configured'&&<div className="p-6 text-center text-slate-500">اتصال سپیدار پیکربندی نشده است.</div>}
+              {sepidarDocsStatus==='error'&&<div className="p-6 text-center text-rose-700">دریافت اسناد سپیدار ناموفق بود. اتصال و مجوزها را بررسی کنید.</div>}
+              {sepidarDocs.map((doc:any)=> {
+                const resource=String(doc.resource);
+                const type=resource==='quotations'?'پیش‌فاکتور':resource==='invoices'?'فاکتور':'برگشت فاکتور';
+                const id=resource+':'+String(doc.external_id);
+                const linked=sepidarLinks.find(x=>x.resource===resource&&String(x.document_external_id)===String(doc.external_id));
+                return <div key={id} className="rounded-lg border border-slate-200 bg-white p-3 space-y-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <div><div className="font-bold text-slate-900">{type} · {doc.document_number||doc.external_id}</div>
+                    <div className="text-[11px] text-slate-500">{doc.document_date||'بدون تاریخ'} · {doc.customer_name||contact.name}</div></div>
+                    <span className="text-[10px] rounded bg-slate-100 px-2 py-1">{doc.closed?'بسته':'باز'}</span>
+                  </div>
+                  <div className="text-[11px] text-slate-600">{(doc.items||[]).length} ردیف کالا · شناسه سپیدار: {doc.external_id}</div>
+                  {linked?<div className="text-[11px] text-emerald-700">درخواست مرتبط: {linked.inquiry_external_id} · {linked.link_state==='confirmed'?'تأییدشده':'در انتظار تأیید'}</div>:
+                    resource==='quotations'?<div className="flex flex-col sm:flex-row gap-2">
+                      <select value={linkInquiryId} onChange={e=>setLinkInquiryId(e.target.value)} className="min-w-0 flex-1 border border-slate-300 rounded px-2 py-2 bg-white">
+                        <option value="">انتخاب درخواست همین مشتری…</option>
+                        {sepidarInquiries.map(x=><option key={x.id} value={x.id}>{x.code} · {x.customerName}</option>)}
+                      </select>
+                      <button type="button" disabled={!linkInquiryId||linkBusy===id} onClick={async()=>{
+                        setLinkBusy(id);try{
+                          await crmApi.reviewSepidyarV1DocumentLink(contact.id,{action:'review',resource:'quotations',documentExternalId:Number(doc.external_id),inquiryExternalId:linkInquiryId});
+                          const fresh=await crmApi.sepidyarV1DocumentLinks(contact.id,new AbortController().signal);setSepidarLinks(fresh.data.records||[]);onShowToast('ارتباط برای تأیید حسابداری ثبت شد.');
+                        }catch(e:any){onShowToast(e?.message||'ثبت ارتباط ناموفق بود.');}finally{setLinkBusy(null);}
+                      }} className="rounded bg-orange-600 px-3 py-2 text-white disabled:opacity-50">{linkBusy===id?'…':'ثبت برای بررسی'}</button>
+                    </div>:null}
+                  {linked?.link_state==='pending_review'&&<button type="button" disabled={linkBusy===id} onClick={async()=>{
+                    setLinkBusy(id);try{
+                      await crmApi.reviewSepidyarV1DocumentLink(contact.id,{action:'confirm',resource:resource as any,documentExternalId:Number(doc.external_id),inquiryExternalId:String(linked.inquiry_external_id)});
+                      const fresh=await crmApi.sepidyarV1DocumentLinks(contact.id,new AbortController().signal);setSepidarLinks(fresh.data.records||[]);onShowToast('ارتباط سند و درخواست تأیید شد.');
+                    }catch(e:any){onShowToast(e?.message||'تأیید ارتباط ناموفق بود.');}finally{setLinkBusy(null);}
+                  }} className="rounded border border-emerald-300 px-3 py-2 text-emerald-700">تأیید ارتباط با درخواست</button>}
+                </div>;
+              })}
+              {sepidarDocsStatus==='ok'&&!sepidarDocs.length&&<div className="p-6 text-center text-slate-500">برای این مشتری سندی در سپیدار دریافت نشده است.</div>}
             </div>
           )}
 

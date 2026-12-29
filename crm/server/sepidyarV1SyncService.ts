@@ -102,7 +102,7 @@ async function persistProducts(client:Sql,binding:string,generation:number,readA
     ON CONFLICT(source_binding,external_id) DO UPDATE SET
       code=EXCLUDED.code,title=EXCLUDED.title,unit_title=EXCLUDED.unit_title,unit_ref=EXCLUDED.unit_ref,
       sale_unit_ref=EXCLUDED.sale_unit_ref,sellable=EXCLUDED.sellable,is_active=EXCLUDED.is_active,
-      generation=EXCLUDED.generation,read_at=EXCLUDED.read_at
+      generation=EXCLUDED.generation,read_at=EXCLUDED.read_at,source_payload=EXCLUDED.source_payload
   `,[binding,JSON.stringify(mapped),generation,readAt]);
 }
 async function persistWarehouses(client:Sql,binding:string,generation:number,readAt:string,rows:Record<string,unknown>[]){
@@ -124,7 +124,7 @@ async function persistWarehouses(client:Sql,binding:string,generation:number,rea
     ON CONFLICT(source_binding,external_id) DO UPDATE SET
       code=EXCLUDED.code,title=EXCLUDED.title,phone=EXCLUDED.phone,address=EXCLUDED.address,
       account_sl_ref=EXCLUDED.account_sl_ref,is_active=EXCLUDED.is_active,
-      generation=EXCLUDED.generation,read_at=EXCLUDED.read_at
+      generation=EXCLUDED.generation,read_at=EXCLUDED.read_at,source_payload=EXCLUDED.source_payload
   `,[binding,JSON.stringify(mapped),generation,readAt]);
 }
 async function persistStockSummary(client:Sql,binding:string,generation:number,readAt:string,rows:Record<string,unknown>[]){
@@ -261,7 +261,7 @@ async function persistSepidyarSalesDocuments(client:Sql,sourceBinding:string,res
       rate:nullableNumber(row.rate),version:nullableNumber(row.version),creator:nullableId(row.creator),
       creation_date:nullableText(row.creationDate),last_modifier:nullableId(row.lastModifier),
       last_modification_date:nullableText(row.lastModificationDate),closed:nullableBoolean(row.closed),
-      fiscal_year_ref:nullableId(row.fiscalYearRef),receipt_ref:nullableId(row.receiptRef),payment_ref:nullableId(row.paymentRef)
+      fiscal_year_ref:nullableId(row.fiscalYearRef),receipt_ref:nullableId(row.receiptRef),payment_ref:nullableId(row.paymentRef),source_payload:row
     };
     await client.query(`
       INSERT INTO crm.sepidyar_v1_sales_documents
@@ -269,8 +269,8 @@ async function persistSepidyarSalesDocuments(client:Sql,sourceBinding:string,res
          note,sale_type_ref,party_address_ref,document_date,expiration_date,currency_ref,delivery_location_ref,
          price,net_price,price_in_base_currency,discount,discount_in_base_currency,addition,addition_in_base_currency,
          tax,tax_in_base_currency,duty,duty_in_base_currency,net_price_in_base_currency,rate,version,creator,
-         creation_date,last_modifier,last_modification_date,closed,fiscal_year_ref,receipt_ref,payment_ref,generation,read_at)
-      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38,$39,$40)
+         creation_date,last_modifier,last_modification_date,closed,fiscal_year_ref,receipt_ref,payment_ref,generation,read_at,source_payload)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38,$39,$40,$41::jsonb)
       ON CONFLICT(source_binding,resource,external_id) DO UPDATE SET
         customer_party_ref=EXCLUDED.customer_party_ref,quotation_ref=EXCLUDED.quotation_ref,
         customer_name=EXCLUDED.customer_name,customer_name_en=EXCLUDED.customer_name_en,
@@ -293,7 +293,7 @@ async function persistSepidyarSalesDocuments(client:Sql,sourceBinding:string,res
       document.net_price,document.price_in_base_currency,document.discount,document.discount_in_base_currency,document.addition,
       document.addition_in_base_currency,document.tax,document.tax_in_base_currency,document.duty,document.duty_in_base_currency,
       document.net_price_in_base_currency,document.rate,document.version,document.creator,document.creation_date,document.last_modifier,
-      document.last_modification_date,document.closed,document.fiscal_year_ref,document.receipt_ref,document.payment_ref,generation,readAt]);
+      document.last_modification_date,document.closed,document.fiscal_year_ref,document.receipt_ref,document.payment_ref,generation,readAt,JSON.stringify(row)]);
     const rawItems=row[spec.items];
     if(!Array.isArray(rawItems))throw new SepidyarV1SyncServiceError('SEPIDYAR_V1_DOCUMENT_ITEMS_INVALID');
     const items=rawItems.map(itemValue=>{
@@ -324,7 +324,7 @@ async function persistSepidyarSalesDocuments(client:Sql,sourceBinding:string,res
         stock_code:nullableText(item.stockCode),stock_title:nullableText(item.stockTitle),default_stock_ref:nullableId(item.defaultStockRef),
         default_stock_code:nullableText(item.defaultStockCode),default_stock_title:nullableText(item.defaultStockTitle),
         unit_title:nullableText(item.unitTitle),item_code:nullableText(item.itemCode),item_title:nullableText(item.itemTitle),
-        item_type:nullableNumber(item.itemType),description:nullableText(item.description),description_en:nullableText(item.description_En)
+        item_type:nullableNumber(item.itemType),description:nullableText(item.description),description_en:nullableText(item.description_En),source_payload:JSON.stringify(item)
       };
     });
     // A stock summary may appear on several document lines. Keep each occurrence
@@ -346,7 +346,7 @@ async function persistSepidyarSalesDocuments(client:Sql,sourceBinding:string,res
           sale_with_reserve_quantity:nullableNumber(stock.saleWithReserveQuantity),
           fiscal_year_ref:nullableId(stock.fiscalYearRef),feed_from_closing_operation:nullableBoolean(stock.feedFromClosingOperation),
           item_title:nullableText(stock.itemTitle),item_code:nullableText(stock.itemCode),stock_code:nullableText(stock.stockCode),
-          stock_title:nullableText(stock.stockTitle),unit_title:nullableText(stock.unitTitle),fiscal_year_title:nullableText(stock.fiscalYearTitle)
+          stock_title:nullableText(stock.stockTitle),unit_title:nullableText(stock.unitTitle),fiscal_year_title:nullableText(stock.fiscalYearTitle),source_payload:JSON.stringify(stock)
         };
       });
     }):[];
@@ -361,7 +361,7 @@ async function persistSepidyarSalesDocuments(client:Sql,sourceBinding:string,res
          tax,tax_in_base_currency,duty,duty_in_base_currency,net_price,net_price_in_base_currency,rate,used_quantity,tax_rate,
          quotation_item_ref,discount_quotation_item_ref,product_pack_ref,product_pack_quantity,is_aggregate_discount_invoice_item,
          is_ready_for_product_order,stock_code,stock_title,default_stock_ref,default_stock_code,default_stock_title,
-         unit_title,item_code,item_title,item_type,description,description_en,generation,read_at)
+         unit_title,item_code,item_title,item_type,description,description_en,generation,read_at,source_payload)
       SELECT $1,$2,$3,x.external_id,x.row_id,x.item_ref,x.tracing_ref,x.stock_ref,x.quantity,x.secondary_quantity,
         x.fee,x.price,x.price_in_base_currency,x.discount,x.discount_in_base_currency,x.price_info_discount_rate,x.price_info_price_discount,
         x.price_info_percent_discount,x.aggregate_amount_discount_rate,x.aggregate_amount_price_discount,x.aggregate_amount_percent_discount,
@@ -370,7 +370,7 @@ async function persistSepidyarSalesDocuments(client:Sql,sourceBinding:string,res
         x.tax,x.tax_in_base_currency,x.duty,x.duty_in_base_currency,x.net_price,x.net_price_in_base_currency,x.rate,x.used_quantity,x.tax_rate,
         x.quotation_item_ref,x.discount_quotation_item_ref,x.product_pack_ref,x.product_pack_quantity,x.is_aggregate_discount_invoice_item,
         x.is_ready_for_product_order,x.stock_code,x.stock_title,x.default_stock_ref,x.default_stock_code,x.default_stock_title,
-        x.unit_title,x.item_code,x.item_title,x.item_type,x.description,x.description_en,$4,$5
+        x.unit_title,x.item_code,x.item_title,x.item_type,x.description,x.description_en,$4,$5,x.source_payload
       FROM jsonb_to_recordset($6::jsonb) AS x(
         external_id bigint,row_id numeric,item_ref bigint,tracing_ref bigint,stock_ref bigint,quantity numeric,secondary_quantity numeric,
         fee numeric,price numeric,price_in_base_currency numeric,discount numeric,discount_in_base_currency numeric,
@@ -384,41 +384,42 @@ async function persistSepidyarSalesDocuments(client:Sql,sourceBinding:string,res
         discount_quotation_item_ref bigint,product_pack_ref bigint,product_pack_quantity numeric,
         is_aggregate_discount_invoice_item boolean,is_ready_for_product_order boolean,stock_code text,stock_title text,
         default_stock_ref bigint,default_stock_code text,default_stock_title text,unit_title text,item_code text,item_title text,
-        item_type numeric,description text,description_en text
+        item_type numeric,description text,description_en text,source_payload jsonb
       )
     `,[sourceBinding,resource,externalId,generation,readAt,JSON.stringify(items)]);
     if(stocks.length)await client.query(`
       INSERT INTO crm.sepidyar_v1_sales_document_item_stocks
         (source_binding,resource,document_external_id,line_external_id,position,item_stock_summary_id,stock_ref,item_ref,tracing_ref,
          source_order,unit_ref,input_quantity,output_quantity,quantity,sale_quantity,sale_with_reserve_quantity,fiscal_year_ref,
-         feed_from_closing_operation,item_title,item_code,stock_code,stock_title,unit_title,fiscal_year_title,generation,read_at)
+         feed_from_closing_operation,item_title,item_code,stock_code,stock_title,unit_title,fiscal_year_title,generation,read_at,source_payload)
       SELECT $1,$2,$3,x.line_external_id,x.position,x.item_stock_summary_id,x.stock_ref,x.item_ref,x.tracing_ref,
         x.source_order,x.unit_ref,x.input_quantity,x.output_quantity,x.quantity,x.sale_quantity,x.sale_with_reserve_quantity,x.fiscal_year_ref,
-        x.feed_from_closing_operation,x.item_title,x.item_code,x.stock_code,x.stock_title,x.unit_title,x.fiscal_year_title,$4,$5
+        x.feed_from_closing_operation,x.item_title,x.item_code,x.stock_code,x.stock_title,x.unit_title,x.fiscal_year_title,$4,$5,x.source_payload
       FROM jsonb_to_recordset($6::jsonb) AS x(
         line_external_id bigint,position integer,item_stock_summary_id bigint,stock_ref bigint,item_ref bigint,tracing_ref bigint,
         source_order numeric,unit_ref bigint,input_quantity numeric,output_quantity numeric,quantity numeric,sale_quantity numeric,
         sale_with_reserve_quantity numeric,fiscal_year_ref bigint,feed_from_closing_operation boolean,item_title text,item_code text,
-        stock_code text,stock_title text,unit_title text,fiscal_year_title text
+        stock_code text,stock_title text,unit_title text,fiscal_year_title text,source_payload jsonb
       )
     `,[sourceBinding,resource,externalId,generation,readAt,JSON.stringify(stocks)]);
   }
 }
 
 export async function readSepidyarV1SalesDocumentsPage(client:Sql,input:{
-  sourceBinding:string;partyRef:string;pageSize:number;offset:number;
+  sourceBinding:string;partyRef:string;pageSize:number;offset:number;resource?:'quotations'|'invoices'|'returnedInvoices'|'all';
 }){
   const {sourceBinding,partyRef,pageSize,offset}=input;
+  const resources=input.resource&&input.resource!=='all'?[input.resource]:['quotations','invoices','returnedInvoices'];
   const docs=await client.query(`
     SELECT resource,external_id,customer_party_ref,quotation_ref,customer_name,customer_name_en,party_code,document_number,note,
       sale_type_ref,party_address_ref,document_date,expiration_date,currency_ref,delivery_location_ref,
       price,net_price,price_in_base_currency,discount,discount_in_base_currency,addition,addition_in_base_currency,
       tax,tax_in_base_currency,duty,duty_in_base_currency,net_price_in_base_currency,rate,version,creator,
-      creation_date,last_modifier,last_modification_date,closed,fiscal_year_ref,receipt_ref,payment_ref,read_at
-    FROM crm.sepidyar_v1_sales_documents WHERE source_binding=$1 AND customer_party_ref=$2
-    ORDER BY document_date DESC NULLS LAST,resource,external_id DESC LIMIT $3 OFFSET $4
-  `,[sourceBinding,partyRef,pageSize,offset]);
-  const count=await client.query('SELECT count(*)::int AS total,max(read_at) AS read_at FROM crm.sepidyar_v1_sales_documents WHERE source_binding=$1 AND customer_party_ref=$2',[sourceBinding,partyRef]);
+      creation_date,last_modifier,last_modification_date,closed,fiscal_year_ref,receipt_ref,payment_ref,source_payload,read_at
+    FROM crm.sepidyar_v1_sales_documents WHERE source_binding=$1 AND customer_party_ref=$2 AND resource=ANY($3::text[])
+    ORDER BY document_date DESC NULLS LAST,resource,external_id DESC LIMIT $4 OFFSET $5
+  `,[sourceBinding,partyRef,resources,pageSize,offset]);
+  const count=await client.query('SELECT count(*)::int AS total,max(read_at) AS read_at FROM crm.sepidyar_v1_sales_documents WHERE source_binding=$1 AND customer_party_ref=$2 AND resource=ANY($3::text[])',[sourceBinding,partyRef,resources]);
   const ids=docs.rows.map((row:any)=>String(row.external_id));
   let items:any[]=[];
   if(ids.length){
@@ -430,11 +431,11 @@ export async function readSepidyarV1SalesDocumentsPage(client:Sql,input:{
         addition_factor_vat_ineffective,addition_factor_in_base_currency_vat_ineffective,tax,tax_in_base_currency,duty,duty_in_base_currency,
         net_price,net_price_in_base_currency,rate,used_quantity,tax_rate,quotation_item_ref,discount_quotation_item_ref,product_pack_ref,
         product_pack_quantity,is_aggregate_discount_invoice_item,is_ready_for_product_order,stock_code,stock_title,default_stock_ref,
-        default_stock_code,default_stock_title,unit_title,item_code,item_title,item_type,description,description_en,read_at
+        default_stock_code,default_stock_title,unit_title,item_code,item_title,item_type,description,description_en,source_payload,read_at
       FROM crm.sepidyar_v1_sales_document_items
-      WHERE source_binding=$1 AND document_external_id=ANY($2::bigint[])
+      WHERE source_binding=$1 AND resource=ANY($2::text[]) AND document_external_id=ANY($3::bigint[])
       ORDER BY resource,document_external_id,row_id NULLS LAST,external_id
-    `,[sourceBinding,ids]);
+    `,[sourceBinding,resources,ids]);
     items=result.rows;
   }
   const stockGroups=new Map<string,any[]>();
@@ -442,13 +443,13 @@ export async function readSepidyarV1SalesDocumentsPage(client:Sql,input:{
     const stocks=await client.query(`
       SELECT s.resource,s.document_external_id,s.line_external_id,s.position,s.item_stock_summary_id,s.stock_ref,s.item_ref,s.tracing_ref,
         s.source_order,s.unit_ref,s.input_quantity,s.output_quantity,s.quantity,s.sale_quantity,s.sale_with_reserve_quantity,
-        s.fiscal_year_ref,s.feed_from_closing_operation,s.item_title,s.item_code,s.stock_code,s.stock_title,s.unit_title,s.fiscal_year_title,s.read_at
+        s.fiscal_year_ref,s.feed_from_closing_operation,s.item_title,s.item_code,s.stock_code,s.stock_title,s.unit_title,s.fiscal_year_title,s.source_payload,s.read_at
       FROM crm.sepidyar_v1_sales_document_item_stocks s
       JOIN crm.sepidyar_v1_sales_documents d ON d.source_binding=s.source_binding AND d.resource=s.resource
         AND d.external_id=s.document_external_id
-      WHERE s.source_binding=$1 AND d.customer_party_ref=$2 AND s.document_external_id=ANY($3::bigint[])
+      WHERE s.source_binding=$1 AND d.customer_party_ref=$2 AND s.resource=ANY($3::text[]) AND s.document_external_id=ANY($4::bigint[])
       ORDER BY s.resource,s.document_external_id,s.line_external_id,s.position
-    `,[sourceBinding,partyRef,ids]);
+    `,[sourceBinding,partyRef,resources,ids]);
     for(const stock of stocks.rows){
       const key=[stock.resource,stock.document_external_id,stock.line_external_id].join(':');
       const list=stockGroups.get(key)||[];list.push(stock);stockGroups.set(key,list);
@@ -544,6 +545,17 @@ export async function runSepidyarV1SyncCycle(
         `,[config.generation,lease]);
         if(ownership.rowCount!==1)throw new SepidyarV1SyncServiceError('SEPIDYAR_V1_SYNC_LEASE_LOST');
         await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[String(config.source_binding)+':'+resource]);
+        const previousCustomerSnapshot=resource==='customers'
+          ? await client.query(`
+              SELECT rows FROM crm.sepidyar_v1_sync_snapshots
+              WHERE source_binding=$1 AND resource='customers'
+              FOR UPDATE
+            `,[config.source_binding])
+          : null;
+        const previousCustomerRows=previousCustomerSnapshot?.rows[0]?.rows;
+        const previousContacts=Array.isArray(previousCustomerRows)
+          ? previousCustomerRows.map(normalizeSepidyarParty).filter(row=>row.isCustomer)
+          : [];
         await client.query(`
           INSERT INTO crm.sepidyar_v1_sync_snapshots
             (source_binding,resource,generation,read_at,row_count,rows)
@@ -572,7 +584,7 @@ export async function runSepidyarV1SyncCycle(
           // imported contact on automatic repeats.
           const plan=await planSepidyarContactSync(client,contacts,String(config.origin),creds.username);
           if(plan.conflict>0)throw new SepidyarV1SyncServiceError('SEPIDYAR_V1_CUSTOMER_LINK_CONFLICT');
-          await applySepidyarContactSync(client,contacts,String(config.origin),creds.username,plan.digest,{preserveExisting:true});
+          await applySepidyarContactSync(client,contacts,String(config.origin),creds.username,plan.digest,{previousRows:previousContacts});
         }
       });
       outcomes.push({resource,state:'ok',rowCount:snapshot.rows.length});
