@@ -114,8 +114,11 @@ async function postJson(request:typeof fetch,url:URL,body:Record<string,unknown>
   } catch {throw new SepidyarV1ReadError('SEPIDYAR_V1_TRANSPORT_FAILED');}
   const parsed=await readJson(response);
   if(!isObject(parsed)||parsed.success===false||
-     (parsed.statusCode!==undefined&&Number(parsed.statusCode)>=400))
+     (parsed.statusCode!==undefined&&Number(parsed.statusCode)>=400)) {
+    const status=Number(parsed&&typeof parsed==='object'?(parsed as Record<string,unknown>).statusCode:0);
+    if(token&&(status===401||status===403))throw new SepidyarV1ReadError('SEPIDYAR_V1_AUTH_REJECTED');
     throw new SepidyarV1ReadError(token?'SEPIDYAR_V1_RESOURCE_REJECTED':'SEPIDYAR_V1_LOGIN_REJECTED');
+  }
   return parsed;
 }
 function unwrapRows(payload:unknown,arrayKey:string):unknown[] {
