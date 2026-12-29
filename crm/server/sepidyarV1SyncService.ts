@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { transaction } from '../../server/db/connection.ts';
-import { fetchSepidyarV1Resources, isAllowedSepidyarV1Origin, type SepidyarV1Credentials, type SepidyarV1Resource } from './sepidyarV1ReadClient.ts';
+import { authenticateSepidyarV1ReadSession, fetchSepidyarV1Resources, isAllowedSepidyarV1Origin, type SepidyarV1Credentials, type SepidyarV1Resource } from './sepidyarV1ReadClient.ts';
 import { normalizeSepidyarParty } from './sepidyarLoginClient.ts';
 import { applySepidyarContactSync, planSepidyarContactSync } from './sepidyarContactSync.ts';
 
@@ -608,9 +608,12 @@ export async function runSepidyarV1SyncCycle(
   const outcomes:Array<{resource:Resource;state:string;rowCount:number|null}>=[];
   const priority:Record<Resource,number>={customers:0,partyPhones:1,partyAddresses:2,products:3,warehouses:4,itemStocks:5,stockSummary:6,units:7,saleTypes:8,locations:9,currencies:10,quotations:11,invoices:12,returnedInvoices:13};
   const resourcesToRun=selectedResources(config.resources).sort((a,b)=>priority[a]-priority[b]);
+  // Reuse one short-lived JWT for the whole cycle; re-authenticate after an auth rejection.
+  let sessionToken:string|undefined;
   for(const resource of resourcesToRun){
     try{
-      const [snapshot]=await fetchSepidyarV1Resources({origin:String(config.origin),...creds},[resource],request);
+      if(!sessionToken)sessionToken=await authenticateSepidyarV1ReadSession({origin:String(config.origin),...creds},request);
+      const [snapshot]=await fetchSepidyarV1Resources({origin:String(config.origin),...creds},[resource],request,sessionToken);
       if(!snapshot)throw new SepidyarV1SyncServiceError('SEPIDYAR_V1_SNAPSHOT_MISSING');
       await transaction(async client=>{
         const ownership=await client.query(`
@@ -660,6 +663,7 @@ export async function runSepidyarV1SyncCycle(
       outcomes.push({resource,state:'ok',rowCount:snapshot.rows.length});
     }catch(error){
       const code=error instanceof Error&&/^SEPIDYAR_[A-Z0-9_]+$/.test(error.message)?error.message:'SEPIDYAR_V1_RESOURCE_FAILED';
+      if(code==='SEPIDYAR_V1_AUTH_REJECTED'||code==='SEPIDYAR_V1_LOGIN_REJECTED'||code==='SEPIDYAR_V1_TOKEN_MISSING')sessionToken=undefined;
       if(code==='SEPIDYAR_V1_SYNC_LEASE_LOST'){
         outcomes.push({resource,state:'stale',rowCount:null});
         break;

@@ -3996,41 +3996,9 @@ app.post('/api/crm/realtime/ticket', requireStaffAuth, (_req, res) => {
   res.json({ ok: true, ticket, expiresInMs: WS_TICKET_TTL_MS });
 });
 
-// Start Vite or Static Server
-async function startServer() {
-  if (CRM_PREVIEW_MODE && CRM_POSTGRES_RUNTIME) {
-    throw new Error('CRM_PREVIEW_AND_POSTGRES_RUNTIME_CANNOT_BE_ENABLED_TOGETHER.');
-  }
-  if (process.env.NODE_ENV === 'production' && !postgresCrmRuntime) {
-    throw new Error('CRM_RUNTIME_BACKEND_REQUIRED: production CRM must use PostgreSQL; JSON fallback is disabled.');
-  }
-  if (CRM_POSTGRES_RUNTIME) assertCrmRuntimeDatabase();
-  if (postgresCrmRuntime) await postgresCrmRuntime.warm();
-
-  if (process.env.NODE_ENV !== 'production') {
-    const vite = await createViteServer({
-      server: { middlewareMode: true },
-      appType: 'spa',
-    });
-    app.use(vite.middlewares);
-  } else {
-    const distPath = path.join(process.cwd(), 'dist');
-    // The executable bundle includes server-only mapping metadata, never a public asset.
-    app.use((req, res, next) => {
-      try {
-        const requested = path.posix.basename(decodeURIComponent(req.path).replaceAll('\\', '/'));
-        if (/^server\.cjs(?:\.map)?$/i.test(requested)) return res.sendStatus(404);
-      } catch {
-        return res.sendStatus(400);
-      }
-      next();
-    });
-    app.use(express.static(distPath));
-    app.get('*', (_req, res) => {
-      res.sendFile(path.join(distPath, 'index.html'));
-    });
-  }
-
+// Share the actual HTTP/WebSocket upgrade boundary with isolated integration tests.
+// Background workers and Vite are started only by startServer().
+export function createCrmHttpServer(): http.Server {
   const server = http.createServer(app);
 
   // WebSocket endpoint for CRM real-time events: /api/crm/realtime
@@ -4110,6 +4078,46 @@ async function startServer() {
       }
     })();
   });
+
+  return server;
+}
+
+// Start Vite or Static Server
+async function startServer() {
+  if (CRM_PREVIEW_MODE && CRM_POSTGRES_RUNTIME) {
+    throw new Error('CRM_PREVIEW_AND_POSTGRES_RUNTIME_CANNOT_BE_ENABLED_TOGETHER.');
+  }
+  if (process.env.NODE_ENV === 'production' && !postgresCrmRuntime) {
+    throw new Error('CRM_RUNTIME_BACKEND_REQUIRED: production CRM must use PostgreSQL; JSON fallback is disabled.');
+  }
+  if (CRM_POSTGRES_RUNTIME) assertCrmRuntimeDatabase();
+  if (postgresCrmRuntime) await postgresCrmRuntime.warm();
+
+  if (process.env.NODE_ENV !== 'production') {
+    const vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: 'spa',
+    });
+    app.use(vite.middlewares);
+  } else {
+    const distPath = path.join(process.cwd(), 'dist');
+    // The executable bundle includes server-only mapping metadata, never a public asset.
+    app.use((req, res, next) => {
+      try {
+        const requested = path.posix.basename(decodeURIComponent(req.path).replaceAll('\\', '/'));
+        if (/^server\.cjs(?:\.map)?$/i.test(requested)) return res.sendStatus(404);
+      } catch {
+        return res.sendStatus(400);
+      }
+      next();
+    });
+    app.use(express.static(distPath));
+    app.get('*', (_req, res) => {
+      res.sendFile(path.join(distPath, 'index.html'));
+    });
+  }
+
+  const server = createCrmHttpServer();
 
   server.listen(PORT, '0.0.0.0', () => {
     crmStartupReady = true;

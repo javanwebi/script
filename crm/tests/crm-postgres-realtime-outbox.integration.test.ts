@@ -132,15 +132,31 @@ test('transactional outbox writes + delivers to authorized WebSocket clients on 
     // Deliver the batch: authorized ('all' + proformas:view) client receives it;
     // 'own' scope client must not receive a proforma event it is not entitled to
     // (per-event authz: payload does not name user-own as owner/contact).
-    await processOutboxBatch(database());
+    // The isolated database may already contain pending rows from earlier
+    // integration steps. Drain bounded batches until this event is processed,
+    // rather than assuming it is within the first 100 rows.
+    const pendingCount = await database().query(
+      `SELECT count(*)::int AS total FROM crm."event_outbox" WHERE processed_at IS NULL`
+    );
+    const maxBatches = Math.max(2, Math.ceil(Number(pendingCount.rows[0]?.total || 0) / 100) + 2);
+    for (let attempt = 0; attempt < maxBatches; attempt += 1) {
+      await processOutboxBatch(database());
+      const delivered = await database().query(
+        `SELECT processed_at FROM crm."event_outbox" WHERE id=$1`,
+        [event.id]
+      );
+      if (delivered.rows[0]?.processed_at) break;
+    }
 
     assert.ok(
-      allClient.received.some((m) => m.includes('"eventType":"proforma_created"')),
+      allClient.received.some((m) => m.includes('"type":"proforma_created"')),
       'all-scope client with proformas:view must receive the proforma_created event'
     );
     assert.equal(
-      ownClient.received.length,
-      0,
+      ownClient.received.some((message) => {
+        try { return JSON.parse(message).type === 'proforma_created'; } catch { return false; }
+      }),
+      false,
       'own-scope client must NOT receive a proforma event it is not entitled to'
     );
 
@@ -190,8 +206,8 @@ test('transactional outbox writes + delivers to authorized WebSocket clients on 
         id, event_type, aggregate_type, aggregate_id, payload, version,
         created_at, processed_at, retry_count
       ) VALUES
-        ('evt-z-cursor','proforma_updated','proforma','pf-cursor', '{"proformaId":"pf-cursor"}'::jsonb, 1, '2026-01-01T00:00:00Z', now(), 0),
-        ('evt-a-later','proforma_updated','proforma','pf-later', '{"proformaId":"pf-later"}'::jsonb, 1, '2026-01-01T00:00:01Z', now(), 0)`
+        ('evt-z-cursor','proforma_updated','proforma','pf-cursor', '{"proformaId":"pf-cursor"}'::jsonb, 1, '2099-01-01T00:00:00Z', now(), 0),
+        ('evt-a-later','proforma_updated','proforma','pf-later', '{"proformaId":"pf-later"}'::jsonb, 1, '2099-01-01T00:00:01Z', now(), 0)`
     );
     const replayed: string[] = [];
     const replaySocket = { readyState: 1, send: (message: string) => replayed.push(message) };
@@ -208,7 +224,7 @@ test('transactional outbox writes + delivers to authorized WebSocket clients on 
 
     // Dead-listener / disconnected-client cleanup.
     removeRealtimeClient(allClient.ws);
-    assert.equal(getRealtimeClientCount(), 1, 'removed client must be cleaned up');
+    assert.equal(getRealtimeClientCount(), 4, 'removing one client must leave the four other connected clients');
     removeRealtimeClient(ownClient.ws);
     removeRealtimeClient(catalogClient.ws);
     removeRealtimeClient(supplyClient.ws);

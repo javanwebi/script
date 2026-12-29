@@ -6,7 +6,7 @@
 
 BEGIN;
 
-DO $guard$ BEGIN IF current_database() NOT IN ('sanatpish_crm', 'sanatpish_crm_roundtrip') THEN RAISE EXCEPTION 'Wrong database: %', current_database(); END IF; END $guard$;
+DO $guard$ BEGIN IF current_database() NOT IN ('sanatpish_crm', 'sanatpish_crm_roundtrip', 'sanatpish_crm_website_recovery') THEN RAISE EXCEPTION 'Wrong database: %', current_database(); END IF; END $guard$;
 
 CREATE SCHEMA crm;
 
