@@ -139,6 +139,28 @@ export function createPostgresCrmRuntime(repository: RuntimeRepository = new Pos
     return claimed;
   }
 
+  async function persistWithSerializationRetry(
+    roots: readonly (keyof CrmDatabase)[],
+    apply: (latest: CrmDatabase) => void,
+    options: { completeWebhookEventIds?: readonly string[]; outboxEvents?: OutboxEvent[] },
+  ): Promise<void> {
+    const maxAttempts = 3;
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        await repository.update(roots, apply, options);
+        return;
+      } catch (error) {
+        const code = error && typeof error === 'object' && 'code' in error
+          ? String((error as { code?: unknown }).code)
+          : '';
+        // PostgreSQL guarantees these transactions were aborted. Retry only
+        // serialization/deadlock failures; never retry ambiguous connection loss.
+        if (!['40001', '40P01'].includes(code) || attempt >= maxAttempts) throw error;
+        await new Promise<void>((resolve) => setTimeout(resolve, 10 * attempt));
+      }
+    }
+  }
+
   async function flush(store: SnapshotStore): Promise<void> {
     if (store.flushPromise) return store.flushPromise;
     const pending = (async () => {
@@ -150,7 +172,7 @@ export function createPostgresCrmRuntime(repository: RuntimeRepository = new Pos
         return;
       }
 
-      await repository.update(roots, (latest) => {
+      await persistWithSerializationRetry(roots, (latest) => {
         for (const root of roots) {
           if (!isDeepStrictEqual(latest[root], store.original[root])) {
             throw new CrmPostgresWriteConflict();
