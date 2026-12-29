@@ -23,8 +23,8 @@ type VersionedSnapshot = {
 
 type RuntimeRepository = Pick<
   PostgresCrmRepository,
-  'readVersioned' | 'readRevision' | 'update' | 'createBackup' | 'listBackups' | 'restoreBackup' | 'claimWebhookEventId' | 'failWebhookEventIds'
->;
+  'readVersioned' | 'update' | 'createBackup' | 'listBackups' | 'restoreBackup' | 'claimWebhookEventId' | 'failWebhookEventIds'
+> & Partial<Pick<PostgresCrmRepository, 'readRevision'>>;
 
 export class CrmPostgresWriteConflict extends Error {
   public readonly statusCode = 409;
