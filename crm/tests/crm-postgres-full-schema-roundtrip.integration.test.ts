@@ -17,7 +17,7 @@ import { insertPlannedRows, verifyImportedBusinessData } from '../database/impor
 test('full CRM source snapshot imports and round-trips across every normalized PostgreSQL table', async () => {
   const url = new URL(process.env.CRM_ROUNDTRIP_TEST_DATABASE_URL || 'postgresql://invalid/invalid');
   assert.ok(['127.0.0.1', 'localhost'].includes(url.hostname));
-  assert.equal(url.pathname, '/sanatpish_crm');
+  assert.ok(['/sanatpish_crm', '/sanatpish_crm_roundtrip'].includes(url.pathname), 'round-trip tests must use an explicitly isolated CRM database');
   process.env.DATABASE_URL = url.toString();
   process.env.DATA_BACKEND = 'postgres';
   process.env.DATABASE_SCHEMA = 'crm';
