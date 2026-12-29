@@ -82,7 +82,7 @@ export async function planSepidyarContactSync(client:Sql,rows:SepidyarParty[],or
   return {digest,rows:planned,create:planned.filter(x=>x.action==='create').length,
     update:planned.filter(x=>x.action==='update').length,conflict:planned.filter(x=>x.action==='conflict').length};
 }
-export async function applySepidyarContactSync(client:Sql,rows:SepidyarParty[],origin:string,username:string,expectedDigest:string|undefined, options:{preserveExisting?:boolean}={}){
+export async function applySepidyarContactSync(client:Sql,rows:SepidyarParty[],origin:string,username:string,expectedDigest:string|undefined, options:{preserveExisting?:boolean;previousRows?:SepidyarParty[]}={}){
   await client.query("SELECT pg_advisory_xact_lock(hashtextextended('sanatpish:crm_runtime_write',0))");
   await client.query('SELECT id FROM crm.schema_metadata WHERE id=1 FOR UPDATE');
   await client.query("SELECT pg_advisory_xact_lock(hashtextextended('sanatpish:sepidyar_login_contact_sync',0))");
@@ -116,14 +116,41 @@ export async function applySepidyarContactSync(client:Sql,rows:SepidyarParty[],o
     }else if(item.action==='update'&&!options.preserveExisting){
       // Only source-owned fields are refreshed. CRM-managed price lists, grades,
       // owners, payment terms, portal settings and manually maintained fields stay intact.
+      const previous=options.previousRows?.find(row=>row.partyId===p.partyId);
+      const current=previous? (await client.query(`
+        SELECT name,type,company_name,phone,email,customer_code,accounting_code,
+          national_or_economic_id,city,address,description,payment_profile_credit_limit
+        FROM crm.contacts WHERE id=$1 AND source_system='sepidyar_v1' AND external_id=$2 FOR UPDATE
+      `,[item.contactId,item.externalId])).rows[0]:null;
+      const previousName=previous?fullName(previous):null;
+      const previousType=previous?normalizedType(previous.partyType):null;
+      const previousNationalId=previous?(previous.economicCode||previous.identificationCode):null;
+      const previousCity=previous?([previous.cityTitle,previous.provinceTitle].filter(Boolean).join('، ')||null):null;
+      const previousDescription=previous?.partyType?'Sepidyar party type: '+previous.partyType:null;
+      const preserve=(field:string,oldValue:unknown)=>Boolean(current&&previous&&current[field]!==oldValue);
       const result=await client.query(`
         UPDATE crm.contacts SET
-          name=$2,type=$3,company_name=$4,phone=$5,email=$6,customer_code=$7,accounting_code=$7,
-          national_or_economic_id=$8,city=$9,address=$10,description=$11,
-          payment_profile_credit_limit=COALESCE($12,payment_profile_credit_limit),
+          name=CASE WHEN $15 THEN $2 ELSE name END,
+          type=CASE WHEN $16 THEN $3 ELSE type END,
+          company_name=CASE WHEN $17 THEN $4 ELSE company_name END,
+          phone=CASE WHEN $18 THEN $5 ELSE phone END,
+          email=CASE WHEN $19 THEN $6 ELSE email END,
+          customer_code=CASE WHEN $20 THEN $7 ELSE customer_code END,
+          accounting_code=CASE WHEN $21 THEN $7 ELSE accounting_code END,
+          national_or_economic_id=CASE WHEN $22 THEN $8 ELSE national_or_economic_id END,
+          city=CASE WHEN $23 THEN $9 ELSE city END,
+          address=CASE WHEN $24 THEN $10 ELSE address END,
+          description=CASE WHEN $25 THEN $11 ELSE description END,
+          payment_profile_credit_limit=CASE WHEN $26 THEN COALESCE($12,payment_profile_credit_limit) ELSE payment_profile_credit_limit END,
           last_external_sync_at=$13,updated_at=$13
         WHERE id=$1 AND source_system='sepidyar_v1' AND external_id=$14
-      `,[item.contactId,name,type,type==='company'?p.title:null,p.phone,p.email,p.code,nationalId,city,p.address,description,credit,now,item.externalId]);
+      `,[item.contactId,name,type,type==='company'?p.title:null,p.phone,p.email,p.code,nationalId,city,p.address,description,credit,now,item.externalId,
+        !preserve('name',previousName),!preserve('type',previousType),!preserve('company_name',previous?.title??null),
+        !preserve('phone',previous?.phone??null),!preserve('email',previous?.email??null),
+        !preserve('customer_code',previous?.code??null),!preserve('accounting_code',previous?.code??null),
+        !preserve('national_or_economic_id',previousNationalId),!preserve('city',previousCity),
+        !preserve('address',previous?.address??null),!preserve('description',previousDescription),
+        !preserve('payment_profile_credit_limit',previous?.maximumCredit??0)]);
       if(result.rowCount!==1)throw new Error('SEPIDYAR_IMPORT_UPDATE_LOST');
       updated++;
     }
