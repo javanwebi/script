@@ -15,9 +15,9 @@ function realtimeModuleForResource(resource:Resource):string {
   if(resource==='customers'||resource==='partyPhones'||resource==='partyAddresses')return 'contact';
   if(resource==='quotations')return 'proforma';
   if(resource==='invoices'||resource==='returnedInvoices')return 'order';
-  if(resource==='products')return 'products';
-  if(resource==='stockSummary'||resource==='warehouses'||resource==='itemStocks')return 'inventory';
-  return 'settings';
+  // Catalog and reference-data refreshes are authorized by the existing
+  // products:view module permission; the event contains metadata only.
+  return 'products';
 }
 async function publishSepidyarResourceEvent(client:Sql,sourceBinding:string,resource:Resource,generation:number,readAt:string,rowCount:number){
   const id='evt-sepidyar-'+crypto.randomUUID();
