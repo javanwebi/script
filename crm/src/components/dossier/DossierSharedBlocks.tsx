@@ -375,13 +375,12 @@ export function DossierInlineComposer({
     if(activeTab!=='accounting_documents'||!contactId)return;
     const controller=new AbortController();
     setAccountingDocsStatus('loading');
-    crmApi.sepidyarV1CustomerDocuments(contactId,accountingDocsPage,50,controller.signal)
+    crmApi.sepidyarV1CustomerDocuments(contactId,accountingDocsPage,50,controller.signal,accountingDocsFilter)
       .then(response=>{
         if(controller.signal.aborted)return;
         const records=response.data.records||[];
-        const filtered=accountingDocsFilter==='all'?records:records.filter(x=>x.resource===accountingDocsFilter);
-        setAccountingDocs(filtered);
-        setAccountingDocsTotal(accountingDocsFilter==='all'?response.data.total:filtered.length);
+        setAccountingDocs(records);
+        setAccountingDocsTotal(response.data.total||0);
         setAccountingDocsReadAt(response.data.readAt||null);
         setAccountingDocsHasMore(Boolean(response.data.hasMore));
         setAccountingDocsStatus(response.data.status as any);
