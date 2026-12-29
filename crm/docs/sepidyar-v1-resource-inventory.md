@@ -160,3 +160,10 @@ Implementation added on top of current main:
 - PostgreSQL integration coverage verifies all three document types, line persistence, customer filtering and idempotent repeat import.
 
 Remaining release gates: CI on this branch, applying migrations 0015 and 0016 to the production CRM database through the approved CRM-only release path (0015 creates the missing seven-resource reference table; 0016 extends the allowlist and creates document tables), selecting the three resources in the V1 panel, and verifying the live per-resource counts plus customer dossier visibility. The live probe itself verifies one sample page per endpoint; it does not establish total historical document counts or prove that every possible nested vendor field has been mapped.
+
+
+## Document-line warehouse observations (operator probe, 2026-12-29)
+
+The follow-up read-only live probe returned 20 quotations (63 line items, 49 nested stock rows) and 20 invoices (51 line items, 51 nested stock rows), both HTTP 200 / success=true. The verified child fields are itemStockSummaryID, stockRef, itemRef, tracingRef, order, unitRef, inputQuantity, outputQuantity, quantity, saleQuantity, saleWithReserveQuantity, fiscalYearRef, feedFromClosingOperation, itemTitle, itemCode, stockCode, stockTitle, unitTitle and fiscalYearTitle. Several labels and tracingRef were null. Counts are probe observations, not fixed expectations.
+
+Migration 0017 adds a normalized source-owned stock child table with a composite parent foreign key and scoped RLS. Each row is a stock observation attached to a document line, not a reservation or stock movement. Missing arrays remain empty; malformed arrays roll back the resource transaction. The dossier renders reported warehouse balances separately from document line quantity. The returned-invoice child array remains unverified and is not mapped. Production application still requires explicit approval and the migration/restore gate.

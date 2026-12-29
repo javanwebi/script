@@ -7,7 +7,8 @@ BEGIN
      to_regclass('crm.sepidyar_v1_stock_balances') IS NULL OR
      to_regclass('crm.sepidyar_v1_reference_records') IS NULL OR
      to_regclass('crm.sepidyar_v1_sales_documents') IS NULL OR
-     to_regclass('crm.sepidyar_v1_sales_document_items') IS NULL THEN
+     to_regclass('crm.sepidyar_v1_sales_document_items') IS NULL OR
+     to_regclass('crm.sepidyar_v1_sales_document_item_stocks') IS NULL THEN
     RAISE EXCEPTION 'SEPIDYAR_V1_OPERATIONAL_TABLES_MISSING';
   END IF;
   IF NOT (SELECT relrowsecurity FROM pg_class WHERE oid='crm.sepidyar_v1_products'::regclass) OR
@@ -25,13 +26,14 @@ BEGIN
   END IF;
   IF NOT (SELECT relrowsecurity FROM pg_class WHERE oid='crm.sepidyar_v1_reference_records'::regclass) OR
      NOT (SELECT relrowsecurity FROM pg_class WHERE oid='crm.sepidyar_v1_sales_documents'::regclass) OR
-     NOT (SELECT relrowsecurity FROM pg_class WHERE oid='crm.sepidyar_v1_sales_document_items'::regclass) THEN
+     NOT (SELECT relrowsecurity FROM pg_class WHERE oid='crm.sepidyar_v1_sales_document_items'::regclass) OR
+     NOT (SELECT relrowsecurity FROM pg_class WHERE oid='crm.sepidyar_v1_sales_document_item_stocks'::regclass) THEN
     RAISE EXCEPTION 'SEPIDYAR_V1_REFERENCE_OR_DOCUMENT_RLS_MISSING';
   END IF;
   IF EXISTS (
     SELECT 1 FROM information_schema.columns
     WHERE table_schema='crm'
-      AND table_name IN ('sepidyar_v1_sales_documents','sepidyar_v1_sales_document_items')
+      AND table_name IN ('sepidyar_v1_sales_documents','sepidyar_v1_sales_document_items','sepidyar_v1_sales_document_item_stocks')
       AND data_type IN ('json','jsonb')
   ) THEN
     RAISE EXCEPTION 'SEPIDYAR_V1_SALES_DOCUMENT_JSON_COLUMN_FORBIDDEN';

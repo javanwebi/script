@@ -154,7 +154,8 @@ jobs:
           cp "$RUNNER_TEMP/$bundle" "$RUNNER_TEMP/$bundle.sha256" "$package/"
           cp crm/database/migrations/0015_crm_sepidyar_v1_all_reference_data.sql "$package/"
           cp crm/database/migrations/0016_crm_sepidyar_v1_sales_documents.sql "$package/"
-          (cd "$package" && sha256sum "$bundle" 0015_crm_sepidyar_v1_all_reference_data.sql 0016_crm_sepidyar_v1_sales_documents.sql > SHA256SUMS && sha256sum -c SHA256SUMS)
+          cp crm/database/migrations/0017_crm_sepidyar_v1_document_stocks.sql "$package/"
+          (cd "$package" && sha256sum "$bundle" 0015_crm_sepidyar_v1_all_reference_data.sql 0016_crm_sepidyar_v1_sales_documents.sql 0017_crm_sepidyar_v1_document_stocks.sql > SHA256SUMS && sha256sum -c SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:
           name: sanatpish-crm-scoped-${{ github.event.pull_request.head.sha || github.sha }}

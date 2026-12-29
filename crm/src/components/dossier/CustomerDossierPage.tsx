@@ -1304,9 +1304,24 @@ export default function CustomerDossierPage({
                       {(doc.items || []).length > 0 && (
                         <div className="mt-2 border-t border-slate-100 pt-2 space-y-1">
                           {(doc.items || []).map((item:any) => (
-                            <div key={String(item.external_id)} className="flex items-center justify-between gap-2 text-[11px] text-slate-600">
-                              <span className="min-w-0 truncate">{item.item_title || item.item_code || `کالای ${toPersianDigits(item.item_ref)}`}</span>
-                              <span className="shrink-0 tabular-nums">{toPersianDigits(item.quantity ?? '—')} {item.unit_title || ''}</span>
+                            <div key={String(item.external_id)} className="space-y-1 text-[11px] text-slate-600">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="min-w-0 truncate">{item.item_title || item.item_code || `کالای ${toPersianDigits(item.item_ref)}`}</span>
+                                <span className="shrink-0 tabular-nums">{toPersianDigits(item.quantity ?? '—')} {item.unit_title || ''}</span>
+                              </div>
+                              {Array.isArray(item.stocks) && item.stocks.length > 0 && (
+                                <details className="rounded bg-slate-50 px-2 py-1">
+                                  <summary className="cursor-pointer text-slate-500">موجودی گزارش‌شده انبارها ({toPersianDigits(item.stocks.length)})</summary>
+                                  <div className="space-y-1 pt-1">
+                                    {item.stocks.map((stock:any) => (
+                                      <div key={stock.position} className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                                        <span>{stock.stock_title || stock.stock_code || (stock.stock_ref ? `انبار ${toPersianDigits(stock.stock_ref)}` : 'انبار نامشخص')}</span>
+                                        <span className="tabular-nums">موجودی: {toPersianDigits(stock.quantity ?? '—')} {stock.unit_title || item.unit_title || ''}</span>
+                                      </div>
+                                    ))}
+                                  </div>
+                                </details>
+                              )}
                             </div>
                           ))}
                         </div>

@@ -327,6 +327,29 @@ async function persistSepidyarSalesDocuments(client:Sql,sourceBinding:string,res
         item_type:nullableNumber(item.itemType),description:nullableText(item.description),description_en:nullableText(item.description_En)
       };
     });
+    // A stock summary may appear on several document lines. Keep each occurrence
+    // scoped to its exact source document/line and retain the source array order.
+    // The returned-invoice stock child schema has not been live-verified.
+    const stocks=resource==='quotations'||resource==='invoices'?rawItems.flatMap((itemValue,index)=>{
+      const raw=recordObject(itemValue).stocks;
+      if(raw===null||raw===undefined)return [];
+      if(!Array.isArray(raw))throw new SepidyarV1SyncServiceError('SEPIDYAR_V1_DOCUMENT_STOCKS_INVALID');
+      return raw.map((stockValue,position)=>{
+        const stock=recordObject(stockValue);
+        return {
+          line_external_id:items[index].external_id,position,
+          item_stock_summary_id:nullableId(stock.itemStockSummaryID),stock_ref:nullableId(stock.stockRef),
+          item_ref:nullableId(stock.itemRef),tracing_ref:nullableId(stock.tracingRef),
+          source_order:nullableNumber(stock.order),unit_ref:nullableId(stock.unitRef),
+          input_quantity:nullableNumber(stock.inputQuantity),output_quantity:nullableNumber(stock.outputQuantity),
+          quantity:nullableNumber(stock.quantity),sale_quantity:nullableNumber(stock.saleQuantity),
+          sale_with_reserve_quantity:nullableNumber(stock.saleWithReserveQuantity),
+          fiscal_year_ref:nullableId(stock.fiscalYearRef),feed_from_closing_operation:nullableBoolean(stock.feedFromClosingOperation),
+          item_title:nullableText(stock.itemTitle),item_code:nullableText(stock.itemCode),stock_code:nullableText(stock.stockCode),
+          stock_title:nullableText(stock.stockTitle),unit_title:nullableText(stock.unitTitle),fiscal_year_title:nullableText(stock.fiscalYearTitle)
+        };
+      });
+    }):[];
     await client.query('DELETE FROM crm.sepidyar_v1_sales_document_items WHERE source_binding=$1 AND resource=$2 AND document_external_id=$3',[sourceBinding,resource,externalId]);
     if(items.length)await client.query(`
       INSERT INTO crm.sepidyar_v1_sales_document_items
@@ -364,6 +387,21 @@ async function persistSepidyarSalesDocuments(client:Sql,sourceBinding:string,res
         item_type numeric,description text,description_en text
       )
     `,[sourceBinding,resource,externalId,generation,readAt,JSON.stringify(items)]);
+    if(stocks.length)await client.query(`
+      INSERT INTO crm.sepidyar_v1_sales_document_item_stocks
+        (source_binding,resource,document_external_id,line_external_id,position,item_stock_summary_id,stock_ref,item_ref,tracing_ref,
+         source_order,unit_ref,input_quantity,output_quantity,quantity,sale_quantity,sale_with_reserve_quantity,fiscal_year_ref,
+         feed_from_closing_operation,item_title,item_code,stock_code,stock_title,unit_title,fiscal_year_title,generation,read_at)
+      SELECT $1,$2,$3,x.line_external_id,x.position,x.item_stock_summary_id,x.stock_ref,x.item_ref,x.tracing_ref,
+        x.source_order,x.unit_ref,x.input_quantity,x.output_quantity,x.quantity,x.sale_quantity,x.sale_with_reserve_quantity,x.fiscal_year_ref,
+        x.feed_from_closing_operation,x.item_title,x.item_code,x.stock_code,x.stock_title,x.unit_title,x.fiscal_year_title,$4,$5
+      FROM jsonb_to_recordset($6::jsonb) AS x(
+        line_external_id bigint,position integer,item_stock_summary_id bigint,stock_ref bigint,item_ref bigint,tracing_ref bigint,
+        source_order numeric,unit_ref bigint,input_quantity numeric,output_quantity numeric,quantity numeric,sale_quantity numeric,
+        sale_with_reserve_quantity numeric,fiscal_year_ref bigint,feed_from_closing_operation boolean,item_title text,item_code text,
+        stock_code text,stock_title text,unit_title text,fiscal_year_title text
+      )
+    `,[sourceBinding,resource,externalId,generation,readAt,JSON.stringify(stocks)]);
   }
 }
 
@@ -399,8 +437,28 @@ export async function readSepidyarV1SalesDocumentsPage(client:Sql,input:{
     `,[sourceBinding,ids]);
     items=result.rows;
   }
+  const stockGroups=new Map<string,any[]>();
+  if(ids.length){
+    const stocks=await client.query(`
+      SELECT s.resource,s.document_external_id,s.line_external_id,s.position,s.item_stock_summary_id,s.stock_ref,s.item_ref,s.tracing_ref,
+        s.source_order,s.unit_ref,s.input_quantity,s.output_quantity,s.quantity,s.sale_quantity,s.sale_with_reserve_quantity,
+        s.fiscal_year_ref,s.feed_from_closing_operation,s.item_title,s.item_code,s.stock_code,s.stock_title,s.unit_title,s.fiscal_year_title,s.read_at
+      FROM crm.sepidyar_v1_sales_document_item_stocks s
+      JOIN crm.sepidyar_v1_sales_documents d ON d.source_binding=s.source_binding AND d.resource=s.resource
+        AND d.external_id=s.document_external_id
+      WHERE s.source_binding=$1 AND d.customer_party_ref=$2 AND s.document_external_id=ANY($3::bigint[])
+      ORDER BY s.resource,s.document_external_id,s.line_external_id,s.position
+    `,[sourceBinding,partyRef,ids]);
+    for(const stock of stocks.rows){
+      const key=[stock.resource,stock.document_external_id,stock.line_external_id].join(':');
+      const list=stockGroups.get(key)||[];list.push(stock);stockGroups.set(key,list);
+    }
+  }
   const grouped=new Map<string,any[]>();
-  for(const item of items){const key=String(item.resource)+':'+String(item.document_external_id);const list=grouped.get(key)||[];list.push(item);grouped.set(key,list);}
+  for(const item of items){
+    const key=String(item.resource)+':'+String(item.document_external_id);const list=grouped.get(key)||[];
+    list.push({...item,stocks:stockGroups.get(key+':'+String(item.external_id))||[]});grouped.set(key,list);
+  }
   return {records:docs.rows.map((doc:any)=>({...doc,items:grouped.get(String(doc.resource)+':'+String(doc.external_id))||[]})),
     total:Number(count.rows[0]?.total??0),readAt:count.rows[0]?.read_at??null};
 }

@@ -294,9 +294,16 @@ test('imports verified Sepidyar quotations, invoices and returns as source-owned
  const resources=['customers','products','warehouses','units','saleTypes','currencies','quotations','invoices','returnedInvoices'] as const;
  const config=await transaction(client=>configureSepidyarV1Sync(client,{origin,username,password,resources}));
  const token='ci.header.signature-with-sufficient-length';
+ const stock=(stockRef:number,quantity:number)=>({
+  itemStockSummaryID:900+stockRef,stockRef,itemRef:601,tracingRef:null,order:1,unitRef:1,
+  inputQuantity:12,outputQuantity:3,quantity,saleQuantity:5,saleWithReserveQuantity:4,fiscalYearRef:1,
+  feedFromClosingOperation:false,itemTitle:null,itemCode:null,stockCode:String(stockRef),stockTitle:'CI Warehouse '+stockRef,
+  unitTitle:null,fiscalYearTitle:null
+ });
  const line=(id:number,parent:number)=>({[parent===1?'quotationItemID':parent===2?'invoiceItemID':'returnedInvoiceItemID']:id,
   rowID:1,itemRef:601,quantity:2,fee:10,price:20,priceInBaseCurrency:20,discount:0,addition:0,tax:0,
-  netPrice:20,taxRate:0,itemCode:'P-601',itemTitle:'CI Product',unitTitle:'عدد'});
+  netPrice:20,taxRate:0,itemCode:'P-601',itemTitle:'CI Product',unitTitle:'عدد',
+  ...(parent===1?{stocks:[stock(701,9),stock(702,0)]}:parent===2?{stocks:[stock(701,9)]}:{})});
  const docs={
   quotations:[{quotationID:1101,customerPartyRef:501,customerRealName:'CI Sales Customer',partyCode:'CI-SALES-501',
    number:101,date:'2026-12-29',expirationDate:'2027-01-05',currencyRef:1,saleTypeRef:1,price:40,netPrice:40,
@@ -345,14 +352,34 @@ test('imports verified Sepidyar quotations, invoices and returns as source-owned
  assert.deepEqual(page.page.records.map(x=>x.external_id).sort(),['1101','1201','1301']);
  assert.equal(page.page.records.find(x=>x.resource==='quotations')?.items.length,1);
  assert.equal(page.page.records.find(x=>x.resource==='invoices')?.items[0].item_ref,'601');
+ const quotationStocks=page.page.records.find(x=>x.resource==='quotations')?.items[0].stocks;
+ assert.deepEqual(quotationStocks.map((x:any)=>[x.stock_ref,x.quantity,x.sale_quantity]),[['701','9','5'],['702','0','5']]);
+ assert.equal(quotationStocks[0].item_title,null);
+ assert.equal(quotationStocks[0].feed_from_closing_operation,false);
+ assert.equal(page.page.records.find(x=>x.resource==='invoices')?.items[0].stocks.length,1);
+ assert.deepEqual(page.page.records.find(x=>x.resource==='returnedInvoices')?.items[0].stocks,[]);
  const repeated=await runSepidyarV1SyncCycle(process.env,request);
  assert.equal(repeated.resources.every(x=>x.state==='ok'),true);
  const after=await transaction(async client=>({
   docs:(await client.query('SELECT count(*)::int AS count FROM crm.sepidyar_v1_sales_documents WHERE source_binding=$1',[config.sourceBinding])).rows[0].count,
-  lines:(await client.query('SELECT count(*)::int AS count FROM crm.sepidyar_v1_sales_document_items WHERE source_binding=$1',[config.sourceBinding])).rows[0].count
+  lines:(await client.query('SELECT count(*)::int AS count FROM crm.sepidyar_v1_sales_document_items WHERE source_binding=$1',[config.sourceBinding])).rows[0].count,
+  stocks:(await client.query('SELECT count(*)::int AS count FROM crm.sepidyar_v1_sales_document_item_stocks WHERE source_binding=$1',[config.sourceBinding])).rows[0].count
  }));
  assert.equal(after.docs,3);
  assert.equal(after.lines,3);
+ assert.equal(after.stocks,3);
+ // A malformed nested stock payload must not replace the last successful source observation.
+ const malformed:typeof fetch=async(input,init)=>{
+  if(String(input).endsWith('/api/v1/Quotation/Get'))return Response.json({success:true,statusCode:200,
+   data:{data:{quotations:[{...docs.quotations[0],quotationItem:[{...line(11001,1),stocks:'invalid'}]}]}}});
+  return request(input,init);
+ };
+ const rejected=await runSepidyarV1SyncCycle(process.env,malformed);
+ assert.equal(rejected.resources.find(x=>x.resource==='quotations')?.state,'failed');
+ const preserved=await transaction(client=>readSepidyarV1SalesDocumentsPage(client,{sourceBinding:config.sourceBinding,partyRef:'501',pageSize:20,offset:0}));
+ assert.equal(preserved.records.find(x=>x.resource==='quotations')?.items[0].stocks.length,2);
+ const other=await transaction(client=>readSepidyarV1SalesDocumentsPage(client,{sourceBinding:config.sourceBinding,partyRef:'999',pageSize:20,offset:0}));
+ assert.equal(other.records.length,0);
  await transaction(async client=>{
   await client.query('DELETE FROM crm.sepidyar_v1_sync_config WHERE id=1');
   await client.query('DELETE FROM crm.sepidyar_v1_sync_resource_state WHERE source_binding=$1',[config.sourceBinding]);
