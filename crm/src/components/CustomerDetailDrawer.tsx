@@ -99,6 +99,7 @@ export default function CustomerDetailDrawer({
   const [isAddingEvent, setIsAddingEvent] = useState(false);
   const [sepidarDocs,setSepidarDocs]=useState<Record<string,any>[]>([]);
   const [sepidarLinks,setSepidarLinks]=useState<Record<string,any>[]>([]);
+  const [sepidarInquiries,setSepidarInquiries]=useState<Record<string,any>[]>([]);
   const [sepidarDocsStatus,setSepidarDocsStatus]=useState('loading');
   const [linkInquiryId,setLinkInquiryId]=useState('');
   const [linkBusy,setLinkBusy]=useState<string|null>(null);
@@ -156,6 +157,7 @@ export default function CustomerDetailDrawer({
       if(controller.signal.aborted)return;
       setSepidarDocs(docs.data.records||[]);
       setSepidarLinks(links.data.records||[]);
+      setSepidarInquiries(links.data.inquiries||[]);
       setSepidarDocsStatus(docs.data.status);
     }).catch(()=>{if(!controller.signal.aborted)setSepidarDocsStatus('error');});
     return ()=>controller.abort();
@@ -1114,7 +1116,7 @@ export default function CustomerDetailDrawer({
                     resource==='quotations'?<div className="flex flex-col sm:flex-row gap-2">
                       <select value={linkInquiryId} onChange={e=>setLinkInquiryId(e.target.value)} className="min-w-0 flex-1 border border-slate-300 rounded px-2 py-2 bg-white">
                         <option value="">انتخاب درخواست همین مشتری…</option>
-                        {db.inquiries.filter(x=>x.contactId===contact.id).map(x=><option key={x.id} value={x.id}>{x.code} · {x.customerName}</option>)}
+                        {sepidarInquiries.map(x=><option key={x.id} value={x.id}>{x.code} · {x.customerName}</option>)}
                       </select>
                       <button type="button" disabled={!linkInquiryId||linkBusy===id} onClick={async()=>{
                         setLinkBusy(id);try{
