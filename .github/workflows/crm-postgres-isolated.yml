@@ -82,6 +82,9 @@ jobs:
           createdb sanatpish_crm_roundtrip
           psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/migrations/0001_crm_relational_foundation.sql
           psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -c "INSERT INTO crm.schema_metadata(id,schema_version,storage_engine,supabase_compatible,updated_at,admin_claimed) VALUES(1,'3.0.0','postgresql',true,now()::text,false)"
+          # The Sepidar customer-dossier integration fixture requires the canonical grade-E
+          # list to exist in its isolated CRM database; this is test-only reference data.
+          psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -c "INSERT INTO crm.price_lists(id,code,name,description,discount_percent_from_base,currency,is_default,is_active,last_source,last_synced_at,updated_at) VALUES('pl-grade-e','E','CI Grade E','Isolated PostgreSQL integration fixture',0,'IRR',true,true,'accounting_api',now()::text,now()::text) ON CONFLICT(code) DO NOTHING"
           psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/tests/verify_foundation.sql
           # Full source round-trip gets a pristine database: earlier recovery/sync
           # integration tests intentionally leave durable rows in sanatpish_crm.
