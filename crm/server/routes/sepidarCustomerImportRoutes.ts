@@ -383,6 +383,9 @@ export function createSepidarCustomerImportRouter({statusOnly=false,allowProvisi
     const contact=db.contacts.find(item=>String(item.id)===String(req.params.id));
     if(!contact||filterRecordsByDataScope(auth,[contact],db).length===0)
       return res.status(404).json({ok:false,code:'SEPIDYAR_V1_DOCUMENTS_NOT_FOUND'});
+    const resource=typeof req.query.resource==='string'?req.query.resource:'all';
+    if(!['all','quotations','invoices','returnedInvoices'].includes(resource))
+      return res.status(400).json({ok:false,code:'SEPIDYAR_V1_DOCUMENT_RESOURCE_INVALID'});
     const pageRaw=typeof req.query.page==='string'?Number(req.query.page):1;
     const sizeRaw=typeof req.query.pageSize==='string'?Number(req.query.pageSize):25;
     const page=Number.isSafeInteger(pageRaw)&&pageRaw>0?Math.min(pageRaw,100000):1;
@@ -397,7 +400,7 @@ export function createSepidarCustomerImportRouter({statusOnly=false,allowProvisi
           return {status:'not_selected',records:[],total:0,readAt:null,page,pageSize,hasMore:false};
         const partyRef=await resolveSepidyarV1ContactPartyRef(client,String(row.source_binding),String(req.params.id));
         if(partyRef===null)return {status:'not_linked',records:[],total:0,readAt:null,page,pageSize,hasMore:false};
-        const result=await readSepidyarV1SalesDocumentsPage(client,{sourceBinding:String(row.source_binding),partyRef,pageSize,offset});
+        const result=await readSepidyarV1SalesDocumentsPage(client,{sourceBinding:String(row.source_binding),partyRef,pageSize,offset,resource:resource as any});
         return {status:'ok',...result,page,pageSize,hasMore:offset+result.records.length<result.total};
       });
       const canReadFinancials=Boolean(auth.isSuperAdmin||auth.commercialLimits.canViewFinancials);
