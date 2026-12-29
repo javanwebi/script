@@ -19,6 +19,7 @@ import {
   validateProformaStatusTransition,
 } from '../db.ts';
 import { hasStaffPermission, requirePermission, requireStaffAuth } from '../auth.ts';
+import { orderFinancialStatus, rialValue, verifiedPaymentTotal } from '../salesLifecycle.ts';
 
 export function createFinanceSupplyRouter(): Router {
   const router = Router();
@@ -316,15 +317,13 @@ export function createFinanceSupplyRouter(): Router {
       if (pay.orderId) {
         const order = d.orders.find((o) => o.id === pay.orderId);
         if (order) {
-          const verifiedTotal = d.payments
-            .filter((p) => p.orderId === order.id && p.verificationStatus === 'approved')
-            .reduce((s, p) => s + p.amount, 0);
-          order.financialStatus =
-            verifiedTotal >= order.payableAmount
-              ? 'paid'
-              : verifiedTotal > 0
-                ? 'partially_paid'
-                : 'unpaid';
+          const verifiedRials = verifiedPaymentTotal(d.payments, (payment) =>
+            payment.orderId === order.id && payment.contactId === order.contactId
+          );
+          order.financialStatus = orderFinancialStatus(
+            { payableAmount: order.payableAmount, currency: order.currency },
+            verifiedRials,
+          );
           order.updatedAt = now;
           order.history.unshift({
             id: `ohist-${crypto.randomUUID()}`,
@@ -338,17 +337,28 @@ export function createFinanceSupplyRouter(): Router {
 
       if (pay.proformaId && decision === 'approved') {
         const pf = d.proformas.find((p) => p.id === pay.proformaId);
-        if (pf && pf.status !== 'final_invoice_issued') {
-          const transitionErr = validateProformaStatusTransition(pf.status as any, 'payment_completed');
-          if (transitionErr) {
-            paymentErr = transitionErr;
-            return;
+        if (pf && pf.status !== 'final_invoice_issued' && pf.status !== 'payment_completed') {
+          const verifiedRials = verifiedPaymentTotal(d.payments, (payment) =>
+            payment.proformaId === pf.id && payment.contactId === pf.contactId
+          );
+          const payableRials = rialValue(pf.payableAmount, pf.currency);
+          // A single approved receipt is not settlement: accumulate all verified
+          // receipts in rials and complete the proforma only when its full balance is covered.
+          if (payableRials !== null && verifiedRials >= payableRials) {
+            const transitionErr = validateProformaStatusTransition(pf.status as any, 'payment_completed');
+            if (transitionErr) {
+              paymentErr = transitionErr;
+              return;
+            }
+            pf.status = 'payment_completed';
+            pf.paidAmount = pf.currency === 'TOMAN' ? verifiedRials / 10 : verifiedRials;
+            pf.paidAt = formatPersianDateTime();
+            pf.paymentReference = pay.referenceNumber || pay.code;
+            pf.updatedAt = now;
+          } else {
+            pf.paidAmount = pf.currency === 'TOMAN' ? verifiedRials / 10 : verifiedRials;
+            pf.updatedAt = now;
           }
-          pf.status = 'payment_completed';
-          pf.paidAmount = pay.amount;
-          pf.paidAt = formatPersianDateTime();
-          pf.paymentReference = pay.referenceNumber || pay.code;
-          pf.updatedAt = now;
         }
       }
 
