@@ -145,6 +145,8 @@ export const crmApi = {
     requestJson<{ok:boolean;data:{status:string;records:Record<string,any>[];total:number;readAt:string|null;page:number;pageSize:number;hasMore:boolean}}>(
       `/api/crm/contacts/${encodeURIComponent(id)}/sepidyar-documents?${new URLSearchParams({page:String(page),pageSize:String(pageSize)})}`,{signal}
     ),
+  dossierForzaSummary: (contactId:string,signal:AbortSignal) =>
+    requestJson<{ok:boolean;data:{status:'available'|'not_linked'|'disabled';consultations:Array<{id:string;title:string;summary:string;productCodes:string[]}>;imageIdentifications:Array<{id:string;status:string;partType:string|null;summary:string|null;selectedProductCode:string|null;matchedProductCodes:string[]}>}}>('/api/crm/contacts/'+encodeURIComponent(contactId)+'/forza-summary',{signal}),
   fetchSepidarCustomerDocuments: (contactId:string,offset=0,limit=50,signal?:AbortSignal) =>
     requestJson<{ok:boolean;source:string;readOnly:boolean;contactId:string;total:number;limit:number;offset:number;nextOffset:number|null;items:Array<Record<string,any>>}>(
       '/api/crm/contacts/'+encodeURIComponent(contactId)+'/sepidar-documents?'+new URLSearchParams({offset:String(offset),limit:String(limit)}),{signal}

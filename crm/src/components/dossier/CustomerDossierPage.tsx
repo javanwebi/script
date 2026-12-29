@@ -1,4 +1,5 @@
 import SepidarCustomerPanel from './SepidarCustomerPanel';
+import DossierForzaSummary from './DossierForzaSummary';
 import React, { useState, useMemo, useEffect } from 'react';
 import {
   User,
@@ -1375,6 +1376,7 @@ export default function CustomerDossierPage({
 
           {/* LEFT INTERACTIVE WORKSPACE (70% / 8 cols) */}
           <main className="lg:col-span-8 xl:col-span-8 space-y-5">
+            <DossierForzaSummary key={'forza-'+contact.id} contactId={contact.id} />
             <SepidarCustomerPanel key={contact.id} contactId={contact.id} />
             {/* Inline Activity / Note / Attachment Composer */}
             <DossierInlineComposer
