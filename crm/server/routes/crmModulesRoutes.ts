@@ -1664,6 +1664,7 @@ export function createCrmModulesRouter(): Router {
 
     let token = pf.shareToken;
     const now = new Date().toISOString();
+    let shareTokenErr: string | null = null;
     crmRepo.update((d) => {
       const target = d.proformas.find((p) => p.id === req.params.id)!;
       if (!target.shareToken) {
@@ -1673,7 +1674,8 @@ export function createCrmModulesRouter(): Router {
       target.sharedAt = now;
       const transitionErr = validateProformaStatusTransition(target.status as any, 'proforma_sent');
       if (transitionErr) {
-        return res.status(409).json({ ok: false, code: 'PROFORMA_INVALID_TRANSITION', error: transitionErr });
+        shareTokenErr = transitionErr;
+        return;
       }
       target.status = 'proforma_sent';
       target.timeline.unshift({
@@ -1683,6 +1685,9 @@ export function createCrmModulesRouter(): Router {
         timestamp: formatPersianDateTime(),
       });
     });
+    if (shareTokenErr) {
+      return res.status(409).json({ ok: false, code: 'PROFORMA_INVALID_TRANSITION', error: shareTokenErr });
+    }
 
     res.json({
       ok: true,
@@ -1725,6 +1730,7 @@ export function createCrmModulesRouter(): Router {
 
     const now = new Date().toISOString();
     let updatedPf: any;
+    let decisionErr: string | null = null;
     crmRepo.update((d) => {
       const target = d.proformas.find((p) => p.id === pf.id)!;
       const cleanNote = note ? String(note).trim() : '';
@@ -1737,7 +1743,8 @@ export function createCrmModulesRouter(): Router {
       const nextStatus = decision === 'approve' ? 'customer_approved' : 'revision_requested';
       const transitionErr = validateProformaStatusTransition(target.status as any, nextStatus);
       if (transitionErr) {
-        return res.status(409).json({ ok: false, code: 'PROFORMA_INVALID_TRANSITION', error: transitionErr });
+        decisionErr = transitionErr;
+        return;
       }
       if (decision === 'approve') {
         target.status = 'customer_approved';
@@ -1792,6 +1799,9 @@ export function createCrmModulesRouter(): Router {
         createdAt: now,
       });
     });
+    if (decisionErr) {
+      return res.status(409).json({ ok: false, code: 'PROFORMA_INVALID_TRANSITION', error: decisionErr });
+    }
 
     res.json({ ok: true, data: updatedPf });
   });

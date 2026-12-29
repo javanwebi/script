@@ -328,12 +328,26 @@ export default function App() {
     let disposed = false;
     let realtimeClient: CrmRealtimeClient | null = null;
     let fallbackTimer: number | undefined;
+    let refreshDebounceTimer: number | undefined;
     let observedVersion = '';
     let pending = false;
     let consecutiveFailures = 0;
     const MAX_FAILURES = 3;
     const POLL_FALLBACK_MS = 8_000; // slower fallback when WS unavailable
     const isCurrent = () => !disposed && document.visibilityState === 'visible' && getAuthToken() === sessionToken;
+
+    const flushRealtimeRefresh = async () => {
+      refreshDebounceTimer = undefined;
+      if (!isCurrent()) return;
+      if (!unsavedEditTrackerRef.current.isDirty()) {
+        await refreshBootstrap(true);
+        pending = unsavedEditTrackerRef.current.isDirty();
+        observedVersion = bootstrapVersionRef.current || observedVersion;
+        setRefreshState('fresh');
+      } else {
+        setRefreshState('update_available');
+      }
+    };
 
     const handleRealtimeEvent = async (event: any) => {
       if (!isCurrent()) return;
@@ -352,13 +366,14 @@ export default function App() {
       ];
       if (!relevantTypes.includes(event.type)) return;
 
-      // Mark that data changed; refresh bootstrap delta.
+      // Mark that data changed; debounce the bootstrap delta refresh so
+      // multiple rapid events coalesce into a single network request.
       pending = true;
+      if (refreshDebounceTimer !== undefined) {
+        window.clearTimeout(refreshDebounceTimer);
+      }
       if (!unsavedEditTrackerRef.current.isDirty()) {
-        await refreshBootstrap(true);
-        pending = unsavedEditTrackerRef.current.isDirty();
-        observedVersion = bootstrapVersionRef.current || observedVersion;
-        setRefreshState('fresh');
+        refreshDebounceTimer = window.setTimeout(flushRealtimeRefresh, 1500);
       } else {
         setRefreshState('update_available');
       }
@@ -460,6 +475,7 @@ export default function App() {
 
     return () => {
       disposed = true;
+      if (refreshDebounceTimer !== undefined) window.clearTimeout(refreshDebounceTimer);
       realtimeClient?.disconnect();
       stopFallbackPolling();
       document.removeEventListener('visibilitychange', wake);

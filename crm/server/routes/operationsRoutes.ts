@@ -860,6 +860,7 @@ export function createOperationsRouter(): Router {
 
     let snapshot!: ProformaVersionRecord;
     let updatedPf!: ProformaRecord;
+    let revisionErr: string | null = null;
 
     crmRepo.update((d) => {
       const target = d.proformas.find((p) => p.id === pf.id)!;
@@ -887,7 +888,8 @@ export function createOperationsRouter(): Router {
 
       const transitionErr = validateProformaStatusTransition(target.status as any, 'proforma_draft');
       if (transitionErr) {
-        return res.status(409).json({ ok: false, code: 'PROFORMA_INVALID_TRANSITION', error: transitionErr });
+        revisionErr = transitionErr;
+        return;
       }
       // Re-open proforma as draft so re-approval is mandatory after revision
       target.status = 'proforma_draft';
@@ -903,6 +905,9 @@ export function createOperationsRouter(): Router {
       });
       updatedPf = target;
     });
+    if (revisionErr) {
+      return res.status(409).json({ ok: false, code: 'PROFORMA_INVALID_TRANSITION', error: revisionErr });
+    }
 
     res.status(201).json({ ok: true, version: snapshot, proforma: updatedPf });
   });
@@ -917,11 +922,13 @@ export function createOperationsRouter(): Router {
       return res.status(400).json({ ok: false, error: 'پیش‌فاکتور تسویه‌شده یا فاکتور‌شده قابل انقضا نیست.' });
     }
     let updated!: ProformaRecord;
+    let expireErr: string | null = null;
     crmRepo.update((d) => {
       const target = d.proformas.find((p) => p.id === pf.id)!;
       const transitionErr = validateProformaStatusTransition(target.status as any, 'expired');
       if (transitionErr) {
-        return res.status(409).json({ ok: false, code: 'PROFORMA_INVALID_TRANSITION', error: transitionErr });
+        expireErr = transitionErr;
+        return;
       }
       target.status = 'expired';
       target.updatedAt = new Date().toISOString();
@@ -934,6 +941,10 @@ export function createOperationsRouter(): Router {
       });
       updated = target;
     });
+    if (expireErr) {
+      return res.status(409).json({ ok: false, code: 'PROFORMA_INVALID_TRANSITION', error: expireErr });
+    }
+
     res.json({ ok: true, data: updated });
   });
 

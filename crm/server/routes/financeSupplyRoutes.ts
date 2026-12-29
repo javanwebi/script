@@ -297,6 +297,7 @@ export function createFinanceSupplyRouter(): Router {
     }
     const now = new Date().toISOString();
     let updated!: PaymentRecord;
+    let paymentErr: string | null = null;
 
     crmRepo.update((d) => {
       const pay = d.payments.find((p) => p.id === req.params.id)!;
@@ -340,7 +341,8 @@ export function createFinanceSupplyRouter(): Router {
         if (pf && pf.status !== 'final_invoice_issued') {
           const transitionErr = validateProformaStatusTransition(pf.status as any, 'payment_completed');
           if (transitionErr) {
-            return res.status(409).json({ ok: false, code: 'PROFORMA_INVALID_TRANSITION', error: transitionErr });
+            paymentErr = transitionErr;
+            return;
           }
           pf.status = 'payment_completed';
           pf.paidAmount = pay.amount;
@@ -388,6 +390,9 @@ export function createFinanceSupplyRouter(): Router {
         details: `مبلغ ${pay.amount.toLocaleString()} ${pay.currency}`,
       });
     });
+    if (paymentErr) {
+      return res.status(409).json({ ok: false, code: 'PROFORMA_INVALID_TRANSITION', error: paymentErr });
+    }
 
     res.json({ ok: true, data: updated });
   });
