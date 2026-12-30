@@ -1,4 +1,4 @@
-import { resolveIntegrationCustomerKey } from './privateIntegrationResourcesApi';
+import { resolvePortalCrmCustomerKey } from './customerPortalOperationsApi';
 
 type Sql = { query(sql: string, values?: any[]): Promise<{ rows: Record<string, unknown>[] }> };
 type FetchLike = typeof fetch;
@@ -26,13 +26,7 @@ function crmConfig(env: NodeJS.ProcessEnv) {
 }
 
 async function resolveCustomerKey(identity: PortalIdentity, sql: Sql) {
-  const user = identity.user;
-  if (!user || identity.admin || identity.staff || user.mustChangePassword === true || user.active === false ||
-      !['client', 'club', 'agency'].includes(String(user.dbRole || '')))
-    throw Object.assign(new Error('CUSTOMER_SESSION_REQUIRED'), { status: 403, code: 'CUSTOMER_SESSION_REQUIRED' });
-  if (typeof user.authUserId !== 'string' || !user.authUserId.trim())
-    throw Object.assign(new Error('PORTAL_CUSTOMER_ID_UNAVAILABLE'), { status: 403, code: 'PORTAL_CUSTOMER_ID_UNAVAILABLE' });
-  return resolveIntegrationCustomerKey(user.authUserId, sql);
+  return resolvePortalCrmCustomerKey(identity as any, sql);
 }
 
 export async function loadCustomerPortalSepidarProformas(
