@@ -171,5 +171,64 @@ export function createSepidarProformaQueueRouter() {
     }
   });
 
+
+  router.post('/api/crm/sepidar/proforma-queue/:id/send', requireStaffAuth, async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    const ctx = req.staffAuth!;
+    if (!canReview(ctx)) return res.status(403).json({ ok: false, code: 'SEPIDAR_PROFORMA_SEND_FORBIDDEN' });
+    const externalId = String(req.params.id || '');
+    if (!DOCUMENT_ID.test(externalId)) return res.status(400).json({ ok: false, code: 'SEPIDAR_PROFORMA_ID_INVALID' });
+
+    const db = crmRepo.read();
+    try {
+      const result = await transaction(async client => {
+        const config = await client.query(
+          'SELECT source_binding FROM crm.sepidyar_v1_sync_config WHERE id=1 AND enabled=true'
+        );
+        if (!config.rows.length) return { error: 'NOT_CONFIGURED' as const };
+        const binding = String(config.rows[0].source_binding);
+        const found = await client.query(`
+          SELECT q.status, q.contact_id, c.id AS resolved_contact_id
+          FROM crm.sepidyar_v1_proforma_delivery q
+          JOIN crm.sepidyar_v1_sales_documents d
+            ON d.source_binding=q.source_binding AND d.resource='quotations'
+           AND d.external_id=q.external_document_id
+          LEFT JOIN crm.contacts c
+            ON c.id=q.contact_id AND c.source_system='sepidyar_v1'
+          WHERE q.source_binding=$1 AND q.external_document_id=$2
+          FOR UPDATE OF q
+        `, [binding, externalId]);
+        const row = found.rows[0];
+        if (!row) return { error: 'NOT_FOUND' as const };
+        const contactId = row.resolved_contact_id || row.contact_id;
+        const contact = db.contacts.find(item => item.id === contactId);
+        if (!contact || filterRecordsByDataScope(ctx, [contact], db).length === 0) return { error: 'NOT_FOUND' as const };
+        if (!contact.portalAccount?.enabled || contact.portalAccount.status !== 'active' ||
+            typeof contact.portalAccount.portalUserId !== 'string' || !contact.portalAccount.portalUserId.trim()) {
+          return { error: 'PORTAL_NOT_READY' as const };
+        }
+        if (row.status !== 'ready_to_send') return { error: 'INVALID_TRANSITION' as const, status: row.status };
+        await client.query(`
+          UPDATE crm.sepidyar_v1_proforma_delivery
+          SET status='sent', sent_by_user_id=$3, sent_at=now(), contact_id=$4, updated_at=now()
+          WHERE source_binding=$1 AND external_document_id=$2
+        `, [binding, externalId, ctx.user.id, contactId]);
+        await client.query(`
+          INSERT INTO crm.sepidyar_v1_proforma_delivery_events
+            (source_binding,external_document_id,contact_id,event_type,actor_user_id,actor_name)
+          VALUES($1,$2,$3,'sent',$4,$5)
+        `, [binding, externalId, contactId, ctx.user.id, ctx.user.fullName]);
+        return { error: null as null, status: 'sent', contactId };
+      });
+      if (result.error === 'NOT_CONFIGURED') return res.status(503).json({ ok: false, code: 'SEPIDAR_SYNC_NOT_CONFIGURED' });
+      if (result.error === 'NOT_FOUND') return res.status(404).json({ ok: false, code: 'SEPIDAR_PROFORMA_NOT_FOUND' });
+      if (result.error === 'PORTAL_NOT_READY') return res.status(409).json({ ok: false, code: 'CUSTOMER_PORTAL_NOT_READY' });
+      if (result.error === 'INVALID_TRANSITION') return res.status(409).json({ ok: false, code: 'SEPIDAR_PROFORMA_INVALID_TRANSITION', status: result.status });
+      return res.json({ ok: true, data: result });
+    } catch {
+      return res.status(503).json({ ok: false, code: 'SEPIDAR_PROFORMA_SEND_FAILED' });
+    }
+  });
+
   return router;
 }
