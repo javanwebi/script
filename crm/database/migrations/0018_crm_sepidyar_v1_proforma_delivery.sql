@@ -56,13 +56,23 @@ CREATE INDEX IF NOT EXISTS sepidyar_v1_proforma_delivery_events_document_idx
 -- today's sales queue. Unmatched customers stay blocked from customer delivery.
 INSERT INTO crm.sepidyar_v1_proforma_delivery
   (source_binding, external_document_id, contact_id, status, created_at, updated_at)
-SELECT d.source_binding, d.external_id, c.id,
-       CASE WHEN d.closed IS TRUE THEN 'closed_in_sepidar' WHEN c.id IS NULL THEN 'historical_unmatched' ELSE 'historical' END,
+SELECT d.source_binding, d.external_id, COALESCE(link.contact_id, imported.id),
+       CASE WHEN d.closed IS TRUE THEN 'closed_in_sepidar'
+            WHEN COALESCE(link.contact_id, imported.id) IS NULL THEN 'historical_unmatched'
+            ELSE 'historical' END,
        now(), now()
 FROM crm.sepidyar_v1_sales_documents d
-LEFT JOIN crm.contacts c
-  ON c.source_system='sepidyar_v1'
- AND c.external_id='sepidyar:' || d.source_binding || ':' || d.customer_party_ref::text
+LEFT JOIN LATERAL (
+  SELECT l.contact_id
+  FROM crm.sepidar_customer_links l
+  JOIN crm.contacts linked_contact ON linked_contact.id=l.contact_id
+  WHERE l.source_binding=d.source_binding
+    AND l.source_customer_id=d.customer_party_ref::text
+  LIMIT 1
+) link ON TRUE
+LEFT JOIN crm.contacts imported
+  ON imported.source_system='sepidyar_v1'
+ AND imported.external_id='sepidyar:' || d.source_binding || ':' || d.customer_party_ref::text
 WHERE d.resource='quotations'
 ON CONFLICT(source_binding, external_document_id) DO NOTHING;
 
