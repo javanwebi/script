@@ -140,7 +140,7 @@ test('persists V1 snapshots and syncs customers independently when another selec
    [config.sourceBinding]
   );
   const items=await client.query(
-   "SELECT count(*)::int AS total,item_title,quantity FROM crm.sepidyar_v1_sales_document_items WHERE source_binding=$1 AND resource='quotations' AND document_external_id=9901",
+   "SELECT item_title,quantity FROM crm.sepidyar_v1_sales_document_items WHERE source_binding=$1 AND resource='quotations' AND document_external_id=9901",
    [config.sourceBinding]
   );
   return {state:state.rows[0],events:Number(events.rows[0].total),items:items.rows};
