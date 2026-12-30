@@ -150,6 +150,7 @@ export default function SepidarProformaQueueView({onShowToast,onOpenDossier}:{on
               </div>
             </div>
             {row.contact_id&&<button type="button" onClick={()=>onOpenDossier(String(row.contact_id))} className="text-xs font-semibold text-sky-700 hover:underline">مشاهده پرونده مشتری</button>}
+            {row.customer_note&&<div className="rounded-lg border border-orange-100 bg-orange-50 p-3 text-xs leading-6 text-orange-900"><b>توضیح مشتری:</b> {String(row.customer_note)}</div>}
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
               <span className="text-[10px] text-slate-400 inline-flex items-center gap-1">
                 {row.status==='sent'?<Send className="w-3.5 h-3.5"/>:row.status==='viewed'?<Eye className="w-3.5 h-3.5"/>:<Clock3 className="w-3.5 h-3.5"/>}
