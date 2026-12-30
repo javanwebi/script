@@ -486,6 +486,11 @@ export default async function handler(
     }
     if (databaseEnabled() && adoptedSchema() && req.method === "GET") {
       const auth = await supabaseIdentity(req);
+      const requestedView = new URL(req.url || '/', 'https://portal.local').searchParams.get('view');
+      if (requestedView === 'sepidar-proformas') {
+        const published = await loadCustomerPortalSepidarProformas(auth, { sql: postgresDatabase() });
+        return send(published.status, published.body);
+      }
       // Warehouse identities are intentionally isolated from the customer/admin portal.
       if (!auth.admin && !auth.staff && auth.user?.dbRole === 'warehouse_operator')
         return send(403, { success: false, message: 'این حساب فقط به پنل اختصاصی انبارداری دسترسی دارد.' });
@@ -516,11 +521,6 @@ export default async function handler(
         const values = Object.fromEntries(documents.filter(([,value]) => value !== undefined));
         const scopedDb:Database = {revision:Number(revisionRow.rows[0]?.revision || 0),users:[],values};
         const scopedValues = auth.user ? omitRetiredAgencyNamespaces(scopedState(scopedDb,auth.user)) : {};
-        if (auth.user && ['client','club','agency'].includes(String(auth.user.dbRole || ''))) {
-          const published = await loadCustomerPortalSepidarProformas(auth, { sql: postgresDatabase() });
-          if (published.status === 200) scopedValues.atlas_sepidar_proformas_v1 = published.body.records || [];
-          else scopedValues.atlas_sepidar_proformas_state = String(published.body.code || 'unavailable');
-        }
         // Guest announcements remain public-only and respect time visibility.
         if (!auth.user) {
           const now=Date.now();
