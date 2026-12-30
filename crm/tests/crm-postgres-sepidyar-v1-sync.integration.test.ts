@@ -215,6 +215,7 @@ test('persists V1 snapshots and syncs customers independently when another selec
  assert.equal(Number(staleState.current.generation),Number(staleState.state.generation)+1);
  assert.equal(staleState.current.state,'pending');
  await transaction(async client=>{
+  await client.query('DELETE FROM crm.sepidar_customer_links WHERE source_binding=$1',[config.sourceBinding]);
   await client.query('DELETE FROM crm.sepidyar_v1_proforma_delivery_events WHERE source_binding=$1',[config.sourceBinding]);
   await client.query('DELETE FROM crm.sepidyar_v1_proforma_delivery WHERE source_binding=$1',[config.sourceBinding]);
   await client.query('DELETE FROM crm.sepidyar_v1_sales_documents WHERE source_binding=$1',[config.sourceBinding]);
