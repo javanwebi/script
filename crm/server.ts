@@ -2099,7 +2099,7 @@ app.get('/api/v1/portal/customer/:identifier/sepidar-proformas', requireWebsiteA
       JOIN crm.sepidyar_v1_sales_documents d
         ON d.source_binding=q.source_binding AND d.resource='quotations'
        AND d.external_id=q.external_document_id
-      JOIN crm.contacts c ON c.id=q.contact_id AND c.source_system='sepidyar_v1'
+      JOIN crm.contacts c ON c.id=q.contact_id
       LEFT JOIN crm.sepidyar_v1_reference_records currency
         ON currency.source_binding=d.source_binding AND currency.resource='currencies'
        AND currency.external_id=d.currency_ref
