@@ -105,6 +105,7 @@ export default function CustomerDossierPage({
   const [savingRecurring, setSavingRecurring] = useState(false);
   const [sourceDocs,setSourceDocs] = useState<Record<string,any>[]>([]);
   const [sourceDocsTotal,setSourceDocsTotal] = useState(0);
+  const [sourceDocsCounts,setSourceDocsCounts] = useState({quotations:0,invoices:0,returnedInvoices:0});
   const [sourceDocsStatus,setSourceDocsStatus] = useState('loading');
   const [sourceDocsPage,setSourceDocsPage] = useState(1);
   const [sourceDocsHasMore,setSourceDocsHasMore] = useState(false);
@@ -134,6 +135,7 @@ export default function CustomerDossierPage({
             if(legacy.total>0){
               setSourceDocs(legacy.items.map(doc=>({...doc,resource:doc.document_type,external_id:doc.external_document_id})));
               setSourceDocsTotal(legacy.total);
+              setSourceDocsCounts({quotations:legacy.items.filter((doc:any)=>doc.document_type==='quotations').length,invoices:legacy.items.filter((doc:any)=>doc.document_type==='invoices').length,returnedInvoices:legacy.items.filter((doc:any)=>doc.document_type==='returnedInvoices').length});
               setSourceDocsStatus('ok');
               setSourceDocsHasMore(legacy.nextOffset!==null);
               return;
@@ -142,6 +144,7 @@ export default function CustomerDossierPage({
         }
         setSourceDocs(result.data.records || []);
         setSourceDocsTotal(result.data.total || 0);
+        setSourceDocsCounts(result.data.totalsByResource || {quotations:0,invoices:0,returnedInvoices:0});
         setSourceDocsStatus(result.data.status || 'unknown');
         setSourceDocsHasMore(result.data.hasMore === true);
       })
@@ -1322,6 +1325,13 @@ export default function CustomerDossierPage({
                 </div>
                 <span className="text-[11px] text-slate-400 tabular-nums">{toPersianDigits(sourceDocsTotal)} سند</span>
               </div>
+              {sourceDocsStatus === 'ok' && (
+                <div className="flex flex-wrap gap-2 text-[10px]">
+                  <span className="rounded-full bg-amber-50 px-2.5 py-1 text-amber-800">پیش‌فاکتور: {toPersianDigits(sourceDocsCounts.quotations)}</span>
+                  <span className="rounded-full bg-sky-50 px-2.5 py-1 text-sky-800">فاکتور: {toPersianDigits(sourceDocsCounts.invoices)}</span>
+                  <span className="rounded-full bg-rose-50 px-2.5 py-1 text-rose-800">برگشت فاکتور: {toPersianDigits(sourceDocsCounts.returnedInvoices)}</span>
+                </div>
+              )}
               {sourceDocsStatus === 'loading' ? (
                 <p className="text-xs text-slate-400">در حال دریافت اسناد همگام‌شده…</p>
               ) : sourceDocsStatus === 'not_configured' || sourceDocsStatus === 'not_selected' ? (
