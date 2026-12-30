@@ -2094,12 +2094,15 @@ app.get('/api/v1/portal/customer/:identifier/sepidar-proformas', requireWebsiteA
     const docs = await database().query(`
       SELECT q.external_document_id,q.status,q.customer_action,q.customer_note,
              d.document_number,d.document_date,d.expiration_date,d.customer_name,d.note,
-             d.price,d.net_price,d.discount,d.addition,d.tax,d.duty,d.currency_ref,d.closed
+             d.price,d.net_price,d.discount,d.addition,d.tax,d.duty,d.currency_ref,currency.title AS currency_title,d.closed
       FROM crm.sepidyar_v1_proforma_delivery q
       JOIN crm.sepidyar_v1_sales_documents d
         ON d.source_binding=q.source_binding AND d.resource='quotations'
        AND d.external_id=q.external_document_id
       JOIN crm.contacts c ON c.id=q.contact_id AND c.source_system='sepidyar_v1'
+      LEFT JOIN crm.sepidyar_v1_reference_records currency
+        ON currency.source_binding=d.source_binding AND currency.resource='currencies'
+       AND currency.external_id=d.currency_ref
       WHERE q.source_binding=$1 AND q.contact_id=$2
         AND q.status IN ('sent','viewed','approved','rejected','revision_requested')
       ORDER BY d.document_date DESC NULLS LAST,q.external_document_id DESC
@@ -2160,6 +2163,7 @@ app.get('/api/v1/portal/customer/:identifier/sepidar-proformas', requireWebsiteA
       customerNote: row.customer_note,
       amount: row.net_price === null ? row.price === null ? null : Number(row.price) : Number(row.net_price),
       currencyRef: row.currency_ref,
+      currencyTitle: row.currency_title || null,
       note: row.note,
       closed: row.closed === true,
       items: grouped.get(String(row.external_document_id)) || [],
