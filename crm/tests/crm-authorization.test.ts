@@ -75,6 +75,7 @@ test('all active staff CRM route registrations are covered by the explicit endpo
     new URL('../server/routes/crmModulesRoutes.ts', import.meta.url),
     new URL('../server/routes/dossierRoutes.ts', import.meta.url),
     new URL('../server/routes/sepidarCustomerImportRoutes.ts', import.meta.url),
+    new URL('../server/routes/sepidarProformaQueueRoutes.ts', import.meta.url),
   ];
   const registration = /(?:app|router)\.(get|post|put|patch|delete)\(\s*(['"])(\/[^'"]+)\2/gi;
   for (const file of files) {

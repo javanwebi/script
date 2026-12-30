@@ -53,6 +53,7 @@ const PriceListsView = lazy(() => import('./components/PriceListsView'));
 const ProformasView = lazy(() => import('./components/ProformasView'));
 const IntegrationsView = lazy(() => import('./components/IntegrationsView'));
 const SepidarConnectionView = lazy(() => import('./components/SepidarConnectionView'));
+const SepidarProformaQueueView = lazy(() => import('./components/SepidarProformaQueueView'));
 const SMSView = lazy(() => import('./components/SMSView'));
 const AnalyticsView = lazy(() => import('./components/AnalyticsView'));
 const SettingsView = lazy(() => import('./components/settings/SettingsView'));
@@ -101,6 +102,7 @@ export default function App() {
     typeof window === 'undefined' || window.matchMedia('(min-width: 768px)').matches,
   );
   const [activeNavModule, setActiveNavModule] = useState('workspace');
+  const [sepidarQueueBadgeCount, setSepidarQueueBadgeCount] = useState(0);
   const [activeDossier, setActiveDossier] = useState<ActiveDossierTarget | null>(null);
 
   // Centralized persistent CRM database state (hydrated from /api/crm/bootstrap)
@@ -581,6 +583,30 @@ export default function App() {
     [bootstrap],
   );
 
+  useEffect(() => {
+    if (!session) {
+      setSepidarQueueBadgeCount(0);
+      return;
+    }
+    let active = true;
+    const refreshSepidarQueueCount = async () => {
+      try {
+        const result = await crmApi.sepidarProformaQueue(1);
+        if (active) setSepidarQueueBadgeCount(
+          (result.stats?.needsReview || 0) + (result.stats?.readyToSend || 0) + (result.stats?.unmatched || 0) + (result.stats?.revisionRequested || 0)
+        );
+      } catch {
+        if (active) setSepidarQueueBadgeCount(0);
+      }
+    };
+    void refreshSepidarQueueCount();
+    const timer = window.setInterval(() => void refreshSepidarQueueCount(), 30000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [session?.token]);
+
   const proformasBadgeCount = salesMetrics?.proformasNeedingAction.length || 0;
   const inquiriesBadgeCount = salesMetrics?.inquiriesNeedingAction.length || 0;
 
@@ -998,6 +1024,7 @@ export default function App() {
         effectiveAuth={session.effective}
         warningDealsCount={warningDealsCount}
         proformasBadgeCount={proformasBadgeCount}
+        sepidarQueueBadgeCount={sepidarQueueBadgeCount}
         inquiriesBadgeCount={inquiriesBadgeCount}
         approvalsBadgeCount={approvalsBadgeCount}
       />
@@ -1404,6 +1431,13 @@ export default function App() {
                 onRefreshBootstrap={refreshBootstrap}
                 onOpenProformaDossier={(proformaId) => openDossier('proforma', proformaId)}
                 onShowToast={(msg, type) => showToast(msg, type)}
+              />
+            </main>
+          ) : activeNavModule === 'sepidar-proforma-queue' ? (
+            <main className="flex-1 overflow-auto flex flex-col">
+              <SepidarProformaQueueView
+                onShowToast={(msg, type) => showToast(msg, type)}
+                onOpenDossier={(contactId) => openDossier('contact', contactId)}
               />
             </main>
           ) : activeNavModule === 'sepidar' ? (

@@ -105,6 +105,8 @@ export default function CustomerDossierPage({
   const [savingRecurring, setSavingRecurring] = useState(false);
   const [sourceDocs,setSourceDocs] = useState<Record<string,any>[]>([]);
   const [sourceDocsTotal,setSourceDocsTotal] = useState(0);
+  const [sourceDocsCounts,setSourceDocsCounts] = useState({quotations:0,invoices:0,returnedInvoices:0});
+  const [sourceDocsCountsAvailable,setSourceDocsCountsAvailable] = useState(false);
   const [sourceDocsStatus,setSourceDocsStatus] = useState('loading');
   const [sourceDocsPage,setSourceDocsPage] = useState(1);
   const [sourceDocsHasMore,setSourceDocsHasMore] = useState(false);
@@ -134,6 +136,7 @@ export default function CustomerDossierPage({
             if(legacy.total>0){
               setSourceDocs(legacy.items.map(doc=>({...doc,resource:doc.document_type,external_id:doc.external_document_id})));
               setSourceDocsTotal(legacy.total);
+              setSourceDocsCountsAvailable(false);
               setSourceDocsStatus('ok');
               setSourceDocsHasMore(legacy.nextOffset!==null);
               return;
@@ -142,6 +145,8 @@ export default function CustomerDossierPage({
         }
         setSourceDocs(result.data.records || []);
         setSourceDocsTotal(result.data.total || 0);
+        setSourceDocsCounts(result.data.totalsByResource || {quotations:0,invoices:0,returnedInvoices:0});
+        setSourceDocsCountsAvailable(Boolean(result.data.totalsByResource));
         setSourceDocsStatus(result.data.status || 'unknown');
         setSourceDocsHasMore(result.data.hasMore === true);
       })
@@ -1293,6 +1298,26 @@ export default function CustomerDossierPage({
               )}
             </div>
 
+          </aside>
+
+          {/* LEFT INTERACTIVE WORKSPACE (70% / 8 cols) */}
+          <main className="lg:col-span-8 xl:col-span-8 space-y-5">
+            <DossierForzaSummary key={'forza-'+contact.id} contactId={contact.id} />
+            <SepidarCustomerPanel key={contact.id} contactId={contact.id} />
+            {/* Inline Activity / Note / Attachment Composer */}
+            <DossierInlineComposer
+              openSignal={composerKey}
+              entityType="contact"
+              entityId={contact.id}
+              contactId={contact.id}
+              personName={contact.name}
+              personMobile={contact.mobile}
+              companyName={contact.companyName}
+              defaultOpenTab={composerDefaultTab}
+              onChanged={onRefresh}
+              onShowToast={onShowToast}
+            />
+
             {/* Read-only source documents imported from Sepidyar; kept separate from CRM-issued documents. */}
             <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-3">
               <div className="flex items-center justify-between gap-2">
@@ -1302,6 +1327,13 @@ export default function CustomerDossierPage({
                 </div>
                 <span className="text-[11px] text-slate-400 tabular-nums">{toPersianDigits(sourceDocsTotal)} سند</span>
               </div>
+              {sourceDocsStatus === 'ok' && sourceDocsCountsAvailable && (
+                <div className="flex flex-wrap gap-2 text-[10px]">
+                  <span className="rounded-full bg-amber-50 px-2.5 py-1 text-amber-800">پیش‌فاکتور: {toPersianDigits(sourceDocsCounts.quotations)}</span>
+                  <span className="rounded-full bg-sky-50 px-2.5 py-1 text-sky-800">فاکتور: {toPersianDigits(sourceDocsCounts.invoices)}</span>
+                  <span className="rounded-full bg-rose-50 px-2.5 py-1 text-rose-800">برگشت فاکتور: {toPersianDigits(sourceDocsCounts.returnedInvoices)}</span>
+                </div>
+              )}
               {sourceDocsStatus === 'loading' ? (
                 <p className="text-xs text-slate-400">در حال دریافت اسناد همگام‌شده…</p>
               ) : sourceDocsStatus === 'not_configured' || sourceDocsStatus === 'not_selected' ? (
@@ -1372,25 +1404,6 @@ export default function CustomerDossierPage({
               )}
               <p className="text-[10px] text-slate-400">اسناد منبع فقط خواندنی هستند و از پیش‌فاکتورهای صادرشده در CRM جدا نگهداری می‌شوند.</p>
             </div>
-          </aside>
-
-          {/* LEFT INTERACTIVE WORKSPACE (70% / 8 cols) */}
-          <main className="lg:col-span-8 xl:col-span-8 space-y-5">
-            <DossierForzaSummary key={'forza-'+contact.id} contactId={contact.id} />
-            <SepidarCustomerPanel key={contact.id} contactId={contact.id} />
-            {/* Inline Activity / Note / Attachment Composer */}
-            <DossierInlineComposer
-              openSignal={composerKey}
-              entityType="contact"
-              entityId={contact.id}
-              contactId={contact.id}
-              personName={contact.name}
-              personMobile={contact.mobile}
-              companyName={contact.companyName}
-              defaultOpenTab={composerDefaultTab}
-              onChanged={onRefresh}
-              onShowToast={onShowToast}
-            />
 
             {/* Scheduled Activities */}
             <ScheduledActivitiesPanel

@@ -12,6 +12,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { smsConfigured, sendVerificationCode } from "./sms";
 import { BRANDS } from "../src/data/brands";
 import { BUSINESS_TYPES } from "../src/data/iranLocations";
+import { loadCustomerPortalSepidarProformas, markCustomerPortalSepidarProformaViewed, submitCustomerPortalSepidarProformaAction } from '../server/db/customerPortalSepidarProformasApi';
 
 type Row = Record<string, any>;
 interface Database {
@@ -485,6 +486,11 @@ export default async function handler(
     }
     if (databaseEnabled() && adoptedSchema() && req.method === "GET") {
       const auth = await supabaseIdentity(req);
+      const requestedView = new URL(req.url || '/', 'https://portal.local').searchParams.get('view');
+      if (requestedView === 'sepidar-proformas') {
+        const published = await loadCustomerPortalSepidarProformas(auth, { sql: postgresDatabase() });
+        return send(published.status, published.body);
+      }
       // Warehouse identities are intentionally isolated from the customer/admin portal.
       if (!auth.admin && !auth.staff && auth.user?.dbRole === 'warehouse_operator')
         return send(403, { success: false, message: 'این حساب فقط به پنل اختصاصی انبارداری دسترسی دارد.' });
@@ -574,6 +580,22 @@ export default async function handler(
     }
     csrf(req);
     const body = await readBody(req);
+    if (body.action === 'sepidar_proforma_viewed') {
+      await rateLimit(req);
+      const result = await markCustomerPortalSepidarProformaViewed(auth, {
+        externalDocumentId: body.externalDocumentId,
+      }, { sql: postgresDatabase() });
+      return send(result.status, result.body);
+    }
+    if (body.action === 'sepidar_proforma_action') {
+      await rateLimit(req);
+      const result = await submitCustomerPortalSepidarProformaAction(auth, {
+        externalDocumentId: body.externalDocumentId,
+        decision: body.decision,
+        note: body.note,
+      }, { sql: postgresDatabase() });
+      return send(result.status, result.body);
+    }
     if(databaseEnabled() && ["register","login","admin_login","otp_request","otp_verify","registration_credentials","initial_password_change","logout","dev_otp_request","dev_otp_verify"].includes(body.action)){await rateLimit(req);if(await supabaseAuthAction(req,res,body,safeUser))return;}
     const revision = db.revision;
     if (body.action === "logout") {

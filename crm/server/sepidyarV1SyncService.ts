@@ -290,6 +290,20 @@ async function persistVerifiedReferenceRows(client:Sql,binding:string,resource:R
 
 /** Resolve a CRM contact only against the active source identity; never match by phone or name. */
 export async function resolveSepidyarV1ContactPartyRef(client:Sql,sourceBinding:string,contactId:string):Promise<string|null>{
+  // Prefer an explicitly approved canonical CRM-to-Sepidar link. Fall back to
+  // the source-owned imported contact only when no canonical link exists.
+  const linked=await client.query(`
+    SELECT l.source_customer_id
+    FROM crm.sepidar_customer_links l
+    JOIN crm.contacts c ON c.id=l.contact_id
+    WHERE l.source_binding=$1 AND l.contact_id=$2
+    LIMIT 2
+  `,[sourceBinding,contactId]);
+  if(linked.rows.length>1)return null;
+  if(linked.rows.length===1){
+    const value=String(linked.rows[0].source_customer_id||'');
+    return /^\d{1,10}$/.test(value)?value:null;
+  }
   const contact=await client.query("SELECT external_id FROM crm.contacts WHERE id=$1 AND source_system='sepidyar_v1'",[contactId]);
   const externalId=contact.rows[0]?.external_id;
   const prefix='sepidyar:'+sourceBinding+':';
@@ -315,7 +329,7 @@ export async function readSepidyarV1ReferencePage(client:Sql,input:{
   return {records:result.rows,total:Number(count.rows[0]?.total??0),readAt:count.rows[0]?.read_at??null};
 }
 
-async function persistSepidyarSalesDocuments(client:Sql,sourceBinding:string,resource:Resource,generation:number,readAt:string,rows:Record<string,unknown>[]){
+export async function persistSepidyarSalesDocuments(client:Sql,sourceBinding:string,resource:Resource,generation:number,readAt:string,rows:Record<string,unknown>[]){
   const specs={quotations:{id:'quotationID',items:'quotationItem',lineId:'quotationItemID'},invoices:{id:'invoiceID',items:'invoiceItem',lineId:'invoiceItemID'},returnedInvoices:{id:'returnedInvoiceID',items:'returnedInvoiceItem',lineId:'returnedInvoiceItemID'}} as const;
   const spec=specs[resource as keyof typeof specs];if(!spec)return;
   const nullableNumber=(v:unknown)=>v===null||v===undefined?null:numericValue(v);
@@ -372,6 +386,80 @@ async function persistSepidyarSalesDocuments(client:Sql,sourceBinding:string,res
       document.last_modification_date,document.closed,document.fiscal_year_ref,document.receipt_ref,document.payment_ref,generation,readAt]);
     const rawItems=row[spec.items];
     if(!Array.isArray(rawItems))throw new SepidyarV1SyncServiceError('SEPIDYAR_V1_DOCUMENT_ITEMS_INVALID');
+    if(resource==='quotations'){
+      const canonicalLink=await client.query(`
+        SELECT l.contact_id AS id
+        FROM crm.sepidar_customer_links l
+        JOIN crm.contacts c ON c.id=l.contact_id
+        WHERE l.source_binding=$1 AND l.source_customer_id=$2
+        LIMIT 2
+      `,[sourceBinding,String(customerPartyRef)]);
+      const importedContact=canonicalLink.rows.length===0?await client.query(
+        "SELECT id FROM crm.contacts WHERE source_system='sepidyar_v1' AND external_id=$1 LIMIT 2",
+        ['sepidyar:'+sourceBinding+':'+customerPartyRef]
+      ):null;
+      const contactRows=canonicalLink.rows.length?canonicalLink.rows:(importedContact?.rows||[]);
+      const contactId=contactRows.length===1?String(contactRows[0].id):null;
+      const fingerprint=crypto.createHash('sha256')
+        .update(JSON.stringify({document,items:rawItems}))
+        .digest('hex');
+      const inserted=await client.query(`
+        INSERT INTO crm.sepidyar_v1_proforma_delivery
+          (source_binding,external_document_id,contact_id,source_fingerprint,status)
+        VALUES($1,$2,$3,$4,
+          CASE WHEN $5::boolean THEN 'closed_in_sepidar'
+               WHEN $3::text IS NULL THEN 'unmatched' ELSE 'needs_review' END)
+        ON CONFLICT(source_binding,external_document_id) DO NOTHING
+        RETURNING contact_id,status
+      `,[sourceBinding,externalId,contactId,fingerprint,document.closed===true]);
+      if(inserted.rowCount){
+        await client.query(`
+          INSERT INTO crm.sepidyar_v1_proforma_delivery_events
+            (source_binding,external_document_id,contact_id,event_type,actor_name)
+          VALUES($1,$2,$3,$4,'همگام‌سازی سپیدار')
+        `,[sourceBinding,externalId,contactId,document.closed===true?'source_closed':'detected']);
+      }else{
+        const changed=await client.query(`
+          UPDATE crm.sepidyar_v1_proforma_delivery q
+          SET contact_id=$3,
+              source_fingerprint=$4,
+              status=CASE
+                WHEN q.source_fingerprint IS NULL AND q.status IN ('historical','historical_unmatched') THEN q.status
+                WHEN $5::boolean THEN 'closed_in_sepidar'
+                WHEN $3::text IS NULL THEN 'unmatched'
+                ELSE 'needs_review'
+              END,
+              reviewed_by_user_id=NULL,reviewed_at=NULL,
+              sent_by_user_id=NULL,sent_at=NULL,viewed_at=NULL,
+              customer_action=NULL,customer_action_at=NULL,customer_note=NULL,
+              updated_at=now()
+          WHERE q.source_binding=$1 AND q.external_document_id=$2
+            AND (q.source_fingerprint IS DISTINCT FROM $4 OR q.contact_id IS DISTINCT FROM $3)
+          RETURNING status
+        `,[sourceBinding,externalId,contactId,fingerprint,document.closed===true]);
+        if(changed.rowCount && !['historical','historical_unmatched'].includes(String(changed.rows[0].status))){
+          await client.query(`
+            INSERT INTO crm.sepidyar_v1_proforma_delivery_events
+              (source_binding,external_document_id,contact_id,event_type,actor_name)
+            VALUES($1,$2,$3,$4,'همگام‌سازی سپیدار')
+          `,[sourceBinding,externalId,contactId,document.closed===true?'source_closed':'source_updated']);
+        }
+      }
+      const promoted=await client.query(`
+        UPDATE crm.sepidyar_v1_proforma_delivery q
+        SET contact_id=$3,status='needs_review',updated_at=now()
+        WHERE q.source_binding=$1 AND q.external_document_id=$2
+          AND q.status='unmatched' AND q.contact_id IS NULL AND $3::text IS NOT NULL
+        RETURNING q.contact_id
+      `,[sourceBinding,externalId,contactId]);
+      if(promoted.rowCount){
+        await client.query(`
+          INSERT INTO crm.sepidyar_v1_proforma_delivery_events
+            (source_binding,external_document_id,contact_id,event_type,actor_name)
+          VALUES($1,$2,$3,'detected','تطبیق مشتری سپیدیار')
+        `,[sourceBinding,externalId,contactId]);
+      }
+    }
     const items=rawItems.map(itemValue=>{
       const item=recordObject(itemValue);
       return {
@@ -495,6 +583,16 @@ export async function readSepidyarV1SalesDocumentsPage(client:Sql,input:{
     ORDER BY document_date DESC NULLS LAST,resource,external_id DESC LIMIT $3 OFFSET $4
   `,[sourceBinding,partyRef,pageSize,offset]);
   const count=await client.query('SELECT count(*)::int AS total,max(read_at) AS read_at FROM crm.sepidyar_v1_sales_documents WHERE source_binding=$1 AND customer_party_ref=$2',[sourceBinding,partyRef]);
+  const groupedCounts=await client.query(`
+    SELECT resource,count(*)::int AS total
+    FROM crm.sepidyar_v1_sales_documents
+    WHERE source_binding=$1 AND customer_party_ref=$2
+    GROUP BY resource
+  `,[sourceBinding,partyRef]);
+  const totalsByResource={quotations:0,invoices:0,returnedInvoices:0};
+  for(const entry of groupedCounts.rows){
+    if(entry.resource in totalsByResource)totalsByResource[entry.resource as keyof typeof totalsByResource]=Number(entry.total||0);
+  }
   const ids=docs.rows.map((row:any)=>String(row.external_id));
   let items:any[]=[];
   if(ids.length){
@@ -536,7 +634,7 @@ export async function readSepidyarV1SalesDocumentsPage(client:Sql,input:{
     list.push({...item,stocks:stockGroups.get(key+':'+String(item.external_id))||[]});grouped.set(key,list);
   }
   return {records:docs.rows.map((doc:any)=>({...doc,items:grouped.get(String(doc.resource)+':'+String(doc.external_id))||[]})),
-    total:Number(count.rows[0]?.total??0),readAt:count.rows[0]?.read_at??null};
+    total:Number(count.rows[0]?.total??0),totalsByResource,readAt:count.rows[0]?.read_at??null};
 }
 
 /** Save a V1 configuration only after the caller has verified the allowed origin and login. */

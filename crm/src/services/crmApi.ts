@@ -141,8 +141,16 @@ export interface SepidarCustomerDossier {
   offset:number;
 }
 export const crmApi = {
+  sepidarProformaQueue: (page=1,status='') =>
+    requestJson<{ok:boolean;configured?:boolean;data:Array<Record<string,any>>;total:number;page:number;pageSize:number;stats:{needsReview:number;readyToSend:number;unmatched:number;revisionRequested:number}}>(
+      '/api/crm/sepidar/proforma-queue?'+new URLSearchParams({page:String(page),pageSize:'50',...(status?{status}:{})})
+    ),
+  markSepidarProformaReady: (id:string) =>
+    requestJson<{ok:boolean;data:any}>(`/api/crm/sepidar/proforma-queue/${encodeURIComponent(id)}/ready`,{method:'POST'}),
+  sendSepidarProformaToPortal: (id:string) =>
+    requestJson<{ok:boolean;data:any}>(`/api/crm/sepidar/proforma-queue/${encodeURIComponent(id)}/send`,{method:'POST'}),
   sepidyarV1CustomerDocuments: (id:string,page:number,pageSize:number,signal:AbortSignal) =>
-    requestJson<{ok:boolean;data:{status:string;records:Record<string,any>[];total:number;readAt:string|null;page:number;pageSize:number;hasMore:boolean}}>(
+    requestJson<{ok:boolean;data:{status:string;records:Record<string,any>[];total:number;totalsByResource:{quotations:number;invoices:number;returnedInvoices:number};readAt:string|null;page:number;pageSize:number;hasMore:boolean}}>(
       `/api/crm/contacts/${encodeURIComponent(id)}/sepidyar-documents?${new URLSearchParams({page:String(page),pageSize:String(pageSize)})}`,{signal}
     ),
   dossierForzaSummary: (contactId:string,signal:AbortSignal) =>
