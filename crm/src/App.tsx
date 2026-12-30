@@ -53,6 +53,7 @@ const PriceListsView = lazy(() => import('./components/PriceListsView'));
 const ProformasView = lazy(() => import('./components/ProformasView'));
 const IntegrationsView = lazy(() => import('./components/IntegrationsView'));
 const SepidarConnectionView = lazy(() => import('./components/SepidarConnectionView'));
+const SepidarProformaQueueView = lazy(() => import('./components/SepidarProformaQueueView'));
 const SMSView = lazy(() => import('./components/SMSView'));
 const AnalyticsView = lazy(() => import('./components/AnalyticsView'));
 const SettingsView = lazy(() => import('./components/settings/SettingsView'));
@@ -1404,6 +1405,13 @@ export default function App() {
                 onRefreshBootstrap={refreshBootstrap}
                 onOpenProformaDossier={(proformaId) => openDossier('proforma', proformaId)}
                 onShowToast={(msg, type) => showToast(msg, type)}
+              />
+            </main>
+          ) : activeNavModule === 'sepidar-proforma-queue' ? (
+            <main className="flex-1 overflow-auto flex flex-col">
+              <SepidarProformaQueueView
+                onShowToast={(msg, type) => showToast(msg, type)}
+                onOpenDossier={(contactId) => openDossier('contact', contactId)}
               />
             </main>
           ) : activeNavModule === 'sepidar' ? (
