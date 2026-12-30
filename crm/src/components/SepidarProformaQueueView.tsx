@@ -34,6 +34,8 @@ export default function SepidarProformaQueueView({onShowToast,onOpenDossier}:{on
   const [rows,setRows]=useState<QueueRow[]>([]);
   const [stats,setStats]=useState({needsReview:0,readyToSend:0,unmatched:0});
   const [status,setStatus]=useState('');
+  const [page,setPage]=useState(1);
+  const [total,setTotal]=useState(0);
   const [loading,setLoading]=useState(true);
   const [refreshing,setRefreshing]=useState(false);
   const [busyId,setBusyId]=useState<string|null>(null);
@@ -42,8 +44,9 @@ export default function SepidarProformaQueueView({onShowToast,onOpenDossier}:{on
   const load=useCallback(async(silent=false)=>{
     if(silent)setRefreshing(true);else setLoading(true);
     try{
-      const result=await crmApi.sepidarProformaQueue(1,status);
+      const result=await crmApi.sepidarProformaQueue(page,status);
       setRows(result.data||[]);
+      setTotal(result.total||0);
       setStats(result.stats||{needsReview:0,readyToSend:0,unmatched:0});
       setError('');
     }catch(err:any){
@@ -51,7 +54,7 @@ export default function SepidarProformaQueueView({onShowToast,onOpenDossier}:{on
     }finally{
       setLoading(false);setRefreshing(false);
     }
-  },[status]);
+  },[page,status]);
 
   useEffect(()=>{
     void load();
@@ -112,7 +115,7 @@ export default function SepidarProformaQueueView({onShowToast,onOpenDossier}:{on
         {value:'unmatched',label:'بدون تطبیق'},
         {value:'closed_in_sepidar',label:'بسته‌شده در سپیدار'},
         {value:'all',label:'همه سوابق'},
-      ].map(option=><button key={option.value} type="button" onClick={()=>setStatus(option.value)} className={`rounded-lg border px-3 py-2 text-xs font-semibold transition-colors ${status===option.value?'border-[#E56B1E] bg-orange-50 text-[#B94E0E]':'border-slate-200 bg-white text-slate-600 hover:bg-slate-100'}`}>{option.label}</button>)}
+      ].map(option=><button key={option.value} type="button" onClick={()=>{setStatus(option.value);setPage(1);}} className={`rounded-lg border px-3 py-2 text-xs font-semibold transition-colors ${status===option.value?'border-[#E56B1E] bg-orange-50 text-[#B94E0E]':'border-slate-200 bg-white text-slate-600 hover:bg-slate-100'}`}>{option.label}</button>)}
     </div>
 
     {error&&<div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700 flex items-center gap-2"><AlertCircle className="w-4 h-4 shrink-0"/>{error}</div>}
@@ -155,5 +158,10 @@ export default function SepidarProformaQueueView({onShowToast,onOpenDossier}:{on
           </article>;
         })}
       </div>}
+    {!loading&&total>50&&<div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3">
+      <button type="button" disabled={page<=1} onClick={()=>setPage(value=>Math.max(1,value-1))} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 disabled:opacity-40">صفحه قبل</button>
+      <span className="text-[11px] text-slate-500">صفحه {toPersianDigits(page)} · {toPersianDigits(total)} سند</span>
+      <button type="button" disabled={page*50>=total} onClick={()=>setPage(value=>value+1)} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 disabled:opacity-40">صفحه بعد</button>
+    </div>}
   </div>;
 }
