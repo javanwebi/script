@@ -12,7 +12,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { smsConfigured, sendVerificationCode } from "./sms";
 import { BRANDS } from "../src/data/brands";
 import { BUSINESS_TYPES } from "../src/data/iranLocations";
-import { loadCustomerPortalSepidarProformas, submitCustomerPortalSepidarProformaAction } from '../server/db/customerPortalSepidarProformasApi';
+import { loadCustomerPortalSepidarProformas, markCustomerPortalSepidarProformaViewed, submitCustomerPortalSepidarProformaAction } from '../server/db/customerPortalSepidarProformasApi';
 
 type Row = Record<string, any>;
 interface Database {
@@ -580,6 +580,13 @@ export default async function handler(
     }
     csrf(req);
     const body = await readBody(req);
+    if (body.action === 'sepidar_proforma_viewed') {
+      await rateLimit(req);
+      const result = await markCustomerPortalSepidarProformaViewed(auth, {
+        externalDocumentId: body.externalDocumentId,
+      }, { sql: postgresDatabase() });
+      return send(result.status, result.body);
+    }
     if (body.action === 'sepidar_proforma_action') {
       await rateLimit(req);
       const result = await submitCustomerPortalSepidarProformaAction(auth, {
