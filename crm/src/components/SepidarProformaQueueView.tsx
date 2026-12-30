@@ -32,7 +32,7 @@ const dateFa=(value:unknown)=>value?new Date(String(value)).toLocaleDateString('
 
 export default function SepidarProformaQueueView({onShowToast,onOpenDossier}:{onShowToast:(message:string,type?:'success'|'error')=>void;onOpenDossier:(contactId:string)=>void}){
   const [rows,setRows]=useState<QueueRow[]>([]);
-  const [stats,setStats]=useState({needsReview:0,readyToSend:0,unmatched:0});
+  const [stats,setStats]=useState({needsReview:0,readyToSend:0,unmatched:0,revisionRequested:0});
   const [status,setStatus]=useState('');
   const [page,setPage]=useState(1);
   const [total,setTotal]=useState(0);
@@ -47,7 +47,7 @@ export default function SepidarProformaQueueView({onShowToast,onOpenDossier}:{on
       const result=await crmApi.sepidarProformaQueue(page,status);
       setRows(result.data||[]);
       setTotal(result.total||0);
-      setStats(result.stats||{needsReview:0,readyToSend:0,unmatched:0});
+      setStats(result.stats||{needsReview:0,readyToSend:0,unmatched:0,revisionRequested:0});
       setError('');
     }catch(err:any){
       setError(err?.message||'دریافت صف پیش‌فاکتورها ناموفق بود.');
@@ -87,7 +87,7 @@ export default function SepidarProformaQueueView({onShowToast,onOpenDossier}:{on
       </button>
     </div>
 
-    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+    <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
       <div className="rounded-xl border border-amber-200 bg-white p-4">
         <div className="text-xs text-slate-500">جدید؛ نیازمند بررسی</div>
         <div className="text-2xl font-black text-amber-700 mt-1 tabular-nums">{toPersianDigits(stats.needsReview)}</div>
@@ -99,6 +99,10 @@ export default function SepidarProformaQueueView({onShowToast,onOpenDossier}:{on
       <div className="rounded-xl border border-rose-200 bg-white p-4">
         <div className="text-xs text-slate-500">مشتری نیازمند تطبیق</div>
         <div className="text-2xl font-black text-rose-700 mt-1 tabular-nums">{toPersianDigits(stats.unmatched)}</div>
+      </div>
+      <div className="rounded-xl border border-orange-200 bg-white p-4">
+        <div className="text-xs text-slate-500">درخواست اصلاح مشتری</div>
+        <div className="text-2xl font-black text-orange-700 mt-1 tabular-nums">{toPersianDigits(stats.revisionRequested)}</div>
       </div>
     </div>
 
