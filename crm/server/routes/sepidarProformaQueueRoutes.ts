@@ -77,7 +77,7 @@ export function createSepidarProformaQueueRouter() {
            AND d.external_id=q.external_document_id
           LEFT JOIN crm.contacts c
             ON c.id=q.contact_id AND c.source_system='sepidyar_v1'
-          WHERE q.source_binding=$1 AND ${scopedCountSql}
+          WHERE q.source_binding=$1 AND ${scopedPageSql}
           ORDER BY CASE q.status
             WHEN 'unmatched' THEN 0 WHEN 'needs_review' THEN 1 WHEN 'ready_to_send' THEN 2
             WHEN 'sent' THEN 3 WHEN 'viewed' THEN 4 ELSE 5 END,
