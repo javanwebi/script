@@ -55,6 +55,7 @@ export async function loadCustomerPortalSepidarProformas(
     if (!result?.ok || result?.data?.customerKey !== customerKey || !Array.isArray(records) || records.length > 200 ||
         !records.every((row:any) => row && typeof row.id === 'string' && row.id.length <= 240 &&
           typeof row.documentNumber === 'string' && row.documentNumber.length <= 120 &&
+          (row.currencyTitle === null || row.currencyTitle === undefined || (typeof row.currencyTitle === 'string' && row.currencyTitle.length <= 80)) &&
           typeof row.status === 'string' && ['sent','viewed','approved','rejected','revision_requested'].includes(row.status) &&
           Array.isArray(row.items) && row.items.length <= 500 &&
           row.items.every((item:any) => item && typeof item.title === 'string' && item.title.length <= 240 &&
