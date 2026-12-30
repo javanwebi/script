@@ -26,6 +26,7 @@ test('persists V1 snapshots and syncs customers independently when another selec
   origin,username,password,resources:['customers','products']
  }));
  await transaction(async client=>{
+  await client.query('DELETE FROM crm.sepidar_customer_links WHERE source_binding=$1',[config.sourceBinding]);
   await client.query('DELETE FROM crm.sepidyar_v1_proforma_delivery_events WHERE source_binding=$1',[config.sourceBinding]);
   await client.query('DELETE FROM crm.sepidyar_v1_proforma_delivery WHERE source_binding=$1',[config.sourceBinding]);
   await client.query('DELETE FROM crm.sepidyar_v1_sales_documents WHERE source_binding=$1',[config.sourceBinding]);
@@ -106,6 +107,16 @@ test('persists V1 snapshots and syncs customers independently when another selec
  assert.equal(manualAfter.rows[0].phone,'manual-preserved');
  assert.equal(String(manualAfter.rows[0].updated_at),String(manualBefore.updated_at));
 
+ // A reviewed canonical customer link takes precedence over source-owned contacts.
+ await transaction(async client=>{
+  await client.query(`
+   INSERT INTO crm.sepidar_customer_links
+    (source_binding,contact_id,source_customer_id,accounting_code,generation,approved_by)
+   VALUES($1,$2,'501','CI-V1-501',1,'ci-test')
+   ON CONFLICT(source_binding,contact_id) DO NOTHING
+  `,[config.sourceBinding,verified.contact[0].id]);
+  assert.equal(await resolveSepidyarV1ContactPartyRef(client,config.sourceBinding,verified.contact[0].id),'501');
+ });
  // A newly received accounting quotation enters the sales queue once, and a
  // later source refresh must not reset a salesperson's delivery decision.
  const quotation={
