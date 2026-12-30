@@ -9,7 +9,7 @@ CREATE TABLE IF NOT EXISTS crm.sepidyar_v1_proforma_delivery (
   external_document_id bigint NOT NULL CHECK (external_document_id>0),
   contact_id text,
   source_fingerprint text,
-  status text NOT NULL CHECK (
+  status text NOT NULL CHECK (status IN (
     'historical','historical_unmatched','closed_in_sepidar','unmatched','needs_review','ready_to_send','sent','viewed',
     'approved','rejected','revision_requested'
   )),
