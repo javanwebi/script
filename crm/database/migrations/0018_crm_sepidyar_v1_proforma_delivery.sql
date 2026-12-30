@@ -8,7 +8,8 @@ CREATE TABLE IF NOT EXISTS crm.sepidyar_v1_proforma_delivery (
   source_binding text NOT NULL CHECK (length(source_binding)=64),
   external_document_id bigint NOT NULL CHECK (external_document_id>0),
   contact_id text,
-  status text NOT NULL CHECK (status IN (
+  source_fingerprint text,
+  status text NOT NULL CHECK (
     'historical','historical_unmatched','unmatched','needs_review','ready_to_send','sent','viewed',
     'approved','rejected','revision_requested'
   )),
@@ -26,6 +27,8 @@ CREATE TABLE IF NOT EXISTS crm.sepidyar_v1_proforma_delivery (
   PRIMARY KEY (source_binding, external_document_id)
 );
 
+ALTER TABLE crm.sepidyar_v1_proforma_delivery ADD COLUMN IF NOT EXISTS source_fingerprint text;
+
 CREATE INDEX IF NOT EXISTS sepidyar_v1_proforma_delivery_status_idx
   ON crm.sepidyar_v1_proforma_delivery(status, updated_at DESC);
 CREATE INDEX IF NOT EXISTS sepidyar_v1_proforma_delivery_contact_idx
@@ -37,7 +40,7 @@ CREATE TABLE IF NOT EXISTS crm.sepidyar_v1_proforma_delivery_events (
   external_document_id bigint NOT NULL CHECK (external_document_id>0),
   contact_id text,
   event_type text NOT NULL CHECK (event_type IN (
-    'historical_imported','detected','reviewed','ready_to_send','sent',
+    'historical_imported','detected','source_updated','reviewed','ready_to_send','sent',
     'viewed','approved','rejected','revision_requested'
   )),
   actor_user_id text,
