@@ -67,6 +67,39 @@ export async function loadCustomerPortalSepidarProformas(
   }
 }
 
+export async function markCustomerPortalSepidarProformaViewed(
+  identity: PortalIdentity,
+  input: { externalDocumentId: unknown },
+  options: { sql: Sql; env?: NodeJS.ProcessEnv; fetch?: FetchLike },
+): Promise<ApiResult> {
+  const externalDocumentId = String(input.externalDocumentId || '');
+  if (!/^\d{1,15}$/.test(externalDocumentId))
+    return { status: 400, body: { success: false, code: 'SEPIDAR_PROFORMA_ID_INVALID' } };
+  let customerKey: string;
+  try {
+    customerKey = await resolveCustomerKey(identity, options.sql);
+  } catch (error) {
+    return { status: Number((error as any)?.status || 503), body: { success: false, code: String((error as any)?.code || 'CUSTOMER_SESSION_REQUIRED') } };
+  }
+  const config = crmConfig(options.env || process.env);
+  if (!config) return { status: 503, body: { success: false, code: 'CUSTOMER_SEPIDAR_PROFORMAS_NOT_CONFIGURED' } };
+  try {
+    const url = new URL(`/api/v1/portal/customer/${encodeURIComponent(customerKey)}/sepidar-proformas/${externalDocumentId}/viewed`, config.origin);
+    const response = await (options.fetch || fetch)(url, {
+      method: 'POST', cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(6000),
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'x-api-key': config.key },
+      body: '{}',
+    });
+    const result = await response.json().catch(() => null) as any;
+    if (!response.ok || !result?.ok)
+      return { status: response.status === 404 ? 404 : response.status === 409 ? 409 : 502,
+        body: { success: false, code: String(result?.code || 'CUSTOMER_SEPIDAR_PROFORMA_VIEW_FAILED') } };
+    return { status: 200, body: { success: true, status: result.data?.status, deduplicated: result.data?.deduplicated === true } };
+  } catch {
+    return { status: 502, body: { success: false, code: 'CUSTOMER_SEPIDAR_PROFORMA_VIEW_DISCONNECTED' } };
+  }
+}
+
 export async function submitCustomerPortalSepidarProformaAction(
   identity: PortalIdentity,
   input: { externalDocumentId: unknown; decision: unknown; note?: unknown },
