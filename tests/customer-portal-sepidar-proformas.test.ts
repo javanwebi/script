@@ -1,0 +1,57 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { loadCustomerPortalSepidarProformas, submitCustomerPortalSepidarProformaAction } from '../server/db/customerPortalSepidarProformasApi';
+
+const authId='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+const identity={admin:false,staff:false,user:{authUserId:authId,dbRole:'client',active:true}} as any;
+const sql={query:async(_sql:string,values?:unknown[])=>{assert.deepEqual(values,[authId]);return {rows:[{id:'cust-a'}]};}};
+const env={CRM_PORTAL_API_BASE_URL:'https://crm.example.test',CRM_WEBSITE_API_KEY:'server-secret-never-in-browser'} as NodeJS.ProcessEnv;
+const record={id:'sepidyar-v1:binding:123',externalDocumentId:'123',documentNumber:'P-123',status:'sent',items:[{id:'1',title:'تسمه B132',quantity:2}]};
+
+test('customer portal reads only published Sepidyar quotations for the resolved CRM identity',async()=>{
+  let called='';
+  const result=await loadCustomerPortalSepidarProformas(identity,{sql,env,fetch:async(url,init)=>{
+    called=String(url);
+    assert.equal(init?.method,'GET');
+    assert.equal(new Headers(init?.headers).get('x-api-key'),env.CRM_WEBSITE_API_KEY);
+    return Response.json({ok:true,data:{customerKey:'crm:cust-a',records:[record],total:1}});
+  }});
+  assert.equal(result.status,200);
+  assert.deepEqual(result.body.records,[record]);
+  assert.match(called,/crm%3Acust-a\/sepidar-proformas$/);
+});
+
+test('portal quotation proxy rejects identity mismatches and invalid customer sessions',async()=>{
+  const mismatch=await loadCustomerPortalSepidarProformas(identity,{sql,env,fetch:async()=>Response.json({ok:true,data:{customerKey:'crm:other',records:[record],total:1}})});
+  assert.equal(mismatch.status,502);
+  assert.equal(mismatch.body.code,'CUSTOMER_SEPIDAR_PROFORMAS_RESPONSE_INVALID');
+  let calls=0;
+  const invalid=await loadCustomerPortalSepidarProformas({...identity,user:{...identity.user,dbRole:'warehouse_operator'}},{sql,env,fetch:async()=>{calls++;return Response.json({});}});
+  assert.equal(invalid.status,403);
+  assert.equal(calls,0);
+});
+
+test('customer decision is proxied with the signed-in customer identity and bounded note',async()=>{
+  let payload:any;let called='';
+  const result=await submitCustomerPortalSepidarProformaAction(identity,{externalDocumentId:'123',decision:'revise',note:'لطفاً تعداد اصلاح شود.'},{
+    sql,env,fetch:async(url,init)=>{
+      called=String(url);payload=JSON.parse(String(init?.body||'{}'));
+      assert.equal(init?.method,'POST');
+      assert.equal(new Headers(init?.headers).get('x-api-key'),env.CRM_WEBSITE_API_KEY);
+      return Response.json({ok:true,data:{status:'revision_requested'}});
+    }
+  });
+  assert.equal(result.status,200);
+  assert.equal(result.body.success,true);
+  assert.deepEqual(payload,{action:'revise',note:'لطفاً تعداد اصلاح شود.'});
+  assert.match(called,/crm%3Acust-a\/sepidar-proformas\/123\/action$/);
+});
+
+test('invalid document identifiers and missing CRM configuration fail closed',async()=>{
+  let calls=0;
+  const invalid=await submitCustomerPortalSepidarProformaAction(identity,{externalDocumentId:'../123',decision:'approve'},{sql,env,fetch:async()=>{calls++;return Response.json({});}});
+  assert.equal(invalid.status,400);
+  const missing=await loadCustomerPortalSepidarProformas(identity,{sql,env:{} as NodeJS.ProcessEnv,fetch:async()=>{calls++;return Response.json({});}});
+  assert.equal(missing.status,503);
+  assert.equal(calls,0);
+});
