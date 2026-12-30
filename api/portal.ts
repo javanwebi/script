@@ -12,6 +12,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { smsConfigured, sendVerificationCode } from "./sms";
 import { BRANDS } from "../src/data/brands";
 import { BUSINESS_TYPES } from "../src/data/iranLocations";
+import { loadCustomerPortalSepidarProformas, submitCustomerPortalSepidarProformaAction } from '../server/db/customerPortalSepidarProformasApi';
 
 type Row = Record<string, any>;
 interface Database {
@@ -515,6 +516,11 @@ export default async function handler(
         const values = Object.fromEntries(documents.filter(([,value]) => value !== undefined));
         const scopedDb:Database = {revision:Number(revisionRow.rows[0]?.revision || 0),users:[],values};
         const scopedValues = auth.user ? omitRetiredAgencyNamespaces(scopedState(scopedDb,auth.user)) : {};
+        if (auth.user && ['client','club','agency'].includes(String(auth.user.dbRole || ''))) {
+          const published = await loadCustomerPortalSepidarProformas(auth, { sql: postgresDatabase() });
+          if (published.status === 200) scopedValues.atlas_sepidar_proformas_v1 = published.body.records || [];
+          else scopedValues.atlas_sepidar_proformas_state = String(published.body.code || 'unavailable');
+        }
         // Guest announcements remain public-only and respect time visibility.
         if (!auth.user) {
           const now=Date.now();
@@ -574,6 +580,14 @@ export default async function handler(
     }
     csrf(req);
     const body = await readBody(req);
+    if (body.action === 'sepidar_proforma_action') {
+      const result = await submitCustomerPortalSepidarProformaAction(auth, {
+        externalDocumentId: body.externalDocumentId,
+        decision: body.decision,
+        note: body.note,
+      }, { sql: postgresDatabase() });
+      return send(result.status, result.body);
+    }
     if(databaseEnabled() && ["register","login","admin_login","otp_request","otp_verify","registration_credentials","initial_password_change","logout","dev_otp_request","dev_otp_verify"].includes(body.action)){await rateLimit(req);if(await supabaseAuthAction(req,res,body,safeUser))return;}
     const revision = db.revision;
     if (body.action === "logout") {
