@@ -2108,6 +2108,7 @@ app.get('/api/v1/portal/customer/:identifier/sepidar-proformas', requireWebsiteA
          AND currency.external_id=d.currency_ref
         WHERE q.source_binding=$1 AND q.contact_id=$2
           AND q.status IN ('sent','viewed','approved','rejected','revision_requested')
+          AND d.closed IS NOT TRUE
         ORDER BY d.document_date DESC NULLS LAST,q.external_document_id DESC
         LIMIT 200
       `, [binding, contactId]);
@@ -2212,6 +2213,11 @@ app.post('/api/v1/portal/customer/:identifier/sepidar-proformas/:id/action', req
         SET status=$4,customer_action=$4,customer_action_at=now(),customer_note=$5,updated_at=now()
         WHERE source_binding=$1 AND external_document_id=$2 AND contact_id=$3
           AND status IN ('sent','viewed')
+          AND EXISTS (
+            SELECT 1 FROM crm.sepidyar_v1_sales_documents d
+            WHERE d.source_binding=$1 AND d.resource='quotations'
+              AND d.external_id=$2 AND d.closed IS NOT TRUE
+          )
         RETURNING status
       `, [binding, externalId, contactId, nextStatus, note || null]);
       if (!updated.rowCount) {
