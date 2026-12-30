@@ -578,8 +578,9 @@ export async function readSepidyarV1SalesDocumentsPage(client:Sql,input:{
       sale_type_ref,party_address_ref,document_date,expiration_date,currency_ref,delivery_location_ref,
       price,net_price,price_in_base_currency,discount,discount_in_base_currency,addition,addition_in_base_currency,
       tax,tax_in_base_currency,duty,duty_in_base_currency,net_price_in_base_currency,rate,version,creator,
-      creation_date,last_modifier,last_modification_date,closed,fiscal_year_ref,receipt_ref,payment_ref,read_at
-    FROM crm.sepidyar_v1_sales_documents WHERE source_binding=$1 AND customer_party_ref=$2
+      creation_date,last_modifier,last_modification_date,closed,fiscal_year_ref,receipt_ref,payment_ref,read_at,
+      (SELECT c.title FROM crm.sepidyar_v1_reference_records c WHERE c.source_binding=d.source_binding AND c.resource='currencies' AND c.external_id=d.currency_ref) AS currency_title
+    FROM crm.sepidyar_v1_sales_documents d WHERE source_binding=$1 AND customer_party_ref=$2
     ORDER BY document_date DESC NULLS LAST,resource,external_id DESC LIMIT $3 OFFSET $4
   `,[sourceBinding,partyRef,pageSize,offset]);
   const count=await client.query('SELECT count(*)::int AS total,max(read_at) AS read_at FROM crm.sepidyar_v1_sales_documents WHERE source_binding=$1 AND customer_party_ref=$2',[sourceBinding,partyRef]);

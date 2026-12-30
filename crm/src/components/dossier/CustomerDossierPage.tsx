@@ -1,3 +1,4 @@
+import SepidarDocumentsPanel from './SepidarDocumentsPanel';
 import SepidarCustomerPanel from './SepidarCustomerPanel';
 import DossierForzaSummary from './DossierForzaSummary';
 import React, { useState, useMemo, useEffect } from 'react';
@@ -156,7 +157,6 @@ export default function CustomerDossierPage({
     return () => controller.abort();
   }, [contact.id,sourceDocsPage,sourceDocsRefresh]);
 
-  const formatSourceAmount = (value:unknown) => value===null||value===undefined||value===''||!Number.isFinite(Number(value))?'—':toPersianDigits(Number(value).toLocaleString('en-US',{maximumFractionDigits:2}));
 
   // Add colleague inline form
   const [showAddColleague, setShowAddColleague] = useState(false);
@@ -1318,92 +1318,10 @@ export default function CustomerDossierPage({
               onShowToast={onShowToast}
             />
 
-            {/* Read-only source documents imported from Sepidyar; kept separate from CRM-issued documents. */}
-            <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5">
-                  <FileText className="w-4 h-4 text-slate-400" />
-                  <h3 className="text-xs font-bold text-slate-800">اسناد سپیدیار در کارپوشه مشتری</h3>
-                </div>
-                <span className="text-[11px] text-slate-400 tabular-nums">{toPersianDigits(sourceDocsTotal)} سند</span>
-              </div>
-              {sourceDocsStatus === 'ok' && sourceDocsCountsAvailable && (
-                <div className="flex flex-wrap gap-2 text-[10px]">
-                  <span className="rounded-full bg-amber-50 px-2.5 py-1 text-amber-800">پیش‌فاکتور: {toPersianDigits(sourceDocsCounts.quotations)}</span>
-                  <span className="rounded-full bg-sky-50 px-2.5 py-1 text-sky-800">فاکتور: {toPersianDigits(sourceDocsCounts.invoices)}</span>
-                  <span className="rounded-full bg-rose-50 px-2.5 py-1 text-rose-800">برگشت فاکتور: {toPersianDigits(sourceDocsCounts.returnedInvoices)}</span>
-                </div>
-              )}
-              {sourceDocsStatus === 'loading' ? (
-                <p className="text-xs text-slate-400">در حال دریافت اسناد همگام‌شده…</p>
-              ) : sourceDocsStatus === 'not_configured' || sourceDocsStatus === 'not_selected' ? (
-                <p className="text-xs text-slate-400">همگام‌سازی اسناد سپیدیار هنوز برای این اتصال فعال نشده است.</p>
-              ) : sourceDocsStatus === 'not_linked' ? (
-                <p className="text-xs text-slate-400">این پرونده هنوز به شناسه مشتری سپیدیار متصل نیست.</p>
-              ) : sourceDocsStatus !== 'ok' ? (
-                <p className="text-xs text-amber-700">دریافت اسناد سپیدیار موقتاً در دسترس نیست. <button type="button" className="underline mr-1" onClick={()=>setSourceDocsRefresh(value=>value+1)}>تلاش مجدد</button></p>
-              ) : sourceDocs.length === 0 ? (
-                <p className="text-xs text-slate-400">برای این مشتری سندی در سپیدیار ثبت نشده است.</p>
-              ) : (
-                <div className="space-y-2">
-                  {sourceDocs.map((doc:any) => {
-                    const kind=doc.resource==='quotations'?'پیش‌فاکتور سپیدیار':doc.resource==='invoices'?'فاکتور سپیدیار':'برگشت فاکتور سپیدیار';
-                    const amount=doc.net_price??doc.price;
-                    const rows=Array.isArray(doc.items)?doc.items:[];
-                    return <details key={doc.resource+':'+doc.external_id} className="rounded-lg border border-slate-200 overflow-hidden">
-                      <summary className="cursor-pointer list-none p-3 hover:bg-slate-50 flex items-center justify-between gap-2">
-                        <div className="min-w-0">
-                          <div className="text-xs font-bold text-slate-800">{kind} #{toPersianDigits(doc.document_number||doc.external_id)}</div>
-                          <div className="text-[11px] text-slate-500">{doc.document_date||'تاریخ نامشخص'} · {toPersianDigits(doc.item_count??rows.length)} قلم{doc.closed?' · بسته‌شده':''}</div>
-                        </div>
-                        <div className="text-left shrink-0">
-                          <div className="text-xs font-semibold text-slate-700 tabular-nums">{amount!=null?formatSourceAmount(amount):'مبلغ محدود'}</div>
-                          <div className="text-[10px] text-slate-400">{doc.currency_ref!=null?'شناسه ارز: '+toPersianDigits(doc.currency_ref):'منبع: سپیدیار'}</div>
-                        </div>
-                      </summary>
-                      <div className="border-t bg-slate-50/60 p-3 space-y-2">
-                        {['price','discount','tax','addition'].some(key=>doc[key]!=null)&&
-                          <div className="grid grid-cols-2 gap-2 text-[11px]">
-                            {([['price','مبلغ ناخالص'],['discount','تخفیف'],['tax','مالیات'],['addition','افزوده‌ها']] as const).map(([field,label])=>
-                              doc[field]!=null?<div key={field}><span className="text-slate-500">{label}: </span>{formatSourceAmount(doc[field])}</div>:null)}
-                          </div>}
-                        {doc.note&&<p className="text-[11px] text-slate-600 whitespace-pre-wrap">توضیحات: {doc.note}</p>}
-                        {rows.length>0&&<div className="space-y-2 border-t pt-2">
-                          <h4 className="text-xs font-semibold text-slate-700">ریز اقلام سند</h4>
-                          {rows.map((item:any,index:number)=><div key={String(item.external_id??index)} className="space-y-1 text-[11px] text-slate-600">
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="min-w-0">{item.item_title||item.productName||item.title||item.name||item.item_code||'کالای سپیدار'}</span>
-                              <span className="shrink-0 tabular-nums">{toPersianDigits(item.quantity??item.qty??'—')} {item.unit_title||''}</span>
-                            </div>
-                            <div className="flex flex-wrap justify-between gap-1 text-[10px] text-slate-500">
-                              {(item.item_code||item.sku||item.code)&&<span>کد: {item.item_code||item.sku||item.code}</span>}
-                              {(item.net_price??item.netPrice??item.totalPrice??item.price??item.amount)!=null&&<span className="tabular-nums">مبلغ: {formatSourceAmount(item.net_price??item.netPrice??item.totalPrice??item.price??item.amount)}</span>}
-                            </div>
-                            {Array.isArray(item.stocks)&&item.stocks.length>0&&<details className="rounded bg-white px-2 py-1">
-                              <summary className="cursor-pointer text-slate-500">موجودی گزارش‌شده انبارها ({toPersianDigits(item.stocks.length)})</summary>
-                              <div className="space-y-1 pt-1">{item.stocks.map((stock:any)=><div key={stock.position} className="flex flex-wrap items-center justify-between gap-1">
-                                <span>{stock.stock_title||stock.stock_code||(stock.stock_ref?'انبار '+toPersianDigits(stock.stock_ref):'انبار نامشخص')}</span>
-                                <span className="tabular-nums">موجودی: {toPersianDigits(stock.quantity??'—')} {stock.unit_title||item.unit_title||''}</span>
-                              </div>)}</div>
-                            </details>}
-                          </div>)}
-                        </div>}
-                      </div>
-                    </details>;
-                  })}
-                </div>
-              )}
-              {sourceDocsTotal > 25 && (
-                <div className="flex items-center justify-between border-t border-slate-100 pt-2">
-                  <button type="button" disabled={sourceDocsPage <= 1} onClick={() => setSourceDocsPage(page => Math.max(1,page-1))}
-                    className="rounded border border-slate-200 px-3 py-1.5 text-[11px] disabled:opacity-40">قبلی</button>
-                  <span className="text-[11px] text-slate-400">صفحه {toPersianDigits(sourceDocsPage)}</span>
-                  <button type="button" disabled={!sourceDocsHasMore} onClick={() => setSourceDocsPage(page => page+1)}
-                    className="rounded border border-slate-200 px-3 py-1.5 text-[11px] disabled:opacity-40">بعدی</button>
-                </div>
-              )}
-              <p className="text-[10px] text-slate-400">اسناد منبع فقط خواندنی هستند و از پیش‌فاکتورهای صادرشده در CRM جدا نگهداری می‌شوند.</p>
-            </div>
+            <SepidarDocumentsPanel key={contact.id} documents={sourceDocs}
+              total={sourceDocsTotal} counts={sourceDocsCounts} countsAvailable={sourceDocsCountsAvailable}
+              status={sourceDocsStatus} page={sourceDocsPage} hasMore={sourceDocsHasMore}
+              onPage={setSourceDocsPage} onRefresh={()=>setSourceDocsRefresh(value=>value+1)}/>
 
             {/* Scheduled Activities */}
             <ScheduledActivitiesPanel

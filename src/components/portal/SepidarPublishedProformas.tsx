@@ -72,11 +72,11 @@ export function SepidarPublishedProformas(){
     }finally{setBusyId(null);}
   };
 
-  return <section className="space-y-4 rounded-2xl border border-sky-200 bg-white p-4 sm:p-5" dir="rtl" aria-label="پیش‌فاکتورهای رسمی صادرشده در سپیدار">
+  return <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 sm:p-6" dir="rtl" aria-label="پیش‌فاکتورهای رسمی صادرشده در سپیدار">
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div>
-        <div className="flex items-center gap-2"><FileText className="h-5 w-5 text-sky-700"/><h3 className="text-sm font-black text-slate-900">پیش‌فاکتورهای رسمی حسابداری</h3></div>
-        <p className="mt-1 text-[11px] leading-5 text-slate-500">این اسناد مستقیماً از سپیدار صادر شده‌اند و با درخواست پیش‌فاکتور ثبت‌شده در سایت متفاوت هستند.</p>
+        <div className="flex items-center gap-2"><FileText className="h-5 w-5 text-[#B94E0E]"/><h3 className="text-base font-bold text-slate-900">پیش‌فاکتورهای رسمی حسابداری</h3></div>
+        <p className="mt-1 text-xs leading-6 text-slate-500">این اسناد مستقیماً از سپیدار صادر شده‌اند و با درخواست پیش‌فاکتور ثبت‌شده در سایت متفاوت هستند.</p>
       </div>
       <button type="button" onClick={()=>void load()} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-[11px] font-bold text-slate-600 hover:bg-slate-50"><RefreshCw className="h-3.5 w-3.5"/>بروزرسانی</button>
     </div>
@@ -85,19 +85,20 @@ export function SepidarPublishedProformas(){
       records.length===0?<div className="rounded-xl bg-slate-50 p-5 text-center text-xs text-slate-500"><Clock3 className="mx-auto mb-2 h-5 w-5 text-slate-400"/>هنوز پیش‌فاکتور رسمی از طرف حسابداری برای پنل شما ارسال نشده است.</div>:
       <div className="space-y-3">
         {records.map(doc=><article key={doc.id} className="overflow-hidden rounded-xl border border-slate-200">
-          <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-50 p-3 sm:p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-4 sm:p-5">
             <div className="space-y-1">
-              <bdi dir="auto" className="block text-sm font-black text-slate-900">پیش‌فاکتور شماره {toPersianDigits(doc.documentNumber)}</bdi>
-              <div className="text-[10px] text-slate-500">تاریخ صدور: {dateLabel(doc.issueDate)} · اعتبار تا: {dateLabel(doc.expirationDate)}</div>
+              <bdi dir="auto" className="block text-base font-bold text-slate-900">پیش‌فاکتور شماره {toPersianDigits(doc.documentNumber)}</bdi>
+              <div className="text-xs text-slate-500">تاریخ صدور: {dateLabel(doc.issueDate)} · اعتبار تا: {dateLabel(doc.expirationDate)}</div>
             </div>
-            <div className="flex items-center gap-2">
-              <span className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-[10px] font-bold text-slate-700">{statusLabels[doc.status]||'وضعیت ثبت‌شده'}</span>
-              <button type="button" onClick={()=>void openDocument(doc)} className="inline-flex items-center gap-1 rounded-lg border border-sky-200 bg-white px-3 py-2 text-[10px] font-bold text-sky-800 hover:bg-sky-50">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="text-left"><div className="text-base font-bold text-slate-900 tabular-nums">{money(doc.amount)}</div><div className="text-xs text-slate-500">{doc.currencyTitle||'واحد پول سپیدار'}</div></div>
+              <span className={`rounded-full border px-3 py-1.5 text-xs font-bold ${doc.status==='approved'?'border-emerald-200 bg-emerald-50 text-emerald-800':doc.status==='rejected'?'border-rose-200 bg-rose-50 text-rose-800':['sent','viewed','revision_requested'].includes(doc.status)?'border-orange-200 bg-orange-50 text-orange-800':'border-slate-200 bg-slate-50 text-slate-700'}`}>{statusLabels[doc.status]||'وضعیت ثبت‌شده'}</span>
+              <button type="button" onClick={()=>void openDocument(doc)} className="inline-flex items-center gap-1 rounded-lg border border-orange-200 bg-orange-50 px-3 py-2.5 text-xs font-bold text-orange-800 hover:bg-orange-100">
                 <Eye className="h-3.5 w-3.5"/>{expandedId===doc.externalDocumentId?'بستن':'مشاهده جزئیات'}
               </button>
             </div>
           </div>
-          {expandedId===doc.externalDocumentId&&<div className="space-y-3 p-3 sm:p-4">
+          {expandedId===doc.externalDocumentId&&<div className="space-y-4 border-t border-slate-200 p-4 sm:p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-[11px] text-slate-500">مبلغ نهایی</span>
               <strong className="text-base font-black text-slate-900 tabular-nums">{money(doc.amount)} <small className="text-[10px] font-medium text-slate-500">{doc.currencyTitle||'واحد پول سپیدار'}</small></strong>
@@ -115,12 +116,19 @@ export function SepidarPublishedProformas(){
               </div>)}
             </div>
             {doc.note&&<p className="text-xs leading-6 text-slate-600">{doc.note}</p>}
-            <div className="divide-y divide-slate-100 rounded-lg border border-slate-100">
-              {doc.items.map(item=><div key={item.id} className="flex items-start justify-between gap-3 p-3 text-xs">
-                <div className="min-w-0"><div className="font-bold text-slate-800">{item.title}</div><div className="mt-1 text-[10px] text-slate-500">{item.code||'—'} · {toPersianDigits(item.quantity)} {item.unit||'عدد'}</div></div>
-                <div className="shrink-0 text-left font-semibold text-slate-700">{money(item.amount)}</div>
-              </div>)}
+            <div className="overflow-x-auto rounded-xl border border-slate-200">
+              <table className="min-w-[420px] w-full text-right text-xs">
+                <thead className="bg-slate-50 text-slate-600"><tr>{['کالا / کد','تعداد','قیمت واحد','مبلغ ردیف'].map(label=><th key={label} scope="col" className="px-3 py-3 whitespace-nowrap">{label}</th>)}</tr></thead>
+                <tbody className="divide-y divide-slate-100">{doc.items.map(item=><tr key={item.id}>
+                  <td className="px-3 py-3"><div className="font-semibold text-slate-800">{item.title}</div><bdi className="text-slate-500">{item.code||'—'}</bdi></td>
+                  <td className="px-3 py-3 whitespace-nowrap">{toPersianDigits(item.quantity)} {item.unit||''}</td>
+                  <td className="px-3 py-3 whitespace-nowrap tabular-nums">{money(item.unitPrice)}</td>
+                  <td className="px-3 py-3 whitespace-nowrap font-bold tabular-nums">{money(item.amount)}</td>
+                </tr>)}</tbody>
+              </table>
+              {doc.items.length===0&&<p className="p-3 text-xs text-slate-500">ریز اقلام در دسترس نیست.</p>}
             </div>
+            <p className="text-xs text-slate-500">فایل PDF اصلی سپیدار هنوز در دسترس نیست.</p>
             {['sent','viewed'].includes(doc.status)&&<div className="flex flex-wrap gap-2 border-t border-slate-100 pt-3">
               <button type="button" disabled={busyId===doc.externalDocumentId} onClick={()=>void decide(doc,'approve')} className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-[11px] font-bold text-white disabled:opacity-50"><CheckCircle2 className="h-3.5 w-3.5"/>تأیید پیش‌فاکتور</button>
               <button type="button" disabled={busyId===doc.externalDocumentId} onClick={()=>{setRevisionId(revisionId===doc.externalDocumentId?null:doc.externalDocumentId);setNote('');}} className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-[11px] font-bold text-amber-800">درخواست اصلاح</button>
