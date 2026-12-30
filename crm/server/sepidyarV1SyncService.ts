@@ -290,6 +290,20 @@ async function persistVerifiedReferenceRows(client:Sql,binding:string,resource:R
 
 /** Resolve a CRM contact only against the active source identity; never match by phone or name. */
 export async function resolveSepidyarV1ContactPartyRef(client:Sql,sourceBinding:string,contactId:string):Promise<string|null>{
+  // Prefer an explicitly approved canonical CRM-to-Sepidar link. Fall back to
+  // the source-owned imported contact only when no canonical link exists.
+  const linked=await client.query(`
+    SELECT l.source_customer_id
+    FROM crm.sepidar_customer_links l
+    JOIN crm.contacts c ON c.id=l.contact_id
+    WHERE l.source_binding=$1 AND l.contact_id=$2
+    LIMIT 2
+  `,[sourceBinding,contactId]);
+  if(linked.rows.length>1)return null;
+  if(linked.rows.length===1){
+    const value=String(linked.rows[0].source_customer_id||'');
+    return /^\d{1,10}$/.test(value)?value:null;
+  }
   const contact=await client.query("SELECT external_id FROM crm.contacts WHERE id=$1 AND source_system='sepidyar_v1'",[contactId]);
   const externalId=contact.rows[0]?.external_id;
   const prefix='sepidyar:'+sourceBinding+':';
