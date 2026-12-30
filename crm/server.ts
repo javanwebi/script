@@ -2154,7 +2154,7 @@ app.get('/api/v1/portal/customer/:identifier/sepidar-proformas', requireWebsiteA
       documentNumber: row.document_number || String(row.external_document_id),
       issueDate: row.document_date,
       expirationDate: row.expiration_date,
-      status: row.status,
+      status: row.status === 'sent' ? 'viewed' : row.status,
       customerAction: row.customer_action,
       customerNote: row.customer_note,
       amount: row.net_price === null ? row.price === null ? null : Number(row.price) : Number(row.net_price),
@@ -2200,16 +2200,25 @@ app.post('/api/v1/portal/customer/:identifier/sepidar-proformas/:id/action', req
         UPDATE crm.sepidyar_v1_proforma_delivery
         SET status=$4,customer_action=$4,customer_action_at=now(),customer_note=$5,updated_at=now()
         WHERE source_binding=$1 AND external_document_id=$2 AND contact_id=$3
-          AND status IN ('sent','viewed',$4)
+          AND status IN ('sent','viewed')
         RETURNING status
       `, [binding, externalId, contactId, nextStatus, note || null]);
-      if (!updated.rowCount) return { error: 'NOT_FOUND_OR_NOT_SENT' as const };
+      if (!updated.rowCount) {
+        const existing = await client.query(`
+          SELECT status FROM crm.sepidyar_v1_proforma_delivery
+          WHERE source_binding=$1 AND external_document_id=$2 AND contact_id=$3
+        `, [binding, externalId, contactId]);
+        if (existing.rows[0]?.status === nextStatus) {
+          return { error: null as null, status: nextStatus, deduplicated: true };
+        }
+        return { error: 'NOT_FOUND_OR_NOT_SENT' as const };
+      }
       await client.query(`
         INSERT INTO crm.sepidyar_v1_proforma_delivery_events
           (source_binding,external_document_id,contact_id,event_type,actor_name,note)
         VALUES($1,$2,$3,$4,'مشتری',NULLIF($5,''))
       `, [binding, externalId, contactId, eventType, note]);
-      return { error: null as null, status: nextStatus };
+      return { error: null as null, status: nextStatus, deduplicated: false };
     });
     if (result.error === 'NOT_CONFIGURED') return res.status(503).json({ ok: false, code: 'SEPIDAR_SYNC_NOT_CONFIGURED' });
     if (result.error === 'NOT_FOUND_OR_NOT_SENT') return res.status(404).json({ ok: false, code: 'SEPIDAR_PROFORMA_NOT_FOUND_OR_NOT_PUBLISHED' });
