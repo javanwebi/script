@@ -29,7 +29,7 @@ export function createSepidarProformaQueueRouter() {
     const offset = (page - 1) * pageSize;
     const requestedStatus = typeof req.query.status === 'string' ? req.query.status : '';
     const allowedStatuses = new Set([
-      'historical','historical_unmatched','unmatched','needs_review','ready_to_send',
+      'historical','historical_unmatched','closed_in_sepidar','unmatched','needs_review','ready_to_send',
       'sent','viewed','approved','rejected','revision_requested'
     ]);
     if (requestedStatus && requestedStatus !== 'all' && !allowedStatuses.has(requestedStatus)) {
@@ -53,7 +53,7 @@ export function createSepidarProformaQueueRouter() {
         const pageScopeSql = ctx.isSuperAdmin ? 'TRUE' : 'c.id = ANY($5::text[])';
         const countScopeSql = ctx.isSuperAdmin ? 'TRUE' : 'c.id = ANY($3::text[])';
         const statusParam = requestedStatus === 'all' ? 'all' : requestedStatus || null;
-        const statusSql = "($2::text='all' OR ($2::text IS NULL AND q.status NOT IN ('historical','historical_unmatched')) OR q.status=$2)";
+        const statusSql = "($2::text='all' OR ($2::text IS NULL AND q.status NOT IN ('historical','historical_unmatched','closed_in_sepidar')) OR q.status=$2)";
         const values = ctx.isSuperAdmin
           ? [binding, statusParam, pageSize, offset]
           : [binding, statusParam, pageSize, offset, contactIds];
@@ -134,7 +134,7 @@ export function createSepidarProformaQueueRouter() {
         if (!config.rows.length) return { error: 'NOT_CONFIGURED' as const };
         const binding = String(config.rows[0].source_binding);
         const found = await client.query(`
-          SELECT q.status, q.contact_id, c.id AS resolved_contact_id
+          SELECT q.status, q.contact_id, c.id AS resolved_contact_id, d.closed
           FROM crm.sepidyar_v1_proforma_delivery q
           JOIN crm.sepidyar_v1_sales_documents d
             ON d.source_binding=q.source_binding AND d.resource='quotations'
@@ -146,6 +146,7 @@ export function createSepidarProformaQueueRouter() {
         `, [binding, externalId]);
         const row = found.rows[0];
         if (!row) return { error: 'NOT_FOUND' as const };
+        if (row.closed === true) return { error: 'CLOSED_IN_SEPIDAR' as const };
         const contactId = row.resolved_contact_id || row.contact_id;
         const contact = db.contacts.find(item => item.id === contactId);
         if (!contact || filterRecordsByDataScope(ctx, [contact], db).length === 0) return { error: 'NOT_FOUND' as const };
@@ -165,6 +166,7 @@ export function createSepidarProformaQueueRouter() {
       });
       if (updated.error === 'NOT_CONFIGURED') return res.status(503).json({ ok: false, code: 'SEPIDAR_SYNC_NOT_CONFIGURED' });
       if (updated.error === 'NOT_FOUND') return res.status(404).json({ ok: false, code: 'SEPIDAR_PROFORMA_NOT_FOUND' });
+      if (updated.error === 'CLOSED_IN_SEPIDAR') return res.status(409).json({ ok: false, code: 'SEPIDAR_PROFORMA_CLOSED' });
       if (updated.error === 'INVALID_TRANSITION') return res.status(409).json({ ok: false, code: 'SEPIDAR_PROFORMA_INVALID_TRANSITION', status: updated.status });
       return res.json({ ok: true, data: updated });
     } catch {
@@ -223,6 +225,7 @@ export function createSepidarProformaQueueRouter() {
       });
       if (result.error === 'NOT_CONFIGURED') return res.status(503).json({ ok: false, code: 'SEPIDAR_SYNC_NOT_CONFIGURED' });
       if (result.error === 'NOT_FOUND') return res.status(404).json({ ok: false, code: 'SEPIDAR_PROFORMA_NOT_FOUND' });
+      if (result.error === 'CLOSED_IN_SEPIDAR') return res.status(409).json({ ok: false, code: 'SEPIDAR_PROFORMA_CLOSED' });
       if (result.error === 'PORTAL_NOT_READY') return res.status(409).json({ ok: false, code: 'CUSTOMER_PORTAL_NOT_READY' });
       if (result.error === 'INVALID_TRANSITION') return res.status(409).json({ ok: false, code: 'SEPIDAR_PROFORMA_INVALID_TRANSITION', status: result.status });
       return res.json({ ok: true, data: result });
