@@ -2150,6 +2150,7 @@ app.get('/api/v1/portal/customer/:identifier/sepidar-proformas', requireWebsiteA
     }
     const records = docs.rows.map((row:any) => ({
       id: `sepidyar-v1:${binding}:${row.external_document_id}`,
+      externalDocumentId: String(row.external_document_id),
       source: 'sepidyar_v1',
       documentNumber: row.document_number || String(row.external_document_id),
       issueDate: row.document_date,
