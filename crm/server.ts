@@ -77,6 +77,7 @@ import { readCrmReleaseRevision } from './server/releaseRevision.ts';
 import { assertCrmRuntimeDatabase, crmRuntimeDatabaseMode } from './server/postgresConfig.ts';
 import { checkSepidarSale,sepidarSalesRequired } from './server/sepidarSalesGate.ts';
 import { database } from '../server/db/connection.ts';
+import { transaction } from '../server/db/connection.ts';
 import { startSepidarDurableSync } from './server/sepidarDurableSync.ts';
 import { startSepidyarLoginTestWorker } from './server/sepidyarLoginTestWorker.ts';
 import { startSepidyarV1SyncWorker } from './server/sepidyarV1SyncService.ts';
@@ -2068,6 +2069,153 @@ app.get('/api/v1/portal/customer/:identifier/operations', requireWebsiteApiKey, 
   } catch (error) {
     if (error instanceof CustomerPortalOwnershipError) return res.status(error.status).json({ ok: false, code: error.code });
     return res.status(503).json({ ok: false, code: 'CUSTOMER_OPERATIONS_UNAVAILABLE' });
+  }
+});
+
+// Read-only Sepidyar quotations explicitly published by sales to this verified portal identity.
+app.get('/api/v1/portal/customer/:identifier/sepidar-proformas', requireWebsiteApiKey, async (req, res) => {
+  res.setHeader('Cache-Control', 'private, no-store');
+  const customerKey = String(req.params.identifier || '');
+  if (!isPortalCustomerKey(customerKey)) return res.status(400).json({ ok: false, code: 'CUSTOMER_KEY_INVALID' });
+  const matches = crmRepo.read().contacts.filter(contact =>
+    contact.portalAccount?.enabled === true &&
+    contact.portalAccount?.status === 'active' &&
+    contact.portalAccount?.portalUserId === customerKey
+  );
+  if (matches.length > 1) return res.status(409).json({ ok: false, code: 'CUSTOMER_LINK_AMBIGUOUS' });
+  if (!matches.length) return res.status(404).json({ ok: false, code: 'CUSTOMER_NOT_LINKED' });
+  const contactId = matches[0].id;
+  try {
+    const config = await database().query(
+      'SELECT source_binding FROM crm.sepidyar_v1_sync_config WHERE id=1 AND enabled=true'
+    );
+    if (!config.rows.length) return res.json({ ok: true, data: { customerKey, records: [], total: 0 } });
+    const binding = String(config.rows[0].source_binding);
+    const docs = await database().query(`
+      SELECT q.external_document_id,q.status,q.customer_action,q.customer_note,
+             d.document_number,d.document_date,d.expiration_date,d.customer_name,d.note,
+             d.price,d.net_price,d.discount,d.addition,d.tax,d.duty,d.currency_ref,d.closed
+      FROM crm.sepidyar_v1_proforma_delivery q
+      JOIN crm.sepidyar_v1_sales_documents d
+        ON d.source_binding=q.source_binding AND d.resource='quotations'
+       AND d.external_id=q.external_document_id
+      JOIN crm.contacts c ON c.id=q.contact_id AND c.source_system='sepidyar_v1'
+      WHERE q.source_binding=$1 AND q.contact_id=$2
+        AND q.status IN ('sent','viewed','approved','rejected','revision_requested')
+      ORDER BY d.document_date DESC NULLS LAST,q.external_document_id DESC
+      LIMIT 200
+    `, [binding, contactId]);
+    const ids = docs.rows.map((row:any) => Number(row.external_document_id)).filter((id:number) => Number.isSafeInteger(id) && id > 0);
+    const itemRows = ids.length ? await database().query(`
+      SELECT document_external_id,external_id,item_ref,item_code,item_title,quantity,unit_title,
+             fee,price,discount,tax,duty,net_price,stock_code,stock_title
+      FROM crm.sepidyar_v1_sales_document_items
+      WHERE source_binding=$1 AND resource='quotations' AND document_external_id=ANY($2::bigint[])
+      ORDER BY document_external_id,external_id
+    `, [binding, ids]) : { rows: [] as any[] };
+    const grouped = new Map<string,any[]>();
+    for (const item of itemRows.rows) {
+      const key = String(item.document_external_id);
+      const group = grouped.get(key) || [];
+      group.push({
+        id: String(item.external_id),
+        code: item.item_code || '',
+        title: item.item_title || item.item_code || 'کالای سپیدار',
+        quantity: Number(item.quantity || 0),
+        unit: item.unit_title || 'عدد',
+        unitPrice: item.fee === null ? null : Number(item.fee),
+        amount: item.net_price === null ? null : Number(item.net_price),
+        stock: item.stock_title || item.stock_code || null,
+      });
+      grouped.set(key, group);
+    }
+    const viewed = docs.rows.filter((row:any) => row.status === 'sent');
+    if (viewed.length) {
+      await transaction(async client => {
+        const updated = await client.query(`
+          UPDATE crm.sepidyar_v1_proforma_delivery
+          SET status='viewed',viewed_at=COALESCE(viewed_at,now()),updated_at=now()
+          WHERE source_binding=$1 AND contact_id=$2 AND status='sent'
+            AND external_document_id=ANY($3::bigint[])
+          RETURNING external_document_id
+        `, [binding, contactId, viewed.map((row:any) => row.external_document_id)]);
+        for (const row of updated.rows) {
+          await client.query(`
+            INSERT INTO crm.sepidyar_v1_proforma_delivery_events
+              (source_binding,external_document_id,contact_id,event_type,actor_name)
+            VALUES($1,$2,$3,'viewed','پنل مشتری')
+          `, [binding, row.external_document_id, contactId]);
+        }
+      });
+    }
+    const records = docs.rows.map((row:any) => ({
+      id: `sepidyar-v1:${binding}:${row.external_document_id}`,
+      source: 'sepidyar_v1',
+      documentNumber: row.document_number || String(row.external_document_id),
+      issueDate: row.document_date,
+      expirationDate: row.expiration_date,
+      status: row.status,
+      customerAction: row.customer_action,
+      customerNote: row.customer_note,
+      amount: row.net_price === null ? row.price === null ? null : Number(row.price) : Number(row.net_price),
+      currencyRef: row.currency_ref,
+      note: row.note,
+      closed: row.closed === true,
+      items: grouped.get(String(row.external_document_id)) || [],
+    }));
+    return res.json({ ok: true, data: { customerKey, records, total: records.length } });
+  } catch {
+    return res.status(503).json({ ok: false, code: 'CUSTOMER_SEPIDAR_PROFORMAS_UNAVAILABLE' });
+  }
+});
+
+app.post('/api/v1/portal/customer/:identifier/sepidar-proformas/:id/action', requireWebsiteApiKey, async (req, res) => {
+  res.setHeader('Cache-Control', 'private, no-store');
+  const customerKey = String(req.params.identifier || '');
+  const externalId = String(req.params.id || '');
+  const action = req.body?.action;
+  const note = typeof req.body?.note === 'string' ? req.body.note.trim().slice(0, 1000) : '';
+  if (!isPortalCustomerKey(customerKey)) return res.status(400).json({ ok: false, code: 'CUSTOMER_KEY_INVALID' });
+  if (!/^\d{1,15}$/.test(externalId) || !['approve','reject','revise'].includes(action)) {
+    return res.status(400).json({ ok: false, code: 'SEPIDAR_PROFORMA_ACTION_INVALID' });
+  }
+  const matches = crmRepo.read().contacts.filter(contact =>
+    contact.portalAccount?.enabled === true &&
+    contact.portalAccount?.status === 'active' &&
+    contact.portalAccount?.portalUserId === customerKey
+  );
+  if (matches.length > 1) return res.status(409).json({ ok: false, code: 'CUSTOMER_LINK_AMBIGUOUS' });
+  if (!matches.length) return res.status(404).json({ ok: false, code: 'CUSTOMER_NOT_LINKED' });
+  const contactId = matches[0].id;
+  const nextStatus = action === 'approve' ? 'approved' : action === 'reject' ? 'rejected' : 'revision_requested';
+  const eventType = nextStatus;
+  try {
+    const result = await transaction(async client => {
+      const config = await client.query(
+        'SELECT source_binding FROM crm.sepidyar_v1_sync_config WHERE id=1 AND enabled=true'
+      );
+      if (!config.rows.length) return { error: 'NOT_CONFIGURED' as const };
+      const binding = String(config.rows[0].source_binding);
+      const updated = await client.query(`
+        UPDATE crm.sepidyar_v1_proforma_delivery
+        SET status=$4,customer_action=$4,customer_action_at=now(),customer_note=$5,updated_at=now()
+        WHERE source_binding=$1 AND external_document_id=$2 AND contact_id=$3
+          AND status IN ('sent','viewed',$4)
+        RETURNING status
+      `, [binding, externalId, contactId, nextStatus, note || null]);
+      if (!updated.rowCount) return { error: 'NOT_FOUND_OR_NOT_SENT' as const };
+      await client.query(`
+        INSERT INTO crm.sepidyar_v1_proforma_delivery_events
+          (source_binding,external_document_id,contact_id,event_type,actor_name,note)
+        VALUES($1,$2,$3,$4,'مشتری',NULLIF($5,''))
+      `, [binding, externalId, contactId, eventType, note]);
+      return { error: null as null, status: nextStatus };
+    });
+    if (result.error === 'NOT_CONFIGURED') return res.status(503).json({ ok: false, code: 'SEPIDAR_SYNC_NOT_CONFIGURED' });
+    if (result.error === 'NOT_FOUND_OR_NOT_SENT') return res.status(404).json({ ok: false, code: 'SEPIDAR_PROFORMA_NOT_FOUND_OR_NOT_PUBLISHED' });
+    return res.json({ ok: true, data: result });
+  } catch {
+    return res.status(503).json({ ok: false, code: 'CUSTOMER_SEPIDAR_PROFORMA_ACTION_FAILED' });
   }
 });
 
