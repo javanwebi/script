@@ -593,7 +593,7 @@ export default function App() {
       try {
         const result = await crmApi.sepidarProformaQueue(1);
         if (active) setSepidarQueueBadgeCount(
-          (result.stats?.needsReview || 0) + (result.stats?.readyToSend || 0) + (result.stats?.unmatched || 0)
+          (result.stats?.needsReview || 0) + (result.stats?.readyToSend || 0) + (result.stats?.unmatched || 0) + (result.stats?.revisionRequested || 0)
         );
       } catch {
         if (active) setSepidarQueueBadgeCount(0);
