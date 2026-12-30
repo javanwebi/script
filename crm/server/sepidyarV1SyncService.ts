@@ -387,11 +387,19 @@ export async function persistSepidyarSalesDocuments(client:Sql,sourceBinding:str
     const rawItems=row[spec.items];
     if(!Array.isArray(rawItems))throw new SepidyarV1SyncServiceError('SEPIDYAR_V1_DOCUMENT_ITEMS_INVALID');
     if(resource==='quotations'){
-      const contactResult=await client.query(
+      const canonicalLink=await client.query(`
+        SELECT l.contact_id AS id
+        FROM crm.sepidar_customer_links l
+        JOIN crm.contacts c ON c.id=l.contact_id
+        WHERE l.source_binding=$1 AND l.source_customer_id=$2
+        LIMIT 2
+      `,[sourceBinding,String(customerPartyRef)]);
+      const importedContact=canonicalLink.rows.length===0?await client.query(
         "SELECT id FROM crm.contacts WHERE source_system='sepidyar_v1' AND external_id=$1 LIMIT 2",
         ['sepidyar:'+sourceBinding+':'+customerPartyRef]
-      );
-      const contactId=contactResult.rows.length===1?String(contactResult.rows[0].id):null;
+      ):null;
+      const contactRows=canonicalLink.rows.length?canonicalLink.rows:(importedContact?.rows||[]);
+      const contactId=contactRows.length===1?String(contactRows[0].id):null;
       const fingerprint=crypto.createHash('sha256')
         .update(JSON.stringify({document,items:rawItems}))
         .digest('hex');
@@ -426,7 +434,7 @@ export async function persistSepidyarSalesDocuments(client:Sql,sourceBinding:str
               customer_action=NULL,customer_action_at=NULL,customer_note=NULL,
               updated_at=now()
           WHERE q.source_binding=$1 AND q.external_document_id=$2
-            AND q.source_fingerprint IS DISTINCT FROM $4
+            AND (q.source_fingerprint IS DISTINCT FROM $4 OR q.contact_id IS DISTINCT FROM $3)
           RETURNING status
         `,[sourceBinding,externalId,contactId,fingerprint,document.closed===true]);
         if(changed.rowCount && !['historical','historical_unmatched'].includes(String(changed.rows[0].status))){
