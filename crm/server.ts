@@ -2137,25 +2137,6 @@ app.get('/api/v1/portal/customer/:identifier/sepidar-proformas', requireWebsiteA
         });
         grouped.set(key, group);
       }
-      const viewed = docs.rows.filter((row:any) => row.status === 'sent');
-      const viewedIds = new Set<string>();
-      if (viewed.length) {
-        const updated = await client.query(`
-          UPDATE crm.sepidyar_v1_proforma_delivery
-          SET status='viewed',viewed_at=COALESCE(viewed_at,now()),updated_at=now()
-          WHERE source_binding=$1 AND contact_id=$2 AND status='sent'
-            AND external_document_id=ANY($3::bigint[])
-          RETURNING external_document_id
-        `, [binding, contactId, viewed.map((row:any) => row.external_document_id)]);
-        for (const row of updated.rows) {
-          viewedIds.add(String(row.external_document_id));
-          await client.query(`
-            INSERT INTO crm.sepidyar_v1_proforma_delivery_events
-              (source_binding,external_document_id,contact_id,event_type,actor_name)
-            VALUES($1,$2,$3,'viewed','پنل مشتری')
-          `, [binding, row.external_document_id, contactId]);
-        }
-      }
       const records = docs.rows.map((row:any) => ({
         id: `sepidyar-v1:${binding}:${row.external_document_id}`,
         externalDocumentId: String(row.external_document_id),
@@ -2163,7 +2144,7 @@ app.get('/api/v1/portal/customer/:identifier/sepidar-proformas', requireWebsiteA
         documentNumber: String(row.document_number || row.external_document_id).slice(0,120),
         issueDate: row.document_date,
         expirationDate: row.expiration_date,
-        status: viewedIds.has(String(row.external_document_id)) ? 'viewed' : row.status,
+        status: row.status,
         customerAction: row.customer_action,
         customerNote: row.customer_note,
         amount: row.net_price === null ? row.price === null ? null : Number(row.price) : Number(row.net_price),
