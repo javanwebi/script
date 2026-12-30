@@ -26,6 +26,7 @@ import {
   Settings,
   AlertTriangle,
   Activity,
+  Send,
 } from 'lucide-react';
 import { toPersianDigits } from '../utils/persian';
 import { CrmModuleKey, EffectiveAuthInfo } from '../types';
@@ -88,6 +89,14 @@ const allMenuItems: MenuItem[] = [
     badge: null,
     moduleKey: 'proformas',
     role: 'all',
+  },
+  {
+    id: 'sepidar-proforma-queue',
+    title: 'صف ارسال پیش‌فاکتور سپیدار',
+    icon: Send,
+    badge: null,
+    moduleKey: 'proformas',
+    role: 'sales',
   },
   {
     id: 'deals',
