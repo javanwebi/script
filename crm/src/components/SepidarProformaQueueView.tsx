@@ -139,7 +139,7 @@ export default function SepidarProformaQueueView({onShowToast,onOpenDossier}:{on
               </div>
               <div className="text-left shrink-0">
                 <div className="text-sm font-black text-slate-800 tabular-nums">{(row.net_price ?? row.price) != null ? new Intl.NumberFormat('fa-IR').format(Number(row.net_price ?? row.price)) : '—'}</div>
-                <div className="text-[10px] text-slate-400">مبلغ ثبت‌شده در سپیدار</div>
+                <div className="text-[10px] text-slate-400">{row.currency_title||'واحد پول سپیدار'}</div>
               </div>
             </div>
             {row.contact_id&&<button type="button" onClick={()=>onOpenDossier(String(row.contact_id))} className="text-xs font-semibold text-sky-700 hover:underline">مشاهده پرونده مشتری</button>}
