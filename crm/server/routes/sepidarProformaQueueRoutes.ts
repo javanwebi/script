@@ -91,7 +91,8 @@ export function createSepidarProformaQueueRouter() {
           SELECT count(*)::int AS total,
             count(*) FILTER (WHERE q.status='needs_review')::int AS needs_review,
             count(*) FILTER (WHERE q.status='ready_to_send')::int AS ready_to_send,
-            count(*) FILTER (WHERE q.status='unmatched')::int AS unmatched
+            count(*) FILTER (WHERE q.status='unmatched')::int AS unmatched,
+        count(*) FILTER (WHERE q.status='revision_requested')::int AS revision_requested
           FROM crm.sepidyar_v1_proforma_delivery q
           JOIN crm.sepidyar_v1_sales_documents d
             ON d.source_binding=q.source_binding AND d.resource='quotations'
