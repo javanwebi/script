@@ -150,7 +150,7 @@ export const crmApi = {
   sendSepidarProformaToPortal: (id:string) =>
     requestJson<{ok:boolean;data:any}>(`/api/crm/sepidar/proforma-queue/${encodeURIComponent(id)}/send`,{method:'POST'}),
   sepidyarV1CustomerDocuments: (id:string,page:number,pageSize:number,signal:AbortSignal) =>
-    requestJson<{ok:boolean;data:{status:string;records:Record<string,any>[];total:number;readAt:string|null;page:number;pageSize:number;hasMore:boolean}}>(
+    requestJson<{ok:boolean;data:{status:string;records:Record<string,any>[];total:number;totalsByResource:{quotations:number;invoices:number;returnedInvoices:number};readAt:string|null;page:number;pageSize:number;hasMore:boolean}}>(
       `/api/crm/contacts/${encodeURIComponent(id)}/sepidyar-documents?${new URLSearchParams({page:String(page),pageSize:String(pageSize)})}`,{signal}
     ),
   dossierForzaSummary: (contactId:string,signal:AbortSignal) =>
