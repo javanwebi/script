@@ -214,6 +214,14 @@ export function createSepidarProformaQueueRouter() {
             typeof contact.portalAccount.portalUserId !== 'string' || !isPortalCustomerKey(contact.portalAccount.portalUserId)) {
           return { error: 'PORTAL_NOT_READY' as const };
         }
+        const portalMatches = db.contacts.filter(item =>
+          item.portalAccount?.enabled === true &&
+          item.portalAccount.status === 'active' &&
+          item.portalAccount.portalUserId === contact.portalAccount?.portalUserId
+        );
+        if (portalMatches.length !== 1 || portalMatches[0]?.id !== contact.id) {
+          return { error: 'PORTAL_IDENTITY_AMBIGUOUS' as const };
+        }
         if (row.status !== 'ready_to_send') return { error: 'INVALID_TRANSITION' as const, status: row.status };
         await client.query(`
           UPDATE crm.sepidyar_v1_proforma_delivery
@@ -231,6 +239,7 @@ export function createSepidarProformaQueueRouter() {
       if (result.error === 'NOT_FOUND') return res.status(404).json({ ok: false, code: 'SEPIDAR_PROFORMA_NOT_FOUND' });
       if (result.error === 'CLOSED_IN_SEPIDAR') return res.status(409).json({ ok: false, code: 'SEPIDAR_PROFORMA_CLOSED' });
       if (result.error === 'PORTAL_NOT_READY') return res.status(409).json({ ok: false, code: 'CUSTOMER_PORTAL_NOT_READY' });
+      if (result.error === 'PORTAL_IDENTITY_AMBIGUOUS') return res.status(409).json({ ok: false, code: 'CUSTOMER_PORTAL_LINK_AMBIGUOUS' });
       if (result.error === 'INVALID_TRANSITION') return res.status(409).json({ ok: false, code: 'SEPIDAR_PROFORMA_INVALID_TRANSITION', status: result.status });
       return res.json({ ok: true, data: result });
     } catch {
