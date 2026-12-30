@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { transaction } from '../../../server/db/connection.ts';
 import { filterRecordsByDataScope, hasStaffPermission, requireStaffAuth } from '../auth.ts';
 import { crmRepo } from '../db.ts';
+import { isPortalCustomerKey } from '../customerPortalOperations.ts';
 
 const PAGE_SIZE_MAX = 100;
 const DOCUMENT_ID = /^\d{1,15}$/;
@@ -204,7 +205,7 @@ export function createSepidarProformaQueueRouter() {
         const contact = db.contacts.find(item => item.id === contactId);
         if (!contact || filterRecordsByDataScope(ctx, [contact], db).length === 0) return { error: 'NOT_FOUND' as const };
         if (!contact.portalAccount?.enabled || contact.portalAccount.status !== 'active' ||
-            typeof contact.portalAccount.portalUserId !== 'string' || !contact.portalAccount.portalUserId.trim()) {
+            typeof contact.portalAccount.portalUserId !== 'string' || !isPortalCustomerKey(contact.portalAccount.portalUserId)) {
           return { error: 'PORTAL_NOT_READY' as const };
         }
         if (row.status !== 'ready_to_send') return { error: 'INVALID_TRANSITION' as const, status: row.status };
