@@ -2086,55 +2086,59 @@ app.get('/api/v1/portal/customer/:identifier/sepidar-proformas', requireWebsiteA
   if (!matches.length) return res.status(404).json({ ok: false, code: 'CUSTOMER_NOT_LINKED' });
   const contactId = matches[0].id;
   try {
-    const config = await database().query(
-      'SELECT source_binding FROM crm.sepidyar_v1_sync_config WHERE id=1 AND enabled=true'
-    );
-    if (!config.rows.length) return res.json({ ok: true, data: { customerKey, records: [], total: 0 } });
-    const binding = String(config.rows[0].source_binding);
-    const docs = await database().query(`
-      SELECT q.external_document_id,q.status,q.customer_action,q.customer_note,
-             d.document_number,d.document_date,d.expiration_date,d.customer_name,d.note,
-             d.price,d.net_price,d.discount,d.addition,d.tax,d.duty,d.currency_ref,currency.title AS currency_title,d.closed
-      FROM crm.sepidyar_v1_proforma_delivery q
-      JOIN crm.sepidyar_v1_sales_documents d
-        ON d.source_binding=q.source_binding AND d.resource='quotations'
-       AND d.external_id=q.external_document_id
-      JOIN crm.contacts c ON c.id=q.contact_id
-      LEFT JOIN crm.sepidyar_v1_reference_records currency
-        ON currency.source_binding=d.source_binding AND currency.resource='currencies'
-       AND currency.external_id=d.currency_ref
-      WHERE q.source_binding=$1 AND q.contact_id=$2
-        AND q.status IN ('sent','viewed','approved','rejected','revision_requested')
-      ORDER BY d.document_date DESC NULLS LAST,q.external_document_id DESC
-      LIMIT 200
-    `, [binding, contactId]);
-    const ids = docs.rows.map((row:any) => Number(row.external_document_id)).filter((id:number) => Number.isSafeInteger(id) && id > 0);
-    const itemRows = ids.length ? await database().query(`
-      SELECT document_external_id,external_id,item_ref,item_code,item_title,quantity,unit_title,
-             fee,price,discount,tax,duty,net_price,stock_code,stock_title
-      FROM crm.sepidyar_v1_sales_document_items
-      WHERE source_binding=$1 AND resource='quotations' AND document_external_id=ANY($2::bigint[])
-      ORDER BY document_external_id,external_id
-    `, [binding, ids]) : { rows: [] as any[] };
-    const grouped = new Map<string,any[]>();
-    for (const item of itemRows.rows) {
-      const key = String(item.document_external_id);
-      const group = grouped.get(key) || [];
-      group.push({
-        id: String(item.external_id),
-        code: String(item.item_code || '').slice(0,80),
-        title: String(item.item_title || item.item_code || 'کالای سپیدار').slice(0,240),
-        quantity: Number(item.quantity || 0),
-        unit: String(item.unit_title || 'عدد').slice(0,40),
-        unitPrice: item.fee === null ? null : Number(item.fee),
-        amount: item.net_price === null ? null : Number(item.net_price),
-        stock: item.stock_title || item.stock_code || null,
-      });
-      grouped.set(key, group);
-    }
-    const viewed = docs.rows.filter((row:any) => row.status === 'sent');
-    if (viewed.length) {
-      await transaction(async client => {
+    const data = await transaction(async client => {
+      await client.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
+      const config = await client.query(
+        'SELECT source_binding FROM crm.sepidyar_v1_sync_config WHERE id=1 AND enabled=true'
+      );
+      if (!config.rows.length) return { customerKey, records: [], total: 0 };
+      const binding = String(config.rows[0].source_binding);
+      const docs = await client.query(`
+        SELECT q.external_document_id,q.status,q.customer_action,q.customer_note,
+               d.document_number,d.document_date,d.expiration_date,d.customer_name,d.note,
+               d.price,d.net_price,d.discount,d.addition,d.tax,d.duty,d.currency_ref,
+               currency.title AS currency_title,d.closed
+        FROM crm.sepidyar_v1_proforma_delivery q
+        JOIN crm.sepidyar_v1_sales_documents d
+          ON d.source_binding=q.source_binding AND d.resource='quotations'
+         AND d.external_id=q.external_document_id
+        JOIN crm.contacts c ON c.id=q.contact_id
+        LEFT JOIN crm.sepidyar_v1_reference_records currency
+          ON currency.source_binding=d.source_binding AND currency.resource='currencies'
+         AND currency.external_id=d.currency_ref
+        WHERE q.source_binding=$1 AND q.contact_id=$2
+          AND q.status IN ('sent','viewed','approved','rejected','revision_requested')
+        ORDER BY d.document_date DESC NULLS LAST,q.external_document_id DESC
+        LIMIT 200
+      `, [binding, contactId]);
+      const ids = docs.rows.map((row:any) => Number(row.external_document_id))
+        .filter((id:number) => Number.isSafeInteger(id) && id > 0);
+      const itemRows = ids.length ? await client.query(`
+        SELECT document_external_id,external_id,item_ref,item_code,item_title,quantity,unit_title,
+               fee,price,discount,tax,duty,net_price,stock_code,stock_title
+        FROM crm.sepidyar_v1_sales_document_items
+        WHERE source_binding=$1 AND resource='quotations' AND document_external_id=ANY($2::bigint[])
+        ORDER BY document_external_id,external_id
+      `, [binding, ids]) : { rows: [] as any[] };
+      const grouped = new Map<string,any[]>();
+      for (const item of itemRows.rows) {
+        const key = String(item.document_external_id);
+        const group = grouped.get(key) || [];
+        group.push({
+          id: String(item.external_id),
+          code: String(item.item_code || '').slice(0,80),
+          title: String(item.item_title || item.item_code || 'کالای سپیدار').slice(0,240),
+          quantity: Number(item.quantity || 0),
+          unit: String(item.unit_title || 'عدد').slice(0,40),
+          unitPrice: item.fee === null ? null : Number(item.fee),
+          amount: item.net_price === null ? null : Number(item.net_price),
+          stock: item.stock_title || item.stock_code || null,
+        });
+        grouped.set(key, group);
+      }
+      const viewed = docs.rows.filter((row:any) => row.status === 'sent');
+      const viewedIds = new Set<string>();
+      if (viewed.length) {
         const updated = await client.query(`
           UPDATE crm.sepidyar_v1_proforma_delivery
           SET status='viewed',viewed_at=COALESCE(viewed_at,now()),updated_at=now()
@@ -2143,32 +2147,34 @@ app.get('/api/v1/portal/customer/:identifier/sepidar-proformas', requireWebsiteA
           RETURNING external_document_id
         `, [binding, contactId, viewed.map((row:any) => row.external_document_id)]);
         for (const row of updated.rows) {
+          viewedIds.add(String(row.external_document_id));
           await client.query(`
             INSERT INTO crm.sepidyar_v1_proforma_delivery_events
               (source_binding,external_document_id,contact_id,event_type,actor_name)
             VALUES($1,$2,$3,'viewed','پنل مشتری')
           `, [binding, row.external_document_id, contactId]);
         }
-      });
-    }
-    const records = docs.rows.map((row:any) => ({
-      id: `sepidyar-v1:${binding}:${row.external_document_id}`,
-      externalDocumentId: String(row.external_document_id),
-      source: 'sepidyar_v1',
-      documentNumber: String(row.document_number || row.external_document_id).slice(0,120),
-      issueDate: row.document_date,
-      expirationDate: row.expiration_date,
-      status: row.status === 'sent' ? 'viewed' : row.status,
-      customerAction: row.customer_action,
-      customerNote: row.customer_note,
-      amount: row.net_price === null ? row.price === null ? null : Number(row.price) : Number(row.net_price),
-      currencyRef: row.currency_ref,
-      currencyTitle: row.currency_title ? String(row.currency_title).slice(0,80) : null,
-      note: row.note,
-      closed: row.closed === true,
-      items: grouped.get(String(row.external_document_id)) || [],
-    }));
-    return res.json({ ok: true, data: { customerKey, records, total: records.length } });
+      }
+      const records = docs.rows.map((row:any) => ({
+        id: `sepidyar-v1:${binding}:${row.external_document_id}`,
+        externalDocumentId: String(row.external_document_id),
+        source: 'sepidyar_v1',
+        documentNumber: String(row.document_number || row.external_document_id).slice(0,120),
+        issueDate: row.document_date,
+        expirationDate: row.expiration_date,
+        status: viewedIds.has(String(row.external_document_id)) ? 'viewed' : row.status,
+        customerAction: row.customer_action,
+        customerNote: row.customer_note,
+        amount: row.net_price === null ? row.price === null ? null : Number(row.price) : Number(row.net_price),
+        currencyRef: row.currency_ref,
+        currencyTitle: row.currency_title ? String(row.currency_title).slice(0,80) : null,
+        note: row.note,
+        closed: row.closed === true,
+        items: grouped.get(String(row.external_document_id)) || [],
+      }));
+      return { customerKey, records, total: records.length };
+    });
+    return res.json({ ok: true, data });
   } catch {
     return res.status(503).json({ ok: false, code: 'CUSTOMER_SEPIDAR_PROFORMAS_UNAVAILABLE' });
   }
