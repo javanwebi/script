@@ -66,7 +66,7 @@ export function createSepidarProformaQueueRouter() {
           SELECT q.external_document_id, q.contact_id, q.status, q.assigned_to_user_id,
                  q.reviewed_at, q.sent_at, q.viewed_at, q.customer_action, q.updated_at,
                  d.document_number, d.document_date, d.expiration_date, d.customer_name,
-                 d.customer_party_ref, d.net_price, d.price, d.currency_ref, d.closed,
+                 d.customer_party_ref, d.net_price, d.price, d.currency_ref, currency.title AS currency_title, d.closed,
                  c.name AS crm_customer_name, c.company_name AS crm_company_name, c.customer_code,
                  (SELECT count(*)::int FROM crm.sepidyar_v1_sales_document_items i
                   WHERE i.source_binding=d.source_binding AND i.resource=d.resource
@@ -77,6 +77,9 @@ export function createSepidarProformaQueueRouter() {
            AND d.external_id=q.external_document_id
           LEFT JOIN crm.contacts c
             ON c.id=q.contact_id AND c.source_system='sepidyar_v1'
+          LEFT JOIN crm.sepidyar_v1_reference_records currency
+            ON currency.source_binding=d.source_binding AND currency.resource='currencies'
+           AND currency.external_id=d.currency_ref
           WHERE q.source_binding=$1 AND ${scopedPageSql}
           ORDER BY CASE q.status
             WHEN 'unmatched' THEN 0 WHEN 'needs_review' THEN 1 WHEN 'ready_to_send' THEN 2
