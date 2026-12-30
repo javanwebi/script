@@ -2162,6 +2162,58 @@ app.get('/api/v1/portal/customer/:identifier/sepidar-proformas', requireWebsiteA
   }
 });
 
+app.post('/api/v1/portal/customer/:identifier/sepidar-proformas/:id/viewed', requireWebsiteApiKey, async (req, res) => {
+  res.setHeader('Cache-Control', 'private, no-store');
+  const customerKey = String(req.params.identifier || '');
+  const externalId = String(req.params.id || '');
+  if (!isPortalCustomerKey(customerKey)) return res.status(400).json({ ok: false, code: 'CUSTOMER_KEY_INVALID' });
+  if (!/^\d{1,15}$/.test(externalId)) return res.status(400).json({ ok: false, code: 'SEPIDAR_PROFORMA_ID_INVALID' });
+  const matches = crmRepo.read().contacts.filter(contact =>
+    contact.portalAccount?.enabled === true &&
+    contact.portalAccount?.status === 'active' &&
+    contact.portalAccount?.portalUserId === customerKey
+  );
+  if (matches.length > 1) return res.status(409).json({ ok: false, code: 'CUSTOMER_LINK_AMBIGUOUS' });
+  if (!matches.length) return res.status(404).json({ ok: false, code: 'CUSTOMER_NOT_LINKED' });
+  try {
+    const result = await transaction(async client => {
+      const config = await client.query('SELECT source_binding FROM crm.sepidyar_v1_sync_config WHERE id=1 AND enabled=true');
+      if (!config.rows.length) return { error: 'NOT_CONFIGURED' as const };
+      const binding = String(config.rows[0].source_binding);
+      const updated = await client.query(`
+        UPDATE crm.sepidyar_v1_proforma_delivery
+        SET status='viewed',viewed_at=COALESCE(viewed_at,now()),updated_at=now()
+        WHERE source_binding=$1 AND external_document_id=$2 AND contact_id=$3 AND status='sent'
+          AND EXISTS (
+            SELECT 1 FROM crm.sepidyar_v1_sales_documents d
+            WHERE d.source_binding=$1 AND d.resource='quotations'
+              AND d.external_id=$2 AND d.closed IS NOT TRUE
+          )
+        RETURNING status
+      `, [binding, externalId, matches[0].id]);
+      if (updated.rowCount) {
+        await client.query(`
+          INSERT INTO crm.sepidyar_v1_proforma_delivery_events
+            (source_binding,external_document_id,contact_id,event_type,actor_name)
+          VALUES($1,$2,$3,'viewed','پنل مشتری')
+        `, [binding, externalId, matches[0].id]);
+        return { error: null as null, status: 'viewed', deduplicated: false };
+      }
+      const existing = await client.query(`
+        SELECT status FROM crm.sepidyar_v1_proforma_delivery
+        WHERE source_binding=$1 AND external_document_id=$2 AND contact_id=$3
+      `, [binding, externalId, matches[0].id]);
+      if (existing.rows[0]?.status === 'viewed') return { error: null as null, status: 'viewed', deduplicated: true };
+      return { error: 'NOT_PUBLISHED' as const };
+    });
+    if (result.error === 'NOT_CONFIGURED') return res.status(503).json({ ok: false, code: 'SEPIDAR_SYNC_NOT_CONFIGURED' });
+    if (result.error === 'NOT_PUBLISHED') return res.status(404).json({ ok: false, code: 'SEPIDAR_PROFORMA_NOT_PUBLISHED' });
+    return res.json({ ok: true, data: result });
+  } catch {
+    return res.status(503).json({ ok: false, code: 'CUSTOMER_SEPIDAR_PROFORMA_VIEW_FAILED' });
+  }
+});
+
 app.post('/api/v1/portal/customer/:identifier/sepidar-proformas/:id/action', requireWebsiteApiKey, async (req, res) => {
   res.setHeader('Cache-Control', 'private, no-store');
   const customerKey = String(req.params.identifier || '');
