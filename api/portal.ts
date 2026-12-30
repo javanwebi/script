@@ -581,6 +581,7 @@ export default async function handler(
     csrf(req);
     const body = await readBody(req);
     if (body.action === 'sepidar_proforma_action') {
+      await rateLimit(req);
       const result = await submitCustomerPortalSepidarProformaAction(auth, {
         externalDocumentId: body.externalDocumentId,
         decision: body.decision,
