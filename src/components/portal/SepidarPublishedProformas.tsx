@@ -5,7 +5,7 @@ import {toPersianDigits} from '../../utils/formatters';
 
 type PublishedDocument={
   id:string;externalDocumentId:string;documentNumber:string;issueDate?:string|null;expirationDate?:string|null;
-  status:string;amount?:number|null;currencyRef?:number|string|null;note?:string|null;
+  status:string;amount?:number|null;currencyRef?:number|string|null;currencyTitle?:string|null;note?:string|null;
   items:Array<{id:string;code?:string;title:string;quantity:number;unit?:string;unitPrice?:number|null;amount?:number|null}>;
 };
 const statusLabels:Record<string,string>={
@@ -81,7 +81,7 @@ export function SepidarPublishedProformas(){
           <div className="space-y-3 p-3 sm:p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-[11px] text-slate-500">مبلغ نهایی ثبت‌شده در سپیدار</span>
-              <strong className="text-base font-black text-slate-900 tabular-nums">{money(doc.amount)} <small className="text-[10px] font-medium text-slate-500">واحد پول سپیدار</small></strong>
+              <strong className="text-base font-black text-slate-900 tabular-nums">{money(doc.amount)} <small className="text-[10px] font-medium text-slate-500">{doc.currencyTitle||'واحد پول سپیدار'}</small></strong>
             </div>
             {doc.note&&<p className="text-xs leading-6 text-slate-600">{doc.note}</p>}
             <div className="divide-y divide-slate-100 rounded-lg border border-slate-100">
