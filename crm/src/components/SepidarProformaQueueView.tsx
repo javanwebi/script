@@ -6,6 +6,7 @@ import {formatIRR,toPersianDigits} from '../utils/persian';
 type QueueRow=Record<string,any>;
 const statusLabels:Record<string,string>={
   unmatched:'مشتری تطبیق نشده',
+  closed_in_sepidar:'بسته‌شده در سپیدار',
   needs_review:'جدید؛ نیازمند بررسی',
   ready_to_send:'آماده ارسال به پنل',
   sent:'ارسال‌شده به پنل',
@@ -18,6 +19,7 @@ const statusLabels:Record<string,string>={
 };
 const statusStyles:Record<string,string>={
   unmatched:'bg-rose-50 text-rose-700 border-rose-200',
+  closed_in_sepidar:'bg-slate-100 text-slate-600 border-slate-200',
   needs_review:'bg-amber-50 text-amber-800 border-amber-200',
   ready_to_send:'bg-sky-50 text-sky-700 border-sky-200',
   sent:'bg-violet-50 text-violet-700 border-violet-200',
@@ -108,6 +110,7 @@ export default function SepidarProformaQueueView({onShowToast,onOpenDossier}:{on
         {value:'rejected',label:'ردشده'},
         {value:'revision_requested',label:'درخواست اصلاح'},
         {value:'unmatched',label:'بدون تطبیق'},
+        {value:'closed_in_sepidar',label:'بسته‌شده در سپیدار'},
         {value:'all',label:'همه سوابق'},
       ].map(option=><button key={option.value} type="button" onClick={()=>setStatus(option.value)} className={`rounded-lg border px-3 py-2 text-xs font-semibold transition-colors ${status===option.value?'border-[#E56B1E] bg-orange-50 text-[#B94E0E]':'border-slate-200 bg-white text-slate-600 hover:bg-slate-100'}`}>{option.label}</button>)}
     </div>
