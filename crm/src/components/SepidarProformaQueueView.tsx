@@ -151,9 +151,10 @@ export default function SepidarProformaQueueView({onShowToast,onOpenDossier}:{on
                 {row.status==='sent'?<Send className="w-3.5 h-3.5"/>:row.status==='viewed'?<Eye className="w-3.5 h-3.5"/>:<Clock3 className="w-3.5 h-3.5"/>}
                 {row.sent_at?('ارسال: '+dateFa(row.sent_at)):row.reviewed_at?('بررسی: '+dateFa(row.reviewed_at)):'در انتظار اقدام کارشناس فروش'}
               </span>
-              {row.status==='needs_review'&&<button type="button" disabled={currentBusy} onClick={()=>void act(row,'ready')} className="rounded-lg bg-[#E56B1E] px-4 py-2 text-xs font-bold text-white hover:bg-orange-700 disabled:opacity-50">{currentBusy?'در حال ثبت…':'بررسی و آماده‌سازی ارسال'}</button>}
-              {row.status==='ready_to_send'&&<button type="button" disabled={currentBusy} onClick={()=>void act(row,'send')} className="rounded-lg bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50 inline-flex items-center gap-2">{currentBusy?'در حال ارسال…':<><Send className="w-3.5 h-3.5"/> ارسال به پنل مشتری</>}</button>}
+              {row.status==='needs_review'&&row.closed!==true&&<button type="button" disabled={currentBusy} onClick={()=>void act(row,'ready')} className="rounded-lg bg-[#E56B1E] px-4 py-2 text-xs font-bold text-white hover:bg-orange-700 disabled:opacity-50">{currentBusy?'در حال ثبت…':'بررسی و آماده‌سازی ارسال'}</button>}
+              {row.status==='ready_to_send'&&row.closed!==true&&<button type="button" disabled={currentBusy} onClick={()=>void act(row,'send')} className="rounded-lg bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50 inline-flex items-center gap-2">{currentBusy?'در حال ارسال…':<><Send className="w-3.5 h-3.5"/> ارسال به پنل مشتری</>}</button>}
               {row.status==='unmatched'&&<span className="text-xs text-rose-700 font-semibold">ابتدا شناسه مشتری باید به‌صورت قطعی تطبیق داده شود.</span>}
+              {row.closed===true&&<span className="text-xs text-slate-600 font-semibold">این سند در سپیدار بسته شده و قابل ارسال به مشتری نیست.</span>}
             </div>
           </article>;
         })}
