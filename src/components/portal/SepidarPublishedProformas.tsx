@@ -1,5 +1,5 @@
 import React,{useCallback,useEffect,useState} from 'react';
-import {CheckCircle2,Clock3,Eye,FileText,LoaderCircle,RefreshCw,Send} from 'lucide-react';
+import {CheckCircle2,Clock3,Eye,FileText,LoaderCircle,RefreshCw} from 'lucide-react';
 import {portalRequest} from '../../services/portalRepository';
 import {toPersianDigits} from '../../utils/formatters';
 
@@ -24,6 +24,7 @@ export function SepidarPublishedProformas(){
   const [loading,setLoading]=useState(true);
   const [error,setError]=useState('');
   const [busyId,setBusyId]=useState<string|null>(null);
+  const [expandedId,setExpandedId]=useState<string|null>(null);
   const [revisionId,setRevisionId]=useState<string|null>(null);
   const [note,setNote]=useState('');
 
@@ -44,6 +45,19 @@ export function SepidarPublishedProformas(){
     const timer=setInterval(()=>void load(),30000);
     return()=>clearInterval(timer);
   },[load]);
+
+  const openDocument=async(doc:PublishedDocument)=>{
+    if(expandedId===doc.externalDocumentId){setExpandedId(null);return;}
+    setExpandedId(doc.externalDocumentId);
+    if(doc.status==='sent'){
+      try{
+        await portalRequest({action:'sepidar_proforma_viewed',externalDocumentId:doc.externalDocumentId});
+        await load();
+      }catch(err:any){
+        setError(err?.message||'ثبت مشاهده پیش‌فاکتور انجام نشد.');
+      }
+    }
+  };
 
   const decide=async(doc:PublishedDocument,decision:'approve'|'reject'|'revise')=>{
     if(busyId)return;
@@ -71,16 +85,21 @@ export function SepidarPublishedProformas(){
       records.length===0?<div className="rounded-xl bg-slate-50 p-5 text-center text-xs text-slate-500"><Clock3 className="mx-auto mb-2 h-5 w-5 text-slate-400"/>هنوز پیش‌فاکتور رسمی از طرف حسابداری برای پنل شما ارسال نشده است.</div>:
       <div className="space-y-3">
         {records.map(doc=><article key={doc.id} className="overflow-hidden rounded-xl border border-slate-200">
-          <div className="flex flex-wrap items-start justify-between gap-3 bg-slate-50 p-3 sm:p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-50 p-3 sm:p-4">
             <div className="space-y-1">
               <bdi dir="auto" className="block text-sm font-black text-slate-900">پیش‌فاکتور شماره {toPersianDigits(doc.documentNumber)}</bdi>
               <div className="text-[10px] text-slate-500">تاریخ صدور: {dateLabel(doc.issueDate)} · اعتبار تا: {dateLabel(doc.expirationDate)}</div>
             </div>
-            <span className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-[10px] font-bold text-slate-700">{statusLabels[doc.status]||'وضعیت ثبت‌شده'}</span>
+            <div className="flex items-center gap-2">
+              <span className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-[10px] font-bold text-slate-700">{statusLabels[doc.status]||'وضعیت ثبت‌شده'}</span>
+              <button type="button" onClick={()=>void openDocument(doc)} className="inline-flex items-center gap-1 rounded-lg border border-sky-200 bg-white px-3 py-2 text-[10px] font-bold text-sky-800 hover:bg-sky-50">
+                <Eye className="h-3.5 w-3.5"/>{expandedId===doc.externalDocumentId?'بستن':'مشاهده جزئیات'}
+              </button>
+            </div>
           </div>
-          <div className="space-y-3 p-3 sm:p-4">
+          {expandedId===doc.externalDocumentId&&<div className="space-y-3 p-3 sm:p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-[11px] text-slate-500">مبلغ نهایی ثبت‌شده در سپیدار</span>
+              <span className="text-[11px] text-slate-500">مبلغ نهایی</span>
               <strong className="text-base font-black text-slate-900 tabular-nums">{money(doc.amount)} <small className="text-[10px] font-medium text-slate-500">{doc.currencyTitle||'واحد پول سپیدار'}</small></strong>
             </div>
             {doc.note&&<p className="text-xs leading-6 text-slate-600">{doc.note}</p>}
@@ -101,7 +120,7 @@ export function SepidarPublishedProformas(){
               <textarea id={`sepidar-revision-${doc.externalDocumentId}`} value={note} onChange={event=>setNote(event.target.value)} rows={3} maxLength={1000} className="w-full rounded-lg border border-amber-200 bg-white p-2 text-xs outline-none focus:border-amber-400" placeholder="مواردی که نیاز به اصلاح دارد…"/>
               <button type="button" disabled={!note.trim()||busyId===doc.externalDocumentId} onClick={()=>void decide(doc,'revise')} className="rounded-lg bg-amber-700 px-4 py-2 text-[11px] font-bold text-white disabled:opacity-50">ثبت درخواست اصلاح</button>
             </div>}
-          </div>
+          </div>}
         </article>)}
       </div>}
   </section>;
