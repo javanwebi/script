@@ -29,10 +29,11 @@ export function SepidarPublishedProformas(){
 
   const load=useCallback(async()=>{
     try{
-      const data=await portalRequest();
-      const value=data.values?.atlas_sepidar_proformas_v1;
-      setRecords(Array.isArray(value)?value:[]);
-      setError(data.values?.atlas_sepidar_proformas_state?'دریافت پیش‌فاکتورهای رسمی موقتاً در دسترس نیست.':'');
+      const response=await fetch('/api/portal?view=sepidar-proformas',{method:'GET',credentials:'same-origin',cache:'no-store'});
+      const data=await response.json().catch(()=>null);
+      if(!response.ok||!data?.success)throw new Error(data?.code||'دریافت پیش‌فاکتورهای رسمی موقتاً در دسترس نیست.');
+      setRecords(Array.isArray(data.records)?data.records:[]);
+      setError('');
     }catch(err:any){
       setError(err?.message||'دریافت پیش‌فاکتورهای رسمی انجام نشد.');
     }finally{setLoading(false);}
