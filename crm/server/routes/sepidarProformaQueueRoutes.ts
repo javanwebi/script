@@ -40,7 +40,7 @@ export function createSepidarProformaQueueRouter() {
     const scopedContacts = filterRecordsByDataScope(ctx, db.contacts, db);
     const contactIds = scopedContacts.map(contact => contact.id);
     if (!ctx.isSuperAdmin && contactIds.length === 0) {
-      return res.json({ ok: true, data: [], total: 0, page, pageSize, stats: { needsReview: 0, readyToSend: 0, unmatched: 0 } });
+      return res.json({ ok: true, data: [], total: 0, page, pageSize, stats: { needsReview: 0, readyToSend: 0, unmatched: 0, revisionRequested: 0 } });
     }
 
     try {
@@ -109,6 +109,7 @@ export function createSepidarProformaQueueRouter() {
             needsReview: Number(count.rows[0]?.needs_review || 0),
             readyToSend: Number(count.rows[0]?.ready_to_send || 0),
             unmatched: Number(count.rows[0]?.unmatched || 0),
+            revisionRequested: Number(count.rows[0]?.revision_requested || 0),
           },
         };
       });
