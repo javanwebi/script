@@ -473,6 +473,7 @@ test('imports verified Sepidyar quotations, invoices and returns as source-owned
   return {page:result,counts:counts.rows};
  });
  assert.equal(page.page.total,3);
+ assert.deepEqual(page.page.totalsByResource,{quotations:1,invoices:1,returnedInvoices:1});
  assert.deepEqual(page.counts,[{resource:'invoices',documents:1},{resource:'quotations',documents:1},{resource:'returnedInvoices',documents:1}]);
  assert.deepEqual(page.page.records.map(x=>x.external_id).sort(),['1101','1201','1301']);
  const syncEvents=await transaction(async client=>(await client.query(
