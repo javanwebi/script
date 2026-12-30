@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { loadCustomerPortalSepidarProformas, submitCustomerPortalSepidarProformaAction } from '../server/db/customerPortalSepidarProformasApi';
+import { loadCustomerPortalSepidarProformas, markCustomerPortalSepidarProformaViewed, submitCustomerPortalSepidarProformaAction } from '../server/db/customerPortalSepidarProformasApi';
 
 const authId='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const identity={admin:false,staff:false,user:{authUserId:authId,dbRole:'client',active:true}} as any;
@@ -29,6 +29,21 @@ test('portal quotation proxy rejects identity mismatches and invalid customer se
   const invalid=await loadCustomerPortalSepidarProformas({...identity,user:{...identity.user,dbRole:'warehouse_operator'}},{sql,env,fetch:async()=>{calls++;return Response.json({});}});
   assert.equal(invalid.status,403);
   assert.equal(calls,0);
+});
+
+test('opening one quotation records a view receipt for that document only',async()=>{
+  let called='';
+  const result=await markCustomerPortalSepidarProformaViewed(identity,{externalDocumentId:'123'},{
+    sql,env,fetch:async(url,init)=>{
+      called=String(url);
+      assert.equal(init?.method,'POST');
+      assert.equal(String(init?.body),'{}');
+      return Response.json({ok:true,data:{status:'viewed',deduplicated:false}});
+    }
+  });
+  assert.equal(result.status,200);
+  assert.equal(result.body.status,'viewed');
+  assert.match(called,/crm%3Acust-a\/sepidar-proformas\/123\/viewed$/);
 });
 
 test('customer decision is proxied with the signed-in customer identity and bounded note',async()=>{
