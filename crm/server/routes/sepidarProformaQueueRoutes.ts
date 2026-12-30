@@ -191,7 +191,7 @@ export function createSepidarProformaQueueRouter() {
         if (!config.rows.length) return { error: 'NOT_CONFIGURED' as const };
         const binding = String(config.rows[0].source_binding);
         const found = await client.query(`
-          SELECT q.status, q.contact_id, c.id AS resolved_contact_id
+          SELECT q.status, q.contact_id, c.id AS resolved_contact_id, d.closed
           FROM crm.sepidyar_v1_proforma_delivery q
           JOIN crm.sepidyar_v1_sales_documents d
             ON d.source_binding=q.source_binding AND d.resource='quotations'
@@ -203,6 +203,7 @@ export function createSepidarProformaQueueRouter() {
         `, [binding, externalId]);
         const row = found.rows[0];
         if (!row) return { error: 'NOT_FOUND' as const };
+        if (row.closed === true) return { error: 'CLOSED_IN_SEPIDAR' as const };
         const contactId = row.resolved_contact_id || row.contact_id;
         const contact = db.contacts.find(item => item.id === contactId);
         if (!contact || filterRecordsByDataScope(ctx, [contact], db).length === 0) return { error: 'NOT_FOUND' as const };
