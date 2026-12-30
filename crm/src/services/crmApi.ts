@@ -142,7 +142,7 @@ export interface SepidarCustomerDossier {
 }
 export const crmApi = {
   sepidarProformaQueue: (page=1,status='') =>
-    requestJson<{ok:boolean;configured?:boolean;data:Array<Record<string,any>>;total:number;page:number;pageSize:number;stats:{needsReview:number;readyToSend:number;unmatched:number}}>(
+    requestJson<{ok:boolean;configured?:boolean;data:Array<Record<string,any>>;total:number;page:number;pageSize:number;stats:{needsReview:number;readyToSend:number;unmatched:number;revisionRequested:number}}>(
       '/api/crm/sepidar/proforma-queue?'+new URLSearchParams({page:String(page),pageSize:'50',...(status?{status}:{})})
     ),
   markSepidarProformaReady: (id:string) =>
