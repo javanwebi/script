@@ -49,16 +49,18 @@ export function createSepidarProformaQueueRouter() {
         );
         if (!config.rows.length) return { configured: false, rows: [], total: 0, stats: { needsReview: 0, readyToSend: 0, unmatched: 0 } };
         const binding = String(config.rows[0].source_binding);
-        const scopeSql = ctx.isSuperAdmin ? 'TRUE' : 'c.id = ANY($4::text[])';
+        const pageScopeSql = ctx.isSuperAdmin ? 'TRUE' : 'c.id = ANY($5::text[])';
+        const countScopeSql = ctx.isSuperAdmin ? 'TRUE' : 'c.id = ANY($3::text[])';
         const statusSql = requestedStatus && requestedStatus !== 'all' ? 'q.status=$2' :
           requestedStatus === 'all' ? 'TRUE' : "q.status NOT IN ('historical','historical_unmatched')";
         const values = ctx.isSuperAdmin
           ? [binding, requestedStatus || null, pageSize, offset]
           : [binding, requestedStatus || null, pageSize, offset, contactIds];
-        const pageOffsetIndex = ctx.isSuperAdmin ? 4 : 4;
+        const pageOffsetIndex = 4;
         const pageLimitIndex = 3;
         const countValues = ctx.isSuperAdmin ? [binding, requestedStatus || null] : [binding, requestedStatus || null, contactIds];
-        const scopedStatusSql = ctx.isSuperAdmin ? statusSql : statusSql + ' AND ' + scopeSql;
+        const scopedPageSql = ctx.isSuperAdmin ? statusSql : statusSql + ' AND ' + pageScopeSql;
+        const scopedCountSql = ctx.isSuperAdmin ? statusSql : statusSql + ' AND ' + countScopeSql;
         const rows = await client.query(`
           SELECT q.external_document_id, q.contact_id, q.status, q.assigned_to_user_id,
                  q.reviewed_at, q.sent_at, q.viewed_at, q.customer_action, q.updated_at,
