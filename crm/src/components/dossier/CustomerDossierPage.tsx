@@ -1293,6 +1293,26 @@ export default function CustomerDossierPage({
               )}
             </div>
 
+          </aside>
+
+          {/* LEFT INTERACTIVE WORKSPACE (70% / 8 cols) */}
+          <main className="lg:col-span-8 xl:col-span-8 space-y-5">
+            <DossierForzaSummary key={'forza-'+contact.id} contactId={contact.id} />
+            <SepidarCustomerPanel key={contact.id} contactId={contact.id} />
+            {/* Inline Activity / Note / Attachment Composer */}
+            <DossierInlineComposer
+              openSignal={composerKey}
+              entityType="contact"
+              entityId={contact.id}
+              contactId={contact.id}
+              personName={contact.name}
+              personMobile={contact.mobile}
+              companyName={contact.companyName}
+              defaultOpenTab={composerDefaultTab}
+              onChanged={onRefresh}
+              onShowToast={onShowToast}
+            />
+
             {/* Read-only source documents imported from Sepidyar; kept separate from CRM-issued documents. */}
             <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-3">
               <div className="flex items-center justify-between gap-2">
@@ -1372,25 +1392,6 @@ export default function CustomerDossierPage({
               )}
               <p className="text-[10px] text-slate-400">اسناد منبع فقط خواندنی هستند و از پیش‌فاکتورهای صادرشده در CRM جدا نگهداری می‌شوند.</p>
             </div>
-          </aside>
-
-          {/* LEFT INTERACTIVE WORKSPACE (70% / 8 cols) */}
-          <main className="lg:col-span-8 xl:col-span-8 space-y-5">
-            <DossierForzaSummary key={'forza-'+contact.id} contactId={contact.id} />
-            <SepidarCustomerPanel key={contact.id} contactId={contact.id} />
-            {/* Inline Activity / Note / Attachment Composer */}
-            <DossierInlineComposer
-              openSignal={composerKey}
-              entityType="contact"
-              entityId={contact.id}
-              contactId={contact.id}
-              personName={contact.name}
-              personMobile={contact.mobile}
-              companyName={contact.companyName}
-              defaultOpenTab={composerDefaultTab}
-              onChanged={onRefresh}
-              onShowToast={onShowToast}
-            />
 
             {/* Scheduled Activities */}
             <ScheduledActivitiesPanel
