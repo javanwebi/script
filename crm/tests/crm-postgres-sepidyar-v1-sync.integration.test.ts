@@ -151,6 +151,23 @@ test('persists V1 snapshots and syncs customers independently when another selec
  assert.equal(delivery.items.length,1);
  assert.equal(delivery.items[0].item_title,'CI Product');
  assert.equal(Number(delivery.items[0].quantity),2);
+ const revisedQuotation={...quotation,netPrice:1200,quotationItem:[{...quotation.quotationItem[0],netPrice:1200}]};
+ const revised=await transaction(async client=>{
+  await persistSepidyarSalesDocuments(client,config.sourceBinding,'quotations',Number(config.generation),new Date().toISOString(),[revisedQuotation]);
+  const state=await client.query(
+   'SELECT status,customer_action,sent_at FROM crm.sepidyar_v1_proforma_delivery WHERE source_binding=$1 AND external_document_id=9901',
+   [config.sourceBinding]
+  );
+  const events=await client.query(
+   "SELECT count(*)::int AS total FROM crm.sepidyar_v1_proforma_delivery_events WHERE source_binding=$1 AND external_document_id=9901 AND event_type='source_updated'",
+   [config.sourceBinding]
+  );
+  return {state:state.rows[0],events:Number(events.rows[0].total)};
+ });
+ assert.equal(revised.state.status,'needs_review','a changed accounting quotation must return to sales review');
+ assert.equal(revised.state.customer_action,null);
+ assert.equal(revised.state.sent_at,null);
+ assert.equal(revised.events,1,'a changed source document must produce one review event');
  // A conflicting external customer must not replace the last successful snapshot.
  const conflictRequest:typeof fetch=async(input,init)=>{
   if(String(input).endsWith('/api/v1/Party/Get'))return Response.json({success:true,data:{party:[{
