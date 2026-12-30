@@ -10,7 +10,7 @@ CREATE TABLE IF NOT EXISTS crm.sepidyar_v1_proforma_delivery (
   contact_id text,
   source_fingerprint text,
   status text NOT NULL CHECK (
-    'historical','historical_unmatched','unmatched','needs_review','ready_to_send','sent','viewed',
+    'historical','historical_unmatched','closed_in_sepidar','unmatched','needs_review','ready_to_send','sent','viewed',
     'approved','rejected','revision_requested'
   )),
   assigned_to_user_id text,
@@ -40,7 +40,7 @@ CREATE TABLE IF NOT EXISTS crm.sepidyar_v1_proforma_delivery_events (
   external_document_id bigint NOT NULL CHECK (external_document_id>0),
   contact_id text,
   event_type text NOT NULL CHECK (event_type IN (
-    'historical_imported','detected','source_updated','reviewed','ready_to_send','sent',
+    'historical_imported','detected','source_updated','source_closed','reviewed','ready_to_send','sent',
     'viewed','approved','rejected','revision_requested'
   )),
   actor_user_id text,
@@ -57,7 +57,7 @@ CREATE INDEX IF NOT EXISTS sepidyar_v1_proforma_delivery_events_document_idx
 INSERT INTO crm.sepidyar_v1_proforma_delivery
   (source_binding, external_document_id, contact_id, status, created_at, updated_at)
 SELECT d.source_binding, d.external_id, c.id,
-       CASE WHEN c.id IS NULL THEN 'historical_unmatched' ELSE 'historical' END,
+       CASE WHEN d.closed IS TRUE THEN 'closed_in_sepidar' WHEN c.id IS NULL THEN 'historical_unmatched' ELSE 'historical' END,
        now(), now()
 FROM crm.sepidyar_v1_sales_documents d
 LEFT JOIN crm.contacts c
