@@ -5,7 +5,7 @@ import {toPersianDigits} from '../../utils/formatters';
 
 type PublishedDocument={
   id:string;externalDocumentId:string;documentNumber:string;issueDate?:string|null;expirationDate?:string|null;
-  status:string;amount?:number|null;currencyRef?:number|string|null;currencyTitle?:string|null;note?:string|null;
+  status:string;amount?:number|null;baseAmount?:number|null;discount?:number|null;addition?:number|null;tax?:number|null;duty?:number|null;currencyRef?:number|string|null;currencyTitle?:string|null;note?:string|null;
   items:Array<{id:string;code?:string;title:string;quantity:number;unit?:string;unitPrice?:number|null;amount?:number|null}>;
 };
 const statusLabels:Record<string,string>={
@@ -101,6 +101,18 @@ export function SepidarPublishedProformas(){
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-[11px] text-slate-500">مبلغ نهایی</span>
               <strong className="text-base font-black text-slate-900 tabular-nums">{money(doc.amount)} <small className="text-[10px] font-medium text-slate-500">{doc.currencyTitle||'واحد پول سپیدار'}</small></strong>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 rounded-lg bg-slate-50 p-3">
+              {[
+                {label:'مبلغ پایه',value:doc.baseAmount},
+                {label:'تخفیف',value:doc.discount},
+                {label:'اضافه',value:doc.addition},
+                {label:'مالیات',value:doc.tax},
+                {label:'عوارض',value:doc.duty},
+              ].filter(item=>item.value!==null&&item.value!==undefined).map(item=><div key={item.label} className="space-y-1">
+                <div className="text-[10px] text-slate-500">{item.label}</div>
+                <div className="text-xs font-bold text-slate-700 tabular-nums">{money(item.value)}</div>
+              </div>)}
             </div>
             {doc.note&&<p className="text-xs leading-6 text-slate-600">{doc.note}</p>}
             <div className="divide-y divide-slate-100 rounded-lg border border-slate-100">
