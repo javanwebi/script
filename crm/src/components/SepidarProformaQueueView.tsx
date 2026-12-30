@@ -1,7 +1,7 @@
 import React,{useCallback,useEffect,useState} from 'react';
 import {AlertCircle,CalendarClock,CheckCircle2,Clock3,Eye,FileText,Loader2,RefreshCw,Send,UserRound} from 'lucide-react';
 import {crmApi} from '../services/crmApi';
-import {formatIRR,toPersianDigits} from '../utils/persian';
+import {toPersianDigits} from '../utils/persian';
 
 type QueueRow=Record<string,any>;
 const statusLabels:Record<string,string>={
@@ -138,7 +138,7 @@ export default function SepidarProformaQueueView({onShowToast,onOpenDossier}:{on
                 </div>
               </div>
               <div className="text-left shrink-0">
-                <div className="text-sm font-black text-slate-800 tabular-nums">{(row.net_price ?? row.price) != null ? formatIRR(Number(row.net_price ?? row.price)) : '—'}</div>
+                <div className="text-sm font-black text-slate-800 tabular-nums">{(row.net_price ?? row.price) != null ? new Intl.NumberFormat('fa-IR').format(Number(row.net_price ?? row.price)) : '—'}</div>
                 <div className="text-[10px] text-slate-400">مبلغ ثبت‌شده در سپیدار</div>
               </div>
             </div>
