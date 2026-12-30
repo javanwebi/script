@@ -583,6 +583,16 @@ export async function readSepidyarV1SalesDocumentsPage(client:Sql,input:{
     ORDER BY document_date DESC NULLS LAST,resource,external_id DESC LIMIT $3 OFFSET $4
   `,[sourceBinding,partyRef,pageSize,offset]);
   const count=await client.query('SELECT count(*)::int AS total,max(read_at) AS read_at FROM crm.sepidyar_v1_sales_documents WHERE source_binding=$1 AND customer_party_ref=$2',[sourceBinding,partyRef]);
+  const groupedCounts=await client.query(`
+    SELECT resource,count(*)::int AS total
+    FROM crm.sepidyar_v1_sales_documents
+    WHERE source_binding=$1 AND customer_party_ref=$2
+    GROUP BY resource
+  `,[sourceBinding,partyRef]);
+  const totalsByResource={quotations:0,invoices:0,returnedInvoices:0};
+  for(const entry of groupedCounts.rows){
+    if(entry.resource in totalsByResource)totalsByResource[entry.resource as keyof typeof totalsByResource]=Number(entry.total||0);
+  }
   const ids=docs.rows.map((row:any)=>String(row.external_id));
   let items:any[]=[];
   if(ids.length){
@@ -624,7 +634,7 @@ export async function readSepidyarV1SalesDocumentsPage(client:Sql,input:{
     list.push({...item,stocks:stockGroups.get(key+':'+String(item.external_id))||[]});grouped.set(key,list);
   }
   return {records:docs.rows.map((doc:any)=>({...doc,items:grouped.get(String(doc.resource)+':'+String(doc.external_id))||[]})),
-    total:Number(count.rows[0]?.total??0),readAt:count.rows[0]?.read_at??null};
+    total:Number(count.rows[0]?.total??0),totalsByResource,readAt:count.rows[0]?.read_at??null};
 }
 
 /** Save a V1 configuration only after the caller has verified the allowed origin and login. */
