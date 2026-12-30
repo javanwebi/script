@@ -315,7 +315,7 @@ export async function readSepidyarV1ReferencePage(client:Sql,input:{
   return {records:result.rows,total:Number(count.rows[0]?.total??0),readAt:count.rows[0]?.read_at??null};
 }
 
-async function persistSepidyarSalesDocuments(client:Sql,sourceBinding:string,resource:Resource,generation:number,readAt:string,rows:Record<string,unknown>[]){
+export async function persistSepidyarSalesDocuments(client:Sql,sourceBinding:string,resource:Resource,generation:number,readAt:string,rows:Record<string,unknown>[]){
   const specs={quotations:{id:'quotationID',items:'quotationItem',lineId:'quotationItemID'},invoices:{id:'invoiceID',items:'invoiceItem',lineId:'invoiceItemID'},returnedInvoices:{id:'returnedInvoiceID',items:'returnedInvoiceItem',lineId:'returnedInvoiceItemID'}} as const;
   const spec=specs[resource as keyof typeof specs];if(!spec)return;
   const nullableNumber=(v:unknown)=>v===null||v===undefined?null:numericValue(v);
