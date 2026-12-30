@@ -39,6 +39,7 @@ interface SidebarProps {
   effectiveAuth?: EffectiveAuthInfo;
   warningDealsCount?: number;
   proformasBadgeCount?: number;
+  sepidarQueueBadgeCount?: number;
   inquiriesBadgeCount?: number;
   approvalsBadgeCount?: number;
 }
@@ -270,12 +271,17 @@ export default function Sidebar({
   effectiveAuth,
   warningDealsCount = 0,
   proformasBadgeCount = 0,
+  sepidarQueueBadgeCount = 0,
   inquiriesBadgeCount = 0,
   approvalsBadgeCount = 0,
 }: SidebarProps) {
   const [hoveredItem, setHoveredItem] = useState<string | null>(null);
 
-  const menuItems = allMenuItems.filter((m) => roleAllows(m.role, effectiveAuth));
+  const menuItems = allMenuItems.filter((m) => roleAllows(m.role, effectiveAuth)).map((item) =>
+    item.id === 'sepidar-proforma-queue'
+      ? { ...item, badge: sepidarQueueBadgeCount > 0 ? sepidarQueueBadgeCount : null }
+      : item
+  );
 
   return (
     <aside
