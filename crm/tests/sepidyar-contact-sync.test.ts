@@ -111,3 +111,19 @@ test('bulk identity planning uses one database lookup for 300 source parties',as
   assert.equal(plan.conflict,1);
   assert.equal(plan.create,298);
 });
+
+test('automatic source changes use previous verified values as compare-and-set guards',async()=>{
+  const origin='https://sepidyar.example.test',username='sync-user';
+  const previous=party();
+  const next=party({name:'New name',phone:'09999999999'});
+  const preview=await planSepidyarContactSync(fakeSql(),[next],origin,username);
+  const db=fakeSql([{id:'cnt-existing',source_system:'sepidyar_v1',external_id:preview.rows[0].externalId,accounting_code:'C-123'}]);
+  const result=await applySepidyarContactSync(db,[next],origin,username,undefined,{preserveExisting:true,previousSourceRows:[previous]});
+  assert.equal(result.updated,1);
+  const update=db.calls.find(x=>x.sql.includes('UPDATE crm.contacts SET'));
+  assert.ok(update);
+  assert.match(update.sql,/name=CASE WHEN name IS NOT DISTINCT FROM \$4 THEN \$5 ELSE name END/);
+  assert.match(update.sql,/phone=CASE WHEN phone IS NOT DISTINCT FROM \$6 THEN \$7 ELSE phone END/);
+  assert.doesNotMatch(update.sql,/grade_code|owner=|price_list_id|description=|email=/);
+  assert.deepEqual(update.values.slice(3),['Ali Test','New name Test','09120000000','09999999999']);
+});

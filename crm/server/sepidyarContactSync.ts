@@ -82,7 +82,42 @@ export async function planSepidyarContactSync(client:Sql,rows:SepidyarParty[],or
   return {digest,rows:planned,create:planned.filter(x=>x.action==='create').length,
     update:planned.filter(x=>x.action==='update').length,conflict:planned.filter(x=>x.action==='conflict').length};
 }
-export async function applySepidyarContactSync(client:Sql,rows:SepidyarParty[],origin:string,username:string,expectedDigest:string|undefined, options:{preserveExisting?:boolean}={}){
+
+// Compare the previous verified source value with the current CRM value before
+// applying an upstream edit. Unknown baseline and manual overrides win.
+function sourceContactFields(p:SepidyarParty):Record<string,string|number|null>{
+  const type=normalizedType(p.partyType)!;
+  return {
+    name:fullName(p),type,company_name:type==='company'?p.title:null,
+    phone:p.phone,email:p.email,customer_code:p.code,accounting_code:p.code,
+    national_or_economic_id:p.economicCode||p.identificationCode,
+    city:[p.cityTitle,p.provinceTitle].filter(Boolean).join('، ')||null,
+    address:p.address,payment_profile_credit_limit:p.maximumCredit??0,
+  };
+}
+
+async function applyVerifiedSourceChanges(client:Sql,item:SepidyarContactPlanRow,previous:SepidyarParty,current:SepidyarParty,now:string){
+  const before=sourceContactFields(previous),after=sourceContactFields(current);
+  const values:unknown[]=[item.contactId,item.externalId,now];
+  const sets:string[]=[],conditions:string[]=[];
+  for(const field of Object.keys(before)){
+    if(Object.is(before[field],after[field]))continue;
+    // A missing upstream credit value does not authorize resetting a known limit.
+    if(field==='payment_profile_credit_limit'&&current.maximumCredit===null)continue;
+    const oldIndex=values.push(before[field]),newIndex=values.push(after[field]);
+    const guard=`${field} IS NOT DISTINCT FROM $${oldIndex}`;
+    sets.push(`${field}=CASE WHEN ${guard} THEN $${newIndex} ELSE ${field} END`);
+    conditions.push(`(${guard})`);
+  }
+  if(!sets.length)return 0;
+  const result=await client.query(
+    `UPDATE crm.contacts SET ${sets.join(',')},last_external_sync_at=$3,updated_at=$3
+      WHERE id=$1 AND source_system='sepidyar_v1' AND external_id=$2
+      AND (${conditions.join(' OR ')})`,values);
+  return result.rowCount??0;
+}
+
+export async function applySepidyarContactSync(client:Sql,rows:SepidyarParty[],origin:string,username:string,expectedDigest:string|undefined, options:{preserveExisting?:boolean;previousSourceRows?:readonly SepidyarParty[]}={}){
   await client.query("SELECT pg_advisory_xact_lock(hashtextextended('sanatpish:crm_runtime_write',0))");
   await client.query('SELECT id FROM crm.schema_metadata WHERE id=1 FOR UPDATE');
   await client.query("SELECT pg_advisory_xact_lock(hashtextextended('sanatpish:sepidyar_login_contact_sync',0))");
@@ -92,6 +127,7 @@ export async function applySepidyarContactSync(client:Sql,rows:SepidyarParty[],o
   const now=new Date().toISOString();
   const today=now.slice(0,10);
   let created=0,updated=0;
+  const previousById=new Map((options.previousSourceRows??[]).map(row=>[row.partyId,row]));
   for(let i=0;i<rows.length;i++){
     const p=rows[i],item=plan.rows[i],name=fullName(p),sourceType=normalizedType(p.partyType),type=sourceType!;
     const nationalId=p.economicCode||p.identificationCode;
@@ -113,6 +149,9 @@ export async function applySepidyarContactSync(client:Sql,rows:SepidyarParty[],o
           'cash',0,$13,0,0,0,0,0,0,false,'','','not_created',$14,$15,$14,'teal',$14)`,
         [id,item.externalId,name,type,type==='company'?p.title:null,p.phone,p.email,p.code,nationalId,city,p.address,description,p.maximumCredit??0,now,today]);
       created++;
+    }else if(item.action==='update'&&options.preserveExisting){
+      const previous=previousById.get(p.partyId);
+      if(previous)updated+=await applyVerifiedSourceChanges(client,item,previous,p,now);
     }else if(item.action==='update'&&!options.preserveExisting){
       // Only source-owned fields are refreshed. CRM-managed price lists, grades,
       // owners, payment terms, portal settings and manually maintained fields stay intact.

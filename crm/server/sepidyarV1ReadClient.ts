@@ -183,7 +183,9 @@ export async function fetchSepidyarV1Resources(
         if(!Number.isSafeInteger(id)||Number(id)<0)
           throw new SepidyarV1ReadError('SEPIDYAR_V1_RECORD_ID_INVALID');
         const key=String(id),previous=byId.get(key);
-        if(previous&&JSON.stringify(previous)!==JSON.stringify(raw))
+        // Repeated identities across pages can mean the source shifted while paginating.
+        // Never reconcile removals from such an ambiguous snapshot.
+        if(previous)
           throw new SepidyarV1ReadError('SEPIDYAR_V1_DUPLICATE_ID_CONFLICT');
         byId.set(key,raw);
       }
