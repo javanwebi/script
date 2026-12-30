@@ -370,6 +370,43 @@ async function persistSepidyarSalesDocuments(client:Sql,sourceBinding:string,res
       document.addition_in_base_currency,document.tax,document.tax_in_base_currency,document.duty,document.duty_in_base_currency,
       document.net_price_in_base_currency,document.rate,document.version,document.creator,document.creation_date,document.last_modifier,
       document.last_modification_date,document.closed,document.fiscal_year_ref,document.receipt_ref,document.payment_ref,generation,readAt]);
+    if(resource==='quotations'){
+      const delivery=await client.query(`
+        INSERT INTO crm.sepidyar_v1_proforma_delivery
+          (source_binding,external_document_id,contact_id,status)
+        SELECT $1,$2,c.id,CASE WHEN c.id IS NULL THEN 'unmatched' ELSE 'needs_review' END
+        FROM (SELECT 1) seed
+        LEFT JOIN crm.contacts c
+          ON c.source_system='sepidyar_v1'
+         AND c.external_id='sepidyar:' || $1 || ':' || $3::text
+        ON CONFLICT(source_binding,external_document_id) DO NOTHING
+        RETURNING contact_id,status
+      `,[sourceBinding,externalId,customerPartyRef]);
+      if(delivery.rowCount){
+        await client.query(`
+          INSERT INTO crm.sepidyar_v1_proforma_delivery_events
+            (source_binding,external_document_id,contact_id,event_type,actor_name)
+          VALUES($1,$2,$3,'detected','همگام‌سازی سپیدیار')
+        `,[sourceBinding,externalId,delivery.rows[0]?.contact_id??null]);
+      }
+      const promoted=await client.query(`
+        UPDATE crm.sepidyar_v1_proforma_delivery q
+        SET contact_id=c.id,status='needs_review',updated_at=now()
+        FROM crm.contacts c
+        WHERE q.source_binding=$1 AND q.external_document_id=$2
+          AND q.status='unmatched' AND q.contact_id IS NULL
+          AND c.source_system='sepidyar_v1'
+          AND c.external_id='sepidyar:' || $1 || ':' || $3::text
+        RETURNING c.id
+      `,[sourceBinding,externalId,customerPartyRef]);
+      if(promoted.rowCount){
+        await client.query(`
+          INSERT INTO crm.sepidyar_v1_proforma_delivery_events
+            (source_binding,external_document_id,contact_id,event_type,actor_name)
+          VALUES($1,$2,$3,'detected','تطبیق مشتری سپیدیار')
+        `,[sourceBinding,externalId,promoted.rows[0].id]);
+      }
+    }
     const rawItems=row[spec.items];
     if(!Array.isArray(rawItems))throw new SepidyarV1SyncServiceError('SEPIDYAR_V1_DOCUMENT_ITEMS_INVALID');
     const items=rawItems.map(itemValue=>{
