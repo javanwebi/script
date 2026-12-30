@@ -1,0 +1,173 @@
+import { Router } from 'express';
+import { transaction } from '../../../server/db/connection.ts';
+import { filterRecordsByDataScope, hasStaffPermission, requireStaffAuth } from '../auth.ts';
+import { crmRepo } from '../db.ts';
+
+const PAGE_SIZE_MAX = 100;
+const DOCUMENT_ID = /^\d{1,15}$/;
+
+function canView(ctx: NonNullable<import('express').Request['staffAuth']>) {
+  return ctx.isSuperAdmin || hasStaffPermission(ctx, 'proformas', 'view');
+}
+function canReview(ctx: NonNullable<import('express').Request['staffAuth']>) {
+  return ctx.isSuperAdmin || hasStaffPermission(ctx, 'proformas', 'edit');
+}
+
+export function createSepidarProformaQueueRouter() {
+  const router = Router();
+
+  router.get('/api/crm/sepidar/proforma-queue', requireStaffAuth, async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    const ctx = req.staffAuth!;
+    if (!canView(ctx)) return res.status(403).json({ ok: false, code: 'SEPIDAR_PROFORMA_QUEUE_FORBIDDEN' });
+
+    const pageRaw = typeof req.query.page === 'string' ? Number(req.query.page) : 1;
+    const sizeRaw = typeof req.query.pageSize === 'string' ? Number(req.query.pageSize) : 50;
+    const page = Number.isSafeInteger(pageRaw) && pageRaw > 0 ? Math.min(pageRaw, 100000) : 1;
+    const pageSize = Number.isSafeInteger(sizeRaw) && sizeRaw > 0 ? Math.min(sizeRaw, PAGE_SIZE_MAX) : 50;
+    const offset = (page - 1) * pageSize;
+    const requestedStatus = typeof req.query.status === 'string' ? req.query.status : '';
+    const allowedStatuses = new Set([
+      'historical','historical_unmatched','unmatched','needs_review','ready_to_send',
+      'sent','viewed','approved','rejected','revision_requested'
+    ]);
+    if (requestedStatus && requestedStatus !== 'all' && !allowedStatuses.has(requestedStatus)) {
+      return res.status(400).json({ ok: false, code: 'SEPIDAR_PROFORMA_QUEUE_STATUS_INVALID' });
+    }
+
+    const db = crmRepo.read();
+    const scopedContacts = filterRecordsByDataScope(ctx, db.contacts, db);
+    const contactIds = scopedContacts.map(contact => contact.id);
+    if (!ctx.isSuperAdmin && contactIds.length === 0) {
+      return res.json({ ok: true, data: [], total: 0, page, pageSize, stats: { needsReview: 0, readyToSend: 0, unmatched: 0 } });
+    }
+
+    try {
+      const result = await transaction(async client => {
+        const config = await client.query(
+          'SELECT source_binding FROM crm.sepidyar_v1_sync_config WHERE id=1 AND enabled=true'
+        );
+        if (!config.rows.length) return { configured: false, rows: [], total: 0, stats: { needsReview: 0, readyToSend: 0, unmatched: 0 } };
+        const binding = String(config.rows[0].source_binding);
+        const scopeSql = ctx.isSuperAdmin ? 'TRUE' : 'c.id = ANY($4::text[])';
+        const statusSql = requestedStatus && requestedStatus !== 'all' ? 'q.status=$2' :
+          requestedStatus === 'all' ? 'TRUE' : "q.status NOT IN ('historical','historical_unmatched')";
+        const values = ctx.isSuperAdmin
+          ? [binding, requestedStatus || null, pageSize, offset]
+          : [binding, requestedStatus || null, pageSize, offset, contactIds];
+        const pageOffsetIndex = ctx.isSuperAdmin ? 4 : 4;
+        const pageLimitIndex = 3;
+        const countValues = ctx.isSuperAdmin ? [binding, requestedStatus || null] : [binding, requestedStatus || null, contactIds];
+        const scopedStatusSql = ctx.isSuperAdmin ? statusSql : statusSql + ' AND ' + scopeSql;
+        const rows = await client.query(`
+          SELECT q.external_document_id, q.contact_id, q.status, q.assigned_to_user_id,
+                 q.reviewed_at, q.sent_at, q.viewed_at, q.customer_action, q.updated_at,
+                 d.document_number, d.document_date, d.expiration_date, d.customer_name,
+                 d.customer_party_ref, d.net_price, d.price, d.currency_ref, d.closed,
+                 c.name AS crm_customer_name, c.company_name AS crm_company_name, c.customer_code,
+                 (SELECT count(*)::int FROM crm.sepidyar_v1_sales_document_items i
+                  WHERE i.source_binding=d.source_binding AND i.resource=d.resource
+                    AND i.document_external_id=d.external_id) AS item_count
+          FROM crm.sepidyar_v1_proforma_delivery q
+          JOIN crm.sepidyar_v1_sales_documents d
+            ON d.source_binding=q.source_binding AND d.resource='quotations'
+           AND d.external_id=q.external_document_id
+          LEFT JOIN crm.contacts c
+            ON c.id=q.contact_id AND c.source_system='sepidyar_v1'
+          WHERE q.source_binding=$1 AND ${scopedStatusSql}
+          ORDER BY CASE q.status
+            WHEN 'unmatched' THEN 0 WHEN 'needs_review' THEN 1 WHEN 'ready_to_send' THEN 2
+            WHEN 'sent' THEN 3 WHEN 'viewed' THEN 4 ELSE 5 END,
+            d.document_date DESC NULLS LAST, q.external_document_id DESC
+          LIMIT $${pageLimitIndex} OFFSET $${pageOffsetIndex}
+        `, values);
+        const count = await client.query(`
+          SELECT count(*)::int AS total,
+            count(*) FILTER (WHERE q.status='needs_review')::int AS needs_review,
+            count(*) FILTER (WHERE q.status='ready_to_send')::int AS ready_to_send,
+            count(*) FILTER (WHERE q.status='unmatched')::int AS unmatched
+          FROM crm.sepidyar_v1_proforma_delivery q
+          JOIN crm.sepidyar_v1_sales_documents d
+            ON d.source_binding=q.source_binding AND d.resource='quotations'
+           AND d.external_id=q.external_document_id
+          LEFT JOIN crm.contacts c
+            ON c.id=q.contact_id AND c.source_system='sepidyar_v1'
+          WHERE q.source_binding=$1 AND ${scopedStatusSql}
+        `, countValues);
+        return {
+          configured: true,
+          rows: rows.rows,
+          total: Number(count.rows[0]?.total || 0),
+          stats: {
+            needsReview: Number(count.rows[0]?.needs_review || 0),
+            readyToSend: Number(count.rows[0]?.ready_to_send || 0),
+            unmatched: Number(count.rows[0]?.unmatched || 0),
+          },
+        };
+      });
+      if (!result.configured) {
+        return res.json({ ok: true, configured: false, data: [], total: 0, page, pageSize,
+          stats: { needsReview: 0, readyToSend: 0, unmatched: 0 } });
+      }
+      return res.json({ ok: true, configured: true, data: result.rows, total: result.total, page, pageSize, stats: result.stats });
+    } catch {
+      return res.status(503).json({ ok: false, code: 'SEPIDAR_PROFORMA_QUEUE_UNAVAILABLE' });
+    }
+  });
+
+  router.post('/api/crm/sepidar/proforma-queue/:id/ready', requireStaffAuth, async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    const ctx = req.staffAuth!;
+    if (!canReview(ctx)) return res.status(403).json({ ok: false, code: 'SEPIDAR_PROFORMA_REVIEW_FORBIDDEN' });
+    const externalId = String(req.params.id || '');
+    if (!DOCUMENT_ID.test(externalId)) return res.status(400).json({ ok: false, code: 'SEPIDAR_PROFORMA_ID_INVALID' });
+
+    const db = crmRepo.read();
+    try {
+      const updated = await transaction(async client => {
+        const config = await client.query(
+          'SELECT source_binding FROM crm.sepidyar_v1_sync_config WHERE id=1 AND enabled=true'
+        );
+        if (!config.rows.length) return { error: 'NOT_CONFIGURED' as const };
+        const binding = String(config.rows[0].source_binding);
+        const found = await client.query(`
+          SELECT q.status, q.contact_id, c.id AS resolved_contact_id
+          FROM crm.sepidyar_v1_proforma_delivery q
+          JOIN crm.sepidyar_v1_sales_documents d
+            ON d.source_binding=q.source_binding AND d.resource='quotations'
+           AND d.external_id=q.external_document_id
+          LEFT JOIN crm.contacts c
+            ON c.id=q.contact_id AND c.source_system='sepidyar_v1'
+          WHERE q.source_binding=$1 AND q.external_document_id=$2
+          FOR UPDATE OF q
+        `, [binding, externalId]);
+        const row = found.rows[0];
+        if (!row) return { error: 'NOT_FOUND' as const };
+        const contactId = row.resolved_contact_id || row.contact_id;
+        const contact = db.contacts.find(item => item.id === contactId);
+        if (!contact || filterRecordsByDataScope(ctx, [contact], db).length === 0) return { error: 'NOT_FOUND' as const };
+        if (row.status !== 'needs_review') return { error: 'INVALID_TRANSITION' as const, status: row.status };
+        await client.query(`
+          UPDATE crm.sepidyar_v1_proforma_delivery
+          SET status='ready_to_send', reviewed_by_user_id=$3, reviewed_at=now(),
+              contact_id=$4, updated_at=now()
+          WHERE source_binding=$1 AND external_document_id=$2
+        `, [binding, externalId, ctx.user.id, contactId]);
+        await client.query(`
+          INSERT INTO crm.sepidyar_v1_proforma_delivery_events
+            (source_binding,external_document_id,contact_id,event_type,actor_user_id,actor_name)
+          VALUES($1,$2,$3,'ready_to_send',$4,$5)
+        `, [binding, externalId, contactId, ctx.user.id, ctx.user.fullName]);
+        return { error: null as null, status: 'ready_to_send' };
+      });
+      if (updated.error === 'NOT_CONFIGURED') return res.status(503).json({ ok: false, code: 'SEPIDAR_SYNC_NOT_CONFIGURED' });
+      if (updated.error === 'NOT_FOUND') return res.status(404).json({ ok: false, code: 'SEPIDAR_PROFORMA_NOT_FOUND' });
+      if (updated.error === 'INVALID_TRANSITION') return res.status(409).json({ ok: false, code: 'SEPIDAR_PROFORMA_INVALID_TRANSITION', status: updated.status });
+      return res.json({ ok: true, data: updated });
+    } catch {
+      return res.status(503).json({ ok: false, code: 'SEPIDAR_PROFORMA_REVIEW_FAILED' });
+    }
+  });
+
+  return router;
+}
