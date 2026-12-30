@@ -370,45 +370,74 @@ export async function persistSepidyarSalesDocuments(client:Sql,sourceBinding:str
       document.addition_in_base_currency,document.tax,document.tax_in_base_currency,document.duty,document.duty_in_base_currency,
       document.net_price_in_base_currency,document.rate,document.version,document.creator,document.creation_date,document.last_modifier,
       document.last_modification_date,document.closed,document.fiscal_year_ref,document.receipt_ref,document.payment_ref,generation,readAt]);
+    const rawItems=row[spec.items];
+    if(!Array.isArray(rawItems))throw new SepidyarV1SyncServiceError('SEPIDYAR_V1_DOCUMENT_ITEMS_INVALID');
     if(resource==='quotations'){
-      const delivery=await client.query(`
+      const contactResult=await client.query(
+        "SELECT id FROM crm.contacts WHERE source_system='sepidyar_v1' AND external_id=$1 LIMIT 2",
+        ['sepidyar:'+sourceBinding+':'+customerPartyRef]
+      );
+      const contactId=contactResult.rows.length===1?String(contactResult.rows[0].id):null;
+      const fingerprint=crypto.createHash('sha256')
+        .update(JSON.stringify({document,items:rawItems}))
+        .digest('hex');
+      const inserted=await client.query(`
         INSERT INTO crm.sepidyar_v1_proforma_delivery
-          (source_binding,external_document_id,contact_id,status)
-        SELECT $1,$2,c.id,CASE WHEN c.id IS NULL THEN 'unmatched' ELSE 'needs_review' END
-        FROM (SELECT 1) seed
-        LEFT JOIN crm.contacts c
-          ON c.source_system='sepidyar_v1'
-         AND c.external_id='sepidyar:' || $1 || ':' || $3::text
+          (source_binding,external_document_id,contact_id,source_fingerprint,status)
+        VALUES($1,$2,$3,$4,
+          CASE WHEN $5::boolean THEN 'closed_in_sepidar'
+               WHEN $3::text IS NULL THEN 'unmatched' ELSE 'needs_review' END)
         ON CONFLICT(source_binding,external_document_id) DO NOTHING
         RETURNING contact_id,status
-      `,[sourceBinding,externalId,customerPartyRef]);
-      if(delivery.rowCount){
+      `,[sourceBinding,externalId,contactId,fingerprint,document.closed===true]);
+      if(inserted.rowCount){
         await client.query(`
           INSERT INTO crm.sepidyar_v1_proforma_delivery_events
             (source_binding,external_document_id,contact_id,event_type,actor_name)
-          VALUES($1,$2,$3,'detected','همگام‌سازی سپیدیار')
-        `,[sourceBinding,externalId,delivery.rows[0]?.contact_id??null]);
+          VALUES($1,$2,$3,$4,'همگام‌سازی سپیدار')
+        `,[sourceBinding,externalId,contactId,document.closed===true?'source_closed':'detected']);
+      }else{
+        const changed=await client.query(`
+          UPDATE crm.sepidyar_v1_proforma_delivery q
+          SET contact_id=$3,
+              source_fingerprint=$4,
+              status=CASE
+                WHEN q.source_fingerprint IS NULL AND q.status IN ('historical','historical_unmatched') THEN q.status
+                WHEN $5::boolean THEN 'closed_in_sepidar'
+                WHEN $3::text IS NULL THEN 'unmatched'
+                ELSE 'needs_review'
+              END,
+              reviewed_by_user_id=NULL,reviewed_at=NULL,
+              sent_by_user_id=NULL,sent_at=NULL,viewed_at=NULL,
+              customer_action=NULL,customer_action_at=NULL,customer_note=NULL,
+              updated_at=now()
+          WHERE q.source_binding=$1 AND q.external_document_id=$2
+            AND q.source_fingerprint IS DISTINCT FROM $4
+          RETURNING status
+        `,[sourceBinding,externalId,contactId,fingerprint,document.closed===true]);
+        if(changed.rowCount && !['historical','historical_unmatched'].includes(String(changed.rows[0].status))){
+          await client.query(`
+            INSERT INTO crm.sepidyar_v1_proforma_delivery_events
+              (source_binding,external_document_id,contact_id,event_type,actor_name)
+            VALUES($1,$2,$3,$4,'همگام‌سازی سپیدار')
+          `,[sourceBinding,externalId,contactId,document.closed===true?'source_closed':'source_updated']);
+        }
       }
       const promoted=await client.query(`
         UPDATE crm.sepidyar_v1_proforma_delivery q
-        SET contact_id=c.id,status='needs_review',updated_at=now()
-        FROM crm.contacts c
+        SET contact_id=$3,status='needs_review',updated_at=now()
         WHERE q.source_binding=$1 AND q.external_document_id=$2
-          AND q.status='unmatched' AND q.contact_id IS NULL
-          AND c.source_system='sepidyar_v1'
-          AND c.external_id='sepidyar:' || $1 || ':' || $3::text
-        RETURNING c.id
-      `,[sourceBinding,externalId,customerPartyRef]);
+          AND q.status='unmatched' AND q.contact_id IS NULL AND $3::text IS NOT NULL
+        RETURNING q.contact_id
+      `,[sourceBinding,externalId,contactId]);
       if(promoted.rowCount){
         await client.query(`
           INSERT INTO crm.sepidyar_v1_proforma_delivery_events
             (source_binding,external_document_id,contact_id,event_type,actor_name)
           VALUES($1,$2,$3,'detected','تطبیق مشتری سپیدیار')
-        `,[sourceBinding,externalId,promoted.rows[0].id]);
+        `,[sourceBinding,externalId,contactId]);
       }
     }
-    const rawItems=row[spec.items];
-    if(!Array.isArray(rawItems))throw new SepidyarV1SyncServiceError('SEPIDYAR_V1_DOCUMENT_ITEMS_INVALID');
     const items=rawItems.map(itemValue=>{
       const item=recordObject(itemValue);
       return {
