@@ -282,6 +282,7 @@ export const CRM_NON_STAFF_ENDPOINTS = [
   { method: 'GET', path: '/api/v1/portal/customer/:identifier', guard: 'website-api-key' },
   { method: 'GET', path: '/api/v1/portal/customer/:identifier/operations', guard: 'website-api-key' },
   { method: 'GET', path: '/api/v1/portal/customer/:identifier/sepidar-proformas', guard: 'website-api-key' },
+  { method: 'POST', path: '/api/v1/portal/customer/:identifier/sepidar-proformas/:id/viewed', guard: 'website-api-key' },
   { method: 'POST', path: '/api/v1/portal/customer/:identifier/sepidar-proformas/:id/action', guard: 'website-api-key' },
   { method: 'GET', path: '/api/v1/portal/prices/:identifier', guard: 'website-api-key' },
   { method: 'POST', path: '/api/v1/webhooks/website/order', guard: 'website-api-key' },
