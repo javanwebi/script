@@ -210,3 +210,15 @@ test('rejects a missing direct sales-document array rather than treating it as e
   :Response.json({success:true,statusCode:200,data:{data:{quotations:[]}}});
  await assert.rejects(fetchSepidyarV1Resources(credentials,['quotations'],request),{code:'SEPIDYAR_V1_RESOURCE_SHAPE_INVALID'});
 });
+
+test('rejects repeated identical IDs across source pages before removal reconciliation',async()=>{
+ const request:typeof fetch=async(input,init)=>{
+  if(String(input).endsWith('/Login'))return Response.json({success:true,data:{token}});
+  const body=JSON.parse(String(init?.body));
+  const rows=body.skip===0?Array.from({length:100},(_,i)=>({stockID:i+1,title:'Warehouse '+(i+1)})):
+   [{stockID:100,title:'Warehouse 100'}];
+  return Response.json({success:true,data:{stocks:rows}});
+ };
+ await assert.rejects(fetchSepidyarV1Resources(credentials,['warehouses'],request),
+  {code:'SEPIDYAR_V1_DUPLICATE_ID_CONFLICT'});
+});

@@ -11,6 +11,7 @@ import { isIP } from 'node:net';
 import { filterRecordsByDataScope, hasStaffPermission, requireStaffAuth } from '../auth.ts';
 import { crmRepo } from '../db.ts';
 import { sepidarCustomerFeaturePolicy } from '../sepidarCustomerImport.ts';
+import { readSepidyarV1CustomerProfile } from '../sepidyarCustomerProfile.ts';
 import { verifySepidyarV1Login, SepidyarV1ReadError } from '../sepidyarV1ReadClient.ts';
 import { configureSepidyarV1Sync, runSepidyarV1SyncCycle, SepidyarV1SyncServiceError, resolveSepidyarV1ContactPartyRef, readSepidyarV1ReferencePage, readSepidyarV1SalesDocumentsPage } from '../sepidyarV1SyncService.ts';
 
@@ -259,12 +260,20 @@ export function createSepidarCustomerImportRouter({statusOnly=false,allowProvisi
               city,address,CASE WHEN $4::boolean THEN payment_profile_credit_limit ELSE NULL END AS payment_profile_credit_limit,created_at_date
             FROM crm.contacts
             WHERE source_system='sepidyar_v1' AND external_id LIKE 'sepidyar:'||$1||':%'
+              AND EXISTS (SELECT 1 FROM crm.sepidyar_v1_sync_snapshots s,
+                LATERAL jsonb_array_elements(s.rows) p(value)
+                WHERE s.source_binding=$1 AND s.resource='customers'
+                  AND 'sepidyar:'||$1||':'||(p.value->>'partyId')=crm.contacts.external_id)
             ORDER BY name,id LIMIT $2 OFFSET $3
           `,[row.source_binding,pageSize,offset,canReadFinancials]);
           const count=await client.query(`
             SELECT count(*)::int AS total,max(last_external_sync_at) AS read_at
             FROM crm.contacts
             WHERE source_system='sepidyar_v1' AND external_id LIKE 'sepidyar:'||$1||':%'
+              AND EXISTS (SELECT 1 FROM crm.sepidyar_v1_sync_snapshots s,
+                LATERAL jsonb_array_elements(s.rows) p(value)
+                WHERE s.source_binding=$1 AND s.resource='customers'
+                  AND 'sepidyar:'||$1||':'||(p.value->>'partyId')=crm.contacts.external_id)
           `,[row.source_binding]);
           records=result.rows;total=Number(count.rows[0]?.total??0);readAt=count.rows[0]?.read_at??null;
         }else if(resource==='products'){
@@ -352,6 +361,27 @@ export function createSepidarCustomerImportRouter({statusOnly=false,allowProvisi
       if(!data)return res.status(503).json({ok:false,code:'SEPIDAR_LEDGER_VIEW_UNAVAILABLE'});
       return res.json(data);
     }catch{return res.status(503).json({ok:false,code:'SEPIDAR_DOCUMENT_READ_FAILED'});}
+  });
+  router.get('/api/crm/contacts/:id/sepidyar-profile',requireStaffAuth,async(req,res)=>{
+    res.set('Cache-Control','no-store');
+    const auth=req.staffAuth;
+    if(!auth||!hasStaffPermission(auth,'contacts','view'))
+      return res.status(403).json({ok:false,code:'SEPIDYAR_V1_PROFILE_FORBIDDEN'});
+    const db=crmRepo.read();
+    const contact=db.contacts.find(item=>String(item.id)===String(req.params.id));
+    if(!contact||filterRecordsByDataScope(auth,[contact],db).length===0)
+      return res.status(404).json({ok:false,code:'SEPIDYAR_V1_PROFILE_NOT_FOUND'});
+    try{
+      const data=await transaction(async client=>{
+        const config=await client.query('SELECT source_binding FROM crm.sepidyar_v1_sync_config WHERE id=1 AND enabled=true');
+        if(!config.rows.length)return {status:'not_configured',customer:null,phones:[],addresses:[],readAt:null,phonesReadAt:null,addressesReadAt:null};
+        const binding=String(config.rows[0].source_binding);
+        const partyRef=await resolveSepidyarV1ContactPartyRef(client,binding,String(req.params.id));
+        if(partyRef===null)return {status:'not_linked',customer:null,phones:[],addresses:[],readAt:null,phonesReadAt:null,addressesReadAt:null};
+        return readSepidyarV1CustomerProfile(client,binding,partyRef,Boolean(auth.isSuperAdmin||auth.commercialLimits.canViewFinancials));
+      });
+      return res.json({ok:true,data});
+    }catch{return res.status(503).json({ok:false,code:'SEPIDYAR_V1_PROFILE_READ_FAILED'});}
   });
   router.get('/api/crm/contacts/:id/sepidyar-documents',requireStaffAuth,async(req,res)=>{
     res.set('Cache-Control','no-store');

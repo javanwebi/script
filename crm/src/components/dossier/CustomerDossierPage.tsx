@@ -82,6 +82,29 @@ const METHOD_LABELS: Record<PaymentMethodType, string> = {
   check: 'چکی',
 };
 
+const SEPIDYAR_PROFILE_LABELS:Record<string,string>={
+  partyId:'شناسه طرف حساب',type:'نوع شخص',name:'نام',lastName:'نام خانوادگی',title:'عنوان',code:'کد حسابداری',
+  economicCode:'کد اقتصادی',identificationCode:'شناسه ملی / کد ملی',registrationCode:'شماره ثبت',website:'وب‌سایت',
+  email:'ایمیل',phone:'تلفن',address:'آدرس',zipCode:'کد پستی',cityTitle:'شهر',provinceTitle:'استان',
+  locationRef:'شناسه منطقه',dlRef:'شناسه تفصیلی',isInBlacklist:'فهرست سیاه',isVendor:'تأمین‌کننده',
+  isBroker:'واسطه',isEmployee:'کارمند',isCustomer:'مشتری',customerGroupingRef:'شناسه گروه مشتری',
+  customerCategoryForTax:'گروه مالیاتی',vendorGroupingRef:'شناسه گروه تأمین‌کننده',brokerGroupingRef:'شناسه گروه واسطه',
+  birthDate:'تاریخ تولد',marriageDate:'تاریخ ازدواج',discountRate:'درصد تخفیف',maximumCredit:'سقف اعتبار',
+  hasCredit:'اعتبار فعال',creditCheckingType:'نوع کنترل اعتبار',brokerCommissionRate:'درصد پورسانت',
+  brokerOpeningBalance:'مانده افتتاحیه واسطه',brokerOpeningBalanceType:'نوع مانده افتتاحیه',
+  partyPhoneId:'شناسه تلفن',partyAddressId:'شناسه آدرس',partyRef:'شناسه مشتری',isMain:'اصلی'
+};
+function sourceValue(value:string|number|boolean|null){
+  return value===null||value===''?'—':typeof value==='boolean'?value?'بله':'خیر':String(value);
+}
+function SourceProfileFields({record}:{record:Record<string,string|number|boolean|null>}){
+  return <dl className="grid gap-2 text-xs">
+    {Object.entries(record).map(([field,value])=><div key={field} className="grid grid-cols-2 gap-2 border-b border-slate-100 pb-1">
+      <dt className="text-slate-500">{SEPIDYAR_PROFILE_LABELS[field]||field}</dt><dd className="text-slate-800 break-words">{sourceValue(value)}</dd>
+    </div>)}
+  </dl>;
+}
+
 export default function CustomerDossierPage({
   contact,
   bootstrap,
@@ -114,22 +137,44 @@ export default function CustomerDossierPage({
   useEffect(() => {
     const onSourceDocumentsUpdated=(event:Event)=>{
       const detail=(event as CustomEvent<{resource?:string}>).detail;
-      if(['quotations','invoices','returnedInvoices'].includes(String(detail?.resource||''))){
+      if(['customers','quotations','invoices','returnedInvoices'].includes(String(detail?.resource||''))){
         setSourceDocsRefresh(value=>value+1);
       }
     };
     window.addEventListener('crm:sepidyar-resource-updated',onSourceDocumentsUpdated);
     return()=>window.removeEventListener('crm:sepidyar-resource-updated',onSourceDocumentsUpdated);
   },[]);
+  const [customerSourceStatus,setCustomerSourceStatus]=useState('unknown');
+  const [sourceProfile,setSourceProfile]=useState<Awaited<ReturnType<typeof crmApi.sepidyarV1CustomerProfile>>['data']|null>(null);
+  const [sourceProfileRefresh,setSourceProfileRefresh]=useState(0);
+  useEffect(()=>{
+    const onProfileUpdated=(event:Event)=>{
+      const resource=(event as CustomEvent<{resource?:string}>).detail?.resource;
+      if(['customers','partyPhones','partyAddresses'].includes(String(resource)))setSourceProfileRefresh(value=>value+1);
+    };
+    window.addEventListener('crm:sepidyar-resource-updated',onProfileUpdated);
+    return()=>window.removeEventListener('crm:sepidyar-resource-updated',onProfileUpdated);
+  },[]);
+  useEffect(()=>{
+    const controller=new AbortController();
+    crmApi.sepidyarV1CustomerProfile(contact.id,controller.signal).then(result=>{
+      if(!controller.signal.aborted)setSourceProfile(result.data);
+    }).catch(()=>{});
+    return()=>controller.abort();
+  },[contact.id,sourceProfileRefresh]);
+  useEffect(()=>{setSourceProfile(null);},[contact.id]);
   useEffect(() => {
     const controller = new AbortController();
+    setCustomerSourceStatus('unknown');
     setSourceDocsStatus('loading');
     crmApi.sepidyarV1CustomerDocuments(contact.id,sourceDocsPage,25,controller.signal)
       .then(async result => {
         if(controller.signal.aborted)return;
+        setCustomerSourceStatus(result.data.customerSourceStatus||'unknown');
         // Retain the existing historical ledger for contacts without a native
         // binding. Never combine the two lists or duplicate document counts.
-        if(result.data.status==='not_linked'||(result.data.status==='ok'&&result.data.total===0)){
+        // A linked V1 source returning zero is authoritative; never resurrect deleted docs from a legacy cache.
+        if(result.data.status==='not_linked'){
           try{
             const legacy=await crmApi.fetchSepidarCustomerDocuments(contact.id,(sourceDocsPage-1)*25,25,controller.signal);
             if(controller.signal.aborted)return;
@@ -740,6 +785,20 @@ export default function CustomerDossierPage({
                 </div>
               </div>
 
+              {sourceProfile&&['ok','missing_in_source','pending'].includes(sourceProfile.status)&&<details className="border border-slate-200 rounded-md p-3 text-xs">
+                <summary className="cursor-pointer font-bold text-slate-800">اطلاعات ثبت‌شده در سپیدیار</summary>
+                <div className="mt-3 space-y-3">
+                  {sourceProfile.status==='missing_in_source'?<p className="text-amber-700">مشتری در آخرین دریافت سپیدیار یافت نشد؛ پرونده CRM برای حفظ سوابق باقی مانده است.</p>:
+                    sourceProfile.status==='pending'?<p className="text-slate-500">منتظر اولین دریافت معتبر از سپیدیار</p>:null}
+                  {sourceProfile.customer&&<SourceProfileFields record={sourceProfile.customer}/>}
+                  <div className="font-semibold text-slate-700">شماره‌های تماس ({toPersianDigits(sourceProfile.phones.length)})</div>
+                  {sourceProfile.phones.map((phone,index)=><div key={String(phone.partyPhoneId??index)} className="rounded border border-slate-100 p-2"><SourceProfileFields record={phone}/></div>)}
+                  <div className="font-semibold text-slate-700">آدرس‌ها ({toPersianDigits(sourceProfile.addresses.length)})</div>
+                  {sourceProfile.addresses.map((address,index)=><div key={String(address.partyAddressId??index)} className="rounded border border-slate-100 p-2"><SourceProfileFields record={address}/></div>)}
+                  {sourceProfile.readAt&&<p className="text-[10px] text-slate-500">آخرین دریافت: {new Date(sourceProfile.readAt).toLocaleString('fa-IR')}</p>}
+                </div>
+              </details>}
+
               {/* Recurring Follow-Up Trigger & Status */}
               <div className="pt-2 border-t border-slate-100">
                 <div className="flex items-center justify-between gap-2">
@@ -1334,6 +1393,7 @@ export default function CustomerDossierPage({
                   <span className="rounded-full bg-rose-50 px-2.5 py-1 text-rose-800">برگشت فاکتور: {toPersianDigits(sourceDocsCounts.returnedInvoices)}</span>
                 </div>
               )}
+              {customerSourceStatus==='missing_in_source'&&<p className="text-xs text-amber-700">مشتری در آخرین دریافت کامل سپیدیار یافت نشد؛ پرونده و سوابق CRM محفوظ است.</p>}
               {sourceDocsStatus === 'loading' ? (
                 <p className="text-xs text-slate-400">در حال دریافت اسناد همگام‌شده…</p>
               ) : sourceDocsStatus === 'not_configured' || sourceDocsStatus === 'not_selected' ? (
@@ -1354,7 +1414,7 @@ export default function CustomerDossierPage({
                       <summary className="cursor-pointer list-none p-3 hover:bg-slate-50 flex items-center justify-between gap-2">
                         <div className="min-w-0">
                           <div className="text-xs font-bold text-slate-800">{kind} #{toPersianDigits(doc.document_number||doc.external_id)}</div>
-                          <div className="text-[11px] text-slate-500">{doc.document_date||'تاریخ نامشخص'} · {toPersianDigits(doc.item_count??rows.length)} قلم{doc.closed?' · بسته‌شده':''}</div>
+                          <div className="text-[11px] text-slate-500">{doc.document_date||'تاریخ نامشخص'} · {toPersianDigits(doc.item_count??rows.length)} قلم{doc.source_missing?' · در منبع یافت نشد':doc.closed?' · بسته‌شده':''}</div>
                         </div>
                         <div className="text-left shrink-0">
                           <div className="text-xs font-semibold text-slate-700 tabular-nums">{amount!=null?formatSourceAmount(amount):'مبلغ محدود'}</div>

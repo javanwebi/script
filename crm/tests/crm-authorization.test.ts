@@ -146,6 +146,14 @@ test('Sepidar customer financial data requires contact scope and finance permiss
   assert.equal(authorizeCrmEndpoint('GET','/api/crm/contacts/c-a/sepidar',salesA,{params:{id:'c-a'}} as any,state).allowed,false);
 });
 
+test('Sepidyar source profiles require assigned customer access and contacts view permission',()=>{
+  const state=db();
+  const read=(id:string,actor:EffectiveStaffContext)=>authorizeCrmEndpoint('GET','/api/crm/contacts/'+id+'/sepidyar-profile',actor,{params:{id}} as any,state);
+  assert.equal(read('c-a',salesA).allowed,true);
+  assert.equal(read('c-b',salesA).allowed,false);
+  assert.equal(read('c-a',staff('u-sales-a','Sales A',{})).allowed,false);
+});
+
 test('salesperson reads, mutations, and referenced child writes stay within assigned customer records', () => {
   const state = db();
   assert.deepEqual(filterCrmRecordsByScope(state.contacts, salesA, state).map((row: any) => row.id), ['c-a']);
