@@ -1070,6 +1070,8 @@ export interface UnifiedFeedItem {
 }
 
 interface UnifiedTimelineFeedProps {
+  heading?: string;
+  categories?: UnifiedFeedItem['category'][];
   items: UnifiedFeedItem[];
   pinnedNotes: DossierNote[];
   onTogglePinNote: (note: DossierNote) => Promise<void>;
@@ -1089,6 +1091,8 @@ const FEED_TABS: { id: 'all' | UnifiedFeedItem['category']; label: string }[] = 
 ];
 
 export function UnifiedTimelineFeed({
+  heading = 'تاریخچه و سابقه پرونده',
+  categories,
   items,
   pinnedNotes,
   onTogglePinNote,
@@ -1100,7 +1104,8 @@ export function UnifiedTimelineFeed({
   const [search, setSearch] = useState('');
   const [sortDesc, setSortDesc] = useState(true);
 
-  const filtered = items
+  const availableItems = categories ? items.filter(item => categories.includes(item.category)) : items;
+  const filtered = availableItems
     .filter((it) => filterTab === 'all' || it.category === filterTab)
     .filter((it) => {
       if (!search.trim()) return true;
@@ -1138,7 +1143,7 @@ export function UnifiedTimelineFeed({
     <section className="space-y-4">
       <div className="flex items-center justify-center">
         <span className="px-4 py-1 rounded bg-crm-g600 text-white text-xs font-semibold">
-          تاریخچه و سابقه پرونده
+          {heading}
         </span>
       </div>
 
@@ -1174,9 +1179,9 @@ export function UnifiedTimelineFeed({
       {/* Filter Tabs & Search Controls */}
       <div className="bg-white border border-crm-g200 rounded-lg p-3 flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
         <div className="flex items-center gap-1 overflow-x-auto pb-1 lg:pb-0">
-          {FEED_TABS.map((t) => {
+          {FEED_TABS.filter(t=>t.id === 'all' || !categories || categories.includes(t.id)).map((t) => {
             const count =
-              t.id === 'all' ? items.length : items.filter((i) => i.category === t.id).length;
+              t.id === 'all' ? availableItems.length : availableItems.filter((i) => i.category === t.id).length;
             const active = filterTab === t.id;
             return (
               <button

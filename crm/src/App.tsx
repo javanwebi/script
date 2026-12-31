@@ -1126,6 +1126,7 @@ export default function App() {
                 if (contact) {
                   return (
                     <CustomerDossierPage
+                      key={contact.id}
                       contact={contact}
                       bootstrap={bootstrap}
                       isPinned={isRecordPinned('contact', contact.id)}

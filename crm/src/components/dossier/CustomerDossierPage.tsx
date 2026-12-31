@@ -1,6 +1,6 @@
 import SepidarCustomerPanel from './SepidarCustomerPanel';
 import DossierForzaSummary from './DossierForzaSummary';
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import {
   User,
   Building2,
@@ -48,6 +48,18 @@ import {
   UnifiedFeedItem,
   UnifiedTimelineFeed,
 } from './DossierSharedBlocks';
+
+type CustomerWorkspace = 'overview' | 'profile' | 'sales' | 'documents' | 'finance' | 'followup' | 'files' | 'history';
+const CUSTOMER_WORKSPACES = [
+  {id:'overview',label:'خلاصه',icon:User},
+  {id:'profile',label:'مشخصات مشتری',icon:Building2},
+  {id:'sales',label:'فروش و سفارش‌ها',icon:Package},
+  {id:'documents',label:'اسناد فروش',icon:FileText},
+  {id:'finance',label:'مالی و اعتبار',icon:CreditCard},
+  {id:'followup',label:'پیگیری‌ها',icon:Clock},
+  {id:'files',label:'پیوست‌ها و رسیدها',icon:Copy},
+  {id:'history',label:'تاریخچه',icon:RefreshCw},
+] satisfies {id:CustomerWorkspace;label:string;icon:typeof User}[];
 
 interface CustomerDossierPageProps {
   contact: ContactItem;
@@ -117,6 +129,9 @@ export default function CustomerDossierPage({
   onOpenAddDeal,
   onShowToast,
 }: CustomerDossierPageProps) {
+  const [activeWorkspace, setActiveWorkspace] = useState<CustomerWorkspace>('overview');
+  const workspaceScrollRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { workspaceScrollRef.current?.scrollTo({top:0}); }, [activeWorkspace]);
   // On-demand edit overlays (never cluttering default reading view!)
   const [editModalMode, setEditModalMode] = useState<'profile' | 'pricing' | 'portal' | null>(null);
   const [editingDescription, setEditingDescription] = useState(false);
@@ -322,65 +337,13 @@ export default function CustomerDossierPage({
     [bootstrap.payments, contact.id]
   );
 
-  // ISS-017: Include Sepidar documents in customer purchase totals.
-  // Sepidar invoices (from sourceDocs) are included alongside CRM finalInvoices
-  // so customer totals reflect the full accounting document coverage.
-  const healthSummary = useMemo(() => {
-    const confirmedOrders = orders.filter((o: any) => o.status !== 'cancelled');
-    const invoiceOrderIds = new Set(invoices.flatMap((invoice: any) => [invoice.orderId, ...orders.filter((order: any) => order.finalInvoiceId === invoice.id).map((order: any) => order.id)].filter(Boolean)) as string[]);
-    const ordersWithoutInvoice = confirmedOrders.filter((order: any) => !invoiceOrderIds.has(order.id));
-    
-    // Include Sepidar documents (invoices) in sales count
-    const sepidarInvoices = (sourceDocs || []).filter((d: any) => d.resource === 'invoices' || d.resource === 'invoice');
-    const totalSalesCount = ordersWithoutInvoice.length + invoices.length + sepidarInvoices.length;
-    
-    const salesByCurrency = new Map<'IRR' | 'TOMAN', number>();
-    let unknownCurrencySalesCount = 0;
-    [...ordersWithoutInvoice.map((row: any) => ({ amount: Number(row.payableAmount) || 0, currency: row.currency })),
-      ...invoices.map((row: any) => ({ amount: Number(row.payableAmount) || 0, currency: row.currency })),
-      ...sepidarInvoices.map((row: any) => ({ amount: Number(row.amount || row.payableAmount || 0) || 0, currency: row.currency || 'IRR' }))]
-      .forEach(({ amount, currency }) => {
-        if (currency !== 'IRR' && currency !== 'TOMAN') { unknownCurrencySalesCount += 1; return; }
-        salesByCurrency.set(currency, (salesByCurrency.get(currency) || 0) + amount);
-      });
-    const currencySummaries = [...salesByCurrency].map(([currency, amount]) => formatCurrency(amount, currency));
-    if (unknownCurrencySalesCount) currencySummaries.push(`${toPersianDigits(unknownCurrencySalesCount)} سند با واحد پول نامشخص`);
-    const salesAmountSummary = currencySummaries.join(' + ') || 'مبلغ/واحد پول نامشخص';
-
-    const latestOrderDate = confirmedOrders
-      .map((o: any) => Date.parse(o.createdAt || ''))
-      .filter((t: number) => Number.isFinite(t))
-      .sort((a: number, b: number) => b - a)[0];
-
-    const daysSinceLastBuy = latestOrderDate
-      ? Math.max(0, Math.floor((Date.now() - latestOrderDate) / (24 * 60 * 60 * 1000)))
-      : null;
-
-    if (totalSalesCount === 0) {
-      return {
-        tone: 'neutral' as const,
-        headline: 'این مشتری هنوز خرید موفقی ثبت نکرده است.',
-        detail:
-          proformas.length > 0
-            ? `${toPersianDigits(proformas.length)} پیش‌فاکتور در جریان دارد.`
-            : 'برای شروع همکاری می‌توانید فروش سریع یا پیش‌فاکتور ثبت کنید.',
-      };
-    }
-
-    if (daysSinceLastBuy !== null && daysSinceLastBuy > 60) {
-      return {
-        tone: 'warning' as const,
-        headline: `هشدار رکود خرید · ${toPersianDigits(daysSinceLastBuy)} روز از آخرین سفارش گذشته`,
-        detail: `مجموع خرید قطعی: ${salesAmountSummary}`,
-      };
-    }
-
-    return {
-      tone: 'healthy' as const,
-      headline: `مشتری فعال · ${toPersianDigits(totalSalesCount)} خرید ثبت‌شده`,
-      detail: `${daysSinceLastBuy !== null ? `آخرین خرید ${toPersianDigits(daysSinceLastBuy)} روز پیش · ` : ''}حجم کل: ${salesAmountSummary}`,
-    };
-  }, [orders, invoices, sourceDocs, proformas.length]);
+  // This dossier receives a scoped CRM snapshot and one page of source documents.
+  // Never sum the page with CRM invoices or infer missing currencies.
+  const healthSummary = useMemo(() => ({
+    tone: 'neutral' as 'neutral' | 'warning' | 'healthy',
+    headline: 'سوابق فروش قابل مشاهده',
+    detail: `${toPersianDigits(orders.length)} سفارش CRM · ${toPersianDigits(proformas.length)} پیش‌فاکتور CRM · ${toPersianDigits(invoices.length)} فاکتور داخلی`,
+  }), [orders.length, proformas.length, invoices.length]);
 
   const activePriceList = bootstrap.priceLists.find((p) => p.id === contact.priceListId);
 
@@ -734,12 +697,56 @@ export default function CustomerDossierPage({
         }
       />
 
-      {/* Full-Page 2-Column Dossier Layout */}
-      <div className="flex-1 overflow-y-auto p-4 md:p-6">
-        <div className="max-w-[1440px] mx-auto grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-          {/* RIGHT CONTEXTUAL RAIL (360px / 4 cols) */}
-          <aside className="lg:col-span-4 xl:col-span-4 space-y-4">
-            {/* 1. Identity + Recurring Follow-up + Health Status Card */}
+      {/* Customer workspace: one task-oriented section at a time. */}
+      <nav aria-label="بخش‌های پرونده مشتری" className="shrink-0 bg-white border-b border-crm-g200 px-3 py-2 md:px-6">
+        <div className="max-w-[1440px] mx-auto grid grid-cols-3 sm:grid-cols-4 lg:flex lg:flex-wrap gap-1">
+          {CUSTOMER_WORKSPACES.map(({id, label, icon: Icon}) => (
+            <button type="button" key={id} aria-current={activeWorkspace === id ? 'page' : undefined}
+              onClick={() => setActiveWorkspace(id)}
+              className={`min-h-11 flex flex-col lg:flex-row items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-xs lg:text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#E56B1E] ${activeWorkspace === id ? 'bg-crm-brand-soft text-[#A74813] font-bold' : 'text-crm-g600 hover:bg-crm-g50'}`}>
+              <Icon className="w-4 h-4 shrink-0" />
+              <span className="text-center leading-snug">{label}</span>
+            </button>
+          ))}
+        </div>
+      </nav>
+      <div className="flex-1 min-h-0 overflow-y-auto p-3 md:p-5" ref={workspaceScrollRef}>
+        <div className="max-w-[1440px] mx-auto space-y-4">
+          <section hidden={activeWorkspace !== 'overview'}>
+            <div className="grid gap-4 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] items-start">
+              <div className="bg-white border border-crm-g200 rounded-xl p-4 md:p-5 space-y-4">
+                <div>
+                  <h2 className="font-bold text-base text-crm-g800">میز کار مشتری</h2>
+                  <p className="text-xs text-crm-g500 mt-1">کار بعدی را انتخاب کنید.</p>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {[
+                    {id:'followup' as const, label:'پیگیری مشتری', detail:toPersianDigits(activities.filter(a=>!a.isDone).length)+' فعالیت باز قابل مشاهده', icon:Clock},
+                    {id:'sales' as const, label:'بررسی فروش و سفارش‌ها', detail:toPersianDigits(orders.length)+' سفارش و '+toPersianDigits(proformas.length)+' پیش‌فاکتور CRM قابل مشاهده', icon:Package},
+                    {id:'documents' as const, label:'مشاهده اسناد فروش', detail:sourceDocsStatus === 'ok' ? toPersianDigits(sourceDocsTotal)+' سند سپیدیار' : 'بررسی وضعیت دریافت اسناد', icon:FileText},
+                    {id:'finance' as const, label:'بررسی مالی و اعتبار', detail:'شرایط پرداخت و سوابق مالی', icon:CreditCard},
+                    {id:'files' as const, label:'پیوست‌ها و رسیدها', detail:toPersianDigits(attachments.length)+' فایل قابل مشاهده', icon:Copy},
+                    {id:'profile' as const, label:'مشخصات و ارتباط با مشتری', detail:'اطلاعات هویتی و راه‌های ارتباط', icon:User},
+                  ].map(({id,label,detail,icon:Icon})=>(
+                    <button type="button" key={id} onClick={()=>setActiveWorkspace(id)} className="min-w-0 text-right flex items-start gap-3 rounded-xl border border-crm-g200 p-3 hover:border-[#E56B1E] hover:bg-crm-g50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#E56B1E]">
+                      <span className="rounded-lg bg-crm-brand-soft text-[#A74813] p-2 shrink-0"><Icon className="w-5 h-5" /></span>
+                      <span className="min-w-0"><span className="block text-sm font-bold text-crm-g800">{label}</span><span className="block text-xs text-crm-g500 leading-relaxed mt-1">{detail}</span></span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="bg-white border border-crm-g200 rounded-xl p-4 md:p-5 space-y-3">
+                <h2 className="font-bold text-sm text-crm-g800">پیگیری‌های باز</h2>
+                {activities.some(a=>!a.isDone) ? <ul className="divide-y divide-crm-g100">
+                  {activities.filter(a=>!a.isDone).slice(0,4).map(a=><li key={a.id} className="py-2"><button type="button" onClick={()=>setActiveWorkspace('followup')} className="w-full text-right hover:text-[#A74813]"><span className="block text-sm font-medium">{a.title}</span><span className="block text-xs text-crm-g500 mt-1">{[a.date,a.time,a.owner].filter(Boolean).join(' · ') || 'زمان یا مسئول ثبت نشده'}</span></button></li>)}
+                </ul> : <p className="text-xs text-crm-g500">فعالیت باز قابل مشاهده‌ای وجود ندارد.</p>}
+                <button type="button" onClick={()=>{setActiveWorkspace('followup');setComposerDefaultTab('activity');setComposerKey(k=>k+1);}} className="w-full min-h-11 rounded-lg bg-[#E56B1E] text-white text-sm font-semibold">ثبت پیگیری جدید</button>
+              </div>
+            </div>
+          </section>
+          <section hidden={activeWorkspace !== 'profile'}>
+            <div className="grid gap-4 xl:grid-cols-2 items-start">
+              <div className="min-w-0 space-y-4">{/* 1. Identity + Recurring Follow-up + Health Status Card */}
             <div className="bg-white border border-crm-g200 rounded-lg p-4 space-y-4">
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-center gap-3 min-w-0">
@@ -962,8 +969,7 @@ export default function CustomerDossierPage({
                 )}
               </div>
             </div>
-
-            {/* 2. Contact Info & Quick Communication Card */}
+{/* 2. Contact Info & Quick Communication Card */}
             <div className="bg-white border border-crm-g200 rounded-lg p-4 space-y-3">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-1.5">
@@ -1086,75 +1092,8 @@ export default function CustomerDossierPage({
                   </div>
                 ))}
               </div>
-            </div>
-
-            {/* 3. Pricing Grade, Credit & Website Portal Summary Card */}
-            <div className="bg-white border border-crm-g200 rounded-lg p-4 space-y-3">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-1.5">
-                  <CreditCard className="w-4 h-4 text-crm-g400" />
-                  <h3 className="text-xs font-bold text-crm-g800">گرید قیمت، اعتبار و پنل سایت</h3>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => openEditOverlay('pricing')}
-                  className="text-[11px] font-medium text-[#E56B1E] hover:underline cursor-pointer"
-                >
-                  تنظیم شرایط
-                </button>
-              </div>
-
-              <div className="space-y-2 text-xs">
-                <div className="flex items-center justify-between">
-                  <span className="text-crm-g500">لیست قیمت فعال</span>
-                  <span className="font-bold text-crm-g900">
-                    {activePriceList ? `${activePriceList.name} (گرید ${activePriceList.code})` : `گرید ${contact.gradeCode || 'E'}`}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-crm-g500">روش‌های مجاز فروش</span>
-                  <span className="font-medium text-crm-g800">
-                    {contact.paymentProfile?.allowedMethods?.length
-                      ? contact.paymentProfile.allowedMethods.map((m) => METHOD_LABELS[m] || m).join(' · ')
-                      : 'روش مجاز ثبت نشده'}
-                  </span>
-                </div>
-                {creditLimit > 0 && (
-                  <div className="pt-1 space-y-1">
-                    <div className="flex items-center justify-between text-[11px] tabular-nums">
-                      <span className="text-crm-g500">مصرف سقف اعتبار</span>
-                      <span className="font-semibold text-crm-g800">
-                        {formatPersianNumber(creditUsed)} / {formatPersianNumber(creditLimit)} · واحد پروفایل تأیید نشده
-                      </span>
-                    </div>
-                    <div className="h-1.5 bg-crm-g100 rounded-full overflow-hidden">
-                      <div
-                        className={`h-full rounded-full ${
-                          creditPercent >= 85 ? 'bg-crm-danger' : 'bg-[#E56B1E]'
-                        }`}
-                        style={{ width: `${creditPercent}%` }}
-                      />
-                    </div>
-                  </div>
-                )}
-
-                <div className="pt-2 border-t border-crm-g100 flex items-center justify-between">
-                  <span className="text-crm-g500 flex items-center gap-1">
-                    <Globe className="w-3.5 h-3.5" />
-                    پنل سایت sanatpish.com
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => openEditOverlay('portal')}
-                    className="text-[11px] font-semibold text-[#E56B1E] hover:underline cursor-pointer"
-                  >
-                    {contact.portalAccount?.enabled ? 'فعال · مدیریت' : 'فعال‌سازی پنل'}
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            {/* 4. Dynamic Custom Fields Card */}
+            </div></div>
+              <div className="min-w-0 space-y-4">{/* 4. Dynamic Custom Fields Card */}
             <CustomFieldsCard
               entityType="contact"
               entityId={contact.id}
@@ -1163,49 +1102,7 @@ export default function CustomerDossierPage({
               onChanged={onRefresh}
               onShowToast={onShowToast}
             />
-
-            {/* 5. Active Deals Card */}
-            <div className="bg-white border border-crm-g200 rounded-lg p-4 space-y-3">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-1.5">
-                  <Briefcase className="w-4 h-4 text-crm-g400" />
-                  <h3 className="text-xs font-bold text-crm-g800">
-                    معاملات جاری ({toPersianDigits(deals.length)})
-                  </h3>
-                </div>
-                <button
-                  type="button"
-                  onClick={onOpenAddDeal}
-                  className="p-1 rounded border border-crm-g200 text-crm-g600 hover:bg-crm-g50 cursor-pointer"
-                  title="افزودن معامله جدید"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                </button>
-              </div>
-              {deals.length === 0 ? (
-                <p className="text-xs text-crm-g400">معامله‌ای برای این مشتری ثبت نشده است.</p>
-              ) : (
-                <div className="divide-y divide-crm-g100">
-                  {deals.slice(0, 5).map((dl) => (
-                    <button
-                      key={dl.id}
-                      type="button"
-                      onClick={() => onOpenDossier('deal', dl.id)}
-                      className="w-full py-2 text-right hover:bg-crm-g50 rounded px-1.5 -mx-1.5 transition-colors cursor-pointer block"
-                    >
-                      <div className="text-xs font-bold text-crm-g800 truncate">{dl.title}</div>
-                      <div className="text-[11px] text-crm-g500 mt-0.5 tabular-nums flex items-center gap-1.5">
-                        <span>{formatPersianNumber(dl.amount)} · واحد معامله مشخص نشده</span>
-                        <span>·</span>
-                        <span>{dl.stageName || 'در جریان'}</span>
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            {/* 6. Colleagues / Related Persons Card */}
+{/* 6. Colleagues / Related Persons Card */}
             <div className="bg-white border border-crm-g200 rounded-lg p-4 space-y-3">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-1.5">
@@ -1283,14 +1180,58 @@ export default function CustomerDossierPage({
                 </div>
               )}
             </div>
-
-            {/* 7. Recent Proformas, Orders & Industrial Factories */}
+<DossierForzaSummary key={'forza-'+contact.id} contactId={contact.id} />
+            <SepidarCustomerPanel key={contact.id} contactId={contact.id} /></div>
+            </div>
+          </section>
+          <section hidden={activeWorkspace !== 'sales'}>
+            <div className="grid gap-4 xl:grid-cols-2 items-start">{/* 5. Active Deals Card */}
+            <div className="bg-white border border-crm-g200 rounded-lg p-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-1.5">
+                  <Briefcase className="w-4 h-4 text-crm-g400" />
+                  <h3 className="text-xs font-bold text-crm-g800">
+                    معاملات قابل مشاهده ({toPersianDigits(deals.length)})
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={onOpenAddDeal}
+                  className="p-1 rounded border border-crm-g200 text-crm-g600 hover:bg-crm-g50 cursor-pointer"
+                  title="افزودن معامله جدید"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                </button>
+              </div>
+              {deals.length === 0 ? (
+                <p className="text-xs text-crm-g400">معامله‌ای برای این مشتری ثبت نشده است.</p>
+              ) : (
+                <div className="divide-y divide-crm-g100">
+                  {deals.map((dl) => (
+                    <button
+                      key={dl.id}
+                      type="button"
+                      onClick={() => onOpenDossier('deal', dl.id)}
+                      className="w-full py-2 text-right hover:bg-crm-g50 rounded px-1.5 -mx-1.5 transition-colors cursor-pointer block"
+                    >
+                      <div className="text-xs font-bold text-crm-g800 truncate">{dl.title}</div>
+                      <div className="text-[11px] text-crm-g500 mt-0.5 tabular-nums flex items-center gap-1.5">
+                        <span>{formatPersianNumber(dl.amount)} · واحد معامله مشخص نشده</span>
+                        <span>·</span>
+                        <span>{dl.stageName || 'در جریان'}</span>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+{/* 7. Recent Proformas, Orders & Industrial Factories */}
             <div className="bg-white border border-crm-g200 rounded-lg p-4 space-y-3">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-1.5">
                   <Package className="w-4 h-4 text-crm-g400" />
                   <h3 className="text-xs font-bold text-crm-g800">
-                    سفارش‌ها، پیش‌فاکتورها و کارخانه‌ها
+                    سفارش‌ها، پیش‌فاکتورهای CRM و کارخانه‌ها
                   </h3>
                 </div>
                 <span className="text-[11px] text-crm-g400 tabular-nums">
@@ -1302,7 +1243,7 @@ export default function CustomerDossierPage({
                 <p className="text-xs text-crm-g400">سفارش، پیش‌فاکتور یا کارخانه‌ای متصل نشده است.</p>
               ) : (
                 <div className="space-y-2">
-                  {orders.slice(0, 3).map((ord: any) => (
+                  {orders.map((ord: any) => (
                     <button
                       key={ord.id}
                       type="button"
@@ -1319,7 +1260,7 @@ export default function CustomerDossierPage({
                     </button>
                   ))}
 
-                  {proformas.slice(0, 3).map((pf) => (
+                  {proformas.map((pf) => (
                     <button
                       key={pf.id}
                       type="button"
@@ -1355,36 +1296,17 @@ export default function CustomerDossierPage({
                   ))}
                 </div>
               )}
-            </div>
-
-          </aside>
-
-          {/* LEFT INTERACTIVE WORKSPACE (70% / 8 cols) */}
-          <main className="lg:col-span-8 xl:col-span-8 space-y-5">
-            <DossierForzaSummary key={'forza-'+contact.id} contactId={contact.id} />
-            <SepidarCustomerPanel key={contact.id} contactId={contact.id} />
-            {/* Inline Activity / Note / Attachment Composer */}
-            <DossierInlineComposer
-              openSignal={composerKey}
-              entityType="contact"
-              entityId={contact.id}
-              contactId={contact.id}
-              personName={contact.name}
-              personMobile={contact.mobile}
-              companyName={contact.companyName}
-              defaultOpenTab={composerDefaultTab}
-              onChanged={onRefresh}
-              onShowToast={onShowToast}
-            />
-
+            </div></div>
+          </section>
+          <section hidden={activeWorkspace !== 'documents'} className="space-y-4">
             {/* Read-only source documents imported from Sepidyar; kept separate from CRM-issued documents. */}
             <div className="bg-white border border-crm-g200 rounded-lg p-4 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5">
                   <FileText className="w-4 h-4 text-crm-g400" />
-                  <h3 className="text-xs font-bold text-crm-g800">اسناد سپیدیار در کارپوشه مشتری</h3>
+                  <h3 className="text-xs font-bold text-crm-g800">اسناد رسمی سپیدیار</h3>
                 </div>
-                <span className="text-[11px] text-crm-g400 tabular-nums">{toPersianDigits(sourceDocsTotal)} سند</span>
+                <span className="text-[11px] text-crm-g400 tabular-nums">{sourceDocsStatus === 'ok' ? toPersianDigits(sourceDocsTotal) + ' سند' : '—'}</span>
               </div>
               {sourceDocsStatus === 'ok' && sourceDocsCountsAvailable && (
                 <div className="flex flex-wrap gap-2 text-[10px]">
@@ -1464,7 +1386,90 @@ export default function CustomerDossierPage({
               )}
               <p className="text-[10px] text-crm-g400">اسناد منبع فقط خواندنی هستند و از پیش‌فاکتورهای صادرشده در CRM جدا نگهداری می‌شوند.</p>
             </div>
+          </section>
+          <section hidden={activeWorkspace !== 'finance'} className="space-y-4">
+            {/* 3. Pricing Grade, Credit & Website Portal Summary Card */}
+            <div className="bg-white border border-crm-g200 rounded-lg p-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-1.5">
+                  <CreditCard className="w-4 h-4 text-crm-g400" />
+                  <h3 className="text-xs font-bold text-crm-g800">گرید قیمت، اعتبار و پنل سایت</h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => openEditOverlay('pricing')}
+                  className="text-[11px] font-medium text-[#E56B1E] hover:underline cursor-pointer"
+                >
+                  تنظیم شرایط
+                </button>
+              </div>
 
+              <div className="space-y-2 text-xs">
+                <div className="flex items-center justify-between">
+                  <span className="text-crm-g500">لیست قیمت فعال</span>
+                  <span className="font-bold text-crm-g900">
+                    {activePriceList ? `${activePriceList.name} (گرید ${activePriceList.code})` : `گرید ${contact.gradeCode || 'E'}`}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-crm-g500">روش‌های مجاز فروش</span>
+                  <span className="font-medium text-crm-g800">
+                    {contact.paymentProfile?.allowedMethods?.length
+                      ? contact.paymentProfile.allowedMethods.map((m) => METHOD_LABELS[m] || m).join(' · ')
+                      : 'روش مجاز ثبت نشده'}
+                  </span>
+                </div>
+                {creditLimit > 0 && (
+                  <div className="pt-1 space-y-1">
+                    <div className="flex items-center justify-between text-[11px] tabular-nums">
+                      <span className="text-crm-g500">مصرف سقف اعتبار</span>
+                      <span className="font-semibold text-crm-g800">
+                        {formatPersianNumber(creditUsed)} / {formatPersianNumber(creditLimit)} · واحد پروفایل تأیید نشده
+                      </span>
+                    </div>
+                    <div className="h-1.5 bg-crm-g100 rounded-full overflow-hidden">
+                      <div
+                        className={`h-full rounded-full ${
+                          creditPercent >= 85 ? 'bg-crm-danger' : 'bg-[#E56B1E]'
+                        }`}
+                        style={{ width: `${creditPercent}%` }}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                <div className="pt-2 border-t border-crm-g100 flex items-center justify-between">
+                  <span className="text-crm-g500 flex items-center gap-1">
+                    <Globe className="w-3.5 h-3.5" />
+                    پنل سایت sanatpish.com
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => openEditOverlay('portal')}
+                    className="text-[11px] font-semibold text-[#E56B1E] hover:underline cursor-pointer"
+                  >
+                    {contact.portalAccount?.enabled ? 'فعال · مدیریت' : 'فعال‌سازی پنل'}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </section>
+          <section hidden={activeWorkspace !== 'followup' && activeWorkspace !== 'files'} className="space-y-4">
+            {/* Inline Activity / Note / Attachment Composer */}
+            <DossierInlineComposer
+              openSignal={composerKey}
+              entityType="contact"
+              entityId={contact.id}
+              contactId={contact.id}
+              personName={contact.name}
+              personMobile={contact.mobile}
+              companyName={contact.companyName}
+              defaultOpenTab={composerDefaultTab}
+              onChanged={onRefresh}
+              onShowToast={onShowToast}
+            />
+          </section>
+          <section hidden={activeWorkspace !== 'followup'} className="space-y-4">
             {/* Scheduled Activities */}
             <ScheduledActivitiesPanel
               activities={activities}
@@ -1478,11 +1483,15 @@ export default function CustomerDossierPage({
                 setComposerKey((k) => k + 1);
               }}
             />
-
-            {/* Unified Filterable History & Timeline */}
+          </section>
+          {(['history','followup','files','finance','documents'] as CustomerWorkspace[]).includes(activeWorkspace) && (
+            
             <UnifiedTimelineFeed
+              key={activeWorkspace}
               items={unifiedFeed}
-              pinnedNotes={notes.filter((n) => n.isPinned)}
+              heading={activeWorkspace === 'files' ? 'پیوست‌ها و رسیدها' : activeWorkspace === 'followup' ? 'فعالیت‌ها و یادداشت‌ها' : activeWorkspace === 'finance' ? 'سوابق مالی قابل مشاهده' : activeWorkspace === 'documents' ? 'اسناد داخلی CRM' : 'تاریخچه پرونده'}
+              categories={activeWorkspace === 'files' ? ['attachment'] : activeWorkspace === 'followup' ? ['activity','note'] : activeWorkspace === 'finance' ? ['finance'] : activeWorkspace === 'documents' ? ['document'] : undefined}
+              pinnedNotes={activeWorkspace === 'history' || activeWorkspace === 'followup' ? notes.filter((n) => n.isPinned) : []}
               onTogglePinNote={async (note) => {
                 await crmApi.updateDossierNote(note.id, { isPinned: !note.isPinned });
                 await onRefresh();
@@ -1505,7 +1514,7 @@ export default function CustomerDossierPage({
                 onShowToast('فایل پیوست حذف شد.');
               }}
             />
-          </main>
+          )}
         </div>
       </div>
 
