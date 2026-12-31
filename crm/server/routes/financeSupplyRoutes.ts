@@ -1026,6 +1026,13 @@ export function createFinanceSupplyRouter(): Router {
       };
       assertExitOrderAndFinance(exitCtx);
       assertExitWarehouseReserved(exitCtx);
+      // Revalidate selected quantities against the authoritative snapshot.
+      for (const selected of shipItems) {
+        const line = targetOrd.items.find(li=>li.id===selected.orderItemId);
+        const reserved = d.shipments.filter(entry=>entry.orderId===targetOrd.id&&entry.status!=='cancelled'&&entry.status!=='delivered').flatMap(entry=>entry.items||[]).filter(entry=>entry.orderItemId===selected.orderItemId||(!entry.orderItemId&&entry.sku===selected.sku)).reduce((sum,entry)=>sum+Number(entry.quantity||0),0);
+        if (!line || selected.quantity > Number(line.quantity)-Number(line.shippedQuantity||0)-reserved) throw new OrderWorkflowError(409,'SHIPMENT_QUANTITY_EXCEEDED','مانده قابل ارسال تغییر کرده است؛ اقلام را دوباره بررسی کنید.');
+        if (sepidarSalesRequired(process.env)&&(!['reserved','ready_for_delivery'].includes(line.supplyStatus)||selected.quantity>Number(line.suppliedQuantity||0)-Number(line.shippedQuantity||0)-reserved)) throw new OrderWorkflowError(409,'SHIPMENT_RESERVATION_REQUIRED','رزرو تأییدشده انبار برای این اقلام کافی نیست.');
+      }
       const isPartial = targetOrd.items.some((li) => {
         const reserved = d.shipments.filter((entry) => entry.orderId === targetOrd.id && entry.status !== 'cancelled' && entry.status !== 'delivered')
           .flatMap((entry) => entry.items || []).filter((entry) => entry.orderItemId === li.id).reduce((sum, entry) => sum + Number(entry.quantity || 0), 0);
@@ -1052,7 +1059,8 @@ export function createFinanceSupplyRouter(): Router {
         deliveryLocation: deliveryLocation ? String(deliveryLocation).trim() : undefined,
         requestedDeliveryDate: requestedDeliveryDate || targetOrd.requestedDeliveryDate,
         agreedDeliveryDate: agreedDeliveryDate || targetOrd.agreedDeliveryDate,
-        status: method === 'in_person_pickup' ? 'ready' : 'in_transit',
+        // Creation does not authorize departure; that requires the shipment-specific exit check.
+        status: 'ready',
         isPartial,
         items: shipItems,
         createdBy: ctx.user.fullName,
@@ -1061,7 +1069,7 @@ export function createFinanceSupplyRouter(): Router {
       };
       d.shipments.unshift(created);
 
-      const nextShipping = method === 'in_person_pickup' ? 'ready_to_ship' : isPartial ? 'partially_shipped' : 'shipped';
+      const nextShipping = 'ready_to_ship';
       assertShippingTransition(targetOrd.shippingStatus, nextShipping);
       targetOrd.shippingStatus = nextShipping;
       if (targetOrd.status !== 'in_progress') {
@@ -1075,7 +1083,7 @@ export function createFinanceSupplyRouter(): Router {
       targetOrd.updatedAt = now;
       targetOrd.history.unshift({
         id: `ohist-${crypto.randomUUID()}`,
-        action: `ثبت مرسوله ${created.code} (${isPartial ? 'ارسال جزئی' : 'ارسال کامل'})`,
+        action: `ثبت مرسوله ${created.code} (در انتظار کنترل خروج؛ ${isPartial ? 'جزئی' : 'کامل'})`,
         actor: ctx.user.fullName,
         timestamp: formatPersianDateTime(),
         note: trackingCode ? `کد رهگیری: ${trackingCode}` : undefined,
@@ -1149,6 +1157,11 @@ export function createFinanceSupplyRouter(): Router {
       // Leaving the warehouse (in transit or handed over) requires a passed final control for this shipment.
       if ((p.status === 'in_transit' || p.status === 'delivered') && shp.status !== 'in_transit' && shp.status !== 'delivered') {
         assertShipmentExitCheckPassed(shp.id, exitChecks);
+        const linked = d.orders.find(o=>o.id===shp.orderId);
+        if(!linked) throw new OrderWorkflowError(409,'ORDER_NOT_FOUND','سفارش مرسوله یافت نشد.');
+        const exitCtx={order:linked,hasActiveShipments:true,evidence:orderFinancialEvidence(linked,d.payments,d.creditReservations)};
+        assertExitOrderAndFinance(exitCtx);
+        assertExitWarehouseReserved(exitCtx);
       }
       if (p.status === 'delivered' && !wasAlreadyDelivered) {
         const deliveredOrder = d.orders.find((o) => o.id === shp.orderId);
@@ -1187,6 +1200,12 @@ export function createFinanceSupplyRouter(): Router {
         if (shp.status === 'ready') {
           assertShippingTransition(ord.shippingStatus, 'ready_to_ship');
           ord.shippingStatus = 'ready_to_ship';
+        } else if (shp.status === 'in_transit' && p.status === 'in_transit') {
+          const departed = d.shipments.filter(entry=>entry.orderId===ord.id&&entry.status==='in_transit').flatMap(entry=>entry.items||[]);
+          const fullyDispatched = ord.items.every(line=>Number(line.shippedQuantity||0)+departed.filter(item=>item.orderItemId===line.id).reduce((sum,item)=>sum+Number(item.quantity||0),0)>=Number(line.quantity));
+          const nextShipping = fullyDispatched ? 'shipped' : 'partially_shipped';
+          assertShippingTransition(ord.shippingStatus,nextShipping);
+          ord.shippingStatus=nextShipping;
         } else if (shp.status === 'delayed') {
           assertShippingTransition(ord.shippingStatus, 'delayed');
           ord.shippingStatus = 'delayed';

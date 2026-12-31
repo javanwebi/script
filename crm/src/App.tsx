@@ -1197,6 +1197,9 @@ export default function App() {
                 if (order) {
                   return (
                     <OrderDossierPage
+                      key={order.id}
+                      effectiveAuth={session.effective}
+                      onNavigate={(mod)=>{setActiveDossier(null);setActiveNavModule(mod);}}
                       order={order}
                       bootstrap={bootstrap}
                       isPinned={isRecordPinned('order', order.id)}

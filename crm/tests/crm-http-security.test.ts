@@ -683,6 +683,8 @@ test('HTTP commercial journey keeps manual payments pending and makes approvals/
   });
   assert.equal(firstPartialShipment.response.status, 201);
   assert.equal(firstPartialShipment.body.data.isPartial, true);
+  assert.equal(firstPartialShipment.body.data.status, 'ready');
+  assert.equal(crmRepo.read().orders.find((order:any)=>order.id==='order-real-items').shippingStatus,'ready_to_ship');
   assert.equal(crmRepo.read().orders.find((order: any) => order.id === 'order-real-items').items[0].shippedQuantity, 0);
   assert.equal(crmRepo.read().priceListItems.find((item: any) => item.sku === 'SHIP-REAL-1').stockQuantity, 12);
   const duplicateReservedQuantity = await api('/api/crm/shipments', {
@@ -690,6 +692,18 @@ test('HTTP commercial journey keeps manual payments pending and makes approvals/
     body: JSON.stringify({ orderId: 'order-real-items', method: 'freight', carrierName: 'Test carrier', trackingCode: 'TEST-4', items: [{ orderItemId: 'line-real-1', sku: 'SHIP-REAL-1', quantity: 3 }] }),
   });
   assert.equal(duplicateReservedQuantity.response.status, 409);
+  const departureWithoutExit = await api(`/api/crm/shipments/${firstPartialShipment.body.data.id}`, {
+    method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'in_transit' }),
+  });
+  assert.equal(departureWithoutExit.response.status, 409);
+  assert.equal(departureWithoutExit.body.code, 'EXIT_CHECK_REQUIRED');
+  assert.equal(crmRepo.read().shipments.find((entry:any)=>entry.id===firstPartialShipment.body.data.id).status,'ready');
+  // Isolated JSON test has no PostgreSQL exit-check store. Seed an already departed
+  // shipment solely to retain independent coverage of delivery accounting and idempotence.
+  crmRepo.update((db:any)=>{
+    db.shipments.find((entry:any)=>entry.id===firstPartialShipment.body.data.id).status='in_transit';
+    db.orders.find((order:any)=>order.id==='order-real-items').shippingStatus='partially_shipped';
+  });
   const firstDelivery = await api(`/api/crm/shipments/${firstPartialShipment.body.data.id}`, {
     method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'delivered' }),
   });
