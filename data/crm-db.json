@@ -1,0 +1,1646 @@
+{
+  "meta": {
+    "schemaVersion": "3.0.0",
+    "storageEngine": "json_repository",
+    "supabaseCompatible": true,
+    "updatedAt": "2026-12-31T14:11:15.498Z",
+    "adminClaimed": false
+  },
+  "sellerProfile": {
+    "name": "قطعه سرام",
+    "nationalId": "4489673094",
+    "economicCode": "44896730940002",
+    "registrationOrNationalNo": "",
+    "postalCode": "8918756911",
+    "phone": "09131515955",
+    "fax": "",
+    "address": "یزد - بلوار جمهوری - محمود آباد - کوچه ۱۰۳ شهید حسین میر حسینی - خیابان انقلاب",
+    "defaultTaxEnabled": true,
+    "defaultTaxPercent": 10,
+    "defaultValidityDays": 1,
+    "nextProformaSerial": 1396,
+    "nextInvoiceSerial": 2001,
+    "stampImageDataUrl": "",
+    "updatedAt": "2026-12-31T14:11:15.475Z"
+  },
+  "sanatpishConfig": {
+    "baseUrl": "https://sanatpish.com",
+    "clientId": "",
+    "clientSecret": "",
+    "connectedScopes": [],
+    "lastSyncStatus": "idle",
+    "lastSyncMessage": "آماده اتصال با کلیدهای OAuth2 سایت sanatpish.com"
+  },
+  "syncState": {
+    "pollingEnabled": true,
+    "isPaused": false,
+    "intervalSeconds": 15,
+    "isCurrentlyPolling": false,
+    "consecutiveFailures": 0,
+    "stats": {
+      "totalPolls": 0,
+      "newInquiriesImported": 0,
+      "newCustomersImported": 0,
+      "conflictsRecovered": 0
+    }
+  },
+  "proformas": [],
+  "proformaVersions": [],
+  "finalInvoices": [],
+  "customerEvents": [],
+  "apiAuditLogs": [],
+  "settingsLists": {
+    "salesReps": [],
+    "lostReasons": [],
+    "leadSources": [],
+    "crmUsers": []
+  },
+  "priceLists": [
+    {
+      "id": "pl-grade-a",
+      "code": "A",
+      "name": "لیست قیمت A (نمایندگی و پخش ویژه)",
+      "description": "بالاترین سطح تخفیف برای نمایندگان رسمی و خریدهای تیراژ بالا",
+      "discountPercentFromBase": 20,
+      "currency": "IRR",
+      "isActive": true,
+      "lastSource": "excel",
+      "lastSyncedAt": "2026-12-31T14:11:15.475Z",
+      "updatedAt": "2026-12-31T14:11:15.475Z"
+    },
+    {
+      "id": "pl-grade-b",
+      "code": "B",
+      "name": "لیست قیمت B (عمده‌فروشی)",
+      "description": "ویژه عمده‌فروشان و شرکت‌های پخش استانی",
+      "discountPercentFromBase": 14,
+      "currency": "IRR",
+      "isActive": true,
+      "lastSource": "excel",
+      "lastSyncedAt": "2026-12-31T14:11:15.475Z",
+      "updatedAt": "2026-12-31T14:11:15.475Z"
+    },
+    {
+      "id": "pl-grade-c",
+      "code": "C",
+      "name": "لیست قیمت C (همکار و فروشگاه)",
+      "description": "مناسب فروشگاه‌های کالای پزشکی، کلینیک‌ها و همکاران فروش",
+      "discountPercentFromBase": 8,
+      "currency": "IRR",
+      "isActive": true,
+      "lastSource": "excel",
+      "lastSyncedAt": "2026-12-31T14:11:15.475Z",
+      "updatedAt": "2026-12-31T14:11:15.475Z"
+    },
+    {
+      "id": "pl-grade-d",
+      "code": "D",
+      "name": "لیست قیمت D (مصرف‌کننده سازمانی)",
+      "description": "بیمارستان‌ها، آرایشگاه‌ها و سازمان‌های مصرف‌کننده مستقیم",
+      "discountPercentFromBase": 4,
+      "currency": "IRR",
+      "isActive": true,
+      "lastSource": "manual",
+      "lastSyncedAt": "2026-12-31T14:11:15.475Z",
+      "updatedAt": "2026-12-31T14:11:15.475Z"
+    },
+    {
+      "id": "pl-grade-e",
+      "code": "E",
+      "name": "لیست قیمت E (پایه وب‌سایت)",
+      "description": "قیمت پایه و عمومی درج‌شده در وب‌سایت sanatpish.com",
+      "discountPercentFromBase": 0,
+      "currency": "IRR",
+      "isDefault": true,
+      "isActive": true,
+      "lastSource": "accounting_api",
+      "lastSyncedAt": "2026-12-31T14:11:15.475Z",
+      "updatedAt": "2026-12-31T14:11:15.475Z"
+    }
+  ],
+  "priceListItems": [],
+  "customerSpecialPrices": [],
+  "priceHistory": [],
+  "contacts": [],
+  "customerAddresses": [],
+  "customerRelatedPersons": [],
+  "customerMergeLogs": [],
+  "pipelines": [
+    {
+      "id": "pipeline-site",
+      "name": "کاریز سایت (sanatpish.com)",
+      "dealSuccessRate": true,
+      "rottenRateAll": true,
+      "stages": [
+        {
+          "id": "negotiation",
+          "title": "سفارش / مذاکره اولیه",
+          "description": "دریافت سفارش از پنل سایت یا ثبت درخواست فروش",
+          "successRate": 30,
+          "stagnantIndicator": true,
+          "rottenIndicator": true,
+          "order": 1
+        },
+        {
+          "id": "followup",
+          "title": "بررسی اعتبار و گرید",
+          "description": "تایید لیست قیمت اختصاصی و سقف اعتبار/چک مشتری",
+          "successRate": 55,
+          "stagnantIndicator": false,
+          "rottenIndicator": false,
+          "order": 2
+        },
+        {
+          "id": "pricing",
+          "title": "پیش‌فاکتور و تایید حسابداری",
+          "description": "ارسال پیش‌فاکتور به حسابداری و هماهنگی پرداخت",
+          "successRate": 80,
+          "stagnantIndicator": true,
+          "rottenIndicator": true,
+          "order": 3
+        },
+        {
+          "id": "closing",
+          "title": "فاکتور نهایی و ارسال بار",
+          "description": "تایید تسویه/چک، صدور فاکتور رسمی و تحویل کالا",
+          "successRate": 100,
+          "stagnantIndicator": false,
+          "rottenIndicator": false,
+          "order": 4
+        }
+      ]
+    },
+    {
+      "id": "pipeline-sms",
+      "name": "کاریز فروش تلفنی و پیامکی",
+      "dealSuccessRate": true,
+      "rottenRateAll": false,
+      "stages": [
+        {
+          "id": "sms-lead",
+          "title": "سرنخ ورودی",
+          "description": "تماس یا پیامک ورودی مشتری جدید",
+          "successRate": 25,
+          "stagnantIndicator": true,
+          "rottenIndicator": true,
+          "order": 1
+        },
+        {
+          "id": "sms-reply",
+          "title": "مشاوره و ارسال لیست قیمت",
+          "description": "تعیین گرید مشتری و ارسال لیست قیمت متناسب",
+          "successRate": 50,
+          "stagnantIndicator": false,
+          "rottenIndicator": false,
+          "order": 2
+        },
+        {
+          "id": "sms-invoice",
+          "title": "ارسال پیش فاکتور",
+          "description": "صدور پیش‌فاکتور با قیمت گرید مشتری",
+          "successRate": 75,
+          "stagnantIndicator": false,
+          "rottenIndicator": false,
+          "order": 3
+        },
+        {
+          "id": "sms-done",
+          "title": "تسویه و تکمیل خرید",
+          "description": "ثبت نهایی در حسابداری و ارسال",
+          "successRate": 100,
+          "stagnantIndicator": false,
+          "rottenIndicator": false,
+          "order": 4
+        }
+      ]
+    }
+  ],
+  "deals": [],
+  "inquiries": [],
+  "orders": [],
+  "payments": [],
+  "cheques": [],
+  "creditReservations": [],
+  "supplyRequests": [],
+  "shipments": [],
+  "returns": [],
+  "activities": [],
+  "notifications": [],
+  "supportTickets": [],
+  "smsMessages": [],
+  "smsReceived": [],
+  "smsTemplates": [],
+  "smsLines": [],
+  "smsAutomationRules": [],
+  "smsGatewayConfig": {
+    "provider": "kavenegar",
+    "providerLabel": "کاوه‌نگار (Kavenegar)",
+    "apiKey": "ci_test_sms_api_key_not_production",
+    "username": "",
+    "password": "ci_test_sms_password_not_production",
+    "defaultSenderLine": "ci_test_sms_sender_not_production",
+    "baseUrl": "",
+    "customSendUrlTemplate": "",
+    "customMethod": "POST",
+    "customBodyTemplate": "{\"from\":\"{from}\",\"to\":\"{to}\",\"message\":\"{message}\"}",
+    "customHeadersJson": "{\"Authorization\":\"Bearer {apiKey}\"}",
+    "customBalanceUrl": "",
+    "webhookSecret": "whsec_7eb125283a82a14ce06d277571c306f3",
+    "isConnected": true,
+    "lastBalanceRials": 0,
+    "lastBalanceSmsCount": 0,
+    "estimatedCostPerPartRials": 1650,
+    "updatedAt": "2026-12-31T14:11:15.475Z"
+  },
+  "dailyTasks": [],
+  "cards": [],
+  "cardPipelines": [
+    {
+      "id": "card-pipeline-operations",
+      "name": "کاریز پیگیری و عملیات مشتریان",
+      "rottenRateAll": true,
+      "warningLimit": false,
+      "stages": [
+        {
+          "id": "planned",
+          "title": "برنامه‌ریزی شده",
+          "order": 1,
+          "description": "کارها و کارت‌های جدید ثبت‌شده",
+          "stagnantIndicator": true,
+          "rottenIndicator": true
+        },
+        {
+          "id": "in-progress",
+          "title": "در حال انجام",
+          "order": 2,
+          "description": "در دست پیگیری کارشناس",
+          "stagnantIndicator": false,
+          "rottenIndicator": false
+        },
+        {
+          "id": "completed",
+          "title": "انجام شده",
+          "order": 3,
+          "description": "تکمیل و بسته شده",
+          "stagnantIndicator": false,
+          "rottenIndicator": false
+        }
+      ],
+      "updatedAt": "2026-12-31T14:11:15.475Z"
+    }
+  ],
+  "automationRules": [
+    {
+      "id": "auto-rule-site-inquiry",
+      "name": "ارجاع خودکار استعلام سایت به کارشناس غیرحضوری",
+      "description": "درخواست‌های جدید ورودی از سایت sanatpish.com را به کارشناس فروش غیرحضوری ارجاع می‌دهد.",
+      "triggerEvent": "site_inquiry_created",
+      "actionType": "assign_expert",
+      "targetRoleCode": "online_sales",
+      "actionMessageTemplate": "استعلام جدید سایت {{code}} برای پیگیری به شما ارجاع شد.",
+      "isActive": true,
+      "executionCount": 0,
+      "createdAt": "2026-12-31T14:11:15.475Z",
+      "updatedAt": "2026-12-31T14:11:15.475Z"
+    },
+    {
+      "id": "auto-rule-sla-overdue",
+      "name": "هشدار تأخیر پاسخ‌گویی به استعلام",
+      "description": "اگر استعلامی بیش از مهلت تعیین‌شده بدون پاسخ بماند، به مدیر فروش اعلان ارسال می‌شود.",
+      "triggerEvent": "inquiry_sla_overdue",
+      "conditionThresholdHours": 4,
+      "actionType": "notify_manager",
+      "targetRoleCode": "sales_manager",
+      "actionMessageTemplate": "استعلام {{code}} از مهلت پاسخ‌گویی عبور کرده است.",
+      "isActive": true,
+      "executionCount": 0,
+      "createdAt": "2026-12-31T14:11:15.475Z",
+      "updatedAt": "2026-12-31T14:11:15.475Z"
+    },
+    {
+      "id": "auto-rule-proforma-expiring",
+      "name": "یادآوری پیش‌فاکتور نزدیک انقضا",
+      "description": "برای پیش‌فاکتورهای ارسال‌شده که نزدیک انقضا هستند، فعالیت پیگیری ایجاد می‌کند.",
+      "triggerEvent": "proforma_expiring_soon",
+      "conditionThresholdHours": 24,
+      "actionType": "create_activity",
+      "actionMessageTemplate": "پیگیری پیش‌فاکتور #{{serial}} پیش از پایان اعتبار",
+      "isActive": true,
+      "executionCount": 0,
+      "createdAt": "2026-12-31T14:11:15.475Z",
+      "updatedAt": "2026-12-31T14:11:15.475Z"
+    },
+    {
+      "id": "auto-rule-shortage-supply",
+      "name": "ارجاع سفارش دارای کسری به واحد تأمین",
+      "description": "اقلام دارای کسری در سفارش را بلافاصله برای واحد انبار و تأمین اعلان می‌کند.",
+      "triggerEvent": "order_shortage_detected",
+      "actionType": "notify_department",
+      "targetRoleCode": "warehouse",
+      "actionMessageTemplate": "کسری کالا در سفارش {{code}} نیازمند بررسی تأمین است.",
+      "isActive": true,
+      "executionCount": 0,
+      "createdAt": "2026-12-31T14:11:15.475Z",
+      "updatedAt": "2026-12-31T14:11:15.475Z"
+    },
+    {
+      "id": "auto-rule-payment-finance",
+      "name": "ارجاع پرداخت تأییدنشده به واحد مالی",
+      "description": "پرداخت‌های ثبت‌شده در انتظار تایید را در کارتابل واحد مالی نمایش می‌دهد.",
+      "triggerEvent": "payment_pending_verification",
+      "actionType": "notify_department",
+      "targetRoleCode": "finance",
+      "actionMessageTemplate": "پرداخت {{code}} در انتظار بررسی و تایید مالی است.",
+      "isActive": true,
+      "executionCount": 0,
+      "createdAt": "2026-12-31T14:11:15.475Z",
+      "updatedAt": "2026-12-31T14:11:15.475Z"
+    },
+    {
+      "id": "auto-rule-cheque-due",
+      "name": "هشدار چک یا قسط نزدیک سررسید",
+      "description": "چک‌ها و اقساط با سررسید کمتر از ۳ روز را به واحد مالی یادآوری می‌کند.",
+      "triggerEvent": "cheque_due_soon",
+      "conditionThresholdHours": 72,
+      "actionType": "notify_department",
+      "targetRoleCode": "finance",
+      "actionMessageTemplate": "سررسید چک/قسط {{code}} نزدیک است.",
+      "isActive": true,
+      "executionCount": 0,
+      "createdAt": "2026-12-31T14:11:15.475Z",
+      "updatedAt": "2026-12-31T14:11:15.475Z"
+    }
+  ],
+  "automationRuns": [],
+  "salesGoals": [],
+  "commissionRules": [],
+  "commissionRecords": [],
+  "factories": [],
+  "forzaRecords": [],
+  "departments": [
+    {
+      "id": "dept-management",
+      "code": "MGMT",
+      "name": "مدیریت مجموعه",
+      "isActive": true,
+      "createdAt": "2026-12-31T14:11:15.475Z",
+      "updatedAt": "2026-12-31T14:11:15.475Z"
+    },
+    {
+      "id": "dept-sales-inperson",
+      "code": "SALES_IN",
+      "name": "فروش حضوری",
+      "isActive": true,
+      "createdAt": "2026-12-31T14:11:15.475Z",
+      "updatedAt": "2026-12-31T14:11:15.475Z"
+    },
+    {
+      "id": "dept-sales-online",
+      "code": "SALES_WEB",
+      "name": "فروش غیرحضوری و سایت",
+      "isActive": true,
+      "createdAt": "2026-12-31T14:11:15.475Z",
+      "updatedAt": "2026-12-31T14:11:15.475Z"
+    },
+    {
+      "id": "dept-crm",
+      "code": "CRM",
+      "name": "مدیریت مشتریان (CRM)",
+      "isActive": true,
+      "createdAt": "2026-12-31T14:11:15.475Z",
+      "updatedAt": "2026-12-31T14:11:15.475Z"
+    },
+    {
+      "id": "dept-finance",
+      "code": "FIN",
+      "name": "امور مالی و حسابداری",
+      "isActive": true,
+      "createdAt": "2026-12-31T14:11:15.475Z",
+      "updatedAt": "2026-12-31T14:11:15.475Z"
+    },
+    {
+      "id": "dept-warehouse",
+      "code": "WH",
+      "name": "انبار و تأمین کالا",
+      "isActive": true,
+      "createdAt": "2026-12-31T14:11:15.475Z",
+      "updatedAt": "2026-12-31T14:11:15.475Z"
+    },
+    {
+      "id": "dept-shipping",
+      "code": "SHIP",
+      "name": "ارسال و لجستیک",
+      "isActive": true,
+      "createdAt": "2026-12-31T14:11:15.475Z",
+      "updatedAt": "2026-12-31T14:11:15.475Z"
+    },
+    {
+      "id": "dept-support",
+      "code": "SUP",
+      "name": "پشتیبانی و خدمات پس از فروش",
+      "isActive": true,
+      "createdAt": "2026-12-31T14:11:15.475Z",
+      "updatedAt": "2026-12-31T14:11:15.475Z"
+    }
+  ],
+  "roles": [
+    {
+      "id": "role-super-admin",
+      "code": "super_admin",
+      "name": "مدیر مجموعه",
+      "description": "دسترسی کامل به تمام ماژول‌ها، تاییدیه‌ها، تنظیمات، کارکنان و امور مالی",
+      "isSystem": true,
+      "defaultDataScope": "all",
+      "permissions": {
+        "workspace": [
+          "view",
+          "create",
+          "edit",
+          "approve",
+          "cancel",
+          "archive",
+          "delete",
+          "print",
+          "download",
+          "export_excel",
+          "view_financials",
+          "view_cost_profit",
+          "edit_price",
+          "apply_discount",
+          "approve_credit",
+          "approve_payment",
+          "issue_final_invoice"
+        ],
+        "contacts": [
+          "view",
+          "create",
+          "edit",
+          "approve",
+          "cancel",
+          "archive",
+          "delete",
+          "print",
+          "download",
+          "export_excel",
+          "view_financials",
+          "view_cost_profit",
+          "edit_price",
+          "apply_discount",
+          "approve_credit",
+          "approve_payment",
+          "issue_final_invoice"
+        ],
+        "inquiries": [
+          "view",
+          "create",
+          "edit",
+          "approve",
+          "cancel",
+          "archive",
+          "delete",
+          "print",
+          "download",
+          "export_excel",
+          "view_financials",
+          "view_cost_profit",
+          "edit_price",
+          "apply_discount",
+          "approve_credit",
+          "approve_payment",
+          "issue_final_invoice"
+        ],
+        "deals": [
+          "view",
+          "create",
+          "edit",
+          "approve",
+          "cancel",
+          "archive",
+          "delete",
+          "print",
+          "download",
+          "export_excel",
+          "view_financials",
+          "view_cost_profit",
+          "edit_price",
+          "apply_discount",
+          "approve_credit",
+          "approve_payment",
+          "issue_final_invoice"
+        ],
+        "proformas": [
+          "view",
+          "create",
+          "edit",
+          "approve",
+          "cancel",
+          "archive",
+          "delete",
+          "print",
+          "download",
+          "export_excel",
+          "view_financials",
+          "view_cost_profit",
+          "edit_price",
+          "apply_discount",
+          "approve_credit",
+          "approve_payment",
+          "issue_final_invoice"
+        ],
+        "orders": [
+          "view",
+          "create",
+          "edit",
+          "approve",
+          "cancel",
+          "archive",
+          "delete",
+          "print",
+          "download",
+          "export_excel",
+          "view_financials",
+          "view_cost_profit",
+          "edit_price",
+          "apply_discount",
+          "approve_credit",
+          "approve_payment",
+          "issue_final_invoice"
+        ],
+        "invoices": [
+          "view",
+          "create",
+          "edit",
+          "approve",
+          "cancel",
+          "archive",
+          "delete",
+          "print",
+          "download",
+          "export_excel",
+          "view_financials",
+          "view_cost_profit",
+          "edit_price",
+          "apply_discount",
+          "approve_credit",
+          "approve_payment",
+          "issue_final_invoice"
+        ],
+        "finance": [
+          "view",
+          "create",
+          "edit",
+          "approve",
+          "cancel",
+          "archive",
+          "delete",
+          "print",
+          "download",
+          "export_excel",
+          "view_financials",
+          "view_cost_profit",
+          "edit_price",
+          "apply_discount",
+          "approve_credit",
+          "approve_payment",
+          "issue_final_invoice"
+        ],
+        "price_lists": [
+          "view",
+          "create",
+          "edit",
+          "approve",
+          "cancel",
+          "archive",
+          "delete",
+          "print",
+          "download",
+          "export_excel",
+          "view_financials",
+          "view_cost_profit",
+          "edit_price",
+          "apply_discount",
+          "approve_credit",
+          "approve_payment",
+          "issue_final_invoice"
+        ],
+        "supply": [
+          "view",
+          "create",
+          "edit",
+          "approve",
+          "cancel",
+          "archive",
+          "delete",
+          "print",
+          "download",
+          "export_excel",
+          "view_financials",
+          "view_cost_profit",
+          "edit_price",
+          "apply_discount",
+          "approve_credit",
+          "approve_payment",
+          "issue_final_invoice"
+        ],
+        "shipping": [
+          "view",
+          "create",
+          "edit",
+          "approve",
+          "cancel",
+          "archive",
+          "delete",
+          "print",
+          "download",
+          "export_excel",
+          "view_financials",
+          "view_cost_profit",
+          "edit_price",
+          "apply_discount",
+          "approve_credit",
+          "approve_payment",
+          "issue_final_invoice"
+        ],
+        "returns": [
+          "view",
+          "create",
+          "edit",
+          "approve",
+          "cancel",
+          "archive",
+          "delete",
+          "print",
+          "download",
+          "export_excel",
+          "view_financials",
+          "view_cost_profit",
+          "edit_price",
+          "apply_discount",
+          "approve_credit",
+          "approve_payment",
+          "issue_final_invoice"
+        ],
+        "activities": [
+          "view",
+          "create",
+          "edit",
+          "approve",
+          "cancel",
+          "archive",
+          "delete",
+          "print",
+          "download",
+          "export_excel",
+          "view_financials",
+          "view_cost_profit",
+          "edit_price",
+          "apply_discount",
+          "approve_credit",
+          "approve_payment",
+          "issue_final_invoice"
+        ],
+        "sms": [
+          "view",
+          "create",
+          "edit",
+          "approve",
+          "cancel",
+          "archive",
+          "delete",
+          "print",
+          "download",
+          "export_excel",
+          "view_financials",
+          "view_cost_profit",
+          "edit_price",
+          "apply_discount",
+          "approve_credit",
+          "approve_payment",
+          "issue_final_invoice"
+        ],
+        "reports": [
+          "view",
+          "create",
+          "edit",
+          "approve",
+          "cancel",
+          "archive",
+          "delete",
+          "print",
+          "download",
+          "export_excel",
+          "view_financials",
+          "view_cost_profit",
+          "edit_price",
+          "apply_discount",
+          "approve_credit",
+          "approve_payment",
+          "issue_final_invoice"
+        ],
+        "goals": [
+          "view",
+          "create",
+          "edit",
+          "approve",
+          "cancel",
+          "archive",
+          "delete",
+          "print",
+          "download",
+          "export_excel",
+          "view_financials",
+          "view_cost_profit",
+          "edit_price",
+          "apply_discount",
+          "approve_credit",
+          "approve_payment",
+          "issue_final_invoice"
+        ],
+        "automation": [
+          "view",
+          "create",
+          "edit",
+          "approve",
+          "cancel",
+          "archive",
+          "delete",
+          "print",
+          "download",
+          "export_excel",
+          "view_financials",
+          "view_cost_profit",
+          "edit_price",
+          "apply_discount",
+          "approve_credit",
+          "approve_payment",
+          "issue_final_invoice"
+        ],
+        "industrial": [
+          "view",
+          "create",
+          "edit",
+          "approve",
+          "cancel",
+          "archive",
+          "delete",
+          "print",
+          "download",
+          "export_excel",
+          "view_financials",
+          "view_cost_profit",
+          "edit_price",
+          "apply_discount",
+          "approve_credit",
+          "approve_payment",
+          "issue_final_invoice"
+        ],
+        "staff": [
+          "view",
+          "create",
+          "edit",
+          "approve",
+          "cancel",
+          "archive",
+          "delete",
+          "print",
+          "download",
+          "export_excel",
+          "view_financials",
+          "view_cost_profit",
+          "edit_price",
+          "apply_discount",
+          "approve_credit",
+          "approve_payment",
+          "issue_final_invoice"
+        ],
+        "settings": [
+          "view",
+          "create",
+          "edit",
+          "approve",
+          "cancel",
+          "archive",
+          "delete",
+          "print",
+          "download",
+          "export_excel",
+          "view_financials",
+          "view_cost_profit",
+          "edit_price",
+          "apply_discount",
+          "approve_credit",
+          "approve_payment",
+          "issue_final_invoice"
+        ],
+        "integrations": [
+          "view",
+          "create",
+          "edit",
+          "approve",
+          "cancel",
+          "archive",
+          "delete",
+          "print",
+          "download",
+          "export_excel",
+          "view_financials",
+          "view_cost_profit",
+          "edit_price",
+          "apply_discount",
+          "approve_credit",
+          "approve_payment",
+          "issue_final_invoice"
+        ]
+      },
+      "defaultCommercialLimits": {
+        "maxDiscountPercent": 100,
+        "minPricePercentOfBase": 0,
+        "maxDealAmount": 0,
+        "canApproveCredit": true,
+        "canApprovePayment": true,
+        "canIssueFinalInvoice": true,
+        "canViewFinancials": true,
+        "canViewCostAndProfit": true
+      },
+      "createdAt": "2026-12-31T14:11:15.475Z",
+      "updatedAt": "2026-12-31T14:11:15.475Z"
+    },
+    {
+      "id": "role-sales-manager",
+      "code": "sales_manager",
+      "name": "مدیر فروش",
+      "description": "مدیریت تیم فروش، تایید تخفیف‌ها، اهداف، پورسانت‌ها و گزارش‌های مدیریتی",
+      "isSystem": true,
+      "defaultDataScope": "all",
+      "permissions": {
+        "workspace": [
+          "view"
+        ],
+        "contacts": [
+          "view",
+          "create",
+          "edit",
+          "archive",
+          "export_excel",
+          "view_financials"
+        ],
+        "inquiries": [
+          "view",
+          "create",
+          "edit",
+          "approve",
+          "cancel"
+        ],
+        "deals": [
+          "view",
+          "create",
+          "edit",
+          "approve",
+          "cancel",
+          "export_excel",
+          "edit_price",
+          "apply_discount"
+        ],
+        "proformas": [
+          "view",
+          "create",
+          "edit",
+          "approve",
+          "cancel",
+          "print",
+          "download",
+          "edit_price",
+          "apply_discount"
+        ],
+        "orders": [
+          "view",
+          "create",
+          "edit",
+          "approve",
+          "cancel",
+          "print"
+        ],
+        "invoices": [
+          "view",
+          "print",
+          "download"
+        ],
+        "finance": [
+          "view",
+          "view_financials"
+        ],
+        "price_lists": [
+          "view",
+          "create",
+          "edit",
+          "export_excel",
+          "edit_price"
+        ],
+        "supply": [
+          "view",
+          "create"
+        ],
+        "shipping": [
+          "view"
+        ],
+        "returns": [
+          "view",
+          "create",
+          "approve"
+        ],
+        "activities": [
+          "view",
+          "create",
+          "edit",
+          "delete"
+        ],
+        "sms": [
+          "view",
+          "create"
+        ],
+        "reports": [
+          "view",
+          "export_excel",
+          "print"
+        ],
+        "goals": [
+          "view",
+          "create",
+          "edit",
+          "approve"
+        ],
+        "automation": [
+          "view",
+          "create",
+          "edit"
+        ],
+        "industrial": [
+          "view",
+          "create",
+          "edit"
+        ],
+        "staff": [
+          "view"
+        ]
+      },
+      "defaultCommercialLimits": {
+        "maxDiscountPercent": 25,
+        "minPricePercentOfBase": 75,
+        "maxDealAmount": 5000000000,
+        "canApproveCredit": true,
+        "canApprovePayment": false,
+        "canIssueFinalInvoice": false,
+        "canViewFinancials": true,
+        "canViewCostAndProfit": true
+      },
+      "createdAt": "2026-12-31T14:11:15.475Z",
+      "updatedAt": "2026-12-31T14:11:15.475Z"
+    },
+    {
+      "id": "role-inperson-sales",
+      "code": "inperson_sales",
+      "name": "کارشناس فروش حضوری",
+      "description": "ثبت فروش حضوری سریع، مشتریان، معاملات، پیش‌فاکتور و پیگیری سفارش‌های خود",
+      "isSystem": true,
+      "defaultDataScope": "own",
+      "permissions": {
+        "workspace": [
+          "view"
+        ],
+        "contacts": [
+          "view",
+          "create",
+          "edit"
+        ],
+        "inquiries": [
+          "view",
+          "create",
+          "edit"
+        ],
+        "deals": [
+          "view",
+          "create",
+          "edit",
+          "edit_price",
+          "apply_discount"
+        ],
+        "proformas": [
+          "view",
+          "create",
+          "edit",
+          "print",
+          "download",
+          "edit_price",
+          "apply_discount"
+        ],
+        "orders": [
+          "view",
+          "create",
+          "print"
+        ],
+        "price_lists": [
+          "view"
+        ],
+        "supply": [
+          "view",
+          "create"
+        ],
+        "shipping": [
+          "view"
+        ],
+        "returns": [
+          "view",
+          "create"
+        ],
+        "activities": [
+          "view",
+          "create",
+          "edit"
+        ],
+        "sms": [
+          "view",
+          "create"
+        ],
+        "industrial": [
+          "view",
+          "create",
+          "edit"
+        ]
+      },
+      "defaultCommercialLimits": {
+        "maxDiscountPercent": 5,
+        "minPricePercentOfBase": 90,
+        "maxDealAmount": 500000000,
+        "canApproveCredit": false,
+        "canApprovePayment": false,
+        "canIssueFinalInvoice": false,
+        "canViewFinancials": false,
+        "canViewCostAndProfit": false
+      },
+      "createdAt": "2026-12-31T14:11:15.475Z",
+      "updatedAt": "2026-12-31T14:11:15.475Z"
+    },
+    {
+      "id": "role-online-sales",
+      "code": "online_sales",
+      "name": "کارشناس فروش غیرحضوری",
+      "description": "پاسخ به استعلام‌های سایت، تلفن و پیام‌رسان‌ها، صدور پیش‌فاکتور و پیگیری",
+      "isSystem": true,
+      "defaultDataScope": "assigned",
+      "permissions": {
+        "workspace": [
+          "view"
+        ],
+        "contacts": [
+          "view",
+          "create",
+          "edit"
+        ],
+        "inquiries": [
+          "view",
+          "create",
+          "edit"
+        ],
+        "deals": [
+          "view",
+          "create",
+          "edit",
+          "edit_price",
+          "apply_discount"
+        ],
+        "proformas": [
+          "view",
+          "create",
+          "edit",
+          "print",
+          "download",
+          "edit_price",
+          "apply_discount"
+        ],
+        "orders": [
+          "view",
+          "create",
+          "print"
+        ],
+        "price_lists": [
+          "view"
+        ],
+        "supply": [
+          "view",
+          "create"
+        ],
+        "shipping": [
+          "view"
+        ],
+        "returns": [
+          "view",
+          "create"
+        ],
+        "activities": [
+          "view",
+          "create",
+          "edit"
+        ],
+        "sms": [
+          "view",
+          "create"
+        ],
+        "industrial": [
+          "view",
+          "create",
+          "edit"
+        ]
+      },
+      "defaultCommercialLimits": {
+        "maxDiscountPercent": 5,
+        "minPricePercentOfBase": 90,
+        "maxDealAmount": 500000000,
+        "canApproveCredit": false,
+        "canApprovePayment": false,
+        "canIssueFinalInvoice": false,
+        "canViewFinancials": false,
+        "canViewCostAndProfit": false
+      },
+      "createdAt": "2026-12-31T14:11:15.475Z",
+      "updatedAt": "2026-12-31T14:11:15.475Z"
+    },
+    {
+      "id": "role-crm-specialist",
+      "code": "crm_specialist",
+      "name": "کارشناس مدیریت مشتریان",
+      "description": "تکمیل پرونده ۳۶۰ درجه مشتریان، شناسنامه کارخانه، پیگیری و ارتباطات",
+      "isSystem": true,
+      "defaultDataScope": "all",
+      "permissions": {
+        "workspace": [
+          "view"
+        ],
+        "contacts": [
+          "view",
+          "create",
+          "edit",
+          "export_excel"
+        ],
+        "inquiries": [
+          "view",
+          "create",
+          "edit"
+        ],
+        "deals": [
+          "view"
+        ],
+        "proformas": [
+          "view"
+        ],
+        "activities": [
+          "view",
+          "create",
+          "edit"
+        ],
+        "sms": [
+          "view",
+          "create"
+        ],
+        "industrial": [
+          "view",
+          "create",
+          "edit"
+        ],
+        "reports": [
+          "view"
+        ]
+      },
+      "defaultCommercialLimits": {
+        "maxDiscountPercent": 0,
+        "minPricePercentOfBase": 100,
+        "maxDealAmount": 0,
+        "canApproveCredit": false,
+        "canApprovePayment": false,
+        "canIssueFinalInvoice": false,
+        "canViewFinancials": false,
+        "canViewCostAndProfit": false
+      },
+      "createdAt": "2026-12-31T14:11:15.475Z",
+      "updatedAt": "2026-12-31T14:11:15.475Z"
+    },
+    {
+      "id": "role-finance",
+      "code": "finance",
+      "name": "مالی و حسابداری",
+      "description": "تایید پرداخت، اعتبار، چک‌ها، اقساط، صدور فاکتور نهایی و اتصال حسابداری",
+      "isSystem": true,
+      "defaultDataScope": "all",
+      "permissions": {
+        "workspace": [
+          "view"
+        ],
+        "contacts": [
+          "view",
+          "view_financials"
+        ],
+        "deals": [
+          "view",
+          "view_financials"
+        ],
+        "proformas": [
+          "view",
+          "print",
+          "download",
+          "view_financials"
+        ],
+        "orders": [
+          "view",
+          "approve",
+          "view_financials"
+        ],
+        "invoices": [
+          "view",
+          "create",
+          "approve",
+          "print",
+          "download",
+          "issue_final_invoice",
+          "view_financials"
+        ],
+        "finance": [
+          "view",
+          "create",
+          "edit",
+          "approve",
+          "view_financials",
+          "view_cost_profit",
+          "approve_credit",
+          "approve_payment"
+        ],
+        "returns": [
+          "view",
+          "approve"
+        ],
+        "reports": [
+          "view",
+          "export_excel",
+          "print",
+          "view_financials"
+        ],
+        "integrations": [
+          "view",
+          "edit"
+        ]
+      },
+      "defaultCommercialLimits": {
+        "maxDiscountPercent": 10,
+        "minPricePercentOfBase": 85,
+        "maxDealAmount": 0,
+        "canApproveCredit": true,
+        "canApprovePayment": true,
+        "canIssueFinalInvoice": true,
+        "canViewFinancials": true,
+        "canViewCostAndProfit": true
+      },
+      "createdAt": "2026-12-31T14:11:15.475Z",
+      "updatedAt": "2026-12-31T14:11:15.475Z"
+    },
+    {
+      "id": "role-warehouse",
+      "code": "warehouse",
+      "name": "انبار و تأمین",
+      "description": "بررسی موجودی اقلام، رزرو کالا، ثبت کسری و هماهنگی تأمین",
+      "isSystem": true,
+      "defaultDataScope": "all",
+      "permissions": {
+        "workspace": [
+          "view"
+        ],
+        "inquiries": [
+          "view"
+        ],
+        "orders": [
+          "view",
+          "edit"
+        ],
+        "price_lists": [
+          "view"
+        ],
+        "supply": [
+          "view",
+          "create",
+          "edit",
+          "approve"
+        ],
+        "shipping": [
+          "view",
+          "create",
+          "edit"
+        ],
+        "returns": [
+          "view",
+          "edit"
+        ],
+        "activities": [
+          "view",
+          "create",
+          "edit"
+        ]
+      },
+      "defaultCommercialLimits": {
+        "maxDiscountPercent": 0,
+        "minPricePercentOfBase": 100,
+        "maxDealAmount": 0,
+        "canApproveCredit": false,
+        "canApprovePayment": false,
+        "canIssueFinalInvoice": false,
+        "canViewFinancials": false,
+        "canViewCostAndProfit": false
+      },
+      "createdAt": "2026-12-31T14:11:15.475Z",
+      "updatedAt": "2026-12-31T14:11:15.475Z"
+    },
+    {
+      "id": "role-shipping",
+      "code": "shipping",
+      "name": "ارسال و تحویل",
+      "description": "ثبت مرسوله، کد رهگیری، تحویل جزئی و نهایی و مدیریت تأخیر ارسال",
+      "isSystem": true,
+      "defaultDataScope": "all",
+      "permissions": {
+        "workspace": [
+          "view"
+        ],
+        "orders": [
+          "view",
+          "edit"
+        ],
+        "supply": [
+          "view"
+        ],
+        "shipping": [
+          "view",
+          "create",
+          "edit",
+          "approve",
+          "print"
+        ],
+        "returns": [
+          "view",
+          "edit"
+        ],
+        "activities": [
+          "view",
+          "create",
+          "edit"
+        ]
+      },
+      "defaultCommercialLimits": {
+        "maxDiscountPercent": 0,
+        "minPricePercentOfBase": 100,
+        "maxDealAmount": 0,
+        "canApproveCredit": false,
+        "canApprovePayment": false,
+        "canIssueFinalInvoice": false,
+        "canViewFinancials": false,
+        "canViewCostAndProfit": false
+      },
+      "createdAt": "2026-12-31T14:11:15.475Z",
+      "updatedAt": "2026-12-31T14:11:15.475Z"
+    },
+    {
+      "id": "role-support",
+      "code": "support",
+      "name": "پشتیبانی و خدمات پس از فروش",
+      "description": "مدیریت تیکت‌ها، مرجوعی‌ها، بررسی فنی قطعه و پیگیری رضایت مشتری",
+      "isSystem": true,
+      "defaultDataScope": "all",
+      "permissions": {
+        "workspace": [
+          "view"
+        ],
+        "contacts": [
+          "view",
+          "edit"
+        ],
+        "orders": [
+          "view"
+        ],
+        "shipping": [
+          "view"
+        ],
+        "returns": [
+          "view",
+          "create",
+          "edit"
+        ],
+        "activities": [
+          "view",
+          "create",
+          "edit"
+        ],
+        "sms": [
+          "view",
+          "create"
+        ],
+        "industrial": [
+          "view",
+          "create",
+          "edit"
+        ]
+      },
+      "defaultCommercialLimits": {
+        "maxDiscountPercent": 0,
+        "minPricePercentOfBase": 100,
+        "maxDealAmount": 0,
+        "canApproveCredit": false,
+        "canApprovePayment": false,
+        "canIssueFinalInvoice": false,
+        "canViewFinancials": false,
+        "canViewCostAndProfit": false
+      },
+      "createdAt": "2026-12-31T14:11:15.475Z",
+      "updatedAt": "2026-12-31T14:11:15.475Z"
+    }
+  ],
+  "users": [],
+  "userSessions": [],
+  "approvalRequests": [],
+  "auditLogs": [],
+  "failedJobs": [],
+  "processedWebhookEventIds": [],
+  "systemSettings": {
+    "companyName": "صنعت‌پیش / قطعه سرام",
+    "defaultCurrency": "TOMAN",
+    "currencyRoundingPolicy": "round_nearest_integer",
+    "pricingPriorityOrder": [
+      "manual_override",
+      "customer_special",
+      "price_list_grade",
+      "base_price"
+    ],
+    "industries": [
+      "کاشی و سرامیک",
+      "صنایع فولاد و معدن",
+      "صنایع غذایی و بسته‌بندی",
+      "نساجی و ریسندگی",
+      "سیمان و مصالح ساختمانی",
+      "کشاورزی و ماشین‌آلات",
+      "خودروسازی و قطعه‌سازی",
+      "سایر صنایع"
+    ],
+    "customerTypes": [
+      "کارخانه / تولیدی",
+      "فروشگاه / همکار",
+      "نمایندگی پخش",
+      "تعمیرگاه و پیمانکار",
+      "مصرف‌کننده نهایی"
+    ],
+    "salesChannels": [
+      {
+        "id": "in_person",
+        "label": "فروش حضوری",
+        "isActive": true
+      },
+      {
+        "id": "website_sanatpish",
+        "label": "وب‌سایت sanatpish.com",
+        "isActive": true
+      },
+      {
+        "id": "phone",
+        "label": "تماس تلفنی",
+        "isActive": true
+      },
+      {
+        "id": "exhibition",
+        "label": "نمایشگاه",
+        "isActive": true
+      },
+      {
+        "id": "referral",
+        "label": "معرفی",
+        "isActive": true
+      },
+      {
+        "id": "messenger",
+        "label": "پیام‌رسان‌ها",
+        "isActive": true
+      },
+      {
+        "id": "social",
+        "label": "شبکه‌های اجتماعی",
+        "isActive": true
+      },
+      {
+        "id": "forza",
+        "label": "FORZA",
+        "isActive": true
+      },
+      {
+        "id": "accounting",
+        "label": "حسابداری",
+        "isActive": true
+      },
+      {
+        "id": "manual",
+        "label": "ثبت دستی",
+        "isActive": true
+      }
+    ],
+    "shippingMethods": [
+      {
+        "id": "in_person_pickup",
+        "label": "تحویل حضوری در محل",
+        "isActive": true
+      },
+      {
+        "id": "courier",
+        "label": "پیک شهری",
+        "isActive": true
+      },
+      {
+        "id": "freight",
+        "label": "باربری بین‌شهری",
+        "isActive": true
+      },
+      {
+        "id": "post",
+        "label": "پست / تیپاکس",
+        "isActive": true
+      },
+      {
+        "id": "company_van",
+        "label": "خودرو شرکت",
+        "isActive": true
+      }
+    ],
+    "smsProviderStatus": "not_connected",
+    "onlineGatewayContractStatus": "contract_only_not_connected",
+    "updatedAt": "2026-12-31T14:11:15.475Z"
+  },
+  "accountingConfig": {
+    "providerName": "اتصال عمومی API حسابداری (سپیدار / هلو / حسابفا / اختصاصی)",
+    "baseUrl": "",
+    "authType": "bearer",
+    "authHeaderName": "X-API-Key",
+    "apiKeyOrToken": "",
+    "endpoints": {
+      "pullPricesPath": "/api/items/prices",
+      "pullCustomerBalancePath": "/api/customers/balance",
+      "pushCustomerPath": "/api/customers",
+      "pushInvoicePath": "/api/invoices/proforma"
+    },
+    "fieldMapping": {
+      "skuField": "code",
+      "titleField": "title",
+      "unitField": "unit",
+      "stockField": "stock",
+      "basePriceField": "basePrice",
+      "gradeAField": "priceA",
+      "gradeBField": "priceB",
+      "gradeCField": "priceC",
+      "gradeDField": "priceD",
+      "gradeEField": "priceE"
+    },
+    "autoSyncEnabled": true,
+    "syncIntervalMinutes": 30,
+    "incomingWebhookSecret": "accsec_d9436f86163add30090f9a55bcdcccc4",
+    "lastSyncStatus": "idle",
+    "lastSyncMessage": "آماده پیکربندی آدرس API نرم‌افزار حسابداری"
+  },
+  "accountingLogs": [],
+  "websiteIntegration": {
+    "siteName": "صنعت‌پیش (sanatpish.com)",
+    "siteUrl": "https://sanatpish.com",
+    "framework": "React",
+    "webhookUrl": "https://sanatpish.com/api/crm-webhook",
+    "webhookSecret": "whsec_7eb125283a82a14ce06d277571c306f3",
+    "subscribedEvents": [
+      "price_list.updated",
+      "customer.grade_changed",
+      "customer.payment_changed",
+      "portal.provisioned",
+      "proforma.sent",
+      "proforma.updated",
+      "invoice.issued"
+    ],
+    "apiKeys": [
+      {
+        "id": "key-default-sanatpish",
+        "name": "کلید پیش‌فرض اتصال سایت sanatpish.com (React)",
+        "preview": "sp_live_0f0847••••fc19",
+        "hash": "3c6a452cb65d6ed53ace642e0dff3d3103ccbd11d066fb606824a954ae5b190b",
+        "scopes": [
+          "portal:read",
+          "prices:read",
+          "orders:write"
+        ],
+        "createdAt": "۱۴۰۵/۱۰/۱۰, ۱۴:۱۱",
+        "isActive": true
+      }
+    ],
+    "webhookLogs": []
+  },
+  "importLogs": [],
+  "exportLogs": [],
+  "customFieldDefinitions": [],
+  "attachments": [],
+  "pinnedRecords": [],
+  "dossierNotes": []
+}

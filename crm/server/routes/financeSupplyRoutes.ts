@@ -2,6 +2,10 @@ import {checkSepidarSale,sepidarSalesRequired} from '../sepidarSalesGate.ts';
 import { Router } from 'express';
 import crypto from 'crypto';
 import {
+  assertExitOrderAndFinance, assertExitWarehouseReserved, assertFinancialTransition, assertOrderStatusTransition, assertShippingTransition,
+  assertSupplyTransition, availableCredit, hasFinancialClearance, OrderWorkflowError,
+} from '../orderWorkflow.ts';
+import {
   appendCustomerEventInDb,
   appendSecurityAuditLogInDb,
   ChequeInstallmentRecord,
@@ -584,6 +588,19 @@ export function createFinanceSupplyRouter(): Router {
       (relatedProforma&&relatedProforma.selectedPaymentMethod!=='credit')){
       return res.status(409).json({ok:false,code:'CREDIT_RESERVATION_AMOUNT_INVALID',error:'رزرو تکراری یا مبلغ نامنطبق با سند اعتباری مجاز نیست.'});
     }
+    // Available credit must cover this reservation after active reservations (not only the profile limit).
+    const activeReservationTotal = db.creditReservations
+      .filter((r) => r.contactId === contact.id && r.status === 'reserved')
+      .reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
+    const remainingCredit = availableCredit({
+      creditLimit: Number(contact.paymentProfile?.creditLimit) || 0,
+      creditUsed: Number(contact.paymentProfile?.creditUsed) || 0,
+      currentDebt: Number(contact.currentDebt) || 0,
+      activeReservationTotal,
+    });
+    if (numAmt > remainingCredit) {
+      return res.status(409).json({ ok: false, code: 'CREDIT_LIMIT_EXCEEDED', error: 'مبلغ رزرو از اعتبار قابل استفادهٔ مشتری بیشتر است.', remainingCredit });
+    }
     const gate=await checkSepidarSale(db,{creditContactId:contact.id,requireCredit:true,creditAmount:numAmt,creditCurrency:currency});
     if(!gate.ok)return res.status(409).json(gate);
     const now = new Date().toISOString();
@@ -607,6 +624,7 @@ export function createFinanceSupplyRouter(): Router {
       if (orderId) {
         const ord = d.orders.find((o) => o.id === orderId);
         if (ord) {
+          assertFinancialTransition(ord.financialStatus, 'credit_approved');
           ord.financialStatus = 'credit_approved';
           ord.updatedAt = now;
         }
@@ -884,14 +902,18 @@ export function createFinanceSupplyRouter(): Router {
             if (item.reservedQty !== undefined) matchingLine.suppliedQuantity = item.reservedQty;
           }
           if (item.status === 'shortage' || item.status === 'out_of_stock' || item.status === 'needs_procurement') {
+            assertSupplyTransition(ord.supplyStatus, 'shortage');
             ord.supplyStatus = 'shortage';
           } else if (item.status === 'procuring') {
+            assertSupplyTransition(ord.supplyStatus, 'procuring');
             ord.supplyStatus = 'procuring';
           } else if (item.status === 'ready_for_delivery' || item.status === 'available' || item.status === 'reserved') {
             const allReady = ord.items.every((li) =>
               ['available', 'reserved', 'ready_for_delivery'].includes(li.supplyStatus)
             );
-            ord.supplyStatus = allReady ? 'ready' : 'partial_ready';
+            const nextSupply = allReady ? 'ready' : 'partial_ready';
+            assertSupplyTransition(ord.supplyStatus, nextSupply);
+            ord.supplyStatus = nextSupply;
           }
           ord.updatedAt = now;
         }
@@ -926,9 +948,6 @@ export function createFinanceSupplyRouter(): Router {
     const db = crmRepo.read();
     const order = db.orders.find((o) => o.id === orderId);
     if (!order) return res.status(404).json({ ok: false, error: 'سفارش جهت ثبت ارسال یافت نشد.' });
-    if (order.financialStatus !== 'paid' && order.financialStatus !== 'credit_approved') {
-      return res.status(409).json({ ok: false, code: 'FULFILLMENT_FINANCE_REQUIRED', error: 'ارسال فقط پس از تأیید پرداخت یا اعتبار سفارش مجاز است.' });
-    }
     if (method === 'in_person_pickup') {
       if (order.supplyStatus !== 'ready') {
         return res.status(409).json({ ok: false, code: 'PICKUP_NOT_READY', error: 'تحویل حضوری فقط پس از ثبت آمادگی کامل انبار مجاز است.' });
@@ -936,6 +955,12 @@ export function createFinanceSupplyRouter(): Router {
     } else if (!String(carrierName || '').trim() || !String(trackingCode || '').trim()) {
       return res.status(400).json({ ok: false, code: 'SHIPMENT_TRACKING_REQUIRED', error: 'برای ارسال بیرونی، نام حمل‌کننده و کد رهگیری واقعی الزامی است.' });
     }
+    // Exit authorization (after method-specific checks so their contracts stay unchanged): financial clearance AND firm warehouse reservation AND active order. Preparation alone is not enough.
+    assertExitOrderAndFinance({
+      order,
+      proforma: order.proformaId ? db.proformas.find((p) => p.id === order.proformaId) : undefined,
+      hasActiveShipments: false,
+    });
     const requestedItems = Array.isArray(items) && items.length > 0 ? items : order.items
       .filter((line) => Number(line.quantity) - Number(line.shippedQuantity || 0) > 0)
       .map((line) => ({ orderItemId: line.id, sku: line.sku, title: line.title,
@@ -975,6 +1000,12 @@ export function createFinanceSupplyRouter(): Router {
       shipItems.push({ orderItemId: line.id, sku: line.sku, title: line.title, quantity });
     }
 
+    // Warehouse firm reservation is checked after per-line reservation so line-level codes keep precedence.
+    assertExitWarehouseReserved({
+      order,
+      proforma: order.proformaId ? db.proformas.find((p) => p.id === order.proformaId) : undefined,
+      hasActiveShipments: false,
+    });
     const now = new Date().toISOString();
     let created!: ShipmentRecord;
 
@@ -1015,10 +1046,17 @@ export function createFinanceSupplyRouter(): Router {
       };
       d.shipments.unshift(created);
 
-      targetOrd.shippingStatus = method === 'in_person_pickup'
-        ? 'ready_to_ship'
-        : isPartial ? 'partially_shipped' : 'shipped';
-      targetOrd.status = 'in_progress';
+      const nextShipping = method === 'in_person_pickup' ? 'ready_to_ship' : isPartial ? 'partially_shipped' : 'shipped';
+      assertShippingTransition(targetOrd.shippingStatus, nextShipping);
+      targetOrd.shippingStatus = nextShipping;
+      if (targetOrd.status !== 'in_progress') {
+        assertOrderStatusTransition({
+          order: targetOrd,
+          proforma: targetOrd.proformaId ? d.proformas.find((p) => p.id === targetOrd.proformaId) : undefined,
+          hasActiveShipments: false,
+        }, 'in_progress');
+        targetOrd.status = 'in_progress';
+      }
       targetOrd.updatedAt = now;
       targetOrd.history.unshift({
         id: `ohist-${crypto.randomUUID()}`,
@@ -1106,15 +1144,22 @@ export function createFinanceSupplyRouter(): Router {
           }
         }
         if (shp.status === 'ready') {
+          assertShippingTransition(ord.shippingStatus, 'ready_to_ship');
           ord.shippingStatus = 'ready_to_ship';
         } else if (shp.status === 'delayed') {
+          assertShippingTransition(ord.shippingStatus, 'delayed');
           ord.shippingStatus = 'delayed';
         } else if (shp.status === 'delivered') {
           const allShipped = ord.items.every((li) => (li.shippedQuantity || 0) >= li.quantity);
-          ord.shippingStatus = allShipped ? 'delivered' : 'partially_shipped';
+          const nextShipping = allShipped ? 'delivered' : 'partially_shipped';
+          assertShippingTransition(ord.shippingStatus, nextShipping);
+          ord.shippingStatus = nextShipping;
           if (allShipped) {
             ord.actualDeliveryDate = shp.actualDeliveredDate;
-            if (ord.financialStatus === 'paid' || ord.financialStatus === 'credit_approved') ord.status = 'completed';
+            if (hasFinancialClearance(ord)) {
+              assertOrderStatusTransition({ order: ord, proforma: ord.proformaId ? d.proformas.find((p) => p.id === ord.proformaId) : undefined, hasActiveShipments: false }, 'completed');
+              ord.status = 'completed';
+            }
           }
         }
         ord.updatedAt = now;
@@ -1274,7 +1319,7 @@ export function createFinanceSupplyRouter(): Router {
           ord.history.unshift({id:'ohist-'+crypto.randomUUID(),action:'دریافت واقعی کالای برگشتی '+ret.code,actor:ctx.user.fullName,timestamp:formatPersianDateTime()});
           ord.updatedAt=now;
         }
-        if(ord&&ret.type==='order_cancel'){ord.status='cancelled';ord.updatedAt=now;}
+        if(ord&&ret.type==='order_cancel'){assertOrderStatusTransition({order:ord,proforma:undefined,hasActiveShipments:d.shipments.some(sh=>sh.orderId===ord.id&&sh.status!=='cancelled'&&sh.status!=='delivered')},'cancelled');ord.status='cancelled';ord.updatedAt=now;}
         if(ret.type==='proforma_cancel'){
           const pf=d.proformas.find(pf=>pf.id===ret.proformaId);
           if(pf){pf.status='rejected';pf.updatedAt=now;}
@@ -1299,5 +1344,10 @@ export function createFinanceSupplyRouter(): Router {
     res.json({ok:true,data:updated});
   });
 
+  // Maps workflow violations raised inside transactional mutators to explicit HTTP errors.
+  router.use((err: unknown, _req: any, res: any, next: any) => {
+    if (err instanceof OrderWorkflowError) return res.status(err.httpStatus).json({ ok: false, code: err.code, error: err.message });
+    next(err);
+  });
   return router;
 }

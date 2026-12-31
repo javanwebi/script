@@ -1,4 +1,4 @@
-import { validateOrderStatusTransition } from '../orderWorkflow.ts';
+import { assertOrderStatusTransition, OrderWorkflowError } from '../orderWorkflow.ts';
 import { isProformaExpired, orderFinancialStatus, rialValue, verifiedPaymentTotal } from '../salesLifecycle.ts';
 import {checkSepidarSale,sepidarSalesRequired} from '../sepidarSalesGate.ts';
 import { Router } from 'express';
@@ -802,24 +802,27 @@ export function createOperationsRouter(): Router {
     res.status(201).json({ ok: true, data: createdOrder });
   });
 
-  router.patch('/api/crm/orders/:id', requireStaffAuth, requirePermission('orders', 'edit'), (req, res) => {
+  router.patch('/api/crm/orders/:id', requireStaffAuth, requirePermission('orders', 'edit'), async (req, res) => {
     const ctx = req.staffAuth!;
-    const db = crmRepo.read();
-    const target = db.orders.find((o) => o.id === req.params.id);
-    if (!target) return res.status(404).json({ ok: false, error: 'سفارش یافت نشد.' });
+    const body = req.body || {};
 
-    // Fulfillment must be derived from its dedicated supply/shipment workflows.
-    if(
-      (req.body?.supplyStatus!==undefined&&req.body.supplyStatus!==target.supplyStatus)||
-      (req.body?.shippingStatus!==undefined&&req.body.shippingStatus!==target.shippingStatus)||
-      (req.body?.status==='completed'&&target.status!=='completed')) {
-      return res.status(409).json({ok:false,code:'ORDER_WORKFLOW_REQUIRED',error:'وضعیت تأمین و تحویل باید از مسیر انبار و مرسوله ثبت شود.'});
+    // Ownership: these axes are changed only by their dedicated workflows, never by PATCH.
+    const forbiddenAxes = ['financialStatus', 'supplyStatus', 'shippingStatus'].filter((k) => body[k] !== undefined);
+    if (forbiddenAxes.length) {
+      return res.status(409).json({
+        ok: false,
+        code: 'ORDER_WORKFLOW_REQUIRED',
+        error: 'وضعیت مالی، تأمین و ارسال فقط از مسیرهای اختصاصی (پرداخت/اعتبار، انبار، مرسوله) تغییر می‌کند.',
+        fields: forbiddenAxes,
+      });
     }
 
     // Lock price/quantity unless user has explicit approve permission
+    const preliminary = crmRepo.read().orders.find((o) => o.id === req.params.id);
+    if (!preliminary) return res.status(404).json({ ok: false, error: 'سفارش یافت نشد.' });
     if (
-      target.priceLocked &&
-      (req.body?.items !== undefined || req.body?.payableAmount !== undefined) &&
+      preliminary.priceLocked &&
+      (body.items !== undefined || body.payableAmount !== undefined) &&
       !ctx.isSuperAdmin &&
       !hasStaffPermission(ctx, 'orders', 'approve')
     ) {
@@ -830,48 +833,52 @@ export function createOperationsRouter(): Router {
       });
     }
 
-    // Server-side order status state machine (financial clearance and warehouse preparation gates).
-    if (req.body?.status !== undefined && req.body.status !== target.status) {
-      const contact = target.contactId ? db.contacts.find((c) => c.id === target.contactId) : undefined;
-      const transition = validateOrderStatusTransition(
-        {
-          order: target,
-          contact: contact as any,
-          hasActiveShipments: db.shipments.some((s) => s.orderId === target.id && s.status !== 'cancelled'),
-        },
-        req.body.status,
-      );
-      if (transition.ok === false) {
-        return res.status(transition.httpStatus).json({ ok: false, code: transition.code, error: transition.error });
-      }
-    }
-
     let updated!: OrderRecord;
-    crmRepo.update((d) => {
-      const o = d.orders.find((item) => item.id === req.params.id)!;
-      const patch = req.body || {};
-      if (patch.agreedDeliveryDate !== undefined) o.agreedDeliveryDate = patch.agreedDeliveryDate;
-      if (patch.requestedDeliveryDate !== undefined) o.requestedDeliveryDate = patch.requestedDeliveryDate;
-      if (patch.deliveryAddress !== undefined) o.deliveryAddress = String(patch.deliveryAddress);
-      if (patch.recipientName !== undefined) o.recipientName = String(patch.recipientName);
-      if (patch.recipientPhone !== undefined) o.recipientPhone = String(patch.recipientPhone);
-      if (patch.supplyStatus !== undefined) o.supplyStatus = patch.supplyStatus;
-      if (patch.shippingStatus !== undefined) o.shippingStatus = patch.shippingStatus;
-      if (patch.status !== undefined && patch.status !== o.status) {
-        o.history.unshift({ id: `ohist-${crypto.randomUUID()}`, action: `تغییر وضعیت سفارش: ${o.status} → ${patch.status}`, actor: ctx.user.fullName, timestamp: formatPersianDateTime() });
-        o.status = patch.status;
-      }
-      if (patch.notes !== undefined) o.notes = String(patch.notes);
-      o.updatedAt = new Date().toISOString();
-      o.revision = (o.revision || 1) + 1;
-      o.history.unshift({
-        id: `ohist-${crypto.randomUUID()}`,
-        action: `بروزرسانی سفارش (${o.status} / تامین: ${o.supplyStatus} / ارسال: ${o.shippingStatus})`,
-        actor: ctx.user.fullName,
-        timestamp: formatPersianDateTime(),
+    try {
+      // Validation and write happen in the same transactional mutator, against the latest snapshot.
+      await crmRepo.update((d) => {
+        const o = d.orders.find((item) => item.id === req.params.id);
+        if (!o) throw new OrderWorkflowError(404, 'ORDER_NOT_FOUND', 'سفارش یافت نشد.');
+
+        if (body.status !== undefined && body.status !== o.status) {
+          const proforma = o.proformaId ? d.proformas.find((p) => p.id === o.proformaId) : undefined;
+          const hasActiveShipments = d.shipments.some((s) => s.orderId === o.id && s.status !== 'cancelled' && s.status !== 'delivered');
+          assertOrderStatusTransition({ order: o, proforma, hasActiveShipments }, body.status);
+        }
+
+        const now = new Date().toISOString();
+        if (body.agreedDeliveryDate !== undefined) o.agreedDeliveryDate = body.agreedDeliveryDate;
+        if (body.requestedDeliveryDate !== undefined) o.requestedDeliveryDate = body.requestedDeliveryDate;
+        if (body.deliveryAddress !== undefined) o.deliveryAddress = String(body.deliveryAddress);
+        if (body.recipientName !== undefined) o.recipientName = String(body.recipientName);
+        if (body.recipientPhone !== undefined) o.recipientPhone = String(body.recipientPhone);
+        if (body.notes !== undefined) o.notes = String(body.notes);
+        if (body.status !== undefined && body.status !== o.status) {
+          const from = o.status;
+          o.status = body.status;
+          o.history.unshift({
+            id: `ohist-${crypto.randomUUID()}`,
+            action: `تغییر وضعیت سفارش: ${from} → ${body.status}`,
+            actor: ctx.user.fullName,
+            timestamp: formatPersianDateTime(),
+          });
+        }
+        o.updatedAt = now;
+        o.revision = (o.revision || 1) + 1;
+        o.history.unshift({
+          id: `ohist-${crypto.randomUUID()}`,
+          action: `بروزرسانی سفارش (${o.status} / تامین: ${o.supplyStatus} / ارسال: ${o.shippingStatus} / مالی: ${o.financialStatus})`,
+          actor: ctx.user.fullName,
+          timestamp: formatPersianDateTime(),
+        });
+        updated = o;
       });
-      updated = o;
-    });
+    } catch (error) {
+      if (error instanceof OrderWorkflowError) {
+        return res.status(error.httpStatus).json({ ok: false, code: error.code, error: error.message });
+      }
+      throw error;
+    }
 
     res.json({ ok: true, data: updated });
   });
@@ -1237,5 +1244,9 @@ export function createOperationsRouter(): Router {
     res.status(201).json({ ok: true, data: item });
   });
 
+  router.use((err: unknown, _req: any, res: any, next: any) => {
+    if (err instanceof OrderWorkflowError) return res.status(err.httpStatus).json({ ok: false, code: err.code, error: err.message });
+    next(err);
+  });
   return router;
 }

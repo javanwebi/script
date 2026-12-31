@@ -1,86 +1,127 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { validateOrderStatusTransition, hasFinancialClearance, type OrderWorkflowOrder } from '../server/orderWorkflow.ts';
+import {
+  assertOrderStatusTransition, assertFinancialTransition, assertSupplyTransition, assertShippingTransition,
+  assertExitAuthorized, availableCredit, hasFinancialClearance, OrderWorkflowError,
+  ORDER_STATUS_TRANSITIONS, FINANCIAL_TRANSITIONS, SUPPLY_TRANSITIONS, SHIPPING_TRANSITIONS,
+  type OrderWorkflowOrder,
+} from '../server/orderWorkflow.ts';
 
-const base = (over: Partial<OrderWorkflowOrder> = {}): OrderWorkflowOrder => ({
-  status: 'draft',
-  financialStatus: 'paid',
-  supplyStatus: 'ready',
-  shippingStatus: 'not_shipped',
-  items: [{ quantity: 2, shippedQuantity: 0 }],
-  ...over,
+const order = (over: Partial<OrderWorkflowOrder> = {}): OrderWorkflowOrder => ({
+  status: 'draft', financialStatus: 'unpaid', supplyStatus: 'pending_check', shippingStatus: 'not_shipped',
+  items: [{ quantity: 2, shippedQuantity: 0 }], ...over,
 });
-const cashOnly = { paymentProfile: { allowedMethods: ['cash'], creditLimit: 0 } };
-const creditCustomer = { paymentProfile: { allowedMethods: ['cash', 'credit'], creditLimit: 500 } };
-const run = (order: OrderWorkflowOrder, next: unknown, extra: { contact?: any; hasActiveShipments?: boolean } = {}) =>
-  validateOrderStatusTransition({ order, contact: extra.contact ?? cashOnly, hasActiveShipments: extra.hasActiveShipments ?? false }, next);
-
-test('rejects unknown status values with 422', () => {
-  const r = run(base(), 'shipped_out');
-  assert.equal(r.ok, false);
-  assert.equal((r as any).httpStatus, 422);
-  assert.equal((r as any).code, 'ORDER_STATUS_INVALID');
+const approvedProforma = { status: 'customer_approved' };
+const draftProforma = { status: 'proforma_sent' };
+const ctx = (o: OrderWorkflowOrder, extra: { proforma?: { status: string } | null; hasActiveShipments?: boolean } = {}) => ({
+  order: o, proforma: extra.proforma === undefined ? approvedProforma : extra.proforma, hasActiveShipments: extra.hasActiveShipments ?? false,
 });
+const codeOf = (fn: () => unknown) => {
+  try { fn(); return null; } catch (e) {
+    assert.ok(e instanceof OrderWorkflowError, `unexpected error: ${String(e)}`);
+    return (e as OrderWorkflowError).code;
+  }
+};
 
-test('same-status update is a no-op', () => {
-  assert.deepEqual(run(base({ status: 'confirmed' }), 'confirmed'), { ok: true, unchanged: true });
-});
+// ---- Commercial status -------------------------------------------------------------------
 
-test('forbidden edges are rejected with 409 ORDER_TRANSITION_INVALID', () => {
-  const r = run(base({ status: 'draft' }), 'in_progress');
-  assert.equal((r as any).code, 'ORDER_TRANSITION_INVALID');
-  assert.equal((r as any).httpStatus, 409);
-  assert.equal((run(base({ status: 'cancelled' }), 'draft') as any).code, 'ORDER_TRANSITION_INVALID');
-  assert.equal((run(base({ status: 'in_progress' }), 'returned') as any).code, 'ORDER_TRANSITION_INVALID');
+test('unknown order status is rejected with 422', () => {
+  const e = (() => { try { assertOrderStatusTransition(ctx(order()), 'shipped_out'); } catch (x) { return x as OrderWorkflowError; } })();
+  assert.equal(e?.httpStatus, 422);
+  assert.equal(e?.code, 'ORDER_STATUS_INVALID');
 });
 
-test('confirming an unpaid order is blocked for a cash-only customer', () => {
-  const r = run(base({ financialStatus: 'unpaid' }), 'confirmed');
-  assert.equal((r as any).code, 'ORDER_FINANCIAL_CLEARANCE_REQUIRED');
+test('same-status update is accepted as unchanged', () => {
+  assert.deepEqual(assertOrderStatusTransition(ctx(order({ status: 'confirmed' })), 'confirmed'), { unchanged: true });
 });
 
-test('a credit-policy customer may be confirmed with partial payment (no universal cash rule)', () => {
-  const r = run(base({ financialStatus: 'partially_paid' }), 'confirmed', { contact: creditCustomer });
-  assert.deepEqual(r, { ok: true, unchanged: false });
-  assert.equal((run(base({ financialStatus: 'partially_paid' }), 'confirmed') as any).code, 'ORDER_FINANCIAL_CLEARANCE_REQUIRED');
+test('draft cannot jump to in_progress or completed', () => {
+  assert.equal(codeOf(() => assertOrderStatusTransition(ctx(order({ status: 'draft' })), 'in_progress')), 'ORDER_TRANSITION_INVALID');
+  assert.equal(codeOf(() => assertOrderStatusTransition(ctx(order({ status: 'draft' })), 'completed')), 'ORDER_TRANSITION_INVALID');
 });
 
-test('approved credit clears the order without cash', () => {
-  assert.equal(hasFinancialClearance(base({ financialStatus: 'credit_approved' }), cashOnly), true);
+test('confirmation requires customer-approved proforma, not financial clearance', () => {
+  assert.equal(codeOf(() => assertOrderStatusTransition(ctx(order({ status: 'draft' }), { proforma: draftProforma }), 'confirmed')), 'ORDER_CUSTOMER_CONFIRMATION_REQUIRED');
+  assert.equal(codeOf(() => assertOrderStatusTransition(ctx(order({ status: 'draft', financialStatus: 'unpaid' })), 'confirmed')), null);
 });
 
-test('starting processing requires warehouse preparation; preparation is not dispatch authority', () => {
-  const notReady = run(base({ status: 'confirmed', supplyStatus: 'checking' }), 'in_progress');
-  assert.equal((notReady as any).code, 'ORDER_WAREHOUSE_NOT_PREPARED');
-  const ready = run(base({ status: 'confirmed', supplyStatus: 'partial_ready' }), 'in_progress');
-  assert.deepEqual(ready, { ok: true, unchanged: false });
-  // Preparation alone must not allow the shipping state to be set through the order status path.
-  assert.equal((run(base({ status: 'in_progress', shippingStatus: 'not_shipped' }), 'completed') as any).code, 'ORDER_DELIVERY_REQUIRED');
+test('preparation: confirmed + firm warehouse reservation, without financial clearance or final invoice', () => {
+  assert.equal(codeOf(() => assertOrderStatusTransition(ctx(order({ status: 'confirmed', supplyStatus: 'checking' })), 'in_progress')), 'ORDER_WAREHOUSE_NOT_RESERVED');
+  assert.equal(codeOf(() => assertOrderStatusTransition(ctx(order({ status: 'confirmed', supplyStatus: 'partial_ready', financialStatus: 'unpaid' })), 'in_progress')), null);
+  assert.equal(codeOf(() => assertOrderStatusTransition(ctx(order({ status: 'draft', supplyStatus: 'ready' })), 'in_progress')), 'ORDER_TRANSITION_INVALID');
 });
 
-test('completion requires full delivery and financial clearance', () => {
-  const delivered = base({ status: 'in_progress', shippingStatus: 'delivered', financialStatus: 'paid' });
-  assert.deepEqual(run(delivered, 'completed'), { ok: true, unchanged: false });
-  const unpaid = base({ status: 'in_progress', shippingStatus: 'delivered', financialStatus: 'unpaid' });
-  assert.equal((run(unpaid, 'completed') as any).code, 'ORDER_FINANCIAL_CLEARANCE_REQUIRED');
+test('completion requires delivery and financial clearance', () => {
+  assert.equal(codeOf(() => assertOrderStatusTransition(ctx(order({ status: 'in_progress', shippingStatus: 'shipped', financialStatus: 'paid' })), 'completed')), 'ORDER_DELIVERY_REQUIRED');
+  assert.equal(codeOf(() => assertOrderStatusTransition(ctx(order({ status: 'in_progress', shippingStatus: 'delivered', financialStatus: 'unpaid' })), 'completed')), 'ORDER_FINANCIAL_CLEARANCE_REQUIRED');
+  assert.equal(codeOf(() => assertOrderStatusTransition(ctx(order({ status: 'in_progress', shippingStatus: 'delivered', financialStatus: 'credit_approved' })), 'completed')), null);
 });
 
-test('cancellation is blocked by active shipments or shipped quantities', () => {
-  assert.equal((run(base({ status: 'confirmed', financialStatus: 'unpaid' }), 'cancelled', { hasActiveShipments: true }) as any).code, 'ORDER_HAS_SHIPMENTS');
-  const shipped = base({ status: 'confirmed', financialStatus: 'unpaid', items: [{ quantity: 2, shippedQuantity: 1 }] });
-  assert.equal((run(shipped, 'cancelled') as any).code, 'ORDER_HAS_SHIPMENTS');
+test('cancellation blocked by shipments, shipped quantities and paid/credit positions', () => {
+  assert.equal(codeOf(() => assertOrderStatusTransition(ctx(order({ status: 'confirmed' }), { hasActiveShipments: true }), 'cancelled')), 'ORDER_HAS_SHIPMENTS');
+  assert.equal(codeOf(() => assertOrderStatusTransition(ctx(order({ status: 'confirmed', items: [{ quantity: 2, shippedQuantity: 1 }] })), 'cancelled')), 'ORDER_HAS_SHIPMENTS');
+  assert.equal(codeOf(() => assertOrderStatusTransition(ctx(order({ status: 'confirmed', financialStatus: 'partially_paid' })), 'cancelled')), 'ORDER_REFUND_REQUIRED');
+  assert.equal(codeOf(() => assertOrderStatusTransition(ctx(order({ status: 'confirmed', financialStatus: 'credit_approved' })), 'cancelled')), 'ORDER_REFUND_REQUIRED');
+  assert.equal(codeOf(() => assertOrderStatusTransition(ctx(order({ status: 'confirmed', financialStatus: 'unpaid' })), 'cancelled')), null);
 });
 
-test('cancellation of a paid or credit-approved order requires the refund workflow', () => {
-  assert.equal((run(base({ status: 'confirmed', financialStatus: 'paid' }), 'cancelled') as any).code, 'ORDER_REFUND_REQUIRED');
-  assert.equal((run(base({ status: 'confirmed', financialStatus: 'credit_approved' }), 'cancelled') as any).code, 'ORDER_REFUND_REQUIRED');
+test('returns only from completed orders', () => {
+  assert.equal(codeOf(() => assertOrderStatusTransition(ctx(order({ status: 'completed' })), 'returned')), null);
+  assert.equal(codeOf(() => assertOrderStatusTransition(ctx(order({ status: 'in_progress' })), 'returned')), 'ORDER_TRANSITION_INVALID');
 });
 
-test('an unpaid, unshipped order can be cancelled', () => {
-  assert.deepEqual(run(base({ status: 'confirmed', financialStatus: 'unpaid' }), 'cancelled'), { ok: true, unchanged: false });
+// ---- Financial axis -------------------------------------------------------------------------
+
+test('a credit-permitted customer is NOT financially cleared by policy alone', () => {
+  assert.equal(hasFinancialClearance(order({ financialStatus: 'partially_paid' })), false);
+  assert.equal(hasFinancialClearance(order({ financialStatus: 'pending_verification' })), false);
+  assert.equal(hasFinancialClearance(order({ financialStatus: 'credit_approved' })), true);
+  assert.equal(hasFinancialClearance(order({ financialStatus: 'paid' })), true);
 });
 
-test('returns are only possible from completed orders', () => {
-  assert.deepEqual(run(base({ status: 'completed' }), 'returned'), { ok: true, unchanged: false });
-  assert.equal((run(base({ status: 'in_progress' }), 'returned') as any).code, 'ORDER_TRANSITION_INVALID');
+test('financial transitions follow the table; paid is terminal', () => {
+  assert.equal(codeOf(() => assertFinancialTransition('unpaid', 'paid')), null);
+  assert.equal(codeOf(() => assertFinancialTransition('paid', 'unpaid')), 'FINANCIAL_TRANSITION_INVALID');
+  assert.equal(codeOf(() => assertFinancialTransition('unpaid', 'bogus')), 'FINANCIAL_STATUS_INVALID');
+});
+
+test('available credit subtracts usage, debt and active reservations', () => {
+  assert.equal(availableCredit({ creditLimit: 1000, creditUsed: 200, currentDebt: 300, activeReservationTotal: 100 }), 600);
+  assert.equal(availableCredit({ creditLimit: 1000, creditUsed: 0, currentDebt: 0, activeReservationTotal: 1200 }), 0);
+  assert.equal(availableCredit({ creditLimit: 0, creditUsed: 0, currentDebt: 0, activeReservationTotal: 0 }), 0);
+});
+
+// ---- Supply and shipping axes -----------------------------------------------------------------
+
+test('supply transitions reject unknown values and undefined edges', () => {
+  assert.equal(codeOf(() => assertSupplyTransition('pending_check', 'ready')), null);
+  assert.equal(codeOf(() => assertSupplyTransition('pending_check', 'nope')), 'SUPPLY_STATUS_INVALID');
+});
+
+test('shipping: delivered is terminal; not_shipped cannot skip to delivered', () => {
+  assert.equal(codeOf(() => assertShippingTransition('delivered', 'shipped')), 'SHIPPING_TRANSITION_INVALID');
+  assert.equal(codeOf(() => assertShippingTransition('not_shipped', 'delivered')), 'SHIPPING_TRANSITION_INVALID');
+  assert.equal(codeOf(() => assertShippingTransition('ready_to_ship', 'delivered')), null);
+});
+
+// ---- Exit authorization --------------------------------------------------------------------------
+
+test('exit requires financial clearance even when warehouse is fully prepared', () => {
+  const prepared = order({ status: 'in_progress', supplyStatus: 'ready', financialStatus: 'partially_paid' });
+  assert.equal(codeOf(() => assertExitAuthorized(ctx(prepared))), 'FULFILLMENT_FINANCE_REQUIRED');
+});
+
+test('exit requires an active order and a firm reservation', () => {
+  assert.equal(codeOf(() => assertExitAuthorized(ctx(order({ status: 'draft', financialStatus: 'paid', supplyStatus: 'ready' })))), 'EXIT_ORDER_INACTIVE');
+  assert.equal(codeOf(() => assertExitAuthorized(ctx(order({ status: 'confirmed', financialStatus: 'paid', supplyStatus: 'checking' })))), 'EXIT_WAREHOUSE_NOT_RESERVED');
+  assert.equal(codeOf(() => assertExitAuthorized(ctx(order({ status: 'confirmed', financialStatus: 'paid', supplyStatus: 'partial_ready' })))), null);
+});
+
+// ---- Transition table integrity ---------------------------------------------------------------------
+
+test('every transition target is a declared state on its axis', () => {
+  const check = (table: Record<string, readonly string[]>) => {
+    for (const targets of Object.values(table)) for (const t of targets) assert.ok(t in table, `undeclared state ${t}`);
+  };
+  check(ORDER_STATUS_TRANSITIONS); check(FINANCIAL_TRANSITIONS); check(SUPPLY_TRANSITIONS); check(SHIPPING_TRANSITIONS);
 });
