@@ -7,13 +7,6 @@ import { toPersianDigits } from '../../utils/persian';
 type Resource = 'all' | 'quotations' | 'invoices' | 'returnedInvoices';
 type Row = Record<string, any>;
 
-const RESOURCE_TABS: { id: Resource; label: string }[] = [
-  { id: 'all', label: 'همه اسناد' },
-  { id: 'quotations', label: 'پیش‌فاکتور' },
-  { id: 'invoices', label: 'فاکتور فروش' },
-  { id: 'returnedInvoices', label: 'برگشت از فروش' },
-];
-
 const RESOURCE_LABEL: Record<string, string> = {
   quotations: 'پیش‌فاکتور',
   invoices: 'فاکتور فروش',
@@ -123,11 +116,16 @@ export default function SalesDocumentsCenterView({ onOpenContact }: { onOpenCont
         </button>
       </header>
 
-      <div className="crm-grid-kpi">
-        <div className="kpi-card"><span className="label">کل اسناد</span><span className="value">{toPersianDigits(grandTotal)}</span></div>
-        <div className="kpi-card"><span className="label">پیش‌فاکتور</span><span className="value">{toPersianDigits(totals.quotations)}</span></div>
-        <div className="kpi-card"><span className="label">فاکتور فروش</span><span className="value">{toPersianDigits(totals.invoices)}</span></div>
-        <div className="kpi-card"><span className="label">برگشت از فروش</span><span className="value">{toPersianDigits(totals.returnedInvoices)}</span></div>
+      <div className="crm-grid-kpi" aria-label="فیلتر نوع سند">
+        {([
+          { id: 'all', label: 'کل اسناد', count: grandTotal },
+          { id: 'quotations', label: 'پیش‌فاکتور', count: totals.quotations },
+          { id: 'invoices', label: 'فاکتور فروش', count: totals.invoices },
+          { id: 'returnedInvoices', label: 'برگشت از فروش', count: totals.returnedInvoices },
+        ] as const).map(item => <button key={item.id} type="button" aria-pressed={resource === item.id}
+          className="kpi-card" onClick={() => {setResource(item.id);setPage(1);setSelected(null);}}>
+          <span className="label">{item.label}</span><span className="value">{toPersianDigits(item.count)}</span>
+        </button>)}
       </div>
 
       <section className="crm-section p-4">
@@ -148,13 +146,6 @@ export default function SalesDocumentsCenterView({ onOpenContact }: { onOpenCont
       </section>}
       <section className="crm-section">
         <div className="p-3 md:p-4 border-b border-crm-line flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-          <div className="crm-tabs md:border-b-0" role="tablist" aria-label="نوع سند">
-            {RESOURCE_TABS.map((t) => (
-              <button key={t.id} type="button" role="tab" aria-selected={resource === t.id} onClick={() => {setResource(t.id);setPage(1);setSelected(null);}}>
-                {t.label}
-              </button>
-            ))}
-          </div>
           <label className="flex items-center gap-2 h-10 px-3 rounded-lg bg-crm-canvas w-full md:w-80 focus-within:bg-crm-surface focus-within:ring-2 focus-within:ring-crm-brand/20 border border-transparent focus-within:border-crm-brand">
             <Search className="w-4 h-4 text-crm-ink-muted shrink-0" />
             <input

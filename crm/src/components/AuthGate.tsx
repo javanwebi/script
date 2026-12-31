@@ -131,27 +131,24 @@ export default function AuthGate({ onAuthenticated }: AuthGateProps) {
 
   return (
     <div
-      className="min-h-screen w-full bg-[#F6F6F7] flex items-center justify-center p-4"
+      className="crm-auth-shell min-h-screen w-full flex items-center justify-center p-4"
       dir="rtl"
     >
-      <div className="w-full max-w-md bg-white border border-crm-g200 rounded-2xl shadow-xl shadow-crm-g900/5 overflow-hidden">
+      <div className="crm-auth-panel w-full max-w-md bg-white">
         {/* Brand header */}
-        <div className="bg-[#2E2F33] text-white px-6 py-5 border-b-4 border-[#E56B1E]">
+        <div className="px-6 py-5 border-b border-crm-line text-crm-ink-strong">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl bg-crm-brand/15 border border-crm-brand/30 flex items-center justify-center text-crm-brand-line">
+              <div className="w-10 h-10 rounded-md border border-crm-line flex items-center justify-center text-crm-brand-hover">
                 <Building2 className="w-5 h-5" />
               </div>
               <div>
                 <h1 className="text-base font-bold tracking-tight">{companyName}</h1>
-                <p className="text-[11px] text-crm-g300">
+                <p className="text-[12px] text-crm-ink-muted">
                   سامانه یکپارچه مدیریت فروش، مشتریان و عملیات
                 </p>
               </div>
             </div>
-            <span className="text-[11px] font-mono bg-crm-brand/15 text-crm-brand-line border border-crm-brand/30 px-2 py-0.5 rounded">
-              CRM
-            </span>
           </div>
         </div>
 
@@ -272,7 +269,7 @@ export default function AuthGate({ onAuthenticated }: AuthGateProps) {
               <button
                 type="submit"
                 disabled={submitting}
-                className="w-full py-2.5 px-4 bg-[#E56B1E] hover:bg-[#B4501A] disabled:opacity-60 text-white text-sm font-bold rounded-lg transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                className="w-full py-2.5 px-4 bg-[#B44C12] hover:bg-[#973C0B] disabled:opacity-60 text-white text-sm font-bold rounded-lg transition-colors flex items-center justify-center gap-2 cursor-pointer"
               >
                 {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4" />}
                 <span>ثبت حساب مدیر و ورود به CRM</span>
@@ -342,7 +339,7 @@ export default function AuthGate({ onAuthenticated }: AuthGateProps) {
               <button
                 type="submit"
                 disabled={submitting}
-                className="w-full py-2.5 px-4 bg-[#E56B1E] hover:bg-[#B4501A] disabled:opacity-60 text-white text-sm font-bold rounded-lg transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                className="w-full py-2.5 px-4 bg-[#B44C12] hover:bg-[#973C0B] disabled:opacity-60 text-white text-sm font-bold rounded-lg transition-colors flex items-center justify-center gap-2 cursor-pointer"
               >
                 {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Lock className="w-4 h-4" />}
                 <span>ورود امن به میزکار</span>

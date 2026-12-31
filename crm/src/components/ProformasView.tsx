@@ -52,6 +52,7 @@ import OfficialProformaDocument from './OfficialProformaDocument';
 import CustomerPanelPreviewModal from './CustomerPanelPreviewModal';
 
 interface ProformasViewProps {
+  pageToolbar?: React.ReactNode;
   proformas: ProformaItem[];
   allProformas: ProformaItem[];
   finalInvoices?: FinalInvoiceItem[];
@@ -146,6 +147,7 @@ function computeDraftTotals(
 }
 
 export default function ProformasView({
+  pageToolbar,
   proformas,
   allProformas,
   finalInvoices = [],
@@ -1546,14 +1548,13 @@ export default function ProformasView({
   return (
     <div className="flex-1 flex flex-col min-h-0 bg-[#F6F6F7]" dir="rtl">
       {/* Page Header */}
-      <div className="bg-white border-b border-crm-g200 px-6 py-4 flex flex-wrap items-center justify-between gap-4 shrink-0">
+      <div className="bg-white border-b border-crm-g200 px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-4 shrink-0">
         <div>
-          <h1 className="text-base font-bold text-crm-g900">
-            استعلام‌های سایت، پیش‌فاکتورها و فاکتورهای نهایی
+          <h1 className="crm-page-title">
+            پیش‌فاکتورهای CRM
           </h1>
           <p className="text-xs text-crm-g500 mt-1">
-            دریافت درخواست محصول و تعداد از sanatpish.com · قیمت‌گذاری دستی یا بر پایه گرید · ارسال
-            پیش‌فاکتور بدون مهر به پنل مشتری · صدور فاکتور نهایی پس از پرداخت
+            پیش‌فاکتورهای CRM و فاکتورهای حاصل از آن‌ها؛ اسناد رسمی سپیدار در بخش اسناد رسمی فروش هستند.
           </p>
         </div>
 
@@ -1588,7 +1589,7 @@ export default function ProformasView({
             className="px-4 py-2 text-xs font-semibold text-white bg-crm-brand-hover rounded-md hover:bg-crm-brand-hover flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
           >
             <Plus className="w-4 h-4" />
-            ثبت استعلام / پیش‌فاکتور جدید
+            ثبت پیش‌فاکتور جدید
           </button>
         </div>
       </div>
@@ -1601,20 +1602,20 @@ export default function ProformasView({
             onClick={() => setListSubTab('proformas')}
             className={`px-3.5 py-1.5 text-xs font-semibold rounded-md flex items-center gap-1.5 cursor-pointer transition-colors ${
               listSubTab === 'proformas'
-                ? 'bg-crm-g900 text-white'
-                : 'bg-white text-crm-g700 border border-crm-g200 hover:bg-crm-g100'
+                ? 'bg-crm-brand-soft text-crm-brand-hover'
+                : 'bg-white text-crm-g700 hover:bg-crm-g100'
             }`}
           >
             <FileText className="w-3.5 h-3.5" />
-            استعلام‌ها و پیش‌فاکتورها ({toPersianDigits(proformas.length)})
+            پیش‌فاکتورها
           </button>
           <button
             type="button"
             onClick={() => setListSubTab('final_invoices')}
             className={`px-3.5 py-1.5 text-xs font-semibold rounded-md flex items-center gap-1.5 cursor-pointer transition-colors ${
               listSubTab === 'final_invoices'
-                ? 'bg-crm-success text-white'
-                : 'bg-white text-crm-g700 border border-crm-g200 hover:bg-crm-g100'
+                ? 'bg-crm-brand-soft text-crm-brand-hover'
+                : 'bg-white text-crm-g700 hover:bg-crm-g100'
             }`}
           >
             <Receipt className="w-3.5 h-3.5" />
@@ -1630,7 +1631,8 @@ export default function ProformasView({
       </div>
 
       {/* Filter & Search Toolbar (only for Proformas sub-tab) */}
-      {listSubTab === 'proformas' && (
+      {listSubTab === 'proformas' && pageToolbar}
+      {listSubTab === 'proformas' && !pageToolbar && (
         <div className="px-6 py-3 bg-white border-b border-crm-g200 flex flex-wrap items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-1 p-1 bg-crm-g100 rounded-lg overflow-x-auto max-w-full">
             {(
@@ -1677,7 +1679,7 @@ export default function ProformasView({
       )}
 
       {/* Main Content */}
-      <div className="flex-1 overflow-y-auto p-6">
+      <div className="flex-1 overflow-y-auto p-3 sm:p-6">
         {listSubTab === 'final_invoices' ? (
           finalInvoices.length === 0 ? (
             <div className="bg-white border border-crm-g200 rounded-lg p-12 text-center max-w-2xl mx-auto space-y-3">
@@ -1686,7 +1688,7 @@ export default function ProformasView({
                 هنوز فاکتور نهایی مستقلی صادر نشده است
               </h2>
               <p className="text-xs text-crm-g500 leading-6">
-                پس از تایید پیش‌فاکتور و ثبت پرداخت مشتری در سایت یا شبیه‌ساز، گزینه «صدور فاکتور
+                پس از تأیید پیش‌فاکتور و ثبت پرداخت مشتری، گزینه «صدور فاکتور
                 فروش نهایی» در پرونده پیش‌فاکتور فعال می‌شود و سند مستقل فاکتور نهایی با سریال و
                 مهر اختیاری اینجا ثبت می‌گردد.
               </p>

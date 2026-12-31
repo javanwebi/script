@@ -46,6 +46,10 @@ const anyPolicy = (
 export const CRM_ENDPOINT_POLICIES: readonly Policy[] = [
   policy('GET', '/api/crm/bootstrap', 'workspace', 'view'),
   policy('GET', '/api/crm/bootstrap/version', 'workspace', 'view'),
+  anyPolicy('GET', '/api/crm/global-search', [
+    grant('contacts', 'view'), grant('proformas', 'view'), grant('orders', 'view'),
+    grant('inquiries', 'view'), grant('deals', 'view'),
+  ]),
   policy('GET', '/api/crm/modules/contacts', 'contacts', 'view'),
   policy('GET', '/api/crm/modules/inquiries', 'inquiries', 'view'),
   policy('GET', '/api/crm/modules/deals', 'deals', 'view'),

@@ -16,7 +16,8 @@ import {
   PinnedRecord,
 } from './types';
 import Sidebar from './components/Sidebar';
-import TopHeader, { TopNotificationItem } from './components/TopHeader';
+import TopHeader, { TopNotificationItem, type CrmSearchResult } from './components/TopHeader';
+import { canViewModule, workspaceTitle, visibleSalesWorkflow, activeSalesWorkflow } from './navigation';
 import AuthGate from './components/AuthGate';
 import { crmApi, getAuthToken, setAuthToken, setOnUnauthorizedHandler } from './services/crmApi';
 import { FormScopedDirtyTracker } from './services/formScopedDirtyTracker';
@@ -101,7 +102,7 @@ export default function App() {
 
   // Navigation & Sidebar
   const [isSidebarExpanded, setIsSidebarExpanded] = useState(() =>
-    typeof window === 'undefined' || window.matchMedia('(min-width: 768px)').matches,
+    typeof window === 'undefined' || window.matchMedia('(min-width: 1024px)').matches,
   );
   const [activeNavModule, setActiveNavModule] = useState('workspace');
   const [sepidarQueueBadgeCount, setSepidarQueueBadgeCount] = useState(0);
@@ -580,6 +581,31 @@ export default function App() {
   const finalInvoices = bootstrap?.finalInvoices || [];
   const customerEvents = bootstrap?.customerEvents || [];
   const apiAuditLogs = bootstrap?.apiAuditLogs || [];
+  const searchResults = useMemo<CrmSearchResult[]>(() => {
+    const normalize = (value: unknown) => String(value ?? '').trim().toLowerCase()
+      .replace(/[يى]/g, 'ی').replace(/ك/g, 'ک')
+      .replace(/[۰-۹]/g, digit => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)))
+      .replace(/[٠-٩]/g, digit => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit)));
+    const query = normalize(searchQuery);
+    if (!session || !bootstrap || query.length < 2) return [];
+    const matches = (...fields: unknown[]) => fields.some(field => normalize(field).includes(query));
+    const found: CrmSearchResult[] = [];
+    if (canViewModule(session.effective, 'contacts')) for (const contact of bootstrap.contacts || []) {
+      if (matches(contact.name, contact.companyName, contact.mobile, contact.phone, contact.customerCode, contact.accountingCode))
+        found.push({ type: 'contact', id: contact.id, label: contact.name, detail: contact.companyName || contact.mobile || contact.customerCode || 'مشتری' });
+    }
+    if (canViewModule(session.effective, 'deals')) for (const deal of bootstrap.deals || []) {
+      if (matches(deal.title, deal.customerName, deal.code)) found.push({ type: 'deal', id: deal.id, label: deal.title, detail: deal.customerName });
+    }
+    if (canViewModule(session.effective, 'proformas')) for (const proforma of bootstrap.proformas || []) {
+      if (matches(proforma.proformaSerial, proforma.buyer?.name, proforma.externalInquiryId)) found.push({ type: 'proforma', id: proforma.id, label: 'پیش‌فاکتور ' + proforma.proformaSerial, detail: proforma.buyer?.name || 'مشتری' });
+    }
+    if (canViewModule(session.effective, 'orders')) for (const order of bootstrap.orders || []) {
+      if (matches(order.orderNumber, order.code, order.customerName, order.externalOrderId)) found.push({ type: 'order', id: order.id, label: 'سفارش ' + (order.orderNumber || order.code || order.id), detail: order.customerName || 'مشتری' });
+    }
+    return found.slice(0, 12);
+  }, [bootstrap, session, searchQuery]);
+
   const salesMetrics = useMemo(
     () => bootstrap ? deriveSalesDashboardMetrics(bootstrap) : null,
     [bootstrap],
@@ -602,12 +628,17 @@ export default function App() {
       }
     };
     void refreshSepidarQueueCount();
-    const timer = window.setInterval(() => void refreshSepidarQueueCount(), 30000);
+    let debounce: number | undefined;
+    const schedule = () => { window.clearTimeout(debounce); debounce = window.setTimeout(() => void refreshSepidarQueueCount(), 200); };
+    window.addEventListener('crm:sepidyar-resource-updated', schedule);
+    window.addEventListener('focus', schedule);
     return () => {
       active = false;
-      window.clearInterval(timer);
+      window.clearTimeout(debounce);
+      window.removeEventListener('crm:sepidyar-resource-updated', schedule);
+      window.removeEventListener('focus', schedule);
     };
-  }, [session?.token]);
+  }, [session?.token, bootstrap?.meta?.updatedAt]);
 
   const proformasBadgeCount = salesMetrics?.proformasNeedingAction.length || 0;
   const inquiriesBadgeCount = salesMetrics?.inquiriesNeedingAction.length || 0;
@@ -620,9 +651,7 @@ export default function App() {
   // ISS-023: Distinguish loading vs empty states. When loading, return null
   // so components can show a skeleton/loader instead of an empty "no data" state.
   const modulePageRecords = activeModulePageConfig
-    ? modulePage.loading
-      ? null
-      : (modulePage.result?.module === activeModulePageConfig.module ? modulePage.result.data : [])
+    ? (modulePage.result?.module === activeModulePageConfig.module ? modulePage.result.data : modulePage.loading ? null : [])
     : null;
 
   const currentPipeline = useMemo(() => {
@@ -889,12 +918,6 @@ export default function App() {
       if (deal.pipelineId && currentPipeline && deal.pipelineId !== currentPipeline.id) {
         return false;
       }
-      if (searchQuery.trim()) {
-        const query = searchQuery.trim().toLowerCase();
-        const matchTitle = deal.title.toLowerCase().includes(query);
-        const matchCustomer = deal.customerName.toLowerCase().includes(query);
-        if (!matchTitle && !matchCustomer) return false;
-      }
       if (filterTimeframe === 'today_overdue' && !deal.hasWarning && !deal.nextActivity) {
         return false;
       }
@@ -912,7 +935,6 @@ export default function App() {
   }, [
     dealsForActiveList,
     currentPipeline,
-    searchQuery,
     filterTimeframe,
     warningOnly,
     selectedStageFilter,
@@ -992,7 +1014,7 @@ export default function App() {
   }
 
   return (
-    <div dir="rtl" className="min-h-screen bg-crm-canvas text-crm-ink flex flex-col font-sans antialiased selection:bg-crm-brand selection:text-white">
+    <div dir="rtl" className="crm-app-shell min-h-screen bg-crm-canvas text-crm-ink flex flex-col font-sans antialiased selection:bg-crm-brand selection:text-white">
       {/* Global Toast */}
       {toast && (
         <div
@@ -1033,11 +1055,14 @@ export default function App() {
 
       {/* Main Content Area */}
       <div
-        className={`flex-1 flex flex-col min-w-0 pb-20 md:pb-0 transition-[margin] duration-200 ease-out ${
-          isSidebarExpanded ? 'md:mr-[264px]' : 'md:mr-[76px]'
+        className={`flex-1 flex flex-col min-w-0 pb-[calc(76px+env(safe-area-inset-bottom))] md:pb-0 ${
+          isSidebarExpanded ? 'md:mr-[244px]' : 'md:mr-[76px]'
         }`}
       >
         <TopHeader
+          pageTitle={activeDossier ? ({ contact: 'پرونده مشتری', deal: 'پرونده معامله', order: 'پرونده سفارش', proforma: 'پرونده پیش‌فاکتور' }[activeDossier.entityType]) : workspaceTitle(activeNavModule)}
+          searchResults={searchResults}
+          onSelectSearchResult={(result) => openDossier(result.type, result.id)}
           onToggleSidebar={() => setIsSidebarExpanded(!isSidebarExpanded)}
           onOpenQuickAdd={(type) => {
             if (type === 'deal') {
@@ -1049,8 +1074,8 @@ export default function App() {
             setActiveNavModule(type === 'activity' ? 'activities' : 'contacts');
             if (window.matchMedia('(max-width: 767px)').matches) setIsSidebarExpanded(false);
           }}
-          onOpenQuickSale={() => setIsQuickSaleOpen(true)}
-          onOpenQuickCallLog={() => setIsQuickCallLogOpen(true)}
+          onOpenQuickSale={canViewModule(session.effective, 'inquiries') ? () => setIsQuickSaleOpen(true) : undefined}
+          onOpenQuickCallLog={canViewModule(session.effective, 'activities') ? () => setIsQuickCallLogOpen(true) : undefined}
           onSearchQuery={(q) => setSearchQuery(q)}
           searchQuery={searchQuery}
           notifications={liveNotifications}
@@ -1093,8 +1118,28 @@ export default function App() {
           </div>
         )}
 
-        {!activeDossier && activeModulePageConfig && <ModulePageToolbar
+        {!activeDossier && activeSalesWorkflow(activeNavModule) && (
+          <nav className="crm-sales-workflow" aria-label="مسیر کاری فروش">
+            <div className="crm-sales-workflow-inner">
+              <span className="crm-sales-workflow-label">مسیر کار فروش</span>
+              <div className="crm-sales-workflow-steps">
+                {visibleSalesWorkflow(session.effective).map(step => (
+                  <button key={step.id} type="button"
+                    aria-current={activeSalesWorkflow(activeNavModule) === step.id ? 'page' : undefined}
+                    onClick={() => { if (activeSalesWorkflow(activeNavModule) !== step.id) { setActiveNavModule(step.id); setActiveDossier(null); setIsEditingPipeline(false); } }}>
+                    {step.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </nav>
+        )}
+
+        {!activeDossier && activeModulePageConfig && activeNavModule !== 'proformas' && activeNavModule !== 'contacts' && <ModulePageToolbar
           config={activeModulePageConfig}
+          primaryFilter={activeModulePageConfig.module === 'orders' ? { field: 'channelGroup', label: 'کانال ثبت سفارش', options: [
+            { value: 'website', label: 'فروش سایت' }, { value: 'direct', label: 'فروش مستقیم' }, { value: 'other', label: 'سایر منابع' },
+          ] } : undefined}
           query={modulePage.query}
           total={modulePage.result?.module === activeModulePageConfig.module ? modulePage.result.total : 0}
           totalPages={modulePage.result?.module === activeModulePageConfig.module ? modulePage.result.totalPages : 1}
@@ -1278,15 +1323,16 @@ export default function App() {
                 onOpenProforma={(proformaId) => openDossier('proforma', proformaId)}
               />
             </main>
-          ) : activeNavModule === 'orders' || activeNavModule.startsWith('orders-') ? (
+          ) : activeNavModule === 'orders' || activeNavModule === 'supply' || activeNavModule.startsWith('orders-') ? (
             <main className="flex-1 overflow-auto">
               <OrdersShippingView
+                key={activeNavModule}
                 bootstrap={bootstrap}
-                modulePageData={modulePageRecords || undefined}
+                modulePageData={activeModulePageConfig ? modulePageRecords || [] : undefined}
                 modulePageKey={activeModulePageConfig?.key}
                 session={session}
                 initialTab={
-                  activeNavModule === 'orders-supply'
+                  (activeNavModule === 'orders-supply' || activeNavModule === 'supply')
                     ? 'supply'
                     : activeNavModule === 'orders-shipping'
                     ? 'shipping'
@@ -1296,9 +1342,10 @@ export default function App() {
                 }
                 onRefresh={refreshBootstrap}
                 onOpenOrderDossier={(orderId) => openDossier('order', orderId)}
+                onNavigate={(mod) => setActiveNavModule(mod)}
               />
             </main>
-          ) : activeNavModule === 'finance' ? (
+          ) : (activeNavModule === 'finance' || activeNavModule === 'finance-approvals') ? (
             <main className="flex-1 overflow-auto">
               <FinanceView
                 bootstrap={bootstrap}
@@ -1404,8 +1451,24 @@ export default function App() {
           ) : activeNavModule === 'contacts' ? (
             <main className="flex-1 overflow-auto flex flex-col">
               <ContactsView
-                contacts={modulePageRecords && activeModulePageConfig?.key === 'contacts' ? modulePageRecords as ContactItem[] : contacts}
-                serverPage={Boolean(modulePageRecords && activeModulePageConfig?.key === 'contacts')}
+                pageToolbar={activeModulePageConfig && <ModulePageToolbar
+          config={activeModulePageConfig}
+          query={modulePage.query}
+          total={modulePage.result?.module === activeModulePageConfig.module ? modulePage.result.total : 0}
+          totalPages={modulePage.result?.module === activeModulePageConfig.module ? modulePage.result.totalPages : 1}
+          loading={modulePage.loading}
+          error={modulePage.error}
+          onChange={modulePage.update}
+          additionalFilters={[
+            { field: 'priceListId', label: 'گرید قیمت', options: priceLists.map(list => ({ value: list.id, label: 'گرید ' + list.code })) },
+            { field: 'paymentMethod', label: 'روش پرداخت', options: [{ value: 'cash', label: 'نقدی' }, { value: 'credit', label: 'اعتباری' }, { value: 'check', label: 'چکی' }] },
+            { field: 'portalStatus', label: 'پنل مشتری', options: [{ value: 'active', label: 'فعال' }, { value: 'inactive', label: 'غیرفعال' }] },
+            { field: 'isStarred', label: 'نشانه‌گذاری', options: [{ value: 'true', label: 'فقط نشان‌دارها' }] },
+            { field: 'initial', label: 'حرف اول نام', options: ['الف','ب','پ','ت','ث','ج','چ','ح','خ','د','ذ','ر','ز','ژ','س','ش','ص','ض','ط','ظ','ع','غ','ف','ق','ک','گ','ل','م','ن','و','ه','ی'].map(letter => ({ value: letter, label: letter })) },
+          ]}
+        />}
+                contacts={activeModulePageConfig?.key === 'contacts' ? (modulePageRecords as ContactItem[] | null || []) : contacts}
+                serverPage={activeModulePageConfig?.key === 'contacts'}
                 totalCount={modulePageRecords && activeModulePageConfig?.key === 'contacts' ? modulePage.result?.total : undefined}
                 priceLists={priceLists}
                 deals={deals}
@@ -1422,7 +1485,7 @@ export default function App() {
                 }}
               />
             </main>
-          ) : activeNavModule === 'price-lists' ? (
+          ) : (activeNavModule === 'price-lists' || activeNavModule === 'products') ? (
             <main className="flex-1 overflow-auto flex flex-col">
               <PriceListsView
                 priceLists={priceLists}
@@ -1436,7 +1499,19 @@ export default function App() {
           ) : activeNavModule === 'proformas' ? (
             <main className="flex-1 overflow-auto flex flex-col">
               <ProformasView
-                proformas={modulePageRecords && activeModulePageConfig?.key === 'proformas' ? modulePageRecords as typeof proformas : proformas}
+                pageToolbar={activeModulePageConfig && <ModulePageToolbar
+          config={activeModulePageConfig}
+          primaryFilter={{ field: 'source', label: 'منشأ پیش‌فاکتور', options: [
+            { value: 'website_sanatpish', label: 'درخواست سایت' }, { value: 'manual', label: 'ثبت دستی CRM' },
+          ] }}
+          query={modulePage.query}
+          total={modulePage.result?.module === activeModulePageConfig.module ? modulePage.result.total : 0}
+          totalPages={modulePage.result?.module === activeModulePageConfig.module ? modulePage.result.totalPages : 1}
+          loading={modulePage.loading}
+          error={modulePage.error}
+          onChange={modulePage.update}
+        />}
+                proformas={activeModulePageConfig?.key === 'proformas' ? (modulePageRecords || []) as typeof proformas : proformas}
                 allProformas={proformas}
                 finalInvoices={finalInvoices}
                 sellerProfile={bootstrap.sellerProfile}

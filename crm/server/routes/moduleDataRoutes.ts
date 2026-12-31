@@ -4,6 +4,7 @@ import {
 } from '../authorization.ts';
 import { hasStaffPermission, requireStaffAuth } from '../auth.ts';
 import { crmRepo, type CrmDatabase, type CrmModuleKey } from '../db.ts';
+import { isInquiryChannelGroup, matchesInquiryChannelGroup } from '../../shared/inquiryChannels.ts';
 
 type ModuleSpec = {
   path: string;
@@ -43,8 +44,8 @@ function moduleResponseCacheKey(
 const MODULES: Record<string, ModuleSpec> = {
   contacts: {
     path: '/api/crm/modules/contacts', collection: 'contacts', permission: 'contacts',
-    search: ['id', 'name', 'companyName', 'mobile', 'email', 'customerCode', 'accountingCode'],
-    filters: ['type', 'ownerUserId', 'priceListId', 'isStarred'], sort: ['name', 'createdAtDate', 'updatedAt', 'customerCode'],
+    search: ['id', 'name', 'companyName', 'mobile', 'phone', 'email', 'city', 'customerCode', 'accountingCode'],
+    filters: ['type', 'ownerUserId', 'priceListId', 'isStarred', 'paymentMethod', 'portalStatus', 'initial'], sort: ['name', 'createdAtDate', 'updatedAt', 'customerCode'],
   },
   inquiries: {
     path: '/api/crm/modules/inquiries', collection: 'inquiries', permission: 'inquiries',
@@ -197,6 +198,7 @@ function listModule(req: Request, res: Response, spec: ModuleSpec) {
     const replacedInquiryIds = new Set<string>();
     const inquiriesByExternalId = new Map<string, Record<string, any>[]>();
     for (const inquiry of records) {
+      if (inquiry.channel !== 'website_sanatpish') continue;
       const externalId = String(inquiry.externalInquiryId || inquiry.externalId || '');
       if (!externalId) continue;
       const matches = inquiriesByExternalId.get(externalId) || [];
@@ -256,13 +258,20 @@ function listModule(req: Request, res: Response, spec: ModuleSpec) {
   }
 
   const q = normalizeSearch(req.query.q);
-  if (q) records = records.filter((record) => spec.search.some((key) => normalizeSearch(record[key]).includes(q)));
+  if (q) records = records.filter((record) => spec.search.some((key) => normalizeSearch(record[key]).includes(q)) ||
+    (spec.collection === 'proformas' && [record.buyer?.name, record.buyer?.companyName, record.buyer?.phone, record.buyer?.mobile, record.externalInquiryId].some(value => normalizeSearch(value).includes(q))));
 
   for (const field of spec.filters) {
     const requested = req.query[field];
     if (requested === undefined) continue;
     const expected = normalizeSearch(requested);
-    if (spec.collection === 'inquiries' && field === 'status' && expected === 'open') {
+    if (spec.collection === 'contacts' && field === 'paymentMethod') {
+      records = records.filter(record => Array.isArray(record.paymentProfile?.allowedMethods) && record.paymentProfile.allowedMethods.some((method: unknown) => normalizeSearch(method) === expected));
+    } else if (spec.collection === 'contacts' && field === 'portalStatus') {
+      if (expected === 'active' || expected === 'inactive') records = records.filter(record => Boolean(record.portalAccount?.enabled) === (expected === 'active'));
+    } else if (spec.collection === 'contacts' && field === 'initial') {
+      records = records.filter(record => { const first = normalizeSearch(record.name).charAt(0); return expected === 'الف' ? ['ا','آ','أ','إ'].includes(first) : first === expected; });
+    } else if (spec.collection === 'inquiries' && field === 'status' && expected === 'open') {
       records = records.filter((record) => !['converted', 'cancelled', 'closed_lost', 'rejected', 'expired'].includes(normalizeSearch(record.status)));
     } else if (spec.collection === 'inquiries' && field === 'status' && expected === 'needs_action') {
       const actionable = new Set(['new', 'reviewing', 'technical_check', 'supply_check', 'pricing', 'proforma_ready', 'revision_requested']);
@@ -279,7 +288,16 @@ function listModule(req: Request, res: Response, spec: ModuleSpec) {
     }
   }
 
+  if (spec.collection === 'orders' && isInquiryChannelGroup(req.query.channelGroup)) {
+    const group = req.query.channelGroup;
+    records = records.filter(record => matchesInquiryChannelGroup(record.channel, group));
+  }
+
   if (spec.collection === 'inquiries') {
+    if (isInquiryChannelGroup(req.query.channelGroup)) {
+      const group = req.query.channelGroup;
+      records = records.filter(record => matchesInquiryChannelGroup(record.channel, group));
+    }
     const from = typeof req.query.dateFrom === 'string' ? Date.parse(`${req.query.dateFrom}T00:00:00.000Z`) : NaN;
     const to = typeof req.query.dateTo === 'string' ? Date.parse(`${req.query.dateTo}T23:59:59.999Z`) : NaN;
     if (Number.isFinite(from)) records = records.filter((record) => Date.parse(String(record.createdAt || '')) >= from);
@@ -340,19 +358,19 @@ function globalSearch(req: Request, res: Response): void {
     }
   };
 
-  const contactScope = filterCrmRecordsByScope(db.contacts || [], ctx, db);
+  const contactScope = hasStaffPermission(ctx, 'contacts', 'view') ? filterCrmRecordsByScope(db.contacts || [], ctx, db) : [];
   addResults('contacts', contactScope, 'name', '/crm/contacts', 'companyName');
 
-  const proformaScope = filterCrmRecordsByScope(db.proformas || [], ctx, db);
+  const proformaScope = hasStaffPermission(ctx, 'proformas', 'view') ? filterCrmRecordsByScope(db.proformas || [], ctx, db) : [];
   addResults('proformas', proformaScope, 'proformaSerial', '/crm/proformas', 'customerName');
 
-  const orderScope = filterCrmRecordsByScope(db.orders || [], ctx, db);
+  const orderScope = hasStaffPermission(ctx, 'orders', 'view') ? filterCrmRecordsByScope(db.orders || [], ctx, db) : [];
   addResults('orders', orderScope, 'orderNumber', '/crm/orders', 'customerName');
 
-  const inquiryScope = filterCrmRecordsByScope(db.inquiries || [], ctx, db);
+  const inquiryScope = hasStaffPermission(ctx, 'inquiries', 'view') ? filterCrmRecordsByScope(db.inquiries || [], ctx, db) : [];
   addResults('inquiries', inquiryScope, 'title', '/crm/inquiries', 'customerName');
 
-  const dealScope = filterCrmRecordsByScope(db.deals || [], ctx, db);
+  const dealScope = hasStaffPermission(ctx, 'deals', 'view') ? filterCrmRecordsByScope(db.deals || [], ctx, db) : [];
   addResults('deals', dealScope, 'title', '/crm/deals', 'customerName');
 
   results.sort((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base' }));

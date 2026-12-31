@@ -89,37 +89,29 @@ export default function SepidarProformaQueueView({onShowToast,onOpenDossier,canR
     }finally{setBusyId(null);}
   };
 
-  return <div className="flex-1 bg-crm-g50 p-4 md:p-6 space-y-5" dir="rtl">
+  return <div className="crm-workspace-v2 mx-auto" dir="rtl">
     <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
       <div>
-        <h1 className="text-lg font-black text-crm-g900">صف ارسال پیش‌فاکتورهای سپیدار</h1>
-        <p className="text-xs text-crm-g500 mt-1">اسناد صادرشده توسط حسابداری؛ جدا از درخواست‌های پیش‌فاکتور مشتریان سایت</p>
+        <h1 className="crm-page-title">صف ارسال پیش‌فاکتورهای سپیدار</h1>
+        <p className="text-sm text-crm-g600 mt-1">اسناد رسمی حسابداری برای بررسی و ارسال به مشتری</p>
       </div>
       <button type="button" onClick={()=>void load(true)} disabled={refreshing} className="inline-flex items-center justify-center gap-2 rounded-lg border border-crm-g200 bg-white px-3 py-2 text-xs font-bold text-crm-g700 hover:bg-crm-g100 disabled:opacity-50">
         <RefreshCw className={`w-4 h-4 ${refreshing?'animate-spin':''}`}/> بروزرسانی صف
       </button>
     </div>
 
-    <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
-      <div className="rounded-xl border border-crm-warning-soft bg-white p-4">
-        <div className="text-xs text-crm-g500">جدید؛ نیازمند بررسی</div>
-        <div className="text-2xl font-black text-crm-warning mt-1 tabular-nums">{toPersianDigits(stats.needsReview)}</div>
-      </div>
-      <div className="rounded-xl border border-crm-info-soft bg-white p-4">
-        <div className="text-xs text-crm-g500">آماده ارسال به پنل</div>
-        <div className="text-2xl font-black text-crm-info mt-1 tabular-nums">{toPersianDigits(stats.readyToSend)}</div>
-      </div>
-      <div className="rounded-xl border border-crm-danger-soft bg-white p-4">
-        <div className="text-xs text-crm-g500">مشتری نیازمند تطبیق</div>
-        <div className="text-2xl font-black text-crm-danger mt-1 tabular-nums">{toPersianDigits(stats.unmatched)}</div>
-      </div>
-      <div className="rounded-xl border border-crm-brand-line bg-white p-4">
-        <div className="text-xs text-crm-g500">درخواست اصلاح مشتری</div>
-        <div className="text-2xl font-black text-crm-brand-hover mt-1 tabular-nums">{toPersianDigits(stats.revisionRequested)}</div>
-      </div>
+    <div className="crm-queue-metrics">
+      {[
+        { id:'needs_review', label:'نیازمند بررسی', count:stats.needsReview, tone:'text-crm-warning' },
+        { id:'ready_to_send', label:'آماده ارسال', count:stats.readyToSend, tone:'text-crm-info' },
+        { id:'unmatched', label:'بدون تطبیق مشتری', count:stats.unmatched, tone:'text-crm-danger' },
+        { id:'revision_requested', label:'درخواست اصلاح', count:stats.revisionRequested, tone:'text-crm-brand-hover' },
+      ].map(item => <button key={item.id} type="button" aria-pressed={status === item.id} onClick={() => {setStatus(item.id);setPage(1);setConfirmId(null);}} className={`crm-queue-kpi ${status === item.id ? 'is-active' : ''}`}>
+        <div className="text-[12px] text-crm-g600 font-semibold">{item.label}</div><div className={`text-2xl font-extrabold mt-2 tabular-nums ${item.tone}`}>{loading && !rows.length ? '—' : toPersianDigits(item.count)}</div>
+      </button>)}
     </div>
 
-    <div className="flex flex-wrap gap-2">
+    <div className="crm-filter-chips">
       {[
         {value:'',label:'موارد نیازمند اقدام'},
         {value:'needs_review',label:'نیازمند بررسی'},
@@ -132,14 +124,14 @@ export default function SepidarProformaQueueView({onShowToast,onOpenDossier,canR
         {value:'unmatched',label:'بدون تطبیق'},
         {value:'closed_in_sepidar',label:'بسته‌شده در سپیدار'},
         {value:'all',label:'همه سوابق'},
-      ].map(option=><button key={option.value} type="button" onClick={()=>{setStatus(option.value);setPage(1);setConfirmId(null);}} className={`rounded-lg border px-3 py-2 text-xs font-semibold transition-colors ${status===option.value?'border-[#E56B1E] bg-crm-brand-soft text-[#B94E0E]':'border-crm-g200 bg-white text-crm-g600 hover:bg-crm-g100'}`}>{option.label}</button>)}
+      ].map(option=><button key={option.value} type="button" aria-pressed={status===option.value} onClick={()=>{setStatus(option.value);setPage(1);setConfirmId(null);}} className={`rounded-lg border px-3 py-2 text-xs font-semibold transition-colors ${status===option.value?'border-[#E56B1E] bg-crm-brand-soft text-[#B94E0E]':'border-crm-g200 bg-white text-crm-g600 hover:bg-crm-g100'}`}>{option.label}</button>)}
     </div>
 
     <label className="block text-sm font-medium">جستجوی شماره پیش‌فاکتور یا نام مشتری<input type="search" value={query} onChange={event=>setQuery(event.target.value)} className="mt-1 block w-full md:max-w-sm rounded-lg border border-crm-g200 bg-white px-3 py-2" /></label>
     {!configured&&!loading&&<p role="status" className="rounded-lg border border-crm-g200 bg-white p-4 text-sm">همگام‌سازی سپیدیار فعال نیست. ابتدا اتصال را از تنظیمات بررسی کنید.</p>}
     {error&&<div role="alert" className="rounded-lg border border-crm-danger-soft bg-crm-danger-soft p-3 text-xs text-crm-danger flex items-center gap-2"><AlertCircle className="w-4 h-4 shrink-0"/>{error}</div>}
     {loading?<div className="rounded-xl border bg-white p-10 text-center text-xs text-crm-g500"><Loader2 className="w-5 h-5 animate-spin mx-auto mb-2"/>در حال دریافت صف اسناد…</div>:
-      !configured||error?null:rows.length===0?<div className="rounded-xl border border-crm-g200 bg-white p-10 text-center"><CheckCircle2 className="w-8 h-8 text-crm-success mx-auto mb-2"/><div className="text-sm font-bold text-crm-g700">موردی در این فیلتر وجود ندارد</div><div className="text-xs text-crm-g400 mt-1">با دریافت پیش‌فاکتور جدید از سپیدار، موارد قابل اقدام در این صف نمایش داده می‌شوند.</div></div>:
+      !configured?null:rows.length===0?<div className="rounded-xl border border-crm-g200 bg-white p-10 text-center"><CheckCircle2 className="w-8 h-8 text-crm-success mx-auto mb-2"/><div className="text-sm font-bold text-crm-g700">موردی در این فیلتر وجود ندارد</div><div className="text-xs text-crm-g400 mt-1">با دریافت پیش‌فاکتور جدید از سپیدار، موارد قابل اقدام در این صف نمایش داده می‌شوند.</div></div>:
       <div className="space-y-3">
         {rows.map(row=>{
           const id=String(row.external_document_id);

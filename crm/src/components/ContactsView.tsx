@@ -1,4 +1,4 @@
-import { useState, useMemo, useRef, ChangeEvent, FormEvent } from 'react';
+import { useState, useMemo, useRef, ChangeEvent, FormEvent, type ReactNode } from 'react';
 import {
   Building2,
   Building,
@@ -79,6 +79,7 @@ const PERSIAN_ALPHABET = [
 ];
 
 interface ContactsViewProps {
+  pageToolbar?: ReactNode;
   contacts: ContactItem[];
   serverPage?: boolean;
   totalCount?: number;
@@ -95,6 +96,7 @@ interface ContactsViewProps {
 }
 
 export default function ContactsView({
+  pageToolbar,
   contacts,
   serverPage = false,
   totalCount,
@@ -171,6 +173,7 @@ export default function ContactsView({
   );
 
   const filteredContacts = useMemo(() => {
+    if (serverPage) return contacts;
     return contacts.filter((c) => {
       if (entityFilter === 'person' && c.type !== 'person') return false;
       if (entityFilter === 'company' && c.type !== 'company') return false;
@@ -210,6 +213,7 @@ export default function ContactsView({
     });
   }, [
     contacts,
+    serverPage,
     entityFilter,
     starredOnly,
     gradeFilter,
@@ -281,7 +285,7 @@ export default function ContactsView({
       await crmApi.provisionCustomerPortal(contact.id, 'activate');
       await onRefreshBootstrap();
       onShowToast(
-        `پنل سایت sanatpish.com برای «${contact.name}» با لیست قیمت گرید ${contact.gradeCode || 'E'} فعال شد.`
+        `پنل سایت sanatpish.com برای «${contact.name}» فعال شد.`
       );
     } catch (err: any) {
       onShowToast(err.message || 'خطا در فعال‌سازی پنل سایت');
@@ -335,6 +339,7 @@ export default function ContactsView({
 
   const handleBulkDelete = async () => {
     if (selectedIds.length === 0) return;
+    if (!window.confirm('آیا از حذف/آرشیو مخاطبان انتخاب‌شده اطمینان دارید؟')) return;
     try {
       const res = await crmApi.bulkDeleteContacts(selectedIds);
       await onRefreshBootstrap();
@@ -511,9 +516,9 @@ export default function ContactsView({
   };
 
   return (
-    <div className="flex-1 flex bg-[#F6F6F7] text-crm-g800 text-xs overflow-hidden" dir="rtl">
+    <div className="crm-contacts-v2 flex-1 flex flex-col md:flex-row bg-crm-canvas text-crm-g800 text-xs min-w-0" dir="rtl">
       {/* ==================== RIGHT FILTER SIDEBAR ==================== */}
-      <aside className="w-56 bg-white border-l border-crm-g200 flex flex-col shrink-0 overflow-y-auto">
+      {!serverPage && <aside className="w-full md:w-56 bg-white border-l border-crm-g200 flex flex-col shrink-0 overflow-y-auto">
         <div className="p-3 border-b border-crm-g200 space-y-2">
           <button
             type="button"
@@ -667,13 +672,21 @@ export default function ContactsView({
             </button>
           </div>
         </div>
-      </aside>
+      </aside>}
 
       {/* ==================== MAIN CONTACTS WORKSPACE ==================== */}
-      <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
+      <div className="flex-1 flex flex-col min-w-0">
+        {serverPage && <div className="crm-contact-heading">
+          <div><h1 className="crm-page-title">کارپوشه مشتریان</h1><p className="crm-page-description">پرونده، اسناد فروش و اطلاعات ارتباطی</p></div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" className="crm-secondary-action" onClick={() => setIsExcelImportOpen(true)}><Upload size={17} /> ورود اکسل</button>
+            <button type="button" className="crm-primary-action" onClick={() => setIsAddModalOpen(true)}><Plus size={18} /> مشتری جدید</button>
+          </div>
+        </div>}
+        {serverPage && pageToolbar}
         {/* Top Sub-Toolbar */}
         <div className="bg-white border-b border-crm-g200 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 shrink-0">
-          <div className="flex flex-wrap items-center gap-3">
+          {!serverPage && <div className="flex flex-wrap items-center gap-3">
             {/* Real Counts & Entity Switcher */}
             <div className="flex items-center border border-crm-g300 rounded-md overflow-hidden divide-x divide-x-reverse divide-crm-g200 bg-white">
               <button
@@ -738,15 +751,15 @@ export default function ContactsView({
                 حذف فیلترها
               </button>
             )}
-          </div>
+          </div>}
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => setShowDuplicatesModal(true)}
               className="px-3 py-1.5 bg-crm-warning-soft border border-crm-warning-soft hover:bg-crm-warning-soft text-crm-warning rounded-md text-xs font-semibold cursor-pointer whitespace-nowrap"
             >
-              تشخیص و ادغام تکراری‌ها
+              {serverPage ? 'بررسی تکراری‌های همین صفحه' : 'تشخیص و ادغام تکراری‌ها'}
             </button>
 
             <button
@@ -856,7 +869,7 @@ export default function ContactsView({
         )}
 
         {/* Alphabet Filter Strip */}
-        <div className="bg-white border-b border-crm-g200 px-3 py-1.5 flex items-center gap-0.5 overflow-x-auto shrink-0">
+        {!serverPage && <div className="bg-white border-b border-crm-g200 px-3 py-1.5 flex items-center gap-0.5 overflow-x-auto shrink-0">
           {PERSIAN_ALPHABET.map((letter) => (
             <button
               key={letter}
@@ -874,24 +887,36 @@ export default function ContactsView({
               {letter}
             </button>
           ))}
-        </div>
+        </div>}
 
         {/* Main Data Table */}
-        <div className="flex-1 overflow-auto p-4">
+        <div className="flex-1 overflow-auto p-3 sm:p-4">
           <div className="bg-white border border-crm-g200 rounded-lg overflow-hidden">
-            {/* Explicit I/O Banner */}
-            <div className="px-4 py-2 bg-crm-g50 border-b border-crm-g200 flex flex-wrap items-center justify-between gap-2 text-[11px] text-crm-g600">
-              <span>
-                <strong className="text-crm-g800">ورودی:</strong> ثبت دستی یا ایمپورت اکسل
-                <span className="mx-2 text-crm-g300">·</span>
-                <strong className="text-crm-g800">خروجی:</strong> قیمت اختصاصی گرید و شرایط پرداخت در معاملات، حسابداری و پنل سایت sanatpish.com
-              </span>
-              <span className="font-mono tabular-nums text-crm-g500">
-                نمایش {toPersianDigits(filteredContacts.length)} مشتری
-              </span>
+            <div className="px-4 py-3 border-b border-crm-line flex items-center justify-between text-[13px]">
+              <strong>{toPersianDigits(filteredContacts.length)} مشتری در این صفحه</strong>
+              <span className="text-crm-ink-muted">{selectedIds.length > 0 ? toPersianDigits(selectedIds.length) + ' انتخاب شده' : ''}</span>
             </div>
-
-            <div className="overflow-x-auto">
+            <div className="md:hidden divide-y divide-crm-line">
+              {paginatedContacts.length === 0 && <p className="p-5 text-center text-crm-ink-muted">مشتری در این صفحه یافت نشد.</p>}
+              {paginatedContacts.map(contact => <article key={contact.id} className="crm-contact-mobile-card">
+                <div className="flex items-start gap-3">
+                  <input type="checkbox" checked={selectedIds.includes(contact.id)} onChange={() => toggleSelect(contact.id)} aria-label={`انتخاب ${contact.name}`} className="accent-crm-brand mt-2" />
+                  <div className="crm-contact-avatar">{(contact.name || 'م').slice(0,1)}</div>
+                  <button type="button" className="flex-1 min-w-0 text-right" onClick={() => onOpenContactDossier ? onOpenContactDossier(contact.id) : setActiveContactId(contact.id)}>
+                    <span className="block text-[15px] font-extrabold text-crm-g900 break-words">{contact.name}</span>
+                    <span className="block text-[12px] text-crm-g500 mt-1">{contact.companyName || contact.city || (contact.type === 'company' ? 'شرکت' : 'شخص')}</span>
+                  </button>
+                  <button type="button" onClick={() => void handleToggleStar(contact)} aria-label={contact.isStarred ? 'حذف نشان' : 'نشانه‌گذاری'} className="p-2"><Star size={18} className={contact.isStarred ? 'fill-crm-warning text-crm-warning' : 'text-crm-g400'} /></button>
+                </div>
+                <div className="flex items-center flex-wrap gap-2 mt-3 text-xs">
+                  <span className="crm-contact-chip">{contact.gradeCode || priceListMap.get(contact.priceListId || '')?.code ? 'گرید ' + (contact.gradeCode || priceListMap.get(contact.priceListId || '')?.code) : 'گرید تعیین نشده'}</span>
+                  <span className="crm-contact-chip">{contact.portalAccount?.enabled ? 'پنل فعال' : 'بدون پنل فعال'}</span>
+                  {(contact.mobile || contact.phone) && <span dir="ltr" className="text-crm-g700">{toPersianDigits(contact.mobile || contact.phone || '')}</span>}
+                </div>
+                <button type="button" className="crm-contact-open" onClick={() => onOpenContactDossier ? onOpenContactDossier(contact.id) : setActiveContactId(contact.id)}>باز کردن پرونده <ChevronLeft size={16} /></button>
+              </article>)}
+            </div>
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-right border-collapse text-xs">
                 <thead>
                   <tr className="bg-crm-g50/70 border-b border-crm-g200 text-crm-g600 font-bold">
@@ -1012,7 +1037,7 @@ export default function ContactsView({
                           {/* Assigned Grade / Price List */}
                           <td className="py-3 px-3 whitespace-nowrap">
                             <div className="font-bold text-[#CC5C15]">
-                              گرید {pl?.code || c.gradeCode || 'E'}
+                              {pl?.code || c.gradeCode ? 'گرید ' + (pl?.code || c.gradeCode) : 'گرید تعیین نشده'}
                             </div>
                             <div className="text-[11px] text-crm-g500 truncate max-w-[160px]">
                               {pl?.name || 'لیست پایه'}

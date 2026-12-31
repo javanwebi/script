@@ -42,7 +42,7 @@ before(async () => {
     });
     db.orders = Array.from({ length: 30 }, (_, index) => {
       const serial = String(index + 1).padStart(2, '0');
-      return { id: `order-page-${serial}`, orderNumber: `SO-${serial}`, contactId: 'page-contact', customerName: 'Page customer', status: 'confirmed', assignedUserId: actor.id, createdAt: `2026-12-${String(1 + (index % 9)).padStart(2, '0')}T10:00:00.000Z`, updatedAt: `2026-12-${String(1 + (index % 9)).padStart(2, '0')}T10:00:00.000Z` };
+      return { id: `order-page-${serial}`, orderNumber: `SO-${serial}`, channel: index % 2 === 0 ? 'website_sanatpish' : 'phone', contactId: 'page-contact', customerName: 'Page customer', status: 'confirmed', assignedUserId: actor.id, createdAt: `2026-12-${String(1 + (index % 9)).padStart(2, '0')}T10:00:00.000Z`, updatedAt: `2026-12-${String(1 + (index % 9)).padStart(2, '0')}T10:00:00.000Z` };
     });
     db.inquiries = [
       { id: 'inq-page-1', code: 'INQ-001', status: 'new', channel: 'in_person', customerName: 'Page customer', contactId: 'page-contact', assignedUserId: actor.id, assignedExpert: 'Pagination admin', createdAt: '2026-12-17T10:00:00.000Z', items: [] },
@@ -152,4 +152,59 @@ test('bootstrap delta skips sanitization payload when the authorized snapshot re
     'an unchanged snapshot must return no changed collection rows',
   );
   assert.deepEqual(second.hashes, first.hashes);
+});
+
+test('channelGroup isolates website, direct and other requests before pagination', async () => {
+  const online = await api('/api/crm/modules/inquiries?channelGroup=website&pageSize=1');
+  assert.equal(online.response.status, 200);
+  assert.equal(online.body.total, 2);
+  assert.ok(online.body.data.every((row: any) => row.channel === 'website_sanatpish'));
+  const direct = await api('/api/crm/modules/inquiries?channelGroup=direct&pageSize=25');
+  assert.equal(direct.response.status, 200);
+  assert.equal(direct.body.total, 1);
+  assert.equal(direct.body.data[0].id, 'inq-page-1');
+  const other = await api('/api/crm/modules/inquiries?channelGroup=other&pageSize=25');
+  assert.equal(other.response.status, 200);
+  assert.equal(other.body.total, 0);
+});
+test('global search never returns records from modules without view permission', async () => {
+  const response = await api('/api/crm/global-search?q=Page');
+  assert.equal(response.response.status, 200);
+  assert.ok(response.body.data.some((row: any) => row.module === 'orders'));
+  assert.ok(response.body.data.every((row: any) => row.module !== 'contacts' && row.module !== 'deals'));
+});
+
+test('contact filters work across the whole authorized collection before pagination', async () => {
+  crmRepo.update((db: any) => {
+    const actor = db.users.find((user: any) => user.id === 'usr-primary-admin');
+    actor.permissionOverrides.contacts = ['view'];
+    const contact = db.contacts.find((row: any) => row.id === 'page-contact');
+    contact.priceListId = 'price-filter-test';
+    contact.paymentProfile = { allowedMethods: ['credit'] };
+    contact.portalAccount = { enabled: true };
+    db.contacts.push({
+      id: 'contact-page-other', name: 'Other company', type: 'company', ownerUserId: actor.id,
+      priceListId: 'price-different', paymentProfile: { allowedMethods: ['cash'] },
+      portalAccount: { enabled: false },
+      createdAtDate: '2026-12-17', rawDate: '2026-12-17', updatedAt: '2026-12-17',
+    });
+  });
+  const match = await api('/api/crm/modules/contacts?priceListId=price-filter-test&paymentMethod=credit&portalStatus=active&pageSize=1');
+  assert.equal(match.response.status, 200);
+  assert.equal(match.body.total, 1);
+  assert.equal(match.body.data[0].id, 'page-contact');
+});
+
+test('order channel filter and proforma origin filter operate before pagination', async () => {
+  const orders = await api('/api/crm/modules/orders?channelGroup=website&pageSize=1');
+  assert.equal(orders.response.status, 200);
+  assert.equal(orders.body.total, 15);
+  assert.equal(orders.body.data[0].channel, 'website_sanatpish');
+  const direct = await api('/api/crm/modules/orders?channelGroup=direct&pageSize=1');
+  assert.equal(direct.body.total, 15);
+  assert.equal(direct.body.data[0].channel, 'phone');
+  const source = await api('/api/crm/modules/proformas?source=website_sanatpish&q=Page%20factory&pageSize=1');
+  assert.equal(source.response.status, 200);
+  assert.equal(source.body.total, 2);
+  assert.equal(source.body.data[0].source, 'website_sanatpish');
 });

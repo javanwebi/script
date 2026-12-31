@@ -25,6 +25,7 @@ import {
 import { toPersianDigits } from '../utils/persian';
 import { AuthenticatedSession, DossierEntityType, PinnedRecord } from '../types';
 import { crmApi } from '../services/crmApi';
+import { canViewModule } from '../navigation';
 
 export interface TopNotificationItem {
   id: string;
@@ -33,7 +34,12 @@ export interface TopNotificationItem {
   targetModule?: string;
 }
 
+export type CrmSearchResult = { type: DossierEntityType; id: string; label: string; detail: string };
+
 interface TopHeaderProps {
+  pageTitle: string;
+  searchResults: CrmSearchResult[];
+  onSelectSearchResult: (result: CrmSearchResult) => void;
   onToggleSidebar: () => void;
   onOpenQuickAdd: (type?: string) => void;
   onOpenQuickSale?: () => void;
@@ -92,6 +98,9 @@ function IconButton({ label, onClick, children, badge, active }: { label: string
 }
 
 export default function TopHeader({
+  pageTitle,
+  searchResults,
+  onSelectSearchResult,
   onToggleSidebar,
   onOpenQuickAdd,
   onOpenQuickSale,
@@ -112,6 +121,7 @@ export default function TopHeader({
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [showPinnedMenu, setShowPinnedMenu] = useState(false);
   const [mobileSearch, setMobileSearch] = useState(false);
+  const [searchFocused, setSearchFocused] = useState(false);
   const [dismissedIds, setDismissedIds] = useState<string[]>([]);
   const [showPwdModal, setShowPwdModal] = useState(false);
   const [currPwd, setCurrPwd] = useState('');
@@ -162,52 +172,52 @@ export default function TopHeader({
     </button>
   );
 
+  const selectResult = (result: CrmSearchResult) => {
+    onSelectSearchResult(result);
+    onSearchQuery('');
+    setSearchFocused(false);
+    setMobileSearch(false);
+  };
+
+  const renderSearch = (mobile = false) => <div className="crm-global-search" onBlur={(event) => {
+    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setSearchFocused(false);
+  }}>
+    <div className="crm-search-field">
+      <Search size={18} className="shrink-0 text-crm-ink-muted" />
+      <input type="search" value={searchQuery} autoFocus={mobile}
+        onFocus={() => setSearchFocused(true)} onChange={event => { onSearchQuery(event.target.value); setSearchFocused(true); }}
+        onKeyDown={event => {
+          if (event.key === 'Escape') { setSearchFocused(false); if (mobile) setMobileSearch(false); }
+          if (event.key === 'Enter' && searchResults[0]) { event.preventDefault(); selectResult(searchResults[0]); }
+        }}
+        placeholder="جست‌وجوی پرونده‌ها" aria-label="جست‌وجوی پرونده‌ها" />
+      {searchQuery && <button type="button" aria-label="پاک کردن جستجو" onClick={() => onSearchQuery('')}><X size={16} /></button>}
+    </div>
+    {searchFocused && searchQuery.trim().length >= 2 && <div className="crm-search-results" aria-label="نتایج جستجو">
+      <div className="text-[11px] text-crm-ink-muted px-3 py-2 border-b border-crm-line">در پرونده‌های بارگذاری‌شده</div>
+      {searchResults.length ? searchResults.map(result => <button type="button" key={result.type + result.id} className="crm-search-result" onClick={() => selectResult(result)}>
+        <span className="crm-search-result-icon">{PIN_META[result.type].icon}</span>
+        <span className="min-w-0 flex-1"><strong className="block truncate text-[13px]">{result.label}</strong><small className="block truncate text-crm-ink-muted">{PIN_META[result.type].label} · {result.detail}</small></span>
+      </button>) : <p className="p-4 text-sm text-crm-ink-muted">نتیجه‌ای در پرونده‌های بارگذاری‌شده پیدا نشد. برای جست‌وجوی کامل از صفحه همان بخش استفاده کنید.</p>}
+    </div>}
+  </div>;
+
   return (
     <>
-      <header className="sticky top-0 z-30 h-16 bg-crm-surface/95 backdrop-blur border-b border-crm-line flex items-center gap-2 px-3 md:px-6 select-none">
-        {/* Start: rail toggle (desktop) and search */}
-        <div className="flex items-center gap-2 flex-1 min-w-0">
-          <button
-            type="button"
-            onClick={onToggleSidebar}
-            className="hidden md:flex w-10 h-10 rounded-lg items-center justify-center text-crm-ink hover:bg-crm-canvas"
-            title="منوی اصلی"
-            aria-label="تغییر وضعیت منو"
-          >
-            <Menu className="w-5 h-5" />
-          </button>
-
-          <div className="hidden sm:flex items-center gap-2 h-10 px-3 rounded-lg bg-crm-canvas border border-transparent focus-within:border-crm-brand focus-within:bg-crm-surface focus-within:shadow-[0_0_0_3px_rgba(229,107,30,0.16)] w-full max-w-xl transition-colors">
-            <Search className="w-4 h-4 text-crm-ink-muted shrink-0" />
-            <input
-              type="search"
-              value={searchQuery}
-              onChange={(e) => onSearchQuery(e.target.value)}
-              placeholder="جستجوی مشتری، معامله، پیش‌فاکتور یا کد کالا"
-              className="bg-transparent text-[14px] text-crm-ink-strong placeholder:text-crm-ink-muted focus:outline-none w-full min-w-0"
-              dir="rtl"
-              aria-label="جستجو"
-            />
-            {searchQuery && (
-              <button type="button" onClick={() => onSearchQuery('')} className="text-crm-ink-muted hover:text-crm-ink-strong" aria-label="پاک کردن جستجو">
-                <X className="w-4 h-4" />
-              </button>
-            )}
-          </div>
-
-          {/* Mobile: brand + search toggle */}
-          <div className="flex sm:hidden items-center gap-2 min-w-0">
-            <div className="w-8 h-8 rounded-lg bg-crm-brand text-white flex items-center justify-center font-black shrink-0">ص</div>
-            <span className="font-black text-crm-ink-strong truncate">صنعت‌پیش</span>
-          </div>
+      <header className="crm-topbar sticky top-0 z-30 flex items-center gap-3">
+        <div className="crm-topbar-title">
+          <button type="button" onClick={onToggleSidebar} className="hidden md:flex crm-topbar-toggle" aria-label="تغییر وضعیت منو"><Menu size={20} /></button>
+          <span className="md:hidden crm-mobile-brand" aria-hidden="true">ص</span>
+          <div className="min-w-0"><div className="hidden lg:block text-[10px] text-crm-ink-muted">صنعت‌پیش / CRM</div><span className="block font-extrabold text-[14px] sm:text-[16px] truncate text-crm-ink-strong">{pageTitle}</span></div>
         </div>
-
+        <div className="hidden lg:block min-w-0 flex-1 max-w-[370px]">{renderSearch()}</div>
+        <div className="flex-1 lg:flex-none" />
         {/* End: pinned, quick actions, notifications, profile */}
         <div className="flex items-center gap-1 md:gap-2">
           <button
             type="button"
             onClick={() => setMobileSearch((v) => !v)}
-            className="sm:hidden w-10 h-10 rounded-lg flex items-center justify-center text-crm-ink hover:bg-crm-canvas"
+            className="lg:hidden w-10 h-10 rounded-lg flex items-center justify-center text-crm-ink hover:bg-crm-canvas"
             aria-label="جستجو"
           >
             <Search className="w-5 h-5" />
@@ -284,39 +294,14 @@ export default function TopHeader({
             )}
           </div>
 
-          {/* Quick actions (desktop) */}
-          <div className="hidden xl:flex items-center gap-2">
-            {onOpenQuickCallLog && (
-              <button
-                type="button"
-                onClick={onOpenQuickCallLog}
-                className="h-10 px-3 rounded-lg border border-crm-line-strong text-[13px] font-bold text-crm-ink-strong hover:bg-crm-canvas flex items-center gap-2"
-                title="ثبت سریع تماس تلفنی و یادآور پیگیری"
-              >
-                <PhoneCall className="w-4 h-4 text-crm-brand" />
-                <span>ثبت سریع تماس</span>
-              </button>
-            )}
-            {onNavigate && (
-              <button
-                type="button"
-                onClick={() => onNavigate('price-lists')}
-                className="h-10 px-3 rounded-lg border border-crm-line-strong text-[13px] font-bold text-crm-ink-strong hover:bg-crm-canvas flex items-center gap-2"
-              >
-                <Layers className="w-4 h-4 text-crm-brand" />
-                <span>لیست‌های قیمت</span>
-              </button>
-            )}
-          </div>
-
           {onOpenQuickSale && (
             <button
               type="button"
               onClick={onOpenQuickSale}
-              className="hidden md:flex h-10 px-3.5 rounded-lg bg-crm-brand hover:bg-crm-brand-hover text-white text-[13px] font-bold items-center gap-2 shadow-sm"
+              className="hidden xl:flex crm-primary-action"
             >
               <Zap className="w-4 h-4" />
-              <span>فروش حضوری سریع</span>
+              <span>ثبت فروش</span>
             </button>
           )}
 
@@ -326,7 +311,7 @@ export default function TopHeader({
               <Plus className="w-5 h-5" />
             </IconButton>
             {showPlusMenu && (
-              <Panel className="w-64" align="right">
+              <Panel className="w-64">
                 {onOpenQuickSale && (
                   <button
                     type="button"
@@ -340,20 +325,17 @@ export default function TopHeader({
                     <span>ثبت فروش حضوری سریع</span>
                   </button>
                 )}
-                {menuItem(<Briefcase className="w-4 h-4" />, 'افزودن معامله جدید', () => {
+                {onOpenQuickCallLog && menuItem(<PhoneCall size={16} />, 'ثبت تماس و پیگیری', () => { onOpenQuickCallLog(); setShowPlusMenu(false); })}
+                {session?.effective.isSuperAdmin || session?.effective.permissions.deals?.includes('create') ? menuItem(<Briefcase className="w-4 h-4" />, 'افزودن معامله جدید', () => {
                   onOpenQuickAdd('deal');
                   setShowPlusMenu(false);
-                })}
-                {menuItem(<User className="w-4 h-4" />, 'مشتریان و ایمپورت اکسل', () => {
+                }) : null}
+                {canViewModule(session?.effective, 'contacts') && menuItem(<User className="w-4 h-4" />, 'کارپوشه مشتریان', () => {
                   onNavigate?.('contacts');
                   setShowPlusMenu(false);
                 })}
-                {menuItem(<Calendar className="w-4 h-4" />, 'فعالیت‌ها و پیگیری‌ها', () => {
+                {canViewModule(session?.effective, 'activities') && menuItem(<Calendar className="w-4 h-4" />, 'فعالیت‌ها و پیگیری‌ها', () => {
                   onNavigate?.('activities');
-                  setShowPlusMenu(false);
-                })}
-                {menuItem(<FileText className="w-4 h-4" />, 'یادداشت در پرونده مشتری', () => {
-                  onNavigate?.('contacts');
                   setShowPlusMenu(false);
                 })}
               </Panel>
@@ -371,7 +353,7 @@ export default function TopHeader({
               <Bell className="w-5 h-5" />
             </IconButton>
             {showNotifications && (
-              <Panel className="w-[min(92vw,22rem)]" align="right">
+              <Panel className="w-[min(92vw,22rem)]">
                 <div className="px-4 py-3 border-b border-crm-line flex items-center justify-between">
                   <span className="text-[14px] font-bold">اعلان‌ها ({toPersianDigits(visibleNotifications.length)})</span>
                   {visibleNotifications.length > 0 && (
@@ -433,7 +415,7 @@ export default function TopHeader({
               <ChevronDown className="hidden lg:block w-4 h-4 text-crm-ink-muted" />
             </button>
             {showUserMenu && (
-              <Panel className="w-64" align="right">
+              <Panel className="w-64">
                 <div className="px-4 py-3 border-b border-crm-line">
                   <div className="text-[14px] font-bold">{session?.user.fullName || 'کاربر'}</div>
                   <div className="text-[12px] text-crm-ink-muted">{session?.effective.roleNames.join('، ') || 'کاربر سامانه'}</div>
@@ -445,7 +427,7 @@ export default function TopHeader({
                       onNavigate('staff');
                       setShowUserMenu(false);
                     })}
-                  {onNavigate &&
+                  {onNavigate && canViewModule(session?.effective, 'integrations') &&
                     menuItem(<ArrowLeftRight className="w-4 h-4" />, 'اتصالات حسابداری و سایت', () => {
                       onNavigate('integrations');
                       setShowUserMenu(false);
@@ -472,23 +454,7 @@ export default function TopHeader({
         </div>
       </header>
 
-      {mobileSearch && (
-        <div className="sm:hidden sticky top-16 z-30 bg-crm-surface border-b border-crm-line p-3">
-          <div className="flex items-center gap-2 h-11 px-3 rounded-lg bg-crm-canvas">
-            <Search className="w-4 h-4 text-crm-ink-muted" />
-            <input
-              type="search"
-              autoFocus
-              value={searchQuery}
-              onChange={(e) => onSearchQuery(e.target.value)}
-              placeholder="جستجوی مشتری، معامله یا کد کالا"
-              className="bg-transparent text-[15px] w-full focus:outline-none"
-              dir="rtl"
-              aria-label="جستجو"
-            />
-          </div>
-        </div>
-      )}
+      {mobileSearch && <div className="lg:hidden sticky top-[64px] z-30 bg-white border-b border-crm-line px-3 py-2">{renderSearch(true)}</div>}
 
       {showPwdModal && (
         <div className="fixed inset-0 bg-crm-ink-strong/40 z-50 flex items-center justify-center p-4" dir="rtl">
