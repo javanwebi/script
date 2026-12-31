@@ -9,7 +9,7 @@ const TabsList = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <TabsPrimitive.List
     ref={ref}
-    className={cn('inline-flex h-10 items-center justify-center rounded-lg bg-slate-100 p-1', className)}
+    className={cn('crm-ui-tabs-list inline-flex h-10 items-center justify-center rounded-lg bg-slate-100 p-1', className)}
     {...props}
   />
 ));
@@ -22,7 +22,7 @@ const TabsTrigger = React.forwardRef<
   <TabsPrimitive.Trigger
     ref={ref}
     className={cn(
-      'rounded-md px-3 py-1 text-sm font-medium transition-colors data-[state=active]:bg-[#E56B1E] data-[state=active]:text-white',
+      'crm-ui-tabs-trigger rounded-md px-3 py-1 text-sm font-medium transition-colors data-[state=active]:bg-[#E56B1E] data-[state=active]:text-white',
       className,
     )}
     {...props}

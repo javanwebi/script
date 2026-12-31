@@ -14,7 +14,7 @@ interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
 
 function buttonVariants({ variant, size, className }: { variant?: ButtonVariant; size?: ButtonSize; className?: string }) {
   return cn(
-    'inline-flex items-center justify-center rounded-medium text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 rtl-aware',
+    'crm-ui-button inline-flex items-center justify-center rounded-medium text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 rtl-aware',
     variant === 'default' && 'bg-[#E56B1E] text-white hover:bg-[#c95a18]',
     variant === 'secondary' && 'bg-slate-100 text-[#55565A] hover:bg-slate-200',
     variant === 'outline' && 'border border-slate-300 bg-white hover:bg-slate-50',
@@ -22,9 +22,9 @@ function buttonVariants({ variant, size, className }: { variant?: ButtonVariant;
     variant === 'danger' && 'bg-red-50 text-red-600 hover:bg-red-100',
     variant === 'success' && 'bg-emerald-50 text-emerald-600 hover:bg-emerald-100',
     size === 'default' && 'h-10 px-4 py-2',
-    size === 'sm' && 'h-9 rounded-small px-3',
-    size === 'lg' && 'h-11 rounded-medium px-8',
-    size === 'icon' && 'h-10 w-10',
+    size === 'sm' && 'h-9 rounded-small px-3 crm-ui-button--sm',
+    size === 'lg' && 'h-11 rounded-medium px-8 crm-ui-button--lg',
+    size === 'icon' && 'h-10 w-10 crm-ui-button--icon',
     className,
   );
 }

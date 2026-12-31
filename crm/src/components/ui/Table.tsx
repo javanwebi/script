@@ -7,8 +7,8 @@ interface TableProps extends React.HTMLAttributes<HTMLTableElement> {
 
 const Table = React.forwardRef<HTMLTableElement, TableProps>(({ className, ...props }, ref) => {
   return (
-    <div className={cn('rounded-lg border border-slate-200 overflow-x-auto', className)}>
-      <table ref={ref} className="w-full text-sm" {...props} />
+    <div className={cn('crm-ui-table-frame rounded-lg border border-slate-200 overflow-x-auto', className)}>
+      <table ref={ref} className="crm-ui-table w-full text-sm" {...props} />
     </div>
   );
 });
