@@ -136,7 +136,7 @@ export default function SepidarProformaQueueView({onShowToast,onOpenDossier}:{on
                 <div className="flex items-center gap-2 flex-wrap">
                   <FileText className="w-4 h-4 text-[#E56B1E]"/>
                   <h2 className="text-sm font-black text-slate-800">پیش‌فاکتور سپیدار #{toPersianDigits(row.document_number||id)}</h2>
-                  <span className={`rounded-full border px-2 py-1 text-[10px] font-bold ${statusStyles[row.status]||'bg-slate-50 text-slate-600 border-slate-200'}`}>{statusLabels[row.status]||row.status}</span>
+                  <span className={`rounded-full border px-2 py-1 text-[10px] font-bold ${statusStyles[row.status]||'bg-slate-50 text-slate-600 border-slate-200'}`}>{row.source_missing?'در منبع یافت نشد':statusLabels[row.status]||row.status}</span>
                 </div>
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
                   <span className="inline-flex items-center gap-1"><UserRound className="w-3.5 h-3.5"/>{customer}</span>
@@ -159,7 +159,8 @@ export default function SepidarProformaQueueView({onShowToast,onOpenDossier}:{on
               {row.status==='needs_review'&&row.closed!==true&&<button type="button" disabled={currentBusy} onClick={()=>void act(row,'ready')} className="rounded-lg bg-[#E56B1E] px-4 py-2 text-xs font-bold text-white hover:bg-orange-700 disabled:opacity-50">{currentBusy?'در حال ثبت…':'بررسی و آماده‌سازی ارسال'}</button>}
               {row.status==='ready_to_send'&&row.closed!==true&&<button type="button" disabled={currentBusy} onClick={()=>void act(row,'send')} className="rounded-lg bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50 inline-flex items-center gap-2">{currentBusy?'در حال ارسال…':<><Send className="w-3.5 h-3.5"/> ارسال به پنل مشتری</>}</button>}
               {row.status==='unmatched'&&<span className="text-xs text-rose-700 font-semibold">ابتدا شناسه مشتری باید به‌صورت قطعی تطبیق داده شود.</span>}
-              {row.closed===true&&<span className="text-xs text-slate-600 font-semibold">این سند در سپیدار بسته شده و قابل ارسال به مشتری نیست.</span>}
+              {row.source_missing&&<span className="text-xs text-amber-700 font-semibold">سند در آخرین دریافت کامل سپیدیار یافت نشد؛ ارسال متوقف است.</span>}
+              {row.closed===true&&!row.source_missing&&<span className="text-xs text-slate-600 font-semibold">این سند در سپیدار بسته شده و قابل ارسال به مشتری نیست.</span>}
             </div>
           </article>;
         })}

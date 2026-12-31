@@ -67,6 +67,7 @@ export function createSepidarProformaQueueRouter() {
                  q.reviewed_at, q.sent_at, q.viewed_at, q.customer_action, q.updated_at,
                  d.document_number, d.document_date, d.expiration_date, d.customer_name,
                  d.customer_party_ref, d.net_price, d.price, d.currency_ref, currency.title AS currency_title, d.closed,
+                 (q.source_fingerprint='missing_from_source') AS source_missing,
                  c.name AS crm_customer_name, c.company_name AS crm_company_name, c.customer_code,
                  (SELECT count(*)::int FROM crm.sepidyar_v1_sales_document_items i
                   WHERE i.source_binding=d.source_binding AND i.resource=d.resource

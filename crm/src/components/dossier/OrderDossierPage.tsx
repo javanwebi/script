@@ -31,10 +31,12 @@ import {
   UnifiedFeedItem,
   UnifiedTimelineFeed,
 } from './DossierSharedBlocks';
+import { OrderFulfillmentPipeline } from '../../components/modules/OrderFulfillmentPipeline';
 
 interface OrderDossierPageProps {
   order: any;
   bootstrap: CrmBootstrapData;
+  session: { effective?: { roleCodes?: string[] } };
   isPinned: boolean;
   onTogglePin: () => void;
   onBack: () => void;
@@ -67,6 +69,7 @@ const SHIP_LABELS: Record<string, string> = {
 export default function OrderDossierPage({
   order,
   bootstrap,
+  session,
   isPinned,
   onTogglePin,
   onBack,
@@ -543,6 +546,33 @@ export default function OrderDossierPage({
                   </div>
                 )}
               </div>
+
+              {/* Order Fulfillment Pipeline — warehouse status flow with state machine */}
+              <OrderFulfillmentPipeline
+                order={{
+                  id: order.id,
+                  orderNumber: order.orderNumber || order.id,
+                  customerName: order.customerName,
+                  status: order.status as any,
+                  amount: Number(order.payableAmount || 0),
+                  itemsCount: order.items?.length || 0,
+                  createdAt: order.createdAt || new Date().toISOString(),
+                  updatedAt: order.updatedAt || new Date().toISOString(),
+                  shipmentStatus: order.shippingStatus as any,
+                  paymentStatus: order.financialStatus === 'paid' ? 'approved' : order.financialStatus === 'unpaid' ? 'pending' : 'rejected',
+                }}
+                userRoles={session.effective?.roleCodes || []}
+                onStatusChange={async (orderId, newStatus) => {
+                  try {
+                    await crmApi.updateOrder(orderId, { status: newStatus });
+                    await onRefresh();
+                    onShowToast(`وضعیت سفارش به ${newStatus} تغییر یافت.`);
+                  } catch (err: any) {
+                    onShowToast(err?.message || 'خطا در تغییر وضعیت سفارش', 'error');
+                  }
+                }}
+                onViewDetail={(orderId) => onOpenDossier('order', orderId)}
+              />
 
               {/* Contextual Mini-Forms */}
               {activeSubPanel === 'payment' && (

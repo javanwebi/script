@@ -149,8 +149,10 @@ export const crmApi = {
     requestJson<{ok:boolean;data:any}>(`/api/crm/sepidar/proforma-queue/${encodeURIComponent(id)}/ready`,{method:'POST'}),
   sendSepidarProformaToPortal: (id:string) =>
     requestJson<{ok:boolean;data:any}>(`/api/crm/sepidar/proforma-queue/${encodeURIComponent(id)}/send`,{method:'POST'}),
+  sepidyarV1CustomerProfile: (id:string,signal:AbortSignal) =>
+    requestJson<{ok:boolean;data:{status:string;customer:Record<string,string|number|boolean|null>|null;phones:Record<string,string|number|boolean|null>[];addresses:Record<string,string|number|boolean|null>[];readAt:string|null;phonesReadAt:string|null;addressesReadAt:string|null}}>(`/api/crm/contacts/${encodeURIComponent(id)}/sepidyar-profile`,{signal}),
   sepidyarV1CustomerDocuments: (id:string,page:number,pageSize:number,signal:AbortSignal) =>
-    requestJson<{ok:boolean;data:{status:string;records:Record<string,any>[];total:number;totalsByResource:{quotations:number;invoices:number;returnedInvoices:number};readAt:string|null;page:number;pageSize:number;hasMore:boolean}}>(
+    requestJson<{ok:boolean;data:{status:string;records:Record<string,any>[];total:number;totalsByResource:{quotations:number;invoices:number;returnedInvoices:number};customerSourceStatus?:'active'|'missing_in_source'|'unknown';readAt:string|null;page:number;pageSize:number;hasMore:boolean}}>(
       `/api/crm/contacts/${encodeURIComponent(id)}/sepidyar-documents?${new URLSearchParams({page:String(page),pageSize:String(pageSize)})}`,{signal}
     ),
   dossierForzaSummary: (contactId:string,signal:AbortSignal) =>
@@ -1078,6 +1080,94 @@ export const crmApi = {
     }
     return data as { ok: boolean; data: any };
   },
+
+  // ==================== INVENTORY & FULFILLMENT API ====================
+  getInventoryLocations: () =>
+    requestJson<{ ok: boolean; data: any[] }>('/api/crm/inventory/locations'),
+  createInventoryLocation: (payload: any) =>
+    requestJson<{ ok: boolean; data: any }>('/api/crm/inventory/locations', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  getInventoryLedger: (params?: { sku?: string; limit?: number }) =>
+    requestJson<{ ok: boolean; data: any[] }>(
+      '/api/crm/inventory/ledger' +
+        (params ? '?' + new URLSearchParams(params as Record<string, string>) : '')
+    ),
+  adjustInventoryLedger: (payload: any) =>
+    requestJson<{ ok: boolean; data: any }>('/api/crm/inventory/ledger/adjust', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  getStockSummary: (params?: { sku?: string; location_id?: string }) =>
+    requestJson<{ ok: boolean; data: any[] }>(
+      '/api/crm/inventory/stock-summary' +
+        (params ? '?' + new URLSearchParams(params as Record<string, string>) : '')
+    ),
+  getInventoryReceipts: () =>
+    requestJson<{ ok: boolean; data: any[] }>('/api/crm/inventory/receipts'),
+  createInventoryReceipt: (payload: any) =>
+    requestJson<{ ok: boolean; data: any }>('/api/crm/inventory/receipts', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  getInventoryReservations: () =>
+    requestJson<{ ok: boolean; data: any[] }>('/api/crm/inventory/reservations'),
+  createInventoryReservation: (payload: any) =>
+    requestJson<{ ok: boolean; data: any }>('/api/crm/inventory/reservations', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  updateInventoryReservation: (id: string, payload: any) =>
+    requestJson<{ ok: boolean; data: any }>(`/api/crm/inventory/reservations/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+  getFulfillmentTasks: () =>
+    requestJson<{ ok: boolean; data: any[] }>('/api/crm/fulfillment/tasks'),
+  createFulfillmentTask: (payload: any) =>
+    requestJson<{ ok: boolean; data: any }>('/api/crm/fulfillment/tasks', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  updateFulfillmentTask: (id: string, payload: any) =>
+    requestJson<{ ok: boolean; data: any }>(`/api/crm/fulfillment/tasks/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+  getFulfillmentTaskItems: (taskId: string) =>
+    requestJson<{ ok: boolean; data: any[] }>(`/api/crm/fulfillment/tasks/${taskId}/items`),
+  updateFulfillmentTaskItem: (taskId: string, itemId: string, payload: any) =>
+    requestJson<{ ok: boolean; data: any }>(
+      `/api/crm/fulfillment/tasks/${taskId}/items/${itemId}`,
+      { method: 'PATCH', body: JSON.stringify(payload) }
+    ),
+  getProductCreationRequests: () =>
+    requestJson<{ ok: boolean; data: any[] }>('/api/crm/products/requests'),
+  createProductCreationRequest: (payload: any) =>
+    requestJson<{ ok: boolean; data: any }>('/api/crm/products/requests', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  updateProductCreationRequest: (id: string, payload: any) =>
+    requestJson<{ ok: boolean; data: any }>(`/api/crm/products/requests/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+  getInventoryDiscrepancies: () =>
+    requestJson<{ ok: boolean; data: any[] }>('/api/crm/inventory/discrepancies'),
+  createInventoryDiscrepancy: (payload: any) =>
+    requestJson<{ ok: boolean; data: any }>('/api/crm/inventory/discrepancies', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  getWarehouseExitChecks: () =>
+    requestJson<{ ok: boolean; data: any[] }>('/api/crm/warehouse/exit-checks'),
+  createWarehouseExitCheck: (payload: any) =>
+    requestJson<{ ok: boolean; data: any }>('/api/crm/warehouse/exit-checks', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
 };
 
 

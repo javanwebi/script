@@ -12,12 +12,14 @@ import {
   Lock,
   Loader2,
   X,
+  DollarSign,
 } from 'lucide-react';
 import {
   CrmBootstrapData,
   DossierAttachment,
   DossierEntityType,
   ProformaItem,
+  AuthenticatedSession,
 } from '../../types';
 import { crmApi } from '../../services/crmApi';
 import { formatCurrency, formatExactPersianDateTime, toPersianDigits } from '../../utils/persian';
@@ -30,10 +32,12 @@ import {
   UnifiedFeedItem,
   UnifiedTimelineFeed,
 } from './DossierSharedBlocks';
+import { SalesCycleFlow, SalesCycleState } from '../../components/modules/SalesCycleFlow';
 
 interface ProformaDossierPageProps {
   proforma: ProformaItem;
   bootstrap: CrmBootstrapData;
+  session: AuthenticatedSession;
   isPinned: boolean;
   onTogglePin: () => void;
   onBack: () => void;
@@ -60,6 +64,7 @@ const STATUS_LABELS: Record<string, string> = {
 export default function ProformaDossierPage({
   proforma,
   bootstrap,
+  session,
   isPinned,
   onTogglePin,
   onBack,
@@ -71,6 +76,10 @@ export default function ProformaDossierPage({
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [showRevisionForm, setShowRevisionForm] = useState(false);
   const [revisionReason, setRevisionReason] = useState('');
+  const [showPaymentDialog, setShowPaymentDialog] = useState(false);
+  const [paymentMethod, setPaymentMethod] = useState<'cash' | 'credit' | 'check' | null>(null);
+  const [paidAmount, setPaidAmount] = useState<number | null>(null);
+  const [paymentReference, setPaymentReference] = useState('');
 
   const linkedContact = useMemo(
     () =>
@@ -212,6 +221,50 @@ export default function ProformaDossierPage({
     }
   };
 
+  const handleCreateDraft = async () => {
+    setBusyAction('draft');
+    try {
+      const res = await crmApi.reorderToProforma({
+        sourceType: 'proforma',
+        sourceId: proforma.id,
+        repriceWithCurrentList: false,
+      });
+      await onRefresh();
+      onShowToast(`پیش‌فاکتور پیش‌نویس #${toPersianDigits(res.data.proformaSerial)} ساخته شد.`);
+      onOpenDossier('proforma', res.data.id);
+    } catch (err: any) {
+      onShowToast(err?.message || 'خطا در ایجاد پیش‌نویس', 'error');
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleConfirmPayment = async () => {
+    if (!paymentMethod) {
+      onShowToast('روش پرداخت را انتخاب کنید.', 'error');
+      return;
+    }
+    if (!paidAmount || !Number.isFinite(paidAmount) || paidAmount <= 0) {
+      onShowToast('مبلغ پرداخت معتبر نیست.', 'error');
+      return;
+    }
+    setBusyAction('payment');
+    try {
+      await crmApi.confirmProformaPayment(proforma.id, {
+        paymentMethod,
+        paidAmount,
+        paymentReference: paymentReference || undefined,
+      });
+      await onRefresh();
+      setShowPaymentDialog(false);
+      onShowToast(`پرداخت به مبلغ ${new Intl.NumberFormat('fa-IR').format(paidAmount)} با روش ${paymentMethod} تایید شد.`);
+    } catch (err: any) {
+      onShowToast(err?.message || 'خطا در تایید پرداخت', 'error');
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
   const handleDuplicateProforma = async () => {
     setBusyAction('reorder');
     try {
@@ -326,6 +379,51 @@ export default function ProformaDossierPage({
         }
       />
 
+      {/* Sales Cycle State Machine */}
+      <div className="bg-white border border-slate-200 rounded-lg p-4 mb-5">
+        <SalesCycleFlow
+          cycle={{
+            id: proforma.id,
+            proformaId: String(proforma.proformaSerial || proforma.id),
+            status: proforma.status as any,
+            customerName: proforma.buyer?.name || 'مشتری نامشخص',
+            amount: proforma.payableAmount || 0,
+            createdAt: proforma.createdAt || new Date().toISOString(),
+            updatedAt: proforma.updatedAt || new Date().toISOString(),
+            actions: [],
+          }}
+          userRoles={session.effective?.roleCodes || []}
+          onTransition={(actionId) => {
+            if (actionId === 'send_proforma') {
+              void crmApi.sendProformaToCustomer(proforma.id).then(async () => {
+                await onRefresh();
+                onShowToast('پیش‌فاکتور به مشتری ارسال شد.');
+              }).catch((err) => onShowToast(err?.message || 'خطا در ارسال پیش‌فاکتور', 'error'));
+            } else if (actionId === 'complete_payment') {
+              // Require explicit payment method and amount — no cash fallback, no full-payment assumption
+              setPaymentMethod(null);
+              setPaidAmount(null);
+              setPaymentReference('');
+              setShowPaymentDialog(true);
+            } else if (actionId === 'issue_final_invoice') {
+              void crmApi.issueFinalInvoice(proforma.id, true).then(async () => {
+                await onRefresh();
+                onShowToast('فاکتور نهایی صادر شد.');
+              }).catch((err) => onShowToast(err?.message || 'خطا در صدور فاکتور', 'error'));
+            } else if (actionId === 'convert_to_order') {
+              void handleConvertToOrder();
+            } else if (actionId === 'create_draft') {
+              void handleCreateDraft();
+            } else if (actionId === 'renew_proforma') {
+              void handleDuplicateProforma();
+            } else {
+              // Unknown actions are silently ignored - no placeholder toasts
+            }
+          }}
+          onViewDetail={(proformaId) => onOpenDossier('proforma', proformaId)}
+        />
+      </div>
+
       <div className="flex-1 overflow-y-auto p-4 md:p-6">
         <div className="max-w-[1440px] mx-auto grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
           {/* RIGHT RAIL */}
@@ -432,6 +530,65 @@ export default function ProformaDossierPage({
                   </form>
                 )}
               </div>
+
+              {/* Payment Confirmation Dialog — requires explicit method and amount, no cash fallback */}
+              {showPaymentDialog && (
+                <div className="pt-2 border-t border-slate-100 space-y-2">
+                  <h4 className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                    <DollarSign className="w-4 h-4 text-[#E56B1E]" />
+                    <span>تایید پرداخت پیش‌فاکتور</span>
+                  </h4>
+                  <form onSubmit={(e) => { e.preventDefault(); handleConfirmPayment(); }} className="space-y-2">
+                    <div className="flex gap-2">
+                      <select
+                        value={paymentMethod || ''}
+                        onChange={(e) => setPaymentMethod(e.target.value as 'cash' | 'credit' | 'check')}
+                        className="flex-1 text-xs bg-white border border-slate-200 rounded px-2 py-1.5"
+                        required
+                      >
+                        <option value="">انتخاب روش پرداخت</option>
+                        <option value="cash">نقدی</option>
+                        <option value="credit">اعتباری</option>
+                        <option value="check">چک</option>
+                      </select>
+                      <input
+                        type="number"
+                        value={paidAmount ?? ''}
+                        onChange={(e) => setPaidAmount(e.target.value ? Number(e.target.value) : null)}
+                        placeholder="مبلغ"
+                        className="flex-1 text-xs bg-white border border-slate-200 rounded px-2 py-1.5"
+                        required
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[10px] text-slate-500 block mb-1">مرجع پرداخت (اختیاری)</label>
+                      <input
+                        type="text"
+                        value={paymentReference}
+                        onChange={(e) => setPaymentReference(e.target.value)}
+                        placeholder="شماره مرجع / شماره چک / کد پیگیری"
+                        className="w-full text-xs bg-white border border-slate-200 rounded px-2 py-1.5"
+                      />
+                    </div>
+                    <div className="flex justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setShowPaymentDialog(false)}
+                        className="text-xs text-slate-500 cursor-pointer hover:text-slate-700"
+                      >
+                        انصراف
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={busyAction === 'payment' || !paymentMethod || !paidAmount}
+                        className={`px-3 py-1 rounded text-white text-xs font-semibold cursor-pointer ${!paymentMethod || !paidAmount ? 'bg-slate-300 cursor-not-allowed' : 'bg-[#E56B1E] hover:bg-[#c85612]'}`}
+                      >
+                        {busyAction === 'payment' ? 'در حال تایید...' : 'تایید پرداخت'}
+                      </button>
+                    </div>
+                  </form>
+                </div>
+              )}
             </div>
 
             {/* Buyer & Linked Customer Card */}

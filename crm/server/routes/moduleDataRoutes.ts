@@ -96,6 +96,41 @@ const MODULES: Record<string, ModuleSpec> = {
     search: ['id', 'customerName', 'chequeNumber', 'sayyadId', 'bankName', 'orderId'],
     filters: ['status', 'kind', 'contactId', 'orderId'], sort: ['dueDateIso', 'createdAt', 'amount', 'status'],
   },
+  inventory_locations: {
+    path: '/api/crm/modules/inventory-locations', collection: 'inventoryLocations', permission: 'supply',
+    search: ['id', 'location_code', 'warehouse_name', 'zone_name', 'aisle_name', 'shelf_name', 'bin_name'],
+    filters: ['is_active', 'warehouse_name'], sort: ['location_code', 'warehouse_name', 'created_at'],
+  },
+  inventory_receipts: {
+    path: '/api/crm/modules/inventory-receipts', collection: 'inventoryReceipts', permission: 'supply',
+    search: ['id', 'receipt_code', 'supplier_name', 'purchase_reference', 'warehouse_name'],
+    filters: ['status', 'warehouse_name', 'receipt_date'], sort: ['created_at', 'receipt_code', 'status'],
+  },
+  inventory_reservations: {
+    path: '/api/crm/modules/inventory-reservations', collection: 'inventoryReservations', permission: 'supply',
+    search: ['id', 'reservation_code', 'sku', 'order_id', 'contact_id'],
+    filters: ['status', 'sku', 'order_id', 'contact_id'], sort: ['reserved_at', 'expires_at', 'status'],
+  },
+  inventory_discrepancies: {
+    path: '/api/crm/modules/inventory-discrepancies', collection: 'inventoryDiscrepancies', permission: 'supply',
+    search: ['id', 'discrepancy_code', 'sku', 'reason_details'],
+    filters: ['status', 'reason_category', 'sku'], sort: ['reported_at', 'discrepancy_code', 'status'],
+  },
+  order_fulfillment_tasks: {
+    path: '/api/crm/modules/fulfillment-tasks', collection: 'orderFulfillmentTasks', permission: 'shipping',
+    search: ['id', 'task_code', 'order_id', 'assigned_to_name'],
+    filters: ['status', 'priority', 'order_id', 'assigned_to_user_id'], sort: ['created_at', 'task_code', 'status'],
+  },
+  product_creation_requests: {
+    path: '/api/crm/modules/product-creation-requests', collection: 'productCreationRequests', permission: 'settings',
+    search: ['id', 'request_code', 'proposed_name', 'brand', 'category', 'supplier_name'],
+    filters: ['status', 'category', 'requested_by_user_id'], sort: ['requested_at', 'request_code', 'status'],
+  },
+  warehouse_exit_checks: {
+    path: '/api/crm/modules/warehouse-exit-checks', collection: 'warehouseExitChecks', permission: 'shipping',
+    search: ['id', 'check_code', 'order_id', 'shipment_id'],
+    filters: ['status', 'order_id', 'shipment_id'], sort: ['checked_at', 'check_code', 'status'],
+  },
 };
 
 function parsePositiveInt(value: unknown, fallback: number, max: number): number {
