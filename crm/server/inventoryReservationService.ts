@@ -77,21 +77,42 @@ async function expireStaleForSku(client: SqlClient, binding: string, sku: string
   );
 }
 
-// Sellable quantity = physical ledger sum - active unexpired reservations, as numeric text.
-export async function sellableStock(client: SqlClient, binding: string, sku: string, locationId?: string | null): Promise<string> {
-  const result = await client.query<{ sellable: string }>(
-    `SELECT (
-        COALESCE((SELECT SUM(l.quantity_delta) FROM crm.inventory_stock_ledger l
-                   WHERE l.source_binding = $1 AND l.sku = $2
-                     AND ($3::text IS NULL OR l.location_id = $3)), 0)
+// Availability for one SKU, computed in SQL numeric inside the caller's locked transaction.
+//  - total:    SKU-wide physical stock minus every active unexpired reservation (pinned or general).
+//  - location: for a location-pinned request, that location's physical stock minus reservations pinned to
+//              it. General reservations are not counted here, because they are checked against `total`.
+// A request must satisfy both. The two checks are exact: if every location keeps
+// pinned <= physical and the SKU total covers all reservations, a feasible assignment of general
+// reservations to locations always exists, so no mixed set of requests can oversell.
+export async function availability(
+  client: SqlClient,
+  binding: string,
+  sku: string,
+  locationId?: string | null
+): Promise<{ total: string; location: string | null }> {
+  const result = await client.query<{ total: string; location: string | null }>(
+    `SELECT
+       (COALESCE((SELECT SUM(l.quantity_delta) FROM crm.inventory_stock_ledger l
+                   WHERE l.source_binding = $1 AND l.sku = $2), 0)
       - COALESCE((SELECT SUM(r.quantity_reserved) FROM crm.inventory_reservations r
                    WHERE r.source_binding = $1 AND r.sku = $2 AND r.status = 'active'
-                     AND (r.expires_at IS NULL OR r.expires_at > now())
-                     AND ($3::text IS NULL OR r.location_id = $3)), 0)
-     )::text AS sellable`,
+                     AND (r.expires_at IS NULL OR r.expires_at > now())), 0))::text AS total,
+       CASE WHEN $3::text IS NULL THEN NULL ELSE (
+         COALESCE((SELECT SUM(l.quantity_delta) FROM crm.inventory_stock_ledger l
+                    WHERE l.source_binding = $1 AND l.sku = $2 AND l.location_id = $3), 0)
+       - COALESCE((SELECT SUM(r.quantity_reserved) FROM crm.inventory_reservations r
+                    WHERE r.source_binding = $1 AND r.sku = $2 AND r.status = 'active'
+                      AND r.location_id = $3
+                      AND (r.expires_at IS NULL OR r.expires_at > now())), 0)
+       )::text END AS location`,
     [binding, sku, locationId || null]
   );
-  return result.rows[0]?.sellable ?? '0';
+  return { total: result.rows[0]?.total ?? '0', location: result.rows[0]?.location ?? null };
+}
+
+// Sellable quantity across all locations (kept for callers that need the SKU total).
+export async function sellableStock(client: SqlClient, binding: string, sku: string): Promise<string> {
+  return (await availability(client, binding, sku, null)).total;
 }
 
 export async function createReservation(client: SqlClient, input: CreateReservationInput) {
@@ -105,11 +126,18 @@ export async function createReservation(client: SqlClient, input: CreateReservat
   await lockSku(client, binding, sku);
   await expireStaleForSku(client, binding, sku);
 
-  const available = await sellableStock(client, binding, sku, input.locationId);
-  if (Number(available) < Number(quantity)) {
+  const available = await availability(client, binding, sku, input.locationId || null);
+  if (Number(available.total) < Number(quantity)) {
     throw new InventoryReservationError(
       'INSUFFICIENT_SELLABLE_STOCK',
-      `موجودی قابل فروش کافی نیست (قابل رزرو: ${available}).`,
+      `موجودی قابل فروش کافی نیست (قابل رزرو: ${available.total}).`,
+      409
+    );
+  }
+  if (input.locationId && Number(available.location ?? 0) < Number(quantity)) {
+    throw new InventoryReservationError(
+      'INSUFFICIENT_SELLABLE_STOCK',
+      `موجودی قابل فروش در محل ${input.locationId} کافی نیست (قابل رزرو: ${available.location}).`,
       409
     );
   }

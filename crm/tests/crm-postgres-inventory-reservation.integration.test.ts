@@ -181,3 +181,76 @@ test('invalid quantities and SKUs are rejected before any write', async () => {
     await closeDatabase();
   }
 });
+
+async function reserveAtLocation(sku: string, quantity: string, code: string, locationId: string | null) {
+  const client = await database().connect();
+  try {
+    await client.query('BEGIN');
+    const row = await createReservation(client, { binding, reservationCode: code, sku, quantity, locationId });
+    await client.query('COMMIT');
+    return { ok: true as const, row };
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => undefined);
+    if (error instanceof InventoryReservationError) return { ok: false as const, code: error.code };
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+// Regression for the mixed general/location defect. A general reservation consumes stock from any
+// location, so a later location-pinned request must also respect the SKU-wide total.
+test('a general reservation blocks a later location-pinned reservation of the same stock', async () => {
+  const sku = 'CI-MIX-' + randomUUID().slice(0, 8);
+  await seedStock(sku, 10, 'LOC-A');
+  try {
+    assert.equal((await reserveAtLocation(sku, '10', 'MIX-GEN-' + sku, null)).ok, true, 'general reservation takes all stock');
+    const pinned = await reserveAtLocation(sku, '1', 'MIX-PIN-' + sku, 'LOC-A');
+    assert.deepEqual(pinned, { ok: false, code: 'INSUFFICIENT_SELLABLE_STOCK' });
+  } finally {
+    await cleanup();
+  }
+});
+
+test('a location-pinned reservation cannot exceed its own location stock even when the SKU total has room', async () => {
+  const sku = 'CI-LOC-' + randomUUID().slice(0, 8);
+  await seedStock(sku, 4, 'LOC-A');
+  await seedStock(sku, 6, 'LOC-B');
+  try {
+    // Total is 10, but LOC-A only holds 4.
+    assert.deepEqual(await reserveAtLocation(sku, '5', 'LOC-OVER-' + sku, 'LOC-A'), { ok: false, code: 'INSUFFICIENT_SELLABLE_STOCK' });
+    assert.equal((await reserveAtLocation(sku, '4', 'LOC-FIT-' + sku, 'LOC-A')).ok, true);
+    // LOC-A is now full; the 6 units at LOC-B and no others remain.
+    assert.deepEqual(await reserveAtLocation(sku, '1', 'LOC-A-AGAIN-' + sku, 'LOC-A'), { ok: false, code: 'INSUFFICIENT_SELLABLE_STOCK' });
+    assert.equal((await reserveAtLocation(sku, '6', 'GEN-REST-' + sku, null)).ok, true, 'general reservation uses the remaining total');
+    assert.deepEqual(await reserveAtLocation(sku, '1', 'GEN-EXTRA-' + sku, null), { ok: false, code: 'INSUFFICIENT_SELLABLE_STOCK' });
+  } finally {
+    await cleanup();
+  }
+});
+
+test('concurrent mixed general and pinned requests never exceed total or location stock', async () => {
+  const sku = 'CI-MIXRACE-' + randomUUID().slice(0, 8);
+  await seedStock(sku, 4, 'LOC-A');
+  await seedStock(sku, 6, 'LOC-B');
+  try {
+    const attempts = Array.from({ length: 30 }, (_, i) =>
+      reserveAtLocation(sku, '1', `MR-${sku}-${i}`, i % 3 === 0 ? 'LOC-A' : i % 3 === 1 ? 'LOC-B' : null)
+    );
+    const results = await Promise.all(attempts);
+    const succeeded = results.filter((r) => r.ok).length;
+    assert.equal(succeeded, 10, 'total stock is 10; no request may succeed beyond it');
+    const client = await database().connect();
+    try {
+      const pinnedA = (await client.query(
+        "SELECT COALESCE(SUM(quantity_reserved),0)::text AS q FROM crm.inventory_reservations WHERE source_binding=$1 AND sku=$2 AND status='active' AND location_id='LOC-A'",
+        [binding, sku])).rows[0].q;
+      assert.ok(Number(pinnedA) <= 4, 'LOC-A pinned reservations must not exceed LOC-A stock');
+      assert.equal(await sellableStock(client, binding, sku), '0');
+    } finally {
+      client.release();
+    }
+  } finally {
+    await cleanup();
+  }
+});
