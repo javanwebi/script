@@ -218,7 +218,7 @@ export default function DealDossierPage({
   };
 
   return (
-    <div className="flex-1 flex flex-col bg-[#f4f6f9] min-h-0 overflow-hidden" dir="rtl">
+    <div className="flex-1 flex flex-col bg-[#F6F6F7] min-h-0 overflow-hidden" dir="rtl">
       <DossierTopBar
         sectionLabel="معاملات و کاریز"
         title={deal.title}
@@ -240,8 +240,8 @@ export default function DealDossierPage({
               onClick={() => void handleSetDealOutcome(deal.status === 'Won' ? 'Pending' : 'Won')}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
                 deal.status === 'Won'
-                  ? 'bg-emerald-600 text-white border-emerald-600'
-                  : 'bg-white text-emerald-700 border-emerald-200 hover:bg-emerald-50'
+                  ? 'bg-crm-success text-white border-crm-success'
+                  : 'bg-white text-crm-success border-crm-success-soft hover:bg-crm-success-soft'
               }`}
             >
               <CheckCircle2 className="w-3.5 h-3.5" />
@@ -254,8 +254,8 @@ export default function DealDossierPage({
               onClick={() => void handleSetDealOutcome(deal.status === 'Lost' ? 'Pending' : 'Lost')}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
                 deal.status === 'Lost'
-                  ? 'bg-rose-600 text-white border-rose-600'
-                  : 'bg-white text-rose-700 border-rose-200 hover:bg-rose-50'
+                  ? 'bg-crm-danger text-white border-crm-danger'
+                  : 'bg-white text-crm-danger border-crm-danger-soft hover:bg-crm-danger-soft'
               }`}
             >
               <XCircle className="w-3.5 h-3.5" />
@@ -265,7 +265,7 @@ export default function DealDossierPage({
             <button
               type="button"
               onClick={() => onOpenEditModal(deal)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-xs font-medium cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-crm-g200 bg-white text-crm-g700 hover:bg-crm-g50 text-xs font-medium cursor-pointer whitespace-nowrap"
             >
               <Edit2 className="w-3.5 h-3.5" />
               <span>ویرایش</span>
@@ -276,9 +276,9 @@ export default function DealDossierPage({
 
       {/* Interactive Horizontal Pipeline Stage Stepper */}
       {stages.length > 0 && (
-        <div className="bg-white border-b border-slate-200 px-4 md:px-6 py-3">
+        <div className="bg-white border-b border-crm-g200 px-4 md:px-6 py-3">
           <div className="max-w-[1440px] mx-auto">
-            <div className="flex items-center justify-between text-[11px] text-slate-500 mb-2">
+            <div className="flex items-center justify-between text-[11px] text-crm-g500 mb-2">
               <span>پیشرفت معامله در کاریز — برای انتقال کافی است روی مرحله مقصد کلیک کنید</span>
               <span className="font-semibold text-[#E56B1E] tabular-nums">
                 مرحله {toPersianDigits(Math.max(1, currentStageIdx + 1))} از {toPersianDigits(stages.length)}
@@ -297,8 +297,8 @@ export default function DealDossierPage({
                       isCurrent
                         ? 'bg-[#E56B1E] text-white border-[#E56B1E]'
                         : isPassed
-                        ? 'bg-teal-50 text-teal-800 border-teal-200 hover:bg-teal-100'
-                        : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                        ? 'bg-crm-brand-soft text-crm-brand-hover border-crm-brand-line hover:bg-crm-brand-soft'
+                        : 'bg-crm-g50 text-crm-g600 border-crm-g200 hover:bg-crm-g100'
                     }`}
                   >
                     {st.title}
@@ -316,20 +316,20 @@ export default function DealDossierPage({
           {/* RIGHT CONTEXTUAL RAIL */}
           <aside className="lg:col-span-4 space-y-4">
             {/* Deal Core Summary */}
-            <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-3">
+            <div className="bg-white border border-crm-g200 rounded-lg p-4 space-y-3">
               <div className="flex items-start justify-between gap-2">
                 <div>
-                  <div className="text-[11px] text-slate-500">ارزش برآوردی معامله</div>
-                  <div className="text-xl font-extrabold text-slate-900 tabular-nums mt-0.5">
+                  <div className="text-[11px] text-crm-g500">ارزش برآوردی معامله</div>
+                  <div className="text-xl font-extrabold text-crm-g900 tabular-nums mt-0.5">
                     {formatCurrency(deal.amount, deal.currency)}
                   </div>
                 </div>
                 <span
                   className={`text-xs font-bold ${
                     deal.status === 'Won'
-                      ? 'text-emerald-700'
+                      ? 'text-crm-success'
                       : deal.status === 'Lost'
-                      ? 'text-rose-700'
+                      ? 'text-crm-danger'
                       : 'text-[#E56B1E]'
                   }`}
                 >
@@ -337,33 +337,33 @@ export default function DealDossierPage({
                 </span>
               </div>
 
-              <div className="divide-y divide-slate-100 text-xs pt-2 border-t border-slate-100">
+              <div className="divide-y divide-crm-g100 text-xs pt-2 border-t border-crm-g100">
                 <div className="py-1.5 flex justify-between">
-                  <span className="text-slate-500">مسئول پیگیری</span>
-                  <span className="font-semibold text-slate-800">{deal.owner || 'تعیین‌نشده'}</span>
+                  <span className="text-crm-g500">مسئول پیگیری</span>
+                  <span className="font-semibold text-crm-g800">{deal.owner || 'تعیین‌نشده'}</span>
                 </div>
                 <div className="py-1.5 flex justify-between">
-                  <span className="text-slate-500">گرید لیست قیمت</span>
-                  <span className="font-semibold text-slate-800">گرید {deal.gradeCode || 'E'}</span>
+                  <span className="text-crm-g500">گرید لیست قیمت</span>
+                  <span className="font-semibold text-crm-g800">گرید {deal.gradeCode || 'E'}</span>
                 </div>
                 <div className="py-1.5 flex justify-between">
-                  <span className="text-slate-500">روش پرداخت</span>
-                  <span className="font-semibold text-slate-800">
+                  <span className="text-crm-g500">روش پرداخت</span>
+                  <span className="font-semibold text-crm-g800">
                     {deal.paymentMethod ? PAYMENT_LABEL[deal.paymentMethod] || deal.paymentMethod : 'روش پرداخت ثبت نشده'}
                   </span>
                 </div>
                 <div className="py-1.5 flex justify-between">
-                  <span className="text-slate-500">منبع سرنخ</span>
-                  <span className="font-medium text-slate-800">{deal.leadSource || 'ثبت مستقیم'}</span>
+                  <span className="text-crm-g500">منبع سرنخ</span>
+                  <span className="font-medium text-crm-g800">{deal.leadSource || 'ثبت مستقیم'}</span>
                 </div>
                 <div className="py-1.5 flex justify-between">
-                  <span className="text-slate-500">تاریخ ثبت</span>
-                  <span className="font-medium text-slate-800 tabular-nums">{toPersianDigits(deal.createdAt)}</span>
+                  <span className="text-crm-g500">تاریخ ثبت</span>
+                  <span className="font-medium text-crm-g800 tabular-nums">{toPersianDigits(deal.createdAt)}</span>
                 </div>
                 {deal.expectedCloseDate && (
                   <div className="py-1.5 flex justify-between">
-                    <span className="text-slate-500">تاریخ پیش‌بینی بسته شدن</span>
-                    <span className="font-medium text-slate-800 tabular-nums">
+                    <span className="text-crm-g500">تاریخ پیش‌بینی بسته شدن</span>
+                    <span className="font-medium text-crm-g800 tabular-nums">
                       {toPersianDigits(deal.expectedCloseDate)}
                     </span>
                   </div>
@@ -371,19 +371,19 @@ export default function DealDossierPage({
               </div>
 
               {deal.tags && deal.tags.length > 0 && (
-                <div className="pt-2 border-t border-slate-100 text-xs text-slate-500 flex items-center gap-1.5 flex-wrap">
-                  <Tag className="w-3.5 h-3.5 text-slate-400" />
+                <div className="pt-2 border-t border-crm-g100 text-xs text-crm-g500 flex items-center gap-1.5 flex-wrap">
+                  <Tag className="w-3.5 h-3.5 text-crm-g400" />
                   <span>{deal.tags.join(' · ')}</span>
                 </div>
               )}
 
-              <div className="pt-2 border-t border-slate-100 flex items-center gap-2">
+              <div className="pt-2 border-t border-crm-g100 flex items-center gap-2">
                 {onPushToAccounting && (
                   <button
                     type="button"
                     disabled={pushingAcc}
                     onClick={() => void handlePushAcc()}
-                    className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-md border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                    className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-md border border-crm-g200 text-xs font-semibold text-crm-g700 hover:bg-crm-g50 cursor-pointer"
                   >
                     {pushingAcc ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Receipt className="w-3.5 h-3.5 text-[#E56B1E]" />}
                     <span>ارسال به حسابداری</span>
@@ -392,7 +392,7 @@ export default function DealDossierPage({
                 <button
                   type="button"
                   onClick={() => onDeleteDeal(deal.id)}
-                  className="p-2 rounded-md border border-slate-200 text-slate-400 hover:text-rose-600 hover:border-rose-200 cursor-pointer"
+                  className="p-2 rounded-md border border-crm-g200 text-crm-g400 hover:text-crm-danger hover:border-crm-danger-soft cursor-pointer"
                   title="حذف معامله"
                 >
                   <Trash2 className="w-4 h-4" />
@@ -401,11 +401,11 @@ export default function DealDossierPage({
             </div>
 
             {/* Linked Customer Card with Quick Comms */}
-            <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-3">
+            <div className="bg-white border border-crm-g200 rounded-lg p-4 space-y-3">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-1.5">
-                  <User className="w-4 h-4 text-slate-400" />
-                  <h3 className="text-xs font-bold text-slate-800">مشتری مرتبط</h3>
+                  <User className="w-4 h-4 text-crm-g400" />
+                  <h3 className="text-xs font-bold text-crm-g800">مشتری مرتبط</h3>
                 </div>
                 {linkedContact && (
                   <button
@@ -420,8 +420,8 @@ export default function DealDossierPage({
               </div>
 
               <div>
-                <div className="text-sm font-bold text-slate-900">{deal.customerName}</div>
-                {deal.companyName && <div className="text-xs text-slate-500 mt-0.5">{deal.companyName}</div>}
+                <div className="text-sm font-bold text-crm-g900">{deal.customerName}</div>
+                {deal.companyName && <div className="text-xs text-crm-g500 mt-0.5">{deal.companyName}</div>}
               </div>
 
               <QuickCommRow
@@ -435,25 +435,25 @@ export default function DealDossierPage({
 
             {/* Deal Products List */}
             {deal.productList && deal.productList.length > 0 && (
-              <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-3">
+              <div className="bg-white border border-crm-g200 rounded-lg p-4 space-y-3">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-1.5">
-                    <Briefcase className="w-4 h-4 text-slate-400" />
-                    <h3 className="text-xs font-bold text-slate-800">
+                    <Briefcase className="w-4 h-4 text-crm-g400" />
+                    <h3 className="text-xs font-bold text-crm-g800">
                       اقلام معامله ({toPersianDigits(deal.productList.length)})
                     </h3>
                   </div>
                 </div>
-                <div className="divide-y divide-slate-100 text-xs">
+                <div className="divide-y divide-crm-g100 text-xs">
                   {deal.productList.map((item) => (
                     <div key={item.id} className="py-2 flex items-center justify-between gap-2">
                       <div className="min-w-0">
-                        <div className="font-semibold text-slate-800 truncate">{item.title}</div>
-                        <div className="text-[11px] text-slate-500 tabular-nums">
+                        <div className="font-semibold text-crm-g800 truncate">{item.title}</div>
+                        <div className="text-[11px] text-crm-g500 tabular-nums">
                           {toPersianDigits(item.quantity)} {item.unit || 'عدد'} × {formatCurrency(item.price, deal.currency)}
                         </div>
                       </div>
-                      <span className="font-bold text-slate-900 tabular-nums shrink-0">
+                      <span className="font-bold text-crm-g900 tabular-nums shrink-0">
                         {formatCurrency(item.finalPrice ?? item.price * item.quantity, deal.currency)}
                       </span>
                     </div>
@@ -464,9 +464,9 @@ export default function DealDossierPage({
 
             {/* Linked Proformas */}
             {dealProformas.length > 0 && (
-              <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-2.5">
-                <h3 className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                  <FileText className="w-4 h-4 text-slate-400" />
+              <div className="bg-white border border-crm-g200 rounded-lg p-4 space-y-2.5">
+                <h3 className="text-xs font-bold text-crm-g800 flex items-center gap-1.5">
+                  <FileText className="w-4 h-4 text-crm-g400" />
                   <span>پیش‌فاکتورهای مرتبط ({toPersianDigits(dealProformas.length)})</span>
                 </h3>
                 {dealProformas.map((pf) => (
@@ -474,13 +474,13 @@ export default function DealDossierPage({
                     key={pf.id}
                     type="button"
                     onClick={() => onOpenDossier('proforma', pf.id)}
-                    className="w-full p-2.5 rounded border border-slate-100 hover:border-[#E56B1E] text-right flex items-center justify-between cursor-pointer"
+                    className="w-full p-2.5 rounded border border-crm-g100 hover:border-[#E56B1E] text-right flex items-center justify-between cursor-pointer"
                   >
                     <div>
-                      <div className="text-xs font-bold text-slate-800">
+                      <div className="text-xs font-bold text-crm-g800">
                         پیش‌فاکتور #{toPersianDigits(pf.proformaSerial)}
                       </div>
-                      <div className="text-[11px] text-slate-500 tabular-nums">
+                      <div className="text-[11px] text-crm-g500 tabular-nums">
                         {formatCurrency(pf.payableAmount, pf.currency)}
                       </div>
                     </div>

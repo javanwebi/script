@@ -189,13 +189,13 @@ export default function IndustrialProfileView({
   return (
     <div className={embeddedContactId ? 'space-y-4' : 'p-4 sm:p-6 space-y-4 max-w-[1600px] mx-auto'} dir="rtl">
       {!embeddedContactId && (
-        <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div className="bg-white border border-crm-g200 rounded-xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div>
-            <h1 className="text-base sm:text-lg font-bold text-slate-900 flex items-center gap-2">
-              <Factory className="w-5 h-5 text-teal-600" />
+            <h1 className="text-base sm:text-lg font-bold text-crm-g900 flex items-center gap-2">
+              <Factory className="w-5 h-5 text-crm-brand-hover" />
               <span>فروش صنعتی، شناسنامه کارخانه و زیرساخت FORZA</span>
             </h1>
-            <p className="text-xs text-slate-500 mt-0.5">
+            <p className="text-xs text-crm-g500 mt-0.5">
               ثبت کارخانه، خطوط تولید، دستگاه‌ها، تسمه‌ها و قطعات مصرفی با دوره تعویض و سوابق تشخیصی FORZA
             </p>
           </div>
@@ -203,7 +203,7 @@ export default function IndustrialProfileView({
             <select
               value={selectedContactId}
               onChange={(e) => setSelectedContactId(e.target.value)}
-              className="px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white min-w-[220px]"
+              className="px-3 py-2 text-xs border border-crm-g300 rounded-lg bg-white min-w-[220px]"
             >
               <option value="">همه مشتریان</option>
               {bootstrap.contacts.map((c) => (
@@ -220,8 +220,8 @@ export default function IndustrialProfileView({
         <div
           className={`rounded-lg px-4 py-2.5 text-xs flex items-center justify-between border ${
             notice.type === 'ok'
-              ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-              : 'bg-rose-50 border-rose-200 text-rose-800'
+              ? 'bg-crm-success-soft border-crm-success-soft text-crm-success'
+              : 'bg-crm-danger-soft border-crm-danger-soft text-crm-danger'
           }`}
         >
           <span className="flex items-center gap-2">
@@ -238,7 +238,7 @@ export default function IndustrialProfileView({
         <button
           type="button"
           onClick={() => setShowFactoryModal(true)}
-          className="px-3 py-1.5 bg-[#009688] hover:bg-[#007f73] text-white text-xs font-bold rounded-lg flex items-center gap-1.5 cursor-pointer"
+          className="px-3 py-1.5 bg-[#E56B1E] hover:bg-[#CC5C15] text-white text-xs font-bold rounded-lg flex items-center gap-1.5 cursor-pointer"
         >
           <Plus className="w-3.5 h-3.5" />
           <span>ثبت کارخانه / خط تولید</span>
@@ -246,7 +246,7 @@ export default function IndustrialProfileView({
         <button
           type="button"
           onClick={() => setShowForzaModal(true)}
-          className="px-3 py-1.5 bg-[#1c2841] hover:bg-[#27385a] text-white text-xs font-bold rounded-lg flex items-center gap-1.5 cursor-pointer"
+          className="px-3 py-1.5 bg-[#2E2F33] hover:bg-[#2E2F33] text-white text-xs font-bold rounded-lg flex items-center gap-1.5 cursor-pointer"
         >
           <Cpu className="w-3.5 h-3.5" />
           <span>ثبت سابقه فنی FORZA</span>
@@ -256,26 +256,26 @@ export default function IndustrialProfileView({
       {/* Factories & Machines */}
       <div className="space-y-3">
         {factories.length === 0 ? (
-          <div className="bg-white border border-slate-200 rounded-xl p-8 text-center text-xs text-slate-400">
+          <div className="bg-white border border-crm-g200 rounded-xl p-8 text-center text-xs text-crm-g400">
             هنوز شناسنامه کارخانه‌ای برای این مشتری ثبت نشده است.
           </div>
         ) : (
           factories.map((fac: any) => (
-            <div key={fac.id} className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-              <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2">
+            <div key={fac.id} className="bg-white border border-crm-g200 rounded-xl overflow-hidden">
+              <div className="px-4 py-3 bg-crm-g50 border-b border-crm-g200 flex items-center justify-between gap-2">
                 <div>
-                  <div className="font-bold text-sm text-slate-900 flex items-center gap-2">
-                    <Factory className="w-4 h-4 text-teal-600" />
+                  <div className="font-bold text-sm text-crm-g900 flex items-center gap-2">
+                    <Factory className="w-4 h-4 text-crm-brand-hover" />
                     <span>{fac.name}</span>
                   </div>
-                  <div className="text-[11px] text-slate-500">
+                  <div className="text-[11px] text-crm-g500">
                     صنعت: {fac.industryType || '—'} | شهر/شعبه: {fac.branchOrCity || '—'}
                   </div>
                 </div>
                 <button
                   type="button"
                   onClick={() => setMachineFactoryId(fac.id)}
-                  className="px-2.5 py-1.5 bg-white border border-slate-300 hover:bg-slate-100 rounded-lg text-xs font-semibold flex items-center gap-1 cursor-pointer"
+                  className="px-2.5 py-1.5 bg-white border border-crm-g300 hover:bg-crm-g100 rounded-lg text-xs font-semibold flex items-center gap-1 cursor-pointer"
                 >
                   <Cog className="w-3.5 h-3.5" />
                   <span>افزودن دستگاه</span>
@@ -283,24 +283,24 @@ export default function IndustrialProfileView({
               </div>
               <div className="p-4 space-y-3">
                 {(fac.machines || []).length === 0 ? (
-                  <div className="text-xs text-slate-400">دستگاهی ثبت نشده است.</div>
+                  <div className="text-xs text-crm-g400">دستگاهی ثبت نشده است.</div>
                 ) : (
                   (fac.machines || []).map((m: any) => (
                     <div
                       key={m.id}
-                      className="border border-slate-200 rounded-lg p-3 space-y-2 text-xs"
+                      className="border border-crm-g200 rounded-lg p-3 space-y-2 text-xs"
                     >
                       <div className="flex items-center justify-between gap-2">
                         <div>
-                          <span className="font-bold text-slate-800">{m.machineName}</span>
-                          <span className="text-slate-500 mr-2">
+                          <span className="font-bold text-crm-g800">{m.machineName}</span>
+                          <span className="text-crm-g500 mr-2">
                             (خط: {m.productionLineName} {m.model ? `— مدل ${m.model}` : ''})
                           </span>
                         </div>
                         <button
                           type="button"
                           onClick={() => setPartTarget({ factoryId: fac.id, machineId: m.id })}
-                          className="px-2 py-1 bg-teal-50 text-teal-800 border border-teal-200 rounded text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
+                          className="px-2 py-1 bg-crm-brand-soft text-crm-brand-hover border border-crm-brand-line rounded text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
                         >
                           <Wrench className="w-3 h-3" />
                           <span>ثبت قطعه / تسمه</span>
@@ -311,19 +311,19 @@ export default function IndustrialProfileView({
                           {(m.parts || []).map((pt: any) => (
                             <div
                               key={pt.id}
-                              className="p-2.5 rounded bg-slate-50 border border-slate-200 flex items-center justify-between gap-2"
+                              className="p-2.5 rounded bg-crm-g50 border border-crm-g200 flex items-center justify-between gap-2"
                             >
                               <div>
-                                <div className="font-semibold text-slate-800">
+                                <div className="font-semibold text-crm-g800">
                                   {pt.partName}{' '}
                                   {pt.isCriticalOrRare && (
-                                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200 mr-1">
+                                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-crm-danger-soft text-crm-danger border border-crm-danger-soft mr-1">
                                       حیاتی / نایاب
                                     </span>
                                   )}
                                 </div>
-                                <div className="text-[11px] text-slate-500">{pt.technicalSpecs}</div>
-                                <div className="text-[10px] text-amber-800 font-semibold mt-0.5">
+                                <div className="text-[11px] text-crm-g500">{pt.technicalSpecs}</div>
+                                <div className="text-[10px] text-crm-warning font-semibold mt-0.5">
                                   موعد تعویض دوره‌ای: هر {toPersianDigits(pt.replacementIntervalDays)} روز
                                 </div>
                               </div>
@@ -331,7 +331,7 @@ export default function IndustrialProfileView({
                                 type="button"
                                 disabled={quotingPartId === pt.id}
                                 onClick={() => void handleQuickInquiryForPart(fac, m, pt)}
-                                className="px-2.5 py-1.5 bg-[#009688] hover:bg-[#007f73] text-white rounded text-[11px] font-bold shrink-0 cursor-pointer"
+                                className="px-2.5 py-1.5 bg-[#E56B1E] hover:bg-[#CC5C15] text-white rounded text-[11px] font-bold shrink-0 cursor-pointer"
                               >
                                 {quotingPartId === pt.id ? 'در حال ثبت...' : 'ثبت فوری استعلام قطعه'}
                               </button>
@@ -349,24 +349,24 @@ export default function IndustrialProfileView({
       </div>
 
       {/* FORZA Diagnostic Records */}
-      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-        <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-800 flex items-center gap-2">
-          <Cpu className="w-4 h-4 text-teal-600" />
+      <div className="bg-white border border-crm-g200 rounded-xl overflow-hidden">
+        <div className="px-4 py-3 bg-crm-g50 border-b border-crm-g200 text-xs font-bold text-crm-g800 flex items-center gap-2">
+          <Cpu className="w-4 h-4 text-crm-brand-hover" />
           <span>سوابق فنی و تشخیصی FORZA ({toPersianDigits(forzaRecords.length)})</span>
         </div>
-        <div className="divide-y divide-slate-100 text-xs">
+        <div className="divide-y divide-crm-g100 text-xs">
           {forzaRecords.length === 0 ? (
-            <div className="p-6 text-center text-slate-400">سابقه فنی FORZA ثبت نشده است.</div>
+            <div className="p-6 text-center text-crm-g400">سابقه فنی FORZA ثبت نشده است.</div>
           ) : (
             forzaRecords.map((rec: any) => (
               <div key={rec.id} className="p-3.5 flex items-center justify-between gap-3">
                 <div>
-                  <div className="font-bold text-slate-800">
+                  <div className="font-bold text-crm-g800">
                     {rec.eventType} {rec.detectedCode ? `— کد: ${rec.detectedCode}` : ''}
                   </div>
-                  <div className="text-slate-600 mt-0.5">{rec.summary}</div>
+                  <div className="text-crm-g600 mt-0.5">{rec.summary}</div>
                 </div>
-                <span className="text-[11px] px-2 py-0.5 rounded bg-slate-100 text-slate-600">
+                <span className="text-[11px] px-2 py-0.5 rounded bg-crm-g100 text-crm-g600">
                   {rec.sourceSystem}
                 </span>
               </div>
@@ -377,9 +377,9 @@ export default function IndustrialProfileView({
 
       {/* Modals */}
       {showFactoryModal && (
-        <div className="fixed inset-0 bg-slate-900/50 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl border border-slate-200 w-full max-w-md overflow-hidden">
-            <div className="px-4 py-3 bg-[#1c2841] text-white flex justify-between items-center">
+        <div className="fixed inset-0 bg-crm-g900/50 z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl border border-crm-g200 w-full max-w-md overflow-hidden">
+            <div className="px-4 py-3 bg-[#2E2F33] text-white flex justify-between items-center">
               <span className="text-sm font-bold">ثبت کارخانه جدید</span>
               <button type="button" onClick={() => setShowFactoryModal(false)} className="cursor-pointer">
                 <X className="w-4 h-4" />
@@ -392,27 +392,27 @@ export default function IndustrialProfileView({
                 placeholder="نام کارخانه / واحد تولیدی *"
                 value={facName}
                 onChange={(e) => setFacName(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                className="w-full px-3 py-2 border border-crm-g300 rounded-lg"
               />
               <input
                 type="text"
                 placeholder="شهر / شهرک صنعتی"
                 value={facCity}
                 onChange={(e) => setFacCity(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                className="w-full px-3 py-2 border border-crm-g300 rounded-lg"
               />
               <input
                 type="text"
                 placeholder="نوع صنعت"
                 value={facIndustry}
                 onChange={(e) => setFacIndustry(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                className="w-full px-3 py-2 border border-crm-g300 rounded-lg"
               />
               <div className="flex justify-end gap-2 pt-2">
-                <button type="button" onClick={() => setShowFactoryModal(false)} className="px-3 py-2 border border-slate-300 rounded-lg cursor-pointer">
+                <button type="button" onClick={() => setShowFactoryModal(false)} className="px-3 py-2 border border-crm-g300 rounded-lg cursor-pointer">
                   انصراف
                 </button>
-                <button type="submit" className="px-4 py-2 bg-[#009688] text-white font-bold rounded-lg cursor-pointer">
+                <button type="submit" className="px-4 py-2 bg-[#E56B1E] text-white font-bold rounded-lg cursor-pointer">
                   ثبت
                 </button>
               </div>
@@ -422,9 +422,9 @@ export default function IndustrialProfileView({
       )}
 
       {machineFactoryId && (
-        <div className="fixed inset-0 bg-slate-900/50 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl border border-slate-200 w-full max-w-md overflow-hidden">
-            <div className="px-4 py-3 bg-[#1c2841] text-white flex justify-between items-center">
+        <div className="fixed inset-0 bg-crm-g900/50 z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl border border-crm-g200 w-full max-w-md overflow-hidden">
+            <div className="px-4 py-3 bg-[#2E2F33] text-white flex justify-between items-center">
               <span className="text-sm font-bold">افزودن دستگاه و خط تولید</span>
               <button type="button" onClick={() => setMachineFactoryId(null)} className="cursor-pointer">
                 <X className="w-4 h-4" />
@@ -437,7 +437,7 @@ export default function IndustrialProfileView({
                 placeholder="نام خط تولید (مثال: خط پرس شماره ۲) *"
                 value={lineName}
                 onChange={(e) => setLineName(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                className="w-full px-3 py-2 border border-crm-g300 rounded-lg"
               />
               <input
                 type="text"
@@ -445,20 +445,20 @@ export default function IndustrialProfileView({
                 placeholder="نام دستگاه *"
                 value={machineName}
                 onChange={(e) => setMachineName(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                className="w-full px-3 py-2 border border-crm-g300 rounded-lg"
               />
               <input
                 type="text"
                 placeholder="مدل / سازنده"
                 value={machineModel}
                 onChange={(e) => setMachineModel(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                className="w-full px-3 py-2 border border-crm-g300 rounded-lg"
               />
               <div className="flex justify-end gap-2 pt-2">
-                <button type="button" onClick={() => setMachineFactoryId(null)} className="px-3 py-2 border border-slate-300 rounded-lg cursor-pointer">
+                <button type="button" onClick={() => setMachineFactoryId(null)} className="px-3 py-2 border border-crm-g300 rounded-lg cursor-pointer">
                   انصراف
                 </button>
-                <button type="submit" className="px-4 py-2 bg-[#009688] text-white font-bold rounded-lg cursor-pointer">
+                <button type="submit" className="px-4 py-2 bg-[#E56B1E] text-white font-bold rounded-lg cursor-pointer">
                   افزودن
                 </button>
               </div>
@@ -468,9 +468,9 @@ export default function IndustrialProfileView({
       )}
 
       {partTarget && (
-        <div className="fixed inset-0 bg-slate-900/50 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl border border-slate-200 w-full max-w-md overflow-hidden">
-            <div className="px-4 py-3 bg-[#1c2841] text-white flex justify-between items-center">
+        <div className="fixed inset-0 bg-crm-g900/50 z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl border border-crm-g200 w-full max-w-md overflow-hidden">
+            <div className="px-4 py-3 bg-[#2E2F33] text-white flex justify-between items-center">
               <span className="text-sm font-bold">ثبت قطعه مصرفی دستگاه</span>
               <button type="button" onClick={() => setPartTarget(null)} className="cursor-pointer">
                 <X className="w-4 h-4" />
@@ -483,13 +483,13 @@ export default function IndustrialProfileView({
                 placeholder="نام قطعه (مثال: تسمه تایمینگ HTD 8M-1600) *"
                 value={partName}
                 onChange={(e) => setPartName(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                className="w-full px-3 py-2 border border-crm-g300 rounded-lg"
               />
               <div className="grid grid-cols-2 gap-2">
                 <select
                   value={partType}
                   onChange={(e) => setPartType(e.target.value as any)}
-                  className="px-3 py-2 border border-slate-300 rounded-lg bg-white"
+                  className="px-3 py-2 border border-crm-g300 rounded-lg bg-white"
                 >
                   <option value="belt">تسمه</option>
                   <option value="pulley">پولی</option>
@@ -504,7 +504,7 @@ export default function IndustrialProfileView({
                   placeholder="دوره تعویض (روز)"
                   value={partInterval}
                   onChange={(e) => setPartInterval(Number(e.target.value))}
-                  className="px-3 py-2 border border-slate-300 rounded-lg tabular-nums"
+                  className="px-3 py-2 border border-crm-g300 rounded-lg tabular-nums"
                 />
               </div>
               <input
@@ -512,7 +512,7 @@ export default function IndustrialProfileView({
                 placeholder="مشخصات فنی / برندهای مجاز"
                 value={partSpecs}
                 onChange={(e) => setPartSpecs(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                className="w-full px-3 py-2 border border-crm-g300 rounded-lg"
               />
               <label className="flex items-center gap-2 cursor-pointer">
                 <input
@@ -523,10 +523,10 @@ export default function IndustrialProfileView({
                 <span>قطعه حیاتی یا کمیاب (اولویت تأمین بالا)</span>
               </label>
               <div className="flex justify-end gap-2 pt-2">
-                <button type="button" onClick={() => setPartTarget(null)} className="px-3 py-2 border border-slate-300 rounded-lg cursor-pointer">
+                <button type="button" onClick={() => setPartTarget(null)} className="px-3 py-2 border border-crm-g300 rounded-lg cursor-pointer">
                   انصراف
                 </button>
-                <button type="submit" className="px-4 py-2 bg-[#009688] text-white font-bold rounded-lg cursor-pointer">
+                <button type="submit" className="px-4 py-2 bg-[#E56B1E] text-white font-bold rounded-lg cursor-pointer">
                   ثبت قطعه
                 </button>
               </div>
@@ -536,9 +536,9 @@ export default function IndustrialProfileView({
       )}
 
       {showForzaModal && (
-        <div className="fixed inset-0 bg-slate-900/50 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl border border-slate-200 w-full max-w-md overflow-hidden">
-            <div className="px-4 py-3 bg-[#1c2841] text-white flex justify-between items-center">
+        <div className="fixed inset-0 bg-crm-g900/50 z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl border border-crm-g200 w-full max-w-md overflow-hidden">
+            <div className="px-4 py-3 bg-[#2E2F33] text-white flex justify-between items-center">
               <span className="text-sm font-bold">ثبت سابقه فنی FORZA</span>
               <button type="button" onClick={() => setShowForzaModal(false)} className="cursor-pointer">
                 <X className="w-4 h-4" />
@@ -548,7 +548,7 @@ export default function IndustrialProfileView({
               <select
                 value={forzaType}
                 onChange={(e) => setForzaType(e.target.value as any)}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white"
+                className="w-full px-3 py-2 border border-crm-g300 rounded-lg bg-white"
               >
                 <option value="belt_marking_ocr">خوانش مارکینگ تسمه</option>
                 <option value="image_identification">تشخیص تصویری قطعه</option>
@@ -561,7 +561,7 @@ export default function IndustrialProfileView({
                 placeholder="کد فنی / مارکینگ شناسایی‌شده"
                 value={forzaCode}
                 onChange={(e) => setForzaCode(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg font-mono"
+                className="w-full px-3 py-2 border border-crm-g300 rounded-lg font-mono"
               />
               <textarea
                 rows={3}
@@ -569,13 +569,13 @@ export default function IndustrialProfileView({
                 placeholder="شرح تشخیص فنی و کدهای پیشنهادی *"
                 value={forzaSummary}
                 onChange={(e) => setForzaSummary(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                className="w-full px-3 py-2 border border-crm-g300 rounded-lg"
               />
               <div className="flex justify-end gap-2 pt-2">
-                <button type="button" onClick={() => setShowForzaModal(false)} className="px-3 py-2 border border-slate-300 rounded-lg cursor-pointer">
+                <button type="button" onClick={() => setShowForzaModal(false)} className="px-3 py-2 border border-crm-g300 rounded-lg cursor-pointer">
                   انصراف
                 </button>
-                <button type="submit" className="px-4 py-2 bg-[#1c2841] text-white font-bold rounded-lg cursor-pointer">
+                <button type="submit" className="px-4 py-2 bg-[#2E2F33] text-white font-bold rounded-lg cursor-pointer">
                   ثبت سابقه
                 </button>
               </div>

@@ -62,6 +62,8 @@ const DealDossierPage = lazy(() => import('./components/dossier/DealDossierPage'
 const OrderDossierPage = lazy(() => import('./components/dossier/OrderDossierPage'));
 const ProformaDossierPage = lazy(() => import('./components/dossier/ProformaDossierPage'));
 const PublicProformaPortalView = lazy(() => import('./components/PublicProformaPortalView'));
+const WarehouseOperationsView = lazy(() => import('./components/warehouse/WarehouseOperationsView'));
+const SalesDocumentsCenterView = lazy(() => import('./components/documents/SalesDocumentsCenterView'));
 
 const MODULE_PAGE_CONFIGS: Record<string, ModulePageConfig> = {
   contacts: { module: 'contacts', key: 'contacts', title: 'مشتریان', filterField: 'type', filterLabel: 'نوع مشتری', filterOptions: [{ value: 'person', label: 'شخص' }, { value: 'company', label: 'شرکت' }], sorts: [{ value: 'name', label: 'نام' }, { value: 'createdAtDate', label: 'تاریخ ایجاد' }, { value: 'updatedAt', label: 'آخرین ویرایش' }] },
@@ -86,8 +88,8 @@ const QuickCallLogModal = lazy(() => import('./components/QuickCallLogModal'));
 
 function ModuleLoader() {
   return (
-    <div className="flex-1 flex items-center justify-center py-16 text-slate-500 text-xs gap-2" dir="rtl">
-      <Loader2 className="w-5 h-5 animate-spin text-[#009688]" />
+    <div className="flex-1 flex items-center justify-center py-16 text-crm-g500 text-xs gap-2" dir="rtl">
+      <Loader2 className="w-5 h-5 animate-spin text-[#E56B1E]" />
       <span>در حال بارگذاری ماژول...</span>
     </div>
   );
@@ -946,7 +948,7 @@ export default function App() {
   if (isBootLoading && !bootstrap) {
     return (
       <div
-        className="min-h-screen bg-[#f4f6f9] flex flex-col items-center justify-center gap-3 text-slate-700 font-sans"
+        className="min-h-screen bg-[#F6F6F7] flex flex-col items-center justify-center gap-3 text-crm-g700 font-sans"
         dir="rtl"
       >
         <Loader2 className="w-8 h-8 animate-spin text-[#E56B1E]" />
@@ -958,13 +960,13 @@ export default function App() {
   if (bootError || !bootstrap) {
     return (
       <div
-        className="min-h-screen bg-[#f4f6f9] flex flex-col items-center justify-center gap-4 p-6 text-center font-sans"
+        className="min-h-screen bg-[#F6F6F7] flex flex-col items-center justify-center gap-4 p-6 text-center font-sans"
         dir="rtl"
       >
-        <AlertCircle className="w-10 h-10 text-red-500" />
+        <AlertCircle className="w-10 h-10 text-crm-danger" />
         <div className="space-y-1">
-          <h1 className="text-base font-bold text-slate-900">عدم دسترسی به سرور CRM</h1>
-          <p className="text-xs text-slate-600">{bootError || 'خطای نامشخص'}</p>
+          <h1 className="text-base font-bold text-crm-g900">عدم دسترسی به سرور CRM</h1>
+          <p className="text-xs text-crm-g600">{bootError || 'خطای نامشخص'}</p>
         </div>
         <div className="flex items-center gap-2">
           <button
@@ -980,7 +982,7 @@ export default function App() {
           <button
             type="button"
             onClick={handleLogout}
-            className="px-4 py-2 bg-white border border-slate-300 text-slate-700 rounded text-xs font-bold cursor-pointer"
+            className="px-4 py-2 bg-white border border-crm-g300 text-crm-g700 rounded text-xs font-bold cursor-pointer"
           >
             خروج
           </button>
@@ -990,21 +992,21 @@ export default function App() {
   }
 
   return (
-    <div dir="rtl" className="min-h-screen bg-white text-[#55565A] flex flex-col font-sans antialiased selection:bg-[#E56B1E] selection:text-white">
+    <div dir="rtl" className="min-h-screen bg-crm-canvas text-crm-ink flex flex-col font-sans antialiased selection:bg-crm-brand selection:text-white">
       {/* Global Toast */}
       {toast && (
         <div
-          className={`fixed bottom-5 left-5 z-[70] px-4 py-3 rounded-lg shadow-xl border text-xs font-medium flex items-center gap-2.5 ${
+          className={`fixed bottom-20 md:bottom-5 left-4 md:left-5 z-[70] px-4 py-3 rounded-xl shadow-[var(--crm-shadow-pop)] text-[14px] font-semibold flex items-center gap-2.5 ${
             toast.type === 'error'
-              ? 'bg-red-900 text-white border-red-700'
-              : 'bg-[#1c2841] text-white border-slate-700'
+              ? 'bg-crm-danger text-white'
+              : 'bg-crm-ink-strong text-white'
           }`}
           dir="rtl"
         >
           {toast.type === 'error' ? (
-            <AlertCircle className="w-4 h-4 text-red-300 shrink-0" />
+            <AlertCircle className="w-4 h-4 text-crm-danger shrink-0" />
           ) : (
-            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+            <CheckCircle2 className="w-4 h-4 text-crm-success shrink-0" />
           )}
           <span>{toast.msg}</span>
         </div>
@@ -1031,8 +1033,8 @@ export default function App() {
 
       {/* Main Content Area */}
       <div
-        className={`flex-1 flex flex-col transition-all duration-300 ease-in-out ${
-          isSidebarExpanded ? 'mr-0 md:mr-64' : 'mr-16 md:mr-16'
+        className={`flex-1 flex flex-col min-w-0 pb-20 md:pb-0 transition-[margin] duration-200 ease-out ${
+          isSidebarExpanded ? 'md:mr-[264px]' : 'md:mr-[76px]'
         }`}
       >
         <TopHeader
@@ -1086,7 +1088,7 @@ export default function App() {
         />
 
         {refreshState === 'connection_error' && (
-          <div className="mx-4 mt-2 text-xs text-rose-700" role="status" aria-live="polite" dir="rtl">
+          <div className="mx-4 mt-2 text-xs text-crm-danger" role="status" aria-live="polite" dir="rtl">
             اتصال موقتاً قطع شده؛ تلاش برای اتصال مجدد به‌صورت خودکار ادامه دارد.
           </div>
         )}
@@ -1250,6 +1252,14 @@ export default function App() {
                 onOpenQuickSale={() => setIsQuickSaleOpen(true)}
                 onRefresh={refreshBootstrap}
               />
+            </main>
+          ) : activeNavModule === 'warehouse-ops' ? (
+            <main className="flex-1 overflow-auto">
+              <WarehouseOperationsView onShowToast={showToast} />
+            </main>
+          ) : activeNavModule === 'documents-center' ? (
+            <main className="flex-1 overflow-auto">
+              <SalesDocumentsCenterView onOpenContact={(contactId) => openDossier('contact', contactId)} />
             </main>
           ) : activeNavModule === 'inquiries' ? (
             <main className="flex-1 overflow-auto">

@@ -14,16 +14,16 @@ interface KpiCardProps {
 export function KpiCard({ title, value, subtitle, change, icon, variant = 'default' }: KpiCardProps) {
   const variantColors: Record<string, string> = {
     default: 'text-[#E56B1E]',
-    success: 'text-emerald-600',
-    warning: 'text-amber-600',
-    danger: 'text-red-600',
-    info: 'text-blue-600',
+    success: 'text-crm-success',
+    warning: 'text-crm-warning',
+    danger: 'text-crm-danger',
+    info: 'text-crm-info',
   };
 
   return (
     <Card className="h-full">
       <CardHeader className="flex flex-row items-center justify-between pb-2">
-        <CardTitle className="text-sm font-medium text-slate-500">{title}</CardTitle>
+        <CardTitle className="text-sm font-medium text-crm-g500">{title}</CardTitle>
         {change && (
           <Badge
             variant={change.positive ? 'success' : 'warning'}
@@ -38,9 +38,9 @@ export function KpiCard({ title, value, subtitle, change, icon, variant = 'defau
           <span className={`text-2xl font-bold ${variantColors[variant]}`}>
             {value}
           </span>
-          {subtitle && <span className="text-xs text-slate-400">{subtitle}</span>}
+          {subtitle && <span className="text-xs text-crm-g400">{subtitle}</span>}
         </div>
-        {icon && <div className="ml-auto p-1 text-slate-400">{icon}</div>}
+        {icon && <div className="ml-auto p-1 text-crm-g400">{icon}</div>}
       </CardContent>
     </Card>
   );

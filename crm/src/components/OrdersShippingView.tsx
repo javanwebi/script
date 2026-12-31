@@ -280,12 +280,12 @@ export default function OrdersShippingView({
   return (
     <div className="p-4 sm:p-6 space-y-4 max-w-[1600px] mx-auto" dir="rtl">
       {/* Header + Tabs */}
-      <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
+      <div className="bg-white border border-crm-g200 rounded-xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div>
-          <h1 className="text-base sm:text-lg font-bold text-slate-900">
+          <h1 className="text-base sm:text-lg font-bold text-crm-g900">
             مدیریت سفارش‌ها، انبار و تأمین، ارسال و مرجوعی
           </h1>
-          <p className="text-xs text-slate-500 mt-0.5">
+          <p className="text-xs text-crm-g500 mt-0.5">
             چرخه کامل پس از تایید پیش‌فاکتور تا تأمین کالا، ارسال جزئی/کامل، صدور فاکتور نهایی و خدمات پس از فروش
           </p>
         </div>
@@ -305,8 +305,8 @@ export default function OrdersShippingView({
                 onClick={() => setTab(t.id as any)}
                 className={`px-3 py-2 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors ${
                   tab === t.id
-                    ? 'bg-[#1c2841] text-white'
-                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                    ? 'bg-[#2E2F33] text-white'
+                    : 'bg-crm-g100 text-crm-g700 hover:bg-crm-g200'
                 }`}
               >
                 <Icon className="w-3.5 h-3.5" />
@@ -322,8 +322,8 @@ export default function OrdersShippingView({
         <div
           className={`rounded-lg px-4 py-2.5 text-xs flex items-center justify-between border ${
             notice.type === 'ok'
-              ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-              : 'bg-rose-50 border-rose-200 text-rose-800'
+              ? 'bg-crm-success-soft border-crm-success-soft text-crm-success'
+              : 'bg-crm-danger-soft border-crm-danger-soft text-crm-danger'
           }`}
         >
           <span className="flex items-center gap-2">
@@ -340,8 +340,8 @@ export default function OrdersShippingView({
       {tab === 'orders' && (
         <div className="space-y-4">
           {approvedProformasWithoutOrder.length > 0 && (
-            <div className="bg-teal-50 border border-teal-200 rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-              <span className="text-teal-900 font-semibold">
+            <div className="bg-crm-brand-soft border border-crm-brand-line rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="text-crm-brand-hover font-semibold">
                 {toPersianDigits(approvedProformasWithoutOrder.length)} پیش‌فاکتور تاییدشده آماده تبدیل به سفارش هستند:
               </span>
               <div className="flex flex-wrap gap-2">
@@ -351,7 +351,7 @@ export default function OrdersShippingView({
                     type="button"
                     disabled={busyId === pf.id}
                     onClick={() => handleCreateOrderFromProforma(pf.id)}
-                    className="px-2.5 py-1.5 bg-[#E56B1E] hover:bg-[#c85612] text-white rounded-lg font-bold cursor-pointer"
+                    className="px-2.5 py-1.5 bg-[#E56B1E] hover:bg-[#B4501A] text-white rounded-lg font-bold cursor-pointer"
                   >
                     ایجاد سفارش از پیش‌فاکتور #{toPersianDigits(pf.proformaSerial)}
                   </button>
@@ -360,9 +360,9 @@ export default function OrdersShippingView({
             </div>
           )}
 
-          <div className="bg-white border border-slate-200 rounded-xl overflow-x-auto">
+          <div className="bg-white border border-crm-g200 rounded-xl overflow-x-auto">
             <table className="w-full text-right text-xs">
-              <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
+              <thead className="bg-crm-g50 border-b border-crm-g200 text-crm-g600">
                 <tr>
                   <th className="py-3 px-3">شماره سفارش</th>
                   <th className="py-3 px-3">مشتری و کانال</th>
@@ -372,22 +372,22 @@ export default function OrdersShippingView({
                   <th className="py-3 px-3">فاکتور نهایی</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-crm-g100">
                 {orders.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="py-10 text-center text-slate-400">
+                    <td colSpan={6} className="py-10 text-center text-crm-g400">
                       هنوز سفارشی ثبت نشده است.
                     </td>
                   </tr>
                 ) : (
                   orders.map((ord: any) => (
-                    <tr key={ord.id} className="hover:bg-slate-50/70">
-                      <td className="py-3 px-3 font-mono font-bold text-slate-800">
+                    <tr key={ord.id} className="hover:bg-crm-g50/70">
+                      <td className="py-3 px-3 font-mono font-bold text-crm-g800">
                         {onOpenOrderDossier ? (
                           <button
                             type="button"
                             onClick={() => onOpenOrderDossier(ord.id)}
-                            className="text-[#1c2841] hover:text-[#E56B1E] underline decoration-slate-300 underline-offset-2 cursor-pointer"
+                            className="text-[#2E2F33] hover:text-[#E56B1E] underline decoration-crm-g300 underline-offset-2 cursor-pointer"
                           >
                             {ord.orderNumber}
                           </button>
@@ -395,27 +395,27 @@ export default function OrdersShippingView({
                           ord.orderNumber
                         )}
                         {ord.priceLocked && (
-                          <span className="block text-[10px] font-sans text-slate-400">قیمت قفل‌شده</span>
+                          <span className="block text-[10px] font-sans text-crm-g400">قیمت قفل‌شده</span>
                         )}
                       </td>
                       <td className="py-3 px-3">
-                        <div className="font-bold text-slate-900">{ord.customerName}</div>
-                        <div className="text-[11px] text-slate-500">
+                        <div className="font-bold text-crm-g900">{ord.customerName}</div>
+                        <div className="text-[11px] text-crm-g500">
                           {ord.companyName || ord.channel} — {toPersianDigits((ord.items || []).length)} قلم
                         </div>
                       </td>
-                      <td className="py-3 px-3 tabular-nums font-bold text-slate-900">
+                      <td className="py-3 px-3 tabular-nums font-bold text-crm-g900">
                         {formatPersianNumber(ord.payableAmount)}{' '}
-                        <span className="text-[11px] font-normal text-slate-500">
+                        <span className="text-[11px] font-normal text-crm-g500">
                           {ord.currency === 'IRR' ? 'ریال' : ord.currency === 'TOMAN' ? 'تومان' : 'واحد پول نامشخص'}
                         </span>
                       </td>
                       <td className="py-3 px-3">
-                        <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 text-[11px]">
+                        <span className="px-2 py-0.5 rounded bg-crm-g100 text-crm-g700 border border-crm-g200 text-[11px]">
                           {ord.financialStatus}
                         </span>
                       </td>
-                      <td className="py-3 px-3 text-[11px] text-slate-600 space-y-0.5">
+                      <td className="py-3 px-3 text-[11px] text-crm-g600 space-y-0.5">
                         <div>تأمین: {ord.supplyStatus}</div>
                         <div>ارسال: {ord.shippingStatus}</div>
                       </td>
@@ -425,7 +425,7 @@ export default function OrdersShippingView({
                             <button
                               type="button"
                               onClick={() => onOpenOrderDossier(ord.id)}
-                              className="px-2.5 py-1.5 bg-teal-50 hover:bg-[#E56B1E] text-teal-800 hover:text-white border border-teal-200 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer"
+                              className="px-2.5 py-1.5 bg-crm-brand-soft hover:bg-[#E56B1E] text-crm-brand-hover hover:text-white border border-crm-brand-line rounded-lg text-[11px] font-semibold transition-colors cursor-pointer"
                             >
                               پرونده کامل
                             </button>
@@ -436,13 +436,13 @@ export default function OrdersShippingView({
                               const relatedShip = shipments.find((s: any) => s.orderId === ord.id);
                               setExitSlipTarget({ order: ord, shipment: relatedShip });
                             }}
-                            className="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 rounded-lg text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
+                            className="px-2.5 py-1.5 bg-crm-g100 hover:bg-crm-g200 text-crm-g800 border border-crm-g300 rounded-lg text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
                           >
                             <Printer className="w-3.5 h-3.5" />
                             <span>برگ خروج انبار</span>
                           </button>
                           {ord.finalInvoiceId ? (
-                            <span className="text-emerald-700 font-bold flex items-center gap-1 text-[11px]">
+                            <span className="text-crm-success font-bold flex items-center gap-1 text-[11px]">
                               <FileCheck2 className="w-3.5 h-3.5" />
                               فاکتور صادر شده
                             </span>
@@ -451,12 +451,12 @@ export default function OrdersShippingView({
                               type="button"
                               disabled={busyId === ord.id}
                               onClick={() => handleIssueInvoice(ord.id, true)}
-                              className="px-2.5 py-1.5 bg-[#1c2841] hover:bg-[#27385a] text-white rounded-lg text-[11px] font-semibold cursor-pointer"
+                              className="px-2.5 py-1.5 bg-[#2E2F33] hover:bg-[#2E2F33] text-white rounded-lg text-[11px] font-semibold cursor-pointer"
                             >
                               صدور فاکتور نهایی
                             </button>
                           ) : (
-                            <span className="text-slate-400 text-[11px]">نیازمند مجوز مالی</span>
+                            <span className="text-crm-g400 text-[11px]">نیازمند مجوز مالی</span>
                           )}
                         </div>
                       </td>
@@ -477,15 +477,15 @@ export default function OrdersShippingView({
             <button
               type="button"
               onClick={() => setShowSupplyModal(true)}
-              className="px-3.5 py-2 bg-[#E56B1E] hover:bg-[#c85612] text-white text-xs font-bold rounded-lg flex items-center gap-1.5 cursor-pointer"
+              className="px-3.5 py-2 bg-[#E56B1E] hover:bg-[#B4501A] text-white text-xs font-bold rounded-lg flex items-center gap-1.5 cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               <span>ثبت درخواست بررسی موجودی / تأمین</span>
             </button>
           </div>
-          <div className="bg-white border border-slate-200 rounded-xl overflow-x-auto">
+          <div className="bg-white border border-crm-g200 rounded-xl overflow-x-auto">
             <table className="w-full text-right text-xs">
-              <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
+              <thead className="bg-crm-g50 border-b border-crm-g200 text-crm-g600">
                 <tr>
                   <th className="py-3 px-3">کد / سفارش</th>
                   <th className="py-3 px-3">کالا و کد فنی</th>
@@ -494,34 +494,34 @@ export default function OrdersShippingView({
                   <th className="py-3 px-3">وضعیت تأمین</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-crm-g100">
                 {supplyRequests.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="py-10 text-center text-slate-400">
+                    <td colSpan={5} className="py-10 text-center text-crm-g400">
                       درخواست تأمینی ثبت نشده است.
                     </td>
                   </tr>
                 ) : (
                   supplyRequests.map((s: any) => (
                     <tr key={s.id}>
-                      <td className="py-3 px-3 font-mono font-bold text-slate-700">
+                      <td className="py-3 px-3 font-mono font-bold text-crm-g700">
                         <div>{s.code}</div>
-                        {(() => { const linkedOrder = orders.find((order: any) => order.id === s.orderId); return linkedOrder ? <button type="button" onClick={() => onOpenOrderDossier?.(linkedOrder.id)} className="mt-1 text-[10px] font-sans text-teal-700 underline">{linkedOrder.orderNumber} · {linkedOrder.customerName}</button> : <span className="text-[10px] font-sans text-rose-700">پیوند سفارش نامعتبر</span>; })()}
+                        {(() => { const linkedOrder = orders.find((order: any) => order.id === s.orderId); return linkedOrder ? <button type="button" onClick={() => onOpenOrderDossier?.(linkedOrder.id)} className="mt-1 text-[10px] font-sans text-crm-brand-hover underline">{linkedOrder.orderNumber} · {linkedOrder.customerName}</button> : <span className="text-[10px] font-sans text-crm-danger">پیوند سفارش نامعتبر</span>; })()}
                       </td>
                       <td className="py-3 px-3">
-                        <div className="font-bold text-slate-900">{s.title}</div>
-                        <div className="text-[11px] font-mono text-slate-500">{s.sku}</div>
+                        <div className="font-bold text-crm-g900">{s.title}</div>
+                        <div className="text-[11px] font-mono text-crm-g500">{s.sku}</div>
                       </td>
                       <td className="py-3 px-3 tabular-nums font-semibold">
                         {toPersianDigits(s.requestedQty)}
                       </td>
-                      <td className="py-3 px-3 text-[11px] text-slate-500">{s.stockSource}</td>
+                      <td className="py-3 px-3 text-[11px] text-crm-g500">{s.stockSource}</td>
                       <td className="py-3 px-3">
                         <select
                           value={s.status}
                           disabled={busyId === s.id}
                           onChange={(e) => handleUpdateSupplyStatus(s.id, e.target.value)}
-                          className="px-2 py-1 border border-slate-200 rounded text-xs bg-white"
+                          className="px-2 py-1 border border-crm-g200 rounded text-xs bg-white"
                         >
                           {Object.entries(SUPPLY_STATUS_MAP).map(([k, v]) => (
                             <option key={k} value={k}>
@@ -546,15 +546,15 @@ export default function OrdersShippingView({
             <button
               type="button"
               onClick={() => setShowShipModal(true)}
-              className="px-3.5 py-2 bg-[#E56B1E] hover:bg-[#c85612] text-white text-xs font-bold rounded-lg flex items-center gap-1.5 cursor-pointer"
+              className="px-3.5 py-2 bg-[#E56B1E] hover:bg-[#B4501A] text-white text-xs font-bold rounded-lg flex items-center gap-1.5 cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               <span>ثبت مرسوله / ارسال سفارش</span>
             </button>
           </div>
-          <div className="bg-white border border-slate-200 rounded-xl overflow-x-auto">
+          <div className="bg-white border border-crm-g200 rounded-xl overflow-x-auto">
             <table className="w-full text-right text-xs">
-              <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
+              <thead className="bg-crm-g50 border-b border-crm-g200 text-crm-g600">
                 <tr>
                   <th className="py-3 px-3">کد مرسوله و سفارش</th>
                   <th className="py-3 px-3">مشتری و گیرنده</th>
@@ -563,10 +563,10 @@ export default function OrdersShippingView({
                   <th className="py-3 px-3">وضعیت و چاپ حواله</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-crm-g100">
                 {shipments.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="py-10 text-center text-slate-400">
+                    <td colSpan={5} className="py-10 text-center text-crm-g400">
                       مرسوله‌ای ثبت نشده است.
                     </td>
                   </tr>
@@ -574,27 +574,27 @@ export default function OrdersShippingView({
                   shipments.map((sh: any) => (
                     <tr key={sh.id}>
                       <td className="py-3 px-3">
-                        <div className="font-mono font-bold text-slate-800">{sh.code}</div>
-                        <div className="text-[11px] text-slate-500">
+                        <div className="font-mono font-bold text-crm-g800">{sh.code}</div>
+                        <div className="text-[11px] text-crm-g500">
                           سفارش: {sh.orderNumber} {sh.isPartial ? '(ارسال جزئی)' : '(کامل)'}
                         </div>
                       </td>
                       <td className="py-3 px-3">
-                        <div className="font-bold text-slate-900">{sh.customerName}</div>
-                        <div className="text-[11px] text-slate-500">
+                        <div className="font-bold text-crm-g900">{sh.customerName}</div>
+                        <div className="text-[11px] text-crm-g500">
                           تحویل‌گیرنده: {sh.recipientName || '—'}
                         </div>
-                        <ul className="mt-1 space-y-0.5 text-[10px] text-slate-600">
+                        <ul className="mt-1 space-y-0.5 text-[10px] text-crm-g600">
                           {(sh.items || []).map((item: any, index: number) => <li key={`${item.orderItemId || item.sku}-${index}`}>{item.title}: {toPersianDigits(item.quantity)}</li>)}
                         </ul>
                       </td>
                       <td className="py-3 px-3">
                         <div>{sh.carrierName || sh.method}</div>
                         {sh.trackingCode && (
-                          <div className="font-mono text-[11px] text-teal-700">{sh.trackingCode}</div>
+                          <div className="font-mono text-[11px] text-crm-brand-hover">{sh.trackingCode}</div>
                         )}
                       </td>
-                      <td className="py-3 px-3 text-[11px] text-slate-600 space-y-0.5">
+                      <td className="py-3 px-3 text-[11px] text-crm-g600 space-y-0.5">
                         <div>درخواستی: {sh.requestedDeliveryDate || '—'}</div>
                         <div>توافقی: {sh.agreedDeliveryDate || '—'}</div>
                         <div>واقعی: {sh.actualDeliveredDate || '—'}</div>
@@ -605,7 +605,7 @@ export default function OrdersShippingView({
                             value={sh.status}
                             disabled={busyId === sh.id}
                             onChange={(e) => handleUpdateShipment(sh.id, e.target.value)}
-                            className="px-2 py-1 border border-slate-200 rounded text-xs bg-white"
+                            className="px-2 py-1 border border-crm-g200 rounded text-xs bg-white"
                           >
                             {Object.entries(SHIP_STATUS_MAP).map(([k, v]) => (
                               <option key={k} value={k}>
@@ -623,7 +623,7 @@ export default function OrdersShippingView({
                               };
                               setExitSlipTarget({ order: ord, shipment: sh });
                             }}
-                            className="px-2.5 py-1 bg-[#1c2841] hover:bg-[#27385a] text-white rounded text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                            className="px-2.5 py-1 bg-[#2E2F33] hover:bg-[#2E2F33] text-white rounded text-[11px] font-bold flex items-center gap-1 cursor-pointer"
                           >
                             <Printer className="w-3.5 h-3.5" />
                             <span>چاپ برگ خروج / بارنامه</span>
@@ -646,15 +646,15 @@ export default function OrdersShippingView({
             <button
               type="button"
               onClick={() => setShowReturnModal(true)}
-              className="px-3.5 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-lg flex items-center gap-1.5 cursor-pointer"
+              className="px-3.5 py-2 bg-crm-danger hover:bg-crm-danger text-white text-xs font-bold rounded-lg flex items-center gap-1.5 cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               <span>ثبت درخواست لغو / مرجوعی</span>
             </button>
           </div>
-          <div className="bg-white border border-slate-200 rounded-xl overflow-x-auto">
+          <div className="bg-white border border-crm-g200 rounded-xl overflow-x-auto">
             <table className="w-full text-right text-xs">
-              <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
+              <thead className="bg-crm-g50 border-b border-crm-g200 text-crm-g600">
                 <tr>
                   <th className="py-3 px-3">کد و نوع</th>
                   <th className="py-3 px-3">مشتری و سفارش</th>
@@ -663,10 +663,10 @@ export default function OrdersShippingView({
                   <th className="py-3 px-3">وضعیت رسیدگی</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-crm-g100">
                 {returnsList.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="py-10 text-center text-slate-400">
+                    <td colSpan={5} className="py-10 text-center text-crm-g400">
                       مورد لغو یا مرجوعی ثبت نشده است.
                     </td>
                   </tr>
@@ -674,16 +674,16 @@ export default function OrdersShippingView({
                   returnsList.map((rt: any) => (
                     <tr key={rt.id}>
                       <td className="py-3 px-3">
-                        <div className="font-mono font-bold text-slate-800">{rt.code}</div>
-                        <div className="text-[11px] text-slate-500">{rt.type}</div>
+                        <div className="font-mono font-bold text-crm-g800">{rt.code}</div>
+                        <div className="text-[11px] text-crm-g500">{rt.type}</div>
                       </td>
                       <td className="py-3 px-3">
-                        <div className="font-bold text-slate-900">{rt.customerName}</div>
-                        <div className="text-[11px] text-slate-500">{rt.orderNumber || '—'}</div>
+                        <div className="font-bold text-crm-g900">{rt.customerName}</div>
+                        <div className="text-[11px] text-crm-g500">{rt.orderNumber || '—'}</div>
                       </td>
                       <td className="py-3 px-3">
-                        <div className="font-medium text-slate-800">{rt.reasonCategory}</div>
-                        <div className="text-[11px] text-slate-500">{rt.reasonDetails}</div>
+                        <div className="font-medium text-crm-g800">{rt.reasonCategory}</div>
+                        <div className="text-[11px] text-crm-g500">{rt.reasonDetails}</div>
                       </td>
                       <td className="py-3 px-3 tabular-nums font-semibold">
                         {formatPersianNumber(rt.refundAmount || 0)}
@@ -693,7 +693,7 @@ export default function OrdersShippingView({
                           value={rt.status}
                           disabled={busyId === rt.id}
                           onChange={(e) => handleUpdateReturn(rt.id,e.target.value,e.target.value==='rejected'?'rejected':undefined,returnReceiptNotes[rt.id])}
-                          className="px-2 py-1 border border-slate-200 rounded text-xs bg-white"
+                          className="px-2 py-1 border border-crm-g200 rounded text-xs bg-white"
                         >
                           <option value="open" disabled={rt.status!=='open'}>ثبت شده</option>
                           <option value="inspecting" disabled={!['open','inspecting'].includes(rt.status)}>در حال بررسی فنی</option>
@@ -701,11 +701,11 @@ export default function OrdersShippingView({
                           <option value="rejected" disabled={rt.status==='completed'}>رد شده</option>
                           <option value="completed" disabled={!['approved','completed'].includes(rt.status)}>دریافت و تکمیل شده</option>
                         </select>
-                        {rt.quantityApplied===undefined&&['partial_return','full_return','exchange'].includes(rt.type)&&<div className="text-[11px] text-amber-700 mt-1">درخواست قدیمی؛ نیازمند تطبیق دستی</div>}
+                        {rt.quantityApplied===undefined&&['partial_return','full_return','exchange'].includes(rt.type)&&<div className="text-[11px] text-crm-warning mt-1">درخواست قدیمی؛ نیازمند تطبیق دستی</div>}
                         {!['completed','rejected'].includes(rt.status)&&<div className="mt-2 space-y-2">
                           <select aria-label="نتیجه رسیدگی مرجوعی" value={rt.resolution||'pending'} disabled={busyId===rt.id}
                             onChange={e=>handleUpdateReturn(rt.id,rt.status,e.target.value)}
-                            className="block w-full px-2 py-1 border border-slate-200 rounded text-xs">
+                            className="block w-full px-2 py-1 border border-crm-g200 rounded text-xs">
                             <option value="pending">نتیجه رسیدگی مشخص نشده</option><option value="exchange">تعویض کالا</option>
                             <option value="refund_requested">درخواست بازگشت وجه</option><option value="accounting_credit_note">درخواست سند اصلاحی</option>
                           </select>
@@ -725,9 +725,9 @@ export default function OrdersShippingView({
 
       {/* Printable Official Warehouse Exit Slip & Waybill Modal (A4) */}
       {exitSlipTarget && (
-        <div className="fixed inset-0 bg-slate-900/60 z-50 flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white rounded-xl border border-slate-200 w-full max-w-4xl overflow-hidden shadow-2xl my-6">
-            <div className="px-5 py-3 bg-[#1c2841] text-white flex items-center justify-between print:hidden">
+        <div className="fixed inset-0 bg-crm-g900/60 z-50 flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-white rounded-xl border border-crm-g200 w-full max-w-4xl overflow-hidden shadow-2xl my-6">
+            <div className="px-5 py-3 bg-[#2E2F33] text-white flex items-center justify-between print:hidden">
               <span className="text-sm font-bold">
                 چاپ رسمی برگ خروج کالا از انبار و رسید تحویل باربری — سفارش {exitSlipTarget.order?.orderNumber}
               </span>
@@ -735,7 +735,7 @@ export default function OrdersShippingView({
                 <button
                   type="button"
                   onClick={() => window.print()}
-                  className="px-3.5 py-1.5 bg-[#E56B1E] hover:bg-[#c85612] text-white text-xs font-bold rounded-lg flex items-center gap-1.5 cursor-pointer"
+                  className="px-3.5 py-1.5 bg-[#E56B1E] hover:bg-[#B4501A] text-white text-xs font-bold rounded-lg flex items-center gap-1.5 cursor-pointer"
                 >
                   <Printer className="w-3.5 h-3.5" />
                   <span>چاپ A4 / ذخیره PDF</span>
@@ -743,16 +743,16 @@ export default function OrdersShippingView({
                 <button
                   type="button"
                   onClick={() => setExitSlipTarget(null)}
-                  className="p-1.5 text-slate-300 hover:text-white cursor-pointer"
+                  className="p-1.5 text-crm-g300 hover:text-white cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
             </div>
 
-            <div className="p-6 sm:p-8 space-y-5 text-xs text-slate-900 max-h-[82vh] overflow-y-auto print:max-h-none print:overflow-visible">
+            <div className="p-6 sm:p-8 space-y-5 text-xs text-crm-g900 max-h-[82vh] overflow-y-auto print:max-h-none print:overflow-visible">
               {/* Header */}
-              <div className="border-2 border-slate-800 rounded-lg p-4 flex flex-col sm:flex-row items-center justify-between gap-4">
+              <div className="border-2 border-crm-g800 rounded-lg p-4 flex flex-col sm:flex-row items-center justify-between gap-4">
                 <div className="flex items-center gap-3">
                   {bootstrap.sellerProfile?.logoImageDataUrl && (
                     <img
@@ -762,10 +762,10 @@ export default function OrdersShippingView({
                     />
                   )}
                   <div>
-                    <div className="text-base font-extrabold text-slate-900">
+                    <div className="text-base font-extrabold text-crm-g900">
                       {bootstrap.sellerProfile?.name || 'صنعت پیشه / قطعه سرام'}
                     </div>
-                    <div className="text-[11px] text-slate-600 mt-0.5">
+                    <div className="text-[11px] text-crm-g600 mt-0.5">
                       {bootstrap.sellerProfile?.address || ''}{' '}
                       {bootstrap.sellerProfile?.phone
                         ? `| تلفن: ${toPersianDigits(bootstrap.sellerProfile.phone)}`
@@ -774,10 +774,10 @@ export default function OrdersShippingView({
                   </div>
                 </div>
                 <div className="text-center">
-                  <div className="text-sm font-extrabold bg-slate-900 text-white px-4 py-1.5 rounded">
+                  <div className="text-sm font-extrabold bg-crm-g900 text-white px-4 py-1.5 rounded">
                     برگ رسمی خروج کالا از انبار و رسید تحویل باربری
                   </div>
-                  <div className="text-[11px] text-slate-700 mt-1 font-mono">
+                  <div className="text-[11px] text-crm-g700 mt-1 font-mono">
                     شماره سفارش: <strong>{exitSlipTarget.order?.orderNumber || '—'}</strong> | شماره حواله:{' '}
                     <strong>{exitSlipTarget.shipment?.code || `WH-${exitSlipTarget.order?.orderNumber || ''}`}</strong>
                   </div>
@@ -785,22 +785,22 @@ export default function OrdersShippingView({
               </div>
 
               {/* Recipient & Carrier Details */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-slate-50 border border-slate-400 rounded-lg p-3.5">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-crm-g50 border border-crm-g400 rounded-lg p-3.5">
                 <div>
-                  <span className="text-slate-500">خریدار / شرکت: </span>
-                  <strong className="text-slate-900">
+                  <span className="text-crm-g500">خریدار / شرکت: </span>
+                  <strong className="text-crm-g900">
                     {exitSlipTarget.order?.customerName}{' '}
                     {exitSlipTarget.order?.companyName ? `(${exitSlipTarget.order.companyName})` : ''}
                   </strong>
                 </div>
                 <div>
-                  <span className="text-slate-500">نام تحویل‌گیرنده: </span>
-                  <strong className="text-slate-900">
+                  <span className="text-crm-g500">نام تحویل‌گیرنده: </span>
+                  <strong className="text-crm-g900">
                     {exitSlipTarget.shipment?.recipientName || exitSlipTarget.order?.customerName || '—'}
                   </strong>
                 </div>
                 <div>
-                  <span className="text-slate-500">تلفن هماهنگی: </span>
+                  <span className="text-crm-g500">تلفن هماهنگی: </span>
                   <strong className="font-mono">
                     {toPersianDigits(
                       exitSlipTarget.shipment?.recipientPhone || exitSlipTarget.order?.phone || '—'
@@ -808,19 +808,19 @@ export default function OrdersShippingView({
                   </strong>
                 </div>
                 <div>
-                  <span className="text-slate-500">روش ارسال و باربری: </span>
-                  <strong className="text-slate-900">
+                  <span className="text-crm-g500">روش ارسال و باربری: </span>
+                  <strong className="text-crm-g900">
                     {exitSlipTarget.shipment?.carrierName || exitSlipTarget.shipment?.method || 'تحویل انبار / باربری'}
                   </strong>
                 </div>
                 <div>
-                  <span className="text-slate-500">شماره بارنامه / رهگیری: </span>
-                  <strong className="font-mono text-teal-800">
+                  <span className="text-crm-g500">شماره بارنامه / رهگیری: </span>
+                  <strong className="font-mono text-crm-brand-hover">
                     {exitSlipTarget.shipment?.trackingCode || '—'}
                   </strong>
                 </div>
                 <div>
-                  <span className="text-slate-500">تاریخ صدور برگ خروج: </span>
+                  <span className="text-crm-g500">تاریخ صدور برگ خروج: </span>
                   <strong className="font-mono">
                     {new Intl.DateTimeFormat('fa-IR-u-ca-persian', {
                       year: 'numeric',
@@ -830,49 +830,49 @@ export default function OrdersShippingView({
                   </strong>
                 </div>
                 <div className="sm:col-span-3">
-                  <span className="text-slate-500">آدرس مقصد تحویل: </span>
-                  <strong className="text-slate-900">
+                  <span className="text-crm-g500">آدرس مقصد تحویل: </span>
+                  <strong className="text-crm-g900">
                     {exitSlipTarget.shipment?.deliveryAddress || 'طبق آدرس ثبت‌شده در پرونده مشتری'}
                   </strong>
                 </div>
               </div>
 
               {/* Items Table */}
-              <table className="w-full text-right text-xs border-collapse border border-slate-800">
+              <table className="w-full text-right text-xs border-collapse border border-crm-g800">
                 <thead>
-                  <tr className="bg-slate-100 border-b border-slate-800 font-bold">
-                    <th className="border border-slate-400 py-2 px-2 w-12 text-center">ردیف</th>
-                    <th className="border border-slate-400 py-2 px-2">کد فنی / SKU</th>
-                    <th className="border border-slate-400 py-2 px-2">شرح کامل کالا / قطعه</th>
-                    <th className="border border-slate-400 py-2 px-2 text-center">واحد</th>
-                    <th className="border border-slate-400 py-2 px-2 text-center">تعداد کل سفارش</th>
-                    <th className="border border-slate-400 py-2 px-2 text-center">تعداد تحویلی در این حواله</th>
-                    <th className="border border-slate-400 py-2 px-2">کنترل کیفی (QC) و ملاحظات بسته‌بندی</th>
+                  <tr className="bg-crm-g100 border-b border-crm-g800 font-bold">
+                    <th className="border border-crm-g400 py-2 px-2 w-12 text-center">ردیف</th>
+                    <th className="border border-crm-g400 py-2 px-2">کد فنی / SKU</th>
+                    <th className="border border-crm-g400 py-2 px-2">شرح کامل کالا / قطعه</th>
+                    <th className="border border-crm-g400 py-2 px-2 text-center">واحد</th>
+                    <th className="border border-crm-g400 py-2 px-2 text-center">تعداد کل سفارش</th>
+                    <th className="border border-crm-g400 py-2 px-2 text-center">تعداد تحویلی در این حواله</th>
+                    <th className="border border-crm-g400 py-2 px-2">کنترل کیفی (QC) و ملاحظات بسته‌بندی</th>
                   </tr>
                 </thead>
                 <tbody>
                   {(exitSlipTarget.order?.items || []).length === 0 ? (
                     <tr>
-                      <td colSpan={7} className="py-6 text-center text-slate-500">
+                      <td colSpan={7} className="py-6 text-center text-crm-g500">
                         اقلام سفارش در شرح پرونده ثبت شده است.
                       </td>
                     </tr>
                   ) : (
                     (exitSlipTarget.order?.items || []).map((item: any, idx: number) => (
-                      <tr key={idx} className="border-b border-slate-300">
-                        <td className="border border-slate-300 py-2.5 px-2 text-center font-mono">
+                      <tr key={idx} className="border-b border-crm-g300">
+                        <td className="border border-crm-g300 py-2.5 px-2 text-center font-mono">
                           {toPersianDigits(idx + 1)}
                         </td>
-                        <td className="border border-slate-300 py-2.5 px-2 font-mono">{item.sku || '—'}</td>
-                        <td className="border border-slate-300 py-2.5 px-2 font-bold">{item.title}</td>
-                        <td className="border border-slate-300 py-2.5 px-2 text-center">{item.unit || 'عدد'}</td>
-                        <td className="border border-slate-300 py-2.5 px-2 text-center font-mono font-bold">
+                        <td className="border border-crm-g300 py-2.5 px-2 font-mono">{item.sku || '—'}</td>
+                        <td className="border border-crm-g300 py-2.5 px-2 font-bold">{item.title}</td>
+                        <td className="border border-crm-g300 py-2.5 px-2 text-center">{item.unit || 'عدد'}</td>
+                        <td className="border border-crm-g300 py-2.5 px-2 text-center font-mono font-bold">
                           {toPersianDigits(item.quantity || 1)}
                         </td>
-                        <td className="border border-slate-300 py-2.5 px-2 text-center font-mono font-extrabold text-teal-800">
+                        <td className="border border-crm-g300 py-2.5 px-2 text-center font-mono font-extrabold text-crm-brand-hover">
                           {toPersianDigits(item.quantity || 1)}
                         </td>
-                        <td className="border border-slate-300 py-2.5 px-2 text-slate-600">
+                        <td className="border border-crm-g300 py-2.5 px-2 text-crm-g600">
                           سالم و کنترل‌شده — آماده بارگیری
                         </td>
                       </tr>
@@ -883,8 +883,8 @@ export default function OrdersShippingView({
 
               {/* 3 Official Signature Boxes */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-4">
-                <div className="border border-slate-400 rounded-lg p-3.5 min-h-[115px] flex flex-col justify-between">
-                  <div className="font-bold text-slate-800">۱. مهر و امضای مسئول انبار / تحویل‌دهنده</div>
+                <div className="border border-crm-g400 rounded-lg p-3.5 min-h-[115px] flex flex-col justify-between">
+                  <div className="font-bold text-crm-g800">۱. مهر و امضای مسئول انبار / تحویل‌دهنده</div>
                   {bootstrap.sellerProfile?.stampImageDataUrl && (
                     <img
                       src={bootstrap.sellerProfile.stampImageDataUrl}
@@ -892,17 +892,17 @@ export default function OrdersShippingView({
                       className="h-14 w-auto object-contain self-center"
                     />
                   )}
-                  <div className="text-[10px] text-slate-500">تایید خروج فیزیکی و سلامت اقلام</div>
+                  <div className="text-[10px] text-crm-g500">تایید خروج فیزیکی و سلامت اقلام</div>
                 </div>
-                <div className="border border-slate-400 rounded-lg p-3.5 min-h-[115px] flex flex-col justify-between">
-                  <div className="font-bold text-slate-800">۲. نام، تاریخ و امضای راننده / مامور باربری</div>
-                  <div className="text-[10px] text-slate-500">
+                <div className="border border-crm-g400 rounded-lg p-3.5 min-h-[115px] flex flex-col justify-between">
+                  <div className="font-bold text-crm-g800">۲. نام، تاریخ و امضای راننده / مامور باربری</div>
+                  <div className="text-[10px] text-crm-g500">
                     اقلام فوق صحیح و سالم جهت حمل تحویل گرفته شد.
                   </div>
                 </div>
-                <div className="border border-slate-400 rounded-lg p-3.5 min-h-[115px] flex flex-col justify-between">
-                  <div className="font-bold text-slate-800">۳. نام، تاریخ، مهر و امضای تحویل‌گیرنده (مشتری)</div>
-                  <div className="text-[10px] text-slate-500">
+                <div className="border border-crm-g400 rounded-lg p-3.5 min-h-[115px] flex flex-col justify-between">
+                  <div className="font-bold text-crm-g800">۳. نام، تاریخ، مهر و امضای تحویل‌گیرنده (مشتری)</div>
+                  <div className="text-[10px] text-crm-g500">
                     اقلام فوق منطبق با سفارش، صحیح و سالم تحویل گردید.
                   </div>
                 </div>
@@ -914,9 +914,9 @@ export default function OrdersShippingView({
 
       {/* Supply Modal */}
       {showSupplyModal && (
-        <div className="fixed inset-0 bg-slate-900/50 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl border border-slate-200 w-full max-w-md overflow-hidden">
-            <div className="px-4 py-3 bg-[#1c2841] text-white flex justify-between items-center">
+        <div className="fixed inset-0 bg-crm-g900/50 z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl border border-crm-g200 w-full max-w-md overflow-hidden">
+            <div className="px-4 py-3 bg-[#2E2F33] text-white flex justify-between items-center">
               <span className="text-sm font-bold">درخواست بررسی موجودی / تأمین</span>
               <button type="button" onClick={() => setShowSupplyModal(false)} className="cursor-pointer">
                 <X className="w-4 h-4" />
@@ -929,7 +929,7 @@ export default function OrdersShippingView({
                   required
                   value={supOrderId}
                   onChange={(e) => { setSupOrderId(e.target.value); setSupLineId(''); }}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white"
+                  className="w-full px-3 py-2 border border-crm-g300 rounded-lg bg-white"
                 >
                   <option value="">انتخاب سفارش</option>
                   {orders.map((o: any) => (
@@ -944,20 +944,20 @@ export default function OrdersShippingView({
                   const line = orders.find((order: any) => order.id === supOrderId)?.items.find((item: any) => item.id === e.target.value);
                   setSupLineId(e.target.value); setSupSku(line?.sku || ''); setSupTitle(line?.title || '');
                   setSupQty(line ? Math.max(1, Number(line.quantity) - Number(line.suppliedQuantity || 0)) : 1);
-                }} className="mt-1 w-full px-3 py-2 border border-slate-300 rounded-lg bg-white" disabled={!supOrderId}>
+                }} className="mt-1 w-full px-3 py-2 border border-crm-g300 rounded-lg bg-white" disabled={!supOrderId}>
                   <option value="">انتخاب کالا از سفارش</option>
                   {(orders.find((order: any) => order.id === supOrderId)?.items || []).map((item: any) => <option key={item.id} value={item.id}>{item.title} · {item.sku || 'بدون SKU'} · تعداد {item.quantity}</option>)}
                 </select>
               </label>
               <div className="grid grid-cols-2 gap-2">
-                <label>کد / SKU<input readOnly value={supSku} className="mt-1 w-full px-3 py-2 border border-slate-300 rounded-lg bg-slate-50" /></label>
-                <label>تعداد بررسی<input type="number" min={1} max={Math.max(1, Number(selectedSupplyLine?.quantity || 1) - Number(selectedSupplyLine?.suppliedQuantity || 0))} required value={supQty} onChange={(e) => setSupQty(Number(e.target.value))} className="mt-1 w-full px-3 py-2 border border-slate-300 rounded-lg" /></label>
+                <label>کد / SKU<input readOnly value={supSku} className="mt-1 w-full px-3 py-2 border border-crm-g300 rounded-lg bg-crm-g50" /></label>
+                <label>تعداد بررسی<input type="number" min={1} max={Math.max(1, Number(selectedSupplyLine?.quantity || 1) - Number(selectedSupplyLine?.suppliedQuantity || 0))} required value={supQty} onChange={(e) => setSupQty(Number(e.target.value))} className="mt-1 w-full px-3 py-2 border border-crm-g300 rounded-lg" /></label>
               </div>
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
                   onClick={() => setShowSupplyModal(false)}
-                  className="px-3 py-2 border border-slate-300 rounded-lg cursor-pointer"
+                  className="px-3 py-2 border border-crm-g300 rounded-lg cursor-pointer"
                 >
                   انصراف
                 </button>
@@ -975,9 +975,9 @@ export default function OrdersShippingView({
 
       {/* Shipment Modal */}
       {showShipModal && (
-        <div className="fixed inset-0 bg-slate-900/50 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl border border-slate-200 w-full max-w-lg overflow-hidden">
-            <div className="px-4 py-3 bg-[#1c2841] text-white flex justify-between items-center">
+        <div className="fixed inset-0 bg-crm-g900/50 z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl border border-crm-g200 w-full max-w-lg overflow-hidden">
+            <div className="px-4 py-3 bg-[#2E2F33] text-white flex justify-between items-center">
               <span className="text-sm font-bold">ثبت مرسوله ارسال</span>
               <button type="button" onClick={() => setShowShipModal(false)} className="cursor-pointer">
                 <X className="w-4 h-4" />
@@ -992,7 +992,7 @@ export default function OrdersShippingView({
                   setShipOrderId(e.target.value);
                   setShipQuantities(Object.fromEntries((order?.items || []).map((item: any) => [item.id, Math.max(0, Number(item.quantity) - Number(item.shippedQuantity || 0))])));
                 }}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white"
+                className="w-full px-3 py-2 border border-crm-g300 rounded-lg bg-white"
               >
                 <option value="">انتخاب سفارش *</option>
                 {orders.map((o: any) => (
@@ -1001,18 +1001,18 @@ export default function OrdersShippingView({
                   </option>
                 ))}
               </select>
-              {shipOrderId && <fieldset className="rounded-lg border border-slate-200 p-3 space-y-2"><legend className="px-1 font-bold">اقلام و تعداد تحویل از سفارش</legend>
+              {shipOrderId && <fieldset className="rounded-lg border border-crm-g200 p-3 space-y-2"><legend className="px-1 font-bold">اقلام و تعداد تحویل از سفارش</legend>
                 {(orders.find((order: any) => order.id === shipOrderId)?.items || []).map((item: any) => {
                   const maximum = Math.max(0, Number(item.quantity) - Number(item.shippedQuantity || 0));
-                  return <label key={item.id} className="flex items-center justify-between gap-3 rounded bg-slate-50 p-2"><span className="min-w-0"><span className="block truncate font-semibold">{item.title}</span><span className="text-slate-500">{item.sku || 'بدون SKU'} · باقیمانده {toPersianDigits(maximum)}</span></span><input aria-label={`تعداد ${item.title}`} type="number" min={0} max={maximum} value={shipQuantities[item.id] ?? 0} onChange={(event) => setShipQuantities((old) => ({...old, [item.id]: Math.min(maximum, Math.max(0, Number(event.target.value) || 0))}))} className="w-20 rounded border border-slate-300 px-2 py-2 text-center" /></label>;
+                  return <label key={item.id} className="flex items-center justify-between gap-3 rounded bg-crm-g50 p-2"><span className="min-w-0"><span className="block truncate font-semibold">{item.title}</span><span className="text-crm-g500">{item.sku || 'بدون SKU'} · باقیمانده {toPersianDigits(maximum)}</span></span><input aria-label={`تعداد ${item.title}`} type="number" min={0} max={maximum} value={shipQuantities[item.id] ?? 0} onChange={(event) => setShipQuantities((old) => ({...old, [item.id]: Math.min(maximum, Math.max(0, Number(event.target.value) || 0))}))} className="w-20 rounded border border-crm-g300 px-2 py-2 text-center" /></label>;
                 })}
               </fieldset>}
-              {shipOrderId && !['paid', 'credit_approved'].includes(orders.find((order: any) => order.id === shipOrderId)?.financialStatus) && <p role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-amber-900">ارسال این سفارش تا تأیید پرداخت یا اعتبار، از سمت سرور نیز مسدود است.</p>}
+              {shipOrderId && !['paid', 'credit_approved'].includes(orders.find((order: any) => order.id === shipOrderId)?.financialStatus) && <p role="alert" className="rounded-lg border border-crm-warning bg-crm-warning-soft p-3 text-crm-warning">ارسال این سفارش تا تأیید پرداخت یا اعتبار، از سمت سرور نیز مسدود است.</p>}
               <div className="grid grid-cols-2 gap-2">
                 <select
                   value={shipMethod}
                   onChange={(e) => setShipMethod(e.target.value as any)}
-                  className="px-3 py-2 border border-slate-300 rounded-lg bg-white"
+                  className="px-3 py-2 border border-crm-g300 rounded-lg bg-white"
                 >
                   <option value="freight">باربری</option>
                   <option value="courier">پیک</option>
@@ -1025,7 +1025,7 @@ export default function OrdersShippingView({
                   placeholder="نام باربری / شرکت حمل"
                   value={shipCarrier}
                   onChange={(e) => setShipCarrier(e.target.value)}
-                  className="px-3 py-2 border border-slate-300 rounded-lg"
+                  className="px-3 py-2 border border-crm-g300 rounded-lg"
                 />
               </div>
               <div className="grid grid-cols-2 gap-2">
@@ -1034,14 +1034,14 @@ export default function OrdersShippingView({
                   placeholder="کد رهگیری / شماره بارنامه"
                   value={shipTracking}
                   onChange={(e) => setShipTracking(e.target.value)}
-                  className="px-3 py-2 border border-slate-300 rounded-lg font-mono"
+                  className="px-3 py-2 border border-crm-g300 rounded-lg font-mono"
                 />
                 <input
                   type="text"
                   placeholder="تحویل‌گیرنده"
                   value={shipRecipient}
                   onChange={(e) => setShipRecipient(e.target.value)}
-                  className="px-3 py-2 border border-slate-300 rounded-lg"
+                  className="px-3 py-2 border border-crm-g300 rounded-lg"
                 />
               </div>
               <div className="grid grid-cols-2 gap-2">
@@ -1050,14 +1050,14 @@ export default function OrdersShippingView({
                   placeholder="تاریخ تحویل درخواستی (مثال: 1404/02/15)"
                   value={shipRequestedDate}
                   onChange={(e) => setShipRequestedDate(e.target.value)}
-                  className="px-3 py-2 border border-slate-300 rounded-lg"
+                  className="px-3 py-2 border border-crm-g300 rounded-lg"
                 />
                 <input
                   type="text"
                   placeholder="تاریخ تحویل توافقی"
                   value={shipAgreedDate}
                   onChange={(e) => setShipAgreedDate(e.target.value)}
-                  className="px-3 py-2 border border-slate-300 rounded-lg"
+                  className="px-3 py-2 border border-crm-g300 rounded-lg"
                 />
               </div>
               <input
@@ -1065,7 +1065,7 @@ export default function OrdersShippingView({
                 placeholder="آدرس مقصد"
                 value={shipAddress}
                 onChange={(e) => setShipAddress(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                className="w-full px-3 py-2 border border-crm-g300 rounded-lg"
               />
               <label className="flex items-center gap-2 cursor-pointer">
                 <input
@@ -1079,7 +1079,7 @@ export default function OrdersShippingView({
                 <button
                   type="button"
                   onClick={() => setShowShipModal(false)}
-                  className="px-3 py-2 border border-slate-300 rounded-lg cursor-pointer"
+                  className="px-3 py-2 border border-crm-g300 rounded-lg cursor-pointer"
                 >
                   انصراف
                 </button>
@@ -1097,9 +1097,9 @@ export default function OrdersShippingView({
 
       {/* Return Modal */}
       {showReturnModal && (
-        <div className="fixed inset-0 bg-slate-900/50 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl border border-slate-200 w-full max-w-md overflow-hidden">
-            <div className="px-4 py-3 bg-[#1c2841] text-white flex justify-between items-center">
+        <div className="fixed inset-0 bg-crm-g900/50 z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl border border-crm-g200 w-full max-w-md overflow-hidden">
+            <div className="px-4 py-3 bg-[#2E2F33] text-white flex justify-between items-center">
               <span className="text-sm font-bold">ثبت لغو یا مرجوعی (غیرمخرب)</span>
               <button type="button" onClick={() => setShowReturnModal(false)} className="cursor-pointer">
                 <X className="w-4 h-4" />
@@ -1110,7 +1110,7 @@ export default function OrdersShippingView({
                 required
                 value={retOrderId}
                 onChange={(e) => {setRetOrderId(e.target.value);setRetQuantities({});setRetRefund(0);}}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white"
+                className="w-full px-3 py-2 border border-crm-g300 rounded-lg bg-white"
               >
                 <option value="">انتخاب سفارش مرتبط *</option>
                 {orders.map((o: any) => (
@@ -1123,7 +1123,7 @@ export default function OrdersShippingView({
                 <select
                   value={retType}
                   onChange={(e) => {setRetType(e.target.value as any);setRetQuantities({});setRetRefund(0);}}
-                  className="px-3 py-2 border border-slate-300 rounded-lg bg-white"
+                  className="px-3 py-2 border border-crm-g300 rounded-lg bg-white"
                 >
                   <option value="partial_return">مرجوعی جزئی</option>
                   <option value="full_return">مرجوعی کامل</option>
@@ -1133,7 +1133,7 @@ export default function OrdersShippingView({
                 <select
                   value={retReasonCat}
                   onChange={(e) => setRetReasonCat(e.target.value as any)}
-                  className="px-3 py-2 border border-slate-300 rounded-lg bg-white"
+                  className="px-3 py-2 border border-crm-g300 rounded-lg bg-white"
                 >
                   <option value="mismatch">عدم تطابق فنی</option>
                   <option value="defect">خرابی / نقص</option>
@@ -1143,11 +1143,11 @@ export default function OrdersShippingView({
                   <option value="other">سایر</option>
                 </select>
               </div>
-              {retType!=='order_cancel'&&retOrderId&&<div className="space-y-2 max-h-44 overflow-y-auto rounded-lg border border-slate-200 p-2">
+              {retType!=='order_cancel'&&retOrderId&&<div className="space-y-2 max-h-44 overflow-y-auto rounded-lg border border-crm-g200 p-2">
                 {(orders.find((o:any)=>o.id===retOrderId)?.items||[]).map((item:any)=>{
                   const maximum=Math.max(0,Number(item.shippedQuantity||0)-Number(item.returnedQuantity||0));
-                  return <label key={item.id} className="flex items-center justify-between gap-2 rounded bg-slate-50 p-2">
-                    <span className="min-w-0"><span className="block font-semibold truncate">{item.title}</span><span className="text-slate-500">تحویل‌شده و مرجوع‌نشده: {toPersianDigits(maximum)}</span></span>
+                  return <label key={item.id} className="flex items-center justify-between gap-2 rounded bg-crm-g50 p-2">
+                    <span className="min-w-0"><span className="block font-semibold truncate">{item.title}</span><span className="text-crm-g500">تحویل‌شده و مرجوع‌نشده: {toPersianDigits(maximum)}</span></span>
                     <input aria-label={'تعداد مرجوعی '+item.title} type="number" min={0} max={maximum} step={1} disabled={retType==='full_return'||maximum===0}
                       value={retType==='full_return'?maximum:retQuantities[item.id]??0}
                       onChange={e=>setRetQuantities(old=>({...old,[item.id]:Math.min(maximum,Math.max(0,Math.floor(Number(e.target.value)||0)))}))}
@@ -1162,28 +1162,28 @@ export default function OrdersShippingView({
                 placeholder={'مبلغ پیشنهادی ('+(orders.find((o:any)=>o.id===retOrderId)?.currency==='IRR'?'ریال':'تومان')+')'}
                 value={retRefund}
                 onChange={(e) => setRetRefund(Number(e.target.value))}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg tabular-nums"
+                className="w-full px-3 py-2 border border-crm-g300 rounded-lg tabular-nums"
               />}
-              <p className="text-slate-500">مبلغ صرفاً پیشنهادی است؛ بازپرداخت و سند حسابداری خودکار ثبت نمی‌شود.</p>
+              <p className="text-crm-g500">مبلغ صرفاً پیشنهادی است؛ بازپرداخت و سند حسابداری خودکار ثبت نمی‌شود.</p>
               <textarea
                 rows={2}
                 required
                 placeholder="شرح دقیق علت مرجوعی یا لغو *"
                 value={retReason}
                 onChange={(e) => setRetReason(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                className="w-full px-3 py-2 border border-crm-g300 rounded-lg"
               />
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
                   onClick={() => setShowReturnModal(false)}
-                  className="px-3 py-2 border border-slate-300 rounded-lg cursor-pointer"
+                  className="px-3 py-2 border border-crm-g300 rounded-lg cursor-pointer"
                 >
                   انصراف
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-rose-600 text-white font-bold rounded-lg cursor-pointer"
+                  className="px-4 py-2 bg-crm-danger text-white font-bold rounded-lg cursor-pointer"
                 >
                   ثبت سند مرجوعی
                 </button>

@@ -409,9 +409,9 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
   return (
     <div className="p-4 sm:p-6 space-y-4 max-w-[1600px] mx-auto" dir="rtl">
       {/* Data Ownership Honesty Banner */}
-      <div className="bg-amber-50 border border-amber-200 rounded-xl p-3.5 text-xs text-amber-900 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+      <div className="bg-crm-warning-soft border border-crm-warning-soft rounded-xl p-3.5 text-xs text-crm-warning flex flex-col sm:flex-row sm:items-center justify-between gap-2">
         <div className="flex items-start gap-2">
-          <AlertTriangle className="w-4 h-4 text-amber-600 flex-shrink-0 mt-0.5" />
+          <AlertTriangle className="w-4 h-4 text-crm-warning flex-shrink-0 mt-0.5" />
           <div>
             <span className="font-bold">چرخه حسابداری داخلی و کسر خودکار بدهی: </span>
             با تایید هر پرداخت یا پاس شدن چک، بدهی باز و اعتبار مصرفی مشتری به‌صورت خودکار کسر می‌شود و در{' '}
@@ -421,19 +421,19 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
       </div>
 
       <section aria-label="نمای کلی وضعیت مالی" className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <div className="rounded-xl border border-amber-200 bg-amber-50 p-4"><div className="text-xs font-semibold text-amber-900">پرداخت‌های منتظر بررسی</div><div className="mt-1 text-lg font-black text-amber-950">{formatPersianNumber(pendingPayments.length)} رکورد</div><div className="text-xs text-amber-800">جمع به تفکیک ارز: {pendingPaymentTotals.length ? pendingPaymentTotals.map((group) => formatCurrency(group.amount, group.currency)).join(' · ') : '۰'}{pendingPaymentsWithoutCurrency > 0 && ` · ${formatPersianNumber(pendingPaymentsWithoutCurrency)} رکورد با واحد نامشخص`}</div></div>
-        <div className="rounded-xl border border-slate-200 bg-white p-4"><div className="text-xs font-semibold text-slate-600">سفارش‌های باز مالی</div><div className="mt-1 text-lg font-black text-slate-900">{formatPersianNumber(unpaidOrders.length)} سفارش</div><div className="text-xs text-slate-500">تحویل فقط با پرداخت یا اعتبار تأییدشده مجاز است.</div></div>
-        <div className="rounded-xl border border-teal-200 bg-teal-50 p-4"><div className="text-xs font-semibold text-teal-900">اعتبار و سررسید</div><div className="mt-1 text-lg font-black text-teal-950">{formatPersianNumber(reservations.length)} رزرو · {formatPersianNumber(openCheques.length)} چک/قسط باز</div><div className="text-xs text-teal-800">ماندهٔ سررسیدهای باز: {openChequeTotals.length ? openChequeTotals.map((group) => formatCurrency(group.amount, group.currency)).join(' · ') : '۰'}{openChequesWithoutCurrency > 0 && ` · ${formatPersianNumber(openChequesWithoutCurrency)} رکورد با واحد نامشخص`} · ماندهٔ هر مشتری در کارتکس</div></div>
+        <div className="rounded-xl border border-crm-warning-soft bg-crm-warning-soft p-4"><div className="text-xs font-semibold text-crm-warning">پرداخت‌های منتظر بررسی</div><div className="mt-1 text-lg font-black text-crm-warning">{formatPersianNumber(pendingPayments.length)} رکورد</div><div className="text-xs text-crm-warning">جمع به تفکیک ارز: {pendingPaymentTotals.length ? pendingPaymentTotals.map((group) => formatCurrency(group.amount, group.currency)).join(' · ') : '۰'}{pendingPaymentsWithoutCurrency > 0 && ` · ${formatPersianNumber(pendingPaymentsWithoutCurrency)} رکورد با واحد نامشخص`}</div></div>
+        <div className="rounded-xl border border-crm-g200 bg-white p-4"><div className="text-xs font-semibold text-crm-g600">سفارش‌های باز مالی</div><div className="mt-1 text-lg font-black text-crm-g900">{formatPersianNumber(unpaidOrders.length)} سفارش</div><div className="text-xs text-crm-g500">تحویل فقط با پرداخت یا اعتبار تأییدشده مجاز است.</div></div>
+        <div className="rounded-xl border border-crm-brand-line bg-crm-brand-soft p-4"><div className="text-xs font-semibold text-crm-brand-hover">اعتبار و سررسید</div><div className="mt-1 text-lg font-black text-crm-brand-hover">{formatPersianNumber(reservations.length)} رزرو · {formatPersianNumber(openCheques.length)} چک/قسط باز</div><div className="text-xs text-crm-brand-hover">ماندهٔ سررسیدهای باز: {openChequeTotals.length ? openChequeTotals.map((group) => formatCurrency(group.amount, group.currency)).join(' · ') : '۰'}{openChequesWithoutCurrency > 0 && ` · ${formatPersianNumber(openChequesWithoutCurrency)} رکورد با واحد نامشخص`} · ماندهٔ هر مشتری در کارتکس</div></div>
       </section>
 
       {/* Header + Tabs */}
-      <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
+      <div className="bg-white border border-crm-g200 rounded-xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div>
-          <h1 className="text-base sm:text-lg font-bold text-slate-900 flex items-center gap-2">
-            <CreditCard className="w-5 h-5 text-teal-600" />
+          <h1 className="text-base sm:text-lg font-bold text-crm-g900 flex items-center gap-2">
+            <CreditCard className="w-5 h-5 text-crm-brand-hover" />
             <span>امور مالی، پرداخت‌ها، اعتبار، چک‌ها و کارتکس معین</span>
           </h1>
-          <p className="text-xs text-slate-500 mt-0.5">
+          <p className="text-xs text-crm-g500 mt-0.5">
             ثبت پرداخت‌های تک‌روشی و ترکیبی، تایید مالی با کسر خودکار بدهی، پیگیری چک/قسط و چاپ صورت‌حساب معین مشتری
           </p>
         </div>
@@ -453,8 +453,8 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
                 onClick={() => setTab(t.id as any)}
                 className={`px-3 py-2 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer ${
                   tab === t.id
-                    ? 'bg-[#1c2841] text-white'
-                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                    ? 'bg-[#2E2F33] text-white'
+                    : 'bg-crm-g100 text-crm-g700 hover:bg-crm-g200'
                 }`}
               >
                 <Icon className="w-3.5 h-3.5" />
@@ -470,8 +470,8 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
         <div
           className={`rounded-lg px-4 py-2.5 text-xs flex items-center justify-between border ${
             notice.type === 'ok'
-              ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-              : 'bg-rose-50 border-rose-200 text-rose-800'
+              ? 'bg-crm-success-soft border-crm-success-soft text-crm-success'
+              : 'bg-crm-danger-soft border-crm-danger-soft text-crm-danger'
           }`}
         >
           <span className="flex items-center gap-2">
@@ -491,15 +491,15 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
             <button
               type="button"
               onClick={() => { setPayMethod(''); setPayLegs([]); setPayOrderId(''); setPayCurrency(''); setShowPayModal(true); }}
-              className="px-3.5 py-2 bg-[#E56B1E] hover:bg-[#c85612] text-white text-xs font-bold rounded-lg flex items-center gap-1.5 cursor-pointer"
+              className="px-3.5 py-2 bg-[#E56B1E] hover:bg-[#B4501A] text-white text-xs font-bold rounded-lg flex items-center gap-1.5 cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               <span>ثبت پرداخت جدید (نقدی / ترکیبی)</span>
             </button>
           </div>
-          <div className="bg-white border border-slate-200 rounded-xl overflow-x-auto">
+          <div className="bg-white border border-crm-g200 rounded-xl overflow-x-auto">
             <table className="w-full text-right text-xs">
-              <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
+              <thead className="bg-crm-g50 border-b border-crm-g200 text-crm-g600">
                 <tr>
                   <th className="py-3 px-3">کد و تاریخ</th>
                   <th className="py-3 px-3">مشتری / مرجع</th>
@@ -509,10 +509,10 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
                   <th className="py-3 px-3">اقدام مالی</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-crm-g100">
                 {payments.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="py-10 text-center text-slate-400">
+                    <td colSpan={6} className="py-10 text-center text-crm-g400">
                       هنوز پرداختی ثبت نشده است.
                     </td>
                   </tr>
@@ -520,12 +520,12 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
                   payments.map((p: any) => (
                     <tr key={p.id}>
                       <td className="py-3 px-3">
-                        <div className="font-mono font-bold text-slate-800">{p.code}</div>
-                        <div className="text-[11px] text-slate-500">{p.paidDateJalali}</div>
+                        <div className="font-mono font-bold text-crm-g800">{p.code}</div>
+                        <div className="text-[11px] text-crm-g500">{p.paidDateJalali}</div>
                       </td>
-                      <td className="py-3 px-3 font-semibold text-slate-900">
+                      <td className="py-3 px-3 font-semibold text-crm-g900">
                         <div>{p.customerName}</div>
-                        {(() => { const order = linkedPaymentOrder(p); const proforma = linkedPaymentProforma(p); return <div className="mt-1 space-y-0.5 text-[10px] font-normal text-slate-500">
+                        {(() => { const order = linkedPaymentOrder(p); const proforma = linkedPaymentProforma(p); return <div className="mt-1 space-y-0.5 text-[10px] font-normal text-crm-g500">
                           {order && <div>سفارش: {order.orderNumber} · {order.financialStatus === 'paid' ? 'پرداخت‌شده' : order.financialStatus === 'credit_approved' ? 'اعتبار تأییدشده' : order.financialStatus === 'partially_paid' ? 'پرداخت ناقص' : 'تسویه‌نشده'}</div>}
                           {(proforma || order?.proformaSerial) && <div>پیش‌فاکتور: {proforma?.proformaSerial || order?.proformaSerial || proforma?.id}</div>}
                           {!order && !proforma && <div>بدون پیوند شناسه‌ای سفارش/پیش‌فاکتور</div>}
@@ -535,23 +535,23 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
                       </td>
                       <td className="py-3 px-3">
                         <div>{p.method}</div>
-                        <div className="text-[10px] text-slate-500">
+                        <div className="text-[10px] text-crm-g500">
                           {p.dataSource === 'accounting_verified'
                             ? 'تاییدشده از حسابداری'
                             : 'ثبت دستی/موقت در CRM'}
                         </div>
                       </td>
-                      <td className="py-3 px-3 tabular-nums font-bold text-slate-900">
+                      <td className="py-3 px-3 tabular-nums font-bold text-crm-g900">
                         {displayAmount(p.amount, p.currency)}
                       </td>
                       <td className="py-3 px-3">
                         <span
                           className={`px-2 py-0.5 rounded text-[11px] font-semibold border ${
                             p.verificationStatus === 'approved'
-                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              ? 'bg-crm-success-soft text-crm-success border-crm-success-soft'
                               : p.verificationStatus === 'rejected'
-                              ? 'bg-rose-50 text-rose-700 border-rose-200'
-                              : 'bg-amber-50 text-amber-700 border-amber-200'
+                              ? 'bg-crm-danger-soft text-crm-danger border-crm-danger-soft'
+                              : 'bg-crm-warning-soft text-crm-warning border-crm-warning-soft'
                           }`}
                         >
                           {p.verificationStatus === 'approved'
@@ -569,7 +569,7 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
                                 type="button"
                                 disabled={busyId === p.id}
                                 onClick={() => handleVerifyPayment(p.id, 'approved')}
-                                className="px-2 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
+                                className="px-2 py-1 bg-crm-success hover:bg-crm-success text-white rounded text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
                               >
                                 <CheckCircle2 className="w-3.5 h-3.5" />
                                 تایید
@@ -578,17 +578,17 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
                                 type="button"
                                 disabled={busyId === p.id}
                                 onClick={() => handleVerifyPayment(p.id, 'rejected')}
-                                className="px-2 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
+                                className="px-2 py-1 bg-crm-danger-soft hover:bg-crm-danger-soft text-crm-danger border border-crm-danger-soft rounded text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
                               >
                                 <XCircle className="w-3.5 h-3.5" />
                                 رد
                               </button>
                             </div>
                           ) : (
-                            <span className="text-[11px] text-slate-400">نیازمند دسترسی مالی</span>
+                            <span className="text-[11px] text-crm-g400">نیازمند دسترسی مالی</span>
                           )
                         ) : (
-                          <span className="text-[11px] text-slate-500">{p.verifiedByName || '—'}</span>
+                          <span className="text-[11px] text-crm-g500">{p.verifiedByName || '—'}</span>
                         )}
                       </td>
                     </tr>
@@ -607,15 +607,15 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
             <button
               type="button"
               onClick={() => setShowChequeModal(true)}
-              className="px-3.5 py-2 bg-[#E56B1E] hover:bg-[#c85612] text-white text-xs font-bold rounded-lg flex items-center gap-1.5 cursor-pointer"
+              className="px-3.5 py-2 bg-[#E56B1E] hover:bg-[#B4501A] text-white text-xs font-bold rounded-lg flex items-center gap-1.5 cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               <span>ثبت چک / قسط جدید</span>
             </button>
           </div>
-          <div className="bg-white border border-slate-200 rounded-xl overflow-x-auto">
+          <div className="bg-white border border-crm-g200 rounded-xl overflow-x-auto">
             <table className="w-full text-right text-xs">
-              <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
+              <thead className="bg-crm-g50 border-b border-crm-g200 text-crm-g600">
                 <tr>
                   <th className="py-3 px-3">نوع و شماره چک / صیادی</th>
                   <th className="py-3 px-3">مشتری</th>
@@ -624,10 +624,10 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
                   <th className="py-3 px-3">وضعیت</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-crm-g100">
                 {cheques.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="py-10 text-center text-slate-400">
+                    <td colSpan={5} className="py-10 text-center text-crm-g400">
                       چک یا قسطی ثبت نشده است.
                     </td>
                   </tr>
@@ -635,17 +635,17 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
                   cheques.map((c: any) => (
                     <tr key={c.id}>
                       <td className="py-3 px-3">
-                        <div className="font-bold text-slate-800">
+                        <div className="font-bold text-crm-g800">
                           {c.kind === 'cheque' ? 'چک' : 'قسط'} {c.chequeNumber ? `#${c.chequeNumber}` : ''}
                         </div>
                         {c.sayyadId && (
-                          <div className="font-mono text-[11px] text-slate-500">صیادی: {c.sayyadId}</div>
+                          <div className="font-mono text-[11px] text-crm-g500">صیادی: {c.sayyadId}</div>
                         )}
                       </td>
-                      <td className="py-3 px-3 font-semibold text-slate-900">{c.customerName}</td>
+                      <td className="py-3 px-3 font-semibold text-crm-g900">{c.customerName}</td>
                       <td className="py-3 px-3">
                         <div>{c.bankName || '—'}</div>
-                        <div className="text-[11px] text-slate-500">سررسید: {c.dueDateJalali}</div>
+                        <div className="text-[11px] text-crm-g500">سررسید: {c.dueDateJalali}</div>
                       </td>
                       <td className="py-3 px-3 tabular-nums font-bold">
                         {formatCurrency(c.amount, c.currency)}
@@ -655,7 +655,7 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
                           value={c.status}
                           disabled={busyId === c.id || !canApprovePayment}
                           onChange={(e) => handleUpdateChequeStatus(c.id, e.target.value)}
-                          className="px-2 py-1 border border-slate-200 rounded bg-white text-xs"
+                          className="px-2 py-1 border border-crm-g200 rounded bg-white text-xs"
                         >
                           <option value="pending">در جریان</option>
                           <option value="cleared">پاس شده</option>
@@ -676,15 +676,15 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
       {/* TAB 3: CREDIT CONTROL */}
       {tab === 'credit' && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3 text-xs">
-            <h2 className="text-sm font-bold text-slate-800">استعلام و کنترل سقف اعتبار مشتری</h2>
+          <div className="bg-white border border-crm-g200 rounded-xl p-4 space-y-3 text-xs">
+            <h2 className="text-sm font-bold text-crm-g800">استعلام و کنترل سقف اعتبار مشتری</h2>
             <form onSubmit={handleCheckCredit} className="space-y-3">
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">انتخاب مشتری</label>
+                <label className="block font-semibold text-crm-g700 mb-1">انتخاب مشتری</label>
                 <select
                   value={creditContactId}
                   onChange={(e) => setCreditContactId(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white"
+                  className="w-full px-3 py-2 border border-crm-g300 rounded-lg bg-white"
                   required
                 >
                   <option value="">-- انتخاب مشتری --</option>
@@ -696,7 +696,7 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
                 </select>
               </div>
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">
+                <label className="block font-semibold text-crm-g700 mb-1">
                   مبلغ سفارش اعتباری درخواستی (تومان)
                 </label>
                 <input
@@ -704,13 +704,13 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
                   min={0}
                   value={creditAmount}
                   onChange={(e) => setCreditAmount(Number(e.target.value))}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg tabular-nums"
+                  className="w-full px-3 py-2 border border-crm-g300 rounded-lg tabular-nums"
                   required
                 />
               </div>
               <button
                 type="submit"
-                className="px-4 py-2 bg-[#1c2841] hover:bg-[#27385a] text-white font-bold rounded-lg cursor-pointer"
+                className="px-4 py-2 bg-[#2E2F33] hover:bg-[#2E2F33] text-white font-bold rounded-lg cursor-pointer"
               >
                 بررسی وضعیت اعتبار
               </button>
@@ -720,8 +720,8 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
               <div
                 className={`p-3.5 rounded-lg border space-y-1.5 ${
                   creditResult.withinLimit
-                    ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                    : 'bg-rose-50 border-rose-200 text-rose-900'
+                    ? 'bg-crm-success-soft border-crm-success-soft text-crm-success'
+                    : 'bg-crm-danger-soft border-crm-danger-soft text-crm-danger'
                 }`}
               >
                 <div className="font-bold">{creditResult.note}</div>
@@ -735,7 +735,7 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
                   <button
                     type="button"
                     onClick={handleReserveCredit}
-                    className="mt-2 px-3 py-1.5 bg-emerald-700 text-white rounded-lg font-bold cursor-pointer"
+                    className="mt-2 px-3 py-1.5 bg-crm-success text-white rounded-lg font-bold cursor-pointer"
                   >
                     ثبت رزرو اعتبار
                   </button>
@@ -744,23 +744,23 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
             )}
           </div>
 
-          <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3 text-xs">
-            <h2 className="text-sm font-bold text-slate-800">
+          <div className="bg-white border border-crm-g200 rounded-xl p-4 space-y-3 text-xs">
+            <h2 className="text-sm font-bold text-crm-g800">
               رزروهای اعتبار ثبت‌شده ({toPersianDigits(reservations.length)})
             </h2>
             {reservations.length === 0 ? (
-              <div className="py-8 text-center text-slate-400">رزرو اعتباری ثبت نشده است.</div>
+              <div className="py-8 text-center text-crm-g400">رزرو اعتباری ثبت نشده است.</div>
             ) : (
-              <div className="divide-y divide-slate-100">
+              <div className="divide-y divide-crm-g100">
                 {reservations.map((r: any) => (
                   <div key={r.id} className="py-2.5 flex items-center justify-between">
                     <div>
-                      <div className="font-bold text-slate-800">{r.customerName}</div>
-                      <div className="text-[11px] text-slate-500">{r.note || 'رزرو اعتبار'}</div>
+                      <div className="font-bold text-crm-g800">{r.customerName}</div>
+                      <div className="text-[11px] text-crm-g500">{r.note || 'رزرو اعتبار'}</div>
                     </div>
                     <div className="text-left">
                       <div className="font-bold tabular-nums">{formatCurrency(r.amount, r.currency)}</div>
-                      <div className="text-[10px] text-slate-500">{r.status}</div>
+                      <div className="text-[10px] text-crm-g500">{r.status}</div>
                     </div>
                   </div>
                 ))}
@@ -773,13 +773,13 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
       {/* TAB 4: CUSTOMER FINANCIAL LEDGER / CARDEX */}
       {tab === 'ledger' && (
         <div className="space-y-4">
-          <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+          <div className="bg-white border border-crm-g200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
             <div className="flex flex-wrap items-center gap-3 flex-1">
-              <label className="font-bold text-slate-700">انتخاب مشتری جهت مشاهده کارتکس معین:</label>
+              <label className="font-bold text-crm-g700">انتخاب مشتری جهت مشاهده کارتکس معین:</label>
               <select
                 value={ledgerContactId}
                 onChange={(e) => setLedgerContactId(e.target.value)}
-                className="px-3 py-2 border border-slate-300 rounded-lg bg-white min-w-[260px] font-semibold"
+                className="px-3 py-2 border border-crm-g300 rounded-lg bg-white min-w-[260px] font-semibold"
               >
                 <option value="">-- انتخاب مشتری --</option>
                 {bootstrap.contacts.map((c) => (
@@ -793,7 +793,7 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
               <button
                 type="button"
                 onClick={() => setShowPrintLedgerModal(true)}
-                className="px-4 py-2 bg-[#1c2841] hover:bg-[#27385a] text-white font-bold rounded-lg flex items-center gap-1.5 cursor-pointer"
+                className="px-4 py-2 bg-[#2E2F33] hover:bg-[#2E2F33] text-white font-bold rounded-lg flex items-center gap-1.5 cursor-pointer"
               >
                 <Printer className="w-4 h-4" />
                 <span>پیش‌نمایش و چاپ رسمی صورت‌حساب معین (A4)</span>
@@ -804,27 +804,27 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
           {selectedLedgerContact ? (
             <>
               <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs">
-                <div className="bg-white border border-slate-200 rounded-xl p-3.5">
-                  <div className="text-slate-500">جمع کل بدهکار (فاکتورها/سفارش‌ها)</div>
-                  <div className="text-base font-extrabold text-rose-700 tabular-nums mt-1">
+                <div className="bg-white border border-crm-g200 rounded-xl p-3.5">
+                  <div className="text-crm-g500">جمع کل بدهکار (فاکتورها/سفارش‌ها)</div>
+                  <div className="text-base font-extrabold text-crm-danger tabular-nums mt-1">
                     {formatPersianNumber(ledgerData.totalDebit)} ریال
                   </div>
                 </div>
-                <div className="bg-white border border-slate-200 rounded-xl p-3.5">
-                  <div className="text-slate-500">جمع کل بستانکار (پرداخت‌ها/چک پاس‌شده)</div>
-                  <div className="text-base font-extrabold text-emerald-700 tabular-nums mt-1">
+                <div className="bg-white border border-crm-g200 rounded-xl p-3.5">
+                  <div className="text-crm-g500">جمع کل بستانکار (پرداخت‌ها/چک پاس‌شده)</div>
+                  <div className="text-base font-extrabold text-crm-success tabular-nums mt-1">
                     {formatPersianNumber(ledgerData.totalCredit)} ریال
                   </div>
                 </div>
-                <div className="bg-white border border-slate-200 rounded-xl p-3.5">
-                  <div className="text-slate-500">مانده نهایی کارتکس معین</div>
+                <div className="bg-white border border-crm-g200 rounded-xl p-3.5">
+                  <div className="text-crm-g500">مانده نهایی کارتکس معین</div>
                   <div
                     className={`text-base font-extrabold tabular-nums mt-1 ${
                       ledgerData.netBalance > 0
-                        ? 'text-rose-700'
+                        ? 'text-crm-danger'
                         : ledgerData.netBalance < 0
-                        ? 'text-emerald-700'
-                        : 'text-slate-800'
+                        ? 'text-crm-success'
+                        : 'text-crm-g800'
                     }`}
                   >
                     {formatPersianNumber(Math.abs(ledgerData.netBalance))} ریال{' '}
@@ -833,18 +833,18 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
                     </span>
                   </div>
                 </div>
-                <div className="bg-white border border-slate-200 rounded-xl p-3.5">
-                  <div className="text-slate-500">چک‌های در جریان (پاس‌نشده)</div>
-                  <div className="text-base font-extrabold text-amber-700 tabular-nums mt-1">
+                <div className="bg-white border border-crm-g200 rounded-xl p-3.5">
+                  <div className="text-crm-g500">چک‌های در جریان (پاس‌نشده)</div>
+                  <div className="text-base font-extrabold text-crm-warning tabular-nums mt-1">
                     {formatPersianNumber(ledgerData.pendingChequesTotal)} ریال
                   </div>
                 </div>
               </div>
 
-              <p className="mb-2 text-[11px] text-slate-500">ارقام کارتکس به ریال نرمال شده‌اند (هر تومان = ۱۰ ریال).{ledgerData.unclassifiedCurrencyCount > 0 && <span className="mr-1 font-bold text-amber-700">{toPersianDigits(ledgerData.unclassifiedCurrencyCount)} سند به‌دلیل واحد پول نامشخص از محاسبه کنار گذاشته شد.</span>}{ledgerData.ambiguousInvoiceLinkCount > 0 && <span className="mr-1 font-bold text-amber-700">{toPersianDigits(ledgerData.ambiguousInvoiceLinkCount)} فاکتور پیوند یکتای سفارش نداشت؛ سفارش متناظر در این جمع حذف نشده است.</span>}</p>
-              <div className="bg-white border border-slate-200 rounded-xl overflow-x-auto">
+              <p className="mb-2 text-[11px] text-crm-g500">ارقام کارتکس به ریال نرمال شده‌اند (هر تومان = ۱۰ ریال).{ledgerData.unclassifiedCurrencyCount > 0 && <span className="mr-1 font-bold text-crm-warning">{toPersianDigits(ledgerData.unclassifiedCurrencyCount)} سند به‌دلیل واحد پول نامشخص از محاسبه کنار گذاشته شد.</span>}{ledgerData.ambiguousInvoiceLinkCount > 0 && <span className="mr-1 font-bold text-crm-warning">{toPersianDigits(ledgerData.ambiguousInvoiceLinkCount)} فاکتور پیوند یکتای سفارش نداشت؛ سفارش متناظر در این جمع حذف نشده است.</span>}</p>
+              <div className="bg-white border border-crm-g200 rounded-xl overflow-x-auto">
                 <table className="w-full text-right text-xs">
-                  <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
+                  <thead className="bg-crm-g50 border-b border-crm-g200 text-crm-g600">
                     <tr>
                       <th className="py-3 px-3 w-12">ردیف</th>
                       <th className="py-3 px-3">تاریخ</th>
@@ -856,30 +856,30 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
                       <th className="py-3 px-3">مانده لحظه‌ای</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody className="divide-y divide-crm-g100">
                     {ledgerData.rows.length === 0 ? (
                       <tr>
-                        <td colSpan={8} className="py-10 text-center text-slate-400">
+                        <td colSpan={8} className="py-10 text-center text-crm-g400">
                           گردش مالی تاییدشده‌ای برای این مشتری ثبت نشده است.
                         </td>
                       </tr>
                     ) : (
                       ledgerData.rows.map((row) => (
-                        <tr key={row.id} className="hover:bg-slate-50">
-                          <td className="py-3 px-3 font-mono text-slate-500">{toPersianDigits(row.rowNum)}</td>
+                        <tr key={row.id} className="hover:bg-crm-g50">
+                          <td className="py-3 px-3 font-mono text-crm-g500">{toPersianDigits(row.rowNum)}</td>
                           <td className="py-3 px-3 font-mono">{toPersianDigits(row.date)}</td>
-                          <td className="py-3 px-3 font-bold text-slate-800">{row.docType}</td>
-                          <td className="py-3 px-3 font-mono text-slate-700">{row.docNumber}</td>
-                          <td className="py-3 px-3 text-slate-600">{row.description}</td>
-                          <td className="py-3 px-3 tabular-nums font-bold text-rose-700">
+                          <td className="py-3 px-3 font-bold text-crm-g800">{row.docType}</td>
+                          <td className="py-3 px-3 font-mono text-crm-g700">{row.docNumber}</td>
+                          <td className="py-3 px-3 text-crm-g600">{row.description}</td>
+                          <td className="py-3 px-3 tabular-nums font-bold text-crm-danger">
                             {row.debit > 0 ? formatPersianNumber(row.debit) : '—'}
                           </td>
-                          <td className="py-3 px-3 tabular-nums font-bold text-emerald-700">
+                          <td className="py-3 px-3 tabular-nums font-bold text-crm-success">
                             {row.credit > 0 ? formatPersianNumber(row.credit) : '—'}
                           </td>
-                          <td className="py-3 px-3 tabular-nums font-extrabold text-slate-900">
+                          <td className="py-3 px-3 tabular-nums font-extrabold text-crm-g900">
                             {formatPersianNumber(Math.abs(row.runningBalance))}{' '}
-                            <span className="text-[10px] font-semibold text-slate-500">
+                            <span className="text-[10px] font-semibold text-crm-g500">
                               {row.runningBalance > 0 ? 'بد' : row.runningBalance < 0 ? 'بس' : '۰'}
                             </span>
                           </td>
@@ -891,7 +891,7 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
               </div>
             </>
           ) : (
-            <div className="bg-white border border-slate-200 rounded-xl p-10 text-center text-xs text-slate-400">
+            <div className="bg-white border border-crm-g200 rounded-xl p-10 text-center text-xs text-crm-g400">
               لطفاً یک مشتری را جهت مشاهده کارتکس معین انتخاب نمایید.
             </div>
           )}
@@ -900,9 +900,9 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
 
       {/* Printable Customer Financial Ledger Modal (A4) */}
       {showPrintLedgerModal && selectedLedgerContact && (
-        <div className="fixed inset-0 bg-slate-900/60 z-50 flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white rounded-xl border border-slate-200 w-full max-w-4xl overflow-hidden shadow-2xl my-6">
-            <div className="px-5 py-3 bg-[#1c2841] text-white flex items-center justify-between print:hidden">
+        <div className="fixed inset-0 bg-crm-g900/60 z-50 flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-white rounded-xl border border-crm-g200 w-full max-w-4xl overflow-hidden shadow-2xl my-6">
+            <div className="px-5 py-3 bg-[#2E2F33] text-white flex items-center justify-between print:hidden">
               <span className="text-sm font-bold">
                 چاپ رسمی کارتکس و صورت‌حساب معین مشتری — {selectedLedgerContact.name}
               </span>
@@ -910,7 +910,7 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
                 <button
                   type="button"
                   onClick={() => window.print()}
-                  className="px-3.5 py-1.5 bg-[#E56B1E] hover:bg-[#c85612] text-white text-xs font-bold rounded-lg flex items-center gap-1.5 cursor-pointer"
+                  className="px-3.5 py-1.5 bg-[#E56B1E] hover:bg-[#B4501A] text-white text-xs font-bold rounded-lg flex items-center gap-1.5 cursor-pointer"
                 >
                   <Printer className="w-3.5 h-3.5" />
                   <span>چاپ A4 / ذخیره PDF</span>
@@ -918,16 +918,16 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
                 <button
                   type="button"
                   onClick={() => setShowPrintLedgerModal(false)}
-                  className="p-1.5 text-slate-300 hover:text-white cursor-pointer"
+                  className="p-1.5 text-crm-g300 hover:text-white cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
             </div>
 
-            <div className="p-6 sm:p-8 space-y-5 text-xs text-slate-900 max-h-[82vh] overflow-y-auto print:max-h-none print:overflow-visible">
+            <div className="p-6 sm:p-8 space-y-5 text-xs text-crm-g900 max-h-[82vh] overflow-y-auto print:max-h-none print:overflow-visible">
               {/* Official Header */}
-              <div className="border-2 border-slate-800 rounded-lg p-4 flex flex-col sm:flex-row items-center justify-between gap-4">
+              <div className="border-2 border-crm-g800 rounded-lg p-4 flex flex-col sm:flex-row items-center justify-between gap-4">
                 <div className="flex items-center gap-3">
                   {seller?.logoImageDataUrl && (
                     <img
@@ -937,19 +937,19 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
                     />
                   )}
                   <div>
-                    <div className="text-base font-extrabold text-slate-900">
+                    <div className="text-base font-extrabold text-crm-g900">
                       {seller?.name || 'صنعت پیشه / قطعه سرام'}
                     </div>
-                    <div className="text-[11px] text-slate-600 mt-0.5">
+                    <div className="text-[11px] text-crm-g600 mt-0.5">
                       {seller?.address || ''} {seller?.phone ? `| تلفن: ${toPersianDigits(seller.phone)}` : ''}
                     </div>
                   </div>
                 </div>
                 <div className="text-center">
-                  <div className="text-sm font-extrabold bg-slate-900 text-white px-4 py-1.5 rounded">
+                  <div className="text-sm font-extrabold bg-crm-g900 text-white px-4 py-1.5 rounded">
                     صورت‌حساب معین و کارتکس مالی مشتری
                   </div>
-                  <div className="text-[11px] text-slate-600 mt-1">
+                  <div className="text-[11px] text-crm-g600 mt-1">
                     تاریخ استخراج:{' '}
                     {new Intl.DateTimeFormat('fa-IR-u-ca-persian', {
                       year: 'numeric',
@@ -961,68 +961,68 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
               </div>
 
               {/* Customer Info Box */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-slate-50 border border-slate-300 rounded-lg p-3">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-crm-g50 border border-crm-g300 rounded-lg p-3">
                 <div>
-                  <span className="text-slate-500">نام مشتری: </span>
-                  <strong className="text-slate-900">{selectedLedgerContact.name}</strong>
+                  <span className="text-crm-g500">نام مشتری: </span>
+                  <strong className="text-crm-g900">{selectedLedgerContact.name}</strong>
                 </div>
                 <div>
-                  <span className="text-slate-500">شرکت / کارخانه: </span>
-                  <strong className="text-slate-900">{selectedLedgerContact.companyName || '—'}</strong>
+                  <span className="text-crm-g500">شرکت / کارخانه: </span>
+                  <strong className="text-crm-g900">{selectedLedgerContact.companyName || '—'}</strong>
                 </div>
                 <div>
-                  <span className="text-slate-500">تلفن تماس: </span>
+                  <span className="text-crm-g500">تلفن تماس: </span>
                   <strong className="font-mono">
                     {toPersianDigits(selectedLedgerContact.mobile || selectedLedgerContact.phone || '—')}
                   </strong>
                 </div>
                 <div>
-                  <span className="text-slate-500">سقف اعتبار (واحد پروفایل): </span>
+                  <span className="text-crm-g500">سقف اعتبار (واحد پروفایل): </span>
                   <strong className="tabular-nums">
                     {formatPersianNumber(selectedLedgerContact.paymentProfile?.creditLimit || 0)} · واحد ثبت نشده
                   </strong>
                 </div>
               </div>
 
-              <p className="mb-2 text-[10px] text-slate-600">مبالغ کارتکس به ریال نرمال شده‌اند (هر تومان = ۱۰ ریال).{ledgerData.unclassifiedCurrencyCount > 0 && ` ${toPersianDigits(ledgerData.unclassifiedCurrencyCount)} سند به‌علت واحد نامشخص در جمع وارد نشده است.`}</p>
+              <p className="mb-2 text-[10px] text-crm-g600">مبالغ کارتکس به ریال نرمال شده‌اند (هر تومان = ۱۰ ریال).{ledgerData.unclassifiedCurrencyCount > 0 && ` ${toPersianDigits(ledgerData.unclassifiedCurrencyCount)} سند به‌علت واحد نامشخص در جمع وارد نشده است.`}</p>
               {/* Ledger Table */}
-              <table className="w-full text-right text-xs border-collapse border border-slate-800">
+              <table className="w-full text-right text-xs border-collapse border border-crm-g800">
                 <thead>
-                  <tr className="bg-slate-100 border-b border-slate-800 font-bold">
-                    <th className="border border-slate-400 py-2 px-2 w-10 text-center">ردیف</th>
-                    <th className="border border-slate-400 py-2 px-2">تاریخ</th>
-                    <th className="border border-slate-400 py-2 px-2">نوع سند</th>
-                    <th className="border border-slate-400 py-2 px-2">شماره سند</th>
-                    <th className="border border-slate-400 py-2 px-2">شرح عملیات</th>
-                    <th className="border border-slate-400 py-2 px-2">بدهکار (ریال)</th>
-                    <th className="border border-slate-400 py-2 px-2">بستانکار (ریال)</th>
-                    <th className="border border-slate-400 py-2 px-2">مانده (ریال)</th>
+                  <tr className="bg-crm-g100 border-b border-crm-g800 font-bold">
+                    <th className="border border-crm-g400 py-2 px-2 w-10 text-center">ردیف</th>
+                    <th className="border border-crm-g400 py-2 px-2">تاریخ</th>
+                    <th className="border border-crm-g400 py-2 px-2">نوع سند</th>
+                    <th className="border border-crm-g400 py-2 px-2">شماره سند</th>
+                    <th className="border border-crm-g400 py-2 px-2">شرح عملیات</th>
+                    <th className="border border-crm-g400 py-2 px-2">بدهکار (ریال)</th>
+                    <th className="border border-crm-g400 py-2 px-2">بستانکار (ریال)</th>
+                    <th className="border border-crm-g400 py-2 px-2">مانده (ریال)</th>
                   </tr>
                 </thead>
                 <tbody>
                   {ledgerData.rows.length === 0 ? (
                     <tr>
-                      <td colSpan={8} className="py-6 text-center text-slate-500">
+                      <td colSpan={8} className="py-6 text-center text-crm-g500">
                         گردش مالی ثبت نشده است.
                       </td>
                     </tr>
                   ) : (
                     ledgerData.rows.map((r) => (
-                      <tr key={r.id} className="border-b border-slate-300">
-                        <td className="border border-slate-300 py-2 px-2 text-center font-mono">
+                      <tr key={r.id} className="border-b border-crm-g300">
+                        <td className="border border-crm-g300 py-2 px-2 text-center font-mono">
                           {toPersianDigits(r.rowNum)}
                         </td>
-                        <td className="border border-slate-300 py-2 px-2 font-mono">{toPersianDigits(r.date)}</td>
-                        <td className="border border-slate-300 py-2 px-2 font-semibold">{r.docType}</td>
-                        <td className="border border-slate-300 py-2 px-2 font-mono">{r.docNumber}</td>
-                        <td className="border border-slate-300 py-2 px-2">{r.description}</td>
-                        <td className="border border-slate-300 py-2 px-2 tabular-nums font-bold">
+                        <td className="border border-crm-g300 py-2 px-2 font-mono">{toPersianDigits(r.date)}</td>
+                        <td className="border border-crm-g300 py-2 px-2 font-semibold">{r.docType}</td>
+                        <td className="border border-crm-g300 py-2 px-2 font-mono">{r.docNumber}</td>
+                        <td className="border border-crm-g300 py-2 px-2">{r.description}</td>
+                        <td className="border border-crm-g300 py-2 px-2 tabular-nums font-bold">
                           {r.debit > 0 ? formatPersianNumber(r.debit) : '۰'}
                         </td>
-                        <td className="border border-slate-300 py-2 px-2 tabular-nums font-bold">
+                        <td className="border border-crm-g300 py-2 px-2 tabular-nums font-bold">
                           {r.credit > 0 ? formatPersianNumber(r.credit) : '۰'}
                         </td>
-                        <td className="border border-slate-300 py-2 px-2 tabular-nums font-extrabold">
+                        <td className="border border-crm-g300 py-2 px-2 tabular-nums font-extrabold">
                           {formatPersianNumber(Math.abs(r.runningBalance))}{' '}
                           ({r.runningBalance > 0 ? 'بدهکار' : r.runningBalance < 0 ? 'بستانکار' : 'تسویه'})
                         </td>
@@ -1031,17 +1031,17 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
                   )}
                 </tbody>
                 <tfoot>
-                  <tr className="bg-slate-100 font-extrabold border-t-2 border-slate-800">
-                    <td colSpan={5} className="border border-slate-400 py-2.5 px-3 text-left">
+                  <tr className="bg-crm-g100 font-extrabold border-t-2 border-crm-g800">
+                    <td colSpan={5} className="border border-crm-g400 py-2.5 px-3 text-left">
                       جمع کل گردش و مانده نهایی کارتکس مشتری:
                     </td>
-                    <td className="border border-slate-400 py-2.5 px-2 tabular-nums text-rose-800">
+                    <td className="border border-crm-g400 py-2.5 px-2 tabular-nums text-crm-danger">
                       {formatPersianNumber(ledgerData.totalDebit)}
                     </td>
-                    <td className="border border-slate-400 py-2.5 px-2 tabular-nums text-emerald-800">
+                    <td className="border border-crm-g400 py-2.5 px-2 tabular-nums text-crm-success">
                       {formatPersianNumber(ledgerData.totalCredit)}
                     </td>
-                    <td className="border border-slate-400 py-2.5 px-2 tabular-nums">
+                    <td className="border border-crm-g400 py-2.5 px-2 tabular-nums">
                       {formatPersianNumber(Math.abs(ledgerData.netBalance))}{' '}
                       ({ledgerData.netBalance > 0 ? 'بدهکار' : ledgerData.netBalance < 0 ? 'بستانکار' : 'تسویه'})
                     </td>
@@ -1051,8 +1051,8 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
 
               {/* Signatures */}
               <div className="grid grid-cols-2 gap-6 pt-4">
-                <div className="border border-slate-400 rounded-lg p-4 min-h-[110px] flex flex-col justify-between">
-                  <div className="font-bold text-slate-700">مهر و امضای واحد مالی فروشنده ({seller?.name})</div>
+                <div className="border border-crm-g400 rounded-lg p-4 min-h-[110px] flex flex-col justify-between">
+                  <div className="font-bold text-crm-g700">مهر و امضای واحد مالی فروشنده ({seller?.name})</div>
                   {seller?.stampImageDataUrl && (
                     <img
                       src={seller.stampImageDataUrl}
@@ -1060,11 +1060,11 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
                       className="h-16 w-auto object-contain self-center"
                     />
                   )}
-                  <div className="text-[10px] text-slate-400">تایید صورت‌حساب معین</div>
+                  <div className="text-[10px] text-crm-g400">تایید صورت‌حساب معین</div>
                 </div>
-                <div className="border border-slate-400 rounded-lg p-4 min-h-[110px] flex flex-col justify-between">
-                  <div className="font-bold text-slate-700">تایید، مهر و امضای مشتری ({selectedLedgerContact.name})</div>
-                  <div className="text-[10px] text-slate-400">تطبیق و تایید مانده حساب</div>
+                <div className="border border-crm-g400 rounded-lg p-4 min-h-[110px] flex flex-col justify-between">
+                  <div className="font-bold text-crm-g700">تایید، مهر و امضای مشتری ({selectedLedgerContact.name})</div>
+                  <div className="text-[10px] text-crm-g400">تطبیق و تایید مانده حساب</div>
                 </div>
               </div>
             </div>
@@ -1074,9 +1074,9 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
 
       {/* Payment Modal */}
       {showPayModal && (
-        <div className="fixed inset-0 bg-slate-900/50 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl border border-slate-200 w-full max-w-md overflow-hidden">
-            <div className="px-4 py-3 bg-[#1c2841] text-white flex justify-between items-center">
+        <div className="fixed inset-0 bg-crm-g900/50 z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl border border-crm-g200 w-full max-w-md overflow-hidden">
+            <div className="px-4 py-3 bg-[#2E2F33] text-white flex justify-between items-center">
               <span className="text-sm font-bold">ثبت پرداخت جدید</span>
               <button type="button" onClick={() => setShowPayModal(false)} className="cursor-pointer">
                 <X className="w-4 h-4" />
@@ -1095,7 +1095,7 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
                     setPayCurrency('');
                   }
                 }}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white"
+                className="w-full px-3 py-2 border border-crm-g300 rounded-lg bg-white"
               >
                 <option value="">سفارش مرتبط (اختیاری)</option>
                 {orders.map((o: any) => (
@@ -1110,19 +1110,19 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
                 required
                 value={payCurrency}
                 onChange={(e) => setPayCurrency(e.target.value as 'IRR' | 'TOMAN' | '')}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white"
+                className="w-full px-3 py-2 border border-crm-g300 rounded-lg bg-white"
               >
                 <option value="">واحد پول پرداخت را انتخاب کنید</option>
                 <option value="IRR">ریال (IRR)</option>
                 <option value="TOMAN">تومان (TOMAN)</option>
               </select>
-              <p className="text-[11px] text-slate-500">واحد پول باید برای پرداخت دستی یا سفارش فاقد ارز، صریحاً انتخاب شود.</p>
+              <p className="text-[11px] text-crm-g500">واحد پول باید برای پرداخت دستی یا سفارش فاقد ارز، صریحاً انتخاب شود.</p>
               <div className="flex gap-2">
                 <button
                   type="button"
                   onClick={() => setPayMode('single')}
                   className={`flex-1 py-1.5 rounded border font-semibold cursor-pointer ${
-                    payMode === 'single' ? 'bg-[#E56B1E] text-white border-teal-600' : 'border-slate-300'
+                    payMode === 'single' ? 'bg-[#E56B1E] text-white border-crm-brand-hover' : 'border-crm-g300'
                   }`}
                 >
                   پرداخت تک‌روشی
@@ -1131,7 +1131,7 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
                   type="button"
                   onClick={() => setPayMode('mixed')}
                   className={`flex-1 py-1.5 rounded border font-semibold cursor-pointer ${
-                    payMode === 'mixed' ? 'bg-[#E56B1E] text-white border-teal-600' : 'border-slate-300'
+                    payMode === 'mixed' ? 'bg-[#E56B1E] text-white border-crm-brand-hover' : 'border-crm-g300'
                   }`}
                 >
                   پرداخت ترکیبی
@@ -1143,7 +1143,7 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
                   <select
                     value={payMethod}
                     onChange={(e) => setPayMethod(e.target.value as any)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white"
+                    className="w-full px-3 py-2 border border-crm-g300 rounded-lg bg-white"
                   >
                     <option value="" disabled>روش پرداخت را انتخاب کنید</option>
                     <option value="bank_transfer">کارت‌به‌کارت / حواله</option>
@@ -1158,7 +1158,7 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
                     placeholder="مبلغ پرداخت *"
                     value={payAmount}
                     onChange={(e) => setPayAmount(Number(e.target.value))}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg tabular-nums"
+                    className="w-full px-3 py-2 border border-crm-g300 rounded-lg tabular-nums"
                     required
                   />
                 </>
@@ -1173,7 +1173,7 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
                             prev.map((l, idx) => (idx === i ? { ...l, method: e.target.value } : l))
                           )
                         }
-                        className="px-2 py-1.5 border border-slate-300 rounded bg-white"
+                        className="px-2 py-1.5 border border-crm-g300 rounded bg-white"
                       >
                         <option value="">انتخاب روش</option>
                         <option value="cash">نقدی</option>
@@ -1193,14 +1193,14 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
                             )
                           )
                         }
-                        className="px-2 py-1.5 border border-slate-300 rounded tabular-nums"
+                        className="px-2 py-1.5 border border-crm-g300 rounded tabular-nums"
                       />
                     </div>
                   ))}
                   <button
                     type="button"
                     onClick={() => setPayLegs((prev) => [...prev, { method: '', amount: 0 }])}
-                    className="text-teal-700 font-semibold cursor-pointer"
+                    className="text-crm-brand-hover font-semibold cursor-pointer"
                   >
                     + افزودن بخش پرداخت
                   </button>
@@ -1213,14 +1213,14 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
                   placeholder="شماره پیگیری / فیش"
                   value={payRef}
                   onChange={(e) => setPayRef(e.target.value)}
-                  className="px-3 py-2 border border-slate-300 rounded-lg font-mono"
+                  className="px-3 py-2 border border-crm-g300 rounded-lg font-mono"
                 />
                 <input
                   type="text"
                   placeholder="نام بانک"
                   value={payBank}
                   onChange={(e) => setPayBank(e.target.value)}
-                  className="px-3 py-2 border border-slate-300 rounded-lg"
+                  className="px-3 py-2 border border-crm-g300 rounded-lg"
                 />
               </div>
 
@@ -1228,7 +1228,7 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
                 <button
                   type="button"
                   onClick={() => setShowPayModal(false)}
-                  className="px-3 py-2 border border-slate-300 rounded-lg cursor-pointer"
+                  className="px-3 py-2 border border-crm-g300 rounded-lg cursor-pointer"
                 >
                   انصراف
                 </button>
@@ -1246,9 +1246,9 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
 
       {/* Cheque Modal */}
       {showChequeModal && (
-        <div className="fixed inset-0 bg-slate-900/50 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl border border-slate-200 w-full max-w-md overflow-hidden">
-            <div className="px-4 py-3 bg-[#1c2841] text-white flex justify-between items-center">
+        <div className="fixed inset-0 bg-crm-g900/50 z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl border border-crm-g200 w-full max-w-md overflow-hidden">
+            <div className="px-4 py-3 bg-[#2E2F33] text-white flex justify-between items-center">
               <span className="text-sm font-bold">ثبت چک / قسط</span>
               <button type="button" onClick={() => setShowChequeModal(false)} className="cursor-pointer">
                 <X className="w-4 h-4" />
@@ -1259,7 +1259,7 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
                 required
                 value={chContactId}
                 onChange={(e) => setChContactId(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white"
+                className="w-full px-3 py-2 border border-crm-g300 rounded-lg bg-white"
               >
                 <option value="">انتخاب مشتری *</option>
                 {bootstrap.contacts.map((c) => (
@@ -1272,7 +1272,7 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
                 <select
                   value={chKind}
                   onChange={(e) => setChKind(e.target.value as any)}
-                  className="px-3 py-2 border border-slate-300 rounded-lg bg-white"
+                  className="px-3 py-2 border border-crm-g300 rounded-lg bg-white"
                 >
                   <option value="cheque">چک</option>
                   <option value="installment">قسط</option>
@@ -1282,7 +1282,7 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
                   placeholder="تاریخ سررسید (1404/03/15)"
                   value={chDueDate}
                   onChange={(e) => setChDueDate(e.target.value)}
-                  className="px-3 py-2 border border-slate-300 rounded-lg"
+                  className="px-3 py-2 border border-crm-g300 rounded-lg"
                   required
                 />
               </div>
@@ -1292,14 +1292,14 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
                   placeholder="شماره چک"
                   value={chNumber}
                   onChange={(e) => setChNumber(e.target.value)}
-                  className="px-3 py-2 border border-slate-300 rounded-lg font-mono"
+                  className="px-3 py-2 border border-crm-g300 rounded-lg font-mono"
                 />
                 <input
                   type="text"
                   placeholder="شناسه صیادی"
                   value={chSayyad}
                   onChange={(e) => setChSayyad(e.target.value)}
-                  className="px-3 py-2 border border-slate-300 rounded-lg font-mono"
+                  className="px-3 py-2 border border-crm-g300 rounded-lg font-mono"
                 />
               </div>
               <div className="grid grid-cols-2 gap-2">
@@ -1308,7 +1308,7 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
                   placeholder="نام بانک"
                   value={chBank}
                   onChange={(e) => setChBank(e.target.value)}
-                  className="px-3 py-2 border border-slate-300 rounded-lg"
+                  className="px-3 py-2 border border-crm-g300 rounded-lg"
                 />
                 <input
                   type="number"
@@ -1316,7 +1316,7 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
                   placeholder="مبلغ (تومان) *"
                   value={chAmount}
                   onChange={(e) => setChAmount(Number(e.target.value))}
-                  className="px-3 py-2 border border-slate-300 rounded-lg tabular-nums"
+                  className="px-3 py-2 border border-crm-g300 rounded-lg tabular-nums"
                   required
                 />
               </div>
@@ -1324,7 +1324,7 @@ export default function FinanceView({ bootstrap, session, onRefresh, onOpenDossi
                 <button
                   type="button"
                   onClick={() => setShowChequeModal(false)}
-                  className="px-3 py-2 border border-slate-300 rounded-lg cursor-pointer"
+                  className="px-3 py-2 border border-crm-g300 rounded-lg cursor-pointer"
                 >
                   انصراف
                 </button>

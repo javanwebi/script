@@ -86,13 +86,13 @@ export default function AutomationView({ bootstrap, onRefresh }: AutomationViewP
 
   return (
     <div className="p-4 sm:p-6 space-y-4 max-w-[1600px] mx-auto" dir="rtl">
-      <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="bg-white border border-crm-g200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-base sm:text-lg font-bold text-slate-900 flex items-center gap-2">
-            <Workflow className="w-5 h-5 text-teal-600" />
+          <h1 className="text-base sm:text-lg font-bold text-crm-g900 flex items-center gap-2">
+            <Workflow className="w-5 h-5 text-crm-brand-hover" />
             <span>اتوماسیون فروش و گردش‌کار عملیاتی</span>
           </h1>
-          <p className="text-xs text-slate-500 mt-0.5">
+          <p className="text-xs text-crm-g500 mt-0.5">
             قوانین خودکار با مکانیزم جلوگیری از تکرار (Idempotent) برای SLA استعلام، پیش‌فاکتورهای نزدیک انقضا، کسری تأمین و چک‌ها
           </p>
         </div>
@@ -101,7 +101,7 @@ export default function AutomationView({ bootstrap, onRefresh }: AutomationViewP
             type="button"
             disabled={running}
             onClick={handleRunNow}
-            className="px-3.5 py-2 bg-[#1c2841] hover:bg-[#27385a] text-white text-xs font-bold rounded-lg flex items-center gap-1.5 cursor-pointer"
+            className="px-3.5 py-2 bg-[#2E2F33] hover:bg-[#2E2F33] text-white text-xs font-bold rounded-lg flex items-center gap-1.5 cursor-pointer"
           >
             <Play className="w-3.5 h-3.5" />
             <span>{running ? 'در حال بررسی...' : 'اجرای بررسی قوانین اکنون'}</span>
@@ -109,7 +109,7 @@ export default function AutomationView({ bootstrap, onRefresh }: AutomationViewP
           <button
             type="button"
             onClick={() => setShowModal(true)}
-            className="px-3.5 py-2 bg-[#009688] hover:bg-[#007f73] text-white text-xs font-bold rounded-lg flex items-center gap-1.5 cursor-pointer"
+            className="px-3.5 py-2 bg-[#E56B1E] hover:bg-[#CC5C15] text-white text-xs font-bold rounded-lg flex items-center gap-1.5 cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             <span>قانون جدید</span>
@@ -121,8 +121,8 @@ export default function AutomationView({ bootstrap, onRefresh }: AutomationViewP
         <div
           className={`rounded-lg px-4 py-2.5 text-xs flex items-center justify-between border ${
             notice.type === 'ok'
-              ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-              : 'bg-rose-50 border-rose-200 text-rose-800'
+              ? 'bg-crm-success-soft border-crm-success-soft text-crm-success'
+              : 'bg-crm-danger-soft border-crm-danger-soft text-crm-danger'
           }`}
         >
           <span className="flex items-center gap-2">
@@ -138,23 +138,23 @@ export default function AutomationView({ bootstrap, onRefresh }: AutomationViewP
       {/* Rules Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
         {rules.map((r: any) => (
-          <div key={r.id} className="bg-white border border-slate-200 rounded-xl p-4 space-y-2.5 text-xs">
+          <div key={r.id} className="bg-white border border-crm-g200 rounded-xl p-4 space-y-2.5 text-xs">
             <div className="flex items-start justify-between gap-2">
-              <div className="font-bold text-slate-900">{r.name}</div>
+              <div className="font-bold text-crm-g900">{r.name}</div>
               <button
                 type="button"
                 onClick={() => handleToggleRule(r.id, r.isActive)}
                 className={`px-2 py-0.5 rounded text-[11px] font-semibold border cursor-pointer ${
                   r.isActive
-                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                    : 'bg-slate-100 text-slate-500 border-slate-200'
+                    ? 'bg-crm-success-soft text-crm-success border-crm-success-soft'
+                    : 'bg-crm-g100 text-crm-g500 border-crm-g200'
                 }`}
               >
                 {r.isActive ? 'فعال' : 'غیرفعال'}
               </button>
             </div>
-            <p className="text-slate-600 leading-relaxed">{r.description}</p>
-            <div className="pt-2 border-t border-slate-100 text-[11px] text-slate-500 flex items-center justify-between">
+            <p className="text-crm-g600 leading-relaxed">{r.description}</p>
+            <div className="pt-2 border-t border-crm-g100 text-[11px] text-crm-g500 flex items-center justify-between">
               <span>رویداد: {TRIGGER_LABELS[r.triggerEvent] || r.triggerEvent}</span>
               <span>اجرا: {toPersianDigits(r.executionCount || 0)} بار</span>
             </div>
@@ -163,13 +163,13 @@ export default function AutomationView({ bootstrap, onRefresh }: AutomationViewP
       </div>
 
       {/* Execution History */}
-      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-        <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-800">
+      <div className="bg-white border border-crm-g200 rounded-xl overflow-hidden">
+        <div className="px-4 py-3 bg-crm-g50 border-b border-crm-g200 text-xs font-bold text-crm-g800">
           تاریخچه اجرای اتوماسیون ({toPersianDigits(runs.length)})
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-right text-xs">
-            <thead className="bg-slate-50/50 border-b border-slate-100 text-slate-500">
+            <thead className="bg-crm-g50/50 border-b border-crm-g100 text-crm-g500">
               <tr>
                 <th className="py-2.5 px-3">قانون</th>
                 <th className="py-2.5 px-3">خلاصه اقدام</th>
@@ -177,21 +177,21 @@ export default function AutomationView({ bootstrap, onRefresh }: AutomationViewP
                 <th className="py-2.5 px-3">وضعیت</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-crm-g100">
               {runs.length === 0 ? (
                 <tr>
-                  <td colSpan={4} className="py-8 text-center text-slate-400">
+                  <td colSpan={4} className="py-8 text-center text-crm-g400">
                     هنوز اجرایی ثبت نشده است.
                   </td>
                 </tr>
               ) : (
                 runs.slice(0, 30).map((run: any) => (
                   <tr key={run.id}>
-                    <td className="py-2.5 px-3 font-semibold text-slate-800">{run.ruleName}</td>
-                    <td className="py-2.5 px-3 text-slate-600">{run.summary}</td>
-                    <td className="py-2.5 px-3 font-mono text-[11px] text-slate-400">{run.dedupeKey}</td>
+                    <td className="py-2.5 px-3 font-semibold text-crm-g800">{run.ruleName}</td>
+                    <td className="py-2.5 px-3 text-crm-g600">{run.summary}</td>
+                    <td className="py-2.5 px-3 font-mono text-[11px] text-crm-g400">{run.dedupeKey}</td>
                     <td className="py-2.5 px-3">
-                      <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[11px]">
+                      <span className="px-2 py-0.5 rounded bg-crm-success-soft text-crm-success text-[11px]">
                         {run.status}
                       </span>
                     </td>
@@ -204,9 +204,9 @@ export default function AutomationView({ bootstrap, onRefresh }: AutomationViewP
       </div>
 
       {showModal && (
-        <div className="fixed inset-0 bg-slate-900/50 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl border border-slate-200 w-full max-w-md overflow-hidden">
-            <div className="px-4 py-3 bg-[#1c2841] text-white flex justify-between items-center">
+        <div className="fixed inset-0 bg-crm-g900/50 z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl border border-crm-g200 w-full max-w-md overflow-hidden">
+            <div className="px-4 py-3 bg-[#2E2F33] text-white flex justify-between items-center">
               <span className="text-sm font-bold">تعریف قانون اتوماسیون جدید</span>
               <button type="button" onClick={() => setShowModal(false)} className="cursor-pointer">
                 <X className="w-4 h-4" />
@@ -219,12 +219,12 @@ export default function AutomationView({ bootstrap, onRefresh }: AutomationViewP
                 placeholder="عنوان قانون *"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                className="w-full px-3 py-2 border border-crm-g300 rounded-lg"
               />
               <select
                 value={triggerEvent}
                 onChange={(e) => setTriggerEvent(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white"
+                className="w-full px-3 py-2 border border-crm-g300 rounded-lg bg-white"
               >
                 {Object.entries(TRIGGER_LABELS).map(([k, v]) => (
                   <option key={k} value={k}>
@@ -235,7 +235,7 @@ export default function AutomationView({ bootstrap, onRefresh }: AutomationViewP
               <select
                 value={actionType}
                 onChange={(e) => setActionType(e.target.value as any)}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white"
+                className="w-full px-3 py-2 border border-crm-g300 rounded-lg bg-white"
               >
                 <option value="notify_manager">ارسال اعلان به مدیر</option>
                 <option value="notify_department">ارسال اعلان به واحد مرتبط</option>
@@ -247,19 +247,19 @@ export default function AutomationView({ bootstrap, onRefresh }: AutomationViewP
                 placeholder="شرح و متن اعلان..."
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                className="w-full px-3 py-2 border border-crm-g300 rounded-lg"
               />
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
                   onClick={() => setShowModal(false)}
-                  className="px-3 py-2 border border-slate-300 rounded-lg cursor-pointer"
+                  className="px-3 py-2 border border-crm-g300 rounded-lg cursor-pointer"
                 >
                   انصراف
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-[#009688] text-white font-bold rounded-lg cursor-pointer"
+                  className="px-4 py-2 bg-[#E56B1E] text-white font-bold rounded-lg cursor-pointer"
                 >
                   ثبت قانون
                 </button>

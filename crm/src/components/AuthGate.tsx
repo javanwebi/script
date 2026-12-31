@@ -131,25 +131,25 @@ export default function AuthGate({ onAuthenticated }: AuthGateProps) {
 
   return (
     <div
-      className="min-h-screen w-full bg-[#f4f6f9] flex items-center justify-center p-4"
+      className="min-h-screen w-full bg-[#F6F6F7] flex items-center justify-center p-4"
       dir="rtl"
     >
-      <div className="w-full max-w-md bg-white border border-slate-200 rounded-2xl shadow-xl shadow-slate-900/5 overflow-hidden">
+      <div className="w-full max-w-md bg-white border border-crm-g200 rounded-2xl shadow-xl shadow-crm-g900/5 overflow-hidden">
         {/* Brand header */}
-        <div className="bg-[#1c2841] text-white px-6 py-5 border-b-4 border-[#E56B1E]">
+        <div className="bg-[#2E2F33] text-white px-6 py-5 border-b-4 border-[#E56B1E]">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl bg-orange-500/15 border border-orange-400/30 flex items-center justify-center text-orange-300">
+              <div className="w-9 h-9 rounded-xl bg-crm-brand/15 border border-crm-brand/30 flex items-center justify-center text-crm-brand-line">
                 <Building2 className="w-5 h-5" />
               </div>
               <div>
                 <h1 className="text-base font-bold tracking-tight">{companyName}</h1>
-                <p className="text-[11px] text-slate-300">
+                <p className="text-[11px] text-crm-g300">
                   سامانه یکپارچه مدیریت فروش، مشتریان و عملیات
                 </p>
               </div>
             </div>
-            <span className="text-[11px] font-mono bg-orange-500/15 text-orange-200 border border-orange-500/30 px-2 py-0.5 rounded">
+            <span className="text-[11px] font-mono bg-crm-brand/15 text-crm-brand-line border border-crm-brand/30 px-2 py-0.5 rounded">
               CRM
             </span>
           </div>
@@ -157,13 +157,13 @@ export default function AuthGate({ onAuthenticated }: AuthGateProps) {
 
         <div className="p-6">
           {loadingStatus ? (
-            <div className="py-10 flex flex-col items-center justify-center gap-3 text-slate-500 text-sm">
+            <div className="py-10 flex flex-col items-center justify-center gap-3 text-crm-g500 text-sm">
               <Loader2 className="w-6 h-6 animate-spin text-[#E56B1E]" />
               <span>در حال بررسی وضعیت سامانه...</span>
             </div>
           ) : requiresSetup ? (
             <form onSubmit={handleSetupAdmin} className="space-y-4">
-              <div className="bg-teal-50 border border-teal-200 rounded-lg p-3.5 text-xs text-teal-900 leading-relaxed flex gap-2.5">
+              <div className="bg-crm-brand-soft border border-crm-brand-line rounded-lg p-3.5 text-xs text-crm-brand-hover leading-relaxed flex gap-2.5">
                 <ShieldCheck className="w-5 h-5 text-[#E56B1E] flex-shrink-0 mt-0.5" />
                 <div>
                   <div className="font-bold mb-1">راه‌اندازی اولیه حساب مدیر مجموعه</div>
@@ -175,23 +175,23 @@ export default function AuthGate({ onAuthenticated }: AuthGateProps) {
               </div>
 
               {error && (
-                <div className="bg-rose-50 border border-rose-200 rounded-lg p-3 text-xs text-rose-700 flex items-center gap-2">
+                <div className="bg-crm-danger-soft border border-crm-danger-soft rounded-lg p-3 text-xs text-crm-danger flex items-center gap-2">
                   <AlertCircle className="w-4 h-4 flex-shrink-0" />
                   <span>{error}</span>
                 </div>
               )}
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                <label className="block text-xs font-semibold text-crm-g700 mb-1">
                   نام و نام خانوادگی مدیر مجموعه
                 </label>
                 <div className="relative">
-                  <User className="w-4 h-4 text-slate-400 absolute right-3 top-2.5" />
+                  <User className="w-4 h-4 text-crm-g400 absolute right-3 top-2.5" />
                   <input
                     type="text"
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
-                    className="w-full pr-9 pl-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-[#E56B1E] focus:ring-2 focus:ring-orange-100"
+                    className="w-full pr-9 pl-3 py-2 text-sm border border-crm-g300 rounded-lg focus:outline-none focus:border-[#E56B1E] focus:ring-2 focus:ring-crm-brand-soft"
                     required
                   />
                 </div>
@@ -199,7 +199,7 @@ export default function AuthGate({ onAuthenticated }: AuthGateProps) {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  <label className="block text-xs font-semibold text-crm-g700 mb-1">
                     نام کاربری
                   </label>
                   <input
@@ -207,46 +207,46 @@ export default function AuthGate({ onAuthenticated }: AuthGateProps) {
                     dir="ltr"
                     value={username}
                     onChange={(e) => setUsername(e.target.value)}
-                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-[#E56B1E] focus:ring-2 focus:ring-orange-100 font-mono text-left"
+                    className="w-full px-3 py-2 text-sm border border-crm-g300 rounded-lg focus:outline-none focus:border-[#E56B1E] focus:ring-2 focus:ring-crm-brand-soft font-mono text-left"
                     required
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  <label className="block text-xs font-semibold text-crm-g700 mb-1">
                     ایمیل سازمانی
                   </label>
                   <div className="relative">
-                    <Mail className="w-4 h-4 text-slate-400 absolute right-2.5 top-2.5" />
+                    <Mail className="w-4 h-4 text-crm-g400 absolute right-2.5 top-2.5" />
                     <input
                       type="email"
                       dir="ltr"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      className="w-full pr-8 pl-2.5 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-[#E56B1E] focus:ring-2 focus:ring-orange-100 font-mono text-left"
+                      className="w-full pr-8 pl-2.5 py-2 text-sm border border-crm-g300 rounded-lg focus:outline-none focus:border-[#E56B1E] focus:ring-2 focus:ring-crm-brand-soft font-mono text-left"
                     />
                   </div>
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                <label className="block text-xs font-semibold text-crm-g700 mb-1">
                   رمز عبور (حداقل ۸ کاراکتر)
                 </label>
                 <div className="relative">
-                  <KeyRound className="w-4 h-4 text-slate-400 absolute right-3 top-2.5" />
+                  <KeyRound className="w-4 h-4 text-crm-g400 absolute right-3 top-2.5" />
                   <input
                     type={showPassword ? 'text' : 'password'}
                     dir="ltr"
                     value={setupPassword}
                     onChange={(e) => setSetupPassword(e.target.value)}
-                    className="w-full pr-9 pl-9 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-[#E56B1E] focus:ring-2 focus:ring-orange-100 text-left"
+                    className="w-full pr-9 pl-9 py-2 text-sm border border-crm-g300 rounded-lg focus:outline-none focus:border-[#E56B1E] focus:ring-2 focus:ring-crm-brand-soft text-left"
                     placeholder="••••••••"
                     required
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword((v) => !v)}
-                    className="absolute left-2.5 top-2.5 text-slate-400 hover:text-slate-600 cursor-pointer"
+                    className="absolute left-2.5 top-2.5 text-crm-g400 hover:text-crm-g600 cursor-pointer"
                     aria-label="نمایش یا مخفی کردن رمز"
                   >
                     {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -255,7 +255,7 @@ export default function AuthGate({ onAuthenticated }: AuthGateProps) {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                <label className="block text-xs font-semibold text-crm-g700 mb-1">
                   تکرار رمز عبور
                 </label>
                 <input
@@ -263,7 +263,7 @@ export default function AuthGate({ onAuthenticated }: AuthGateProps) {
                   dir="ltr"
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-[#E56B1E] focus:ring-2 focus:ring-orange-100 text-left"
+                  className="w-full px-3 py-2 text-sm border border-crm-g300 rounded-lg focus:outline-none focus:border-[#E56B1E] focus:ring-2 focus:ring-crm-brand-soft text-left"
                   placeholder="••••••••"
                   required
                 />
@@ -272,7 +272,7 @@ export default function AuthGate({ onAuthenticated }: AuthGateProps) {
               <button
                 type="submit"
                 disabled={submitting}
-                className="w-full py-2.5 px-4 bg-[#E56B1E] hover:bg-[#c85612] disabled:opacity-60 text-white text-sm font-bold rounded-lg transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                className="w-full py-2.5 px-4 bg-[#E56B1E] hover:bg-[#B4501A] disabled:opacity-60 text-white text-sm font-bold rounded-lg transition-colors flex items-center justify-center gap-2 cursor-pointer"
               >
                 {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4" />}
                 <span>ثبت حساب مدیر و ورود به CRM</span>
@@ -281,31 +281,31 @@ export default function AuthGate({ onAuthenticated }: AuthGateProps) {
           ) : (
             <form onSubmit={handleLogin} className="space-y-4">
               <div className="mb-2">
-                <h2 className="text-base font-bold text-slate-800">ورود کارکنان به سامانه</h2>
-                <p className="text-xs text-slate-500 mt-0.5">
+                <h2 className="text-base font-bold text-crm-g800">ورود کارکنان به سامانه</h2>
+                <p className="text-xs text-crm-g500 mt-0.5">
                   دسترسی‌ها، محدوده اطلاعات و اختیارات تجاری بر اساس نقش کاربری شما اعمال می‌شود.
                 </p>
               </div>
 
               {error && (
-                <div className="bg-rose-50 border border-rose-200 rounded-lg p-3 text-xs text-rose-700 flex items-center gap-2">
+                <div className="bg-crm-danger-soft border border-crm-danger-soft rounded-lg p-3 text-xs text-crm-danger flex items-center gap-2">
                   <AlertCircle className="w-4 h-4 flex-shrink-0" />
                   <span>{error}</span>
                 </div>
               )}
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                <label className="block text-xs font-semibold text-crm-g700 mb-1">
                   نام کاربری یا ایمیل
                 </label>
                 <div className="relative">
-                  <User className="w-4 h-4 text-slate-400 absolute right-3 top-2.5" />
+                  <User className="w-4 h-4 text-crm-g400 absolute right-3 top-2.5" />
                   <input
                     type="text"
                     dir="ltr"
                     value={identifier}
                     onChange={(e) => setIdentifier(e.target.value)}
-                    className="w-full pr-9 pl-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-[#E56B1E] focus:ring-2 focus:ring-orange-100 text-left"
+                    className="w-full pr-9 pl-3 py-2 text-sm border border-crm-g300 rounded-lg focus:outline-none focus:border-[#E56B1E] focus:ring-2 focus:ring-crm-brand-soft text-left"
                     placeholder="username or email"
                     autoFocus
                     required
@@ -314,24 +314,24 @@ export default function AuthGate({ onAuthenticated }: AuthGateProps) {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                <label className="block text-xs font-semibold text-crm-g700 mb-1">
                   رمز عبور
                 </label>
                 <div className="relative">
-                  <Lock className="w-4 h-4 text-slate-400 absolute right-3 top-2.5" />
+                  <Lock className="w-4 h-4 text-crm-g400 absolute right-3 top-2.5" />
                   <input
                     type={showPassword ? 'text' : 'password'}
                     dir="ltr"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    className="w-full pr-9 pl-9 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-[#E56B1E] focus:ring-2 focus:ring-orange-100 text-left"
+                    className="w-full pr-9 pl-9 py-2 text-sm border border-crm-g300 rounded-lg focus:outline-none focus:border-[#E56B1E] focus:ring-2 focus:ring-crm-brand-soft text-left"
                     placeholder="••••••••"
                     required
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword((v) => !v)}
-                    className="absolute left-2.5 top-2.5 text-slate-400 hover:text-slate-600 cursor-pointer"
+                    className="absolute left-2.5 top-2.5 text-crm-g400 hover:text-crm-g600 cursor-pointer"
                     aria-label="نمایش یا مخفی کردن رمز"
                   >
                     {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -342,13 +342,13 @@ export default function AuthGate({ onAuthenticated }: AuthGateProps) {
               <button
                 type="submit"
                 disabled={submitting}
-                className="w-full py-2.5 px-4 bg-[#E56B1E] hover:bg-[#c85612] disabled:opacity-60 text-white text-sm font-bold rounded-lg transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                className="w-full py-2.5 px-4 bg-[#E56B1E] hover:bg-[#B4501A] disabled:opacity-60 text-white text-sm font-bold rounded-lg transition-colors flex items-center justify-center gap-2 cursor-pointer"
               >
                 {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Lock className="w-4 h-4" />}
                 <span>ورود امن به میزکار</span>
               </button>
 
-              <p className="text-[11px] text-slate-400 text-center pt-2 border-t border-slate-100">
+              <p className="text-[11px] text-crm-g400 text-center pt-2 border-t border-crm-g100">
                 نشست کاربری به صورت امن در حافظه نگهداری می‌شود و پس از خروج یا بستن صفحه پاک می‌گردد.
               </p>
             </form>

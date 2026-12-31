@@ -425,6 +425,103 @@ export function createSepidarCustomerImportRouter({statusOnly=false,allowProvisi
       return res.json({ok:true,data});
     }catch{return res.status(503).json({ok:false,code:'SEPIDYAR_V1_DOCUMENTS_READ_FAILED'});}
   });
+  // Cross-customer sales documents for the Sales Documents Center. Scoped to the
+  // staff member's visible contacts; financial fields follow the per-customer rule.
+  router.get('/api/crm/sepidyar-v1/sales-documents',requireStaffAuth,async(req,res)=>{
+    res.set('Cache-Control','no-store');
+    const auth=req.staffAuth;
+    if(!auth||!hasStaffPermission(auth,'contacts','view'))
+      return res.status(403).json({ok:false,code:'SEPIDYAR_V1_DOCUMENTS_FORBIDDEN'});
+    const resourceRaw=typeof req.query.resource==='string'?req.query.resource:'all';
+    if(!['all','quotations','invoices','returnedInvoices'].includes(resourceRaw))
+      return res.status(400).json({ok:false,code:'SEPIDYAR_V1_DOCUMENT_RESOURCE_INVALID'});
+    const qRaw=typeof req.query.q==='string'?req.query.q.trim().slice(0,120):'';
+    const q=qRaw?`%${qRaw.replace(/[\\%_]/g,'\\$&')}%`:null;
+    const pageRaw=typeof req.query.page==='string'?Number(req.query.page):1;
+    const sizeRaw=typeof req.query.pageSize==='string'?Number(req.query.pageSize):25;
+    const page=Number.isSafeInteger(pageRaw)&&pageRaw>0?Math.min(pageRaw,100000):1;
+    const pageSize=Number.isSafeInteger(sizeRaw)&&sizeRaw>0?Math.min(sizeRaw,50):25;
+    const offset=(page-1)*pageSize;
+    const db=crmRepo.read();
+    const contactIds=filterRecordsByDataScope(auth,db.contacts,db).map(item=>String(item.id));
+    const canReadFinancials=Boolean(auth.isSuperAdmin||auth.commercialLimits.canViewFinancials);
+    const financialKeys=new Set(['price','net_price','price_in_base_currency','discount','discount_in_base_currency','addition',
+      'addition_in_base_currency','tax','tax_in_base_currency','duty','duty_in_base_currency','net_price_in_base_currency']);
+    try{
+      const data=await transaction(async client=>{
+        const config=await client.query('SELECT source_binding,resources FROM crm.sepidyar_v1_sync_config WHERE id=1 AND enabled=true');
+        const empty={records:[],total:0,totalsByResource:{quotations:0,invoices:0,returnedInvoices:0},readAt:null};
+        if(!config.rows.length)return {status:'not_configured',...empty};
+        const row=config.rows[0],binding=String(row.source_binding),resources=row.resources as string[];
+        const selected=['quotations','invoices','returnedInvoices'].filter(resource=>resources.includes(resource));
+        if(!selected.length)return {status:'not_selected',...empty};
+        const resourceFilter=resourceRaw==='all'?selected:selected.filter(resource=>resource===resourceRaw);
+        if(!resourceFilter.length)return {status:'not_selected',...empty};
+        if(!contactIds.length)return {status:'ok',...empty,hasMore:false};
+        // Party mapping follows resolveSepidyarV1ContactPartyRef: an approved link wins, an ambiguous link yields no party.
+        const links=await client.query(`
+          SELECT l.contact_id::text AS contact_id,l.source_customer_id::text AS party
+          FROM crm.sepidar_customer_links l
+          WHERE l.source_binding=$1 AND l.contact_id::text=ANY($2::text[])
+        `,[binding,contactIds]);
+        const linkCount=new Map<string,number>();
+        const linkedParty=new Map<string,string>();
+        for(const link of links.rows){
+          linkCount.set(link.contact_id,(linkCount.get(link.contact_id)||0)+1);
+          linkedParty.set(link.contact_id,String(link.party||''));
+        }
+        const imported=await client.query(`
+          SELECT c.id::text AS contact_id,c.external_id FROM crm.contacts c
+          WHERE c.source_system='sepidyar_v1' AND c.id::text=ANY($1::text[])
+        `,[contactIds]);
+        const prefix='sepidyar:'+binding+':';
+        const partyToContact=new Map<string,string>();
+        const addParty=(contactId:string,party:string)=>{
+          if(/^\d{1,10}$/.test(party)&&!partyToContact.has(party))partyToContact.set(party,contactId);
+        };
+        for(const [contactId,count] of linkCount){
+          if(count===1)addParty(contactId,linkedParty.get(contactId)||'');
+        }
+        for(const contact of imported.rows){
+          const contactId=String(contact.contact_id);
+          if(linkCount.has(contactId))continue;
+          const externalId=typeof contact.external_id==='string'?contact.external_id:'';
+          if(externalId.startsWith(prefix))addParty(contactId,externalId.slice(prefix.length));
+        }
+        const partyRefs=[...partyToContact.keys()];
+        if(!partyRefs.length)return {status:'ok',...empty,hasMore:false};
+        const filterSql=`d.source_binding=$1 AND d.customer_party_ref::text=ANY($2::text[]) AND d.resource=ANY($3::text[])
+          AND d.removed_from_source_at IS NULL AND ($4::text IS NULL OR d.document_number ILIKE $4 OR d.customer_name ILIKE $4)`;
+        const params=[binding,partyRefs,resourceFilter,q];
+        const docs=await client.query(`
+          SELECT d.resource,d.external_id,d.customer_party_ref::text AS customer_party_ref,d.customer_name,d.party_code,d.document_number,
+            d.document_date,d.expiration_date,d.currency_ref,d.price,d.net_price,d.price_in_base_currency,d.discount,d.discount_in_base_currency,
+            d.addition,d.addition_in_base_currency,d.tax,d.tax_in_base_currency,d.duty,d.duty_in_base_currency,d.net_price_in_base_currency,
+            d.closed,d.read_at
+          FROM crm.sepidyar_v1_sales_documents d
+          WHERE ${filterSql}
+          ORDER BY d.document_date DESC NULLS LAST,d.resource,d.external_id DESC LIMIT $5 OFFSET $6
+        `,[...params,pageSize,offset]);
+        const count=await client.query(`SELECT d.resource,count(*)::int AS total,max(d.read_at) AS read_at
+          FROM crm.sepidyar_v1_sales_documents d WHERE ${filterSql} GROUP BY d.resource`,params);
+        const totalsByResource={quotations:0,invoices:0,returnedInvoices:0};
+        let total=0,readAt:string|null=null;
+        for(const entry of count.rows){
+          const n=Number(entry.total||0);
+          total+=n;
+          if(entry.resource in totalsByResource)totalsByResource[entry.resource as keyof typeof totalsByResource]=n;
+          if(entry.read_at&&(!readAt||String(entry.read_at)>readAt))readAt=String(entry.read_at);
+        }
+        const records=docs.rows.map((doc:any)=>{
+          const out:Record<string,unknown>={...doc,contactId:partyToContact.get(String(doc.customer_party_ref))??null};
+          if(!canReadFinancials)for(const key of financialKeys)delete out[key];
+          return out;
+        });
+        return {status:'ok',records,total,totalsByResource,readAt,hasMore:offset+records.length<total};
+      });
+      return res.json({ok:true,data:{...data,page,pageSize}});
+    }catch{return res.status(503).json({ok:false,code:'SEPIDYAR_V1_DOCUMENTS_READ_FAILED'});}
+  });
   router.post('/api/crm/sepidyar-v1/configure',requireStaffAuth,async(req,res)=>{
     res.set('Cache-Control','no-store');
     if(!req.staffAuth?.isSuperAdmin)return res.status(403).json({ok:false,code:'SEPIDYAR_V1_FORBIDDEN'});

@@ -197,15 +197,15 @@ export function SupplyView({ bootstrap, session, onRefresh, onNavigate }: Supply
             <CardContent className="space-y-2">
               <div className="flex justify-between text-sm">
                 <span className="text-[#55565A]/60">موجودی فیزیکی:</span>
-                <span className="font-medium text-slate-900">{item.physical_stock}</span>
+                <span className="font-medium text-crm-g900">{item.physical_stock}</span>
               </div>
               <div className="flex justify-between text-sm">
                 <span className="text-[#55565A]/60">رزرو فعال:</span>
-                <span className="font-medium text-amber-600">{item.active_reservations}</span>
+                <span className="font-medium text-crm-warning">{item.active_reservations}</span>
               </div>
               <div className="flex justify-between text-sm font-bold">
                 <span className="text-[#55565A]/60">قابل فروش:</span>
-                <span className={cn('text-lg', item.sellable_stock <= 0 ? 'text-destructive' : 'text-emerald-600')}>
+                <span className={cn('text-lg', item.sellable_stock <= 0 ? 'text-destructive' : 'text-crm-success')}>
                   {item.sellable_stock}
                 </span>
               </div>
@@ -232,19 +232,19 @@ export function SupplyView({ bootstrap, session, onRefresh, onNavigate }: Supply
         <CardContent>
           <form onSubmit={handleCreateSupply} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-4 items-end">
             <div className="col-span-1 sm:col-span-2 lg:col-span-2">
-              <label className="block text-xs font-medium text-slate-700 mb-1">کد رزرو</label>
+              <label className="block text-xs font-medium text-crm-g700 mb-1">کد رزرو</label>
               <Input value={newCode} onChange={(e) => setNewCode(e.target.value)} placeholder="مثلاً RES-0001" />
             </div>
             <div className="col-span-1 sm:col-span-2 lg:col-span-2">
-              <label className="block text-xs font-medium text-slate-700 mb-1">کد کالا (SKU)</label>
+              <label className="block text-xs font-medium text-crm-g700 mb-1">کد کالا (SKU)</label>
               <Input value={newSku} onChange={(e) => setNewSku(e.target.value)} placeholder="کد کالا..." />
             </div>
             <div className="col-span-1 sm:col-span-1 lg:col-span-1">
-              <label className="block text-xs font-medium text-slate-700 mb-1">تعداد</label>
+              <label className="block text-xs font-medium text-crm-g700 mb-1">تعداد</label>
               <Input type="number" value={newQty} onChange={(e) => setNewQty(e.target.value)} placeholder="۰" />
             </div>
             <div className="col-span-1 sm:col-span-1 lg:col-span-1">
-              <label className="block text-xs font-medium text-slate-700 mb-1">سفارش</label>
+              <label className="block text-xs font-medium text-crm-g700 mb-1">سفارش</label>
               <Input value={newOrderId} onChange={(e) => setNewOrderId(e.target.value)} placeholder="شماره سفارش (اختیاری)" />
             </div>
             <div className="col-span-1 sm:col-span-1 lg:col-span-1">

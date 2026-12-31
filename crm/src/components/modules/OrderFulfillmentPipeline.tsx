@@ -20,12 +20,12 @@ export interface OrderFulfillmentState {
 }
 
 export const ORDER_STATUS_CONFIG: Record<OrderStatus, { label: string; color: string; icon: React.ElementType }> = {
-  draft: { label: 'پیش‌نویس', color: 'bg-slate-100 text-slate-600', icon: Clock },
-  confirmed: { label: 'تأییدشده', color: 'bg-blue-100 text-blue-600', icon: CheckCircle2 },
-  in_progress: { label: 'در حال انجام', color: 'bg-amber-100 text-amber-600', icon: ArrowRight },
-  completed: { label: 'تکمیل‌شده', color: 'bg-emerald-100 text-emerald-600', icon: CheckCircle2 },
-  cancelled: { label: 'لغوشده', color: 'bg-red-100 text-red-600', icon: AlertTriangle },
-  returned: { label: 'مرجوع‌شده', color: 'bg-orange-100 text-orange-600', icon: AlertTriangle },
+  draft: { label: 'پیش‌نویس', color: 'bg-crm-g100 text-crm-g600', icon: Clock },
+  confirmed: { label: 'تأییدشده', color: 'bg-crm-info-soft text-crm-info', icon: CheckCircle2 },
+  in_progress: { label: 'در حال انجام', color: 'bg-crm-warning-soft text-crm-warning', icon: ArrowRight },
+  completed: { label: 'تکمیل‌شده', color: 'bg-crm-success-soft text-crm-success', icon: CheckCircle2 },
+  cancelled: { label: 'لغوشده', color: 'bg-crm-danger-soft text-crm-danger', icon: AlertTriangle },
+  returned: { label: 'مرجوع‌شده', color: 'bg-crm-brand-soft text-crm-brand-hover', icon: AlertTriangle },
 };
 
 interface OrderFulfillmentPipelineProps {
@@ -65,43 +65,43 @@ export function OrderFulfillmentPipeline({ order, userRoles, onStatusChange, onV
           <div className={`w-8 h-8 rounded-full flex items-center justify-center ${currentConfig.color}`}>
             <currentConfig.icon className="w-4 h-4" />
           </div>
-          <span className="text-sm font-medium text-slate-900">{currentConfig.label}</span>
+          <span className="text-sm font-medium text-crm-g900">{currentConfig.label}</span>
         </div>
 
         {/* Order Details */}
-        <div className="grid grid-cols-2 gap-4 pt-2 border-t border-slate-100">
+        <div className="grid grid-cols-2 gap-4 pt-2 border-t border-crm-g100">
           <div>
-            <div className="text-xs text-slate-500">مبلغ کل</div>
+            <div className="text-xs text-crm-g500">مبلغ کل</div>
             <div className="text-sm font-bold text-[#E56B1E]">
               {new Intl.NumberFormat('fa-IR').format(order.amount)} تومان
             </div>
           </div>
           <div>
-            <div className="text-xs text-slate-500">تعداد اقلام</div>
-            <div className="text-sm font-bold text-slate-900">{order.itemsCount}</div>
+            <div className="text-xs text-crm-g500">تعداد اقلام</div>
+            <div className="text-sm font-bold text-crm-g900">{order.itemsCount}</div>
           </div>
         </div>
 
         {/* Shipment Status */}
         {order.shipmentStatus && (
-          <div className="pt-2 border-t border-slate-100">
+          <div className="pt-2 border-t border-crm-g100">
             <div className="flex items-center gap-2 mb-1">
-              <Truck className="w-4 h-4 text-slate-400" />
-              <span className="text-xs text-slate-500">وضعیت تحویل</span>
+              <Truck className="w-4 h-4 text-crm-g400" />
+              <span className="text-xs text-crm-g500">وضعیت تحویل</span>
             </div>
             <div className="flex items-center gap-2">
               <span className={`w-2 h-2 rounded-full ${getShipmentColor(order.shipmentStatus)}`} />
-              <span className="text-xs text-slate-600">{getShipmentLabel(order.shipmentStatus)}</span>
+              <span className="text-xs text-crm-g600">{getShipmentLabel(order.shipmentStatus)}</span>
             </div>
           </div>
         )}
 
         {/* Payment Status */}
         {order.paymentStatus && (
-          <div className="pt-2 border-t border-slate-100">
+          <div className="pt-2 border-t border-crm-g100">
             <div className="flex items-center gap-2 mb-1">
-              <CreditCard className="w-4 h-4 text-slate-400" />
-              <span className="text-xs text-slate-500">وضعیت پرداخت</span>
+              <CreditCard className="w-4 h-4 text-crm-g400" />
+              <span className="text-xs text-crm-g500">وضعیت پرداخت</span>
             </div>
             <div className="flex items-center gap-2">
               <Badge variant={order.paymentStatus === 'approved' ? 'success' : order.paymentStatus === 'pending' ? 'warning' : 'destructive'} className="text-xs">
@@ -113,8 +113,8 @@ export function OrderFulfillmentPipeline({ order, userRoles, onStatusChange, onV
 
         {/* Actions */}
         {canManage && allowedNext.length > 0 && (
-          <div className="pt-2 border-t border-slate-100">
-            <div className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">
+          <div className="pt-2 border-t border-crm-g100">
+            <div className="text-xs font-semibold text-crm-g500 uppercase tracking-wider mb-2">
               تغییر وضعیت
             </div>
             <div className="flex gap-2">
@@ -148,13 +148,13 @@ export function OrderFulfillmentPipeline({ order, userRoles, onStatusChange, onV
 
 function getShipmentColor(status: string) {
   const colors: Record<string, string> = {
-    preparing: 'bg-slate-500',
-    ready: 'bg-blue-500',
-    in_transit: 'bg-amber-500',
-    delivered: 'bg-emerald-500',
-    delayed: 'bg-red-500',
+    preparing: 'bg-crm-g500',
+    ready: 'bg-crm-info',
+    in_transit: 'bg-crm-warning',
+    delivered: 'bg-crm-success',
+    delayed: 'bg-crm-danger',
   };
-  return colors[status] || 'bg-slate-500';
+  return colors[status] || 'bg-crm-g500';
 }
 
 function getShipmentLabel(status: string) {

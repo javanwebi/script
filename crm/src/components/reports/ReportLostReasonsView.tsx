@@ -30,7 +30,7 @@ export default function ReportLostReasonsView({
     { title: 'خرید از رقیب', color: '#fb923c' },
     { title: 'عدم پاسخگویی و در دسترس نبودن', color: '#a855f7' },
     { title: 'عدم نیاز فعلی / تغییر اولویت', color: '#3b82f6' },
-    { title: 'کمبود امکانات و ویژگی‌های فنی', color: '#14b8a6' },
+    { title: 'کمبود امکانات و ویژگی‌های فنی', color: '#E56B1E' },
     { title: 'سایر موارد', color: '#64748b' },
   ];
 
@@ -79,19 +79,19 @@ export default function ReportLostReasonsView({
   }, [deals, metricMode]);
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs p-5 sm:p-6 space-y-6">
+    <div className="bg-white rounded-2xl border border-crm-g200 shadow-2xs p-5 sm:p-6 space-y-6">
       {/* Header & Controls */}
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 pb-4">
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-crm-g100 pb-4">
         <div>
           <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center">
+            <div className="w-8 h-8 rounded-lg bg-crm-danger-soft text-crm-danger flex items-center justify-center">
               <XCircle className="w-4 h-4" />
             </div>
             <div>
-              <h3 className="font-bold text-slate-900 text-sm">
+              <h3 className="font-bold text-crm-g900 text-sm">
                 گزارش علل ناموفق شدن معاملات (Lost Reasons)
               </h3>
-              <p className="text-xs text-slate-500 mt-0.5">
+              <p className="text-xs text-crm-g500 mt-0.5">
                 شناسایی نقاط ضعف چرخه فروش، ریزش مشتریان و دلایل عدم دستیابی به توافق
               </p>
             </div>
@@ -101,14 +101,14 @@ export default function ReportLostReasonsView({
         {/* Toggles */}
         <div className="flex items-center gap-2">
           {/* Amount / Count */}
-          <div className="bg-slate-100 p-0.5 rounded-lg flex items-center text-xs font-bold text-slate-600">
+          <div className="bg-crm-g100 p-0.5 rounded-lg flex items-center text-xs font-bold text-crm-g600">
             <button
               type="button"
               onClick={() => setMetricMode('amount')}
               className={`px-3 py-1.5 rounded-md transition-all cursor-pointer ${
                 metricMode === 'amount'
-                  ? 'bg-white text-slate-900 shadow-2xs font-bold'
-                  : 'hover:text-slate-900'
+                  ? 'bg-white text-crm-g900 shadow-2xs font-bold'
+                  : 'hover:text-crm-g900'
               }`}
             >
               مبلغ (IRR)
@@ -118,8 +118,8 @@ export default function ReportLostReasonsView({
               onClick={() => setMetricMode('count')}
               className={`px-3 py-1.5 rounded-md transition-all cursor-pointer ${
                 metricMode === 'count'
-                  ? 'bg-white text-slate-900 shadow-2xs font-bold'
-                  : 'hover:text-slate-900'
+                  ? 'bg-white text-crm-g900 shadow-2xs font-bold'
+                  : 'hover:text-crm-g900'
               }`}
             >
               تعداد
@@ -127,12 +127,12 @@ export default function ReportLostReasonsView({
           </div>
 
           {/* View Mode */}
-          <div className="bg-slate-100 p-0.5 rounded-lg flex items-center text-xs text-slate-600">
+          <div className="bg-crm-g100 p-0.5 rounded-lg flex items-center text-xs text-crm-g600">
             <button
               type="button"
               onClick={() => setViewMode('donut')}
               className={`p-1.5 rounded-md transition-all cursor-pointer ${
-                viewMode === 'donut' ? 'bg-white text-[#009688] shadow-2xs' : 'hover:text-slate-900'
+                viewMode === 'donut' ? 'bg-white text-[#E56B1E] shadow-2xs' : 'hover:text-crm-g900'
               }`}
               title="نمودار دایره‌ای / دونات"
             >
@@ -142,7 +142,7 @@ export default function ReportLostReasonsView({
               type="button"
               onClick={() => setViewMode('bar')}
               className={`p-1.5 rounded-md transition-all cursor-pointer ${
-                viewMode === 'bar' ? 'bg-white text-[#009688] shadow-2xs' : 'hover:text-slate-900'
+                viewMode === 'bar' ? 'bg-white text-[#E56B1E] shadow-2xs' : 'hover:text-crm-g900'
               }`}
               title="نمودار ستونی"
             >
@@ -152,7 +152,7 @@ export default function ReportLostReasonsView({
               type="button"
               onClick={() => setViewMode('table')}
               className={`p-1.5 rounded-md transition-all cursor-pointer ${
-                viewMode === 'table' ? 'bg-white text-[#009688] shadow-2xs' : 'hover:text-slate-900'
+                viewMode === 'table' ? 'bg-white text-[#E56B1E] shadow-2xs' : 'hover:text-crm-g900'
               }`}
               title="جدول تفصیلی داده‌ها"
             >
@@ -164,21 +164,21 @@ export default function ReportLostReasonsView({
 
       {/* Quick Summary Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <div className="bg-rose-50/50 border border-rose-200/70 p-3.5 rounded-xl space-y-1">
-          <span className="text-[11px] text-slate-500">کل مبالغ از دست رفته</span>
-          <div className="text-base font-black text-rose-700 font-mono">
+        <div className="bg-crm-danger-soft/50 border border-crm-danger-soft/70 p-3.5 rounded-xl space-y-1">
+          <span className="text-[11px] text-crm-g500">کل مبالغ از دست رفته</span>
+          <div className="text-base font-black text-crm-danger font-mono">
             {toPersianDigits(formatIRR(totalLostAmount))}
           </div>
         </div>
-        <div className="bg-slate-50 border border-slate-200 p-3.5 rounded-xl space-y-1">
-          <span className="text-[11px] text-slate-500">تعداد کل معاملات ناموفق</span>
-          <div className="text-base font-black text-slate-900 font-mono">
+        <div className="bg-crm-g50 border border-crm-g200 p-3.5 rounded-xl space-y-1">
+          <span className="text-[11px] text-crm-g500">تعداد کل معاملات ناموفق</span>
+          <div className="text-base font-black text-crm-g900 font-mono">
             {toPersianDigits(totalLostCount)} معامله
           </div>
         </div>
-        <div className="bg-slate-50 border border-slate-200 p-3.5 rounded-xl space-y-1">
-          <span className="text-[11px] text-slate-500">اصلی‌ترین علت باخت</span>
-          <div className="text-sm font-bold text-slate-800 truncate">
+        <div className="bg-crm-g50 border border-crm-g200 p-3.5 rounded-xl space-y-1">
+          <span className="text-[11px] text-crm-g500">اصلی‌ترین علت باخت</span>
+          <div className="text-sm font-bold text-crm-g800 truncate">
             {lostStats[0]?.title || 'قیمت بالا'}
           </div>
         </div>
@@ -189,7 +189,7 @@ export default function ReportLostReasonsView({
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-center py-3">
           {/* Visual Donut representation */}
           <div className="flex flex-col items-center justify-center p-4">
-            <div className="relative w-48 h-48 rounded-full border-8 border-slate-100 flex items-center justify-center shadow-inner">
+            <div className="relative w-48 h-48 rounded-full border-8 border-crm-g100 flex items-center justify-center shadow-inner">
               {/* Stacked circular segments visual */}
               <div
                 className="absolute inset-0 rounded-full"
@@ -205,11 +205,11 @@ export default function ReportLostReasonsView({
                 }}
               />
               <div className="text-center z-10 space-y-0.5">
-                <span className="text-[10px] text-slate-400 block">مجموع از دست رفته</span>
-                <span className="text-xs font-black text-slate-800 font-mono block">
+                <span className="text-[10px] text-crm-g400 block">مجموع از دست رفته</span>
+                <span className="text-xs font-black text-crm-g800 font-mono block">
                   {toPersianDigits(formatIRR(totalLostAmount))}
                 </span>
-                <span className="text-[10px] text-slate-500 block">
+                <span className="text-[10px] text-crm-g500 block">
                   {toPersianDigits(totalLostCount)} مورد
                 </span>
               </div>
@@ -222,7 +222,7 @@ export default function ReportLostReasonsView({
               <div
                 key={item.title}
                 onClick={() => onSelectReasonForDrillDown(item.title, item.deals)}
-                className="p-3 bg-slate-50 hover:bg-slate-100/90 rounded-xl border border-slate-200/80 transition-all cursor-pointer flex items-center justify-between group"
+                className="p-3 bg-crm-g50 hover:bg-crm-g100/90 rounded-xl border border-crm-g200/80 transition-all cursor-pointer flex items-center justify-between group"
               >
                 <div className="flex items-center gap-2.5">
                   <span
@@ -230,20 +230,20 @@ export default function ReportLostReasonsView({
                     style={{ backgroundColor: item.color }}
                   />
                   <div>
-                    <span className="font-bold text-slate-900 text-xs block group-hover:text-[#009688] transition-colors">
+                    <span className="font-bold text-crm-g900 text-xs block group-hover:text-[#E56B1E] transition-colors">
                       {item.title}
                     </span>
-                    <span className="text-[10px] text-slate-400 font-mono">
+                    <span className="text-[10px] text-crm-g400 font-mono">
                       {toPersianDigits(item.count)} معامله
                     </span>
                   </div>
                 </div>
 
                 <div className="text-left font-mono">
-                  <span className="font-black text-slate-900 text-xs block">
+                  <span className="font-black text-crm-g900 text-xs block">
                     {toPersianDigits(formatIRR(item.amount))}
                   </span>
-                  <span className="text-[10px] text-slate-500 font-bold">
+                  <span className="text-[10px] text-crm-g500 font-bold">
                     %{toPersianDigits(metricMode === 'amount' ? item.amountPercent : item.countPercent)}
                   </span>
                 </div>
@@ -264,7 +264,7 @@ export default function ReportLostReasonsView({
               <div
                 key={item.title}
                 onClick={() => onSelectReasonForDrillDown(item.title, item.deals)}
-                className="space-y-1.5 p-2 rounded-xl hover:bg-slate-50 transition-colors cursor-pointer"
+                className="space-y-1.5 p-2 rounded-xl hover:bg-crm-g50 transition-colors cursor-pointer"
               >
                 <div className="flex items-center justify-between text-xs">
                   <div className="flex items-center gap-2">
@@ -272,22 +272,22 @@ export default function ReportLostReasonsView({
                       className="w-3 h-3 rounded-xs"
                       style={{ backgroundColor: item.color }}
                     />
-                    <span className="font-bold text-slate-800">{item.title}</span>
+                    <span className="font-bold text-crm-g800">{item.title}</span>
                   </div>
                   <div className="flex items-center gap-3 font-mono">
-                    <span className="text-slate-500 text-[11px]">
+                    <span className="text-crm-g500 text-[11px]">
                       {toPersianDigits(item.count)} معامله
                     </span>
-                    <span className="font-bold text-slate-900">
+                    <span className="font-bold text-crm-g900">
                       {toPersianDigits(formatIRR(item.amount))}
                     </span>
-                    <span className="bg-rose-50 text-rose-700 font-bold px-1.5 py-0.5 rounded text-[10px]">
+                    <span className="bg-crm-danger-soft text-crm-danger font-bold px-1.5 py-0.5 rounded text-[10px]">
                       %{toPersianDigits(item.amountPercent)}
                     </span>
                   </div>
                 </div>
 
-                <div className="w-full bg-slate-100 h-2.5 rounded-full overflow-hidden flex">
+                <div className="w-full bg-crm-g100 h-2.5 rounded-full overflow-hidden flex">
                   <div
                     className="h-full rounded-full transition-all duration-500"
                     style={{
@@ -307,7 +307,7 @@ export default function ReportLostReasonsView({
         <div className="overflow-x-auto">
           <table className="w-full text-xs text-right">
             <thead>
-              <tr className="border-b border-slate-200 text-slate-500 font-bold bg-slate-50/80">
+              <tr className="border-b border-crm-g200 text-crm-g500 font-bold bg-crm-g50/80">
                 <th className="p-3">علت ناموفق شدن</th>
                 <th className="p-3">تعداد معامله</th>
                 <th className="p-3">درصد تعداد</th>
@@ -316,24 +316,24 @@ export default function ReportLostReasonsView({
                 <th className="p-3">اقدام</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-crm-g100">
               {lostStats.map((item) => (
-                <tr key={item.title} className="hover:bg-slate-50 transition-colors">
-                  <td className="p-3 font-bold text-slate-900 flex items-center gap-2">
+                <tr key={item.title} className="hover:bg-crm-g50 transition-colors">
+                  <td className="p-3 font-bold text-crm-g900 flex items-center gap-2">
                     <span
                       className="w-2.5 h-2.5 rounded-full"
                       style={{ backgroundColor: item.color }}
                     />
                     <span>{item.title}</span>
                   </td>
-                  <td className="p-3 font-mono text-slate-800">{toPersianDigits(item.count)}</td>
-                  <td className="p-3 font-mono text-slate-600">%{toPersianDigits(item.countPercent)}</td>
-                  <td className="p-3 font-mono font-bold text-rose-700">
+                  <td className="p-3 font-mono text-crm-g800">{toPersianDigits(item.count)}</td>
+                  <td className="p-3 font-mono text-crm-g600">%{toPersianDigits(item.countPercent)}</td>
+                  <td className="p-3 font-mono font-bold text-crm-danger">
                     {toPersianDigits(formatIRR(item.amount))}
                   </td>
                   <td className="p-3">
                     <div className="flex items-center gap-2">
-                      <div className="w-16 bg-slate-200 h-2 rounded-full overflow-hidden">
+                      <div className="w-16 bg-crm-g200 h-2 rounded-full overflow-hidden">
                         <div
                           className="h-full rounded-full"
                           style={{
@@ -342,7 +342,7 @@ export default function ReportLostReasonsView({
                           }}
                         />
                       </div>
-                      <span className="font-mono text-[11px] text-slate-600">
+                      <span className="font-mono text-[11px] text-crm-g600">
                         %{toPersianDigits(item.amountPercent)}
                       </span>
                     </div>
@@ -351,7 +351,7 @@ export default function ReportLostReasonsView({
                     <button
                       type="button"
                       onClick={() => onSelectReasonForDrillDown(item.title, item.deals)}
-                      className="px-2.5 py-1 rounded bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white border border-rose-200 text-[11px] font-bold transition-colors cursor-pointer"
+                      className="px-2.5 py-1 rounded bg-crm-danger-soft hover:bg-crm-danger text-crm-danger hover:text-white border border-crm-danger-soft text-[11px] font-bold transition-colors cursor-pointer"
                     >
                       مشاهده موارد
                     </button>

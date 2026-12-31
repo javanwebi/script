@@ -249,7 +249,7 @@ export default function ProformaDossierPage({
   };
 
   return (
-    <div className="flex-1 flex flex-col bg-[#f4f6f9] min-h-0 overflow-hidden" dir="rtl">
+    <div className="flex-1 flex flex-col bg-[#F6F6F7] min-h-0 overflow-hidden" dir="rtl">
       <DossierTopBar
         sectionLabel="استعلام و پیش‌فاکتور"
         title={`پیش‌فاکتور #${toPersianDigits(proforma.proformaSerial)}`}
@@ -263,7 +263,7 @@ export default function ProformaDossierPage({
               type="button"
               disabled={busyAction !== null}
               onClick={() => void handleCopyPublicShareLink()}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-teal-200 bg-teal-50 text-teal-900 hover:bg-teal-100 text-xs font-bold cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-crm-brand-line bg-crm-brand-soft text-crm-brand-hover hover:bg-crm-brand-soft text-xs font-bold cursor-pointer whitespace-nowrap"
             >
               {busyAction === 'share' ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin text-[#E56B1E]" />
@@ -276,9 +276,9 @@ export default function ProformaDossierPage({
             <button
               type="button"
               onClick={() => setShowOfficialPrint(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-xs font-semibold cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-crm-g200 bg-white text-crm-g700 hover:bg-crm-g50 text-xs font-semibold cursor-pointer whitespace-nowrap"
             >
-              <Printer className="w-3.5 h-3.5 text-[#1c2841]" />
+              <Printer className="w-3.5 h-3.5 text-[#2E2F33]" />
               <span>سند رسمی قطعه سرام</span>
             </button>
 
@@ -286,7 +286,7 @@ export default function ProformaDossierPage({
               type="button"
               disabled={busyAction !== null}
               onClick={() => void handleConvertCurrency()}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-slate-200 bg-white text-slate-700 hover:border-[#E56B1E] hover:text-[#E56B1E] text-xs font-semibold cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-crm-g200 bg-white text-crm-g700 hover:border-[#E56B1E] hover:text-[#E56B1E] text-xs font-semibold cursor-pointer whitespace-nowrap"
             >
               <ArrowLeftRight className="w-3.5 h-3.5" />
               <span>تبدیل به {proforma.currency === 'TOMAN' ? 'ریال' : 'تومان'}</span>
@@ -296,7 +296,7 @@ export default function ProformaDossierPage({
               type="button"
               disabled={busyAction !== null}
               onClick={() => void handleDuplicateProforma()}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-slate-200 bg-white text-slate-700 hover:border-[#E56B1E] hover:text-[#E56B1E] text-xs font-semibold cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-crm-g200 bg-white text-crm-g700 hover:border-[#E56B1E] hover:text-[#E56B1E] text-xs font-semibold cursor-pointer whitespace-nowrap"
             >
               {busyAction === 'reorder' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Repeat className="w-3.5 h-3.5" />}
               <span>تکرار پیش‌فاکتور</span>
@@ -306,9 +306,9 @@ export default function ProformaDossierPage({
               <button
                 type="button"
                 onClick={() => onOpenDossier('order', linkedOrder.id)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[#1c2841] text-white text-xs font-semibold hover:bg-[#263659] cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[#2E2F33] text-white text-xs font-semibold hover:bg-[#263659] cursor-pointer whitespace-nowrap"
               >
-                <CheckCircle2 className="w-3.5 h-3.5 text-teal-300" />
+                <CheckCircle2 className="w-3.5 h-3.5 text-crm-brand-line" />
                 <span>مشاهده سفارش {linkedOrder.orderNumber}</span>
               </button>
             ) : (
@@ -316,7 +316,7 @@ export default function ProformaDossierPage({
                 type="button"
                 disabled={busyAction !== null}
                 onClick={() => void handleConvertToOrder()}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[#E56B1E] hover:bg-[#c85612] text-white text-xs font-semibold cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[#E56B1E] hover:bg-[#B4501A] text-white text-xs font-semibold cursor-pointer whitespace-nowrap"
               >
                 {busyAction === 'order' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ShoppingCart className="w-3.5 h-3.5" />}
                 <span>تبدیل به سفارش</span>
@@ -331,101 +331,101 @@ export default function ProformaDossierPage({
           {/* RIGHT RAIL */}
           <aside className="lg:col-span-4 space-y-4">
             {/* Financial Breakdown Card */}
-            <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-3">
+            <div className="bg-white border border-crm-g200 rounded-lg p-4 space-y-3">
               <div className="flex items-center justify-between">
-                <h3 className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                  <FileText className="w-4 h-4 text-slate-400" />
+                <h3 className="text-xs font-bold text-crm-g800 flex items-center gap-1.5">
+                  <FileText className="w-4 h-4 text-crm-g400" />
                   <span>خلاصه مالی پیش‌فاکتور</span>
                 </h3>
                 {isLocked && (
-                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700">
+                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-crm-warning">
                     <Lock className="w-3 h-3" />
                     قیمت قفل‌شده
                   </span>
                 )}
               </div>
 
-              <div className="divide-y divide-slate-100 text-xs">
+              <div className="divide-y divide-crm-g100 text-xs">
                 <div className="py-1.5 flex justify-between">
-                  <span className="text-slate-500">جمع کل اقلام</span>
-                  <span className="font-semibold text-slate-800 tabular-nums">
+                  <span className="text-crm-g500">جمع کل اقلام</span>
+                  <span className="font-semibold text-crm-g800 tabular-nums">
                     {formatCurrency(proforma.subtotal, proforma.currency)}
                   </span>
                 </div>
                 {proforma.discount > 0 && (
                   <div className="py-1.5 flex justify-between">
-                    <span className="text-slate-500">تخفیف</span>
-                    <span className="font-semibold text-rose-600 tabular-nums">
+                    <span className="text-crm-g500">تخفیف</span>
+                    <span className="font-semibold text-crm-danger tabular-nums">
                       -{formatCurrency(proforma.discount, proforma.currency)}
                     </span>
                   </div>
                 )}
                 {proforma.additions > 0 && (
                   <div className="py-1.5 flex justify-between">
-                    <span className="text-slate-500">اضافات / حمل</span>
-                    <span className="font-semibold text-slate-800 tabular-nums">
+                    <span className="text-crm-g500">اضافات / حمل</span>
+                    <span className="font-semibold text-crm-g800 tabular-nums">
                       +{formatCurrency(proforma.additions, proforma.currency)}
                     </span>
                   </div>
                 )}
                 <div className="py-1.5 flex justify-between">
-                  <span className="text-slate-500">
+                  <span className="text-crm-g500">
                     ارزش افزوده ({proforma.taxEnabled ? `${toPersianDigits(proforma.taxPercent)}٪` : 'معاف'})
                   </span>
-                  <span className="font-semibold text-slate-800 tabular-nums">
+                  <span className="font-semibold text-crm-g800 tabular-nums">
                     {formatCurrency(proforma.taxAmount, proforma.currency)}
                   </span>
                 </div>
                 <div className="py-2 flex justify-between text-sm">
-                  <span className="font-bold text-slate-900">مبلغ قابل پرداخت</span>
+                  <span className="font-bold text-crm-g900">مبلغ قابل پرداخت</span>
                   <span className="font-extrabold text-[#E56B1E] tabular-nums">
                     {formatCurrency(proforma.payableAmount, proforma.currency)}
                   </span>
                 </div>
               </div>
 
-              <div className="pt-2 border-t border-slate-100 text-xs space-y-1.5">
+              <div className="pt-2 border-t border-crm-g100 text-xs space-y-1.5">
                 <div className="flex justify-between">
-                  <span className="text-slate-500">تاریخ صدور</span>
-                  <span className="font-medium text-slate-800 tabular-nums">{toPersianDigits(proforma.issueDateJalali)}</span>
+                  <span className="text-crm-g500">تاریخ صدور</span>
+                  <span className="font-medium text-crm-g800 tabular-nums">{toPersianDigits(proforma.issueDateJalali)}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-slate-500">اعتبار پیش‌فاکتور تا</span>
-                  <span className="font-medium text-slate-800 tabular-nums">
+                  <span className="text-crm-g500">اعتبار پیش‌فاکتور تا</span>
+                  <span className="font-medium text-crm-g800 tabular-nums">
                     {formatExactPersianDateTime(proforma.priceValidityDate) || toPersianDigits(proforma.validUntilJalali)}
                   </span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-slate-500">مهر روی پیش‌فاکتور</span>
-                  <span className="font-medium text-slate-600">بدون مهر (طبق الگوی رسمی قطعه سرام)</span>
+                  <span className="text-crm-g500">مهر روی پیش‌فاکتور</span>
+                  <span className="font-medium text-crm-g600">بدون مهر (طبق الگوی رسمی قطعه سرام)</span>
                 </div>
               </div>
 
               {/* Create Revision Control */}
-              <div className="pt-2 border-t border-slate-100">
+              <div className="pt-2 border-t border-crm-g100">
                 <button
                   type="button"
                   onClick={() => setShowRevisionForm((v) => !v)}
-                  className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-md border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                  className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-md border border-crm-g200 text-xs font-semibold text-crm-g700 hover:bg-crm-g50 cursor-pointer"
                 >
                   <GitBranch className="w-3.5 h-3.5 text-[#E56B1E]" />
                   <span>ثبت نسخه اصلاحی (Revision)</span>
                 </button>
                 {showRevisionForm && (
-                  <form onSubmit={handleCreateRevision} className="mt-2.5 p-2.5 bg-slate-50 border border-slate-200 rounded space-y-2">
+                  <form onSubmit={handleCreateRevision} className="mt-2.5 p-2.5 bg-crm-g50 border border-crm-g200 rounded space-y-2">
                     <input
                       type="text"
                       value={revisionReason}
                       onChange={(e) => setRevisionReason(e.target.value)}
                       placeholder="علت صدور نسخه اصلاحی (مثلاً تغییر تعداد یا تخفیف)..."
-                      className="w-full text-xs bg-white border border-slate-200 rounded px-2.5 py-1.5"
+                      className="w-full text-xs bg-white border border-crm-g200 rounded px-2.5 py-1.5"
                       required
                     />
                     <div className="flex justify-end gap-2">
-                      <button type="button" onClick={() => setShowRevisionForm(false)} className="text-xs text-slate-500 cursor-pointer">
+                      <button type="button" onClick={() => setShowRevisionForm(false)} className="text-xs text-crm-g500 cursor-pointer">
                         انصراف
                       </button>
-                      <button type="submit" disabled={busyAction === 'revision'} className="px-3 py-1 rounded bg-[#1c2841] text-white text-xs font-semibold cursor-pointer">
+                      <button type="submit" disabled={busyAction === 'revision'} className="px-3 py-1 rounded bg-[#2E2F33] text-white text-xs font-semibold cursor-pointer">
                         ذخیره نسخه
                       </button>
                     </div>
@@ -435,10 +435,10 @@ export default function ProformaDossierPage({
             </div>
 
             {/* Buyer & Linked Customer Card */}
-            <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-3">
+            <div className="bg-white border border-crm-g200 rounded-lg p-4 space-y-3">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                  <User className="w-4 h-4 text-slate-400" />
+                <span className="text-xs font-bold text-crm-g800 flex items-center gap-1.5">
+                  <User className="w-4 h-4 text-crm-g400" />
                   مشخصات خریدار
                 </span>
                 {linkedContact && (
@@ -452,9 +452,9 @@ export default function ProformaDossierPage({
                   </button>
                 )}
               </div>
-              <div className="text-sm font-bold text-slate-900">{proforma.buyer?.name}</div>
+              <div className="text-sm font-bold text-crm-g900">{proforma.buyer?.name}</div>
               {proforma.buyer?.companyName && (
-                <div className="text-xs text-slate-500">{proforma.buyer.companyName}</div>
+                <div className="text-xs text-crm-g500">{proforma.buyer.companyName}</div>
               )}
               <QuickCommRow
                 mobile={proforma.buyer?.mobile || proforma.buyer?.phone || linkedContact?.mobile}
@@ -467,19 +467,19 @@ export default function ProformaDossierPage({
 
             {/* Version History Card */}
             {versions.length > 0 && (
-              <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-2.5">
-                <h3 className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                  <GitBranch className="w-4 h-4 text-slate-400" />
+              <div className="bg-white border border-crm-g200 rounded-lg p-4 space-y-2.5">
+                <h3 className="text-xs font-bold text-crm-g800 flex items-center gap-1.5">
+                  <GitBranch className="w-4 h-4 text-crm-g400" />
                   <span>تاریخچه نسخه‌های پیش‌فاکتور ({toPersianDigits(versions.length)})</span>
                 </h3>
-                <div className="divide-y divide-slate-100 text-xs">
+                <div className="divide-y divide-crm-g100 text-xs">
                   {versions.map((v: any) => (
                     <div key={v.id} className="py-2">
-                      <div className="flex justify-between font-semibold text-slate-800">
+                      <div className="flex justify-between font-semibold text-crm-g800">
                         <span>نسخه v{toPersianDigits(v.versionNumber)}</span>
                         <span className="tabular-nums">{formatCurrency(v.payableAmount, v.currency)}</span>
                       </div>
-                      <div className="text-[11px] text-slate-500 mt-0.5">{v.reason}</div>
+                      <div className="text-[11px] text-crm-g500 mt-0.5">{v.reason}</div>
                     </div>
                   ))}
                 </div>
@@ -490,16 +490,16 @@ export default function ProformaDossierPage({
           {/* LEFT MAIN WORKSPACE */}
           <main className="lg:col-span-8 space-y-5">
             {/* Proforma Items Table */}
-            <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
-              <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
-                <h3 className="text-xs font-bold text-slate-800">
+            <div className="bg-white border border-crm-g200 rounded-lg overflow-hidden">
+              <div className="px-4 py-3 border-b border-crm-g100 flex items-center justify-between">
+                <h3 className="text-xs font-bold text-crm-g800">
                   اقلام پیش‌فاکتور ({toPersianDigits(proforma.items.length)} ردیف)
                 </h3>
-                <span className="text-[11px] text-slate-500">واحد: {currencyLabel}</span>
+                <span className="text-[11px] text-crm-g500">واحد: {currencyLabel}</span>
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-xs text-right">
-                  <thead className="bg-slate-50 text-slate-500 border-b border-slate-200">
+                  <thead className="bg-crm-g50 text-crm-g500 border-b border-crm-g200">
                     <tr>
                       <th className="py-2.5 px-3 font-semibold">#</th>
                       <th className="py-2.5 px-3 font-semibold">شرح کالا / کد</th>
@@ -509,24 +509,24 @@ export default function ProformaDossierPage({
                       <th className="py-2.5 px-3 font-semibold text-left">مبلغ کل</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody className="divide-y divide-crm-g100">
                     {proforma.items.map((item, idx) => (
-                      <tr key={item.id || idx} className="hover:bg-slate-50/70">
-                        <td className="py-2.5 px-3 text-slate-400 tabular-nums">{toPersianDigits(idx + 1)}</td>
+                      <tr key={item.id || idx} className="hover:bg-crm-g50/70">
+                        <td className="py-2.5 px-3 text-crm-g400 tabular-nums">{toPersianDigits(idx + 1)}</td>
                         <td className="py-2.5 px-3">
-                          <div className="font-semibold text-slate-900">{item.title}</div>
-                          {item.sku && <div className="text-[11px] font-mono text-slate-400">{item.sku}</div>}
+                          <div className="font-semibold text-crm-g900">{item.title}</div>
+                          {item.sku && <div className="text-[11px] font-mono text-crm-g400">{item.sku}</div>}
                         </td>
                         <td className="py-2.5 px-3 text-center tabular-nums">
                           {toPersianDigits(item.quantity)} {item.unit}
                         </td>
-                        <td className="py-2.5 px-3 text-left tabular-nums text-slate-700">
+                        <td className="py-2.5 px-3 text-left tabular-nums text-crm-g700">
                           {formatCurrency(item.unitPrice, proforma.currency)}
                         </td>
-                        <td className="py-2.5 px-3 text-center tabular-nums text-slate-600">
+                        <td className="py-2.5 px-3 text-center tabular-nums text-crm-g600">
                           {item.discountPercent ? `${toPersianDigits(item.discountPercent)}٪` : '—'}
                         </td>
-                        <td className="py-2.5 px-3 text-left tabular-nums font-bold text-slate-900">
+                        <td className="py-2.5 px-3 text-left tabular-nums font-bold text-crm-g900">
                           {formatCurrency(item.totalPrice, proforma.currency)}
                         </td>
                       </tr>
@@ -535,8 +535,8 @@ export default function ProformaDossierPage({
                 </table>
               </div>
               {proforma.notes && (
-                <div className="px-4 py-3 bg-slate-50 border-t border-slate-100 text-xs text-slate-600">
-                  <span className="font-bold text-slate-700 ml-1">توضیحات سند:</span>
+                <div className="px-4 py-3 bg-crm-g50 border-t border-crm-g100 text-xs text-crm-g600">
+                  <span className="font-bold text-crm-g700 ml-1">توضیحات سند:</span>
                   {proforma.notes}
                 </div>
               )}
@@ -582,21 +582,21 @@ export default function ProformaDossierPage({
 
       {/* Official Qateh Seram Proforma Print/Preview Overlay */}
       {showOfficialPrint && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-crm-g900/60 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-lg shadow-2xl w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden">
-            <div className="bg-[#1c2841] text-white px-5 py-3 flex items-center justify-between">
+            <div className="bg-[#2E2F33] text-white px-5 py-3 flex items-center justify-between">
               <span className="text-sm font-bold">
                 پیش‌نمایش رسمی پیش‌فاکتور قطعه سرام #{toPersianDigits(proforma.proformaSerial)}
               </span>
               <button
                 type="button"
                 onClick={() => setShowOfficialPrint(false)}
-                className="p-1 text-slate-300 hover:text-white cursor-pointer"
+                className="p-1 text-crm-g300 hover:text-white cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <div className="overflow-y-auto p-6 bg-slate-100">
+            <div className="overflow-y-auto p-6 bg-crm-g100">
               <OfficialProformaDocument
                 proforma={proforma}
                 seller={bootstrap.sellerProfile}

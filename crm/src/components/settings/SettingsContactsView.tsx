@@ -8,8 +8,8 @@ import { toPersianDigits } from '../../utils/persian';
 const COLOR_PALETTE = [
   '#f28b82', // coral / pink (default from screenshot)
   '#000000', // black
-  '#009688', // teal
-  '#0288d1', // blue
+  '#E56B1E', // teal
+  '#2F6690', // blue
   '#7b1fa2', // purple
   '#fbc02d', // amber
   '#388e3c', // green
@@ -161,17 +161,17 @@ export default function SettingsContactsView({
   };
 
   return (
-    <div className="flex-1 flex flex-col bg-[#f8fafc] text-right font-sans min-h-screen select-none" dir="rtl">
+    <div className="flex-1 flex flex-col bg-[#F6F6F7] text-right font-sans min-h-screen select-none" dir="rtl">
       {/* Toast */}
       {toastMessage && (
-        <div className="fixed bottom-6 left-6 z-50 bg-slate-900 text-white px-4 py-2.5 rounded-lg shadow-xl text-xs font-bold flex items-center gap-2 animate-in fade-in slide-in-from-bottom-2">
-          <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+        <div className="fixed bottom-6 left-6 z-50 bg-crm-g900 text-white px-4 py-2.5 rounded-lg shadow-xl text-xs font-bold flex items-center gap-2 animate-in fade-in slide-in-from-bottom-2">
+          <CheckCircle2 className="w-4 h-4 text-crm-success" />
           <span>{toastMessage}</span>
         </div>
       )}
 
       {/* Top Tabs Bar - Matching Image 1 and Image 3 */}
-      <div className="bg-white border-b border-slate-200 px-6 pt-3 flex items-center justify-between shadow-2xs">
+      <div className="bg-white border-b border-crm-g200 px-6 pt-3 flex items-center justify-between shadow-2xs">
         <div className="flex items-center gap-8 text-xs font-bold">
           {/* Tab: گروه‌بندی */}
           <button
@@ -179,13 +179,13 @@ export default function SettingsContactsView({
             onClick={() => setSubTab('segment')}
             className={`pb-3 px-1 transition-colors cursor-pointer relative ${
               subTab === 'segment'
-                ? 'text-slate-900 font-black'
-                : 'text-slate-500 hover:text-slate-800'
+                ? 'text-crm-g900 font-black'
+                : 'text-crm-g500 hover:text-crm-g800'
             }`}
           >
             <span>گروه‌بندی</span>
             {subTab === 'segment' && (
-              <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#009688] rounded-full" />
+              <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#E56B1E] rounded-full" />
             )}
           </button>
 
@@ -195,13 +195,13 @@ export default function SettingsContactsView({
             onClick={() => setSubTab('contactSettings')}
             className={`pb-3 px-1 transition-colors cursor-pointer relative ${
               subTab === 'contactSettings'
-                ? 'text-slate-900 font-black'
-                : 'text-slate-500 hover:text-slate-800'
+                ? 'text-crm-g900 font-black'
+                : 'text-crm-g500 hover:text-crm-g800'
             }`}
           >
             <span>تنظیمات</span>
             {subTab === 'contactSettings' && (
-              <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#009688] rounded-full" />
+              <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#E56B1E] rounded-full" />
             )}
           </button>
         </div>
@@ -213,7 +213,7 @@ export default function SettingsContactsView({
             {segments.map((seg) => (
               <div
                 key={seg.id}
-                className="relative flex items-center border border-slate-200 bg-white rounded px-2.5 py-1 text-xs text-slate-700 shadow-2xs"
+                className="relative flex items-center border border-crm-g200 bg-white rounded px-2.5 py-1 text-xs text-crm-g700 shadow-2xs"
               >
                 {/* 3-dots action menu */}
                 <button
@@ -221,35 +221,35 @@ export default function SettingsContactsView({
                   onClick={() =>
                     setActiveDropdownId(activeDropdownId === seg.id ? null : seg.id)
                   }
-                  className="p-0.5 hover:bg-slate-100 rounded text-slate-400 hover:text-slate-700 ml-2 cursor-pointer"
+                  className="p-0.5 hover:bg-crm-g100 rounded text-crm-g400 hover:text-crm-g700 ml-2 cursor-pointer"
                 >
                   <MoreHorizontal className="w-3.5 h-3.5" />
                 </button>
 
                 {/* Dropdown Menu */}
                 {activeDropdownId === seg.id && (
-                  <div className="absolute top-full left-0 mt-1 w-28 bg-white rounded-md shadow-lg border border-slate-200 py-1 z-30 text-right text-xs">
+                  <div className="absolute top-full left-0 mt-1 w-28 bg-white rounded-md shadow-lg border border-crm-g200 py-1 z-30 text-right text-xs">
                     <button
                       type="button"
                       onClick={() => handleOpenEditModal(seg)}
-                      className="w-full px-3 py-1.5 hover:bg-slate-50 flex items-center justify-between text-slate-700 cursor-pointer"
+                      className="w-full px-3 py-1.5 hover:bg-crm-g50 flex items-center justify-between text-crm-g700 cursor-pointer"
                     >
                       <span>ویرایش</span>
-                      <Edit2 className="w-3 h-3 text-slate-400" />
+                      <Edit2 className="w-3 h-3 text-crm-g400" />
                     </button>
                     <button
                       type="button"
                       onClick={() => handleDeleteSegment(seg.id)}
-                      className="w-full px-3 py-1.5 hover:bg-rose-50 flex items-center justify-between text-rose-600 cursor-pointer"
+                      className="w-full px-3 py-1.5 hover:bg-crm-danger-soft flex items-center justify-between text-crm-danger cursor-pointer"
                     >
                       <span>حذف</span>
-                      <Trash2 className="w-3 h-3 text-rose-400" />
+                      <Trash2 className="w-3 h-3 text-crm-danger" />
                     </button>
                   </div>
                 )}
 
                 {/* Tag label with count and color circle dot */}
-                <span className="font-medium text-slate-800 ml-2">
+                <span className="font-medium text-crm-g800 ml-2">
                   {seg.title} ({toPersianDigits(seg.count)})
                 </span>
                 <span
@@ -263,7 +263,7 @@ export default function SettingsContactsView({
             <button
               type="button"
               onClick={handleOpenAddModal}
-              className="flex items-center gap-1.5 border border-[#009688] text-[#009688] hover:bg-teal-50 px-3 py-1 rounded text-xs font-bold transition-colors cursor-pointer"
+              className="flex items-center gap-1.5 border border-[#E56B1E] text-[#E56B1E] hover:bg-crm-brand-soft px-3 py-1 rounded text-xs font-bold transition-colors cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>افزودن گروه بندی جدید</span>
@@ -278,7 +278,7 @@ export default function SettingsContactsView({
           // Content for گروه‌بندی
           <div className="max-w-4xl mx-auto">
             {segments.length === 0 && (
-              <div className="bg-white border border-slate-200 rounded-lg p-12 text-center text-slate-400 text-xs">
+              <div className="bg-white border border-crm-g200 rounded-lg p-12 text-center text-crm-g400 text-xs">
                 هنوز گروه‌بندی‌ای تعریف نشده است. با کلیک بر روی «افزودن گروه بندی جدید» اولین گروه را بسازید.
               </div>
             )}
@@ -286,7 +286,7 @@ export default function SettingsContactsView({
         ) : (
           // Content for تنظیمات - Matching Image 3
           <div className="max-w-4xl mx-auto pt-4">
-            <label className="flex items-center gap-3 cursor-pointer text-slate-800 text-xs font-medium">
+            <label className="flex items-center gap-3 cursor-pointer text-crm-g800 text-xs font-medium">
               <input
                 type="checkbox"
                 checked={settingsConfig.allowDuplicateContact}
@@ -305,7 +305,7 @@ export default function SettingsContactsView({
                       : 'ثبت شخص تکراری در سرور غیرفعال شد.'
                   );
                 }}
-                className="w-4 h-4 rounded border-slate-300 text-[#009688] focus:ring-[#009688] cursor-pointer"
+                className="w-4 h-4 rounded border-crm-g300 text-[#E56B1E] focus:ring-[#E56B1E] cursor-pointer"
               />
               <span>اجازه ثبت شخص تکراری داده شود</span>
             </label>
@@ -318,12 +318,12 @@ export default function SettingsContactsView({
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-2xs p-4 animate-in fade-in">
           <div className="bg-white w-full max-w-lg shadow-2xl rounded-none overflow-hidden flex flex-col text-right font-sans text-xs">
             {/* Modal Header */}
-            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100">
-              <h3 className="text-sm font-bold text-slate-800">گروه‌بندی ها</h3>
+            <div className="flex items-center justify-between px-6 py-4 border-b border-crm-g100">
+              <h3 className="text-sm font-bold text-crm-g800">گروه‌بندی ها</h3>
               <button
                 type="button"
                 onClick={() => setIsModalOpen(false)}
-                className="text-slate-400 hover:text-slate-600 cursor-pointer"
+                className="text-crm-g400 hover:text-crm-g600 cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -334,7 +334,7 @@ export default function SettingsContactsView({
               <div className="p-6 space-y-5">
                 {/* Title */}
                 <div>
-                  <label className="block text-slate-700 text-xs mb-1.5">
+                  <label className="block text-crm-g700 text-xs mb-1.5">
                     عنوان
                   </label>
                   <input
@@ -344,19 +344,19 @@ export default function SettingsContactsView({
                       setFormData({ ...formData, title: e.target.value })
                     }
                     placeholder=""
-                    className="w-full px-3 py-2 border border-slate-300 rounded-none bg-white text-slate-800 text-xs focus:outline-none focus:border-[#009688]"
+                    className="w-full px-3 py-2 border border-crm-g300 rounded-none bg-white text-crm-g800 text-xs focus:outline-none focus:border-[#E56B1E]"
                     autoFocus
                   />
                 </div>
 
                 {/* Background color */}
-                <div className="relative flex items-center justify-between pt-1 pb-2 border-b border-slate-100">
-                  <span className="text-slate-700 text-xs">رنگ پس زمینه</span>
+                <div className="relative flex items-center justify-between pt-1 pb-2 border-b border-crm-g100">
+                  <span className="text-crm-g700 text-xs">رنگ پس زمینه</span>
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
                       onClick={() => setShowColorPicker(!showColorPicker)}
-                      className="w-6 h-6 rounded-none border border-slate-300 shadow-2xs cursor-pointer transition-transform hover:scale-105"
+                      className="w-6 h-6 rounded-none border border-crm-g300 shadow-2xs cursor-pointer transition-transform hover:scale-105"
                       style={{ backgroundColor: formData.color }}
                       title="انتخاب رنگ"
                     />
@@ -364,7 +364,7 @@ export default function SettingsContactsView({
 
                   {/* Color Palette Popover */}
                   {showColorPicker && (
-                    <div className="absolute left-0 top-10 bg-white border border-slate-200 shadow-lg p-2 flex gap-1.5 z-40">
+                    <div className="absolute left-0 top-10 bg-white border border-crm-g200 shadow-lg p-2 flex gap-1.5 z-40">
                       {COLOR_PALETTE.map((c) => (
                         <button
                           key={c}
@@ -375,7 +375,7 @@ export default function SettingsContactsView({
                           }}
                           className={`w-5 h-5 cursor-pointer border ${
                             formData.color === c
-                              ? 'border-slate-800 ring-2 ring-slate-400'
+                              ? 'border-crm-g800 ring-2 ring-crm-g400'
                               : 'border-transparent'
                           }`}
                           style={{ backgroundColor: c }}
@@ -387,7 +387,7 @@ export default function SettingsContactsView({
 
                 {/* Checkboxes matching Image 2 */}
                 <div className="space-y-4 pt-2">
-                  <label className="flex items-center gap-3 cursor-pointer text-slate-700">
+                  <label className="flex items-center gap-3 cursor-pointer text-crm-g700">
                     <input
                       type="checkbox"
                       checked={formData.showInContactForm}
@@ -397,12 +397,12 @@ export default function SettingsContactsView({
                           showInContactForm: e.target.checked,
                         })
                       }
-                      className="w-4 h-4 rounded-none accent-[#009688] cursor-pointer"
+                      className="w-4 h-4 rounded-none accent-[#E56B1E] cursor-pointer"
                     />
                     <span>نمایش این گروه در لیست گروهبندی فرم درج شخص</span>
                   </label>
 
-                  <label className="flex items-center gap-3 cursor-pointer text-slate-700">
+                  <label className="flex items-center gap-3 cursor-pointer text-crm-g700">
                     <input
                       type="checkbox"
                       checked={formData.showInDealForm}
@@ -412,12 +412,12 @@ export default function SettingsContactsView({
                           showInDealForm: e.target.checked,
                         })
                       }
-                      className="w-4 h-4 rounded-none accent-[#009688] cursor-pointer"
+                      className="w-4 h-4 rounded-none accent-[#E56B1E] cursor-pointer"
                     />
                     <span>نمایش این گروه در لیست گروهبندی فرم درج معامله</span>
                   </label>
 
-                  <label className="flex items-center gap-3 cursor-pointer text-slate-700">
+                  <label className="flex items-center gap-3 cursor-pointer text-crm-g700">
                     <input
                       type="checkbox"
                       checked={formData.showInCardForm}
@@ -427,7 +427,7 @@ export default function SettingsContactsView({
                           showInCardForm: e.target.checked,
                         })
                       }
-                      className="w-4 h-4 rounded-none accent-[#009688] cursor-pointer"
+                      className="w-4 h-4 rounded-none accent-[#E56B1E] cursor-pointer"
                     />
                     <span>نمایش این گروه در لیست گروهبندی فرم درج کارت</span>
                   </label>

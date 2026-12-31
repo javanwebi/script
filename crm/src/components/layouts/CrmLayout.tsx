@@ -135,17 +135,17 @@ export function CrmLayout({
       {/* Mobile Drawer */}
       <Sheet open={mobileDrawerOpen} onOpenChange={setMobileDrawerOpen}>
         <SheetTrigger asChild>
-          <button className="p-2 text-slate-500 hover:text-slate-800 lg:hidden" aria-label="باز کردن منو">
+          <button className="p-2 text-crm-g500 hover:text-crm-g800 lg:hidden" aria-label="باز کردن منو">
             <Menu className="w-5 h-5" />
           </button>
         </SheetTrigger>
-        <SheetContent className="w-[280px] bg-white border-l border-slate-200 p-0 rtl">
-          <SheetHeader className="px-4 py-3 border-b border-slate-100">
+        <SheetContent className="w-[280px] bg-white border-l border-crm-g200 p-0 rtl">
+          <SheetHeader className="px-4 py-3 border-b border-crm-g100">
             <div className="flex items-center gap-2">
               <div className="w-8 h-8 rounded-lg bg-[#E56B1E] flex items-center justify-center text-white font-bold text-xs">
                 C
               </div>
-              <span className="font-bold text-slate-900">CRM صنعت‌پیش</span>
+              <span className="font-bold text-crm-g900">CRM صنعت‌پیش</span>
             </div>
           </SheetHeader>
           <SheetContent className="p-0">
@@ -163,7 +163,7 @@ export function CrmLayout({
                       'w-full flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors',
                       isActive
                         ? 'bg-[#E56B1E]/10 text-[#E56B1E] border-r-2 border-[#E56B1E]'
-                        : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900',
+                        : 'text-crm-g600 hover:bg-crm-g50 hover:text-crm-g900',
                     )}
                   >
                     <item.icon className="w-5 h-5" />
@@ -175,7 +175,7 @@ export function CrmLayout({
                 );
               })}
             </nav>
-            <div className="p-4 border-t border-slate-100">
+            <div className="p-4 border-t border-crm-g100">
               <Separator orientation="horizontal" className="my-3" />
               <div className="flex items-center gap-3 p-2">
                 <Avatar className="h-8 w-8">
@@ -184,10 +184,10 @@ export function CrmLayout({
                   </AvatarFallback>
                 </Avatar>
                 <div className="overflow-hidden">
-                  <div className="text-sm font-medium text-slate-900 truncate">
+                  <div className="text-sm font-medium text-crm-g900 truncate">
                     {session?.user.fullName || 'کاربر'}
                   </div>
-                  <div className="text-xs text-slate-500 truncate">
+                  <div className="text-xs text-crm-g500 truncate">
                     {roleBadges[session?.effective.roleCodes?.[0] || ''] || session?.effective.roleCodes?.[0] || ''}
                   </div>
                 </div>
@@ -213,24 +213,24 @@ export function CrmLayout({
       {/* Desktop Sidebar (always visible on lg+) */}
       <aside
         className={cn(
-          'hidden lg:flex inset-y-0 right-0 z-40 w-64 bg-white border-l border-slate-200 flex flex-col',
+          'hidden lg:flex inset-y-0 right-0 z-40 w-64 bg-white border-l border-crm-g200 flex flex-col',
           isSidebarExpanded ? '' : 'w-16',
         )}
         aria-label="منو اصلی CRM"
       >
-        <div className="flex items-center justify-between h-12 px-4 border-b border-slate-100">
+        <div className="flex items-center justify-between h-12 px-4 border-b border-crm-g100">
           <div className="flex items-center gap-2">
             <div className="w-8 h-8 rounded-lg bg-[#E56B1E] flex items-center justify-center text-white font-bold text-xs">
               C
             </div>
             {isSidebarExpanded && (
-              <span className="font-bold text-slate-900">CRM صنعت‌پیش</span>
+              <span className="font-bold text-crm-g900">CRM صنعت‌پیش</span>
             )}
           </div>
           <button
             onClick={onToggleExpand}
             className={cn(
-              'p-2 text-slate-500 hover:text-slate-800 rtl-aware',
+              'p-2 text-crm-g500 hover:text-crm-g800 rtl-aware',
               isSidebarExpanded ? 'hidden' : '',
             )}
             aria-label="بستن منو"
@@ -250,7 +250,7 @@ export function CrmLayout({
                   'w-full flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors',
                   isActive
                     ? 'bg-[#E56B1E]/10 text-[#E56B1E] border-r-2 border-[#E56B1E]'
-                    : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900',
+                    : 'text-crm-g600 hover:bg-crm-g50 hover:text-crm-g900',
                 )}
               >
                 <item.icon className={cn('w-5 h-5', !isSidebarExpanded && 'mx-auto')} />
@@ -263,7 +263,7 @@ export function CrmLayout({
           })}
         </nav>
 
-        <div className="p-4 border-t border-slate-100">
+        <div className="p-4 border-t border-crm-g100">
           <Separator orientation="horizontal" className="my-3" />
           <div className="flex items-center gap-3 p-2">
             <Avatar className="h-8 w-8">
@@ -273,10 +273,10 @@ export function CrmLayout({
             </Avatar>
             {isSidebarExpanded && (
               <div className="overflow-hidden">
-                <div className="text-sm font-medium text-slate-900 truncate">
+                <div className="text-sm font-medium text-crm-g900 truncate">
                   {session?.user.fullName || 'کاربر'}
                 </div>
-                <div className="text-xs text-slate-500 truncate">
+                <div className="text-xs text-crm-g500 truncate">
                   {roleBadges[session?.effective.roleCodes?.[0] || ''] || session?.effective.roleCodes?.[0] || ''}
                 </div>
               </div>
@@ -302,17 +302,17 @@ export function CrmLayout({
           isSidebarExpanded ? 'lg:mr-[calc(100%-16rem)]' : 'lg:mr-16',
         )}
       >
-        <header className="h-14 border-b border-slate-100 bg-white flex items-center justify-between px-4 shrink-0">
+        <header className="h-14 border-b border-crm-g100 bg-white flex items-center justify-between px-4 shrink-0">
           <div className="flex items-center gap-3">
             <button
               onClick={onToggleExpand}
-              className="p-2 text-slate-500 hover:text-slate-800 lg:hidden"
+              className="p-2 text-crm-g500 hover:text-crm-g800 lg:hidden"
             >
               <Menu className="w-5 h-5" />
             </button>
             <button
               onClick={onToggleExpand}
-              className="p-2 text-slate-500 hover:text-slate-800 hidden lg:block"
+              className="p-2 text-crm-g500 hover:text-crm-g800 hidden lg:block"
               aria-label="توسعه/بستن نوار کناری"
             >
               <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -320,7 +320,7 @@ export function CrmLayout({
               </svg>
             </button>
             {isSidebarExpanded || true && (
-              <h1 className="text-lg font-bold text-slate-900 truncate max-w-xs">
+              <h1 className="text-lg font-bold text-crm-g900 truncate max-w-xs">
                 {activeItem?.label || 'میزکار'}
               </h1>
             )}

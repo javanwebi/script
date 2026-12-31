@@ -52,16 +52,16 @@ const CHANNEL_LABELS: Record<string, string> = {
 const EDITABLE_INQUIRY_STATUSES = new Set(['new', 'reviewing', 'technical_check', 'supply_check', 'pricing', 'proforma_ready', 'converted', 'cancelled']);
 
 const STATUS_LABELS: Record<string, { label: string; cls: string }> = {
-  new: { label: 'جدید', cls: 'bg-blue-50 text-blue-700 border-blue-200' },
-  reviewing: { label: 'در حال بررسی', cls: 'bg-amber-50 text-amber-700 border-amber-200' },
-  technical_check: { label: 'بررسی فنی', cls: 'bg-purple-50 text-purple-700 border-purple-200' },
-  supply_check: { label: 'بررسی تأمین', cls: 'bg-orange-50 text-orange-700 border-orange-200' },
-  pricing: { label: 'قیمت‌گذاری', cls: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
-  proforma_ready: { label: 'آماده ادامه فروش', cls: 'bg-teal-50 text-teal-700 border-teal-200' },
-  revision_requested: { label: 'اصلاح قیمت درخواستی', cls: 'bg-rose-50 text-rose-700 border-rose-200' },
-  waiting_customer: { label: 'منتظر تصمیم مشتری', cls: 'bg-slate-50 text-slate-600 border-slate-200' },
-  converted: { label: 'تبدیل‌شده', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
-  cancelled: { label: 'لغوشده', cls: 'bg-slate-100 text-slate-600 border-slate-200' },
+  new: { label: 'جدید', cls: 'bg-crm-info-soft text-crm-info border-crm-info-soft' },
+  reviewing: { label: 'در حال بررسی', cls: 'bg-crm-warning-soft text-crm-warning border-crm-warning-soft' },
+  technical_check: { label: 'بررسی فنی', cls: 'bg-crm-info-soft text-crm-info border-crm-info-soft' },
+  supply_check: { label: 'بررسی تأمین', cls: 'bg-crm-brand-soft text-crm-brand-hover border-crm-brand-line' },
+  pricing: { label: 'قیمت‌گذاری', cls: 'bg-crm-info-soft text-crm-info border-crm-info-soft' },
+  proforma_ready: { label: 'آماده ادامه فروش', cls: 'bg-crm-brand-soft text-crm-brand-hover border-crm-brand-line' },
+  revision_requested: { label: 'اصلاح قیمت درخواستی', cls: 'bg-crm-danger-soft text-crm-danger border-crm-danger-soft' },
+  waiting_customer: { label: 'منتظر تصمیم مشتری', cls: 'bg-crm-g50 text-crm-g600 border-crm-g200' },
+  converted: { label: 'تبدیل‌شده', cls: 'bg-crm-success-soft text-crm-success border-crm-success-soft' },
+  cancelled: { label: 'لغوشده', cls: 'bg-crm-g100 text-crm-g600 border-crm-g200' },
 };
 
 export default function InquiriesInboxView({
@@ -387,20 +387,20 @@ export default function InquiriesInboxView({
   return (
     <div className="p-4 sm:p-6 space-y-4 max-w-[1600px] mx-auto" dir="rtl">
       {/* Header */}
-      <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="bg-white border border-crm-g200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-base sm:text-lg font-bold text-slate-900 flex items-center gap-2">
-            <Inbox className="w-5 h-5 text-teal-600" />
+          <h1 className="text-base sm:text-lg font-bold text-crm-g900 flex items-center gap-2">
+            <Inbox className="w-5 h-5 text-crm-brand-hover" />
             <span>صندوق یکپارچه استعلام‌های چندکاناله</span>
           </h1>
-          <p className="text-xs text-slate-500 mt-0.5">
+          <p className="text-xs text-crm-g500 mt-0.5">
             درخواست‌های سایت sanatpish.com، حضوری، تلفن، نمایشگاه، پیام‌رسان و FORZA با کنترل SLA و تبدیل یک‌کلیکی به پیش‌فاکتور
           </p>
         </div>
         <button
           type="button"
           onClick={() => setShowCreateModal(true)}
-          className="px-3.5 py-2 bg-[#009688] hover:bg-[#007f73] text-white text-xs font-bold rounded-lg flex items-center gap-1.5 cursor-pointer self-start sm:self-auto"
+          className="px-3.5 py-2 bg-[#E56B1E] hover:bg-[#CC5C15] text-white text-xs font-bold rounded-lg flex items-center gap-1.5 cursor-pointer self-start sm:self-auto"
         >
           <Plus className="w-4 h-4" />
           <span>ثبت استعلام جدید</span>
@@ -411,8 +411,8 @@ export default function InquiriesInboxView({
         <div
           className={`rounded-lg px-4 py-2.5 text-xs flex items-center justify-between border ${
             notice.type === 'ok'
-              ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-              : 'bg-rose-50 border-rose-200 text-rose-800'
+              ? 'bg-crm-success-soft border-crm-success-soft text-crm-success'
+              : 'bg-crm-danger-soft border-crm-danger-soft text-crm-danger'
           }`}
         >
           <span className="flex items-center gap-2">
@@ -437,22 +437,22 @@ export default function InquiriesInboxView({
       )}
 
       {/* Filters */}
-      <div className="bg-white border border-slate-200 rounded-xl p-3 flex flex-wrap items-center gap-3">
+      <div className="bg-white border border-crm-g200 rounded-xl p-3 flex flex-wrap items-center gap-3">
         <div className="relative flex-1 min-w-[200px]">
-          <Search className="w-4 h-4 text-slate-400 absolute right-3 top-2.5" />
+          <Search className="w-4 h-4 text-crm-g400 absolute right-3 top-2.5" />
           <input
             type="text"
             value={search}
             data-crm-filter onChange={(e) => { setSearch(e.target.value); setPage(1); }}
             placeholder="جستجو بر اساس کد، نام مشتری، شرکت یا شماره..."
-            className="w-full pr-9 pl-3 py-2 text-xs border border-slate-200 rounded-lg focus:outline-none focus:border-teal-600"
+            className="w-full pr-9 pl-3 py-2 text-xs border border-crm-g200 rounded-lg focus:outline-none focus:border-crm-brand-hover"
           />
         </div>
 
         <select
           value={channelFilter}
           data-crm-filter onChange={(e) => { setChannelFilter(e.target.value); setPage(1); }}
-          className="px-3 py-2 text-xs border border-slate-200 rounded-lg bg-white"
+          className="px-3 py-2 text-xs border border-crm-g200 rounded-lg bg-white"
         >
           <option value="all">همه منابع</option>
           <option value="website_sanatpish">درخواست‌های سایت</option>
@@ -467,7 +467,7 @@ export default function InquiriesInboxView({
         <select
           value={statusFilter}
           data-crm-filter onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }}
-          className="px-3 py-2 text-xs border border-slate-200 rounded-lg bg-white"
+          className="px-3 py-2 text-xs border border-crm-g200 rounded-lg bg-white"
         >
           <option value="needs_action">نیازمند اقدام</option>
           <option value="all">همه وضعیت‌ها</option>
@@ -477,26 +477,26 @@ export default function InquiriesInboxView({
           <option value="cancelled">لغوشده</option>
         </select>
         <select aria-label="مسئول فروش" value={assignedFilter} data-crm-filter onChange={(e) => { setAssignedFilter(e.target.value); setPage(1); }}
-          className="px-3 py-2 text-xs border border-slate-200 rounded-lg bg-white">
+          className="px-3 py-2 text-xs border border-crm-g200 rounded-lg bg-white">
           <option value="">همه مسئولان فروش</option>
           {staffOptions.map((user) => <option key={user.id} value={user.fullName}>{user.fullName}</option>)}
         </select>
-        <label className="flex items-center gap-2 text-[11px] text-slate-500">از تاریخ
-          <input aria-label="از تاریخ ثبت" type="date" value={dateFrom} data-crm-filter onChange={(e) => { setDateFrom(e.target.value); setPage(1); }} className="rounded-lg border border-slate-200 px-2 py-1.5 text-xs" />
+        <label className="flex items-center gap-2 text-[11px] text-crm-g500">از تاریخ
+          <input aria-label="از تاریخ ثبت" type="date" value={dateFrom} data-crm-filter onChange={(e) => { setDateFrom(e.target.value); setPage(1); }} className="rounded-lg border border-crm-g200 px-2 py-1.5 text-xs" />
         </label>
-        <label className="flex items-center gap-2 text-[11px] text-slate-500">تا تاریخ
-          <input aria-label="تا تاریخ ثبت" type="date" value={dateTo} data-crm-filter onChange={(e) => { setDateTo(e.target.value); setPage(1); }} className="rounded-lg border border-slate-200 px-2 py-1.5 text-xs" />
+        <label className="flex items-center gap-2 text-[11px] text-crm-g500">تا تاریخ
+          <input aria-label="تا تاریخ ثبت" type="date" value={dateTo} data-crm-filter onChange={(e) => { setDateTo(e.target.value); setPage(1); }} className="rounded-lg border border-crm-g200 px-2 py-1.5 text-xs" />
         </label>
       </div>
 
-      {isPageLoading && <p className="flex items-center gap-2 rounded-lg bg-orange-50 px-3 py-2 text-xs text-orange-900" role="status"><Loader2 className="h-4 w-4 animate-spin" />در حال دریافت صفحه انتخاب‌شده…</p>}
-      {pageError && <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800"><span>{pageError}</span><button type="button" onClick={() => setListRefresh((value) => value + 1)} className="font-bold underline">تلاش دوباره</button></div>}
-      {channelFilter === 'sepidar' && <p role="status" className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs leading-6 text-slate-600">در این نسخه هیچ سند سپیداری با اتصال و شناسه قابل‌تأیید برای نمایش دریافت نشده است؛ سندی حدس یا ادغام نمی‌شود.</p>}
+      {isPageLoading && <p className="flex items-center gap-2 rounded-lg bg-crm-brand-soft px-3 py-2 text-xs text-crm-brand-hover" role="status"><Loader2 className="h-4 w-4 animate-spin" />در حال دریافت صفحه انتخاب‌شده…</p>}
+      {pageError && <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-crm-danger-soft bg-crm-danger-soft px-3 py-2 text-xs text-crm-danger"><span>{pageError}</span><button type="button" onClick={() => setListRefresh((value) => value + 1)} className="font-bold underline">تلاش دوباره</button></div>}
+      {channelFilter === 'sepidar' && <p role="status" className="rounded-lg border border-crm-g200 bg-crm-g50 px-3 py-2 text-xs leading-6 text-crm-g600">در این نسخه هیچ سند سپیداری با اتصال و شناسه قابل‌تأیید برای نمایش دریافت نشده است؛ سندی حدس یا ادغام نمی‌شود.</p>}
 
       {/* Table */}
-      <div className="bg-white border border-slate-200 rounded-xl overflow-x-auto">
+      <div className="bg-white border border-crm-g200 rounded-xl overflow-x-auto">
         <table className="w-full text-right text-xs">
-          <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
+          <thead className="bg-crm-g50 border-b border-crm-g200 text-crm-g600">
             <tr>
               <th className="py-3 px-3 font-semibold">کد و کانال</th>
               <th className="py-3 px-3 font-semibold">مشتری / شرکت</th>
@@ -506,14 +506,14 @@ export default function InquiriesInboxView({
               <th className="py-3 px-3 font-semibold">عملیات</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody className="divide-y divide-crm-g100">
             {isPageLoading && filtered.length === 0 ? (
-              <tr><td colSpan={6} className="py-10 text-center text-slate-500">در حال دریافت درخواست‌ها…</td></tr>
+              <tr><td colSpan={6} className="py-10 text-center text-crm-g500">در حال دریافت درخواست‌ها…</td></tr>
             ) : pageError && filtered.length === 0 ? (
-              <tr><td colSpan={6} className="py-8 text-center text-red-700">اطلاعات این صفحه بارگذاری نشد. پیام خطا در بالای جدول آمده است.</td></tr>
+              <tr><td colSpan={6} className="py-8 text-center text-crm-danger">اطلاعات این صفحه بارگذاری نشد. پیام خطا در بالای جدول آمده است.</td></tr>
             ) : filtered.length === 0 ? (
               <tr>
-                <td colSpan={6} className="py-10 text-center text-slate-500">
+                <td colSpan={6} className="py-10 text-center text-crm-g500">
                   {channelFilter === 'sepidar' ? 'سندی با شناسه معتبر از سپیدار برای نمایش در دسترس نیست.' : 'درخواستی مطابق فیلتر انتخاب‌شده یافت نشد.'}
                 </td>
               </tr>
@@ -521,38 +521,38 @@ export default function InquiriesInboxView({
               filtered.map((inq: any) => {
                 const st = STATUS_LABELS[inq.status] || {
                   label: inq.status,
-                  cls: 'bg-slate-100 text-slate-700 border-slate-200',
+                  cls: 'bg-crm-g100 text-crm-g700 border-crm-g200',
                 };
                 const isOverdue =
                   !['converted', 'cancelled', 'expired', 'rejected', 'waiting_customer'].includes(inq.status) &&
                   inq.slaDeadlineAt &&
                   new Date(inq.slaDeadlineAt).getTime() < Date.now();
                 return (
-                  <tr key={inq.id} className="hover:bg-slate-50/80">
+                  <tr key={inq.id} className="hover:bg-crm-g50/80">
                     <td className="py-3 px-3 align-top">
-                      <div className="font-mono font-bold text-slate-800">{inq.code}</div>
-                      <div className="text-[11px] text-slate-500 mt-0.5">
+                      <div className="font-mono font-bold text-crm-g800">{inq.code}</div>
+                      <div className="text-[11px] text-crm-g500 mt-0.5">
                         {CHANNEL_LABELS[inq.channel] || inq.channel}
                       </div>
                     </td>
                     <td className="py-3 px-3 align-top">
-                      <div className="font-bold text-slate-900">{inq.customerName}</div>
+                      <div className="font-bold text-crm-g900">{inq.customerName}</div>
                       {inq.companyName && (
-                        <div className="text-[11px] text-slate-500">{inq.companyName}</div>
+                        <div className="text-[11px] text-crm-g500">{inq.companyName}</div>
                       )}
                       {inq.phone && (
-                        <div className="text-[11px] text-slate-500 font-mono mt-0.5">
+                        <div className="text-[11px] text-crm-g500 font-mono mt-0.5">
                           {toPersianDigits(inq.phone)}
                         </div>
                       )}
                     </td>
                     <td className="py-3 px-3 align-top">
                       {(inq.items || []).length === 0 ? (
-                        <span className="text-slate-400">شرح در یادداشت</span>
+                        <span className="text-crm-g400">شرح در یادداشت</span>
                       ) : (
                         <div className="space-y-0.5">
                           {(inq.items || []).slice(0, 2).map((it: any, idx: number) => (
-                            <div key={idx} className="text-slate-700">
+                            <div key={idx} className="text-crm-g700">
                               {it.title} ({toPersianDigits(it.quantity)}{' '}
                               {it.unitPrice > 0
                                 ? `× ${formatPersianNumber(it.unitPrice)}`
@@ -561,26 +561,26 @@ export default function InquiriesInboxView({
                             </div>
                           ))}
                           {(inq.items || []).length > 2 && (
-                            <div className="text-[11px] text-slate-400">
+                            <div className="text-[11px] text-crm-g400">
                               +{toPersianDigits((inq.items || []).length - 2)} قلم دیگر
                             </div>
                           )}
                         </div>
                       )}
                       {inq.notes && (
-                        <div className="text-[11px] text-slate-500 mt-1 max-w-xs truncate">
+                        <div className="text-[11px] text-crm-g500 mt-1 max-w-xs truncate">
                           {inq.notes}
                         </div>
                       )}
                     </td>
                     <td className="py-3 px-3 align-top">
                       <div className="flex items-center gap-1.5">
-                        <UserCheck className="w-3.5 h-3.5 text-slate-400" />
+                        <UserCheck className="w-3.5 h-3.5 text-crm-g400" />
                         <select
                           value={pendingAssignments[inq.id] ?? inq.assignedExpert ?? ''}
                           disabled={busyId === inq.id || Object.hasOwn(pendingAssignments, inq.id)}
                           onChange={(e) => handleAssign(inq.id, e.target.value)}
-                          className="text-xs border border-slate-200 rounded px-2 py-1 bg-white"
+                          className="text-xs border border-crm-g200 rounded px-2 py-1 bg-white"
                         >
                           <option value="">ارجاع نشده</option>
                           {staffOptions.map((u) => (
@@ -589,7 +589,7 @@ export default function InquiriesInboxView({
                             </option>
                           ))}
                         </select>
-                        {Object.hasOwn(pendingAssignments, inq.id) && <span className="text-[10px] text-slate-500" role="status">در حال ذخیره</span>}
+                        {Object.hasOwn(pendingAssignments, inq.id) && <span className="text-[10px] text-crm-g500" role="status">در حال ذخیره</span>}
                       </div>
                     </td>
                     <td className="py-3 px-3 align-top space-y-1.5">
@@ -608,7 +608,7 @@ export default function InquiriesInboxView({
                         </select>
                       )}
                       {isOverdue && (
-                        <div className="flex items-center gap-1 text-[10px] text-rose-600 font-bold">
+                        <div className="flex items-center gap-1 text-[10px] text-crm-danger font-bold">
                           <Clock className="w-3 h-3" />
                           <span>عبور از مهلت پاسخ</span>
                         </div>
@@ -617,7 +617,7 @@ export default function InquiriesInboxView({
                     <td className="py-3 px-3 align-top">
                       {inq.sourceRecordType === 'website_proforma' ? (
                         <button type="button" onClick={() => onOpenProforma ? onOpenProforma(String(inq.sourceRecordId)) : onNavigate('proformas')}
-                          className="px-2.5 py-1.5 bg-[#E56B1E] hover:bg-[#c85612] text-white text-[11px] font-bold rounded-lg flex items-center gap-1 cursor-pointer">
+                          className="px-2.5 py-1.5 bg-[#E56B1E] hover:bg-[#B4501A] text-white text-[11px] font-bold rounded-lg flex items-center gap-1 cursor-pointer">
                           <ArrowUpLeft className="w-3.5 h-3.5" />
                           <span>ادامه در پرونده پیش‌فاکتور</span>
                         </button>
@@ -626,7 +626,7 @@ export default function InquiriesInboxView({
                           type="button"
                           disabled={busyId === inq.id}
                           onClick={() => handleConvert(inq.id)}
-                          className="px-2.5 py-1.5 bg-[#E56B1E] hover:bg-[#c85612] text-white text-[11px] font-bold rounded-lg flex items-center gap-1 cursor-pointer"
+                          className="px-2.5 py-1.5 bg-[#E56B1E] hover:bg-[#B4501A] text-white text-[11px] font-bold rounded-lg flex items-center gap-1 cursor-pointer"
                         >
                           <ArrowUpLeft className="w-3.5 h-3.5" />
                           <span>تبدیل به پیش‌فاکتور</span>
@@ -635,12 +635,12 @@ export default function InquiriesInboxView({
                         <button
                           type="button"
                           onClick={() => onNavigate('proformas')}
-                          className="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold rounded-lg cursor-pointer"
+                          className="px-2.5 py-1.5 bg-crm-g100 hover:bg-crm-g200 text-crm-g700 text-[11px] font-semibold rounded-lg cursor-pointer"
                         >
                           مشاهده پیش‌فاکتور
                         </button>
                       ) : (
-                        <span className="text-slate-400">—</span>
+                        <span className="text-crm-g400">—</span>
                       )}
                     </td>
                   </tr>
@@ -650,27 +650,27 @@ export default function InquiriesInboxView({
           </tbody>
         </table>
       </div>
-      <footer className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs text-slate-600" aria-label="صفحه‌بندی کارتابل">
+      <footer className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-crm-g200 bg-white px-3 py-2.5 text-xs text-crm-g600" aria-label="صفحه‌بندی کارتابل">
         <span>{toPersianDigits(pageTotal ? (page - 1) * pageSize + 1 : 0)} تا {toPersianDigits(Math.min(page * pageSize, pageTotal))} از {toPersianDigits(pageTotal)} مورد</span>
         <div className="flex items-center gap-2">
           <button type="button" disabled={page <= 1 || isPageLoading} onClick={() => setPage((value) => Math.max(1, value - 1))}
-            className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-slate-200 px-3 font-bold disabled:opacity-40"><ChevronRight size={15}/> قبلی</button>
+            className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-crm-g200 px-3 font-bold disabled:opacity-40"><ChevronRight size={15}/> قبلی</button>
           <span aria-live="polite">صفحه {toPersianDigits(page)} از {toPersianDigits(pageTotalPages)}</span>
           <button type="button" disabled={page >= pageTotalPages || isPageLoading} onClick={() => setPage((value) => Math.min(pageTotalPages, value + 1))}
-            className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-slate-200 px-3 font-bold disabled:opacity-40">بعدی <ChevronLeft size={15}/></button>
+            className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-crm-g200 px-3 font-bold disabled:opacity-40">بعدی <ChevronLeft size={15}/></button>
         </div>
       </footer>
 
       {/* Create Inquiry Modal */}
       {showCreateModal && (
-        <div className="fixed inset-0 bg-slate-900/50 z-50 flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white rounded-xl border border-slate-200 w-full max-w-2xl overflow-hidden shadow-xl my-6">
-            <div className="px-5 py-3.5 bg-[#1c2841] text-white flex items-center justify-between">
+        <div className="fixed inset-0 bg-crm-g900/50 z-50 flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-white rounded-xl border border-crm-g200 w-full max-w-2xl overflow-hidden shadow-xl my-6">
+            <div className="px-5 py-3.5 bg-[#2E2F33] text-white flex items-center justify-between">
               <h3 className="text-sm font-bold">ثبت استعلام جدید (چندکاناله و چندکالایی)</h3>
               <button
                 type="button"
                 onClick={() => setShowCreateModal(false)}
-                className="text-slate-300 hover:text-white cursor-pointer"
+                className="text-crm-g300 hover:text-white cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -678,11 +678,11 @@ export default function InquiriesInboxView({
             <form onSubmit={handleCreate} className="p-5 space-y-3.5 text-xs max-h-[82vh] overflow-y-auto">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">کانال ورود</label>
+                  <label className="block font-semibold text-crm-g700 mb-1">کانال ورود</label>
                   <select
                     value={channel}
                     onChange={(e) => setChannel(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white"
+                    className="w-full px-3 py-2 border border-crm-g300 rounded-lg bg-white"
                   >
                     {Object.entries(CHANNEL_LABELS).map(([k, v]) => (
                       <option key={k} value={k}>
@@ -692,11 +692,11 @@ export default function InquiriesInboxView({
                   </select>
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">اولویت</label>
+                  <label className="block font-semibold text-crm-g700 mb-1">اولویت</label>
                   <select
                     value={priority}
                     onChange={(e) => setPriority(e.target.value as any)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white"
+                    className="w-full px-3 py-2 border border-crm-g300 rounded-lg bg-white"
                   >
                     <option value="low">عادی / کم</option>
                     <option value="normal">معمولی</option>
@@ -707,13 +707,13 @@ export default function InquiriesInboxView({
               </div>
 
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">
+                <label className="block font-semibold text-crm-g700 mb-1">
                   انتخاب از مشتریان موجود (اختیاری — محاسبه خودکار قیمت گرید مشتری)
                 </label>
                 <select
                   value={contactId}
                   onChange={(e) => handleSelectContact(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white"
+                  className="w-full px-3 py-2 border border-crm-g300 rounded-lg bg-white"
                 >
                   <option value="">-- مشتری جدید / ثبت مستقیم --</option>
                   {bootstrap.contacts.map((c) => (
@@ -726,47 +726,47 @@ export default function InquiriesInboxView({
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">نام مشتری *</label>
+                  <label className="block font-semibold text-crm-g700 mb-1">نام مشتری *</label>
                   <input
                     type="text"
                     value={customerName}
                     onChange={(e) => setCustomerName(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                    className="w-full px-3 py-2 border border-crm-g300 rounded-lg"
                     required
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">شرکت / کارخانه</label>
+                  <label className="block font-semibold text-crm-g700 mb-1">شرکت / کارخانه</label>
                   <input
                     type="text"
                     value={companyName}
                     onChange={(e) => setCompanyName(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                    className="w-full px-3 py-2 border border-crm-g300 rounded-lg"
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">تلفن / موبایل</label>
+                  <label className="block font-semibold text-crm-g700 mb-1">تلفن / موبایل</label>
                   <input
                     type="text"
                     dir="ltr"
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-left font-mono"
+                    className="w-full px-3 py-2 border border-crm-g300 rounded-lg text-left font-mono"
                   />
                 </div>
               </div>
 
               {/* Multi-item live catalog selector */}
-              <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl space-y-3">
+              <div className="p-3.5 bg-crm-g50 border border-crm-g200 rounded-xl space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="font-bold text-slate-800 flex items-center gap-1.5">
-                    <Package className="w-4 h-4 text-teal-600" />
+                  <div className="font-bold text-crm-g800 flex items-center gap-1.5">
+                    <Package className="w-4 h-4 text-crm-brand-hover" />
                     <span>اقلام درخواستی استعلام (انتخاب زنده از کاتالوگ یا ثبت دستی)</span>
                   </div>
                   <button
                     type="button"
                     onClick={handleAddManualRow}
-                    className="px-2.5 py-1 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg font-bold text-slate-700 cursor-pointer"
+                    className="px-2.5 py-1 bg-white hover:bg-crm-g100 border border-crm-g300 rounded-lg font-bold text-crm-g700 cursor-pointer"
                   >
                     + افزودن ردیف دستی
                   </button>
@@ -776,13 +776,13 @@ export default function InquiriesInboxView({
                 {catalogItems.length > 0 && (
                   <div className="space-y-1.5">
                     <div className="relative">
-                      <Search className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-2.5" />
+                      <Search className="w-3.5 h-3.5 text-crm-g400 absolute right-2.5 top-2.5" />
                       <input
                         type="text"
                         value={catalogSearch}
                         onChange={(e) => setCatalogSearch(e.target.value)}
                         placeholder="جستجوی سریع در کاتالوگ کالاها (نام قطعه، کد فنی SKU، دسته‌بندی)..."
-                        className="w-full pr-8 pl-3 py-1.5 border border-teal-300 rounded-lg bg-white focus:outline-none focus:border-teal-600"
+                        className="w-full pr-8 pl-3 py-1.5 border border-crm-brand-line rounded-lg bg-white focus:outline-none focus:border-crm-brand-hover"
                       />
                     </div>
                     <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto pt-0.5">
@@ -793,17 +793,17 @@ export default function InquiriesInboxView({
                             key={cat.id || cat.sku}
                             type="button"
                             onClick={() => handleAddCatalogItem(cat)}
-                            className="px-2.5 py-1 bg-white hover:bg-teal-50 border border-slate-200 hover:border-teal-400 rounded-lg text-[11px] flex items-center gap-1.5 transition-colors cursor-pointer"
+                            className="px-2.5 py-1 bg-white hover:bg-crm-brand-soft border border-crm-g200 hover:border-crm-brand rounded-lg text-[11px] flex items-center gap-1.5 transition-colors cursor-pointer"
                           >
-                            <span className="font-bold text-slate-800">{cat.title}</span>
+                            <span className="font-bold text-crm-g800">{cat.title}</span>
                             {cat.sku && (
-                              <span className="font-mono text-[10px] text-slate-500">[{cat.sku}]</span>
+                              <span className="font-mono text-[10px] text-crm-g500">[{cat.sku}]</span>
                             )}
-                            <span className="text-teal-700 font-semibold">
+                            <span className="text-crm-brand-hover font-semibold">
                               {formatPersianNumber(unitPrice)} تومان
                             </span>
                             {typeof cat.stockQuantity === 'number' && (
-                              <span className="text-[10px] text-slate-400">
+                              <span className="text-[10px] text-crm-g400">
                                 (موجودی: {toPersianDigits(cat.stockQuantity)})
                               </span>
                             )}
@@ -819,7 +819,7 @@ export default function InquiriesInboxView({
                   {inquiryItems.map((row, idx) => (
                     <div
                       key={row.id}
-                      className="grid grid-cols-12 gap-1.5 items-center bg-white p-2 rounded-lg border border-slate-200"
+                      className="grid grid-cols-12 gap-1.5 items-center bg-white p-2 rounded-lg border border-crm-g200"
                     >
                       <div className="col-span-12 sm:col-span-4">
                         <input
@@ -827,7 +827,7 @@ export default function InquiriesInboxView({
                           placeholder={`عنوان کالا / قطعه (ردیف ${toPersianDigits(idx + 1)})`}
                           value={row.title}
                           onChange={(e) => handleUpdateRow(row.id, { title: e.target.value })}
-                          className="w-full px-2 py-1.5 border border-slate-300 rounded"
+                          className="w-full px-2 py-1.5 border border-crm-g300 rounded"
                         />
                       </div>
                       <div className="col-span-4 sm:col-span-2">
@@ -836,7 +836,7 @@ export default function InquiriesInboxView({
                           placeholder="کد فنی / SKU"
                           value={row.sku}
                           onChange={(e) => handleUpdateRow(row.id, { sku: e.target.value })}
-                          className="w-full px-2 py-1.5 border border-slate-300 rounded font-mono text-[11px]"
+                          className="w-full px-2 py-1.5 border border-crm-g300 rounded font-mono text-[11px]"
                         />
                       </div>
                       <div className="col-span-4 sm:col-span-2">
@@ -846,7 +846,7 @@ export default function InquiriesInboxView({
                           placeholder="تعداد"
                           value={row.quantity}
                           onChange={(e) => handleUpdateRow(row.id, { quantity: Number(e.target.value) })}
-                          className="w-full px-2 py-1.5 border border-slate-300 rounded tabular-nums"
+                          className="w-full px-2 py-1.5 border border-crm-g300 rounded tabular-nums"
                         />
                       </div>
                       <div className="col-span-4 sm:col-span-3">
@@ -861,14 +861,14 @@ export default function InquiriesInboxView({
                               priceSource: 'manual',
                             })
                           }
-                          className="w-full px-2 py-1.5 border border-slate-300 rounded tabular-nums"
+                          className="w-full px-2 py-1.5 border border-crm-g300 rounded tabular-nums"
                         />
                       </div>
                       <div className="col-span-12 sm:col-span-1 flex justify-end">
                         <button
                           type="button"
                           onClick={() => handleRemoveRow(row.id)}
-                          className="p-1.5 text-rose-500 hover:bg-rose-50 rounded cursor-pointer"
+                          className="p-1.5 text-crm-danger hover:bg-crm-danger-soft rounded cursor-pointer"
                           title="حذف ردیف"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -878,24 +878,24 @@ export default function InquiriesInboxView({
                   ))}
                 </div>
 
-                <div className="flex items-center justify-between pt-1 text-[11px] text-slate-600">
+                <div className="flex items-center justify-between pt-1 text-[11px] text-crm-g600">
                   <span>
                     تعداد اقلام با عنوان معتبر:{' '}
                     <strong>{toPersianDigits(inquiryItems.filter((r) => r.title.trim()).length)}</strong> ردیف
                   </span>
                   <span>
                     جمع برآوردی استعلام:{' '}
-                    <strong className="text-teal-800">{formatPersianNumber(inquiryDraftTotal)} تومان</strong>
+                    <strong className="text-crm-brand-hover">{formatPersianNumber(inquiryDraftTotal)} تومان</strong>
                   </span>
                 </div>
               </div>
 
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">مسئول پیگیری</label>
+                <label className="block font-semibold text-crm-g700 mb-1">مسئول پیگیری</label>
                 <select
                   value={assignedExpert}
                   onChange={(e) => setAssignedExpert(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white"
+                  className="w-full px-3 py-2 border border-crm-g300 rounded-lg bg-white"
                 >
                   <option value="">ارجاع خودکار / بدون انتخاب</option>
                   {staffOptions.map((u) => (
@@ -907,28 +907,28 @@ export default function InquiriesInboxView({
               </div>
 
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">شرح درخواست</label>
+                <label className="block font-semibold text-crm-g700 mb-1">شرح درخواست</label>
                 <textarea
                   rows={2}
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                  className="w-full px-3 py-2 border border-crm-g300 rounded-lg"
                   placeholder="مشخصات فنی، برند درخواستی، زمان تحویل مورد انتظار..."
                 />
               </div>
 
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-crm-g100">
                 <button
                   type="button"
                   onClick={() => setShowCreateModal(false)}
-                  className="px-4 py-2 border border-slate-300 rounded-lg text-slate-700 cursor-pointer"
+                  className="px-4 py-2 border border-crm-g300 rounded-lg text-crm-g700 cursor-pointer"
                 >
                   انصراف
                 </button>
                 <button
                   type="submit"
                   disabled={saving}
-                  className="px-4 py-2 bg-[#009688] hover:bg-[#007f73] text-white font-bold rounded-lg cursor-pointer"
+                  className="px-4 py-2 bg-[#E56B1E] hover:bg-[#CC5C15] text-white font-bold rounded-lg cursor-pointer"
                 >
                   {saving ? 'در حال ثبت...' : 'ثبت استعلام'}
                 </button>

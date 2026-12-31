@@ -86,7 +86,7 @@ export function RoleDashboard({ role, bootstrap, session, onNavigate }: RoleDash
               <CardTitle>نمای کلی کارませ</CardTitle>
             </CardHeader>
             <CardContent>
-              <p className="text-sm text-slate-500">محتوای ماژول در حال بارگذاری از سرور...</p>
+              <p className="text-sm text-crm-g500">محتوای ماژول در حال بارگذاری از سرور...</p>
             </CardContent>
           </Card>
         );
@@ -97,10 +97,10 @@ export function RoleDashboard({ role, bootstrap, session, onNavigate }: RoleDash
               <CardTitle>مدیریت کاربران و نقش‌ها</CardTitle>
             </CardHeader>
             <CardContent>
-              <p className="text-sm text-slate-500">
+              <p className="text-sm text-crm-g500">
                 تعداد کاربران فعال: {toPersianDigits((bootstrap.staffUsers || []).length)} نفر
               </p>
-              <p className="text-sm text-slate-500 mt-1">
+              <p className="text-sm text-crm-g500 mt-1">
                 تعداد نقش‌های سازمانی: {toPersianDigits((bootstrap.roles || []).length)} نقش
               </p>
             </CardContent>
@@ -113,7 +113,7 @@ export function RoleDashboard({ role, bootstrap, session, onNavigate }: RoleDash
               <CardTitle>تنظیمات سامانه</CardTitle>
             </CardHeader>
             <CardContent>
-              <p className="text-sm text-slate-500">تنظیمات پایه و پیکربندی سامانه CRM</p>
+              <p className="text-sm text-crm-g500">تنظیمات پایه و پیکربندی سامانه CRM</p>
             </CardContent>
           </Card>
         );
@@ -124,7 +124,7 @@ export function RoleDashboard({ role, bootstrap, session, onNavigate }: RoleDash
               <CardTitle>صندوق استعلام‌ها</CardTitle>
             </CardHeader>
             <CardContent>
-              <p className="text-sm text-slate-500">
+              <p className="text-sm text-crm-g500">
                 تعداد پیش‌فاکتورهای در انتظار: {toPersianDigits(metrics.pendingProformas)}
               </p>
             </CardContent>
@@ -137,10 +137,10 @@ export function RoleDashboard({ role, bootstrap, session, onNavigate }: RoleDash
               <CardTitle>معاملات</CardTitle>
             </CardHeader>
             <CardContent>
-              <p className="text-sm text-slate-500">
+              <p className="text-sm text-crm-g500">
                 کل معامله‌ها: {toPersianDigits(metrics.totalDeals)}
               </p>
-              <p className="text-sm text-slate-500 mt-1">
+              <p className="text-sm text-crm-g500 mt-1">
                 معامله‌های موفق: {toPersianDigits(metrics.wonDeals)}
               </p>
             </CardContent>
@@ -153,7 +153,7 @@ export function RoleDashboard({ role, bootstrap, session, onNavigate }: RoleDash
               <CardTitle>پرداخت‌ها</CardTitle>
             </CardHeader>
             <CardContent>
-              <p className="text-sm text-slate-500">
+              <p className="text-sm text-crm-g500">
                 پرداخت‌های در انتظار تأیید: {toPersianDigits(metrics.pendingPayments)}
               </p>
             </CardContent>
@@ -166,7 +166,7 @@ export function RoleDashboard({ role, bootstrap, session, onNavigate }: RoleDash
               <CardTitle>فاکتورها</CardTitle>
             </CardHeader>
             <CardContent>
-              <p className="text-sm text-slate-500">
+              <p className="text-sm text-crm-g500">
                 فاکتورهای صادر شده: {toPersianDigits(finalInvoices.length)}
               </p>
             </CardContent>
@@ -179,7 +179,7 @@ export function RoleDashboard({ role, bootstrap, session, onNavigate }: RoleDash
               <CardTitle>تأمین و انبار</CardTitle>
             </CardHeader>
             <CardContent>
-              <p className="text-sm text-slate-500">
+              <p className="text-sm text-crm-g500">
                 اقلام با کسر موجودی: {toPersianDigits(metrics.shortageItems)}
               </p>
             </CardContent>
@@ -192,7 +192,7 @@ export function RoleDashboard({ role, bootstrap, session, onNavigate }: RoleDash
               <CardTitle>مرسوله‌ها</CardTitle>
             </CardHeader>
             <CardContent>
-              <p className="text-sm text-slate-500">
+              <p className="text-sm text-crm-g500">
                 مرسوله‌های با تأخیر: {toPersianDigits(metrics.delayedShipments)}
               </p>
             </CardContent>
@@ -205,7 +205,7 @@ export function RoleDashboard({ role, bootstrap, session, onNavigate }: RoleDash
               <CardTitle>{widgets.find((w) => w.id === widgetId)?.label || 'ماژول'}</CardTitle>
             </CardHeader>
             <CardContent>
-              <p className="text-sm text-slate-500">محتوای ماژول در حال بارگذاری...</p>
+              <p className="text-sm text-crm-g500">محتوای ماژول در حال بارگذاری...</p>
             </CardContent>
           </Card>
         );
@@ -221,8 +221,8 @@ export function RoleDashboard({ role, bootstrap, session, onNavigate }: RoleDash
             <CardTitle className="text-sm">کل معاملات</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-slate-900">{toPersianDigits(metrics.totalDeals)}</div>
-            <div className="text-xs text-slate-500">تعداد کل معامله‌ها</div>
+            <div className="text-2xl font-bold text-crm-g900">{toPersianDigits(metrics.totalDeals)}</div>
+            <div className="text-xs text-crm-g500">تعداد کل معامله‌ها</div>
           </CardContent>
         </Card>
         <Card>
@@ -230,8 +230,8 @@ export function RoleDashboard({ role, bootstrap, session, onNavigate }: RoleDash
             <CardTitle className="text-sm">موفق‌ترین‌ها</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-emerald-600">{toPersianDigits(metrics.wonDeals)}</div>
-            <div className="text-xs text-slate-500">معامله‌های با وضعیت موفق</div>
+            <div className="text-2xl font-bold text-crm-success">{toPersianDigits(metrics.wonDeals)}</div>
+            <div className="text-xs text-crm-g500">معامله‌های با وضعیت موفق</div>
           </CardContent>
         </Card>
         <Card>
@@ -240,7 +240,7 @@ export function RoleDashboard({ role, bootstrap, session, onNavigate }: RoleDash
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold text-[#E56B1E]">{toPersianDigits(metrics.pendingProformas)}</div>
-            <div className="text-xs text-slate-500">نیاز به اقدام کاربر</div>
+            <div className="text-xs text-crm-g500">نیاز به اقدام کاربر</div>
           </CardContent>
         </Card>
         <Card>
@@ -248,8 +248,8 @@ export function RoleDashboard({ role, bootstrap, session, onNavigate }: RoleDash
             <CardTitle className="text-sm">سفارش‌های فعال</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-blue-600">{toPersianDigits(metrics.activeOrders)}</div>
-            <div className="text-xs text-slate-500">در حال انجام</div>
+            <div className="text-2xl font-bold text-crm-info">{toPersianDigits(metrics.activeOrders)}</div>
+            <div className="text-xs text-crm-g500">در حال انجام</div>
           </CardContent>
         </Card>
       </div>
@@ -275,12 +275,12 @@ export function RoleDashboard({ role, bootstrap, session, onNavigate }: RoleDash
 
       {/* Quick actions */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <Card className="cursor-pointer hover:border-[#E56B1E]/50 transition-colors border border-slate-200">
+        <Card className="cursor-pointer hover:border-[#E56B1E]/50 transition-colors border border-crm-g200">
           <CardHeader className="flex flex-row items-center justify-between">
             <CardTitle className="text-sm font-medium">افزودن معامله جدید</CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="text-xs text-slate-500">ثبت معامله جدید در کارتابل فروش</p>
+            <p className="text-xs text-crm-g500">ثبت معامله جدید در کارتابل فروش</p>
             <button
               onClick={() => onNavigate('deals')}
               className="mt-2 text-xs font-medium text-[#E56B1E] hover:underline"
@@ -289,12 +289,12 @@ export function RoleDashboard({ role, bootstrap, session, onNavigate }: RoleDash
             </button>
           </CardContent>
         </Card>
-        <Card className="cursor-pointer hover:border-[#E56B1E]/50 transition-colors border border-slate-200">
+        <Card className="cursor-pointer hover:border-[#E56B1E]/50 transition-colors border border-crm-g200">
           <CardHeader className="flex flex-row items-center justify-between">
             <CardTitle className="text-sm font-medium">پیش‌فاکتور جدید</CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="text-xs text-slate-500">ثبت پیش‌فاکتور جدید برای مشتری</p>
+            <p className="text-xs text-crm-g500">ثبت پیش‌فاکتور جدید برای مشتری</p>
             <button
               onClick={() => onNavigate('proformas')}
               className="mt-2 text-xs font-medium text-[#E56B1E] hover:underline"
@@ -303,12 +303,12 @@ export function RoleDashboard({ role, bootstrap, session, onNavigate }: RoleDash
             </button>
           </CardContent>
         </Card>
-        <Card className="cursor-pointer hover:border-[#E56B1E]/50 transition-colors border border-slate-200">
+        <Card className="cursor-pointer hover:border-[#E56B1E]/50 transition-colors border border-crm-g200">
           <CardHeader className="flex flex-row items-center justify-between">
             <CardTitle className="text-sm font-medium">مشتری جدید</CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="text-xs text-slate-500">ثبت مشتری جدید در CRM</p>
+            <p className="text-xs text-crm-g500">ثبت مشتری جدید در CRM</p>
             <button
               onClick={() => onNavigate('contacts')}
               className="mt-2 text-xs font-medium text-[#E56B1E] hover:underline"

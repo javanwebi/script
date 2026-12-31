@@ -11,11 +11,11 @@ const Alert = React.forwardRef<HTMLDivElement, AlertProps>(({ className, variant
       ref={ref}
       className={cn(
         'relative w-full rounded-lg border p-4 [&>svg]:absolute [&>svg]:left-3.5 [&>svg]:top-3.5 [&>svg]:text-current [&>svg+div]:pl-8',
-        variant === 'default' && 'bg-blue-50 text-blue-700 border-blue-100',
-        variant === 'destructive' && 'bg-red-50 text-red-700 border-red-100',
-        variant === 'success' && 'bg-emerald-50 text-emerald-700 border-emerald-100',
-        variant === 'warning' && 'bg-amber-50 text-amber-700 border-amber-100',
-        variant === 'info' && 'bg-blue-50 text-blue-700 border-blue-100',
+        variant === 'default' && 'bg-crm-info-soft text-crm-info border-crm-info-soft',
+        variant === 'destructive' && 'bg-crm-danger-soft text-crm-danger border-crm-danger-soft',
+        variant === 'success' && 'bg-crm-success-soft text-crm-success border-crm-success-soft',
+        variant === 'warning' && 'bg-crm-warning-soft text-crm-warning border-crm-warning-soft',
+        variant === 'info' && 'bg-crm-info-soft text-crm-info border-crm-info-soft',
         className,
       )}
       {...props}

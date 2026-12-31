@@ -133,6 +133,7 @@ export const CRM_ENDPOINT_POLICIES: readonly Policy[] = [
   policy('POST', '/api/crm/sepidar/login-import', 'integrations', 'edit', { special: 'super-admin' }),
   policy('GET', '/api/crm/sepidar/resource-preview', 'integrations', 'view'),
   policy('POST', '/api/crm/sepidar/resource-preview', 'integrations', 'view'),
+  policy('GET', '/api/crm/sepidyar-v1/sales-documents', 'contacts', 'view'),
   policy('GET', '/api/crm/sepidyar-v1/status', 'integrations', 'view', { special: 'super-admin' }),
   policy('POST', '/api/crm/sepidyar-v1/configure', 'integrations', 'edit', { special: 'super-admin' }),
   policy('POST', '/api/crm/sepidyar-v1/sync', 'integrations', 'edit', { special: 'super-admin' }),

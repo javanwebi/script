@@ -90,19 +90,19 @@ export default function ReportFunnelView({
   }, [stageStats, metricMode]);
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs p-5 sm:p-6 space-y-6">
+    <div className="bg-white rounded-2xl border border-crm-g200 shadow-2xs p-5 sm:p-6 space-y-6">
       {/* Header & Controls */}
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 pb-4">
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-crm-g100 pb-4">
         <div>
           <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-lg bg-teal-50 text-[#009688] flex items-center justify-center">
+            <div className="w-8 h-8 rounded-lg bg-crm-brand-soft text-[#E56B1E] flex items-center justify-center">
               <Layers className="w-4 h-4" />
             </div>
             <div>
-              <h3 className="font-bold text-slate-900 text-sm">
+              <h3 className="font-bold text-crm-g900 text-sm">
                 تحلیل قیف فروش و گردش معاملات کاریز ({activePipeline?.name || 'کاریز پیش‌فرض'})
               </h3>
-              <p className="text-xs text-slate-500 mt-0.5">
+              <p className="text-xs text-crm-g500 mt-0.5">
                 بررسی حجم معاملات و نرخ افت یا پیشروی مشتریان در مراحل مختلف فرآیند فروش
               </p>
             </div>
@@ -112,14 +112,14 @@ export default function ReportFunnelView({
         {/* Presentation & Metric Toggles */}
         <div className="flex items-center gap-2">
           {/* Count / Amount toggle */}
-          <div className="bg-slate-100 p-0.5 rounded-lg flex items-center text-xs font-bold text-slate-600">
+          <div className="bg-crm-g100 p-0.5 rounded-lg flex items-center text-xs font-bold text-crm-g600">
             <button
               type="button"
               onClick={() => setMetricMode('amount')}
               className={`px-3 py-1.5 rounded-md transition-all cursor-pointer ${
                 metricMode === 'amount'
-                  ? 'bg-white text-slate-900 shadow-2xs font-bold'
-                  : 'hover:text-slate-900'
+                  ? 'bg-white text-crm-g900 shadow-2xs font-bold'
+                  : 'hover:text-crm-g900'
               }`}
             >
               مبلغ (IRR)
@@ -129,8 +129,8 @@ export default function ReportFunnelView({
               onClick={() => setMetricMode('count')}
               className={`px-3 py-1.5 rounded-md transition-all cursor-pointer ${
                 metricMode === 'count'
-                  ? 'bg-white text-slate-900 shadow-2xs font-bold'
-                  : 'hover:text-slate-900'
+                  ? 'bg-white text-crm-g900 shadow-2xs font-bold'
+                  : 'hover:text-crm-g900'
               }`}
             >
               تعداد
@@ -138,12 +138,12 @@ export default function ReportFunnelView({
           </div>
 
           {/* View mode toggle */}
-          <div className="bg-slate-100 p-0.5 rounded-lg flex items-center text-xs text-slate-600">
+          <div className="bg-crm-g100 p-0.5 rounded-lg flex items-center text-xs text-crm-g600">
             <button
               type="button"
               onClick={() => setViewMode('funnel')}
               className={`p-1.5 rounded-md transition-all cursor-pointer ${
-                viewMode === 'funnel' ? 'bg-white text-[#009688] shadow-2xs' : 'hover:text-slate-900'
+                viewMode === 'funnel' ? 'bg-white text-[#E56B1E] shadow-2xs' : 'hover:text-crm-g900'
               }`}
               title="نمایش قیف گرافیکی"
             >
@@ -153,7 +153,7 @@ export default function ReportFunnelView({
               type="button"
               onClick={() => setViewMode('bar')}
               className={`p-1.5 rounded-md transition-all cursor-pointer ${
-                viewMode === 'bar' ? 'bg-white text-[#009688] shadow-2xs' : 'hover:text-slate-900'
+                viewMode === 'bar' ? 'bg-white text-[#E56B1E] shadow-2xs' : 'hover:text-crm-g900'
               }`}
               title="نمودار ستونی"
             >
@@ -163,7 +163,7 @@ export default function ReportFunnelView({
               type="button"
               onClick={() => setViewMode('table')}
               className={`p-1.5 rounded-md transition-all cursor-pointer ${
-                viewMode === 'table' ? 'bg-white text-[#009688] shadow-2xs' : 'hover:text-slate-900'
+                viewMode === 'table' ? 'bg-white text-[#E56B1E] shadow-2xs' : 'hover:text-crm-g900'
               }`}
               title="جدول داده‌ها"
             >
@@ -188,7 +188,7 @@ export default function ReportFunnelView({
                 <div
                   onClick={() => onSelectStageForDrillDown(stg.title, stg.deals)}
                   style={{ width: `${widthPercent}%` }}
-                  className="bg-linear-to-r from-teal-500 to-[#009688] hover:from-teal-600 hover:to-[#00796b] text-white p-3.5 rounded-xl shadow-xs transition-all cursor-pointer transform hover:scale-[1.01] flex items-center justify-between px-6"
+                  className="bg-linear-to-r from-crm-brand to-[#E56B1E] hover:from-crm-brand-hover hover:to-[#CC5C15] text-white p-3.5 rounded-xl shadow-xs transition-all cursor-pointer transform hover:scale-[1.01] flex items-center justify-between px-6"
                 >
                   <div className="flex items-center gap-3">
                     <span className="w-6 h-6 rounded-full bg-white/20 text-white font-mono text-xs flex items-center justify-center font-bold">
@@ -209,8 +209,8 @@ export default function ReportFunnelView({
 
                 {/* Funnel connector with drop/conversion rate */}
                 {idx < stageStats.length - 1 && (
-                  <div className="flex items-center gap-1.5 text-[11px] text-slate-400 py-1 font-mono">
-                    <ArrowDown className="w-3.5 h-3.5 text-[#009688]" />
+                  <div className="flex items-center gap-1.5 text-[11px] text-crm-g400 py-1 font-mono">
+                    <ArrowDown className="w-3.5 h-3.5 text-[#E56B1E]" />
                     <span>نرخ انتقال به بعد: %{toPersianDigits(stg.conversionToNext)}</span>
                   </div>
                 )}
@@ -231,28 +231,28 @@ export default function ReportFunnelView({
               <div
                 key={stg.stageId}
                 onClick={() => onSelectStageForDrillDown(stg.title, stg.deals)}
-                className="space-y-1.5 p-2 rounded-xl hover:bg-slate-50 transition-colors cursor-pointer"
+                className="space-y-1.5 p-2 rounded-xl hover:bg-crm-g50 transition-colors cursor-pointer"
               >
                 <div className="flex items-center justify-between text-xs">
                   <div className="flex items-center gap-2">
-                    <span className="w-5 h-5 rounded-full bg-slate-100 text-slate-700 font-mono text-[10px] flex items-center justify-center font-bold">
+                    <span className="w-5 h-5 rounded-full bg-crm-g100 text-crm-g700 font-mono text-[10px] flex items-center justify-center font-bold">
                       {toPersianDigits(idx + 1)}
                     </span>
-                    <span className="font-bold text-slate-800">{stg.title}</span>
+                    <span className="font-bold text-crm-g800">{stg.title}</span>
                   </div>
                   <div className="flex items-center gap-3 font-mono">
-                    <span className="font-bold text-slate-900">
+                    <span className="font-bold text-crm-g900">
                       {toPersianDigits(stg.count)} معامله
                     </span>
-                    <span className="text-[#009688] font-bold">
+                    <span className="text-[#E56B1E] font-bold">
                       {toPersianDigits(formatIRR(stg.amount))}
                     </span>
                   </div>
                 </div>
 
-                <div className="w-full bg-slate-100 h-3 rounded-full overflow-hidden flex">
+                <div className="w-full bg-crm-g100 h-3 rounded-full overflow-hidden flex">
                   <div
-                    className="bg-[#009688] h-full rounded-full transition-all duration-500"
+                    className="bg-[#E56B1E] h-full rounded-full transition-all duration-500"
                     style={{ width: `${barWidth}%` }}
                   />
                 </div>
@@ -267,7 +267,7 @@ export default function ReportFunnelView({
         <div className="overflow-x-auto">
           <table className="w-full text-xs text-right">
             <thead>
-              <tr className="border-b border-slate-200 text-slate-500 font-bold bg-slate-50/80">
+              <tr className="border-b border-crm-g200 text-crm-g500 font-bold bg-crm-g50/80">
                 <th className="p-3">ردیف</th>
                 <th className="p-3">مرحله کاریز</th>
                 <th className="p-3">تعداد معامله</th>
@@ -278,39 +278,39 @@ export default function ReportFunnelView({
                 <th className="p-3">اقدام</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-crm-g100">
               {stageStats.map((stg, idx) => (
-                <tr key={stg.stageId} className="hover:bg-slate-50 transition-colors">
-                  <td className="p-3 font-mono text-slate-500">{toPersianDigits(idx + 1)}</td>
-                  <td className="p-3 font-bold text-slate-900">{stg.title}</td>
-                  <td className="p-3 font-mono text-slate-800">{toPersianDigits(stg.count)}</td>
-                  <td className="p-3 font-mono font-bold text-slate-900">
+                <tr key={stg.stageId} className="hover:bg-crm-g50 transition-colors">
+                  <td className="p-3 font-mono text-crm-g500">{toPersianDigits(idx + 1)}</td>
+                  <td className="p-3 font-bold text-crm-g900">{stg.title}</td>
+                  <td className="p-3 font-mono text-crm-g800">{toPersianDigits(stg.count)}</td>
+                  <td className="p-3 font-mono font-bold text-crm-g900">
                     {toPersianDigits(formatIRR(stg.amount))}
                   </td>
                   <td className="p-3">
                     <div className="flex items-center gap-2">
-                      <div className="w-16 bg-slate-200 h-2 rounded-full overflow-hidden">
+                      <div className="w-16 bg-crm-g200 h-2 rounded-full overflow-hidden">
                         <div
-                          className="bg-[#009688] h-full rounded-full"
+                          className="bg-[#E56B1E] h-full rounded-full"
                           style={{ width: `${Math.max(5, stg.amountPercent)}%` }}
                         />
                       </div>
-                      <span className="font-mono text-[11px] text-slate-600">
+                      <span className="font-mono text-[11px] text-crm-g600">
                         %{toPersianDigits(stg.amountPercent)}
                       </span>
                     </div>
                   </td>
-                  <td className="p-3 font-mono text-slate-700">
+                  <td className="p-3 font-mono text-crm-g700">
                     %{toPersianDigits(stg.conversionToNext)}
                   </td>
-                  <td className="p-3 font-mono text-slate-600">
+                  <td className="p-3 font-mono text-crm-g600">
                     {toPersianDigits(stg.avgDays)} روز
                   </td>
                   <td className="p-3">
                     <button
                       type="button"
                       onClick={() => onSelectStageForDrillDown(stg.title, stg.deals)}
-                      className="px-2.5 py-1 rounded bg-teal-50 hover:bg-[#009688] text-[#009688] hover:text-white border border-teal-200 text-[11px] font-bold transition-colors cursor-pointer"
+                      className="px-2.5 py-1 rounded bg-crm-brand-soft hover:bg-[#E56B1E] text-[#E56B1E] hover:text-white border border-crm-brand-line text-[11px] font-bold transition-colors cursor-pointer"
                     >
                       مشاهده معاملات
                     </button>

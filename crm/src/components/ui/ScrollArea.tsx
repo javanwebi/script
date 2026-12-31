@@ -17,7 +17,7 @@ const ScrollArea = React.forwardRef<
     <ScrollAreaPrimitive.Scrollbar
       className={cn('h-full w-2 px-1', className)}
     >
-      <ScrollAreaPrimitive.Thumb className="rounded-full bg-slate-300" />
+      <ScrollAreaPrimitive.Thumb className="rounded-full bg-crm-g300" />
     </ScrollAreaPrimitive.Scrollbar>
   </ScrollAreaPrimitive.Root>
 ));

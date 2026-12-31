@@ -14,10 +14,10 @@ function badgeVariants({ variant, className }: { variant?: BadgeVariant; classNa
     variant === 'secondary' && 'border-transparent bg-secondary text-secondary-foreground hover:bg-secondary/80',
     variant === 'destructive' && 'border-transparent bg-destructive text-destructive-foreground hover:bg-destructive/80',
     variant === 'outline' && 'text-foreground',
-    variant === 'success' && 'border-transparent bg-emerald-100 text-emerald-700',
-    variant === 'warning' && 'border-transparent bg-amber-100 text-amber-800',
-    variant === 'info' && 'border-transparent bg-blue-100 text-blue-700',
-    variant === 'neutral' && 'border-transparent bg-slate-100 text-slate-600',
+    variant === 'success' && 'border-transparent bg-crm-success-soft text-crm-success',
+    variant === 'warning' && 'border-transparent bg-crm-warning-soft text-crm-warning',
+    variant === 'info' && 'border-transparent bg-crm-info-soft text-crm-info',
+    variant === 'neutral' && 'border-transparent bg-crm-g100 text-crm-g600',
     className,
   );
 }

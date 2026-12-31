@@ -87,33 +87,33 @@ export function DossierTopBar({
   actions,
 }: DossierTopBarProps) {
   return (
-    <div className="bg-white border-b border-slate-200 px-4 md:px-6 py-3 flex flex-wrap items-center justify-between gap-3 sticky top-0 z-20">
+    <div className="bg-white border-b border-crm-g200 px-4 md:px-6 py-3 flex flex-wrap items-center justify-between gap-3 sticky top-0 z-20">
       <div className="flex items-center gap-3 min-w-0">
         <button
           type="button"
           onClick={onBack}
-          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-slate-200 text-xs font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-crm-g200 text-xs font-medium text-crm-g600 hover:bg-crm-g50 hover:text-crm-g900 transition-colors cursor-pointer whitespace-nowrap shrink-0"
         >
           <ArrowRight className="w-3.5 h-3.5" />
           <span>بازگشت</span>
         </button>
 
-        <div className="h-4 w-px bg-slate-200 hidden sm:block" />
+        <div className="h-4 w-px bg-crm-g200 hidden sm:block" />
 
         <div className="min-w-0">
-          <div className="flex items-center gap-1.5 text-xs text-slate-500">
+          <div className="flex items-center gap-1.5 text-xs text-crm-g500">
             <button
               type="button"
               onClick={onBack}
-              className="hover:text-[#009688] transition-colors cursor-pointer whitespace-nowrap"
+              className="hover:text-[#E56B1E] transition-colors cursor-pointer whitespace-nowrap"
             >
               {sectionLabel}
             </button>
             <span aria-hidden="true">/</span>
-            <span className="font-bold text-slate-900 truncate">{title}</span>
+            <span className="font-bold text-crm-g900 truncate">{title}</span>
           </div>
           {subtitle && (
-            <div className="text-[11px] text-slate-500 truncate mt-0.5 tabular-nums">{subtitle}</div>
+            <div className="text-[11px] text-crm-g500 truncate mt-0.5 tabular-nums">{subtitle}</div>
           )}
         </div>
       </div>
@@ -124,12 +124,12 @@ export function DossierTopBar({
           onClick={onTogglePin}
           className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium border transition-colors cursor-pointer whitespace-nowrap ${
             isPinned
-              ? 'bg-[#1c2841] text-white border-[#1c2841]'
-              : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50 hover:text-slate-900'
+              ? 'bg-[#2E2F33] text-white border-[#2E2F33]'
+              : 'bg-white text-crm-g600 border-crm-g200 hover:bg-crm-g50 hover:text-crm-g900'
           }`}
           title={isPinned ? 'برداشتن از پین‌شده‌های بالا' : 'پین کردن در نوار بالای سامانه'}
         >
-          <Pin className={`w-3.5 h-3.5 ${isPinned ? 'text-teal-300' : 'text-slate-400'}`} />
+          <Pin className={`w-3.5 h-3.5 ${isPinned ? 'text-crm-brand-line' : 'text-crm-g400'}`} />
           <span>{isPinned ? 'پین‌شده' : 'پین کردن'}</span>
         </button>
         {actions}
@@ -211,7 +211,7 @@ export function QuickCommRow({
 
   if (!mobile) {
     return (
-      <div className="text-xs text-slate-400 py-1">شماره موبایلی برای ارتباط سریع ثبت نشده است.</div>
+      <div className="text-xs text-crm-g400 py-1">شماره موبایلی برای ارتباط سریع ثبت نشده است.</div>
     );
   }
 
@@ -219,8 +219,8 @@ export function QuickCommRow({
     <div className="space-y-2">
       <div className="flex items-center justify-between gap-2 py-1.5">
         <div className="flex items-center gap-2 min-w-0">
-          <Phone className="w-4 h-4 text-slate-400 shrink-0" />
-          <span className="text-sm font-semibold text-slate-800 tabular-nums" dir="ltr">
+          <Phone className="w-4 h-4 text-crm-g400 shrink-0" />
+          <span className="text-sm font-semibold text-crm-g800 tabular-nums" dir="ltr">
             {toPersianDigits(mobile)}
           </span>
         </div>
@@ -229,10 +229,10 @@ export function QuickCommRow({
           <button
             type="button"
             onClick={handleCopy}
-            className="p-1.5 rounded-md text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer"
+            className="p-1.5 rounded-md text-crm-g500 hover:text-crm-g900 hover:bg-crm-g100 transition-colors cursor-pointer"
             title="کپی شماره"
           >
-            {copied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+            {copied ? <Check className="w-3.5 h-3.5 text-crm-success" /> : <Copy className="w-3.5 h-3.5" />}
           </button>
 
           <button
@@ -240,8 +240,8 @@ export function QuickCommRow({
             onClick={() => setShowSmsBox((v) => !v)}
             className={`p-1.5 rounded-md transition-colors cursor-pointer ${
               showSmsBox
-                ? 'bg-teal-50 text-[#009688]'
-                : 'text-slate-500 hover:text-[#009688] hover:bg-teal-50'
+                ? 'bg-crm-brand-soft text-[#E56B1E]'
+                : 'text-crm-g500 hover:text-[#E56B1E] hover:bg-crm-brand-soft'
             }`}
             title="ثبت پیامک در صف ارسال"
           >
@@ -255,7 +255,7 @@ export function QuickCommRow({
                 target="_blank"
                 rel="noopener noreferrer"
                 onClick={() => void handleLogChannelTouch('واتساپ')}
-                className="px-2 py-1 rounded-md text-[11px] font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 transition-colors whitespace-nowrap"
+                className="px-2 py-1 rounded-md text-[11px] font-semibold text-crm-success bg-crm-success-soft hover:bg-crm-success-soft transition-colors whitespace-nowrap"
                 title="شروع گفتگو در واتساپ"
               >
                 واتساپ
@@ -265,7 +265,7 @@ export function QuickCommRow({
                 target="_blank"
                 rel="noopener noreferrer"
                 onClick={() => void handleLogChannelTouch('تلگرام')}
-                className="px-2 py-1 rounded-md text-[11px] font-semibold text-sky-700 bg-sky-50 hover:bg-sky-100 transition-colors whitespace-nowrap"
+                className="px-2 py-1 rounded-md text-[11px] font-semibold text-crm-info bg-crm-info-soft hover:bg-crm-info-soft transition-colors whitespace-nowrap"
                 title="شروع گفتگو در تلگرام"
               >
                 تلگرام
@@ -273,7 +273,7 @@ export function QuickCommRow({
               <a
                 href={`tel:+${normalized.intl}`}
                 onClick={() => void handleLogChannelTouch('تماس تلفنی')}
-                className="p-1.5 rounded-md text-slate-600 bg-slate-100 hover:bg-[#1c2841] hover:text-white transition-colors"
+                className="p-1.5 rounded-md text-crm-g600 bg-crm-g100 hover:bg-[#2E2F33] hover:text-white transition-colors"
                 title="تماس تلفنی مستقیم"
               >
                 <Phone className="w-3.5 h-3.5" />
@@ -284,30 +284,30 @@ export function QuickCommRow({
       </div>
 
       {showSmsBox && (
-        <form onSubmit={handleSendQuickSms} className="bg-slate-50 border border-slate-200 rounded-md p-2.5 space-y-2">
-          <div className="flex items-center justify-between text-[11px] text-slate-600">
+        <form onSubmit={handleSendQuickSms} className="bg-crm-g50 border border-crm-g200 rounded-md p-2.5 space-y-2">
+          <div className="flex items-center justify-between text-[11px] text-crm-g600">
             <span className="font-semibold">ارسال پیامک سریع به {recipientName}</span>
-            <span className="text-slate-400">وضعیت: صف ارسال (پنل پیامک متصل نیست)</span>
+            <span className="text-crm-g400">وضعیت: صف ارسال (پنل پیامک متصل نیست)</span>
           </div>
           <textarea
             value={smsText}
             onChange={(e) => setSmsText(e.target.value)}
             rows={2}
             placeholder="متن پیامک را بنویسید..."
-            className="w-full text-xs bg-white border border-slate-200 rounded px-2.5 py-2 focus:outline-none focus:border-[#009688]"
+            className="w-full text-xs bg-white border border-crm-g200 rounded px-2.5 py-2 focus:outline-none focus:border-[#E56B1E]"
           />
           <div className="flex items-center justify-end gap-2">
             <button
               type="button"
               onClick={() => setShowSmsBox(false)}
-              className="px-2.5 py-1 text-xs text-slate-500 hover:text-slate-700 cursor-pointer"
+              className="px-2.5 py-1 text-xs text-crm-g500 hover:text-crm-g700 cursor-pointer"
             >
               انصراف
             </button>
             <button
               type="submit"
               disabled={sendingSms || !smsText.trim()}
-              className="inline-flex items-center gap-1.5 px-3 py-1 rounded bg-[#009688] text-white text-xs font-semibold hover:bg-[#007f73] disabled:opacity-50 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded bg-[#E56B1E] text-white text-xs font-semibold hover:bg-[#CC5C15] disabled:opacity-50 cursor-pointer"
             >
               {sendingSms ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
               <span>ثبت در صف پیامک</span>
@@ -484,15 +484,15 @@ export function DossierInlineComposer({
   };
 
   return (
-    <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
-      <div className="flex items-center gap-1 px-3 py-2 border-b border-slate-100 bg-slate-50/70 flex-wrap">
+    <div className="bg-white border border-crm-g200 rounded-lg overflow-hidden">
+      <div className="flex items-center gap-1 px-3 py-2 border-b border-crm-g100 bg-crm-g50/70 flex-wrap">
         <button
           type="button"
           onClick={() => setActiveTab(activeTab === 'activity' ? null : 'activity')}
           className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
             activeTab === 'activity'
-              ? 'bg-[#009688] text-white'
-              : 'text-slate-700 hover:bg-white hover:text-[#009688]'
+              ? 'bg-[#E56B1E] text-white'
+              : 'text-crm-g700 hover:bg-white hover:text-[#E56B1E]'
           }`}
         >
           <Calendar className="w-3.5 h-3.5" />
@@ -504,8 +504,8 @@ export function DossierInlineComposer({
           onClick={() => setActiveTab(activeTab === 'note' ? null : 'note')}
           className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
             activeTab === 'note'
-              ? 'bg-[#1c2841] text-white'
-              : 'text-slate-700 hover:bg-white hover:text-[#1c2841]'
+              ? 'bg-[#2E2F33] text-white'
+              : 'text-crm-g700 hover:bg-white hover:text-[#2E2F33]'
           }`}
         >
           <FileText className="w-3.5 h-3.5" />
@@ -517,8 +517,8 @@ export function DossierInlineComposer({
           onClick={() => setActiveTab(activeTab === 'attachment' ? null : 'attachment')}
           className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
             activeTab === 'attachment'
-              ? 'bg-slate-800 text-white'
-              : 'text-slate-700 hover:bg-white hover:text-slate-900'
+              ? 'bg-crm-g800 text-white'
+              : 'text-crm-g700 hover:bg-white hover:text-crm-g900'
           }`}
         >
           <Paperclip className="w-3.5 h-3.5" />
@@ -534,13 +534,13 @@ export function DossierInlineComposer({
               value={actTitle}
               onChange={(e) => setActTitle(e.target.value)}
               placeholder="عنوان فعالیت (مثلاً تماس پیگیری پیش‌فاکتور یا جلسه کارخانه)..."
-              className="md:col-span-6 text-xs border border-slate-200 rounded-md px-3 py-2 focus:outline-none focus:border-[#009688]"
+              className="md:col-span-6 text-xs border border-crm-g200 rounded-md px-3 py-2 focus:outline-none focus:border-[#E56B1E]"
               required
             />
             <select
               value={actType}
               onChange={(e) => setActType(e.target.value)}
-              className="md:col-span-2 text-xs border border-slate-200 rounded-md px-2.5 py-2 bg-white focus:outline-none focus:border-[#009688]"
+              className="md:col-span-2 text-xs border border-crm-g200 rounded-md px-2.5 py-2 bg-white focus:outline-none focus:border-[#E56B1E]"
             >
               <option value="call">تماس تلفنی</option>
               <option value="meeting">جلسه حضوری</option>
@@ -554,13 +554,13 @@ export function DossierInlineComposer({
               value={actDate}
               onChange={(e) => setActDate(e.target.value)}
               placeholder="تاریخ (مثلاً 1405/09/20)"
-              className="md:col-span-2 text-xs border border-slate-200 rounded-md px-2.5 py-2 focus:outline-none focus:border-[#009688] tabular-nums"
+              className="md:col-span-2 text-xs border border-crm-g200 rounded-md px-2.5 py-2 focus:outline-none focus:border-[#E56B1E] tabular-nums"
             />
             <input
               type="time"
               value={actTime}
               onChange={(e) => setActTime(e.target.value)}
-              className="md:col-span-2 text-xs border border-slate-200 rounded-md px-2.5 py-2 focus:outline-none focus:border-[#009688] tabular-nums"
+              className="md:col-span-2 text-xs border border-crm-g200 rounded-md px-2.5 py-2 focus:outline-none focus:border-[#E56B1E] tabular-nums"
             />
           </div>
           <textarea
@@ -568,20 +568,20 @@ export function DossierInlineComposer({
             onChange={(e) => setActDesc(e.target.value)}
             rows={2}
             placeholder="توضیحات تکمیلی فعالیت یا دستور جلسه..."
-            className="w-full text-xs border border-slate-200 rounded-md px-3 py-2 focus:outline-none focus:border-[#009688]"
+            className="w-full text-xs border border-crm-g200 rounded-md px-3 py-2 focus:outline-none focus:border-[#E56B1E]"
           />
           <div className="flex items-center justify-end gap-2">
             <button
               type="button"
               onClick={() => setActiveTab(null)}
-              className="px-3 py-1.5 text-xs text-slate-500 hover:text-slate-800 cursor-pointer"
+              className="px-3 py-1.5 text-xs text-crm-g500 hover:text-crm-g800 cursor-pointer"
             >
               بستن
             </button>
             <button
               type="submit"
               disabled={submitting || !actTitle.trim()}
-              className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-md bg-[#009688] text-white text-xs font-semibold hover:bg-[#007f73] disabled:opacity-50 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-md bg-[#E56B1E] text-white text-xs font-semibold hover:bg-[#CC5C15] disabled:opacity-50 cursor-pointer"
             >
               {submitting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
               <span>ثبت فعالیت</span>
@@ -597,16 +597,16 @@ export function DossierInlineComposer({
             onChange={(e) => setNoteContent(e.target.value)}
             rows={3}
             placeholder="یادداشت مذاکره، شرایط خاص مشتری یا نکات فنی قطعه را بنویسید..."
-            className="w-full text-xs border border-slate-200 rounded-md px-3 py-2 focus:outline-none focus:border-[#1c2841]"
+            className="w-full text-xs border border-crm-g200 rounded-md px-3 py-2 focus:outline-none focus:border-[#2E2F33]"
             required
           />
           <div className="flex items-center justify-between flex-wrap gap-2">
-            <label className="inline-flex items-center gap-2 text-xs text-slate-600 cursor-pointer select-none">
+            <label className="inline-flex items-center gap-2 text-xs text-crm-g600 cursor-pointer select-none">
               <input
                 type="checkbox"
                 checked={notePinned}
                 onChange={(e) => setNotePinned(e.target.checked)}
-                className="rounded border-slate-300 text-[#009688] focus:ring-[#009688]"
+                className="rounded border-crm-g300 text-[#E56B1E] focus:ring-[#E56B1E]"
               />
               <span>پین کردن این یادداشت در بالای پرونده</span>
             </label>
@@ -614,14 +614,14 @@ export function DossierInlineComposer({
               <button
                 type="button"
                 onClick={() => setActiveTab(null)}
-                className="px-3 py-1.5 text-xs text-slate-500 hover:text-slate-800 cursor-pointer"
+                className="px-3 py-1.5 text-xs text-crm-g500 hover:text-crm-g800 cursor-pointer"
               >
                 بستن
               </button>
               <button
                 type="submit"
                 disabled={submitting || !noteContent.trim()}
-                className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-md bg-[#1c2841] text-white text-xs font-semibold hover:bg-[#263659] disabled:opacity-50 cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-md bg-[#2E2F33] text-white text-xs font-semibold hover:bg-[#263659] disabled:opacity-50 cursor-pointer"
               >
                 {submitting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FileText className="w-3.5 h-3.5" />}
                 <span>ذخیره یادداشت</span>
@@ -640,13 +640,13 @@ export function DossierInlineComposer({
                 type="file"
                 accept=".png,.jpg,.jpeg,.webp,.pdf,.xlsx,.xls,.csv,.txt"
                 onChange={handleFilePick}
-                className="w-full text-xs text-slate-600 file:ml-3 file:py-1.5 file:px-3 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-slate-100 file:text-slate-700 hover:file:bg-slate-200 cursor-pointer"
+                className="w-full text-xs text-crm-g600 file:ml-3 file:py-1.5 file:px-3 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-crm-g100 file:text-crm-g700 hover:file:bg-crm-g200 cursor-pointer"
               />
             </div>
             <select
               value={attCategory}
               onChange={(e) => setAttCategory(e.target.value as any)}
-              className="md:col-span-3 text-xs border border-slate-200 rounded-md px-2.5 py-2 bg-white focus:outline-none focus:border-[#009688]"
+              className="md:col-span-3 text-xs border border-crm-g200 rounded-md px-2.5 py-2 bg-white focus:outline-none focus:border-[#E56B1E]"
             >
               <option value="receipt">رسید واریز / چک</option>
               <option value="photo">عکس قطعه صنعتی</option>
@@ -660,31 +660,31 @@ export function DossierInlineComposer({
               value={attNote}
               onChange={(e) => setAttNote(e.target.value)}
               placeholder="توضیح کوتاه پیوست (اختیاری)..."
-              className="md:col-span-4 text-xs border border-slate-200 rounded-md px-3 py-2 focus:outline-none focus:border-[#009688]"
+              className="md:col-span-4 text-xs border border-crm-g200 rounded-md px-3 py-2 focus:outline-none focus:border-[#E56B1E]"
             />
           </div>
           {selectedFile && (
-            <div className="text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded px-3 py-2 flex items-center justify-between">
+            <div className="text-xs text-crm-g600 bg-crm-g50 border border-crm-g200 rounded px-3 py-2 flex items-center justify-between">
               <span className="truncate font-medium">{selectedFile.name}</span>
-              <span className="text-slate-400 tabular-nums shrink-0">{formatFileSizeFa(selectedFile.size)}</span>
+              <span className="text-crm-g400 tabular-nums shrink-0">{formatFileSizeFa(selectedFile.size)}</span>
             </div>
           )}
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] text-slate-400">
+            <span className="text-[11px] text-crm-g400">
               فرمت‌های مجاز: تصویر، PDF، اکسل، TXT · حداکثر ۵ مگابایت
             </span>
             <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={() => setActiveTab(null)}
-                className="px-3 py-1.5 text-xs text-slate-500 hover:text-slate-800 cursor-pointer"
+                className="px-3 py-1.5 text-xs text-crm-g500 hover:text-crm-g800 cursor-pointer"
               >
                 بستن
               </button>
               <button
                 type="submit"
                 disabled={submitting || !selectedFile}
-                className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-md bg-[#009688] text-white text-xs font-semibold hover:bg-[#007f73] disabled:opacity-50 cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-md bg-[#E56B1E] text-white text-xs font-semibold hover:bg-[#CC5C15] disabled:opacity-50 cursor-pointer"
               >
                 {submitting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Paperclip className="w-3.5 h-3.5" />}
                 <span>آپلود و ذخیره پیوست</span>
@@ -714,41 +714,41 @@ export function ScheduledActivitiesPanel({
   return (
     <section className="space-y-3">
       <div className="flex items-center justify-center">
-        <span className="px-4 py-1 rounded bg-slate-700 text-white text-xs font-semibold">
+        <span className="px-4 py-1 rounded bg-crm-g700 text-white text-xs font-semibold">
           فعالیت‌های برنامه‌ریزی‌شده {openActivities.length > 0 ? `(${toPersianDigits(openActivities.length)})` : ''}
         </span>
       </div>
 
       {openActivities.length === 0 ? (
-        <div className="bg-white border border-slate-200 rounded-lg py-8 px-6 flex flex-col sm:flex-row items-center justify-center gap-6 text-center sm:text-right">
+        <div className="bg-white border border-crm-g200 rounded-lg py-8 px-6 flex flex-col sm:flex-row items-center justify-center gap-6 text-center sm:text-right">
           {/* Calm inline vector illustration (no broken image, zero slop) */}
           <svg
             width="84"
             height="72"
             viewBox="0 0 84 72"
             fill="none"
-            className="shrink-0 text-slate-300"
+            className="shrink-0 text-crm-g300"
             aria-hidden="true"
           >
-            <rect x="12" y="14" width="60" height="48" rx="8" stroke="currentColor" strokeWidth="2" fill="#f8fafc" />
+            <rect x="12" y="14" width="60" height="48" rx="8" stroke="currentColor" strokeWidth="2" fill="#F6F6F7" />
             <path d="M12 28H72" stroke="currentColor" strokeWidth="2" />
             <circle cx="26" cy="21" r="2.5" fill="#94a3b8" />
             <circle cx="35" cy="21" r="2.5" fill="#cbd5e1" />
-            <path d="M31 44L38 51L54 36" stroke="#009688" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-            <path d="M64 8L68 8M68 8L64 12M64 12L68 12" stroke="#009688" strokeWidth="1.6" strokeLinecap="round" />
+            <path d="M31 44L38 51L54 36" stroke="#E56B1E" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+            <path d="M64 8L68 8M68 8L64 12M64 12L68 12" stroke="#E56B1E" strokeWidth="1.6" strokeLinecap="round" />
           </svg>
           <div className="space-y-1.5">
-            <p className="text-sm font-semibold text-slate-700">
+            <p className="text-sm font-semibold text-crm-g700">
               همه چیز در این پرونده مرتب است و فعالیت باز یا عقب‌افتاده‌ای وجود ندارد.
             </p>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-crm-g500">
               اگر تماس، جلسه یا پیگیری بعدی مد نظر دارید، همین حالا ثبت کنید تا سر موعد یادآوری شود.
             </p>
             {onQuickAddClick && (
               <button
                 type="button"
                 onClick={onQuickAddClick}
-                className="inline-flex items-center gap-1 text-xs font-bold text-[#009688] hover:underline pt-1 cursor-pointer"
+                className="inline-flex items-center gap-1 text-xs font-bold text-[#E56B1E] hover:underline pt-1 cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>افزودن فعالیت جدید</span>
@@ -757,27 +757,27 @@ export function ScheduledActivitiesPanel({
           </div>
         </div>
       ) : (
-        <div className="bg-white border border-slate-200 rounded-lg divide-y divide-slate-100">
+        <div className="bg-white border border-crm-g200 rounded-lg divide-y divide-crm-g100">
           {openActivities.map((act) => (
             <div
               key={act.id}
-              className="px-4 py-3 flex items-start justify-between gap-3 hover:bg-slate-50/70 transition-colors"
+              className="px-4 py-3 flex items-start justify-between gap-3 hover:bg-crm-g50/70 transition-colors"
             >
               <div className="flex items-start gap-3 min-w-0">
                 <button
                   type="button"
                   onClick={() => void onToggleDone(act)}
-                  className="mt-0.5 text-slate-400 hover:text-[#009688] transition-colors cursor-pointer shrink-0"
+                  className="mt-0.5 text-crm-g400 hover:text-[#E56B1E] transition-colors cursor-pointer shrink-0"
                   title="علامت‌گذاری به عنوان انجام‌شده"
                 >
                   <Circle className="w-4 h-4" />
                 </button>
                 <div className="min-w-0">
-                  <div className="text-xs font-bold text-slate-800">{act.title}</div>
+                  <div className="text-xs font-bold text-crm-g800">{act.title}</div>
                   {act.description && (
-                    <p className="text-xs text-slate-500 mt-0.5 line-clamp-2">{act.description}</p>
+                    <p className="text-xs text-crm-g500 mt-0.5 line-clamp-2">{act.description}</p>
                   )}
-                  <div className="flex items-center gap-2 text-[11px] text-slate-500 mt-1 tabular-nums flex-wrap">
+                  <div className="flex items-center gap-2 text-[11px] text-crm-g500 mt-1 tabular-nums flex-wrap">
                     <span>{toPersianDigits(act.date || 'امروز')}</span>
                     {act.time && (
                       <>
@@ -794,7 +794,7 @@ export function ScheduledActivitiesPanel({
                     {act.isRecurring && (
                       <>
                         <span>·</span>
-                        <span className="text-[#009688] font-medium">پیگیری دوره‌ای</span>
+                        <span className="text-[#E56B1E] font-medium">پیگیری دوره‌ای</span>
                       </>
                     )}
                   </div>
@@ -803,7 +803,7 @@ export function ScheduledActivitiesPanel({
               <button
                 type="button"
                 onClick={() => void onToggleDone(act)}
-                className="px-2.5 py-1 rounded border border-slate-200 text-[11px] font-medium text-slate-600 hover:border-[#009688] hover:text-[#009688] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                className="px-2.5 py-1 rounded border border-crm-g200 text-[11px] font-medium text-crm-g600 hover:border-[#E56B1E] hover:text-[#E56B1E] transition-colors cursor-pointer whitespace-nowrap shrink-0"
               >
                 انجام شد
               </button>
@@ -886,11 +886,11 @@ export function CustomFieldsCard({
   };
 
   return (
-    <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-3">
+    <div className="bg-white border border-crm-g200 rounded-lg p-4 space-y-3">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">
-          <SlidersHorizontal className="w-4 h-4 text-slate-400" />
-          <h3 className="text-xs font-bold text-slate-800">فیلدهای اضافه پرونده</h3>
+          <SlidersHorizontal className="w-4 h-4 text-crm-g400" />
+          <h3 className="text-xs font-bold text-crm-g800">فیلدهای اضافه پرونده</h3>
         </div>
         <div className="flex items-center gap-1.5">
           {scopedDefs.length > 0 && !editingValues && (
@@ -900,7 +900,7 @@ export function CustomFieldsCard({
                 setDraftValues(values || {});
                 setEditingValues(true);
               }}
-              className="text-[11px] font-medium text-[#009688] hover:underline cursor-pointer"
+              className="text-[11px] font-medium text-[#E56B1E] hover:underline cursor-pointer"
             >
               ویرایش مقادیر
             </button>
@@ -908,7 +908,7 @@ export function CustomFieldsCard({
           <button
             type="button"
             onClick={() => setShowCreate((v) => !v)}
-            className="inline-flex items-center gap-1 px-2 py-1 rounded border border-slate-200 text-[11px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer whitespace-nowrap"
+            className="inline-flex items-center gap-1 px-2 py-1 rounded border border-crm-g200 text-[11px] font-medium text-crm-g700 hover:bg-crm-g50 cursor-pointer whitespace-nowrap"
           >
             <Plus className="w-3 h-3" />
             <span>ایجاد فیلد جدید</span>
@@ -917,13 +917,13 @@ export function CustomFieldsCard({
       </div>
 
       {showCreate && (
-        <form onSubmit={handleCreateField} className="bg-slate-50 border border-slate-200 rounded-md p-3 space-y-2.5">
+        <form onSubmit={handleCreateField} className="bg-crm-g50 border border-crm-g200 rounded-md p-3 space-y-2.5">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold text-slate-700">تعریف فیلد سفارشی جدید</span>
+            <span className="text-[11px] font-bold text-crm-g700">تعریف فیلد سفارشی جدید</span>
             <button
               type="button"
               onClick={() => setShowCreate(false)}
-              className="text-slate-400 hover:text-slate-600 cursor-pointer"
+              className="text-crm-g400 hover:text-crm-g600 cursor-pointer"
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -933,13 +933,13 @@ export function CustomFieldsCard({
             value={newLabel}
             onChange={(e) => setNewLabel(e.target.value)}
             placeholder="نام فیلد (مثلاً ظرفیت خط تولید، نام مسئول خرید...)"
-            className="w-full text-xs bg-white border border-slate-200 rounded px-2.5 py-1.5 focus:outline-none focus:border-[#009688]"
+            className="w-full text-xs bg-white border border-crm-g200 rounded px-2.5 py-1.5 focus:outline-none focus:border-[#E56B1E]"
             required
           />
           <select
             value={newType}
             onChange={(e) => setNewType(e.target.value as any)}
-            className="w-full text-xs bg-white border border-slate-200 rounded px-2.5 py-1.5 focus:outline-none focus:border-[#009688]"
+            className="w-full text-xs bg-white border border-crm-g200 rounded px-2.5 py-1.5 focus:outline-none focus:border-[#E56B1E]"
           >
             <option value="text">متن</option>
             <option value="number">عدد</option>
@@ -953,14 +953,14 @@ export function CustomFieldsCard({
               value={newOptions}
               onChange={(e) => setNewOptions(e.target.value)}
               placeholder="گزینه‌ها با کاما جدا شوند (مثلاً کاشی، سرامیک، آجر)"
-              className="w-full text-xs bg-white border border-slate-200 rounded px-2.5 py-1.5 focus:outline-none focus:border-[#009688]"
+              className="w-full text-xs bg-white border border-crm-g200 rounded px-2.5 py-1.5 focus:outline-none focus:border-[#E56B1E]"
             />
           )}
           <div className="flex justify-end">
             <button
               type="submit"
               disabled={saving || !newLabel.trim()}
-              className="px-3 py-1 rounded bg-[#009688] text-white text-xs font-semibold hover:bg-[#007f73] disabled:opacity-50 cursor-pointer"
+              className="px-3 py-1 rounded bg-[#E56B1E] text-white text-xs font-semibold hover:bg-[#CC5C15] disabled:opacity-50 cursor-pointer"
             >
               {saving ? 'در حال ثبت...' : 'ایجاد فیلد'}
             </button>
@@ -969,16 +969,16 @@ export function CustomFieldsCard({
       )}
 
       {scopedDefs.length === 0 ? (
-        <p className="text-xs text-slate-400">
+        <p className="text-xs text-crm-g400">
           هنوز فیلد اضافه‌ای تعریف نشده است. می‌توانید فیلدهای اختصاصی صنعت خود را اضافه کنید.
         </p>
       ) : editingValues ? (
         <div className="space-y-2.5">
           {scopedDefs.map((def) => (
             <div key={def.id} className="space-y-1">
-              <label className="text-[11px] font-medium text-slate-600 block">{def.label}</label>
+              <label className="text-[11px] font-medium text-crm-g600 block">{def.label}</label>
               {def.fieldType === 'checkbox' ? (
-                <label className="inline-flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                <label className="inline-flex items-center gap-2 text-xs text-crm-g700 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={Boolean(draftValues[def.key])}
@@ -990,7 +990,7 @@ export function CustomFieldsCard({
                 <select
                   value={draftValues[def.key] || ''}
                   onChange={(e) => setDraftValues((p) => ({ ...p, [def.key]: e.target.value }))}
-                  className="w-full text-xs border border-slate-200 rounded px-2.5 py-1.5 bg-white"
+                  className="w-full text-xs border border-crm-g200 rounded px-2.5 py-1.5 bg-white"
                 >
                   <option value="">انتخاب کنید...</option>
                   {(def.options || []).map((opt) => (
@@ -1004,7 +1004,7 @@ export function CustomFieldsCard({
                   type={def.fieldType === 'number' ? 'number' : 'text'}
                   value={draftValues[def.key] ?? ''}
                   onChange={(e) => setDraftValues((p) => ({ ...p, [def.key]: e.target.value }))}
-                  className="w-full text-xs border border-slate-200 rounded px-2.5 py-1.5 focus:outline-none focus:border-[#009688]"
+                  className="w-full text-xs border border-crm-g200 rounded px-2.5 py-1.5 focus:outline-none focus:border-[#E56B1E]"
                 />
               )}
             </div>
@@ -1013,7 +1013,7 @@ export function CustomFieldsCard({
             <button
               type="button"
               onClick={() => setEditingValues(false)}
-              className="px-2.5 py-1 text-xs text-slate-500 cursor-pointer"
+              className="px-2.5 py-1 text-xs text-crm-g500 cursor-pointer"
             >
               انصراف
             </button>
@@ -1021,14 +1021,14 @@ export function CustomFieldsCard({
               type="button"
               onClick={handleSaveValues}
               disabled={saving}
-              className="px-3 py-1 rounded bg-[#009688] text-white text-xs font-semibold hover:bg-[#007f73] cursor-pointer"
+              className="px-3 py-1 rounded bg-[#E56B1E] text-white text-xs font-semibold hover:bg-[#CC5C15] cursor-pointer"
             >
               ذخیره
             </button>
           </div>
         </div>
       ) : (
-        <div className="divide-y divide-slate-100">
+        <div className="divide-y divide-crm-g100">
           {scopedDefs.map((def) => {
             const val = values?.[def.key];
             const displayVal =
@@ -1041,8 +1041,8 @@ export function CustomFieldsCard({
                 : '—';
             return (
               <div key={def.id} className="py-1.5 flex items-center justify-between gap-2 text-xs">
-                <span className="text-slate-500">{def.label}</span>
-                <span className="font-medium text-slate-800 tabular-nums">{displayVal}</span>
+                <span className="text-crm-g500">{def.label}</span>
+                <span className="font-medium text-crm-g800 tabular-nums">{displayVal}</span>
               </div>
             );
           })}
@@ -1118,50 +1118,50 @@ export function UnifiedTimelineFeed({
   const categoryIcon = (cat: UnifiedFeedItem['category']) => {
     switch (cat) {
       case 'activity':
-        return <CheckCircle2 className="w-4 h-4 text-[#009688]" />;
+        return <CheckCircle2 className="w-4 h-4 text-[#E56B1E]" />;
       case 'note':
-        return <FileText className="w-4 h-4 text-[#1c2841]" />;
+        return <FileText className="w-4 h-4 text-[#2E2F33]" />;
       case 'document':
-        return <Briefcase className="w-4 h-4 text-blue-600" />;
+        return <Briefcase className="w-4 h-4 text-crm-info" />;
       case 'finance':
-        return <CreditCard className="w-4 h-4 text-emerald-600" />;
+        return <CreditCard className="w-4 h-4 text-crm-success" />;
       case 'attachment':
-        return <Paperclip className="w-4 h-4 text-amber-600" />;
+        return <Paperclip className="w-4 h-4 text-crm-warning" />;
       case 'site':
-        return <Globe className="w-4 h-4 text-indigo-600" />;
+        return <Globe className="w-4 h-4 text-crm-info" />;
       default:
-        return <Clock className="w-4 h-4 text-slate-400" />;
+        return <Clock className="w-4 h-4 text-crm-g400" />;
     }
   };
 
   return (
     <section className="space-y-4">
       <div className="flex items-center justify-center">
-        <span className="px-4 py-1 rounded bg-slate-600 text-white text-xs font-semibold">
+        <span className="px-4 py-1 rounded bg-crm-g600 text-white text-xs font-semibold">
           تاریخچه و سابقه پرونده
         </span>
       </div>
 
       {/* Pinned Notes Spotlight */}
       {pinnedNotes.length > 0 && (
-        <div className="bg-amber-50/70 border border-amber-200 rounded-lg p-3.5 space-y-2">
-          <div className="flex items-center gap-1.5 text-xs font-bold text-amber-900">
-            <Pin className="w-3.5 h-3.5 text-amber-700" />
+        <div className="bg-crm-warning-soft/70 border border-crm-warning-soft rounded-lg p-3.5 space-y-2">
+          <div className="flex items-center gap-1.5 text-xs font-bold text-crm-warning">
+            <Pin className="w-3.5 h-3.5 text-crm-warning" />
             <span>یادداشت‌های پین‌شده پرونده</span>
           </div>
           <div className="space-y-2">
             {pinnedNotes.map((pn) => (
-              <div key={pn.id} className="bg-white border border-amber-200/80 rounded-md p-2.5 flex items-start justify-between gap-2">
+              <div key={pn.id} className="bg-white border border-crm-warning-soft/80 rounded-md p-2.5 flex items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <p className="text-xs text-slate-800 whitespace-pre-wrap leading-relaxed">{pn.content}</p>
-                  <div className="text-[11px] text-slate-400 mt-1">
+                  <p className="text-xs text-crm-g800 whitespace-pre-wrap leading-relaxed">{pn.content}</p>
+                  <div className="text-[11px] text-crm-g400 mt-1">
                     {pn.authorName} · {new Date(pn.createdAt).toLocaleDateString('fa-IR')}
                   </div>
                 </div>
                 <button
                   type="button"
                   onClick={() => void onTogglePinNote(pn)}
-                  className="text-[11px] text-amber-700 hover:underline shrink-0 cursor-pointer"
+                  className="text-[11px] text-crm-warning hover:underline shrink-0 cursor-pointer"
                 >
                   برداشتن پین
                 </button>
@@ -1172,7 +1172,7 @@ export function UnifiedTimelineFeed({
       )}
 
       {/* Filter Tabs & Search Controls */}
-      <div className="bg-white border border-slate-200 rounded-lg p-3 flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
+      <div className="bg-white border border-crm-g200 rounded-lg p-3 flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
         <div className="flex items-center gap-1 overflow-x-auto pb-1 lg:pb-0">
           {FEED_TABS.map((t) => {
             const count =
@@ -1185,13 +1185,13 @@ export function UnifiedTimelineFeed({
                 onClick={() => setFilterTab(t.id)}
                 className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                   active
-                    ? 'bg-[#009688] text-white font-semibold'
-                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                    ? 'bg-[#E56B1E] text-white font-semibold'
+                    : 'text-crm-g600 hover:bg-crm-g100 hover:text-crm-g900'
                 }`}
               >
                 {t.label}
                 {count > 0 && (
-                  <span className={`mr-1 text-[11px] tabular-nums ${active ? 'text-teal-100' : 'text-slate-400'}`}>
+                  <span className={`mr-1 text-[11px] tabular-nums ${active ? 'text-crm-brand-soft' : 'text-crm-g400'}`}>
                     ({toPersianDigits(count)})
                   </span>
                 )}
@@ -1202,19 +1202,19 @@ export function UnifiedTimelineFeed({
 
         <div className="flex items-center gap-2 shrink-0">
           <div className="relative flex-1 lg:w-52">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2" />
+            <Search className="w-3.5 h-3.5 text-crm-g400 absolute right-2.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="جستجو در تاریخچه..."
-              className="w-full pr-8 pl-2.5 py-1.5 text-xs border border-slate-200 rounded-md focus:outline-none focus:border-[#009688]"
+              className="w-full pr-8 pl-2.5 py-1.5 text-xs border border-crm-g200 rounded-md focus:outline-none focus:border-[#E56B1E]"
             />
           </div>
           <button
             type="button"
             onClick={() => setSortDesc((v) => !v)}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-slate-200 text-xs text-slate-600 hover:bg-slate-50 cursor-pointer whitespace-nowrap"
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-crm-g200 text-xs text-crm-g600 hover:bg-crm-g50 cursor-pointer whitespace-nowrap"
             title="تغییر ترتیب نمایش زمانی"
           >
             <ArrowUpDown className="w-3.5 h-3.5" />
@@ -1225,27 +1225,27 @@ export function UnifiedTimelineFeed({
 
       {/* Timeline Items */}
       {filtered.length === 0 ? (
-        <div className="bg-white border border-slate-200 rounded-lg py-12 px-6 text-center">
-          <div className="w-12 h-12 rounded-full bg-slate-100 flex items-center justify-center mx-auto mb-3 text-slate-400">
+        <div className="bg-white border border-crm-g200 rounded-lg py-12 px-6 text-center">
+          <div className="w-12 h-12 rounded-full bg-crm-g100 flex items-center justify-center mx-auto mb-3 text-crm-g400">
             <Clock className="w-6 h-6" />
           </div>
-          <p className="text-sm font-semibold text-slate-700">هنوز موردی در این بخش ثبت نشده است</p>
-          <p className="text-xs text-slate-400 mt-1">
+          <p className="text-sm font-semibold text-crm-g700">هنوز موردی در این بخش ثبت نشده است</p>
+          <p className="text-xs text-crm-g400 mt-1">
             با ثبت فعالیت، یادداشت، پیوست فایل یا سند فروش، تاریخچه این پرونده به‌صورت خودکار کامل می‌شود.
           </p>
         </div>
       ) : (
-        <div className="bg-white border border-slate-200 rounded-lg divide-y divide-slate-100">
+        <div className="bg-white border border-crm-g200 rounded-lg divide-y divide-crm-g100">
           {filtered.map((item) => (
-            <div key={item.id} className="p-4 flex items-start gap-3 hover:bg-slate-50/50 transition-colors">
-              <div className="w-8 h-8 rounded-md bg-slate-100 flex items-center justify-center shrink-0 mt-0.5">
+            <div key={item.id} className="p-4 flex items-start gap-3 hover:bg-crm-g50/50 transition-colors">
+              <div className="w-8 h-8 rounded-md bg-crm-g100 flex items-center justify-center shrink-0 mt-0.5">
                 {categoryIcon(item.category)}
               </div>
               <div className="flex-1 min-w-0">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <div className="text-xs font-bold text-slate-900">{item.title}</div>
-                    <div className="text-[11px] text-slate-500 mt-0.5 flex items-center gap-1.5 flex-wrap tabular-nums">
+                    <div className="text-xs font-bold text-crm-g900">{item.title}</div>
+                    <div className="text-[11px] text-crm-g500 mt-0.5 flex items-center gap-1.5 flex-wrap tabular-nums">
                       <span>{item.actor}</span>
                       <span aria-hidden="true">·</span>
                       <span>{toPersianDigits(item.timestamp)}</span>
@@ -1256,7 +1256,7 @@ export function UnifiedTimelineFeed({
                       <button
                         type="button"
                         onClick={item.onOpenTarget}
-                        className="px-2.5 py-1 rounded border border-slate-200 text-[11px] font-semibold text-[#009688] hover:bg-teal-50 cursor-pointer whitespace-nowrap"
+                        className="px-2.5 py-1 rounded border border-crm-g200 text-[11px] font-semibold text-[#E56B1E] hover:bg-crm-brand-soft cursor-pointer whitespace-nowrap"
                       >
                         {item.actionLabel || 'مشاهده پرونده'}
                       </button>
@@ -1266,8 +1266,8 @@ export function UnifiedTimelineFeed({
                         <button
                           type="button"
                           onClick={() => void onTogglePinNote(item.noteRecord!)}
-                          className={`p-1.5 rounded hover:bg-slate-100 cursor-pointer ${
-                            item.noteRecord.isPinned ? 'text-amber-600' : 'text-slate-400'
+                          className={`p-1.5 rounded hover:bg-crm-g100 cursor-pointer ${
+                            item.noteRecord.isPinned ? 'text-crm-warning' : 'text-crm-g400'
                           }`}
                           title={item.noteRecord.isPinned ? 'برداشتن پین' : 'پین کردن یادداشت'}
                         >
@@ -1276,7 +1276,7 @@ export function UnifiedTimelineFeed({
                         <button
                           type="button"
                           onClick={() => void onDeleteNote(item.noteRecord!.id)}
-                          className="p-1.5 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                          className="p-1.5 rounded text-crm-g400 hover:text-crm-danger hover:bg-crm-danger-soft cursor-pointer"
                           title="حذف یادداشت"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -1288,7 +1288,7 @@ export function UnifiedTimelineFeed({
                         <button
                           type="button"
                           onClick={() => void onDownloadAttachment(item.attachmentRecord!)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-200 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-crm-g200 text-[11px] font-semibold text-crm-g700 hover:bg-crm-g100 cursor-pointer"
                         >
                           <Download className="w-3.5 h-3.5" />
                           <span>دانلود</span>
@@ -1296,7 +1296,7 @@ export function UnifiedTimelineFeed({
                         <button
                           type="button"
                           onClick={() => void onDeleteAttachment(item.attachmentRecord!.id)}
-                          className="p-1.5 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                          className="p-1.5 rounded text-crm-g400 hover:text-crm-danger hover:bg-crm-danger-soft cursor-pointer"
                           title="حذف پیوست"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -1306,7 +1306,7 @@ export function UnifiedTimelineFeed({
                   </div>
                 </div>
                 {item.details && (
-                  <p className="text-xs text-slate-600 mt-1.5 whitespace-pre-wrap leading-relaxed">
+                  <p className="text-xs text-crm-g600 mt-1.5 whitespace-pre-wrap leading-relaxed">
                     {item.details}
                   </p>
                 )}

@@ -152,7 +152,7 @@ export default function IndicatorDashboardView({
 
   return (
     <div
-      className="p-4 sm:p-6 bg-[#f8fafc] min-h-screen text-right font-sans select-none text-slate-800"
+      className="p-4 sm:p-6 bg-[#F6F6F7] min-h-screen text-right font-sans select-none text-crm-g800"
       dir="rtl"
     >
       {/* ================= TOP HEADER & FILTERS BAR ================= */}
@@ -160,7 +160,7 @@ export default function IndicatorDashboardView({
         {/* Title & Help Link (Right in RTL) */}
         <div className="flex items-center gap-4">
           <div className="flex items-center gap-2">
-            <h1 className="text-2xl font-black text-[#009688] tracking-tight">
+            <h1 className="text-2xl font-black text-[#E56B1E] tracking-tight">
               نشانگر
             </h1>
           </div>
@@ -168,7 +168,7 @@ export default function IndicatorDashboardView({
           <button
             type="button"
             onClick={() => setIsHelpModalOpen(true)}
-            className="flex items-center gap-1 text-xs text-[#0288d1] hover:text-[#01579b] transition-colors cursor-pointer font-medium"
+            className="flex items-center gap-1 text-xs text-[#2F6690] hover:text-[#01579b] transition-colors cursor-pointer font-medium"
           >
             <HelpCircle className="w-3.5 h-3.5" />
             <span>راهنما</span>
@@ -186,17 +186,17 @@ export default function IndicatorDashboardView({
                 setIsPipelineOpen(false);
                 setIsUserOpen(false);
               }}
-              className="bg-white border border-slate-300 hover:border-slate-400 text-slate-800 px-3 py-1.5 rounded flex items-center gap-2 shadow-2xs transition-colors cursor-pointer min-w-[110px] justify-between"
+              className="bg-white border border-crm-g300 hover:border-crm-g400 text-crm-g800 px-3 py-1.5 rounded flex items-center gap-2 shadow-2xs transition-colors cursor-pointer min-w-[110px] justify-between"
             >
               <div className="flex items-center gap-2">
-                <Calendar className="w-3.5 h-3.5 text-slate-500" />
+                <Calendar className="w-3.5 h-3.5 text-crm-g500" />
                 <span className="font-medium">{selectedTimeframe}</span>
               </div>
-              <ChevronDown className="w-3 h-3 text-slate-400" />
+              <ChevronDown className="w-3 h-3 text-crm-g400" />
             </button>
 
             {isTimeframeOpen && (
-              <div className="absolute left-0 mt-1 w-36 bg-white border border-slate-200 rounded shadow-lg py-1 z-30 text-right">
+              <div className="absolute left-0 mt-1 w-36 bg-white border border-crm-g200 rounded shadow-lg py-1 z-30 text-right">
                 {timeframes.map((tf) => (
                   <button
                     key={tf}
@@ -204,8 +204,8 @@ export default function IndicatorDashboardView({
                       setSelectedTimeframe(tf);
                       setIsTimeframeOpen(false);
                     }}
-                    className={`w-full text-right px-3 py-1.5 hover:bg-slate-50 transition-colors text-xs ${
-                      selectedTimeframe === tf ? 'bg-blue-600 text-white font-bold' : 'text-slate-700'
+                    className={`w-full text-right px-3 py-1.5 hover:bg-crm-g50 transition-colors text-xs ${
+                      selectedTimeframe === tf ? 'bg-crm-info text-white font-bold' : 'text-crm-g700'
                     }`}
                   >
                     {tf}
@@ -224,14 +224,14 @@ export default function IndicatorDashboardView({
                 setIsTimeframeOpen(false);
                 setIsUserOpen(false);
               }}
-              className="bg-white border border-slate-300 hover:border-slate-400 text-slate-800 px-3 py-1.5 rounded flex items-center gap-2 shadow-2xs transition-colors cursor-pointer min-w-[130px] justify-between"
+              className="bg-white border border-crm-g300 hover:border-crm-g400 text-crm-g800 px-3 py-1.5 rounded flex items-center gap-2 shadow-2xs transition-colors cursor-pointer min-w-[130px] justify-between"
             >
               <span className="font-medium">{selectedPipeline}</span>
-              <ChevronDown className="w-3 h-3 text-slate-400" />
+              <ChevronDown className="w-3 h-3 text-crm-g400" />
             </button>
 
             {isPipelineOpen && (
-              <div className="absolute left-0 mt-1 w-44 bg-white border border-slate-200 rounded shadow-lg py-1 z-30 text-right">
+              <div className="absolute left-0 mt-1 w-44 bg-white border border-crm-g200 rounded shadow-lg py-1 z-30 text-right">
                 {pipelineOptions.map((pName) => (
                   <button
                     key={pName}
@@ -241,8 +241,8 @@ export default function IndicatorDashboardView({
                     }}
                     className={`w-full text-right px-3 py-2 text-xs transition-colors ${
                       selectedPipeline === pName
-                        ? 'bg-blue-600 text-white font-bold'
-                        : 'text-slate-700 hover:bg-slate-100'
+                        ? 'bg-crm-info text-white font-bold'
+                        : 'text-crm-g700 hover:bg-crm-g100'
                     }`}
                   >
                     {pName}
@@ -261,14 +261,14 @@ export default function IndicatorDashboardView({
                 setIsTimeframeOpen(false);
                 setIsPipelineOpen(false);
               }}
-              className="bg-white border border-slate-300 hover:border-slate-400 text-slate-800 px-3 py-1.5 rounded flex items-center gap-2 shadow-2xs transition-colors cursor-pointer min-w-[130px] justify-between"
+              className="bg-white border border-crm-g300 hover:border-crm-g400 text-crm-g800 px-3 py-1.5 rounded flex items-center gap-2 shadow-2xs transition-colors cursor-pointer min-w-[130px] justify-between"
             >
               <span className="font-medium">{selectedUser}</span>
-              <ChevronDown className="w-3 h-3 text-slate-400" />
+              <ChevronDown className="w-3 h-3 text-crm-g400" />
             </button>
 
             {isUserOpen && (
-              <div className="absolute left-0 mt-1 w-40 bg-white border border-slate-200 rounded shadow-lg py-1 z-30 text-right">
+              <div className="absolute left-0 mt-1 w-40 bg-white border border-crm-g200 rounded shadow-lg py-1 z-30 text-right">
                 {userOptions.map((u) => (
                   <button
                     key={u}
@@ -277,7 +277,7 @@ export default function IndicatorDashboardView({
                       setIsUserOpen(false);
                     }}
                     className={`w-full text-right px-3 py-1.5 text-xs transition-colors ${
-                      selectedUser === u ? 'bg-blue-600 text-white font-bold' : 'text-slate-700 hover:bg-slate-50'
+                      selectedUser === u ? 'bg-crm-info text-white font-bold' : 'text-crm-g700 hover:bg-crm-g50'
                     }`}
                   >
                     {u}
@@ -296,9 +296,9 @@ export default function IndicatorDashboardView({
         {/* ------------------------------------------------------------- */}
         <div className="space-y-4">
           {/* 1. معاملات ورودی */}
-          <div className="bg-white border border-slate-200/90 rounded p-4 shadow-2xs space-y-4">
+          <div className="bg-white border border-crm-g200/90 rounded p-4 shadow-2xs space-y-4">
             <div className="flex items-center justify-between">
-              <h2 className="font-bold text-slate-800 text-xs sm:text-sm">
+              <h2 className="font-bold text-crm-g800 text-xs sm:text-sm">
                 معاملات ورودی
               </h2>
               <div className="flex items-center gap-1.5">
@@ -311,7 +311,7 @@ export default function IndicatorDashboardView({
                       type: 'incoming',
                     })
                   }
-                  className="bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-[11px] px-2.5 py-0.5 rounded cursor-pointer transition-colors"
+                  className="bg-white border border-crm-g300 hover:bg-crm-g50 text-crm-g700 text-[11px] px-2.5 py-0.5 rounded cursor-pointer transition-colors"
                 >
                   نمودار کامل
                 </button>
@@ -322,7 +322,7 @@ export default function IndicatorDashboardView({
                       'معاملات ورودی: تعداد و ارزش کل معاملاتی که در بازه زمانی انتخابی وارد کاریز فروش شده‌اند.'
                     )
                   }
-                  className="text-slate-400 hover:text-slate-600 p-0.5 cursor-pointer rounded"
+                  className="text-crm-g400 hover:text-crm-g600 p-0.5 cursor-pointer rounded"
                   title="توضیحات شاخص"
                 >
                   <Info className="w-3.5 h-3.5" />
@@ -333,26 +333,26 @@ export default function IndicatorDashboardView({
             {/* Values */}
             <div className="space-y-3 pt-1">
               <div className="flex items-baseline gap-1.5">
-                <span className="text-2xl font-bold text-amber-500 font-mono flex items-center gap-1">
+                <span className="text-2xl font-bold text-crm-warning font-mono flex items-center gap-1">
                   {toPersianDigits(currentStats.incomingCount)}
                 </span>
-                <span className="text-slate-500 text-xs">عدد</span>
+                <span className="text-crm-g500 text-xs">عدد</span>
               </div>
 
-              <div className="text-lg font-bold text-amber-500 font-mono tracking-tight flex items-center gap-1.5" dir="ltr">
-                <span className="text-xs text-slate-500 font-normal">IRR</span>
+              <div className="text-lg font-bold text-crm-warning font-mono tracking-tight flex items-center gap-1.5" dir="ltr">
+                <span className="text-xs text-crm-g500 font-normal">IRR</span>
                 <span>{toPersianDigits(formatPersianNumber(currentStats.incomingAmount))}</span>
               </div>
 
-              <div className="border-t border-slate-100 pt-3 space-y-1.5 text-xs text-slate-600">
+              <div className="border-t border-crm-g100 pt-3 space-y-1.5 text-xs text-crm-g600">
                 <div className="flex items-center gap-2">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500 flex-shrink-0" />
+                  <span className="w-2 h-2 rounded-full bg-crm-success flex-shrink-0" />
                   <span>
                     {toPersianDigits(currentStats.wonCount)} عدد فروش موفق
                   </span>
                 </div>
                 <div className="flex items-center gap-2">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500 flex-shrink-0" />
+                  <span className="w-2 h-2 rounded-full bg-crm-success flex-shrink-0" />
                   <span className="font-mono">
                     {toPersianDigits(formatPersianNumber(currentStats.wonAmount))} IRR فروش موفق
                   </span>
@@ -362,9 +362,9 @@ export default function IndicatorDashboardView({
           </div>
 
           {/* 2. نحوه پخش معاملات ورودی */}
-          <div className="bg-white border border-slate-200/90 rounded p-4 shadow-2xs space-y-3">
+          <div className="bg-white border border-crm-g200/90 rounded p-4 shadow-2xs space-y-3">
             <div className="flex items-center justify-between">
-              <h2 className="font-bold text-slate-800 text-xs sm:text-sm">
+              <h2 className="font-bold text-crm-g800 text-xs sm:text-sm">
                 نحوه پخش معاملات ورودی
               </h2>
               <div className="flex items-center gap-1.5">
@@ -376,16 +376,16 @@ export default function IndicatorDashboardView({
                       type: 'distribution',
                     })
                   }
-                  className="bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-[11px] px-2 py-0.5 rounded cursor-pointer"
+                  className="bg-white border border-crm-g300 hover:bg-crm-g50 text-crm-g700 text-[11px] px-2 py-0.5 rounded cursor-pointer"
                 >
                   نمودار کامل
                 </button>
-                <div className="flex items-center border border-slate-300 rounded overflow-hidden text-[11px]">
+                <div className="flex items-center border border-crm-g300 rounded overflow-hidden text-[11px]">
                   <button
                     type="button"
                     onClick={() => setDistroMode('count')}
                     className={`px-2 py-0.5 cursor-pointer transition-colors ${
-                      distroMode === 'count' ? 'bg-slate-200 font-bold text-slate-900' : 'bg-white text-slate-600 hover:bg-slate-50'
+                      distroMode === 'count' ? 'bg-crm-g200 font-bold text-crm-g900' : 'bg-white text-crm-g600 hover:bg-crm-g50'
                     }`}
                   >
                     تعداد
@@ -393,8 +393,8 @@ export default function IndicatorDashboardView({
                   <button
                     type="button"
                     onClick={() => setDistroMode('amount')}
-                    className={`px-2 py-0.5 border-r border-slate-300 cursor-pointer transition-colors ${
-                      distroMode === 'amount' ? 'bg-slate-200 font-bold text-slate-900' : 'bg-white text-slate-600 hover:bg-slate-50'
+                    className={`px-2 py-0.5 border-r border-crm-g300 cursor-pointer transition-colors ${
+                      distroMode === 'amount' ? 'bg-crm-g200 font-bold text-crm-g900' : 'bg-white text-crm-g600 hover:bg-crm-g50'
                     }`}
                   >
                     مبلغ
@@ -405,7 +405,7 @@ export default function IndicatorDashboardView({
 
             {/* Rep allocation line */}
             <div className="space-y-2 pt-1">
-              <div className="flex items-center justify-between text-xs text-slate-700">
+              <div className="flex items-center justify-between text-xs text-crm-g700">
                 <span className="font-medium">
                   {selectedUser} -{' '}
                   {distroMode === 'amount'
@@ -414,16 +414,16 @@ export default function IndicatorDashboardView({
                 </span>
               </div>
               {/* Progress bar in golden/amber */}
-              <div className="w-full bg-slate-100 rounded-full h-1.5 overflow-hidden">
-                <div className="bg-amber-400 h-full rounded-full w-full" />
+              <div className="w-full bg-crm-g100 rounded-full h-1.5 overflow-hidden">
+                <div className="bg-crm-warning h-full rounded-full w-full" />
               </div>
             </div>
           </div>
 
           {/* 3. معاملات ورودی در مراحل کاریز */}
-          <div className="bg-white border border-slate-200/90 rounded p-4 shadow-2xs space-y-3">
+          <div className="bg-white border border-crm-g200/90 rounded p-4 shadow-2xs space-y-3">
             <div className="flex items-center justify-between">
-              <h2 className="font-bold text-slate-800 text-xs sm:text-sm">
+              <h2 className="font-bold text-crm-g800 text-xs sm:text-sm">
                 معاملات ورودی در مراحل کاریز
               </h2>
               <div className="flex items-center gap-1.5">
@@ -435,16 +435,16 @@ export default function IndicatorDashboardView({
                       type: 'stages',
                     })
                   }
-                  className="bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-[11px] px-2 py-0.5 rounded cursor-pointer"
+                  className="bg-white border border-crm-g300 hover:bg-crm-g50 text-crm-g700 text-[11px] px-2 py-0.5 rounded cursor-pointer"
                 >
                   نمودار کامل
                 </button>
-                <div className="flex items-center border border-slate-300 rounded overflow-hidden text-[11px]">
+                <div className="flex items-center border border-crm-g300 rounded overflow-hidden text-[11px]">
                   <button
                     type="button"
                     onClick={() => setStagesMode('count')}
                     className={`px-2 py-0.5 cursor-pointer transition-colors ${
-                      stagesMode === 'count' ? 'bg-slate-200 font-bold text-slate-900' : 'bg-white text-slate-600 hover:bg-slate-50'
+                      stagesMode === 'count' ? 'bg-crm-g200 font-bold text-crm-g900' : 'bg-white text-crm-g600 hover:bg-crm-g50'
                     }`}
                   >
                     تعداد
@@ -452,8 +452,8 @@ export default function IndicatorDashboardView({
                   <button
                     type="button"
                     onClick={() => setStagesMode('amount')}
-                    className={`px-2 py-0.5 border-r border-slate-300 cursor-pointer transition-colors ${
-                      stagesMode === 'amount' ? 'bg-slate-200 font-bold text-slate-900' : 'bg-white text-slate-600 hover:bg-slate-50'
+                    className={`px-2 py-0.5 border-r border-crm-g300 cursor-pointer transition-colors ${
+                      stagesMode === 'amount' ? 'bg-crm-g200 font-bold text-crm-g900' : 'bg-white text-crm-g600 hover:bg-crm-g50'
                     }`}
                   >
                     مبلغ
@@ -466,7 +466,7 @@ export default function IndicatorDashboardView({
             <div className="space-y-3 pt-1 text-xs">
               {/* Stage 1: ارسال کالا (active) */}
               <div className="space-y-1.5">
-                <div className="flex items-center justify-between text-slate-800">
+                <div className="flex items-center justify-between text-crm-g800">
                   <span className="font-medium">
                     ارسال کالا -{' '}
                     {stagesMode === 'amount'
@@ -474,15 +474,15 @@ export default function IndicatorDashboardView({
                       : `${toPersianDigits(currentStats.incomingCount)} عدد`}
                   </span>
                 </div>
-                <div className="w-full bg-slate-100 rounded-full h-1.5 overflow-hidden">
-                  <div className="bg-[#00897b] h-full rounded-full w-full" />
+                <div className="w-full bg-crm-g100 rounded-full h-1.5 overflow-hidden">
+                  <div className="bg-[#E56B1E] h-full rounded-full w-full" />
                 </div>
               </div>
 
               {/* Stage 2: ارسال پیش فاکتور */}
-              <div className="flex items-center justify-between text-slate-600">
+              <div className="flex items-center justify-between text-crm-g600">
                 <div className="flex items-center gap-1.5">
-                  <span className="w-1.5 h-1.5 rounded-full bg-slate-400" />
+                  <span className="w-1.5 h-1.5 rounded-full bg-crm-g400" />
                   <span>
                     ارسال پیش فاکتور - {stagesMode === 'amount' ? '۰ IRR' : '۰ عدد'}
                   </span>
@@ -490,9 +490,9 @@ export default function IndicatorDashboardView({
               </div>
 
               {/* Stage 3: ثبت درخواست */}
-              <div className="flex items-center justify-between text-slate-600">
+              <div className="flex items-center justify-between text-crm-g600">
                 <div className="flex items-center gap-1.5">
-                  <span className="w-1.5 h-1.5 rounded-full bg-slate-400" />
+                  <span className="w-1.5 h-1.5 rounded-full bg-crm-g400" />
                   <span>
                     ثبت درخواست - {stagesMode === 'amount' ? '۰ IRR' : '۰ عدد'}
                   </span>
@@ -500,9 +500,9 @@ export default function IndicatorDashboardView({
               </div>
 
               {/* Stage 4: مذاکره اولیه */}
-              <div className="flex items-center justify-between text-slate-600">
+              <div className="flex items-center justify-between text-crm-g600">
                 <div className="flex items-center gap-1.5">
-                  <span className="w-1.5 h-1.5 rounded-full bg-slate-400" />
+                  <span className="w-1.5 h-1.5 rounded-full bg-crm-g400" />
                   <span>
                     مذاکره اولیه - {stagesMode === 'amount' ? '۰ IRR' : '۰ عدد'}
                   </span>
@@ -512,9 +512,9 @@ export default function IndicatorDashboardView({
           </div>
 
           {/* 4. فعالیت های انجام شده (Image 2) */}
-          <div className="bg-white border border-slate-200/90 rounded p-4 shadow-2xs space-y-3">
+          <div className="bg-white border border-crm-g200/90 rounded p-4 shadow-2xs space-y-3">
             <div className="flex items-center justify-between">
-              <h2 className="font-bold text-slate-800 text-xs sm:text-sm">
+              <h2 className="font-bold text-crm-g800 text-xs sm:text-sm">
                 فعالیت های انجام شده
               </h2>
               <button
@@ -526,22 +526,22 @@ export default function IndicatorDashboardView({
                     type: 'activities',
                   })
                 }
-                className="bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-[11px] px-2.5 py-0.5 rounded cursor-pointer"
+                className="bg-white border border-crm-g300 hover:bg-crm-g50 text-crm-g700 text-[11px] px-2.5 py-0.5 rounded cursor-pointer"
               >
                 نمودار کامل
               </button>
             </div>
 
             <div className="space-y-2 pt-1 text-xs">
-              <div className="flex items-center justify-between text-slate-800">
+              <div className="flex items-center justify-between text-crm-g800">
                 <span className="font-medium">
                   فعالیت‌های تکمیل‌شده - {toPersianDigits(currentStats.completedActivitiesCount)} از{' '}
                   {toPersianDigits(currentStats.totalActivitiesCount)}
                 </span>
               </div>
-              <div className="w-full bg-slate-100 rounded-full h-1.5 overflow-hidden">
+              <div className="w-full bg-crm-g100 rounded-full h-1.5 overflow-hidden">
                 <div
-                  className="bg-[#00897b] h-full rounded-full"
+                  className="bg-[#E56B1E] h-full rounded-full"
                   style={{
                     width: `${
                       currentStats.totalActivitiesCount > 0
@@ -559,9 +559,9 @@ export default function IndicatorDashboardView({
           </div>
 
           {/* 5. فعال ترین همکاران */}
-          <div className="bg-white border border-slate-200/90 rounded p-4 shadow-2xs space-y-3">
+          <div className="bg-white border border-crm-g200/90 rounded p-4 shadow-2xs space-y-3">
             <div className="flex items-center justify-between">
-              <h2 className="font-bold text-slate-800 text-xs sm:text-sm">
+              <h2 className="font-bold text-crm-g800 text-xs sm:text-sm">
                 فعال ترین همکاران
               </h2>
               <button
@@ -573,21 +573,21 @@ export default function IndicatorDashboardView({
                     type: 'reps',
                   })
                 }
-                className="bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-[11px] px-2.5 py-0.5 rounded cursor-pointer"
+                className="bg-white border border-crm-g300 hover:bg-crm-g50 text-crm-g700 text-[11px] px-2.5 py-0.5 rounded cursor-pointer"
               >
                 نمودار کامل
               </button>
             </div>
 
             <div className="space-y-2 pt-1 text-xs">
-              <div className="flex items-center justify-between text-slate-800">
+              <div className="flex items-center justify-between text-crm-g800">
                 <span className="font-medium">
                   {selectedUser} - {toPersianDigits(currentStats.totalActivitiesCount)} فعالیت ثبت‌شده
                 </span>
               </div>
-              <div className="w-full bg-slate-100 rounded-full h-1.5 overflow-hidden">
+              <div className="w-full bg-crm-g100 rounded-full h-1.5 overflow-hidden">
                 <div
-                  className="bg-[#00897b] h-full rounded-full"
+                  className="bg-[#E56B1E] h-full rounded-full"
                   style={{ width: `${currentStats.totalActivitiesCount > 0 ? 100 : 0}%` }}
                 />
               </div>
@@ -600,9 +600,9 @@ export default function IndicatorDashboardView({
         {/* ------------------------------------------------------------- */}
         <div className="space-y-4">
           {/* 1. فروش موفق */}
-          <div className="bg-white border border-slate-200/90 rounded p-4 shadow-2xs space-y-4">
+          <div className="bg-white border border-crm-g200/90 rounded p-4 shadow-2xs space-y-4">
             <div className="flex items-center justify-between">
-              <h2 className="font-bold text-slate-800 text-xs sm:text-sm">
+              <h2 className="font-bold text-crm-g800 text-xs sm:text-sm">
                 فروش موفق
               </h2>
               <div className="flex items-center gap-1.5">
@@ -615,7 +615,7 @@ export default function IndicatorDashboardView({
                       type: 'won',
                     })
                   }
-                  className="bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-[11px] px-2.5 py-0.5 rounded cursor-pointer"
+                  className="bg-white border border-crm-g300 hover:bg-crm-g50 text-crm-g700 text-[11px] px-2.5 py-0.5 rounded cursor-pointer"
                 >
                   نمودار کامل
                 </button>
@@ -626,7 +626,7 @@ export default function IndicatorDashboardView({
                       'فروش موفق: تعداد و ارزش معاملاتی که به مرحله «فروش موفق» در کاریز منتقل شده و قطعی گردیده‌اند.'
                     )
                   }
-                  className="text-slate-400 hover:text-slate-600 p-0.5 cursor-pointer rounded"
+                  className="text-crm-g400 hover:text-crm-g600 p-0.5 cursor-pointer rounded"
                   title="توضیحات شاخص"
                 >
                   <Info className="w-3.5 h-3.5" />
@@ -636,28 +636,28 @@ export default function IndicatorDashboardView({
 
             {/* Values */}
             <div className="space-y-3 pt-1 text-xs">
-              <div className="flex items-center gap-2 text-slate-700">
-                <span className="w-2 h-2 rounded-full bg-emerald-500 flex-shrink-0" />
+              <div className="flex items-center gap-2 text-crm-g700">
+                <span className="w-2 h-2 rounded-full bg-crm-success flex-shrink-0" />
                 <span className="text-base font-bold font-mono">
                   {toPersianDigits(currentStats.wonCount)}
                 </span>
-                <span className="text-slate-500">عدد</span>
+                <span className="text-crm-g500">عدد</span>
               </div>
 
-              <div className="flex items-center gap-2 text-slate-700">
-                <span className="w-2 h-2 rounded-full bg-emerald-500 flex-shrink-0" />
+              <div className="flex items-center gap-2 text-crm-g700">
+                <span className="w-2 h-2 rounded-full bg-crm-success flex-shrink-0" />
                 <span className="text-base font-bold font-mono" dir="ltr">
                   {toPersianDigits(formatPersianNumber(currentStats.wonAmount))}
                 </span>
-                <span className="text-slate-500">IRR</span>
+                <span className="text-crm-g500">IRR</span>
               </div>
             </div>
           </div>
 
           {/* 2. بهترین فروشنده ها */}
-          <div className="bg-white border border-slate-200/90 rounded p-4 shadow-2xs space-y-3">
+          <div className="bg-white border border-crm-g200/90 rounded p-4 shadow-2xs space-y-3">
             <div className="flex items-center justify-between">
-              <h2 className="font-bold text-slate-800 text-xs sm:text-sm">
+              <h2 className="font-bold text-crm-g800 text-xs sm:text-sm">
                 بهترین فروشنده ها
               </h2>
               <div className="flex items-center gap-1.5">
@@ -669,16 +669,16 @@ export default function IndicatorDashboardView({
                       type: 'reps',
                     })
                   }
-                  className="bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-[11px] px-2 py-0.5 rounded cursor-pointer"
+                  className="bg-white border border-crm-g300 hover:bg-crm-g50 text-crm-g700 text-[11px] px-2 py-0.5 rounded cursor-pointer"
                 >
                   نمودار کامل
                 </button>
-                <div className="flex items-center border border-slate-300 rounded overflow-hidden text-[11px]">
+                <div className="flex items-center border border-crm-g300 rounded overflow-hidden text-[11px]">
                   <button
                     type="button"
                     onClick={() => setTopSellersMode('count')}
                     className={`px-2 py-0.5 cursor-pointer transition-colors ${
-                      topSellersMode === 'count' ? 'bg-slate-200 font-bold text-slate-900' : 'bg-white text-slate-600 hover:bg-slate-50'
+                      topSellersMode === 'count' ? 'bg-crm-g200 font-bold text-crm-g900' : 'bg-white text-crm-g600 hover:bg-crm-g50'
                     }`}
                   >
                     تعداد
@@ -686,8 +686,8 @@ export default function IndicatorDashboardView({
                   <button
                     type="button"
                     onClick={() => setTopSellersMode('amount')}
-                    className={`px-2 py-0.5 border-r border-slate-300 cursor-pointer transition-colors ${
-                      topSellersMode === 'amount' ? 'bg-slate-200 font-bold text-slate-900' : 'bg-white text-slate-600 hover:bg-slate-50'
+                    className={`px-2 py-0.5 border-r border-crm-g300 cursor-pointer transition-colors ${
+                      topSellersMode === 'amount' ? 'bg-crm-g200 font-bold text-crm-g900' : 'bg-white text-crm-g600 hover:bg-crm-g50'
                     }`}
                   >
                     مبلغ
@@ -697,8 +697,8 @@ export default function IndicatorDashboardView({
             </div>
 
             <div className="space-y-2 pt-1 text-xs">
-              <div className="flex items-center gap-2 text-slate-700">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+              <div className="flex items-center gap-2 text-crm-g700">
+                <span className="w-1.5 h-1.5 rounded-full bg-crm-success" />
                 <span>
                   {selectedUser} -{' '}
                   {topSellersMode === 'amount'
@@ -710,9 +710,9 @@ export default function IndicatorDashboardView({
           </div>
 
           {/* 3. نرخ و سرعت تبدیل */}
-          <div className="bg-white border border-slate-200/90 rounded p-4 shadow-2xs space-y-4">
+          <div className="bg-white border border-crm-g200/90 rounded p-4 shadow-2xs space-y-4">
             <div className="flex items-center justify-between">
-              <h2 className="font-bold text-slate-800 text-xs sm:text-sm">
+              <h2 className="font-bold text-crm-g800 text-xs sm:text-sm">
                 نرخ و سرعت تبدیل
               </h2>
             </div>
@@ -721,10 +721,10 @@ export default function IndicatorDashboardView({
               {/* Row 1: نرخ تبدیل */}
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-1">
-                  <span className="text-base font-bold font-mono text-slate-800">
+                  <span className="text-base font-bold font-mono text-crm-g800">
                     {toPersianDigits(currentStats.conversionRate)}%
                   </span>
-                  <span className="text-slate-600 font-medium">نرخ تبدیل</span>
+                  <span className="text-crm-g600 font-medium">نرخ تبدیل</span>
                 </div>
                 <button
                   type="button"
@@ -735,19 +735,19 @@ export default function IndicatorDashboardView({
                       type: 'conversion',
                     })
                   }
-                  className="bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-[11px] px-2.5 py-0.5 rounded cursor-pointer"
+                  className="bg-white border border-crm-g300 hover:bg-crm-g50 text-crm-g700 text-[11px] px-2.5 py-0.5 rounded cursor-pointer"
                 >
                   نمودار کامل
                 </button>
               </div>
 
               {/* Row 2: سرعت تبدیل */}
-              <div className="flex items-center justify-between border-t border-slate-100 pt-3">
+              <div className="flex items-center justify-between border-t border-crm-g100 pt-3">
                 <div className="flex items-center gap-1">
-                  <span className="text-base font-bold font-mono text-slate-800">
+                  <span className="text-base font-bold font-mono text-crm-g800">
                     {toPersianDigits(0)}
                   </span>
-                  <span className="text-slate-600 font-medium">روز سرعت تبدیل</span>
+                  <span className="text-crm-g600 font-medium">روز سرعت تبدیل</span>
                 </div>
                 <button
                   type="button"
@@ -757,7 +757,7 @@ export default function IndicatorDashboardView({
                       type: 'conversion',
                     })
                   }
-                  className="bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-[11px] px-2.5 py-0.5 rounded cursor-pointer"
+                  className="bg-white border border-crm-g300 hover:bg-crm-g50 text-crm-g700 text-[11px] px-2.5 py-0.5 rounded cursor-pointer"
                 >
                   نمودار کامل
                 </button>
@@ -766,19 +766,19 @@ export default function IndicatorDashboardView({
           </div>
 
           {/* 4. بهترین شیوه های آشنایی */}
-          <div className="bg-white border border-slate-200/90 rounded p-4 shadow-2xs space-y-3">
+          <div className="bg-white border border-crm-g200/90 rounded p-4 shadow-2xs space-y-3">
             <div className="flex items-center justify-between">
-              <h2 className="font-bold text-slate-800 text-xs sm:text-sm">
+              <h2 className="font-bold text-crm-g800 text-xs sm:text-sm">
                 بهترین شیوه های آشنایی
               </h2>
             </div>
 
             <div className="space-y-2 pt-1 text-xs">
-              <div className="flex items-center justify-between text-slate-800">
+              <div className="flex items-center justify-between text-crm-g800">
                 <span className="font-medium">سایر - {toPersianDigits(100)}%</span>
               </div>
-              <div className="w-full bg-slate-100 rounded-full h-1.5 overflow-hidden">
-                <div className="bg-[#00897b] h-full rounded-full w-full" />
+              <div className="w-full bg-crm-g100 rounded-full h-1.5 overflow-hidden">
+                <div className="bg-[#E56B1E] h-full rounded-full w-full" />
               </div>
             </div>
           </div>
@@ -789,9 +789,9 @@ export default function IndicatorDashboardView({
         {/* ------------------------------------------------------------- */}
         <div className="space-y-4">
           {/* 1. معاملات شکست خورده */}
-          <div className="bg-white border border-slate-200/90 rounded p-4 shadow-2xs space-y-4">
+          <div className="bg-white border border-crm-g200/90 rounded p-4 shadow-2xs space-y-4">
             <div className="flex items-center justify-between">
-              <h2 className="font-bold text-slate-800 text-xs sm:text-sm">
+              <h2 className="font-bold text-crm-g800 text-xs sm:text-sm">
                 معاملات شکست خورده
               </h2>
               <div className="flex items-center gap-1.5">
@@ -804,7 +804,7 @@ export default function IndicatorDashboardView({
                       type: 'lost',
                     })
                   }
-                  className="bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-[11px] px-2.5 py-0.5 rounded cursor-pointer"
+                  className="bg-white border border-crm-g300 hover:bg-crm-g50 text-crm-g700 text-[11px] px-2.5 py-0.5 rounded cursor-pointer"
                 >
                   نمودار کامل
                 </button>
@@ -815,7 +815,7 @@ export default function IndicatorDashboardView({
                       'معاملات شکست خورده: تعداد و مبلغ معاملاتی که به دلیل عدم توافق، قیمت، پیگیری ناکافی یا خرید از رقبا از دست رفته‌اند.'
                     )
                   }
-                  className="text-slate-400 hover:text-slate-600 p-0.5 cursor-pointer rounded"
+                  className="text-crm-g400 hover:text-crm-g600 p-0.5 cursor-pointer rounded"
                   title="توضیحات شاخص"
                 >
                   <Info className="w-3.5 h-3.5" />
@@ -825,28 +825,28 @@ export default function IndicatorDashboardView({
 
             {/* Values */}
             <div className="space-y-3 pt-1 text-xs">
-              <div className="flex items-center gap-2 text-slate-700">
-                <span className="w-2 h-2 rounded-full bg-red-500 flex-shrink-0" />
+              <div className="flex items-center gap-2 text-crm-g700">
+                <span className="w-2 h-2 rounded-full bg-crm-danger flex-shrink-0" />
                 <span className="text-base font-bold font-mono">
                   {toPersianDigits(currentStats.lostCount)}
                 </span>
-                <span className="text-slate-500">عدد</span>
+                <span className="text-crm-g500">عدد</span>
               </div>
 
-              <div className="flex items-center gap-2 text-slate-700">
-                <span className="w-2 h-2 rounded-full bg-red-500 flex-shrink-0" />
+              <div className="flex items-center gap-2 text-crm-g700">
+                <span className="w-2 h-2 rounded-full bg-crm-danger flex-shrink-0" />
                 <span className="text-base font-bold font-mono" dir="ltr">
                   {toPersianDigits(formatPersianNumber(currentStats.lostAmount))}
                 </span>
-                <span className="text-slate-500">IRR</span>
+                <span className="text-crm-g500">IRR</span>
               </div>
             </div>
           </div>
 
           {/* 2. اصلی ترین دلایل شکست */}
-          <div className="bg-white border border-slate-200/90 rounded p-4 shadow-2xs space-y-3">
+          <div className="bg-white border border-crm-g200/90 rounded p-4 shadow-2xs space-y-3">
             <div className="flex items-center justify-between">
-              <h2 className="font-bold text-slate-800 text-xs sm:text-sm">
+              <h2 className="font-bold text-crm-g800 text-xs sm:text-sm">
                 اصلی ترین دلایل شکست
               </h2>
               <div className="flex items-center gap-1.5">
@@ -858,16 +858,16 @@ export default function IndicatorDashboardView({
                       type: 'lost',
                     })
                   }
-                  className="bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-[11px] px-2 py-0.5 rounded cursor-pointer"
+                  className="bg-white border border-crm-g300 hover:bg-crm-g50 text-crm-g700 text-[11px] px-2 py-0.5 rounded cursor-pointer"
                 >
                   نمودار کامل
                 </button>
-                <div className="flex items-center border border-slate-300 rounded overflow-hidden text-[11px]">
+                <div className="flex items-center border border-crm-g300 rounded overflow-hidden text-[11px]">
                   <button
                     type="button"
                     onClick={() => setLostReasonsMode('count')}
                     className={`px-2 py-0.5 cursor-pointer transition-colors ${
-                      lostReasonsMode === 'count' ? 'bg-slate-200 font-bold text-slate-900' : 'bg-white text-slate-600 hover:bg-slate-50'
+                      lostReasonsMode === 'count' ? 'bg-crm-g200 font-bold text-crm-g900' : 'bg-white text-crm-g600 hover:bg-crm-g50'
                     }`}
                   >
                     تعداد
@@ -875,8 +875,8 @@ export default function IndicatorDashboardView({
                   <button
                     type="button"
                     onClick={() => setLostReasonsMode('amount')}
-                    className={`px-2 py-0.5 border-r border-slate-300 cursor-pointer transition-colors ${
-                      lostReasonsMode === 'amount' ? 'bg-slate-200 font-bold text-slate-900' : 'bg-white text-slate-600 hover:bg-slate-50'
+                    className={`px-2 py-0.5 border-r border-crm-g300 cursor-pointer transition-colors ${
+                      lostReasonsMode === 'amount' ? 'bg-crm-g200 font-bold text-crm-g900' : 'bg-white text-crm-g600 hover:bg-crm-g50'
                     }`}
                   >
                     مبلغ
@@ -886,15 +886,15 @@ export default function IndicatorDashboardView({
             </div>
 
             {/* Empty state matching screenshot: "هیچ اطلاعاتی برای نمایش وجود ندارد" */}
-            <div className="py-6 text-center text-xs font-medium text-[#009688]">
+            <div className="py-6 text-center text-xs font-medium text-[#E56B1E]">
               هیچ اطلاعاتی برای نمایش وجود ندارد
             </div>
           </div>
 
           {/* 3. تعداد مشتری ناراضی از همکاران */}
-          <div className="bg-white border border-slate-200/90 rounded p-4 shadow-2xs space-y-4">
+          <div className="bg-white border border-crm-g200/90 rounded p-4 shadow-2xs space-y-4">
             <div className="flex items-center justify-between">
-              <h2 className="font-bold text-slate-800 text-xs sm:text-sm">
+              <h2 className="font-bold text-crm-g800 text-xs sm:text-sm">
                 تعداد مشتری ناراضی از همکاران
               </h2>
               <button
@@ -905,19 +905,19 @@ export default function IndicatorDashboardView({
                     type: 'satisfaction',
                   })
                 }
-                className="bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-[11px] px-2.5 py-0.5 rounded cursor-pointer"
+                className="bg-white border border-crm-g300 hover:bg-crm-g50 text-crm-g700 text-[11px] px-2.5 py-0.5 rounded cursor-pointer"
               >
                 نمودار کامل
               </button>
             </div>
 
             <div className="space-y-2 pt-1 text-xs">
-              <div className="flex items-center gap-2 text-slate-700">
-                <span className="w-2 h-2 rounded-full bg-red-500 flex-shrink-0" />
+              <div className="flex items-center gap-2 text-crm-g700">
+                <span className="w-2 h-2 rounded-full bg-crm-danger flex-shrink-0" />
                 <span className="text-base font-bold font-mono">
                   {toPersianDigits(0)}
                 </span>
-                <span className="text-slate-500">عدد</span>
+                <span className="text-crm-g500">عدد</span>
               </div>
             </div>
           </div>
@@ -927,17 +927,17 @@ export default function IndicatorDashboardView({
       {/* ================= MODAL: CHART MODAL (نمودار کامل) ================= */}
       {activeChartModal && (
         <div className="fixed inset-0 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4 z-50">
-          <div className="bg-white rounded-xl shadow-2xl w-full max-w-3xl overflow-hidden border border-slate-200 text-right animate-in fade-in zoom-in duration-150">
+          <div className="bg-white rounded-xl shadow-2xl w-full max-w-3xl overflow-hidden border border-crm-g200 text-right animate-in fade-in zoom-in duration-150">
             {/* Modal Header */}
-            <div className="flex items-center justify-between p-4 border-b border-slate-200 bg-slate-50/70">
+            <div className="flex items-center justify-between p-4 border-b border-crm-g200 bg-crm-g50/70">
               <div className="flex items-center gap-2">
-                <BarChart3 className="w-5 h-5 text-[#009688]" />
+                <BarChart3 className="w-5 h-5 text-[#E56B1E]" />
                 <div>
-                  <h3 className="text-sm font-bold text-slate-900">
+                  <h3 className="text-sm font-bold text-crm-g900">
                     {activeChartModal.title}
                   </h3>
                   {activeChartModal.subtitle && (
-                    <p className="text-xs text-slate-500 mt-0.5">
+                    <p className="text-xs text-crm-g500 mt-0.5">
                       {activeChartModal.subtitle}
                     </p>
                   )}
@@ -945,7 +945,7 @@ export default function IndicatorDashboardView({
               </div>
               <button
                 onClick={() => setActiveChartModal(null)}
-                className="p-1 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100 transition-colors"
+                className="p-1 text-crm-g400 hover:text-crm-g600 rounded-lg hover:bg-crm-g100 transition-colors"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -953,21 +953,21 @@ export default function IndicatorDashboardView({
 
             {/* Modal Chart Simulation Content */}
             <div className="p-6 space-y-6 text-xs">
-              <div className="flex items-center justify-between bg-slate-50 p-3 rounded-lg border border-slate-200">
-                <span className="text-slate-700 font-medium">
-                  بازه زمانی: <strong className="text-slate-900">{selectedTimeframe}</strong>
+              <div className="flex items-center justify-between bg-crm-g50 p-3 rounded-lg border border-crm-g200">
+                <span className="text-crm-g700 font-medium">
+                  بازه زمانی: <strong className="text-crm-g900">{selectedTimeframe}</strong>
                 </span>
-                <span className="text-slate-700 font-medium">
-                  کاریز: <strong className="text-slate-900">{selectedPipeline}</strong>
+                <span className="text-crm-g700 font-medium">
+                  کاریز: <strong className="text-crm-g900">{selectedPipeline}</strong>
                 </span>
-                <span className="text-slate-700 font-medium">
-                  کاربر: <strong className="text-slate-900">{selectedUser}</strong>
+                <span className="text-crm-g700 font-medium">
+                  کاربر: <strong className="text-crm-g900">{selectedUser}</strong>
                 </span>
               </div>
 
               {/* Graphical Visualizer */}
-              <div className="h-56 bg-slate-50 rounded-xl border border-dashed border-slate-300 p-4 flex flex-col justify-between">
-                <div className="flex items-center justify-between text-[11px] text-slate-500">
+              <div className="h-56 bg-crm-g50 rounded-xl border border-dashed border-crm-g300 p-4 flex flex-col justify-between">
+                <div className="flex items-center justify-between text-[11px] text-crm-g500">
                   <span>مقدارهای تجمیعی روزانه</span>
                   <span className="font-mono">واحد: {activeChartModal.type.includes('amount') ? 'ریال' : 'عدد'}</span>
                 </div>
@@ -984,14 +984,14 @@ export default function IndicatorDashboardView({
                     { day: 'جمعه', val: 10 },
                   ].map((bar, idx) => (
                     <div key={idx} className="flex-1 flex flex-col items-center gap-1.5 h-full justify-end">
-                      <span className="text-[10px] text-slate-500 font-mono">
+                      <span className="text-[10px] text-crm-g500 font-mono">
                         {toPersianDigits(bar.val)}
                       </span>
                       <div
                         style={{ height: `${bar.val}%` }}
-                        className="w-full max-w-[28px] bg-gradient-to-t from-[#00897b] to-teal-400 rounded-t transition-all hover:brightness-110"
+                        className="w-full max-w-[28px] bg-gradient-to-t from-[#E56B1E] to-crm-brand rounded-t transition-all hover:brightness-110"
                       />
-                      <span className="text-[10px] text-slate-600 font-medium">
+                      <span className="text-[10px] text-crm-g600 font-medium">
                         {bar.day}
                       </span>
                     </div>
@@ -999,17 +999,17 @@ export default function IndicatorDashboardView({
                 </div>
               </div>
 
-              <div className="text-center text-slate-500 text-xs">
+              <div className="text-center text-crm-g500 text-xs">
                 نمودار تفصیلی بر اساس شاخص‌های هوش فروش دیدار محاسبه و رصد می‌گردد.
               </div>
             </div>
 
             {/* Modal Footer */}
-            <div className="p-4 border-t border-slate-200 bg-slate-50 flex justify-end">
+            <div className="p-4 border-t border-crm-g200 bg-crm-g50 flex justify-end">
               <button
                 type="button"
                 onClick={() => setActiveChartModal(null)}
-                className="px-4 py-2 bg-slate-700 hover:bg-slate-800 text-white rounded-lg text-xs font-bold transition-colors cursor-pointer"
+                className="px-4 py-2 bg-crm-g700 hover:bg-crm-g800 text-white rounded-lg text-xs font-bold transition-colors cursor-pointer"
               >
                 بستن پنجره
               </button>
@@ -1021,27 +1021,27 @@ export default function IndicatorDashboardView({
       {/* ================= MODAL: INFO TOOLTIP (i) ================= */}
       {activeInfoModal && (
         <div className="fixed inset-0 bg-black/40 backdrop-blur-2xs flex items-center justify-center p-4 z-50">
-          <div className="bg-white rounded-xl shadow-xl w-full max-w-md overflow-hidden border border-slate-200 text-right animate-in fade-in duration-150">
-            <div className="p-4 border-b border-slate-100 flex items-center justify-between bg-teal-50/50">
-              <div className="flex items-center gap-2 text-teal-800 font-bold text-sm">
-                <Info className="w-4 h-4 text-teal-600" />
+          <div className="bg-white rounded-xl shadow-xl w-full max-w-md overflow-hidden border border-crm-g200 text-right animate-in fade-in duration-150">
+            <div className="p-4 border-b border-crm-g100 flex items-center justify-between bg-crm-brand-soft/50">
+              <div className="flex items-center gap-2 text-crm-brand-hover font-bold text-sm">
+                <Info className="w-4 h-4 text-crm-brand-hover" />
                 <span>راهنمای شاخص تحلیلی</span>
               </div>
               <button
                 onClick={() => setActiveInfoModal(null)}
-                className="p-1 text-slate-400 hover:text-slate-600 rounded-lg"
+                className="p-1 text-crm-g400 hover:text-crm-g600 rounded-lg"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="p-5 text-xs text-slate-700 leading-relaxed">
+            <div className="p-5 text-xs text-crm-g700 leading-relaxed">
               {activeInfoModal}
             </div>
-            <div className="p-3 bg-slate-50 border-t border-slate-100 flex justify-end">
+            <div className="p-3 bg-crm-g50 border-t border-crm-g100 flex justify-end">
               <button
                 type="button"
                 onClick={() => setActiveInfoModal(null)}
-                className="px-3.5 py-1.5 bg-teal-700 hover:bg-teal-800 text-white rounded-lg text-xs font-bold transition-colors cursor-pointer"
+                className="px-3.5 py-1.5 bg-crm-brand-hover hover:bg-crm-brand-hover text-white rounded-lg text-xs font-bold transition-colors cursor-pointer"
               >
                 متوجه شدم
               </button>
@@ -1053,46 +1053,46 @@ export default function IndicatorDashboardView({
       {/* ================= MODAL: GUIDE MODAL (راهنما) ================= */}
       {isHelpModalOpen && (
         <div className="fixed inset-0 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4 z-50">
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden border border-slate-200 text-right animate-in fade-in duration-150">
-            <div className="p-4 border-b border-slate-100 flex items-center justify-between bg-[#009688]/10">
-              <div className="flex items-center gap-2 text-[#009688] font-bold text-sm">
-                <HelpCircle className="w-5 h-5 text-[#009688]" />
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden border border-crm-g200 text-right animate-in fade-in duration-150">
+            <div className="p-4 border-b border-crm-g100 flex items-center justify-between bg-[#E56B1E]/10">
+              <div className="flex items-center gap-2 text-[#E56B1E] font-bold text-sm">
+                <HelpCircle className="w-5 h-5 text-[#E56B1E]" />
                 <span>راهنمای نشانگر دیدار (Indicator Dashboard)</span>
               </div>
               <button
                 onClick={() => setIsHelpModalOpen(false)}
-                className="p-1 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100"
+                className="p-1 text-crm-g400 hover:text-crm-g600 rounded-lg hover:bg-crm-g100"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="p-6 space-y-4 text-xs text-slate-700 leading-relaxed">
+            <div className="p-6 space-y-4 text-xs text-crm-g700 leading-relaxed">
               <p>
                 <strong>صفحه نشانگر دیدار</strong> ابزار پایش لحظه‌ای نبض فروش سازمان شماست.
                 با نگاه به این ۳ ستون اصلی می‌توانید سریعاً ارزیابی کنید:
               </p>
-              <ul className="list-disc list-inside space-y-2 pr-2 text-slate-600">
+              <ul className="list-disc list-inside space-y-2 pr-2 text-crm-g600">
                 <li>
-                  <strong className="text-slate-800">ستون معاملات ورودی (راست):</strong> میزان ورودی سرنخ‌ها، نحوه تقسیم آن‌ها میان کارشناسان، وضعیت قرارگیری در مراحل کاریز و تعداد تماس‌ها و وظایف انجام شده.
+                  <strong className="text-crm-g800">ستون معاملات ورودی (راست):</strong> میزان ورودی سرنخ‌ها، نحوه تقسیم آن‌ها میان کارشناسان، وضعیت قرارگیری در مراحل کاریز و تعداد تماس‌ها و وظایف انجام شده.
                 </li>
                 <li>
-                  <strong className="text-slate-800">ستون فروش موفق (وسط):</strong> درآمد تحقق‌یافته، برترین فروشندگان ماه، نرخ تبدیل درصدی و سرعت بستن معاملات.
+                  <strong className="text-crm-g800">ستون فروش موفق (وسط):</strong> درآمد تحقق‌یافته، برترین فروشندگان ماه، نرخ تبدیل درصدی و سرعت بستن معاملات.
                 </li>
                 <li>
-                  <strong className="text-slate-800">ستون شکست و آسیب‌شناسی (چپ):</strong> معاملات سوخت شده و اصلی‌ترین دلایل ریزش مشتریان جهت اقدام اصلاحی.
+                  <strong className="text-crm-g800">ستون شکست و آسیب‌شناسی (چپ):</strong> معاملات سوخت شده و اصلی‌ترین دلایل ریزش مشتریان جهت اقدام اصلاحی.
                 </li>
               </ul>
-              <p className="bg-teal-50 border border-teal-200 p-3 rounded-lg text-teal-900">
+              <p className="bg-crm-brand-soft border border-crm-brand-line p-3 rounded-lg text-crm-brand-hover">
                 💡 نکته: با فیلتر بالای صفحه می‌توانید نتایج را بر حسب هر کاریز (مثلاً کاریز پیامکی یا سایت) و هر کارشناس فروش فیلتر نمایید.
               </p>
             </div>
 
-            <div className="p-4 bg-slate-50 border-t border-slate-100 flex justify-end">
+            <div className="p-4 bg-crm-g50 border-t border-crm-g100 flex justify-end">
               <button
                 type="button"
                 onClick={() => setIsHelpModalOpen(false)}
-                className="px-5 py-2 bg-[#009688] hover:bg-[#00897b] text-white rounded-xl text-xs font-bold transition-colors cursor-pointer"
+                className="px-5 py-2 bg-[#E56B1E] hover:bg-[#E56B1E] text-white rounded-xl text-xs font-bold transition-colors cursor-pointer"
               >
                 بستن راهنما
               </button>

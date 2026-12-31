@@ -3,30 +3,22 @@ import {
   LayoutDashboard,
   Inbox,
   DollarSign,
-  CheckSquare,
-  Hash,
   Layers,
-  ArrowLeftRight,
-  Database,
-  MessageSquare,
-  BarChart2,
-  Sliders,
-  ChevronRight,
   ChevronLeft,
+  ChevronDown,
   FileText,
   ShoppingCart,
-  CreditCard,
-  Workflow,
   Factory,
-  Shield,
   Users,
-  User,
   Truck,
   PiggyBank,
   Settings,
-  AlertTriangle,
-  Activity,
+  BarChart2,
   Send,
+  Warehouse,
+  FolderOpen,
+  MoreHorizontal,
+  X,
 } from 'lucide-react';
 import { toPersianDigits } from '../utils/persian';
 import { CrmModuleKey, EffectiveAuthInfo } from '../types';
@@ -60,27 +52,18 @@ interface MenuItem {
 }
 
 /**
- * New unified CRM menu structure (9 categories).
- * Duplicate dashboards removed; role-based visibility enforced.
- * Sales reps never see system-management menus.
+ * Navigation groups. Ids are the module ids used by App routing; they must not change.
+ * Role visibility is enforced by roleAllows (sales reps never see system menus).
  */
 const allMenuItems: MenuItem[] = [
-  // ۱. میزکار (Unified Dashboard)
+  { id: 'workspace', title: 'میزکار', icon: LayoutDashboard, badge: null, moduleKey: 'workspace', role: 'all' },
+  { id: 'inquiries', title: 'کارتابل فروش', icon: Inbox, badge: null, moduleKey: 'inquiries', role: 'all' },
   {
-    id: 'workspace',
-    title: 'میزکار',
-    icon: LayoutDashboard,
+    id: 'documents-center',
+    title: 'مرکز اسناد فروش',
+    icon: FolderOpen,
     badge: null,
-    moduleKey: 'workspace',
-    role: 'all',
-  },
-  // ۲. فروش
-  {
-    id: 'inquiries',
-    title: 'درخواست‌های پیش‌فاکتور',
-    icon: Inbox,
-    badge: null,
-    moduleKey: 'inquiries',
+    moduleKey: 'proformas',
     role: 'all',
   },
   {
@@ -99,14 +82,7 @@ const allMenuItems: MenuItem[] = [
     moduleKey: 'proformas',
     role: 'sales',
   },
-  {
-    id: 'deals',
-    title: 'معاملات و کاریز فروش',
-    icon: DollarSign,
-    badge: null,
-    moduleKey: 'deals',
-    role: 'all',
-  },
+  { id: 'deals', title: 'معاملات و کاریز فروش', icon: DollarSign, badge: null, moduleKey: 'deals', role: 'all' },
   {
     id: 'orders',
     title: 'سفارش‌ها',
@@ -116,21 +92,12 @@ const allMenuItems: MenuItem[] = [
     role: 'all',
     subItems: [
       { id: 'orders', title: 'فهرست سفارش‌ها' },
-      { id: 'orders-supply', title: 'انبار و تأمین کالا' },
+      { id: 'orders-supply', title: 'درخواست‌های تأمین' },
       { id: 'orders-shipping', title: 'ارسال و رهگیری' },
       { id: 'orders-returns', title: 'لغو و مرجوعی' },
     ],
   },
-  // ۳. مشتریان
-  {
-    id: 'contacts',
-    title: 'مشتریان',
-    icon: Users,
-    badge: null,
-    moduleKey: 'contacts',
-    role: 'all',
-  },
-  // ۴. کالا و قیمت‌گذاری
+  { id: 'contacts', title: 'مشتریان', icon: Users, badge: null, moduleKey: 'contacts', role: 'all' },
   {
     id: 'products',
     title: 'کالا و قیمت‌گذاری',
@@ -139,12 +106,11 @@ const allMenuItems: MenuItem[] = [
     moduleKey: 'price_lists',
     role: 'all',
     subItems: [
-      { id: 'products', title: 'فهرست کالا‌ها' },
+      { id: 'products', title: 'فهرست کالاها' },
       { id: 'price-lists', title: 'لیست‌های قیمت A–E' },
       { id: 'settings-import', title: 'تطبیق کد کالا و SKU' },
     ],
   },
-  // ۵. تأمین و انبار
   {
     id: 'supply',
     title: 'تأمین و انبار',
@@ -153,12 +119,11 @@ const allMenuItems: MenuItem[] = [
     moduleKey: 'supply',
     role: 'all',
     subItems: [
+      { id: 'warehouse-ops', title: 'عملیات انبار' },
       { id: 'supply', title: 'موجودی انبار' },
-      { id: 'orders-supply', title: 'درخواست‌های تأمین' },
       { id: 'industrial', title: 'فروش صنعتی و FORZA' },
     ],
   },
-  // ۶. امور مالی
   {
     id: 'finance',
     title: 'امور مالی',
@@ -171,7 +136,6 @@ const allMenuItems: MenuItem[] = [
       { id: 'finance-approvals', title: 'تأییدهای مالی' },
     ],
   },
-  // ۷. ارسال و تحویل
   {
     id: 'shipping',
     title: 'ارسال و تحویل',
@@ -184,7 +148,6 @@ const allMenuItems: MenuItem[] = [
       { id: 'orders-returns', title: 'تحویل و مرجوعی' },
     ],
   },
-  // ۸. تحلیل و گزارش‌ها
   {
     id: 'analytics',
     title: 'تحلیل و گزارش‌ها',
@@ -198,7 +161,6 @@ const allMenuItems: MenuItem[] = [
       { id: 'analytics-goals', title: 'اهداف و پورسانت' },
     ],
   },
-  // ۹. تنظیمات
   {
     id: 'settings',
     title: 'تنظیمات',
@@ -220,13 +182,16 @@ const allMenuItems: MenuItem[] = [
   },
 ];
 
+/** Items shown in the mobile bottom bar. Everything else lives in the "بیشتر" sheet. */
+const MOBILE_PRIMARY = ['workspace', 'inquiries', 'contacts', 'orders', 'warehouse'] as const;
+
 /**
  * Role-based menu filtering.
  * - superAdmin: sees everything
- * - admin: sees admin-level menus (finance sub-items, analytics, settings)
- * - sales: sees sales, customers, products, supply, shipping (no finance admin, no settings)
- * - warehouse: sees supply/inventory only
- * - finance: sees finance menus
+ * - admin: admin menus, analytics and settings
+ * - sales: sales, customers, products, supply, shipping
+ * - warehouse: supply and inventory
+ * - finance: finance menus
  */
 function roleAllows(role: MenuItem['role'] | undefined, auth: EffectiveAuthInfo | undefined): boolean {
   if (!role) return true;
@@ -236,25 +201,21 @@ function roleAllows(role: MenuItem['role'] | undefined, auth: EffectiveAuthInfo 
     case 'all':
       return true;
     case 'admin':
-      // admins and super-admins see admin menus
-      return auth.isSuperAdmin || auth.roleCodes.includes('admin') || auth.roleCodes.includes('sales_manager');
+      return auth.roleCodes.includes('admin') || auth.roleCodes.includes('sales_manager');
     case 'sales':
       return (
-        auth.isSuperAdmin ||
         auth.roleCodes.includes('admin') ||
         auth.roleCodes.includes('sales_manager') ||
         auth.roleCodes.includes('salesman')
       );
     case 'finance':
       return (
-        auth.isSuperAdmin ||
         auth.roleCodes.includes('admin') ||
         auth.roleCodes.includes('finance_manager') ||
         auth.roleCodes.includes('accountant')
       );
     case 'warehouse':
       return (
-        auth.isSuperAdmin ||
         auth.roleCodes.includes('admin') ||
         auth.roleCodes.includes('warehouse_operator') ||
         auth.roleCodes.includes('stock_keeper')
@@ -263,215 +224,242 @@ function roleAllows(role: MenuItem['role'] | undefined, auth: EffectiveAuthInfo 
   return true;
 }
 
-export default function Sidebar({
-  isExpanded,
-  onToggleExpand,
-  activeItem,
-  onSelectItem,
-  effectiveAuth,
-  warningDealsCount = 0,
-  proformasBadgeCount = 0,
-  sepidarQueueBadgeCount = 0,
-  inquiriesBadgeCount = 0,
-  approvalsBadgeCount = 0,
-}: SidebarProps) {
-  const [hoveredItem, setHoveredItem] = useState<string | null>(null);
+function badgeFor(id: string, props: SidebarProps): number {
+  if (id === 'inquiries') return props.inquiriesBadgeCount ?? 0;
+  if (id === 'proformas') return props.proformasBadgeCount ?? 0;
+  if (id === 'sepidar-proforma-queue') return props.sepidarQueueBadgeCount ?? 0;
+  if (id === 'deals') return props.warningDealsCount ?? 0;
+  if (id === 'finance-approvals') return props.approvalsBadgeCount ?? 0;
+  return 0;
+}
 
-  const menuItems = allMenuItems.filter((m) => roleAllows(m.role, effectiveAuth)).map((item) =>
-    item.id === 'sepidar-proforma-queue'
-      ? { ...item, badge: sepidarQueueBadgeCount > 0 ? sepidarQueueBadgeCount : null }
-      : item
+function Badge({ count }: { count: number }) {
+  if (count <= 0) return null;
+  return (
+    <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-crm-brand text-white text-[11px] font-bold flex items-center justify-center tabular-nums">
+      {toPersianDigits(count)}
+    </span>
+  );
+}
+
+export default function Sidebar(props: SidebarProps) {
+  const { isExpanded, onToggleExpand, activeItem, onSelectItem, effectiveAuth } = props;
+  const [openGroup, setOpenGroup] = useState<string | null>(null);
+  const [sheetOpen, setSheetOpen] = useState(false);
+
+  const menuItems = allMenuItems.filter((m) => roleAllows(m.role, effectiveAuth));
+  const isGroupActive = (item: MenuItem) =>
+    activeItem === item.id || Boolean(item.subItems?.some((s) => s.id === activeItem));
+  const expandedGroup = openGroup ?? menuItems.find((m) => isGroupActive(m) && m.subItems)?.id ?? null;
+
+  const select = (id: string) => {
+    onSelectItem(id);
+    setSheetOpen(false);
+  };
+
+  const renderItem = (item: MenuItem, sheet: boolean) => {
+    const active = isGroupActive(item);
+    const count = badgeFor(item.id, props);
+    const hasSub = Boolean(item.subItems?.length);
+    const open = hasSub && expandedGroup === item.id;
+    const Icon = item.icon;
+    if (sheet && hasSub) {
+      // Full-menu sheet: a group label with every sub-item listed directly.
+      return (
+        <li key={item.id} className="pt-2">
+          <div className="flex items-center gap-2 px-3 h-9 text-[12px] font-bold text-crm-ink-muted">
+            <Icon className="w-4 h-4" />
+            <span>{item.title}</span>
+          </div>
+          <ul className="space-y-0.5">
+            {item.subItems!.map((sub) => {
+              const subActive = activeItem === sub.id;
+              return (
+                <li key={sub.id}>
+                  <button
+                    type="button"
+                    onClick={() => select(sub.id)}
+                    aria-current={subActive ? 'page' : undefined}
+                    className={`w-full min-h-[44px] px-3 rounded-lg text-right text-[15px] ${
+                      subActive ? 'text-crm-brand-hover font-bold bg-crm-brand-soft' : 'text-crm-ink-strong hover:bg-crm-canvas'
+                    }`}
+                  >
+                    {sub.title}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </li>
+      );
+    }
+    return (
+      <li key={item.id}>
+        <button
+          type="button"
+          onClick={() => {
+            if (hasSub) {
+              setOpenGroup(open ? '__none__' : item.id);
+              if (!isExpanded) onToggleExpand();
+              return;
+            }
+            select(item.id);
+          }}
+          aria-current={active && !hasSub ? 'page' : undefined}
+          aria-expanded={hasSub ? open : undefined}
+          title={!isExpanded ? item.title : undefined}
+          data-active={active || undefined}
+          className={`group relative w-full flex items-center gap-3 rounded-lg transition-colors text-right ${
+            isExpanded ? 'h-10 px-3' : 'h-11 justify-center'
+          } ${active ? 'bg-crm-brand-soft text-crm-brand-hover font-bold' : 'text-crm-ink hover:bg-crm-canvas hover:text-crm-ink-strong'}`}
+        >
+          {active && <span className="absolute inset-y-1.5 right-0 w-1 rounded-l-full bg-crm-brand" aria-hidden />}
+          <Icon className={`w-[18px] h-[18px] shrink-0 ${active ? 'text-crm-brand' : 'text-crm-ink-muted group-hover:text-crm-ink'}`} />
+          {isExpanded && <span className="flex-1 truncate text-[14px]">{item.title}</span>}
+          {isExpanded && count > 0 && <Badge count={count} />}
+          {isExpanded && hasSub && (
+            <ChevronDown className={`w-4 h-4 text-crm-ink-muted transition-transform ${open ? 'rotate-180' : ''}`} />
+          )}
+          {!isExpanded && count > 0 && (
+            <span className="absolute top-1 left-1.5 w-2 h-2 rounded-full bg-crm-brand" aria-label={`${count} مورد`} />
+          )}
+        </button>
+        {isExpanded && open && (
+          <ul className="mt-1 mb-2 mr-5 pr-3 border-r border-crm-line space-y-0.5">
+            {item.subItems!.map((sub) => {
+              const subActive = activeItem === sub.id;
+              return (
+                <li key={sub.id}>
+                  <button
+                    type="button"
+                    onClick={() => select(sub.id)}
+                    aria-current={subActive ? 'page' : undefined}
+                    className={`w-full h-9 px-2.5 rounded-md text-right text-[13px] transition-colors ${
+                      subActive ? 'text-crm-brand-hover font-bold bg-crm-brand-soft' : 'text-crm-ink hover:text-crm-ink-strong hover:bg-crm-canvas'
+                    }`}
+                  >
+                    {sub.title}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </li>
+    );
+  };
+
+  const brand = (
+    <div className={`flex items-center gap-3 ${isExpanded ? 'px-4' : 'justify-center'} h-16 border-b border-crm-line shrink-0`}>
+      <div className="w-9 h-9 rounded-lg bg-crm-brand text-white flex items-center justify-center font-black text-lg shrink-0 shadow-sm" aria-hidden>
+        ص
+      </div>
+      {isExpanded && (
+        <div className="min-w-0">
+          <div className="text-[15px] font-black text-crm-ink-strong leading-tight">صنعت‌پیش</div>
+          <div className="text-[11px] text-crm-ink-muted leading-tight tracking-wide">مدیریت ارتباط با مشتری</div>
+        </div>
+      )}
+    </div>
   );
 
   return (
-    <aside
-      className={`fixed top-0 right-0 h-full bg-[#1c2841] text-slate-300 z-40 transition-width duration-300 ease-in-out flex flex-col border-l border-[#2c3d61] shadow-xl ${
-        isExpanded ? 'w-64' : 'w-16'
-      }`}
-      aria-label="منوی اصلی صنعت‌پیش CRM"
-    >
-      {/* Top Header */}
-      <div className="h-14 flex items-center justify-between px-3 border-b border-[#253657]">
-        {isExpanded ? (
-          <div className="flex items-center justify-between w-full">
-            <div className="flex items-center gap-2">
-              <span className="text-lg font-bold tracking-tight text-white select-none">
-                صنعت‌پیش
-              </span>
-              <span className="text-[11px] bg-[#E56B1E]/15 text-orange-300 border border-[#E56B1E]/30 px-1.5 py-0.5 rounded font-mono">
-                CRM
-              </span>
-            </div>
-            <button
-              onClick={onToggleExpand}
-              className="text-slate-400 hover:text-white p-1 rounded-md hover:bg-slate-700/50 transition-colors cursor-pointer"
-              title="بستن منو"
-              aria-label="بستن منو"
-            >
-              <ChevronRight className="w-4 h-4" />
-            </button>
-          </div>
-        ) : (
-          <button
-            onClick={onToggleExpand}
-            className="mx-auto text-slate-400 hover:text-white p-1 rounded-md hover:bg-slate-700/50 transition-colors cursor-pointer"
-            title="باز کردن منو"
-            aria-label="باز کردن منو"
-          >
-            <ChevronLeft className="w-4 h-4" />
-          </button>
-        )}
-      </div>
-
-      {/* Navigation List */}
-      <nav className="flex-1 overflow-y-auto py-2 px-1.5 space-y-1 select-none">
-        {menuItems.map((item) => {
-          const Icon = item.icon;
-          const isItemActive =
-            activeItem === item.id ||
-            (item.subItems && item.subItems.some((s) => s.id === activeItem)) ||
-            (item.id === 'orders' && activeItem.startsWith('orders')) ||
-            (item.id === 'analytics' && activeItem.startsWith('analytics')) ||
-            (item.id === 'settings' &&
-              (activeItem === 'settings' || activeItem.startsWith('settings'))) ||
-            (item.id === 'supply' && activeItem.startsWith('orders-supply')) ||
-            (item.id === 'products' && (activeItem === 'price-lists' || activeItem === 'products')) ||
-            (item.id === 'shipping' && (activeItem.startsWith('orders-shipping') || activeItem.startsWith('orders-returns'))) ||
-            (item.id === 'finance' && activeItem === 'finance');
-
-          return (
-            <div key={item.id} className="relative group">
-              <button
-                type="button"
-                aria-label={item.title}
-                aria-current={isItemActive ? 'page' : undefined}
-                onClick={() => {
-                  if (item.subItems && item.subItems.length > 0) {
-                    onSelectItem(item.subItems[0].id);
-                  } else {
-                    onSelectItem(item.id);
-                  }
-                }}
-                onMouseEnter={() => setHoveredItem(item.id)}
-                onMouseLeave={() => setHoveredItem(null)}
-                className={`w-full flex items-center rounded transition-colors text-right cursor-pointer ${
-                  isExpanded ? 'px-3 py-2 gap-3' : 'justify-center py-2.5'
-                } ${
-                  isItemActive
-                    ? 'bg-orange-50 text-[#a6420a] font-semibold shadow-sm'
-                    : 'text-slate-300 hover:bg-[#27385a] hover:text-white'
-                }`}
-              >
-                <div className="relative flex items-center justify-center flex-shrink-0">
-                  <Icon
-                    className={`w-4 h-4 ${
-                      isItemActive ? 'text-[#E56B1E]' : 'text-slate-300 group-hover:text-white'
-                    }`}
-                  />
-                  {item.badge !== null && (
-                    <span
-                      className={`absolute -top-1.5 -right-2 min-w-[16px] h-[16px] flex items-center justify-center text-[10px] font-bold text-white bg-red-600 rounded-full px-1 ring-2 ${
-                        isItemActive ? 'ring-orange-50' : 'ring-[#1c2841]'
-                      }`}
-                    >
-                      {toPersianDigits(item.badge)}
-                    </span>
-                  )}
-                </div>
-
-                {isExpanded && (
-                  <span className="text-xs truncate flex-1 font-medium">{item.title}</span>
-                )}
-              </button>
-
-              {isExpanded && item.subItems && isItemActive && (
-                <div className="mr-6 my-1 pr-3 border-r-2 border-slate-600/60 space-y-1">
-                  {item.subItems.map((sub) => {
-                    const isSubActive =
-                      activeItem === sub.id ||
-                      (sub.id === 'analytics-dashboard' && activeItem === 'analytics');
-
-                    return (
-                      <button
-                        key={sub.id}
-                        type="button"
-                        onClick={() => onSelectItem(sub.id)}
-                        className={`w-full text-right px-2.5 py-1.5 rounded text-xs transition-colors cursor-pointer flex items-center gap-2 ${
-                          isSubActive
-                            ? 'bg-orange-500/15 text-orange-200 font-bold'
-                            : 'text-slate-400 hover:text-white hover:bg-slate-700/30'
-                        }`}
-                      >
-                        <span
-                          className={`w-1.5 h-1.5 rounded-full ${
-                            isSubActive ? 'bg-[#E56B1E]' : 'bg-slate-500'
-                          }`}
-                        />
-                        <span>{sub.title}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-
-              {!isExpanded && hoveredItem === item.id && (
-                <div
-                  onMouseEnter={() => setHoveredItem(item.id)}
-                  onMouseLeave={() => setHoveredItem(null)}
-                  className="absolute right-full top-0 mr-2 bg-slate-900 text-white text-xs rounded-lg shadow-xl whitespace-nowrap z-50 pointer-events-auto border border-slate-700 p-2 min-w-[175px]"
-                >
-                  <div className="font-bold text-slate-200 px-2 py-1 border-b border-slate-800 mb-1 flex items-center justify-between gap-2">
-                    <span>{item.title}</span>
-                    {item.badge !== null && (
-                      <span className="text-red-400 font-bold">
-                        ({toPersianDigits(item.badge)})
-                      </span>
-                    )}
-                  </div>
-
-                  {item.subItems ? (
-                    <div className="space-y-1">
-                      {item.subItems.map((sub) => (
-                        <button
-                          key={sub.id}
-                          type="button"
-                          onClick={() => {
-                            onSelectItem(sub.id);
-                            setHoveredItem(null);
-                          }}
-                          className="w-full text-right px-2.5 py-1.5 rounded hover:bg-slate-800 text-slate-300 hover:text-teal-300 transition-colors flex items-center gap-1.5 cursor-pointer text-xs"
-                        >
-                          <span className="w-1.5 h-1.5 rounded-full bg-teal-400" />
-                          <span>{sub.title}</span>
-                        </button>
-                      ))}
-                    </div>
-                  ) : null}
-                </div>
-              )}
-            </div>
-          );
-        })}
-      </nav>
-
-      {/* Bottom Brand Footer */}
-      <div className="p-3 border-t border-[#253657] flex items-center justify-center">
-        {isExpanded ? (
-          <div className="flex items-center justify-between w-full px-2 text-slate-400 text-xs">
-            <span className="font-semibold text-slate-300">صنعت‌پیش</span>
-            <span className="text-[11px] text-teal-400 font-mono">sanatpish.com</span>
-          </div>
-        ) : (
+    <>
+      {/* Desktop and tablet rail */}
+      <aside
+        className={`hidden md:flex fixed top-0 right-0 h-full z-40 flex-col bg-crm-surface border-l border-crm-line transition-[width] duration-200 ease-out ${
+          isExpanded ? 'w-[264px]' : 'w-[76px]'
+        }`}
+        aria-label="منوی اصلی صنعت‌پیش CRM"
+      >
+        {brand}
+        <nav className="flex-1 overflow-y-auto px-2.5 py-3">
+          <ul className="space-y-1">{menuItems.map((item) => renderItem(item, false))}</ul>
+        </nav>
+        <div className="border-t border-crm-line p-2.5">
           <button
             type="button"
-            onClick={() => onSelectItem('workspace')}
-            className="text-slate-400 hover:text-teal-300 transition-colors cursor-pointer select-none text-center font-mono text-[11px] font-bold"
-            title="صنعت‌پیش CRM"
+            onClick={onToggleExpand}
+            className={`w-full h-10 rounded-lg flex items-center gap-2 text-crm-ink hover:bg-crm-canvas text-[13px] ${isExpanded ? 'px-3' : 'justify-center'}`}
+            aria-label={isExpanded ? 'جمع کردن منو' : 'باز کردن منو'}
+            aria-expanded={isExpanded}
           >
-            SP
+            <ChevronLeft className={`w-4 h-4 transition-transform ${isExpanded ? '' : 'rotate-180'}`} />
+            {isExpanded && <span>جمع کردن منو</span>}
           </button>
-        )}
-      </div>
-    </aside>
+        </div>
+      </aside>
+
+      {/* Mobile bottom navigation */}
+      <nav
+        className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-crm-surface border-t border-crm-line shadow-[0_-4px_16px_rgba(46,47,51,0.06)] pb-[env(safe-area-inset-bottom)]"
+        aria-label="ناوبری اصلی"
+      >
+        <ul className="grid grid-cols-5">
+          {MOBILE_PRIMARY.map((id) => {
+            const item = id === 'warehouse' ? null : menuItems.find((m) => m.id === id);
+            const target = id === 'warehouse' ? 'warehouse-ops' : id;
+            const Icon = id === 'warehouse' ? Warehouse : item?.icon ?? LayoutDashboard;
+            const label = id === 'warehouse' ? 'انبار' : item?.title ?? '';
+            const active = activeItem === target || (item ? isGroupActive(item) : false);
+            const count = item ? badgeFor(item.id, props) : 0;
+            if (id !== 'warehouse' && !item) return <li key={id} />;
+            return (
+              <li key={id}>
+                <button
+                  type="button"
+                  onClick={() => select(target)}
+                  aria-current={active ? 'page' : undefined}
+                  className={`relative w-full min-h-[60px] flex flex-col items-center justify-center gap-1 text-[11px] font-semibold ${
+                    active ? 'text-crm-brand-hover' : 'text-crm-ink-muted'
+                  }`}
+                >
+                  <Icon className="w-5 h-5" />
+                  <span className="truncate max-w-full px-1">{label.split(' ')[0]}</span>
+                  {count > 0 && <span className="absolute top-2 left-[calc(50%+6px)] w-2 h-2 rounded-full bg-crm-brand" />}
+                </button>
+              </li>
+            );
+          })}
+          <li>
+            <button
+              type="button"
+              onClick={() => setSheetOpen(true)}
+              className="w-full min-h-[60px] flex flex-col items-center justify-center gap-1 text-[11px] font-semibold text-crm-ink-muted"
+              aria-haspopup="dialog"
+            >
+              <MoreHorizontal className="w-5 h-5" />
+              <span className="whitespace-nowrap text-[11px] leading-none">بیشتر</span>
+            </button>
+          </li>
+        </ul>
+      </nav>
+
+      {/* Mobile full menu sheet */}
+      {sheetOpen && (
+        <div className="md:hidden fixed inset-0 z-50 bg-crm-ink-strong/40" onClick={() => setSheetOpen(false)}>
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="همه بخش‌ها"
+            className="absolute bottom-0 inset-x-0 max-h-[82vh] bg-crm-surface rounded-t-2xl shadow-[var(--crm-shadow-pop)] flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-4 h-14 border-b border-crm-line shrink-0">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-lg bg-crm-brand text-white flex items-center justify-center font-black">ص</div>
+                <span className="font-bold text-crm-ink-strong">همه بخش‌ها</span>
+              </div>
+              <button type="button" onClick={() => setSheetOpen(false)} className="w-10 h-10 rounded-lg flex items-center justify-center text-crm-ink hover:bg-crm-canvas" aria-label="بستن">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <nav className="overflow-y-auto px-3 py-3">
+              <ul className="space-y-1">{menuItems.map((item) => renderItem(item, true))}</ul>
+            </nav>
+          </div>
+        </div>
+      )}
+    </>
   );
 }

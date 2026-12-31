@@ -7,7 +7,7 @@ interface TableProps extends React.HTMLAttributes<HTMLTableElement> {
 
 const Table = React.forwardRef<HTMLTableElement, TableProps>(({ className, ...props }, ref) => {
   return (
-    <div className={cn('rounded-lg border border-slate-200 overflow-x-auto', className)}>
+    <div className={cn('rounded-lg border border-crm-g200 overflow-x-auto', className)}>
       <table ref={ref} className="w-full text-sm" {...props} />
     </div>
   );
@@ -42,7 +42,7 @@ interface TableFooterProps extends React.HTMLAttributes<HTMLTableSectionElement>
 
 const TableFooter = React.forwardRef<HTMLTableSectionElement, TableFooterProps>(({ className, ...props }, ref) => {
   return (
-    <tfoot ref={ref} className={cn('bg-slate-50 [&_tr]:border-b [&_tr:last-child]:border-0', className)} {...props} />
+    <tfoot ref={ref} className={cn('bg-crm-g50 [&_tr]:border-b [&_tr:last-child]:border-0', className)} {...props} />
   );
 });
 TableFooter.displayName = 'TableFooter';
@@ -53,7 +53,7 @@ interface TableRowProps extends React.HTMLAttributes<HTMLTableRowElement> {
 
 const TableRow = React.forwardRef<HTMLTableRowElement, TableRowProps>(({ className, ...props }, ref) => {
   return (
-    <tr ref={ref} className={cn('border-b transition-colors hover:bg-slate-50 data-[state=selected]:bg-[#E56B1E]/10', className)} {...props} />
+    <tr ref={ref} className={cn('border-b transition-colors hover:bg-crm-g50 data-[state=selected]:bg-[#E56B1E]/10', className)} {...props} />
   );
 });
 TableRow.displayName = 'TableRow';
@@ -64,7 +64,7 @@ interface TableHeadProps extends React.HTMLAttributes<HTMLTableCellElement> {
 
 const TableHead = React.forwardRef<HTMLTableCellElement, TableHeadProps>(({ className, ...props }, ref) => {
   return (
-    <th ref={ref} className={cn('[&_th]:border-b [&_td]:border-b [&_th]:bg-slate-50 [&_th]:font-medium [&_th]:text-left [&_th]:text-xs', className)} {...props} />
+    <th ref={ref} className={cn('[&_th]:border-b [&_td]:border-b [&_th]:bg-crm-g50 [&_th]:font-medium [&_th]:text-left [&_th]:text-xs', className)} {...props} />
   );
 });
 TableHead.displayName = 'TableHead';

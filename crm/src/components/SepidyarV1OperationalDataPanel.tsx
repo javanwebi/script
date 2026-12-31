@@ -29,13 +29,13 @@ const statusText:Record<string,string>={ok:'همگام‌سازی موفق',fail
 export function SepidyarV1OperationalDataDisclosure({resource,contactId}:Props){
  const [open,setOpen]=useState(false);
  const meta=config[resource];
- return <section className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+ return <section className="overflow-hidden rounded-xl border border-crm-g200 bg-white">
   <button type="button" aria-expanded={open} onClick={()=>setOpen(value=>!value)}
-   className="flex w-full items-center justify-between gap-3 px-4 py-3 text-right hover:bg-slate-50">
-   <span className="text-sm font-semibold text-slate-800">{meta.title}</span>
+   className="flex w-full items-center justify-between gap-3 px-4 py-3 text-right hover:bg-crm-g50">
+   <span className="text-sm font-semibold text-crm-g800">{meta.title}</span>
    <ChevronDown size={16} className={open?'rotate-180 transition-transform':'transition-transform'}/>
   </button>
-  {open&&<div className="border-t border-slate-100 p-3"><SepidyarV1OperationalDataPanel key={contactId??resource} resource={resource} contactId={contactId}/></div>}
+  {open&&<div className="border-t border-crm-g100 p-3"><SepidyarV1OperationalDataPanel key={contactId??resource} resource={resource} contactId={contactId}/></div>}
  </section>;
 }
 
@@ -72,24 +72,24 @@ export default function SepidyarV1OperationalDataPanel({resource,contactId}:Prop
   return()=>controller.abort();
  },[resource,contactId,page,refresh]);
  const meta=config[resource];
- return <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm" dir="rtl">
+ return <section className="rounded-xl border border-crm-g200 bg-white p-4 shadow-sm" dir="rtl">
   <div className="flex flex-wrap items-start justify-between gap-3">
-   <div><h3 className="text-sm font-bold text-slate-900">{meta.title}</h3>
-    <p className="mt-1 text-xs text-slate-500">داده مرجع سپیدیار؛ فقط‌خواندنی و جدا از اطلاعات دستی CRM و قیمت‌های A تا E</p></div>
-   <button type="button" onClick={()=>setRefresh(x=>x+1)} className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-2 text-xs"><RefreshCw size={14}/>بازخوانی</button>
+   <div><h3 className="text-sm font-bold text-crm-g900">{meta.title}</h3>
+    <p className="mt-1 text-xs text-crm-g500">داده مرجع سپیدیار؛ فقط‌خواندنی و جدا از اطلاعات دستی CRM و قیمت‌های A تا E</p></div>
+   <button type="button" onClick={()=>setRefresh(x=>x+1)} className="inline-flex items-center gap-1 rounded-lg border border-crm-g200 px-3 py-2 text-xs"><RefreshCw size={14}/>بازخوانی</button>
   </div>
-  {!data&&!error&&<p role="status" className="mt-3 text-xs text-slate-500">در حال دریافت اطلاعات…</p>}
-  {error&&<p role="alert" className="mt-3 flex items-center gap-2 rounded-lg bg-rose-50 p-3 text-xs text-rose-800"><AlertCircle size={15}/>{error}</p>}
+  {!data&&!error&&<p role="status" className="mt-3 text-xs text-crm-g500">در حال دریافت اطلاعات…</p>}
+  {error&&<p role="alert" className="mt-3 flex items-center gap-2 rounded-lg bg-crm-danger-soft p-3 text-xs text-crm-danger"><AlertCircle size={15}/>{error}</p>}
   {data&&<>
-   <div className={'mt-3 rounded-lg p-3 text-xs '+(data.status==='ok'?'bg-emerald-50 text-emerald-800':'bg-amber-50 text-amber-900')}>
+   <div className={'mt-3 rounded-lg p-3 text-xs '+(data.status==='ok'?'bg-crm-success-soft text-crm-success':'bg-crm-warning-soft text-crm-warning')}>
     {statusText[data.status]??data.status} · {data.total.toLocaleString('fa-IR')} رکورد
     {data.readAt&&' · آخرین دریافت: '+new Date(data.readAt).toLocaleString('fa-IR')}
     {data.errorCode&&' · '+data.errorCode}
    </div>
-   {data.records.length?<div className="mt-3 overflow-x-auto"><table className="w-full whitespace-nowrap text-right text-xs"><thead className="bg-slate-50"><tr>{meta.columns.map(([key,label])=><th key={key} className="p-2 font-semibold">{label}</th>)}</tr></thead><tbody>
-    {data.records.map((row,index)=><tr key={String(row.external_id??index)} className="border-b border-slate-100">{meta.columns.map(([key])=><td key={key} className="p-2">{format(row[key])}</td>)}</tr>)}
-   </tbody></table></div>:<p className="mt-3 text-xs text-slate-500">{meta.empty}</p>}
-   <div className="mt-3 flex items-center justify-between text-xs text-slate-500">
+   {data.records.length?<div className="mt-3 overflow-x-auto"><table className="w-full whitespace-nowrap text-right text-xs"><thead className="bg-crm-g50"><tr>{meta.columns.map(([key,label])=><th key={key} className="p-2 font-semibold">{label}</th>)}</tr></thead><tbody>
+    {data.records.map((row,index)=><tr key={String(row.external_id??index)} className="border-b border-crm-g100">{meta.columns.map(([key])=><td key={key} className="p-2">{format(row[key])}</td>)}</tr>)}
+   </tbody></table></div>:<p className="mt-3 text-xs text-crm-g500">{meta.empty}</p>}
+   <div className="mt-3 flex items-center justify-between text-xs text-crm-g500">
     <button type="button" disabled={page<=1} onClick={()=>setPage(x=>Math.max(1,x-1))} className="rounded border px-3 py-2 disabled:opacity-40">قبلی</button>
     <span>صفحه {page.toLocaleString('fa-IR')} از {Math.max(1,data.totalPages).toLocaleString('fa-IR')}</span>
     <button type="button" disabled={!data.hasMore} onClick={()=>setPage(x=>x+1)} className="rounded border px-3 py-2 disabled:opacity-40">بعدی</button>

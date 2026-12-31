@@ -47,13 +47,13 @@ export function SepidyarGatewayProbePanel({status,request,onRefresh}:{status:Gat
    }catch{setError('آزمون ارتباط کامل نشد.');}
    finally{setBusy(false);if(token.current)token.current.value='';if(key.current)key.current.value='';}
  }
- const input='mt-2 block w-full rounded-xl border border-slate-300 bg-white px-3 py-3 text-sm disabled:bg-slate-100 disabled:opacity-60';
- return <section dir="rtl" aria-busy={busy} className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+ const input='mt-2 block w-full rounded-xl border border-crm-g300 bg-white px-3 py-3 text-sm disabled:bg-crm-g100 disabled:opacity-60';
+ return <section dir="rtl" aria-busy={busy} className="space-y-4 rounded-2xl border border-crm-g200 bg-white p-5 shadow-sm sm:p-6">
    <header className="flex flex-wrap items-center justify-between gap-3">
-     <div><h2 className="text-xl font-bold text-slate-900">سپیدیار Gateway v1</h2><p className="mt-1 text-sm text-slate-500">آزمون خواندن اطلاعات حسابداری</p></div>
+     <div><h2 className="text-xl font-bold text-crm-g900">سپیدیار Gateway v1</h2><p className="mt-1 text-sm text-crm-g500">آزمون خواندن اطلاعات حسابداری</p></div>
      <button type="button" disabled={busy} onClick={()=>{setResult(null);setError('');onRefresh();}} className="flex gap-2 rounded-lg border px-3 py-2 text-sm"><RefreshCw size={16}/> بررسی مجدد تنظیمات</button>
    </header>
-   <div role="status" className={'rounded-xl p-3 text-sm leading-6 '+(status.enabled?'bg-teal-50 text-teal-800':'bg-amber-50 text-amber-900')}>
+   <div role="status" className={'rounded-xl p-3 text-sm leading-6 '+(status.enabled?'bg-crm-brand-soft text-crm-brand-hover':'bg-crm-warning-soft text-crm-warning')}>
      {status.enabled?'مقصد امن تنظیم شده است؛ هنوز اتصال احراز نشده.':reasonMessages[status.reason]||reasonMessages.unavailable}
    </div>
    <label className="block text-sm font-semibold">آدرس وب‌سرویس سپیدیار<input ref={origin} type="url" dir="ltr" placeholder="http://78.39.83.109:8585" autoComplete="url" required className={input}/></label>
@@ -63,16 +63,16 @@ export function SepidyarGatewayProbePanel({status,request,onRefresh}:{status:Gat
        <label className="text-sm font-semibold">API Key (در صورت نیاز درگاه)<input ref={key} type="password" dir="ltr" maxLength={1024} autoComplete="off" className={input}/></label>
        <label className="text-sm font-semibold">نام هدر API Key<select value={apiKeyHeader} onChange={e=>setApiKeyHeader(e.target.value as 'x-api-key'|'api-key')} className={input}><option value="x-api-key">x-api-key</option><option value="api-key">api-key</option></select></label>
        <label className="text-sm font-semibold sm:col-span-2">منبع آزمون<select value={resource} onChange={e=>{setResource(e.target.value as Resource);setResult(null);setError('');}} className={input}>{Object.entries(names).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>
-       <button type="submit" className="min-h-12 rounded-xl bg-teal-700 font-bold text-white disabled:opacity-50 sm:col-span-2">{busy?'در حال آزمون…':'آزمون اتصال و خواندن نمونه'}</button>
+       <button type="submit" className="min-h-12 rounded-xl bg-crm-brand-hover font-bold text-white disabled:opacity-50 sm:col-span-2">{busy?'در حال آزمون…':'آزمون اتصال و خواندن نمونه'}</button>
      </fieldset>
    </form>
-   {error&&<p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-800">{error}</p>}
-   {result&&<div role="status" className="rounded-xl bg-teal-50 p-3 text-sm leading-6 text-teal-800">
+   {error&&<p role="alert" className="rounded-xl bg-crm-danger-soft p-3 text-sm text-crm-danger">{error}</p>}
+   {result&&<div role="status" className="rounded-xl bg-crm-brand-soft p-3 text-sm leading-6 text-crm-brand-hover">
      <strong>درگاه برای {names[result.resource]} پاسخ JSON برگرداند.</strong>
      <p>{result.itemCount===null?'ساختار رکوردها هنوز تأیید نشده است.':`رکوردهای دریافت‌شده: ${result.itemCount.toLocaleString('fa-IR')}`}{' '}این نتیجه تأیید نهایی همگام‌سازی نیست.</p>
      {result.customers&&<div className="mt-3 overflow-x-auto"><table className="min-w-full text-right text-xs"><thead><tr><th className="p-2">شناسه</th><th className="p-2">کد</th><th className="p-2">نام</th><th className="p-2">تلفن</th><th className="p-2">ایمیل</th><th className="p-2">نشانی</th></tr></thead><tbody>{result.customers.map(c=><tr key={c.partyId} className="border-t"><td className="p-2">{c.partyId}</td><td className="p-2">{c.code||'—'}</td><td className="p-2">{c.name} {c.lastName}</td><td className="p-2">{c.phone||'—'}</td><td className="p-2">{c.email||'—'}</td><td className="p-2">{c.address||'—'}</td></tr>)}</tbody></table></div>}
    </div>}
-   <p className="flex items-start gap-2 text-xs leading-6 text-slate-600"><ShieldCheck size={18} className="shrink-0 text-teal-700"/> دریافت مشتریان از مسیر مستند GetPartyPartyPhonePartyAddress با POST فقط‌خواندنی؛ هیچ اطلاعاتی ثبت یا حذف نمی‌شود. این مرحله داده‌ای وارد CRM نمی‌کند.</p>
-   <p className="flex items-start gap-2 text-xs leading-6 text-amber-800"><LockKeyhole size={16} className="shrink-0"/> اتصال موقت HTTP فقط برای 78.39.83.109:8585 مجاز است؛ اطلاعات ورود در این مسیر رمزنگاری نمی‌شوند. از شبکه عمومی استفاده نکنید. اعتبارنامه فقط برای آزمون استفاده می‌شود و در CRM ذخیره نمی‌شود.</p>
+   <p className="flex items-start gap-2 text-xs leading-6 text-crm-g600"><ShieldCheck size={18} className="shrink-0 text-crm-brand-hover"/> دریافت مشتریان از مسیر مستند GetPartyPartyPhonePartyAddress با POST فقط‌خواندنی؛ هیچ اطلاعاتی ثبت یا حذف نمی‌شود. این مرحله داده‌ای وارد CRM نمی‌کند.</p>
+   <p className="flex items-start gap-2 text-xs leading-6 text-crm-warning"><LockKeyhole size={16} className="shrink-0"/> اتصال موقت HTTP فقط برای 78.39.83.109:8585 مجاز است؛ اطلاعات ورود در این مسیر رمزنگاری نمی‌شوند. از شبکه عمومی استفاده نکنید. اعتبارنامه فقط برای آزمون استفاده می‌شود و در CRM ذخیره نمی‌شود.</p>
  </section>;
 }

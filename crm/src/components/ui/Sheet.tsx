@@ -33,7 +33,7 @@ const SheetContent = React.forwardRef<
     <SheetPrimitive.Content
       ref={ref}
       className={cn(
-        'fixed right-0 top-0 h-full z-50 flex flex-col max-w-[38rem] w-full bg-white text-foreground shadow-xl border-l border-slate-200 transition-transform rtl-aware',
+        'fixed right-0 top-0 h-full z-50 flex flex-col max-w-[38rem] w-full bg-white text-foreground shadow-xl border-l border-crm-g200 transition-transform rtl-aware',
         className,
       )}
       {...props}
