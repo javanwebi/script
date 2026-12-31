@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import {
   LayoutDashboard, Inbox, DollarSign, CheckSquare, Hash, Users, Shield, Settings, Truck,
   PiggyBank, BarChart2, AlertTriangle, Activity, FileText, ShoppingCart, User, Monitor,
-  Cpu, Phone, Globe, PieChart, CreditCard, Factory, Menu, X, ChevronRight,
+  Cpu, Phone, Globe, PieChart, CreditCard, Factory, Menu, X, ChevronRight, Search,
 } from 'lucide-react';
 import { cn } from '@/utils/cn';
 import { Button } from '@/components/ui/Button';
@@ -10,7 +10,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/Avatar';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/DropdownMenu';
 import { Separator } from '@/components/ui/Separator';
-import { Sheet, SheetContent, SheetHeader, SheetFooter, SheetTitle, SheetTrigger, SheetClose } from '@/components/ui/Sheet';
+import { Sheet, SheetContent, SheetHeader, SheetFooter, SheetTitle, SheetClose } from '@/components/ui/Sheet';
 import type { AuthenticatedSession } from '@/types';
 
 export interface NavItem {
@@ -119,26 +119,37 @@ export function CrmLayout({
   const unreadCount = notifications.filter((n) => n.targetModule !== 'read').length;
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
 
-  const activeItem = menuItems.find((i) => i.id === activeModule);
+  const [menuQuery, setMenuQuery] = useState('');
+  const activeItem = menuItems.find((i) => i.id === activeModule)
+    || menuItems.find((i) => i.subItems?.some((subItem) => subItem.id === activeModule));
+  const moduleTitles: Record<string, string> = {
+    'orders-supply': 'انبار و تأمین کالا',
+    'orders-shipping': 'ارسال و رهگیری',
+    'orders-returns': 'لغو و مرجوعی',
+    'sepidar-proforma-queue': 'صف ارسال پیش‌فاکتور سپیدار',
+    'analytics-reports': 'گزارش‌های مدیریتی',
+    'analytics-goals': 'اهداف و عملکرد',
+    'settings-import': 'ورود اطلاعات',
+    'settings-export': 'خروجی اطلاعات',
+    'settings-lostReasons': 'دلایل عدم تبدیل',
+    'settings-leadSources': 'منابع جذب مشتری',
+    'settings-contacts': 'تنظیمات مشتریان',
+    'settings-automation': 'اتوماسیون',
+    'settings-reservation': 'تنظیمات رزرو',
+    'settings-system': 'تنظیمات سیستم',
+  };
+  const activeTitle = moduleTitles[activeModule] || activeItem?.label || 'میزکار';
+  const visibleMenuItems = menuItems.filter((item) =>
+    item.label.toLocaleLowerCase('fa').includes(menuQuery.trim().toLocaleLowerCase('fa')),
+  );
+  const isMenuItemActive = (id: string) =>
+    activeModule === id || (id === 'orders' && activeModule.startsWith('orders-'));
 
   return (
-    <div className="flex h-full w-full rtl">
-      {/* Mobile Drawer Overlay */}
-      {mobileDrawerOpen && (
-        <div
-          className="fixed inset-0 z-40 bg-black/50 backdrop-blur-sm rtl"
-          onClick={() => setMobileDrawerOpen(false)}
-          aria-label="پوشش منو موبایل"
-        />
-      )}
+    <div className="flex min-h-screen w-full rtl" dir="rtl">
 
       {/* Mobile Drawer */}
       <Sheet open={mobileDrawerOpen} onOpenChange={setMobileDrawerOpen}>
-        <SheetTrigger asChild>
-          <button className="p-2 text-slate-500 hover:text-slate-800 lg:hidden" aria-label="باز کردن منو">
-            <Menu className="w-5 h-5" />
-          </button>
-        </SheetTrigger>
         <SheetContent className="w-[280px] bg-white border-l border-slate-200 p-0 rtl">
           <SheetHeader className="px-4 py-3 border-b border-slate-100">
             <div className="flex items-center gap-2">
@@ -148,10 +159,17 @@ export function CrmLayout({
               <span className="font-bold text-slate-900">CRM صنعت‌پیش</span>
             </div>
           </SheetHeader>
-          <SheetContent className="p-0">
-            <nav className="flex-1 overflow-y-auto p-2 space-y-1 rtl">
-              {menuItems.map((item) => {
-                const isActive = activeModule === item.id;
+          <div className="flex min-h-0 flex-1 flex-col p-0">
+            <div className="border-b border-slate-100 p-3">
+              <label className="relative block">
+                <span className="sr-only">جست‌وجوی منو</span>
+                <Search className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <input value={menuQuery} onChange={(event) => setMenuQuery(event.target.value)} placeholder="جست‌وجوی منو..." className="crm-ui-input pr-9" />
+              </label>
+            </div>
+            <nav className="min-h-0 flex-1 overflow-y-auto p-2 space-y-1 rtl">
+              {visibleMenuItems.map((item) => {
+                const isActive = isMenuItemActive(item.id);
                 return (
                   <button
                     key={item.id}
@@ -203,8 +221,8 @@ export function CrmLayout({
                 </Button>
               </div>
             </div>
-          </SheetContent>
-          <SheetClose className="absolute right-2 top-2" aria-label="بستن منو">
+          </div>
+          <SheetClose className="absolute left-3 top-3" aria-label="بستن منو">
             <X className="w-5 h-5" />
           </SheetClose>
         </SheetContent>
@@ -213,8 +231,8 @@ export function CrmLayout({
       {/* Desktop Sidebar (always visible on lg+) */}
       <aside
         className={cn(
-          'hidden lg:flex inset-y-0 right-0 z-40 w-64 bg-white border-l border-slate-200 flex flex-col',
-          isSidebarExpanded ? '' : 'w-16',
+          'hidden lg:flex shrink-0 bg-white border-l border-slate-200 flex-col transition-[width] duration-200',
+          isSidebarExpanded ? 'w-64' : 'w-16',
         )}
         aria-label="منو اصلی CRM"
       >
@@ -239,9 +257,18 @@ export function CrmLayout({
           </button>
         </div>
 
+        {isSidebarExpanded && (
+          <div className="border-b border-slate-100 p-3">
+            <label className="relative block">
+              <span className="sr-only">جست‌وجوی منو</span>
+              <Search className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <input value={menuQuery} onChange={(event) => setMenuQuery(event.target.value)} placeholder="جست‌وجوی منو..." className="crm-ui-input pr-9" />
+            </label>
+          </div>
+        )}
         <nav className="flex-1 overflow-y-auto p-2 space-y-1">
-          {menuItems.map((item) => {
-            const isActive = activeModule === item.id;
+          {visibleMenuItems.map((item) => {
+            const isActive = isMenuItemActive(item.id);
             return (
               <button
                 key={item.id}
@@ -253,8 +280,8 @@ export function CrmLayout({
                     : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900',
                 )}
               >
-                <item.icon className={cn('w-5 h-5', !isSidebarExpanded && 'mx-auto')} />
-                {isSidebarExpanded && <span className="rtl-aware">{item.label}</span>}
+                <item.icon title={item.label} className={cn('w-5 h-5 shrink-0', !isSidebarExpanded && 'mx-auto')} />
+                {isSidebarExpanded && <span className="rtl-aware min-w-0 flex-1 text-right">{item.label}</span>}
                 {item.badge && item.badge > 0 && (
                   <Badge variant="neutral">{item.badge}</Badge>
                 )}
@@ -298,15 +325,15 @@ export function CrmLayout({
       {/* Main Content */}
       <div
         className={cn(
-          'flex-1 flex flex-col min-w-0',
-          isSidebarExpanded ? 'lg:mr-[calc(100%-16rem)]' : 'lg:mr-16',
+          'flex-1 flex flex-col min-w-0 min-h-screen',
         )}
       >
-        <header className="h-14 border-b border-slate-100 bg-white flex items-center justify-between px-4 shrink-0">
+        <header className="sticky top-0 z-30 min-h-16 border-b border-slate-200 bg-white/95 backdrop-blur flex items-center justify-between gap-3 px-4 sm:px-6 shrink-0">
           <div className="flex items-center gap-3">
             <button
-              onClick={onToggleExpand}
+              onClick={() => setMobileDrawerOpen(true)}
               className="p-2 text-slate-500 hover:text-slate-800 lg:hidden"
+              aria-label="باز کردن منوی اصلی"
             >
               <Menu className="w-5 h-5" />
             </button>
@@ -319,11 +346,10 @@ export function CrmLayout({
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
               </svg>
             </button>
-            {isSidebarExpanded || true && (
-              <h1 className="text-lg font-bold text-slate-900 truncate max-w-xs">
-                {activeItem?.label || 'میزکار'}
-              </h1>
-            )}
+            <div className="min-w-0">
+              <h1 className="text-base sm:text-lg font-extrabold text-slate-900 truncate max-w-xs">{activeTitle}</h1>
+              <div className="hidden sm:block text-[11px] text-slate-500 mt-0.5">صنعت پیش <ChevronRight className="inline h-3 w-3 mx-1" /> {activeTitle}</div>
+            </div>
           </div>
 
           <div className="flex items-center gap-2">
@@ -339,7 +365,7 @@ export function CrmLayout({
           </div>
         </header>
 
-        <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
+        <main className="flex-1 min-w-0 overflow-y-auto p-3 sm:p-5 xl:p-7">
           {children}
         </main>
       </div>
