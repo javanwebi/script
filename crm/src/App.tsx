@@ -1454,6 +1454,7 @@ export default function App() {
           ) : activeNavModule === 'sepidar-proforma-queue' ? (
             <main className="flex-1 overflow-auto flex flex-col">
               <SepidarProformaQueueView
+                canReview={session.effective.isSuperAdmin||Boolean(session.effective.permissions.proformas?.includes('edit'))}
                 onShowToast={(msg, type) => showToast(msg, type)}
                 onOpenDossier={(contactId) => openDossier('contact', contactId)}
               />

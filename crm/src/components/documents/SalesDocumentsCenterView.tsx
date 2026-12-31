@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { ChevronLeft, ChevronRight, FileText, Loader2, RefreshCw, Search, Settings } from 'lucide-react';
+import {documentConversionLabel} from '../../../shared/sepidarDocumentWorkspace';
 import { crmApi } from '../../services/crmApi';
 import { toPersianDigits } from '../../utils/persian';
 
@@ -19,6 +20,7 @@ const RESOURCE_LABEL: Record<string, string> = {
   returnedInvoices: 'برگشت از فروش',
 };
 
+const DELIVERY_LABEL:Record<string,string>={unmatched:'مشتری تطبیق نشده',needs_review:'نیازمند بررسی',ready_to_send:'آماده ارسال',sent:'ارسال‌شده',viewed:'مشاهده‌شده',approved:'تأیید مشتری',rejected:'رد مشتری',revision_requested:'درخواست اصلاح',historical:'سابقه تاریخی',historical_unmatched:'سابقه تاریخی؛ بدون تطبیق',closed_in_sepidar:'بسته در سپیدیار'};
 const STATUS_MESSAGE: Record<string, { title: string; body: string }> = {
   not_configured: { title: 'اتصال سپیدار فعال نیست', body: 'برای نمایش اسناد فروش، ابتدا همگام‌سازی سپیدار را از بخش تنظیمات پیکربندی کنید.' },
   not_selected: { title: 'نوع سند برای همگام‌سازی انتخاب نشده', body: 'در تنظیمات سپیدار، حداقل یکی از پیش‌فاکتور، فاکتور فروش یا برگشت از فروش را انتخاب کنید.' },
@@ -47,13 +49,33 @@ export default function SalesDocumentsCenterView({ onOpenContact }: { onOpenCont
   const [hasMore, setHasMore] = useState(false);
   const [readAt, setReadAt] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const [conversion,setConversion]=useState<{known:boolean;linked:number;unlinked:number}>({known:false,linked:0,unlinked:0});
+  const [selected,setSelected]=useState<Row|null>(null);
+  const [detail,setDetail]=useState<Row|null>(null);
+  const [detailError,setDetailError]=useState('');
+  const detailPanel=React.useRef<HTMLElement|null>(null);
+  useEffect(()=>{if(selected)detailPanel.current?.scrollIntoView({block:'start'});},[selected]);
+  useEffect(()=>{
+    const reload=()=>setReloadKey(key=>key+1);
+    window.addEventListener('crm:sepidyar-resource-updated',reload);
+    return ()=>window.removeEventListener('crm:sepidyar-resource-updated',reload);
+  },[]);
+  useEffect(()=>{
+    setDetail(null);setDetailError('');
+    if(!selected)return;
+    const controller=new AbortController();
+    crmApi.sepidyarV1CustomerDocuments(String(selected.contactId),1,1,controller.signal,{resource:String(selected.resource),documentId:String(selected.external_id)})
+      .then(result=>{if(controller.signal.aborted)return;if(result.data.status==='ok'&&result.data.records[0])setDetail(result.data.records[0]);else setDetailError('سند دیگر در دسترس نیست یا تطبیق مشتری تأیید نشده است.');})
+      .catch(()=>{if(!controller.signal.aborted)setDetailError('دریافت جزئیات سند ناموفق بود.');});
+    return ()=>controller.abort();
+  },[selected,reloadKey]);
 
   useEffect(() => {
     const t = window.setTimeout(() => { setDebounced(query.trim()); setPage(1); }, 300);
     return () => window.clearTimeout(t);
   }, [query]);
 
-  useEffect(() => { setPage(1); }, [resource]);
+
 
   useEffect(() => {
     const controller = new AbortController();
@@ -61,7 +83,9 @@ export default function SalesDocumentsCenterView({ onOpenContact }: { onOpenCont
     setError(null);
     crmApi.salesDocumentsCenter({ resource, q: debounced, page, pageSize }, controller.signal)
       .then((res) => {
+        if(controller.signal.aborted)return;
         const d = res.data;
+        setConversion(d.conversion||{known:false,linked:0,unlinked:0});
         setStatus(d.status);
         setRows(d.records || []);
         setTotal(d.total || 0);
@@ -70,7 +94,7 @@ export default function SalesDocumentsCenterView({ onOpenContact }: { onOpenCont
         setReadAt(d.readAt || null);
       })
       .catch((err: any) => {
-        if (err?.name === 'AbortError') return;
+        if (controller.signal.aborted || err?.name === 'AbortError') return;
         setError(err?.message || 'خطا در دریافت اسناد فروش');
       })
       .finally(() => {
@@ -90,7 +114,7 @@ export default function SalesDocumentsCenterView({ onOpenContact }: { onOpenCont
           <h1 className="crm-page-title">مرکز اسناد فروش</h1>
           <p className="crm-page-sub">
             پیش‌فاکتور، فاکتور و برگشت از فروش همه مشتریان قابل مشاهده شما
-            {readAt ? ` · آخرین همگام‌سازی ${dayText(readAt)}` : ''}
+            {readAt ? ` · آخرین دریافت سند ${dayText(readAt)}` : ''}
           </p>
         </div>
         <button type="button" className="btn-secondary" onClick={() => setReloadKey((k) => k + 1)} disabled={loading}>
@@ -106,11 +130,27 @@ export default function SalesDocumentsCenterView({ onOpenContact }: { onOpenCont
         <div className="kpi-card"><span className="label">برگشت از فروش</span><span className="value">{toPersianDigits(totals.returnedInvoices)}</span></div>
       </div>
 
+      <section className="crm-section p-4">
+        <h2 className="font-bold text-crm-ink-strong">تبدیل پیش‌فاکتور به فاکتور</h2>
+        {conversion.known?<div className="mt-2 grid grid-cols-2 gap-3 text-sm"><div>دارای فاکتور مرتبط <b>{toPersianDigits(conversion.linked)}</b></div><div>بدون فاکتور مرتبط در داده دریافتی <b>{toPersianDigits(conversion.unlinked)}</b></div></div>:<p className="mt-2 text-sm text-crm-ink-muted">داده فاکتورها برای محاسبه ارتباط اسناد در دسترس نیست.</p>}
+        <p className="mt-2 text-xs text-crm-ink-muted">ارتباط بر اساس شناسه پیش‌فاکتور در فاکتورهای دریافتی است؛ نبود ارتباط به معنای رد مشتری نیست.</p>
+      </section>
+      {selected&&<section ref={detailPanel} className="crm-section p-4 space-y-3" aria-label="جزئیات سند">
+        <div className="flex flex-wrap gap-2 items-center justify-between"><h2 className="font-bold">{RESOURCE_LABEL[selected.resource]} {selected.document_number||selected.external_id}</h2><button className="btn-secondary" onClick={()=>setSelected(null)}>بستن جزئیات</button></div>
+        <div className="text-sm space-y-1"><p>منشأ درخواست: ارتباط با درخواست سایت یا فروش مستقیم هنوز احراز نشده است.</p>{selected.delivery_status&&<p>وضعیت ارسال: {DELIVERY_LABEL[selected.delivery_status]||'—'}</p>}{selected.customer_note&&<p className="break-words">توضیح ثبت‌شده مشتری: {selected.customer_note}</p>}</div>
+        {detailError?<p role="alert" className="text-crm-danger">{detailError}</p>:!detail?<p role="status">در حال دریافت اقلام سند…</p>:<>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm"><div>مشتری: {detail.customer_name||'—'}</div><div>تاریخ: {dayText(detail.document_date)}</div><div>اعتبار تا: {dayText(detail.expiration_date)}</div><div>مبلغ: {moneyText(detail.net_price)} {selected.currency_title||''}</div></div>
+          {detail.note&&<p className="text-sm break-words">{detail.note}</p>}
+          <div className="divide-y divide-crm-line">{(detail.items||[]).map((item:Row)=><div key={item.external_id} className="py-2 grid grid-cols-1 sm:grid-cols-3 gap-1 text-sm"><b>{item.item_title||item.item_code||'—'}</b><span>{item.quantity??'—'} {item.unit_title||''}</span><span>{moneyText(item.net_price)}</span></div>)}</div>
+          <p className="text-xs text-crm-ink-muted">فایل PDF رسمی: اتصال دریافت فایل از سپیدیار هنوز تأیید نشده است.</p>
+          <button type="button" className="btn-secondary" onClick={()=>onOpenContact(String(selected.contactId))}>باز کردن کارپوشه مشتری</button>
+        </>}
+      </section>}
       <section className="crm-section">
         <div className="p-3 md:p-4 border-b border-crm-line flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
           <div className="crm-tabs md:border-b-0" role="tablist" aria-label="نوع سند">
             {RESOURCE_TABS.map((t) => (
-              <button key={t.id} type="button" role="tab" aria-selected={resource === t.id} onClick={() => setResource(t.id)}>
+              <button key={t.id} type="button" role="tab" aria-selected={resource === t.id} onClick={() => {setResource(t.id);setPage(1);setSelected(null);}}>
                 {t.label}
               </button>
             ))}
@@ -183,13 +223,13 @@ export default function SalesDocumentsCenterView({ onOpenContact }: { onOpenCont
                           </td>
                           <td className="px-3.5 py-3 tabular-nums">{dayText(r.document_date)}</td>
                           <td className="px-3.5 py-3 tabular-nums">{dayText(r.expiration_date)}</td>
-                          <td className="px-3.5 py-3 tabular-nums font-semibold">{moneyText(r.net_price)}</td>
+                          <td className="px-3.5 py-3 tabular-nums font-semibold">{moneyText(r.net_price)} {r.currency_title||''}</td>
                           <td className="px-3.5 py-3">
-                            <span className={`text-[12px] font-semibold ${r.closed ? 'text-crm-success' : 'text-crm-ink-muted'}`}>{r.closed ? 'بسته' : 'باز'}</span>
+                            <span className={`text-[12px] font-semibold ${r.closed ? 'text-crm-success' : 'text-crm-ink-muted'}`}>{r.closed ? 'بسته' : 'باز'}</span><div className="text-[12px] text-crm-ink-muted">{documentConversionLabel({resource:String(r.resource),linked_invoice_count:r.linked_invoice_count,invoice_resource_selected:r.invoice_resource_selected})}</div>
                           </td>
                           <td className="px-3.5 py-3 text-left">
                             {r.contactId ? (
-                              <button type="button" className="btn-secondary h-9 px-3 text-[13px]" onClick={() => onOpenContact(String(r.contactId))}>پرونده مشتری</button>
+                              <button type="button" className="btn-secondary h-9 px-3 text-[13px]" onClick={() => setSelected(r)}>جزئیات سند</button>
                             ) : (
                               <span className="text-[12px] text-crm-ink-muted">بدون پرونده</span>
                             )}
@@ -213,12 +253,12 @@ export default function SalesDocumentsCenterView({ onOpenContact }: { onOpenCont
                           <div className="text-[13px] text-crm-ink-muted tabular-nums" dir="ltr">{r.document_number || r.external_id}</div>
                         </div>
                         <div className="text-left shrink-0">
-                          <div className="font-bold tabular-nums">{moneyText(r.net_price)}</div>
+                          <div className="font-bold tabular-nums">{moneyText(r.net_price)} {r.currency_title||''}</div>
                           <div className={`text-[12px] font-semibold ${r.closed ? 'text-crm-success' : 'text-crm-ink-muted'}`}>{r.closed ? 'بسته' : 'باز'}</div>
                         </div>
                       </div>
                       {r.contactId && (
-                        <button type="button" className="btn-secondary w-full min-h-[44px]" onClick={() => onOpenContact(String(r.contactId))}>باز کردن پرونده مشتری</button>
+                        <button type="button" className="btn-secondary w-full min-h-[44px]" onClick={() => setSelected(r)}>جزئیات سند</button>
                       )}
                     </li>
                   ))}

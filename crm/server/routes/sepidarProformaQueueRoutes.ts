@@ -1,3 +1,5 @@
+import { readDocumentPartyMap } from '../sepidarDocumentIdentity.ts';
+import { normalizeDocumentSearch } from '../../shared/sepidarDocumentWorkspace.ts';
 import { Router } from 'express';
 import { transaction } from '../../../server/db/connection.ts';
 import { filterRecordsByDataScope, hasStaffPermission, requireStaffAuth } from '../auth.ts';
@@ -38,7 +40,10 @@ export function createSepidarProformaQueueRouter() {
 
     const db = crmRepo.read();
     const scopedContacts = filterRecordsByDataScope(ctx, db.contacts, db);
-    const contactIds = scopedContacts.map(contact => contact.id);
+    const contactIds = scopedContacts.filter(contact=>!contact.isArchived).map(contact => contact.id);
+    const financial=Boolean(ctx.isSuperAdmin||ctx.commercialLimits.canViewFinancials);
+    const rawSearch=normalizeDocumentSearch(req.query.q);
+    const search=rawSearch?'%'+rawSearch.replace(/[\\%_]/g,character=>'\\'+character)+'%':null;
     if (!ctx.isSuperAdmin && contactIds.length === 0) {
       return res.json({ ok: true, data: [], total: 0, page, pageSize, stats: { needsReview: 0, readyToSend: 0, unmatched: 0, revisionRequested: 0 } });
     }
@@ -50,24 +55,26 @@ export function createSepidarProformaQueueRouter() {
         );
         if (!config.rows.length) return { configured: false, rows: [], total: 0, stats: { needsReview: 0, readyToSend: 0, unmatched: 0 } };
         const binding = String(config.rows[0].source_binding);
-        const pageScopeSql = ctx.isSuperAdmin ? 'TRUE' : 'c.id = ANY($5::text[])';
-        const countScopeSql = ctx.isSuperAdmin ? 'TRUE' : 'c.id = ANY($3::text[])';
-        const statusParam = requestedStatus === 'all' ? 'all' : requestedStatus || null;
-        const statusSql = "($2::text='all' OR ($2::text IS NULL AND q.status NOT IN ('historical','historical_unmatched','closed_in_sepidar')) OR q.status=$2)";
-        const values = ctx.isSuperAdmin
-          ? [binding, statusParam, pageSize, offset]
-          : [binding, statusParam, pageSize, offset, contactIds];
-        const pageOffsetIndex = 4;
-        const pageLimitIndex = 3;
-        const countValues = ctx.isSuperAdmin ? [binding, statusParam] : [binding, statusParam, contactIds];
-        const scopedPageSql = ctx.isSuperAdmin ? statusSql : statusSql + ' AND ' + pageScopeSql;
-        const scopedCountSql = ctx.isSuperAdmin ? statusSql : statusSql + ' AND ' + countScopeSql;
+        const canonical=await readDocumentPartyMap(client,binding,contactIds);
+        const partyRefs=[...canonical.keys()];
+        const canonicalContactIds=[...canonical.values()];
+        const scopeSql=ctx.isSuperAdmin?'TRUE':`EXISTS(SELECT 1 FROM unnest($5::text[],$6::text[]) AS scoped(party,contact) WHERE scoped.contact=q.contact_id AND scoped.party=d.customer_party_ref::text)`;
+        const countScopeSql=ctx.isSuperAdmin?'TRUE':`EXISTS(SELECT 1 FROM unnest($3::text[],$4::text[]) AS scoped(party,contact) WHERE scoped.contact=q.contact_id AND scoped.party=d.customer_party_ref::text)`;
+        const statusParam=requestedStatus||null;
+        const statusSql="($2::text='all' OR ($2::text IS NULL AND q.status IN ('unmatched','needs_review','ready_to_send','revision_requested')) OR q.status=$2)";
+        const values=ctx.isSuperAdmin?[binding,statusParam,pageSize,offset,[],[],search]:[binding,statusParam,pageSize,offset,partyRefs,canonicalContactIds,search];
+        const pageOffsetIndex=4;
+        const pageLimitIndex=3;
+        const countValues=ctx.isSuperAdmin?[binding,statusParam,[],[],search]:[binding,statusParam,partyRefs,canonicalContactIds,search];
+        // Keep parameter types known even when the super-admin branch does not use a scope.
+        const scopedPageSql=statusSql+' AND '+scopeSql+' AND $5::text[] IS NOT NULL AND $6::text[] IS NOT NULL AND ($7::text IS NULL OR d.document_number ILIKE $7 OR d.customer_name ILIKE $7 OR d.party_code ILIKE $7)';
+        const scopedCountSql=countScopeSql+' AND $3::text[] IS NOT NULL AND $4::text[] IS NOT NULL AND ($5::text IS NULL OR d.document_number ILIKE $5 OR d.customer_name ILIKE $5 OR d.party_code ILIKE $5)';
         const rows = await client.query(`
           SELECT q.external_document_id, q.contact_id, q.status, q.assigned_to_user_id,
-                 q.reviewed_at, q.sent_at, q.viewed_at, q.customer_action, q.updated_at,
+                 q.reviewed_at, q.sent_at, q.viewed_at, q.customer_action, q.customer_note,q.customer_action_at,q.updated_at,
                  d.document_number, d.document_date, d.expiration_date, d.customer_name,
                  d.customer_party_ref, d.net_price, d.price, d.currency_ref, currency.title AS currency_title, d.closed,
-                 (q.source_fingerprint='missing_from_source') AS source_missing,
+                 (q.source_fingerprint='missing_from_source' OR d.removed_from_source_at IS NOT NULL) AS source_missing,
                  c.name AS crm_customer_name, c.company_name AS crm_company_name, c.customer_code,
                  (SELECT count(*)::int FROM crm.sepidyar_v1_sales_document_items i
                   WHERE i.source_binding=d.source_binding AND i.resource=d.resource
@@ -81,7 +88,7 @@ export function createSepidarProformaQueueRouter() {
           LEFT JOIN crm.sepidyar_v1_reference_records currency
             ON currency.source_binding=d.source_binding AND currency.resource='currencies'
            AND currency.external_id=d.currency_ref
-          WHERE q.source_binding=$1 AND ${scopedPageSql}
+          WHERE q.source_binding=$1 AND d.removed_from_source_at IS NULL AND ${scopedPageSql}
           ORDER BY CASE q.status
             WHEN 'unmatched' THEN 0 WHEN 'needs_review' THEN 1 WHEN 'ready_to_send' THEN 2
             WHEN 'sent' THEN 3 WHEN 'viewed' THEN 4 ELSE 5 END,
@@ -89,7 +96,7 @@ export function createSepidarProformaQueueRouter() {
           LIMIT $${pageLimitIndex} OFFSET $${pageOffsetIndex}
         `, values);
         const count = await client.query(`
-          SELECT count(*)::int AS total,
+          SELECT count(*) FILTER(WHERE ${statusSql})::int AS total,
             count(*) FILTER (WHERE q.status='needs_review')::int AS needs_review,
             count(*) FILTER (WHERE q.status='ready_to_send')::int AS ready_to_send,
             count(*) FILTER (WHERE q.status='unmatched')::int AS unmatched,
@@ -99,12 +106,12 @@ export function createSepidarProformaQueueRouter() {
             ON d.source_binding=q.source_binding AND d.resource='quotations'
            AND d.external_id=q.external_document_id
           LEFT JOIN crm.contacts c
-            ON c.id=q.contact_id AND c.source_system='sepidyar_v1'
-          WHERE q.source_binding=$1 AND ${scopedCountSql}
+            ON c.id=q.contact_id
+          WHERE q.source_binding=$1 AND d.removed_from_source_at IS NULL AND ${scopedCountSql}
         `, countValues);
         return {
           configured: true,
-          rows: rows.rows,
+          rows: rows.rows.map(row=>{const out={...row,identity_verified:canonical.get(String(row.customer_party_ref))===String(row.contact_id||'')};if(!financial){delete out.net_price;delete out.price;}if(!out.identity_verified){delete out.customer_note;delete out.crm_customer_name;delete out.crm_company_name;delete out.customer_code;delete out.contact_id;}return out;}),
           total: Number(count.rows[0]?.total || 0),
           stats: {
             needsReview: Number(count.rows[0]?.needs_review || 0),
@@ -140,22 +147,22 @@ export function createSepidarProformaQueueRouter() {
         if (!config.rows.length) return { error: 'NOT_CONFIGURED' as const };
         const binding = String(config.rows[0].source_binding);
         const found = await client.query(`
-          SELECT q.status, q.contact_id, c.id AS resolved_contact_id, d.closed
+          SELECT q.status, q.contact_id, d.customer_party_ref,d.closed,d.removed_from_source_at,q.source_fingerprint
           FROM crm.sepidyar_v1_proforma_delivery q
           JOIN crm.sepidyar_v1_sales_documents d
             ON d.source_binding=q.source_binding AND d.resource='quotations'
            AND d.external_id=q.external_document_id
-          LEFT JOIN crm.contacts c
-            ON c.id=q.contact_id AND c.source_system='sepidyar_v1'
           WHERE q.source_binding=$1 AND q.external_document_id=$2
           FOR UPDATE OF q
         `, [binding, externalId]);
         const row = found.rows[0];
         if (!row) return { error: 'NOT_FOUND' as const };
-        if (row.closed === true) return { error: 'CLOSED_IN_SEPIDAR' as const };
-        const contactId = row.resolved_contact_id || row.contact_id;
+        if (row.closed === true || row.removed_from_source_at || row.source_fingerprint==='missing_from_source') return { error: 'CLOSED_IN_SEPIDAR' as const };
+        const canonical=await readDocumentPartyMap(client,binding);
+        const contactId=canonical.get(String(row.customer_party_ref));
+        if(!contactId||contactId!==row.contact_id)return {error:'NOT_FOUND' as const};
         const contact = db.contacts.find(item => item.id === contactId);
-        if (!contact || filterRecordsByDataScope(ctx, [contact], db).length === 0) return { error: 'NOT_FOUND' as const };
+        if (!contact || contact.isArchived || filterRecordsByDataScope(ctx, [contact], db).length === 0) return { error: 'NOT_FOUND' as const };
         if (row.status !== 'needs_review') return { error: 'INVALID_TRANSITION' as const, status: row.status };
         await client.query(`
           UPDATE crm.sepidyar_v1_proforma_delivery
@@ -197,22 +204,22 @@ export function createSepidarProformaQueueRouter() {
         if (!config.rows.length) return { error: 'NOT_CONFIGURED' as const };
         const binding = String(config.rows[0].source_binding);
         const found = await client.query(`
-          SELECT q.status, q.contact_id, c.id AS resolved_contact_id, d.closed
+          SELECT q.status, q.contact_id, d.customer_party_ref,d.closed,d.removed_from_source_at,q.source_fingerprint
           FROM crm.sepidyar_v1_proforma_delivery q
           JOIN crm.sepidyar_v1_sales_documents d
             ON d.source_binding=q.source_binding AND d.resource='quotations'
            AND d.external_id=q.external_document_id
-          LEFT JOIN crm.contacts c
-            ON c.id=q.contact_id AND c.source_system='sepidyar_v1'
           WHERE q.source_binding=$1 AND q.external_document_id=$2
           FOR UPDATE OF q
         `, [binding, externalId]);
         const row = found.rows[0];
         if (!row) return { error: 'NOT_FOUND' as const };
-        if (row.closed === true) return { error: 'CLOSED_IN_SEPIDAR' as const };
-        const contactId = row.resolved_contact_id || row.contact_id;
+        if (row.closed === true || row.removed_from_source_at || row.source_fingerprint==='missing_from_source') return { error: 'CLOSED_IN_SEPIDAR' as const };
+        const canonical=await readDocumentPartyMap(client,binding);
+        const contactId=canonical.get(String(row.customer_party_ref));
+        if(!contactId||contactId!==row.contact_id)return {error:'NOT_FOUND' as const};
         const contact = db.contacts.find(item => item.id === contactId);
-        if (!contact || filterRecordsByDataScope(ctx, [contact], db).length === 0) return { error: 'NOT_FOUND' as const };
+        if (!contact || contact.isArchived || filterRecordsByDataScope(ctx, [contact], db).length === 0) return { error: 'NOT_FOUND' as const };
         if (!contact.portalAccount?.enabled || contact.portalAccount.status !== 'active' ||
             typeof contact.portalAccount.portalUserId !== 'string' || !isPortalCustomerKey(contact.portalAccount.portalUserId)) {
           return { error: 'PORTAL_NOT_READY' as const };

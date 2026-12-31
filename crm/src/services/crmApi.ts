@@ -141,9 +141,9 @@ export interface SepidarCustomerDossier {
   offset:number;
 }
 export const crmApi = {
-  sepidarProformaQueue: (page=1,status='') =>
+  sepidarProformaQueue: (page=1,status='',q='',signal?:AbortSignal) =>
     requestJson<{ok:boolean;configured?:boolean;data:Array<Record<string,any>>;total:number;page:number;pageSize:number;stats:{needsReview:number;readyToSend:number;unmatched:number;revisionRequested:number}}>(
-      '/api/crm/sepidar/proforma-queue?'+new URLSearchParams({page:String(page),pageSize:'50',...(status?{status}:{})})
+      '/api/crm/sepidar/proforma-queue?'+new URLSearchParams({page:String(page),pageSize:'50',q,...(status?{status}:{})}),{signal}
     ),
   markSepidarProformaReady: (id:string) =>
     requestJson<{ok:boolean;data:any}>(`/api/crm/sepidar/proforma-queue/${encodeURIComponent(id)}/ready`,{method:'POST'}),
@@ -160,7 +160,7 @@ export const crmApi = {
   sepidyarV1CustomerProfile: (id:string,signal:AbortSignal) =>
     requestJson<{ok:boolean;data:{status:string;customer:Record<string,string|number|boolean|null>|null;phones:Record<string,string|number|boolean|null>[];addresses:Record<string,string|number|boolean|null>[];readAt:string|null;phonesReadAt:string|null;addressesReadAt:string|null}}>(`/api/crm/contacts/${encodeURIComponent(id)}/sepidyar-profile`,{signal}),
   salesDocumentsCenter: (params:{resource:'all'|'quotations'|'invoices'|'returnedInvoices';q:string;page:number;pageSize:number},signal?:AbortSignal) =>
-    requestJson<{ok:boolean;data:{status:string;records:Array<Record<string,any>>;total:number;totalsByResource:{quotations:number;invoices:number;returnedInvoices:number};readAt:string|null;page:number;pageSize:number;hasMore:boolean}}>(
+    requestJson<{ok:boolean;data:{status:string;records:Array<Record<string,any>>;total:number;totalsByResource:{quotations:number;invoices:number;returnedInvoices:number};conversion?:{known:boolean;linked:number;unlinked:number};readAt:string|null;page:number;pageSize:number;hasMore:boolean}}>(
       '/api/crm/sepidyar-v1/sales-documents?'+new URLSearchParams({resource:params.resource,q:params.q,page:String(params.page),pageSize:String(params.pageSize)}),{signal}
     ),
   warehouseLocations: (signal?:AbortSignal) =>
@@ -191,9 +191,9 @@ export const crmApi = {
     requestJson<{ok:boolean;data:Array<Record<string,any>>}>('/api/crm/warehouse/exit-checks',{signal}),
   warehouseCreateExitCheck: (body:Record<string,unknown>) =>
     requestJson<{ok:boolean;data:any}>('/api/crm/warehouse/exit-checks',{method:'POST',body:JSON.stringify(body)}),
-  sepidyarV1CustomerDocuments: (id:string,page:number,pageSize:number,signal:AbortSignal) =>
+  sepidyarV1CustomerDocuments: (id:string,page:number,pageSize:number,signal:AbortSignal,selection?:{resource:string;documentId:string}) =>
     requestJson<{ok:boolean;data:{status:string;records:Record<string,any>[];total:number;totalsByResource:{quotations:number;invoices:number;returnedInvoices:number};customerSourceStatus?:'active'|'missing_in_source'|'unknown';readAt:string|null;page:number;pageSize:number;hasMore:boolean}}>(
-      `/api/crm/contacts/${encodeURIComponent(id)}/sepidyar-documents?${new URLSearchParams({page:String(page),pageSize:String(pageSize)})}`,{signal}
+      `/api/crm/contacts/${encodeURIComponent(id)}/sepidyar-documents?${new URLSearchParams({page:String(page),pageSize:String(pageSize),...selection})}`,{signal}
     ),
   dossierForzaSummary: (contactId:string,signal:AbortSignal) =>
     requestJson<{ok:boolean;data:{status:'available'|'not_linked'|'disabled';consultations:Array<{id:string;title:string;summary:string;productCodes:string[]}>;imageIdentifications:Array<{id:string;status:string;partType:string|null;summary:string|null;selectedProductCode:string|null;matchedProductCodes:string[]}>}}>('/api/crm/contacts/'+encodeURIComponent(contactId)+'/forza-summary',{signal}),

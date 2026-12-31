@@ -1,3 +1,4 @@
+import {readDocumentPartyMap} from './server/sepidarDocumentIdentity.ts';
 import { exactPaymentAmount, isProformaExpired, orderFinancialStatus, rialValue } from './server/salesLifecycle.ts';
 import express, { Request, Response, NextFunction } from 'express';
 import {
@@ -2153,7 +2154,7 @@ app.get('/api/v1/portal/customer/:identifier/sepidar-proformas', requireWebsiteA
     contact.portalAccount?.portalUserId === customerKey
   );
   if (matches.length > 1) return res.status(409).json({ ok: false, code: 'CUSTOMER_LINK_AMBIGUOUS' });
-  if (!matches.length) return res.status(404).json({ ok: false, code: 'CUSTOMER_NOT_LINKED' });
+  if (!matches.length || matches[0].isArchived) return res.status(404).json({ ok: false, code: 'CUSTOMER_NOT_LINKED' });
   const contactId = matches[0].id;
   try {
     const data = await transaction(async client => {
@@ -2163,6 +2164,9 @@ app.get('/api/v1/portal/customer/:identifier/sepidar-proformas', requireWebsiteA
       );
       if (!config.rows.length) return { customerKey, records: [], total: 0 };
       const binding = String(config.rows[0].source_binding);
+      const identity=await readDocumentPartyMap(client,binding,[contactId]);
+      const partyRef=[...identity.keys()][0];
+      if(identity.size!==1)return {customerKey,records:[],total:0};
       const docs = await client.query(`
         SELECT q.external_document_id,q.status,q.customer_action,q.customer_note,
                d.document_number,d.document_date,d.expiration_date,d.customer_name,d.note,
@@ -2178,10 +2182,11 @@ app.get('/api/v1/portal/customer/:identifier/sepidar-proformas', requireWebsiteA
          AND currency.external_id=d.currency_ref
         WHERE q.source_binding=$1 AND q.contact_id=$2
           AND q.status IN ('sent','viewed','approved','rejected','revision_requested')
-          AND d.closed IS NOT TRUE
+          AND d.closed IS NOT TRUE AND d.removed_from_source_at IS NULL
+          AND q.source_fingerprint IS DISTINCT FROM 'missing_from_source' AND d.customer_party_ref::text=$3
         ORDER BY d.document_date DESC NULLS LAST,q.external_document_id DESC
         LIMIT 200
-      `, [binding, contactId]);
+      `, [binding, contactId,partyRef]);
       const ids = docs.rows.map((row:any) => Number(row.external_document_id))
         .filter((id:number) => Number.isSafeInteger(id) && id > 0);
       const itemRows = ids.length ? await client.query(`
@@ -2249,23 +2254,26 @@ app.post('/api/v1/portal/customer/:identifier/sepidar-proformas/:id/viewed', req
     contact.portalAccount?.portalUserId === customerKey
   );
   if (matches.length > 1) return res.status(409).json({ ok: false, code: 'CUSTOMER_LINK_AMBIGUOUS' });
-  if (!matches.length) return res.status(404).json({ ok: false, code: 'CUSTOMER_NOT_LINKED' });
+  if (!matches.length || matches[0].isArchived) return res.status(404).json({ ok: false, code: 'CUSTOMER_NOT_LINKED' });
   try {
     const result = await transaction(async client => {
       const config = await client.query('SELECT source_binding FROM crm.sepidyar_v1_sync_config WHERE id=1 AND enabled=true');
       if (!config.rows.length) return { error: 'NOT_CONFIGURED' as const };
       const binding = String(config.rows[0].source_binding);
+      const identity=await readDocumentPartyMap(client,binding,[matches[0].id]);
+      const partyRef=[...identity.keys()][0];
+      if(identity.size!==1)return {error:'NOT_PUBLISHED' as const};
       const updated = await client.query(`
         UPDATE crm.sepidyar_v1_proforma_delivery
         SET status='viewed',viewed_at=COALESCE(viewed_at,now()),updated_at=now()
-        WHERE source_binding=$1 AND external_document_id=$2 AND contact_id=$3 AND status='sent'
+        WHERE source_binding=$1 AND external_document_id=$2 AND contact_id=$3 AND status='sent' AND source_fingerprint IS DISTINCT FROM 'missing_from_source'
           AND EXISTS (
             SELECT 1 FROM crm.sepidyar_v1_sales_documents d
             WHERE d.source_binding=$1 AND d.resource='quotations'
-              AND d.external_id=$2 AND d.closed IS NOT TRUE
+              AND d.external_id=$2 AND d.closed IS NOT TRUE AND d.removed_from_source_at IS NULL AND d.customer_party_ref::text=$4
           )
         RETURNING status
-      `, [binding, externalId, matches[0].id]);
+      `, [binding, externalId, matches[0].id,partyRef]);
       if (updated.rowCount) {
         await client.query(`
           INSERT INTO crm.sepidyar_v1_proforma_delivery_events
@@ -2276,8 +2284,9 @@ app.post('/api/v1/portal/customer/:identifier/sepidar-proformas/:id/viewed', req
       }
       const existing = await client.query(`
         SELECT status FROM crm.sepidyar_v1_proforma_delivery
-        WHERE source_binding=$1 AND external_document_id=$2 AND contact_id=$3
-      `, [binding, externalId, matches[0].id]);
+        WHERE source_binding=$1 AND external_document_id=$2 AND contact_id=$3 AND source_fingerprint IS DISTINCT FROM 'missing_from_source'
+          AND EXISTS(SELECT 1 FROM crm.sepidyar_v1_sales_documents d WHERE d.source_binding=$1 AND d.resource='quotations' AND d.external_id=$2 AND d.closed IS NOT TRUE AND d.removed_from_source_at IS NULL AND d.customer_party_ref::text=$4)
+      `, [binding, externalId, matches[0].id,partyRef]);
       if (existing.rows[0]?.status === 'viewed') return { error: null as null, status: 'viewed', deduplicated: true };
       return { error: 'NOT_PUBLISHED' as const };
     });
@@ -2305,7 +2314,7 @@ app.post('/api/v1/portal/customer/:identifier/sepidar-proformas/:id/action', req
     contact.portalAccount?.portalUserId === customerKey
   );
   if (matches.length > 1) return res.status(409).json({ ok: false, code: 'CUSTOMER_LINK_AMBIGUOUS' });
-  if (!matches.length) return res.status(404).json({ ok: false, code: 'CUSTOMER_NOT_LINKED' });
+  if (!matches.length || matches[0].isArchived) return res.status(404).json({ ok: false, code: 'CUSTOMER_NOT_LINKED' });
   const contactId = matches[0].id;
   const nextStatus = action === 'approve' ? 'approved' : action === 'reject' ? 'rejected' : 'revision_requested';
   const eventType = nextStatus;
@@ -2316,23 +2325,27 @@ app.post('/api/v1/portal/customer/:identifier/sepidar-proformas/:id/action', req
       );
       if (!config.rows.length) return { error: 'NOT_CONFIGURED' as const };
       const binding = String(config.rows[0].source_binding);
+      const identity=await readDocumentPartyMap(client,binding,[contactId]);
+      const partyRef=[...identity.keys()][0];
+      if(identity.size!==1)return {error:'NOT_FOUND_OR_NOT_SENT' as const};
       const updated = await client.query(`
         UPDATE crm.sepidyar_v1_proforma_delivery
         SET status=$4,customer_action=$4,customer_action_at=now(),customer_note=$5,updated_at=now()
         WHERE source_binding=$1 AND external_document_id=$2 AND contact_id=$3
-          AND status IN ('sent','viewed')
+          AND status IN ('sent','viewed') AND source_fingerprint IS DISTINCT FROM 'missing_from_source'
           AND EXISTS (
             SELECT 1 FROM crm.sepidyar_v1_sales_documents d
             WHERE d.source_binding=$1 AND d.resource='quotations'
-              AND d.external_id=$2 AND d.closed IS NOT TRUE
+              AND d.external_id=$2 AND d.closed IS NOT TRUE AND d.removed_from_source_at IS NULL AND d.customer_party_ref::text=$6
           )
         RETURNING status
-      `, [binding, externalId, contactId, nextStatus, note || null]);
+      `, [binding, externalId, contactId, nextStatus, note || null,partyRef]);
       if (!updated.rowCount) {
         const existing = await client.query(`
           SELECT status FROM crm.sepidyar_v1_proforma_delivery
-          WHERE source_binding=$1 AND external_document_id=$2 AND contact_id=$3
-        `, [binding, externalId, contactId]);
+          WHERE source_binding=$1 AND external_document_id=$2 AND contact_id=$3 AND source_fingerprint IS DISTINCT FROM 'missing_from_source'
+            AND EXISTS(SELECT 1 FROM crm.sepidyar_v1_sales_documents d WHERE d.source_binding=$1 AND d.resource='quotations' AND d.external_id=$2 AND d.closed IS NOT TRUE AND d.removed_from_source_at IS NULL AND d.customer_party_ref::text=$4)
+        `, [binding, externalId, contactId,partyRef]);
         if (existing.rows[0]?.status === nextStatus) {
           return { error: null as null, status: nextStatus, deduplicated: true };
         }

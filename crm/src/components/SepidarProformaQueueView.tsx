@@ -1,4 +1,4 @@
-import React,{useCallback,useEffect,useState} from 'react';
+import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {AlertCircle,CalendarClock,CheckCircle2,Clock3,Eye,FileText,Loader2,RefreshCw,Send,UserRound} from 'lucide-react';
 import {crmApi} from '../services/crmApi';
 import {toPersianDigits} from '../utils/persian';
@@ -28,9 +28,9 @@ const statusStyles:Record<string,string>={
   rejected:'bg-crm-danger-soft text-crm-danger border-crm-danger-soft',
   revision_requested:'bg-crm-brand-soft text-crm-brand-hover border-crm-brand-line',
 };
-const dateFa=(value:unknown)=>value?new Date(String(value)).toLocaleDateString('fa-IR'):'—';
+const dateFa=(value:unknown)=>value?toPersianDigits(String(value).slice(0,10)):'—';
 
-export default function SepidarProformaQueueView({onShowToast,onOpenDossier}:{onShowToast:(message:string,type?:'success'|'error')=>void;onOpenDossier:(contactId:string)=>void}){
+export default function SepidarProformaQueueView({onShowToast,onOpenDossier,canReview}:{canReview:boolean;onShowToast:(message:string,type?:'success'|'error')=>void;onOpenDossier:(contactId:string)=>void}){
   const [rows,setRows]=useState<QueueRow[]>([]);
   const [stats,setStats]=useState({needsReview:0,readyToSend:0,unmatched:0,revisionRequested:0});
   const [status,setStatus]=useState('');
@@ -40,31 +40,44 @@ export default function SepidarProformaQueueView({onShowToast,onOpenDossier}:{on
   const [refreshing,setRefreshing]=useState(false);
   const [busyId,setBusyId]=useState<string|null>(null);
   const [error,setError]=useState('');
+  const [configured,setConfigured]=useState(true);
+  const [query,setQuery]=useState('');
+  const [search,setSearch]=useState('');
+  const [confirmId,setConfirmId]=useState<string|null>(null);
+  const requestRef=useRef<AbortController|null>(null);
+  useEffect(()=>{const timer=setTimeout(()=>{setSearch(query.trim());setPage(1);},300);return ()=>clearTimeout(timer);},[query]);
 
   const load=useCallback(async(silent=false)=>{
+    requestRef.current?.abort();
+    const controller=new AbortController();requestRef.current=controller;
     if(silent)setRefreshing(true);else setLoading(true);
     try{
-      const result=await crmApi.sepidarProformaQueue(page,status);
+      const result=await crmApi.sepidarProformaQueue(page,status,search,controller.signal);
+      if(controller.signal.aborted)return;
+      setConfigured(result.configured!==false);
       setRows(result.data||[]);
       setTotal(result.total||0);
       setStats(result.stats||{needsReview:0,readyToSend:0,unmatched:0,revisionRequested:0});
       setError('');
     }catch(err:any){
-      setError(err?.message||'دریافت صف پیش‌فاکتورها ناموفق بود.');
+      if(!controller.signal.aborted)setError(err?.message||'دریافت صف پیش‌فاکتورها ناموفق بود.');
     }finally{
-      setLoading(false);setRefreshing(false);
+      if(!controller.signal.aborted){setLoading(false);setRefreshing(false);}
     }
-  },[page,status]);
+  },[page,status,search]);
 
   useEffect(()=>{
     void load();
-    const timer=setInterval(()=>void load(true),15000);
-    return()=>clearInterval(timer);
+    const refresh=()=>void load(true);
+    window.addEventListener('crm:sepidyar-resource-updated',refresh);
+    window.addEventListener('focus',refresh);
+    return()=>{requestRef.current?.abort();window.removeEventListener('crm:sepidyar-resource-updated',refresh);window.removeEventListener('focus',refresh);};
   },[load]);
 
   const act=async(row:QueueRow,action:'ready'|'send')=>{
     const id=String(row.external_document_id||'');
-    if(!id||busyId)return;
+    if(!canReview||!id||busyId||!row.identity_verified||row.source_missing||row.closed===true)return;
+    setConfirmId(null);
     setBusyId(id);
     try{
       if(action==='ready')await crmApi.markSepidarProformaReady(id);
@@ -119,12 +132,14 @@ export default function SepidarProformaQueueView({onShowToast,onOpenDossier}:{on
         {value:'unmatched',label:'بدون تطبیق'},
         {value:'closed_in_sepidar',label:'بسته‌شده در سپیدار'},
         {value:'all',label:'همه سوابق'},
-      ].map(option=><button key={option.value} type="button" onClick={()=>{setStatus(option.value);setPage(1);}} className={`rounded-lg border px-3 py-2 text-xs font-semibold transition-colors ${status===option.value?'border-[#E56B1E] bg-crm-brand-soft text-[#B94E0E]':'border-crm-g200 bg-white text-crm-g600 hover:bg-crm-g100'}`}>{option.label}</button>)}
+      ].map(option=><button key={option.value} type="button" onClick={()=>{setStatus(option.value);setPage(1);setConfirmId(null);}} className={`rounded-lg border px-3 py-2 text-xs font-semibold transition-colors ${status===option.value?'border-[#E56B1E] bg-crm-brand-soft text-[#B94E0E]':'border-crm-g200 bg-white text-crm-g600 hover:bg-crm-g100'}`}>{option.label}</button>)}
     </div>
 
+    <label className="block text-sm font-medium">جستجوی شماره پیش‌فاکتور یا نام مشتری<input type="search" value={query} onChange={event=>setQuery(event.target.value)} className="mt-1 block w-full md:max-w-sm rounded-lg border border-crm-g200 bg-white px-3 py-2" /></label>
+    {!configured&&!loading&&<p role="status" className="rounded-lg border border-crm-g200 bg-white p-4 text-sm">همگام‌سازی سپیدیار فعال نیست. ابتدا اتصال را از تنظیمات بررسی کنید.</p>}
     {error&&<div role="alert" className="rounded-lg border border-crm-danger-soft bg-crm-danger-soft p-3 text-xs text-crm-danger flex items-center gap-2"><AlertCircle className="w-4 h-4 shrink-0"/>{error}</div>}
     {loading?<div className="rounded-xl border bg-white p-10 text-center text-xs text-crm-g500"><Loader2 className="w-5 h-5 animate-spin mx-auto mb-2"/>در حال دریافت صف اسناد…</div>:
-      rows.length===0?<div className="rounded-xl border border-crm-g200 bg-white p-10 text-center"><CheckCircle2 className="w-8 h-8 text-crm-success mx-auto mb-2"/><div className="text-sm font-bold text-crm-g700">موردی در این فیلتر وجود ندارد</div><div className="text-xs text-crm-g400 mt-1">با دریافت پیش‌فاکتور جدید از سپیدار، موارد قابل اقدام در این صف نمایش داده می‌شوند.</div></div>:
+      !configured||error?null:rows.length===0?<div className="rounded-xl border border-crm-g200 bg-white p-10 text-center"><CheckCircle2 className="w-8 h-8 text-crm-success mx-auto mb-2"/><div className="text-sm font-bold text-crm-g700">موردی در این فیلتر وجود ندارد</div><div className="text-xs text-crm-g400 mt-1">با دریافت پیش‌فاکتور جدید از سپیدار، موارد قابل اقدام در این صف نمایش داده می‌شوند.</div></div>:
       <div className="space-y-3">
         {rows.map(row=>{
           const id=String(row.external_document_id);
@@ -146,19 +161,20 @@ export default function SepidarProformaQueueView({onShowToast,onOpenDossier}:{on
               </div>
               <div className="text-left shrink-0">
                 <div className="text-sm font-black text-crm-g800 tabular-nums">{(row.net_price ?? row.price) != null ? new Intl.NumberFormat('fa-IR').format(Number(row.net_price ?? row.price)) : '—'}</div>
-                <div className="text-[10px] text-crm-g400">{row.currency_title||'واحد پول سپیدار'}</div>
+                <div className="text-[10px] text-crm-g400">{row.currency_title||'واحد پول نامشخص'}</div>
               </div>
             </div>
-            {row.contact_id&&<button type="button" onClick={()=>onOpenDossier(String(row.contact_id))} className="text-xs font-semibold text-crm-info hover:underline">مشاهده پرونده مشتری</button>}
+            {row.contact_id&&row.identity_verified&&<button type="button" onClick={()=>onOpenDossier(String(row.contact_id))} className="text-xs font-semibold text-crm-info hover:underline">مشاهده پرونده مشتری</button>}
             {row.customer_note&&<div className="rounded-lg border border-crm-brand-soft bg-crm-brand-soft p-3 text-xs leading-6 text-crm-brand-hover"><b>توضیح مشتری:</b> {String(row.customer_note)}</div>}
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-crm-g100 pt-3">
               <span className="text-[10px] text-crm-g400 inline-flex items-center gap-1">
                 {row.status==='sent'?<Send className="w-3.5 h-3.5"/>:row.status==='viewed'?<Eye className="w-3.5 h-3.5"/>:<Clock3 className="w-3.5 h-3.5"/>}
                 {row.sent_at?('ارسال: '+dateFa(row.sent_at)):row.reviewed_at?('بررسی: '+dateFa(row.reviewed_at)):'در انتظار اقدام کارشناس فروش'}
               </span>
-              {row.status==='needs_review'&&row.closed!==true&&<button type="button" disabled={currentBusy} onClick={()=>void act(row,'ready')} className="rounded-lg bg-[#E56B1E] px-4 py-2 text-xs font-bold text-white hover:bg-crm-brand-hover disabled:opacity-50">{currentBusy?'در حال ثبت…':'بررسی و آماده‌سازی ارسال'}</button>}
-              {row.status==='ready_to_send'&&row.closed!==true&&<button type="button" disabled={currentBusy} onClick={()=>void act(row,'send')} className="rounded-lg bg-crm-success px-4 py-2 text-xs font-bold text-white hover:bg-crm-success disabled:opacity-50 inline-flex items-center gap-2">{currentBusy?'در حال ارسال…':<><Send className="w-3.5 h-3.5"/> ارسال به پنل مشتری</>}</button>}
-              {row.status==='unmatched'&&<span className="text-xs text-crm-danger font-semibold">ابتدا شناسه مشتری باید به‌صورت قطعی تطبیق داده شود.</span>}
+              {canReview&&row.status==='needs_review'&&row.identity_verified&&!row.source_missing&&row.closed!==true&&<button type="button" disabled={Boolean(busyId)} onClick={()=>void act(row,'ready')} className="rounded-lg bg-[#E56B1E] px-4 py-2 text-xs font-bold text-white hover:bg-crm-brand-hover disabled:opacity-50">{currentBusy?'در حال ثبت…':'بررسی و آماده‌سازی ارسال'}</button>}
+              {canReview&&row.status==='ready_to_send'&&row.identity_verified&&!row.source_missing&&row.closed!==true&&<button type="button" disabled={currentBusy} onClick={()=>setConfirmId(id)} className="rounded-lg bg-crm-success px-4 py-2 text-xs font-bold text-white hover:bg-crm-success disabled:opacity-50 inline-flex items-center gap-2">{currentBusy?'در حال ارسال…':<><Send className="w-3.5 h-3.5"/> ارسال به پنل مشتری</>}</button>}
+              {confirmId===id&&<div className="w-full p-3 border rounded-lg bg-crm-g50 text-sm space-y-2"><p>ارسال پیش‌فاکتور {toPersianDigits(row.document_number||id)} به پنل {customer} را تأیید می‌کنید؟</p><div className="flex flex-wrap gap-2"><button type="button" className="btn-primary" disabled={Boolean(busyId)} onClick={()=>void act(row,'send')}>تأیید و انتشار</button><button type="button" className="btn-secondary" onClick={()=>setConfirmId(null)}>انصراف</button></div></div>}
+              {!row.identity_verified&&<span className="text-xs text-crm-danger font-semibold">ابتدا شناسه مشتری باید به‌صورت قطعی تطبیق داده شود.</span>}
               {row.source_missing&&<span className="text-xs text-crm-warning font-semibold">سند در آخرین دریافت کامل سپیدیار یافت نشد؛ ارسال متوقف است.</span>}
               {row.closed===true&&!row.source_missing&&<span className="text-xs text-crm-g600 font-semibold">این سند در سپیدار بسته شده و قابل ارسال به مشتری نیست.</span>}
             </div>
