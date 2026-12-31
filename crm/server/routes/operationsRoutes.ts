@@ -1,3 +1,4 @@
+import { validateOrderStatusTransition } from '../orderWorkflow.ts';
 import { isProformaExpired, orderFinancialStatus, rialValue, verifiedPaymentTotal } from '../salesLifecycle.ts';
 import {checkSepidarSale,sepidarSalesRequired} from '../sepidarSalesGate.ts';
 import { Router } from 'express';
@@ -829,6 +830,22 @@ export function createOperationsRouter(): Router {
       });
     }
 
+    // Server-side order status state machine (financial clearance and warehouse preparation gates).
+    if (req.body?.status !== undefined && req.body.status !== target.status) {
+      const contact = target.contactId ? db.contacts.find((c) => c.id === target.contactId) : undefined;
+      const transition = validateOrderStatusTransition(
+        {
+          order: target,
+          contact: contact as any,
+          hasActiveShipments: db.shipments.some((s) => s.orderId === target.id && s.status !== 'cancelled'),
+        },
+        req.body.status,
+      );
+      if (transition.ok === false) {
+        return res.status(transition.httpStatus).json({ ok: false, code: transition.code, error: transition.error });
+      }
+    }
+
     let updated!: OrderRecord;
     crmRepo.update((d) => {
       const o = d.orders.find((item) => item.id === req.params.id)!;
@@ -840,7 +857,10 @@ export function createOperationsRouter(): Router {
       if (patch.recipientPhone !== undefined) o.recipientPhone = String(patch.recipientPhone);
       if (patch.supplyStatus !== undefined) o.supplyStatus = patch.supplyStatus;
       if (patch.shippingStatus !== undefined) o.shippingStatus = patch.shippingStatus;
-      if (patch.status !== undefined) o.status = patch.status;
+      if (patch.status !== undefined && patch.status !== o.status) {
+        o.history.unshift({ id: `ohist-${crypto.randomUUID()}`, action: `تغییر وضعیت سفارش: ${o.status} → ${patch.status}`, actor: ctx.user.fullName, timestamp: formatPersianDateTime() });
+        o.status = patch.status;
+      }
       if (patch.notes !== undefined) o.notes = String(patch.notes);
       o.updatedAt = new Date().toISOString();
       o.revision = (o.revision || 1) + 1;
