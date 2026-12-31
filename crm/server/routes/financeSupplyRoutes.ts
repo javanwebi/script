@@ -1,7 +1,8 @@
 import {checkSepidarSale,sepidarSalesRequired} from '../sepidarSalesGate.ts';
 import { Router } from 'express';
 import crypto from 'crypto';
-import type { InventoryCollections } from '../inventoryRecords.ts';
+import { databaseEnabled, transaction } from '../../../server/db/connection.ts';
+import { latestExitCheckPassed } from '../warehouseService.ts';
 import { orderFinancialEvidence } from '../orderFinancialEvidence.ts';
 import {
   assertExitOrderAndFinance, assertExitWarehouseReserved, assertFinancialTransition, assertFinancialClearance,
@@ -1084,7 +1085,23 @@ export function createFinanceSupplyRouter(): Router {
     res.status(201).json({ ok: true, data: created });
   });
 
-  router.patch('/api/crm/shipments/:id', requireStaffAuth, requirePermission('shipping', 'edit'), (req, res) => {
+  // Departure gate: the final warehouse control is read from PostgreSQL before the snapshot update.
+  // The snapshot mutator is synchronous, so the verdict is resolved here and handed over in res.locals.
+  // Fails closed when PostgreSQL is not enabled: exit checks are stored only there.
+  const shipmentExitGate = (req: any, res: any, next: any) => {
+    const current = crmRepo.read().shipments.find((s) => s.id === req.params.id);
+    const target = req.body?.status;
+    const departing = (target === 'in_transit' || target === 'delivered')
+      && current !== undefined && current.status !== 'in_transit' && current.status !== 'delivered';
+    if (!departing) { res.locals.exitCheckPassed = false; return next(); }
+    // Without PostgreSQL no exit check can exist, so the departure is refused by the normal gate (409).
+    if (!databaseEnabled()) { res.locals.exitCheckPassed = false; return next(); }
+    transaction((c) => latestExitCheckPassed(c, req.params.id))
+      .then((passed) => { res.locals.exitCheckPassed = passed; next(); })
+      .catch(next);
+  };
+
+  router.patch('/api/crm/shipments/:id', requireStaffAuth, requirePermission('shipping', 'edit'), shipmentExitGate, (req, res) => {
     const ctx = req.staffAuth!;
     const db = crmRepo.read();
     const existingShipment = db.shipments.find((s) => s.id === req.params.id);
@@ -1128,7 +1145,7 @@ export function createFinanceSupplyRouter(): Router {
     crmRepo.update((d) => {
       const shp = d.shipments.find((s) => s.id === req.params.id)!;
       const p = patch;
-      const exitChecks = (d as unknown as InventoryCollections).warehouseExitChecks || [];
+      const exitChecks = res.locals.exitCheckPassed ? [{ shipment_id: shp.id, status: 'passed', checked_at: now }] : [];
       // Leaving the warehouse (in transit or handed over) requires a passed final control for this shipment.
       if ((p.status === 'in_transit' || p.status === 'delivered') && shp.status !== 'in_transit' && shp.status !== 'delivered') {
         assertShipmentExitCheckPassed(shp.id, exitChecks);

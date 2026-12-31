@@ -591,17 +591,19 @@ test('HTTP commercial journey keeps manual payments pending and makes approvals/
   });
   assert.equal(pickupExitWithoutCheck.response.status, 409);
   assert.equal(pickupExitWithoutCheck.body.code, 'EXIT_CHECK_REQUIRED');
+  // Warehouse exit checks are stored only in PostgreSQL. Without it the endpoint fails closed,
+  // and a departure stays refused. The full passed-check path runs in the PostgreSQL integration suite.
   const pickupExitCheck = await api('/api/crm/warehouse/exit-checks', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ check_code: 'EXIT-PICKUP-1', order_id: 'order-owned-pickup', shipment_id: 'shipment-owned-pickup', items_passed: 1, items_failed: 0 }),
   });
-  assert.equal(pickupExitCheck.response.status, 201);
-  assert.equal(pickupExitCheck.body.data.status, 'passed');
-  const pickupCollected = await api('/api/crm/shipments/shipment-owned-pickup', {
+  assert.equal(pickupExitCheck.response.status, 503);
+  assert.equal(pickupExitCheck.body.code, 'INVENTORY_DATABASE_REQUIRED');
+  const pickupNoDb = await api('/api/crm/shipments/shipment-owned-pickup', {
     method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'delivered', receiptNote: 'تحویل ثبت‌شده' }),
   });
-  assert.equal(pickupCollected.response.status, 200);
-  assert.equal(pickupCollected.body.data.status, 'delivered');
+  assert.equal(pickupNoDb.response.status, 409);
+  assert.equal(pickupNoDb.body.code, 'EXIT_CHECK_REQUIRED');
 
   crmRepo.update((db: any) => {
     let catalog = db.priceListItems.find((item: any) => item.sku === 'SHIP-REAL-1');
