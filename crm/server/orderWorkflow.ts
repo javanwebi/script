@@ -87,8 +87,18 @@ export interface OrderWorkflowProforma {
   status: string;
 }
 
+// Evidence that backs a financial status with real records of THIS order.
+// All amounts are in rials (see orderFinancialEvidence for how they are derived).
+export interface FinancialEvidence {
+  verifiedPaidRials: number;   // approved payments linked to this order and contact
+  reservedCreditRials: number; // active credit reservations linked to this order
+  payableRials: number;        // payable amount of the order in rials
+}
+
 export interface OrderWorkflowContext {
   order: OrderWorkflowOrder;
+  // Required for any check that depends on financial clearance. Missing evidence fails closed.
+  evidence?: FinancialEvidence | null;
   // Proforma linked to the order; undefined for orders without one.
   proforma?: OrderWorkflowProforma | null;
   hasActiveShipments: boolean;
@@ -113,8 +123,41 @@ export const isShippingStatus = (v: unknown): v is ShippingStatus => isMember(SH
 
 // ---- Gate predicates ---------------------------------------------------------------------
 
-export function hasFinancialClearance(order: Pick<OrderWorkflowOrder, 'financialStatus'>): boolean {
-  return order.financialStatus === 'paid' || order.financialStatus === 'credit_approved';
+// The status alone is not clearance: the order's own payment or credit records must cover the payable amount.
+export function hasFinancialClearance(
+  order: Pick<OrderWorkflowOrder, 'financialStatus'>,
+  evidence?: FinancialEvidence | null,
+): boolean {
+  if (!evidence || !(evidence.payableRials > 0)) return false;
+  if (order.financialStatus === 'paid') {
+    return evidence.verifiedPaidRials >= evidence.payableRials;
+  }
+  if (order.financialStatus === 'credit_approved') {
+    return evidence.reservedCreditRials > 0 &&
+      evidence.verifiedPaidRials + evidence.reservedCreditRials >= evidence.payableRials;
+  }
+  return false;
+}
+
+export function assertFinancialClearance(order: OrderWorkflowOrder, evidence?: FinancialEvidence | null): void {
+  if (!hasFinancialClearance(order, evidence)) {
+    throw new OrderWorkflowError(409, 'FULFILLMENT_FINANCE_REQUIRED',
+      'خروج و تحویل فقط با تأیید مالی واقعی (پرداخت تأییدشده یا رزرو اعتبار همین سفارش) مجاز است.');
+  }
+}
+
+// Final warehouse control for a shipment: the latest exit check linked to it must have passed.
+export function assertShipmentExitCheckPassed(
+  shipmentId: string,
+  checks: readonly { shipment_id?: string | null; status: string; checked_at: string }[],
+): void {
+  const latest = checks
+    .filter((c) => c.shipment_id === shipmentId)
+    .sort((a, b) => new Date(b.checked_at).getTime() - new Date(a.checked_at).getTime())[0];
+  if (!latest || latest.status !== 'passed') {
+    throw new OrderWorkflowError(409, 'EXIT_CHECK_REQUIRED',
+      'خروج مرسوله نیازمند کنترل نهایی انبار با نتیجهٔ موفق است.');
+  }
 }
 
 export function hasCustomerConfirmation(proforma?: OrderWorkflowProforma | null): boolean {
@@ -157,8 +200,8 @@ export function assertOrderStatusTransition(ctx: OrderWorkflowContext, next: unk
       throw new OrderWorkflowError(409, 'ORDER_DELIVERY_REQUIRED',
         'تکمیل سفارش تنها پس از ثبت تحویل کامل مرسوله‌ها امکان‌پذیر است.');
     }
-    if (!hasFinancialClearance(ctx.order)) {
-      throw new OrderWorkflowError(409, 'ORDER_FINANCIAL_CLEARANCE_REQUIRED', 'تکمیل سفارش نیازمند تأیید مالی است.');
+    if (!hasFinancialClearance(ctx.order, ctx.evidence)) {
+      throw new OrderWorkflowError(409, 'ORDER_FINANCIAL_CLEARANCE_REQUIRED', 'تکمیل سفارش نیازمند تأیید مالی واقعی است.');
     }
   }
 
@@ -213,9 +256,9 @@ export function assertExitOrderAndFinance(ctx: OrderWorkflowContext): void {
   if (ctx.order.status !== 'confirmed' && ctx.order.status !== 'in_progress') {
     throw new OrderWorkflowError(409, 'EXIT_ORDER_INACTIVE', 'ارسال فقط برای سفارش تأییدشده یا در جریان مجاز است.');
   }
-  if (!hasFinancialClearance(ctx.order)) {
+  if (!hasFinancialClearance(ctx.order, ctx.evidence)) {
     throw new OrderWorkflowError(409, 'FULFILLMENT_FINANCE_REQUIRED',
-      'خروج کالا فقط پس از تأیید مالی (پرداخت کامل یا اعتبار رزروشده توسط واحد مالی) مجاز است.');
+      'خروج کالا فقط پس از تأیید مالی واقعی (پرداخت تأییدشده یا رزرو اعتبار همین سفارش) مجاز است.');
   }
 }
 

@@ -88,6 +88,7 @@ import { startSepidyarV1SyncWorker } from './server/sepidyarV1SyncService.ts';
 import { createSepidarCustomerImportRouter } from './server/routes/sepidarCustomerImportRoutes.ts';
 import { createSepidarProformaQueueRouter } from './server/routes/sepidarProformaQueueRoutes.ts';
 import { createInventoryReservationRouter } from './server/routes/inventoryReservationRoutes.ts';
+import { createInventoryFulfillmentRouter } from './server/routes/inventoryFulfillmentRoutes.ts';
 import { createModuleDataRouter } from './server/routes/moduleDataRoutes.ts';
 import { crmAuthorizationMiddleware } from './server/authorization.ts';
 import { crmRevisionGeneration, waitForCrmRevision } from './server/revisionSignal.ts';
@@ -209,6 +210,7 @@ app.use(createDossierRouter());
 app.use(createSepidarCustomerImportRouter({ statusOnly: true, allowProvisionedResources: true }));
 app.use(createSepidarProformaQueueRouter());
 app.use(createInventoryReservationRouter());
+app.use(createInventoryFulfillmentRouter());
 
 // Enforce staff authentication globally on internal CRM, integrations (non-webhook), and legacy SMS routes
 app.use((req, res, next) => {

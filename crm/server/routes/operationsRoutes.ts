@@ -1,4 +1,5 @@
 import { assertOrderStatusTransition, OrderWorkflowError } from '../orderWorkflow.ts';
+import { orderFinancialEvidence } from '../orderFinancialEvidence.ts';
 import { isProformaExpired, orderFinancialStatus, rialValue, verifiedPaymentTotal } from '../salesLifecycle.ts';
 import {checkSepidarSale,sepidarSalesRequired} from '../sepidarSalesGate.ts';
 import { Router } from 'express';
@@ -843,7 +844,7 @@ export function createOperationsRouter(): Router {
         if (body.status !== undefined && body.status !== o.status) {
           const proforma = o.proformaId ? d.proformas.find((p) => p.id === o.proformaId) : undefined;
           const hasActiveShipments = d.shipments.some((s) => s.orderId === o.id && s.status !== 'cancelled' && s.status !== 'delivered');
-          assertOrderStatusTransition({ order: o, proforma, hasActiveShipments }, body.status);
+          assertOrderStatusTransition({ order: o, proforma, hasActiveShipments, evidence: orderFinancialEvidence(o, d.payments, d.creditReservations) }, body.status);
         }
 
         const now = new Date().toISOString();

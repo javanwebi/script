@@ -559,8 +559,9 @@ test('HTTP commercial journey keeps manual payments pending and makes approvals/
     actor.permissionOverrides.shipping = ['view', 'edit', 'create'];
     actor.permissionOverrides.supply = ['view', 'edit', 'create'];
     db.orders.unshift({ id: 'order-owned-not-ready', orderNumber: 'ORD-NOT-READY', assignedUserId: salesUserId, contactId: 'contact-owned', customerName: 'Owned customer', items: [], financialStatus: 'paid', status: 'confirmed', shippingStatus: 'not_shipped', supplyStatus: 'pending_check' });
-    db.orders.unshift({ id: 'order-owned-pickup', orderNumber: 'ORD-PICKUP', assignedUserId: salesUserId, contactId: 'contact-owned', customerName: 'Owned customer', items: [], financialStatus: 'paid', status: 'in_progress', shippingStatus: 'ready_to_ship', supplyStatus: 'ready' });
-    db.shipments.unshift({ id: 'shipment-owned-pickup', code: 'SHP-PICKUP', orderId: 'order-owned-pickup', orderNumber: 'ORD-PICKUP', contactId: 'contact-owned', customerName: 'Owned customer', method: 'in_person_pickup', status: 'ready', items: [], createdBy: 'test', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() });
+    db.orders.unshift({ id: 'order-owned-pickup', orderNumber: 'ORD-PICKUP', assignedUserId: salesUserId, contactId: 'contact-owned', customerName: 'Owned customer', payableAmount: 25, currency: 'TOMAN', items: [{ id: 'line-owned-pickup', sku: 'SKU-PICKUP', title: 'Pickup item', quantity: 1, shippedQuantity: 0, supplyStatus: 'ready' }], financialStatus: 'paid', status: 'in_progress', shippingStatus: 'ready_to_ship', supplyStatus: 'ready' });
+    db.payments.unshift({ id: 'pay-owned-pickup', code: 'PAY-OWNED-PICKUP', orderId: 'order-owned-pickup', contactId: 'contact-owned', customerName: 'Owned customer', amount: 25, currency: 'TOMAN', method: 'cash', verificationStatus: 'approved', legs: [], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() } as any);
+    db.shipments.unshift({ id: 'shipment-owned-pickup', code: 'SHP-PICKUP', orderId: 'order-owned-pickup', orderNumber: 'ORD-PICKUP', contactId: 'contact-owned', customerName: 'Owned customer', method: 'in_person_pickup', status: 'ready', items: [{ orderItemId: 'line-owned-pickup', sku: 'SKU-PICKUP', title: 'Pickup item', quantity: 1 }], createdBy: 'test', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() });
   });
   const customerPortalJourney = await api('/api/v1/portal/customer/contact-owned', { headers: { 'x-crm-playground': 'internal-preview' } });
   assert.equal(customerPortalJourney.response.status, 200);
@@ -584,6 +585,18 @@ test('HTTP commercial journey keeps manual payments pending and makes approvals/
   });
   assert.equal(invalidPickupTransition.response.status, 409);
   assert.equal(invalidPickupTransition.body.code, 'INVALID_SHIPMENT_TRANSITION');
+  // Handover is an exit from the warehouse: the final control must pass first.
+  const pickupExitWithoutCheck = await api('/api/crm/shipments/shipment-owned-pickup', {
+    method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'delivered' }),
+  });
+  assert.equal(pickupExitWithoutCheck.response.status, 409);
+  assert.equal(pickupExitWithoutCheck.body.code, 'EXIT_CHECK_REQUIRED');
+  const pickupExitCheck = await api('/api/crm/warehouse/exit-checks', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ check_code: 'EXIT-PICKUP-1', order_id: 'order-owned-pickup', shipment_id: 'shipment-owned-pickup', items_passed: 1, items_failed: 0 }),
+  });
+  assert.equal(pickupExitCheck.response.status, 201);
+  assert.equal(pickupExitCheck.body.data.status, 'passed');
   const pickupCollected = await api('/api/crm/shipments/shipment-owned-pickup', {
     method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'delivered', receiptNote: 'تحویل ثبت‌شده' }),
   });
@@ -602,10 +615,12 @@ test('HTTP commercial journey keeps manual payments pending and makes approvals/
     db.orders.unshift({
       id: 'order-real-items', orderNumber: 'ORD-REAL-ITEMS', assignedUserId: salesUserId,
       contactId: 'contact-owned', customerName: 'Owned customer', financialStatus: 'paid',
+      payableAmount: 300, currency: 'TOMAN',
       status: 'in_progress', shippingStatus: 'not_shipped', supplyStatus: 'ready', history: [],
       finalInvoiceId: undefined,
       items: [{ id: 'line-real-1', sku: 'SHIP-REAL-1', title: 'قلم آزمایشی مرسوله', quantity: 3, shippedQuantity: 0, suppliedQuantity: 0, returnedQuantity: 0, supplyStatus: 'ready_for_delivery' }],
     });
+    db.payments.unshift({ id: 'pay-real-items', code: 'PAY-REAL-ITEMS', orderId: 'order-real-items', contactId: 'contact-owned', customerName: 'Owned customer', amount: 300, currency: 'TOMAN', method: 'cash', verificationStatus: 'approved', legs: [], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() } as any);
     db.orders.unshift({
       id: 'order-unpaid-shipment', orderNumber: 'ORD-UNPAID', assignedUserId: salesUserId,
       contactId: 'contact-owned', customerName: 'Owned customer', financialStatus: 'unpaid',

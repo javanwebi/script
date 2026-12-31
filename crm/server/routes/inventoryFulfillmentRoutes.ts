@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import crypto from 'crypto';
+import { OrderWorkflowError } from '../orderWorkflow.ts';
 import {
   appendCustomerEventInDb,
   appendSecurityAuditLogInDb,
@@ -196,22 +197,6 @@ export function createInventoryFulfillmentRouter(): Router {
   });
 
   // ==================== STOCK SUMMARY (sellable, physical, reserved) ====================
-  router.get('/api/crm/inventory/stock-summary', requireStaffAuth, requirePermission('supply', 'view'), (req, res) => {
-    const { sku, location_id } = req.query;
-    const db = inventoryRepo.read();
-    expireStaleReservations(db);
-
-    const skus = sku ? [String(sku)] : [...new Set(db.inventoryStockLedger.map(l => l.sku))];
-    const summary = skus.map(s => ({
-      sku: s,
-      location_id: location_id || undefined,
-      physical_stock: calculatePhysicalStock(db, s, location_id as string),
-      active_reservations: calculateActiveReservations(db, s, location_id as string),
-      sellable_stock: calculateSellableStock(db, s, location_id as string),
-    }));
-    res.json({ ok: true, data: summary });
-  });
-
   // ==================== INVENTORY RECEIPTS ====================
   router.get('/api/crm/inventory/receipts', requireStaffAuth, requirePermission('supply', 'view'), (_req, res) => {
     const db = inventoryRepo.read();
@@ -296,121 +281,6 @@ export function createInventoryFulfillmentRouter(): Router {
   });
 
   // ==================== INVENTORY RESERVATIONS (transaction-safe, concurrency-controlled) ====================
-  router.get('/api/crm/inventory/reservations', requireStaffAuth, requirePermission('supply', 'view'), (_req, res) => {
-    const db = inventoryRepo.read();
-    expireStaleReservations(db);
-    res.json({ ok: true, data: db.inventoryReservations.sort((a: InventoryReservationRecord, b: InventoryReservationRecord) => new Date(b.reserved_at).getTime() - new Date(a.reserved_at).getTime()) });
-  });
-
-  router.post('/api/crm/inventory/reservations', requireStaffAuth, requirePermission('supply', 'create'), async (req, res) => {
-    const ctx = req.staffAuth!;
-    const { reservation_code, order_id, contact_id, sku, location_id, quantity_reserved, expires_at, note } = req.body || {};
-    if (!reservation_code || !sku || !Number.isFinite(Number(quantity_reserved)) || Number(quantity_reserved) <= 0) {
-      return res.status(400).json({ ok: false, error: 'کد رزرو، کد کالا و تعداد معتبر الزامی است.' });
-    }
-    const db = inventoryRepo.read();
-    expireStaleReservations(db);
-
-    if (db.inventoryReservations.some(r => r.reservation_code === reservation_code)) {
-      return res.status(409).json({ ok: false, error: 'کد رزرو قبلاً ثبت شده است.' });
-    }
-
-    // Concurrency control: recalculate sellable stock after expiring stale reservations
-    const physical = calculatePhysicalStock(db, sku, location_id);
-    const activeReserved = calculateActiveReservations(db, sku, location_id);
-    const sellable = Math.max(0, physical - activeReserved);
-
-    if (Number(quantity_reserved) > sellable) {
-      return res.status(409).json({
-        ok: false,
-        error: `موجودی قابل فروش کافی نیست. موجودی فیزیکی: ${physical}, رزرو فعال: ${activeReserved}, قابل فروش: ${sellable}, درخواستی: ${quantity_reserved}`,
-      });
-    }
-
-    const id = `resv-${crypto.randomUUID()}`;
-    const now = nowIso();
-    const record: InventoryReservationRecord = {
-      id,
-      reservation_code,
-      order_id,
-      contact_id,
-      sku,
-      location_id,
-      quantity_reserved: Number(quantity_reserved),
-      status: 'active',
-      reserved_by_user_id: ctx.user.id,
-      reserved_by_name: ctx.user.fullName,
-      reserved_at: now,
-      expires_at,
-      note,
-    };
-    inventoryRepo.update((d) => {
-      d.inventoryReservations.push(record);
-      // NOTE: Reservations are logical holds, not physical stock movements.
-      // Physical stock is derived solely from receipt/ship/return/adjust ledger events.
-      // Sellable stock = physical - active reservations (no double counting).
-      appendCustomerEventInDb(d, {
-        contactId: contact_id || order_id || '',
-        eventType: 'correspondence',
-        title: `رزرو موجودی برای ${sku}`,
-        details: `تعداد ${quantity_reserved} واحد رزرو شد${order_id ? ` برای سفارش ${order_id}` : ''}`,
-        actor: ctx.user.fullName,
-        sourceSystem: 'crm',
-      });
-    });
-    res.status(201).json({ ok: true, data: record });
-  });
-
-  router.patch('/api/crm/inventory/reservations/:id', requireStaffAuth, requirePermission('supply', 'edit'), (req, res) => {
-    const ctx = req.staffAuth!;
-    const db = inventoryRepo.read();
-    const target = db.inventoryReservations.find(r => r.id === req.params.id);
-    if (!target) return res.status(404).json({ ok: false, error: 'رزرو یافت نشد.' });
-    const { status, release_reason, note } = req.body || {};
-    let updated: any;
-    inventoryRepo.update((d) => {
-      const r = d.inventoryReservations.find(res => res.id === req.params.id)!;
-      const prevStatus = r.status;
-      if (status) r.status = status;
-      if (release_reason) r.release_reason = release_reason;
-      if (note) r.note = note;
-      const now = nowIso();
-      if (status === 'released' && prevStatus !== 'released') {
-        r.released_by_user_id = ctx.user.id;
-        r.released_at = now;
-        // NOTE: Release is a logical hold removal, not a physical stock movement.
-        // Physical stock was never deducted for reservations (only logical holds).
-        // Sellable stock is recalculated as physical - active reservations.
-      }
-      if (status === 'fulfilled' && prevStatus !== 'fulfilled') {
-        r.fulfilled_at = now;
-        // Fulfillment means stock physically leaves - post ship event
-        const latest = d.inventoryStockLedger
-          .filter(l => l.sku === r.sku)
-          .sort((a: InventoryStockLedgerRecord, b: InventoryStockLedgerRecord) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())[0];
-        const currentQty = latest ? latest.quantity_after : 0;
-        d.inventoryStockLedger.push({
-          id: Date.now() + Math.random(),
-          sku: r.sku,
-          location_id: r.location_id,
-          warehouse_name: 'انبار مرکزی',
-          event_type: 'ship',
-          quantity_delta: -r.quantity_reserved,
-          quantity_after: currentQty - r.quantity_reserved,
-          reference_type: 'order',
-          reference_id: r.order_id,
-          actor_user_id: ctx.user.id,
-          actor_name: ctx.user.fullName,
-          reason: 'تحویل و خروج از انبار',
-          note,
-          created_at: now,
-        } as any);
-      }
-      updated = r;
-    });
-    res.json({ ok: true, data: updated });
-  });
-
   // ==================== ORDER FULFILLMENT TASKS ====================
   router.get('/api/crm/fulfillment/tasks', requireStaffAuth, requirePermission('shipping', 'view'), (_req, res) => {
     const db = inventoryRepo.read();
@@ -642,34 +512,63 @@ export function createInventoryFulfillmentRouter(): Router {
 
   router.post('/api/crm/warehouse/exit-checks', requireStaffAuth, requirePermission('shipping', 'create'), (req, res) => {
     const ctx = req.staffAuth!;
-    const { check_code, order_id, shipment_id, checked_by_name, items_checked, items_passed, items_failed, failure_reason, note } = req.body || {};
-    if (!check_code) {
-      return res.status(400).json({ ok: false, error: 'کد بررسی الزامی است.' });
+    const { check_code, order_id, shipment_id, checked_by_name, items_passed, items_failed, failure_reason, note } = req.body || {};
+    if (!check_code || !order_id || !shipment_id) {
+      return res.status(400).json({ ok: false, error: 'کد بررسی، سفارش و مرسوله الزامی است.' });
     }
-    const db = inventoryRepo.read();
-    if (db.warehouseExitChecks.some(c => c.check_code === check_code)) {
-      return res.status(409).json({ ok: false, error: 'کد بررسی قبلاً ثبت شده است.' });
+    const passedCount = Number(items_passed);
+    const failedCount = Number(items_failed);
+    if (!Number.isSafeInteger(passedCount) || !Number.isSafeInteger(failedCount) || passedCount < 0 || failedCount < 0) {
+      return res.status(400).json({ ok: false, error: 'تعداد اقلام تأییدشده و ردشده باید عدد صحیح نامنفی باشد.' });
     }
     const id = `exit-${crypto.randomUUID()}`;
     const now = nowIso();
-    const record: WarehouseExitCheckRecord = {
-      id,
-      check_code,
-      order_id,
-      shipment_id,
-      checked_by_user_id: ctx.user.id,
-      checked_by_name: checked_by_name || ctx.user.fullName,
-      checked_at: now,
-      status: 'pending',
-      items_checked: Number(items_checked) || 0,
-      items_passed: Number(items_passed) || 0,
-      items_failed: Number(items_failed) || 0,
-      failure_reason,
-      note,
-    };
-    inventoryRepo.update((d) => { d.warehouseExitChecks.push(record); });
+    let record!: WarehouseExitCheckRecord;
+    // Everything below runs inside one transactional mutator against the latest snapshot.
+    // Item count and verdict are derived by the server, never trusted from the client.
+    inventoryRepo.update((d) => {
+      if (!Array.isArray(d.warehouseExitChecks)) d.warehouseExitChecks = [];
+      if (d.warehouseExitChecks.some((c) => c.check_code === check_code)) {
+        throw new OrderWorkflowError(409, 'EXIT_CHECK_DUPLICATE', 'کد بررسی قبلاً ثبت شده است.');
+      }
+      const order = d.orders.find((o) => o.id === order_id);
+      if (!order) throw new OrderWorkflowError(404, 'ORDER_NOT_FOUND', 'سفارش یافت نشد.');
+      const shipment = d.shipments.find((s) => s.id === shipment_id);
+      if (!shipment || shipment.orderId !== order.id) {
+        throw new OrderWorkflowError(409, 'EXIT_CHECK_SHIPMENT_MISMATCH', 'مرسوله متعلق به این سفارش نیست.');
+      }
+      if (shipment.status === 'cancelled' || shipment.status === 'delivered') {
+        throw new OrderWorkflowError(409, 'EXIT_CHECK_SHIPMENT_CLOSED', 'برای مرسوله بسته‌شده کنترل خروج ثبت نمی‌شود.');
+      }
+      const itemsChecked = (shipment.items || []).length;
+      if (itemsChecked === 0 || passedCount + failedCount !== itemsChecked) {
+        throw new OrderWorkflowError(409, 'EXIT_CHECK_COUNT_MISMATCH',
+          `جمع اقلام تأییدشده و ردشده باید برابر ${itemsChecked} قلم مرسوله باشد.`);
+      }
+      const passed = failedCount === 0;
+      record = {
+        id,
+        check_code,
+        order_id: order.id,
+        shipment_id: shipment.id,
+        checked_by_user_id: ctx.user.id,
+        checked_by_name: checked_by_name || ctx.user.fullName,
+        checked_at: now,
+        status: passed ? 'passed' : 'failed',
+        items_checked: itemsChecked,
+        items_passed: passedCount,
+        items_failed: failedCount,
+        failure_reason: passed ? undefined : failure_reason,
+        note,
+      };
+      d.warehouseExitChecks.push(record);
+    });
     res.status(201).json({ ok: true, data: record });
   });
 
+  router.use((err: unknown, _req: any, res: any, next: any) => {
+    if (err instanceof OrderWorkflowError) return res.status(err.httpStatus).json({ ok: false, code: err.code, error: err.message });
+    next(err);
+  });
   return router;
 }
