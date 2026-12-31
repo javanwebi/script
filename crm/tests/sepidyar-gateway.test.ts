@@ -44,8 +44,8 @@ test('no arbitrary resource, write, prototype or URL; no network call',async()=>
     await assert.rejects(probeSepidyarGateway(env,resource,credentials,mock(()=>{throw Error('unexpected network')})),/NOT_ALLOWED/);
   }
 });
-test('no header injection or unverified token format',async()=>{
-  for (const bad of [{loginToken:'abc\r\nInjected: yes'}, {apiKey:'a\r\nb'}, {loginToken:'opaque'}])
+test('rejects header injection without assuming a specific token serialization',async()=>{
+  for (const bad of [{loginToken:'abc\r\nInjected: yes'}, {apiKey:'a\r\nb'}])
     await assert.rejects(probeSepidyarGateway(env,'customers',{...credentials,...bad}),/CREDENTIALS_INVALID/);
 });
 test('HTTP rejection, redirect, application failure, malformed JSON and bounded response',async()=>{

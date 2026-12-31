@@ -67,8 +67,7 @@ export async function probeSepidyarGateway(
   const key = resource as Resource;
   const token = credentials?.loginToken;
   const apiKey = credentials?.apiKey;
-  if (!credential(token, 4096) || !credential(apiKey, 1024) ||
-      (cfg.protocol === 'gateway-v1' && !/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(token)))
+  if (!credential(token, 4096) || !credential(apiKey, 1024))
     throw new SepidyarGatewayError('SEPIDYAR_GATEWAY_CREDENTIALS_INVALID');
   const [route, params] = cfg.protocol === 'gateway-v1' ? v1Reads[key] : legacyReads.customers;
   const headers: Record<string,string> = {Accept:'application/json','Content-Type':'application/json'};
