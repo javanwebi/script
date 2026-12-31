@@ -1,8 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
   Inbox,
-  FileText,
-  ShoppingCart,
   CheckSquare,
   Clock,
   ShieldAlert,
@@ -23,6 +21,7 @@ import {
   MessageSquare,
 } from 'lucide-react';
 import { AuthenticatedSession, CrmBootstrapData } from '../types';
+import { canViewModule } from '../navigation';
 import { crmApi } from '../services/crmApi';
 import { formatPersianNumber, toPersianDigits } from '../utils/persian';
 import {
@@ -46,9 +45,11 @@ export default function MyWorkspaceView({
   onRefresh,
 }: MyWorkspaceViewProps) {
   const [insights, setInsights] = useState<any | null>(null);
+  const [channelCounts, setChannelCounts] = useState<Record<string, number> | null>(null);
+  const [channelCountError, setChannelCountError] = useState(false);
   const [decidingId, setDecidingId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
-  const [showOnboarding, setShowOnboarding] = useState(true);
+  const [showOnboarding, setShowOnboarding] = useState(false);
   const [creatingPartInquiryId, setCreatingPartInquiryId] = useState<string | null>(null);
 
   const canViewFinancials =
@@ -70,6 +71,18 @@ export default function MyWorkspaceView({
       active = false;
     };
   }, [bootstrap.meta.updatedAt]);
+
+  useEffect(() => {
+    if (!canViewModule(session.effective, 'inquiries')) return;
+    const controller = new AbortController();
+    const groups = ['website', 'direct', 'other'];
+    const timer = window.setTimeout(() => void Promise.all(groups.map(async group => {
+      const result = await crmApi.moduleData('inquiries', { pageSize: 1, filters: { channelGroup: group, status: 'needs_action' } }, controller.signal);
+      return [group, result.total] as const;
+    })).then(entries => { if (!controller.signal.aborted) { setChannelCounts(Object.fromEntries(entries)); setChannelCountError(false); } })
+      .catch(() => { if (!controller.signal.aborted) setChannelCountError(true); }), 140);
+    return () => { controller.abort(); window.clearTimeout(timer); };
+  }, [bootstrap.meta.updatedAt, session]);
 
   const inquiries = bootstrap.inquiries || [];
   const orders = bootstrap.orders || [];
@@ -220,7 +233,7 @@ export default function MyWorkspaceView({
         customerName: item.contactName,
         companyName: item.factoryName,
         priority: item.isCriticalOrRare ? 'urgent' : 'high',
-        notes: `هشدار موعد تعویض دوره‌ای (${item.replacementIntervalDays} روزه) — کارخانه: ${item.factoryName} | خط: ${item.productionLineName} | دستگاه: ${item.machineName}`,
+        notes: `درخواست تأمین قطعه با دوره تعویض (${item.replacementIntervalDays} روزه) — کارخانه: ${item.factoryName} | خط: ${item.productionLineName} | دستگاه: ${item.machineName}`,
         items: [
           {
             sku: item.sku || catalogMatch?.sku || 'FORZA-PART',
@@ -276,51 +289,16 @@ export default function MyWorkspaceView({
   };
 
   return (
-    <div className="crm-workspace-page p-3 sm:p-5 xl:p-7 space-y-5 max-w-[1600px] mx-auto" dir="rtl">
-      {/* Header Row */}
-      <div className="crm-workspace-hero bg-white border border-crm-g200 rounded-2xl p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+    <div className="crm-workspace-page crm-workspace-v2 mx-auto" dir="rtl">
+      <div className="crm-workspace-welcome">
         <div>
-          <div className="flex items-center gap-2.5 flex-wrap">
-            <h1 className="text-xl sm:text-2xl font-extrabold text-crm-g900 tracking-tight">
-              میزکار عملیاتی — {session.user.fullName}
-            </h1>
-            <span className="text-xs px-2 py-0.5 rounded bg-crm-g100 text-crm-g700 border border-crm-g200 font-medium">
-              {session.effective.roleNames.join('، ') || 'کاربر سامانه'}
-            </span>
-          </div>
-          <p className="text-xs text-crm-g500 mt-1">
-            خلاصه وظایف جاری، استعلام‌های باز، سفارش‌های نیازمند اقدام و تاییدیه‌ها بر اساس نقش شما
-          </p>
+          <h1>میزکار امروز</h1>
+          <p>{session.user.fullName} · {new Intl.DateTimeFormat('fa-IR', { dateStyle: 'full' }).format(new Date())}</p>
         </div>
-
-        <div className="flex items-center gap-2 flex-wrap">
-          <button
-            type="button"
-            onClick={onOpenQuickSale}
-            className="px-3.5 py-2 bg-[#E56B1E] hover:bg-[#cf5d17] text-white text-xs font-bold rounded-lg flex items-center gap-1.5 transition-colors cursor-pointer"
-          >
-            <Zap className="w-4 h-4" />
-            <span>ثبت فروش حضوری سریع</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => onNavigate('inquiries')}
-            className="px-3 py-2 bg-white hover:bg-crm-g50 text-crm-g700 border border-crm-g200 text-xs font-semibold rounded-lg flex items-center gap-1.5 transition-colors cursor-pointer"
-          >
-            <Inbox className="w-4 h-4 text-[#E56B1E]" />
-            <span>صندوق استعلام‌ها</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => onNavigate('proformas')}
-            className="px-3 py-2 bg-white hover:bg-crm-g50 text-crm-g700 border border-crm-g200 text-xs font-semibold rounded-lg flex items-center gap-1.5 transition-colors cursor-pointer"
-          >
-            <FileText className="w-4 h-4 text-crm-g600" />
-            <span>پیش‌فاکتورها</span>
-          </button>
-        </div>
+        {canViewModule(session.effective, 'inquiries') && <button type="button" className="crm-primary-action" onClick={onOpenQuickSale}>
+          <Zap size={18} /><span>ثبت فروش حضوری</span>
+        </button>}
       </div>
-
       {feedback && (
         <div className="bg-[#fdf3ec] border border-[#f3d9c3] text-[#cf5d17] text-xs rounded-lg px-4 py-2.5 flex items-center justify-between">
           <span>{feedback}</span>
@@ -334,323 +312,38 @@ export default function MyWorkspaceView({
         </div>
       )}
 
-      {/* Company Launch & Onboarding Checklist + 1-Click Excel Templates & Safe Factory Reset */}
-      <div className="crm-workspace-section bg-white border border-crm-g200 rounded-2xl overflow-hidden">
-        <div className="px-4 py-3.5 bg-orange-50/70 border-b border-orange-100 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <CheckCircle2 className="w-5 h-5 text-[#E56B1E]" />
-            <div>
-              <h2 className="text-xs sm:text-sm font-bold text-crm-g900">
-                چک‌لیست گام‌به‌گام راه‌اندازی اولیه مجموعه و شروع به کار واقعی ({toPersianDigits(onboardingPercent)}٪ تکمیل)
-              </h2>
-              <p className="text-[11px] text-crm-g600">
-                ابزارهای آماده‌سازی سریع CRM برای ورود داده‌های واقعی شرکت، دانلود قالب‌های استاندارد اکسل و پاکسازی امن داده‌های آزمایشی
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2 flex-wrap">
-            <button
-              type="button"
-              onClick={() => downloadSampleContactsTemplate()}
-              className="px-2.5 py-1.5 bg-white hover:bg-crm-g50 text-crm-g700 border border-crm-g300 rounded-lg text-[11px] font-bold flex items-center gap-1 cursor-pointer"
-            >
-              <FileDown className="w-3.5 h-3.5 text-[#E56B1E]" />
-              <span>دانلود اکسل نمونه مشتریان</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => downloadSamplePriceListTemplate('multi_grade', bootstrap.priceLists)}
-              className="px-2.5 py-1.5 bg-white hover:bg-crm-g50 text-crm-g700 border border-crm-g300 rounded-lg text-[11px] font-bold flex items-center gap-1 cursor-pointer"
-            >
-              <FileDown className="w-3.5 h-3.5 text-[#E56B1E]" />
-              <span>دانلود اکسل نمونه کالاها (A–E)</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowOnboarding((v) => !v)}
-              className="px-2.5 py-1.5 text-[11px] font-bold text-crm-brand-hover hover:underline cursor-pointer"
-            >
-              {showOnboarding ? 'بستن چک‌لیست' : 'نمایش چک‌لیست'}
-            </button>
-          </div>
+      {canViewModule(session.effective, 'inquiries') && <section className="crm-channel-section" aria-label="مسیرهای فروش">
+        <div className="crm-section-heading"><h2>مسیرهای فروش</h2><button type="button" onClick={() => onNavigate('inquiries')}>همه درخواست‌ها <ArrowLeft size={16} /></button></div>
+        <div className="crm-channel-grid">
+          {([
+            { key: 'website', id: 'inquiries-online', label: 'فروش آنلاین', text: 'درخواست‌های سایت', icon: Inbox },
+            { key: 'direct', id: 'inquiries-direct', label: 'فروش حضوری و تلفنی', text: 'ثبت و پیگیری کارشناسان', icon: MessageSquare },
+            { key: 'other', id: 'inquiries-other', label: 'سایر کانال‌ها', text: 'فورزا، حسابداری و منابع دیگر', icon: Package },
+          ] as const).map(channel => <button key={channel.id} type="button" onClick={() => onNavigate(channel.id)} className="crm-channel-card">
+            <div className="crm-channel-icon"><channel.icon size={21} strokeWidth={1.8} /></div>
+            <div className="min-w-0 flex-1"><strong>{channel.label}</strong><p>{channel.text}</p><span className="crm-channel-count">{channelCounts ? toPersianDigits(channelCounts[channel.key] || 0) : '—'} <small>{channelCountError ? 'خطا در به‌روزرسانی' : 'نیازمند اقدام'}</small></span></div>
+            <ArrowLeft size={17} className="shrink-0 text-crm-ink-muted" />
+          </button>)}
         </div>
-
-        {showOnboarding && (
-          <div className="p-4 grid grid-cols-1 md:grid-cols-5 gap-3 text-xs">
-            {onboardingSteps.map((step) => (
-              <div
-                key={step.id}
-                className={`p-3 rounded-lg border flex flex-col justify-between gap-2.5 ${
-                  step.done
-                    ? 'bg-crm-success-soft/40 border-crm-success-soft'
-                    : 'bg-crm-g50/70 border-crm-g200'
-                }`}
-              >
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between gap-1">
-                    <span className="font-bold text-crm-g900">{step.title}</span>
-                    {step.done ? (
-                      <CheckCircle2 className="w-4 h-4 text-crm-success shrink-0" />
-                    ) : (
-                      <Clock className="w-4 h-4 text-crm-warning shrink-0" />
-                    )}
-                  </div>
-                  <p className="text-[11px] text-crm-g600 leading-relaxed">{step.desc}</p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => onNavigate(step.targetModule)}
-                  className="w-full py-1.5 px-2.5 rounded bg-white hover:bg-crm-g100 border border-crm-g300 text-crm-g800 font-bold text-[11px] flex items-center justify-center gap-1 cursor-pointer"
-                >
-                  <span>{step.actionLabel}</span>
-                  <ArrowLeft className="w-3 h-3" />
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-
-      {/* FORZA & Industrial Factory Part Replacement Due Alerts */}
-      {dueFactoryParts.length > 0 && (
-        <div className="bg-white border border-crm-info-soft rounded-xl p-4 space-y-3">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <Factory className="w-4 h-4 text-crm-info shrink-0" />
-              <h2 className="text-xs sm:text-sm font-bold text-crm-g900">
-                هشدار موعد تعویض قطعات مصرفی کارخانه‌ها (صنعتی و FORZA — {toPersianDigits(dueFactoryParts.length)} قطعه)
-              </h2>
-            </div>
-            <button
-              type="button"
-              onClick={() => onNavigate('industrial')}
-              className="text-xs font-bold text-crm-info hover:underline flex items-center gap-1 cursor-pointer"
-            >
-              <span>مشاهده شناسنامه صنعتی کارخانه‌ها</span>
-              <ArrowLeft className="w-3.5 h-3.5" />
-            </button>
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5 text-xs">
-            {dueFactoryParts.slice(0, 6).map((item) => (
-              <div
-                key={item.partId}
-                className="p-3 rounded-lg bg-crm-g50 border border-crm-g200 flex items-center justify-between gap-2"
-              >
-                <div className="min-w-0 space-y-0.5">
-                  <div className="font-bold text-crm-g900 truncate flex items-center gap-1.5">
-                    <Wrench className="w-3.5 h-3.5 text-[#E56B1E] shrink-0" />
-                    <span className="truncate">{item.partName}</span>
-                    {item.isCriticalOrRare && (
-                      <span className="px-1.5 py-0.5 rounded bg-crm-danger-soft text-crm-danger border border-crm-danger-soft text-[10px]">
-                        حیاتی
-                      </span>
-                    )}
-                  </div>
-                  <div className="text-[11px] text-crm-g600 truncate">
-                    {item.factoryName} — {item.machineName} ({item.productionLineName})
-                  </div>
-                  <div className="text-[10px] text-crm-g500">
-                    دوره تعویض: هر {toPersianDigits(item.replacementIntervalDays)} روز | مصرف: {toPersianDigits(item.quantityPerUnit)} عدد
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  disabled={creatingPartInquiryId === item.partId}
-                  onClick={() => void handleCreatePartInquiryFromAlert(item)}
-                  className="px-2.5 py-1.5 bg-[#E56B1E] hover:bg-[#cf5d17] text-white rounded-lg text-[11px] font-bold shrink-0 cursor-pointer"
-                >
-                  {creatingPartInquiryId === item.partId ? 'در حال ثبت...' : 'ثبت استعلام قطعه'}
-                </button>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Primary KPI Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
-        <button
-          type="button"
-          onClick={() => onNavigate('inquiries')}
-          className="crm-workspace-kpi bg-white border border-crm-g200 rounded-xl p-4 text-right hover:border-[#E56B1E] transition-colors cursor-pointer"
-        >
-          <div className="flex items-center justify-between text-crm-g500 text-xs">
-            <span>استعلام‌های باز</span>
-            <Inbox className="w-4 h-4 text-[#E56B1E]" />
-          </div>
-          <div className="text-2xl font-bold text-crm-g900 mt-2 tabular-nums">
-            {toPersianDigits(openInquiries.length)}
-          </div>
-          <div className="text-[11px] text-crm-danger mt-1">
-            {overdueInquiries.length > 0
-              ? `${toPersianDigits(overdueInquiries.length)} مورد عبور از مهلت SLA`
-              : 'بدون تأخیر SLA'}
-          </div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => onNavigate('proformas')}
-          className="crm-workspace-kpi bg-white border border-crm-g200 rounded-xl p-4 text-right hover:border-[#E56B1E] transition-colors cursor-pointer"
-        >
-          <div className="flex items-center justify-between text-crm-g500 text-xs">
-            <span>پیش‌فاکتورهای جاری</span>
-            <FileText className="w-4 h-4 text-crm-info" />
-          </div>
-          <div className="text-2xl font-bold text-crm-g900 mt-2 tabular-nums">
-            {toPersianDigits(pendingProformas.length)}
-          </div>
-          <div className="text-[11px] text-crm-g500 mt-1">
-            از مجموع {toPersianDigits(bootstrap.proformas.length)} سند
-          </div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => onNavigate('orders')}
-          className="crm-workspace-kpi bg-white border border-crm-g200 rounded-xl p-4 text-right hover:border-[#E56B1E] transition-colors cursor-pointer"
-        >
-          <div className="flex items-center justify-between text-crm-g500 text-xs">
-            <span>سفارش‌های فعال</span>
-            <ShoppingCart className="w-4 h-4 text-crm-success" />
-          </div>
-          <div className="text-2xl font-bold text-crm-g900 mt-2 tabular-nums">
-            {toPersianDigits(activeOrders.length)}
-          </div>
-          <div className="text-[11px] text-crm-warning mt-1">
-            {shortageSupply.length > 0
-              ? `${toPersianDigits(shortageSupply.length)} قلم نیازمند تأمین`
-              : 'وضعیت تأمین عادی'}
-          </div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => onNavigate('activities')}
-          className="crm-workspace-kpi bg-white border border-crm-g200 rounded-xl p-4 text-right hover:border-[#E56B1E] transition-colors cursor-pointer"
-        >
-          <div className="flex items-center justify-between text-crm-g500 text-xs">
-            <span>فعالیت‌های باز</span>
-            <CheckSquare className="w-4 h-4 text-crm-warning" />
-          </div>
-          <div className="text-2xl font-bold text-crm-g900 mt-2 tabular-nums">
-            {toPersianDigits(pendingActivities.length)}
-          </div>
-          <div className="text-[11px] text-crm-g500 mt-1">
-            کل فعالیت‌ها: {toPersianDigits(activities.length)}
-          </div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => onNavigate('contacts')}
-          className="crm-workspace-kpi bg-white border border-crm-g200 rounded-xl p-4 text-right hover:border-[#E56B1E] transition-colors cursor-pointer"
-        >
-          <div className="flex items-center justify-between text-crm-g500 text-xs">
-            <span>مشتریان در دسترس</span>
-            <Users className="w-4 h-4 text-crm-info" />
-          </div>
-          <div className="text-2xl font-bold text-crm-g900 mt-2 tabular-nums">
-            {toPersianDigits(bootstrap.contacts.length)}
-          </div>
-          <div className="text-[11px] text-crm-g500 mt-1">
-            محدوده نمایش: {session.effective.dataScope === 'all' ? 'کل سازمان' : 'مشتریان من'}
-          </div>
-        </button>
-      </div>
-
-      {/* Automated Cheque Due & Open Debt Alert Strip */}
-      {canViewFinancials && (pendingCheques.length > 0 || indebtedContacts.length > 0) && (
-        <div className="bg-crm-warning-soft/90 border border-crm-warning-soft rounded-xl p-4 space-y-3">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4 text-crm-warning shrink-0" />
-              <h2 className="text-xs sm:text-sm font-bold text-crm-warning">
-                هشدار خودکار سررسید چک‌ها و بدهی‌های باز مشتریان
-              </h2>
-            </div>
-            <button
-              type="button"
-              onClick={() => onNavigate('finance')}
-              className="text-xs font-bold text-crm-warning hover:underline flex items-center gap-1 cursor-pointer self-start sm:self-auto"
-            >
-              <span>مدیریت چک‌ها و حسابداری</span>
-              <ArrowLeft className="w-3.5 h-3.5" />
-            </button>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-            <div className="bg-white border border-crm-warning-soft/80 rounded-lg p-3 space-y-2">
-              <div className="flex items-center justify-between font-bold text-crm-g800">
-                <span>چک‌های در جریان یا سررسید نزدیک</span>
-                <span className="px-2 py-0.5 rounded bg-crm-warning-soft text-crm-warning tabular-nums">
-                  {toPersianDigits(pendingCheques.length)} فقره
-                </span>
-              </div>
-              {pendingCheques.length === 0 ? (
-                <p className="text-[11px] text-crm-g400">چک در انتظار وصولی ثبت نشده است.</p>
-              ) : (
-                <div className="divide-y divide-crm-g100">
-                  {pendingCheques.slice(0, 3).map((chk: any) => (
-                    <div key={chk.id} className="py-1.5 flex items-center justify-between gap-2">
-                      <div className="min-w-0">
-                        <div className="font-semibold text-crm-g800 truncate">
-                          {chk.customerName || 'مشتری'} — بانک {chk.bankName || 'نامشخص'}
-                        </div>
-                        <div className="text-[11px] text-crm-g500">
-                          سررسید: {chk.dueDate || '-'} | صیادی: {chk.sayadId || chk.chequeNumber || '-'}
-                        </div>
-                      </div>
-                      <span className="font-bold text-crm-warning tabular-nums shrink-0">
-                        {formatPersianNumber(chk.amount || 0)} تومان
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            <div className="bg-white border border-crm-warning-soft/80 rounded-lg p-3 space-y-2">
-              <div className="flex items-center justify-between font-bold text-crm-g800">
-                <span>مشتریان دارای بدهی باز / اعتبار مصرف‌شده</span>
-                <span className="px-2 py-0.5 rounded bg-crm-danger-soft text-crm-danger tabular-nums">
-                  {toPersianDigits(indebtedContacts.length)} مشتری
-                </span>
-              </div>
-              {indebtedContacts.length === 0 ? (
-                <p className="text-[11px] text-crm-g400">بدهی بازی برای مشتریان ثبت نشده است.</p>
-              ) : (
-                <div className="divide-y divide-crm-g100">
-                  {indebtedContacts.slice(0, 3).map((c) => {
-                    const debtVal = c.currentDebt || c.paymentProfile?.creditUsed || 0;
-                    return (
-                      <div key={c.id} className="py-1.5 flex items-center justify-between gap-2">
-                        <div className="min-w-0">
-                          <div className="font-semibold text-crm-g800 truncate">
-                            {c.name} {c.companyName ? `(${c.companyName})` : ''}
-                          </div>
-                          <div className="text-[11px] text-crm-g500">
-                            سقف اعتبار: {formatPersianNumber(c.paymentProfile?.creditLimit || 0)}
-                          </div>
-                        </div>
-                        <span className="font-bold text-crm-danger tabular-nums shrink-0">
-                          {formatPersianNumber(debtVal)} بدهکار
-                        </span>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
-
+      </section>}
+      <section className="crm-workspace-summary" aria-label="خلاصه کارهای باز">
+        {([
+          { id: 'inquiries', module: 'inquiries', label: 'استعلام باز', count: openInquiries.length, note: overdueInquiries.length ? `${toPersianDigits(overdueInquiries.length)} تأخیر` : '' },
+          { id: 'proformas', module: 'proformas', label: 'پیش‌فاکتور جاری', count: pendingProformas.length },
+          { id: 'orders', module: 'orders', label: 'سفارش فعال', count: activeOrders.length },
+          { id: 'activities', module: 'activities', label: 'پیگیری باز', count: pendingActivities.length },
+          { id: 'contacts', module: 'contacts', label: 'مشتریان در دسترس', count: (bootstrap.contacts || []).length },
+        ] as const).filter(item => canViewModule(session.effective, item.module)).map(item => (
+          <button key={item.id} type="button" className="crm-summary-metric" onClick={() => onNavigate(item.id)}>
+            <span>{item.label}</span><strong>{toPersianDigits(item.count)}</strong>
+            {'note' in item && item.note && <small className="text-crm-danger">{item.note}</small>}
+          </button>
+        ))}
+      </section>
       {/* Main Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+      <div className="crm-workspace-queues grid grid-cols-1 xl:grid-cols-3 gap-8">
         {/* Left/Right 2-col Action Queues */}
-        <div className="lg:col-span-2 space-y-5">
+        <div className="xl:col-span-2 space-y-7">
           {/* Daily Assigned Staff Tasks Board */}
           <div className="bg-white border border-crm-g200 rounded-xl overflow-hidden">
             <div className="px-4 py-3 border-b border-crm-g200 flex items-center justify-between bg-crm-g50">
@@ -940,7 +633,7 @@ export default function MyWorkspaceView({
               )}
               <button
                 type="button"
-                onClick={() => onNavigate('orders')}
+                onClick={() => onNavigate('orders-supply')}
                 className="w-full p-3 rounded-lg border border-crm-g200 hover:border-[#E56B1E] flex items-center justify-between text-right cursor-pointer"
               >
                 <span className="flex items-center gap-2 text-crm-g700 font-medium">
@@ -953,7 +646,7 @@ export default function MyWorkspaceView({
               </button>
               <button
                 type="button"
-                onClick={() => onNavigate('orders')}
+                onClick={() => onNavigate('orders-shipping')}
                 className="w-full p-3 rounded-lg border border-crm-g200 hover:border-[#E56B1E] flex items-center justify-between text-right cursor-pointer"
               >
                 <span className="flex items-center gap-2 text-crm-g700 font-medium">
@@ -1014,6 +707,227 @@ export default function MyWorkspaceView({
           </div>
         </div>
       </div>
+      {/* Automated Cheque Due & Open Debt Alert Strip */}
+      {canViewFinancials && (pendingCheques.length > 0 || indebtedContacts.length > 0) && (
+        <div className="bg-crm-warning-soft/90 border border-crm-warning-soft rounded-xl p-4 space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 text-crm-warning shrink-0" />
+              <h2 className="text-xs sm:text-sm font-bold text-crm-warning">
+                هشدار خودکار سررسید چک‌ها و بدهی‌های باز مشتریان
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigate('finance')}
+              className="text-xs font-bold text-crm-warning hover:underline flex items-center gap-1 cursor-pointer self-start sm:self-auto"
+            >
+              <span>مدیریت چک‌ها و حسابداری</span>
+              <ArrowLeft className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+            <div className="bg-white border border-crm-warning-soft/80 rounded-lg p-3 space-y-2">
+              <div className="flex items-center justify-between font-bold text-crm-g800">
+                <span>چک‌های در جریان یا سررسید نزدیک</span>
+                <span className="px-2 py-0.5 rounded bg-crm-warning-soft text-crm-warning tabular-nums">
+                  {toPersianDigits(pendingCheques.length)} فقره
+                </span>
+              </div>
+              {pendingCheques.length === 0 ? (
+                <p className="text-[11px] text-crm-g400">چک در انتظار وصولی ثبت نشده است.</p>
+              ) : (
+                <div className="divide-y divide-crm-g100">
+                  {pendingCheques.slice(0, 3).map((chk: any) => (
+                    <div key={chk.id} className="py-1.5 flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="font-semibold text-crm-g800 truncate">
+                          {chk.customerName || 'مشتری'} — بانک {chk.bankName || 'نامشخص'}
+                        </div>
+                        <div className="text-[11px] text-crm-g500">
+                          سررسید: {chk.dueDate || '-'} | صیادی: {chk.sayadId || chk.chequeNumber || '-'}
+                        </div>
+                      </div>
+                      <span className="font-bold text-crm-warning tabular-nums shrink-0">
+                        {formatPersianNumber(chk.amount || 0)} تومان
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="bg-white border border-crm-warning-soft/80 rounded-lg p-3 space-y-2">
+              <div className="flex items-center justify-between font-bold text-crm-g800">
+                <span>مشتریان دارای بدهی باز / اعتبار مصرف‌شده</span>
+                <span className="px-2 py-0.5 rounded bg-crm-danger-soft text-crm-danger tabular-nums">
+                  {toPersianDigits(indebtedContacts.length)} مشتری
+                </span>
+              </div>
+              {indebtedContacts.length === 0 ? (
+                <p className="text-[11px] text-crm-g400">بدهی بازی برای مشتریان ثبت نشده است.</p>
+              ) : (
+                <div className="divide-y divide-crm-g100">
+                  {indebtedContacts.slice(0, 3).map((c) => {
+                    const debtVal = c.currentDebt || c.paymentProfile?.creditUsed || 0;
+                    return (
+                      <div key={c.id} className="py-1.5 flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="font-semibold text-crm-g800 truncate">
+                            {c.name} {c.companyName ? `(${c.companyName})` : ''}
+                          </div>
+                          <div className="text-[11px] text-crm-g500">
+                            سقف اعتبار: {formatPersianNumber(c.paymentProfile?.creditLimit || 0)}
+                          </div>
+                        </div>
+                        <span className="font-bold text-crm-danger tabular-nums shrink-0">
+                          {formatPersianNumber(debtVal)} بدهکار
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* FORZA & Industrial Factory Part Replacement Due Alerts */}
+      {canViewModule(session.effective, 'industrial') && dueFactoryParts.length > 0 && (
+        <div className="bg-white border border-crm-info-soft rounded-xl p-4 space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Factory className="w-4 h-4 text-crm-info shrink-0" />
+              <h2 className="text-xs sm:text-sm font-bold text-crm-g900">
+                قطعات ثبت‌شده کارخانه‌ها (FORZA — {toPersianDigits(dueFactoryParts.length)} قطعه)
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigate('industrial')}
+              className="text-xs font-bold text-crm-info hover:underline flex items-center gap-1 cursor-pointer"
+            >
+              <span>مشاهده شناسنامه صنعتی کارخانه‌ها</span>
+              <ArrowLeft className="w-3.5 h-3.5" />
+            </button>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5 text-xs">
+            {dueFactoryParts.slice(0, 6).map((item) => (
+              <div
+                key={item.partId}
+                className="p-3 rounded-lg bg-crm-g50 border border-crm-g200 flex items-center justify-between gap-2"
+              >
+                <div className="min-w-0 space-y-0.5">
+                  <div className="font-bold text-crm-g900 truncate flex items-center gap-1.5">
+                    <Wrench className="w-3.5 h-3.5 text-[#E56B1E] shrink-0" />
+                    <span className="truncate">{item.partName}</span>
+                    {item.isCriticalOrRare && (
+                      <span className="px-1.5 py-0.5 rounded bg-crm-danger-soft text-crm-danger border border-crm-danger-soft text-[10px]">
+                        حیاتی
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-[11px] text-crm-g600 truncate">
+                    {item.factoryName} — {item.machineName} ({item.productionLineName})
+                  </div>
+                  <div className="text-[10px] text-crm-g500">
+                    دوره تعویض: هر {toPersianDigits(item.replacementIntervalDays)} روز | مصرف: {toPersianDigits(item.quantityPerUnit)} عدد
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={creatingPartInquiryId === item.partId}
+                  onClick={() => void handleCreatePartInquiryFromAlert(item)}
+                  className="px-2.5 py-1.5 bg-[#E56B1E] hover:bg-[#cf5d17] text-white rounded-lg text-[11px] font-bold shrink-0 cursor-pointer"
+                >
+                  {creatingPartInquiryId === item.partId ? 'در حال ثبت...' : 'ثبت استعلام قطعه'}
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+            {/* Company Launch & Onboarding Checklist + 1-Click Excel Templates & Safe Factory Reset */}
+      {session.effective.isSuperAdmin && onboardingPercent < 100 && <div className="crm-workspace-section bg-white border border-crm-g200 rounded-2xl overflow-hidden">
+        <div className="px-4 py-3.5 bg-orange-50/70 border-b border-orange-100 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <CheckCircle2 className="w-5 h-5 text-[#E56B1E]" />
+            <div>
+              <h2 className="text-xs sm:text-sm font-bold text-crm-g900">
+                راه‌اندازی و تکمیل اطلاعات ({toPersianDigits(onboardingPercent)}٪ تکمیل)
+              </h2>
+              <p className="text-[11px] text-crm-g600">
+                تنظیم اطلاعات پایه و قالب‌های ورود اطلاعات
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 flex-wrap">
+            <button
+              type="button"
+              onClick={() => downloadSampleContactsTemplate()}
+              className="px-2.5 py-1.5 bg-white hover:bg-crm-g50 text-crm-g700 border border-crm-g300 rounded-lg text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+            >
+              <FileDown className="w-3.5 h-3.5 text-[#E56B1E]" />
+              <span>دانلود اکسل نمونه مشتریان</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => downloadSamplePriceListTemplate('multi_grade', bootstrap.priceLists)}
+              className="px-2.5 py-1.5 bg-white hover:bg-crm-g50 text-crm-g700 border border-crm-g300 rounded-lg text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+            >
+              <FileDown className="w-3.5 h-3.5 text-[#E56B1E]" />
+              <span>دانلود اکسل نمونه کالاها (A–E)</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowOnboarding((v) => !v)}
+              className="px-2.5 py-1.5 text-[11px] font-bold text-crm-brand-hover hover:underline cursor-pointer"
+            >
+              {showOnboarding ? 'بستن چک‌لیست' : 'نمایش چک‌لیست'}
+            </button>
+          </div>
+        </div>
+
+        {showOnboarding && (
+          <div className="p-4 grid grid-cols-1 md:grid-cols-5 gap-3 text-xs">
+            {onboardingSteps.map((step) => (
+              <div
+                key={step.id}
+                className={`p-3 rounded-lg border flex flex-col justify-between gap-2.5 ${
+                  step.done
+                    ? 'bg-crm-success-soft/40 border-crm-success-soft'
+                    : 'bg-crm-g50/70 border-crm-g200'
+                }`}
+              >
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="font-bold text-crm-g900">{step.title}</span>
+                    {step.done ? (
+                      <CheckCircle2 className="w-4 h-4 text-crm-success shrink-0" />
+                    ) : (
+                      <Clock className="w-4 h-4 text-crm-warning shrink-0" />
+                    )}
+                  </div>
+                  <p className="text-[11px] text-crm-g600 leading-relaxed">{step.desc}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onNavigate(step.targetModule)}
+                  className="w-full py-1.5 px-2.5 rounded bg-white hover:bg-crm-g100 border border-crm-g300 text-crm-g800 font-bold text-[11px] flex items-center justify-center gap-1 cursor-pointer"
+                >
+                  <span>{step.actionLabel}</span>
+                  <ArrowLeft className="w-3 h-3" />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>}
+
     </div>
   );
 }

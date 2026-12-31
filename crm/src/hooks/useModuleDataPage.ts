@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { crmApi, getAuthToken } from '../services/crmApi';
 
 export interface ModulePageConfig {
@@ -18,19 +18,19 @@ export interface ModulePageQuery {
   filterValue: string;
   sort: string;
   direction: 'asc' | 'desc';
+  extraFilters?: Record<string, string>;
 }
 
 export function useModuleDataPage(config: ModulePageConfig | null, sessionToken: string | null, sourceVersion?: string) {
-  const [query, setQuery] = useState<ModulePageQuery>({ page: 1, pageSize: 25, q: '', filterValue: '', sort: '', direction: 'desc' });
+  const [query, setQuery] = useState<ModulePageQuery>({ page: 1, pageSize: 25, q: '', filterValue: '', sort: '', direction: 'desc', extraFilters: {} });
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [result, setResult] = useState<{ module: ModulePageConfig['module']; data: any[]; total: number; totalPages: number; version: string } | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const sourceVersionRef = useRef<string | undefined>(undefined);
-  const sourceVersionDebounceRef = useRef<number | undefined>(undefined);
+  const [settledSourceVersion, setSettledSourceVersion] = useState(sourceVersion);
 
   useEffect(() => {
-    setQuery((current) => ({ ...current, page: 1, q: '', filterValue: '', sort: '', direction: 'desc' }));
+    setQuery((current) => ({ ...current, page: 1, q: '', filterValue: '', sort: '', direction: 'desc', extraFilters: {} }));
     setResult(null);
     setError('');
   }, [config?.module, sessionToken]);
@@ -41,26 +41,14 @@ export function useModuleDataPage(config: ModulePageConfig | null, sessionToken:
   }, [query.q]);
 
   const filters = useMemo(() => {
-    if (!config?.filterField || !query.filterValue) return {};
-    return { [config.filterField]: query.filterValue };
-  }, [config?.filterField, query.filterValue]);
+    const extra = Object.fromEntries(Object.entries(query.extraFilters || {}).filter(([, value]) => value));
+    return config?.filterField && query.filterValue ? { ...extra, [config.filterField]: query.filterValue } : extra;
+  }, [config?.filterField, query.filterValue, query.extraFilters]);
 
-  // Debounce sourceVersion changes so rapid version updates don't cause
-  // repeated page refetches and loading flicker.
+  // State (not ref.current) must change to trigger a scoped refresh.
   useEffect(() => {
-    if (sourceVersionDebounceRef.current !== undefined) {
-      window.clearTimeout(sourceVersionDebounceRef.current);
-    }
-    sourceVersionDebounceRef.current = window.setTimeout(() => {
-      sourceVersionDebounceRef.current = undefined;
-      sourceVersionRef.current = sourceVersion;
-    }, 300);
-    return () => {
-      if (sourceVersionDebounceRef.current !== undefined) {
-        window.clearTimeout(sourceVersionDebounceRef.current);
-        sourceVersionDebounceRef.current = undefined;
-      }
-    };
+    const timer = window.setTimeout(() => setSettledSourceVersion(sourceVersion), 300);
+    return () => window.clearTimeout(timer);
   }, [sourceVersion]);
 
   useEffect(() => {
@@ -85,7 +73,7 @@ export function useModuleDataPage(config: ModulePageConfig | null, sessionToken:
       if (!controller.signal.aborted) setLoading(false);
     });
     return () => controller.abort();
-  }, [config, sessionToken, sourceVersionRef.current, query.page, query.pageSize, query.sort, query.direction, debouncedSearch, filters]);
+  }, [config, sessionToken, settledSourceVersion, query.page, query.pageSize, query.sort, query.direction, debouncedSearch, filters]);
 
   const update = (patch: Partial<ModulePageQuery>) => setQuery((current) => ({ ...current, ...patch, page: patch.page ?? 1 }));
   return { query, update, result, loading, error };

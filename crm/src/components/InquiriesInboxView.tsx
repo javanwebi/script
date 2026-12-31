@@ -169,9 +169,6 @@ export default function InquiriesInboxView({
       setPageTotalPages(Math.max(1, result.totalPages));
     }).catch((error: any) => {
       if (controller.signal.aborted || error?.name === 'AbortError') return;
-      setPageData([]);
-      setPageTotal(0);
-      setPageTotalPages(1);
       setPageError(error?.message || 'بارگذاری کارتابل انجام نشد. دوباره تلاش کنید.');
     }).finally(() => {
       if (!controller.signal.aborted) setIsPageLoading(false);
@@ -418,12 +415,11 @@ export default function InquiriesInboxView({
   };
 
   return (
-    <div className="p-4 sm:p-6 space-y-4 max-w-[1600px] mx-auto" dir="rtl">
+    <div className="crm-workspace-v2 crm-inquiries-v2 mx-auto" dir="rtl">
       {/* Header */}
-      <div className="bg-white border border-crm-g200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="crm-workspace-welcome">
         <div>
-          <h1 className="text-base sm:text-lg font-bold text-crm-g900 flex items-center gap-2">
-            <Inbox className="w-5 h-5 text-crm-brand-hover" />
+          <h1 className="flex items-center gap-2">
             <span>{currentWorkspace.title}</span>
           </h1>
           <p className="text-xs text-crm-g500 mt-0.5">
@@ -433,26 +429,25 @@ export default function InquiriesInboxView({
         {(workspace === 'all' || workspace === 'direct') && <button
           type="button"
           onClick={() => setShowCreateModal(true)}
-          className="px-3.5 py-2 bg-[#E56B1E] hover:bg-[#CC5C15] text-white text-xs font-bold rounded-lg flex items-center gap-1.5 cursor-pointer self-start sm:self-auto"
+          className="crm-primary-action"
         >
           <Plus className="w-4 h-4" />
           <span>ثبت استعلام جدید</span>
         </button>}
       </div>
 
-      <nav aria-label="مسیر فروش" className="grid grid-cols-2 sm:grid-cols-4 gap-2 rounded-xl border border-crm-g200 bg-white p-2">
-        {WORKSPACES.map(item => <button key={item.id} type="button" aria-current={workspace === item.id ? 'page' : undefined} onClick={() => { if (workspace !== item.id) onNavigate(item.moduleId); }} className={`min-h-11 rounded-lg px-3 text-sm font-semibold text-right transition-colors ${workspace === item.id ? 'bg-crm-brand-soft text-crm-brand-hover ring-1 ring-crm-brand-line' : 'text-crm-g700 hover:bg-crm-g50'}`}>{item.label}</button>)}
+      <nav aria-label="مسیر فروش" className="crm-channel-tabs">
+        {WORKSPACES.map(item => <button key={item.id} type="button" aria-current={workspace === item.id ? 'page' : undefined} onClick={() => { if (workspace !== item.id) onNavigate(item.moduleId); }} className={`min-h-11 rounded-lg px-3 text-sm font-semibold text-right transition-colors ${workspace === item.id ? 'text-crm-brand-hover' : 'text-crm-g700 hover:bg-crm-g50'}`}>{item.label}</button>)}
       </nav>
 
-      <section aria-label="صف کارهای فروش" className="rounded-xl border border-crm-g200 bg-white p-3">
-        <div className="flex items-center justify-between mb-2"><h2 className="text-sm font-bold text-crm-g900">صف پیگیری</h2><span aria-live="polite" className="text-xs text-crm-g600">{isPageLoading ? 'در حال دریافت…' : `${toPersianDigits(pageTotal)} درخواست`}</span></div>
-        <div className="flex flex-wrap gap-2">{ACTION_QUEUES.map(item => <button type="button" key={item.id} aria-pressed={statusFilter === item.id} onClick={() => { setStatusFilter(item.id); setPage(1); }} className={`min-h-10 rounded-lg border px-3 text-xs font-semibold ${statusFilter === item.id ? 'border-crm-brand-line bg-crm-brand-soft text-crm-brand-hover' : 'border-crm-g200 bg-white text-crm-g700 hover:bg-crm-g50'}`}>{item.label}</button>)}</div>
+      <section aria-label="صف کارهای فروش" className="crm-filter-panel">
+        <div className="crm-section-heading"><h2>صف پیگیری</h2><span aria-live="polite" className="text-xs text-crm-g600">{isPageLoading ? 'در حال دریافت…' : `${toPersianDigits(pageTotal)} درخواست`}</span></div>
+        <div className="crm-filter-chips">{ACTION_QUEUES.map(item => <button type="button" key={item.id} aria-pressed={statusFilter === item.id} onClick={() => { setStatusFilter(item.id); setPage(1); }}>{item.label}</button>)}</div>
+        {workspace !== 'all' && workspace !== 'other' && <details className="mt-3 border-t border-crm-line pt-3">
+          <summary className="text-[13px] text-crm-ink font-semibold cursor-pointer">فیلتر بر اساس مرحله فروش</summary>
+          <div className="crm-filter-chips mt-3">{flowStages.map(stage => <button key={stage.id} type="button" aria-pressed={statusFilter === stage.id} onClick={() => { setStatusFilter(stage.id); setPage(1); }}>{stage.label}</button>)}</div>
+        </details>}
       </section>
-
-      {workspace !== 'all' && workspace !== 'other' && <section aria-label="مراحل رسیدگی" className="rounded-xl border border-crm-g200 bg-white p-3">
-        <h2 className="mb-2 text-sm font-bold text-crm-g900">مراحل رسیدگی</h2>
-        <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-2">{flowStages.map(stage => <button key={stage.id} type="button" aria-pressed={statusFilter === stage.id} onClick={() => { setStatusFilter(stage.id); setPage(1); }} className={`min-h-11 rounded-lg border px-3 text-xs font-semibold text-right ${statusFilter === stage.id ? 'border-crm-brand-line bg-crm-brand-soft text-crm-brand-hover' : 'border-crm-g200 text-crm-g700 hover:bg-crm-g50'}`}>{stage.label}</button>)}</div>
-      </section>}
 
       {notice && (
         <div
@@ -484,7 +479,7 @@ export default function InquiriesInboxView({
       )}
 
       {/* Filters */}
-      <div className="bg-white border border-crm-g200 rounded-xl p-3 flex flex-wrap items-center gap-3">
+      <div className="crm-inquiry-filters flex flex-wrap items-center gap-3">
         <div className="relative flex-1 min-w-0 basis-full sm:basis-auto sm:min-w-[180px]">
           <Search className="w-4 h-4 text-crm-g400 absolute right-3 top-2.5" />
           <input
@@ -503,7 +498,6 @@ export default function InquiriesInboxView({
           className="px-3 py-2 text-xs border border-crm-g200 rounded-lg bg-white"
         >
           <option value="all">همه کانال‌های این مسیر</option>
-          {(workspace === 'all' || workspace === 'other') && <option value="sepidar">اسناد سپیدار (فقط موارد متصل)</option>}
           {allowedChannels.map(([k, v]) => (
             <option key={k} value={k}>
               {v}
@@ -526,10 +520,9 @@ export default function InquiriesInboxView({
 
       {isPageLoading && <p className="flex items-center gap-2 rounded-lg bg-crm-brand-soft px-3 py-2 text-xs text-crm-brand-hover" role="status"><Loader2 className="h-4 w-4 animate-spin" />در حال دریافت صفحه انتخاب‌شده…</p>}
       {pageError && <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-crm-danger-soft bg-crm-danger-soft px-3 py-2 text-xs text-crm-danger"><span>{pageError}</span><button type="button" onClick={() => setListRefresh((value) => value + 1)} className="font-bold underline">تلاش دوباره</button></div>}
-      {channelFilter === 'sepidar' && <p role="status" className="rounded-lg border border-crm-g200 bg-crm-g50 px-3 py-2 text-xs leading-6 text-crm-g600">در این نسخه هیچ سند سپیداری با اتصال و شناسه قابل‌تأیید برای نمایش دریافت نشده است؛ سندی حدس یا ادغام نمی‌شود.</p>}
 
       {/* Table */}
-      <div className="bg-white border border-crm-g200 rounded-xl md:overflow-x-auto">
+      <div className="crm-inquiries-table bg-white md:overflow-x-auto">
         <table className="block md:table w-full text-right text-xs">
           <thead className="hidden md:table-header-group bg-crm-g50 border-b border-crm-g200 text-crm-g600">
             <tr>
@@ -549,7 +542,7 @@ export default function InquiriesInboxView({
             ) : filtered.length === 0 ? (
               <tr>
                 <td colSpan={6} className="py-10 text-center text-crm-g500">
-                  {channelFilter === 'sepidar' ? 'سندی با شناسه معتبر از سپیدار برای نمایش در دسترس نیست.' : 'درخواستی مطابق فیلتر انتخاب‌شده یافت نشد.'}
+                  درخواستی مطابق فیلتر انتخاب‌شده یافت نشد.
                 </td>
               </tr>
             ) : (
@@ -689,7 +682,7 @@ export default function InquiriesInboxView({
           </tbody>
         </table>
       </div>
-      <footer className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-crm-g200 bg-white px-3 py-2.5 text-xs text-crm-g600" aria-label="صفحه‌بندی کارتابل">
+      <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-crm-g200 bg-white px-2 py-2.5 text-xs text-crm-g600" aria-label="صفحه‌بندی کارتابل">
         <span>{toPersianDigits(pageTotal ? (page - 1) * pageSize + 1 : 0)} تا {toPersianDigits(Math.min(page * pageSize, pageTotal))} از {toPersianDigits(pageTotal)} مورد</span>
         <div className="flex items-center gap-2">
           <button type="button" disabled={page <= 1 || isPageLoading} onClick={() => setPage((value) => Math.max(1, value - 1))}
@@ -704,12 +697,12 @@ export default function InquiriesInboxView({
       {showCreateModal && (
         <div className="fixed inset-0 bg-crm-g900/50 z-50 flex items-center justify-center p-4 overflow-y-auto">
           <div className="bg-white rounded-xl border border-crm-g200 w-full max-w-2xl overflow-hidden shadow-xl my-6">
-            <div className="px-5 py-3.5 bg-[#2E2F33] text-white flex items-center justify-between">
+            <div className="px-5 py-3.5 bg-white border-b border-crm-line text-crm-ink-strong flex items-center justify-between">
               <h3 className="text-sm font-bold">ثبت استعلام جدید (چندکاناله و چندکالایی)</h3>
               <button
                 type="button"
                 onClick={() => setShowCreateModal(false)}
-                className="text-crm-g300 hover:text-white cursor-pointer"
+                className="text-crm-g600 hover:text-crm-ink-strong cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>

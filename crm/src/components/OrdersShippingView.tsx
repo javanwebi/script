@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { AuthenticatedSession, CrmBootstrapData } from '../types';
 import { crmApi } from '../services/crmApi';
+import { canViewModule } from '../navigation';
 import { formatPersianNumber, toPersianDigits } from '../utils/persian';
 
 interface OrdersShippingViewProps {
@@ -24,6 +25,7 @@ interface OrdersShippingViewProps {
   onOpenOrderDossier?: (orderId: string) => void;
   modulePageData?: any[];
   modulePageKey?: string;
+  onNavigate?: (route: string) => void;
 }
 
 const SUPPLY_STATUS_MAP: Record<string, string> = {
@@ -54,6 +56,7 @@ export default function OrdersShippingView({
   onOpenOrderDossier,
   modulePageData,
   modulePageKey,
+  onNavigate,
 }: OrdersShippingViewProps) {
   const [tab, setTab] = useState<'orders' | 'supply' | 'shipping' | 'returns'>(initialTab);
   // Sync tab with initialTab when route changes (e.g. navigating between orders-supply, orders-shipping)
@@ -96,6 +99,7 @@ export default function OrdersShippingView({
   const [retQuantities,setRetQuantities]=useState<Record<string,number>>({});
   const [returnReceiptNotes,setReturnReceiptNotes]=useState<Record<string,string>>({});
 
+  const allOrders = bootstrap.orders || [];
   const orders = modulePageKey === 'orders' && modulePageData ? modulePageData : bootstrap.orders || [];
   const supplyRequests = modulePageKey === 'supplyRequests' && modulePageData ? modulePageData : bootstrap.supplyRequests || [];
   const shipments = modulePageKey === 'shipments' && modulePageData ? modulePageData : bootstrap.shipments || [];
@@ -104,7 +108,7 @@ export default function OrdersShippingView({
   const approvedProformasWithoutOrder = (bootstrap.proformas || []).filter(
     (p) =>
       ['customer_approved', 'payment_completed'].includes(p.status) &&
-      !orders.some((o: any) => o.proformaId === p.id)
+      !allOrders.some((o: any) => o.proformaId === p.id)
   );
 
   const canIssueInvoice =
@@ -144,7 +148,7 @@ export default function OrdersShippingView({
   const handleCreateSupply = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      const order = orders.find((item: any) => item.id === supOrderId);
+      const order = allOrders.find((item: any) => item.id === supOrderId);
       const line = order?.items.find((item: any) => item.id === supLineId);
       if (!order || !line) {
         setNotice({ type: 'err', text: 'برای درخواست موجودی، سفارش و قلم واقعی آن را انتخاب کنید.' });
@@ -190,7 +194,7 @@ export default function OrdersShippingView({
       setNotice({ type: 'err', text: 'انتخاب سفارش الزامی است.' });
       return;
     }
-    const selectedOrder = orders.find((order: any) => order.id === shipOrderId);
+    const selectedOrder = allOrders.find((order: any) => order.id === shipOrderId);
     if (shipMethod === 'in_person_pickup' && selectedOrder?.supplyStatus !== 'ready') {
       setNotice({ type: 'err', text: 'تحویل حضوری فقط پس از اعلام آمادگی کامل انبار مجاز است.' });
       return;
@@ -252,7 +256,7 @@ export default function OrdersShippingView({
 
   const handleCreateReturn = async (e: React.FormEvent) => {
     e.preventDefault();
-    const ord = orders.find((o: any) => o.id === retOrderId);
+    const ord = allOrders.find((o: any) => o.id === retOrderId);
     if (!ord) { setNotice({ type: 'err', text: 'سفارش مرتبط را انتخاب کنید.' }); return; }
     const selected = retType==='order_cancel'?[]:(ord.items||[]).map((item:any)=>{
       const maximum=Math.max(0,Number(item.shippedQuantity||0)-Number(item.returnedQuantity||0));
@@ -280,38 +284,33 @@ export default function OrdersShippingView({
   return (
     <div className="p-4 sm:p-6 space-y-4 max-w-[1600px] mx-auto" dir="rtl">
       {/* Header + Tabs */}
-      <div className="bg-white border border-crm-g200 rounded-xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
+      <div className="crm-orders-heading flex flex-col gap-3">
         <div>
           <h1 className="text-base sm:text-lg font-bold text-crm-g900">
-            مدیریت سفارش‌ها، انبار و تأمین، ارسال و مرجوعی
+            {({orders:'سفارش‌ها',supply:'درخواست‌های تأمین',shipping:'ارسال و تحویل',returns:'لغو و مرجوعی'})[tab]}
           </h1>
           <p className="text-xs text-crm-g500 mt-0.5">
-            چرخه کامل پس از تایید پیش‌فاکتور تا تأمین کالا، ارسال جزئی/کامل، صدور فاکتور نهایی و خدمات پس از فروش
+            {({orders:'ثبت و پیگیری سفارش‌های تأییدشده',supply:'بررسی موجودی و تأمین اقلام سفارش',shipping:'پیگیری مرسوله تا تحویل',returns:'بررسی درخواست و دریافت کالای برگشتی'})[tab]}
           </p>
         </div>
 
-        <div className="flex items-center gap-1.5 flex-wrap">
-          {[
-            { id: 'orders', label: 'سفارش‌ها', icon: ShoppingCart, count: orders.length },
-            { id: 'supply', label: 'انبار و تأمین', icon: Package, count: supplyRequests.length },
-            { id: 'shipping', label: 'ارسال و تحویل', icon: Truck, count: shipments.length },
-            { id: 'returns', label: 'لغو و مرجوعی', icon: RotateCcw, count: returnsList.length },
-          ].map((t) => {
+        <div className="crm-source-tabs">
+          {([
+            { id: 'orders', route: 'orders', module: 'orders', label: 'سفارش‌ها', icon: ShoppingCart },
+            { id: 'supply', route: 'orders-supply', module: 'supply', label: 'انبار و تأمین', icon: Package },
+            { id: 'shipping', route: 'orders-shipping', module: 'shipping', label: 'ارسال و تحویل', icon: Truck },
+            { id: 'returns', route: 'orders-returns', module: 'returns', label: 'لغو و مرجوعی', icon: RotateCcw },
+          ] as const).filter(t => canViewModule(session.effective, t.module)).map((t) => {
             const Icon = t.icon;
             return (
               <button
                 key={t.id}
                 type="button"
-                onClick={() => setTab(t.id as any)}
-                className={`px-3 py-2 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors ${
-                  tab === t.id
-                    ? 'bg-[#2E2F33] text-white'
-                    : 'bg-crm-g100 text-crm-g700 hover:bg-crm-g200'
-                }`}
+                aria-current={tab === t.id ? 'page' : undefined}
+                onClick={() => { if (tab !== t.id) { if (onNavigate) onNavigate(t.route); else setTab(t.id); } }}
               >
-                <Icon className="w-3.5 h-3.5" />
+                <Icon className="w-4 h-4" />
                 <span>{t.label}</span>
-                <span className="text-[11px] opacity-80">({toPersianDigits(t.count)})</span>
               </button>
             );
           })}
@@ -506,7 +505,7 @@ export default function OrdersShippingView({
                     <tr key={s.id}>
                       <td className="py-3 px-3 font-mono font-bold text-crm-g700">
                         <div>{s.code}</div>
-                        {(() => { const linkedOrder = orders.find((order: any) => order.id === s.orderId); return linkedOrder ? <button type="button" onClick={() => onOpenOrderDossier?.(linkedOrder.id)} className="mt-1 text-[10px] font-sans text-crm-brand-hover underline">{linkedOrder.orderNumber} · {linkedOrder.customerName}</button> : <span className="text-[10px] font-sans text-crm-danger">پیوند سفارش نامعتبر</span>; })()}
+                        {(() => { const linkedOrder = allOrders.find((order: any) => order.id === s.orderId); return linkedOrder ? <button type="button" onClick={() => onOpenOrderDossier?.(linkedOrder.id)} className="mt-1 text-[10px] font-sans text-crm-brand-hover underline">{linkedOrder.orderNumber} · {linkedOrder.customerName}</button> : <span className="text-[10px] font-sans text-crm-danger">پیوند سفارش نامعتبر</span>; })()}
                       </td>
                       <td className="py-3 px-3">
                         <div className="font-bold text-crm-g900">{s.title}</div>
@@ -616,7 +615,7 @@ export default function OrdersShippingView({
                           <button
                             type="button"
                             onClick={() => {
-                              const ord = orders.find((o: any) => o.id === sh.orderId) || {
+                              const ord = allOrders.find((o: any) => o.id === sh.orderId) || {
                                 orderNumber: sh.orderNumber,
                                 customerName: sh.customerName,
                                 items: [],
@@ -932,7 +931,7 @@ export default function OrdersShippingView({
                   className="w-full px-3 py-2 border border-crm-g300 rounded-lg bg-white"
                 >
                   <option value="">انتخاب سفارش</option>
-                  {orders.map((o: any) => (
+                  {allOrders.map((o: any) => (
                     <option key={o.id} value={o.id}>
                       {o.orderNumber} — {o.customerName}
                     </option>
@@ -941,12 +940,12 @@ export default function OrdersShippingView({
               </div>
               <label className="block font-semibold">قلم واقعی سفارش
                 <select required value={supLineId} onChange={(e) => {
-                  const line = orders.find((order: any) => order.id === supOrderId)?.items.find((item: any) => item.id === e.target.value);
+                  const line = allOrders.find((order: any) => order.id === supOrderId)?.items.find((item: any) => item.id === e.target.value);
                   setSupLineId(e.target.value); setSupSku(line?.sku || ''); setSupTitle(line?.title || '');
                   setSupQty(line ? Math.max(1, Number(line.quantity) - Number(line.suppliedQuantity || 0)) : 1);
                 }} className="mt-1 w-full px-3 py-2 border border-crm-g300 rounded-lg bg-white" disabled={!supOrderId}>
                   <option value="">انتخاب کالا از سفارش</option>
-                  {(orders.find((order: any) => order.id === supOrderId)?.items || []).map((item: any) => <option key={item.id} value={item.id}>{item.title} · {item.sku || 'بدون SKU'} · تعداد {item.quantity}</option>)}
+                  {(allOrders.find((order: any) => order.id === supOrderId)?.items || []).map((item: any) => <option key={item.id} value={item.id}>{item.title} · {item.sku || 'بدون SKU'} · تعداد {item.quantity}</option>)}
                 </select>
               </label>
               <div className="grid grid-cols-2 gap-2">
@@ -988,26 +987,26 @@ export default function OrdersShippingView({
                 required
                 value={shipOrderId}
                 onChange={(e) => {
-                  const order = orders.find((item: any) => item.id === e.target.value);
+                  const order = allOrders.find((item: any) => item.id === e.target.value);
                   setShipOrderId(e.target.value);
                   setShipQuantities(Object.fromEntries((order?.items || []).map((item: any) => [item.id, Math.max(0, Number(item.quantity) - Number(item.shippedQuantity || 0))])));
                 }}
                 className="w-full px-3 py-2 border border-crm-g300 rounded-lg bg-white"
               >
                 <option value="">انتخاب سفارش *</option>
-                {orders.map((o: any) => (
+                {allOrders.map((o: any) => (
                   <option key={o.id} value={o.id}>
                     {o.orderNumber} — {o.customerName} · {['paid', 'credit_approved'].includes(o.financialStatus) ? 'مالی مجاز' : 'منتظر تأیید مالی'}
                   </option>
                 ))}
               </select>
               {shipOrderId && <fieldset className="rounded-lg border border-crm-g200 p-3 space-y-2"><legend className="px-1 font-bold">اقلام و تعداد تحویل از سفارش</legend>
-                {(orders.find((order: any) => order.id === shipOrderId)?.items || []).map((item: any) => {
+                {(allOrders.find((order: any) => order.id === shipOrderId)?.items || []).map((item: any) => {
                   const maximum = Math.max(0, Number(item.quantity) - Number(item.shippedQuantity || 0));
                   return <label key={item.id} className="flex items-center justify-between gap-3 rounded bg-crm-g50 p-2"><span className="min-w-0"><span className="block truncate font-semibold">{item.title}</span><span className="text-crm-g500">{item.sku || 'بدون SKU'} · باقیمانده {toPersianDigits(maximum)}</span></span><input aria-label={`تعداد ${item.title}`} type="number" min={0} max={maximum} value={shipQuantities[item.id] ?? 0} onChange={(event) => setShipQuantities((old) => ({...old, [item.id]: Math.min(maximum, Math.max(0, Number(event.target.value) || 0))}))} className="w-20 rounded border border-crm-g300 px-2 py-2 text-center" /></label>;
                 })}
               </fieldset>}
-              {shipOrderId && !['paid', 'credit_approved'].includes(orders.find((order: any) => order.id === shipOrderId)?.financialStatus) && <p role="alert" className="rounded-lg border border-crm-warning bg-crm-warning-soft p-3 text-crm-warning">ارسال این سفارش تا تأیید پرداخت یا اعتبار، از سمت سرور نیز مسدود است.</p>}
+              {shipOrderId && !['paid', 'credit_approved'].includes(allOrders.find((order: any) => order.id === shipOrderId)?.financialStatus) && <p role="alert" className="rounded-lg border border-crm-warning bg-crm-warning-soft p-3 text-crm-warning">ارسال این سفارش تا تأیید پرداخت یا اعتبار، از سمت سرور نیز مسدود است.</p>}
               <div className="grid grid-cols-2 gap-2">
                 <select
                   value={shipMethod}
@@ -1113,7 +1112,7 @@ export default function OrdersShippingView({
                 className="w-full px-3 py-2 border border-crm-g300 rounded-lg bg-white"
               >
                 <option value="">انتخاب سفارش مرتبط *</option>
-                {orders.map((o: any) => (
+                {allOrders.map((o: any) => (
                   <option key={o.id} value={o.id}>
                     {o.orderNumber} — {o.customerName}
                   </option>
@@ -1144,7 +1143,7 @@ export default function OrdersShippingView({
                 </select>
               </div>
               {retType!=='order_cancel'&&retOrderId&&<div className="space-y-2 max-h-44 overflow-y-auto rounded-lg border border-crm-g200 p-2">
-                {(orders.find((o:any)=>o.id===retOrderId)?.items||[]).map((item:any)=>{
+                {(allOrders.find((o:any)=>o.id===retOrderId)?.items||[]).map((item:any)=>{
                   const maximum=Math.max(0,Number(item.shippedQuantity||0)-Number(item.returnedQuantity||0));
                   return <label key={item.id} className="flex items-center justify-between gap-2 rounded bg-crm-g50 p-2">
                     <span className="min-w-0"><span className="block font-semibold truncate">{item.title}</span><span className="text-crm-g500">تحویل‌شده و مرجوع‌نشده: {toPersianDigits(maximum)}</span></span>
@@ -1159,7 +1158,7 @@ export default function OrdersShippingView({
                 type="number"
                 min={0}
                 aria-label="مبلغ پیشنهادی بازگشت وجه"
-                placeholder={'مبلغ پیشنهادی ('+(orders.find((o:any)=>o.id===retOrderId)?.currency==='IRR'?'ریال':'تومان')+')'}
+                placeholder={'مبلغ پیشنهادی ('+(allOrders.find((o:any)=>o.id===retOrderId)?.currency==='IRR'?'ریال':'تومان')+')'}
                 value={retRefund}
                 onChange={(e) => setRetRefund(Number(e.target.value))}
                 className="w-full px-3 py-2 border border-crm-g300 rounded-lg tabular-nums"

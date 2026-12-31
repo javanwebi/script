@@ -658,12 +658,12 @@ export default function CustomerDossierPage({
     <div className="flex-1 flex flex-col bg-[#F6F6F7] min-h-0 overflow-hidden" dir="rtl">
       {/* Top Breadcrumb & Primary Actions Bar */}
       <DossierTopBar
-        sectionLabel="اشخاص و شرکت‌ها"
+        sectionLabel="کارپوشه مشتریان"
         title={contact.name}
         subtitle={[
           contact.companyName,
           contact.customerCode ? `کد ${contact.customerCode}` : null,
-          `گرید ${contact.gradeCode || activePriceList?.code || 'E'}`,
+          (contact.gradeCode || activePriceList?.code) ? `گرید ${contact.gradeCode || activePriceList?.code}` : 'گرید تعیین نشده',
           contact.city,
         ]
           .filter(Boolean)
@@ -699,11 +699,11 @@ export default function CustomerDossierPage({
 
       {/* Customer workspace: one task-oriented section at a time. */}
       <nav aria-label="بخش‌های پرونده مشتری" className="shrink-0 bg-white border-b border-crm-g200 px-3 py-2 md:px-6">
-        <div className="max-w-[1440px] mx-auto grid grid-cols-3 sm:grid-cols-4 lg:flex lg:flex-wrap gap-1">
+        <div className="crm-dossier-tabs max-w-[1440px] mx-auto">
           {CUSTOMER_WORKSPACES.map(({id, label, icon: Icon}) => (
             <button type="button" key={id} aria-current={activeWorkspace === id ? 'page' : undefined}
               onClick={() => setActiveWorkspace(id)}
-              className={`min-h-11 flex flex-col lg:flex-row items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-xs lg:text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#E56B1E] ${activeWorkspace === id ? 'bg-crm-brand-soft text-[#A74813] font-bold' : 'text-crm-g600 hover:bg-crm-g50'}`}>
+              className="crm-dossier-tab">
               <Icon className="w-4 h-4 shrink-0" />
               <span className="text-center leading-snug">{label}</span>
             </button>
@@ -717,7 +717,6 @@ export default function CustomerDossierPage({
               <div className="bg-white border border-crm-g200 rounded-xl p-4 md:p-5 space-y-4">
                 <div>
                   <h2 className="font-bold text-base text-crm-g800">میز کار مشتری</h2>
-                  <p className="text-xs text-crm-g500 mt-1">کار بعدی را انتخاب کنید.</p>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {[
@@ -763,7 +762,7 @@ export default function CustomerDossierPage({
                       <div className="text-xs text-crm-g600 truncate mt-0.5">{contact.companyName}</div>
                     )}
                     <div className="text-[11px] text-crm-g500 mt-1 flex items-center gap-1.5 flex-wrap tabular-nums">
-                      <span>گرید {contact.gradeCode || activePriceList?.code || 'E'}</span>
+                      <span>{contact.gradeCode || activePriceList?.code ? 'گرید ' + (contact.gradeCode || activePriceList?.code) : 'گرید تعیین نشده'}</span>
                       <span aria-hidden="true">·</span>
                       <span>مسئول: {contact.owner || 'تعیین‌نشده'}</span>
                     </div>
@@ -1408,7 +1407,7 @@ export default function CustomerDossierPage({
                 <div className="flex items-center justify-between">
                   <span className="text-crm-g500">لیست قیمت فعال</span>
                   <span className="font-bold text-crm-g900">
-                    {activePriceList ? `${activePriceList.name} (گرید ${activePriceList.code})` : `گرید ${contact.gradeCode || 'E'}`}
+                    {activePriceList ? `${activePriceList.name} (گرید ${activePriceList.code})` : contact.gradeCode ? `گرید ${contact.gradeCode}` : 'گرید تعیین نشده'}
                   </span>
                 </div>
                 <div className="flex items-center justify-between">
