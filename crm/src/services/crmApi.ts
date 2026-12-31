@@ -1080,6 +1080,94 @@ export const crmApi = {
     }
     return data as { ok: boolean; data: any };
   },
+
+  // ==================== INVENTORY & FULFILLMENT API ====================
+  getInventoryLocations: () =>
+    requestJson<{ ok: boolean; data: any[] }>('/api/crm/inventory/locations'),
+  createInventoryLocation: (payload: any) =>
+    requestJson<{ ok: boolean; data: any }>('/api/crm/inventory/locations', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  getInventoryLedger: (params?: { sku?: string; limit?: number }) =>
+    requestJson<{ ok: boolean; data: any[] }>(
+      '/api/crm/inventory/ledger' +
+        (params ? '?' + new URLSearchParams(params as Record<string, string>) : '')
+    ),
+  adjustInventoryLedger: (payload: any) =>
+    requestJson<{ ok: boolean; data: any }>('/api/crm/inventory/ledger/adjust', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  getStockSummary: (params?: { sku?: string; location_id?: string }) =>
+    requestJson<{ ok: boolean; data: any[] }>(
+      '/api/crm/inventory/stock-summary' +
+        (params ? '?' + new URLSearchParams(params as Record<string, string>) : '')
+    ),
+  getInventoryReceipts: () =>
+    requestJson<{ ok: boolean; data: any[] }>('/api/crm/inventory/receipts'),
+  createInventoryReceipt: (payload: any) =>
+    requestJson<{ ok: boolean; data: any }>('/api/crm/inventory/receipts', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  getInventoryReservations: () =>
+    requestJson<{ ok: boolean; data: any[] }>('/api/crm/inventory/reservations'),
+  createInventoryReservation: (payload: any) =>
+    requestJson<{ ok: boolean; data: any }>('/api/crm/inventory/reservations', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  updateInventoryReservation: (id: string, payload: any) =>
+    requestJson<{ ok: boolean; data: any }>(`/api/crm/inventory/reservations/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+  getFulfillmentTasks: () =>
+    requestJson<{ ok: boolean; data: any[] }>('/api/crm/fulfillment/tasks'),
+  createFulfillmentTask: (payload: any) =>
+    requestJson<{ ok: boolean; data: any }>('/api/crm/fulfillment/tasks', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  updateFulfillmentTask: (id: string, payload: any) =>
+    requestJson<{ ok: boolean; data: any }>(`/api/crm/fulfillment/tasks/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+  getFulfillmentTaskItems: (taskId: string) =>
+    requestJson<{ ok: boolean; data: any[] }>(`/api/crm/fulfillment/tasks/${taskId}/items`),
+  updateFulfillmentTaskItem: (taskId: string, itemId: string, payload: any) =>
+    requestJson<{ ok: boolean; data: any }>(
+      `/api/crm/fulfillment/tasks/${taskId}/items/${itemId}`,
+      { method: 'PATCH', body: JSON.stringify(payload) }
+    ),
+  getProductCreationRequests: () =>
+    requestJson<{ ok: boolean; data: any[] }>('/api/crm/products/requests'),
+  createProductCreationRequest: (payload: any) =>
+    requestJson<{ ok: boolean; data: any }>('/api/crm/products/requests', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  updateProductCreationRequest: (id: string, payload: any) =>
+    requestJson<{ ok: boolean; data: any }>(`/api/crm/products/requests/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+  getInventoryDiscrepancies: () =>
+    requestJson<{ ok: boolean; data: any[] }>('/api/crm/inventory/discrepancies'),
+  createInventoryDiscrepancy: (payload: any) =>
+    requestJson<{ ok: boolean; data: any }>('/api/crm/inventory/discrepancies', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  getWarehouseExitChecks: () =>
+    requestJson<{ ok: boolean; data: any[] }>('/api/crm/warehouse/exit-checks'),
+  createWarehouseExitCheck: (payload: any) =>
+    requestJson<{ ok: boolean; data: any }>('/api/crm/warehouse/exit-checks', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
 };
 
 

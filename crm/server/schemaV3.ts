@@ -1521,4 +1521,278 @@ export function buildDefaultCardPipelines(now: string): CardPipelineRecord[] {
   ];
 }
 
+// ==================== V3.3 INVENTORY, RESERVATION & FULFILLMENT TABLES ====================
+
+export interface InventoryLocationRecord {
+  id: string;
+  source_binding?: string;
+  location_code: string;
+  warehouse_name: string;
+  zone_name?: string;
+  aisle_name?: string;
+  shelf_name?: string;
+  bin_name?: string;
+  description?: string;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface InventoryStockLedgerRecord {
+  id: number;
+  source_binding?: string;
+  sku: string;
+  location_id?: string;
+  warehouse_name: string;
+  event_type:
+    | 'receipt'
+    | 'reserve'
+    | 'release'
+    | 'ship'
+    | 'return'
+    | 'adjust'
+    | 'count'
+    | 'transfer_out'
+    | 'transfer_in';
+  quantity_delta: number;
+  quantity_after: number;
+  reference_type?: string;
+  reference_id?: string;
+  actor_user_id?: string;
+  actor_name?: string;
+  reason?: string;
+  note?: string;
+  created_at: string;
+}
+
+export interface InventoryReceiptRecord {
+  id: string;
+  source_binding?: string;
+  receipt_code: string;
+  supplier_name?: string;
+  purchase_reference?: string;
+  warehouse_name: string;
+  receipt_date: string;
+  status: 'draft' | 'received' | 'pending_invoice' | 'verified' | 'cancelled';
+  received_by_user_id?: string;
+  received_by_name?: string;
+  verified_by_user_id?: string;
+  verified_at?: string;
+  note?: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface InventoryReceiptItemRecord {
+  id: string;
+  source_binding?: string;
+  receipt_id: string;
+  sku: string;
+  title: string;
+  unit: string;
+  expected_qty: number;
+  received_qty: number;
+  unit_price_rial?: number;
+  condition_note?: string;
+  location_id?: string;
+  created_at: string;
+}
+
+export interface InventoryReservationRecord {
+  id: string;
+  source_binding?: string;
+  reservation_code: string;
+  order_id?: string;
+  contact_id?: string;
+  sku: string;
+  location_id?: string;
+  quantity_reserved: number;
+  status: 'active' | 'released' | 'expired' | 'fulfilled';
+  reserved_by_user_id?: string;
+  reserved_by_name?: string;
+  reserved_at: string;
+  expires_at?: string;
+  fulfilled_at?: string;
+  released_by_user_id?: string;
+  released_at?: string;
+  release_reason?: string;
+  note?: string;
+}
+
+export interface InventoryReservationItemRecord {
+  id: string;
+  reservation_id: string;
+  sku: string;
+  title: string;
+  unit: string;
+  quantity: number;
+  unit_price_rial?: number;
+  created_at: string;
+}
+
+export interface InventoryDiscrepancyRecord {
+  id: string;
+  source_binding?: string;
+  discrepancy_code: string;
+  sku: string;
+  location_id?: string;
+  system_qty: number;
+  physical_qty: number;
+  difference_qty: number;
+  reason_category:
+    | 'data_entry'
+    | 'theft'
+    | 'damage'
+    | 'expired'
+    | 'misplacement'
+    | 'system_error'
+    | 'other';
+  reason_details: string;
+  reported_by_user_id?: string;
+  reported_by_name?: string;
+  reported_at: string;
+  status: 'open' | 'investigating' | 'approved' | 'rejected' | 'resolved';
+  resolved_by_user_id?: string;
+  resolved_at?: string;
+  resolution_note?: string;
+  adjustment_ledger_id?: number;
+}
+
+export interface StockCountSessionRecord {
+  id: string;
+  source_binding?: string;
+  count_code: string;
+  warehouse_name: string;
+  status: 'planned' | 'in_progress' | 'completed' | 'cancelled';
+  counted_by_user_id?: string;
+  counted_by_name?: string;
+  started_at?: string;
+  completed_at?: string;
+  note?: string;
+}
+
+export interface StockCountItemRecord {
+  id: string;
+  session_id: string;
+  sku: string;
+  title: string;
+  location_id?: string;
+  system_qty: number;
+  counted_qty: number;
+  difference_qty: number;
+  recount_required: boolean;
+  note?: string;
+  created_at: string;
+}
+
+export interface WarehouseExitCheckRecord {
+  id: string;
+  source_binding?: string;
+  check_code: string;
+  order_id?: string;
+  shipment_id?: string;
+  checked_by_user_id?: string;
+  checked_by_name?: string;
+  checked_at: string;
+  status: 'pending' | 'passed' | 'failed' | 'rework';
+  items_checked: number;
+  items_passed: number;
+  items_failed: number;
+  failure_reason?: string;
+  note?: string;
+}
+
+export interface OrderFulfillmentTaskRecord {
+  id: string;
+  source_binding?: string;
+  task_code: string;
+  order_id: string;
+  contact_id?: string;
+  assigned_to_user_id?: string;
+  assigned_to_name?: string;
+  status:
+    | 'new'
+    | 'assigned'
+    | 'picking'
+    | 'quality_check'
+    | 'ready_for_shipping'
+    | 'shipped'
+    | 'completed'
+    | 'cancelled';
+  priority: 'low' | 'normal' | 'high' | 'urgent';
+  started_at?: string;
+  completed_at?: string;
+  created_by_user_id?: string;
+  created_by_name?: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface FulfillmentTaskItemRecord {
+  id: string;
+  task_id: string;
+  order_item_id?: string;
+  sku: string;
+  title: string;
+  quantity_requested: number;
+  quantity_picked: number;
+  quantity_checked: number;
+  quantity_shipped: number;
+  location_id?: string;
+  supply_status:
+    | 'needs_check'
+    | 'available'
+    | 'reserved'
+    | 'shortage'
+    | 'needs_procurement'
+    | 'procuring'
+    | 'ready_for_delivery'
+    | 'out_of_stock';
+  quality_status: 'pending' | 'passed' | 'failed' | 'rework';
+  note?: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ProductCreationRequestRecord {
+  id: string;
+  source_binding?: string;
+  request_code: string;
+  proposed_name: string;
+  brand?: string;
+  specifications?: string;
+  unit: string;
+  category?: string;
+  supplier_name?: string;
+  image_url?: string;
+  reason: string;
+  requested_by_user_id?: string;
+  requested_by_name?: string;
+  requested_at: string;
+  status:
+    | 'pending_identification'
+    | 'under_review'
+    | 'approved'
+    | 'rejected'
+    | 'created_in_sepidar';
+  reviewed_by_user_id?: string;
+  reviewed_by_name?: string;
+  reviewed_at?: string;
+  sepidar_product_id?: string;
+  sepidar_synced_at?: string;
+  rejection_reason?: string;
+  note?: string;
+}
+
+export interface ProductApprovalHistoryRecord {
+  id: number;
+  request_id: string;
+  from_status?: string;
+  to_status: string;
+  actor_user_id?: string;
+  actor_name?: string;
+  reason?: string;
+  created_at: string;
+}
+
 

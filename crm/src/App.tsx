@@ -15,9 +15,8 @@ import {
   DossierEntityType,
   PinnedRecord,
 } from './types';
-import Sidebar from './components/Sidebar';
-import TopHeader, { TopNotificationItem } from './components/TopHeader';
 import AuthGate from './components/AuthGate';
+import { CrmLayout } from './components/layouts/CrmLayout';
 import { crmApi, getAuthToken, setAuthToken, setOnUnauthorizedHandler } from './services/crmApi';
 import { FormScopedDirtyTracker } from './services/formScopedDirtyTracker';
 import { mergeBootstrapSections } from './services/bootstrapDelta';
@@ -32,6 +31,7 @@ const SalesDashboardView = lazy(() => import('./components/SalesDashboardView'))
 const InquiriesInboxView = lazy(() => import('./components/InquiriesInboxView'));
 const QuickSaleModal = lazy(() => import('./components/QuickSaleModal'));
 const OrdersShippingView = lazy(() => import('./components/OrdersShippingView'));
+const SupplyView = lazy(() => import('./components/SupplyView').then(m => ({ default: m.SupplyView })));
 const FinanceView = lazy(() => import('./components/FinanceView'));
 const StaffRolesView = lazy(() => import('./components/StaffRolesView'));
 const AutomationView = lazy(() => import('./components/AutomationView'));
@@ -629,6 +629,13 @@ export default function App() {
 
   const stages = currentPipeline?.stages || [];
 
+  type TopNotificationItem = {
+    id: string;
+    title: string;
+    time: string;
+    targetModule: string;
+  };
+
   // Real dynamic notifications derived from backend notifications + live state
   const liveNotifications = useMemo<TopNotificationItem[]>(() => {
     const items: TopNotificationItem[] = [];
@@ -1010,87 +1017,29 @@ export default function App() {
         </div>
       )}
 
-      {/* Right Navigation Sidebar */}
-      <Sidebar
-        isExpanded={isSidebarExpanded}
-        onToggleExpand={() => setIsSidebarExpanded(!isSidebarExpanded)}
-        activeItem={activeNavModule}
-        onSelectItem={(item) => {
-          setActiveNavModule(item);
+      <CrmLayout
+        session={session}
+        activeModule={activeNavModule}
+        onNavigate={(mod) => {
+          setActiveNavModule(mod);
           setActiveDossier(null);
           setIsEditingPipeline(false);
-          if (window.matchMedia('(max-width: 767px)').matches) setIsSidebarExpanded(false);
         }}
-        effectiveAuth={session.effective}
-        warningDealsCount={warningDealsCount}
-        proformasBadgeCount={proformasBadgeCount}
-        sepidarQueueBadgeCount={sepidarQueueBadgeCount}
-        inquiriesBadgeCount={inquiriesBadgeCount}
-        approvalsBadgeCount={approvalsBadgeCount}
-      />
-
-      {/* Main Content Area */}
-      <div
-        className={`flex-1 flex flex-col transition-all duration-300 ease-in-out ${
-          isSidebarExpanded ? 'mr-0 md:mr-64' : 'mr-16 md:mr-16'
-        }`}
+        onLogout={handleLogout}
+        isSidebarExpanded={isSidebarExpanded}
+        onToggleExpand={() => setIsSidebarExpanded(!isSidebarExpanded)}
+        notifications={liveNotifications}
+        onMarkAllRead={async () => {
+          try {
+            await crmApi.markAllNotificationsRead();
+            await refreshBootstrap();
+          } catch {
+            // ignore
+          }
+        }}
+        pinnedRecords={bootstrap.pinnedRecords || []}
+        onOpenPinnedRecord={openDossier}
       >
-        <TopHeader
-          onToggleSidebar={() => setIsSidebarExpanded(!isSidebarExpanded)}
-          onOpenQuickAdd={(type) => {
-            if (type === 'deal') {
-              setEditingDeal(null);
-              setIsAddDealModalOpen(true);
-              return;
-            }
-            setActiveDossier(null);
-            setActiveNavModule(type === 'activity' ? 'activities' : 'contacts');
-            if (window.matchMedia('(max-width: 767px)').matches) setIsSidebarExpanded(false);
-          }}
-          onOpenQuickSale={() => setIsQuickSaleOpen(true)}
-          onOpenQuickCallLog={() => setIsQuickCallLogOpen(true)}
-          onSearchQuery={(q) => setSearchQuery(q)}
-          searchQuery={searchQuery}
-          notifications={liveNotifications}
-          session={session}
-          onLogout={handleLogout}
-          onMarkAllRead={async () => {
-            try {
-              await crmApi.markAllNotificationsRead();
-              await refreshBootstrap();
-            } catch {
-              // ignore
-            }
-          }}
-          onNavigate={(mod) => {
-            setActiveNavModule(mod);
-            setActiveDossier(null);
-            setIsEditingPipeline(false);
-          }}
-          pinnedRecords={bootstrap.pinnedRecords || []}
-          onOpenPinnedRecord={(type, id) => openDossier(type, id)}
-          onUnpinRecord={async (pin: PinnedRecord) => {
-            try {
-              await crmApi.togglePin({
-                entityType: pin.entityType,
-                entityId: pin.entityId,
-                title: pin.title,
-                subtitle: pin.subtitle,
-              });
-              await refreshBootstrap();
-              showToast('از پین‌شده‌ها برداشته شد.');
-            } catch (err: any) {
-              showToast(err?.message || 'خطا در بروزرسانی پین', 'error');
-            }
-          }}
-        />
-
-        {refreshState === 'connection_error' && (
-          <div className="mx-4 mt-2 text-xs text-rose-700" role="status" aria-live="polite" dir="rtl">
-            اتصال موقتاً قطع شده؛ تلاش برای اتصال مجدد به‌صورت خودکار ادامه دارد.
-          </div>
-        )}
-
         {!activeDossier && activeModulePageConfig && <ModulePageToolbar
           config={activeModulePageConfig}
           query={modulePage.query}
@@ -1196,6 +1145,7 @@ export default function App() {
                     <OrderDossierPage
                       order={order}
                       bootstrap={bootstrap}
+                      session={session}
                       isPinned={isRecordPinned('order', order.id)}
                       onTogglePin={() =>
                         void handleTogglePinEntity(
@@ -1221,6 +1171,7 @@ export default function App() {
                     <ProformaDossierPage
                       proforma={pf}
                       bootstrap={bootstrap}
+                      session={session}
                       isPinned={isRecordPinned('proforma', pf.id)}
                       onTogglePin={() =>
                         void handleTogglePinEntity(
@@ -1278,6 +1229,15 @@ export default function App() {
                 }
                 onRefresh={refreshBootstrap}
                 onOpenOrderDossier={(orderId) => openDossier('order', orderId)}
+              />
+            </main>
+          ) : activeNavModule === 'supply' ? (
+            <main className="flex-1 overflow-auto">
+              <SupplyView
+                bootstrap={bootstrap}
+                session={session}
+                onRefresh={refreshBootstrap}
+                onNavigate={(mod) => setActiveNavModule(mod)}
               />
             </main>
           ) : activeNavModule === 'finance' ? (
@@ -1686,7 +1646,7 @@ export default function App() {
           )}
 
         </Suspense>
-      </div>
+      </CrmLayout>
     </div>
   );
 }

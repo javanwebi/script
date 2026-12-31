@@ -218,29 +218,33 @@ test('expands role permission maps into one relational row per module action', (
 });
 
 
-test('the complete 134-table migration and field map resolve without orphaned parent paths', () => {
+test('the complete 148-table migration and field map resolve without orphaned parent paths', () => {
   const here = path.dirname(fileURLToPath(import.meta.url));
-  const migration = fs.readFileSync(path.join(here, '../database/migrations/0001_crm_relational_foundation.sql'), 'utf8');
+  const migrationDir = path.join(here, '../database/migrations');
+  const migration = ['0001_crm_relational_foundation.sql', '0019_crm_inventory_reservation.sql', '0020_crm_order_fulfillment.sql']
+    .map((name) => fs.readFileSync(path.join(migrationDir, name), 'utf8'))
+    .join('\n');
   const mapping = fs.readFileSync(path.join(here, '../docs/POSTGRESQL_FIELD_MAPPING.md'), 'utf8');
   const rules = parseRelationalMapping(mapping);
   const tables = new Map<string, RelationalTableMeta>();
-  const blocks = [...migration.matchAll(/CREATE TABLE crm\."([^"]+)" \(([\s\S]*?)\n\);/g)];
+  const blocks = [...migration.matchAll(/CREATE TABLE(?: IF NOT EXISTS)? crm\.(?:"([^"]+)"|([a-zA-Z0-9_]+)) \(([\s\S]*?)\n\);/g)];
   for (const match of blocks) {
-    const name = match[1];
-    const body = match[2];
+    const name = match[1] || match[2];
+    const body = match[3];
     const columns = new Map<string, { nullable: boolean; hasDefault: boolean; identity: boolean }>();
     const primaryKey: string[] = [];
     const foreignKeys: Array<{ column: string; referencedTable: string; referencedColumn: string }> = [];
     for (const line of body.split('\n')) {
-      const column = line.trim().match(/^"([^"]+)"\s+(.+?)(?:,)?$/);
-      if (column && !/^(CONSTRAINT|FOREIGN|UNIQUE|CHECK|PRIMARY)/i.test(column[1])) {
-        const definition = column[2];
-        columns.set(column[1], {
+      const column = line.trim().match(/^(?:"([^"]+)"|([a-zA-Z_][a-zA-Z0-9_]*))\s+(.+?)(?:,)?$/);
+      const columnName = column?.[1] || column?.[2];
+      if (column && columnName && !/^(CONSTRAINT|FOREIGN|UNIQUE|CHECK|PRIMARY)/i.test(columnName)) {
+        const definition = column[3];
+        columns.set(columnName, {
           nullable: !/\bNOT NULL\b/i.test(definition),
           hasDefault: /\bDEFAULT\b/i.test(definition),
           identity: /\bIDENTITY\b/i.test(definition),
         });
-        if (/\bPRIMARY KEY\b/i.test(definition)) primaryKey.push(column[1]);
+        if (/\bPRIMARY KEY\b/i.test(definition)) primaryKey.push(columnName);
       }
       const fk = line.match(/FOREIGN KEY\s*\("([^"]+)"\)\s*REFERENCES\s+crm\."([^"]+)"\s*\("([^"]+)"\)/i);
       if (fk) foreignKeys.push({ column: fk[1], referencedTable: fk[2], referencedColumn: fk[3] });
@@ -256,8 +260,8 @@ test('the complete 134-table migration and field map resolve without orphaned pa
     if (snapshot[root.key] === undefined) snapshot[root.key] = root.each ? [] : {};
   }
   const specs = buildRelationalTableSpecs(rules, tables, snapshot);
-  assert.equal(blocks.length, 134);
-  assert.equal(specs.size, 131);
+  assert.equal(blocks.length, 148);
+  assert.equal(specs.size, 145);
   for (const spec of specs.values()) {
     if (spec.parent) assert.ok(specs.has(spec.parent.referencedTable), 'missing mapped parent table for ' + spec.name);
   }

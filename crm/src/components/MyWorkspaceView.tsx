@@ -276,12 +276,12 @@ export default function MyWorkspaceView({
   };
 
   return (
-    <div className="p-4 sm:p-6 space-y-5 max-w-[1600px] mx-auto" dir="rtl">
+    <div className="crm-workspace-page p-3 sm:p-5 xl:p-7 space-y-5 max-w-[1600px] mx-auto" dir="rtl">
       {/* Header Row */}
-      <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="crm-workspace-hero bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2.5 flex-wrap">
-            <h1 className="text-lg font-bold text-slate-900">
+            <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">
               میزکار عملیاتی — {session.user.fullName}
             </h1>
             <span className="text-xs px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 font-medium">
@@ -335,8 +335,8 @@ export default function MyWorkspaceView({
       )}
 
       {/* Company Launch & Onboarding Checklist + 1-Click Excel Templates & Safe Factory Reset */}
-      <div className="bg-white border border-[#f3d9c3] rounded-xl overflow-hidden">
-        <div className="px-4 py-3 bg-[#fdf3ec]/70 border-b border-[#f3d9c3] flex flex-wrap items-center justify-between gap-3">
+      <div className="crm-workspace-section bg-white border border-slate-200 rounded-2xl overflow-hidden">
+        <div className="px-4 py-3.5 bg-orange-50/70 border-b border-orange-100 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <CheckCircle2 className="w-5 h-5 text-[#E56B1E]" />
             <div>
@@ -473,7 +473,7 @@ export default function MyWorkspaceView({
         <button
           type="button"
           onClick={() => onNavigate('inquiries')}
-          className="bg-white border border-slate-200 rounded-xl p-4 text-right hover:border-[#E56B1E] transition-colors cursor-pointer"
+          className="crm-workspace-kpi bg-white border border-slate-200 rounded-xl p-4 text-right hover:border-[#E56B1E] transition-colors cursor-pointer"
         >
           <div className="flex items-center justify-between text-slate-500 text-xs">
             <span>استعلام‌های باز</span>
@@ -492,7 +492,7 @@ export default function MyWorkspaceView({
         <button
           type="button"
           onClick={() => onNavigate('proformas')}
-          className="bg-white border border-slate-200 rounded-xl p-4 text-right hover:border-[#E56B1E] transition-colors cursor-pointer"
+          className="crm-workspace-kpi bg-white border border-slate-200 rounded-xl p-4 text-right hover:border-[#E56B1E] transition-colors cursor-pointer"
         >
           <div className="flex items-center justify-between text-slate-500 text-xs">
             <span>پیش‌فاکتورهای جاری</span>
@@ -509,7 +509,7 @@ export default function MyWorkspaceView({
         <button
           type="button"
           onClick={() => onNavigate('orders')}
-          className="bg-white border border-slate-200 rounded-xl p-4 text-right hover:border-[#E56B1E] transition-colors cursor-pointer"
+          className="crm-workspace-kpi bg-white border border-slate-200 rounded-xl p-4 text-right hover:border-[#E56B1E] transition-colors cursor-pointer"
         >
           <div className="flex items-center justify-between text-slate-500 text-xs">
             <span>سفارش‌های فعال</span>
@@ -528,7 +528,7 @@ export default function MyWorkspaceView({
         <button
           type="button"
           onClick={() => onNavigate('activities')}
-          className="bg-white border border-slate-200 rounded-xl p-4 text-right hover:border-[#E56B1E] transition-colors cursor-pointer"
+          className="crm-workspace-kpi bg-white border border-slate-200 rounded-xl p-4 text-right hover:border-[#E56B1E] transition-colors cursor-pointer"
         >
           <div className="flex items-center justify-between text-slate-500 text-xs">
             <span>فعالیت‌های باز</span>
@@ -545,7 +545,7 @@ export default function MyWorkspaceView({
         <button
           type="button"
           onClick={() => onNavigate('contacts')}
-          className="bg-white border border-slate-200 rounded-xl p-4 text-right hover:border-[#E56B1E] transition-colors cursor-pointer"
+          className="crm-workspace-kpi bg-white border border-slate-200 rounded-xl p-4 text-right hover:border-[#E56B1E] transition-colors cursor-pointer"
         >
           <div className="flex items-center justify-between text-slate-500 text-xs">
             <span>مشتریان در دسترس</span>

@@ -84,6 +84,7 @@ import { startSepidyarV1SyncWorker } from './server/sepidyarV1SyncService.ts';
 import { createSepidarCustomerImportRouter } from './server/routes/sepidarCustomerImportRoutes.ts';
 import { createSepidarProformaQueueRouter } from './server/routes/sepidarProformaQueueRoutes.ts';
 import { createModuleDataRouter } from './server/routes/moduleDataRoutes.ts';
+import { createInventoryFulfillmentRouter } from './server/routes/inventoryFulfillmentRoutes.ts';
 import { crmAuthorizationMiddleware } from './server/authorization.ts';
 import { crmRevisionGeneration, waitForCrmRevision } from './server/revisionSignal.ts';
 import { makeBootstrapDelta } from './server/bootstrapDelta.ts';
@@ -203,6 +204,7 @@ app.use(createDossierRouter());
 // Sepidar previews use existing GET-only service contracts. The import/apply route is never mounted.
 app.use(createSepidarCustomerImportRouter({ statusOnly: true, allowProvisionedResources: true }));
 app.use(createSepidarProformaQueueRouter());
+app.use(createInventoryFulfillmentRouter());
 
 // Enforce staff authentication globally on internal CRM, integrations (non-webhook), and legacy SMS routes
 app.use((req, res, next) => {
@@ -656,7 +658,11 @@ app.get('/api/crm/database-backup', (req, res) => {
 // ==================== CONTACTS CRUD + BULK + PORTAL PROVISIONING ====================
 app.get('/api/crm/contacts', (req, res) => {
   const db = crmRepo.read();
-  const scoped = req.staffAuth ? filterRecordsByDataScope(req.staffAuth, db.contacts, db) : db.contacts;
+  let scoped = req.staffAuth ? filterRecordsByDataScope(req.staffAuth, db.contacts, db) : db.contacts;
+  // Archived contacts are excluded from active views unless explicitly requested.
+  if (req.query.includeArchived !== 'true') {
+    scoped = scoped.filter((c: any) => !c.isArchived);
+  }
   res.json({ ok: true, data: scoped });
 });
 
@@ -771,14 +777,25 @@ app.patch('/api/crm/contacts/:id', async (req, res) => {
   }
 
   const prev = db.contacts[idx];
+
+  // Sepidar-owned fields must never be overwritten by CRM edits.
+  // These fields are source-of-truth from Sepidar and are managed only by sync.
+  const SEPIDAR_OWNED_FIELDS = ['sourceSystem', 'externalId', 'externalRevision', 'lastExternalSyncAt'];
+  const safePatch = { ...patch };
+  if (prev.sourceSystem === 'sepidyar_v1') {
+    for (const field of SEPIDAR_OWNED_FIELDS) {
+      delete safePatch[field];
+    }
+  }
+
   let gradeChanged = false;
   let paymentChanged = false;
 
   let nextPriceListId = prev.priceListId;
   let nextGradeCode = prev.gradeCode;
-  if (patch.priceListId || patch.gradeCode) {
+  if (safePatch.priceListId || safePatch.gradeCode) {
     const foundPL = db.priceLists.find(
-      (p) => p.id === patch.priceListId || p.code === patch.gradeCode
+      (p) => p.id === safePatch.priceListId || p.code === safePatch.gradeCode
     );
     if (foundPL) {
       if (foundPL.id !== prev.priceListId) gradeChanged = true;
@@ -787,26 +804,49 @@ app.patch('/api/crm/contacts/:id', async (req, res) => {
     }
   }
 
-  const nextPaymentProfile = patch.paymentProfile
-    ? { ...prev.paymentProfile, ...patch.paymentProfile }
+  const nextPaymentProfile = safePatch.paymentProfile
+    ? { ...prev.paymentProfile, ...safePatch.paymentProfile }
     : prev.paymentProfile;
 
-  if (patch.paymentProfile) {
+  if (safePatch.paymentProfile) {
     paymentChanged = true;
+  }
+
+  // Handle archiving
+  let now = new Date().toISOString();
+  let nextIsArchived = prev.isArchived;
+  let nextArchivedAt = prev.archivedAt;
+  let nextArchivedBy = prev.archivedBy;
+  let nextArchiveReason = prev.archiveReason;
+  if (safePatch.isArchived !== undefined) {
+    nextIsArchived = Boolean(safePatch.isArchived);
+    if (nextIsArchived && !prev.isArchived) {
+      nextArchivedAt = now;
+      nextArchivedBy = req.staffAuth?.user.fullName || 'سیستم';
+      nextArchiveReason = safePatch.archiveReason || undefined;
+    } else if (!nextIsArchived && prev.isArchived) {
+      nextArchivedAt = undefined;
+      nextArchivedBy = undefined;
+      nextArchiveReason = undefined;
+    }
   }
 
   const updated: ContactRecord = {
     ...prev,
-    ...patch,
+    ...safePatch,
     id: prev.id,
-    mobile: patch.mobile !== undefined ? normalizeDigits(patch.mobile) : prev.mobile,
+    mobile: safePatch.mobile !== undefined ? normalizeDigits(safePatch.mobile) : prev.mobile,
     priceListId: nextPriceListId,
     gradeCode: nextGradeCode,
     paymentProfile: nextPaymentProfile,
-    portalAccount: patch.portalAccount
-      ? { ...prev.portalAccount, ...patch.portalAccount }
+    portalAccount: safePatch.portalAccount
+      ? { ...prev.portalAccount, ...safePatch.portalAccount }
       : prev.portalAccount,
-    updatedAt: new Date().toISOString(),
+    isArchived: nextIsArchived,
+    archivedAt: nextArchivedAt,
+    archivedBy: nextArchivedBy,
+    archiveReason: nextArchiveReason,
+    updatedAt: now,
   };
 
   crmRepo.update((d) => {
