@@ -63,21 +63,15 @@ export const SALES_CYCLE_TRANSITIONS: Record<ProformaStatus, SalesCycleAction[]>
   ],
   proforma_draft: [
     { id: 'send_proforma', label: 'ارسال به مشتری', from: 'proforma_draft', to: 'proforma_sent', requires: ['sales'], icon: ArrowLeft },
-    { id: 'request_revision', label: 'درخواست اصلاح', from: 'proforma_draft', to: 'revision_requested', requires: ['sales', 'admin'], icon: AlertTriangle },
   ],
-  proforma_sent: [
-    { id: 'customer_approve', label: 'تأیید مشتری', from: 'proforma_sent', to: 'customer_approved', requires: ['customer'], icon: CheckCircle2 },
-    { id: 'request_revision_sent', label: 'درخواست اصلاح', from: 'proforma_sent', to: 'revision_requested', requires: ['sales', 'admin'], icon: AlertTriangle },
-    { id: 'expire_proforma', label: 'ثبت انقضا', from: 'proforma_sent', to: 'expired', requires: ['sales'], icon: Clock },
-  ],
+  // Customer approval is performed in the customer portal, not by a staff-side shortcut.
+  proforma_sent: [],
   customer_approved: [
-    { id: 'complete_payment', label: 'ثبت و بررسی پرداخت', from: 'customer_approved', to: 'payment_completed', requires: ['finance', 'sales'], icon: DollarSign },
-    { id: 'request_revision_approved', label: 'درخواست اصلاح', from: 'customer_approved', to: 'revision_requested', requires: ['admin'], icon: AlertTriangle },
+    { id: 'complete_payment', label: 'ثبت و بررسی پرداخت', from: 'customer_approved', to: 'payment_completed', requires: ['finance'], icon: DollarSign },
   ],
-  revision_requested: [
-    { id: 'revise_proforma', label: 'ثبت نسخه اصلاح‌شده', from: 'revision_requested', to: 'proforma_draft', requires: ['sales'], icon: FileText },
-    { id: 'reject_revision', label: 'رد درخواست اصلاح', from: 'revision_requested', to: 'rejected', requires: ['admin'], icon: AlertTriangle },
-  ],
+  // Revision requests and expiry require their own backend workflow and are intentionally
+  // not presented as executable actions until those endpoints are wired end-to-end.
+  revision_requested: [],
   payment_completed: [
     { id: 'issue_final_invoice', label: 'ثبت فاکتور نهایی', from: 'payment_completed', to: 'final_invoice_issued', requires: ['finance'], icon: ShoppingCart },
   ],
