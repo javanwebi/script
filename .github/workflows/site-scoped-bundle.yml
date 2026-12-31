@@ -1,0 +1,47 @@
+name: Website scoped bundle rehearsal
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'ops/build-site-scoped-bundle.py'
+      - 'ops/test_build_site_scoped_bundle.py'
+      - '.github/workflows/site-scoped-bundle.yml'
+  workflow_dispatch:
+    inputs:
+      deployed_base:
+        description: Exact currently running website commit
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Scope and archive contract tests
+        run: python3 ops/test_build_site_scoped_bundle.py
+  rehearse:
+    if: github.event_name == 'workflow_dispatch'
+    needs: validate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Build non-deployable code-only rehearsal archive
+        env:
+          DEPLOYED_BASE: ${{ inputs.deployed_base }}
+        run: python3 ops/build-site-scoped-bundle.py --base "$DEPLOYED_BASE" --target "$GITHUB_SHA" --output website-code-rehearsal.zip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run lint
+      - run: npm run test:portal
+      - uses: actions/upload-artifact@v4
+        with:
+          name: website-code-rehearsal-${{ github.sha }}
+          path: website-code-rehearsal.zip
+          if-no-files-found: error
