@@ -445,6 +445,10 @@ Source commit: `628ddbd2450286f9ce828de07bbce194cce3a310`. This draft maps all 6
 - contacts[].updatedAt -> contacts.updated_at
 - contacts[].accentColor -> contacts.accent_color
 - contacts[].isStarred -> contacts.is_starred
+- contacts[].isArchived -> contacts.is_archived
+- contacts[].archivedAt -> contacts.archived_at
+- contacts[].archivedBy -> contacts.archived_by
+- contacts[].archiveReason -> contacts.archive_reason
 - contacts[].customFields -> contacts_custom_fields (typed custom field values)
 - contacts[].recurringFollowup.enabled -> contacts.recurring_followup_enabled
 - contacts[].recurringFollowup.intervalDays -> contacts.recurring_followup_interval_days

@@ -1,0 +1,28 @@
+# Ordered CRM migration chain (one file per line, relative to crm/database/migrations).
+# Every disposable/fixture database must receive this exact chain, in order, before
+# any test that depends on its tables. Migrations are additive and idempotent.
+# Production DDL requires a reviewed plan, verified backup and explicit owner approval.
+0001_crm_relational_foundation.sql
+0002_crm_shipping_catalog.sql
+0003_crm_quote_checkout.sql
+0004_crm_checkout_settlement.sql
+0005_crm_website_price_policy.sql
+0006_crm_sepidar_sync.sql
+0007_crm_sepidar_customer_links.sql
+0008_crm_return_receipt.sql
+0009_crm_website_inquiry_nullable_price_list.sql
+010_crm_event_outbox_realtime.sql
+011_crm_event_outbox_notify_trigger.sql
+0010_crm_sepidyar_v1_sync.sql
+0011_crm_sepidar_unlimited_resource_selection.sql
+0012_crm_sepidyar_v1_contact_source.sql
+0013_crm_sepidyar_v1_operational_reference_tables.sql
+0014_crm_sepidyar_v1_approved_http_origin.sql
+0015_crm_sepidyar_v1_all_reference_data.sql
+0016_crm_sepidyar_v1_sales_documents.sql
+0017_crm_sepidyar_v1_document_stocks.sql
+0018_crm_sepidyar_v1_proforma_delivery.sql
+0019_crm_inventory_reservation.sql
+0020_crm_order_fulfillment.sql
+0021_crm_sepidyar_v1_document_deletions.sql
+0022_crm_contact_archiving.sql

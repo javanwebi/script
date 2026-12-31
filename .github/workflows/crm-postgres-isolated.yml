@@ -58,19 +58,32 @@ jobs:
           cache: npm
       - name: Install repository dependencies
         run: npm ci
-      - name: Prepare disposable CRM databases and apply the isolated schema
+      - name: Prepare disposable CRM databases and apply the complete ordered migration chain
         run: |
           createdb sanatpish_crm
           createdb sanatpish_crm_runtime_ci
-          psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/migrations/0001_crm_relational_foundation.sql
+          export MIGRATION_DATABASE_URL=postgresql://postgres:ci_only_not_production@127.0.0.1:5432/sanatpish_crm
+          # Stage 1: foundation, then its verification at the 0001 schema state.
+          node crm/scripts/apply-crm-migration-chain.mjs --through 0001_crm_relational_foundation.sql
           psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -c "INSERT INTO crm.schema_metadata(id,schema_version,storage_engine,supabase_compatible,updated_at,admin_claimed) VALUES(1,'3.0.0','postgresql',true,now()::text,false)"
           psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/tests/verify_foundation.sql
+          # Stage 2: shipping and checkout migrations, each verified at its own stage.
+          node crm/scripts/apply-crm-migration-chain.mjs --from 0002_crm_shipping_catalog.sql --through 0002_crm_shipping_catalog.sql
+          psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/tests/verify_shipping_catalog.sql
+          node crm/scripts/apply-crm-migration-chain.mjs --from 0003_crm_quote_checkout.sql --through 0003_crm_quote_checkout.sql
+          psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/tests/verify_quote_checkout.sql
+          # Stage 3: the remaining chain in order (through 0022).
+          node crm/scripts/apply-crm-migration-chain.mjs --from 0004_crm_checkout_settlement.sql
       - name: Verify website inquiry recovery on real PostgreSQL (shared adopted store, no price list, FK intact)
         env:
           CRM_WEBSITE_RECOVERY_TEST_DATABASE_URL: postgresql://postgres:ci_only_not_production@127.0.0.1:5432/sanatpish_crm
         run: node --import tsx --test crm/tests/crm-postgres-website-inquiry-recovery.integration.test.ts
       - name: Verify CRM mapping, snapshot reconstruction, and request adapter
         run: node --import tsx --test crm/tests/crm-relational-mapper.test.ts crm/tests/crm-relational-snapshot.test.ts crm/tests/crm-postgres-runtime-adapter.test.ts crm/tests/crm-postgres-config.test.ts
+      - name: Reset the disposable CRM fixture to a pristine migrated database for the round-trip
+        env:
+          MIGRATION_DATABASE_URL: postgresql://postgres:ci_only_not_production@127.0.0.1:5432/sanatpish_crm
+        run: bash crm/scripts/reset-crm-fixture-database.sh
       - name: Verify complete CRM data round-trip using the isolated PostgreSQL database
         env:
           CRM_ROUNDTRIP_TEST_DATABASE_URL: postgresql://postgres:ci_only_not_production@127.0.0.1:5432/sanatpish_crm
@@ -93,32 +106,20 @@ jobs:
             tail -n 70 "$RUNNER_TEMP/crm-postgres-runtime.log" | tr '\n' ' ' | cut -c1-3500 | sed 's/^/::error title=CRM PostgreSQL runtime failure::/'
           fi
           exit "$status"
-      - name: Verify additive shipping and sales checkout schema migrations
-        run: |
-          psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/migrations/0002_crm_shipping_catalog.sql
-          psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/tests/verify_shipping_catalog.sql
-          psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/migrations/0003_crm_quote_checkout.sql
-          psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/tests/verify_quote_checkout.sql
-          psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/migrations/0004_crm_checkout_settlement.sql
-          psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/migrations/0005_crm_website_price_policy.sql
-          psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/migrations/0006_crm_sepidar_sync.sql
-          psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/migrations/0007_crm_sepidar_customer_links.sql
-          psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/migrations/0008_crm_return_receipt.sql
       - name: Verify durable Sepidar GET synchronization with PostgreSQL and mocked source
         env:
           CRM_ROUNDTRIP_TEST_DATABASE_URL: postgresql://postgres:ci_only_not_production@127.0.0.1:5432/sanatpish_crm
         run: node --import tsx --test crm/tests/crm-postgres-sepidar-sync.integration.test.ts
-
-      - name: Apply migrations 0009 (nullable price_list_id) and 010 (event outbox) on real PostgreSQL
-        run: |
-          psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/migrations/0009_crm_website_inquiry_nullable_price_list.sql
-          psql -X -v ON_ERROR_STOP=1 -d sanatpish_crm -f crm/database/migrations/010_crm_event_outbox_realtime.sql
 
       - name: Verify transactional outbox + real-time WS delivery on real PostgreSQL
         env:
           CRM_ROUNDTRIP_TEST_DATABASE_URL: postgresql://postgres:ci_only_not_production@127.0.0.1:5432/sanatpish_crm
         run: node --import tsx --test crm/tests/crm-postgres-realtime-outbox.integration.test.ts
 
+      - name: Reset the disposable CRM fixture before the WebSocket authentication test
+        env:
+          MIGRATION_DATABASE_URL: postgresql://postgres:ci_only_not_production@127.0.0.1:5432/sanatpish_crm
+        run: bash crm/scripts/reset-crm-fixture-database.sh
       - name: Verify WebSocket ticket auth, CSRF guard, session revocation
         env:
           CRM_ROUNDTRIP_TEST_DATABASE_URL: postgresql://postgres:ci_only_not_production@127.0.0.1:5432/sanatpish_crm

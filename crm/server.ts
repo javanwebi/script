@@ -652,7 +652,14 @@ app.get('/api/crm/database-backup', (req, res) => {
 app.get('/api/crm/contacts', (req, res) => {
   const db = crmRepo.read();
   const scoped = req.staffAuth ? filterRecordsByDataScope(req.staffAuth, db.contacts, db) : db.contacts;
-  res.json({ ok: true, data: scoped });
+  // Default working lists hide archived customers; ?archived=only|all opts in explicitly.
+  const archivedMode = String(req.query.archived || 'active');
+  const visible = scoped.filter((c) => {
+    if (archivedMode === 'all') return true;
+    if (archivedMode === 'only') return Boolean(c.isArchived);
+    return !c.isArchived;
+  });
+  res.json({ ok: true, data: visible });
 });
 
 app.post('/api/crm/contacts', async (req, res) => {
@@ -766,6 +773,65 @@ app.patch('/api/crm/contacts/:id', async (req, res) => {
   }
 
   const prev = db.contacts[idx];
+
+  // Field-level ownership. Server-owned metadata is never writable from a client. Fields that
+  // Sepidar owns for synchronized customers are read-only in the CRM. Both are rejected with an
+  // explicit error when the request would change them: nothing is dropped silently.
+  const changedFields = (fields: readonly string[]) =>
+    fields.filter((field) => {
+      const next = field.includes('.') ? field.split('.').reduce((o: any, k) => o?.[k], patch) : patch[field];
+      const before = field.includes('.') ? field.split('.').reduce((o: any, k) => o?.[k], prev as any) : (prev as any)[field];
+      return next !== undefined && JSON.stringify(next) !== JSON.stringify(before);
+    });
+  const SERVER_OWNED_CONTACT_FIELDS = [
+    'id', 'sourceSystem', 'externalId', 'externalRevision', 'lastExternalSyncAt', 'currentDebt',
+    'createdAtDate', 'rawDate', 'updatedAt', 'archivedAt', 'archivedBy',
+  ];
+  const SEPIDAR_OWNED_CONTACT_FIELDS = [
+    'name', 'type', 'companyName', 'phone', 'email', 'customerCode', 'accountingCode',
+    'nationalOrEconomicId', 'city', 'address', 'paymentProfile.creditLimit',
+  ];
+  const serverOwnedChanged = changedFields(SERVER_OWNED_CONTACT_FIELDS);
+  if (serverOwnedChanged.length) {
+    return res.status(400).json({
+      ok: false,
+      code: 'FIELD_NOT_EDITABLE',
+      fields: serverOwnedChanged,
+      error: 'این فیلدها توسط سیستم مدیریت می‌شوند و از طریق CRM قابل ویرایش نیستند.',
+    });
+  }
+  const sepidarManaged = prev.sourceSystem === 'sepidyar_v1';
+  const sepidarOwnedChanged = sepidarManaged ? changedFields(SEPIDAR_OWNED_CONTACT_FIELDS) : [];
+  if (sepidarOwnedChanged.length) {
+    return res.status(409).json({
+      ok: false,
+      code: 'SEPIDAR_FIELD_OWNED',
+      fields: sepidarOwnedChanged,
+      error: 'این اطلاعات از سپیدار دریافت می‌شود و در CRM قابل ویرایش نیست؛ تغییر را در سپیدار انجام دهید.',
+    });
+  }
+
+  // Archive: validated input, explicit reason, and the contacts.delete permission.
+  if (patch.isArchived !== undefined && typeof patch.isArchived !== 'boolean') {
+    return res.status(400).json({ ok: false, code: 'ARCHIVE_FLAG_INVALID', error: 'وضعیت بایگانی باید مقدار منطقی باشد.' });
+  }
+  const archiveChanging = typeof patch.isArchived === 'boolean' && patch.isArchived !== Boolean(prev.isArchived);
+  let archiveReason: string | undefined;
+  if (archiveChanging) {
+    if (!(req.staffAuth?.isSuperAdmin || hasStaffPermission(req.staffAuth, 'contacts', 'delete'))) {
+      return res.status(403).json({ ok: false, code: 'ARCHIVE_PERMISSION_REQUIRED', error: 'دسترسی بایگانی مشتری ندارید.' });
+    }
+    if (patch.isArchived) {
+      const reason = typeof patch.archiveReason === 'string' ? patch.archiveReason.trim() : '';
+      if (!reason || reason.length > 500) {
+        return res.status(400).json({ ok: false, code: 'ARCHIVE_REASON_REQUIRED', error: 'دلیل بایگانی الزامی است (حداکثر ۵۰۰ نویسه).' });
+      }
+      archiveReason = reason;
+    }
+  }
+  // Writable patch: never carries server-owned or archive-control keys into the record.
+  const writablePatch: Record<string, any> = { ...patch };
+  for (const key of ['isArchived', 'archiveReason', ...SERVER_OWNED_CONTACT_FIELDS]) delete writablePatch[key];
   let gradeChanged = false;
   let paymentChanged = false;
 
@@ -792,7 +858,7 @@ app.patch('/api/crm/contacts/:id', async (req, res) => {
 
   const updated: ContactRecord = {
     ...prev,
-    ...patch,
+    ...writablePatch,
     id: prev.id,
     mobile: patch.mobile !== undefined ? normalizeDigits(patch.mobile) : prev.mobile,
     priceListId: nextPriceListId,
@@ -801,6 +867,10 @@ app.patch('/api/crm/contacts/:id', async (req, res) => {
     portalAccount: patch.portalAccount
       ? { ...prev.portalAccount, ...patch.portalAccount }
       : prev.portalAccount,
+    isArchived: archiveChanging ? Boolean(patch.isArchived) : Boolean(prev.isArchived),
+    archivedAt: archiveChanging ? (patch.isArchived ? new Date().toISOString() : undefined) : prev.archivedAt,
+    archivedBy: archiveChanging ? (patch.isArchived ? req.staffAuth?.user.fullName || 'سیستم' : undefined) : prev.archivedBy,
+    archiveReason: archiveChanging ? (patch.isArchived ? archiveReason : undefined) : prev.archiveReason,
     updatedAt: new Date().toISOString(),
   };
 

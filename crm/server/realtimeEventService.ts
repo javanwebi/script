@@ -512,7 +512,7 @@ export function startRealtimeHeartbeat(): void {
       }
     }
     sweepDeadClients();
-  }, 25_000);
+  }, 25_000).unref();  // unref: the heartbeat must not keep a host process alive on its own
 }
 
 export async function notifyRealtimeEvent(eventId: string): Promise<void> {

@@ -71,6 +71,9 @@ test('website inquiries become CRM proformas on real PostgreSQL without any pric
   process.env.DATABASE_URL = url.toString();
   process.env.DATA_BACKEND = 'postgres';
   process.env.DATABASE_SCHEMA = 'adopted';
+  // Test-only approval of the adopted-schema mode against the disposable CI database.
+  process.env.CRM_SHARED_DATABASE_APPROVED = '1';
+  process.env.CRM_DATABASE_NAME = url.pathname.slice(1);
   process.env.DATABASE_ENV = 'test';
   process.env.DATABASE_SSL = 'disable';
   process.env.CRM_PREVIEW_MODE = '0';
@@ -93,6 +96,12 @@ test('website inquiries become CRM proformas on real PostgreSQL without any pric
     );
     await database().query('ALTER TABLE crm."contacts" ALTER COLUMN "price_list_id" DROP NOT NULL');
 
+    // Adopted mode requires the Supabase identity link columns that provisioning adds to
+    // the CRM staff/session tables. Emulate exactly those columns in this disposable DB.
+    await database().query(`
+      ALTER TABLE crm.staff_users ADD COLUMN IF NOT EXISTS auth_user_id uuid UNIQUE;
+      ALTER TABLE crm.user_sessions ADD COLUMN IF NOT EXISTS auth_session_id uuid UNIQUE;
+    `);
     // 2. Shared adopted store: public.price_inquiries (same PostgreSQL database as CRM).
     await database().query(`
       CREATE TABLE IF NOT EXISTS public.price_inquiries (
@@ -112,12 +121,26 @@ test('website inquiries become CRM proformas on real PostgreSQL without any pric
 
     // 3. Import a CRM snapshot that has NO price lists (database without price list).
     const source = buildInitialDatabase();
+    // Secrets are external references: the mapper only accepts a secret value that is
+    // already provided by the server environment (same contract as the round-trip test).
+    const secretEnv: Record<string, string | undefined> = {
+      SANATPISH_CLIENT_SECRET: source.sanatpishConfig.clientSecret,
+      SMS_GATEWAY_API_KEY: source.smsGatewayConfig.apiKey,
+      SMS_GATEWAY_PASSWORD: source.smsGatewayConfig.password,
+      SMS_GATEWAY_WEBHOOK_SECRET: source.smsGatewayConfig.webhookSecret,
+      ACCOUNTING_API_KEY: source.accountingConfig.apiKeyOrToken,
+      ACCOUNTING_WEBHOOK_SECRET: source.accountingConfig.incomingWebhookSecret,
+      SANATPISH_WEBHOOK_SECRET: source.websiteIntegration.webhookSecret,
+    };
+    for (const [name, value] of Object.entries(secretEnv)) {
+      if (value) process.env[name] = value;
+    }
     source.priceLists = [];
     source.priceListItems = [];
     const rules = parseRelationalMapping(await readFile(mappingPath));
     const tables = await loadRelationalTableMetadata(database());
     const planned = buildRelationalRows(source, rules, tables);
-    assert.equal(CRM_RUNTIME_MANAGED_TABLES.size, 3);
+    assert.equal(CRM_RUNTIME_MANAGED_TABLES.size, 4);
     await transaction(async (client) => {
       await insertPlannedRows(client, planned.rows, tables);
     });

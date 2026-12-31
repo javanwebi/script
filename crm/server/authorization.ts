@@ -717,7 +717,7 @@ const CONTACT_FIELDS = new Set([
   'customerCode', 'accountingCode', 'nationalOrEconomicId', 'city', 'address', 'description', 'role',
   'fieldOfActivity', 'owner', 'visibilityPermission', 'categories', 'priceListId', 'gradeCode',
   'paymentProfile', 'portalAccount', 'createdAtDate', 'rawDate', 'updatedAt', 'accentColor',
-  'isStarred', 'customFields', 'recurringFollowup',
+  'isStarred', 'isArchived', 'archivedAt', 'archivedBy', 'archiveReason', 'customFields', 'recurringFollowup',
 ]);
 const PROFORMA_FIELDS = new Set([
   'id', 'sourceSystem', 'externalId', 'externalRevision', 'proformaSerial', 'finalInvoiceId',

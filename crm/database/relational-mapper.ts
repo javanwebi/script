@@ -34,6 +34,54 @@ export const CRM_RUNTIME_MANAGED_TABLES = new Set([
   'event_outbox',
 ]);
 
+// Tables added by migrations 0002-0021 that are owned by dedicated PostgreSQL services
+// (shipping/checkout, Sepidar/Sepidyar sync and reference data, inventory, fulfillment,
+// proforma delivery, stock counts, warehouse checks). They are intentionally NOT part of
+// the JSON snapshot import, so they are explicitly classified here: a schema table that
+// is in none of the three sets (mapped, runtime-managed, database-native) fails the
+// round-trip test instead of being silently ignored.
+export const CRM_DATABASE_NATIVE_TABLES = new Set([
+  // Read-only view created by migration 0021 (not a base table).
+  'sepidyar_v1_sales_documents_active',
+  'fulfillment_task_items',
+  'inventory_discrepancies',
+  'inventory_locations',
+  'inventory_receipt_items',
+  'inventory_receipts',
+  'inventory_reservation_items',
+  'inventory_reservations',
+  'inventory_stock_ledger',
+  'order_fulfillment_tasks',
+  'product_approval_history',
+  'product_creation_requests',
+  'quote_checkout_lines',
+  'quote_checkout_requests',
+  'quote_checkout_settlements',
+  'sepidar_customer_links',
+  'sepidar_sync_config',
+  'sepidar_sync_snapshots',
+  'sepidyar_v1_products',
+  'sepidyar_v1_proforma_delivery',
+  'sepidyar_v1_proforma_delivery_events',
+  'sepidyar_v1_reference_records',
+  'sepidyar_v1_sales_document_item_stocks',
+  'sepidyar_v1_sales_document_items',
+  'sepidyar_v1_sales_documents',
+  'sepidyar_v1_stock_balances',
+  'sepidyar_v1_sync_config',
+  'sepidyar_v1_sync_resource_state',
+  'sepidyar_v1_sync_snapshots',
+  'sepidyar_v1_warehouses',
+  'shipping_carriers',
+  'shipping_services',
+  'stock_count_items',
+  'stock_count_sessions',
+  'warehouse_exit_checks',
+  'website_customer_price_grades',
+  'website_price_grades',
+  'website_sale_policy',
+]);
+
 export type RelationalTableMeta = {
   name: string;
   columns: Map<string, ColumnMeta>;

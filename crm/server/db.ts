@@ -120,6 +120,11 @@ export interface ContactRecord {
   updatedAt: string;
   accentColor?: 'teal' | 'salmon';
   isStarred?: boolean;
+  // Archive metadata (CRM-owned). Archived customers stay in the database with their history.
+  isArchived?: boolean;
+  archivedAt?: string;
+  archivedBy?: string;
+  archiveReason?: string;
   customFields?: Record<string, any>;
   recurringFollowup?: RecurringFollowupConfig;
 }

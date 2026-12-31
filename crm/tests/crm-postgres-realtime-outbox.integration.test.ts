@@ -113,11 +113,12 @@ test('transactional outbox writes + delivers to authorized WebSocket clients on 
     await processOutboxBatch(database());
 
     assert.ok(
-      allClient.received.some((m) => m.includes('"eventType":"proforma_created"')),
+      allClient.received.some((m) => m.includes('"type":"proforma_created"')),
       'all-scope client with proformas:view must receive the proforma_created event'
     );
+    // Registration sends a 'hello' frame to every client; only business events are counted.
     assert.equal(
-      ownClient.received.length,
+      ownClient.received.filter((m) => m.includes('"type":"proforma_created"')).length,
       0,
       'own-scope client must NOT receive a proforma event it is not entitled to'
     );

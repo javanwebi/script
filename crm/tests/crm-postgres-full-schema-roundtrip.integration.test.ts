@@ -10,7 +10,7 @@ import { buildInitialDatabase, crmRepo, installCrmRepositoryAdapter } from '../s
 import { hashPassword, hashSecret } from '../server/security.ts';
 import { PostgresCrmRepository } from '../server/postgresRepository.ts';
 import { createPostgresCrmRuntime } from '../server/postgresRuntime.ts';
-import { buildRelationalRows, CRM_RUNTIME_MANAGED_TABLES, parseRelationalMapping } from '../database/relational-mapper.ts';
+import { buildRelationalRows, CRM_DATABASE_NATIVE_TABLES, CRM_RUNTIME_MANAGED_TABLES, parseRelationalMapping } from '../database/relational-mapper.ts';
 import { loadRelationalSnapshot, loadRelationalTableMetadata } from '../database/relational-snapshot.ts';
 import { insertPlannedRows, verifyImportedBusinessData } from '../database/import-json-to-postgres.ts';
 
@@ -81,13 +81,16 @@ test('full CRM source snapshot imports and round-trips across every normalized P
     assert.equal(planned.orderedTables.length, 131);
     assert.equal(CRM_RUNTIME_MANAGED_TABLES.size, 4);
     assert.equal(planned.orderedTables.length + CRM_RUNTIME_MANAGED_TABLES.size, 135);
-    assert.equal(tables.size, 135);
-    const classifiedTables = new Set([...planned.orderedTables, ...CRM_RUNTIME_MANAGED_TABLES]);
+    // Every schema table must be explicitly classified: mapped, runtime-managed, or database-native.
+    const classifiedTables = new Set([...planned.orderedTables, ...CRM_RUNTIME_MANAGED_TABLES, ...CRM_DATABASE_NATIVE_TABLES]);
     assert.deepEqual([...tables.keys()].filter(table => !classifiedTables.has(table)), []);
+    assert.equal(tables.size, 135 + CRM_DATABASE_NATIVE_TABLES.size);
     const runtimeManagedRows: Record<string, number> = {};
     for (const table of CRM_RUNTIME_MANAGED_TABLES) {
+      // Earlier integration tests (website intake, outbox, realtime) may have written durable
+      // runtime rows into this shared disposable database. Capture the baseline; the import
+      // must preserve it rather than require empty tables.
       runtimeManagedRows[table] = Number((await database().query('select count(*)::int as n from crm."' + table + '"')).rows[0]?.n || 0);
-      assert.equal(runtimeManagedRows[table], 0);
     }
 
     await transaction(async (client) => {
