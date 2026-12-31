@@ -1261,9 +1261,11 @@ export default function App() {
             <main className="flex-1 overflow-auto">
               <SalesDocumentsCenterView onOpenContact={(contactId) => openDossier('contact', contactId)} />
             </main>
-          ) : activeNavModule === 'inquiries' ? (
+          ) : ['inquiries', 'inquiries-online', 'inquiries-direct', 'inquiries-other'].includes(activeNavModule) ? (
             <main className="flex-1 overflow-auto">
               <InquiriesInboxView
+                key={activeNavModule}
+                workspace={activeNavModule === 'inquiries-online' ? 'website' : activeNavModule === 'inquiries-direct' ? 'direct' : activeNavModule === 'inquiries-other' ? 'other' : 'all'}
                 bootstrap={bootstrap}
                 onRefresh={refreshBootstrap}
                 onNavigate={(mod) => setActiveNavModule(mod)}

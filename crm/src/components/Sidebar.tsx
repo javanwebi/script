@@ -57,7 +57,14 @@ interface MenuItem {
  */
 const allMenuItems: MenuItem[] = [
   { id: 'workspace', title: 'میزکار', icon: LayoutDashboard, badge: null, moduleKey: 'workspace', role: 'all' },
-  { id: 'inquiries', title: 'کارتابل فروش', icon: Inbox, badge: null, moduleKey: 'inquiries', role: 'all' },
+  { id: 'inquiries', title: 'کارتابل فروش', icon: Inbox, badge: null, moduleKey: 'inquiries', role: 'all',
+    subItems: [
+      { id: 'inquiries', title: 'همه درخواست‌ها' },
+      { id: 'inquiries-online', title: 'فروش سایت' },
+      { id: 'inquiries-direct', title: 'فروش حضوری و تلفنی' },
+      { id: 'inquiries-other', title: 'سایر منابع فروش' },
+    ],
+  },
   {
     id: 'documents-center',
     title: 'مرکز اسناد فروش',
@@ -93,8 +100,7 @@ const allMenuItems: MenuItem[] = [
     subItems: [
       { id: 'orders', title: 'فهرست سفارش‌ها' },
       { id: 'orders-supply', title: 'درخواست‌های تأمین' },
-      { id: 'orders-shipping', title: 'ارسال و رهگیری' },
-      { id: 'orders-returns', title: 'لغو و مرجوعی' },
+
     ],
   },
   { id: 'contacts', title: 'مشتریان', icon: Users, badge: null, moduleKey: 'contacts', role: 'all' },

@@ -18,6 +18,7 @@ import {
 import { CrmBootstrapData } from '../types';
 import { crmApi, getInitialInquiryPage } from '../services/crmApi';
 import { formatPersianNumber, toPersianDigits } from '../utils/persian';
+import { inquiryChannelGroup, type InquiryWorkspace } from '../../shared/inquiryChannels';
 
 interface InquiryDraftItem {
   id: string;
@@ -30,6 +31,7 @@ interface InquiryDraftItem {
 }
 
 interface InquiriesInboxViewProps {
+  workspace?: InquiryWorkspace;
   bootstrap: CrmBootstrapData;
   onRefresh: () => Promise<void>;
   onNavigate: (moduleId: string) => void;
@@ -62,9 +64,31 @@ const STATUS_LABELS: Record<string, { label: string; cls: string }> = {
   waiting_customer: { label: 'منتظر تصمیم مشتری', cls: 'bg-crm-g50 text-crm-g600 border-crm-g200' },
   converted: { label: 'تبدیل‌شده', cls: 'bg-crm-success-soft text-crm-success border-crm-success-soft' },
   cancelled: { label: 'لغوشده', cls: 'bg-crm-g100 text-crm-g600 border-crm-g200' },
+  rejected: { label: 'ردشده', cls: 'bg-crm-danger-soft text-crm-danger border-crm-danger-soft' },
+  expired: { label: 'منقضی‌شده', cls: 'bg-crm-g100 text-crm-g600 border-crm-g200' },
 };
 
+const WORKSPACES = [
+  { id: 'all', moduleId: 'inquiries', label: 'همه درخواست‌ها', title: 'کارتابل فروش' },
+  { id: 'website', moduleId: 'inquiries-online', label: 'فروش سایت', title: 'درخواست‌های فروش سایت' },
+  { id: 'direct', moduleId: 'inquiries-direct', label: 'حضوری و تلفنی', title: 'کارتابل فروش حضوری و تلفنی' },
+  { id: 'other', moduleId: 'inquiries-other', label: 'سایر منابع', title: 'درخواست‌های سایر منابع فروش' },
+] as const;
+
+const ACTION_QUEUES = [
+  { id: 'needs_action', label: 'نیازمند اقدام' },
+  { id: 'unassigned', label: 'بدون مسئول' },
+  { id: 'overdue', label: 'از مهلت گذشته' },
+  { id: 'waiting_customer', label: 'منتظر مشتری' },
+  { id: 'converted', label: 'تبدیل‌شده' },
+  { id: 'cancelled', label: 'لغوشده' },
+  { id: 'rejected', label: 'ردشده' },
+  { id: 'expired', label: 'منقضی‌شده' },
+  { id: 'all', label: 'همه وضعیت‌ها' },
+] as const;
+
 export default function InquiriesInboxView({
+  workspace = 'all',
   bootstrap,
   onRefresh,
   onNavigate,
@@ -75,17 +99,25 @@ export default function InquiriesInboxView({
   const pageRequestRef = useRef<AbortController | null>(null);
   const [pendingAssignments, setPendingAssignments] = useState<Record<string, string>>({});
   const assignmentLocks = useRef(new Set<string>());
+  const currentWorkspace = WORKSPACES.find(item => item.id === workspace) ?? WORKSPACES[0];
+  const allowedChannels = Object.entries(CHANNEL_LABELS).filter(([channel]) => workspace === 'all' || inquiryChannelGroup(channel) === workspace);
   const [channelFilter, setChannelFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('needs_action');
+  // Website rows are projected from actual proformas; their vocabulary differs from manual inquiries.
+  const flowStages = workspace === 'website'
+    ? [{ id: 'new', label: 'درخواست جدید' }, { id: 'pricing', label: 'پیش‌نویس پیش‌فاکتور' }, { id: 'waiting_customer', label: 'منتظر پاسخ' }, { id: 'revision_requested', label: 'نیازمند اصلاح' }, { id: 'proforma_ready', label: 'تأیید مشتری' }, { id: 'converted', label: 'پرداخت / فاکتور' }]
+    : [{ id: 'new', label: 'درخواست جدید' }, { id: 'reviewing', label: 'بررسی' }, { id: 'technical_check', label: 'بررسی فنی' }, { id: 'supply_check', label: 'استعلام انبار' }, { id: 'pricing', label: 'قیمت‌گذاری' }, { id: 'proforma_ready', label: 'آماده پیش‌فاکتور' }];
   const [assignedFilter, setAssignedFilter] = useState('');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize] = useState(25);
-  const [pageData, setPageData] = useState<any[]>(() => getInitialInquiryPage(bootstrap.meta?.updatedAt)?.data || []);
-  const [pageTotal, setPageTotal] = useState(() => getInitialInquiryPage(bootstrap.meta?.updatedAt)?.total || 0);
-  const [pageTotalPages, setPageTotalPages] = useState(() => Math.max(1, getInitialInquiryPage(bootstrap.meta?.updatedAt)?.totalPages || 1));
-  const [isPageLoading, setIsPageLoading] = useState(() => !getInitialInquiryPage(bootstrap.meta?.updatedAt));
+  // The existing prefetch is unfiltered: never seed a scoped workspace with another channel's data.
+  const initialPage = workspace === 'all' ? getInitialInquiryPage(bootstrap.meta?.updatedAt) : null;
+  const [pageData, setPageData] = useState<any[]>(() => initialPage?.data || []);
+  const [pageTotal, setPageTotal] = useState(() => initialPage?.total || 0);
+  const [pageTotalPages, setPageTotalPages] = useState(() => Math.max(1, initialPage?.totalPages || 1));
+  const [isPageLoading, setIsPageLoading] = useState(() => !initialPage);
   const [pageError, setPageError] = useState('');
   const [listRefresh, setListRefresh] = useState(0);
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -93,7 +125,7 @@ export default function InquiriesInboxView({
   const [notice, setNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   // Create form state
-  const [channel, setChannel] = useState('in_person');
+  const [channel, setChannel] = useState(() => workspace === 'other' ? 'forza' : 'in_person');
   const [contactId, setContactId] = useState('');
   const [customerName, setCustomerName] = useState('');
   const [companyName, setCompanyName] = useState('');
@@ -120,6 +152,7 @@ export default function InquiriesInboxView({
     const controller = new AbortController();
     pageRequestRef.current = controller;
     const filters: Record<string, string | number | boolean> = {};
+    if (workspace !== 'all') filters.channelGroup = workspace;
     if (channelFilter !== 'all') filters.channel = channelFilter;
     if (statusFilter !== 'all') filters.status = statusFilter;
     if (assignedFilter) filters.assignedExpert = assignedFilter;
@@ -144,7 +177,7 @@ export default function InquiriesInboxView({
       if (!controller.signal.aborted) setIsPageLoading(false);
     });
     return () => { controller.abort(); if (pageRequestRef.current === controller) pageRequestRef.current = null; };
-  }, [page, pageSize, debouncedSearch, channelFilter, statusFilter, assignedFilter, dateFrom, dateTo, listRefresh, bootstrap.meta?.updatedAt]);
+  }, [page, pageSize, debouncedSearch, workspace, channelFilter, statusFilter, assignedFilter, dateFrom, dateTo, listRefresh, bootstrap.meta?.updatedAt]);
 
   const selectedContact = useMemo(
     () => bootstrap.contacts.find((c) => c.id === contactId) || null,
@@ -311,7 +344,7 @@ export default function InquiriesInboxView({
         { id: 'row-1', sku: '', title: '', quantity: 1, unit: 'عدد', unitPrice: 0, priceSource: 'manual' },
       ]);
       setNotes('');
-      setNotice({ type: 'ok', text: 'استعلام جدید با اقلام انتخابی در صندوق یکپارچه ثبت شد.' });
+      setNotice({ type: 'ok', text: 'استعلام جدید با اقلام انتخابی ثبت شد.' });
       setListRefresh(value => value + 1);
       void onRefresh().catch(() => undefined);
     } catch (err: any) {
@@ -391,21 +424,35 @@ export default function InquiriesInboxView({
         <div>
           <h1 className="text-base sm:text-lg font-bold text-crm-g900 flex items-center gap-2">
             <Inbox className="w-5 h-5 text-crm-brand-hover" />
-            <span>صندوق یکپارچه استعلام‌های چندکاناله</span>
+            <span>{currentWorkspace.title}</span>
           </h1>
           <p className="text-xs text-crm-g500 mt-0.5">
-            درخواست‌های سایت sanatpish.com، حضوری، تلفن، نمایشگاه، پیام‌رسان و FORZA با کنترل SLA و تبدیل یک‌کلیکی به پیش‌فاکتور
+            {workspace === 'website' ? 'ارجاع، بررسی و ادامه فرایند درخواست‌های ثبت‌شده در سایت' : workspace === 'direct' ? 'ثبت و پیگیری درخواست‌های حضوری، تلفنی و پیام‌رسان' : workspace === 'other' ? 'بررسی منابع دیگر بدون انتساب حدسی به فروش سایت یا فروش مستقیم' : 'بررسی درخواست‌ها بر اساس کانال و اقدام موردنیاز'}
           </p>
         </div>
-        <button
+        {(workspace === 'all' || workspace === 'direct') && <button
           type="button"
           onClick={() => setShowCreateModal(true)}
           className="px-3.5 py-2 bg-[#E56B1E] hover:bg-[#CC5C15] text-white text-xs font-bold rounded-lg flex items-center gap-1.5 cursor-pointer self-start sm:self-auto"
         >
           <Plus className="w-4 h-4" />
           <span>ثبت استعلام جدید</span>
-        </button>
+        </button>}
       </div>
+
+      <nav aria-label="مسیر فروش" className="grid grid-cols-2 sm:grid-cols-4 gap-2 rounded-xl border border-crm-g200 bg-white p-2">
+        {WORKSPACES.map(item => <button key={item.id} type="button" aria-current={workspace === item.id ? 'page' : undefined} onClick={() => { if (workspace !== item.id) onNavigate(item.moduleId); }} className={`min-h-11 rounded-lg px-3 text-sm font-semibold text-right transition-colors ${workspace === item.id ? 'bg-crm-brand-soft text-crm-brand-hover ring-1 ring-crm-brand-line' : 'text-crm-g700 hover:bg-crm-g50'}`}>{item.label}</button>)}
+      </nav>
+
+      <section aria-label="صف کارهای فروش" className="rounded-xl border border-crm-g200 bg-white p-3">
+        <div className="flex items-center justify-between mb-2"><h2 className="text-sm font-bold text-crm-g900">صف پیگیری</h2><span aria-live="polite" className="text-xs text-crm-g600">{isPageLoading ? 'در حال دریافت…' : `${toPersianDigits(pageTotal)} درخواست`}</span></div>
+        <div className="flex flex-wrap gap-2">{ACTION_QUEUES.map(item => <button type="button" key={item.id} aria-pressed={statusFilter === item.id} onClick={() => { setStatusFilter(item.id); setPage(1); }} className={`min-h-10 rounded-lg border px-3 text-xs font-semibold ${statusFilter === item.id ? 'border-crm-brand-line bg-crm-brand-soft text-crm-brand-hover' : 'border-crm-g200 bg-white text-crm-g700 hover:bg-crm-g50'}`}>{item.label}</button>)}</div>
+      </section>
+
+      {workspace !== 'all' && workspace !== 'other' && <section aria-label="مراحل رسیدگی" className="rounded-xl border border-crm-g200 bg-white p-3">
+        <h2 className="mb-2 text-sm font-bold text-crm-g900">مراحل رسیدگی</h2>
+        <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-2">{flowStages.map(stage => <button key={stage.id} type="button" aria-pressed={statusFilter === stage.id} onClick={() => { setStatusFilter(stage.id); setPage(1); }} className={`min-h-11 rounded-lg border px-3 text-xs font-semibold text-right ${statusFilter === stage.id ? 'border-crm-brand-line bg-crm-brand-soft text-crm-brand-hover' : 'border-crm-g200 text-crm-g700 hover:bg-crm-g50'}`}>{stage.label}</button>)}</div>
+      </section>}
 
       {notice && (
         <div
@@ -438,7 +485,7 @@ export default function InquiriesInboxView({
 
       {/* Filters */}
       <div className="bg-white border border-crm-g200 rounded-xl p-3 flex flex-wrap items-center gap-3">
-        <div className="relative flex-1 min-w-[200px]">
+        <div className="relative flex-1 min-w-0 basis-full sm:basis-auto sm:min-w-[180px]">
           <Search className="w-4 h-4 text-crm-g400 absolute right-3 top-2.5" />
           <input
             type="text"
@@ -450,32 +497,20 @@ export default function InquiriesInboxView({
         </div>
 
         <select
+          aria-label="کانال فروش"
           value={channelFilter}
           data-crm-filter onChange={(e) => { setChannelFilter(e.target.value); setPage(1); }}
           className="px-3 py-2 text-xs border border-crm-g200 rounded-lg bg-white"
         >
-          <option value="all">همه منابع</option>
-          <option value="website_sanatpish">درخواست‌های سایت</option>
-          <option value="sepidar">اسناد سپیدار (فقط موارد متصل)</option>
-          {Object.entries(CHANNEL_LABELS).filter(([key]) => !['website_sanatpish', 'sepidar'].includes(key)).map(([k, v]) => (
+          <option value="all">همه کانال‌های این مسیر</option>
+          {(workspace === 'all' || workspace === 'other') && <option value="sepidar">اسناد سپیدار (فقط موارد متصل)</option>}
+          {allowedChannels.map(([k, v]) => (
             <option key={k} value={k}>
               {v}
             </option>
           ))}
         </select>
 
-        <select
-          value={statusFilter}
-          data-crm-filter onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }}
-          className="px-3 py-2 text-xs border border-crm-g200 rounded-lg bg-white"
-        >
-          <option value="needs_action">نیازمند اقدام</option>
-          <option value="all">همه وضعیت‌ها</option>
-          <option value="overdue">عبور از مهلت SLA</option>
-          <option value="unassigned">بدون کارشناس</option>
-          <option value="converted">تبدیل‌شده</option>
-          <option value="cancelled">لغوشده</option>
-        </select>
         <select aria-label="مسئول فروش" value={assignedFilter} data-crm-filter onChange={(e) => { setAssignedFilter(e.target.value); setPage(1); }}
           className="px-3 py-2 text-xs border border-crm-g200 rounded-lg bg-white">
           <option value="">همه مسئولان فروش</option>
@@ -494,9 +529,9 @@ export default function InquiriesInboxView({
       {channelFilter === 'sepidar' && <p role="status" className="rounded-lg border border-crm-g200 bg-crm-g50 px-3 py-2 text-xs leading-6 text-crm-g600">در این نسخه هیچ سند سپیداری با اتصال و شناسه قابل‌تأیید برای نمایش دریافت نشده است؛ سندی حدس یا ادغام نمی‌شود.</p>}
 
       {/* Table */}
-      <div className="bg-white border border-crm-g200 rounded-xl overflow-x-auto">
-        <table className="w-full text-right text-xs">
-          <thead className="bg-crm-g50 border-b border-crm-g200 text-crm-g600">
+      <div className="bg-white border border-crm-g200 rounded-xl md:overflow-x-auto">
+        <table className="block md:table w-full text-right text-xs">
+          <thead className="hidden md:table-header-group bg-crm-g50 border-b border-crm-g200 text-crm-g600">
             <tr>
               <th className="py-3 px-3 font-semibold">کد و کانال</th>
               <th className="py-3 px-3 font-semibold">مشتری / شرکت</th>
@@ -506,7 +541,7 @@ export default function InquiriesInboxView({
               <th className="py-3 px-3 font-semibold">عملیات</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-crm-g100">
+          <tbody className="block md:table-row-group divide-y divide-crm-g100">
             {isPageLoading && filtered.length === 0 ? (
               <tr><td colSpan={6} className="py-10 text-center text-crm-g500">در حال دریافت درخواست‌ها…</td></tr>
             ) : pageError && filtered.length === 0 ? (
@@ -528,15 +563,15 @@ export default function InquiriesInboxView({
                   inq.slaDeadlineAt &&
                   new Date(inq.slaDeadlineAt).getTime() < Date.now();
                 return (
-                  <tr key={inq.id} className="hover:bg-crm-g50/80">
-                    <td className="py-3 px-3 align-top">
+                  <tr key={inq.id} className="grid grid-cols-2 gap-3 p-3 md:table-row md:p-0 hover:bg-crm-g50/80">
+                    <td className="block min-w-0 md:table-cell md:py-3 md:px-3 align-top">
                       <div className="font-mono font-bold text-crm-g800">{inq.code}</div>
                       <div className="text-[11px] text-crm-g500 mt-0.5">
                         {CHANNEL_LABELS[inq.channel] || inq.channel}
                       </div>
                     </td>
-                    <td className="py-3 px-3 align-top">
-                      <div className="font-bold text-crm-g900">{inq.customerName}</div>
+                    <td className="block min-w-0 md:table-cell md:py-3 md:px-3 align-top">
+                      <div className="font-bold text-crm-g900 break-words">{inq.customerName}</div>
                       {inq.companyName && (
                         <div className="text-[11px] text-crm-g500">{inq.companyName}</div>
                       )}
@@ -546,7 +581,8 @@ export default function InquiriesInboxView({
                         </div>
                       )}
                     </td>
-                    <td className="py-3 px-3 align-top">
+                    <td className="block col-span-2 min-w-0 md:table-cell md:py-3 md:px-3 align-top">
+                      <span className="md:hidden block text-crm-g500 mb-1">اقلام درخواستی</span>
                       {(inq.items || []).length === 0 ? (
                         <span className="text-crm-g400">شرح در یادداشت</span>
                       ) : (
@@ -573,14 +609,15 @@ export default function InquiriesInboxView({
                         </div>
                       )}
                     </td>
-                    <td className="py-3 px-3 align-top">
-                      <div className="flex items-center gap-1.5">
+                    <td className="block min-w-0 md:table-cell md:py-3 md:px-3 align-top">
+                      <span className="md:hidden block text-crm-g500 mb-1">مسئول پیگیری</span>
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <UserCheck className="w-3.5 h-3.5 text-crm-g400" />
                         <select
                           value={pendingAssignments[inq.id] ?? inq.assignedExpert ?? ''}
                           disabled={busyId === inq.id || Object.hasOwn(pendingAssignments, inq.id)}
                           onChange={(e) => handleAssign(inq.id, e.target.value)}
-                          className="text-xs border border-crm-g200 rounded px-2 py-1 bg-white"
+                          className="min-w-0 max-w-full text-xs border border-crm-g200 rounded px-2 py-1 bg-white"
                         >
                           <option value="">ارجاع نشده</option>
                           {staffOptions.map((u) => (
@@ -592,7 +629,8 @@ export default function InquiriesInboxView({
                         {Object.hasOwn(pendingAssignments, inq.id) && <span className="text-[10px] text-crm-g500" role="status">در حال ذخیره</span>}
                       </div>
                     </td>
-                    <td className="py-3 px-3 align-top space-y-1.5">
+                    <td className="block min-w-0 md:table-cell md:py-3 md:px-3 align-top space-y-1.5">
+                      <span className="md:hidden block text-crm-g500">مرحله فعلی</span>
                       {inq.sourceRecordType === 'website_proforma' ? (
                         <span className={`inline-flex rounded-full border px-2 py-1 text-[11px] font-semibold ${st.cls}`}>{st.label}</span>
                       ) : (
@@ -600,7 +638,7 @@ export default function InquiriesInboxView({
                           value={inq.status}
                           disabled={busyId === inq.id || inq.status === 'converted'}
                           onChange={(e) => handleStatusChange(inq.id, e.target.value)}
-                          className={`text-[11px] font-semibold border rounded px-2 py-1 ${st.cls}`}
+                          className={`max-w-full text-[11px] font-semibold border rounded px-2 py-1 ${st.cls}`}
                         >
                           {Object.entries(STATUS_LABELS).filter(([key]) => EDITABLE_INQUIRY_STATUSES.has(key)).map(([k, v]) => (
                             <option key={k} value={k}>{v.label}</option>
@@ -614,7 +652,8 @@ export default function InquiriesInboxView({
                         </div>
                       )}
                     </td>
-                    <td className="py-3 px-3 align-top">
+                    <td className="block col-span-2 md:table-cell md:py-3 md:px-3 align-top">
+                      <span className="md:hidden block text-crm-g500 mb-1">اقدام بعدی</span>
                       {inq.sourceRecordType === 'website_proforma' ? (
                         <button type="button" onClick={() => onOpenProforma ? onOpenProforma(String(inq.sourceRecordId)) : onNavigate('proformas')}
                           className="px-2.5 py-1.5 bg-[#E56B1E] hover:bg-[#B4501A] text-white text-[11px] font-bold rounded-lg flex items-center gap-1 cursor-pointer">
@@ -634,7 +673,7 @@ export default function InquiriesInboxView({
                       ) : inq.proformaId ? (
                         <button
                           type="button"
-                          onClick={() => onNavigate('proformas')}
+                          onClick={() => onOpenProforma ? onOpenProforma(String(inq.proformaId)) : onNavigate('proformas')}
                           className="px-2.5 py-1.5 bg-crm-g100 hover:bg-crm-g200 text-crm-g700 text-[11px] font-semibold rounded-lg cursor-pointer"
                         >
                           مشاهده پیش‌فاکتور
@@ -684,7 +723,7 @@ export default function InquiriesInboxView({
                     onChange={(e) => setChannel(e.target.value)}
                     className="w-full px-3 py-2 border border-crm-g300 rounded-lg bg-white"
                   >
-                    {Object.entries(CHANNEL_LABELS).map(([k, v]) => (
+                    {allowedChannels.filter(([k]) => k !== 'website_sanatpish').map(([k, v]) => (
                       <option key={k} value={k}>
                         {v}
                       </option>

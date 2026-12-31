@@ -4,6 +4,7 @@ import {
 } from '../authorization.ts';
 import { hasStaffPermission, requireStaffAuth } from '../auth.ts';
 import { crmRepo, type CrmDatabase, type CrmModuleKey } from '../db.ts';
+import { isInquiryChannelGroup, matchesInquiryChannelGroup } from '../../shared/inquiryChannels.ts';
 
 type ModuleSpec = {
   path: string;
@@ -218,6 +219,13 @@ function listModule(req: Request, res: Response, spec: ModuleSpec) {
       };
     });
     records = [...records.filter((record) => !replacedInquiryIds.has(String(record.id))), ...projected];
+  }
+
+  // Scope is applied above; filter the entire authorized result before sorting/pagination.
+  if (spec.collection === 'inquiries' && req.query.channelGroup !== undefined) {
+    if (!isInquiryChannelGroup(req.query.channelGroup)) return res.status(400).json({ ok: false, code: 'INVALID_CHANNEL_GROUP' });
+    const group = req.query.channelGroup;
+    records = records.filter(record => matchesInquiryChannelGroup(record.channel, group));
   }
 
   const q = normalizeSearch(req.query.q);
