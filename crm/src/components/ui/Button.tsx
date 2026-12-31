@@ -15,6 +15,7 @@ interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
 function buttonVariants({ variant, size, className }: { variant?: ButtonVariant; size?: ButtonSize; className?: string }) {
   return cn(
     'crm-ui-button inline-flex items-center justify-center rounded-medium text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 rtl-aware',
+    variant && `crm-ui-button--${variant}`,
     variant === 'default' && 'bg-[#E56B1E] text-white hover:bg-[#c95a18]',
     variant === 'secondary' && 'bg-slate-100 text-[#55565A] hover:bg-slate-200',
     variant === 'outline' && 'border border-slate-300 bg-white hover:bg-slate-50',
