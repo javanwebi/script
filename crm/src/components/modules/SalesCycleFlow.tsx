@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
+import { getAvailableActionIds } from '@/utils/salesCyclePolicy';
 import {
   ArrowLeft,
   CheckCircle2,
@@ -99,22 +100,10 @@ const TONE_BADGE: Record<string, 'neutral' | 'info' | 'warning' | 'success' | 'd
   danger: 'destructive',
 };
 
-function normalizeRoleCodes(userRoles: string[]): Set<string> {
-  const normalized = new Set<string>();
-  for (const role of userRoles || []) {
-    if (role === 'super_admin' || role.includes('admin')) normalized.add('admin');
-    if (role.includes('sales') || role === 'seller') normalized.add('sales');
-    if (role.includes('finance') || role.includes('account')) normalized.add('finance');
-    if (role === 'customer') normalized.add('customer');
-  }
-  return normalized;
-}
-
-export function getAvailableSalesCycleActions(status: ProformaStatus, userRoles: string[]): SalesCycleAction[] {
-  const roles = normalizeRoleCodes(userRoles);
-  return (SALES_CYCLE_TRANSITIONS[status] || []).filter((action) =>
-    action.requires.some((requiredRole) => roles.has(requiredRole)),
-  );
+function getAvailableSalesCycleActions(status: ProformaStatus, userRoles: string[]): SalesCycleAction[] {
+  const transitions = SALES_CYCLE_TRANSITIONS[status] || [];
+  const allowedIds = new Set(getAvailableActionIds(transitions, userRoles));
+  return transitions.filter((action) => allowedIds.has(action.id));
 }
 
 interface SalesCycleFlowProps {

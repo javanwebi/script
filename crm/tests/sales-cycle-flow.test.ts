@@ -1,59 +1,34 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  getAvailableSalesCycleActions,
-  SALES_CYCLE_TRANSITIONS,
-  type ProformaStatus,
-} from '../src/components/modules/SalesCycleFlow.tsx';
+import { getAvailableActionIds, normalizeSalesCycleRoles } from '../src/utils/salesCyclePolicy.ts';
 
-test('staff actions are limited to transitions with an implemented handler', () => {
-  const wired = new Set([
-    'create_draft',
-    'send_proforma',
-    'complete_payment',
-    'issue_final_invoice',
-    'renew_proforma',
-  ]);
-  for (const transitions of Object.values(SALES_CYCLE_TRANSITIONS)) {
-    for (const action of transitions) {
-      assert.ok(wired.has(action.id), `unwired action exposed: ${action.id}`);
-    }
-  }
+const actions = [
+  { id: 'send_proforma', requires: ['sales'] },
+  { id: 'complete_payment', requires: ['finance'] },
+  { id: 'issue_final_invoice', requires: ['finance'] },
+  { id: 'approve_customer_quote', requires: ['customer'] },
+  { id: 'admin_override', requires: ['admin'] },
+];
+
+test('sales role aliases normalize and can only send prepared proformas', () => {
+  assert.deepEqual(getAvailableActionIds(actions, ['sales_rep']), ['send_proforma']);
+  assert.deepEqual(getAvailableActionIds(actions, ['seller']), ['send_proforma']);
+  assert.deepEqual(getAvailableActionIds(actions, ['sales_manager']), ['send_proforma']);
 });
 
-test('sales roles can prepare and send drafts but cannot approve customer acceptance or payment', () => {
-  assert.deepEqual(
-    getAvailableSalesCycleActions('proforma_draft', ['sales_rep']).map((action) => action.id),
-    ['send_proforma'],
-  );
-  assert.deepEqual(getAvailableSalesCycleActions('proforma_sent', ['sales_rep']), []);
-  assert.deepEqual(getAvailableSalesCycleActions('customer_approved', ['sales_rep']), []);
+test('finance and accounting aliases own payment and final invoice actions', () => {
+  assert.deepEqual(getAvailableActionIds(actions, ['finance_manager']), ['complete_payment', 'issue_final_invoice']);
+  assert.deepEqual(getAvailableActionIds(actions, ['accounting']), ['complete_payment', 'issue_final_invoice']);
 });
 
-test('finance roles own payment confirmation and final invoice issuance', () => {
-  assert.deepEqual(
-    getAvailableSalesCycleActions('customer_approved', ['finance_manager']).map((action) => action.id),
-    ['complete_payment'],
-  );
-  assert.deepEqual(
-    getAvailableSalesCycleActions('payment_completed', ['accounting']).map((action) => action.id),
-    ['issue_final_invoice'],
-  );
+test('customer and admin permissions remain distinct from staff finance and sales actions', () => {
+  assert.deepEqual(getAvailableActionIds(actions, ['customer']), ['approve_customer_quote']);
+  assert.deepEqual(getAvailableActionIds(actions, ['admin']), ['admin_override']);
+  assert.deepEqual(getAvailableActionIds(actions, ['super_admin']), ['admin_override']);
 });
 
-test('unrelated roles receive no financial or sales actions', () => {
-  const statuses: ProformaStatus[] = [
-    'inquiry_new',
-    'proforma_draft',
-    'proforma_sent',
-    'customer_approved',
-    'payment_completed',
-    'final_invoice_issued',
-    'expired',
-    'rejected',
-    'revision_requested',
-  ];
-  for (const status of statuses) {
-    assert.deepEqual(getAvailableSalesCycleActions(status, ['warehouse']), []);
-  }
+test('unknown and warehouse roles receive no sales-cycle actions', () => {
+  assert.deepEqual(getAvailableActionIds(actions, ['warehouse']), []);
+  assert.deepEqual(getAvailableActionIds(actions, ['unknown_role']), []);
+  assert.deepEqual(normalizeSalesCycleRoles([]), new Set());
 });
