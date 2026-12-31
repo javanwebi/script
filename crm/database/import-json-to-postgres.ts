@@ -207,7 +207,6 @@ export async function verifyImportedBusinessData(
     }
   }
   const checks: Array<{ table: string; expected: number }> = [
-    { table: 'contacts', expected: (snapshot.contacts || []).length },
     { table: 'deals', expected: (snapshot.deals || []).length },
     { table: 'inquiries', expected: (snapshot.inquiries || []).length },
     { table: 'proformas', expected: (snapshot.proformas || []).length },

@@ -1,5 +1,4 @@
 import {checkSepidarSale,sepidarSalesRequired} from '../sepidarSalesGate.ts';
-import { rialValue } from '../salesLifecycle.ts';
 import { Router } from 'express';
 import crypto from 'crypto';
 import {
@@ -20,6 +19,7 @@ import {
   validateProformaStatusTransition,
 } from '../db.ts';
 import { hasStaffPermission, requirePermission, requireStaffAuth } from '../auth.ts';
+import { orderFinancialStatus, rialValue, verifiedPaymentTotal } from '../salesLifecycle.ts';
 
 export function createFinanceSupplyRouter(): Router {
   const router = Router();
@@ -317,16 +317,13 @@ export function createFinanceSupplyRouter(): Router {
       if (pay.orderId) {
         const order = d.orders.find((o) => o.id === pay.orderId);
         if (order) {
-          const verifiedRials = d.payments
-            .filter((p) => p.orderId === order.id && p.verificationStatus === 'approved')
-            .reduce((s, p) => s + (rialValue(p.amount, p.currency) ?? 0), 0);
-          const payableRials = rialValue(order.payableAmount, order.currency) ?? 0;
-          order.financialStatus =
-            verifiedRials >= payableRials && payableRials > 0
-              ? 'paid'
-              : verifiedRials > 0
-                ? 'partially_paid'
-                : 'unpaid';
+          const verifiedRials = verifiedPaymentTotal(d.payments, (payment) =>
+            payment.orderId === order.id && payment.contactId === order.contactId
+          );
+          order.financialStatus = orderFinancialStatus(
+            { payableAmount: order.payableAmount, currency: order.currency },
+            verifiedRials,
+          );
           order.updatedAt = now;
           order.history.unshift({
             id: `ohist-${crypto.randomUUID()}`,
@@ -340,22 +337,30 @@ export function createFinanceSupplyRouter(): Router {
 
       if (pay.proformaId && decision === 'approved') {
         const pf = d.proformas.find((p) => p.id === pay.proformaId);
-        if (pf && pf.status !== 'final_invoice_issued') {
-          // Only mark proforma as payment_completed when the linked order is fully paid,
-          // or when there is no linked order (direct proforma payment).
-          const linkedOrder = pay.orderId ? d.orders.find((o) => o.id === pay.orderId) : undefined;
-          if (linkedOrder && linkedOrder.financialStatus !== 'paid') {
-            // Order not yet fully paid; keep proforma at customer_approved.
-          } else {
+        if (pf && pf.status !== 'final_invoice_issued' && pf.status !== 'payment_completed') {
+          const verifiedRials = verifiedPaymentTotal(d.payments, (payment) =>
+            payment.proformaId === pf.id && payment.contactId === pf.contactId
+          );
+          const payableRials = rialValue(pf.payableAmount, pf.currency);
+          // A single approved receipt is not settlement: accumulate all verified
+          // receipts in rials and complete the proforma only when its full balance is covered.
+          // A linked order must itself be fully paid before the proforma is completed
+          // (our order/proforma financial consistency rule, kept alongside receipt accumulation).
+          const payLinkedOrder = pay.orderId ? d.orders.find((o) => o.id === pay.orderId) : undefined;
+          const linkedOrderSettled = !payLinkedOrder || payLinkedOrder.financialStatus === 'paid';
+          if (payableRials !== null && verifiedRials >= payableRials && linkedOrderSettled) {
             const transitionErr = validateProformaStatusTransition(pf.status as any, 'payment_completed');
             if (transitionErr) {
               paymentErr = transitionErr;
               return;
             }
             pf.status = 'payment_completed';
-            pf.paidAmount = pay.amount;
+            pf.paidAmount = pf.currency === 'TOMAN' ? verifiedRials / 10 : verifiedRials;
             pf.paidAt = formatPersianDateTime();
             pf.paymentReference = pay.referenceNumber || pay.code;
+            pf.updatedAt = now;
+          } else {
+            pf.paidAmount = pf.currency === 'TOMAN' ? verifiedRials / 10 : verifiedRials;
             pf.updatedAt = now;
           }
         }

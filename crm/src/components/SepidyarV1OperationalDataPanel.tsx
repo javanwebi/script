@@ -45,6 +45,14 @@ export default function SepidyarV1OperationalDataPanel({resource,contactId}:Prop
  const [error,setError]=useState('');
  const [refresh,setRefresh]=useState(0);
  useEffect(()=>{
+  const onResourceUpdated=(event:Event)=>{
+   const detail=(event as CustomEvent<{resource?:string}>).detail;
+   if(detail?.resource===resource)setRefresh(value=>value+1);
+  };
+  window.addEventListener('crm:sepidyar-resource-updated',onResourceUpdated);
+  return()=>window.removeEventListener('crm:sepidyar-resource-updated',onResourceUpdated);
+ },[resource]);
+ useEffect(()=>{
   const controller=new AbortController();
   setData(null);setError('');
   const headers=new Headers();

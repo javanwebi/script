@@ -141,20 +141,14 @@ export interface SepidarCustomerDossier {
   offset:number;
 }
 export const crmApi = {
-  sepidyarV1CustomerDocuments: (id:string,page:number,pageSize:number,signal:AbortSignal) =>
-    requestJson<{ok:boolean;data:{status:string;records:Record<string,any>[];total:number;readAt:string|null;page:number;pageSize:number;hasMore:boolean}}>(
-      `/api/crm/contacts/${encodeURIComponent(id)}/sepidyar-documents?${new URLSearchParams({page:String(page),pageSize:String(pageSize)})}`,{signal}
-    ),
-  sepidarProformaQueue: (page:number,status:string,signal?:AbortSignal) =>
-    requestJson<{ok:boolean;data:Record<string,any>[];total:number;stats?:{needsReview:number;readyToSend:number;unmatched:number;revisionRequested:number}}>(
-      `/api/crm/sepidar/proforma-queue?${new URLSearchParams({page:String(page),status,pageSize:'50'})}`,{signal}
+  sepidarProformaQueue: (page=1,status='') =>
+    requestJson<{ok:boolean;configured?:boolean;data:Array<Record<string,any>>;total:number;page:number;pageSize:number;stats:{needsReview:number;readyToSend:number;unmatched:number;revisionRequested:number}}>(
+      '/api/crm/sepidar/proforma-queue?'+new URLSearchParams({page:String(page),pageSize:'50',...(status?{status}:{})})
     ),
   markSepidarProformaReady: (id:string) =>
-    requestJson<{ok:boolean}>(`/api/crm/sepidar/proforma-queue/${encodeURIComponent(id)}/ready`,{method:'POST'}),
+    requestJson<{ok:boolean;data:any}>(`/api/crm/sepidar/proforma-queue/${encodeURIComponent(id)}/ready`,{method:'POST'}),
   sendSepidarProformaToPortal: (id:string) =>
-    requestJson<{ok:boolean}>(`/api/crm/sepidar/proforma-queue/${encodeURIComponent(id)}/send`,{method:'POST'}),
-  dossierForzaSummary: (id:string,signal?:AbortSignal) =>
-    requestJson<{ok:boolean;data:{status:'available'|'not_linked'|'disabled';consultations:{id:string;title:string;summary:string;productCodes:string[]}[];imageIdentifications:{id:string;status:string;partType:string|null;summary:string|null;selectedProductCode:string|null;matchedProductCodes:string[]}[]}}>(`/api/crm/contacts/${encodeURIComponent(id)}/dossier-forza-summary`,{signal}),
+    requestJson<{ok:boolean;data:any}>(`/api/crm/sepidar/proforma-queue/${encodeURIComponent(id)}/send`,{method:'POST'}),
   getInventoryReservations: () =>
     requestJson<{ok:boolean;data:Record<string,any>[]}>('/api/crm/inventory/reservations'),
   getStockSummary: () =>
@@ -163,6 +157,18 @@ export const crmApi = {
     requestJson<{ok:boolean;data:Record<string,any>}>('/api/crm/inventory/reservations',{method:'POST',body:JSON.stringify(payload)}),
   updateInventoryReservation: (id:string,payload:Record<string,unknown>) =>
     requestJson<{ok:boolean;data:Record<string,any>}>(`/api/crm/inventory/reservations/${encodeURIComponent(id)}`,{method:'PATCH',body:JSON.stringify(payload)}),
+  sepidyarV1CustomerProfile: (id:string,signal:AbortSignal) =>
+    requestJson<{ok:boolean;data:{status:string;customer:Record<string,string|number|boolean|null>|null;phones:Record<string,string|number|boolean|null>[];addresses:Record<string,string|number|boolean|null>[];readAt:string|null;phonesReadAt:string|null;addressesReadAt:string|null}}>(`/api/crm/contacts/${encodeURIComponent(id)}/sepidyar-profile`,{signal}),
+  sepidyarV1CustomerDocuments: (id:string,page:number,pageSize:number,signal:AbortSignal) =>
+    requestJson<{ok:boolean;data:{status:string;records:Record<string,any>[];total:number;totalsByResource:{quotations:number;invoices:number;returnedInvoices:number};customerSourceStatus?:'active'|'missing_in_source'|'unknown';readAt:string|null;page:number;pageSize:number;hasMore:boolean}}>(
+      `/api/crm/contacts/${encodeURIComponent(id)}/sepidyar-documents?${new URLSearchParams({page:String(page),pageSize:String(pageSize)})}`,{signal}
+    ),
+  dossierForzaSummary: (contactId:string,signal:AbortSignal) =>
+    requestJson<{ok:boolean;data:{status:'available'|'not_linked'|'disabled';consultations:Array<{id:string;title:string;summary:string;productCodes:string[]}>;imageIdentifications:Array<{id:string;status:string;partType:string|null;summary:string|null;selectedProductCode:string|null;matchedProductCodes:string[]}>}}>('/api/crm/contacts/'+encodeURIComponent(contactId)+'/forza-summary',{signal}),
+  fetchSepidarCustomerDocuments: (contactId:string,offset=0,limit=50,signal?:AbortSignal) =>
+    requestJson<{ok:boolean;source:string;readOnly:boolean;contactId:string;total:number;limit:number;offset:number;nextOffset:number|null;items:Array<Record<string,any>>}>(
+      '/api/crm/contacts/'+encodeURIComponent(contactId)+'/sepidar-documents?'+new URLSearchParams({offset:String(offset),limit:String(limit)}),{signal}
+    ),
   sepidarCustomerDossier: (id:string,offset:number,signal:AbortSignal) =>
     requestJson<{ok:boolean;data:SepidarCustomerDossier}>(`/api/crm/contacts/${encodeURIComponent(id)}/sepidar?offset=${offset}`,{signal}),
   approveSepidarCustomerLink: (id:string,confirmation:string,signal:AbortSignal) =>

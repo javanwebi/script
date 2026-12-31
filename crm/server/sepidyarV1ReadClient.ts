@@ -114,8 +114,11 @@ async function postJson(request:typeof fetch,url:URL,body:Record<string,unknown>
   } catch {throw new SepidyarV1ReadError('SEPIDYAR_V1_TRANSPORT_FAILED');}
   const parsed=await readJson(response);
   if(!isObject(parsed)||parsed.success===false||
-     (parsed.statusCode!==undefined&&Number(parsed.statusCode)>=400))
+     (parsed.statusCode!==undefined&&Number(parsed.statusCode)>=400)) {
+    const status=Number(parsed&&typeof parsed==='object'?(parsed as Record<string,unknown>).statusCode:0);
+    if(token&&(status===401||status===403))throw new SepidyarV1ReadError('SEPIDYAR_V1_AUTH_REJECTED');
     throw new SepidyarV1ReadError(token?'SEPIDYAR_V1_RESOURCE_REJECTED':'SEPIDYAR_V1_LOGIN_REJECTED');
+  }
   return parsed;
 }
 function unwrapRows(payload:unknown,arrayKey:string):unknown[] {
@@ -140,21 +143,32 @@ export async function verifySepidyarV1Login(
   if(!pickToken(login))throw new SepidyarV1ReadError('SEPIDYAR_V1_TOKEN_MISSING');
 }
 
+/** Authenticate once so a sync cycle can reuse the short-lived read-only bearer token. */
+export async function authenticateSepidyarV1ReadSession(
+  options:SepidyarV1Credentials,
+  request:typeof fetch=fetch,
+):Promise<string>{
+  const base=allowedOrigin(options);
+  const login=await postJson(request,new URL('/api/auth/Authentication/Login',base),
+    {username:options.username,password:options.password});
+  const token=pickToken(login);
+  if(!token)throw new SepidyarV1ReadError('SEPIDYAR_V1_TOKEN_MISSING');
+  return token;
+}
+
 /** Login once, then read each requested resource sequentially and completely. */
 export async function fetchSepidyarV1Resources(
   options:SepidyarV1Credentials,
   selected:readonly SepidyarV1Resource[],
   request:typeof fetch=fetch,
+  sessionToken?:string,
 ):Promise<SepidyarV1ReadResult[]> {
   const base=allowedOrigin(options);
   if(!Array.isArray(selected)||selected.length<1||selected.length>Object.keys(resources).length||
      selected.some(x=>!Object.hasOwn(resources,x))||new Set(selected).size!==selected.length)
     throw new SepidyarV1ReadError('SEPIDYAR_V1_SELECTION_INVALID');
 
-  const login=await postJson(request,new URL('/api/auth/Authentication/Login',base),
-    {username:options.username,password:options.password});
-  const token=pickToken(login);
-  if(!token)throw new SepidyarV1ReadError('SEPIDYAR_V1_TOKEN_MISSING');
+  const token=sessionToken||await authenticateSepidyarV1ReadSession(options,request);
 
   const output:SepidyarV1ReadResult[]=[];
   for(const resource of selected) {
@@ -169,7 +183,9 @@ export async function fetchSepidyarV1Resources(
         if(!Number.isSafeInteger(id)||Number(id)<0)
           throw new SepidyarV1ReadError('SEPIDYAR_V1_RECORD_ID_INVALID');
         const key=String(id),previous=byId.get(key);
-        if(previous&&JSON.stringify(previous)!==JSON.stringify(raw))
+        // Repeated identities across pages can mean the source shifted while paginating.
+        // Never reconcile removals from such an ambiguous snapshot.
+        if(previous)
           throw new SepidyarV1ReadError('SEPIDYAR_V1_DUPLICATE_ID_CONFLICT');
         byId.set(key,raw);
       }

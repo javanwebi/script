@@ -16,6 +16,7 @@ import {crmAuthorizationMiddleware} from '../server/authorization.ts';
 import {createOperationsRouter} from '../server/routes/operationsRoutes.ts';
 import {createFinanceSupplyRouter} from '../server/routes/financeSupplyRoutes.ts';
 import {hashSessionToken} from '../server/security.ts';
+import {buildDefaultRoles} from '../server/schemaV3.ts';
 
 test('durable Sepidar GET sync encrypts keys, persists changed stock, fences overlapping/revoked workers and retains last good data',async()=>{
   const url=new URL(process.env.CRM_ROUNDTRIP_TEST_DATABASE_URL||'postgresql://invalid/invalid');
@@ -169,12 +170,78 @@ test('durable Sepidar GET sync encrypts keys, persists changed stock, fences ove
     const token='ci-sepidar-http-session-never-production';
     let server:ReturnType<express.Express['listen']>|undefined;
     try{
+      // The adopted relational runtime requires the singleton seller profile even in
+      // isolated integration databases; seed only when absent and never overwrite it.
+      await database().query(`INSERT INTO crm.seller_profile (
+        id,name,national_id,economic_code,registration_or_national_no,postal_code,
+        phone,fax,address,default_tax_enabled,default_tax_percent,default_validity_days,
+        next_proforma_serial,next_invoice_serial,updated_at
+      ) VALUES (1,'CI Seller','', '', '', '', '', '', '', false,0,1,1,1,now()::text)
+      ON CONFLICT (id) DO NOTHING`);
+      await database().query(`INSERT INTO crm.system_settings (
+        id,company_name,default_currency,currency_rounding_policy,
+        sms_provider_status,online_gateway_contract_status,updated_at
+      ) VALUES (
+        1,'Sanat Pish CI','TOMAN','round_nearest_integer',
+        'not_connected','contract_only_not_connected',now()::text
+      ) ON CONFLICT (id) DO NOTHING`);
+      await database().query(`INSERT INTO crm.accounting_config (
+        id,provider_name,base_url,auth_type,auth_header_name,
+        endpoints_pull_prices_path,endpoints_pull_customer_balance_path,
+        endpoints_push_customer_path,endpoints_push_invoice_path,
+        field_mapping_sku_field,field_mapping_title_field,field_mapping_unit_field,
+        field_mapping_stock_field,field_mapping_base_price_field,
+        field_mapping_grade_a_field,field_mapping_grade_b_field,
+        field_mapping_grade_c_field,field_mapping_grade_d_field,
+        field_mapping_grade_e_field,auto_sync_enabled,sync_interval_minutes
+      ) VALUES (
+        1,'CI disabled','https://ci.invalid','bearer','Authorization',
+        '/prices','/balances','/customers','/invoices',
+        'sku','title','unit','stock','price',
+        'gradeA','gradeB','gradeC','gradeD','gradeE',false,60
+      ) ON CONFLICT (id) DO NOTHING`);
+      await database().query(`INSERT INTO crm.website_integration (
+        id,site_name,site_url,framework,webhook_url,webhook_secret_ref
+      ) VALUES (
+        1,'Sanat Pish CI','https://ci.invalid','React',
+        'https://ci.invalid/webhook',NULL
+      ) ON CONFLICT (id) DO NOTHING`);
+      await database().query(`INSERT INTO crm.sanatpish_config (
+        id,base_url,client_id,last_sync_status
+      ) VALUES (1,'https://ci.invalid','ci-test','idle')
+      ON CONFLICT (id) DO NOTHING`);
+      await database().query(`INSERT INTO crm.sync_state (
+        id,polling_enabled,is_paused,interval_seconds,is_currently_polling,
+        consecutive_failures,stats_total_polls,stats_new_inquiries_imported,
+        stats_new_customers_imported,stats_conflicts_recovered
+      ) VALUES (1,false,false,60,false,0,0,0,0,0)
+      ON CONFLICT (id) DO NOTHING`);
+      await database().query(`INSERT INTO crm.settings_lists (id)
+      VALUES (1) ON CONFLICT (id) DO NOTHING`);
+      await database().query(`INSERT INTO crm.sms_gateway_config (
+        id,provider,provider_label,default_sender_line,is_connected,
+        last_balance_rials,last_balance_sms_count,estimated_cost_per_part_rials,updated_at
+      ) VALUES (1,'kavenegar','CI disabled fixture','',false,0,0,0,now()::text)
+      ON CONFLICT (id) DO NOTHING`);
       await runtime.runWithSnapshot(()=>crmRepo.update(db=>{
-        const staff=db.users.find(u=>u.id==='ci-postgres-staff');
+        const now=new Date().toISOString();
+        if(!db.roles.some(r=>r.code==='super_admin')){
+          db.roles.push(...buildDefaultRoles(now));
+        }
+        let staff=db.users.find(u=>u.id==='ci-postgres-staff');
         const role=db.roles.find(r=>r.code==='super_admin');
+        if(!staff && role){
+          staff={
+            id:'ci-postgres-staff',fullName:'CI PostgreSQL Staff',
+            username:'ci-postgres-staff',email:'ci-postgres-staff@example.test',
+            roleIds:[role.id],dataScope:'all',commercialLimits:{...role.defaultCommercialLimits},
+            passwordHash:'ci-only-not-a-real-password-hash',isActive:true,
+            createdAt:now,updatedAt:now,revision:1
+          };
+          db.users.push(staff);
+        }
         assert.ok(staff&&role);
         staff.roleIds=[role.id];staff.isActive=true;staff.dataScope='all';
-        const now=new Date().toISOString();
         db.userSessions.push({id:'ci-sepidar-http-session',userId:staff.id,tokenHash:hashSessionToken(token),
           createdAt:now,lastActiveAt:now,expiresAt:new Date(Date.now()+300000).toISOString()});
         db.priceListItems.unshift({id:'ci-sepidar-catalog',sku:'SKU1',accountingCode:'P1',title:'Fixture product',

@@ -1,3 +1,4 @@
+import { exactPaymentAmount, isProformaExpired, orderFinancialStatus, rialValue } from './server/salesLifecycle.ts';
 import express, { Request, Response, NextFunction } from 'express';
 import {
   SEPIDAR_OWNED_CONTACT_FIELDS,
@@ -79,13 +80,14 @@ import { createPostgresCrmRuntime } from './server/postgresRuntime.ts';
 import { readCrmReleaseRevision } from './server/releaseRevision.ts';
 import { assertCrmRuntimeDatabase, crmRuntimeDatabaseMode } from './server/postgresConfig.ts';
 import { checkSepidarSale,sepidarSalesRequired } from './server/sepidarSalesGate.ts';
-import { isProformaExpired } from './server/salesLifecycle.ts';
 import { database } from '../server/db/connection.ts';
+import { transaction } from '../server/db/connection.ts';
 import { startSepidarDurableSync } from './server/sepidarDurableSync.ts';
+import { startSepidyarLoginTestWorker } from './server/sepidyarLoginTestWorker.ts';
+import { startSepidyarV1SyncWorker } from './server/sepidyarV1SyncService.ts';
 import { createSepidarCustomerImportRouter } from './server/routes/sepidarCustomerImportRoutes.ts';
 import { createSepidarProformaQueueRouter } from './server/routes/sepidarProformaQueueRoutes.ts';
 import { createInventoryReservationRouter } from './server/routes/inventoryReservationRoutes.ts';
-import { createDossierForzaRouter } from './server/routes/dossierForzaRoutes.ts';
 import { createModuleDataRouter } from './server/routes/moduleDataRoutes.ts';
 import { crmAuthorizationMiddleware } from './server/authorization.ts';
 import { crmRevisionGeneration, waitForCrmRevision } from './server/revisionSignal.ts';
@@ -207,7 +209,6 @@ app.use(createDossierRouter());
 app.use(createSepidarCustomerImportRouter({ statusOnly: true, allowProvisionedResources: true }));
 app.use(createSepidarProformaQueueRouter());
 app.use(createInventoryReservationRouter());
-app.use(createDossierForzaRouter());
 
 // Enforce staff authentication globally on internal CRM, integrations (non-webhook), and legacy SMS routes
 app.use((req, res, next) => {
@@ -2139,6 +2140,217 @@ app.get('/api/v1/portal/customer/:identifier/operations', requireWebsiteApiKey, 
   }
 });
 
+// Read-only Sepidyar quotations explicitly published by sales to this verified portal identity.
+app.get('/api/v1/portal/customer/:identifier/sepidar-proformas', requireWebsiteApiKey, async (req, res) => {
+  res.setHeader('Cache-Control', 'private, no-store');
+  const customerKey = String(req.params.identifier || '');
+  if (!isPortalCustomerKey(customerKey)) return res.status(400).json({ ok: false, code: 'CUSTOMER_KEY_INVALID' });
+  const matches = crmRepo.read().contacts.filter(contact =>
+    contact.portalAccount?.enabled === true &&
+    contact.portalAccount?.status === 'active' &&
+    contact.portalAccount?.portalUserId === customerKey
+  );
+  if (matches.length > 1) return res.status(409).json({ ok: false, code: 'CUSTOMER_LINK_AMBIGUOUS' });
+  if (!matches.length) return res.status(404).json({ ok: false, code: 'CUSTOMER_NOT_LINKED' });
+  const contactId = matches[0].id;
+  try {
+    const data = await transaction(async client => {
+      await client.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
+      const config = await client.query(
+        'SELECT source_binding FROM crm.sepidyar_v1_sync_config WHERE id=1 AND enabled=true'
+      );
+      if (!config.rows.length) return { customerKey, records: [], total: 0 };
+      const binding = String(config.rows[0].source_binding);
+      const docs = await client.query(`
+        SELECT q.external_document_id,q.status,q.customer_action,q.customer_note,
+               d.document_number,d.document_date,d.expiration_date,d.customer_name,d.note,
+               d.price,d.net_price,d.discount,d.addition,d.tax,d.duty,d.currency_ref,
+               currency.title AS currency_title,d.closed
+        FROM crm.sepidyar_v1_proforma_delivery q
+        JOIN crm.sepidyar_v1_sales_documents d
+          ON d.source_binding=q.source_binding AND d.resource='quotations'
+         AND d.external_id=q.external_document_id
+        JOIN crm.contacts c ON c.id=q.contact_id
+        LEFT JOIN crm.sepidyar_v1_reference_records currency
+          ON currency.source_binding=d.source_binding AND currency.resource='currencies'
+         AND currency.external_id=d.currency_ref
+        WHERE q.source_binding=$1 AND q.contact_id=$2
+          AND q.status IN ('sent','viewed','approved','rejected','revision_requested')
+          AND d.closed IS NOT TRUE
+        ORDER BY d.document_date DESC NULLS LAST,q.external_document_id DESC
+        LIMIT 200
+      `, [binding, contactId]);
+      const ids = docs.rows.map((row:any) => Number(row.external_document_id))
+        .filter((id:number) => Number.isSafeInteger(id) && id > 0);
+      const itemRows = ids.length ? await client.query(`
+        SELECT document_external_id,external_id,item_ref,item_code,item_title,quantity,unit_title,
+               fee,price,discount,tax,duty,net_price,stock_code,stock_title
+        FROM crm.sepidyar_v1_sales_document_items
+        WHERE source_binding=$1 AND resource='quotations' AND document_external_id=ANY($2::bigint[])
+        ORDER BY document_external_id,external_id
+      `, [binding, ids]) : { rows: [] as any[] };
+      const grouped = new Map<string,any[]>();
+      for (const item of itemRows.rows) {
+        const key = String(item.document_external_id);
+        const group = grouped.get(key) || [];
+        group.push({
+          id: String(item.external_id),
+          code: String(item.item_code || '').slice(0,80),
+          title: String(item.item_title || item.item_code || 'کالای سپیدار').slice(0,240),
+          quantity: Number(item.quantity || 0),
+          unit: String(item.unit_title || 'عدد').slice(0,40),
+          unitPrice: item.fee === null ? null : Number(item.fee),
+          amount: item.net_price === null ? null : Number(item.net_price),
+          stock: item.stock_title || item.stock_code || null,
+        });
+        grouped.set(key, group);
+      }
+      const records = docs.rows.map((row:any) => ({
+        id: `sepidyar-v1:${binding}:${row.external_document_id}`,
+        externalDocumentId: String(row.external_document_id),
+        source: 'sepidyar_v1',
+        documentNumber: String(row.document_number || row.external_document_id).slice(0,120),
+        issueDate: row.document_date,
+        expirationDate: row.expiration_date,
+        status: row.status,
+        customerAction: row.customer_action,
+        customerNote: row.customer_note,
+        baseAmount: row.price === null ? null : Number(row.price),
+        discount: row.discount === null ? null : Number(row.discount),
+        addition: row.addition === null ? null : Number(row.addition),
+        tax: row.tax === null ? null : Number(row.tax),
+        duty: row.duty === null ? null : Number(row.duty),
+        amount: row.net_price === null ? row.price === null ? null : Number(row.price) : Number(row.net_price),
+        currencyRef: row.currency_ref,
+        currencyTitle: row.currency_title ? String(row.currency_title).slice(0,80) : null,
+        note: row.note,
+        closed: row.closed === true,
+        items: grouped.get(String(row.external_document_id)) || [],
+      }));
+      return { customerKey, records, total: records.length };
+    });
+    return res.json({ ok: true, data });
+  } catch {
+    return res.status(503).json({ ok: false, code: 'CUSTOMER_SEPIDAR_PROFORMAS_UNAVAILABLE' });
+  }
+});
+
+app.post('/api/v1/portal/customer/:identifier/sepidar-proformas/:id/viewed', requireWebsiteApiKey, async (req, res) => {
+  res.setHeader('Cache-Control', 'private, no-store');
+  const customerKey = String(req.params.identifier || '');
+  const externalId = String(req.params.id || '');
+  if (!isPortalCustomerKey(customerKey)) return res.status(400).json({ ok: false, code: 'CUSTOMER_KEY_INVALID' });
+  if (!/^\d{1,15}$/.test(externalId)) return res.status(400).json({ ok: false, code: 'SEPIDAR_PROFORMA_ID_INVALID' });
+  const matches = crmRepo.read().contacts.filter(contact =>
+    contact.portalAccount?.enabled === true &&
+    contact.portalAccount?.status === 'active' &&
+    contact.portalAccount?.portalUserId === customerKey
+  );
+  if (matches.length > 1) return res.status(409).json({ ok: false, code: 'CUSTOMER_LINK_AMBIGUOUS' });
+  if (!matches.length) return res.status(404).json({ ok: false, code: 'CUSTOMER_NOT_LINKED' });
+  try {
+    const result = await transaction(async client => {
+      const config = await client.query('SELECT source_binding FROM crm.sepidyar_v1_sync_config WHERE id=1 AND enabled=true');
+      if (!config.rows.length) return { error: 'NOT_CONFIGURED' as const };
+      const binding = String(config.rows[0].source_binding);
+      const updated = await client.query(`
+        UPDATE crm.sepidyar_v1_proforma_delivery
+        SET status='viewed',viewed_at=COALESCE(viewed_at,now()),updated_at=now()
+        WHERE source_binding=$1 AND external_document_id=$2 AND contact_id=$3 AND status='sent'
+          AND EXISTS (
+            SELECT 1 FROM crm.sepidyar_v1_sales_documents d
+            WHERE d.source_binding=$1 AND d.resource='quotations'
+              AND d.external_id=$2 AND d.closed IS NOT TRUE
+          )
+        RETURNING status
+      `, [binding, externalId, matches[0].id]);
+      if (updated.rowCount) {
+        await client.query(`
+          INSERT INTO crm.sepidyar_v1_proforma_delivery_events
+            (source_binding,external_document_id,contact_id,event_type,actor_name)
+          VALUES($1,$2,$3,'viewed','پنل مشتری')
+        `, [binding, externalId, matches[0].id]);
+        return { error: null as null, status: 'viewed', deduplicated: false };
+      }
+      const existing = await client.query(`
+        SELECT status FROM crm.sepidyar_v1_proforma_delivery
+        WHERE source_binding=$1 AND external_document_id=$2 AND contact_id=$3
+      `, [binding, externalId, matches[0].id]);
+      if (existing.rows[0]?.status === 'viewed') return { error: null as null, status: 'viewed', deduplicated: true };
+      return { error: 'NOT_PUBLISHED' as const };
+    });
+    if (result.error === 'NOT_CONFIGURED') return res.status(503).json({ ok: false, code: 'SEPIDAR_SYNC_NOT_CONFIGURED' });
+    if (result.error === 'NOT_PUBLISHED') return res.status(404).json({ ok: false, code: 'SEPIDAR_PROFORMA_NOT_PUBLISHED' });
+    return res.json({ ok: true, data: result });
+  } catch {
+    return res.status(503).json({ ok: false, code: 'CUSTOMER_SEPIDAR_PROFORMA_VIEW_FAILED' });
+  }
+});
+
+app.post('/api/v1/portal/customer/:identifier/sepidar-proformas/:id/action', requireWebsiteApiKey, async (req, res) => {
+  res.setHeader('Cache-Control', 'private, no-store');
+  const customerKey = String(req.params.identifier || '');
+  const externalId = String(req.params.id || '');
+  const action = req.body?.action;
+  const note = typeof req.body?.note === 'string' ? req.body.note.trim().slice(0, 1000) : '';
+  if (!isPortalCustomerKey(customerKey)) return res.status(400).json({ ok: false, code: 'CUSTOMER_KEY_INVALID' });
+  if (!/^\d{1,15}$/.test(externalId) || !['approve','reject','revise'].includes(action)) {
+    return res.status(400).json({ ok: false, code: 'SEPIDAR_PROFORMA_ACTION_INVALID' });
+  }
+  const matches = crmRepo.read().contacts.filter(contact =>
+    contact.portalAccount?.enabled === true &&
+    contact.portalAccount?.status === 'active' &&
+    contact.portalAccount?.portalUserId === customerKey
+  );
+  if (matches.length > 1) return res.status(409).json({ ok: false, code: 'CUSTOMER_LINK_AMBIGUOUS' });
+  if (!matches.length) return res.status(404).json({ ok: false, code: 'CUSTOMER_NOT_LINKED' });
+  const contactId = matches[0].id;
+  const nextStatus = action === 'approve' ? 'approved' : action === 'reject' ? 'rejected' : 'revision_requested';
+  const eventType = nextStatus;
+  try {
+    const result = await transaction(async client => {
+      const config = await client.query(
+        'SELECT source_binding FROM crm.sepidyar_v1_sync_config WHERE id=1 AND enabled=true'
+      );
+      if (!config.rows.length) return { error: 'NOT_CONFIGURED' as const };
+      const binding = String(config.rows[0].source_binding);
+      const updated = await client.query(`
+        UPDATE crm.sepidyar_v1_proforma_delivery
+        SET status=$4,customer_action=$4,customer_action_at=now(),customer_note=$5,updated_at=now()
+        WHERE source_binding=$1 AND external_document_id=$2 AND contact_id=$3
+          AND status IN ('sent','viewed')
+          AND EXISTS (
+            SELECT 1 FROM crm.sepidyar_v1_sales_documents d
+            WHERE d.source_binding=$1 AND d.resource='quotations'
+              AND d.external_id=$2 AND d.closed IS NOT TRUE
+          )
+        RETURNING status
+      `, [binding, externalId, contactId, nextStatus, note || null]);
+      if (!updated.rowCount) {
+        const existing = await client.query(`
+          SELECT status FROM crm.sepidyar_v1_proforma_delivery
+          WHERE source_binding=$1 AND external_document_id=$2 AND contact_id=$3
+        `, [binding, externalId, contactId]);
+        if (existing.rows[0]?.status === nextStatus) {
+          return { error: null as null, status: nextStatus, deduplicated: true };
+        }
+        return { error: 'NOT_FOUND_OR_NOT_SENT' as const };
+      }
+      await client.query(`
+        INSERT INTO crm.sepidyar_v1_proforma_delivery_events
+          (source_binding,external_document_id,contact_id,event_type,actor_name,note)
+        VALUES($1,$2,$3,$4,'مشتری',NULLIF($5,''))
+      `, [binding, externalId, contactId, eventType, note]);
+      return { error: null as null, status: nextStatus, deduplicated: false };
+    });
+    if (result.error === 'NOT_CONFIGURED') return res.status(503).json({ ok: false, code: 'SEPIDAR_SYNC_NOT_CONFIGURED' });
+    if (result.error === 'NOT_FOUND_OR_NOT_SENT') return res.status(404).json({ ok: false, code: 'SEPIDAR_PROFORMA_NOT_FOUND_OR_NOT_PUBLISHED' });
+    return res.json({ ok: true, data: result });
+  } catch {
+    return res.status(503).json({ ok: false, code: 'CUSTOMER_SEPIDAR_PROFORMA_ACTION_FAILED' });
+  }
+});
+
 app.get('/api/v1/portal/customer/:identifier', requireWebsiteApiKey, (req, res) => {
   const rawId = normalizeDigits(decodeURIComponent(req.params.identifier));
   const db = crmRepo.read();
@@ -2929,6 +3141,13 @@ app.put('/api/crm/proformas/:id', async (req, res) => {
     const idx = d.proformas.findIndex((p) => p.id === id);
     if (idx < 0) return;
     const prev = d.proformas[idx];
+    // Assignment is administrative metadata, not a financial/document edit.
+    // Preserve all existing fields and avoid recalculating the quote.
+    if (Object.keys(body).length === 1 && body.assignedExpert !== undefined) {
+      d.proformas[idx] = { ...prev, assignedExpert: String(body.assignedExpert), updatedAt: new Date().toISOString() };
+      updated = d.proformas[idx];
+      return;
+    }
     const contact =
       body.contactId !== undefined
         ? d.contacts.find((c) => c.id === body.contactId)
@@ -3114,6 +3333,9 @@ function handleCustomerProformaAction(
   }
 
   const resultingStatus = action === 'approve' ? 'customer_approved' : action === 'revise' ? 'revision_requested' : 'rejected';
+  if (isProformaExpired(proforma) && (action === 'approve' || proforma.status !== resultingStatus)) {
+    return { statusCode: 409, body: { ok: false, code: 'PROFORMA_EXPIRED', error: 'اعتبار پیش‌فاکتور به پایان رسیده است.' } };
+  }
   if (proforma.status === resultingStatus) {
     const websitePayload = buildWebsiteProformaPayload(proforma);
     return {
@@ -3313,14 +3535,24 @@ async function handlePaymentConfirmation(
     };
   }
 
-  const rawPaidAmountNum = Number(payload.paidAmount);
-  const paidAmount = Number.isFinite(rawPaidAmountNum) ? Math.max(0, rawPaidAmountNum) : proforma.payableAmount;
-  // Confirm-payment requires the full payable amount; partial or invalid payments are not accepted here.
-  if (!Number.isFinite(rawPaidAmountNum) || paidAmount !== proforma.payableAmount) {
-    return {
-      statusCode: 422,
-      body: { ok: false, code: 'PAYMENT_AMOUNT_MISMATCH', error: 'مبلغ پرداخت با مبلغ قابل پرداخت پیش‌فاکتور مطابقت ندارد.' },
-    };
+  if (proforma.status !== 'customer_approved' || isProformaExpired(proforma)) {
+    return { statusCode: 409, body: { ok: false, code: 'PROFORMA_PAYMENT_NOT_ALLOWED', error: 'پرداخت فقط برای پیش‌فاکتور تاییدشده و دارای اعتبار مجاز است.' } };
+  }
+  const paidAmount = exactPaymentAmount(payload.paidAmount);
+  if (paidAmount === null || paidAmount !== proforma.payableAmount) {
+    return { statusCode: 422, body: { ok: false, code: 'PAYMENT_AMOUNT_MISMATCH', error: 'تایید پرداخت کامل نیازمند مبلغ دقیق پیش‌فاکتور است؛ پرداخت جزئی از مسیر مالی ثبت شود.' } };
+  }
+  if (db.payments.some(p => p.proformaId === proforma.id && p.verificationStatus === 'approved')) {
+    return { statusCode: 409, body: { ok: false, code: 'PAYMENT_LEDGER_REQUIRED', error: 'پرداخت قبلی وجود دارد؛ مانده را از مسیر مالی ثبت کنید.' } };
+  }
+  const linkedOrders = db.orders.filter(o => o.proformaId === proforma.id && o.status !== 'cancelled');
+  if (payload.externalOrderId && ((proforma.externalOrderId && proforma.externalOrderId !== payload.externalOrderId) ||
+    db.orders.some(o => o.externalOrderId === payload.externalOrderId && o.proformaId !== proforma.id) ||
+    db.proformas.some(p => p.id !== proforma.id && p.externalOrderId === payload.externalOrderId))) {
+    return { statusCode: 409, body: { ok: false, code: 'EXTERNAL_ORDER_CONFLICT', error: 'شناسه سفارش سایت قبلاً به سند دیگری مرتبط شده است.' } };
+  }
+  if (linkedOrders.length > 1 || linkedOrders.some(o => o.contactId !== proforma.contactId || o.currency !== proforma.currency || o.paymentMethod !== method)) {
+    return { statusCode: 409, body: { ok: false, code: 'PAYMENT_DOCUMENT_LINK_INVALID', error: 'سند سفارش مرتبط با پیش‌فاکتور یا روش پرداخت سازگار نیست.' } };
   }
 
   if (method === 'credit' && contact) {
@@ -3359,6 +3591,16 @@ async function handlePaymentConfirmation(
       d.proformas[idx].externalOrderId = String(payload.externalOrderId);
     }
     d.proformas[idx].updatedAt = new Date().toISOString();
+    for (const order of d.orders.filter(o => o.proformaId === proforma.id && o.status !== 'cancelled')) {
+      order.financialStatus = orderFinancialStatus(order, rialValue(paidAmount, proforma.currency) ?? 0);
+      if (method === 'credit' && order.financialStatus === 'paid') order.financialStatus = 'credit_approved';
+      if (order.financialStatus === 'paid' || order.financialStatus === 'credit_approved') {
+        for (const leg of order.paymentLegs) leg.status = 'verified';
+      }
+      if (payload.externalOrderId && !order.externalOrderId) order.externalOrderId = String(payload.externalOrderId);
+      order.updatedAt = d.proformas[idx].updatedAt;
+      order.revision = (order.revision || 1) + 1;
+    }
 
     const methodFa = method === 'cash' ? 'نقدی / درگاه بانکی' : method === 'credit' ? 'اعتباری' : 'چکی';
     d.proformas[idx].timeline.unshift({
@@ -4044,41 +4286,9 @@ app.post('/api/crm/realtime/ticket', requireStaffAuth, (_req, res) => {
   res.json({ ok: true, ticket, expiresInMs: WS_TICKET_TTL_MS });
 });
 
-// Start Vite or Static Server
-async function startServer() {
-  if (CRM_PREVIEW_MODE && CRM_POSTGRES_RUNTIME) {
-    throw new Error('CRM_PREVIEW_AND_POSTGRES_RUNTIME_CANNOT_BE_ENABLED_TOGETHER.');
-  }
-  if (process.env.NODE_ENV === 'production' && !postgresCrmRuntime) {
-    throw new Error('CRM_RUNTIME_BACKEND_REQUIRED: production CRM must use PostgreSQL; JSON fallback is disabled.');
-  }
-  if (CRM_POSTGRES_RUNTIME) assertCrmRuntimeDatabase();
-  if (postgresCrmRuntime) await postgresCrmRuntime.warm();
-
-  if (process.env.NODE_ENV !== 'production') {
-    const vite = await createViteServer({
-      server: { middlewareMode: true },
-      appType: 'spa',
-    });
-    app.use(vite.middlewares);
-  } else {
-    const distPath = path.join(process.cwd(), 'dist');
-    // The executable bundle includes server-only mapping metadata, never a public asset.
-    app.use((req, res, next) => {
-      try {
-        const requested = path.posix.basename(decodeURIComponent(req.path).replaceAll('\\', '/'));
-        if (/^server\.cjs(?:\.map)?$/i.test(requested)) return res.sendStatus(404);
-      } catch {
-        return res.sendStatus(400);
-      }
-      next();
-    });
-    app.use(express.static(distPath));
-    app.get('*', (_req, res) => {
-      res.sendFile(path.join(distPath, 'index.html'));
-    });
-  }
-
+// Share the actual HTTP/WebSocket upgrade boundary with isolated integration tests.
+// Background workers and Vite are started only by startServer().
+export function createCrmHttpServer(): http.Server {
   const server = http.createServer(app);
 
   // WebSocket endpoint for CRM real-time events: /api/crm/realtime
@@ -4159,6 +4369,46 @@ async function startServer() {
     })();
   });
 
+  return server;
+}
+
+// Start Vite or Static Server
+async function startServer() {
+  if (CRM_PREVIEW_MODE && CRM_POSTGRES_RUNTIME) {
+    throw new Error('CRM_PREVIEW_AND_POSTGRES_RUNTIME_CANNOT_BE_ENABLED_TOGETHER.');
+  }
+  if (process.env.NODE_ENV === 'production' && !postgresCrmRuntime) {
+    throw new Error('CRM_RUNTIME_BACKEND_REQUIRED: production CRM must use PostgreSQL; JSON fallback is disabled.');
+  }
+  if (CRM_POSTGRES_RUNTIME) assertCrmRuntimeDatabase();
+  if (postgresCrmRuntime) await postgresCrmRuntime.warm();
+
+  if (process.env.NODE_ENV !== 'production') {
+    const vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: 'spa',
+    });
+    app.use(vite.middlewares);
+  } else {
+    const distPath = path.join(process.cwd(), 'dist');
+    // The executable bundle includes server-only mapping metadata, never a public asset.
+    app.use((req, res, next) => {
+      try {
+        const requested = path.posix.basename(decodeURIComponent(req.path).replaceAll('\\', '/'));
+        if (/^server\.cjs(?:\.map)?$/i.test(requested)) return res.sendStatus(404);
+      } catch {
+        return res.sendStatus(400);
+      }
+      next();
+    });
+    app.use(express.static(distPath));
+    app.get('*', (_req, res) => {
+      res.sendFile(path.join(distPath, 'index.html'));
+    });
+  }
+
+  const server = createCrmHttpServer();
+
   server.listen(PORT, '0.0.0.0', () => {
     crmStartupReady = true;
     console.log(`Sanatpish CRM Server running on port ${PORT}`);
@@ -4167,7 +4417,11 @@ async function startServer() {
     );
     if (!CRM_PREVIEW_MODE) {
       startSanatpishBackgroundPoller(postgresCrmRuntime?.runWithSnapshot);
-      if (postgresCrmRuntime) startSepidarDurableSync();
+      if (postgresCrmRuntime) {
+        startSepidarDurableSync();
+        startSepidyarLoginTestWorker();
+        startSepidyarV1SyncWorker();
+      }
       startRealtimeHeartbeat();
       startRealtimeBroadcaster();
     } else {

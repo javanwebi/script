@@ -33,6 +33,15 @@ test('authenticates once and reads verified resource envelopes with bounded pagi
  assert.equal(result[1].rows[0].itemID,42617);
 });
 
+test('classifies expired or revoked bearer tokens as authentication failures',async()=>{
+ const request:typeof fetch=async(input)=>{
+  if(String(input).endsWith('/Login'))return Response.json({success:true,data:{token}});
+  return Response.json({success:false,statusCode:401,message:'token expired'});
+ };
+ await assert.rejects(fetchSepidyarV1Resources(credentials,['products'],request),
+  (error:unknown)=>error instanceof SepidyarV1ReadError&&error.code==='SEPIDYAR_V1_AUTH_REJECTED');
+});
+
 test('rejects a failed source resource and does not report an empty successful snapshot',async()=>{
  const request:typeof fetch=async(input)=>{
   if(String(input).endsWith('/Login'))return Response.json({success:true,data:{token}});
@@ -200,4 +209,16 @@ test('rejects a missing direct sales-document array rather than treating it as e
   ?Response.json({success:true,data:{token}})
   :Response.json({success:true,statusCode:200,data:{data:{quotations:[]}}});
  await assert.rejects(fetchSepidyarV1Resources(credentials,['quotations'],request),{code:'SEPIDYAR_V1_RESOURCE_SHAPE_INVALID'});
+});
+
+test('rejects repeated identical IDs across source pages before removal reconciliation',async()=>{
+ const request:typeof fetch=async(input,init)=>{
+  if(String(input).endsWith('/Login'))return Response.json({success:true,data:{token}});
+  const body=JSON.parse(String(init?.body));
+  const rows=body.skip===0?Array.from({length:100},(_,i)=>({stockID:i+1,title:'Warehouse '+(i+1)})):
+   [{stockID:100,title:'Warehouse 100'}];
+  return Response.json({success:true,data:{stocks:rows}});
+ };
+ await assert.rejects(fetchSepidyarV1Resources(credentials,['warehouses'],request),
+  {code:'SEPIDYAR_V1_DUPLICATE_ID_CONFLICT'});
 });

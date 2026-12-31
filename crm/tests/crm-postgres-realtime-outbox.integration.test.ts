@@ -10,6 +10,7 @@ import {
   removeRealtimeClient,
   getRealtimeClientCount,
   validateClientToken,
+  replayEventsAfterCursor,
 } from '../server/realtimeEventService.ts';
 
 import type { DataScopeType } from '../server/db.ts';
@@ -64,7 +65,28 @@ test('transactional outbox writes + delivers to authorized WebSocket clients on 
       permissions: { proformas: ['view'] },
       isSuperAdmin: false,
     });
-    assert.equal(getRealtimeClientCount(), 2);
+    const catalogClient = mockClient('crm-ws-catalog', {
+      userId: 'user-catalog',
+      dataScope: 'all',
+      departmentId: null,
+      permissions: { price_lists: ['view'] },
+      isSuperAdmin: false,
+    });
+    const supplyClient = mockClient('crm-ws-supply', {
+      userId: 'user-supply',
+      dataScope: 'all',
+      departmentId: null,
+      permissions: { supply: ['view'] },
+      isSuperAdmin: false,
+    });
+    const scopedContactClient = mockClient('crm-ws-contact-own', {
+      userId: 'user-contact-own',
+      dataScope: 'own',
+      departmentId: null,
+      permissions: { contacts: ['view'] },
+      isSuperAdmin: false,
+    });
+    assert.equal(getRealtimeClientCount(), 5);
 
     // A business event is published through the transactional outbox
     // (descriptor built via buildOutboxEvent, inserted in same transaction
@@ -110,18 +132,64 @@ test('transactional outbox writes + delivers to authorized WebSocket clients on 
     // Deliver the batch: authorized ('all' + proformas:view) client receives it;
     // 'own' scope client must not receive a proforma event it is not entitled to
     // (per-event authz: payload does not name user-own as owner/contact).
-    await processOutboxBatch(database());
+    // The isolated database may already contain pending rows from earlier
+    // integration steps. Drain bounded batches until this event is processed,
+    // rather than assuming it is within the first 100 rows.
+    const pendingCount = await database().query(
+      `SELECT count(*)::int AS total FROM crm."event_outbox" WHERE processed_at IS NULL`
+    );
+    const maxBatches = Math.max(2, Math.ceil(Number(pendingCount.rows[0]?.total || 0) / 100) + 2);
+    for (let attempt = 0; attempt < maxBatches; attempt += 1) {
+      await processOutboxBatch(database());
+      const delivered = await database().query(
+        `SELECT processed_at FROM crm."event_outbox" WHERE id=$1`,
+        [event.id]
+      );
+      if (delivered.rows[0]?.processed_at) break;
+    }
 
     assert.ok(
       allClient.received.some((m) => m.includes('"type":"proforma_created"')),
       'all-scope client with proformas:view must receive the proforma_created event'
     );
-    // Registration sends a 'hello' frame to every client; only business events are counted.
     assert.equal(
-      ownClient.received.filter((m) => m.includes('"type":"proforma_created"')).length,
-      0,
+      ownClient.received.some((message) => {
+        try { return JSON.parse(message).type === 'proforma_created'; } catch { return false; }
+      }),
+      false,
       'own-scope client must NOT receive a proforma event it is not entitled to'
     );
+
+    // Sepidyar source events must use the same module keys as the protected
+    // read routes: price_lists for catalog/reference data and supply for stock.
+    await database().query(
+      `INSERT INTO crm."event_outbox"(
+        id,event_type,aggregate_type,aggregate_id,payload,version,
+        created_at,processed_at,retry_count
+      ) VALUES
+        ('evt-sepidyar-catalog','sepidyar_resource_synced','price_lists','source:products',
+         '{"resource":"products","rowCount":2}'::jsonb,1,now(),NULL,0),
+        ('evt-sepidyar-supply','sepidyar_resource_synced','supply','source:stockSummary',
+         '{"resource":"stockSummary","rowCount":4}'::jsonb,1,now(),NULL,0)`
+    );
+    await processOutboxBatch(database());
+    assert.ok(catalogClient.received.some(message=>message.includes('evt-sepidyar-catalog')),
+      'price_lists:view must receive catalog synchronization events');
+    assert.ok(supplyClient.received.some(message=>message.includes('evt-sepidyar-supply')),
+      'supply:view must receive inventory synchronization events');
+    assert.equal(catalogClient.received.some(message=>message.includes('evt-sepidyar-supply')),false);
+    assert.equal(supplyClient.received.some(message=>message.includes('evt-sepidyar-catalog')),false);
+    await database().query(
+      `INSERT INTO crm."event_outbox"(
+        id,event_type,aggregate_type,aggregate_id,payload,version,
+        created_at,processed_at,retry_count
+      ) VALUES('evt-sepidyar-contact','sepidyar_resource_synced','contact','source:customers',
+        '{"resource":"customers","generation":1,"rowCount":1,"readAt":"2026-12-29T00:00:00Z"}'::jsonb,
+        1,now(),NULL,0)`
+    );
+    await processOutboxBatch(database());
+    assert.ok(scopedContactClient.received.some(message=>message.includes('evt-sepidyar-contact')),
+      'own-scope contacts:view may receive metadata-only invalidation without exposing source records');
 
     // Outbox row marked processed after delivery.
     const { rows: after } = await database().query(
@@ -130,10 +198,37 @@ test('transactional outbox writes + delivers to authorized WebSocket clients on 
     );
     assert.ok(after[0].processed_at, 'outbox row must be marked processed after delivery');
 
+    // Replay cursor must follow (created_at, id), not lexicographic UUID order.
+    // Random event IDs are not monotonic: this later event intentionally sorts
+    // BEFORE the cursor ID lexically and must still be replayed after reconnect.
+    await database().query(
+      `INSERT INTO crm."event_outbox"(
+        id, event_type, aggregate_type, aggregate_id, payload, version,
+        created_at, processed_at, retry_count
+      ) VALUES
+        ('evt-z-cursor','proforma_updated','proforma','pf-cursor', '{"proformaId":"pf-cursor"}'::jsonb, 1, '2099-01-01T00:00:00Z', now(), 0),
+        ('evt-a-later','proforma_updated','proforma','pf-later', '{"proformaId":"pf-later"}'::jsonb, 1, '2099-01-01T00:00:01Z', now(), 0)`
+    );
+    const replayed: string[] = [];
+    const replaySocket = { readyState: 1, send: (message: string) => replayed.push(message) };
+    await replayEventsAfterCursor(database(), replaySocket, {
+      userId: 'user-all',
+      dataScope: 'all',
+      departmentId: null,
+      permissions: { proformas: ['view'] },
+      isSuperAdmin: false,
+    }, 'evt-z-cursor');
+    assert.equal(replayed.length, 1, 'replay must include later events even when their random IDs sort before the cursor');
+    assert.ok(replayed[0].includes('"id":"evt-a-later"'));
+    assert.ok(replayed[0].includes('"replayed":true'));
+
     // Dead-listener / disconnected-client cleanup.
     removeRealtimeClient(allClient.ws);
-    assert.equal(getRealtimeClientCount(), 1, 'removed client must be cleaned up');
+    assert.equal(getRealtimeClientCount(), 4, 'removing one client must leave the four other connected clients');
     removeRealtimeClient(ownClient.ws);
+    removeRealtimeClient(catalogClient.ws);
+    removeRealtimeClient(supplyClient.ws);
+    removeRealtimeClient(scopedContactClient.ws);
     assert.equal(getRealtimeClientCount(), 0, 'all clients cleaned up');
 
     // Invalid bearer token must be rejected (validated against real CRM session store

@@ -109,7 +109,7 @@ function isClientAuthorizedForEvent(
     permissions: Record<string, string[]>;
     isSuperAdmin: boolean;
   },
-  event: { aggregateType: string; aggregateId: string; payload: Record<string, unknown> }
+  event: { type: string; aggregateType: string; aggregateId: string; payload: Record<string, unknown> }
 ): boolean {
   const { dataScope, permissions, userId, departmentId, isSuperAdmin } = client;
   const p = event.payload as Record<string, unknown>;
@@ -136,6 +136,16 @@ function isClientAuthorizedForEvent(
   // dataScope=all. dataScope=all does NOT bypass module permissions.
   const acts = permissions[modKey];
   if (!acts || !acts.includes('view')) return false;
+  // Sepidyar sync events contain only source metadata (resource, generation,
+  // row count and read timestamp), never customer/document rows. They are
+  // safe invalidation signals for own/assigned scopes too: the subsequent
+  // bootstrap and resource reads still enforce record-level authorization.
+  if (
+    event.type === 'sepidyar_resource_synced' &&
+    typeof p['resource'] === 'string' &&
+    Number.isSafeInteger(p['generation']) &&
+    Number.isSafeInteger(p['rowCount'])
+  ) return true;
   if (!hasStar && dataScope === 'all') {
     // dataScope=all with module view permission: can see all module events
     return true;
@@ -295,7 +305,11 @@ export async function replayEventsAfterCursor(
       `SELECT id, event_type, aggregate_type, aggregate_id, payload, version,
               created_at, correlation_id, causation_id
          FROM crm."event_outbox"
-        WHERE id > $1
+        WHERE (created_at, id) > (
+          SELECT created_at, id
+            FROM crm."event_outbox"
+           WHERE id = $1
+        )
         ORDER BY created_at ASC, id ASC
         LIMIT 500`,
       [lastEventId]

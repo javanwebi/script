@@ -19,7 +19,7 @@ import Sidebar from './components/Sidebar';
 import TopHeader, { TopNotificationItem } from './components/TopHeader';
 import AuthGate from './components/AuthGate';
 import { crmApi, getAuthToken, setAuthToken, setOnUnauthorizedHandler } from './services/crmApi';
-import { UnsavedEditTracker } from './services/unsavedEditTracker';
+import { FormScopedDirtyTracker } from './services/formScopedDirtyTracker';
 import { mergeBootstrapSections } from './services/bootstrapDelta';
 import { deriveSalesDashboardMetrics } from './utils/salesDashboardMetrics';
 import { CheckCircle2, AlertCircle, Loader2 } from 'lucide-react';
@@ -53,6 +53,7 @@ const PriceListsView = lazy(() => import('./components/PriceListsView'));
 const ProformasView = lazy(() => import('./components/ProformasView'));
 const IntegrationsView = lazy(() => import('./components/IntegrationsView'));
 const SepidarConnectionView = lazy(() => import('./components/SepidarConnectionView'));
+const SepidarProformaQueueView = lazy(() => import('./components/SepidarProformaQueueView'));
 const SMSView = lazy(() => import('./components/SMSView'));
 const AnalyticsView = lazy(() => import('./components/AnalyticsView'));
 const SettingsView = lazy(() => import('./components/settings/SettingsView'));
@@ -101,6 +102,7 @@ export default function App() {
     typeof window === 'undefined' || window.matchMedia('(min-width: 768px)').matches,
   );
   const [activeNavModule, setActiveNavModule] = useState('workspace');
+  const [sepidarQueueBadgeCount, setSepidarQueueBadgeCount] = useState(0);
   const [activeDossier, setActiveDossier] = useState<ActiveDossierTarget | null>(null);
 
   // Centralized persistent CRM database state (hydrated from /api/crm/bootstrap)
@@ -115,7 +117,9 @@ export default function App() {
   const bootstrapSnapshotRef = useRef<CrmBootstrapData | null>(null);
   const bootstrapHashesRef = useRef<Record<string, string>>({});
   const hasBootstrapRef = useRef(false);
-  const unsavedEditTrackerRef = useRef(new UnsavedEditTracker());
+  // ISS-021: Scoped dirty state per-form — each form has independent dirty tracking.
+  const formDirtyTrackerRef = useRef(new FormScopedDirtyTracker());
+  const activeFormIdRef = useRef('app'); // default formId for app-level tracking
   const editedControlsRef = useRef(new Set<Element>());
 
   // Local pipeline editing & view states
@@ -201,7 +205,7 @@ export default function App() {
         try {
           const res = await crmApi.bootstrapDelta(controller.signal, bootstrapHashesRef.current);
           if (controller.signal.aborted || getAuthToken() !== sessionToken || refreshRequestRef.current !== state) return;
-          if (background && !state.queued && unsavedEditTrackerRef.current.isDirty()) {
+          if (background && !state.queued && formDirtyTrackerRef.current.isDirty(activeFormIdRef.current)) {
             setRefreshState('update_available');
             break;
           }
@@ -251,7 +255,7 @@ export default function App() {
       bootstrapSnapshotRef.current = null;
       bootstrapHashesRef.current = {};
       hasBootstrapRef.current = false;
-      unsavedEditTrackerRef.current.reset();
+      formDirtyTrackerRef.current.resetAll();
       editedControlsRef.current.clear();
       setHasUnsavedChanges(false);
       setBootstrap(null);
@@ -265,8 +269,9 @@ export default function App() {
     bootstrapVersionRef.current = null;
     bootstrapSnapshotRef.current = null;
     bootstrapHashesRef.current = {};
+    activeFormIdRef.current = 'app';
     hasBootstrapRef.current = false;
-    unsavedEditTrackerRef.current.reset();
+    formDirtyTrackerRef.current.reset(activeFormIdRef.current);
     editedControlsRef.current.clear();
     setHasUnsavedChanges(false);
     setActiveDossier(null);
@@ -287,23 +292,23 @@ export default function App() {
       const element = event.target;
       if (!(element instanceof Element) || element.closest('[data-crm-filter], input[type="search"]')) return;
       editedControlsRef.current.add(element);
-      unsavedEditTrackerRef.current.markEdited();
+      formDirtyTrackerRef.current.markEdited(activeFormIdRef.current);
       setHasUnsavedChanges(true);
     };
     const onMutationStart = (event: Event) => {
       const requestId = (event as CustomEvent<{ requestId: string }>).detail?.requestId;
-      if (requestId) unsavedEditTrackerRef.current.beginMutation(requestId);
+      if (requestId) formDirtyTrackerRef.current.beginMutation(activeFormIdRef.current, requestId);
     };
     const onMutationSuccess = (event: Event) => {
       const requestId = (event as CustomEvent<{ requestId: string }>).detail?.requestId;
-      if (requestId && unsavedEditTrackerRef.current.completeMutation(requestId)) {
+      if (requestId && formDirtyTrackerRef.current.completeMutation(activeFormIdRef.current, requestId)) {
         editedControlsRef.current.clear();
         setHasUnsavedChanges(false);
       }
     };
     const onMutationFailed = (event: Event) => {
       const requestId = (event as CustomEvent<{ requestId: string }>).detail?.requestId;
-      if (requestId) unsavedEditTrackerRef.current.failMutation(requestId);
+      if (requestId) formDirtyTrackerRef.current.failMutation(activeFormIdRef.current, requestId);
     };
     document.addEventListener('input', markEdited, true);
     document.addEventListener('change', markEdited, true);
@@ -322,6 +327,41 @@ export default function App() {
   // Real-time change notification via WebSocket with polling fallback.
   // WebSocket is the primary channel; polling is kept as a resilient fallback
   // for proxies/load-balancers that do not support WebSocket upgrades.
+  //
+  // ISS-005/ISS-006: Scoped cache invalidation.
+  // Instead of a full refreshBootstrap() on every real-time event, we map each
+  // event type to the bootstrap section(s) it affects and only invalidate those
+  // section hashes. refreshBootstrap() then uses bootstrapDelta, which returns
+  // only sections whose hashes changed — so unrelated modules are not re-fetched.
+  const EVENT_TO_SECTIONS: Record<string, string[]> = {
+    proforma_created: ['proformas', 'finalInvoices'],
+    proforma_approved: ['proformas'],
+    proforma_rejected: ['proformas'],
+    proforma_revise: ['proformas'],
+    contact_created: ['contacts'],
+    order_created: ['orders', 'payments'],
+    order_updated: ['orders'],
+    supply_created: ['supplyRequests'],
+    shipment_created: ['shipments'],
+    payment_created: ['payments', 'creditReservations'],
+  };
+  const SEPIDYAR_RESOURCE_TO_SECTIONS: Record<string, string[]> = {
+    customers: ['contacts'],
+    partyPhones: ['contacts'],
+    partyAddresses: ['contacts'],
+    quotations: ['proformas'],
+    invoices: ['finalInvoices', 'orders', 'payments'],
+    returnedInvoices: ['finalInvoices', 'orders', 'payments'],
+    products: ['priceLists', 'priceListItems'],
+    stockSummary: ['priceLists', 'priceListItems'],
+    warehouses: ['priceLists', 'priceListItems'],
+    itemStocks: ['priceLists', 'priceListItems'],
+    units: ['settingsLists'],
+    saleTypes: ['settingsLists'],
+    locations: ['settingsLists'],
+    currencies: ['settingsLists'],
+  };
+
   useEffect(() => {
     if (!session?.token) return;
     const sessionToken = session.token;
@@ -336,12 +376,22 @@ export default function App() {
     const POLL_FALLBACK_MS = 8_000; // slower fallback when WS unavailable
     const isCurrent = () => !disposed && document.visibilityState === 'visible' && getAuthToken() === sessionToken;
 
+    // Invalidate only the bootstrap section(s) affected by this event so the
+    // next delta refresh returns just those sections instead of everything.
+    const invalidateSections = (sections: string[]) => {
+      for (const section of sections) {
+        delete bootstrapHashesRef.current[section];
+      }
+    };
+
     const flushRealtimeRefresh = async () => {
       refreshDebounceTimer = undefined;
       if (!isCurrent()) return;
-      if (!unsavedEditTrackerRef.current.isDirty()) {
+      // ISS-021: Only block refresh if the ACTIVE form is dirty — other forms'
+      // unsaved changes should not block this form's real-time update.
+      if (!formDirtyTrackerRef.current.isDirty(activeFormIdRef.current)) {
         await refreshBootstrap(true);
-        pending = unsavedEditTrackerRef.current.isDirty();
+        pending = formDirtyTrackerRef.current.isDirty(activeFormIdRef.current);
         observedVersion = bootstrapVersionRef.current || observedVersion;
         setRefreshState('fresh');
       } else {
@@ -363,8 +413,24 @@ export default function App() {
         'supply_created',
         'shipment_created',
         'payment_created',
+        'sepidyar_resource_synced',
       ];
       if (!relevantTypes.includes(event.type)) return;
+
+      // ISS-006: scoped invalidation — only the affected section's hash is
+      // dropped, so bootstrapDelta returns just that section (plus any others
+      // that genuinely changed). Unrelated modules are not re-fetched.
+      const syncedResource = event.type === 'sepidyar_resource_synced'
+        ? String(event.payload?.resource || '')
+        : '';
+      const sections = EVENT_TO_SECTIONS[event.type] ||
+        (syncedResource ? SEPIDYAR_RESOURCE_TO_SECTIONS[syncedResource] : undefined);
+      if (sections) invalidateSections(sections);
+      if (syncedResource) {
+        window.dispatchEvent(new CustomEvent('crm:sepidyar-resource-updated', {
+          detail: { resource: syncedResource, generation: event.payload?.generation },
+        }));
+      }
 
       // Mark that data changed; debounce the bootstrap delta refresh so
       // multiple rapid events coalesce into a single network request.
@@ -372,7 +438,7 @@ export default function App() {
       if (refreshDebounceTimer !== undefined) {
         window.clearTimeout(refreshDebounceTimer);
       }
-      if (!unsavedEditTrackerRef.current.isDirty()) {
+      if (!formDirtyTrackerRef.current.isDirty(activeFormIdRef.current)) {
         refreshDebounceTimer = window.setTimeout(flushRealtimeRefresh, 1500);
       } else {
         setRefreshState('update_available');
@@ -428,12 +494,12 @@ export default function App() {
           if (result.changed || (bootstrapVersionRef.current && version !== bootstrapVersionRef.current)) pending = true;
           if (editedControlsRef.current.size && [...editedControlsRef.current].every(el => !el.isConnected)) {
             editedControlsRef.current.clear();
-            unsavedEditTrackerRef.current.reset();
+            formDirtyTrackerRef.current.reset(activeFormIdRef.current);
             setHasUnsavedChanges(false);
           }
-          if (pending && !unsavedEditTrackerRef.current.isDirty()) {
+          if (pending && !formDirtyTrackerRef.current.isDirty(activeFormIdRef.current)) {
             await refreshBootstrap(true);
-            pending = unsavedEditTrackerRef.current.isDirty();
+            pending = formDirtyTrackerRef.current.isDirty(activeFormIdRef.current);
             observedVersion = bootstrapVersionRef.current || observedVersion;
           } else if (pending) {
             setRefreshState('update_available');
@@ -517,6 +583,30 @@ export default function App() {
     [bootstrap],
   );
 
+  useEffect(() => {
+    if (!session) {
+      setSepidarQueueBadgeCount(0);
+      return;
+    }
+    let active = true;
+    const refreshSepidarQueueCount = async () => {
+      try {
+        const result = await crmApi.sepidarProformaQueue(1);
+        if (active) setSepidarQueueBadgeCount(
+          (result.stats?.needsReview || 0) + (result.stats?.readyToSend || 0) + (result.stats?.unmatched || 0) + (result.stats?.revisionRequested || 0)
+        );
+      } catch {
+        if (active) setSepidarQueueBadgeCount(0);
+      }
+    };
+    void refreshSepidarQueueCount();
+    const timer = window.setInterval(() => void refreshSepidarQueueCount(), 30000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [session?.token]);
+
   const proformasBadgeCount = salesMetrics?.proformasNeedingAction.length || 0;
   const inquiriesBadgeCount = salesMetrics?.inquiriesNeedingAction.length || 0;
 
@@ -525,8 +615,12 @@ export default function App() {
     [bootstrap?.approvalRequests]
   );
 
+  // ISS-023: Distinguish loading vs empty states. When loading, return null
+  // so components can show a skeleton/loader instead of an empty "no data" state.
   const modulePageRecords = activeModulePageConfig
-    ? modulePage.result?.module === activeModulePageConfig.module && !modulePage.loading ? modulePage.result.data : []
+    ? modulePage.loading
+      ? null
+      : (modulePage.result?.module === activeModulePageConfig.module ? modulePage.result.data : [])
     : null;
 
   const currentPipeline = useMemo(() => {
@@ -568,8 +662,8 @@ export default function App() {
   const warningDealsCount = salesMetrics?.followupsToday.length || 0;
 
   const handleRefresh = async () => {
-    if (unsavedEditTrackerRef.current.isDirty() && !window.confirm('تغییرات ذخیره‌نشده دارید. تازه‌سازی می‌تواند آن‌ها را کنار بگذارد. ادامه می‌دهید؟')) return;
-    unsavedEditTrackerRef.current.reset();
+    if (formDirtyTrackerRef.current.isDirty(activeFormIdRef.current) && !window.confirm('تغییرات ذخیره‌نشده دارید. تازه‌سازی می‌تواند آن‌ها را کنار بگذارد. ادامه می‌دهید؟')) return;
+    formDirtyTrackerRef.current.reset(activeFormIdRef.current);
     editedControlsRef.current.clear();
     setHasUnsavedChanges(false);
     setIsRefreshing(true);
@@ -855,7 +949,7 @@ export default function App() {
         className="min-h-screen bg-[#f4f6f9] flex flex-col items-center justify-center gap-3 text-slate-700 font-sans"
         dir="rtl"
       >
-        <Loader2 className="w-8 h-8 animate-spin text-[#009688]" />
+        <Loader2 className="w-8 h-8 animate-spin text-[#E56B1E]" />
         <p className="text-sm font-medium">در حال بارگذاری میزکار CRM صنعت‌پیش...</p>
       </div>
     );
@@ -879,7 +973,7 @@ export default function App() {
               setIsBootLoading(true);
               void refreshBootstrap();
             }}
-            className="px-4 py-2 bg-[#009688] text-white rounded text-xs font-bold cursor-pointer"
+            className="px-4 py-2 bg-[#E56B1E] text-white rounded text-xs font-bold cursor-pointer"
           >
             تلاش مجدد
           </button>
@@ -896,7 +990,7 @@ export default function App() {
   }
 
   return (
-    <div dir="rtl" className="min-h-screen bg-[#f6f7f8] text-[#55565A] flex flex-col font-sans antialiased selection:bg-[#E56B1E] selection:text-white">
+    <div dir="rtl" className="min-h-screen bg-white text-[#55565A] flex flex-col font-sans antialiased selection:bg-[#E56B1E] selection:text-white">
       {/* Global Toast */}
       {toast && (
         <div
@@ -930,6 +1024,7 @@ export default function App() {
         effectiveAuth={session.effective}
         warningDealsCount={warningDealsCount}
         proformasBadgeCount={proformasBadgeCount}
+        sepidarQueueBadgeCount={sepidarQueueBadgeCount}
         inquiriesBadgeCount={inquiriesBadgeCount}
         approvalsBadgeCount={approvalsBadgeCount}
       />
@@ -1293,6 +1388,7 @@ export default function App() {
               <ContactsView
                 contacts={modulePageRecords && activeModulePageConfig?.key === 'contacts' ? modulePageRecords as ContactItem[] : contacts}
                 serverPage={Boolean(modulePageRecords && activeModulePageConfig?.key === 'contacts')}
+                totalCount={modulePageRecords && activeModulePageConfig?.key === 'contacts' ? modulePage.result?.total : undefined}
                 priceLists={priceLists}
                 deals={deals}
                 proformas={proformas}
@@ -1335,6 +1431,13 @@ export default function App() {
                 onRefreshBootstrap={refreshBootstrap}
                 onOpenProformaDossier={(proformaId) => openDossier('proforma', proformaId)}
                 onShowToast={(msg, type) => showToast(msg, type)}
+              />
+            </main>
+          ) : activeNavModule === 'sepidar-proforma-queue' ? (
+            <main className="flex-1 overflow-auto flex flex-col">
+              <SepidarProformaQueueView
+                onShowToast={(msg, type) => showToast(msg, type)}
+                onOpenDossier={(contactId) => openDossier('contact', contactId)}
               />
             </main>
           ) : activeNavModule === 'sepidar' ? (

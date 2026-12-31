@@ -75,6 +75,7 @@ test('all active staff CRM route registrations are covered by the explicit endpo
     new URL('../server/routes/crmModulesRoutes.ts', import.meta.url),
     new URL('../server/routes/dossierRoutes.ts', import.meta.url),
     new URL('../server/routes/sepidarCustomerImportRoutes.ts', import.meta.url),
+    new URL('../server/routes/sepidarProformaQueueRoutes.ts', import.meta.url),
   ];
   const registration = /(?:app|router)\.(get|post|put|patch|delete)\(\s*(['"])(\/[^'"]+)\2/gi;
   for (const file of files) {
@@ -143,6 +144,14 @@ test('Sepidar customer financial data requires contact scope and finance permiss
   const integration=staff('u-sales-a','Integration',{contacts:['view'],integrations:['edit']});
   assert.equal(authorizeCrmEndpoint('POST','/api/crm/contacts/c-a/sepidar/link',integration,{params:{id:'c-a'}} as any,state).allowed,false);
   assert.equal(authorizeCrmEndpoint('GET','/api/crm/contacts/c-a/sepidar',salesA,{params:{id:'c-a'}} as any,state).allowed,false);
+});
+
+test('Sepidyar source profiles require assigned customer access and contacts view permission',()=>{
+  const state=db();
+  const read=(id:string,actor:EffectiveStaffContext)=>authorizeCrmEndpoint('GET','/api/crm/contacts/'+id+'/sepidyar-profile',actor,{params:{id}} as any,state);
+  assert.equal(read('c-a',salesA).allowed,true);
+  assert.equal(read('c-b',salesA).allowed,false);
+  assert.equal(read('c-a',staff('u-sales-a','Sales A',{})).allowed,false);
 });
 
 test('salesperson reads, mutations, and referenced child writes stay within assigned customer records', () => {

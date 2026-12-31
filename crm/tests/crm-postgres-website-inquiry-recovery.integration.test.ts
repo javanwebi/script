@@ -71,9 +71,10 @@ test('website inquiries become CRM proformas on real PostgreSQL without any pric
   process.env.DATABASE_URL = url.toString();
   process.env.DATA_BACKEND = 'postgres';
   process.env.DATABASE_SCHEMA = 'adopted';
-  // Test-only approval of the adopted-schema mode against the disposable CI database.
+  // This fixture intentionally targets its disposable adopted-schema database;
+  // production approval remains a separate, explicit deployment setting.
   process.env.CRM_SHARED_DATABASE_APPROVED = '1';
-  process.env.CRM_DATABASE_NAME = url.pathname.slice(1);
+  process.env.CRM_DATABASE_NAME = decodeURIComponent(url.pathname.slice(1));
   process.env.DATABASE_ENV = 'test';
   process.env.DATABASE_SSL = 'disable';
   process.env.CRM_PREVIEW_MODE = '0';
@@ -95,6 +96,11 @@ test('website inquiries become CRM proformas on real PostgreSQL without any pric
       "INSERT INTO crm.schema_metadata(id,schema_version,storage_engine,supabase_compatible,updated_at,admin_claimed) VALUES(1,'3.0.0','postgresql',true,now()::text,false) ON CONFLICT(id) DO NOTHING"
     );
     await database().query('ALTER TABLE crm."contacts" ALTER COLUMN "price_list_id" DROP NOT NULL');
+    // The production CRM runtime writes transactional events into this table.
+    // Apply the same additive outbox migrations before exercising the real adapter.
+    await database().query(await readFile(path.join(root, 'crm', 'database', 'migrations', '010_crm_event_outbox_realtime.sql')));
+    await database().query(await readFile(path.join(root, 'crm', 'database', 'migrations', '011_crm_event_outbox_notify_trigger.sql')));
+
 
     // Adopted mode requires the Supabase identity link columns that provisioning adds to
     // the CRM staff/session tables. Emulate exactly those columns in this disposable DB.
@@ -134,6 +140,20 @@ test('website inquiries become CRM proformas on real PostgreSQL without any pric
     };
     for (const [name, value] of Object.entries(secretEnv)) {
       if (value) process.env[name] = value;
+    }
+    // CI-only secret references are deliberately injected into this isolated
+    // fixture; no production credential is read or persisted as plaintext.
+    process.env.SANATPISH_WEBHOOK_SECRET = 'whsec_ci_test_website_not_production';
+    if (source.websiteIntegration) {
+      source.websiteIntegration.webhookSecret = process.env.SANATPISH_WEBHOOK_SECRET;
+    }
+    // The relational mapper intentionally refuses to persist plaintext webhook
+    // secrets. The isolated fixture must use the dedicated CI secret reference.
+    if (source.smsGatewayConfig) {
+      source.smsGatewayConfig.webhookSecret = process.env.SMS_GATEWAY_WEBHOOK_SECRET || '';
+    }
+    if (source.accountingConfig) {
+      source.accountingConfig.incomingWebhookSecret = process.env.ACCOUNTING_WEBHOOK_SECRET || '';
     }
     source.priceLists = [];
     source.priceListItems = [];

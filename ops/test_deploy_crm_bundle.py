@@ -103,6 +103,55 @@ class ReleaseTest(unittest.TestCase):
                 release.probe_current_crm()
             health.assert_not_called()
 
+    def test_explicit_recovery_requires_exact_responsive_missing_revision(self):
+        from urllib.error import HTTPError
+        from urllib.error import URLError
+        expected={'ok':False,'service':'sanatpish-crm','mode':'application','revision':None}
+        with patch.object(release,'healthy',return_value=False), patch.object(release,'missing_release_marker_health',return_value=True) as degraded:
+            with self.assertRaisesRegex(release.Halt,'CURRENT_CRM_UNHEALTHY'):
+                release.verify_current_health()
+            degraded.assert_not_called()
+            self.assertTrue(release.verify_current_health(True))
+        with patch.object(release,'healthy',return_value=False), patch.object(release,'missing_release_marker_health',return_value=False):
+            with self.assertRaisesRegex(release.Halt,'CURRENT_CRM_UNHEALTHY'):
+                release.verify_current_health(True)
+        with patch.object(release,'healthy',return_value=True), patch.object(release,'missing_release_marker_health') as degraded:
+            self.assertFalse(release.verify_current_health(True))
+            degraded.assert_not_called()
+        for code,body,eligible in [(503,expected,True),(500,expected,False),
+                                  (503,{**expected,'revision':REV},False),
+                                  (503,{**expected,'service':'another-app'},False),
+                                  (503,{**expected,'ok':0},False)]:
+            error=HTTPError(release.LOCAL_HEALTH,code,'test',{},io.BytesIO(json.dumps(body).encode()))
+            with self.subTest(code=code,body=body), patch.object(release,'build_opener') as opener, \
+                 patch.object(release.time,'monotonic',side_effect=[0,0,6]), patch.object(release.time,'sleep'):
+                opener.return_value.open.side_effect=error
+                self.assertEqual(release.missing_release_marker_health(),eligible)
+        with patch.object(release,'build_opener') as opener, patch.object(release.time,'monotonic',side_effect=[0,0,6]), patch.object(release.time,'sleep'):
+            opener.return_value.open.side_effect=URLError('test')
+            self.assertFalse(release.missing_release_marker_health())
+
+    def test_recovery_new_bundle_still_requires_health_and_rolls_back_to_baseline(self):
+        with tempfile.TemporaryDirectory() as name:
+            root=Path(name);old=root/'old';new=root/'new'
+            old.mkdir();new.mkdir()
+            (old/'version').write_text('old');(new/'version').write_text('new')
+            commands=[]
+            def run(*args,**_):
+                commands.append(args)
+                return json.dumps([{'State':{'Running':True}}]) if args[1]=='inspect' else ''
+            def degraded(**_):
+                return (old/'version').read_text()=='old'
+            with self.assertRaisesRegex(release.Halt,'NEW_CRM_HEALTH_OR_REVISION_FAILED'):
+                release.activate_staged(CID,old,new,REV,run,lambda revision=None:False,
+                                       recovering_missing_marker=True,check_degraded=degraded)
+            self.assertEqual((old/'version').read_text(),'old')
+            self.assertEqual((new/'version').read_text(),'new')
+            release.activate_staged(CID,old,new,REV,run,lambda revision=None:revision==REV,
+                                   recovering_missing_marker=True,check_degraded=degraded)
+            self.assertEqual((old/'version').read_text(),'new')
+            self.assertEqual((new/'version').read_text(),'old')
+
     def test_port_workdir_postgres_and_read_only_bind_are_enforced(self):
         mutations=[
             ('UNEXPECTED_PORT',lambda d:d['NetworkSettings']['Ports']['3000/tcp'][0].update(HostPort='3013')),

@@ -1,7 +1,8 @@
 import test,{after} from 'node:test';
 import assert from 'node:assert/strict';
 import {closeDatabase,transaction} from '../../server/db/connection.ts';
-import {configureSepidyarV1Sync,runSepidyarV1SyncCycle,resolveSepidyarV1ContactPartyRef,readSepidyarV1ReferencePage,readSepidyarV1SalesDocumentsPage} from '../server/sepidyarV1SyncService.ts';
+import {readSepidyarV1CustomerProfile} from '../server/sepidyarCustomerProfile.ts';
+import {configureSepidyarV1Sync,runSepidyarV1SyncCycle,resolveSepidyarV1ContactPartyRef,readSepidyarV1ReferencePage,readSepidyarV1SalesDocumentsPage,persistSepidyarSalesDocuments} from '../server/sepidyarV1SyncService.ts';
 
 const databaseUrl=process.env.CRM_ROUNDTRIP_TEST_DATABASE_URL;
 if(!databaseUrl)throw new Error('CRM_ROUNDTRIP_TEST_DATABASE_URL_REQUIRED');
@@ -25,6 +26,16 @@ test('persists V1 snapshots and syncs customers independently when another selec
  const config=await transaction(client=>configureSepidyarV1Sync(client,{
   origin,username,password,resources:['customers','products']
  }));
+ await transaction(async client=>{
+  await client.query('DELETE FROM crm.sepidar_customer_links WHERE source_binding=$1',[config.sourceBinding]);
+  await client.query('DELETE FROM crm.sepidyar_v1_proforma_delivery_events WHERE source_binding=$1',[config.sourceBinding]);
+  await client.query('DELETE FROM crm.sepidyar_v1_proforma_delivery WHERE source_binding=$1',[config.sourceBinding]);
+  await client.query('DELETE FROM crm.sepidyar_v1_sales_documents WHERE source_binding=$1',[config.sourceBinding]);
+ });
+ await transaction(client=>client.query(
+  'DELETE FROM crm."event_outbox" WHERE aggregate_id=$1',
+  [config.sourceBinding+':customers']
+ ));
  const token='ci.header.signature-with-sufficient-length';
  const request:typeof fetch=async(input)=>{
   const url=String(input);
@@ -63,12 +74,34 @@ test('persists V1 snapshots and syncs customers independently when another selec
  assert.equal(verified.contact.length,1);
  assert.equal(verified.contact[0].name,'CI V1 Customer');
  assert.equal(verified.contact[0].source_system,'sepidyar_v1');
+ const fullProfile=await transaction(client=>readSepidyarV1CustomerProfile(client,config.sourceBinding,'501',true));
+ assert.equal(fullProfile.status,'ok');
+ assert.equal(fullProfile.customer?.name,'CI V1 Customer');
+ assert.equal(fullProfile.customer?.maximumCredit,0);
+ const limitedProfile=await transaction(client=>readSepidyarV1CustomerProfile(client,config.sourceBinding,'501',false));
+ assert.equal(limitedProfile.customer?.maximumCredit,undefined);
+ const unrelatedProfile=await transaction(client=>readSepidyarV1CustomerProfile(client,config.sourceBinding,'999',true));
+ assert.equal(unrelatedProfile.status,'missing_in_source');
+ assert.equal(unrelatedProfile.customer,null);
  assert.deepEqual(verified.snapshots,[{resource:'customers',row_count:1}]);
  assert.equal(verified.states.find(x=>x.resource==='customers')?.state,'ok');
  assert.equal(verified.states.find(x=>x.resource==='products')?.state,'failed');
  assert.equal(verified.overall.state,'partial');
  assert.equal(verified.overall.lease_token,null);
  assert.equal(verified.overall.lease_until,null);
+ const syncEvents=await transaction(async client=>(await client.query(
+  `SELECT event_type,aggregate_type,aggregate_id,payload
+     FROM crm."event_outbox"
+    WHERE event_type='sepidyar_resource_synced' AND aggregate_id=$1
+    ORDER BY created_at,id`,
+  [config.sourceBinding+':customers']
+ )).rows);
+ assert.equal(syncEvents.length,1,'successful Sepidyar customer snapshot must publish one outbox event');
+ assert.equal(syncEvents[0].aggregate_type,'contact');
+ assert.equal(syncEvents[0].payload.resource,'customers');
+ assert.equal(Number(syncEvents[0].payload.rowCount),1);
+ assert.equal(Number(syncEvents[0].payload.generation),Number(config.generation));
+ assert.equal(typeof syncEvents[0].payload.readAt,'string');
  // A recurring import must not overwrite an operator's manual CRM edit or churn the contact row.
  const manualBefore=await transaction(async client=>{
   await client.query("UPDATE crm.contacts SET phone='manual-preserved' WHERE external_id=$1",['sepidyar:'+config.sourceBinding+':501']);
@@ -83,6 +116,96 @@ test('persists V1 snapshots and syncs customers independently when another selec
  assert.equal(manualAfter.rows[0].id,manualBefore.id);
  assert.equal(manualAfter.rows[0].phone,'manual-preserved');
  assert.equal(String(manualAfter.rows[0].updated_at),String(manualBefore.updated_at));
+
+ // Upstream edits update untouched source-owned fields, but not a manual edit.
+ const changedRequest:typeof fetch=async(input,init)=>{
+  if(String(input).endsWith('/api/v1/Party/Get'))return Response.json({success:true,data:{party:[{
+   partyId:501,type:'1',name:'CI V1 Renamed',lastName:'',code:'CI-V1-501',
+   isCustomer:true,phone:'02111111111',email:'ci-v1@example.test',maximumCredit:0
+  }]}});
+  return request(input,init);
+ };
+ const changedResult=await runSepidyarV1SyncCycle(process.env,changedRequest);
+ assert.equal(changedResult.resources[0]?.state,'ok');
+ const changedCustomer=await transaction(async client=>(await client.query(
+  "SELECT id,name,phone FROM crm.contacts WHERE external_id=$1",['sepidyar:'+config.sourceBinding+':501']
+ )).rows[0]);
+ assert.equal(changedCustomer.id,manualBefore.id);
+ assert.equal(changedCustomer.name,'CI V1 Renamed');
+ assert.equal(changedCustomer.phone,'manual-preserved');
+
+ // A reviewed canonical customer link takes precedence over source-owned contacts.
+ await transaction(async client=>{
+  await client.query(`
+   INSERT INTO crm.sepidar_customer_links
+    (source_binding,contact_id,source_customer_id,accounting_code,generation,approved_by)
+   VALUES($1,$2,'501','CI-V1-501',1,'ci-test')
+   ON CONFLICT(source_binding,contact_id) DO NOTHING
+  `,[config.sourceBinding,verified.contact[0].id]);
+  assert.equal(await resolveSepidyarV1ContactPartyRef(client,config.sourceBinding,verified.contact[0].id),'501');
+ });
+ // A newly received accounting quotation enters the sales queue once, and a
+ // later source refresh must not reset a salesperson's delivery decision.
+ const quotation={
+  quotationID:9901,customerPartyRef:501,quotationRef:null,customerRealName:'CI V1 Customer',
+  number:'Q-9901',date:'1405/10/09',expirationDate:'1405/10/10',currencyRef:1,
+  price:1000,netPrice:1100,discount:0,addition:0,tax:100,duty:0,closed:false,
+  quotationItem:[{
+   quotationItemID:99011,itemRef:601,itemCode:'P-601',itemTitle:'CI Product',
+   quantity:2,unitTitle:'عدد',fee:500,price:1000,netPrice:1100,stocks:[]
+  }]
+ };
+ const delivery=await transaction(async client=>{
+  await persistSepidyarSalesDocuments(client,config.sourceBinding,'quotations',Number(config.generation),new Date().toISOString(),[quotation]);
+  const first=await client.query(
+   'SELECT status,contact_id FROM crm.sepidyar_v1_proforma_delivery WHERE source_binding=$1 AND external_document_id=9901',
+   [config.sourceBinding]
+  );
+  assert.equal(first.rows.length,1);
+  assert.equal(first.rows[0].status,'needs_review');
+  assert.equal(first.rows[0].contact_id,verified.contact[0].id);
+  await client.query(
+   "UPDATE crm.sepidyar_v1_proforma_delivery SET status='ready_to_send' WHERE source_binding=$1 AND external_document_id=9901",
+   [config.sourceBinding]
+  );
+  await persistSepidyarSalesDocuments(client,config.sourceBinding,'quotations',Number(config.generation),new Date().toISOString(),[quotation]);
+  const state=await client.query(
+   'SELECT status,contact_id FROM crm.sepidyar_v1_proforma_delivery WHERE source_binding=$1 AND external_document_id=9901',
+   [config.sourceBinding]
+  );
+  const events=await client.query(
+   "SELECT count(*)::int AS total FROM crm.sepidyar_v1_proforma_delivery_events WHERE source_binding=$1 AND external_document_id=9901 AND event_type='detected'",
+   [config.sourceBinding]
+  );
+  const items=await client.query(
+   "SELECT item_title,quantity FROM crm.sepidyar_v1_sales_document_items WHERE source_binding=$1 AND resource='quotations' AND document_external_id=9901",
+   [config.sourceBinding]
+  );
+  return {state:state.rows[0],events:Number(events.rows[0].total),items:items.rows};
+ });
+ assert.equal(delivery.state.status,'ready_to_send');
+ assert.equal(delivery.state.contact_id,verified.contact[0].id);
+ assert.equal(delivery.events,1,'repeated source sync must not create duplicate delivery events');
+ assert.equal(delivery.items.length,1);
+ assert.equal(delivery.items[0].item_title,'CI Product');
+ assert.equal(Number(delivery.items[0].quantity),2);
+ const revisedQuotation={...quotation,netPrice:1200,quotationItem:[{...quotation.quotationItem[0],netPrice:1200}]};
+ const revised=await transaction(async client=>{
+  await persistSepidyarSalesDocuments(client,config.sourceBinding,'quotations',Number(config.generation),new Date().toISOString(),[revisedQuotation]);
+  const state=await client.query(
+   'SELECT status,customer_action,sent_at FROM crm.sepidyar_v1_proforma_delivery WHERE source_binding=$1 AND external_document_id=9901',
+   [config.sourceBinding]
+  );
+  const events=await client.query(
+   "SELECT count(*)::int AS total FROM crm.sepidyar_v1_proforma_delivery_events WHERE source_binding=$1 AND external_document_id=9901 AND event_type='source_updated'",
+   [config.sourceBinding]
+  );
+  return {state:state.rows[0],events:Number(events.rows[0].total)};
+ });
+ assert.equal(revised.state.status,'needs_review','a changed accounting quotation must return to sales review');
+ assert.equal(revised.state.customer_action,null);
+ assert.equal(revised.state.sent_at,null);
+ assert.equal(revised.events,1,'a changed source document must produce one review event');
  // A conflicting external customer must not replace the last successful snapshot.
  const conflictRequest:typeof fetch=async(input,init)=>{
   if(String(input).endsWith('/api/v1/Party/Get'))return Response.json({success:true,data:{party:[{
@@ -119,10 +242,15 @@ test('persists V1 snapshots and syncs customers independently when another selec
  assert.equal(Number(staleState.current.generation),Number(staleState.state.generation)+1);
  assert.equal(staleState.current.state,'pending');
  await transaction(async client=>{
+  await client.query('DELETE FROM crm.sepidar_customer_links WHERE source_binding=$1',[config.sourceBinding]);
+  await client.query('DELETE FROM crm.sepidyar_v1_proforma_delivery_events WHERE source_binding=$1',[config.sourceBinding]);
+  await client.query('DELETE FROM crm.sepidyar_v1_proforma_delivery WHERE source_binding=$1',[config.sourceBinding]);
+  await client.query('DELETE FROM crm.sepidyar_v1_sales_documents WHERE source_binding=$1',[config.sourceBinding]);
   await client.query('DELETE FROM crm.contacts WHERE external_id=$1',['sepidyar:'+config.sourceBinding+':501']);
   await client.query('DELETE FROM crm.sepidyar_v1_sync_resource_state WHERE source_binding=$1',[config.sourceBinding]);
   await client.query('DELETE FROM crm.sepidyar_v1_sync_snapshots WHERE source_binding=$1',[config.sourceBinding]);
   await client.query('DELETE FROM crm.sepidyar_v1_sync_config WHERE id=1');
+  await client.query('DELETE FROM crm."event_outbox" WHERE aggregate_id LIKE $1',[config.sourceBinding+':%']);
  });
 });
 
@@ -203,6 +331,36 @@ test('normalizes products, warehouses and stock balances with enforced source de
  assert.deepEqual(refreshed.warehouse,{title:'Updated Warehouse',phone:'02111111111',address:'New address',is_active:false});
  assert.deepEqual(refreshed.stock,{quantity:'17',input_quantity:'20',output_quantity:'3'});
  assert.deepEqual(refreshed.unit,{title:'بسته'});
+ const deletedRequest:typeof fetch=async(input)=>{
+  const url=String(input);
+  if(url.endsWith('/api/auth/Authentication/Login'))return Response.json({success:true,data:{token}});
+  if(url.endsWith('/api/v1/Item/Get'))return Response.json({success:true,data:{items:[]}});
+  if(url.endsWith('/api/v1/Stock/Get'))return Response.json({success:true,data:{stocks:[]}});
+  if(url.endsWith('/api/v1/ItemStockSummary/Get'))return Response.json({success:true,data:{itemstocksummary:[]}});
+  if(url.endsWith('/api/v1/Unit/Get'))return Response.json({success:true,data:{units:[]}});
+  throw new Error('unexpected deleted V1 resource request');
+ };
+ await transaction(client=>client.query('DELETE FROM crm."event_outbox" WHERE correlation_id=$1',[config.sourceBinding]));
+ const deleted=await runSepidyarV1SyncCycle(process.env,deletedRequest);
+ assert.equal(deleted.claimed,true);
+ assert.deepEqual(deleted.resources.map(x=>[x.resource,x.state,x.rowCount]),[
+  ['products','ok',0],['warehouses','ok',0],['stockSummary','ok',0],['units','ok',0]
+ ]);
+ const removed=await transaction(async client=>({
+  products:(await client.query('SELECT count(*)::int AS n FROM crm.sepidyar_v1_products WHERE source_binding=$1',[config.sourceBinding])).rows[0].n,
+  warehouses:(await client.query('SELECT count(*)::int AS n FROM crm.sepidyar_v1_warehouses WHERE source_binding=$1',[config.sourceBinding])).rows[0].n,
+  stock:(await client.query('SELECT count(*)::int AS n FROM crm.sepidyar_v1_stock_balances WHERE source_binding=$1',[config.sourceBinding])).rows[0].n,
+  units:(await client.query("SELECT count(*)::int AS n FROM crm.sepidyar_v1_reference_records WHERE source_binding=$1 AND resource='units'",[config.sourceBinding])).rows[0].n
+ }));
+ assert.deepEqual(removed,{products:0,warehouses:0,stock:0,units:0});
+ // Both initial snapshot and post-FK-reconciliation events must be committed;
+ // otherwise an open inventory screen can refresh before the stale rows vanish.
+ const deletionEvents=await transaction(async client=>(await client.query(
+   `SELECT payload->>'resource' AS resource,count(*)::int AS count
+     FROM crm."event_outbox" WHERE correlation_id=$1 AND event_type='sepidyar_resource_synced'
+       AND payload->>'rowCount'='0' GROUP BY payload->>'resource' ORDER BY resource`,
+   [config.sourceBinding])).rows);
+ assert.deepEqual(deletionEvents,[{resource:'products',count:2},{resource:'stockSummary',count:1},{resource:'units',count:1},{resource:'warehouses',count:2}]);
  await transaction(async client=>{
   await client.query('DELETE FROM crm.sepidyar_v1_reference_records WHERE source_binding=$1',[config.sourceBinding]);
   await client.query('DELETE FROM crm.sepidyar_v1_stock_balances WHERE source_binding=$1',[config.sourceBinding]);
@@ -229,6 +387,7 @@ test('imports all seven live-verified reference resources into typed relational 
  });
  const resources=['customers','products','warehouses','partyPhones','partyAddresses','itemStocks','units','saleTypes','locations','currencies'] as const;
  const config=await transaction(client=>configureSepidyarV1Sync(client,{origin,username,password,resources}));
+ await transaction(client=>client.query('DELETE FROM crm."event_outbox" WHERE correlation_id=$1',[config.sourceBinding]));
  const token='ci.header.signature-with-sufficient-length';
  const request:typeof fetch=async(input)=>{
   const url=String(input);
@@ -294,6 +453,7 @@ test('imports verified Sepidyar quotations, invoices and returns as source-owned
  const resources=['customers','products','warehouses','units','saleTypes','currencies','quotations','invoices','returnedInvoices'] as const;
  const config=await transaction(client=>configureSepidyarV1Sync(client,{origin,username,password,resources}));
  const token='ci.header.signature-with-sufficient-length';
+ let loginCalls=0;
  const stock=(stockRef:number,quantity:number)=>({
   itemStockSummaryID:900+stockRef,stockRef,itemRef:601,tracingRef:null,order:1,unitRef:1,
   inputQuantity:12,outputQuantity:3,quantity,saleQuantity:5,saleWithReserveQuantity:4,fiscalYearRef:1,
@@ -317,7 +477,7 @@ test('imports verified Sepidyar quotations, invoices and returns as source-owned
  };
  const request:typeof fetch=async(input)=>{
   const url=String(input);
-  if(url.endsWith('/api/auth/Authentication/Login'))return Response.json({success:true,data:{token}});
+  if(url.endsWith('/api/auth/Authentication/Login')){loginCalls++;return Response.json({success:true,data:{token}});}
   if(url.endsWith('/api/v1/Party/Get'))return Response.json({success:true,data:{party:[{
    partyId:501,type:'1',name:'CI Sales Customer',lastName:'',code:'CI-SALES-501',isCustomer:true,
    phone:'02100000000',email:'sales-ci@example.test',maximumCredit:0
@@ -338,6 +498,7 @@ test('imports verified Sepidyar quotations, invoices and returns as source-owned
  };
  const first=await runSepidyarV1SyncCycle(process.env,request);
  assert.equal(first.claimed,true);
+ assert.equal(loginCalls,1,'one successful login is reused for every resource in a sync cycle');
  assert.deepEqual(first.resources.map(x=>[x.resource,x.state]),[
   ['customers','ok'],['products','ok'],['warehouses','ok'],['units','ok'],['saleTypes','ok'],['currencies','ok'],
   ['quotations','ok'],['invoices','ok'],['returnedInvoices','ok']
@@ -348,8 +509,22 @@ test('imports verified Sepidyar quotations, invoices and returns as source-owned
   return {page:result,counts:counts.rows};
  });
  assert.equal(page.page.total,3);
+ assert.deepEqual(page.page.totalsByResource,{quotations:1,invoices:1,returnedInvoices:1});
  assert.deepEqual(page.counts,[{resource:'invoices',documents:1},{resource:'quotations',documents:1},{resource:'returnedInvoices',documents:1}]);
  assert.deepEqual(page.page.records.map(x=>x.external_id).sort(),['1101','1201','1301']);
+ const syncEvents=await transaction(async client=>(await client.query(
+  `SELECT event_type,aggregate_type,aggregate_id,payload
+     FROM crm."event_outbox"
+    WHERE event_type='sepidyar_resource_synced' AND correlation_id=$1
+      AND aggregate_type IN ('order','proforma')
+    ORDER BY aggregate_id`,
+  [config.sourceBinding]
+ )).rows);
+ assert.deepEqual(syncEvents.map(x=>[x.aggregate_type,x.aggregate_id.split(':').at(-1)]),[
+  ['order','invoices'],['proforma','quotations'],['order','returnedInvoices']
+ ]);
+ assert.ok(syncEvents.every(x=>x.payload.rowCount===1));
+ assert.equal(syncEvents.length,3,'each committed sales document snapshot must emit one event');
  assert.equal(page.page.records.find(x=>x.resource==='quotations')?.items.length,1);
  assert.equal(page.page.records.find(x=>x.resource==='invoices')?.items[0].item_ref,'601');
  const quotationStocks=page.page.records.find(x=>x.resource==='quotations')?.items[0].stocks;
@@ -360,6 +535,7 @@ test('imports verified Sepidyar quotations, invoices and returns as source-owned
  assert.deepEqual(page.page.records.find(x=>x.resource==='returnedInvoices')?.items[0].stocks,[]);
  const repeated=await runSepidyarV1SyncCycle(process.env,request);
  assert.equal(repeated.resources.every(x=>x.state==='ok'),true);
+ assert.equal(loginCalls,2,'the next cycle creates one fresh authenticated session');
  const after=await transaction(async client=>({
   docs:(await client.query('SELECT count(*)::int AS count FROM crm.sepidyar_v1_sales_documents WHERE source_binding=$1',[config.sourceBinding])).rows[0].count,
   lines:(await client.query('SELECT count(*)::int AS count FROM crm.sepidyar_v1_sales_document_items WHERE source_binding=$1',[config.sourceBinding])).rows[0].count,
@@ -376,15 +552,64 @@ test('imports verified Sepidyar quotations, invoices and returns as source-owned
  };
  const rejected=await runSepidyarV1SyncCycle(process.env,malformed);
  assert.equal(rejected.resources.find(x=>x.resource==='quotations')?.state,'failed');
+ assert.equal(loginCalls,3,'a failed resource does not trigger redundant logins within its cycle');
  const preserved=await transaction(client=>readSepidyarV1SalesDocumentsPage(client,{sourceBinding:config.sourceBinding,partyRef:'501',pageSize:20,offset:0}));
  assert.equal(preserved.records.find(x=>x.resource==='quotations')?.items[0].stocks.length,2);
  const other=await transaction(client=>readSepidyarV1SalesDocumentsPage(client,{sourceBinding:config.sourceBinding,partyRef:'999',pageSize:20,offset:0}));
  assert.equal(other.records.length,0);
+ // A successful empty source snapshot soft-removes mirrored sales records (migration 0021):
+ // rows and lines are retained for audit, hidden from active reads, while quotation delivery
+ // is revoked and CRM contacts are kept.
+ await transaction(client=>client.query(
+  "UPDATE crm.sepidyar_v1_proforma_delivery SET status='sent' WHERE source_binding=$1 AND external_document_id=1101",
+  [config.sourceBinding]));
+ const missing:typeof fetch=async(input,init)=>{
+  const url=String(input);
+  if(url.endsWith('/api/v1/Party/Get'))return Response.json({success:true,data:{party:[]}});
+  if(url.endsWith('/api/v1/Quotation/Get'))return Response.json({success:true,data:{quotations:[]}});
+  if(url.endsWith('/api/v1/Invoice/Get'))return Response.json({success:true,data:{invoices:[]}});
+  if(url.endsWith('/api/v1/ReturnedInvoice/Get'))return Response.json({success:true,data:{returninvoices:[]}});
+  return request(input,init);
+ };
+ const removed=await runSepidyarV1SyncCycle(process.env,missing);
+ assert.ok(removed.resources.every(x=>x.state==='ok'));
+ const archived=await transaction(async client=>({
+  page:await readSepidyarV1SalesDocumentsPage(client,{sourceBinding:config.sourceBinding,partyRef:'501',pageSize:20,offset:0}),
+  queue:(await client.query("SELECT status,source_fingerprint FROM crm.sepidyar_v1_proforma_delivery WHERE source_binding=$1 AND external_document_id=1101",[config.sourceBinding])).rows[0],
+  contacts:(await client.query("SELECT count(*)::int AS total FROM crm.contacts WHERE external_id=$1",['sepidyar:'+config.sourceBinding+':501'])).rows[0].total
+ }));
+ assert.equal(archived.page.total,0);
+ assert.deepEqual(archived.page.totalsByResource,{quotations:0,invoices:0,returnedInvoices:0});
+ assert.equal(archived.page.customerSourceStatus,'missing_in_source');
+ assert.equal(archived.page.records.length,0);
+ const deletedCounts=await transaction(async client=>({
+  documents:(await client.query('SELECT count(*)::int AS total,count(*) FILTER (WHERE removed_from_source_at IS NOT NULL)::int AS removed FROM crm.sepidyar_v1_sales_documents WHERE source_binding=$1',[config.sourceBinding])).rows[0],
+  items:(await client.query('SELECT count(*)::int AS total FROM crm.sepidyar_v1_sales_document_items WHERE source_binding=$1',[config.sourceBinding])).rows[0].total,
+  stocks:(await client.query('SELECT count(*)::int AS total FROM crm.sepidyar_v1_sales_document_item_stocks WHERE source_binding=$1',[config.sourceBinding])).rows[0].total
+ }));
+ assert.deepEqual(deletedCounts.documents,{total:3,removed:3},'source-removed documents are soft-removed, not physically deleted');
+ assert.ok(deletedCounts.items>0 && deletedCounts.stocks>0,'lines of soft-removed documents are retained for audit');
+ assert.equal(archived.contacts,1);
+ assert.equal(archived.queue.status,'closed_in_sepidar');
+ assert.equal(archived.queue.source_fingerprint,'missing_from_source');
+ const restored=await runSepidyarV1SyncCycle(process.env,request);
+ assert.ok(restored.resources.every(x=>x.state==='ok'));
+ const restoredState=await transaction(async client=>({
+  page:await readSepidyarV1SalesDocumentsPage(client,{sourceBinding:config.sourceBinding,partyRef:'501',pageSize:20,offset:0}),
+  queue:(await client.query("SELECT status FROM crm.sepidyar_v1_proforma_delivery WHERE source_binding=$1 AND external_document_id=1101",[config.sourceBinding])).rows[0],
+  removed:(await client.query('SELECT count(*)::int AS n FROM crm.sepidyar_v1_sales_documents WHERE source_binding=$1 AND removed_from_source_at IS NOT NULL',[config.sourceBinding])).rows[0].n
+ }));
+ assert.equal(restoredState.removed,0,'documents that reappear in a complete snapshot are restored');
+ assert.equal(restoredState.page.customerSourceStatus,'active');
+ assert.equal(restoredState.page.total,3);
+ assert.ok(restoredState.page.records.every(x=>x.source_missing===false));
+ assert.equal(restoredState.queue.status,'needs_review');
  await transaction(async client=>{
   await client.query('DELETE FROM crm.sepidyar_v1_sync_config WHERE id=1');
   await client.query('DELETE FROM crm.sepidyar_v1_sync_resource_state WHERE source_binding=$1',[config.sourceBinding]);
   await client.query('DELETE FROM crm.sepidyar_v1_sync_snapshots WHERE source_binding=$1',[config.sourceBinding]);
   await client.query('DELETE FROM crm.sepidyar_v1_sales_documents WHERE source_binding=$1',[config.sourceBinding]);
+  await client.query('DELETE FROM crm."event_outbox" WHERE correlation_id=$1',[config.sourceBinding]);
   await client.query("DELETE FROM crm.contacts WHERE external_id=$1",['sepidyar:'+config.sourceBinding+':501']);
  });
 });

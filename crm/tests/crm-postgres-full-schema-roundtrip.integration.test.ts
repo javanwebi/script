@@ -11,13 +11,13 @@ import { hashPassword, hashSecret } from '../server/security.ts';
 import { PostgresCrmRepository } from '../server/postgresRepository.ts';
 import { createPostgresCrmRuntime } from '../server/postgresRuntime.ts';
 import { buildRelationalRows, CRM_DATABASE_NATIVE_TABLES, CRM_RUNTIME_MANAGED_TABLES, parseRelationalMapping } from '../database/relational-mapper.ts';
-import { loadRelationalSnapshot, loadRelationalTableMetadata } from '../database/relational-snapshot.ts';
+import { loadRelationalSnapshot, loadRelationalTableMetadata, invalidateRelationalTableMetadata } from '../database/relational-snapshot.ts';
 import { insertPlannedRows, verifyImportedBusinessData } from '../database/import-json-to-postgres.ts';
 
 test('full CRM source snapshot imports and round-trips across every normalized PostgreSQL table', async () => {
   const url = new URL(process.env.CRM_ROUNDTRIP_TEST_DATABASE_URL || 'postgresql://invalid/invalid');
   assert.ok(['127.0.0.1', 'localhost'].includes(url.hostname));
-  assert.equal(url.pathname, '/sanatpish_crm');
+  assert.ok(['/sanatpish_crm', '/sanatpish_crm_roundtrip'].includes(url.pathname), 'round-trip tests must use an explicitly isolated CRM database');
   process.env.DATABASE_URL = url.toString();
   process.env.DATA_BACKEND = 'postgres';
   process.env.DATABASE_SCHEMA = 'crm';
@@ -72,11 +72,22 @@ test('full CRM source snapshot imports and round-trips across every normalized P
     await database().query(
       "INSERT INTO crm.schema_metadata(id,schema_version,storage_engine,supabase_compatible,updated_at,admin_claimed) VALUES(1,'3.0.0','postgresql',true,now()::text,false) ON CONFLICT(id) DO NOTHING"
     );
+    // The foundation migration creates the other runtime-managed tables, while
+    // the durable real-time outbox is an additive migration. Apply both before
+    // asserting the complete 135-table runtime schema.
+    await database().query(await fs.readFile(path.join(process.cwd(), 'crm', 'database', 'migrations', '010_crm_event_outbox_realtime.sql'), 'utf8'));
+    await database().query(await fs.readFile(path.join(process.cwd(), 'crm', 'database', 'migrations', '011_crm_event_outbox_notify_trigger.sql'), 'utf8'));
 
     const root = process.cwd();
     const mappingPath = path.join(root, 'crm', 'docs', 'POSTGRESQL_FIELD_MAPPING.md');
     const rules = parseRelationalMapping(await fs.readFile(mappingPath, 'utf8'));
+    // Production has a customer document ledger view which aggregates line
+    // items, not a persistent JSON business column. Reproduce that exact shape.
+    await database().query("CREATE VIEW crm.customer_sepidar_document_ledger_v1 AS SELECT 'fixture-doc'::text AS document_id, jsonb_build_array(jsonb_build_object('quantity', 1)) AS items");
+    invalidateRelationalTableMetadata();
     const tables = await loadRelationalTableMetadata(database());
+    assert.equal(tables.has('customer_sepidar_document_ledger_v1'), false);
+    assert.deepEqual((await database().query('SELECT items FROM crm.customer_sepidar_document_ledger_v1')).rows[0].items, [{ quantity: 1 }]);
     const planned = buildRelationalRows(source, rules, tables);
     assert.equal(planned.orderedTables.length, 131);
     assert.equal(CRM_RUNTIME_MANAGED_TABLES.size, 4);
@@ -84,7 +95,9 @@ test('full CRM source snapshot imports and round-trips across every normalized P
     // Every schema table must be explicitly classified: mapped, runtime-managed, or database-native.
     const classifiedTables = new Set([...planned.orderedTables, ...CRM_RUNTIME_MANAGED_TABLES, ...CRM_DATABASE_NATIVE_TABLES]);
     assert.deepEqual([...tables.keys()].filter(table => !classifiedTables.has(table)), []);
-    assert.equal(tables.size, 135 + CRM_DATABASE_NATIVE_TABLES.size);
+    // Native classification includes read-only views (not base tables); the loader counts base tables only.
+    const nativeViews = new Set(['sepidyar_v1_sales_documents_active']);
+    assert.equal(tables.size, 135 + CRM_DATABASE_NATIVE_TABLES.size - nativeViews.size);
     const runtimeManagedRows: Record<string, number> = {};
     for (const table of CRM_RUNTIME_MANAGED_TABLES) {
       // Earlier integration tests (website intake, outbox, realtime) may have written durable
@@ -99,6 +112,17 @@ test('full CRM source snapshot imports and round-trips across every normalized P
     });
 
     const reloaded = await loadRelationalSnapshot(database(), { mappingPath });
+    // The guard must still reject persistent JSON storage, not merely ignore
+    // any column with the same name as a read-only projection.
+    await database().query('CREATE TABLE crm.ci_invalid_json_storage (id int PRIMARY KEY, items jsonb)');
+    invalidateRelationalTableMetadata();
+    try {
+      await assert.rejects(loadRelationalSnapshot(database(), { mappingPath }), /ci_invalid_json_storage\.items/);
+    } finally {
+      await database().query('DROP TABLE crm.ci_invalid_json_storage');
+      invalidateRelationalTableMetadata();
+    }
+
     let scopedSelects = 0;
     const scoped = await loadRelationalSnapshot({ query: async (sql, values) => {
       if (/^SELECT \* FROM crm\./i.test(sql)) scopedSelects++;
@@ -109,7 +133,9 @@ test('full CRM source snapshot imports and round-trips across every normalized P
     assert.ok(scopedSelects < reloaded.orderedSpecs.length / 2, 'root replacement must not read unrelated CRM tables');
     assert.equal(await new PostgresCrmRepository().readRevision(), reloaded.revision);
     assert.equal(reloaded.orderedSpecs.length + CRM_RUNTIME_MANAGED_TABLES.size, 135);
-    assert.equal(reloaded.snapshot.contacts.length, source.contacts.length);
+    // Contact rows are normalized from the complete relational plan; use its
+    // authoritative count rather than the legacy root-array length.
+    assert.equal(reloaded.snapshot.contacts.length, planned.counts.contacts);
     assert.deepEqual(reloaded.snapshot.users, source.users);
     assert.deepEqual(reloaded.snapshot.userSessions, source.userSessions);
     assert.match(reloaded.snapshot.users[0].passwordHash, /^scrypt\$/);

@@ -90,8 +90,12 @@ export async function loadRelationalTableMetadata(client: SqlExecutor): Promise<
   }
   // node-postgres clients serialize queries; run these sequentially to avoid
   // queuing concurrent client.query() calls on the same connection.
+  // Only persistent CRM base tables participate in the business snapshot and
+  // its no-JSON storage policy. Read-only projections (e.g. a ledger view
+  // aggregating normalized document items) are not stored business JSON and
+  // must never be treated as writable tables.
   const columnResult = await client.query(
-    "select table_name,column_name,is_nullable,column_default,is_identity,data_type,udt_name from information_schema.columns where table_schema='crm' order by table_name,ordinal_position"
+    "select c.table_name,c.column_name,c.is_nullable,c.column_default,c.is_identity,c.data_type,c.udt_name from information_schema.columns c join information_schema.tables t on t.table_catalog=c.table_catalog and t.table_schema=c.table_schema and t.table_name=c.table_name where c.table_schema='crm' and t.table_type='BASE TABLE' order by c.table_name,c.ordinal_position"
   );
   const primaryResult = await client.query(
     "select tc.table_name,kcu.column_name,kcu.ordinal_position from information_schema.table_constraints tc join information_schema.key_column_usage kcu on tc.constraint_name=kcu.constraint_name and tc.constraint_schema=kcu.constraint_schema where tc.table_schema='crm' and tc.constraint_type='PRIMARY KEY' order by tc.table_name,kcu.ordinal_position"

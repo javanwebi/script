@@ -1672,6 +1672,8 @@ export function createCrmModulesRouter(): Router {
       }
       token = target.shareToken;
       target.sharedAt = now;
+      // Reissuing a link for an already-sent proforma is idempotent; do not
+      // reject the existing terminal-to-self status as an invalid transition.
       // Only transition to proforma_sent if not already there; generating a share
       // link for an already-sent proforma should not require a state transition.
       if (target.status !== 'proforma_sent') {

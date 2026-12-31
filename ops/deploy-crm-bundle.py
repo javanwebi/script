@@ -96,6 +96,36 @@ def healthy(revision=None, seconds=35):
         time.sleep(1)
     return False
 
+def missing_release_marker_health(seconds=5):
+    """Recognize only the observed, responding CRM with a missing release id.
+    Network failures, other services, and unrelated unhealthy responses never qualify."""
+    from urllib.error import HTTPError
+    end=time.monotonic()+seconds
+    expected={'ok':False,'service':'sanatpish-crm','mode':'application','revision':None}
+    while time.monotonic()<end:
+        try:
+            with build_opener(NoRedirect()).open(LOCAL_HEALTH,timeout=2):
+                pass
+        except HTTPError as error:
+            with error:
+                try:
+                    data=json.loads(error.read(4096))
+                    if error.code==503 and isinstance(data,dict) and data.get('ok') is False and data==expected:
+                        return True
+                except (ValueError,OSError):
+                    pass
+        except Exception:
+            pass
+        time.sleep(1)
+    return False
+
+def verify_current_health(allow_recovery=False):
+    if healthy(seconds=5):
+        return False
+    need(allow_recovery and missing_release_marker_health(),
+         'CURRENT_CRM_UNHEALTHY')
+    return True
+
 def member_path(member):
     original=member.name
     path=PurePosixPath(original)
@@ -166,7 +196,7 @@ def verify_runtime_bundle(cid,staged):
     if env.get('DATABASE_SCHEMA')=='adopted':
         verify_adopted_bundle_contract(staged)
 
-def release(archive,digest,revision):
+def release(archive,digest,revision,allow_recovery=False):
     need(os.geteuid()==0,'ROOT_REQUIRED')
     import fcntl
     lock=Path('/run/lock/sanatpish-crm-code-only.lock')
@@ -179,7 +209,7 @@ def release(archive,digest,revision):
         parent=CRM_ROOT/'crm'; active=parent/'dist'
         need(parent.resolve()==parent and active.is_dir() and not active.is_symlink(),'UNEXPECTED_DIST_PATH')
         need(command('git','-C',str(CRM_ROOT),'ls-files','--','crm/dist')=='','DIST_IS_TRACKED')
-        need(healthy(seconds=5),'CURRENT_CRM_UNHEALTHY')
+        recovering=verify_current_health(allow_recovery)
         # A temporary sibling allows a single atomic exchange. It is not a second CRM.
         work=Path(tempfile.mkdtemp(prefix='.crm-release-tx-',dir=parent))
         keep_work=False
@@ -188,7 +218,9 @@ def release(archive,digest,revision):
             verify_archive(archive,digest,revision,work)
             verify_runtime_bundle(cid,staged)
             need(runtime_id()==cid and main_head()==revision,'RUNTIME_OR_MAIN_MOVED')
-            activate_staged(cid,active,staged,revision)
+            if recovering:
+                need(missing_release_marker_health(), 'CRM_RECOVERY_BASELINE_CHANGED')
+            activate_staged(cid,active,staged,revision,recovering_missing_marker=recovering)
             keep_work=True
             print('CRM_RUNNING_LOOPBACK_REVISION='+revision)
             print('PREVIOUS_COMPILED_BUNDLE_RETAINED='+str(staged))
@@ -202,7 +234,8 @@ def release(archive,digest,revision):
 class RollbackUnverified(Halt):
     pass
 
-def activate_staged(cid, active, staged, revision, run=command, check=healthy, flip=exchange):
+def activate_staged(cid, active, staged, revision, run=command, check=healthy, flip=exchange,
+                    recovering_missing_marker=False, check_degraded=missing_release_marker_health):
     attempted_stop=False; swapped=False
     try:
         # The only service touched is the already-running CRM container.
@@ -220,18 +253,23 @@ def activate_staged(cid, active, staged, revision, run=command, check=healthy, f
                 flip(active,staged)
             if attempted_stop:
                 run('docker','start',cid,deadline=25)
-                need(check(), 'CRM_ROLLBACK_HEALTH_UNVERIFIED')
-                print('CRM_PREVIOUS_BUNDLE_RESTORED',file=sys.stderr)
+                if recovering_missing_marker:
+                    need(check() or check_degraded(seconds=35), 'CRM_ROLLBACK_BASELINE_UNVERIFIED')
+                    print('CRM_PREVIOUS_BUNDLE_RESTORED_FROM_RECOVERY_ATTEMPT',file=sys.stderr)
+                else:
+                    need(check(), 'CRM_ROLLBACK_HEALTH_UNVERIFIED')
+                    print('CRM_PREVIOUS_BUNDLE_RESTORED',file=sys.stderr)
         except BaseException as rollback_error:
             raise RollbackUnverified('CRM_ROLLBACK_UNVERIFIED') from rollback_error
         raise original
 
-def probe_current_crm():
+def probe_current_crm(allow_recovery=False):
     need(os.geteuid()==0,'ROOT_REQUIRED')
     runtime_id()
     need(git_head(CRM_ROOT)==CRM_BASE,'CRM_BASE_CHANGED')
-    need(healthy(seconds=5),'CURRENT_CRM_UNHEALTHY')
-    print('CRM_PROBE_OK container='+CRM_CONTAINER+' base='+CRM_BASE+' port=3022')
+    recovering=verify_current_health(allow_recovery)
+    status='CRM_PROBE_RECOVERY_ELIGIBLE_MISSING_REVISION' if recovering else 'CRM_PROBE_OK'
+    print(status+' container='+CRM_CONTAINER+' base='+CRM_BASE+' port=3022')
 
 def main():
     parser=argparse.ArgumentParser()
@@ -240,15 +278,18 @@ def main():
     parser.add_argument('--sha256')
     parser.add_argument('--revision')
     parser.add_argument('--apply-crm-only',action='store_true')
+    parser.add_argument('--recover-missing-release-marker',action='store_true',
+                        help='Explicitly recover the verified CRM responding with 503 and no release revision; new release must be healthy')
     o=parser.parse_args()
     try:
         if o.probe:
             need(not (o.artifact or o.sha256 or o.revision or o.apply_crm_only),'PROBE_CANNOT_APPLY')
-            probe_current_crm()
+            probe_current_crm(o.recover_missing_release_marker)
             return 0
+        need(not o.recover_missing_release_marker or o.apply_crm_only,'RECOVERY_REQUIRES_APPLY_OR_PROBE')
         need(o.artifact is not None and o.sha256 and o.revision,'PINNED_ARTIFACT_AND_HASH_REQUIRED')
         verify_archive(o.artifact,o.sha256,o.revision)
-        if o.apply_crm_only: release(o.artifact,o.sha256,o.revision)
+        if o.apply_crm_only: release(o.artifact,o.sha256,o.revision,o.recover_missing_release_marker)
         else: print('CRM_ARTIFACT_VERIFIED_ONLY='+o.revision)
         return 0
     except (Halt,OSError,ValueError,TypeError,tarfile.TarError,subprocess.TimeoutExpired) as e:

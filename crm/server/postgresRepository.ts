@@ -148,7 +148,14 @@ export class PostgresCrmRepository {
   }
 
   public async readRevision(): Promise<string> {
-    return (await this.readVersioned()).revision;
+    this.assertConfigured();
+    const result = await database().query(
+      'SELECT updated_at::text AS revision FROM crm.schema_metadata WHERE id=1'
+    );
+    if (!result.rows[0]) {
+      throw new Error('رکورد schema_metadata پیدا نشد؛ ابتدا Migration و Import کنترل‌شده CRM را اجرا کنید.');
+    }
+    return String(result.rows[0].revision || '');
   }
 
   // This method must be awaited by every migrated HTTP handler. No pending

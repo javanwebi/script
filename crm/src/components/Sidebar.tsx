@@ -26,6 +26,7 @@ import {
   Settings,
   AlertTriangle,
   Activity,
+  Send,
 } from 'lucide-react';
 import { toPersianDigits } from '../utils/persian';
 import { CrmModuleKey, EffectiveAuthInfo } from '../types';
@@ -38,6 +39,7 @@ interface SidebarProps {
   effectiveAuth?: EffectiveAuthInfo;
   warningDealsCount?: number;
   proformasBadgeCount?: number;
+  sepidarQueueBadgeCount?: number;
   inquiriesBadgeCount?: number;
   approvalsBadgeCount?: number;
 }
@@ -88,6 +90,14 @@ const allMenuItems: MenuItem[] = [
     badge: null,
     moduleKey: 'proformas',
     role: 'all',
+  },
+  {
+    id: 'sepidar-proforma-queue',
+    title: 'صف ارسال پیش‌فاکتور سپیدار',
+    icon: Send,
+    badge: null,
+    moduleKey: 'proformas',
+    role: 'sales',
   },
   {
     id: 'deals',
@@ -261,12 +271,17 @@ export default function Sidebar({
   effectiveAuth,
   warningDealsCount = 0,
   proformasBadgeCount = 0,
+  sepidarQueueBadgeCount = 0,
   inquiriesBadgeCount = 0,
   approvalsBadgeCount = 0,
 }: SidebarProps) {
   const [hoveredItem, setHoveredItem] = useState<string | null>(null);
 
-  const menuItems = allMenuItems.filter((m) => roleAllows(m.role, effectiveAuth));
+  const menuItems = allMenuItems.filter((m) => roleAllows(m.role, effectiveAuth)).map((item) =>
+    item.id === 'sepidar-proforma-queue'
+      ? { ...item, badge: sepidarQueueBadgeCount > 0 ? sepidarQueueBadgeCount : null }
+      : item
+  );
 
   return (
     <aside
