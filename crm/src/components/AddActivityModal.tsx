@@ -160,24 +160,24 @@ export default function AddActivityModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4 overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-crm-g900/60 backdrop-blur-xs p-4 overflow-y-auto"
       dir="rtl"
     >
-      <div className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-4xl max-h-[92vh] flex flex-col text-right font-sans select-none overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+      <div className="bg-white rounded-lg shadow-2xl border border-crm-g200 w-full max-w-4xl max-h-[92vh] flex flex-col text-right font-sans select-none overflow-hidden animate-in fade-in zoom-in-95 duration-150">
         {/* Top Header (Image 4 & 5) */}
-        <div className="flex items-center justify-between px-6 py-3 border-b border-slate-200 bg-white">
+        <div className="flex items-center justify-between px-6 py-3 border-b border-crm-g200 bg-white">
           <button
             type="button"
             onClick={onClose}
-            className="text-slate-400 hover:text-slate-700 p-1 rounded-md hover:bg-slate-100 transition-colors"
+            className="text-crm-g400 hover:text-crm-g700 p-1 rounded-md hover:bg-crm-g100 transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
-          <h2 className="text-sm font-bold text-slate-800">افزودن فعالیت</h2>
+          <h2 className="text-sm font-bold text-crm-g800">افزودن فعالیت</h2>
         </div>
 
         {/* Activity Type Icon Bar (Image 4 & 5) */}
-        <div className="px-6 py-2.5 border-b border-slate-200 bg-slate-50 flex items-center justify-center gap-2">
+        <div className="px-6 py-2.5 border-b border-crm-g200 bg-crm-g50 flex items-center justify-center gap-2">
           {ACTIVITY_TYPES.map((item) => {
             const Icon = item.icon;
             const isSelected = selectedType === item.type;
@@ -189,8 +189,8 @@ export default function AddActivityModal({
                 title={item.title}
                 className={`w-9 h-9 rounded flex items-center justify-center transition-all cursor-pointer ${
                   isSelected
-                    ? 'bg-[#00a86b] text-white shadow-xs scale-105'
-                    : 'bg-white border border-slate-200 text-slate-600 hover:border-slate-400 hover:text-slate-900'
+                    ? 'bg-[#2F7D57] text-white shadow-xs scale-105'
+                    : 'bg-white border border-crm-g200 text-crm-g600 hover:border-crm-g400 hover:text-crm-g900'
                 }`}
               >
                 <Icon className="w-4 h-4" />
@@ -200,7 +200,7 @@ export default function AddActivityModal({
         </div>
 
         {/* Modal Body: Two Columns (Image 4 & 5) */}
-        <div className="flex-1 overflow-y-auto flex divide-x divide-x-reverse divide-slate-200">
+        <div className="flex-1 overflow-y-auto flex divide-x divide-x-reverse divide-crm-g200">
           {/* Right Column: Main Form Fields */}
           <div className="flex-1 p-6 space-y-4">
             {/* Title input */}
@@ -210,18 +210,18 @@ export default function AddActivityModal({
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder="عنوان فعالیت..."
-                className="w-full bg-white border border-slate-300 rounded px-3 py-2 text-xs font-bold text-slate-900 focus:outline-none focus:border-teal-600 shadow-2xs"
+                className="w-full bg-white border border-crm-g300 rounded px-3 py-2 text-xs font-bold text-crm-g900 focus:outline-none focus:border-crm-brand-hover shadow-2xs"
               />
             </div>
 
             {/* Checkboxes: انجام شده & نیاز به توضیح */}
-            <div className="space-y-2 text-xs text-slate-700">
+            <div className="space-y-2 text-xs text-crm-g700">
               <label className="flex items-center gap-2 cursor-pointer select-none">
                 <input
                   type="checkbox"
                   checked={isDone}
                   onChange={(e) => setIsDone(e.target.checked)}
-                  className="w-4 h-4 rounded border-slate-300 text-[#00a86b] focus:ring-0 cursor-pointer"
+                  className="w-4 h-4 rounded border-crm-g300 text-[#2F7D57] focus:ring-0 cursor-pointer"
                 />
                 <span>این فعالیت انجام شده</span>
               </label>
@@ -231,7 +231,7 @@ export default function AddActivityModal({
                   type="checkbox"
                   checked={needsDescription}
                   onChange={(e) => setNeedsDescription(e.target.checked)}
-                  className="w-4 h-4 rounded border-slate-300 text-[#00a86b] focus:ring-0 cursor-pointer"
+                  className="w-4 h-4 rounded border-crm-g300 text-[#2F7D57] focus:ring-0 cursor-pointer"
                 />
                 <span>این فعالیت نیاز به توضیح دارد</span>
               </label>
@@ -243,7 +243,7 @@ export default function AddActivityModal({
                     onChange={(e) => setDescription(e.target.value)}
                     rows={3}
                     placeholder="توضیحات تکمیلی فعالیت..."
-                    className="w-full bg-white border border-slate-300 rounded p-2 text-xs text-slate-800 focus:outline-none focus:border-teal-600"
+                    className="w-full bg-white border border-crm-g300 rounded p-2 text-xs text-crm-g800 focus:outline-none focus:border-crm-brand-hover"
                   />
                 </div>
               )}
@@ -253,26 +253,26 @@ export default function AddActivityModal({
             <div className="grid grid-cols-3 gap-3 pt-2 text-xs">
               {/* تاریخ */}
               <div>
-                <label className="block text-[11px] text-slate-500 mb-1">تاریخ</label>
+                <label className="block text-[11px] text-crm-g500 mb-1">تاریخ</label>
                 <div className="relative">
                   <input
                     type="text"
                     value={date}
                     onChange={(e) => setDate(e.target.value)}
-                    className="w-full bg-white border border-slate-300 rounded px-2.5 py-1.5 pl-7 text-xs text-slate-800 focus:outline-none focus:border-teal-600 text-center font-mono"
+                    className="w-full bg-white border border-crm-g300 rounded px-2.5 py-1.5 pl-7 text-xs text-crm-g800 focus:outline-none focus:border-crm-brand-hover text-center font-mono"
                   />
-                  <CalendarIcon className="w-3.5 h-3.5 text-slate-400 absolute left-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <CalendarIcon className="w-3.5 h-3.5 text-crm-g400 absolute left-2 top-1/2 -translate-y-1/2 pointer-events-none" />
                 </div>
               </div>
 
               {/* ساعت */}
               <div>
-                <label className="block text-[11px] text-slate-500 mb-1">ساعت</label>
+                <label className="block text-[11px] text-crm-g500 mb-1">ساعت</label>
                 <div className="relative">
                   <select
                     value={time}
                     onChange={(e) => setTime(e.target.value)}
-                    className="w-full bg-white border border-slate-300 rounded px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:border-teal-600 cursor-pointer"
+                    className="w-full bg-white border border-crm-g300 rounded px-2.5 py-1.5 text-xs text-crm-g800 focus:outline-none focus:border-crm-brand-hover cursor-pointer"
                   >
                     <option value="ساعت مشخص نیست">ساعت مشخص نیست</option>
                     <option value="۰۸:۰۰">۰۸:۰۰</option>
@@ -292,7 +292,7 @@ export default function AddActivityModal({
 
               {/* مدت انجام فعالیت */}
               <div>
-                <label className="block text-[11px] text-slate-500 mb-1">
+                <label className="block text-[11px] text-crm-g500 mb-1">
                   مدت انجام فعالیت (دقیقه)
                 </label>
                 <input
@@ -300,21 +300,21 @@ export default function AddActivityModal({
                   min="1"
                   value={durationMinutes}
                   onChange={(e) => setDurationMinutes(Number(e.target.value))}
-                  className="w-full bg-white border border-slate-300 rounded px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:border-teal-600 text-center"
+                  className="w-full bg-white border border-crm-g300 rounded px-2.5 py-1.5 text-xs text-crm-g800 focus:outline-none focus:border-crm-brand-hover text-center"
                 />
               </div>
             </div>
 
             {/* مسئول انجام این فعالیت (Image 4 & 5) */}
             <div className="pt-2">
-              <label className="block text-[11px] text-slate-500 mb-1">
+              <label className="block text-[11px] text-crm-g500 mb-1">
                 مسئول انجام این فعالیت
               </label>
               <div className="relative">
                 <select
                   value={owner}
                   onChange={(e) => setOwner(e.target.value)}
-                  className="w-full bg-white border border-slate-300 rounded px-3 py-1.5 pl-8 text-xs text-slate-800 focus:outline-none focus:border-teal-600 cursor-pointer"
+                  className="w-full bg-white border border-crm-g300 rounded px-3 py-1.5 pl-8 text-xs text-crm-g800 focus:outline-none focus:border-crm-brand-hover cursor-pointer"
                 >
                   {Array.from(new Set([...salesReps, owner, 'مدیر سیستم'].filter(Boolean))).map(
                     (repName) => (
@@ -324,21 +324,21 @@ export default function AddActivityModal({
                     )
                   )}
                 </select>
-                <User className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <User className="w-3.5 h-3.5 text-crm-g400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               </div>
             </div>
 
             {/* بخش: این فعالیت مرتبط است با: (Image 4 & 5) */}
-            <div className="pt-3 border-t border-slate-100">
-              <span className="text-xs font-bold text-sky-600 block mb-2.5">
+            <div className="pt-3 border-t border-crm-g100">
+              <span className="text-xs font-bold text-crm-info block mb-2.5">
                 این فعالیت مرتبط است با:
               </span>
 
               <div className="space-y-2 text-xs">
                 {/* شخص */}
                 <div className="relative">
-                  <div className="flex items-center border border-slate-300 rounded bg-white overflow-hidden">
-                    <span className="px-2 text-slate-400">
+                  <div className="flex items-center border border-crm-g300 rounded bg-white overflow-hidden">
+                    <span className="px-2 text-crm-g400">
                       <Search className="w-3.5 h-3.5" />
                     </span>
                     <input
@@ -350,17 +350,17 @@ export default function AddActivityModal({
                       }}
                       onFocus={() => setShowPersonSuggestions(true)}
                       placeholder="شخص"
-                      className="flex-1 py-1.5 px-2 text-xs focus:outline-none text-slate-800"
+                      className="flex-1 py-1.5 px-2 text-xs focus:outline-none text-crm-g800"
                     />
-                    <span className="px-2 text-slate-400 border-r border-slate-200">
+                    <span className="px-2 text-crm-g400 border-r border-crm-g200">
                       <Link className="w-3.5 h-3.5" />
                     </span>
                   </div>
 
                   {/* Suggestions popup */}
                   {showPersonSuggestions && (
-                    <div className="absolute top-full left-0 right-0 mt-1 bg-white border border-slate-200 rounded shadow-lg z-30 max-h-36 overflow-y-auto">
-                      <div className="p-3 text-center text-slate-400 text-[11px]">
+                    <div className="absolute top-full left-0 right-0 mt-1 bg-white border border-crm-g200 rounded shadow-lg z-30 max-h-36 overflow-y-auto">
+                      <div className="p-3 text-center text-crm-g400 text-[11px]">
                         نام مشتری را مستقیماً وارد کنید.
                       </div>
                     </div>
@@ -368,8 +368,8 @@ export default function AddActivityModal({
                 </div>
 
                 {/* شرکت */}
-                <div className="flex items-center border border-slate-300 rounded bg-white overflow-hidden">
-                  <span className="px-2 text-slate-400">
+                <div className="flex items-center border border-crm-g300 rounded bg-white overflow-hidden">
+                  <span className="px-2 text-crm-g400">
                     <Search className="w-3.5 h-3.5" />
                   </span>
                   <input
@@ -377,17 +377,17 @@ export default function AddActivityModal({
                     value={companyName}
                     onChange={(e) => setCompanyName(e.target.value)}
                     placeholder="شرکت"
-                    className="flex-1 py-1.5 px-2 text-xs focus:outline-none text-slate-800"
+                    className="flex-1 py-1.5 px-2 text-xs focus:outline-none text-crm-g800"
                   />
-                  <span className="px-2 text-slate-400 border-r border-slate-200">
+                  <span className="px-2 text-crm-g400 border-r border-crm-g200">
                     <Building className="w-3.5 h-3.5" />
                   </span>
                 </div>
 
                 {/* معامله */}
                 <div className="relative">
-                  <div className="flex items-center border border-slate-300 rounded bg-white overflow-hidden">
-                    <span className="px-2 text-slate-400">
+                  <div className="flex items-center border border-crm-g300 rounded bg-white overflow-hidden">
+                    <span className="px-2 text-crm-g400">
                       <Search className="w-3.5 h-3.5" />
                     </span>
                     <input
@@ -399,15 +399,15 @@ export default function AddActivityModal({
                       }}
                       onFocus={() => setShowDealSuggestions(true)}
                       placeholder="معامله"
-                      className="flex-1 py-1.5 px-2 text-xs focus:outline-none text-slate-800"
+                      className="flex-1 py-1.5 px-2 text-xs focus:outline-none text-crm-g800"
                     />
-                    <span className="px-2 text-slate-400 border-r border-slate-200">
+                    <span className="px-2 text-crm-g400 border-r border-crm-g200">
                       <DollarSign className="w-3.5 h-3.5" />
                     </span>
                   </div>
 
                   {showDealSuggestions && deals.length > 0 && (
-                    <div className="absolute top-full left-0 right-0 mt-1 bg-white border border-slate-200 rounded shadow-lg z-30 max-h-36 overflow-y-auto">
+                    <div className="absolute top-full left-0 right-0 mt-1 bg-white border border-crm-g200 rounded shadow-lg z-30 max-h-36 overflow-y-auto">
                       {deals.map((d) => (
                         <div
                           key={d.id}
@@ -417,10 +417,10 @@ export default function AddActivityModal({
                             if (d.companyName) setCompanyName(d.companyName);
                             setShowDealSuggestions(false);
                           }}
-                          className="p-2 hover:bg-slate-50 cursor-pointer flex items-center justify-between border-b border-slate-100"
+                          className="p-2 hover:bg-crm-g50 cursor-pointer flex items-center justify-between border-b border-crm-g100"
                         >
-                          <span className="font-bold text-slate-800">{d.title}</span>
-                          <span className="text-slate-500 text-[11px]">{d.customerName}</span>
+                          <span className="font-bold text-crm-g800">{d.title}</span>
+                          <span className="text-crm-g500 text-[11px]">{d.customerName}</span>
                         </div>
                       ))}
                     </div>
@@ -428,8 +428,8 @@ export default function AddActivityModal({
                 </div>
 
                 {/* کارت */}
-                <div className="flex items-center border border-slate-300 rounded bg-white overflow-hidden">
-                  <span className="px-2 text-slate-400">
+                <div className="flex items-center border border-crm-g300 rounded bg-white overflow-hidden">
+                  <span className="px-2 text-crm-g400">
                     <Search className="w-3.5 h-3.5" />
                   </span>
                   <input
@@ -437,9 +437,9 @@ export default function AddActivityModal({
                     value={selectedCardTitle}
                     onChange={(e) => setSelectedCardTitle(e.target.value)}
                     placeholder="کارت"
-                    className="flex-1 py-1.5 px-2 text-xs focus:outline-none text-slate-800"
+                    className="flex-1 py-1.5 px-2 text-xs focus:outline-none text-crm-g800"
                   />
-                  <span className="px-2 text-slate-400 border-r border-slate-200">
+                  <span className="px-2 text-crm-g400 border-r border-crm-g200">
                     <Hash className="w-3.5 h-3.5" />
                   </span>
                 </div>
@@ -447,21 +447,21 @@ export default function AddActivityModal({
             </div>
 
             {/* Notification & Repeat options (Image 5) */}
-            <div className="pt-3 border-t border-slate-100 space-y-2 text-xs">
-              <div className="flex items-center gap-1.5 text-rose-500 font-medium">
+            <div className="pt-3 border-t border-crm-g100 space-y-2 text-xs">
+              <div className="flex items-center gap-1.5 text-crm-danger font-medium">
                 <Bell className="w-3.5 h-3.5 shrink-0" />
                 <span className="text-[11px]">
                   افزودن یادآور برای فعالیت (جهت افزودن یادآوری ساعت فعالیت را مشخص کنید)
                 </span>
               </div>
 
-              <label className="flex items-center gap-2 cursor-pointer select-none text-slate-700">
-                <Repeat className="w-3.5 h-3.5 text-slate-500" />
+              <label className="flex items-center gap-2 cursor-pointer select-none text-crm-g700">
+                <Repeat className="w-3.5 h-3.5 text-crm-g500" />
                 <input
                   type="checkbox"
                   checked={isRecurring}
                   onChange={(e) => setIsRecurring(e.target.checked)}
-                  className="w-3.5 h-3.5 rounded border-slate-300 text-teal-600 focus:ring-0 cursor-pointer"
+                  className="w-3.5 h-3.5 rounded border-crm-g300 text-crm-brand-hover focus:ring-0 cursor-pointer"
                 />
                 <span>می‌خواهم این فعالیت تکرار شود</span>
               </label>
@@ -469,12 +469,12 @@ export default function AddActivityModal({
           </div>
 
           {/* Left Column: Mini Day Schedule (Image 4 & 5) */}
-          <div className="w-64 bg-slate-50 p-4 border-r border-slate-200 flex flex-col">
+          <div className="w-64 bg-crm-g50 p-4 border-r border-crm-g200 flex flex-col">
             {/* Header: < دوشنبه ۲۳ شهریور ۱۴۰۵ (۰) > */}
-            <div className="flex items-center justify-between pb-2 border-b border-slate-200 text-xs text-slate-700">
+            <div className="flex items-center justify-between pb-2 border-b border-crm-g200 text-xs text-crm-g700">
               <button
                 type="button"
-                className="p-1 hover:text-slate-900 rounded hover:bg-slate-200 transition-colors"
+                className="p-1 hover:text-crm-g900 rounded hover:bg-crm-g200 transition-colors"
               >
                 <ChevronRight className="w-3.5 h-3.5" />
               </button>
@@ -483,7 +483,7 @@ export default function AddActivityModal({
               </span>
               <button
                 type="button"
-                className="p-1 hover:text-slate-900 rounded hover:bg-slate-200 transition-colors"
+                className="p-1 hover:text-crm-g900 rounded hover:bg-crm-g200 transition-colors"
               >
                 <ChevronLeft className="w-3.5 h-3.5" />
               </button>
@@ -503,8 +503,8 @@ export default function AddActivityModal({
                       isCurrentHour
                         ? 'bg-[#00875a] text-white border-[#00875a] font-bold shadow-xs'
                         : actAtThisHour
-                        ? 'bg-emerald-100 border-emerald-300 text-emerald-900'
-                        : 'border-slate-200 bg-white hover:bg-slate-100 text-slate-600'
+                        ? 'bg-crm-success-soft border-crm-success text-crm-success'
+                        : 'border-crm-g200 bg-white hover:bg-crm-g100 text-crm-g600'
                     }`}
                   >
                     <span className="font-mono">{hour}</span>
@@ -519,14 +519,14 @@ export default function AddActivityModal({
         </div>
 
         {/* Modal Footer: Action Buttons (Image 4 & 5) */}
-        <div className="px-6 py-3 border-t border-slate-200 bg-slate-50 flex items-center justify-between">
+        <div className="px-6 py-3 border-t border-crm-g200 bg-crm-g50 flex items-center justify-between">
           {/* Right: Checkbox این فعالیت انجام شده */}
-          <label className="flex items-center gap-2 cursor-pointer select-none text-xs text-slate-700">
+          <label className="flex items-center gap-2 cursor-pointer select-none text-xs text-crm-g700">
             <input
               type="checkbox"
               checked={isDone}
               onChange={(e) => setIsDone(e.target.checked)}
-              className="w-4 h-4 rounded border-slate-300 text-[#00a86b] focus:ring-0 cursor-pointer"
+              className="w-4 h-4 rounded border-crm-g300 text-[#2F7D57] focus:ring-0 cursor-pointer"
             />
             <span>این فعالیت انجام شده</span>
           </label>
@@ -544,7 +544,7 @@ export default function AddActivityModal({
             <button
               type="button"
               onClick={() => handleSubmit(false)}
-              className="bg-[#00a86b] hover:bg-[#00965e] text-white px-5 py-1.5 rounded text-xs font-bold transition-colors cursor-pointer shadow-xs"
+              className="bg-[#2F7D57] hover:bg-[#00965e] text-white px-5 py-1.5 rounded text-xs font-bold transition-colors cursor-pointer shadow-xs"
             >
               ذخیره
             </button>

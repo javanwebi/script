@@ -15,6 +15,7 @@ import {createPostgresCrmRuntime} from '../server/postgresRuntime.ts';
 import {crmAuthorizationMiddleware} from '../server/authorization.ts';
 import {createOperationsRouter} from '../server/routes/operationsRoutes.ts';
 import {createFinanceSupplyRouter} from '../server/routes/financeSupplyRoutes.ts';
+import {createInventoryFulfillmentRouter} from '../server/routes/inventoryFulfillmentRoutes.ts';
 import {hashSessionToken} from '../server/security.ts';
 import {buildDefaultRoles} from '../server/schemaV3.ts';
 
@@ -248,7 +249,7 @@ test('durable Sepidar GET sync encrypts keys, persists changed stock, fences ove
           category:'Fixture',unit:'عدد',stockQuantity:20,basePrice:100,prices:{[grade.id]:100},isActive:true,updatedAt:now});
       }));
       const app=express();app.use(express.json());app.use(runtime.middleware);app.use(crmAuthorizationMiddleware);
-      app.use(createOperationsRouter());app.use(createFinanceSupplyRouter());
+      app.use(createOperationsRouter());app.use(createFinanceSupplyRouter());app.use(createInventoryFulfillmentRouter());
       server=app.listen(0,'127.0.0.1');await once(server,'listening');
       const base='http://127.0.0.1:'+(server.address() as AddressInfo).port;
       const api=async(method:string,path:string,body?:unknown)=>{
@@ -292,6 +293,14 @@ test('durable Sepidar GET sync encrypts keys, persists changed stock, fences ove
         const ship=await api('POST','/api/crm/shipments',{orderId:order.id,method:'freight',carrierName:'Fixture',
           trackingCode:'CI-'+index,items:[{orderItemId:order.items[0].id,sku:'SKU1',quantity:1}]});
         assert.equal(ship.status,201,JSON.stringify(ship.body));
+        const exitCheck=await api('POST','/api/crm/warehouse/exit-checks',{
+          check_code:'CI-EXIT-'+index,order_id:order.id,shipment_id:ship.body.data.id,items_passed:1,items_failed:0
+        });
+        assert.equal(exitCheck.status,201,JSON.stringify(exitCheck.body));
+        const approved=await api('PATCH','/api/crm/warehouse/exit-checks/'+exitCheck.body.data.id,{status:'passed'});
+        assert.equal(approved.status,200,JSON.stringify(approved.body));
+        const departed=await api('PATCH','/api/crm/shipments/'+ship.body.data.id,{status:'in_transit'});
+        assert.equal(departed.status,200,JSON.stringify(departed.body));
         const delivered=await api('PATCH','/api/crm/shipments/'+ship.body.data.id,{status:'delivered',receiptNote:'Fixture receipt'});
         assert.equal(delivered.status,200,JSON.stringify(delivered.body));
       }

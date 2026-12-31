@@ -50,7 +50,7 @@ export default function ReportCustomView({
       const sumAmount = groupDeals.reduce((sum, d) => sum + (d.amount || 0), 0);
       const avgAmount = count > 0 ? Math.round(sumAmount / count) : 0;
 
-      const colors = ['#009688', '#0284c7', '#8b5cf6', '#f59e0b', '#ec4899', '#10b981'];
+      const colors = ['#E56B1E', '#0284c7', '#8b5cf6', '#f59e0b', '#ec4899', '#2F7D57'];
       const color = colors[index % colors.length];
 
       return {
@@ -92,22 +92,22 @@ export default function ReportCustomView({
   const maxVal = Math.max(...groupedData.map((g) => g.val), 1);
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs p-5 sm:p-6 space-y-6">
+    <div className="bg-white rounded-2xl border border-crm-g200 shadow-2xs p-5 sm:p-6 space-y-6">
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 pb-4">
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-crm-g100 pb-4">
         <div>
           <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-lg bg-teal-50 text-[#009688] flex items-center justify-center">
+            <div className="w-8 h-8 rounded-lg bg-crm-brand-soft text-[#E56B1E] flex items-center justify-center">
               <Sparkles className="w-4 h-4" />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h3 className="font-bold text-slate-900 text-sm">{config.title}</h3>
-                <span className="bg-teal-50 text-[#009688] text-[10px] font-bold px-2 py-0.5 rounded-full">
+                <h3 className="font-bold text-crm-g900 text-sm">{config.title}</h3>
+                <span className="bg-crm-brand-soft text-[#E56B1E] text-[10px] font-bold px-2 py-0.5 rounded-full">
                   گزارش سفارشی
                 </span>
               </div>
-              <p className="text-xs text-slate-500 mt-0.5">
+              <p className="text-xs text-crm-g500 mt-0.5">
                 ایجاد شده در تاریخ {toPersianDigits(config.createdAt)}
               </p>
             </div>
@@ -116,12 +116,12 @@ export default function ReportCustomView({
 
         {/* Toggles & Delete */}
         <div className="flex items-center gap-2">
-          <div className="bg-slate-100 p-0.5 rounded-lg flex items-center text-xs text-slate-600">
+          <div className="bg-crm-g100 p-0.5 rounded-lg flex items-center text-xs text-crm-g600">
             <button
               type="button"
               onClick={() => setChartType('bar')}
               className={`p-1.5 rounded-md transition-all cursor-pointer ${
-                chartType === 'bar' ? 'bg-white text-[#009688] shadow-2xs' : 'hover:text-slate-900'
+                chartType === 'bar' ? 'bg-white text-[#E56B1E] shadow-2xs' : 'hover:text-crm-g900'
               }`}
             >
               <BarChart3 className="w-4 h-4" />
@@ -130,7 +130,7 @@ export default function ReportCustomView({
               type="button"
               onClick={() => setChartType('donut')}
               className={`p-1.5 rounded-md transition-all cursor-pointer ${
-                chartType === 'donut' ? 'bg-white text-[#009688] shadow-2xs' : 'hover:text-slate-900'
+                chartType === 'donut' ? 'bg-white text-[#E56B1E] shadow-2xs' : 'hover:text-crm-g900'
               }`}
             >
               <PieIcon className="w-4 h-4" />
@@ -139,7 +139,7 @@ export default function ReportCustomView({
               type="button"
               onClick={() => setChartType('table')}
               className={`p-1.5 rounded-md transition-all cursor-pointer ${
-                chartType === 'table' ? 'bg-white text-[#009688] shadow-2xs' : 'hover:text-slate-900'
+                chartType === 'table' ? 'bg-white text-[#E56B1E] shadow-2xs' : 'hover:text-crm-g900'
               }`}
             >
               <TableIcon className="w-4 h-4" />
@@ -149,7 +149,7 @@ export default function ReportCustomView({
           <button
             type="button"
             onClick={() => onDeleteReport(config.id)}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+            className="p-1.5 rounded-lg text-crm-g400 hover:text-crm-danger hover:bg-crm-danger-soft transition-colors cursor-pointer"
             title="حذف این گزارش سفارشی"
           >
             <Trash2 className="w-4 h-4" />
@@ -167,7 +167,7 @@ export default function ReportCustomView({
               <div
                 key={item.name}
                 onClick={() => onSelectSegmentForDrillDown(item.name, item.deals)}
-                className="space-y-1.5 p-2 rounded-xl hover:bg-slate-50 transition-colors cursor-pointer"
+                className="space-y-1.5 p-2 rounded-xl hover:bg-crm-g50 transition-colors cursor-pointer"
               >
                 <div className="flex items-center justify-between text-xs">
                   <div className="flex items-center gap-2">
@@ -175,26 +175,26 @@ export default function ReportCustomView({
                       className="w-2.5 h-2.5 rounded-xs"
                       style={{ backgroundColor: item.color }}
                     />
-                    <span className="font-bold text-slate-800">{item.name}</span>
+                    <span className="font-bold text-crm-g800">{item.name}</span>
                   </div>
                   <div className="flex items-center gap-3 font-mono">
-                    <span className="text-slate-500 text-[11px]">
+                    <span className="text-crm-g500 text-[11px]">
                       {toPersianDigits(item.count)} مورد
                     </span>
-                    <span className="font-bold text-slate-900">
+                    <span className="font-bold text-crm-g900">
                       {config.metric === 'amount'
                         ? toPersianDigits(formatIRR(item.sumAmount))
                         : config.metric === 'avg'
                         ? toPersianDigits(formatIRR(item.avgAmount))
                         : `${toPersianDigits(item.count)} عدد`}
                     </span>
-                    <span className="bg-teal-50 text-[#009688] font-bold px-1.5 py-0.5 rounded text-[10px]">
+                    <span className="bg-crm-brand-soft text-[#E56B1E] font-bold px-1.5 py-0.5 rounded text-[10px]">
                       %{toPersianDigits(item.percent)}
                     </span>
                   </div>
                 </div>
 
-                <div className="w-full bg-slate-100 h-2.5 rounded-full overflow-hidden flex">
+                <div className="w-full bg-crm-g100 h-2.5 rounded-full overflow-hidden flex">
                   <div
                     className="h-full rounded-full transition-all duration-500"
                     style={{
@@ -213,10 +213,10 @@ export default function ReportCustomView({
       {chartType === 'donut' && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-center py-3">
           <div className="flex flex-col items-center justify-center p-4">
-            <div className="relative w-44 h-44 rounded-full border-8 border-slate-100 flex items-center justify-center shadow-inner">
+            <div className="relative w-44 h-44 rounded-full border-8 border-crm-g100 flex items-center justify-center shadow-inner">
               <div className="text-center z-10 space-y-0.5">
-                <span className="text-[10px] text-slate-400 block">تعداد دسته‌ها</span>
-                <span className="text-sm font-black text-slate-800 font-mono block">
+                <span className="text-[10px] text-crm-g400 block">تعداد دسته‌ها</span>
+                <span className="text-sm font-black text-crm-g800 font-mono block">
                   {toPersianDigits(groupedData.length)} دسته
                 </span>
               </div>
@@ -228,22 +228,22 @@ export default function ReportCustomView({
               <div
                 key={item.name}
                 onClick={() => onSelectSegmentForDrillDown(item.name, item.deals)}
-                className="p-2.5 bg-slate-50 hover:bg-slate-100 rounded-xl border border-slate-200/80 transition-all cursor-pointer flex items-center justify-between"
+                className="p-2.5 bg-crm-g50 hover:bg-crm-g100 rounded-xl border border-crm-g200/80 transition-all cursor-pointer flex items-center justify-between"
               >
                 <div className="flex items-center gap-2">
                   <span
                     className="w-3 h-3 rounded-xs"
                     style={{ backgroundColor: item.color }}
                   />
-                  <span className="font-bold text-slate-800 text-xs">{item.name}</span>
+                  <span className="font-bold text-crm-g800 text-xs">{item.name}</span>
                 </div>
                 <div className="text-left font-mono">
-                  <span className="font-bold text-slate-900 text-xs block">
+                  <span className="font-bold text-crm-g900 text-xs block">
                     {config.metric === 'count'
                       ? `${toPersianDigits(item.count)} عدد`
                       : toPersianDigits(formatIRR(item.sumAmount))}
                   </span>
-                  <span className="text-[10px] text-slate-500 font-bold">
+                  <span className="text-[10px] text-crm-g500 font-bold">
                     %{toPersianDigits(item.percent)}
                   </span>
                 </div>
@@ -258,7 +258,7 @@ export default function ReportCustomView({
         <div className="overflow-x-auto">
           <table className="w-full text-xs text-right">
             <thead>
-              <tr className="border-b border-slate-200 text-slate-500 font-bold bg-slate-50/80">
+              <tr className="border-b border-crm-g200 text-crm-g500 font-bold bg-crm-g50/80">
                 <th className="p-3">دسته</th>
                 <th className="p-3">تعداد موارد</th>
                 <th className="p-3">مجموع ارزش (IRR)</th>
@@ -267,25 +267,25 @@ export default function ReportCustomView({
                 <th className="p-3">اقدام</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-crm-g100">
               {groupedData.map((item) => (
-                <tr key={item.name} className="hover:bg-slate-50 transition-colors">
-                  <td className="p-3 font-bold text-slate-900 flex items-center gap-2">
+                <tr key={item.name} className="hover:bg-crm-g50 transition-colors">
+                  <td className="p-3 font-bold text-crm-g900 flex items-center gap-2">
                     <span
                       className="w-2.5 h-2.5 rounded-full"
                       style={{ backgroundColor: item.color }}
                     />
                     <span>{item.name}</span>
                   </td>
-                  <td className="p-3 font-mono text-slate-800">{toPersianDigits(item.count)}</td>
-                  <td className="p-3 font-mono font-bold text-slate-900">{toPersianDigits(formatIRR(item.sumAmount))}</td>
-                  <td className="p-3 font-mono text-slate-700">{toPersianDigits(formatIRR(item.avgAmount))}</td>
-                  <td className="p-3 font-mono font-bold text-[#009688]">%{toPersianDigits(item.percent)}</td>
+                  <td className="p-3 font-mono text-crm-g800">{toPersianDigits(item.count)}</td>
+                  <td className="p-3 font-mono font-bold text-crm-g900">{toPersianDigits(formatIRR(item.sumAmount))}</td>
+                  <td className="p-3 font-mono text-crm-g700">{toPersianDigits(formatIRR(item.avgAmount))}</td>
+                  <td className="p-3 font-mono font-bold text-[#E56B1E]">%{toPersianDigits(item.percent)}</td>
                   <td className="p-3">
                     <button
                       type="button"
                       onClick={() => onSelectSegmentForDrillDown(item.name, item.deals)}
-                      className="px-2 py-1 rounded bg-teal-50 hover:bg-[#009688] text-[#009688] hover:text-white border border-teal-200 text-[11px] font-bold transition-colors cursor-pointer"
+                      className="px-2 py-1 rounded bg-crm-brand-soft hover:bg-[#E56B1E] text-[#E56B1E] hover:text-white border border-crm-brand-line text-[11px] font-bold transition-colors cursor-pointer"
                     >
                       مشاهده
                     </button>

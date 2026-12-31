@@ -1,6 +1,14 @@
 import {checkSepidarSale,sepidarSalesRequired} from '../sepidarSalesGate.ts';
 import { Router } from 'express';
 import crypto from 'crypto';
+import { databaseEnabled, transaction } from '../../../server/db/connection.ts';
+import { latestExitCheckPassed } from '../warehouseService.ts';
+import { orderFinancialEvidence } from '../orderFinancialEvidence.ts';
+import {
+  assertExitOrderAndFinance, assertExitWarehouseReserved, assertFinancialTransition, assertFinancialClearance,
+  assertShipmentExitCheckPassed, hasFinancialClearance, assertOrderStatusTransition, assertShippingTransition,
+  assertSupplyTransition, availableCredit, OrderWorkflowError,
+} from '../orderWorkflow.ts';
 import {
   appendCustomerEventInDb,
   appendSecurityAuditLogInDb,
@@ -344,7 +352,11 @@ export function createFinanceSupplyRouter(): Router {
           const payableRials = rialValue(pf.payableAmount, pf.currency);
           // A single approved receipt is not settlement: accumulate all verified
           // receipts in rials and complete the proforma only when its full balance is covered.
-          if (payableRials !== null && verifiedRials >= payableRials) {
+          // A linked order must itself be fully paid before the proforma is completed
+          // (our order/proforma financial consistency rule, kept alongside receipt accumulation).
+          const payLinkedOrder = pay.orderId ? d.orders.find((o) => o.id === pay.orderId) : undefined;
+          const linkedOrderSettled = !payLinkedOrder || payLinkedOrder.financialStatus === 'paid';
+          if (payableRials !== null && verifiedRials >= payableRials && linkedOrderSettled) {
             const transitionErr = validateProformaStatusTransition(pf.status as any, 'payment_completed');
             if (transitionErr) {
               paymentErr = transitionErr;
@@ -580,6 +592,19 @@ export function createFinanceSupplyRouter(): Router {
       (relatedProforma&&relatedProforma.selectedPaymentMethod!=='credit')){
       return res.status(409).json({ok:false,code:'CREDIT_RESERVATION_AMOUNT_INVALID',error:'رزرو تکراری یا مبلغ نامنطبق با سند اعتباری مجاز نیست.'});
     }
+    // Available credit must cover this reservation after active reservations (not only the profile limit).
+    const activeReservationTotal = db.creditReservations
+      .filter((r) => r.contactId === contact.id && r.status === 'reserved')
+      .reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
+    const remainingCredit = availableCredit({
+      creditLimit: Number(contact.paymentProfile?.creditLimit) || 0,
+      creditUsed: Number(contact.paymentProfile?.creditUsed) || 0,
+      currentDebt: Number(contact.currentDebt) || 0,
+      activeReservationTotal,
+    });
+    if (numAmt > remainingCredit) {
+      return res.status(409).json({ ok: false, code: 'CREDIT_LIMIT_EXCEEDED', error: 'مبلغ رزرو از اعتبار قابل استفادهٔ مشتری بیشتر است.', remainingCredit });
+    }
     const gate=await checkSepidarSale(db,{creditContactId:contact.id,requireCredit:true,creditAmount:numAmt,creditCurrency:currency});
     if(!gate.ok)return res.status(409).json(gate);
     const now = new Date().toISOString();
@@ -603,6 +628,7 @@ export function createFinanceSupplyRouter(): Router {
       if (orderId) {
         const ord = d.orders.find((o) => o.id === orderId);
         if (ord) {
+          assertFinancialTransition(ord.financialStatus, 'credit_approved');
           ord.financialStatus = 'credit_approved';
           ord.updatedAt = now;
         }
@@ -880,14 +906,18 @@ export function createFinanceSupplyRouter(): Router {
             if (item.reservedQty !== undefined) matchingLine.suppliedQuantity = item.reservedQty;
           }
           if (item.status === 'shortage' || item.status === 'out_of_stock' || item.status === 'needs_procurement') {
+            assertSupplyTransition(ord.supplyStatus, 'shortage');
             ord.supplyStatus = 'shortage';
           } else if (item.status === 'procuring') {
+            assertSupplyTransition(ord.supplyStatus, 'procuring');
             ord.supplyStatus = 'procuring';
           } else if (item.status === 'ready_for_delivery' || item.status === 'available' || item.status === 'reserved') {
             const allReady = ord.items.every((li) =>
               ['available', 'reserved', 'ready_for_delivery'].includes(li.supplyStatus)
             );
-            ord.supplyStatus = allReady ? 'ready' : 'partial_ready';
+            const nextSupply = allReady ? 'ready' : 'partial_ready';
+            assertSupplyTransition(ord.supplyStatus, nextSupply);
+            ord.supplyStatus = nextSupply;
           }
           ord.updatedAt = now;
         }
@@ -922,9 +952,6 @@ export function createFinanceSupplyRouter(): Router {
     const db = crmRepo.read();
     const order = db.orders.find((o) => o.id === orderId);
     if (!order) return res.status(404).json({ ok: false, error: 'سفارش جهت ثبت ارسال یافت نشد.' });
-    if (order.financialStatus !== 'paid' && order.financialStatus !== 'credit_approved') {
-      return res.status(409).json({ ok: false, code: 'FULFILLMENT_FINANCE_REQUIRED', error: 'ارسال فقط پس از تأیید پرداخت یا اعتبار سفارش مجاز است.' });
-    }
     if (method === 'in_person_pickup') {
       if (order.supplyStatus !== 'ready') {
         return res.status(409).json({ ok: false, code: 'PICKUP_NOT_READY', error: 'تحویل حضوری فقط پس از ثبت آمادگی کامل انبار مجاز است.' });
@@ -932,6 +959,13 @@ export function createFinanceSupplyRouter(): Router {
     } else if (!String(carrierName || '').trim() || !String(trackingCode || '').trim()) {
       return res.status(400).json({ ok: false, code: 'SHIPMENT_TRACKING_REQUIRED', error: 'برای ارسال بیرونی، نام حمل‌کننده و کد رهگیری واقعی الزامی است.' });
     }
+    // Exit authorization (after method-specific checks so their contracts stay unchanged): financial clearance AND firm warehouse reservation AND active order. Preparation alone is not enough.
+    assertExitOrderAndFinance({
+      order,
+      proforma: order.proformaId ? db.proformas.find((p) => p.id === order.proformaId) : undefined,
+      hasActiveShipments: false,
+      evidence: orderFinancialEvidence(order, db.payments, db.creditReservations),
+    });
     const requestedItems = Array.isArray(items) && items.length > 0 ? items : order.items
       .filter((line) => Number(line.quantity) - Number(line.shippedQuantity || 0) > 0)
       .map((line) => ({ orderItemId: line.id, sku: line.sku, title: line.title,
@@ -971,11 +1005,34 @@ export function createFinanceSupplyRouter(): Router {
       shipItems.push({ orderItemId: line.id, sku: line.sku, title: line.title, quantity });
     }
 
+    // Warehouse firm reservation is checked after per-line reservation so line-level codes keep precedence.
+    assertExitWarehouseReserved({
+      order,
+      proforma: order.proformaId ? db.proformas.find((p) => p.id === order.proformaId) : undefined,
+      hasActiveShipments: false,
+      evidence: orderFinancialEvidence(order, db.payments, db.creditReservations),
+    });
     const now = new Date().toISOString();
     let created!: ShipmentRecord;
 
     crmRepo.update((d) => {
       const targetOrd = d.orders.find((o) => o.id === order.id)!;
+      // Authoritative exit authorization inside the write transaction (same snapshot as the shipment insert).
+      const exitCtx = {
+        order: targetOrd,
+        proforma: targetOrd.proformaId ? d.proformas.find((p) => p.id === targetOrd.proformaId) : undefined,
+        hasActiveShipments: false,
+        evidence: orderFinancialEvidence(targetOrd, d.payments, d.creditReservations),
+      };
+      assertExitOrderAndFinance(exitCtx);
+      assertExitWarehouseReserved(exitCtx);
+      // Revalidate selected quantities against the authoritative snapshot.
+      for (const selected of shipItems) {
+        const line = targetOrd.items.find(li=>li.id===selected.orderItemId);
+        const reserved = d.shipments.filter(entry=>entry.orderId===targetOrd.id&&entry.status!=='cancelled'&&entry.status!=='delivered').flatMap(entry=>entry.items||[]).filter(entry=>entry.orderItemId===selected.orderItemId||(!entry.orderItemId&&entry.sku===selected.sku)).reduce((sum,entry)=>sum+Number(entry.quantity||0),0);
+        if (!line || selected.quantity > Number(line.quantity)-Number(line.shippedQuantity||0)-reserved) throw new OrderWorkflowError(409,'SHIPMENT_QUANTITY_EXCEEDED','مانده قابل ارسال تغییر کرده است؛ اقلام را دوباره بررسی کنید.');
+        if (sepidarSalesRequired(process.env)&&(!['reserved','ready_for_delivery'].includes(line.supplyStatus)||selected.quantity>Number(line.suppliedQuantity||0)-Number(line.shippedQuantity||0)-reserved)) throw new OrderWorkflowError(409,'SHIPMENT_RESERVATION_REQUIRED','رزرو تأییدشده انبار برای این اقلام کافی نیست.');
+      }
       const isPartial = targetOrd.items.some((li) => {
         const reserved = d.shipments.filter((entry) => entry.orderId === targetOrd.id && entry.status !== 'cancelled' && entry.status !== 'delivered')
           .flatMap((entry) => entry.items || []).filter((entry) => entry.orderItemId === li.id).reduce((sum, entry) => sum + Number(entry.quantity || 0), 0);
@@ -1002,7 +1059,8 @@ export function createFinanceSupplyRouter(): Router {
         deliveryLocation: deliveryLocation ? String(deliveryLocation).trim() : undefined,
         requestedDeliveryDate: requestedDeliveryDate || targetOrd.requestedDeliveryDate,
         agreedDeliveryDate: agreedDeliveryDate || targetOrd.agreedDeliveryDate,
-        status: method === 'in_person_pickup' ? 'ready' : 'in_transit',
+        // Creation does not authorize departure; that requires the shipment-specific exit check.
+        status: 'ready',
         isPartial,
         items: shipItems,
         createdBy: ctx.user.fullName,
@@ -1011,14 +1069,21 @@ export function createFinanceSupplyRouter(): Router {
       };
       d.shipments.unshift(created);
 
-      targetOrd.shippingStatus = method === 'in_person_pickup'
-        ? 'ready_to_ship'
-        : isPartial ? 'partially_shipped' : 'shipped';
-      targetOrd.status = 'in_progress';
+      const nextShipping = 'ready_to_ship';
+      assertShippingTransition(targetOrd.shippingStatus, nextShipping);
+      targetOrd.shippingStatus = nextShipping;
+      if (targetOrd.status !== 'in_progress') {
+        assertOrderStatusTransition({
+          order: targetOrd,
+          proforma: targetOrd.proformaId ? d.proformas.find((p) => p.id === targetOrd.proformaId) : undefined,
+          hasActiveShipments: false,
+        }, 'in_progress');
+        targetOrd.status = 'in_progress';
+      }
       targetOrd.updatedAt = now;
       targetOrd.history.unshift({
         id: `ohist-${crypto.randomUUID()}`,
-        action: `ثبت مرسوله ${created.code} (${isPartial ? 'ارسال جزئی' : 'ارسال کامل'})`,
+        action: `ثبت مرسوله ${created.code} (در انتظار کنترل خروج؛ ${isPartial ? 'جزئی' : 'کامل'})`,
         actor: ctx.user.fullName,
         timestamp: formatPersianDateTime(),
         note: trackingCode ? `کد رهگیری: ${trackingCode}` : undefined,
@@ -1028,7 +1093,23 @@ export function createFinanceSupplyRouter(): Router {
     res.status(201).json({ ok: true, data: created });
   });
 
-  router.patch('/api/crm/shipments/:id', requireStaffAuth, requirePermission('shipping', 'edit'), (req, res) => {
+  // Departure gate: the final warehouse control is read from PostgreSQL before the snapshot update.
+  // The snapshot mutator is synchronous, so the verdict is resolved here and handed over in res.locals.
+  // Fails closed when PostgreSQL is not enabled: exit checks are stored only there.
+  const shipmentExitGate = (req: any, res: any, next: any) => {
+    const current = crmRepo.read().shipments.find((s) => s.id === req.params.id);
+    const target = req.body?.status;
+    const departing = (target === 'in_transit' || target === 'delivered')
+      && current !== undefined && current.status !== 'in_transit' && current.status !== 'delivered';
+    if (!departing) { res.locals.exitCheckPassed = false; return next(); }
+    // Without PostgreSQL no exit check can exist, so the departure is refused by the normal gate (409).
+    if (!databaseEnabled()) { res.locals.exitCheckPassed = false; return next(); }
+    transaction((c) => latestExitCheckPassed(c, req.params.id))
+      .then((passed) => { res.locals.exitCheckPassed = passed; next(); })
+      .catch(next);
+  };
+
+  router.patch('/api/crm/shipments/:id', requireStaffAuth, requirePermission('shipping', 'edit'), shipmentExitGate, (req, res) => {
     const ctx = req.staffAuth!;
     const db = crmRepo.read();
     const existingShipment = db.shipments.find((s) => s.id === req.params.id);
@@ -1057,7 +1138,7 @@ export function createFinanceSupplyRouter(): Router {
     }
     if (patch.status === 'delivered' && existingShipment.status !== 'delivered') {
       const linkedOrder = db.orders.find((order) => order.id === existingShipment.orderId);
-      if (!linkedOrder || (linkedOrder.financialStatus !== 'paid' && linkedOrder.financialStatus !== 'credit_approved')) {
+      if (!linkedOrder || !hasFinancialClearance(linkedOrder, orderFinancialEvidence(linkedOrder, db.payments, db.creditReservations))) {
         return res.status(409).json({ ok: false, code: 'FULFILLMENT_FINANCE_REQUIRED', error: 'تحویل فقط پس از تأیید پرداخت یا اعتبار سفارش مجاز است.' });
       }
       for (const shipItem of existingShipment.items || []) {
@@ -1072,6 +1153,21 @@ export function createFinanceSupplyRouter(): Router {
     crmRepo.update((d) => {
       const shp = d.shipments.find((s) => s.id === req.params.id)!;
       const p = patch;
+      const exitChecks = res.locals.exitCheckPassed ? [{ shipment_id: shp.id, status: 'passed', checked_at: now }] : [];
+      // Leaving the warehouse (in transit or handed over) requires a passed final control for this shipment.
+      if ((p.status === 'in_transit' || p.status === 'delivered') && shp.status !== 'in_transit' && shp.status !== 'delivered') {
+        assertShipmentExitCheckPassed(shp.id, exitChecks);
+        const linked = d.orders.find(o=>o.id===shp.orderId);
+        if(!linked) throw new OrderWorkflowError(409,'ORDER_NOT_FOUND','سفارش مرسوله یافت نشد.');
+        const exitCtx={order:linked,hasActiveShipments:true,evidence:orderFinancialEvidence(linked,d.payments,d.creditReservations)};
+        assertExitOrderAndFinance(exitCtx);
+        assertExitWarehouseReserved(exitCtx);
+      }
+      if (p.status === 'delivered' && !wasAlreadyDelivered) {
+        const deliveredOrder = d.orders.find((o) => o.id === shp.orderId);
+        if (!deliveredOrder) throw new OrderWorkflowError(409, 'ORDER_NOT_FOUND', 'سفارش مرسوله یافت نشد.');
+        assertFinancialClearance(deliveredOrder, orderFinancialEvidence(deliveredOrder, d.payments, d.creditReservations));
+      }
       if (p.status !== undefined) shp.status = p.status;
       if (p.trackingCode !== undefined) shp.trackingCode = String(p.trackingCode);
       if (p.delayReason !== undefined) shp.delayReason = String(p.delayReason);
@@ -1102,15 +1198,32 @@ export function createFinanceSupplyRouter(): Router {
           }
         }
         if (shp.status === 'ready') {
+          assertShippingTransition(ord.shippingStatus, 'ready_to_ship');
           ord.shippingStatus = 'ready_to_ship';
+        } else if (shp.status === 'in_transit' && p.status === 'in_transit') {
+          const departed = d.shipments.filter(entry=>entry.orderId===ord.id&&entry.status==='in_transit').flatMap(entry=>entry.items||[]);
+          const fullyDispatched = ord.items.every(line=>Number(line.shippedQuantity||0)+departed.filter(item=>item.orderItemId===line.id).reduce((sum,item)=>sum+Number(item.quantity||0),0)>=Number(line.quantity));
+          const nextShipping = fullyDispatched ? 'shipped' : 'partially_shipped';
+          assertShippingTransition(ord.shippingStatus,nextShipping);
+          ord.shippingStatus=nextShipping;
         } else if (shp.status === 'delayed') {
+          assertShippingTransition(ord.shippingStatus, 'delayed');
           ord.shippingStatus = 'delayed';
         } else if (shp.status === 'delivered') {
           const allShipped = ord.items.every((li) => (li.shippedQuantity || 0) >= li.quantity);
-          ord.shippingStatus = allShipped ? 'delivered' : 'partially_shipped';
+          const nextShipping = allShipped ? 'delivered' : 'partially_shipped';
+          assertShippingTransition(ord.shippingStatus, nextShipping);
+          ord.shippingStatus = nextShipping;
           if (allShipped) {
             ord.actualDeliveryDate = shp.actualDeliveredDate;
-            if (ord.financialStatus === 'paid' || ord.financialStatus === 'credit_approved') ord.status = 'completed';
+            const evidence = orderFinancialEvidence(ord, d.payments, d.creditReservations);
+            assertOrderStatusTransition({
+              order: ord,
+              proforma: ord.proformaId ? d.proformas.find((p) => p.id === ord.proformaId) : undefined,
+              hasActiveShipments: false,
+              evidence,
+            }, hasFinancialClearance(ord, evidence) ? 'completed' : ord.status);
+            if (hasFinancialClearance(ord, evidence)) ord.status = 'completed';
           }
         }
         ord.updatedAt = now;
@@ -1270,7 +1383,7 @@ export function createFinanceSupplyRouter(): Router {
           ord.history.unshift({id:'ohist-'+crypto.randomUUID(),action:'دریافت واقعی کالای برگشتی '+ret.code,actor:ctx.user.fullName,timestamp:formatPersianDateTime()});
           ord.updatedAt=now;
         }
-        if(ord&&ret.type==='order_cancel'){ord.status='cancelled';ord.updatedAt=now;}
+        if(ord&&ret.type==='order_cancel'){assertOrderStatusTransition({order:ord,proforma:undefined,hasActiveShipments:d.shipments.some(sh=>sh.orderId===ord.id&&sh.status!=='cancelled'&&sh.status!=='delivered')},'cancelled');ord.status='cancelled';ord.updatedAt=now;}
         if(ret.type==='proforma_cancel'){
           const pf=d.proformas.find(pf=>pf.id===ret.proformaId);
           if(pf){pf.status='rejected';pf.updatedAt=now;}
@@ -1295,5 +1408,10 @@ export function createFinanceSupplyRouter(): Router {
     res.json({ok:true,data:updated});
   });
 
+  // Maps workflow violations raised inside transactional mutators to explicit HTTP errors.
+  router.use((err: unknown, _req: any, res: any, next: any) => {
+    if (err instanceof OrderWorkflowError) return res.status(err.httpStatus).json({ ok: false, code: err.code, error: err.message });
+    next(err);
+  });
   return router;
 }

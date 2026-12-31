@@ -466,29 +466,29 @@ export default function SMSView({
   };
 
   return (
-    <div className="flex-1 flex flex-col bg-[#f4f6f9] text-[#1e293b] overflow-hidden" dir="rtl">
+    <div className="flex-1 flex flex-col bg-[#F6F6F7] text-[#2E2F33] overflow-hidden" dir="rtl">
       {/* Toast notification */}
       {toastMessage && (
-        <div className="fixed top-16 left-1/2 -translate-x-1/2 z-50 bg-slate-900 text-white text-xs px-4 py-2.5 rounded-xl shadow-xl flex items-center gap-2 animate-in fade-in slide-in-from-top-3">
-          <CheckCircle className="w-4 h-4 text-teal-400 shrink-0" />
+        <div className="fixed top-16 left-1/2 -translate-x-1/2 z-50 bg-crm-g900 text-white text-xs px-4 py-2.5 rounded-xl shadow-xl flex items-center gap-2 animate-in fade-in slide-in-from-top-3">
+          <CheckCircle className="w-4 h-4 text-crm-brand shrink-0" />
           <span>{toastMessage}</span>
         </div>
       )}
 
       {/* Top Main Toolbar */}
-      <header className="bg-white border-b border-slate-200 px-6 py-3.5 flex flex-wrap items-center justify-between gap-4 shadow-2xs">
+      <header className="bg-white border-b border-crm-g200 px-6 py-3.5 flex flex-wrap items-center justify-between gap-4 shadow-2xs">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-teal-50 border border-teal-100 flex items-center justify-center text-teal-700 shadow-2xs">
+          <div className="w-10 h-10 rounded-xl bg-crm-brand-soft border border-crm-brand-soft flex items-center justify-center text-crm-brand-hover shadow-2xs">
             <MessageSquare className="w-5 h-5" />
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h1 className="text-base font-bold text-slate-900">سامانه پیامک دیدار</h1>
-              <span className="text-[11px] bg-teal-50 text-teal-800 px-2 py-0.5 rounded-full border border-teal-200 font-medium">
+              <h1 className="text-base font-bold text-crm-g900">سامانه پیامک دیدار</h1>
+              <span className="text-[11px] bg-crm-brand-soft text-crm-brand-hover px-2 py-0.5 rounded-full border border-crm-brand-line font-medium">
                 {lines.find((l) => l.isDefault)?.number || 'خط خدماتی فعال'}
               </span>
             </div>
-            <p className="text-xs text-slate-500 mt-0.5">
+            <p className="text-xs text-crm-g500 mt-0.5">
               مدیریت یکپارچه خطوط، ارسال‌های تکی و انبوه، و اتوماسیون هوشمند پیامکی کاریز
             </p>
           </div>
@@ -497,18 +497,18 @@ export default function SMSView({
         {/* Right side controls: Balance + Actions */}
         <div className="flex items-center gap-3 flex-wrap">
           {/* SMS Balance Widget */}
-          <div className="bg-slate-50 border border-slate-200 px-3.5 py-1.5 rounded-xl flex items-center gap-3 text-xs">
-            <div className="flex items-center gap-1.5 text-slate-600">
-              <CreditCard className="w-4 h-4 text-teal-700" />
+          <div className="bg-crm-g50 border border-crm-g200 px-3.5 py-1.5 rounded-xl flex items-center gap-3 text-xs">
+            <div className="flex items-center gap-1.5 text-crm-g600">
+              <CreditCard className="w-4 h-4 text-crm-brand-hover" />
               <span>مانده اعتبار:</span>
-              <span className="font-bold text-slate-900 font-mono">
+              <span className="font-bold text-crm-g900 font-mono">
                 {toPersianDigits(formatPersianNumber(creditCount))}
               </span>
-              <span className="text-[10px] text-slate-500">پیامک</span>
+              <span className="text-[10px] text-crm-g500">پیامک</span>
             </div>
             <button
               onClick={handleAddCredit}
-              className="text-[11px] font-bold text-teal-700 hover:text-teal-900 hover:underline cursor-pointer"
+              className="text-[11px] font-bold text-crm-brand-hover hover:text-crm-brand-hover hover:underline cursor-pointer"
             >
               + شارژ پنل
             </button>
@@ -518,10 +518,10 @@ export default function SMSView({
           <button
             onClick={handleRefresh}
             disabled={isRefreshing}
-            className="p-2 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-xl border border-slate-200 transition-colors cursor-pointer"
+            className="p-2 text-crm-g500 hover:text-crm-g800 hover:bg-crm-g100 rounded-xl border border-crm-g200 transition-colors cursor-pointer"
             title="بروزرسانی گزارش تحویل"
           >
-            <RotateCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin text-teal-700' : ''}`} />
+            <RotateCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin text-crm-brand-hover' : ''}`} />
           </button>
 
           {/* Primary Action: Send SMS */}
@@ -530,7 +530,7 @@ export default function SMSView({
               setSendModalPreFill({});
               setIsSendModalOpen(true);
             }}
-            className="px-4 py-2 bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold rounded-xl shadow-xs hover:shadow-sm transition-all flex items-center gap-2 cursor-pointer"
+            className="px-4 py-2 bg-crm-brand-hover hover:bg-crm-brand-hover text-white text-xs font-bold rounded-xl shadow-xs hover:shadow-sm transition-all flex items-center gap-2 cursor-pointer"
           >
             <Send className="w-4 h-4 -rotate-45" />
             <span>ارسال پیامک جدید</span>
@@ -539,18 +539,18 @@ export default function SMSView({
       </header>
 
       {/* Sub-Navbar: Navigation Tabs */}
-      <div className="bg-white border-b border-slate-200 px-6 flex items-center justify-between overflow-x-auto text-xs font-medium">
+      <div className="bg-white border-b border-crm-g200 px-6 flex items-center justify-between overflow-x-auto text-xs font-medium">
         <div className="flex items-center gap-2">
           <button
             onClick={() => setActiveTab('sent')}
             className={`py-3 px-3.5 border-b-2 flex items-center gap-2 transition-all cursor-pointer ${
               activeTab === 'sent'
-                ? 'border-teal-700 text-teal-800 font-bold'
-                : 'border-transparent text-slate-600 hover:text-slate-900'
+                ? 'border-crm-brand-hover text-crm-brand-hover font-bold'
+                : 'border-transparent text-crm-g600 hover:text-crm-g900'
             }`}
           >
             <span>پیامک‌های ارسالی</span>
-            <span className="bg-slate-100 text-slate-600 text-[10px] px-1.5 py-0.5 rounded-full font-mono">
+            <span className="bg-crm-g100 text-crm-g600 text-[10px] px-1.5 py-0.5 rounded-full font-mono">
               {toPersianDigits(sentSMSList.length)}
             </span>
           </button>
@@ -559,17 +559,17 @@ export default function SMSView({
             onClick={() => setActiveTab('received')}
             className={`py-3 px-3.5 border-b-2 flex items-center gap-2 transition-all cursor-pointer ${
               activeTab === 'received'
-                ? 'border-teal-700 text-teal-800 font-bold'
-                : 'border-transparent text-slate-600 hover:text-slate-900'
+                ? 'border-crm-brand-hover text-crm-brand-hover font-bold'
+                : 'border-transparent text-crm-g600 hover:text-crm-g900'
             }`}
           >
             <span>پیامک‌های دریافتی</span>
             {unreadReceivedCount > 0 ? (
-              <span className="bg-rose-500 text-white text-[10px] px-1.5 py-0.5 rounded-full font-bold">
+              <span className="bg-crm-danger text-white text-[10px] px-1.5 py-0.5 rounded-full font-bold">
                 {toPersianDigits(unreadReceivedCount)} جدید
               </span>
             ) : (
-              <span className="bg-slate-100 text-slate-600 text-[10px] px-1.5 py-0.5 rounded-full font-mono">
+              <span className="bg-crm-g100 text-crm-g600 text-[10px] px-1.5 py-0.5 rounded-full font-mono">
                 {toPersianDigits(receivedSMSList.length)}
               </span>
             )}
@@ -579,13 +579,13 @@ export default function SMSView({
             onClick={() => setActiveTab('templates')}
             className={`py-3 px-3.5 border-b-2 flex items-center gap-2 transition-all cursor-pointer ${
               activeTab === 'templates'
-                ? 'border-teal-700 text-teal-800 font-bold'
-                : 'border-transparent text-slate-600 hover:text-slate-900'
+                ? 'border-crm-brand-hover text-crm-brand-hover font-bold'
+                : 'border-transparent text-crm-g600 hover:text-crm-g900'
             }`}
           >
-            <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+            <Sparkles className="w-3.5 h-3.5 text-crm-warning" />
             <span>قالب‌های آماده پیامک</span>
-            <span className="bg-slate-100 text-slate-600 text-[10px] px-1.5 py-0.5 rounded-full font-mono">
+            <span className="bg-crm-g100 text-crm-g600 text-[10px] px-1.5 py-0.5 rounded-full font-mono">
               {toPersianDigits(templates.length)}
             </span>
           </button>
@@ -594,13 +594,13 @@ export default function SMSView({
             onClick={() => setActiveTab('lines')}
             className={`py-3 px-3.5 border-b-2 flex items-center gap-2 transition-all cursor-pointer ${
               activeTab === 'lines'
-                ? 'border-teal-700 text-teal-800 font-bold'
-                : 'border-transparent text-slate-600 hover:text-slate-900'
+                ? 'border-crm-brand-hover text-crm-brand-hover font-bold'
+                : 'border-transparent text-crm-g600 hover:text-crm-g900'
             }`}
           >
-            <Smartphone className="w-3.5 h-3.5 text-blue-500" />
+            <Smartphone className="w-3.5 h-3.5 text-crm-info" />
             <span>شماره‌ها و اتصال پنل</span>
-            <span className="bg-slate-100 text-slate-600 text-[10px] px-1.5 py-0.5 rounded-full font-mono">
+            <span className="bg-crm-g100 text-crm-g600 text-[10px] px-1.5 py-0.5 rounded-full font-mono">
               {toPersianDigits(lines.length)}
             </span>
           </button>
@@ -609,13 +609,13 @@ export default function SMSView({
             onClick={() => setActiveTab('automations')}
             className={`py-3 px-3.5 border-b-2 flex items-center gap-2 transition-all cursor-pointer ${
               activeTab === 'automations'
-                ? 'border-teal-700 text-teal-800 font-bold'
-                : 'border-transparent text-slate-600 hover:text-slate-900'
+                ? 'border-crm-brand-hover text-crm-brand-hover font-bold'
+                : 'border-transparent text-crm-g600 hover:text-crm-g900'
             }`}
           >
-            <Zap className="w-3.5 h-3.5 text-purple-500" />
+            <Zap className="w-3.5 h-3.5 text-crm-info" />
             <span>اتوماسیون کاریز</span>
-            <span className="bg-slate-100 text-slate-600 text-[10px] px-1.5 py-0.5 rounded-full font-mono">
+            <span className="bg-crm-g100 text-crm-g600 text-[10px] px-1.5 py-0.5 rounded-full font-mono">
               {toPersianDigits(automations.length)}
             </span>
           </button>
@@ -624,8 +624,8 @@ export default function SMSView({
             onClick={() => setActiveTab('campaign')}
             className={`py-3 px-3.5 border-b-2 flex items-center gap-2 transition-all cursor-pointer ${
               activeTab === 'campaign'
-                ? 'border-teal-700 text-teal-800 font-bold'
-                : 'border-transparent text-slate-600 hover:text-slate-900'
+                ? 'border-crm-brand-hover text-crm-brand-hover font-bold'
+                : 'border-transparent text-crm-g600 hover:text-crm-g900'
             }`}
           >
             <span>ارسال انبوه و کمپین</span>
@@ -636,7 +636,7 @@ export default function SMSView({
         {onBackToDeals && (
           <button
             onClick={onBackToDeals}
-            className="text-teal-700 hover:underline flex items-center gap-1 text-xs font-semibold py-2 cursor-pointer"
+            className="text-crm-brand-hover hover:underline flex items-center gap-1 text-xs font-semibold py-2 cursor-pointer"
           >
             <span>بازگشت به کاریز معاملات</span>
             <ChevronLeft className="w-4 h-4" />
@@ -650,7 +650,7 @@ export default function SMSView({
         {activeTab === 'sent' && (
           <div className="flex-1 flex flex-col gap-4">
             {/* Filter & Search Bar */}
-            <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs flex flex-wrap items-center justify-between gap-3 text-xs">
+            <div className="bg-white p-4 rounded-xl border border-crm-g200 shadow-2xs flex flex-wrap items-center justify-between gap-3 text-xs">
               <div className="flex items-center gap-3 flex-1 min-w-[280px]">
                 <div className="relative flex-1 max-w-sm">
                   <input
@@ -658,16 +658,16 @@ export default function SMSView({
                     placeholder="جستجو در نام گیرنده، شماره موبایل، متن پیام یا کد رهگیری..."
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    className="w-full pl-3 pr-9 py-2 border border-slate-200 rounded-lg focus:outline-none focus:border-teal-600 text-xs"
+                    className="w-full pl-3 pr-9 py-2 border border-crm-g200 rounded-lg focus:outline-none focus:border-crm-brand-hover text-xs"
                   />
-                  <Search className="w-4 h-4 text-slate-400 absolute right-3 top-2.5" />
+                  <Search className="w-4 h-4 text-crm-g400 absolute right-3 top-2.5" />
                 </div>
 
                 {/* Status filter */}
                 <select
                   value={statusFilter}
                   onChange={(e) => setStatusFilter(e.target.value as any)}
-                  className="px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:border-teal-600 bg-white text-xs"
+                  className="px-3 py-2 border border-crm-g200 rounded-lg focus:outline-none focus:border-crm-brand-hover bg-white text-xs"
                 >
                   <option value="all">همه وضعیت‌ها</option>
                   <option value="delivered">تحویل داده شده</option>
@@ -680,7 +680,7 @@ export default function SMSView({
                 <select
                   value={dateFilter}
                   onChange={(e) => setDateFilter(e.target.value as any)}
-                  className="px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:border-teal-600 bg-white text-xs"
+                  className="px-3 py-2 border border-crm-g200 rounded-lg focus:outline-none focus:border-crm-brand-hover bg-white text-xs"
                 >
                   <option value="all">همه زمان‌ها</option>
                   <option value="today">امروز</option>
@@ -692,7 +692,7 @@ export default function SMSView({
                 <select
                   value={lineFilter}
                   onChange={(e) => setLineFilter(e.target.value)}
-                  className="px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:border-teal-600 bg-white text-xs"
+                  className="px-3 py-2 border border-crm-g200 rounded-lg focus:outline-none focus:border-crm-brand-hover bg-white text-xs"
                 >
                   <option value="all">همه خطوط ارسال</option>
                   {lines.map((l) => (
@@ -707,7 +707,7 @@ export default function SMSView({
               <div className="flex items-center gap-2">
                 <button
                   onClick={handleExportCSV}
-                  className="px-3 py-2 text-xs font-semibold text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer"
+                  className="px-3 py-2 text-xs font-semibold text-crm-g700 bg-crm-g50 hover:bg-crm-g100 border border-crm-g200 rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer"
                 >
                   <Download className="w-3.5 h-3.5" />
                   <span>خروجی اکسل</span>
@@ -717,21 +717,21 @@ export default function SMSView({
 
             {/* Batch action banner */}
             {selectedIds.length > 0 && (
-              <div className="bg-teal-50 border border-teal-200 p-3 rounded-xl flex items-center justify-between text-xs animate-in fade-in">
-                <div className="flex items-center gap-2 text-teal-900 font-bold">
+              <div className="bg-crm-brand-soft border border-crm-brand-line p-3 rounded-xl flex items-center justify-between text-xs animate-in fade-in">
+                <div className="flex items-center gap-2 text-crm-brand-hover font-bold">
                   <span>{toPersianDigits(selectedIds.length)} پیامک انتخاب شده است</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <button
                     onClick={handleBatchDelete}
-                    className="px-3 py-1.5 bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer font-medium"
+                    className="px-3 py-1.5 bg-white hover:bg-crm-danger-soft text-crm-danger border border-crm-danger-soft rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer font-medium"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                     <span>حذف از تاریخچه</span>
                   </button>
                   <button
                     onClick={() => setSelectedIds([])}
-                    className="px-3 py-1.5 text-slate-600 hover:text-slate-900 text-xs cursor-pointer"
+                    className="px-3 py-1.5 text-crm-g600 hover:text-crm-g900 text-xs cursor-pointer"
                   >
                     لغو انتخاب
                   </button>
@@ -740,10 +740,10 @@ export default function SMSView({
             )}
 
             {/* Data Table */}
-            <div className="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden flex-1 flex flex-col">
+            <div className="bg-white rounded-xl border border-crm-g200 shadow-2xs overflow-hidden flex-1 flex flex-col">
               <div className="overflow-x-auto">
                 <table className="w-full text-right text-xs">
-                  <thead className="bg-slate-50/80 text-slate-600 font-bold border-b border-slate-200 select-none">
+                  <thead className="bg-crm-g50/80 text-crm-g600 font-bold border-b border-crm-g200 select-none">
                     <tr>
                       <th className="p-3 w-10 text-center">
                         <input
@@ -752,7 +752,7 @@ export default function SMSView({
                             filteredSentSMS.length > 0 && selectedIds.length === filteredSentSMS.length
                           }
                           onChange={handleToggleSelectAll}
-                          className="rounded text-teal-600 w-4 h-4 cursor-pointer"
+                          className="rounded text-crm-brand-hover w-4 h-4 cursor-pointer"
                         />
                       </th>
                       <th className="p-3 w-32">وضعیت</th>
@@ -765,11 +765,11 @@ export default function SMSView({
                       <th className="p-3 w-24 text-center">عملیات</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody className="divide-y divide-crm-g100">
                     {filteredSentSMS.length === 0 ? (
                       <tr>
-                        <td colSpan={9} className="p-12 text-center text-slate-400">
-                          <MessageSquare className="w-8 h-8 mx-auto mb-2 text-slate-300" />
+                        <td colSpan={9} className="p-12 text-center text-crm-g400">
+                          <MessageSquare className="w-8 h-8 mx-auto mb-2 text-crm-g300" />
                           <p>هیچ پیامکی با فیلترهای انتخابی یافت نشد.</p>
                         </td>
                       </tr>
@@ -777,8 +777,8 @@ export default function SMSView({
                       filteredSentSMS.map((item) => (
                         <tr
                           key={item.id}
-                          className={`hover:bg-slate-50/80 transition-colors ${
-                            selectedIds.includes(item.id) ? 'bg-teal-50/40' : ''
+                          className={`hover:bg-crm-g50/80 transition-colors ${
+                            selectedIds.includes(item.id) ? 'bg-crm-brand-soft/40' : ''
                           }`}
                         >
                           <td className="p-3 text-center">
@@ -792,7 +792,7 @@ export default function SMSView({
                                   setSelectedIds((prev) => prev.filter((id) => id !== item.id));
                                 }
                               }}
-                              className="rounded text-teal-600 w-4 h-4 cursor-pointer"
+                              className="rounded text-crm-brand-hover w-4 h-4 cursor-pointer"
                             />
                           </td>
 
@@ -800,23 +800,23 @@ export default function SMSView({
                           <td className="p-3">
                             <div className="flex items-center gap-1.5">
                               {item.status === 'delivered' ? (
-                                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">
-                                  <CheckCheck className="w-3 h-3 text-emerald-600" />
+                                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-crm-success bg-crm-success-soft border border-crm-success-soft px-2 py-0.5 rounded-md">
+                                  <CheckCheck className="w-3 h-3 text-crm-success" />
                                   <span>تحویل شده</span>
                                 </span>
                               ) : item.status === 'sent' ? (
-                                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-700 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-md">
-                                  <Check className="w-3 h-3 text-blue-600" />
+                                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-crm-info bg-crm-info-soft border border-crm-info-soft px-2 py-0.5 rounded-md">
+                                  <Check className="w-3 h-3 text-crm-info" />
                                   <span>مخابرات</span>
                                 </span>
                               ) : item.status === 'queued' ? (
-                                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-md">
-                                  <Clock className="w-3 h-3 text-amber-600" />
+                                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-crm-warning bg-crm-warning-soft border border-crm-warning-soft px-2 py-0.5 rounded-md">
+                                  <Clock className="w-3 h-3 text-crm-warning" />
                                   <span>در صف</span>
                                 </span>
                               ) : (
-                                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-700 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-md">
-                                  <AlertCircle className="w-3 h-3 text-rose-600" />
+                                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-crm-danger bg-crm-danger-soft border border-crm-danger-soft px-2 py-0.5 rounded-md">
+                                  <AlertCircle className="w-3 h-3 text-crm-danger" />
                                   <span>ناموفق</span>
                                 </span>
                               )}
@@ -825,19 +825,19 @@ export default function SMSView({
 
                           {/* Recipient */}
                           <td className="p-3">
-                            <div className="font-bold text-slate-900">{item.recipientName}</div>
-                            <div className="text-[11px] text-slate-500 font-mono" dir="ltr">
+                            <div className="font-bold text-crm-g900">{item.recipientName}</div>
+                            <div className="text-[11px] text-crm-g500 font-mono" dir="ltr">
                               {item.recipientMobile}
                             </div>
                             {item.recipientCompany && (
-                              <div className="text-[10px] text-slate-400 mt-0.5">
+                              <div className="text-[10px] text-crm-g400 mt-0.5">
                                 {item.recipientCompany}
                               </div>
                             )}
                           </td>
 
                           {/* Line Number */}
-                          <td className="p-3 font-mono text-[11px] text-slate-600" dir="ltr">
+                          <td className="p-3 font-mono text-[11px] text-crm-g600" dir="ltr">
                             {item.senderNumber}
                           </td>
 
@@ -848,7 +848,7 @@ export default function SMSView({
                                 setActiveSentItem(item);
                                 setIsDetailModalOpen(true);
                               }}
-                              className="text-slate-800 line-clamp-2 hover:text-teal-700 cursor-pointer font-sans leading-relaxed"
+                              className="text-crm-g800 line-clamp-2 hover:text-crm-brand-hover cursor-pointer font-sans leading-relaxed"
                               title="مشاهده متن کامل"
                             >
                               {item.message}
@@ -867,7 +867,7 @@ export default function SMSView({
                                     showToast(`معامله "${item.dealTitle}"`);
                                   }
                                 }}
-                                className="text-[10px] text-teal-700 hover:text-teal-900 hover:underline mt-1 flex items-center gap-1 cursor-pointer font-medium"
+                                className="text-[10px] text-crm-brand-hover hover:text-crm-brand-hover hover:underline mt-1 flex items-center gap-1 cursor-pointer font-medium"
                               >
                                 <span>معامله: {item.dealTitle}</span>
                                 <ExternalLink className="w-2.5 h-2.5" />
@@ -877,18 +877,18 @@ export default function SMSView({
 
                           {/* Parts count */}
                           <td className="p-3 text-center font-mono">
-                            <span className="bg-slate-100 text-slate-700 px-2 py-0.5 rounded text-[11px]">
+                            <span className="bg-crm-g100 text-crm-g700 px-2 py-0.5 rounded text-[11px]">
                               {toPersianDigits(item.partsCount)}
                             </span>
                           </td>
 
                           {/* Sender user */}
-                          <td className="p-3 text-slate-600 text-[11px]">{item.senderUser}</td>
+                          <td className="p-3 text-crm-g600 text-[11px]">{item.senderUser}</td>
 
                           {/* Date & Time */}
-                          <td className="p-3 font-mono text-[11px] text-slate-600">
+                          <td className="p-3 font-mono text-[11px] text-crm-g600">
                             <div>{toPersianDigits(item.date)}</div>
-                            <div className="text-[10px] text-slate-400">
+                            <div className="text-[10px] text-crm-g400">
                               ساعت {toPersianDigits(item.time)}
                             </div>
                           </td>
@@ -901,7 +901,7 @@ export default function SMSView({
                                   navigator.clipboard.writeText(item.message);
                                   showToast('متن پیامک با موفقیت کپی شد.');
                                 }}
-                                className="p-1.5 text-slate-500 hover:text-teal-700 hover:bg-teal-50 rounded-lg transition-colors cursor-pointer"
+                                className="p-1.5 text-crm-g500 hover:text-crm-brand-hover hover:bg-crm-brand-soft rounded-lg transition-colors cursor-pointer"
                                 title="کپی متن پیامک"
                               >
                                 <Copy className="w-3.5 h-3.5" />
@@ -911,7 +911,7 @@ export default function SMSView({
                                   setActiveSentItem(item);
                                   setIsDetailModalOpen(true);
                                 }}
-                                className="p-1.5 text-slate-500 hover:text-teal-700 hover:bg-teal-50 rounded-lg transition-colors cursor-pointer"
+                                className="p-1.5 text-crm-g500 hover:text-crm-brand-hover hover:bg-crm-brand-soft rounded-lg transition-colors cursor-pointer"
                                 title="مشاهده جزئیات پیامک"
                               >
                                 <ExternalLink className="w-3.5 h-3.5" />
@@ -925,7 +925,7 @@ export default function SMSView({
                                   });
                                   setIsSendModalOpen(true);
                                 }}
-                                className="p-1.5 text-slate-500 hover:text-teal-700 hover:bg-teal-50 rounded-lg transition-colors cursor-pointer"
+                                className="p-1.5 text-crm-g500 hover:text-crm-brand-hover hover:bg-crm-brand-soft rounded-lg transition-colors cursor-pointer"
                                 title="ارسال مجدد"
                               >
                                 <Send className="w-3.5 h-3.5 -rotate-45" />
@@ -940,7 +940,7 @@ export default function SMSView({
               </div>
 
               {/* Table Footer: Summary & Pagination */}
-              <div className="p-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-xs text-slate-500">
+              <div className="p-3 bg-crm-g50 border-t border-crm-g200 flex items-center justify-between text-xs text-crm-g500">
                 <div>
                   نمایش <strong>{toPersianDigits(filteredSentSMS.length)}</strong> از{' '}
                   <strong>{toPersianDigits(sentSMSList.length)}</strong> پیامک ارسالی
@@ -950,13 +950,13 @@ export default function SMSView({
                   <div className="flex items-center gap-1">
                     <button
                       disabled
-                      className="p-1 rounded border border-slate-200 opacity-40 cursor-not-allowed"
+                      className="p-1 rounded border border-crm-g200 opacity-40 cursor-not-allowed"
                     >
                       <ChevronRight className="w-3.5 h-3.5" />
                     </button>
                     <button
                       disabled
-                      className="p-1 rounded border border-slate-200 opacity-40 cursor-not-allowed"
+                      className="p-1 rounded border border-crm-g200 opacity-40 cursor-not-allowed"
                     >
                       <ChevronLeft className="w-3.5 h-3.5" />
                     </button>
@@ -970,26 +970,26 @@ export default function SMSView({
         {/* ================= TAB 2: RECEIVED MESSAGES (پیامک‌های دریافتی / اینباکس) ================= */}
         {activeTab === 'received' && (
           <div className="flex-1 flex flex-col gap-4">
-            <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs flex flex-wrap items-center justify-between gap-3 text-xs">
+            <div className="bg-white p-4 rounded-xl border border-crm-g200 shadow-2xs flex flex-wrap items-center justify-between gap-3 text-xs">
               <div className="relative flex-1 max-w-sm">
                 <input
                   type="text"
                   placeholder="جستجو در پیامک‌های دریافتی..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full pl-3 pr-9 py-2 border border-slate-200 rounded-lg focus:outline-none focus:border-teal-600 text-xs"
+                  className="w-full pl-3 pr-9 py-2 border border-crm-g200 rounded-lg focus:outline-none focus:border-crm-brand-hover text-xs"
                 />
-                <Search className="w-4 h-4 text-slate-400 absolute right-3 top-2.5" />
+                <Search className="w-4 h-4 text-crm-g400 absolute right-3 top-2.5" />
               </div>
-              <div className="text-slate-500 text-xs">
+              <div className="text-crm-g500 text-xs">
                 مشتریانی که به خط اختصاصی شرکت شما پیامک داده‌اند
               </div>
             </div>
 
-            <div className="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden flex-1 flex flex-col">
+            <div className="bg-white rounded-xl border border-crm-g200 shadow-2xs overflow-hidden flex-1 flex flex-col">
               <div className="overflow-x-auto">
                 <table className="w-full text-right text-xs">
-                  <thead className="bg-slate-50/80 text-slate-600 font-bold border-b border-slate-200">
+                  <thead className="bg-crm-g50/80 text-crm-g600 font-bold border-b border-crm-g200">
                     <tr>
                       <th className="p-3 w-48">فرستنده (مشتری)</th>
                       <th className="p-3 w-32">خط دریافت</th>
@@ -999,11 +999,11 @@ export default function SMSView({
                       <th className="p-3 w-48 text-center">عملیات</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody className="divide-y divide-crm-g100">
                     {filteredReceivedSMS.length === 0 ? (
                       <tr>
-                        <td colSpan={6} className="p-12 text-center text-slate-400">
-                          <MessageSquare className="w-8 h-8 mx-auto mb-2 text-slate-300" />
+                        <td colSpan={6} className="p-12 text-center text-crm-g400">
+                          <MessageSquare className="w-8 h-8 mx-auto mb-2 text-crm-g300" />
                           <p>هیچ پیامک دریافتی ثبت نشده است.</p>
                         </td>
                       </tr>
@@ -1011,26 +1011,26 @@ export default function SMSView({
                       filteredReceivedSMS.map((item) => (
                         <tr
                           key={item.id}
-                          className={`hover:bg-slate-50/80 transition-colors ${
-                            !item.isRead ? 'bg-amber-50/30' : ''
+                          className={`hover:bg-crm-g50/80 transition-colors ${
+                            !item.isRead ? 'bg-crm-warning-soft/30' : ''
                           }`}
                         >
                           <td className="p-3">
-                            <div className="font-bold text-slate-900 flex items-center gap-1.5">
+                            <div className="font-bold text-crm-g900 flex items-center gap-1.5">
                               {!item.isRead && (
-                                <span className="w-2 h-2 rounded-full bg-rose-500" title="خوانده نشده" />
+                                <span className="w-2 h-2 rounded-full bg-crm-danger" title="خوانده نشده" />
                               )}
                               <span>{item.senderName || 'مشتری ناشناس'}</span>
                             </div>
-                            <div className="text-[11px] text-slate-500 font-mono mt-0.5" dir="ltr">
+                            <div className="text-[11px] text-crm-g500 font-mono mt-0.5" dir="ltr">
                               {item.senderMobile}
                             </div>
                             {item.senderCompany && (
-                              <div className="text-[10px] text-slate-400">{item.senderCompany}</div>
+                              <div className="text-[10px] text-crm-g400">{item.senderCompany}</div>
                             )}
                           </td>
 
-                          <td className="p-3 font-mono text-[11px] text-slate-600" dir="ltr">
+                          <td className="p-3 font-mono text-[11px] text-crm-g600" dir="ltr">
                             {item.receiverNumber}
                           </td>
 
@@ -1040,15 +1040,15 @@ export default function SMSView({
                                 setActiveReceivedItem(item);
                                 setIsDetailModalOpen(true);
                               }}
-                              className="text-slate-800 hover:text-teal-700 cursor-pointer font-sans leading-relaxed"
+                              className="text-crm-g800 hover:text-crm-brand-hover cursor-pointer font-sans leading-relaxed"
                             >
                               {item.message}
                             </div>
                           </td>
 
-                          <td className="p-3 font-mono text-[11px] text-slate-600">
+                          <td className="p-3 font-mono text-[11px] text-crm-g600">
                             <div>{toPersianDigits(item.date)}</div>
-                            <div className="text-[10px] text-slate-400">
+                            <div className="text-[10px] text-crm-g400">
                               ساعت {toPersianDigits(item.time)}
                             </div>
                           </td>
@@ -1056,12 +1056,12 @@ export default function SMSView({
                           {/* Deal conversion status */}
                           <td className="p-3 text-center">
                             {item.convertedToDeal ? (
-                              <span className="text-[11px] text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-1 rounded-md font-bold inline-flex items-center gap-1">
-                                <Check className="w-3 h-3 text-emerald-600" />
+                              <span className="text-[11px] text-crm-success bg-crm-success-soft border border-crm-success-soft px-2 py-1 rounded-md font-bold inline-flex items-center gap-1">
+                                <Check className="w-3 h-3 text-crm-success" />
                                 <span>معامله ثبت شده</span>
                               </span>
                             ) : (
-                              <span className="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 px-2 py-1 rounded-md font-medium">
+                              <span className="text-[11px] text-crm-warning bg-crm-warning-soft border border-crm-warning-soft px-2 py-1 rounded-md font-medium">
                                 نیاز به بررسی
                               </span>
                             )}
@@ -1085,16 +1085,16 @@ export default function SMSView({
                                       onBackToDeals();
                                     }
                                   }}
-                                  className="px-2 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-lg text-[11px] font-bold transition-colors cursor-pointer inline-flex items-center gap-1"
+                                  className="px-2 py-1 bg-crm-success-soft hover:bg-crm-success-soft text-crm-success border border-crm-success-soft rounded-lg text-[11px] font-bold transition-colors cursor-pointer inline-flex items-center gap-1"
                                   title="مشاهده معامله مرتبط در کاریز"
                                 >
-                                  <ExternalLink className="w-3 h-3 text-emerald-600" />
+                                  <ExternalLink className="w-3 h-3 text-crm-success" />
                                   <span>مشاهده در کاریز</span>
                                 </button>
                               ) : (
                                 <button
                                   onClick={() => handleConvertReceivedToDeal(item)}
-                                  className="px-2 py-1 bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 rounded-lg text-[11px] font-bold transition-colors cursor-pointer"
+                                  className="px-2 py-1 bg-crm-brand-soft hover:bg-crm-brand-soft text-crm-brand-hover border border-crm-brand-line rounded-lg text-[11px] font-bold transition-colors cursor-pointer"
                                   title="ساخت معامله در کاریز پیامکی"
                                 >
                                   + معامله در کاریز
@@ -1102,9 +1102,9 @@ export default function SMSView({
                               )}
                               <button
                                 onClick={() => handleReplyToReceived(item.senderMobile, item.senderName)}
-                                className="px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-lg text-[11px] font-semibold transition-colors flex items-center gap-1 cursor-pointer"
+                                className="px-2.5 py-1 bg-white hover:bg-crm-g100 text-crm-g700 border border-crm-g200 rounded-lg text-[11px] font-semibold transition-colors flex items-center gap-1 cursor-pointer"
                               >
-                                <Send className="w-3 h-3 -rotate-45 text-teal-700" />
+                                <Send className="w-3 h-3 -rotate-45 text-crm-brand-hover" />
                                 <span>پاسخ</span>
                               </button>
                             </div>
@@ -1122,10 +1122,10 @@ export default function SMSView({
         {/* ================= TAB 3: SMS TEMPLATES (قالب‌های آماده پیامک) ================= */}
         {activeTab === 'templates' && (
           <div className="flex-1 flex flex-col gap-4">
-            <div className="flex items-center justify-between bg-white p-4 rounded-xl border border-slate-200 shadow-2xs">
+            <div className="flex items-center justify-between bg-white p-4 rounded-xl border border-crm-g200 shadow-2xs">
               <div>
-                <h3 className="font-bold text-sm text-slate-900">قالب‌ها و الگوهای آماده پیامک</h3>
-                <p className="text-xs text-slate-500 mt-0.5">
+                <h3 className="font-bold text-sm text-crm-g900">قالب‌ها و الگوهای آماده پیامک</h3>
+                <p className="text-xs text-crm-g500 mt-0.5">
                   متن‌های پرکاربرد را تعریف کرده و با متغیرهای هوشمند در هنگام ارسال به کار بگیرید
                 </p>
               </div>
@@ -1134,7 +1134,7 @@ export default function SMSView({
                   setEditingTemplate(null);
                   setIsAddTemplateModalOpen(true);
                 }}
-                className="px-4 py-2 bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold rounded-xl transition-all shadow-xs flex items-center gap-1.5 cursor-pointer"
+                className="px-4 py-2 bg-crm-brand-hover hover:bg-crm-brand-hover text-white text-xs font-bold rounded-xl transition-all shadow-xs flex items-center gap-1.5 cursor-pointer"
               >
                 <Plus className="w-4 h-4" />
                 <span>افزودن قالب جدید</span>
@@ -1146,24 +1146,24 @@ export default function SMSView({
               {templates.map((tpl) => (
                 <div
                   key={tpl.id}
-                  className="bg-white rounded-xl border border-slate-200 p-4 shadow-2xs hover:shadow-sm transition-all flex flex-col justify-between gap-3 group"
+                  className="bg-white rounded-xl border border-crm-g200 p-4 shadow-2xs hover:shadow-sm transition-all flex flex-col justify-between gap-3 group"
                 >
                   <div className="space-y-2">
                     <div className="flex items-start justify-between gap-2">
                       <div>
-                        <h4 className="font-bold text-xs text-slate-900 group-hover:text-teal-800 transition-colors">
+                        <h4 className="font-bold text-xs text-crm-g900 group-hover:text-crm-brand-hover transition-colors">
                           {tpl.title}
                         </h4>
-                        <span className="text-[10px] text-slate-500 bg-slate-100 px-2 py-0.5 rounded mt-1 inline-block">
+                        <span className="text-[10px] text-crm-g500 bg-crm-g100 px-2 py-0.5 rounded mt-1 inline-block">
                           {tpl.category}
                         </span>
                       </div>
-                      <span className="text-[10px] font-mono text-teal-700 bg-teal-50 px-2 py-0.5 rounded border border-teal-200">
+                      <span className="text-[10px] font-mono text-crm-brand-hover bg-crm-brand-soft px-2 py-0.5 rounded border border-crm-brand-line">
                         {toPersianDigits(tpl.partsCount)} پارت
                       </span>
                     </div>
 
-                    <div className="p-3 bg-slate-50 rounded-lg border border-slate-100 text-xs text-slate-700 leading-relaxed font-sans whitespace-pre-wrap min-h-[90px]">
+                    <div className="p-3 bg-crm-g50 rounded-lg border border-crm-g100 text-xs text-crm-g700 leading-relaxed font-sans whitespace-pre-wrap min-h-[90px]">
                       {tpl.message}
                     </div>
 
@@ -1172,7 +1172,7 @@ export default function SMSView({
                         {tpl.tags.map((t, idx) => (
                           <span
                             key={idx}
-                            className="text-[10px] text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded"
+                            className="text-[10px] text-crm-g500 bg-crm-g100 px-1.5 py-0.5 rounded"
                           >
                             #{t}
                           </span>
@@ -1181,8 +1181,8 @@ export default function SMSView({
                     )}
                   </div>
 
-                  <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
-                    <div className="text-[11px] text-slate-400">
+                  <div className="pt-3 border-t border-crm-g100 flex items-center justify-between text-xs">
+                    <div className="text-[11px] text-crm-g400">
                       {toPersianDigits(tpl.usageCount || 0)} بار استفاده شده
                     </div>
                     <div className="flex items-center gap-1.5">
@@ -1191,7 +1191,7 @@ export default function SMSView({
                           setEditingTemplate(tpl);
                           setIsAddTemplateModalOpen(true);
                         }}
-                        className="p-1.5 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
+                        className="p-1.5 text-crm-g500 hover:text-crm-g800 hover:bg-crm-g100 rounded-lg transition-colors cursor-pointer"
                         title="ویرایش قالب"
                       >
                         ویرایش
@@ -1201,7 +1201,7 @@ export default function SMSView({
                           setSendModalPreFill({ message: tpl.message });
                           setIsSendModalOpen(true);
                         }}
-                        className="px-3 py-1 bg-teal-700 hover:bg-teal-800 text-white rounded-lg text-xs font-bold transition-colors cursor-pointer"
+                        className="px-3 py-1 bg-crm-brand-hover hover:bg-crm-brand-hover text-white rounded-lg text-xs font-bold transition-colors cursor-pointer"
                       >
                         استفاده در ارسال
                       </button>
@@ -1219,24 +1219,24 @@ export default function SMSView({
             {/* Real SMS Gateway Configuration & Live Balance Inquiry Card */}
             <form
               onSubmit={handleSaveAndTestGateway}
-              className="bg-white rounded-xl border border-slate-200 p-5 shadow-2xs space-y-4 text-xs"
+              className="bg-white rounded-xl border border-crm-g200 p-5 shadow-2xs space-y-4 text-xs"
             >
-              <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-slate-100 pb-3">
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-crm-g100 pb-3">
                 <div>
-                  <h3 className="font-bold text-sm text-slate-900 flex items-center gap-2">
-                    <Settings className="w-4 h-4 text-teal-700" />
+                  <h3 className="font-bold text-sm text-crm-g900 flex items-center gap-2">
+                    <Settings className="w-4 h-4 text-crm-brand-hover" />
                     <span>اتصال واقعی هر شماره و پنل پیامکی به CRM (استعلام زنده موجودی و ارسال مستقیم)</span>
                   </h3>
-                  <p className="text-xs text-slate-500 mt-0.5">
+                  <p className="text-xs text-crm-g500 mt-0.5">
                     هر جا خط پیامکی تهیه کرده‌اید (کاوه‌نگار، ملی‌پیامک، فراز اس‌ام‌اس، SMS.ir یا هر پنل اختصاصی دیگر) کلید وب‌سرویس و شماره خط را وارد کنید تا موجودی و ارسال مستقیم فعال شود.
                   </p>
                 </div>
-                <label className="inline-flex items-center gap-2 font-bold text-slate-800 bg-teal-50 border border-teal-200 px-3 py-1.5 rounded-lg cursor-pointer shrink-0">
+                <label className="inline-flex items-center gap-2 font-bold text-crm-g800 bg-crm-brand-soft border border-crm-brand-line px-3 py-1.5 rounded-lg cursor-pointer shrink-0">
                   <input
                     type="checkbox"
                     checked={gwEnabled}
                     onChange={(e) => setGwEnabled(e.target.checked)}
-                    className="accent-teal-700 w-4 h-4 cursor-pointer"
+                    className="accent-crm-brand-hover w-4 h-4 cursor-pointer"
                   />
                   <span>فعال‌سازی ارسال واقعی از طریق وب‌سرویس</span>
                 </label>
@@ -1244,11 +1244,11 @@ export default function SMSView({
 
               <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">ارائه‌دهنده پنل پیامکی</label>
+                  <label className="block font-bold text-crm-g700 mb-1">ارائه‌دهنده پنل پیامکی</label>
                   <select
                     value={gwProvider}
                     onChange={(e) => setGwProvider(e.target.value as SmsProviderType)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white"
+                    className="w-full px-3 py-2 border border-crm-g300 rounded-lg bg-white"
                   >
                     <option value="kavenegar">کاوه‌نگار (Kavenegar)</option>
                     <option value="melipayamak">ملی‌پیامک (MeliPayamak)</option>
@@ -1259,19 +1259,19 @@ export default function SMSView({
                 </div>
 
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">شماره خط پیش‌فرض پنل *</label>
+                  <label className="block font-bold text-crm-g700 mb-1">شماره خط پیش‌فرض پنل *</label>
                   <input
                     type="text"
                     dir="ltr"
                     placeholder="مثلاً 10008663 یا 3000505 یا 9000..."
                     value={gwDefaultLine}
                     onChange={(e) => setGwDefaultLine(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-left font-mono"
+                    className="w-full px-3 py-2 border border-crm-g300 rounded-lg text-left font-mono"
                   />
                 </div>
 
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">کلید وب‌سرویس (API Key / Token)</label>
+                  <label className="block font-bold text-crm-g700 mb-1">کلید وب‌سرویس (API Key / Token)</label>
                   <input
                     type="password"
                     dir="ltr"
@@ -1282,27 +1282,27 @@ export default function SMSView({
                     }
                     value={gwApiKey}
                     onChange={(e) => setGwApiKey(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-left font-mono"
+                    className="w-full px-3 py-2 border border-crm-g300 rounded-lg text-left font-mono"
                   />
                 </div>
 
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">رمز امنیت وب‌هوک ورودی (اختیاری)</label>
+                  <label className="block font-bold text-crm-g700 mb-1">رمز امنیت وب‌هوک ورودی (اختیاری)</label>
                   <input
                     type="text"
                     dir="ltr"
                     placeholder="Webhook Secret"
                     value={gwWebhookSecret}
                     onChange={(e) => setGwWebhookSecret(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-left font-mono"
+                    className="w-full px-3 py-2 border border-crm-g300 rounded-lg text-left font-mono"
                   />
                 </div>
               </div>
 
               {(gwProvider === 'melipayamak' || gwProvider === 'farazsms') && (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 bg-slate-50 p-3 rounded-lg border border-slate-200">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 bg-crm-g50 p-3 rounded-lg border border-crm-g200">
                   <div>
-                    <label className="block font-bold text-slate-700 mb-1">
+                    <label className="block font-bold text-crm-g700 mb-1">
                       نام کاربری پنل (در صورت عدم استفاده از API Key)
                     </label>
                     <input
@@ -1311,11 +1311,11 @@ export default function SMSView({
                       placeholder="نام کاربری پنل پیامکی"
                       value={gwUsername}
                       onChange={(e) => setGwUsername(e.target.value)}
-                      className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white text-left font-mono"
+                      className="w-full px-3 py-2 border border-crm-g300 rounded-lg bg-white text-left font-mono"
                     />
                   </div>
                   <div>
-                    <label className="block font-bold text-slate-700 mb-1">رمز عبور وب‌سرویس پنل</label>
+                    <label className="block font-bold text-crm-g700 mb-1">رمز عبور وب‌سرویس پنل</label>
                     <input
                       type="password"
                       dir="ltr"
@@ -1326,15 +1326,15 @@ export default function SMSView({
                       }
                       value={gwPassword}
                       onChange={(e) => setGwPassword(e.target.value)}
-                      className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white text-left font-mono"
+                      className="w-full px-3 py-2 border border-crm-g300 rounded-lg bg-white text-left font-mono"
                     />
                   </div>
                 </div>
               )}
 
               {gwProvider === 'custom_http' && (
-                <div className="space-y-3 bg-slate-50 p-4 rounded-xl border border-slate-200">
-                  <div className="font-bold text-slate-800">
+                <div className="space-y-3 bg-crm-g50 p-4 rounded-xl border border-crm-g200">
+                  <div className="font-bold text-crm-g800">
                     تنظیمات آداپتور وب‌سرویس عمومی (قابل اتصال به هر پنل پیامکی در ایران و جهان)
                   </div>
                   <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
@@ -1349,7 +1349,7 @@ export default function SMSView({
                         placeholder="https://api.your-sms-panel.ir/v1/send"
                         value={gwCustomSendUrl}
                         onChange={(e) => setGwCustomSendUrl(e.target.value)}
-                        className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white text-left font-mono"
+                        className="w-full px-3 py-2 border border-crm-g300 rounded-lg bg-white text-left font-mono"
                       />
                     </div>
                     <div>
@@ -1357,7 +1357,7 @@ export default function SMSView({
                       <select
                         value={gwCustomMethod}
                         onChange={(e) => setGwCustomMethod(e.target.value as 'GET' | 'POST')}
-                        className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white font-mono"
+                        className="w-full px-3 py-2 border border-crm-g300 rounded-lg bg-white font-mono"
                       >
                         <option value="POST">POST (JSON)</option>
                         <option value="GET">GET (Query Params)</option>
@@ -1371,7 +1371,7 @@ export default function SMSView({
                         placeholder="https://api.your-sms-panel.ir/v1/credit"
                         value={gwCustomBalanceUrl}
                         onChange={(e) => setGwCustomBalanceUrl(e.target.value)}
-                        className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white text-left font-mono"
+                        className="w-full px-3 py-2 border border-crm-g300 rounded-lg bg-white text-left font-mono"
                       />
                     </div>
                   </div>
@@ -1385,7 +1385,7 @@ export default function SMSView({
                         dir="ltr"
                         value={gwCustomBodyTemplate}
                         onChange={(e) => setGwCustomBodyTemplate(e.target.value)}
-                        className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white text-left font-mono"
+                        className="w-full px-3 py-2 border border-crm-g300 rounded-lg bg-white text-left font-mono"
                       />
                     </div>
                     <div>
@@ -1396,20 +1396,20 @@ export default function SMSView({
                         placeholder='{"Authorization": "Bearer YOUR_TOKEN"}'
                         value={gwCustomHeadersJson}
                         onChange={(e) => setGwCustomHeadersJson(e.target.value)}
-                        className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white text-left font-mono"
+                        className="w-full px-3 py-2 border border-crm-g300 rounded-lg bg-white text-left font-mono"
                       />
                     </div>
                   </div>
                 </div>
               )}
 
-              <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pt-2 border-t border-slate-100">
-                <div className="text-xs text-slate-600 flex items-center gap-2">
-                  <span className="font-bold text-slate-800">آخرین وضعیت اتصال و موجودی:</span>
-                  <span className="px-2.5 py-1 rounded bg-slate-100 text-slate-800 font-medium">
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pt-2 border-t border-crm-g100">
+                <div className="text-xs text-crm-g600 flex items-center gap-2">
+                  <span className="font-bold text-crm-g800">آخرین وضعیت اتصال و موجودی:</span>
+                  <span className="px-2.5 py-1 rounded bg-crm-g100 text-crm-g800 font-medium">
                     {gwStatusMessage || 'هنوز استعلامی انجام نشده است'}
                   </span>
-                  <span className="font-mono font-bold text-teal-800">
+                  <span className="font-mono font-bold text-crm-brand-hover">
                     ({toPersianDigits(formatPersianNumber(creditCount))} پیامک /{' '}
                     {toPersianDigits(formatPersianNumber(creditRials))} ریال)
                   </span>
@@ -1417,7 +1417,7 @@ export default function SMSView({
                 <button
                   type="submit"
                   disabled={isTestingGateway}
-                  className="px-4 py-2 bg-[#009688] hover:bg-[#007f73] text-white font-bold rounded-xl cursor-pointer flex items-center gap-1.5"
+                  className="px-4 py-2 bg-[#E56B1E] hover:bg-[#CC5C15] text-white font-bold rounded-xl cursor-pointer flex items-center gap-1.5"
                 >
                   <RotateCw className={`w-3.5 h-3.5 ${isTestingGateway ? 'animate-spin' : ''}`} />
                   <span>ذخیره تنظیمات پنل و استعلام زنده موجودی</span>
@@ -1426,15 +1426,15 @@ export default function SMSView({
             </form>
 
             {/* Inbound Webhook Receiver Card */}
-            <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-4 text-xs">
+            <div className="bg-white rounded-xl border border-crm-g200 p-4 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-4 text-xs">
               <div className="space-y-1">
-                <div className="font-bold text-slate-900">
+                <div className="font-bold text-crm-g900">
                   آدرس وب‌هوک دریافت خودکار پیامک‌های ورودی مشتریان (Inbound Webhook URL)
                 </div>
-                <div className="text-slate-500">
+                <div className="text-crm-g500">
                   این آدرس را در بخش «فراخوانی URL هنگام دریافت پیامک» در پنل پیامکی خود قرار دهید تا پاسخ مشتریان مستقیماً وارد CRM شود:
                 </div>
-                <div className="font-mono text-[11px] bg-slate-100 border border-slate-200 px-3 py-1.5 rounded inline-block select-all" dir="ltr">
+                <div className="font-mono text-[11px] bg-crm-g100 border border-crm-g200 px-3 py-1.5 rounded inline-block select-all" dir="ltr">
                   {typeof window !== 'undefined' ? `${window.location.origin}/api/webhooks/sms/inbound` : '/api/webhooks/sms/inbound'}
                 </div>
               </div>
@@ -1445,35 +1445,35 @@ export default function SMSView({
                   value={testInboundFrom}
                   onChange={(e) => setTestInboundFrom(e.target.value)}
                   placeholder="شماره فرستنده تست"
-                  className="px-2.5 py-1.5 border border-slate-300 rounded-lg font-mono text-left w-32"
+                  className="px-2.5 py-1.5 border border-crm-g300 rounded-lg font-mono text-left w-32"
                 />
                 <input
                   type="text"
                   value={testInboundMsg}
                   onChange={(e) => setTestInboundMsg(e.target.value)}
                   placeholder="متن پیامک ورودی..."
-                  className="px-2.5 py-1.5 border border-slate-300 rounded-lg w-52"
+                  className="px-2.5 py-1.5 border border-crm-g300 rounded-lg w-52"
                 />
                 <button
                   type="button"
                   onClick={handleTestInboundWebhook}
-                  className="px-3 py-1.5 bg-slate-800 hover:bg-slate-900 text-white font-semibold rounded-lg cursor-pointer"
+                  className="px-3 py-1.5 bg-crm-g800 hover:bg-crm-g900 text-white font-semibold rounded-lg cursor-pointer"
                 >
                   تست دریافت وب‌هوک
                 </button>
               </div>
             </div>
 
-            <div className="flex items-center justify-between bg-white p-4 rounded-xl border border-slate-200 shadow-2xs">
+            <div className="flex items-center justify-between bg-white p-4 rounded-xl border border-crm-g200 shadow-2xs">
               <div>
-                <h3 className="font-bold text-sm text-slate-900">خطوط پیامکی ثبت‌شده در سیستم</h3>
-                <p className="text-xs text-slate-500 mt-0.5">
+                <h3 className="font-bold text-sm text-crm-g900">خطوط پیامکی ثبت‌شده در سیستم</h3>
+                <p className="text-xs text-crm-g500 mt-0.5">
                   مدیریت چند خط اختصاصی و خدماتی متصل به پنل پیامکی شما
                 </p>
               </div>
               <button
                 onClick={() => setIsAddLineModalOpen(true)}
-                className="px-4 py-2 bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold rounded-xl transition-all shadow-xs flex items-center gap-1.5 cursor-pointer"
+                className="px-4 py-2 bg-crm-brand-hover hover:bg-crm-brand-hover text-white text-xs font-bold rounded-xl transition-all shadow-xs flex items-center gap-1.5 cursor-pointer"
               >
                 <Plus className="w-4 h-4" />
                 <span>افزودن شماره خط جدید</span>
@@ -1484,37 +1484,37 @@ export default function SMSView({
               {lines.map((line) => (
                 <div
                   key={line.id}
-                  className="bg-white rounded-xl border border-slate-200 p-5 shadow-2xs flex flex-col justify-between gap-4"
+                  className="bg-white rounded-xl border border-crm-g200 p-5 shadow-2xs flex flex-col justify-between gap-4"
                 >
                   <div className="space-y-3">
                     <div className="flex items-start justify-between">
                       <div>
-                        <div className="font-mono text-base font-bold text-slate-900" dir="ltr">
+                        <div className="font-mono text-base font-bold text-crm-g900" dir="ltr">
                           {line.number}
                         </div>
-                        <div className="text-xs text-slate-600 font-medium mt-0.5">{line.name}</div>
+                        <div className="text-xs text-crm-g600 font-medium mt-0.5">{line.name}</div>
                       </div>
                       {line.isDefault && (
-                        <span className="text-[10px] font-bold bg-teal-50 text-teal-800 border border-teal-200 px-2 py-0.5 rounded-full">
+                        <span className="text-[10px] font-bold bg-crm-brand-soft text-crm-brand-hover border border-crm-brand-line px-2 py-0.5 rounded-full">
                           خط پیش‌فرض
                         </span>
                       )}
                     </div>
 
-                    <div className="space-y-1.5 text-xs text-slate-600 bg-slate-50 p-3 rounded-lg border border-slate-100">
+                    <div className="space-y-1.5 text-xs text-crm-g600 bg-crm-g50 p-3 rounded-lg border border-crm-g100">
                       <div className="flex justify-between">
-                        <span className="text-slate-400">اپراتور / ارائه‌دهنده:</span>
+                        <span className="text-crm-g400">اپراتور / ارائه‌دهنده:</span>
                         <span className="font-medium">{line.provider}</span>
                       </div>
                       <div className="flex justify-between">
-                        <span className="text-slate-400">نوع خط:</span>
+                        <span className="text-crm-g400">نوع خط:</span>
                         <span className="font-medium">
                           {line.type === 'service' ? 'خدماتی (بدون بلک‌لیست)' : 'تبلیغاتی (انبوه)'}
                         </span>
                       </div>
                       <div className="flex justify-between">
-                        <span className="text-slate-400">وضعیت اتصال وب‌سرویس:</span>
-                        <span className="text-emerald-700 font-bold flex items-center gap-1">
+                        <span className="text-crm-g400">وضعیت اتصال وب‌سرویس:</span>
+                        <span className="text-crm-success font-bold flex items-center gap-1">
                           <CheckCircle className="w-3 h-3" />
                           <span>{gwEnabled ? 'متصل به وب‌سرویس' : 'ثبت شده در سیستم'}</span>
                         </span>
@@ -1522,10 +1522,10 @@ export default function SMSView({
                     </div>
                   </div>
 
-                  <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
+                  <div className="pt-3 border-t border-crm-g100 flex items-center justify-between text-xs">
                     <button
                       onClick={handleRefresh}
-                      className="text-teal-700 hover:underline text-[11px] font-semibold cursor-pointer"
+                      className="text-crm-brand-hover hover:underline text-[11px] font-semibold cursor-pointer"
                     >
                       استعلام زنده اعتبار
                     </button>
@@ -1545,7 +1545,7 @@ export default function SMSView({
                               showToast(err?.message || 'خطا در تغییر خط پیش‌فرض');
                             }
                           }}
-                          className="px-2.5 py-1 text-[11px] font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg transition-colors cursor-pointer"
+                          className="px-2.5 py-1 text-[11px] font-bold bg-crm-g100 hover:bg-crm-g200 text-crm-g700 rounded-lg transition-colors cursor-pointer"
                         >
                           انتخاب پیش‌فرض
                         </button>
@@ -1561,7 +1561,7 @@ export default function SMSView({
                             showToast(err?.message || 'خطا در حذف خط');
                           }
                         }}
-                        className="p-1 text-slate-400 hover:text-rose-600 cursor-pointer"
+                        className="p-1 text-crm-g400 hover:text-crm-danger cursor-pointer"
                         title="حذف خط"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -1577,16 +1577,16 @@ export default function SMSView({
         {/* ================= TAB 5: AUTOMATIONS (اتوماسیون هوشمند کاریز) ================= */}
         {activeTab === 'automations' && (
           <div className="flex-1 flex flex-col gap-4">
-            <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs flex items-center justify-between">
+            <div className="bg-white p-4 rounded-xl border border-crm-g200 shadow-2xs flex items-center justify-between">
               <div>
-                <h3 className="font-bold text-sm text-slate-900">اتوماسیون و ارسال خودکار پیامک در کاریز</h3>
-                <p className="text-xs text-slate-500 mt-0.5">
+                <h3 className="font-bold text-sm text-crm-g900">اتوماسیون و ارسال خودکار پیامک در کاریز</h3>
+                <p className="text-xs text-crm-g500 mt-0.5">
                   ارسال خودکار پیامک به خریدار هنگام ورود سرنخ، تغییر مرحله، ثبت پیش‌فاکتور یا بستن معامله
                 </p>
               </div>
               <button
                 onClick={() => setIsAddAutomationModalOpen(true)}
-                className="px-4 py-2 bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold rounded-xl shadow-xs transition-all flex items-center gap-1.5 cursor-pointer"
+                className="px-4 py-2 bg-crm-brand-hover hover:bg-crm-brand-hover text-white text-xs font-bold rounded-xl shadow-xs transition-all flex items-center gap-1.5 cursor-pointer"
               >
                 <Plus className="w-4 h-4" />
                 <span>افزودن قانون جدید</span>
@@ -1598,21 +1598,21 @@ export default function SMSView({
                 <div
                   key={rule.id}
                   className={`bg-white rounded-xl border p-4 shadow-2xs flex items-center justify-between gap-4 transition-all ${
-                    rule.isActive ? 'border-slate-200' : 'border-slate-200/60 bg-slate-50/50 opacity-75'
+                    rule.isActive ? 'border-crm-g200' : 'border-crm-g200/60 bg-crm-g50/50 opacity-75'
                   }`}
                 >
                   <div className="space-y-2 flex-1">
                     <div className="flex items-center gap-2.5">
                       <div
                         className={`w-8 h-8 rounded-lg flex items-center justify-center ${
-                          rule.isActive ? 'bg-teal-50 text-teal-700' : 'bg-slate-200 text-slate-500'
+                          rule.isActive ? 'bg-crm-brand-soft text-crm-brand-hover' : 'bg-crm-g200 text-crm-g500'
                         }`}
                       >
                         <Zap className="w-4 h-4" />
                       </div>
                       <div>
-                        <h4 className="font-bold text-xs text-slate-900">{rule.title}</h4>
-                        <div className="text-[11px] text-slate-500 flex items-center gap-2 mt-0.5">
+                        <h4 className="font-bold text-xs text-crm-g900">{rule.title}</h4>
+                        <div className="text-[11px] text-crm-g500 flex items-center gap-2 mt-0.5">
                           <span>کاریز: {rule.pipelineName}</span>
                           <span>•</span>
                           <span>مرحله: {rule.stageName}</span>
@@ -1622,7 +1622,7 @@ export default function SMSView({
                       </div>
                     </div>
 
-                    <div className="p-2.5 bg-slate-50 rounded-lg text-xs text-slate-700 leading-relaxed font-sans mr-10 border border-slate-100">
+                    <div className="p-2.5 bg-crm-g50 rounded-lg text-xs text-crm-g700 leading-relaxed font-sans mr-10 border border-crm-g100">
                       {rule.message}
                     </div>
                   </div>
@@ -1644,9 +1644,9 @@ export default function SMSView({
                         }}
                         className="sr-only peer"
                       />
-                      <div className="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-teal-700"></div>
+                      <div className="w-11 h-6 bg-crm-g200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-crm-g300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-crm-brand-hover"></div>
                     </label>
-                    <span className="text-[10px] text-slate-500 font-medium">
+                    <span className="text-[10px] text-crm-g500 font-medium">
                       {rule.isActive ? 'فعال' : 'غیرفعال'}
                     </span>
                   </div>
@@ -1660,31 +1660,31 @@ export default function SMSView({
         {activeTab === 'campaign' && (
           <div className="flex-1 max-w-6xl mx-auto w-full grid grid-cols-1 lg:grid-cols-12 gap-6 text-xs">
             {/* Form Column */}
-            <div className="lg:col-span-8 bg-white p-6 rounded-2xl border border-slate-200 shadow-2xs space-y-5">
-              <div className="border-b border-slate-100 pb-4">
-                <h3 className="font-bold text-sm text-slate-900 flex items-center gap-2">
-                  <Send className="w-4 h-4 text-teal-700 -rotate-45" />
+            <div className="lg:col-span-8 bg-white p-6 rounded-2xl border border-crm-g200 shadow-2xs space-y-5">
+              <div className="border-b border-crm-g100 pb-4">
+                <h3 className="font-bold text-sm text-crm-g900 flex items-center gap-2">
+                  <Send className="w-4 h-4 text-crm-brand-hover -rotate-45" />
                   <span>کمپین ارسال پیامک انبوه هوشمند</span>
                 </h3>
-                <p className="text-xs text-slate-500 mt-1">
+                <p className="text-xs text-crm-g500 mt-1">
                   ارسال پیامک هدفمند به مخاطبان انتخابی از دفترچه تلفن، مراحل کاریز، یا فایل اکسل با پیش‌نمایش زنده
                 </p>
               </div>
 
               {/* Step 1: Target Audience */}
               <div className="space-y-2">
-                <label className="font-bold text-slate-800 block">۱. جامعه هدف و مخاطبین:</label>
+                <label className="font-bold text-crm-g800 block">۱. جامعه هدف و مخاطبین:</label>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div
                     onClick={() => setCampaignAudience('contacts')}
                     className={`p-3 border rounded-xl cursor-pointer flex flex-col gap-1 transition-all ${
                       campaignAudience === 'contacts'
-                        ? 'border-teal-700 bg-teal-50/50 shadow-2xs'
-                        : 'border-slate-200 hover:bg-slate-50'
+                        ? 'border-crm-brand-hover bg-crm-brand-soft/50 shadow-2xs'
+                        : 'border-crm-g200 hover:bg-crm-g50'
                     }`}
                   >
-                    <span className="font-bold text-slate-900">مخاطبان دفترچه تلفن CRM</span>
-                    <span className="text-[11px] text-slate-500">
+                    <span className="font-bold text-crm-g900">مخاطبان دفترچه تلفن CRM</span>
+                    <span className="text-[11px] text-crm-g500">
                       {toPersianDigits(contacts.length || 18)} شماره فعال
                     </span>
                   </div>
@@ -1693,12 +1693,12 @@ export default function SMSView({
                     onClick={() => setCampaignAudience('deals')}
                     className={`p-3 border rounded-xl cursor-pointer flex flex-col gap-1 transition-all ${
                       campaignAudience === 'deals'
-                        ? 'border-teal-700 bg-teal-50/50 shadow-2xs'
-                        : 'border-slate-200 hover:bg-slate-50'
+                        ? 'border-crm-brand-hover bg-crm-brand-soft/50 shadow-2xs'
+                        : 'border-crm-g200 hover:bg-crm-g50'
                     }`}
                   >
-                    <span className="font-bold text-slate-900">معاملات کاریز فروش</span>
-                    <span className="text-[11px] text-slate-500">
+                    <span className="font-bold text-crm-g900">معاملات کاریز فروش</span>
+                    <span className="text-[11px] text-crm-g500">
                       {toPersianDigits(deals.length)} مشتری در جریان
                     </span>
                   </div>
@@ -1707,12 +1707,12 @@ export default function SMSView({
                     onClick={() => setCampaignAudience('excel')}
                     className={`p-3 border rounded-xl cursor-pointer flex flex-col gap-1 transition-all ${
                       campaignAudience === 'excel'
-                        ? 'border-teal-700 bg-teal-50/50 shadow-2xs'
-                        : 'border-slate-200 hover:bg-slate-50'
+                        ? 'border-crm-brand-hover bg-crm-brand-soft/50 shadow-2xs'
+                        : 'border-crm-g200 hover:bg-crm-g50'
                     }`}
                   >
-                    <span className="font-bold text-slate-900">آپلود اکسل شماره‌ها</span>
-                    <span className="text-[11px] text-slate-500">فایل شماره (.xlsx, .csv)</span>
+                    <span className="font-bold text-crm-g900">آپلود اکسل شماره‌ها</span>
+                    <span className="text-[11px] text-crm-g500">فایل شماره (.xlsx, .csv)</span>
                   </div>
                 </div>
               </div>
@@ -1720,11 +1720,11 @@ export default function SMSView({
               {/* Step 2: Line & Template */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1.5">
-                  <label className="font-bold text-slate-800">۲. خط ارسال‌کننده:</label>
+                  <label className="font-bold text-crm-g800">۲. خط ارسال‌کننده:</label>
                   <select
                     value={campaignLine}
                     onChange={(e) => setCampaignLine(e.target.value)}
-                    className="w-full text-xs p-2.5 border border-slate-200 rounded-lg bg-white focus:outline-none focus:border-teal-600"
+                    className="w-full text-xs p-2.5 border border-crm-g200 rounded-lg bg-white focus:outline-none focus:border-crm-brand-hover"
                   >
                     {lines.map((l) => (
                       <option key={l.id} value={l.number}>
@@ -1735,7 +1735,7 @@ export default function SMSView({
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="font-bold text-slate-800 flex items-center justify-between">
+                  <label className="font-bold text-crm-g800 flex items-center justify-between">
                     <span>۳. استفاده از قالب آماده:</span>
                     {campaignTemplateId && (
                       <button
@@ -1744,7 +1744,7 @@ export default function SMSView({
                           setCampaignTemplateId('');
                           setCampaignMessage('');
                         }}
-                        className="text-[10px] text-red-600 hover:underline"
+                        className="text-[10px] text-crm-danger hover:underline"
                       >
                         پاک کردن
                       </button>
@@ -1758,7 +1758,7 @@ export default function SMSView({
                       const tpl = templates.find((t) => t.id === tplId);
                       if (tpl) setCampaignMessage(tpl.message);
                     }}
-                    className="w-full text-xs p-2.5 border border-slate-200 rounded-lg bg-white focus:outline-none focus:border-teal-600"
+                    className="w-full text-xs p-2.5 border border-crm-g200 rounded-lg bg-white focus:outline-none focus:border-crm-brand-hover"
                   >
                     <option value="">-- متن دلخواه --</option>
                     {templates.map((t) => (
@@ -1773,12 +1773,12 @@ export default function SMSView({
               {/* Step 3: Message Text */}
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <label className="font-bold text-slate-800">۴. متن پیامک کمپین:*</label>
+                  <label className="font-bold text-crm-g800">۴. متن پیامک کمپین:*</label>
                   <div className="flex items-center gap-2 font-mono text-[11px]">
-                    <span className="bg-slate-100 text-slate-700 px-2 py-0.5 rounded">
+                    <span className="bg-crm-g100 text-crm-g700 px-2 py-0.5 rounded">
                       {toPersianDigits(campaignMessage.length)} کاراکتر
                     </span>
-                    <span className="bg-teal-50 text-teal-800 font-bold px-2 py-0.5 rounded border border-teal-200">
+                    <span className="bg-crm-brand-soft text-crm-brand-hover font-bold px-2 py-0.5 rounded border border-crm-brand-line">
                       {toPersianDigits(
                         campaignMessage.length <= 70
                           ? 1
@@ -1793,17 +1793,17 @@ export default function SMSView({
                   value={campaignMessage}
                   onChange={(e) => setCampaignMessage(e.target.value)}
                   placeholder="متن پیامک کمپین را بنویسید..."
-                  className="w-full text-xs p-3 border border-slate-200 rounded-xl focus:outline-none focus:border-teal-600 leading-relaxed"
+                  className="w-full text-xs p-3 border border-crm-g200 rounded-xl focus:outline-none focus:border-crm-brand-hover leading-relaxed"
                 />
               </div>
 
               {/* Options: Blacklist bypass */}
-              <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-2">
-                <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer select-none">
+              <div className="bg-crm-g50 p-3 rounded-xl border border-crm-g200 space-y-2">
+                <label className="flex items-center gap-2 text-xs text-crm-g700 cursor-pointer select-none">
                   <input
                     type="checkbox"
                     defaultChecked
-                    className="rounded text-teal-600 focus:ring-teal-500 w-4 h-4 cursor-pointer"
+                    className="rounded text-crm-brand-hover focus:ring-crm-brand w-4 h-4 cursor-pointer"
                   />
                   <span className="font-semibold">
                     ارسال با خط خدماتی (عبور تضمینی از بلک‌لیست تبلیغاتی مشترکین)
@@ -1812,9 +1812,9 @@ export default function SMSView({
               </div>
 
               {/* Cost & Recipients Calculation */}
-              <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 flex flex-wrap items-center justify-between gap-3">
+              <div className="bg-crm-g50 p-4 rounded-xl border border-crm-g200 flex flex-wrap items-center justify-between gap-3">
                 <div className="space-y-1">
-                  <div className="text-slate-800 font-bold">
+                  <div className="text-crm-g800 font-bold">
                     تعداد کل گیرندگان:{' '}
                     {toPersianDigits(
                       campaignAudience === 'contacts'
@@ -1825,7 +1825,7 @@ export default function SMSView({
                     )}{' '}
                     شماره
                   </div>
-                  <div className="text-slate-500 text-[11px]">
+                  <div className="text-crm-g500 text-[11px]">
                     هزینه کل تقریبی:{' '}
                     {toPersianDigits(
                       formatPersianNumber(
@@ -1846,7 +1846,7 @@ export default function SMSView({
                     onClick={() => {
                       showToast('پیامک تستی به شماره مدیر (۰۹۱۲۳۴۵۶۷۸۹) با موفقیت ارسال شد.');
                     }}
-                    className="px-3.5 py-2 bg-white hover:bg-slate-100 text-slate-700 font-semibold rounded-xl border border-slate-200 transition-all cursor-pointer"
+                    className="px-3.5 py-2 bg-white hover:bg-crm-g100 text-crm-g700 font-semibold rounded-xl border border-crm-g200 transition-all cursor-pointer"
                   >
                     ارسال تستی به شماره من
                   </button>
@@ -1885,7 +1885,7 @@ export default function SMSView({
                       showToast(`کمپین پیامکی برای ${toPersianDigits(count)} مخاطب با موفقیت ارسال شد.`);
                       setActiveTab('sent');
                     }}
-                    className="px-5 py-2 bg-teal-700 hover:bg-teal-800 text-white font-bold rounded-xl shadow-xs transition-all cursor-pointer flex items-center gap-2"
+                    className="px-5 py-2 bg-crm-brand-hover hover:bg-crm-brand-hover text-white font-bold rounded-xl shadow-xs transition-all cursor-pointer flex items-center gap-2"
                   >
                     <Send className="w-4 h-4 -rotate-45" />
                     <span>تایید و ارسال کمپین</span>
@@ -1896,17 +1896,17 @@ export default function SMSView({
 
             {/* Smartphone Mockup Preview Column */}
             <div className="lg:col-span-4 flex flex-col items-center justify-start">
-              <div className="w-full max-w-[270px] bg-slate-900 rounded-[36px] p-3 shadow-2xl border-4 border-slate-800 flex flex-col relative text-slate-100 select-none">
+              <div className="w-full max-w-[270px] bg-crm-g900 rounded-[36px] p-3 shadow-2xl border-4 border-crm-g800 flex flex-col relative text-crm-g100 select-none">
                 {/* Speaker */}
                 <div className="h-5 flex items-center justify-center gap-2 mb-1">
-                  <div className="w-12 h-1 bg-slate-700 rounded-full" />
-                  <div className="w-2.5 h-2.5 bg-slate-800 rounded-full" />
+                  <div className="w-12 h-1 bg-crm-g700 rounded-full" />
+                  <div className="w-2.5 h-2.5 bg-crm-g800 rounded-full" />
                 </div>
 
                 {/* Screen */}
-                <div className="bg-[#f0f2f5] text-slate-800 rounded-[26px] overflow-hidden flex flex-col h-[380px] border border-slate-700">
+                <div className="bg-[#f0f2f5] text-crm-g800 rounded-[26px] overflow-hidden flex flex-col h-[380px] border border-crm-g700">
                   {/* Status Bar */}
-                  <div className="bg-slate-200/90 text-slate-600 text-[9px] px-3 py-1 flex items-center justify-between font-mono">
+                  <div className="bg-crm-g200/90 text-crm-g600 text-[9px] px-3 py-1 flex items-center justify-between font-mono">
                     <span>۱۴:۳۲</span>
                     <div className="flex items-center gap-1">
                       <span>MCI</span>
@@ -1916,13 +1916,13 @@ export default function SMSView({
                   </div>
 
                   {/* SMS App Header */}
-                  <div className="bg-white border-b border-slate-200 px-3 py-2 flex items-center gap-2 shadow-2xs">
-                    <div className="w-6 h-6 rounded-full bg-teal-700 text-white flex items-center justify-center text-[10px] font-bold">
+                  <div className="bg-white border-b border-crm-g200 px-3 py-2 flex items-center gap-2 shadow-2xs">
+                    <div className="w-6 h-6 rounded-full bg-crm-brand-hover text-white flex items-center justify-center text-[10px] font-bold">
                       د
                     </div>
                     <div className="overflow-hidden">
-                      <div className="text-[11px] font-bold text-slate-900 truncate">دیدار CRM</div>
-                      <div className="text-[9px] text-slate-400 font-mono" dir="ltr">
+                      <div className="text-[11px] font-bold text-crm-g900 truncate">دیدار CRM</div>
+                      <div className="text-[9px] text-crm-g400 font-mono" dir="ltr">
                         {campaignLine}
                       </div>
                     </div>
@@ -1931,18 +1931,18 @@ export default function SMSView({
                   {/* Bubble Area */}
                   <div className="flex-1 p-3 overflow-y-auto flex flex-col justify-end gap-2 bg-[#e5ddd5]/30">
                     <div className="text-center my-1">
-                      <span className="text-[9px] bg-slate-200/80 text-slate-600 px-2 py-0.5 rounded-full font-mono">
+                      <span className="text-[9px] bg-crm-g200/80 text-crm-g600 px-2 py-0.5 rounded-full font-mono">
                         امروز
                       </span>
                     </div>
 
-                    <div className="max-w-[92%] self-start bg-white text-slate-800 text-[11px] rounded-2xl rounded-tr-xs p-2.5 shadow-2xs border border-slate-200/60 leading-relaxed">
+                    <div className="max-w-[92%] self-start bg-white text-crm-g800 text-[11px] rounded-2xl rounded-tr-xs p-2.5 shadow-2xs border border-crm-g200/60 leading-relaxed">
                       <div className="whitespace-pre-wrap break-words">
                         {campaignMessage || 'پیش‌نمایش پیامک کمپین...'}
                       </div>
-                      <div className="flex items-center justify-end gap-1 mt-1 text-[9px] text-slate-400 font-mono">
+                      <div className="flex items-center justify-end gap-1 mt-1 text-[9px] text-crm-g400 font-mono">
                         <span>۱۴:۳۲</span>
-                        <CheckCheck className="w-3 h-3 text-teal-600" />
+                        <CheckCheck className="w-3 h-3 text-crm-brand-hover" />
                       </div>
                     </div>
                   </div>
@@ -1950,11 +1950,11 @@ export default function SMSView({
 
                 {/* Home bar */}
                 <div className="h-4 flex items-center justify-center pt-1">
-                  <div className="w-16 h-1 bg-slate-600 rounded-full" />
+                  <div className="w-16 h-1 bg-crm-g600 rounded-full" />
                 </div>
               </div>
 
-              <p className="text-[11px] text-slate-400 text-center mt-2 flex items-center gap-1">
+              <p className="text-[11px] text-crm-g400 text-center mt-2 flex items-center gap-1">
                 <Smartphone className="w-3.5 h-3.5" />
                 <span>پیش‌نمایش پیامک در گوشی گیرندگان</span>
               </p>

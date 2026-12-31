@@ -276,19 +276,19 @@ export default function MyWorkspaceView({
   };
 
   return (
-    <div className="p-4 sm:p-6 space-y-5 max-w-[1600px] mx-auto" dir="rtl">
+    <div className="crm-workspace-page p-3 sm:p-5 xl:p-7 space-y-5 max-w-[1600px] mx-auto" dir="rtl">
       {/* Header Row */}
-      <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="crm-workspace-hero bg-white border border-crm-g200 rounded-2xl p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2.5 flex-wrap">
-            <h1 className="text-lg font-bold text-slate-900">
+            <h1 className="text-xl sm:text-2xl font-extrabold text-crm-g900 tracking-tight">
               میزکار عملیاتی — {session.user.fullName}
             </h1>
-            <span className="text-xs px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 font-medium">
+            <span className="text-xs px-2 py-0.5 rounded bg-crm-g100 text-crm-g700 border border-crm-g200 font-medium">
               {session.effective.roleNames.join('، ') || 'کاربر سامانه'}
             </span>
           </div>
-          <p className="text-xs text-slate-500 mt-1">
+          <p className="text-xs text-crm-g500 mt-1">
             خلاصه وظایف جاری، استعلام‌های باز، سفارش‌های نیازمند اقدام و تاییدیه‌ها بر اساس نقش شما
           </p>
         </div>
@@ -305,7 +305,7 @@ export default function MyWorkspaceView({
           <button
             type="button"
             onClick={() => onNavigate('inquiries')}
-            className="px-3 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-semibold rounded-lg flex items-center gap-1.5 transition-colors cursor-pointer"
+            className="px-3 py-2 bg-white hover:bg-crm-g50 text-crm-g700 border border-crm-g200 text-xs font-semibold rounded-lg flex items-center gap-1.5 transition-colors cursor-pointer"
           >
             <Inbox className="w-4 h-4 text-[#E56B1E]" />
             <span>صندوق استعلام‌ها</span>
@@ -313,9 +313,9 @@ export default function MyWorkspaceView({
           <button
             type="button"
             onClick={() => onNavigate('proformas')}
-            className="px-3 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-semibold rounded-lg flex items-center gap-1.5 transition-colors cursor-pointer"
+            className="px-3 py-2 bg-white hover:bg-crm-g50 text-crm-g700 border border-crm-g200 text-xs font-semibold rounded-lg flex items-center gap-1.5 transition-colors cursor-pointer"
           >
-            <FileText className="w-4 h-4 text-slate-600" />
+            <FileText className="w-4 h-4 text-crm-g600" />
             <span>پیش‌فاکتورها</span>
           </button>
         </div>
@@ -335,15 +335,15 @@ export default function MyWorkspaceView({
       )}
 
       {/* Company Launch & Onboarding Checklist + 1-Click Excel Templates & Safe Factory Reset */}
-      <div className="bg-white border border-[#f3d9c3] rounded-xl overflow-hidden">
-        <div className="px-4 py-3 bg-[#fdf3ec]/70 border-b border-[#f3d9c3] flex flex-wrap items-center justify-between gap-3">
+      <div className="crm-workspace-section bg-white border border-crm-g200 rounded-2xl overflow-hidden">
+        <div className="px-4 py-3.5 bg-orange-50/70 border-b border-orange-100 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <CheckCircle2 className="w-5 h-5 text-[#E56B1E]" />
             <div>
-              <h2 className="text-xs sm:text-sm font-bold text-slate-900">
+              <h2 className="text-xs sm:text-sm font-bold text-crm-g900">
                 چک‌لیست گام‌به‌گام راه‌اندازی اولیه مجموعه و شروع به کار واقعی ({toPersianDigits(onboardingPercent)}٪ تکمیل)
               </h2>
-              <p className="text-[11px] text-slate-600">
+              <p className="text-[11px] text-crm-g600">
                 ابزارهای آماده‌سازی سریع CRM برای ورود داده‌های واقعی شرکت، دانلود قالب‌های استاندارد اکسل و پاکسازی امن داده‌های آزمایشی
               </p>
             </div>
@@ -353,7 +353,7 @@ export default function MyWorkspaceView({
             <button
               type="button"
               onClick={() => downloadSampleContactsTemplate()}
-              className="px-2.5 py-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 rounded-lg text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+              className="px-2.5 py-1.5 bg-white hover:bg-crm-g50 text-crm-g700 border border-crm-g300 rounded-lg text-[11px] font-bold flex items-center gap-1 cursor-pointer"
             >
               <FileDown className="w-3.5 h-3.5 text-[#E56B1E]" />
               <span>دانلود اکسل نمونه مشتریان</span>
@@ -361,7 +361,7 @@ export default function MyWorkspaceView({
             <button
               type="button"
               onClick={() => downloadSamplePriceListTemplate('multi_grade', bootstrap.priceLists)}
-              className="px-2.5 py-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 rounded-lg text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+              className="px-2.5 py-1.5 bg-white hover:bg-crm-g50 text-crm-g700 border border-crm-g300 rounded-lg text-[11px] font-bold flex items-center gap-1 cursor-pointer"
             >
               <FileDown className="w-3.5 h-3.5 text-[#E56B1E]" />
               <span>دانلود اکسل نمونه کالاها (A–E)</span>
@@ -369,7 +369,7 @@ export default function MyWorkspaceView({
             <button
               type="button"
               onClick={() => setShowOnboarding((v) => !v)}
-              className="px-2.5 py-1.5 text-[11px] font-bold text-teal-800 hover:underline cursor-pointer"
+              className="px-2.5 py-1.5 text-[11px] font-bold text-crm-brand-hover hover:underline cursor-pointer"
             >
               {showOnboarding ? 'بستن چک‌لیست' : 'نمایش چک‌لیست'}
             </button>
@@ -383,25 +383,25 @@ export default function MyWorkspaceView({
                 key={step.id}
                 className={`p-3 rounded-lg border flex flex-col justify-between gap-2.5 ${
                   step.done
-                    ? 'bg-emerald-50/40 border-emerald-200'
-                    : 'bg-slate-50/70 border-slate-200'
+                    ? 'bg-crm-success-soft/40 border-crm-success-soft'
+                    : 'bg-crm-g50/70 border-crm-g200'
                 }`}
               >
                 <div className="space-y-1">
                   <div className="flex items-center justify-between gap-1">
-                    <span className="font-bold text-slate-900">{step.title}</span>
+                    <span className="font-bold text-crm-g900">{step.title}</span>
                     {step.done ? (
-                      <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                      <CheckCircle2 className="w-4 h-4 text-crm-success shrink-0" />
                     ) : (
-                      <Clock className="w-4 h-4 text-amber-600 shrink-0" />
+                      <Clock className="w-4 h-4 text-crm-warning shrink-0" />
                     )}
                   </div>
-                  <p className="text-[11px] text-slate-600 leading-relaxed">{step.desc}</p>
+                  <p className="text-[11px] text-crm-g600 leading-relaxed">{step.desc}</p>
                 </div>
                 <button
                   type="button"
                   onClick={() => onNavigate(step.targetModule)}
-                  className="w-full py-1.5 px-2.5 rounded bg-white hover:bg-slate-100 border border-slate-300 text-slate-800 font-bold text-[11px] flex items-center justify-center gap-1 cursor-pointer"
+                  className="w-full py-1.5 px-2.5 rounded bg-white hover:bg-crm-g100 border border-crm-g300 text-crm-g800 font-bold text-[11px] flex items-center justify-center gap-1 cursor-pointer"
                 >
                   <span>{step.actionLabel}</span>
                   <ArrowLeft className="w-3 h-3" />
@@ -414,18 +414,18 @@ export default function MyWorkspaceView({
 
       {/* FORZA & Industrial Factory Part Replacement Due Alerts */}
       {dueFactoryParts.length > 0 && (
-        <div className="bg-white border border-indigo-200 rounded-xl p-4 space-y-3">
+        <div className="bg-white border border-crm-info-soft rounded-xl p-4 space-y-3">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <Factory className="w-4 h-4 text-indigo-600 shrink-0" />
-              <h2 className="text-xs sm:text-sm font-bold text-slate-900">
+              <Factory className="w-4 h-4 text-crm-info shrink-0" />
+              <h2 className="text-xs sm:text-sm font-bold text-crm-g900">
                 هشدار موعد تعویض قطعات مصرفی کارخانه‌ها (صنعتی و FORZA — {toPersianDigits(dueFactoryParts.length)} قطعه)
               </h2>
             </div>
             <button
               type="button"
               onClick={() => onNavigate('industrial')}
-              className="text-xs font-bold text-indigo-700 hover:underline flex items-center gap-1 cursor-pointer"
+              className="text-xs font-bold text-crm-info hover:underline flex items-center gap-1 cursor-pointer"
             >
               <span>مشاهده شناسنامه صنعتی کارخانه‌ها</span>
               <ArrowLeft className="w-3.5 h-3.5" />
@@ -435,22 +435,22 @@ export default function MyWorkspaceView({
             {dueFactoryParts.slice(0, 6).map((item) => (
               <div
                 key={item.partId}
-                className="p-3 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-between gap-2"
+                className="p-3 rounded-lg bg-crm-g50 border border-crm-g200 flex items-center justify-between gap-2"
               >
                 <div className="min-w-0 space-y-0.5">
-                  <div className="font-bold text-slate-900 truncate flex items-center gap-1.5">
+                  <div className="font-bold text-crm-g900 truncate flex items-center gap-1.5">
                     <Wrench className="w-3.5 h-3.5 text-[#E56B1E] shrink-0" />
                     <span className="truncate">{item.partName}</span>
                     {item.isCriticalOrRare && (
-                      <span className="px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200 text-[10px]">
+                      <span className="px-1.5 py-0.5 rounded bg-crm-danger-soft text-crm-danger border border-crm-danger-soft text-[10px]">
                         حیاتی
                       </span>
                     )}
                   </div>
-                  <div className="text-[11px] text-slate-600 truncate">
+                  <div className="text-[11px] text-crm-g600 truncate">
                     {item.factoryName} — {item.machineName} ({item.productionLineName})
                   </div>
-                  <div className="text-[10px] text-slate-500">
+                  <div className="text-[10px] text-crm-g500">
                     دوره تعویض: هر {toPersianDigits(item.replacementIntervalDays)} روز | مصرف: {toPersianDigits(item.quantityPerUnit)} عدد
                   </div>
                 </div>
@@ -473,16 +473,16 @@ export default function MyWorkspaceView({
         <button
           type="button"
           onClick={() => onNavigate('inquiries')}
-          className="bg-white border border-slate-200 rounded-xl p-4 text-right hover:border-[#E56B1E] transition-colors cursor-pointer"
+          className="crm-workspace-kpi bg-white border border-crm-g200 rounded-xl p-4 text-right hover:border-[#E56B1E] transition-colors cursor-pointer"
         >
-          <div className="flex items-center justify-between text-slate-500 text-xs">
+          <div className="flex items-center justify-between text-crm-g500 text-xs">
             <span>استعلام‌های باز</span>
             <Inbox className="w-4 h-4 text-[#E56B1E]" />
           </div>
-          <div className="text-2xl font-bold text-slate-900 mt-2 tabular-nums">
+          <div className="text-2xl font-bold text-crm-g900 mt-2 tabular-nums">
             {toPersianDigits(openInquiries.length)}
           </div>
-          <div className="text-[11px] text-rose-600 mt-1">
+          <div className="text-[11px] text-crm-danger mt-1">
             {overdueInquiries.length > 0
               ? `${toPersianDigits(overdueInquiries.length)} مورد عبور از مهلت SLA`
               : 'بدون تأخیر SLA'}
@@ -492,16 +492,16 @@ export default function MyWorkspaceView({
         <button
           type="button"
           onClick={() => onNavigate('proformas')}
-          className="bg-white border border-slate-200 rounded-xl p-4 text-right hover:border-[#E56B1E] transition-colors cursor-pointer"
+          className="crm-workspace-kpi bg-white border border-crm-g200 rounded-xl p-4 text-right hover:border-[#E56B1E] transition-colors cursor-pointer"
         >
-          <div className="flex items-center justify-between text-slate-500 text-xs">
+          <div className="flex items-center justify-between text-crm-g500 text-xs">
             <span>پیش‌فاکتورهای جاری</span>
-            <FileText className="w-4 h-4 text-blue-600" />
+            <FileText className="w-4 h-4 text-crm-info" />
           </div>
-          <div className="text-2xl font-bold text-slate-900 mt-2 tabular-nums">
+          <div className="text-2xl font-bold text-crm-g900 mt-2 tabular-nums">
             {toPersianDigits(pendingProformas.length)}
           </div>
-          <div className="text-[11px] text-slate-500 mt-1">
+          <div className="text-[11px] text-crm-g500 mt-1">
             از مجموع {toPersianDigits(bootstrap.proformas.length)} سند
           </div>
         </button>
@@ -509,16 +509,16 @@ export default function MyWorkspaceView({
         <button
           type="button"
           onClick={() => onNavigate('orders')}
-          className="bg-white border border-slate-200 rounded-xl p-4 text-right hover:border-[#E56B1E] transition-colors cursor-pointer"
+          className="crm-workspace-kpi bg-white border border-crm-g200 rounded-xl p-4 text-right hover:border-[#E56B1E] transition-colors cursor-pointer"
         >
-          <div className="flex items-center justify-between text-slate-500 text-xs">
+          <div className="flex items-center justify-between text-crm-g500 text-xs">
             <span>سفارش‌های فعال</span>
-            <ShoppingCart className="w-4 h-4 text-emerald-600" />
+            <ShoppingCart className="w-4 h-4 text-crm-success" />
           </div>
-          <div className="text-2xl font-bold text-slate-900 mt-2 tabular-nums">
+          <div className="text-2xl font-bold text-crm-g900 mt-2 tabular-nums">
             {toPersianDigits(activeOrders.length)}
           </div>
-          <div className="text-[11px] text-amber-700 mt-1">
+          <div className="text-[11px] text-crm-warning mt-1">
             {shortageSupply.length > 0
               ? `${toPersianDigits(shortageSupply.length)} قلم نیازمند تأمین`
               : 'وضعیت تأمین عادی'}
@@ -528,16 +528,16 @@ export default function MyWorkspaceView({
         <button
           type="button"
           onClick={() => onNavigate('activities')}
-          className="bg-white border border-slate-200 rounded-xl p-4 text-right hover:border-[#E56B1E] transition-colors cursor-pointer"
+          className="crm-workspace-kpi bg-white border border-crm-g200 rounded-xl p-4 text-right hover:border-[#E56B1E] transition-colors cursor-pointer"
         >
-          <div className="flex items-center justify-between text-slate-500 text-xs">
+          <div className="flex items-center justify-between text-crm-g500 text-xs">
             <span>فعالیت‌های باز</span>
-            <CheckSquare className="w-4 h-4 text-amber-600" />
+            <CheckSquare className="w-4 h-4 text-crm-warning" />
           </div>
-          <div className="text-2xl font-bold text-slate-900 mt-2 tabular-nums">
+          <div className="text-2xl font-bold text-crm-g900 mt-2 tabular-nums">
             {toPersianDigits(pendingActivities.length)}
           </div>
-          <div className="text-[11px] text-slate-500 mt-1">
+          <div className="text-[11px] text-crm-g500 mt-1">
             کل فعالیت‌ها: {toPersianDigits(activities.length)}
           </div>
         </button>
@@ -545,16 +545,16 @@ export default function MyWorkspaceView({
         <button
           type="button"
           onClick={() => onNavigate('contacts')}
-          className="bg-white border border-slate-200 rounded-xl p-4 text-right hover:border-[#E56B1E] transition-colors cursor-pointer"
+          className="crm-workspace-kpi bg-white border border-crm-g200 rounded-xl p-4 text-right hover:border-[#E56B1E] transition-colors cursor-pointer"
         >
-          <div className="flex items-center justify-between text-slate-500 text-xs">
+          <div className="flex items-center justify-between text-crm-g500 text-xs">
             <span>مشتریان در دسترس</span>
-            <Users className="w-4 h-4 text-indigo-600" />
+            <Users className="w-4 h-4 text-crm-info" />
           </div>
-          <div className="text-2xl font-bold text-slate-900 mt-2 tabular-nums">
+          <div className="text-2xl font-bold text-crm-g900 mt-2 tabular-nums">
             {toPersianDigits(bootstrap.contacts.length)}
           </div>
-          <div className="text-[11px] text-slate-500 mt-1">
+          <div className="text-[11px] text-crm-g500 mt-1">
             محدوده نمایش: {session.effective.dataScope === 'all' ? 'کل سازمان' : 'مشتریان من'}
           </div>
         </button>
@@ -562,18 +562,18 @@ export default function MyWorkspaceView({
 
       {/* Automated Cheque Due & Open Debt Alert Strip */}
       {canViewFinancials && (pendingCheques.length > 0 || indebtedContacts.length > 0) && (
-        <div className="bg-amber-50/90 border border-amber-200 rounded-xl p-4 space-y-3">
+        <div className="bg-crm-warning-soft/90 border border-crm-warning-soft rounded-xl p-4 space-y-3">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0" />
-              <h2 className="text-xs sm:text-sm font-bold text-amber-950">
+              <AlertTriangle className="w-4 h-4 text-crm-warning shrink-0" />
+              <h2 className="text-xs sm:text-sm font-bold text-crm-warning">
                 هشدار خودکار سررسید چک‌ها و بدهی‌های باز مشتریان
               </h2>
             </div>
             <button
               type="button"
               onClick={() => onNavigate('finance')}
-              className="text-xs font-bold text-amber-900 hover:underline flex items-center gap-1 cursor-pointer self-start sm:self-auto"
+              className="text-xs font-bold text-crm-warning hover:underline flex items-center gap-1 cursor-pointer self-start sm:self-auto"
             >
               <span>مدیریت چک‌ها و حسابداری</span>
               <ArrowLeft className="w-3.5 h-3.5" />
@@ -581,28 +581,28 @@ export default function MyWorkspaceView({
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-            <div className="bg-white border border-amber-200/80 rounded-lg p-3 space-y-2">
-              <div className="flex items-center justify-between font-bold text-slate-800">
+            <div className="bg-white border border-crm-warning-soft/80 rounded-lg p-3 space-y-2">
+              <div className="flex items-center justify-between font-bold text-crm-g800">
                 <span>چک‌های در جریان یا سررسید نزدیک</span>
-                <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-900 tabular-nums">
+                <span className="px-2 py-0.5 rounded bg-crm-warning-soft text-crm-warning tabular-nums">
                   {toPersianDigits(pendingCheques.length)} فقره
                 </span>
               </div>
               {pendingCheques.length === 0 ? (
-                <p className="text-[11px] text-slate-400">چک در انتظار وصولی ثبت نشده است.</p>
+                <p className="text-[11px] text-crm-g400">چک در انتظار وصولی ثبت نشده است.</p>
               ) : (
-                <div className="divide-y divide-slate-100">
+                <div className="divide-y divide-crm-g100">
                   {pendingCheques.slice(0, 3).map((chk: any) => (
                     <div key={chk.id} className="py-1.5 flex items-center justify-between gap-2">
                       <div className="min-w-0">
-                        <div className="font-semibold text-slate-800 truncate">
+                        <div className="font-semibold text-crm-g800 truncate">
                           {chk.customerName || 'مشتری'} — بانک {chk.bankName || 'نامشخص'}
                         </div>
-                        <div className="text-[11px] text-slate-500">
+                        <div className="text-[11px] text-crm-g500">
                           سررسید: {chk.dueDate || '-'} | صیادی: {chk.sayadId || chk.chequeNumber || '-'}
                         </div>
                       </div>
-                      <span className="font-bold text-amber-800 tabular-nums shrink-0">
+                      <span className="font-bold text-crm-warning tabular-nums shrink-0">
                         {formatPersianNumber(chk.amount || 0)} تومان
                       </span>
                     </div>
@@ -611,30 +611,30 @@ export default function MyWorkspaceView({
               )}
             </div>
 
-            <div className="bg-white border border-amber-200/80 rounded-lg p-3 space-y-2">
-              <div className="flex items-center justify-between font-bold text-slate-800">
+            <div className="bg-white border border-crm-warning-soft/80 rounded-lg p-3 space-y-2">
+              <div className="flex items-center justify-between font-bold text-crm-g800">
                 <span>مشتریان دارای بدهی باز / اعتبار مصرف‌شده</span>
-                <span className="px-2 py-0.5 rounded bg-rose-100 text-rose-900 tabular-nums">
+                <span className="px-2 py-0.5 rounded bg-crm-danger-soft text-crm-danger tabular-nums">
                   {toPersianDigits(indebtedContacts.length)} مشتری
                 </span>
               </div>
               {indebtedContacts.length === 0 ? (
-                <p className="text-[11px] text-slate-400">بدهی بازی برای مشتریان ثبت نشده است.</p>
+                <p className="text-[11px] text-crm-g400">بدهی بازی برای مشتریان ثبت نشده است.</p>
               ) : (
-                <div className="divide-y divide-slate-100">
+                <div className="divide-y divide-crm-g100">
                   {indebtedContacts.slice(0, 3).map((c) => {
                     const debtVal = c.currentDebt || c.paymentProfile?.creditUsed || 0;
                     return (
                       <div key={c.id} className="py-1.5 flex items-center justify-between gap-2">
                         <div className="min-w-0">
-                          <div className="font-semibold text-slate-800 truncate">
+                          <div className="font-semibold text-crm-g800 truncate">
                             {c.name} {c.companyName ? `(${c.companyName})` : ''}
                           </div>
-                          <div className="text-[11px] text-slate-500">
+                          <div className="text-[11px] text-crm-g500">
                             سقف اعتبار: {formatPersianNumber(c.paymentProfile?.creditLimit || 0)}
                           </div>
                         </div>
-                        <span className="font-bold text-rose-700 tabular-nums shrink-0">
+                        <span className="font-bold text-crm-danger tabular-nums shrink-0">
                           {formatPersianNumber(debtVal)} بدهکار
                         </span>
                       </div>
@@ -652,11 +652,11 @@ export default function MyWorkspaceView({
         {/* Left/Right 2-col Action Queues */}
         <div className="lg:col-span-2 space-y-5">
           {/* Daily Assigned Staff Tasks Board */}
-          <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-            <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+          <div className="bg-white border border-crm-g200 rounded-xl overflow-hidden">
+            <div className="px-4 py-3 border-b border-crm-g200 flex items-center justify-between bg-crm-g50">
               <div className="flex items-center gap-2">
                 <CheckSquare className="w-4 h-4 text-[#E56B1E]" />
-                <h2 className="text-sm font-bold text-slate-800">
+                <h2 className="text-sm font-bold text-crm-g800">
                   وظایف روزانه ارجاع‌شده ({toPersianDigits(myDailyTasks.filter((t) => t.status !== 'completed').length)} باز)
                 </h2>
               </div>
@@ -669,9 +669,9 @@ export default function MyWorkspaceView({
                 <ArrowLeft className="w-3.5 h-3.5" />
               </button>
             </div>
-            <div className="divide-y divide-slate-100">
+            <div className="divide-y divide-crm-g100">
               {myDailyTasks.length === 0 ? (
-                <div className="p-5 text-center text-xs text-slate-400">
+                <div className="p-5 text-center text-xs text-crm-g400">
                   وظیفه روزانه‌ای برای امروز ثبت نشده است. مدیر می‌تواند از بخش «کارکنان و وظایف» وظیفه روزانه تعریف کند.
                 </div>
               ) : (
@@ -682,14 +682,14 @@ export default function MyWorkspaceView({
                   >
                     <div className="space-y-1 min-w-0 flex-1">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-bold text-slate-900">{task.title}</span>
+                        <span className="font-bold text-crm-g900">{task.title}</span>
                         <span
                           className={`text-[10px] px-2 py-0.5 rounded font-semibold ${
                             task.status === 'completed'
-                              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                              ? 'bg-crm-success-soft text-crm-success border border-crm-success-soft'
                               : task.priority === 'urgent' || task.priority === 'high'
-                              ? 'bg-rose-50 text-rose-700 border border-rose-200'
-                              : 'bg-slate-100 text-slate-700'
+                              ? 'bg-crm-danger-soft text-crm-danger border border-crm-danger-soft'
+                              : 'bg-crm-g100 text-crm-g700'
                           }`}
                         >
                           {task.status === 'completed'
@@ -702,9 +702,9 @@ export default function MyWorkspaceView({
                         </span>
                       </div>
                       {task.description && (
-                        <div className="text-[11px] text-slate-600">{task.description}</div>
+                        <div className="text-[11px] text-crm-g600">{task.description}</div>
                       )}
-                      <div className="text-[11px] text-slate-400">
+                      <div className="text-[11px] text-crm-g400">
                         مسئول: {task.assignedToName} | سررسید: {task.dueDate}
                         {task.relatedEntityTitle ? ` | پرونده: ${task.relatedEntityTitle}` : ''}
                       </div>
@@ -719,7 +719,7 @@ export default function MyWorkspaceView({
                             setTaskReportDrafts((prev) => ({ ...prev, [task.id]: e.target.value }))
                           }
                           placeholder="گزارش کوتاه انجام کار..."
-                          className="border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs w-44 focus:outline-none focus:border-[#009688]"
+                          className="border border-crm-g300 rounded-lg px-2.5 py-1.5 text-xs w-44 focus:outline-none focus:border-[#E56B1E]"
                         />
                         <button
                           type="button"
@@ -732,7 +732,7 @@ export default function MyWorkspaceView({
                         </button>
                       </div>
                     ) : (
-                      <span className="text-[11px] text-emerald-700 font-semibold shrink-0">
+                      <span className="text-[11px] text-crm-success font-semibold shrink-0">
                         گزارش: {task.completionReport || 'تکمیل شد'}
                       </span>
                     )}
@@ -743,11 +743,11 @@ export default function MyWorkspaceView({
           </div>
           {/* Manager Approval Queue */}
           {isManager && (
-            <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-              <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+            <div className="bg-white border border-crm-g200 rounded-xl overflow-hidden">
+              <div className="px-4 py-3 border-b border-crm-g200 flex items-center justify-between bg-crm-g50">
                 <div className="flex items-center gap-2">
-                  <ShieldAlert className="w-4 h-4 text-amber-600" />
-                  <h2 className="text-sm font-bold text-slate-800">
+                  <ShieldAlert className="w-4 h-4 text-crm-warning" />
+                  <h2 className="text-sm font-bold text-crm-g800">
                     صف تاییدیه‌های مدیریتی ({toPersianDigits(pendingApprovals.length)})
                   </h2>
                 </div>
@@ -760,9 +760,9 @@ export default function MyWorkspaceView({
                   <ArrowLeft className="w-3.5 h-3.5" />
                 </button>
               </div>
-              <div className="divide-y divide-slate-100">
+              <div className="divide-y divide-crm-g100">
                 {pendingApprovals.length === 0 ? (
-                  <div className="p-6 text-center text-xs text-slate-400">
+                  <div className="p-6 text-center text-xs text-crm-g400">
                     در حال حاضر درخواست تایید باز وجود ندارد.
                   </div>
                 ) : (
@@ -772,9 +772,9 @@ export default function MyWorkspaceView({
                       className="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                     >
                       <div className="space-y-0.5">
-                        <div className="text-xs font-bold text-slate-800">{req.entityTitle}</div>
-                        <div className="text-[11px] text-slate-600">{req.reason}</div>
-                        <div className="text-[11px] text-slate-400">
+                        <div className="text-xs font-bold text-crm-g800">{req.entityTitle}</div>
+                        <div className="text-[11px] text-crm-g600">{req.reason}</div>
+                        <div className="text-[11px] text-crm-g400">
                           درخواست‌کننده: {req.requestedByName}
                         </div>
                       </div>
@@ -783,7 +783,7 @@ export default function MyWorkspaceView({
                           type="button"
                           disabled={decidingId === req.id}
                           onClick={() => handleDecideApproval(req.id, 'approved')}
-                          className="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg flex items-center gap-1 cursor-pointer"
+                          className="px-2.5 py-1.5 bg-crm-success hover:bg-crm-success text-white text-xs font-semibold rounded-lg flex items-center gap-1 cursor-pointer"
                         >
                           <CheckCircle2 className="w-3.5 h-3.5" />
                           <span>تایید</span>
@@ -792,7 +792,7 @@ export default function MyWorkspaceView({
                           type="button"
                           disabled={decidingId === req.id}
                           onClick={() => handleDecideApproval(req.id, 'rejected')}
-                          className="px-2.5 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold rounded-lg flex items-center gap-1 cursor-pointer"
+                          className="px-2.5 py-1.5 bg-crm-danger-soft hover:bg-crm-danger-soft text-crm-danger border border-crm-danger-soft text-xs font-semibold rounded-lg flex items-center gap-1 cursor-pointer"
                         >
                           <XCircle className="w-3.5 h-3.5" />
                           <span>رد</span>
@@ -806,11 +806,11 @@ export default function MyWorkspaceView({
           )}
 
           {/* Recent Open Inquiries */}
-          <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-            <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+          <div className="bg-white border border-crm-g200 rounded-xl overflow-hidden">
+            <div className="px-4 py-3 border-b border-crm-g200 flex items-center justify-between bg-crm-g50">
               <div className="flex items-center gap-2">
                 <Inbox className="w-4 h-4 text-[#E56B1E]" />
-                <h2 className="text-sm font-bold text-slate-800">
+                <h2 className="text-sm font-bold text-crm-g800">
                   استعلام‌های باز و نیازمند پیگیری
                 </h2>
               </div>
@@ -823,9 +823,9 @@ export default function MyWorkspaceView({
                 <ArrowLeft className="w-3.5 h-3.5" />
               </button>
             </div>
-            <div className="divide-y divide-slate-100">
+            <div className="divide-y divide-crm-g100">
               {openInquiries.length === 0 ? (
-                <div className="p-6 text-center text-xs text-slate-400">
+                <div className="p-6 text-center text-xs text-crm-g400">
                   استعلام بازی ثبت نشده است.
                 </div>
               ) : (
@@ -835,23 +835,23 @@ export default function MyWorkspaceView({
                   return (
                     <div
                       key={inq.id}
-                      className="p-3.5 flex items-center justify-between gap-3 hover:bg-slate-50"
+                      className="p-3.5 flex items-center justify-between gap-3 hover:bg-crm-g50"
                     >
                       <div className="min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
-                          <span className="font-mono text-xs font-bold text-slate-700">
+                          <span className="font-mono text-xs font-bold text-crm-g700">
                             {inq.code}
                           </span>
-                          <span className="text-xs font-semibold text-slate-900 truncate">
+                          <span className="text-xs font-semibold text-crm-g900 truncate">
                             {inq.customerName}
                           </span>
                           {isOverdue && (
-                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200 font-semibold">
+                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-crm-danger-soft text-crm-danger border border-crm-danger-soft font-semibold">
                               تأخیر SLA
                             </span>
                           )}
                         </div>
-                        <div className="text-[11px] text-slate-500 mt-0.5">
+                        <div className="text-[11px] text-crm-g500 mt-0.5">
                           کانال: {inq.channel} | مسئول: {inq.assignedExpert || 'تعیین‌نشده'} |{' '}
                           {toPersianDigits((inq.items || []).length)} قلم
                         </div>
@@ -859,7 +859,7 @@ export default function MyWorkspaceView({
                       <button
                         type="button"
                         onClick={() => onNavigate('inquiries')}
-                        className="px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg hover:bg-white text-slate-700 cursor-pointer flex-shrink-0"
+                        className="px-2.5 py-1.5 text-xs border border-crm-g200 rounded-lg hover:bg-white text-crm-g700 cursor-pointer flex-shrink-0"
                       >
                         بررسی
                       </button>
@@ -871,11 +871,11 @@ export default function MyWorkspaceView({
           </div>
 
           {/* Pending Activities */}
-          <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-            <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+          <div className="bg-white border border-crm-g200 rounded-xl overflow-hidden">
+            <div className="px-4 py-3 border-b border-crm-g200 flex items-center justify-between bg-crm-g50">
               <div className="flex items-center gap-2">
-                <Clock className="w-4 h-4 text-amber-600" />
-                <h2 className="text-sm font-bold text-slate-800">فعالیت‌ها و پیگیری‌های پیش‌رو</h2>
+                <Clock className="w-4 h-4 text-crm-warning" />
+                <h2 className="text-sm font-bold text-crm-g800">فعالیت‌ها و پیگیری‌های پیش‌رو</h2>
               </div>
               <button
                 type="button"
@@ -886,9 +886,9 @@ export default function MyWorkspaceView({
                 <ArrowLeft className="w-3.5 h-3.5" />
               </button>
             </div>
-            <div className="divide-y divide-slate-100">
+            <div className="divide-y divide-crm-g100">
               {pendingActivities.length === 0 ? (
-                <div className="p-6 text-center text-xs text-slate-400">
+                <div className="p-6 text-center text-xs text-crm-g400">
                   فعالیت باز یا عقب‌افتاده‌ای ندارید.
                 </div>
               ) : (
@@ -898,13 +898,13 @@ export default function MyWorkspaceView({
                     className="p-3.5 flex items-center justify-between gap-3 text-xs"
                   >
                     <div>
-                      <div className="font-semibold text-slate-800">{act.title}</div>
-                      <div className="text-[11px] text-slate-500 mt-0.5">
+                      <div className="font-semibold text-crm-g800">{act.title}</div>
+                      <div className="text-[11px] text-crm-g500 mt-0.5">
                         {act.personName || act.companyName || 'عمومی'} — {act.date}{' '}
                         {act.time ? `ساعت ${toPersianDigits(act.time)}` : ''}
                       </div>
                     </div>
-                    <span className="text-[11px] px-2 py-0.5 rounded bg-slate-100 text-slate-600">
+                    <span className="text-[11px] px-2 py-0.5 rounded bg-crm-g100 text-crm-g600">
                       {act.owner}
                     </span>
                   </div>
@@ -917,9 +917,9 @@ export default function MyWorkspaceView({
         {/* Right Side Column: Operational Alerts & Data-Driven Insights */}
         <div className="space-y-5">
           {/* Operational Department Alerts */}
-          <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3">
-            <h2 className="text-sm font-bold text-slate-800 flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4 text-amber-600" />
+          <div className="bg-white border border-crm-g200 rounded-xl p-4 space-y-3">
+            <h2 className="text-sm font-bold text-crm-g800 flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 text-crm-warning" />
               <span>وضعیت عملیاتی واحدها</span>
             </h2>
             <div className="space-y-2 text-xs">
@@ -927,13 +927,13 @@ export default function MyWorkspaceView({
                 <button
                   type="button"
                   onClick={() => onNavigate('finance')}
-                  className="w-full p-3 rounded-lg border border-slate-200 hover:border-[#E56B1E] flex items-center justify-between text-right cursor-pointer"
+                  className="w-full p-3 rounded-lg border border-crm-g200 hover:border-[#E56B1E] flex items-center justify-between text-right cursor-pointer"
                 >
-                  <span className="flex items-center gap-2 text-slate-700 font-medium">
-                    <CreditCard className="w-4 h-4 text-blue-600" />
+                  <span className="flex items-center gap-2 text-crm-g700 font-medium">
+                    <CreditCard className="w-4 h-4 text-crm-info" />
                     پرداخت‌های در انتظار تایید مالی
                   </span>
-                  <span className="font-bold tabular-nums text-slate-900">
+                  <span className="font-bold tabular-nums text-crm-g900">
                     {toPersianDigits(pendingPayments.length)}
                   </span>
                 </button>
@@ -941,26 +941,26 @@ export default function MyWorkspaceView({
               <button
                 type="button"
                 onClick={() => onNavigate('orders')}
-                className="w-full p-3 rounded-lg border border-slate-200 hover:border-[#E56B1E] flex items-center justify-between text-right cursor-pointer"
+                className="w-full p-3 rounded-lg border border-crm-g200 hover:border-[#E56B1E] flex items-center justify-between text-right cursor-pointer"
               >
-                <span className="flex items-center gap-2 text-slate-700 font-medium">
-                  <Package className="w-4 h-4 text-amber-600" />
+                <span className="flex items-center gap-2 text-crm-g700 font-medium">
+                  <Package className="w-4 h-4 text-crm-warning" />
                   اقلام دارای کسری / نیازمند تأمین
                 </span>
-                <span className="font-bold tabular-nums text-slate-900">
+                <span className="font-bold tabular-nums text-crm-g900">
                   {toPersianDigits(shortageSupply.length)}
                 </span>
               </button>
               <button
                 type="button"
                 onClick={() => onNavigate('orders')}
-                className="w-full p-3 rounded-lg border border-slate-200 hover:border-[#E56B1E] flex items-center justify-between text-right cursor-pointer"
+                className="w-full p-3 rounded-lg border border-crm-g200 hover:border-[#E56B1E] flex items-center justify-between text-right cursor-pointer"
               >
-                <span className="flex items-center gap-2 text-slate-700 font-medium">
-                  <Truck className="w-4 h-4 text-rose-600" />
+                <span className="flex items-center gap-2 text-crm-g700 font-medium">
+                  <Truck className="w-4 h-4 text-crm-danger" />
                   مرسوله‌های دارای تأخیر ارسال
                 </span>
-                <span className="font-bold tabular-nums text-slate-900">
+                <span className="font-bold tabular-nums text-crm-g900">
                   {toPersianDigits(delayedShipments.length)}
                 </span>
               </button>
@@ -968,45 +968,45 @@ export default function MyWorkspaceView({
           </div>
 
           {/* Data-Driven Smart Insights */}
-          <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3">
-            <h2 className="text-sm font-bold text-slate-800 flex items-center gap-2">
+          <div className="bg-white border border-crm-g200 rounded-xl p-4 space-y-3">
+            <h2 className="text-sm font-bold text-crm-g800 flex items-center gap-2">
               <TrendingUp className="w-4 h-4 text-[#E56B1E]" />
               <span>تحلیل هوشمند فروش و مشتریان</span>
             </h2>
             {!insights ? (
-              <div className="text-xs text-slate-400 py-4 text-center">
+              <div className="text-xs text-crm-g400 py-4 text-center">
                 در حال محاسبه شاخص‌های واقعی...
               </div>
             ) : insights.dataSufficiency !== 'sufficient' ? (
-              <div className="bg-slate-50 border border-slate-200 rounded-lg p-3.5 text-xs text-slate-600 leading-relaxed space-y-1.5">
-                <div className="font-bold text-slate-800">اطلاعات کافی نیست</div>
+              <div className="bg-crm-g50 border border-crm-g200 rounded-lg p-3.5 text-xs text-crm-g600 leading-relaxed space-y-1.5">
+                <div className="font-bold text-crm-g800">اطلاعات کافی نیست</div>
                 <p>
                   {insights.insufficientDataMessage ||
                     'پس از ثبت حداقل ۳ سفارش قطعی، تحلیل‌های روند خرید دقیق‌تر می‌شوند.'}
                 </p>
-                <div className="pt-1 text-[11px] text-slate-500">
+                <div className="pt-1 text-[11px] text-crm-g500">
                   سفارش‌های قطعی فعلی: {toPersianDigits(insights.salesSummary?.confirmedOrdersCount || 0)}
                 </div>
               </div>
             ) : (
               <div className="space-y-2.5 text-xs">
                 {canViewFinancials && (
-                  <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 flex items-center justify-between">
-                    <span className="text-emerald-900 font-medium">مجموع فروش قطعی</span>
-                    <span className="font-bold text-emerald-900 tabular-nums">
+                  <div className="p-3 rounded-lg bg-crm-success-soft border border-crm-success-soft flex items-center justify-between">
+                    <span className="text-crm-success font-medium">مجموع فروش قطعی</span>
+                    <span className="font-bold text-crm-success tabular-nums">
                       {formatPersianNumber(insights.salesSummary?.confirmedSalesAmount || 0)} تومان
                     </span>
                   </div>
                 )}
                 {canViewFinancials && (
-                  <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-between">
-                    <span className="text-slate-700">پیش‌فاکتورهای باز (جدا از فروش قطعی)</span>
-                    <span className="font-bold text-slate-900 tabular-nums">
+                  <div className="p-3 rounded-lg bg-crm-g50 border border-crm-g200 flex items-center justify-between">
+                    <span className="text-crm-g700">پیش‌فاکتورهای باز (جدا از فروش قطعی)</span>
+                    <span className="font-bold text-crm-g900 tabular-nums">
                       {formatPersianNumber(insights.salesSummary?.proformaPipelineAmount || 0)} تومان
                     </span>
                   </div>
                 )}
-                <div className="text-[11px] text-slate-500">
+                <div className="text-[11px] text-crm-g500">
                   {insights.salesSummary?.note}
                 </div>
               </div>

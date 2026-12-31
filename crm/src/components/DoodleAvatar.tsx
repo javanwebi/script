@@ -28,7 +28,7 @@ export default function DoodleAvatar({
           {/* Main tall building sketchy outline */}
           <path
             d="M 45 22 L 72 22 C 73 22, 74 23, 74 25 L 74 82 L 43 82 L 43 25 C 43 23, 44 22, 45 22 Z"
-            stroke="#1E293B"
+            stroke="#2E2F33"
             strokeWidth="2.2"
             strokeLinecap="round"
             strokeLinejoin="round"
@@ -36,19 +36,19 @@ export default function DoodleAvatar({
           {/* Front smaller building sketchy outline */}
           <path
             d="M 28 42 L 50 42 C 51 42, 52 43, 52 45 L 52 82 L 26 82 L 26 45 C 26 43, 27 42, 28 42 Z"
-            stroke="#1E293B"
+            stroke="#2E2F33"
             strokeWidth="2.2"
             strokeLinecap="round"
             strokeLinejoin="round"
           />
           {/* Building windows and details */}
-          <line x1="33" y1="52" x2="44" y2="52" stroke="#1E293B" strokeWidth="1.8" strokeLinecap="round" />
-          <line x1="33" y1="62" x2="44" y2="62" stroke="#1E293B" strokeWidth="1.8" strokeLinecap="round" />
-          <line x1="56" y1="32" x2="66" y2="32" stroke="#1E293B" strokeWidth="1.8" strokeLinecap="round" />
-          <line x1="56" y1="42" x2="66" y2="42" stroke="#1E293B" strokeWidth="1.8" strokeLinecap="round" />
-          <line x1="56" y1="52" x2="66" y2="52" stroke="#1E293B" strokeWidth="1.8" strokeLinecap="round" />
+          <line x1="33" y1="52" x2="44" y2="52" stroke="#2E2F33" strokeWidth="1.8" strokeLinecap="round" />
+          <line x1="33" y1="62" x2="44" y2="62" stroke="#2E2F33" strokeWidth="1.8" strokeLinecap="round" />
+          <line x1="56" y1="32" x2="66" y2="32" stroke="#2E2F33" strokeWidth="1.8" strokeLinecap="round" />
+          <line x1="56" y1="42" x2="66" y2="42" stroke="#2E2F33" strokeWidth="1.8" strokeLinecap="round" />
+          <line x1="56" y1="52" x2="66" y2="52" stroke="#2E2F33" strokeWidth="1.8" strokeLinecap="round" />
           {/* Ground baseline */}
-          <line x1="20" y1="82" x2="80" y2="82" stroke="#1E293B" strokeWidth="2.2" strokeLinecap="round" />
+          <line x1="20" y1="82" x2="80" y2="82" stroke="#2E2F33" strokeWidth="2.2" strokeLinecap="round" />
         </svg>
       </div>
     );

@@ -759,36 +759,36 @@ export default function SettingsGeneralPanels({
   };
 
   return (
-    <div className="flex-1 bg-[#f8fafc] p-6 text-right font-sans text-xs select-none" dir="rtl">
+    <div className="flex-1 bg-[#F6F6F7] p-6 text-right font-sans text-xs select-none" dir="rtl">
       {/* 1. تیکتینگ (Ticketing) */}
       {activeTab === 'ticketing' && (
         <div className="max-w-5xl mx-auto space-y-6">
-          <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+          <div className="flex items-center justify-between border-b border-crm-g200 pb-3">
             <div>
-              <h2 className="text-base font-bold text-slate-800 flex items-center gap-2">
-                <Ticket className="w-5 h-5 text-[#009688]" />
+              <h2 className="text-base font-bold text-crm-g800 flex items-center gap-2">
+                <Ticket className="w-5 h-5 text-[#E56B1E]" />
                 <span>تنظیمات تیکتینگ، دپارتمان‌ها و SLA پشتیبانی</span>
               </h2>
-              <p className="text-slate-500 text-xs mt-0.5">
+              <p className="text-crm-g500 text-xs mt-0.5">
                 مدیریت دپارتمان‌های پاسخگویی، زمان تعهد پاسخ (SLA) و ثبت مستقیم تیکت‌های پشتیبانی مشتریان
               </p>
             </div>
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-4">
-              <h3 className="font-bold text-slate-800">دپارتمان‌های تیکتینگ و پشتیبانی</h3>
+            <div className="bg-white rounded-xl border border-crm-g200 p-4 space-y-4">
+              <h3 className="font-bold text-crm-g800">دپارتمان‌های تیکتینگ و پشتیبانی</h3>
               <form onSubmit={handleAddTicketDept} className="flex gap-2">
                 <input
                   type="text"
                   value={newTicketDept}
                   onChange={(e) => setNewTicketDept(e.target.value)}
                   placeholder="نام دپارتمان جدید (مثلاً: واحد کنترل کیفیت)..."
-                  className="flex-1 px-3 py-1.5 border border-slate-300 rounded-lg"
+                  className="flex-1 px-3 py-1.5 border border-crm-g300 rounded-lg"
                 />
                 <button
                   type="submit"
-                  className="px-4 py-1.5 bg-[#009688] hover:bg-[#00796b] text-white font-bold rounded-lg cursor-pointer"
+                  className="px-4 py-1.5 bg-[#E56B1E] hover:bg-[#CC5C15] text-white font-bold rounded-lg cursor-pointer"
                 >
                   افزودن
                 </button>
@@ -797,13 +797,13 @@ export default function SettingsGeneralPanels({
                 {ticketingConfig.departments.map((dept) => (
                   <span
                     key={dept}
-                    className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-100 border border-slate-200 text-slate-800 font-semibold"
+                    className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-crm-g100 border border-crm-g200 text-crm-g800 font-semibold"
                   >
                     <span>{dept}</span>
                     <button
                       type="button"
                       onClick={() => handleRemoveTicketDept(dept)}
-                      className="text-slate-400 hover:text-rose-600 cursor-pointer"
+                      className="text-crm-g400 hover:text-crm-danger cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -811,34 +811,34 @@ export default function SettingsGeneralPanels({
                 ))}
               </div>
 
-              <div className="grid grid-cols-2 gap-3 pt-2 border-t border-slate-100">
+              <div className="grid grid-cols-2 gap-3 pt-2 border-t border-crm-g100">
                 <div>
-                  <label className="block text-[11px] text-slate-600 mb-1">سقف SLA تیکت فوری (ساعت)</label>
+                  <label className="block text-[11px] text-crm-g600 mb-1">سقف SLA تیکت فوری (ساعت)</label>
                   <input
                     type="number"
                     value={ticketingConfig.slaHoursUrgent}
                     onChange={(e) =>
                       setTicketingConfig({ ...ticketingConfig, slaHoursUrgent: Number(e.target.value) || 4 })
                     }
-                    className="w-full px-3 py-1.5 border border-slate-300 rounded-lg"
+                    className="w-full px-3 py-1.5 border border-crm-g300 rounded-lg"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] text-slate-600 mb-1">سقف SLA تیکت عادی (ساعت)</label>
+                  <label className="block text-[11px] text-crm-g600 mb-1">سقف SLA تیکت عادی (ساعت)</label>
                   <input
                     type="number"
                     value={ticketingConfig.slaHoursNormal}
                     onChange={(e) =>
                       setTicketingConfig({ ...ticketingConfig, slaHoursNormal: Number(e.target.value) || 24 })
                     }
-                    className="w-full px-3 py-1.5 border border-slate-300 rounded-lg"
+                    className="w-full px-3 py-1.5 border border-crm-g300 rounded-lg"
                   />
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => persistLists({ ticketingConfig }, 'تنظیمات SLA تیکتینگ ذخیره شد.')}
-                className="w-full py-2 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-lg cursor-pointer"
+                className="w-full py-2 bg-crm-g900 hover:bg-crm-g800 text-white font-bold rounded-lg cursor-pointer"
               >
                 ذخیره تنظیمات SLA
               </button>
@@ -846,26 +846,26 @@ export default function SettingsGeneralPanels({
 
             <form
               onSubmit={handleCreateSupportTicket}
-              className="bg-white rounded-xl border border-slate-200 p-4 space-y-3"
+              className="bg-white rounded-xl border border-crm-g200 p-4 space-y-3"
             >
-              <h3 className="font-bold text-slate-800">ثبت تیکت پشتیبانی جدید برای مشتری</h3>
+              <h3 className="font-bold text-crm-g800">ثبت تیکت پشتیبانی جدید برای مشتری</h3>
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
-                  <label className="block text-[11px] text-slate-600 mb-1">نام مشتری / شرکت</label>
+                  <label className="block text-[11px] text-crm-g600 mb-1">نام مشتری / شرکت</label>
                   <input
                     type="text"
                     value={ticketContactName}
                     onChange={(e) => setTicketContactName(e.target.value)}
                     placeholder="مثلاً: کاشی مرجان"
-                    className="w-full px-3 py-1.5 border border-slate-300 rounded-lg"
+                    className="w-full px-3 py-1.5 border border-crm-g300 rounded-lg"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] text-slate-600 mb-1">اولویت رسیدگی</label>
+                  <label className="block text-[11px] text-crm-g600 mb-1">اولویت رسیدگی</label>
                   <select
                     value={ticketPriority}
                     onChange={(e) => setTicketPriority(e.target.value as any)}
-                    className="w-full px-3 py-1.5 border border-slate-300 rounded-lg bg-white"
+                    className="w-full px-3 py-1.5 border border-crm-g300 rounded-lg bg-white"
                   >
                     <option value="low">کم</option>
                     <option value="medium">متوسط</option>
@@ -875,41 +875,41 @@ export default function SettingsGeneralPanels({
                 </div>
               </div>
               <div>
-                <label className="block text-[11px] text-slate-600 mb-1">موضوع تیکت</label>
+                <label className="block text-[11px] text-crm-g600 mb-1">موضوع تیکت</label>
                 <input
                   type="text"
                   value={ticketSubject}
                   onChange={(e) => setTicketSubject(e.target.value)}
                   placeholder="مثلاً: استعلام مشخصات فنی غلتک آلومینایی..."
-                  className="w-full px-3 py-1.5 border border-slate-300 rounded-lg"
+                  className="w-full px-3 py-1.5 border border-crm-g300 rounded-lg"
                 />
               </div>
               <div>
-                <label className="block text-[11px] text-slate-600 mb-1">شرح پیام مشتری</label>
+                <label className="block text-[11px] text-crm-g600 mb-1">شرح پیام مشتری</label>
                 <textarea
                   rows={2}
                   value={ticketMessage}
                   onChange={(e) => setTicketMessage(e.target.value)}
                   placeholder="توضیحات تکمیلی..."
-                  className="w-full px-3 py-1.5 border border-slate-300 rounded-lg"
+                  className="w-full px-3 py-1.5 border border-crm-g300 rounded-lg"
                 />
               </div>
               <button
                 type="submit"
-                className="w-full py-2 bg-[#009688] hover:bg-[#00796b] text-white font-bold rounded-lg cursor-pointer"
+                className="w-full py-2 bg-[#E56B1E] hover:bg-[#CC5C15] text-white font-bold rounded-lg cursor-pointer"
               >
                 ثبت تیکت در سیستم
               </button>
             </form>
           </div>
 
-          <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
-            <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 font-bold text-slate-700 flex justify-between">
+          <div className="bg-white rounded-xl border border-crm-g200 overflow-hidden">
+            <div className="px-4 py-3 bg-crm-g50 border-b border-crm-g200 font-bold text-crm-g700 flex justify-between">
               <span>تیکت‌های ثبت‌شده در سیستم ({toPersianDigits(bootstrap?.supportTickets?.length || 0)})</span>
             </div>
             <table className="w-full text-right">
               <thead>
-                <tr className="border-b border-slate-200 text-slate-600 bg-slate-50/50">
+                <tr className="border-b border-crm-g200 text-crm-g600 bg-crm-g50/50">
                   <th className="p-3">کد تیکت</th>
                   <th className="p-3">موضوع</th>
                   <th className="p-3">مشتری</th>
@@ -917,19 +917,19 @@ export default function SettingsGeneralPanels({
                   <th className="p-3">وضعیت</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-crm-g100">
                 {(bootstrap?.supportTickets || []).map((t) => (
-                  <tr key={t.id} className="hover:bg-slate-50">
-                    <td className="p-3 font-mono font-bold text-slate-700">{t.ticketNo}</td>
-                    <td className="p-3 font-bold text-slate-800">{t.subject}</td>
-                    <td className="p-3 text-slate-600">{t.contactName}</td>
+                  <tr key={t.id} className="hover:bg-crm-g50">
+                    <td className="p-3 font-mono font-bold text-crm-g700">{t.ticketNo}</td>
+                    <td className="p-3 font-bold text-crm-g800">{t.subject}</td>
+                    <td className="p-3 text-crm-g600">{t.contactName}</td>
                     <td className="p-3">
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-crm-warning-soft text-crm-warning border border-crm-warning-soft">
                         {t.priority}
                       </span>
                     </td>
                     <td className="p-3">
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-crm-success-soft text-crm-success border border-crm-success-soft">
                         {t.status}
                       </span>
                     </td>
@@ -944,13 +944,13 @@ export default function SettingsGeneralPanels({
       {/* 2. اتومیشن (Automation) */}
       {activeTab === 'automation' && (
         <div className="max-w-5xl mx-auto space-y-6">
-          <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+          <div className="flex items-center justify-between border-b border-crm-g200 pb-3">
             <div>
-              <h2 className="text-base font-bold text-slate-800 flex items-center gap-2">
-                <Workflow className="w-5 h-5 text-[#009688]" />
+              <h2 className="text-base font-bold text-crm-g800 flex items-center gap-2">
+                <Workflow className="w-5 h-5 text-[#E56B1E]" />
                 <span>موتور اتومیشن و گردش‌کار هوشمند CRM</span>
               </h2>
-              <p className="text-slate-500 text-xs mt-0.5">
+              <p className="text-crm-g500 text-xs mt-0.5">
                 تعریف قوانین خودکار برای پیگیری پیش‌فاکتورهای منقضی، سررسید چک‌ها و استعلام‌های بی‌پاسخ
               </p>
             </div>
@@ -958,7 +958,7 @@ export default function SettingsGeneralPanels({
               type="button"
               disabled={autoRunning}
               onClick={handleRunAutomationsNow}
-              className="px-4 py-2 bg-[#1c2841] hover:bg-[#27385a] text-white font-bold rounded-lg flex items-center gap-1.5 cursor-pointer"
+              className="px-4 py-2 bg-[#2E2F33] hover:bg-[#2E2F33] text-white font-bold rounded-lg flex items-center gap-1.5 cursor-pointer"
             >
               <Play className="w-3.5 h-3.5" />
               <span>{autoRunning ? 'در حال اجرا...' : 'اجرای فوری قوانین اتومیشن'}</span>
@@ -967,24 +967,24 @@ export default function SettingsGeneralPanels({
 
           <form
             onSubmit={handleCreateAutomation}
-            className="bg-white rounded-xl border border-slate-200 p-4 grid grid-cols-1 md:grid-cols-4 gap-3 items-end"
+            className="bg-white rounded-xl border border-crm-g200 p-4 grid grid-cols-1 md:grid-cols-4 gap-3 items-end"
           >
             <div>
-              <label className="block text-[11px] text-slate-600 mb-1">عنوان قانون اتومیشن</label>
+              <label className="block text-[11px] text-crm-g600 mb-1">عنوان قانون اتومیشن</label>
               <input
                 type="text"
                 value={autoRuleName}
                 onChange={(e) => setAutoRuleName(e.target.value)}
                 placeholder="مثلاً: هشدار پیگیری پیش‌فاکتور..."
-                className="w-full px-3 py-1.5 border border-slate-300 rounded-lg"
+                className="w-full px-3 py-1.5 border border-crm-g300 rounded-lg"
               />
             </div>
             <div>
-              <label className="block text-[11px] text-slate-600 mb-1">رویداد آغازگر (Trigger)</label>
+              <label className="block text-[11px] text-crm-g600 mb-1">رویداد آغازگر (Trigger)</label>
               <select
                 value={autoTriggerType}
                 onChange={(e) => setAutoTriggerType(e.target.value as any)}
-                className="w-full px-3 py-1.5 border border-slate-300 rounded-lg bg-white"
+                className="w-full px-3 py-1.5 border border-crm-g300 rounded-lg bg-white"
               >
                 <option value="inquiry_unanswered">استعلام بی‌پاسخ بیش از ۲۴ ساعت</option>
                 <option value="proforma_expired">انقضای اعتبار پیش‌فاکتور</option>
@@ -993,11 +993,11 @@ export default function SettingsGeneralPanels({
               </select>
             </div>
             <div>
-              <label className="block text-[11px] text-slate-600 mb-1">اقدام خودکار (Action)</label>
+              <label className="block text-[11px] text-crm-g600 mb-1">اقدام خودکار (Action)</label>
               <select
                 value={autoActionType}
                 onChange={(e) => setAutoActionType(e.target.value as any)}
-                className="w-full px-3 py-1.5 border border-slate-300 rounded-lg bg-white"
+                className="w-full px-3 py-1.5 border border-crm-g300 rounded-lg bg-white"
               >
                 <option value="create_activity">ایجاد فعالیت پیگیری برای کارشناس</option>
                 <option value="send_notification">ارسال اعلان فوری در میز کار</option>
@@ -1006,16 +1006,16 @@ export default function SettingsGeneralPanels({
             </div>
             <button
               type="submit"
-              className="py-2 bg-[#009688] hover:bg-[#00796b] text-white font-bold rounded-lg cursor-pointer"
+              className="py-2 bg-[#E56B1E] hover:bg-[#CC5C15] text-white font-bold rounded-lg cursor-pointer"
             >
               افزودن قانون جدید
             </button>
           </form>
 
-          <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+          <div className="bg-white rounded-xl border border-crm-g200 overflow-hidden">
             <table className="w-full text-right">
               <thead>
-                <tr className="bg-slate-50 border-b border-slate-200 font-bold text-slate-700">
+                <tr className="bg-crm-g50 border-b border-crm-g200 font-bold text-crm-g700">
                   <th className="p-3">عنوان قانون</th>
                   <th className="p-3">شرط اجرا</th>
                   <th className="p-3">عملیات خودکار</th>
@@ -1023,21 +1023,21 @@ export default function SettingsGeneralPanels({
                   <th className="p-3 text-center">وضعیت</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-crm-g100">
                 {(bootstrap?.automationRules || []).map((rule) => (
-                  <tr key={rule.id} className="hover:bg-slate-50">
-                    <td className="p-3 font-bold text-slate-800">{rule.name}</td>
-                    <td className="p-3 font-mono text-slate-600">{rule.triggerType}</td>
-                    <td className="p-3 font-mono text-slate-600">{rule.actionType}</td>
-                    <td className="p-3 font-bold text-teal-700">{toPersianDigits(rule.executionCount || 0)} بار</td>
+                  <tr key={rule.id} className="hover:bg-crm-g50">
+                    <td className="p-3 font-bold text-crm-g800">{rule.name}</td>
+                    <td className="p-3 font-mono text-crm-g600">{rule.triggerType}</td>
+                    <td className="p-3 font-mono text-crm-g600">{rule.actionType}</td>
+                    <td className="p-3 font-bold text-crm-brand-hover">{toPersianDigits(rule.executionCount || 0)} بار</td>
                     <td className="p-3 text-center">
                       <button
                         type="button"
                         onClick={() => handleToggleAutomation(rule.id, rule.isActive)}
                         className={`px-3 py-1 rounded-full text-[11px] font-bold cursor-pointer ${
                           rule.isActive
-                            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                            : 'bg-slate-100 text-slate-500 border border-slate-200'
+                            ? 'bg-crm-success-soft text-crm-success border border-crm-success-soft'
+                            : 'bg-crm-g100 text-crm-g500 border border-crm-g200'
                         }`}
                       >
                         {rule.isActive ? 'فعال' : 'غیرفعال'}
@@ -1054,52 +1054,52 @@ export default function SettingsGeneralPanels({
       {/* 3. رزرواسیون (Reservation) */}
       {activeTab === 'reservation' && (
         <div className="max-w-5xl mx-auto space-y-6">
-          <div className="border-b border-slate-200 pb-3">
-            <h2 className="text-base font-bold text-slate-800 flex items-center gap-2">
-              <CalendarClock className="w-5 h-5 text-[#009688]" />
+          <div className="border-b border-crm-g200 pb-3">
+            <h2 className="text-base font-bold text-crm-g800 flex items-center gap-2">
+              <CalendarClock className="w-5 h-5 text-[#E56B1E]" />
               <span>سیستم رزرواسیون جلسات مشاوره فنی و بازدید کارخانه</span>
             </h2>
-            <p className="text-slate-500 text-xs mt-0.5">
+            <p className="text-crm-g500 text-xs mt-0.5">
               تعریف بازه‌های زمانی مشاوره و ثبت نوبت برای مشتریان (همراه با ثبت خودکار در تقویم فعالیت‌های CRM)
             </p>
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <form onSubmit={handleAddSlot} className="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
-              <h3 className="font-bold text-slate-800">تعریف بازه زمانی جدید</h3>
+            <form onSubmit={handleAddSlot} className="bg-white rounded-xl border border-crm-g200 p-4 space-y-3">
+              <h3 className="font-bold text-crm-g800">تعریف بازه زمانی جدید</h3>
               <div>
-                <label className="block text-[11px] text-slate-600 mb-1">عنوان جلسه / خدمت</label>
+                <label className="block text-[11px] text-crm-g600 mb-1">عنوان جلسه / خدمت</label>
                 <input
                   type="text"
                   value={newSlotTitle}
                   onChange={(e) => setNewSlotTitle(e.target.value)}
                   placeholder="مثلاً: مشاوره خط لعاب و بدنه سرامیک"
-                  className="w-full px-3 py-1.5 border border-slate-300 rounded-lg"
+                  className="w-full px-3 py-1.5 border border-crm-g300 rounded-lg"
                 />
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="block text-[11px] text-slate-600 mb-1">روزهای هفته</label>
+                  <label className="block text-[11px] text-crm-g600 mb-1">روزهای هفته</label>
                   <input
                     type="text"
                     value={newSlotDay}
                     onChange={(e) => setNewSlotDay(e.target.value)}
-                    className="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg"
+                    className="w-full px-2.5 py-1.5 border border-crm-g300 rounded-lg"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] text-slate-600 mb-1">بازه ساعت</label>
+                  <label className="block text-[11px] text-crm-g600 mb-1">بازه ساعت</label>
                   <input
                     type="text"
                     value={newSlotTimeWindow}
                     onChange={(e) => setNewSlotTimeWindow(e.target.value)}
-                    className="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg"
+                    className="w-full px-2.5 py-1.5 border border-crm-g300 rounded-lg"
                   />
                 </div>
               </div>
               <button
                 type="submit"
-                className="w-full py-2 bg-[#009688] hover:bg-[#00796b] text-white font-bold rounded-lg cursor-pointer"
+                className="w-full py-2 bg-[#E56B1E] hover:bg-[#CC5C15] text-white font-bold rounded-lg cursor-pointer"
               >
                 افزودن بازه رزرواسیون
               </button>
@@ -1107,39 +1107,39 @@ export default function SettingsGeneralPanels({
 
             <form
               onSubmit={handleBookReservation}
-              className="bg-white rounded-xl border border-slate-200 p-4 space-y-3"
+              className="bg-white rounded-xl border border-crm-g200 p-4 space-y-3"
             >
-              <h3 className="font-bold text-slate-800">ثبت نوبت رزرو برای مشتری</h3>
+              <h3 className="font-bold text-crm-g800">ثبت نوبت رزرو برای مشتری</h3>
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
-                  <label className="block text-[11px] text-slate-600 mb-1">نام مشتری / کارخانه</label>
+                  <label className="block text-[11px] text-crm-g600 mb-1">نام مشتری / کارخانه</label>
                   <input
                     type="text"
                     value={bookCustomerName}
                     onChange={(e) => setBookCustomerName(e.target.value)}
                     placeholder="مثلاً: مهندس کریمی - کاشی الوند"
-                    className="w-full px-3 py-1.5 border border-slate-300 rounded-lg"
+                    className="w-full px-3 py-1.5 border border-crm-g300 rounded-lg"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] text-slate-600 mb-1">شماره تماس</label>
+                  <label className="block text-[11px] text-crm-g600 mb-1">شماره تماس</label>
                   <input
                     type="text"
                     dir="ltr"
                     value={bookCustomerPhone}
                     onChange={(e) => setBookCustomerPhone(e.target.value)}
                     placeholder="0912..."
-                    className="w-full px-3 py-1.5 border border-slate-300 rounded-lg font-mono text-left"
+                    className="w-full px-3 py-1.5 border border-crm-g300 rounded-lg font-mono text-left"
                   />
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
-                  <label className="block text-[11px] text-slate-600 mb-1">انتخاب بازه مشاوره</label>
+                  <label className="block text-[11px] text-crm-g600 mb-1">انتخاب بازه مشاوره</label>
                   <select
                     value={bookSlotId}
                     onChange={(e) => setBookSlotId(e.target.value)}
-                    className="w-full px-3 py-1.5 border border-slate-300 rounded-lg bg-white"
+                    className="w-full px-3 py-1.5 border border-crm-g300 rounded-lg bg-white"
                   >
                     {reservationSlots.map((s) => (
                       <option key={s.id} value={s.id}>
@@ -1149,31 +1149,31 @@ export default function SettingsGeneralPanels({
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[11px] text-slate-600 mb-1">تاریخ شمسی</label>
+                  <label className="block text-[11px] text-crm-g600 mb-1">تاریخ شمسی</label>
                   <input
                     type="text"
                     value={bookDateJalali}
                     onChange={(e) => setBookDateJalali(e.target.value)}
-                    className="w-full px-3 py-1.5 border border-slate-300 rounded-lg font-mono"
+                    className="w-full px-3 py-1.5 border border-crm-g300 rounded-lg font-mono"
                   />
                 </div>
               </div>
               <button
                 type="submit"
-                className="w-full py-2 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-lg cursor-pointer"
+                className="w-full py-2 bg-crm-g900 hover:bg-crm-g800 text-white font-bold rounded-lg cursor-pointer"
               >
                 ثبت نوبت و افزودن به تقویم فعالیت‌ها
               </button>
             </form>
           </div>
 
-          <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
-            <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 font-bold text-slate-700">
+          <div className="bg-white rounded-xl border border-crm-g200 overflow-hidden">
+            <div className="px-4 py-3 bg-crm-g50 border-b border-crm-g200 font-bold text-crm-g700">
               نوبت‌های رزرو شده ({toPersianDigits(reservations.length)})
             </div>
             <table className="w-full text-right">
               <thead>
-                <tr className="border-b border-slate-200 text-slate-600 bg-slate-50/50">
+                <tr className="border-b border-crm-g200 text-crm-g600 bg-crm-g50/50">
                   <th className="p-3">مشتری</th>
                   <th className="p-3">شماره تماس</th>
                   <th className="p-3">بازه انتخابی</th>
@@ -1181,24 +1181,24 @@ export default function SettingsGeneralPanels({
                   <th className="p-3">وضعیت</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-crm-g100">
                 {reservations.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="p-6 text-center text-slate-400">
+                    <td colSpan={5} className="p-6 text-center text-crm-g400">
                       هنوز نوبتی ثبت نشده است. از فرم بالا اولین رزرو را ثبت کنید.
                     </td>
                   </tr>
                 ) : (
                   reservations.map((r) => (
-                    <tr key={r.id} className="hover:bg-slate-50">
-                      <td className="p-3 font-bold text-slate-800">{r.customerName}</td>
-                      <td className="p-3 font-mono text-slate-600" dir="ltr">
+                    <tr key={r.id} className="hover:bg-crm-g50">
+                      <td className="p-3 font-bold text-crm-g800">{r.customerName}</td>
+                      <td className="p-3 font-mono text-crm-g600" dir="ltr">
                         {toPersianDigits(r.customerMobile)}
                       </td>
-                      <td className="p-3 text-slate-700">{r.slotTitle}</td>
-                      <td className="p-3 font-mono text-slate-600">{toPersianDigits(r.dateJalali)}</td>
+                      <td className="p-3 text-crm-g700">{r.slotTitle}</td>
+                      <td className="p-3 font-mono text-crm-g600">{toPersianDigits(r.dateJalali)}</td>
                       <td className="p-3">
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-crm-success-soft text-crm-success border border-crm-success-soft">
                           قطعی شده
                         </span>
                       </td>
@@ -1214,26 +1214,26 @@ export default function SettingsGeneralPanels({
       {/* 4. فیلدها (Custom Fields) */}
       {activeTab === 'fields' && (
         <div className="max-w-5xl mx-auto space-y-6">
-          <div className="border-b border-slate-200 pb-3">
-            <h2 className="text-base font-bold text-slate-800 flex items-center gap-2">
-              <Sliders className="w-5 h-5 text-[#009688]" />
+          <div className="border-b border-crm-g200 pb-3">
+            <h2 className="text-base font-bold text-crm-g800 flex items-center gap-2">
+              <Sliders className="w-5 h-5 text-[#E56B1E]" />
               <span>مدیریت فیلدهای سفارشی پرونده‌ها (اشخاص، معاملات، سفارش‌ها)</span>
             </h2>
-            <p className="text-slate-500 text-xs mt-0.5">
+            <p className="text-crm-g500 text-xs mt-0.5">
               هر فیلدی که در این بخش تعریف کنید، بلافاصله در نمای تمام‌صفحه پرونده مشتریان، معاملات و سفارش‌ها قابل مقداردهی است.
             </p>
           </div>
 
           <form
             onSubmit={handleCreateCustomField}
-            className="bg-white rounded-xl border border-slate-200 p-4 grid grid-cols-1 md:grid-cols-4 gap-3 items-end"
+            className="bg-white rounded-xl border border-crm-g200 p-4 grid grid-cols-1 md:grid-cols-4 gap-3 items-end"
           >
             <div>
-              <label className="block text-[11px] text-slate-600 mb-1">بخش هدف</label>
+              <label className="block text-[11px] text-crm-g600 mb-1">بخش هدف</label>
               <select
                 value={fieldEntityType}
                 onChange={(e) => setFieldEntityType(e.target.value as any)}
-                className="w-full px-3 py-1.5 border border-slate-300 rounded-lg bg-white"
+                className="w-full px-3 py-1.5 border border-crm-g300 rounded-lg bg-white"
               >
                 <option value="contact">اشخاص و شرکت‌ها (مشتریان)</option>
                 <option value="deal">معاملات (کاریز فروش)</option>
@@ -1241,21 +1241,21 @@ export default function SettingsGeneralPanels({
               </select>
             </div>
             <div>
-              <label className="block text-[11px] text-slate-600 mb-1">عنوان فیلد</label>
+              <label className="block text-[11px] text-crm-g600 mb-1">عنوان فیلد</label>
               <input
                 type="text"
                 value={fieldLabel}
                 onChange={(e) => setFieldLabel(e.target.value)}
                 placeholder="مثلاً: ظرفیت کوره / تناژ مصرفی ماهانه"
-                className="w-full px-3 py-1.5 border border-slate-300 rounded-lg"
+                className="w-full px-3 py-1.5 border border-crm-g300 rounded-lg"
               />
             </div>
             <div>
-              <label className="block text-[11px] text-slate-600 mb-1">نوع داده فیلد</label>
+              <label className="block text-[11px] text-crm-g600 mb-1">نوع داده فیلد</label>
               <select
                 value={fieldType}
                 onChange={(e) => setFieldType(e.target.value as any)}
-                className="w-full px-3 py-1.5 border border-slate-300 rounded-lg bg-white"
+                className="w-full px-3 py-1.5 border border-crm-g300 rounded-lg bg-white"
               >
                 <option value="text">متن آزاد</option>
                 <option value="number">عدد / مقدار</option>
@@ -1266,13 +1266,13 @@ export default function SettingsGeneralPanels({
             </div>
             <button
               type="submit"
-              className="py-2 bg-[#009688] hover:bg-[#00796b] text-white font-bold rounded-lg cursor-pointer"
+              className="py-2 bg-[#E56B1E] hover:bg-[#CC5C15] text-white font-bold rounded-lg cursor-pointer"
             >
               ایجاد فیلد سفارشی
             </button>
             {fieldType === 'select' && (
               <div className="md:col-span-4">
-                <label className="block text-[11px] text-slate-600 mb-1">
+                <label className="block text-[11px] text-crm-g600 mb-1">
                   گزینه‌های لیست کشویی (با کاما جدا کنید)
                 </label>
                 <input
@@ -1280,39 +1280,39 @@ export default function SettingsGeneralPanels({
                   value={fieldOptionsRaw}
                   onChange={(e) => setFieldOptionsRaw(e.target.value)}
                   placeholder="مثلاً: کوره رولری, کوره تونلی, پرس هیدرولیک"
-                  className="w-full px-3 py-1.5 border border-slate-300 rounded-lg"
+                  className="w-full px-3 py-1.5 border border-crm-g300 rounded-lg"
                 />
               </div>
             )}
           </form>
 
-          <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+          <div className="bg-white rounded-xl border border-crm-g200 overflow-hidden">
             <table className="w-full text-right">
               <thead>
-                <tr className="bg-slate-50 border-b border-slate-200 font-bold text-slate-700">
+                <tr className="bg-crm-g50 border-b border-crm-g200 font-bold text-crm-g700">
                   <th className="p-3">عنوان فیلد</th>
                   <th className="p-3">بخش مربوطه</th>
                   <th className="p-3">نوع فیلد</th>
                   <th className="p-3 w-20 text-center">حذف</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-crm-g100">
                 {(bootstrap?.customFieldDefinitions || []).map((f) => (
-                  <tr key={f.id} className="hover:bg-slate-50">
-                    <td className="p-3 font-bold text-slate-800">{f.label}</td>
-                    <td className="p-3 text-slate-600">
+                  <tr key={f.id} className="hover:bg-crm-g50">
+                    <td className="p-3 font-bold text-crm-g800">{f.label}</td>
+                    <td className="p-3 text-crm-g600">
                       {f.entityType === 'contact'
                         ? 'اشخاص و شرکت‌ها'
                         : f.entityType === 'deal'
                         ? 'معاملات'
                         : 'سفارش‌ها'}
                     </td>
-                    <td className="p-3 font-mono text-slate-600">{f.fieldType}</td>
+                    <td className="p-3 font-mono text-crm-g600">{f.fieldType}</td>
                     <td className="p-3 text-center">
                       <button
                         type="button"
                         onClick={() => handleDeleteCustomField(f.id)}
-                        className="text-slate-400 hover:text-rose-600 p-1 cursor-pointer"
+                        className="text-crm-g400 hover:text-crm-danger p-1 cursor-pointer"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -1328,94 +1328,94 @@ export default function SettingsGeneralPanels({
       {/* 5. فرم ساز (Form Builder) */}
       {activeTab === 'formBuilder' && (
         <div className="max-w-5xl mx-auto space-y-6">
-          <div className="border-b border-slate-200 pb-3">
-            <h2 className="text-base font-bold text-slate-800 flex items-center gap-2">
-              <FileCode2 className="w-5 h-5 text-[#009688]" />
+          <div className="border-b border-crm-g200 pb-3">
+            <h2 className="text-base font-bold text-crm-g800 flex items-center gap-2">
+              <FileCode2 className="w-5 h-5 text-[#E56B1E]" />
               <span>فرم‌ساز وب (Web-to-Lead) و دریافت خودکار استعلام</span>
             </h2>
-            <p className="text-slate-500 text-xs mt-0.5">
+            <p className="text-crm-g500 text-xs mt-0.5">
               ساخت فرم‌های استعلام آنلاین برای قرارگیری در سایت و لندینگ‌پیج‌ها با ثبت مستقیم سرنخ در کاریز CRM
             </p>
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <form onSubmit={handleCreateWebForm} className="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
-              <h3 className="font-bold text-slate-800">ساخت فرم ورودی جدید</h3>
+            <form onSubmit={handleCreateWebForm} className="bg-white rounded-xl border border-crm-g200 p-4 space-y-3">
+              <h3 className="font-bold text-crm-g800">ساخت فرم ورودی جدید</h3>
               <div>
-                <label className="block text-[11px] text-slate-600 mb-1">عنوان فرم</label>
+                <label className="block text-[11px] text-crm-g600 mb-1">عنوان فرم</label>
                 <input
                   type="text"
                   value={newFormTitle}
                   onChange={(e) => setNewFormTitle(e.target.value)}
                   placeholder="مثلاً: فرم درخواست کاتالوگ و لیست قیمت نمایشگاه"
-                  className="w-full px-3 py-1.5 border border-slate-300 rounded-lg"
+                  className="w-full px-3 py-1.5 border border-crm-g300 rounded-lg"
                 />
               </div>
               <div>
-                <label className="block text-[11px] text-slate-600 mb-1">شیوه آشنایی اختصاص‌یافته</label>
+                <label className="block text-[11px] text-crm-g600 mb-1">شیوه آشنایی اختصاص‌یافته</label>
                 <input
                   type="text"
                   value={newFormSource}
                   onChange={(e) => setNewFormSource(e.target.value)}
-                  className="w-full px-3 py-1.5 border border-slate-300 rounded-lg"
+                  className="w-full px-3 py-1.5 border border-crm-g300 rounded-lg"
                 />
               </div>
               <div>
-                <label className="block text-[11px] text-slate-600 mb-1">فیلدهای فرم (با کاما جدا کنید)</label>
+                <label className="block text-[11px] text-crm-g600 mb-1">فیلدهای فرم (با کاما جدا کنید)</label>
                 <input
                   type="text"
                   value={newFormFields}
                   onChange={(e) => setNewFormFields(e.target.value)}
-                  className="w-full px-3 py-1.5 border border-slate-300 rounded-lg"
+                  className="w-full px-3 py-1.5 border border-crm-g300 rounded-lg"
                 />
               </div>
               <button
                 type="submit"
-                className="w-full py-2 bg-[#009688] hover:bg-[#00796b] text-white font-bold rounded-lg cursor-pointer"
+                className="w-full py-2 bg-[#E56B1E] hover:bg-[#CC5C15] text-white font-bold rounded-lg cursor-pointer"
               >
                 ذخیره و تولید کد فرم
               </button>
             </form>
 
-            <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
-              <h3 className="font-bold text-slate-800">تست زنده ارسال فرم (ثبت واقعی در استعلام‌های CRM)</h3>
+            <div className="bg-white rounded-xl border border-crm-g200 p-4 space-y-3">
+              <h3 className="font-bold text-crm-g800">تست زنده ارسال فرم (ثبت واقعی در استعلام‌های CRM)</h3>
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
-                  <label className="block text-[11px] text-slate-600 mb-1">نام متقاضی</label>
+                  <label className="block text-[11px] text-crm-g600 mb-1">نام متقاضی</label>
                   <input
                     type="text"
                     value={testSubmitName}
                     onChange={(e) => setTestSubmitName(e.target.value)}
                     placeholder="مثلاً: مهندس نادری"
-                    className="w-full px-3 py-1.5 border border-slate-300 rounded-lg"
+                    className="w-full px-3 py-1.5 border border-crm-g300 rounded-lg"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] text-slate-600 mb-1">شماره موبایل</label>
+                  <label className="block text-[11px] text-crm-g600 mb-1">شماره موبایل</label>
                   <input
                     type="text"
                     dir="ltr"
                     value={testSubmitPhone}
                     onChange={(e) => setTestSubmitPhone(e.target.value)}
                     placeholder="0912..."
-                    className="w-full px-3 py-1.5 border border-slate-300 rounded-lg font-mono text-left"
+                    className="w-full px-3 py-1.5 border border-crm-g300 rounded-lg font-mono text-left"
                   />
                 </div>
               </div>
               <div>
-                <label className="block text-[11px] text-slate-600 mb-1">شرح نیاز / کد قطعه</label>
+                <label className="block text-[11px] text-crm-g600 mb-1">شرح نیاز / کد قطعه</label>
                 <input
                   type="text"
                   value={testSubmitNote}
                   onChange={(e) => setTestSubmitNote(e.target.value)}
                   placeholder="مثلاً: استعلام ۲۰۰ عدد غلتک سرامیکی..."
-                  className="w-full px-3 py-1.5 border border-slate-300 rounded-lg"
+                  className="w-full px-3 py-1.5 border border-crm-g300 rounded-lg"
                 />
               </div>
               <button
                 type="button"
                 onClick={() => handleTestWebFormSubmit(webForms[0]?.id || 'wf-1')}
-                className="w-full py-2 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-lg cursor-pointer"
+                className="w-full py-2 bg-crm-g900 hover:bg-crm-g800 text-white font-bold rounded-lg cursor-pointer"
               >
                 ارسال تستی فرم و ایجاد استعلام در CRM
               </button>
@@ -1426,17 +1426,17 @@ export default function SettingsGeneralPanels({
             {webForms.map((form) => (
               <div
                 key={form.id}
-                className="bg-white rounded-xl border border-slate-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                className="bg-white rounded-xl border border-crm-g200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
               >
                 <div className="space-y-1">
-                  <div className="font-bold text-slate-800 text-sm">{form.title}</div>
-                  <div className="text-slate-500 text-[11px]">
-                    کانال ورودی: <span className="font-semibold text-slate-700">{form.defaultLeadSource}</span> | فیلدها:{' '}
+                  <div className="font-bold text-crm-g800 text-sm">{form.title}</div>
+                  <div className="text-crm-g500 text-[11px]">
+                    کانال ورودی: <span className="font-semibold text-crm-g700">{form.defaultLeadSource}</span> | فیلدها:{' '}
                     {form.fields.map((f) => f.label).join('، ')}
                   </div>
                 </div>
                 <div className="flex items-center gap-3">
-                  <span className="px-3 py-1 rounded-full bg-teal-50 text-teal-800 border border-teal-200 font-bold">
+                  <span className="px-3 py-1 rounded-full bg-crm-brand-soft text-crm-brand-hover border border-crm-brand-line font-bold">
                     {toPersianDigits(form.submissionsCount)} ورودی ثبت‌شده
                   </span>
                   <button
@@ -1449,9 +1449,9 @@ export default function SettingsGeneralPanels({
                       onShowToast?.('کد Embed فرم کپی شد.');
                       setTimeout(() => setCopiedFormId(null), 2000);
                     }}
-                    className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg font-bold flex items-center gap-1 cursor-pointer"
+                    className="px-3 py-1.5 bg-crm-g100 hover:bg-crm-g200 text-crm-g700 rounded-lg font-bold flex items-center gap-1 cursor-pointer"
                   >
-                    {copiedFormId === form.id ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                    {copiedFormId === form.id ? <Check className="w-3.5 h-3.5 text-crm-success" /> : <Copy className="w-3.5 h-3.5" />}
                     <span>کپی کد Embed</span>
                   </button>
                 </div>
@@ -1464,41 +1464,41 @@ export default function SettingsGeneralPanels({
       {/* 6. نظرسنجی (Surveys) */}
       {activeTab === 'surveys' && (
         <div className="max-w-5xl mx-auto space-y-6">
-          <div className="border-b border-slate-200 pb-3">
-            <h2 className="text-base font-bold text-slate-800 flex items-center gap-2">
-              <SmilePlus className="w-5 h-5 text-[#009688]" />
+          <div className="border-b border-crm-g200 pb-3">
+            <h2 className="text-base font-bold text-crm-g800 flex items-center gap-2">
+              <SmilePlus className="w-5 h-5 text-[#E56B1E]" />
               <span>نظرسنجی رضایت مشتریان (CSAT & NPS)</span>
             </h2>
-            <p className="text-slate-500 text-xs mt-0.5">
+            <p className="text-crm-g500 text-xs mt-0.5">
               سنجش امتیاز رضایت مشتریان پس از صدور فاکتور و تحویل سفارش همراه با محاسبه زنده میانگین امتیاز
             </p>
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <form onSubmit={handleCreateSurvey} className="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
-              <h3 className="font-bold text-slate-800">تعریف فرم نظرسنجی جدید</h3>
+            <form onSubmit={handleCreateSurvey} className="bg-white rounded-xl border border-crm-g200 p-4 space-y-3">
+              <h3 className="font-bold text-crm-g800">تعریف فرم نظرسنجی جدید</h3>
               <div>
-                <label className="block text-[11px] text-slate-600 mb-1">عنوان نظرسنجی</label>
+                <label className="block text-[11px] text-crm-g600 mb-1">عنوان نظرسنجی</label>
                 <input
                   type="text"
                   value={newSurveyTitle}
                   onChange={(e) => setNewSurveyTitle(e.target.value)}
                   placeholder="مثلاً: ارزیابی کیفیت خدمات پس از فروش"
-                  className="w-full px-3 py-1.5 border border-slate-300 rounded-lg"
+                  className="w-full px-3 py-1.5 border border-crm-g300 rounded-lg"
                 />
               </div>
               <div>
-                <label className="block text-[11px] text-slate-600 mb-1">متن سوال نظرسنجی</label>
+                <label className="block text-[11px] text-crm-g600 mb-1">متن سوال نظرسنجی</label>
                 <input
                   type="text"
                   value={newSurveyQuestion}
                   onChange={(e) => setNewSurveyQuestion(e.target.value)}
-                  className="w-full px-3 py-1.5 border border-slate-300 rounded-lg"
+                  className="w-full px-3 py-1.5 border border-crm-g300 rounded-lg"
                 />
               </div>
               <button
                 type="submit"
-                className="w-full py-2 bg-[#009688] hover:bg-[#00796b] text-white font-bold rounded-lg cursor-pointer"
+                className="w-full py-2 bg-[#E56B1E] hover:bg-[#CC5C15] text-white font-bold rounded-lg cursor-pointer"
               >
                 ایجاد فرم نظرسنجی
               </button>
@@ -1506,26 +1506,26 @@ export default function SettingsGeneralPanels({
 
             <form
               onSubmit={handleRecordSurveyResponse}
-              className="bg-white rounded-xl border border-slate-200 p-4 space-y-3"
+              className="bg-white rounded-xl border border-crm-g200 p-4 space-y-3"
             >
-              <h3 className="font-bold text-slate-800">ثبت امتیاز و نظر مشتری</h3>
+              <h3 className="font-bold text-crm-g800">ثبت امتیاز و نظر مشتری</h3>
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
-                  <label className="block text-[11px] text-slate-600 mb-1">نام مشتری / شرکت</label>
+                  <label className="block text-[11px] text-crm-g600 mb-1">نام مشتری / شرکت</label>
                   <input
                     type="text"
                     value={respCustomerName}
                     onChange={(e) => setRespCustomerName(e.target.value)}
                     placeholder="مثلاً: کاشی سعدی"
-                    className="w-full px-3 py-1.5 border border-slate-300 rounded-lg"
+                    className="w-full px-3 py-1.5 border border-crm-g300 rounded-lg"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] text-slate-600 mb-1">امتیاز رضایت (۱ تا ۵)</label>
+                  <label className="block text-[11px] text-crm-g600 mb-1">امتیاز رضایت (۱ تا ۵)</label>
                   <select
                     value={respScore}
                     onChange={(e) => setRespScore(Number(e.target.value))}
-                    className="w-full px-3 py-1.5 border border-slate-300 rounded-lg bg-white"
+                    className="w-full px-3 py-1.5 border border-crm-g300 rounded-lg bg-white"
                   >
                     <option value={5}>۵ - بسیار عالی</option>
                     <option value={4}>۴ - خوب</option>
@@ -1536,18 +1536,18 @@ export default function SettingsGeneralPanels({
                 </div>
               </div>
               <div>
-                <label className="block text-[11px] text-slate-600 mb-1">نظر تکمیلی مشتری</label>
+                <label className="block text-[11px] text-crm-g600 mb-1">نظر تکمیلی مشتری</label>
                 <input
                   type="text"
                   value={respComment}
                   onChange={(e) => setRespComment(e.target.value)}
                   placeholder="مثلاً: بسته‌بندی عالی و ارسال به موقع بود..."
-                  className="w-full px-3 py-1.5 border border-slate-300 rounded-lg"
+                  className="w-full px-3 py-1.5 border border-crm-g300 rounded-lg"
                 />
               </div>
               <button
                 type="submit"
-                className="w-full py-2 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-lg cursor-pointer"
+                className="w-full py-2 bg-crm-g900 hover:bg-crm-g800 text-white font-bold rounded-lg cursor-pointer"
               >
                 ثبت پاسخ در دیتابیس
               </button>
@@ -1556,35 +1556,35 @@ export default function SettingsGeneralPanels({
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {surveys.map((s) => (
-              <div key={s.id} className="bg-white rounded-xl border border-slate-200 p-4 flex items-center justify-between">
+              <div key={s.id} className="bg-white rounded-xl border border-crm-g200 p-4 flex items-center justify-between">
                 <div>
-                  <div className="font-bold text-slate-800 text-sm">{s.title}</div>
-                  <div className="text-[11px] text-slate-500 mt-1">{s.questionText}</div>
+                  <div className="font-bold text-crm-g800 text-sm">{s.title}</div>
+                  <div className="text-[11px] text-crm-g500 mt-1">{s.questionText}</div>
                 </div>
                 <div className="text-left">
-                  <div className="text-base font-extrabold text-emerald-700">
+                  <div className="text-base font-extrabold text-crm-success">
                     {toPersianDigits(s.averageScore)} / ۵
                   </div>
-                  <div className="text-[11px] text-slate-500">از {toPersianDigits(s.responsesCount)} پاسخ</div>
+                  <div className="text-[11px] text-crm-g500">از {toPersianDigits(s.responsesCount)} پاسخ</div>
                 </div>
               </div>
             ))}
           </div>
 
           {surveyResponses.length > 0 && (
-            <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
-              <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 font-bold text-slate-700">
+            <div className="bg-white rounded-xl border border-crm-g200 overflow-hidden">
+              <div className="px-4 py-2.5 bg-crm-g50 border-b border-crm-g200 font-bold text-crm-g700">
                 آخرین نظرات ثبت‌شده مشتریان
               </div>
-              <div className="divide-y divide-slate-100">
+              <div className="divide-y divide-crm-g100">
                 {surveyResponses.map((r) => (
                   <div key={r.id} className="p-3 flex items-center justify-between">
                     <div>
-                      <span className="font-bold text-slate-800">{r.customerName}</span>
-                      <span className="mx-2 text-slate-300">|</span>
-                      <span className="text-slate-600">{r.comment}</span>
+                      <span className="font-bold text-crm-g800">{r.customerName}</span>
+                      <span className="mx-2 text-crm-g300">|</span>
+                      <span className="text-crm-g600">{r.comment}</span>
                     </div>
-                    <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-bold">
+                    <span className="px-2.5 py-0.5 rounded-full bg-crm-success-soft text-crm-success font-bold">
                       امتیاز {toPersianDigits(r.score)}
                     </span>
                   </div>
@@ -1598,19 +1598,19 @@ export default function SettingsGeneralPanels({
       {/* 7. محصولات و خدمات (Products & Services) */}
       {activeTab === 'products' && (
         <div className="max-w-5xl mx-auto space-y-6">
-          <div className="border-b border-slate-200 pb-3">
-            <h2 className="text-base font-bold text-slate-800 flex items-center gap-2">
-              <Package className="w-5 h-5 text-[#009688]" />
+          <div className="border-b border-crm-g200 pb-3">
+            <h2 className="text-base font-bold text-crm-g800 flex items-center gap-2">
+              <Package className="w-5 h-5 text-[#E56B1E]" />
               <span>تنظیمات محصولات، واحدهای شمارش و دسته‌بندی کالاها</span>
             </h2>
-            <p className="text-slate-500 text-xs mt-0.5">
+            <p className="text-crm-g500 text-xs mt-0.5">
               مدیریت واحدهای اندازه‌گیری، گروه کالاها و افزودن سریع محصول جدید به کاتالوگ اصلی CRM
             </p>
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
-              <h3 className="font-bold text-slate-800">واحدهای شمارش کالا</h3>
+            <div className="bg-white rounded-xl border border-crm-g200 p-4 space-y-3">
+              <h3 className="font-bold text-crm-g800">واحدهای شمارش کالا</h3>
               <form
                 onSubmit={async (e) => {
                   e.preventDefault();
@@ -1627,11 +1627,11 @@ export default function SettingsGeneralPanels({
                   value={newUnitName}
                   onChange={(e) => setNewUnitName(e.target.value)}
                   placeholder="واحد جدید (مثلاً: پالت، بشکه)..."
-                  className="flex-1 px-3 py-1.5 border border-slate-300 rounded-lg"
+                  className="flex-1 px-3 py-1.5 border border-crm-g300 rounded-lg"
                 />
                 <button
                   type="submit"
-                  className="px-4 py-1.5 bg-[#009688] text-white font-bold rounded-lg cursor-pointer"
+                  className="px-4 py-1.5 bg-[#E56B1E] text-white font-bold rounded-lg cursor-pointer"
                 >
                   افزودن
                 </button>
@@ -1640,7 +1640,7 @@ export default function SettingsGeneralPanels({
                 {productUnits.map((u) => (
                   <span
                     key={u}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-slate-100 border border-slate-200 font-semibold"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-crm-g100 border border-crm-g200 font-semibold"
                   >
                     <span>{u}</span>
                     <button
@@ -1650,7 +1650,7 @@ export default function SettingsGeneralPanels({
                         setProductUnits(next);
                         await persistLists({ productUnits: next }, 'واحد شمارش حذف شد.');
                       }}
-                      className="text-slate-400 hover:text-rose-600 cursor-pointer"
+                      className="text-crm-g400 hover:text-crm-danger cursor-pointer"
                     >
                       <Trash2 className="w-3 h-3" />
                     </button>
@@ -1659,8 +1659,8 @@ export default function SettingsGeneralPanels({
               </div>
             </div>
 
-            <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
-              <h3 className="font-bold text-slate-800">دسته‌بندی‌های فنی محصولات</h3>
+            <div className="bg-white rounded-xl border border-crm-g200 p-4 space-y-3">
+              <h3 className="font-bold text-crm-g800">دسته‌بندی‌های فنی محصولات</h3>
               <form
                 onSubmit={async (e) => {
                   e.preventDefault();
@@ -1677,11 +1677,11 @@ export default function SettingsGeneralPanels({
                   value={newCategoryName}
                   onChange={(e) => setNewCategoryName(e.target.value)}
                   placeholder="دسته‌بندی جدید..."
-                  className="flex-1 px-3 py-1.5 border border-slate-300 rounded-lg"
+                  className="flex-1 px-3 py-1.5 border border-crm-g300 rounded-lg"
                 />
                 <button
                   type="submit"
-                  className="px-4 py-1.5 bg-[#009688] text-white font-bold rounded-lg cursor-pointer"
+                  className="px-4 py-1.5 bg-[#E56B1E] text-white font-bold rounded-lg cursor-pointer"
                 >
                   افزودن
                 </button>
@@ -1690,7 +1690,7 @@ export default function SettingsGeneralPanels({
                 {productCategories.map((c) => (
                   <span
                     key={c}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-slate-100 border border-slate-200 font-semibold"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-crm-g100 border border-crm-g200 font-semibold"
                   >
                     <span>{c}</span>
                     <button
@@ -1700,7 +1700,7 @@ export default function SettingsGeneralPanels({
                         setProductCategories(next);
                         await persistLists({ productCategories: next }, 'دسته‌بندی حذف شد.');
                       }}
-                      className="text-slate-400 hover:text-rose-600 cursor-pointer"
+                      className="text-crm-g400 hover:text-crm-danger cursor-pointer"
                     >
                       <Trash2 className="w-3 h-3" />
                     </button>
@@ -1712,35 +1712,35 @@ export default function SettingsGeneralPanels({
 
           <form
             onSubmit={handleQuickAddCatalogItem}
-            className="bg-white rounded-xl border border-slate-200 p-4 grid grid-cols-1 md:grid-cols-6 gap-2.5 items-end"
+            className="bg-white rounded-xl border border-crm-g200 p-4 grid grid-cols-1 md:grid-cols-6 gap-2.5 items-end"
           >
             <div>
-              <label className="block text-[11px] text-slate-600 mb-1">کد فنی کالا (SKU)</label>
+              <label className="block text-[11px] text-crm-g600 mb-1">کد فنی کالا (SKU)</label>
               <input
                 type="text"
                 dir="ltr"
                 value={quickSku}
                 onChange={(e) => setQuickSku(e.target.value)}
                 placeholder="SP-901"
-                className="w-full px-3 py-1.5 border border-slate-300 rounded-lg font-mono text-left"
+                className="w-full px-3 py-1.5 border border-crm-g300 rounded-lg font-mono text-left"
               />
             </div>
             <div className="md:col-span-2">
-              <label className="block text-[11px] text-slate-600 mb-1">نام رسمی محصول</label>
+              <label className="block text-[11px] text-crm-g600 mb-1">نام رسمی محصول</label>
               <input
                 type="text"
                 value={quickName}
                 onChange={(e) => setQuickName(e.target.value)}
                 placeholder="مثلاً: غلتک سرامیکی آلومینا قطر ۵۰"
-                className="w-full px-3 py-1.5 border border-slate-300 rounded-lg"
+                className="w-full px-3 py-1.5 border border-crm-g300 rounded-lg"
               />
             </div>
             <div>
-              <label className="block text-[11px] text-slate-600 mb-1">واحد</label>
+              <label className="block text-[11px] text-crm-g600 mb-1">واحد</label>
               <select
                 value={quickUnit}
                 onChange={(e) => setQuickUnit(e.target.value)}
-                className="w-full px-3 py-1.5 border border-slate-300 rounded-lg bg-white"
+                className="w-full px-3 py-1.5 border border-crm-g300 rounded-lg bg-white"
               >
                 {productUnits.map((u) => (
                   <option key={u} value={u}>
@@ -1750,19 +1750,19 @@ export default function SettingsGeneralPanels({
               </select>
             </div>
             <div>
-              <label className="block text-[11px] text-slate-600 mb-1">قیمت پایه (ریال)</label>
+              <label className="block text-[11px] text-crm-g600 mb-1">قیمت پایه (ریال)</label>
               <input
                 type="number"
                 dir="ltr"
                 value={quickPrice}
                 onChange={(e) => setQuickPrice(e.target.value)}
                 placeholder="12500000"
-                className="w-full px-3 py-1.5 border border-slate-300 rounded-lg font-mono text-left"
+                className="w-full px-3 py-1.5 border border-crm-g300 rounded-lg font-mono text-left"
               />
             </div>
             <button
               type="submit"
-              className="py-2 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-lg cursor-pointer"
+              className="py-2 bg-crm-g900 hover:bg-crm-g800 text-white font-bold rounded-lg cursor-pointer"
             >
               ثبت سریع کالا
             </button>
@@ -1773,52 +1773,52 @@ export default function SettingsGeneralPanels({
       {/* 8. یادداشت ها (Notes & Templates) */}
       {activeTab === 'notes' && (
         <div className="max-w-5xl mx-auto space-y-6">
-          <div className="border-b border-slate-200 pb-3">
-            <h2 className="text-base font-bold text-slate-800 flex items-center gap-2">
-              <StickyNote className="w-5 h-5 text-[#009688]" />
+          <div className="border-b border-crm-g200 pb-3">
+            <h2 className="text-base font-bold text-crm-g800 flex items-center gap-2">
+              <StickyNote className="w-5 h-5 text-[#E56B1E]" />
               <span>قالب‌های آماده یادداشت و آرشیو سراسری یادداشت‌های پرونده‌ها</span>
             </h2>
-            <p className="text-slate-500 text-xs mt-0.5">
+            <p className="text-crm-g500 text-xs mt-0.5">
               تعریف متن‌های استاندارد مذاکرات و مشاهده تمام یادداشت‌های ثبت‌شده روی پرونده مشتریان و معاملات
             </p>
           </div>
 
           <form
             onSubmit={handleAddNoteTemplate}
-            className="bg-white rounded-xl border border-slate-200 p-4 grid grid-cols-1 md:grid-cols-4 gap-3 items-end"
+            className="bg-white rounded-xl border border-crm-g200 p-4 grid grid-cols-1 md:grid-cols-4 gap-3 items-end"
           >
             <div>
-              <label className="block text-[11px] text-slate-600 mb-1">عنوان قالب یادداشت</label>
+              <label className="block text-[11px] text-crm-g600 mb-1">عنوان قالب یادداشت</label>
               <input
                 type="text"
                 value={newNoteTplTitle}
                 onChange={(e) => setNewNoteTplTitle(e.target.value)}
                 placeholder="مثلاً: تایید نمونه آزمایشگاهی"
-                className="w-full px-3 py-1.5 border border-slate-300 rounded-lg"
+                className="w-full px-3 py-1.5 border border-crm-g300 rounded-lg"
               />
             </div>
             <div>
-              <label className="block text-[11px] text-slate-600 mb-1">دسته‌بندی</label>
+              <label className="block text-[11px] text-crm-g600 mb-1">دسته‌بندی</label>
               <input
                 type="text"
                 value={newNoteTplCategory}
                 onChange={(e) => setNewNoteTplCategory(e.target.value)}
-                className="w-full px-3 py-1.5 border border-slate-300 rounded-lg"
+                className="w-full px-3 py-1.5 border border-crm-g300 rounded-lg"
               />
             </div>
             <div>
-              <label className="block text-[11px] text-slate-600 mb-1">متن پیش‌فرض یادداشت</label>
+              <label className="block text-[11px] text-crm-g600 mb-1">متن پیش‌فرض یادداشت</label>
               <input
                 type="text"
                 value={newNoteTplContent}
                 onChange={(e) => setNewNoteTplContent(e.target.value)}
                 placeholder="متن کامل..."
-                className="w-full px-3 py-1.5 border border-slate-300 rounded-lg"
+                className="w-full px-3 py-1.5 border border-crm-g300 rounded-lg"
               />
             </div>
             <button
               type="submit"
-              className="py-2 bg-[#009688] hover:bg-[#00796b] text-white font-bold rounded-lg cursor-pointer"
+              className="py-2 bg-[#E56B1E] hover:bg-[#CC5C15] text-white font-bold rounded-lg cursor-pointer"
             >
               ذخیره قالب یادداشت
             </button>
@@ -1826,13 +1826,13 @@ export default function SettingsGeneralPanels({
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {noteTemplates.map((tpl) => (
-              <div key={tpl.id} className="bg-white rounded-xl border border-slate-200 p-3.5 flex justify-between gap-2">
+              <div key={tpl.id} className="bg-white rounded-xl border border-crm-g200 p-3.5 flex justify-between gap-2">
                 <div>
-                  <div className="font-bold text-slate-800">
+                  <div className="font-bold text-crm-g800">
                     {tpl.title}{' '}
-                    <span className="text-[10px] px-2 py-0.5 rounded bg-slate-100 text-slate-600">{tpl.category}</span>
+                    <span className="text-[10px] px-2 py-0.5 rounded bg-crm-g100 text-crm-g600">{tpl.category}</span>
                   </div>
-                  <p className="text-slate-600 mt-1 leading-relaxed">{tpl.content}</p>
+                  <p className="text-crm-g600 mt-1 leading-relaxed">{tpl.content}</p>
                 </div>
                 <button
                   type="button"
@@ -1841,7 +1841,7 @@ export default function SettingsGeneralPanels({
                     setNoteTemplates(next);
                     await persistLists({ noteTemplates: next }, 'قالب یادداشت حذف شد.');
                   }}
-                  className="text-slate-400 hover:text-rose-600 self-start p-1 cursor-pointer"
+                  className="text-crm-g400 hover:text-crm-danger self-start p-1 cursor-pointer"
                 >
                   <Trash2 className="w-4 h-4" />
                 </button>
@@ -1849,9 +1849,9 @@ export default function SettingsGeneralPanels({
             ))}
           </div>
 
-          <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
-            <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
-              <span className="font-bold text-slate-700">
+          <div className="bg-white rounded-xl border border-crm-g200 overflow-hidden">
+            <div className="px-4 py-3 bg-crm-g50 border-b border-crm-g200 flex items-center justify-between">
+              <span className="font-bold text-crm-g700">
                 یادداشت‌های ثبت‌شده در پرونده‌ها ({toPersianDigits(bootstrap?.dossierNotes?.length || 0)})
               </span>
               <input
@@ -1859,17 +1859,17 @@ export default function SettingsGeneralPanels({
                 value={noteSearch}
                 onChange={(e) => setNoteSearch(e.target.value)}
                 placeholder="جستجو در متن یادداشت‌ها..."
-                className="px-3 py-1 border border-slate-300 rounded-lg bg-white text-xs"
+                className="px-3 py-1 border border-crm-g300 rounded-lg bg-white text-xs"
               />
             </div>
-            <div className="divide-y divide-slate-100">
+            <div className="divide-y divide-crm-g100">
               {(bootstrap?.dossierNotes || [])
                 .filter((n) => !noteSearch.trim() || n.content.includes(noteSearch.trim()))
                 .map((note) => (
                   <div key={note.id} className="p-3.5 flex items-center justify-between">
                     <div>
-                      <div className="text-slate-800 font-medium">{note.content}</div>
-                      <div className="text-[11px] text-slate-400 mt-1">
+                      <div className="text-crm-g800 font-medium">{note.content}</div>
+                      <div className="text-[11px] text-crm-g400 mt-1">
                         نویسنده: {note.authorName} | بخش: {note.entityType}
                       </div>
                     </div>
@@ -1880,7 +1880,7 @@ export default function SettingsGeneralPanels({
                         await onRefreshBootstrap?.();
                         onShowToast?.('یادداشت از پرونده حذف شد.');
                       }}
-                      className="text-slate-400 hover:text-rose-600 p-1 cursor-pointer"
+                      className="text-crm-g400 hover:text-crm-danger p-1 cursor-pointer"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -1894,54 +1894,54 @@ export default function SettingsGeneralPanels({
       {/* 9. اتصال به سرورهای دیگر (Integrations) */}
       {activeTab === 'integrations' && (
         <div className="max-w-5xl mx-auto space-y-6">
-          <div className="border-b border-slate-200 pb-3">
-            <h2 className="text-base font-bold text-slate-800 flex items-center gap-2">
-              <Server className="w-5 h-5 text-[#009688]" />
+          <div className="border-b border-crm-g200 pb-3">
+            <h2 className="text-base font-bold text-crm-g800 flex items-center gap-2">
+              <Server className="w-5 h-5 text-[#E56B1E]" />
               <span>اتصال زنده به سرورهای خارجی (وب‌سایت، حسابداری و وب‌هوک‌ها)</span>
             </h2>
-            <p className="text-slate-500 text-xs mt-0.5">
+            <p className="text-crm-g500 text-xs mt-0.5">
               پیکربندی ارتباط دوطرفه با سرور sanatpish.com، نرم‌افزار حسابداری و کلیدهای API
             </p>
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
+            <div className="bg-white rounded-xl border border-crm-g200 p-4 space-y-3">
               <div className="flex items-center justify-between">
-                <h3 className="font-bold text-slate-800">سرور سایت sanatpish.com (OAuth2 / REST)</h3>
-                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                <h3 className="font-bold text-crm-g800">سرور سایت sanatpish.com (OAuth2 / REST)</h3>
+                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-crm-success-soft text-crm-success border border-crm-success-soft">
                   {bootstrap?.sanatpishConfig?.lastSyncStatus === 'success' ? 'متصل' : 'آماده اتصال'}
                 </span>
               </div>
               <div>
-                <label className="block text-[11px] text-slate-600 mb-1">آدرس سرور سایت</label>
+                <label className="block text-[11px] text-crm-g600 mb-1">آدرس سرور سایت</label>
                 <input
                   type="text"
                   dir="ltr"
                   value={siteBaseUrl}
                   onChange={(e) => setSiteBaseUrl(e.target.value)}
-                  className="w-full px-3 py-1.5 border border-slate-300 rounded-lg font-mono text-left"
+                  className="w-full px-3 py-1.5 border border-crm-g300 rounded-lg font-mono text-left"
                 />
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="block text-[11px] text-slate-600 mb-1">Client ID</label>
+                  <label className="block text-[11px] text-crm-g600 mb-1">Client ID</label>
                   <input
                     type="text"
                     dir="ltr"
                     value={siteClientId}
                     onChange={(e) => setSiteClientId(e.target.value)}
-                    className="w-full px-3 py-1.5 border border-slate-300 rounded-lg font-mono text-left"
+                    className="w-full px-3 py-1.5 border border-crm-g300 rounded-lg font-mono text-left"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] text-slate-600 mb-1">Client Secret</label>
+                  <label className="block text-[11px] text-crm-g600 mb-1">Client Secret</label>
                   <input
                     type="password"
                     dir="ltr"
                     value={siteClientSecret}
                     onChange={(e) => setSiteClientSecret(e.target.value)}
                     placeholder="••••••••"
-                    className="w-full px-3 py-1.5 border border-slate-300 rounded-lg font-mono text-left"
+                    className="w-full px-3 py-1.5 border border-crm-g300 rounded-lg font-mono text-left"
                   />
                 </div>
               </div>
@@ -1961,7 +1961,7 @@ export default function SettingsGeneralPanels({
                       onShowToast?.(err?.message || 'خطا در ذخیره تنظیمات سایت', 'error');
                     }
                   }}
-                  className="flex-1 py-2 bg-[#009688] hover:bg-[#00796b] text-white font-bold rounded-lg cursor-pointer"
+                  className="flex-1 py-2 bg-[#E56B1E] hover:bg-[#CC5C15] text-white font-bold rounded-lg cursor-pointer"
                 >
                   ذخیره تنظیمات سایت
                 </button>
@@ -1976,7 +1976,7 @@ export default function SettingsGeneralPanels({
                       onShowToast?.(err?.message || 'خطا در تست اتصال سایت', 'error');
                     }
                   }}
-                  className="px-3 py-2 bg-slate-900 text-white font-bold rounded-lg cursor-pointer flex items-center gap-1"
+                  className="px-3 py-2 bg-crm-g900 text-white font-bold rounded-lg cursor-pointer flex items-center gap-1"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
                   <span>تست اتصال</span>
@@ -1984,31 +1984,31 @@ export default function SettingsGeneralPanels({
               </div>
             </div>
 
-            <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
+            <div className="bg-white rounded-xl border border-crm-g200 p-4 space-y-3">
               <div className="flex items-center justify-between">
-                <h3 className="font-bold text-slate-800">سرور نرم‌افزار حسابداری و انبار</h3>
-                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
+                <h3 className="font-bold text-crm-g800">سرور نرم‌افزار حسابداری و انبار</h3>
+                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-crm-info-soft text-crm-info border border-crm-info-soft">
                   {bootstrap?.accountingConfig?.lastSyncStatus || 'آماده'}
                 </span>
               </div>
               <div>
-                <label className="block text-[11px] text-slate-600 mb-1">نام نرم‌افزار حسابداری</label>
+                <label className="block text-[11px] text-crm-g600 mb-1">نام نرم‌افزار حسابداری</label>
                 <input
                   type="text"
                   value={accProvider}
                   onChange={(e) => setAccProvider(e.target.value)}
-                  className="w-full px-3 py-1.5 border border-slate-300 rounded-lg"
+                  className="w-full px-3 py-1.5 border border-crm-g300 rounded-lg"
                 />
               </div>
               <div>
-                <label className="block text-[11px] text-slate-600 mb-1">Endpoint وب‌سرویس حسابداری</label>
+                <label className="block text-[11px] text-crm-g600 mb-1">Endpoint وب‌سرویس حسابداری</label>
                 <input
                   type="text"
                   dir="ltr"
                   value={accBaseUrl}
                   onChange={(e) => setAccBaseUrl(e.target.value)}
                   placeholder="https://erp.company.local/api"
-                  className="w-full px-3 py-1.5 border border-slate-300 rounded-lg font-mono text-left"
+                  className="w-full px-3 py-1.5 border border-crm-g300 rounded-lg font-mono text-left"
                 />
               </div>
               <div className="flex gap-2">
@@ -2026,7 +2026,7 @@ export default function SettingsGeneralPanels({
                       onShowToast?.(err?.message || 'خطا در ذخیره تنظیمات حسابداری', 'error');
                     }
                   }}
-                  className="flex-1 py-2 bg-[#009688] hover:bg-[#00796b] text-white font-bold rounded-lg cursor-pointer"
+                  className="flex-1 py-2 bg-[#E56B1E] hover:bg-[#CC5C15] text-white font-bold rounded-lg cursor-pointer"
                 >
                   ذخیره تنظیمات حسابداری
                 </button>
@@ -2040,7 +2040,7 @@ export default function SettingsGeneralPanels({
                       onShowToast?.(err?.message || 'خطا در تست حسابداری', 'error');
                     }
                   }}
-                  className="px-3 py-2 bg-slate-900 text-white font-bold rounded-lg cursor-pointer"
+                  className="px-3 py-2 bg-crm-g900 text-white font-bold rounded-lg cursor-pointer"
                 >
                   تست حسابداری
                 </button>
@@ -2048,8 +2048,8 @@ export default function SettingsGeneralPanels({
             </div>
           </div>
 
-          <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
-            <h3 className="font-bold text-slate-800">کلیدهای دسترسی وب‌سرویس CRM (API Keys)</h3>
+          <div className="bg-white rounded-xl border border-crm-g200 p-4 space-y-3">
+            <h3 className="font-bold text-crm-g800">کلیدهای دسترسی وب‌سرویس CRM (API Keys)</h3>
             <form
               onSubmit={async (e) => {
                 e.preventDefault();
@@ -2071,26 +2071,26 @@ export default function SettingsGeneralPanels({
                 value={newApiKeyName}
                 onChange={(e) => setNewApiKeyName(e.target.value)}
                 placeholder="عنوان کلید (مثلاً: اتصال ووکامرس سایت)..."
-                className="flex-1 px-3 py-1.5 border border-slate-300 rounded-lg"
+                className="flex-1 px-3 py-1.5 border border-crm-g300 rounded-lg"
               />
               <button
                 type="submit"
-                className="px-4 py-1.5 bg-[#009688] text-white font-bold rounded-lg cursor-pointer"
+                className="px-4 py-1.5 bg-[#E56B1E] text-white font-bold rounded-lg cursor-pointer"
               >
                 تولید کلید جدید
               </button>
             </form>
             {generatedKeyPlain && (
-              <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 font-mono text-left" dir="ltr">
+              <div className="p-3 rounded-lg bg-crm-success-soft border border-crm-success-soft text-crm-success font-mono text-left" dir="ltr">
                 API Key: <strong>{generatedKeyPlain}</strong>
               </div>
             )}
-            <div className="divide-y divide-slate-100">
+            <div className="divide-y divide-crm-g100">
               {(bootstrap?.websiteIntegration?.apiKeys || []).map((k) => (
                 <div key={k.id} className="py-2 flex items-center justify-between">
                   <div>
-                    <span className="font-bold text-slate-800">{k.name}</span>
-                    <span className="mx-2 font-mono text-slate-500" dir="ltr">
+                    <span className="font-bold text-crm-g800">{k.name}</span>
+                    <span className="mx-2 font-mono text-crm-g500" dir="ltr">
                       {k.preview}
                     </span>
                   </div>
@@ -2101,7 +2101,7 @@ export default function SettingsGeneralPanels({
                       await onRefreshBootstrap?.();
                       onShowToast?.('کلید API ابطال شد.');
                     }}
-                    className="text-slate-400 hover:text-rose-600 cursor-pointer"
+                    className="text-crm-g400 hover:text-crm-danger cursor-pointer"
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
@@ -2115,80 +2115,80 @@ export default function SettingsGeneralPanels({
       {/* 10. تنظیمات پرداخت (Payment Settings) */}
       {activeTab === 'payment' && (
         <div className="max-w-5xl mx-auto space-y-6">
-          <div className="border-b border-slate-200 pb-3">
-            <h2 className="text-base font-bold text-slate-800 flex items-center gap-2">
-              <CreditCard className="w-5 h-5 text-[#009688]" />
+          <div className="border-b border-crm-g200 pb-3">
+            <h2 className="text-base font-bold text-crm-g800 flex items-center gap-2">
+              <CreditCard className="w-5 h-5 text-[#E56B1E]" />
               <span>تنظیمات پرداخت، حساب‌های بانکی رسمی و سیاست‌های اعتباری</span>
             </h2>
-            <p className="text-slate-500 text-xs mt-0.5">
+            <p className="text-crm-g500 text-xs mt-0.5">
               مدیریت شماره‌های شبا و کارت درج‌شده در پیش‌فاکتورها، درگاه پرداخت آنلاین و قوانین چک صیادی
             </p>
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <form onSubmit={handleAddBankAccount} className="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
-              <h3 className="font-bold text-slate-800">افزودن حساب بانکی رسمی (جهت درج در پیش‌فاکتور)</h3>
+            <form onSubmit={handleAddBankAccount} className="bg-white rounded-xl border border-crm-g200 p-4 space-y-3">
+              <h3 className="font-bold text-crm-g800">افزودن حساب بانکی رسمی (جهت درج در پیش‌فاکتور)</h3>
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
-                  <label className="block text-[11px] text-slate-600 mb-1">نام بانک</label>
+                  <label className="block text-[11px] text-crm-g600 mb-1">نام بانک</label>
                   <input
                     type="text"
                     value={newBankName}
                     onChange={(e) => setNewBankName(e.target.value)}
                     placeholder="مثلاً: بانک ملت / سامان"
-                    className="w-full px-3 py-1.5 border border-slate-300 rounded-lg"
+                    className="w-full px-3 py-1.5 border border-crm-g300 rounded-lg"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] text-slate-600 mb-1">نام صاحب حساب</label>
+                  <label className="block text-[11px] text-crm-g600 mb-1">نام صاحب حساب</label>
                   <input
                     type="text"
                     value={newAccountOwner}
                     onChange={(e) => setNewAccountOwner(e.target.value)}
-                    className="w-full px-3 py-1.5 border border-slate-300 rounded-lg"
+                    className="w-full px-3 py-1.5 border border-crm-g300 rounded-lg"
                   />
                 </div>
               </div>
               <div>
-                <label className="block text-[11px] text-slate-600 mb-1">شماره شبا (IR)</label>
+                <label className="block text-[11px] text-crm-g600 mb-1">شماره شبا (IR)</label>
                 <input
                   type="text"
                   dir="ltr"
                   value={newSheba}
                   onChange={(e) => setNewSheba(e.target.value)}
                   placeholder="IR..."
-                  className="w-full px-3 py-1.5 border border-slate-300 rounded-lg font-mono text-left"
+                  className="w-full px-3 py-1.5 border border-crm-g300 rounded-lg font-mono text-left"
                 />
               </div>
               <div>
-                <label className="block text-[11px] text-slate-600 mb-1">شماره کارت</label>
+                <label className="block text-[11px] text-crm-g600 mb-1">شماره کارت</label>
                 <input
                   type="text"
                   dir="ltr"
                   value={newCardNumber}
                   onChange={(e) => setNewCardNumber(e.target.value)}
                   placeholder="6104-3378-...."
-                  className="w-full px-3 py-1.5 border border-slate-300 rounded-lg font-mono text-left"
+                  className="w-full px-3 py-1.5 border border-crm-g300 rounded-lg font-mono text-left"
                 />
               </div>
               <button
                 type="submit"
-                className="w-full py-2 bg-[#009688] hover:bg-[#00796b] text-white font-bold rounded-lg cursor-pointer"
+                className="w-full py-2 bg-[#E56B1E] hover:bg-[#CC5C15] text-white font-bold rounded-lg cursor-pointer"
               >
                 افزودن حساب بانکی
               </button>
             </form>
 
-            <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
-              <h3 className="font-bold text-slate-800">درگاه پرداخت آنلاین و سیاست چک صیادی</h3>
+            <div className="bg-white rounded-xl border border-crm-g200 p-4 space-y-3">
+              <h3 className="font-bold text-crm-g800">درگاه پرداخت آنلاین و سیاست چک صیادی</h3>
               <div>
-                <label className="block text-[11px] text-slate-600 mb-1">سرویس‌دهنده درگاه پرداخت اینترنتی</label>
+                <label className="block text-[11px] text-crm-g600 mb-1">سرویس‌دهنده درگاه پرداخت اینترنتی</label>
                 <select
                   value={paymentSettings.onlineGatewayProvider}
                   onChange={(e) =>
                     setPaymentSettings({ ...paymentSettings, onlineGatewayProvider: e.target.value as any })
                   }
-                  className="w-full px-3 py-1.5 border border-slate-300 rounded-lg bg-white"
+                  className="w-full px-3 py-1.5 border border-crm-g300 rounded-lg bg-white"
                 >
                   <option value="mellat">بهپرداخت ملت (شاپرک)</option>
                   <option value="saman">پرداخت الکترونیک سامان (سپ)</option>
@@ -2199,24 +2199,24 @@ export default function SettingsGeneralPanels({
               </div>
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
-                  <label className="block text-[11px] text-slate-600 mb-1">کد پذیرنده (Merchant ID)</label>
+                  <label className="block text-[11px] text-crm-g600 mb-1">کد پذیرنده (Merchant ID)</label>
                   <input
                     type="text"
                     dir="ltr"
                     value={paymentSettings.merchantIdMasked}
                     onChange={(e) => setPaymentSettings({ ...paymentSettings, merchantIdMasked: e.target.value })}
-                    className="w-full px-3 py-1.5 border border-slate-300 rounded-lg font-mono text-left"
+                    className="w-full px-3 py-1.5 border border-crm-g300 rounded-lg font-mono text-left"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] text-slate-600 mb-1">مهلت تسویه اعتباری پیش‌فرض (روز)</label>
+                  <label className="block text-[11px] text-crm-g600 mb-1">مهلت تسویه اعتباری پیش‌فرض (روز)</label>
                   <input
                     type="number"
                     value={paymentSettings.defaultCreditDays}
                     onChange={(e) =>
                       setPaymentSettings({ ...paymentSettings, defaultCreditDays: Number(e.target.value) || 30 })
                     }
-                    className="w-full px-3 py-1.5 border border-slate-300 rounded-lg"
+                    className="w-full px-3 py-1.5 border border-crm-g300 rounded-lg"
                   />
                 </div>
               </div>
@@ -2230,34 +2230,34 @@ export default function SettingsGeneralPanels({
                       requireSayadVerificationForCheques: e.target.checked,
                     })
                   }
-                  className="accent-[#009688]"
+                  className="accent-[#E56B1E]"
                 />
-                <span className="font-semibold text-slate-700">
+                <span className="font-semibold text-crm-g700">
                   الزام ثبت شناسه ۱۶ رقمی صیادی برای تمامی پرداخت‌های چکی
                 </span>
               </label>
               <button
                 type="button"
                 onClick={() => persistLists({ paymentSettings }, 'تنظیمات پرداخت و سیاست مالی ذخیره شد.')}
-                className="w-full py-2 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-lg cursor-pointer"
+                className="w-full py-2 bg-crm-g900 hover:bg-crm-g800 text-white font-bold rounded-lg cursor-pointer"
               >
                 ذخیره سیاست‌های پرداخت
               </button>
             </div>
           </div>
 
-          <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
-            <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 font-bold text-slate-700">
+          <div className="bg-white rounded-xl border border-crm-g200 overflow-hidden">
+            <div className="px-4 py-3 bg-crm-g50 border-b border-crm-g200 font-bold text-crm-g700">
               حساب‌های بانکی فعال سازمان ({toPersianDigits(paymentSettings.bankAccounts.length)})
             </div>
-            <div className="divide-y divide-slate-100">
+            <div className="divide-y divide-crm-g100">
               {paymentSettings.bankAccounts.map((ba) => (
                 <div key={ba.id} className="p-3.5 flex items-center justify-between">
                   <div>
-                    <div className="font-bold text-slate-800">
-                      {ba.bankName} — <span className="text-slate-600">{ba.accountOwner}</span>
+                    <div className="font-bold text-crm-g800">
+                      {ba.bankName} — <span className="text-crm-g600">{ba.accountOwner}</span>
                     </div>
-                    <div className="font-mono text-slate-500 mt-0.5" dir="ltr">
+                    <div className="font-mono text-crm-g500 mt-0.5" dir="ltr">
                       SHEBA: {ba.shebaNumber} | CARD: {ba.cardNumber}
                     </div>
                   </div>
@@ -2271,7 +2271,7 @@ export default function SettingsGeneralPanels({
                       setPaymentSettings(next);
                       await persistLists({ paymentSettings: next }, 'حساب بانکی حذف شد.');
                     }}
-                    className="text-slate-400 hover:text-rose-600 p-1 cursor-pointer"
+                    className="text-crm-g400 hover:text-crm-danger p-1 cursor-pointer"
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
@@ -2285,13 +2285,13 @@ export default function SettingsGeneralPanels({
       {/* 11. سوابق (Audit Logs) */}
       {activeTab === 'auditLogs' && (
         <div className="max-w-5xl mx-auto space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b border-slate-200 pb-3 gap-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b border-crm-g200 pb-3 gap-3">
             <div>
-              <h2 className="text-base font-bold text-slate-800 flex items-center gap-2">
-                <History className="w-5 h-5 text-[#009688]" />
+              <h2 className="text-base font-bold text-crm-g800 flex items-center gap-2">
+                <History className="w-5 h-5 text-[#E56B1E]" />
                 <span>سوابق امنیتی، عملیاتی و لاگ‌های وب‌سرویس (Audit Logs)</span>
               </h2>
-              <p className="text-slate-500 text-xs mt-0.5">
+              <p className="text-crm-g500 text-xs mt-0.5">
                 ثبت لحظه‌ای تمامی تغییرات کاربران، ورود و خروج، صدور اسناد مالی و فراخوانی‌های API
               </p>
             </div>
@@ -2300,7 +2300,7 @@ export default function SettingsGeneralPanels({
                 type="button"
                 onClick={() => setAuditSubTab('system')}
                 className={`px-3 py-1.5 rounded-lg font-bold cursor-pointer ${
-                  auditSubTab === 'system' ? 'bg-[#009688] text-white' : 'bg-white border border-slate-200 text-slate-700'
+                  auditSubTab === 'system' ? 'bg-[#E56B1E] text-white' : 'bg-white border border-crm-g200 text-crm-g700'
                 }`}
               >
                 سوابق عملیات کاربران ({toPersianDigits(bootstrap?.auditLogs?.length || 0)})
@@ -2309,7 +2309,7 @@ export default function SettingsGeneralPanels({
                 type="button"
                 onClick={() => setAuditSubTab('api')}
                 className={`px-3 py-1.5 rounded-lg font-bold cursor-pointer ${
-                  auditSubTab === 'api' ? 'bg-[#009688] text-white' : 'bg-white border border-slate-200 text-slate-700'
+                  auditSubTab === 'api' ? 'bg-[#E56B1E] text-white' : 'bg-white border border-crm-g200 text-crm-g700'
                 }`}
               >
                 لاگ تبادل سرور و API ({toPersianDigits(bootstrap?.apiAuditLogs?.length || 0)})
@@ -2317,8 +2317,8 @@ export default function SettingsGeneralPanels({
             </div>
           </div>
 
-          <div className="flex items-center gap-2 bg-white border border-slate-200 rounded-lg px-3 py-2">
-            <Search className="w-4 h-4 text-slate-400" />
+          <div className="flex items-center gap-2 bg-white border border-crm-g200 rounded-lg px-3 py-2">
+            <Search className="w-4 h-4 text-crm-g400" />
             <input
               type="text"
               value={auditSearch}
@@ -2329,17 +2329,17 @@ export default function SettingsGeneralPanels({
           </div>
 
           {auditSubTab === 'system' ? (
-            <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+            <div className="bg-white rounded-xl border border-crm-g200 overflow-hidden">
               <table className="w-full text-right">
                 <thead>
-                  <tr className="bg-slate-50 border-b border-slate-200 font-bold text-slate-700">
+                  <tr className="bg-crm-g50 border-b border-crm-g200 font-bold text-crm-g700">
                     <th className="p-3">زمان</th>
                     <th className="p-3">کاربر اقدام‌کننده</th>
                     <th className="p-3">بخش / عملیات</th>
                     <th className="p-3">شرح کامل رویداد</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-crm-g100">
                   {(bootstrap?.auditLogs || [])
                     .filter(
                       (l) =>
@@ -2350,25 +2350,25 @@ export default function SettingsGeneralPanels({
                     )
                     .slice(0, 60)
                     .map((log) => (
-                      <tr key={log.id} className="hover:bg-slate-50">
-                        <td className="p-3 font-mono text-slate-500 text-[11px]">
+                      <tr key={log.id} className="hover:bg-crm-g50">
+                        <td className="p-3 font-mono text-crm-g500 text-[11px]">
                           {toPersianDigits(new Date(log.createdAt).toLocaleString('fa-IR'))}
                         </td>
-                        <td className="p-3 font-bold text-slate-800">{log.actorName}</td>
-                        <td className="p-3 font-mono text-teal-700">
+                        <td className="p-3 font-bold text-crm-g800">{log.actorName}</td>
+                        <td className="p-3 font-mono text-crm-brand-hover">
                           {log.entityType} / {log.action}
                         </td>
-                        <td className="p-3 text-slate-700">{log.summary}</td>
+                        <td className="p-3 text-crm-g700">{log.summary}</td>
                       </tr>
                     ))}
                 </tbody>
               </table>
             </div>
           ) : (
-            <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+            <div className="bg-white rounded-xl border border-crm-g200 overflow-hidden">
               <table className="w-full text-right">
                 <thead>
-                  <tr className="bg-slate-50 border-b border-slate-200 font-bold text-slate-700">
+                  <tr className="bg-crm-g50 border-b border-crm-g200 font-bold text-crm-g700">
                     <th className="p-3">زمان</th>
                     <th className="p-3">جهت</th>
                     <th className="p-3">مسیر (Endpoint)</th>
@@ -2376,7 +2376,7 @@ export default function SettingsGeneralPanels({
                     <th className="p-3">خلاصه پاسخ</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-crm-g100">
                   {(bootstrap?.apiAuditLogs || [])
                     .filter(
                       (l) =>
@@ -2386,14 +2386,14 @@ export default function SettingsGeneralPanels({
                     )
                     .slice(0, 60)
                     .map((log) => (
-                      <tr key={log.id} className="hover:bg-slate-50">
-                        <td className="p-3 font-mono text-slate-500">{toPersianDigits(log.timestamp)}</td>
-                        <td className="p-3 font-bold text-slate-700">{log.direction}</td>
-                        <td className="p-3 font-mono text-left text-slate-700" dir="ltr">
+                      <tr key={log.id} className="hover:bg-crm-g50">
+                        <td className="p-3 font-mono text-crm-g500">{toPersianDigits(log.timestamp)}</td>
+                        <td className="p-3 font-bold text-crm-g700">{log.direction}</td>
+                        <td className="p-3 font-mono text-left text-crm-g700" dir="ltr">
                           {log.method} {log.path}
                         </td>
-                        <td className="p-3 font-mono font-bold text-emerald-700">{log.statusCode}</td>
-                        <td className="p-3 text-slate-600">{log.summary}</td>
+                        <td className="p-3 font-mono font-bold text-crm-success">{log.statusCode}</td>
+                        <td className="p-3 text-crm-g600">{log.summary}</td>
                       </tr>
                     ))}
                 </tbody>
@@ -2406,9 +2406,9 @@ export default function SettingsGeneralPanels({
       {/* 12. دلایل شکست (Fallback if rendered here) */}
       {activeTab === 'lostReasons' && (
         <div className="max-w-4xl mx-auto space-y-4">
-          <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+          <div className="flex items-center justify-between border-b border-crm-g200 pb-3">
             <div>
-              <h2 className="text-base font-bold text-slate-800">دلایل شکست (ناموفق شدن معاملات)</h2>
+              <h2 className="text-base font-bold text-crm-g800">دلایل شکست (ناموفق شدن معاملات)</h2>
             </div>
           </div>
           <form onSubmit={handleAddReason} className="flex gap-2">
@@ -2417,20 +2417,20 @@ export default function SettingsGeneralPanels({
               value={newReasonTitle}
               onChange={(e) => setNewReasonTitle(e.target.value)}
               placeholder="عنوان دلیل شکست جدید..."
-              className="flex-1 px-3 py-2 border border-slate-300 rounded-md bg-white"
+              className="flex-1 px-3 py-2 border border-crm-g300 rounded-md bg-white"
             />
-            <button type="submit" className="bg-[#009688] text-white px-4 py-2 rounded-md font-bold cursor-pointer">
+            <button type="submit" className="bg-[#E56B1E] text-white px-4 py-2 rounded-md font-bold cursor-pointer">
               افزودن دلیل
             </button>
           </form>
-          <div className="bg-white rounded-lg border border-slate-200 overflow-hidden">
+          <div className="bg-white rounded-lg border border-crm-g200 overflow-hidden">
             <table className="w-full text-right">
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-crm-g100">
                 {lostReasons.map((r) => (
                   <tr key={r.id}>
                     <td className="p-3 font-bold">{r.title}</td>
                     <td className="p-3 text-left">
-                      <button type="button" onClick={() => handleDeleteReason(r.id)} className="text-rose-600 cursor-pointer">
+                      <button type="button" onClick={() => handleDeleteReason(r.id)} className="text-crm-danger cursor-pointer">
                         <Trash2 className="w-4 h-4" />
                       </button>
                     </td>
@@ -2451,21 +2451,21 @@ export default function SettingsGeneralPanels({
               value={newSourceTitle}
               onChange={(e) => setNewSourceTitle(e.target.value)}
               placeholder="عنوان کانال ورودی جدید..."
-              className="flex-1 px-3 py-2 border border-slate-300 rounded-md bg-white"
+              className="flex-1 px-3 py-2 border border-crm-g300 rounded-md bg-white"
             />
-            <button type="submit" className="bg-[#009688] text-white px-4 py-2 rounded-md font-bold cursor-pointer">
+            <button type="submit" className="bg-[#E56B1E] text-white px-4 py-2 rounded-md font-bold cursor-pointer">
               افزودن شیوه
             </button>
           </form>
-          <div className="bg-white rounded-lg border border-slate-200 overflow-hidden">
+          <div className="bg-white rounded-lg border border-crm-g200 overflow-hidden">
             <table className="w-full text-right">
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-crm-g100">
                 {leadSources.map((s) => (
                   <tr key={s.id}>
                     <td className="p-3 font-bold">{s.title}</td>
-                    <td className="p-3 font-mono text-emerald-700">{toPersianDigits(formatIRR(s.revenue))}</td>
+                    <td className="p-3 font-mono text-crm-success">{toPersianDigits(formatIRR(s.revenue))}</td>
                     <td className="p-3 text-left">
-                      <button type="button" onClick={() => handleDeleteSource(s.id)} className="text-rose-600 cursor-pointer">
+                      <button type="button" onClick={() => handleDeleteSource(s.id)} className="text-crm-danger cursor-pointer">
                         <Trash2 className="w-4 h-4" />
                       </button>
                     </td>
@@ -2481,20 +2481,20 @@ export default function SettingsGeneralPanels({
       {activeTab === 'users' && (
         <div className="max-w-5xl mx-auto space-y-6">
           <div className="space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+            <div className="flex items-center justify-between border-b border-crm-g200 pb-3">
               <div>
-                <h2 className="text-base font-bold text-slate-800 flex items-center gap-2">
-                  <ShieldCheck className="w-5 h-5 text-[#009688]" />
+                <h2 className="text-base font-bold text-crm-g800 flex items-center gap-2">
+                  <ShieldCheck className="w-5 h-5 text-[#E56B1E]" />
                   <span>کاربران، پرسنل سازمانی و امنیت دسترسی CRM</span>
                 </h2>
-                <p className="text-slate-500 text-xs mt-0.5">
+                <p className="text-crm-g500 text-xs mt-0.5">
                   ثبت رسمی کارکنان با نام کاربری، رمز عبور و نقش سازمانی (متصل به دیتابیس احراز هویت سرور)
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setShowAddStaffForm((v) => !v)}
-                className="bg-[#009688] hover:bg-[#00796b] text-white px-3.5 py-1.5 rounded-md font-bold text-xs transition-colors cursor-pointer flex items-center gap-1"
+                className="bg-[#E56B1E] hover:bg-[#CC5C15] text-white px-3.5 py-1.5 rounded-md font-bold text-xs transition-colors cursor-pointer flex items-center gap-1"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>تعریف کارمند جدید</span>
@@ -2504,46 +2504,46 @@ export default function SettingsGeneralPanels({
             {showAddStaffForm && (
               <form
                 onSubmit={handleCreateRealStaffUser}
-                className="bg-white border border-slate-200 rounded-xl p-4 grid grid-cols-1 sm:grid-cols-3 gap-3 items-end"
+                className="bg-white border border-crm-g200 rounded-xl p-4 grid grid-cols-1 sm:grid-cols-3 gap-3 items-end"
               >
                 <div>
-                  <label className="block text-[11px] text-slate-600 mb-1">نام و نام خانوادگی *</label>
+                  <label className="block text-[11px] text-crm-g600 mb-1">نام و نام خانوادگی *</label>
                   <input
                     type="text"
                     value={staffFullName}
                     onChange={(e) => setStaffFullName(e.target.value)}
                     placeholder="مثلاً: مهندس علی رضایی"
-                    className="w-full px-3 py-1.5 border border-slate-300 rounded-lg"
+                    className="w-full px-3 py-1.5 border border-crm-g300 rounded-lg"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] text-slate-600 mb-1">نام کاربری ورود *</label>
+                  <label className="block text-[11px] text-crm-g600 mb-1">نام کاربری ورود *</label>
                   <input
                     type="text"
                     dir="ltr"
                     value={staffUsername}
                     onChange={(e) => setStaffUsername(e.target.value)}
                     placeholder="rezaei"
-                    className="w-full px-3 py-1.5 border border-slate-300 rounded-lg font-mono text-left"
+                    className="w-full px-3 py-1.5 border border-crm-g300 rounded-lg font-mono text-left"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] text-slate-600 mb-1">رمز عبور اولیه *</label>
+                  <label className="block text-[11px] text-crm-g600 mb-1">رمز عبور اولیه *</label>
                   <input
                     type="password"
                     dir="ltr"
                     value={staffPassword}
                     onChange={(e) => setStaffPassword(e.target.value)}
                     placeholder="حداقل ۶ کاراکتر"
-                    className="w-full px-3 py-1.5 border border-slate-300 rounded-lg font-mono text-left"
+                    className="w-full px-3 py-1.5 border border-crm-g300 rounded-lg font-mono text-left"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] text-slate-600 mb-1">نقش سازمانی</label>
+                  <label className="block text-[11px] text-crm-g600 mb-1">نقش سازمانی</label>
                   <select
                     value={staffRoleId}
                     onChange={(e) => setStaffRoleId(e.target.value)}
-                    className="w-full px-3 py-1.5 border border-slate-300 rounded-lg bg-white"
+                    className="w-full px-3 py-1.5 border border-crm-g300 rounded-lg bg-white"
                   >
                     {(bootstrap?.roles || []).map((r) => (
                       <option key={r.id} value={r.id}>
@@ -2553,45 +2553,45 @@ export default function SettingsGeneralPanels({
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[11px] text-slate-600 mb-1">سمت سازمانی</label>
+                  <label className="block text-[11px] text-crm-g600 mb-1">سمت سازمانی</label>
                   <input
                     type="text"
                     value={staffJobTitle}
                     onChange={(e) => setStaffJobTitle(e.target.value)}
-                    className="w-full px-3 py-1.5 border border-slate-300 rounded-lg"
+                    className="w-full px-3 py-1.5 border border-crm-g300 rounded-lg"
                   />
                 </div>
                 <button
                   type="submit"
-                  className="bg-slate-900 hover:bg-slate-800 text-white px-4 py-2 rounded-lg font-bold cursor-pointer"
+                  className="bg-crm-g900 hover:bg-crm-g800 text-white px-4 py-2 rounded-lg font-bold cursor-pointer"
                 >
                   ثبت رسمی کارمند در سیستم
                 </button>
               </form>
             )}
 
-            <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+            <div className="bg-white rounded-xl border border-crm-g200 overflow-hidden">
               <table className="w-full text-right">
                 <thead>
-                  <tr className="bg-slate-50 border-b border-slate-200 font-bold text-slate-700">
+                  <tr className="bg-crm-g50 border-b border-crm-g200 font-bold text-crm-g700">
                     <th className="p-3">نام و نام خانوادگی</th>
                     <th className="p-3">نام کاربری / ایمیل</th>
                     <th className="p-3">سمت و نقش</th>
                     <th className="p-3 text-center">وضعیت دسترسی</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-crm-g100">
                   {(bootstrap?.staffUsers || []).map((u) => {
                     const primaryRoleId = u.roleIds?.[0] || '';
                     const roleName = bootstrap?.roles?.find((r) => r.id === primaryRoleId)?.name || primaryRoleId;
                     return (
-                      <tr key={u.id} className="hover:bg-slate-50">
-                        <td className="p-3 font-bold text-slate-800">{u.fullName}</td>
-                        <td className="p-3 font-mono text-slate-600" dir="ltr">
+                      <tr key={u.id} className="hover:bg-crm-g50">
+                        <td className="p-3 font-bold text-crm-g800">{u.fullName}</td>
+                        <td className="p-3 font-mono text-crm-g600" dir="ltr">
                           {u.username} ({u.email})
                         </td>
-                        <td className="p-3 text-slate-700">
-                          {u.jobTitle} — <span className="text-teal-700 font-semibold">{roleName}</span>
+                        <td className="p-3 text-crm-g700">
+                          {u.jobTitle} — <span className="text-crm-brand-hover font-semibold">{roleName}</span>
                         </td>
                         <td className="p-3 text-center">
                           <button
@@ -2599,8 +2599,8 @@ export default function SettingsGeneralPanels({
                             onClick={() => handleToggleStaffStatus(u.id, u.isActive)}
                             className={`px-3 py-0.5 rounded-full text-[10px] font-bold cursor-pointer ${
                               u.isActive
-                                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                                : 'bg-rose-50 text-rose-700 border border-rose-200'
+                                ? 'bg-crm-success-soft text-crm-success border border-crm-success-soft'
+                                : 'bg-crm-danger-soft text-crm-danger border border-crm-danger-soft'
                             }`}
                           >
                             {u.isActive ? 'فعال (کلیک برای تعلیق)' : 'معلق (کلیک برای فعال‌سازی)'}
@@ -2614,9 +2614,9 @@ export default function SettingsGeneralPanels({
             </div>
           </div>
 
-          <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
-            <div className="font-bold text-slate-800 flex items-center gap-2">
-              <Users className="w-4 h-4 text-[#009688]" />
+          <div className="bg-white rounded-xl border border-crm-g200 p-4 space-y-3">
+            <div className="font-bold text-crm-g800 flex items-center gap-2">
+              <Users className="w-4 h-4 text-[#E56B1E]" />
               <span>فهرست کارشناسان فروش در لیست‌های انتخابی سریع</span>
             </div>
             <form onSubmit={handleAddSalesRep} className="flex gap-2">
@@ -2625,11 +2625,11 @@ export default function SettingsGeneralPanels({
                 value={newRepName}
                 onChange={(e) => setNewRepName(e.target.value)}
                 placeholder="نام کارشناس جدید..."
-                className="flex-1 px-3 py-1.5 border border-slate-300 rounded-lg"
+                className="flex-1 px-3 py-1.5 border border-crm-g300 rounded-lg"
               />
               <button
                 type="submit"
-                className="px-4 py-1.5 bg-[#009688] hover:bg-[#00796b] text-white rounded-lg font-bold cursor-pointer"
+                className="px-4 py-1.5 bg-[#E56B1E] hover:bg-[#CC5C15] text-white rounded-lg font-bold cursor-pointer"
               >
                 افزودن کارشناس
               </button>
@@ -2638,13 +2638,13 @@ export default function SettingsGeneralPanels({
               {salesReps.map((rep) => (
                 <span
                   key={rep}
-                  className="inline-flex items-center gap-2 px-3 py-1 rounded-lg bg-slate-100 border border-slate-200 text-slate-800 font-medium"
+                  className="inline-flex items-center gap-2 px-3 py-1 rounded-lg bg-crm-g100 border border-crm-g200 text-crm-g800 font-medium"
                 >
                   <span>{rep}</span>
                   <button
                     type="button"
                     onClick={() => handleRemoveSalesRep(rep)}
-                    className="text-slate-400 hover:text-rose-600 cursor-pointer"
+                    className="text-crm-g400 hover:text-crm-danger cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
@@ -2824,15 +2824,15 @@ function SystemBackupPanel({
     <div className="max-w-4xl mx-auto space-y-6">
       <form
         onSubmit={handleSaveSystem}
-        className="bg-white border border-slate-200 rounded-xl p-5 space-y-5"
+        className="bg-white border border-crm-g200 rounded-xl p-5 space-y-5"
       >
-        <div className="border-b border-slate-200 pb-3 flex items-center gap-2">
-          <Building2 className="w-5 h-5 text-[#009688]" />
+        <div className="border-b border-crm-g200 pb-3 flex items-center gap-2">
+          <Building2 className="w-5 h-5 text-[#E56B1E]" />
           <div>
-            <h3 className="text-sm font-bold text-slate-900">
+            <h3 className="text-sm font-bold text-crm-g900">
               تنظیمات پایه سامانه، مشخصات فروشنده، لوگو و مهر رسمی فاکتور
             </h3>
-            <p className="text-xs text-slate-500 mt-0.5">
+            <p className="text-xs text-crm-g500 mt-0.5">
               تنظیم عنوان مجموعه، مشخصات حقوقی فروشنده، لوگوی سربرگ و تصویر مهر و امضای دیجیتال فاکتور نهایی
             </p>
           </div>
@@ -2840,76 +2840,76 @@ function SystemBackupPanel({
 
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
           <div>
-            <label className="block font-semibold text-slate-700 mb-1">نام مجموعه در CRM</label>
+            <label className="block font-semibold text-crm-g700 mb-1">نام مجموعه در CRM</label>
             <input
               type="text"
               value={companyName}
               onChange={(e) => setCompanyName(e.target.value)}
-              className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+              className="w-full px-3 py-2 border border-crm-g300 rounded-lg"
             />
           </div>
           <div>
-            <label className="block font-semibold text-slate-700 mb-1">نام رسمی فروشنده در فاکتور</label>
+            <label className="block font-semibold text-crm-g700 mb-1">نام رسمی فروشنده در فاکتور</label>
             <input
               type="text"
               value={sellerName}
               onChange={(e) => setSellerName(e.target.value)}
-              className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+              className="w-full px-3 py-2 border border-crm-g300 rounded-lg"
             />
           </div>
           <div>
-            <label className="block font-semibold text-slate-700 mb-1">واحد پول پیش‌فرض</label>
+            <label className="block font-semibold text-crm-g700 mb-1">واحد پول پیش‌فرض</label>
             <select
               value={defaultCurrency}
               onChange={(e) => setDefaultCurrency(e.target.value as any)}
-              className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white"
+              className="w-full px-3 py-2 border border-crm-g300 rounded-lg bg-white"
             >
               <option value="TOMAN">تومان</option>
               <option value="IRR">ریال</option>
             </select>
           </div>
           <div>
-            <label className="block font-semibold text-slate-700 mb-1">شماره اقتصادی فروشنده</label>
+            <label className="block font-semibold text-crm-g700 mb-1">شماره اقتصادی فروشنده</label>
             <input
               type="text"
               dir="ltr"
               value={sellerEconomicCode}
               onChange={(e) => setSellerEconomicCode(e.target.value)}
-              className="w-full px-3 py-2 border border-slate-300 rounded-lg font-mono text-left"
+              className="w-full px-3 py-2 border border-crm-g300 rounded-lg font-mono text-left"
             />
           </div>
           <div>
-            <label className="block font-semibold text-slate-700 mb-1">شناسه ملی شرکت</label>
+            <label className="block font-semibold text-crm-g700 mb-1">شناسه ملی شرکت</label>
             <input
               type="text"
               dir="ltr"
               value={sellerNationalId}
               onChange={(e) => setSellerNationalId(e.target.value)}
-              className="w-full px-3 py-2 border border-slate-300 rounded-lg font-mono text-left"
+              className="w-full px-3 py-2 border border-crm-g300 rounded-lg font-mono text-left"
             />
           </div>
           <div>
-            <label className="block font-semibold text-slate-700 mb-1">شماره ثبت / شماره ملی</label>
+            <label className="block font-semibold text-crm-g700 mb-1">شماره ثبت / شماره ملی</label>
             <input
               type="text"
               dir="ltr"
               value={sellerRegistrationNo}
               onChange={(e) => setSellerRegistrationNo(e.target.value)}
-              className="w-full px-3 py-2 border border-slate-300 rounded-lg font-mono text-left"
+              className="w-full px-3 py-2 border border-crm-g300 rounded-lg font-mono text-left"
             />
           </div>
           <div>
-            <label className="block font-semibold text-slate-700 mb-1">تلفن رسمی سازمان</label>
+            <label className="block font-semibold text-crm-g700 mb-1">تلفن رسمی سازمان</label>
             <input
               type="text"
               dir="ltr"
               value={sellerPhone}
               onChange={(e) => setSellerPhone(e.target.value)}
-              className="w-full px-3 py-2 border border-slate-300 rounded-lg font-mono text-left"
+              className="w-full px-3 py-2 border border-crm-g300 rounded-lg font-mono text-left"
             />
           </div>
           <div>
-            <label className="block font-semibold text-slate-700 mb-1">فکس و کد پستی</label>
+            <label className="block font-semibold text-crm-g700 mb-1">فکس و کد پستی</label>
             <div className="grid grid-cols-2 gap-2">
               <input
                 type="text"
@@ -2917,7 +2917,7 @@ function SystemBackupPanel({
                 placeholder="فکس"
                 value={sellerFax}
                 onChange={(e) => setSellerFax(e.target.value)}
-                className="w-full px-2.5 py-2 border border-slate-300 rounded-lg font-mono text-left"
+                className="w-full px-2.5 py-2 border border-crm-g300 rounded-lg font-mono text-left"
               />
               <input
                 type="text"
@@ -2925,19 +2925,19 @@ function SystemBackupPanel({
                 placeholder="کد پستی"
                 value={sellerPostalCode}
                 onChange={(e) => setSellerPostalCode(e.target.value)}
-                className="w-full px-2.5 py-2 border border-slate-300 rounded-lg font-mono text-left"
+                className="w-full px-2.5 py-2 border border-crm-g300 rounded-lg font-mono text-left"
               />
             </div>
           </div>
           <div>
-            <label className="block font-semibold text-slate-700 mb-1">شماره سریال بعدی پیش‌فاکتور / فاکتور</label>
+            <label className="block font-semibold text-crm-g700 mb-1">شماره سریال بعدی پیش‌فاکتور / فاکتور</label>
             <div className="grid grid-cols-2 gap-2">
               <input
                 type="number"
                 dir="ltr"
                 value={nextProformaSerial}
                 onChange={(e) => setNextProformaSerial(Number(e.target.value) || 1001)}
-                className="w-full px-2.5 py-2 border border-slate-300 rounded-lg font-mono text-left"
+                className="w-full px-2.5 py-2 border border-crm-g300 rounded-lg font-mono text-left"
                 title="سریال پیش‌فاکتور بعدی"
               />
               <input
@@ -2945,29 +2945,29 @@ function SystemBackupPanel({
                 dir="ltr"
                 value={nextInvoiceSerial}
                 onChange={(e) => setNextInvoiceSerial(Number(e.target.value) || 1001)}
-                className="w-full px-2.5 py-2 border border-slate-300 rounded-lg font-mono text-left"
+                className="w-full px-2.5 py-2 border border-crm-g300 rounded-lg font-mono text-left"
                 title="سریال فاکتور نهایی بعدی"
               />
             </div>
           </div>
           <div className="sm:col-span-2 md:col-span-3">
-            <label className="block font-semibold text-slate-700 mb-1">نشانی رسمی فروشنده</label>
+            <label className="block font-semibold text-crm-g700 mb-1">نشانی رسمی فروشنده</label>
             <input
               type="text"
               value={sellerAddress}
               onChange={(e) => setSellerAddress(e.target.value)}
-              className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+              className="w-full px-3 py-2 border border-crm-g300 rounded-lg"
             />
           </div>
         </div>
 
         {/* Company Logo & Official Stamp/Signature Uploaders */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-3 border-t border-slate-200">
-          <div className="border border-slate-200 rounded-xl p-4 bg-slate-50/60 space-y-3">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-3 border-t border-crm-g200">
+          <div className="border border-crm-g200 rounded-xl p-4 bg-crm-g50/60 space-y-3">
             <div className="flex items-center justify-between">
               <div>
-                <div className="font-bold text-slate-800">لوگوی رسمی شرکت (سربرگ اسناد چاپی)</div>
-                <div className="text-[11px] text-slate-500">
+                <div className="font-bold text-crm-g800">لوگوی رسمی شرکت (سربرگ اسناد چاپی)</div>
+                <div className="text-[11px] text-crm-g500">
                   در بالای پیش‌فاکتور، فاکتور نهایی، برگ خروج انبار و صورت‌حساب معین چاپ می‌شود
                 </div>
               </div>
@@ -2975,14 +2975,14 @@ function SystemBackupPanel({
                 <button
                   type="button"
                   onClick={() => setLogoImageDataUrl('')}
-                  className="text-rose-600 hover:text-rose-700 text-[11px] font-bold cursor-pointer"
+                  className="text-crm-danger hover:text-crm-danger text-[11px] font-bold cursor-pointer"
                 >
                   حذف لوگو
                 </button>
               )}
             </div>
             <div className="flex items-center gap-3">
-              <div className="w-20 h-16 rounded-lg border border-dashed border-slate-300 bg-white flex items-center justify-center overflow-hidden shrink-0">
+              <div className="w-20 h-16 rounded-lg border border-dashed border-crm-g300 bg-white flex items-center justify-center overflow-hidden shrink-0">
                 {logoImageDataUrl ? (
                   <img
                     src={logoImageDataUrl}
@@ -2990,10 +2990,10 @@ function SystemBackupPanel({
                     className="max-h-14 max-w-18 object-contain"
                   />
                 ) : (
-                  <span className="text-[10px] text-slate-400">بدون لوگو</span>
+                  <span className="text-[10px] text-crm-g400">بدون لوگو</span>
                 )}
               </div>
-              <label className="flex-1 px-3 py-2 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg text-center font-bold text-slate-700 cursor-pointer transition-colors">
+              <label className="flex-1 px-3 py-2 bg-white hover:bg-crm-g100 border border-crm-g300 rounded-lg text-center font-bold text-crm-g700 cursor-pointer transition-colors">
                 <span>انتخاب تصویر لوگو (PNG / JPG)</span>
                 <input
                   type="file"
@@ -3007,11 +3007,11 @@ function SystemBackupPanel({
             </div>
           </div>
 
-          <div className="border border-slate-200 rounded-xl p-4 bg-slate-50/60 space-y-3">
+          <div className="border border-crm-g200 rounded-xl p-4 bg-crm-g50/60 space-y-3">
             <div className="flex items-center justify-between">
               <div>
-                <div className="font-bold text-slate-800">تصویر مهر و امضای رسمی فروشنده</div>
-                <div className="text-[11px] text-slate-500">
+                <div className="font-bold text-crm-g800">تصویر مهر و امضای رسمی فروشنده</div>
+                <div className="text-[11px] text-crm-g500">
                   فقط روی «فاکتور فروش نهایی» (در صورت فعال بودن تیک مهر) نمایش داده می‌شود
                 </div>
               </div>
@@ -3019,14 +3019,14 @@ function SystemBackupPanel({
                 <button
                   type="button"
                   onClick={() => setStampImageDataUrl('')}
-                  className="text-rose-600 hover:text-rose-700 text-[11px] font-bold cursor-pointer"
+                  className="text-crm-danger hover:text-crm-danger text-[11px] font-bold cursor-pointer"
                 >
                   حذف مهر
                 </button>
               )}
             </div>
             <div className="flex items-center gap-3">
-              <div className="w-20 h-16 rounded-lg border border-dashed border-slate-300 bg-white flex items-center justify-center overflow-hidden shrink-0">
+              <div className="w-20 h-16 rounded-lg border border-dashed border-crm-g300 bg-white flex items-center justify-center overflow-hidden shrink-0">
                 {stampImageDataUrl ? (
                   <img
                     src={stampImageDataUrl}
@@ -3034,10 +3034,10 @@ function SystemBackupPanel({
                     className="max-h-14 max-w-18 object-contain"
                   />
                 ) : (
-                  <span className="text-[10px] text-slate-400">بدون مهر</span>
+                  <span className="text-[10px] text-crm-g400">بدون مهر</span>
                 )}
               </div>
-              <label className="flex-1 px-3 py-2 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg text-center font-bold text-slate-700 cursor-pointer transition-colors">
+              <label className="flex-1 px-3 py-2 bg-white hover:bg-crm-g100 border border-crm-g300 rounded-lg text-center font-bold text-crm-g700 cursor-pointer transition-colors">
                 <span>انتخاب تصویر مهر و امضا (PNG شفاف)</span>
                 <input
                   type="file"
@@ -3055,7 +3055,7 @@ function SystemBackupPanel({
         <div className="flex justify-end">
           <button
             type="submit"
-            className="px-5 py-2.5 bg-[#009688] hover:bg-[#007f73] text-white font-bold rounded-lg cursor-pointer"
+            className="px-5 py-2.5 bg-[#E56B1E] hover:bg-[#CC5C15] text-white font-bold rounded-lg cursor-pointer"
           >
             ذخیره تنظیمات پایه، لوگو و مهر رسمی
           </button>
@@ -3063,40 +3063,40 @@ function SystemBackupPanel({
       </form>
 
       {/* Safe Factory Reset Wizard for Launching CRM from Zero */}
-      <div className="bg-white border-2 border-amber-200 rounded-xl p-5 space-y-4">
-        <div className="flex items-start justify-between gap-3 border-b border-amber-100 pb-3">
+      <div className="bg-white border-2 border-crm-warning-soft rounded-xl p-5 space-y-4">
+        <div className="flex items-start justify-between gap-3 border-b border-crm-warning-soft pb-3">
           <div>
-            <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-              <RefreshCw className="w-4 h-4 text-amber-600" />
+            <h3 className="text-sm font-bold text-crm-g900 flex items-center gap-2">
+              <RefreshCw className="w-4 h-4 text-crm-warning" />
               <span>پاکسازی امن داده‌های آزمایشی و راه‌اندازی از صفر (Factory Reset)</span>
             </h3>
-            <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+            <p className="text-xs text-crm-g600 mt-1 leading-relaxed">
               با اجرای این بخش، یک بکاپ خودکار از وضعیت فعلی ذخیره شده و تمام رکوردهای آزمایشی (مشتریان نمونه، معاملات، پیش‌فاکتورها، سفارش‌ها، پرداخت‌ها، چک‌ها و پیامک‌ها) پاک می‌شوند تا دیتای واقعی مجموعه را از صفر وارد کنید.{' '}
-              <strong className="text-slate-900">
+              <strong className="text-crm-g900">
                 کاربران، نقش‌ها، ساختار ۵ لیست قیمت (A تا E) و تنظیمات سامانه حفظ می‌شوند.
               </strong>
             </p>
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 items-end bg-amber-50/50 p-3.5 rounded-lg border border-amber-200/70">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 items-end bg-crm-warning-soft/50 p-3.5 rounded-lg border border-crm-warning-soft/70">
           <div>
-            <label className="flex items-center gap-2 cursor-pointer font-semibold text-slate-800 mb-2">
+            <label className="flex items-center gap-2 cursor-pointer font-semibold text-crm-g800 mb-2">
               <input
                 type="checkbox"
                 checked={keepCatalogOnReset}
                 onChange={(e) => setKeepCatalogOnReset(e.target.checked)}
-                className="accent-[#009688]"
+                className="accent-[#E56B1E]"
               />
               <span>حفظ کاتالوگ کالاهای فعلی</span>
             </label>
-            <div className="text-[11px] text-slate-500">
+            <div className="text-[11px] text-crm-g500">
               اگر تیک را بردارید، کالاهای نمونه هم پاک می‌شوند تا فایل اکسل کالاهای خودتان را ایمپورت کنید.
             </div>
           </div>
 
           <div>
-            <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+            <label className="block text-[11px] font-semibold text-crm-g700 mb-1">
               شماره سریال شروع پیش‌فاکتور و فاکتور:
             </label>
             <input
@@ -3104,20 +3104,20 @@ function SystemBackupPanel({
               dir="ltr"
               value={resetStartSerial}
               onChange={(e) => setResetStartSerial(Number(e.target.value) || 1001)}
-              className="w-full px-3 py-1.5 bg-white border border-slate-300 rounded-lg font-mono text-left"
+              className="w-full px-3 py-1.5 bg-white border border-crm-g300 rounded-lg font-mono text-left"
             />
           </div>
 
           <div>
-            <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-              برای تایید عبارت <span className="text-rose-700 font-bold">شروع از صفر</span> را بنویسید:
+            <label className="block text-[11px] font-semibold text-crm-g700 mb-1">
+              برای تایید عبارت <span className="text-crm-danger font-bold">شروع از صفر</span> را بنویسید:
             </label>
             <input
               type="text"
               value={resetConfirmText}
               onChange={(e) => setResetConfirmText(e.target.value)}
               placeholder="شروع از صفر"
-              className="w-full px-3 py-1.5 bg-white border border-slate-300 rounded-lg"
+              className="w-full px-3 py-1.5 bg-white border border-crm-g300 rounded-lg"
             />
           </div>
         </div>
@@ -3127,48 +3127,48 @@ function SystemBackupPanel({
             type="button"
             disabled={isResetting || resetConfirmText.trim() !== 'شروع از صفر'}
             onClick={handleExecuteFactoryReset}
-            className="px-4 py-2 bg-rose-600 hover:bg-rose-700 disabled:opacity-40 text-white font-bold rounded-lg cursor-pointer transition-colors"
+            className="px-4 py-2 bg-crm-danger hover:bg-crm-danger disabled:opacity-40 text-white font-bold rounded-lg cursor-pointer transition-colors"
           >
             {isResetting ? 'در حال پاکسازی و تهیه بکاپ...' : 'پاکسازی داده‌های آزمایشی و شروع از صفر'}
           </button>
         </div>
       </div>
 
-      <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
-        <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+      <div className="bg-white border border-crm-g200 rounded-xl p-5 space-y-4">
+        <div className="flex items-center justify-between border-b border-crm-g200 pb-3">
           <div>
-            <h3 className="text-sm font-bold text-slate-900">پشتیبان‌گیری و بازیابی دیتابیس (JSON)</h3>
-            <p className="text-xs text-slate-500 mt-0.5">
+            <h3 className="text-sm font-bold text-crm-g900">پشتیبان‌گیری و بازیابی دیتابیس (JSON)</h3>
+            <p className="text-xs text-crm-g500 mt-0.5">
               نسخه‌های پشتیبان به صورت اتمیک ذخیره شده و پیش از هر بازیابی، یک بکاپ خودکار جدید تهیه می‌شود.
             </p>
           </div>
           <button
             type="button"
             onClick={handleCreateBackup}
-            className="px-3.5 py-2 bg-[#1c2841] hover:bg-[#27385a] text-white font-bold rounded-lg cursor-pointer"
+            className="px-3.5 py-2 bg-[#2E2F33] hover:bg-[#2E2F33] text-white font-bold rounded-lg cursor-pointer"
           >
             ایجاد بکاپ اکنون
           </button>
         </div>
 
         {loading ? (
-          <div className="py-6 text-center text-slate-400">در حال بارگذاری لیست نسخه‌های پشتیبان...</div>
+          <div className="py-6 text-center text-crm-g400">در حال بارگذاری لیست نسخه‌های پشتیبان...</div>
         ) : backups.length === 0 ? (
-          <div className="py-6 text-center text-slate-400">هنوز نسخه پشتیبانی ثبت نشده است.</div>
+          <div className="py-6 text-center text-crm-g400">هنوز نسخه پشتیبانی ثبت نشده است.</div>
         ) : (
-          <div className="divide-y divide-slate-100">
+          <div className="divide-y divide-crm-g100">
             {backups.map((b) => (
               <div key={b.fileName} className="py-2.5 flex items-center justify-between gap-2">
                 <div>
-                  <div className="font-mono font-bold text-slate-800">{b.fileName}</div>
-                  <div className="text-[11px] text-slate-500">
+                  <div className="font-mono font-bold text-crm-g800">{b.fileName}</div>
+                  <div className="text-[11px] text-crm-g500">
                     حجم: {toPersianDigits(Math.round((b.sizeBytes || 0) / 1024))} کیلوبایت
                   </div>
                 </div>
                 <button
                   type="button"
                   onClick={() => handleRestore(b.fileName)}
-                  className="px-3 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-lg font-semibold cursor-pointer"
+                  className="px-3 py-1.5 bg-crm-warning-soft hover:bg-crm-warning-soft text-crm-warning border border-crm-warning-soft rounded-lg font-semibold cursor-pointer"
                 >
                   بازیابی این نسخه
                 </button>

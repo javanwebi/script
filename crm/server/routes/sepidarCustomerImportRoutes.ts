@@ -1,3 +1,5 @@
+import { readDocumentPartyMap } from '../sepidarDocumentIdentity.ts';
+import { normalizeDocumentSearch } from '../../shared/sepidarDocumentWorkspace.ts';
 import { approvedSepidyarGatewayProvisioning, readSepidyarGatewayProvisioning } from '../sepidyarGatewayProvisioning.ts';
 import { probeSepidyarGateway, SepidyarGatewayError } from '../sepidyarGateway.ts';
 import {configureSepidarDurableSync,disableSepidarDurableSync,sepidarDurableSyncEnabled,sepidarDurableSyncStatus,readSepidarOperationalPage,readSepidarResourceSnapshotPage,readSepidarCustomerDossier} from '../sepidarDurableSync.ts';
@@ -28,6 +30,7 @@ export function redactHistoricalSepidarDocument(row:Record<string,any>,canReadFi
     .map(item=>Object.fromEntries(itemFields.filter(key=>typeof item[key]==='string'||typeof item[key]==='number').map(key=>[key,item[key]]))):[];
   return safe;
 }
+
 
 function isPublicIpv4(address:string):boolean {
   const parts=address.split('.').map(Number);
@@ -390,8 +393,11 @@ export function createSepidarCustomerImportRouter({statusOnly=false,allowProvisi
       return res.status(403).json({ok:false,code:'SEPIDYAR_V1_DOCUMENTS_FORBIDDEN'});
     const db=crmRepo.read();
     const contact=db.contacts.find(item=>String(item.id)===String(req.params.id));
-    if(!contact||filterRecordsByDataScope(auth,[contact],db).length===0)
+    if(!contact||contact.isArchived||filterRecordsByDataScope(auth,[contact],db).length===0)
       return res.status(404).json({ok:false,code:'SEPIDYAR_V1_DOCUMENTS_NOT_FOUND'});
+    const resource=typeof req.query.resource==='string'?req.query.resource:undefined;
+    const documentId=typeof req.query.documentId==='string'?req.query.documentId:undefined;
+    if((resource&&!['quotations','invoices','returnedInvoices'].includes(resource))||(documentId&&(!resource||!/^\d{1,15}$/.test(documentId))))return res.status(400).json({ok:false,code:'SEPIDYAR_V1_DOCUMENT_RESOURCE_INVALID'});
     const pageRaw=typeof req.query.page==='string'?Number(req.query.page):1;
     const sizeRaw=typeof req.query.pageSize==='string'?Number(req.query.pageSize):25;
     const page=Number.isSafeInteger(pageRaw)&&pageRaw>0?Math.min(pageRaw,100000):1;
@@ -402,11 +408,16 @@ export function createSepidarCustomerImportRouter({statusOnly=false,allowProvisi
         const config=await client.query('SELECT source_binding,resources FROM crm.sepidyar_v1_sync_config WHERE id=1 AND enabled=true');
         if(!config.rows.length)return {status:'not_configured',records:[],total:0,readAt:null,page,pageSize,hasMore:false};
         const row=config.rows[0],resources=row.resources as string[];
-        if(!['quotations','invoices','returnedInvoices'].some(resource=>resources.includes(resource)))
+        if((resource&&!resources.includes(resource))||!['quotations','invoices','returnedInvoices'].some(kind=>resources.includes(kind)))
           return {status:'not_selected',records:[],total:0,readAt:null,page,pageSize,hasMore:false};
-        const partyRef=await resolveSepidyarV1ContactPartyRef(client,String(row.source_binding),String(req.params.id));
-        if(partyRef===null)return {status:'not_linked',records:[],total:0,readAt:null,page,pageSize,hasMore:false};
-        const result=await readSepidyarV1SalesDocumentsPage(client,{sourceBinding:String(row.source_binding),partyRef,pageSize,offset});
+        const partyMap=await readDocumentPartyMap(client,String(row.source_binding),[String(req.params.id)]);
+        const partyRef=[...partyMap.keys()][0];
+        if(!partyRef || partyMap.size!==1){
+          const claims=await client.query("SELECT 1 FROM crm.sepidar_customer_links WHERE source_binding=$1 AND contact_id=$2 LIMIT 1",[String(row.source_binding),String(req.params.id)]);
+          const sourceContact=contact.sourceSystem==='sepidyar_v1';
+          return {status:claims.rows.length||sourceContact?'identity_unverified':'not_linked',records:[],total:0,readAt:null,page,pageSize,hasMore:false};
+        }
+        const result=await readSepidyarV1SalesDocumentsPage(client,{sourceBinding:String(row.source_binding),partyRef,pageSize,offset,resource,documentId});
         return {status:'ok',...result,page,pageSize,hasMore:offset+result.records.length<result.total};
       });
       const canReadFinancials=Boolean(auth.isSuperAdmin||auth.commercialLimits.canViewFinancials);
@@ -422,6 +433,105 @@ export function createSepidarCustomerImportRouter({statusOnly=false,allowProvisi
           'net_price_in_base_currency','rate'])delete item[key];
       }
       return res.json({ok:true,data});
+    }catch{return res.status(503).json({ok:false,code:'SEPIDYAR_V1_DOCUMENTS_READ_FAILED'});}
+  });
+  // Cross-customer sales documents for the Sales Documents Center. Scoped to the
+  // staff member's visible contacts; financial fields follow the per-customer rule.
+  router.get('/api/crm/sepidyar-v1/sales-documents',requireStaffAuth,async(req,res)=>{
+    res.set('Cache-Control','no-store');
+    const auth=req.staffAuth;
+    if(!auth||!hasStaffPermission(auth,'contacts','view'))
+      return res.status(403).json({ok:false,code:'SEPIDYAR_V1_DOCUMENTS_FORBIDDEN'});
+    const resourceRaw=typeof req.query.resource==='string'?req.query.resource:'all';
+    if(!['all','quotations','invoices','returnedInvoices'].includes(resourceRaw))
+      return res.status(400).json({ok:false,code:'SEPIDYAR_V1_DOCUMENT_RESOURCE_INVALID'});
+    const qRaw=normalizeDocumentSearch(req.query.q);
+    const q=qRaw?`%${qRaw.replace(/[\\%_]/g,'\\$&')}%`:null;
+    const pageRaw=typeof req.query.page==='string'?Number(req.query.page):1;
+    const sizeRaw=typeof req.query.pageSize==='string'?Number(req.query.pageSize):25;
+    const page=Number.isSafeInteger(pageRaw)&&pageRaw>0?Math.min(pageRaw,100000):1;
+    const pageSize=Number.isSafeInteger(sizeRaw)&&sizeRaw>0?Math.min(sizeRaw,50):25;
+    const offset=(page-1)*pageSize;
+    const db=crmRepo.read();
+    const contactIds=filterRecordsByDataScope(auth,db.contacts,db).filter(item=>!item.isArchived).map(item=>String(item.id));
+    const canReadFinancials=Boolean(auth.isSuperAdmin||auth.commercialLimits.canViewFinancials);
+    const financialKeys=new Set(['price','net_price','price_in_base_currency','discount','discount_in_base_currency','addition',
+      'addition_in_base_currency','tax','tax_in_base_currency','duty','duty_in_base_currency','net_price_in_base_currency']);
+    try{
+      const data=await transaction(async client=>{
+        const config=await client.query('SELECT source_binding,resources FROM crm.sepidyar_v1_sync_config WHERE id=1 AND enabled=true');
+        const empty={records:[],total:0,totalsByResource:{quotations:0,invoices:0,returnedInvoices:0},conversion:{known:false,linked:0,unlinked:0},readAt:null};
+        if(!config.rows.length)return {status:'not_configured',...empty};
+        const row=config.rows[0],binding=String(row.source_binding),resources=row.resources as string[];
+        const selected=['quotations','invoices','returnedInvoices'].filter(resource=>resources.includes(resource));
+        if(!selected.length)return {status:'not_selected',...empty};
+        const resourceFilter=resourceRaw==='all'?selected:selected.filter(resource=>resource===resourceRaw);
+        if(!resourceFilter.length)return {status:'not_selected',...empty};
+        if(!contactIds.length)return {status:'ok',...empty,hasMore:false};
+        const partyToContact=await readDocumentPartyMap(client,binding,contactIds);
+        const partyRefs=[...partyToContact.keys()];
+        if(!partyRefs.length)return {status:'ok',...empty,hasMore:false};
+        const invoiceSnapshot=selected.includes('invoices')?await client.query("SELECT 1 FROM crm.sepidyar_v1_sync_snapshots WHERE source_binding=$1 AND resource='invoices' LIMIT 1",[binding]):{rows:[]};
+        const conversionKnown=selected.includes('quotations')&&invoiceSnapshot.rows.length>0;
+        const filterSql=`d.source_binding=$1 AND d.customer_party_ref::text=ANY($2::text[]) AND d.resource=ANY($3::text[])
+          AND d.removed_from_source_at IS NULL AND ($4::text IS NULL OR d.document_number ILIKE $4 OR d.customer_name ILIKE $4 OR d.party_code ILIKE $4)`;
+        const params=[binding,partyRefs,resourceFilter,q];
+        const docs=await client.query(`
+          WITH invoice_links AS (
+            SELECT customer_party_ref,quotation_ref,count(*)::int AS linked_invoice_count
+            FROM crm.sepidyar_v1_sales_documents WHERE source_binding=$1 AND resource='invoices'
+              AND removed_from_source_at IS NULL AND quotation_ref IS NOT NULL AND customer_party_ref::text=ANY($2::text[])
+            GROUP BY customer_party_ref,quotation_ref
+          )
+          SELECT d.resource,d.external_id,d.customer_party_ref::text AS customer_party_ref,d.customer_name,d.party_code,d.document_number,
+            d.document_date,d.expiration_date,d.currency_ref,d.price,d.net_price,d.price_in_base_currency,d.discount,d.discount_in_base_currency,
+            d.addition,d.addition_in_base_currency,d.tax,d.tax_in_base_currency,d.duty,d.duty_in_base_currency,d.net_price_in_base_currency,
+            d.closed,d.read_at,d.quotation_ref,cur.title AS currency_title,q.status AS delivery_status,
+            q.customer_action_at,q.customer_note,q.contact_id AS delivery_contact_id,
+            CASE WHEN d.resource='quotations' THEN COALESCE(il.linked_invoice_count,0) ELSE NULL END AS linked_invoice_count
+          FROM crm.sepidyar_v1_sales_documents d
+          LEFT JOIN invoice_links il ON d.resource='quotations' AND il.customer_party_ref=d.customer_party_ref AND il.quotation_ref=d.external_id
+          LEFT JOIN crm.sepidyar_v1_proforma_delivery q ON d.resource='quotations' AND q.source_binding=d.source_binding AND q.external_document_id=d.external_id
+            AND q.contact_id IS NOT NULL
+          LEFT JOIN crm.sepidyar_v1_reference_records cur ON cur.source_binding=d.source_binding AND cur.resource='currencies' AND cur.external_id=d.currency_ref
+          WHERE ${filterSql}
+          ORDER BY d.document_date DESC NULLS LAST,d.resource,d.external_id DESC LIMIT $5 OFFSET $6
+        `,[...params,pageSize,offset]);
+        const count=await client.query(`SELECT d.resource,count(*)::int AS total,max(d.read_at) AS read_at
+          FROM crm.sepidyar_v1_sales_documents d WHERE ${filterSql} GROUP BY d.resource`,[binding,partyRefs,selected,q]);
+        const totalsByResource={quotations:0,invoices:0,returnedInvoices:0};
+        let readAt:string|null=null;
+        for(const entry of count.rows){
+          if(entry.resource in totalsByResource)totalsByResource[entry.resource as keyof typeof totalsByResource]=Number(entry.total||0);
+          if(entry.read_at&&(!readAt||new Date(entry.read_at).getTime()>new Date(readAt).getTime()))readAt=new Date(entry.read_at).toISOString();
+        }
+        const total=resourceFilter.reduce((sum,key)=>sum+totalsByResource[key as keyof typeof totalsByResource],0);
+        const conversion={known:conversionKnown,linked:0,unlinked:0};
+        if(conversionKnown&&selected.includes('quotations')){
+          const result=await client.query(`
+            WITH invoice_links AS (
+              SELECT DISTINCT customer_party_ref,quotation_ref FROM crm.sepidyar_v1_sales_documents
+              WHERE source_binding=$1 AND resource='invoices' AND removed_from_source_at IS NULL AND quotation_ref IS NOT NULL
+                AND customer_party_ref::text=ANY($2::text[])
+            )
+            SELECT count(*) FILTER(WHERE il.quotation_ref IS NOT NULL)::int AS linked,
+                   count(*) FILTER(WHERE il.quotation_ref IS NULL)::int AS unlinked
+            FROM crm.sepidyar_v1_sales_documents d
+            LEFT JOIN invoice_links il ON il.customer_party_ref=d.customer_party_ref AND il.quotation_ref=d.external_id
+            WHERE ${filterSql}
+          `,[binding,partyRefs,['quotations'],q]);
+          conversion.linked=Number(result.rows[0]?.linked||0);conversion.unlinked=Number(result.rows[0]?.unlinked||0);
+        }
+        const records=docs.rows.map((doc:any)=>{
+          const out:Record<string,unknown>={...doc,invoice_resource_selected:conversionKnown,contactId:partyToContact.get(String(doc.customer_party_ref))??null};
+          if(String(doc.delivery_contact_id||'')!==String(out.contactId||'')){delete out.delivery_status;delete out.customer_action_at;delete out.customer_note;}
+          delete out.delivery_contact_id;
+          if(!canReadFinancials)for(const key of financialKeys)delete out[key];
+          return out;
+        });
+        return {status:'ok',records,total,totalsByResource,conversion,readAt,hasMore:offset+records.length<total};
+      });
+      return res.json({ok:true,data:{...data,page,pageSize}});
     }catch{return res.status(503).json({ok:false,code:'SEPIDYAR_V1_DOCUMENTS_READ_FAILED'});}
   });
   router.post('/api/crm/sepidyar-v1/configure',requireStaffAuth,async(req,res)=>{

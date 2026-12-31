@@ -123,7 +123,7 @@ before(async () => {
     db.proformas = [{
       id: 'proforma-owned', proformaSerial: 1, contactId: 'contact-owned', status: 'proforma_sent',
       source: 'manual', ownerUserId: salesUserId, validUntilJalali: '1405/10/30', buyer: { name: 'Owned customer' },
-      items: [], timeline: [], shareToken: 'private-share-capability', payableAmount: 100, currency: 'TOMAN',
+      items: [{id:'quote-fixture-line',sku:'TEST-QUOTE',title:'Test quote item',quantity:1,unit:'عدد',unitPrice:100,discountPercent:0,totalPrice:100}], timeline: [], shareToken: 'private-share-capability', payableAmount: 100, currency: 'TOMAN',
       issueDateJalali: '1405/10/27', validityDays: 3, subtotal: 100, additions: 0, discount: 0,
       taxEnabled: false, taxPercent: 0, taxAmount: 0, salesTermMode: 'cash', allowedPaymentMethods: ['cash'],
       notes: '', includeStampOnFinalInvoice: false, createdAt: '2026-12-17', updatedAt: '2026-12-17',
@@ -309,6 +309,18 @@ test('HTTP reads use canonical staff IDs, reject duplicate-name ambiguity, and a
   });
   assert.equal(issuedLink.response.status, 200);
   assert.ok(issuedLink.body.shareToken);
+  const oldDecision=crmRepo.read().proformas.find(p=>p.id==='proforma-owned')!.customerDecisionNote;
+  crmRepo.update(d=>{d.proformas.find(p=>p.id==='proforma-owned')!.priceValidityDate=new Date(Date.now()-1000).toISOString();});
+  const expiredPublic=await api(`/api/public/proformas/${encodeURIComponent(issuedLink.body.shareToken)}/decision`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({decision:'approve',note:'must not mutate',selectedPaymentMethod:'cash'})});
+  assert.equal(expiredPublic.response.status,409);
+  assert.equal(expiredPublic.body.code,'PROFORMA_DECISION_CLOSED');
+  assert.equal(crmRepo.read().proformas.find(p=>p.id==='proforma-owned')!.customerDecisionNote,oldDecision);
+  crmRepo.update(d=>{d.proformas.find(p=>p.id==='proforma-owned')!.priceValidityDate=undefined;});
+  const invalidMethod=await api(`/api/public/proformas/${encodeURIComponent(issuedLink.body.shareToken)}/decision`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({decision:'approve',selectedPaymentMethod:'credit',note:'must not mutate'})});
+  assert.equal(invalidMethod.response.status,409);
+  assert.equal(invalidMethod.body.code,'PAYMENT_METHOD_NOT_ALLOWED');
+  assert.equal(crmRepo.read().proformas.find(p=>p.id==='proforma-owned')!.status,'proforma_sent');
+  assert.equal(crmRepo.read().proformas.find(p=>p.id==='proforma-owned')!.customerDecisionNote,oldDecision);
 });
 
 test('HTTP child authorization rejects conflicting parent references even when one parent is in scope', async () => {
@@ -502,6 +514,10 @@ test('HTTP commercial journey keeps manual payments pending and makes approvals/
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}),
   });
   assert.equal(duplicateOrder.response.status, 409);
+  const versionsBefore=crmRepo.read().proformaVersions.filter(v=>v.proformaId==='proforma-owned').length;
+  const blockedRevision=await api('/api/crm/proformas/proforma-owned/revision',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({reason:'must not reopen paid quote'})});
+  assert.equal(blockedRevision.response.status,409);
+  assert.equal(crmRepo.read().proformaVersions.filter(v=>v.proformaId==='proforma-owned').length,versionsBefore);
 
   const missingOrderMethod = await api('/api/crm/orders/from-proforma/proforma-approved-unpaid', {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}),
@@ -559,8 +575,9 @@ test('HTTP commercial journey keeps manual payments pending and makes approvals/
     actor.permissionOverrides.shipping = ['view', 'edit', 'create'];
     actor.permissionOverrides.supply = ['view', 'edit', 'create'];
     db.orders.unshift({ id: 'order-owned-not-ready', orderNumber: 'ORD-NOT-READY', assignedUserId: salesUserId, contactId: 'contact-owned', customerName: 'Owned customer', items: [], financialStatus: 'paid', status: 'confirmed', shippingStatus: 'not_shipped', supplyStatus: 'pending_check' });
-    db.orders.unshift({ id: 'order-owned-pickup', orderNumber: 'ORD-PICKUP', assignedUserId: salesUserId, contactId: 'contact-owned', customerName: 'Owned customer', items: [], financialStatus: 'paid', status: 'in_progress', shippingStatus: 'ready_to_ship', supplyStatus: 'ready' });
-    db.shipments.unshift({ id: 'shipment-owned-pickup', code: 'SHP-PICKUP', orderId: 'order-owned-pickup', orderNumber: 'ORD-PICKUP', contactId: 'contact-owned', customerName: 'Owned customer', method: 'in_person_pickup', status: 'ready', items: [], createdBy: 'test', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() });
+    db.orders.unshift({ id: 'order-owned-pickup', orderNumber: 'ORD-PICKUP', assignedUserId: salesUserId, contactId: 'contact-owned', customerName: 'Owned customer', payableAmount: 25, currency: 'TOMAN', items: [{ id: 'line-owned-pickup', sku: 'SKU-PICKUP', title: 'Pickup item', quantity: 1, shippedQuantity: 0, supplyStatus: 'ready' }], financialStatus: 'paid', status: 'in_progress', shippingStatus: 'ready_to_ship', supplyStatus: 'ready' });
+    db.payments.unshift({ id: 'pay-owned-pickup', code: 'PAY-OWNED-PICKUP', orderId: 'order-owned-pickup', contactId: 'contact-owned', customerName: 'Owned customer', amount: 25, currency: 'TOMAN', method: 'cash', verificationStatus: 'approved', legs: [], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() } as any);
+    db.shipments.unshift({ id: 'shipment-owned-pickup', code: 'SHP-PICKUP', orderId: 'order-owned-pickup', orderNumber: 'ORD-PICKUP', contactId: 'contact-owned', customerName: 'Owned customer', method: 'in_person_pickup', status: 'ready', items: [{ orderItemId: 'line-owned-pickup', sku: 'SKU-PICKUP', title: 'Pickup item', quantity: 1 }], createdBy: 'test', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() });
   });
   const customerPortalJourney = await api('/api/v1/portal/customer/contact-owned', { headers: { 'x-crm-playground': 'internal-preview' } });
   assert.equal(customerPortalJourney.response.status, 200);
@@ -584,11 +601,25 @@ test('HTTP commercial journey keeps manual payments pending and makes approvals/
   });
   assert.equal(invalidPickupTransition.response.status, 409);
   assert.equal(invalidPickupTransition.body.code, 'INVALID_SHIPMENT_TRANSITION');
-  const pickupCollected = await api('/api/crm/shipments/shipment-owned-pickup', {
+  // Handover is an exit from the warehouse: the final control must pass first.
+  const pickupExitWithoutCheck = await api('/api/crm/shipments/shipment-owned-pickup', {
+    method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'delivered' }),
+  });
+  assert.equal(pickupExitWithoutCheck.response.status, 409);
+  assert.equal(pickupExitWithoutCheck.body.code, 'EXIT_CHECK_REQUIRED');
+  // Warehouse exit checks are stored only in PostgreSQL. Without it the endpoint fails closed,
+  // and a departure stays refused. The full passed-check path runs in the PostgreSQL integration suite.
+  const pickupExitCheck = await api('/api/crm/warehouse/exit-checks', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ check_code: 'EXIT-PICKUP-1', order_id: 'order-owned-pickup', shipment_id: 'shipment-owned-pickup', items_passed: 1, items_failed: 0 }),
+  });
+  assert.equal(pickupExitCheck.response.status, 503);
+  assert.equal(pickupExitCheck.body.code, 'INVENTORY_DATABASE_REQUIRED');
+  const pickupNoDb = await api('/api/crm/shipments/shipment-owned-pickup', {
     method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'delivered', receiptNote: 'تحویل ثبت‌شده' }),
   });
-  assert.equal(pickupCollected.response.status, 200);
-  assert.equal(pickupCollected.body.data.status, 'delivered');
+  assert.equal(pickupNoDb.response.status, 409);
+  assert.equal(pickupNoDb.body.code, 'EXIT_CHECK_REQUIRED');
 
   crmRepo.update((db: any) => {
     let catalog = db.priceListItems.find((item: any) => item.sku === 'SHIP-REAL-1');
@@ -602,10 +633,12 @@ test('HTTP commercial journey keeps manual payments pending and makes approvals/
     db.orders.unshift({
       id: 'order-real-items', orderNumber: 'ORD-REAL-ITEMS', assignedUserId: salesUserId,
       contactId: 'contact-owned', customerName: 'Owned customer', financialStatus: 'paid',
+      payableAmount: 300, currency: 'TOMAN',
       status: 'in_progress', shippingStatus: 'not_shipped', supplyStatus: 'ready', history: [],
       finalInvoiceId: undefined,
       items: [{ id: 'line-real-1', sku: 'SHIP-REAL-1', title: 'قلم آزمایشی مرسوله', quantity: 3, shippedQuantity: 0, suppliedQuantity: 0, returnedQuantity: 0, supplyStatus: 'ready_for_delivery' }],
     });
+    db.payments.unshift({ id: 'pay-real-items', code: 'PAY-REAL-ITEMS', orderId: 'order-real-items', contactId: 'contact-owned', customerName: 'Owned customer', amount: 300, currency: 'TOMAN', method: 'cash', verificationStatus: 'approved', legs: [], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() } as any);
     db.orders.unshift({
       id: 'order-unpaid-shipment', orderNumber: 'ORD-UNPAID', assignedUserId: salesUserId,
       contactId: 'contact-owned', customerName: 'Owned customer', financialStatus: 'unpaid',
@@ -666,6 +699,8 @@ test('HTTP commercial journey keeps manual payments pending and makes approvals/
   });
   assert.equal(firstPartialShipment.response.status, 201);
   assert.equal(firstPartialShipment.body.data.isPartial, true);
+  assert.equal(firstPartialShipment.body.data.status, 'ready');
+  assert.equal(crmRepo.read().orders.find((order:any)=>order.id==='order-real-items').shippingStatus,'ready_to_ship');
   assert.equal(crmRepo.read().orders.find((order: any) => order.id === 'order-real-items').items[0].shippedQuantity, 0);
   assert.equal(crmRepo.read().priceListItems.find((item: any) => item.sku === 'SHIP-REAL-1').stockQuantity, 12);
   const duplicateReservedQuantity = await api('/api/crm/shipments', {
@@ -673,6 +708,18 @@ test('HTTP commercial journey keeps manual payments pending and makes approvals/
     body: JSON.stringify({ orderId: 'order-real-items', method: 'freight', carrierName: 'Test carrier', trackingCode: 'TEST-4', items: [{ orderItemId: 'line-real-1', sku: 'SHIP-REAL-1', quantity: 3 }] }),
   });
   assert.equal(duplicateReservedQuantity.response.status, 409);
+  const departureWithoutExit = await api(`/api/crm/shipments/${firstPartialShipment.body.data.id}`, {
+    method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'in_transit' }),
+  });
+  assert.equal(departureWithoutExit.response.status, 409);
+  assert.equal(departureWithoutExit.body.code, 'EXIT_CHECK_REQUIRED');
+  assert.equal(crmRepo.read().shipments.find((entry:any)=>entry.id===firstPartialShipment.body.data.id).status,'ready');
+  // Isolated JSON test has no PostgreSQL exit-check store. Seed an already departed
+  // shipment solely to retain independent coverage of delivery accounting and idempotence.
+  crmRepo.update((db:any)=>{
+    db.shipments.find((entry:any)=>entry.id===firstPartialShipment.body.data.id).status='in_transit';
+    db.orders.find((order:any)=>order.id==='order-real-items').shippingStatus='partially_shipped';
+  });
   const firstDelivery = await api(`/api/crm/shipments/${firstPartialShipment.body.data.id}`, {
     method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'delivered' }),
   });

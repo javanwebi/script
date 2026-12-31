@@ -73,48 +73,48 @@ const STATUS_META: Record<
 > = {
   inquiry_new: {
     label: 'استعلام جدید (در انتظار قیمت)',
-    textColor: 'text-amber-700',
-    dotColor: 'bg-amber-500',
+    textColor: 'text-crm-warning',
+    dotColor: 'bg-crm-warning',
   },
   proforma_draft: {
     label: 'پیش‌نویس پیش‌فاکتور',
-    textColor: 'text-slate-700',
-    dotColor: 'bg-slate-400',
+    textColor: 'text-crm-g700',
+    dotColor: 'bg-crm-g400',
   },
   proforma_sent: {
     label: 'ارسال‌شده — در انتظار تایید مشتری',
-    textColor: 'text-blue-700',
-    dotColor: 'bg-blue-500',
+    textColor: 'text-crm-info',
+    dotColor: 'bg-crm-info',
   },
   customer_approved: {
     label: 'تاییدشده — در سبد خرید سایت',
-    textColor: 'text-indigo-700',
-    dotColor: 'bg-indigo-500',
+    textColor: 'text-crm-info',
+    dotColor: 'bg-crm-info',
   },
   revision_requested: {
     label: 'درخواست اصلاح از مشتری',
-    textColor: 'text-orange-700',
-    dotColor: 'bg-orange-500',
+    textColor: 'text-crm-brand-hover',
+    dotColor: 'bg-crm-brand',
   },
   payment_completed: {
     label: 'پرداخت‌شده — آماده فاکتور نهایی',
-    textColor: 'text-teal-700',
-    dotColor: 'bg-teal-600',
+    textColor: 'text-crm-brand-hover',
+    dotColor: 'bg-crm-brand-hover',
   },
   final_invoice_issued: {
     label: 'فاکتور فروش نهایی صادرشد',
-    textColor: 'text-emerald-700',
-    dotColor: 'bg-emerald-600',
+    textColor: 'text-crm-success',
+    dotColor: 'bg-crm-success',
   },
   expired: {
     label: 'منقضی‌شده',
-    textColor: 'text-rose-700',
-    dotColor: 'bg-rose-500',
+    textColor: 'text-crm-danger',
+    dotColor: 'bg-crm-danger',
   },
   rejected: {
     label: 'ردشده توسط مشتری',
-    textColor: 'text-rose-700',
-    dotColor: 'bg-rose-500',
+    textColor: 'text-crm-danger',
+    dotColor: 'bg-crm-danger',
   },
 };
 
@@ -633,28 +633,28 @@ export default function ProformasView({
     const isFinalIssued = selectedProforma.status === 'final_invoice_issued';
 
     return (
-      <div className="flex-1 flex flex-col min-h-0 bg-[#f4f6f9]" dir="rtl">
+      <div className="flex-1 flex flex-col min-h-0 bg-[#F6F6F7]" dir="rtl">
         {/* Top Context Bar */}
-        <div className="bg-white border-b border-slate-200 px-5 py-3 flex flex-wrap items-center justify-between gap-3 shrink-0">
+        <div className="bg-white border-b border-crm-g200 px-5 py-3 flex flex-wrap items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setSelectedId(null)}
-              className="px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-md flex items-center gap-1 cursor-pointer shrink-0"
+              className="px-2.5 py-1.5 text-xs font-medium text-crm-g600 hover:text-crm-g900 bg-crm-g100 hover:bg-crm-g200 rounded-md flex items-center gap-1 cursor-pointer shrink-0"
             >
               <ArrowRight className="w-4 h-4" />
               بازگشت به فهرست
             </button>
             <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2 text-sm font-bold text-slate-900">
+              <div className="flex flex-wrap items-center gap-2 text-sm font-bold text-crm-g900">
                 <span>پیش‌فاکتور شماره {toPersianDigits(selectedProforma.proformaSerial)}</span>
                 {selectedProforma.finalInvoiceSerial && (
-                  <span className="text-xs font-semibold text-emerald-700">
+                  <span className="text-xs font-semibold text-crm-success">
                     / فاکتور نهایی {toPersianDigits(selectedProforma.finalInvoiceSerial)}
                   </span>
                 )}
                 {selectedProforma.externalInquiryId && (
-                  <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-slate-100 text-slate-700">
+                  <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-crm-g100 text-crm-g700">
                     استعلام #{toPersianDigits(selectedProforma.externalInquiryId)}
                     {selectedProforma.externalRevision !== undefined
                       ? ` · Rev ${toPersianDigits(selectedProforma.externalRevision)}`
@@ -662,7 +662,7 @@ export default function ProformasView({
                   </span>
                 )}
               </div>
-              <div className="text-[11px] text-slate-500 flex flex-wrap items-center gap-2 mt-0.5">
+              <div className="text-[11px] text-crm-g500 flex flex-wrap items-center gap-2 mt-0.5">
                 <span className={`font-semibold ${statusInfo.textColor}`}>{statusInfo.label}</span>
                 <span aria-hidden="true">·</span>
                 <span>
@@ -677,8 +677,8 @@ export default function ProformasView({
                     <span
                       className={
                         selectedProforma.siteResponseStatus === 'error'
-                          ? 'text-rose-600 font-semibold'
-                          : 'text-emerald-700 font-semibold'
+                          ? 'text-crm-danger font-semibold'
+                          : 'text-crm-success font-semibold'
                       }
                     >
                       {selectedProforma.siteResponseMessage ||
@@ -699,7 +699,7 @@ export default function ProformasView({
               type="button"
               onClick={handleSaveDraft}
               disabled={isSaving}
-              className="px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 disabled:opacity-50 cursor-pointer whitespace-nowrap"
+              className="px-3.5 py-2 text-xs font-semibold text-crm-g700 bg-white border border-crm-g300 rounded-md hover:bg-crm-g50 disabled:opacity-50 cursor-pointer whitespace-nowrap"
             >
               {isSaving ? 'در حال ذخیره...' : 'ذخیره تغییرات'}
             </button>
@@ -708,7 +708,7 @@ export default function ProformasView({
               type="button"
               onClick={handleSendToCustomer}
               disabled={isSending || isFinalIssued}
-              className="px-3.5 py-2 text-xs font-semibold text-white bg-teal-600 rounded-md hover:bg-teal-700 disabled:opacity-50 flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              className="px-3.5 py-2 text-xs font-semibold text-white bg-crm-brand-hover rounded-md hover:bg-crm-brand-hover disabled:opacity-50 flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
               {isSending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
               ارسال پیش‌فاکتور به پنل مشتری
@@ -731,16 +731,16 @@ export default function ProformasView({
                   onShowToast(err?.message || 'خطا در ساخت لینک تایید آنلاین', 'error');
                 }
               }}
-              className="px-3.5 py-2 text-xs font-bold text-teal-900 bg-teal-50 border border-teal-200 rounded-md hover:bg-teal-100 flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              className="px-3.5 py-2 text-xs font-bold text-crm-brand-hover bg-crm-brand-soft border border-crm-brand-line rounded-md hover:bg-crm-brand-soft flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
-              <Link2 className="w-4 h-4 text-[#009688]" />
+              <Link2 className="w-4 h-4 text-[#E56B1E]" />
               <span>کپی لینک تایید آنلاین مشتری</span>
             </button>
 
             <button
               type="button"
               onClick={() => setShowCustomerPanelModal(true)}
-              className="px-3.5 py-2 text-xs font-semibold text-slate-800 bg-slate-100 border border-slate-300 rounded-md hover:bg-slate-200 flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              className="px-3.5 py-2 text-xs font-semibold text-crm-g800 bg-crm-g100 border border-crm-g300 rounded-md hover:bg-crm-g200 flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
               <Eye className="w-4 h-4" />
               پیش‌نمایش پنل مشتری و پرداخت
@@ -758,7 +758,7 @@ export default function ProformasView({
                   onShowToast(err?.message || 'خطا در ایجاد نسخه اصلاحی', 'error');
                 }
               }}
-              className="px-3 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 cursor-pointer whitespace-nowrap"
+              className="px-3 py-2 text-xs font-semibold text-crm-g700 bg-white border border-crm-g300 rounded-md hover:bg-crm-g50 cursor-pointer whitespace-nowrap"
             >
               نسخه اصلاحی
             </button>
@@ -781,7 +781,7 @@ export default function ProformasView({
                 }
               }}
               disabled={isFinalIssued || (selectedProforma.currency !== 'TOMAN' && selectedProforma.currency !== 'IRR')}
-              className="px-3 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 disabled:opacity-50 cursor-pointer whitespace-nowrap"
+              className="px-3 py-2 text-xs font-semibold text-crm-g700 bg-white border border-crm-g300 rounded-md hover:bg-crm-g50 disabled:opacity-50 cursor-pointer whitespace-nowrap"
             >
               تبدیل {selectedProforma.currency === 'TOMAN' ? 'به ریال' : selectedProforma.currency === 'IRR' ? 'به تومان' : 'ارز نامشخص'}
             </button>
@@ -802,7 +802,7 @@ export default function ProformasView({
                 !selectedProforma ||
                 !['customer_approved', 'payment_completed'].includes(selectedProforma.status)
               }
-              className="px-3 py-2 text-xs font-semibold text-white bg-[#1c2841] rounded-md hover:bg-[#27385a] disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
+              className="px-3 py-2 text-xs font-semibold text-white bg-[#2E2F33] rounded-md hover:bg-[#2E2F33] disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
             >
               تبدیل به سفارش
             </button>
@@ -810,7 +810,7 @@ export default function ProformasView({
             <button
               type="button"
               onClick={() => window.print()}
-              className="px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              className="px-3.5 py-2 text-xs font-semibold text-crm-g700 bg-white border border-crm-g300 rounded-md hover:bg-crm-g50 flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
               <Printer className="w-4 h-4" />
               {previewDocMode === 'final_invoice'
@@ -824,15 +824,15 @@ export default function ProformasView({
         <div className="flex-1 overflow-y-auto p-5 space-y-5">
           {/* Payment Completed -> Final Invoice Issuance Banner */}
           {(selectedProforma.status === 'payment_completed' || isFinalIssued) && (
-            <div className="bg-white border border-emerald-300 rounded-lg p-4 flex flex-wrap items-center justify-between gap-4">
+            <div className="bg-white border border-crm-success rounded-lg p-4 flex flex-wrap items-center justify-between gap-4">
               <div className="space-y-1">
-                <div className="text-xs font-bold text-emerald-800 flex items-center gap-1.5">
+                <div className="text-xs font-bold text-crm-success flex items-center gap-1.5">
                   <CheckCircle2 className="w-4 h-4" />
                   {isFinalIssued
                     ? `فاکتور فروش نهایی شماره ${toPersianDigits(selectedProforma.finalInvoiceSerial || '')} صادر شده است`
                     : 'پرداخت مشتری در سایت انجام شد — آماده صدور فاکتور فروش نهایی'}
                 </div>
-                <div className="text-[11px] text-slate-600 tabular-nums">
+                <div className="text-[11px] text-crm-g600 tabular-nums">
                   روش پرداخت:{' '}
                   <span className="font-semibold">
                     {selectedProforma.selectedPaymentMethod
@@ -845,14 +845,14 @@ export default function ProformasView({
               </div>
 
               <div className="flex items-center gap-4 flex-wrap">
-                <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-800 cursor-pointer select-none">
+                <label className="inline-flex items-center gap-2 text-xs font-medium text-crm-g800 cursor-pointer select-none">
                   <input
                     type="checkbox"
                     checked={includeStampDraft}
                     onChange={(e) => setIncludeStampDraft(e.target.checked)}
-                    className="w-4 h-4 accent-teal-600 rounded"
+                    className="w-4 h-4 accent-crm-brand-hover rounded"
                   />
-                  <Stamp className="w-4 h-4 text-slate-600" />
+                  <Stamp className="w-4 h-4 text-crm-g600" />
                   درج مهر فروشنده روی فاکتور نهایی
                 </label>
 
@@ -860,7 +860,7 @@ export default function ProformasView({
                   type="button"
                   disabled={isIssuingFinal}
                   onClick={handleIssueFinalInvoice}
-                  className="px-4 py-2 text-xs font-bold text-white bg-emerald-600 rounded-md hover:bg-emerald-700 disabled:opacity-50 flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                  className="px-4 py-2 text-xs font-bold text-white bg-crm-success rounded-md hover:bg-crm-success disabled:opacity-50 flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                 >
                   {isIssuingFinal ? (
                     <Loader2 className="w-4 h-4 animate-spin" />
@@ -875,7 +875,7 @@ export default function ProformasView({
 
           {/* Customer Original Inquiry Note (if any) */}
           {selectedProforma.customerRequestNote && (
-            <div className="bg-amber-50 border border-amber-200 rounded-lg px-4 py-3 text-xs text-amber-900">
+            <div className="bg-crm-warning-soft border border-crm-warning-soft rounded-lg px-4 py-3 text-xs text-crm-warning">
               <span className="font-bold ml-1.5">پیام / درخواست اولیه مشتری از سایت:</span>
               <span>{selectedProforma.customerRequestNote}</span>
             </div>
@@ -884,13 +884,13 @@ export default function ProformasView({
           {/* Section 1: Buyer Info & Pricing Settings */}
           <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
             {/* Buyer Details Card */}
-            <div className="xl:col-span-7 bg-white border border-slate-200 rounded-lg p-4 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-100">
-                <h3 className="text-xs font-bold text-slate-900">۱. مشخصات خریدار و اتصال به پروفایل CRM</h3>
+            <div className="xl:col-span-7 bg-white border border-crm-g200 rounded-lg p-4 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-crm-g100">
+                <h3 className="text-xs font-bold text-crm-g900">۱. مشخصات خریدار و اتصال به پروفایل CRM</h3>
                 <select
                   value={draftContactId}
                   onChange={(e) => handleSelectContact(e.target.value)}
-                  className="text-xs border border-slate-300 rounded-md px-2.5 py-1.5 bg-white text-slate-800 max-w-xs"
+                  className="text-xs border border-crm-g300 rounded-md px-2.5 py-1.5 bg-white text-crm-g800 max-w-xs"
                 >
                   <option value="">انتخاب مشتری ثبت‌شده در CRM...</option>
                   {contacts.map((c) => (
@@ -904,122 +904,122 @@ export default function ProformasView({
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
                 <div>
-                  <label className="block text-[11px] text-slate-600 mb-1">نام خریدار / مسئول</label>
+                  <label className="block text-[11px] text-crm-g600 mb-1">نام خریدار / مسئول</label>
                   <input
                     type="text"
                     value={draftBuyer.name}
                     onChange={(e) => setDraftBuyer((p) => ({ ...p, name: e.target.value }))}
-                    className="w-full px-2.5 py-1.5 border border-slate-300 rounded-md focus:outline-none focus:border-teal-600"
+                    className="w-full px-2.5 py-1.5 border border-crm-g300 rounded-md focus:outline-none focus:border-crm-brand-hover"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] text-slate-600 mb-1">نام شرکت / خریدار حقوقی</label>
+                  <label className="block text-[11px] text-crm-g600 mb-1">نام شرکت / خریدار حقوقی</label>
                   <input
                     type="text"
                     value={draftBuyer.companyName || ''}
                     onChange={(e) => setDraftBuyer((p) => ({ ...p, companyName: e.target.value }))}
                     placeholder="مثلاً: شرکت کاشی جم"
-                    className="w-full px-2.5 py-1.5 border border-slate-300 rounded-md focus:outline-none focus:border-teal-600"
+                    className="w-full px-2.5 py-1.5 border border-crm-g300 rounded-md focus:outline-none focus:border-crm-brand-hover"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] text-slate-600 mb-1">شماره اقتصادی</label>
+                  <label className="block text-[11px] text-crm-g600 mb-1">شماره اقتصادی</label>
                   <input
                     type="text"
                     value={draftBuyer.economicCode || ''}
                     onChange={(e) => setDraftBuyer((p) => ({ ...p, economicCode: e.target.value }))}
-                    className="w-full px-2.5 py-1.5 border border-slate-300 rounded-md tabular-nums focus:outline-none focus:border-teal-600"
+                    className="w-full px-2.5 py-1.5 border border-crm-g300 rounded-md tabular-nums focus:outline-none focus:border-crm-brand-hover"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-[11px] text-slate-600 mb-1">شماره ثبت / شماره ملی</label>
+                  <label className="block text-[11px] text-crm-g600 mb-1">شماره ثبت / شماره ملی</label>
                   <input
                     type="text"
                     value={draftBuyer.registrationOrNationalNo || ''}
                     onChange={(e) =>
                       setDraftBuyer((p) => ({ ...p, registrationOrNationalNo: e.target.value }))
                     }
-                    className="w-full px-2.5 py-1.5 border border-slate-300 rounded-md tabular-nums focus:outline-none focus:border-teal-600"
+                    className="w-full px-2.5 py-1.5 border border-crm-g300 rounded-md tabular-nums focus:outline-none focus:border-crm-brand-hover"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] text-slate-600 mb-1">تلفن / موبایل</label>
+                  <label className="block text-[11px] text-crm-g600 mb-1">تلفن / موبایل</label>
                   <input
                     type="text"
                     value={draftBuyer.phone || ''}
                     onChange={(e) => setDraftBuyer((p) => ({ ...p, phone: e.target.value }))}
-                    className="w-full px-2.5 py-1.5 border border-slate-300 rounded-md tabular-nums focus:outline-none focus:border-teal-600"
+                    className="w-full px-2.5 py-1.5 border border-crm-g300 rounded-md tabular-nums focus:outline-none focus:border-crm-brand-hover"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] text-slate-600 mb-1">کد پستی</label>
+                  <label className="block text-[11px] text-crm-g600 mb-1">کد پستی</label>
                   <input
                     type="text"
                     value={draftBuyer.postalCode || ''}
                     onChange={(e) => setDraftBuyer((p) => ({ ...p, postalCode: e.target.value }))}
-                    className="w-full px-2.5 py-1.5 border border-slate-300 rounded-md tabular-nums focus:outline-none focus:border-teal-600"
+                    className="w-full px-2.5 py-1.5 border border-crm-g300 rounded-md tabular-nums focus:outline-none focus:border-crm-brand-hover"
                   />
                 </div>
 
                 <div className="sm:col-span-3">
-                  <label className="block text-[11px] text-slate-600 mb-1">نشانی خریدار</label>
+                  <label className="block text-[11px] text-crm-g600 mb-1">نشانی خریدار</label>
                   <input
                     type="text"
                     value={draftBuyer.address || ''}
                     onChange={(e) => setDraftBuyer((p) => ({ ...p, address: e.target.value }))}
-                    className="w-full px-2.5 py-1.5 border border-slate-300 rounded-md focus:outline-none focus:border-teal-600"
+                    className="w-full px-2.5 py-1.5 border border-crm-g300 rounded-md focus:outline-none focus:border-crm-brand-hover"
                   />
                 </div>
               </div>
             </div>
 
             {/* Dates, Tax, and Payment Policy Card */}
-            <div className="xl:col-span-5 bg-white border border-slate-200 rounded-lg p-4 space-y-3.5 text-xs">
-              <div className="pb-2.5 border-b border-slate-100 font-bold text-slate-900">
+            <div className="xl:col-span-5 bg-white border border-crm-g200 rounded-lg p-4 space-y-3.5 text-xs">
+              <div className="pb-2.5 border-b border-crm-g100 font-bold text-crm-g900">
                 ۲. تاریخ اعتبار، مالیات و شرایط پرداخت پنل مشتری
               </div>
 
               <div className="grid grid-cols-3 gap-2.5">
                 <div>
-                  <label className="block text-[11px] text-slate-600 mb-1">تاریخ صدور</label>
+                  <label className="block text-[11px] text-crm-g600 mb-1">تاریخ صدور</label>
                   <input
                     type="text"
                     value={draftIssueDate}
                     onChange={(e) => setDraftIssueDate(e.target.value)}
-                    className="w-full px-2.5 py-1.5 border border-slate-300 rounded-md tabular-nums focus:outline-none focus:border-teal-600"
+                    className="w-full px-2.5 py-1.5 border border-crm-g300 rounded-md tabular-nums focus:outline-none focus:border-crm-brand-hover"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] text-slate-600 mb-1">مدت اعتبار مصوب</label>
+                  <label className="block text-[11px] text-crm-g600 mb-1">مدت اعتبار مصوب</label>
                   <input
                     type="text"
                     value="۲۴ ساعت از زمان ارسال قیمت"
                     readOnly
                     aria-readonly="true"
-                    className="w-full px-2.5 py-1.5 border border-slate-200 rounded-md bg-slate-50 text-slate-700"
+                    className="w-full px-2.5 py-1.5 border border-crm-g200 rounded-md bg-crm-g50 text-crm-g700"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] text-slate-600 mb-1">تاریخ ثبت‌شده در پیش‌فاکتور</label>
+                  <label className="block text-[11px] text-crm-g600 mb-1">تاریخ ثبت‌شده در پیش‌فاکتور</label>
                   <input
                     type="text"
                     value={formatExactPersianDateTime(selectedProforma.priceValidityDate) || draftValidUntil}
                     readOnly
                     aria-readonly="true"
-                    className="w-full px-2.5 py-1.5 border border-slate-200 rounded-md bg-slate-50 text-slate-700"
+                    className="w-full px-2.5 py-1.5 border border-crm-g200 rounded-md bg-crm-g50 text-crm-g700"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3 pt-1">
-                <div className="flex items-center justify-between gap-2 p-2.5 bg-slate-50 border border-slate-200 rounded-md">
-                  <label className="inline-flex items-center gap-2 font-medium text-slate-800 cursor-pointer">
+                <div className="flex items-center justify-between gap-2 p-2.5 bg-crm-g50 border border-crm-g200 rounded-md">
+                  <label className="inline-flex items-center gap-2 font-medium text-crm-g800 cursor-pointer">
                     <input
                       type="checkbox"
                       checked={draftTaxEnabled}
                       onChange={(e) => setDraftTaxEnabled(e.target.checked)}
-                      className="w-4 h-4 accent-teal-600"
+                      className="w-4 h-4 accent-crm-brand-hover"
                     />
                     مالیات و عوارض
                   </label>
@@ -1031,19 +1031,19 @@ export default function ProformasView({
                       disabled={!draftTaxEnabled}
                       value={draftTaxPercent}
                       onChange={(e) => setDraftTaxPercent(Math.max(0, Number(e.target.value) || 0))}
-                      className="w-14 px-2 py-1 text-center border border-slate-300 rounded bg-white disabled:bg-slate-100 tabular-nums"
+                      className="w-14 px-2 py-1 text-center border border-crm-g300 rounded bg-white disabled:bg-crm-g100 tabular-nums"
                     />
-                    <span className="text-slate-500">٪</span>
+                    <span className="text-crm-g500">٪</span>
                   </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <label className="block text-[11px] text-slate-600 mb-1">واحد پول</label>
+                    <label className="block text-[11px] text-crm-g600 mb-1">واحد پول</label>
                     <select
                       value={draftCurrency}
                       onChange={(e) => setDraftCurrency(e.target.value as 'IRR' | 'TOMAN' | '')}
-                      className="w-full px-2 py-2 border border-slate-300 rounded-md bg-white"
+                      className="w-full px-2 py-2 border border-crm-g300 rounded-md bg-white"
                     >
                       <option value="">واحد پول نامشخص</option>
                       <option value="TOMAN">تومان (TOMAN)</option>
@@ -1051,11 +1051,11 @@ export default function ProformasView({
                     </select>
                   </div>
                   <div>
-                    <label className="block text-[11px] text-slate-600 mb-1">کارشناس مسئول</label>
+                    <label className="block text-[11px] text-crm-g600 mb-1">کارشناس مسئول</label>
                     <select
                       value={draftAssignedExpert}
                       onChange={(e) => setDraftAssignedExpert(e.target.value)}
-                      className="w-full px-2 py-2 border border-slate-300 rounded-md bg-white"
+                      className="w-full px-2 py-2 border border-crm-g300 rounded-md bg-white"
                     >
                       <option value="">انتخاب نشده</option>
                       {salesReps.map((rep) => (
@@ -1070,7 +1070,7 @@ export default function ProformasView({
 
               <div className="space-y-2 pt-1">
                 <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-semibold text-slate-700">
+                  <span className="text-[11px] font-semibold text-crm-g700">
                     شرایط فروش و روش‌های مجاز پرداخت در سایت:
                   </span>
                   <div className="flex items-center gap-2 text-[11px]">
@@ -1079,8 +1079,8 @@ export default function ProformasView({
                       onClick={() => setDraftSalesTermMode('cash')}
                       className={`px-2 py-0.5 rounded border cursor-pointer ${
                         draftSalesTermMode === 'cash'
-                          ? 'bg-slate-900 text-white border-slate-900'
-                          : 'bg-white text-slate-600 border-slate-300'
+                          ? 'bg-crm-g900 text-white border-crm-g900'
+                          : 'bg-white text-crm-g600 border-crm-g300'
                       }`}
                     >
                       تیک نقدی
@@ -1090,8 +1090,8 @@ export default function ProformasView({
                       onClick={() => setDraftSalesTermMode('non_cash')}
                       className={`px-2 py-0.5 rounded border cursor-pointer ${
                         draftSalesTermMode === 'non_cash'
-                          ? 'bg-slate-900 text-white border-slate-900'
-                          : 'bg-white text-slate-600 border-slate-300'
+                          ? 'bg-crm-g900 text-white border-crm-g900'
+                          : 'bg-white text-crm-g600 border-crm-g300'
                       }`}
                     >
                       تیک غیرنقدی
@@ -1103,13 +1103,13 @@ export default function ProformasView({
                   {(['cash', 'credit', 'check'] as PaymentMethodType[]).map((method) => (
                     <label
                       key={method}
-                      className="inline-flex items-center gap-1.5 text-xs text-slate-800 cursor-pointer"
+                      className="inline-flex items-center gap-1.5 text-xs text-crm-g800 cursor-pointer"
                     >
                       <input
                         type="checkbox"
                         checked={draftAllowedMethods.includes(method)}
                         onChange={() => toggleAllowedMethod(method)}
-                        className="w-3.5 h-3.5 accent-teal-600"
+                        className="w-3.5 h-3.5 accent-crm-brand-hover"
                       />
                       {PAYMENT_LABELS[method]}
                     </label>
@@ -1120,13 +1120,13 @@ export default function ProformasView({
           </div>
 
           {/* Section 2: Products Pricing Table (Manual OR Price List OR Live sanatpish.com Catalog) */}
-          <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
+          <div className="bg-white border border-crm-g200 rounded-lg p-4 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-crm-g100">
               <div>
-                <h3 className="text-xs font-bold text-slate-900">
+                <h3 className="text-xs font-bold text-crm-g900">
                   ۳. اقلام درخواستی و قیمت‌گذاری (ورود دستی قیمت یا دریافت از لیست قیمت / کاتالوگ سایت)
                 </h3>
-                <p className="text-[11px] text-slate-500 mt-0.5">
+                <p className="text-[11px] text-crm-g500 mt-0.5">
                   قیمت واحد هر ردیف را مستقیماً وارد کنید تا جمع کل، مالیات و مبلغ به حروف آنی محاسبه شود.
                 </p>
               </div>
@@ -1136,7 +1136,7 @@ export default function ProformasView({
                   <button
                     type="button"
                     onClick={handleApplyCustomerGradePrices}
-                    className="px-3 py-1.5 text-xs font-medium text-teal-700 bg-teal-50 border border-teal-200 rounded-md hover:bg-teal-100 flex items-center gap-1.5 cursor-pointer"
+                    className="px-3 py-1.5 text-xs font-medium text-crm-brand-hover bg-crm-brand-soft border border-crm-brand-line rounded-md hover:bg-crm-brand-soft flex items-center gap-1.5 cursor-pointer"
                   >
                     <Layers className="w-3.5 h-3.5" />
                     تطبیق با لیست قیمت گرید مشتری
@@ -1145,7 +1145,7 @@ export default function ProformasView({
                 <button
                   type="button"
                   onClick={addEmptyLineItem}
-                  className="px-3 py-1.5 text-xs font-semibold text-white bg-slate-900 rounded-md hover:bg-slate-800 flex items-center gap-1 cursor-pointer"
+                  className="px-3 py-1.5 text-xs font-semibold text-white bg-crm-g900 rounded-md hover:bg-crm-g800 flex items-center gap-1 cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   افزودن ردیف دستی
@@ -1154,24 +1154,24 @@ export default function ProformasView({
             </div>
 
             {/* Live Catalog Search Bar (sanatpish.com 10,438 SKUs) */}
-            <div className="bg-slate-50 border border-slate-200 rounded-md p-3 space-y-2.5">
+            <div className="bg-crm-g50 border border-crm-g200 rounded-md p-3 space-y-2.5">
               <div className="flex flex-wrap items-center gap-2">
                 <div className="relative flex-1 min-w-[220px]">
-                  <PackageSearch className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2" />
+                  <PackageSearch className="w-4 h-4 text-crm-g400 absolute right-3 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
                     value={catalogQuery}
                     onChange={(e) => setCatalogQuery(e.target.value)}
                     onKeyDown={(e) => e.key === 'Enter' && handleSearchRemoteCatalog()}
                     placeholder="جستجو در ۱۰٬۴۳۸ کالای سایت sanatpish.com (کد کالا، نام تسمه، فورزا، سایز، کد حسابداری)..."
-                    className="w-full pr-9 pl-3 py-1.5 text-xs bg-white border border-slate-300 rounded-md focus:outline-none focus:border-teal-600"
+                    className="w-full pr-9 pl-3 py-1.5 text-xs bg-white border border-crm-g300 rounded-md focus:outline-none focus:border-crm-brand-hover"
                   />
                 </div>
                 <button
                   type="button"
                   onClick={handleSearchRemoteCatalog}
                   disabled={isSearchingCatalog}
-                  className="px-3.5 py-1.5 text-xs font-semibold text-white bg-teal-600 rounded-md hover:bg-teal-700 disabled:opacity-50 flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                  className="px-3.5 py-1.5 text-xs font-semibold text-white bg-crm-brand-hover rounded-md hover:bg-crm-brand-hover disabled:opacity-50 flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                 >
                   {isSearchingCatalog ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1183,22 +1183,22 @@ export default function ProformasView({
               </div>
 
               {catalogError && (
-                <div className="text-[11px] text-amber-700 flex items-center gap-1.5">
+                <div className="text-[11px] text-crm-warning flex items-center gap-1.5">
                   <AlertCircle className="w-3.5 h-3.5 shrink-0" />
                   <span>{catalogError}</span>
                 </div>
               )}
 
               {catalogResults.length > 0 && (
-                <div className="max-h-44 overflow-y-auto divide-y divide-slate-200 bg-white border border-slate-200 rounded-md">
+                <div className="max-h-44 overflow-y-auto divide-y divide-crm-g200 bg-white border border-crm-g200 rounded-md">
                   {catalogResults.map((sku) => (
                     <div
                       key={sku.code}
-                      className="px-3 py-2 flex items-center justify-between gap-3 text-xs hover:bg-slate-50"
+                      className="px-3 py-2 flex items-center justify-between gap-3 text-xs hover:bg-crm-g50"
                     >
                       <div className="min-w-0">
-                        <div className="font-semibold text-slate-900 truncate">{sku.name}</div>
-                        <div className="text-[11px] text-slate-500 tabular-nums">
+                        <div className="font-semibold text-crm-g900 truncate">{sku.name}</div>
+                        <div className="text-[11px] text-crm-g500 tabular-nums">
                           کد: {sku.code}
                           {sku.accountingCode ? ` · کد حسابداری: ${sku.accountingCode}` : ''}
                           {sku.brand ? ` · برند: ${sku.brand}` : ''}
@@ -1208,7 +1208,7 @@ export default function ProformasView({
                       <button
                         type="button"
                         onClick={() => handleAddCatalogItem(sku)}
-                        className="px-2.5 py-1 text-[11px] font-semibold text-teal-700 bg-teal-50 border border-teal-200 rounded hover:bg-teal-100 cursor-pointer shrink-0"
+                        className="px-2.5 py-1 text-[11px] font-semibold text-crm-brand-hover bg-crm-brand-soft border border-crm-brand-line rounded hover:bg-crm-brand-soft cursor-pointer shrink-0"
                       >
                         + افزودن به پیش‌فاکتور
                       </button>
@@ -1218,7 +1218,7 @@ export default function ProformasView({
               )}
 
               {priceListItems.length > 0 && (
-                <div className="flex items-center gap-2 text-[11px] text-slate-600 pt-1">
+                <div className="flex items-center gap-2 text-[11px] text-crm-g600 pt-1">
                   <span>افزودن سریع از لیست قیمت داخلی:</span>
                   <select
                     defaultValue=""
@@ -1227,7 +1227,7 @@ export default function ProformasView({
                       if (found) handleAddLocalPriceListItem(found);
                       e.target.value = '';
                     }}
-                    className="border border-slate-300 rounded px-2 py-1 bg-white text-xs max-w-xs"
+                    className="border border-crm-g300 rounded px-2 py-1 bg-white text-xs max-w-xs"
                   >
                     <option value="">انتخاب کالا از لیست قیمت...</option>
                     {priceListItems.slice(0, 50).map((pli) => (
@@ -1241,10 +1241,10 @@ export default function ProformasView({
             </div>
 
             {/* Editable Items Table */}
-            <div className="overflow-x-auto border border-slate-200 rounded-md">
+            <div className="overflow-x-auto border border-crm-g200 rounded-md">
               <table className="w-full text-xs text-right border-collapse">
                 <thead>
-                  <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
+                  <tr className="bg-crm-g50 border-b border-crm-g200 text-crm-g600 font-semibold">
                     <th className="py-2 px-2 w-10 text-center">ردیف</th>
                     <th className="py-2 px-2 w-28">کد کالا / حسابداری</th>
                     <th className="py-2 px-2">شرح کالا و مشخصات فنی (برند، سایز، ویترین)</th>
@@ -1256,10 +1256,10 @@ export default function ProformasView({
                     <th className="py-2 px-2 w-10"></th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-crm-g100">
                   {draftItems.map((item, idx) => (
-                    <tr key={item.id} className="hover:bg-slate-50/70 align-top">
-                      <td className="py-2 px-2 text-center tabular-nums text-slate-500">
+                    <tr key={item.id} className="hover:bg-crm-g50/70 align-top">
+                      <td className="py-2 px-2 text-center tabular-nums text-crm-g500">
                         {toPersianDigits(idx + 1)}
                       </td>
                       <td className="py-2 px-2 space-y-1">
@@ -1273,14 +1273,14 @@ export default function ProformasView({
                             })
                           }
                           placeholder="کد SKU / حسابداری"
-                          className="w-full px-2 py-1 border border-slate-300 rounded tabular-nums focus:outline-none focus:border-teal-600"
+                          className="w-full px-2 py-1 border border-crm-g300 rounded tabular-nums focus:outline-none focus:border-crm-brand-hover"
                         />
                         <input
                           type="text"
                           value={item.vitrinCode || ''}
                           onChange={(e) => updateLineItem(idx, { vitrinCode: e.target.value })}
                           placeholder="کد ویترین (اختیاری)"
-                          className="w-full px-2 py-0.5 text-[10.5px] border border-slate-200 rounded tabular-nums text-slate-600 focus:outline-none focus:border-teal-600"
+                          className="w-full px-2 py-0.5 text-[10.5px] border border-crm-g200 rounded tabular-nums text-crm-g600 focus:outline-none focus:border-crm-brand-hover"
                         />
                       </td>
                       <td className="py-2 px-2 space-y-1">
@@ -1289,7 +1289,7 @@ export default function ProformasView({
                           value={item.title}
                           onChange={(e) => updateLineItem(idx, { title: e.target.value })}
                           placeholder="مثلاً: تسمه چمفر (FORZA 4PL * 9160 * 755)"
-                          className="w-full px-2 py-1 border border-slate-300 rounded focus:outline-none focus:border-teal-600"
+                          className="w-full px-2 py-1 border border-crm-g300 rounded focus:outline-none focus:border-crm-brand-hover"
                         />
                         <div className="grid grid-cols-3 gap-1">
                           <input
@@ -1297,21 +1297,21 @@ export default function ProformasView({
                             value={item.brand || ''}
                             onChange={(e) => updateLineItem(idx, { brand: e.target.value })}
                             placeholder="برند"
-                            className="px-1.5 py-0.5 text-[10.5px] border border-slate-200 rounded text-slate-600"
+                            className="px-1.5 py-0.5 text-[10.5px] border border-crm-g200 rounded text-crm-g600"
                           />
                           <input
                             type="text"
                             value={item.size || ''}
                             onChange={(e) => updateLineItem(idx, { size: e.target.value })}
                             placeholder="سایز"
-                            className="px-1.5 py-0.5 text-[10.5px] border border-slate-200 rounded text-slate-600"
+                            className="px-1.5 py-0.5 text-[10.5px] border border-crm-g200 rounded text-crm-g600"
                           />
                           <input
                             type="text"
                             value={item.technicalSpecs || ''}
                             onChange={(e) => updateLineItem(idx, { technicalSpecs: e.target.value })}
                             placeholder="مشخصات فنی"
-                            className="px-1.5 py-0.5 text-[10.5px] border border-slate-200 rounded text-slate-600"
+                            className="px-1.5 py-0.5 text-[10.5px] border border-crm-g200 rounded text-crm-g600"
                           />
                         </div>
                       </td>
@@ -1324,7 +1324,7 @@ export default function ProformasView({
                           onChange={(e) =>
                             updateLineItem(idx, { quantity: Math.max(0, Number(e.target.value) || 0) })
                           }
-                          className="w-full px-2 py-1 border border-slate-300 rounded tabular-nums text-center focus:outline-none focus:border-teal-600"
+                          className="w-full px-2 py-1 border border-crm-g300 rounded tabular-nums text-center focus:outline-none focus:border-crm-brand-hover"
                         />
                       </td>
                       <td className="py-2 px-2">
@@ -1333,7 +1333,7 @@ export default function ProformasView({
                           value={item.unit}
                           onChange={(e) => updateLineItem(idx, { unit: e.target.value })}
                           placeholder="حلقه / عدد"
-                          className="w-full px-2 py-1 border border-slate-300 rounded text-center focus:outline-none focus:border-teal-600"
+                          className="w-full px-2 py-1 border border-crm-g300 rounded text-center focus:outline-none focus:border-crm-brand-hover"
                         />
                       </td>
                       <td className="py-2 px-2">
@@ -1348,7 +1348,7 @@ export default function ProformasView({
                             })
                           }
                           placeholder="ورود قیمت واحد"
-                          className="w-full px-2 py-1 border border-teal-400 bg-teal-50/30 rounded tabular-nums text-left font-semibold focus:outline-none focus:border-teal-600"
+                          className="w-full px-2 py-1 border border-crm-brand bg-crm-brand-soft/30 rounded tabular-nums text-left font-semibold focus:outline-none focus:border-crm-brand-hover"
                         />
                       </td>
                       <td className="py-2 px-2">
@@ -1362,17 +1362,17 @@ export default function ProformasView({
                               discountPercent: Math.min(100, Math.max(0, Number(e.target.value) || 0)),
                             })
                           }
-                          className="w-full px-1.5 py-1 border border-slate-300 rounded tabular-nums text-center focus:outline-none focus:border-teal-600"
+                          className="w-full px-1.5 py-1 border border-crm-g300 rounded tabular-nums text-center focus:outline-none focus:border-crm-brand-hover"
                         />
                       </td>
-                      <td className="py-2 px-2 text-left font-bold text-slate-900 tabular-nums">
+                      <td className="py-2 px-2 text-left font-bold text-crm-g900 tabular-nums">
                         {formatPersianNumber(computeLineNet(item))}
                       </td>
                       <td className="py-2 px-2 text-center">
                         <button
                           type="button"
                           onClick={() => removeLineItem(idx)}
-                          className="p-1 text-slate-400 hover:text-rose-600 cursor-pointer"
+                          className="p-1 text-crm-g400 hover:text-crm-danger cursor-pointer"
                           title="حذف ردیف"
                         >
                           <Trash2 className="w-4 h-4" />
@@ -1389,7 +1389,7 @@ export default function ProformasView({
               <div className="lg:col-span-7 space-y-2.5 text-xs">
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-[11px] text-slate-600 mb-1">
+                    <label className="block text-[11px] text-crm-g600 mb-1">
                       اضافات (حمل / بسته‌بندی و...)
                     </label>
                     <input
@@ -1397,22 +1397,22 @@ export default function ProformasView({
                       min={0}
                       value={draftAdditions}
                       onChange={(e) => setDraftAdditions(Math.max(0, Number(e.target.value) || 0))}
-                      className="w-full px-2.5 py-1.5 border border-slate-300 rounded-md tabular-nums focus:outline-none focus:border-teal-600"
+                      className="w-full px-2.5 py-1.5 border border-crm-g300 rounded-md tabular-nums focus:outline-none focus:border-crm-brand-hover"
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] text-slate-600 mb-1">تخفیف کل</label>
+                    <label className="block text-[11px] text-crm-g600 mb-1">تخفیف کل</label>
                     <input
                       type="number"
                       min={0}
                       value={draftDiscount}
                       onChange={(e) => setDraftDiscount(Math.max(0, Number(e.target.value) || 0))}
-                      className="w-full px-2.5 py-1.5 border border-slate-300 rounded-md tabular-nums focus:outline-none focus:border-teal-600"
+                      className="w-full px-2.5 py-1.5 border border-crm-g300 rounded-md tabular-nums focus:outline-none focus:border-crm-brand-hover"
                     />
                   </div>
                 </div>
                 <div>
-                  <label className="block text-[11px] text-slate-600 mb-1">
+                  <label className="block text-[11px] text-crm-g600 mb-1">
                     توضیحات درج‌شده روی پیش‌فاکتور
                   </label>
                   <textarea
@@ -1420,30 +1420,30 @@ export default function ProformasView({
                     value={draftNotes}
                     onChange={(e) => setDraftNotes(e.target.value)}
                     placeholder="مثلاً: پرداخت نقدی، تحویل درب انبار یزد، مدت اعتبار پیش‌فاکتور..."
-                    className="w-full px-2.5 py-1.5 border border-slate-300 rounded-md focus:outline-none focus:border-teal-600"
+                    className="w-full px-2.5 py-1.5 border border-crm-g300 rounded-md focus:outline-none focus:border-crm-brand-hover"
                   />
                 </div>
               </div>
 
-              <div className="lg:col-span-5 bg-slate-50 border border-slate-200 rounded-md p-3.5 text-xs space-y-1.5 tabular-nums">
-                <div className="flex justify-between text-slate-600">
+              <div className="lg:col-span-5 bg-crm-g50 border border-crm-g200 rounded-md p-3.5 text-xs space-y-1.5 tabular-nums">
+                <div className="flex justify-between text-crm-g600">
                   <span>جمع کل کالاها:</span>
                   <span className="font-semibold">{formatPersianNumber(liveTotals.subtotal)}</span>
                 </div>
-                <div className="flex justify-between text-slate-600">
+                <div className="flex justify-between text-crm-g600">
                   <span>
                     مالیات و عوارض ({toPersianDigits(draftTaxEnabled ? draftTaxPercent : 0)}٪):
                   </span>
                   <span className="font-semibold">{formatPersianNumber(liveTotals.taxAmount)}</span>
                 </div>
-                <div className="flex justify-between text-sm font-extrabold text-slate-950 pt-2 border-t border-slate-200">
+                <div className="flex justify-between text-sm font-extrabold text-crm-g950 pt-2 border-t border-crm-g200">
                   <span>مبلغ قابل پرداخت:</span>
                   <span>
                     {formatPersianNumber(liveTotals.payableAmount)}{' '}
                     {draftCurrency === 'TOMAN' ? 'تومان' : draftCurrency === 'IRR' ? 'ریال' : 'واحد پول نامشخص'}
                   </span>
                 </div>
-                <div className="text-[11px] text-slate-600 pt-1">
+                <div className="text-[11px] text-crm-g600 pt-1">
                   به حروف: {numberToPersianWords(liveTotals.payableAmount, draftCurrency)}
                 </div>
               </div>
@@ -1451,26 +1451,26 @@ export default function ProformasView({
           </div>
 
           {/* Section 3: Live Printable Official Document Preview */}
-          <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-3">
+          <div className="bg-white border border-crm-g200 rounded-lg p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h3 className="text-xs font-bold text-slate-900">
+                <h3 className="text-xs font-bold text-crm-g900">
                   ۴. پیش‌نمایش زنده سند رسمی ({sellerProfile.name})
                 </h3>
-                <p className="text-[11px] text-slate-500 mt-0.5">
+                <p className="text-[11px] text-crm-g500 mt-0.5">
                   پیش‌فاکتور همواره بدون مهر چاپ و به مشتری نمایش داده می‌شود؛ مهر فقط پس از پرداخت روی
                   فاکتور نهایی در صورت انتخاب شما درج می‌گردد.
                 </p>
               </div>
 
-              <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-md">
+              <div className="flex items-center gap-1 p-1 bg-crm-g100 rounded-md">
                 <button
                   type="button"
                   onClick={() => setPreviewDocMode('proforma')}
                   className={`px-3 py-1 text-xs font-medium rounded cursor-pointer ${
                     previewDocMode === 'proforma'
-                      ? 'bg-white text-slate-900 shadow-sm'
-                      : 'text-slate-600 hover:text-slate-900'
+                      ? 'bg-white text-crm-g900 shadow-sm'
+                      : 'text-crm-g600 hover:text-crm-g900'
                   }`}
                 >
                   پیش‌فاکتور (بدون مهر)
@@ -1481,10 +1481,10 @@ export default function ProformasView({
                   onClick={() => setPreviewDocMode('final_invoice')}
                   className={`px-3 py-1 text-xs font-medium rounded ${
                     !isFinalIssued
-                      ? 'text-slate-400 cursor-not-allowed'
+                      ? 'text-crm-g400 cursor-not-allowed'
                       : previewDocMode === 'final_invoice'
-                        ? 'bg-white text-emerald-700 shadow-sm cursor-pointer'
-                        : 'text-slate-600 hover:text-slate-900 cursor-pointer'
+                        ? 'bg-white text-crm-success shadow-sm cursor-pointer'
+                        : 'text-crm-g600 hover:text-crm-g900 cursor-pointer'
                   }`}
                 >
                   فاکتور فروش نهایی
@@ -1502,22 +1502,22 @@ export default function ProformasView({
           </div>
 
           {/* Section 4: Activity Timeline */}
-          <div className="bg-white border border-slate-200 rounded-lg p-4">
-            <h3 className="text-xs font-bold text-slate-900 mb-3 flex items-center gap-1.5">
-              <Clock className="w-4 h-4 text-slate-500" />
+          <div className="bg-white border border-crm-g200 rounded-lg p-4">
+            <h3 className="text-xs font-bold text-crm-g900 mb-3 flex items-center gap-1.5">
+              <Clock className="w-4 h-4 text-crm-g500" />
               تاریخچه وضعیت و رویدادها
             </h3>
             <div className="space-y-2">
               {selectedProforma.timeline.map((ev) => (
                 <div
                   key={ev.id}
-                  className="flex items-start justify-between gap-3 py-2 border-b border-slate-100 last:border-none text-xs"
+                  className="flex items-start justify-between gap-3 py-2 border-b border-crm-g100 last:border-none text-xs"
                 >
                   <div>
-                    <div className="font-semibold text-slate-800">{ev.action}</div>
-                    {ev.details && <div className="text-[11px] text-slate-500 mt-0.5">{ev.details}</div>}
+                    <div className="font-semibold text-crm-g800">{ev.action}</div>
+                    {ev.details && <div className="text-[11px] text-crm-g500 mt-0.5">{ev.details}</div>}
                   </div>
-                  <div className="text-[11px] text-slate-500 shrink-0 text-left tabular-nums">
+                  <div className="text-[11px] text-crm-g500 shrink-0 text-left tabular-nums">
                     <div>{ev.timestamp}</div>
                     <div className="text-[10px]">{ev.actor}</div>
                   </div>
@@ -1544,14 +1544,14 @@ export default function ProformasView({
 
   // ==================== LIST VIEW ====================
   return (
-    <div className="flex-1 flex flex-col min-h-0 bg-[#f4f6f9]" dir="rtl">
+    <div className="flex-1 flex flex-col min-h-0 bg-[#F6F6F7]" dir="rtl">
       {/* Page Header */}
-      <div className="bg-white border-b border-slate-200 px-6 py-4 flex flex-wrap items-center justify-between gap-4 shrink-0">
+      <div className="bg-white border-b border-crm-g200 px-6 py-4 flex flex-wrap items-center justify-between gap-4 shrink-0">
         <div>
-          <h1 className="text-base font-bold text-slate-900">
+          <h1 className="text-base font-bold text-crm-g900">
             استعلام‌های سایت، پیش‌فاکتورها و فاکتورهای نهایی
           </h1>
-          <p className="text-xs text-slate-500 mt-1">
+          <p className="text-xs text-crm-g500 mt-1">
             دریافت درخواست محصول و تعداد از sanatpish.com · قیمت‌گذاری دستی یا بر پایه گرید · ارسال
             پیش‌فاکتور بدون مهر به پنل مشتری · صدور فاکتور نهایی پس از پرداخت
           </p>
@@ -1564,9 +1564,9 @@ export default function ProformasView({
               exportProformasToExcel(proformas);
               onShowToast('فایل اکسل پیش‌فاکتورها با موفقیت آماده و دانلود شد.');
             }}
-            className="px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+            className="px-3.5 py-2 text-xs font-semibold text-crm-g700 bg-white border border-crm-g300 rounded-md hover:bg-crm-g50 flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
           >
-            <Download className="w-4 h-4 text-[#009688]" />
+            <Download className="w-4 h-4 text-[#E56B1E]" />
             <span>خروجی اکسل پیش‌فاکتورها</span>
           </button>
 
@@ -1576,7 +1576,7 @@ export default function ProformasView({
               setSellerForm(sellerProfile);
               setShowSellerSettingsModal(true);
             }}
-            className="px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+            className="px-3.5 py-2 text-xs font-semibold text-crm-g700 bg-white border border-crm-g300 rounded-md hover:bg-crm-g50 flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
           >
             <Settings className="w-4 h-4" />
             تنظیمات فروشنده ({sellerProfile.name}) و مهر
@@ -1585,7 +1585,7 @@ export default function ProformasView({
           <button
             type="button"
             onClick={() => handleCreateNewProforma('manual')}
-            className="px-4 py-2 text-xs font-semibold text-white bg-teal-600 rounded-md hover:bg-teal-700 flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+            className="px-4 py-2 text-xs font-semibold text-white bg-crm-brand-hover rounded-md hover:bg-crm-brand-hover flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
           >
             <Plus className="w-4 h-4" />
             ثبت استعلام / پیش‌فاکتور جدید
@@ -1594,15 +1594,15 @@ export default function ProformasView({
       </div>
 
       {/* Top Sub-tabs: Proformas vs Final Invoices */}
-      <div className="px-6 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 shrink-0">
+      <div className="px-6 py-2.5 bg-crm-g50 border-b border-crm-g200 flex flex-wrap items-center justify-between gap-3 shrink-0">
         <div className="flex items-center gap-1.5">
           <button
             type="button"
             onClick={() => setListSubTab('proformas')}
             className={`px-3.5 py-1.5 text-xs font-semibold rounded-md flex items-center gap-1.5 cursor-pointer transition-colors ${
               listSubTab === 'proformas'
-                ? 'bg-slate-900 text-white'
-                : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'
+                ? 'bg-crm-g900 text-white'
+                : 'bg-white text-crm-g700 border border-crm-g200 hover:bg-crm-g100'
             }`}
           >
             <FileText className="w-3.5 h-3.5" />
@@ -1613,8 +1613,8 @@ export default function ProformasView({
             onClick={() => setListSubTab('final_invoices')}
             className={`px-3.5 py-1.5 text-xs font-semibold rounded-md flex items-center gap-1.5 cursor-pointer transition-colors ${
               listSubTab === 'final_invoices'
-                ? 'bg-emerald-700 text-white'
-                : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'
+                ? 'bg-crm-success text-white'
+                : 'bg-white text-crm-g700 border border-crm-g200 hover:bg-crm-g100'
             }`}
           >
             <Receipt className="w-3.5 h-3.5" />
@@ -1623,7 +1623,7 @@ export default function ProformasView({
         </div>
 
         {syncState && (syncState.isPaused || !syncState.pollingEnabled || syncState.consecutiveFailures > 0) && (
-          <span className="text-[11px] text-amber-700" role="status">
+          <span className="text-[11px] text-crm-warning" role="status">
             دریافت خودکار سایت نیازمند بررسی تنظیمات اتصال است.
           </span>
         )}
@@ -1631,8 +1631,8 @@ export default function ProformasView({
 
       {/* Filter & Search Toolbar (only for Proformas sub-tab) */}
       {listSubTab === 'proformas' && (
-        <div className="px-6 py-3 bg-white border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 shrink-0">
-          <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg overflow-x-auto max-w-full">
+        <div className="px-6 py-3 bg-white border-b border-crm-g200 flex flex-wrap items-center justify-between gap-3 shrink-0">
+          <div className="flex items-center gap-1 p-1 bg-crm-g100 rounded-lg overflow-x-auto max-w-full">
             {(
               [
                 { id: 'all', label: 'همه' },
@@ -1651,12 +1651,12 @@ export default function ProformasView({
                 onClick={() => setStatusFilter(tab.id)}
                 className={`px-3 py-1.5 text-xs font-medium rounded-md whitespace-nowrap cursor-pointer transition-colors ${
                   statusFilter === tab.id
-                    ? 'bg-white text-slate-900 shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-white text-crm-g900 shadow-sm'
+                    : 'text-crm-g600 hover:text-crm-g900'
                 }`}
               >
                 {tab.label}{' '}
-                <span className="text-[11px] text-slate-400 tabular-nums">
+                <span className="text-[11px] text-crm-g400 tabular-nums">
                   ({toPersianDigits(counts[tab.id] || 0)})
                 </span>
               </button>
@@ -1664,13 +1664,13 @@ export default function ProformasView({
           </div>
 
           <div className="relative w-full sm:w-72">
-            <Search className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-crm-g400 absolute right-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={searchQuery}
               data-crm-filter onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="جستجو بر اساس شماره، خریدار، شرکت یا کالا..."
-              className="w-full pr-9 pl-3 py-1.5 text-xs border border-slate-300 rounded-md focus:outline-none focus:border-teal-600"
+              className="w-full pr-9 pl-3 py-1.5 text-xs border border-crm-g300 rounded-md focus:outline-none focus:border-crm-brand-hover"
             />
           </div>
         </div>
@@ -1680,23 +1680,23 @@ export default function ProformasView({
       <div className="flex-1 overflow-y-auto p-6">
         {listSubTab === 'final_invoices' ? (
           finalInvoices.length === 0 ? (
-            <div className="bg-white border border-slate-200 rounded-lg p-12 text-center max-w-2xl mx-auto space-y-3">
-              <Receipt className="w-11 h-11 text-slate-300 mx-auto" />
-              <h2 className="text-sm font-bold text-slate-900">
+            <div className="bg-white border border-crm-g200 rounded-lg p-12 text-center max-w-2xl mx-auto space-y-3">
+              <Receipt className="w-11 h-11 text-crm-g300 mx-auto" />
+              <h2 className="text-sm font-bold text-crm-g900">
                 هنوز فاکتور نهایی مستقلی صادر نشده است
               </h2>
-              <p className="text-xs text-slate-500 leading-6">
+              <p className="text-xs text-crm-g500 leading-6">
                 پس از تایید پیش‌فاکتور و ثبت پرداخت مشتری در سایت یا شبیه‌ساز، گزینه «صدور فاکتور
                 فروش نهایی» در پرونده پیش‌فاکتور فعال می‌شود و سند مستقل فاکتور نهایی با سریال و
                 مهر اختیاری اینجا ثبت می‌گردد.
               </p>
             </div>
           ) : (
-            <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+            <div className="bg-white border border-crm-g200 rounded-lg overflow-hidden">
               <div className="overflow-x-auto">
                 <table className="w-full text-xs text-right border-collapse">
                   <thead>
-                    <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
+                    <tr className="bg-crm-g50 border-b border-crm-g200 text-crm-g600 font-semibold">
                       <th className="py-3 px-4">سریال فاکتور نهایی</th>
                       <th className="py-3 px-4">مرجع پیش‌فاکتور</th>
                       <th className="py-3 px-4">خریدار / شرکت</th>
@@ -1708,39 +1708,39 @@ export default function ProformasView({
                       <th className="py-3 px-4 text-left">عملیات</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody className="divide-y divide-crm-g100">
                     {finalInvoices.map((inv) => (
-                      <tr key={inv.id} className="hover:bg-slate-50">
-                        <td className="py-3 px-4 font-bold text-emerald-800 tabular-nums whitespace-nowrap">
+                      <tr key={inv.id} className="hover:bg-crm-g50">
+                        <td className="py-3 px-4 font-bold text-crm-success tabular-nums whitespace-nowrap">
                           #{toPersianDigits(inv.invoiceSerial)}
                         </td>
-                        <td className="py-3 px-4 text-slate-700 tabular-nums whitespace-nowrap">
+                        <td className="py-3 px-4 text-crm-g700 tabular-nums whitespace-nowrap">
                           پیش‌فاکتور #{toPersianDigits(inv.proformaSerial)}
                         </td>
                         <td className="py-3 px-4">
-                          <div className="font-semibold text-slate-900">
+                          <div className="font-semibold text-crm-g900">
                             {inv.buyer.companyName || inv.buyer.name}
                           </div>
                           {inv.paymentReference && (
-                            <div className="text-[11px] text-slate-500 tabular-nums">
+                            <div className="text-[11px] text-crm-g500 tabular-nums">
                               پیگیری: {inv.paymentReference}
                             </div>
                           )}
                         </td>
-                        <td className="py-3 px-4 text-slate-700 whitespace-nowrap">
+                        <td className="py-3 px-4 text-crm-g700 whitespace-nowrap">
                           {PAYMENT_LABELS[inv.paymentMethod] || inv.paymentMethod}
                         </td>
-                        <td className="py-3 px-4 text-left font-bold text-slate-900 tabular-nums whitespace-nowrap">
+                        <td className="py-3 px-4 text-left font-bold text-crm-g900 tabular-nums whitespace-nowrap">
                           {formatPersianNumber(inv.payableAmount)}{' '}
                           {inv.currency === 'TOMAN' ? 'تومان' : 'ریال'}
                         </td>
-                        <td className="py-3 px-4 text-slate-600 tabular-nums whitespace-nowrap">
+                        <td className="py-3 px-4 text-crm-g600 tabular-nums whitespace-nowrap">
                           {toPersianDigits(inv.issueDateJalali)}
                         </td>
                         <td className="py-3 px-4 whitespace-nowrap">
                           <span
                             className={`text-[11px] font-semibold ${
-                              inv.includeStamp ? 'text-emerald-700' : 'text-slate-500'
+                              inv.includeStamp ? 'text-crm-success' : 'text-crm-g500'
                             }`}
                           >
                             {inv.includeStamp ? 'با مهر فروشنده' : 'بدون مهر'}
@@ -1750,8 +1750,8 @@ export default function ProformasView({
                           <span
                             className={`text-[11px] font-medium px-2 py-0.5 rounded ${
                               inv.publishedToSiteStatus === 'published'
-                                ? 'bg-emerald-50 text-emerald-700'
-                                : 'bg-amber-50 text-amber-800'
+                                ? 'bg-crm-success-soft text-crm-success'
+                                : 'bg-crm-warning-soft text-crm-warning'
                             }`}
                           >
                             {inv.publishedToSiteStatus === 'published'
@@ -1763,7 +1763,7 @@ export default function ProformasView({
                           <button
                             type="button"
                             onClick={() => setViewingFinalInvoice(inv)}
-                            className="px-2.5 py-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded hover:bg-emerald-100 cursor-pointer"
+                            className="px-2.5 py-1 text-[11px] font-semibold text-crm-success bg-crm-success-soft border border-crm-success-soft rounded hover:bg-crm-success-soft cursor-pointer"
                           >
                             مشاهده و چاپ فاکتور
                           </button>
@@ -1776,13 +1776,13 @@ export default function ProformasView({
             </div>
           )
         ) : filteredProformas.length === 0 ? (
-          <div className="bg-white border border-slate-200 rounded-lg p-12 text-center max-w-2xl mx-auto space-y-4">
-            <FileText className="w-11 h-11 text-slate-300 mx-auto" />
+          <div className="bg-white border border-crm-g200 rounded-lg p-12 text-center max-w-2xl mx-auto space-y-4">
+            <FileText className="w-11 h-11 text-crm-g300 mx-auto" />
             <div className="space-y-1">
-              <h2 className="text-sm font-bold text-slate-900">
+              <h2 className="text-sm font-bold text-crm-g900">
                 هنوز استعلام یا پیش‌فاکتوری ثبت نشده است
               </h2>
-              <p className="text-xs text-slate-500 leading-6">
+              <p className="text-xs text-crm-g500 leading-6">
                 استعلام‌های ثبت‌شده توسط مشتریان در سایت sanatpish.com به‌صورت خودکار اینجا ظاهر می‌شوند. همچنین می‌توانید همین الان به‌صورت دستی یک استعلام یا پیش‌فاکتور جدید
                 ایجاد و قیمت‌گذاری کنید.
               </p>
@@ -1791,7 +1791,7 @@ export default function ProformasView({
               <button
                 type="button"
                 onClick={() => handleCreateNewProforma('manual')}
-                className="px-4 py-2 text-xs font-semibold text-white bg-teal-600 rounded-md hover:bg-teal-700 flex items-center gap-1.5 cursor-pointer"
+                className="px-4 py-2 text-xs font-semibold text-white bg-crm-brand-hover rounded-md hover:bg-crm-brand-hover flex items-center gap-1.5 cursor-pointer"
               >
                 <Plus className="w-4 h-4" />
                 ایجاد اولین پیش‌فاکتور
@@ -1799,11 +1799,11 @@ export default function ProformasView({
             </div>
           </div>
         ) : (
-          <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+          <div className="bg-white border border-crm-g200 rounded-lg overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-xs text-right border-collapse">
                 <thead>
-                  <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
+                  <tr className="bg-crm-g50 border-b border-crm-g200 text-crm-g600 font-semibold">
                     <th className="py-3 px-4">سریال</th>
                     <th className="py-3 px-4">خریدار / شرکت</th>
                     <th className="py-3 px-4">اقلام درخواستی</th>
@@ -1814,28 +1814,28 @@ export default function ProformasView({
                     <th className="py-3 px-4 text-left">عملیات</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-crm-g100">
                   {filteredProformas.map((p) => {
                     const st = STATUS_META[p.status] || STATUS_META.proforma_draft;
                     return (
                       <tr
                         key={p.id}
                         onClick={() => openProformaEditor(p)}
-                        className="hover:bg-slate-50 cursor-pointer transition-colors"
+                        className="hover:bg-crm-g50 cursor-pointer transition-colors"
                       >
-                        <td className="py-3 px-4 font-bold text-slate-900 tabular-nums whitespace-nowrap">
+                        <td className="py-3 px-4 font-bold text-crm-g900 tabular-nums whitespace-nowrap">
                           #{toPersianDigits(p.proformaSerial)}
                           {p.finalInvoiceSerial && (
-                            <div className="text-[10.5px] font-medium text-emerald-700">
+                            <div className="text-[10.5px] font-medium text-crm-success">
                               فاکتور #{toPersianDigits(p.finalInvoiceSerial)}
                             </div>
                           )}
                         </td>
                         <td className="py-3 px-4">
-                          <div className="font-semibold text-slate-900">
+                          <div className="font-semibold text-crm-g900">
                             {p.buyer.companyName || p.buyer.name}
                           </div>
-                          <div className="text-[11px] text-slate-500">
+                          <div className="text-[11px] text-crm-g500">
                             {p.buyer.companyName && p.buyer.name !== p.buyer.companyName
                               ? `${p.buyer.name} · `
                               : ''}
@@ -1844,29 +1844,29 @@ export default function ProformasView({
                           </div>
                         </td>
                         <td className="py-3 px-4 max-w-xs">
-                          <div className="truncate text-slate-800">
+                          <div className="truncate text-crm-g800">
                             {p.items.map((it) => `${it.title || 'کالا'} (${toPersianDigits(it.quantity)})`).join('، ') || '—'}
                           </div>
-                          <div className="text-[11px] text-slate-500 tabular-nums">
+                          <div className="text-[11px] text-crm-g500 tabular-nums">
                             {toPersianDigits(p.items.length)} ردیف کالا
                           </div>
                         </td>
-                        <td className="py-3 px-4 text-slate-700 whitespace-nowrap">
+                        <td className="py-3 px-4 text-crm-g700 whitespace-nowrap">
                           {p.allowedPaymentMethods?.length
                             ? p.allowedPaymentMethods.map((m) => PAYMENT_LABELS[m] || m).join(' / ')
                             : 'ثبت نشده'}
                         </td>
-                        <td className="py-3 px-4 text-left font-bold text-slate-900 tabular-nums whitespace-nowrap">
+                        <td className="py-3 px-4 text-left font-bold text-crm-g900 tabular-nums whitespace-nowrap">
                           {p.payableAmount > 0
                             ? `${formatPersianNumber(p.payableAmount)} ${
                                 p.currency === 'TOMAN' ? 'تومان' : 'ریال'
                               }`
                             : 'در انتظار قیمت‌گذاری'}
                         </td>
-                        <td className="py-3 px-4 text-slate-600 tabular-nums whitespace-nowrap">
+                        <td className="py-3 px-4 text-crm-g600 tabular-nums whitespace-nowrap">
                           {formatExactPersianDateTime(p.priceValidityDate) || toPersianDigits(p.validUntilJalali)}
                           {p.priceValidityDate && Date.parse(p.priceValidityDate) <= Date.now() && (
-                            <span className="mr-1.5 rounded-full bg-rose-50 px-1.5 py-0.5 text-[10px] font-bold text-rose-700">منقضی</span>
+                            <span className="mr-1.5 rounded-full bg-crm-danger-soft px-1.5 py-0.5 text-[10px] font-bold text-crm-danger">منقضی</span>
                           )}
                         </td>
                         <td className="py-3 px-4 whitespace-nowrap">
@@ -1881,7 +1881,7 @@ export default function ProformasView({
                               <button
                                 type="button"
                                 onClick={() => onOpenProformaDossier(p.id)}
-                                className="px-2.5 py-1 text-[11px] font-semibold text-white bg-[#1c2841] rounded hover:bg-[#27385a] cursor-pointer"
+                                className="px-2.5 py-1 text-[11px] font-semibold text-white bg-[#2E2F33] rounded hover:bg-[#2E2F33] cursor-pointer"
                               >
                                 پرونده کامل
                               </button>
@@ -1889,14 +1889,14 @@ export default function ProformasView({
                             <button
                               type="button"
                               onClick={() => openProformaEditor(p)}
-                              className="px-2.5 py-1 text-[11px] font-semibold text-teal-700 bg-teal-50 border border-teal-200 rounded hover:bg-teal-100 cursor-pointer"
+                              className="px-2.5 py-1 text-[11px] font-semibold text-crm-brand-hover bg-crm-brand-soft border border-crm-brand-line rounded hover:bg-crm-brand-soft cursor-pointer"
                             >
                               قیمت‌گذاری
                             </button>
                             <button
                               type="button"
                               onClick={() => handleDeleteProforma(p.id)}
-                              className="p-1.5 text-slate-400 hover:text-rose-600 cursor-pointer"
+                              className="p-1.5 text-crm-g400 hover:text-crm-danger cursor-pointer"
                               title="حذف"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
@@ -1916,11 +1916,11 @@ export default function ProformasView({
       {/* Standalone Final Invoice Viewer Modal */}
       {viewingFinalInvoice && (
         <div
-          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-5"
+          className="fixed inset-0 z-50 bg-crm-g900/60 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-5"
           dir="rtl"
         >
-          <div className="bg-white w-full max-w-5xl max-h-[92vh] rounded-lg border border-slate-200 shadow-2xl flex flex-col overflow-hidden">
-            <div className="px-5 py-3 bg-emerald-900 text-white flex items-center justify-between gap-3 shrink-0">
+          <div className="bg-white w-full max-w-5xl max-h-[92vh] rounded-lg border border-crm-g200 shadow-2xl flex flex-col overflow-hidden">
+            <div className="px-5 py-3 bg-crm-success text-white flex items-center justify-between gap-3 shrink-0">
               <div className="text-xs font-bold">
                 فاکتور فروش نهایی شماره {toPersianDigits(viewingFinalInvoice.invoiceSerial)} (مرجع
                 پیش‌فاکتور #{toPersianDigits(viewingFinalInvoice.proformaSerial)})
@@ -1929,7 +1929,7 @@ export default function ProformasView({
                 <button
                   type="button"
                   onClick={() => window.print()}
-                  className="px-3 py-1.5 text-xs font-semibold bg-white text-slate-900 rounded hover:bg-slate-100 flex items-center gap-1.5 cursor-pointer"
+                  className="px-3 py-1.5 text-xs font-semibold bg-white text-crm-g900 rounded hover:bg-crm-g100 flex items-center gap-1.5 cursor-pointer"
                 >
                   <Printer className="w-3.5 h-3.5" />
                   چاپ / دانلود PDF
@@ -1937,13 +1937,13 @@ export default function ProformasView({
                 <button
                   type="button"
                   onClick={() => setViewingFinalInvoice(null)}
-                  className="p-1 rounded hover:bg-emerald-800 cursor-pointer"
+                  className="p-1 rounded hover:bg-crm-success cursor-pointer"
                 >
                   <X className="w-5 h-5" />
                 </button>
               </div>
             </div>
-            <div className="flex-1 overflow-y-auto p-5 bg-[#f4f6f9]">
+            <div className="flex-1 overflow-y-auto p-5 bg-[#F6F6F7]">
               <OfficialProformaDocument
                 proforma={{
                   id: viewingFinalInvoice.proformaId,
@@ -1993,23 +1993,23 @@ export default function ProformasView({
       {/* Seller Profile & Digital Stamp Settings Modal */}
       {showSellerSettingsModal && (
         <div
-          className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[2px] flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-crm-g900/50 backdrop-blur-[2px] flex items-center justify-center p-4"
           dir="rtl"
         >
-          <div className="bg-white w-full max-w-2xl max-h-[90vh] rounded-lg border border-slate-200 shadow-xl flex flex-col overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
+          <div className="bg-white w-full max-w-2xl max-h-[90vh] rounded-lg border border-crm-g200 shadow-xl flex flex-col overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-crm-g200 flex items-center justify-between">
               <div>
-                <h2 className="text-sm font-bold text-slate-900">
+                <h2 className="text-sm font-bold text-crm-g900">
                   تنظیمات مشخصات فروشنده، مالیات، اعتبار و مهر فاکتور نهایی
                 </h2>
-                <p className="text-[11px] text-slate-500 mt-0.5">
+                <p className="text-[11px] text-crm-g500 mt-0.5">
                   اطلاعات پیش‌فرض بر اساس الگوی «قطعه سرام» تنظیم شده و کاملاً قابل ویرایش است.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setShowSellerSettingsModal(false)}
-                className="p-1.5 text-slate-400 hover:text-slate-700 cursor-pointer"
+                className="p-1.5 text-crm-g400 hover:text-crm-g700 cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -2018,72 +2018,72 @@ export default function ProformasView({
             <div className="flex-1 overflow-y-auto p-5 space-y-4 text-xs">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[11px] text-slate-600 mb-1">نام فروشنده</label>
+                  <label className="block text-[11px] text-crm-g600 mb-1">نام فروشنده</label>
                   <input
                     type="text"
                     value={sellerForm.name}
                     onChange={(e) => setSellerForm((p) => ({ ...p, name: e.target.value }))}
-                    className="w-full px-3 py-1.5 border border-slate-300 rounded-md"
+                    className="w-full px-3 py-1.5 border border-crm-g300 rounded-md"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] text-slate-600 mb-1">شناسه ملی</label>
+                  <label className="block text-[11px] text-crm-g600 mb-1">شناسه ملی</label>
                   <input
                     type="text"
                     value={sellerForm.nationalId}
                     onChange={(e) => setSellerForm((p) => ({ ...p, nationalId: e.target.value }))}
-                    className="w-full px-3 py-1.5 border border-slate-300 rounded-md tabular-nums"
+                    className="w-full px-3 py-1.5 border border-crm-g300 rounded-md tabular-nums"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] text-slate-600 mb-1">شماره اقتصادی</label>
+                  <label className="block text-[11px] text-crm-g600 mb-1">شماره اقتصادی</label>
                   <input
                     type="text"
                     value={sellerForm.economicCode}
                     onChange={(e) => setSellerForm((p) => ({ ...p, economicCode: e.target.value }))}
-                    className="w-full px-3 py-1.5 border border-slate-300 rounded-md tabular-nums"
+                    className="w-full px-3 py-1.5 border border-crm-g300 rounded-md tabular-nums"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] text-slate-600 mb-1">شماره ثبت / شماره ملی</label>
+                  <label className="block text-[11px] text-crm-g600 mb-1">شماره ثبت / شماره ملی</label>
                   <input
                     type="text"
                     value={sellerForm.registrationOrNationalNo}
                     onChange={(e) =>
                       setSellerForm((p) => ({ ...p, registrationOrNationalNo: e.target.value }))
                     }
-                    className="w-full px-3 py-1.5 border border-slate-300 rounded-md tabular-nums"
+                    className="w-full px-3 py-1.5 border border-crm-g300 rounded-md tabular-nums"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] text-slate-600 mb-1">کد پستی</label>
+                  <label className="block text-[11px] text-crm-g600 mb-1">کد پستی</label>
                   <input
                     type="text"
                     value={sellerForm.postalCode}
                     onChange={(e) => setSellerForm((p) => ({ ...p, postalCode: e.target.value }))}
-                    className="w-full px-3 py-1.5 border border-slate-300 rounded-md tabular-nums"
+                    className="w-full px-3 py-1.5 border border-crm-g300 rounded-md tabular-nums"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] text-slate-600 mb-1">تلفن</label>
+                  <label className="block text-[11px] text-crm-g600 mb-1">تلفن</label>
                   <input
                     type="text"
                     value={sellerForm.phone}
                     onChange={(e) => setSellerForm((p) => ({ ...p, phone: e.target.value }))}
-                    className="w-full px-3 py-1.5 border border-slate-300 rounded-md tabular-nums"
+                    className="w-full px-3 py-1.5 border border-crm-g300 rounded-md tabular-nums"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] text-slate-600 mb-1">فکس</label>
+                  <label className="block text-[11px] text-crm-g600 mb-1">فکس</label>
                   <input
                     type="text"
                     value={sellerForm.fax}
                     onChange={(e) => setSellerForm((p) => ({ ...p, fax: e.target.value }))}
-                    className="w-full px-3 py-1.5 border border-slate-300 rounded-md tabular-nums"
+                    className="w-full px-3 py-1.5 border border-crm-g300 rounded-md tabular-nums"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] text-slate-600 mb-1">
+                  <label className="block text-[11px] text-crm-g600 mb-1">
                     اعتبار پیش‌فاکتور مشتری
                   </label>
                   <input
@@ -2091,23 +2091,23 @@ export default function ProformasView({
                     value="۲۴ ساعت از زمان صدور"
                     readOnly
                     aria-readonly="true"
-                    className="w-full px-3 py-1.5 border border-slate-200 rounded-md bg-slate-50 text-slate-700"
+                    className="w-full px-3 py-1.5 border border-crm-g200 rounded-md bg-crm-g50 text-crm-g700"
                   />
                 </div>
                 <div className="sm:col-span-2">
-                  <label className="block text-[11px] text-slate-600 mb-1">نشانی فروشنده</label>
+                  <label className="block text-[11px] text-crm-g600 mb-1">نشانی فروشنده</label>
                   <input
                     type="text"
                     value={sellerForm.address}
                     onChange={(e) => setSellerForm((p) => ({ ...p, address: e.target.value }))}
-                    className="w-full px-3 py-1.5 border border-slate-300 rounded-md"
+                    className="w-full px-3 py-1.5 border border-crm-g300 rounded-md"
                   />
                 </div>
               </div>
 
               {/* Defaults: VAT & Serials */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-slate-100">
-                <div className="p-2.5 bg-slate-50 border border-slate-200 rounded-md flex items-center justify-between gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-crm-g100">
+                <div className="p-2.5 bg-crm-g50 border border-crm-g200 rounded-md flex items-center justify-between gap-2">
                   <label className="inline-flex items-center gap-1.5 cursor-pointer font-medium">
                     <input
                       type="checkbox"
@@ -2115,7 +2115,7 @@ export default function ProformasView({
                       onChange={(e) =>
                         setSellerForm((p) => ({ ...p, defaultTaxEnabled: e.target.checked }))
                       }
-                      className="w-4 h-4 accent-teal-600"
+                      className="w-4 h-4 accent-crm-brand-hover"
                     />
                     مالیات پیش‌فرض
                   </label>
@@ -2130,11 +2130,11 @@ export default function ProformasView({
                         defaultTaxPercent: Math.max(0, Number(e.target.value) || 0),
                       }))
                     }
-                    className="w-14 px-1.5 py-1 text-center border border-slate-300 rounded bg-white tabular-nums"
+                    className="w-14 px-1.5 py-1 text-center border border-crm-g300 rounded bg-white tabular-nums"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] text-slate-600 mb-1">شماره سریال بعدی پیش‌فاکتور</label>
+                  <label className="block text-[11px] text-crm-g600 mb-1">شماره سریال بعدی پیش‌فاکتور</label>
                   <input
                     type="number"
                     min={1}
@@ -2145,11 +2145,11 @@ export default function ProformasView({
                         nextProformaSerial: Math.max(1, Number(e.target.value) || 1),
                       }))
                     }
-                    className="w-full px-3 py-1.5 border border-slate-300 rounded-md tabular-nums"
+                    className="w-full px-3 py-1.5 border border-crm-g300 rounded-md tabular-nums"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] text-slate-600 mb-1">شماره سریال بعدی فاکتور نهایی</label>
+                  <label className="block text-[11px] text-crm-g600 mb-1">شماره سریال بعدی فاکتور نهایی</label>
                   <input
                     type="number"
                     min={1}
@@ -2160,22 +2160,22 @@ export default function ProformasView({
                         nextInvoiceSerial: Math.max(1, Number(e.target.value) || 1),
                       }))
                     }
-                    className="w-full px-3 py-1.5 border border-slate-300 rounded-md tabular-nums"
+                    className="w-full px-3 py-1.5 border border-crm-g300 rounded-md tabular-nums"
                   />
                 </div>
               </div>
 
               {/* Stamp Upload (strictly ONLY for Final Invoice!) */}
-              <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-md space-y-2.5">
+              <div className="p-3.5 bg-crm-g50 border border-crm-g200 rounded-md space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <div>
-                    <div className="font-bold text-slate-900">تصویر مهر دیجیتال فروشنده (اختیاری)</div>
-                    <div className="text-[11px] text-slate-500 mt-0.5">
+                    <div className="font-bold text-crm-g900">تصویر مهر دیجیتال فروشنده (اختیاری)</div>
+                    <div className="text-[11px] text-crm-g500 mt-0.5">
                       این مهر هرگز روی پیش‌فاکتور درج نمی‌شود و صرفاً در صورت فعال‌سازی هنگام صدور فاکتور
                       نهایی نمایش داده می‌شود.
                     </div>
                   </div>
-                  <label className="px-3 py-1.5 text-xs font-semibold text-teal-700 bg-white border border-teal-300 rounded-md hover:bg-teal-50 cursor-pointer inline-flex items-center gap-1.5 shrink-0">
+                  <label className="px-3 py-1.5 text-xs font-semibold text-crm-brand-hover bg-white border border-crm-brand-line rounded-md hover:bg-crm-brand-soft cursor-pointer inline-flex items-center gap-1.5 shrink-0">
                     <Upload className="w-3.5 h-3.5" />
                     آپلود تصویر مهر
                     <input
@@ -2188,7 +2188,7 @@ export default function ProformasView({
                 </div>
 
                 {sellerForm.stampImageDataUrl && (
-                  <div className="flex items-center justify-between bg-white border border-slate-200 rounded p-2.5">
+                  <div className="flex items-center justify-between bg-white border border-crm-g200 rounded p-2.5">
                     <img
                       src={sellerForm.stampImageDataUrl}
                       alt="پیش‌نمایش مهر فروشنده"
@@ -2198,7 +2198,7 @@ export default function ProformasView({
                     <button
                       type="button"
                       onClick={() => setSellerForm((p) => ({ ...p, stampImageDataUrl: '' }))}
-                      className="text-[11px] text-rose-600 hover:underline cursor-pointer"
+                      className="text-[11px] text-crm-danger hover:underline cursor-pointer"
                     >
                       حذف تصویر مهر
                     </button>
@@ -2207,11 +2207,11 @@ export default function ProformasView({
               </div>
             </div>
 
-            <div className="px-5 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2">
+            <div className="px-5 py-3 bg-crm-g50 border-t border-crm-g200 flex items-center justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setShowSellerSettingsModal(false)}
-                className="px-4 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 cursor-pointer"
+                className="px-4 py-2 text-xs font-medium text-crm-g700 bg-white border border-crm-g300 rounded-md hover:bg-crm-g50 cursor-pointer"
               >
                 انصراف
               </button>
@@ -2219,7 +2219,7 @@ export default function ProformasView({
                 type="button"
                 disabled={isSavingSeller}
                 onClick={handleSaveSellerProfile}
-                className="px-4 py-2 text-xs font-semibold text-white bg-teal-600 rounded-md hover:bg-teal-700 disabled:opacity-50 cursor-pointer"
+                className="px-4 py-2 text-xs font-semibold text-white bg-crm-brand-hover rounded-md hover:bg-crm-brand-hover disabled:opacity-50 cursor-pointer"
               >
                 {isSavingSeller ? 'در حال ذخیره...' : 'ذخیره تنظیمات فروشنده'}
               </button>

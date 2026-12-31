@@ -22,8 +22,8 @@ export default function SettingsSidebar({
 
   const menuItems: MenuItem[] = [
     { id: 'ticketing', title: 'تیکتینگ' },
-    { id: 'automation', title: 'اتومیشن', badge: 'جدید', badgeColor: 'bg-[#009688] text-white' },
-    { id: 'reservation', title: 'رزرواسیون', badge: 'جدید', badgeColor: 'bg-[#009688] text-white' },
+    { id: 'automation', title: 'اتومیشن', badge: 'جدید', badgeColor: 'bg-[#E56B1E] text-white' },
+    { id: 'reservation', title: 'رزرواسیون', badge: 'جدید', badgeColor: 'bg-[#E56B1E] text-white' },
     { id: 'sms', title: 'پیامک ها' },
     { id: 'contacts', title: 'اشخاص و شرکت‌ها' },
     { id: 'lostReasons', title: 'دلایل شکست' },
@@ -52,20 +52,20 @@ export default function SettingsSidebar({
 
   return (
     <div
-      className="w-56 shrink-0 bg-white border-l border-slate-200 flex flex-col h-full overflow-hidden text-right select-none"
+      className="w-56 shrink-0 bg-white border-l border-crm-g200 flex flex-col h-full overflow-hidden text-right select-none"
       dir="rtl"
     >
       {/* Search Bar at Top */}
-      <div className="p-3 border-b border-slate-100">
+      <div className="p-3 border-b border-crm-g100">
         <div className="relative flex items-center">
           <input
             type="text"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             placeholder="جستجو در تنظیمات"
-            className="w-full pl-8 pr-3 py-1.5 text-xs text-slate-800 placeholder:text-slate-400 border border-slate-200 rounded-md focus:outline-none focus:border-[#009688] transition-colors"
+            className="w-full pl-8 pr-3 py-1.5 text-xs text-crm-g800 placeholder:text-crm-g400 border border-crm-g200 rounded-md focus:outline-none focus:border-[#E56B1E] transition-colors"
           />
-          <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 pointer-events-none" />
+          <Search className="w-3.5 h-3.5 text-crm-g400 absolute left-2.5 pointer-events-none" />
         </div>
       </div>
 
@@ -80,8 +80,8 @@ export default function SettingsSidebar({
               onClick={() => onSelectTab(item.id)}
               className={`w-full flex items-center justify-between px-3 py-2 rounded text-right transition-colors cursor-pointer ${
                 isActive
-                  ? 'text-[#009688] font-bold bg-teal-50/70'
-                  : 'text-slate-700 hover:bg-slate-50 hover:text-slate-900'
+                  ? 'text-[#E56B1E] font-bold bg-crm-brand-soft/70'
+                  : 'text-crm-g700 hover:bg-crm-g50 hover:text-crm-g900'
               }`}
             >
               <span className="truncate">{item.title}</span>
@@ -89,7 +89,7 @@ export default function SettingsSidebar({
               {item.badge && (
                 <span
                   className={`text-[10px] font-bold px-1.5 py-0.2 rounded ${
-                    item.badgeColor || 'bg-[#009688] text-white'
+                    item.badgeColor || 'bg-[#E56B1E] text-white'
                   }`}
                 >
                   {item.badge}
@@ -100,7 +100,7 @@ export default function SettingsSidebar({
         })}
 
         {filteredItems.length === 0 && (
-          <div className="text-center py-6 text-slate-400 text-xs">
+          <div className="text-center py-6 text-crm-g400 text-xs">
             موردی یافت نشد
           </div>
         )}

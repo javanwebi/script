@@ -30,7 +30,7 @@ export default function ReportSourcesView({
   // Lead sources configuration
   const sourceConfigs = [
     { title: 'پیامک (ربات هوشمند)', icon: MessageSquare, color: '#0284c7' },
-    { title: 'وب‌سایت دیدار', icon: Globe, color: '#0d9488' },
+    { title: 'وب‌سایت دیدار', icon: Globe, color: '#E56B1E' },
     { title: 'تماس ورودی تلفنی', icon: PhoneCall, color: '#16a34a' },
     { title: 'اینستاگرام و شبکه‌های اجتماعی', icon: Share2, color: '#db2777' },
     { title: 'معرفی مشتریان قبلی', icon: Users2, color: '#ca8a04' },
@@ -91,19 +91,19 @@ export default function ReportSourcesView({
   }, [sourceStats, metricMode]);
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs p-5 sm:p-6 space-y-6">
+    <div className="bg-white rounded-2xl border border-crm-g200 shadow-2xs p-5 sm:p-6 space-y-6">
       {/* Header & Controls */}
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 pb-4">
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-crm-g100 pb-4">
         <div>
           <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-lg bg-teal-50 text-[#009688] flex items-center justify-center">
+            <div className="w-8 h-8 rounded-lg bg-crm-brand-soft text-[#E56B1E] flex items-center justify-center">
               <Sparkles className="w-4 h-4" />
             </div>
             <div>
-              <h3 className="font-bold text-slate-900 text-sm">
+              <h3 className="font-bold text-crm-g900 text-sm">
                 گزارش شیوه آشنایی و کانال‌های جذب ورودی (Lead Sources ROI)
               </h3>
-              <p className="text-xs text-slate-500 mt-0.5">
+              <p className="text-xs text-crm-g500 mt-0.5">
                 سنجش اثربخشی کانال‌های تبلیغاتی و محاسبه درآمد هر شیوه آشنایی
               </p>
             </div>
@@ -113,14 +113,14 @@ export default function ReportSourcesView({
         {/* Toggles */}
         <div className="flex items-center gap-2">
           {/* Amount / Count */}
-          <div className="bg-slate-100 p-0.5 rounded-lg flex items-center text-xs font-bold text-slate-600">
+          <div className="bg-crm-g100 p-0.5 rounded-lg flex items-center text-xs font-bold text-crm-g600">
             <button
               type="button"
               onClick={() => setMetricMode('amount')}
               className={`px-3 py-1.5 rounded-md transition-all cursor-pointer ${
                 metricMode === 'amount'
-                  ? 'bg-white text-slate-900 shadow-2xs font-bold'
-                  : 'hover:text-slate-900'
+                  ? 'bg-white text-crm-g900 shadow-2xs font-bold'
+                  : 'hover:text-crm-g900'
               }`}
             >
               درآمد (IRR)
@@ -130,8 +130,8 @@ export default function ReportSourcesView({
               onClick={() => setMetricMode('count')}
               className={`px-3 py-1.5 rounded-md transition-all cursor-pointer ${
                 metricMode === 'count'
-                  ? 'bg-white text-slate-900 shadow-2xs font-bold'
-                  : 'hover:text-slate-900'
+                  ? 'bg-white text-crm-g900 shadow-2xs font-bold'
+                  : 'hover:text-crm-g900'
               }`}
             >
               تعداد سرنخ
@@ -139,12 +139,12 @@ export default function ReportSourcesView({
           </div>
 
           {/* View Modes */}
-          <div className="bg-slate-100 p-0.5 rounded-lg flex items-center text-xs text-slate-600">
+          <div className="bg-crm-g100 p-0.5 rounded-lg flex items-center text-xs text-crm-g600">
             <button
               type="button"
               onClick={() => setViewMode('table')}
               className={`p-1.5 rounded-md transition-all cursor-pointer ${
-                viewMode === 'table' ? 'bg-white text-[#009688] shadow-2xs' : 'hover:text-slate-900'
+                viewMode === 'table' ? 'bg-white text-[#E56B1E] shadow-2xs' : 'hover:text-crm-g900'
               }`}
               title="جدول تحلیلی"
             >
@@ -154,7 +154,7 @@ export default function ReportSourcesView({
               type="button"
               onClick={() => setViewMode('bar')}
               className={`p-1.5 rounded-md transition-all cursor-pointer ${
-                viewMode === 'bar' ? 'bg-white text-[#009688] shadow-2xs' : 'hover:text-slate-900'
+                viewMode === 'bar' ? 'bg-white text-[#E56B1E] shadow-2xs' : 'hover:text-crm-g900'
               }`}
               title="نمودار ستونی"
             >
@@ -164,7 +164,7 @@ export default function ReportSourcesView({
               type="button"
               onClick={() => setViewMode('donut')}
               className={`p-1.5 rounded-md transition-all cursor-pointer ${
-                viewMode === 'donut' ? 'bg-white text-[#009688] shadow-2xs' : 'hover:text-slate-900'
+                viewMode === 'donut' ? 'bg-white text-[#E56B1E] shadow-2xs' : 'hover:text-crm-g900'
               }`}
               title="نمودار دونات"
             >
@@ -176,27 +176,27 @@ export default function ReportSourcesView({
 
       {/* Summary Stats */}
       <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
-        <div className="bg-slate-50 border border-slate-200 p-3.5 rounded-xl space-y-1">
-          <span className="text-[11px] text-slate-500">کل سرنخ‌های ورودی</span>
-          <div className="text-base font-black text-slate-900 font-mono">
+        <div className="bg-crm-g50 border border-crm-g200 p-3.5 rounded-xl space-y-1">
+          <span className="text-[11px] text-crm-g500">کل سرنخ‌های ورودی</span>
+          <div className="text-base font-black text-crm-g900 font-mono">
             {toPersianDigits(totalLeads)} سرنخ
           </div>
         </div>
-        <div className="bg-emerald-50/50 border border-emerald-200/70 p-3.5 rounded-xl space-y-1">
-          <span className="text-[11px] text-slate-500">مجموع درآمد حاصله</span>
-          <div className="text-base font-black text-emerald-700 font-mono">
+        <div className="bg-crm-success-soft/50 border border-crm-success-soft/70 p-3.5 rounded-xl space-y-1">
+          <span className="text-[11px] text-crm-g500">مجموع درآمد حاصله</span>
+          <div className="text-base font-black text-crm-success font-mono">
             {toPersianDigits(formatIRR(totalRevenue))}
           </div>
         </div>
-        <div className="bg-slate-50 border border-slate-200 p-3.5 rounded-xl space-y-1">
-          <span className="text-[11px] text-slate-500">معاملات موفق نهایی</span>
-          <div className="text-base font-black text-slate-900 font-mono">
+        <div className="bg-crm-g50 border border-crm-g200 p-3.5 rounded-xl space-y-1">
+          <span className="text-[11px] text-crm-g500">معاملات موفق نهایی</span>
+          <div className="text-base font-black text-crm-g900 font-mono">
             {toPersianDigits(totalWon)} معامله
           </div>
         </div>
-        <div className="bg-teal-50/50 border border-teal-200/70 p-3.5 rounded-xl space-y-1">
-          <span className="text-[11px] text-slate-500">سودآورترین کانال ورودی</span>
-          <div className="text-sm font-bold text-[#009688] truncate">
+        <div className="bg-crm-brand-soft/50 border border-crm-brand-line/70 p-3.5 rounded-xl space-y-1">
+          <span className="text-[11px] text-crm-g500">سودآورترین کانال ورودی</span>
+          <div className="text-sm font-bold text-[#E56B1E] truncate">
             {bestSource}
           </div>
         </div>
@@ -207,7 +207,7 @@ export default function ReportSourcesView({
         <div className="overflow-x-auto">
           <table className="w-full text-xs text-right">
             <thead>
-              <tr className="border-b border-slate-200 text-slate-500 font-bold bg-slate-50/80">
+              <tr className="border-b border-crm-g200 text-crm-g500 font-bold bg-crm-g50/80">
                 <th className="p-3">کانال ورودی (شیوه آشنایی)</th>
                 <th className="p-3">تعداد سرنخ</th>
                 <th className="p-3">معاملات موفق</th>
@@ -217,12 +217,12 @@ export default function ReportSourcesView({
                 <th className="p-3">اقدام</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-crm-g100">
               {sourceStats.map((src) => {
                 const Icon = src.icon;
                 return (
-                  <tr key={src.title} className="hover:bg-slate-50 transition-colors">
-                    <td className="p-3 font-bold text-slate-900 flex items-center gap-2.5">
+                  <tr key={src.title} className="hover:bg-crm-g50 transition-colors">
+                    <td className="p-3 font-bold text-crm-g900 flex items-center gap-2.5">
                       <div
                         className="w-7 h-7 rounded-lg flex items-center justify-center text-white"
                         style={{ backgroundColor: src.color }}
@@ -231,19 +231,19 @@ export default function ReportSourcesView({
                       </div>
                       <span>{src.title}</span>
                     </td>
-                    <td className="p-3 font-mono text-slate-800">{toPersianDigits(src.total)}</td>
-                    <td className="p-3 font-mono font-bold text-emerald-700">
+                    <td className="p-3 font-mono text-crm-g800">{toPersianDigits(src.total)}</td>
+                    <td className="p-3 font-mono font-bold text-crm-success">
                       {toPersianDigits(src.wonCount)}
                     </td>
-                    <td className="p-3 font-mono font-bold text-slate-800">
+                    <td className="p-3 font-mono font-bold text-crm-g800">
                       %{toPersianDigits(src.winRate)}
                     </td>
-                    <td className="p-3 font-mono font-bold text-slate-900">
+                    <td className="p-3 font-mono font-bold text-crm-g900">
                       {toPersianDigits(formatIRR(src.revenue))}
                     </td>
                     <td className="p-3">
                       <div className="flex items-center gap-2">
-                        <div className="w-16 bg-slate-200 h-2 rounded-full overflow-hidden">
+                        <div className="w-16 bg-crm-g200 h-2 rounded-full overflow-hidden">
                           <div
                             className="h-full rounded-full"
                             style={{
@@ -252,7 +252,7 @@ export default function ReportSourcesView({
                             }}
                           />
                         </div>
-                        <span className="font-mono text-[11px] text-slate-600">
+                        <span className="font-mono text-[11px] text-crm-g600">
                           %{toPersianDigits(src.revenueShare)}
                         </span>
                       </div>
@@ -261,7 +261,7 @@ export default function ReportSourcesView({
                       <button
                         type="button"
                         onClick={() => onSelectSourceForDrillDown(src.title, src.deals)}
-                        className="px-2.5 py-1 rounded bg-teal-50 hover:bg-[#009688] text-[#009688] hover:text-white border border-teal-200 text-[11px] font-bold transition-colors cursor-pointer"
+                        className="px-2.5 py-1 rounded bg-crm-brand-soft hover:bg-[#E56B1E] text-[#E56B1E] hover:text-white border border-crm-brand-line text-[11px] font-bold transition-colors cursor-pointer"
                       >
                         مشاهده سرنخ‌ها
                       </button>
@@ -286,27 +286,27 @@ export default function ReportSourcesView({
               <div
                 key={src.title}
                 onClick={() => onSelectSourceForDrillDown(src.title, src.deals)}
-                className="space-y-1.5 p-2 rounded-xl hover:bg-slate-50 transition-colors cursor-pointer"
+                className="space-y-1.5 p-2 rounded-xl hover:bg-crm-g50 transition-colors cursor-pointer"
               >
                 <div className="flex items-center justify-between text-xs">
                   <div className="flex items-center gap-2">
-                    <Icon className="w-3.5 h-3.5 text-slate-500" />
-                    <span className="font-bold text-slate-800">{src.title}</span>
+                    <Icon className="w-3.5 h-3.5 text-crm-g500" />
+                    <span className="font-bold text-crm-g800">{src.title}</span>
                   </div>
                   <div className="flex items-center gap-3 font-mono">
-                    <span className="text-slate-500 text-[11px]">
+                    <span className="text-crm-g500 text-[11px]">
                       {toPersianDigits(src.total)} سرنخ
                     </span>
-                    <span className="font-bold text-slate-900">
+                    <span className="font-bold text-crm-g900">
                       {toPersianDigits(formatIRR(src.revenue))}
                     </span>
-                    <span className="bg-teal-50 text-[#009688] font-bold px-1.5 py-0.5 rounded text-[10px]">
+                    <span className="bg-crm-brand-soft text-[#E56B1E] font-bold px-1.5 py-0.5 rounded text-[10px]">
                       %{toPersianDigits(src.revenueShare)}
                     </span>
                   </div>
                 </div>
 
-                <div className="w-full bg-slate-100 h-2.5 rounded-full overflow-hidden flex">
+                <div className="w-full bg-crm-g100 h-2.5 rounded-full overflow-hidden flex">
                   <div
                     className="h-full rounded-full transition-all duration-500"
                     style={{
@@ -325,7 +325,7 @@ export default function ReportSourcesView({
       {viewMode === 'donut' && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-center py-3">
           <div className="flex flex-col items-center justify-center p-4">
-            <div className="relative w-48 h-48 rounded-full border-8 border-slate-100 flex items-center justify-center shadow-inner">
+            <div className="relative w-48 h-48 rounded-full border-8 border-crm-g100 flex items-center justify-center shadow-inner">
               <div
                 className="absolute inset-0 rounded-full"
                 style={{
@@ -340,11 +340,11 @@ export default function ReportSourcesView({
                 }}
               />
               <div className="text-center z-10 space-y-0.5">
-                <span className="text-[10px] text-slate-400 block">درآمد کل کانال‌ها</span>
-                <span className="text-xs font-black text-slate-800 font-mono block">
+                <span className="text-[10px] text-crm-g400 block">درآمد کل کانال‌ها</span>
+                <span className="text-xs font-black text-crm-g800 font-mono block">
                   {toPersianDigits(formatIRR(totalRevenue))}
                 </span>
-                <span className="text-[10px] text-slate-500 block">
+                <span className="text-[10px] text-crm-g500 block">
                   {toPersianDigits(totalLeads)} سرنخ
                 </span>
               </div>
@@ -356,7 +356,7 @@ export default function ReportSourcesView({
               <div
                 key={item.title}
                 onClick={() => onSelectSourceForDrillDown(item.title, item.deals)}
-                className="p-3 bg-slate-50 hover:bg-slate-100 rounded-xl border border-slate-200/80 transition-all cursor-pointer flex items-center justify-between"
+                className="p-3 bg-crm-g50 hover:bg-crm-g100 rounded-xl border border-crm-g200/80 transition-all cursor-pointer flex items-center justify-between"
               >
                 <div className="flex items-center gap-2.5">
                   <span
@@ -364,20 +364,20 @@ export default function ReportSourcesView({
                     style={{ backgroundColor: item.color }}
                   />
                   <div>
-                    <span className="font-bold text-slate-900 text-xs block">
+                    <span className="font-bold text-crm-g900 text-xs block">
                       {item.title}
                     </span>
-                    <span className="text-[10px] text-slate-400 font-mono">
+                    <span className="text-[10px] text-crm-g400 font-mono">
                       {toPersianDigits(item.total)} سرنخ ({toPersianDigits(item.wonCount)} خرید)
                     </span>
                   </div>
                 </div>
 
                 <div className="text-left font-mono">
-                  <span className="font-black text-slate-900 text-xs block">
+                  <span className="font-black text-crm-g900 text-xs block">
                     {toPersianDigits(formatIRR(item.revenue))}
                   </span>
-                  <span className="text-[10px] text-[#009688] font-bold">
+                  <span className="text-[10px] text-[#E56B1E] font-bold">
                     %{toPersianDigits(metricMode === 'amount' ? item.revenueShare : item.leadShare)}
                   </span>
                 </div>

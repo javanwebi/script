@@ -48,7 +48,8 @@ jobs:
             crm/tests/crm-module-pagination.test.ts \
             crm/tests/finance-ledger-currency.test.ts \
             crm/tests/customer-portal-operations.test.ts \
-            crm/tests/sales-dashboard-metrics.test.ts
+            crm/tests/sales-dashboard-metrics.test.ts \
+            crm/tests/sales-cycle-flow.test.ts
       - name: Build standalone CRM frontend and server
         run: npm --prefix crm run build
       - name: Validate CRM and image API response contracts

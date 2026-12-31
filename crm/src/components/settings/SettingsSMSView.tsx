@@ -329,17 +329,17 @@ export default function SettingsSMSView({
   };
 
   return (
-    <div className="flex-1 flex flex-col bg-[#f8fafc] text-right font-sans min-h-screen select-none" dir="rtl">
+    <div className="flex-1 flex flex-col bg-[#F6F6F7] text-right font-sans min-h-screen select-none" dir="rtl">
       {/* Toast Notification */}
       {saveSuccessToast && (
-        <div className="fixed bottom-6 left-6 z-50 bg-slate-900 text-white px-4 py-2.5 rounded-lg shadow-xl text-xs font-bold flex items-center gap-2 animate-in fade-in slide-in-from-bottom-2">
-          <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+        <div className="fixed bottom-6 left-6 z-50 bg-crm-g900 text-white px-4 py-2.5 rounded-lg shadow-xl text-xs font-bold flex items-center gap-2 animate-in fade-in slide-in-from-bottom-2">
+          <CheckCircle2 className="w-4 h-4 text-crm-success" />
           <span>{saveSuccessToast}</span>
         </div>
       )}
 
       {/* Top Tabs Bar - exactly matching all 5 screenshots */}
-      <div className="bg-white border-b border-slate-200 px-6 pt-3 flex items-center justify-between shadow-2xs">
+      <div className="bg-white border-b border-crm-g200 px-6 pt-3 flex items-center justify-between shadow-2xs">
         <div className="flex items-center gap-8 text-xs font-bold">
           {/* Tab 1: پیامک های آماده */}
           <button
@@ -347,13 +347,13 @@ export default function SettingsSMSView({
             onClick={() => setActiveSubTab('smsAnswer')}
             className={`pb-3 px-1 transition-colors cursor-pointer relative ${
               activeSubTab === 'smsAnswer'
-                ? 'text-slate-900 font-black'
-                : 'text-slate-500 hover:text-slate-800'
+                ? 'text-crm-g900 font-black'
+                : 'text-crm-g500 hover:text-crm-g800'
             }`}
           >
             <span>پیامک های آماده</span>
             {activeSubTab === 'smsAnswer' && (
-              <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#009688] rounded-full" />
+              <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#E56B1E] rounded-full" />
             )}
           </button>
 
@@ -363,13 +363,13 @@ export default function SettingsSMSView({
             onClick={() => setActiveSubTab('smsRule')}
             className={`pb-3 px-1 transition-colors cursor-pointer relative ${
               activeSubTab === 'smsRule'
-                ? 'text-slate-900 font-black'
-                : 'text-slate-500 hover:text-slate-800'
+                ? 'text-crm-g900 font-black'
+                : 'text-crm-g500 hover:text-crm-g800'
             }`}
           >
             <span>قوانین پیامک</span>
             {activeSubTab === 'smsRule' && (
-              <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#009688] rounded-full" />
+              <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#E56B1E] rounded-full" />
             )}
           </button>
 
@@ -379,13 +379,13 @@ export default function SettingsSMSView({
             onClick={() => setActiveSubTab('smsNumber')}
             className={`pb-3 px-1 transition-colors cursor-pointer relative ${
               activeSubTab === 'smsNumber'
-                ? 'text-slate-900 font-black'
-                : 'text-slate-500 hover:text-slate-800'
+                ? 'text-crm-g900 font-black'
+                : 'text-crm-g500 hover:text-crm-g800'
             }`}
           >
             <span>شماره های پیامک</span>
             {activeSubTab === 'smsNumber' && (
-              <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#009688] rounded-full" />
+              <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#E56B1E] rounded-full" />
             )}
           </button>
 
@@ -395,13 +395,13 @@ export default function SettingsSMSView({
             onClick={() => setActiveSubTab('smsGroupRule')}
             className={`pb-3 px-1 transition-colors cursor-pointer relative ${
               activeSubTab === 'smsGroupRule'
-                ? 'text-slate-900 font-black'
-                : 'text-slate-500 hover:text-slate-800'
+                ? 'text-crm-g900 font-black'
+                : 'text-crm-g500 hover:text-crm-g800'
             }`}
           >
             <span>قوانین ارسال گروهی</span>
             {activeSubTab === 'smsGroupRule' && (
-              <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#009688] rounded-full" />
+              <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#E56B1E] rounded-full" />
             )}
           </button>
         </div>
@@ -422,33 +422,33 @@ export default function SettingsSMSView({
                   setEditingTemplate(null);
                   setIsTemplateModalOpen(true);
                 }}
-                className="bg-[#009688] hover:bg-[#00796b] text-white px-4 py-2 rounded-md font-bold text-xs transition-colors shadow-2xs cursor-pointer flex items-center gap-1.5"
+                className="bg-[#E56B1E] hover:bg-[#CC5C15] text-white px-4 py-2 rounded-md font-bold text-xs transition-colors shadow-2xs cursor-pointer flex items-center gap-1.5"
               >
                 <span>افزودن پیامک آماده جدید</span>
               </button>
             </div>
 
             {/* Templates Table matching Image 1 */}
-            <div className="bg-white rounded-lg border border-slate-200 shadow-2xs overflow-hidden">
+            <div className="bg-white rounded-lg border border-crm-g200 shadow-2xs overflow-hidden">
               <table className="w-full text-xs text-right border-collapse">
                 <thead>
-                  <tr className="border-b border-slate-200 bg-slate-50/70 text-slate-700 font-bold">
+                  <tr className="border-b border-crm-g200 bg-crm-g50/70 text-crm-g700 font-bold">
                     <th className="py-3 px-4 w-1/4">عنوان</th>
                     <th className="py-3 px-4 w-1/6">نوع</th>
                     <th className="py-3 px-4">متن</th>
                     <th className="py-3 px-4 w-12 text-center"></th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-crm-g100">
                   {templates.map((tpl) => (
-                    <tr key={tpl.id} className="hover:bg-slate-50 transition-colors group">
-                      <td className="py-3.5 px-4 font-bold text-slate-800 align-top">
+                    <tr key={tpl.id} className="hover:bg-crm-g50 transition-colors group">
+                      <td className="py-3.5 px-4 font-bold text-crm-g800 align-top">
                         {tpl.title}
                       </td>
-                      <td className="py-3.5 px-4 text-slate-600 align-top">
+                      <td className="py-3.5 px-4 text-crm-g600 align-top">
                         {tpl.topic}
                       </td>
-                      <td className="py-3.5 px-4 text-slate-600 leading-relaxed align-top">
+                      <td className="py-3.5 px-4 text-crm-g600 leading-relaxed align-top">
                         {tpl.smsBody}
                       </td>
                       <td className="py-3.5 px-4 text-center align-top relative">
@@ -457,14 +457,14 @@ export default function SettingsSMSView({
                           onClick={() =>
                             setActiveDropdownId(activeDropdownId === tpl.id ? null : tpl.id)
                           }
-                          className="text-slate-400 hover:text-slate-700 p-1 rounded hover:bg-slate-100 transition-colors cursor-pointer"
+                          className="text-crm-g400 hover:text-crm-g700 p-1 rounded hover:bg-crm-g100 transition-colors cursor-pointer"
                         >
                           <MoreHorizontal className="w-4 h-4" />
                         </button>
 
                         {/* Dropdown Menu */}
                         {activeDropdownId === tpl.id && (
-                          <div className="absolute left-4 top-10 bg-white border border-slate-200 rounded-lg shadow-lg py-1 w-32 z-20 text-right">
+                          <div className="absolute left-4 top-10 bg-white border border-crm-g200 rounded-lg shadow-lg py-1 w-32 z-20 text-right">
                             <button
                               type="button"
                               onClick={() => {
@@ -472,9 +472,9 @@ export default function SettingsSMSView({
                                 setIsTemplateModalOpen(true);
                                 setActiveDropdownId(null);
                               }}
-                              className="w-full px-3 py-1.5 hover:bg-slate-50 flex items-center gap-2 text-slate-700 text-xs"
+                              className="w-full px-3 py-1.5 hover:bg-crm-g50 flex items-center gap-2 text-crm-g700 text-xs"
                             >
-                              <Edit2 className="w-3.5 h-3.5 text-slate-400" />
+                              <Edit2 className="w-3.5 h-3.5 text-crm-g400" />
                               <span>ویرایش</span>
                             </button>
                             <button
@@ -484,19 +484,19 @@ export default function SettingsSMSView({
                                 showToast('متن پیامک کپی شد.');
                                 setActiveDropdownId(null);
                               }}
-                              className="w-full px-3 py-1.5 hover:bg-slate-50 flex items-center gap-2 text-slate-700 text-xs"
+                              className="w-full px-3 py-1.5 hover:bg-crm-g50 flex items-center gap-2 text-crm-g700 text-xs"
                             >
-                              <Copy className="w-3.5 h-3.5 text-slate-400" />
+                              <Copy className="w-3.5 h-3.5 text-crm-g400" />
                               <span>کپی متن</span>
                             </button>
-                            <div className="border-t border-slate-100 my-1" />
+                            <div className="border-t border-crm-g100 my-1" />
                             <button
                               type="button"
                               onClick={() => {
                                 handleDeleteTemplate(tpl.id);
                                 setActiveDropdownId(null);
                               }}
-                              className="w-full px-3 py-1.5 hover:bg-rose-50 flex items-center gap-2 text-rose-600 text-xs"
+                              className="w-full px-3 py-1.5 hover:bg-crm-danger-soft flex items-center gap-2 text-crm-danger text-xs"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                               <span>حذف</span>
@@ -524,17 +524,17 @@ export default function SettingsSMSView({
                   setEditingRule(null);
                   setIsRuleModalOpen(true);
                 }}
-                className="bg-[#009688] hover:bg-[#00796b] text-white px-4 py-2 rounded-md font-bold text-xs transition-colors shadow-2xs cursor-pointer flex items-center gap-1.5"
+                className="bg-[#E56B1E] hover:bg-[#CC5C15] text-white px-4 py-2 rounded-md font-bold text-xs transition-colors shadow-2xs cursor-pointer flex items-center gap-1.5"
               >
                 <span>ایجاد قوانین جدید</span>
               </button>
             </div>
 
             {/* Rules Table */}
-            <div className="bg-white rounded-lg border border-slate-200 shadow-2xs overflow-hidden">
+            <div className="bg-white rounded-lg border border-crm-g200 shadow-2xs overflow-hidden">
               <table className="w-full text-xs text-right border-collapse">
                 <thead>
-                  <tr className="border-b border-slate-200 bg-slate-50/70 text-slate-700 font-bold">
+                  <tr className="border-b border-crm-g200 bg-crm-g50/70 text-crm-g700 font-bold">
                     <th className="py-3 px-4">عنوان قانون</th>
                     <th className="py-3 px-4">شماره خط پیامک</th>
                     <th className="py-3 px-4">شرط پیامک ورودی</th>
@@ -543,16 +543,16 @@ export default function SettingsSMSView({
                     <th className="py-3 px-4 w-12 text-center"></th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-crm-g100">
                   {rules.map((rule) => (
-                    <tr key={rule.id} className="hover:bg-slate-50 transition-colors">
-                      <td className="py-3.5 px-4 font-bold text-slate-800">
+                    <tr key={rule.id} className="hover:bg-crm-g50 transition-colors">
+                      <td className="py-3.5 px-4 font-bold text-crm-g800">
                         {rule.title}
                       </td>
-                      <td className="py-3.5 px-4 font-mono text-slate-600">
+                      <td className="py-3.5 px-4 font-mono text-crm-g600">
                         {rule.allNumbers ? 'همه شماره‌ها' : rule.selectedNumber}
                       </td>
-                      <td className="py-3.5 px-4 text-slate-600">
+                      <td className="py-3.5 px-4 text-crm-g600">
                         {rule.allIncoming ? (
                           'همه پیامک‌های ورودی'
                         ) : (
@@ -562,29 +562,29 @@ export default function SettingsSMSView({
                               : rule.matchType === 'startsWith'
                               ? 'شروع با'
                               : 'برابر با'}{' '}
-                            <strong className="text-slate-800">«{rule.textPattern}»</strong>
+                            <strong className="text-crm-g800">«{rule.textPattern}»</strong>
                           </span>
                         )}
                       </td>
-                      <td className="py-3.5 px-4 text-slate-600">
+                      <td className="py-3.5 px-4 text-crm-g600">
                         <div className="flex flex-wrap gap-1">
                           {rule.actions.addSender && (
-                            <span className="bg-teal-50 text-[#009688] px-2 py-0.5 rounded text-[11px]">
+                            <span className="bg-crm-brand-soft text-[#E56B1E] px-2 py-0.5 rounded text-[11px]">
                               افزودن فرستنده
                             </span>
                           )}
                           {rule.actions.autoReply && (
-                            <span className="bg-blue-50 text-blue-700 px-2 py-0.5 rounded text-[11px]">
+                            <span className="bg-crm-info-soft text-crm-info px-2 py-0.5 rounded text-[11px]">
                               پاسخ خودکار
                             </span>
                           )}
                           {rule.actions.forwardSMS && (
-                            <span className="bg-purple-50 text-purple-700 px-2 py-0.5 rounded text-[11px]">
+                            <span className="bg-crm-info-soft text-crm-info px-2 py-0.5 rounded text-[11px]">
                               فوروارد
                             </span>
                           )}
                           {rule.actions.callWebhook && (
-                            <span className="bg-amber-50 text-amber-700 px-2 py-0.5 rounded text-[11px]">
+                            <span className="bg-crm-warning-soft text-crm-warning px-2 py-0.5 rounded text-[11px]">
                               فراخوانی آدرس
                             </span>
                           )}
@@ -596,8 +596,8 @@ export default function SettingsSMSView({
                           onClick={() => handleToggleRule(rule.id)}
                           className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition-colors cursor-pointer ${
                             rule.isActive
-                              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                              : 'bg-slate-100 text-slate-500'
+                              ? 'bg-crm-success-soft text-crm-success border border-crm-success-soft'
+                              : 'bg-crm-g100 text-crm-g500'
                           }`}
                         >
                           {rule.isActive ? 'فعال' : 'غیرفعال'}
@@ -609,13 +609,13 @@ export default function SettingsSMSView({
                           onClick={() =>
                             setActiveDropdownId(activeDropdownId === rule.id ? null : rule.id)
                           }
-                          className="text-slate-400 hover:text-slate-700 p-1 rounded hover:bg-slate-100 transition-colors cursor-pointer"
+                          className="text-crm-g400 hover:text-crm-g700 p-1 rounded hover:bg-crm-g100 transition-colors cursor-pointer"
                         >
                           <MoreHorizontal className="w-4 h-4" />
                         </button>
 
                         {activeDropdownId === rule.id && (
-                          <div className="absolute left-4 top-10 bg-white border border-slate-200 rounded-lg shadow-lg py-1 w-28 z-20 text-right">
+                          <div className="absolute left-4 top-10 bg-white border border-crm-g200 rounded-lg shadow-lg py-1 w-28 z-20 text-right">
                             <button
                               type="button"
                               onClick={() => {
@@ -623,9 +623,9 @@ export default function SettingsSMSView({
                                 setIsRuleModalOpen(true);
                                 setActiveDropdownId(null);
                               }}
-                              className="w-full px-3 py-1.5 hover:bg-slate-50 flex items-center gap-2 text-slate-700 text-xs"
+                              className="w-full px-3 py-1.5 hover:bg-crm-g50 flex items-center gap-2 text-crm-g700 text-xs"
                             >
-                              <Edit2 className="w-3.5 h-3.5 text-slate-400" />
+                              <Edit2 className="w-3.5 h-3.5 text-crm-g400" />
                               <span>ویرایش</span>
                             </button>
                             <button
@@ -634,7 +634,7 @@ export default function SettingsSMSView({
                                 handleDeleteRule(rule.id);
                                 setActiveDropdownId(null);
                               }}
-                              className="w-full px-3 py-1.5 hover:bg-rose-50 flex items-center gap-2 text-rose-600 text-xs"
+                              className="w-full px-3 py-1.5 hover:bg-crm-danger-soft flex items-center gap-2 text-crm-danger text-xs"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                               <span>حذف</span>
@@ -662,17 +662,17 @@ export default function SettingsSMSView({
                   setEditingNumber(null);
                   setIsNumberModalOpen(true);
                 }}
-                className="bg-[#009688] hover:bg-[#00796b] text-white px-4 py-2 rounded-md font-bold text-xs transition-colors shadow-2xs cursor-pointer flex items-center gap-1.5"
+                className="bg-[#E56B1E] hover:bg-[#CC5C15] text-white px-4 py-2 rounded-md font-bold text-xs transition-colors shadow-2xs cursor-pointer flex items-center gap-1.5"
               >
                 <span>افزودن شماره</span>
               </button>
             </div>
 
             {/* Numbers Table matching Image 4 */}
-            <div className="bg-white rounded-lg border border-slate-200 shadow-2xs overflow-hidden">
+            <div className="bg-white rounded-lg border border-crm-g200 shadow-2xs overflow-hidden">
               <table className="w-full text-xs text-right border-collapse">
                 <thead>
-                  <tr className="border-b border-slate-200 bg-slate-50/70 text-slate-700 font-bold">
+                  <tr className="border-b border-crm-g200 bg-crm-g50/70 text-crm-g700 font-bold">
                     <th className="py-3 px-4 w-28 text-center">پیش فرض</th>
                     <th className="py-3 px-4">شماره</th>
                     <th className="py-3 px-4">سرویس دهنده</th>
@@ -680,33 +680,33 @@ export default function SettingsSMSView({
                     <th className="py-3 px-4 w-12 text-center"></th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-crm-g100">
                   {numbers.map((num) => (
-                    <tr key={num.id} className="hover:bg-slate-50 transition-colors">
+                    <tr key={num.id} className="hover:bg-crm-g50 transition-colors">
                       <td className="py-3.5 px-4 text-center">
                         {num.isDefault ? (
-                          <div className="w-6 h-6 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center mx-auto shadow-xs">
+                          <div className="w-6 h-6 rounded-full bg-crm-success-soft text-crm-success flex items-center justify-center mx-auto shadow-xs">
                             <Check className="w-3.5 h-3.5 stroke-[3]" />
                           </div>
                         ) : (
                           <button
                             type="button"
                             onClick={() => handleSetDefaultNumber(num.id)}
-                            className="text-[11px] text-slate-400 hover:text-slate-700 hover:underline cursor-pointer"
+                            className="text-[11px] text-crm-g400 hover:text-crm-g700 hover:underline cursor-pointer"
                           >
                             انتخاب به عنوان پیش‌فرض
                           </button>
                         )}
                       </td>
-                      <td className="py-3.5 px-4 font-mono font-bold text-slate-800 text-sm" dir="ltr">
+                      <td className="py-3.5 px-4 font-mono font-bold text-crm-g800 text-sm" dir="ltr">
                         {num.number}
                       </td>
-                      <td className="py-3.5 px-4 text-slate-700 font-medium">
+                      <td className="py-3.5 px-4 text-crm-g700 font-medium">
                         {num.provider}
                       </td>
                       <td className="py-3.5 px-4">
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-crm-success-soft text-crm-success border border-crm-success-soft">
+                          <span className="w-1.5 h-1.5 rounded-full bg-crm-success animate-pulse" />
                           <span>متصل و آماده ارسال</span>
                         </span>
                       </td>
@@ -716,22 +716,22 @@ export default function SettingsSMSView({
                           onClick={() =>
                             setActiveDropdownId(activeDropdownId === num.id ? null : num.id)
                           }
-                          className="text-slate-400 hover:text-slate-700 p-1 rounded hover:bg-slate-100 transition-colors cursor-pointer"
+                          className="text-crm-g400 hover:text-crm-g700 p-1 rounded hover:bg-crm-g100 transition-colors cursor-pointer"
                         >
                           <MoreHorizontal className="w-4 h-4" />
                         </button>
 
                         {activeDropdownId === num.id && (
-                          <div className="absolute left-4 top-10 bg-white border border-slate-200 rounded-lg shadow-lg py-1 w-36 z-20 text-right">
+                          <div className="absolute left-4 top-10 bg-white border border-crm-g200 rounded-lg shadow-lg py-1 w-36 z-20 text-right">
                             <button
                               type="button"
                               onClick={() => {
                                 handleSetDefaultNumber(num.id);
                                 setActiveDropdownId(null);
                               }}
-                              className="w-full px-3 py-1.5 hover:bg-slate-50 flex items-center gap-2 text-slate-700 text-xs"
+                              className="w-full px-3 py-1.5 hover:bg-crm-g50 flex items-center gap-2 text-crm-g700 text-xs"
                             >
-                              <Check className="w-3.5 h-3.5 text-emerald-600" />
+                              <Check className="w-3.5 h-3.5 text-crm-success" />
                               <span>تعیین پیش‌فرض</span>
                             </button>
                             <button
@@ -741,9 +741,9 @@ export default function SettingsSMSView({
                                 setIsNumberModalOpen(true);
                                 setActiveDropdownId(null);
                               }}
-                              className="w-full px-3 py-1.5 hover:bg-slate-50 flex items-center gap-2 text-slate-700 text-xs"
+                              className="w-full px-3 py-1.5 hover:bg-crm-g50 flex items-center gap-2 text-crm-g700 text-xs"
                             >
-                              <Edit2 className="w-3.5 h-3.5 text-slate-400" />
+                              <Edit2 className="w-3.5 h-3.5 text-crm-g400" />
                               <span>ویرایش خط</span>
                             </button>
                             <button
@@ -752,7 +752,7 @@ export default function SettingsSMSView({
                                 handleDeleteNumber(num.id);
                                 setActiveDropdownId(null);
                               }}
-                              className="w-full px-3 py-1.5 hover:bg-rose-50 flex items-center gap-2 text-rose-600 text-xs"
+                              className="w-full px-3 py-1.5 hover:bg-crm-danger-soft flex items-center gap-2 text-crm-danger text-xs"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                               <span>حذف</span>
@@ -778,18 +778,18 @@ export default function SettingsSMSView({
               <button
                 type="button"
                 onClick={handleSaveGroupRules}
-                className="bg-[#009688] hover:bg-[#00796b] text-white px-6 py-1.5 rounded-md font-bold text-xs transition-colors shadow-2xs cursor-pointer"
+                className="bg-[#E56B1E] hover:bg-[#CC5C15] text-white px-6 py-1.5 rounded-md font-bold text-xs transition-colors shadow-2xs cursor-pointer"
               >
                 ذخیره
               </button>
             </div>
 
             {/* Section: تایید مدیر matching Image 5 */}
-            <div className="bg-white rounded-lg border border-slate-200 p-6 space-y-4 shadow-2xs">
-              <h3 className="font-bold text-slate-800 text-sm">تایید مدیر</h3>
+            <div className="bg-white rounded-lg border border-crm-g200 p-6 space-y-4 shadow-2xs">
+              <h3 className="font-bold text-crm-g800 text-sm">تایید مدیر</h3>
 
               <div className="flex items-center gap-3 pt-2">
-                <label className="flex items-center gap-2.5 cursor-pointer text-xs text-slate-700">
+                <label className="flex items-center gap-2.5 cursor-pointer text-xs text-crm-g700">
                   <input
                     type="checkbox"
                     checked={groupRuleConfig.requiresManagerApproval}
@@ -799,7 +799,7 @@ export default function SettingsSMSView({
                         requiresManagerApproval: e.target.checked,
                       }))
                     }
-                    className="rounded text-[#009688] w-4 h-4 cursor-pointer"
+                    className="rounded text-[#E56B1E] w-4 h-4 cursor-pointer"
                   />
                   <span>ارسال پیامک گروهی به بیش از</span>
                 </label>
@@ -815,17 +815,17 @@ export default function SettingsSMSView({
                       thresholdNumber: parseInt(e.target.value) || 1,
                     }))
                   }
-                  className="w-16 px-2 py-1 text-center font-mono border border-slate-300 rounded text-xs focus:outline-none focus:border-[#009688]"
+                  className="w-16 px-2 py-1 text-center font-mono border border-crm-g300 rounded text-xs focus:outline-none focus:border-[#E56B1E]"
                   disabled={!groupRuleConfig.requiresManagerApproval}
                 />
 
-                <span className="text-xs text-slate-700">
+                <span className="text-xs text-crm-g700">
                   شماره نیازمند تایید مدیر بیزدامنه است
                 </span>
 
                 {/* Info tooltip icon (i) */}
                 <div
-                  className="text-slate-400 hover:text-slate-600 cursor-pointer p-0.5"
+                  className="text-crm-g400 hover:text-crm-g600 cursor-pointer p-0.5"
                   title="در صورت فعال بودن این گزینه، پیامک‌های گروهی که تعداد مخاطبان آن‌ها از این عدد بیش‌تر باشد در صف تایید مدیر باقی می‌مانند."
                 >
                   <Info className="w-4 h-4" />

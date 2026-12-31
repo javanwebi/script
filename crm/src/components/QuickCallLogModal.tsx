@@ -144,19 +144,19 @@ export default function QuickCallLogModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-crm-g900/60 backdrop-blur-xs p-4"
       dir="rtl"
     >
-      <div className="bg-white rounded-xl shadow-2xl border border-slate-200 w-full max-w-lg overflow-hidden text-right">
-        <div className="px-5 py-3.5 bg-[#1c2841] text-white flex items-center justify-between">
+      <div className="bg-white rounded-xl shadow-2xl border border-crm-g200 w-full max-w-lg overflow-hidden text-right">
+        <div className="px-5 py-3.5 bg-[#2E2F33] text-white flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <PhoneOutgoing className="w-4 h-4 text-teal-400" />
+            <PhoneOutgoing className="w-4 h-4 text-crm-brand" />
             <h3 className="text-sm font-bold">ثبت سریع تماس تلفنی و نتیجه مذاکره</h3>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="text-slate-300 hover:text-white p-1 rounded cursor-pointer"
+            className="text-crm-g300 hover:text-white p-1 rounded cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -170,11 +170,11 @@ export default function QuickCallLogModal({
               onClick={() => setDirection('call')}
               className={`py-2.5 px-3 rounded-lg border font-bold flex items-center justify-center gap-2 cursor-pointer transition-colors ${
                 direction === 'call'
-                  ? 'bg-teal-50 border-[#009688] text-teal-900'
-                  : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                  ? 'bg-crm-brand-soft border-[#E56B1E] text-crm-brand-hover'
+                  : 'bg-white border-crm-g200 text-crm-g600 hover:bg-crm-g50'
               }`}
             >
-              <PhoneOutgoing className="w-4 h-4 text-[#009688]" />
+              <PhoneOutgoing className="w-4 h-4 text-[#E56B1E]" />
               <span>تماس خروجی با مشتری</span>
             </button>
             <button
@@ -182,11 +182,11 @@ export default function QuickCallLogModal({
               onClick={() => setDirection('incoming_call')}
               className={`py-2.5 px-3 rounded-lg border font-bold flex items-center justify-center gap-2 cursor-pointer transition-colors ${
                 direction === 'incoming_call'
-                  ? 'bg-blue-50 border-blue-600 text-blue-900'
-                  : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                  ? 'bg-crm-info-soft border-crm-info text-crm-info'
+                  : 'bg-white border-crm-g200 text-crm-g600 hover:bg-crm-g50'
               }`}
             >
-              <PhoneIncoming className="w-4 h-4 text-blue-600" />
+              <PhoneIncoming className="w-4 h-4 text-crm-info" />
               <span>تماس ورودی از مشتری</span>
             </button>
           </div>
@@ -194,14 +194,14 @@ export default function QuickCallLogModal({
           {/* Select Customer or Enter Name */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block font-bold text-slate-700 mb-1 flex items-center gap-1">
-                <User className="w-3.5 h-3.5 text-slate-400" />
+              <label className="block font-bold text-crm-g700 mb-1 flex items-center gap-1">
+                <User className="w-3.5 h-3.5 text-crm-g400" />
                 <span>انتخاب از مشتریان ثبت‌شده</span>
               </label>
               <select
                 value={selectedContactId}
                 onChange={(e) => handleSelectContact(e.target.value)}
-                className="w-full border border-slate-300 rounded-lg px-2.5 py-2 bg-white text-slate-800 focus:outline-none focus:border-[#009688]"
+                className="w-full border border-crm-g300 rounded-lg px-2.5 py-2 bg-white text-crm-g800 focus:outline-none focus:border-[#E56B1E]"
               >
                 <option value="">-- انتخاب مشتری یا تایپ دستی --</option>
                 {contacts.map((c) => (
@@ -213,14 +213,14 @@ export default function QuickCallLogModal({
             </div>
 
             <div>
-              <label className="block font-bold text-slate-700 mb-1">نام مخاطب / شماره تماس</label>
+              <label className="block font-bold text-crm-g700 mb-1">نام مخاطب / شماره تماس</label>
               <div className="flex gap-1.5">
                 <input
                   type="text"
                   value={customPersonName}
                   onChange={(e) => setCustomPersonName(e.target.value)}
                   placeholder="نام شخص..."
-                  className="w-1/2 border border-slate-300 rounded-lg px-2.5 py-2 text-slate-800 focus:outline-none focus:border-[#009688]"
+                  className="w-1/2 border border-crm-g300 rounded-lg px-2.5 py-2 text-crm-g800 focus:outline-none focus:border-[#E56B1E]"
                 />
                 <input
                   type="text"
@@ -228,7 +228,7 @@ export default function QuickCallLogModal({
                   value={personMobile}
                   onChange={(e) => setPersonMobile(e.target.value)}
                   placeholder="0912..."
-                  className="w-1/2 border border-slate-300 rounded-lg px-2.5 py-2 text-slate-800 font-mono text-left focus:outline-none focus:border-[#009688]"
+                  className="w-1/2 border border-crm-g300 rounded-lg px-2.5 py-2 text-crm-g800 font-mono text-left focus:outline-none focus:border-[#E56B1E]"
                 />
               </div>
             </div>
@@ -237,14 +237,14 @@ export default function QuickCallLogModal({
           {/* Link to Deal & Call Duration */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="sm:col-span-2">
-              <label className="block font-bold text-slate-700 mb-1 flex items-center gap-1">
-                <Briefcase className="w-3.5 h-3.5 text-slate-400" />
+              <label className="block font-bold text-crm-g700 mb-1 flex items-center gap-1">
+                <Briefcase className="w-3.5 h-3.5 text-crm-g400" />
                 <span>معامله مرتبط (اختیاری)</span>
               </label>
               <select
                 value={selectedDealId}
                 onChange={(e) => setSelectedDealId(e.target.value)}
-                className="w-full border border-slate-300 rounded-lg px-2.5 py-2 bg-white text-slate-800 focus:outline-none focus:border-[#009688]"
+                className="w-full border border-crm-g300 rounded-lg px-2.5 py-2 bg-white text-crm-g800 focus:outline-none focus:border-[#E56B1E]"
               >
                 <option value="">-- بدون معامله --</option>
                 {deals.map((d) => (
@@ -256,8 +256,8 @@ export default function QuickCallLogModal({
             </div>
 
             <div>
-              <label className="block font-bold text-slate-700 mb-1 flex items-center gap-1">
-                <Clock className="w-3.5 h-3.5 text-slate-400" />
+              <label className="block font-bold text-crm-g700 mb-1 flex items-center gap-1">
+                <Clock className="w-3.5 h-3.5 text-crm-g400" />
                 <span>مدت مکالمه (دقیقه)</span>
               </label>
               <input
@@ -265,18 +265,18 @@ export default function QuickCallLogModal({
                 min={1}
                 value={durationMinutes}
                 onChange={(e) => setDurationMinutes(Number(e.target.value))}
-                className="w-full border border-slate-300 rounded-lg px-2.5 py-2 text-center font-mono text-slate-800 focus:outline-none focus:border-[#009688]"
+                className="w-full border border-crm-g300 rounded-lg px-2.5 py-2 text-center font-mono text-crm-g800 focus:outline-none focus:border-[#E56B1E]"
               />
             </div>
           </div>
 
           {/* Outcome & Detailed Notes */}
           <div>
-            <label className="block font-bold text-slate-700 mb-1">نتیجه مذاکره تلفنی</label>
+            <label className="block font-bold text-crm-g700 mb-1">نتیجه مذاکره تلفنی</label>
             <select
               value={outcome}
               onChange={(e) => setOutcome(e.target.value)}
-              className="w-full border border-slate-300 rounded-lg px-2.5 py-2 bg-white text-slate-800 font-medium focus:outline-none focus:border-[#009688]"
+              className="w-full border border-crm-g300 rounded-lg px-2.5 py-2 bg-white text-crm-g800 font-medium focus:outline-none focus:border-[#E56B1E]"
             >
               {CALL_OUTCOMES.map((item) => (
                 <option key={item} value={item}>
@@ -287,27 +287,27 @@ export default function QuickCallLogModal({
           </div>
 
           <div>
-            <label className="block font-bold text-slate-700 mb-1">خلاصه صحبت‌ها و نکات کلیدی</label>
+            <label className="block font-bold text-crm-g700 mb-1">خلاصه صحبت‌ها و نکات کلیدی</label>
             <textarea
               rows={2}
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               placeholder="موارد مطرح‌شده در تماس، کد کالاهای درخواستی یا شرایط پرداخت..."
-              className="w-full border border-slate-300 rounded-lg px-3 py-2 text-slate-800 focus:outline-none focus:border-[#009688]"
+              className="w-full border border-crm-g300 rounded-lg px-3 py-2 text-crm-g800 focus:outline-none focus:border-[#E56B1E]"
             />
           </div>
 
           {/* Automatic Next Follow-Up Reminder */}
-          <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-3">
+          <div className="bg-crm-g50 border border-crm-g200 rounded-xl p-3.5 space-y-3">
             <label className="flex items-center gap-2 cursor-pointer">
               <input
                 type="checkbox"
                 checked={scheduleFollowUp}
                 onChange={(e) => setScheduleFollowUp(e.target.checked)}
-                className="rounded text-[#009688] focus:ring-[#009688]"
+                className="rounded text-[#E56B1E] focus:ring-[#E56B1E]"
               />
-              <BellPlus className="w-4 h-4 text-[#009688]" />
-              <span className="font-bold text-slate-800">
+              <BellPlus className="w-4 h-4 text-[#E56B1E]" />
+              <span className="font-bold text-crm-g800">
                 ثبت خودکار یادآور پیگیری بعدی در تقویم فعالیت‌ها
               </span>
             </label>
@@ -315,16 +315,16 @@ export default function QuickCallLogModal({
             {scheduleFollowUp && (
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
                 <div className="sm:col-span-1">
-                  <label className="block text-[11px] text-slate-500 mb-1">عنوان پیگیری بعدی</label>
+                  <label className="block text-[11px] text-crm-g500 mb-1">عنوان پیگیری بعدی</label>
                   <input
                     type="text"
                     value={followUpTitle}
                     onChange={(e) => setFollowUpTitle(e.target.value)}
-                    className="w-full border border-slate-300 rounded-md px-2.5 py-1.5 bg-white text-slate-800"
+                    className="w-full border border-crm-g300 rounded-md px-2.5 py-1.5 bg-white text-crm-g800"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] text-slate-500 mb-1 flex items-center gap-1">
+                  <label className="block text-[11px] text-crm-g500 mb-1 flex items-center gap-1">
                     <Calendar className="w-3 h-3" />
                     <span>تاریخ پیگیری (شمسی)</span>
                   </label>
@@ -332,34 +332,34 @@ export default function QuickCallLogModal({
                     type="text"
                     value={followUpDate}
                     onChange={(e) => setFollowUpDate(e.target.value)}
-                    className="w-full border border-slate-300 rounded-md px-2.5 py-1.5 bg-white text-slate-800 text-center"
+                    className="w-full border border-crm-g300 rounded-md px-2.5 py-1.5 bg-white text-crm-g800 text-center"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] text-slate-500 mb-1">ساعت یادآوری</label>
+                  <label className="block text-[11px] text-crm-g500 mb-1">ساعت یادآوری</label>
                   <input
                     type="text"
                     value={followUpTime}
                     onChange={(e) => setFollowUpTime(e.target.value)}
-                    className="w-full border border-slate-300 rounded-md px-2.5 py-1.5 bg-white text-slate-800 text-center"
+                    className="w-full border border-crm-g300 rounded-md px-2.5 py-1.5 bg-white text-crm-g800 text-center"
                   />
                 </div>
               </div>
             )}
           </div>
 
-          <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200">
+          <div className="flex items-center justify-end gap-2 pt-2 border-t border-crm-g200">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50 font-semibold cursor-pointer"
+              className="px-4 py-2 rounded-lg border border-crm-g300 text-crm-g700 hover:bg-crm-g50 font-semibold cursor-pointer"
             >
               انصراف
             </button>
             <button
               type="submit"
               disabled={isSaving}
-              className="px-4 py-2 rounded-lg bg-[#009688] hover:bg-[#007f73] disabled:opacity-50 text-white font-bold flex items-center gap-1.5 cursor-pointer"
+              className="px-4 py-2 rounded-lg bg-[#E56B1E] hover:bg-[#CC5C15] disabled:opacity-50 text-white font-bold flex items-center gap-1.5 cursor-pointer"
             >
               <CheckCircle2 className="w-4 h-4" />
               <span>{isSaving ? 'در حال ثبت...' : 'ثبت تماس و ذخیره پیگیری'}</span>

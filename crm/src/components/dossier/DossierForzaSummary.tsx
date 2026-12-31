@@ -23,7 +23,7 @@ export default function DossierForzaSummary({contactId}:{contactId:string}) {
       .catch(e=>{if(!abort.signal.aborted)setError(e.message);});
     return ()=>abort.abort();
   },[open,contactId]);
-  const codes=(values:string[])=>values.length>0&&<bdi dir="ltr" className="block text-xs text-slate-600">{values.join(' · ')}</bdi>;
+  const codes=(values:string[])=>values.length>0&&<bdi dir="ltr" className="block text-xs text-crm-g600">{values.join(' · ')}</bdi>;
   return <details onToggle={e=>setOpen(e.currentTarget.open)} className="rounded-xl border bg-white p-3" dir="rtl">
     <summary className="cursor-pointer text-sm font-bold">سابقهٔ فورزا</summary>
     {open&&<div className="mt-3 space-y-3 text-sm">
@@ -33,17 +33,17 @@ export default function DossierForzaSummary({contactId}:{contactId:string}) {
       {data?.status==='not_linked'&&<p>این پرونده هنوز به حساب تأییدشدهٔ سایت متصل نیست.</p>}
       {data?.status==='available'&&<>
         {!data.consultations.length&&!data.imageIdentifications.length&&<p>هنوز سابقه‌ای برای این مشتری ثبت نشده.</p>}
-        {data.consultations.map(item=><article key={'consultation-'+item.id} className="space-y-1 rounded-lg bg-slate-50 p-2">
+        {data.consultations.map(item=><article key={'consultation-'+item.id} className="space-y-1 rounded-lg bg-crm-g50 p-2">
           <h3 className="font-semibold">{item.title || 'مشاورهٔ فنی'}</h3>
           {item.summary&&<p className="whitespace-pre-wrap">{item.summary}</p>}
           {codes(item.productCodes)}
         </article>)}
-        {data.imageIdentifications.map(item=><article key={'image-'+item.id} className="space-y-1 rounded-lg bg-slate-50 p-2">
+        {data.imageIdentifications.map(item=><article key={'image-'+item.id} className="space-y-1 rounded-lg bg-crm-g50 p-2">
           <h3 className="font-semibold">{item.partType || 'شناسایی تصویری'}</h3>
           {item.summary&&<p className="whitespace-pre-wrap">{item.summary}</p>}
           {codes(item.selectedProductCode?[item.selectedProductCode]:item.matchedProductCodes)}
         </article>)}
-        <p className="text-xs text-slate-600">فقط خلاصه و کد قطعه نمایش داده می‌شود؛ عکس اصلی در مخزن محلی مشتری می‌ماند.</p>
+        <p className="text-xs text-crm-g600">فقط خلاصه و کد قطعه نمایش داده می‌شود؛ عکس اصلی در مخزن محلی مشتری می‌ماند.</p>
       </>}
     </div>}
   </details>;

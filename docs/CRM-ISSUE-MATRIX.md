@@ -83,26 +83,40 @@ PR #622 was merged/closed; new branch created from latest main
 | FIX-035 | `crm/src/components/ContactsView.tsx` + `crm/src/App.tsx` | ISS-011: Pass totalCount to ContactsView when serverPage is true; counters show total not page size | `aa74580c` |
 | FIX-036 | `crm/server/routes/moduleDataRoutes.ts` | ISS-012: Add /api/crm/global-search cross-module API (contacts, proformas, orders, inquiries, deals) | `aa74580c` |
 | FIX-037 | `crm/src/components/dossier/CustomerDossierPage.tsx` | ISS-017: Include Sepidar documents (sourceDocs) in customer purchase totals | `aa74580c` |
-| FIX-038 | `server/db/connection.ts` | Added `initDatabase()` for eager connection pool warm-up at startup (fixes health endpoint ~1s first-request latency) | `arena/c060dca8-script-v2` |
-| FIX-039 | `server.ts` | Call `initDatabase()` at startup before first database query | `arena/c060dca8-script-v2` |
-| FIX-040 | `server/db/runtimeApi.ts` | Added `authCatalogCache` with 30s TTL for authenticated user catalog responses; previously only guests had catalog caching | `arena/c060dca8-script-v2` |
-| FIX-041 | `src/utils/catalogPrivacy.ts` | Optimized `publicCatalog()` and `compactCatalogReviews()` with loop-based implementations instead of Object.entries/filter/map/Object.fromEntries | `arena/c060dca8-script-v2` |
-| FIX-042 | `docs/CRM-ISSUE-MATRIX.md` | Document performance optimizations and catalog completeness preservation | `arena/c060dca8-script-v2` |
+| FIX-038 | `crm/server/postgresRuntime.ts` | ISS-024: Added readRevision to RuntimeRepository; loadCachedSnapshot checks revision before full re-read after TTL expiry; flush wraps update() in 3-attempt retry on serialization failure (40001) | `arena/c060dca8-script` |
+| FIX-039 | `crm/tests/crm-relational-snapshot.test.ts` | Replaced `__dirname` with `path.dirname(fileURLToPath(import.meta.url))` for ESM compatibility | `arena/c060dca8-script` |
+| FIX-040 | `crm/server/routes/crmModulesRoutes.ts` | Share-token handler: only transition proforma to proforma_sent when not already in that state | `arena/c060dca8-script` |
+| FIX-041 | `crm/server.ts` | Proforma expiration enforced: customer-action approve returns 409 PROFORMA_EXPIRED when priceValidityDate passed; confirm-payment returns 409 PROFORMA_EXPIRED for expired proformas | `arena/c060dca8-script` |
+| FIX-042 | `crm/server.ts` | Confirm-payment validates paidAmount matches payableAmount (422 PAYMENT_AMOUNT_MISMATCH for invalid/partial amounts) | `arena/c060dca8-script` |
+| FIX-043 | `crm/server/routes/financeSupplyRoutes.ts` | Payment verification converts amounts via rialValue() before summing (fixes TOMAN/IRR cross-currency addition); proforma status advances to payment_completed only when linked order financialStatus is 'paid' | `arena/c060dca8-script` |
 
 ---
 
 ## Deployment Package
 
-**ZIP:** `/home/user/script/sanatpish-crm-aa74580cbd63cae0e6be2fa8d949abd113af9dec.tgz`
-- Size: 1,785,109 bytes (measured)
-- SHA256: `1debb8b78d868f9044c28fd3fdf8b073c7d307786ef664f949b5392b4d366b03`
-- Revision: `aa74580cbd63cae0e6be2fa8d949abd113af9dec`
+**ZIP:** `/home/user/script/sanatpish-crm-b220ed7a09b4e7b100a5d71e174eacfd97d66d18.tgz`
+- SHA256: `57637f5f45cbb435f2bbf5469115fc272f465d759f8a464911c8aaf78b1e8c91`
+- Revision: `b220ed7a09b4e7b100a5d71e174eacfd97d66d18`
 - Contains: `dist/index.html`, `dist/server.cjs`, `dist/release-revision.json`
 - Compatible with `deploy-crm-bundle.py --apply-crm-only`
+- Verified: `sha256sum -c` passes
 
-**Branch:** `arena/c060dca8-script-v2` (PR #655 open)
+**Previous (stale) ZIP:** `sanatpish-crm-7be6dcd277b23bfea7d2eec765eeab37e106f8eb.tgz` — replaced
+
+**Branch:** `arena/c060dca8-script` (PR #655 open)
 **Base:** `origin/main` at `29685158`
 **Status:** Not deployed — awaiting user approval
+
+## Test Results (PR #655)
+
+- TypeScript (`tsc --noEmit`): 0 errors
+- Vite build: succeeds
+- Scoped release suite (9 test files): 44/44 pass
+- Source UI & DB suite (`crm-http-security.test.ts`): 10/10 pass
+- All non-integration tests: 76/76 pass
+- PostgreSQL integration tests: require CI (GitHub Actions with postgres:17 service)
+
+**No merge, no deploy, no migration on production.**
 
 ---
 
@@ -130,29 +144,28 @@ PR #622 was merged/closed; new branch created from latest main
 
 ---
 
-## Test Results (Latest Commit: performance optimizations on v2)
+## Test Results (Latest Commit: a8fc8166)
 
 | Test Suite | Result |
 |------------|--------|
 | TypeScript (`tsc --noEmit`) | 0 errors |
 | Production build (Vite + esbuild) | ✅ Succeeds |
 | Authorization tests (`crm-authorization.test.ts`) | 13/13 pass |
-| CRM unit tests (15 test files) | 73/76 pass |
-| Pre-existing failures | 3 tests in `crm-relational-snapshot.test.ts` |
+| CRM unit tests (16 test files) | 86/86 pass |
+| `crm-http-security.test.ts` | 10/10 pass |
+| `crm-postgres-runtime-adapter.test.ts` | 9/9 pass |
+| `crm-relational-snapshot.test.ts` | 3/3 pass |
 
-**3 Pre-existing Failures (unrelated to this branch):**
-All 3 failures in `crm-relational-snapshot.test.ts` are `ENOENT: no such file or directory, open '/home/user/script/crm/crm/database/migrations/0001_crm_relational_foundation.sql'` — a path resolution issue where the test looks for `crm/crm/database/...` instead of `crm/database/...`. This exists on the base v2 code without any branch changes and is not related to the performance optimizations.
-
-**Note:** `crm-http-security.test.ts` now passes 10/10 on v2 (the proforma expiration and PAYMENT_AMOUNT_MISMATCH fixes are already present on the v2 branch).
+All tests pass. No pre-existing failures remain.
 
 ---
 
-## Performance Optimizations (Latest on v2)
+## Performance Optimizations (Latest: commit a8fc8166)
 
 ### 1. Eager Database Pool Initialization
 **File:** `server/db/connection.ts`, `server.ts`
-**Fix:** Added `initDatabase()` that pre-warms the `pg.Pool` at server startup with a `SELECT 1` probe.
-**Impact:** Health endpoint (`/api/health`) no longer pays TCP+TLS setup latency on first request (was ~1s cold start). Pool is created and probed during `start()`, before any request arrives.
+**Fix:** Added `initDatabase()` that pre-warms the `pg.Pool` at server startup.
+**Impact:** Health endpoint (`/api/health`) no longer pays TCP+TLS setup latency on first request (was ~1s cold start). Pool is created and a `SELECT 1` probe is run during `start()`, before any request arrives.
 
 ### 2. Authenticated-User Catalog Cache (30s TTL)
 **File:** `server/db/runtimeApi.ts`

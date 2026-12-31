@@ -512,7 +512,7 @@ export default function DealModal({
       className={
         isFullScreen
           ? 'fixed inset-0 z-50 flex flex-col bg-white overflow-hidden font-sans'
-          : 'fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-2 sm:p-4 overflow-y-auto font-sans'
+          : 'fixed inset-0 z-50 flex items-center justify-center bg-crm-g900/60 backdrop-blur-xs p-2 sm:p-4 overflow-y-auto font-sans'
       }
       dir="rtl"
     >
@@ -520,17 +520,17 @@ export default function DealModal({
         className={
           isFullScreen
             ? 'w-full h-full flex flex-col bg-white text-right overflow-hidden'
-            : 'bg-white rounded-xl shadow-2xl border border-slate-200 w-full max-w-5xl my-auto overflow-hidden flex flex-col max-h-[94vh] animate-in fade-in zoom-in-98 duration-150 text-right'
+            : 'bg-white rounded-xl shadow-2xl border border-crm-g200 w-full max-w-5xl my-auto overflow-hidden flex flex-col max-h-[94vh] animate-in fade-in zoom-in-98 duration-150 text-right'
         }
       >
         {/* Modal Header (Images 1 & 2: always 'افزودن معامله') */}
-        <div className="px-6 py-3.5 border-b border-slate-200 flex items-center justify-between bg-white shrink-0">
-          <h2 className="text-sm font-bold text-slate-900 select-none">
+        <div className="px-6 py-3.5 border-b border-crm-g200 flex items-center justify-between bg-white shrink-0">
+          <h2 className="text-sm font-bold text-crm-g900 select-none">
             افزودن معامله
           </h2>
           <button
             onClick={onClose}
-            className="text-slate-400 hover:text-slate-600 p-1 rounded-md hover:bg-slate-100 transition-colors cursor-pointer"
+            className="text-crm-g400 hover:text-crm-g600 p-1 rounded-md hover:bg-crm-g100 transition-colors cursor-pointer"
             title="بستن"
           >
             <X className="w-5 h-5" />
@@ -538,7 +538,7 @@ export default function DealModal({
         </div>
 
         {/* Modal Body: Two Columns (Images 1 & 2) */}
-        <div className="flex-1 overflow-y-auto grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x lg:divide-x-reverse divide-slate-200">
+        <div className="flex-1 overflow-y-auto grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x lg:divide-x-reverse divide-crm-g200">
           {/* ================= RIGHT COLUMN: Deal Core Fields (Images 1 & 2) ================= */}
           <div
             className={
@@ -549,30 +549,30 @@ export default function DealModal({
           >
             {/* 1. نام خانوادگی (Search + Autocomplete) */}
             <div className="relative" ref={dropdownRef}>
-              <label className="block text-slate-700 font-bold mb-1.5">نام خانوادگی</label>
+              <label className="block text-crm-g700 font-bold mb-1.5">نام خانوادگی</label>
 
               {selectedBuyer ? (
                 /* Selected Contact Pill (Image 1 & 2) */
-                <div className="flex items-center justify-between border border-slate-300 rounded-md p-2 bg-slate-50">
+                <div className="flex items-center justify-between border border-crm-g300 rounded-md p-2 bg-crm-g50">
                   <div className="flex items-center gap-2 overflow-hidden text-ellipsis whitespace-nowrap">
                     <button
                       type="button"
                       onClick={handleClearSelectedBuyer}
-                      className="text-red-500 hover:text-red-700 p-0.5 rounded cursor-pointer shrink-0"
+                      className="text-crm-danger hover:text-crm-danger p-0.5 rounded cursor-pointer shrink-0"
                       title="حذف و تغییر مخاطب"
                     >
                       <X className="w-4 h-4" />
                     </button>
-                    <span className="font-bold text-slate-800 text-xs truncate">
+                    <span className="font-bold text-crm-g800 text-xs truncate">
                       {selectedBuyer.name}
                     </span>
                     {selectedBuyer.isNew ? (
-                      <span className="bg-blue-600 text-white text-[10px] font-bold px-1.5 py-0.5 rounded shrink-0">
+                      <span className="bg-crm-info text-white text-[10px] font-bold px-1.5 py-0.5 rounded shrink-0">
                         جدید
                       </span>
                     ) : (
                       selectedBuyer.owner && (
-                        <span className="text-slate-500 text-[11px] truncate">
+                        <span className="text-crm-g500 text-[11px] truncate">
                           [مسئول: {selectedBuyer.owner}]
                         </span>
                       )
@@ -591,23 +591,23 @@ export default function DealModal({
                     }}
                     onFocus={() => setIsCustomerDropdownOpen(true)}
                     placeholder="جستجو یا ایجاد نام شخص..."
-                    className="w-full p-2.5 bg-white border border-slate-300 rounded-md focus:outline-none focus:border-teal-600 focus:ring-1 focus:ring-teal-500 text-xs"
+                    className="w-full p-2.5 bg-white border border-crm-g300 rounded-md focus:outline-none focus:border-crm-brand-hover focus:ring-1 focus:ring-crm-brand text-xs"
                   />
-                  <Search className="w-4 h-4 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <Search className="w-4 h-4 text-crm-g400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
 
                   {/* Autocomplete Dropdown */}
                   {isCustomerDropdownOpen && (
-                    <div className="absolute top-full right-0 left-0 mt-1 bg-white border border-slate-200 rounded-md shadow-xl z-50 max-h-56 overflow-y-auto divide-y divide-slate-100">
+                    <div className="absolute top-full right-0 left-0 mt-1 bg-white border border-crm-g200 rounded-md shadow-xl z-50 max-h-56 overflow-y-auto divide-y divide-crm-g100">
                       {filteredContacts.map((c) => (
                         <div
                           key={c.id || c.name}
                           onClick={() => handleSelectContact(c)}
-                          className="p-2.5 hover:bg-teal-50 cursor-pointer transition-colors text-right"
+                          className="p-2.5 hover:bg-crm-brand-soft cursor-pointer transition-colors text-right"
                         >
-                          <div className="font-bold text-slate-800 text-xs">
+                          <div className="font-bold text-crm-g800 text-xs">
                             {c.name} {c.company ? `(${c.company})` : ''}
                           </div>
-                          <div className="text-[11px] text-slate-500 mt-0.5 flex items-center justify-between">
+                          <div className="text-[11px] text-crm-g500 mt-0.5 flex items-center justify-between">
                             <span>مسئول: {c.owner || defaultOwner}</span>
                             {c.mobile && <span className="font-mono">{c.mobile}</span>}
                           </div>
@@ -617,7 +617,7 @@ export default function DealModal({
                       {customerSearchQuery.trim() && (
                         <div
                           onClick={handleCreateNewPerson}
-                          className="p-2.5 bg-teal-50/60 hover:bg-teal-100/80 cursor-pointer text-teal-800 text-xs font-bold flex items-center gap-1.5"
+                          className="p-2.5 bg-crm-brand-soft/60 hover:bg-crm-brand-soft/80 cursor-pointer text-crm-brand-hover text-xs font-bold flex items-center gap-1.5"
                         >
                           <Plus className="w-4 h-4" />
                           <span>ایجاد شخص با عنوان "{customerSearchQuery.trim()}"</span>
@@ -631,19 +631,19 @@ export default function DealModal({
 
             {/* 2. نام شرکت (Image 1 & 2) */}
             <div>
-              <label className="block text-slate-700 font-bold mb-1.5">نام شرکت</label>
+              <label className="block text-crm-g700 font-bold mb-1.5">نام شرکت</label>
               <input
                 type="text"
                 value={companyName}
                 onChange={(e) => setCompanyName(e.target.value)}
                 placeholder="نام شرکت یا سازمان خریدار"
-                className="w-full p-2.5 bg-white border border-slate-300 rounded-md focus:outline-none focus:border-teal-600 focus:ring-1 focus:ring-teal-500 text-xs"
+                className="w-full p-2.5 bg-white border border-crm-g300 rounded-md focus:outline-none focus:border-crm-brand-hover focus:ring-1 focus:ring-crm-brand text-xs"
               />
             </div>
 
             {/* 3. عنوان معامله (Image 1 & 2) */}
             <div>
-              <label className="block text-slate-700 font-bold mb-1.5">عنوان معامله</label>
+              <label className="block text-crm-g700 font-bold mb-1.5">عنوان معامله</label>
               <input
                 type="text"
                 value={title}
@@ -652,23 +652,23 @@ export default function DealModal({
                   setIsTitleManual(true);
                 }}
                 placeholder="معامله جدید"
-                className="w-full p-2.5 bg-white border border-slate-300 rounded-md focus:outline-none focus:border-teal-600 focus:ring-1 focus:ring-teal-500 text-xs font-semibold"
+                className="w-full p-2.5 bg-white border border-crm-g300 rounded-md focus:outline-none focus:border-crm-brand-hover focus:ring-1 focus:ring-crm-brand text-xs font-semibold"
               />
             </div>
 
             {/* 4. مبلغ حدودی معامله + پیوند افزودن محصول (Image 1 & 2) */}
             <div>
               <div className="flex items-center justify-between mb-1.5">
-                <label className="text-slate-700 font-bold">مبلغ حدودی معامله</label>
+                <label className="text-crm-g700 font-bold">مبلغ حدودی معامله</label>
                 <button
                   type="button"
                   onClick={() => setActiveLeftTab('products')}
-                  className="text-blue-600 hover:text-blue-700 hover:underline font-bold text-[11px] cursor-pointer"
+                  className="text-crm-info hover:text-crm-info hover:underline font-bold text-[11px] cursor-pointer"
                 >
                   افزودن محصول
                 </button>
               </div>
-              <div className="flex rounded-md border border-slate-300 overflow-hidden focus-within:border-teal-600 focus-within:ring-1 focus-within:ring-teal-500">
+              <div className="flex rounded-md border border-crm-g300 overflow-hidden focus-within:border-crm-brand-hover focus-within:ring-1 focus-within:ring-crm-brand">
                 <input
                   type="number"
                   value={amount === 0 ? '' : amount}
@@ -682,7 +682,7 @@ export default function DealModal({
                   aria-label="واحد پول معامله"
                   value={currency}
                   onChange={(e) => setCurrency(e.target.value)}
-                  className="bg-slate-50 border-r border-slate-300 px-3 text-xs font-semibold text-slate-700 cursor-pointer outline-none"
+                  className="bg-crm-g50 border-r border-crm-g300 px-3 text-xs font-semibold text-crm-g700 cursor-pointer outline-none"
                 >
                   <option value="">انتخاب ارز</option>
                   <option value="IRR">IRR</option>
@@ -692,25 +692,25 @@ export default function DealModal({
                 </select>
               </div>
               {Number(amount) > 0 && (
-                <div className="text-[11px] text-slate-500 mt-1 font-mono tabular-nums">
+                <div className="text-[11px] text-crm-g500 mt-1 font-mono tabular-nums">
                   {toPersianDigits(formatCurrency(Number(amount), currency))}
                 </div>
               )}
-              {!currency && <p role="status" className="mt-1 text-[11px] text-amber-700">برای ذخیره معامله، ارز را صریحاً انتخاب کنید.</p>}
+              {!currency && <p role="status" className="mt-1 text-[11px] text-crm-warning">برای ذخیره معامله، ارز را صریحاً انتخاب کنید.</p>}
             </div>
 
             {/* 4.5 گرید لیست قیمت و روش پرداخت معامله (متصل به پروفایل مشتری) */}
-            <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-3">
+            <div className="bg-crm-g50 border border-crm-g200 rounded-lg p-3 space-y-3">
               <div className="flex items-center justify-between">
-                <label className="text-slate-800 font-bold text-[11px] flex items-center gap-1.5">
-                  <Layers className="w-3.5 h-3.5 text-teal-600" />
+                <label className="text-crm-g800 font-bold text-[11px] flex items-center gap-1.5">
+                  <Layers className="w-3.5 h-3.5 text-crm-brand-hover" />
                   <span>لیست قیمت (گرید معامله)</span>
                 </label>
                 {productRows.some((r) => r.title) && activePriceList && (
                   <button
                     type="button"
                     onClick={() => recalculateRowsForPriceList(activePriceList.id)}
-                    className="text-[10px] text-teal-700 hover:underline flex items-center gap-1 font-semibold cursor-pointer"
+                    className="text-[10px] text-crm-brand-hover hover:underline flex items-center gap-1 font-semibold cursor-pointer"
                   >
                     <RefreshCw className="w-3 h-3" />
                     <span>به‌روزرسانی قیمت اقلام</span>
@@ -721,7 +721,7 @@ export default function DealModal({
               <select
                 value={selectedPriceListId}
                 onChange={(e) => setSelectedPriceListId(e.target.value)}
-                className="w-full bg-white border border-slate-300 rounded-md p-2 text-xs font-semibold text-slate-800 cursor-pointer focus:outline-none focus:border-teal-600"
+                className="w-full bg-white border border-crm-g300 rounded-md p-2 text-xs font-semibold text-crm-g800 cursor-pointer focus:outline-none focus:border-crm-brand-hover"
               >
                 {priceLists.length > 0 ? (
                   priceLists.map((pl) => (
@@ -735,8 +735,8 @@ export default function DealModal({
               </select>
 
               <div>
-                <label className="block text-slate-800 font-bold text-[11px] mb-1.5 flex items-center gap-1.5">
-                  <CreditCard className="w-3.5 h-3.5 text-teal-600" />
+                <label className="block text-crm-g800 font-bold text-[11px] mb-1.5 flex items-center gap-1.5">
+                  <CreditCard className="w-3.5 h-3.5 text-crm-brand-hover" />
                   <span>روش تسویه معامله</span>
                 </label>
                 <div className="grid grid-cols-3 gap-1.5">
@@ -756,10 +756,10 @@ export default function DealModal({
                         onClick={() => setPaymentMethod(m.id)}
                         className={`py-1.5 px-2 rounded border text-[11px] font-bold transition-colors cursor-pointer ${
                           isSelected
-                            ? 'bg-teal-600 text-white border-teal-600'
+                            ? 'bg-crm-brand-hover text-white border-crm-brand-hover'
                             : isAllowed
-                            ? 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
-                            : 'bg-slate-100 text-slate-400 border-slate-200'
+                            ? 'bg-white text-crm-g700 border-crm-g300 hover:bg-crm-g100'
+                            : 'bg-crm-g100 text-crm-g400 border-crm-g200'
                         }`}
                       >
                         {m.label}
@@ -769,7 +769,7 @@ export default function DealModal({
                   })}
                 </div>
                 {!paymentMethod && (
-                  <p className="mt-1.5 text-[10px] text-amber-700">
+                  <p className="mt-1.5 text-[10px] text-crm-warning">
                     {activeContactRecord && allowedMethods.length === 0
                       ? 'روش مجاز برای این مشتری ثبت نشده است؛ در صورت تعیین برای همین معامله، انتخاب را صریحاً ثبت کنید.'
                       : 'روش پرداخت برای این معامله هنوز انتخاب نشده است.'}
@@ -778,11 +778,11 @@ export default function DealModal({
               </div>
 
               {activeContactRecord && paymentMethod === 'credit' && (
-                <div className="text-[11px] flex items-center justify-between bg-white px-2.5 py-1.5 rounded border border-slate-200">
-                  <span className="text-slate-500">مانده اعتبار مشتری:</span>
+                <div className="text-[11px] flex items-center justify-between bg-white px-2.5 py-1.5 rounded border border-crm-g200">
+                  <span className="text-crm-g500">مانده اعتبار مشتری:</span>
                   <span
                     className={`font-mono font-bold tabular-nums ${
-                      isCreditLimitExceeded ? 'text-red-600' : 'text-emerald-700'
+                      isCreditLimitExceeded ? 'text-crm-danger' : 'text-crm-success'
                     }`}
                   >
                     {toPersianDigits(formatIRR(remainingCredit))} IRR
@@ -791,8 +791,8 @@ export default function DealModal({
               )}
 
               {(isSelectedMethodNotAllowed || isCreditLimitExceeded) && (
-                <div className="flex items-start gap-2 bg-amber-50 border border-amber-200 rounded p-2 text-[11px] text-amber-800">
-                  <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                <div className="flex items-start gap-2 bg-crm-warning-soft border border-crm-warning-soft rounded p-2 text-[11px] text-crm-warning">
+                  <AlertTriangle className="w-4 h-4 text-crm-warning shrink-0 mt-0.5" />
                   <div>
                     {isSelectedMethodNotAllowed && (
                       <div>
@@ -811,15 +811,15 @@ export default function DealModal({
 
             {/* 5. کاریز (Image 1 & 2) */}
             <div>
-              <label className="block text-slate-700 font-bold mb-1.5 flex items-center gap-1">
+              <label className="block text-crm-g700 font-bold mb-1.5 flex items-center gap-1">
                 <span>کاریز</span>
-                <Info className="w-3.5 h-3.5 text-slate-400" />
+                <Info className="w-3.5 h-3.5 text-crm-g400" />
               </label>
               <div className="relative">
                 <select
                   value={pipelineId}
                   onChange={(e) => setPipelineId(e.target.value)}
-                  className="w-full appearance-none bg-white border border-slate-300 rounded-md p-2.5 pl-8 text-xs font-semibold text-slate-800 cursor-pointer focus:outline-none focus:border-teal-600"
+                  className="w-full appearance-none bg-white border border-crm-g300 rounded-md p-2.5 pl-8 text-xs font-semibold text-crm-g800 cursor-pointer focus:outline-none focus:border-crm-brand-hover"
                 >
                   {pipelines.length > 0 ? (
                     pipelines.map((p) => (
@@ -834,15 +834,15 @@ export default function DealModal({
                     </>
                   )}
                 </select>
-                <ChevronDown className="w-4 h-4 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <ChevronDown className="w-4 h-4 text-crm-g400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               </div>
             </div>
 
             {/* 6. تاریخ احتمالی بسته شدن معامله (Image 1 & 2) */}
             <div>
-              <label className="block text-slate-700 font-bold mb-1.5 flex items-center gap-1">
+              <label className="block text-crm-g700 font-bold mb-1.5 flex items-center gap-1">
                 <span>تاریخ احتمالی بسته شدن معامله</span>
-                <Info className="w-3.5 h-3.5 text-slate-400" />
+                <Info className="w-3.5 h-3.5 text-crm-g400" />
               </label>
               <div className="relative">
                 <input
@@ -850,9 +850,9 @@ export default function DealModal({
                   value={expectedCloseDate}
                   onChange={(e) => setExpectedCloseDate(e.target.value)}
                   placeholder="۱۴۰۵/۰۶/۳۱"
-                  className="w-full p-2.5 pr-9 bg-white border border-slate-300 rounded-md focus:outline-none focus:border-teal-600 text-xs font-mono"
+                  className="w-full p-2.5 pr-9 bg-white border border-crm-g300 rounded-md focus:outline-none focus:border-crm-brand-hover text-xs font-mono"
                 />
-                <div className="absolute right-2.5 top-1/2 -translate-y-1/2 flex items-center gap-1 text-slate-400 pointer-events-none">
+                <div className="absolute right-2.5 top-1/2 -translate-y-1/2 flex items-center gap-1 text-crm-g400 pointer-events-none">
                   <Calendar className="w-4 h-4" />
                 </div>
               </div>
@@ -860,9 +860,9 @@ export default function DealModal({
 
             {/* 7. مراحل کاریز (Chevron Arrow Breadcrumbs - Image 1 & 2) */}
             <div>
-              <label className="block text-slate-700 font-bold mb-1.5 flex items-center gap-1">
+              <label className="block text-crm-g700 font-bold mb-1.5 flex items-center gap-1">
                 <span>مراحل کاریز</span>
-                <Info className="w-3.5 h-3.5 text-slate-400" />
+                <Info className="w-3.5 h-3.5 text-crm-g400" />
               </label>
               <div className="flex items-center gap-1.5 overflow-x-auto py-1">
                 {activeStages.map((stg, idx) => {
@@ -878,9 +878,9 @@ export default function DealModal({
                       className={`flex-1 h-7 rounded-xs transition-all relative flex items-center justify-center text-[10px] font-bold cursor-pointer ${
                         isSelected
                           ? isExact
-                            ? 'bg-emerald-600 text-white shadow-xs'
-                            : 'bg-emerald-500 text-white'
-                          : 'bg-slate-200 text-slate-600 hover:bg-slate-300'
+                            ? 'bg-crm-success text-white shadow-xs'
+                            : 'bg-crm-success text-white'
+                          : 'bg-crm-g200 text-crm-g600 hover:bg-crm-g300'
                       }`}
                     >
                       <span className="truncate px-1">{stg.title}</span>
@@ -892,11 +892,11 @@ export default function DealModal({
 
             {/* 8. شیوه آشنایی (Image 1 & 2) */}
             <div>
-              <label className="block text-slate-700 font-bold mb-1.5">شیوه آشنایی</label>
+              <label className="block text-crm-g700 font-bold mb-1.5">شیوه آشنایی</label>
               <select
                 value={leadSource}
                 onChange={(e) => setLeadSource(e.target.value)}
-                className="w-full bg-white border border-slate-300 rounded-md p-2.5 text-xs text-slate-800 cursor-pointer focus:outline-none focus:border-teal-600"
+                className="w-full bg-white border border-crm-g300 rounded-md p-2.5 text-xs text-crm-g800 cursor-pointer focus:outline-none focus:border-crm-brand-hover"
               >
                 <option value="پیامک">پیامک (کاریز پیامکی ربات)</option>
                 <option value="وب‌سایت">وب‌سایت دیدار</option>
@@ -909,11 +909,11 @@ export default function DealModal({
 
             {/* 9. مسئول معامله */}
             <div>
-              <label className="block text-slate-700 font-bold mb-1.5">مسئول معامله</label>
+              <label className="block text-crm-g700 font-bold mb-1.5">مسئول معامله</label>
               <select
                 value={owner}
                 onChange={(e) => setOwner(e.target.value)}
-                className="w-full bg-white border border-slate-300 rounded-md p-2.5 text-xs text-slate-800 cursor-pointer focus:outline-none focus:border-teal-600 font-medium"
+                className="w-full bg-white border border-crm-g300 rounded-md p-2.5 text-xs text-crm-g800 cursor-pointer focus:outline-none focus:border-crm-brand-hover font-medium"
               >
                 {Array.from(new Set([...salesReps, owner, 'مدیر سیستم'].filter(Boolean))).map(
                   (repName) => (
@@ -927,14 +927,14 @@ export default function DealModal({
 
             {/* 10. کاربران مرتبط */}
             <div>
-              <label className="block text-slate-700 font-bold mb-1.5 flex items-center gap-1">
+              <label className="block text-crm-g700 font-bold mb-1.5 flex items-center gap-1">
                 <span>کاربران مرتبط</span>
-                <Info className="w-3.5 h-3.5 text-slate-400" />
+                <Info className="w-3.5 h-3.5 text-crm-g400" />
               </label>
               <select
                 value={relatedUser}
                 onChange={(e) => setRelatedUser(e.target.value)}
-                className="w-full bg-white border border-slate-300 rounded-md p-2.5 text-xs text-slate-600 cursor-pointer focus:outline-none focus:border-teal-600"
+                className="w-full bg-white border border-crm-g300 rounded-md p-2.5 text-xs text-crm-g600 cursor-pointer focus:outline-none focus:border-crm-brand-hover"
               >
                 <option value="انتخاب کاربر مرتبط...">انتخاب کاربر مرتبط...</option>
                 {Array.from(new Set([...salesReps, 'واحد حسابداری'].filter(Boolean))).map(
@@ -949,53 +949,53 @@ export default function DealModal({
 
             {/* 11. فعالیت بعدی */}
             <div>
-              <label className="block text-slate-700 font-bold mb-1.5 flex items-center gap-1">
+              <label className="block text-crm-g700 font-bold mb-1.5 flex items-center gap-1">
                 <span>فعالیت بعدی</span>
-                <Info className="w-3.5 h-3.5 text-slate-400" />
+                <Info className="w-3.5 h-3.5 text-crm-g400" />
               </label>
               <input
                 type="text"
                 value={nextActivityNote}
                 onChange={(e) => setNextActivityNote(e.target.value)}
                 placeholder="مثال: تماس تلفنی جهت ارسال پیش‌فاکتور"
-                className="w-full p-2.5 bg-white border border-slate-300 rounded-md focus:outline-none focus:border-teal-600 text-xs"
+                className="w-full p-2.5 bg-white border border-crm-g300 rounded-md focus:outline-none focus:border-crm-brand-hover text-xs"
               />
             </div>
 
             {/* 12. فیلدهای معامله */}
-            <div className="space-y-3 pt-2 border-t border-slate-100">
-              <span className="block font-bold text-slate-800 text-xs">فیلدها</span>
+            <div className="space-y-3 pt-2 border-t border-crm-g100">
+              <span className="block font-bold text-crm-g800 text-xs">فیلدها</span>
 
               <div>
-                <label className="block text-slate-600 mb-1 text-[11px]">آدرس</label>
+                <label className="block text-crm-g600 mb-1 text-[11px]">آدرس</label>
                 <input
                   type="text"
                   value={address}
                   onChange={(e) => setAddress(e.target.value)}
                   placeholder="آدرس خریدار یا محل تحویل"
-                  className="w-full p-2 border border-slate-300 rounded-md text-xs"
+                  className="w-full p-2 border border-crm-g300 rounded-md text-xs"
                 />
               </div>
 
               <div>
-                <label className="block text-slate-600 mb-1 text-[11px]">زمینه فعالیت</label>
+                <label className="block text-crm-g600 mb-1 text-[11px]">زمینه فعالیت</label>
                 <input
                   type="text"
                   value={fieldOfActivity}
                   onChange={(e) => setFieldOfActivity(e.target.value)}
                   placeholder="مثال: تجهیزات و کالای پزشکی"
-                  className="w-full p-2 border border-slate-300 rounded-md text-xs"
+                  className="w-full p-2 border border-crm-g300 rounded-md text-xs"
                 />
               </div>
 
               <div>
-                <label className="block text-slate-600 mb-1 text-[11px]">کد پستی</label>
+                <label className="block text-crm-g600 mb-1 text-[11px]">کد پستی</label>
                 <input
                   type="text"
                   value={postalCode}
                   onChange={(e) => setPostalCode(e.target.value)}
                   placeholder="کد پستی ۱۰ رقمی"
-                  className="w-full p-2 border border-slate-300 rounded-md text-xs font-mono text-left"
+                  className="w-full p-2 border border-crm-g300 rounded-md text-xs font-mono text-left"
                   dir="ltr"
                 />
               </div>
@@ -1011,14 +1011,14 @@ export default function DealModal({
             }
           >
             {/* Top Tabs: [اطلاعات خریدار] [افزودن محصول] (Images 1 & 2) */}
-            <div className="flex items-center gap-2 border-b border-slate-200 pb-3 mb-4">
+            <div className="flex items-center gap-2 border-b border-crm-g200 pb-3 mb-4">
               <button
                 type="button"
                 onClick={() => setActiveLeftTab('buyer')}
                 className={`px-4 py-2 rounded-md text-xs font-bold transition-all cursor-pointer ${
                   activeLeftTab === 'buyer'
-                    ? 'bg-slate-200 text-slate-900 shadow-2xs'
-                    : 'text-slate-600 hover:bg-slate-100'
+                    ? 'bg-crm-g200 text-crm-g900 shadow-2xs'
+                    : 'text-crm-g600 hover:bg-crm-g100'
                 }`}
               >
                 اطلاعات خریدار
@@ -1029,13 +1029,13 @@ export default function DealModal({
                 onClick={() => setActiveLeftTab('products')}
                 className={`px-4 py-2 rounded-md text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
                   activeLeftTab === 'products'
-                    ? 'bg-slate-200 text-slate-900 shadow-2xs'
-                    : 'text-slate-600 hover:bg-slate-100'
+                    ? 'bg-crm-g200 text-crm-g900 shadow-2xs'
+                    : 'text-crm-g600 hover:bg-crm-g100'
                 }`}
               >
                 <span>افزودن محصول</span>
                 {productRows.filter((r) => r.title || r.unitPrice > 0).length > 0 && (
-                  <span className="bg-teal-600 text-white rounded-full px-1.5 py-0.2 text-[10px] font-mono">
+                  <span className="bg-crm-brand-hover text-white rounded-full px-1.5 py-0.2 text-[10px] font-mono">
                     {toPersianDigits(
                       productRows.filter((r) => r.title || r.unitPrice > 0).length
                     )}
@@ -1053,13 +1053,13 @@ export default function DealModal({
                 ) : selectedBuyer.isNew ? (
                   /* Case B: New Buyer */
                   <>
-                    <div className="bg-[#0da574] text-white p-3 rounded-lg text-xs font-bold text-center shadow-xs">
+                    <div className="bg-[#2F7D57] text-white p-3 rounded-lg text-xs font-bold text-center shadow-xs">
                       شما می‌توانید اطلاعات خریدار جدید را در این قسمت کامل کنید
                     </div>
 
                     {/* شماره موبایل شخص */}
                     <div>
-                      <label className="block text-slate-700 font-bold mb-1">
+                      <label className="block text-crm-g700 font-bold mb-1">
                         شماره موبایل شخص
                       </label>
                       <input
@@ -1067,45 +1067,45 @@ export default function DealModal({
                         value={buyerMobile}
                         onChange={(e) => setBuyerMobile(e.target.value)}
                         placeholder="۰۹۱۲۳۴۵۶۷۸۹"
-                        className="w-full p-2.5 bg-white border border-slate-300 rounded-md focus:outline-none focus:border-teal-600 font-mono text-left"
+                        className="w-full p-2.5 bg-white border border-crm-g300 rounded-md focus:outline-none focus:border-crm-brand-hover font-mono text-left"
                         dir="ltr"
                       />
                     </div>
 
                     {/* تلفن شخص */}
                     <div>
-                      <label className="block text-slate-700 font-bold mb-1">تلفن شخص</label>
+                      <label className="block text-crm-g700 font-bold mb-1">تلفن شخص</label>
                       <input
                         type="text"
                         value={buyerPhone}
                         onChange={(e) => setBuyerPhone(e.target.value)}
                         placeholder="۰۲۱-۸۸۸۸۸۸۸۸"
-                        className="w-full p-2.5 bg-white border border-slate-300 rounded-md focus:outline-none focus:border-teal-600 font-mono text-left"
+                        className="w-full p-2.5 bg-white border border-crm-g300 rounded-md focus:outline-none focus:border-crm-brand-hover font-mono text-left"
                         dir="ltr"
                       />
                     </div>
 
                     {/* ایمیل شخص */}
                     <div>
-                      <label className="block text-slate-700 font-bold mb-1">ایمیل شخص</label>
+                      <label className="block text-crm-g700 font-bold mb-1">ایمیل شخص</label>
                       <input
                         type="email"
                         value={buyerEmail}
                         onChange={(e) => setBuyerEmail(e.target.value)}
                         placeholder="email@example.com"
-                        className="w-full p-2.5 bg-white border border-slate-300 rounded-md focus:outline-none focus:border-teal-600 font-mono text-left"
+                        className="w-full p-2.5 bg-white border border-crm-g300 rounded-md focus:outline-none focus:border-crm-brand-hover font-mono text-left"
                         dir="ltr"
                       />
                     </div>
 
                     {/* گروه بندی شخص */}
                     <div>
-                      <label className="block text-slate-700 font-bold mb-1">گروه بندی شخص</label>
+                      <label className="block text-crm-g700 font-bold mb-1">گروه بندی شخص</label>
                       <div className="grid grid-cols-2 gap-2">
                         <select
                           value={buyerCategory1}
                           onChange={(e) => setBuyerCategory1(e.target.value)}
-                          className="p-2 border border-slate-300 rounded-md text-xs bg-white"
+                          className="p-2 border border-crm-g300 rounded-md text-xs bg-white"
                         >
                           <option value="یزد">یزد</option>
                           <option value="تهران">تهران</option>
@@ -1116,7 +1116,7 @@ export default function DealModal({
                         <select
                           value={buyerCategory2}
                           onChange={(e) => setBuyerCategory2(e.target.value)}
-                          className="p-2 border border-slate-300 rounded-md text-xs bg-white"
+                          className="p-2 border border-crm-g300 rounded-md text-xs bg-white"
                         >
                           <option value="تجهیزات پزشکی">تجهیزات پزشکی</option>
                           <option value="مشتری">مشتری</option>
@@ -1133,49 +1133,49 @@ export default function DealModal({
                         id="sendSmsBuyer"
                         checked={sendSmsToBuyer}
                         onChange={(e) => setSendSmsToBuyer(e.target.checked)}
-                        className="w-4 h-4 rounded text-teal-600 cursor-pointer"
+                        className="w-4 h-4 rounded text-crm-brand-hover cursor-pointer"
                       />
                       <label
                         htmlFor="sendSmsBuyer"
-                        className="text-slate-700 font-medium cursor-pointer flex items-center gap-1"
+                        className="text-crm-g700 font-medium cursor-pointer flex items-center gap-1"
                       >
                         <span>ارسال پیامک به خریدار</span>
-                        <Info className="w-3.5 h-3.5 text-slate-400" />
+                        <Info className="w-3.5 h-3.5 text-crm-g400" />
                       </label>
                     </div>
 
                     {/* فیلدهای تکمیلی خریدار */}
-                    <div className="pt-3 border-t border-slate-200 space-y-3">
-                      <span className="block font-bold text-slate-800 text-xs">فیلدهای شخص</span>
+                    <div className="pt-3 border-t border-crm-g200 space-y-3">
+                      <span className="block font-bold text-crm-g800 text-xs">فیلدهای شخص</span>
                       <div>
-                        <label className="block text-slate-600 mb-1 text-[11px]">کد مشتری</label>
+                        <label className="block text-crm-g600 mb-1 text-[11px]">کد مشتری</label>
                         <input
                           type="text"
                           value={buyerCustomerCode}
                           onChange={(e) => setBuyerCustomerCode(e.target.value)}
                           placeholder="مثال: C-105"
-                          className="w-full p-2 border border-slate-300 rounded-md text-xs font-mono"
+                          className="w-full p-2 border border-crm-g300 rounded-md text-xs font-mono"
                         />
                       </div>
                       <div>
-                        <label className="block text-slate-600 mb-1 text-[11px]">تلفن ثابت</label>
+                        <label className="block text-crm-g600 mb-1 text-[11px]">تلفن ثابت</label>
                         <input
                           type="text"
                           value={buyerLandline}
                           onChange={(e) => setBuyerLandline(e.target.value)}
                           placeholder="۰۳۵-۳۷۲۶۱۹۵۰"
-                          className="w-full p-2 border border-slate-300 rounded-md text-xs font-mono text-left"
+                          className="w-full p-2 border border-crm-g300 rounded-md text-xs font-mono text-left"
                           dir="ltr"
                         />
                       </div>
                       <div>
-                        <label className="block text-slate-600 mb-1 text-[11px]">سمت</label>
+                        <label className="block text-crm-g600 mb-1 text-[11px]">سمت</label>
                         <input
                           type="text"
                           value={buyerRole}
                           onChange={(e) => setBuyerRole(e.target.value)}
                           placeholder="مثال: مدیر فروشگاه"
-                          className="w-full p-2 border border-slate-300 rounded-md text-xs"
+                          className="w-full p-2 border border-crm-g300 rounded-md text-xs"
                         />
                       </div>
                     </div>
@@ -1183,21 +1183,21 @@ export default function DealModal({
                 ) : (
                   /* Case C: Already Registered in Didar (Image 1) */
                   <>
-                    <div className="bg-[#f3f4f6] border border-slate-200 text-slate-800 p-3 rounded-lg text-xs font-bold text-center shadow-2xs leading-relaxed">
+                    <div className="bg-[#f3f4f6] border border-crm-g200 text-crm-g800 p-3 rounded-lg text-xs font-bold text-center shadow-2xs leading-relaxed">
                       این خریدار قبلا در دیدار شما ثبت شده است، جهت ویرایش اطلاعات به پرونده ایشان
                       مراجعه کنید
                     </div>
 
                     {/* شماره موبایل شخص (Image 1) */}
                     <div>
-                      <label className="block text-slate-700 font-bold mb-1">
+                      <label className="block text-crm-g700 font-bold mb-1">
                         شماره موبایل شخص
                       </label>
                       <input
                         type="text"
                         readOnly
                         value={buyerMobile || '۰۳۵۳۷۲۶۱۹۵۰'}
-                        className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-md font-mono text-left text-slate-700 cursor-not-allowed"
+                        className="w-full p-2.5 bg-crm-g50 border border-crm-g300 rounded-md font-mono text-left text-crm-g700 cursor-not-allowed"
                         dir="ltr"
                       />
                     </div>
@@ -1205,10 +1205,10 @@ export default function DealModal({
                     {/* تلفن شخص + افزودن شماره جدید (Image 1) */}
                     <div>
                       <div className="flex items-center justify-between mb-1">
-                        <label className="text-slate-700 font-bold">تلفن شخص</label>
+                        <label className="text-crm-g700 font-bold">تلفن شخص</label>
                         <button
                           type="button"
-                          className="text-teal-700 hover:underline text-[11px] font-bold cursor-pointer"
+                          className="text-crm-brand-hover hover:underline text-[11px] font-bold cursor-pointer"
                         >
                           + افزودن شماره جدید
                         </button>
@@ -1218,7 +1218,7 @@ export default function DealModal({
                         readOnly
                         value={buyerPhone || ''}
                         placeholder=""
-                        className="w-full p-2.5 bg-white border border-slate-300 rounded-md font-mono text-left text-xs"
+                        className="w-full p-2.5 bg-white border border-crm-g300 rounded-md font-mono text-left text-xs"
                         dir="ltr"
                       />
                     </div>
@@ -1226,10 +1226,10 @@ export default function DealModal({
                     {/* ایمیل شخص + افزودن ایمیل جدید (Image 1) */}
                     <div>
                       <div className="flex items-center justify-between mb-1">
-                        <label className="text-slate-700 font-bold">ایمیل شخص</label>
+                        <label className="text-crm-g700 font-bold">ایمیل شخص</label>
                         <button
                           type="button"
-                          className="text-teal-700 hover:underline text-[11px] font-bold cursor-pointer"
+                          className="text-crm-brand-hover hover:underline text-[11px] font-bold cursor-pointer"
                         >
                           + افزودن ایمیل جدید
                         </button>
@@ -1239,7 +1239,7 @@ export default function DealModal({
                         readOnly
                         value={buyerEmail || ''}
                         placeholder=""
-                        className="w-full p-2.5 bg-white border border-slate-300 rounded-md font-mono text-left text-xs"
+                        className="w-full p-2.5 bg-white border border-crm-g300 rounded-md font-mono text-left text-xs"
                         dir="ltr"
                       />
                     </div>
@@ -1251,63 +1251,63 @@ export default function DealModal({
                         id="sendSmsBuyerExisting"
                         checked={sendSmsToBuyer}
                         onChange={(e) => setSendSmsToBuyer(e.target.checked)}
-                        className="w-4 h-4 rounded text-teal-600 cursor-pointer"
+                        className="w-4 h-4 rounded text-crm-brand-hover cursor-pointer"
                       />
                       <label
                         htmlFor="sendSmsBuyerExisting"
-                        className="text-slate-700 font-medium cursor-pointer flex items-center gap-1"
+                        className="text-crm-g700 font-medium cursor-pointer flex items-center gap-1"
                       >
                         <span>ارسال پیامک به خریدار</span>
-                        <Info className="w-3.5 h-3.5 text-slate-400" />
+                        <Info className="w-3.5 h-3.5 text-crm-g400" />
                       </label>
                     </div>
 
                     {/* فیلدهای شخص */}
-                    <div className="pt-3 border-t border-slate-200 space-y-3">
-                      <span className="block font-bold text-slate-800 text-xs">فیلدهای شخص</span>
+                    <div className="pt-3 border-t border-crm-g200 space-y-3">
+                      <span className="block font-bold text-crm-g800 text-xs">فیلدهای شخص</span>
 
                       <div>
-                        <label className="block text-slate-600 mb-1 text-[11px]">کد مشتری</label>
+                        <label className="block text-crm-g600 mb-1 text-[11px]">کد مشتری</label>
                         <input
                           type="text"
                           readOnly
                           value={buyerCustomerCode || 'C-103'}
-                          className="w-full p-2 bg-slate-50 border border-slate-300 rounded-md text-xs font-mono"
+                          className="w-full p-2 bg-crm-g50 border border-crm-g300 rounded-md text-xs font-mono"
                         />
                       </div>
 
                       <div>
-                        <label className="block text-slate-600 mb-1 text-[11px]">تلفن ثابت</label>
+                        <label className="block text-crm-g600 mb-1 text-[11px]">تلفن ثابت</label>
                         <input
                           type="text"
                           readOnly
                           value={buyerLandline || '۰۳۵-۳۷۲۶۱۹۵۰'}
-                          className="w-full p-2 bg-slate-50 border border-slate-300 rounded-md text-xs font-mono text-left"
+                          className="w-full p-2 bg-crm-g50 border border-crm-g300 rounded-md text-xs font-mono text-left"
                           dir="ltr"
                         />
                       </div>
 
                       <div>
-                        <label className="block text-slate-600 mb-1 text-[11px]">
+                        <label className="block text-crm-g600 mb-1 text-[11px]">
                           سمت شخص مرتبط
                         </label>
                         <input
                           type="text"
                           readOnly
                           value={buyerRole || 'مدیر فروشگاه'}
-                          className="w-full p-2 bg-slate-50 border border-slate-300 rounded-md text-xs"
+                          className="w-full p-2 bg-crm-g50 border border-crm-g300 rounded-md text-xs"
                         />
                       </div>
 
                       <div>
-                        <label className="block text-slate-600 mb-1 text-[11px]">
+                        <label className="block text-crm-g600 mb-1 text-[11px]">
                           زمینه فعالیت
                         </label>
                         <input
                           type="text"
                           readOnly
                           value={buyerFieldOfActivity || 'کالای پزشکی و درمانی'}
-                          className="w-full p-2 bg-slate-50 border border-slate-300 rounded-md text-xs"
+                          className="w-full p-2 bg-crm-g50 border border-crm-g300 rounded-md text-xs"
                         />
                       </div>
                     </div>
@@ -1342,7 +1342,7 @@ export default function DealModal({
         </div>
 
         {/* Modal Bottom Action Bar (Images 1 & 2) */}
-        <div className="p-4 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3 select-none">
+        <div className="p-4 bg-crm-g50 border-t border-crm-g200 flex flex-wrap items-center justify-between gap-3 select-none">
           {/* Action Buttons: [ذخیره معامله] [ذخیره به صورت فروش موفق] */}
           <div className="flex items-center gap-2">
             {/* Blue Save Deal Button (Image 1 & 2) */}
@@ -1360,7 +1360,7 @@ export default function DealModal({
               type="button"
               onClick={() => handleSave(true)}
               disabled={!currency}
-              className="bg-[#0da574] hover:bg-[#0b8a61] text-white px-5 py-2 rounded-md font-bold text-xs transition-colors shadow-xs cursor-pointer flex items-center gap-1.5"
+              className="bg-[#2F7D57] hover:bg-[#0b8a61] text-white px-5 py-2 rounded-md font-bold text-xs transition-colors shadow-xs cursor-pointer flex items-center gap-1.5"
             >
               <Check className="w-4 h-4" />
               <span>ذخیره به صورت فروش موفق</span>
@@ -1369,21 +1369,21 @@ export default function DealModal({
 
           {/* Visibility Permissions (Image 1 & 2) */}
           <div className="flex items-center gap-2 text-xs">
-            <span className="text-slate-500 flex items-center gap-1">
+            <span className="text-crm-g500 flex items-center gap-1">
               <span>مجوز مشاهده</span>
-              <Info className="w-3.5 h-3.5 text-slate-400" />
+              <Info className="w-3.5 h-3.5 text-crm-g400" />
             </span>
             <select
               value={visibility}
               onChange={(e) => setVisibility(e.target.value as 'responsible_only' | 'all_users')}
-              className="bg-white border border-slate-300 rounded px-2.5 py-1.5 text-xs text-slate-800 cursor-pointer font-medium focus:outline-none"
+              className="bg-white border border-crm-g300 rounded px-2.5 py-1.5 text-xs text-crm-g800 cursor-pointer font-medium focus:outline-none"
             >
               <option value="responsible_only">فقط مسئول</option>
               <option value="all_users">همه کاربران</option>
             </select>
-            <div className="flex items-center gap-1 text-slate-500">
-              <Lock className="w-4 h-4 text-slate-600" />
-              <Users className="w-4 h-4 text-slate-400" />
+            <div className="flex items-center gap-1 text-crm-g500">
+              <Lock className="w-4 h-4 text-crm-g600" />
+              <Users className="w-4 h-4 text-crm-g400" />
             </div>
           </div>
         </div>

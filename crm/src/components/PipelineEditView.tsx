@@ -108,33 +108,33 @@ export default function PipelineEditView({
   };
 
   return (
-    <div className="relative flex-1 flex flex-col bg-[#f4f6f9] select-none text-right">
+    <div className="relative flex-1 flex flex-col bg-[#F6F6F7] select-none text-right">
       {/* Top Action & Setting Bar (Directly matching Image 2 for edit & Image 3 for add!) */}
-      <div className="bg-white border-b border-slate-200 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 shadow-xs sticky top-0 z-30">
+      <div className="bg-white border-b border-crm-g200 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 shadow-xs sticky top-0 z-30">
         {/* Right Section: Editable Pipeline Name & Global Toggles */}
         <div className="flex items-center flex-wrap gap-4 sm:gap-6">
           {/* Pipeline Name input with pencil icon */}
-          <div className="relative flex items-center border border-slate-300 rounded-md bg-white focus-within:border-teal-500 focus-within:ring-1 focus-within:ring-teal-500 transition-all">
+          <div className="relative flex items-center border border-crm-g300 rounded-md bg-white focus-within:border-crm-brand focus-within:ring-1 focus-within:ring-crm-brand transition-all">
             <input
               type="text"
               value={pipelineName}
               onChange={(e) => setPipelineName(e.target.value)}
-              className="text-xs sm:text-sm font-bold text-slate-800 px-3 py-1.5 focus:outline-none w-36 sm:w-48 text-right"
+              className="text-xs sm:text-sm font-bold text-crm-g800 px-3 py-1.5 focus:outline-none w-36 sm:w-48 text-right"
               placeholder="عنوان کاریز"
               autoFocus={isNewPipeline}
             />
-            <div className="p-2 text-slate-400 border-r border-slate-200">
+            <div className="p-2 text-crm-g400 border-r border-crm-g200">
               <Edit2 className="w-4 h-4" />
             </div>
           </div>
 
           {/* Toggle: احتمال موفقیت معامله */}
-          <div className="flex items-center gap-2 text-xs text-slate-700">
+          <div className="flex items-center gap-2 text-xs text-crm-g700">
             <button
               type="button"
               onClick={() => setDealSuccessRate(!dealSuccessRate)}
               className={`w-11 h-6 flex items-center rounded-full p-1 transition-colors cursor-pointer ${
-                dealSuccessRate ? 'bg-[#ea580c]' : 'bg-slate-300'
+                dealSuccessRate ? 'bg-[#ea580c]' : 'bg-crm-g300'
               }`}
             >
               <div
@@ -144,7 +144,7 @@ export default function PipelineEditView({
               />
             </button>
             <span
-              className="text-slate-400 hover:text-slate-600 cursor-pointer"
+              className="text-crm-g400 hover:text-crm-g600 cursor-pointer"
               title="محاسبه احتمال موفقیت وزنی برای معاملات"
             >
               <Info className="w-3.5 h-3.5" />
@@ -153,12 +153,12 @@ export default function PipelineEditView({
           </div>
 
           {/* Toggle: شاخص فاسد کلی */}
-          <div className="flex items-center gap-2 text-xs text-slate-700">
+          <div className="flex items-center gap-2 text-xs text-crm-g700">
             <button
               type="button"
               onClick={() => setRottenRateAll(!rottenRateAll)}
               className={`w-11 h-6 flex items-center rounded-full p-1 transition-colors cursor-pointer ${
-                rottenRateAll ? 'bg-[#ea580c]' : 'bg-slate-300'
+                rottenRateAll ? 'bg-[#ea580c]' : 'bg-crm-g300'
               }`}
             >
               <div
@@ -168,7 +168,7 @@ export default function PipelineEditView({
               />
             </button>
             <span
-              className="text-slate-400 hover:text-slate-600 cursor-pointer"
+              className="text-crm-g400 hover:text-crm-g600 cursor-pointer"
               title="نمایش معاملات فاسد و گذشته از تاریخ موعد"
             >
               <Info className="w-3.5 h-3.5" />
@@ -187,7 +187,7 @@ export default function PipelineEditView({
                   onDeletePipeline(pipeline.id);
                 }
               }}
-              className="border border-red-500 text-red-600 hover:bg-red-50 px-3.5 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer"
+              className="border border-crm-danger text-crm-danger hover:bg-crm-danger-soft px-3.5 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer"
             >
               حذف کاریز
             </button>
@@ -196,7 +196,7 @@ export default function PipelineEditView({
           {/* Cancel Button */}
           <button
             onClick={onCancel}
-            className="border border-slate-300 text-slate-700 hover:bg-slate-100 px-4 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer"
+            className="border border-crm-g300 text-crm-g700 hover:bg-crm-g100 px-4 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer"
           >
             انصراف
           </button>
@@ -204,7 +204,7 @@ export default function PipelineEditView({
           {/* Save Button (Green) */}
           <button
             onClick={handleSave}
-            className="bg-[#00a86b] hover:bg-[#00925d] text-white px-5 py-1.5 rounded-md text-xs font-bold shadow-xs hover:shadow transition-all cursor-pointer flex items-center gap-1.5"
+            className="bg-[#2F7D57] hover:bg-[#00925d] text-white px-5 py-1.5 rounded-md text-xs font-bold shadow-xs hover:shadow transition-all cursor-pointer flex items-center gap-1.5"
           >
             <Check className="w-4 h-4" />
             <span>ذخیره</span>
@@ -215,7 +215,7 @@ export default function PipelineEditView({
       {/* Floating horizontal navigation arrow on the Left edge (< as seen in Images 2 & 3) */}
       <button
         onClick={() => handleScroll('left')}
-        className="absolute left-2 top-1/2 -translate-y-1/2 z-20 w-8 h-8 rounded-full bg-slate-800/70 hover:bg-slate-800 text-white flex items-center justify-center shadow-lg transition-all cursor-pointer opacity-80 hover:opacity-100"
+        className="absolute left-2 top-1/2 -translate-y-1/2 z-20 w-8 h-8 rounded-full bg-crm-g800/70 hover:bg-crm-g800 text-white flex items-center justify-center shadow-lg transition-all cursor-pointer opacity-80 hover:opacity-100"
         title="اسکرول به چپ"
       >
         <ChevronLeft className="w-5 h-5" />
@@ -224,7 +224,7 @@ export default function PipelineEditView({
       {/* Floating horizontal navigation arrow on the Right edge (> as seen in Images 2 & 3) */}
       <button
         onClick={() => handleScroll('right')}
-        className="absolute right-2 top-1/2 -translate-y-1/2 z-20 w-8 h-8 rounded-full bg-slate-800/70 hover:bg-slate-800 text-white flex items-center justify-center shadow-lg transition-all cursor-pointer opacity-80 hover:opacity-100"
+        className="absolute right-2 top-1/2 -translate-y-1/2 z-20 w-8 h-8 rounded-full bg-crm-g800/70 hover:bg-crm-g800 text-white flex items-center justify-center shadow-lg transition-all cursor-pointer opacity-80 hover:opacity-100"
         title="اسکرول به راست"
       >
         <ChevronRight className="w-5 h-5" />
@@ -274,22 +274,22 @@ export default function PipelineEditView({
                         />
                       )}
                     </svg>
-                    <span className="relative z-10 px-3 text-xs font-bold text-slate-700 truncate max-w-[220px]">
+                    <span className="relative z-10 px-3 text-xs font-bold text-crm-g700 truncate max-w-[220px]">
                       {stage.title}
                     </span>
                   </div>
 
                   {/* Stage Edit Card (Matching Images 2 & 3 exactly) */}
-                  <div className="bg-white rounded-md border border-slate-200 shadow-xs p-3.5 space-y-3.5">
+                  <div className="bg-white rounded-md border border-crm-g200 shadow-xs p-3.5 space-y-3.5">
                     {/* عنوان مرحله */}
                     <div>
-                      <div className="flex items-center justify-between text-slate-600 mb-1.5 text-xs">
+                      <div className="flex items-center justify-between text-crm-g600 mb-1.5 text-xs">
                         <div className="flex items-center gap-1.5 font-bold">
-                          <Edit2 className="w-3.5 h-3.5 text-slate-500" />
+                          <Edit2 className="w-3.5 h-3.5 text-crm-g500" />
                           <span>عنوان مرحله</span>
                         </div>
                         <span
-                          className="text-slate-400 cursor-pointer"
+                          className="text-crm-g400 cursor-pointer"
                           title="نام این مرحله از فرآیند کاریز"
                         >
                           <Info className="w-3.5 h-3.5" />
@@ -299,19 +299,19 @@ export default function PipelineEditView({
                         type="text"
                         value={stage.title}
                         onChange={(e) => handleUpdateStage(stage.id, 'title', e.target.value)}
-                        className="w-full text-xs p-2 border border-slate-300 rounded focus:outline-none focus:border-teal-500 text-right font-medium"
+                        className="w-full text-xs p-2 border border-crm-g300 rounded focus:outline-none focus:border-crm-brand text-right font-medium"
                       />
                     </div>
 
                     {/* توضیحات مرحله */}
                     <div>
-                      <div className="flex items-center justify-between text-slate-600 mb-1.5 text-xs">
+                      <div className="flex items-center justify-between text-crm-g600 mb-1.5 text-xs">
                         <div className="flex items-center gap-1.5 font-bold">
-                          <List className="w-3.5 h-3.5 text-slate-500" />
+                          <List className="w-3.5 h-3.5 text-crm-g500" />
                           <span>توضیحات مرحله</span>
                         </div>
                         <span
-                          className="text-slate-400 cursor-pointer"
+                          className="text-crm-g400 cursor-pointer"
                           title="راهنما و شرح وظایف این مرحله برای کارشناسان فروش"
                         >
                           <Info className="w-3.5 h-3.5" />
@@ -324,19 +324,19 @@ export default function PipelineEditView({
                           handleUpdateStage(stage.id, 'description', e.target.value)
                         }
                         placeholder="توضیحات اختیاری..."
-                        className="w-full text-xs p-2 border border-slate-300 rounded focus:outline-none focus:border-teal-500 text-right resize-none"
+                        className="w-full text-xs p-2 border border-crm-g300 rounded focus:outline-none focus:border-crm-brand text-right resize-none"
                       />
                     </div>
 
                     {/* احتمال موفقیت معامله */}
                     <div>
-                      <div className="flex items-center justify-between text-slate-600 mb-1.5 text-xs">
+                      <div className="flex items-center justify-between text-crm-g600 mb-1.5 text-xs">
                         <div className="flex items-center gap-1.5 font-bold">
-                          <Scale className="w-3.5 h-3.5 text-slate-500" />
+                          <Scale className="w-3.5 h-3.5 text-crm-g500" />
                           <span>احتمال موفقیت معامله</span>
                         </div>
                         <span
-                          className="text-slate-400 cursor-pointer"
+                          className="text-crm-g400 cursor-pointer"
                           title="درصد احتمال بستن موفق معامله در این مرحله"
                         >
                           <Info className="w-3.5 h-3.5" />
@@ -350,17 +350,17 @@ export default function PipelineEditView({
                         onChange={(e) =>
                           handleUpdateStage(stage.id, 'successRate', Number(e.target.value))
                         }
-                        className="w-full text-xs p-2 border border-slate-300 rounded focus:outline-none focus:border-teal-500 text-center font-mono font-bold"
+                        className="w-full text-xs p-2 border border-crm-g300 rounded focus:outline-none focus:border-crm-brand text-center font-mono font-bold"
                       />
                     </div>
 
                     {/* شاخص راکد */}
-                    <div className="flex items-center justify-between pt-1 border-t border-slate-100 text-xs text-slate-700">
+                    <div className="flex items-center justify-between pt-1 border-t border-crm-g100 text-xs text-crm-g700">
                       <div className="flex items-center gap-1.5 font-medium">
-                        <Bell className="w-3.5 h-3.5 text-slate-400" />
+                        <Bell className="w-3.5 h-3.5 text-crm-g400" />
                         <span>شاخص راکد</span>
                         <span
-                          className="text-slate-400 cursor-pointer"
+                          className="text-crm-g400 cursor-pointer"
                           title="هشدار راکد ماندن معامله در صورت عدم فعالیت پس از مدت مشخص"
                         >
                           <Info className="w-3 h-3" />
@@ -376,7 +376,7 @@ export default function PipelineEditView({
                           )
                         }
                         className={`w-9 h-5 flex items-center rounded-full p-0.5 transition-colors cursor-pointer ${
-                          stage.stagnantIndicator ? 'bg-[#ea580c]' : 'bg-slate-300'
+                          stage.stagnantIndicator ? 'bg-[#ea580c]' : 'bg-crm-g300'
                         }`}
                       >
                         <div
@@ -388,12 +388,12 @@ export default function PipelineEditView({
                     </div>
 
                     {/* شاخص فاسد */}
-                    <div className="flex items-center justify-between text-xs text-slate-700">
+                    <div className="flex items-center justify-between text-xs text-crm-g700">
                       <div className="flex items-center gap-1.5 font-medium">
-                        <Bell className="w-3.5 h-3.5 text-slate-400" />
+                        <Bell className="w-3.5 h-3.5 text-crm-g400" />
                         <span>شاخص فاسد</span>
                         <span
-                          className="text-slate-400 cursor-pointer"
+                          className="text-crm-g400 cursor-pointer"
                           title="علامت‌گذاری معامله به عنوان فاسد در صورت گذشت زمان زیاد بدون نتیجه"
                         >
                           <Info className="w-3 h-3" />
@@ -405,7 +405,7 @@ export default function PipelineEditView({
                           handleUpdateStage(stage.id, 'rottenIndicator', !stage.rottenIndicator)
                         }
                         className={`w-9 h-5 flex items-center rounded-full p-0.5 transition-colors cursor-pointer ${
-                          stage.rottenIndicator ? 'bg-[#ea580c]' : 'bg-slate-300'
+                          stage.rottenIndicator ? 'bg-[#ea580c]' : 'bg-crm-g300'
                         }`}
                       >
                         <div
@@ -418,10 +418,10 @@ export default function PipelineEditView({
 
                     {/* حذف مرحله (برای مراحل قابل حذف، مثل مرحله ۳ در تصاویر ۲ و ۳) */}
                     {stages.length > 1 && (
-                      <div className="pt-2 border-t border-slate-100 flex justify-center">
+                      <div className="pt-2 border-t border-crm-g100 flex justify-center">
                         <button
                           onClick={() => handleDeleteStage(stage.id)}
-                          className="w-full border border-red-500 text-red-600 hover:bg-red-50 py-1.5 rounded text-xs font-semibold transition-colors cursor-pointer"
+                          className="w-full border border-crm-danger text-crm-danger hover:bg-crm-danger-soft py-1.5 rounded text-xs font-semibold transition-colors cursor-pointer"
                         >
                           حذف مرحله
                         </button>
@@ -434,7 +434,7 @@ export default function PipelineEditView({
                 <div className="h-10 flex items-center justify-center px-1">
                   <button
                     onClick={() => handleAddStage(index + 1)}
-                    className="w-6 h-6 rounded-full bg-white border border-slate-300 hover:border-teal-500 text-slate-400 hover:text-teal-600 flex items-center justify-center shadow-xs transition-colors cursor-pointer text-xs"
+                    className="w-6 h-6 rounded-full bg-white border border-crm-g300 hover:border-crm-brand text-crm-g400 hover:text-crm-brand-hover flex items-center justify-center shadow-xs transition-colors cursor-pointer text-xs"
                     title="افزودن مرحله جدید در این جایگاه"
                   >
                     <Plus className="w-3.5 h-3.5" />
@@ -446,18 +446,18 @@ export default function PipelineEditView({
 
           {/* The Add Stage Box on the left side (Directly matching Images 2 & 3!) */}
           <div className="w-[280px] flex-shrink-0 flex flex-col">
-            <div className="h-10 border border-dashed border-slate-300 rounded-t-md bg-white/70 flex items-center justify-center text-xs font-bold text-slate-500 mb-3">
+            <div className="h-10 border border-dashed border-crm-g300 rounded-t-md bg-white/70 flex items-center justify-center text-xs font-bold text-crm-g500 mb-3">
               + افزودن مرحله جدید
             </div>
 
-            <div className="bg-white/80 border border-slate-200 rounded-md p-6 flex flex-col items-center justify-center text-center space-y-4 min-h-[380px]">
-              <p className="text-xs text-slate-500 leading-relaxed max-w-[200px]">
+            <div className="bg-white/80 border border-crm-g200 rounded-md p-6 flex flex-col items-center justify-center text-center space-y-4 min-h-[380px]">
+              <p className="text-xs text-crm-g500 leading-relaxed max-w-[200px]">
                 مراحل یک کاریز گام‌های فرآیند فروش شما را نمایش می‌دهد.
               </p>
 
               <button
                 onClick={() => handleAddStage()}
-                className="bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-700 px-4 py-2 rounded-md text-xs font-bold transition-colors cursor-pointer"
+                className="bg-crm-g100 hover:bg-crm-g200 border border-crm-g300 text-crm-g700 px-4 py-2 rounded-md text-xs font-bold transition-colors cursor-pointer"
               >
                 افزودن مرحله جدید
               </button>

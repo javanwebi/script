@@ -60,7 +60,7 @@ export default function SettingsView({
 
   return (
     <div
-      className="flex-1 flex h-full min-h-screen bg-[#f4f6f9] text-right font-sans overflow-hidden select-none"
+      className="flex-1 flex h-full min-h-screen bg-[#F6F6F7] text-right font-sans overflow-hidden select-none"
       dir="rtl"
     >
       <SettingsSidebar

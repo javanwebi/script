@@ -42,7 +42,7 @@ export default function ReportActivitiesView({
     };
 
     return [
-      buildCat('تماس تلفنی ورودی و خروجی', PhoneCall, '#009688', (a) =>
+      buildCat('تماس تلفنی ورودی و خروجی', PhoneCall, '#E56B1E', (a) =>
         String(a.type || a.title || '').includes('تماس')
       ),
       buildCat('پیامک هوشمند و سیستمی', MessageSquare, '#0284c7', (a) =>
@@ -54,7 +54,7 @@ export default function ReportActivitiesView({
       buildCat('جلسات کاری حضوری و آنلاین', Calendar, '#f59e0b', (a) =>
         String(a.type || a.title || '').includes('جلسه')
       ),
-      buildCat('وظایف، پیگیری و تسک‌ها', CheckSquare, '#10b981', (a) => {
+      buildCat('وظایف، پیگیری و تسک‌ها', CheckSquare, '#2F7D57', (a) => {
         const t = String(a.type || a.title || '');
         return (
           !t.includes('تماس') &&
@@ -87,19 +87,19 @@ export default function ReportActivitiesView({
   const maxCount = Math.max(...activityCategories.map((a) => a.count), 1);
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs p-5 sm:p-6 space-y-6">
+    <div className="bg-white rounded-2xl border border-crm-g200 shadow-2xs p-5 sm:p-6 space-y-6">
       {/* Header & Controls */}
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 pb-4">
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-crm-g100 pb-4">
         <div>
           <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-lg bg-teal-50 text-[#009688] flex items-center justify-center">
+            <div className="w-8 h-8 rounded-lg bg-crm-brand-soft text-[#E56B1E] flex items-center justify-center">
               <Activity className="w-4 h-4" />
             </div>
             <div>
-              <h3 className="font-bold text-slate-900 text-sm">
+              <h3 className="font-bold text-crm-g900 text-sm">
                 گزارش فعالیت‌ها و تعاملات فروش (Activities & Engagements)
               </h3>
-              <p className="text-xs text-slate-500 mt-0.5">
+              <p className="text-xs text-crm-g500 mt-0.5">
                 بررسی حجم تماس‌ها، پیامک‌ها، جلسات و نرخ انجام وظایف تیم پیگیری دیدار
               </p>
             </div>
@@ -107,12 +107,12 @@ export default function ReportActivitiesView({
         </div>
 
         {/* View Mode Toggles */}
-        <div className="bg-slate-100 p-0.5 rounded-lg flex items-center text-xs text-slate-600">
+        <div className="bg-crm-g100 p-0.5 rounded-lg flex items-center text-xs text-crm-g600">
           <button
             type="button"
             onClick={() => setViewMode('bar')}
             className={`p-1.5 rounded-md transition-all cursor-pointer ${
-              viewMode === 'bar' ? 'bg-white text-[#009688] shadow-2xs' : 'hover:text-slate-900'
+              viewMode === 'bar' ? 'bg-white text-[#E56B1E] shadow-2xs' : 'hover:text-crm-g900'
             }`}
             title="نمودار ستونی"
           >
@@ -122,7 +122,7 @@ export default function ReportActivitiesView({
             type="button"
             onClick={() => setViewMode('donut')}
             className={`p-1.5 rounded-md transition-all cursor-pointer ${
-              viewMode === 'donut' ? 'bg-white text-[#009688] shadow-2xs' : 'hover:text-slate-900'
+              viewMode === 'donut' ? 'bg-white text-[#E56B1E] shadow-2xs' : 'hover:text-crm-g900'
             }`}
             title="نمودار سهمی"
           >
@@ -132,7 +132,7 @@ export default function ReportActivitiesView({
             type="button"
             onClick={() => setViewMode('table')}
             className={`p-1.5 rounded-md transition-all cursor-pointer ${
-              viewMode === 'table' ? 'bg-white text-[#009688] shadow-2xs' : 'hover:text-slate-900'
+              viewMode === 'table' ? 'bg-white text-[#E56B1E] shadow-2xs' : 'hover:text-crm-g900'
             }`}
             title="جدول داده‌ها"
           >
@@ -143,27 +143,27 @@ export default function ReportActivitiesView({
 
       {/* Summary Stats */}
       <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
-        <div className="bg-slate-50 border border-slate-200 p-3.5 rounded-xl space-y-1">
-          <span className="text-[11px] text-slate-500">کل فعالیت‌های ثبت‌شده</span>
-          <div className="text-base font-black text-slate-900 font-mono">
+        <div className="bg-crm-g50 border border-crm-g200 p-3.5 rounded-xl space-y-1">
+          <span className="text-[11px] text-crm-g500">کل فعالیت‌های ثبت‌شده</span>
+          <div className="text-base font-black text-crm-g900 font-mono">
             {toPersianDigits(formatPersianNumber(totalActivities))}
           </div>
         </div>
-        <div className="bg-emerald-50/50 border border-emerald-200/70 p-3.5 rounded-xl space-y-1">
-          <span className="text-[11px] text-slate-500">انجام شده موفق</span>
-          <div className="text-base font-black text-emerald-700 font-mono">
+        <div className="bg-crm-success-soft/50 border border-crm-success-soft/70 p-3.5 rounded-xl space-y-1">
+          <span className="text-[11px] text-crm-g500">انجام شده موفق</span>
+          <div className="text-base font-black text-crm-success font-mono">
             {toPersianDigits(formatPersianNumber(totalCompleted))}
           </div>
         </div>
-        <div className="bg-rose-50/50 border border-rose-200/70 p-3.5 rounded-xl space-y-1">
-          <span className="text-[11px] text-slate-500">معوقه و به تعویق افتاده</span>
-          <div className="text-base font-black text-rose-700 font-mono">
+        <div className="bg-crm-danger-soft/50 border border-crm-danger-soft/70 p-3.5 rounded-xl space-y-1">
+          <span className="text-[11px] text-crm-g500">معوقه و به تعویق افتاده</span>
+          <div className="text-base font-black text-crm-danger font-mono">
             {toPersianDigits(formatPersianNumber(totalOverdue))}
           </div>
         </div>
-        <div className="bg-blue-50/50 border border-blue-200/70 p-3.5 rounded-xl space-y-1">
-          <span className="text-[11px] text-slate-500">برنامه‌ریزی شده آینده</span>
-          <div className="text-base font-black text-blue-700 font-mono">
+        <div className="bg-crm-info-soft/50 border border-crm-info-soft/70 p-3.5 rounded-xl space-y-1">
+          <span className="text-[11px] text-crm-g500">برنامه‌ریزی شده آینده</span>
+          <div className="text-base font-black text-crm-info font-mono">
             {toPersianDigits(formatPersianNumber(totalPlanned))}
           </div>
         </div>
@@ -178,23 +178,23 @@ export default function ReportActivitiesView({
             const completionRate = Math.round((act.completed / act.count) * 100);
 
             return (
-              <div key={act.title} className="space-y-1.5 p-2 rounded-xl hover:bg-slate-50 transition-colors">
+              <div key={act.title} className="space-y-1.5 p-2 rounded-xl hover:bg-crm-g50 transition-colors">
                 <div className="flex items-center justify-between text-xs">
                   <div className="flex items-center gap-2">
-                    <Icon className="w-3.5 h-3.5 text-slate-500" />
-                    <span className="font-bold text-slate-800">{act.title}</span>
+                    <Icon className="w-3.5 h-3.5 text-crm-g500" />
+                    <span className="font-bold text-crm-g800">{act.title}</span>
                   </div>
                   <div className="flex items-center gap-3 font-mono">
-                    <span className="font-bold text-slate-900">
+                    <span className="font-bold text-crm-g900">
                       {toPersianDigits(act.count)} عدد
                     </span>
-                    <span className="bg-teal-50 text-[#009688] font-bold px-2 py-0.5 rounded text-[10px]">
+                    <span className="bg-crm-brand-soft text-[#E56B1E] font-bold px-2 py-0.5 rounded text-[10px]">
                       %{toPersianDigits(completionRate)} تحقق
                     </span>
                   </div>
                 </div>
 
-                <div className="w-full bg-slate-100 h-3 rounded-full overflow-hidden flex">
+                <div className="w-full bg-crm-g100 h-3 rounded-full overflow-hidden flex">
                   <div
                     className="h-full rounded-full transition-all duration-500"
                     style={{
@@ -213,7 +213,7 @@ export default function ReportActivitiesView({
       {viewMode === 'donut' && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-center py-3">
           <div className="flex flex-col items-center justify-center p-4">
-            <div className="relative w-48 h-48 rounded-full border-8 border-slate-100 flex items-center justify-center shadow-inner">
+            <div className="relative w-48 h-48 rounded-full border-8 border-crm-g100 flex items-center justify-center shadow-inner">
               <div
                 className="absolute inset-0 rounded-full"
                 style={{
@@ -229,11 +229,11 @@ export default function ReportActivitiesView({
                 }}
               />
               <div className="text-center z-10 space-y-0.5">
-                <span className="text-[10px] text-slate-400 block">کل تعاملات</span>
-                <span className="text-sm font-black text-slate-800 font-mono block">
+                <span className="text-[10px] text-crm-g400 block">کل تعاملات</span>
+                <span className="text-sm font-black text-crm-g800 font-mono block">
                   {toPersianDigits(totalActivities)}
                 </span>
-                <span className="text-[10px] text-emerald-600 font-bold block">
+                <span className="text-[10px] text-crm-success font-bold block">
                   %{toPersianDigits(Math.round((totalCompleted / totalActivities) * 100))} انجام شده
                 </span>
               </div>
@@ -244,7 +244,7 @@ export default function ReportActivitiesView({
             {activityCategories.map((item) => (
               <div
                 key={item.title}
-                className="p-3 bg-slate-50 hover:bg-slate-100 rounded-xl border border-slate-200/80 transition-all flex items-center justify-between"
+                className="p-3 bg-crm-g50 hover:bg-crm-g100 rounded-xl border border-crm-g200/80 transition-all flex items-center justify-between"
               >
                 <div className="flex items-center gap-2.5">
                   <span
@@ -252,20 +252,20 @@ export default function ReportActivitiesView({
                     style={{ backgroundColor: item.color }}
                   />
                   <div>
-                    <span className="font-bold text-slate-900 text-xs block">
+                    <span className="font-bold text-crm-g900 text-xs block">
                       {item.title}
                     </span>
-                    <span className="text-[10px] text-slate-400 font-mono">
+                    <span className="text-[10px] text-crm-g400 font-mono">
                       {toPersianDigits(item.completed)} انجام شده / {toPersianDigits(item.overdue)} معوقه
                     </span>
                   </div>
                 </div>
 
                 <div className="text-left font-mono">
-                  <span className="font-black text-slate-900 text-xs block">
+                  <span className="font-black text-crm-g900 text-xs block">
                     {toPersianDigits(item.count)}
                   </span>
-                  <span className="text-[10px] text-slate-500 font-bold">
+                  <span className="text-[10px] text-crm-g500 font-bold">
                     %{toPersianDigits(Math.round((item.count / totalActivities) * 100))}
                   </span>
                 </div>
@@ -280,7 +280,7 @@ export default function ReportActivitiesView({
         <div className="overflow-x-auto">
           <table className="w-full text-xs text-right">
             <thead>
-              <tr className="border-b border-slate-200 text-slate-500 font-bold bg-slate-50/80">
+              <tr className="border-b border-crm-g200 text-crm-g500 font-bold bg-crm-g50/80">
                 <th className="p-3">نوع فعالیت</th>
                 <th className="p-3">کل ثبت شده</th>
                 <th className="p-3">انجام شده</th>
@@ -289,23 +289,23 @@ export default function ReportActivitiesView({
                 <th className="p-3">نرخ موفقیت</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-crm-g100">
               {activityCategories.map((act) => {
                 const completionRate = Math.round((act.completed / act.count) * 100);
                 const Icon = act.icon;
 
                 return (
-                  <tr key={act.title} className="hover:bg-slate-50 transition-colors">
-                    <td className="p-3 font-bold text-slate-900 flex items-center gap-2">
-                      <Icon className="w-4 h-4 text-slate-500" />
+                  <tr key={act.title} className="hover:bg-crm-g50 transition-colors">
+                    <td className="p-3 font-bold text-crm-g900 flex items-center gap-2">
+                      <Icon className="w-4 h-4 text-crm-g500" />
                       <span>{act.title}</span>
                     </td>
-                    <td className="p-3 font-mono text-slate-800">{toPersianDigits(act.count)}</td>
-                    <td className="p-3 font-mono font-bold text-emerald-700">{toPersianDigits(act.completed)}</td>
-                    <td className="p-3 font-mono font-bold text-rose-700">{toPersianDigits(act.overdue)}</td>
-                    <td className="p-3 font-mono text-blue-700">{toPersianDigits(act.planned)}</td>
+                    <td className="p-3 font-mono text-crm-g800">{toPersianDigits(act.count)}</td>
+                    <td className="p-3 font-mono font-bold text-crm-success">{toPersianDigits(act.completed)}</td>
+                    <td className="p-3 font-mono font-bold text-crm-danger">{toPersianDigits(act.overdue)}</td>
+                    <td className="p-3 font-mono text-crm-info">{toPersianDigits(act.planned)}</td>
                     <td className="p-3">
-                      <span className="bg-teal-50 text-[#009688] font-bold px-2.5 py-1 rounded text-xs font-mono">
+                      <span className="bg-crm-brand-soft text-[#E56B1E] font-bold px-2.5 py-1 rounded text-xs font-mono">
                         %{toPersianDigits(completionRate)}
                       </span>
                     </td>

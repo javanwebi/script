@@ -45,6 +45,7 @@ test('the production mount exposes a guarded opt-in Sepidyar customer import', (
     'GET /api/crm/sepidar/resources/:resource',
     'GET /api/crm/sepidar/stock',
     'GET /api/crm/sepidyar-v1/resources/:resource',
+    'GET /api/crm/sepidyar-v1/sales-documents',
     'GET /api/crm/sepidyar-v1/status',
     'POST /api/crm/contacts/:id/sepidar/link',
     'POST /api/crm/sepidar/login-import',

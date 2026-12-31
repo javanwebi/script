@@ -1,3 +1,5 @@
+import { assertOrderStatusTransition, OrderWorkflowError } from '../orderWorkflow.ts';
+import { orderFinancialEvidence } from '../orderFinancialEvidence.ts';
 import { isProformaExpired, orderFinancialStatus, rialValue, verifiedPaymentTotal } from '../salesLifecycle.ts';
 import {checkSepidarSale,sepidarSalesRequired} from '../sepidarSalesGate.ts';
 import { Router } from 'express';
@@ -657,7 +659,7 @@ export function createOperationsRouter(): Router {
   });
 
   // Create order from approved proforma (strictly prevents duplicate orders for same proforma)
-  router.post('/api/crm/orders/from-proforma/:proformaId', requireStaffAuth, requirePermission('orders', 'create'), async (req, res) => {
+  router.post('/api/crm/orders/from-proforma/:proformaId', requireStaffAuth, requirePermission('orders', 'create'), async (req, res, next) => {
     const ctx = req.staffAuth!;
     const db = crmRepo.read();
     const pf = db.proformas.find((p) => p.id === req.params.proformaId);
@@ -702,8 +704,14 @@ export function createOperationsRouter(): Router {
     const now = new Date().toISOString();
     let createdOrder!: OrderRecord;
 
-    crmRepo.update((d) => {
-      const targetPf = d.proformas.find((p) => p.id === pf.id)!;
+    try { await crmRepo.update((d) => {
+      const targetPf = d.proformas.find((p) => p.id === pf.id);
+      if(!targetPf) throw new OrderWorkflowError(404,'PROFORMA_NOT_FOUND','پیش‌فاکتور یافت نشد.');
+      if(d.orders.some(o=>o.proformaId===targetPf.id&&o.status!=='cancelled')) throw new OrderWorkflowError(409,'DUPLICATE_ORDER_PREVENTED','برای این پیش‌فاکتور قبلاً سفارش ثبت شده است.');
+      if(!['customer_approved','payment_completed'].includes(targetPf.status)||(targetPf.status!=='payment_completed'&&isProformaExpired(targetPf))) throw new OrderWorkflowError(409,'PROFORMA_APPROVAL_REQUIRED','وضعیت یا اعتبار پیش‌فاکتور تغییر کرده است.');
+      if(targetPf.updatedAt!==pf.updatedAt || targetPf.externalRevision!==pf.externalRevision) throw new OrderWorkflowError(409,'PROFORMA_CHANGED','پیش‌فاکتور تغییر کرده است؛ اطلاعات را دوباره بررسی کنید.');
+      const currentContact=targetPf.contactId?d.contacts.find(c=>c.id===targetPf.contactId):undefined;
+      if((selectedPaymentMethod==='credit'||selectedPaymentMethod==='check')&&!currentContact?.paymentProfile?.allowedMethods?.includes(selectedPaymentMethod)) throw new OrderWorkflowError(422,'CUSTOMER_PAYMENT_PERMISSION_REQUIRED','شرایط پرداخت مشتری تغییر کرده است.');
       const orderSeq = d.orders.length + 3001;
       const orderItems: OrderItemRecord[] = targetPf.items.map((it) => ({
         ...it,
@@ -796,29 +804,32 @@ export function createOperationsRouter(): Router {
           relatedDealId: targetPf.dealId,
         });
       }
-    });
+    }); } catch(err) { if(err instanceof OrderWorkflowError) return res.status(err.httpStatus).json({ok:false,code:err.code,error:err.message}); return next(err); }
 
     res.status(201).json({ ok: true, data: createdOrder });
   });
 
-  router.patch('/api/crm/orders/:id', requireStaffAuth, requirePermission('orders', 'edit'), (req, res) => {
+  router.patch('/api/crm/orders/:id', requireStaffAuth, requirePermission('orders', 'edit'), async (req, res) => {
     const ctx = req.staffAuth!;
-    const db = crmRepo.read();
-    const target = db.orders.find((o) => o.id === req.params.id);
-    if (!target) return res.status(404).json({ ok: false, error: 'سفارش یافت نشد.' });
+    const body = req.body || {};
 
-    // Fulfillment must be derived from its dedicated supply/shipment workflows.
-    if(
-      (req.body?.supplyStatus!==undefined&&req.body.supplyStatus!==target.supplyStatus)||
-      (req.body?.shippingStatus!==undefined&&req.body.shippingStatus!==target.shippingStatus)||
-      (req.body?.status==='completed'&&target.status!=='completed')) {
-      return res.status(409).json({ok:false,code:'ORDER_WORKFLOW_REQUIRED',error:'وضعیت تأمین و تحویل باید از مسیر انبار و مرسوله ثبت شود.'});
+    // Ownership: these axes are changed only by their dedicated workflows, never by PATCH.
+    const forbiddenAxes = ['financialStatus', 'supplyStatus', 'shippingStatus'].filter((k) => body[k] !== undefined);
+    if (forbiddenAxes.length) {
+      return res.status(409).json({
+        ok: false,
+        code: 'ORDER_WORKFLOW_REQUIRED',
+        error: 'وضعیت مالی، تأمین و ارسال فقط از مسیرهای اختصاصی (پرداخت/اعتبار، انبار، مرسوله) تغییر می‌کند.',
+        fields: forbiddenAxes,
+      });
     }
 
     // Lock price/quantity unless user has explicit approve permission
+    const preliminary = crmRepo.read().orders.find((o) => o.id === req.params.id);
+    if (!preliminary) return res.status(404).json({ ok: false, error: 'سفارش یافت نشد.' });
     if (
-      target.priceLocked &&
-      (req.body?.items !== undefined || req.body?.payableAmount !== undefined) &&
+      preliminary.priceLocked &&
+      (body.items !== undefined || body.payableAmount !== undefined) &&
       !ctx.isSuperAdmin &&
       !hasStaffPermission(ctx, 'orders', 'approve')
     ) {
@@ -830,28 +841,51 @@ export function createOperationsRouter(): Router {
     }
 
     let updated!: OrderRecord;
-    crmRepo.update((d) => {
-      const o = d.orders.find((item) => item.id === req.params.id)!;
-      const patch = req.body || {};
-      if (patch.agreedDeliveryDate !== undefined) o.agreedDeliveryDate = patch.agreedDeliveryDate;
-      if (patch.requestedDeliveryDate !== undefined) o.requestedDeliveryDate = patch.requestedDeliveryDate;
-      if (patch.deliveryAddress !== undefined) o.deliveryAddress = String(patch.deliveryAddress);
-      if (patch.recipientName !== undefined) o.recipientName = String(patch.recipientName);
-      if (patch.recipientPhone !== undefined) o.recipientPhone = String(patch.recipientPhone);
-      if (patch.supplyStatus !== undefined) o.supplyStatus = patch.supplyStatus;
-      if (patch.shippingStatus !== undefined) o.shippingStatus = patch.shippingStatus;
-      if (patch.status !== undefined) o.status = patch.status;
-      if (patch.notes !== undefined) o.notes = String(patch.notes);
-      o.updatedAt = new Date().toISOString();
-      o.revision = (o.revision || 1) + 1;
-      o.history.unshift({
-        id: `ohist-${crypto.randomUUID()}`,
-        action: `بروزرسانی سفارش (${o.status} / تامین: ${o.supplyStatus} / ارسال: ${o.shippingStatus})`,
-        actor: ctx.user.fullName,
-        timestamp: formatPersianDateTime(),
+    try {
+      // Validation and write happen in the same transactional mutator, against the latest snapshot.
+      await crmRepo.update((d) => {
+        const o = d.orders.find((item) => item.id === req.params.id);
+        if (!o) throw new OrderWorkflowError(404, 'ORDER_NOT_FOUND', 'سفارش یافت نشد.');
+
+        if (body.status !== undefined && body.status !== o.status) {
+          const proforma = o.proformaId ? d.proformas.find((p) => p.id === o.proformaId) : undefined;
+          const hasActiveShipments = d.shipments.some((s) => s.orderId === o.id && s.status !== 'cancelled' && s.status !== 'delivered');
+          assertOrderStatusTransition({ order: o, proforma, hasActiveShipments, evidence: orderFinancialEvidence(o, d.payments, d.creditReservations) }, body.status);
+        }
+
+        const now = new Date().toISOString();
+        if (body.agreedDeliveryDate !== undefined) o.agreedDeliveryDate = body.agreedDeliveryDate;
+        if (body.requestedDeliveryDate !== undefined) o.requestedDeliveryDate = body.requestedDeliveryDate;
+        if (body.deliveryAddress !== undefined) o.deliveryAddress = String(body.deliveryAddress);
+        if (body.recipientName !== undefined) o.recipientName = String(body.recipientName);
+        if (body.recipientPhone !== undefined) o.recipientPhone = String(body.recipientPhone);
+        if (body.notes !== undefined) o.notes = String(body.notes);
+        if (body.status !== undefined && body.status !== o.status) {
+          const from = o.status;
+          o.status = body.status;
+          o.history.unshift({
+            id: `ohist-${crypto.randomUUID()}`,
+            action: `تغییر وضعیت سفارش: ${from} → ${body.status}`,
+            actor: ctx.user.fullName,
+            timestamp: formatPersianDateTime(),
+          });
+        }
+        o.updatedAt = now;
+        o.revision = (o.revision || 1) + 1;
+        o.history.unshift({
+          id: `ohist-${crypto.randomUUID()}`,
+          action: `بروزرسانی سفارش (${o.status} / تامین: ${o.supplyStatus} / ارسال: ${o.shippingStatus} / مالی: ${o.financialStatus})`,
+          actor: ctx.user.fullName,
+          timestamp: formatPersianDateTime(),
+        });
+        updated = o;
       });
-      updated = o;
-    });
+    } catch (error) {
+      if (error instanceof OrderWorkflowError) {
+        return res.status(error.httpStatus).json({ ok: false, code: error.code, error: error.message });
+      }
+      throw error;
+    }
 
     res.json({ ok: true, data: updated });
   });
@@ -863,7 +897,7 @@ export function createOperationsRouter(): Router {
     res.json({ ok: true, data: versions });
   });
 
-  router.post('/api/crm/proformas/:id/revision', requireStaffAuth, requirePermission('proformas', 'edit'), (req, res) => {
+  router.post('/api/crm/proformas/:id/revision', requireStaffAuth, requirePermission('proformas', 'edit'), async (req, res, next) => {
     const ctx = req.staffAuth!;
     const db = crmRepo.read();
     const pf = db.proformas.find((p) => p.id === req.params.id);
@@ -875,14 +909,19 @@ export function createOperationsRouter(): Router {
 
     const now = new Date().toISOString();
     const changeReason = String(req.body?.reason || 'ایجاد نسخه اصلاحی و بررسی مجدد قیمت/شرایط').trim();
-    const prevVersionsCount = db.proformaVersions.filter((v) => v.proformaId === pf.id).length;
+    if(!changeReason) return res.status(400).json({ok:false,code:'REVISION_REASON_REQUIRED'});
 
     let snapshot!: ProformaVersionRecord;
     let updatedPf!: ProformaRecord;
-    let revisionErr: string | null = null;
 
-    crmRepo.update((d) => {
-      const target = d.proformas.find((p) => p.id === pf.id)!;
+
+    try { await crmRepo.update((d) => {
+      const target = d.proformas.find((p) => p.id === pf.id);
+      if(!target) throw new OrderWorkflowError(404,'PROFORMA_NOT_FOUND','پیش‌فاکتور یافت نشد.');
+      if(['payment_completed','final_invoice_issued'].includes(target.status)||d.orders.some(o=>o.proformaId===target.id&&o.status!=='cancelled')||d.payments.some(p=>p.proformaId===target.id&&p.verificationStatus==='approved')) throw new OrderWorkflowError(409,'PROFORMA_SETTLED_OR_ORDERED','اصلاح سند دارای سفارش یا پرداخت تأییدشده باید از مسیر مالی انجام شود.');
+      const transitionErr=validateProformaStatusTransition(target.status as any,'proforma_draft');
+      if(transitionErr) throw new OrderWorkflowError(409,'PROFORMA_INVALID_TRANSITION',transitionErr);
+      const prevVersionsCount=d.proformaVersions.filter(v=>v.proformaId===target.id).length;
       snapshot = {
         id: `pfv-${crypto.randomUUID()}`,
         proformaId: target.id,
@@ -905,15 +944,15 @@ export function createOperationsRouter(): Router {
       };
       d.proformaVersions.unshift(snapshot);
 
-      const transitionErr = validateProformaStatusTransition(target.status as any, 'proforma_draft');
-      if (transitionErr) {
-        revisionErr = transitionErr;
-        return;
-      }
       // Re-open proforma as draft so re-approval is mandatory after revision
       target.status = 'proforma_draft';
       target.externalRevision = (target.externalRevision || 1) + 1;
       target.approvedAt = undefined;
+      target.shareToken = undefined;
+      target.sharedAt = undefined;
+      target.customerDecisionNote = undefined;
+      target.customerDecidedAt = undefined;
+      target.selectedPaymentMethod = undefined;
       target.updatedAt = now;
       target.timeline.unshift({
         id: `ptl-${crypto.randomUUID()}`,
@@ -923,10 +962,7 @@ export function createOperationsRouter(): Router {
         details: changeReason,
       });
       updatedPf = target;
-    });
-    if (revisionErr) {
-      return res.status(409).json({ ok: false, code: 'PROFORMA_INVALID_TRANSITION', error: revisionErr });
-    }
+    }); } catch(err) { return next(err); }
 
     res.status(201).json({ ok: true, version: snapshot, proforma: updatedPf });
   });
@@ -968,7 +1004,7 @@ export function createOperationsRouter(): Router {
   });
 
   // Convert currency between TOMAN and IRR safely using documented rounding policy
-  router.post('/api/crm/proformas/:id/convert-currency', requireStaffAuth, requirePermission('proformas', 'edit'), (req, res) => {
+  router.post('/api/crm/proformas/:id/convert-currency', requireStaffAuth, requirePermission('proformas', 'edit'), async (req, res, next) => {
     const ctx = req.staffAuth!;
     const targetCurrency = req.body?.targetCurrency as 'TOMAN' | 'IRR';
     if (targetCurrency !== 'TOMAN' && targetCurrency !== 'IRR') {
@@ -984,11 +1020,11 @@ export function createOperationsRouter(): Router {
         error: 'واحد پول مبدأ پیش‌فاکتور مشخص نیست؛ تبدیل مالی انجام نشد.',
       });
     }
-    if (pf.status === 'customer_approved' || pf.status === 'payment_completed' || pf.status === 'final_invoice_issued') {
+    if (!['draft','proforma_draft','inquiry_new'].includes(pf.status)) {
       return res.status(409).json({
         ok: false,
         code: 'PROFORMA_LOCKED',
-        error: 'پیش‌فاکتور تاییدشده قفل است؛ برای تغییر واحد پول یا قیمت ابتدا نسخه اصلاحی ایجاد کنید.',
+        error: 'پیش‌فاکتور خارج از پیش‌نویس قفل است؛ برای تغییر واحد پول یا قیمت ابتدا نسخه اصلاحی ایجاد کنید.',
       });
     }
     if (pf.currency === targetCurrency) {
@@ -996,8 +1032,11 @@ export function createOperationsRouter(): Router {
     }
 
     let updated!: ProformaRecord;
-    crmRepo.update((d) => {
-      const target = d.proformas.find((p) => p.id === pf.id)!;
+    try { await crmRepo.update((d) => {
+      const target = d.proformas.find((p) => p.id === pf.id);
+      if(!target) throw new OrderWorkflowError(404,'PROFORMA_NOT_FOUND','پیش‌فاکتور یافت نشد.');
+      if(!['draft','proforma_draft','inquiry_new'].includes(target.status)||d.orders.some(o=>o.proformaId===target.id&&o.status!=='cancelled')) throw new OrderWorkflowError(409,'PROFORMA_LOCKED','سند خارج از پیش‌نویس یا دارای سفارش قابل تغییر نیست.');
+      if(target.currency!=='TOMAN'&&target.currency!=='IRR') throw new OrderWorkflowError(409,'PROFORMA_CURRENCY_UNKNOWN','واحد پول مبدأ مشخص نیست.');
       const from = target.currency;
       const convertedItems = target.items.map((it) => ({
         ...it,
@@ -1021,7 +1060,7 @@ export function createOperationsRouter(): Router {
         timestamp: formatPersianDateTime(),
       });
       updated = target;
-    });
+    }); } catch(err) { return next(err); }
     res.json({ ok: true, data: updated });
   });
 
@@ -1217,5 +1256,9 @@ export function createOperationsRouter(): Router {
     res.status(201).json({ ok: true, data: item });
   });
 
+  router.use((err: unknown, _req: any, res: any, next: any) => {
+    if (err instanceof OrderWorkflowError) return res.status(err.httpStatus).json({ ok: false, code: err.code, error: err.message });
+    next(err);
+  });
   return router;
 }

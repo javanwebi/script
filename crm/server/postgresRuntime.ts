@@ -23,8 +23,8 @@ type VersionedSnapshot = {
 
 type RuntimeRepository = Pick<
   PostgresCrmRepository,
-  'readVersioned' | 'update' | 'createBackup' | 'listBackups' | 'restoreBackup' | 'claimWebhookEventId' | 'failWebhookEventIds'
-> & Partial<Pick<PostgresCrmRepository, 'readRevision'>>;
+  'readVersioned' | 'readRevision' | 'update' | 'createBackup' | 'listBackups' | 'restoreBackup' | 'claimWebhookEventId' | 'failWebhookEventIds'
+>;
 
 export class CrmPostgresWriteConflict extends Error {
   public readonly statusCode = 409;
@@ -59,6 +59,19 @@ export function createPostgresCrmRuntime(repository: RuntimeRepository = new Pos
 
   async function loadCachedSnapshot(): Promise<VersionedSnapshot> {
     if (cache && Date.now() - cache.loadedAt < cacheTtlMs) return cache;
+    // Cache expired: check revision before doing a full snapshot read.
+    // If the revision hasn't changed, refresh the TTL without re-reading.
+    if (cache) {
+      try {
+        const currentRevision = await repository.readRevision();
+        if (currentRevision === cache.revision) {
+          cache.loadedAt = Date.now();
+          return cache;
+        }
+      } catch {
+        // Revision check unavailable — fall through to full read.
+      }
+    }
     const generationAtStart = cacheGeneration;
     // Check the cheap transactional revision marker before rebuilding the full
     // relational snapshot. Most reads happen while CRM data is unchanged.

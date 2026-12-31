@@ -74,7 +74,7 @@ test('full CRM source snapshot imports and round-trips across every normalized P
     );
     // The foundation migration creates the other runtime-managed tables, while
     // the durable real-time outbox is an additive migration. Apply both before
-    // asserting the complete 135-table runtime schema.
+    // asserting the complete 149-table runtime schema.
     await database().query(await fs.readFile(path.join(process.cwd(), 'crm', 'database', 'migrations', '010_crm_event_outbox_realtime.sql'), 'utf8'));
     await database().query(await fs.readFile(path.join(process.cwd(), 'crm', 'database', 'migrations', '011_crm_event_outbox_notify_trigger.sql'), 'utf8'));
 
@@ -89,10 +89,10 @@ test('full CRM source snapshot imports and round-trips across every normalized P
     assert.equal(tables.has('customer_sepidar_document_ledger_v1'), false);
     assert.deepEqual((await database().query('SELECT items FROM crm.customer_sepidar_document_ledger_v1')).rows[0].items, [{ quantity: 1 }]);
     const planned = buildRelationalRows(source, rules, tables);
-    assert.equal(planned.orderedTables.length, 131);
+    assert.equal(planned.orderedTables.length, 145);
     assert.equal(CRM_RUNTIME_MANAGED_TABLES.size, 4);
-    assert.equal(planned.orderedTables.length + CRM_RUNTIME_MANAGED_TABLES.size, 135);
-    assert.equal(tables.size, 135);
+    assert.equal(planned.orderedTables.length + CRM_RUNTIME_MANAGED_TABLES.size, 149);
+    assert.equal(tables.size, 149);
     const classifiedTables = new Set([...planned.orderedTables, ...CRM_RUNTIME_MANAGED_TABLES]);
     assert.deepEqual([...tables.keys()].filter(table => !classifiedTables.has(table)), []);
     const runtimeManagedRows: Record<string, number> = {};
@@ -129,7 +129,7 @@ test('full CRM source snapshot imports and round-trips across every normalized P
     assert.equal(scoped.snapshot.priceListItems.length, 0);
     assert.ok(scopedSelects < reloaded.orderedSpecs.length / 2, 'root replacement must not read unrelated CRM tables');
     assert.equal(await new PostgresCrmRepository().readRevision(), reloaded.revision);
-    assert.equal(reloaded.orderedSpecs.length + CRM_RUNTIME_MANAGED_TABLES.size, 135);
+    assert.equal(reloaded.orderedSpecs.length + CRM_RUNTIME_MANAGED_TABLES.size, 149);
     // Contact rows are normalized from the complete relational plan; use its
     // authoritative count rather than the legacy root-array length.
     assert.equal(reloaded.snapshot.contacts.length, planned.counts.contacts);

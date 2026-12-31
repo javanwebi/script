@@ -83,29 +83,29 @@ export default function AddSMSAutomationModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs transition-opacity animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-crm-g900/60 backdrop-blur-xs transition-opacity animate-in fade-in duration-200">
       <div
-        className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-xl overflow-hidden flex flex-col text-right"
+        className="bg-white rounded-2xl shadow-2xl border border-crm-g200 w-full max-w-xl overflow-hidden flex flex-col text-right"
         dir="rtl"
       >
         {/* Header */}
-        <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
+        <div className="px-6 py-4 border-b border-crm-g100 flex items-center justify-between bg-crm-g50/70">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-purple-50 border border-purple-100 flex items-center justify-center text-purple-700 shadow-2xs">
+            <div className="w-10 h-10 rounded-xl bg-crm-info-soft border border-crm-info-soft flex items-center justify-center text-crm-info shadow-2xs">
               <Zap className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-base font-bold text-slate-800">
+              <h3 className="text-base font-bold text-crm-g800">
                 افزودن قانون اتوماسیون پیامکی در کاریز
               </h3>
-              <p className="text-xs text-slate-500 mt-0.5">
+              <p className="text-xs text-crm-g500 mt-0.5">
                 تعریف محرک خودکار برای ارسال آنی پیامک هنگام تغییر وضعیت معامله در کاریز
               </p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
+            className="p-2 text-crm-g400 hover:text-crm-g600 hover:bg-crm-g100 rounded-lg transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -115,13 +115,13 @@ export default function AddSMSAutomationModal({
         <form onSubmit={handleSubmit} className="p-6 space-y-4 text-xs">
           {/* Title */}
           <div className="space-y-1">
-            <label className="font-bold text-slate-700">عنوان قانون اتوماسیون:*</label>
+            <label className="font-bold text-crm-g700">عنوان قانون اتوماسیون:*</label>
             <input
               type="text"
               placeholder="مثال: پیامک خوش‌آمدگویی و صدور فاکتور در کاریز سایت"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              className="w-full text-xs px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:border-teal-600"
+              className="w-full text-xs px-3 py-2 border border-crm-g200 rounded-lg focus:outline-none focus:border-crm-brand-hover"
               required
             />
           </div>
@@ -129,7 +129,7 @@ export default function AddSMSAutomationModal({
           {/* Trigger Condition: Pipeline & Stage */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1">
-              <label className="font-bold text-slate-700">کاریز مربوطه:*</label>
+              <label className="font-bold text-crm-g700">کاریز مربوطه:*</label>
               <select
                 value={selectedPipelineId}
                 onChange={(e) => {
@@ -139,7 +139,7 @@ export default function AddSMSAutomationModal({
                     setSelectedStageId(p.stages[0].id);
                   }
                 }}
-                className="w-full text-xs px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:border-teal-600 bg-white"
+                className="w-full text-xs px-3 py-2 border border-crm-g200 rounded-lg focus:outline-none focus:border-crm-brand-hover bg-white"
               >
                 {pipelines.map((pipe) => (
                   <option key={pipe.id} value={pipe.id}>
@@ -150,11 +150,11 @@ export default function AddSMSAutomationModal({
             </div>
 
             <div className="space-y-1">
-              <label className="font-bold text-slate-700">مرحله کاریز فعال‌کننده (Trigger):*</label>
+              <label className="font-bold text-crm-g700">مرحله کاریز فعال‌کننده (Trigger):*</label>
               <select
                 value={selectedStageId}
                 onChange={(e) => setSelectedStageId(e.target.value)}
-                className="w-full text-xs px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:border-teal-600 bg-white"
+                className="w-full text-xs px-3 py-2 border border-crm-g200 rounded-lg focus:outline-none focus:border-crm-brand-hover bg-white"
               >
                 {stages.map((stage) => (
                   <option key={stage.id} value={stage.id}>
@@ -168,11 +168,11 @@ export default function AddSMSAutomationModal({
           {/* Sender & Recipient */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1">
-              <label className="font-bold text-slate-700">خط ارسال‌کننده:</label>
+              <label className="font-bold text-crm-g700">خط ارسال‌کننده:</label>
               <select
                 value={senderNumber}
                 onChange={(e) => setSenderNumber(e.target.value)}
-                className="w-full text-xs px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:border-teal-600 bg-white"
+                className="w-full text-xs px-3 py-2 border border-crm-g200 rounded-lg focus:outline-none focus:border-crm-brand-hover bg-white"
               >
                 {lines.map((l) => (
                   <option key={l.id} value={l.number}>
@@ -183,11 +183,11 @@ export default function AddSMSAutomationModal({
             </div>
 
             <div className="space-y-1">
-              <label className="font-bold text-slate-700">گیرنده پیامک:</label>
+              <label className="font-bold text-crm-g700">گیرنده پیامک:</label>
               <select
                 value={sendTo}
                 onChange={(e) => setSendTo(e.target.value as any)}
-                className="w-full text-xs px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:border-teal-600 bg-white"
+                className="w-full text-xs px-3 py-2 border border-crm-g200 rounded-lg focus:outline-none focus:border-crm-brand-hover bg-white"
               >
                 <option value="buyer">خریدار / مخاطب معامله</option>
                 <option value="owner">مسئول معامله در دیدار</option>
@@ -197,14 +197,14 @@ export default function AddSMSAutomationModal({
 
           {/* Choose from Template */}
           <div className="space-y-1">
-            <label className="font-bold text-slate-700 flex items-center gap-1">
-              <Sparkles className="w-3.5 h-3.5 text-teal-600" />
+            <label className="font-bold text-crm-g700 flex items-center gap-1">
+              <Sparkles className="w-3.5 h-3.5 text-crm-brand-hover" />
               <span>انتخاب از قالب‌های آماده (اختیاری):</span>
             </label>
             <select
               value={selectedTemplateId}
               onChange={(e) => handleSelectTemplate(e.target.value)}
-              className="w-full text-xs px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:border-teal-600 bg-white"
+              className="w-full text-xs px-3 py-2 border border-crm-g200 rounded-lg focus:outline-none focus:border-crm-brand-hover bg-white"
             >
               <option value="">-- متن اختصاصی خود را بنویسید --</option>
               {templates.map((t) => (
@@ -217,7 +217,7 @@ export default function AddSMSAutomationModal({
 
           {/* Dynamic Tags */}
           <div className="space-y-1">
-            <span className="text-[11px] font-medium text-slate-500">درج متغیر هوشمند:</span>
+            <span className="text-[11px] font-medium text-crm-g500">درج متغیر هوشمند:</span>
             <div className="flex flex-wrap gap-1">
               {[
                 { tag: '{نام_مخاطب}', label: 'نام مخاطب' },
@@ -230,7 +230,7 @@ export default function AddSMSAutomationModal({
                   key={v.tag}
                   type="button"
                   onClick={() => handleInsertVariable(v.tag)}
-                  className="text-[11px] bg-slate-100 hover:bg-teal-50 hover:text-teal-800 text-slate-700 px-2 py-1 rounded-md transition-colors border border-slate-200 cursor-pointer"
+                  className="text-[11px] bg-crm-g100 hover:bg-crm-brand-soft hover:text-crm-brand-hover text-crm-g700 px-2 py-1 rounded-md transition-colors border border-crm-g200 cursor-pointer"
                 >
                   + {v.label}
                 </button>
@@ -240,29 +240,29 @@ export default function AddSMSAutomationModal({
 
           {/* Message Text */}
           <div className="space-y-1">
-            <label className="font-bold text-slate-700">متن پیامک اتوماسیون:*</label>
+            <label className="font-bold text-crm-g700">متن پیامک اتوماسیون:*</label>
             <textarea
               rows={4}
               placeholder="متن پیامک را همراه با متغیرهای پویا اینجا بنویسید..."
               value={message}
               onChange={(e) => setMessage(e.target.value)}
-              className="w-full text-xs p-3 border border-slate-200 rounded-xl focus:outline-none focus:border-teal-600 leading-relaxed"
+              className="w-full text-xs p-3 border border-crm-g200 rounded-xl focus:outline-none focus:border-crm-brand-hover leading-relaxed"
               required
             />
           </div>
 
           {/* Footer Action */}
-          <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-2">
+          <div className="pt-3 border-t border-crm-g100 flex items-center justify-end gap-2">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
+              className="px-4 py-2 text-xs font-semibold text-crm-g600 hover:bg-crm-g100 rounded-xl transition-colors cursor-pointer"
             >
               انصراف
             </button>
             <button
               type="submit"
-              className="px-6 py-2 text-xs font-bold text-white bg-teal-700 hover:bg-teal-800 rounded-xl shadow-xs transition-all cursor-pointer flex items-center gap-1.5"
+              className="px-6 py-2 text-xs font-bold text-white bg-crm-brand-hover hover:bg-crm-brand-hover rounded-xl shadow-xs transition-all cursor-pointer flex items-center gap-1.5"
             >
               <Check className="w-4 h-4" />
               <span>ذخیره و فعال‌سازی قانون</span>

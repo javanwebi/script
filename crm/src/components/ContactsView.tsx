@@ -511,14 +511,14 @@ export default function ContactsView({
   };
 
   return (
-    <div className="flex-1 flex bg-[#f4f6f9] text-slate-800 text-xs overflow-hidden" dir="rtl">
+    <div className="flex-1 flex bg-[#F6F6F7] text-crm-g800 text-xs overflow-hidden" dir="rtl">
       {/* ==================== RIGHT FILTER SIDEBAR ==================== */}
-      <aside className="w-56 bg-white border-l border-slate-200 flex flex-col shrink-0 overflow-y-auto">
-        <div className="p-3 border-b border-slate-200 space-y-2">
+      <aside className="w-56 bg-white border-l border-crm-g200 flex flex-col shrink-0 overflow-y-auto">
+        <div className="p-3 border-b border-crm-g200 space-y-2">
           <button
             type="button"
             onClick={() => setIsAddModalOpen(true)}
-            className="w-full py-2 bg-[#00a86b] hover:bg-[#008f5a] text-white rounded-md text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+            className="w-full py-2 bg-[#2F7D57] hover:bg-[#2F7D57] text-white rounded-md text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             <span>افزودن مشتری / شرکت</span>
@@ -527,7 +527,7 @@ export default function ContactsView({
           <button
             type="button"
             onClick={() => setIsExcelImportOpen(true)}
-            className="w-full py-1.5 bg-white border border-[#009688] text-[#009688] hover:bg-teal-50 rounded-md text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+            className="w-full py-1.5 bg-white border border-[#E56B1E] text-[#E56B1E] hover:bg-crm-brand-soft rounded-md text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
           >
             <Upload className="w-3.5 h-3.5" />
             <span>ایمپورت اکسل مشتریان</span>
@@ -537,8 +537,8 @@ export default function ContactsView({
         <div className="p-3 space-y-4">
           {/* Grade Filter */}
           <div className="space-y-1.5">
-            <div className="font-bold text-slate-800 flex items-center gap-1.5">
-              <Layers className="w-3.5 h-3.5 text-[#009688]" />
+            <div className="font-bold text-crm-g800 flex items-center gap-1.5">
+              <Layers className="w-3.5 h-3.5 text-[#E56B1E]" />
               <span>گرید لیست قیمت</span>
             </div>
             <div className="space-y-0.5">
@@ -550,8 +550,8 @@ export default function ContactsView({
                 }}
                 className={`w-full text-right px-2.5 py-1.5 rounded flex items-center justify-between cursor-pointer ${
                   gradeFilter === 'all'
-                    ? 'bg-teal-50 text-[#00796b] font-bold'
-                    : 'text-slate-600 hover:bg-slate-50'
+                    ? 'bg-crm-brand-soft text-[#CC5C15] font-bold'
+                    : 'text-crm-g600 hover:bg-crm-g50'
                 }`}
               >
                 <span>همه گریدها</span>
@@ -571,8 +571,8 @@ export default function ContactsView({
                     }}
                     className={`w-full text-right px-2.5 py-1.5 rounded flex items-center justify-between cursor-pointer ${
                       gradeFilter === pl.id
-                        ? 'bg-teal-50 text-[#00796b] font-bold'
-                        : 'text-slate-600 hover:bg-slate-50'
+                        ? 'bg-crm-brand-soft text-[#CC5C15] font-bold'
+                        : 'text-crm-g600 hover:bg-crm-g50'
                     }`}
                   >
                     <span>گرید {pl.code}</span>
@@ -586,9 +586,9 @@ export default function ContactsView({
           </div>
 
           {/* Payment Method Filter */}
-          <div className="space-y-1.5 pt-3 border-t border-slate-100">
-            <div className="font-bold text-slate-800 flex items-center gap-1.5">
-              <CreditCard className="w-3.5 h-3.5 text-[#009688]" />
+          <div className="space-y-1.5 pt-3 border-t border-crm-g100">
+            <div className="font-bold text-crm-g800 flex items-center gap-1.5">
+              <CreditCard className="w-3.5 h-3.5 text-[#E56B1E]" />
               <span>روش همکاری مالی</span>
             </div>
             <div className="space-y-0.5">
@@ -607,8 +607,8 @@ export default function ContactsView({
                   }}
                   className={`w-full text-right px-2.5 py-1.5 rounded cursor-pointer ${
                     paymentFilter === opt.id
-                      ? 'bg-teal-50 text-[#00796b] font-bold'
-                      : 'text-slate-600 hover:bg-slate-50'
+                      ? 'bg-crm-brand-soft text-[#CC5C15] font-bold'
+                      : 'text-crm-g600 hover:bg-crm-g50'
                   }`}
                 >
                   {opt.label}
@@ -618,9 +618,9 @@ export default function ContactsView({
           </div>
 
           {/* Portal Status Filter */}
-          <div className="space-y-1.5 pt-3 border-t border-slate-100">
-            <div className="font-bold text-slate-800 flex items-center gap-1.5">
-              <Globe className="w-3.5 h-3.5 text-[#009688]" />
+          <div className="space-y-1.5 pt-3 border-t border-crm-g100">
+            <div className="font-bold text-crm-g800 flex items-center gap-1.5">
+              <Globe className="w-3.5 h-3.5 text-[#E56B1E]" />
               <span>پنل سایت sanatpish.com</span>
             </div>
             <div className="space-y-0.5">
@@ -641,8 +641,8 @@ export default function ContactsView({
                   }}
                   className={`w-full text-right px-2.5 py-1.5 rounded cursor-pointer ${
                     portalFilter === opt.id
-                      ? 'bg-teal-50 text-[#00796b] font-bold'
-                      : 'text-slate-600 hover:bg-slate-50'
+                      ? 'bg-crm-brand-soft text-[#CC5C15] font-bold'
+                      : 'text-crm-g600 hover:bg-crm-g50'
                   }`}
                 >
                   {opt.label}
@@ -652,17 +652,17 @@ export default function ContactsView({
           </div>
 
           {/* Starred Toggle */}
-          <div className="pt-3 border-t border-slate-100">
+          <div className="pt-3 border-t border-crm-g100">
             <button
               type="button"
               onClick={() => setStarredOnly((v) => !v)}
               className={`w-full text-right px-2.5 py-1.5 rounded flex items-center gap-2 cursor-pointer ${
                 starredOnly
-                  ? 'bg-amber-50 text-amber-800 font-bold'
-                  : 'text-slate-600 hover:bg-slate-50'
+                  ? 'bg-crm-warning-soft text-crm-warning font-bold'
+                  : 'text-crm-g600 hover:bg-crm-g50'
               }`}
             >
-              <Star className={`w-3.5 h-3.5 ${starredOnly ? 'fill-amber-500 text-amber-500' : ''}`} />
+              <Star className={`w-3.5 h-3.5 ${starredOnly ? 'fill-crm-warning text-crm-warning' : ''}`} />
               <span>فقط مشتریان نشانه‌دار</span>
             </button>
           </div>
@@ -672,17 +672,17 @@ export default function ContactsView({
       {/* ==================== MAIN CONTACTS WORKSPACE ==================== */}
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         {/* Top Sub-Toolbar */}
-        <div className="bg-white border-b border-slate-200 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 shrink-0">
+        <div className="bg-white border-b border-crm-g200 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 shrink-0">
           <div className="flex flex-wrap items-center gap-3">
             {/* Real Counts & Entity Switcher */}
-            <div className="flex items-center border border-slate-300 rounded-md overflow-hidden divide-x divide-x-reverse divide-slate-200 bg-white">
+            <div className="flex items-center border border-crm-g300 rounded-md overflow-hidden divide-x divide-x-reverse divide-crm-g200 bg-white">
               <button
                 type="button"
                 onClick={() => setEntityFilter('all')}
                 className={`px-3 py-1.5 text-xs font-semibold flex items-center gap-1.5 cursor-pointer ${
                   entityFilter === 'all'
-                    ? 'bg-slate-100 text-slate-900'
-                    : 'text-slate-600 hover:bg-slate-50'
+                    ? 'bg-crm-g100 text-crm-g900'
+                    : 'text-crm-g600 hover:bg-crm-g50'
                 }`}
               >
                 <Building className="w-3.5 h-3.5" />
@@ -693,8 +693,8 @@ export default function ContactsView({
                 onClick={() => setEntityFilter('person')}
                 className={`px-3 py-1.5 text-xs font-semibold flex items-center gap-1.5 cursor-pointer ${
                   entityFilter === 'person'
-                    ? 'bg-slate-100 text-slate-900'
-                    : 'text-slate-600 hover:bg-slate-50'
+                    ? 'bg-crm-g100 text-crm-g900'
+                    : 'text-crm-g600 hover:bg-crm-g50'
                 }`}
               >
                 <Smile className="w-3.5 h-3.5" />
@@ -705,8 +705,8 @@ export default function ContactsView({
                 onClick={() => setEntityFilter('company')}
                 className={`px-3 py-1.5 text-xs font-semibold flex items-center gap-1.5 cursor-pointer ${
                   entityFilter === 'company'
-                    ? 'bg-slate-100 text-slate-900'
-                    : 'text-slate-600 hover:bg-slate-50'
+                    ? 'bg-crm-g100 text-crm-g900'
+                    : 'text-crm-g600 hover:bg-crm-g50'
                 }`}
               >
                 <Building2 className="w-3.5 h-3.5" />
@@ -724,16 +724,16 @@ export default function ContactsView({
                   setCurrentPage(1);
                 }}
                 placeholder="جستجو نام، شرکت، موبایل، کد مشتری..."
-                className="w-full pl-8 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-300 rounded-md focus:bg-white focus:outline-none focus:border-[#009688]"
+                className="w-full pl-8 pr-3 py-1.5 text-xs bg-crm-g50 border border-crm-g300 rounded-md focus:bg-white focus:outline-none focus:border-[#E56B1E]"
               />
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search className="w-3.5 h-3.5 text-crm-g400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             </div>
 
             {hasActiveFilters && (
               <button
                 type="button"
                 onClick={resetFilters}
-                className="px-2.5 py-1.5 bg-red-50 text-red-700 border border-red-200 hover:bg-red-100 rounded-md text-xs font-semibold cursor-pointer"
+                className="px-2.5 py-1.5 bg-crm-danger-soft text-crm-danger border border-crm-danger-soft hover:bg-crm-danger-soft rounded-md text-xs font-semibold cursor-pointer"
               >
                 حذف فیلترها
               </button>
@@ -744,7 +744,7 @@ export default function ContactsView({
             <button
               type="button"
               onClick={() => setShowDuplicatesModal(true)}
-              className="px-3 py-1.5 bg-amber-50 border border-amber-200 hover:bg-amber-100 text-amber-800 rounded-md text-xs font-semibold cursor-pointer whitespace-nowrap"
+              className="px-3 py-1.5 bg-crm-warning-soft border border-crm-warning-soft hover:bg-crm-warning-soft text-crm-warning rounded-md text-xs font-semibold cursor-pointer whitespace-nowrap"
             >
               تشخیص و ادغام تکراری‌ها
             </button>
@@ -752,19 +752,19 @@ export default function ContactsView({
             <button
               type="button"
               onClick={handleExportExcel}
-              className="px-3 py-1.5 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 rounded-md text-xs font-medium flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              className="px-3 py-1.5 bg-white border border-crm-g300 hover:bg-crm-g50 text-crm-g700 rounded-md text-xs font-medium flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
-              <Download className="w-3.5 h-3.5 text-slate-500" />
+              <Download className="w-3.5 h-3.5 text-crm-g500" />
               <span>خروجی اکسل</span>
             </button>
 
             {/* Real Pagination */}
-            <div className={`flex items-center gap-1 text-slate-600 text-xs px-2 py-1 bg-white border border-slate-200 rounded-md tabular-nums ${serverPage ? 'hidden' : ''}`}>
+            <div className={`flex items-center gap-1 text-crm-g600 text-xs px-2 py-1 bg-white border border-crm-g200 rounded-md tabular-nums ${serverPage ? 'hidden' : ''}`}>
               <button
                 type="button"
                 disabled={safePage >= totalPages}
                 onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                className="hover:text-slate-900 disabled:opacity-40 p-0.5 cursor-pointer"
+                className="hover:text-crm-g900 disabled:opacity-40 p-0.5 cursor-pointer"
               >
                 <ChevronRight className="w-3.5 h-3.5" />
               </button>
@@ -775,7 +775,7 @@ export default function ContactsView({
                 type="button"
                 disabled={safePage <= 1}
                 onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                className="hover:text-slate-900 disabled:opacity-40 p-0.5 cursor-pointer"
+                className="hover:text-crm-g900 disabled:opacity-40 p-0.5 cursor-pointer"
               >
                 <ChevronLeft className="w-3.5 h-3.5" />
               </button>
@@ -785,13 +785,13 @@ export default function ContactsView({
 
         {/* Bulk Action Bar (Shown when rows selected) */}
         {selectedIds.length > 0 && (
-          <div className="bg-[#1c2841] text-white px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 shrink-0">
+          <div className="bg-[#2E2F33] text-white px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 shrink-0">
             <div className="flex items-center gap-2 font-semibold">
               <span>{toPersianDigits(selectedIds.length)} مشتری انتخاب شده</span>
               <button
                 type="button"
                 onClick={() => setSelectedIds([])}
-                className="text-slate-300 hover:text-white underline text-[11px] cursor-pointer"
+                className="text-crm-g300 hover:text-white underline text-[11px] cursor-pointer"
               >
                 لغو انتخاب
               </button>
@@ -801,7 +801,7 @@ export default function ContactsView({
               <select
                 value={bulkPriceListId}
                 onChange={(e) => setBulkPriceListId(e.target.value)}
-                className="bg-slate-800 border border-slate-600 text-white rounded px-2.5 py-1 text-xs"
+                className="bg-crm-g800 border border-crm-g600 text-white rounded px-2.5 py-1 text-xs"
               >
                 <option value="">تغییر گرید لیست قیمت...</option>
                 {priceLists.map((pl) => (
@@ -814,7 +814,7 @@ export default function ContactsView({
               <select
                 value={bulkPaymentMode}
                 onChange={(e) => setBulkPaymentMode(e.target.value)}
-                className="bg-slate-800 border border-slate-600 text-white rounded px-2.5 py-1 text-xs"
+                className="bg-crm-g800 border border-crm-g600 text-white rounded px-2.5 py-1 text-xs"
               >
                 <option value="">تغییر روش پرداخت...</option>
                 <option value="cash">فقط نقدی</option>
@@ -823,12 +823,12 @@ export default function ContactsView({
                 <option value="all_three">نقدی + اعتباری + چکی</option>
               </select>
 
-              <label className="flex items-center gap-1.5 text-xs bg-slate-800 border border-slate-600 rounded px-2.5 py-1 cursor-pointer">
+              <label className="flex items-center gap-1.5 text-xs bg-crm-g800 border border-crm-g600 rounded px-2.5 py-1 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={bulkEnablePortal}
                   onChange={(e) => setBulkEnablePortal(e.target.checked)}
-                  className="accent-teal-500"
+                  className="accent-crm-brand"
                 />
                 <span>فعال‌سازی پنل سایت</span>
               </label>
@@ -837,7 +837,7 @@ export default function ContactsView({
                 type="button"
                 disabled={isBulkSaving}
                 onClick={handleBulkApply}
-                className="px-3.5 py-1 bg-[#00a86b] hover:bg-[#008f5a] text-white rounded font-semibold cursor-pointer flex items-center gap-1"
+                className="px-3.5 py-1 bg-[#2F7D57] hover:bg-[#2F7D57] text-white rounded font-semibold cursor-pointer flex items-center gap-1"
               >
                 {isBulkSaving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                 <span>اعمال گروهی</span>
@@ -846,7 +846,7 @@ export default function ContactsView({
               <button
                 type="button"
                 onClick={handleBulkDelete}
-                className="px-2.5 py-1 bg-red-600 hover:bg-red-700 text-white rounded font-semibold cursor-pointer flex items-center gap-1"
+                className="px-2.5 py-1 bg-crm-danger hover:bg-crm-danger text-white rounded font-semibold cursor-pointer flex items-center gap-1"
               >
                 <Trash2 className="w-3.5 h-3.5" />
                 <span>حذف</span>
@@ -856,7 +856,7 @@ export default function ContactsView({
         )}
 
         {/* Alphabet Filter Strip */}
-        <div className="bg-white border-b border-slate-200 px-3 py-1.5 flex items-center gap-0.5 overflow-x-auto shrink-0">
+        <div className="bg-white border-b border-crm-g200 px-3 py-1.5 flex items-center gap-0.5 overflow-x-auto shrink-0">
           {PERSIAN_ALPHABET.map((letter) => (
             <button
               key={letter}
@@ -867,8 +867,8 @@ export default function ContactsView({
               }}
               className={`px-2 py-0.5 rounded text-[11px] transition-colors cursor-pointer whitespace-nowrap ${
                 selectedLetter === letter
-                  ? 'bg-[#009688] text-white font-bold'
-                  : 'text-slate-600 hover:bg-slate-100'
+                  ? 'bg-[#E56B1E] text-white font-bold'
+                  : 'text-crm-g600 hover:bg-crm-g100'
               }`}
             >
               {letter}
@@ -878,15 +878,15 @@ export default function ContactsView({
 
         {/* Main Data Table */}
         <div className="flex-1 overflow-auto p-4">
-          <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+          <div className="bg-white border border-crm-g200 rounded-lg overflow-hidden">
             {/* Explicit I/O Banner */}
-            <div className="px-4 py-2 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
+            <div className="px-4 py-2 bg-crm-g50 border-b border-crm-g200 flex flex-wrap items-center justify-between gap-2 text-[11px] text-crm-g600">
               <span>
-                <strong className="text-slate-800">ورودی:</strong> ثبت دستی یا ایمپورت اکسل
-                <span className="mx-2 text-slate-300">·</span>
-                <strong className="text-slate-800">خروجی:</strong> قیمت اختصاصی گرید و شرایط پرداخت در معاملات، حسابداری و پنل سایت sanatpish.com
+                <strong className="text-crm-g800">ورودی:</strong> ثبت دستی یا ایمپورت اکسل
+                <span className="mx-2 text-crm-g300">·</span>
+                <strong className="text-crm-g800">خروجی:</strong> قیمت اختصاصی گرید و شرایط پرداخت در معاملات، حسابداری و پنل سایت sanatpish.com
               </span>
-              <span className="font-mono tabular-nums text-slate-500">
+              <span className="font-mono tabular-nums text-crm-g500">
                 نمایش {toPersianDigits(filteredContacts.length)} مشتری
               </span>
             </div>
@@ -894,7 +894,7 @@ export default function ContactsView({
             <div className="overflow-x-auto">
               <table className="w-full text-right border-collapse text-xs">
                 <thead>
-                  <tr className="bg-slate-50/70 border-b border-slate-200 text-slate-600 font-bold">
+                  <tr className="bg-crm-g50/70 border-b border-crm-g200 text-crm-g600 font-bold">
                     <th className="py-2.5 px-3 w-10 text-center">
                       <input
                         type="checkbox"
@@ -903,7 +903,7 @@ export default function ContactsView({
                           paginatedContacts.every((c) => selectedIds.includes(c.id))
                         }
                         onChange={toggleSelectPage}
-                        className="accent-[#009688] cursor-pointer"
+                        className="accent-[#E56B1E] cursor-pointer"
                       />
                     </th>
                     <th className="py-2.5 px-3 min-w-[200px]">مشتری و شرکت</th>
@@ -914,15 +914,15 @@ export default function ContactsView({
                     <th className="py-2.5 px-3 text-center whitespace-nowrap">مدیریت</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-crm-g100">
                   {paginatedContacts.length === 0 ? (
                     <tr>
-                      <td colSpan={7} className="py-12 text-center text-slate-500 space-y-2">
+                      <td colSpan={7} className="py-12 text-center text-crm-g500 space-y-2">
                         <div>مشتری مطابق فیلتر انتخابی یافت نشد.</div>
                         <button
                           type="button"
                           onClick={() => setIsExcelImportOpen(true)}
-                          className="text-[#009688] font-semibold hover:underline cursor-pointer"
+                          className="text-[#E56B1E] font-semibold hover:underline cursor-pointer"
                         >
                           ایمپورت مشتریان از فایل اکسل
                         </button>
@@ -940,14 +940,14 @@ export default function ContactsView({
                       return (
                         <tr
                           key={c.id}
-                          className="hover:bg-slate-50/80 transition-colors"
+                          className="hover:bg-crm-g50/80 transition-colors"
                         >
                           <td className="py-3 px-3 text-center">
                             <input
                               type="checkbox"
                               checked={selectedIds.includes(c.id)}
                               onChange={() => toggleSelect(c.id)}
-                              className="accent-[#009688] cursor-pointer"
+                              className="accent-[#E56B1E] cursor-pointer"
                             />
                           </td>
 
@@ -957,12 +957,12 @@ export default function ContactsView({
                               <button
                                 type="button"
                                 onClick={() => handleToggleStar(c)}
-                                className="mt-0.5 text-slate-300 hover:text-amber-500 cursor-pointer"
+                                className="mt-0.5 text-crm-g300 hover:text-crm-warning cursor-pointer"
                                 title="نشانه‌گذاری"
                               >
                                 <Star
                                   className={`w-3.5 h-3.5 ${
-                                    c.isStarred ? 'fill-amber-400 text-amber-500' : ''
+                                    c.isStarred ? 'fill-crm-warning text-crm-warning' : ''
                                   }`}
                                 />
                               </button>
@@ -974,18 +974,18 @@ export default function ContactsView({
                                       ? onOpenContactDossier(c.id)
                                       : setActiveContactId(c.id)
                                   }
-                                  className="font-bold text-slate-900 hover:text-[#009688] text-right cursor-pointer"
+                                  className="font-bold text-crm-g900 hover:text-[#E56B1E] text-right cursor-pointer"
                                 >
                                   {c.name}
                                 </button>
-                                <div className="text-[11px] text-slate-500 mt-0.5 flex items-center gap-1.5 flex-wrap">
+                                <div className="text-[11px] text-crm-g500 mt-0.5 flex items-center gap-1.5 flex-wrap">
                                   {c.companyName && <span>{c.companyName}</span>}
                                   {c.companyName && c.city && <span aria-hidden="true">·</span>}
                                   {c.city && <span>{c.city}</span>}
                                   {c.externalId && (
                                     <>
                                       <span aria-hidden="true">·</span>
-                                      <span className="font-mono text-[10px] text-teal-700" dir="ltr">
+                                      <span className="font-mono text-[10px] text-crm-brand-hover" dir="ltr">
                                         {c.externalId}
                                       </span>
                                     </>
@@ -998,12 +998,12 @@ export default function ContactsView({
                           {/* Contact & Codes */}
                           <td className="py-3 px-3 font-mono tabular-nums whitespace-nowrap">
                             {c.mobile && (
-                              <div className="text-slate-800 flex items-center gap-1" dir="ltr">
+                              <div className="text-crm-g800 flex items-center gap-1" dir="ltr">
                                 <span>{toPersianDigits(c.mobile)}</span>
-                                <Phone className="w-3 h-3 text-slate-400" />
+                                <Phone className="w-3 h-3 text-crm-g400" />
                               </div>
                             )}
-                            <div className="text-[11px] text-slate-500 mt-0.5">
+                            <div className="text-[11px] text-crm-g500 mt-0.5">
                               {c.customerCode || '-'}
                               {c.accountingCode ? ` · تفضیلی: ${c.accountingCode}` : ''}
                             </div>
@@ -1011,24 +1011,24 @@ export default function ContactsView({
 
                           {/* Assigned Grade / Price List */}
                           <td className="py-3 px-3 whitespace-nowrap">
-                            <div className="font-bold text-[#00796b]">
+                            <div className="font-bold text-[#CC5C15]">
                               گرید {pl?.code || c.gradeCode || 'E'}
                             </div>
-                            <div className="text-[11px] text-slate-500 truncate max-w-[160px]">
+                            <div className="text-[11px] text-crm-g500 truncate max-w-[160px]">
                               {pl?.name || 'لیست پایه'}
                             </div>
                           </td>
 
                           {/* Payment Profile (Cash / Credit / Check) */}
                           <td className="py-3 px-3">
-                            <div className="font-semibold text-slate-800">
+                            <div className="font-semibold text-crm-g800">
                               {methods.length > 0 ? methods
                                 .map((m) =>
                                   m === 'cash' ? 'نقدی' : m === 'credit' ? 'اعتباری' : 'چکی'
                                 )
                                 .join(' · ') : 'روش مجاز پرداخت ثبت نشده'}
                             </div>
-                            <div className="text-[11px] text-slate-500 mt-0.5 font-mono tabular-nums">
+                            <div className="text-[11px] text-crm-g500 mt-0.5 font-mono tabular-nums">
                               {methods.length === 0
                                 ? 'شرایط مالی هنوز تأیید نشده است'
                                 : methods.includes('credit') && (c.paymentProfile?.creditLimit || 0) > 0
@@ -1045,11 +1045,11 @@ export default function ContactsView({
                           <td className="py-3 px-3 whitespace-nowrap">
                             {c.portalAccount?.enabled ? (
                               <div className="space-y-0.5">
-                                <div className="text-emerald-700 font-bold flex items-center gap-1">
+                                <div className="text-crm-success font-bold flex items-center gap-1">
                                   <Check className="w-3.5 h-3.5" />
                                   <span>پنل فعال</span>
                                 </div>
-                                <div className="text-[10px] font-mono text-slate-500" dir="ltr">
+                                <div className="text-[10px] font-mono text-crm-g500" dir="ltr">
                                   {c.portalAccount.portalUserId || c.portalAccount.username}
                                 </div>
                               </div>
@@ -1058,7 +1058,7 @@ export default function ContactsView({
                                 type="button"
                                 disabled={provisioningId === c.id}
                                 onClick={() => handleQuickProvisionPortal(c)}
-                                className="px-2.5 py-1 bg-white border border-[#009688] text-[#009688] hover:bg-teal-50 rounded text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
+                                className="px-2.5 py-1 bg-white border border-[#E56B1E] text-[#E56B1E] hover:bg-crm-brand-soft rounded text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
                               >
                                 {provisioningId === c.id ? (
                                   <Loader2 className="w-3 h-3 animate-spin" />
@@ -1079,7 +1079,7 @@ export default function ContactsView({
                                   ? onOpenContactDossier(c.id)
                                   : setActiveContactId(c.id)
                               }
-                              className="px-3 py-1.5 bg-slate-100 hover:bg-[#1c2841] hover:text-white text-slate-700 rounded text-[11px] font-semibold transition-colors cursor-pointer inline-flex items-center gap-1"
+                              className="px-3 py-1.5 bg-crm-g100 hover:bg-[#2E2F33] hover:text-white text-crm-g700 rounded text-[11px] font-semibold transition-colors cursor-pointer inline-flex items-center gap-1"
                             >
                               <SlidersHorizontal className="w-3 h-3" />
                               <span>پرونده ۳۶۰ مشتری</span>
@@ -1112,19 +1112,19 @@ export default function ContactsView({
 
       {/* ==================== ADD CUSTOMER MODAL ==================== */}
       {isAddModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-crm-g900/50 flex items-center justify-center p-4">
           <form
             onSubmit={handleCreateContact}
-            className="bg-white border border-slate-200 rounded-lg shadow-2xl w-full max-w-2xl max-h-[92vh] flex flex-col overflow-hidden text-right"
+            className="bg-white border border-crm-g200 rounded-lg shadow-2xl w-full max-w-2xl max-h-[92vh] flex flex-col overflow-hidden text-right"
           >
-            <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
-              <h2 className="text-sm font-bold text-slate-900">
+            <div className="px-5 py-3.5 border-b border-crm-g200 flex items-center justify-between">
+              <h2 className="text-sm font-bold text-crm-g900">
                 ثبت سریع مشتری — اطلاعات پایه و جزئیات اختیاری
               </h2>
               <button
                 type="button"
                 onClick={() => setIsAddModalOpen(false)}
-                className="text-slate-400 hover:text-slate-700 cursor-pointer"
+                className="text-crm-g400 hover:text-crm-g700 cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -1133,104 +1133,104 @@ export default function ContactsView({
             <div className="p-5 overflow-y-auto space-y-4 text-xs">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">نام و نام خانوادگی *</label>
+                  <label className="block font-semibold text-crm-g700 mb-1">نام و نام خانوادگی *</label>
                   <input
                     type="text"
                     required
                     value={newName}
                     onChange={(e) => setNewName(e.target.value)}
                     placeholder="نام مشتری یا نماینده"
-                    className="w-full px-3 py-2 border border-slate-300 rounded-md"
+                    className="w-full px-3 py-2 border border-crm-g300 rounded-md"
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">نوع مخاطب</label>
+                  <label className="block font-semibold text-crm-g700 mb-1">نوع مخاطب</label>
                   <select
                     value={newType}
                     onChange={(e) => setNewType(e.target.value as any)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-md bg-white"
+                    className="w-full px-3 py-2 border border-crm-g300 rounded-md bg-white"
                   >
                     <option value="person">شخص</option>
                     <option value="company">شرکت / سازمان</option>
                   </select>
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">نام شرکت / فروشگاه</label>
+                  <label className="block font-semibold text-crm-g700 mb-1">نام شرکت / فروشگاه</label>
                   <input
                     type="text"
                     value={newCompany}
                     onChange={(e) => setNewCompany(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-md"
+                    className="w-full px-3 py-2 border border-crm-g300 rounded-md"
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">شماره موبایل</label>
+                  <label className="block font-semibold text-crm-g700 mb-1">شماره موبایل</label>
                   <input
                     type="text"
                     value={newMobile}
                     onChange={(e) => setNewMobile(e.target.value)}
                     placeholder="09120000000"
-                    className="w-full px-3 py-2 border border-slate-300 rounded-md font-mono text-left"
+                    className="w-full px-3 py-2 border border-crm-g300 rounded-md font-mono text-left"
                     dir="ltr"
                   />
                 </div>
               </div>
 
-              <details className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
-                <summary className="cursor-pointer text-xs font-bold text-slate-700">جزئیات تکمیلی، شرایط قیمت و دسترسی پنل (اختیاری)</summary>
+              <details className="rounded-xl border border-crm-g200 bg-crm-g50/70 p-3">
+                <summary className="cursor-pointer text-xs font-bold text-crm-g700">جزئیات تکمیلی، شرایط قیمت و دسترسی پنل (اختیاری)</summary>
                 <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">کد مشتری</label>
+                  <label className="block font-semibold text-crm-g700 mb-1">کد مشتری</label>
                   <input
                     type="text"
                     value={newCustomerCode}
                     onChange={(e) => setNewCustomerCode(e.target.value)}
                     placeholder="تولید خودکار در صورت خالی بودن"
-                    className="w-full px-3 py-2 border border-slate-300 rounded-md font-mono text-left"
+                    className="w-full px-3 py-2 border border-crm-g300 rounded-md font-mono text-left"
                     dir="ltr"
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">کد تفضیلی حسابداری</label>
+                  <label className="block font-semibold text-crm-g700 mb-1">کد تفضیلی حسابداری</label>
                   <input
                     type="text"
                     value={newAccountingCode}
                     onChange={(e) => setNewAccountingCode(e.target.value)}
                     placeholder="مثال: TAF-20200"
-                    className="w-full px-3 py-2 border border-slate-300 rounded-md font-mono text-left"
+                    className="w-full px-3 py-2 border border-crm-g300 rounded-md font-mono text-left"
                     dir="ltr"
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">شهر</label>
+                  <label className="block font-semibold text-crm-g700 mb-1">شهر</label>
                   <input
                     type="text"
                     value={newCity}
                     onChange={(e) => setNewCity(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-md"
+                    className="w-full px-3 py-2 border border-crm-g300 rounded-md"
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">زمینه فعالیت</label>
+                  <label className="block font-semibold text-crm-g700 mb-1">زمینه فعالیت</label>
                   <input
                     type="text"
                     value={newFieldOfActivity}
                     onChange={(e) => setNewFieldOfActivity(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-md"
+                    className="w-full px-3 py-2 border border-crm-g300 rounded-md"
                   />
                 </div>
               </div>
 
               {/* Grade & Payment Setup */}
-              <div className="pt-3 border-t border-slate-200 space-y-3">
+              <div className="pt-3 border-t border-crm-g200 space-y-3">
                 <div>
-                  <label className="block font-bold text-slate-800 mb-1">
+                  <label className="block font-bold text-crm-g800 mb-1">
                     گرید لیست قیمت اختصاصی (A تا E)
                   </label>
                   <select
                     value={newPriceListId}
                     onChange={(e) => setNewPriceListId(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-md bg-white"
+                    className="w-full px-3 py-2 border border-crm-g300 rounded-md bg-white"
                   >
                     {priceLists.map((pl) => (
                       <option key={pl.id} value={pl.id}>
@@ -1241,7 +1241,7 @@ export default function ContactsView({
                 </div>
 
                 <div>
-                  <label className="block font-bold text-slate-800 mb-1.5">
+                  <label className="block font-bold text-crm-g800 mb-1.5">
                     روش‌های مجاز همکاری مالی
                   </label>
                   <div className="flex flex-wrap items-center gap-3">
@@ -1254,7 +1254,7 @@ export default function ContactsView({
                     ).map((m) => (
                       <label
                         key={m.id}
-                        className="flex items-center gap-2 px-3 py-1.5 border border-slate-300 rounded-md cursor-pointer bg-slate-50"
+                        className="flex items-center gap-2 px-3 py-1.5 border border-crm-g300 rounded-md cursor-pointer bg-crm-g50"
                       >
                         <input
                           type="checkbox"
@@ -1266,7 +1266,7 @@ export default function ContactsView({
                                 : [...prev, m.id]
                             )
                           }
-                          className="accent-[#009688]"
+                          className="accent-[#E56B1E]"
                         />
                         <span className="font-semibold">{m.label}</span>
                       </label>
@@ -1277,26 +1277,26 @@ export default function ContactsView({
                 <div className="grid grid-cols-2 gap-3">
                   {newAllowedMethods.includes('credit') && (
                     <div>
-                      <label className="block text-slate-600 mb-1">سقف اعتبار (ریال)</label>
+                      <label className="block text-crm-g600 mb-1">سقف اعتبار (ریال)</label>
                       <input
                         type="number"
                         value={newCreditLimit}
                         onChange={(e) => setNewCreditLimit(e.target.value)}
                         placeholder="200000000"
-                        className="w-full px-3 py-2 border border-slate-300 rounded-md font-mono text-left"
+                        className="w-full px-3 py-2 border border-crm-g300 rounded-md font-mono text-left"
                         dir="ltr"
                       />
                     </div>
                   )}
                   {newAllowedMethods.includes('check') && (
                     <div>
-                      <label className="block text-slate-600 mb-1">سقف چک (ریال)</label>
+                      <label className="block text-crm-g600 mb-1">سقف چک (ریال)</label>
                       <input
                         type="number"
                         value={newCheckLimit}
                         onChange={(e) => setNewCheckLimit(e.target.value)}
                         placeholder="300000000"
-                        className="w-full px-3 py-2 border border-slate-300 rounded-md font-mono text-left"
+                        className="w-full px-3 py-2 border border-crm-g300 rounded-md font-mono text-left"
                         dir="ltr"
                       />
                     </div>
@@ -1308,9 +1308,9 @@ export default function ContactsView({
                     type="checkbox"
                     checked={newOpenPortalImmediately}
                     onChange={(e) => setNewOpenPortalImmediately(e.target.checked)}
-                    className="accent-[#009688] w-4 h-4"
+                    className="accent-[#E56B1E] w-4 h-4"
                   />
-                  <span className="font-semibold text-slate-800">
+                  <span className="font-semibold text-crm-g800">
                     بلافاصله پس از ثبت، پنل سایت sanatpish.com را برای این مشتری افتتاح کن
                   </span>
                 </label>
@@ -1318,18 +1318,18 @@ export default function ContactsView({
               </details>
             </div>
 
-            <div className="px-5 py-3 bg-slate-50 border-t border-slate-200 flex justify-end gap-2">
+            <div className="px-5 py-3 bg-crm-g50 border-t border-crm-g200 flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setIsAddModalOpen(false)}
-                className="px-4 py-2 bg-white border border-slate-300 rounded-md text-xs text-slate-700 cursor-pointer"
+                className="px-4 py-2 bg-white border border-crm-g300 rounded-md text-xs text-crm-g700 cursor-pointer"
               >
                 انصراف
               </button>
               <button
                 type="submit"
                 disabled={isCreating}
-                className="px-5 py-2 bg-[#00a86b] hover:bg-[#008f5a] disabled:opacity-50 text-white rounded-md text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                className="px-5 py-2 bg-[#2F7D57] hover:bg-[#2F7D57] disabled:opacity-50 text-white rounded-md text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
               >
                 {isCreating && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                 <span>ذخیره مشتری</span>
@@ -1341,26 +1341,26 @@ export default function ContactsView({
 
       {/* ==================== REAL CUSTOMER EXCEL IMPORT MODAL ==================== */}
       {isExcelImportOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
-          <div className="bg-white border border-slate-200 rounded-lg shadow-2xl w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden text-right">
-            <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
+        <div className="fixed inset-0 z-50 bg-crm-g900/50 flex items-center justify-center p-4">
+          <div className="bg-white border border-crm-g200 rounded-lg shadow-2xl w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden text-right">
+            <div className="px-5 py-3.5 border-b border-crm-g200 flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <FileSpreadsheet className="w-5 h-5 text-[#00a86b]" />
-                <h2 className="text-sm font-bold text-slate-900">
+                <FileSpreadsheet className="w-5 h-5 text-[#2F7D57]" />
+                <h2 className="text-sm font-bold text-crm-g900">
                   ایمپورت واقعی مشتریان از فایل اکسل (.xlsx / .csv)
                 </h2>
               </div>
               <button
                 type="button"
                 onClick={() => setIsExcelImportOpen(false)}
-                className="text-slate-400 hover:text-slate-700 cursor-pointer"
+                className="text-crm-g400 hover:text-crm-g700 cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             <div className="p-5 overflow-y-auto space-y-5 text-xs">
-              <div className="border border-dashed border-slate-300 rounded-lg p-5 bg-slate-50 flex flex-col sm:flex-row items-center justify-between gap-4">
+              <div className="border border-dashed border-crm-g300 rounded-lg p-5 bg-crm-g50 flex flex-col sm:flex-row items-center justify-between gap-4">
                 <input
                   ref={fileInputRef}
                   type="file"
@@ -1369,12 +1369,12 @@ export default function ContactsView({
                   className="hidden"
                 />
                 <div>
-                  <div className="font-bold text-slate-800">
+                  <div className="font-bold text-crm-g800">
                     {parsedWorkbook
                       ? `فایل انتخاب‌شده: ${parsedWorkbook.fileName}`
                       : 'فایل اکسل مشتریان خود را انتخاب کنید'}
                   </div>
-                  <div className="text-[11px] text-slate-500 mt-1">
+                  <div className="text-[11px] text-crm-g500 mt-1">
                     پشتیبانی از ستون‌های گرید (A تا E)، روش پرداخت (نقدی، اعتباری، چکی)، سقف اعتبار و کد تفضیلی حسابداری
                   </div>
                 </div>
@@ -1382,7 +1382,7 @@ export default function ContactsView({
                   <button
                     type="button"
                     onClick={downloadSampleContactsTemplate}
-                    className="px-3 py-2 bg-white border border-slate-300 hover:bg-slate-50 rounded-md font-medium text-slate-700 flex items-center gap-1.5 cursor-pointer"
+                    className="px-3 py-2 bg-white border border-crm-g300 hover:bg-crm-g50 rounded-md font-medium text-crm-g700 flex items-center gap-1.5 cursor-pointer"
                   >
                     <Download className="w-3.5 h-3.5" />
                     <span>دانلود فایل نمونه</span>
@@ -1390,7 +1390,7 @@ export default function ContactsView({
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="px-4 py-2 bg-[#00a86b] hover:bg-[#008f5a] text-white rounded-md font-semibold flex items-center gap-1.5 cursor-pointer"
+                    className="px-4 py-2 bg-[#2F7D57] hover:bg-[#2F7D57] text-white rounded-md font-semibold flex items-center gap-1.5 cursor-pointer"
                   >
                     <Upload className="w-3.5 h-3.5" />
                     <span>انتخاب فایل اکسل</span>
@@ -1400,9 +1400,9 @@ export default function ContactsView({
 
               {activeSheet && (
                 <div className="space-y-4">
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-slate-50 p-3.5 rounded-lg border border-slate-200">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-crm-g50 p-3.5 rounded-lg border border-crm-g200">
                     <div>
-                      <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                      <label className="block text-[11px] font-semibold text-crm-g700 mb-1">
                         شیت فایل اکسل
                       </label>
                       <select
@@ -1414,7 +1414,7 @@ export default function ContactsView({
                             autoMapCustomerHeaders(parsedWorkbook.sheets[idx].headers);
                           }
                         }}
-                        className="w-full bg-white border border-slate-300 rounded px-2.5 py-1.5"
+                        className="w-full bg-white border border-crm-g300 rounded px-2.5 py-1.5"
                       >
                         {parsedWorkbook?.sheets.map((s, idx) => (
                           <option key={s.name} value={idx}>
@@ -1425,13 +1425,13 @@ export default function ContactsView({
                     </div>
 
                     <div>
-                      <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                      <label className="block text-[11px] font-semibold text-crm-g700 mb-1">
                         گرید پیش‌فرض (اگر در اکسل خالی بود)
                       </label>
                       <select
                         value={importDefaultListId}
                         onChange={(e) => setImportDefaultListId(e.target.value)}
-                        className="w-full bg-white border border-slate-300 rounded px-2.5 py-1.5"
+                        className="w-full bg-white border border-crm-g300 rounded px-2.5 py-1.5"
                       >
                         {priceLists.map((pl) => (
                           <option key={pl.id} value={pl.id}>
@@ -1442,13 +1442,13 @@ export default function ContactsView({
                     </div>
 
                     <div>
-                      <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                      <label className="block text-[11px] font-semibold text-crm-g700 mb-1">
                         مدیریت موارد تکراری (موبایل / کد مشتری)
                       </label>
                       <select
                         value={duplicateStrategy}
                         onChange={(e) => setDuplicateStrategy(e.target.value as any)}
-                        className="w-full bg-white border border-slate-300 rounded px-2.5 py-1.5"
+                        className="w-full bg-white border border-crm-g300 rounded px-2.5 py-1.5"
                       >
                         <option value="merge">ادغام و به‌روزرسانی مشتری موجود</option>
                         <option value="duplicate">ثبت به عنوان مشتری جدید</option>
@@ -1457,8 +1457,8 @@ export default function ContactsView({
                   </div>
 
                   {/* Column Mapping */}
-                  <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-3">
-                    <div className="font-bold text-slate-800">
+                  <div className="bg-white border border-crm-g200 rounded-lg p-4 space-y-3">
+                    <div className="font-bold text-crm-g800">
                       نگاشت ستون‌های فایل اکسل به فیلدهای پرونده مشتری:
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -1477,7 +1477,7 @@ export default function ContactsView({
                         { key: 'checkLimit', label: 'ستون سقف چک' },
                       ].map((f) => (
                         <div key={f.key}>
-                          <label className="block text-[11px] text-slate-700 font-semibold mb-1">
+                          <label className="block text-[11px] text-crm-g700 font-semibold mb-1">
                             {f.label}
                           </label>
                           <select
@@ -1485,7 +1485,7 @@ export default function ContactsView({
                             onChange={(e) =>
                               setColumnMap((prev) => ({ ...prev, [f.key]: e.target.value }))
                             }
-                            className="w-full bg-white border border-slate-300 rounded px-2.5 py-1.5"
+                            className="w-full bg-white border border-crm-g300 rounded px-2.5 py-1.5"
                           >
                             <option value="">-- بدون اتصال --</option>
                             {activeSheet.headers.map((h) => (
@@ -1500,24 +1500,24 @@ export default function ContactsView({
                   </div>
 
                   {/* Preview Table */}
-                  <div className="border border-slate-200 rounded-lg overflow-x-auto">
+                  <div className="border border-crm-g200 rounded-lg overflow-x-auto">
                     <table className="w-full text-right border-collapse text-[11px]">
                       <thead>
-                        <tr className="bg-slate-50 border-b border-slate-200 text-slate-600">
+                        <tr className="bg-crm-g50 border-b border-crm-g200 text-crm-g600">
                           {activeSheet.headers.map((h) => (
-                            <th key={h} className="py-2 px-3 border-l border-slate-200 whitespace-nowrap">
+                            <th key={h} className="py-2 px-3 border-l border-crm-g200 whitespace-nowrap">
                               {h}
                             </th>
                           ))}
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-slate-100">
+                      <tbody className="divide-y divide-crm-g100">
                         {activeSheet.rows.slice(0, 5).map((r, rIdx) => (
                           <tr key={rIdx}>
                             {r.map((cell, cIdx) => (
                               <td
                                 key={cIdx}
-                                className="py-1.5 px-3 border-l border-slate-100 text-slate-700 whitespace-nowrap"
+                                className="py-1.5 px-3 border-l border-crm-g100 text-crm-g700 whitespace-nowrap"
                               >
                                 {cell}
                               </td>
@@ -1531,11 +1531,11 @@ export default function ContactsView({
               )}
             </div>
 
-            <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex justify-end gap-2">
+            <div className="px-5 py-3.5 bg-crm-g50 border-t border-crm-g200 flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setIsExcelImportOpen(false)}
-                className="px-4 py-2 bg-white border border-slate-300 rounded-md text-xs text-slate-700 cursor-pointer"
+                className="px-4 py-2 bg-white border border-crm-g300 rounded-md text-xs text-crm-g700 cursor-pointer"
               >
                 انصراف
               </button>
@@ -1543,7 +1543,7 @@ export default function ContactsView({
                 type="button"
                 disabled={!activeSheet || isImporting}
                 onClick={handleConfirmCustomerImport}
-                className="px-5 py-2 bg-[#00a86b] hover:bg-[#008f5a] disabled:opacity-50 text-white rounded-md text-xs font-semibold flex items-center gap-2 cursor-pointer"
+                className="px-5 py-2 bg-[#2F7D57] hover:bg-[#2F7D57] disabled:opacity-50 text-white rounded-md text-xs font-semibold flex items-center gap-2 cursor-pointer"
               >
                 {isImporting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                 <span>شروع ایمپورت واقعی مشتریان</span>

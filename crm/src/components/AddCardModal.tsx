@@ -228,16 +228,16 @@ export default function AddCardModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-2xs p-3 md:p-6 overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-crm-g900/60 backdrop-blur-2xs p-3 md:p-6 overflow-y-auto"
       dir="rtl"
     >
-      <div className="bg-white rounded-xl shadow-2xl border border-slate-200 w-full max-w-4xl overflow-hidden flex flex-col max-h-[92vh] animate-in fade-in zoom-in-98 duration-150 text-right text-xs">
+      <div className="bg-white rounded-xl shadow-2xl border border-crm-g200 w-full max-w-4xl overflow-hidden flex flex-col max-h-[92vh] animate-in fade-in zoom-in-98 duration-150 text-right text-xs">
         {/* ================= MODAL HEADER (Images 6, 8, 9, 10) ================= */}
-        <div className="px-6 py-3 border-b border-slate-200 flex items-center justify-between bg-white shrink-0">
+        <div className="px-6 py-3 border-b border-crm-g200 flex items-center justify-between bg-white shrink-0">
           {/* Close button on right in standard modal or left in RTL */}
           <button
             onClick={onClose}
-            className="text-slate-400 hover:text-slate-700 p-1.5 rounded-lg hover:bg-slate-100 transition-colors"
+            className="text-crm-g400 hover:text-crm-g700 p-1.5 rounded-lg hover:bg-crm-g100 transition-colors"
             title="بستن"
           >
             <X className="w-5 h-5" />
@@ -246,14 +246,14 @@ export default function AddCardModal({
           {/* Right Header: Tabs & Title */}
           <div className="flex items-center gap-4">
             {/* Mode Switcher Tabs: [فرم ساده] [مشتری محور] */}
-            <div className="flex items-center bg-slate-100 p-0.5 rounded-md border border-slate-200 text-xs font-semibold">
+            <div className="flex items-center bg-crm-g100 p-0.5 rounded-md border border-crm-g200 text-xs font-semibold">
               <button
                 type="button"
                 onClick={() => setActiveTab('simple')}
                 className={`px-3 py-1 rounded transition-all cursor-pointer ${
                   activeTab === 'simple'
-                    ? 'bg-white text-slate-900 shadow-2xs font-bold'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-white text-crm-g900 shadow-2xs font-bold'
+                    : 'text-crm-g600 hover:text-crm-g900'
                 }`}
               >
                 فرم ساده
@@ -263,8 +263,8 @@ export default function AddCardModal({
                 onClick={() => setActiveTab('customer')}
                 className={`px-3 py-1 rounded transition-all cursor-pointer ${
                   activeTab === 'customer'
-                    ? 'bg-white text-slate-900 shadow-2xs font-bold'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-white text-crm-g900 shadow-2xs font-bold'
+                    : 'text-crm-g600 hover:text-crm-g900'
                 }`}
               >
                 مشتری محور
@@ -272,7 +272,7 @@ export default function AddCardModal({
             </div>
 
             {/* Title: افزودن کارت */}
-            <h2 className="text-sm font-bold text-slate-900">
+            <h2 className="text-sm font-bold text-crm-g900">
               {initialCard ? 'ویرایش کارت' : 'افزودن کارت'}
             </h2>
           </div>
@@ -284,12 +284,12 @@ export default function AddCardModal({
             /* ================= VIEW: مشتری محور (Customer-centric - Images 6, 7, 8, 10) ================= */
             <div className="grid grid-cols-1 md:grid-cols-2 min-h-[480px]">
               {/* LEFT COLUMN: Customer Details (Images 6, 8, 10) */}
-              <div className="p-6 border-b md:border-b-0 md:border-l border-slate-200 bg-[#fafafa]/60 flex flex-col justify-start">
+              <div className="p-6 border-b md:border-b-0 md:border-l border-crm-g200 bg-[#fafafa]/60 flex flex-col justify-start">
                 {!personInput && !selectedContact && !isNewPerson ? (
                   /* Initial State (Image 6): Completely blank and clean */
-                  <div className="flex flex-col items-center justify-center h-full text-slate-400 py-16 space-y-2">
-                    <User className="w-10 h-10 stroke-1 text-slate-300" />
-                    <p className="text-xs text-slate-400">
+                  <div className="flex flex-col items-center justify-center h-full text-crm-g400 py-16 space-y-2">
+                    <User className="w-10 h-10 stroke-1 text-crm-g300" />
+                    <p className="text-xs text-crm-g400">
                       با انتخاب یا وارد کردن نام شخص، اطلاعات او در این بخش نمایش داده می‌شود.
                     </p>
                   </div>
@@ -297,13 +297,13 @@ export default function AddCardModal({
                   /* New Customer State (Image 8): Green banner + editable mobile & email + groupings */
                   <div className="space-y-4 animate-in fade-in duration-200">
                     {/* Green Banner (Image 8) */}
-                    <div className="bg-[#00a86b] text-white p-3 rounded text-xs font-semibold text-center shadow-2xs">
+                    <div className="bg-[#2F7D57] text-white p-3 rounded text-xs font-semibold text-center shadow-2xs">
                       شما می‌توانید اطلاعات خریدار جدید را در این قسمت کامل کنید
                     </div>
 
                     {/* شماره موبایل شخص */}
                     <div>
-                      <label className="block text-slate-700 font-medium mb-1">
+                      <label className="block text-crm-g700 font-medium mb-1">
                         شماره موبایل شخص
                       </label>
                       <input
@@ -311,14 +311,14 @@ export default function AddCardModal({
                         value={newPersonMobile}
                         onChange={(e) => setNewPersonMobile(e.target.value)}
                         placeholder="۰۹۱۲۰۰۰۰۰۰۰"
-                        className="w-full text-xs border border-slate-300 rounded p-2 focus:border-teal-600 focus:outline-none bg-white text-left font-mono"
+                        className="w-full text-xs border border-crm-g300 rounded p-2 focus:border-crm-brand-hover focus:outline-none bg-white text-left font-mono"
                         dir="ltr"
                       />
                     </div>
 
                     {/* ایمیل شخص */}
                     <div>
-                      <label className="block text-slate-700 font-medium mb-1">
+                      <label className="block text-crm-g700 font-medium mb-1">
                         ایمیل شخص
                       </label>
                       <input
@@ -326,14 +326,14 @@ export default function AddCardModal({
                         value={newPersonEmail}
                         onChange={(e) => setNewPersonEmail(e.target.value)}
                         placeholder="example@mail.com"
-                        className="w-full text-xs border border-slate-300 rounded p-2 focus:border-teal-600 focus:outline-none bg-white text-left font-sans"
+                        className="w-full text-xs border border-crm-g300 rounded p-2 focus:border-crm-brand-hover focus:outline-none bg-white text-left font-sans"
                         dir="ltr"
                       />
                     </div>
 
                     {/* گروه بندی شخص (Image 8) */}
                     <div>
-                      <label className="block text-slate-700 font-medium mb-1">
+                      <label className="block text-crm-g700 font-medium mb-1">
                         گروه بندی شخص
                       </label>
                       <div className="space-y-2">
@@ -342,7 +342,7 @@ export default function AddCardModal({
                             <button
                               type="button"
                               onClick={() => handleRemoveGrouping(g.id)}
-                              className="text-red-500 hover:text-red-700 p-1"
+                              className="text-crm-danger hover:text-crm-danger p-1"
                               title="حذف گروه"
                             >
                               <X className="w-3.5 h-3.5" />
@@ -356,7 +356,7 @@ export default function AddCardModal({
                                   )
                                 );
                               }}
-                              className="flex-1 text-xs border border-slate-300 rounded p-1.5 bg-white focus:outline-none"
+                              className="flex-1 text-xs border border-crm-g300 rounded p-1.5 bg-white focus:outline-none"
                             >
                               <option value="پخش">پخش</option>
                               <option value="عمده‌فروش">عمده‌فروش</option>
@@ -373,7 +373,7 @@ export default function AddCardModal({
                                   )
                                 );
                               }}
-                              className="flex-1 text-xs border border-slate-300 rounded p-1.5 bg-white focus:outline-none"
+                              className="flex-1 text-xs border border-crm-g300 rounded p-1.5 bg-white focus:outline-none"
                             >
                               <option value="نوع مخاطب">نوع مخاطب</option>
                               <option value="منطقه جغرافیایی">منطقه جغرافیایی</option>
@@ -387,7 +387,7 @@ export default function AddCardModal({
                       <button
                         type="button"
                         onClick={handleAddGrouping}
-                        className="mt-2.5 flex items-center gap-1 text-teal-700 hover:text-teal-800 text-xs font-bold cursor-pointer"
+                        className="mt-2.5 flex items-center gap-1 text-crm-brand-hover hover:text-crm-brand-hover text-xs font-bold cursor-pointer"
                       >
                         <Plus className="w-3.5 h-3.5" />
                         <span>افزودن گروه بندی جدید</span>
@@ -398,27 +398,27 @@ export default function AddCardModal({
                   /* Existing Customer State (Image 10): Gray banner + read-only fields */
                   <div className="space-y-4 animate-in fade-in duration-200">
                     {/* Gray Banner (Image 10) */}
-                    <div className="bg-[#f1f5f9] border border-slate-200 text-slate-800 p-3 rounded text-xs leading-relaxed text-center font-medium shadow-2xs">
+                    <div className="bg-[#f1f5f9] border border-crm-g200 text-crm-g800 p-3 rounded text-xs leading-relaxed text-center font-medium shadow-2xs">
                       این خریدار قبلا در دیدار شما ثبت شده است، جهت ویرایش اطلاعات به پرونده ایشان مراجعه کنید
                     </div>
 
                     {/* شماره موبایل شخص (Image 10) */}
                     <div>
-                      <label className="block text-slate-700 font-medium mb-1">
+                      <label className="block text-crm-g700 font-medium mb-1">
                         شماره موبایل شخص
                       </label>
                       <input
                         type="text"
                         disabled
                         value={selectedContact?.mobile || '۰۹۱۶۹۳۴۲۳۴۳'}
-                        className="w-full text-xs border border-slate-200 rounded p-2 bg-slate-100 text-slate-600 cursor-not-allowed text-left font-mono"
+                        className="w-full text-xs border border-crm-g200 rounded p-2 bg-crm-g100 text-crm-g600 cursor-not-allowed text-left font-mono"
                         dir="ltr"
                       />
                     </div>
 
                     {/* تلفن شخص (Image 10) */}
                     <div>
-                      <label className="block text-slate-700 font-medium mb-1">
+                      <label className="block text-crm-g700 font-medium mb-1">
                         تلفن شخص
                       </label>
                       <input
@@ -426,14 +426,14 @@ export default function AddCardModal({
                         disabled
                         value={selectedContact?.phone || ''}
                         placeholder="تلفن ثابت ثبت نشده"
-                        className="w-full text-xs border border-slate-200 rounded p-2 bg-slate-100 text-slate-600 cursor-not-allowed text-left font-mono"
+                        className="w-full text-xs border border-crm-g200 rounded p-2 bg-crm-g100 text-crm-g600 cursor-not-allowed text-left font-mono"
                         dir="ltr"
                       />
                     </div>
 
                     {/* ایمیل شخص (Image 10) */}
                     <div>
-                      <label className="block text-slate-700 font-medium mb-1">
+                      <label className="block text-crm-g700 font-medium mb-1">
                         ایمیل شخص
                       </label>
                       <input
@@ -441,7 +441,7 @@ export default function AddCardModal({
                         disabled
                         value={selectedContact?.email || ''}
                         placeholder="ایمیل ثبت نشده"
-                        className="w-full text-xs border border-slate-200 rounded p-2 bg-slate-100 text-slate-600 cursor-not-allowed text-left font-sans"
+                        className="w-full text-xs border border-crm-g200 rounded p-2 bg-crm-g100 text-crm-g600 cursor-not-allowed text-left font-sans"
                         dir="ltr"
                       />
                     </div>
@@ -453,18 +453,18 @@ export default function AddCardModal({
               <div className="p-6 space-y-4 overflow-y-auto">
                 {/* 1. نام شخص with search / autocomplete */}
                 <div className="relative">
-                  <label className="block text-slate-700 font-bold mb-1">نام شخص</label>
-                  <div className="relative flex items-center border border-slate-300 rounded focus-within:border-teal-600 bg-white">
+                  <label className="block text-crm-g700 font-bold mb-1">نام شخص</label>
+                  <div className="relative flex items-center border border-crm-g300 rounded focus-within:border-crm-brand-hover bg-white">
                     {/* If contact or new person is selected, show tag/name + X button */}
                     {selectedContact ? (
                       <div className="flex items-center justify-between w-full p-2">
-                        <span className="text-slate-900 font-medium text-xs truncate">
+                        <span className="text-crm-g900 font-medium text-xs truncate">
                           {selectedContact.name} [مسئول: {selectedContact.owner}]
                         </span>
                         <button
                           type="button"
                           onClick={handleClearContact}
-                          className="text-red-500 hover:text-red-700 p-0.5 ml-1"
+                          className="text-crm-danger hover:text-crm-danger p-0.5 ml-1"
                           title="حذف شخص"
                         >
                           <X className="w-4 h-4" />
@@ -473,15 +473,15 @@ export default function AddCardModal({
                     ) : isNewPerson ? (
                       <div className="flex items-center justify-between w-full p-2">
                         <div className="flex items-center gap-1.5">
-                          <span className="bg-sky-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded">
+                          <span className="bg-crm-info text-white text-[10px] font-bold px-1.5 py-0.5 rounded">
                             جدید
                           </span>
-                          <span className="text-slate-900 font-medium text-xs">{personInput}</span>
+                          <span className="text-crm-g900 font-medium text-xs">{personInput}</span>
                         </div>
                         <button
                           type="button"
                           onClick={handleClearContact}
-                          className="text-red-500 hover:text-red-700 p-0.5 ml-1"
+                          className="text-crm-danger hover:text-crm-danger p-0.5 ml-1"
                           title="حذف شخص"
                         >
                           <X className="w-4 h-4" />
@@ -508,21 +508,21 @@ export default function AddCardModal({
                   {isContactDropdownOpen && !selectedContact && !isNewPerson && (
                     <div
                       ref={contactDropdownRef}
-                      className="absolute right-0 left-0 top-full mt-1 bg-white rounded-lg shadow-xl border border-slate-200 z-50 max-h-56 overflow-y-auto py-1 animate-in fade-in duration-100"
+                      className="absolute right-0 left-0 top-full mt-1 bg-white rounded-lg shadow-xl border border-crm-g200 z-50 max-h-56 overflow-y-auto py-1 animate-in fade-in duration-100"
                     >
                       {matchingContacts.map((c) => (
                         <div
                           key={c.id}
                           onClick={() => handleSelectExistingContact(c)}
-                          className="px-3 py-2 hover:bg-teal-50 cursor-pointer flex items-center justify-between border-b border-slate-100 last:border-0"
+                          className="px-3 py-2 hover:bg-crm-brand-soft cursor-pointer flex items-center justify-between border-b border-crm-g100 last:border-0"
                         >
                           <div>
-                            <span className="font-bold text-slate-800 text-xs block">{c.name}</span>
-                            <span className="text-[11px] text-slate-500">
+                            <span className="font-bold text-crm-g800 text-xs block">{c.name}</span>
+                            <span className="text-[11px] text-crm-g500">
                               {c.company} • {c.mobile}
                             </span>
                           </div>
-                          <span className="text-[10px] bg-slate-100 text-slate-600 px-2 py-0.5 rounded">
+                          <span className="text-[10px] bg-crm-g100 text-crm-g600 px-2 py-0.5 rounded">
                             {c.owner}
                           </span>
                         </div>
@@ -531,9 +531,9 @@ export default function AddCardModal({
                       {personInput.trim() && (
                         <div
                           onClick={() => handleSelectNewPerson(personInput.trim())}
-                          className="px-3 py-2.5 bg-teal-50/60 hover:bg-teal-50 text-teal-800 font-bold text-xs cursor-pointer flex items-center gap-1.5 border-t border-teal-100"
+                          className="px-3 py-2.5 bg-crm-brand-soft/60 hover:bg-crm-brand-soft text-crm-brand-hover font-bold text-xs cursor-pointer flex items-center gap-1.5 border-t border-crm-brand-soft"
                         >
-                          <Plus className="w-3.5 h-3.5 text-teal-700" />
+                          <Plus className="w-3.5 h-3.5 text-crm-brand-hover" />
                           <span>ایجاد شخص جدید «{personInput.trim()}»</span>
                         </div>
                       )}
@@ -543,20 +543,20 @@ export default function AddCardModal({
 
                 {/* 2. نام شرکت */}
                 <div>
-                  <label className="block text-slate-700 font-bold mb-1">نام شرکت</label>
+                  <label className="block text-crm-g700 font-bold mb-1">نام شرکت</label>
                   <input
                     type="text"
                     value={companyName}
                     onChange={(e) => setCompanyName(e.target.value)}
                     placeholder="نام شرکت..."
-                    className="w-full text-xs border border-slate-300 rounded p-2 focus:border-teal-600 focus:outline-none"
+                    className="w-full text-xs border border-crm-g300 rounded p-2 focus:border-crm-brand-hover focus:outline-none"
                   />
                 </div>
 
                 {/* 3. عنوان کارت */}
                 <div>
-                  <label className="block text-slate-700 font-bold mb-1">
-                    عنوان کارت <span className="text-red-500">*</span>
+                  <label className="block text-crm-g700 font-bold mb-1">
+                    عنوان کارت <span className="text-crm-danger">*</span>
                   </label>
                   <input
                     type="text"
@@ -564,20 +564,20 @@ export default function AddCardModal({
                     value={cardTitle}
                     onChange={(e) => setCardTitle(e.target.value)}
                     placeholder="کارت جدید"
-                    className="w-full text-xs border border-slate-300 rounded p-2 focus:border-teal-600 focus:outline-none"
+                    className="w-full text-xs border border-crm-g300 rounded p-2 focus:border-crm-brand-hover focus:outline-none"
                   />
                 </div>
 
                 {/* 4. نوع کارت (i) */}
                 <div>
-                  <label className="flex items-center gap-1 text-slate-700 font-bold mb-1">
+                  <label className="flex items-center gap-1 text-crm-g700 font-bold mb-1">
                     <span>نوع کارت</span>
-                    <Info className="w-3.5 h-3.5 text-slate-400 cursor-pointer" />
+                    <Info className="w-3.5 h-3.5 text-crm-g400 cursor-pointer" />
                   </label>
                   <select
                     value={cardType}
                     onChange={(e) => setCardType(e.target.value)}
-                    className="w-full text-xs border border-slate-300 rounded p-2 focus:border-teal-600 focus:outline-none bg-white"
+                    className="w-full text-xs border border-crm-g300 rounded p-2 focus:border-crm-brand-hover focus:outline-none bg-white"
                   >
                     <option value="فعالیت محور">فعالیت محور</option>
                     <option value="فرآیند محور">فرآیند محور</option>
@@ -587,22 +587,22 @@ export default function AddCardModal({
 
                 {/* 5. یادداشت / توضیحات with Rich Toolbar (Images 6, 8, 9, 10) */}
                 <div>
-                  <label className="block text-slate-700 font-bold mb-1">یادداشت / توضیحات</label>
-                  <div className="border border-slate-300 rounded overflow-hidden focus-within:border-teal-600">
+                  <label className="block text-crm-g700 font-bold mb-1">یادداشت / توضیحات</label>
+                  <div className="border border-crm-g300 rounded overflow-hidden focus-within:border-crm-brand-hover">
                     {/* Toolbar Icons Header (Images 6, 8, 9, 10) */}
-                    <div className="bg-slate-50 border-b border-slate-200 px-2 py-1.5 flex items-center justify-between text-slate-600">
+                    <div className="bg-crm-g50 border-b border-crm-g200 px-2 py-1.5 flex items-center justify-between text-crm-g600">
                       {/* Left actions in toolbar */}
                       <div className="flex items-center gap-2">
                         <button
                           type="button"
-                          className="hover:text-slate-900 p-0.5 rounded hover:bg-slate-200 transition-colors"
+                          className="hover:text-crm-g900 p-0.5 rounded hover:bg-crm-g200 transition-colors"
                           title="چسباندن"
                         >
                           <Clipboard className="w-3.5 h-3.5" />
                         </button>
                         <button
                           type="button"
-                          className="hover:text-slate-900 p-0.5 rounded hover:bg-slate-200 transition-colors"
+                          className="hover:text-crm-g900 p-0.5 rounded hover:bg-crm-g200 transition-colors"
                           title="تمام صفحه"
                         >
                           <Maximize2 className="w-3.5 h-3.5" />
@@ -613,28 +613,28 @@ export default function AddCardModal({
                       <div className="flex items-center gap-2">
                         <button
                           type="button"
-                          className="hover:text-slate-900 p-0.5 rounded hover:bg-slate-200 transition-colors"
+                          className="hover:text-crm-g900 p-0.5 rounded hover:bg-crm-g200 transition-colors"
                           title="شکلک"
                         >
                           <Smile className="w-3.5 h-3.5" />
                         </button>
                         <button
                           type="button"
-                          className="hover:text-slate-900 p-0.5 rounded hover:bg-slate-200 transition-colors"
+                          className="hover:text-crm-g900 p-0.5 rounded hover:bg-crm-g200 transition-colors"
                           title="لیست عددی"
                         >
                           <ListOrdered className="w-3.5 h-3.5" />
                         </button>
                         <button
                           type="button"
-                          className="hover:text-slate-900 p-0.5 rounded hover:bg-slate-200 transition-colors"
+                          className="hover:text-crm-g900 p-0.5 rounded hover:bg-crm-g200 transition-colors"
                           title="لیست بالت"
                         >
                           <List className="w-3.5 h-3.5" />
                         </button>
                         <button
                           type="button"
-                          className="hover:text-slate-900 p-0.5 rounded hover:bg-slate-200 transition-colors"
+                          className="hover:text-crm-g900 p-0.5 rounded hover:bg-crm-g200 transition-colors"
                           title="تراز راست"
                         >
                           <AlignRight className="w-3.5 h-3.5" />
@@ -654,11 +654,11 @@ export default function AddCardModal({
 
                 {/* 6. برچسب (Image 7) */}
                 <div>
-                  <label className="block text-slate-700 font-bold mb-1">برچسب</label>
+                  <label className="block text-crm-g700 font-bold mb-1">برچسب</label>
                   <select
                     value={tag}
                     onChange={(e) => setTag(e.target.value)}
-                    className="w-full text-xs border border-slate-300 rounded p-2 focus:border-teal-600 focus:outline-none bg-white"
+                    className="w-full text-xs border border-crm-g300 rounded p-2 focus:border-crm-brand-hover focus:outline-none bg-white"
                   >
                     <option value="">انتخاب یا ایجاد برچسب...</option>
                     <option value="مشتری طلایی">مشتری طلایی</option>
@@ -669,11 +669,11 @@ export default function AddCardModal({
 
                 {/* 7. اولویت (Image 7) */}
                 <div>
-                  <label className="block text-slate-700 font-bold mb-1">اولویت</label>
+                  <label className="block text-crm-g700 font-bold mb-1">اولویت</label>
                   <select
                     value={priority}
                     onChange={(e) => setPriority(e.target.value)}
-                    className="w-full text-xs border border-slate-300 rounded p-2 focus:border-teal-600 focus:outline-none bg-white"
+                    className="w-full text-xs border border-crm-g300 rounded p-2 focus:border-crm-brand-hover focus:outline-none bg-white"
                   >
                     <option value="بدون اولویت">بدون اولویت</option>
                     <option value="کم">کم</option>
@@ -685,11 +685,11 @@ export default function AddCardModal({
 
                 {/* 8. مسئول کارت (Image 7) */}
                 <div>
-                  <label className="block text-slate-700 font-bold mb-1">مسئول کارت</label>
+                  <label className="block text-crm-g700 font-bold mb-1">مسئول کارت</label>
                   <select
                     value={owner}
                     onChange={(e) => setOwner(e.target.value)}
-                    className="w-full text-xs border border-slate-300 rounded p-2 focus:border-teal-600 focus:outline-none bg-white"
+                    className="w-full text-xs border border-crm-g300 rounded p-2 focus:border-crm-brand-hover focus:outline-none bg-white"
                   >
                     {staffUsers.length > 0 ? (
                       staffUsers.map((u) => (
@@ -705,13 +705,13 @@ export default function AddCardModal({
 
                 {/* 9. کاربران مرتبط (Image 7) */}
                 <div>
-                  <label className="block text-slate-700 font-bold mb-1">
+                  <label className="block text-crm-g700 font-bold mb-1">
                     کاربران مرتبط (کسانی که جز مسئول این کارت را در کاریز می بینند)
                   </label>
                   <select
                     value={relatedUsers}
                     onChange={(e) => setRelatedUsers(e.target.value)}
-                    className="w-full text-xs border border-slate-300 rounded p-2 focus:border-teal-600 focus:outline-none bg-white"
+                    className="w-full text-xs border border-crm-g300 rounded p-2 focus:border-crm-brand-hover focus:outline-none bg-white"
                   >
                     <option value="انتخاب کاربران">انتخاب کاربران</option>
                     <option value="همه هم‌گروهی‌ها">همه هم‌گروهی‌ها</option>
@@ -720,11 +720,11 @@ export default function AddCardModal({
 
                 {/* 10. تاریخی که باید بسته شود (Image 7) */}
                 <div>
-                  <label className="block text-slate-700 font-bold mb-1">
+                  <label className="block text-crm-g700 font-bold mb-1">
                     تاریخی که باید بسته شود
                   </label>
-                  <div className="flex items-center border border-slate-300 rounded p-2 bg-white">
-                    <Calendar className="w-4 h-4 text-slate-400 ml-2" />
+                  <div className="flex items-center border border-crm-g300 rounded p-2 bg-white">
+                    <Calendar className="w-4 h-4 text-crm-g400 ml-2" />
                     <input
                       type="text"
                       value={dueDate}
@@ -737,11 +737,11 @@ export default function AddCardModal({
 
                 {/* 11. کاریز (Image 7) */}
                 <div>
-                  <label className="block text-slate-700 font-bold mb-1">کاریز</label>
+                  <label className="block text-crm-g700 font-bold mb-1">کاریز</label>
                   <select
                     disabled
                     value={pipeline.name}
-                    className="w-full text-xs border border-slate-200 rounded p-2 bg-slate-50 text-slate-500 cursor-not-allowed"
+                    className="w-full text-xs border border-crm-g200 rounded p-2 bg-crm-g50 text-crm-g500 cursor-not-allowed"
                   >
                     <option>{pipeline.name}</option>
                   </select>
@@ -749,8 +749,8 @@ export default function AddCardModal({
 
                 {/* 12. مراحل کاریز (Chevron Pipeline Indicator - Image 7) */}
                 <div>
-                  <label className="block text-slate-700 font-bold mb-1.5">مراحل کاریز</label>
-                  <div className="flex items-center gap-1 w-full overflow-hidden rounded border border-slate-200 p-0.5 bg-slate-100">
+                  <label className="block text-crm-g700 font-bold mb-1.5">مراحل کاریز</label>
+                  <div className="flex items-center gap-1 w-full overflow-hidden rounded border border-crm-g200 p-0.5 bg-crm-g100">
                     {pipeline.stages.map((stg) => {
                       const isActive = stageId === stg.id;
                       return (
@@ -760,8 +760,8 @@ export default function AddCardModal({
                           onClick={() => setStageId(stg.id)}
                           className={`flex-1 py-1.5 px-2 text-center text-xs font-bold transition-all rounded cursor-pointer ${
                             isActive
-                              ? 'bg-teal-600 text-white shadow-xs'
-                              : 'text-slate-600 hover:bg-slate-200/80'
+                              ? 'bg-crm-brand-hover text-white shadow-xs'
+                              : 'text-crm-g600 hover:bg-crm-g200/80'
                           }`}
                         >
                           {stg.title}
@@ -773,11 +773,11 @@ export default function AddCardModal({
 
                 {/* 13. معامله مرتبط (Image 7) */}
                 <div>
-                  <label className="block text-slate-700 font-bold mb-1">معامله مرتبط</label>
+                  <label className="block text-crm-g700 font-bold mb-1">معامله مرتبط</label>
                   <select
                     value={dealId}
                     onChange={(e) => setDealId(e.target.value)}
-                    className="w-full text-xs border border-slate-300 rounded p-2 focus:border-teal-600 focus:outline-none bg-white"
+                    className="w-full text-xs border border-crm-g300 rounded p-2 focus:border-crm-brand-hover focus:outline-none bg-white"
                   >
                     <option value="">بدون معامله مرتبط</option>
                     {deals.map((dl) => (
@@ -794,8 +794,8 @@ export default function AddCardModal({
             <div className="max-w-2xl mx-auto py-6 px-6 space-y-4">
               {/* عنوان کارت */}
               <div>
-                <label className="block text-slate-700 font-bold mb-1">
-                  عنوان کارت <span className="text-red-500">*</span>
+                <label className="block text-crm-g700 font-bold mb-1">
+                  عنوان کارت <span className="text-crm-danger">*</span>
                 </label>
                 <input
                   type="text"
@@ -803,17 +803,17 @@ export default function AddCardModal({
                   value={cardTitle}
                   onChange={(e) => setCardTitle(e.target.value)}
                   placeholder="کارت جدید"
-                  className="w-full text-xs border border-slate-300 rounded p-2.5 focus:border-teal-600 focus:outline-none"
+                  className="w-full text-xs border border-crm-g300 rounded p-2.5 focus:border-crm-brand-hover focus:outline-none"
                 />
               </div>
 
               {/* مسئول کارت */}
               <div>
-                <label className="block text-slate-700 font-bold mb-1">مسئول کارت</label>
+                <label className="block text-crm-g700 font-bold mb-1">مسئول کارت</label>
                 <select
                   value={owner}
                   onChange={(e) => setOwner(e.target.value)}
-                  className="w-full text-xs border border-slate-300 rounded p-2.5 focus:border-teal-600 focus:outline-none bg-white"
+                  className="w-full text-xs border border-crm-g300 rounded p-2.5 focus:border-crm-brand-hover focus:outline-none bg-white"
                 >
                   {staffUsers.length > 0 ? (
                     staffUsers.map((u) => (
@@ -829,20 +829,20 @@ export default function AddCardModal({
 
               {/* یادداشت / توضیحات with toolbar */}
               <div>
-                <label className="block text-slate-700 font-bold mb-1">یادداشت / توضیحات</label>
-                <div className="border border-slate-300 rounded overflow-hidden focus-within:border-teal-600">
-                  <div className="bg-slate-50 border-b border-slate-200 px-2 py-1.5 flex items-center justify-between text-slate-600">
+                <label className="block text-crm-g700 font-bold mb-1">یادداشت / توضیحات</label>
+                <div className="border border-crm-g300 rounded overflow-hidden focus-within:border-crm-brand-hover">
+                  <div className="bg-crm-g50 border-b border-crm-g200 px-2 py-1.5 flex items-center justify-between text-crm-g600">
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
-                        className="hover:text-slate-900 p-0.5 rounded hover:bg-slate-200"
+                        className="hover:text-crm-g900 p-0.5 rounded hover:bg-crm-g200"
                         title="چسباندن"
                       >
                         <Clipboard className="w-3.5 h-3.5" />
                       </button>
                       <button
                         type="button"
-                        className="hover:text-slate-900 p-0.5 rounded hover:bg-slate-200"
+                        className="hover:text-crm-g900 p-0.5 rounded hover:bg-crm-g200"
                         title="تمام صفحه"
                       >
                         <Maximize2 className="w-3.5 h-3.5" />
@@ -851,28 +851,28 @@ export default function AddCardModal({
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
-                        className="hover:text-slate-900 p-0.5 rounded hover:bg-slate-200"
+                        className="hover:text-crm-g900 p-0.5 rounded hover:bg-crm-g200"
                         title="شکلک"
                       >
                         <Smile className="w-3.5 h-3.5" />
                       </button>
                       <button
                         type="button"
-                        className="hover:text-slate-900 p-0.5 rounded hover:bg-slate-200"
+                        className="hover:text-crm-g900 p-0.5 rounded hover:bg-crm-g200"
                         title="لیست عددی"
                       >
                         <ListOrdered className="w-3.5 h-3.5" />
                       </button>
                       <button
                         type="button"
-                        className="hover:text-slate-900 p-0.5 rounded hover:bg-slate-200"
+                        className="hover:text-crm-g900 p-0.5 rounded hover:bg-crm-g200"
                         title="لیست بالت"
                       >
                         <List className="w-3.5 h-3.5" />
                       </button>
                       <button
                         type="button"
-                        className="hover:text-slate-900 p-0.5 rounded hover:bg-slate-200"
+                        className="hover:text-crm-g900 p-0.5 rounded hover:bg-crm-g200"
                         title="تراز راست"
                       >
                         <AlignRight className="w-3.5 h-3.5" />
@@ -895,7 +895,7 @@ export default function AddCardModal({
                 <button
                   type="button"
                   onClick={() => setShowOtherFieldsInSimple(!showOtherFieldsInSimple)}
-                  className="text-xs text-slate-600 hover:text-slate-900 font-semibold flex items-center gap-1 cursor-pointer"
+                  className="text-xs text-crm-g600 hover:text-crm-g900 font-semibold flex items-center gap-1 cursor-pointer"
                 >
                   <span>سایر فیلدها</span>
                   <ChevronDown
@@ -906,13 +906,13 @@ export default function AddCardModal({
                 </button>
 
                 {showOtherFieldsInSimple && (
-                  <div className="mt-3 p-4 bg-slate-50 border border-slate-200 rounded-lg space-y-3 animate-in fade-in">
+                  <div className="mt-3 p-4 bg-crm-g50 border border-crm-g200 rounded-lg space-y-3 animate-in fade-in">
                     <div>
-                      <label className="block text-slate-700 font-bold mb-1">مرحله کاریز</label>
+                      <label className="block text-crm-g700 font-bold mb-1">مرحله کاریز</label>
                       <select
                         value={stageId}
                         onChange={(e) => setStageId(e.target.value)}
-                        className="w-full text-xs border border-slate-300 rounded p-2 bg-white"
+                        className="w-full text-xs border border-crm-g300 rounded p-2 bg-white"
                       >
                         {pipeline.stages.map((s) => (
                           <option key={s.id} value={s.id}>
@@ -923,11 +923,11 @@ export default function AddCardModal({
                     </div>
 
                     <div>
-                      <label className="block text-slate-700 font-bold mb-1">اولویت</label>
+                      <label className="block text-crm-g700 font-bold mb-1">اولویت</label>
                       <select
                         value={priority}
                         onChange={(e) => setPriority(e.target.value)}
-                        className="w-full text-xs border border-slate-300 rounded p-2 bg-white"
+                        className="w-full text-xs border border-crm-g300 rounded p-2 bg-white"
                       >
                         <option value="بدون اولویت">بدون اولویت</option>
                         <option value="کم">کم</option>
@@ -938,7 +938,7 @@ export default function AddCardModal({
                     </div>
 
                     <div>
-                      <label className="block text-slate-700 font-bold mb-1">
+                      <label className="block text-crm-g700 font-bold mb-1">
                         تاریخی که باید بسته شود
                       </label>
                       <input
@@ -946,7 +946,7 @@ export default function AddCardModal({
                         value={dueDate}
                         onChange={(e) => setDueDate(e.target.value)}
                         placeholder="نامشخص"
-                        className="w-full text-xs border border-slate-300 rounded p-2 bg-white"
+                        className="w-full text-xs border border-crm-g300 rounded p-2 bg-white"
                       />
                     </div>
                   </div>
@@ -957,15 +957,15 @@ export default function AddCardModal({
         </div>
 
         {/* ================= MODAL BOTTOM FOOTER BAR (Images 6, 8, 9, 10) ================= */}
-        <div className="px-6 py-3 border-t border-slate-200 bg-white flex items-center justify-between shrink-0">
+        <div className="px-6 py-3 border-t border-crm-g200 bg-white flex items-center justify-between shrink-0">
           {/* Right: مجوز مشاهده (Image 6, 8, 9, 10) */}
           <div className="flex items-center gap-2">
-            <Users className="w-4 h-4 text-slate-500" />
-            <span className="text-slate-600 font-medium">مجوز مشاهده</span>
+            <Users className="w-4 h-4 text-crm-g500" />
+            <span className="text-crm-g600 font-medium">مجوز مشاهده</span>
             <select
               value={visibility}
               onChange={(e) => setVisibility(e.target.value)}
-              className="text-xs border border-slate-300 rounded px-2.5 py-1.5 bg-white text-slate-700 focus:outline-none cursor-pointer"
+              className="text-xs border border-crm-g300 rounded px-2.5 py-1.5 bg-white text-crm-g700 focus:outline-none cursor-pointer"
             >
               <option value="مسئول و هم گروهی ها">مسئول و هم گروهی ها</option>
               <option value="فقط مسئول">فقط مسئول</option>
@@ -978,14 +978,14 @@ export default function AddCardModal({
             <button
               type="button"
               onClick={onClose}
-              className="px-5 py-2 bg-slate-500 hover:bg-slate-600 text-white rounded text-xs font-semibold transition-colors cursor-pointer"
+              className="px-5 py-2 bg-crm-g500 hover:bg-crm-g600 text-white rounded text-xs font-semibold transition-colors cursor-pointer"
             >
               انصراف
             </button>
             <button
               type="button"
               onClick={handleSubmit}
-              className="px-6 py-2 bg-[#00a86b] hover:bg-[#00925d] text-white rounded text-xs font-bold transition-colors cursor-pointer shadow-2xs"
+              className="px-6 py-2 bg-[#2F7D57] hover:bg-[#00925d] text-white rounded text-xs font-bold transition-colors cursor-pointer shadow-2xs"
             >
               ذخیره کارت
             </button>

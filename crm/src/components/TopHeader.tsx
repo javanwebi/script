@@ -4,7 +4,6 @@ import {
   Search,
   Bell,
   Plus,
-  Smile,
   X,
   User,
   Calendar,
@@ -21,6 +20,7 @@ import {
   Package,
   Trash2,
   PhoneCall,
+  ChevronDown,
 } from 'lucide-react';
 import { toPersianDigits } from '../utils/persian';
 import { AuthenticatedSession, DossierEntityType, PinnedRecord } from '../types';
@@ -50,6 +50,47 @@ interface TopHeaderProps {
   onUnpinRecord?: (pin: PinnedRecord) => Promise<void>;
 }
 
+const PIN_META: Record<DossierEntityType, { label: string; icon: React.ReactNode }> = {
+  contact: { label: 'مشتری', icon: <User className="w-4 h-4" /> },
+  deal: { label: 'معامله', icon: <Briefcase className="w-4 h-4" /> },
+  order: { label: 'سفارش', icon: <Package className="w-4 h-4" /> },
+  proforma: { label: 'پیش‌فاکتور', icon: <FileText className="w-4 h-4" /> },
+};
+
+/** Popover panel shared by the notification, pin, add and profile menus. */
+function Panel({ children, className = '', align = 'left' }: { children: React.ReactNode; className?: string; align?: 'left' | 'right' }) {
+  return (
+    <div
+      className={`absolute mt-2 z-50 bg-crm-surface text-crm-ink-strong rounded-xl border border-crm-line shadow-[var(--crm-shadow-pop)] overflow-hidden text-right ${
+        align === 'left' ? 'left-0' : 'right-0'
+      } ${className}`}
+    >
+      {children}
+    </div>
+  );
+}
+
+function IconButton({ label, onClick, children, badge, active }: { label: string; onClick: () => void; children: React.ReactNode; badge?: number; active?: boolean }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      title={label}
+      className={`relative w-10 h-10 rounded-lg flex items-center justify-center transition-colors ${
+        active ? 'bg-crm-brand-soft text-crm-brand-hover' : 'text-crm-ink hover:bg-crm-canvas hover:text-crm-ink-strong'
+      }`}
+    >
+      {children}
+      {badge !== undefined && badge > 0 && (
+        <span className="absolute -top-0.5 -left-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-crm-brand text-white text-[10px] font-bold flex items-center justify-center tabular-nums">
+          {toPersianDigits(badge)}
+        </span>
+      )}
+    </button>
+  );
+}
+
 export default function TopHeader({
   onToggleSidebar,
   onOpenQuickAdd,
@@ -70,6 +111,7 @@ export default function TopHeader({
   const [showPlusMenu, setShowPlusMenu] = useState(false);
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [showPinnedMenu, setShowPinnedMenu] = useState(false);
+  const [mobileSearch, setMobileSearch] = useState(false);
   const [dismissedIds, setDismissedIds] = useState<string[]>([]);
   const [showPwdModal, setShowPwdModal] = useState(false);
   const [currPwd, setCurrPwd] = useState('');
@@ -83,24 +125,18 @@ export default function TopHeader({
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
-      if (notifRef.current && !notifRef.current.contains(event.target as Node)) {
-        setShowNotifications(false);
-      }
-      if (plusRef.current && !plusRef.current.contains(event.target as Node)) {
-        setShowPlusMenu(false);
-      }
-      if (userRef.current && !userRef.current.contains(event.target as Node)) {
-        setShowUserMenu(false);
-      }
-      if (pinnedRef.current && !pinnedRef.current.contains(event.target as Node)) {
-        setShowPinnedMenu(false);
-      }
+      const target = event.target as Node;
+      if (notifRef.current && !notifRef.current.contains(target)) setShowNotifications(false);
+      if (plusRef.current && !plusRef.current.contains(target)) setShowPlusMenu(false);
+      if (userRef.current && !userRef.current.contains(target)) setShowUserMenu(false);
+      if (pinnedRef.current && !pinnedRef.current.contains(target)) setShowPinnedMenu(false);
     }
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
   const visibleNotifications = notifications.filter((n) => !dismissedIds.includes(n.id));
+  const initials = (session?.user.fullName || 'ک').trim().charAt(0);
 
   const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -115,278 +151,229 @@ export default function TopHeader({
     }
   };
 
+  const menuItem = (icon: React.ReactNode, label: string, onClick: () => void, tone = 'text-crm-ink-strong') => (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`w-full min-h-[40px] px-3.5 py-2 flex items-center gap-2.5 text-[14px] text-right hover:bg-crm-canvas ${tone}`}
+    >
+      <span className="text-crm-ink-muted">{icon}</span>
+      <span>{label}</span>
+    </button>
+  );
+
   return (
     <>
-      <header className="h-14 bg-[#1c2841] text-white flex items-center justify-between px-3 md:px-4 select-none sticky top-0 z-30 shadow-md">
-        {/* Right Section: Sidebar Hamburger + Search */}
-        <div className="flex items-center gap-2 sm:gap-3 flex-1 max-w-xl">
+      <header className="sticky top-0 z-30 h-16 bg-crm-surface/95 backdrop-blur border-b border-crm-line flex items-center gap-2 px-3 md:px-6 select-none">
+        {/* Start: rail toggle (desktop) and search */}
+        <div className="flex items-center gap-2 flex-1 min-w-0">
           <button
+            type="button"
             onClick={onToggleSidebar}
-            className="p-2 text-slate-300 hover:text-white hover:bg-slate-700/50 rounded-lg transition-colors focus:outline-none cursor-pointer"
+            className="hidden md:flex w-10 h-10 rounded-lg items-center justify-center text-crm-ink hover:bg-crm-canvas"
             title="منوی اصلی"
             aria-label="تغییر وضعیت منو"
           >
             <Menu className="w-5 h-5" />
           </button>
 
-          <div className="relative flex items-center bg-[#152033] border border-[#2b3c5e] rounded-md text-sm w-full max-w-md focus-within:border-teal-500 transition-colors">
-            <div className="flex items-center flex-1 px-2.5 py-1.5 gap-2">
-              <Search className="w-4 h-4 text-slate-400 flex-shrink-0" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => onSearchQuery(e.target.value)}
-                placeholder="جستجو در معاملات، مشتریان و کد کالا..."
-                className="bg-transparent text-white placeholder-slate-400 text-xs sm:text-sm focus:outline-none w-full"
-                dir="rtl"
-              />
-              {searchQuery && (
-                <button
-                  onClick={() => onSearchQuery('')}
-                  className="text-slate-400 hover:text-white cursor-pointer"
-                  aria-label="پاک کردن جستجو"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              )}
-            </div>
-          </div>
-        </div>
-
-        {/* Left Section: Pinned Records, Quick Actions, Live Notifications, Profile */}
-        <div className="flex items-center gap-1.5 sm:gap-2">
-          {/* Pinned Records Quick-Jump Dropdown */}
-          <div className="relative" ref={pinnedRef}>
-            <button
-              type="button"
-              onClick={() => setShowPinnedMenu((v) => !v)}
-              className={`px-2.5 py-1.5 rounded text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap border ${
-                showPinnedMenu || pinnedRecords.length > 0
-                  ? 'bg-[#243454] border-[#364d7a] text-white hover:bg-[#2c3f66]'
-                  : 'bg-[#1a263e] border-[#2b3c5e] text-slate-300 hover:text-white hover:bg-[#243454]'
-              }`}
-              title="پرونده‌های پین‌شده برای دسترسی سریع"
-            >
-              <Pin className="w-3.5 h-3.5 text-teal-400" />
-              <span className="hidden sm:inline">پین‌شده‌ها</span>
-              {pinnedRecords.length > 0 && (
-                <span className="text-[11px] font-bold text-teal-300 tabular-nums">
-                  ({toPersianDigits(pinnedRecords.length)})
-                </span>
-              )}
-            </button>
-
-            {showPinnedMenu && (
-              <div className="absolute left-0 mt-2 w-72 sm:w-80 bg-white text-slate-800 rounded-md shadow-2xl border border-slate-200 z-50 overflow-hidden text-right">
-                <div className="px-3.5 py-2.5 border-b border-slate-100 bg-slate-50 flex items-center justify-between">
-                  <span className="text-xs font-bold text-slate-800">پرونده‌های پین‌شده شما</span>
-                  <span className="text-[11px] text-slate-500 tabular-nums">
-                    {toPersianDigits(pinnedRecords.length)} مورد
-                  </span>
-                </div>
-                <div className="max-h-72 overflow-y-auto divide-y divide-slate-100">
-                  {pinnedRecords.length === 0 ? (
-                    <div className="px-4 py-8 text-center">
-                      <Pin className="w-6 h-6 text-slate-300 mx-auto mb-2" />
-                      <p className="text-xs text-slate-500 font-medium">
-                        هنوز پرونده‌ای پین نکرده‌اید
-                      </p>
-                      <p className="text-[11px] text-slate-400 mt-1">
-                        از بالای هر صفحه مشتری، معامله، سفارش یا پیش‌فاکتور دکمه پین را بزنید.
-                      </p>
-                    </div>
-                  ) : (
-                    pinnedRecords.map((pin) => {
-                      const typeMeta: Record<DossierEntityType, { label: string; icon: React.ReactNode }> = {
-                        contact: { label: 'مشتری', icon: <User className="w-3.5 h-3.5 text-teal-700" /> },
-                        deal: { label: 'معامله', icon: <Briefcase className="w-3.5 h-3.5 text-blue-700" /> },
-                        order: { label: 'سفارش', icon: <Package className="w-3.5 h-3.5 text-indigo-700" /> },
-                        proforma: { label: 'پیش‌فاکتور', icon: <FileText className="w-3.5 h-3.5 text-amber-700" /> },
-                      };
-                      const meta = typeMeta[pin.entityType];
-                      return (
-                        <div
-                          key={pin.id}
-                          className="flex items-center justify-between gap-2 px-3 py-2.5 hover:bg-slate-50 transition-colors"
-                        >
-                          <button
-                            type="button"
-                            onClick={() => {
-                              onOpenPinnedRecord?.(pin.entityType, pin.entityId);
-                              setShowPinnedMenu(false);
-                            }}
-                            className="flex-1 min-w-0 flex items-center gap-2.5 text-right cursor-pointer"
-                          >
-                            <div className="w-7 h-7 rounded bg-slate-100 flex items-center justify-center shrink-0">
-                              {meta.icon}
-                            </div>
-                            <div className="min-w-0 flex-1">
-                              <div className="text-xs font-bold text-slate-800 truncate">{pin.title}</div>
-                              <div className="text-[11px] text-slate-500 truncate flex items-center gap-1">
-                                <span>{meta.label}</span>
-                                {pin.subtitle && (
-                                  <>
-                                    <span>·</span>
-                                    <span className="truncate">{pin.subtitle}</span>
-                                  </>
-                                )}
-                              </div>
-                            </div>
-                          </button>
-                          {onUnpinRecord && (
-                            <button
-                              type="button"
-                              onClick={() => void onUnpinRecord(pin)}
-                              className="p-1.5 text-slate-400 hover:text-rose-600 rounded hover:bg-rose-50 cursor-pointer shrink-0"
-                              title="برداشتن از پین"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          )}
-                        </div>
-                      );
-                    })
-                  )}
-                </div>
-              </div>
+          <div className="hidden sm:flex items-center gap-2 h-10 px-3 rounded-lg bg-crm-canvas border border-transparent focus-within:border-crm-brand focus-within:bg-crm-surface focus-within:shadow-[0_0_0_3px_rgba(229,107,30,0.16)] w-full max-w-xl transition-colors">
+            <Search className="w-4 h-4 text-crm-ink-muted shrink-0" />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => onSearchQuery(e.target.value)}
+              placeholder="جستجوی مشتری، معامله، پیش‌فاکتور یا کد کالا"
+              className="bg-transparent text-[14px] text-crm-ink-strong placeholder:text-crm-ink-muted focus:outline-none w-full min-w-0"
+              dir="rtl"
+              aria-label="جستجو"
+            />
+            {searchQuery && (
+              <button type="button" onClick={() => onSearchQuery('')} className="text-crm-ink-muted hover:text-crm-ink-strong" aria-label="پاک کردن جستجو">
+                <X className="w-4 h-4" />
+              </button>
             )}
           </div>
 
-          <div className="hidden md:flex items-center gap-1.5 ml-2">
+          {/* Mobile: brand + search toggle */}
+          <div className="flex sm:hidden items-center gap-2 min-w-0">
+            <div className="w-8 h-8 rounded-lg bg-crm-brand text-white flex items-center justify-center font-black shrink-0">ص</div>
+            <span className="font-black text-crm-ink-strong truncate">صنعت‌پیش</span>
+          </div>
+        </div>
+
+        {/* End: pinned, quick actions, notifications, profile */}
+        <div className="flex items-center gap-1 md:gap-2">
+          <button
+            type="button"
+            onClick={() => setMobileSearch((v) => !v)}
+            className="sm:hidden w-10 h-10 rounded-lg flex items-center justify-center text-crm-ink hover:bg-crm-canvas"
+            aria-label="جستجو"
+          >
+            <Search className="w-5 h-5" />
+          </button>
+
+          {/* Pinned records */}
+          <div className="relative hidden md:block" ref={pinnedRef}>
+            <button
+              type="button"
+              onClick={() => setShowPinnedMenu((v) => !v)}
+              className={`h-10 px-3 rounded-lg text-[13px] font-semibold flex items-center gap-1.5 border transition-colors ${
+                showPinnedMenu || pinnedRecords.length > 0
+                  ? 'border-crm-line text-crm-ink-strong bg-crm-surface hover:bg-crm-canvas'
+                  : 'border-transparent text-crm-ink hover:bg-crm-canvas'
+              }`}
+              title="پرونده‌های پین‌شده برای دسترسی سریع"
+              aria-expanded={showPinnedMenu}
+            >
+              <Pin className="w-4 h-4 text-crm-brand" />
+              <span>پین‌شده‌ها</span>
+              {pinnedRecords.length > 0 && <span className="text-crm-ink-muted tabular-nums">({toPersianDigits(pinnedRecords.length)})</span>}
+            </button>
+            {showPinnedMenu && (
+              <Panel className="w-80">
+                <div className="px-4 py-3 border-b border-crm-line flex items-center justify-between">
+                  <span className="text-[14px] font-bold">پرونده‌های پین‌شده شما</span>
+                  <span className="text-[12px] text-crm-ink-muted tabular-nums">{toPersianDigits(pinnedRecords.length)} مورد</span>
+                </div>
+                <div className="max-h-80 overflow-y-auto divide-y divide-crm-line">
+                  {pinnedRecords.length === 0 ? (
+                    <div className="px-4 py-8 text-center">
+                      <Pin className="w-6 h-6 text-crm-line-strong mx-auto mb-2" />
+                      <p className="text-[13px] font-semibold">هنوز پرونده‌ای پین نکرده‌اید</p>
+                      <p className="text-[12px] text-crm-ink-muted mt-1">از بالای هر پرونده مشتری، معامله، سفارش یا پیش‌فاکتور دکمه پین را بزنید.</p>
+                    </div>
+                  ) : (
+                    pinnedRecords.map((pin) => (
+                      <div key={pin.id} className="flex items-center gap-2 px-3 py-2.5 hover:bg-crm-canvas">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onOpenPinnedRecord?.(pin.entityType, pin.entityId);
+                            setShowPinnedMenu(false);
+                          }}
+                          className="flex-1 min-w-0 flex items-center gap-3 text-right"
+                        >
+                          <span className="w-8 h-8 rounded-lg bg-crm-brand-soft text-crm-brand-hover flex items-center justify-center shrink-0">
+                            {PIN_META[pin.entityType].icon}
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className="block text-[14px] font-bold truncate">{pin.title}</span>
+                            <span className="block text-[12px] text-crm-ink-muted truncate">
+                              {PIN_META[pin.entityType].label}
+                              {pin.subtitle ? ` · ${pin.subtitle}` : ''}
+                            </span>
+                          </span>
+                        </button>
+                        {onUnpinRecord && (
+                          <button
+                            type="button"
+                            onClick={() => void onUnpinRecord(pin)}
+                            className="w-9 h-9 rounded-lg flex items-center justify-center text-crm-ink-muted hover:text-crm-danger hover:bg-crm-danger-soft"
+                            title="برداشتن از پین"
+                            aria-label="برداشتن از پین"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
+                    ))
+                  )}
+                </div>
+              </Panel>
+            )}
+          </div>
+
+          {/* Quick actions (desktop) */}
+          <div className="hidden xl:flex items-center gap-2">
             {onOpenQuickCallLog && (
               <button
                 type="button"
                 onClick={onOpenQuickCallLog}
-                className="px-2.5 py-1.5 rounded bg-[#243454] hover:bg-[#2c3f66] border border-[#364d7a] text-xs text-white font-semibold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                className="h-10 px-3 rounded-lg border border-crm-line-strong text-[13px] font-bold text-crm-ink-strong hover:bg-crm-canvas flex items-center gap-2"
                 title="ثبت سریع تماس تلفنی و یادآور پیگیری"
               >
-                <PhoneCall className="w-3.5 h-3.5 text-teal-400" />
+                <PhoneCall className="w-4 h-4 text-crm-brand" />
                 <span>ثبت سریع تماس</span>
-              </button>
-            )}
-            {onOpenQuickSale && (
-              <button
-                type="button"
-                onClick={onOpenQuickSale}
-                className="px-2.5 py-1.5 rounded bg-[#009688] hover:bg-[#007f73] text-xs text-white font-bold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-              >
-                <Zap className="w-3.5 h-3.5" />
-                <span>فروش حضوری سریع</span>
               </button>
             )}
             {onNavigate && (
               <button
                 type="button"
                 onClick={() => onNavigate('price-lists')}
-                className="px-2.5 py-1.5 rounded bg-[#243454] hover:bg-[#2c3f66] text-xs text-slate-200 flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                className="h-10 px-3 rounded-lg border border-crm-line-strong text-[13px] font-bold text-crm-ink-strong hover:bg-crm-canvas flex items-center gap-2"
               >
-                <Layers className="w-3.5 h-3.5 text-teal-400" />
+                <Layers className="w-4 h-4 text-crm-brand" />
                 <span>لیست‌های قیمت</span>
               </button>
             )}
           </div>
 
-          {/* Plus / Quick Add Dropdown */}
-          <div className="relative" ref={plusRef}>
+          {onOpenQuickSale && (
             <button
-              onClick={() => setShowPlusMenu(!showPlusMenu)}
-              className="p-2 text-slate-300 hover:text-white hover:bg-[#27385a] rounded-full transition-colors cursor-pointer"
-              title="افزودن سریع"
-              aria-label="افزودن سریع"
+              type="button"
+              onClick={onOpenQuickSale}
+              className="hidden md:flex h-10 px-3.5 rounded-lg bg-crm-brand hover:bg-crm-brand-hover text-white text-[13px] font-bold items-center gap-2 shadow-sm"
             >
-              <Plus className="w-5 h-5" />
+              <Zap className="w-4 h-4" />
+              <span>فروش حضوری سریع</span>
             </button>
+          )}
 
+          {/* Add menu */}
+          <div className="relative" ref={plusRef}>
+            <IconButton label="افزودن سریع" onClick={() => setShowPlusMenu((v) => !v)} active={showPlusMenu}>
+              <Plus className="w-5 h-5" />
+            </IconButton>
             {showPlusMenu && (
-              <div className="absolute left-0 mt-2 w-56 bg-white text-slate-800 rounded-md shadow-2xl border border-slate-200 z-50 py-1 text-right">
+              <Panel className="w-64" align="right">
                 {onOpenQuickSale && (
                   <button
+                    type="button"
                     onClick={() => {
                       onOpenQuickSale();
                       setShowPlusMenu(false);
                     }}
-                    className="w-full px-3 py-2 text-xs hover:bg-teal-50 flex items-center gap-2.5 text-teal-800 font-bold cursor-pointer border-b border-slate-100"
+                    className="w-full min-h-[44px] px-3.5 py-2 text-[14px] font-bold text-crm-brand-hover hover:bg-crm-brand-soft flex items-center gap-2.5 border-b border-crm-line"
                   >
-                    <div className="w-6 h-6 rounded bg-teal-100 text-teal-700 flex items-center justify-center">
-                      <Zap className="w-3.5 h-3.5" />
-                    </div>
+                    <Zap className="w-4 h-4" />
                     <span>ثبت فروش حضوری سریع</span>
                   </button>
                 )}
-                <button
-                  onClick={() => {
-                    onOpenQuickAdd('deal');
-                    setShowPlusMenu(false);
-                  }}
-                  className="w-full px-3 py-2 text-xs hover:bg-slate-50 flex items-center gap-2.5 text-slate-700 cursor-pointer"
-                >
-                  <div className="w-6 h-6 rounded bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold text-xs">
-                    $
-                  </div>
-                  <span>افزودن معامله جدید</span>
-                </button>
-                <button
-                  onClick={() => {
-                    if (onNavigate) onNavigate('contacts');
-                    setShowPlusMenu(false);
-                  }}
-                  className="w-full px-3 py-2 text-xs hover:bg-slate-50 flex items-center gap-2.5 text-slate-700 cursor-pointer"
-                >
-                  <div className="w-6 h-6 rounded bg-blue-100 text-blue-700 flex items-center justify-center font-bold text-xs">
-                    <User className="w-3.5 h-3.5" />
-                  </div>
-                  <span>مشتریان و ایمپورت اکسل</span>
-                </button>
-                <button
-                  onClick={() => {
-                    onNavigate?.('activities');
-                    setShowPlusMenu(false);
-                  }}
-                  className="w-full px-3 py-2 text-xs hover:bg-slate-50 flex items-center gap-2.5 text-slate-700 cursor-pointer"
-                >
-                  <div className="w-6 h-6 rounded bg-amber-100 text-amber-700 flex items-center justify-center font-bold text-xs">
-                    <Calendar className="w-3.5 h-3.5" />
-                  </div>
-                  <span>فعالیت‌ها و پیگیری‌ها</span>
-                </button>
-                <button
-                  onClick={() => {
-                    onNavigate?.('contacts');
-                    setShowPlusMenu(false);
-                  }}
-                  className="w-full px-3 py-2 text-xs hover:bg-slate-50 flex items-center gap-2.5 text-slate-700 border-t border-slate-100 cursor-pointer"
-                >
-                  <div className="w-6 h-6 rounded bg-purple-100 text-purple-700 flex items-center justify-center font-bold text-xs">
-                    <FileText className="w-3.5 h-3.5" />
-                  </div>
-                  <span>یادداشت در پرونده مشتری</span>
-                </button>
-              </div>
+                {menuItem(<Briefcase className="w-4 h-4" />, 'افزودن معامله جدید', () => {
+                  onOpenQuickAdd('deal');
+                  setShowPlusMenu(false);
+                })}
+                {menuItem(<User className="w-4 h-4" />, 'مشتریان و ایمپورت اکسل', () => {
+                  onNavigate?.('contacts');
+                  setShowPlusMenu(false);
+                })}
+                {menuItem(<Calendar className="w-4 h-4" />, 'فعالیت‌ها و پیگیری‌ها', () => {
+                  onNavigate?.('activities');
+                  setShowPlusMenu(false);
+                })}
+                {menuItem(<FileText className="w-4 h-4" />, 'یادداشت در پرونده مشتری', () => {
+                  onNavigate?.('contacts');
+                  setShowPlusMenu(false);
+                })}
+              </Panel>
             )}
           </div>
 
-          {/* Live Notifications Bell */}
+          {/* Notifications */}
           <div className="relative" ref={notifRef}>
-            <button
-              onClick={() => setShowNotifications(!showNotifications)}
-              className="relative p-2 text-slate-300 hover:text-white hover:bg-[#27385a] rounded-full transition-colors cursor-pointer"
-              title="اعلان‌های سیستم"
-              aria-label="اعلان‌ها"
+            <IconButton
+              label="اعلان‌ها"
+              onClick={() => setShowNotifications((v) => !v)}
+              badge={visibleNotifications.length}
+              active={showNotifications}
             >
               <Bell className="w-5 h-5" />
-              {visibleNotifications.length > 0 && (
-                <span className="absolute top-1 right-1 min-w-[16px] h-4 px-1 bg-red-600 text-white text-[10px] font-bold rounded-full flex items-center justify-center ring-2 ring-[#1c2841]">
-                  {toPersianDigits(visibleNotifications.length)}
-                </span>
-              )}
-            </button>
-
+            </IconButton>
             {showNotifications && (
-              <div className="absolute left-0 mt-2 w-80 bg-white text-slate-800 rounded-lg shadow-2xl border border-slate-200 z-50 overflow-hidden text-right">
-                <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
-                  <span className="font-bold text-xs text-slate-800">
-                    اعلان‌های زنده ({toPersianDigits(visibleNotifications.length)})
-                  </span>
+              <Panel className="w-[min(92vw,22rem)]" align="right">
+                <div className="px-4 py-3 border-b border-crm-line flex items-center justify-between">
+                  <span className="text-[14px] font-bold">اعلان‌ها ({toPersianDigits(visibleNotifications.length)})</span>
                   {visibleNotifications.length > 0 && (
                     <button
                       type="button"
@@ -394,16 +381,16 @@ export default function TopHeader({
                         setDismissedIds(notifications.map((n) => n.id));
                         void onMarkAllRead?.();
                       }}
-                      className="text-[11px] text-teal-600 hover:underline cursor-pointer"
+                      className="text-[12px] font-semibold text-crm-brand-hover hover:underline"
                     >
-                      علامت‌گذاری خوانده‌شده
+                      علامت‌گذاری همه به‌عنوان خوانده‌شده
                     </button>
                   )}
                 </div>
-                <div className="max-h-72 overflow-y-auto divide-y divide-slate-100">
+                <div className="max-h-80 overflow-y-auto divide-y divide-crm-line">
                   {visibleNotifications.length === 0 ? (
-                    <div className="py-8 text-center text-xs text-slate-400 flex flex-col items-center gap-2">
-                      <CheckCircle2 className="w-6 h-6 text-emerald-500" />
+                    <div className="py-8 text-center text-[13px] text-crm-ink-muted flex flex-col items-center gap-2">
+                      <CheckCircle2 className="w-6 h-6 text-crm-success" />
                       <span>اعلان خوانده‌نشده‌ای وجود ندارد.</span>
                     </div>
                   ) : (
@@ -415,151 +402,118 @@ export default function TopHeader({
                           if (n.targetModule && onNavigate) onNavigate(n.targetModule);
                           setShowNotifications(false);
                         }}
-                        className="w-full text-right p-3 hover:bg-slate-50 transition-colors cursor-pointer text-xs block"
+                        className="w-full text-right p-3.5 hover:bg-crm-canvas block"
                       >
-                        <div className="font-medium text-slate-800 leading-snug">{n.title}</div>
-                        <div className="text-[10px] text-slate-400 mt-1">{n.time}</div>
+                        <div className="text-[14px] font-semibold text-crm-ink-strong leading-snug">{n.title}</div>
+                        <div className="text-[12px] text-crm-ink-muted mt-1">{n.time}</div>
                       </button>
                     ))
                   )}
                 </div>
-              </div>
+              </Panel>
             )}
           </div>
 
-          {/* User Avatar & Role Menu */}
+          {/* Profile */}
           <div className="relative" ref={userRef}>
             <button
-              onClick={() => setShowUserMenu(!showUserMenu)}
-              className="flex items-center gap-2 px-2 py-1 rounded-lg hover:bg-[#27385a] transition-colors cursor-pointer"
-              title="پروفایل کاربر"
+              type="button"
+              onClick={() => setShowUserMenu((v) => !v)}
+              className="h-10 pr-1 pl-2 rounded-lg flex items-center gap-2 hover:bg-crm-canvas"
               aria-label="پروفایل کاربر"
+              aria-expanded={showUserMenu}
             >
-              <div className="w-8 h-8 rounded-full bg-[#fde68a] flex items-center justify-center text-[#92400e] border border-amber-300">
-                <Smile className="w-4 h-4" />
-              </div>
+              <span className="w-8 h-8 rounded-full bg-crm-ink text-white text-[13px] font-bold flex items-center justify-center">{initials}</span>
               {session && (
-                <div className="hidden lg:block text-right leading-tight">
-                  <div className="text-xs font-bold text-white">{session.user.fullName}</div>
-                  <div className="text-[10px] text-slate-300">
-                    {session.effective.roleNames[0] || 'کاربر سامانه'}
-                  </div>
-                </div>
+                <span className="hidden lg:block text-right leading-tight">
+                  <span className="block text-[13px] font-bold text-crm-ink-strong">{session.user.fullName}</span>
+                  <span className="block text-[11px] text-crm-ink-muted">{session.effective.roleNames[0] || 'کاربر سامانه'}</span>
+                </span>
               )}
+              <ChevronDown className="hidden lg:block w-4 h-4 text-crm-ink-muted" />
             </button>
-
             {showUserMenu && (
-              <div className="absolute left-0 mt-2 w-60 bg-white text-slate-800 rounded-lg shadow-2xl border border-slate-200 z-50 py-2 text-right">
-                <div className="px-4 py-2 border-b border-slate-100">
-                  <div className="font-bold text-xs text-slate-800">
-                    {session?.user.fullName || 'کاربر'}
-                  </div>
-                  <div className="text-[11px] text-slate-500">
-                    {session?.effective.roleNames.join('، ') || 'کاربر سامانه'}
-                  </div>
+              <Panel className="w-64" align="right">
+                <div className="px-4 py-3 border-b border-crm-line">
+                  <div className="text-[14px] font-bold">{session?.user.fullName || 'کاربر'}</div>
+                  <div className="text-[12px] text-crm-ink-muted">{session?.effective.roleNames.join('، ') || 'کاربر سامانه'}</div>
                 </div>
-                <div className="py-1 text-xs text-slate-700">
-                  {session?.effective.isSuperAdmin && onNavigate && (
-                    <button
-                      onClick={() => {
-                        onNavigate('staff');
-                        setShowUserMenu(false);
-                      }}
-                      className="w-full px-4 py-2 hover:bg-slate-50 flex items-center gap-2 text-right cursor-pointer"
-                    >
-                      <Shield className="w-3.5 h-3.5 text-slate-500" />
-                      <span>مدیریت کارکنان و نقش‌ها</span>
-                    </button>
-                  )}
-                  {onNavigate && (
-                    <button
-                      onClick={() => {
-                        onNavigate('integrations');
-                        setShowUserMenu(false);
-                      }}
-                      className="w-full px-4 py-2 hover:bg-slate-50 flex items-center gap-2 text-right cursor-pointer"
-                    >
-                      <ArrowLeftRight className="w-3.5 h-3.5 text-slate-500" />
-                      <span>اتصالات حسابداری و سایت</span>
-                    </button>
-                  )}
-                  <button
-                    onClick={() => {
-                      setShowPwdModal(true);
+                <div className="py-1">
+                  {session?.effective.isSuperAdmin &&
+                    onNavigate &&
+                    menuItem(<Shield className="w-4 h-4" />, 'مدیریت کارکنان و نقش‌ها', () => {
+                      onNavigate('staff');
                       setShowUserMenu(false);
-                      setPwdMsg(null);
-                    }}
-                    className="w-full px-4 py-2 hover:bg-slate-50 flex items-center gap-2 text-right cursor-pointer"
-                  >
-                    <KeyRound className="w-3.5 h-3.5 text-slate-500" />
-                    <span>تغییر رمز عبور</span>
-                  </button>
-                  {onLogout && (
-                    <button
-                      onClick={() => {
+                    })}
+                  {onNavigate &&
+                    menuItem(<ArrowLeftRight className="w-4 h-4" />, 'اتصالات حسابداری و سایت', () => {
+                      onNavigate('integrations');
+                      setShowUserMenu(false);
+                    })}
+                  {menuItem(<KeyRound className="w-4 h-4" />, 'تغییر رمز عبور', () => {
+                    setShowPwdModal(true);
+                    setShowUserMenu(false);
+                    setPwdMsg(null);
+                  })}
+                  {onLogout &&
+                    menuItem(
+                      <LogOut className="w-4 h-4" />,
+                      'خروج از حساب کاربری',
+                      () => {
                         setShowUserMenu(false);
                         onLogout();
-                      }}
-                      className="w-full px-4 py-2 hover:bg-rose-50 text-rose-700 flex items-center gap-2 text-right border-t border-slate-100 mt-1 cursor-pointer font-semibold"
-                    >
-                      <LogOut className="w-3.5 h-3.5" />
-                      <span>خروج از حساب کاربری</span>
-                    </button>
-                  )}
+                      },
+                      'text-crm-danger border-t border-crm-line mt-1'
+                    )}
                 </div>
-              </div>
+              </Panel>
             )}
           </div>
         </div>
       </header>
 
-      {/* Change Password Modal */}
+      {mobileSearch && (
+        <div className="sm:hidden sticky top-16 z-30 bg-crm-surface border-b border-crm-line p-3">
+          <div className="flex items-center gap-2 h-11 px-3 rounded-lg bg-crm-canvas">
+            <Search className="w-4 h-4 text-crm-ink-muted" />
+            <input
+              type="search"
+              autoFocus
+              value={searchQuery}
+              onChange={(e) => onSearchQuery(e.target.value)}
+              placeholder="جستجوی مشتری، معامله یا کد کالا"
+              className="bg-transparent text-[15px] w-full focus:outline-none"
+              dir="rtl"
+              aria-label="جستجو"
+            />
+          </div>
+        </div>
+      )}
+
       {showPwdModal && (
-        <div className="fixed inset-0 bg-slate-900/50 z-50 flex items-center justify-center p-4" dir="rtl">
-          <div className="bg-white rounded-xl border border-slate-200 w-full max-w-sm overflow-hidden">
-            <div className="px-4 py-3 bg-[#1c2841] text-white flex items-center justify-between">
-              <span className="text-sm font-bold">تغییر رمز عبور حساب کاربری</span>
-              <button type="button" onClick={() => setShowPwdModal(false)} className="cursor-pointer">
+        <div className="fixed inset-0 bg-crm-ink-strong/40 z-50 flex items-center justify-center p-4" dir="rtl">
+          <div className="bg-crm-surface rounded-xl border border-crm-line w-full max-w-sm shadow-[var(--crm-shadow-pop)] overflow-hidden">
+            <div className="px-5 h-14 border-b border-crm-line flex items-center justify-between">
+              <span className="text-[15px] font-bold">تغییر رمز عبور</span>
+              <button type="button" onClick={() => setShowPwdModal(false)} className="w-9 h-9 rounded-lg flex items-center justify-center hover:bg-crm-canvas" aria-label="بستن">
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <form onSubmit={handleChangePassword} className="p-4 space-y-3 text-xs">
-              {pwdMsg && (
-                <div className="p-2.5 rounded bg-slate-100 text-slate-800 border border-slate-200">
-                  {pwdMsg}
-                </div>
-              )}
-              <input
-                type="password"
-                dir="ltr"
-                required
-                placeholder="رمز عبور فعلی"
-                value={currPwd}
-                onChange={(e) => setCurrPwd(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-left"
-              />
-              <input
-                type="password"
-                dir="ltr"
-                required
-                minLength={8}
-                placeholder="رمز عبور جدید (حداقل ۸ کاراکتر)"
-                value={newPwd}
-                onChange={(e) => setNewPwd(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-left"
-              />
+            <form onSubmit={handleChangePassword} className="p-5 space-y-3">
+              {pwdMsg && <div className="p-3 rounded-lg bg-crm-canvas text-[13px] text-crm-ink-strong border border-crm-line">{pwdMsg}</div>}
+              <label className="block space-y-1.5">
+                <span className="text-[13px] font-semibold">رمز عبور فعلی</span>
+                <input type="password" dir="ltr" required value={currPwd} onChange={(e) => setCurrPwd(e.target.value)} className="input-crm text-left" />
+              </label>
+              <label className="block space-y-1.5">
+                <span className="text-[13px] font-semibold">رمز عبور جدید <span className="text-crm-ink-muted font-normal">(حداقل ۸ کاراکتر)</span></span>
+                <input type="password" dir="ltr" required minLength={8} value={newPwd} onChange={(e) => setNewPwd(e.target.value)} className="input-crm text-left" />
+              </label>
               <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setShowPwdModal(false)}
-                  className="px-3 py-2 border border-slate-300 rounded-lg cursor-pointer"
-                >
+                <button type="button" onClick={() => setShowPwdModal(false)} className="btn-secondary">
                   بستن
                 </button>
-                <button
-                  type="submit"
-                  className="px-4 py-2 bg-[#009688] text-white font-bold rounded-lg cursor-pointer"
-                >
+                <button type="submit" className="btn-primary">
                   ذخیره رمز جدید
                 </button>
               </div>

@@ -45,35 +45,35 @@ export default function SepidarCustomerPanel({contactId}:{contactId:string}) {
     }catch{if(!controller.signal.aborted){setData(null);setError('تأیید انجام نشد؛ تطبیق فعلی دوباره بررسی می‌شود.');}}
     finally{if(!controller.signal.aborted)setBusy(false);}
   };
-  return <section className="bg-white border border-slate-200 rounded-xl p-4 space-y-4" dir="rtl">
-    <div><h2 className="text-sm font-bold text-slate-900">پرونده مالی سپیدیار</h2>
-      <p className="text-xs text-slate-500 mt-1">فقط خواندنی؛ مستقل از ثبت پرداخت و اعتبار CRM</p></div>
-    {error?<p role="status" className="text-xs bg-amber-50 text-amber-900 rounded-lg p-3">{error}</p>:
-      !data?<p className="text-xs text-slate-500">در حال بررسی اتصال…</p>:
+  return <section className="bg-white border border-crm-g200 rounded-xl p-4 space-y-4" dir="rtl">
+    <div><h2 className="text-sm font-bold text-crm-g900">پرونده مالی سپیدیار</h2>
+      <p className="text-xs text-crm-g500 mt-1">فقط خواندنی؛ مستقل از ثبت پرداخت و اعتبار CRM</p></div>
+    {error?<p role="status" className="text-xs bg-crm-warning-soft text-crm-warning rounded-lg p-3">{error}</p>:
+      !data?<p className="text-xs text-crm-g500">در حال بررسی اتصال…</p>:
       data.status!=='recent'?<div className="space-y-3">
-        <p role="status" className="text-xs bg-amber-50 text-amber-900 rounded-lg p-3">{messages[data.status]??'اطلاعات در دسترس نیست.'}</p>
+        <p role="status" className="text-xs bg-crm-warning-soft text-crm-warning rounded-lg p-3">{messages[data.status]??'اطلاعات در دسترس نیست.'}</p>
         {data.candidate&&<div className="border rounded-lg p-3 space-y-2 text-sm">
           <div className="font-semibold">{data.candidate.title}</div>
-          <div className="text-xs text-slate-600">کد حسابداری: {data.candidate.code} · شناسه سپیدیار: {data.candidate.customerId}</div>
-          <p className="text-xs text-slate-600">فقط در صورت یکسان بودن هویت این مشتری با پرونده فعلی، اتصال را تأیید کنید.</p>
+          <div className="text-xs text-crm-g600">کد حسابداری: {data.candidate.code} · شناسه سپیدیار: {data.candidate.customerId}</div>
+          <p className="text-xs text-crm-g600">فقط در صورت یکسان بودن هویت این مشتری با پرونده فعلی، اتصال را تأیید کنید.</p>
           <button type="button" disabled={busy} onClick={()=>void approve()} className="rounded-md bg-[#E56B1E] text-white px-3 py-2 text-xs disabled:opacity-50">{busy?'در حال تأیید…':'تأیید اتصال این مشتری'}</button>
         </div>}
       </div>:<>
-        <div className="bg-emerald-50 text-emerald-800 p-3 rounded-lg text-xs">آخرین دریافت مشتری: {date(data.readAt)} · کد {fmt(data.customer?.code)}</div>
+        <div className="bg-crm-success-soft text-crm-success p-3 rounded-lg text-xs">آخرین دریافت مشتری: {date(data.readAt)} · کد {fmt(data.customer?.code)}</div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
-          <div className="p-3 rounded-lg border"><div className="text-xs text-slate-500">اعتبار باقیمانده (Remainder)</div><strong>{fmt(data.customer?.remainder)}</strong></div>
-          <div className="p-3 rounded-lg border"><div className="text-xs text-slate-500">اعتبار گزارش‌شده (CreditRemainder)</div><strong>{fmt(data.customer?.creditRemainder)}</strong></div>
+          <div className="p-3 rounded-lg border"><div className="text-xs text-crm-g500">اعتبار باقیمانده (Remainder)</div><strong>{fmt(data.customer?.remainder)}</strong></div>
+          <div className="p-3 rounded-lg border"><div className="text-xs text-crm-g500">اعتبار گزارش‌شده (CreditRemainder)</div><strong>{fmt(data.customer?.creditRemainder)}</strong></div>
         </div>
-        <p className="text-xs text-slate-500">این فیلدهای منبع به معنای بدهی قطعی یا تأیید اعتبار فروش نیستند.</p>
+        <p className="text-xs text-crm-g500">این فیلدهای منبع به معنای بدهی قطعی یا تأیید اعتبار فروش نیستند.</p>
         {([[data.quotations,'پیش‌فاکتورهای سپیدیار'],[data.invoices,'فاکتورهای سپیدیار']] as const).map(([docs,title])=><div key={title} className="space-y-2">
           <h3 className="font-semibold text-sm">{title}</h3>
-          {docs.status!=='recent'?<p className="text-xs text-slate-500">{docs.status==='not_selected'?'منبع انتخاب نشده است.':'دریافت تازه در دسترس نیست.'}</p>:<>
-            <p className="text-xs text-slate-500">آخرین دریافت: {date(docs.readAt)}</p>
+          {docs.status!=='recent'?<p className="text-xs text-crm-g500">{docs.status==='not_selected'?'منبع انتخاب نشده است.':'دریافت تازه در دسترس نیست.'}</p>:<>
+            <p className="text-xs text-crm-g500">آخرین دریافت: {date(docs.readAt)}</p>
             <div className="overflow-x-auto"><table className="w-full text-right text-xs whitespace-nowrap">
-              <thead className="bg-slate-50"><tr>{['شماره','تاریخ سند','شناسه ارز','مبلغ','خالص'].map(c=><th key={c} className="p-2">{c}</th>)}</tr></thead>
-              <tbody>{docs.sourceRecords.map((record,i)=><tr key={offset+i} className="border-b border-slate-100">{['documentNumber','date','currencyId','amount','netAmount'].map(k=><td key={k} className="p-2">{fmt(record[k])}</td>)}</tr>)}</tbody>
+              <thead className="bg-crm-g50"><tr>{['شماره','تاریخ سند','شناسه ارز','مبلغ','خالص'].map(c=><th key={c} className="p-2">{c}</th>)}</tr></thead>
+              <tbody>{docs.sourceRecords.map((record,i)=><tr key={offset+i} className="border-b border-crm-g100">{['documentNumber','date','currencyId','amount','netAmount'].map(k=><td key={k} className="p-2">{fmt(record[k])}</td>)}</tr>)}</tbody>
             </table></div>
-            {!docs.sourceRecords.length&&<p className="text-xs text-slate-500">سندی در این صفحه یافت نشد.</p>}
+            {!docs.sourceRecords.length&&<p className="text-xs text-crm-g500">سندی در این صفحه یافت نشد.</p>}
           </>}
         </div>)}
         <div className="flex items-center justify-between text-xs">

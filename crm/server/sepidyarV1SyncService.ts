@@ -570,9 +570,9 @@ export async function persistSepidyarSalesDocuments(client:Sql,sourceBinding:str
 }
 
 export async function readSepidyarV1SalesDocumentsPage(client:Sql,input:{
-  sourceBinding:string;partyRef:string;pageSize:number;offset:number;
+  sourceBinding:string;partyRef:string;pageSize:number;offset:number;resource?:string;documentId?:string;
 }){
-  const {sourceBinding,partyRef,pageSize,offset}=input;
+  const {sourceBinding,partyRef,pageSize,offset,resource,documentId}=input;
   const sourceCustomer=await client.query(`
     SELECT CASE WHEN EXISTS (
       SELECT 1 FROM jsonb_array_elements(s.rows) AS p(value)
@@ -589,14 +589,15 @@ export async function readSepidyarV1SalesDocumentsPage(client:Sql,input:{
       creation_date,last_modifier,last_modification_date,closed,fiscal_year_ref,receipt_ref,payment_ref,read_at,
       EXISTS (SELECT 1 FROM crm.sepidyar_v1_sync_snapshots s
         WHERE s.source_binding=d.source_binding AND s.resource=d.resource AND s.read_at>d.read_at) AS source_missing
-    FROM crm.sepidyar_v1_sales_documents d WHERE source_binding=$1 AND customer_party_ref=$2
+    FROM crm.sepidyar_v1_sales_documents d WHERE source_binding=$1 AND customer_party_ref=$2 AND d.removed_from_source_at IS NULL
+      AND ($5::text IS NULL OR resource=$5) AND ($6::bigint IS NULL OR external_id=$6)
     ORDER BY document_date DESC NULLS LAST,resource,external_id DESC LIMIT $3 OFFSET $4
-  `,[sourceBinding,partyRef,pageSize,offset]);
-  const count=await client.query('SELECT count(*)::int AS total,max(read_at) AS read_at FROM crm.sepidyar_v1_sales_documents WHERE source_binding=$1 AND customer_party_ref=$2',[sourceBinding,partyRef]);
+  `,[sourceBinding,partyRef,pageSize,offset,resource||null,documentId||null]);
+  const count=await client.query('SELECT count(*)::int AS total,max(read_at) AS read_at FROM crm.sepidyar_v1_sales_documents WHERE source_binding=$1 AND customer_party_ref=$2 AND removed_from_source_at IS NULL AND ($3::text IS NULL OR resource=$3) AND ($4::bigint IS NULL OR external_id=$4)',[sourceBinding,partyRef,resource||null,documentId||null]);
   const groupedCounts=await client.query(`
     SELECT resource,count(*)::int AS total
     FROM crm.sepidyar_v1_sales_documents
-    WHERE source_binding=$1 AND customer_party_ref=$2
+    WHERE source_binding=$1 AND customer_party_ref=$2 AND removed_from_source_at IS NULL
     GROUP BY resource
   `,[sourceBinding,partyRef]);
   const totalsByResource={quotations:0,invoices:0,returnedInvoices:0};
@@ -630,7 +631,7 @@ export async function readSepidyarV1SalesDocumentsPage(client:Sql,input:{
       FROM crm.sepidyar_v1_sales_document_item_stocks s
       JOIN crm.sepidyar_v1_sales_documents d ON d.source_binding=s.source_binding AND d.resource=s.resource
         AND d.external_id=s.document_external_id
-      WHERE s.source_binding=$1 AND d.customer_party_ref=$2 AND s.document_external_id=ANY($3::bigint[])
+      WHERE s.source_binding=$1 AND d.customer_party_ref=$2 AND d.removed_from_source_at IS NULL AND s.document_external_id=ANY($3::bigint[])
       ORDER BY s.resource,s.document_external_id,s.line_external_id,s.position
     `,[sourceBinding,partyRef,ids]);
     for(const stock of stocks.rows){
@@ -786,8 +787,13 @@ export async function runSepidyarV1SyncCycle(
           // Mirror actual source deletion, never delete native CRM documents.
           // Cascading FKs remove only these source document lines and stocks.
           // The snapshot, reconciliation and outbox commit atomically.
+          // Soft delete (migration 0021): protected audit history and linked operational
+          // records are retained. Documents that reappear in a complete snapshot are restored.
           await client.query(
-            'DELETE FROM crm.sepidyar_v1_sales_documents WHERE source_binding=$1 AND resource=$2 AND NOT(external_id=ANY($3::bigint[]))',
+            'UPDATE crm.sepidyar_v1_sales_documents SET removed_from_source_at=now() WHERE source_binding=$1 AND resource=$2 AND NOT(external_id=ANY($3::bigint[])) AND removed_from_source_at IS NULL',
+            [config.source_binding,resource,presentIds]);
+          await client.query(
+            'UPDATE crm.sepidyar_v1_sales_documents SET removed_from_source_at=NULL WHERE source_binding=$1 AND resource=$2 AND external_id=ANY($3::bigint[]) AND removed_from_source_at IS NOT NULL',
             [config.source_binding,resource,presentIds]);
         }
         if(resource==='customers'){

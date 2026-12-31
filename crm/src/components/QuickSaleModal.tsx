@@ -196,18 +196,18 @@ export default function QuickSaleModal({
   };
 
   return (
-    <div className="fixed inset-0 bg-slate-900/55 z-50 flex items-center justify-center p-3 sm:p-4 overflow-y-auto" dir="rtl">
-      <div className="bg-white border border-slate-200 rounded-xl w-full max-w-4xl shadow-2xl overflow-hidden my-auto">
+    <div className="fixed inset-0 bg-crm-g900/55 z-50 flex items-center justify-center p-3 sm:p-4 overflow-y-auto" dir="rtl">
+      <div className="bg-white border border-crm-g200 rounded-xl w-full max-w-4xl shadow-2xl overflow-hidden my-auto">
         {/* Header */}
-        <div className="px-5 py-3.5 bg-[#1c2841] text-white flex items-center justify-between">
+        <div className="px-5 py-3.5 bg-[#2E2F33] text-white flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <Zap className="w-4 h-4 text-teal-400" />
+            <Zap className="w-4 h-4 text-crm-brand" />
             <h2 className="text-sm font-bold">ثبت فروش حضوری و چندکاناله سریع</h2>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="text-slate-300 hover:text-white cursor-pointer"
+            className="text-crm-g300 hover:text-white cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -215,16 +215,16 @@ export default function QuickSaleModal({
 
         <form onSubmit={handleSubmit} className="p-5 space-y-4 text-xs max-h-[82vh] overflow-y-auto">
           {error && (
-            <div className="bg-rose-50 border border-rose-200 text-rose-800 rounded-lg p-3 flex items-center gap-2">
+            <div className="bg-crm-danger-soft border border-crm-danger-soft text-crm-danger rounded-lg p-3 flex items-center gap-2">
               <AlertCircle className="w-4 h-4 flex-shrink-0" />
               <span>{error}</span>
             </div>
           )}
 
           {resultInfo && (
-            <div className="bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-lg p-3.5 space-y-1.5">
+            <div className="bg-crm-success-soft border border-crm-success-soft text-crm-success rounded-lg p-3.5 space-y-1.5">
               <div className="font-bold flex items-center gap-1.5">
-                <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                <CheckCircle2 className="w-4 h-4 text-crm-success" />
                 <span>
                   فروش سریع با موفقیت ثبت شد (پیش‌فاکتور #
                   {toPersianDigits(resultInfo.proforma?.proformaSerial || '')}
@@ -232,7 +232,7 @@ export default function QuickSaleModal({
                 </span>
               </div>
               {resultInfo.approvalRequest && (
-                <div className="text-amber-800 bg-amber-50 border border-amber-200 rounded p-2 flex items-center gap-1.5">
+                <div className="text-crm-warning bg-crm-warning-soft border border-crm-warning-soft rounded p-2 flex items-center gap-1.5">
                   <ShieldAlert className="w-4 h-4 flex-shrink-0" />
                   <span>
                     سقف اختیارات تجاری رد شده است؛ درخواست تایید مدیریتی ({resultInfo.approvalRequest.reason}) ثبت شد.
@@ -243,7 +243,7 @@ export default function QuickSaleModal({
                 <button
                   type="button"
                   onClick={onClose}
-                  className="px-3 py-1.5 bg-emerald-700 text-white rounded-lg font-bold cursor-pointer"
+                  className="px-3 py-1.5 bg-crm-success text-white rounded-lg font-bold cursor-pointer"
                 >
                   بستن پنجره
                 </button>
@@ -254,11 +254,11 @@ export default function QuickSaleModal({
           {/* Customer & Channel Row */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             <div>
-              <label className="block font-semibold text-slate-700 mb-1">کانال فروش</label>
+              <label className="block font-semibold text-crm-g700 mb-1">کانال فروش</label>
               <select
                 value={channel}
                 onChange={(e) => setChannel(e.target.value as any)}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white"
+                className="w-full px-3 py-2 border border-crm-g300 rounded-lg bg-white"
               >
                 <option value="in_person">فروش حضوری (بدون نیاز به ثبت‌نام سایت)</option>
                 <option value="phone">تماس تلفنی</option>
@@ -268,15 +268,15 @@ export default function QuickSaleModal({
             </div>
 
             <div>
-              <label className="block font-semibold text-slate-700 mb-1">نوع انتخاب مشتری</label>
+              <label className="block font-semibold text-crm-g700 mb-1">نوع انتخاب مشتری</label>
               <div className="grid grid-cols-2 gap-1.5">
                 <button
                   type="button"
                   onClick={() => setCustomerMode('existing')}
                   className={`py-2 rounded-lg border font-semibold cursor-pointer ${
                     customerMode === 'existing'
-                      ? 'bg-[#1c2841] text-white border-[#1c2841]'
-                      : 'bg-white text-slate-700 border-slate-300'
+                      ? 'bg-[#2E2F33] text-white border-[#2E2F33]'
+                      : 'bg-white text-crm-g700 border-crm-g300'
                   }`}
                 >
                   مشتری موجود
@@ -286,8 +286,8 @@ export default function QuickSaleModal({
                   onClick={() => setCustomerMode('new')}
                   className={`py-2 rounded-lg border font-semibold cursor-pointer ${
                     customerMode === 'new'
-                      ? 'bg-[#1c2841] text-white border-[#1c2841]'
-                      : 'bg-white text-slate-700 border-slate-300'
+                      ? 'bg-[#2E2F33] text-white border-[#2E2F33]'
+                      : 'bg-white text-crm-g700 border-crm-g300'
                   }`}
                 >
                   مشتری جدید حضوری
@@ -296,11 +296,11 @@ export default function QuickSaleModal({
             </div>
 
             <div>
-              <label className="block font-semibold text-slate-700 mb-1">واحد پول سند</label>
+              <label className="block font-semibold text-crm-g700 mb-1">واحد پول سند</label>
               <select
                 value={currency}
                 onChange={(e) => setCurrency(e.target.value as any)}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white"
+                className="w-full px-3 py-2 border border-crm-g300 rounded-lg bg-white"
               >
                 <option value="TOMAN">تومان (پیش‌فرض)</option>
                 <option value="IRR">ریال</option>
@@ -310,11 +310,11 @@ export default function QuickSaleModal({
 
           {customerMode === 'existing' ? (
             <div>
-              <label className="block font-semibold text-slate-700 mb-1">انتخاب مشتری</label>
+              <label className="block font-semibold text-crm-g700 mb-1">انتخاب مشتری</label>
               <select
                 value={contactId}
                 onChange={(e) => setContactId(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white"
+                className="w-full px-3 py-2 border border-crm-g300 rounded-lg bg-white"
               >
                 <option value="">-- انتخاب مشتری از لیست --</option>
                 {bootstrap.contacts.map((c) => (
@@ -325,34 +325,34 @@ export default function QuickSaleModal({
               </select>
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3 bg-slate-50 border border-slate-200 rounded-lg">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3 bg-crm-g50 border border-crm-g200 rounded-lg">
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">نام و نام خانوادگی *</label>
+                <label className="block font-semibold text-crm-g700 mb-1">نام و نام خانوادگی *</label>
                 <input
                   type="text"
                   value={newCustomerName}
                   onChange={(e) => setNewCustomerName(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white"
+                  className="w-full px-3 py-2 border border-crm-g300 rounded-lg bg-white"
                   placeholder="مثال: مهندس کریمی"
                 />
               </div>
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">نام کارخانه / شرکت</label>
+                <label className="block font-semibold text-crm-g700 mb-1">نام کارخانه / شرکت</label>
                 <input
                   type="text"
                   value={newCompanyName}
                   onChange={(e) => setNewCompanyName(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white"
+                  className="w-full px-3 py-2 border border-crm-g300 rounded-lg bg-white"
                 />
               </div>
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">موبایل</label>
+                <label className="block font-semibold text-crm-g700 mb-1">موبایل</label>
                 <input
                   type="text"
                   dir="ltr"
                   value={newMobile}
                   onChange={(e) => setNewMobile(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white text-left font-mono"
+                  className="w-full px-3 py-2 border border-crm-g300 rounded-lg bg-white text-left font-mono"
                   placeholder="0912..."
                 />
               </div>
@@ -360,9 +360,9 @@ export default function QuickSaleModal({
           )}
 
           {/* Line Items */}
-          <div className="border border-slate-200 rounded-lg overflow-hidden">
-            <div className="px-3 py-2 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
-              <span className="font-bold text-slate-800">اقلام فروش (قیمت‌گذاری لیست یا دستی)</span>
+          <div className="border border-crm-g200 rounded-lg overflow-hidden">
+            <div className="px-3 py-2 bg-crm-g50 border-b border-crm-g200 flex items-center justify-between">
+              <span className="font-bold text-crm-g800">اقلام فروش (قیمت‌گذاری لیست یا دستی)</span>
               <button
                 type="button"
                 onClick={() =>
@@ -379,7 +379,7 @@ export default function QuickSaleModal({
                     },
                   ])
                 }
-                className="px-2.5 py-1 bg-white border border-slate-300 hover:bg-slate-100 rounded text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
+                className="px-2.5 py-1 bg-white border border-crm-g300 hover:bg-crm-g100 rounded text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>افزودن ردیف</span>
@@ -389,12 +389,12 @@ export default function QuickSaleModal({
               {items.map((row, idx) => (
                 <div
                   key={row.id}
-                  className="grid grid-cols-1 md:grid-cols-12 gap-2 items-center pb-2.5 border-b border-slate-100 last:border-0 last:pb-0"
+                  className="grid grid-cols-1 md:grid-cols-12 gap-2 items-center pb-2.5 border-b border-crm-g100 last:border-0 last:pb-0"
                 >
                   <select
                     onChange={(e) => pickCatalogItem(idx, e.target.value)}
                     defaultValue=""
-                    className="md:col-span-3 px-2 py-1.5 border border-slate-300 rounded bg-white text-[11px]"
+                    className="md:col-span-3 px-2 py-1.5 border border-crm-g300 rounded bg-white text-[11px]"
                   >
                     <option value="">انتخاب از کاتالوگ...</option>
                     {bootstrap.priceListItems.slice(0, 60).map((p) => (
@@ -412,7 +412,7 @@ export default function QuickSaleModal({
                         prev.map((r, i) => (i === idx ? { ...r, title: e.target.value } : r))
                       )
                     }
-                    className="md:col-span-3 px-2.5 py-1.5 border border-slate-300 rounded"
+                    className="md:col-span-3 px-2.5 py-1.5 border border-crm-g300 rounded"
                   />
                   <input
                     type="text"
@@ -423,7 +423,7 @@ export default function QuickSaleModal({
                         prev.map((r, i) => (i === idx ? { ...r, sku: e.target.value } : r))
                       )
                     }
-                    className="md:col-span-2 px-2 py-1.5 border border-slate-300 rounded font-mono"
+                    className="md:col-span-2 px-2 py-1.5 border border-crm-g300 rounded font-mono"
                   />
                   <input
                     type="number"
@@ -435,7 +435,7 @@ export default function QuickSaleModal({
                         prev.map((r, i) => (i === idx ? { ...r, quantity: Number(e.target.value) } : r))
                       )
                     }
-                    className="md:col-span-1 px-2 py-1.5 border border-slate-300 rounded tabular-nums"
+                    className="md:col-span-1 px-2 py-1.5 border border-crm-g300 rounded tabular-nums"
                   />
                   <input
                     type="number"
@@ -451,14 +451,14 @@ export default function QuickSaleModal({
                         )
                       )
                     }
-                    className="md:col-span-2 px-2 py-1.5 border border-slate-300 rounded tabular-nums"
+                    className="md:col-span-2 px-2 py-1.5 border border-crm-g300 rounded tabular-nums"
                   />
                   <div className="md:col-span-1 flex items-center justify-end">
                     {items.length > 1 && (
                       <button
                         type="button"
                         onClick={() => setItems((prev) => prev.filter((_, i) => i !== idx))}
-                        className="p-1.5 text-rose-600 hover:bg-rose-50 rounded cursor-pointer"
+                        className="p-1.5 text-crm-danger hover:bg-crm-danger-soft rounded cursor-pointer"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -471,21 +471,21 @@ export default function QuickSaleModal({
 
           {/* Discount, Tax & Totals */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-lg space-y-3">
+            <div className="p-3.5 bg-crm-g50 border border-crm-g200 rounded-lg space-y-3">
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">درصد تخفیف (%)</label>
+                  <label className="block font-semibold text-crm-g700 mb-1">درصد تخفیف (%)</label>
                   <input
                     type="number"
                     min={0}
                     max={100}
                     value={discountPercent}
                     onChange={(e) => setDiscountPercent(Number(e.target.value))}
-                    className="w-full px-3 py-1.5 border border-slate-300 rounded bg-white tabular-nums"
+                    className="w-full px-3 py-1.5 border border-crm-g300 rounded bg-white tabular-nums"
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">مالیات ارزش افزوده</label>
+                  <label className="block font-semibold text-crm-g700 mb-1">مالیات ارزش افزوده</label>
                   <div className="flex items-center gap-2">
                     <input
                       type="checkbox"
@@ -499,23 +499,23 @@ export default function QuickSaleModal({
                       disabled={!taxEnabled}
                       value={taxPercent}
                       onChange={(e) => setTaxPercent(Number(e.target.value))}
-                      className="w-full px-2 py-1.5 border border-slate-300 rounded bg-white tabular-nums"
+                      className="w-full px-2 py-1.5 border border-crm-g300 rounded bg-white tabular-nums"
                     />
                   </div>
                 </div>
               </div>
 
-              <div className="space-y-2 pt-2 border-t border-slate-200">
+              <div className="space-y-2 pt-2 border-t border-crm-g200">
                 <div className="flex items-center justify-between">
-                  <span className="font-semibold text-slate-700">روش تسویه:</span>
+                  <span className="font-semibold text-crm-g700">روش تسویه:</span>
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
                       onClick={() => setPaymentMode('single')}
                       className={`px-2.5 py-1 rounded text-[11px] font-semibold cursor-pointer ${
                         paymentMode === 'single'
-                          ? 'bg-teal-600 text-white'
-                          : 'bg-white border border-slate-300 text-slate-700'
+                          ? 'bg-crm-brand-hover text-white'
+                          : 'bg-white border border-crm-g300 text-crm-g700'
                       }`}
                     >
                       تک‌روشی
@@ -525,8 +525,8 @@ export default function QuickSaleModal({
                       onClick={() => setPaymentMode('mixed')}
                       className={`px-2.5 py-1 rounded text-[11px] font-semibold cursor-pointer ${
                         paymentMode === 'mixed'
-                          ? 'bg-teal-600 text-white'
-                          : 'bg-white border border-slate-300 text-slate-700'
+                          ? 'bg-crm-brand-hover text-white'
+                          : 'bg-white border border-crm-g300 text-crm-g700'
                       }`}
                     >
                       پرداخت ترکیبی
@@ -538,7 +538,7 @@ export default function QuickSaleModal({
                   <select
                     value={singleMethod}
                     onChange={(e) => setSingleMethod(e.target.value as any)}
-                    className="w-full px-3 py-1.5 border border-slate-300 rounded bg-white"
+                    className="w-full px-3 py-1.5 border border-crm-g300 rounded bg-white"
                   >
                     <option value="" disabled>روش پرداخت را انتخاب کنید</option>
                     <option value="cash">نقدی</option>
@@ -561,7 +561,7 @@ export default function QuickSaleModal({
                               )
                             )
                           }
-                          className="col-span-5 px-2 py-1 border border-slate-300 rounded bg-white"
+                          className="col-span-5 px-2 py-1 border border-crm-g300 rounded bg-white"
                         >
                           <option value="">انتخاب روش</option>
                           <option value="cash">نقدی</option>
@@ -582,12 +582,12 @@ export default function QuickSaleModal({
                               )
                             )
                           }
-                          className="col-span-6 px-2 py-1 border border-slate-300 rounded bg-white tabular-nums"
+                          className="col-span-6 px-2 py-1 border border-crm-g300 rounded bg-white tabular-nums"
                         />
                         <button
                           type="button"
                           onClick={() => setLegs((prev) => prev.filter((_, idx) => idx !== i))}
-                          className="col-span-1 text-rose-600 cursor-pointer"
+                          className="col-span-1 text-crm-danger cursor-pointer"
                         >
                           ×
                         </button>
@@ -602,15 +602,15 @@ export default function QuickSaleModal({
                             { id: `leg-${Date.now()}`, method: '', amount: 0 },
                           ])
                         }
-                        className="text-teal-700 font-semibold cursor-pointer"
+                        className="text-crm-brand-hover font-semibold cursor-pointer"
                       >
                         + افزودن بخش پرداخت
                       </button>
                       <span
                         className={
                           Math.abs(legsSum - totals.payable) <= 1
-                            ? 'text-emerald-700 font-bold'
-                            : 'text-rose-600 font-bold'
+                            ? 'text-crm-success font-bold'
+                            : 'text-crm-danger font-bold'
                         }
                       >
                         جمع ردیف‌ها: {formatPersianNumber(legsSum)}
@@ -622,32 +622,32 @@ export default function QuickSaleModal({
             </div>
 
             {/* Summary Box */}
-            <div className="p-3.5 bg-white border border-slate-200 rounded-lg flex flex-col justify-between space-y-2">
+            <div className="p-3.5 bg-white border border-crm-g200 rounded-lg flex flex-col justify-between space-y-2">
               <div className="space-y-1.5">
-                <div className="flex justify-between text-slate-600">
+                <div className="flex justify-between text-crm-g600">
                   <span>جمع کل اقلام:</span>
                   <span className="tabular-nums font-medium">{formatPersianNumber(totals.subtotal)}</span>
                 </div>
-                <div className="flex justify-between text-slate-600">
+                <div className="flex justify-between text-crm-g600">
                   <span>تخفیف ({toPersianDigits(discountPercent)}٪):</span>
-                  <span className="tabular-nums text-rose-600">
+                  <span className="tabular-nums text-crm-danger">
                     -{formatPersianNumber(totals.discountAmount)}
                   </span>
                 </div>
-                <div className="flex justify-between text-slate-600">
+                <div className="flex justify-between text-crm-g600">
                   <span>مالیات ({taxEnabled ? `${toPersianDigits(taxPercent)}٪` : 'معاف'}):</span>
                   <span className="tabular-nums">{formatPersianNumber(totals.taxAmount)}</span>
                 </div>
-                <div className="flex justify-between text-sm font-bold text-slate-900 pt-2 border-t border-slate-200">
+                <div className="flex justify-between text-sm font-bold text-crm-g900 pt-2 border-t border-crm-g200">
                   <span>مبلغ نهایی قابل پرداخت:</span>
-                  <span className="tabular-nums text-teal-700">
+                  <span className="tabular-nums text-crm-brand-hover">
                     {formatPersianNumber(totals.payable)} {currency === 'TOMAN' ? 'تومان' : 'ریال'}
                   </span>
                 </div>
               </div>
 
               <div className="space-y-2 pt-2">
-                <label className="flex items-center gap-2 text-slate-700 cursor-pointer">
+                <label className="flex items-center gap-2 text-crm-g700 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={createOrderImmediately}
@@ -660,24 +660,24 @@ export default function QuickSaleModal({
                   placeholder="یادداشت فروش (شرایط تحویل، پیک، ...)"
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
-                  className="w-full px-3 py-1.5 border border-slate-300 rounded"
+                  className="w-full px-3 py-1.5 border border-crm-g300 rounded"
                 />
               </div>
             </div>
           </div>
 
-          <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+          <div className="flex items-center justify-end gap-2 pt-3 border-t border-crm-g100">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 border border-slate-300 rounded-lg text-slate-700 cursor-pointer"
+              className="px-4 py-2 border border-crm-g300 rounded-lg text-crm-g700 cursor-pointer"
             >
               بستن
             </button>
             <button
               type="submit"
               disabled={submitting}
-              className="px-5 py-2 bg-[#009688] hover:bg-[#007f73] disabled:opacity-60 text-white font-bold rounded-lg cursor-pointer"
+              className="px-5 py-2 bg-[#E56B1E] hover:bg-[#CC5C15] disabled:opacity-60 text-white font-bold rounded-lg cursor-pointer"
             >
               {submitting ? 'در حال ثبت...' : 'ثبت نهایی فروش سریع'}
             </button>

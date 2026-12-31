@@ -334,20 +334,20 @@ export default function ActivitiesView({
   }, [activities, selectedTypeFilter, filterOwner, filterStatus, filterAssignment, datePresetFilter, todayJalali, tomorrowJalali]);
 
   return (
-    <div className="flex-1 flex flex-col bg-[#f4f6f9] text-[#1e293b] font-sans select-none" dir="rtl">
+    <div className="flex-1 flex flex-col bg-[#F6F6F7] text-[#2E2F33] font-sans select-none" dir="rtl">
       {/* Subheader: Buttons & Controls (Images 1 & 2) */}
-      <div className="bg-white border-b border-slate-200 px-6 py-2.5 flex items-center justify-between gap-4 flex-wrap">
+      <div className="bg-white border-b border-crm-g200 px-6 py-2.5 flex items-center justify-between gap-4 flex-wrap">
         {/* Right Section in RTL: View Mode Switcher + Date presets / range + Refresh button */}
         <div className="flex items-center gap-3 flex-wrap">
           {/* View Mode Switcher: [لیست] [تقویم] (Image 1 & 2) */}
-          <div className="flex items-center bg-slate-100 p-0.5 rounded-md border border-slate-200 text-xs">
+          <div className="flex items-center bg-crm-g100 p-0.5 rounded-md border border-crm-g200 text-xs">
             <button
               type="button"
               onClick={() => setViewMode('list')}
               className={`flex items-center gap-1.5 px-3 py-1 rounded transition-all cursor-pointer ${
                 viewMode === 'list'
-                  ? 'bg-white text-slate-900 shadow-2xs font-bold'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-white text-crm-g900 shadow-2xs font-bold'
+                  : 'text-crm-g600 hover:text-crm-g900'
               }`}
             >
               <List className="w-3.5 h-3.5" />
@@ -359,8 +359,8 @@ export default function ActivitiesView({
               onClick={() => setViewMode('calendar')}
               className={`flex items-center gap-1.5 px-3 py-1 rounded transition-all cursor-pointer ${
                 viewMode === 'calendar'
-                  ? 'bg-white text-slate-900 shadow-2xs font-bold'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-white text-crm-g900 shadow-2xs font-bold'
+                  : 'text-crm-g600 hover:text-crm-g900'
               }`}
             >
               <CalendarIcon className="w-3.5 h-3.5" />
@@ -376,8 +376,8 @@ export default function ActivitiesView({
                 onClick={() => setDatePresetFilter('همه زمان‌ها')}
                 className={`px-2.5 py-1.5 rounded transition-colors cursor-pointer ${
                   datePresetFilter === 'همه زمان‌ها'
-                    ? 'bg-slate-200 text-slate-900 font-bold'
-                    : 'text-slate-600 hover:bg-slate-100'
+                    ? 'bg-crm-g200 text-crm-g900 font-bold'
+                    : 'text-crm-g600 hover:bg-crm-g100'
                 }`}
               >
                 همه زمان‌ها
@@ -388,8 +388,8 @@ export default function ActivitiesView({
                 onClick={() => setDatePresetFilter('گذشته تا امروز')}
                 className={`px-2.5 py-1.5 rounded transition-colors cursor-pointer ${
                   datePresetFilter === 'گذشته تا امروز'
-                    ? 'bg-slate-200 text-slate-900 font-bold'
-                    : 'text-slate-600 hover:bg-slate-100'
+                    ? 'bg-crm-g200 text-crm-g900 font-bold'
+                    : 'text-crm-g600 hover:bg-crm-g100'
                 }`}
               >
                 گذشته تا امروز
@@ -400,8 +400,8 @@ export default function ActivitiesView({
                 onClick={() => setDatePresetFilter('تاریخ گذشته')}
                 className={`px-2.5 py-1.5 rounded transition-colors cursor-pointer ${
                   datePresetFilter === 'تاریخ گذشته'
-                    ? 'bg-slate-200 text-slate-900 font-bold'
-                    : 'text-slate-600 hover:bg-slate-100'
+                    ? 'bg-crm-g200 text-crm-g900 font-bold'
+                    : 'text-crm-g600 hover:bg-crm-g100'
                 }`}
               >
                 تاریخ گذشته ({toPersianDigits(overdueCount)})
@@ -412,8 +412,8 @@ export default function ActivitiesView({
                 onClick={() => setDatePresetFilter('امروز')}
                 className={`px-2.5 py-1.5 rounded transition-colors cursor-pointer ${
                   datePresetFilter === 'امروز'
-                    ? 'bg-slate-200 text-slate-900 font-bold'
-                    : 'text-slate-600 hover:bg-slate-100'
+                    ? 'bg-crm-g200 text-crm-g900 font-bold'
+                    : 'text-crm-g600 hover:bg-crm-g100'
                 }`}
               >
                 امروز ({toPersianDigits(todayCount)})
@@ -424,8 +424,8 @@ export default function ActivitiesView({
                 onClick={() => setDatePresetFilter('فردا')}
                 className={`px-2.5 py-1.5 rounded transition-colors cursor-pointer ${
                   datePresetFilter === 'فردا'
-                    ? 'bg-slate-200 text-slate-900 font-bold'
-                    : 'text-slate-600 hover:bg-slate-100'
+                    ? 'bg-crm-g200 text-crm-g900 font-bold'
+                    : 'text-crm-g600 hover:bg-crm-g100'
                 }`}
               >
                 فردا
@@ -436,8 +436,8 @@ export default function ActivitiesView({
                 onClick={() => setDatePresetFilter('تا آخر هفته')}
                 className={`px-2.5 py-1.5 rounded transition-colors cursor-pointer ${
                   datePresetFilter === 'تا آخر هفته'
-                    ? 'bg-slate-200 text-slate-900 font-bold'
-                    : 'text-slate-600 hover:bg-slate-100'
+                    ? 'bg-crm-g200 text-crm-g900 font-bold'
+                    : 'text-crm-g600 hover:bg-crm-g100'
                 }`}
               >
                 تا آخر هفته
@@ -454,8 +454,8 @@ export default function ActivitiesView({
                 }}
                 className={`border rounded px-3 py-1 text-xs font-medium cursor-pointer ${
                   weekOffset === 0
-                    ? 'border-teal-600 bg-teal-50 text-teal-800 font-bold'
-                    : 'border-slate-300 text-slate-700 hover:bg-slate-50'
+                    ? 'border-crm-brand-hover bg-crm-brand-soft text-crm-brand-hover font-bold'
+                    : 'border-crm-g300 text-crm-g700 hover:bg-crm-g50'
                 }`}
               >
                 امروز ({todayJalali.slashFull})
@@ -464,7 +464,7 @@ export default function ActivitiesView({
               <button
                 type="button"
                 onClick={() => setWeekOffset((w) => w + 1)}
-                className="p-1 text-slate-600 hover:text-slate-900 border border-slate-200 rounded hover:bg-slate-50 cursor-pointer"
+                className="p-1 text-crm-g600 hover:text-crm-g900 border border-crm-g200 rounded hover:bg-crm-g50 cursor-pointer"
                 title="هفته بعد"
               >
                 <ChevronRight className="w-3.5 h-3.5" />
@@ -475,9 +475,9 @@ export default function ActivitiesView({
                 <button
                   type="button"
                   onClick={() => setIsDatePickerOpen(!isDatePickerOpen)}
-                  className="flex items-center gap-1.5 border border-slate-300 rounded px-2.5 py-1 text-xs text-slate-700 hover:bg-slate-50 cursor-pointer"
+                  className="flex items-center gap-1.5 border border-crm-g300 rounded px-2.5 py-1 text-xs text-crm-g700 hover:bg-crm-g50 cursor-pointer"
                 >
-                  <Clock className="w-3.5 h-3.5 text-slate-400" />
+                  <Clock className="w-3.5 h-3.5 text-crm-g400" />
                   <span>
                     از {weekDays[0]?.fullDate}، ساعت ۰۰:۰۰ تا {weekDays[6]?.fullDate}، ساعت ۲۳:۵۹
                   </span>
@@ -498,7 +498,7 @@ export default function ActivitiesView({
               <button
                 type="button"
                 onClick={() => setWeekOffset((w) => w - 1)}
-                className="p-1 text-slate-600 hover:text-slate-900 border border-slate-200 rounded hover:bg-slate-50 cursor-pointer"
+                className="p-1 text-crm-g600 hover:text-crm-g900 border border-crm-g200 rounded hover:bg-crm-g50 cursor-pointer"
                 title="هفته قبل"
               >
                 <ChevronLeft className="w-3.5 h-3.5" />
@@ -510,9 +510,9 @@ export default function ActivitiesView({
           <button
             type="button"
             onClick={handleRefresh}
-            className="flex items-center gap-1.5 bg-white border border-[#00a86b]/70 hover:border-[#00a86b] text-[#00a86b] px-3 py-1.5 rounded text-xs font-bold transition-all hover:bg-emerald-50/50 cursor-pointer shadow-2xs"
+            className="flex items-center gap-1.5 bg-white border border-[#2F7D57]/70 hover:border-[#2F7D57] text-[#2F7D57] px-3 py-1.5 rounded text-xs font-bold transition-all hover:bg-crm-success-soft/50 cursor-pointer shadow-2xs"
           >
-            <RotateCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin text-[#00a86b]' : ''}`} />
+            <RotateCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin text-[#2F7D57]' : ''}`} />
             <span>بروزرسانی سریع صفحه</span>
           </button>
         </div>
@@ -526,7 +526,7 @@ export default function ActivitiesView({
               setModalInitialTime('ساعت مشخص نیست');
               setIsAddModalOpen(true);
             }}
-            className="flex items-center gap-1.5 bg-[#00a86b] hover:bg-[#00965e] text-white px-4 py-1.5 rounded-md text-xs font-bold transition-all shadow-xs cursor-pointer"
+            className="flex items-center gap-1.5 bg-[#2F7D57] hover:bg-[#00965e] text-white px-4 py-1.5 rounded-md text-xs font-bold transition-all shadow-xs cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             <span>افزودن فعالیت</span>
@@ -537,8 +537,8 @@ export default function ActivitiesView({
             onClick={() => setIsFilterPopoverOpen(!isFilterPopoverOpen)}
             className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-bold transition-all border cursor-pointer ${
               isFilterPopoverOpen || filterOwner !== 'all' || filterStatus !== 'all' || filterAssignment !== 'all'
-                ? 'bg-teal-50 border-teal-600 text-teal-700'
-                : 'bg-white border-slate-300 hover:border-slate-400 text-slate-700'
+                ? 'bg-crm-brand-soft border-crm-brand-hover text-crm-brand-hover'
+                : 'bg-white border-crm-g300 hover:border-crm-g400 text-crm-g700'
             }`}
           >
             <Filter className="w-3.5 h-3.5" />
@@ -561,7 +561,7 @@ export default function ActivitiesView({
       </div>
 
       {/* Activity Types Filter Bar (Image 1 & 2) */}
-      <div className="bg-white border-b border-slate-200 px-6 py-2 flex items-center gap-5 overflow-x-auto text-xs text-slate-600">
+      <div className="bg-white border-b border-crm-g200 px-6 py-2 flex items-center gap-5 overflow-x-auto text-xs text-crm-g600">
         {TYPE_FILTERS.map((item) => {
           const Icon = item.icon;
           const isSelected = selectedTypeFilter === item.key;
@@ -572,8 +572,8 @@ export default function ActivitiesView({
               onClick={() => setSelectedTypeFilter(item.key)}
               className={`flex items-center gap-1.5 pb-1 border-b-2 transition-all cursor-pointer whitespace-nowrap ${
                 isSelected
-                  ? 'border-slate-800 text-slate-900 font-bold'
-                  : 'border-transparent hover:text-slate-900'
+                  ? 'border-crm-g800 text-crm-g900 font-bold'
+                  : 'border-transparent hover:text-crm-g900'
               }`}
             >
               {Icon && <Icon className="w-3.5 h-3.5" />}
@@ -589,20 +589,20 @@ export default function ActivitiesView({
         {viewMode === 'list' && (
           <div className="p-6">
             {/* Pagination & Count row (Image 1: < ۱ از ۱ > تعداد کل: ۱) */}
-            <div className="flex items-center justify-between text-xs text-slate-500 mb-2">
+            <div className="flex items-center justify-between text-xs text-crm-g500 mb-2">
               <div className="flex items-center gap-2">
                 <span>
                   تعداد کل:{' '}
-                  <strong className="text-slate-700">
+                  <strong className="text-crm-g700">
                     {toPersianDigits(filteredActivities.length)}
                   </strong>
                 </span>
-                <div className="flex items-center gap-1 border border-slate-200 rounded px-1.5 py-0.5 bg-white">
-                  <button type="button" className="text-slate-400 hover:text-slate-600">
+                <div className="flex items-center gap-1 border border-crm-g200 rounded px-1.5 py-0.5 bg-white">
+                  <button type="button" className="text-crm-g400 hover:text-crm-g600">
                     <ChevronRight className="w-3 h-3" />
                   </button>
                   <span className="text-[11px] font-mono">۱ از ۱</span>
-                  <button type="button" className="text-slate-400 hover:text-slate-600">
+                  <button type="button" className="text-crm-g400 hover:text-crm-g600">
                     <ChevronLeft className="w-3 h-3" />
                   </button>
                 </div>
@@ -610,21 +610,21 @@ export default function ActivitiesView({
             </div>
 
             {/* Activities Table (Image 1) */}
-            <div className="bg-white rounded-lg border border-slate-200 shadow-2xs overflow-hidden">
+            <div className="bg-white rounded-lg border border-crm-g200 shadow-2xs overflow-hidden">
               <table className="w-full text-right text-xs border-collapse">
                 <thead>
-                  <tr className="bg-slate-50 text-slate-600 border-b border-slate-200 font-bold select-none">
+                  <tr className="bg-crm-g50 text-crm-g600 border-b border-crm-g200 font-bold select-none">
                     <th className="py-2.5 px-4">
                       <div className="flex items-center justify-between">
                         <span>عنوان</span>
-                        <MoreHorizontal className="w-3.5 h-3.5 text-slate-400 cursor-pointer" />
+                        <MoreHorizontal className="w-3.5 h-3.5 text-crm-g400 cursor-pointer" />
                       </div>
                     </th>
                     <th className="py-2.5 px-3 text-center w-16">اطلاعات</th>
-                    <th className="py-2.5 px-4 w-36 bg-slate-100/70">
+                    <th className="py-2.5 px-4 w-36 bg-crm-g100/70">
                       <div className="flex items-center gap-1">
                         <span>زمان</span>
-                        <ArrowUpDown className="w-3 h-3 text-slate-500" />
+                        <ArrowUpDown className="w-3 h-3 text-crm-g500" />
                       </div>
                     </th>
                     <th className="py-2.5 px-4">شخص</th>
@@ -635,10 +635,10 @@ export default function ActivitiesView({
                   </tr>
                 </thead>
 
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-crm-g100">
                   {filteredActivities.length === 0 ? (
                     <tr>
-                      <td colSpan={8} className="py-12 text-center text-slate-400 text-xs">
+                      <td colSpan={8} className="py-12 text-center text-crm-g400 text-xs">
                         فعالیتی با این فیلترها یافت نشد.
                       </td>
                     </tr>
@@ -647,7 +647,7 @@ export default function ActivitiesView({
                       return (
                         <tr
                           key={act.id}
-                          className="hover:bg-slate-50 transition-colors group cursor-default"
+                          className="hover:bg-crm-g50 transition-colors group cursor-default"
                         >
                           {/* عنوان با آیکون دایره‌ای (Image 1) */}
                           <td className="py-3 px-4">
@@ -656,12 +656,12 @@ export default function ActivitiesView({
                               <div
                                 className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 border ${
                                   act.type === 'call'
-                                    ? 'bg-rose-50 border-rose-200 text-rose-600'
+                                    ? 'bg-crm-danger-soft border-crm-danger-soft text-crm-danger'
                                     : act.type === 'incoming_call'
-                                    ? 'bg-emerald-50 border-emerald-200 text-emerald-600'
+                                    ? 'bg-crm-success-soft border-crm-success-soft text-crm-success'
                                     : act.type === 'invoice'
-                                    ? 'bg-amber-50 border-amber-200 text-amber-600'
-                                    : 'bg-sky-50 border-sky-200 text-sky-600'
+                                    ? 'bg-crm-warning-soft border-crm-warning-soft text-crm-warning'
+                                    : 'bg-crm-info-soft border-crm-info-soft text-crm-info'
                                 }`}
                               >
                                 {act.type === 'call' ? (
@@ -675,10 +675,10 @@ export default function ActivitiesView({
                                 )}
                               </div>
 
-                              <span className="font-bold text-slate-900">{act.title}</span>
+                              <span className="font-bold text-crm-g900">{act.title}</span>
 
                               {act.isDone && (
-                                <span className="bg-emerald-50 text-emerald-700 text-[10px] font-bold px-1.5 py-0.5 rounded border border-emerald-200">
+                                <span className="bg-crm-success-soft text-crm-success text-[10px] font-bold px-1.5 py-0.5 rounded border border-crm-success-soft">
                                   انجام شده
                                 </span>
                               )}
@@ -690,7 +690,7 @@ export default function ActivitiesView({
                             {act.needsDescription || act.description ? (
                               <span
                                 title={act.description || 'دارای توضیحات'}
-                                className="inline-flex p-1 rounded hover:bg-slate-100 text-slate-500 cursor-pointer"
+                                className="inline-flex p-1 rounded hover:bg-crm-g100 text-crm-g500 cursor-pointer"
                               >
                                 <MessageCircle className="w-4 h-4" />
                               </span>
@@ -698,28 +698,28 @@ export default function ActivitiesView({
                           </td>
 
                           {/* زمان (Image 1: پنج‌شنبه ۰۶/۱۲، ۰۹:۳۳) */}
-                          <td className="py-3 px-4 font-mono text-slate-700">
+                          <td className="py-3 px-4 font-mono text-crm-g700">
                             <span>{act.date}</span>
                             {act.time && (
-                              <span className="mr-1 text-slate-500">، {act.time}</span>
+                              <span className="mr-1 text-crm-g500">، {act.time}</span>
                             )}
                           </td>
 
                           {/* شخص (Image 1: ریسمانیان [حذف شده]) */}
-                          <td className="py-3 px-4 text-slate-800 font-medium">
+                          <td className="py-3 px-4 text-crm-g800 font-medium">
                             {act.personName || '—'}
                           </td>
 
                           {/* موبایل شخص (Image 1: ۰۹۱۲۲۰۹۹۹۷) */}
-                          <td className="py-3 px-4 font-mono text-slate-600">
+                          <td className="py-3 px-4 font-mono text-crm-g600">
                             {act.personMobile || '—'}
                           </td>
 
                           {/* شرکت */}
-                          <td className="py-3 px-4 text-slate-600">{act.companyName || '—'}</td>
+                          <td className="py-3 px-4 text-crm-g600">{act.companyName || '—'}</td>
 
                           {/* معامله */}
-                          <td className="py-3 px-4 text-slate-600">
+                          <td className="py-3 px-4 text-crm-g600">
                             {act.dealTitle ? (
                               <button
                                 type="button"
@@ -727,7 +727,7 @@ export default function ActivitiesView({
                                   const d = deals.find((x) => x.title === act.dealTitle);
                                   if (d && onOpenDeal) onOpenDeal(d);
                                 }}
-                                className="text-teal-700 hover:underline font-medium cursor-pointer"
+                                className="text-crm-brand-hover hover:underline font-medium cursor-pointer"
                               >
                                 {act.dealTitle}
                               </button>
@@ -737,7 +737,7 @@ export default function ActivitiesView({
                           </td>
 
                           {/* کارت */}
-                          <td className="py-3 px-4 text-slate-600">{act.cardTitle || '—'}</td>
+                          <td className="py-3 px-4 text-crm-g600">{act.cardTitle || '—'}</td>
                         </tr>
                       );
                     })
@@ -751,39 +751,39 @@ export default function ActivitiesView({
         {/* ================= CALENDAR VIEW ================= */}
         {viewMode === 'calendar' && (
           <div className="p-4 overflow-x-auto min-w-[960px]">
-            <div className="bg-white rounded-lg border border-slate-200 shadow-2xs overflow-hidden">
+            <div className="bg-white rounded-lg border border-crm-g200 shadow-2xs overflow-hidden">
               {/* 7-column header: شنبه تا جمعه */}
-              <div className="grid grid-cols-[80px_repeat(7,1fr)] border-b border-slate-200 text-center text-xs font-semibold bg-white select-none">
+              <div className="grid grid-cols-[80px_repeat(7,1fr)] border-b border-crm-g200 text-center text-xs font-semibold bg-white select-none">
                 {/* Time header */}
-                <div className="py-2 border-l border-slate-200 text-slate-500">ساعت</div>
+                <div className="py-2 border-l border-crm-g200 text-crm-g500">ساعت</div>
 
                 {/* Weekday columns (Right to Left: شنبه تا جمعه) */}
                 {weekDays.map((day) => {
                   return (
                     <div
                       key={day.isoDate}
-                      className={`py-2 px-1 border-l border-slate-200 transition-colors ${
-                        day.isToday ? 'bg-sky-50/70 text-sky-700 font-bold' : 'text-slate-700'
+                      className={`py-2 px-1 border-l border-crm-g200 transition-colors ${
+                        day.isToday ? 'bg-crm-info-soft/70 text-crm-info font-bold' : 'text-crm-g700'
                       }`}
                     >
-                      <div className="text-[11px] text-slate-500">{day.name}</div>
+                      <div className="text-[11px] text-crm-g500">{day.name}</div>
                       <div
                         className={`text-sm mt-0.5 ${
                           day.isToday
-                            ? 'text-sky-600 font-bold'
-                            : 'text-slate-800'
+                            ? 'text-crm-info font-bold'
+                            : 'text-crm-g800'
                         }`}
                       >
                         {toPersianDigits(day.dateNum)}
                       </div>
-                      <div className="text-[10px] font-mono text-slate-400">{day.slashShort}</div>
+                      <div className="text-[10px] font-mono text-crm-g400">{day.slashShort}</div>
                     </div>
                   );
                 })}
               </div>
 
               {/* Grid Body: Hours rows and day columns */}
-              <div className="relative divide-y divide-slate-100">
+              <div className="relative divide-y divide-crm-g100">
                 {CALENDAR_HOURS.map((hour) => {
                   return (
                     <div
@@ -791,7 +791,7 @@ export default function ActivitiesView({
                       className="grid grid-cols-[80px_repeat(7,1fr)] min-h-[48px] text-xs"
                     >
                       {/* Hour label */}
-                      <div className="p-2 border-l border-slate-200 bg-slate-50 text-slate-400 font-mono text-[11px] flex items-center justify-center select-none">
+                      <div className="p-2 border-l border-crm-g200 bg-crm-g50 text-crm-g400 font-mono text-[11px] flex items-center justify-center select-none">
                         {hour}
                       </div>
 
@@ -813,8 +813,8 @@ export default function ActivitiesView({
                               setModalInitialTime(hour);
                               setIsAddModalOpen(true);
                             }}
-                            className={`p-1 border-l border-slate-100 hover:bg-slate-50/80 transition-colors cursor-pointer relative group ${
-                              day.isToday ? 'bg-sky-50/20' : ''
+                            className={`p-1 border-l border-crm-g100 hover:bg-crm-g50/80 transition-colors cursor-pointer relative group ${
+                              day.isToday ? 'bg-crm-info-soft/20' : ''
                             }`}
                           >
                             {/* Render activities in this cell */}
@@ -827,14 +827,14 @@ export default function ActivitiesView({
                                 }}
                                 className={`p-1.5 rounded text-[11px] font-bold shadow-2xs flex items-center gap-1.5 transition-transform hover:scale-[1.02] cursor-pointer mb-0.5 ${
                                   act.isDone
-                                    ? 'bg-slate-400 text-white line-through'
+                                    ? 'bg-crm-g400 text-white line-through'
                                     : act.type === 'incoming_call'
                                     ? 'bg-[#00875a] text-white'
                                     : act.type === 'call'
-                                    ? 'bg-rose-500 text-white'
+                                    ? 'bg-crm-danger text-white'
                                     : act.type === 'invoice'
-                                    ? 'bg-amber-500 text-white'
-                                    : 'bg-sky-600 text-white'
+                                    ? 'bg-crm-warning text-white'
+                                    : 'bg-crm-info text-white'
                                 }`}
                               >
                                 {act.type === 'incoming_call' ? (
@@ -849,15 +849,15 @@ export default function ActivitiesView({
                             {/* Current Time Indicator on Today */}
                             {day.isToday && hour === '۱۰:۰۰' && (
                               <div
-                                className="absolute left-0 right-0 border-t-2 border-red-500 z-10 pointer-events-none"
+                                className="absolute left-0 right-0 border-t-2 border-crm-danger z-10 pointer-events-none"
                                 style={{ top: '70%' }}
                               >
-                                <span className="absolute -left-1 -top-1.5 w-2.5 h-2.5 bg-red-500 rounded-full" />
+                                <span className="absolute -left-1 -top-1.5 w-2.5 h-2.5 bg-crm-danger rounded-full" />
                               </div>
                             )}
 
                             {/* Quick Add Hint on Hover */}
-                            <span className="opacity-0 group-hover:opacity-100 text-[10px] text-slate-400 absolute bottom-1 left-1 pointer-events-none">
+                            <span className="opacity-0 group-hover:opacity-100 text-[10px] text-crm-g400 absolute bottom-1 left-1 pointer-events-none">
                               +
                             </span>
                           </div>

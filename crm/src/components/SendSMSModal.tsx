@@ -168,32 +168,32 @@ export default function SendSMSModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs transition-opacity animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-crm-g900/60 backdrop-blur-xs transition-opacity animate-in fade-in duration-200">
       <div
-        className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden text-right"
+        className="bg-white rounded-2xl shadow-2xl border border-crm-g200 w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden text-right"
         dir="rtl"
       >
         {/* Modal Header */}
-        <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
+        <div className="px-6 py-4 border-b border-crm-g100 flex items-center justify-between bg-crm-g50/70">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-teal-50 border border-teal-100 flex items-center justify-center text-teal-700 shadow-2xs">
+            <div className="w-10 h-10 rounded-xl bg-crm-brand-soft border border-crm-brand-soft flex items-center justify-center text-crm-brand-hover shadow-2xs">
               <Send className="w-5 h-5 -rotate-45" />
             </div>
             <div>
-              <h2 className="text-base font-bold text-slate-800 flex items-center gap-2">
+              <h2 className="text-base font-bold text-crm-g800 flex items-center gap-2">
                 <span>ارسال پیامک جدید</span>
-                <span className="text-xs font-normal text-teal-700 bg-teal-50 px-2 py-0.5 rounded-full border border-teal-200">
+                <span className="text-xs font-normal text-crm-brand-hover bg-crm-brand-soft px-2 py-0.5 rounded-full border border-crm-brand-line">
                   سامانه پیامک دیدار
                 </span>
               </h2>
-              <p className="text-xs text-slate-500 mt-0.5">
+              <p className="text-xs text-crm-g500 mt-0.5">
                 ارسال آنی پیامک با خطوط اختصاصی، پشتیبانی از متغیرهای پویا و ثبت در پرونده مشتری
               </p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
+            className="p-2 text-crm-g400 hover:text-crm-g600 hover:bg-crm-g100 rounded-lg transition-colors cursor-pointer"
             title="بستن پنجره"
           >
             <X className="w-5 h-5" />
@@ -205,14 +205,14 @@ export default function SendSMSModal({
           {/* Main Form (8 Columns) */}
           <form onSubmit={handleSubmit} className="lg:col-span-7 flex flex-col gap-4">
             {/* Mode Selector Tabs */}
-            <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl text-xs font-medium text-slate-600">
+            <div className="flex items-center gap-1 bg-crm-g100 p-1 rounded-xl text-xs font-medium text-crm-g600">
               <button
                 type="button"
                 onClick={() => setSendMode('single')}
                 className={`flex-1 py-1.5 px-3 rounded-lg transition-all ${
                   sendMode === 'single'
-                    ? 'bg-white text-teal-800 shadow-2xs font-bold'
-                    : 'hover:text-slate-900'
+                    ? 'bg-white text-crm-brand-hover shadow-2xs font-bold'
+                    : 'hover:text-crm-g900'
                 }`}
               >
                 ارسال به یک مخاطب
@@ -222,8 +222,8 @@ export default function SendSMSModal({
                 onClick={() => setSendMode('deal')}
                 className={`flex-1 py-1.5 px-3 rounded-lg transition-all ${
                   sendMode === 'deal'
-                    ? 'bg-white text-teal-800 shadow-2xs font-bold'
-                    : 'hover:text-slate-900'
+                    ? 'bg-white text-crm-brand-hover shadow-2xs font-bold'
+                    : 'hover:text-crm-g900'
                 }`}
               >
                 ارسال به معامله / سرنخ
@@ -233,8 +233,8 @@ export default function SendSMSModal({
                 onClick={() => setSendMode('multi')}
                 className={`flex-1 py-1.5 px-3 rounded-lg transition-all ${
                   sendMode === 'multi'
-                    ? 'bg-white text-teal-800 shadow-2xs font-bold'
-                    : 'hover:text-slate-900'
+                    ? 'bg-white text-crm-brand-hover shadow-2xs font-bold'
+                    : 'hover:text-crm-g900'
                 }`}
               >
                 ارسال گروهی / چند شماره
@@ -244,9 +244,9 @@ export default function SendSMSModal({
             {/* Recipient Selection */}
             {sendMode === 'single' && (
               <div className="space-y-2">
-                <label className="text-xs font-bold text-slate-700 flex items-center justify-between">
+                <label className="text-xs font-bold text-crm-g700 flex items-center justify-between">
                   <span>گیرنده پیامک:</span>
-                  <span className="text-[11px] font-normal text-slate-400">
+                  <span className="text-[11px] font-normal text-crm-g400">
                     انتخاب از مخاطبین یا درج دستی شماره
                   </span>
                 </label>
@@ -257,9 +257,9 @@ export default function SendSMSModal({
                       placeholder="نام گیرنده (اختیاری)"
                       value={recipientName}
                       onChange={(e) => setRecipientName(e.target.value)}
-                      className="w-full text-xs px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:border-teal-600 focus:ring-1 focus:ring-teal-600 pr-8"
+                      className="w-full text-xs px-3 py-2 border border-crm-g200 rounded-lg focus:outline-none focus:border-crm-brand-hover focus:ring-1 focus:ring-crm-brand-hover pr-8"
                     />
-                    <User className="w-4 h-4 text-slate-400 absolute right-2.5 top-2.5" />
+                    <User className="w-4 h-4 text-crm-g400 absolute right-2.5 top-2.5" />
                   </div>
                   <div className="relative">
                     <input
@@ -267,18 +267,18 @@ export default function SendSMSModal({
                       placeholder="شماره موبایل (مثلا ۰۹۱۲۳۴۵۶۷۸۹)*"
                       value={recipientMobile}
                       onChange={(e) => setRecipientMobile(e.target.value)}
-                      className="w-full text-xs px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:border-teal-600 focus:ring-1 focus:ring-teal-600 pr-8 font-mono text-left placeholder:text-right"
+                      className="w-full text-xs px-3 py-2 border border-crm-g200 rounded-lg focus:outline-none focus:border-crm-brand-hover focus:ring-1 focus:ring-crm-brand-hover pr-8 font-mono text-left placeholder:text-right"
                       dir="ltr"
                       required
                     />
-                    <Phone className="w-4 h-4 text-slate-400 absolute right-2.5 top-2.5" />
+                    <Phone className="w-4 h-4 text-crm-g400 absolute right-2.5 top-2.5" />
                   </div>
                 </div>
 
                 {/* Quick select from recent CRM contacts */}
                 {contacts.length > 0 && !recipientMobile && (
                   <div className="flex items-center gap-1.5 flex-wrap pt-1">
-                    <span className="text-[11px] text-slate-400">مخاطبین اخیر:</span>
+                    <span className="text-[11px] text-crm-g400">مخاطبین اخیر:</span>
                     {contacts.slice(0, 3).map((c) => (
                       <button
                         key={c.id}
@@ -287,7 +287,7 @@ export default function SendSMSModal({
                           setRecipientName(c.name);
                           setRecipientMobile(c.mobile || '');
                         }}
-                        className="text-[11px] bg-slate-100 hover:bg-teal-50 hover:text-teal-800 text-slate-700 px-2 py-0.5 rounded-md transition-colors border border-slate-200/60"
+                        className="text-[11px] bg-crm-g100 hover:bg-crm-brand-soft hover:text-crm-brand-hover text-crm-g700 px-2 py-0.5 rounded-md transition-colors border border-crm-g200/60"
                       >
                         {c.name} ({toPersianDigits(c.mobile?.slice(-4) || '')})
                       </button>
@@ -300,7 +300,7 @@ export default function SendSMSModal({
             {/* Deal mode selection */}
             {sendMode === 'deal' && (
               <div className="space-y-1.5">
-                <label className="text-xs font-bold text-slate-700">انتخاب معامله مرتبط در کاریز:</label>
+                <label className="text-xs font-bold text-crm-g700">انتخاب معامله مرتبط در کاریز:</label>
                 <select
                   value={selectedDealId}
                   onChange={(e) => {
@@ -312,7 +312,7 @@ export default function SendSMSModal({
                       setRecipientMobile(matched.phone || '۰۹۱۲۳۴۵۶۷۸۹');
                     }
                   }}
-                  className="w-full text-xs px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:border-teal-600 bg-white"
+                  className="w-full text-xs px-3 py-2 border border-crm-g200 rounded-lg focus:outline-none focus:border-crm-brand-hover bg-white"
                 >
                   <option value="">-- یک معامله را انتخاب کنید --</option>
                   {deals.map((deal) => (
@@ -322,7 +322,7 @@ export default function SendSMSModal({
                   ))}
                 </select>
                 {selectedDealId && (
-                  <p className="text-[11px] text-teal-700 bg-teal-50 px-2.5 py-1 rounded-md">
+                  <p className="text-[11px] text-crm-brand-hover bg-crm-brand-soft px-2.5 py-1 rounded-md">
                     پیامک به <strong>{recipientName}</strong> ({recipientMobile}) ارسال شده و در تاریخچه معامله ثبت می‌گردد.
                   </p>
                 )}
@@ -332,16 +332,16 @@ export default function SendSMSModal({
             {/* Multi mode selection */}
             {sendMode === 'multi' && (
               <div className="space-y-1.5">
-                <label className="text-xs font-bold text-slate-700">شماره‌های همراه گیرندگان (چندگانه):</label>
+                <label className="text-xs font-bold text-crm-g700">شماره‌های همراه گیرندگان (چندگانه):</label>
                 <textarea
                   rows={2}
                   placeholder="شماره‌ها را با کاما یا خط جدید جدا کنید (مثال: 09121112233, 09354445566)"
                   value={recipientMobile}
                   onChange={(e) => setRecipientMobile(e.target.value)}
-                  className="w-full text-xs p-2.5 border border-slate-200 rounded-lg focus:outline-none focus:border-teal-600 font-mono text-left placeholder:text-right"
+                  className="w-full text-xs p-2.5 border border-crm-g200 rounded-lg focus:outline-none focus:border-crm-brand-hover font-mono text-left placeholder:text-right"
                   dir="ltr"
                 />
-                <p className="text-[11px] text-slate-500">
+                <p className="text-[11px] text-crm-g500">
                   پیامک به صورت مجزا برای تمامی شماره‌های معتبر ارسال خواهد شد.
                 </p>
               </div>
@@ -349,16 +349,16 @@ export default function SendSMSModal({
 
             {/* Line Selection */}
             <div className="space-y-1.5">
-              <label className="text-xs font-bold text-slate-700 flex items-center justify-between">
+              <label className="text-xs font-bold text-crm-g700 flex items-center justify-between">
                 <span>خط اختصاصی ارسال:</span>
-                <span className="text-[11px] text-slate-500 font-normal">
+                <span className="text-[11px] text-crm-g500 font-normal">
                   اعتبار مانده پنل: ۳,۴۵۰ پیامک
                 </span>
               </label>
               <select
                 value={selectedLineNumber}
                 onChange={(e) => setSelectedLineNumber(e.target.value)}
-                className="w-full text-xs px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:border-teal-600 bg-white"
+                className="w-full text-xs px-3 py-2 border border-crm-g200 rounded-lg focus:outline-none focus:border-crm-brand-hover bg-white"
               >
                 {lines.map((line) => (
                   <option key={line.id} value={line.number}>
@@ -371,8 +371,8 @@ export default function SendSMSModal({
             {/* Predefined Template Selector */}
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
-                <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
-                  <Sparkles className="w-3.5 h-3.5 text-teal-600" />
+                <label className="text-xs font-bold text-crm-g700 flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5 text-crm-brand-hover" />
                   <span>انتخاب از قالب‌های آماده دیدار:</span>
                 </label>
                 {selectedTemplateId && (
@@ -382,7 +382,7 @@ export default function SendSMSModal({
                       setSelectedTemplateId('');
                       setMessage('');
                     }}
-                    className="text-[11px] text-red-600 hover:underline"
+                    className="text-[11px] text-crm-danger hover:underline"
                   >
                     پاک کردن
                   </button>
@@ -391,7 +391,7 @@ export default function SendSMSModal({
               <select
                 value={selectedTemplateId}
                 onChange={(e) => handleSelectTemplate(e.target.value)}
-                className="w-full text-xs px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:border-teal-600 bg-white"
+                className="w-full text-xs px-3 py-2 border border-crm-g200 rounded-lg focus:outline-none focus:border-crm-brand-hover bg-white"
               >
                 <option value="">-- بدون قالب (نوشتن متن دلخواه) --</option>
                 {templates.map((tpl) => (
@@ -404,7 +404,7 @@ export default function SendSMSModal({
 
             {/* Variables Quick Insert */}
             <div className="space-y-1">
-              <span className="text-[11px] font-medium text-slate-500">افزودن متغیر پویا به متن:</span>
+              <span className="text-[11px] font-medium text-crm-g500">افزودن متغیر پویا به متن:</span>
               <div className="flex flex-wrap gap-1">
                 {[
                   { tag: '{نام_مخاطب}', label: 'نام مخاطب' },
@@ -417,7 +417,7 @@ export default function SendSMSModal({
                     key={v.tag}
                     type="button"
                     onClick={() => handleInsertVariable(v.tag)}
-                    className="text-[11px] bg-slate-100 hover:bg-teal-50 hover:text-teal-800 text-slate-700 px-2 py-1 rounded-md transition-colors border border-slate-200"
+                    className="text-[11px] bg-crm-g100 hover:bg-crm-brand-soft hover:text-crm-brand-hover text-crm-g700 px-2 py-1 rounded-md transition-colors border border-crm-g200"
                   >
                     + {v.label}
                   </button>
@@ -428,15 +428,15 @@ export default function SendSMSModal({
             {/* Message Textarea */}
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
-                <label className="text-xs font-bold text-slate-700">متن پیامک:*</label>
+                <label className="text-xs font-bold text-crm-g700">متن پیامک:*</label>
                 <div className="flex items-center gap-2 text-[11px] font-mono">
-                  <span className="bg-slate-100 text-slate-700 px-2 py-0.5 rounded">
+                  <span className="bg-crm-g100 text-crm-g700 px-2 py-0.5 rounded">
                     {toPersianDigits(charCount)} کاراکتر
                   </span>
-                  <span className="bg-teal-50 text-teal-800 font-bold px-2 py-0.5 rounded border border-teal-200">
+                  <span className="bg-crm-brand-soft text-crm-brand-hover font-bold px-2 py-0.5 rounded border border-crm-brand-line">
                     {toPersianDigits(partsCount)} پارت پیامک
                   </span>
-                  <span className="text-slate-500 font-sans">
+                  <span className="text-crm-g500 font-sans">
                     (تخمین: {toPersianDigits(formatPersianNumber(estimatedCost))} ریال)
                   </span>
                 </div>
@@ -446,29 +446,29 @@ export default function SendSMSModal({
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
                 placeholder="متن پیامک خود را اینجا بنویسید..."
-                className="w-full text-xs p-3 border border-slate-200 rounded-xl focus:outline-none focus:border-teal-600 focus:ring-1 focus:ring-teal-600 leading-relaxed"
+                className="w-full text-xs p-3 border border-crm-g200 rounded-xl focus:outline-none focus:border-crm-brand-hover focus:ring-1 focus:ring-crm-brand-hover leading-relaxed"
                 required
               />
             </div>
 
             {/* Additional Options (Schedule, Record in CRM) */}
-            <div className="bg-slate-50 p-3 rounded-xl border border-slate-200/80 space-y-2.5">
-              <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer select-none">
+            <div className="bg-crm-g50 p-3 rounded-xl border border-crm-g200/80 space-y-2.5">
+              <label className="flex items-center gap-2 text-xs text-crm-g700 cursor-pointer select-none">
                 <input
                   type="checkbox"
                   checked={recordInCRM}
                   onChange={(e) => setRecordInCRM(e.target.checked)}
-                  className="rounded text-teal-600 focus:ring-teal-500 w-4 h-4 cursor-pointer"
+                  className="rounded text-crm-brand-hover focus:ring-crm-brand w-4 h-4 cursor-pointer"
                 />
                 <span className="font-semibold">ثبت خودکار این پیامک در سوابق و فعالیت‌های پرونده مخاطب</span>
               </label>
 
-              <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer select-none">
+              <label className="flex items-center gap-2 text-xs text-crm-g700 cursor-pointer select-none">
                 <input
                   type="checkbox"
                   checked={isScheduled}
                   onChange={(e) => setIsScheduled(e.target.checked)}
-                  className="rounded text-teal-600 focus:ring-teal-500 w-4 h-4 cursor-pointer"
+                  className="rounded text-crm-brand-hover focus:ring-crm-brand w-4 h-4 cursor-pointer"
                 />
                 <span>زمان‌بندی ارسال (ارسال در تاریخ و ساعت مشخص)</span>
               </label>
@@ -476,21 +476,21 @@ export default function SendSMSModal({
               {isScheduled && (
                 <div className="grid grid-cols-2 gap-2 pt-1 pr-6 animate-in fade-in duration-150">
                   <div>
-                    <span className="text-[11px] text-slate-500 block mb-1">تاریخ ارسال شمسی:</span>
+                    <span className="text-[11px] text-crm-g500 block mb-1">تاریخ ارسال شمسی:</span>
                     <input
                       type="text"
                       value={scheduledDate}
                       onChange={(e) => setScheduledDate(e.target.value)}
-                      className="w-full text-xs px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-center font-mono"
+                      className="w-full text-xs px-2.5 py-1.5 bg-white border border-crm-g200 rounded-lg text-center font-mono"
                     />
                   </div>
                   <div>
-                    <span className="text-[11px] text-slate-500 block mb-1">ساعت ارسال:</span>
+                    <span className="text-[11px] text-crm-g500 block mb-1">ساعت ارسال:</span>
                     <input
                       type="time"
                       value={scheduledTime}
                       onChange={(e) => setScheduledTime(e.target.value)}
-                      className="w-full text-xs px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-center font-mono"
+                      className="w-full text-xs px-2.5 py-1.5 bg-white border border-crm-g200 rounded-lg text-center font-mono"
                     />
                   </div>
                 </div>
@@ -498,18 +498,18 @@ export default function SendSMSModal({
             </div>
 
             {/* Action Buttons */}
-            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-crm-g100">
               <button
                 type="button"
                 onClick={onClose}
-                className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
+                className="px-4 py-2 text-xs font-semibold text-crm-g600 hover:bg-crm-g100 rounded-xl transition-colors cursor-pointer"
               >
                 انصراف
               </button>
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="px-6 py-2 text-xs font-bold text-white bg-teal-700 hover:bg-teal-800 disabled:opacity-50 rounded-xl shadow-xs hover:shadow-sm transition-all flex items-center gap-2 cursor-pointer"
+                className="px-6 py-2 text-xs font-bold text-white bg-crm-brand-hover hover:bg-crm-brand-hover disabled:opacity-50 rounded-xl shadow-xs hover:shadow-sm transition-all flex items-center gap-2 cursor-pointer"
               >
                 {isSubmitting ? (
                   <>
@@ -528,17 +528,17 @@ export default function SendSMSModal({
 
           {/* Phone Preview Column (5 Columns) */}
           <div className="lg:col-span-5 flex flex-col items-center justify-center p-2">
-            <div className="w-full max-w-[280px] bg-slate-900 rounded-[36px] p-3 shadow-2xl border-4 border-slate-800 flex flex-col relative text-slate-100 select-none">
+            <div className="w-full max-w-[280px] bg-crm-g900 rounded-[36px] p-3 shadow-2xl border-4 border-crm-g800 flex flex-col relative text-crm-g100 select-none">
               {/* Phone Speaker & Camera Notch */}
               <div className="h-5 flex items-center justify-center gap-2 mb-1">
-                <div className="w-12 h-1 bg-slate-700 rounded-full" />
-                <div className="w-2.5 h-2.5 bg-slate-800 rounded-full" />
+                <div className="w-12 h-1 bg-crm-g700 rounded-full" />
+                <div className="w-2.5 h-2.5 bg-crm-g800 rounded-full" />
               </div>
 
               {/* Phone Screen Screen Container */}
-              <div className="bg-[#f0f2f5] text-slate-800 rounded-[28px] overflow-hidden flex flex-col h-[400px] border border-slate-700">
+              <div className="bg-[#f0f2f5] text-crm-g800 rounded-[28px] overflow-hidden flex flex-col h-[400px] border border-crm-g700">
                 {/* Status Bar */}
-                <div className="bg-slate-200/90 text-slate-600 text-[10px] px-3 py-1 flex items-center justify-between font-mono">
+                <div className="bg-crm-g200/90 text-crm-g600 text-[10px] px-3 py-1 flex items-center justify-between font-mono">
                   <span>۱۴:۳۲</span>
                   <div className="flex items-center gap-1">
                     <span>IR-MCI</span>
@@ -548,15 +548,15 @@ export default function SendSMSModal({
                 </div>
 
                 {/* SMS App Header */}
-                <div className="bg-white border-b border-slate-200 px-3 py-2 flex items-center gap-2 shadow-2xs">
-                  <div className="w-7 h-7 rounded-full bg-teal-600 text-white flex items-center justify-center text-xs font-bold">
+                <div className="bg-white border-b border-crm-g200 px-3 py-2 flex items-center gap-2 shadow-2xs">
+                  <div className="w-7 h-7 rounded-full bg-crm-brand-hover text-white flex items-center justify-center text-xs font-bold">
                     {recipientName ? recipientName[0] : 'د'}
                   </div>
                   <div className="overflow-hidden">
-                    <div className="text-[11px] font-bold text-slate-800 truncate">
+                    <div className="text-[11px] font-bold text-crm-g800 truncate">
                       {recipientName || 'دیدار CRM'}
                     </div>
-                    <div className="text-[9px] text-slate-400 font-mono" dir="ltr">
+                    <div className="text-[9px] text-crm-g400 font-mono" dir="ltr">
                       {selectedLineNumber}
                     </div>
                   </div>
@@ -565,38 +565,38 @@ export default function SendSMSModal({
                 {/* Message Bubble Area */}
                 <div className="flex-1 p-3 overflow-y-auto flex flex-col justify-end gap-2 bg-[#e5ddd5]/30">
                   <div className="text-center my-1">
-                    <span className="text-[9px] bg-slate-200/80 text-slate-600 px-2 py-0.5 rounded-full font-mono">
+                    <span className="text-[9px] bg-crm-g200/80 text-crm-g600 px-2 py-0.5 rounded-full font-mono">
                       امروز ۱۴:۳۲
                     </span>
                   </div>
 
                   {/* Message Bubble */}
-                  <div className="max-w-[92%] self-start bg-white text-slate-800 text-[11px] rounded-2xl rounded-tr-xs p-2.5 shadow-2xs border border-slate-200/60 leading-relaxed relative">
+                  <div className="max-w-[92%] self-start bg-white text-crm-g800 text-[11px] rounded-2xl rounded-tr-xs p-2.5 shadow-2xs border border-crm-g200/60 leading-relaxed relative">
                     <div className="whitespace-pre-wrap break-words">
                       {message || 'پیش‌نمایش متن پیامک در این قسمت نمایش داده می‌شود...'}
                     </div>
-                    <div className="flex items-center justify-end gap-1 mt-1 text-[9px] text-slate-400 font-mono">
+                    <div className="flex items-center justify-end gap-1 mt-1 text-[9px] text-crm-g400 font-mono">
                       <span>۱۴:۳۲</span>
-                      <CheckCheck className="w-3 h-3 text-teal-600" />
+                      <CheckCheck className="w-3 h-3 text-crm-brand-hover" />
                     </div>
                   </div>
                 </div>
 
                 {/* Fake Input Bar */}
-                <div className="bg-white border-t border-slate-200 px-2 py-1.5 flex items-center gap-2 text-[10px] text-slate-400">
-                  <div className="flex-1 bg-slate-100 rounded-full px-3 py-1 text-slate-400">
+                <div className="bg-white border-t border-crm-g200 px-2 py-1.5 flex items-center gap-2 text-[10px] text-crm-g400">
+                  <div className="flex-1 bg-crm-g100 rounded-full px-3 py-1 text-crm-g400">
                     پاسخ به پیامک...
                   </div>
-                  <Send className="w-3.5 h-3.5 text-teal-600 -rotate-45" />
+                  <Send className="w-3.5 h-3.5 text-crm-brand-hover -rotate-45" />
                 </div>
               </div>
 
               {/* Bottom Home Indicator */}
               <div className="h-4 flex items-center justify-center pt-1">
-                <div className="w-20 h-1 bg-slate-600 rounded-full" />
+                <div className="w-20 h-1 bg-crm-g600 rounded-full" />
               </div>
             </div>
-            <p className="text-[11px] text-slate-400 text-center mt-2 flex items-center gap-1">
+            <p className="text-[11px] text-crm-g400 text-center mt-2 flex items-center gap-1">
               <Smartphone className="w-3.5 h-3.5" />
               <span>پیش‌نمایش زنده در گوشی دریافت‌کننده</span>
             </p>
