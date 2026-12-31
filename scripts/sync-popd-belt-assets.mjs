@@ -31,12 +31,24 @@ function isWebp(buffer) {
     buffer.subarray(8, 12).toString("ascii") === "WEBP";
 }
 
-async function fetchAsset(entry) {
-  const url = `${POPD_RAW}/${sourceCommit}/${entry.sourcePath}`;
+export async function fetchPinnedBeltAsset(entry, commit, { request = fetch, pause = ms => new Promise(resolve => setTimeout(resolve, ms)) } = {}) {
+  if (!/^[a-f0-9]{40}$/.test(commit) || !/^[a-f0-9]{40}$/.test(entry.sha)) {
+    throw new Error("POPD_BELT_PIN_INVALID");
+  }
+  const rawUrl = `${POPD_RAW}/${commit}/${entry.sourcePath}`;
+  // Independent Git object endpoint, pinned by SHA. The raw CDN occasionally
+  // returns persistent 503 for individual assets while the blob API is healthy.
+  const blobUrl = `https://api.github.com/repos/javanwebi/POPD/git/blobs/${entry.sha}`;
   let lastError;
   for (let attempt = 1; attempt <= 4; attempt++) {
+    // One ordinary raw retry first. Only use the rate-limited GitHub API
+    // for stubborn failures; all subsequent attempts still verify exact bytes.
+    const useBlob = attempt === 3;
     try {
-      const response = await fetch(url, { signal: AbortSignal.timeout(60000) });
+      const response = await request(useBlob ? blobUrl : rawUrl, {
+        signal: AbortSignal.timeout(60000),
+        ...(useBlob ? { headers: { Accept: "application/vnd.github.raw+json" } } : {})
+      });
       if (!response.ok) throw new Error(`HTTP_${response.status} ${entry.sourcePath}`);
       const buffer = Buffer.from(await response.arrayBuffer());
       if (buffer.length !== entry.size) {
@@ -50,10 +62,14 @@ async function fetchAsset(entry) {
       return buffer;
     } catch (error) {
       lastError = error;
-      if (attempt < 4) await new Promise(resolve => setTimeout(resolve, attempt * 900));
+      if (attempt < 4) await pause(attempt * 900);
     }
   }
   throw lastError;
+}
+
+async function fetchAsset(entry) {
+  return fetchPinnedBeltAsset(entry, sourceCommit);
 }
 
 async function runPool(items, worker) {
@@ -235,7 +251,9 @@ async function main() {
   }
 }
 
-main().catch(error => {
-  console.error("[POPD_BELT_ASSET_SYNC_FAILED]", error);
-  process.exitCode = 1;
-});
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch(error => {
+    console.error("[POPD_BELT_ASSET_SYNC_FAILED]", error);
+    process.exitCode = 1;
+  });
+}
