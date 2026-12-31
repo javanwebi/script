@@ -1,0 +1,183 @@
+// Real-service concurrency tests for atomic inventory reservations on isolated PostgreSQL.
+// These call the production service (server/inventoryReservationService.ts) against PostgreSQL.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash, randomUUID } from 'node:crypto';
+import { database, closeDatabase } from '../../server/db/connection.ts';
+import {
+  createReservation,
+  InventoryReservationError,
+  releaseReservation,
+  sellableStock,
+  stockSummary,
+} from '../server/inventoryReservationService.ts';
+
+function configureIsolatedDatabase() {
+  const url = new URL(process.env.CRM_ROUNDTRIP_TEST_DATABASE_URL || 'postgresql://invalid/invalid');
+  assert.ok(['127.0.0.1', 'localhost'].includes(url.hostname), 'reservation tests run only on local disposable PostgreSQL');
+  assert.equal(url.pathname, '/sanatpish_crm');
+  Object.assign(process.env, {
+    DATABASE_URL: url.toString(), DATA_BACKEND: 'postgres', DATABASE_SCHEMA: 'crm',
+    DATABASE_ENV: 'test', DATABASE_SSL: 'disable', CRM_RUNTIME_BACKEND: 'postgres', CRM_PREVIEW_MODE: '0',
+  });
+}
+
+// Each run uses its own source binding so fixtures never mix with other data.
+const binding = createHash('sha256').update('reservation-ci\0' + randomUUID()).digest('hex');
+
+async function seedStock(sku: string, quantity: number, locationId: string | null = null) {
+  const client = await database().connect();
+  try {
+    await client.query(
+      `INSERT INTO crm.inventory_stock_ledger
+         (source_binding, sku, location_id, warehouse_name, event_type, quantity_delta, quantity_after, reference_type, reference_id, reason)
+       VALUES ($1,$2,$3,'WH-CI','receipt',$4,$4,'receipt',$5,'ci fixture')`,
+      [binding, sku, locationId, quantity, 'ci-' + randomUUID()]
+    );
+  } finally {
+    client.release();
+  }
+}
+
+// Runs one reservation in its own transaction on its own connection.
+async function reserveInTransaction(sku: string, quantity: string, code: string) {
+  const client = await database().connect();
+  try {
+    await client.query('BEGIN');
+    const row = await createReservation(client, { binding, reservationCode: code, sku, quantity });
+    await client.query('COMMIT');
+    return { ok: true as const, row };
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => undefined);
+    if (error instanceof InventoryReservationError) return { ok: false as const, code: error.code };
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+async function cleanup() {
+  const client = await database().connect();
+  try {
+    await client.query('DELETE FROM crm.inventory_reservations WHERE source_binding = $1', [binding]);
+    await client.query('DELETE FROM crm.inventory_stock_ledger WHERE source_binding = $1', [binding]);
+  } finally {
+    client.release();
+  }
+}
+
+configureIsolatedDatabase();
+
+test('concurrent reservations never oversell: 25 racing requests for 10 units succeed exactly 10 times', async () => {
+  const sku = 'CI-RACE-' + randomUUID().slice(0, 8);
+  await seedStock(sku, 10);
+  try {
+    const attempts = Array.from({ length: 25 }, (_, i) => reserveInTransaction(sku, '1', `RACE-${sku}-${i}`));
+    const results = await Promise.all(attempts);
+    const succeeded = results.filter((r) => r.ok).length;
+    const rejected = results.filter((r) => !r.ok && r.code === 'INSUFFICIENT_SELLABLE_STOCK').length;
+    assert.equal(succeeded, 10, 'exactly the available quantity must be reserved');
+    assert.equal(rejected, 15, 'every other request must be rejected for insufficient stock');
+
+    const client = await database().connect();
+    try {
+      assert.equal(await sellableStock(client, binding, sku), '0');
+    } finally {
+      client.release();
+    }
+  } finally {
+    await cleanup();
+  }
+});
+
+test('duplicate reservation codes are rejected without consuming stock', async () => {
+  const sku = 'CI-DUP-' + randomUUID().slice(0, 8);
+  await seedStock(sku, 5);
+  try {
+    const code = 'DUP-' + randomUUID().slice(0, 8);
+    assert.equal((await reserveInTransaction(sku, '2', code)).ok, true);
+    const second = await reserveInTransaction(sku, '2', code);
+    assert.deepEqual(second, { ok: false, code: 'DUPLICATE_RESERVATION_CODE' });
+    const client = await database().connect();
+    try {
+      assert.equal(await sellableStock(client, binding, sku), '3');
+    } finally {
+      client.release();
+    }
+  } finally {
+    await cleanup();
+  }
+});
+
+test('decimal quantities are exact, and release restores sellable stock exactly once', async () => {
+  const sku = 'CI-DEC-' + randomUUID().slice(0, 8);
+  await seedStock(sku, 1.5);
+  try {
+    const first = await reserveInTransaction(sku, '1.2', 'DEC-' + sku);
+    assert.equal(first.ok, true);
+    const tooMuch = await reserveInTransaction(sku, '0.5', 'DEC2-' + sku);
+    assert.deepEqual(tooMuch, { ok: false, code: 'INSUFFICIENT_SELLABLE_STOCK' });
+    const fits = await reserveInTransaction(sku, '0.3', 'DEC3-' + sku);
+    assert.equal(fits.ok, true, '0.3 fits exactly into 1.5 - 1.2');
+
+    const client = await database().connect();
+    try {
+      await client.query('BEGIN');
+      await releaseReservation(client, first.row.id, { reason: 'ci' }, binding);
+      await client.query('COMMIT');
+      assert.equal(await sellableStock(client, binding, sku), '1.2');
+      await client.query('BEGIN');
+      await assert.rejects(
+        releaseReservation(client, first.row.id, { reason: 'again' }, binding),
+        (error: any) => error instanceof InventoryReservationError && error.code === 'RESERVATION_NOT_ACTIVE'
+      );
+      await client.query('ROLLBACK');
+      assert.equal(await sellableStock(client, binding, sku), '1.2', 'a second release must not restore stock again');
+    } finally {
+      client.release();
+    }
+  } finally {
+    await cleanup();
+  }
+});
+
+test('expired reservations stop blocking stock', async () => {
+  const sku = 'CI-EXP-' + randomUUID().slice(0, 8);
+  await seedStock(sku, 4);
+  try {
+    const client = await database().connect();
+    try {
+      await client.query('BEGIN');
+      await createReservation(client, {
+        binding, reservationCode: 'EXP-' + sku, sku, quantity: '4',
+        expiresAt: new Date(Date.now() - 60_000).toISOString(),
+      });
+      await client.query('COMMIT');
+      assert.equal((await reserveInTransaction(sku, '4', 'EXP2-' + sku)).ok, true, 'expired hold must not block a new reservation');
+      assert.equal(await sellableStock(client, binding, sku), '0');
+      const summary = (await stockSummary(client, binding)).find((row: any) => row.sku === sku);
+      assert.equal(summary?.physical, '4');
+    } finally {
+      client.release();
+    }
+  } finally {
+    await cleanup();
+  }
+});
+
+test('invalid quantities and SKUs are rejected before any write', async () => {
+  const client = await database().connect();
+  try {
+    await client.query('BEGIN');
+    await assert.rejects(createReservation(client, { binding, reservationCode: 'BAD-1', sku: 'CI-BAD', quantity: '0' }),
+      (e: any) => e.code === 'INVALID_QUANTITY');
+    await assert.rejects(createReservation(client, { binding, reservationCode: 'BAD-2', sku: 'bad sku;drop', quantity: '1' }),
+      (e: any) => e.code === 'INVALID_SKU');
+    await assert.rejects(createReservation(client, { binding, reservationCode: 'bad code!', sku: 'CI-BAD', quantity: '1' }),
+      (e: any) => e.code === 'INVALID_RESERVATION_CODE');
+    await client.query('ROLLBACK');
+  } finally {
+    client.release();
+    await closeDatabase();
+  }
+});

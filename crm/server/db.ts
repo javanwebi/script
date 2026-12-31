@@ -103,6 +103,8 @@ export interface ContactRecord {
   city?: string;
   address?: string;
   description?: string;
+  // Sepidar party-type text (source-owned). Kept apart from the CRM-owned description.
+  sourceDescription?: string;
   role?: string;
   fieldOfActivity?: string;
   owner: string;

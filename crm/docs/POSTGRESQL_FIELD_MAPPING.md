@@ -446,6 +446,7 @@ Source commit: `628ddbd2450286f9ce828de07bbce194cce3a310`. This draft maps all 6
 - contacts[].accentColor -> contacts.accent_color
 - contacts[].isStarred -> contacts.is_starred
 - contacts[].isArchived -> contacts.is_archived
+- contacts[].sourceDescription -> contacts.source_description (Sepidar-owned; CRM notes stay in contacts[].description)
 - contacts[].archivedAt -> contacts.archived_at
 - contacts[].archivedBy -> contacts.archived_by
 - contacts[].archiveReason -> contacts.archive_reason

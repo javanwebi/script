@@ -1323,6 +1323,7 @@ export default function App() {
             <main className="flex-1 overflow-auto flex flex-col">
               <ProformasView
                 proformas={modulePageRecords && activeModulePageConfig?.key === 'proformas' ? modulePageRecords as typeof proformas : proformas}
+                allProformas={proformas}
                 finalInvoices={finalInvoices}
                 sellerProfile={bootstrap.sellerProfile}
                 sanatpishConfig={bootstrap.sanatpishConfig}

@@ -6,7 +6,6 @@ import http from 'node:http';
 import { WebSocket } from 'ws';
 import { closeDatabase, database, transaction } from '../../server/db/connection.ts';
 import { buildInitialDatabase } from '../server/db.ts';
-import path from 'node:path';
 import { parseRelationalMapping, buildRelationalRows } from '../database/relational-mapper.ts';
 import { loadRelationalTableMetadata } from '../database/relational-snapshot.ts';
 import { insertPlannedRows } from '../database/import-json-to-postgres.ts';

@@ -6,6 +6,10 @@ import {
   crmRepo,
   formatJalaliDate,
   formatPersianDateTime,
+} from '../db.ts';
+import type { CrmDatabase } from '../db.ts';
+import type {
+  InventoryCollections,
   InventoryDiscrepancyRecord,
   InventoryLocationRecord,
   InventoryReceiptItemRecord,
@@ -20,13 +24,21 @@ import {
   StockCountSessionRecord,
   WarehouseExitCheckRecord,
   FulfillmentTaskItemRecord,
-} from '../db.ts';
+} from '../inventoryRecords.ts';
 import {
   filterRecordsByDataScope,
   hasStaffPermission,
   requirePermission,
   requireStaffAuth,
 } from '../auth.ts';
+
+// Typed accessor for the JSON-era inventory collections. Writes persist the whole document,
+// exactly as the shared repository does; the shared CrmDatabase type is not widened.
+type InventoryDb = CrmDatabase & InventoryCollections;
+const inventoryRepo = {
+  read: () => crmRepo.read() as unknown as InventoryDb,
+  update: (mutate: (db: InventoryDb) => void) => crmRepo.update((d) => mutate(d as unknown as InventoryDb)),
+};
 
 function nowIso(): string {
   return new Date().toISOString();
@@ -95,7 +107,7 @@ export function createInventoryFulfillmentRouter(): Router {
 
   // ==================== INVENTORY LOCATIONS ====================
   router.get('/api/crm/inventory/locations', requireStaffAuth, requirePermission('supply', 'view'), (_req, res) => {
-    const db = crmRepo.read();
+    const db = inventoryRepo.read();
     res.json({ ok: true, data: db.inventoryLocations.filter(l => l.is_active) });
   });
 
@@ -105,7 +117,7 @@ export function createInventoryFulfillmentRouter(): Router {
     if (!location_code || !warehouse_name) {
       return res.status(400).json({ ok: false, error: 'کد مکان و نام انبار الزامی است.' });
     }
-    const db = crmRepo.read();
+    const db = inventoryRepo.read();
     if (db.inventoryLocations.some(l => l.location_code === location_code)) {
       return res.status(409).json({ ok: false, error: 'کد مکان قبلاً ثبت شده است.' });
     }
@@ -123,14 +135,14 @@ export function createInventoryFulfillmentRouter(): Router {
       created_at: nowIso(),
       updated_at: nowIso(),
     };
-    crmRepo.update((d) => { d.inventoryLocations.push(record); });
+    inventoryRepo.update((d) => { d.inventoryLocations.push(record); });
     res.status(201).json({ ok: true, data: record });
   });
 
   // ==================== STOCK LEDGER ====================
   router.get('/api/crm/inventory/ledger', requireStaffAuth, requirePermission('supply', 'view'), (req, res) => {
     const { sku, limit = 100 } = req.query;
-    const db = crmRepo.read();
+    const db = inventoryRepo.read();
     let list = db.inventoryStockLedger;
     if (sku) list = list.filter(l => l.sku === sku);
     list = list.sort((a: InventoryStockLedgerRecord, b: InventoryStockLedgerRecord) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
@@ -143,7 +155,7 @@ export function createInventoryFulfillmentRouter(): Router {
     if (!sku || !Number.isFinite(Number(quantity_delta))) {
       return res.status(400).json({ ok: false, error: 'کد کالا و مقدار تغییر نامعتبر است.' });
     }
-    const db = crmRepo.read();
+    const db = inventoryRepo.read();
     const delta = Number(quantity_delta);
     const latest = db.inventoryStockLedger
       .filter(l => l.sku === sku)
@@ -169,7 +181,7 @@ export function createInventoryFulfillmentRouter(): Router {
       note,
       created_at: nowIso(),
     };
-    crmRepo.update((d) => {
+    inventoryRepo.update((d) => {
       d.inventoryStockLedger.push(record as any);
       appendCustomerEventInDb(d, {
         contactId: reference_id || '',
@@ -186,7 +198,7 @@ export function createInventoryFulfillmentRouter(): Router {
   // ==================== STOCK SUMMARY (sellable, physical, reserved) ====================
   router.get('/api/crm/inventory/stock-summary', requireStaffAuth, requirePermission('supply', 'view'), (req, res) => {
     const { sku, location_id } = req.query;
-    const db = crmRepo.read();
+    const db = inventoryRepo.read();
     expireStaleReservations(db);
 
     const skus = sku ? [String(sku)] : [...new Set(db.inventoryStockLedger.map(l => l.sku))];
@@ -202,7 +214,7 @@ export function createInventoryFulfillmentRouter(): Router {
 
   // ==================== INVENTORY RECEIPTS ====================
   router.get('/api/crm/inventory/receipts', requireStaffAuth, requirePermission('supply', 'view'), (_req, res) => {
-    const db = crmRepo.read();
+    const db = inventoryRepo.read();
     res.json({ ok: true, data: db.inventoryReceipts.sort((a: InventoryReceiptRecord, b: InventoryReceiptRecord) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()) });
   });
 
@@ -212,7 +224,7 @@ export function createInventoryFulfillmentRouter(): Router {
     if (!receipt_code || !warehouse_name || !Array.isArray(items) || items.length === 0) {
       return res.status(400).json({ ok: false, error: 'شماره رسید، نام انبار و اقلام الزامی است.' });
     }
-    const db = crmRepo.read();
+    const db = inventoryRepo.read();
     if (db.inventoryReceipts.some(r => r.receipt_code === receipt_code)) {
       return res.status(409).json({ ok: false, error: 'شماره رسید قبلاً ثبت شده است.' });
     }
@@ -245,7 +257,7 @@ export function createInventoryFulfillmentRouter(): Router {
       location_id: it.location_id,
       created_at: now,
     }));
-    crmRepo.update((d) => {
+    inventoryRepo.update((d) => {
       d.inventoryReceipts.push(record);
       d.inventoryReceiptItems.push(...itemRecords);
       // Post to stock ledger
@@ -285,7 +297,7 @@ export function createInventoryFulfillmentRouter(): Router {
 
   // ==================== INVENTORY RESERVATIONS (transaction-safe, concurrency-controlled) ====================
   router.get('/api/crm/inventory/reservations', requireStaffAuth, requirePermission('supply', 'view'), (_req, res) => {
-    const db = crmRepo.read();
+    const db = inventoryRepo.read();
     expireStaleReservations(db);
     res.json({ ok: true, data: db.inventoryReservations.sort((a: InventoryReservationRecord, b: InventoryReservationRecord) => new Date(b.reserved_at).getTime() - new Date(a.reserved_at).getTime()) });
   });
@@ -296,7 +308,7 @@ export function createInventoryFulfillmentRouter(): Router {
     if (!reservation_code || !sku || !Number.isFinite(Number(quantity_reserved)) || Number(quantity_reserved) <= 0) {
       return res.status(400).json({ ok: false, error: 'کد رزرو، کد کالا و تعداد معتبر الزامی است.' });
     }
-    const db = crmRepo.read();
+    const db = inventoryRepo.read();
     expireStaleReservations(db);
 
     if (db.inventoryReservations.some(r => r.reservation_code === reservation_code)) {
@@ -332,7 +344,7 @@ export function createInventoryFulfillmentRouter(): Router {
       expires_at,
       note,
     };
-    crmRepo.update((d) => {
+    inventoryRepo.update((d) => {
       d.inventoryReservations.push(record);
       // NOTE: Reservations are logical holds, not physical stock movements.
       // Physical stock is derived solely from receipt/ship/return/adjust ledger events.
@@ -351,12 +363,12 @@ export function createInventoryFulfillmentRouter(): Router {
 
   router.patch('/api/crm/inventory/reservations/:id', requireStaffAuth, requirePermission('supply', 'edit'), (req, res) => {
     const ctx = req.staffAuth!;
-    const db = crmRepo.read();
+    const db = inventoryRepo.read();
     const target = db.inventoryReservations.find(r => r.id === req.params.id);
     if (!target) return res.status(404).json({ ok: false, error: 'رزرو یافت نشد.' });
     const { status, release_reason, note } = req.body || {};
     let updated: any;
-    crmRepo.update((d) => {
+    inventoryRepo.update((d) => {
       const r = d.inventoryReservations.find(res => res.id === req.params.id)!;
       const prevStatus = r.status;
       if (status) r.status = status;
@@ -401,7 +413,7 @@ export function createInventoryFulfillmentRouter(): Router {
 
   // ==================== ORDER FULFILLMENT TASKS ====================
   router.get('/api/crm/fulfillment/tasks', requireStaffAuth, requirePermission('shipping', 'view'), (_req, res) => {
-    const db = crmRepo.read();
+    const db = inventoryRepo.read();
     res.json({ ok: true, data: db.orderFulfillmentTasks.sort((a: OrderFulfillmentTaskRecord, b: OrderFulfillmentTaskRecord) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()) });
   });
 
@@ -411,7 +423,7 @@ export function createInventoryFulfillmentRouter(): Router {
     if (!task_code || !order_id) {
       return res.status(400).json({ ok: false, error: 'کد کار و شماره سفارش الزامی است.' });
     }
-    const db = crmRepo.read();
+    const db = inventoryRepo.read();
     if (db.orderFulfillmentTasks.some(t => t.task_code === task_code)) {
       return res.status(409).json({ ok: false, error: 'کد کار قبلاً ثبت شده است.' });
     }
@@ -430,13 +442,13 @@ export function createInventoryFulfillmentRouter(): Router {
       created_at: now,
       updated_at: now,
     };
-    crmRepo.update((d) => { d.orderFulfillmentTasks.push(record); });
+    inventoryRepo.update((d) => { d.orderFulfillmentTasks.push(record); });
     res.status(201).json({ ok: true, data: record });
   });
 
   router.patch('/api/crm/fulfillment/tasks/:id', requireStaffAuth, requirePermission('shipping', 'edit'), (req, res) => {
     const ctx = req.staffAuth!;
-    const db = crmRepo.read();
+    const db = inventoryRepo.read();
     const target = db.orderFulfillmentTasks.find(t => t.id === req.params.id);
     if (!target) return res.status(404).json({ ok: false, error: 'کار تکمیل سفارش یافت نشد.' });
     const { status, assigned_to_name, priority, started_at, completed_at } = req.body || {};
@@ -454,7 +466,7 @@ export function createInventoryFulfillmentRouter(): Router {
       return res.status(409).json({ ok: false, error: `تغییر وضعیت از «${target.status}» به «${status}» مجاز نیست.` });
     }
     let updated: any;
-    crmRepo.update((d) => {
+    inventoryRepo.update((d) => {
       const t = d.orderFulfillmentTasks.find(tsk => tsk.id === req.params.id)!;
       if (status) t.status = status;
       if (assigned_to_name) t.assigned_to_name = assigned_to_name;
@@ -469,7 +481,7 @@ export function createInventoryFulfillmentRouter(): Router {
 
   // ==================== FULFILLMENT TASK ITEMS ====================
   router.get('/api/crm/fulfillment/tasks/:taskId/items', requireStaffAuth, requirePermission('shipping', 'view'), (req, res) => {
-    const db = crmRepo.read();
+    const db = inventoryRepo.read();
     const items = db.fulfillmentTaskItems.filter(i => i.task_id === req.params.taskId);
     res.json({ ok: true, data: items });
   });
@@ -477,11 +489,11 @@ export function createInventoryFulfillmentRouter(): Router {
   router.patch('/api/crm/fulfillment/tasks/:taskId/items/:itemId', requireStaffAuth, requirePermission('shipping', 'edit'), (req, res) => {
     const { taskId, itemId } = req.params;
     const { quantity_picked, quantity_checked, quantity_shipped, supply_status, quality_status, note } = req.body || {};
-    const db = crmRepo.read();
+    const db = inventoryRepo.read();
     const target = db.fulfillmentTaskItems.find(i => i.id === itemId && i.task_id === taskId);
     if (!target) return res.status(404).json({ ok: false, error: ' قلم کار یافت نشد.' });
     let updated: any;
-    crmRepo.update((d) => {
+    inventoryRepo.update((d) => {
       const it = d.fulfillmentTaskItems.find(i => i.id === itemId && i.task_id === taskId)!;
       if (quantity_picked !== undefined) it.quantity_picked = Number(quantity_picked);
       if (quantity_checked !== undefined) it.quantity_checked = Number(quantity_checked);
@@ -497,7 +509,7 @@ export function createInventoryFulfillmentRouter(): Router {
 
   // ==================== PRODUCT CREATION REQUESTS ====================
   router.get('/api/crm/products/requests', requireStaffAuth, requirePermission('settings', 'view'), (_req, res) => {
-    const db = crmRepo.read();
+    const db = inventoryRepo.read();
     res.json({ ok: true, data: db.productCreationRequests.sort((a: ProductCreationRequestRecord, b: ProductCreationRequestRecord) => new Date(b.requested_at).getTime() - new Date(a.requested_at).getTime()) });
   });
 
@@ -507,7 +519,7 @@ export function createInventoryFulfillmentRouter(): Router {
     if (!request_code || !proposed_name || !reason) {
       return res.status(400).json({ ok: false, error: 'کد درخواست، نام پیشنهادی و دلیل الزامی است.' });
     }
-    const db = crmRepo.read();
+    const db = inventoryRepo.read();
     if (db.productCreationRequests.some(r => r.request_code === request_code)) {
       return res.status(409).json({ ok: false, error: 'کد درخواست قبلاً ثبت شده است.' });
     }
@@ -533,13 +545,13 @@ export function createInventoryFulfillmentRouter(): Router {
       requested_at: now,
       status: 'pending_identification',
     };
-    crmRepo.update((d) => { d.productCreationRequests.push(record); });
+    inventoryRepo.update((d) => { d.productCreationRequests.push(record); });
     res.status(201).json({ ok: true, data: record });
   });
 
   router.patch('/api/crm/products/requests/:id', requireStaffAuth, requirePermission('settings', 'edit'), (req, res) => {
     const ctx = req.staffAuth!;
-    const db = crmRepo.read();
+    const db = inventoryRepo.read();
     const target = db.productCreationRequests.find(r => r.id === req.params.id);
     if (!target) return res.status(404).json({ ok: false, error: 'درخواست تعریف کالا یافت نشد.' });
     const { status, reviewed_by_name, rejection_reason, sepidar_product_id, note } = req.body || {};
@@ -554,7 +566,7 @@ export function createInventoryFulfillmentRouter(): Router {
       return res.status(409).json({ ok: false, error: `تغییر وضعیت از «${target.status}» به «${status}» مجاز نیست.` });
     }
     let updated: any;
-    crmRepo.update((d) => {
+    inventoryRepo.update((d) => {
       const r = d.productCreationRequests.find((pr) => pr.id === req.params.id)!;
       const prevStatus = r.status;
       if (status) r.status = status;
@@ -586,7 +598,7 @@ export function createInventoryFulfillmentRouter(): Router {
 
   // ==================== INVENTORY DISCREPANCIES ====================
   router.get('/api/crm/inventory/discrepancies', requireStaffAuth, requirePermission('supply', 'view'), (_req, res) => {
-    const db = crmRepo.read();
+    const db = inventoryRepo.read();
     res.json({ ok: true, data: db.inventoryDiscrepancies.sort((a: InventoryDiscrepancyRecord, b: InventoryDiscrepancyRecord) => new Date(b.reported_at).getTime() - new Date(a.reported_at).getTime()) });
   });
 
@@ -597,7 +609,7 @@ export function createInventoryFulfillmentRouter(): Router {
       return res.status(400).json({ ok: false, error: 'تمام فیلدهای مغایرت الزامی است.' });
     }
     const difference = Number(physical_qty) - Number(system_qty);
-    const db = crmRepo.read();
+    const db = inventoryRepo.read();
     if (db.inventoryDiscrepancies.some(d => d.discrepancy_code === discrepancy_code)) {
       return res.status(409).json({ ok: false, error: 'کد مغایرت قبلاً ثبت شده است.' });
     }
@@ -618,13 +630,13 @@ export function createInventoryFulfillmentRouter(): Router {
       reported_at: now,
       status: 'open',
     };
-    crmRepo.update((d) => { d.inventoryDiscrepancies.push(record); });
+    inventoryRepo.update((d) => { d.inventoryDiscrepancies.push(record); });
     res.status(201).json({ ok: true, data: record });
   });
 
   // ==================== WAREHOUSE EXIT CHECKS ====================
   router.get('/api/crm/warehouse/exit-checks', requireStaffAuth, requirePermission('shipping', 'view'), (_req, res) => {
-    const db = crmRepo.read();
+    const db = inventoryRepo.read();
     res.json({ ok: true, data: db.warehouseExitChecks.sort((a: WarehouseExitCheckRecord, b: WarehouseExitCheckRecord) => new Date(b.checked_at).getTime() - new Date(a.checked_at).getTime()) });
   });
 
@@ -634,7 +646,7 @@ export function createInventoryFulfillmentRouter(): Router {
     if (!check_code) {
       return res.status(400).json({ ok: false, error: 'کد بررسی الزامی است.' });
     }
-    const db = crmRepo.read();
+    const db = inventoryRepo.read();
     if (db.warehouseExitChecks.some(c => c.check_code === check_code)) {
       return res.status(409).json({ ok: false, error: 'کد بررسی قبلاً ثبت شده است.' });
     }
@@ -655,7 +667,7 @@ export function createInventoryFulfillmentRouter(): Router {
       failure_reason,
       note,
     };
-    crmRepo.update((d) => { d.warehouseExitChecks.push(record); });
+    inventoryRepo.update((d) => { d.warehouseExitChecks.push(record); });
     res.status(201).json({ ok: true, data: record });
   });
 

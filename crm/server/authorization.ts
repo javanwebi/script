@@ -100,6 +100,14 @@ export const CRM_ENDPOINT_POLICIES: readonly Policy[] = [
   policy('GET', '/api/crm/sepidar/products', 'price_lists', 'view'),
   policy('GET', '/api/crm/sepidar/prices', 'price_lists', 'view'),
   policy('GET', '/api/crm/sepidar/stock', 'supply', 'view'),
+  policy('GET', '/api/crm/sepidar/proforma-queue', 'proformas', 'view'),
+  policy('POST', '/api/crm/sepidar/proforma-queue/:id/ready', 'proformas', 'edit'),
+  policy('POST', '/api/crm/sepidar/proforma-queue/:id/send', 'proformas', 'edit'),
+  policy('GET', '/api/crm/inventory/reservations', 'supply', 'view'),
+  policy('GET', '/api/crm/inventory/stock-summary', 'supply', 'view'),
+  policy('POST', '/api/crm/inventory/reservations', 'orders', 'create'),
+  policy('PATCH', '/api/crm/inventory/reservations/:id', 'orders', 'edit'),
+  policy('GET', '/api/crm/contacts/:id/dossier-forza-summary', 'contacts', 'view', { record: 'contact' }),
   policy('GET', '/api/crm/sepidar/customer-import', 'integrations', 'view'),
   policy('POST', '/api/crm/sepidar/login-import', 'integrations', 'edit', { special: 'super-admin' }),
   policy('GET', '/api/crm/sepidar/resource-preview', 'integrations', 'view'),
@@ -717,7 +725,7 @@ const CONTACT_FIELDS = new Set([
   'customerCode', 'accountingCode', 'nationalOrEconomicId', 'city', 'address', 'description', 'role',
   'fieldOfActivity', 'owner', 'visibilityPermission', 'categories', 'priceListId', 'gradeCode',
   'paymentProfile', 'portalAccount', 'createdAtDate', 'rawDate', 'updatedAt', 'accentColor',
-  'isStarred', 'isArchived', 'archivedAt', 'archivedBy', 'archiveReason', 'customFields', 'recurringFollowup',
+  'isStarred', 'isArchived', 'archivedAt', 'archivedBy', 'archiveReason', 'sourceDescription', 'customFields', 'recurringFollowup',
 ]);
 const PROFORMA_FIELDS = new Set([
   'id', 'sourceSystem', 'externalId', 'externalRevision', 'proformaSerial', 'finalInvoiceId',

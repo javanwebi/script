@@ -26,3 +26,4 @@
 0020_crm_order_fulfillment.sql
 0021_crm_sepidyar_v1_document_deletions.sql
 0022_crm_contact_archiving.sql
+0023_crm_contact_source_description.sql

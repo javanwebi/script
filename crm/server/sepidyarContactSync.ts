@@ -96,14 +96,15 @@ export async function applySepidyarContactSync(client:Sql,rows:SepidyarParty[],o
     const p=rows[i],item=plan.rows[i],name=fullName(p),sourceType=normalizedType(p.partyType),type=sourceType!;
     const nationalId=p.economicCode||p.identificationCode;
     const city=[p.cityTitle,p.provinceTitle].filter(Boolean).join('، ')||null;
-    const description=p.partyType?'Sepidyar party type: '+p.partyType:null;
+    // Sepidar party type is source-owned and stored in source_description; `description` is CRM-owned.
+    const sourceDescription=p.partyType?'Sepidyar party type: '+p.partyType:null;
     const credit=p.maximumCredit;
     if(item.action==='create'){
       const id='cnt-sepidyar-'+p.partyId+'-'+randomUUID();
       await client.query(`
         INSERT INTO crm.contacts (
           id,source_system,external_id,name,type,company_name,phone,email,customer_code,accounting_code,
-          national_or_economic_id,city,address,description,owner,price_list_id,grade_code,
+          national_or_economic_id,city,address,source_description,owner,price_list_id,grade_code,
           payment_profile_default_method,payment_profile_cash_discount_percent,payment_profile_credit_limit,
           payment_profile_credit_used,payment_profile_credit_term_days,payment_profile_check_limit,
           payment_profile_check_max_days,payment_profile_active_checks_count,payment_profile_active_checks_amount,
@@ -111,19 +112,19 @@ export async function applySepidyarContactSync(client:Sql,rows:SepidyarParty[],o
           created_at_date,raw_date,updated_at,accent_color,last_external_sync_at
         ) VALUES($1,'sepidyar_v1',$2,$3,$4,$5,$6,$7,$8,$8,$9,$10,$11,$12,'Sepidyar Sync',NULL,'E',
           'cash',0,$13,0,0,0,0,0,0,false,'','','not_created',$14,$15,$14,'teal',$14)`,
-        [id,item.externalId,name,type,type==='company'?p.title:null,p.phone,p.email,p.code,nationalId,city,p.address,description,p.maximumCredit??0,now,today]);
+        [id,item.externalId,name,type,type==='company'?p.title:null,p.phone,p.email,p.code,nationalId,city,p.address,sourceDescription,p.maximumCredit??0,now,today]);
       created++;
     }else if(item.action==='update'&&!options.preserveExisting){
-      // Only source-owned fields are refreshed. CRM-managed price lists, grades,
-      // owners, payment terms, portal settings and manually maintained fields stay intact.
+      // Only source-owned fields are refreshed. CRM-managed fields (description/notes, price lists,
+      // grades, owners, payment terms, portal settings, manual data) are never written here.
       const result=await client.query(`
         UPDATE crm.contacts SET
           name=$2,type=$3,company_name=$4,phone=$5,email=$6,customer_code=$7,accounting_code=$7,
-          national_or_economic_id=$8,city=$9,address=$10,description=$11,
+          national_or_economic_id=$8,city=$9,address=$10,source_description=$11,
           payment_profile_credit_limit=COALESCE($12,payment_profile_credit_limit),
           last_external_sync_at=$13,updated_at=$13
         WHERE id=$1 AND source_system='sepidyar_v1' AND external_id=$14
-      `,[item.contactId,name,type,type==='company'?p.title:null,p.phone,p.email,p.code,nationalId,city,p.address,description,credit,now,item.externalId]);
+      `,[item.contactId,name,type,type==='company'?p.title:null,p.phone,p.email,p.code,nationalId,city,p.address,sourceDescription,credit,now,item.externalId]);
       if(result.rowCount!==1)throw new Error('SEPIDYAR_IMPORT_UPDATE_LOST');
       updated++;
     }

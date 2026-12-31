@@ -1,4 +1,8 @@
 import express, { Request, Response, NextFunction } from 'express';
+import {
+  SEPIDAR_OWNED_CONTACT_FIELDS,
+  SERVER_OWNED_CONTACT_FIELDS,
+} from './server/contactFieldOwnership.ts';
 import path from 'path';
 import crypto from 'crypto';
 import { createServer as createViteServer } from 'vite';
@@ -79,6 +83,9 @@ import { isProformaExpired } from './server/salesLifecycle.ts';
 import { database } from '../server/db/connection.ts';
 import { startSepidarDurableSync } from './server/sepidarDurableSync.ts';
 import { createSepidarCustomerImportRouter } from './server/routes/sepidarCustomerImportRoutes.ts';
+import { createSepidarProformaQueueRouter } from './server/routes/sepidarProformaQueueRoutes.ts';
+import { createInventoryReservationRouter } from './server/routes/inventoryReservationRoutes.ts';
+import { createDossierForzaRouter } from './server/routes/dossierForzaRoutes.ts';
 import { createModuleDataRouter } from './server/routes/moduleDataRoutes.ts';
 import { crmAuthorizationMiddleware } from './server/authorization.ts';
 import { crmRevisionGeneration, waitForCrmRevision } from './server/revisionSignal.ts';
@@ -198,6 +205,9 @@ app.use(createCrmModulesRouter());
 app.use(createDossierRouter());
 // Sepidar previews use existing GET-only service contracts. The import/apply route is never mounted.
 app.use(createSepidarCustomerImportRouter({ statusOnly: true, allowProvisionedResources: true }));
+app.use(createSepidarProformaQueueRouter());
+app.use(createInventoryReservationRouter());
+app.use(createDossierForzaRouter());
 
 // Enforce staff authentication globally on internal CRM, integrations (non-webhook), and legacy SMS routes
 app.use((req, res, next) => {
@@ -783,15 +793,7 @@ app.patch('/api/crm/contacts/:id', async (req, res) => {
       const before = field.includes('.') ? field.split('.').reduce((o: any, k) => o?.[k], prev as any) : (prev as any)[field];
       return next !== undefined && JSON.stringify(next) !== JSON.stringify(before);
     });
-  const SERVER_OWNED_CONTACT_FIELDS = [
-    'id', 'sourceSystem', 'externalId', 'externalRevision', 'lastExternalSyncAt', 'currentDebt',
-    'createdAtDate', 'rawDate', 'updatedAt', 'archivedAt', 'archivedBy',
-  ];
-  const SEPIDAR_OWNED_CONTACT_FIELDS = [
-    'name', 'type', 'companyName', 'phone', 'email', 'customerCode', 'accountingCode',
-    'nationalOrEconomicId', 'city', 'address', 'paymentProfile.creditLimit',
-  ];
-  const serverOwnedChanged = changedFields(SERVER_OWNED_CONTACT_FIELDS);
+  const serverOwnedChanged = changedFields(SERVER_OWNED_CONTACT_FIELDS as readonly string[]);
   if (serverOwnedChanged.length) {
     return res.status(400).json({
       ok: false,
@@ -801,7 +803,7 @@ app.patch('/api/crm/contacts/:id', async (req, res) => {
     });
   }
   const sepidarManaged = prev.sourceSystem === 'sepidyar_v1';
-  const sepidarOwnedChanged = sepidarManaged ? changedFields(SEPIDAR_OWNED_CONTACT_FIELDS) : [];
+  const sepidarOwnedChanged = sepidarManaged ? changedFields(SEPIDAR_OWNED_CONTACT_FIELDS as readonly string[]) : [];
   if (sepidarOwnedChanged.length) {
     return res.status(409).json({
       ok: false,

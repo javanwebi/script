@@ -145,6 +145,24 @@ export const crmApi = {
     requestJson<{ok:boolean;data:{status:string;records:Record<string,any>[];total:number;readAt:string|null;page:number;pageSize:number;hasMore:boolean}}>(
       `/api/crm/contacts/${encodeURIComponent(id)}/sepidyar-documents?${new URLSearchParams({page:String(page),pageSize:String(pageSize)})}`,{signal}
     ),
+  sepidarProformaQueue: (page:number,status:string,signal?:AbortSignal) =>
+    requestJson<{ok:boolean;data:Record<string,any>[];total:number;stats?:{needsReview:number;readyToSend:number;unmatched:number;revisionRequested:number}}>(
+      `/api/crm/sepidar/proforma-queue?${new URLSearchParams({page:String(page),status,pageSize:'50'})}`,{signal}
+    ),
+  markSepidarProformaReady: (id:string) =>
+    requestJson<{ok:boolean}>(`/api/crm/sepidar/proforma-queue/${encodeURIComponent(id)}/ready`,{method:'POST'}),
+  sendSepidarProformaToPortal: (id:string) =>
+    requestJson<{ok:boolean}>(`/api/crm/sepidar/proforma-queue/${encodeURIComponent(id)}/send`,{method:'POST'}),
+  dossierForzaSummary: (id:string,signal?:AbortSignal) =>
+    requestJson<{ok:boolean;data:{status:'available'|'not_linked'|'disabled';consultations:{id:string;title:string;summary:string;productCodes:string[]}[];imageIdentifications:{id:string;status:string;partType:string|null;summary:string|null;selectedProductCode:string|null;matchedProductCodes:string[]}[]}}>(`/api/crm/contacts/${encodeURIComponent(id)}/dossier-forza-summary`,{signal}),
+  getInventoryReservations: () =>
+    requestJson<{ok:boolean;data:Record<string,any>[]}>('/api/crm/inventory/reservations'),
+  getStockSummary: () =>
+    requestJson<{ok:boolean;data:Record<string,any>[]}>('/api/crm/inventory/stock-summary'),
+  createInventoryReservation: (payload:Record<string,unknown>) =>
+    requestJson<{ok:boolean;data:Record<string,any>}>('/api/crm/inventory/reservations',{method:'POST',body:JSON.stringify(payload)}),
+  updateInventoryReservation: (id:string,payload:Record<string,unknown>) =>
+    requestJson<{ok:boolean;data:Record<string,any>}>(`/api/crm/inventory/reservations/${encodeURIComponent(id)}`,{method:'PATCH',body:JSON.stringify(payload)}),
   sepidarCustomerDossier: (id:string,offset:number,signal:AbortSignal) =>
     requestJson<{ok:boolean;data:SepidarCustomerDossier}>(`/api/crm/contacts/${encodeURIComponent(id)}/sepidar?offset=${offset}`,{signal}),
   approveSepidarCustomerLink: (id:string,confirmation:string,signal:AbortSignal) =>
