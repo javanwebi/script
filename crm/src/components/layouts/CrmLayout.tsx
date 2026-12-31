@@ -92,11 +92,34 @@ const ROLE_NAV: Record<string, NavItem[]> = {
   ],
 };
 
-function getMenuForRoles(userRoles: string[]): NavItem[] {
-  const roles = userRoles || ['sales'];
-  const primaryRole = roles[0];
-  return ROLE_NAV[primaryRole] || ROLE_NAV.sales;
+function getMenuForRoles(userRoles: string[], isSuperAdmin = false): NavItem[] {
+  const normalizedRoles = new Set(
+    (userRoles || []).map((code) => {
+      if (code === 'super_admin' || code.includes('admin')) return 'admin';
+      if (code.includes('sales') || code === 'seller') return 'sales';
+      if (code.includes('finance') || code.includes('account')) return 'finance';
+      if (code.includes('warehouse') || code.includes('inventory')) return 'warehouse';
+      return code;
+    }),
+  );
+  if (isSuperAdmin || normalizedRoles.has('admin')) return ROLE_NAV.admin;
+
+  const merged = new Map<string, NavItem>();
+  for (const role of normalizedRoles) {
+    for (const item of ROLE_NAV[role] || []) merged.set(item.id, item);
+  }
+  return merged.size ? Array.from(merged.values()) : ROLE_NAV.sales;
 }
+
+const NAV_GROUPS = [
+  { label: 'میزکار', ids: ['workspace'] },
+  { label: 'فروش و پیگیری', ids: ['inquiries', 'deals', 'proformas', 'sepidar-proforma-queue', 'activities', 'cards', 'sms'] },
+  { label: 'مشتریان', ids: ['contacts'] },
+  { label: 'سفارش و عملیات', ids: ['orders', 'supply'] },
+  { label: 'کالا و قیمت‌گذاری', ids: ['price-lists'] },
+  { label: 'مالی و حسابداری', ids: ['finance'] },
+  { label: 'یکپارچه‌سازی و مدیریت', ids: ['sepidar', 'integrations', 'analytics', 'automation', 'industrial', 'staff', 'settings'] },
+];
 
 export function CrmLayout({
   children,
@@ -113,7 +136,7 @@ export function CrmLayout({
 }: CrmLayoutProps) {
   const menuItems = useMemo(() => {
     if (!session) return [];
-    return getMenuForRoles(session.effective.roleCodes);
+    return getMenuForRoles(session.effective.roleCodes, session.effective.isSuperAdmin);
   }, [session]);
 
   const unreadCount = notifications.filter((n) => n.targetModule !== 'read').length;
@@ -142,8 +165,15 @@ export function CrmLayout({
   const visibleMenuItems = menuItems.filter((item) =>
     item.label.toLocaleLowerCase('fa').includes(menuQuery.trim().toLocaleLowerCase('fa')),
   );
+  const menuGroups = NAV_GROUPS.map((group) => ({
+    ...group,
+    items: visibleMenuItems.filter((item) => group.ids.includes(item.id)),
+  })).filter((group) => group.items.length > 0);
   const isMenuItemActive = (id: string) =>
-    activeModule === id || (id === 'orders' && activeModule.startsWith('orders-'));
+    activeModule === id
+    || (id === 'orders' && activeModule.startsWith('orders-'))
+    || (id === 'settings' && activeModule.startsWith('settings'))
+    || (id === 'analytics' && activeModule.startsWith('analytics'));
 
   return (
     <div className="flex min-h-screen w-full rtl" dir="rtl">
@@ -167,31 +197,37 @@ export function CrmLayout({
                 <input value={menuQuery} onChange={(event) => setMenuQuery(event.target.value)} placeholder="جست‌وجوی منو..." className="crm-ui-input pr-9" />
               </label>
             </div>
-            <nav className="min-h-0 flex-1 overflow-y-auto p-2 space-y-1 rtl">
-              {visibleMenuItems.map((item) => {
-                const isActive = isMenuItemActive(item.id);
-                return (
-                  <button
-                    key={item.id}
-                    onClick={() => {
-                      onNavigate(item.id);
-                      setMobileDrawerOpen(false);
-                    }}
-                    className={cn(
-                      'w-full flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors',
-                      isActive
-                        ? 'bg-[#E56B1E]/10 text-[#E56B1E] border-r-2 border-[#E56B1E]'
-                        : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900',
-                    )}
-                  >
-                    <item.icon className="w-5 h-5" />
-                    <span className="rtl-aware">{item.label}</span>
-                    {item.badge && item.badge > 0 && (
-                      <Badge variant="neutral">{item.badge}</Badge>
-                    )}
-                  </button>
-                );
-              })}
+            <nav className="min-h-0 flex-1 overflow-y-auto p-2 rtl">
+              {menuGroups.map((group) => (
+                <section key={group.label} className="mb-3">
+                  <h2 className="px-3 py-2 text-[10px] font-extrabold tracking-wide text-slate-400">{group.label}</h2>
+                  <div className="space-y-1">
+                    {group.items.map((item) => {
+                      const isActive = isMenuItemActive(item.id);
+                      return (
+                        <button
+                          key={item.id}
+                          onClick={() => {
+                            onNavigate(item.id);
+                            setMobileDrawerOpen(false);
+                          }}
+                          aria-current={isActive ? 'page' : undefined}
+                          className={cn(
+                            'w-full flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-semibold transition-colors',
+                            isActive
+                              ? 'bg-[#E56B1E]/10 text-[#C85612] border-r-[3px] border-[#E56B1E]'
+                              : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900',
+                          )}
+                        >
+                          <item.icon className="h-[18px] w-[18px] shrink-0" />
+                          <span className="rtl-aware flex-1 text-right">{item.label}</span>
+                          {item.badge && item.badge > 0 && <Badge variant="neutral">{item.badge}</Badge>}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
+              ))}
             </nav>
             <div className="p-4 border-t border-slate-100">
               <Separator orientation="horizontal" className="my-3" />
@@ -231,7 +267,7 @@ export function CrmLayout({
       {/* Desktop Sidebar (always visible on lg+) */}
       <aside
         className={cn(
-          'hidden lg:flex shrink-0 bg-white border-l border-slate-200 flex-col transition-[width] duration-200',
+          'hidden lg:flex sticky top-0 h-screen shrink-0 bg-white border-l border-slate-200 flex-col transition-[width] duration-200',
           isSidebarExpanded ? 'w-64' : 'w-16',
         )}
         aria-label="منو اصلی CRM"
@@ -266,28 +302,35 @@ export function CrmLayout({
             </label>
           </div>
         )}
-        <nav className="flex-1 overflow-y-auto p-2 space-y-1">
-          {visibleMenuItems.map((item) => {
-            const isActive = isMenuItemActive(item.id);
-            return (
-              <button
-                key={item.id}
-                onClick={() => onNavigate(item.id)}
-                className={cn(
-                  'w-full flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors',
-                  isActive
-                    ? 'bg-[#E56B1E]/10 text-[#E56B1E] border-r-2 border-[#E56B1E]'
-                    : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900',
-                )}
-              >
-                <item.icon title={item.label} className={cn('w-5 h-5 shrink-0', !isSidebarExpanded && 'mx-auto')} />
-                {isSidebarExpanded && <span className="rtl-aware min-w-0 flex-1 text-right">{item.label}</span>}
-                {item.badge && item.badge > 0 && (
-                  <Badge variant="neutral">{item.badge}</Badge>
-                )}
-              </button>
-            );
-          })}
+        <nav className="flex-1 overflow-y-auto p-2">
+          {menuGroups.map((group) => (
+            <section key={group.label} className="mb-3">
+              {isSidebarExpanded && <h2 className="px-3 py-2 text-[10px] font-extrabold tracking-wide text-slate-400">{group.label}</h2>}
+              <div className="space-y-1">
+                {group.items.map((item) => {
+                  const isActive = isMenuItemActive(item.id);
+                  return (
+                    <button
+                      key={item.id}
+                      onClick={() => onNavigate(item.id)}
+                      title={!isSidebarExpanded ? item.label : undefined}
+                      aria-current={isActive ? 'page' : undefined}
+                      className={cn(
+                        'w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition-colors',
+                        isActive
+                          ? 'bg-[#E56B1E]/10 text-[#C85612] border-r-[3px] border-[#E56B1E]'
+                          : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900',
+                      )}
+                    >
+                      <item.icon className={cn('h-[18px] w-[18px] shrink-0', !isSidebarExpanded && 'mx-auto')} />
+                      {isSidebarExpanded && <span className="rtl-aware min-w-0 flex-1 text-right">{item.label}</span>}
+                      {isSidebarExpanded && item.badge && item.badge > 0 && <Badge variant="neutral">{item.badge}</Badge>}
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          ))}
         </nav>
 
         <div className="p-4 border-t border-slate-100">
